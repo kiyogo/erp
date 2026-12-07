@@ -1629,9 +1629,12 @@ export async function migrateLegacyEvents({ dryRun = true, intermediaryCsv = '',
       serviceCode: ev.service_code,
       paymentChannel: ev.payment_channel,
     });
-    const customerCredit = Number(ev.customer_credit_amount || 0) > 0
-      ? Number(ev.customer_credit_amount)
-      : Number(meta.credited_amount || (inferredNature === 'escrow_collection' ? 0 : ev.gross_amount || 0));
+    const creditNatures = new Set(['service_prepayment', 'admin_real_payment', 'promotion_bonus', 'compensation']);
+    const customerCredit = !creditNatures.has(inferredNature)
+      ? 0
+      : (Number(ev.customer_credit_amount || 0) > 0
+        ? Number(ev.customer_credit_amount)
+        : Number(meta.credited_amount || ev.gross_amount || 0));
 
     const treatment = evaluateAccountingTreatment({
       businessNature: inferredNature,

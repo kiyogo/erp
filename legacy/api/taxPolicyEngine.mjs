@@ -967,7 +967,8 @@ export function evaluateAccountingTreatment(input = {}, policy = activePolicy) {
   const intermediaryFee = hasExplicitFee
     ? Math.max(0, Math.round(Number(input.gatewayFee) || 0))
     : 0;
-  const netReceivable = Math.max(0, grossAmount - intermediaryFee);
+  const isNonCashNature = ['service_consumption', 'promotion_bonus', 'compensation', 'internal_test', 'marketplace_settlement'].includes(businessNature);
+  const netReceivable = isNonCashNature ? 0 : Math.max(0, grossAmount - intermediaryFee);
   const customerCreditAmount = input.customerCreditAmount !== undefined && input.customerCreditAmount !== null && input.customerCreditAmount !== ''
     ? Math.max(0, Math.round(Number(input.customerCreditAmount) || 0))
     : (['service_prepayment', 'admin_real_payment', 'promotion_bonus', 'compensation'].includes(businessNature) ? grossAmount : 0);
