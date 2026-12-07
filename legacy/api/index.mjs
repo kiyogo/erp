@@ -58,6 +58,7 @@ import { documentPaymentPlan, paymentJournalLines } from './paymentRules.mjs';
 import { disposalFigures, disposalFinalProblem, disposalJournal, disposalWarnings, isSaleDisposal } from './assetDisposalRules.mjs';
 import { TAX_FILING_TYPES, citRate, ledgerProfit, taxFilingDeadline, vatSummary } from './taxRules.mjs';
 import { OVERTIME_HOUR_FIELDS, REGIONS, calculatePayslip, countActiveDependents, normalizePeriod, payrollParameters, workdayPay } from './payrollRules.mjs';
+import { handleTaxHubRequest, loadTaxHubPolicyOnBoot } from './taxHub.mjs';
 import {
   maskPhone,
   maskEmail,
@@ -8557,7 +8558,7 @@ function allowOrigin(request, response) {
   if (/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(origin) || configuredOrigins.includes(origin)) {
     response.setHeader('Access-Control-Allow-Origin', origin);
     response.setHeader('Vary', 'Origin');
-    response.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type, X-File-Name, X-Parent-Id, X-Origin-Module, X-Security-Pin, X-Workflow-Otp, X-Passkey-Proof');
+    response.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type, X-File-Name, X-Parent-Id, X-Origin-Module, X-Security-Pin, X-Workflow-Otp, X-Passkey-Proof, X-Kiyo-App-Id, Idempotency-Key');
     response.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
   }
 }
@@ -9128,6 +9129,16 @@ async function handleRequest(request, response) {
   if (resource.length > 1 && resource.endsWith('/')) {
     resource = resource.slice(0, -1);
   }
+  const taxHubHandled = await handleTaxHubRequest({
+    request,
+    response,
+    resource,
+    url,
+    sendJson,
+    requireAdmin,
+    recordAuditEvent,
+  });
+  if (taxHubHandled) return;
   if (request.method === 'GET' && resource === '/public/recruitment/jobs') {
     const today = usageDateKey(new Date());
     const rows = await db.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'hr_job_openings' ORDER BY updated_at DESC, record_key ASC").all();
@@ -17162,6 +17173,7 @@ async function encryptLegacyProfileDetails() {
 }
 
 setHolidayOverrides(parseJsonObject(await getSystemSetting('holiday_calendar')));
+await loadTaxHubPolicyOnBoot();
 await migrateAttendanceCollections();
 await mergeFinanceFixedAssets();
 await encryptLegacyProfileDetails();
