@@ -1581,3 +1581,208 @@ export const assetRepairsApi = {
   transition: (key: string, action: 'approve' | 'transition' | 'complete', data: Record<string, unknown> = {}) =>
     api.post<{ record: any }>(`/assets/repairs/${encodeURIComponent(key)}/${action}`, data),
 };
+
+export interface TaxHubPolicy {
+  version: number;
+  updatedAt: string;
+  updatedBy: string;
+  note: string;
+  companyTaxProfile: {
+    companyName: string;
+    taxCode: string;
+    registrationDate: string;
+    firstTimeSme: boolean;
+    vatMethod: 'deduction' | 'direct';
+    filingCycle: 'quarterly' | 'monthly';
+    accountingRegime: 'TT99' | 'TT133';
+    region: 'I' | 'II' | 'III' | 'IV';
+    businessLicenseFeeExemptFrom: string;
+  };
+  vat: {
+    baseRates: number[];
+    specialCodes: Array<{ code: number; label: string }>;
+    reducedPeriods: Array<{ id: string; from: string; to: string; reducedRate: number; standardRate: number; basis: string; excludedNote?: string }>;
+    nonCashThresholds: Array<{ from: string; amount: number; basis: string }>;
+  };
+  cit: {
+    tiers: Array<{ maxRevenue: number | null; rate: number; label: string }>;
+    smeExemption: { enabled: boolean; firstRegistrationDate: string; exemptYears: number; reductionPercent: number; basis: string };
+    lateInterestDailyRate: number;
+  };
+  pit: {
+    sets: Array<{ from: string; personalDeduction: number; dependentDeduction: number; brackets: Array<{ upTo: number | null; rate: number }>; basis: string }>;
+    casualWithholdingRate: number;
+    casualThreshold: number;
+    nonResidentRate: number;
+    baseSalarySets: Array<{ from: string; amount: number; basis: string }>;
+    regionalMinimumWages: Array<{ from: string; amounts: Record<'I' | 'II' | 'III' | 'IV', number>; basis: string }>;
+    insuranceRates: {
+      employee: { social: number; health: number; unemployment: number };
+      employer: { social: number; health: number; unemployment: number };
+      capMultiplier: number;
+    };
+  };
+  fct: {
+    businessTypes: Array<{ code: string; label: string; vatRate: number; citRate: number; basis: string }>;
+    foreignVendors: Array<{ id: string; name: string; country: string; matchKeywords: string[]; businessType: string; selfDeclaresVnVat: boolean; defaultFilingMode: string }>;
+  };
+  marketplace: {
+    effectiveFrom: string;
+    basis: string;
+    onlyWithholdForIndividualSellers: boolean;
+    defaultCategory: string;
+    categories: Array<{ code: string; label: string; vatRate: number; pitRate: number; active: boolean }>;
+  };
+  serviceCatalog: Array<{
+    code: string;
+    name: string;
+    unit: string;
+    vatMode: 'standard' | 'reduced_eligible' | 'fixed';
+    fixedVatRate: number | null;
+    revenueAccount: string;
+    deferredAccount: string;
+    autoIssueEinvoice: boolean;
+    marketplaceCategory: string | null;
+    isPassthrough: boolean;
+    active: boolean;
+  }>;
+  paymentChannels: Array<{
+    code: string;
+    name: string;
+    provider: string;
+    ledgerAccount: string;
+    feePercent: number;
+    memoPrefixes: string[];
+    isNonCash: boolean;
+    active: boolean;
+  }>;
+  eInvoicePolicy: {
+    autoIssueMode: 'draft' | 'auto';
+    defaultTemplateCode: string;
+    defaultSeries: string;
+    cashRegisterMode: boolean;
+    defaultBuyerName: string;
+    currency: string;
+  };
+}
+
+export interface TaxHubApp {
+  id: string;
+  appCode: string;
+  name: string;
+  apiKeyPrefix: string;
+  scopes: string[];
+  webhookUrl: string;
+  webhookSecretConfigured: boolean;
+  defaultServiceCode: string;
+  isActive: boolean;
+  lastUsedAt: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface TaxHubEvent {
+  id: string;
+  appCode: string;
+  externalId: string;
+  eventType: string;
+  occurredAt: string;
+  serviceCode: string;
+  paymentChannel: string;
+  paymentCode: string;
+  grossAmount: number;
+  subtotalAmount: number;
+  vatRate: number;
+  vatAmount: number;
+  gatewayFee: number;
+  netProceeds: number;
+  marketplaceCategory: string;
+  marketplaceVatWithheld: number;
+  marketplacePitWithheld: number;
+  sellerNetAmount: number;
+  buyer: Record<string, any>;
+  seller: Record<string, any>;
+  bankTxId: string;
+  einvoiceId: string;
+  reconcileStatus: string;
+}
+
+export interface TaxHubBankTx {
+  id: string;
+  provider: string;
+  providerTxId: string;
+  bankBrand: string;
+  accountNumber: string;
+  transactionDate: string;
+  transferType: 'in' | 'out';
+  amount: number;
+  referenceCode: string;
+  paymentCode: string;
+  content: string;
+  probableApp: string;
+  matchedEventId: string;
+  reconcileStatus: string;
+  flags: string[];
+}
+
+export interface TaxHubEInvoice {
+  id: string;
+  eventId: string;
+  appCode: string;
+  externalId: string;
+  referenceCode: string;
+  provider: string;
+  environment: string;
+  templateCode: string;
+  invoiceSeries: string;
+  invoiceNumber: string;
+  cqtCode: string;
+  issuedDate: string;
+  subtotalAmount: number;
+  vatRate: number;
+  vatAmount: number;
+  totalAmount: number;
+  buyer: Record<string, any>;
+  status: string;
+  trackingCode: string;
+  pdfUrl: string;
+  xmlUrl: string;
+  lastError: string;
+}
+
+export const taxHubApi = {
+  getPolicy: () => api.get<{ policy: TaxHubPolicy; versionCount: number; versions: Array<{ version: number; updatedAt: string; updatedBy: string; note: string }> }>('/tax-hub/policy'),
+  savePolicy: (policy: TaxHubPolicy, note?: string) => api.put<{ policy: TaxHubPolicy }>('/tax-hub/policy', { policy, note }),
+  resetPolicy: () => api.post<{ policy: TaxHubPolicy }>('/tax-hub/policy/reset', {}),
+  restorePolicyVersion: (version: number) => api.post<{ policy: TaxHubPolicy }>(`/tax-hub/policy/versions/${version}/restore`, {}),
+  quote: (payload: Record<string, unknown>) => api.post<{ quote: any }>('/tax-hub/quote', payload),
+  getSummary: (params?: { from?: string; to?: string; appCode?: string }) => api.get<any>('/tax-hub/reports/summary', { params }),
+  getMarketplaceReport: (params?: { from?: string; to?: string }) => api.get<any>('/tax-hub/reports/marketplace-withholding', { params }),
+  getReconciliation: () => api.get<any>('/tax-hub/reconciliation'),
+  runReconcile: () => api.post<{ matchedCount: number; remainingUnmatchedBank: number; remainingUnmatchedEvents: number }>('/tax-hub/reconcile', {}),
+  listEvents: (params?: { appCode?: string; paymentChannel?: string; reconcileStatus?: string; from?: string; to?: string; q?: string; limit?: number }) =>
+    api.get<{ data: TaxHubEvent[]; total: number }>('/tax-hub/events', { params }),
+  listBankTransactions: (params?: { provider?: string; transferType?: string; reconcileStatus?: string; limit?: number }) =>
+    api.get<{ data: TaxHubBankTx[] }>('/tax-hub/bank-transactions', { params }),
+  listEInvoices: (params?: { status?: string; appCode?: string; limit?: number }) =>
+    api.get<{ data: TaxHubEInvoice[] }>('/tax-hub/einvoices', { params }),
+  issueEInvoice: (id: string, payload?: Record<string, unknown>) => api.post<{ invoice: TaxHubEInvoice }>(`/tax-hub/einvoices/${encodeURIComponent(id)}/issue`, payload || {}),
+  syncEInvoice: (id: string) => api.post<{ invoice: TaxHubEInvoice }>(`/tax-hub/einvoices/${encodeURIComponent(id)}/sync`, {}),
+  adjustEInvoice: (id: string, reason: string) => api.post<{ invoice: TaxHubEInvoice }>(`/tax-hub/einvoices/${encodeURIComponent(id)}/adjust`, { reason }),
+  replaceEInvoice: (id: string, reason: string) => api.post<{ invoice: TaxHubEInvoice }>(`/tax-hub/einvoices/${encodeURIComponent(id)}/replace`, { reason }),
+  listApps: () => api.get<{ data: TaxHubApp[]; availableScopes: string[] }>('/tax-hub/apps'),
+  createApp: (payload: { appCode: string; name: string; scopes: string[]; webhookUrl?: string; defaultServiceCode?: string }) =>
+    api.post<{ app: TaxHubApp; apiKey: string; webhookSecret: string }>('/tax-hub/apps', payload),
+  updateApp: (id: string, payload: Partial<TaxHubApp>) => api.patch<{ app: TaxHubApp }>(`/tax-hub/apps/${encodeURIComponent(id)}`, payload),
+  deleteApp: (id: string) => api.delete<{ deleted: boolean }>(`/tax-hub/apps/${encodeURIComponent(id)}`),
+  rotateAppKey: (id: string) => api.post<{ app: TaxHubApp; apiKey: string; webhookSecret: string }>(`/tax-hub/apps/${encodeURIComponent(id)}/rotate-key`, {}),
+  getSePayConfig: () => api.get<{ config: any }>('/integrations/sepay/config'),
+  saveSePayConfig: (payload: Record<string, unknown>) => api.put<{ config: any }>('/integrations/sepay/config', payload),
+  syncSePayBank: (payload?: Record<string, unknown>) => api.post<{ fetched: number; imported: number; duplicates: number; matched: number }>('/integrations/sepay/sync-bank', payload || {}),
+  testSePayEInvoice: () => api.post<{ ok: boolean; environment: string; providerAccounts: any[]; usage: any }>('/integrations/sepay/test-einvoice', {}),
+  getPay2SConfig: () => api.get<{ config: any }>('/integrations/pay2s/config'),
+  savePay2SConfig: (payload: Record<string, unknown>) => api.put<{ config: any }>('/integrations/pay2s/config', payload),
+  syncPay2SBank: (payload?: Record<string, unknown>) => api.post<{ fetched: number; imported: number; duplicates: number; matched: number }>('/integrations/pay2s/sync-bank', payload || {}),
+  exportHtkkXml: (form: '01_GTGT' | '05_KK_TNCN' | '01_NTNN' | '01_CNKD_TMDT', params?: { from?: string; to?: string; period?: string }) =>
+    api.get<string>('/tax-hub/htkk-export', { params: { form, ...params }, responseType: 'text' }),
+};

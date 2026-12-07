@@ -256,6 +256,7 @@ export const KIYOVN_MENU_ITEMS: MenuItem[] = [
         path: '/admin/finance/tax',
         children: [
           { id: 'fin-tax-types', title: 'Loại thuế', path: '/admin/finance/tax/types' },
+          { id: 'fin-tax-hub', title: 'Trung tâm thuế', path: '/admin/finance/tax/hub' },
           { id: 'fin-tax-periods', title: 'Kỳ kê khai', path: '/admin/finance/tax/periods' },
           { id: 'fin-tax-deadlines', title: 'Lịch hạn nộp', path: '/admin/finance/tax/deadlines' },
           { id: 'fin-tax-decl', title: 'Khai thuế', path: '/admin/finance/tax/declaration' },

@@ -80,6 +80,7 @@ import { PitVouchersModule } from '../../modules/finance/PitVouchersModule';
 import { ContractorTaxModule } from '../../modules/finance/ContractorTaxModule';
 import { CasualIncomeModule } from '../../modules/finance/CasualIncomeModule';
 import { PitDeclarationModule } from '../../modules/finance/PitDeclarationModule';
+import { TaxHubModule } from '../../modules/finance/TaxHubModule';
 import { GeneralLedgerModule } from '../../modules/finance/GeneralLedgerModule';
 import { PurchasingModule } from '../../modules/finance/PurchasingModule';
 import { SalesModule } from '../../modules/finance/SalesModule';
@@ -357,6 +358,7 @@ export const GenericModulePage: React.FC = () => {
   if (p === '/finance/tax/contractor') return <ContractorTaxModule />;
   if (p === '/finance/tax/casual-income') return <CasualIncomeModule />;
   if (p === '/finance/tax/pit-declaration') return <PitDeclarationModule />;
+  if (p === '/finance/tax/hub' || p === '/finance/tax-hub') return <TaxHubModule />;
   if (p.startsWith('/finance/tax')) return <TaxModule />;
   if (p.startsWith('/finance/budget')) return <BudgetModule />;
   if (p.startsWith('/finance/costing')) return <CostingModule />;
