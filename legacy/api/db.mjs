@@ -1095,6 +1095,18 @@ export async function initDatabaseSchema() {
       einvoice_id TEXT,
       reconcile_status TEXT NOT NULL DEFAULT 'unmatched',
       policy_version INTEGER NOT NULL DEFAULT 1,
+      business_nature TEXT NOT NULL DEFAULT 'service_prepayment',
+      customer_credit_amount BIGINT NOT NULL DEFAULT 0,
+      escrow_liability_amount BIGINT NOT NULL DEFAULT 0,
+      refund_amount BIGINT NOT NULL DEFAULT 0,
+      platform_fee_amount BIGINT NOT NULL DEFAULT 0,
+      fee_invoice_status TEXT NOT NULL DEFAULT 'not_applicable',
+      fee_invoice_ref TEXT NOT NULL DEFAULT '',
+      invoice_timing TEXT NOT NULL DEFAULT 'on_payment',
+      journal_lines_json TEXT NOT NULL DEFAULT '[]',
+      ledger_sync_status TEXT NOT NULL DEFAULT 'pending',
+      ledger_entry_key TEXT NOT NULL DEFAULT '',
+      tax_excluded_reason TEXT NOT NULL DEFAULT '',
       created_at TEXT NOT NULL,
       updated_at TEXT NOT NULL,
       UNIQUE(app_code, idempotency_key)
@@ -1103,6 +1115,30 @@ export async function initDatabaseSchema() {
     CREATE INDEX IF NOT EXISTS tax_hub_events_app_ext_idx ON tax_hub_events(app_code, external_id);
     CREATE INDEX IF NOT EXISTS tax_hub_events_payment_code_idx ON tax_hub_events(payment_code);
     CREATE INDEX IF NOT EXISTS tax_hub_events_reconcile_idx ON tax_hub_events(reconcile_status, occurred_at DESC);
+
+    CREATE TABLE IF NOT EXISTS tax_hub_intermediary_statements (
+      id TEXT PRIMARY KEY,
+      provider TEXT NOT NULL,
+      request_id TEXT NOT NULL,
+      serial TEXT NOT NULL DEFAULT '',
+      telco TEXT NOT NULL DEFAULT '',
+      declared_amount BIGINT NOT NULL DEFAULT 0,
+      actual_amount BIGINT NOT NULL DEFAULT 0,
+      fee_percent REAL NOT NULL DEFAULT 0,
+      penalty_percent REAL NOT NULL DEFAULT 0,
+      fee_amount BIGINT NOT NULL DEFAULT 0,
+      net_amount BIGINT NOT NULL DEFAULT 0,
+      status_code TEXT NOT NULL DEFAULT '1',
+      occurred_at TEXT NOT NULL DEFAULT '',
+      matched_event_id TEXT,
+      fee_document_id TEXT,
+      raw_json TEXT NOT NULL DEFAULT '{}',
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL,
+      UNIQUE(provider, request_id)
+    );
+    CREATE INDEX IF NOT EXISTS tax_hub_intermediary_stmt_provider_idx ON tax_hub_intermediary_statements(provider, status_code);
+    CREATE INDEX IF NOT EXISTS tax_hub_intermediary_stmt_event_idx ON tax_hub_intermediary_statements(matched_event_id);
 
     CREATE TABLE IF NOT EXISTS tax_hub_bank_transactions (
       id TEXT PRIMARY KEY,
@@ -1232,6 +1268,30 @@ export async function initDatabaseSchema() {
     : (await queryAll('PRAGMA table_info(finance_documents)')).map(row => row.name));
   if (!documentColumns.has('adjusts_document_id')) await exec(`ALTER TABLE finance_documents ADD COLUMN ${isPg ? 'IF NOT EXISTS ' : ''}adjusts_document_id TEXT`);
   await exec('CREATE INDEX IF NOT EXISTS finance_documents_adjusts_idx ON finance_documents(adjusts_document_id)');
+
+  // Bo sung cot ban chat nghiep vu, phi trung gian, cong no thu ho va dong bo so cai cho tax_hub_events.
+  const taxHubEventColumns = new Set(isPg
+    ? (await queryAll("SELECT column_name FROM information_schema.columns WHERE table_name = 'tax_hub_events' AND table_schema = current_schema()")).map(row => row.column_name)
+    : (await queryAll('PRAGMA table_info(tax_hub_events)')).map(row => row.name));
+  for (const [name, definition] of [
+    ['business_nature', "TEXT NOT NULL DEFAULT 'service_prepayment'"],
+    ['customer_credit_amount', 'BIGINT NOT NULL DEFAULT 0'],
+    ['escrow_liability_amount', 'BIGINT NOT NULL DEFAULT 0'],
+    ['refund_amount', 'BIGINT NOT NULL DEFAULT 0'],
+    ['platform_fee_amount', 'BIGINT NOT NULL DEFAULT 0'],
+    ['fee_invoice_status', "TEXT NOT NULL DEFAULT 'not_applicable'"],
+    ['fee_invoice_ref', "TEXT NOT NULL DEFAULT ''"],
+    ['invoice_timing', "TEXT NOT NULL DEFAULT 'on_payment'"],
+    ['journal_lines_json', "TEXT NOT NULL DEFAULT '[]'"],
+    ['ledger_sync_status', "TEXT NOT NULL DEFAULT 'pending'"],
+    ['ledger_entry_key', "TEXT NOT NULL DEFAULT ''"],
+    ['tax_excluded_reason', "TEXT NOT NULL DEFAULT ''"],
+  ]) {
+    if (taxHubEventColumns.has(name)) continue;
+    await exec(`ALTER TABLE tax_hub_events ADD COLUMN ${isPg ? 'IF NOT EXISTS ' : ''}${name} ${definition}`);
+  }
+  await exec('CREATE INDEX IF NOT EXISTS tax_hub_events_nature_idx ON tax_hub_events(business_nature, occurred_at DESC)');
+  await exec('CREATE INDEX IF NOT EXISTS tax_hub_events_ledger_idx ON tax_hub_events(ledger_sync_status)');
 
 }
 

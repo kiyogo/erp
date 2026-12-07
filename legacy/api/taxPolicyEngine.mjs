@@ -12,6 +12,31 @@ export function todayVietnamIso() {
   }).format(new Date());
 }
 
+export const BUSINESS_NATURES = [
+  { code: 'service_prepayment', label: 'Thu tiền trả trước dịch vụ', taxable: true, createsSalesInvoice: true, defaultTiming: 'on_payment', revenueAccount: '3387' },
+  { code: 'service_sale', label: 'Bán dịch vụ trực tiếp', taxable: true, createsSalesInvoice: true, defaultTiming: 'on_payment', revenueAccount: '5113' },
+  { code: 'service_consumption', label: 'Tiêu dùng dịch vụ từ số dư', taxable: false, createsSalesInvoice: false, defaultTiming: 'not_applicable', revenueAccount: '5113' },
+  { code: 'admin_real_payment', label: 'Admin xác nhận thu tiền thật', taxable: true, createsSalesInvoice: true, defaultTiming: 'on_payment', revenueAccount: '3387' },
+  { code: 'promotion_bonus', label: 'Khuyến mãi, thưởng số dư', taxable: false, createsSalesInvoice: false, defaultTiming: 'not_applicable', revenueAccount: '6418' },
+  { code: 'compensation', label: 'Đền bù, hoàn bù dịch vụ', taxable: false, createsSalesInvoice: false, defaultTiming: 'not_applicable', revenueAccount: '811' },
+  { code: 'internal_test', label: 'Thử nghiệm nội bộ', taxable: false, createsSalesInvoice: false, defaultTiming: 'not_applicable', revenueAccount: '' },
+  { code: 'escrow_collection', label: 'Tiền thu hộ sàn TMĐT', taxable: false, createsSalesInvoice: false, defaultTiming: 'not_applicable', revenueAccount: '3388' },
+  { code: 'marketplace_settlement', label: 'Quyết toán đơn sàn TMĐT', taxable: true, createsSalesInvoice: true, defaultTiming: 'on_settlement', revenueAccount: '5113' },
+  { code: 'refund', label: 'Hoàn tiền, điều chỉnh giảm', taxable: true, createsSalesInvoice: false, defaultTiming: 'adjustment_required', revenueAccount: '5213' },
+  { code: 'intermediary_settlement', label: 'Trung gian chuyển tiền về NH', taxable: false, createsSalesInvoice: false, defaultTiming: 'not_applicable', revenueAccount: '1388' },
+];
+
+export const BUSINESS_NATURE_MAP = new Map(BUSINESS_NATURES.map((item) => [item.code, item]));
+
+export const INVOICE_TIMING_OPTIONS = [
+  'on_payment',
+  'on_completion',
+  'on_settlement',
+  'on_delivery',
+  'adjustment_required',
+  'not_applicable',
+];
+
 export function defaultTaxPolicy() {
   return {
     version: 1,
@@ -240,8 +265,6 @@ export function defaultTaxPolicy() {
         feePercent: 0,
         memoPrefixes: ['KMCNAP', 'KMCSRV', 'KSHOP'],
         settlementKeywords: [],
-        includeInTax: true,
-        createEinvoice: true,
         isNonCash: true,
         active: true,
       },
@@ -254,8 +277,6 @@ export function defaultTaxPolicy() {
         feePercent: 0,
         memoPrefixes: ['KMCNAP', 'KMCSRV', 'KSHOP', 'P2S'],
         settlementKeywords: [],
-        includeInTax: true,
-        createEinvoice: true,
         isNonCash: true,
         active: true,
       },
@@ -268,8 +289,6 @@ export function defaultTaxPolicy() {
         feePercent: 15,
         memoPrefixes: ['TSR'],
         settlementKeywords: ['THESIEURE', 'TSR'],
-        includeInTax: true,
-        createEinvoice: true,
         isNonCash: true,
         active: true,
       },
@@ -282,8 +301,6 @@ export function defaultTaxPolicy() {
         feePercent: 0,
         memoPrefixes: [],
         settlementKeywords: [],
-        includeInTax: true,
-        createEinvoice: true,
         isNonCash: true,
         active: true,
       },
@@ -296,12 +313,42 @@ export function defaultTaxPolicy() {
         feePercent: 0,
         memoPrefixes: [],
         settlementKeywords: [],
-        includeInTax: true,
-        createEinvoice: true,
+        isNonCash: true,
+        active: true,
+      },
+      {
+        code: 'internal',
+        name: 'Bút toán nội bộ',
+        provider: 'internal',
+        channelType: 'internal',
+        ledgerAccount: '3387',
+        feePercent: 0,
+        memoPrefixes: [],
+        settlementKeywords: [],
         isNonCash: true,
         active: true,
       },
     ],
+    invoiceTimingPolicy: {
+      approvalStatus: 'pending_accountant',
+      approvedBy: '',
+      approvedAt: '',
+      approvalNote: 'Mặc định theo NĐ 70/2025/NĐ-CP Điều 9 và TT 32/2025/TT-BTC; chờ kế toán rà soát phê duyệt.',
+      legalBasis: 'NĐ 70/2025/NĐ-CP (sửa đổi NĐ 123/2020), TT 32/2025/TT-BTC',
+      rules: {
+        service_prepayment: 'on_payment',
+        service_sale: 'on_payment',
+        service_consumption: 'not_applicable',
+        admin_real_payment: 'on_payment',
+        promotion_bonus: 'not_applicable',
+        compensation: 'not_applicable',
+        internal_test: 'not_applicable',
+        escrow_collection: 'not_applicable',
+        marketplace_settlement: 'on_settlement',
+        refund: 'adjustment_required',
+        intermediary_settlement: 'not_applicable',
+      },
+    },
     eInvoicePolicy: {
       autoIssueMode: 'draft',
       defaultTemplateCode: '1',
@@ -376,13 +423,29 @@ export function mergeTaxPolicy(raw) {
       categories: Array.isArray(raw.marketplace?.categories) && raw.marketplace.categories.length ? raw.marketplace.categories : base.marketplace.categories,
     },
     serviceCatalog: Array.isArray(raw.serviceCatalog) && raw.serviceCatalog.length ? raw.serviceCatalog : base.serviceCatalog,
-    paymentChannels: (Array.isArray(raw.paymentChannels) && raw.paymentChannels.length ? raw.paymentChannels : base.paymentChannels).map((ch) => ({
-      channelType: ch.channelType || (['sepay', 'pay2s', 'bank_manual'].includes(String(ch.code || '').toLowerCase()) ? 'bank' : 'intermediary'),
-      settlementKeywords: Array.isArray(ch.settlementKeywords) ? ch.settlementKeywords : [],
-      includeInTax: ch.includeInTax !== false,
-      createEinvoice: ch.createEinvoice !== false,
-      ...ch,
-    })),
+    paymentChannels: (Array.isArray(raw.paymentChannels) && raw.paymentChannels.length ? raw.paymentChannels : base.paymentChannels).map((ch) => {
+      const code = String(ch.code || '').trim().toLowerCase();
+      const inferredType = ch.channelType
+        || (['sepay', 'pay2s', 'bank_manual', 'admin_manual'].includes(code) ? 'bank' : (code === 'internal' ? 'internal' : 'intermediary'));
+      return {
+        ...ch,
+        code,
+        channelType: inferredType,
+        ledgerAccount: ch.ledgerAccount || (inferredType === 'intermediary' ? '1388' : inferredType === 'internal' ? '3387' : '1121'),
+        settlementKeywords: Array.isArray(ch.settlementKeywords) ? ch.settlementKeywords : [],
+        memoPrefixes: Array.isArray(ch.memoPrefixes) ? ch.memoPrefixes : [],
+        isNonCash: ch.isNonCash !== false,
+        active: ch.active !== false,
+      };
+    }),
+    invoiceTimingPolicy: {
+      ...base.invoiceTimingPolicy,
+      ...(raw.invoiceTimingPolicy && typeof raw.invoiceTimingPolicy === 'object' ? raw.invoiceTimingPolicy : {}),
+      rules: {
+        ...base.invoiceTimingPolicy.rules,
+        ...(raw.invoiceTimingPolicy?.rules && typeof raw.invoiceTimingPolicy.rules === 'object' ? raw.invoiceTimingPolicy.rules : {}),
+      },
+    },
     eInvoicePolicy: {
       ...base.eInvoicePolicy,
       ...(raw.eInvoicePolicy && typeof raw.eInvoicePolicy === 'object' ? raw.eInvoicePolicy : {}),
@@ -448,6 +511,16 @@ export function validateTaxPolicy(input) {
     if (seenChannels.has(code)) throw new Error(`Ma kenh thanh toan bi trung: ${code}.`);
     seenChannels.add(code);
     channel.code = code;
+  }
+  if (policy.invoiceTimingPolicy?.rules) {
+    for (const [nature, timing] of Object.entries(policy.invoiceTimingPolicy.rules)) {
+      if (!BUSINESS_NATURE_MAP.has(nature)) {
+        throw new Error(`Ban chat nghiep vu khong hop le trong chinh sach hoa don: ${nature}.`);
+      }
+      if (!INVOICE_TIMING_OPTIONS.includes(String(timing))) {
+        throw new Error(`Thoi diem lap hoa don khong hop le cho ${nature}: ${timing}.`);
+      }
+    }
   }
   const seenCategories = new Set();
   for (const category of policy.marketplace.categories) {
@@ -816,6 +889,475 @@ export function calculateTaxQuote(input = {}, policy = activePolicy) {
       ...(marketplaceWithholding?.applicable ? [marketplaceWithholding.basis] : []),
       ...(fctEstimate ? [fctEstimate.basis] : []),
     ].filter(Boolean),
+  };
+}
+
+export function inferBusinessNature(input = {}) {
+  const explicit = String(input.businessNature || input.business_nature || '').trim().toLowerCase();
+  if (explicit && BUSINESS_NATURE_MAP.has(explicit)) return explicit;
+
+  const eventType = String(input.eventType || input.event_type || '').trim().toLowerCase();
+  const serviceCode = String(input.serviceCode || input.service_code || '').trim().toUpperCase();
+  const paymentChannel = String(input.paymentChannel || input.payment_channel || '').trim().toLowerCase();
+
+  if (eventType === 'intermediary.settlement' || eventType === 'gateway.settlement') return 'intermediary_settlement';
+  if (eventType === 'order.refunded' || eventType === 'wallet.refund' || eventType === 'refund') return 'refund';
+  if (eventType === 'marketplace.order_settled' || Boolean(input.marketplace?.enabled)) return 'marketplace_settlement';
+  if (serviceCode === 'ESCROW_PASSTHROUGH' || eventType === 'escrow.deposit' || eventType === 'escrow.collection') return 'escrow_collection';
+  if (eventType === 'service.consumption' || eventType === 'wallet.consumption' || eventType === 'billing.consumption') return 'service_consumption';
+  if (eventType === 'wallet.promotion' || eventType === 'promotion.bonus') return 'promotion_bonus';
+  if (eventType === 'wallet.compensation' || eventType === 'service.compensation') return 'compensation';
+  if (eventType === 'internal.test' || eventType === 'test') return 'internal_test';
+  if (paymentChannel === 'admin_manual') return 'admin_real_payment';
+  if (eventType === 'wallet.topup' || eventType === 'card.topup' || serviceCode === 'WALLET_TOPUP') return 'service_prepayment';
+  return 'service_sale';
+}
+
+export function resolveInvoiceTiming(businessNature, policy = activePolicy) {
+  const effective = mergeTaxPolicy(policy);
+  const rules = effective.invoiceTimingPolicy?.rules || {};
+  const nature = BUSINESS_NATURE_MAP.has(businessNature) ? businessNature : 'service_sale';
+  let timing = rules[nature] || BUSINESS_NATURE_MAP.get(nature)?.defaultTiming || 'on_payment';
+  // Khi nghiep vu tra truoc duoc ke toan cau hinh lap HDDT khi hoan thanh dich vu,
+  // thoi diem tieu dung dich vu se tu dong chuyen sang lap hoa don de tranh bo sot doanh thu.
+  if (nature === 'service_consumption' && rules.service_prepayment === 'on_completion' && timing === 'not_applicable') {
+    timing = 'on_completion';
+  }
+  return {
+    timing,
+    approvalStatus: effective.invoiceTimingPolicy?.approvalStatus || 'pending_accountant',
+    approvedBy: effective.invoiceTimingPolicy?.approvedBy || '',
+    approvedAt: effective.invoiceTimingPolicy?.approvedAt || '',
+    legalBasis: effective.invoiceTimingPolicy?.legalBasis || 'NĐ 70/2025/NĐ-CP, TT 32/2025/TT-BTC',
+  };
+}
+
+function splitVatInclusive(gross, numericVatRate, priceIncludesVat = true) {
+  const amount = Math.max(0, Math.round(Number(gross) || 0));
+  if (amount <= 0) return { subtotal: 0, vatAmount: 0, total: 0 };
+  if (numericVatRate <= 0) return { subtotal: amount, vatAmount: 0, total: amount };
+  if (priceIncludesVat) {
+    const subtotal = Math.round(amount / (1 + numericVatRate / 100));
+    return { subtotal, vatAmount: amount - subtotal, total: amount };
+  }
+  const vatAmount = Math.round(amount * numericVatRate / 100);
+  return { subtotal: amount, vatAmount, total: amount + vatAmount };
+}
+
+/**
+ * Danh gia toan bo xu ly ke toan, thue, hoa don va but toan no-co can bang
+ * hoan toan dua tren BAN CHAT NGHIEP VU (businessNature), khong phu thuoc kenh thanh toan.
+ * Kenh thanh toan (SePay, Pay2S, TheSieuRe) chi xac dinh tai khoan tien (1121) hay phai thu trung gian (1388).
+ */
+export function evaluateAccountingTreatment(input = {}, policy = activePolicy) {
+  const effective = mergeTaxPolicy(policy);
+  const isoDate = ISO_DATE_RE.test(String(input.date || '')) ? String(input.date) : todayVietnamIso();
+  const businessNature = inferBusinessNature(input);
+  const natureMeta = BUSINESS_NATURE_MAP.get(businessNature);
+  const serviceCode = String(input.serviceCode || (businessNature === 'escrow_collection' ? 'ESCROW_PASSTHROUGH' : businessNature === 'marketplace_settlement' ? 'MARKETPLACE_FEE' : 'HOSTING_SERVER')).trim().toUpperCase();
+  const paymentChannel = String(input.paymentChannel || 'sepay').trim().toLowerCase();
+  const channelCfg = effective.paymentChannels.find((c) => c.code === paymentChannel) || null;
+  const channelType = channelCfg?.channelType
+    || (['sepay', 'pay2s', 'bank_manual', 'admin_manual'].includes(paymentChannel) ? 'bank' : paymentChannel === 'internal' ? 'internal' : 'intermediary');
+  const cashOrReceivableAccount = channelCfg?.ledgerAccount || (channelType === 'intermediary' ? '1388' : channelType === 'internal' ? '3387' : '1121');
+
+  const grossAmount = Math.max(0, Math.round(Number(input.grossAmount ?? input.amount ?? 0)));
+  const priceIncludesVat = input.priceIncludesVat !== false;
+  const hasExplicitFee = input.gatewayFee !== undefined && input.gatewayFee !== null && input.gatewayFee !== '';
+  const intermediaryFee = hasExplicitFee
+    ? Math.max(0, Math.round(Number(input.gatewayFee) || 0))
+    : 0;
+  const netReceivable = Math.max(0, grossAmount - intermediaryFee);
+  const customerCreditAmount = input.customerCreditAmount !== undefined && input.customerCreditAmount !== null && input.customerCreditAmount !== ''
+    ? Math.max(0, Math.round(Number(input.customerCreditAmount) || 0))
+    : (['service_prepayment', 'admin_real_payment', 'promotion_bonus', 'compensation'].includes(businessNature) ? grossAmount : 0);
+
+  const vatInfo = resolveVatRateForService(serviceCode, isoDate, effective);
+  const numericVatRate = vatInfo.vatRate > 0 ? vatInfo.vatRate : 0;
+  const timingInfo = resolveInvoiceTiming(businessNature, effective);
+
+  let taxable = false;
+  let subtotalAmount = 0;
+  let vatRate = 0;
+  let vatAmount = 0;
+  let invoiceTotalAmount = 0;
+  let escrowLiabilityAmount = 0;
+  let refundAmount = 0;
+  let platformFeeAmount = 0;
+  let sellerNetAmount = 0;
+  let marketplaceWithholding = null;
+  let shouldCreateEinvoice = false;
+  let taxExcludedReason = '';
+  const journalLines = [];
+
+  if (businessNature === 'service_prepayment' || businessNature === 'admin_real_payment' || businessNature === 'service_sale') {
+    const revAccount = businessNature === 'service_sale' ? (vatInfo.service?.revenueAccount || '5113') : (vatInfo.service?.deferredAccount || '3387');
+    const split = splitVatInclusive(grossAmount, numericVatRate, priceIncludesVat);
+    taxable = true;
+    subtotalAmount = split.subtotal;
+    vatRate = vatInfo.vatRate;
+    vatAmount = split.vatAmount;
+    invoiceTotalAmount = split.total;
+    shouldCreateEinvoice = grossAmount > 0 && ['on_payment', 'on_completion', 'on_delivery'].includes(timingInfo.timing) && (vatInfo.service ? Boolean(vatInfo.service.autoIssueEinvoice) : true);
+
+    if (grossAmount > 0) {
+      if (netReceivable > 0) {
+        journalLines.push({
+          account: cashOrReceivableAccount,
+          debit: netReceivable,
+          credit: 0,
+          note: channelType === 'intermediary' ? 'Phải thu trung gian thanh toán (TK 1388)' : 'Thu tiền gửi ngân hàng (TK 1121)',
+        });
+      }
+      if (intermediaryFee > 0) {
+        journalLines.push({
+          account: '6427',
+          debit: intermediaryFee,
+          credit: 0,
+          note: 'Chi phí dịch vụ trung gian thanh toán theo đối soát thực tế',
+        });
+      }
+      if (subtotalAmount > 0) {
+        journalLines.push({
+          account: revAccount,
+          debit: 0,
+          credit: subtotalAmount,
+          note: revAccount === '3387' ? 'Doanh thu chưa thực hiện (khách trả trước)' : 'Doanh thu cung cấp dịch vụ',
+        });
+      }
+      if (vatAmount > 0) {
+        journalLines.push({
+          account: '33311',
+          debit: 0,
+          credit: vatAmount,
+          note: 'Thuế GTGT đầu ra phải nộp',
+        });
+      }
+    }
+  } else if (businessNature === 'service_consumption') {
+    const prepaymentInvoicedOnPayment = (effective.invoiceTimingPolicy?.rules?.service_prepayment || 'on_payment') === 'on_payment';
+    const split = splitVatInclusive(grossAmount, numericVatRate, priceIncludesVat);
+    if (prepaymentInvoicedOnPayment) {
+      // Da ghi nhan GTGT va lap HDDT luc thu tien tra truoc: gio chi ket chuyen 3387 -> 5113, KHONG tinh GTGT/lap HD lan 2.
+      taxable = false;
+      subtotalAmount = split.subtotal;
+      vatRate = 0;
+      vatAmount = 0;
+      invoiceTotalAmount = 0;
+      shouldCreateEinvoice = false;
+      taxExcludedReason = 'Kết chuyển doanh thu từ số dư trả trước (3387 -> 5113), thuế GTGT và HĐĐT đã ghi nhận khi thu tiền.';
+      if (subtotalAmount > 0) {
+        journalLines.push({ account: '3387', debit: subtotalAmount, credit: 0, note: 'Kết chuyển doanh thu chưa thực hiện' });
+        journalLines.push({ account: '5113', debit: 0, credit: subtotalAmount, note: 'Ghi nhận doanh thu dịch vụ đã thực hiện' });
+      }
+    } else {
+      taxable = true;
+      subtotalAmount = split.subtotal;
+      vatRate = vatInfo.vatRate;
+      vatAmount = split.vatAmount;
+      invoiceTotalAmount = split.total;
+      shouldCreateEinvoice = grossAmount > 0 && timingInfo.timing !== 'not_applicable';
+      if (grossAmount > 0) {
+        journalLines.push({ account: '3387', debit: grossAmount, credit: 0, note: 'Kết chuyển doanh thu trả trước khi hoàn thành dịch vụ' });
+        if (subtotalAmount > 0) journalLines.push({ account: '5113', debit: 0, credit: subtotalAmount, note: 'Doanh thu cung cấp dịch vụ' });
+        if (vatAmount > 0) journalLines.push({ account: '33311', debit: 0, credit: vatAmount, note: 'Thuế GTGT đầu ra khi hoàn thành dịch vụ' });
+      }
+    }
+  } else if (businessNature === 'escrow_collection') {
+    taxable = false;
+    subtotalAmount = 0;
+    vatRate = -1;
+    vatAmount = 0;
+    invoiceTotalAmount = 0;
+    escrowLiabilityAmount = grossAmount;
+    shouldCreateEinvoice = false;
+    taxExcludedReason = 'Tiền thu hộ sàn TMĐT (TK 3388), không phải doanh thu KIYOVN và không xuất HĐ bán hàng.';
+    if (grossAmount > 0) {
+      if (netReceivable > 0) {
+        journalLines.push({
+          account: cashOrReceivableAccount,
+          debit: netReceivable,
+          credit: 0,
+          note: channelType === 'intermediary' ? 'Phải thu trung gian tiền thu hộ sàn' : 'Thu hộ tiền gửi ngân hàng sàn TMĐT',
+        });
+      }
+      if (intermediaryFee > 0) {
+        journalLines.push({ account: '6427', debit: intermediaryFee, credit: 0, note: 'Phí trung gian giao dịch thu hộ' });
+      }
+      journalLines.push({ account: '3388', debit: 0, credit: grossAmount, note: 'Phải trả tiền thu hộ người mua/người bán sàn TMĐT' });
+    }
+  } else if (businessNature === 'marketplace_settlement') {
+    platformFeeAmount = Math.max(0, Math.round(Number(input.platformFeeAmount ?? 0)));
+    const grossOrder = Math.max(grossAmount, Math.round(Number(input.marketplace?.grossOrderAmount ?? grossAmount)));
+    const split = splitVatInclusive(platformFeeAmount, numericVatRate, priceIncludesVat);
+    taxable = platformFeeAmount > 0;
+    subtotalAmount = split.subtotal;
+    vatRate = vatInfo.vatRate;
+    vatAmount = split.vatAmount;
+    invoiceTotalAmount = split.total;
+    shouldCreateEinvoice = platformFeeAmount > 0 && timingInfo.timing !== 'not_applicable';
+
+    marketplaceWithholding = calculateMarketplaceWithholding({
+      amount: grossOrder,
+      categoryCode: input.marketplace?.categoryCode || input.seller?.categoryCode || vatInfo.service?.marketplaceCategory || effective.marketplace.defaultCategory,
+      sellerType: input.marketplace?.sellerType || input.seller?.type || 'individual',
+      isoDate,
+    }, effective);
+    const totalWithheld = Number(marketplaceWithholding?.totalWithheld || 0);
+    sellerNetAmount = Math.max(0, grossOrder - platformFeeAmount - totalWithheld);
+    escrowLiabilityAmount = sellerNetAmount;
+
+    if (platformFeeAmount > 0) {
+      journalLines.push({ account: '3388', debit: platformFeeAmount, credit: 0, note: 'Khấu trừ phí dịch vụ sàn TMĐT từ tiền thu hộ' });
+      if (subtotalAmount > 0) journalLines.push({ account: '5113', debit: 0, credit: subtotalAmount, note: 'Doanh thu phí sàn TMĐT KIYOVN' });
+      if (vatAmount > 0) journalLines.push({ account: '33311', debit: 0, credit: vatAmount, note: 'Thuế GTGT đầu ra phí sàn TMĐT' });
+    }
+    if (marketplaceWithholding?.applicable && totalWithheld > 0) {
+      journalLines.push({ account: '3388', debit: totalWithheld, credit: 0, note: 'Khấu trừ thuế NĐ 117/2025 từ tiền người bán' });
+      if (marketplaceWithholding.vatAmount > 0) {
+        journalLines.push({ account: '33311', debit: 0, credit: marketplaceWithholding.vatAmount, note: 'Thuế GTGT nộp thay người bán (NĐ 117)' });
+      }
+      if (marketplaceWithholding.pitAmount > 0) {
+        journalLines.push({ account: '3335', debit: 0, credit: marketplaceWithholding.pitAmount, note: 'Thuế TNCN nộp thay người bán (NĐ 117)' });
+      }
+    }
+  } else if (businessNature === 'intermediary_settlement') {
+    taxable = false;
+    subtotalAmount = 0;
+    vatRate = -1;
+    vatAmount = 0;
+    invoiceTotalAmount = 0;
+    shouldCreateEinvoice = false;
+    taxExcludedReason = 'Trung gian thanh toán chuyển tiền về ngân hàng: chỉ tất toán công nợ TK 1388, không ghi nhận doanh thu hay lập hóa đơn lần hai.';
+    if (grossAmount > 0) {
+      journalLines.push({ account: '1121', debit: grossAmount, credit: 0, note: 'Tiền trung gian chuyển về tài khoản ngân hàng' });
+      journalLines.push({ account: '1388', debit: 0, credit: grossAmount, note: 'Tất toán công nợ phải thu trung gian thanh toán' });
+    }
+  } else if (businessNature === 'promotion_bonus') {
+    taxable = false;
+    subtotalAmount = 0;
+    vatRate = -1;
+    vatAmount = 0;
+    invoiceTotalAmount = 0;
+    shouldCreateEinvoice = timingInfo.timing === 'on_delivery' && customerCreditAmount > 0;
+    taxExcludedReason = 'Khuyến mãi, thưởng số dư không phát sinh dòng tiền thu từ khách hàng.';
+    if (customerCreditAmount > 0) {
+      journalLines.push({ account: '6418', debit: customerCreditAmount, credit: 0, note: 'Chi phí khuyến mãi, thưởng số dư khách hàng' });
+      journalLines.push({ account: '3387', debit: 0, credit: customerCreditAmount, note: 'Nghĩa vụ cung cấp dịch vụ khuyến mãi' });
+    }
+  } else if (businessNature === 'compensation') {
+    taxable = false;
+    subtotalAmount = 0;
+    vatRate = -1;
+    vatAmount = 0;
+    invoiceTotalAmount = 0;
+    shouldCreateEinvoice = false;
+    taxExcludedReason = 'Đền bù, hoàn bù dịch vụ cho khách: không phát sinh doanh thu mới hay nghĩa vụ GTGT lần hai.';
+    if (customerCreditAmount > 0) {
+      journalLines.push({ account: '811', debit: customerCreditAmount, credit: 0, note: 'Chi phí bồi thường, hỗ trợ sự cố dịch vụ' });
+      journalLines.push({ account: '3387', debit: 0, credit: customerCreditAmount, note: 'Cộng số dư đền bù cho khách hàng' });
+    }
+  } else if (businessNature === 'internal_test') {
+    taxable = false;
+    subtotalAmount = 0;
+    vatRate = -1;
+    vatAmount = 0;
+    invoiceTotalAmount = 0;
+    shouldCreateEinvoice = false;
+    taxExcludedReason = 'Giao dịch thử nghiệm nội bộ, loại trừ hoàn toàn khỏi doanh thu, thuế và hóa đơn.';
+  } else if (businessNature === 'refund') {
+    const isEscrowRefund = serviceCode === 'ESCROW_PASSTHROUGH' || Boolean(input.isEscrowRefund);
+    refundAmount = grossAmount;
+    if (isEscrowRefund) {
+      taxable = false;
+      subtotalAmount = 0;
+      vatRate = -1;
+      vatAmount = 0;
+      invoiceTotalAmount = 0;
+      escrowLiabilityAmount = -grossAmount;
+      shouldCreateEinvoice = false;
+      taxExcludedReason = 'Hoàn trả tiền thu hộ sàn TMĐT (TK 3388), không làm thay đổi doanh thu KIYOVN.';
+      if (grossAmount > 0) {
+        journalLines.push({ account: '3388', debit: grossAmount, credit: 0, note: 'Giảm công nợ thu hộ khi hoàn tiền cho người mua' });
+        journalLines.push({ account: cashOrReceivableAccount, debit: 0, credit: grossAmount, note: 'Hoàn trả tiền thu hộ' });
+      }
+    } else {
+      const split = splitVatInclusive(grossAmount, numericVatRate, priceIncludesVat);
+      taxable = true;
+      subtotalAmount = split.subtotal;
+      vatRate = vatInfo.vatRate;
+      vatAmount = split.vatAmount;
+      invoiceTotalAmount = split.total;
+      shouldCreateEinvoice = false; // Hoàn tiền dùng hóa đơn điều chỉnh giảm cho HĐ gốc, không phát hành HĐ bán mới.
+      if (grossAmount > 0) {
+        if (subtotalAmount > 0) journalLines.push({ account: '5213', debit: subtotalAmount, credit: 0, note: 'Giảm trừ doanh thu do hoàn tiền dịch vụ' });
+        if (vatAmount > 0) journalLines.push({ account: '33311', debit: vatAmount, credit: 0, note: 'Điều chỉnh giảm thuế GTGT đầu ra' });
+        journalLines.push({ account: cashOrReceivableAccount, debit: 0, credit: grossAmount, note: 'Chi hoàn tiền cho khách hàng' });
+      }
+    }
+  }
+
+  const totalDebit = journalLines.reduce((s, l) => s + Number(l.debit || 0), 0);
+  const totalCredit = journalLines.reduce((s, l) => s + Number(l.credit || 0), 0);
+  if (totalDebit !== totalCredit) {
+    throw new Error(`Loi can bang but toan (${businessNature}): No=${totalDebit} != Co=${totalCredit}`);
+  }
+
+  const feeInvoiceStatus = intermediaryFee > 0 ? 'missing_invoice' : 'not_applicable';
+
+  return {
+    date: isoDate,
+    businessNature,
+    businessNatureLabel: natureMeta?.label || businessNature,
+    serviceCode,
+    serviceName: vatInfo.service?.name || serviceCode,
+    paymentChannel,
+    channelType,
+    cashOrReceivableAccount,
+    taxable,
+    grossAmount,
+    intermediaryFee,
+    netReceivable,
+    customerCreditAmount,
+    escrowLiabilityAmount,
+    refundAmount,
+    platformFeeAmount,
+    subtotalAmount,
+    vatRate,
+    vatLabel: vatRateLabel(vatRate),
+    vatAmount,
+    invoiceTotalAmount,
+    sellerNetAmount,
+    marketplaceWithholding,
+    feeInvoiceStatus,
+    invoiceTiming: timingInfo.timing,
+    invoiceTimingApproval: timingInfo.approvalStatus,
+    shouldCreateEinvoice,
+    taxExcludedReason,
+    journalLines,
+    journalBalanced: totalDebit === totalCredit,
+    policyVersion: effective.version,
+    legalBasis: [
+      vatInfo.basis,
+      timingInfo.legalBasis,
+      ...(marketplaceWithholding?.applicable ? [marketplaceWithholding.basis] : []),
+    ].filter(Boolean),
+  };
+}
+
+function parseCsvLine(line) {
+  const fields = [];
+  let current = '';
+  let inQuotes = false;
+  for (let i = 0; i < line.length; i += 1) {
+    const ch = line[i];
+    if (inQuotes) {
+      if (ch === '"') {
+        if (line[i + 1] === '"') {
+          current += '"';
+          i += 1;
+        } else {
+          inQuotes = false;
+        }
+      } else {
+        current += ch;
+      }
+    } else if (ch === '"') {
+      inQuotes = true;
+    } else if (ch === ',') {
+      fields.push(current.trim());
+      current = '';
+    } else {
+      current += ch;
+    }
+  }
+  fields.push(current.trim());
+  return fields;
+}
+
+function parseVnNumber(value) {
+  const cleaned = String(value ?? '').replace(/,/g, '').trim();
+  if (!cleaned) return 0;
+  const num = Number(cleaned);
+  return Number.isFinite(num) ? num : 0;
+}
+
+/**
+ * Doc file CSV doi soat trung gian thanh toan (mau TheSieuRe:
+ * Serial,Ma nap,Mang,Tong gui,Tong thuc,Phi,Phat,So tien,Trang thai,Ngay tao,Request ID).
+ * Chi trang thai 1 (dung menh gia) va 2 (sai menh gia) co gia tri thuc (Tong thuc > 0);
+ * trang thai 3 (the loi) khong phat sinh doanh thu va phi.
+ */
+export function parseIntermediaryStatementCsv(csvText, provider = 'thesieure') {
+  const raw = String(csvText || '').replace(/^\uFEFF/, '').trim();
+  if (!raw) throw new Error('Noi dung file CSV doi soat trung gian dang trong.');
+  const lines = raw.split(/\r?\n/).filter((l) => l.trim().length > 0);
+  if (lines.length < 2) throw new Error('File CSV can it nhat 1 dong tieu de va 1 dong du lieu.');
+
+  const headers = parseCsvLine(lines[0]).map((h) => h.toLowerCase());
+  const findCol = (...candidates) => headers.findIndex((h) => candidates.some((c) => h === c || h.includes(c)));
+
+  const idxSerial = findCol('serial');
+  const idxTelco = findCol('mạng', 'mang', 'telco', 'nhà mạng');
+  const idxDeclared = findCol('tổng gửi', 'tong gui', 'declared');
+  const idxActual = findCol('tổng thực', 'tong thuc', 'actual', 'mệnh giá thực');
+  const idxFeePct = findCol('phí', 'phi', 'fee_percent');
+  const idxPenaltyPct = findCol('phạt', 'phat', 'penalty');
+  const idxNet = findCol('số tiền', 'so tien', 'net', 'thực nhận');
+  const idxStatus = findCol('trạng thái', 'trang thai', 'status');
+  const idxCreatedAt = findCol('ngày tạo', 'ngay tao', 'created', 'date');
+  const idxRequestId = findCol('request id', 'request_id', 'mã giao dịch', 'ma giao dich', 'payment_code');
+
+  if (idxRequestId < 0 || idxActual < 0 || idxNet < 0) {
+    throw new Error('Khong tim thay cot bat buoc (Request ID, Tong thuc, So tien) trong file CSV.');
+  }
+
+  const rows = [];
+  for (let i = 1; i < lines.length; i += 1) {
+    const cols = parseCsvLine(lines[i]);
+    const requestId = String(cols[idxRequestId] || '').trim().toUpperCase();
+    if (!requestId) continue;
+    const statusCode = String(idxStatus >= 0 ? cols[idxStatus] : '1').trim();
+    const declaredAmount = Math.max(0, Math.round(parseVnNumber(idxDeclared >= 0 ? cols[idxDeclared] : 0)));
+    const actualAmount = Math.max(0, Math.round(parseVnNumber(cols[idxActual])));
+    const feePercent = parseVnNumber(idxFeePct >= 0 ? cols[idxFeePct] : 0);
+    const penaltyPercent = parseVnNumber(idxPenaltyPct >= 0 ? cols[idxPenaltyPct] : 0);
+    const netAmount = Math.max(0, Math.round(parseVnNumber(cols[idxNet])));
+    const isPayable = ['1', '2'].includes(statusCode) && actualAmount > 0;
+    const feeAmount = isPayable ? Math.max(0, actualAmount - netAmount) : 0;
+
+    rows.push({
+      lineNumber: i + 1,
+      provider: String(provider || 'thesieure').trim().toLowerCase(),
+      requestId,
+      serial: idxSerial >= 0 ? String(cols[idxSerial] || '').trim() : '',
+      telco: idxTelco >= 0 ? String(cols[idxTelco] || '').trim().toUpperCase() : '',
+      declaredAmount,
+      actualAmount: isPayable ? actualAmount : 0,
+      feePercent,
+      penaltyPercent,
+      feeAmount,
+      netAmount: isPayable ? netAmount : 0,
+      statusCode,
+      statusLabel: statusCode === '1' ? 'Thành công' : statusCode === '2' ? 'Sai mệnh giá' : 'Thất bại',
+      isPayable,
+      createdAt: idxCreatedAt >= 0 ? String(cols[idxCreatedAt] || '').trim() : '',
+    });
+  }
+
+  const payableRows = rows.filter((r) => r.isPayable);
+  return {
+    provider: String(provider || 'thesieure').trim().toLowerCase(),
+    totalRows: rows.length,
+    payableCount: payableRows.length,
+    failedCount: rows.length - payableRows.length,
+    totals: {
+      declaredAmount: payableRows.reduce((s, r) => s + r.declaredAmount, 0),
+      actualAmount: payableRows.reduce((s, r) => s + r.actualAmount, 0),
+      feeAmount: payableRows.reduce((s, r) => s + r.feeAmount, 0),
+      netAmount: payableRows.reduce((s, r) => s + r.netAmount, 0),
+    },
+    rows,
   };
 }
 
