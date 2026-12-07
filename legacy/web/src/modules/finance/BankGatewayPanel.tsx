@@ -27,6 +27,7 @@ const STATUS_TAG: Record<string, { color: string; label: string }> = {
   matched: { color: 'success', label: 'Khớp' },
   unmatched: { color: 'warning', label: 'Chờ khớp' },
   amount_mismatch: { color: 'error', label: 'Lệch tiền' },
+  intermediary_settlement: { color: 'purple', label: 'Rút từ trung gian' },
   expense: { color: 'processing', label: 'Khoản chi' },
 };
 

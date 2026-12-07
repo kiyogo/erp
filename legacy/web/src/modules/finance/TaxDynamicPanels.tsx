@@ -36,10 +36,18 @@ const todayIso = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi
 const monthStartIso = () => `${todayIso().slice(0, 8)}01`;
 
 const RECONCILE_TAG: Record<string, { color: string; label: string }> = {
-  matched: { color: 'success', label: 'Khớp' },
+  matched: { color: 'success', label: 'Khớp NH' },
   unmatched: { color: 'warning', label: 'Chờ khớp' },
   amount_mismatch: { color: 'error', label: 'Lệch tiền' },
-  non_bank_channel: { color: 'default', label: 'Ngoài NH' },
+  intermediary_receivable: { color: 'blue', label: 'Trung gian thu hộ' },
+  non_bank_channel: { color: 'blue', label: 'Trung gian thu hộ' },
+  internal: { color: 'default', label: 'Nội bộ' },
+};
+
+const CHANNEL_TYPE_LABELS: Record<string, string> = {
+  bank: 'Ngân hàng',
+  intermediary: 'Trung gian thu hộ',
+  internal: 'Nội bộ',
 };
 
 // 1. Dung trong Tai chinh -> Thue -> Loai thue (/admin/finance/tax/types)
@@ -303,7 +311,7 @@ export const TaxPolicyEditorPanel: React.FC = () => {
           </div>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
             <span>Kênh thanh toán</span>
-            <Button icon={<PlusOutlined />} onClick={() => { setEditChannelIdx(null); channelForm.resetFields(); channelForm.setFieldsValue({ provider: 'other', ledgerAccount: '1121', feePercent: 0 }); setChannelModal(true); }}>Thêm kênh</Button>
+            <Button icon={<PlusOutlined />} onClick={() => { setEditChannelIdx(null); channelForm.resetFields(); channelForm.setFieldsValue({ channelType: 'intermediary', ledgerAccount: '1388', feePercent: 0, includeInTax: true, createEinvoice: true }); setChannelModal(true); }}>Thêm kênh</Button>
           </div>
           <div className="transparent-table-card">
             <KTable
@@ -311,18 +319,34 @@ export const TaxPolicyEditorPanel: React.FC = () => {
               pagination={false}
               dataSource={policy.paymentChannels}
               columns={[
-                { title: 'Mã', dataIndex: 'code', key: 'code', width: 115 },
+                { title: 'Mã', dataIndex: 'code', key: 'code', width: 110 },
                 { title: 'Tên kênh', dataIndex: 'name', key: 'name' },
-                { title: 'TK', dataIndex: 'ledgerAccount', key: 'ledgerAccount', width: 75 },
-                { title: 'Phí (%)', dataIndex: 'feePercent', key: 'feePercent', width: 85, render: (v: number) => `${v}%` },
-                { title: 'Tiền tố mã', key: 'p', render: (_: unknown, r: any) => (r.memoPrefixes || []).join(', ') },
+                { title: 'Loại', key: 'type', width: 135, render: (_: unknown, r: any) => <Tag color={r.channelType === 'intermediary' ? 'blue' : 'default'}>{CHANNEL_TYPE_LABELS[r.channelType || 'bank'] || 'Ngân hàng'}</Tag> },
+                { title: 'TK', dataIndex: 'ledgerAccount', key: 'ledgerAccount', width: 70 },
+                { title: 'Phí (%)', dataIndex: 'feePercent', key: 'feePercent', width: 78, render: (v: number) => `${v}%` },
+                {
+                  title: 'Khai thuế',
+                  key: 'tax',
+                  width: 88,
+                  render: (_: unknown, r: any, idx: number) => (
+                    <Switch checked={r.includeInTax !== false} onChange={(v) => patchPolicy((d) => { d.paymentChannels[idx].includeInTax = v; return d; })} />
+                  ),
+                },
+                {
+                  title: 'HĐĐT',
+                  key: 'inv',
+                  width: 78,
+                  render: (_: unknown, r: any, idx: number) => (
+                    <Switch checked={r.createEinvoice !== false} onChange={(v) => patchPolicy((d) => { d.paymentChannels[idx].createEinvoice = v; return d; })} />
+                  ),
+                },
                 {
                   title: '',
                   key: 'act',
                   width: 82,
                   render: (_: unknown, r: any, idx: number) => (
                     <div style={{ display: 'flex', gap: 4 }}>
-                      <Button icon={<EditOutlined />} style={{ width: 32, height: 32, padding: 0 }} onClick={() => { setEditChannelIdx(idx); channelForm.setFieldsValue({ ...r, memoPrefixesText: (r.memoPrefixes || []).join(', ') }); setChannelModal(true); }} />
+                      <Button icon={<EditOutlined />} style={{ width: 32, height: 32, padding: 0 }} onClick={() => { setEditChannelIdx(idx); channelForm.setFieldsValue({ ...r, memoPrefixesText: (r.memoPrefixes || []).join(', '), settlementKeywordsText: (r.settlementKeywords || []).join(', ') }); setChannelModal(true); }} />
                       <Button icon={<DeleteOutlined />} style={{ width: 32, height: 32, padding: 0 }} onClick={() => patchPolicy((d) => { d.paymentChannels.splice(idx, 1); return d; })} />
                     </div>
                   ),
@@ -370,16 +394,21 @@ export const TaxPolicyEditorPanel: React.FC = () => {
         </Form>
       </Modal>
 
-      <Modal title="Kênh thanh toán" open={channelModal} onCancel={() => setChannelModal(false)} footer={null} width={480}>
+      <Modal title="Kênh thanh toán" open={channelModal} onCancel={() => setChannelModal(false)} footer={null} width={520}>
         <Form form={channelForm} layout="vertical" style={{ marginTop: 14 }} onFinish={(v: any) => {
           patchPolicy((d) => {
+            const existing = editChannelIdx !== null ? d.paymentChannels[editChannelIdx] : null;
             const item = {
               code: String(v.code || '').trim().toLowerCase(),
               name: String(v.name || '').trim(),
-              provider: v.provider || 'other',
-              ledgerAccount: String(v.ledgerAccount || '1121').trim(),
+              provider: existing?.provider || 'other',
+              channelType: v.channelType || 'intermediary',
+              ledgerAccount: String(v.ledgerAccount || (v.channelType === 'intermediary' ? '1388' : '1121')).trim(),
               feePercent: Number(v.feePercent || 0),
               memoPrefixes: String(v.memoPrefixesText || '').split(',').map((s) => s.trim().toUpperCase()).filter(Boolean),
+              settlementKeywords: String(v.settlementKeywordsText || '').split(',').map((s) => s.trim().toUpperCase()).filter(Boolean),
+              includeInTax: existing ? existing.includeInTax !== false : true,
+              createEinvoice: existing ? existing.createEinvoice !== false : true,
               isNonCash: true,
               active: true,
             };
@@ -390,12 +419,16 @@ export const TaxPolicyEditorPanel: React.FC = () => {
           setChannelModal(false);
         }}>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-            <Form.Item name="code" label="Mã kênh" rules={[{ required: true }]}><Input placeholder="pay2s" /></Form.Item>
-            <Form.Item name="name" label="Tên kênh" rules={[{ required: true }]}><Input placeholder="Pay2S Ngân hàng" /></Form.Item>
-            <Form.Item name="ledgerAccount" label="Tài khoản"><Input placeholder="1121" /></Form.Item>
-            <Form.Item name="feePercent" label="Phí (%)"><Input type="number" step="0.1" /></Form.Item>
+            <Form.Item name="code" label="Mã kênh" rules={[{ required: true }]}><Input placeholder="thesieure" /></Form.Item>
+            <Form.Item name="name" label="Tên kênh" rules={[{ required: true }]}><Input placeholder="TheSieuRe Thẻ cào" /></Form.Item>
+            <Form.Item name="channelType" label="Loại kênh">
+              <Select options={[{ value: 'bank', label: 'Ngân hàng' }, { value: 'intermediary', label: 'Trung gian thu hộ' }, { value: 'internal', label: 'Nội bộ' }]} />
+            </Form.Item>
+            <Form.Item name="ledgerAccount" label="Tài khoản"><Input placeholder="1388" /></Form.Item>
+            <Form.Item name="feePercent" label="Phí dịch vụ (%)"><Input type="number" step="0.1" /></Form.Item>
+            <Form.Item name="memoPrefixesText" label="Tiền tố mã GD"><Input placeholder="KMCNAP, KMCSRV" /></Form.Item>
           </div>
-          <Form.Item name="memoPrefixesText" label="Tiền tố mã"><Input placeholder="KMCNAP, KMCSRV, KSHOP" /></Form.Item>
+          <Form.Item name="settlementKeywordsText" label="Từ khóa nhận diện rút tiền về NH"><Input placeholder="THESIEURE, TSR" /></Form.Item>
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
             <Button onClick={() => setChannelModal(false)}>Hủy</Button>
             <Button type="primary" htmlType="submit" style={PRIMARY_BTN}>Xác nhận</Button>

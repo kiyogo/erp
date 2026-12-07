@@ -1650,9 +1650,13 @@ export interface TaxHubPolicy {
     code: string;
     name: string;
     provider: string;
+    channelType?: 'bank' | 'intermediary' | 'internal';
     ledgerAccount: string;
     feePercent: number;
     memoPrefixes: string[];
+    settlementKeywords?: string[];
+    includeInTax?: boolean;
+    createEinvoice?: boolean;
     isNonCash: boolean;
     active: boolean;
   }>;
