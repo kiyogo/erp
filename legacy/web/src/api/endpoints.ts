@@ -1660,6 +1660,14 @@ export interface TaxHubPolicy {
     isNonCash: boolean;
     active: boolean;
   }>;
+  invoiceTimingPolicy?: {
+    approvalStatus: 'pending_accountant' | 'approved';
+    approvedBy: string;
+    approvedAt: string;
+    approvalNote: string;
+    legalBasis: string;
+    rules: Record<string, string>;
+  };
   eInvoicePolicy: {
     autoIssueMode: 'draft' | 'auto';
     defaultTemplateCode: string;
@@ -1690,6 +1698,8 @@ export interface TaxHubEvent {
   appCode: string;
   externalId: string;
   eventType: string;
+  businessNature?: string;
+  businessNatureLabel?: string;
   occurredAt: string;
   serviceCode: string;
   paymentChannel: string;
@@ -1700,6 +1710,16 @@ export interface TaxHubEvent {
   vatAmount: number;
   gatewayFee: number;
   netProceeds: number;
+  customerCreditAmount?: number;
+  escrowLiabilityAmount?: number;
+  refundAmount?: number;
+  platformFeeAmount?: number;
+  feeInvoiceStatus?: string;
+  feeInvoiceRef?: string;
+  invoiceTiming?: string;
+  journalLines?: Array<{ account: string; debit: number; credit: number; note?: string }>;
+  ledgerSyncStatus?: string;
+  taxExcludedReason?: string;
   marketplaceCategory: string;
   marketplaceVatWithheld: number;
   marketplacePitWithheld: number;
@@ -1764,8 +1784,19 @@ export const taxHubApi = {
   getMarketplaceReport: (params?: { from?: string; to?: string }) => api.get<any>('/tax-hub/reports/marketplace-withholding', { params }),
   getReconciliation: () => api.get<any>('/tax-hub/reconciliation'),
   runReconcile: () => api.post<{ matchedCount: number; remainingUnmatchedBank: number; remainingUnmatchedEvents: number }>('/tax-hub/reconcile', {}),
-  listEvents: (params?: { appCode?: string; paymentChannel?: string; reconcileStatus?: string; from?: string; to?: string; q?: string; limit?: number }) =>
+  listEvents: (params?: { appCode?: string; paymentChannel?: string; businessNature?: string; reconcileStatus?: string; ledgerSyncStatus?: string; from?: string; to?: string; q?: string; limit?: number }) =>
     api.get<{ data: TaxHubEvent[]; total: number }>('/tax-hub/events', { params }),
+  reclassifyEventNature: (id: string, payload: { businessNature: string; grossAmount?: number; gatewayFee?: number; customerCreditAmount?: number; note?: string; dryRun?: boolean }) =>
+    api.patch<any>(`/tax-hub/events/${encodeURIComponent(id)}/nature`, payload),
+  getIntermediaryReceivables: () => api.get<{ providers: any[]; totals: any }>('/tax-hub/intermediary/receivables'),
+  importIntermediaryCsv: (payload: { provider: string; csvText: string; dryRun: boolean }) =>
+    api.post<any>('/tax-hub/intermediary/import-csv', payload),
+  recordIntermediaryFeeInvoice: (payload: { provider: string; invoiceCode: string; partnerName?: string; taxCode?: string; amount: number; vatRate: number; documentDate: string; description?: string }) =>
+    api.post<any>('/tax-hub/intermediary/record-fee-invoice', payload),
+  syncLedger: (payload: { from?: string; to?: string; dryRun: boolean }) =>
+    api.post<any>('/tax-hub/ledger/sync', payload),
+  migrateLegacy: (payload: { dryRun: boolean; intermediaryCsv?: string; provider?: string }) =>
+    api.post<any>('/tax-hub/migration/reclassify-legacy', payload),
   listBankTransactions: (params?: { provider?: string; transferType?: string; reconcileStatus?: string; limit?: number }) =>
     api.get<{ data: TaxHubBankTx[] }>('/tax-hub/bank-transactions', { params }),
   listEInvoices: (params?: { status?: string; appCode?: string; limit?: number }) =>

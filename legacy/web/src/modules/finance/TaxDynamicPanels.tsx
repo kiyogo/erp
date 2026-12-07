@@ -50,9 +50,36 @@ const CHANNEL_TYPE_LABELS: Record<string, string> = {
   internal: 'Nội bộ',
 };
 
+const BUSINESS_NATURE_OPTIONS = [
+  { value: 'service_prepayment', label: 'Trả trước dịch vụ' },
+  { value: 'service_sale', label: 'Bán dịch vụ trực tiếp' },
+  { value: 'service_consumption', label: 'Tiêu dùng từ số dư' },
+  { value: 'admin_real_payment', label: 'Admin xác nhận thu thật' },
+  { value: 'promotion_bonus', label: 'Khuyến mãi, thưởng số dư' },
+  { value: 'compensation', label: 'Đền bù, hoàn bù' },
+  { value: 'internal_test', label: 'Thử nghiệm nội bộ' },
+  { value: 'escrow_collection', label: 'Thu hộ sàn TMĐT' },
+  { value: 'marketplace_settlement', label: 'Quyết toán sàn TMĐT' },
+  { value: 'refund', label: 'Hoàn tiền, giảm trừ' },
+  { value: 'intermediary_settlement', label: 'Trung gian chuyển về NH' },
+];
+
+const BUSINESS_NATURE_LABELS: Record<string, string> = Object.fromEntries(
+  BUSINESS_NATURE_OPTIONS.map((o) => [o.value, o.label])
+);
+
+const INVOICE_TIMING_SELECT = [
+  { value: 'on_payment', label: 'Khi thu tiền' },
+  { value: 'on_completion', label: 'Khi hoàn thành' },
+  { value: 'on_settlement', label: 'Khi quyết toán' },
+  { value: 'on_delivery', label: 'Khi giao / xuất 0đ' },
+  { value: 'adjustment_required', label: 'Lập HĐ điều chỉnh' },
+  { value: 'not_applicable', label: 'Không lập HĐ bán' },
+];
+
 // 1. Dung trong Tai chinh -> Thue -> Loai thue (/admin/finance/tax/types)
 export const TaxPolicyEditorPanel: React.FC = () => {
-  const [section, setSection] = useState<'cit' | 'vat' | 'services' | 'marketplace' | 'pit'>('cit');
+  const [section, setSection] = useState<'cit' | 'vat' | 'services' | 'invoice' | 'marketplace' | 'pit'>('cit');
   const [policy, setPolicy] = useState<TaxHubPolicy | null>(null);
   const [versions, setVersions] = useState<Array<{ version: number; updatedAt: string; updatedBy: string; note: string }>>([]);
   const [note, setNote] = useState('');
@@ -128,6 +155,7 @@ export const TaxPolicyEditorPanel: React.FC = () => {
             { value: 'cit', label: 'TNDN' },
             { value: 'vat', label: 'GTGT' },
             { value: 'services', label: 'Dịch vụ' },
+            { value: 'invoice', label: 'Thời điểm HĐ' },
             { value: 'marketplace', label: 'Sàn NĐ 117' },
             { value: 'pit', label: 'TNCN và Kênh' },
           ]}
@@ -267,6 +295,83 @@ export const TaxPolicyEditorPanel: React.FC = () => {
         </div>
       )}
 
+      {section === 'invoice' && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: 10, alignItems: 'end' }}>
+            <div>
+              <div style={{ fontSize: 12, color: '#64748B', marginBottom: 4 }}>Trạng thái phê duyệt kế toán</div>
+              <Select
+                value={policy.invoiceTimingPolicy?.approvalStatus || 'pending_accountant'}
+                onChange={(v: any) => patchPolicy((d) => {
+                  if (!d.invoiceTimingPolicy) {
+                    d.invoiceTimingPolicy = { approvalStatus: v, approvedBy: '', approvedAt: '', approvalNote: '', legalBasis: 'NĐ 70/2025/NĐ-CP', rules: {} };
+                  } else {
+                    d.invoiceTimingPolicy.approvalStatus = v;
+                    if (v === 'approved' && !d.invoiceTimingPolicy.approvedAt) d.invoiceTimingPolicy.approvedAt = todayIso();
+                  }
+                  return d;
+                })}
+                options={[
+                  { value: 'pending_accountant', label: 'Chờ kế toán duyệt' },
+                  { value: 'approved', label: 'Đã phê duyệt' },
+                ]}
+              />
+            </div>
+            <div>
+              <div style={{ fontSize: 12, color: '#64748B', marginBottom: 4 }}>Kế toán phê duyệt</div>
+              <Input
+                value={policy.invoiceTimingPolicy?.approvedBy || ''}
+                placeholder="Họ tên kế toán"
+                onChange={(e: any) => patchPolicy((d) => {
+                  if (d.invoiceTimingPolicy) d.invoiceTimingPolicy.approvedBy = e.target.value;
+                  return d;
+                })}
+              />
+            </div>
+            <div>
+              <div style={{ fontSize: 12, color: '#64748B', marginBottom: 4 }}>Ngày phê duyệt</div>
+              <Input
+                type="date"
+                value={String(policy.invoiceTimingPolicy?.approvedAt || '').slice(0, 10)}
+                onChange={(e: any) => patchPolicy((d) => {
+                  if (d.invoiceTimingPolicy) d.invoiceTimingPolicy.approvedAt = e.target.value;
+                  return d;
+                })}
+              />
+            </div>
+          </div>
+          <div className="transparent-table-card">
+            <KTable
+              rowKey="value"
+              pagination={false}
+              dataSource={BUSINESS_NATURE_OPTIONS}
+              columns={[
+                { title: 'Bản chất nghiệp vụ', dataIndex: 'label', key: 'label' },
+                { title: 'Mã', dataIndex: 'value', key: 'value', width: 175 },
+                {
+                  title: 'Thời điểm lập hóa đơn',
+                  key: 'timing',
+                  width: 220,
+                  render: (_: unknown, r: { value: string }) => (
+                    <Select
+                      value={policy.invoiceTimingPolicy?.rules?.[r.value] || 'not_applicable'}
+                      options={INVOICE_TIMING_SELECT}
+                      onChange={(val: any) => patchPolicy((d) => {
+                        if (!d.invoiceTimingPolicy) {
+                          d.invoiceTimingPolicy = { approvalStatus: 'pending_accountant', approvedBy: '', approvedAt: '', approvalNote: '', legalBasis: 'NĐ 70/2025/NĐ-CP', rules: {} };
+                        }
+                        d.invoiceTimingPolicy.rules[r.value] = val;
+                        return d;
+                      })}
+                    />
+                  ),
+                },
+              ]}
+            />
+          </div>
+        </div>
+      )}
+
       {section === 'marketplace' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
           <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: 8, fontSize: 13 }}>
@@ -310,8 +415,8 @@ export const TaxPolicyEditorPanel: React.FC = () => {
             </div>
           </div>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <span>Kênh thanh toán</span>
-            <Button icon={<PlusOutlined />} onClick={() => { setEditChannelIdx(null); channelForm.resetFields(); channelForm.setFieldsValue({ channelType: 'intermediary', ledgerAccount: '1388', feePercent: 0, includeInTax: true, createEinvoice: true }); setChannelModal(true); }}>Thêm kênh</Button>
+            <span>Kênh và trung gian thanh toán</span>
+            <Button icon={<PlusOutlined />} onClick={() => { setEditChannelIdx(null); channelForm.resetFields(); channelForm.setFieldsValue({ channelType: 'intermediary', ledgerAccount: '1388', feePercent: 0 }); setChannelModal(true); }}>Thêm kênh</Button>
           </div>
           <div className="transparent-table-card">
             <KTable
@@ -319,27 +424,11 @@ export const TaxPolicyEditorPanel: React.FC = () => {
               pagination={false}
               dataSource={policy.paymentChannels}
               columns={[
-                { title: 'Mã', dataIndex: 'code', key: 'code', width: 110 },
+                { title: 'Mã', dataIndex: 'code', key: 'code', width: 115 },
                 { title: 'Tên kênh', dataIndex: 'name', key: 'name' },
-                { title: 'Loại', key: 'type', width: 135, render: (_: unknown, r: any) => <Tag color={r.channelType === 'intermediary' ? 'blue' : 'default'}>{CHANNEL_TYPE_LABELS[r.channelType || 'bank'] || 'Ngân hàng'}</Tag> },
-                { title: 'TK', dataIndex: 'ledgerAccount', key: 'ledgerAccount', width: 70 },
-                { title: 'Phí (%)', dataIndex: 'feePercent', key: 'feePercent', width: 78, render: (v: number) => `${v}%` },
-                {
-                  title: 'Khai thuế',
-                  key: 'tax',
-                  width: 88,
-                  render: (_: unknown, r: any, idx: number) => (
-                    <Switch checked={r.includeInTax !== false} onChange={(v) => patchPolicy((d) => { d.paymentChannels[idx].includeInTax = v; return d; })} />
-                  ),
-                },
-                {
-                  title: 'HĐĐT',
-                  key: 'inv',
-                  width: 78,
-                  render: (_: unknown, r: any, idx: number) => (
-                    <Switch checked={r.createEinvoice !== false} onChange={(v) => patchPolicy((d) => { d.paymentChannels[idx].createEinvoice = v; return d; })} />
-                  ),
-                },
+                { title: 'Loại', key: 'type', width: 145, render: (_: unknown, r: any) => <Tag color={r.channelType === 'intermediary' ? 'blue' : 'default'}>{CHANNEL_TYPE_LABELS[r.channelType || 'bank'] || 'Ngân hàng'}</Tag> },
+                { title: 'TK kế toán', dataIndex: 'ledgerAccount', key: 'ledgerAccount', width: 95 },
+                { title: 'Từ khóa rút về NH', key: 'kw', render: (_: unknown, r: any) => (r.settlementKeywords || []).join(', ') || '-' },
                 {
                   title: '',
                   key: 'act',
@@ -407,8 +496,6 @@ export const TaxPolicyEditorPanel: React.FC = () => {
               feePercent: Number(v.feePercent || 0),
               memoPrefixes: String(v.memoPrefixesText || '').split(',').map((s) => s.trim().toUpperCase()).filter(Boolean),
               settlementKeywords: String(v.settlementKeywordsText || '').split(',').map((s) => s.trim().toUpperCase()).filter(Boolean),
-              includeInTax: existing ? existing.includeInTax !== false : true,
-              createEinvoice: existing ? existing.createEinvoice !== false : true,
               isNonCash: true,
               active: true,
             };
@@ -471,7 +558,13 @@ export const TaxEcosystemDeclarationPanel: React.FC = () => {
   const [policy, setPolicy] = useState<TaxHubPolicy | null>(null);
   const [quoteOpen, setQuoteOpen] = useState(false);
   const [quoteRes, setQuoteRes] = useState<any>(null);
+  const [ledgerModal, setLedgerModal] = useState(false);
+  const [ledgerPreview, setLedgerPreview] = useState<any>(null);
+  const [syncingLedger, setSyncingLedger] = useState(false);
+  const [reclassTarget, setReclassTarget] = useState<TaxHubEvent | null>(null);
+  const [reclassPreview, setReclassPreview] = useState<any>(null);
   const [quoteForm] = Form.useForm();
+  const [reclassForm] = Form.useForm();
 
   const load = async (from = fromDate, to = toDate) => {
     try {
@@ -518,6 +611,57 @@ export const TaxEcosystemDeclarationPanel: React.FC = () => {
     }
   };
 
+  const openLedgerSync = async () => {
+    setSyncingLedger(true);
+    try {
+      const { data } = await taxHubApi.syncLedger({ from: fromDate, to: toDate, dryRun: true });
+      setLedgerPreview(data);
+      setLedgerModal(true);
+    } catch (err: any) {
+      message.error(err?.response?.data?.message || 'Không xem trước được bút toán sổ cái.');
+    } finally {
+      setSyncingLedger(false);
+    }
+  };
+
+  const confirmLedgerSync = async () => {
+    setSyncingLedger(true);
+    try {
+      const { data } = await taxHubApi.syncLedger({ from: fromDate, to: toDate, dryRun: false });
+      message.success(`Đã ghi ${data.createdCount} mới và cập nhật ${data.updatedCount} bút toán sổ cái.`);
+      setLedgerModal(false);
+      await load(fromDate, toDate);
+    } catch (err: any) {
+      message.error(err?.response?.data?.message || 'Đồng bộ sổ cái thất bại.');
+    } finally {
+      setSyncingLedger(false);
+    }
+  };
+
+  const runReclassify = async (dryRun: boolean) => {
+    if (!reclassTarget) return;
+    try {
+      const values = reclassForm.getFieldsValue();
+      const { data } = await taxHubApi.reclassifyEventNature(reclassTarget.id, {
+        businessNature: values.businessNature,
+        grossAmount: Number(values.grossAmount ?? reclassTarget.grossAmount),
+        gatewayFee: Number(values.gatewayFee ?? reclassTarget.gatewayFee),
+        note: values.note || '',
+        dryRun,
+      });
+      if (dryRun) {
+        setReclassPreview(data);
+      } else {
+        message.success('Đã cập nhật phân loại nghiệp vụ.');
+        setReclassTarget(null);
+        setReclassPreview(null);
+        await load(fromDate, toDate);
+      }
+    } catch (err: any) {
+      message.error(err?.response?.data?.message || 'Phân loại lại thất bại.');
+    }
+  };
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 12, paddingBottom: 14 }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
@@ -525,7 +669,8 @@ export const TaxEcosystemDeclarationPanel: React.FC = () => {
           <Input type="date" value={fromDate} onChange={(e: any) => setFromDate(e.target.value)} style={{ width: 145 }} />
           <Input type="date" value={toDate} onChange={(e: any) => setToDate(e.target.value)} style={{ width: 145 }} />
           <Button icon={<ReloadOutlined />} onClick={() => void load(fromDate, toDate)}>Lọc</Button>
-          <Button icon={<ApiOutlined />} onClick={() => { quoteForm.setFieldsValue({ serviceCode: 'WALLET_TOPUP', grossAmount: 108000, date: todayIso(), paymentChannel: 'sepay' }); setQuoteRes(null); setQuoteOpen(true); }}>Tính thử</Button>
+          <Button icon={<ApiOutlined />} onClick={() => { quoteForm.setFieldsValue({ serviceCode: 'WALLET_TOPUP', grossAmount: 200000, date: todayIso(), paymentChannel: 'sepay' }); setQuoteRes(null); setQuoteOpen(true); }}>Tính thử</Button>
+          <Button icon={<SyncOutlined />} disabled={syncingLedger} onClick={() => void openLedgerSync()}>Đồng bộ sổ cái</Button>
           <Button onClick={() => setShowEvents((v) => !v)}>{showEvents ? 'Ẩn giao dịch' : `Giao dịch (${summary.totals?.eventCount || 0})`}</Button>
         </div>
         <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
@@ -544,23 +689,31 @@ export const TaxEcosystemDeclarationPanel: React.FC = () => {
         </div>
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(175px, 1fr))', gap: 10 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: 10 }}>
         <div style={{ border: '1px solid #E2E8F0', borderRadius: 6, padding: '10px 12px', background: '#FFFFFF' }}>
-          <div style={{ fontSize: 12, color: '#64748B' }}>Doanh thu hệ sinh thái</div>
-          <div style={{ fontSize: 17, color: '#0F172A', marginTop: 2 }}>{money(summary.totals?.taxableRevenue || 0)}</div>
+          <div style={{ fontSize: 12, color: '#64748B' }}>Doanh thu tính thuế</div>
+          <div style={{ fontSize: 16, color: '#0F172A', marginTop: 2 }}>{money(summary.totals?.taxableRevenue || 0)}</div>
         </div>
         <div style={{ border: '1px solid #E2E8F0', borderRadius: 6, padding: '10px 12px', background: '#FFFFFF' }}>
           <div style={{ fontSize: 12, color: '#64748B' }}>GTGT đầu ra</div>
-          <div style={{ fontSize: 17, color: '#009688', marginTop: 2 }}>{money(summary.totals?.outputVat || 0)}</div>
+          <div style={{ fontSize: 16, color: '#009688', marginTop: 2 }}>{money(summary.totals?.outputVat || 0)}</div>
         </div>
         <div style={{ border: '1px solid #E2E8F0', borderRadius: 6, padding: '10px 12px', background: '#FFFFFF' }}>
-          <div style={{ fontSize: 12, color: '#64748B' }}>Khấu trừ sàn NĐ 117</div>
-          <div style={{ fontSize: 17, color: '#0F172A', marginTop: 2 }}>{money(summary.totals?.marketplaceTotalWithheld || 0)}</div>
+          <div style={{ fontSize: 12, color: '#64748B' }}>GTGT khấu trừ</div>
+          <div style={{ fontSize: 16, color: '#0F172A', marginTop: 2 }}>{money(summary.totals?.deductibleInputVat || 0)}</div>
+        </div>
+        <div style={{ border: '1px solid #E2E8F0', borderRadius: 6, padding: '10px 12px', background: '#FFFFFF' }}>
+          <div style={{ fontSize: 12, color: '#64748B' }}>Phí trung gian</div>
+          <div style={{ fontSize: 16, color: '#0F172A', marginTop: 2 }}>{money(summary.totals?.gatewayFees || 0)}</div>
+        </div>
+        <div style={{ border: '1px solid #E2E8F0', borderRadius: 6, padding: '10px 12px', background: '#FFFFFF' }}>
+          <div style={{ fontSize: 12, color: '#64748B' }}>Thu hộ sàn</div>
+          <div style={{ fontSize: 16, color: '#0F172A', marginTop: 2 }}>{money(summary.totals?.passthroughAmount || 0)}</div>
         </div>
         <div style={{ border: '1px solid #E2E8F0', borderRadius: 6, padding: '10px 12px', background: '#FFFFFF' }}>
           <div style={{ fontSize: 12, color: '#64748B' }}>TNDN dự kiến</div>
-          <div style={{ fontSize: 17, color: '#0F172A', marginTop: 2 }}>
-            {summary.citProjection?.smeExempt ? `0 ₫ (Miễn NQ 198)` : `${money(summary.citProjection?.payableCit || 0)} (${pct(summary.citProjection?.baseRate || 0.15)})`}
+          <div style={{ fontSize: 16, color: '#0F172A', marginTop: 2 }}>
+            {summary.citProjection?.smeExempt ? '0 ₫ · Miễn NQ 198' : `${money(summary.citProjection?.payableCit || 0)} · ${pct(summary.citProjection?.baseRate || 0.15)}`}
           </div>
         </div>
       </div>
@@ -572,26 +725,94 @@ export const TaxEcosystemDeclarationPanel: React.FC = () => {
             pagination={{ pageSize: 10 }}
             dataSource={events}
             columns={[
-              { title: 'Thời gian', dataIndex: 'occurredAt', key: 'occurredAt', width: 155, render: (v: string) => String(v || '').replace('T', ' ').slice(0, 19) },
-              { title: 'Ứng dụng', dataIndex: 'appCode', key: 'appCode', width: 90 },
-              { title: 'Mã GD', dataIndex: 'externalId', key: 'externalId', width: 140 },
-              { title: 'Kênh', dataIndex: 'paymentChannel', key: 'paymentChannel', width: 90 },
-              { title: 'Tổng tiền', dataIndex: 'grossAmount', key: 'grossAmount', width: 120, render: money },
-              { title: 'GTGT', key: 'vat', width: 125, render: (_: unknown, r: TaxHubEvent) => `${money(r.vatAmount)} (${r.vatRate}%)` },
+              { title: 'Thời gian', dataIndex: 'occurredAt', key: 'occurredAt', width: 145, render: (v: string) => String(v || '').replace('T', ' ').slice(0, 16) },
+              { title: 'Ứng dụng', dataIndex: 'appCode', key: 'appCode', width: 82 },
+              { title: 'Mã GD', dataIndex: 'externalId', key: 'externalId', width: 130 },
+              {
+                title: 'Bản chất',
+                key: 'nature',
+                width: 155,
+                render: (_: unknown, r: TaxHubEvent) => <Tag color={r.businessNature === 'escrow_collection' ? 'purple' : r.businessNature === 'internal_test' ? 'default' : 'cyan'}>{BUSINESS_NATURE_LABELS[r.businessNature || ''] || r.businessNatureLabel || r.businessNature}</Tag>,
+              },
+              { title: 'Kênh', dataIndex: 'paymentChannel', key: 'paymentChannel', width: 88 },
+              { title: 'Giá trị gốc', dataIndex: 'grossAmount', key: 'grossAmount', width: 112, render: money },
+              { title: 'Phí TG', dataIndex: 'gatewayFee', key: 'gatewayFee', width: 95, render: money },
+              { title: 'Thực nhận', dataIndex: 'netProceeds', key: 'netProceeds', width: 112, render: money },
+              { title: 'GTGT', key: 'vat', width: 110, render: (_: unknown, r: TaxHubEvent) => r.vatAmount > 0 ? `${money(r.vatAmount)}` : '0 ₫' },
               {
                 title: 'Đối soát',
                 dataIndex: 'reconcileStatus',
                 key: 'reconcileStatus',
-                width: 110,
+                width: 118,
                 render: (s: string) => {
                   const tag = RECONCILE_TAG[s] || { color: 'default', label: s };
                   return <Tag color={tag.color}>{tag.label}</Tag>;
                 },
               },
+              {
+                title: '',
+                key: 'act',
+                width: 92,
+                render: (_: unknown, r: TaxHubEvent) => (
+                  <Button onClick={() => {
+                    setReclassTarget(r);
+                    setReclassPreview(null);
+                    reclassForm.setFieldsValue({
+                      businessNature: r.businessNature || 'service_prepayment',
+                      grossAmount: r.grossAmount,
+                      gatewayFee: r.gatewayFee,
+                      note: '',
+                    });
+                  }}>Phân loại</Button>
+                ),
+              },
             ]}
           />
         </div>
       )}
+
+      <Modal title="Đồng bộ bút toán vào Sổ Cái" open={ledgerModal} onCancel={() => setLedgerModal(false)} footer={null} width={540}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 12, marginTop: 14, fontSize: 13 }}>
+          {ledgerPreview && (
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+              <span>Bút toán tạo mới: {ledgerPreview.createdCount}</span>
+              <span>Bút toán cập nhật: {ledgerPreview.updatedCount}</span>
+              <span>Đã đồng bộ bỏ qua: {ledgerPreview.skippedCount}</span>
+              <span>Tổng phát sinh Nợ Có: {money(ledgerPreview.totalDebitPosted || 0)}</span>
+            </div>
+          )}
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+            <Button onClick={() => setLedgerModal(false)}>Đóng</Button>
+            <Button type="primary" style={PRIMARY_BTN} disabled={syncingLedger || !((ledgerPreview?.createdCount || 0) + (ledgerPreview?.updatedCount || 0))} onClick={() => void confirmLedgerSync()}>Ghi sổ cái</Button>
+          </div>
+        </div>
+      </Modal>
+
+      <Modal title="Phân loại bản chất nghiệp vụ" open={Boolean(reclassTarget)} onCancel={() => setReclassTarget(null)} footer={null} width={540}>
+        <Form form={reclassForm} layout="vertical" style={{ marginTop: 14 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+            <Form.Item name="businessNature" label="Bản chất nghiệp vụ" rules={[{ required: true }]}>
+              <Select options={BUSINESS_NATURE_OPTIONS} />
+            </Form.Item>
+            <Form.Item name="grossAmount" label="Giá trị giao dịch gốc"><Input type="number" min={0} /></Form.Item>
+            <Form.Item name="gatewayFee" label="Phí trung gian thực tế"><Input type="number" min={0} /></Form.Item>
+            <Form.Item name="note" label="Lý do điều chỉnh"><Input placeholder="Ghi chú kiểm toán" /></Form.Item>
+          </div>
+          {reclassPreview?.afterTreatment && (
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginBottom: 12, fontSize: 13 }}>
+              <span>Doanh thu trước thuế: {money(reclassPreview.afterTreatment.subtotalAmount)}</span>
+              <span>Thuế GTGT: {money(reclassPreview.afterTreatment.vatAmount)}</span>
+              <span>Thực nhận: {money(reclassPreview.afterTreatment.netReceivable)}</span>
+              <span>Thu hộ sàn: {money(reclassPreview.afterTreatment.escrowLiabilityAmount)}</span>
+            </div>
+          )}
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+            <Button onClick={() => setReclassTarget(null)}>Hủy</Button>
+            <Button onClick={() => void runReclassify(true)}>Xem trước</Button>
+            <Button type="primary" style={PRIMARY_BTN} onClick={() => void runReclassify(false)}>Lưu phân loại</Button>
+          </div>
+        </Form>
+      </Modal>
 
       <Modal title="Tính thử thuế" open={quoteOpen} onCancel={() => setQuoteOpen(false)} footer={null} width={520}>
         <Form form={quoteForm} layout="vertical" onFinish={runQuote} style={{ marginTop: 14 }}>

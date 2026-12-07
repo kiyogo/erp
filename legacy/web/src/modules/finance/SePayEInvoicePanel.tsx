@@ -24,6 +24,7 @@ const money = (v: number) => `${Math.round(Number(v) || 0).toLocaleString('vi-VN
 
 const INVOICE_TAG: Record<string, { color: string; label: string }> = {
   draft: { color: 'default', label: 'Nháp' },
+  voided_draft: { color: 'default', label: 'Nháp không xuất' },
   queued: { color: 'processing', label: 'Chờ gửi' },
   processing: { color: 'processing', label: 'Đang cấp mã' },
   issued: { color: 'success', label: 'Đã phát hành' },

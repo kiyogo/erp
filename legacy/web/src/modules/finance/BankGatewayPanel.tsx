@@ -1,9 +1,11 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   CopyOutlined,
+  FileTextOutlined,
   QuestionCircleOutlined,
   SaveOutlined,
   SyncOutlined,
+  UploadOutlined,
 } from '@ant-design/icons';
 import { KTable } from '../../components/KTable';
 import {
@@ -41,18 +43,25 @@ const copyText = async (value: string) => {
 };
 
 export const BankGatewayPanel: React.FC = () => {
-  const [section, setSection] = useState<'sepay' | 'pay2s' | 'sync'>('sepay');
+  const [section, setSection] = useState<'sepay' | 'pay2s' | 'intermediary' | 'sync'>('sepay');
   const [sepayCfg, setSepayCfg] = useState<any>({});
   const [pay2sCfg, setPay2sCfg] = useState<any>({});
   const [bankTxs, setBankTxs] = useState<TaxHubBankTx[]>([]);
+  const [receivables, setReceivables] = useState<any[]>([]);
   const [fromDate, setFromDate] = useState(monthStartIso());
   const [toDate, setToDate] = useState(todayIso());
   const [saving, setSaving] = useState(false);
   const [syncing, setSyncing] = useState(false);
   const [guide, setGuide] = useState<'sepay' | 'pay2s' | null>(null);
+  const [csvOpen, setCsvOpen] = useState(false);
+  const [csvProvider, setCsvProvider] = useState('thesieure');
+  const [csvText, setCsvText] = useState('');
+  const [csvPreview, setCsvPreview] = useState<any>(null);
+  const [feeInvOpen, setFeeInvOpen] = useState(false);
 
   const [sepayForm] = Form.useForm();
   const [pay2sForm] = Form.useForm();
+  const [feeInvForm] = Form.useForm();
 
   const origin = useMemo(() => (typeof window !== 'undefined' ? window.location.origin : 'https://gp.kiyovn.fun'), []);
   const sepayWebhookUrl = `${origin}/api/v1/integrations/sepay/webhook`;
@@ -60,16 +69,18 @@ export const BankGatewayPanel: React.FC = () => {
 
   const load = async () => {
     try {
-      const [spRes, p2sRes, txRes] = await Promise.all([
+      const [spRes, p2sRes, txRes, recRes] = await Promise.all([
         taxHubApi.getSePayConfig(),
         taxHubApi.getPay2SConfig(),
         taxHubApi.listBankTransactions({ limit: 150 }),
+        taxHubApi.getIntermediaryReceivables().catch(() => ({ data: { providers: [] } })),
       ]);
       const sp = spRes.data.config || {};
       const p2s = p2sRes.data.config || {};
       setSepayCfg(sp);
       setPay2sCfg(p2s);
       setBankTxs(txRes.data.data || []);
+      setReceivables(recRes.data.providers || []);
       sepayForm.setFieldsValue({
         webhookAuthMode: sp.webhookAuthMode || 'auto',
         bankAccountNumber: sp.bankAccountNumber || '',
@@ -163,6 +174,60 @@ export const BankGatewayPanel: React.FC = () => {
     }
   };
 
+  const runCsvImport = async (dryRun: boolean) => {
+    if (!csvText.trim()) {
+      message.error('Hãy chọn tệp CSV hoặc dán nội dung đối soát.');
+      return;
+    }
+    setSyncing(true);
+    try {
+      const { data } = await taxHubApi.importIntermediaryCsv({ provider: csvProvider, csvText, dryRun });
+      setCsvPreview(data);
+      if (!dryRun) {
+        message.success(`Đã đối soát ${data.matchedCount} giao dịch và cập nhật ${data.updatedDraftInvoicesCount} hóa đơn nháp.`);
+        await load();
+      }
+    } catch (err: any) {
+      message.error(err?.response?.data?.message || 'Đọc CSV đối soát thất bại.');
+    } finally {
+      setSyncing(false);
+    }
+  };
+
+  const handleCsvFile = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      setCsvText(String(reader.result || ''));
+      setCsvPreview(null);
+    };
+    reader.readAsText(file, 'utf-8');
+  };
+
+  const submitFeeInvoice = async (values: any) => {
+    setSaving(true);
+    try {
+      const { data } = await taxHubApi.recordIntermediaryFeeInvoice({
+        provider: values.provider || 'thesieure',
+        invoiceCode: values.invoiceCode,
+        partnerName: values.partnerName,
+        taxCode: values.taxCode,
+        amount: Number(values.amount || 0),
+        vatRate: Number(values.vatRate ?? 8),
+        documentDate: values.documentDate || todayIso(),
+        description: values.description || '',
+      });
+      message.success(`Đã ghi nhận hóa đơn đầu vào ${data.document.code} (${data.linkedEventsCount} giao dịch).`);
+      setFeeInvOpen(false);
+      await load();
+    } catch (err: any) {
+      message.error(err?.response?.data?.message || 'Không lưu được hóa đơn phí đầu vào.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
@@ -172,14 +237,15 @@ export const BankGatewayPanel: React.FC = () => {
           options={[
             { value: 'sepay', label: 'SePay' },
             { value: 'pay2s', label: 'Pay2S' },
-            { value: 'sync', label: 'Giao dịch đồng bộ' },
+            { value: 'intermediary', label: 'Trung gian' },
+            { value: 'sync', label: 'Sao kê đồng bộ' },
           ]}
         />
         <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
           <Input type="date" value={fromDate} onChange={(e: any) => setFromDate(e.target.value)} style={{ width: 145 }} />
           <Input type="date" value={toDate} onChange={(e: any) => setToDate(e.target.value)} style={{ width: 145 }} />
           <Button icon={<SyncOutlined />} disabled={syncing} onClick={() => void runReconcile()}>Đối soát</Button>
-          {section !== 'sync' && (
+          {(section === 'sepay' || section === 'pay2s') && (
             <Button icon={<QuestionCircleOutlined />} onClick={() => setGuide(section)}>Hướng dẫn</Button>
           )}
         </div>
@@ -245,6 +311,43 @@ export const BankGatewayPanel: React.FC = () => {
         </Form>
       )}
 
+      {section === 'intermediary' && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, flexWrap: 'wrap' }}>
+            <Button icon={<UploadOutlined />} onClick={() => { setCsvPreview(null); setCsvOpen(true); }}>Nhập CSV đối soát</Button>
+            <Button type="primary" icon={<FileTextOutlined />} style={PRIMARY_BTN} onClick={() => {
+              const first = receivables[0];
+              feeInvForm.resetFields();
+              feeInvForm.setFieldsValue({
+                provider: first?.provider || 'thesieure',
+                partnerName: first?.providerName || 'TheSieuRe',
+                amount: first?.missingFeeInvoiceTotal || 0,
+                vatRate: 8,
+                documentDate: todayIso(),
+              });
+              setFeeInvOpen(true);
+            }}>Ghi hóa đơn phí đầu vào</Button>
+          </div>
+          <div className="transparent-table-card">
+            <KTable
+              rowKey="provider"
+              pagination={false}
+              dataSource={receivables}
+              columns={[
+                { title: 'Trung gian', dataIndex: 'providerName', key: 'providerName' },
+                { title: 'Số GD', dataIndex: 'eventCount', key: 'eventCount', width: 75 },
+                { title: 'Giá trị gốc', dataIndex: 'grossCollected', key: 'grossCollected', width: 125, render: money },
+                { title: 'Phí trung gian', dataIndex: 'intermediaryFee', key: 'intermediaryFee', width: 125, render: money },
+                { title: 'Phải thu 1388', dataIndex: 'netReceivable', key: 'netReceivable', width: 125, render: money },
+                { title: 'Đã về NH', dataIndex: 'settledToBank', key: 'settledToBank', width: 120, render: money },
+                { title: 'Còn phải thu', dataIndex: 'remainingReceivable', key: 'remainingReceivable', width: 125, render: money },
+                { title: 'Phí thiếu HĐ', dataIndex: 'missingFeeInvoiceTotal', key: 'missingFeeInvoiceTotal', width: 125, render: (v: number) => <Tag color={v > 0 ? 'warning' : 'success'}>{money(v)}</Tag> },
+              ]}
+            />
+          </div>
+        </div>
+      )}
+
       {section === 'sync' && (
         <div className="transparent-table-card">
           <KTable
@@ -297,6 +400,52 @@ export const BankGatewayPanel: React.FC = () => {
             <Button type="primary" style={PRIMARY_BTN} onClick={() => setGuide(null)}>Đóng</Button>
           </div>
         </div>
+      </Modal>
+
+      <Modal title="Nhập CSV đối soát trung gian" open={csvOpen} onCancel={() => setCsvOpen(false)} footer={null} width={640}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 12, marginTop: 14 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+            <Select value={csvProvider} onChange={(v: any) => setCsvProvider(v)} options={[{ value: 'thesieure', label: 'TheSieuRe' }]} />
+            <input type="file" accept=".csv,text/csv" onChange={handleCsvFile} style={{ height: 32, lineHeight: '30px', fontSize: 13 }} />
+          </div>
+          <Input.TextArea rows={5} value={csvText} onChange={(e: any) => { setCsvText(e.target.value); setCsvPreview(null); }} placeholder="Dán nội dung CSV từ cổng trung gian" />
+          {csvPreview && (
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, fontSize: 13 }}>
+              <span>Khớp giao dịch: {csvPreview.matchedCount} / {csvPreview.csvPayableRows}</span>
+              <span>Hóa đơn nháp cập nhật: {csvPreview.updatedDraftInvoicesCount}</span>
+              <span>Giá trị gốc: {money(csvPreview.beforeTotals?.gross || 0)} sang {money(csvPreview.afterTotals?.gross || 0)}</span>
+              <span>Phí trung gian: {money(csvPreview.beforeTotals?.fee || 0)} sang {money(csvPreview.afterTotals?.fee || 0)}</span>
+              <span>Phải thu 1388: {money(csvPreview.beforeTotals?.net || 0)} sang {money(csvPreview.afterTotals?.net || 0)}</span>
+              <span>Thuế GTGT: {money(csvPreview.beforeTotals?.vat || 0)} sang {money(csvPreview.afterTotals?.vat || 0)}</span>
+            </div>
+          )}
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+            <Button onClick={() => setCsvOpen(false)}>Đóng</Button>
+            <Button disabled={syncing} onClick={() => void runCsvImport(true)}>Xem trước</Button>
+            <Button type="primary" style={PRIMARY_BTN} disabled={syncing || !csvPreview} onClick={() => void runCsvImport(false)}>Áp dụng</Button>
+          </div>
+        </div>
+      </Modal>
+
+      <Modal title="Ghi nhận hóa đơn phí trung gian" open={feeInvOpen} onCancel={() => setFeeInvOpen(false)} footer={null} width={520}>
+        <Form form={feeInvForm} layout="vertical" style={{ marginTop: 14 }} onFinish={submitFeeInvoice}>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+            <Form.Item name="provider" label="Trung gian">
+              <Select options={[{ value: 'thesieure', label: 'TheSieuRe' }]} />
+            </Form.Item>
+            <Form.Item name="invoiceCode" label="Số hóa đơn" rules={[{ required: true }]}><Input placeholder="TSR-0001" /></Form.Item>
+            <Form.Item name="partnerName" label="Nhà cung cấp" rules={[{ required: true }]}><Input /></Form.Item>
+            <Form.Item name="taxCode" label="Mã số thuế"><Input placeholder="010xxxxxxx" /></Form.Item>
+            <Form.Item name="amount" label="Tổng tiền phí" rules={[{ required: true }]}><Input type="number" min={1} /></Form.Item>
+            <Form.Item name="vatRate" label="Thuế suất GTGT"><Select options={[{ value: 10, label: '10%' }, { value: 8, label: '8%' }, { value: 0, label: '0%' }]} /></Form.Item>
+            <Form.Item name="documentDate" label="Ngày hóa đơn"><Input type="date" /></Form.Item>
+            <Form.Item name="description" label="Diễn giải"><Input placeholder="Phí dịch vụ thu hộ" /></Form.Item>
+          </div>
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+            <Button onClick={() => setFeeInvOpen(false)}>Hủy</Button>
+            <Button type="primary" htmlType="submit" style={PRIMARY_BTN} disabled={saving}>Lưu chứng từ</Button>
+          </div>
+        </Form>
       </Modal>
     </div>
   );
