@@ -1,5 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { authApi } from '../api/endpoints';
+import { clearPasskeyProof, purgeStoredSessionCaches } from '../api/axios';
 import { dataService } from '../services/dataService';
 import { normalizeRolePermissions, type RolePermissions } from '../modules/admin/delegatedAccess';
 
@@ -65,6 +66,7 @@ const readStoredSession = (): { token: string; user: User } | null => {
 };
 
 const clearStoredSession = () => {
+  clearPasskeyProof();
   try {
     localStorage.removeItem(TOKEN_KEY);
     localStorage.removeItem(USER_KEY);
@@ -74,6 +76,8 @@ const clearStoredSession = () => {
   } catch {
     // Storage can be unavailable in a private browser context; in-memory state is still cleared.
   }
+  purgeStoredSessionCaches();
+  dataService.clearAllCaches();
 };
 
 const persistSession = (token: string, user: User) => {
@@ -98,6 +102,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [loading, setLoading] = useState(true);
 
   const saveAuthenticatedSession = useCallback((accessToken: string, authenticatedUser: User) => {
+    clearPasskeyProof();
+    dataService.activateUserSession(authenticatedUser);
     setToken(accessToken);
     setUser(authenticatedUser);
     persistSession(accessToken, authenticatedUser);
@@ -128,6 +134,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     const validateStoredSession = async () => {
       if (!initialSession) {
+        purgeStoredSessionCaches();
+        dataService.clearAllCaches();
         if (active) setLoading(false);
         return;
       }
@@ -137,6 +145,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         const verifiedUser = getResponseUser(response.data);
         if (!verifiedUser) throw new Error('Phản hồi hồ sơ đăng nhập không hợp lệ.');
         if (active) {
+          dataService.activateUserSession(verifiedUser);
           setUser(verifiedUser);
           persistSession(initialSession.token, verifiedUser);
           void dataService.syncInitialData();
@@ -145,6 +154,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         const isOffline = err?.response?.status === 502 || err?.response?.status === 504 || !err?.response || err?.code === 'ERR_NETWORK';
         if (isOffline && initialSession?.user) {
           if (active) {
+            dataService.activateUserSession(initialSession.user);
             setUser(initialSession.user);
             setToken(initialSession.token);
             void dataService.syncInitialData();
@@ -162,8 +172,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     };
 
     void validateStoredSession();
+    const handleSessionCleared = () => {
+      if (active) {
+        setUser(null);
+        setToken(null);
+      }
+    };
+    window.addEventListener('kiyovn:session-cleared', handleSessionCleared);
     return () => {
       active = false;
+      window.removeEventListener('kiyovn:session-cleared', handleSessionCleared);
     };
   }, [initialSession?.token]);
 
@@ -187,6 +205,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const establishSession = useCallback((accessToken: string, candidate: unknown) => {
     const authenticatedUser = normalizeUser(candidate);
     if (!accessToken || !authenticatedUser) throw new Error('Phiên đăng nhập không hợp lệ.');
+    clearPasskeyProof();
+    dataService.activateUserSession(authenticatedUser);
     setToken(accessToken);
     setUser(authenticatedUser);
     persistSession(accessToken, authenticatedUser);

@@ -481,6 +481,7 @@ export const employeeProposalsApi = {
 };
 
 export type FinanceCashTransaction = {
+  id?: string;
   key: string;
   code: string;
   type: 'Thu' | 'Chi';
@@ -491,6 +492,8 @@ export type FinanceCashTransaction = {
   voucherDate?: string;
   currency?: 'VND';
   reference?: string;
+  employeeId?: string;
+  staffEmployeeId?: string;
   staffEmployeeCode?: string;
   payerName?: string;
   counterpartyAddress?: string;
@@ -504,6 +507,7 @@ export type FinanceCashTransaction = {
   employeeCode?: string;
   sourceAccountId?: string;
   counterpartyType?: 'customer' | 'supplier' | 'partner' | 'employee' | 'other';
+  contactId?: string;
   counterpartyContactId?: string;
   journalLines?: FinanceCashJournalLine[];
   attachments?: FinanceCashAttachment[];
@@ -514,7 +518,7 @@ export type FinanceCashTransaction = {
 export type FinanceCashJournalLine = { description: string; debitAccount: string; creditAccount: string; amount: number; business?: string };
 export type FinanceCashAttachment = { id: string; name: string; size: number; mimeType?: string };
 
-export type CreateFinanceCashTransaction = Omit<FinanceCashTransaction, 'key' | 'code' | 'createdAt' | 'updatedAt'> & { code?: string };
+export type CreateFinanceCashTransaction = Omit<FinanceCashTransaction, 'id' | 'key' | 'code' | 'createdAt' | 'updatedAt'> & { code?: string };
 export type UpdateFinanceCashTransaction = Partial<Omit<CreateFinanceCashTransaction, 'code'>>;
 
 export type FinancePaymentAccount = { key: string; name: string; source: 'bank' | 'petty'; balance: number; status: string };
@@ -952,10 +956,12 @@ export const financeTransfersApi = {
 export type CrmContactType = 'customer' | 'supplier' | 'partner';
 
 export type CrmContact = {
+  id?: string;
   key: string;
   code: string;
   name: string;
   type: CrmContactType;
+  roles?: CrmContactType[];
   taxCode: string;
   industry: string;
   contactPerson: string;
@@ -984,11 +990,24 @@ export type CrmContact = {
   updatedAt: string;
 };
 
-export type CreateCrmContact = Pick<CrmContact, 'name' | 'type'> & Partial<Omit<CrmContact, 'key' | 'createdAt' | 'updatedAt' | 'name' | 'type'>>;
-export type UpdateCrmContact = Partial<Omit<CreateCrmContact, 'type'>>;
+export type CrmContactDuplicateMatch = {
+  id: string;
+  key: string;
+  code: string;
+  name: string;
+  type: CrmContactType;
+  roles?: CrmContactType[];
+  taxCode: string;
+  matchedBy: 'taxCode' | 'identityNumber' | 'phone' | 'email';
+};
+
+export type CreateCrmContact = Pick<CrmContact, 'name'> & { type?: CrmContactType; roles?: CrmContactType[] } & Partial<Omit<CrmContact, 'id' | 'key' | 'createdAt' | 'updatedAt' | 'name' | 'type' | 'roles'>>;
+export type UpdateCrmContact = Partial<Omit<CreateCrmContact, 'type'>> & { roles?: CrmContactType[] };
 
 export const crmContactsApi = {
   getAll: (type?: CrmContactType) => api.get<{ data: CrmContact[] }>('/crm/contacts', { params: type ? { type } : undefined }),
+  checkDuplicate: (params: { taxCode?: string; citizenId?: string; excludeId?: string }) =>
+    api.get<{ duplicate: boolean; matches: CrmContactDuplicateMatch[] }>('/crm/contacts/check-duplicate', { params }),
   create: (data: CreateCrmContact) => api.post<{ contact: CrmContact }>('/crm/contacts', data),
   update: (key: string, patch: UpdateCrmContact) => api.patch<{ contact: CrmContact }>(`/crm/contacts/${encodeURIComponent(key)}`, { patch }),
 };
@@ -1141,6 +1160,7 @@ export type ContractPayload = {
   partyBEmail?: string;
   partyBBank?: string;
   partyBAddress?: string;
+  employeeId?: string;
   employeeCode?: string;
   employeeName?: string;
   employeeIdNumber?: string;
@@ -1597,6 +1617,7 @@ export interface TaxHubPolicy {
     accountingRegime: 'TT99' | 'TT133';
     region: 'I' | 'II' | 'III' | 'IV';
     businessLicenseFeeExemptFrom: string;
+    previousYearRevenue?: number | null;
   };
   vat: {
     baseRates: number[];
@@ -1745,7 +1766,7 @@ export interface TaxHubBankTx {
   content: string;
   probableApp: string;
   matchedEventId: string;
-  reconcileStatus: string;
+  reconcileStatus: 'matched' | 'unmatched' | 'intermediary_settlement' | 'needs_manual_review' | 'ignored' | string;
   flags: string[];
 }
 
@@ -1783,7 +1804,11 @@ export const taxHubApi = {
   getSummary: (params?: { from?: string; to?: string; appCode?: string }) => api.get<any>('/tax-hub/reports/summary', { params }),
   getMarketplaceReport: (params?: { from?: string; to?: string }) => api.get<any>('/tax-hub/reports/marketplace-withholding', { params }),
   getReconciliation: () => api.get<any>('/tax-hub/reconciliation'),
-  runReconcile: () => api.post<{ matchedCount: number; remainingUnmatchedBank: number; remainingUnmatchedEvents: number }>('/tax-hub/reconcile', {}),
+  runReconcile: () => api.post<{ matchedCount: number; remainingUnmatchedBank: number; remainingUnmatchedEvents: number; manualReviewCount?: number }>('/tax-hub/reconcile', {}),
+  matchBankTransaction: (
+    id: string,
+    payload: { eventId?: string; action?: 'match' | 'intermediary_settlement' | 'unmatched' | 'ignore'; note?: string },
+  ) => api.post<{ bankTx: TaxHubBankTx; event?: TaxHubEvent; status: string }>(`/tax-hub/bank-transactions/${encodeURIComponent(id)}/match`, payload),
   listEvents: (params?: { appCode?: string; paymentChannel?: string; businessNature?: string; reconcileStatus?: string; ledgerSyncStatus?: string; from?: string; to?: string; q?: string; limit?: number }) =>
     api.get<{ data: TaxHubEvent[]; total: number }>('/tax-hub/events', { params }),
   reclassifyEventNature: (id: string, payload: { businessNature: string; grossAmount?: number; gatewayFee?: number; customerCreditAmount?: number; note?: string; dryRun?: boolean }) =>

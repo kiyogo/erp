@@ -2457,6 +2457,7 @@ export const Form: React.FC<any> & { Item: React.FC<any>; useForm: typeof useFor
 
   const handleSubmit = async (e?: React.FormEvent) => {
     e?.preventDefault();
+    e?.stopPropagation();
     if (isSubmitting || modalCtx?.isModalLoading) return;
     setIsSubmitting(true);
     if (modalCtx?.setModalLoading) modalCtx.setModalLoading(true);
@@ -2715,10 +2716,19 @@ export function Table<T = any>({
   }, []);
 
   const getRowKey = (record: any, index: number) => {
-    if (typeof rowKey === 'function') return rowKey(record, index);
-    if (record[rowKey] !== undefined) return record[rowKey];
-    if (record.key !== undefined) return record.key;
-    if (record.id !== undefined) return record.id;
+    const isUsable = (val: unknown): val is string | number =>
+      val !== undefined && val !== null && val !== '';
+    if (typeof rowKey === 'function') {
+      const computed = rowKey(record, index);
+      if (isUsable(computed)) return computed;
+    } else if (typeof rowKey === 'string' && record && typeof record === 'object') {
+      const direct = record[rowKey];
+      if (isUsable(direct)) return direct;
+    }
+    if (record && typeof record === 'object') {
+      if (isUsable(record.id)) return record.id;
+      if (isUsable(record.key)) return record.key;
+    }
     return String(index);
   };
 
@@ -2727,31 +2737,34 @@ export function Table<T = any>({
   const current = pagination?.current || 1;
   const startIdx = isPaginationEnabled ? (current - 1) * pageSize : 0;
 
-  const handleSelectAll = (e: React.ChangeEvent<HTMLInputElement>, pageItems: any[]) => {
+  const handleSelectAll = (e: React.ChangeEvent<HTMLInputElement>, pageItems: Array<{ record: any; originalIndex: number }>) => {
     if (!rowSelection) return;
+    const pageKeys = pageItems.map(({ record, originalIndex }) => getRowKey(record, originalIndex));
     if (e.target.checked) {
-      const pageKeys = pageItems.map((r: any, idx: number) => getRowKey(r, startIdx + idx));
       const allKeys = Array.from(new Set([...(rowSelection.selectedRowKeys || []), ...pageKeys]));
-      const allRows = dataSource.filter((r: any, idx: number) => allKeys.includes(getRowKey(r, idx)));
+      const allKeySet = new Set(allKeys);
+      const allRows = dataSource.filter((r: any, idx: number) => allKeySet.has(getRowKey(r, idx)));
       rowSelection.onChange(allKeys, allRows);
     } else {
-      const pageKeys = pageItems.map((r: any, idx: number) => getRowKey(r, startIdx + idx));
-      const nextKeys = (rowSelection.selectedRowKeys || []).filter((k: any) => !pageKeys.includes(k));
-      const nextRows = dataSource.filter((r: any, idx: number) => nextKeys.includes(getRowKey(r, idx)));
+      const pageKeySet = new Set(pageKeys);
+      const nextKeys = (rowSelection.selectedRowKeys || []).filter((k: any) => !pageKeySet.has(k));
+      const nextKeySet = new Set(nextKeys);
+      const nextRows = dataSource.filter((r: any, idx: number) => nextKeySet.has(getRowKey(r, idx)));
       rowSelection.onChange(nextKeys, nextRows);
     }
   };
 
-  const handleSelectOne = (record: any, index: number, checked: boolean) => {
+  const handleSelectOne = (record: any, originalIndex: number, checked: boolean) => {
     if (!rowSelection) return;
-    const key = getRowKey(record, index);
+    const key = getRowKey(record, originalIndex);
     let nextKeys = [...(rowSelection.selectedRowKeys || [])];
     if (checked) {
-      nextKeys.push(key);
+      if (!nextKeys.includes(key)) nextKeys.push(key);
     } else {
       nextKeys = nextKeys.filter((k) => k !== key);
     }
-    const nextRows = dataSource.filter((r: any, idx: number) => nextKeys.includes(getRowKey(r, idx)));
+    const nextKeySet = new Set(nextKeys);
+    const nextRows = dataSource.filter((r: any, idx: number) => nextKeySet.has(getRowKey(r, idx)));
     rowSelection.onChange(nextKeys, nextRows);
   };
 
@@ -2785,14 +2798,14 @@ export function Table<T = any>({
     setOpenFilterColumnKey(null);
   };
 
-  // 1. Apply Filtering
-  let processedData = [...dataSource];
+  // 1. Apply Filtering (preserving original dataSource index for stable row keys)
+  let processedEntries = dataSource.map((record, originalIndex) => ({ record, originalIndex }));
   Object.keys(activeFilters).forEach((colKey) => {
     const selectedValues = activeFilters[colKey];
     if (selectedValues && selectedValues.length > 0) {
       const col = columns.find(c => (c.key || c.dataIndex) === colKey);
       if (col && col.onFilter) {
-        processedData = processedData.filter((record) => {
+        processedEntries = processedEntries.filter(({ record }) => {
           return selectedValues.some((val) => col.onFilter(val, record));
         });
       }
@@ -2803,18 +2816,18 @@ export function Table<T = any>({
   if (sortColumnKey && sortOrder) {
     const col = columns.find(c => (c.key || c.dataIndex) === sortColumnKey);
     if (col && typeof col.sorter === 'function') {
-      processedData.sort((a, b) => {
-        const res = col.sorter(a, b);
+      processedEntries.sort((a, b) => {
+        const res = col.sorter(a.record, b.record);
         return sortOrder === 'ascend' ? res : -res;
       });
     }
   }
 
-  const total = pagination?.total || processedData.length;
-  const pageData = isPaginationEnabled ? processedData.slice(startIdx, startIdx + pageSize) : processedData;
+  const total = pagination?.total || processedEntries.length;
+  const pageEntries = isPaginationEnabled ? processedEntries.slice(startIdx, startIdx + pageSize) : processedEntries;
 
-  const isAllSelected = rowSelection && pageData.length > 0 &&
-    pageData.every((r: any, idx: number) => (rowSelection.selectedRowKeys || []).includes(getRowKey(r, startIdx + idx)));
+  const isAllSelected = rowSelection && pageEntries.length > 0 &&
+    pageEntries.every(({ record, originalIndex }) => (rowSelection.selectedRowKeys || []).includes(getRowKey(record, originalIndex)));
 
   const sizeClass = size ? `ant-table-${size}` : 'ant-table-large';
 
@@ -2867,7 +2880,7 @@ export function Table<T = any>({
                       <tr>
                         {rowSelection && (
                           <th className="ant-table-selection-column" style={{ width: rowSelection.columnWidth || 28, minWidth: rowSelection.columnWidth || 28, padding: '8px 2px 8px 8px', textAlign: 'center', borderBottom: '1px solid var(--antd-border, #E0E0E0)' }}>
-                            <Checkbox checked={isAllSelected} onChange={(e) => handleSelectAll(e, pageData)} />
+                            <Checkbox checked={isAllSelected} onChange={(e) => handleSelectAll(e, pageEntries)} />
                           </th>
                         )}
                         {columns.map((col: any, idx: number) => {
@@ -2956,13 +2969,13 @@ export function Table<T = any>({
                       </tr>
                     </thead>
                     <tbody className="ant-table-tbody">
-                      {pageData.map((record: any, recordIdx: number) => {
+                      {pageEntries.map(({ record, originalIndex }, recordIdx: number) => {
                         const absIdx = startIdx + recordIdx;
-                        const key = getRowKey(record, absIdx);
+                        const key = getRowKey(record, originalIndex);
                         const isSelected = rowSelection && (rowSelection.selectedRowKeys || []).includes(key);
                         const rowProps = onRow ? onRow(record, absIdx) : {};
                         const customRowClass = rowClassName ? rowClassName(record, absIdx) : '';
-                        const cellBorderBottom = recordIdx === pageData.length - 1 ? 'none' : '1px solid var(--antd-border, #E0E0E0)';
+                        const cellBorderBottom = recordIdx === pageEntries.length - 1 ? 'none' : '1px solid var(--antd-border, #E0E0E0)';
 
                         return (
                           <tr
@@ -2975,7 +2988,7 @@ export function Table<T = any>({
                               <td className="ant-table-selection-column" style={{ width: rowSelection.columnWidth || 28, minWidth: rowSelection.columnWidth || 28, padding: '8px 2px 8px 8px', textAlign: 'center', borderBottom: cellBorderBottom }}>
                                 <Checkbox
                                   checked={isSelected}
-                                  onChange={(e) => handleSelectOne(record, absIdx, e.target.checked)}
+                                  onChange={(e) => handleSelectOne(record, originalIndex, e.target.checked)}
                                 />
                               </td>
                             )}
@@ -3001,7 +3014,7 @@ export function Table<T = any>({
                           </tr>
                         );
                       })}
-                      {pageData.length === 0 && (
+                      {pageEntries.length === 0 && (
                         <tr className="ant-table-placeholder" style={{ background: 'transparent' }}>
                           <td colSpan={columns.length + (rowSelection ? 1 : 0)} style={{ textAlign: 'center', padding: 24, borderBottom: 'none', background: 'transparent' }}>
                             <Empty />

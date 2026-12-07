@@ -25,6 +25,42 @@ let passkeyProofPending: Promise<string> | null = null;
 
 export const clearPasskeyProof = () => { passkeyProof = null; };
 
+const SENSITIVE_STORAGE_PREFIXES = [
+  'kiyovn_cache_',
+  'kiyovn_datastore_cache',
+  'ekyc_token_',
+  'emp_note_',
+];
+
+const SENSITIVE_STORAGE_EXACT_KEYS = [
+  'kiyovn_datastore_cache',
+  'employee_ekyc_verified',
+  'employee_identity_history',
+];
+
+/** Xóa sạch mọi bộ nhớ đệm localStorage gắn với phiên người dùng khi đăng xuất hoặc hết phiên. */
+export const purgeStoredSessionCaches = (): void => {
+  if (typeof window === 'undefined' || typeof window.localStorage === 'undefined') return;
+  try {
+    const keysToRemove: string[] = [];
+    for (let i = 0; i < window.localStorage.length; i += 1) {
+      const key = window.localStorage.key(i);
+      if (!key) continue;
+      if (
+        SENSITIVE_STORAGE_EXACT_KEYS.includes(key) ||
+        SENSITIVE_STORAGE_PREFIXES.some((prefix) => key.startsWith(prefix))
+      ) {
+        keysToRemove.push(key);
+      }
+    }
+    for (const key of keysToRemove) {
+      window.localStorage.removeItem(key);
+    }
+  } catch {
+    // Storage có thể bị chặn trong chế độ duyệt web riêng tư.
+  }
+};
+
 /** Xác thực bằng khóa truy cập đã đăng ký và nhận bằng chứng từ máy chủ. Ném PasskeyCancelled nếu người dùng hủy. */
 export const requestPasskeyProof = (): Promise<string> => {
   if (passkeyProof && passkeyProof.expiresAt > Date.now() + 5_000) return Promise.resolve(passkeyProof.token);
@@ -120,8 +156,17 @@ api.interceptors.response.use(
     if (err.response?.status === 401) {
       const isPublic = isPublicPath(window.location.pathname);
       if (!isPublic) {
-        localStorage.removeItem('minepanel_token');
-        localStorage.removeItem('minepanel_user');
+        clearPasskeyProof();
+        try {
+          localStorage.removeItem('minepanel_token');
+          localStorage.removeItem('minepanel_user');
+          localStorage.removeItem('kiyovn_token');
+          localStorage.removeItem('kiyovn_user');
+        } catch {}
+        purgeStoredSessionCaches();
+        try {
+          window.dispatchEvent(new Event('kiyovn:session-cleared'));
+        } catch {}
         window.location.href = '/login';
       }
     }

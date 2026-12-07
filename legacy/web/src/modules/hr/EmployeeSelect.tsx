@@ -1,13 +1,13 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { PlusOutlined } from '@ant-design/icons';
 import { Button, Select } from '../../custom-ui';
 import { EnterpriseEmployee, employeesApi } from '../../api/endpoints';
 import { useAuth } from '../../context/AuthContext';
-import { dataService } from '../../services/dataService';
+import { dataService, isTempClientKey, resolveCanonicalEntityId } from '../../services/dataService';
 import { EmployeeQuickCreateDialog } from './EmployeeQuickCreateDialog';
 
 type Option = { label: string; value: string };
-type ValueKey = 'code' | 'name' | 'id';
+export type EmployeeSelectValueKey = 'code' | 'name' | 'id';
 
 type Props = {
   value?: string | string[];
@@ -16,12 +16,14 @@ type Props = {
   multiple?: boolean;
   /** Gọi khi chọn hoặc tạo xong một nhân viên. Dùng prop này (không dùng đối số thứ hai của onChange) khi ô nằm trong Form.Item, vì Form.Item chỉ chuyển tiếp giá trị. */
   onSelectEmployee?: (employee?: EnterpriseEmployee) => void;
+  /** Gọi khi chọn nhiều nhân viên để truyền kèm danh sách hồ sơ chuẩn đã khớp. */
+  onSelectEmployees?: (employees: EnterpriseEmployee[]) => void;
   /** Giới hạn danh sách theo quyền, ví dụ nhân viên chỉ được chọn chính mình. */
   filter?: (employee: EnterpriseEmployee) => boolean;
   /** Gọi sau khi tạo nhân viên mới thành công, để màn hình cha nạp lại danh sách của nó. */
   onCreated?: (employee: EnterpriseEmployee) => void;
-  /** Trường lưu vào bản ghi: mã nhân viên, họ tên hoặc id. */
-  valueKey?: ValueKey;
+  /** Trường lưu vào bản ghi: mã nhân viên, họ tên hoặc id chuẩn. */
+  valueKey?: EmployeeSelectValueKey;
   placeholder?: string;
   allowClear?: boolean;
   disabled?: boolean;
@@ -29,17 +31,77 @@ type Props = {
   style?: React.CSSProperties;
 };
 
-const pick = (employee: EnterpriseEmployee, key: ValueKey) => (
-  key === 'id' ? employee.id : key === 'name' ? (employee.name || employee.fullName) : (employee.employeeCode || employee.code)
-);
+export function pickEmployeeValue(employee: EnterpriseEmployee, key: EmployeeSelectValueKey): string {
+  if (key === 'id') return resolveCanonicalEntityId(employee);
+  if (key === 'name') return String(employee.name || employee.fullName || '').trim();
+  return String(employee.employeeCode || employee.code || '').trim();
+}
+
+export function formatEmployeeLabel(employee: EnterpriseEmployee): string {
+  const name = String(employee.name || employee.fullName || '').trim();
+  const code = String(employee.employeeCode || employee.code || '').trim();
+  const base = code ? `${name || code} (${code})` : name || resolveCanonicalEntityId(employee);
+  return employee.isActive === false ? `${base} - Đã nghỉ việc` : base;
+}
+
+/**
+ * Khớp nhân viên an toàn theo khóa chuẩn và tương thích dữ liệu cũ.
+ * Thứ tự: đúng valueKey -> id/key/userId chuẩn -> mã nhân viên duy nhất -> họ tên duy nhất (không bao giờ đoán khi trùng tên).
+ */
+export function resolveEmployeeByValue(
+  employees: readonly EnterpriseEmployee[],
+  rawValue: string,
+  valueKey: EmployeeSelectValueKey = 'id'
+): EnterpriseEmployee | undefined {
+  const target = String(rawValue || '').trim();
+  if (!target) return undefined;
+
+  const exactByKey = employees.find((emp) => pickEmployeeValue(emp, valueKey) === target);
+  if (exactByKey) return exactByKey;
+
+  const byCanonicalId = employees.find((emp) => {
+    const id = resolveCanonicalEntityId(emp);
+    return id === target || String(emp.userId || '').trim() === target;
+  });
+  if (byCanonicalId) return byCanonicalId;
+
+  const normalized = target.toLocaleLowerCase();
+  const byCodeMatches = employees.filter((emp) => {
+    const code = String(emp.employeeCode || emp.code || '').trim().toLocaleLowerCase();
+    return code !== '' && code === normalized;
+  });
+  if (byCodeMatches.length === 1) return byCodeMatches[0];
+
+  const byNameMatches = employees.filter((emp) => {
+    const name = String(emp.name || emp.fullName || '').trim().toLocaleLowerCase();
+    return name !== '' && name === normalized;
+  });
+  if (byNameMatches.length === 1) return byNameMatches[0];
+
+  return undefined;
+}
 
 /**
  * Ô chọn nhân viên dùng dữ liệu thật của hệ thống, kèm nút "+" (chỉ quản trị viên) để thêm nhân viên mới
  * ngay tại chỗ. Nhân viên mới xuất hiện trong danh sách và được chọn luôn.
  */
-export const EmployeeSelect: React.FC<Props> = ({ value, onChange, valueKey = 'code', placeholder = 'Chọn nhân viên', allowClear, disabled, ariaLabel, style, onCreated, onSelectEmployee, multiple, filter }) => {
+export const EmployeeSelect: React.FC<Props> = ({
+  value,
+  onChange,
+  valueKey = 'code',
+  placeholder = 'Chọn nhân viên',
+  allowClear,
+  disabled,
+  ariaLabel,
+  style,
+  onCreated,
+  onSelectEmployee,
+  onSelectEmployees,
+  multiple,
+  filter,
+}) => {
   const { user } = useAuth();
-  const [employees, setEmployees] = useState<EnterpriseEmployee[]>([]);
+  const [allEmployees, setAllEmployees] = useState<EnterpriseEmployee[]>([]);
   const [createOpen, setCreateOpen] = useState(false);
   const [orgUnitOptions, setOrgUnitOptions] = useState<Option[]>([]);
   const [positionOptions, setPositionOptions] = useState<Option[]>([]);
@@ -48,29 +110,78 @@ export const EmployeeSelect: React.FC<Props> = ({ value, onChange, valueKey = 'c
 
   const reload = useCallback(async () => {
     const response = await employeesApi.getAll();
-    const list = (response.data.data || []).filter(employee => employee.isActive && employee.role !== 'ADMIN');
-    setEmployees(list);
+    const list = (response.data?.data || [])
+      .filter((employee) => employee && employee.role !== 'ADMIN' && employee.role !== ('Super Admin' as any))
+      .map((employee) => {
+        const canonicalId = resolveCanonicalEntityId(employee);
+        return canonicalId ? { ...employee, id: canonicalId, key: canonicalId } : employee;
+      });
+    setAllEmployees(list);
     return list;
   }, []);
 
-  useEffect(() => { void reload().catch(() => setEmployees([])); }, [reload]);
+  useEffect(() => {
+    void reload().catch(() => setAllEmployees([]));
+  }, [reload]);
+
+  useEffect(() => {
+    return dataService.subscribeEntity('employees', (payload?: { action?: string; record?: EnterpriseEmployee }) => {
+      if (payload?.action === 'upsert' && payload.record) {
+        const canonicalId = resolveCanonicalEntityId(payload.record);
+        if (!canonicalId || isTempClientKey(canonicalId)) return;
+        const normalized: EnterpriseEmployee = { ...payload.record, id: canonicalId, key: canonicalId };
+        setAllEmployees((current) => [
+          normalized,
+          ...current.filter((item) => resolveCanonicalEntityId(item) !== canonicalId),
+        ]);
+      } else {
+        void reload().catch(() => {});
+      }
+    });
+  }, [reload]);
 
   useEffect(() => {
     if (!canCreate) return;
-    void Promise.all([dataService.fetchOrgUnitsList(), dataService.fetchDropdownOptions('positions'), dataService.fetchDropdownOptions('work_statuses')]).then(([units, positions, statuses]) => {
+    void Promise.all([
+      dataService.fetchOrgUnitsList(),
+      dataService.fetchDropdownOptions('positions'),
+      dataService.fetchDropdownOptions('work_statuses'),
+    ]).then(([units, positions, statuses]) => {
       setOrgUnitOptions(units.map(unit => ({ label: unit, value: unit })));
       setPositionOptions(positions.filter(item => item.isActive !== false).map(item => ({ label: item.name, value: item.name })));
       setWorkStatusOptions(statuses.filter(item => item.isActive !== false).map(item => ({ label: item.name, value: item.name })));
     }).catch(() => {});
   }, [canCreate]);
 
-  const options = employees.filter(employee => !filter || filter(employee)).map(employee => ({
-    value: pick(employee, valueKey),
-    label: `${employee.name || employee.fullName} (${employee.employeeCode || employee.code})`,
-  }));
-  // Giá trị đã lưu của nhân viên đã nghỉ việc vẫn hiển thị được thay vì để trống.
-  const selected = multiple ? (Array.isArray(value) ? value : []) : (typeof value === 'string' && value ? [value] : []);
-  for (const item of selected) if (!options.some(option => option.value === item)) options.unshift({ value: item, label: item });
+  const activeEmployees = useMemo(
+    () => allEmployees.filter((employee) => employee.isActive !== false && (!filter || filter(employee))),
+    [allEmployees, filter]
+  );
+
+  const selected = useMemo(
+    () => (multiple ? (Array.isArray(value) ? value.filter(Boolean) : []) : (typeof value === 'string' && value ? [value] : [])),
+    [multiple, value]
+  );
+
+  const options = useMemo(() => {
+    const base: Option[] = activeEmployees
+      .map((employee) => ({
+        value: pickEmployeeValue(employee, valueKey),
+        label: formatEmployeeLabel(employee),
+      }))
+      .filter((opt) => opt.value !== '');
+
+    // Giá trị đã lưu (nhân viên đã nghỉ việc hoặc dữ liệu cũ theo mã/tên) vẫn hiển thị rõ ràng thay vì mã UUID thô.
+    for (const item of selected) {
+      if (base.some((option) => option.value === item)) continue;
+      const matched = resolveEmployeeByValue(allEmployees, item, valueKey);
+      base.unshift({
+        value: item,
+        label: matched ? formatEmployeeLabel(matched) : item,
+      });
+    }
+    return base;
+  }, [activeEmployees, allEmployees, selected, valueKey]);
 
   return (
     <div style={{ display: 'flex', gap: 4, width: '100%', ...style }}>
@@ -86,28 +197,71 @@ export const EmployeeSelect: React.FC<Props> = ({ value, onChange, valueKey = 'c
         options={options}
         style={{ flex: 1, minWidth: 0 }}
         onChange={(next: any) => {
-          const employee = multiple ? undefined : employees.find(item => pick(item, valueKey) === next);
-          onChange?.(next, employee);
-          onSelectEmployee?.(employee);
+          if (multiple) {
+            const nextValues = Array.isArray(next) ? next : [];
+            const matchedList = nextValues
+              .map((val: string) => resolveEmployeeByValue(allEmployees, val, valueKey))
+              .filter((emp): emp is EnterpriseEmployee => Boolean(emp));
+            onChange?.(nextValues, undefined);
+            onSelectEmployee?.(undefined);
+            onSelectEmployees?.(matchedList);
+          } else {
+            const employee = typeof next === 'string' && next
+              ? resolveEmployeeByValue(allEmployees, next, valueKey)
+              : undefined;
+            onChange?.(next, employee);
+            onSelectEmployee?.(employee);
+          }
         }}
       />
-      {canCreate && !disabled && <Button aria-label="Thêm nhân viên" title="Thêm nhân viên" icon={<PlusOutlined />} onClick={() => setCreateOpen(true)} />}
-      {canCreate && <EmployeeQuickCreateDialog
-        open={createOpen}
-        onClose={() => setCreateOpen(false)}
-        orgUnitOptions={orgUnitOptions}
-        positionOptions={positionOptions}
-        workStatusOptions={workStatusOptions}
-        onCreated={created => {
-          void reload().then(list => {
-            const employee = list.find(item => item.id === created.id) || created;
-            onChange?.(multiple ? [...selected, pick(employee, valueKey)] : pick(employee, valueKey), employee);
-            dataService.cacheEmployee(employee);
-            onSelectEmployee?.(employee);
-            onCreated?.(employee);
-          }).catch(() => {});
-        }}
-      />}
+      {canCreate && !disabled && (
+        <Button
+          htmlType="button"
+          className="ant-btn-square-icon"
+          aria-label="Thêm nhân viên"
+          title="Thêm nhân viên"
+          icon={<PlusOutlined />}
+          style={{ width: 32, height: 32, padding: 0, flexShrink: 0 }}
+          onClick={(e: React.MouseEvent) => {
+            e.preventDefault();
+            e.stopPropagation();
+            setCreateOpen(true);
+          }}
+        />
+      )}
+      {canCreate && (
+        <EmployeeQuickCreateDialog
+          open={createOpen}
+          onClose={() => setCreateOpen(false)}
+          orgUnitOptions={orgUnitOptions}
+          positionOptions={positionOptions}
+          workStatusOptions={workStatusOptions}
+          onCreated={(created) => {
+            const canonicalId = resolveCanonicalEntityId(created);
+            if (!canonicalId || isTempClientKey(canonicalId)) return;
+            const normalized: EnterpriseEmployee = { ...created, id: canonicalId, key: canonicalId };
+            setAllEmployees((current) => [
+              normalized,
+              ...current.filter((item) => resolveCanonicalEntityId(item) !== canonicalId),
+            ]);
+            dataService.cacheEmployee(normalized);
+            const pickedValue = pickEmployeeValue(normalized, valueKey);
+            const nextSelected = multiple
+              ? Array.from(new Set([...selected, pickedValue]))
+              : pickedValue;
+            onChange?.(nextSelected, normalized);
+            onSelectEmployee?.(normalized);
+            if (multiple && onSelectEmployees) {
+              const matchedList = (nextSelected as string[])
+                .map((val) => (val === pickedValue ? normalized : resolveEmployeeByValue(allEmployees, val, valueKey)))
+                .filter((emp): emp is EnterpriseEmployee => Boolean(emp));
+              onSelectEmployees(matchedList);
+            }
+            onCreated?.(normalized);
+            void reload().catch(() => {});
+          }}
+        />
+      )}
     </div>
   );
 };

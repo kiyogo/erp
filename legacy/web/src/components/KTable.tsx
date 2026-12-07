@@ -32,6 +32,43 @@ export interface KTableProps<T extends object = any> extends TableProps<T> {
   exportFileName?: string;
 }
 
+export function resolveTableRowKey<T extends object = any>(
+  record: T,
+  index: number,
+  rowKey?: TableProps<T>['rowKey']
+): string | number {
+  const rec = record as Record<string, any> | null | undefined;
+  const isUsable = (val: unknown): val is string | number =>
+    val !== undefined && val !== null && val !== '';
+
+  if (typeof rowKey === 'function') {
+    const computed = rowKey(record, index);
+    if (isUsable(computed)) return computed;
+  } else if (typeof rowKey === 'string' && rec && typeof rec === 'object') {
+    const direct = rec[rowKey];
+    if (isUsable(direct)) return direct;
+  }
+
+  if (rec && typeof rec === 'object') {
+    if (isUsable(rec.id)) return rec.id;
+    if (isUsable(rec.key)) return rec.key;
+  }
+
+  return String(index);
+}
+
+export function resolveSelectedRows<T extends object = any>(
+  rows: readonly T[],
+  selectedRowKeys: readonly (string | number)[] | undefined,
+  rowKey?: TableProps<T>['rowKey']
+): T[] {
+  if (!selectedRowKeys || selectedRowKeys.length === 0 || !rows || rows.length === 0) {
+    return [];
+  }
+  const keySet = new Set<string | number>(selectedRowKeys);
+  return rows.filter((record, index) => keySet.has(resolveTableRowKey(record, index, rowKey)));
+}
+
 export function KTable<T extends object>({
   viewKeyPrefix = 'table',
   disableCache = false,
@@ -134,6 +171,8 @@ export function KTable<T extends object>({
   }, [disableCache, storageKey]);
 
   const resizingColRef = useRef<{ colKey: string; startX: number; startWidth: number } | null>(null);
+  const columnWidthsRef = useRef<Record<string, number>>(columnWidths);
+  columnWidthsRef.current = columnWidths;
 
   const handleResizeStart = (e: React.MouseEvent, colKey: string, currentWidth: number) => {
     e.preventDefault();
@@ -144,14 +183,19 @@ export function KTable<T extends object>({
       if (!resizingColRef.current) return;
       const delta = moveEvent.clientX - resizingColRef.current.startX;
       const newWidth = Math.max(60, resizingColRef.current.startWidth + delta);
-      setColumnWidths((prev) => ({ ...prev, [resizingColRef.current!.colKey]: newWidth }));
+      setColumnWidths((prev) => {
+        const next = { ...prev, [resizingColRef.current!.colKey]: newWidth };
+        columnWidthsRef.current = next;
+        return next;
+      });
     };
 
     const handleMouseUp = () => {
       if (resizingColRef.current) {
+        const latest = columnWidthsRef.current;
         saveWidths({
-          ...columnWidths,
-          [resizingColRef.current.colKey]: columnWidths[resizingColRef.current.colKey] || resizingColRef.current.startWidth,
+          ...latest,
+          [resizingColRef.current.colKey]: latest[resizingColRef.current.colKey] || resizingColRef.current.startWidth,
         });
         resizingColRef.current = null;
       }
@@ -257,8 +301,6 @@ export function KTable<T extends object>({
                   setEditingCell(null);
                   if (onCellChange) {
                     onCellChange(record, colKey, newVal, index);
-                  } else {
-                    record[colKey] = newVal;
                   }
                 }}
                 onCancel={() => setEditingCell(null)}
@@ -356,19 +398,20 @@ export function KTable<T extends object>({
     setAggregations((prev) => ({ ...prev, [dataIndex]: op }));
   }, []);
 
-  // ================= 6. EXPORT SELECTED =================
+  // ================= 6. SELECTION & EXPORT SELECTED =================
+  const selectedRows = useMemo(
+    () => resolveSelectedRows(sourceRows, rowSelection?.selectedRowKeys, rest.rowKey),
+    [sourceRows, rowSelection?.selectedRowKeys, rest.rowKey]
+  );
+
   const handleExportSelected = useCallback(() => {
     if (!rowSelection?.selectedRowKeys || rowSelection.selectedRowKeys.length === 0) return;
-    const selectedRows = sourceRows.filter((r: any, idx: number) => {
-      const key = (rest.rowKey && typeof rest.rowKey === 'function') ? rest.rowKey(r, idx) : (r.id || r.key || idx);
-      return rowSelection.selectedRowKeys.includes(key);
-    });
     exportTableToCsv(
       rawColumns,
       selectedRows,
       exportFileName || `${viewKeyPrefix}_selected.csv`
     );
-  }, [rowSelection, sourceRows, rest.rowKey, rawColumns, exportFileName, viewKeyPrefix]);
+  }, [rowSelection?.selectedRowKeys, selectedRows, rawColumns, exportFileName, viewKeyPrefix]);
 
   // ================= 7. PAGINATION MERGE =================
   const mergedPagination = pagination === false ? false : {
@@ -469,24 +512,13 @@ export function KTable<T extends object>({
             onBulkDelete && rowSelection
               ? () => {
                   const selKeys = rowSelection.selectedRowKeys || [];
-                  const selRows = sourceRows.filter((r: any, idx: number) => {
-                    const key = (rest.rowKey && typeof rest.rowKey === 'function') ? rest.rowKey(r, idx) : (r.id || r.key || idx);
-                    return selKeys.includes(key);
-                  });
-                  onBulkDelete(selKeys, selRows);
+                  onBulkDelete(selKeys, selectedRows);
                 }
               : undefined
           }
           bulkActions={bulkActions}
           selectedKeys={rowSelection?.selectedRowKeys || []}
-          selectedRows={
-            rowSelection?.selectedRowKeys
-              ? sourceRows.filter((r: any, idx: number) => {
-                  const key = (rest.rowKey && typeof rest.rowKey === 'function') ? rest.rowKey(r, idx) : (r.id || r.key || idx);
-                  return rowSelection.selectedRowKeys.includes(key);
-                })
-              : []
-          }
+          selectedRows={selectedRows}
         />
       )}
     </div>
