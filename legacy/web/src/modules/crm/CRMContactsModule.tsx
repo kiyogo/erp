@@ -11,8 +11,8 @@ import {
   UserOutlined,
 } from '@ant-design/icons';
 import { KTable } from '../../components/KTable';
-import { Modal, Form, Input, Select, Button, message, Tag, Drawer, Tabs, Checkbox } from '../../custom-ui';
-import { CrmContact, CrmContactType, crmContactsApi, collectionsApi } from '../../api/endpoints';
+import { Modal, Form, Input, Select, Button, message, Tag, Drawer, Tabs, Checkbox, Alert } from '../../custom-ui';
+import { CrmContact, CrmContactDuplicateMatch, CrmContactType, crmContactsApi, collectionsApi } from '../../api/endpoints';
 import { downloadFile, generateValidXlsxBlob } from '../../utils/fileExporter';
 import { useNavigate } from 'react-router-dom';
 import { crmContactExportRows } from './crmContactExports';
@@ -22,10 +22,22 @@ type ContactFilter = CrmContactType | 'all';
 
 const formatMoney = (value: number) => `${value.toLocaleString('vi-VN')} ₫`;
 
-const typeMeta: Record<CrmContactType, { label: string; title: string; icon: React.ReactNode; accent: string }> = {
-  customer: { label: 'Khách hàng', title: 'Khách hàng & công nợ phải thu', icon: <UserOutlined />, accent: '#16A34A' },
-  supplier: { label: 'Nhà cung cấp', title: 'Nhà cung cấp & công nợ phải trả', icon: <ShopOutlined />, accent: '#2563EB' },
-  partner: { label: 'Đối tác', title: 'Đối tác phân phối', icon: <ApartmentOutlined />, accent: '#7C3AED' },
+const typeMeta: Record<CrmContactType, { label: string; title: string; icon: React.ReactNode; accent: string; tagColor: string }> = {
+  customer: { label: 'Khách hàng', title: 'Khách hàng và công nợ phải thu', icon: <UserOutlined />, accent: '#16A34A', tagColor: 'success' },
+  supplier: { label: 'Nhà cung cấp', title: 'Nhà cung cấp và công nợ phải trả', icon: <ShopOutlined />, accent: '#2563EB', tagColor: 'blue' },
+  partner: { label: 'Đối tác', title: 'Đối tác phân phối', icon: <ApartmentOutlined />, accent: '#7C3AED', tagColor: 'purple' },
+};
+
+const ALL_CONTACT_ROLES: CrmContactType[] = ['customer', 'supplier', 'partner'];
+
+const getContactRoles = (contact: CrmContact): CrmContactType[] => {
+  if (Array.isArray(contact.roles) && contact.roles.length) {
+    const valid = contact.roles.filter((r): r is CrmContactType => ALL_CONTACT_ROLES.includes(r));
+    if (valid.length) return valid;
+  }
+  const roles: CrmContactType[] = [contact.type];
+  if (contact.details?.isSupplier && !roles.includes('supplier')) roles.push('supplier');
+  return roles;
 };
 
 const statusOptions = [
@@ -45,6 +57,8 @@ export const CRMContactsModule: React.FC<{ type?: ContactFilter; createDialogOpe
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [selectedContact, setSelectedContact] = useState<CrmContact | null>(null);
   const [editingContact, setEditingContact] = useState<CrmContact | null>(null);
+  const [selectedRoles, setSelectedRoles] = useState<CrmContactType[]>(() => [type === 'all' ? 'customer' : type]);
+  const [duplicateMatches, setDuplicateMatches] = useState<CrmContactDuplicateMatch[]>([]);
   const [form] = Form.useForm();
   const [bankRows, setBankRows] = useState<Array<{ accountNumber: string; bankName: string; branch: string; province: string }>>([]);
   const [addressRows, setAddressRows] = useState<string[]>([]);
@@ -59,16 +73,81 @@ export const CRMContactsModule: React.FC<{ type?: ContactFilter; createDialogOpe
 
   useEffect(() => {
     if (!createDialogOpen) return;
+    const defaultRole: CrmContactType = type === 'all' ? 'customer' : type;
     setEditingContact(null);
+    setSelectedRoles([defaultRole]);
+    setDuplicateMatches([]);
     form.resetFields();
     setBankRows([{ accountNumber: '', bankName: '', branch: '', province: '' }]);
     setAddressRows([]);
     setCustomRows(Array.from({ length: 5 }, (_, index) => ({ name: `Trường mở rộng ${index + 1}`, value: '' })));
-    form.setFieldsValue({ type: type === 'all' ? 'customer' : type, status: 'Đang hoạt động', debtBalance: 0, totalValue: 0, creditLimit: 0 });
+    form.setFieldsValue({ type: defaultRole, status: 'Đang hoạt động', debtBalance: 0, totalValue: 0, creditLimit: 0, details: { entityKind: 'organization', isSupplier: defaultRole === 'supplier' } });
     setModalOpen(true);
   }, [createDialogOpen, type]);
 
-  const closeContactDialog = () => { setModalOpen(false); setEditingContact(null); onCreateDialogClose?.(); };
+  const closeContactDialog = () => { setModalOpen(false); setEditingContact(null); setDuplicateMatches([]); onCreateDialogClose?.(); };
+
+  const checkDuplicateIdentity = async (overrideTaxCode?: string, overrideCitizenId?: string) => {
+    const taxCode = String(overrideTaxCode ?? form.getFieldValue('taxCode') ?? '').trim();
+    const citizenId = String(overrideCitizenId ?? form.getFieldValue(['details', 'citizenId']) ?? '').trim();
+    if (!taxCode && !citizenId) {
+      setDuplicateMatches([]);
+      return;
+    }
+    try {
+      const { data: result } = await crmContactsApi.checkDuplicate({
+        taxCode: taxCode || undefined,
+        citizenId: citizenId || undefined,
+        excludeId: editingContact?.id || editingContact?.key,
+      });
+      setDuplicateMatches(Array.isArray(result?.matches) ? result.matches : []);
+    } catch {
+      // Fallback kiểm tra cục bộ theo MST hoặc số căn cước nếu chưa gọi được API kiểm tra trùng.
+      const excludeKey = editingContact?.id || editingContact?.key;
+      const localMatches: CrmContactDuplicateMatch[] = [];
+      for (const item of data) {
+        if (item.key === excludeKey || item.id === excludeKey) continue;
+        if (taxCode && item.taxCode && item.taxCode.trim().toLowerCase() === taxCode.toLowerCase()) {
+          localMatches.push({ id: item.id || item.key, key: item.key, code: item.code, name: item.name, type: item.type, roles: getContactRoles(item), taxCode: item.taxCode, matchedBy: 'taxCode' });
+        } else if (citizenId && item.details?.citizenId && item.details.citizenId.trim().toLowerCase() === citizenId.toLowerCase()) {
+          localMatches.push({ id: item.id || item.key, key: item.key, code: item.code, name: item.name, type: item.type, roles: getContactRoles(item), taxCode: item.taxCode, matchedBy: 'identityNumber' });
+        }
+      }
+      setDuplicateMatches(localMatches);
+    }
+  };
+
+  const openExistingMatchForRoles = async (matchId: string) => {
+    const local = data.find((item) => item.key === matchId || item.id === matchId);
+    if (local) {
+      openEdit(local);
+      return;
+    }
+    try {
+      const response = await crmContactsApi.getAll();
+      const found = (response.data?.data || []).find((item) => item.key === matchId || item.id === matchId);
+      if (found) {
+        openEdit(found);
+      } else {
+        message.error('Không tìm thấy hồ sơ pháp nhân trùng khớp.');
+      }
+    } catch {
+      message.error('Không tải được hồ sơ pháp nhân hiện có.');
+    }
+  };
+
+  const toggleRole = (role: CrmContactType, checked: boolean) => {
+    setSelectedRoles((current) => {
+      const next = checked
+        ? (current.includes(role) ? current : [...current, role])
+        : current.filter((item) => item !== role);
+      form.setFieldsValue({
+        ...(next[0] ? { type: next[0] } : {}),
+        details: { ...(form.getFieldValue('details') || {}), isSupplier: next.includes('supplier') },
+      });
+      return next;
+    });
+  };
 
   const loadData = async () => {
     setLoading(true);
@@ -113,7 +192,7 @@ export const CRMContactsModule: React.FC<{ type?: ContactFilter; createDialogOpe
   const visibleData = useMemo(() => {
     const keyword = searchText.trim().toLowerCase();
     return data.filter((item) => {
-      const matchType = typeFilter === 'all' || item.type === typeFilter;
+      const matchType = typeFilter === 'all' || getContactRoles(item).includes(typeFilter);
       const matchSearch =
         !keyword ||
         (item.code || '').toLowerCase().includes(keyword) ||
@@ -129,10 +208,15 @@ export const CRMContactsModule: React.FC<{ type?: ContactFilter; createDialogOpe
   const totalValue = visibleData.reduce((sum, item) => sum + item.totalValue, 0);
   const totalDebt = visibleData.reduce((sum, item) => sum + item.debtBalance, 0);
   const activeCount = visibleData.filter((item) => !item.status.includes('Tạm')).length;
-  const pageTitle = type === 'all' ? 'Khách hàng & đối tác' : typeMeta[type].title;
+  const pageTitle = type === 'all' ? 'Khách hàng và đối tác' : typeMeta[type].title;
 
   const handleSave = async (values: any) => {
     if (saving) return;
+    const rolesToSave: CrmContactType[] = selectedRoles.length ? selectedRoles : [editingContact?.type || (type === 'all' ? 'customer' : type)];
+    if (!selectedRoles.length) {
+      message.error('Chọn ít nhất một vai trò pháp nhân (Khách hàng, Nhà cung cấp hoặc Đối tác).');
+      return;
+    }
     setSaving(true);
     try {
       const fields = {
@@ -144,8 +228,10 @@ export const CRMContactsModule: React.FC<{ type?: ContactFilter; createDialogOpe
         email: values.email || '',
         address: values.address || '',
         bankAccount: values.bankAccount || '',
+        roles: rolesToSave,
         details: {
           ...(values.details || {}),
+          isSupplier: rolesToSave.includes('supplier'),
           bankAccounts: bankRows.filter(row => row.accountNumber || row.bankName || row.branch || row.province),
           addresses: addressRows.filter(Boolean),
           customFields: customRows,
@@ -160,17 +246,31 @@ export const CRMContactsModule: React.FC<{ type?: ContactFilter; createDialogOpe
       if (editingContact) {
         const response = await crmContactsApi.update(editingContact.key, fields);
         setSelectedContact(response.data.contact);
-        message.success('Đã cập nhật hồ sơ đối tác.');
+        message.success('Đã cập nhật hồ sơ pháp nhân và vai trò.');
       } else {
-        const response = await crmContactsApi.create({ ...fields, type: values.type });
+        const primaryType = rolesToSave[0];
+        const response = await crmContactsApi.create({ ...fields, type: primaryType });
         onCreated?.(response.data.contact);
-        const createdTypeLabel = typeMeta[values.type as CrmContactType]?.label.toLowerCase() || 'đối tác';
-        message.success(`Đã lưu ${createdTypeLabel} vào dữ liệu hệ thống.`);
+        const createdTypeLabel = rolesToSave.map((r) => typeMeta[r].label.toLowerCase()).join(', ');
+        message.success(`Đã lưu pháp nhân (${createdTypeLabel}) vào dữ liệu hệ thống.`);
       }
       closeContactDialog();
       form.resetFields();
       await loadData();
     } catch (error: any) {
+      const duplicateContact = error?.response?.data?.duplicateContact;
+      if (error?.response?.status === 409 && duplicateContact) {
+        setDuplicateMatches([{
+          id: duplicateContact.id || duplicateContact.key,
+          key: duplicateContact.key || duplicateContact.id,
+          code: duplicateContact.code,
+          name: duplicateContact.name,
+          type: duplicateContact.type || 'customer',
+          roles: duplicateContact.roles,
+          taxCode: duplicateContact.taxCode || '',
+          matchedBy: duplicateContact.matchedBy || 'taxCode',
+        }]);
+      }
       message.error(error?.response?.data?.message || 'Không thể lưu hồ sơ đối tác.');
     } finally {
       setSaving(false);
@@ -178,8 +278,17 @@ export const CRMContactsModule: React.FC<{ type?: ContactFilter; createDialogOpe
   };
 
   const openEdit = (contact: CrmContact) => {
+    const roles = getContactRoles(contact);
     setEditingContact(contact);
-    form.setFieldsValue({ ...contact });
+    setSelectedRoles(roles);
+    setDuplicateMatches([]);
+    form.setFieldsValue({
+      ...contact,
+      details: {
+        ...(contact.details || {}),
+        isSupplier: roles.includes('supplier'),
+      },
+    });
     setBankRows(contact.details?.bankAccounts?.length ? contact.details.bankAccounts.map(row => ({ ...row })) : [{ accountNumber: '', bankName: '', branch: '', province: '' }]);
     setAddressRows(contact.details?.addresses?.length ? [...contact.details.addresses] : []);
     setCustomRows(contact.details?.customFields?.length ? contact.details.customFields.map(row => ({ ...row })) : Array.from({ length: 5 }, (_, index) => ({ name: `Trường mở rộng ${index + 1}`, value: '' })));
@@ -191,26 +300,33 @@ export const CRMContactsModule: React.FC<{ type?: ContactFilter; createDialogOpe
 
   const columns = [
     {
-      title: 'Mã & loại',
+      title: 'Mã và vai trò',
       key: 'code',
-      width: 150,
-      render: (_: any, record: CrmContact) => (
-        <div>
-          <div style={{ fontWeight: 700, color: typeMeta[record.type].accent, display: 'flex', alignItems: 'center', gap: 6 }}>
-            {typeMeta[record.type].icon} {record.code}
+      width: 210,
+      render: (_: any, record: CrmContact) => {
+        const roles = getContactRoles(record);
+        return (
+          <div>
+            <div style={{ color: typeMeta[record.type].accent, display: 'flex', alignItems: 'center', gap: 6 }}>
+              {typeMeta[record.type].icon} {record.code}
+            </div>
+            <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', marginTop: 3 }}>
+              {roles.map((role) => (
+                <Tag key={role} color={typeMeta[role].tagColor}>
+                  {typeMeta[role].label}
+                </Tag>
+              ))}
+            </div>
           </div>
-          <Tag color={record.type === 'customer' ? 'success' : record.type === 'supplier' ? 'blue' : 'purple'} style={{ marginTop: 3 }}>
-            {typeMeta[record.type].label}
-          </Tag>
-        </div>
-      ),
+        );
+      },
     },
     {
-      title: 'Tên đối tác & liên hệ',
+      title: 'Tên đối tác và liên hệ',
       key: 'name',
       render: (_: any, record: CrmContact) => (
         <div>
-          <div style={{ fontWeight: 700, color: '#0F172A' }}>{record.name}</div>
+          <div style={{ color: '#0F172A' }}>{record.name}</div>
           <div style={{ fontSize: 12, color: '#64748B' }}>
             {record.contactPerson || 'Chưa có người liên hệ'} · {record.phone || 'Chưa có SĐT'}
           </div>
@@ -219,15 +335,15 @@ export const CRMContactsModule: React.FC<{ type?: ContactFilter; createDialogOpe
     },
     { title: 'MST', dataIndex: 'taxCode', key: 'taxCode', width: 120, render: (value: string) => value || 'Chưa nhập' },
     { title: 'Ngành/Lĩnh vực', dataIndex: 'industry', key: 'industry', render: (value: string) => value || 'Chưa nhập' },
-    { title: 'Giá trị giao dịch', dataIndex: 'totalValue', key: 'totalValue', width: 155, render: (value: number) => <strong>{formatMoney(value)}</strong> },
-    { title: 'Công nợ', dataIndex: 'debtBalance', key: 'debtBalance', width: 140, render: (value: number) => <strong style={{ color: value > 0 ? '#DC2626' : '#64748B' }}>{formatMoney(value)}</strong> },
+    { title: 'Giá trị giao dịch', dataIndex: 'totalValue', key: 'totalValue', width: 155, render: (value: number) => <span>{formatMoney(value)}</span> },
+    { title: 'Công nợ', dataIndex: 'debtBalance', key: 'debtBalance', width: 140, render: (value: number) => <span style={{ color: value > 0 ? '#DC2626' : '#64748B' }}>{formatMoney(value)}</span> },
     { title: 'Trạng thái', dataIndex: 'status', key: 'status', width: 130, render: (value: string) => <Tag color={value.includes('Tạm') ? 'error' : 'success'}>{value}</Tag> },
     {
       title: 'Thao tác',
       key: 'actions',
       width: 90,
       render: (_: any, record: CrmContact) => (
-        <Button size="small" icon={<EyeOutlined />} onClick={() => { setSelectedContact(record); setDrawerOpen(true); }}>
+        <Button icon={<EyeOutlined />} onClick={() => { setSelectedContact(record); setDrawerOpen(true); }}>
           Xem
         </Button>
       ),
@@ -250,19 +366,19 @@ export const CRMContactsModule: React.FC<{ type?: ContactFilter; createDialogOpe
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 14, marginBottom: 16 }}>
         <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 16 }}>
           <div style={{ fontSize: 12.5, color: '#64748B' }}>Tổng bản ghi</div>
-          <div style={{ fontSize: 22, fontWeight: 800, color: '#009688', marginTop: 4 }}>{visibleData.length}</div>
+          <div style={{ fontSize: 22, color: '#009688', marginTop: 4 }}>{visibleData.length}</div>
         </div>
         <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 16 }}>
           <div style={{ fontSize: 12.5, color: '#64748B' }}>Đang hoạt động</div>
-          <div style={{ fontSize: 22, fontWeight: 800, color: '#16A34A', marginTop: 4 }}>{activeCount}</div>
+          <div style={{ fontSize: 22, color: '#16A34A', marginTop: 4 }}>{activeCount}</div>
         </div>
         <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 16 }}>
           <div style={{ fontSize: 12.5, color: '#64748B' }}>Giá trị giao dịch</div>
-          <div style={{ fontSize: 22, fontWeight: 800, color: '#2563EB', marginTop: 4 }}>{formatMoney(totalValue)}</div>
+          <div style={{ fontSize: 22, color: '#2563EB', marginTop: 4 }}>{formatMoney(totalValue)}</div>
         </div>
         <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 16 }}>
           <div style={{ fontSize: 12.5, color: '#64748B' }}>Công nợ hiện tại</div>
-          <div style={{ fontSize: 22, fontWeight: 800, color: totalDebt > 0 ? '#DC2626' : '#64748B', marginTop: 4 }}>{formatMoney(totalDebt)}</div>
+          <div style={{ fontSize: 22, color: totalDebt > 0 ? '#DC2626' : '#64748B', marginTop: 4 }}>{formatMoney(totalDebt)}</div>
         </div>
       </div>
 
@@ -296,12 +412,15 @@ export const CRMContactsModule: React.FC<{ type?: ContactFilter; createDialogOpe
             type="primary"
             icon={<PlusOutlined />}
             onClick={() => {
+              const defaultRole: CrmContactType = type === 'all' ? 'customer' : type;
               setEditingContact(null);
+              setSelectedRoles([defaultRole]);
+              setDuplicateMatches([]);
               form.resetFields();
               setBankRows([{ accountNumber: '', bankName: '', branch: '', province: '' }]);
               setAddressRows([]);
               setCustomRows(Array.from({ length: 5 }, (_, index) => ({ name: `Trường mở rộng ${index + 1}`, value: '' })));
-              form.setFieldsValue({ type: type === 'all' ? 'customer' : type, status: 'Đang hoạt động', debtBalance: 0, totalValue: 0, creditLimit: 0 });
+              form.setFieldsValue({ type: defaultRole, status: 'Đang hoạt động', debtBalance: 0, totalValue: 0, creditLimit: 0, details: { entityKind: 'organization', isSupplier: defaultRole === 'supplier' } });
               setModalOpen(true);
             }}
             style={{ backgroundColor: '#009688', borderColor: '#009688' }}
@@ -316,26 +435,57 @@ export const CRMContactsModule: React.FC<{ type?: ContactFilter; createDialogOpe
       </div>
 
       </>}
-      <Modal className="crm-contact-dialog" title={editingContact ? 'Cập nhật đối tác' : 'Thông tin khách hàng'} open={modalOpen} onCancel={closeContactDialog} footer={null} width="min(1120px, calc(100vw - 32px))">
+      <Modal className="crm-contact-dialog" title={editingContact ? 'Cập nhật hồ sơ pháp nhân' : 'Thông tin pháp nhân và đối tác'} open={modalOpen} onCancel={closeContactDialog} footer={null} width="min(1120px, calc(100vw - 32px))">
         <Form form={form} layout="vertical" onFinish={handleSave} style={{ marginTop: 14 }}>
-          <div className="crm-contact-header-grid" style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1.1fr) minmax(0, 1fr) minmax(0, 1fr)', gap: 14, alignItems: 'center' }}>
+          <div className="crm-contact-header-grid" style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1.35fr) minmax(0, 1.15fr)', gap: 14, alignItems: 'center' }}>
             <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
               <Form.Item name={['details', 'entityKind']} initialValue="organization" style={{ marginBottom: 0, flex: 1 }}>
                 <Select options={[{ label: 'Tổ chức', value: 'organization' }, { label: 'Cá nhân', value: 'person' }]} />
               </Form.Item>
-              <Form.Item name="type" rules={[{ required: true }]} style={{ display: 'none' }}><Select options={[{ label: 'Khách hàng', value: 'customer' }, { label: 'Nhà cung cấp', value: 'supplier' }, { label: 'Đối tác phân phối', value: 'partner' }]} /></Form.Item>
               {editingContact && <span style={{ color: '#64748B', fontSize: 12 }}>{editingContact.code}</span>}
             </div>
-            <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-              <Form.Item name={['details', 'isSupplier']} valuePropName="checked" style={{ marginBottom: 0 }}><Checkbox>Nhà cung cấp</Checkbox></Form.Item>
-              <Form.Item name={['details', 'isMember']} valuePropName="checked" style={{ marginBottom: 0 }}><Checkbox>Là thành viên</Checkbox></Form.Item>
-              <Form.Item name={['details', 'isInternal']} valuePropName="checked" style={{ marginBottom: 0 }}><Checkbox>Đối tượng nội bộ</Checkbox></Form.Item>
+            <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
+              {ALL_CONTACT_ROLES.map((role) => (
+                <Checkbox
+                  key={role}
+                  checked={selectedRoles.includes(role)}
+                  onChange={(event) => toggleRole(role, event.target.checked)}
+                >
+                  {typeMeta[role].label}
+                </Checkbox>
+              ))}
+              <Form.Item name={['details', 'isMember']} valuePropName="checked" style={{ marginBottom: 0 }}><Checkbox>Thành viên</Checkbox></Form.Item>
+              <Form.Item name={['details', 'isInternal']} valuePropName="checked" style={{ marginBottom: 0 }}><Checkbox>Nội bộ</Checkbox></Form.Item>
             </div>
             <Form.Item name="name" label="Tên khách hàng / đối tác" rules={[{ required: true, whitespace: true }]} style={{ marginBottom: 0 }}><Input /></Form.Item>
           </div>
+          {duplicateMatches.length > 0 && (
+            <div style={{ marginTop: 10 }}>
+              <Alert
+                type="warning"
+                showIcon
+                message="Phát hiện pháp nhân trùng mã số thuế hoặc số căn cước"
+                description={
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                    <div>Một pháp nhân có thể mang đồng thời nhiều vai trò (Khách hàng, Nhà cung cấp, Đối tác) trên cùng một hồ sơ. Hãy mở hồ sơ hiện có để gắn thêm vai trò thay vì tạo trùng:</div>
+                    {duplicateMatches.map((match) => (
+                      <div key={match.key} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                        <span>
+                          {match.code} · {match.name} · Vai trò: {(match.roles?.length ? match.roles : [match.type]).map((r) => typeMeta[r].label).join(', ')} · Trùng {match.matchedBy === 'taxCode' ? 'MST' : 'CCCD'}
+                        </span>
+                        <Button onClick={() => void openExistingMatchForRoles(match.id || match.key)}>
+                          Mở hồ sơ hiện có để thêm vai trò
+                        </Button>
+                      </div>
+                    ))}
+                  </div>
+                }
+              />
+            </div>
+          )}
           <div className="crm-contact-fields-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: '3px 14px', marginTop: 10 }}>
             <Form.Item name="taxCode" label="Mã số thuế">
-              <Input />
+              <Input onBlur={(e: any) => void checkDuplicateIdentity(e.target.value, undefined)} />
             </Form.Item>
             <Form.Item name="industry" label="Ngành/Lĩnh vực">
               <Input />
@@ -370,7 +520,7 @@ export const CRMContactsModule: React.FC<{ type?: ContactFilter; createDialogOpe
             { key: 'contact', label: 'Thông tin liên hệ', children: <div className="crm-contact-tab-panel crm-contact-tab-grid">
               <div className="crm-contact-salutation-grid"><Form.Item name={['details', 'salutation']} label="Xưng hô"><Select options={['Anh', 'Bà', 'Bạn', 'Chị', 'Miss', 'Ông'].map(value => ({ label: value, value }))} /></Form.Item><Form.Item name={['details', 'personalName']} label="Họ và tên"><Input /></Form.Item></div>
               <div><Form.Item name={['details', 'invoiceRecipientName']} label="Người nhận hóa đơn điện tử"><Input /></Form.Item><Form.Item name={['details', 'invoiceRecipientEmails']} label="Email nhận hóa đơn"><Input placeholder="Có thể nhập nhiều email, phân cách bằng dấu ;" /></Form.Item></div>
-              <div className="crm-contact-id-grid"><Form.Item name={['details', 'citizenId']} label="Số căn cước (12 số)"><Input maxLength={12} /></Form.Item><Form.Item name={['details', 'idIssueDate']} label="Ngày cấp"><Input type="date" /></Form.Item><Form.Item name={['details', 'idIssuePlace']} label="Nơi cấp"><Input /></Form.Item><Form.Item name={['details', 'passportNo']} label="Số hộ chiếu"><Input /></Form.Item></div>
+              <div className="crm-contact-id-grid"><Form.Item name={['details', 'citizenId']} label="Số căn cước"><Input maxLength={12} placeholder="12 số" onBlur={(e: any) => void checkDuplicateIdentity(undefined, e.target.value)} /></Form.Item><Form.Item name={['details', 'idIssueDate']} label="Ngày cấp"><Input type="date" /></Form.Item><Form.Item name={['details', 'idIssuePlace']} label="Nơi cấp"><Input /></Form.Item><Form.Item name={['details', 'passportNo']} label="Số hộ chiếu"><Input /></Form.Item></div>
               <div><Form.Item name={['details', 'invoiceRecipientPhone']} label="Điện thoại nhận hóa đơn"><Input /></Form.Item><Form.Item name={['details', 'socialInsuranceCode']} label="Mã số ĐVQHNS / BHXH"><Input /></Form.Item></div>
             </div> },
             { key: 'identity', label: 'Thông tin pháp lý', children: <div className="crm-contact-tab-panel crm-contact-tab-grid">
@@ -425,23 +575,28 @@ export const CRMContactsModule: React.FC<{ type?: ContactFilter; createDialogOpe
       <Drawer title="Chi tiết đối tác" open={drawerOpen} onClose={() => setDrawerOpen(false)} width={560}>
         {selectedContact && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-            <div style={{ background: '#F8FAFC', border: '1px solid #E2E8F0', borderRadius: 8, padding: 16 }}>
-              <div style={{ fontSize: 13, color: typeMeta[selectedContact.type].accent, fontWeight: 800 }}>{selectedContact.code}</div>
-              <div style={{ fontSize: 18, fontWeight: 800, color: '#0F172A', marginTop: 4 }}>{selectedContact.name}</div>
-              <div style={{ fontSize: 12, color: '#64748B', marginTop: 4 }}>{typeMeta[selectedContact.type].label} · {selectedContact.status}</div>
+            <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 16 }}>
+              <div style={{ fontSize: 13, color: typeMeta[selectedContact.type].accent }}>{selectedContact.code}</div>
+              <div style={{ fontSize: 18, color: '#0F172A', marginTop: 4 }}>{selectedContact.name}</div>
+              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', marginTop: 6 }}>
+                {getContactRoles(selectedContact).map((role) => (
+                  <Tag key={role} color={typeMeta[role].tagColor}>{typeMeta[role].label}</Tag>
+                ))}
+                <Tag color={selectedContact.status.includes('Tạm') ? 'error' : 'success'}>{selectedContact.status}</Tag>
+              </div>
             </div>
-            <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 14, fontSize: 13 }}>
-              <div><strong>Người liên hệ:</strong> {selectedContact.contactPerson || 'Chưa nhập'}</div>
-              <div><strong>Điện thoại:</strong> {selectedContact.phone || 'Chưa nhập'}</div>
-              <div><strong>Email:</strong> {selectedContact.email || 'Chưa nhập'}</div>
-              <div><strong>MST:</strong> {selectedContact.taxCode || 'Chưa nhập'}</div>
-              <div><strong>Địa chỉ:</strong> {selectedContact.address || 'Chưa nhập'}</div>
+            <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 14, fontSize: 13, display: 'flex', flexDirection: 'column', gap: 6 }}>
+              <div><span style={{ color: '#64748B' }}>Người liên hệ:</span> {selectedContact.contactPerson || 'Chưa nhập'}</div>
+              <div><span style={{ color: '#64748B' }}>Điện thoại:</span> {selectedContact.phone || 'Chưa nhập'}</div>
+              <div><span style={{ color: '#64748B' }}>Email:</span> {selectedContact.email || 'Chưa nhập'}</div>
+              <div><span style={{ color: '#64748B' }}>MST:</span> {selectedContact.taxCode || 'Chưa nhập'}</div>
+              <div><span style={{ color: '#64748B' }}>Địa chỉ:</span> {selectedContact.address || 'Chưa nhập'}</div>
             </div>
-            <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 14, fontSize: 13 }}>
-              <div><strong>Giá trị giao dịch:</strong> {formatMoney(selectedContact.totalValue)}</div>
-              <div><strong>Công nợ:</strong> {formatMoney(selectedContact.debtBalance)}</div>
-              <div><strong>Hạn mức:</strong> {formatMoney(selectedContact.creditLimit)}</div>
-              <div><strong>Ngân hàng:</strong> {selectedContact.bankAccount || 'Chưa nhập'}</div>
+            <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 14, fontSize: 13, display: 'flex', flexDirection: 'column', gap: 6 }}>
+              <div><span style={{ color: '#64748B' }}>Giá trị giao dịch:</span> {formatMoney(selectedContact.totalValue)}</div>
+              <div><span style={{ color: '#64748B' }}>Công nợ:</span> {formatMoney(selectedContact.debtBalance)}</div>
+              <div><span style={{ color: '#64748B' }}>Hạn mức:</span> {formatMoney(selectedContact.creditLimit)}</div>
+              <div><span style={{ color: '#64748B' }}>Ngân hàng:</span> {selectedContact.bankAccount || 'Chưa nhập'}</div>
             </div>
             <Button icon={<EditOutlined />} onClick={() => openEdit(selectedContact)}>
               Chỉnh sửa hồ sơ

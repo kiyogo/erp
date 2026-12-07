@@ -128,7 +128,7 @@ export const ContractorTaxModule: React.FC = () => {
             <Select options={Object.entries(types).map(([value, type]) => ({ value, label: `${type.label} (GTGT ${percent(type.vat)}, TNDN ${percent(type.cit)})` }))} />
           </Form.Item>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 12 }}>
-            <Form.Item name="amount" label="Số tiền thanh toán (VNĐ)" rules={[{ required: true }]}><Input type="number" min={1} step={1} /></Form.Item>
+            <Form.Item name="amount" label="Số tiền thanh toán" rules={[{ required: true }]}><Input type="number" min={1} step={1} placeholder="VNĐ" /></Form.Item>
             <Form.Item name="priceIncludesTax" label="Giá hợp đồng" rules={[{ required: true }]}><Select options={[{ value: 'yes', label: 'Đã gồm thuế nhà thầu' }, { value: 'no', label: 'Thực nhận, chưa gồm thuế' }]} /></Form.Item>
             <Form.Item name="vatApplicable" label="Thuế GTGT" rules={[{ required: true }]}><Select options={[{ value: 'yes', label: 'Chịu thuế GTGT' }, { value: 'no', label: 'Không chịu hoặc đã nộp khi nhập khẩu' }]} /></Form.Item>
           </div>

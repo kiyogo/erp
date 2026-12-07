@@ -12,15 +12,14 @@ import {
   EditOutlined,
   SendOutlined,
   FilePdfOutlined,
-  CheckCircleOutlined,
-  ClockCircleOutlined,
   DeleteOutlined,
-  FileTextOutlined,
   CopyOutlined,
+  SyncOutlined,
+  RightOutlined,
 } from '@ant-design/icons';
 import { KTable } from '../../components/KTable';
-import { Modal, Form, Input, Select, Button, message, Card, Tag, Alert, DatePicker } from '../../custom-ui';
-import { collectionsApi, crmContactsApi, type CrmContact } from '../../api/endpoints';
+import { Modal, Form, Input, Select, Button, message, Card, Tag, Alert, DatePicker, Segmented } from '../../custom-ui';
+import { collectionsApi, crmContactsApi, taxHubApi, type CrmContact, type TaxHubEInvoice } from '../../api/endpoints';
 import { useAuth } from '../../context/AuthContext';
 import { downloadFile, generateValidPdfBlob, generateValidXlsxBlob } from '../../utils/fileExporter';
 import { filterEInvoiceReport } from './eInvoiceReportRules';
@@ -28,7 +27,12 @@ import { allowedVatRates, vatRateOptions } from './vatRateRules';
 import archivedProviderCatalog from '../../data/einvoiceProviderCatalog.json';
 import publishedProviderCatalog from '../../data/einvoiceProvidersPublished.json';
 import providerIntegrationCatalog from '../../data/einvoiceProviderIntegrationCatalog.json';
-import { SePayEInvoiceConfigPanel, SyncedEInvoiceLookup, SyncedEInvoiceQueue } from './SePayEInvoicePanel';
+import {
+  SePayEInvoiceConfigPanel,
+  SyncedEInvoiceLookup,
+  SyncedEInvoiceQueue,
+  getSyncedEInvoiceStatusMeta,
+} from './SePayEInvoicePanel';
 
 const providerCatalog = [...archivedProviderCatalog, ...publishedProviderCatalog];
 
@@ -205,10 +209,30 @@ export const EInvoiceModule: React.FC = () => {
   const isProviders = currentPath === '/finance/e-invoice/providers';
 
   const [data, setData] = useState<EInvoice[]>(INITIAL_INVOICES);
+  const [syncedInvoices, setSyncedInvoices] = useState<TaxHubEInvoice[]>([]);
+  const [sepayCfg, setSepayCfg] = useState<any>({});
+  const [listSourceFilter, setListSourceFilter] = useState<'all' | 'synced' | 'internal'>('all');
+  const [draftsSourceFilter, setDraftsSourceFilter] = useState<'all' | 'api' | 'internal' | 'voided'>('all');
+  const [syncedReasonModal, setSyncedReasonModal] = useState<{ id: string; referenceCode: string; action: 'adjust' | 'replace' } | null>(null);
+  const [syncedReason, setSyncedReason] = useState('');
+  const [syncedBusy, setSyncedBusy] = useState(false);
   const [products, setProducts] = useState<EInvoiceProduct[]>([]);
   const [customers, setCustomers] = useState<CrmContact[]>([]);
   const [templates, setTemplates] = useState<EInvoiceTemplate[]>([]);
   const [invoiceLines, setInvoiceLines] = useState<EInvoiceLineDraft[]>(() => [blankInvoiceLine()]);
+
+  const loadSyncedData = async () => {
+    try {
+      const [invRes, cfgRes] = await Promise.all([
+        taxHubApi.listEInvoices({ limit: 200 }),
+        taxHubApi.getSePayConfig().catch(() => ({ data: { config: {} } })),
+      ]);
+      setSyncedInvoices(Array.isArray(invRes.data?.data) ? invRes.data.data : []);
+      setSepayCfg(cfgRes.data?.config || {});
+    } catch {
+      setSyncedInvoices([]);
+    }
+  };
 
   useEffect(() => {
     const list = dataService.getGenericData('finance_einvoices');
@@ -223,6 +247,7 @@ export const EInvoiceModule: React.FC = () => {
     });
     void dataService.refreshGenericData('finance_inventory').then(rows => setProducts(Array.isArray(rows) ? rows as EInvoiceProduct[] : []));
     void dataService.refreshGenericData('finance_einvoice_templates').then(rows => setTemplates(Array.isArray(rows) ? rows as EInvoiceTemplate[] : []));
+    void loadSyncedData();
     return unsub;
   }, []);
 
@@ -283,17 +308,16 @@ export const EInvoiceModule: React.FC = () => {
   const createQuickCustomer = async (values: any) => {
     const name = String(values.name || '').trim();
     const taxCode = String(values.taxCode || '').trim();
-    const duplicate = customers.find(customer => {
-      const sameKind = (customer.details?.entityKind || 'organization') === (values.entityKind || 'organization');
-      return sameKind && ((taxCode && customer.taxCode.trim().toLocaleLowerCase() === taxCode.toLocaleLowerCase())
-        || customer.name.trim().toLocaleLowerCase() === name.toLocaleLowerCase());
-    });
+    // Chỉ chống trùng theo mã số thuế hoặc mã định danh thật, không tự gộp theo tên.
+    const duplicate = taxCode
+      ? customers.find(customer => String(customer.taxCode || '').trim().toLocaleLowerCase() === taxCode.toLocaleLowerCase())
+      : undefined;
     if (duplicate) {
       if (quickCustomerTargetForm) applyBuyerContact(quickCustomerTargetForm, duplicate.key, duplicate);
       quickCustomerForm.resetFields();
       setQuickCustomerOpen(false);
       setQuickCustomerTargetForm(null);
-      message.info('Khách hàng đã có trong danh bạ và đã được chọn cho hóa đơn.');
+      message.warning(`Mã số thuế ${taxCode} đã thuộc hồ sơ ${duplicate.code} · ${duplicate.name}; hệ thống đã chọn hồ sơ hiện có.`);
       return;
     }
     setQuickCustomerSaving(true);
@@ -542,11 +566,117 @@ export const EInvoiceModule: React.FC = () => {
   const filteredData = data.filter(
     (inv) =>
       !searchText ||
-      (inv.invoiceNumber || '').includes(searchText) ||
+      (inv.invoiceNumber || '').toLowerCase().includes(searchText.toLowerCase()) ||
       (inv.buyerName || '').toLowerCase().includes(searchText.toLowerCase()) ||
-      (inv.buyerTaxCode || '').includes(searchText)
+      (inv.buyerTaxCode || '').toLowerCase().includes(searchText.toLowerCase())
   );
-  const confirmedInvoices = data.filter(inv => inv.externalStatus === 'CQT đã cấp mã');
+  const filteredSyncedInvoices = syncedInvoices.filter((inv) => {
+    const q = searchText.trim().toLowerCase();
+    if (!q) return true;
+    return [inv.referenceCode, inv.invoiceNumber, inv.cqtCode, inv.buyer?.name, inv.buyer?.taxCode, inv.appCode]
+      .some((v) => String(v || '').toLowerCase().includes(q));
+  });
+  const confirmedInternalInvoices = data.filter(inv => inv.externalStatus === 'CQT đã cấp mã');
+  const cqtIssuedSyncedInvoices = syncedInvoices.filter(inv => inv.status === 'issued' && Boolean(inv.cqtCode));
+  const issuedPendingCqtCount = syncedInvoices.filter(inv => inv.status === 'issued' && !inv.cqtCode).length;
+  const internalDrafts = data.filter((d) => d.status === 'Hóa đơn nháp' && d.externalStatus !== 'CQT đã cấp mã');
+  const apiPendingDraftCount = syncedInvoices.filter((d) => d.status === 'draft').length;
+  const apiVoidedDraftCount = syncedInvoices.filter((d) => d.status === 'voided_draft').length;
+  const confirmedTotalValue =
+    confirmedInternalInvoices.reduce((sum, invoice) => sum + Number(invoice.finalAmount || 0), 0) +
+    cqtIssuedSyncedInvoices.reduce((sum, invoice) => sum + Number(invoice.totalAmount || 0), 0);
+  const confirmedTotalCount = confirmedInternalInvoices.length + cqtIssuedSyncedInvoices.length;
+  const providerConnected = Boolean(sepayCfg?.einvoiceClientSecretConfigured && sepayCfg?.einvoiceProviderAccountId);
+  const providerEnv = sepayCfg?.einvoiceEnvironment === 'production' ? 'production' : 'sandbox';
+
+  type UnifiedEInvoiceRow = {
+    rowKey: string;
+    source: 'internal' | 'synced';
+    code: string;
+    subCode: string;
+    buyerName: string;
+    buyerTaxCode: string;
+    amount: number;
+    date: string;
+    internal?: EInvoice;
+    synced?: TaxHubEInvoice;
+  };
+
+  const unifiedRows: UnifiedEInvoiceRow[] = [
+    ...filteredSyncedInvoices.map((inv): UnifiedEInvoiceRow => ({
+      rowKey: `synced:${inv.id}`,
+      source: 'synced',
+      code: inv.invoiceNumber || inv.referenceCode,
+      subCode: inv.cqtCode ? `CQT: ${inv.cqtCode}` : `${inv.appCode || 'API'} · ${inv.referenceCode}`,
+      buyerName: inv.buyer?.name || 'Khách lẻ',
+      buyerTaxCode: inv.buyer?.taxCode || '',
+      amount: Number(inv.totalAmount || 0),
+      date: String(inv.issuedDate || '').slice(0, 10),
+      synced: inv,
+    })),
+    ...filteredData.map((inv): UnifiedEInvoiceRow => ({
+      rowKey: `internal:${inv.key}`,
+      source: 'internal',
+      code: inv.invoiceNumber,
+      subCode: [inv.templateCode, inv.symbol].filter(Boolean).join(' - ') || 'Chưa gắn ký hiệu',
+      buyerName: inv.buyerName,
+      buyerTaxCode: inv.buyerTaxCode || '',
+      amount: Number(inv.finalAmount || 0),
+      date: String(inv.issueDate || '').slice(0, 10),
+      internal: inv,
+    })),
+  ].sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
+
+  const handleSyncedAction = (inv: TaxHubEInvoice, action: 'issue' | 'sync') => {
+    if (action === 'issue') {
+      Modal.confirm({
+        title: `Phát hành hóa đơn ${inv.referenceCode}`,
+        content: `Gửi bản nháp đồng bộ API ${inv.referenceCode} (${Number(inv.totalAmount || 0).toLocaleString('vi-VN')} ₫) sang nhà cung cấp hóa đơn điện tử đã xác thực để ký số và cấp mã CQT.`,
+        okText: 'Gửi phát hành',
+        cancelText: 'Hủy',
+        onOk: async () => {
+          try {
+            await taxHubApi.issueEInvoice(inv.id);
+            message.success('Đã gửi phát hành tới nhà cung cấp HĐĐT. Bấm Cập nhật CQT để đồng bộ mã xác nhận.');
+            await loadSyncedData();
+          } catch (err: any) {
+            message.error(err?.response?.data?.message || 'Phát hành hóa đơn thất bại.');
+            await loadSyncedData();
+          }
+        },
+      });
+      return;
+    }
+    setSyncedBusy(true);
+    void taxHubApi.syncEInvoice(inv.id).then(({ data: res }) => {
+      message.success(res?.invoice?.cqtCode ? `Đã cập nhật: CQT đã cấp mã ${res.invoice.cqtCode}.` : 'Đã cập nhật trạng thái từ nhà cung cấp.');
+      return loadSyncedData();
+    }).catch((err: any) => {
+      message.error(err?.response?.data?.message || 'Cập nhật trạng thái HĐĐT thất bại.');
+    }).finally(() => setSyncedBusy(false));
+  };
+
+  const submitSyncedReason = async () => {
+    if (!syncedReasonModal || syncedBusy) return;
+    const clean = syncedReason.trim();
+    if (!clean) {
+      message.error('Hãy nhập lý do điều chỉnh hoặc thay thế hóa đơn.');
+      return;
+    }
+    setSyncedBusy(true);
+    try {
+      if (syncedReasonModal.action === 'adjust') await taxHubApi.adjustEInvoice(syncedReasonModal.id, clean);
+      else await taxHubApi.replaceEInvoice(syncedReasonModal.id, clean);
+      message.success(syncedReasonModal.action === 'replace' ? 'Đã gửi yêu cầu thay thế hóa đơn qua nhà cung cấp.' : 'Đã gửi yêu cầu điều chỉnh hóa đơn qua nhà cung cấp.');
+      setSyncedReasonModal(null);
+      setSyncedReason('');
+      await loadSyncedData();
+    } catch (err: any) {
+      message.error(err?.response?.data?.message || 'Thao tác hóa đơn điện tử thất bại.');
+    } finally {
+      setSyncedBusy(false);
+    }
+  };
   const exportInvoiceList = () => downloadFile('bang_ke_ban_ghi_hoa_don_noi_bo.xlsx', generateValidXlsxBlob([
     ['Mã bản ghi', 'Người mua', 'Mã số thuế người mua', 'Ngày lập', 'Tiền trước thuế', 'Thuế GTGT', 'Tổng thanh toán', 'Trạng thái nội bộ', 'Trạng thái bên ngoài'],
     ...filteredData.map(inv => [inv.invoiceNumber, inv.buyerName, inv.buyerTaxCode, inv.issueDate, inv.totalAmount, inv.vatAmount, inv.finalAmount, inv.status, inv.externalStatus || 'Chưa xác minh']),
@@ -632,38 +762,75 @@ export const EInvoiceModule: React.FC = () => {
   return (
     <div style={{ padding: '16px 10px', width: '100%', boxSizing: 'border-box' }}>
       {/* KPI Cards */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 14, marginBottom: 16 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 14, marginBottom: 14 }}>
         <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 16 }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Giá trị hóa đơn được CQT xác nhận</div>
-          <div style={{ fontSize: 22, fontWeight: 800, color: '#009688', marginTop: 4 }}>
-            {confirmedInvoices.reduce((sum, invoice) => sum + Number(invoice.finalAmount || 0), 0).toLocaleString('vi-VN')} ₫
+          <div style={{ fontSize: 12.5, color: '#64748B' }}>Giá trị hóa đơn có mã CQT</div>
+          <div style={{ fontSize: 22, color: '#009688', marginTop: 4 }}>
+            {confirmedTotalValue.toLocaleString('vi-VN')} ₫
+          </div>
+          <div style={{ fontSize: 11.5, color: '#64748B', marginTop: 2 }}>Chỉ tính hóa đơn đã được CQT cấp mã</div>
+        </div>
+        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 16 }}>
+          <div style={{ fontSize: 12.5, color: '#64748B' }}>Hóa đơn đã được CQT cấp mã</div>
+          <div style={{ fontSize: 22, color: '#16A34A', marginTop: 4 }}>
+            {confirmedTotalCount} hóa đơn
+          </div>
+          <div style={{ fontSize: 11.5, color: '#64748B', marginTop: 2 }}>
+            {issuedPendingCqtCount > 0 ? `${issuedPendingCqtCount} hóa đơn đã cấp số, chờ đồng bộ mã CQT` : 'Xác thực từ nhà cung cấp HĐĐT'}
           </div>
         </div>
         <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 16 }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Hóa đơn được CQT xác nhận cấp mã</div>
-          <div style={{ fontSize: 22, fontWeight: 800, color: '#16A34A', marginTop: 4 }}>
-            {confirmedInvoices.length} hóa đơn
+          <div style={{ fontSize: 12.5, color: '#64748B' }}>Nháp nội bộ chưa phát hành</div>
+          <div style={{ fontSize: 22, color: '#D97706', marginTop: 4 }}>
+            {internalDrafts.length} bản nháp
           </div>
+          <div style={{ fontSize: 11.5, color: '#64748B', marginTop: 2 }}>Chưa ký số, chưa gửi cơ quan thuế</div>
         </div>
         <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 16 }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Hóa đơn nháp chờ ký số</div>
-          <div style={{ fontSize: 22, fontWeight: 800, color: '#D97706', marginTop: 4 }}>
-            {data.filter((d) => d.status === 'Hóa đơn nháp').length} bản nháp
+          <div style={{ fontSize: 12.5, color: '#64748B' }}>Nháp đồng bộ API chờ phát hành</div>
+          <div style={{ fontSize: 22, color: '#2563EB', marginTop: 4 }}>
+            {apiPendingDraftCount} bản nháp
+          </div>
+          <div style={{ fontSize: 11.5, color: '#64748B', marginTop: 2 }}>
+            {apiVoidedDraftCount > 0 ? `Nháp không xuất: ${apiVoidedDraftCount}` : 'Đồng bộ từ ứng dụng qua Tax Hub'}
           </div>
         </div>
       </div>
 
       <Alert
-        message="Chưa kết nối nhà cung cấp hóa đơn điện tử"
-        description="Mọi hóa đơn mới chỉ được lưu thành bản nháp nội bộ. Chức năng ký số, gửi cơ quan thuế, tra cứu mã và xác nhận phát hành chỉ hoạt động sau khi tích hợp nhà cung cấp thật."
-        type="warning"
+        message={
+          providerConnected
+            ? (providerEnv === 'production'
+              ? 'Đã kết nối nhà cung cấp hóa đơn điện tử (SePay eInvoice Production)'
+              : 'Đang kết nối nhà cung cấp hóa đơn điện tử ở môi trường thử nghiệm Sandbox')
+            : 'Chưa kết nối nhà cung cấp hóa đơn điện tử'
+        }
+        description={
+          providerConnected
+            ? (providerEnv === 'production'
+              ? 'Chỉ hóa đơn đồng bộ API đã được nhà cung cấp xác nhận và cấp mã CQT mới có hiệu lực pháp lý. Các bản Nháp nội bộ và Nháp đồng bộ API chưa phát hành chưa được ký số và chưa có giá trị pháp lý.'
+              : 'Môi trường Sandbox chỉ phục vụ kiểm thử, hóa đơn phát hành thử không có giá trị pháp lý thuế. Các bản Nháp nội bộ lập thủ công không tự động ký số hay gửi CQT.')
+            : 'Mọi hóa đơn lập thủ công chỉ được lưu thành Nháp nội bộ, chưa ký số và chưa gửi cơ quan thuế. Cấu hình SePay eInvoice tại mục Nhà cung cấp để phát hành hóa đơn có mã CQT.'
+        }
+        type={providerConnected && providerEnv === 'production' ? 'info' : 'warning'}
         showIcon
-        style={{ marginBottom: 16 }}
+        style={{ marginBottom: 12 }}
       />
+
+      <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', marginBottom: 14, fontSize: 12.5, color: '#475569' }}>
+        <span>Quy trình:</span>
+        <Tag color="warning">1. Nháp nội bộ hoặc Nháp đồng bộ API</Tag>
+        <RightOutlined style={{ fontSize: 11, color: '#94A3B8' }} />
+        <Tag color="default">2. Kiểm tra dữ liệu</Tag>
+        <RightOutlined style={{ fontSize: 11, color: '#94A3B8' }} />
+        <Tag color="processing">3. Phát hành qua nhà cung cấp xác thực</Tag>
+        <RightOutlined style={{ fontSize: 11, color: '#94A3B8' }} />
+        <Tag color="success">4. Đã phát hành có mã CQT, Điều chỉnh hoặc Thay thế</Tag>
+      </div>
 
       {isProviders && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-          <SePayEInvoiceConfigPanel />
+          <SePayEInvoiceConfigPanel onConfigSaved={(cfg) => { setSepayCfg(cfg); void loadSyncedData(); }} />
           <Card title="Danh mục nhà cung cấp hóa đơn điện tử" style={{ borderRadius: 8 }}>
             <div style={{ display: 'grid', gap: 10 }}>
               <div>Danh mục gồm 128 tổ chức trong danh sách tham khảo ngày 14/05/2026 theo quy định trước đây và 3 tổ chức được công bố trong đợt tại Thông báo 759/TB-CT ngày 22/08/2026 theo Thông tư 91/2026/TT-BTC.</div>
@@ -673,7 +840,12 @@ export const EInvoiceModule: React.FC = () => {
                 <a href="https://vanban.chinhphu.vn/?docid=218689&pageid=27160&typegroupid=4" target="_blank" rel="noreferrer">Nghị định 254/2026/NĐ-CP</a>
                 <a href="https://congbao.chinhphu.vn/van-ban/thong-tu-so-91-2026-tt-btc-470171/67424.htm" target="_blank" rel="noreferrer">Thông tư 91/2026/TT-BTC</a>
               </div>
-              <div>Thông báo 759 công bố một đợt bổ sung, không phải toàn bộ danh sách đủ điều kiện hiện hành. Các tổ chức trong danh sách tham khảo cũ chưa được xác minh lại theo quy định mới. Hiện hệ thống chưa kết nối hoặc phát hành hóa đơn qua nhà cung cấp nào.</div>
+              <div>
+                Thông báo 759 công bố một đợt bổ sung, không phải toàn bộ danh sách đủ điều kiện hiện hành. Các tổ chức trong danh sách tham khảo cũ chưa được xác minh lại theo quy định mới.{' '}
+                {providerConnected
+                  ? `Hiện hệ thống đã cấu hình kết nối SePay eInvoice (${providerEnv}).`
+                  : 'Hiện hệ thống chưa cấu hình hoàn tất kết nối phát hành hóa đơn điện tử.'}
+              </div>
             </div>
           </Card>
           <Input
@@ -784,43 +956,83 @@ export const EInvoiceModule: React.FC = () => {
         </Card>
       )}
 
-      {/* VIEW: DRAFTS (Hóa đơn nháp chờ ký) */}
+      {/* VIEW: DRAFTS (Danh sách bản nháp nội bộ và nháp đồng bộ API) */}
       {isDrafts && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <h3 style={{ margin: 0, fontSize: 16, fontWeight: 700 }}>Danh Sách Hóa Đơn Nháp Chờ Ký Số &amp; Truyền Nhận CQT</h3>
-            <Button type="primary" icon={<SafetyCertificateOutlined />} disabled title="Chưa kết nối nhà cung cấp hóa đơn điện tử" style={{ backgroundColor: '#009688', borderColor: '#009688' }}>
-              Ký số hàng loạt
-            </Button>
-          </div>
-          <div className="transparent-table-card">
-            <KTable
-              dataSource={data.filter((d) => d.status === 'Hóa đơn nháp')}
-              columns={[
-                { title: 'Số dự kiến', dataIndex: 'invoiceNumber', key: 'invoiceNumber', render: (n: string) => <strong>{n}</strong> },
-                { title: 'Ký hiệu', key: 'sym', render: (_: any, r: any) => `${r.templateCode} - ${r.symbol}` },
-                { title: 'Người mua & MST', key: 'buyer', render: (_: any, r: any) => <div><strong>{r.buyerName}</strong><div style={{ fontSize: 11.5, color: '#64748B' }}>MST: {r.buyerTaxCode}</div></div> },
-                { title: 'Tổng thanh toán', dataIndex: 'finalAmount', key: 'finalAmount', render: (v: number) => <strong style={{ color: '#009688' }}>{v.toLocaleString('vi-VN')} ₫</strong> },
-                { title: 'Ngày lập', dataIndex: 'issueDate', key: 'issueDate' },
-                { title: 'Trạng thái', dataIndex: 'status', key: 'status', render: (s: string) => <Tag color="warning">{s}</Tag> },
-                {
-                  title: 'Thao tác',
-                  key: 'act',
-                  render: (_: any, r: any) => (
-                    <div style={{ display: 'flex', gap: 6 }}>
-                      <Button icon={<EditOutlined />} onClick={() => openDraftEditor(r)}>Sửa nháp</Button>
-                      <Button icon={<CopyOutlined />} onClick={() => copyDraft(r)}>Sao chép nháp</Button>
-                      <Button size="small" type="primary" disabled title="Chưa kết nối nhà cung cấp hóa đơn điện tử" style={{ backgroundColor: '#009688', borderColor: '#009688' }}>
-                        Chưa kết nối
-                      </Button>
-                      <Button size="small" danger icon={<DeleteOutlined />} title="Xóa bản nháp" onClick={() => void deleteDraft(r)} />
-                    </div>
-                  ),
-                },
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+            <Segmented
+              value={draftsSourceFilter}
+              onChange={(v: any) => setDraftsSourceFilter(v)}
+              options={[
+                { value: 'all', label: `Tất cả bản nháp (${internalDrafts.length + apiPendingDraftCount + apiVoidedDraftCount})` },
+                { value: 'api', label: `Nháp đồng bộ API (${apiPendingDraftCount})` },
+                { value: 'internal', label: `Nháp nội bộ (${internalDrafts.length})` },
+                { value: 'voided', label: `Nháp không xuất (${apiVoidedDraftCount})` },
               ]}
             />
+            <Button
+              type="primary"
+              icon={<PlusOutlined />}
+              onClick={() => {
+                form.resetFields();
+                setEditingRecord(null);
+                setInvoiceLines([blankInvoiceLine()]);
+                setModalOpen(true);
+              }}
+              style={{ backgroundColor: '#009688', borderColor: '#009688' }}
+            >
+              Lập nháp nội bộ
+            </Button>
           </div>
-          <SyncedEInvoiceQueue draftsOnly />
+
+          {(draftsSourceFilter === 'all' || draftsSourceFilter === 'api' || draftsSourceFilter === 'voided') && (
+            <SyncedEInvoiceQueue
+              draftsOnly
+              showEmpty={draftsSourceFilter !== 'all'}
+              externalRows={
+                draftsSourceFilter === 'voided'
+                  ? syncedInvoices.filter((item) => item.status === 'voided_draft')
+                  : draftsSourceFilter === 'api'
+                    ? syncedInvoices.filter((item) => ['draft', 'failed'].includes(item.status))
+                    : syncedInvoices
+              }
+              onChanged={() => void loadSyncedData()}
+            />
+          )}
+
+          {(draftsSourceFilter === 'all' || draftsSourceFilter === 'internal') && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              <div style={{ fontSize: 13.5, color: '#0F172A' }}>
+                Bản nháp nội bộ lập thủ công ({internalDrafts.length}) · chưa ký số, chưa gửi nhà cung cấp
+              </div>
+              <div className="transparent-table-card">
+                <KTable
+                  dataSource={internalDrafts}
+                  locale={{ emptyText: 'Chưa có bản nháp nội bộ.' }}
+                  columns={[
+                    { title: 'Mã bản nháp', dataIndex: 'invoiceNumber', key: 'invoiceNumber', render: (n: string) => <span style={{ color: '#009688' }}>{n}</span> },
+                    { title: 'Mẫu số và ký hiệu', key: 'sym', render: (_: any, r: EInvoice) => [r.templateCode, r.symbol].filter(Boolean).join(' - ') || 'Chưa gắn mẫu' },
+                    { title: 'Người mua và MST', key: 'buyer', render: (_: any, r: EInvoice) => <div><div style={{ color: '#0F172A' }}>{r.buyerName}</div><div style={{ fontSize: 12, color: '#64748B' }}>MST: {r.buyerTaxCode || 'Chưa khai báo'}</div></div> },
+                    { title: 'Tổng thanh toán', dataIndex: 'finalAmount', key: 'finalAmount', render: (v: number) => <span style={{ color: '#009688' }}>{Number(v || 0).toLocaleString('vi-VN')} ₫</span> },
+                    { title: 'Ngày lập nháp', dataIndex: 'issueDate', key: 'issueDate' },
+                    { title: 'Trạng thái pháp lý', dataIndex: 'status', key: 'status', render: () => <Tag color="warning">Nháp nội bộ · Chưa phát hành</Tag> },
+                    {
+                      title: 'Thao tác',
+                      key: 'act',
+                      render: (_: any, r: EInvoice) => (
+                        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                          <Button icon={<EditOutlined />} onClick={() => openDraftEditor(r)}>Sửa nháp</Button>
+                          <Button icon={<CopyOutlined />} onClick={() => copyDraft(r)}>Sao chép</Button>
+                          <Button icon={<EyeOutlined />} onClick={() => setPreviewRecord(r)}>Xem</Button>
+                          <Button danger icon={<DeleteOutlined />} aria-label={`Xóa bản nháp ${r.invoiceNumber}`} title="Xóa bản nháp" onClick={() => void deleteDraft(r)} />
+                        </div>
+                      ),
+                    },
+                  ]}
+                />
+              </div>
+            </div>
+          )}
         </div>
       )}
 
@@ -849,7 +1061,7 @@ export const EInvoiceModule: React.FC = () => {
       {/* VIEW: LOOKUP (Tra cứu hóa đơn CQT) */}
       {isLookup && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-          <SyncedEInvoiceLookup />
+          <SyncedEInvoiceLookup internalDrafts={data} />
         </div>
       )}
 
@@ -893,19 +1105,33 @@ export const EInvoiceModule: React.FC = () => {
         </div>
       )}
 
-      {/* VIEW: DEFAULT (Danh sách hóa đơn đã phát hành) */}
+      {/* VIEW: DEFAULT (Luồng hóa đơn điện tử thống nhất: Đồng bộ API và Nháp nội bộ) */}
       {!isCreate && !isDrafts && !isTemplates && !isLookup && !isReports && !isProviders && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
-            <Input
-              prefix={<SearchOutlined style={{ color: '#bbb' }} />}
-              placeholder="Tìm theo số HĐ, tên người mua, MST..."
-              value={searchText}
-              onChange={(e) => setSearchText(e.target.value)}
-              style={{ width: 340, borderRadius: 6 }}
-              allowClear
-            />
-            <div style={{ display: 'flex', gap: 8 }}>
+            <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+              <Segmented
+                value={listSourceFilter}
+                onChange={(v: any) => setListSourceFilter(v)}
+                options={[
+                  { value: 'all', label: `Tất cả (${unifiedRows.length})` },
+                  { value: 'synced', label: `Đồng bộ API (${syncedInvoices.length})` },
+                  { value: 'internal', label: `Nháp nội bộ (${data.length})` },
+                ]}
+              />
+              {listSourceFilter !== 'synced' && (
+                <Input
+                  prefix={<SearchOutlined style={{ color: '#94A3B8' }} />}
+                  placeholder="Tìm số HĐ, mã tham chiếu, người mua, MST..."
+                  value={searchText}
+                  onChange={(e) => setSearchText(e.target.value)}
+                  style={{ width: 320, borderRadius: 6 }}
+                  allowClear
+                />
+              )}
+            </div>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              <Button icon={<SyncOutlined />} onClick={() => void loadSyncedData()}>Làm mới</Button>
               <Button icon={<DownloadOutlined />} onClick={exportInvoiceList} disabled={!filteredData.length}>
                 Xuất bảng kê nội bộ
               </Button>
@@ -915,92 +1141,257 @@ export const EInvoiceModule: React.FC = () => {
                 onClick={() => {
                   form.resetFields();
                   setEditingRecord(null);
+                  setInvoiceLines([blankInvoiceLine()]);
                   setModalOpen(true);
                 }}
                 style={{ backgroundColor: '#009688', borderColor: '#009688' }}
               >
-                Lập hóa đơn mới
+                Lập bản nháp mới
               </Button>
             </div>
           </div>
 
-          <div className="transparent-table-card">
-            <KTable
-              dataSource={filteredData}
-              columns={[
-                {
-                  title: 'Số Hóa đơn',
-                  dataIndex: 'invoiceNumber',
-                  key: 'invoiceNumber',
-                  render: (num: string) => (
-                    <span style={{ fontWeight: 700, color: '#009688', display: 'flex', alignItems: 'center', gap: 6 }}>
-                      <FileDoneOutlined /> {num}
-                    </span>
-                  ),
-                },
-                {
-                  title: 'Ký hiệu / Mẫu',
-                  key: 'sym',
-                  render: (_: any, r: EInvoice) => <span style={{ fontSize: 12, color: '#64748B' }}>{r.templateCode} - {r.symbol}</span>,
-                },
-                {
-                  title: 'Khách hàng mua & MST',
-                  key: 'buyer',
-                  render: (_: any, r: EInvoice) => (
-                    <div>
-                      <div style={{ fontWeight: 600, color: '#1E293B' }}>{r.buyerName}</div>
-                      <div style={{ fontSize: 11.5, color: '#64748B' }}>MST: {r.buyerTaxCode}</div>
-                    </div>
-                  ),
-                },
-                {
-                  title: 'Tổng thanh toán (VNĐ)',
-                  dataIndex: 'finalAmount',
-                  key: 'finalAmount',
-                  render: (val: number) => <strong style={{ color: '#0F172A', fontSize: 13.5 }}>{val.toLocaleString('vi-VN')} ₫</strong>,
-                },
-                {
-                  title: 'Ngày lập',
-                  dataIndex: 'issueDate',
-                  key: 'issueDate',
-                  render: (d: string) => <span style={{ fontSize: 12, color: '#64748B' }}>{d}</span>,
-                },
-                {
-                  title: 'Trạng thái',
-                  dataIndex: 'status',
-                  key: 'status',
-                  render: (status: string, record: EInvoice) => <Tag color={record.externalStatus === 'CQT đã cấp mã' ? 'success' : 'warning'}>{record.externalStatus === 'CQT đã cấp mã' ? 'CQT đã xác nhận' : status.includes('phát hành') ? 'Dữ liệu cũ · chưa xác minh' : status}</Tag>,
-                },
-                {
-                  title: 'Thao tác',
-                  key: 'actions',
-                  render: (_: unknown, record: EInvoice) => (
-                    <div style={{ display: 'flex', gap: 6 }}>
-                      {record.status === 'Hóa đơn nháp' && <Button icon={<EditOutlined />} onClick={() => openDraftEditor(record)}>Sửa nháp</Button>}
-                      {record.status === 'Hóa đơn nháp' && <Button icon={<CopyOutlined />} onClick={() => copyDraft(record)}>Sao chép nháp</Button>}
-                      <Button size="small" icon={<EyeOutlined />} onClick={() => setPreviewRecord(record)}>Xem</Button>
-                      <Button size="small" icon={<FilePdfOutlined />} onClick={() => exportInvoicePdf(record)}>Bản PDF nội bộ</Button>
-                    </div>
-                  ),
-                },
-              ]}
-              pagination={{ pageSize: 10 }}
-            />
-          </div>
-          <SyncedEInvoiceQueue />
+          {listSourceFilter === 'all' && (
+            <div className="transparent-table-card">
+              <KTable
+                rowKey="rowKey"
+                dataSource={unifiedRows}
+                locale={{ emptyText: 'Chưa có hóa đơn điện tử hoặc bản nháp.' }}
+                columns={[
+                  {
+                    title: 'Số HĐ hoặc mã tham chiếu',
+                    key: 'code',
+                    width: 210,
+                    render: (_: unknown, row: UnifiedEInvoiceRow) => (
+                      <div>
+                        <div style={{ color: '#009688', display: 'flex', alignItems: 'center', gap: 6 }}>
+                          <FileDoneOutlined /> {row.code}
+                        </div>
+                        <div style={{ fontSize: 12, color: '#64748B' }}>{row.subCode}</div>
+                      </div>
+                    ),
+                  },
+                  {
+                    title: 'Nguồn',
+                    key: 'source',
+                    width: 135,
+                    render: (_: unknown, row: UnifiedEInvoiceRow) => (
+                      <Tag color={row.source === 'synced' ? 'cyan' : 'default'}>
+                        {row.source === 'synced' ? 'Đồng bộ API' : 'Nháp nội bộ'}
+                      </Tag>
+                    ),
+                  },
+                  {
+                    title: 'Khách hàng và MST',
+                    key: 'buyer',
+                    render: (_: unknown, row: UnifiedEInvoiceRow) => (
+                      <div>
+                        <div style={{ color: '#1E293B' }}>{row.buyerName}</div>
+                        <div style={{ fontSize: 12, color: '#64748B' }}>MST: {row.buyerTaxCode || 'Không có'}</div>
+                      </div>
+                    ),
+                  },
+                  {
+                    title: 'Tổng thanh toán',
+                    dataIndex: 'amount',
+                    key: 'amount',
+                    width: 145,
+                    render: (val: number) => <span style={{ color: '#0F172A' }}>{Number(val || 0).toLocaleString('vi-VN')} ₫</span>,
+                  },
+                  {
+                    title: 'Ngày lập',
+                    dataIndex: 'date',
+                    key: 'date',
+                    width: 115,
+                    render: (d: string) => <span style={{ fontSize: 12.5, color: '#64748B' }}>{d || 'Chưa cấp'}</span>,
+                  },
+                  {
+                    title: 'Trạng thái pháp lý',
+                    key: 'status',
+                    width: 205,
+                    render: (_: unknown, row: UnifiedEInvoiceRow) => {
+                      if (row.source === 'synced' && row.synced) {
+                        const meta = getSyncedEInvoiceStatusMeta(row.synced);
+                        return (
+                          <div>
+                            <Tag color={meta.color}>{meta.label}</Tag>
+                            {row.synced.status === 'failed' && row.synced.lastError && (
+                              <div style={{ fontSize: 11.5, color: '#DC2626', marginTop: 2 }}>{row.synced.lastError}</div>
+                            )}
+                          </div>
+                        );
+                      }
+                      const inv = row.internal!;
+                      if (inv.externalStatus === 'CQT đã cấp mã') return <Tag color="success">CQT đã xác nhận</Tag>;
+                      if (inv.status === 'Đã hủy') return <Tag color="error">Đã hủy nội bộ</Tag>;
+                      if (inv.status.includes('phát hành')) return <Tag color="warning">Dữ liệu cũ · Chưa xác minh CQT</Tag>;
+                      return <Tag color="warning">Nháp nội bộ · Chưa phát hành</Tag>;
+                    },
+                  },
+                  {
+                    title: 'Thao tác',
+                    key: 'actions',
+                    width: 280,
+                    render: (_: unknown, row: UnifiedEInvoiceRow) => {
+                      if (row.source === 'synced' && row.synced) {
+                        const inv = row.synced;
+                        return (
+                          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+                            {['draft', 'failed'].includes(inv.status) && (
+                              <Button type="primary" icon={<SendOutlined />} disabled={syncedBusy} style={{ backgroundColor: '#009688', borderColor: '#009688' }} onClick={() => handleSyncedAction(inv, 'issue')}>
+                                Phát hành
+                              </Button>
+                            )}
+                            {inv.status === 'voided_draft' && <span style={{ fontSize: 12, color: '#64748B' }}>Không xuất HĐ</span>}
+                            {['queued', 'processing', 'issued'].includes(inv.status) && (
+                              <Button icon={<SyncOutlined />} disabled={syncedBusy} onClick={() => handleSyncedAction(inv, 'sync')}>
+                                Cập nhật CQT
+                              </Button>
+                            )}
+                            {inv.status === 'issued' && (
+                              <>
+                                <Button disabled={syncedBusy} onClick={() => { setSyncedReason(''); setSyncedReasonModal({ id: inv.id, referenceCode: inv.referenceCode, action: 'adjust' }); }}>
+                                  Điều chỉnh
+                                </Button>
+                                <Button disabled={syncedBusy} onClick={() => { setSyncedReason(''); setSyncedReasonModal({ id: inv.id, referenceCode: inv.referenceCode, action: 'replace' }); }}>
+                                  Thay thế
+                                </Button>
+                              </>
+                            )}
+                            {inv.pdfUrl && <Button onClick={() => window.open(inv.pdfUrl, '_blank', 'noopener,noreferrer')}>PDF</Button>}
+                            {inv.xmlUrl && <Button onClick={() => window.open(inv.xmlUrl, '_blank', 'noopener,noreferrer')}>XML</Button>}
+                          </div>
+                        );
+                      }
+                      const record = row.internal!;
+                      return (
+                        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                          {record.status === 'Hóa đơn nháp' && <Button icon={<EditOutlined />} onClick={() => openDraftEditor(record)}>Sửa nháp</Button>}
+                          {record.status === 'Hóa đơn nháp' && <Button icon={<CopyOutlined />} onClick={() => copyDraft(record)}>Sao chép</Button>}
+                          <Button icon={<EyeOutlined />} onClick={() => setPreviewRecord(record)}>Xem</Button>
+                          <Button icon={<FilePdfOutlined />} onClick={() => exportInvoicePdf(record)}>PDF nháp</Button>
+                        </div>
+                      );
+                    },
+                  },
+                ]}
+                pagination={{ pageSize: 10 }}
+              />
+            </div>
+          )}
+
+          {listSourceFilter === 'synced' && (
+            <SyncedEInvoiceQueue showEmpty externalRows={syncedInvoices} onChanged={() => void loadSyncedData()} />
+          )}
+
+          {listSourceFilter === 'internal' && (
+            <div className="transparent-table-card">
+              <KTable
+                dataSource={filteredData}
+                locale={{ emptyText: 'Chưa có bản nháp nội bộ.' }}
+                columns={[
+                  {
+                    title: 'Mã bản ghi',
+                    dataIndex: 'invoiceNumber',
+                    key: 'invoiceNumber',
+                    render: (num: string) => (
+                      <span style={{ color: '#009688', display: 'flex', alignItems: 'center', gap: 6 }}>
+                        <FileDoneOutlined /> {num}
+                      </span>
+                    ),
+                  },
+                  {
+                    title: 'Ký hiệu và mẫu',
+                    key: 'sym',
+                    render: (_: any, r: EInvoice) => <span style={{ fontSize: 12, color: '#64748B' }}>{[r.templateCode, r.symbol].filter(Boolean).join(' - ') || 'Chưa gắn mẫu'}</span>,
+                  },
+                  {
+                    title: 'Khách hàng và MST',
+                    key: 'buyer',
+                    render: (_: any, r: EInvoice) => (
+                      <div>
+                        <div style={{ color: '#1E293B' }}>{r.buyerName}</div>
+                        <div style={{ fontSize: 12, color: '#64748B' }}>MST: {r.buyerTaxCode || 'Chưa khai báo'}</div>
+                      </div>
+                    ),
+                  },
+                  {
+                    title: 'Tổng thanh toán',
+                    dataIndex: 'finalAmount',
+                    key: 'finalAmount',
+                    render: (val: number) => <span style={{ color: '#0F172A' }}>{Number(val || 0).toLocaleString('vi-VN')} ₫</span>,
+                  },
+                  {
+                    title: 'Ngày lập',
+                    dataIndex: 'issueDate',
+                    key: 'issueDate',
+                    render: (d: string) => <span style={{ fontSize: 12, color: '#64748B' }}>{d}</span>,
+                  },
+                  {
+                    title: 'Trạng thái pháp lý',
+                    dataIndex: 'status',
+                    key: 'status',
+                    render: (status: string, record: EInvoice) => (
+                      <Tag color={record.externalStatus === 'CQT đã cấp mã' ? 'success' : status === 'Đã hủy' ? 'error' : 'warning'}>
+                        {record.externalStatus === 'CQT đã cấp mã' ? 'CQT đã xác nhận' : status.includes('phát hành') ? 'Dữ liệu cũ · Chưa xác minh CQT' : status === 'Hóa đơn nháp' ? 'Nháp nội bộ · Chưa phát hành' : status}
+                      </Tag>
+                    ),
+                  },
+                  {
+                    title: 'Thao tác',
+                    key: 'actions',
+                    render: (_: unknown, record: EInvoice) => (
+                      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                        {record.status === 'Hóa đơn nháp' && <Button icon={<EditOutlined />} onClick={() => openDraftEditor(record)}>Sửa nháp</Button>}
+                        {record.status === 'Hóa đơn nháp' && <Button icon={<CopyOutlined />} onClick={() => copyDraft(record)}>Sao chép</Button>}
+                        <Button icon={<EyeOutlined />} onClick={() => setPreviewRecord(record)}>Xem</Button>
+                        <Button icon={<FilePdfOutlined />} onClick={() => exportInvoicePdf(record)}>PDF nháp</Button>
+                      </div>
+                    ),
+                  },
+                ]}
+                pagination={{ pageSize: 10 }}
+              />
+            </div>
+          )}
         </div>
       )}
 
+      <Modal
+        title={syncedReasonModal?.action === 'replace' ? `Thay thế hóa đơn ${syncedReasonModal.referenceCode}` : `Điều chỉnh hóa đơn ${syncedReasonModal?.referenceCode || ''}`}
+        open={Boolean(syncedReasonModal)}
+        onCancel={() => !syncedBusy && setSyncedReasonModal(null)}
+        footer={null}
+        width={480}
+      >
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 12, marginTop: 14 }}>
+          <div style={{ fontSize: 13, color: '#64748B' }}>
+            {syncedReasonModal?.action === 'replace'
+              ? 'Yêu cầu thay thế sẽ được gửi tới nhà cung cấp hóa đơn điện tử để lập hóa đơn thay thế theo quy định.'
+              : 'Yêu cầu điều chỉnh sẽ được gửi tới nhà cung cấp hóa đơn điện tử để lập hóa đơn điều chỉnh theo quy định.'}
+          </div>
+          <Input
+            value={syncedReason}
+            onChange={(e: any) => setSyncedReason(e.target.value)}
+            placeholder={syncedReasonModal?.action === 'replace' ? 'Nhập lý do thay thế hóa đơn' : 'Nhập lý do điều chỉnh hóa đơn'}
+          />
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+            <Button disabled={syncedBusy} onClick={() => setSyncedReasonModal(null)}>Hủy</Button>
+            <Button type="primary" loading={syncedBusy} style={{ backgroundColor: '#009688', borderColor: '#009688' }} onClick={() => void submitSyncedReason()}>Gửi nhà cung cấp</Button>
+          </div>
+        </div>
+      </Modal>
+
       {/* Modal Add Invoice */}
       <Modal
-        title={editingRecord ? `Sửa bản nháp ${editingRecord.invoiceNumber}` : 'Lập hóa đơn điện tử mới'}
+        title={editingRecord ? `Sửa bản nháp ${editingRecord.invoiceNumber}` : 'Lập bản nháp hóa đơn điện tử'}
         open={modalOpen}
         onCancel={closeDraftEditor}
         footer={null}
         width={960}
       >
         <Form form={form} layout="vertical" onFinish={handleCreate} style={{ marginTop: 16 }}>
-          <Form.Item name="invoiceNumber" label="Mã bản nháp nội bộ" initialValue={`DRAFT-${String(data.length + 1).padStart(5, '0')}`} rules={[{ required: true }]}>
+          <Form.Item name="invoiceNumber" label="Mã bản nháp nội bộ" initialValue={`DRAFT-${crypto.randomUUID().slice(0, 8).toUpperCase()}`} rules={[{ required: true }]}>
             <Input />
           </Form.Item>
           <Form.Item name="templateKey" label="Mẫu tham chiếu nội bộ">

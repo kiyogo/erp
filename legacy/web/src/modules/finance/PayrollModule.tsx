@@ -84,7 +84,10 @@ export const PayrollModule: React.FC = () => {
   };
 
   const emailPayslip = async (record: PayrollRecord) => {
-    const employee = dataService.getEmployees().find((item) => item.code === record.employeeCode);
+    const employeeId = (record as any).employeeId;
+    const employees = dataService.getEmployees();
+    const employee = (employeeId ? employees.find((item) => item.id === employeeId || item.key === employeeId) : undefined)
+      || employees.find((item) => item.code === record.employeeCode);
     if (!employee?.email?.trim()) {
       message.error(`Hồ sơ ${record.employeeName} chưa có địa chỉ email.`);
       return;
@@ -182,9 +185,12 @@ export const PayrollModule: React.FC = () => {
     setCalcSaving(true);
     let created = 0;
     try {
+      const employees = dataService.getEmployees();
       for (const row of calcNewRows) {
+        const matchedEmp = employees.find((item) => ((row as any).employeeId && (item.id === (row as any).employeeId || item.key === (row as any).employeeId)) || item.code === row.employeeCode);
         await dataService.createGenericRecord('payroll', {
           key: `payroll-${calcPeriod}-${row.employeeCode.toLowerCase()}`,
+          ...((row as any).employeeId || matchedEmp?.id ? { employeeId: (row as any).employeeId || matchedEmp?.id } : {}),
           employeeCode: row.employeeCode, employeeName: row.employeeName, department: row.department,
           month: calcPeriod, status: 'Chưa chi trả', workDays: row.workdays?.payDays ?? 0,
           baseSalary: row.baseSalary, allowance: row.allowance, bonus: row.bonus, overtimePay: row.overtimePay || 0,
@@ -273,7 +279,9 @@ export const PayrollModule: React.FC = () => {
       });
       const { data: latestTransactions } = await financeCashApi.getAll();
       setInsuranceCashTransactions(latestTransactions.data);
-      await dataService.refreshGenericData('finance_general_ledger').catch(() => {});
+      await dataService.refreshGenericData('finance_general_ledger').catch(() => {
+        message.warning('Đã ghi phiếu chi bảo hiểm nhưng chưa tải lại được Sổ Cái.');
+      });
       setPaymentAccounts((await financePaymentAccountsApi.getAccounts()).data.accounts);
       setInsuranceAllocations({ '3383': '', '3384': '', '3385': '', '3386': '' });
       setInsurancePaymentReference('');
@@ -339,9 +347,14 @@ export const PayrollModule: React.FC = () => {
     message.success(successText);
   };
 
-  const getEmployeeBankAccount = (employeeCode: string) => dataService.getEmployeeBankAccounts()
-    .filter((account: any) => account?.employeeCode === employeeCode && (account?.status === 'Đã duyệt' || account?.status === 'verified') && account?.accountNumber)
-    .sort((a: any, b: any) => Number(Boolean(b?.isPrimary)) - Number(Boolean(a?.isPrimary)))[0];
+  const getEmployeeBankAccount = (record: PayrollRecord) => {
+    const empId = (record as any).employeeId;
+    return dataService.getEmployeeBankAccounts()
+      .filter((account: any) => (
+        (empId ? account?.employeeId === empId : false) || account?.employeeCode === record.employeeCode
+      ) && (account?.status === 'Đã duyệt' || account?.status === 'verified') && account?.accountNumber)
+      .sort((a: any, b: any) => Number(Boolean(b?.isPrimary)) - Number(Boolean(a?.isPrimary)))[0];
+  };
 
   const exportBankPaymentFile = async () => {
     try {
@@ -371,7 +384,9 @@ export const PayrollModule: React.FC = () => {
         onOk: async () => {
           try {
             const saved = await payrollLedgerApi.post({ ...request, fingerprint: preview.fingerprint });
-            await dataService.refreshGenericData('finance_general_ledger').catch(() => {});
+            await dataService.refreshGenericData('finance_general_ledger').catch(() => {
+              message.warning('Đã ghi bút toán lương nhưng chưa tải lại được Sổ Cái.');
+            });
             setPostedPeriods((periods) => Array.from(new Set([...periods, preview.period])));
             message.success(`Đã ghi ${saved.data.lines.length} bút toán lương kỳ ${preview.period} vào Sổ Cái.`);
           } catch (error: any) {
@@ -397,7 +412,9 @@ export const PayrollModule: React.FC = () => {
         onOk: async () => {
           try {
             const saved = await payrollLedgerApi.postAdjustment({ ...request, fingerprint: preview.fingerprint });
-            await dataService.refreshGenericData('finance_general_ledger').catch(() => {});
+            await dataService.refreshGenericData('finance_general_ledger').catch(() => {
+              message.warning('Đã ghi điều chỉnh lương nhưng chưa tải lại được Sổ Cái.');
+            });
             message.success(`Đã ghi ${saved.data.lines.length} bút toán điều chỉnh kỳ ${preview.period}.`);
           } catch (error: any) {
             message.error(error?.response?.data?.message || 'Không thể ghi điều chỉnh lương.');
@@ -428,7 +445,9 @@ export const PayrollModule: React.FC = () => {
           setData(refreshed as PayrollRecord[]);
           setPaymentRows((rows) => rows.filter((row) => row.key !== record.key));
           setPaymentReferences((references) => { const next = { ...references }; delete next[record.key]; return next; });
-          await dataService.refreshGenericData('finance_general_ledger').catch(() => {});
+          await dataService.refreshGenericData('finance_general_ledger').catch(() => {
+            message.warning('Đã chi lương nhưng chưa tải lại được Sổ Cái.');
+          });
           const accounts = (await financePaymentAccountsApi.getAccounts()).data.accounts;
           setPaymentAccounts(accounts);
           message.success(`Đã lập phiếu chi và ghi Sổ Cái cho ${record.employeeName}.`);
@@ -445,7 +464,7 @@ export const PayrollModule: React.FC = () => {
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 12 }}>
         {!isAttendance && !isInsurance && !isDisburse && !isAccounting && <Button onClick={() => setSheetDialog(true)}>Thêm bảng lương</Button>}
         {!isAttendance && !isInsurance && !isDisburse && !isAccounting && <Button type="primary" onClick={() => { setCalcResult(null); setCalcOpen(true); }}>Tính lương tự động</Button>}
-        <span style={{ fontSize: 13, color: '#64748B', fontWeight: 600 }}>Kỳ lương:</span>
+        <span style={{ fontSize: 13, color: '#64748B' }}>Kỳ lương:</span>
         <Select value={selectedMonth} onChange={(month) => { setSelectedMonth(month); setEmployerCharge(''); setInsuranceBreakdown({ employerSocial: '', employerHealth: '', employerUnemployment: '', employeeSocial: '', employeeHealth: '', employeeUnemployment: '' }); setInsuranceLoaded(false); setInsuranceAllocations({ '3383': '', '3384': '', '3385': '', '3386': '' }); setInsurancePaymentReference(''); }} options={availableMonths} style={{ width: 160 }} />
       </div>
       <Modal title="Thêm bảng lương" open={sheetDialog} onCancel={() => setSheetDialog(false)} onOk={async () => {
@@ -467,7 +486,7 @@ export const PayrollModule: React.FC = () => {
           <label style={{ gridColumn: '1 / -1' }}>Tên bảng lương<Input value={sheetName} onChange={(e: any) => setSheetName(e.target.value)} /></label>
           <label style={{ gridColumn: '1 / -1' }}><input type="checkbox" checked={sheetBase} onChange={(e) => setSheetBase(e.target.checked)} /> Tạo bảng lương dựa trên bảng lương khác</label>
         </div>
-        <div style={{ display: 'flex', justifyContent: 'space-between', margin: '14px 0 6px' }}><span>Đơn vị áp dụng</span><Button size="small" onClick={() => setSelectedUnits(orgUnits.map((unit) => unit.key))}>Chọn tất cả</Button></div>
+        <div style={{ display: 'flex', justifyContent: 'space-between', margin: '14px 0 6px' }}><span>Đơn vị áp dụng</span><Button onClick={() => setSelectedUnits(orgUnits.map((unit) => unit.key))}>Chọn tất cả</Button></div>
         <div style={{ maxHeight: 210, overflow: 'auto' }}><table style={{ width: '100%', borderCollapse: 'collapse' }}><thead><tr><th></th><th>Mã đơn vị</th><th>Tên đơn vị</th><th>Cấp tổ chức</th></tr></thead><tbody>{orgUnits.map((unit) => <tr key={unit.key}><td><input type="checkbox" checked={selectedUnits.includes(unit.key)} onChange={(e) => setSelectedUnits((values) => e.target.checked ? [...values, unit.key] : values.filter((value) => value !== unit.key))} /></td><td>{unit.code}</td><td>{unit.name}</td><td>{unit.manager ? 'Phòng ban' : 'Tổng công ty/Công ty'}</td></tr>)}</tbody></table><div>Tổng số: {orgUnits.length} bản ghi</div></div>
       </Modal>
       <Modal title="Tính lương tự động" open={calcOpen} onCancel={() => !calcSaving && setCalcOpen(false)} onOk={saveCalculation} okText="Tạo phiếu lương" cancelText="Hủy" confirmLoading={calcSaving} okButtonProps={{ disabled: calcNewRows.length === 0 }} width="min(1100px, 95vw)">
@@ -527,20 +546,20 @@ export const PayrollModule: React.FC = () => {
       {/* KPI Cards */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 14, marginBottom: 16 }}>
         <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 16 }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Tổng quỹ lương thực lĩnh kỳ {selectedMonth}</div>
-          <div style={{ fontSize: 22, fontWeight: 800, color: '#009688', marginTop: 4 }}>
+          <div style={{ fontSize: 12.5, color: '#64748B' }}>Tổng quỹ lương thực lĩnh kỳ {selectedMonth}</div>
+          <div style={{ fontSize: 22, color: '#009688', marginTop: 4 }}>
             {totalPayroll.toLocaleString('vi-VN')} ₫
           </div>
         </div>
         <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 16 }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Tổng số nhân sự nhận lương</div>
-          <div style={{ fontSize: 22, fontWeight: 800, color: '#0F172A', marginTop: 4 }}>
+          <div style={{ fontSize: 12.5, color: '#64748B' }}>Tổng số nhân sự nhận lương</div>
+          <div style={{ fontSize: 22, color: '#0F172A', marginTop: 4 }}>
             {periodData.length} nhân viên
           </div>
         </div>
         <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 16 }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Tiến độ giải ngân lương</div>
-          <div style={{ fontSize: 22, fontWeight: 800, color: '#16A34A', marginTop: 4 }}>
+          <div style={{ fontSize: 12.5, color: '#64748B' }}>Tiến độ giải ngân lương</div>
+          <div style={{ fontSize: 22, color: '#16A34A', marginTop: 4 }}>
             {periodData.filter((d) => d.status === 'Đã chi trả').length}/{periodData.length} đã nhận lương
           </div>
         </div>
@@ -550,7 +569,7 @@ export const PayrollModule: React.FC = () => {
       {isAttendance && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <h3 style={{ margin: 0, fontSize: 16, fontWeight: 700 }}>Tổng Hợp Dữ Liệu Chấm Công &amp; Ngày Công Thực Tế ({selectedMonth})</h3>
+            <h3 style={{ margin: 0, fontSize: 16 }}>Tổng hợp dữ liệu chấm công và ngày công thực tế kỳ {selectedMonth}</h3>
             <Button icon={<DownloadOutlined />} onClick={() => exportPayrollReport('attendance', `tong_hop_ngay_cong_${selectedMonth.replace('/', '-')}.xlsx`, 'Đã tải bảng ngày công thực tế từ hồ sơ lương.')}>
               Xuất Bảng Công
             </Button>
@@ -559,8 +578,8 @@ export const PayrollModule: React.FC = () => {
             <KTable
               dataSource={periodData}
               columns={[
-                { title: 'Mã NV', dataIndex: 'employeeCode', key: 'employeeCode', render: (c: string) => <strong>{c}</strong> },
-                { title: 'Họ và tên', dataIndex: 'employeeName', key: 'employeeName', render: (n: string, r: any) => <div><strong>{n}</strong><div style={{ fontSize: 11.5, color: '#64748B' }}>{r.department}</div></div> },
+                { title: 'Mã NV', dataIndex: 'employeeCode', key: 'employeeCode', render: (c: string) => <span>{c}</span> },
+                { title: 'Họ và tên', dataIndex: 'employeeName', key: 'employeeName', render: (n: string, r: any) => <div><div>{n}</div><div style={{ fontSize: 11.5, color: '#64748B' }}>{r.department}</div></div> },
                 { title: 'Công làm thực tế', dataIndex: 'workDays', key: 'workDays', render: (d: number) => (d > 0 ? <Tag color="success">{d} ngày</Tag> : <Tag>Chưa liên kết chấm công</Tag>) },
               ]}
             />
@@ -609,7 +628,7 @@ export const PayrollModule: React.FC = () => {
           </div>
 
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <h3 style={{ margin: 0, fontSize: 16, fontWeight: 700 }}>Danh Sách Trích Nộp Bảo Hiểm Bắt Buộc Tháng {selectedMonth}</h3>
+            <h3 style={{ margin: 0, fontSize: 16 }}>Danh sách trích nộp bảo hiểm bắt buộc tháng {selectedMonth}</h3>
             <Button icon={<DownloadOutlined />} onClick={() => exportPayrollReport('insurance', `du_lieu_bao_hiem_${selectedMonth.replace('/', '-')}.xlsx`, 'Đã tải bảng dữ liệu bảo hiểm theo hồ sơ lương.')}>
               Xuất dữ liệu bảo hiểm
             </Button>
@@ -619,7 +638,7 @@ export const PayrollModule: React.FC = () => {
             <KTable
               dataSource={periodData}
               columns={[
-                { title: 'Mã NV & Họ tên', key: 'name', render: (_: any, r: PayrollRecord) => <div><strong>{r.employeeName}</strong><div style={{ fontSize: 11.5, color: '#64748B' }}>{r.employeeCode} - {r.department}</div></div> },
+                { title: 'Mã NV và họ tên', key: 'name', render: (_: any, r: PayrollRecord) => <div><div>{r.employeeName}</div><div style={{ fontSize: 11.5, color: '#64748B' }}>{r.employeeCode} - {r.department}</div></div> },
                 { title: 'Lương đóng BH', dataIndex: 'baseSalary', key: 'baseSalary', render: (v: number) => `${v.toLocaleString('vi-VN')} ₫` },
                 { title: 'Khấu trừ bảo hiểm theo bảng lương', dataIndex: 'insuranceDeduction', key: 'insuranceDeduction', render: (v: number) => `-${v.toLocaleString('vi-VN')} ₫` },
               ]}
@@ -646,7 +665,7 @@ export const PayrollModule: React.FC = () => {
           <div>Thông tin trả lương</div>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
             <div>
-              <h3 style={{ margin: 0, fontSize: 16, fontWeight: 700 }}>Lập Lệnh Chi Trả Lương Tự Động Qua Ngân Hàng</h3>
+              <h3 style={{ margin: 0, fontSize: 16 }}>Lập lệnh chi trả lương tự động qua ngân hàng</h3>
               <p style={{ margin: '4px 0 0 0', fontSize: 12.5, color: '#64748B' }}>
                 Xuất danh sách lệnh chuyển khoản cho nhân viên có tài khoản nhận lương đã duyệt. Sau khi giao dịch hoàn tất, nhập mã giao dịch để ghi phiếu chi và Sổ Cái.
               </p>
@@ -662,13 +681,13 @@ export const PayrollModule: React.FC = () => {
             <KTable
               dataSource={paymentRows}
               columns={[
-                { title: 'Mã NV', dataIndex: 'employeeCode', key: 'employeeCode', render: (c: string) => <strong>{c}</strong> },
+                { title: 'Mã NV', dataIndex: 'employeeCode', key: 'employeeCode', render: (c: string) => <span>{c}</span> },
                 { title: 'Tên nhân viên', dataIndex: 'employeeName', key: 'employeeName' },
                 { title: 'Đơn vị', dataIndex: 'department', key: 'department' },
                 { title: 'Số còn phải trả', dataIndex: 'netSalary', key: 'remaining', render: (v: number) => `${v.toLocaleString('vi-VN')} ₫` },
                 { title: 'Số trả', dataIndex: 'netSalary', key: 'payAmount', render: (value: number) => `${value.toLocaleString('vi-VN')} ₫` },
-                { title: 'Số tài khoản', key: 'account', render: (_: any, r: PayrollRecord) => getEmployeeBankAccount(r.employeeCode)?.accountNumber || '—' },
-                { title: 'Tên ngân hàng', key: 'bank', render: (_: any, r: PayrollRecord) => getEmployeeBankAccount(r.employeeCode)?.bankName || '—' },
+                { title: 'Số tài khoản', key: 'account', render: (_: any, r: PayrollRecord) => getEmployeeBankAccount(r)?.accountNumber || '—' },
+                { title: 'Tên ngân hàng', key: 'bank', render: (_: any, r: PayrollRecord) => getEmployeeBankAccount(r)?.bankName || '—' },
                 { title: 'Mã giao dịch hoặc số chứng từ', key: 'reference', render: (_: any, r: PayrollRecord) => <Input value={paymentReferences[r.key] || ''} onChange={(event: any) => setPaymentReferences((references) => ({ ...references, [r.key]: event.target.value }))} placeholder="Nhập mã giao dịch hoặc số phiếu chi" /> },
                 {
                   title: 'Thao tác',
@@ -692,13 +711,13 @@ export const PayrollModule: React.FC = () => {
           <div style={{ display: 'flex', alignItems: 'end', gap: 8 }}><label style={{ flex: 1 }}>Chọn bảng lương<Select value={accountingSheetKey} onChange={setAccountingSheetKey} options={payrollSheets.map((sheet: any) => ({ value: sheet.key, label: sheet.name }))} placeholder="Bảng lương" /></label><Button onClick={() => { const sheet = payrollSheets.find((item: any) => item.key === accountingSheetKey); if (!sheet) { message.error('Chọn bảng lương trước.'); return; } setSelectedMonth(`${sheet.month}/${sheet.year}`); }}>Đồng ý</Button></div>
           <Card title={`Bút Toán Hạch Toán Kế Toán Lương Tháng ${selectedMonth}`} style={{ borderRadius: 8, border: '1px solid #E2E8F0' }}>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 12, marginBottom: 16 }}>
-              {payrollAccountingLines.filter((line) => line.amount > 0).map((bt, idx) => (
-                <div key={idx} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: '#F8FAFC', padding: '10px 14px', borderRadius: 6, border: '1px solid #E2E8F0' }}>
+              {payrollAccountingLines.filter((line) => line.amount > 0).map((bt) => (
+                <div key={`${bt.desc}-${bt.debit}-${bt.credit}`} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: '#F8FAFC', padding: '10px 14px', borderRadius: 6, border: '1px solid #E2E8F0' }}>
                   <div>
-                    <strong style={{ fontSize: 13, color: '#0F172A' }}>{bt.desc}</strong>
-                    <div style={{ fontSize: 12, color: '#64748B', marginTop: 2 }}>{bt.debit} ➔ {bt.credit}</div>
+                    <div style={{ fontSize: 13, color: '#0F172A' }}>{bt.desc}</div>
+                    <div style={{ fontSize: 12, color: '#64748B', marginTop: 2 }}>{bt.debit} / {bt.credit}</div>
                   </div>
-                  <strong style={{ color: '#009688', fontSize: 13.5 }}>{bt.amount.toLocaleString('vi-VN')} ₫</strong>
+                  <span style={{ color: '#009688', fontSize: 13.5 }}>{bt.amount.toLocaleString('vi-VN')} ₫</span>
                 </div>
               ))}
             </div>
@@ -709,7 +728,7 @@ export const PayrollModule: React.FC = () => {
                   <label style={{ display: 'block', marginBottom: 10 }}>Tài khoản chi phí lương
                     <Select value={costAccount || undefined} onChange={setCostAccount} options={payrollCostAccounts.map((account) => ({ value: account.code, label: `${account.code} · ${account.name}` }))} placeholder="Chọn tài khoản chi tiết theo bộ phận" />
                   </label>
-                ) : <div style={{ marginBottom: 10, color: '#B45309' }}>Chưa có tài khoản chi phí TT99. Hãy nạp mẫu tại Tổng hợp → Hệ thống tài khoản.</div>}
+                ) : <div style={{ marginBottom: 10, color: '#B45309' }}>Chưa có tài khoản chi phí TT99. Hãy nạp mẫu tại Tổng hợp / Hệ thống tài khoản.</div>}
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: 10 }}>
                   {([
                     ['employerSocial', 'Doanh nghiệp đóng BHXH'], ['employerHealth', 'Doanh nghiệp đóng BHYT'], ['employerUnemployment', 'Doanh nghiệp đóng BHTN'],
@@ -741,7 +760,7 @@ export const PayrollModule: React.FC = () => {
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              <span style={{ fontSize: 13, color: '#64748B', fontWeight: 600 }}>Bảng lương kỳ {selectedMonth}</span>
+              <span style={{ fontSize: 13, color: '#64748B' }}>Bảng lương kỳ {selectedMonth}</span>
             </div>
             <Button icon={<DownloadOutlined />} onClick={() => exportPayrollReport('payroll', `bang_luong_${selectedMonth.replace('/', '-')}.xlsx`, 'Đã tải bảng lương của kỳ đã chọn.')}>
               Xuất Bảng Lương
@@ -756,7 +775,7 @@ export const PayrollModule: React.FC = () => {
                   title: 'Mã NV',
                   dataIndex: 'employeeCode',
                   key: 'employeeCode',
-                  render: (code: string) => <strong style={{ color: '#009688' }}>{code}</strong>,
+                  render: (code: string) => <span style={{ color: '#009688' }}>{code}</span>,
                 },
                 {
                   title: 'Họ và tên nhân viên',
@@ -764,7 +783,7 @@ export const PayrollModule: React.FC = () => {
                   key: 'employeeName',
                   render: (name: string, record: PayrollRecord) => (
                     <div>
-                      <div style={{ fontWeight: 600, color: '#1E293B' }}>{name}</div>
+                      <div style={{ color: '#1E293B' }}>{name}</div>
                       <div style={{ fontSize: 11.5, color: '#64748B' }}>{record.department}</div>
                     </div>
                   ),
@@ -782,10 +801,10 @@ export const PayrollModule: React.FC = () => {
                   render: (days: number) => <span>{days} công</span>,
                 },
                 {
-                  title: 'Phụ cấp & Thưởng',
+                  title: 'Phụ cấp và thưởng',
                   key: 'bonus',
                   render: (_: any, record: PayrollRecord) => (
-                    <span style={{ color: '#16A34A', fontWeight: 600 }}>
+                    <span style={{ color: '#16A34A' }}>
                       +{(record.allowance + record.bonus).toLocaleString('vi-VN')} ₫
                     </span>
                   ),
@@ -804,9 +823,9 @@ export const PayrollModule: React.FC = () => {
                   dataIndex: 'netSalary',
                   key: 'netSalary',
                   render: (val: number) => (
-                    <strong style={{ fontSize: 13.5, color: '#0F172A' }}>
+                    <span style={{ fontSize: 13.5, color: '#0F172A' }}>
                       {val.toLocaleString('vi-VN')} ₫
-                    </strong>
+                    </span>
                   ),
                 },
                 {
@@ -825,7 +844,6 @@ export const PayrollModule: React.FC = () => {
                   render: (_: any, record: PayrollRecord) => (
                     <div style={{ display: 'flex', gap: 6 }}>
                       <Button
-                        size="small"
                         icon={<EyeOutlined />}
                         onClick={() => {
                           setSelectedRecord(record);
@@ -835,7 +853,6 @@ export const PayrollModule: React.FC = () => {
                         Phiếu
                       </Button>
                       <Button
-                        size="small"
                         type="primary"
                         disabled={record.status === 'Đã chi trả'}
                         onClick={() => handlePayOut(record)}
@@ -862,8 +879,8 @@ export const PayrollModule: React.FC = () => {
       >
         {selectedRecord && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-            <div style={{ background: '#F8FAFC', padding: 14, borderRadius: 8, border: '1px solid #E2E8F0' }}>
-              <div style={{ fontSize: 16, fontWeight: 700, color: '#0F172A' }}>{selectedRecord.employeeName}</div>
+            <div style={{ paddingBottom: 8 }}>
+              <div style={{ fontSize: 16, color: '#0F172A' }}>{selectedRecord.employeeName}</div>
               <div style={{ fontSize: 12.5, color: '#64748B', marginTop: 2 }}>{selectedRecord.employeeCode} - {selectedRecord.department}</div>
               <Tag color="success" style={{ marginTop: 6 }}>Kỳ lương: {selectedMonth}</Tag>
             </div>
@@ -871,30 +888,29 @@ export const PayrollModule: React.FC = () => {
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8, fontSize: 13 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                 <span>Lương cơ bản hợp đồng:</span>
-                <strong>{selectedRecord.baseSalary.toLocaleString('vi-VN')} ₫</strong>
+                <span>{selectedRecord.baseSalary.toLocaleString('vi-VN')} ₫</span>
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                 <span>Ngày công làm việc:</span>
-                <strong>{selectedRecord.workDays} ngày</strong>
+                <span>{selectedRecord.workDays} ngày</span>
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between', color: '#16A34A' }}>
-                <span>Phụ cấp chức vụ &amp; ăn trưa:</span>
-                <strong>+{selectedRecord.allowance.toLocaleString('vi-VN')} ₫</strong>
+                <span>Phụ cấp chức vụ và ăn trưa:</span>
+                <span>+{selectedRecord.allowance.toLocaleString('vi-VN')} ₫</span>
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between', color: '#16A34A' }}>
                 <span>Thưởng hiệu suất KPI:</span>
-                <strong>+{selectedRecord.bonus.toLocaleString('vi-VN')} ₫</strong>
+                <span>+{selectedRecord.bonus.toLocaleString('vi-VN')} ₫</span>
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between', color: '#DC2626' }}>
                 <span>Khấu trừ bảo hiểm:</span>
-                <strong>-{selectedRecord.insuranceDeduction.toLocaleString('vi-VN')} ₫</strong>
+                <span>-{selectedRecord.insuranceDeduction.toLocaleString('vi-VN')} ₫</span>
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between', color: '#DC2626' }}>
                 <span>Thuế thu nhập cá nhân đã khấu trừ:</span>
-                <strong>-{(Number(selectedRecord.taxDeduction) || 0).toLocaleString('vi-VN')} ₫</strong>
+                <span>-{(Number(selectedRecord.taxDeduction) || 0).toLocaleString('vi-VN')} ₫</span>
               </div>
-              <div style={{ height: 1, background: '#E2E8F0', margin: '8px 0' }} />
-              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 15, fontWeight: 700, color: '#009688' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 15, color: '#009688', marginTop: 10 }}>
                 <span>LƯƠNG THỰC LĨNH:</span>
                 <span>{selectedRecord.netSalary.toLocaleString('vi-VN')} ₫</span>
               </div>

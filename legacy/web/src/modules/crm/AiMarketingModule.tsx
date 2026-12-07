@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { ArrowRightOutlined, CheckCircleFilled, EditOutlined, MailOutlined, ThunderboltOutlined } from '@ant-design/icons';
+import { ArrowRightOutlined, CheckCircleFilled, CheckOutlined, EditOutlined, MailOutlined, ThunderboltOutlined } from '@ant-design/icons';
 import { Button, message } from '../../custom-ui';
 import { marketingApi, MarketingGoal, MarketingOnboarding, MarketingProduct } from '../../api/endpoints';
 
@@ -120,14 +120,14 @@ export const AiMarketingModule: React.FC = () => {
       <div style={{ maxWidth: 920, margin: '0 auto', padding: '24px 16px' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 16, flexWrap: 'wrap', marginBottom: 20 }}>
           <div>
-            <div style={{ color: '#009688', fontSize: 13, fontWeight: 700, letterSpacing: '.04em' }}>KIYOVN · aiMarketing</div>
+            <div style={{ color: '#009688', fontSize: 13, letterSpacing: '.04em' }}>KIYOVN · aiMarketing</div>
             <h1 style={{ margin: '6px 0', fontSize: 24, color: '#0F172A' }}>Mục tiêu marketing của bạn</h1>
             <p style={{ margin: 0, color: '#64748B' }}>Thiết lập đã lưu trên hệ thống và sẵn sàng để bạn tiếp tục khám phá.</p>
           </div>
           <Button icon={<EditOutlined />} onClick={() => setEditing(true)}>Thay đổi mục tiêu</Button>
         </div>
         <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 12, padding: 22 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 12, color: product.accent, fontSize: 18, fontWeight: 700 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12, color: product.accent, fontSize: 18 }}>
             {product.icon}<span>{product.title}</span>
           </div>
           <p style={{ margin: '8px 0 18px', color: '#64748B' }}>{product.description}</p>
@@ -150,8 +150,8 @@ export const AiMarketingModule: React.FC = () => {
   return (
     <div style={{ maxWidth: 1000, margin: '0 auto', padding: '24px 16px 36px' }}>
       <div style={{ textAlign: 'center', margin: '8px auto 24px', maxWidth: 700 }}>
-        <div style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: 44, height: 44, borderRadius: 13, color: '#FFFFFF', background: 'linear-gradient(135deg, #009688, #2563EB)', fontSize: 22, fontWeight: 800 }}>K</div>
-        <div style={{ marginTop: 12, color: '#009688', fontSize: 13, fontWeight: 700, letterSpacing: '.04em' }}>KIYOVN · aiMarketing</div>
+        <div style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: 44, height: 44, borderRadius: 13, color: '#FFFFFF', background: 'linear-gradient(135deg, #009688, #2563EB)', fontSize: 22 }}>K</div>
+        <div style={{ marginTop: 12, color: '#009688', fontSize: 13, letterSpacing: '.04em' }}>KIYOVN · aiMarketing</div>
         <h1 style={{ margin: '8px 0', fontSize: 26, color: '#0F172A' }}>Bạn muốn đạt được điều gì?</h1>
         <p style={{ margin: 0, color: '#64748B', lineHeight: 1.6 }}>Chọn mục tiêu chính để bắt đầu khám phá các công cụ marketing phù hợp.</p>
       </div>
@@ -167,7 +167,7 @@ export const AiMarketingModule: React.FC = () => {
               onClick={() => chooseProduct(product.id)}
               style={{ textAlign: 'left', padding: 18, background: selected ? '#F0FDFA' : '#FFFFFF', border: `1px solid ${selected ? '#009688' : '#E2E8F0'}`, borderRadius: 12, cursor: 'pointer', boxShadow: selected ? '0 0 0 2px rgba(0,150,136,.10)' : 'none' }}
             >
-              <div style={{ display: 'flex', alignItems: 'center', gap: 10, color: product.accent, fontWeight: 700, fontSize: 17 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10, color: product.accent, fontSize: 17 }}>
                 {product.icon}<span>{product.title}</span>
                 {selected && <CheckCircleFilled style={{ marginLeft: 'auto', color: '#009688' }} />}
               </div>
@@ -194,7 +194,7 @@ export const AiMarketingModule: React.FC = () => {
                   style={{ display: 'flex', alignItems: 'center', gap: 10, textAlign: 'left', padding: '11px 12px', border: `1px solid ${checked ? '#99F6E4' : '#E2E8F0'}`, background: checked ? '#F0FDFA' : '#FFFFFF', borderRadius: 8, color: '#334155', cursor: 'pointer' }}
                 >
                   <span aria-hidden="true" style={{ width: 18, height: 18, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, border: `1px solid ${checked ? '#009688' : '#CBD5E1'}`, borderRadius: 5, background: checked ? '#009688' : '#FFFFFF', color: '#FFFFFF', fontSize: 12 }}>
-                    {checked ? '✓' : ''}
+                    {checked ? <CheckOutlined style={{ fontSize: 11 }} /> : null}
                   </span>
                   {goal.label}
                 </button>

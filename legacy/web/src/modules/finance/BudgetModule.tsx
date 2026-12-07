@@ -77,7 +77,7 @@ export const BudgetModule: React.FC = () => {
     }
     const rem = alloc - spent;
     const rate = Math.round((spent / alloc) * 1000) / 10;
-    const id = `budget-${Date.now()}`;
+    const id = `budget-${crypto.randomUUID()}`;
     const newBud: BudgetRecord = {
       ...values,
       key: id,
@@ -109,20 +109,20 @@ export const BudgetModule: React.FC = () => {
       {/* KPI Cards */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 14, marginBottom: 16 }}>
         <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 16 }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Tổng ngân sách đã phê duyệt</div>
-          <div style={{ fontSize: 22, fontWeight: 800, color: '#009688', marginTop: 4 }}>
+          <div style={{ fontSize: 12.5, color: '#64748B' }}>Tổng ngân sách đã phê duyệt</div>
+          <div style={{ fontSize: 22, color: '#009688', marginTop: 4 }}>
             {totalAllocated.toLocaleString('vi-VN')} ₫
           </div>
         </div>
         <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 16 }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Thực tế đã giải ngân</div>
-          <div style={{ fontSize: 22, fontWeight: 800, color: '#0F172A', marginTop: 4 }}>
+          <div style={{ fontSize: 12.5, color: '#64748B' }}>Thực tế đã giải ngân</div>
+          <div style={{ fontSize: 22, color: '#0F172A', marginTop: 4 }}>
             {totalSpent.toLocaleString('vi-VN')} ₫
           </div>
         </div>
         <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 16 }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Hạn mức ngân sách còn lại</div>
-          <div style={{ fontSize: 22, fontWeight: 800, color: '#16A34A', marginTop: 4 }}>
+          <div style={{ fontSize: 12.5, color: '#64748B' }}>Hạn mức ngân sách còn lại</div>
+          <div style={{ fontSize: 22, color: '#16A34A', marginTop: 4 }}>
             {totalRemaining.toLocaleString('vi-VN')} ₫
           </div>
         </div>
@@ -135,11 +135,11 @@ export const BudgetModule: React.FC = () => {
             {/* Chart 1: Tiến độ sử dụng ngân sách theo phòng ban */}
             <Card title="Tiến Độ Giải Ngân Ngân Sách Theo Phòng Ban" style={{ borderRadius: 8, border: '1px solid #E2E8F0' }}>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-                {data.map((item, idx) => (
-                  <div key={idx}>
+                {data.map((item) => (
+                  <div key={item.key}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4, fontSize: 13 }}>
-                      <strong>{item.department}</strong>
-                      <span style={{ fontWeight: 700, color: item.utilizationRate > 85 ? '#DC2626' : '#009688' }}>
+                      <span>{item.department}</span>
+                      <span style={{ color: item.utilizationRate > 85 ? '#DC2626' : '#009688' }}>
                         {item.actualSpent.toLocaleString('vi-VN')} ₫ / {item.allocatedBudget.toLocaleString('vi-VN')} ₫ ({item.utilizationRate}%)
                       </span>
                     </div>
@@ -160,12 +160,12 @@ export const BudgetModule: React.FC = () => {
                   const amount = data.filter(item => item.department === name).reduce((sum, item) => sum + item.allocatedBudget, 0);
                   const dept = { name, amount: `${amount.toLocaleString('vi-VN')} ₫`, share: totalAllocated > 0 ? Math.round(amount / totalAllocated * 1000) / 10 : 0, color: ['#009688', '#2563EB', '#F59E0B', '#8B5CF6'][idx % 4] };
                   return (
-                  <div key={idx} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: '#F8FAFC', padding: '10px 14px', borderRadius: 6 }}>
+                  <div key={name} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: '#F8FAFC', padding: '10px 14px', borderRadius: 6 }}>
                     <div>
-                      <strong>{dept.name}</strong>
+                      <span>{dept.name}</span>
                       <div style={{ fontSize: 11.5, color: '#64748B' }}>Dự toán: {dept.amount}</div>
                     </div>
-                    <strong style={{ color: dept.color, fontSize: 14 }}>{dept.share}%</strong>
+                    <span style={{ color: dept.color, fontSize: 14 }}>{dept.share}%</span>
                   </div>
                 ); })}
               </div>
@@ -178,7 +178,7 @@ export const BudgetModule: React.FC = () => {
       {isPlans && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <h3 style={{ margin: 0, fontSize: 16, fontWeight: 700 }}>Bảng Kế Hoạch &amp; Hạng Mục Dự Toán Chi Phí Chi Tiết</h3>
+            <h3 style={{ margin: 0, fontSize: 16 }}>Bảng kế hoạch và hạng mục dự toán chi phí chi tiết</h3>
             <Button type="primary" icon={<PlusOutlined />} onClick={() => setModalOpen(true)} style={{ backgroundColor: '#009688', borderColor: '#009688' }}>
               Tạo dự toán mới
             </Button>
@@ -187,11 +187,11 @@ export const BudgetModule: React.FC = () => {
             <KTable
               dataSource={data.map(item => ({ ...item, category: item.code, dept: item.department, budget: item.allocatedBudget, spent: item.actualSpent, remain: item.remainingBudget }))}
               columns={[
-                { title: 'Hạng mục chi phí dự toán', dataIndex: 'category', key: 'category', render: (c: string) => <strong>{c}</strong> },
+                { title: 'Hạng mục chi phí dự toán', dataIndex: 'category', key: 'category', render: (c: string) => <span>{c}</span> },
                 { title: 'Đơn vị thực hiện', dataIndex: 'dept', key: 'dept', render: (d: string) => <Tag color="blue">{d}</Tag> },
                 { title: 'Ngân sách duyệt', dataIndex: 'budget', key: 'budget', render: (v: number) => `${v.toLocaleString('vi-VN')} ₫` },
-                { title: 'Đã giải ngân', dataIndex: 'spent', key: 'spent', render: (v: number) => <span style={{ color: '#0F172A', fontWeight: 600 }}>{v.toLocaleString('vi-VN')} ₫</span> },
-                { title: 'Hạn mức còn lại', dataIndex: 'remain', key: 'remain', render: (v: number) => <strong style={{ color: '#16A34A' }}>{v.toLocaleString('vi-VN')} ₫</strong> },
+                { title: 'Đã giải ngân', dataIndex: 'spent', key: 'spent', render: (v: number) => <span style={{ color: '#0F172A' }}>{v.toLocaleString('vi-VN')} ₫</span> },
+                { title: 'Hạn mức còn lại', dataIndex: 'remain', key: 'remain', render: (v: number) => <span style={{ color: '#16A34A' }}>{v.toLocaleString('vi-VN')} ₫</span> },
                 { title: 'Cấp duyệt', dataIndex: 'approver', key: 'approver' },
                 { title: 'Trạng thái', dataIndex: 'status', key: 'status', render: (s: string) => <Tag icon={<CheckOutlined />} color="success">{s}</Tag> },
               ]}
@@ -241,19 +241,19 @@ export const BudgetModule: React.FC = () => {
                   title: 'Mã ngân sách',
                   dataIndex: 'code',
                   key: 'code',
-                  render: (code: string) => <strong style={{ color: '#009688' }}>{code}</strong>,
+                  render: (code: string) => <span style={{ color: '#009688' }}>{code}</span>,
                 },
                 {
                   title: 'Phòng ban / Đơn vị thụ hưởng',
                   dataIndex: 'department',
                   key: 'department',
-                  render: (dept: string) => <span style={{ fontWeight: 600, color: '#1E293B' }}>{dept}</span>,
+                  render: (dept: string) => <span style={{ color: '#1E293B' }}>{dept}</span>,
                 },
                 {
                   title: 'Ngân sách được duyệt',
                   dataIndex: 'allocatedBudget',
                   key: 'allocatedBudget',
-                  render: (val: number) => <strong style={{ color: '#2563EB' }}>{val.toLocaleString('vi-VN')} ₫</strong>,
+                  render: (val: number) => <span style={{ color: '#2563EB' }}>{val.toLocaleString('vi-VN')} ₫</span>,
                 },
                 {
                   title: 'Thực chi đã dùng',
@@ -265,15 +265,15 @@ export const BudgetModule: React.FC = () => {
                   title: 'Còn lại',
                   dataIndex: 'remainingBudget',
                   key: 'remainingBudget',
-                  render: (val: number) => <strong style={{ color: '#16A34A' }}>{val.toLocaleString('vi-VN')} ₫</strong>,
+                  render: (val: number) => <span style={{ color: '#16A34A' }}>{val.toLocaleString('vi-VN')} ₫</span>,
                 },
                 {
                   title: 'Tỷ lệ giải ngân',
                   key: 'rate',
                   render: (_: any, r: BudgetRecord) => (
                     <div style={{ width: 140 }}>
-                      <div style={{ fontSize: 11.5, marginBottom: 2, textAlign: 'right', fontWeight: 600 }}>{r.utilizationRate}%</div>
-                      <Progress percent={r.utilizationRate} showInfo={false} strokeColor={r.utilizationRate > 85 ? '#DC2626' : '#009688'} size="small" />
+                      <div style={{ fontSize: 11.5, marginBottom: 2, textAlign: 'right' }}>{r.utilizationRate}%</div>
+                      <Progress percent={r.utilizationRate} showInfo={false} strokeColor={r.utilizationRate > 85 ? '#DC2626' : '#009688'} />
                     </div>
                   ),
                 },
@@ -304,7 +304,7 @@ export const BudgetModule: React.FC = () => {
       >
         <Form form={form} layout="vertical" onFinish={handleCreate} style={{ marginTop: 16 }}>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-            <Form.Item name="code" label="Mã ngân sách" initialValue={`NS-2026-0${data.length + 1}`} rules={[{ required: true }]}>
+            <Form.Item name="code" label="Mã ngân sách" initialValue={`NS-${new Date().getFullYear()}-${String(data.length + 1).padStart(2, '0')}`} rules={[{ required: true }]}>
               <Input />
             </Form.Item>
             <Form.Item name="fiscalYear" label="Kỳ áp dụng" initialValue={`Năm ${new Date().getFullYear()}`} rules={[{ required: true }]}>
@@ -313,18 +313,16 @@ export const BudgetModule: React.FC = () => {
           </div>
           <Form.Item name="department" label="Phòng ban thụ hưởng" rules={[{ required: true, message: 'Chọn phòng ban' }]}>
             <Select
-              options={deptOptions.length > 0 ? deptOptions : [
-                { label: 'Ban Giám Đốc', value: 'Ban Giám Đốc' },
-              ]}
-              placeholder="Chọn phòng ban thụ hưởng..."
+              options={deptOptions}
+              placeholder={deptOptions.length ? 'Chọn phòng ban thụ hưởng...' : 'Chưa có danh mục phòng ban'}
             />
           </Form.Item>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-            <Form.Item name="allocatedBudget" label="Ngân sách phê duyệt (VNĐ)" initialValue={500000000} rules={[{ required: true }]}>
-              <Input type="number" min={0} step={10000000} />
+            <Form.Item name="allocatedBudget" label="Ngân sách phê duyệt" rules={[{ required: true, message: 'Nhập ngân sách phê duyệt' }]}>
+              <Input type="number" min={1} step={1000000} placeholder="VNĐ" />
             </Form.Item>
             <Form.Item name="actualSpent" label="Đã giải ngân ban đầu" initialValue={0}>
-              <Input type="number" min={0} step={10000000} />
+              <Input type="number" min={0} step={1000000} placeholder="VNĐ" />
             </Form.Item>
           </div>
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 20 }}>

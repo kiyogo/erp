@@ -109,25 +109,25 @@ export const LoyaltyModule: React.FC = () => {
   const customerColumns = [
     { title: 'Mã khách hàng', dataIndex: 'code', key: 'code', width: 150 },
     { title: 'Khách hàng', dataIndex: 'name', key: 'name' },
-    { title: 'Điểm hiện có', dataIndex: 'balance', key: 'balance', width: 150, render: (value: number) => <strong style={{ color: '#009688' }}>{value.toLocaleString('vi-VN')}</strong> },
+    { title: 'Điểm hiện có', dataIndex: 'balance', key: 'balance', width: 150, render: (value: number) => <span style={{ color: '#009688' }}>{value.toLocaleString('vi-VN')}</span> },
     { title: 'Trạng thái', dataIndex: 'status', key: 'status', width: 140 },
-    { title: 'Thao tác', key: 'actions', width: 200, render: (_: unknown, row: CrmLoyaltyCustomer) => <div style={{ display: 'flex', gap: 6 }}>
-      <Button size="small" onClick={() => openEntry('earn', row.key)} disabled={loading || loadError || row.status.toLocaleLowerCase().includes('tạm')}>Tích điểm</Button>
-      <Button size="small" onClick={() => openEntry('redeem', row.key)} disabled={loading || loadError || row.balance <= 0 || row.status.toLocaleLowerCase().includes('tạm')}>Đổi điểm</Button>
+    { title: 'Thao tác', key: 'actions', width: 220, render: (_: unknown, row: CrmLoyaltyCustomer) => <div style={{ display: 'flex', gap: 6 }}>
+      <Button onClick={() => openEntry('earn', row.key)} disabled={loading || loadError || row.status.toLocaleLowerCase().includes('tạm')}>Tích điểm</Button>
+      <Button onClick={() => openEntry('redeem', row.key)} disabled={loading || loadError || row.balance <= 0 || row.status.toLocaleLowerCase().includes('tạm')}>Đổi điểm</Button>
     </div> },
   ];
   const entryColumns = [
     { title: 'Thời gian', dataIndex: 'createdAt', key: 'createdAt', width: 160, render: (value: string) => new Date(value).toLocaleString('vi-VN') },
     { title: 'Khách hàng', key: 'customer', render: (_: unknown, row: CrmLoyaltyEntry) => <span>{row.customerCode} · {row.customerName}</span> },
     { title: 'Loại', dataIndex: 'type', key: 'type', width: 140, render: (value: CrmLoyaltyEntry['type']) => typeNames[value] },
-    { title: 'Điểm', dataIndex: 'delta', key: 'delta', width: 100, render: (value: number) => <strong style={{ color: value < 0 ? '#DC2626' : '#16A34A' }}>{value > 0 ? '+' : ''}{value.toLocaleString('vi-VN')}</strong> },
+    { title: 'Điểm', dataIndex: 'delta', key: 'delta', width: 100, render: (value: number) => <span style={{ color: value < 0 ? '#DC2626' : '#16A34A' }}>{value > 0 ? '+' : ''}{value.toLocaleString('vi-VN')}</span> },
     { title: 'Tham chiếu', dataIndex: 'reference', key: 'reference', width: 160 },
     { title: 'Phần thưởng', dataIndex: 'rewardName', key: 'rewardName', render: (value: string) => value || '—' },
     { title: 'Trạng thái', dataIndex: 'status', key: 'status', width: 125, render: (value: string) => <Tag color={value === 'Đã hủy' ? 'error' : value === 'Chờ trao' ? 'warning' : 'success'}>{value}</Tag> },
     { title: 'Người ghi nhận', dataIndex: 'createdBy', key: 'createdBy', width: 150 },
-    { title: 'Thao tác', key: 'actions', width: 180, render: (_: unknown, row: CrmLoyaltyEntry) => <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-      {row.type === 'redeem' && row.status === 'Chờ trao' && <Button size="small" disabled={loading || loadError} onClick={() => openAction(row, 'fulfill')}>Xác nhận trao</Button>}
-      {((row.type === 'redeem' && row.status === 'Chờ trao') || (row.type === 'earn' && row.status === 'Đã ghi nhận')) && <Button size="small" disabled={loading || loadError} onClick={() => openAction(row, 'cancel')}>Hủy</Button>}
+    { title: 'Thao tác', key: 'actions', width: 200, render: (_: unknown, row: CrmLoyaltyEntry) => <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+      {row.type === 'redeem' && row.status === 'Chờ trao' && <Button disabled={loading || loadError} onClick={() => openAction(row, 'fulfill')}>Xác nhận trao</Button>}
+      {((row.type === 'redeem' && row.status === 'Chờ trao') || (row.type === 'earn' && row.status === 'Đã ghi nhận')) && <Button disabled={loading || loadError} onClick={() => openAction(row, 'cancel')}>Hủy</Button>}
     </div> },
   ];
 
@@ -148,7 +148,7 @@ export const LoyaltyModule: React.FC = () => {
         ['Tổng điểm hiện có', customers.reduce((sum, item) => sum + BigInt(item.balance), 0n).toLocaleString('vi-VN')],
         ['Phần thưởng chờ trao', entries.filter((item) => item.type === 'redeem' && item.status === 'Chờ trao').length.toLocaleString('vi-VN')],
       ].map(([label, value]) => <div key={String(label)} style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 14 }}>
-        <div style={{ color: '#64748B', fontSize: 12 }}>{label}</div><strong style={{ color: '#009688', fontSize: 22 }}>{value}</strong>
+        <div style={{ color: '#64748B', fontSize: 12 }}>{label}</div><div style={{ color: '#009688', fontSize: 22 }}>{value}</div>
       </div>)}
     </div>
     {loadError && <div role="alert" style={{ color: '#B91C1C', marginBottom: 12 }}>Không tải được số dư mới nhất. Hãy làm mới trước khi tiếp tục.</div>}

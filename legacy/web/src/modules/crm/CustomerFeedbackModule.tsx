@@ -20,10 +20,12 @@ import {
 import { KTable } from '../../components/KTable';
 import { Modal, Form, Input, Select, Button, message, Tag, Drawer } from '../../custom-ui';
 import { EmployeeSelect } from '../hr/EmployeeSelect';
+import { ContactSelect } from './ContactSelect';
 
 export interface EnterpriseFeedbackItem {
   key: string;
   feedbackCode: string;
+  contactId?: string;
   clientName: string;
   contactPerson: string;
   phone: string;
@@ -89,6 +91,7 @@ export const CustomerFeedbackModule: React.FC = () => {
       const saved = await dataService.createGenericRecord('crm_feedback', {
         key,
         feedbackCode: values.feedbackCode,
+        ...(values.contactId ? { contactId: values.contactId } : {}),
         clientName: values.clientName,
         contactPerson: values.contactPerson || '',
         phone: values.phone || '',
@@ -163,11 +166,11 @@ export const CustomerFeedbackModule: React.FC = () => {
 
   const columns = [
     {
-      title: 'Mã phản ánh & Ngày nhận',
+      title: 'Mã phản ánh và ngày nhận',
       key: 'feedbackCode',
       render: (_: any, record: EnterpriseFeedbackItem) => (
         <div>
-          <div style={{ fontWeight: 700, color: '#009688', fontSize: 13.5, display: 'flex', alignItems: 'center', gap: 6 }}>
+          <div style={{ color: '#009688', fontSize: 13.5, display: 'flex', alignItems: 'center', gap: 6 }}>
             <CustomerServiceOutlined /> {record.feedbackCode}
           </div>
           <div style={{ fontSize: 11.5, color: '#64748B', marginTop: 2 }}>{record.receivedDate}</div>
@@ -175,11 +178,11 @@ export const CustomerFeedbackModule: React.FC = () => {
       ),
     },
     {
-      title: 'Khách hàng & Dịch vụ',
+      title: 'Khách hàng và dịch vụ',
       key: 'client',
       render: (_: any, record: EnterpriseFeedbackItem) => (
         <div>
-          <div style={{ fontWeight: 700, color: '#0F172A', fontSize: 13 }}>{record.clientName}</div>
+          <div style={{ color: '#0F172A', fontSize: 13 }}>{record.clientName}</div>
           <div style={{ fontSize: 11.5, color: '#2563EB' }}>Dịch vụ: {record.serviceName}</div>
         </div>
       ),
@@ -194,7 +197,7 @@ export const CustomerFeedbackModule: React.FC = () => {
           {[...Array(5)].map((_, i) => (
             <StarFilled key={i} style={{ color: i < r ? '#F59E0B' : '#E2E8F0', fontSize: 13 }} />
           ))}
-          <span style={{ fontWeight: 700, color: '#0F172A', marginLeft: 4, fontSize: 12.5 }}>{r}/5</span>
+          <span style={{ color: '#0F172A', marginLeft: 4, fontSize: 12.5 }}>{r}/5</span>
         </div>
       ),
       sorter: (a: EnterpriseFeedbackItem, b: EnterpriseFeedbackItem) => (a.rating ?? 0) - (b.rating ?? 0),
@@ -239,7 +242,6 @@ export const CustomerFeedbackModule: React.FC = () => {
       render: (_: any, record: EnterpriseFeedbackItem) => (
         <div style={{ display: 'flex', gap: 6 }}>
           <Button
-            size="small"
             icon={<EyeOutlined />}
             onClick={() => {
               setSelectedFeedback(record);
@@ -250,7 +252,6 @@ export const CustomerFeedbackModule: React.FC = () => {
           </Button>
           {record.status !== 'Đã giải quyết thỏa đáng' && (
             <Button
-              size="small"
               type="primary"
               onClick={() => handleResolve(record)}
               style={{ backgroundColor: '#10B981', borderColor: '#10B981' }}
@@ -268,32 +269,32 @@ export const CustomerFeedbackModule: React.FC = () => {
       {/* 4 KPI Metric Cards Top Header */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 14, marginBottom: 16 }}>
         <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Điểm hài lòng trung bình</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#D97706', marginTop: 4, display: 'flex', alignItems: 'center', gap: 6 }}>
+          <div style={{ fontSize: 12.5, color: '#64748B' }}>Điểm hài lòng trung bình</div>
+          <div style={{ fontSize: 24, color: '#D97706', marginTop: 4, display: 'flex', alignItems: 'center', gap: 6 }}>
             <StarFilled style={{ fontSize: 22 }} /> {metrics.averageRating?.toFixed(1) ?? '—'} / 5 sao
           </div>
           <div style={{ fontSize: 11.5, color: '#64748B', marginTop: 2 }}>Trên {data.filter((item) => item.rating != null).length} lượt có đánh giá</div>
         </div>
 
         <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Tỷ lệ phản ánh đã đóng hồ sơ</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#16A34A', marginTop: 4 }}>
+          <div style={{ fontSize: 12.5, color: '#64748B' }}>Tỷ lệ phản ánh đã đóng hồ sơ</div>
+          <div style={{ fontSize: 24, color: '#16A34A', marginTop: 4 }}>
             {metrics.resolutionRate == null ? '—' : `${metrics.resolutionRate}%`} đã đóng
           </div>
           <div style={{ fontSize: 11.5, color: '#16A34A', marginTop: 2 }}>{metrics.resolvedCount} / {metrics.feedbackCount} phản ánh đã đóng hồ sơ</div>
         </div>
 
         <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Vụ việc đang theo dõi &amp; xử lý</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: metrics.inProgressCount > 0 ? '#2563EB' : '#64748B', marginTop: 4 }}>
+          <div style={{ fontSize: 12.5, color: '#64748B' }}>Vụ việc đang theo dõi và xử lý</div>
+          <div style={{ fontSize: 24, color: metrics.inProgressCount > 0 ? '#2563EB' : '#64748B', marginTop: 4 }}>
             {metrics.inProgressCount} phản ánh
           </div>
           <div style={{ fontSize: 11.5, color: '#2563EB', marginTop: 2 }}>Đang xử lý</div>
         </div>
 
         <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Sự cố mức độ Khẩn cấp</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: metrics.urgentCount > 0 ? '#DC2626' : '#16A34A', marginTop: 4 }}>
+          <div style={{ fontSize: 12.5, color: '#64748B' }}>Sự cố mức độ Khẩn cấp</div>
+          <div style={{ fontSize: 24, color: metrics.urgentCount > 0 ? '#DC2626' : '#16A34A', marginTop: 4 }}>
             {metrics.urgentCount} phản ánh
           </div>
           <div style={{ fontSize: 11.5, color: metrics.urgentCount > 0 ? '#DC2626' : '#16A34A', marginTop: 2 }}>Khẩn cấp đang xử lý</div>
@@ -311,13 +312,11 @@ export const CustomerFeedbackModule: React.FC = () => {
           ].map((tab) => (
             <Button
               key={tab.key}
-              size="small"
               onClick={() => setStatusFilter(tab.key)}
               style={{
                 backgroundColor: statusFilter === tab.key ? '#E0F2F1' : '#FFFFFF',
                 borderColor: statusFilter === tab.key ? '#009688' : '#CBD5E1',
                 color: statusFilter === tab.key ? '#00796B' : '#475569',
-                fontWeight: statusFilter === tab.key ? 700 : 500,
               }}
             >
               {tab.label}
@@ -366,7 +365,7 @@ export const CustomerFeedbackModule: React.FC = () => {
 
       {/* MODAL: Thêm phản ánh mới */}
       <Modal
-        title="Ghi Nhận Phản Ánh &amp; Khiếu Nại Khách Hàng"
+        title="Ghi nhận phản ánh và khiếu nại khách hàng"
         open={modalOpen}
         onCancel={() => setModalOpen(false)}
         footer={null}
@@ -392,12 +391,28 @@ export const CustomerFeedbackModule: React.FC = () => {
             </Form.Item>
           </div>
 
+          <Form.Item name="contactId" label="Chọn khách hàng trong danh bạ">
+            <ContactSelect
+              type="customer"
+              allowClear
+              onSelectContact={(selected) => {
+                if (selected) {
+                  form.setFieldsValue({
+                    clientName: selected.name,
+                    contactPerson: selected.contactPerson || form.getFieldValue('contactPerson') || '',
+                    phone: selected.phone || form.getFieldValue('phone') || '',
+                  });
+                }
+              }}
+            />
+          </Form.Item>
+
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-            <Form.Item name="clientName" label="Tên Đối tác / Khách hàng" rules={[{ required: true }]}>
-              <Input placeholder="Ví dụ: Công Ty TNHH Logistics VinaTrans" />
+            <Form.Item name="clientName" label="Tên đối tác hoặc khách hàng" rules={[{ required: true }]}>
+              <Input placeholder="Nhập tên khách hàng hoặc chọn từ danh bạ" />
             </Form.Item>
             <Form.Item name="contactPerson" label="Người phản ánh">
-              <Input placeholder="Ví dụ: Anh Đỗ Hải Nam" />
+              <Input placeholder="Họ tên người liên hệ" />
             </Form.Item>
           </div>
 
@@ -438,20 +453,20 @@ export const CustomerFeedbackModule: React.FC = () => {
         </Form>
       </Modal>
 
-      {/* DRAWER: Chi Tiết Phản Ánh & Biên Bản Xử Lý */}
+      {/* DRAWER: Chi tiết phản ánh và biên bản xử lý */}
       <Drawer
-        title="Biên Bản Tiếp Nhận &amp; Xử Lý Ý Kiến Khách Hàng"
+        title="Biên bản tiếp nhận và xử lý ý kiến khách hàng"
         open={drawerOpen}
         onClose={() => setDrawerOpen(false)}
         width={580}
       >
         {selectedFeedback && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-            <div style={{ background: '#F8FAFC', padding: 16, borderRadius: 8, border: '1px solid #E2E8F0' }}>
+            <div style={{ paddingBottom: 8 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <div>
-                  <div style={{ fontSize: 13, color: '#009688', fontWeight: 800 }}>MÃ VỤ VIỆC: {selectedFeedback.feedbackCode}</div>
-                  <div style={{ fontSize: 17, fontWeight: 800, color: '#0F172A', marginTop: 4 }}>
+                  <div style={{ fontSize: 13, color: '#009688' }}>MÃ VỤ VIỆC: {selectedFeedback.feedbackCode}</div>
+                  <div style={{ fontSize: 17, color: '#0F172A', marginTop: 4 }}>
                     {selectedFeedback.clientName}
                   </div>
                 </div>
@@ -460,32 +475,32 @@ export const CustomerFeedbackModule: React.FC = () => {
                 </Tag>
               </div>
               <div style={{ fontSize: 12, color: '#64748B', marginTop: 4 }}>
-                Người gửi: <strong>{selectedFeedback.contactPerson || 'Chưa cung cấp'}</strong> · Điện thoại: {selectedFeedback.phone || 'Chưa cung cấp'} · Ngày: {selectedFeedback.receivedDate}
+                Người gửi: <span>{selectedFeedback.contactPerson || 'Chưa cung cấp'}</span> · Điện thoại: {selectedFeedback.phone || 'Chưa cung cấp'} · Ngày: {selectedFeedback.receivedDate}
               </div>
             </div>
 
             {/* Satisfaction Rating */}
             <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 14 }}>
-              <div style={{ fontSize: 13, fontWeight: 700, color: '#0F172A', marginBottom: 6 }}>
-                Đánh Giá Hài Lòng Khách Hàng:
+              <div style={{ fontSize: 13, color: '#0F172A', marginBottom: 6 }}>
+                Đánh giá hài lòng khách hàng:
               </div>
               <div style={{ display: 'flex', alignItems: 'center', gap: 4, color: '#F59E0B', fontSize: 16 }}>
                   {[...Array(5)].map((_, i) => (
                   <StarFilled key={i} style={{ color: selectedFeedback.rating != null && i < selectedFeedback.rating ? '#F59E0B' : '#CBD5E1' }} />
                 ))}
-                <span style={{ fontWeight: 800, color: '#0F172A', marginLeft: 8, fontSize: 15 }}>
+                <span style={{ color: '#0F172A', marginLeft: 8, fontSize: 15 }}>
                   {selectedFeedback.rating == null ? 'Chưa đánh giá' : `${selectedFeedback.rating} / 5 Điểm`}
                 </span>
               </div>
               <div style={{ marginTop: 8, fontSize: 12.5, color: '#475569' }}>
-                Dịch vụ liên quan: <strong>{selectedFeedback.serviceName}</strong> · Độ ưu tiên: <Tag color={selectedFeedback.priority === 'Khẩn cấp' ? 'error' : 'warning'}>{selectedFeedback.priority}</Tag>
+                Dịch vụ liên quan: <span>{selectedFeedback.serviceName}</span> · Độ ưu tiên: <Tag color={selectedFeedback.priority === 'Khẩn cấp' ? 'error' : 'warning'}>{selectedFeedback.priority}</Tag>
               </div>
             </div>
 
             {/* Feedback Content */}
-            <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 14, background: '#F8FAFC' }}>
-              <div style={{ fontSize: 13, fontWeight: 700, color: '#0F172A', marginBottom: 6 }}>
-                Chi Tiết Nội Dung Ý Kiến Khách Hàng:
+            <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 14 }}>
+              <div style={{ fontSize: 13, color: '#0F172A', marginBottom: 6 }}>
+                Chi tiết nội dung ý kiến khách hàng:
               </div>
               <div style={{ fontSize: 13, color: '#334155', lineHeight: 1.6, fontStyle: 'italic' }}>
                 "{selectedFeedback.content}"
@@ -494,14 +509,14 @@ export const CustomerFeedbackModule: React.FC = () => {
 
             {/* Corrective Action CAPA */}
             <div style={{ border: '1px solid #BBF7D0', borderRadius: 8, padding: 14, background: '#F0FDF4' }}>
-              <div style={{ fontSize: 13, fontWeight: 700, color: '#166534', marginBottom: 4, display: 'flex', alignItems: 'center', gap: 6 }}>
-                <CheckCircleOutlined /> Biện Pháp Khắc Phục &amp; Cam Kết Chất Lượng:
+              <div style={{ fontSize: 13, color: '#166534', marginBottom: 4, display: 'flex', alignItems: 'center', gap: 6 }}>
+                <CheckCircleOutlined /> Biện pháp khắc phục và cam kết chất lượng:
               </div>
               <div style={{ fontSize: 13, color: '#14532D', lineHeight: 1.5 }}>
                 {selectedFeedback.resolutionAction || 'Chưa ghi nhận biện pháp xử lý'}
               </div>
               <div style={{ fontSize: 12, color: '#166534', marginTop: 6 }}>
-                Cán bộ phụ trách: <strong>{selectedFeedback.assignedStaff}</strong>
+                Cán bộ phụ trách: <span>{selectedFeedback.assignedStaff}</span>
                 {selectedFeedback.resolvedDate && <span> · Ngày đóng hồ sơ: {selectedFeedback.resolvedDate}</span>}
                 {selectedFeedback.resolvedBy && <span> · Người đóng hồ sơ: {selectedFeedback.resolvedBy}</span>}
               </div>

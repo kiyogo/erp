@@ -272,7 +272,7 @@ export const TaxModule: React.FC = () => {
       reviewForm.resetFields();
       message.success(editingReview ? 'Đã cập nhật hồ sơ rà soát nội bộ.' : 'Đã lưu hồ sơ rà soát nội bộ.');
     } catch (error: any) {
-      if (uploadedFileId) await filesApi.remove(uploadedFileId).catch(() => {});
+      if (uploadedFileId) await filesApi.remove(uploadedFileId).catch((cleanupErr) => { console.warn('Không thể dọn tệp minh chứng tạm:', cleanupErr); });
       message.error(error?.response?.data?.message || error?.response?.data?.error || error?.message || 'Không thể lưu hồ sơ rà soát.');
     } finally {
       setReviewSaving(false);
@@ -471,20 +471,20 @@ export const TaxModule: React.FC = () => {
       {/* KPI Cards */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 14, marginBottom: 16 }}>
         <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 16 }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Tổng nghĩa vụ theo hồ sơ đã lưu</div>
-          <div style={{ fontSize: 22, fontWeight: 800, color: '#0F172A', marginTop: 4 }}>
+          <div style={{ fontSize: 12.5, color: '#64748B' }}>Tổng nghĩa vụ theo hồ sơ đã lưu</div>
+          <div style={{ fontSize: 22, color: '#0F172A', marginTop: 4 }}>
             {totalPayable.toLocaleString('vi-VN')} ₫
           </div>
         </div>
         <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 16 }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Đã ghi nhận trong dữ liệu nội bộ</div>
-          <div style={{ fontSize: 22, fontWeight: 800, color: '#16A34A', marginTop: 4 }}>
+          <div style={{ fontSize: 12.5, color: '#64748B' }}>Đã ghi nhận trong dữ liệu nội bộ</div>
+          <div style={{ fontSize: 22, color: '#16A34A', marginTop: 4 }}>
             {totalPaid.toLocaleString('vi-VN')} ₫
           </div>
         </div>
         <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 16 }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Nghĩa vụ thuế chờ nộp sắp tới</div>
-          <div style={{ fontSize: 22, fontWeight: 800, color: '#D97706', marginTop: 4 }}>
+          <div style={{ fontSize: 12.5, color: '#64748B' }}>Nghĩa vụ thuế chờ nộp sắp tới</div>
+          <div style={{ fontSize: 22, color: '#D97706', marginTop: 4 }}>
             {totalPending.toLocaleString('vi-VN')} ₫
           </div>
         </div>
@@ -538,7 +538,7 @@ export const TaxModule: React.FC = () => {
       {isPeriods && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <h3 style={{ margin: 0, fontSize: 16, fontWeight: 700 }}>Kỳ kê khai theo hồ sơ nội bộ</h3>
+            <h3 style={{ margin: 0, fontSize: 16 }}>Kỳ kê khai theo hồ sơ nội bộ</h3>
             <Button icon={<DownloadOutlined />} disabled title="Chưa có dữ liệu kỳ kê khai đã xác nhận">
               Xuất Danh Sách Kỳ Kê Khai
             </Button>
@@ -547,12 +547,12 @@ export const TaxModule: React.FC = () => {
             <KTable
               dataSource={data.map(item => ({ ...item, type: item.taxType }))}
               columns={[
-                { title: 'Kỳ kê khai', dataIndex: 'period', key: 'period', render: (p: string) => <strong>{p}</strong> },
+                { title: 'Kỳ kê khai', dataIndex: 'period', key: 'period', render: (p: string) => <span>{p}</span> },
                 { title: 'Sắc thuế áp dụng', dataIndex: 'type', key: 'type' },
                 { title: 'Thời gian kỳ', dataIndex: 'period', key: 'time' },
-                { title: 'Hạn chót đã khai báo', dataIndex: 'deadline', key: 'deadline', render: (d: string) => <strong style={{ color: '#DC2626' }}>{d || 'Chưa khai báo'}</strong> },
+                { title: 'Hạn chót đã khai báo', dataIndex: 'deadline', key: 'deadline', render: (d: string) => <span style={{ color: '#DC2626' }}>{d || 'Chưa khai báo'}</span> },
                 { title: 'Trạng thái', dataIndex: 'status', key: 'status', render: (s: string) => <Tag color={s.includes('hoàn tất') ? 'success' : s.includes('Sắp') ? 'warning' : 'processing'}>{s}</Tag> },
-                { title: 'Thao tác', key: 'act', render: () => <Button size="small" disabled>Chưa có tờ khai điện tử</Button> },
+                { title: 'Thao tác', key: 'act', render: () => <Button disabled>Chưa có tờ khai điện tử</Button> },
               ]}
             />
           </div>
@@ -563,7 +563,7 @@ export const TaxModule: React.FC = () => {
       {isDeadlines && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <h3 style={{ margin: 0, fontSize: 16, fontWeight: 700 }}>Hạn chót đã khai báo</h3>
+            <h3 style={{ margin: 0, fontSize: 16 }}>Hạn chót đã khai báo</h3>
             <Button icon={<CalendarOutlined />} disabled title="Chưa tích hợp lịch ngoài">
               Đồng bộ Lịch
             </Button>
@@ -573,10 +573,10 @@ export const TaxModule: React.FC = () => {
               const days = Math.ceil((Date.parse(`${item.deadline}T00:00:00`) - Date.now()) / 86_400_000);
               return <Card key={item.key} style={{ borderRadius: 8, border: '1px solid #E2E8F0' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-                  <strong style={{ color: '#DC2626', fontSize: 14 }}>Hạn: {item.deadline}</strong>
+                  <span style={{ color: '#DC2626', fontSize: 14 }}>Hạn: {item.deadline}</span>
                   <Tag color={days < 0 ? 'error' : days <= 7 ? 'warning' : 'processing'}>{days < 0 ? `Quá hạn ${Math.abs(days)} ngày` : days === 0 ? 'Đến hạn hôm nay' : `Còn ${days} ngày`}</Tag>
                 </div>
-                <div style={{ fontWeight: 700, fontSize: 13.5, color: '#0F172A', marginBottom: 6 }}>{item.taxType} · {item.period}</div>
+                <div style={{ fontSize: 13.5, color: '#0F172A', marginBottom: 6 }}>{item.taxType} · {item.period}</div>
                 <div style={{ fontSize: 12, color: '#64748B' }}>Hạn do người dùng khai báo; chưa đồng bộ với CQT.</div>
               </Card>;
             })}
@@ -589,7 +589,7 @@ export const TaxModule: React.FC = () => {
       {isOrders && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <h3 style={{ margin: 0, fontSize: 16, fontWeight: 700 }}>Đề nghị nộp thuế qua quy trình thanh toán</h3>
+            <h3 style={{ margin: 0, fontSize: 16 }}>Đề nghị nộp thuế qua quy trình thanh toán</h3>
           </div>
           <Alert message="Ghi nhận nội bộ, chưa xác nhận với cơ quan thuế" description="Đề nghị phải được phê duyệt và ghi nhận bằng mã giao dịch ngân hàng. Phần mềm cập nhật số đã thanh toán và Sổ Cái nội bộ; trạng thái nộp trên eTax hoặc Kho bạc vẫn cần xác minh bên ngoài." type="warning" showIcon />
           <div className="transparent-table-card">
@@ -688,7 +688,7 @@ export const TaxModule: React.FC = () => {
                   dataIndex: 'code',
                   key: 'code',
                   render: (code: string) => (
-                    <span style={{ fontWeight: 700, color: '#009688', display: 'flex', alignItems: 'center', gap: 6 }}>
+                    <span style={{ color: '#009688', display: 'flex', alignItems: 'center', gap: 6 }}>
                       <AuditOutlined /> {code}
                     </span>
                   ),
@@ -697,7 +697,7 @@ export const TaxModule: React.FC = () => {
                   title: 'Sắc thuế kê khai',
                   dataIndex: 'taxType',
                   key: 'taxType',
-                  render: (t: string) => <strong>{t}</strong>,
+                  render: (t: string) => <span>{t}</span>,
                 },
                 {
                   title: 'Kỳ kê khai',
@@ -717,13 +717,13 @@ export const TaxModule: React.FC = () => {
                   render: (auth: string) => <span style={{ color: '#475569', fontSize: 12.5 }}>{auth}</span>,
                 },
                 {
-                  title: 'Số tiền thuế (VNĐ)',
+                  title: 'Số tiền thuế',
                   dataIndex: 'amountPayable',
                   key: 'amountPayable',
                   render: (val: number) => (
-                    <strong style={{ fontSize: 13.5, color: '#0F172A' }}>
+                    <span style={{ fontSize: 13.5, color: '#0F172A' }}>
                       {val.toLocaleString('vi-VN')} ₫
-                    </strong>
+                    </span>
                   ),
                 },
                 {
@@ -735,7 +735,7 @@ export const TaxModule: React.FC = () => {
                   title: 'Hạn nộp tiền',
                   dataIndex: 'deadline',
                   key: 'deadline',
-                  render: (d: string) => <span style={{ color: '#DC2626', fontWeight: 500 }}>{d}</span>,
+                  render: (d: string) => <span style={{ color: '#DC2626' }}>{d}</span>,
                 },
                 {
                   title: 'Hạn nộp hồ sơ',
@@ -804,8 +804,8 @@ export const TaxModule: React.FC = () => {
             <Form.Item name="taxYear" label="Năm tính thuế" rules={[{ required: true, message: 'Nhập năm tính thuế.' }]}>
               <Input type="number" min={1900} max={2200} step={1} />
             </Form.Item>
-            <Form.Item name="amountPayable" label="Số tiền phải nộp (VNĐ)" rules={[{ required: true }]}>
-              <Input type="number" min={0} step={1000000} />
+            <Form.Item name="amountPayable" label="Số tiền phải nộp" rules={[{ required: true }]}>
+              <Input type="number" min={0} step={1000000} placeholder="VNĐ" />
             </Form.Item>
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>

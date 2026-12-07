@@ -116,7 +116,7 @@ const fieldStyle: React.CSSProperties = {
   width: '100%', minHeight: 36, padding: '7px 10px', boxSizing: 'border-box',
   border: '1px solid #CBD5E1', borderRadius: 6, background: '#fff', color: '#0F172A', fontSize: 13,
 };
-const labelStyle: React.CSSProperties = { display: 'block', marginBottom: 5, color: '#475569', fontSize: 12, fontWeight: 600 };
+const labelStyle: React.CSSProperties = { display: 'block', marginBottom: 5, color: '#475569', fontSize: 12 };
 const gridStyle: React.CSSProperties = { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: 12 };
 const cardStyle: React.CSSProperties = { borderRadius: 8, border: '1px solid #E2E8F0' };
 
@@ -125,7 +125,7 @@ const localDate = () => {
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
 };
 const money = (value: number) => `${Math.round(Number(value) || 0).toLocaleString('vi-VN')} ₫`;
-const newKey = () => globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
+const newKey = () => crypto.randomUUID();
 const shipmentLineReturnedQty = (shipment: InventoryTransaction, lineIndex: number) => Math.round(
   (shipment.shipmentReturns || []).reduce((sum, receipt) => sum + (receipt.lines || []).reduce((lineSum, line) => lineSum + (line.lineIndex === lineIndex ? Number(line.quantity) || 0 : 0), 0), 0) * 1000,
 ) / 1000;
@@ -294,7 +294,7 @@ export const InventoryModule: React.FC = () => {
     const type = isImport ? 'Nhập kho' : isExport ? 'Xuất kho' : isTransfer ? 'Điều chuyển' : isAudit ? 'Kiểm kê' : isDelivery ? 'Giao hàng' : 'Lắp ráp';
     const warehouse = settings.warehouseNames[0] || 'Kho chính';
     setTransactionDraft({
-      type, transactionCode: `${prefix}-${localDate().split('-').join('')}-${String(Date.now()).slice(-5)}`,
+      type, transactionCode: `${prefix}-${localDate().split('-').join('')}-${newKey().slice(0, 6).toUpperCase()}`,
       transactionDate: localDate(), sourceWarehouse: warehouse, destinationWarehouse: settings.warehouseNames[1] || warehouse,
       reason: '', recipient: '', deliveryAddress: '', carrier: '', trackingNumber: '', notes: '',
     });
@@ -466,7 +466,7 @@ export const InventoryModule: React.FC = () => {
 
   const openShipmentReturn = (transaction: InventoryTransaction) => {
     setReturnShipment(transaction);
-    setReturnCode(`TH-${Date.now().toString(36).toUpperCase()}-${newKey().slice(0, 8).toUpperCase()}`);
+    setReturnCode(`TH-${localDate().split('-').join('')}-${newKey().slice(0, 8).toUpperCase()}`);
     setReturnDate(localDate());
     setReturnQuantities(Object.fromEntries((transaction.lines || []).map((_, index) => [index, '0'])));
     setReturnNotes('');
@@ -525,24 +525,24 @@ export const InventoryModule: React.FC = () => {
   };
 
   const itemColumns = [
-    { title: 'SKU', dataIndex: 'sku', key: 'sku', render: (value: string) => <strong>{value}</strong> },
-    { title: 'Tên mặt hàng', dataIndex: 'name', key: 'name', render: (value: string, item: InventoryItem) => <div><strong>{value}</strong><div style={{ fontSize: 11, color: '#64748B' }}>{item.barcode ? `Barcode: ${item.barcode}` : 'Chưa gán Barcode'}</div></div> },
+    { title: 'SKU', dataIndex: 'sku', key: 'sku', render: (value: string) => <span>{value}</span> },
+    { title: 'Tên mặt hàng', dataIndex: 'name', key: 'name', render: (value: string, item: InventoryItem) => <div><div>{value}</div><div style={{ fontSize: 11, color: '#64748B' }}>{item.barcode ? `Barcode: ${item.barcode}` : 'Chưa gán Barcode'}</div></div> },
     { title: 'Danh mục', dataIndex: 'category', key: 'category' },
     { title: 'Vị trí', dataIndex: 'storageLocation', key: 'storageLocation', render: (value: string) => value || '—' },
-    { title: 'Tồn hiện tại', dataIndex: 'stockQty', key: 'stockQty', render: (value: number, item: InventoryItem) => <strong>{Number(value || 0).toLocaleString('vi-VN')} {item.unit}</strong> },
+    { title: 'Tồn hiện tại', dataIndex: 'stockQty', key: 'stockQty', render: (value: number, item: InventoryItem) => <span>{Number(value || 0).toLocaleString('vi-VN')} {item.unit}</span> },
     { title: 'Min / Max', key: 'limits', render: (_: unknown, item: InventoryItem) => `${Number(item.minQty || 0)} / ${Number(item.maxQty || 0) || '—'}` },
     { title: 'Kho', dataIndex: 'stockByWarehouse', key: 'warehouses', render: (value: InventoryItem['stockByWarehouse'], item: InventoryItem) => value?.length ? value.map((entry) => <div key={entry.warehouse}>{entry.warehouse}: {entry.quantity}</div>) : item.warehouse },
     { title: 'Lô / hạn dùng', dataIndex: 'lots', key: 'lots', render: (lots: InventoryLot[] = [], item: InventoryItem) => item.lotManaged ? lots.filter((lot) => lot.quantity > 0).map((lot) => <div key={`${lot.warehouse}-${lot.lotCode}`}>{lot.lotCode}: {lot.quantity} · {lot.expiryDate || 'không hạn'}</div>) : 'Không quản lý lô' },
     { title: 'Đơn giá vốn', dataIndex: 'unitPrice', key: 'unitPrice', render: (value: number) => money(value) },
     { title: 'Trạng thái', dataIndex: 'status', key: 'status', render: (status: string) => <Tag color={status === 'Sắp hết hàng' ? 'error' : status === 'Vượt mức tối đa' ? 'warning' : 'success'}>{status}</Tag> },
-    { title: 'Thao tác', key: 'actions', render: (_: unknown, item: InventoryItem) => <div style={{ display: 'flex', gap: 6 }}><Button size="small" onClick={() => openProduct(item)}>Sửa</Button><Button size="small" danger onClick={() => void removeProduct(item)}>Xóa</Button></div> },
+    { title: 'Thao tác', key: 'actions', render: (_: unknown, item: InventoryItem) => <div style={{ display: 'flex', gap: 6 }}><Button onClick={() => openProduct(item)}>Sửa</Button><Button danger onClick={() => void removeProduct(item)}>Xóa</Button></div> },
   ];
 
   const transactionColumns = [
-    { title: 'Mã phiếu', dataIndex: 'transactionCode', key: 'transactionCode', render: (code: string) => <strong>{code}</strong> },
+    { title: 'Mã phiếu', dataIndex: 'transactionCode', key: 'transactionCode', render: (code: string) => <span>{code}</span> },
     { title: 'Ngày', dataIndex: 'transactionDate', key: 'transactionDate' },
     { title: 'Loại phiếu', dataIndex: 'type', key: 'type', render: (type: string) => <Tag color="blue">{type}</Tag> },
-    { title: 'Kho đi / kho đến', key: 'warehouses', render: (_: unknown, item: InventoryTransaction) => <span>{item.sourceWarehouse || item.lines?.[0]?.warehouse || '—'}{item.type === 'Điều chuyển' || item.type === 'Nhập kho' ? ` → ${item.destinationWarehouse || item.lines?.[0]?.warehouse || '—'}` : ''}</span> },
+    { title: 'Kho đi / kho đến', key: 'warehouses', render: (_: unknown, item: InventoryTransaction) => <span>{item.sourceWarehouse || item.lines?.[0]?.warehouse || '—'}{item.type === 'Điều chuyển' || item.type === 'Nhập kho' ? ` / ${item.destinationWarehouse || item.lines?.[0]?.warehouse || '—'}` : ''}</span> },
     { title: 'Mặt hàng', dataIndex: 'lines', key: 'lines', render: (lines: InventoryLine[] = []) => lines.map((line) => `${line.sku} × ${line.quantity ?? `${line.actualQty} (${line.difference ?? 0})`}`).join(', ') },
     { title: 'Tổng lượng', dataIndex: 'totalQuantity', key: 'totalQuantity', render: (value: number) => Number(value || 0).toLocaleString('vi-VN') },
     { title: 'Giá trị', dataIndex: 'totalAmount', key: 'totalAmount', render: (value: number) => money(value) },
@@ -633,21 +633,21 @@ export const InventoryModule: React.FC = () => {
         </div>
       </div>
 
-      {loadError && <div role="alert" style={{ marginBottom: 12, padding: 10, border: '1px solid #FECACA', borderRadius: 6, color: '#B91C1C', background: '#FEF2F2' }}>{loadError}<Button size="small" onClick={() => void refresh()} style={{ marginLeft: 8 }}>Thử lại</Button></div>}
+      {loadError && <div role="alert" style={{ marginBottom: 12, padding: 10, border: '1px solid #FECACA', borderRadius: 6, color: '#B91C1C', background: '#FEF2F2' }}>{loadError}<Button onClick={() => void refresh()} style={{ marginLeft: 8 }}>Thử lại</Button></div>}
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: 12, marginBottom: 14 }}>
-        <Card style={cardStyle}><div style={{ fontSize: 12, color: '#64748B' }}>Giá trị hàng tồn kho</div><div style={{ fontSize: 21, fontWeight: 800, color: '#009688', marginTop: 4 }}>{money(totalInventoryValue)}</div></Card>
-        <Card style={cardStyle}><div style={{ fontSize: 12, color: '#64748B' }}>Mã mặt hàng đang quản lý</div><div style={{ fontSize: 21, fontWeight: 800, marginTop: 4 }}>{data.length}</div></Card>
-        <Card style={cardStyle}><div style={{ fontSize: 12, color: '#64748B' }}>Cảnh báo tồn thấp / vượt mức</div><div style={{ fontSize: 21, fontWeight: 800, color: lowStockCount || overStockCount ? '#DC2626' : '#16A34A', marginTop: 4 }}>{lowStockCount} / {overStockCount}</div></Card>
-        <Card style={cardStyle}><div style={{ fontSize: 12, color: '#64748B' }}>Lô sắp hết hạn hoặc đã hết hạn</div><div style={{ fontSize: 21, fontWeight: 800, color: expiringLots.length ? '#D97706' : '#16A34A', marginTop: 4 }}>{expiringLots.length}</div></Card>
+        <Card style={cardStyle}><div style={{ fontSize: 12, color: '#64748B' }}>Giá trị hàng tồn kho</div><div style={{ fontSize: 21, color: '#009688', marginTop: 4 }}>{money(totalInventoryValue)}</div></Card>
+        <Card style={cardStyle}><div style={{ fontSize: 12, color: '#64748B' }}>Mã mặt hàng đang quản lý</div><div style={{ fontSize: 21, marginTop: 4 }}>{data.length}</div></Card>
+        <Card style={cardStyle}><div style={{ fontSize: 12, color: '#64748B' }}>Cảnh báo tồn thấp / vượt mức</div><div style={{ fontSize: 21, color: lowStockCount || overStockCount ? '#DC2626' : '#16A34A', marginTop: 4 }}>{lowStockCount} / {overStockCount}</div></Card>
+        <Card style={cardStyle}><div style={{ fontSize: 12, color: '#64748B' }}>Lô sắp hết hạn hoặc đã hết hạn</div><div style={{ fontSize: 21, color: expiringLots.length ? '#D97706' : '#16A34A', marginTop: 4 }}>{expiringLots.length}</div></Card>
       </div>
 
       {isWarehouseMap && <div data-testid="warehouse-layout" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 10 }}>
-          <Card style={cardStyle}><div style={{ color: '#64748B', fontSize: 12 }}>Sức chứa vị trí đang hoạt động</div><strong style={{ display: 'block', fontSize: 22, marginTop: 4 }}>{warehouseLayout.totalSlots}</strong></Card>
-          <Card style={cardStyle}><div style={{ color: '#64748B', fontSize: 12 }}>Vị trí đang sử dụng</div><strong style={{ display: 'block', fontSize: 22, marginTop: 4 }}>{warehouseLayout.occupiedSlots}</strong></Card>
-          <Card style={cardStyle}><div style={{ color: '#64748B', fontSize: 12 }}>Mặt hàng chưa xếp vị trí</div><strong style={{ display: 'block', fontSize: 22, color: warehouseLayout.unlocatedItems.length ? '#D97706' : '#059669', marginTop: 4 }}>{warehouseLayout.unlocatedItems.length}</strong></Card>
-          <Card style={cardStyle}><div style={{ color: '#64748B', fontSize: 12 }}>Đề xuất sắp xếp</div><strong style={{ display: 'block', fontSize: 22, color: warehouseLayout.suggestions.length ? '#2563EB' : '#059669', marginTop: 4 }}>{warehouseLayout.suggestions.length}</strong></Card>
+          <Card style={cardStyle}><div style={{ color: '#64748B', fontSize: 12 }}>Sức chứa vị trí đang hoạt động</div><div style={{ fontSize: 22, marginTop: 4 }}>{warehouseLayout.totalSlots}</div></Card>
+          <Card style={cardStyle}><div style={{ color: '#64748B', fontSize: 12 }}>Vị trí đang sử dụng</div><div style={{ fontSize: 22, marginTop: 4 }}>{warehouseLayout.occupiedSlots}</div></Card>
+          <Card style={cardStyle}><div style={{ color: '#64748B', fontSize: 12 }}>Mặt hàng chưa xếp vị trí</div><div style={{ fontSize: 22, color: warehouseLayout.unlocatedItems.length ? '#D97706' : '#059669', marginTop: 4 }}>{warehouseLayout.unlocatedItems.length}</div></Card>
+          <Card style={cardStyle}><div style={{ color: '#64748B', fontSize: 12 }}>Đề xuất sắp xếp</div><div style={{ fontSize: 22, color: warehouseLayout.suggestions.length ? '#2563EB' : '#059669', marginTop: 4 }}>{warehouseLayout.suggestions.length}</div></Card>
         </div>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 10 }}>
           <Card title="Thiết lập sơ đồ kho" style={cardStyle}><div style={{ color: '#64748B', fontSize: 12, marginBottom: 10 }}>Khai báo khu vực, kệ, sức chứa và thứ tự lấy hàng theo từng kho.</div><Button type="primary" onClick={() => openLocation()} style={{ backgroundColor: '#009688', borderColor: '#009688' }}>Thêm vị trí kho</Button></Card>
@@ -659,36 +659,36 @@ export const InventoryModule: React.FC = () => {
             { title: 'Kho', dataIndex: 'warehouse', key: 'warehouse' },
             { title: 'Khu vực', dataIndex: 'zone', key: 'zone', render: (value: string) => value || '—' },
             { title: 'Kệ / ngăn', dataIndex: 'shelf', key: 'shelf', render: (value: string) => value || '—' },
-            { title: 'Mã vị trí', dataIndex: 'code', key: 'code', render: (value: string) => <strong>{value}</strong> },
+            { title: 'Mã vị trí', dataIndex: 'code', key: 'code', render: (value: string) => <span>{value}</span> },
             { title: 'Sức chứa SKU', key: 'capacity', render: (_: unknown, location: WarehouseLocation & { occupiedItems: number; quantity: number; occupancyPercent: number }) => <div style={{ minWidth: 130 }}><div>{location.occupiedItems} / {location.capacityItems} mặt hàng</div><Progress percent={Math.min(100, location.occupancyPercent)} strokeColor={location.occupancyPercent > 100 ? '#DC2626' : '#009688'} /></div> },
             { title: 'Tồn thực', dataIndex: 'quantity', key: 'quantity', render: (value: number) => Number(value || 0).toLocaleString('vi-VN') },
             { title: 'Trạng thái', dataIndex: 'status', key: 'status', render: (value: string) => <Tag color={value === 'Đang hoạt động' ? 'success' : 'default'}>{value}</Tag> },
-            { title: 'Thao tác', key: 'actions', render: (_: unknown, location: WarehouseLocation) => <Button size="small" onClick={() => openLocation(location)}>Sửa</Button> },
+            { title: 'Thao tác', key: 'actions', render: (_: unknown, location: WarehouseLocation) => <Button onClick={() => openLocation(location)}>Sửa</Button> },
           ]} />
           {!locations.length && <div style={{ color: '#64748B', fontSize: 12 }}>Chưa có vị trí kho. Thêm vị trí để bắt đầu lập sơ đồ và tính sức chứa.</div>}
         </Card>
         <Card title="Mặt hàng chưa gán vị trí" style={cardStyle}>
           <KTable viewKeyPrefix="legacy-inventory-warehouse-unlocated" dataSource={warehouseLayout.unlocatedItems} rowKey={(row: { item: InventoryItem; warehouse: string }) => `${row.item.key}-${row.warehouse}`} pagination={{ pageSize: 10 }} columns={[
-            { title: 'SKU', key: 'sku', render: (_: unknown, row: { item: InventoryItem }) => <strong>{row.item.sku}</strong> },
+            { title: 'SKU', key: 'sku', render: (_: unknown, row: { item: InventoryItem }) => <span>{row.item.sku}</span> },
             { title: 'Mặt hàng', key: 'name', render: (_: unknown, row: { item: InventoryItem }) => row.item.name },
             { title: 'Kho', dataIndex: 'warehouse', key: 'warehouse' },
             { title: 'Tồn', key: 'quantity', render: (_: unknown, row: { item: InventoryItem; quantity: number }) => `${row.quantity.toLocaleString('vi-VN')} ${row.item.unit}` },
             { title: 'Vị trí hiện tại', key: 'location', render: (_: unknown, row: { locationCode: string }) => row.locationCode || 'Chưa gán' },
-            { title: 'Thao tác', key: 'actions', render: (_: unknown, row: { item: InventoryItem }) => <Button size="small" onClick={() => openProduct(row.item)}>Gán vị trí</Button> },
+            { title: 'Thao tác', key: 'actions', render: (_: unknown, row: { item: InventoryItem }) => <Button onClick={() => openProduct(row.item)}>Gán vị trí</Button> },
           ]} />
           {!warehouseLayout.unlocatedItems.length && <div style={{ color: '#64748B', fontSize: 12 }}>Tất cả mặt hàng có tồn đã được gán vào vị trí đang khai báo.</div>}
         </Card>
         <div id="warehouse-layout-recommendations"><Card title="Đề xuất tối ưu vị trí" style={cardStyle}>
           <div style={{ color: '#64748B', fontSize: 12, marginBottom: 10 }}>Đề xuất chỉ dựa trên giao dịch xuất kho, giao hàng, tiêu thụ lắp ráp, tháo dỡ và kiểm kê giảm trong 365 ngày gần nhất. Hệ thống không tự chuyển vị trí.</div>
           <KTable viewKeyPrefix="legacy-inventory-warehouse-recommendations" dataSource={warehouseLayout.suggestions} rowKey={(row: { item: InventoryItem; warehouse: string }) => `${row.item.key}-${row.warehouse}`} pagination={{ pageSize: 10 }} columns={[
-            { title: 'SKU', key: 'sku', render: (_: unknown, row: { item: InventoryItem }) => <strong>{row.item.sku}</strong> },
+            { title: 'SKU', key: 'sku', render: (_: unknown, row: { item: InventoryItem }) => <span>{row.item.sku}</span> },
             { title: 'Mặt hàng', key: 'name', render: (_: unknown, row: { item: InventoryItem }) => row.item.name },
             { title: 'Kho', dataIndex: 'warehouse', key: 'warehouse' },
             { title: 'Vị trí hiện tại', dataIndex: 'currentLocation', key: 'currentLocation', render: (value: string) => value || 'Chưa gán' },
             { title: 'Vị trí đề xuất', dataIndex: 'recommendedLocation', key: 'recommendedLocation', render: (value: string) => <Tag color="blue">{value}</Tag> },
             { title: 'Lượt lấy 365 ngày', dataIndex: 'pickCount', key: 'pickCount' },
             { title: 'Lượng xuất', dataIndex: 'pickedQuantity', key: 'pickedQuantity', render: (value: number) => Number(value || 0).toLocaleString('vi-VN') },
-            { title: 'Thao tác', key: 'actions', render: (_: unknown, row: { item: InventoryItem }) => <Button size="small" onClick={() => openProduct(row.item)}>Cập nhật vị trí</Button> },
+            { title: 'Thao tác', key: 'actions', render: (_: unknown, row: { item: InventoryItem }) => <Button onClick={() => openProduct(row.item)}>Cập nhật vị trí</Button> },
           ]} />
           {!warehouseLayout.suggestions.length && <div style={{ color: '#64748B', fontSize: 12 }}>Chưa có thay đổi vị trí cần đề xuất.</div>}
           {!!warehouseLayout.itemsWithoutCapacity.length && <div role="status" style={{ marginTop: 12, color: '#B45309', fontSize: 12 }}>Không đủ vị trí đang hoạt động cho {warehouseLayout.itemsWithoutCapacity.length} mặt hàng có tồn. Hãy thêm sức chứa hoặc kích hoạt vị trí phù hợp.</div>}
@@ -702,15 +702,15 @@ export const InventoryModule: React.FC = () => {
 
       {isOverview && <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 12, marginTop: 12 }}>
         <Card title="Cảnh báo theo ngưỡng tồn" style={cardStyle}>
-          {[...data.filter((item) => Number(item.stockQty || 0) < Number(item.minQty || 0)), ...data.filter((item) => Number(item.maxQty || 0) > 0 && Number(item.stockQty || 0) > Number(item.maxQty))].slice(0, 12).map((item) => <div key={item.key} style={{ display: 'flex', justifyContent: 'space-between', gap: 10, borderBottom: '1px solid #F1F5F9', padding: '8px 0', fontSize: 12 }}><span><strong>{item.sku}</strong> · {item.name}</span><Tag color={item.status === 'Sắp hết hàng' ? 'error' : 'warning'}>{item.status}: {item.stockQty}</Tag></div>)}
+          {[...data.filter((item) => Number(item.stockQty || 0) < Number(item.minQty || 0)), ...data.filter((item) => Number(item.maxQty || 0) > 0 && Number(item.stockQty || 0) > Number(item.maxQty))].slice(0, 12).map((item) => <div key={item.key} style={{ display: 'flex', justifyContent: 'space-between', gap: 10, borderBottom: '1px solid #F1F5F9', padding: '8px 0', fontSize: 12 }}><span>{item.sku} · {item.name}</span><Tag color={item.status === 'Sắp hết hàng' ? 'error' : 'warning'}>{item.status}: {item.stockQty}</Tag></div>)}
           {!lowStockCount && !overStockCount && <div style={{ color: '#64748B', fontSize: 12 }}>Không có cảnh báo tồn.</div>}
         </Card>
         <Card title="Lô cần chú ý hạn dùng" style={cardStyle}>
-          {expiringLots.slice(0, 12).map((lot) => <div key={`${lot.sku}-${lot.warehouse}-${lot.lotCode}`} style={{ display: 'flex', justifyContent: 'space-between', gap: 10, borderBottom: '1px solid #F1F5F9', padding: '8px 0', fontSize: 12 }}><span><strong>{lot.sku}</strong> · lô {lot.lotCode || 'không mã'} · {lot.warehouse}</span><Tag color={(lot.expiryDate || '') < today ? 'error' : 'warning'}>{lot.quantity} · HSD {lot.expiryDate}</Tag></div>)}
+          {expiringLots.slice(0, 12).map((lot) => <div key={`${lot.sku}-${lot.warehouse}-${lot.lotCode}`} style={{ display: 'flex', justifyContent: 'space-between', gap: 10, borderBottom: '1px solid #F1F5F9', padding: '8px 0', fontSize: 12 }}><span>{lot.sku} · lô {lot.lotCode || 'không mã'} · {lot.warehouse}</span><Tag color={(lot.expiryDate || '') < today ? 'error' : 'warning'}>{lot.quantity} · HSD {lot.expiryDate}</Tag></div>)}
           {!expiringLots.length && <div style={{ color: '#64748B', fontSize: 12 }}>Không có lô hết hạn trong 5 ngày tới.</div>}
         </Card>
         <Card title="Hoạt động kho gần đây" style={cardStyle}>
-          {transactions.slice(0, 8).map((entry) => <div key={entry.key} style={{ display: 'flex', justifyContent: 'space-between', gap: 10, borderBottom: '1px solid #F1F5F9', padding: '8px 0', fontSize: 12 }}><span><strong>{entry.transactionCode}</strong> · {entry.type}</span><span>{entry.transactionDate} · {entry.totalQuantity}</span></div>)}
+          {transactions.slice(0, 8).map((entry) => <div key={entry.key} style={{ display: 'flex', justifyContent: 'space-between', gap: 10, borderBottom: '1px solid #F1F5F9', padding: '8px 0', fontSize: 12 }}><span>{entry.transactionCode} · {entry.type}</span><span>{entry.transactionDate} · {entry.totalQuantity}</span></div>)}
           {!transactions.length && <div style={{ color: '#64748B', fontSize: 12 }}>Chưa có giao dịch kho.</div>}
         </Card>
       </div>}
@@ -720,7 +720,7 @@ export const InventoryModule: React.FC = () => {
       {isAssembly && currentPath.endsWith('/production') && <Card title="Lệnh sản xuất và lắp ráp đã ghi nhận" style={cardStyle}><div style={{ marginBottom: 12, color: '#64748B', fontSize: 12 }}>Lệnh sản xuất tiêu thụ vật tư theo tồn thực, tính giá thành từ chi phí các thành phần và nhập thành phẩm vào kho.</div><KTable viewKeyPrefix="legacy-inventory-production" dataSource={pageTransactions.filter((entry) => entry.type === 'Lắp ráp')} columns={transactionColumns} rowKey="key" loading={loading} pagination={{ pageSize: 10 }} /></Card>}
 
       {isDelivery && <Card title="Phiếu giao hàng và trạng thái vận chuyển" style={cardStyle}><KTable viewKeyPrefix="legacy-inventory-delivery" dataSource={pageTransactions} rowKey="key" loading={loading} pagination={{ pageSize: 10 }} columns={[
-        { title: 'Mã phiếu', dataIndex: 'transactionCode', key: 'code', render: (code: string) => <strong>{code}</strong> },
+        { title: 'Mã phiếu', dataIndex: 'transactionCode', key: 'code', render: (code: string) => <span>{code}</span> },
         { title: 'Ngày', dataIndex: 'transactionDate', key: 'date' },
         { title: 'Người nhận', dataIndex: 'recipient', key: 'recipient' },
         { title: 'Địa chỉ', dataIndex: 'deliveryAddress', key: 'address' },
@@ -729,7 +729,7 @@ export const InventoryModule: React.FC = () => {
         { title: 'Hàng giao', dataIndex: 'lines', key: 'lines', render: (lines: InventoryLine[] = []) => lines.map((line) => `${line.sku} × ${line.quantity}`).join(', ') },
         { title: 'Đã nhận trả', key: 'returns', render: (_: unknown, item: InventoryTransaction) => (item.shipmentReturns || []).length ? `${(item.shipmentReturns || []).reduce((sum, receipt) => sum + Number(receipt.totalQuantity || receipt.lines?.reduce((lineSum, line) => lineSum + Number(line.quantity || 0), 0) || 0), 0)} · ${(item.shipmentReturns || []).length} phiếu` : '—' },
         { title: 'Trạng thái', dataIndex: 'shipmentStatus', key: 'shipmentStatus', render: (status: string) => <Tag color={status === 'Đã giao' ? 'success' : status === 'Giao thất bại' ? 'error' : 'processing'}>{status}</Tag> },
-        { title: 'Cập nhật', key: 'actions', render: (_: unknown, item: InventoryTransaction) => item.shipmentStatus === 'Chờ giao' ? <Button size="small" loading={saving} onClick={() => void updateShipment(item, 'Đang giao')}>Bắt đầu giao</Button> : item.shipmentStatus === 'Đang giao' ? <div style={{ display: 'flex', gap: 6 }}><Button size="small" type="primary" onClick={() => void updateShipment(item, 'Đã giao')}>Đã giao</Button><Button size="small" danger onClick={() => void updateShipment(item, 'Giao thất bại')}>Thất bại</Button></div> : item.shipmentStatus === 'Giao thất bại' && item.lines.some((_, index) => shipmentLineRemainingQty(item, index) > 0) ? <Button size="small" type="primary" loading={saving} onClick={() => openShipmentReturn(item)}>Nhận hàng về</Button> : item.shipmentStatus === 'Giao thất bại' ? 'Đã nhận đủ' : '—' },
+        { title: 'Cập nhật', key: 'actions', render: (_: unknown, item: InventoryTransaction) => item.shipmentStatus === 'Chờ giao' ? <Button loading={saving} onClick={() => void updateShipment(item, 'Đang giao')}>Bắt đầu giao</Button> : item.shipmentStatus === 'Đang giao' ? <div style={{ display: 'flex', gap: 6 }}><Button type="primary" onClick={() => void updateShipment(item, 'Đã giao')}>Đã giao</Button><Button danger onClick={() => void updateShipment(item, 'Giao thất bại')}>Thất bại</Button></div> : item.shipmentStatus === 'Giao thất bại' && item.lines.some((_, index) => shipmentLineRemainingQty(item, index) > 0) ? <Button type="primary" loading={saving} onClick={() => openShipmentReturn(item)}>Nhận hàng về</Button> : item.shipmentStatus === 'Giao thất bại' ? 'Đã nhận đủ' : '—' },
       ]} /></Card>}
 
       {isCosting && <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 12 }}>
@@ -755,8 +755,8 @@ export const InventoryModule: React.FC = () => {
         </Card>
         <Card title="Đối chiếu tồn kho với sổ cái" style={cardStyle}>
           {reconciliation ? <div style={{ display: 'grid', gap: 6 }}>
-            <div>Giá trị tồn trong kho: <strong>{money(reconciliation.inventoryValue)}</strong></div>
-            <div>Số dư sổ cái (TK 152, 153, 155, 156): <strong>{money(reconciliation.ledgerBalance)}</strong></div>
+            <div>Giá trị tồn trong kho: <span>{money(reconciliation.inventoryValue)}</span></div>
+            <div>Số dư sổ cái (TK 152, 153, 155, 156): <span>{money(reconciliation.ledgerBalance)}</span></div>
             <div style={{ color: reconciliation.difference === 0 ? '#16A34A' : '#D97706' }}>Chênh lệch: {money(reconciliation.difference)}</div>
             <div style={{ fontSize: 12, color: '#64748B' }}>Sổ cái chỉ có hàng mua đã ghi sổ từ chứng từ mua và giá vốn đã ghi sổ từ phiếu xuất; chưa có số dư đầu kỳ, kiểm kê, điều chuyển nên chênh lệch có thể khác 0.</div>
           </div> : <div style={{ color: '#64748B' }}>Chưa tải được số liệu đối chiếu.</div>}
@@ -764,17 +764,17 @@ export const InventoryModule: React.FC = () => {
       </div>}
 
       {isCharts && <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 12 }}>
-        <Card title="Phân bổ giá trị tồn theo kho" style={cardStyle}>{[...warehouseValue.entries()].sort((a, b) => b[1] - a[1]).map(([name, value]) => { const percent = totalInventoryValue ? Math.round(value / totalInventoryValue * 1000) / 10 : 0; return <div key={name} style={{ margin: '10px 0' }}><div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12 }}><strong>{name}</strong><span>{money(value)} ({percent}%)</span></div><Progress percent={percent} strokeColor="#009688" /></div>; })}{!warehouseValue.size && <div>Chưa có tồn kho để phân tích.</div>}</Card>
-        <Card title="Cơ cấu tồn theo danh mục" style={cardStyle}>{[...categoryValue.entries()].sort((a, b) => b[1].value - a[1].value).map(([name, value]) => { const percent = totalInventoryValue ? Math.round(value.value / totalInventoryValue * 1000) / 10 : 0; return <div key={name} style={{ margin: '10px 0' }}><div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12 }}><strong>{name}</strong><span>{value.quantity.toLocaleString('vi-VN')} chiếc · {money(value.value)}</span></div><Progress percent={percent} strokeColor="#2563EB" /></div>; })}{!categoryValue.size && <div>Chưa có danh mục để phân tích.</div>}</Card>
-        <Card title="Luân chuyển hàng 12 tháng" style={cardStyle}><div style={{ fontSize: 11, color: '#64748B', marginBottom: 8 }}>Lượng xuất kho thực ghi nhận; số ngày tồn là ước tính theo tồn hiện tại và tốc độ xuất kỳ này.</div>{[...categoryValue.entries()].map(([name, value]) => { const annualOutflow = outflowByCategory.get(name) || 0; const days = annualOutflow > 0 ? Math.round(value.quantity * 365 / annualOutflow) : null; const turnover = value.quantity > 0 ? annualOutflow / value.quantity : 0; return <div key={name} style={{ display: 'flex', justifyContent: 'space-between', gap: 10, borderBottom: '1px solid #F1F5F9', padding: '8px 0', fontSize: 12 }}><span><strong>{name}</strong><div style={{ color: '#64748B' }}>Xuất 12 tháng: {annualOutflow.toLocaleString('vi-VN')} · {turnover.toFixed(1)} vòng tương đương</div></span><Tag color={days !== null && days <= 30 ? 'success' : 'blue'}>{days === null ? 'Chưa có lịch sử xuất' : `~${days} ngày tồn`}</Tag></div>; })}{!categoryValue.size && <div>Chưa có dữ liệu để tính luân chuyển.</div>}</Card>
+        <Card title="Phân bổ giá trị tồn theo kho" style={cardStyle}>{[...warehouseValue.entries()].sort((a, b) => b[1] - a[1]).map(([name, value]) => { const percent = totalInventoryValue ? Math.round(value / totalInventoryValue * 1000) / 10 : 0; return <div key={name} style={{ margin: '10px 0' }}><div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12 }}><span>{name}</span><span>{money(value)} ({percent}%)</span></div><Progress percent={percent} strokeColor="#009688" /></div>; })}{!warehouseValue.size && <div>Chưa có tồn kho để phân tích.</div>}</Card>
+        <Card title="Cơ cấu tồn theo danh mục" style={cardStyle}>{[...categoryValue.entries()].sort((a, b) => b[1].value - a[1].value).map(([name, value]) => { const percent = totalInventoryValue ? Math.round(value.value / totalInventoryValue * 1000) / 10 : 0; return <div key={name} style={{ margin: '10px 0' }}><div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12 }}><span>{name}</span><span>{value.quantity.toLocaleString('vi-VN')} chiếc · {money(value.value)}</span></div><Progress percent={percent} strokeColor="#2563EB" /></div>; })}{!categoryValue.size && <div>Chưa có danh mục để phân tích.</div>}</Card>
+        <Card title="Luân chuyển hàng 12 tháng" style={cardStyle}><div style={{ fontSize: 11, color: '#64748B', marginBottom: 8 }}>Lượng xuất kho thực ghi nhận; số ngày tồn là ước tính theo tồn hiện tại và tốc độ xuất kỳ này.</div>{[...categoryValue.entries()].map(([name, value]) => { const annualOutflow = outflowByCategory.get(name) || 0; const days = annualOutflow > 0 ? Math.round(value.quantity * 365 / annualOutflow) : null; const turnover = value.quantity > 0 ? annualOutflow / value.quantity : 0; return <div key={name} style={{ display: 'flex', justifyContent: 'space-between', gap: 10, borderBottom: '1px solid #F1F5F9', padding: '8px 0', fontSize: 12 }}><span><div>{name}</div><div style={{ color: '#64748B' }}>Xuất 12 tháng: {annualOutflow.toLocaleString('vi-VN')} · {turnover.toFixed(1)} vòng tương đương</div></span><Tag color={days !== null && days <= 30 ? 'success' : 'blue'}>{days === null ? 'Chưa có lịch sử xuất' : `~${days} ngày tồn`}</Tag></div>; })}{!categoryValue.size && <div>Chưa có dữ liệu để tính luân chuyển.</div>}</Card>
       </div>}
 
       {isReports && <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: 10 }}>
-          <Card style={cardStyle}><div style={{ color: '#64748B', fontSize: 12 }}>Phiếu trong bộ lọc</div><strong style={{ fontSize: 20 }}>{reportTransactions.length}</strong></Card>
-          <Card style={cardStyle}><div style={{ color: '#64748B', fontSize: 12 }}>Lượng nhập</div><strong style={{ fontSize: 20, color: '#059669' }}>{reportTotals.inbound.toLocaleString('vi-VN')}</strong></Card>
-          <Card style={cardStyle}><div style={{ color: '#64748B', fontSize: 12 }}>Lượng xuất / giao</div><strong style={{ fontSize: 20, color: '#2563EB' }}>{reportTotals.outbound.toLocaleString('vi-VN')}</strong></Card>
-          <Card style={cardStyle}><div style={{ color: '#64748B', fontSize: 12 }}>Điều chuyển / kiểm kê</div><strong style={{ fontSize: 20 }}>{reportTotals.transfers} / {reportTotals.counts}</strong></Card>
+          <Card style={cardStyle}><div style={{ color: '#64748B', fontSize: 12 }}>Phiếu trong bộ lọc</div><div style={{ fontSize: 20 }}>{reportTransactions.length}</div></Card>
+          <Card style={cardStyle}><div style={{ color: '#64748B', fontSize: 12 }}>Lượng nhập</div><div style={{ fontSize: 20, color: '#059669' }}>{reportTotals.inbound.toLocaleString('vi-VN')}</div></Card>
+          <Card style={cardStyle}><div style={{ color: '#64748B', fontSize: 12 }}>Lượng xuất / giao</div><div style={{ fontSize: 20, color: '#2563EB' }}>{reportTotals.outbound.toLocaleString('vi-VN')}</div></Card>
+          <Card style={cardStyle}><div style={{ color: '#64748B', fontSize: 12 }}>Điều chuyển / kiểm kê</div><div style={{ fontSize: 20 }}>{reportTotals.transfers} / {reportTotals.counts}</div></Card>
         </div>
         <Card title="Bộ lọc và sổ giao dịch" style={cardStyle}>
           <div style={{ ...gridStyle, marginBottom: 12 }}>
@@ -788,7 +788,7 @@ export const InventoryModule: React.FC = () => {
         </Card>
       </div>}
 
-      {isCategories && <Card title="Nhóm danh mục đang sử dụng" style={cardStyle}><div style={{ marginBottom: 10, fontSize: 12, color: '#64748B' }}>Nhóm hàng được chỉnh sửa tại thông tin từng mặt hàng; các tên dưới đây lấy từ mặt hàng thật và cấu hình kho.</div><KTable viewKeyPrefix="legacy-inventory-categories" dataSource={[...new Set([...settings.categoryNames, ...data.map((item) => item.category).filter(Boolean)])].map((category) => ({ key: category, category, count: data.filter((item) => item.category === category).length, quantity: data.filter((item) => item.category === category).reduce((sum, item) => sum + Number(item.stockQty || 0), 0), value: data.filter((item) => item.category === category).reduce((sum, item) => sum + Number(item.stockQty || 0) * Number(item.unitPrice || 0), 0) }))} rowKey="key" columns={[{ title: 'Tên nhóm hàng', dataIndex: 'category', key: 'category', render: (value: string) => <strong>{value}</strong> }, { title: 'Mặt hàng', dataIndex: 'count', key: 'count' }, { title: 'Tồn', dataIndex: 'quantity', key: 'quantity' }, { title: 'Giá trị tồn', dataIndex: 'value', key: 'value', render: (value: number) => money(value) }]} /></Card>}
+      {isCategories && <Card title="Nhóm danh mục đang sử dụng" style={cardStyle}><div style={{ marginBottom: 10, fontSize: 12, color: '#64748B' }}>Nhóm hàng được chỉnh sửa tại thông tin từng mặt hàng; các tên dưới đây lấy từ mặt hàng thật và cấu hình kho.</div><KTable viewKeyPrefix="legacy-inventory-categories" dataSource={[...new Set([...settings.categoryNames, ...data.map((item) => item.category).filter(Boolean)])].map((category) => ({ key: category, category, count: data.filter((item) => item.category === category).length, quantity: data.filter((item) => item.category === category).reduce((sum, item) => sum + Number(item.stockQty || 0), 0), value: data.filter((item) => item.category === category).reduce((sum, item) => sum + Number(item.stockQty || 0) * Number(item.unitPrice || 0), 0) }))} rowKey="key" columns={[{ title: 'Tên nhóm hàng', dataIndex: 'category', key: 'category', render: (value: string) => <span>{value}</span> }, { title: 'Mặt hàng', dataIndex: 'count', key: 'count' }, { title: 'Tồn', dataIndex: 'quantity', key: 'quantity' }, { title: 'Giá trị tồn', dataIndex: 'value', key: 'value', render: (value: number) => money(value) }]} /></Card>}
 
       {isSettings && <Card title="Thiết lập vận hành kho" style={cardStyle}><form onSubmit={saveSettings}>
         <div style={gridStyle}>
@@ -855,7 +855,7 @@ export const InventoryModule: React.FC = () => {
             {isImport && <Field label="Nhà cung cấp / tham chiếu"><input style={fieldStyle} value={transactionDraft.reason} onChange={(event) => updateTransaction('reason', event.target.value)} /></Field>}
             {isTransfer && <Field label="Lý do điều chuyển"><input style={fieldStyle} value={transactionDraft.reason} onChange={(event) => updateTransaction('reason', event.target.value)} /></Field>}
           </div>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}><strong>Dòng hàng</strong><Button size="small" icon={<PlusOutlined />} onClick={() => setDraftLines((current) => [...current, newLine(data[0]?.key || '', settings.warehouseNames[0] || 'Kho chính')])}>Thêm dòng</Button></div>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}><span>Dòng hàng</span><Button icon={<PlusOutlined />} onClick={() => setDraftLines((current) => [...current, newLine(data[0]?.key || '', settings.warehouseNames[0] || 'Kho chính')])}>Thêm dòng</Button></div>
           {draftLines.map((line, index) => {
             const product = data.find((item) => item.key === line.productKey);
             const assemblyOutput = isAssembly && (transactionDraft.type === 'Lắp ráp' ? line.direction === 'Thành phẩm' : line.direction === 'Thành phần');
@@ -870,7 +870,7 @@ export const InventoryModule: React.FC = () => {
               {product?.lotManaged && <Field label="Số lô"><input required={isImport || isAudit || assemblyOutput} style={fieldStyle} value={line.lotCode} onChange={(event) => updateLine(index, 'lotCode', event.target.value)} /></Field>}
               {product?.lotManaged && requiresExpiry && <Field label="Hạn sử dụng khi tăng tồn"><input required type="date" style={fieldStyle} value={line.expiryDate} onChange={(event) => updateLine(index, 'expiryDate', event.target.value)} /></Field>}
               {isAssembly && <Field label="Kho"><select style={fieldStyle} value={line.warehouse} onChange={(event) => updateLine(index, 'warehouse', event.target.value)}>{warehouseValues.map((warehouse) => <option key={warehouse}>{warehouse}</option>)}</select></Field>}
-            </div><div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 8, color: '#64748B', fontSize: 11 }}><span>{product ? `Tồn hiện tại: ${product.stockQty} ${product.unit} · ${product.warehouse}` : 'Chọn mặt hàng để xem tồn'}</span>{draftLines.length > 1 && <Button size="small" danger onClick={() => setDraftLines((current) => current.filter((_, row) => row !== index))}>Bỏ dòng</Button>}</div></div>;
+            </div><div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 8, color: '#64748B', fontSize: 11 }}><span>{product ? `Tồn hiện tại: ${product.stockQty} ${product.unit} · ${product.warehouse}` : 'Chọn mặt hàng để xem tồn'}</span>{draftLines.length > 1 && <Button danger onClick={() => setDraftLines((current) => current.filter((_, row) => row !== index))}>Bỏ dòng</Button>}</div></div>;
           })}
           {isDelivery && <Field label="Ghi chú giao hàng"><textarea style={{ ...fieldStyle, minHeight: 60 }} value={transactionDraft.notes} onChange={(event) => updateTransaction('notes', event.target.value)} /></Field>}
           {isAssembly && <div style={{ color: '#64748B', fontSize: 12 }}>Chi phí thành phẩm được tính từ giá vốn thực tế của các dòng thành phần đã xuất.</div>}
@@ -905,7 +905,7 @@ export const InventoryModule: React.FC = () => {
               const returned = shipmentLineReturnedQty(returnShipment, index);
               const remaining = shipmentLineRemainingQty(returnShipment, index);
               return <div key={`${line.itemKey}-${index}`} style={{ display: 'grid', gridTemplateColumns: 'minmax(180px, 1fr) minmax(180px, 260px)', gap: 12, alignItems: 'center', padding: 10, border: '1px solid #E2E8F0', borderRadius: 8 }}>
-                <div><strong>{line.sku} · {line.name}</strong><div style={{ marginTop: 4, color: '#64748B', fontSize: 12 }}>Đã giao {line.quantity} {line.unit} · Đã nhận {returned} · Còn có thể nhận {remaining} · Kho {line.warehouse || returnShipment.sourceWarehouse}</div></div>
+                <div><div>{line.sku} · {line.name}</div><div style={{ marginTop: 4, color: '#64748B', fontSize: 12 }}>Đã giao {line.quantity} {line.unit} · Đã nhận {returned} · Còn có thể nhận {remaining} · Kho {line.warehouse || returnShipment.sourceWarehouse}</div></div>
                 <Field label={`SL nhận lại dùng được (tối đa ${remaining})`}><input type="number" min={0} max={remaining} step="0.001" disabled={remaining <= 0} style={fieldStyle} value={returnQuantities[index] ?? '0'} onChange={(event) => setReturnQuantities((current) => ({ ...current, [index]: event.target.value }))} /></Field>
               </div>;
             })}

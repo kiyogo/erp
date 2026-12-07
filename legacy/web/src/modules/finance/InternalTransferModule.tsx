@@ -157,11 +157,11 @@ export const InternalTransferModule: React.FC = () => {
 
   const columns = [
     {
-      title: 'Mã lệnh & Thời gian',
+      title: 'Mã lệnh và thời gian',
       key: 'transferCode',
       render: (_: any, record: EnterpriseInternalTransferRecord) => (
         <div>
-          <div style={{ fontWeight: 700, color: '#009688', fontSize: 13.5, display: 'flex', alignItems: 'center', gap: 6 }}>
+          <div style={{ color: '#009688', fontSize: 13.5, display: 'flex', alignItems: 'center', gap: 6 }}>
             <SwapOutlined /> {record.transferCode}
           </div>
           <div style={{ fontSize: 11.5, color: '#64748B', marginTop: 2 }}>
@@ -171,29 +171,29 @@ export const InternalTransferModule: React.FC = () => {
       ),
     },
     {
-      title: 'Tài khoản nguồn ➔ Tài khoản đích',
+      title: 'Tài khoản nguồn đến tài khoản đích',
       key: 'accounts',
       render: (_: any, record: EnterpriseInternalTransferRecord) => (
         <div>
-          <div style={{ fontWeight: 600, color: '#DC2626', display: 'flex', alignItems: 'center', gap: 6, fontSize: 12.5 }}>
+          <div style={{ color: '#DC2626', display: 'flex', alignItems: 'center', gap: 6, fontSize: 12.5 }}>
             <BankOutlined /> {record.sourceAccount}
           </div>
-          <div style={{ fontWeight: 600, color: '#16A34A', display: 'flex', alignItems: 'center', gap: 6, fontSize: 12.5, marginTop: 4 }}>
+          <div style={{ color: '#16A34A', display: 'flex', alignItems: 'center', gap: 6, fontSize: 12.5, marginTop: 4 }}>
             <ArrowRightOutlined style={{ color: '#64748B', fontSize: 11 }} /> {record.destinationAccount}
           </div>
         </div>
       ),
     },
     {
-      title: 'Số tiền chuyển (VNĐ)',
+      title: 'Số tiền chuyển',
       dataIndex: 'amount',
       key: 'amount',
       width: 180,
       render: (v: number, record: EnterpriseInternalTransferRecord) => (
         <div>
-          <strong style={{ fontWeight: 800, color: '#0F172A', fontSize: 14 }}>
+          <span style={{ color: '#0F172A', fontSize: 14 }}>
             {v.toLocaleString('vi-VN')} ₫
-          </strong>
+          </span>
           {record.fee > 0 && <div style={{ fontSize: 11, color: '#64748B' }}>Phí: {record.fee.toLocaleString()} ₫</div>}
         </div>
       ),
@@ -224,7 +224,6 @@ export const InternalTransferModule: React.FC = () => {
       width: 110,
       render: (_: any, record: EnterpriseInternalTransferRecord) => (
         <Button
-          size="small"
           icon={<EyeOutlined />}
           onClick={() => {
             setSelectedTransfer(record);
@@ -242,32 +241,32 @@ export const InternalTransferModule: React.FC = () => {
       {/* 4 KPI Metric Cards Top Header */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 14, marginBottom: 16 }}>
         <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Tổng luân chuyển vốn đã ghi sổ</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#009688', marginTop: 4 }}>
+          <div style={{ fontSize: 12.5, color: '#64748B' }}>Tổng luân chuyển vốn đã ghi sổ</div>
+          <div style={{ fontSize: 24, color: '#009688', marginTop: 4 }}>
             {totalTransferred.toLocaleString('vi-VN')} ₫
           </div>
-          <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>Cân đối thanh khoản giữa các quỹ &amp; ngân hàng</div>
+          <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>Cân đối thanh khoản giữa các quỹ và ngân hàng</div>
         </div>
 
         <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Số lệnh chuyển tiền hoàn tất</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#16A34A', marginTop: 4 }}>
+          <div style={{ fontSize: 12.5, color: '#64748B' }}>Số lệnh chuyển tiền hoàn tất</div>
+          <div style={{ fontSize: 24, color: '#16A34A', marginTop: 4 }}>
             {data.filter((d) => d.ledgerRecorded && d.status === 'Thành công').length} Lệnh giao dịch
           </div>
           <div style={{ fontSize: 11.5, color: '#16A34A', marginTop: 2 }}>Có chứng từ thu và chi liên kết trong sổ quỹ</div>
         </div>
 
         <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Lệnh đang điều chuyển</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: pendingCount > 0 ? '#D97706' : '#64748B', marginTop: 4 }}>
+          <div style={{ fontSize: 12.5, color: '#64748B' }}>Lệnh đang điều chuyển</div>
+          <div style={{ fontSize: 24, color: pendingCount > 0 ? '#D97706' : '#64748B', marginTop: 4 }}>
             {pendingCount} Giao dịch
           </div>
           <div style={{ fontSize: 11.5, color: '#D97706', marginTop: 2 }}>Lệnh cũ cần đối chiếu chứng từ thực tế</div>
         </div>
 
         <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Chi phí phí chuyển tiền phát sinh</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#2563EB', marginTop: 4 }}>
+          <div style={{ fontSize: 12.5, color: '#64748B' }}>Chi phí chuyển tiền phát sinh</div>
+          <div style={{ fontSize: 24, color: '#2563EB', marginTop: 4 }}>
             {totalFees.toLocaleString('vi-VN')} ₫
           </div>
           <div style={{ fontSize: 11.5, color: '#2563EB', marginTop: 2 }}>Phí thực tế do người lập ghi nhận</div>
@@ -284,13 +283,11 @@ export const InternalTransferModule: React.FC = () => {
           ].map((tab) => (
             <Button
               key={tab.key}
-              size="small"
               onClick={() => setStatusFilter(tab.key)}
               style={{
                 backgroundColor: statusFilter === tab.key ? '#E0F2F1' : '#FFFFFF',
                 borderColor: statusFilter === tab.key ? '#009688' : '#CBD5E1',
                 color: statusFilter === tab.key ? '#00796B' : '#475569',
-                fontWeight: statusFilter === tab.key ? 700 : 500,
               }}
             >
               {tab.label}
@@ -309,7 +306,7 @@ export const InternalTransferModule: React.FC = () => {
           />
 
           <Button icon={<DownloadOutlined />} onClick={() => downloadFile('So_dieu_chuyen_noi_bo.xlsx', generateValidXlsxBlob([
-            ['Mã lệnh', 'Ngày', 'Tài khoản nguồn', 'Tài khoản đích', 'Số tiền (VNĐ)', 'Phí thực tế (VNĐ)', 'Nội dung', 'Người lập', 'Trạng thái'],
+            ['Mã lệnh', 'Ngày', 'Tài khoản nguồn', 'Tài khoản đích', 'Số tiền', 'Phí thực tế', 'Nội dung', 'Người lập', 'Trạng thái'],
             ...filteredData.map(item => [item.transferCode, item.transferDate, item.sourceAccount, item.destinationAccount, item.amount, item.fee || 0, item.purpose, item.executor || '', item.status === 'Đã hủy' ? 'Đã hủy' : item.ledgerRecorded ? 'Đã ghi sổ nội bộ' : 'Chưa đối chiếu sổ quỹ']),
           ]))}>
             Xuất Sao Kê
@@ -345,7 +342,7 @@ export const InternalTransferModule: React.FC = () => {
 
       {/* MODAL: Lập Lệnh Chuyển Tiền Nội Bộ */}
       <Modal
-        title="Lập Lệnh Chuyển Tiền &amp; Điều Phối Vốn Nội Bộ"
+        title="Lập lệnh chuyển tiền và điều phối vốn nội bộ"
         open={modalOpen}
         onCancel={() => setModalOpen(false)}
         footer={null}
@@ -367,8 +364,8 @@ export const InternalTransferModule: React.FC = () => {
           </div>
 
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-            <Form.Item name="amount" label="Số tiền điều chuyển (VNĐ)" rules={[{ required: true }]}>
-              <Input type="number" min={1} step={1} />
+            <Form.Item name="amount" label="Số tiền điều chuyển" rules={[{ required: true }]}>
+              <Input type="number" min={1} step={1} placeholder="Số tiền VNĐ" />
             </Form.Item>
             <Form.Item name="transferMethod" label="Phương thức chuyển tiền" rules={[{ required: true }]}>
               <Select
@@ -382,8 +379,8 @@ export const InternalTransferModule: React.FC = () => {
             </Form.Item>
           </div>
 
-          <Form.Item name="fee" label="Phí giao dịch thực tế (VNĐ)">
-            <Input type="number" min={0} step={1} />
+          <Form.Item name="fee" label="Phí giao dịch thực tế">
+            <Input type="number" min={0} step={1} placeholder="Số tiền VNĐ" />
           </Form.Item>
 
           <Form.Item name="purpose" label="Mục đích điều chuyển vốn chi tiết" rules={[{ required: true }]}>
@@ -405,18 +402,18 @@ export const InternalTransferModule: React.FC = () => {
 
       {/* DRAWER: Chi Tiết Lệnh Chuyển & Định Khoản Nợ/Có */}
       <Drawer
-        title="Lệnh Điều Chuyển Vốn Nội Bộ &amp; Hạch Toán"
+        title="Lệnh điều chuyển vốn nội bộ và hạch toán"
         open={drawerOpen}
         onClose={() => setDrawerOpen(false)}
         width={580}
       >
         {selectedTransfer && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-            <div style={{ background: '#F8FAFC', padding: 16, borderRadius: 8, border: '1px solid #E2E8F0' }}>
+            <div style={{ paddingBottom: 8 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <div>
-                  <div style={{ fontSize: 13, color: '#009688', fontWeight: 800 }}>MÃ LỆNH: {selectedTransfer.transferCode}</div>
-                  <div style={{ fontSize: 18, fontWeight: 800, color: '#0F172A', marginTop: 4 }}>
+                  <div style={{ fontSize: 13, color: '#009688' }}>MÃ LỆNH: {selectedTransfer.transferCode}</div>
+                  <div style={{ fontSize: 18, color: '#0F172A', marginTop: 4 }}>
                     {selectedTransfer.amount.toLocaleString('vi-VN')} ₫
                   </div>
                 </div>
@@ -431,17 +428,17 @@ export const InternalTransferModule: React.FC = () => {
 
             {/* Account Flow */}
             <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 14 }}>
-              <div style={{ fontSize: 13, fontWeight: 700, color: '#0F172A', marginBottom: 10 }}>
-                Tuyến Điều Phối Dòng Tiền:
+              <div style={{ fontSize: 13, color: '#0F172A', marginBottom: 10 }}>
+                Tuyến điều phối dòng tiền:
               </div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8, fontSize: 12.5 }}>
                 <div style={{ background: '#FEF2F2', padding: '10px 12px', borderRadius: 6, border: '1px solid #FECACA' }}>
-                  <div style={{ fontSize: 11, color: '#991B1B', fontWeight: 700 }}>TÀI KHOẢN NGUỒN:</div>
-                  <strong style={{ color: '#DC2626' }}>{selectedTransfer.sourceAccount}</strong>
+                  <div style={{ fontSize: 11, color: '#991B1B' }}>TÀI KHOẢN NGUỒN:</div>
+                  <div style={{ color: '#DC2626' }}>{selectedTransfer.sourceAccount}</div>
                 </div>
                 <div style={{ background: '#F0FDF4', padding: '10px 12px', borderRadius: 6, border: '1px solid #BBF7D0' }}>
-                  <div style={{ fontSize: 11, color: '#166534', fontWeight: 700 }}>TÀI KHOẢN ĐÍCH:</div>
-                  <strong style={{ color: '#16A34A' }}>{selectedTransfer.destinationAccount}</strong>
+                  <div style={{ fontSize: 11, color: '#166534' }}>TÀI KHOẢN ĐÍCH:</div>
+                  <div style={{ color: '#16A34A' }}>{selectedTransfer.destinationAccount}</div>
                 </div>
                 <div style={{ marginTop: 6, color: '#475569' }}>
                   Lý do: <em>"{selectedTransfer.purpose}"</em>
@@ -451,27 +448,27 @@ export const InternalTransferModule: React.FC = () => {
 
             {/* Accounting Debit / Credit */}
             <div style={{ border: '1px solid #BFDBFE', borderRadius: 8, padding: 14, background: '#EFF6FF' }}>
-              <div style={{ fontSize: 13, fontWeight: 700, color: '#1D4ED8', marginBottom: 6, display: 'flex', alignItems: 'center', gap: 6 }}>
+              <div style={{ fontSize: 13, color: '#1D4ED8', marginBottom: 6, display: 'flex', alignItems: 'center', gap: 6 }}>
                 <AuditOutlined /> Đối ứng sổ quỹ nội bộ:
               </div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 12.5 }}>
-                <div><strong>Thu vào tài khoản đích</strong>: {selectedTransfer.amount.toLocaleString('vi-VN')} ₫</div>
-                <div><strong>Chi từ tài khoản nguồn</strong>: {selectedTransfer.amount.toLocaleString('vi-VN')} ₫</div>
-                {selectedTransfer.fee > 0 && <div><strong>Chi phí thực tế từ nguồn</strong>: {selectedTransfer.fee.toLocaleString()} ₫</div>}
+                <div>Thu vào tài khoản đích: {selectedTransfer.amount.toLocaleString('vi-VN')} ₫</div>
+                <div>Chi từ tài khoản nguồn: {selectedTransfer.amount.toLocaleString('vi-VN')} ₫</div>
+                {selectedTransfer.fee > 0 && <div>Chi phí thực tế từ nguồn: {selectedTransfer.fee.toLocaleString()} ₫</div>}
                 <div>{selectedTransfer.ledgerRecorded ? 'Chứng từ liên kết đã lưu trong sổ quỹ.' : 'Lệnh cũ chưa có chứng từ liên kết để đối chiếu.'}</div>
               </div>
             </div>
 
             {/* Signatures */}
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, textAlign: 'center', fontSize: 12, padding: 12, background: '#F8FAFC', borderRadius: 8, border: '1px solid #E2E8F0' }}>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, textAlign: 'center', fontSize: 12, padding: 12, borderRadius: 8, border: '1px solid #E2E8F0' }}>
               <div>
-                <strong>Người Lập Biểu</strong>
-                <div style={{ color: '#16A34A', fontWeight: 600, marginTop: 12 }}>Đã lập lệnh</div>
+                <div>Người lập biểu</div>
+                <div style={{ color: '#16A34A', marginTop: 12 }}>Đã lập lệnh</div>
                 <div style={{ color: '#64748B', marginTop: 2 }}>{selectedTransfer.executor}</div>
               </div>
               <div>
-                <strong>Xác nhận ngân hàng / phê duyệt</strong>
-                <div style={{ color: '#64748B', fontWeight: 600, marginTop: 12 }}>Cần đối chiếu chứng từ thực tế</div>
+                <div>Xác nhận ngân hàng / phê duyệt</div>
+                <div style={{ color: '#64748B', marginTop: 12 }}>Cần đối chiếu chứng từ thực tế</div>
                 <div style={{ color: '#64748B', marginTop: 2 }}>{selectedTransfer.ledgerRecorded ? 'Người ghi sổ được xác thực từ phiên đăng nhập.' : 'Thông tin người lập lệnh cũ chưa được xác minh.'}</div>
               </div>
             </div>

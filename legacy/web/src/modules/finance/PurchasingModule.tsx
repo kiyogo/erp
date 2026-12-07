@@ -62,6 +62,7 @@ const PurchasingDocumentsModule: React.FC = () => {
     setLoading(true);
     try {
       const response = await financeDocumentsApi.getAll({ documentType: 'purchase' });
+      if (!Array.isArray(response.data?.data)) throw new Error('Dữ liệu mua hàng không hợp lệ.');
       setData(response.data.data);
     } catch (error: any) {
       setData([]);
@@ -150,7 +151,7 @@ const PurchasingDocumentsModule: React.FC = () => {
       dataIndex: 'code',
       key: 'code',
       render: (code: string, record: FinanceDocument) => (
-        <span style={{ fontWeight: 700, color: '#009688', display: 'flex', alignItems: 'center', gap: 6 }}>
+        <span style={{ color: '#009688', display: 'flex', alignItems: 'center', gap: 6 }}>
           {record.subtype === 'Hóa đơn đầu vào' ? <SafetyCertificateOutlined /> : <ShoppingOutlined />} {code}
         </span>
       ),
@@ -160,7 +161,7 @@ const PurchasingDocumentsModule: React.FC = () => {
       key: 'partnerName',
       render: (_: any, record: FinanceDocument) => (
         <div>
-          <div style={{ fontWeight: 700, color: '#0F172A' }}>{record.partnerName}</div>
+          <div style={{ color: '#0F172A' }}>{record.partnerName}</div>
           <div style={{ fontSize: 12, color: '#64748B' }}>{record.description || 'Không có diễn giải'}</div>
           <DocumentLinesLink document={record} onOpen={setLinesTarget} />
           {record.terms?.contractNo && <div style={{ fontSize: 12, color: '#64748B' }}>Hợp đồng {record.terms.contractNo}</div>}
@@ -171,9 +172,9 @@ const PurchasingDocumentsModule: React.FC = () => {
     { title: 'Phân loại', dataIndex: 'subtype', key: 'subtype', render: (value: string) => <Tag color={value === 'Hợp đồng mua' ? 'processing' : 'purple'}>{value}</Tag> },
     { title: 'Ngày', dataIndex: 'documentDate', key: 'documentDate', width: 120 },
     { title: 'Thuế GTGT', dataIndex: 'vatAmount', key: 'vatAmount', width: 140, render: (value: number, record: FinanceDocument) => <span>{formatMoney(value)} ({record.vatRate}%)</span> },
-    { title: 'Tổng tiền', dataIndex: 'amount', key: 'amount', width: 150, render: (value: number) => <strong>{formatMoney(value)}</strong> },
-    { title: 'Đã trả', dataIndex: 'paidAmount', key: 'paidAmount', width: 150, render: (value: number) => <span style={{ color: '#16A34A', fontWeight: 700 }}>{formatMoney(value)}</span> },
-    { title: 'Còn phải trả', dataIndex: 'remainingAmount', key: 'remainingAmount', width: 150, render: (value: number) => <strong style={{ color: value > 0 ? '#DC2626' : '#16A34A' }}>{formatMoney(value)}</strong> },
+    { title: 'Tổng tiền', dataIndex: 'amount', key: 'amount', width: 150, render: (value: number) => <span>{formatMoney(value)}</span> },
+    { title: 'Đã trả', dataIndex: 'paidAmount', key: 'paidAmount', width: 150, render: (value: number) => <span style={{ color: '#16A34A' }}>{formatMoney(value)}</span> },
+    { title: 'Còn phải trả', dataIndex: 'remainingAmount', key: 'remainingAmount', width: 150, render: (value: number) => <span style={{ color: value > 0 ? '#DC2626' : '#16A34A' }}>{formatMoney(value)}</span> },
     { title: 'Trạng thái', dataIndex: 'status', key: 'status', width: 140, render: (value: string) => <Tag color={value === 'Đã hủy' ? 'error' : value === 'Đã nhận hàng' ? 'success' : 'warning'}>{value}</Tag> },
     documentPaymentColumn((record) => setPayTarget(record)),
     ledgerPostingColumn('documents', ledgerPosted, (key, title) => setLedgerTarget({ kind: 'documents', key, title }), (record) => record.code),
@@ -184,15 +185,15 @@ const PurchasingDocumentsModule: React.FC = () => {
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 14, marginBottom: 16 }}>
         <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 16 }}>
           <div style={{ fontSize: 12.5, color: '#64748B' }}>Tổng mua hàng đã ghi nhận</div>
-          <div style={{ fontSize: 22, fontWeight: 800, color: '#0F172A', marginTop: 4 }}>{formatMoney(totalSpend)}</div>
+          <div style={{ fontSize: 22, color: '#0F172A', marginTop: 4 }}>{formatMoney(totalSpend)}</div>
         </div>
         <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 16 }}>
           <div style={{ fontSize: 12.5, color: '#64748B' }}>Đã thanh toán NCC</div>
-          <div style={{ fontSize: 22, fontWeight: 800, color: '#16A34A', marginTop: 4 }}>{formatMoney(totalPaid)}</div>
+          <div style={{ fontSize: 22, color: '#16A34A', marginTop: 4 }}>{formatMoney(totalPaid)}</div>
         </div>
         <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 16 }}>
           <div style={{ fontSize: 12.5, color: '#64748B' }}>Còn phải trả</div>
-          <div style={{ fontSize: 22, fontWeight: 800, color: '#DC2626', marginTop: 4 }}>{formatMoney(totalPayable)}</div>
+          <div style={{ fontSize: 22, color: '#DC2626', marginTop: 4 }}>{formatMoney(totalPayable)}</div>
         </div>
       </div>
 
@@ -204,8 +205,8 @@ const PurchasingDocumentsModule: React.FC = () => {
             return (
               <div key={item.name} style={{ marginBottom: 12 }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, marginBottom: 4, fontSize: 13 }}>
-                  <strong>{item.name}</strong>
-                  <span style={{ color: '#009688', fontWeight: 700 }}>{formatMoney(item.amount)} ({percent}%)</span>
+                  <span>{item.name}</span>
+                  <span style={{ color: '#009688' }}>{formatMoney(item.amount)} ({percent}%)</span>
                 </div>
                 <Progress percent={percent} strokeColor="#009688" showInfo={false} />
               </div>
@@ -290,7 +291,7 @@ const PurchasingDocumentsModule: React.FC = () => {
             if (next.length) { setSubTotal(linesNet(next)); form.setFieldsValue({ subTotal: linesNet(next) }); }
           }} />
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-            <Form.Item name="subTotal" label={lines.length ? 'Tiền hàng chưa thuế (tổng các dòng hàng)' : 'Tiền hàng chưa thuế'} rules={[{ required: true }]}>
+            <Form.Item name="subTotal" label={lines.length ? 'Tiền hàng chưa thuế theo các dòng hàng' : 'Tiền hàng chưa thuế'} rules={[{ required: true }]}>
               <Input type="number" min={1} disabled={lines.length > 0} onChange={(event: React.ChangeEvent<HTMLInputElement>) => setSubTotal(Number(event.target.value) || 0)} />
             </Form.Item>
             <Form.Item name="vatRate" label="Thuế suất GTGT" rules={[{ required: true }]}>
@@ -298,7 +299,7 @@ const PurchasingDocumentsModule: React.FC = () => {
             </Form.Item>
           </div>
           <div style={{ marginBottom: 14, color: '#64748B' }}>
-            Thuế GTGT {formatMoney(vatAmount)}, tổng thanh toán <strong style={{ color: '#0F172A' }}>{formatMoney(subTotal + vatAmount)}</strong>
+            Thuế GTGT {formatMoney(vatAmount)}, tổng thanh toán <span style={{ color: '#0F172A' }}>{formatMoney(subTotal + vatAmount)}</span>
           </div>
           <Form.Item name="status" label="Trạng thái" initialValue="Chờ xử lý">
             <Select options={purchaseStatusOptions} />

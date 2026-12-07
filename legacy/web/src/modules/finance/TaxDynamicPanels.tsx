@@ -22,7 +22,9 @@ import {
   message,
 } from '../../custom-ui';
 import {
+  systemApi,
   taxHubApi,
+  type CompanyProfile,
   type TaxHubBankTx,
   type TaxHubEvent,
   type TaxHubPolicy,
@@ -38,6 +40,8 @@ const monthStartIso = () => `${todayIso().slice(0, 8)}01`;
 const RECONCILE_TAG: Record<string, { color: string; label: string }> = {
   matched: { color: 'success', label: 'Khớp NH' },
   unmatched: { color: 'warning', label: 'Chờ khớp' },
+  needs_manual_review: { color: 'warning', label: 'Cần rà soát tay' },
+  ignored: { color: 'default', label: 'Bỏ qua đối soát' },
   amount_mismatch: { color: 'error', label: 'Lệch tiền' },
   intermediary_receivable: { color: 'blue', label: 'Trung gian thu hộ' },
   non_bank_channel: { color: 'blue', label: 'Trung gian thu hộ' },
@@ -81,6 +85,7 @@ const INVOICE_TIMING_SELECT = [
 export const TaxPolicyEditorPanel: React.FC = () => {
   const [section, setSection] = useState<'cit' | 'vat' | 'services' | 'invoice' | 'marketplace' | 'pit'>('cit');
   const [policy, setPolicy] = useState<TaxHubPolicy | null>(null);
+  const [companyProfile, setCompanyProfile] = useState<CompanyProfile | null>(null);
   const [versions, setVersions] = useState<Array<{ version: number; updatedAt: string; updatedBy: string; note: string }>>([]);
   const [note, setNote] = useState('');
   const [saving, setSaving] = useState(false);
@@ -97,9 +102,13 @@ export const TaxPolicyEditorPanel: React.FC = () => {
 
   const load = async () => {
     try {
-      const { data } = await taxHubApi.getPolicy();
-      setPolicy(data.policy);
-      setVersions(data.versions || []);
+      const [polRes, profileRes] = await Promise.all([
+        taxHubApi.getPolicy(),
+        systemApi.getCompanyProfile().catch(() => ({ data: { profile: null } })),
+      ]);
+      setPolicy(polRes.data.policy);
+      setVersions(polRes.data.versions || []);
+      setCompanyProfile(profileRes.data?.profile || null);
     } catch {
       // ignore if user lacks admin role
     }
@@ -173,6 +182,8 @@ export const TaxPolicyEditorPanel: React.FC = () => {
                   setPolicy(data.policy);
                   void load();
                   message.success(`Đã khôi phục v${ver}.`);
+                }).catch((err: any) => {
+                  message.error(err?.response?.data?.message || 'Không khôi phục được phiên bản.');
                 });
               }}
             />
@@ -185,19 +196,58 @@ export const TaxPolicyEditorPanel: React.FC = () => {
 
       {section === 'cit' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-          <div style={{ display: 'flex', gap: 16, alignItems: 'center', flexWrap: 'wrap', fontSize: 13 }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              <span>Miễn TNDN DN nhỏ và vừa</span>
-              <Switch checked={policy.cit.smeExemption.enabled} onChange={(v) => patchPolicy((d) => { d.cit.smeExemption.enabled = v; return d; })} />
+          <div style={{ fontSize: 12.5, color: '#475569', display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'center' }}>
+            <span>Pháp nhân từ Hồ sơ doanh nghiệp:</span>
+            <Tag color="default">{companyProfile?.companyName || policy.companyTaxProfile.companyName || 'Chưa khai báo tên doanh nghiệp'}</Tag>
+            <span>MST: {companyProfile?.taxCode || policy.companyTaxProfile.taxCode || 'Chưa khai báo'}</span>
+            <span>Ngày ĐKKD: {companyProfile?.registrationDate || policy.companyTaxProfile.registrationDate || 'Chưa khai báo'}</span>
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: 12, alignItems: 'end', fontSize: 13 }}>
+            <div>
+              <div style={{ fontSize: 12, color: '#64748B', marginBottom: 4 }}>Doanh thu năm trước làm căn cứ bậc TNDN</div>
+              <Input
+                type="number"
+                min={0}
+                placeholder="VNĐ, để trống để tự tổng hợp hoặc áp 20%"
+                value={policy.companyTaxProfile.previousYearRevenue ?? ''}
+                onChange={(e: any) => patchPolicy((d) => {
+                  const raw = String(e.target.value ?? '').trim();
+                  d.companyTaxProfile.previousYearRevenue = raw === '' ? null : Math.max(0, Number(raw) || 0);
+                  return d;
+                })}
+              />
             </div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-              <span>Số năm</span>
-              <Input type="number" min={0} max={10} value={policy.cit.smeExemption.exemptYears} style={{ width: 70 }} onChange={(e: any) => patchPolicy((d) => { d.cit.smeExemption.exemptYears = Number(e.target.value) || 0; return d; })} />
+            <div>
+              <div style={{ fontSize: 12, color: '#64748B', marginBottom: 4 }}>Ngày ĐKKD lần đầu hưởng ưu đãi</div>
+              <Input
+                type="date"
+                value={policy.cit.smeExemption.firstRegistrationDate || companyProfile?.registrationDate || policy.companyTaxProfile.registrationDate || ''}
+                onChange={(e: any) => patchPolicy((d) => { d.cit.smeExemption.firstRegistrationDate = e.target.value; return d; })}
+              />
             </div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-              <span>Ngày ĐKKD lần đầu</span>
-              <Input type="date" value={policy.cit.smeExemption.firstRegistrationDate || policy.companyTaxProfile.registrationDate || ''} style={{ width: 150 }} onChange={(e: any) => patchPolicy((d) => { d.cit.smeExemption.firstRegistrationDate = e.target.value; return d; })} />
+            <div>
+              <div style={{ fontSize: 12, color: '#64748B', marginBottom: 4 }}>Số năm miễn TNDN</div>
+              <Input
+                type="number"
+                min={0}
+                max={10}
+                value={policy.cit.smeExemption.exemptYears}
+                onChange={(e: any) => patchPolicy((d) => { d.cit.smeExemption.exemptYears = Number(e.target.value) || 0; return d; })}
+              />
             </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <span>Miễn TNDN DN nhỏ và vừa</span>
+                <Switch checked={policy.cit.smeExemption.enabled} onChange={(v) => patchPolicy((d) => { d.cit.smeExemption.enabled = v; return d; })} />
+              </div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <span>Đăng ký DN nhỏ và vừa lần đầu</span>
+                <Switch checked={Boolean(policy.companyTaxProfile.firstTimeSme)} onChange={(v) => patchPolicy((d) => { d.companyTaxProfile.firstTimeSme = v; return d; })} />
+              </div>
+            </div>
+          </div>
+          <div style={{ fontSize: 12, color: '#64748B' }}>
+            Bậc thuế suất TNDN (15%, 17%, 20%) xác định theo tổng doanh thu năm trước. Miễn thuế NQ 198 chỉ áp dụng khi đủ điều kiện đăng ký DN nhỏ và vừa lần đầu cùng ngày ĐKKD hợp lệ.
           </div>
           <div className="transparent-table-card">
             <KTable
@@ -207,18 +257,18 @@ export const TaxPolicyEditorPanel: React.FC = () => {
               columns={[
                 { title: 'Bậc TNDN', dataIndex: 'label', key: 'label' },
                 {
-                  title: 'Doanh thu tối đa (VNĐ)',
+                  title: 'Doanh thu tối đa',
                   key: 'max',
                   render: (_: unknown, r: any, idx: number) => (
-                    <Input type="number" placeholder="Không giới hạn" value={r.maxRevenue ?? ''} onChange={(e: any) => patchPolicy((d) => { d.cit.tiers[idx].maxRevenue = e.target.value === '' ? null : Number(e.target.value); return d; })} />
+                    <Input type="number" placeholder="VNĐ, để trống nếu không giới hạn" value={r.maxRevenue ?? ''} onChange={(e: any) => patchPolicy((d) => { d.cit.tiers[idx].maxRevenue = e.target.value === '' ? null : Number(e.target.value); return d; })} />
                   ),
                 },
                 {
-                  title: 'Thuế suất (%)',
+                  title: 'Thuế suất',
                   key: 'rate',
                   width: 130,
                   render: (_: unknown, r: any, idx: number) => (
-                    <Input type="number" step="0.5" value={Number((r.rate * 100).toFixed(2))} onChange={(e: any) => patchPolicy((d) => { d.cit.tiers[idx].rate = (Number(e.target.value) || 0) / 100; return d; })} />
+                    <Input type="number" step="0.5" placeholder="%" value={Number((r.rate * 100).toFixed(2))} onChange={(e: any) => patchPolicy((d) => { d.cit.tiers[idx].rate = (Number(e.target.value) || 0) / 100; return d; })} />
                   ),
                 },
               ]}
@@ -241,7 +291,7 @@ export const TaxPolicyEditorPanel: React.FC = () => {
               columns={[
                 { title: 'Từ', dataIndex: 'from', key: 'from', width: 115 },
                 { title: 'Đến', dataIndex: 'to', key: 'to', width: 115 },
-                { title: 'Thuế (%)', dataIndex: 'reducedRate', key: 'reducedRate', width: 95, render: (v: number) => `${v}%` },
+                { title: 'Thuế suất', dataIndex: 'reducedRate', key: 'reducedRate', width: 95, render: (v: number) => `${v}%` },
                 { title: 'Căn cứ', dataIndex: 'basis', key: 'basis' },
                 { title: '', key: 'del', width: 48, render: (_: unknown, _r: any, idx: number) => <Button icon={<DeleteOutlined />} style={{ width: 32, height: 32, padding: 0 }} onClick={() => patchPolicy((d) => { d.vat.reducedPeriods.splice(idx, 1); return d; })} /> },
               ]}
@@ -254,7 +304,7 @@ export const TaxPolicyEditorPanel: React.FC = () => {
               dataSource={policy.vat.nonCashThresholds}
               columns={[
                 { title: 'Ngưỡng không tiền mặt từ', key: 'from', width: 170, render: (_: unknown, r: any, idx: number) => <Input type="date" value={r.from} onChange={(e: any) => patchPolicy((d) => { d.vat.nonCashThresholds[idx].from = e.target.value; return d; })} /> },
-                { title: 'Số tiền (VNĐ)', key: 'amount', width: 170, render: (_: unknown, r: any, idx: number) => <Input type="number" value={r.amount} onChange={(e: any) => patchPolicy((d) => { d.vat.nonCashThresholds[idx].amount = Number(e.target.value) || 0; return d; })} /> },
+                { title: 'Số tiền ngưỡng', key: 'amount', width: 170, render: (_: unknown, r: any, idx: number) => <Input type="number" placeholder="VNĐ" value={r.amount} onChange={(e: any) => patchPolicy((d) => { d.vat.nonCashThresholds[idx].amount = Number(e.target.value) || 0; return d; })} /> },
                 { title: 'Căn cứ', dataIndex: 'basis', key: 'basis' },
               ]}
             />
@@ -386,8 +436,8 @@ export const TaxPolicyEditorPanel: React.FC = () => {
               columns={[
                 { title: 'Mã', dataIndex: 'code', key: 'code', width: 140 },
                 { title: 'Nhóm hàng sàn TMĐT', dataIndex: 'label', key: 'label' },
-                { title: 'GTGT (%)', key: 'v', width: 120, render: (_: unknown, r: any, idx: number) => <Input type="number" step="0.1" value={Number((r.vatRate * 100).toFixed(2))} onChange={(e: any) => patchPolicy((d) => { d.marketplace.categories[idx].vatRate = (Number(e.target.value) || 0) / 100; return d; })} /> },
-                { title: 'TNCN (%)', key: 'p', width: 120, render: (_: unknown, r: any, idx: number) => <Input type="number" step="0.1" value={Number((r.pitRate * 100).toFixed(2))} onChange={(e: any) => patchPolicy((d) => { d.marketplace.categories[idx].pitRate = (Number(e.target.value) || 0) / 100; return d; })} /> },
+                { title: 'Thuế GTGT', key: 'v', width: 120, render: (_: unknown, r: any, idx: number) => <Input type="number" step="0.1" placeholder="%" value={Number((r.vatRate * 100).toFixed(2))} onChange={(e: any) => patchPolicy((d) => { d.marketplace.categories[idx].vatRate = (Number(e.target.value) || 0) / 100; return d; })} /> },
+                { title: 'Thuế TNCN', key: 'p', width: 120, render: (_: unknown, r: any, idx: number) => <Input type="number" step="0.1" placeholder="%" value={Number((r.pitRate * 100).toFixed(2))} onChange={(e: any) => patchPolicy((d) => { d.marketplace.categories[idx].pitRate = (Number(e.target.value) || 0) / 100; return d; })} /> },
               ]}
             />
           </div>
@@ -398,20 +448,20 @@ export const TaxPolicyEditorPanel: React.FC = () => {
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(175px, 1fr))', gap: 10 }}>
             <div>
-              <div style={{ fontSize: 12, color: '#64748B', marginBottom: 4 }}>Giảm trừ bản thân (VNĐ)</div>
-              <Input type="number" value={policy.pit.sets[policy.pit.sets.length - 1]?.personalDeduction || 15500000} onChange={(e: any) => patchPolicy((d) => { d.pit.sets[d.pit.sets.length - 1].personalDeduction = Number(e.target.value) || 0; return d; })} />
+              <div style={{ fontSize: 12, color: '#64748B', marginBottom: 4 }}>Giảm trừ bản thân</div>
+              <Input type="number" placeholder="VNĐ" value={policy.pit.sets[policy.pit.sets.length - 1]?.personalDeduction || 15500000} onChange={(e: any) => patchPolicy((d) => { if (d.pit.sets.length) d.pit.sets[d.pit.sets.length - 1].personalDeduction = Number(e.target.value) || 0; return d; })} />
             </div>
             <div>
-              <div style={{ fontSize: 12, color: '#64748B', marginBottom: 4 }}>Người phụ thuộc (VNĐ)</div>
-              <Input type="number" value={policy.pit.sets[policy.pit.sets.length - 1]?.dependentDeduction || 6200000} onChange={(e: any) => patchPolicy((d) => { d.pit.sets[d.pit.sets.length - 1].dependentDeduction = Number(e.target.value) || 0; return d; })} />
+              <div style={{ fontSize: 12, color: '#64748B', marginBottom: 4 }}>Giảm trừ người phụ thuộc</div>
+              <Input type="number" placeholder="VNĐ" value={policy.pit.sets[policy.pit.sets.length - 1]?.dependentDeduction || 6200000} onChange={(e: any) => patchPolicy((d) => { if (d.pit.sets.length) d.pit.sets[d.pit.sets.length - 1].dependentDeduction = Number(e.target.value) || 0; return d; })} />
             </div>
             <div>
-              <div style={{ fontSize: 12, color: '#64748B', marginBottom: 4 }}>Thuế vãng lai (%)</div>
-              <Input type="number" value={Number((policy.pit.casualWithholdingRate * 100).toFixed(2))} onChange={(e: any) => patchPolicy((d) => { d.pit.casualWithholdingRate = (Number(e.target.value) || 0) / 100; return d; })} />
+              <div style={{ fontSize: 12, color: '#64748B', marginBottom: 4 }}>Tỷ lệ khấu trừ vãng lai</div>
+              <Input type="number" placeholder="%" value={Number((policy.pit.casualWithholdingRate * 100).toFixed(2))} onChange={(e: any) => patchPolicy((d) => { d.pit.casualWithholdingRate = (Number(e.target.value) || 0) / 100; return d; })} />
             </div>
             <div>
-              <div style={{ fontSize: 12, color: '#64748B', marginBottom: 4 }}>Ngưỡng vãng lai (VNĐ)</div>
-              <Input type="number" value={policy.pit.casualThreshold} onChange={(e: any) => patchPolicy((d) => { d.pit.casualThreshold = Number(e.target.value) || 0; return d; })} />
+              <div style={{ fontSize: 12, color: '#64748B', marginBottom: 4 }}>Ngưỡng khấu trừ vãng lai</div>
+              <Input type="number" placeholder="VNĐ" value={policy.pit.casualThreshold} onChange={(e: any) => patchPolicy((d) => { d.pit.casualThreshold = Number(e.target.value) || 0; return d; })} />
             </div>
           </div>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -512,7 +562,7 @@ export const TaxPolicyEditorPanel: React.FC = () => {
               <Select options={[{ value: 'bank', label: 'Ngân hàng' }, { value: 'intermediary', label: 'Trung gian thu hộ' }, { value: 'internal', label: 'Nội bộ' }]} />
             </Form.Item>
             <Form.Item name="ledgerAccount" label="Tài khoản"><Input placeholder="1388" /></Form.Item>
-            <Form.Item name="feePercent" label="Phí dịch vụ (%)"><Input type="number" step="0.1" /></Form.Item>
+            <Form.Item name="feePercent" label="Tỷ lệ phí dịch vụ"><Input type="number" step="0.1" placeholder="%" /></Form.Item>
             <Form.Item name="memoPrefixesText" label="Tiền tố mã GD"><Input placeholder="KMCNAP, KMCSRV" /></Form.Item>
           </div>
           <Form.Item name="settlementKeywordsText" label="Từ khóa nhận diện rút tiền về NH"><Input placeholder="THESIEURE, TSR" /></Form.Item>
@@ -526,7 +576,7 @@ export const TaxPolicyEditorPanel: React.FC = () => {
       <Modal title="Thêm kỳ giảm GTGT" open={reducedModal} onCancel={() => setReducedModal(false)} footer={null} width={460}>
         <Form form={reducedForm} layout="vertical" style={{ marginTop: 14 }} onFinish={(v: any) => {
           patchPolicy((d) => {
-            d.vat.reducedPeriods.unshift({ id: `period-${Date.now()}`, from: v.from, to: v.to, reducedRate: Number(v.reducedRate || 8), standardRate: 10, basis: v.basis || '' });
+            d.vat.reducedPeriods.unshift({ id: `period-${crypto.randomUUID()}`, from: v.from, to: v.to, reducedRate: Number(v.reducedRate || 8), standardRate: 10, basis: v.basis || '' });
             return d;
           });
           setReducedModal(false);
@@ -534,7 +584,7 @@ export const TaxPolicyEditorPanel: React.FC = () => {
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
             <Form.Item name="from" label="Từ ngày" rules={[{ required: true }]}><Input type="date" /></Form.Item>
             <Form.Item name="to" label="Đến ngày" rules={[{ required: true }]}><Input type="date" /></Form.Item>
-            <Form.Item name="reducedRate" label="Thuế giảm (%)"><Input type="number" /></Form.Item>
+            <Form.Item name="reducedRate" label="Thuế suất giảm"><Input type="number" placeholder="%" /></Form.Item>
             <Form.Item name="basis" label="Căn cứ"><Input placeholder="Nghị quyết, Nghị định" /></Form.Item>
           </div>
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
@@ -567,6 +617,10 @@ export const TaxEcosystemDeclarationPanel: React.FC = () => {
   const [reclassForm] = Form.useForm();
 
   const load = async (from = fromDate, to = toDate) => {
+    if (from && to && from > to) {
+      message.error('Ngày bắt đầu không được sau ngày kết thúc.');
+      return;
+    }
     try {
       const [sumRes, evRes, polRes] = await Promise.all([
         taxHubApi.getSummary({ from, to }),
@@ -593,10 +647,18 @@ export const TaxEcosystemDeclarationPanel: React.FC = () => {
   if (!summary) return null;
 
   const exportXml = async () => {
+    if (!fromDate || !toDate || fromDate > toDate) {
+      message.error('Chọn khoảng ngày kỳ khai thuế hợp lệ trước khi xuất XML HTKK.');
+      return;
+    }
     try {
-      const { data } = await taxHubApi.exportHtkkXml(htkkForm, { from: fromDate, to: toDate });
+      const { data } = await taxHubApi.exportHtkkXml(htkkForm, {
+        from: fromDate,
+        to: toDate,
+        period: fromDate.slice(0, 7),
+      });
       downloadFile(`HTKK_${htkkForm}_${fromDate}_${toDate}.xml`, new Blob([data], { type: 'application/xml;charset=utf-8' }));
-      message.success(`Đã xuất ${htkkForm}.xml.`);
+      message.success(`Đã xuất ${htkkForm}.xml cho kỳ ${fromDate} đến ${toDate}. Hãy kiểm tra lại trên phần mềm HTKK chính thức trước khi nộp.`);
     } catch (err: any) {
       message.error(err?.response?.data?.message || 'Không xuất được XML.');
     }
@@ -689,6 +751,10 @@ export const TaxEcosystemDeclarationPanel: React.FC = () => {
         </div>
       </div>
 
+      <div style={{ fontSize: 12, color: '#64748B' }}>
+        Xuất XML HTKK áp dụng theo kỳ {fromDate} đến {toDate}. Tệp XML sinh từ dữ liệu ERP chỉ dùng để nhập hỗ trợ và bắt buộc phải kiểm tra, đối chiếu trên phần mềm HTKK chính thức trước khi ký nộp.
+      </div>
+
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: 10 }}>
         <div style={{ border: '1px solid #E2E8F0', borderRadius: 6, padding: '10px 12px', background: '#FFFFFF' }}>
           <div style={{ fontSize: 12, color: '#64748B' }}>Doanh thu tính thuế</div>
@@ -713,8 +779,11 @@ export const TaxEcosystemDeclarationPanel: React.FC = () => {
         <div style={{ border: '1px solid #E2E8F0', borderRadius: 6, padding: '10px 12px', background: '#FFFFFF' }}>
           <div style={{ fontSize: 12, color: '#64748B' }}>TNDN dự kiến</div>
           <div style={{ fontSize: 16, color: '#0F172A', marginTop: 2 }}>
-            {summary.citProjection?.smeExempt ? '0 ₫ · Miễn NQ 198' : `${money(summary.citProjection?.payableCit || 0)} · ${pct(summary.citProjection?.baseRate || 0.15)}`}
+            {summary.citProjection?.smeExempt ? '0 ₫ · Miễn NQ 198' : `${money(summary.citProjection?.payableCit || 0)} · ${pct(summary.citProjection?.baseRate || 0.2)}`}
           </div>
+          {summary.citProjection?.basis && (
+            <div style={{ fontSize: 11, color: '#64748B', marginTop: 2 }}>{summary.citProjection.basis}</div>
+          )}
         </div>
       </div>
 
@@ -818,7 +887,7 @@ export const TaxEcosystemDeclarationPanel: React.FC = () => {
         <Form form={quoteForm} layout="vertical" onFinish={runQuote} style={{ marginTop: 14 }}>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
             <Form.Item name="serviceCode" label="Dịch vụ" rules={[{ required: true }]}><Select options={serviceOptions} /></Form.Item>
-            <Form.Item name="grossAmount" label="Số tiền (VNĐ)" rules={[{ required: true }]}><Input type="number" min={0} /></Form.Item>
+            <Form.Item name="grossAmount" label="Số tiền giao dịch" rules={[{ required: true }]}><Input type="number" min={0} placeholder="VNĐ" /></Form.Item>
             <Form.Item name="paymentChannel" label="Kênh"><Select options={[{ value: 'sepay', label: 'SePay' }, { value: 'pay2s', label: 'Pay2S' }, { value: 'thesieure', label: 'TheSieuRe' }]} /></Form.Item>
             <Form.Item name="date" label="Ngày"><Input type="date" /></Form.Item>
           </div>
@@ -844,6 +913,8 @@ export const TaxEcosystemDeclarationPanel: React.FC = () => {
 export const ForeignVendorFctPanel: React.FC = () => {
   const [policy, setPolicy] = useState<TaxHubPolicy | null>(null);
   const [fctAlerts, setFctAlerts] = useState<TaxHubBankTx[]>([]);
+  const [fromDate, setFromDate] = useState(monthStartIso());
+  const [toDate, setToDate] = useState(todayIso());
   const [vendorModal, setVendorModal] = useState(false);
   const [addOpen, setAddOpen] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -882,10 +953,18 @@ export const ForeignVendorFctPanel: React.FC = () => {
   };
 
   const exportNtnnXml = async () => {
+    if (!fromDate || !toDate || fromDate > toDate) {
+      message.error('Chọn khoảng ngày kỳ khai thuế nhà thầu hợp lệ trước khi xuất XML.');
+      return;
+    }
     try {
-      const { data } = await taxHubApi.exportHtkkXml('01_NTNN', { from: monthStartIso(), to: todayIso() });
-      downloadFile(`HTKK_01_NTNN_${todayIso().slice(0, 7)}.xml`, new Blob([data], { type: 'application/xml;charset=utf-8' }));
-      message.success('Đã xuất 01/NTNN XML.');
+      const { data } = await taxHubApi.exportHtkkXml('01_NTNN', {
+        from: fromDate,
+        to: toDate,
+        period: fromDate.slice(0, 7),
+      });
+      downloadFile(`HTKK_01_NTNN_${fromDate}_${toDate}.xml`, new Blob([data], { type: 'application/xml;charset=utf-8' }));
+      message.success(`Đã xuất 01/NTNN XML kỳ ${fromDate} đến ${toDate}. Hãy kiểm tra lại trên phần mềm HTKK chính thức trước khi nộp.`);
     } catch (err: any) {
       message.error(err?.response?.data?.message || 'Không xuất được XML.');
     }
@@ -895,8 +974,13 @@ export const ForeignVendorFctPanel: React.FC = () => {
     <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginBottom: 12 }}>
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
         <Button onClick={() => setVendorModal(true)}>NCC nước ngoài ({policy.fct.foreignVendors.length})</Button>
+        <Input aria-label="Từ ngày kỳ 01/NTNN" type="date" value={fromDate} onChange={(e: any) => setFromDate(e.target.value)} style={{ width: 145 }} />
+        <Input aria-label="Đến ngày kỳ 01/NTNN" type="date" value={toDate} onChange={(e: any) => setToDate(e.target.value)} style={{ width: 145 }} />
         <Button icon={<DownloadOutlined />} onClick={() => void exportNtnnXml()}>Xuất XML 01/NTNN</Button>
         {fctAlerts.length > 0 && <Tag color="error">{fctAlerts.length} khoản chi nước ngoài từ sao kê cần khai FCT</Tag>}
+      </div>
+      <div style={{ fontSize: 12, color: '#64748B' }}>
+        Tệp XML 01/NTNN lọc theo ngày thanh toán trong khoảng đã chọn; bắt buộc mở kiểm tra trên phần mềm HTKK chính thức trước khi nộp.
       </div>
 
       <Modal title="Danh sách nhà cung cấp nước ngoài" open={vendorModal} onCancel={() => setVendorModal(false)} footer={null} width={680}>
@@ -937,7 +1021,7 @@ export const ForeignVendorFctPanel: React.FC = () => {
         <Form form={form} layout="vertical" style={{ marginTop: 14 }} onFinish={(v: any) => {
           const next = structuredClone(policy);
           next.fct.foreignVendors.push({
-            id: `vendor-${Date.now()}`,
+            id: `vendor-${crypto.randomUUID()}`,
             name: v.name,
             country: v.country || 'US',
             matchKeywords: String(v.keywords || '').split(',').map((s) => s.trim().toUpperCase()).filter(Boolean),

@@ -16,6 +16,32 @@ const PERIOD_OPTIONS = [currentYear, currentYear - 1].flatMap((year) => [
 const COUNT_INDICATORS = new Set(['21', '22', '23', '24', '25']);
 const ORDER = ['21', '22', '23', '24', '25', '26', '27', '28', '29', '30', '31', '32', '33', '34', '35', '36'];
 
+const periodDateRange = (period: string): { from: string; to: string } => {
+  const quarterMatch = /^(\d{4})-Q([1-4])$/.exec(period);
+  if (quarterMatch) {
+    const year = Number(quarterMatch[1]);
+    const quarter = Number(quarterMatch[2]);
+    const startMonth = (quarter - 1) * 3 + 1;
+    const endMonth = startMonth + 2;
+    const lastDay = new Date(Date.UTC(year, endMonth, 0)).getUTCDate();
+    return {
+      from: `${year}-${String(startMonth).padStart(2, '0')}-01`,
+      to: `${year}-${String(endMonth).padStart(2, '0')}-${String(lastDay).padStart(2, '0')}`,
+    };
+  }
+  const monthMatch = /^(\d{4})-(\d{2})$/.exec(period);
+  if (monthMatch) {
+    const year = Number(monthMatch[1]);
+    const month = Number(monthMatch[2]);
+    const lastDay = new Date(Date.UTC(year, month, 0)).getUTCDate();
+    return {
+      from: `${year}-${String(month).padStart(2, '0')}-01`,
+      to: `${year}-${String(month).padStart(2, '0')}-${String(lastDay).padStart(2, '0')}`,
+    };
+  }
+  return { from: '', to: '' };
+};
+
 /** Tờ khai 05/KK-TNCN: chỉ tiêu tổng hợp từ phiếu lương đã chốt và sổ thu nhập vãng lai của kỳ, hạn nộp và bảng kê từng cá nhân. */
 export const PitDeclarationModule: React.FC = () => {
   const [period, setPeriod] = useState(now);
@@ -39,10 +65,11 @@ export const PitDeclarationModule: React.FC = () => {
         </div>
         <div style={{ display: 'flex', gap: 8 }}>
           <Button icon={<DownloadOutlined />} onClick={() => {
-            void taxHubApi.exportHtkkXml('05_KK_TNCN', { period }).then(({ data: xml }) => {
+            const range = periodDateRange(period);
+            void taxHubApi.exportHtkkXml('05_KK_TNCN', { period, from: range.from || undefined, to: range.to || undefined }).then(({ data: xml }) => {
               downloadFile(`HTKK_05_KK_TNCN_${period}.xml`, new Blob([xml], { type: 'application/xml;charset=utf-8' }));
-              message.success('Đã xuất XML 05/KK-TNCN.');
-            }).catch(() => message.error('Không xuất được XML.'));
+              message.success(`Đã xuất XML 05/KK-TNCN kỳ ${period}. Hãy kiểm tra lại trên phần mềm HTKK chính thức trước khi nộp.`);
+            }).catch((error: any) => message.error(error?.response?.data?.message || 'Không xuất được XML.'));
           }}>Xuất XML HTKK</Button>
           <Button icon={<DownloadOutlined />} disabled={!data} onClick={() => {
           if (!data) return;

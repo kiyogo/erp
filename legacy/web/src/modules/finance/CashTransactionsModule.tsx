@@ -57,6 +57,29 @@ type FinanceChartAccount = {
   accountingRegime: string;
   status: string;
 };
+type DraftJournalLine = FinanceCashJournalLine & { rowId: string };
+
+const createDraftJournalLine = (overrides?: Partial<FinanceCashJournalLine>): DraftJournalLine => ({
+  rowId: crypto.randomUUID(),
+  description: '',
+  debitAccount: '',
+  creditAccount: '',
+  amount: 0,
+  ...overrides,
+});
+
+const contactRoles = (contact: CrmContact): Array<'customer' | 'supplier' | 'partner'> => {
+  if (Array.isArray(contact.roles) && contact.roles.length) return contact.roles;
+  const roles: Array<'customer' | 'supplier' | 'partner'> = [contact.type];
+  if (contact.details?.isSupplier && !roles.includes('supplier')) roles.push('supplier');
+  return roles;
+};
+
+const contactHasRole = (contact: CrmContact, role: 'customer' | 'supplier' | 'partner') =>
+  contactRoles(contact).includes(role);
+
+const roleLabel = (role: 'customer' | 'supplier' | 'partner') =>
+  role === 'customer' ? 'Khách hàng' : role === 'supplier' ? 'Nhà cung cấp' : 'Đối tác';
 
 export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi' | 'all' }> = ({
   typeFilterDefault = 'all',
@@ -108,7 +131,7 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
   const [savedAttachments, setSavedAttachments] = useState<FinanceCashAttachment[]>([]);
   const attachmentInputRef = useRef<HTMLInputElement>(null);
   const saveAndAddRef = useRef(false);
-  const [journalLines, setJournalLines] = useState<FinanceCashJournalLine[]>([]);
+  const [journalLines, setJournalLines] = useState<DraftJournalLine[]>([]);
 
   const isTypePinned = typeFilterDefault === 'Thu' || typeFilterDefault === 'Chi';
   const pinnedType = isTypePinned ? typeFilterDefault : null;
@@ -177,7 +200,7 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
       setOrgUnitOptions(units.map(value => ({ label: value, value })));
       setPositionOptions(positions.filter(item => item.isActive !== false).map(item => ({ label: item.name, value: item.name })));
       setWorkStatusOptions(statuses.filter(item => item.isActive !== false).map(item => ({ label: item.name, value: item.name })));
-    }).catch(() => {});
+    }).catch((err) => { console.warn('Không tải được danh mục phụ cho phiếu thu chi:', err); });
   }, []);
 
   useEffect(() => {
@@ -234,25 +257,42 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
   const pendingCount = cashSummary.pendingCount;
 
   const activeCashAccounts = cashAccounts.filter(account => account.source === sourceFilter && account.status === 'Đang hoạt động');
-  const partyOptionsFor = (type: 'Thu' | 'Chi' | undefined) => [
-    ...contacts
-      .filter(contact => !type || contact.type === 'partner' || (type === 'Thu' ? contact.type === 'customer' : contact.type === 'supplier') || contact.key === editingTransaction?.counterpartyContactId)
-      .map(contact => ({
-        label: `${contact.type === 'customer' ? 'Khách hàng' : contact.type === 'supplier' ? 'Nhà cung cấp' : 'Đối tác'} · ${contact.name} (${contact.code})`,
-        value: `contact:${contact.type}:${contact.key}`,
+  const editingContactId = editingTransaction?.contactId || editingTransaction?.counterpartyContactId || '';
+  const partyOptionsFor = (type: 'Thu' | 'Chi' | undefined) => {
+    const opts = [
+      ...contacts
+        .filter(contact => !type
+          || contactHasRole(contact, 'partner')
+          || (type === 'Thu' ? contactHasRole(contact, 'customer') : contactHasRole(contact, 'supplier'))
+          || contact.key === editingContactId)
+        .map(contact => ({
+          label: `${contactRoles(contact).map(roleLabel).join(', ')} · ${contact.name} (${contact.code})`,
+          value: `contact:${contact.key}`,
+        })),
+      ...employees.map(employee => ({
+        label: `Nhân viên · ${employee.name || employee.fullName} (${employee.employeeCode || employee.code})`,
+        value: `employee:${employee.id}`,
       })),
-    ...employees.map(employee => ({
-      label: `Nhân viên · ${employee.name || employee.fullName} (${employee.employeeCode || employee.code})`,
-      value: `employee:${employee.employeeCode || employee.code}`,
-    })),
-    { label: 'Khác · Nhập tên người nộp hoặc nhận', value: 'other' },
-  ];
+      { label: 'Khác · Nhập tên người nộp hoặc nhận', value: 'other' },
+    ];
+    if (partyRefValue && partyRefValue !== 'other' && !opts.some(opt => opt.value === partyRefValue)) {
+      opts.unshift({ label: `${editingTransaction?.recipientOrPayer || partyRefValue} (hồ sơ đã lưu)`, value: partyRefValue });
+    }
+    return opts;
+  };
 
   const getPartyRef = (transaction: EnterpriseCashTransaction) => {
-    if (transaction.counterpartyContactId && transaction.counterpartyType && ['customer', 'supplier', 'partner'].includes(transaction.counterpartyType)) {
-      return `contact:${transaction.counterpartyType}:${transaction.counterpartyContactId}`;
+    const contactId = transaction.contactId || transaction.counterpartyContactId;
+    if (contactId && transaction.counterpartyType && ['customer', 'supplier', 'partner'].includes(transaction.counterpartyType)) {
+      return `contact:${contactId}`;
     }
-    if (transaction.counterpartyType === 'employee' && transaction.employeeCode) return `employee:${transaction.employeeCode}`;
+    if (transaction.counterpartyType === 'employee') {
+      if (transaction.employeeId) return `employee:${transaction.employeeId}`;
+      if (transaction.employeeCode) {
+        const matched = employees.find(item => (item.employeeCode || item.code) === transaction.employeeCode);
+        return matched ? `employee:${matched.id}` : `employeeCode:${transaction.employeeCode}`;
+      }
+    }
     return 'other';
   };
 
@@ -287,22 +327,57 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
     const partyRef = String(values.partyRef || 'other');
     let counterpartyType: FinanceCashTransaction['counterpartyType'] = 'other';
     let counterpartyContactId = '';
+    let contactId = '';
+    let employeeId = '';
     let employeeCode = '';
     let recipientOrPayer = String(values.recipientOrPayer || '').trim();
     if (partyRef.startsWith('contact:')) {
-      const [, type, id] = partyRef.split(':');
-      const contact = contacts.find(item => item.key === id && item.type === type);
+      const id = partyRef.slice('contact:'.length);
+      const contact = contacts.find(item => item.key === id || item.id === id);
       if (!contact) { message.error('Không tìm thấy đối tượng đã chọn. Hãy tải lại danh mục.'); return; }
-      counterpartyType = type as FinanceCashTransaction['counterpartyType'];
-      counterpartyContactId = id;
+      const preferredRole: 'customer' | 'supplier' | 'partner' =
+        values.type === 'Thu' && contactHasRole(contact, 'customer')
+          ? 'customer'
+          : values.type === 'Chi' && contactHasRole(contact, 'supplier')
+            ? 'supplier'
+            : contactHasRole(contact, 'partner')
+              ? 'partner'
+              : contact.type;
+      counterpartyType = preferredRole;
+      counterpartyContactId = contact.key;
+      contactId = contact.id || contact.key;
       recipientOrPayer = contact.name;
     } else if (partyRef.startsWith('employee:')) {
-      employeeCode = partyRef.slice('employee:'.length);
-      const employee = employees.find(item => (item.employeeCode || item.code) === employeeCode);
+      const empId = partyRef.slice('employee:'.length);
+      const employee = employees.find(item => item.id === empId);
       if (!employee) { message.error('Không tìm thấy nhân viên đã chọn. Hãy tải lại danh mục.'); return; }
       counterpartyType = 'employee';
+      employeeId = employee.id;
+      employeeCode = employee.employeeCode || employee.code;
       recipientOrPayer = employee.name || employee.fullName;
+    } else if (partyRef.startsWith('employeeCode:')) {
+      employeeCode = partyRef.slice('employeeCode:'.length);
+      const employee = employees.find(item => (item.employeeCode || item.code) === employeeCode);
+      if (employee) {
+        employeeId = employee.id;
+        recipientOrPayer = employee.name || employee.fullName;
+      } else if (editingTransaction?.employeeCode === employeeCode) {
+        employeeId = editingTransaction.employeeId || '';
+      } else {
+        message.error('Không tìm thấy nhân viên đã chọn. Hãy tải lại danh mục.');
+        return;
+      }
+      counterpartyType = 'employee';
     }
+    const rawStaffValue = String(values.staffEmployeeId || '').trim();
+    const matchedStaff = rawStaffValue
+      ? employees.find(item => item.id === rawStaffValue || (item.employeeCode || item.code) === rawStaffValue)
+      : undefined;
+    const staffEmployeeId = matchedStaff?.id || (rawStaffValue && rawStaffValue === editingTransaction?.staffEmployeeId ? rawStaffValue : '');
+    const staffEmployeeCode = matchedStaff
+      ? (matchedStaff.employeeCode || matchedStaff.code)
+      : (rawStaffValue && rawStaffValue === editingTransaction?.staffEmployeeCode ? rawStaffValue : '');
+
     const account = activeCashAccounts.find(item => item.key === values.sourceAccountId);
     if (!account) { message.error('Hãy chọn tài khoản đang hoạt động phù hợp với nguồn tiền.'); return; }
     if (journalLines.length && journalLines.reduce((sum, line) => sum + (Number(line.amount) || 0), 0) !== (Number(values.amount) || 0)) {
@@ -322,7 +397,7 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
           uploadedAttachments.push({ id: uploaded.id || uploaded.key, name: uploaded.name, size: Number(uploaded.sizeBytes) || file.size, mimeType: uploaded.mime || file.type });
         }
       } catch (error: any) {
-        await Promise.all(uploadedAttachments.map(file => filesApi.remove(file.id).catch(() => {})));
+        await Promise.all(uploadedAttachments.map(file => filesApi.remove(file.id).catch((cleanupErr) => { console.warn('Không thể dọn tệp đính kèm tạm:', cleanupErr); })));
         message.error(error?.response?.data?.message || 'Không tải được tệp đính kèm lên kho tệp.');
         return;
       }
@@ -338,7 +413,8 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
       voucherDate: values.voucherDate,
       currency: values.currency || 'VND',
       reference: values.reference || '',
-      staffEmployeeCode: values.staffEmployeeCode || '',
+      staffEmployeeId,
+      staffEmployeeCode,
       payerName: values.payerName || '',
       counterpartyAddress: values.counterpartyAddress || '',
       attachmentCount: Number(values.attachmentCount) || 0,
@@ -346,11 +422,13 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
       recipientOrPayer,
       counterpartyType,
       counterpartyContactId,
+      contactId,
+      employeeId,
       employeeCode,
       status: editingTransaction?.status || values.status || 'Chờ duyệt',
       note: values.note || '',
       department: values.department || '',
-      journalLines,
+      journalLines: journalLines.map(({ rowId: _rowId, ...line }) => line),
       attachments: [...savedAttachments, ...uploadedAttachments],
     };
     try {
@@ -368,7 +446,7 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
       await loadData();
       if (addAnother) openCreateForm();
     } catch (error: any) {
-      await Promise.all(uploadedAttachments.map(file => filesApi.remove(file.id).catch(() => {})));
+      await Promise.all(uploadedAttachments.map(file => filesApi.remove(file.id).catch((cleanupErr) => { console.warn('Không thể dọn tệp đính kèm sau lỗi lưu phiếu:', cleanupErr); })));
       message.error(error?.response?.data?.message || 'Không thể lưu phiếu thu chi. Vui lòng kiểm tra lại dữ liệu.');
     }
   };
@@ -380,7 +458,7 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
     form.resetFields();
     setAttachmentFiles([]);
     setSavedAttachments([]);
-    setJournalLines([{ description: '', debitAccount: '', creditAccount: '', amount: 0 }]);
+    setJournalLines([createDraftJournalLine()]);
     form.setFieldsValue({
       type: pinnedType || (typeFilter === 'Chi' ? 'Chi' : 'Thu'),
       date: new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date()),
@@ -389,6 +467,7 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
       status: 'Chờ duyệt',
       source: 'bank',
       partyRef: 'other',
+      staffEmployeeId: '',
       payerName: '',
       counterpartyAddress: '',
       attachmentCount: 0,
@@ -401,6 +480,10 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
     const account = cashAccounts.find(item => item.key === transaction.sourceAccountId)
       || cashAccounts.find(item => item.source === transaction.source && item.name === transaction.account);
     const partyRef = getPartyRef(transaction);
+    const resolvedStaffId = transaction.staffEmployeeId
+      || employees.find(item => (item.employeeCode || item.code) === transaction.staffEmployeeCode)?.id
+      || transaction.staffEmployeeCode
+      || '';
     setEditingTransaction(transaction);
     setDrawerOpen(false);
     setPartyRefValue(partyRef);
@@ -408,7 +491,11 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
     form.resetFields();
     setAttachmentFiles([]);
     setSavedAttachments(transaction.attachments?.map(file => ({ ...file })) || []);
-    setJournalLines(transaction.journalLines?.length ? transaction.journalLines.map(line => ({ ...line })) : [{ description: transaction.category, debitAccount: '', creditAccount: '', amount: transaction.amount }]);
+    setJournalLines(
+      transaction.journalLines?.length
+        ? transaction.journalLines.map(line => createDraftJournalLine(line))
+        : [createDraftJournalLine({ description: transaction.category, amount: transaction.amount })],
+    );
     form.setFieldsValue({
       type: transaction.type,
       source: transaction.source,
@@ -424,7 +511,7 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
       department: transaction.department,
       partyRef,
       recipientOrPayer: transaction.recipientOrPayer,
-      staffEmployeeCode: transaction.staffEmployeeCode || '',
+      staffEmployeeId: resolvedStaffId,
       payerName: transaction.payerName || '',
       counterpartyAddress: transaction.counterpartyAddress || '',
       attachmentCount: transaction.attachmentCount || 0,
@@ -478,7 +565,9 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
           await Promise.all([
             loadData(),
             financePaymentAccountsApi.getAccounts().then(result => setCashAccounts(result.data.accounts)),
-            dataService.refreshGenericData('finance_general_ledger').catch(() => {}),
+            dataService.refreshGenericData('finance_general_ledger').catch(() => {
+              message.warning('Đã ghi sổ phiếu nhưng chưa tải lại được Sổ Cái.');
+            }),
           ]);
           message.success(`Đã ghi sổ phiếu ${response.data.transaction.code}.`);
         } catch (error: any) {
@@ -517,11 +606,11 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
 
   const columns = [
     {
-      title: 'Mã chứng từ & Loại phiếu',
+      title: 'Mã chứng từ và loại phiếu',
       key: 'code',
       render: (_: any, record: EnterpriseCashTransaction) => (
         <div>
-          <div style={{ fontWeight: 700, fontSize: 13.5, color: record.type === 'Thu' ? '#16A34A' : '#DC2626', display: 'flex', alignItems: 'center', gap: 6 }}>
+          <div style={{ fontSize: 13.5, color: record.type === 'Thu' ? '#16A34A' : '#DC2626', display: 'flex', alignItems: 'center', gap: 6 }}>
             {record.type === 'Thu' ? <ArrowDownOutlined /> : <ArrowUpOutlined />}
             {record.code}
           </div>
@@ -532,13 +621,13 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
       ),
     },
     {
-      title: 'Nội dung hạch toán & Đối tác',
+      title: 'Nội dung hạch toán và đối tác',
       key: 'category',
       render: (_: any, record: EnterpriseCashTransaction) => (
         <div>
-          <div style={{ fontWeight: 600, color: '#0F172A', fontSize: 13 }}>{record.category}</div>
+          <div style={{ color: '#0F172A', fontSize: 13 }}>{record.category}</div>
           <div style={{ fontSize: 11.5, color: '#64748B' }}>
-            Đối tác: <strong>{record.recipientOrPayer}</strong>
+            Đối tác: <span style={{ color: '#334155' }}>{record.recipientOrPayer}</span>
           </div>
         </div>
       ),
@@ -551,7 +640,6 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
       render: (val: number, record: EnterpriseCashTransaction) => (
         <span
           style={{
-            fontWeight: 800,
             fontSize: 14.5,
             color: record.type === 'Thu' ? '#16A34A' : '#DC2626',
           }}
@@ -567,7 +655,7 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
       key: 'account',
       width: 190,
       render: (acc: string) => (
-        <span style={{ color: '#2563EB', fontWeight: 600, fontSize: 12, display: 'flex', alignItems: 'center', gap: 4 }}>
+        <span style={{ color: '#2563EB', fontSize: 12, display: 'flex', alignItems: 'center', gap: 4 }}>
           <BankOutlined /> {acc}
         </span>
       ),
@@ -594,7 +682,6 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
       width: 110,
       render: (_: any, record: EnterpriseCashTransaction) => (
         <Button
-          size="small"
           icon={<EyeOutlined />}
           onClick={() => {
             setSelectedTransaction(record);
@@ -612,32 +699,32 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
       {/* 4 KPI Metric Cards Top Header */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 14, marginBottom: 16 }}>
         <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Tổng tiền thực thu</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#16A34A', marginTop: 4 }}>
+          <div style={{ fontSize: 12.5, color: '#64748B' }}>Tổng tiền thực thu</div>
+          <div style={{ fontSize: 24, color: '#16A34A', marginTop: 4 }}>
             +{totalIncome.toLocaleString('vi-VN')} ₫
           </div>
           <div style={{ fontSize: 11.5, color: '#16A34A', marginTop: 2 }}>Tính từ các chứng từ đã hoàn thành</div>
         </div>
 
         <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Tổng tiền thực chi</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#DC2626', marginTop: 4 }}>
+          <div style={{ fontSize: 12.5, color: '#64748B' }}>Tổng tiền thực chi</div>
+          <div style={{ fontSize: 24, color: '#DC2626', marginTop: 4 }}>
             -{totalExpense.toLocaleString('vi-VN')} ₫
           </div>
           <div style={{ fontSize: 11.5, color: '#DC2626', marginTop: 2 }}>Tính từ các chứng từ đã hoàn thành</div>
         </div>
 
         <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Chênh lệch dòng tiền thuần</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: netCashFlow >= 0 ? '#009688' : '#DC2626', marginTop: 4 }}>
+          <div style={{ fontSize: 12.5, color: '#64748B' }}>Chênh lệch dòng tiền thuần</div>
+          <div style={{ fontSize: 24, color: netCashFlow >= 0 ? '#009688' : '#DC2626', marginTop: 4 }}>
             {netCashFlow >= 0 ? '+' : ''}{netCashFlow.toLocaleString('vi-VN')} ₫
           </div>
           <div style={{ fontSize: 11.5, color: '#64748B', marginTop: 2 }}>Thu trừ chi của các chứng từ đã hoàn thành</div>
         </div>
 
         <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Chứng từ thu chi chờ duyệt</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#D97706', marginTop: 4 }}>
+          <div style={{ fontSize: 12.5, color: '#64748B' }}>Chứng từ thu chi chờ duyệt</div>
+          <div style={{ fontSize: 24, color: '#D97706', marginTop: 4 }}>
             {pendingCount} Chứng từ
           </div>
           <div style={{ fontSize: 11.5, color: '#D97706', marginTop: 2 }}>Chưa được tính vào dòng tiền thực tế</div>
@@ -655,14 +742,12 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
           ].filter(tab => !pinnedType || tab.key === pinnedType || tab.key === 'pending').map((tab) => (
             <Button
               key={tab.key}
-              size="small"
               icon={tab.icon}
               onClick={() => { setTypeFilter(tab.key as any); setCurrentPage(1); }}
               style={{
                 backgroundColor: typeFilter === tab.key ? '#E0F2F1' : '#FFFFFF',
                 borderColor: typeFilter === tab.key ? '#009688' : '#CBD5E1',
                 color: typeFilter === tab.key ? '#00796B' : '#475569',
-                fontWeight: typeFilter === tab.key ? 700 : 500,
               }}
             >
               {tab.label}
@@ -762,13 +847,19 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
                 setPartyRefValue(value);
                 if (value === 'other') { form.setFieldsValue({ recipientOrPayer: '', counterpartyAddress: '' }); return; }
                 if (value.startsWith('contact:')) {
-                  const contact = contacts.find(item => item.key === value.split(':')[2]);
+                  const id = value.slice('contact:'.length);
+                  const contact = contacts.find(item => item.key === id || item.id === id);
                   form.setFieldsValue({ recipientOrPayer: contact?.name || '', counterpartyAddress: contact?.address || '' });
                 } else if (value.startsWith('employee:')) {
-                  const employee = employees.find(item => (item.employeeCode || item.code) === value.slice('employee:'.length));
+                  const empId = value.slice('employee:'.length);
+                  const employee = employees.find(item => item.id === empId);
+                  form.setFieldsValue({ recipientOrPayer: employee?.name || employee?.fullName || '', counterpartyAddress: '' });
+                } else if (value.startsWith('employeeCode:')) {
+                  const empCode = value.slice('employeeCode:'.length);
+                  const employee = employees.find(item => (item.employeeCode || item.code) === empCode);
                   form.setFieldsValue({ recipientOrPayer: employee?.name || employee?.fullName || '', counterpartyAddress: '' });
                 }
-              }} options={partyOptionsFor(form.getFieldValue('type'))} /></Form.Item><Button aria-label={activeVoucherType === 'Chi' ? 'Thêm nhà cung cấp' : 'Thêm khách hàng'} icon={<PlusOutlined />} onClick={() => setContactCreateOpen(true)} /></div>
+              }} options={partyOptionsFor(form.getFieldValue('type'))} /></Form.Item><Button className="ant-btn-square-icon" aria-label={activeVoucherType === 'Chi' ? 'Thêm nhà cung cấp' : 'Thêm khách hàng'} icon={<PlusOutlined />} onClick={() => setContactCreateOpen(true)} /></div>
             </Form.Item>
             <Form.Item name="recipientOrPayer" label={activeVoucherType === 'Chi' ? 'Tên nhà cung cấp / đối tượng' : 'Tên khách hàng / đối tượng'} rules={[{ required: true, whitespace: true, message: 'Hãy nhập tên đối tượng.' }]} style={{ marginBottom: 6, gridArea: 'name' }}><Input /></Form.Item>
             <Form.Item name="date" label="Ngày hạch toán" rules={[{ required: true }]} style={{ marginBottom: 6, gridArea: 'date' }}><Input type="date" /></Form.Item>
@@ -781,7 +872,7 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
             <Form.Item name="sourceAccountId" label={sourceFilter === 'petty' ? 'Quỹ tiền mặt' : 'Tài khoản ngân hàng'} rules={[{ required: true, message: 'Hãy chọn tài khoản nguồn.' }]} style={{ marginBottom: 6, gridArea: 'account' }}><Select placeholder={activeCashAccounts.length ? 'Chọn tài khoản' : 'Chưa có tài khoản'} options={activeCashAccounts.map(account => ({ value: account.key, label: `${account.name} · ${Number(account.balance).toLocaleString('vi-VN')} ₫` }))} /></Form.Item>
             <Form.Item label="Kèm theo" style={{ marginBottom: 6, gridArea: 'documents' }}><div style={{ display: 'flex', alignItems: 'center', gap: 6 }}><Form.Item name="attachmentCount" style={{ flex: 1, minWidth: 0, marginBottom: 0 }}><Input type="number" min={0} step={1} placeholder="Số lượng" /></Form.Item><span style={{ whiteSpace: 'nowrap' }}>chứng từ gốc</span></div></Form.Item>
 
-            <Form.Item name="staffEmployeeCode" label="Nhân viên" style={{ marginBottom: 6, gridArea: 'staff' }}><EmployeeSelect onCreated={() => { void employeesApi.getAll().then(response => setEmployees(response.data.data.filter(employee => employee.isActive))).catch(() => {}); }} /></Form.Item>
+            <Form.Item name="staffEmployeeId" label="Nhân viên" style={{ marginBottom: 6, gridArea: 'staff' }}><EmployeeSelect valueKey="id" allowClear onCreated={() => { void employeesApi.getAll().then(response => setEmployees(response.data.data.filter(employee => employee.isActive))).catch(() => { message.warning('Đã tạo nhân viên nhưng chưa tải lại được danh sách.'); }); }} /></Form.Item>
             <Form.Item label="Tham chiếu" style={{ marginBottom: 6, gridArea: 'reference' }}><div style={{ display: 'flex', gap: 4 }}><Form.Item name="reference" style={{ flex: 1, minWidth: 0, marginBottom: 0 }}><Input maxLength={500} placeholder="Mã tham chiếu" /></Form.Item><Button className="ant-btn-square-icon" aria-label="Chọn chứng từ tham chiếu" title="Chọn chứng từ tham chiếu" icon={<SearchOutlined />} onClick={() => { setReferenceSearch(''); setReferenceOpen(true); }} /></div></Form.Item>
             <Form.Item name="sourceDocument" label="Chứng từ gốc" style={{ marginBottom: 6, gridArea: 'sourceDocument' }}><Input maxLength={500} /></Form.Item>
             <Form.Item name="department" label="Phòng ban" style={{ marginBottom: 6, gridArea: 'department' }}><Input placeholder="Phòng ban liên quan" /></Form.Item>
@@ -791,17 +882,17 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
           </div>
 
           <div style={{ margin: '4px 0 14px' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}><strong>Hạch toán</strong><div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>Loại tiền<Form.Item name="currency" style={{ marginBottom: 0 }} rules={[{ required: true }]}><Select style={{ width: 110 }} options={[{ label: 'VND', value: 'VND' }]} /></Form.Item></div></div>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}><span style={{ color: '#0F172A' }}>Hạch toán</span><div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>Loại tiền<Form.Item name="currency" style={{ marginBottom: 0 }} rules={[{ required: true }]}><Select style={{ width: 110 }} options={[{ label: 'VND', value: 'VND' }]} /></Form.Item></div></div>
             {!activePostingAccounts.length && <div role="alert" style={{ color: '#92400E', marginBottom: 8 }}>Chưa có tài khoản chi tiết đang sử dụng cho chế độ {accountingRegime || 'kế toán hiện tại'}. Có thể lưu bản nháp; ghi sổ cần danh mục tài khoản hợp lệ.</div>}
-            <div style={{ overflowX: 'auto' }}><KTable dataSource={journalLines.map((line, lineIndex) => ({ ...line, lineIndex, key: String(lineIndex) }))} columns={journalColumns} pagination={{ pageSize: 20 }} disableCache /></div>
+            <div style={{ overflowX: 'auto' }}><KTable rowKey="rowId" dataSource={journalLines.map((line, lineIndex) => ({ ...line, lineIndex }))} columns={journalColumns} pagination={{ pageSize: 20 }} disableCache /></div>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 8 }}>
-              <div style={{ display: 'flex', gap: 8 }}><Button icon={<PlusOutlined />} onClick={() => setJournalLines(current => [...current, { description: '', debitAccount: '', creditAccount: '', amount: 0 }])}>Thêm dòng</Button><Button onClick={() => { setJournalLines([]); form.setFieldsValue({ amount: 0 }); }}>Xóa hết dòng</Button></div>
-              <strong>Tổng: {journalLines.reduce((sum, line) => sum + (Number(line.amount) || 0), 0).toLocaleString('vi-VN')} ₫</strong>
+              <div style={{ display: 'flex', gap: 8 }}><Button icon={<PlusOutlined />} onClick={() => setJournalLines(current => [...current, createDraftJournalLine()])}>Thêm dòng</Button><Button onClick={() => { setJournalLines([]); form.setFieldsValue({ amount: 0 }); }}>Xóa hết dòng</Button></div>
+              <span style={{ color: '#0F172A' }}>Tổng: {journalLines.reduce((sum, line) => sum + (Number(line.amount) || 0), 0).toLocaleString('vi-VN')} ₫</span>
             </div>
           </div>
 
           <div style={{ margin: '12px 0 18px' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8, color: '#475569', fontSize: 13 }}><PaperClipOutlined /> <strong>Đính kèm</strong><span>Dung lượng tổng tối đa 5 MB · {savedAttachments.length + attachmentFiles.length} tệp</span></div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8, color: '#475569', fontSize: 13 }}><PaperClipOutlined /> <span style={{ color: '#0F172A' }}>Đính kèm</span><span>Dung lượng tổng tối đa 5 MB · {savedAttachments.length + attachmentFiles.length} tệp</span></div>
             <input ref={attachmentInputRef} type="file" multiple style={{ display: 'none' }} onChange={event => {
               const incoming = Array.from(event.target.files || []);
               const totalSize = savedAttachments.reduce((sum, file) => sum + Number(file.size || 0), 0) + attachmentFiles.reduce((sum, file) => sum + file.size, 0) + incoming.reduce((sum, file) => sum + file.size, 0);
@@ -828,7 +919,7 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
 
       <CRMContactsModule type={activeVoucherType === 'Chi' ? 'supplier' : 'customer'} createDialogOpen={contactCreateOpen} onCreateDialogClose={() => setContactCreateOpen(false)} onCreated={contact => {
         setContacts(current => [...current.filter(item => item.key !== contact.key), contact]);
-        const ref = `contact:${contact.type}:${contact.key}`;
+        const ref = `contact:${contact.key}`;
         setPartyRefValue(ref);
         form.setFieldsValue({ partyRef: ref, recipientOrPayer: contact.name, counterpartyAddress: contact.address || '' });
       }} />
@@ -880,11 +971,11 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
       >
         {selectedTransaction && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-            {/* Voucher Header Box */}
-            <div style={{ background: '#F8FAFC', padding: 18, borderRadius: 8, border: '1px solid #E2E8F0' }}>
+            {/* Voucher Header */}
+            <div style={{ padding: 14, borderRadius: 8, border: '1px solid #E2E8F0' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <div>
-                  <div style={{ fontSize: 18, fontWeight: 800, color: selectedTransaction.type === 'Thu' ? '#16A34A' : '#DC2626', marginTop: 4 }}>
+                  <div style={{ fontSize: 18, color: selectedTransaction.type === 'Thu' ? '#16A34A' : '#DC2626', marginTop: 4 }}>
                     {selectedTransaction.type === 'Thu' ? 'PHIẾU THU TIỀN' : 'PHIẾU CHI TIỀN'} ({selectedTransaction.code})
                   </div>
                 </div>
@@ -893,19 +984,19 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
                 </Tag>
               </div>
               <div style={{ fontSize: 12, color: '#64748B', marginTop: 6 }}>
-                Ngày lập phiếu: <strong>{selectedTransaction.date}</strong> · Nguồn: {selectedTransaction.source === 'petty' ? 'Quỹ tiền mặt' : 'Tiền gửi ngân hàng'} · {selectedTransaction.account}
+                Ngày lập phiếu: <span style={{ color: '#0F172A' }}>{selectedTransaction.date}</span> · Nguồn: {selectedTransaction.source === 'petty' ? 'Quỹ tiền mặt' : 'Tiền gửi ngân hàng'} · {selectedTransaction.account}
               </div>
             </div>
 
             {/* Voucher Details */}
             <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 14 }}>
-              <div style={{ fontSize: 13, fontWeight: 700, color: '#0F172A', marginBottom: 10 }}>
-                Nội Dung Thanh Toán &amp; Số Tiền:
+              <div style={{ fontSize: 13.5, color: '#0F172A', marginBottom: 10 }}>
+                Nội dung thanh toán và số tiền
               </div>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 8, fontSize: 12.5 }}>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8, fontSize: 13 }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                   <span style={{ color: '#64748B' }}>Họ tên người nộp/nhận:</span>
-                  <strong>{selectedTransaction.recipientOrPayer}</strong>
+                  <span style={{ color: '#0F172A' }}>{selectedTransaction.recipientOrPayer}</span>
                 </div>
                 {selectedTransaction.counterpartyType && selectedTransaction.counterpartyType !== 'other' && (
                   <div style={{ display: 'flex', justifyContent: 'space-between' }}>
@@ -917,11 +1008,11 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
                   <span style={{ color: '#64748B' }}>Lý do thu / chi:</span>
                   <span>{selectedTransaction.category}</span>
                 </div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', borderTop: '1px solid #E2E8F0', paddingTop: 8 }}>
-                  <span style={{ color: '#0F172A', fontWeight: 700 }}>Số tiền thanh toán:</span>
-                  <strong style={{ color: selectedTransaction.type === 'Thu' ? '#16A34A' : '#DC2626', fontSize: 17 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', paddingTop: 6 }}>
+                  <span style={{ color: '#0F172A' }}>Số tiền thanh toán:</span>
+                  <span style={{ color: selectedTransaction.type === 'Thu' ? '#16A34A' : '#DC2626', fontSize: 17 }}>
                     {selectedTransaction.amount.toLocaleString('vi-VN')} ₫
-                  </strong>
+                  </span>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                   <span style={{ color: '#64748B' }}>Ghi chú:</span>

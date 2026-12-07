@@ -114,7 +114,7 @@ export const CasualIncomeModule: React.FC = () => {
           <Form.Item name="description" label="Nội dung công việc" rules={[{ required: true }]}><Input /></Form.Item>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 12 }}>
             <Form.Item name="contractType" label="Hình thức thuê" rules={[{ required: true }]}><Select options={[{ value: 'none', label: 'Không ký hợp đồng lao động' }, { value: 'under_3_months', label: 'Hợp đồng dưới 3 tháng' }]} /></Form.Item>
-            <Form.Item name="amount" label="Số tiền trả (VNĐ)" rules={[{ required: true }]}><Input type="number" min={1} step={1} /></Form.Item>
+            <Form.Item name="amount" label="Số tiền trả" rules={[{ required: true }]}><Input type="number" min={1} step={1} placeholder="VNĐ" /></Form.Item>
             <Form.Item name="paymentDate" label="Ngày chi trả" rules={[{ required: true }]}><Input type="date" /></Form.Item>
           </div>
           <Checkbox checked={commitment} onChange={(event) => setCommitment(event.target.checked)}>

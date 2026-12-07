@@ -11,6 +11,7 @@ import {
 import { KTable } from '../../components/KTable';
 import { Modal, Form, Input, Select, Button, message, Tag, Drawer } from '../../custom-ui';
 import { financeDocumentsApi, FinanceDocument } from '../../api/endpoints';
+import { ContactSelect } from '../crm/ContactSelect';
 import { vatRateOptions } from './vatRateRules';
 import { PaymentMethodField } from './TradeTermsFields';
 import { termsFromValues } from './tradeTerms';
@@ -22,16 +23,19 @@ import type { FinanceDocument as PayableDocument } from '../../api/endpoints';
 import type { LedgerSourceKind } from '../../api/endpoints';
 
 const formatMoney = (value: number) => `${value.toLocaleString('vi-VN')} ₫`;
+const currentBusinessDate = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
 const outputSubtype = 'Đầu ra';
 const inputSubtype = 'Đầu vào';
 
 export const InvoicesModule: React.FC = () => {
   const [data, setData] = useState<FinanceDocument[]>([]);
   const [loading, setLoading] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [searchText, setSearchText] = useState('');
   const [typeFilter, setTypeFilter] = useState<'all' | typeof outputSubtype | typeof inputSubtype>('all');
   const [modalOpen, setModalOpen] = useState(false);
-  const [invoiceDate, setInvoiceDate] = useState(() => new Date().toISOString().substring(0, 10));
+  const [invoiceSubtype, setInvoiceSubtype] = useState<string>(outputSubtype);
+  const [invoiceDate, setInvoiceDate] = useState(() => currentBusinessDate());
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [selectedInvoice, setSelectedInvoice] = useState<FinanceDocument | null>(null);
   const [lines, setLines] = useState<DocumentLineDraft[]>([]);
@@ -80,6 +84,7 @@ export const InvoicesModule: React.FC = () => {
   }, [data, searchText, typeFilter]);
 
   const handleCreate = async (values: any) => {
+    if (saving) return;
     const subTotal = Number(values.subTotal) || 0;
     const vatRate = Number(values.vatRate) || 0;
     const vatAmount = Math.round((subTotal * vatRate) / 100);
@@ -89,6 +94,7 @@ export const InvoicesModule: React.FC = () => {
       message.error(linesProblem);
       return;
     }
+    setSaving(true);
     try {
       await financeDocumentsApi.create({
         documentType: 'invoice',
@@ -97,9 +103,9 @@ export const InvoicesModule: React.FC = () => {
         description: values.description || '',
         amount,
         paidAmount: 0,
-        documentDate: values.documentDate || new Date().toISOString().substring(0, 10),
+        documentDate: values.documentDate || currentBusinessDate(),
         dueDate: values.dueDate || '',
-        status: values.status || 'Đã phát hành',
+        status: values.status || 'Hóa đơn nháp',
         taxCode: values.taxCode || '',
         vatRate,
         vatAmount,
@@ -113,6 +119,8 @@ export const InvoicesModule: React.FC = () => {
       await loadData();
     } catch (error: any) {
       message.error(error?.response?.data?.message || 'Không thể lưu hóa đơn.');
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -123,7 +131,7 @@ export const InvoicesModule: React.FC = () => {
       key: 'code',
       render: (code: string, record: FinanceDocument) => (
         <div>
-          <div style={{ fontWeight: 700, color: '#009688', display: 'flex', alignItems: 'center', gap: 6 }}>
+          <div style={{ color: '#009688', display: 'flex', alignItems: 'center', gap: 6 }}>
             <FileTextOutlined /> {code}
           </div>
           <div style={{ fontSize: 11.5, color: '#64748B' }}>{record.documentDate}</div>
@@ -132,29 +140,29 @@ export const InvoicesModule: React.FC = () => {
         </div>
       ),
     },
-    { title: 'Loại', dataIndex: 'subtype', key: 'subtype', width: 135, render: (value: string) => <Tag color={value.includes('Bán') ? 'blue' : 'purple'}>{value}</Tag> },
+    { title: 'Loại', dataIndex: 'subtype', key: 'subtype', width: 135, render: (value: string) => <Tag color={value === outputSubtype || value.includes('Bán') ? 'blue' : 'purple'}>{value}</Tag> },
     {
       title: 'Đối tác và MST',
       key: 'partnerName',
       render: (_: any, record: FinanceDocument) => (
         <div>
-          <div style={{ fontWeight: 700, color: '#0F172A' }}>{record.partnerName}</div>
+          <div style={{ color: '#0F172A' }}>{record.partnerName}</div>
           <div style={{ fontSize: 12, color: '#64748B' }}>MST: {record.taxCode || 'Chưa nhập'}</div>
           <DocumentLinesLink document={record} onOpen={setLinesTarget} />
         </div>
       ),
     },
     { title: 'Tổng trước thuế', key: 'subTotal', width: 150, render: (_: any, record: FinanceDocument) => formatMoney(Math.max(0, record.amount - record.vatAmount)) },
-    { title: 'VAT', dataIndex: 'vatAmount', key: 'vatAmount', width: 130, render: (value: number, record: FinanceDocument) => <span style={{ color: '#D97706', fontWeight: 700 }}>{formatMoney(value)} ({record.vatRate}%)</span> },
-    { title: 'Tổng thanh toán', dataIndex: 'amount', key: 'amount', width: 160, render: (value: number) => <strong>{formatMoney(value)}</strong> },
-    { title: 'Còn công nợ', dataIndex: 'remainingAmount', key: 'remainingAmount', width: 140, render: (value: number) => <strong style={{ color: value > 0 ? '#DC2626' : '#16A34A' }}>{formatMoney(value)}</strong> },
+    { title: 'VAT', dataIndex: 'vatAmount', key: 'vatAmount', width: 130, render: (value: number, record: FinanceDocument) => <span style={{ color: '#D97706' }}>{formatMoney(value)} ({record.vatRate}%)</span> },
+    { title: 'Tổng thanh toán', dataIndex: 'amount', key: 'amount', width: 160, render: (value: number) => <span>{formatMoney(value)}</span> },
+    { title: 'Còn công nợ', dataIndex: 'remainingAmount', key: 'remainingAmount', width: 140, render: (value: number) => <span style={{ color: value > 0 ? '#DC2626' : '#16A34A' }}>{formatMoney(value)}</span> },
     { title: 'Trạng thái', dataIndex: 'status', key: 'status', width: 140, render: (value: string) => <Tag color={value === 'Đã thanh toán' ? 'success' : value === 'Đã hủy' ? 'error' : 'processing'}>{value}</Tag> },
     {
       title: 'Thao tác',
       key: 'actions',
       width: 105,
       render: (_: any, record: FinanceDocument) => (
-        <Button size="small" icon={<EyeOutlined />} onClick={() => { setSelectedInvoice(record); setDrawerOpen(true); }}>
+        <Button icon={<EyeOutlined />} onClick={() => { setSelectedInvoice(record); setDrawerOpen(true); }}>
           Xem
         </Button>
       ),
@@ -168,15 +176,15 @@ export const InvoicesModule: React.FC = () => {
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 14, marginBottom: 16 }}>
         <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
           <div style={{ fontSize: 12.5, color: '#64748B' }}>Tổng hóa đơn đầu ra</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#2563EB', marginTop: 4 }}>{formatMoney(totalOut)}</div>
+          <div style={{ fontSize: 24, color: '#2563EB', marginTop: 4 }}>{formatMoney(totalOut)}</div>
         </div>
         <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
           <div style={{ fontSize: 12.5, color: '#64748B' }}>Tổng hóa đơn đầu vào</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#7C3AED', marginTop: 4 }}>{formatMoney(totalIn)}</div>
+          <div style={{ fontSize: 24, color: '#7C3AED', marginTop: 4 }}>{formatMoney(totalIn)}</div>
         </div>
         <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
           <div style={{ fontSize: 12.5, color: '#64748B' }}>VAT phải nộp ròng</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: netVatPayable > 0 ? '#DC2626' : '#16A34A', marginTop: 4 }}>{formatMoney(netVatPayable)}</div>
+          <div style={{ fontSize: 24, color: netVatPayable > 0 ? '#DC2626' : '#16A34A', marginTop: 4 }}>{formatMoney(netVatPayable)}</div>
         </div>
       </div>
 
@@ -189,14 +197,12 @@ export const InvoicesModule: React.FC = () => {
           ].map((tab) => (
             <Button
               key={tab.key}
-              size="small"
               icon={tab.icon}
               onClick={() => setTypeFilter(tab.key as any)}
               style={{
                 backgroundColor: typeFilter === tab.key ? '#E0F2F1' : '#FFFFFF',
                 borderColor: typeFilter === tab.key ? '#009688' : '#CBD5E1',
                 color: typeFilter === tab.key ? '#00796B' : '#475569',
-                fontWeight: typeFilter === tab.key ? 700 : 500,
               }}
             >
               {tab.label}
@@ -217,9 +223,12 @@ export const InvoicesModule: React.FC = () => {
             type="primary"
             icon={<PlusOutlined />}
             onClick={() => {
+              const today = currentBusinessDate();
               form.resetFields();
               setLines([]);
-              setInvoiceDate(new Date().toISOString().substring(0, 10)); form.setFieldsValue({ subtype: outputSubtype, documentDate: new Date().toISOString().substring(0, 10), vatRate: 10, status: 'Đã phát hành' });
+              setInvoiceSubtype(outputSubtype);
+              setInvoiceDate(today);
+              form.setFieldsValue({ subtype: outputSubtype, documentDate: today, vatRate: 10, status: 'Hóa đơn nháp' });
               setModalOpen(true);
             }}
             style={{ backgroundColor: '#009688', borderColor: '#009688' }}
@@ -243,7 +252,10 @@ export const InvoicesModule: React.FC = () => {
               <Input placeholder="Nhập số hóa đơn thật" />
             </Form.Item>
             <Form.Item name="subtype" label="Loại hóa đơn" rules={[{ required: true }]}>
-              <Select options={[{ label: 'Hóa đơn đầu ra', value: outputSubtype }, { label: 'Hóa đơn đầu vào', value: inputSubtype }]} />
+              <Select
+                onChange={(val: string) => setInvoiceSubtype(val || outputSubtype)}
+                options={[{ label: 'Hóa đơn đầu ra', value: outputSubtype }, { label: 'Hóa đơn đầu vào', value: inputSubtype }]}
+              />
             </Form.Item>
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
@@ -252,6 +264,20 @@ export const InvoicesModule: React.FC = () => {
             </Form.Item>
             <PaymentMethodField />
           </div>
+          <Form.Item label={invoiceSubtype === inputSubtype ? 'Chọn nhà cung cấp trong danh bạ' : 'Chọn khách hàng trong danh bạ'}>
+            <ContactSelect
+              type={invoiceSubtype === inputSubtype ? 'supplier' : 'customer'}
+              allowClear
+              onSelectContact={(selected) => {
+                if (selected) {
+                  form.setFieldsValue({
+                    partnerName: selected.name,
+                    taxCode: selected.taxCode || '',
+                  });
+                }
+              }}
+            />
+          </Form.Item>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
             <Form.Item name="partnerName" label="Đối tác" rules={[{ required: true, whitespace: true }]}>
               <Input />
@@ -268,10 +294,10 @@ export const InvoicesModule: React.FC = () => {
             if (next.length) form.setFieldsValue({ subTotal: linesNet(next) });
           }} />
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-            <Form.Item name="subTotal" label={lines.length ? 'Tiền trước thuế (tổng các dòng hàng)' : 'Tiền trước thuế'} rules={[{ required: true }]}>
+            <Form.Item name="subTotal" label={lines.length ? 'Tiền trước thuế theo các dòng hàng' : 'Tiền trước thuế'} rules={[{ required: true }]}>
               <Input type="number" min={1} disabled={lines.length > 0} />
             </Form.Item>
-            <Form.Item name="vatRate" label="VAT" rules={[{ required: true }]}>
+            <Form.Item name="vatRate" label="Thuế suất VAT" rules={[{ required: true }]}>
               <Select options={vatRateOptions(invoiceDate)} />
             </Form.Item>
           </div>
@@ -283,12 +309,15 @@ export const InvoicesModule: React.FC = () => {
               <Input type="date" />
             </Form.Item>
           </div>
-          <Form.Item name="status" label="Trạng thái" initialValue="Đã phát hành">
+          <Form.Item name="status" label="Trạng thái" initialValue="Hóa đơn nháp">
             <Select options={[{ label: 'Hóa đơn nháp', value: 'Hóa đơn nháp' }, { label: 'Đã phát hành', value: 'Đã phát hành' }, { label: 'Đã thanh toán', value: 'Đã thanh toán' }, { label: 'Đã hủy', value: 'Đã hủy' }]} />
           </Form.Item>
-          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 18 }}>
-            <Button onClick={() => setModalOpen(false)}>Hủy</Button>
-            <Button type="primary" htmlType="submit" style={{ backgroundColor: '#009688', borderColor: '#009688' }}>
+          <div style={{ fontSize: 12, color: '#64748B', marginBottom: 10 }}>
+            Lưu chứng từ kế toán hóa đơn đầu ra hoặc đầu vào; thao tác này không tự ký số hoặc phát hành hóa đơn điện tử lên cơ quan thuế.
+          </div>
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 14 }}>
+            <Button disabled={saving} onClick={() => setModalOpen(false)}>Hủy</Button>
+            <Button type="primary" htmlType="submit" loading={saving} style={{ backgroundColor: '#009688', borderColor: '#009688' }}>
               Lưu hóa đơn
             </Button>
           </div>
@@ -299,15 +328,15 @@ export const InvoicesModule: React.FC = () => {
         {selectedInvoice && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
             <div style={{ background: '#F8FAFC', border: '1px solid #E2E8F0', borderRadius: 8, padding: 16 }}>
-              <div style={{ fontSize: 13, color: '#009688', fontWeight: 800 }}>{selectedInvoice.code}</div>
-              <div style={{ fontSize: 17, fontWeight: 800, color: '#0F172A', marginTop: 4 }}>{selectedInvoice.partnerName}</div>
+              <div style={{ fontSize: 13, color: '#009688' }}>{selectedInvoice.code}</div>
+              <div style={{ fontSize: 17, color: '#0F172A', marginTop: 4 }}>{selectedInvoice.partnerName}</div>
               <div style={{ fontSize: 12, color: '#64748B', marginTop: 4 }}>Ngày: {selectedInvoice.documentDate} · MST: {selectedInvoice.taxCode || 'Chưa nhập'}</div>
               <DocumentLinesLink document={selectedInvoice} onOpen={setLinesTarget} />
             </div>
-            <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 14, fontSize: 13 }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 8 }}><span>Tiền trước thuế</span><strong>{formatMoney(selectedInvoice.amount - selectedInvoice.vatAmount)}</strong></div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 8 }}><span>VAT ({selectedInvoice.vatRate}%)</span><strong style={{ color: '#D97706' }}>{formatMoney(selectedInvoice.vatAmount)}</strong></div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', borderTop: '1px solid #E2E8F0', paddingTop: 8 }}><span>Tổng thanh toán</span><strong style={{ color: '#009688' }}>{formatMoney(selectedInvoice.amount)}</strong></div>
+            <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 14, fontSize: 13, display: 'flex', flexDirection: 'column', gap: 8 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between' }}><span>Tiền trước thuế</span><span>{formatMoney(selectedInvoice.amount - selectedInvoice.vatAmount)}</span></div>
+              <div style={{ display: 'flex', justifyContent: 'space-between' }}><span>VAT ({selectedInvoice.vatRate}%)</span><span style={{ color: '#D97706' }}>{formatMoney(selectedInvoice.vatAmount)}</span></div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', paddingTop: 4 }}><span>Tổng thanh toán</span><span style={{ color: '#009688' }}>{formatMoney(selectedInvoice.amount)}</span></div>
             </div>
             <div style={{ color: '#64748B', fontSize: 13 }}>
               Không hiển thị mã cơ quan thuế hoặc chữ ký số giả. Khi có tích hợp thật, trạng thái phát hành/ký số cần lấy từ dịch vụ hóa đơn điện tử được cấp quyền.

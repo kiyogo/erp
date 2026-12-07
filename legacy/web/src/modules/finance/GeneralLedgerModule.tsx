@@ -14,6 +14,7 @@ import {
 import { KTable } from '../../components/KTable';
 import { Modal, Form, Input, Select, Button, message, Card, Tag } from '../../custom-ui';
 import { chartOfAccountsApi, generalLedgerApi, systemApi } from '../../api/endpoints';
+import { useAuth } from '../../context/AuthContext';
 import { downloadFile, generateValidPdfBlob, generateValidXlsxBlob } from '../../utils/fileExporter';
 import { buildQuarterClosingLines, calculateQuarterLedger, getFiscalQuarterPeriod, postedLedgerRecords, summarizeLedgerAccounts } from './ledgerCalculations';
 import { getTT58RequiredBooks, tt58OptionalBooks } from './tt58AccountingBooks';
@@ -38,6 +39,7 @@ interface JournalLine {
   debit: number;
   credit: number;
 }
+type JournalLineDraft = JournalLine & { rowId: string };
 
 interface ChartAccount {
   key: string;
@@ -73,8 +75,12 @@ interface TT58TransitionPreview {
 }
 
 const INITIAL_ENTRIES: LedgerEntry[] = [];
+const vietnamToday = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+const createBlankJournalLine = (): JournalLineDraft => ({ rowId: crypto.randomUUID(), account: '', debit: 0, credit: 0 });
+const defaultJournalLines = (): JournalLineDraft[] => [createBlankJournalLine(), createBlankJournalLine()];
 
 export const GeneralLedgerModule: React.FC<{ subType?: string }> = () => {
+  const { user } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
   const currentPath = location.pathname.replace(/^\/admin/, '');
@@ -109,6 +115,13 @@ export const GeneralLedgerModule: React.FC<{ subType?: string }> = () => {
       const nextAdvances = dataService.getGenericData('finance_advances');
       setAdvanceData(Array.isArray(nextAdvances) ? nextAdvances : []);
     });
+    void Promise.all([
+      dataService.refreshGenericData('finance_general_ledger'),
+      dataService.refreshGenericData('finance_chart_of_accounts'),
+      dataService.refreshGenericData('finance_advances'),
+    ]).catch(() => {
+      message.error('Không tải được dữ liệu Sổ Cái.');
+    });
     return unsub;
   }, []);
 
@@ -123,13 +136,15 @@ export const GeneralLedgerModule: React.FC<{ subType?: string }> = () => {
       setAccountingRegime(String(response.profile.accountingRegime || ''));
       setVatMethod(String(response.profile.vatMethod || ''));
       setCitMethod(String(response.profile.citMethod || ''));
-    }).catch(() => {});
+    }).catch(() => {
+      message.error('Không tải được hồ sơ kế toán doanh nghiệp.');
+    });
   }, []);
 
   const [searchText, setSearchText] = useState('');
   const [modalOpen, setModalOpen] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [journalLines, setJournalLines] = useState<JournalLine[]>([{ account: '', debit: 0, credit: 0 }]);
+  const [journalLines, setJournalLines] = useState<JournalLineDraft[]>(() => defaultJournalLines());
   const [form] = Form.useForm();
   const [chartForm] = Form.useForm();
   const [chartModalOpen, setChartModalOpen] = useState(false);
@@ -289,11 +304,7 @@ export const GeneralLedgerModule: React.FC<{ subType?: string }> = () => {
       message.error('Số chứng từ này đã tồn tại trong Sổ Cái.');
       return;
     }
-    let author = 'Người dùng hiện tại';
-    try {
-      const user = JSON.parse(localStorage.getItem('minepanel_user') || 'null');
-      author = user?.name || user?.fullName || user?.email || author;
-    } catch { /* Keep a non-identifying fallback if the local identity cache is invalid. */ }
+    const author = user?.name || user?.email || 'Kế toán';
     const newItem: LedgerEntry = {
       ...values,
       key: crypto.randomUUID(),
@@ -309,7 +320,7 @@ export const GeneralLedgerModule: React.FC<{ subType?: string }> = () => {
       message.success(`Đã hạch toán chứng từ: ${values.voucherCode}`);
       setModalOpen(false);
       form.resetFields();
-      setJournalLines([{ account: '', debit: 0, credit: 0 }]);
+      setJournalLines(defaultJournalLines());
     } catch (error: any) {
       message.error(error?.response?.data?.message || 'Không thể lưu chứng từ vào Sổ Cái.');
     } finally {
@@ -405,20 +416,20 @@ export const GeneralLedgerModule: React.FC<{ subType?: string }> = () => {
       {/* KPI Cards */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 14, marginBottom: 16 }}>
         <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 16 }}>
-        <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Tổng giá trị phát sinh trong Sổ Cái</div>
-          <div style={{ fontSize: 22, fontWeight: 800, color: '#009688', marginTop: 4 }}>
+        <div style={{ fontSize: 12.5, color: '#64748B' }}>Tổng giá trị phát sinh trong Sổ Cái</div>
+          <div style={{ fontSize: 22, color: '#009688', marginTop: 4 }}>
             {totalAmount.toLocaleString('vi-VN')} ₫
           </div>
         </div>
         <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 16 }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Số bút toán đã ghi Sổ Cái</div>
-          <div style={{ fontSize: 22, fontWeight: 800, color: '#16A34A', marginTop: 4 }}>
+          <div style={{ fontSize: 12.5, color: '#64748B' }}>Số bút toán đã ghi Sổ Cái</div>
+          <div style={{ fontSize: 22, color: '#16A34A', marginTop: 4 }}>
             {data.filter((d) => d.status === 'Đã ghi sổ cái').length} bút toán
           </div>
         </div>
         <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 16 }}>
-        <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Đối chiếu phát sinh Nợ - Có</div>
-          <div style={{ fontSize: 22, fontWeight: 800, color: '#2563EB', marginTop: 4 }}>
+        <div style={{ fontSize: 12.5, color: '#64748B' }}>Đối chiếu phát sinh Nợ - Có</div>
+          <div style={{ fontSize: 22, color: '#2563EB', marginTop: 4 }}>
             {!postedData.length ? 'Chưa có dữ liệu' : balancedLedger ? 'Đang khớp' : 'Cần kiểm tra'}
           </div>
           <div style={{ fontSize: 11.5, color: '#64748B', marginTop: 2 }}>
@@ -431,7 +442,7 @@ export const GeneralLedgerModule: React.FC<{ subType?: string }> = () => {
       {isStatements && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <h3 style={{ margin: 0, fontSize: 16, fontWeight: 700 }}>Sổ và báo cáo nội bộ từ Sổ Cái</h3>
+            <h3 style={{ margin: 0, fontSize: 16 }}>Sổ và báo cáo nội bộ từ Sổ Cái</h3>
             <Button type="primary" icon={<DownloadOutlined />} onClick={exportStatement} style={{ backgroundColor: '#009688', borderColor: '#009688' }}>
               Xuất tổng hợp phát sinh
             </Button>
@@ -487,8 +498,8 @@ export const GeneralLedgerModule: React.FC<{ subType?: string }> = () => {
                 { step: `Kết quả sơ bộ quý ${quarterText}/${yearText}`, amount: netResult },
               ].map((item, idx) => (
                 <div key={idx} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: '#F8FAFC', padding: '10px 14px', borderRadius: 6, border: '1px solid #E2E8F0' }}>
-                  <strong style={{ fontSize: 13, color: '#0F172A' }}>{item.step}</strong>
-                  <strong style={{ color: '#009688', fontSize: 13.5 }}>{item.amount.toLocaleString('vi-VN')} ₫</strong>
+                  <span style={{ fontSize: 13, color: '#0F172A' }}>{item.step}</span>
+                  <span style={{ color: '#009688', fontSize: 13.5 }}>{item.amount.toLocaleString('vi-VN')} ₫</span>
                 </div>
               ))}
             </div>
@@ -506,7 +517,7 @@ export const GeneralLedgerModule: React.FC<{ subType?: string }> = () => {
       {isAdvance && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <h3 style={{ margin: 0, fontSize: 16, fontWeight: 700 }}>Tạm ứng nhân viên</h3>
+            <h3 style={{ margin: 0, fontSize: 16 }}>Tạm ứng nhân viên</h3>
             <Button type="primary" icon={<PlusOutlined />} onClick={() => navigate('/admin/finance/advances')} style={{ backgroundColor: '#009688', borderColor: '#009688' }}>
               Quản lý tạm ứng
             </Button>
@@ -516,11 +527,11 @@ export const GeneralLedgerModule: React.FC<{ subType?: string }> = () => {
               dataSource={advanceData}
               columns={[
                 { title: 'Mã phiếu', dataIndex: 'code', key: 'code' },
-                { title: 'Nhân viên', dataIndex: 'employeeName', key: 'employeeName', render: (name: string) => <strong>{name || 'Chưa có dữ liệu'}</strong> },
+                { title: 'Nhân viên', dataIndex: 'employeeName', key: 'employeeName', render: (name: string) => <span>{name || 'Chưa có dữ liệu'}</span> },
                 { title: 'Mục đích', dataIndex: 'purpose', key: 'purpose' },
                 { title: 'Số tiền tạm ứng', dataIndex: 'advancedAmount', key: 'advancedAmount', render: (v: number) => `${Number(v || 0).toLocaleString('vi-VN')} ₫` },
-                { title: 'Số thực chi', dataIndex: 'spentAmount', key: 'spentAmount', render: (v: number) => <strong style={{ color: '#0F172A' }}>{Number(v || 0).toLocaleString('vi-VN')} ₫</strong> },
-                { title: 'Chênh lệch', dataIndex: 'balance', key: 'balance', render: (v: number) => <span style={{ color: Number(v) >= 0 ? '#16A34A' : '#DC2626', fontWeight: 600 }}>{Number(v || 0).toLocaleString('vi-VN')} ₫</span> },
+                { title: 'Số thực chi', dataIndex: 'spentAmount', key: 'spentAmount', render: (v: number) => <span style={{ color: '#0F172A' }}>{Number(v || 0).toLocaleString('vi-VN')} ₫</span> },
+                { title: 'Chênh lệch', dataIndex: 'balance', key: 'balance', render: (v: number) => <span style={{ color: Number(v) >= 0 ? '#16A34A' : '#DC2626' }}>{Number(v || 0).toLocaleString('vi-VN')} ₫</span> },
                 { title: 'Trạng thái', dataIndex: 'status', key: 'status', render: (s: string) => <Tag color={s.includes('Đã') ? 'success' : 'warning'}>{s}</Tag> },
               ]}
             />
@@ -549,7 +560,14 @@ export const GeneralLedgerModule: React.FC<{ subType?: string }> = () => {
                 type="primary"
                 icon={<PlusOutlined />}
                 onClick={() => {
+                  const today = vietnamToday();
+                  const year = today.slice(0, 4);
+                  const existingCodes = new Set(data.map((record) => record.voucherCode));
+                  let seq = data.length + 1;
+                  while (existingCodes.has(`PKT-${year}-${String(seq).padStart(4, '0')}`)) seq += 1;
                   form.resetFields();
+                  form.setFieldsValue({ voucherCode: `PKT-${year}-${String(seq).padStart(4, '0')}`, entryDate: today });
+                  setJournalLines(defaultJournalLines());
                   setModalOpen(true);
                 }}
                 style={{ backgroundColor: '#009688', borderColor: '#009688' }}
@@ -568,7 +586,7 @@ export const GeneralLedgerModule: React.FC<{ subType?: string }> = () => {
                   dataIndex: 'voucherCode',
                   key: 'voucherCode',
                   render: (code: string) => (
-                    <span style={{ fontWeight: 700, color: '#009688', display: 'flex', alignItems: 'center', gap: 6 }}>
+                    <span style={{ color: '#009688', display: 'flex', alignItems: 'center', gap: 6 }}>
                       <BookOutlined /> {code}
                     </span>
                   ),
@@ -582,10 +600,10 @@ export const GeneralLedgerModule: React.FC<{ subType?: string }> = () => {
                   title: 'Diễn giải nội dung nghiệp vụ',
                   dataIndex: 'description',
                   key: 'description',
-                  render: (d: string) => <span style={{ fontWeight: 500, color: '#1E293B' }}>{d}</span>,
+                  render: (d: string) => <span style={{ color: '#1E293B' }}>{d}</span>,
                 },
                 {
-                  title: 'Định khoản Nợ ➔ Có',
+                  title: 'Định khoản Nợ, Có',
                   key: 'acc',
                   render: (_: any, r: LedgerEntry) => (
                     <div style={{ fontSize: 12 }}>{getLines(r).map((line, index) => <div key={`${r.key}-${index}`}>{line.account} · Nợ {Number(line.debit).toLocaleString('vi-VN')} · Có {Number(line.credit).toLocaleString('vi-VN')}</div>)}</div>
@@ -595,7 +613,7 @@ export const GeneralLedgerModule: React.FC<{ subType?: string }> = () => {
                   title: 'Số tiền phát sinh',
                   dataIndex: 'amount',
                   key: 'amount',
-                  render: (v: number) => <strong style={{ color: '#0F172A', fontSize: 13.5 }}>{v.toLocaleString('vi-VN')} ₫</strong>,
+                  render: (v: number) => <span style={{ color: '#0F172A', fontSize: 13.5 }}>{v.toLocaleString('vi-VN')} ₫</span>,
                 },
                 {
                   title: 'Trạng thái ghi sổ',
@@ -614,17 +632,17 @@ export const GeneralLedgerModule: React.FC<{ subType?: string }> = () => {
       <Modal
         title="Hạch toán chứng từ nghiệp vụ khác"
         open={modalOpen}
-        onCancel={() => { setModalOpen(false); form.resetFields(); setJournalLines([{ account: '', debit: 0, credit: 0 }]); }}
+        onCancel={() => { setModalOpen(false); form.resetFields(); setJournalLines(defaultJournalLines()); }}
         footer={null}
         width={800}
       >
         {!activeChart.length && <div role="alert" style={{ color: '#92400E', marginTop: 14 }}>Chưa có danh mục tài khoản cho chế độ {accountingRegime || 'kế toán đang chọn'}. Hãy khai báo tài khoản trước khi ghi sổ.</div>}
         <Form form={form} layout="vertical" onFinish={handleCreate} style={{ marginTop: 14 }}>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-            <Form.Item name="voucherCode" label="Số chứng từ" initialValue={`PKT-${new Date().getFullYear()}-${String(data.length + 1).padStart(4, '0')}`} rules={[{ required: true }]}>
+            <Form.Item name="voucherCode" label="Số chứng từ" rules={[{ required: true }]}>
               <Input />
             </Form.Item>
-            <Form.Item name="entryDate" label="Ngày hạch toán" initialValue={new Date().toISOString().substring(0, 10)} rules={[{ required: true }]}>
+            <Form.Item name="entryDate" label="Ngày hạch toán" rules={[{ required: true }]}>
               <Input type="date" />
             </Form.Item>
           </div>
@@ -634,18 +652,19 @@ export const GeneralLedgerModule: React.FC<{ subType?: string }> = () => {
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <span>Dòng hạch toán</span>
-              <Button icon={<PlusOutlined />} onClick={() => setJournalLines(current => [...current, { account: '', debit: 0, credit: 0 }])}>Thêm dòng</Button>
+              <Button icon={<PlusOutlined />} onClick={() => setJournalLines(current => [...current, createBlankJournalLine()])}>Thêm dòng</Button>
             </div>
             <div style={{ overflowX: 'auto' }}>
               <KTable
-                dataSource={journalLines.map((line, index) => ({ ...line, lineIndex: index, key: String(index) }))}
+                rowKey="rowId"
+                dataSource={journalLines.map((line, index) => ({ ...line, lineIndex: index }))}
                 columns={[
-                  { title: 'Tài khoản', key: 'account', render: (_: unknown, line: JournalLine & { lineIndex: number }) => activeChart.length
-                    ? <Select aria-label={`Tài khoản dòng ${line.lineIndex + 1}`} value={line.account || undefined} placeholder="Chọn tài khoản" options={activeChart.filter((account) => account.status === 'Đang sử dụng' && !activeChart.some((child) => child.parentCode === account.code)).map((account) => ({ value: account.code, label: `${account.code} · ${account.name}` }))} onChange={(value) => setJournalLines(current => current.map((row, index) => index === line.lineIndex ? { ...row, account: value } : row))} />
+                  { title: 'Tài khoản', key: 'account', render: (_: unknown, line: JournalLineDraft & { lineIndex: number }) => activeChart.length
+                    ? <Select aria-label={`Tài khoản dòng ${line.lineIndex + 1}`} value={line.account || undefined} placeholder="Chọn tài khoản" options={activeChart.filter((account) => account.status === 'Đang sử dụng' && !activeChart.some((child) => child.parentCode === account.code)).map((account) => ({ value: account.code, label: `${account.code} · ${account.name}` }))} onChange={(value) => setJournalLines(current => current.map((row) => row.rowId === line.rowId ? { ...row, account: value } : row))} />
                     : <Input aria-label={`Tài khoản dòng ${line.lineIndex + 1}`} disabled maxLength={24} value={line.account} placeholder="Khai báo danh mục trước" /> },
-                  { title: 'Phát sinh Nợ', key: 'debit', render: (_: unknown, line: JournalLine & { lineIndex: number }) => <Input aria-label={`Phát sinh Nợ dòng ${line.lineIndex + 1}`} type="number" min={0} step="0.01" value={line.debit || ''} onChange={event => setJournalLines(current => current.map((row, index) => index === line.lineIndex ? { ...row, debit: Number(event.target.value) || 0 } : row))} /> },
-                  { title: 'Phát sinh Có', key: 'credit', render: (_: unknown, line: JournalLine & { lineIndex: number }) => <Input aria-label={`Phát sinh Có dòng ${line.lineIndex + 1}`} type="number" min={0} step="0.01" value={line.credit || ''} onChange={event => setJournalLines(current => current.map((row, index) => index === line.lineIndex ? { ...row, credit: Number(event.target.value) || 0 } : row))} /> },
-                  { title: '', key: 'action', width: 48, render: (_: unknown, line: JournalLine & { lineIndex: number }) => <Button className="ant-btn-square-icon" aria-label={`Xóa dòng ${line.lineIndex + 1}`} icon={<DeleteOutlined />} disabled={journalLines.length <= 2} onClick={() => setJournalLines(current => current.filter((_, index) => index !== line.lineIndex))} /> },
+                  { title: 'Phát sinh Nợ', key: 'debit', render: (_: unknown, line: JournalLineDraft & { lineIndex: number }) => <Input aria-label={`Phát sinh Nợ dòng ${line.lineIndex + 1}`} type="number" min={0} step="0.01" value={line.debit || ''} onChange={event => setJournalLines(current => current.map((row) => row.rowId === line.rowId ? { ...row, debit: Number(event.target.value) || 0 } : row))} /> },
+                  { title: 'Phát sinh Có', key: 'credit', render: (_: unknown, line: JournalLineDraft & { lineIndex: number }) => <Input aria-label={`Phát sinh Có dòng ${line.lineIndex + 1}`} type="number" min={0} step="0.01" value={line.credit || ''} onChange={event => setJournalLines(current => current.map((row) => row.rowId === line.rowId ? { ...row, credit: Number(event.target.value) || 0 } : row))} /> },
+                  { title: '', key: 'action', width: 48, render: (_: unknown, line: JournalLineDraft & { lineIndex: number }) => <Button className="ant-btn-square-icon" aria-label={`Xóa dòng ${line.lineIndex + 1}`} icon={<DeleteOutlined />} disabled={journalLines.length <= 2} onClick={() => setJournalLines(current => current.filter((row) => row.rowId !== line.rowId))} /> },
                 ]}
                 pagination={{ pageSize: 100 }}
                 disableCache
@@ -657,7 +676,7 @@ export const GeneralLedgerModule: React.FC<{ subType?: string }> = () => {
             </div>
           </div>
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 14 }}>
-            <Button disabled={saving} onClick={() => { setModalOpen(false); form.resetFields(); setJournalLines([{ account: '', debit: 0, credit: 0 }]); }}>Hủy</Button>
+            <Button disabled={saving} onClick={() => { setModalOpen(false); form.resetFields(); setJournalLines(defaultJournalLines()); }}>Hủy</Button>
             <Button type="primary" htmlType="submit" loading={saving} disabled={saving || !fiscalYearStart.ready || !activeChart.length} style={{ backgroundColor: '#009688', borderColor: '#009688' }}>
               Ghi sổ cái
             </Button>

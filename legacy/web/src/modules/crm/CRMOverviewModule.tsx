@@ -10,6 +10,7 @@ import {
 } from '@ant-design/icons';
 import { Button, Input, Modal, Select, message } from '../../custom-ui';
 import { collectionsApi, financeDocumentsApi, crmContactsApi, systemApi, FinanceDocument, type CrmContact } from '../../api/endpoints';
+import { useAuth } from '../../context/AuthContext';
 import { NO_DEPARTMENT, activitySummary, monthlySales, overdueReceivables, revenueDocs, saleNet, salesByCustomerKind, salesByDepartment, salesByItem, salesBySalesperson, targetPeriodsForFilter, targetProgress, topCustomers } from './crmOverviewRules';
 
 // ===== Standard SVG Empty State Illustrations =====
@@ -76,20 +77,19 @@ const MetricCard: React.FC<MetricCardProps> = ({ title, value, badge, bgColor, t
       }}
     >
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-        <span style={{ fontSize: 14, fontWeight: 500, color: 'rgba(255, 255, 255, 0.95)' }}>{title}</span>
+        <span style={{ fontSize: 14, color: 'rgba(255, 255, 255, 0.95)' }}>{title}</span>
         <span title={tooltipText} style={{ cursor: 'pointer', opacity: 0.85, fontSize: 13 }}>
           <InfoCircleOutlined />
         </span>
       </div>
       <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', marginTop: 10 }}>
-        <span style={{ fontSize: 32, fontWeight: 700, lineHeight: 1 }}>{value}</span>
+        <span style={{ fontSize: 32, lineHeight: 1 }}>{value}</span>
         {badge && <div
           style={{
             backgroundColor: 'rgba(255, 255, 255, 0.22)',
             borderRadius: 4,
             padding: '2px 8px',
             fontSize: 12,
-            fontWeight: 600,
             display: 'flex',
             alignItems: 'center',
             gap: 4,
@@ -203,18 +203,18 @@ const ChartCard: React.FC<ChartCardProps> = ({
       <div>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginBottom: 8 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <h3 style={{ fontSize: 14, fontWeight: 600, color: '#1E293B', margin: 0 }}>{title}</h3>
+            <h3 style={{ fontSize: 14, color: '#1E293B', margin: 0 }}>{title}</h3>
             {extraHeader}
           </div>
           {subtitle && (
-            <span style={{ fontSize: 12, color: '#64748B', fontWeight: 500, backgroundColor: '#F1F5F9', padding: '2px 8px', borderRadius: 4 }}>
+            <span style={{ fontSize: 12, color: '#64748B', backgroundColor: '#F1F5F9', padding: '2px 8px', borderRadius: 4 }}>
               {subtitle}
             </span>
           )}
         </div>
 
         {topMetric !== undefined && (
-          <div style={{ fontSize: 28, fontWeight: 700, color: '#1E293B', marginBottom: 12 }}>
+          <div style={{ fontSize: 28, color: '#1E293B', marginBottom: 12 }}>
             {topMetric}
           </div>
         )}
@@ -259,7 +259,6 @@ const ChartCard: React.FC<ChartCardProps> = ({
             color: '#2563EB',
             cursor: 'pointer',
             fontSize: 12,
-            fontWeight: 500,
             padding: 0,
           }}
         >
@@ -290,6 +289,8 @@ const inTimeRange = (dateText: string, filter: string, now = new Date()): boolea
 };
 
 export const CRMOverviewModule: React.FC = () => {
+  const { user } = useAuth();
+  const scopedWidgetsKey = `${CRM_HIDDEN_WIDGETS_KEY}:${user?.id || 'anonymous'}`;
   const [timeFilter, setTimeFilter] = useState<string>('this_month');
   const [companyName, setCompanyName] = useState<string>('');
   const [orgUnit, setOrgUnit] = useState<string>('all');
@@ -297,8 +298,16 @@ export const CRMOverviewModule: React.FC = () => {
   const [timestamp, setTimestamp] = useState<string>('');
   const [aiModalVisible, setAiModalVisible] = useState<boolean>(false);
   const [editModalVisible, setEditModalVisible] = useState<boolean>(false);
-  // Thẻ ẩn trên bàn làm việc, lưu theo trình duyệt (trước đây nút Lưu chỉ báo thành công, không ẩn hay hiện được thẻ nào).
-  const [hiddenWidgets, setHiddenWidgets] = useState<string[]>(() => { try { const saved = JSON.parse(localStorage.getItem(CRM_HIDDEN_WIDGETS_KEY) || '[]'); return Array.isArray(saved) ? saved : []; } catch { return []; } });
+  // Thẻ ẩn trên bàn làm việc, lưu riêng theo từng người dùng đăng nhập.
+  const [hiddenWidgets, setHiddenWidgets] = useState<string[]>([]);
+  useEffect(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(scopedWidgetsKey) || '[]');
+      setHiddenWidgets(Array.isArray(saved) ? saved : []);
+    } catch {
+      setHiddenWidgets([]);
+    }
+  }, [scopedWidgetsKey]);
   const [draftHidden, setDraftHidden] = useState<string[]>([]);
   const showWidget = (title: string) => !hiddenWidgets.includes(title);
 
@@ -433,7 +442,7 @@ export const CRMOverviewModule: React.FC = () => {
       >
         {/* Title dropdown */}
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-          <h2 style={{ fontSize: 18, fontWeight: 700, color: '#0F172A', margin: 0, display: 'flex', alignItems: 'center', gap: 6 }}>
+          <h2 style={{ fontSize: 18, color: '#0F172A', margin: 0, display: 'flex', alignItems: 'center', gap: 6 }}>
             <span>Tình hình kinh doanh</span>
           </h2>
           <button
@@ -474,7 +483,6 @@ export const CRMOverviewModule: React.FC = () => {
               borderRadius: 6,
               padding: '5px 12px',
               fontSize: 13,
-              fontWeight: 500,
               color: '#334155',
             }}
           >
@@ -509,7 +517,6 @@ export const CRMOverviewModule: React.FC = () => {
               borderColor: '#93C5FD',
               color: '#1D4ED8',
               backgroundColor: '#EFF6FF',
-              fontWeight: 600,
             }}
           >
             <FileTextOutlined />
@@ -542,7 +549,7 @@ export const CRMOverviewModule: React.FC = () => {
           marginBottom: 12,
         }}
       >
-        <span style={{ fontSize: 15, fontWeight: 700, color: '#0F172A' }}>Tổng quan</span>
+        <span style={{ fontSize: 15, color: '#0F172A' }}>Tổng quan</span>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12, color: '#64748B' }}>
           <span>Số liệu tính đến: {timestamp}</span>
           <button
@@ -552,7 +559,6 @@ export const CRMOverviewModule: React.FC = () => {
               border: 'none',
               color: '#2563EB',
               cursor: 'pointer',
-              fontWeight: 500,
               padding: 0,
             }}
           >
@@ -705,14 +711,14 @@ export const CRMOverviewModule: React.FC = () => {
 
       {/* Edit Dashboard Layout Modal */}
       <Modal
-        title="Tùy chỉnh Bàn làm việc & Tiện ích"
+        title="Tùy chỉnh bàn làm việc và tiện ích"
         open={editModalVisible}
         onCancel={() => setEditModalVisible(false)}
         footer={[
           <Button key="cancel" onClick={() => setEditModalVisible(false)}>
             Hủy
           </Button>,
-          <Button key="save" type="primary" onClick={() => { setHiddenWidgets(draftHidden); try { localStorage.setItem(CRM_HIDDEN_WIDGETS_KEY, JSON.stringify(draftHidden)); } catch { /* bộ nhớ trình duyệt đầy hoặc bị chặn: cấu hình chỉ giữ trong phiên */ } setEditModalVisible(false); message.success('Đã lưu cấu hình bàn làm việc trên trình duyệt này.'); }}>
+          <Button key="save" type="primary" onClick={() => { setHiddenWidgets(draftHidden); try { localStorage.setItem(scopedWidgetsKey, JSON.stringify(draftHidden)); } catch { /* bộ nhớ trình duyệt đầy hoặc bị chặn: cấu hình chỉ giữ trong phiên */ } setEditModalVisible(false); message.success('Đã lưu cấu hình bàn làm việc trên trình duyệt này.'); }}>
             Lưu thay đổi
           </Button>,
         ]}
@@ -724,7 +730,7 @@ export const CRMOverviewModule: React.FC = () => {
           {CRM_OVERVIEW_WIDGETS.map((item) => (
             <label key={item} style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}>
               <input type="checkbox" checked={!draftHidden.includes(item)} onChange={(event) => setDraftHidden((current) => event.target.checked ? current.filter((title) => title !== item) : [...current, item])} />
-              <span style={{ color: '#1E293B', fontWeight: 500 }}>{item}</span>
+              <span style={{ color: '#1E293B' }}>{item}</span>
             </label>
           ))}
         </div>
