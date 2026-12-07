@@ -2,8 +2,8 @@ import React, { useEffect, useState } from 'react';
 import { DownloadOutlined } from '@ant-design/icons';
 import { KTable } from '../../components/KTable';
 import { Alert, Button, Select, Tag, message } from '../../custom-ui';
-import { pitDeclarationApi, type PitDeclaration } from '../../api/endpoints';
-import { exportRowsToXlsx } from '../../utils/fileExporter';
+import { pitDeclarationApi, taxHubApi, type PitDeclaration } from '../../api/endpoints';
+import { downloadFile, exportRowsToXlsx } from '../../utils/fileExporter';
 
 const money = (value: number) => `${Math.round(value).toLocaleString('vi-VN')} ₫`;
 const now = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh', year: 'numeric', month: '2-digit' }).format(new Date()).slice(0, 7);
@@ -37,7 +37,14 @@ export const PitDeclarationModule: React.FC = () => {
           <Select value={period} options={PERIOD_OPTIONS} onChange={(value) => setPeriod(String(value))} style={{ width: 180 }} showSearch />
           {data && <Tag color={data.mustFile ? 'warning' : 'default'}>{data.mustFile ? `Phải khai và nộp chậm nhất ${data.deadline}` : 'Không phát sinh khấu trừ: không phải khai kỳ này'}</Tag>}
         </div>
-        <Button icon={<DownloadOutlined />} disabled={!data} onClick={() => {
+        <div style={{ display: 'flex', gap: 8 }}>
+          <Button icon={<DownloadOutlined />} onClick={() => {
+            void taxHubApi.exportHtkkXml('05_KK_TNCN', { period }).then(({ data: xml }) => {
+              downloadFile(`HTKK_05_KK_TNCN_${period}.xml`, new Blob([xml], { type: 'application/xml;charset=utf-8' }));
+              message.success('Đã xuất XML 05/KK-TNCN.');
+            }).catch(() => message.error('Không xuất được XML.'));
+          }}>Xuất XML HTKK</Button>
+          <Button icon={<DownloadOutlined />} disabled={!data} onClick={() => {
           if (!data) return;
           exportRowsToXlsx(`To_khai_05KK_${data.period}`, [{ title: 'Chỉ tiêu', dataIndex: 'code' }, { title: 'Nội dung', dataIndex: 'label' }, { title: 'Giá trị', dataIndex: 'value' }], indicatorRows.map((row) => ({ ...row, code: `[${row.code}]` })));
           exportRowsToXlsx(`Bang_ke_05KK_${data.period}`, [
@@ -46,6 +53,7 @@ export const PitDeclarationModule: React.FC = () => {
           ], data.rows.map((row) => ({ ...row, sourceLabel: row.source === 'casual' ? 'Thu nhập vãng lai' : 'Phiếu lương', residentLabel: row.resident ? 'Có' : 'Không' })));
           message.success('Đã xuất tờ khai và bảng kê.');
         }}>Xuất tờ khai</Button>
+        </div>
       </div>
       {data && <Alert type="info" showIcon message={`Kỳ ${data.filingMethod.toLowerCase()} ${data.period}: ${data.deadlineBasis}. Thu nhập chịu thuế là tổng thu nhập trừ phần miễn thuế, chưa trừ giảm trừ gia cảnh, bảo hiểm. Số chỉ tiêu theo mẫu 05/KK-TNCN Thông tư 80/2021, cần đối chiếu mẫu hiện hành trước khi nộp.`} />}
       <div className="transparent-table-card">

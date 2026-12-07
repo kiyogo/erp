@@ -4,6 +4,7 @@ import { KTable } from '../../components/KTable';
 import { Alert, Button, Form, Input, Modal, Select, Tag, message } from '../../custom-ui';
 import { contractorTaxApi, type ContractorTaxRecord, type ContractorTaxResult } from '../../api/endpoints';
 import { exportRowsToXlsx } from '../../utils/fileExporter';
+import { ForeignVendorFctPanel } from './TaxDynamicPanels';
 
 const money = (value: number) => `${Math.round(value).toLocaleString('vi-VN')} ₫`;
 const percent = (value: number) => `${(value * 100).toLocaleString('vi-VN')}%`;
@@ -108,6 +109,7 @@ export const ContractorTaxModule: React.FC = () => {
           <Button type="primary" icon={<PlusOutlined />} onClick={() => { form.resetFields(); form.setFieldsValue({ businessType: 'services', priceIncludesTax: 'yes', vatApplicable: 'yes', paymentDate: today(), filingMode: 'occurrence' }); setPreview(null); setOpen(true); }} style={{ backgroundColor: '#009688', borderColor: '#009688' }}>Thêm lần thanh toán</Button>
         </div>
       </div>
+      <ForeignVendorFctPanel />
       <div className="transparent-table-card">
         <KTable dataSource={data} columns={columns} rowKey="key" pagination={{ pageSize: 10 }} />
       </div>

@@ -1,25 +1,53 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const webRoot = fileURLToPath(new URL('..', import.meta.url));
-const taxHubSource = readFileSync(path.join(webRoot, 'src/modules/finance/TaxHubModule.tsx'), 'utf8');
-const menuSource = readFileSync(path.join(webRoot, 'src/data/menuData.tsx'), 'utf8');
-const genericSource = readFileSync(path.join(webRoot, 'src/components/generic/GenericModulePage.tsx'), 'utf8');
+const read = (rel) => readFileSync(path.join(webRoot, rel), 'utf8');
 
-test('TaxHubModule follows AGENTS.md UI guardrails (no bold weights, no size=small, no raw ampersand labels)', () => {
-  assert.doesNotMatch(taxHubSource, /fontWeight\s*:\s*['"]?(500|600|700|800|bold)/i);
-  assert.doesNotMatch(taxHubSource, /<(b|strong)\b/i);
-  assert.doesNotMatch(taxHubSource, /size=["']small["']/i);
-  assert.match(taxHubSource, /SePay, Pay2S và HĐĐT/);
-  assert.match(taxHubSource, /api\/v1\/integrations\/sepay\/webhook/);
-  assert.match(taxHubSource, /api\/v1\/integrations\/pay2s\/webhook/);
+const panels = [
+  'src/modules/finance/BankGatewayPanel.tsx',
+  'src/modules/finance/SePayEInvoicePanel.tsx',
+  'src/modules/finance/TaxDynamicPanels.tsx',
+  'src/modules/admin/OpenApiConnectorsPanel.tsx',
+];
+
+test('All new finance and admin panels follow AGENTS.md UI guardrails (no bold weights, no size=small)', () => {
+  for (const rel of panels) {
+    const src = read(rel);
+    assert.doesNotMatch(src, /fontWeight\s*:\s*['"]?(500|600|700|800|bold)/i, rel);
+    assert.doesNotMatch(src, /<(b|strong)\b/i, rel);
+    assert.doesNotMatch(src, /size=["']small["']/i, rel);
+  }
 });
 
-test('TaxHubModule is registered in sidebar menu and GenericModulePage router', () => {
-  assert.match(menuSource, /\/admin\/finance\/tax\/hub/);
-  assert.match(genericSource, /TaxHubModule/);
-  assert.match(genericSource, /\/finance\/tax\/hub/);
+test('Features are placed inside existing ERP pages with zero duplicate menus or redundant TaxHubModule', () => {
+  const menu = read('src/data/menuData.tsx');
+  assert.doesNotMatch(menu, /fin-tax-hub|\/admin\/finance\/tax\/hub/);
+  assert.equal(existsSync(path.join(webRoot, 'src/modules/finance/TaxHubModule.tsx')), false);
+
+  // 1. SePay + Pay2S inside Bank E-Banking
+  assert.match(read('src/modules/finance/BankAccountsModule.tsx'), /BankGatewayPanel/);
+  assert.match(read('src/modules/finance/BankGatewayPanel.tsx'), /integrations\/sepay\/webhook/);
+  assert.match(read('src/modules/finance/BankGatewayPanel.tsx'), /integrations\/pay2s\/webhook/);
+
+  // 2. SePay eInvoice inside E-Invoice Providers, Drafts, List & Lookup
+  const einv = read('src/modules/finance/EInvoiceModule.tsx');
+  assert.match(einv, /SePayEInvoiceConfigPanel/);
+  assert.match(einv, /SyncedEInvoiceQueue/);
+  assert.match(einv, /SyncedEInvoiceLookup/);
+
+  // 3. Dynamic Tax Policy in Tax Types & HTKK / Ecosystem in Tax Declaration
+  const tax = read('src/modules/finance/TaxModule.tsx');
+  assert.match(tax, /TaxPolicyEditorPanel/);
+  assert.match(tax, /TaxEcosystemDeclarationPanel/);
+
+  // 4. Foreign vendors & 01/NTNN in Contractor Tax; 05/KK-TNCN XML in PIT Declaration
+  assert.match(read('src/modules/finance/ContractorTaxModule.tsx'), /ForeignVendorFctPanel/);
+  assert.match(read('src/modules/finance/PitDeclarationModule.tsx'), /05_KK_TNCN/);
+
+  // 5. Open API Connectors in Admin System Settings (/admin/system)
+  assert.match(read('src/modules/admin/AdminSystemModule.tsx'), /OpenApiConnectorsPanel/);
 });

@@ -25,6 +25,7 @@ import { CrmContact, FinancePaymentAccount, FinancePaymentRequest, TaxEstimate, 
 import { hasOpenTaxPayment, isValidTaxPaymentAmount, validateTaxFiling } from './taxWorkflowRules';
 import { useAuth } from '../../context/AuthContext';
 import { downloadFile } from '../../utils/fileExporter';
+import { TaxEcosystemDeclarationPanel, TaxPolicyEditorPanel } from './TaxDynamicPanels';
 
 interface TaxFiling {
   key: string;
@@ -500,6 +501,7 @@ export const TaxModule: React.FC = () => {
       {/* VIEW: TYPES (Danh mục các loại sắc thuế doanh nghiệp) */}
       {isTypes && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+          <TaxPolicyEditorPanel />
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
             <h3 style={{ margin: 0, fontSize: 16 }}>Danh mục sắc thuế</h3>
             {user?.role === 'ADMIN' && <Button type="primary" icon={<PlusOutlined />} onClick={() => openTaxTypeForm()} style={{ backgroundColor: '#009688', borderColor: '#009688' }}>Thêm hồ sơ sắc thuế nội bộ</Button>}
@@ -653,6 +655,7 @@ export const TaxModule: React.FC = () => {
       {/* VIEW: DECLARATION & DEFAULT */}
       {!isTypes && !isPeriods && !isDeadlines && !isOrders && !isRisky && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+          <TaxEcosystemDeclarationPanel />
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
             <Input
               prefix={<SearchOutlined style={{ color: '#bbb' }} />}

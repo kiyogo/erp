@@ -13,6 +13,7 @@ import {
 } from '@ant-design/icons';
 import { Alert, Button, Card, Form, Input, Select, Tag, Tooltip, message } from '../../custom-ui';
 import { EmailGatewayConfig, systemApi } from '../../api/endpoints';
+import { OpenApiConnectorsPanel } from './OpenApiConnectorsPanel';
 
 const emptyConfig: EmailGatewayConfig = {
   host: '',
@@ -310,6 +311,8 @@ export const AdminSystemModule: React.FC = () => {
           </div>
         </Form>
       </Card>
+
+      <OpenApiConnectorsPanel />
 
       <div style={{ marginTop: 14, fontSize: 12.5, color: '#64748B', display: 'flex', gap: 8, alignItems: 'flex-start' }}>
         <CheckCircleOutlined style={{ color: '#009688', marginTop: 2 }} />
