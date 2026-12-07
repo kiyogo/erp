@@ -87,8 +87,29 @@ export async function loadTaxHubPolicyOnBoot() {
 
 async function getStoredPolicy() {
   const raw = await getSetting(SETTING_POLICY);
-  if (!raw) return getActiveTaxPolicy();
-  return setActiveTaxPolicy(safeJsonParse(raw, null));
+  const base = raw ? mergeTaxPolicy(safeJsonParse(raw, null)) : getActiveTaxPolicy();
+  const companyRaw = await getSetting('company_profile');
+  const company = safeJsonParse(companyRaw, null);
+  if (company && typeof company === 'object') {
+    if (company.companyName || company.fullName) {
+      base.companyTaxProfile.companyName = String(company.companyName || company.fullName);
+    }
+    if (company.taxCode) base.companyTaxProfile.taxCode = String(company.taxCode);
+    if (company.registrationDate) {
+      base.companyTaxProfile.registrationDate = String(company.registrationDate).slice(0, 10);
+      if (!base.cit.smeExemption.firstRegistrationDate) {
+        base.cit.smeExemption.firstRegistrationDate = base.companyTaxProfile.registrationDate;
+      }
+    }
+    if (company.accountingRegime === 'TT99' || company.accountingRegime === 'TT133') {
+      base.companyTaxProfile.accountingRegime = company.accountingRegime;
+    }
+    if (company.vatMethod === 'deduction') base.companyTaxProfile.vatMethod = 'deduction';
+    else if (company.vatMethod === 'direct_revenue' || company.vatMethod === 'direct_added_value') {
+      base.companyTaxProfile.vatMethod = 'direct';
+    }
+  }
+  return setActiveTaxPolicy(base);
 }
 
 async function getPolicyVersions() {
