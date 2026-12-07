@@ -1048,6 +1048,122 @@ export async function initDatabaseSchema() {
     );
     CREATE INDEX IF NOT EXISTS audit_events_created_idx ON audit_events(created_at DESC);
     CREATE INDEX IF NOT EXISTS audit_events_actor_idx ON audit_events(actor_id, created_at DESC);
+
+    CREATE TABLE IF NOT EXISTS tax_hub_apps (
+      id TEXT PRIMARY KEY,
+      app_code TEXT NOT NULL UNIQUE,
+      name TEXT NOT NULL,
+      api_key_hash TEXT NOT NULL,
+      api_key_prefix TEXT NOT NULL DEFAULT '',
+      scopes_json TEXT NOT NULL DEFAULT '[]',
+      webhook_url TEXT NOT NULL DEFAULT '',
+      webhook_secret_enc TEXT NOT NULL DEFAULT '',
+      default_service_code TEXT NOT NULL DEFAULT 'HOSTING_SERVER',
+      is_active INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0, 1)),
+      last_used_at TEXT,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS tax_hub_apps_code_idx ON tax_hub_apps(LOWER(app_code));
+
+    CREATE TABLE IF NOT EXISTS tax_hub_events (
+      id TEXT PRIMARY KEY,
+      app_code TEXT NOT NULL,
+      external_id TEXT NOT NULL,
+      idempotency_key TEXT NOT NULL,
+      event_type TEXT NOT NULL,
+      occurred_at TEXT NOT NULL,
+      service_code TEXT NOT NULL DEFAULT 'HOSTING_SERVER',
+      payment_channel TEXT NOT NULL DEFAULT 'sepay',
+      payment_code TEXT NOT NULL DEFAULT '',
+      gateway_tx_id TEXT NOT NULL DEFAULT '',
+      currency TEXT NOT NULL DEFAULT 'VND',
+      gross_amount BIGINT NOT NULL DEFAULT 0,
+      subtotal_amount BIGINT NOT NULL DEFAULT 0,
+      vat_rate INTEGER NOT NULL DEFAULT 0,
+      vat_amount BIGINT NOT NULL DEFAULT 0,
+      gateway_fee BIGINT NOT NULL DEFAULT 0,
+      net_proceeds BIGINT NOT NULL DEFAULT 0,
+      marketplace_category TEXT NOT NULL DEFAULT '',
+      marketplace_vat_withheld BIGINT NOT NULL DEFAULT 0,
+      marketplace_pit_withheld BIGINT NOT NULL DEFAULT 0,
+      seller_net_amount BIGINT NOT NULL DEFAULT 0,
+      buyer_json TEXT NOT NULL DEFAULT '{}',
+      seller_json TEXT NOT NULL DEFAULT '{}',
+      metadata_json TEXT NOT NULL DEFAULT '{}',
+      bank_tx_id TEXT,
+      einvoice_id TEXT,
+      reconcile_status TEXT NOT NULL DEFAULT 'unmatched',
+      policy_version INTEGER NOT NULL DEFAULT 1,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL,
+      UNIQUE(app_code, idempotency_key)
+    );
+    CREATE INDEX IF NOT EXISTS tax_hub_events_occurred_idx ON tax_hub_events(occurred_at DESC);
+    CREATE INDEX IF NOT EXISTS tax_hub_events_app_ext_idx ON tax_hub_events(app_code, external_id);
+    CREATE INDEX IF NOT EXISTS tax_hub_events_payment_code_idx ON tax_hub_events(payment_code);
+    CREATE INDEX IF NOT EXISTS tax_hub_events_reconcile_idx ON tax_hub_events(reconcile_status, occurred_at DESC);
+
+    CREATE TABLE IF NOT EXISTS tax_hub_bank_transactions (
+      id TEXT PRIMARY KEY,
+      provider TEXT NOT NULL,
+      provider_tx_id TEXT NOT NULL,
+      bank_brand TEXT NOT NULL DEFAULT '',
+      account_number TEXT NOT NULL DEFAULT '',
+      transaction_date TEXT NOT NULL,
+      transfer_type TEXT NOT NULL CHECK (transfer_type IN ('in', 'out')),
+      amount BIGINT NOT NULL DEFAULT 0,
+      reference_code TEXT NOT NULL DEFAULT '',
+      payment_code TEXT NOT NULL DEFAULT '',
+      content TEXT NOT NULL DEFAULT '',
+      probable_app TEXT NOT NULL DEFAULT '',
+      matched_event_id TEXT,
+      reconcile_status TEXT NOT NULL DEFAULT 'unmatched',
+      flags_json TEXT NOT NULL DEFAULT '[]',
+      raw_json TEXT NOT NULL DEFAULT '{}',
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL,
+      UNIQUE(provider, provider_tx_id)
+    );
+    CREATE INDEX IF NOT EXISTS tax_hub_bank_tx_date_idx ON tax_hub_bank_transactions(transaction_date DESC);
+    CREATE INDEX IF NOT EXISTS tax_hub_bank_tx_code_idx ON tax_hub_bank_transactions(payment_code);
+    CREATE INDEX IF NOT EXISTS tax_hub_bank_tx_reconcile_idx ON tax_hub_bank_transactions(reconcile_status, transaction_date DESC);
+
+    CREATE TABLE IF NOT EXISTS tax_hub_einvoices (
+      id TEXT PRIMARY KEY,
+      event_id TEXT,
+      app_code TEXT NOT NULL DEFAULT '',
+      external_id TEXT NOT NULL DEFAULT '',
+      reference_code TEXT NOT NULL UNIQUE,
+      provider TEXT NOT NULL DEFAULT 'sepay',
+      environment TEXT NOT NULL DEFAULT 'sandbox',
+      provider_account_id TEXT NOT NULL DEFAULT '',
+      template_code TEXT NOT NULL DEFAULT '1',
+      invoice_series TEXT NOT NULL DEFAULT 'C26M',
+      invoice_number TEXT NOT NULL DEFAULT '',
+      cqt_code TEXT NOT NULL DEFAULT '',
+      issued_date TEXT NOT NULL DEFAULT '',
+      currency TEXT NOT NULL DEFAULT 'VND',
+      subtotal_amount BIGINT NOT NULL DEFAULT 0,
+      vat_rate INTEGER NOT NULL DEFAULT 8,
+      vat_amount BIGINT NOT NULL DEFAULT 0,
+      total_amount BIGINT NOT NULL DEFAULT 0,
+      buyer_json TEXT NOT NULL DEFAULT '{}',
+      items_json TEXT NOT NULL DEFAULT '[]',
+      status TEXT NOT NULL DEFAULT 'draft',
+      tracking_code TEXT NOT NULL DEFAULT '',
+      pdf_url TEXT NOT NULL DEFAULT '',
+      xml_url TEXT NOT NULL DEFAULT '',
+      parent_einvoice_id TEXT,
+      adjustment_type TEXT NOT NULL DEFAULT '',
+      last_error TEXT NOT NULL DEFAULT '',
+      provider_response_json TEXT NOT NULL DEFAULT '{}',
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS tax_hub_einvoices_status_idx ON tax_hub_einvoices(status, created_at DESC);
+    CREATE INDEX IF NOT EXISTS tax_hub_einvoices_app_ext_idx ON tax_hub_einvoices(app_code, external_id);
+    CREATE INDEX IF NOT EXISTS tax_hub_einvoices_event_idx ON tax_hub_einvoices(event_id);
   `);
 
   // Vai trò ủy quyền theo module (khác ADMIN và USER); rỗng nghĩa là không có.
