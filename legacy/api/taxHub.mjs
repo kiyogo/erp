@@ -90,7 +90,7 @@ export async function loadTaxHubPolicyOnBoot() {
   return setActiveTaxPolicy(parsed || defaultTaxPolicy());
 }
 
-async function getStoredPolicy() {
+export async function getStoredPolicy() {
   const raw = await getSetting(SETTING_POLICY);
   const base = raw ? mergeTaxPolicy(safeJsonParse(raw, null)) : getActiveTaxPolicy();
   const companyRaw = await getSetting('company_profile');
@@ -883,7 +883,7 @@ function buildOpenApiSpec(baseUrl) {
   };
 }
 
-async function computeSummaryReport({ from = '', to = '', appCode = '' }, policy) {
+export async function computeSummaryReport({ from = '', to = '', appCode = '' }, policy) {
   const where = [];
   const params = [];
   if (from) { where.push('SUBSTR(occurred_at, 1, 10) >= ?'); params.push(from); }
@@ -1185,7 +1185,7 @@ async function computeSummaryReport({ from = '', to = '', appCode = '' }, policy
   };
 }
 
-async function computeIntermediaryReceivables(policy) {
+export async function computeIntermediaryReceivables(policy) {
   const intermediaryChannels = (policy.paymentChannels || []).filter((c) => c.channelType === 'intermediary');
   const channelCodes = new Set(intermediaryChannels.map((c) => String(c.code || '').toLowerCase()));
   if (!channelCodes.size) channelCodes.add('thesieure');
@@ -1477,7 +1477,7 @@ async function importIntermediaryStatement({ provider = 'thesieure', csvText, dr
   return summary;
 }
 
-async function syncTaxHubToGeneralLedger({ from = '', to = '', dryRun = true, policy, actor, recordAuditEvent }) {
+export async function syncTaxHubToGeneralLedger({ from = '', to = '', dryRun = true, policy, actor, recordAuditEvent }) {
   const where = [];
   const params = [];
   if (from) { where.push('SUBSTR(occurred_at, 1, 10) >= ?'); params.push(from); }
@@ -1611,7 +1611,7 @@ async function syncTaxHubToGeneralLedger({ from = '', to = '', dryRun = true, po
   return { dryRun: Boolean(dryRun), createdCount, updatedCount, skippedCount, totalDebitPosted, preview };
 }
 
-async function migrateLegacyEvents({ dryRun = true, intermediaryCsv = '', provider = 'thesieure', policy, sepayCfg, actor, recordAuditEvent }) {
+export async function migrateLegacyEvents({ dryRun = true, intermediaryCsv = '', provider = 'thesieure', policy, sepayCfg, actor, recordAuditEvent }) {
   const beforeReport = await computeSummaryReport({}, policy);
   const events = await db.prepare('SELECT * FROM tax_hub_events ORDER BY occurred_at ASC').all();
   const ts = nowIso();
