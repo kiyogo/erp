@@ -1,15 +1,73 @@
 import type { ChatChannelSummary, ChatMessage, ChatUserLite } from './chat-types';
-import { readChatServers, DEFAULT_SERVER_ID, DEFAULT_CHANNEL_ID } from './chat-config';
-import { dataService } from '../../services/dataService';
+import { readChatServers, DEFAULT_SERVER_ID } from './chat-config';
+import {
+  buildCacheNamespace,
+  dataService,
+  generateEntityUuid,
+  resolveCanonicalEntityId,
+} from '../../services/dataService';
 import { usersApi, employeesApi, collectionsApi, type EnterpriseEmployee } from '../../api/endpoints';
 
 type ChatApiError = { code?: string; message?: string };
 type ChatApiResponse<T> = { success: boolean; data: T; error?: ChatApiError };
 
-const CHAT_MESSAGES_STORAGE_KEY = 'kiyovn.chat.messages.v2';
-const CHAT_DMS_STORAGE_KEY = 'kiyovn.chat.dms.v2';
+const CHAT_DMS_STORAGE_PREFIX = 'kiyovn.chat.dms.v2';
+const LEGACY_CHAT_MESSAGES_KEY = 'kiyovn.chat.messages.v2';
 
 let cachedUsers: Record<string, ChatUserLite> = {};
+const channelMessagesCache = new Map<string, ChatMessage[]>();
+
+if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+  window.addEventListener('kiyovn:session-cleared', () => {
+    cachedUsers = {};
+    channelMessagesCache.clear();
+  });
+}
+
+const readCurrentAuthUser = (): { id: string; email?: string; name?: string; role?: string; employeeCode?: string } | null => {
+  if (typeof window === 'undefined' || typeof window.localStorage === 'undefined') return null;
+  try {
+    const raw = window.localStorage.getItem('minepanel_user');
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' && parsed.id ? parsed : null;
+  } catch {
+    return null;
+  }
+};
+
+const getScopedDmStorageKey = (): string | null => {
+  const ns = buildCacheNamespace(readCurrentAuthUser());
+  return ns ? `${CHAT_DMS_STORAGE_PREFIX}.${ns}` : null;
+};
+
+const purgeLegacyGlobalChatStorage = (): void => {
+  if (typeof window === 'undefined' || typeof window.localStorage === 'undefined') return;
+  try {
+    window.localStorage.removeItem(LEGACY_CHAT_MESSAGES_KEY);
+    window.localStorage.removeItem(CHAT_DMS_STORAGE_PREFIX);
+  } catch {}
+};
+
+const resolveCurrentChatUser = (): ChatUserLite => {
+  const authUser = readCurrentAuthUser();
+  const profile = dataService.getEmployeeProfile();
+  const canonicalUserId = String(authUser?.id || profile?.id || profile?.code || '').trim();
+  return {
+    id: canonicalUserId || 'anonymous',
+    email: authUser?.email || profile?.email || '',
+    profile: {
+      fullName: authUser?.name || profile?.name || 'Người dùng',
+      avatarUrl: profile?.avatar || '',
+      title: profile?.title || (authUser?.role === 'ADMIN' ? 'Quản trị viên' : 'Nhân sự'),
+    },
+    employee: {
+      title: profile?.title || 'Nhân sự',
+      department: { name: profile?.department || 'Doanh nghiệp' },
+      branch: { name: profile?.unit || 'Trụ sở' },
+    },
+  };
+};
 
 export async function getRealChatUsers(): Promise<Record<string, ChatUserLite>> {
   if (Object.keys(cachedUsers).length > 0) return cachedUsers;
@@ -23,7 +81,8 @@ export async function getRealChatUsers(): Promise<Record<string, ChatUserLite>> 
 
     if (empRes.status === 'fulfilled' && empRes.value.data?.data) {
       empRes.value.data.data.forEach((e: EnterpriseEmployee) => {
-        const id = e.employeeCode || e.code || e.id;
+        const id = resolveCanonicalEntityId(e) || e.employeeCode || e.code;
+        if (!id) return;
         result[id] = {
           id,
           email: e.email,
@@ -43,8 +102,8 @@ export async function getRealChatUsers(): Promise<Record<string, ChatUserLite>> 
 
     if (userRes.status === 'fulfilled' && userRes.value.data?.users) {
       userRes.value.data.users.forEach((u: any) => {
-        const id = u.employeeCode || u.id;
-        if (!result[id]) {
+        const id = resolveCanonicalEntityId(u) || u.employeeCode;
+        if (id && !result[id]) {
           result[id] = {
             id,
             email: u.email,
@@ -70,20 +129,27 @@ export async function getRealChatUsers(): Promise<Record<string, ChatUserLite>> 
   }
 }
 
-const getStoredMessages = (): Record<string, ChatMessage[]> => {
-  try {
-    const raw = localStorage.getItem(CHAT_MESSAGES_STORAGE_KEY);
-    if (raw) return JSON.parse(raw);
-  } catch {}
-  return {};
-};
-
-const saveStoredMessages = (data: Record<string, ChatMessage[]>) => {
-  try {
-    localStorage.setItem(CHAT_MESSAGES_STORAGE_KEY, JSON.stringify(data));
-  } catch {}
-  collectionsApi.replace('chat_messages', Object.values(data).flat()).catch(() => {});
-};
+async function fetchAllServerChatMessages(): Promise<ChatMessage[]> {
+  purgeLegacyGlobalChatStorage();
+  const rows: ChatMessage[] = [];
+  let page = 1;
+  let totalPages = 1;
+  do {
+    const res = await collectionsApi.get<ChatMessage>('chat_messages', {
+      page,
+      limit: 500,
+      sort: 'createdAt',
+      order: 'asc',
+    });
+    if (!Array.isArray(res.data?.data)) {
+      throw new Error('Máy chủ trả về danh sách tin nhắn không hợp lệ.');
+    }
+    rows.push(...res.data.data);
+    totalPages = Number(res.data.pagination?.totalPages) || 0;
+    page += 1;
+  } while (page <= totalPages);
+  return rows;
+}
 
 export async function fetchChatChannels(): Promise<ChatApiResponse<ChatChannelSummary[]>> {
   const servers = readChatServers();
@@ -123,9 +189,22 @@ export async function fetchChatMessages(
   channelId: string,
   options?: { cursor?: string | null; limit?: number }
 ): Promise<ChatApiResponse<ChatMessage[]>> {
-  const all = getStoredMessages();
-  const list = all[channelId] || [];
-  return { success: true, data: list };
+  try {
+    const rows = await fetchAllServerChatMessages();
+    const list = rows
+      .filter((m) => m && m.channelId === channelId && !m.deletedAt)
+      .sort((a, b) => String(a.createdAt || '').localeCompare(String(b.createdAt || '')));
+    channelMessagesCache.set(channelId, list);
+    const limit = options?.limit && options.limit > 0 ? options.limit : list.length;
+    const sliced = limit < list.length ? list.slice(-limit) : list;
+    return { success: true, data: sliced };
+  } catch (error: any) {
+    return {
+      success: false,
+      data: [],
+      error: { message: error?.response?.data?.message || error?.message || 'Không tải được tin nhắn từ máy chủ.' },
+    };
+  }
 }
 
 export const fetchChannelMessages = fetchChatMessages;
@@ -136,29 +215,17 @@ export async function sendChatMessage(
   attachments?: any[],
   replyToId?: string | null
 ): Promise<ChatApiResponse<ChatMessage>> {
-  const all = getStoredMessages();
-  const profile = dataService.getEmployeeProfile();
-  const currentUser: ChatUserLite = {
-    id: profile.code || 'EMP-1',
-    email: profile.email || 'user@kiyovn.enterprise',
-    profile: {
-      fullName: profile.name || 'Người dùng',
-      avatarUrl: profile.avatar || '',
-      title: profile.title || 'Nhân sự',
-    },
-    employee: {
-      title: profile.title || 'Nhân sự',
-      department: { name: profile.department || 'Doanh nghiệp' },
-      branch: { name: profile.unit || 'Trụ sở' },
-    },
-  };
-
+  purgeLegacyGlobalChatStorage();
+  const currentUser = resolveCurrentChatUser();
   const content = typeof payloadOrContent === 'string' ? payloadOrContent : payloadOrContent.content;
   const finalReplyToId = typeof payloadOrContent === 'object' ? payloadOrContent.replyToId : replyToId;
   const finalAttachments = typeof payloadOrContent === 'object' ? payloadOrContent.attachments : attachments;
+  const nowIso = new Date().toISOString();
+  const recordKey = generateEntityUuid();
 
-  const newMsg: ChatMessage = {
-    id: `msg-${Date.now()}`,
+  const newMsg: ChatMessage & { key: string } = {
+    key: recordKey,
+    id: recordKey,
     channelId,
     userId: currentUser.id,
     content,
@@ -167,17 +234,37 @@ export async function sendChatMessage(
     editedAt: null,
     recalledAt: null,
     deletedAt: null,
-    createdAt: new Date().toISOString(),
-    updatedAt: new Date().toISOString(),
+    createdAt: nowIso,
+    updatedAt: nowIso,
     user: currentUser,
     reactions: [],
   };
 
-  const currentList = all[channelId] || [];
-  all[channelId] = [...currentList, newMsg];
-  saveStoredMessages(all);
-
-  return { success: true, data: newMsg };
+  try {
+    const response = await collectionsApi.create<ChatMessage>('chat_messages', newMsg);
+    const saved = response.data?.record;
+    if (!saved || typeof saved !== 'object') {
+      return {
+        success: false,
+        data: newMsg,
+        error: { message: 'Máy chủ không xác nhận tin nhắn đã gửi.' },
+      };
+    }
+    const canonicalId = resolveCanonicalEntityId(saved) || recordKey;
+    const confirmed: ChatMessage = { ...saved, id: canonicalId };
+    const existing = channelMessagesCache.get(channelId) || [];
+    channelMessagesCache.set(channelId, [
+      ...existing.filter((item) => item.id !== canonicalId),
+      confirmed,
+    ]);
+    return { success: true, data: confirmed };
+  } catch (error: any) {
+    return {
+      success: false,
+      data: newMsg,
+      error: { message: error?.response?.data?.message || error?.message || 'Không gửi được tin nhắn lên máy chủ.' },
+    };
+  }
 }
 
 export async function toggleMessageReaction(
@@ -185,50 +272,89 @@ export async function toggleMessageReaction(
   messageIdOrEmoji: string,
   optionalEmoji?: string
 ): Promise<ChatApiResponse<ChatMessage | null>> {
-  const all = getStoredMessages();
-  const profile = dataService.getEmployeeProfile();
-  const currentUserId = profile.code || 'EMP-1';
-
+  const currentUser = resolveCurrentChatUser();
+  const currentUserId = currentUser.id;
   const targetMessageId = optionalEmoji ? messageIdOrEmoji : channelIdOrMessageId;
   const targetEmoji = optionalEmoji || messageIdOrEmoji;
 
-  let foundMsg: ChatMessage | null = null;
-  for (const chId in all) {
-    const list = all[chId];
-    const msg = list.find((m) => m.id === targetMessageId);
-    if (msg) {
-      if (!msg.reactions) msg.reactions = [];
-      const idx = msg.reactions.findIndex((r) => r.userId === currentUserId && r.emoji === targetEmoji);
-      if (idx >= 0) {
-        msg.reactions.splice(idx, 1);
-      } else {
-        msg.reactions.push({
-          id: `r-${Date.now()}`,
-          messageId: targetMessageId,
-          userId: currentUserId,
-          emoji: targetEmoji,
-          createdAt: new Date().toISOString(),
-        });
+  try {
+    let targetMsg: (ChatMessage & { key?: string }) | undefined;
+    for (const list of channelMessagesCache.values()) {
+      const found = list.find((m) => m.id === targetMessageId || (m as any).key === targetMessageId);
+      if (found) {
+        targetMsg = found;
+        break;
       }
-      foundMsg = { ...msg };
-      break;
     }
+    if (!targetMsg) {
+      const allRows = await fetchAllServerChatMessages();
+      targetMsg = allRows.find((m) => m.id === targetMessageId || (m as any).key === targetMessageId);
+    }
+    if (!targetMsg) {
+      return {
+        success: false,
+        data: null,
+        error: { message: 'Không tìm thấy tin nhắn cần cập nhật cảm xúc.' },
+      };
+    }
+
+    const nextReactions = [...(targetMsg.reactions || [])];
+    const idx = nextReactions.findIndex((r) => r.userId === currentUserId && r.emoji === targetEmoji);
+    if (idx >= 0) {
+      nextReactions.splice(idx, 1);
+    } else {
+      nextReactions.push({
+        id: generateEntityUuid(),
+        messageId: targetMsg.id,
+        userId: currentUserId,
+        emoji: targetEmoji,
+        createdAt: new Date().toISOString(),
+      });
+    }
+
+    const targetRecordKey = String(targetMsg.key || targetMsg.id);
+    const response = await collectionsApi.update<ChatMessage>('chat_messages', targetRecordKey, {
+      reactions: nextReactions,
+      updatedAt: new Date().toISOString(),
+    });
+    const saved = response.data?.record;
+    if (!saved || typeof saved !== 'object') {
+      return {
+        success: false,
+        data: null,
+        error: { message: 'Máy chủ không xác nhận cập nhật cảm xúc.' },
+      };
+    }
+    const chList = channelMessagesCache.get(saved.channelId || targetMsg.channelId) || [];
+    channelMessagesCache.set(
+      saved.channelId || targetMsg.channelId,
+      chList.map((m) => (m.id === targetMsg!.id || (m as any).key === targetRecordKey ? saved : m))
+    );
+    return { success: true, data: saved };
+  } catch (error: any) {
+    return {
+      success: false,
+      data: null,
+      error: { message: error?.response?.data?.message || error?.message || 'Không thể cập nhật cảm xúc.' },
+    };
   }
-  saveStoredMessages(all);
-  return { success: true, data: foundMsg };
 }
 
 export async function fetchDirectMessages(): Promise<ChatApiResponse<any[]>> {
+  purgeLegacyGlobalChatStorage();
+  const storageKey = getScopedDmStorageKey();
+  if (!storageKey) return { success: true, data: [] };
   try {
-    const raw = localStorage.getItem(CHAT_DMS_STORAGE_KEY);
+    const raw = localStorage.getItem(storageKey);
     if (raw) {
-      return { success: true, data: JSON.parse(raw) };
+      const parsed = JSON.parse(raw);
+      return { success: true, data: Array.isArray(parsed) ? parsed : [] };
     }
   } catch {}
   return { success: true, data: [] };
 }
 
-export async function fetchChannelMembers(channelId: string): Promise<ChatApiResponse<any[]>> {
+export async function fetchChannelMembers(_channelId: string): Promise<ChatApiResponse<any[]>> {
   const realUsers = await getRealChatUsers();
   const members = Object.values(realUsers).map((u) => ({
     id: u.id,
@@ -273,12 +399,15 @@ export async function openDirectMessage(userIds: string[]): Promise<ChatApiRespo
     unreadCount: 0,
     lastMessage: null,
   };
-  try {
-    const dms = (await fetchDirectMessages()).data || [];
-    if (!dms.some((d) => d.id === dmObj.id)) {
-      localStorage.setItem(CHAT_DMS_STORAGE_KEY, JSON.stringify([dmObj, ...dms]));
-    }
-  } catch {}
+  const storageKey = getScopedDmStorageKey();
+  if (storageKey) {
+    try {
+      const dms = (await fetchDirectMessages()).data || [];
+      if (!dms.some((d) => d.id === dmObj.id)) {
+        localStorage.setItem(storageKey, JSON.stringify([dmObj, ...dms]));
+      }
+    } catch {}
+  }
   return { success: true, data: dmObj };
 }
 
@@ -286,15 +415,15 @@ export async function startDm(payload: { userIds: string[]; name?: string | null
   return openDirectMessage(payload.userIds);
 }
 
-export async function markChatRead(channelId: string): Promise<{ success: boolean }> {
+export async function markChatRead(_channelId: string): Promise<{ success: boolean }> {
   return { success: true };
 }
 
-export async function joinChatChannel(channelId: string): Promise<{ success: boolean }> {
+export async function joinChatChannel(_channelId: string): Promise<{ success: boolean }> {
   return { success: true };
 }
 
-export async function leaveChatChannel(channelId: string): Promise<{ success: boolean }> {
+export async function leaveChatChannel(_channelId: string): Promise<{ success: boolean }> {
   return { success: true };
 }
 
@@ -302,7 +431,7 @@ export async function fetchChatServerConfig(): Promise<ChatApiResponse<any>> {
   return { success: true, data: readChatServers() };
 }
 
-export async function saveChatServerConfig(config: any): Promise<{ success: boolean }> {
+export async function saveChatServerConfig(_config: any): Promise<{ success: boolean }> {
   return { success: true };
 }
 
@@ -315,16 +444,16 @@ export async function adminCreateChannel(payload: any): Promise<ChatApiResponse<
   return { success: true, data: payload };
 }
 
-export async function adminAddChannelMembers(channelId: string, userIds: string[]): Promise<{ success: boolean }> {
+export async function adminAddChannelMembers(_channelId: string, _userIds: string[]): Promise<{ success: boolean }> {
   return { success: true };
 }
 
-export async function adminRemoveChannelMember(channelId: string, userId: string): Promise<{ success: boolean }> {
+export async function adminRemoveChannelMember(_channelId: string, _userId: string): Promise<{ success: boolean }> {
   return { success: true };
 }
 
 export async function lazyCreateChannel(name: string): Promise<ChatApiResponse<any>> {
-  return { success: true, data: { id: `ch-${Date.now()}`, name } };
+  return { success: true, data: { id: `ch-${generateEntityUuid()}`, name } };
 }
 
 export async function fetchTikTokInfo(url: string): Promise<ChatApiResponse<any>> {

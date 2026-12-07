@@ -36,12 +36,14 @@ import {
   EkycService,
 } from '../ekyc';
 import { QRCode } from '../ekyc/qr/QRCode';
+import { writeScopedEkycVerified } from '../ekyc/services/ekycService';
 
 
 export const IdentityVerificationPage: React.FC = () => {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const tokenParam = searchParams.get('token');
+  const userIdParam = searchParams.get('userId') || undefined;
 
   const [subStep, setSubStep] = useState<EkycStep>(1);
   // Token 32 bytes (64 hex) — đủ an toàn và tạo QR gọn (version 7 EC M)
@@ -333,45 +335,19 @@ export const IdentityVerificationPage: React.FC = () => {
     }
     setEkycData(finalVerifiedData);
     try {
-      localStorage.setItem('employee_ekyc_verified', JSON.stringify(finalVerifiedData));
+      writeScopedEkycVerified(finalVerifiedData, userIdParam);
       const effectiveToken = tokenParam || ekycQrToken;
       if (effectiveToken) {
         localStorage.setItem(`ekyc_token_verified_${effectiveToken}`, JSON.stringify(finalVerifiedData));
         localStorage.setItem(`ekyc_token_done_${effectiveToken}`, '1');
       }
-
-      // Tự động đồng bộ sang hồ sơ CMND / Thẻ căn cước / Hộ chiếu
-      const syncWizardData = (storageKey: string) => {
-        try {
-          const raw = localStorage.getItem(storageKey);
-          const existing = raw ? JSON.parse(raw) : {};
-          const merged = {
-            ...existing,
-            docType: 'Căn cước công dân',
-            docNumber: finalVerifiedData.idNumber || existing.docNumber || '',
-            docIssueDate: finalVerifiedData.issueDate || existing.docIssueDate || '',
-            docIssuePlace: finalVerifiedData.issuePlace || existing.docIssuePlace || 'Bộ Công an',
-            docExpiryDate: finalVerifiedData.expiryDate || existing.docExpiryDate || '',
-            name: finalVerifiedData.name || existing.name,
-            displayName: finalVerifiedData.name || existing.displayName || existing.name,
-            birthDate: finalVerifiedData.birthDate || existing.birthDate,
-            gender: finalVerifiedData.gender || existing.gender,
-            originPlace: finalVerifiedData.originPlace || existing.originPlace,
-            hkttAddress: finalVerifiedData.residencePlace || existing.hkttAddress,
-            currentAddress: finalVerifiedData.residencePlace || existing.currentAddress,
-            avatarUrl: finalVerifiedData.cardAvatarUrl || finalVerifiedData.livePhotoUrl || existing.avatarUrl,
-            ekycVerified: true,
-          };
-          localStorage.setItem(storageKey, JSON.stringify(merged));
-        } catch (e) {}
-      };
-      syncWizardData('kiyovn_wizard_profile_data_admin');
-      syncWizardData('kiyovn_wizard_profile_data_employee');
     } catch {}
 
     setIsProcessing(false);
     message.success('Đối soát sinh trắc học thành công! Đã lưu thông tin CCCD vào hồ sơ.');
-    navigate('/employee/Identity/success');
+    navigate(userIdParam ? `/employee/Identity/success?userId=${encodeURIComponent(userIdParam)}` : '/employee/Identity/success', {
+      state: { verifiedData: finalVerifiedData },
+    });
   };
 
   const nativeFileInputRef = useRef<HTMLInputElement>(null);

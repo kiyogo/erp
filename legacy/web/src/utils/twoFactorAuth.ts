@@ -1,6 +1,7 @@
 // =========================================================================
-// Real Two-Factor Authentication (2FA / 2SV) Helper & Storage Utility
-// RFC 6238 TOTP, Backup Codes, Device Detection & User-Scoped Persistence
+// Two-Factor Authentication (2FA / 2SV) RFC 6238 TOTP & Device Helper
+// Mọi bí mật TOTP và mã dự phòng được quản lý hoàn toàn trên máy chủ (/auth/2fa/*).
+// Tuyệt đối không lưu secret TOTP hay backup codes dạng rõ trong localStorage trình duyệt.
 // =========================================================================
 
 export interface TwoFactorPasskey {
@@ -29,6 +30,14 @@ export interface User2FAState {
   emailOtpEnabled: boolean;
 }
 
+function getCryptoProvider(): Crypto {
+  const provider = (typeof window !== 'undefined' && window.crypto) || (typeof globalThis !== 'undefined' ? globalThis.crypto : undefined);
+  if (!provider || typeof provider.getRandomValues !== 'function') {
+    throw new Error('Trình duyệt không hỗ trợ Web Crypto an toàn (CSPRNG).');
+  }
+  return provider;
+}
+
 // Chuyển đổi chuỗi Base32 sang Uint8Array
 export function base32ToBytes(base32: string): Uint8Array {
   const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
@@ -46,15 +55,11 @@ export function base32ToBytes(base32: string): Uint8Array {
   return new Uint8Array(bytes);
 }
 
-// Sinh mã bí mật Base32 ngẫu nhiên an toàn chuẩn RFC
+// Sinh mã bí mật Base32 ngẫu nhiên an toàn bằng Web Crypto CSPRNG chuẩn RFC
 export function generateBase32Secret(length = 20): string {
   const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
   const randomBytes = new Uint8Array(length);
-  if (typeof window !== 'undefined' && window.crypto) {
-    window.crypto.getRandomValues(randomBytes);
-  } else {
-    for (let i = 0; i < length; i++) randomBytes[i] = Math.floor(Math.random() * 256);
-  }
+  getCryptoProvider().getRandomValues(randomBytes);
   return Array.from(randomBytes).map((b) => alphabet[b % alphabet.length]).join('');
 }
 
@@ -64,7 +69,8 @@ export async function generateTOTP(secret: string, timeStepOffset = 0): Promise<
     const keyBytes = base32ToBytes(secret);
     if (!keyBytes || keyBytes.length === 0) return '';
 
-    const cryptoKey = await window.crypto.subtle.importKey(
+    const cryptoProvider = getCryptoProvider();
+    const cryptoKey = await cryptoProvider.subtle.importKey(
       'raw',
       new Uint8Array(keyBytes).buffer,
       { name: 'HMAC', hash: 'SHA-1' },
@@ -77,7 +83,7 @@ export async function generateTOTP(secret: string, timeStepOffset = 0): Promise<
     const timeView = new DataView(timeBuffer);
     timeView.setBigUint64(0, BigInt(epoch));
 
-    const hmac = await window.crypto.subtle.sign('HMAC', cryptoKey, timeBuffer);
+    const hmac = await cryptoProvider.subtle.sign('HMAC', cryptoKey, timeBuffer);
     const hmacBytes = new Uint8Array(hmac);
     const offset = hmacBytes[hmacBytes.length - 1] & 0x0f;
     const code =
@@ -107,16 +113,13 @@ export async function verifyTOTP(secret: string, enteredCode: string): Promise<b
   return false;
 }
 
-// Sinh 10 mã khôi phục dự phòng định dạng XXXX-XXXX ngẫu nhiên
+// Sinh 10 mã khôi phục dự phòng định dạng XXXX-XXXX bằng Web Crypto CSPRNG
 export function generateBackupCodes(count = 10): string[] {
+  const cryptoProvider = getCryptoProvider();
   const codes: string[] = [];
   for (let i = 0; i < count; i++) {
     const arr = new Uint32Array(1);
-    if (typeof window !== 'undefined' && window.crypto) {
-      window.crypto.getRandomValues(arr);
-    } else {
-      arr[0] = Math.floor(Math.random() * 90000000) + 10000000;
-    }
+    cryptoProvider.getRandomValues(arr);
     const num = String(10000000 + (arr[0] % 90000000));
     codes.push(`${num.slice(0, 4)}-${num.slice(4)}`);
   }
@@ -171,134 +174,59 @@ export function getLiveCurrentDevice(): TwoFactorDevice {
   };
 }
 
-// Xóa bỏ triệt để các dữ liệu giả (fake/mock) lưu trữ dùng chung trước đây
+// Xóa bỏ triệt để mọi khóa 2FA cũ lưu trữ không an toàn trong trình duyệt (cả toàn cục lẫn theo người dùng)
 export function cleanupLegacyGlobal2FAKeys(): void {
   if (typeof localStorage === 'undefined') return;
-  const legacyGlobalKeys = [
-    'two_factor_auth_enabled',
-    'two_factor_authenticator_configured',
-    'two_factor_backup_codes',
-    'two_factor_passkeys',
-    'two_factor_devices',
-    'two_factor_phone',
-    'two_factor_secret',
-    'two_factor_email_otp_enabled',
-  ];
-  for (const k of legacyGlobalKeys) {
-    localStorage.removeItem(k);
+  try {
+    const legacyExactKeys = new Set([
+      'two_factor_auth_enabled',
+      'two_factor_authenticator_configured',
+      'two_factor_backup_codes',
+      'two_factor_passkeys',
+      'two_factor_devices',
+      'two_factor_phone',
+      'two_factor_secret',
+      'two_factor_email_otp_enabled',
+    ]);
+    const keysToRemove: string[] = [];
+    for (let i = 0; i < localStorage.length; i += 1) {
+      const k = localStorage.key(i);
+      if (!k) continue;
+      if (legacyExactKeys.has(k) || k.startsWith('2fa_') || k.startsWith('kiyovn_2sv_')) {
+        keysToRemove.push(k);
+      }
+    }
+    for (const k of keysToRemove) {
+      localStorage.removeItem(k);
+    }
+  } catch {
+    // Bỏ qua khi storage bị chặn.
   }
 }
 
-// Lấy tiền tố lưu trữ riêng cho từng người dùng
+// Lấy tiền tố định danh tham chiếu (không còn dùng để ghi localStorage)
 export function getUser2FAScopeKey(userKey?: string): string {
   const key = (userKey || '').trim() || 'default_user';
   return `2fa_${key}`;
 }
 
-// Đọc toàn bộ trạng thái 2FA của người dùng hiện tại
-export function getUser2FAState(userKey: string, fallbackPhone = '', _fallbackEmail = ''): User2FAState {
-  const scope = getUser2FAScopeKey(userKey);
-
-  // Mặc định hoàn toàn TẮT (false) đối với tài khoản mới tạo!
-  const isEnabled = localStorage.getItem(`${scope}_enabled`) === 'true';
-  const authenticatorConfigured = localStorage.getItem(`${scope}_auth_configured`) === 'true';
-
-  let secretKey = localStorage.getItem(`${scope}_secret`);
-  if (!secretKey) {
-    secretKey = generateBase32Secret();
-    try {
-      localStorage.setItem(`${scope}_secret`, secretKey);
-    } catch {}
-  }
-
-  let backupCodes: string[] = [];
-  const rawBackupCodes = localStorage.getItem(`${scope}_backup_codes`);
-  if (rawBackupCodes) {
-    try {
-      const parsed = JSON.parse(rawBackupCodes);
-      if (Array.isArray(parsed)) backupCodes = parsed;
-    } catch {}
-  }
-
-  let passkeys: TwoFactorPasskey[] = [];
-  const rawPasskeys = localStorage.getItem(`${scope}_passkeys`);
-  if (rawPasskeys) {
-    try {
-      const parsed = JSON.parse(rawPasskeys);
-      if (Array.isArray(parsed)) passkeys = parsed;
-    } catch {}
-  }
-
-  let devices: TwoFactorDevice[] = [getLiveCurrentDevice()];
-  const rawDevices = localStorage.getItem(`${scope}_devices`);
-  if (rawDevices) {
-    try {
-      const parsed = JSON.parse(rawDevices);
-      if (Array.isArray(parsed) && parsed.length > 0) devices = parsed;
-    } catch {}
-  }
-
-  const phoneNumber = localStorage.getItem(`${scope}_phone`) || fallbackPhone || '';
-  const smsOtpEnabled = localStorage.getItem(`${scope}_sms_enabled`) === 'true';
-  const emailOtpEnabled = localStorage.getItem(`${scope}_email_enabled`) === 'true';
-
+// Trạng thái khởi tạo mặc định an toàn; nguồn sự thật 2FA lấy từ authApi.getTwoFactor() trên máy chủ.
+export function getUser2FAState(_userKey: string, fallbackPhone = '', _fallbackEmail = ''): User2FAState {
+  cleanupLegacyGlobal2FAKeys();
   return {
-    isEnabled,
-    authenticatorConfigured,
-    secretKey,
-    backupCodes,
-    passkeys,
-    devices,
-    phoneNumber,
-    smsOtpEnabled,
-    emailOtpEnabled,
+    isEnabled: false,
+    authenticatorConfigured: false,
+    secretKey: '',
+    backupCodes: [],
+    passkeys: [],
+    devices: [getLiveCurrentDevice()],
+    phoneNumber: fallbackPhone || '',
+    smsOtpEnabled: false,
+    emailOtpEnabled: false,
   };
 }
 
-// Lưu trạng thái 2FA của người dùng
-export function saveUser2FAState(userKey: string, patch: Partial<User2FAState>): void {
-  if (typeof localStorage === 'undefined') return;
-  const scope = getUser2FAScopeKey(userKey);
-
-  if (patch.isEnabled !== undefined) {
-    localStorage.setItem(`${scope}_enabled`, String(patch.isEnabled));
-    localStorage.setItem('kiyovn_2sv_enabled', String(patch.isEnabled));
-  }
-
-  if (patch.authenticatorConfigured !== undefined) {
-    localStorage.setItem(`${scope}_auth_configured`, String(patch.authenticatorConfigured));
-    localStorage.setItem('kiyovn_2sv_auth_linked', String(patch.authenticatorConfigured));
-  }
-
-  if (patch.secretKey !== undefined) {
-    localStorage.setItem(`${scope}_secret`, patch.secretKey);
-  }
-
-  if (patch.backupCodes !== undefined) {
-    localStorage.setItem(`${scope}_backup_codes`, JSON.stringify(patch.backupCodes));
-    localStorage.setItem('kiyovn_2sv_has_backup_codes', String(patch.backupCodes.length > 0));
-  }
-
-  if (patch.passkeys !== undefined) {
-    localStorage.setItem(`${scope}_passkeys`, JSON.stringify(patch.passkeys));
-    localStorage.setItem('kiyovn_2sv_passkeys', JSON.stringify(patch.passkeys));
-  }
-
-  if (patch.devices !== undefined) {
-    localStorage.setItem(`${scope}_devices`, JSON.stringify(patch.devices));
-  }
-
-  if (patch.phoneNumber !== undefined) {
-    localStorage.setItem(`${scope}_phone`, patch.phoneNumber);
-  }
-
-  if (patch.smsOtpEnabled !== undefined) {
-    localStorage.setItem(`${scope}_sms_enabled`, String(patch.smsOtpEnabled));
-    localStorage.setItem('kiyovn_2sv_phone_linked', String(patch.smsOtpEnabled));
-  }
-
-  if (patch.emailOtpEnabled !== undefined) {
-    localStorage.setItem(`${scope}_email_enabled`, String(patch.emailOtpEnabled));
-    localStorage.setItem('kiyovn_2sv_email_linked', String(patch.emailOtpEnabled));
-  }
+// Không bao giờ lưu bí mật 2FA hay mã dự phòng xuống localStorage; chỉ dọn dẹp dữ liệu cũ nếu còn sót.
+export function saveUser2FAState(_userKey: string, _patch: Partial<User2FAState>): void {
+  cleanupLegacyGlobal2FAKeys();
 }

@@ -442,7 +442,7 @@ const createEmptyDataStore = (): DataStore => ({
 const CACHE_PREFIX = 'kiyovn_cache_';
 const DATASTORE_PREFIX = 'kiyovn_datastore_cache';
 const LEGACY_DATASTORE_KEY = 'kiyovn_datastore_cache';
-const EXTRA_SENSITIVE_LOCAL_PREFIXES = ['ekyc_token_', 'emp_note_'];
+const EXTRA_SENSITIVE_LOCAL_PREFIXES = ['ekyc_token_', 'ekyc_verified_', 'emp_note_', '2fa_', 'kiyovn_2sv_', 'kiyovn.chat.'];
 const EXTRA_SENSITIVE_LOCAL_KEYS = ['employee_ekyc_verified', 'employee_identity_history'];
 
 const SENSITIVE_SCOPE_PATTERNS: RegExp[] = [

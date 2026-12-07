@@ -47,8 +47,7 @@ import PublicRecruitmentPage from './modules/hr/PublicRecruitmentPage';
 
 export const isAdminUser = (user: { role?: string } | null | undefined): boolean => {
   if (!user || !user.role) return false;
-  const r = String(user.role).trim().toUpperCase();
-  return r === 'ADMIN' || r === 'SUPERADMIN' || r === 'SYSTEM_ADMIN' || r === 'HR_MANAGER' || r === 'MANAGER';
+  return String(user.role).trim().toUpperCase() === 'ADMIN';
 };
 
 

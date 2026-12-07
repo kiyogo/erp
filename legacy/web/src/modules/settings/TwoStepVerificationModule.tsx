@@ -26,10 +26,9 @@ import { useNavigate, useLocation } from 'react-router-dom';
 import { authApi, passkeysApi, type PasskeyItem } from '../../api/endpoints';
 import { registerPasskey } from '../../utils/webauthnClient';
 import { PasskeyCancelled } from '../../utils/webauthnEncoding';
+import { useAuth } from '../../context/AuthContext';
 import { dataService } from '../../services/dataService';
 import {
-  getUser2FAState,
-  saveUser2FAState,
   cleanupLegacyGlobal2FAKeys,
   TwoFactorDevice,
 } from '../../utils/twoFactorAuth';
@@ -37,29 +36,19 @@ import {
 export const TwoStepVerificationModule: React.FC = () => {
   const navigate = useNavigate();
   const location = useLocation();
+  const { user: sessionUser } = useAuth();
 
-  // Get 100% Real Live User Session Profile
-  const sessionUser = (() => {
-    try {
-      const u = localStorage.getItem('minepanel_user');
-      return u ? JSON.parse(u) : null;
-    } catch {
-      return null;
-    }
-  })();
   const empProfile = dataService.getEmployeeProfile();
   const userKey = sessionUser?.id || sessionUser?.email || 'default_user';
   const realUserEmail = sessionUser?.email || empProfile?.email || '';
-  const realUserPhone = sessionUser?.phone || sessionUser?.phoneNumber || empProfile?.phone || '';
+  const realUserPhone = (sessionUser as any)?.phone || (sessionUser as any)?.phoneNumber || empProfile?.phone || '';
 
-  // Dọn dẹp các key dữ liệu giả (fake/mock) lưu trữ dùng chung từ trước
+  // Dọn dẹp triệt để mọi khóa 2FA cũ lưu trữ cục bộ không an toàn
   useEffect(() => {
     cleanupLegacyGlobal2FAKeys();
   }, []);
 
-  const [initialState] = useState(() => getUser2FAState(userKey, realUserPhone, realUserEmail));
-
-  // Trạng thái 2FA của chính người dùng hiện tại (Mặc định khi tạo mới là TẮT)
+  // Trạng thái 2FA hoàn toàn đồng bộ từ máy chủ (/auth/2fa)
   const [isEnabled, setIsEnabled] = useState(false);
   const [secretKey, setSecretKey] = useState('');
   const [qrDataUrl, setQrDataUrl] = useState('');
@@ -80,9 +69,9 @@ export const TwoStepVerificationModule: React.FC = () => {
     current: session.current,
   })))).catch(() => message.error('Không tải được danh sách phiên đăng nhập.'));
   useEffect(() => { void loadDevices(); }, []);
-  const [phoneNumber, setPhoneNumber] = useState<string>(initialState.phoneNumber);
-  const [smsOtpEnabled, setSmsOtpEnabled] = useState<boolean>(initialState.smsOtpEnabled);
-  const [emailOtpEnabled, setEmailOtpEnabled] = useState<boolean>(initialState.emailOtpEnabled);
+  const [phoneNumber, setPhoneNumber] = useState<string>(realUserPhone);
+  const smsOtpEnabled = false;
+  const emailOtpEnabled = false;
   const [authenticatorConfigured, setAuthenticatorConfigured] = useState(false);
 
   const [setupStep, setSetupStep] = useState<1 | 2 | 3>(1);
@@ -461,13 +450,13 @@ export const TwoStepVerificationModule: React.FC = () => {
       key: 'backup-codes',
       icon: <NumberOutlined style={{ fontSize: 18, color: '#009688' }} />,
       title: 'Mã dự phòng',
-      status: backupCodes.length > 0 ? (
-        <span style={{ display: 'flex', alignItems: 'center', gap: 4, color: '#1E293B', fontWeight: 500, fontSize: 12.5 }}>
+      status: (backupCodeCount > 0 || backupCodes.length > 0) ? (
+        <span style={{ display: 'flex', alignItems: 'center', gap: 4, color: '#1E293B', fontSize: 12.5 }}>
           <CheckCircleFilled style={{ color: '#16A34A', fontSize: 14 }} />
-          <span>Còn {backupCodes.length} mã</span>
+          <span>Còn {backupCodes.length || backupCodeCount} mã</span>
         </span>
       ) : (
-        <span style={{ display: 'flex', alignItems: 'center', gap: 4, color: '#64748B', fontWeight: 500, fontSize: 12.5 }}>
+        <span style={{ display: 'flex', alignItems: 'center', gap: 4, color: '#64748B', fontSize: 12.5 }}>
           <ExclamationCircleFilled style={{ color: '#94A3B8', fontSize: 14 }} />
           <span>Chưa tạo mã</span>
         </span>
@@ -786,7 +775,7 @@ export const TwoStepVerificationModule: React.FC = () => {
                     <code style={{ fontSize: 13, fontWeight: 700, color: '#0F172A', letterSpacing: '1px' }}>
                       {secretKey}
                     </code>
-                    <Button size="small" icon={<CopyOutlined />} onClick={() => handleCopy(secretKey, 'khóa bí mật')} style={{ borderRadius: 6 }} />
+                    <Button icon={<CopyOutlined />} onClick={() => handleCopy(secretKey, 'khóa bí mật')} style={{ borderRadius: 6 }} />
                   </div>
                 </div>
               </div>

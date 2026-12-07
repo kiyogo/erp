@@ -25,6 +25,7 @@ import {
 import { toast } from './toast';
 import { cn } from './utils';
 import { useAuthStore } from './auth-store';
+import { createTempClientKey } from '../../services/dataService';
 import {
   fetchChatMessages, markChatRead, sendChatMessage, fetchChatServers,
   fetchDirectMessages, fetchServerChannels, openDirectMessage, searchUsers,
@@ -866,7 +867,7 @@ export function ChatPage({ slug: propSlug, channelId: propChannelId, immersive: 
     if (draft.startsWith('/tt ')) {
       const tiktokLink = draft.replace('/tt ', '').trim();
       if (tiktokLink) {
-        const tempId = `temp-tt-${Date.now()}`;
+        const tempId = createTempClientKey('chat_tt');
         const tempMsg: ChatMessage = {
           id: tempId,
           userId: userId,
@@ -936,7 +937,7 @@ export function ChatPage({ slug: propSlug, channelId: propChannelId, immersive: 
     let tempMsgId: string | null = null;
 
     try {
-      tempMsgId = `optimistic-${Date.now()}`;
+      tempMsgId = createTempClientKey('chat_msg');
       const optimisticMessage: ChatMessage = {
         id: tempMsgId,
         userId: userId,
@@ -1049,7 +1050,7 @@ export function ChatPage({ slug: propSlug, channelId: propChannelId, immersive: 
         }
       }
       return {
-        id: `temp-${Date.now()}-${Math.random().toString(36).slice(2)}`,
+        id: createTempClientKey('chat_att'),
         name: file.name,
         type: file.type,
         url: URL.createObjectURL(file),
@@ -1085,7 +1086,7 @@ export function ChatPage({ slug: propSlug, channelId: propChannelId, immersive: 
         }
       }
       return {
-        id: `temp-${Date.now()}-${Math.random().toString(36).slice(2)}`,
+        id: createTempClientKey('chat_att'),
         name: file.name,
         type: file.type,
         url: URL.createObjectURL(file),

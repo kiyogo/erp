@@ -29,7 +29,11 @@ const SENSITIVE_STORAGE_PREFIXES = [
   'kiyovn_cache_',
   'kiyovn_datastore_cache',
   'ekyc_token_',
+  'ekyc_verified_',
   'emp_note_',
+  '2fa_',
+  'kiyovn_2sv_',
+  'kiyovn.chat.',
 ];
 
 const SENSITIVE_STORAGE_EXACT_KEYS = [

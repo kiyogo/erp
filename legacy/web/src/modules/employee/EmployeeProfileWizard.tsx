@@ -54,6 +54,7 @@ import {
   CardValidationService,
   EkycService,
 } from '../ekyc';
+import { readScopedEkycVerified, writeScopedEkycVerified } from '../ekyc/services/ekycService';
 
 const ACCOUNT_DISPLAY_KEY = 'kiyovn_account_display_name';
 const ACCOUNT_AVATAR_KEY = 'kiyovn_account_avatar_url';
@@ -506,7 +507,7 @@ export const EmployeeProfileWizard: React.FC<Props> = ({ onDone, storage, initia
 
   const [isEkycVerified, setIsEkycVerified] = useState<boolean>(() => {
     try {
-      if (localStorage.getItem('employee_ekyc_verified')) return true;
+      if (readScopedEkycVerified(user?.id)) return true;
       const raw = localStorage.getItem(storage.data);
       if (raw) {
         const parsed = JSON.parse(raw);
@@ -560,7 +561,7 @@ export const EmployeeProfileWizard: React.FC<Props> = ({ onDone, storage, initia
         };
         try {
           localStorage.setItem(storage.data, JSON.stringify(next));
-          localStorage.setItem('employee_ekyc_verified', JSON.stringify(parsed));
+          writeScopedEkycVerified(parsed, user?.id);
         } catch (e) {}
         return next;
       });
@@ -584,11 +585,10 @@ export const EmployeeProfileWizard: React.FC<Props> = ({ onDone, storage, initia
         }
 
         const tokenVerified = localStorage.getItem(`ekyc_token_verified_${ekycQrToken}`);
-        const globalVerified = localStorage.getItem('employee_ekyc_verified');
-        const rawVerified = tokenVerified || globalVerified;
+        const scopedVerified = readScopedEkycVerified(user?.id);
+        const parsed = tokenVerified ? JSON.parse(tokenVerified) : scopedVerified;
 
-        if (rawVerified) {
-          const parsed = JSON.parse(rawVerified);
+        if (parsed) {
           if (parsed && (parsed.idNumber || parsed.docNumber || parsed.name || parsed.faceMatchScore || parsed.certificateId)) {
             applyVerifiedData(parsed);
           }
@@ -718,7 +718,7 @@ export const EmployeeProfileWizard: React.FC<Props> = ({ onDone, storage, initia
         if (employee.ekycVerified || employee.docNumber) {
           next.ekycVerified = true;
           try {
-            localStorage.setItem('employee_ekyc_verified', JSON.stringify(employee));
+            writeScopedEkycVerified(employee, user?.id);
             localStorage.setItem(storage.data, JSON.stringify(next));
           } catch (e) {}
         }
@@ -1044,7 +1044,7 @@ export const EmployeeProfileWizard: React.FC<Props> = ({ onDone, storage, initia
       };
       try {
         localStorage.setItem(storage.data, JSON.stringify(next));
-        localStorage.setItem('employee_ekyc_verified', JSON.stringify(next));
+        writeScopedEkycVerified(next, user?.id);
       } catch (e) {}
       return next;
     });

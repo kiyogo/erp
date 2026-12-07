@@ -14,7 +14,7 @@ import { KTable } from '../KTable';
 import { KIYOVN_MENU_ITEMS } from '../../data/menuData';
 import { findItemByPath } from '../../utils/routeHelper';
 import { Modal, Form, Input, Select, Button, message } from '../../custom-ui';
-import { dataService } from '../../services/dataService';
+import { dataService, generateEntityUuid } from '../../services/dataService';
 import { createSystemCode } from '../../utils/systemCode';
 import { downloadFile, generateValidXlsxBlob } from '../../utils/fileExporter';
 
@@ -46,7 +46,6 @@ import { TimesheetModule } from '../../modules/attendance/TimesheetModule';
 import { TimesheetSummaryModule } from '../../modules/attendance/TimesheetSummaryModule';
 import { TimesheetRawDataModule } from '../../modules/attendance/TimesheetRawDataModule';
 import { ShiftsModule } from '../../modules/attendance/ShiftsModule';
-import { ShiftAssignmentModule } from '../../modules/attendance/ShiftAssignmentModule';
 import { ShiftDetailModule } from '../../modules/attendance/ShiftDetailModule';
 import { ShiftSummaryModule } from '../../modules/attendance/ShiftSummaryModule';
 import { ShiftRegistrationModule } from '../../modules/attendance/ShiftRegistrationModule';
@@ -119,7 +118,6 @@ import { PlanListModule } from '../../modules/plans/PlanListModule';
 import { PlanProgressModule } from '../../modules/plans/PlanProgressModule';
 import { PlanMilestonesModule } from '../../modules/plans/PlanMilestonesModule';
 import { PlanReportsModule } from '../../modules/plans/PlanReportsModule';
-import { PlansModule } from '../../modules/plans/PlansModule';
 import { TasksModule } from '../../modules/plans/TasksModule';
 import { StrategicRoadmapModule } from '../../modules/plans/StrategicRoadmapModule';
 
@@ -129,7 +127,6 @@ import { DocumentNotesModule } from '../../modules/documents/DocumentNotesModule
 import { DocumentArchivesModule } from '../../modules/documents/DocumentArchivesModule';
 import { DocumentSettingsModule } from '../../modules/documents/DocumentSettingsModule';
 import { ContractTemplatesModule } from '../../modules/documents/ContractTemplatesModule';
-import { CloudDriveModule } from '../../modules/files/CloudDriveModule';
 
 // Workflows & Approvals
 import { WorkflowsModule, WorkflowsModule as WorkflowOverviewModule } from '../../modules/workflows/WorkflowsModule';
@@ -141,7 +138,6 @@ import { WorkflowSettingsModule } from '../../modules/workflows/WorkflowSettings
 import { MeetingRoomsModule } from '../../modules/meetingRooms/MeetingRoomsModule';
 import { EnterpriseServicesModule } from '../../modules/services/EnterpriseServicesModule';
 import { SLAModule } from '../../modules/services/SLAModule';
-import { InternalChatModule } from '../../modules/chat/InternalChatModule';
 import { ChatAdminModule } from '../../modules/chat/ChatAdminModule';
 import { TicketsModule } from '../../modules/tickets/TicketsModule';
 import { IncidentsModule } from '../../modules/tickets/IncidentsModule';
@@ -165,7 +161,6 @@ import { EmployeeProposalsModule } from '../../modules/employee/EmployeeProposal
 import { EmployeeAssetsModule } from '../../modules/employee/EmployeeAssetsModule';
 import { EmployeeNotificationsModule } from '../../modules/employee/EmployeeNotificationsModule';
 import { EmployeePersonalDigitalSignatureModule } from '../../modules/employee/EmployeePersonalDigitalSignatureModule';
-import { EmployeeFilesModule } from '../../modules/employee/EmployeeFilesModule';
 import { SystemSettingsModule } from '../../modules/settings/SystemSettingsModule';
 import Files from '../../pages/Files';
 
@@ -189,8 +184,7 @@ import { useAuth } from '../../context/AuthContext';
 
 export const isAdminUser = (user: { role?: string } | null | undefined): boolean => {
   if (!user || !user.role) return false;
-  const r = String(user.role).trim().toUpperCase();
-  return r === 'ADMIN' || r === 'SUPERADMIN' || r === 'SYSTEM_ADMIN' || r === 'HR_MANAGER' || r === 'MANAGER';
+  return String(user.role).trim().toUpperCase() === 'ADMIN';
 };
 
 export const EmployeePortalEntry: React.FC = () => {
@@ -351,7 +345,12 @@ export const GenericModulePage: React.FC = () => {
   if (p.startsWith('/finance/payroll/timesheet/')) return <PayrollTimesheetModule />;
   if (p.startsWith('/finance/payroll')) return <PayrollModule />;
   if (p.startsWith('/finance/e-invoice')) return <EInvoiceModule />;
-  if (p.includes('digital-signature')) return <DigitalSignatureModule />;
+  if (
+    p === '/digital-signature' ||
+    p.startsWith('/digital-signature/') ||
+    p === '/finance/digital-signature' ||
+    p.startsWith('/finance/digital-signature/')
+  ) return <DigitalSignatureModule />;
   if (p === '/finance/tax/pit-finalization') return <PitFinalizationModule />;
   if (p === '/finance/tax/pit-vouchers') return <PitVouchersModule />;
   if (p === '/finance/tax/contractor') return <ContractorTaxModule />;
@@ -430,7 +429,7 @@ export const GenericModulePage: React.FC = () => {
   if (p === '/documents/notes') return <DocumentNotesModule />;
   if (p.startsWith('/documents/settings')) return <DocumentSettingsModule />;
   if (p.startsWith('/documents')) return <DocumentsModule />;
-  if (p === '/files' || p.startsWith('/files')) return <CloudDriveModule />;
+  if (p === '/files' || p.startsWith('/files')) return <Files />;
 
   // 12. Workflows
   if (p === '/workflows/overview') return <WorkflowOverviewModule />;
@@ -444,10 +443,10 @@ export const GenericModulePage: React.FC = () => {
   if (p === '/services/sla' || p.startsWith('/contracts/sla')) return <SLAModule />;
   if (p.startsWith('/services')) return <EnterpriseServicesModule />;
   if (p === '/chat/admin') return <ChatAdminModule />;
-  if (p.startsWith('/chat')) return <InternalChatModule />;
+  if (p.startsWith('/chat')) return <Navigate to="/admin/chat/channels/@me" replace />;
   if (p === '/reports') return <ReportsModule />;
   if (p === '/tickets/incidents') return <IncidentsModule />;
-  if (p === '/tickets') return <TicketsModule />;
+  if (p === '/tickets' || p === '/tickets/list') return <TicketsModule />;
   if (p === '/notifications/system' || p === '/notifications/broadcast' || p === '/system/notifications') return <AdminSystemNotificationsModule />;
   if (p === '/notifications' || p === '/notifications/my' || p.startsWith('/notifications')) return <EmployeeNotificationsModule />;
 
@@ -460,13 +459,17 @@ export const GenericModulePage: React.FC = () => {
   if (p === '/settings/logs') return <LogsSettingsModule />;
   if (p === '/settings') return <Navigate to="/admin/settings/appearance" replace />;
 
-  // 2. Fallback
+  // 2. Fallback — tách thành component riêng để tuân thủ tuyệt đối React Rules of Hooks
   const currentItem = findItemByPath(KIYOVN_MENU_ITEMS, currentPath) || findItemByPath(EMPLOYEE_PORTAL_MENU_ITEMS, currentPath) || findItemByPath(ADMIN_PORTAL_MENU_ITEMS, currentPath);
   if (!currentItem) {
     return <NotFoundPage />;
   }
-  const title = currentItem ? currentItem.title : 'Quản lý Dữ liệu';
+  const title = currentItem.title || 'Quản lý Dữ liệu';
+  return <GenericFallbackPage currentPath={currentPath} title={title} />;
+};
 
+const GenericFallbackPage: React.FC<{ currentPath: string; title: string }> = ({ currentPath, title }) => {
+  const { user } = useAuth();
   const [data, setData] = useState<any[]>([]);
   const [departmentOptions, setDepartmentOptions] = useState<{ label: string; value: string }[]>([]);
   const [searchText, setSearchText] = useState('');
@@ -523,7 +526,7 @@ export const GenericModulePage: React.FC = () => {
       } else {
         const newItem = {
           ...commonFields,
-          key: globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`,
+          key: generateEntityUuid(),
           code: values.code || createSystemCode('code', title),
           name: values.name,
           createdAt: timestamp,
@@ -576,13 +579,13 @@ export const GenericModulePage: React.FC = () => {
       dataIndex: 'code',
       key: 'code',
       width: 110,
-      render: (code: string) => <span style={{ fontWeight: 600, color: '#009688' }}>{code}</span>,
+      render: (code: string) => <span style={{ color: '#009688' }}>{code}</span>,
     },
     {
       title: 'Tên đối tượng',
       dataIndex: 'name',
       key: 'name',
-      render: (name: string) => <span style={{ fontWeight: 500, color: '#212121' }}>{name}</span>,
+      render: (name: string) => <span style={{ color: '#212121' }}>{name}</span>,
     },
     {
       title: 'Phân loại / Đơn vị',
@@ -604,7 +607,6 @@ export const GenericModulePage: React.FC = () => {
               borderRadius: 4,
               background: isSuccess ? '#E8F5E9' : '#FFF8E1',
               color: isSuccess ? '#2E7D32' : '#F57F17',
-              fontWeight: 500,
               display: 'inline-flex',
               alignItems: 'center',
               gap: 4,
@@ -636,6 +638,7 @@ export const GenericModulePage: React.FC = () => {
       render: (_: any, record: any) => (
         <div style={{ display: 'flex', gap: 10 }}>
           <button
+            type="button"
             style={{ border: 'none', background: 'transparent', color: '#009688', cursor: 'pointer', fontSize: 13 }}
             onClick={() => {
               setEditingItem(record);
@@ -646,6 +649,7 @@ export const GenericModulePage: React.FC = () => {
             <EditOutlined /> Sửa
           </button>
           <button
+            type="button"
             style={{ border: 'none', background: 'transparent', color: '#EF4444', cursor: 'pointer', fontSize: 13 }}
             onClick={() => handleDelete(record)}
           >
@@ -695,6 +699,7 @@ export const GenericModulePage: React.FC = () => {
 
       <div className="transparent-table-card" style={{ width: '100%' }}>
         <KTable
+          rowKey="key"
           dataSource={filteredData}
           columns={columns}
           pagination={{
@@ -716,7 +721,7 @@ export const GenericModulePage: React.FC = () => {
         footer={null}
         width={500}
       >
-        <Form form={form} layout="vertical" onFinish={handleSave} style={{ marginTop: 16 }}>
+        <Form form={form} layout="vertical" onFinish={handleSave} style={{ marginTop: 14 }}>
           <Form.Item name="code" label="Mã đối tượng" initialValue={createSystemCode('code', title)}>
             <Input />
           </Form.Item>
@@ -738,8 +743,8 @@ export const GenericModulePage: React.FC = () => {
               ]}
             />
           </Form.Item>
-          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 20 }}>
-            <Button onClick={() => setModalOpen(false)}>Hủy</Button>
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 14, marginTop: 14 }}>
+            <Button htmlType="button" onClick={() => setModalOpen(false)}>Hủy</Button>
             <Button type="primary" htmlType="submit" loading={saving} disabled={saving} style={{ backgroundColor: '#009688', borderColor: '#009688' }}>
               {editingItem ? 'Lưu thay đổi' : 'Thêm mới'}
             </Button>

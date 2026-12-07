@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   CheckCircleFilled,
   SafetyCertificateOutlined,
@@ -7,19 +7,24 @@ import {
   ArrowRightOutlined,
 } from '@ant-design/icons';
 import { EkycExtractedData } from '../ekyc/types/ekyc.types';
+import { readScopedEkycVerified } from '../ekyc/services/ekycService';
 
 export const IdentityVerificationSuccessPage: React.FC = () => {
   const navigate = useNavigate();
-  const [data, setData] = useState<Partial<EkycExtractedData>>({});
+  const location = useLocation();
+  const [searchParams] = useSearchParams();
+  const [data, setData] = useState<Partial<EkycExtractedData>>(() => {
+    const fromState = (location.state as { verifiedData?: Partial<EkycExtractedData> } | null)?.verifiedData;
+    return fromState || {};
+  });
 
   useEffect(() => {
-    try {
-      const raw = localStorage.getItem('employee_ekyc_verified');
-      if (raw) {
-        setData(JSON.parse(raw));
-      }
-    } catch {}
-  }, []);
+    const userIdParam = searchParams.get('userId') || undefined;
+    const scoped = readScopedEkycVerified<Partial<EkycExtractedData>>(userIdParam);
+    if (scoped) {
+      setData(scoped);
+    }
+  }, [searchParams]);
 
   return (
     <div

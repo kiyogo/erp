@@ -47,7 +47,7 @@ export const KIYOVN_MENU_ITEMS: MenuItem[] = [
         id: 'chat-internal',
         title: 'Chat nội bộ',
         lockedName: true,
-        path: '/admin/chat',
+        path: '/admin/chat/channels/@me',
       },
       {
         id: 'chat-admin',
@@ -176,9 +176,9 @@ export const KIYOVN_MENU_ITEMS: MenuItem[] = [
   },
   {
     id: 'crm',
-    title: 'Khách hàng & đối tác',
+    title: 'Khách hàng và đối tác',
     icon: <SmileOutlined />,
-    path: '/admin/crm/overview',
+    path: '/admin/crm',
     children: [
       { id: 'crm-overview', title: 'Tổng quan', path: '/admin/crm/overview' },
       { id: 'crm-customers', title: 'Khách hàng', path: '/admin/crm/customers' },
@@ -201,7 +201,7 @@ export const KIYOVN_MENU_ITEMS: MenuItem[] = [
       { id: 'fin-analysis', title: 'Phân tích tài chính', path: '/admin/finance/analysis' },
       {
         id: 'fin-cash',
-        title: 'Tiền 💵',
+        title: 'Tiền',
         path: '/admin/finance/cash',
         children: [
           { id: 'fin-cash-flow', title: 'Tổng quan dòng tiền', path: '/admin/finance/cash/flow' },
@@ -443,7 +443,7 @@ export const KIYOVN_MENU_ITEMS: MenuItem[] = [
     icon: <ShopOutlined />,
     path: '/admin/services',
     children: [
-      { id: 'svc-catalog', title: 'Danh mục dịch vụ', path: '/admin/services' },
+      { id: 'svc-catalog', title: 'Danh mục dịch vụ', path: '/admin/services/catalog' },
       { id: 'svc-sla', title: 'Cam kết SLA', path: '/admin/services/sla' },
     ],
   },
@@ -481,7 +481,7 @@ export const KIYOVN_MENU_ITEMS: MenuItem[] = [
     icon: <CustomerServiceOutlined />,
     path: '/admin/tickets',
     children: [
-      { id: 'ticket-list', title: 'Danh sách ticket', path: '/admin/tickets' },
+      { id: 'ticket-list', title: 'Danh sách ticket', path: '/admin/tickets/list' },
       { id: 'ticket-incidents', title: 'Sự cố', path: '/admin/tickets/incidents' },
     ],
   },
@@ -489,7 +489,7 @@ export const KIYOVN_MENU_ITEMS: MenuItem[] = [
     id: 'plans',
     title: 'Kế hoạch',
     icon: <CalendarOutlined />,
-    path: '/admin/tasks',
+    path: '/admin/plans',
     children: [
       { id: 'plan-tasks', title: 'Nhiệm vụ', path: '/admin/tasks' },
       { id: 'plan-list', title: 'Danh sách kế hoạch', path: '/admin/plans/list' },
@@ -509,21 +509,19 @@ export const KIYOVN_MENU_ITEMS: MenuItem[] = [
     id: 'admin',
     title: 'Quản trị hệ thống',
     icon: <ControlOutlined />,
-    path: '/admin/system',
     children: [
       { id: 'adm-overview', title: 'Tổng quan quản trị', path: '/admin/overview' },
       { id: 'adm-users', title: 'Quản lý người dùng', path: '/admin/users' },
       { id: 'adm-job-positions', title: 'Quản lý vị trí công việc', path: '/admin/system/job-positions', icon: <IdcardOutlined /> },
-      { id: 'adm-roles', title: 'Nhóm quyền & vai trò', path: '/admin/roles' },
+      { id: 'adm-roles', title: 'Nhóm quyền và vai trò', path: '/admin/roles' },
       { id: 'adm-permissions', title: 'Phân quyền chức năng', path: '/admin/permissions' },
       { id: 'adm-audit', title: 'Nhật ký kiểm toán', path: '/admin/audit-logs' },
       { id: 'adm-trash', title: 'Thùng rác', path: '/admin/trash', icon: <DeleteOutlined /> },
       { id: 'adm-sessions', title: 'Phiên đăng nhập', path: '/admin/sessions' },
       { id: 'adm-usage', title: 'Tình hình sử dụng', path: '/admin/system/usage', icon: <BarChartOutlined /> },
-      { id: 'adm-backup', title: 'Sao lưu & phục hồi', path: '/admin/backup' },
+      { id: 'adm-backup', title: 'Sao lưu và phục hồi', path: '/admin/backup' },
       { id: 'adm-drop-menu', title: 'Cấu hình menu thả', path: '/admin/drop-menu' },
       { id: 'adm-system', title: 'Cấu hình hệ thống', path: '/admin/system' },
-      { id: 'adm-notif', title: 'Thông báo hệ thống', path: '/admin/system/notifications' },
     ],
   },
   {
@@ -693,7 +691,7 @@ export const ADMIN_PORTAL_MENU_ITEMS: MenuItem[] = [
   },
   {
     id: 'adm-roles',
-    title: 'Nhóm quyền & vai trò',
+    title: 'Nhóm quyền và vai trò',
     icon: <SafetyCertificateOutlined />,
     path: '/admin/roles',
   },
@@ -717,7 +715,7 @@ export const ADMIN_PORTAL_MENU_ITEMS: MenuItem[] = [
   },
   {
     id: 'adm-backup',
-    title: 'Sao lưu & phục hồi',
+    title: 'Sao lưu và phục hồi',
     icon: <FolderOpenOutlined />,
     path: '/admin/backup',
   },

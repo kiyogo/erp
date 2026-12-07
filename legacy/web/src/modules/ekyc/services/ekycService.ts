@@ -36,10 +36,83 @@ const loadImage = (source: string): Promise<HTMLImageElement> => new Promise((re
   image.src = source;
 });
 
+const LEGACY_GLOBAL_EKYC_KEY = 'employee_ekyc_verified';
+const SCOPED_EKYC_PREFIX = 'ekyc_verified_';
+
+const sanitizeEkycScope = (value: unknown): string =>
+  String(value ?? '')
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9_-]+/g, '_')
+    .replace(/^_+|_+$/g, '');
+
+const resolveEkycUserId = (explicitUserId?: string): string => {
+  const direct = sanitizeEkycScope(explicitUserId);
+  if (direct) return direct;
+  if (typeof window === 'undefined' || typeof window.localStorage === 'undefined') return '';
+  try {
+    const raw = window.localStorage.getItem('minepanel_user');
+    if (!raw) return '';
+    const parsed = JSON.parse(raw);
+    return sanitizeEkycScope(parsed?.id);
+  } catch {
+    return '';
+  }
+};
+
+export function getScopedEkycVerifiedKey(userId?: string): string | null {
+  const resolved = resolveEkycUserId(userId);
+  return resolved ? `${SCOPED_EKYC_PREFIX}${resolved}` : null;
+}
+
+export function clearLegacyGlobalEkycKey(): void {
+  if (typeof window === 'undefined' || typeof window.localStorage === 'undefined') return;
+  try {
+    window.localStorage.removeItem(LEGACY_GLOBAL_EKYC_KEY);
+  } catch {}
+}
+
+export function readScopedEkycVerified<T = any>(userId?: string): T | null {
+  if (typeof window === 'undefined' || typeof window.localStorage === 'undefined') return null;
+  clearLegacyGlobalEkycKey();
+  const key = getScopedEkycVerifiedKey(userId);
+  if (!key) return null;
+  try {
+    const raw = window.localStorage.getItem(key);
+    return raw ? (JSON.parse(raw) as T) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function writeScopedEkycVerified(data: unknown, userId?: string): void {
+  if (typeof window === 'undefined' || typeof window.localStorage === 'undefined') return;
+  clearLegacyGlobalEkycKey();
+  const key = getScopedEkycVerifiedKey(userId);
+  if (!key) return;
+  try {
+    window.localStorage.setItem(key, JSON.stringify(data));
+  } catch {}
+}
+
+export function clearScopedEkycVerified(userId?: string): void {
+  if (typeof window === 'undefined' || typeof window.localStorage === 'undefined') return;
+  clearLegacyGlobalEkycKey();
+  const key = getScopedEkycVerifiedKey(userId);
+  if (!key) return;
+  try {
+    window.localStorage.removeItem(key);
+  } catch {}
+}
+
 const referenceCode = (): string => {
-  const bytes = new Uint8Array(4);
-  crypto.getRandomValues(bytes);
-  return `EKYC-${Date.now().toString(36).toUpperCase()}-${Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('').toUpperCase()}`;
+  const cryptoProvider = (typeof window !== 'undefined' && window.crypto) || (typeof globalThis !== 'undefined' ? globalThis.crypto : undefined);
+  if (!cryptoProvider || typeof cryptoProvider.getRandomValues !== 'function') {
+    throw new Error('Trình duyệt không hỗ trợ tạo mã sinh trắc học an toàn.');
+  }
+  const bytes = new Uint8Array(8);
+  cryptoProvider.getRandomValues(bytes);
+  return `EKYC-${Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('').toUpperCase()}`;
 };
 
 const failure = (reason: string): BiometricMatchResult => ({
@@ -77,17 +150,15 @@ export class EkycService {
   }
 
   /**
-   * Sinh mã token ngẫu nhiên độ dài n bytes (mặc định 128 bytes = 256 ký tự hex)
+   * Sinh mã token ngẫu nhiên bằng Web Crypto CSPRNG độ dài n bytes (mặc định 128 bytes = 256 ký tự hex)
    */
   static generateToken(bytesCount = 128): string {
-    const array = new Uint8Array(bytesCount);
-    if (typeof window !== 'undefined' && window.crypto && window.crypto.getRandomValues) {
-      window.crypto.getRandomValues(array);
-    } else {
-      for (let i = 0; i < bytesCount; i++) {
-        array[i] = Math.floor(Math.random() * 256);
-      }
+    const cryptoProvider = (typeof window !== 'undefined' && window.crypto) || (typeof globalThis !== 'undefined' ? globalThis.crypto : undefined);
+    if (!cryptoProvider || typeof cryptoProvider.getRandomValues !== 'function') {
+      throw new Error('Trình duyệt không hỗ trợ Web Crypto an toàn (CSPRNG) để tạo phiên eKYC.');
     }
+    const array = new Uint8Array(bytesCount);
+    cryptoProvider.getRandomValues(array);
     return Array.from(array, (byte) => byte.toString(16).padStart(2, '0')).join('');
   }
 
