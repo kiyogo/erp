@@ -6,8 +6,7 @@ Tài liệu này định nghĩa các quy tắc bắt buộc mà mọi AI Coding 
 
 ## 1. QUY TẮC ĐẨY MÃ NGUỒN LÊN GITHUB (BẮT BUỘC)
 
-- **Đẩy ngay sau mỗi lần code xong:** Mỗi khi hoàn thành viết mã, chỉnh sửa mã nguồn hoặc cấu hình trong bất kỳ lượt tương tác (prompt) nào, AI Agent **bắt buộc phải commit và đẩy (push) ngay lập tức** lên GitHub.
-- **Áp dụng theo từng prompt:** Mỗi một prompt có thay đổi mã nguồn, tài liệu hoặc cấu hình đều phải kết thúc bằng việc đẩy lên GitHub; **code xong là đẩy ngay**, tuyệt đối không được trì hoãn hay chờ đợi sang prompt tiếp theo.
+- **Đẩy ngay sau mỗi lần code xong (nhiều lần trong cùng 1 prompt):** Mỗi khi hoàn thành một phân hệ, tính năng hoặc chỉnh sửa mã nguồn/cấu hình đã kiểm thử đạt, AI Agent **bắt buộc phải commit và đẩy (push) ngay lập tức** lên GitHub. Trong một prompt dài có nhiều giai đoạn/tính năng, phải chia nhỏ và đẩy lên GitHub ngay sau từng phần hoàn chỉnh; tuyệt đối không dồn thành 1 cục lớn ở cuối prompt mới đẩy.
 - **Remote đích chính thức:**
   - Remote: `origin` (hoặc `kiyogo`)
   - URL: `https://github.com/kiyogo/erp.git`
