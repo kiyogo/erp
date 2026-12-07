@@ -18,6 +18,7 @@ import { dataService } from '../../services/dataService';
 import { downloadFile, generateValidXlsxBlob } from '../../utils/fileExporter';
 import { bankStatementLineFingerprint, ImportedBankStatementLine, parseBankStatementFile } from './bankStatementImport';
 import { BANK_STATEMENT_CLASSIFICATIONS, BankStatementClassification, BankStatementMatchEvent, getActiveBankStatementMatches, getBankStatementMatchCandidates, statementCounterAccounts, STATEMENT_POSTING_RULES, summarizeBankStatementReconciliation } from './bankStatementReconciliation';
+import { BankGatewayPanel } from './BankGatewayPanel';
 
 const markStatementDuplicates = (
   lines: ImportedBankStatementLine[],
@@ -794,18 +795,7 @@ export const BankAccountsModule: React.FC = () => {
       )}
 
       {/* VIEW 4: E-BANKING (Tích hợp & Kết nối Ngân hàng điện tử) */}
-      {isEBanking && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 16, maxWidth: 880 }}>
-          <Card title="Kết nối ngân hàng điện tử">
-            <Alert
-              type="warning"
-              showIcon
-              message="Chưa có tích hợp API ngân hàng được xác minh trong hệ thống."
-              description="Không có kết nối trực tiếp hoặc môi trường sandbox ngân hàng đang hoạt động. Để tránh hiển thị cấu hình giả, trang này chưa cung cấp nút bật kết nối. Bạn có thể nhập sao kê CSV, XLS hoặc XLSX tại mục Sao kê để lưu dữ liệu chờ đối chiếu."
-            />
-          </Card>
-        </div>
-      )}
+      {isEBanking && <BankGatewayPanel />}
 
       {/* Modal Add Bank Account */}
       <Modal

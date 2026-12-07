@@ -28,6 +28,7 @@ import { allowedVatRates, vatRateOptions } from './vatRateRules';
 import archivedProviderCatalog from '../../data/einvoiceProviderCatalog.json';
 import publishedProviderCatalog from '../../data/einvoiceProvidersPublished.json';
 import providerIntegrationCatalog from '../../data/einvoiceProviderIntegrationCatalog.json';
+import { SePayEInvoiceConfigPanel, SyncedEInvoiceLookup, SyncedEInvoiceQueue } from './SePayEInvoicePanel';
 
 const providerCatalog = [...archivedProviderCatalog, ...publishedProviderCatalog];
 
@@ -662,6 +663,7 @@ export const EInvoiceModule: React.FC = () => {
 
       {isProviders && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+          <SePayEInvoiceConfigPanel />
           <Card title="Danh mục nhà cung cấp hóa đơn điện tử" style={{ borderRadius: 8 }}>
             <div style={{ display: 'grid', gap: 10 }}>
               <div>Danh mục gồm 128 tổ chức trong danh sách tham khảo ngày 14/05/2026 theo quy định trước đây và 3 tổ chức được công bố trong đợt tại Thông báo 759/TB-CT ngày 22/08/2026 theo Thông tư 91/2026/TT-BTC.</div>
@@ -818,6 +820,7 @@ export const EInvoiceModule: React.FC = () => {
               ]}
             />
           </div>
+          <SyncedEInvoiceQueue draftsOnly />
         </div>
       )}
 
@@ -845,16 +848,8 @@ export const EInvoiceModule: React.FC = () => {
 
       {/* VIEW: LOOKUP (Tra cứu hóa đơn CQT) */}
       {isLookup && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 14, maxWidth: 840 }}>
-          <Card title="Cổng Tra Cứu Hóa Đơn Điện Tử Trực Tuyến" style={{ borderRadius: 8, border: '1px solid #E2E8F0' }}>
-            <div style={{ display: 'flex', gap: 10, marginBottom: 16 }}>
-              <Input placeholder="Nhập mã số bí mật / Số hóa đơn / Mã CQT..." style={{ flex: 1 }} />
-              <Button type="primary" icon={<SearchOutlined />} disabled title="Chưa kết nối dịch vụ tra cứu của cơ quan thuế" style={{ backgroundColor: '#009688', borderColor: '#009688' }}>
-                Chưa kết nối tra cứu
-              </Button>
-            </div>
-            <Alert message="Chưa có kết nối tra cứu của cơ quan thuế" description="Hóa đơn chỉ được xác nhận khi có phản hồi thực tế từ cơ quan thuế hoặc nhà cung cấp đã tích hợp." type="warning" showIcon />
-          </Card>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+          <SyncedEInvoiceLookup />
         </div>
       )}
 
@@ -992,6 +987,7 @@ export const EInvoiceModule: React.FC = () => {
               pagination={{ pageSize: 10 }}
             />
           </div>
+          <SyncedEInvoiceQueue />
         </div>
       )}
 
