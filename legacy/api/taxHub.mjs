@@ -17,6 +17,11 @@ import {
   calculateCitProjection,
   classifyBankTransaction,
   buildHtkkXml,
+  BUSINESS_NATURES,
+  BUSINESS_NATURE_MAP,
+  inferBusinessNature,
+  evaluateAccountingTreatment,
+  parseIntermediaryStatementCsv,
 } from './taxPolicyEngine.mjs';
 import {
   verifySePayWebhook,
@@ -296,12 +301,15 @@ function serializeAppRow(row) {
 }
 
 function serializeEventRow(row) {
+  const nature = row.business_nature || inferBusinessNature(row);
   return {
     id: row.id,
     appCode: row.app_code,
     externalId: row.external_id,
     idempotencyKey: row.idempotency_key,
     eventType: row.event_type,
+    businessNature: nature,
+    businessNatureLabel: BUSINESS_NATURE_MAP.get(nature)?.label || nature,
     occurredAt: row.occurred_at,
     serviceCode: row.service_code,
     paymentChannel: row.payment_channel,
@@ -314,6 +322,17 @@ function serializeEventRow(row) {
     vatAmount: Number(row.vat_amount || 0),
     gatewayFee: Number(row.gateway_fee || 0),
     netProceeds: Number(row.net_proceeds || 0),
+    customerCreditAmount: Number(row.customer_credit_amount || 0),
+    escrowLiabilityAmount: Number(row.escrow_liability_amount || 0),
+    refundAmount: Number(row.refund_amount || 0),
+    platformFeeAmount: Number(row.platform_fee_amount || 0),
+    feeInvoiceStatus: row.fee_invoice_status || 'not_applicable',
+    feeInvoiceRef: row.fee_invoice_ref || '',
+    invoiceTiming: row.invoice_timing || 'on_payment',
+    journalLines: safeJsonParse(row.journal_lines_json, []),
+    ledgerSyncStatus: row.ledger_sync_status || 'pending',
+    ledgerEntryKey: row.ledger_entry_key || '',
+    taxExcludedReason: row.tax_excluded_reason || '',
     marketplaceCategory: row.marketplace_category || '',
     marketplaceVatWithheld: Number(row.marketplace_vat_withheld || 0),
     marketplacePitWithheld: Number(row.marketplace_pit_withheld || 0),
@@ -456,23 +475,23 @@ async function tryMatchSingleBankTx(bankRow) {
   let event = null;
   if (bankRow.payment_code) {
     event = await db.prepare(
-      "SELECT * FROM tax_hub_events WHERE bank_tx_id IS NULL AND UPPER(payment_code) = ? ORDER BY occurred_at DESC LIMIT 1"
+      "SELECT * FROM tax_hub_events WHERE bank_tx_id IS NULL AND business_nature NOT IN ('intermediary_settlement', 'internal_test') AND UPPER(payment_code) = ? ORDER BY occurred_at DESC LIMIT 1"
     ).get(String(bankRow.payment_code).toUpperCase());
   }
   if (!event && bankRow.provider_tx_id) {
     event = await db.prepare(
-      "SELECT * FROM tax_hub_events WHERE bank_tx_id IS NULL AND gateway_tx_id = ? LIMIT 1"
+      "SELECT * FROM tax_hub_events WHERE bank_tx_id IS NULL AND business_nature NOT IN ('intermediary_settlement', 'internal_test') AND gateway_tx_id = ? LIMIT 1"
     ).get(String(bankRow.provider_tx_id));
   }
   if (!event && bankRow.reference_code) {
     event = await db.prepare(
-      "SELECT * FROM tax_hub_events WHERE bank_tx_id IS NULL AND gateway_tx_id = ? LIMIT 1"
+      "SELECT * FROM tax_hub_events WHERE bank_tx_id IS NULL AND business_nature NOT IN ('intermediary_settlement', 'internal_test') AND gateway_tx_id = ? LIMIT 1"
     ).get(String(bankRow.reference_code));
   }
   if (!event) {
     const txDate = String(bankRow.transaction_date || '').slice(0, 10);
     event = await db.prepare(
-      "SELECT * FROM tax_hub_events WHERE bank_tx_id IS NULL AND gross_amount = ? AND payment_channel IN ('sepay', 'pay2s', 'bank_manual') AND SUBSTR(occurred_at, 1, 10) = ? ORDER BY occurred_at ASC LIMIT 1"
+      "SELECT * FROM tax_hub_events WHERE bank_tx_id IS NULL AND business_nature NOT IN ('intermediary_settlement', 'internal_test') AND gross_amount = ? AND payment_channel IN ('sepay', 'pay2s', 'bank_manual', 'admin_manual') AND SUBSTR(occurred_at, 1, 10) = ? ORDER BY occurred_at ASC LIMIT 1"
     ).get(Number(bankRow.amount), txDate);
   }
   if (!event) return null;
@@ -554,15 +573,18 @@ function buildDefaultInvoiceItemsFromEvent(eventRow, policy) {
   const service = policy.serviceCatalog.find((s) => s.code === eventRow.service_code);
   const name = service?.name || eventRow.service_code || 'Dịch vụ số';
   const unit = service?.unit || 'Lần';
+  const subtotal = Number(eventRow.subtotal_amount || 0);
+  const vatAmount = Number(eventRow.vat_amount || 0);
+  const total = subtotal + vatAmount;
   return [{
     name,
     unit,
     quantity: 1,
-    unit_price: Number(eventRow.subtotal_amount || 0),
-    amount: Number(eventRow.subtotal_amount || 0),
+    unit_price: subtotal,
+    amount: subtotal,
     tax_rate: Number(eventRow.vat_rate || 0),
-    tax_amount: Number(eventRow.vat_amount || 0),
-    total_amount: Number(eventRow.gross_amount || 0),
+    tax_amount: vatAmount,
+    total_amount: total,
   }];
 }
 
@@ -581,11 +603,20 @@ async function createOrUpdateEInvoiceForEvent(eventRow, buyerOverride, policy, s
     type: buyerOverride?.type || eventBuyer.type || (buyerOverride?.taxCode || eventBuyer.taxCode ? 'organization' : 'individual'),
   };
 
+  const items = buildDefaultInvoiceItemsFromEvent(eventRow, policy);
+  const subtotal = Number(eventRow.subtotal_amount || 0);
+  const vatRate = Number(eventRow.vat_rate || 0);
+  const vatAmount = Number(eventRow.vat_amount || 0);
+  const invoiceTotal = subtotal + vatAmount;
+
   const ts = nowIso();
   if (existing) {
-    if (['draft', 'queued', 'failed'].includes(existing.status)) {
-      await db.prepare('UPDATE tax_hub_einvoices SET buyer_json = ?, updated_at = ? WHERE id = ?')
-        .run(JSON.stringify(buyer), ts, existing.id);
+    if (['draft', 'queued', 'failed', 'voided_draft'].includes(existing.status)) {
+      const nextStatus = existing.status === 'voided_draft' && invoiceTotal > 0 ? 'draft' : existing.status;
+      await db.prepare(`UPDATE tax_hub_einvoices
+        SET buyer_json = ?, items_json = ?, subtotal_amount = ?, vat_rate = ?, vat_amount = ?, total_amount = ?, status = ?, updated_at = ?
+        WHERE id = ?`)
+        .run(JSON.stringify(buyer), JSON.stringify(items), subtotal, vatRate, vatAmount, invoiceTotal, nextStatus, ts, existing.id);
     }
     return await db.prepare('SELECT * FROM tax_hub_einvoices WHERE id = ?').get(existing.id);
   }
@@ -594,7 +625,6 @@ async function createOrUpdateEInvoiceForEvent(eventRow, buyerOverride, policy, s
   const safeApp = String(eventRow.app_code || 'ERP').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 10);
   const safeExt = String(eventRow.external_id || id.slice(0, 8)).toUpperCase().replace(/[^A-Z0-9_-]/g, '').slice(0, 28);
   const referenceCode = `KIYO-${safeApp}-${safeExt}`;
-  const items = buildDefaultInvoiceItemsFromEvent(eventRow, policy);
   const issuedDate = String(eventRow.occurred_at || ts).replace('T', ' ').slice(0, 19);
 
   await db.prepare(`INSERT INTO tax_hub_einvoices (
@@ -611,12 +641,71 @@ async function createOrUpdateEInvoiceForEvent(eventRow, buyerOverride, policy, s
       sepayCfg.einvoiceTemplateCode || policy.eInvoicePolicy.defaultTemplateCode || '1',
       sepayCfg.einvoiceSeries || policy.eInvoicePolicy.defaultSeries || 'C26M',
       issuedDate, eventRow.currency || 'VND',
-      Number(eventRow.subtotal_amount || 0), Number(eventRow.vat_rate || 0),
-      Number(eventRow.vat_amount || 0), Number(eventRow.gross_amount || 0),
+      subtotal, vatRate, vatAmount, invoiceTotal,
       JSON.stringify(buyer), JSON.stringify(items), ts, ts
     );
   await db.prepare('UPDATE tax_hub_events SET einvoice_id = ?, updated_at = ? WHERE id = ?').run(id, ts, eventRow.id);
   return await db.prepare('SELECT * FROM tax_hub_einvoices WHERE id = ?').get(id);
+}
+
+/**
+ * Cap nhat an toan hoa don nhap lien ket voi su kien:
+ * - TUYET DOI KHONG xoa hoa don va KHONG tu y phat hanh hoa don that.
+ * - Neu hoa don da phat hanh (issued), chi tra ve canh bao can lap hoa don dieu chinh.
+ */
+async function syncDraftEInvoiceSafely(eventRow, treatment, policy, sepayCfg, { createMissingDraft = false } = {}) {
+  const existing = eventRow.einvoice_id
+    ? await db.prepare('SELECT * FROM tax_hub_einvoices WHERE id = ?').get(eventRow.einvoice_id)
+    : await db.prepare('SELECT * FROM tax_hub_einvoices WHERE event_id = ?').get(eventRow.id);
+  const ts = nowIso();
+
+  if (existing) {
+    if (existing.status === 'issued') {
+      return { action: 'issued_untouched_requires_adjustment', invoiceId: existing.id };
+    }
+    if (!treatment.shouldCreateEinvoice || treatment.invoiceTotalAmount <= 0) {
+      if (existing.status !== 'voided_draft') {
+        await db.prepare('UPDATE tax_hub_einvoices SET status = ?, updated_at = ? WHERE id = ?')
+          .run('voided_draft', ts, existing.id);
+        return { action: 'marked_voided_draft', invoiceId: existing.id, beforeStatus: existing.status };
+      }
+      return { action: 'unchanged', invoiceId: existing.id };
+    }
+    const items = buildDefaultInvoiceItemsFromEvent(eventRow, policy);
+    const nextStatus = existing.status === 'voided_draft' ? 'draft' : existing.status;
+    const changed = Number(existing.subtotal_amount) !== Number(eventRow.subtotal_amount)
+      || Number(existing.vat_amount) !== Number(eventRow.vat_amount)
+      || Number(existing.total_amount) !== Number(treatment.invoiceTotalAmount)
+      || existing.status !== nextStatus;
+    if (changed) {
+      await db.prepare(`UPDATE tax_hub_einvoices
+        SET subtotal_amount = ?, vat_rate = ?, vat_amount = ?, total_amount = ?, items_json = ?, status = ?, updated_at = ?
+        WHERE id = ?`)
+        .run(
+          Number(eventRow.subtotal_amount || 0),
+          Number(eventRow.vat_rate || 0),
+          Number(eventRow.vat_amount || 0),
+          Number(treatment.invoiceTotalAmount || 0),
+          JSON.stringify(items),
+          nextStatus,
+          ts,
+          existing.id
+        );
+      return {
+        action: 'updated_draft',
+        invoiceId: existing.id,
+        before: { subtotal: Number(existing.subtotal_amount), vat: Number(existing.vat_amount), total: Number(existing.total_amount), status: existing.status },
+        after: { subtotal: Number(eventRow.subtotal_amount), vat: Number(eventRow.vat_amount), total: Number(treatment.invoiceTotalAmount), status: nextStatus },
+      };
+    }
+    return { action: 'unchanged', invoiceId: existing.id };
+  }
+
+  if (createMissingDraft && treatment.shouldCreateEinvoice && treatment.invoiceTotalAmount > 0) {
+    const created = await createOrUpdateEInvoiceForEvent(eventRow, null, policy, sepayCfg);
+    return { action: 'created_draft', invoiceId: created.id };
+  }
+  return { action: 'none', invoiceId: null };
 }
 
 async function notifyOwningApp(appCode, eventName, payload) {
@@ -654,33 +743,39 @@ async function ingestSingleEvent({ payload, authCtx, idempotencyHeader, policy, 
     throw err;
   }
 
-  const isMarketplace = eventType === 'marketplace.order_settled' || Boolean(payload.marketplace?.enabled);
-  const quote = calculateTaxQuote({
+  const customerCreditAmount = payload.customerCreditAmount !== undefined
+    ? Math.max(0, Math.round(Number(payload.customerCreditAmount) || 0))
+    : (payload.metadata?.credited_amount !== undefined ? Math.max(0, Math.round(Number(payload.metadata.credited_amount) || 0)) : undefined);
+
+  // Danh gia nghia vu thue, doanh thu, hoa don va but toan hoan toan theo BAN CHAT NGHIEP VU (khong phu thuoc kenh thanh toan).
+  const treatment = evaluateAccountingTreatment({
+    businessNature: payload.businessNature,
+    eventType,
     serviceCode,
-    grossAmount: isMarketplace && payload.platformFeeAmount !== undefined ? Number(payload.platformFeeAmount) : grossAmount,
+    paymentChannel,
+    grossAmount,
     priceIncludesVat: payload.priceIncludesVat !== false,
     date: isoDate,
-    paymentChannel,
     gatewayFee: payload.gatewayFee,
-    marketplace: isMarketplace ? {
+    customerCreditAmount,
+    platformFeeAmount: payload.platformFeeAmount,
+    isEscrowRefund: payload.isEscrowRefund,
+    marketplace: payload.marketplace || (eventType === 'marketplace.order_settled' ? {
       enabled: true,
-      grossOrderAmount: payload.marketplace?.grossOrderAmount ?? grossAmount,
-      categoryCode: payload.marketplace?.categoryCode || payload.seller?.categoryCode || '',
-      sellerType: payload.marketplace?.sellerType || payload.seller?.type || 'individual',
-    } : null,
+      grossOrderAmount: grossAmount,
+      categoryCode: payload.seller?.categoryCode || '',
+      sellerType: payload.seller?.type || 'individual',
+    } : null),
+    seller: payload.seller || null,
   }, policy);
 
   const paymentCode = String(payload.paymentCode || '').trim().toUpperCase();
   const gatewayTxId = String(payload.gatewayTxId || '').trim();
-  const mp = quote.marketplaceWithholding;
-  const sellerNetAmount = isMarketplace
-    ? Math.max(0, grossAmount - Number(payload.platformFeeAmount || 0) - Number(mp?.totalWithheld || 0))
-    : 0;
-
-  const channelCfg = policy.paymentChannels.find((c) => c.code === paymentChannel) || null;
-  const channelType = channelCfg?.channelType || (['sepay', 'pay2s', 'bank_manual', 'admin_manual'].includes(paymentChannel) ? 'bank' : 'intermediary');
-  const isBankChannel = channelType === 'bank';
-  const initialReconcile = isBankChannel ? 'unmatched' : (channelType === 'intermediary' ? 'intermediary_receivable' : 'internal');
+  const mp = treatment.marketplaceWithholding;
+  const isBankChannel = treatment.channelType === 'bank';
+  const initialReconcile = treatment.businessNature === 'intermediary_settlement'
+    ? 'intermediary_settlement'
+    : (isBankChannel ? 'unmatched' : (treatment.channelType === 'intermediary' ? 'intermediary_receivable' : 'internal'));
   const id = randomUUID();
   const ts = nowIso();
 
@@ -689,34 +784,41 @@ async function ingestSingleEvent({ payload, authCtx, idempotencyHeader, policy, 
     payment_code, gateway_tx_id, currency, gross_amount, subtotal_amount, vat_rate, vat_amount,
     gateway_fee, net_proceeds, marketplace_category, marketplace_vat_withheld, marketplace_pit_withheld,
     seller_net_amount, buyer_json, seller_json, metadata_json, bank_tx_id, einvoice_id,
-    reconcile_status, policy_version, created_at, updated_at
-  ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, ?, ?, ?, ?)`)
+    reconcile_status, policy_version,
+    business_nature, customer_credit_amount, escrow_liability_amount, refund_amount, platform_fee_amount,
+    fee_invoice_status, fee_invoice_ref, invoice_timing, journal_lines_json, ledger_sync_status, ledger_entry_key, tax_excluded_reason,
+    created_at, updated_at
+  ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, ?, ?, ?, ?, ?, ?, ?, ?, '', ?, ?, 'pending', '', ?, ?, ?)`)
     .run(
-      id, appCode, externalId, idempotencyKey, eventType, occurredAt, serviceCode, paymentChannel,
+      id, appCode, externalId, idempotencyKey, eventType, occurredAt, treatment.serviceCode, paymentChannel,
       paymentCode, gatewayTxId, String(payload.currency || 'VND'),
-      grossAmount, quote.subtotal, quote.vatRate, quote.vatAmount,
-      quote.gatewayFee, quote.netProceeds,
+      treatment.grossAmount, treatment.subtotalAmount, treatment.vatRate, treatment.vatAmount,
+      treatment.intermediaryFee, treatment.netReceivable,
       mp?.applicable ? mp.categoryCode : '',
-      Number(mp?.vatAmount || 0), Number(mp?.pitAmount || 0), sellerNetAmount,
+      Number(mp?.vatAmount || 0), Number(mp?.pitAmount || 0), treatment.sellerNetAmount,
       JSON.stringify(payload.buyer || {}), JSON.stringify(payload.seller || {}), JSON.stringify(payload.metadata || {}),
-      initialReconcile, policy.version, ts, ts
+      initialReconcile, policy.version,
+      treatment.businessNature, treatment.customerCreditAmount, treatment.escrowLiabilityAmount,
+      treatment.refundAmount, treatment.platformFeeAmount,
+      treatment.feeInvoiceStatus, treatment.invoiceTiming, JSON.stringify(treatment.journalLines), treatment.taxExcludedReason,
+      ts, ts
     );
 
-  // Instant match against already-synced bank transactions
-  if (isBankChannel) {
+  // Instant match against already-synced bank transactions (khong khop giao dich tat toan trung gian voi don khach hang)
+  if (isBankChannel && treatment.businessNature !== 'intermediary_settlement' && treatment.businessNature !== 'internal_test') {
     let bankRow = null;
     if (paymentCode) {
       bankRow = await db.prepare(
-        "SELECT * FROM tax_hub_bank_transactions WHERE transfer_type = 'in' AND matched_event_id IS NULL AND UPPER(payment_code) = ? ORDER BY transaction_date DESC LIMIT 1"
+        "SELECT * FROM tax_hub_bank_transactions WHERE transfer_type = 'in' AND matched_event_id IS NULL AND reconcile_status = 'unmatched' AND UPPER(payment_code) = ? ORDER BY transaction_date DESC LIMIT 1"
       ).get(paymentCode);
     }
     if (!bankRow && gatewayTxId) {
       bankRow = await db.prepare(
-        "SELECT * FROM tax_hub_bank_transactions WHERE transfer_type = 'in' AND matched_event_id IS NULL AND (provider_tx_id = ? OR reference_code = ?) LIMIT 1"
+        "SELECT * FROM tax_hub_bank_transactions WHERE transfer_type = 'in' AND matched_event_id IS NULL AND reconcile_status = 'unmatched' AND (provider_tx_id = ? OR reference_code = ?) LIMIT 1"
       ).get(gatewayTxId, gatewayTxId);
     }
     if (bankRow) {
-      const status = Number(bankRow.amount) === grossAmount ? 'matched' : 'amount_mismatch';
+      const status = Number(bankRow.amount) === treatment.grossAmount ? 'matched' : 'amount_mismatch';
       await db.prepare('UPDATE tax_hub_bank_transactions SET matched_event_id = ?, reconcile_status = ?, updated_at = ? WHERE id = ?')
         .run(id, status, ts, bankRow.id);
       await db.prepare('UPDATE tax_hub_events SET bank_tx_id = ?, reconcile_status = ?, updated_at = ? WHERE id = ?')
@@ -725,14 +827,13 @@ async function ingestSingleEvent({ payload, authCtx, idempotencyHeader, policy, 
   }
 
   let eventRow = await db.prepare('SELECT * FROM tax_hub_events WHERE id = ?').get(id);
-  const allowInvoiceByChannel = channelCfg ? channelCfg.createEinvoice !== false : true;
-  const shouldQueueInvoice = Boolean(payload.requestEinvoice)
-    || (allowInvoiceByChannel && quote.autoIssueEinvoice && grossAmount > 0 && ['wallet.topup', 'order.paid', 'card.topup', 'marketplace.order_settled'].includes(eventType));
+  const shouldQueueInvoice = (Boolean(payload.requestEinvoice) && treatment.taxable && treatment.invoiceTotalAmount > 0)
+    || (treatment.shouldCreateEinvoice && treatment.invoiceTotalAmount > 0);
   if (shouldQueueInvoice) {
     await createOrUpdateEInvoiceForEvent(eventRow, payload.buyer || null, policy, sepayCfg);
     eventRow = await db.prepare('SELECT * FROM tax_hub_events WHERE id = ?').get(id);
   }
-  return { event: serializeEventRow(eventRow), idempotent: false, quote };
+  return { event: serializeEventRow(eventRow), idempotent: false, treatment };
 }
 
 function buildOpenApiSpec(baseUrl) {
@@ -766,9 +867,15 @@ function buildOpenApiSpec(baseUrl) {
       '/tax-hub/invoices/{externalId}': { get: { summary: 'Tra cứu trạng thái HĐĐT theo externalId hoặc referenceCode', responses: { '200': { description: 'OK' } } } },
       '/tax-hub/invoices/{externalId}/pdf': { get: { summary: 'Lấy link PDF hóa đơn điện tử', responses: { '200': { description: 'OK' } } } },
       '/tax-hub/invoices/{externalId}/xml': { get: { summary: 'Lấy link XML gốc hóa đơn điện tử', responses: { '200': { description: 'OK' } } } },
-      '/tax-hub/reports/summary': { get: { summary: 'Báo cáo tổng hợp doanh thu, thuế GTGT, TNDN, NĐ 117 và đối soát', responses: { '200': { description: 'OK' } } } },
-      '/tax-hub/reports/vat': { get: { summary: 'Bảng kê thuế GTGT đầu ra theo thuế suất và cảnh báo đầu vào', responses: { '200': { description: 'OK' } } } },
+      '/tax-hub/reports/summary': { get: { summary: 'Báo cáo tổng hợp doanh thu, phí trung gian, thu hộ, GTGT, TNDN, NĐ 117 và đối soát', responses: { '200': { description: 'OK' } } } },
+      '/tax-hub/reports/vat': { get: { summary: 'Bảng kê thuế GTGT đầu ra, đầu vào khấu trừ và cảnh báo', responses: { '200': { description: 'OK' } } } },
       '/tax-hub/reports/marketplace-withholding': { get: { summary: 'Bảng kê khấu trừ thuế sàn TMĐT theo NĐ 117/2025', responses: { '200': { description: 'OK' } } } },
+      '/tax-hub/intermediary/receivables': { get: { summary: 'Sổ công nợ phải thu trung gian thanh toán (TK 1388) và theo dõi hóa đơn phí đầu vào', responses: { '200': { description: 'OK' } } } },
+      '/tax-hub/intermediary/import-csv': { post: { summary: 'Nhập CSV đối soát trung gian thanh toán (hỗ trợ dryRun xem trước trước khi áp dụng)', responses: { '200': { description: 'OK' } } } },
+      '/tax-hub/intermediary/record-fee-invoice': { post: { summary: 'Ghi nhận hóa đơn GTGT đầu vào phí dịch vụ trung gian vào chứng từ mua hàng', responses: { '201': { description: 'Created' } } } },
+      '/tax-hub/events/{id}/nature': { patch: { summary: 'Phân loại lại bản chất nghiệp vụ an toàn (có dryRun, audit log, không xóa chứng từ)', responses: { '200': { description: 'OK' } } } },
+      '/tax-hub/ledger/sync': { post: { summary: 'Đồng bộ bút toán Nợ-Có cân bằng từ Trung tâm thuế vào Sổ Cái ERP (hỗ trợ dryRun)', responses: { '200': { description: 'OK' } } } },
+      '/tax-hub/migration/reclassify-legacy': { post: { summary: 'Rà soát và chuẩn hóa an toàn toàn bộ giao dịch, hóa đơn nháp đã đồng bộ (dryRun / apply)', responses: { '200': { description: 'OK' } } } },
       '/tax-hub/reconciliation': { get: { summary: 'Đối soát 3 chiều Ngân hàng - Sự kiện - Hóa đơn điện tử', responses: { '200': { description: 'OK' } } } },
       '/integrations/sepay/webhook': { post: { summary: 'Webhook nhận giao dịch ngân hàng từ SePay (HMAC-SHA256 / Apikey)', security: [], responses: { '200': { description: 'OK' } } } },
       '/integrations/pay2s/webhook': { post: { summary: 'Webhook nhận giao dịch ngân hàng từ Pay2S (Bearer / HMAC-SHA256)', security: [], responses: { '200': { description: 'OK' } } } },
@@ -802,58 +909,156 @@ async function computeSummaryReport({ from = '', to = '', appCode = '' }, policy
 
   let grossRevenue = 0;
   let taxableRevenue = 0;
+  let deferredRevenue = 0;
+  let realizedRevenue = 0;
   let outputVat = 0;
   let gatewayFees = 0;
+  let deductibleGatewayFees = 0;
+  let missingInvoiceGatewayFees = 0;
+  let netReceivableTotal = 0;
+  let customerCreditTotal = 0;
+  let refundTotal = 0;
   let marketplaceVatWithheld = 0;
   let marketplacePitWithheld = 0;
   let passthroughAmount = 0;
+  let excludedNonTaxableCount = 0;
+  let excludedNonTaxableAmount = 0;
   const byApp = new Map();
   const byChannel = new Map();
   const byVatRate = new Map();
+  const byBusinessNature = new Map();
 
-  const channelMap = new Map((policy.paymentChannels || []).map((c) => [String(c.code || '').toLowerCase(), c]));
   for (const ev of events) {
-    const chCfg = channelMap.get(String(ev.payment_channel || '').toLowerCase());
-    if (chCfg && chCfg.includeInTax === false) continue;
+    const nature = ev.business_nature || inferBusinessNature(ev);
     const gross = Number(ev.gross_amount || 0);
     const sub = Number(ev.subtotal_amount || 0);
     const vat = Number(ev.vat_amount || 0);
     const fee = Number(ev.gateway_fee || 0);
+    const netRec = Number(ev.net_proceeds || 0);
+    const custCredit = Number(ev.customer_credit_amount || 0);
+    const escrowAmt = Number(ev.escrow_liability_amount || (nature === 'escrow_collection' ? gross : 0));
+    const platformFee = Number(ev.platform_fee_amount || 0);
     const mpVat = Number(ev.marketplace_vat_withheld || 0);
     const mpPit = Number(ev.marketplace_pit_withheld || 0);
-    const sign = ev.event_type === 'order.refunded' ? -1 : 1;
 
-    if (ev.service_code === 'ESCROW_PASSTHROUGH') {
-      passthroughAmount += sign * gross;
+    const nEntry = byBusinessNature.get(nature) || {
+      businessNature: nature,
+      label: BUSINESS_NATURE_MAP.get(nature)?.label || nature,
+      count: 0,
+      grossAmount: 0,
+      subtotalAmount: 0,
+      vatAmount: 0,
+      gatewayFee: 0,
+      netReceivable: 0,
+      customerCreditAmount: 0,
+      escrowLiabilityAmount: 0,
+    };
+    nEntry.count += 1;
+    nEntry.grossAmount += gross;
+    nEntry.subtotalAmount += sub;
+    nEntry.vatAmount += vat;
+    nEntry.gatewayFee += fee;
+    nEntry.netReceivable += netRec;
+    nEntry.customerCreditAmount += custCredit;
+    nEntry.escrowLiabilityAmount += escrowAmt;
+    byBusinessNature.set(nature, nEntry);
+
+    if (nature === 'internal_test' || nature === 'intermediary_settlement') {
+      excludedNonTaxableCount += 1;
+      excludedNonTaxableAmount += gross;
+      continue;
+    }
+
+    if (nature === 'promotion_bonus' || nature === 'compensation') {
+      excludedNonTaxableCount += 1;
+      excludedNonTaxableAmount += custCredit || gross;
+      customerCreditTotal += custCredit;
+      continue;
+    }
+
+    if (nature === 'service_consumption') {
+      // Ket chuyen doanh thu thuc hien (3387 -> 5113). Khong cong trung doanh thu tinh GTGT neu da khai khi thu tien.
+      realizedRevenue += sub;
+      if (vat > 0) {
+        taxableRevenue += sub;
+        outputVat += vat;
+        const rateKey = Number(ev.vat_rate || 0);
+        const rEntry = byVatRate.get(rateKey) || { rate: rateKey, base: 0, vat: 0, count: 0 };
+        rEntry.base += sub;
+        rEntry.vat += vat;
+        rEntry.count += 1;
+        byVatRate.set(rateKey, rEntry);
+      }
+      continue;
+    }
+
+    const sign = nature === 'refund' ? -1 : 1;
+    if (nature === 'refund') {
+      refundTotal += gross;
+    }
+
+    if (nature === 'escrow_collection') {
+      passthroughAmount += escrowAmt;
+      netReceivableTotal += netRec;
+    } else if (nature === 'marketplace_settlement') {
+      const feeGross = platformFee > 0 ? platformFee : (sub + vat);
+      grossRevenue += feeGross;
+      taxableRevenue += sub;
+      realizedRevenue += sub;
+      outputVat += vat;
+      marketplaceVatWithheld += mpVat;
+      marketplacePitWithheld += mpPit;
     } else {
       grossRevenue += sign * gross;
       taxableRevenue += sign * sub;
+      if (nature === 'service_prepayment' || nature === 'admin_real_payment') {
+        deferredRevenue += sign * sub;
+      } else if (nature === 'service_sale') {
+        realizedRevenue += sign * sub;
+      }
       outputVat += sign * vat;
+      netReceivableTotal += sign * netRec;
+      customerCreditTotal += sign * custCredit;
     }
-    gatewayFees += sign * fee;
-    marketplaceVatWithheld += sign * mpVat;
-    marketplacePitWithheld += sign * mpPit;
 
-    const appEntry = byApp.get(ev.app_code) || { appCode: ev.app_code, count: 0, grossAmount: 0, subtotalAmount: 0, vatAmount: 0, marketplaceTax: 0 };
+    if (fee > 0) {
+      gatewayFees += sign * fee;
+      if (ev.fee_invoice_status === 'invoice_recorded') deductibleGatewayFees += sign * fee;
+      else missingInvoiceGatewayFees += sign * fee;
+    }
+
+    const appEntry = byApp.get(ev.app_code) || { appCode: ev.app_code, count: 0, grossAmount: 0, subtotalAmount: 0, vatAmount: 0, gatewayFee: 0, passthroughAmount: 0, marketplaceTax: 0 };
     appEntry.count += 1;
-    appEntry.grossAmount += sign * gross;
-    appEntry.subtotalAmount += sign * sub;
-    appEntry.vatAmount += sign * vat;
-    appEntry.marketplaceTax += sign * (mpVat + mpPit);
+    if (nature === 'escrow_collection') {
+      appEntry.passthroughAmount += escrowAmt;
+    } else if (nature === 'marketplace_settlement') {
+      appEntry.grossAmount += (platformFee > 0 ? platformFee : (sub + vat));
+      appEntry.subtotalAmount += sub;
+      appEntry.vatAmount += vat;
+      appEntry.marketplaceTax += mpVat + mpPit;
+    } else {
+      appEntry.grossAmount += sign * gross;
+      appEntry.subtotalAmount += sign * sub;
+      appEntry.vatAmount += sign * vat;
+    }
+    appEntry.gatewayFee += sign * fee;
     byApp.set(ev.app_code, appEntry);
 
-    const chEntry = byChannel.get(ev.payment_channel) || { channel: ev.payment_channel, count: 0, grossAmount: 0, gatewayFee: 0 };
+    const chEntry = byChannel.get(ev.payment_channel) || { channel: ev.payment_channel, count: 0, grossAmount: 0, gatewayFee: 0, netReceivable: 0 };
     chEntry.count += 1;
     chEntry.grossAmount += sign * gross;
     chEntry.gatewayFee += sign * fee;
+    chEntry.netReceivable += sign * netRec;
     byChannel.set(ev.payment_channel, chEntry);
 
-    const rateKey = Number(ev.vat_rate || 0);
-    const rEntry = byVatRate.get(rateKey) || { rate: rateKey, base: 0, vat: 0, count: 0 };
-    rEntry.base += sign * sub;
-    rEntry.vat += sign * vat;
-    rEntry.count += 1;
-    byVatRate.set(rateKey, rEntry);
+    if (nature !== 'escrow_collection' && (sub !== 0 || vat !== 0)) {
+      const rateKey = Number(ev.vat_rate || 0);
+      const rEntry = byVatRate.get(rateKey) || { rate: rateKey, base: 0, vat: 0, count: 0 };
+      rEntry.base += sign * sub;
+      rEntry.vat += sign * vat;
+      rEntry.count += 1;
+      byVatRate.set(rateKey, rEntry);
+    }
   }
 
   let bankInTotal = 0;
@@ -887,16 +1092,44 @@ async function computeSummaryReport({ from = '', to = '', appCode = '' }, policy
     }
   }
 
-  const invoiceCounts = { total: einvoices.length, draft: 0, processing: 0, issued: 0, adjusted: 0, failed: 0 };
+  // Doc hoa don dau vao thuc te tu finance_documents (document_type = 'purchase') de khau tru GTGT & tinh chi phi hop le TNDN.
+  const purchaseWhere = ["document_type = 'purchase'", "status <> 'Đã hủy'"];
+  const purchaseParams = [];
+  if (from) { purchaseWhere.push('SUBSTR(document_date, 1, 10) >= ?'); purchaseParams.push(from); }
+  if (to) { purchaseWhere.push('SUBSTR(document_date, 1, 10) <= ?'); purchaseParams.push(to); }
+  const purchaseDocs = await db.prepare(`SELECT amount, vat_amount, subtype FROM finance_documents WHERE ${purchaseWhere.join(' AND ')}`).all(...purchaseParams);
+  let deductibleInputVat = 0;
+  let deductiblePurchaseBase = 0;
+  let recordedFeeInvoiceBase = 0;
+  for (const doc of purchaseDocs) {
+    const amt = Number(doc.amount || 0);
+    const v = Number(doc.vat_amount || 0);
+    const base = Math.max(0, amt - v);
+    deductibleInputVat += v;
+    deductiblePurchaseBase += base;
+    if (String(doc.subtype || '').toLowerCase().includes('phí trung gian')) {
+      recordedFeeInvoiceBase += base;
+    }
+  }
+
+  const invoiceCounts = { total: einvoices.length, draft: 0, processing: 0, issued: 0, adjusted: 0, failed: 0, voidedDraft: 0 };
   for (const inv of einvoices) {
     if (inv.status === 'issued') invoiceCounts.issued += 1;
     else if (inv.status === 'adjusted' || inv.status === 'replaced') invoiceCounts.adjusted += 1;
     else if (inv.status === 'failed') invoiceCounts.failed += 1;
+    else if (inv.status === 'voided_draft') invoiceCounts.voidedDraft += 1;
     else if (inv.status === 'processing' || inv.status === 'queued') invoiceCounts.processing += 1;
     else invoiceCounts.draft += 1;
   }
 
-  const estimatedProfit = taxableRevenue - gatewayFees - bankOutTotal;
+  const syncedLedgerRow = await db.prepare("SELECT COUNT(*) AS c FROM tax_hub_events WHERE ledger_sync_status = 'synced'").get();
+  const pendingLedgerRow = await db.prepare("SELECT COUNT(*) AS c FROM tax_hub_events WHERE ledger_sync_status <> 'synced' AND journal_lines_json <> '[]'").get();
+
+  // Chi phi duoc tru TNDN chi tinh hoa don dau vao hop le (khong tu tinh phi trung gian chua co hoa don!).
+  const deductibleExpenses = deductiblePurchaseBase;
+  const estimatedProfit = taxableRevenue - deductibleExpenses;
+  const payableVat = Math.max(0, outputVat - deductibleInputVat);
+  const carriedVat = Math.max(0, deductibleInputVat - outputVat);
   const taxYear = Number((to || from || todayVietnamIso()).slice(0, 4));
   const citProjection = calculateCitProjection({
     taxYear,
@@ -911,9 +1144,23 @@ async function computeSummaryReport({ from = '', to = '', appCode = '' }, policy
       eventCount: events.length,
       grossRevenue,
       taxableRevenue,
+      deferredRevenue,
+      realizedRevenue,
       outputVat,
+      deductibleInputVat,
+      payableVat,
+      carriedVat,
+      deductiblePurchaseBase,
+      recordedFeeInvoiceBase,
       gatewayFees,
+      deductibleGatewayFees,
+      missingInvoiceGatewayFees,
+      netReceivableTotal,
+      customerCreditTotal,
+      refundTotal,
       passthroughAmount,
+      excludedNonTaxableCount,
+      excludedNonTaxableAmount,
       marketplaceVatWithheld,
       marketplacePitWithheld,
       marketplaceTotalWithheld: marketplaceVatWithheld + marketplacePitWithheld,
@@ -926,12 +1173,555 @@ async function computeSummaryReport({ from = '', to = '', appCode = '' }, policy
       intermediarySettlementIn,
       fctAlertCount,
       nonCashAlertCount,
+      syncedLedgerCount: Number(syncedLedgerRow?.c || 0),
+      pendingLedgerCount: Number(pendingLedgerRow?.c || 0),
     },
     invoices: invoiceCounts,
     citProjection,
     outputByRate: [...byVatRate.values()].sort((a, b) => a.rate - b.rate),
+    byBusinessNature: [...byBusinessNature.values()],
     byApp: [...byApp.values()],
     byChannel: [...byChannel.values()],
+  };
+}
+
+async function computeIntermediaryReceivables(policy) {
+  const intermediaryChannels = (policy.paymentChannels || []).filter((c) => c.channelType === 'intermediary');
+  const channelCodes = new Set(intermediaryChannels.map((c) => String(c.code || '').toLowerCase()));
+  if (!channelCodes.size) channelCodes.add('thesieure');
+
+  const events = await db.prepare('SELECT * FROM tax_hub_events ORDER BY occurred_at DESC').all();
+  const bankSettlements = await db.prepare("SELECT * FROM tax_hub_bank_transactions WHERE transfer_type = 'in' AND reconcile_status = 'intermediary_settlement' ORDER BY transaction_date DESC").all();
+  const stmtRows = await db.prepare('SELECT * FROM tax_hub_intermediary_statements').all();
+
+  const map = new Map();
+  const ensure = (code) => {
+    const key = String(code || 'thesieure').toLowerCase();
+    if (!map.has(key)) {
+      const cfg = intermediaryChannels.find((c) => c.code === key);
+      map.set(key, {
+        provider: key,
+        providerName: cfg?.name || key,
+        ledgerAccount: cfg?.ledgerAccount || '1388',
+        eventCount: 0,
+        grossCollected: 0,
+        intermediaryFee: 0,
+        netReceivable: 0,
+        customerCreditTotal: 0,
+        settledToBank: 0,
+        remainingReceivable: 0,
+        missingFeeInvoiceTotal: 0,
+        recordedFeeInvoiceTotal: 0,
+        statementRowCount: 0,
+        matchedStatementCount: 0,
+      });
+    }
+    return map.get(key);
+  };
+  for (const code of channelCodes) ensure(code);
+
+  for (const ev of events) {
+    const ch = String(ev.payment_channel || '').toLowerCase();
+    const nature = ev.business_nature || inferBusinessNature(ev);
+    if (nature === 'intermediary_settlement') {
+      const target = String(safeJsonParse(ev.metadata_json, {}).provider || ch || 'thesieure').toLowerCase();
+      ensure(target).settledToBank += Number(ev.gross_amount || 0);
+      continue;
+    }
+    if (!channelCodes.has(ch) && ev.reconcile_status !== 'intermediary_receivable') continue;
+    if (nature === 'internal_test') continue;
+    const item = ensure(ch);
+    item.eventCount += 1;
+    item.grossCollected += Number(ev.gross_amount || 0);
+    item.intermediaryFee += Number(ev.gateway_fee || 0);
+    item.netReceivable += Number(ev.net_proceeds || 0);
+    item.customerCreditTotal += Number(ev.customer_credit_amount || 0);
+    if (Number(ev.gateway_fee || 0) > 0) {
+      if (ev.fee_invoice_status === 'invoice_recorded') item.recordedFeeInvoiceTotal += Number(ev.gateway_fee || 0);
+      else item.missingFeeInvoiceTotal += Number(ev.gateway_fee || 0);
+    }
+  }
+
+  for (const tx of bankSettlements) {
+    const classified = classifyBankTransaction({
+      content: tx.content,
+      transferType: tx.transfer_type,
+      amount: tx.amount,
+      transactionDate: tx.transaction_date,
+    }, policy);
+    const provider = classified.settlementChannel || 'thesieure';
+    ensure(provider).settledToBank += Number(tx.amount || 0);
+  }
+
+  for (const st of stmtRows) {
+    const item = ensure(st.provider);
+    if (['1', '2'].includes(String(st.status_code)) && Number(st.actual_amount || 0) > 0) {
+      item.statementRowCount += 1;
+      if (st.matched_event_id) item.matchedStatementCount += 1;
+    }
+  }
+
+  const providers = [...map.values()].map((item) => ({
+    ...item,
+    remainingReceivable: item.netReceivable - item.settledToBank,
+  }));
+  return {
+    providers,
+    totals: {
+      grossCollected: providers.reduce((s, p) => s + p.grossCollected, 0),
+      intermediaryFee: providers.reduce((s, p) => s + p.intermediaryFee, 0),
+      netReceivable: providers.reduce((s, p) => s + p.netReceivable, 0),
+      settledToBank: providers.reduce((s, p) => s + p.settledToBank, 0),
+      remainingReceivable: providers.reduce((s, p) => s + p.remainingReceivable, 0),
+      missingFeeInvoiceTotal: providers.reduce((s, p) => s + p.missingFeeInvoiceTotal, 0),
+      recordedFeeInvoiceTotal: providers.reduce((s, p) => s + p.recordedFeeInvoiceTotal, 0),
+    },
+  };
+}
+
+async function importIntermediaryStatement({ provider = 'thesieure', csvText, dryRun = true, policy, sepayCfg, actor, recordAuditEvent }) {
+  const parsed = parseIntermediaryStatementCsv(csvText, provider);
+  const normProvider = parsed.provider;
+  const ts = nowIso();
+  const diffs = [];
+  const unmatchedStatements = [];
+  let matchedCount = 0;
+  let updatedEventsCount = 0;
+  let updatedDraftInvoicesCount = 0;
+  let issuedWarningsCount = 0;
+
+  let beforeGross = 0; let afterGross = 0;
+  let beforeFee = 0; let afterFee = 0;
+  let beforeNet = 0; let afterNet = 0;
+  let beforeSub = 0; let afterSub = 0;
+  let beforeVat = 0; let afterVat = 0;
+
+  for (const row of parsed.rows) {
+    let matchedEvent = null;
+    if (row.isPayable) {
+      matchedEvent = await db.prepare(
+        'SELECT * FROM tax_hub_events WHERE UPPER(payment_code) = ? OR UPPER(external_id) = ? LIMIT 1'
+      ).get(row.requestId, row.requestId);
+    }
+
+    if (!dryRun) {
+      await db.prepare(`INSERT INTO tax_hub_intermediary_statements (
+        id, provider, request_id, serial, telco, declared_amount, actual_amount, fee_percent, penalty_percent,
+        fee_amount, net_amount, status_code, occurred_at, matched_event_id, fee_document_id, raw_json, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?)
+      ON CONFLICT(provider, request_id) DO UPDATE SET
+        serial = excluded.serial, telco = excluded.telco, declared_amount = excluded.declared_amount,
+        actual_amount = excluded.actual_amount, fee_percent = excluded.fee_percent, penalty_percent = excluded.penalty_percent,
+        fee_amount = excluded.fee_amount, net_amount = excluded.net_amount, status_code = excluded.status_code,
+        occurred_at = excluded.occurred_at, matched_event_id = COALESCE(excluded.matched_event_id, tax_hub_intermediary_statements.matched_event_id),
+        raw_json = excluded.raw_json, updated_at = excluded.updated_at`)
+        .run(
+          randomUUID(), normProvider, row.requestId, row.serial, row.telco,
+          row.declaredAmount, row.actualAmount, row.feePercent, row.penaltyPercent,
+          row.feeAmount, row.netAmount, row.statusCode, row.createdAt,
+          matchedEvent?.id || null, JSON.stringify(row), ts, ts
+        );
+    }
+
+    if (!row.isPayable) continue;
+    if (!matchedEvent) {
+      unmatchedStatements.push(row);
+      continue;
+    }
+
+    matchedCount += 1;
+    const meta = safeJsonParse(matchedEvent.metadata_json, {});
+    const existingCustomerCredit = Number(matchedEvent.customer_credit_amount || 0) > 0
+      ? Number(matchedEvent.customer_credit_amount)
+      : Number(meta.credited_amount || matchedEvent.gross_amount || 0);
+    const isoDate = /^\d{4}-\d{2}-\d{2}/.test(String(matchedEvent.occurred_at || '')) ? String(matchedEvent.occurred_at).slice(0, 10) : todayVietnamIso();
+    const nature = matchedEvent.business_nature || inferBusinessNature(matchedEvent);
+
+    const treatment = evaluateAccountingTreatment({
+      businessNature: nature,
+      eventType: matchedEvent.event_type,
+      serviceCode: matchedEvent.service_code,
+      paymentChannel: matchedEvent.payment_channel,
+      grossAmount: row.actualAmount,
+      gatewayFee: row.feeAmount,
+      customerCreditAmount: existingCustomerCredit,
+      date: isoDate,
+    }, policy);
+
+    const prevGross = Number(matchedEvent.gross_amount || 0);
+    const prevFee = Number(matchedEvent.gateway_fee || 0);
+    const prevNet = Number(matchedEvent.net_proceeds || 0);
+    const prevSub = Number(matchedEvent.subtotal_amount || 0);
+    const prevVat = Number(matchedEvent.vat_amount || 0);
+
+    beforeGross += prevGross; afterGross += treatment.grossAmount;
+    beforeFee += prevFee; afterFee += treatment.intermediaryFee;
+    beforeNet += prevNet; afterNet += treatment.netReceivable;
+    beforeSub += prevSub; afterSub += treatment.subtotalAmount;
+    beforeVat += prevVat; afterVat += treatment.vatAmount;
+
+    const changed = prevGross !== treatment.grossAmount
+      || prevFee !== treatment.intermediaryFee
+      || prevNet !== treatment.netReceivable
+      || prevSub !== treatment.subtotalAmount
+      || prevVat !== treatment.vatAmount
+      || Number(matchedEvent.customer_credit_amount || 0) !== existingCustomerCredit;
+
+    let invoiceAction = 'preview';
+    if (!dryRun) {
+      const nextFeeStatus = matchedEvent.fee_invoice_status === 'invoice_recorded'
+        ? 'invoice_recorded'
+        : treatment.feeInvoiceStatus;
+      const nextMeta = {
+        ...meta,
+        credited_amount: existingCustomerCredit,
+        intermediary_statement: {
+          provider: normProvider,
+          serial: row.serial,
+          telco: row.telco,
+          declaredAmount: row.declaredAmount,
+          actualAmount: row.actualAmount,
+          feePercent: row.feePercent,
+          penaltyPercent: row.penaltyPercent,
+          feeAmount: row.feeAmount,
+          netAmount: row.netAmount,
+          statusCode: row.statusCode,
+          syncedAt: ts,
+        },
+      };
+      await db.prepare(`UPDATE tax_hub_events SET
+        gross_amount = ?, subtotal_amount = ?, vat_rate = ?, vat_amount = ?,
+        gateway_fee = ?, net_proceeds = ?, customer_credit_amount = ?,
+        fee_invoice_status = ?, invoice_timing = ?, journal_lines_json = ?,
+        ledger_sync_status = CASE WHEN ? = 1 THEN 'pending' ELSE ledger_sync_status END,
+        reconcile_status = 'intermediary_receivable',
+        metadata_json = ?, updated_at = ?
+        WHERE id = ?`)
+        .run(
+          treatment.grossAmount, treatment.subtotalAmount, treatment.vatRate, treatment.vatAmount,
+          treatment.intermediaryFee, treatment.netReceivable, existingCustomerCredit,
+          nextFeeStatus, treatment.invoiceTiming, JSON.stringify(treatment.journalLines),
+          changed ? 1 : 0, JSON.stringify(nextMeta), ts, matchedEvent.id
+        );
+      if (changed) updatedEventsCount += 1;
+      const freshEvent = await db.prepare('SELECT * FROM tax_hub_events WHERE id = ?').get(matchedEvent.id);
+      const invRes = await syncDraftEInvoiceSafely(freshEvent, treatment, policy, sepayCfg, { createMissingDraft: false });
+      invoiceAction = invRes.action;
+      if (invRes.action === 'updated_draft') updatedDraftInvoicesCount += 1;
+      if (invRes.action === 'issued_untouched_requires_adjustment') issuedWarningsCount += 1;
+    } else if (changed) {
+      updatedEventsCount += 1;
+      if (matchedEvent.einvoice_id) {
+        const inv = await db.prepare('SELECT status FROM tax_hub_einvoices WHERE id = ?').get(matchedEvent.einvoice_id);
+        if (inv?.status === 'issued') {
+          issuedWarningsCount += 1;
+          invoiceAction = 'issued_untouched_requires_adjustment';
+        } else if (inv) {
+          updatedDraftInvoicesCount += 1;
+          invoiceAction = 'would_update_draft';
+        }
+      }
+    }
+
+    diffs.push({
+      requestId: row.requestId,
+      eventId: matchedEvent.id,
+      statusLabel: row.statusLabel,
+      changed,
+      invoiceAction,
+      before: { gross: prevGross, fee: prevFee, net: prevNet, subtotal: prevSub, vat: prevVat },
+      after: {
+        gross: treatment.grossAmount,
+        fee: treatment.intermediaryFee,
+        net: treatment.netReceivable,
+        customerCredit: existingCustomerCredit,
+        subtotal: treatment.subtotalAmount,
+        vat: treatment.vatAmount,
+      },
+    });
+  }
+
+  const summary = {
+    dryRun: Boolean(dryRun),
+    provider: normProvider,
+    csvTotalRows: parsed.totalRows,
+    csvPayableRows: parsed.payableCount,
+    csvFailedRows: parsed.failedCount,
+    matchedCount,
+    unmatchedStatementCount: unmatchedStatements.length,
+    updatedEventsCount,
+    updatedDraftInvoicesCount,
+    issuedWarningsCount,
+    beforeTotals: { gross: beforeGross, fee: beforeFee, net: beforeNet, subtotal: beforeSub, vat: beforeVat },
+    afterTotals: { gross: afterGross, fee: afterFee, net: afterNet, subtotal: afterSub, vat: afterVat },
+    delta: {
+      gross: afterGross - beforeGross,
+      fee: afterFee - beforeFee,
+      net: afterNet - beforeNet,
+      subtotal: afterSub - beforeSub,
+      vat: afterVat - beforeVat,
+    },
+    diffs,
+    unmatchedStatements,
+  };
+
+  if (!dryRun && actor && recordAuditEvent) {
+    await recordAuditEvent(actor.id, 'tax_hub.intermediary.import_csv', 'tax_hub', normProvider, {
+      matchedCount,
+      updatedEventsCount,
+      updatedDraftInvoicesCount,
+      beforeTotals: summary.beforeTotals,
+      afterTotals: summary.afterTotals,
+    });
+  }
+  return summary;
+}
+
+async function syncTaxHubToGeneralLedger({ from = '', to = '', dryRun = true, policy, actor, recordAuditEvent }) {
+  const where = [];
+  const params = [];
+  if (from) { where.push('SUBSTR(occurred_at, 1, 10) >= ?'); params.push(from); }
+  if (to) { where.push('SUBSTR(occurred_at, 1, 10) <= ?'); params.push(to); }
+  const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : '';
+  const events = await db.prepare(`SELECT * FROM tax_hub_events ${whereSql} ORDER BY occurred_at ASC`).all(...params);
+
+  const bankWhere = ["transfer_type = 'in'", "reconcile_status = 'intermediary_settlement'"];
+  const bankParams = [];
+  if (from) { bankWhere.push('SUBSTR(transaction_date, 1, 10) >= ?'); bankParams.push(from); }
+  if (to) { bankWhere.push('SUBSTR(transaction_date, 1, 10) <= ?'); bankParams.push(to); }
+  const settlements = await db.prepare(`SELECT * FROM tax_hub_bank_transactions WHERE ${bankWhere.join(' AND ')} ORDER BY transaction_date ASC`).all(...bankParams);
+
+  const regime = policy.companyTaxProfile?.accountingRegime || 'TT99';
+  const ts = nowIso();
+  let createdCount = 0;
+  let updatedCount = 0;
+  let skippedCount = 0;
+  let totalDebitPosted = 0;
+  const preview = [];
+
+  for (const ev of events) {
+    const lines = safeJsonParse(ev.journal_lines_json, []);
+    if (!Array.isArray(lines) || !lines.length) {
+      skippedCount += 1;
+      continue;
+    }
+    const debitSum = lines.reduce((s, l) => s + Number(l.debit || 0), 0);
+    const creditSum = lines.reduce((s, l) => s + Number(l.credit || 0), 0);
+    if (debitSum <= 0 || debitSum !== creditSum) {
+      throw new Error(`Bút toán không cân bằng cho giao dịch ${ev.external_id}: Nợ ${debitSum} != Có ${creditSum}`);
+    }
+    const recordKey = `tax-hub:event:${ev.id}`;
+    const existing = await db.prepare("SELECT id, payload_json FROM collection_records WHERE scope = 'finance_general_ledger' AND record_key = ? LIMIT 1").get(recordKey);
+    if (existing && ev.ledger_sync_status === 'synced') {
+      skippedCount += 1;
+      continue;
+    }
+
+    const entryDate = /^\d{4}-\d{2}-\d{2}/.test(String(ev.occurred_at || '')) ? String(ev.occurred_at).slice(0, 10) : todayVietnamIso();
+    const nature = ev.business_nature || inferBusinessNature(ev);
+    const natureLabel = BUSINESS_NATURE_MAP.get(nature)?.label || nature;
+    const entryPayload = {
+      key: recordKey,
+      voucherCode: `TH-${String(ev.app_code || 'ERP').toUpperCase()}-${String(ev.external_id || ev.id.slice(0, 8)).toUpperCase()}`,
+      entryDate,
+      description: `${natureLabel} - ${ev.external_id} (${ev.payment_channel})`,
+      amount: debitSum,
+      lines: lines.map((l) => ({ account: String(l.account), debit: Number(l.debit || 0), credit: Number(l.credit || 0), note: l.note || '' })),
+      author: actor?.name || actor?.email || 'Tax Hub',
+      authorId: actor?.id || '',
+      status: 'Đã ghi sổ cái',
+      sourceModule: 'tax_hub',
+      sourceReference: recordKey,
+      businessNature: nature,
+      accountingRegime: regime,
+      createdAt: ts,
+    };
+
+    if (!dryRun) {
+      if (existing) {
+        await db.prepare("UPDATE collection_records SET payload_json = ?, updated_at = ? WHERE id = ?")
+          .run(JSON.stringify(entryPayload), ts, existing.id);
+        updatedCount += 1;
+      } else {
+        await db.prepare(`INSERT INTO collection_records (id, scope, record_key, owner_id, payload_json, created_at, updated_at)
+          VALUES (?, 'finance_general_ledger', ?, ?, ?, ?, ?)`)
+          .run(randomUUID(), recordKey, actor.id, JSON.stringify(entryPayload), ts, ts);
+        createdCount += 1;
+      }
+      await db.prepare("UPDATE tax_hub_events SET ledger_sync_status = 'synced', ledger_entry_key = ?, updated_at = ? WHERE id = ?")
+        .run(recordKey, ts, ev.id);
+    } else if (existing) {
+      updatedCount += 1;
+    } else {
+      createdCount += 1;
+    }
+
+    totalDebitPosted += debitSum;
+    if (preview.length < 25) {
+      preview.push({ voucherCode: entryPayload.voucherCode, entryDate, businessNature: nature, amount: debitSum, action: existing ? 'update' : 'create' });
+    }
+  }
+
+  for (const tx of settlements) {
+    const amt = Math.max(0, Math.round(Number(tx.amount || 0)));
+    if (amt <= 0) continue;
+    const recordKey = `tax-hub:settlement:${tx.id}`;
+    const existing = await db.prepare("SELECT id FROM collection_records WHERE scope = 'finance_general_ledger' AND record_key = ? LIMIT 1").get(recordKey);
+    if (existing) {
+      skippedCount += 1;
+      continue;
+    }
+    const entryDate = /^\d{4}-\d{2}-\d{2}/.test(String(tx.transaction_date || '')) ? String(tx.transaction_date).slice(0, 10) : todayVietnamIso();
+    const entryPayload = {
+      key: recordKey,
+      voucherCode: `TH-SETTLE-${String(tx.provider_tx_id || tx.id.slice(0, 8)).toUpperCase()}`,
+      entryDate,
+      description: `Trung gian thanh toán chuyển tiền về ngân hàng (tất toán TK 1388) - ${tx.content || tx.reference_code}`,
+      amount: amt,
+      lines: [
+        { account: '1121', debit: amt, credit: 0, note: 'Tiền trung gian chuyển về ngân hàng' },
+        { account: '1388', debit: 0, credit: amt, note: 'Tất toán công nợ phải thu trung gian' },
+      ],
+      author: actor?.name || actor?.email || 'Tax Hub',
+      authorId: actor?.id || '',
+      status: 'Đã ghi sổ cái',
+      sourceModule: 'tax_hub',
+      sourceReference: recordKey,
+      businessNature: 'intermediary_settlement',
+      accountingRegime: regime,
+      createdAt: ts,
+    };
+    if (!dryRun) {
+      await db.prepare(`INSERT INTO collection_records (id, scope, record_key, owner_id, payload_json, created_at, updated_at)
+        VALUES (?, 'finance_general_ledger', ?, ?, ?, ?, ?)`)
+        .run(randomUUID(), recordKey, actor.id, JSON.stringify(entryPayload), ts, ts);
+    }
+    createdCount += 1;
+    totalDebitPosted += amt;
+    if (preview.length < 25) {
+      preview.push({ voucherCode: entryPayload.voucherCode, entryDate, businessNature: 'intermediary_settlement', amount: amt, action: 'create' });
+    }
+  }
+
+  if (!dryRun && actor && recordAuditEvent) {
+    await recordAuditEvent(actor.id, 'tax_hub.ledger.sync', 'finance_general_ledger', 'tax_hub', {
+      from: from || null, to: to || null, createdCount, updatedCount, skippedCount, totalDebitPosted,
+    });
+  }
+  return { dryRun: Boolean(dryRun), createdCount, updatedCount, skippedCount, totalDebitPosted, preview };
+}
+
+async function migrateLegacyEvents({ dryRun = true, intermediaryCsv = '', provider = 'thesieure', policy, sepayCfg, actor, recordAuditEvent }) {
+  const beforeReport = await computeSummaryReport({}, policy);
+  const events = await db.prepare('SELECT * FROM tax_hub_events ORDER BY occurred_at ASC').all();
+  const ts = nowIso();
+  let normalizedCount = 0;
+  let draftInvoicesAdjusted = 0;
+  let issuedWarnings = 0;
+  const byNatureAfter = {};
+
+  for (const ev of events) {
+    const meta = safeJsonParse(ev.metadata_json, {});
+    const isoDate = /^\d{4}-\d{2}-\d{2}/.test(String(ev.occurred_at || '')) ? String(ev.occurred_at).slice(0, 10) : todayVietnamIso();
+    const inferredNature = inferBusinessNature({
+      businessNature: ev.business_nature && ev.business_nature !== 'service_prepayment' ? ev.business_nature : undefined,
+      eventType: ev.event_type,
+      serviceCode: ev.service_code,
+      paymentChannel: ev.payment_channel,
+    });
+    const customerCredit = Number(ev.customer_credit_amount || 0) > 0
+      ? Number(ev.customer_credit_amount)
+      : Number(meta.credited_amount || (inferredNature === 'escrow_collection' ? 0 : ev.gross_amount || 0));
+
+    const treatment = evaluateAccountingTreatment({
+      businessNature: inferredNature,
+      eventType: ev.event_type,
+      serviceCode: ev.service_code,
+      paymentChannel: ev.payment_channel,
+      grossAmount: Number(ev.gross_amount || 0),
+      gatewayFee: Number(ev.gateway_fee || 0),
+      customerCreditAmount: customerCredit,
+      platformFeeAmount: Number(ev.platform_fee_amount || 0),
+      date: isoDate,
+    }, policy);
+
+    byNatureAfter[treatment.businessNature] = (byNatureAfter[treatment.businessNature] || 0) + 1;
+    const needsUpdate = ev.business_nature !== treatment.businessNature
+      || Number(ev.subtotal_amount || 0) !== treatment.subtotalAmount
+      || Number(ev.vat_amount || 0) !== treatment.vatAmount
+      || Number(ev.vat_rate || 0) !== treatment.vatRate
+      || Number(ev.net_proceeds || 0) !== treatment.netReceivable
+      || Number(ev.customer_credit_amount || 0) !== treatment.customerCreditAmount
+      || Number(ev.escrow_liability_amount || 0) !== treatment.escrowLiabilityAmount
+      || ev.journal_lines_json === '[]'
+      || ev.invoice_timing !== treatment.invoiceTiming
+      || ev.tax_excluded_reason !== treatment.taxExcludedReason;
+
+    if (needsUpdate) {
+      normalizedCount += 1;
+      if (!dryRun) {
+        const nextFeeStatus = ev.fee_invoice_status === 'invoice_recorded' ? 'invoice_recorded' : treatment.feeInvoiceStatus;
+        await db.prepare(`UPDATE tax_hub_events SET
+          business_nature = ?, subtotal_amount = ?, vat_rate = ?, vat_amount = ?,
+          net_proceeds = ?, customer_credit_amount = ?, escrow_liability_amount = ?,
+          refund_amount = ?, platform_fee_amount = ?, fee_invoice_status = ?,
+          invoice_timing = ?, journal_lines_json = ?, tax_excluded_reason = ?,
+          ledger_sync_status = CASE WHEN ledger_sync_status = 'synced' THEN 'pending' ELSE ledger_sync_status END,
+          updated_at = ?
+          WHERE id = ?`)
+          .run(
+            treatment.businessNature, treatment.subtotalAmount, treatment.vatRate, treatment.vatAmount,
+            treatment.netReceivable, treatment.customerCreditAmount, treatment.escrowLiabilityAmount,
+            treatment.refundAmount, treatment.platformFeeAmount, nextFeeStatus,
+            treatment.invoiceTiming, JSON.stringify(treatment.journalLines), treatment.taxExcludedReason,
+            ts, ev.id
+          );
+        const fresh = await db.prepare('SELECT * FROM tax_hub_events WHERE id = ?').get(ev.id);
+        const invRes = await syncDraftEInvoiceSafely(fresh, treatment, policy, sepayCfg, { createMissingDraft: false });
+        if (['updated_draft', 'marked_voided_draft'].includes(invRes.action)) draftInvoicesAdjusted += 1;
+        if (invRes.action === 'issued_untouched_requires_adjustment') issuedWarnings += 1;
+      }
+    }
+  }
+
+  let csvImport = null;
+  if (intermediaryCsv && String(intermediaryCsv).trim()) {
+    csvImport = await importIntermediaryStatement({
+      provider,
+      csvText: intermediaryCsv,
+      dryRun,
+      policy,
+      sepayCfg,
+      actor,
+      recordAuditEvent: null,
+    });
+  }
+
+  const afterReport = dryRun ? null : await computeSummaryReport({}, policy);
+  if (!dryRun && actor && recordAuditEvent) {
+    await recordAuditEvent(actor.id, 'tax_hub.migration.reclassify_legacy', 'tax_hub', 'all', {
+      totalEvents: events.length,
+      normalizedCount,
+      draftInvoicesAdjusted,
+      issuedWarnings,
+      csvMatched: csvImport?.matchedCount || 0,
+      beforeTotals: beforeReport.totals,
+      afterTotals: afterReport?.totals || null,
+    });
+  }
+
+  return {
+    dryRun: Boolean(dryRun),
+    totalEvents: events.length,
+    normalizedCount,
+    draftInvoicesAdjusted,
+    issuedWarnings,
+    deletedDocuments: 0,
+    autoIssuedInvoices: 0,
+    byNatureAfter,
+    csvImport,
+    beforeReport: { totals: beforeReport.totals, invoices: beforeReport.invoices },
+    afterReport: afterReport ? { totals: afterReport.totals, invoices: afterReport.invoices } : null,
   };
 }
 
@@ -1025,6 +1815,8 @@ export async function handleTaxHubRequest({
       reducedVatPeriod: resolveReducedVatPeriod(isoDate, policy),
       nonCashThreshold: resolveNonCashThreshold(isoDate, policy),
       services,
+      businessNatures: BUSINESS_NATURES,
+      invoiceTimingPolicy: policy.invoiceTimingPolicy,
       marketplace: policy.marketplace,
       fct: policy.fct.businessTypes,
       paymentChannels: policy.paymentChannels.filter((c) => c.active !== false),
@@ -1105,6 +1897,14 @@ export async function handleTaxHubRequest({
     if (url.searchParams.get('reconcileStatus')) {
       where.push('reconcile_status = ?');
       params.push(url.searchParams.get('reconcileStatus'));
+    }
+    if (url.searchParams.get('businessNature')) {
+      where.push('business_nature = ?');
+      params.push(url.searchParams.get('businessNature'));
+    }
+    if (url.searchParams.get('ledgerSyncStatus')) {
+      where.push('ledger_sync_status = ?');
+      params.push(url.searchParams.get('ledgerSyncStatus'));
     }
     if (url.searchParams.get('from')) {
       where.push('SUBSTR(occurred_at, 1, 10) >= ?');
@@ -1210,9 +2010,19 @@ export async function handleTaxHubRequest({
       nonCashThreshold: resolveNonCashThreshold(to || todayVietnamIso(), policy),
       outputByRate: summary.outputByRate,
       outputVat: summary.totals.outputVat,
+      deductibleInputVat: summary.totals.deductibleInputVat,
+      payableVat: summary.totals.payableVat,
+      carriedVat: summary.totals.carriedVat,
       taxableRevenue: summary.totals.taxableRevenue,
       bankAlerts: alerts.map(serializeBankTxRow),
     });
+    return true;
+  }
+
+  if (method === 'GET' && resource === '/tax-hub/intermediary/receivables') {
+    await authenticateOpenApi(request, ['tax:read', 'bank:read'], requireAdmin);
+    const ledger = await computeIntermediaryReceivables(policy);
+    sendJson(response, 200, ledger);
     return true;
   }
 
@@ -1273,7 +2083,10 @@ export async function handleTaxHubRequest({
     const missingEinvoice = await db.prepare(`
       SELECT e.* FROM tax_hub_events e
       LEFT JOIN tax_hub_einvoices i ON i.id = e.einvoice_id
-      WHERE e.gross_amount > 0 AND e.service_code <> 'ESCROW_PASSTHROUGH' AND (i.id IS NULL OR i.status <> 'issued')
+      WHERE (e.subtotal_amount + e.vat_amount) > 0
+        AND e.business_nature IN ('service_prepayment', 'service_sale', 'admin_real_payment', 'marketplace_settlement')
+        AND e.invoice_timing IN ('on_payment', 'on_completion', 'on_settlement', 'on_delivery')
+        AND (i.id IS NULL OR i.status NOT IN ('issued', 'voided_draft'))
       ORDER BY e.occurred_at DESC LIMIT 100
     `).all();
     const alerts = await db.prepare("SELECT * FROM tax_hub_bank_transactions WHERE transfer_type = 'out' AND flags_json <> '[]' ORDER BY transaction_date DESC LIMIT 100").all();
@@ -1530,6 +2343,223 @@ export async function handleTaxHubRequest({
     return true;
   }
 
+  // Safely reclassify an event's business nature (never deletes documents or touches issued invoices)
+  const reclassifyMatch = /^\/tax-hub\/events\/([^/]+)\/nature$/.exec(resource);
+  if (method === 'PATCH' && reclassifyMatch) {
+    const id = decodeURIComponent(reclassifyMatch[1]);
+    const existing = await db.prepare('SELECT * FROM tax_hub_events WHERE id = ?').get(id);
+    if (!existing) {
+      sendJson(response, 404, { message: 'Không tìm thấy giao dịch.' });
+      return true;
+    }
+    const body = parseJsonOrThrow(await readRawBody(request));
+    const nextNature = String(body.businessNature || existing.business_nature || inferBusinessNature(existing)).trim().toLowerCase();
+    if (!BUSINESS_NATURE_MAP.has(nextNature)) {
+      sendJson(response, 422, { message: `Bản chất nghiệp vụ không hợp lệ: ${nextNature}` });
+      return true;
+    }
+    const dryRun = Boolean(body.dryRun);
+    const isoDate = /^\d{4}-\d{2}-\d{2}/.test(String(existing.occurred_at || '')) ? String(existing.occurred_at).slice(0, 10) : todayVietnamIso();
+    const nextGross = body.grossAmount !== undefined ? Math.max(0, Math.round(Number(body.grossAmount) || 0)) : Number(existing.gross_amount || 0);
+    const nextFee = body.gatewayFee !== undefined ? Math.max(0, Math.round(Number(body.gatewayFee) || 0)) : Number(existing.gateway_fee || 0);
+    const nextCredit = body.customerCreditAmount !== undefined ? Math.max(0, Math.round(Number(body.customerCreditAmount) || 0)) : Number(existing.customer_credit_amount || 0);
+    const nextPlatformFee = body.platformFeeAmount !== undefined ? Math.max(0, Math.round(Number(body.platformFeeAmount) || 0)) : Number(existing.platform_fee_amount || 0);
+    const nextService = body.serviceCode ? String(body.serviceCode).trim().toUpperCase() : existing.service_code;
+
+    const treatment = evaluateAccountingTreatment({
+      businessNature: nextNature,
+      eventType: existing.event_type,
+      serviceCode: nextService,
+      paymentChannel: existing.payment_channel,
+      grossAmount: nextGross,
+      gatewayFee: nextFee,
+      customerCreditAmount: nextCredit,
+      platformFeeAmount: nextPlatformFee,
+      date: isoDate,
+      marketplace: nextNature === 'marketplace_settlement' ? {
+        enabled: true,
+        grossOrderAmount: nextGross,
+        categoryCode: existing.marketplace_category || '',
+        sellerType: safeJsonParse(existing.seller_json, {}).type || 'individual',
+      } : null,
+      seller: safeJsonParse(existing.seller_json, {}),
+    }, policy);
+
+    const beforeSnapshot = serializeEventRow(existing);
+    if (dryRun) {
+      sendJson(response, 200, { dryRun: true, before: beforeSnapshot, afterTreatment: treatment });
+      return true;
+    }
+
+    const ts = nowIso();
+    const meta = safeJsonParse(existing.metadata_json, {});
+    const nextMeta = {
+      ...meta,
+      reclassifiedAt: ts,
+      reclassifiedBy: actor.name || actor.email,
+      reclassifyNote: String(body.note || '').trim(),
+    };
+    const nextFeeStatus = existing.fee_invoice_status === 'invoice_recorded' ? 'invoice_recorded' : treatment.feeInvoiceStatus;
+    const mp = treatment.marketplaceWithholding;
+    await db.prepare(`UPDATE tax_hub_events SET
+      business_nature = ?, service_code = ?, gross_amount = ?, subtotal_amount = ?, vat_rate = ?, vat_amount = ?,
+      gateway_fee = ?, net_proceeds = ?, customer_credit_amount = ?, escrow_liability_amount = ?,
+      refund_amount = ?, platform_fee_amount = ?, fee_invoice_status = ?, invoice_timing = ?,
+      journal_lines_json = ?, tax_excluded_reason = ?,
+      marketplace_category = ?, marketplace_vat_withheld = ?, marketplace_pit_withheld = ?, seller_net_amount = ?,
+      ledger_sync_status = CASE WHEN ledger_sync_status = 'synced' THEN 'pending' ELSE ledger_sync_status END,
+      metadata_json = ?, updated_at = ?
+      WHERE id = ?`)
+      .run(
+        treatment.businessNature, treatment.serviceCode, treatment.grossAmount, treatment.subtotalAmount, treatment.vatRate, treatment.vatAmount,
+        treatment.intermediaryFee, treatment.netReceivable, treatment.customerCreditAmount, treatment.escrowLiabilityAmount,
+        treatment.refundAmount, treatment.platformFeeAmount, nextFeeStatus, treatment.invoiceTiming,
+        JSON.stringify(treatment.journalLines), treatment.taxExcludedReason,
+        mp?.applicable ? mp.categoryCode : '', Number(mp?.vatAmount || 0), Number(mp?.pitAmount || 0), treatment.sellerNetAmount,
+        JSON.stringify(nextMeta), ts, id
+      );
+
+    const sepayCfg = await getSePayConfigInternal();
+    const fresh = await db.prepare('SELECT * FROM tax_hub_events WHERE id = ?').get(id);
+    const invoiceSync = await syncDraftEInvoiceSafely(fresh, treatment, policy, sepayCfg, { createMissingDraft: Boolean(body.createMissingDraft) });
+    const finalRow = await db.prepare('SELECT * FROM tax_hub_events WHERE id = ?').get(id);
+    await recordAuditEvent(actor.id, 'tax_hub.event.reclassify', 'tax_hub_events', id, {
+      note: String(body.note || '').trim(),
+      before: {
+        businessNature: beforeSnapshot.businessNature,
+        grossAmount: beforeSnapshot.grossAmount,
+        subtotalAmount: beforeSnapshot.subtotalAmount,
+        vatAmount: beforeSnapshot.vatAmount,
+        gatewayFee: beforeSnapshot.gatewayFee,
+      },
+      after: {
+        businessNature: treatment.businessNature,
+        grossAmount: treatment.grossAmount,
+        subtotalAmount: treatment.subtotalAmount,
+        vatAmount: treatment.vatAmount,
+        gatewayFee: treatment.intermediaryFee,
+      },
+      invoiceSync,
+    });
+    sendJson(response, 200, { event: serializeEventRow(finalRow), invoiceSync });
+    return true;
+  }
+
+  // Intermediary CSV Statement Import (TheSieuRe, etc.) with mandatory dryRun support
+  if (method === 'POST' && resource === '/tax-hub/intermediary/import-csv') {
+    const body = parseJsonOrThrow(await readRawBody(request, 10 * 1024 * 1024));
+    const sepayCfg = await getSePayConfigInternal();
+    const result = await importIntermediaryStatement({
+      provider: body.provider || 'thesieure',
+      csvText: body.csvText || '',
+      dryRun: body.dryRun !== false,
+      policy,
+      sepayCfg,
+      actor,
+      recordAuditEvent,
+    });
+    sendJson(response, 200, result);
+    return true;
+  }
+
+  // Record Intermediary Input VAT Invoice into ERP finance_documents (Hóa đơn đầu vào)
+  if (method === 'POST' && resource === '/tax-hub/intermediary/record-fee-invoice') {
+    const body = parseJsonOrThrow(await readRawBody(request));
+    const provider = String(body.provider || 'thesieure').trim().toLowerCase();
+    const invoiceCode = String(body.invoiceCode || '').trim();
+    const partnerName = String(body.partnerName || (provider === 'thesieure' ? 'TheSieuRe (Trung gian thẻ cào)' : provider.toUpperCase())).trim();
+    const taxCode = String(body.taxCode || '').trim();
+    const amount = Math.round(Number(body.amount || 0));
+    const vatRate = Math.max(0, Math.min(100, Math.round(Number(body.vatRate ?? 8))));
+    const documentDate = /^\d{4}-\d{2}-\d{2}$/.test(String(body.documentDate || '')) ? String(body.documentDate) : todayVietnamIso();
+    const description = String(body.description || `Hóa đơn GTGT phí dịch vụ trung gian ${provider}`).trim();
+
+    if (!invoiceCode || amount <= 0) {
+      sendJson(response, 422, { message: 'Cần nhập số hóa đơn đầu vào và tổng tiền phí lớn hơn 0.' });
+      return true;
+    }
+    const existingDoc = await db.prepare('SELECT id FROM finance_documents WHERE LOWER(code) = LOWER(?) LIMIT 1').get(invoiceCode);
+    if (existingDoc) {
+      sendJson(response, 409, { message: `Số chứng từ hóa đơn đầu vào ${invoiceCode} đã tồn tại.` });
+      return true;
+    }
+
+    const vatAmount = body.vatAmount !== undefined && body.vatAmount !== null && body.vatAmount !== ''
+      ? Math.max(0, Math.round(Number(body.vatAmount) || 0))
+      : (vatRate > 0 ? amount - Math.round(amount / (1 + vatRate / 100)) : 0);
+    const docId = randomUUID();
+    const ts = nowIso();
+
+    await db.prepare(`INSERT INTO finance_documents (
+      id, document_type, code, subtype, partner_name, description, amount, paid_amount,
+      document_date, due_date, status, tax_code, vat_rate, vat_amount, created_by, created_at, updated_at
+    ) VALUES (?, 'purchase', ?, 'Hóa đơn phí trung gian', ?, ?, ?, ?, ?, ?, 'Đã thanh toán', ?, ?, ?, ?, ?, ?)`)
+      .run(docId, invoiceCode, partnerName, description, amount, amount, documentDate, documentDate, taxCode, vatRate, vatAmount, actor.id, ts, ts);
+
+    // Gan trang thai invoice_recorded cho cac giao dich phi trung gian tuong ung
+    let linkedEventsCount = 0;
+    if (Array.isArray(body.eventIds) && body.eventIds.length) {
+      for (const evId of body.eventIds) {
+        const res = await db.prepare("UPDATE tax_hub_events SET fee_invoice_status = 'invoice_recorded', fee_invoice_ref = ?, updated_at = ? WHERE id = ? AND gateway_fee > 0")
+          .run(invoiceCode, ts, String(evId));
+        linkedEventsCount += Number(res.changes || 0);
+      }
+    } else {
+      const fromDate = body.fromDate || '';
+      const toDate = body.toDate || '';
+      const conds = ["LOWER(payment_channel) = LOWER(?)", "gateway_fee > 0", "fee_invoice_status = 'missing_invoice'"];
+      const qParams = [provider];
+      if (fromDate) { conds.push('SUBSTR(occurred_at, 1, 10) >= ?'); qParams.push(fromDate); }
+      if (toDate) { conds.push('SUBSTR(occurred_at, 1, 10) <= ?'); qParams.push(toDate); }
+      const res = await db.prepare(`UPDATE tax_hub_events SET fee_invoice_status = 'invoice_recorded', fee_invoice_ref = ?, updated_at = ? WHERE ${conds.join(' AND ')}`)
+        .run(invoiceCode, ts, ...qParams);
+      linkedEventsCount = Number(res.changes || 0);
+      await db.prepare('UPDATE tax_hub_intermediary_statements SET fee_document_id = ?, updated_at = ? WHERE LOWER(provider) = LOWER(?) AND fee_document_id IS NULL AND fee_amount > 0')
+        .run(docId, ts, provider);
+    }
+
+    await recordAuditEvent(actor.id, 'tax_hub.intermediary.record_fee_invoice', 'finance_documents', docId, {
+      provider, invoiceCode, partnerName, taxCode, amount, vatRate, vatAmount, linkedEventsCount,
+    });
+    sendJson(response, 201, {
+      document: { id: docId, code: invoiceCode, partnerName, taxCode, amount, vatRate, vatAmount, documentDate },
+      linkedEventsCount,
+    });
+    return true;
+  }
+
+  // Sync Balanced Double-Entry Journals from Tax Hub into ERP General Ledger (finance_general_ledger)
+  if (method === 'POST' && resource === '/tax-hub/ledger/sync') {
+    const body = parseJsonOrThrow(await readRawBody(request));
+    const result = await syncTaxHubToGeneralLedger({
+      from: body.from || '',
+      to: body.to || '',
+      dryRun: body.dryRun !== false,
+      policy,
+      actor,
+      recordAuditEvent,
+    });
+    sendJson(response, 200, result);
+    return true;
+  }
+
+  // Safe Legacy Data Reclassification & Migration (with dryRun, audit log, zero deletion, zero auto-issuance)
+  if (method === 'POST' && resource === '/tax-hub/migration/reclassify-legacy') {
+    const body = parseJsonOrThrow(await readRawBody(request, 10 * 1024 * 1024));
+    const sepayCfg = await getSePayConfigInternal();
+    const result = await migrateLegacyEvents({
+      dryRun: body.dryRun !== false,
+      intermediaryCsv: body.intermediaryCsv || '',
+      provider: body.provider || 'thesieure',
+      policy,
+      sepayCfg,
+      actor,
+      recordAuditEvent,
+    });
+    sendJson(response, 200, result);
+    return true;
+  }
+
   // E-Invoices Admin CRUD + Issue / Sync / Adjust / Replace
   if (method === 'GET' && resource === '/tax-hub/einvoices') {
     const where = [];
@@ -1669,7 +2699,7 @@ export async function handleTaxHubRequest({
         ...xmlPayload,
         totalSalesBase: summary.totals.taxableRevenue,
         totalOutputVat: summary.totals.outputVat,
-        deductibleInputVat: 0,
+        deductibleInputVat: summary.totals.deductibleInputVat,
         outputByRate: summary.outputByRate,
       };
     } else if (formCode === '01_CNKD_TMDT') {

@@ -286,3 +286,180 @@ test('App Connectors, Scoped Open API, Idempotency, SePay & Pay2S Webhooks, Reco
   const tmdtXml = await tmdtRes.text();
   assert.match(tmdtXml, /<TongThueNopThay>6000<\/TongThueNopThay>/);
 });
+
+test('End-to-end business-nature accounting: 200k gross / 2k fee / 198k net, intermediary CSV dryRun+apply, bank settlement (no double revenue), fee input invoice, reclassification, escrow, consumption, ledger sync & HTKK', async () => {
+  // 1. Ingest a 200,000 card topup initially with wrong net amount (160,000, fee=0) simulating historical KiyoMC bug
+  const cardEv = await req('/tax-hub/events', 'POST', {
+    sourceApp: 'kiyomc',
+    eventType: 'card.topup',
+    businessNature: 'service_prepayment',
+    externalId: 'KMCNAPY9VUUS',
+    paymentCode: 'KMCNAPY9VUUS',
+    occurredAt: '2026-12-03T20:08:13+07:00',
+    serviceCode: 'WALLET_TOPUP',
+    paymentChannel: 'thesieure',
+    grossAmount: 160_000,
+    gatewayFee: 0,
+    metadata: { credited_amount: 160_000 },
+  }, 201);
+  assert.equal(cardEv.event.grossAmount, 160_000);
+  assert.equal(cardEv.event.reconcileStatus, 'intermediary_receivable');
+  assert.ok(cardEv.event.einvoiceId);
+
+  // 2. Dry-run TheSieuRe CSV import (200k gross, 2k fee, 198k net receivable) -> MUST NOT mutate DB yet
+  const csvText = [
+    'Serial,Mã nạp,Mạng,Tổng gửi,Tổng thực,Phí,Phạt,Số tiền,Trạng thái,Ngày tạo,Request ID',
+    '1001,111,VIETTEL,200000,200000,1,0,198000.0,1,2026-12-03 20:08:13,KMCNAPY9VUUS',
+    '1002,222,MOBIFONE,20000,0,17,0,0.0,3,2026-12-04 15:13:13,KMCNAPFAILED',
+  ].join('\n');
+  const dryCsv = await req('/tax-hub/intermediary/import-csv', 'POST', { provider: 'thesieure', csvText, dryRun: true });
+  assert.equal(dryCsv.dryRun, true);
+  assert.equal(dryCsv.matchedCount, 1);
+  assert.equal(dryCsv.beforeTotals.gross, 160_000);
+  assert.equal(dryCsv.afterTotals.gross, 200_000);
+  assert.equal(dryCsv.afterTotals.fee, 2_000);
+  assert.equal(dryCsv.afterTotals.net, 198_000);
+
+  // Verify dry-run did not mutate event
+  const beforeApplyList = await req('/tax-hub/events?q=KMCNAPY9VUUS');
+  assert.equal(beforeApplyList.data[0].grossAmount, 160_000);
+
+  // 3. Apply TheSieuRe CSV import -> updates event & draft invoice (keeps status=draft, never deletes/issues)
+  const applyCsv = await req('/tax-hub/intermediary/import-csv', 'POST', { provider: 'thesieure', csvText, dryRun: false });
+  assert.equal(applyCsv.dryRun, false);
+  assert.equal(applyCsv.updatedEventsCount, 1);
+  assert.equal(applyCsv.updatedDraftInvoicesCount, 1);
+
+  const afterApplyList = await req('/tax-hub/events?q=KMCNAPY9VUUS');
+  const updatedCard = afterApplyList.data[0];
+  assert.equal(updatedCard.grossAmount, 200_000);
+  assert.equal(updatedCard.gatewayFee, 2_000);
+  assert.equal(updatedCard.netProceeds, 198_000);
+  assert.equal(updatedCard.customerCreditAmount, 160_000);
+  assert.equal(updatedCard.subtotalAmount + updatedCard.vatAmount, 200_000);
+  assert.equal(updatedCard.feeInvoiceStatus, 'missing_invoice');
+
+  // Verify linked draft e-invoice was safely updated to 200,000 and remains draft
+  const cardInv = await req('/tax-hub/invoices/KMCNAPY9VUUS');
+  assert.equal(cardInv.invoice.status, 'draft');
+  assert.equal(cardInv.invoice.totalAmount, 200_000);
+  assert.equal(cardInv.invoice.subtotalAmount + cardInv.invoice.vatAmount, 200_000);
+
+  // 4. Intermediary transfers 198,000 to company bank -> ONLY settles TK 1388, NO 2nd revenue or invoice!
+  const sepaySecret = 'sp_wh_secret_2026';
+  const settleBody = JSON.stringify({
+    id: 99001,
+    gateway: 'MBBank',
+    transactionDate: '2026-12-08 10:00:00',
+    accountNumber: '6666662018',
+    content: 'THESIEURE RUT TIEN VE NGAN HANG',
+    transferType: 'in',
+    transferAmount: 198_000,
+    referenceCode: 'FT26120899001',
+  });
+  const ts = String(Math.floor(Date.now() / 1000));
+  const sig = `sha256=${createHmac('sha256', sepaySecret).update(`${ts}.${settleBody}`).digest('hex')}`;
+  const settleWh = await fetch(`${base}/integrations/sepay/webhook`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-SePay-Signature': sig, 'X-SePay-Timestamp': ts },
+    body: settleBody,
+  });
+  assert.equal(settleWh.status, 200);
+
+  // Check TK 1388 Intermediary Receivable Ledger
+  const recLedger = await req('/tax-hub/intermediary/receivables');
+  const tsrRow = recLedger.providers.find((p) => p.provider === 'thesieure');
+  assert.ok(tsrRow);
+  assert.equal(tsrRow.settledToBank, 198_000);
+  assert.equal(tsrRow.missingFeeInvoiceTotal, 2_000);
+
+  // 5. Record actual input VAT invoice from TheSieuRe for 2,000đ fee -> flows into finance_documents & HTKK 01_GTGT!
+  const feeInv = await req('/tax-hub/intermediary/record-fee-invoice', 'POST', {
+    provider: 'thesieure',
+    invoiceCode: 'TSR-HD-2026-001',
+    partnerName: 'Công ty TheSieuRe',
+    taxCode: '0109876543',
+    amount: 2_000,
+    vatRate: 10,
+    documentDate: '2026-12-08',
+    eventIds: [updatedCard.id],
+  }, 201);
+  assert.equal(feeInv.linkedEventsCount, 1);
+  assert.equal(feeInv.document.vatAmount, 182);
+
+  // Verify input VAT now flows into HTKK 01_GTGT XML
+  const gtgtRes = await fetch(`${base}/tax-hub/htkk-export?form=01_GTGT&from=2026-12-01&to=2026-12-31`, { headers: adminHeaders });
+  const gtgtXml = await gtgtRes.text();
+  assert.match(gtgtXml, /<ct25_ThueGTGTKhauTruKyNay>182<\/ct25_ThueGTGTKhauTruKyNay>/);
+
+  // 6. KiShop escrow collection (400k) -> TK 3388, subtotal=0, vat=0, NO sales invoice
+  const escrowEv = await req('/tax-hub/events', 'POST', {
+    sourceApp: 'kishop',
+    eventType: 'wallet.topup',
+    businessNature: 'escrow_collection',
+    externalId: 'KSHOP-DEP-1',
+    occurredAt: '2026-12-08T09:00:00+07:00',
+    serviceCode: 'ESCROW_PASSTHROUGH',
+    paymentChannel: 'sepay',
+    grossAmount: 400_000,
+  }, 201);
+  assert.equal(escrowEv.event.subtotalAmount, 0);
+  assert.equal(escrowEv.event.vatAmount, 0);
+  assert.equal(escrowEv.event.escrowLiabilityAmount, 400_000);
+  assert.equal(escrowEv.event.einvoiceId, '');
+
+  // 7. Service consumption (hourly billing 108k) -> 3387 -> 5113, NO 2nd VAT or invoice
+  const consumeEv = await req('/tax-hub/events', 'POST', {
+    sourceApp: 'kiyomc',
+    eventType: 'service.consumption',
+    businessNature: 'service_consumption',
+    externalId: 'CONSUME-2026-12-08',
+    occurredAt: '2026-12-08T12:00:00+07:00',
+    serviceCode: 'HOSTING_SERVER',
+    paymentChannel: 'internal',
+    grossAmount: 108_000,
+  }, 201);
+  assert.equal(consumeEv.event.subtotalAmount, 100_000);
+  assert.equal(consumeEv.event.vatAmount, 0);
+  assert.equal(consumeEv.event.einvoiceId, '');
+
+  // 8. Safely reclassify a test topup -> internal_test: draft invoice becomes voided_draft (NOT deleted!)
+  const testTopup = await req('/tax-hub/events', 'POST', {
+    sourceApp: 'kiyomc',
+    eventType: 'wallet.topup',
+    externalId: 'QA-TEST-01',
+    occurredAt: '2026-12-08T13:00:00+07:00',
+    serviceCode: 'WALLET_TOPUP',
+    paymentChannel: 'admin_manual',
+    grossAmount: 50_000,
+  }, 201);
+  assert.ok(testTopup.event.einvoiceId);
+  const reclass = await req(`/tax-hub/events/${testTopup.event.id}/nature`, 'PATCH', {
+    businessNature: 'internal_test',
+    note: 'Giao dich test noi bo QA',
+  });
+  assert.equal(reclass.event.businessNature, 'internal_test');
+  assert.equal(reclass.event.subtotalAmount, 0);
+  assert.equal(reclass.event.vatAmount, 0);
+  assert.equal(reclass.invoiceSync.action, 'marked_voided_draft');
+
+  // Verify invoice still exists in DB (zero deletion) with status=voided_draft
+  const voidedInv = await req('/tax-hub/invoices/QA-TEST-01');
+  assert.equal(voidedInv.invoice.status, 'voided_draft');
+
+  // 9. Sync balanced double-entry journals to ERP General Ledger (dryRun then apply + idempotent re-run)
+  const dryLedger = await req('/tax-hub/ledger/sync', 'POST', { dryRun: true });
+  assert.ok(dryLedger.createdCount >= 5);
+  const applyLedger = await req('/tax-hub/ledger/sync', 'POST', { dryRun: false });
+  assert.equal(applyLedger.createdCount, dryLedger.createdCount);
+
+  // Re-running ledger sync must be 100% idempotent (0 new duplicates)
+  const rerunLedger = await req('/tax-hub/ledger/sync', 'POST', { dryRun: false });
+  assert.equal(rerunLedger.createdCount, 0);
+  assert.equal(rerunLedger.updatedCount, 0);
+
+  // 10. Legacy migration dry-run confirms 0 deleted documents & 0 auto-issued invoices
+  const migDry = await req('/tax-hub/migration/reclassify-legacy', 'POST', { dryRun: true });
+  assert.equal(migDry.deletedDocuments, 0);
+  assert.equal(migDry.autoIssuedInvoices, 0);
+});
