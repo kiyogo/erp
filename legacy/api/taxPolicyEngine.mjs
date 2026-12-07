@@ -235,9 +235,13 @@ export function defaultTaxPolicy() {
         code: 'sepay',
         name: 'SePay Ngân hàng',
         provider: 'sepay',
+        channelType: 'bank',
         ledgerAccount: '1121',
         feePercent: 0,
         memoPrefixes: ['KMCNAP', 'KMCSRV', 'KSHOP'],
+        settlementKeywords: [],
+        includeInTax: true,
+        createEinvoice: true,
         isNonCash: true,
         active: true,
       },
@@ -245,9 +249,13 @@ export function defaultTaxPolicy() {
         code: 'pay2s',
         name: 'Pay2S Ngân hàng',
         provider: 'pay2s',
+        channelType: 'bank',
         ledgerAccount: '1121',
         feePercent: 0,
         memoPrefixes: ['KMCNAP', 'KMCSRV', 'KSHOP', 'P2S'],
+        settlementKeywords: [],
+        includeInTax: true,
+        createEinvoice: true,
         isNonCash: true,
         active: true,
       },
@@ -255,9 +263,13 @@ export function defaultTaxPolicy() {
         code: 'thesieure',
         name: 'TheSieuRe Thẻ cào',
         provider: 'thesieure',
+        channelType: 'intermediary',
         ledgerAccount: '1388',
         feePercent: 15,
         memoPrefixes: ['TSR'],
+        settlementKeywords: ['THESIEURE', 'TSR'],
+        includeInTax: true,
+        createEinvoice: true,
         isNonCash: true,
         active: true,
       },
@@ -265,20 +277,28 @@ export function defaultTaxPolicy() {
         code: 'bank_manual',
         name: 'Chuyển khoản thủ công',
         provider: 'bank_manual',
+        channelType: 'bank',
         ledgerAccount: '1121',
         feePercent: 0,
         memoPrefixes: [],
+        settlementKeywords: [],
+        includeInTax: true,
+        createEinvoice: true,
         isNonCash: true,
         active: true,
       },
       {
         code: 'admin_manual',
-        name: 'Điều chỉnh nội bộ',
+        name: 'Xác nhận thủ công',
         provider: 'other',
-        ledgerAccount: '1388',
+        channelType: 'bank',
+        ledgerAccount: '1121',
         feePercent: 0,
         memoPrefixes: [],
-        isNonCash: false,
+        settlementKeywords: [],
+        includeInTax: true,
+        createEinvoice: true,
+        isNonCash: true,
         active: true,
       },
     ],
@@ -356,7 +376,13 @@ export function mergeTaxPolicy(raw) {
       categories: Array.isArray(raw.marketplace?.categories) && raw.marketplace.categories.length ? raw.marketplace.categories : base.marketplace.categories,
     },
     serviceCatalog: Array.isArray(raw.serviceCatalog) && raw.serviceCatalog.length ? raw.serviceCatalog : base.serviceCatalog,
-    paymentChannels: Array.isArray(raw.paymentChannels) && raw.paymentChannels.length ? raw.paymentChannels : base.paymentChannels,
+    paymentChannels: (Array.isArray(raw.paymentChannels) && raw.paymentChannels.length ? raw.paymentChannels : base.paymentChannels).map((ch) => ({
+      channelType: ch.channelType || (['sepay', 'pay2s', 'bank_manual'].includes(String(ch.code || '').toLowerCase()) ? 'bank' : 'intermediary'),
+      settlementKeywords: Array.isArray(ch.settlementKeywords) ? ch.settlementKeywords : [],
+      includeInTax: ch.includeInTax !== false,
+      createEinvoice: ch.createEinvoice !== false,
+      ...ch,
+    })),
     eInvoicePolicy: {
       ...base.eInvoicePolicy,
       ...(raw.eInvoicePolicy && typeof raw.eInvoicePolicy === 'object' ? raw.eInvoicePolicy : {}),
@@ -823,6 +849,14 @@ export function classifyBankTransaction(tx = {}, policy = activePolicy) {
     ) || null;
   }
 
+  let settlementChannel = null;
+  if (transferType === 'in' && !matchedCode) {
+    settlementChannel = effective.paymentChannels.find((ch) =>
+      ch.channelType === 'intermediary' &&
+      (ch.settlementKeywords || []).some((kw) => kw && content.includes(String(kw).toUpperCase()))
+    ) || null;
+  }
+
   const threshold = resolveNonCashThreshold(txDate, effective);
   const flags = [];
   if (transferType === 'out' && amount >= threshold.amount) {
@@ -830,6 +864,9 @@ export function classifyBankTransaction(tx = {}, policy = activePolicy) {
   }
   if (foreignVendor && !foreignVendor.selfDeclaresVnVat) {
     flags.push('FCT_REQUIRED');
+  }
+  if (settlementChannel) {
+    flags.push('INTERMEDIARY_SETTLEMENT');
   }
 
   let probableApp = '';
@@ -841,6 +878,8 @@ export function classifyBankTransaction(tx = {}, policy = activePolicy) {
     matchedPrefix,
     probableApp,
     foreignVendor,
+    isIntermediarySettlement: Boolean(settlementChannel),
+    settlementChannel: settlementChannel?.code || '',
     nonCashThreshold: threshold.amount,
     flags,
   };

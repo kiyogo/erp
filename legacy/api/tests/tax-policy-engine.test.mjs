@@ -107,6 +107,11 @@ test('classifyBankTransaction matches payment prefixes, non-cash threshold, and 
   assert.equal(cloudOut.foreignVendor?.id, 'hetzner');
   assert.ok(cloudOut.flags.includes('FCT_REQUIRED'));
   assert.ok(cloudOut.flags.includes('NON_CASH_PROOF_REQUIRED'));
+
+  const tsrWithdraw = classifyBankTransaction({ content: 'THESIEURE RUT TIEN VE TAI KHOAN', transferType: 'in', amount: 198_000, transactionDate: '2026-12-08' }, policy);
+  assert.equal(tsrWithdraw.isIntermediarySettlement, true);
+  assert.equal(tsrWithdraw.settlementChannel, 'thesieure');
+  assert.ok(tsrWithdraw.flags.includes('INTERMEDIARY_SETTLEMENT'));
 });
 
 test('buildHtkkXml builds valid XML for 01_GTGT, 01_CNKD_TMDT, 01_NTNN, and 05_KK_TNCN', () => {

@@ -507,7 +507,11 @@ async function upsertBankTransactions(normalizedRows, policy) {
     }, policy);
     const paymentCode = item.paymentCode || classification.matchedCode || '';
     const id = randomUUID();
-    const initialStatus = item.transferType === 'out' ? 'expense' : 'unmatched';
+    const initialStatus = item.transferType === 'out'
+      ? 'expense'
+      : classification.isIntermediarySettlement
+        ? 'intermediary_settlement'
+        : 'unmatched';
     await db.prepare(`INSERT INTO tax_hub_bank_transactions (
       id, provider, provider_tx_id, bank_brand, account_number, transaction_date, transfer_type,
       amount, reference_code, payment_code, content, probable_app, matched_event_id,
@@ -519,24 +523,26 @@ async function upsertBankTransactions(normalizedRows, policy) {
         initialStatus, JSON.stringify(classification.flags), JSON.stringify(item.raw || {}), ts, ts
       );
     imported += 1;
-    const inserted = await db.prepare('SELECT * FROM tax_hub_bank_transactions WHERE id = ?').get(id);
-    const match = await tryMatchSingleBankTx(inserted);
-    if (match) matched += 1;
+    if (initialStatus === 'unmatched') {
+      const inserted = await db.prepare('SELECT * FROM tax_hub_bank_transactions WHERE id = ?').get(id);
+      const match = await tryMatchSingleBankTx(inserted);
+      if (match) matched += 1;
+    }
   }
   return { imported, duplicates, matched };
 }
 
 async function runReconciliation() {
   const unmatchedBank = await db.prepare(
-    "SELECT * FROM tax_hub_bank_transactions WHERE transfer_type = 'in' AND matched_event_id IS NULL ORDER BY transaction_date ASC"
+    "SELECT * FROM tax_hub_bank_transactions WHERE transfer_type = 'in' AND matched_event_id IS NULL AND reconcile_status = 'unmatched' ORDER BY transaction_date ASC"
   ).all();
   let matchedCount = 0;
   for (const row of unmatchedBank) {
     const res = await tryMatchSingleBankTx(row);
     if (res) matchedCount += 1;
   }
-  const remBank = await db.prepare("SELECT COUNT(*) AS c FROM tax_hub_bank_transactions WHERE transfer_type = 'in' AND matched_event_id IS NULL").get();
-  const remEvents = await db.prepare("SELECT COUNT(*) AS c FROM tax_hub_events WHERE bank_tx_id IS NULL AND payment_channel IN ('sepay', 'pay2s', 'bank_manual')").get();
+  const remBank = await db.prepare("SELECT COUNT(*) AS c FROM tax_hub_bank_transactions WHERE transfer_type = 'in' AND matched_event_id IS NULL AND reconcile_status = 'unmatched'").get();
+  const remEvents = await db.prepare("SELECT COUNT(*) AS c FROM tax_hub_events WHERE bank_tx_id IS NULL AND reconcile_status = 'unmatched'").get();
   return {
     matchedCount,
     remainingUnmatchedBank: Number(remBank?.c || 0),
@@ -671,8 +677,10 @@ async function ingestSingleEvent({ payload, authCtx, idempotencyHeader, policy, 
     ? Math.max(0, grossAmount - Number(payload.platformFeeAmount || 0) - Number(mp?.totalWithheld || 0))
     : 0;
 
-  const isBankChannel = ['sepay', 'pay2s', 'bank_manual'].includes(paymentChannel);
-  const initialReconcile = isBankChannel ? 'unmatched' : 'non_bank_channel';
+  const channelCfg = policy.paymentChannels.find((c) => c.code === paymentChannel) || null;
+  const channelType = channelCfg?.channelType || (['sepay', 'pay2s', 'bank_manual', 'admin_manual'].includes(paymentChannel) ? 'bank' : 'intermediary');
+  const isBankChannel = channelType === 'bank';
+  const initialReconcile = isBankChannel ? 'unmatched' : (channelType === 'intermediary' ? 'intermediary_receivable' : 'internal');
   const id = randomUUID();
   const ts = nowIso();
 
@@ -717,8 +725,9 @@ async function ingestSingleEvent({ payload, authCtx, idempotencyHeader, policy, 
   }
 
   let eventRow = await db.prepare('SELECT * FROM tax_hub_events WHERE id = ?').get(id);
+  const allowInvoiceByChannel = channelCfg ? channelCfg.createEinvoice !== false : true;
   const shouldQueueInvoice = Boolean(payload.requestEinvoice)
-    || (quote.autoIssueEinvoice && grossAmount > 0 && ['wallet.topup', 'order.paid', 'card.topup', 'marketplace.order_settled'].includes(eventType));
+    || (allowInvoiceByChannel && quote.autoIssueEinvoice && grossAmount > 0 && ['wallet.topup', 'order.paid', 'card.topup', 'marketplace.order_settled'].includes(eventType));
   if (shouldQueueInvoice) {
     await createOrUpdateEInvoiceForEvent(eventRow, payload.buyer || null, policy, sepayCfg);
     eventRow = await db.prepare('SELECT * FROM tax_hub_events WHERE id = ?').get(id);
@@ -802,7 +811,10 @@ async function computeSummaryReport({ from = '', to = '', appCode = '' }, policy
   const byChannel = new Map();
   const byVatRate = new Map();
 
+  const channelMap = new Map((policy.paymentChannels || []).map((c) => [String(c.code || '').toLowerCase(), c]));
   for (const ev of events) {
+    const chCfg = channelMap.get(String(ev.payment_channel || '').toLowerCase());
+    if (chCfg && chCfg.includeInTax === false) continue;
     const gross = Number(ev.gross_amount || 0);
     const sub = Number(ev.subtotal_amount || 0);
     const vat = Number(ev.vat_amount || 0);
@@ -853,14 +865,20 @@ async function computeSummaryReport({ from = '', to = '', appCode = '' }, policy
   let fctAlertCount = 0;
   let nonCashAlertCount = 0;
 
+  let intermediarySettlementIn = 0;
   for (const tx of bankRows) {
     const amt = Number(tx.amount || 0);
     const flags = safeJsonParse(tx.flags_json, []);
     if (tx.transfer_type === 'in') {
       bankInTotal += amt;
       bankInCount += 1;
-      if (tx.matched_event_id) bankMatchedCount += 1;
-      else bankUnmatchedCount += 1;
+      if (tx.reconcile_status === 'intermediary_settlement') {
+        intermediarySettlementIn += amt;
+      } else if (tx.matched_event_id) {
+        bankMatchedCount += 1;
+      } else {
+        bankUnmatchedCount += 1;
+      }
     } else {
       bankOutTotal += amt;
       bankOutCount += 1;
@@ -905,6 +923,7 @@ async function computeSummaryReport({ from = '', to = '', appCode = '' }, policy
       bankOutCount,
       bankMatchedCount,
       bankUnmatchedCount,
+      intermediarySettlementIn,
       fctAlertCount,
       nonCashAlertCount,
     },
@@ -1249,8 +1268,8 @@ export async function handleTaxHubRequest({
 
   if (method === 'GET' && resource === '/tax-hub/reconciliation') {
     await authenticateOpenApi(request, ['tax:read', 'bank:read'], requireAdmin);
-    const bankOnly = await db.prepare("SELECT * FROM tax_hub_bank_transactions WHERE transfer_type = 'in' AND matched_event_id IS NULL ORDER BY transaction_date DESC LIMIT 100").all();
-    const eventOnly = await db.prepare("SELECT * FROM tax_hub_events WHERE bank_tx_id IS NULL AND payment_channel IN ('sepay', 'pay2s', 'bank_manual') ORDER BY occurred_at DESC LIMIT 100").all();
+    const bankOnly = await db.prepare("SELECT * FROM tax_hub_bank_transactions WHERE transfer_type = 'in' AND matched_event_id IS NULL AND reconcile_status = 'unmatched' ORDER BY transaction_date DESC LIMIT 100").all();
+    const eventOnly = await db.prepare("SELECT * FROM tax_hub_events WHERE bank_tx_id IS NULL AND reconcile_status = 'unmatched' ORDER BY occurred_at DESC LIMIT 100").all();
     const missingEinvoice = await db.prepare(`
       SELECT e.* FROM tax_hub_events e
       LEFT JOIN tax_hub_einvoices i ON i.id = e.einvoice_id
