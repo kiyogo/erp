@@ -1049,6 +1049,30 @@ try {
   assert.ok(pgCoursesAfterRestore.includes('pg-backup-before'));
   assert.ok(!pgCoursesAfterRestore.includes('pg-backup-after'));
   completed += 4;
+  // Tax Hub + SePay + Pay2S PostgreSQL smoke checks
+  const pgTaxPolicy = (await request('/tax-hub/policy')).policy;
+  assert.equal(pgTaxPolicy.version, 1);
+  const pgApp = await request('/tax-hub/apps', 'POST', { appCode: 'pg-app', name: 'PG App', scopes: ['commerce:write', 'tax:quote', 'tax:read', 'einvoice:read'] }, 201);
+  assert.ok(pgApp.apiKey.startsWith('kyk_live_'));
+  const pgEventRes = await fetch(`${base}/tax-hub/events`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${pgApp.apiKey}`, 'X-Kiyo-App-Id': 'pg-app', 'Idempotency-Key': 'pg-ev-1' },
+    body: JSON.stringify({ eventType: 'wallet.topup', externalId: 'PG-TOP-1', occurredAt: '2026-12-08T01:00:00+07:00', serviceCode: 'WALLET_TOPUP', paymentChannel: 'pay2s', paymentCode: 'KMCNAP999999', grossAmount: 108000 }),
+  });
+  assert.equal(pgEventRes.status, 201);
+  await request('/integrations/pay2s/config', 'PUT', { enabled: true, webhookSecret: 'pg_p2s_token', webhookAuthMode: 'bearer' });
+  const pgP2sWh = await fetch(`${base}/integrations/pay2s/webhook`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: 'Bearer pg_p2s_token' },
+    body: JSON.stringify({ transactions: [{ id: 'pg-p2s-1', gateway: 'MBBank', transactionDate: '2026-12-08 01:00:05', accountNumber: '6666662018', content: 'KMCNAP999999 nap vi', transferType: 'IN', transferAmount: 108000 }] }),
+  });
+  assert.equal(pgP2sWh.status, 200);
+  const pgP2sJson = await pgP2sWh.json();
+  assert.equal(pgP2sJson.success, true);
+  assert.equal(pgP2sJson.matched, 1);
+  const pgSummary = await request('/tax-hub/reports/summary');
+  assert.equal(pgSummary.totals.bankMatchedCount, 1);
+  completed += 4;
   const sessions = await request('/admin/sessions');
   const current = sessions.data.find(item => item.current);
   assert.ok(current);
