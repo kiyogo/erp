@@ -1207,8 +1207,29 @@ export const EmployeeFullEditModule: React.FC = () => {
       message.error('Không xác định được nhân sự cần đặt lại hồ sơ.');
       return;
     }
-    // 1. Reset data in dataService & localStorage
+    // 1. Reset data in dataService, localStorage & persist reset flags to backend DB so employee sees setup wizard on any device
     dataService.resetEmployeeProfileSections(empId, selectedSections);
+    try {
+      const resetPayloadDetails = {
+        onboardingCompleted: false,
+        onboardingDone: false,
+        ekycVerified: false,
+        profileResetRequired: true,
+        profileResetSections: selectedSections,
+        profileResetNote: resetNote || '',
+        profileResetAt: new Date().toISOString(),
+      };
+      employeesApi.update(String(empId), { details: resetPayloadDetails }).catch((err: any) => {
+        console.error('Failed to persist profile reset to backend:', err);
+      });
+      for (const scopeVal of [formData.workEmail, formData.personalEmail, formData.email, formData.code, empId]) {
+        if (scopeVal) {
+          const sc = encodeURIComponent(String(scopeVal).trim().toLowerCase());
+          localStorage.removeItem(`kiyovn_profile_wizard_v4:${sc}:done`);
+          localStorage.removeItem(`kiyovn_profile_wizard_v4:${sc}:step`);
+        }
+      }
+    } catch {}
     
     // 2. Create update request of type reset_setup
     dataService.createEmployeeProfileUpdateRequest({

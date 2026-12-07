@@ -161,11 +161,17 @@ export function serializeUserProfile(userRow, profileRow) {
   const rawDetails = profileRow ? parseJsonSafe(profileRow.details_json) : {};
   const rawPhone = profileRow ? decryptField(profileRow.phone, 'profile') : '';
 
-  const onboardingCompleted = Boolean(
+  const explicitlyReset = userRow.role !== 'ADMIN' && (
+    rawDetails.profileResetRequired === true ||
+    rawDetails.onboardingCompleted === false ||
+    rawDetails.onboardingDone === false
+  );
+  const onboardingCompleted = !explicitlyReset && Boolean(
     userRow.role === 'ADMIN' ||
     userRow.onboarding_completed ||
     rawDetails.onboardingCompleted ||
     rawDetails.onboardingDone ||
+    rawDetails.ekycVerified ||
     (profileRow && (profileRow.phone || profileRow.avatar_url || rawDetails.resAddress || rawDetails.docNumber || rawDetails.idNumber))
   );
 

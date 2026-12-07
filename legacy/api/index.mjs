@@ -8550,8 +8550,11 @@ async function ensurePublicRecruitmentFolder(ownerId) {
 function allowOrigin(request, response) {
   const origin = request.headers.origin;
   if (!origin) return;
-  const extraOrigin = process.env.CORS_ORIGIN?.trim();
-  if (/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(origin) || origin === extraOrigin) {
+  const configuredOrigins = String(process.env.CORS_ORIGIN || '')
+    .split(',')
+    .map((item) => item.trim())
+    .filter(Boolean);
+  if (/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(origin) || configuredOrigins.includes(origin)) {
     response.setHeader('Access-Control-Allow-Origin', origin);
     response.setHeader('Vary', 'Origin');
     response.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type, X-File-Name, X-Parent-Id, X-Origin-Module, X-Security-Pin, X-Workflow-Otp, X-Passkey-Proof');

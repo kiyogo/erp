@@ -1179,6 +1179,7 @@ export const EmployeeProfileWizard: React.FC<Props> = ({ onDone, storage, initia
             ekycVerified: true,
             onboardingCompleted: true,
             onboardingDone: true,
+            profileResetRequired: false,
             bankAccounts: bankList,
             familyMembers: familyList,
           },

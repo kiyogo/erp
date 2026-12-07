@@ -32,6 +32,21 @@ export function isEmployeeOnboardingComplete(
 ): boolean {
   try {
     if (user?.role === 'ADMIN') return true;
+    // Server profile reset flag ALWAYS overrides localStorage / cached user
+    if (profile && typeof profile === 'object') {
+      const d = profile.details && typeof profile.details === 'object' ? profile.details : {};
+      if (d.profileResetRequired === true || d.onboardingCompleted === false || d.onboardingDone === false) {
+        try {
+          localStorage.removeItem(storage.done);
+          localStorage.removeItem(storage.step);
+          if (user?.email) localStorage.removeItem(`${KEY_PREFIX}:${encodeURIComponent(user.email.trim().toLowerCase())}:done`);
+          if (user?.id) localStorage.removeItem(`${KEY_PREFIX}:${encodeURIComponent(String(user.id).trim().toLowerCase())}:done`);
+          const ec = user?.employeeCode || user?.code;
+          if (ec) localStorage.removeItem(`${KEY_PREFIX}:${encodeURIComponent(String(ec).trim().toLowerCase())}:done`);
+        } catch {}
+        return false;
+      }
+    }
     if (user?.onboardingCompleted === true) {
       try { localStorage.setItem(storage.done, 'true'); } catch {}
       return true;
@@ -90,27 +105,37 @@ export function isEmployeeOnboardingComplete(
       } catch {}
     }
 
-    // 4. Check if profile data from server already indicates completed onboarding
+    // 4. Server profile is authoritative: explicit reset or completion overrides stale localStorage
     if (profile && typeof profile === 'object') {
       const details = profile.details && typeof profile.details === 'object' ? profile.details : {};
-      const hasServerData = Boolean(
-        profile.phone ||
-        profile.idNumber ||
-        profile.bankAccount ||
-        profile.avatar ||
-        details.phone ||
-        details.mobilePhone ||
-        details.idNumber ||
-        details.docNumber ||
-        details.bankAccount ||
-        details.resAddress ||
-        details.address ||
-        details.workEmail ||
-        details.employeeCode ||
-        (Array.isArray(details.bankAccounts) && details.bankAccounts.length > 0) ||
-        (Array.isArray(profile.bankAccounts) && profile.bankAccounts.length > 0)
+      const explicitlyReset =
+        details.profileResetRequired === true ||
+        details.onboardingCompleted === false ||
+        details.onboardingDone === false;
+      if (explicitlyReset) {
+        try {
+          localStorage.removeItem(storage.done);
+          localStorage.removeItem(storage.step);
+          if (user?.email) {
+            localStorage.removeItem(`${KEY_PREFIX}:${encodeURIComponent(user.email.trim().toLowerCase())}:done`);
+          }
+          if (user?.id) {
+            localStorage.removeItem(`${KEY_PREFIX}:${encodeURIComponent(String(user.id).trim().toLowerCase())}:done`);
+          }
+          const empCode2 = user?.employeeCode || user?.code;
+          if (empCode2) {
+            localStorage.removeItem(`${KEY_PREFIX}:${encodeURIComponent(String(empCode2).trim().toLowerCase())}:done`);
+          }
+        } catch {}
+        return false;
+      }
+      const serverCompleted = Boolean(
+        details.onboardingCompleted === true ||
+        details.onboardingDone === true ||
+        details.ekycVerified === true ||
+        profile.onboardingCompleted === true
       );
-      if (hasServerData) {
+      if (serverCompleted) {
         try {
           localStorage.setItem(storage.done, 'true');
           if (user?.email) {

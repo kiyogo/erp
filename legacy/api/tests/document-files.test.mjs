@@ -89,7 +89,10 @@ test('ZIP stores full long document lengths and complete final paragraphs beyond
 
 test('all generated package XML parses in the existing browser XML parser with exact document content', async () => {
   const { default: puppeteer } = await import('puppeteer');
-  const browser = await puppeteer.launch({ headless: true });
+  const browser = await puppeteer.launch({
+    headless: true,
+    args: process.platform === 'linux' ? ['--no-sandbox', '--disable-setuid-sandbox'] : [],
+  });
   try {
     const page = await browser.newPage();
     const files = readPackage(createDocxFromText('  Nguyễn & <tag> "x" \'y\' 😀  \r\n\rDòng\tcột\r\nCuối\fTrang 2\u0000'));

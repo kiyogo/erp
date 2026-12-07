@@ -24,6 +24,17 @@ export default defineConfig({
       },
     },
   },
+  preview: {
+    port: Number(process.env.PORT || 3003),
+    host: true,
+    allowedHosts: true,
+    proxy: {
+      '/api': {
+        target: process.env.KIYO_API_TARGET || 'http://127.0.0.1:4004',
+        changeOrigin: true,
+      },
+    },
+  },
   build: {
     outDir: 'dist',
   },

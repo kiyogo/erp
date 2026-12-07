@@ -81,7 +81,7 @@ try {
   await request('/collections/payroll');
   completed += 7;
   const accountingBank = (await request('/finance/bank-accounts', 'POST', {
-    bankName: 'PG company bank', accountNumber: `PG-${randomUUID()}`, accountHolder: 'PG', balance: 0, status: 'Đang hoạt động',
+    bankName: 'PG company bank', accountNumber: `PG${randomUUID().replaceAll('-', '').slice(0, 16)}`, accountHolder: 'PG', balance: 0, status: 'Đang hoạt động',
   }, 201)).account;
   const blankCompanyProfile = (await request('/system/company-profile')).profile;
   const configuredCompanyProfile = (await request('/system/company-profile', 'PUT', {
@@ -90,12 +90,13 @@ try {
     fiscalYearStartMonth: 1, fiscalYearStartDay: 1, vatMethod: 'deduction',
   })).profile;
   assert.equal(configuredCompanyProfile.accountingProfileComplete, true);
+  await request('/finance/chart-of-accounts/templates/import', 'POST', {}, 201);
   completed++;
   const journal = (await request('/finance/general-ledger/entries', 'POST', {
     voucherCode: `PG-JOURNAL-${randomUUID().slice(0, 8)}`, entryDate: '2026-10-10', description: 'Bút toán nhiều dòng PostgreSQL',
     lines: [
-      { account: 'TK 641', debit: 125.5, credit: 0 },
-      { account: 'TK 642', debit: 74.5, credit: 0 },
+      { account: 'TK 6411', debit: 125.5, credit: 0 },
+      { account: 'TK 6421', debit: 74.5, credit: 0 },
       { account: 'TK 112', debit: 0, credit: 200 },
     ],
   }, 201)).record;
@@ -119,7 +120,7 @@ try {
   const createdAudit = await request(`/admin/audit-logs?q=${auditMarker}&category=create&page=1&limit=1`);
   assert.equal(createdAudit.pagination.total, 1);
   assert.equal(createdAudit.data[0].role, 'ADMIN');
-  assert.deepEqual(createdAudit.data[0].details, { marker: auditMarker });
+  assert.deepEqual(createdAudit.data[0].details, { marker: auditMarker, source: 'client' });
   const sensitiveAudit = await request(`/admin/audit-logs?q=${auditMarker}&category=sensitive`);
   assert.equal(sensitiveAudit.pagination.total, 1);
   assert.equal(sensitiveAudit.data[0].action, 'update_audit_probe');
@@ -320,7 +321,7 @@ try {
   assert.equal(pgRestoredAsset.status, 'Đang sử dụng');
   assert.equal(pgRestoredAsset.assignedTo, 'PG staff'); completed++;
   await request('/collections/payroll', 'POST', { record: { key: 'pg-payroll-post', employeeCode: 'PG-PAY-1', employeeName: 'PG employee', month: '2031-08', status: 'Chưa chi trả', baseSalary: 1000, allowance: 100, bonus: 0, insuranceDeduction: 100, taxDeduction: 50, netSalary: 950 } }, 201);
-  const pgPayroll = { period: '08/2031', employerInsurance: 200 };
+  const pgPayroll = { period: '08/2031', employerInsurance: 200, costAccount: '6422', insuranceBreakdown: { employerSocial: 100, employerHealth: 50, employerUnemployment: 50, employeeSocial: 50, employeeHealth: 25, employeeUnemployment: 25 } };
   const pgPayrollPreview = await request('/finance/payroll/ledger-preview', 'POST', pgPayroll);
   const pgPayrollRace = await Promise.all([1, 2].map(async () => {
     const response = await fetch(`${base}/finance/payroll/ledger-post`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}`, 'X-Security-Pin': securityPin }, body: JSON.stringify({ ...pgPayroll, fingerprint: pgPayrollPreview.fingerprint }) });
@@ -328,10 +329,10 @@ try {
   }));
   assert.deepEqual(pgPayrollRace.sort((a, b) => a - b), [201, 409]);
   const pgPayrollEntries = (await request('/collections/finance_general_ledger')).data.filter((item) => item.sourceReference === 'payroll:08/2031');
-  assert.equal(pgPayrollEntries.length, 4);
+  assert.equal(pgPayrollEntries.length, 8);
   await request(`/collections/finance_general_ledger/${encodeURIComponent(pgPayrollEntries[0].key)}`, 'DELETE', undefined, 409); completed++;
   const payrollBank = (await request('/finance/bank-accounts', 'POST', {
-    bankName: 'PG payroll bank', accountNumber: `PG-PAY-${randomUUID()}`, accountHolder: 'PG', balance: 5000, status: 'Đang hoạt động',
+    bankName: 'PG payroll bank', accountNumber: `PGPAY${randomUUID().replaceAll('-', '').slice(0, 16)}`, accountHolder: 'PG', balance: 5000, status: 'Đang hoạt động',
   }, 201)).account;
   await request('/collections/payroll/pg-payroll-post', 'PATCH', { patch: { status: 'Đã chi trả' } }, 409);
   const payrollPayouts = await Promise.all([1, 2].map(async () => {
@@ -568,7 +569,7 @@ try {
   const pgCandidateEmail = `${randomUUID()}@example.test`;
   const pgCandidate = (await request('/collections/hr_recruitment_candidates', 'POST', { record: {
     key: pgCandidateKey, jobKey: pgRecruitmentJobKey, name: 'PostgreSQL Candidate', email: pgCandidateEmail, appliedAt: new Date().toISOString().slice(0, 10), status: 'applied',
-    region: 'Miền Bắc', country: 'Việt Nam', province: 'Hà Nội', ward: 'Phường Dịch Vọng', personalAccount: 'https://example.test/pg-candidate', source: 'Website tuyển dụng', talentPool: true,
+    region: 'Miền Bắc', country: 'Việt Nam', province: 'Hà Nội', ward: 'Phường Dịch Vọng', personalAccount: 'https://example.test/pg-candidate', source: 'Website tuyển dụng', talentPool: true, dataConsent: true, talentPoolConsent: true,
   } }, 201)).record;
   assert.deepEqual([pgCandidate.region, pgCandidate.country, pgCandidate.province, pgCandidate.ward, pgCandidate.personalAccount, pgCandidate.source], ['Miền Bắc', 'Việt Nam', 'Hà Nội', 'Phường Dịch Vọng', 'https://example.test/pg-candidate', 'Website tuyển dụng']);
   assert.equal(pgCandidate.talentPool, true);
@@ -578,7 +579,7 @@ try {
   const publicCv = Buffer.from('%PDF-1.4\nPostgreSQL public recruitment CV\n%%EOF\n');
   const publicApplicationResponse = await fetch(`${base}/public/recruitment/jobs/${encodeURIComponent(pgRecruitmentJobKey)}/applications`, {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({
-      name: 'PostgreSQL Public Applicant', email: `${randomUUID()}@example.test`, phone: '0900000000',
+      name: 'PostgreSQL Public Applicant', email: `${randomUUID()}@example.test`, phone: '0900000000', dataConsent: true,
       cv: { name: 'pg-public-cv.pdf', contentBase64: publicCv.toString('base64') },
     }),
   });
@@ -605,7 +606,7 @@ try {
   assert.equal(pgCandidateSecondDeletion.deleted, true);
   assert.equal((await request('/collections/hr_recruitment_candidates')).data.some(item => item.key === pgCandidateKey), false); completed++;
   async function bank(balance, bankName = 'PG bank') {
-    return (await request('/finance/bank-accounts', 'POST', { bankName, accountNumber: randomUUID(), accountHolder: 'PG', balance, status: 'Đang hoạt động' }, 201)).account;
+    return (await request('/finance/bank-accounts', 'POST', { bankName, accountNumber: `PGBANK${randomUUID().replaceAll('-', '').slice(0, 16)}`, accountHolder: 'PG', balance, status: 'Đang hoạt động' }, 201)).account;
   }
   const source = await bank(100000);
   const destination = await bank(0);
@@ -633,7 +634,7 @@ try {
   token = requesterLogin.access_token || requesterLogin.token;
   const payment = (await request('/finance/payments', 'POST', {
     beneficiary: 'PG supplier payment', bankAccountInfo: 'PG account reference', category: 'PostgreSQL payment workflow',
-    amount: 125000, paymentMethod: 'Chuyển khoản VCB', debitAccount: 'TK 642',
+    amount: 125000, paymentMethod: 'Chuyển khoản VCB', debitAccount: 'TK 6428',
   }, 201)).payment;
   token = paymentAdminToken;
   const paymentApprovals = await Promise.all([1, 2].map(() => fetch(`${base}/finance/payments/${payment.key}/approve`, {
@@ -704,8 +705,9 @@ try {
   await request('/collections/hr_rewards/pg-reward', 'PATCH', { patch: { status: 'Đã ký quyết định' } });
   const awarded = await request('/collections/hr_rewards/pg-reward', 'PATCH', { patch: { status: 'Đã trao giải' } });
   assert.equal(awarded.record.awardedById, login.user.id); completed++;
-  assert.equal((await request('/admin/backups')).capabilities.database, false); completed++;
-  await request('/admin/backups', 'POST', { name: 'Unavailable PG dump', type: 'Database' }, 422);
+  assert.equal((await request('/admin/backups')).capabilities.database, true); completed++;
+  const pgDbBackup = (await request('/admin/backups', 'POST', { name: 'PG database dump', type: 'Database' }, 201)).backup;
+  assert.equal(pgDbBackup.restorable, true);
   const company = (await request('/system/company-profile')).profile;
   const companySaved = (await request('/system/company-profile', 'PUT', { ...company, companyName: 'PG company', fullName: 'Pháp nhân PostgreSQL', taxCode: '0012345672' })).profile;
   assert.equal(companySaved.revision, 2);
@@ -733,7 +735,7 @@ try {
   await request('/collections/asset_disposals/pg-disposal', 'PATCH', { patch: { status: 'Đang thực hiện xử lý' } });
   const completedDisposal = (await request('/collections/asset_disposals/pg-disposal', 'PATCH', { patch: {
     status: 'Đã thanh lý & Hoàn tất sổ sách', actualDisposalPrice: 800, disposalCost: 100,
-    disposalDate: '2026-10-27', buyerName: 'PG buyer', buyerPhone: '', securityDataWipeCertified: false, dataWipeOfficer: '',
+    disposalDate: '2026-10-27', buyerName: 'PG buyer', buyerPhone: '', invoiceNo: 'HD-PG-TL-01', vatRate: 10, securityDataWipeCertified: false, dataWipeOfficer: '',
   } })).record;
   assert.equal(completedDisposal.netGainLoss, 200);
   assert.equal((await request('/collections/asset_items/pg-disposal-asset')).record.status, 'Đã thanh lý'); completed++;
@@ -1030,6 +1032,23 @@ try {
   assert.equal((await request('/admin/sessions')).data.find(item => item.key === JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString('utf8')).sid).mfaVerified, true);
   await request('/auth/2fa/disable', 'POST', { code: totpCode(totpSetup.secret) });
   completed += 5;
+  const pgBackupCaps = await request('/admin/backups');
+  assert.equal(pgBackupCaps.capabilities.engine, 'PostgreSQL');
+  assert.equal(pgBackupCaps.capabilities.database, true);
+  assert.equal(pgBackupCaps.capabilities.fullSystem, true);
+  assert.equal(pgBackupCaps.capabilities.restore, true);
+  await request('/collections/hr_training_courses', 'POST', { record: { key: 'pg-backup-before', courseCode: 'PG-BK-1', courseName: 'Before PG Backup' } }, 201);
+  const pgBackup = (await request('/admin/backups', 'POST', { name: 'PG full backup', type: 'Full System' }, 201)).backup;
+  assert.equal(pgBackup.restorable, true);
+  await request('/collections/hr_training_courses/pg-backup-before', 'DELETE');
+  await request('/collections/hr_training_courses', 'POST', { record: { key: 'pg-backup-after', courseCode: 'PG-BK-2', courseName: 'After PG Backup' } }, 201);
+  const pgRestored = await request(`/admin/backups/${pgBackup.key}/restore`, 'POST', { confirmation: pgBackup.code });
+  assert.equal(pgRestored.restore.backup, pgBackup.code);
+  assert.equal(pgRestored.integrity.summary.errors, 0, JSON.stringify(pgRestored.integrity.checks.filter(item => item.status === 'error')));
+  const pgCoursesAfterRestore = (await request('/collections/hr_training_courses')).data.map(item => item.key);
+  assert.ok(pgCoursesAfterRestore.includes('pg-backup-before'));
+  assert.ok(!pgCoursesAfterRestore.includes('pg-backup-after'));
+  completed += 4;
   const sessions = await request('/admin/sessions');
   const current = sessions.data.find(item => item.current);
   assert.ok(current);

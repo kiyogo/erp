@@ -41,7 +41,7 @@ import { AppLauncher } from './components/navigation/AppLauncher';
 import { getEmployeeOnboardingStorage, isEmployeeOnboardingComplete } from './modules/employee/onboardingStorage';
 import { EmployeeProfileWizard } from './modules/employee/EmployeeProfileWizard';
 import { EkycService } from './modules/ekyc/services/ekycService';
-import { adminUsageApi } from './api/endpoints';
+import { adminUsageApi, employeesApi } from './api/endpoints';
 import { applicationCategoryForPath } from './modules/admin/usageRules';
 import PublicRecruitmentPage from './modules/hr/PublicRecruitmentPage';
 
@@ -160,8 +160,20 @@ const AppLayout: React.FC = () => {
       setOnboardingDone(true);
       return;
     }
-    const check = isEmployeeOnboardingComplete(onboardingStorage, user);
-    setOnboardingDone(check);
+    let cancelled = false;
+    const localCheck = isEmployeeOnboardingComplete(onboardingStorage, user);
+    setOnboardingDone(localCheck);
+    employeesApi.getMyProfile()
+      .then((res: any) => {
+        if (cancelled) return;
+        const empData = res?.data?.employee || res?.data?.data || res?.data || res;
+        if (empData && typeof empData === 'object') {
+          const serverCheck = isEmployeeOnboardingComplete(onboardingStorage, user, empData);
+          setOnboardingDone(serverCheck);
+        }
+      })
+      .catch(() => {});
+    return () => { cancelled = true; };
   }, [user, isAdmin, onboardingStorage, location.pathname]);
 
   const delegatedPermissions = isAdmin ? null : user?.delegatedPermissions;

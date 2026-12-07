@@ -149,10 +149,8 @@ export const EmployeeProfileModule: React.FC<{ initialStep?: number }> = ({ init
         const normalized = normalizeProfile(empData, user);
         setProfile(normalized);
 
-        // Check if onboarding is already complete from server data or local storage
-        if (isEmployeeOnboardingComplete(onboardingStorage, user, empData)) {
-          setWizardDone(true);
-        }
+        // Always sync onboarding state from server (allows admin reset to re-open wizard)
+        setWizardDone(isEmployeeOnboardingComplete(onboardingStorage, user, empData));
       } catch (error: any) {
         message.error(error?.response?.data?.message || 'Không thể tải hồ sơ nhân sự.');
       }

@@ -166,19 +166,264 @@ export function prepare(sql) {
   };
 }
 
+const quoteIdent = (name) => `"${String(name).replace(/"/g, '""')}"`;
+
+function sortTablesByForeignKeys(tableNames, edges) {
+  const allowed = new Set(tableNames);
+  const deps = new Map(tableNames.map((name) => [name, new Set()]));
+  const dependents = new Map(tableNames.map((name) => [name, new Set()]));
+  for (const { child, parent } of edges) {
+    if (!allowed.has(child) || !allowed.has(parent) || child === parent) continue;
+    deps.get(child).add(parent);
+    dependents.get(parent).add(child);
+  }
+  const ready = tableNames.filter((name) => deps.get(name).size === 0).sort();
+  const ordered = [];
+  while (ready.length) {
+    const current = ready.shift();
+    ordered.push(current);
+    for (const child of [...dependents.get(current)].sort()) {
+      deps.get(child).delete(current);
+      if (deps.get(child).size === 0) ready.push(child);
+    }
+    ready.sort();
+  }
+  for (const name of tableNames) if (!ordered.includes(name)) ordered.push(name);
+  return ordered;
+}
+
+function orderSelfReferencingRows(rows, selfEdges) {
+  if (!selfEdges.length || rows.length <= 1) return rows;
+  const edge = selfEdges[0];
+  const byKey = new Map();
+  for (const row of rows) {
+    const key = row[edge.parentColumn];
+    if (key !== null && key !== undefined) byKey.set(String(key), row);
+  }
+  const placed = new Set();
+  const ordered = [];
+  const visit = (row, trail = new Set()) => {
+    const id = row[edge.parentColumn];
+    const idKey = id === null || id === undefined ? null : String(id);
+    if (idKey !== null && placed.has(idKey)) return;
+    const parentVal = row[edge.childColumn];
+    const parentKey = parentVal === null || parentVal === undefined ? null : String(parentVal);
+    if (parentKey !== null && parentKey !== idKey && byKey.has(parentKey) && !placed.has(parentKey) && !trail.has(parentKey)) {
+      if (idKey !== null) trail.add(idKey);
+      visit(byKey.get(parentKey), trail);
+    }
+    if (idKey !== null) placed.add(idKey);
+    ordered.push(row);
+  };
+  for (const row of rows) visit(row);
+  return ordered;
+}
+
 export async function backupTo(destination) {
-  if (isPg) throw new Error('Native database backup is currently supported for SQLite only.');
+  if (isPg) {
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY');
+      const tableResult = await client.query(
+        "SELECT table_name FROM information_schema.tables WHERE table_schema = current_schema() AND table_type = 'BASE TABLE' ORDER BY table_name"
+      );
+      const tables = {};
+      for (const { table_name: tableName } of tableResult.rows) {
+        const colResult = await client.query(
+          'SELECT column_name FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = $1 ORDER BY ordinal_position',
+          [tableName]
+        );
+        const columns = colResult.rows.map((row) => row.column_name);
+        const dataResult = await client.query(`SELECT ${columns.map(quoteIdent).join(', ')} FROM ${quoteIdent(tableName)}`);
+        tables[tableName] = { columns, rows: dataResult.rows };
+      }
+      await client.query('COMMIT');
+      const snapshot = {
+        format: 'KIYOVN_PG_SNAPSHOT_V1',
+        version: 1,
+        exportedAt: new Date().toISOString(),
+        tables,
+      };
+      await fs.promises.writeFile(destination, JSON.stringify(snapshot), { encoding: 'utf8', mode: 0o600 });
+      return;
+    } catch (error) {
+      try { await client.query('ROLLBACK'); } catch { /* ignore rollback errors */ }
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
   return withSqliteConnection(() => backup(sqliteDb, destination));
 }
 
 /**
- * Thay toàn bộ dữ liệu bằng một bản chụp SQLite đã được kiểm tra, trong một giao dịch duy nhất (SQLite).
+ * Thay toàn bộ dữ liệu bằng một bản chụp đã được kiểm tra, trong một giao dịch duy nhất (hỗ trợ cả SQLite và PostgreSQL).
  * Mọi truy vấn khác phải chờ nên không ai thấy trạng thái nửa chừng. Bảng trong keepTables giữ nguyên (nhật ký kiểm toán),
  * các dòng trong keepRows được lấy ra trước và ghi lại sau nếu chủ sở hữu còn tồn tại (giữ phiên của người đang khôi phục).
  * beforeCommit chạy khi dữ liệu mới đã vào nhưng chưa chốt; ném lỗi ở đó thì mọi thứ được hoàn lại.
  */
 export async function restoreFromSnapshot(snapshotPath, { keepTables = [], keepRows = [], beforeCommit } = {}) {
-  if (isPg) throw new Error('Khôi phục cơ sở dữ liệu hiện chỉ hỗ trợ SQLite.');
+  if (isPg) {
+    const raw = await fs.promises.readFile(snapshotPath, 'utf8');
+    let snapshot;
+    try {
+      snapshot = JSON.parse(raw);
+    } catch {
+      throw new Error('Tệp bản chụp PostgreSQL không hợp lệ.');
+    }
+    if (!snapshot || snapshot.format !== 'KIYOVN_PG_SNAPSHOT_V1' || !snapshot.tables || typeof snapshot.tables !== 'object') {
+      throw new Error('Định dạng bản chụp PostgreSQL không hợp lệ.');
+    }
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      const liveTableRes = await client.query(
+        "SELECT table_name FROM information_schema.tables WHERE table_schema = current_schema() AND table_type = 'BASE TABLE' ORDER BY table_name"
+      );
+      const liveTables = liveTableRes.rows.map((row) => row.table_name);
+      const liveTableSet = new Set(liveTables);
+      const snapshotTableNames = Object.keys(snapshot.tables);
+      const unknown = snapshotTableNames.filter((name) => !liveTableSet.has(name));
+      if (unknown.length) throw new Error(`Bản sao lưu có bảng mà phiên bản hiện tại không có: ${unknown.join(', ')}.`);
+
+      const colRes = await client.query(
+        'SELECT table_name, column_name FROM information_schema.columns WHERE table_schema = current_schema() ORDER BY table_name, ordinal_position'
+      );
+      const liveColumnsByTable = new Map();
+      for (const row of colRes.rows) {
+        if (!liveColumnsByTable.has(row.table_name)) liveColumnsByTable.set(row.table_name, []);
+        liveColumnsByTable.get(row.table_name).push(row.column_name);
+      }
+
+      const fkRes = await client.query(`
+        SELECT
+          child_tbl.relname AS child_table,
+          child_col.attname AS child_column,
+          parent_tbl.relname AS parent_table,
+          parent_col.attname AS parent_column
+        FROM pg_constraint con
+        JOIN pg_class child_tbl ON child_tbl.oid = con.conrelid
+        JOIN pg_namespace child_ns ON child_ns.oid = child_tbl.relnamespace
+        JOIN pg_class parent_tbl ON parent_tbl.oid = con.confrelid
+        JOIN LATERAL unnest(con.conkey, con.confkey) AS cols(child_attnum, parent_attnum) ON true
+        JOIN pg_attribute child_col ON child_col.attrelid = con.conrelid AND child_col.attnum = cols.child_attnum
+        JOIN pg_attribute parent_col ON parent_col.attrelid = con.confrelid AND parent_col.attnum = cols.parent_attnum
+        WHERE con.contype = 'f' AND child_ns.nspname = current_schema()
+      `);
+      const edges = fkRes.rows.map((row) => ({ child: row.child_table, parent: row.parent_table }));
+      const selfEdgesByTable = new Map();
+      for (const row of fkRes.rows) {
+        if (row.child_table !== row.parent_table) continue;
+        if (!selfEdgesByTable.has(row.child_table)) selfEdgesByTable.set(row.child_table, []);
+        selfEdgesByTable.get(row.child_table).push({ childColumn: row.child_column, parentColumn: row.parent_column });
+      }
+
+      const restoring = sortTablesByForeignKeys(
+        liveTables.filter((name) => !keepTables.includes(name)),
+        edges
+      );
+
+      const preserved = [];
+      for (const spec of keepRows) {
+        const whereSql = convertSql(spec.where);
+        const rowsRes = await client.query(`SELECT * FROM ${quoteIdent(spec.table)} WHERE ${whereSql}`, spec.params || []);
+        preserved.push({ spec, rows: rowsRes.rows });
+      }
+
+      let savedAuditActors = [];
+      if (keepTables.includes('audit_events') && liveTableSet.has('audit_events')) {
+        const auditRes = await client.query('SELECT id, actor_id, details_json FROM "audit_events" WHERE actor_id IS NOT NULL');
+        savedAuditActors = auditRes.rows;
+        if (savedAuditActors.length) {
+          await client.query('UPDATE "audit_events" SET actor_id = NULL WHERE actor_id IS NOT NULL');
+        }
+      }
+
+      for (const table of [...restoring].reverse()) {
+        await client.query(`DELETE FROM ${quoteIdent(table)}`);
+      }
+
+      const restored = {};
+      for (const table of restoring) {
+        const entry = snapshot.tables[table];
+        if (!entry || !Array.isArray(entry.rows) || entry.rows.length === 0) {
+          restored[table] = 0;
+          continue;
+        }
+        const snapshotCols = new Set(Array.isArray(entry.columns) ? entry.columns : Object.keys(entry.rows[0] || {}));
+        const common = (liveColumnsByTable.get(table) || []).filter((name) => snapshotCols.has(name));
+        if (!common.length) {
+          restored[table] = 0;
+          continue;
+        }
+        const rowsToInsert = orderSelfReferencingRows(entry.rows, selfEdgesByTable.get(table) || []);
+        const maxRowsPerBatch = Math.max(1, Math.min(200, Math.floor(60000 / common.length)));
+        const colList = common.map(quoteIdent).join(', ');
+        let inserted = 0;
+        for (let offset = 0; offset < rowsToInsert.length; offset += maxRowsPerBatch) {
+          const batch = rowsToInsert.slice(offset, offset + maxRowsPerBatch);
+          const params = [];
+          const placeholders = batch.map((row) => {
+            const slots = common.map((col) => {
+              params.push(row[col] === undefined ? null : row[col]);
+              return `$${params.length}`;
+            });
+            return `(${slots.join(', ')})`;
+          });
+          const res = await client.query(`INSERT INTO ${quoteIdent(table)} (${colList}) VALUES ${placeholders.join(', ')}`, params);
+          inserted += Number(res.rowCount || 0);
+        }
+        restored[table] = inserted;
+      }
+
+      for (const { spec, rows } of preserved) {
+        for (const row of rows) {
+          if (spec.requires) {
+            const existsRes = await client.query(
+              `SELECT 1 FROM ${quoteIdent(spec.requires.table)} WHERE ${quoteIdent(spec.requires.column)} = $1`,
+              [row[spec.requires.ownerColumn]]
+            );
+            if (!existsRes.rows.length) continue;
+          }
+          const names = Object.keys(row);
+          const placeholders = names.map((_, idx) => `$${idx + 1}`).join(', ');
+          await client.query(
+            `INSERT INTO ${quoteIdent(spec.table)} (${names.map(quoteIdent).join(', ')}) VALUES (${placeholders}) ON CONFLICT DO NOTHING`,
+            names.map((name) => row[name])
+          );
+        }
+      }
+
+      if (savedAuditActors.length) {
+        const survivingUsersRes = await client.query('SELECT id FROM "users"');
+        const survivingUsers = new Set(survivingUsersRes.rows.map((row) => row.id));
+        for (const item of savedAuditActors) {
+          if (survivingUsers.has(item.actor_id)) {
+            await client.query('UPDATE "audit_events" SET actor_id = $1 WHERE id = $2', [item.actor_id, item.id]);
+          } else {
+            let parsedDetails = {};
+            try {
+              parsedDetails = item.details_json ? JSON.parse(item.details_json) : {};
+              if (!parsedDetails || typeof parsedDetails !== 'object' || Array.isArray(parsedDetails)) parsedDetails = {};
+            } catch {
+              parsedDetails = {};
+            }
+            parsedDetails.actorId = item.actor_id;
+            await client.query('UPDATE "audit_events" SET details_json = $1 WHERE id = $2', [JSON.stringify(parsedDetails), item.id]);
+          }
+        }
+      }
+
+      if (beforeCommit) await beforeCommit(restored);
+      await client.query('COMMIT');
+      return restored;
+    } catch (error) {
+      try { await client.query('ROLLBACK'); } catch { /* ignore rollback errors */ }
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
   const quote = (name) => '"' + String(name).replace(/"/g, '""') + '"';
   return withSqliteConnection(async () => {
     // Tắt kiểm tra khóa ngoại trong lúc thay dữ liệu để xóa không kéo theo cascade vào bảng đã nạp; kiểm tra lại trước khi chốt.

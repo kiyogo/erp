@@ -115,7 +115,7 @@ async function readZipDirectory(filePath) {
   } finally { await handle.close(); }
 }
 
-const safeEntryName = (name) => name === 'manifest.json' || name === 'database/kiyovn.sqlite'
+const safeEntryName = (name) => name === 'manifest.json' || name === 'database/kiyovn.sqlite' || name === 'database/kiyovn-pg.json'
   || (name.startsWith('files/') && name.length > 6 && !name.includes('\\') && !name.includes('\0') && !name.startsWith('/')
     && name.split('/').every((part) => part && part !== '.' && part !== '..'));
 
@@ -140,13 +140,17 @@ export function createBackupManager({ db, filesDir, dataDir }) {
   };
   const metadataPath = key => path.join(directory, `${validKey(key)}.json`);
   const archivePath = key => path.join(directory, `${validKey(key)}.zip`);
-  const capabilities = () => ({
-    database: !db.pool && typeof db.backupTo === 'function',
-    fullSystem: !db.pool && typeof db.backupTo === 'function', storageBlob: true,
-    restore: !db.pool && typeof db.restoreFromSnapshot === 'function', autoDaily: false, encryptionKeysIncluded: false,
-    engine: db.pool ? 'PostgreSQL' : 'SQLite', maxArchiveBytes: MAX_ARCHIVE_BYTES - 1, maxEntries: MAX_ENTRIES,
-    reason: db.pool ? 'Chưa có cơ chế xuất PostgreSQL được cấu hình. Có thể sao lưu kho tệp riêng.' : '',
-  });
+  const capabilities = () => {
+    const hasDbBackup = typeof db.backupTo === 'function';
+    const hasDbRestore = typeof db.restoreFromSnapshot === 'function';
+    return {
+      database: hasDbBackup,
+      fullSystem: hasDbBackup, storageBlob: true,
+      restore: hasDbRestore, autoDaily: false, encryptionKeysIncluded: false,
+      engine: db.pool ? 'PostgreSQL' : 'SQLite', maxArchiveBytes: MAX_ARCHIVE_BYTES - 1, maxEntries: MAX_ENTRIES,
+      reason: !hasDbBackup && db.pool ? 'Chưa có cơ chế xuất PostgreSQL được cấu hình. Có thể sao lưu kho tệp riêng.' : '',
+    };
+  };
   const saveMetadata = async backup => {
     const temporary = path.join(directory, `${backup.key}-${randomUUID()}.tmp`);
     try {
@@ -196,10 +200,12 @@ export function createBackupManager({ db, filesDir, dataDir }) {
     try {
       const createdAt = new Date().toISOString();
       const entries = [];
+      const dbArchiveEntry = db.pool ? 'database/kiyovn-pg.json' : 'database/kiyovn.sqlite';
+      const dbTempName = db.pool ? 'kiyovn-pg.json' : 'kiyovn.sqlite';
       if (type !== 'Storage Blob') {
-        const snapshot = path.join(work, 'kiyovn.sqlite');
+        const snapshot = path.join(work, dbTempName);
         await db.backupTo(snapshot);
-        entries.push({ name: 'database/kiyovn.sqlite', filePath: snapshot, ...await fingerprint(snapshot) });
+        entries.push({ name: dbArchiveEntry, filePath: snapshot, ...await fingerprint(snapshot) });
       }
       if (type !== 'Database') {
         const root = await realpath(filesDirectory);
@@ -223,10 +229,12 @@ export function createBackupManager({ db, filesDir, dataDir }) {
       }
       const manifest = {
         format: 'KIYOVN_BACKUP_V1', key, name, type, createdAt, createdBy: actor.id, creator: actor.name,
-        databaseEngine: type === 'Storage Blob' ? null : 'SQLite', compression: 'ZIP store (không nén)',
+        databaseEngine: type === 'Storage Blob' ? null : (db.pool ? 'PostgreSQL' : 'SQLite'), compression: 'ZIP store (không nén)',
         encryptionKeysIncluded: false,
         restoreRequirements: 'Bảo quản riêng khóa mã hóa cấu hình và dữ liệu gốc: bản sao lưu không chứa khóa mã hóa, nên chỉ khôi phục được trên máy chủ dùng cùng khóa.',
-        consistency: 'SQLite dùng API snapshot. Từng tệp được kiểm tra băm khi đọc và sao chép; không có giao dịch chung giữa CSDL và kho tệp.',
+        consistency: db.pool
+          ? 'PostgreSQL dùng giao dịch REPEATABLE READ READ ONLY. Từng tệp được kiểm tra băm khi đọc và sao chép; không có giao dịch chung giữa CSDL và kho tệp.'
+          : 'SQLite dùng API snapshot. Từng tệp được kiểm tra băm khi đọc và sao chép; không có giao dịch chung giữa CSDL và kho tệp.',
         files: entries.map(({ name, size, checksumSha256 }) => ({ name, sizeBytes: size, checksumSha256 })),
       };
       const content = Buffer.from(JSON.stringify(manifest, null, 2));
@@ -305,24 +313,41 @@ export function createBackupManager({ db, filesDir, dataDir }) {
       if (manifest.format !== 'KIYOVN_BACKUP_V1' || manifest.key !== key || !Array.isArray(manifest.files)) throw fail(422, 'Bảng kê của bản sao lưu không hợp lệ.');
       const listed = new Set(manifest.files.map((file) => file.name));
       for (const name of byName.keys()) if (name !== 'manifest.json' && !listed.has(name)) throw fail(422, `Bản sao lưu chứa tệp ngoài bảng kê: ${name}.`);
-      if (includesDatabase && !listed.has('database/kiyovn.sqlite')) throw fail(422, 'Bản sao lưu không chứa cơ sở dữ liệu.');
+      const expectedDbEntry = db.pool ? 'database/kiyovn-pg.json' : 'database/kiyovn.sqlite';
+      const otherDbEntry = db.pool ? 'database/kiyovn.sqlite' : 'database/kiyovn-pg.json';
+      if (includesDatabase && !listed.has(expectedDbEntry)) {
+        if (listed.has(otherDbEntry)) {
+          throw fail(422, `Bản sao lưu được tạo cho ${db.pool ? 'SQLite' : 'PostgreSQL'}, không khớp với cơ sở dữ liệu ${db.pool ? 'PostgreSQL' : 'SQLite'} hiện tại.`);
+        }
+        throw fail(422, 'Bản sao lưu không chứa cơ sở dữ liệu.');
+      }
+      const stagedDbPath = path.join(stage, db.pool ? 'kiyovn-pg.json' : 'kiyovn.sqlite');
       let restoredFiles = 0;
       for (const file of manifest.files) {
         const entry = byName.get(file.name);
         if (!entry || entry.size !== file.sizeBytes) throw fail(422, `Tệp ${file.name} thiếu hoặc sai kích thước so với bảng kê.`);
         if (file.name.startsWith('files/') && !includesFiles) continue;
-        if (file.name === 'database/kiyovn.sqlite' && !includesDatabase) continue;
-        const destination = file.name === 'database/kiyovn.sqlite' ? path.join(stage, 'kiyovn.sqlite') : path.join(stagedFiles, file.name.slice('files/'.length));
+        if ((file.name === 'database/kiyovn.sqlite' || file.name === 'database/kiyovn-pg.json') && !includesDatabase) continue;
+        const destination = file.name === expectedDbEntry ? stagedDbPath : path.join(stagedFiles, file.name.slice('files/'.length));
         if (await extractEntry(archivePath(key), entry, destination) !== file.checksumSha256) throw fail(422, `Tệp ${file.name} không khớp mã băm trong bảng kê.`);
         if (file.name.startsWith('files/')) restoredFiles++;
       }
       if (includesFiles) await mkdir(stagedFiles, { recursive: true });
       if (includesDatabase) {
-        const probe = new DatabaseSync(path.join(stage, 'kiyovn.sqlite'), { readOnly: true });
-        try {
-          const verdict = probe.prepare('PRAGMA integrity_check').all().map((row) => Object.values(row)[0]);
-          if (verdict.length !== 1 || verdict[0] !== 'ok') throw fail(422, `Cơ sở dữ liệu trong bản sao lưu bị hỏng: ${verdict.slice(0, 3).join('; ')}.`);
-        } finally { probe.close(); }
+        if (db.pool) {
+          let parsed;
+          try { parsed = JSON.parse(await readFile(stagedDbPath, 'utf8')); }
+          catch { throw fail(422, 'Bản chụp cơ sở dữ liệu PostgreSQL trong bản sao lưu bị hỏng.'); }
+          if (!parsed || parsed.format !== 'KIYOVN_PG_SNAPSHOT_V1' || !parsed.tables || typeof parsed.tables !== 'object') {
+            throw fail(422, 'Định dạng bản chụp cơ sở dữ liệu PostgreSQL không hợp lệ.');
+          }
+        } else {
+          const probe = new DatabaseSync(stagedDbPath, { readOnly: true });
+          try {
+            const verdict = probe.prepare('PRAGMA integrity_check').all().map((row) => Object.values(row)[0]);
+            if (verdict.length !== 1 || verdict[0] !== 'ok') throw fail(422, `Cơ sở dữ liệu trong bản sao lưu bị hỏng: ${verdict.slice(0, 3).join('; ')}.`);
+          } finally { probe.close(); }
+        }
       }
       // 2. Bản sao lưu an toàn trước khi thay đổi bất cứ thứ gì.
       const safety = await create({ name: `Trước khi khôi phục ${backup.code}`, type: includesDatabase ? 'Full System' : 'Storage Blob' }, actor);
@@ -336,7 +361,7 @@ export function createBackupManager({ db, filesDir, dataDir }) {
           await rename(filesDirectory, previousFiles);
           try { await rename(stagedFiles, filesDirectory); } catch (error) { await rename(previousFiles, filesDirectory); previousFiles = ''; throw error; }
         };
-        if (includesDatabase) restoredTables = await db.restoreFromSnapshot(path.join(stage, 'kiyovn.sqlite'), { keepTables, keepRows, beforeCommit: swapFiles });
+        if (includesDatabase) restoredTables = await db.restoreFromSnapshot(stagedDbPath, { keepTables, keepRows, beforeCommit: swapFiles });
         else await swapFiles();
       } catch (error) {
         if (previousFiles) { await rm(filesDirectory, { recursive: true, force: true }); await rename(previousFiles, filesDirectory); previousFiles = ''; }
