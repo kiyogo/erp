@@ -1198,30 +1198,36 @@ export const BankAccountsModule: React.FC = () => {
                 )}
               </div>
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                <Button
-                  icon={<SyncOutlined />}
-                  loading={syncingApiStatement}
-                  onClick={async () => {
-                    if (!targetStatementAccount) return;
-                    setSyncingApiStatement(true);
-                    try {
-                      const meta = parseBankAccountMeta(targetStatementAccount.notes);
-                      const provider = meta.provider === 'pay2s' ? 'pay2s' : 'sepay';
-                      const { data: syncRes } = provider === 'pay2s'
-                        ? await taxHubApi.syncPay2SBank({})
-                        : await taxHubApi.syncSePayBank({});
-                      message.success(`Đã đồng bộ ${provider === 'pay2s' ? 'Pay2S' : 'SePay'}: tải về ${syncRes.fetched} giao dịch (mới ${syncRes.imported}, trùng ${syncRes.duplicates}).`);
-                      await loadData();
-                      await loadAccountGatewayTxs(targetStatementAccount.accountNumber);
-                    } catch (err: any) {
-                      message.error(err?.response?.data?.message || 'Chưa đồng bộ được từ API. Vui lòng kiểm tra API Key trong mục Sửa tài khoản.');
-                    } finally {
-                      setSyncingApiStatement(false);
-                    }
-                  }}
-                >
-                  Đồng bộ từ API
-                </Button>
+                {(() => {
+                  const meta = targetStatementAccount ? parseBankAccountMeta(targetStatementAccount.notes) : null;
+                  const isApiConnected = Boolean(meta && (meta.provider === 'sepay' || meta.provider === 'pay2s'));
+                  if (!isApiConnected) return null;
+                  const provider = meta!.provider === 'pay2s' ? 'pay2s' : 'sepay';
+                  return (
+                    <Button
+                      icon={<SyncOutlined />}
+                      loading={syncingApiStatement}
+                      onClick={async () => {
+                        if (!targetStatementAccount) return;
+                        setSyncingApiStatement(true);
+                        try {
+                          const { data: syncRes } = provider === 'pay2s'
+                            ? await taxHubApi.syncPay2SBank({})
+                            : await taxHubApi.syncSePayBank({ accountNumber: targetStatementAccount.accountNumber });
+                          message.success(`Đã đồng bộ ${provider === 'pay2s' ? 'Pay2S' : 'SePay'}: tải về ${syncRes.fetched} giao dịch (mới ${syncRes.imported}, trùng ${syncRes.duplicates}).`);
+                          await loadData();
+                          await loadAccountGatewayTxs(targetStatementAccount.accountNumber);
+                        } catch (err: any) {
+                          message.error(err?.response?.data?.message || 'Chưa đồng bộ được từ API. Vui lòng kiểm tra API Key trong mục Sửa tài khoản.');
+                        } finally {
+                          setSyncingApiStatement(false);
+                        }
+                      }}
+                    >
+                      Đồng bộ từ API
+                    </Button>
+                  );
+                })()}
                 <Button
                   icon={<SyncOutlined />}
                   loading={gatewayStatementLoading}

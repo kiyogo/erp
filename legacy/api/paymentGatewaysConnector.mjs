@@ -130,6 +130,8 @@ export function normalizeSePayTransactions(payload) {
         transferType = 'in';
         amount = amountIn || amount;
       }
+    } else if (amount === 0) {
+      amount = transferType === 'out' ? (amountOut || amountIn) : (amountIn || amountOut);
     }
     const normalizedType = transferType === 'out' ? 'out' : 'in';
     const providerTxId = String(item.id ?? item.transaction_id ?? item.referenceCode ?? item.reference_number ?? randomUUID());
