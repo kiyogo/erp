@@ -8,7 +8,7 @@ import {
   SearchOutlined,
   UploadOutlined,
 } from '@ant-design/icons';
-import { useLocation } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { KTable } from '../../components/KTable';
 import { filesApi, financeLoanEventsApi, financePaymentAccountsApi, systemApi, type FinanceLoanEvent, type FinanceLoanScheduleAdjustment, type FinancePaymentAccount } from '../../api/endpoints';
 import { dataService } from '../../services/dataService';
@@ -113,6 +113,7 @@ const money = (value: unknown) => `${(Number(value) || 0).toLocaleString('vi-VN'
 const loanCounterparty = (loan: EnterpriseLoanItem) => loan.counterpartyName || loan.bankName || '—';
 
 export const LoansModule: React.FC<{ defaultType?: string }> = () => {
+  const navigate = useNavigate();
   const currentPath = useLocation().pathname.replace(/^\/admin/, '');
   const routeDirection: LoanDirection | 'all' = currentPath.endsWith('/borrow') ? 'borrow' : currentPath.endsWith('/lend') ? 'lend' : 'all';
   const [data, setData] = useState<EnterpriseLoanItem[]>([]);
@@ -506,7 +507,7 @@ export const LoansModule: React.FC<{ defaultType?: string }> = () => {
 
   const columns = [
     { title: 'Số khế ước', dataIndex: 'contractCode', key: 'contractCode', width: 160, render: (value: string) => <strong><FileProtectOutlined /> {value}</strong> },
-    { title: routeDirection === 'lend' ? 'Đối tượng vay' : 'Đối tượng cho vay', key: 'counterparty', render: (_: unknown, loan: EnterpriseLoanItem) => loanCounterparty(loan) },
+    { title: routeDirection === 'all' ? 'Đối tác' : routeDirection === 'lend' ? 'Đối tượng vay' : 'Đối tượng cho vay', key: 'counterparty', render: (_: unknown, loan: EnterpriseLoanItem) => loanCounterparty(loan) },
     { title: 'Hợp đồng tín dụng', dataIndex: 'creditContract', key: 'creditContract' },
     { title: 'Giá trị khoản vay', dataIndex: 'principalAmount', key: 'principalAmount', width: 170, render: (value: number, loan: EnterpriseLoanItem) => <span>{money(value)} {loan.currency && loan.currency !== 'VND' ? `(${loan.currency})` : ''}</span> },
     { title: 'Dư nợ gốc đã ghi nhận', key: 'outstanding', width: 190, render: (_: unknown, loan: EnterpriseLoanItem) => {
@@ -552,6 +553,11 @@ export const LoansModule: React.FC<{ defaultType?: string }> = () => {
         </div>
       </div>
 
+      <div role="group" aria-label="Lọc loại khế ước" style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 12 }}>
+        <Button type={routeDirection === 'all' ? 'primary' : 'default'} aria-pressed={routeDirection === 'all'} onClick={() => navigate('/admin/finance/cash/loans')}>Tất cả</Button>
+        <Button type={routeDirection === 'borrow' ? 'primary' : 'default'} aria-pressed={routeDirection === 'borrow'} onClick={() => navigate('/admin/finance/cash/loans/borrow')}>Đi vay</Button>
+        <Button type={routeDirection === 'lend' ? 'primary' : 'default'} aria-pressed={routeDirection === 'lend'} onClick={() => navigate('/admin/finance/cash/loans/lend')}>Cho vay</Button>
+      </div>
       <div style={{ display: 'flex', gap: 16, marginBottom: 12, color: '#475569', fontSize: 13 }}>
         <span>Số khế ước: <strong>{visibleData.length}</strong></span>
         <span>Tổng giá trị: <strong>{money(totalPrincipal)}</strong></span>

@@ -1,7 +1,7 @@
 import { dataService } from '../../services/dataService';
 import React, { useEffect, useState } from 'react';
 import {
-  useLocation } from 'react-router-dom';
+  useLocation, useNavigate } from 'react-router-dom';
 import {
   PlusOutlined,
   SearchOutlined,
@@ -200,6 +200,7 @@ const INITIAL_INVOICES: EInvoice[] = [];
 export const EInvoiceModule: React.FC = () => {
   const { user } = useAuth();
   const location = useLocation();
+  const navigate = useNavigate();
   const currentPath = location.pathname.replace(/^\/admin/, '');
 
   const isCreate = currentPath === '/finance/e-invoice/create';
@@ -208,6 +209,7 @@ export const EInvoiceModule: React.FC = () => {
   const isLookup = currentPath === '/finance/e-invoice/lookup';
   const isReports = currentPath === '/finance/e-invoice/reports';
   const isProviders = currentPath === '/finance/e-invoice/providers';
+  const isList = !isCreate && !isDrafts && !isTemplates && !isLookup && !isReports && !isProviders;
 
   const [data, setData] = useState<EInvoice[]>(INITIAL_INVOICES);
   const [unifiedInvoices, setUnifiedInvoices] = useState<any[]>([]);
@@ -1006,6 +1008,13 @@ export const EInvoiceModule: React.FC = () => {
         </Card>
       )}
 
+      {(isList || isDrafts) && (
+        <div role="group" aria-label="Xem hóa đơn điện tử" style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 14 }}>
+          <Button type={isList ? 'primary' : 'default'} aria-pressed={isList} onClick={() => navigate('/admin/finance/e-invoice/list')}>Danh sách hóa đơn</Button>
+          <Button type={isDrafts ? 'primary' : 'default'} aria-pressed={isDrafts} onClick={() => navigate('/admin/finance/e-invoice/drafts')}>Bản nháp</Button>
+        </div>
+      )}
+
       {/* VIEW: DRAFTS (Danh sách bản nháp nội bộ và nháp đồng bộ API) */}
       {isDrafts && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
@@ -1150,7 +1159,7 @@ export const EInvoiceModule: React.FC = () => {
       )}
 
       {/* VIEW: DEFAULT (Luồng hóa đơn điện tử thống nhất: Đồng bộ API và Nháp nội bộ) */}
-      {!isCreate && !isDrafts && !isTemplates && !isLookup && !isReports && !isProviders && (
+      {isList && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
             <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>

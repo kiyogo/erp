@@ -22,7 +22,7 @@ import { vatRateProblem } from './vatRules.mjs';
 import { ASSET_CLASSES, ASSET_LIFE_GROUPS, assetClassProblem, assetLifeProblem, assetTaxWarnings, costBreakdownProblem, taxDeductibleCost } from './assetRules.mjs';
 import { contactTaxCodeProblem, dataConsentProblem, todayInVietnam, invoiceEmailsProblem, isValidPassportNumber, isValidPhone, isValidWebsite, pastDateProblem } from './contactRules.mjs';
 import { buyerTaxCodeProblem, invoiceContentIssues, isPersonalIdNumber, isValidTaxCode, vatBreakdown, vndInWords } from './invoiceRules.mjs';
-import { ADJUSTMENT_SUBTYPES, adjustmentAmountProblem, adjustmentOriginalProblem, adjustmentSide, isAdjustmentSubtype, isNonCashPayment, normalizeTradeTerms, partnerTaxCodeProblem, tradeWarnings, vatConsistencyProblem } from './tradeRules.mjs';
+import { ADJUSTMENT_SUBTYPES, adjustmentAmountProblem, adjustmentOriginalProblem, adjustmentSide, isAdjustmentSubtype, normalizeTradeTerms, partnerTaxCodeProblem, tradeWarnings, vatConsistencyProblem } from './tradeRules.mjs';
 import { accountBalance, applyAccountMap, documentLedgerLines, documentPostingProblem, inventoryCountLedgerLines, inventoryCountPostingProblem, inventoryIssueLedgerLines, inventoryIssuePostingProblem, provisionLedgerLines, provisionPostingProblem } from './ledgerPostingRules.mjs';
 import { provisionLine, provisionTotals } from './inventoryProvisionRules.mjs';
 import { calculateCosting } from './costingRules.mjs';
@@ -10659,7 +10659,6 @@ async function handleRequest(request, response) {
     if (taxType === TAX_FILING_TYPES.vat) {
       if (profile.vatMethod && profile.vatMethod !== 'deduction') throw new HttpError(409, 'Hồ sơ kế toán dùng phương pháp tính thuế GTGT trực tiếp; hệ thống mới tính được phương pháp khấu trừ.');
       const rows = await db.prepare("SELECT * FROM finance_documents WHERE document_type IN ('invoice', 'purchase') AND document_date >= ? AND document_date <= ?").all(periodStart, periodEnd);
-      const termsByDocument = await financeDocumentTerms();
       const originals = new Map((await db.prepare('SELECT id, subtype FROM finance_documents WHERE id IN (SELECT adjusts_document_id FROM finance_documents WHERE adjusts_document_id IS NOT NULL)').all()).map(row => [row.id, row.subtype]));
       const summary = vatSummary(rows.map(row => {
         const document = publicFinanceDocument(row);
@@ -10667,10 +10666,10 @@ async function handleRequest(request, response) {
         const adjustment = isAdjustmentSubtype(document.subtype)
           ? { side: adjustmentSide(document.subtype), onTaxInvoice: document.documentType === 'invoice' || originals.get(document.adjustsDocumentId) === 'Hóa đơn đầu vào' }
           : undefined;
-        return { ...document, paymentProof: isNonCashPayment(termsByDocument.get(row.id)?.terms?.paymentMethod), adjustment };
+        return { ...document, adjustment };
       }), periodStart, periodEnd);
       Object.assign(result, { vat: summary, amountPayable: summary.amountPayable });
-      if (summary.inputVatNeedingProof > 0) result.notes.push(`Có ${summary.needsProof.length} nhóm hóa đơn đầu vào từ ngưỡng thanh toán không dùng tiền mặt, thuế ${summary.inputVatNeedingProof.toLocaleString('vi-VN')} đồng chưa tính vào số khấu trừ; cộng lại nếu đã có chứng từ chuyển khoản, hoặc ghi hình thức thanh toán không dùng tiền mặt trên chứng từ.`);
+      if (summary.inputVatNeedingProof > 0) result.notes.push(`Có ${summary.needsProof.length} hóa đơn hoặc nhóm hóa đơn đầu vào cần đối chiếu, thuế ${summary.inputVatNeedingProof.toLocaleString('vi-VN')} đồng đang tạm loại khỏi số khấu trừ ước tính. Kiểm tra chứng từ thanh toán không dùng tiền mặt, điều kiện mua trả chậm, trả góp và thông tin nhà cung cấp. Hình thức thanh toán khai trên chứng từ chỉ là thông tin tham chiếu.`);
       if (summary.carriedForward > 0) result.notes.push(`Thuế đầu vào lớn hơn đầu ra ${summary.carriedForward.toLocaleString('vi-VN')} đồng: không phải nộp, số này được khấu trừ kỳ sau hoặc xét hoàn thuế. Số dư khấu trừ chuyển từ kỳ trước chưa được cộng vào.`);
     } else if (taxType === TAX_FILING_TYPES.citProvisional || taxType === TAX_FILING_TYPES.citFinalization) {
       const fiscalStart = accountingFiscalYearStartDate(profile, periodEnd) || `${periodEnd.slice(0, 4)}-01-01`;

@@ -381,7 +381,7 @@ export const GenericModulePage: React.FC = () => {
   if (p === '/finance/invoices') return <InvoicesModule />;
   if (p.startsWith('/finance/debts')) return <Navigate to="/admin/finance/overview" replace />;
   if (p === '/finance/payroll/tax') return <Navigate to="/admin/finance/payroll" replace />;
-  if (p.startsWith('/finance/payroll/timesheet/')) return <PayrollTimesheetModule />;
+  if (p === '/finance/payroll/timesheet' || p.startsWith('/finance/payroll/timesheet/')) return <PayrollTimesheetModule />;
   if (p.startsWith('/finance/payroll')) return <PayrollModule />;
   if (p.startsWith('/finance/e-invoice')) return <EInvoiceModule />;
   if (
@@ -408,7 +408,12 @@ export const GenericModulePage: React.FC = () => {
   if (p.startsWith('/finance/general')) return <GeneralLedgerModule />;
   if (p === '/finance/purchasing/reconciliation') return <Navigate to="/admin/finance/purchasing" replace />;
   if (p === '/finance/sales/debts') return <Navigate to="/admin/finance/sales" replace />;
+  if (p === '/finance/purchasing/goods') return <Navigate to={`/admin/finance/purchasing/orders${searchHash}`} replace />;
+  if (p === '/finance/purchasing/invoices') return <Navigate to={`/admin/finance/purchasing/input-invoices${searchHash}`} replace />;
   if (p.startsWith('/finance/purchasing')) return <PurchasingModule />;
+  if (p === '/finance/sales/goods') return <Navigate to={`/admin/finance/sales/orders${searchHash}`} replace />;
+  if (p === '/finance/sales/invoices') return <Navigate to={`/admin/finance/sales/output-invoices${searchHash}`} replace />;
+  if (p === '/finance/sales/output-invoices') return <InvoicesModule key="sales-output" typeFilterDefault="Đầu ra" />;
   if (p.startsWith('/finance/sales')) return <SalesModule />;
   if (p.startsWith('/finance/inventory')) return <InventoryModule />;
   if (p === '/finance') return <Navigate to="/admin/finance/overview" replace />;

@@ -5,7 +5,6 @@ import {
   SearchOutlined,
   ReloadOutlined,
   FileDoneOutlined,
-  FileTextOutlined,
   SendOutlined,
   DollarOutlined,
 } from '@ant-design/icons';
@@ -67,7 +66,6 @@ const SalesDocumentsModule: React.FC = () => {
   const isCharts = currentPath === '/finance/sales/charts';
   const isQuotes = currentPath === '/finance/sales/quotes';
   const isContracts = currentPath === '/finance/sales/contracts';
-  const isOutputInvoices = currentPath === '/finance/sales/output-invoices';
 
   const loadData = async () => {
     setLoading(true);
@@ -342,40 +340,32 @@ const SalesDocumentsModule: React.FC = () => {
             />
             <div style={{ display: 'flex', gap: 8 }}>
               <Button icon={<ReloadOutlined />} loading={loading} onClick={() => { void loadData(); void loadCustomers(); void loadPromotions(); }}>Làm mới</Button>
-              {!isOutputInvoices && (
-                <Button
-                  type="primary"
-                  icon={<PlusOutlined />}
-                  onClick={() => {
-                    form.resetFields();
-                    setSelectedCustomerId('');
-                    setSelectedPromotions([]);
-                    setPromotionPreview(null);
-                    setRequestId(crypto.randomUUID());
-                    setSubTotal(0);
-                    setLines([]);
-                    setVatRate(10);
-                    setDocumentDate(currentBusinessDate());
-                    form.setFieldsValue({ subtype: isQuotes ? 'Báo giá' : 'Đơn bán hàng', documentDate: currentBusinessDate(), vatRate: 10, promotionKeys: [] });
-                    setModalOpen(true);
-                  }}
-                  style={{ backgroundColor: '#009688', borderColor: '#009688' }}
-                >
-                  Thêm chứng từ bán
-                </Button>
-              )}
+              <Button
+                type="primary"
+                icon={<PlusOutlined />}
+                onClick={() => {
+                  form.resetFields();
+                  setSelectedCustomerId('');
+                  setSelectedPromotions([]);
+                  setPromotionPreview(null);
+                  setRequestId(crypto.randomUUID());
+                  setSubTotal(0);
+                  setLines([]);
+                  setVatRate(10);
+                  setDocumentDate(currentBusinessDate());
+                  form.setFieldsValue({ subtype: isQuotes ? 'Báo giá' : 'Đơn bán hàng', documentDate: currentBusinessDate(), vatRate: 10, promotionKeys: [] });
+                  setModalOpen(true);
+                }}
+                style={{ backgroundColor: '#009688', borderColor: '#009688' }}
+              >
+                Thêm chứng từ bán
+              </Button>
             </div>
           </div>
 
-          {isOutputInvoices ? (
-            <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 16, color: '#64748B' }}>
-              <FileTextOutlined /> Hóa đơn đầu ra được quản lý tại mục Hóa đơn để đồng bộ VAT, công nợ và dòng tiền.
-            </div>
-          ) : (
-            <div className="transparent-table-card">
-              <KTable dataSource={filteredData} columns={columns} loading={loading} pagination={{ pageSize: 8 }} locale={{ emptyText: 'Chưa có chứng từ bán hàng.' }} />
-            </div>
-          )}
+          <div className="transparent-table-card">
+            <KTable dataSource={filteredData} columns={columns} loading={loading} pagination={{ pageSize: 8 }} locale={{ emptyText: 'Chưa có chứng từ bán hàng.' }} />
+          </div>
         </div>
       )}
 

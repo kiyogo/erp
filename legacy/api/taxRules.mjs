@@ -117,14 +117,11 @@ export function vatNonCashThreshold(isoDate) {
   return [...VAT_NON_CASH_THRESHOLDS].reverse().find(item => isoDate >= item.from).amount;
 }
 
-// Thuế GTGT phương pháp khấu trừ của một kỳ từ hóa đơn đầu ra và đầu vào (chứng từ loại hóa đơn, đã loại bản đã hủy).
-// Hóa đơn đầu vào từ ngưỡng trở lên (đã gồm thuế) phải có chứng từ thanh toán không dùng tiền mặt mới được khấu trừ
-// (Luật 48/2024 Điều 14, Nghị định 181/2025 Điều 26); cùng một ngày, cùng một đối tác thì cộng gộp các hóa đơn để so với ngưỡng.
-// Chứng từ có paymentProof (hình thức thanh toán không dùng tiền mặt đã ghi) được khấu trừ luôn; phần còn lại cộng gộp theo
-// ngày và đối tác, từ ngưỡng trở lên được tách riêng, không tính vào số khấu trừ. Chưa cộng gộp chứng từ có chứng từ chuyển khoản
-// vào tổng so ngưỡng, và chưa kiểm tra chứng từ chuyển khoản có thật.
+// Ước tính thuế GTGT theo phương pháp khấu trừ. Điều 26 Nghị định 181/2025/NĐ-CP
+// (VBHN 67/2026/VBHN-NĐ-BTC): từng hóa đơn đạt ngưỡng hoặc nhiều lần mua dưới
+// ngưỡng cùng một nhà cung cấp trong ngày có tổng đạt ngưỡng phải kiểm tra chứng từ.
 export function vatSummary(documents, startDate, endDate) {
-  const inPeriod = documents.filter(doc => doc.status !== 'Đã hủy' && doc.documentDate >= startDate && doc.documentDate <= endDate);
+  const inPeriod = documents.filter(doc => !['Đã hủy', 'Hóa đơn nháp', 'Nháp'].includes(doc.status) && doc.documentDate >= startDate && doc.documentDate <= endDate);
   const output = inPeriod.filter(doc => doc.subtype === 'Đầu ra');
   const input = inPeriod.filter(doc => doc.subtype === 'Đầu vào' || doc.subtype === 'Hóa đơn đầu vào');
   const byRate = new Map();
@@ -136,30 +133,40 @@ export function vatSummary(documents, startDate, endDate) {
     byRate.set(rate, row);
   }
   const groups = new Map();
+  const needsProof = [];
   let deductibleInputVat = 0;
   for (const doc of input) {
-    if (!(Number(doc.vatAmount) > 0)) continue;
-    if (doc.paymentProof === true) {
-      deductibleInputVat += Number(doc.vatAmount) || 0;
+    const vat = Number(doc.vatAmount) || 0;
+    const total = Number(doc.amount) || 0;
+    const hasProof = doc.paymentProof === true;
+    const date = doc.documentDate;
+    if (total >= vatNonCashThreshold(date)) {
+      if (hasProof) deductibleInputVat += vat;
+      else if (vat > 0) needsProof.push({ partnerName: doc.partnerName, date, total, vat, invoices: 1 });
       continue;
     }
-    const key = `${String(doc.partnerName || '').trim().toLowerCase()}|${doc.documentDate}`;
-    const group = groups.get(key) || { total: 0, vat: 0, date: doc.documentDate, partnerName: doc.partnerName, count: 0 };
-    group.total += Number(doc.amount) || 0;
-    group.vat += Number(doc.vatAmount) || 0;
-    group.count += 1;
+    const taxCode = String(doc.taxCode || '').replace(/\s+/g, '');
+    const partnerName = String(doc.partnerName || '').trim().toLowerCase().replace(/\s+/g, ' ');
+    const supplier = taxCode ? `tax:${taxCode}` : partnerName ? `name:${partnerName}` : '';
+    if (!supplier) {
+      if (hasProof) deductibleInputVat += vat;
+      else if (vat > 0) needsProof.push({ partnerName: doc.partnerName, date, total, vat, invoices: 1 });
+      continue;
+    }
+    const key = `${supplier}|${date}`;
+    const group = groups.get(key) || { total: 0, vatWithoutProof: 0, date, partnerName: doc.partnerName, invoices: 0 };
+    group.total += total;
+    group.invoices += 1;
+    if (hasProof) deductibleInputVat += vat;
+    else group.vatWithoutProof += vat;
     groups.set(key, group);
   }
-  let inputVatNeedingProof = 0;
-  const needsProof = [];
-  for (const group of groups.values()) {
-    if (group.total >= vatNonCashThreshold(group.date)) {
-      inputVatNeedingProof += group.vat;
-      needsProof.push({ partnerName: group.partnerName, date: group.date, total: group.total, vat: group.vat, invoices: group.count });
-    } else {
-      deductibleInputVat += group.vat;
-    }
+  for (const { date, partnerName, total, vatWithoutProof, invoices } of groups.values()) {
+    if (vatWithoutProof <= 0) continue;
+    if (total >= vatNonCashThreshold(date)) needsProof.push({ partnerName, date, total, vat: vatWithoutProof, invoices });
+    else deductibleInputVat += vatWithoutProof;
   }
+  const inputVatNeedingProof = needsProof.reduce((sum, item) => sum + item.vat, 0);
   // Hàng trả lại, giảm giá có hóa đơn điều chỉnh: trừ thuế đầu ra, hoặc trừ thuế đầu vào được khấu trừ, ở kỳ lập chứng từ điều chỉnh
   // (kỳ kê khai điều chỉnh chưa đối chiếu được văn bản gốc). Không đối chiếu với việc gốc có đủ chứng từ thanh toán hay không.
   for (const doc of inPeriod.filter(item => item.adjustment?.onTaxInvoice)) {

@@ -16,6 +16,10 @@ test('ước tính thuế GTGT và TNDN theo kỳ từ chứng từ và sổ cá
   const insert = db.prepare("INSERT INTO finance_documents (id, document_type, code, subtype, partner_name, amount, document_date, status, vat_rate, vat_amount, created_by, created_at, updated_at) VALUES (?, 'invoice', ?, ?, ?, ?, ?, 'Đã phát hành', ?, ?, ?, ?, ?)");
   insert.run('d1', 'HD-OUT-1', 'Đầu ra', 'Khách A', 22_000_000, '2026-10-05', 10, 2_000_000, creator, stamp, stamp);
   insert.run('d2', 'HD-IN-1', 'Đầu vào', 'NCC 1', 1_100_000, '2026-10-06', 10, 100_000, creator, stamp, stamp);
+  insert.run('d3', 'HD-IN-2', 'Đầu vào', 'NCC 2', 5_500_000, '2026-10-07', 10, 500_000, creator, stamp, stamp);
+  db.prepare(`INSERT INTO collection_records (id, scope, record_key, owner_id, payload_json, created_at, updated_at)
+    VALUES ('terms-d3', 'finance_document_terms', 'd3', ?, ?, ?, ?)`)
+    .run(creator, JSON.stringify({ key: 'd3', terms: { paymentMethod: 'Chuyển khoản' } }), stamp, stamp);
   const ledger = db.prepare("INSERT INTO collection_records (id, scope, record_key, owner_id, payload_json, created_at, updated_at) VALUES (?, 'finance_general_ledger', ?, ?, ?, ?, ?)");
   const entry = (key, extra) => ledger.run(`l-${key}`, key, creator, JSON.stringify({ key, status: 'Đã ghi sổ cái', entryDate: '2026-05-10', ...extra }), stamp, stamp);
   entry('rev', { debitAccount: 'TK 112', creditAccount: 'TK 511', amount: 2_000_000_000 });
@@ -27,6 +31,7 @@ test('ước tính thuế GTGT và TNDN theo kỳ từ chứng từ và sổ cá
   assert.equal(vat.body.data.deadline, '2026-11-20');
   assert.equal(vat.body.data.amountPayable, 1_900_000);
   assert.equal(vat.body.data.vat.deductibleInputVat, 100_000);
+  assert.equal(vat.body.data.vat.inputVatNeedingProof, 500_000, 'Chọn chuyển khoản không đủ để xác nhận chứng từ thanh toán');
 
   const cit = await call(admin, '/finance/tax/estimate?taxType=' + encodeURIComponent('Thuế TNDN tạm tính') + '&periodStart=2026-04-01&periodEnd=2026-06-30');
   assert.equal(cit.status, 200, JSON.stringify(cit.body));

@@ -27,12 +27,14 @@ const currentBusinessDate = () => new Intl.DateTimeFormat('en-CA', { timeZone: '
 const outputSubtype = 'Đầu ra';
 const inputSubtype = 'Đầu vào';
 
-export const InvoicesModule: React.FC = () => {
+type InvoiceTypeFilter = 'all' | typeof outputSubtype | typeof inputSubtype;
+
+export const InvoicesModule: React.FC<{ typeFilterDefault?: InvoiceTypeFilter }> = ({ typeFilterDefault = 'all' }) => {
   const [data, setData] = useState<FinanceDocument[]>([]);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [searchText, setSearchText] = useState('');
-  const [typeFilter, setTypeFilter] = useState<'all' | typeof outputSubtype | typeof inputSubtype>('all');
+  const [typeFilter, setTypeFilter] = useState<InvoiceTypeFilter>(typeFilterDefault);
   const [modalOpen, setModalOpen] = useState(false);
   const [invoiceSubtype, setInvoiceSubtype] = useState<string>(outputSubtype);
   const [invoiceDate, setInvoiceDate] = useState(() => currentBusinessDate());
@@ -63,12 +65,12 @@ export const InvoicesModule: React.FC = () => {
     void loadData();
   }, []);
 
-  const validData = data.filter((item) => item.status !== 'Đã hủy');
+  const validData = data.filter((item) => !['Đã hủy', 'Hóa đơn nháp'].includes(item.status));
   const totalIn = validData.filter((item) => item.subtype === inputSubtype).reduce((sum, item) => sum + item.amount, 0);
   const totalOut = validData.filter((item) => item.subtype === outputSubtype).reduce((sum, item) => sum + item.amount, 0);
   const vatOut = validData.filter((item) => item.subtype === outputSubtype).reduce((sum, item) => sum + item.vatAmount, 0);
   const vatIn = validData.filter((item) => item.subtype === inputSubtype).reduce((sum, item) => sum + item.vatAmount, 0);
-  const netVatPayable = vatOut - vatIn;
+  const vatDifference = vatOut - vatIn;
 
   const filteredData = useMemo(() => {
     const keyword = searchText.trim().toLowerCase();
@@ -184,8 +186,8 @@ export const InvoicesModule: React.FC = () => {
           <div style={{ fontSize: 24, color: '#7C3AED', marginTop: 4 }}>{formatMoney(totalIn)}</div>
         </div>
         <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B' }}>VAT phải nộp ròng</div>
-          <div style={{ fontSize: 24, color: netVatPayable > 0 ? '#DC2626' : '#16A34A', marginTop: 4 }}>{formatMoney(netVatPayable)}</div>
+          <div style={{ fontSize: 12.5, color: '#64748B' }}>Chênh lệch GTGT ghi nhận</div>
+          <div style={{ fontSize: 24, color: vatDifference > 0 ? '#DC2626' : '#16A34A', marginTop: 4 }}>{formatMoney(vatDifference)}</div>
         </div>
       </div>
 
@@ -199,7 +201,8 @@ export const InvoicesModule: React.FC = () => {
             <Button
               key={tab.key}
               icon={tab.icon}
-              onClick={() => setTypeFilter(tab.key as any)}
+              aria-pressed={typeFilter === tab.key}
+              onClick={() => setTypeFilter(tab.key as InvoiceTypeFilter)}
               style={{
                 backgroundColor: typeFilter === tab.key ? '#E0F2F1' : '#FFFFFF',
                 borderColor: typeFilter === tab.key ? '#009688' : '#CBD5E1',
@@ -227,9 +230,10 @@ export const InvoicesModule: React.FC = () => {
               const today = currentBusinessDate();
               form.resetFields();
               setLines([]);
-              setInvoiceSubtype(outputSubtype);
+              const subtype = typeFilter === 'all' ? outputSubtype : typeFilter;
+              setInvoiceSubtype(subtype);
               setInvoiceDate(today);
-              form.setFieldsValue({ subtype: outputSubtype, documentDate: today, vatRate: 10, status: 'Hóa đơn nháp' });
+              form.setFieldsValue({ subtype, documentDate: today, vatRate: 10, status: 'Hóa đơn nháp' });
               setModalOpen(true);
             }}
             style={{ backgroundColor: '#009688', borderColor: '#009688' }}

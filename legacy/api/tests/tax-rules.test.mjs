@@ -68,3 +68,21 @@ test('tiền chậm nộp 0,03% mỗi ngày', () => {
   assert.equal(lateInterest(10_000_000, 10), 30_000);
   assert.throws(() => lateInterest(-1, 1));
 });
+
+test('GTGT cộng các hóa đơn dưới ngưỡng cùng mã số thuế, kể cả hóa đơn đã có chứng từ', () => {
+  const input = (fields) => ({
+    subtype: 'Đầu vào', documentDate: '2026-10-06', status: 'Đã phát hành',
+    ...fields,
+  });
+  const summary = vatSummary([
+    input({ partnerName: 'Công ty A', taxCode: '0123456789', amount: 2_200_000, vatAmount: 200_000, paymentProof: true }),
+    input({ partnerName: 'Tên giao dịch của A', taxCode: '0123456789', amount: 2_800_000, vatAmount: 250_000 }),
+    input({ partnerName: 'Công ty A', taxCode: '0987654321', amount: 3_300_000, vatAmount: 300_000 }),
+    input({ partnerName: 'Công ty A', taxCode: '0987654321', amount: 6_600_000, vatAmount: 600_000, paymentProof: true }),
+    input({ partnerName: 'Công ty A', taxCode: '0987654321', amount: 2_200_000, vatAmount: 200_000, status: 'Hóa đơn nháp' }),
+  ], '2026-10-01', '2026-10-31');
+  assert.equal(summary.deductibleInputVat, 1_100_000);
+  assert.equal(summary.inputVatNeedingProof, 250_000);
+  assert.equal(summary.needsProof[0].total, 5_000_000);
+  assert.equal(summary.needsProof[0].invoices, 2);
+});

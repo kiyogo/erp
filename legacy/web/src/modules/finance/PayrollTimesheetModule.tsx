@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { useLocation } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { EyeOutlined, LockOutlined, ReloadOutlined, SyncOutlined } from '@ant-design/icons';
 import { KTable } from '../../components/KTable';
 import { Alert, Button, Drawer, Input, Tag, message } from '../../custom-ui';
@@ -57,15 +57,41 @@ type PayrollTimesheetSnapshot = {
   snapshotRows?: PayrollTimesheetSnapshotRow[];
 };
 
+const payrollTimesheetPath = '/admin/finance/payroll/timesheet';
+
 export const PayrollTimesheetModule: React.FC = () => {
-  const isSummary = useLocation().pathname.endsWith('/summary');
+  const location = useLocation();
+  const navigate = useNavigate();
+  const isSummary = !location.pathname.endsWith('/detail');
+  const [periodFilter, setPeriodFilter] = useState(() => new Date().toISOString().slice(0, 7));
+
+  return (
+    <div style={{ padding: '16px 10px', width: '100%', boxSizing: 'border-box', display: 'flex', flexDirection: 'column', gap: 16 }}>
+      <div role="group" aria-label="Xem bảng công chuyển lương" style={{ display: 'flex', gap: 8 }}>
+        <Button type={isSummary ? 'primary' : 'default'} aria-pressed={isSummary} onClick={() => navigate(`${payrollTimesheetPath}/summary`)}>Tổng hợp</Button>
+        <Button type={!isSummary ? 'primary' : 'default'} aria-pressed={!isSummary} onClick={() => navigate(`${payrollTimesheetPath}/detail`)}>Chi tiết</Button>
+      </div>
+      <PayrollTimesheetView
+        key={isSummary ? 'summary' : 'detail'}
+        isSummary={isSummary}
+        periodFilter={periodFilter}
+        setPeriodFilter={setPeriodFilter}
+      />
+    </div>
+  );
+};
+
+const PayrollTimesheetView: React.FC<{
+  isSummary: boolean;
+  periodFilter: string;
+  setPeriodFilter: (value: string) => void;
+}> = ({ isSummary, periodFilter, setPeriodFilter }) => {
   const scope = isSummary ? 'finance_payroll_timesheet_summaries' : 'finance_payroll_timesheet_boards';
   const [boards, setBoards] = useState<PayrollTimesheetSnapshot[]>(() => dataService.getGenericData(scope));
   const [lockedSourceRows, setLockedSourceRows] = useState<PayrollTimesheetSnapshotRow[]>([]);
   const [orgUnits, setOrgUnits] = useState<any[]>(() => dataService.getOrgUnits());
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState('');
-  const [periodFilter, setPeriodFilter] = useState(() => new Date().toISOString().slice(0, 7));
   const [selectedSnapshot, setSelectedSnapshot] = useState<PayrollTimesheetSnapshot | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
 
@@ -130,7 +156,7 @@ export const PayrollTimesheetModule: React.FC = () => {
   };
 
   return (
-    <div style={{ padding: '16px 10px', width: '100%', boxSizing: 'border-box', display: 'flex', flexDirection: 'column', gap: 16 }}>
+    <>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
         <div>
           <h2 style={{ margin: 0, fontSize: 18, color: '#0F172A' }}>
@@ -441,6 +467,6 @@ export const PayrollTimesheetModule: React.FC = () => {
           </div>
         )}
       </Drawer>
-    </div>
+    </>
   );
 };
