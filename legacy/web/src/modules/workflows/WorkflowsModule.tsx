@@ -142,7 +142,7 @@ export const WorkflowsModule: React.FC = () => {
     setAssignedApproverIds(['', '', '']);
     setCanRejectLevels([true, true, true]);
     form.setFieldsValue({
-      workflowCode: `WF-CUSTOM-${String(Date.now()).slice(-6)}`,
+      workflowCode: `WF-CUSTOM-${crypto.randomUUID().slice(0, 6).toUpperCase()}`,
       category: 'Mua sắm & Tài sản',
       scope: 'Toàn công ty',
       totalSteps: 3,

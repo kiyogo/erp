@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate, useParams, useLocation } from 'react-router-dom';
+import { Employee360Panel } from './Employee360Panel';
 import {
   ArrowLeftOutlined,
   UserOutlined,
@@ -2683,7 +2684,7 @@ export const EmployeeFullEditModule: React.FC = () => {
     { key: 'finance', label: 'Thông tin tài chính', icon: <BankOutlined />, visible: !isEmployeePortal || hasFinanceData },
     { key: 'digisig', label: 'Thông tin chữ ký số', icon: <FormOutlined />, visible: !isEmployeePortal || hasDigisigData },
     { key: 'user', label: 'Người dùng', icon: <UserOutlined />, visible: !isEmployeePortal && hasUserData },
-    { key: 'history', label: 'Lịch sử & Quá trình', icon: <HistoryOutlined />, visible: !isEmployeePortal || hasHistoryData },
+            { key: 'history', label: 'Lịch sử và Hồ sơ 360', icon: <HistoryOutlined />, visible: !isEmployeePortal || hasHistoryData },
   ];
 
   const navTabs = allNavTabs.filter(t => t.visible);
@@ -5476,9 +5477,9 @@ export const EmployeeFullEditModule: React.FC = () => {
                 <HistoryOutlined />
               </div>
               <div>
-                <h2 style={{ margin: 0, fontSize: 16, fontWeight: 600, color: '#212121' }}>Lịch sử &amp; Quá trình</h2>
+                <h2 style={{ margin: 0, fontSize: 16, fontWeight: 600, color: '#212121' }}>Lịch sử và Hồ sơ liên kết 360 độ</h2>
                 <div style={{ fontSize: 12, color: '#757575', marginTop: 2 }}>
-                  Quá trình công tác, bổ nhiệm, điều chuyển và biến động nhân sự
+                  Quá trình công tác, bổ nhiệm, điều chuyển và toàn bộ hồ sơ liên kết chính thức
                 </div>
               </div>
             </div>
@@ -5527,6 +5528,19 @@ export const EmployeeFullEditModule: React.FC = () => {
               </tbody>
             </table>
           </div>
+
+          <Employee360Panel
+            target={{
+              employeeId: canonicalEmployeeId,
+              employeeCode: targetEmpCode,
+              employeeName: targetEmpName,
+              department: displayWorkUnit,
+              position: formData.position || formData.jobTitle || '',
+              role: formData.role || 'USER',
+              roleCode: formData.roleCode || '',
+              isEmployeePortal,
+            }}
+          />
         </div>
       </div>
 

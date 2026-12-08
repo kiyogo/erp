@@ -46,6 +46,7 @@ const countWorkUnits = (daily: Record<number, string>) => Object.values(daily).f
 
 interface EmployeeShiftRoster {
   key?: string;
+  employeeId?: string;
   empCode: string;
   name: string;
   department: string;
@@ -70,7 +71,7 @@ export const ShiftSummaryModule: React.FC = () => {
 
   // Quick Shift Assign Modal
   const [assignModalOpen, setAssignModalOpen] = useState(false);
-  const [selectedCell, setSelectedCell] = useState<{ empCode: string; empName: string; day: number; currentShift: string } | null>(null);
+  const [selectedCell, setSelectedCell] = useState<{ employeeId?: string; empCode: string; empName: string; day: number; currentShift: string } | null>(null);
   const [bulkModalOpen, setBulkModalOpen] = useState(false);
   const [bulkForm] = Form.useForm();
   const days = useMemo(() => monthDays(selectedMonth), [selectedMonth]);
@@ -95,11 +96,14 @@ export const ShiftSummaryModule: React.FC = () => {
 
       // Bảng phân ca chỉ lấy từ dữ liệu đã lưu của tháng; nhân sự chưa được phân ca hiển thị ô trống.
       const saved = await collectionsApi.get<EmployeeShiftRoster>(rosterScope(selectedMonth), { limit: 500 });
-      const savedByCode = new Map((saved.data?.data || []).map((row) => [String(row.empCode).toLowerCase(), row]));
+      const savedRows = saved.data?.data || [];
+      const savedById = new Map(savedRows.filter((row) => row.employeeId).map((row) => [String(row.employeeId), row]));
+      const savedByCode = new Map(savedRows.map((row) => [String(row.empCode || '').toLowerCase(), row]));
       setRosters(empList.map((emp) => {
-        const row = savedByCode.get(String(emp.code).toLowerCase());
+        const canonicalId = String(emp.id || emp.key || '');
+        const row = (canonicalId ? savedById.get(canonicalId) : undefined) || savedByCode.get(String(emp.code || '').toLowerCase());
         const daily = row?.dailyShifts || {};
-        return { key: row?.key, empCode: emp.code, name: emp.name, department: asText(emp.department), position: asText(emp.position), totalWorkUnits: countWorkUnits(daily), dailyShifts: daily };
+        return { key: row?.key, employeeId: canonicalId || undefined, empCode: emp.code, name: emp.name, department: asText(emp.department), position: asText(emp.position), totalWorkUnits: countWorkUnits(daily), dailyShifts: daily };
       }));
     } catch (error: any) {
       setRosters([]);
@@ -116,12 +120,12 @@ export const ShiftSummaryModule: React.FC = () => {
 
   const saveRoster = async (roster: EmployeeShiftRoster): Promise<EmployeeShiftRoster> => {
     const scope = rosterScope(selectedMonth);
-    const body = { empCode: roster.empCode, name: roster.name, department: roster.department, position: roster.position, totalWorkUnits: roster.totalWorkUnits, dailyShifts: roster.dailyShifts };
+    const body = { employeeId: roster.employeeId, empCode: roster.empCode, name: roster.name, department: roster.department, position: roster.position, totalWorkUnits: roster.totalWorkUnits, dailyShifts: roster.dailyShifts };
     if (roster.key) {
       await collectionsApi.update(scope, roster.key, body);
       return roster;
     }
-    const key = roster.empCode.toLowerCase();
+    const key = (roster.employeeId || roster.empCode).toLowerCase();
     const response = await collectionsApi.create(scope, { ...body, key });
     return { ...roster, key: (response.data.record as { key?: string } | undefined)?.key || key };
   };
@@ -170,20 +174,21 @@ export const ShiftSummaryModule: React.FC = () => {
   }, [filteredRosters]);
 
   // Handle Quick Change Cell
-  const handleCellClick = (empCode: string, empName: string, day: number, currentShift: string) => {
-    setSelectedCell({ empCode, empName, day, currentShift });
+  const handleCellClick = (employeeId: string | undefined, empCode: string, empName: string, day: number, currentShift: string) => {
+    setSelectedCell({ employeeId, empCode, empName, day, currentShift });
     setAssignModalOpen(true);
   };
 
   const applyRosters = (updated: EmployeeShiftRoster[]) => {
+    const byId = new Map(updated.filter((r) => r.employeeId).map((r) => [String(r.employeeId), r]));
     const byCode = new Map(updated.map((roster) => [roster.empCode, roster]));
-    setRosters((prev) => prev.map((roster) => byCode.get(roster.empCode) || roster));
+    setRosters((prev) => prev.map((roster) => (roster.employeeId ? byId.get(roster.employeeId) : undefined) || byCode.get(roster.empCode) || roster));
   };
 
   const handleUpdateSingleShift = async (newShift: string) => {
     if (!selectedCell) return;
-    const { empCode, day } = selectedCell;
-    const target = rosters.find((roster) => roster.empCode === empCode);
+    const { employeeId, empCode, day } = selectedCell;
+    const target = rosters.find((roster) => (employeeId && roster.employeeId === employeeId) || roster.empCode === empCode);
     if (!target) return;
     const dailyShifts = { ...target.dailyShifts, [day]: newShift };
     try {
@@ -202,8 +207,8 @@ export const ShiftSummaryModule: React.FC = () => {
     const fromDay = Math.max(1, parseInt(values.fromDay, 10) || 1);
     const toDay = Math.min(days.length, parseInt(values.toDay, 10) || days.length);
     if (fromDay > toDay) { message.error('Ngày bắt đầu phải trước hoặc bằng ngày kết thúc.'); return; }
-    const selectedEmpCodes: string[] = values.employees || [];
-    const targets = rosters.filter((roster) => selectedEmpCodes.length === 0 || selectedEmpCodes.includes(roster.empCode));
+    const selectedEmployeeIds: string[] = values.employeeIds || [];
+    const targets = rosters.filter((roster) => selectedEmployeeIds.length === 0 || (roster.employeeId ? selectedEmployeeIds.includes(roster.employeeId) : selectedEmployeeIds.includes(roster.empCode)));
     const saved: EmployeeShiftRoster[] = [];
     let failed = 0;
     for (const roster of targets) {
@@ -522,7 +527,7 @@ export const ShiftSummaryModule: React.FC = () => {
               const rowBg = idx % 2 === 0 ? '#FFFFFF' : '#FAFAFA';
               return (
                 <tr
-                  key={roster.empCode}
+                  key={roster.employeeId || roster.empCode}
                   style={{
                     backgroundColor: rowBg,
                     borderBottom: '1px solid #F1F5F9',
@@ -572,7 +577,7 @@ export const ShiftSummaryModule: React.FC = () => {
                     return (
                       <td
                         key={d.day}
-                        onClick={() => handleCellClick(roster.empCode, roster.name, d.day, shiftCode)}
+                        onClick={() => handleCellClick(roster.employeeId, roster.empCode, roster.name, d.day, shiftCode)}
                         title={`Click để đổi ca cho ${roster.name} ngày ${d.dateStr}`}
                         style={{
                           textAlign: 'center',
@@ -742,11 +747,11 @@ export const ShiftSummaryModule: React.FC = () => {
           </div>
 
           <Form.Item
-            name="employees"
+            name="employeeIds"
             label="Áp dụng cho nhân sự (để trống để áp dụng toàn bộ)"
             style={{ margin: 0 }}
           >
-            <EmployeeSelect multiple valueKey="code" placeholder="Tất cả nhân sự trong danh sách..." onCreated={(created) => setEmployees((prev) => [...prev.filter((item) => item.id !== created.id), created])} />
+            <EmployeeSelect multiple valueKey="id" placeholder="Tất cả nhân sự trong danh sách..." onCreated={(created) => setEmployees((prev) => [...prev.filter((item) => item.id !== created.id), created])} />
           </Form.Item>
 
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, marginTop: 10 }}>

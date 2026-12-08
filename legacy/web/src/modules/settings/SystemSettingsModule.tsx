@@ -168,7 +168,6 @@ export const SystemSettingsModule: React.FC = () => {
           ].map((tab) => (
             <Button
               key={tab.key}
-              size="small"
               onClick={() => setActiveTab(tab.key as any)}
               style={{
                 backgroundColor: activeTab === tab.key ? '#E0F2F1' : '#FFFFFF',

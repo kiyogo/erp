@@ -106,7 +106,6 @@ export const KIYOVN_MENU_ITEMS: MenuItem[] = [
           { id: 'hr-hist-position', title: 'Chức vụ', path: '/admin/hr/history/position' },
           { id: 'hr-hist-transfer', title: 'Thuyên chuyển', path: '/admin/hr/history/transfer' },
           { id: 'hr-hist-resignation', title: 'Nghỉ việc', path: '/admin/hr/history/resignation' },
-          { id: 'hr-hist-reward', title: 'Khen thưởng', path: '/admin/hr/history/reward' },
           { id: 'hr-hist-discipline', title: 'Kỷ luật sự cố', path: '/admin/hr/history/discipline' },
           { id: 'hr-hist-bank', title: 'Ngân hàng', path: '/admin/hr/history/bank' },
           { id: 'hr-hist-identity', title: 'Xác thực danh tính', path: '/admin/hr/history/identity' },
@@ -339,7 +338,6 @@ export const KIYOVN_MENU_ITEMS: MenuItem[] = [
         path: '/admin/finance/general',
         children: [
           { id: 'fin-gen-other', title: 'Chứng từ nghiệp vụ khác', path: '/admin/finance/general/other' },
-          { id: 'fin-gen-advance', title: 'Quyết toán tạm ứng', path: '/admin/finance/general/advance' },
           { id: 'fin-gen-pl', title: 'Kết chuyển lãi lỗ', path: '/admin/finance/general/profit-loss' },
           { id: 'fin-gen-fs', title: 'Báo cáo tài chính', path: '/admin/finance/general/statements' },
         ],
@@ -391,7 +389,6 @@ export const KIYOVN_MENU_ITEMS: MenuItem[] = [
       { id: 'ast-consumables', title: 'Vật phẩm tiêu hao', path: '/admin/assets/consumables' },
       { id: 'ast-todo', title: 'Việc cần làm', path: '/admin/assets/todo' },
       { id: 'ast-audit', title: 'Kiểm kê', path: '/admin/assets/audit' },
-      { id: 'ast-count', title: 'Kiểm đếm', path: '/admin/assets/count' },
       { id: 'ast-deprec', title: 'Khấu hao, phân bổ', path: '/admin/assets/depreciation' },
       { id: 'ast-reports', title: 'Báo cáo', path: '/admin/assets/reports' },
       { id: 'ast-usage', title: 'Quá trình sử dụng', path: '/admin/assets/usage' },
@@ -521,7 +518,6 @@ export const KIYOVN_MENU_ITEMS: MenuItem[] = [
       { id: 'adm-usage', title: 'Tình hình sử dụng', path: '/admin/system/usage', icon: <BarChartOutlined /> },
       { id: 'adm-backup', title: 'Sao lưu và phục hồi', path: '/admin/backup' },
       { id: 'adm-drop-menu', title: 'Cấu hình menu thả', path: '/admin/drop-menu' },
-      { id: 'adm-system', title: 'Cấu hình hệ thống', path: '/admin/system' },
     ],
   },
   {
@@ -560,7 +556,6 @@ export const KIYOVN_MENU_ITEMS: MenuItem[] = [
       { id: 'set-security', title: 'Bảo mật', lockedName: true, path: '/admin/settings/security' },
       { id: 'set-appearance', title: 'Giao diện', lockedName: true, path: '/admin/settings/appearance' },
       { id: 'set-system', title: 'Hệ thống', lockedName: true, path: '/admin/settings/system' },
-      { id: 'set-logs', title: 'Nhật ký hệ thống', lockedName: true, path: '/admin/settings/logs' },
     ],
   },
 ];
@@ -676,53 +671,5 @@ export const EMPLOYEE_PORTAL_MENU_ITEMS: MenuItem[] = [
   },
 ];
 
-export const ADMIN_PORTAL_MENU_ITEMS: MenuItem[] = [
-  {
-    id: 'adm-overview',
-    title: 'Tổng quan quản trị',
-    icon: <DashboardOutlined />,
-    path: '/admin/overview',
-  },
-  {
-    id: 'adm-users',
-    title: 'Quản lý người dùng',
-    icon: <TeamOutlined />,
-    path: '/admin/users',
-  },
-  {
-    id: 'adm-roles',
-    title: 'Nhóm quyền và vai trò',
-    icon: <SafetyCertificateOutlined />,
-    path: '/admin/roles',
-  },
-  {
-    id: 'adm-permissions',
-    title: 'Phân quyền chức năng',
-    icon: <ControlOutlined />,
-    path: '/admin/permissions',
-  },
-  {
-    id: 'adm-audit',
-    title: 'Nhật ký kiểm toán',
-    icon: <AuditOutlined />,
-    path: '/admin/audit-logs',
-  },
-  {
-    id: 'adm-sessions',
-    title: 'Phiên đăng nhập',
-    icon: <ClockCircleOutlined />,
-    path: '/admin/sessions',
-  },
-  {
-    id: 'adm-backup',
-    title: 'Sao lưu và phục hồi',
-    icon: <FolderOpenOutlined />,
-    path: '/admin/backup',
-  },
-  {
-    id: 'adm-system',
-    title: 'Cấu hình hệ thống',
-    icon: <SettingOutlined />,
-    path: '/admin/system',
-  },
-];
+export const ADMIN_PORTAL_MENU_ITEMS: MenuItem[] =
+  KIYOVN_MENU_ITEMS.find((item) => item.id === 'admin')?.children || [];

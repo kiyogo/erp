@@ -175,8 +175,8 @@ import { AdminSessionsModule } from '../../modules/admin/AdminSessionsModule';
 import { AdminUsageModule } from '../../modules/admin/AdminUsageModule';
 import { AdminBackupModule } from '../../modules/admin/AdminBackupModule';
 import { AdminDropMenuModule } from '../../modules/admin/AdminDropMenuModule';
-import { AdminSystemModule } from '../../modules/admin/AdminSystemModule';
 import { AdminSystemNotificationsModule } from '../../modules/admin/AdminSystemNotificationsModule';
+import { OpenApiConnectorsPanel } from '../../modules/admin/OpenApiConnectorsPanel';
 import NotFoundPage from '../../pages/NotFoundPage';
 import { EMPLOYEE_PORTAL_MENU_ITEMS, ADMIN_PORTAL_MENU_ITEMS } from '../../data/menuData';
 
@@ -185,6 +185,40 @@ import { useAuth } from '../../context/AuthContext';
 export const isAdminUser = (user: { role?: string } | null | undefined): boolean => {
   if (!user || !user.role) return false;
   return String(user.role).trim().toUpperCase() === 'ADMIN';
+};
+
+const SystemSettingsUnifiedHub: React.FC = () => {
+  const location = useLocation();
+  const [section, setSection] = useState<'system' | 'openapi'>(() => (
+    new URLSearchParams(location.search).get('tab') === 'openapi' ? 'openapi' : 'system'
+  ));
+  useEffect(() => {
+    if (new URLSearchParams(location.search).get('tab') === 'openapi') {
+      setSection('openapi');
+    }
+  }, [location.search]);
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+      <div style={{ display: 'flex', gap: 8, padding: '12px 10px 0 10px', flexWrap: 'wrap' }}>
+        <Button
+          type={section === 'system' ? 'primary' : 'default'}
+          onClick={() => setSection('system')}
+          style={section === 'system' ? { backgroundColor: '#009688', borderColor: '#009688' } : undefined}
+        >
+          Cấu hình doanh nghiệp và hệ thống
+        </Button>
+        <Button
+          type={section === 'openapi' ? 'primary' : 'default'}
+          onClick={() => setSection('openapi')}
+          style={section === 'openapi' ? { backgroundColor: '#009688', borderColor: '#009688' } : undefined}
+        >
+          Kết nối Open API và tích hợp
+        </Button>
+      </div>
+      {section === 'system' ? <SystemSettingsModule /> : <div style={{ padding: '0 10px 16px 10px' }}><OpenApiConnectorsPanel /></div>}
+    </div>
+  );
 };
 
 export const EmployeePortalEntry: React.FC = () => {
@@ -212,6 +246,7 @@ export const GenericModulePage: React.FC = () => {
   const p = currentPath.startsWith('/admin')
     ? currentPath.replace(/^\/admin/, '') || '/dashboard'
     : currentPath;
+  const searchHash = `${location.search || ''}${location.hash || ''}`;
 
   if (currentPath === '/employee/Identity/verification' || currentPath.toLowerCase() === '/employee/identity/verification') {
     return <IdentityVerificationPage />;
@@ -259,7 +294,10 @@ export const GenericModulePage: React.FC = () => {
   if (currentPath === '/admin/drop-menu' || p === '/drop-menu') return <AdminDropMenuModule />;
   if (currentPath === '/admin/system/usage' || p === '/system/usage') return <AdminUsageModule />;
   if (currentPath === '/admin/system/notifications' || p === '/system/notifications') return <AdminSystemNotificationsModule />;
-  if (currentPath === '/admin/system' || p === '/system') return <AdminSystemModule />;
+  if (currentPath === '/admin/system' || p === '/system') {
+    const targetQuery = location.search ? `${location.search}&tab=openapi` : '?tab=openapi';
+    return <Navigate to={`/admin/settings/system${targetQuery}${location.hash || ''}`} replace />;
+  }
 
   // 3. Edit Employee Profile
   if (p.startsWith('/edit/') || currentPath.startsWith('/edit/')) {
@@ -289,6 +327,7 @@ export const GenericModulePage: React.FC = () => {
   if (p.startsWith('/hr/rewards')) return <RewardsModule />;
   if (p === '/hr/contracts') return <ContractsModule scope="hr" />;
   if (p === '/hr/proposals') return <ProposalsModule />;
+  if (p === '/hr/history/reward') return <Navigate to={`/admin/hr/rewards${location.search ? `${location.search}&view=history` : '?view=history'}${location.hash || ''}`} replace />;
   if (p.startsWith('/hr/history')) {
     let defType: any = 'all';
     if (p.includes('position')) defType = 'Chức vụ';
@@ -364,6 +403,7 @@ export const GenericModulePage: React.FC = () => {
   if (p.startsWith('/finance/fixed-assets')) return <Navigate to="/admin/assets/list" replace />;
   if (p.startsWith('/finance/prepaid-expenses')) return <PrepaidExpensesModule />;
   if (p.startsWith('/finance/equity')) return <EquityModule />;
+  if (p === '/finance/general/advance') return <Navigate to={`/admin/finance/advances${searchHash}`} replace />;
   if (p.startsWith('/finance/advances')) return <AdvancesModule />;
   if (p.startsWith('/finance/general')) return <GeneralLedgerModule />;
   if (p === '/finance/purchasing/reconciliation') return <Navigate to="/admin/finance/purchasing" replace />;
@@ -396,7 +436,8 @@ export const GenericModulePage: React.FC = () => {
   if (p === '/assets/repairs') return <AssetRepairsModule />;
   if (p === '/assets/maintenance') return <AssetMaintenanceModule />;
   if (p === '/assets/disposal') return <AssetDisposalModule />;
-  if (p === '/assets/audit' || p === '/assets/count' || p === '/assets/inventory') return <AssetAuditModule />;
+  if (p === '/assets/count') return <Navigate to={`/admin/assets/audit${searchHash}`} replace />;
+  if (p === '/assets/audit' || p === '/assets/inventory') return <AssetAuditModule />;
   if (p === '/assets/depreciation') return <AssetDepreciationModule />;
   if (p === '/assets/materials') return <AssetMaterialsModule />;
   if (p === '/assets/todo') return <AssetTodoModule />;
@@ -447,16 +488,18 @@ export const GenericModulePage: React.FC = () => {
   if (p === '/reports') return <ReportsModule />;
   if (p === '/tickets/incidents') return <IncidentsModule />;
   if (p === '/tickets' || p === '/tickets/list') return <TicketsModule />;
-  if (p === '/notifications/system' || p === '/notifications/broadcast' || p === '/system/notifications') return <AdminSystemNotificationsModule />;
-  if (p === '/notifications' || p === '/notifications/my' || p.startsWith('/notifications')) return <EmployeeNotificationsModule />;
+  if (p === '/notifications/system' || p === '/notifications/broadcast') return <Navigate to={`/admin/system/notifications${searchHash}`} replace />;
+  if (p === '/system/notifications') return <AdminSystemNotificationsModule />;
+  if (p === '/notifications') return <Navigate to={`/admin/notifications/my${searchHash}`} replace />;
+  if (p === '/notifications/my' || p.startsWith('/notifications')) return <EmployeeNotificationsModule />;
 
   // 14. Settings
   if (p === '/settings/account') return <AccountSettingsModule />;
   if (p === '/settings/security/twosv' || p.startsWith('/settings/security/twosv')) return <TwoStepVerificationModule />;
   if (p === '/settings/security') return <SecuritySettingsModule />;
   if (p === '/settings/appearance') return <AppearanceSettingsModule />;
-  if (p === '/settings/system') return <SystemSettingsModule />;
-  if (p === '/settings/logs') return <LogsSettingsModule />;
+  if (p === '/settings/system') return <SystemSettingsUnifiedHub />;
+  if (p === '/settings/logs') return <Navigate to={`/admin/audit-logs${searchHash}`} replace />;
   if (p === '/settings') return <Navigate to="/admin/settings/appearance" replace />;
 
   // 2. Fallback — tách thành component riêng để tuân thủ tuyệt đối React Rules of Hooks

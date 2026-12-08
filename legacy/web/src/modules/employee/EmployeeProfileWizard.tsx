@@ -532,7 +532,9 @@ export const EmployeeProfileWizard: React.FC<Props> = ({ onDone, storage, initia
     if (!isDesktopDevice || isEkycVerified) return;
 
     // Khởi tạo session eKYC trên máy chủ backend kèm userId của nhân viên
-    void ekycApi.createSession(ekycQrToken, user?.id).catch(() => {});
+    void ekycApi.createSession(ekycQrToken, user?.id).catch((err) => {
+      console.warn('Không khởi tạo được phiên eKYC trên máy chủ:', err);
+    });
 
     let isDisposed = false;
 
@@ -575,23 +577,22 @@ export const EmployeeProfileWizard: React.FC<Props> = ({ onDone, storage, initia
         } else if (res.data?.status === 'CONNECTED' || res.data?.connected) {
           setEkycSessionStatus('CONNECTED');
         }
-      }).catch(() => {});
+      }).catch((err) => {
+        console.warn('Không kiểm tra được trạng thái phiên eKYC:', err);
+      });
 
-      // 2. Kiểm tra qua localStorage (dành cho tab test cùng máy)
+      // 2. Kiểm tra qua storage cục bộ (dành cho tab cùng thiết bị, không lưu PII CCCD không phân vùng)
       try {
-        const isConnectedLocal = localStorage.getItem(`ekyc_token_connected_${ekycQrToken}`);
+        const isConnectedLocal = sessionStorage.getItem(`ekyc_token_connected_${ekycQrToken}`) || localStorage.getItem(`ekyc_token_connected_${ekycQrToken}`);
         if (isConnectedLocal) {
           setEkycSessionStatus((prev) => (prev === 'VERIFIED' ? 'VERIFIED' : 'CONNECTED'));
         }
 
-        const tokenVerified = localStorage.getItem(`ekyc_token_verified_${ekycQrToken}`);
+        // Xóa khóa cũ không phân vùng nếu còn tồn tại từ phiên trước
+        localStorage.removeItem(`ekyc_token_verified_${ekycQrToken}`);
         const scopedVerified = readScopedEkycVerified(user?.id);
-        const parsed = tokenVerified ? JSON.parse(tokenVerified) : scopedVerified;
-
-        if (parsed) {
-          if (parsed && (parsed.idNumber || parsed.docNumber || parsed.name || parsed.faceMatchScore || parsed.certificateId)) {
-            applyVerifiedData(parsed);
-          }
+        if (scopedVerified && (scopedVerified.idNumber || scopedVerified.docNumber || scopedVerified.name || scopedVerified.faceMatchScore || scopedVerified.certificateId)) {
+          applyVerifiedData(scopedVerified);
         }
       } catch (e) {}
     };
@@ -804,7 +805,7 @@ export const EmployeeProfileWizard: React.FC<Props> = ({ onDone, storage, initia
     clearEkycFaceCanvas();
     setIsEkycProcessing(false);
 
-    message.success('🎉 Xác thực sinh trắc học thành công 100%!');
+    message.success('Xác thực sinh trắc học thành công.');
 
     setTimeout(() => {
       setEkycSubStep(3);
@@ -1251,7 +1252,7 @@ export const EmployeeProfileWizard: React.FC<Props> = ({ onDone, storage, initia
     if (editingFamily) {
       setFamilyList(prev => prev.map(m => m.id === editingFamily.id ? { ...(familyForm as FamilyMember), id: m.id } : m));
     } else {
-      setFamilyList(prev => [...prev, { ...(familyForm as FamilyMember), id: `fm-${Date.now()}` }]);
+      setFamilyList(prev => [...prev, { ...(familyForm as FamilyMember), id: `fm-${crypto.randomUUID()}` }]);
     }
     setIsFamilyModalOpen(false);
     message.success('Đã lưu thông tin thân nhân');
@@ -1263,10 +1264,10 @@ export const EmployeeProfileWizard: React.FC<Props> = ({ onDone, storage, initia
     setBankForm({
       bankName: 'Ngân hàng TMCP Ngoại Thương VN',
       accountNumber: '',
-      accountHolder: formData.name ? formData.name.toUpperCase() : 'NGUYỄN HUY TÙNG',
+      accountHolder: formData.name ? formData.name.toUpperCase() : '',
       branch: '',
       isPrimary: false,
-      status: 'Đã duyệt',
+      status: 'Chờ duyệt',
     });
     setIsBankModalOpen(true);
   };
@@ -1290,7 +1291,7 @@ export const EmployeeProfileWizard: React.FC<Props> = ({ onDone, storage, initia
     if (editingBank) {
       setBankList(prev => prev.map(b => b.id === editingBank.id ? { ...(bankForm as BankAccount), id: b.id } : b));
     } else {
-      setBankList(prev => [...prev, { ...(bankForm as BankAccount), id: `bank-${Date.now()}`, accountType: bankForm.isPrimary ? 'Tài khoản nhận lương chính' : 'Phụ' }]);
+      setBankList(prev => [...prev, { ...(bankForm as BankAccount), id: `bank-${crypto.randomUUID()}`, accountType: bankForm.isPrimary ? 'Tài khoản nhận lương chính' : 'Phụ' }]);
     }
     setIsBankModalOpen(false);
     message.success('Đã lưu tài khoản ngân hàng');
@@ -2266,7 +2267,7 @@ export const EmployeeProfileWizard: React.FC<Props> = ({ onDone, storage, initia
               >
                 <div style={{ textAlign: 'center' }}>
                   <div style={{ fontWeight: 700, fontSize: 17, color: '#0F766E' }}>
-                    🎉 Xác thực danh tính Thành Công!
+                    Xác thực danh tính thành công
                   </div>
                   <div style={{ fontSize: 13, color: '#64748B', marginTop: 4 }}>
                     Dữ liệu sinh trắc học và Căn cước công dân đã được xác thực an toàn 100%.

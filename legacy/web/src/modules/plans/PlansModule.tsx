@@ -283,7 +283,7 @@ export const PlansModule: React.FC = () => {
         width={560}
       >
         <Form form={form} layout="vertical" onFinish={handleCreate} style={{ marginTop: 14 }}>
-          <Form.Item name="code" label="Mã kế hoạch" initialValue={`KH-2026-${String(Date.now()).slice(-3)}`}>
+          <Form.Item name="code" label="Mã kế hoạch" initialValue={`KH-${new Date().getFullYear()}-${crypto.randomUUID().slice(0, 6).toUpperCase()}`}>
             <Input />
           </Form.Item>
           <Form.Item name="title" label="Tiêu đề kế hoạch / Dự án" rules={[{ required: true, message: 'Nhập tiêu đề' }]}>

@@ -57,11 +57,12 @@ function mapLegacyBroadcast(record: any, source: NonNullable<SystemBroadcastReco
 function getLegacyBroadcasts(): SystemBroadcastRecord[] {
   if (typeof window === 'undefined') return [];
   try {
-    const parsed = JSON.parse(window.localStorage.getItem('kiyovn_cache_system_broadcasts') || '[]');
-    return Array.isArray(parsed) ? parsed.map((record, index) => mapLegacyBroadcast(record, 'legacy_local', index)) : [];
+    // Dọn bộ nhớ tạm cũ không phân vùng phiên người dùng; thông báo lấy trực tiếp từ máy chủ.
+    window.localStorage.removeItem('kiyovn_cache_system_broadcasts');
   } catch {
-    return [];
+    // Bỏ qua lỗi quyền truy cập storage trình duyệt.
   }
+  return [];
 }
 
 function sanitizeEmailHtml(rawHtml: string): string {

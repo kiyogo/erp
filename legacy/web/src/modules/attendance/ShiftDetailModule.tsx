@@ -28,9 +28,9 @@ import {
   Radio,
   RadioGroup,
 } from '../../custom-ui';
-import { EmployeeSelect } from '../hr/EmployeeSelect';
+import { EmployeeSelect, resolveEmployeeByValue } from '../hr/EmployeeSelect';
 import { collectionsApi, EnterpriseEmployee } from '../../api/endpoints';
-import { dataService } from '../../services/dataService';
+import { dataService, resolveCanonicalEntityId } from '../../services/dataService';
 import { useCompanyName } from '../../hooks/useCompanyName';
 import { generateValidXlsxBlob, downloadFile } from '../../utils/fileExporter';
 
@@ -49,6 +49,7 @@ export interface EnterpriseShiftPlan {
   repeatCycle: number;
   daysOfWeek: number[]; // 2: Thứ 2, 3: Thứ 3, ..., 7: Thứ 7, 8: CN
   targetType: 'all_unit' | 'employees' | 'departments';
+  selectedEmployeeIds?: string[];
   selectedEmployees?: string[];
   selectedDepartments?: string[];
   skipPreview?: boolean;
@@ -235,6 +236,15 @@ export const ShiftDetailModule: React.FC = () => {
     setSkipPreview(Boolean(plan.skipPreview));
     setSelectedShiftKey(plan.shiftKey);
 
+    const normalizedEmployeeIds = Array.isArray(plan.selectedEmployeeIds) && plan.selectedEmployeeIds.length > 0
+      ? plan.selectedEmployeeIds
+      : (plan.selectedEmployees || [])
+          .map((raw) => {
+            const matched = resolveEmployeeByValue(employees, raw, 'id');
+            return matched ? resolveCanonicalEntityId(matched) : raw;
+          })
+          .filter(Boolean);
+
     form.setFieldsValue({
       name: plan.name,
       orgUnit: (plan.orgUnit || companyName).normalize('NFC'),
@@ -244,7 +254,7 @@ export const ShiftDetailModule: React.FC = () => {
       repeatType: plan.repeatType || 'Tuần',
       repeatCycle: plan.repeatCycle || 1,
       targetType: plan.targetType || 'all_unit',
-      selectedEmployees: plan.selectedEmployees || [],
+      selectedEmployeeIds: normalizedEmployeeIds,
       selectedDepartments: plan.selectedDepartments || [],
       skipPreview: Boolean(plan.skipPreview),
     });
@@ -257,6 +267,11 @@ export const ShiftDetailModule: React.FC = () => {
     try {
       const shiftObj = shifts.find((s) => s.key === values.shiftKey);
       if (!shiftObj) { message.error('Chọn ca làm việc cho bảng phân ca.'); setSaving(false); return; }
+      const selectedEmployeeIds: string[] = Array.isArray(values.selectedEmployeeIds) ? values.selectedEmployeeIds.filter(Boolean) : [];
+      const selectedEmployeeSnapshots = selectedEmployeeIds.map((id) => {
+        const emp = resolveEmployeeByValue(employees, id, 'id');
+        return emp ? String(emp.employeeCode || emp.code || id) : id;
+      });
       const planPayload: EnterpriseShiftPlan = {
         key: editingPlan ? editingPlan.key : `plan-${crypto.randomUUID()}`,
         code: editingPlan ? editingPlan.code : `PC-${new Date().getFullYear()}-${String(data.length + 1).padStart(3, '0')}`,
@@ -272,11 +287,12 @@ export const ShiftDetailModule: React.FC = () => {
         repeatCycle: Number(values.repeatCycle || 1),
         daysOfWeek: selectedDaysOfWeek,
         targetType: targetType,
-        selectedEmployees: values.selectedEmployees || [],
+        selectedEmployeeIds,
+        selectedEmployees: selectedEmployeeSnapshots,
         selectedDepartments: values.selectedDepartments || [],
         skipPreview: skipPreview,
         status: editingPlan ? editingPlan.status : 'Đang áp dụng',
-        assignedCount: targetType === 'all_unit' ? employees.length : (values.selectedEmployees?.length || 0),
+        assignedCount: targetType === 'all_unit' ? employees.length : selectedEmployeeIds.length,
         createdAt: editingPlan?.createdAt || new Date().toISOString().slice(0, 10),
       };
 
@@ -433,7 +449,7 @@ export const ShiftDetailModule: React.FC = () => {
       width: 190,
       render: (_: any, record: EnterpriseShiftPlan) => {
         let label = 'Toàn đơn vị';
-        if (record.targetType === 'employees') label = `Danh sách nhân viên (${record.selectedEmployees?.length || record.assignedCount} NV)`;
+        if (record.targetType === 'employees') label = `Danh sách nhân viên (${record.selectedEmployeeIds?.length || record.selectedEmployees?.length || record.assignedCount} NV)`;
         if (record.targetType === 'departments') label = `Danh sách phòng ban (${record.selectedDepartments?.length || 1} PB)`;
         return (
           <div style={{ fontSize: 12, color: '#334155' }}>
@@ -862,8 +878,8 @@ export const ShiftDetailModule: React.FC = () => {
                     </Radio>
                     {targetType === 'employees' && (
                       <div style={{ marginLeft: 24, marginTop: 6 }}>
-                        <Form.Item name="selectedEmployees" style={{ margin: 0 }}>
-                          <EmployeeSelect multiple valueKey="code" placeholder="Chọn nhân viên áp dụng..." onCreated={(created) => setEmployees((prev) => [...prev.filter((item) => item.id !== created.id), created])} />
+                        <Form.Item name="selectedEmployeeIds" style={{ margin: 0 }}>
+                          <EmployeeSelect multiple valueKey="id" placeholder="Chọn nhân viên áp dụng..." onCreated={(created) => setEmployees((prev) => [...prev.filter((item) => item.id !== created.id), created])} />
                         </Form.Item>
                       </div>
                     )}

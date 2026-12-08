@@ -47,7 +47,7 @@ const customFieldTypeOptions: { value: ContractTemplateCustomFieldType; label: s
 ];
 
 const createCustomField = (): ContractTemplateCustomField => ({
-  key: `truong_tuy_chinh_${Date.now()}`,
+  key: `truong_tuy_chinh_${crypto.randomUUID().slice(0, 8)}`,
   label: 'Trường tùy chỉnh mới',
   type: 'text',
   placeholder: '',
@@ -174,7 +174,7 @@ export const ContractTemplatesModule: React.FC = () => {
 
     const saved: ContractTemplate = {
       ...draft,
-      id: editing?.id || `tpl-${Date.now()}`,
+      id: editing?.id || `tpl-${crypto.randomUUID()}`,
       name,
       content: draft.content.trim(),
       fieldKeys: [],

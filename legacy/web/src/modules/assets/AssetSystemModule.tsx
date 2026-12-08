@@ -27,8 +27,9 @@ import {
 import { KTable } from '../../components/KTable';
 import { Modal, Drawer, Form, Input, Select, Button, message, Card, Tag, Alert, Progress, Tooltip } from '../../custom-ui';
 import { EmployeeSelect } from '../hr/EmployeeSelect';
-import { useLocation } from 'react-router-dom';
-import { employeesApi, type EnterpriseEmployee } from '../../api/endpoints';
+import { useLocation, useNavigate } from 'react-router-dom';
+import { crmContactsApi, employeesApi, type CrmContact, type EnterpriseEmployee } from '../../api/endpoints';
+import { fetchAllCollectionRows } from '../attendance/TimesheetBoardDialog';
 import { downloadFile, generateValidPdfBlob, generateValidXlsxBlob } from '../../utils/fileExporter';
 
 export interface SystemConfigItem {
@@ -53,10 +54,12 @@ const INITIAL_CONFIGS: SystemConfigItem[] = [];
 
 export const AssetSystemModule: React.FC<{ subType?: string }> = ({ subType }) => {
   const location = useLocation();
+  const navigate = useNavigate();
   const currentPath = location.pathname.replace(/^\/admin/, '');
 
   let initialTab = 'all';
-  if (currentPath.includes('/types') || currentPath.includes('/groups')) initialTab = 'Nhóm & Loại tài sản';
+  if (currentPath.includes('/org')) initialTab = 'Đơn vị tổ chức';
+  else if (currentPath.includes('/types') || currentPath.includes('/groups')) initialTab = 'Nhóm & Loại tài sản';
   else if (currentPath.includes('/locations')) initialTab = 'Vị trí & Tủ Rack';
   else if (currentPath.includes('/quotas')) initialTab = 'Định mức cấp phát chức danh';
   else if (currentPath.includes('/templates')) initialTab = 'Mẫu văn bản & Quy trình';
@@ -64,6 +67,8 @@ export const AssetSystemModule: React.FC<{ subType?: string }> = ({ subType }) =
 
   const [data, setData] = useState<SystemConfigItem[]>(INITIAL_CONFIGS);
   const [employees, setEmployees] = useState<EnterpriseEmployee[]>([]);
+  const [officialOrgUnits, setOfficialOrgUnits] = useState<any[]>([]);
+  const [officialSuppliers, setOfficialSuppliers] = useState<CrmContact[]>([]);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
 
@@ -72,13 +77,29 @@ export const AssetSystemModule: React.FC<{ subType?: string }> = ({ subType }) =
     setData(Array.isArray(list) ? list : []);
     let mounted = true;
     setLoading(true);
-    void Promise.all([dataService.refreshGenericData('asset_systems'), employeesApi.getAll()])
-      .then(([records, employeeResponse]) => {
+    void Promise.allSettled([
+      dataService.refreshGenericData('asset_systems'),
+      employeesApi.getAll(),
+      fetchAllCollectionRows<any>('business_org_units'),
+      crmContactsApi.getAll('supplier'),
+    ])
+      .then(([recordsRes, employeeRes, orgUnitsRes, suppliersRes]) => {
         if (!mounted) return;
-        setData(Array.isArray(records) ? records : []);
-        setEmployees((employeeResponse.data.data || []).filter((employee) => employee.isActive && employee.status !== 'Đã nghỉ việc'));
+        if (recordsRes.status === 'fulfilled') {
+          setData(Array.isArray(recordsRes.value) ? recordsRes.value : []);
+        } else {
+          message.error('Không tải được cấu hình hệ thống tài sản.');
+        }
+        if (employeeRes.status === 'fulfilled') {
+          setEmployees((employeeRes.value.data.data || []).filter((employee) => employee.isActive && employee.status !== 'Đã nghỉ việc'));
+        }
+        if (orgUnitsRes.status === 'fulfilled') {
+          setOfficialOrgUnits(orgUnitsRes.value);
+        }
+        if (suppliersRes.status === 'fulfilled') {
+          setOfficialSuppliers(suppliersRes.value.data?.data || []);
+        }
       })
-      .catch((error: any) => { if (mounted) message.error(error?.response?.data?.message || 'Không tải được cấu hình tài sản hoặc nhân viên.'); })
       .finally(() => { if (mounted) setLoading(false); });
     const unsub = dataService.subscribe(() => {
       const updated = dataService.getGenericData('asset_systems');
@@ -89,6 +110,9 @@ export const AssetSystemModule: React.FC<{ subType?: string }> = ({ subType }) =
 
   const [searchText, setSearchText] = useState('');
   const [activeTab, setActiveTab] = useState<string>(initialTab);
+  useEffect(() => {
+    setActiveTab(initialTab);
+  }, [initialTab]);
   const [modalOpen, setModalOpen] = useState(false);
   const [detailItem, setDetailItem] = useState<SystemConfigItem | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -244,12 +268,13 @@ export const AssetSystemModule: React.FC<{ subType?: string }> = ({ subType }) =
       <div style={{ display: 'flex', gap: 8, marginBottom: 14, flexWrap: 'wrap' }}>
         {[
           { key: 'all', label: 'Tất cả thiết lập' },
+          { key: 'Đơn vị tổ chức', label: `Đơn vị tổ chức chính thức (${officialOrgUnits.length})` },
+          { key: 'Nhà cung cấp', label: `Nhà cung cấp CRM (${officialSuppliers.length})`, icon: <BankOutlined style={{ color: '#6366F1' }} /> },
           { key: 'Vị trí & Tủ Rack', label: 'Vị trí và Tủ Rack IDC' },
           { key: 'Định mức cấp phát chức danh', label: 'Định mức theo chức danh', icon: <AuditOutlined style={{ color: '#64748B' }} /> },
           { key: 'Quy tắc sinh mã tự động', label: 'Quy tắc sinh mã tự động' },
           { key: 'Nhóm & Loại tài sản', label: 'Nhóm và Loại tài sản' },
           { key: 'Mẫu văn bản & Quy trình', label: 'Mẫu văn bản và Quy trình' },
-          { key: 'Nhà cung cấp', label: 'Nhà cung cấp và SLA', icon: <BankOutlined style={{ color: '#6366F1' }} /> },
         ].map((tab) => (
           <button
             key={tab.key}
@@ -300,14 +325,106 @@ export const AssetSystemModule: React.FC<{ subType?: string }> = ({ subType }) =
         </div>
       </div>
 
-      {/* Main Table */}
+      {/* Main Table / Consolidated Canonical Views */}
+      {activeTab === 'Đơn vị tổ chức' ? (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+          <Alert
+            type="info"
+            showIcon
+            message="Nguồn dữ liệu duy nhất từ Cơ cấu tổ chức (business_org_units)"
+            description="Phân hệ Tài sản sử dụng trực tiếp danh mục đơn vị tổ chức chính thức để tránh trùng lặp và lệch mã phòng ban. Mọi thao tác thêm mới hoặc chỉnh sửa đơn vị thực hiện tại Cơ cấu tổ chức."
+          />
+          <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+            <Button type="primary" onClick={() => navigate('/admin/business/org-units')} style={{ backgroundColor: '#009688', borderColor: '#009688' }}>
+              Quản lý tại Cơ cấu tổ chức
+            </Button>
+          </div>
+          <div className="transparent-table-card">
+            <KTable
+              loading={loading}
+              rowKey="key"
+              dataSource={officialOrgUnits.filter((unit: any) => {
+                const q = searchText.trim().toLowerCase();
+                if (!q) return true;
+                return String(unit.code || '').toLowerCase().includes(q)
+                  || String(unit.name || '').toLowerCase().includes(q)
+                  || String(unit.manager || '').toLowerCase().includes(q);
+              })}
+              columns={[
+                { title: 'Mã đơn vị', dataIndex: 'code', key: 'code', width: 150 },
+                { title: 'Tên đơn vị', dataIndex: 'name', key: 'name' },
+                { title: 'Đơn vị cha', dataIndex: 'parentUnit', key: 'parentUnit', render: (v: string) => v || 'Đơn vị gốc' },
+                { title: 'Người phụ trách', dataIndex: 'manager', key: 'manager', render: (v: string) => v || 'Chưa gán' },
+                { title: 'Trạng thái', dataIndex: 'status', key: 'status', width: 140, render: (s: string) => <Tag color={s === 'Tạm ngưng' ? 'default' : 'success'}>{s || 'Đang hoạt động'}</Tag> },
+              ]}
+              pagination={{ pageSize: 10 }}
+            />
+          </div>
+        </div>
+      ) : activeTab === 'Nhà cung cấp' ? (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+          <Alert
+            type="info"
+            showIcon
+            message="Nguồn dữ liệu duy nhất từ Danh bạ nhà cung cấp CRM (crm_contacts)"
+            description="Phân hệ Tài sản dùng chung danh bạ nhà cung cấp chính thức với CRM và Kế toán theo mã số thuế và định danh chuẩn. Các bản ghi nhà cung cấp cũ trong asset_systems (nếu còn) được giữ ở chế độ chỉ đọc để đối chiếu lịch sử."
+          />
+          <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+            <Button type="primary" onClick={() => navigate('/admin/crm/suppliers')} style={{ backgroundColor: '#009688', borderColor: '#009688' }}>
+              Quản lý tại Danh bạ nhà cung cấp CRM
+            </Button>
+          </div>
+          <div className="transparent-table-card">
+            <KTable
+              loading={loading}
+              rowKey="id"
+              dataSource={officialSuppliers.filter((s) => {
+                const q = searchText.trim().toLowerCase();
+                if (!q) return true;
+                return String(s.name || '').toLowerCase().includes(q)
+                  || String(s.taxCode || '').toLowerCase().includes(q)
+                  || String(s.phone || '').toLowerCase().includes(q)
+                  || String(s.email || '').toLowerCase().includes(q);
+              })}
+              columns={[
+                { title: 'Tên nhà cung cấp', dataIndex: 'name', key: 'name' },
+                { title: 'Mã số thuế', dataIndex: 'taxCode', key: 'taxCode', width: 150, render: (v: string) => v || '—' },
+                { title: 'Điện thoại', dataIndex: 'phone', key: 'phone', width: 140, render: (v: string) => v || '—' },
+                { title: 'Email', dataIndex: 'email', key: 'email', render: (v: string) => v || '—' },
+                { title: 'Trạng thái', dataIndex: 'status', key: 'status', width: 140, render: (s: string) => <Tag color={s === 'Ngừng giao dịch' ? 'default' : 'success'}>{s || 'Đang hợp tác'}</Tag> },
+              ]}
+              pagination={{ pageSize: 10 }}
+            />
+          </div>
+          {filteredData.length > 0 && (
+            <div style={{ marginTop: 8 }}>
+              <div style={{ fontSize: 13, color: '#64748B', marginBottom: 6 }}>
+                Bản ghi lịch sử nhà cung cấp cũ trong asset_systems (chỉ đọc — đã ngưng tạo mới): {filteredData.length} bản ghi
+              </div>
+              <div className="transparent-table-card">
+                <KTable
+                  dataSource={filteredData}
+                  rowKey="key"
+                  columns={[
+                    { title: 'Mã cũ', dataIndex: 'code', key: 'code', width: 160 },
+                    { title: 'Tên cấu hình cũ', dataIndex: 'name', key: 'name' },
+                    { title: 'Ghi chú SLA', dataIndex: 'details', key: 'details' },
+                    { title: 'Trạng thái', dataIndex: 'status', key: 'status', width: 130, render: (s: string) => <Tag>{s}</Tag> },
+                  ]}
+                  pagination={{ pageSize: 5 }}
+                />
+              </div>
+            </div>
+          )}
+        </div>
+      ) : (
       <div className="transparent-table-card">
         <KTable
           loading={loading}
           dataSource={filteredData}
           columns={[
             {
-              title: 'Mã & Phân loại',
+              title: 'Mã và Phân loại',
               key: 'code',
               width: 180,
               render: (_: any, r: SystemConfigItem) => (
@@ -322,7 +439,7 @@ export const AssetSystemModule: React.FC<{ subType?: string }> = ({ subType }) =
               ),
             },
             {
-              title: 'Tên quy chuẩn & Nội dung thiết lập',
+              title: 'Tên quy chuẩn và Nội dung thiết lập',
               key: 'info',
               render: (_: any, r: SystemConfigItem) => (
                 <div>
@@ -340,7 +457,7 @@ export const AssetSystemModule: React.FC<{ subType?: string }> = ({ subType }) =
               ),
             },
             {
-              title: 'Gói tiêu chuẩn & Hạn mức',
+              title: 'Gói tiêu chuẩn và Hạn mức',
               key: 'pkg',
               width: 220,
               render: (_: any, r: SystemConfigItem) => (
@@ -380,20 +497,18 @@ export const AssetSystemModule: React.FC<{ subType?: string }> = ({ subType }) =
               render: (_: any, r: SystemConfigItem) => (
                 <div style={{ display: 'flex', gap: 6 }}>
                   <Button
-                    size="small"
                     icon={<EyeOutlined />}
                     onClick={() => {
                       setDetailItem(r);
                       setTestGeneratedCode('');
                       setDrawerOpen(true);
                     }}
-                    title="Xem chi tiết thiết lập & test sinh mã"
+                    title="Xem chi tiết thiết lập và thử sinh mã"
                   >
                     Xem
                   </Button>
                   <Tooltip title={r.status === 'Đang áp dụng' ? 'Tạm ngưng áp dụng' : 'Kích hoạt áp dụng'}>
                     <Button
-                      size="small"
                       disabled={saving}
                       icon={r.status === 'Đang áp dụng' ? <PauseCircleOutlined /> : <PlayCircleOutlined />}
                       onClick={() => void handleToggleStatus(r)}
@@ -407,6 +522,7 @@ export const AssetSystemModule: React.FC<{ subType?: string }> = ({ subType }) =
           pagination={{ pageSize: 8 }}
         />
       </div>
+      )}
 
       {/* MODAL: Thêm thiết lập cấu hình mới 100% trường nhập */}
       <Modal
@@ -424,12 +540,11 @@ export const AssetSystemModule: React.FC<{ subType?: string }> = ({ subType }) =
             <Form.Item name="category" label="Phân loại thiết lập" rules={[{ required: true }]}>
               <Select
                 options={[
-                  { label: 'Vị trí & Tủ Rack IDC', value: 'Vị trí & Tủ Rack' },
+                  { label: 'Vị trí và Tủ Rack IDC', value: 'Vị trí & Tủ Rack' },
                   { label: 'Định mức cấp phát chức danh', value: 'Định mức cấp phát chức danh' },
                   { label: 'Quy tắc sinh mã tự động', value: 'Quy tắc sinh mã tự động' },
-                  { label: 'Nhóm & Loại tài sản', value: 'Nhóm & Loại tài sản' },
-                  { label: 'Mẫu văn bản & Quy trình', value: 'Mẫu văn bản & Quy trình' },
-                  { label: 'Nhà cung cấp & SLA', value: 'Nhà cung cấp' },
+                  { label: 'Nhóm và Loại tài sản', value: 'Nhóm & Loại tài sản' },
+                  { label: 'Mẫu văn bản và Quy trình', value: 'Mẫu văn bản & Quy trình' },
                 ]}
               />
             </Form.Item>

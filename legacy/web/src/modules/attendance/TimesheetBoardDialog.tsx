@@ -1,7 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Alert, Button, Input, Modal, Select, Tag, message } from '../../custom-ui';
-import { collectionsApi } from '../../api/endpoints';
-import { dataService } from '../../services/dataService';
+import { collectionsApi, EnterpriseEmployee, employeesApi } from '../../api/endpoints';
+import { dataService, resolveCanonicalEntityId } from '../../services/dataService';
+import { resolveEmployeeByValue } from '../hr/EmployeeSelect';
 
 type TimesheetBoardDialogProps = {
   summary?: boolean;
@@ -33,6 +34,41 @@ type LockedSummarySourceRow = {
 
 const normalizeText = (value?: string) => String(value || '').trim().toLowerCase();
 
+export async function fetchAllCollectionRows<T = any>(scope: string, pageSize = 200): Promise<T[]> {
+  const all: T[] = [];
+  let page = 1;
+  const maxPages = 100;
+  while (page <= maxPages) {
+    const res = await collectionsApi.get<T>(scope, { page, limit: pageSize });
+    const batch = Array.isArray(res.data?.data) ? res.data.data : [];
+    all.push(...batch);
+    const totalPages = Number(res.data?.pagination?.totalPages || 0);
+    if (batch.length < pageSize || (totalPages > 0 && page >= totalPages)) break;
+    page += 1;
+  }
+  return all;
+}
+
+export function computeTimesheetSnapshotFingerprint(rows: LockedSummarySourceRow[]): string {
+  const normalized = rows
+    .map((row) => [
+      String(row.employeeId || row.employeeCode || row.key || '').trim().toLowerCase(),
+      Number(row.totalPayDays) || 0,
+      Number(row.actualDays) || 0,
+      Number(row.paidLeaveDays) || 0,
+      Number(row.unpaidLeaveDays) || 0,
+      (Number(row.otHoursWeekday) || 0) + (Number(row.otHoursWeekend) || 0) + (Number(row.otHoursHoliday) || 0),
+    ].join(':'))
+    .sort()
+    .join('|');
+  let hash = 2166136261;
+  for (let i = 0; i < normalized.length; i += 1) {
+    hash ^= normalized.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  return `TSFP-${(hash >>> 0).toString(16).padStart(8, '0').toUpperCase()}-${rows.length}`;
+}
+
 export const TimesheetBoardDialog: React.FC<TimesheetBoardDialogProps> = ({
   summary = false,
   payroll = false,
@@ -52,33 +88,54 @@ export const TimesheetBoardDialog: React.FC<TimesheetBoardDialogProps> = ({
   const [selectedUnits, setSelectedUnits] = useState<string[]>([]);
   const [orgUnits, setOrgUnits] = useState<any[]>(() => dataService.getOrgUnits().filter((unit) => unit.status !== 'Tạm ngưng'));
   const [sourceSummaries, setSourceSummaries] = useState<LockedSummarySourceRow[]>([]);
+  const [activeEmployees, setActiveEmployees] = useState<EnterpriseEmployee[]>([]);
+  const [existingSnapshots, setExistingSnapshots] = useState<any[]>([]);
 
   useEffect(() => {
     if (!open) return;
     let active = true;
+    const targetScope = payroll
+      ? summary ? 'finance_payroll_timesheet_summaries' : 'finance_payroll_timesheet_boards'
+      : '';
     const loadSources = async () => {
       setLoadingSource(true);
       try {
-        const [unitsRes, summaryRes] = await Promise.allSettled([
-          collectionsApi.get<any>('business_org_units', { limit: 500 }),
+        const [unitsRes, summaryRes, employeesRes, snapshotsRes] = await Promise.allSettled([
+          fetchAllCollectionRows<any>('business_org_units'),
           payroll
-            ? collectionsApi.get<LockedSummarySourceRow>('attendance_timesheet_summary', { limit: 1000 })
-            : Promise.resolve(null),
+            ? fetchAllCollectionRows<LockedSummarySourceRow>('attendance_timesheet_summary')
+            : Promise.resolve([]),
+          payroll
+            ? employeesApi.getAll().then((res) => Array.isArray(res.data?.data) ? res.data.data : [])
+            : Promise.resolve([]),
+          payroll && targetScope
+            ? fetchAllCollectionRows<any>(targetScope)
+            : Promise.resolve([]),
         ]);
         if (!active) return;
 
-        if (unitsRes.status === 'fulfilled' && Array.isArray(unitsRes.value?.data?.data) && unitsRes.value.data.data.length > 0) {
-          setOrgUnits(unitsRes.value.data.data.filter((unit: any) => unit.status !== 'Tạm ngưng'));
+        if (unitsRes.status === 'fulfilled' && Array.isArray(unitsRes.value) && unitsRes.value.length > 0) {
+          setOrgUnits(unitsRes.value.filter((unit: any) => unit.status !== 'Tạm ngưng'));
         } else {
           setOrgUnits(dataService.getOrgUnits().filter((unit) => unit.status !== 'Tạm ngưng'));
         }
 
         if (payroll) {
-          if (summaryRes.status === 'fulfilled' && summaryRes.value && Array.isArray(summaryRes.value.data?.data)) {
-            setSourceSummaries(summaryRes.value.data.data);
+          if (summaryRes.status === 'fulfilled' && Array.isArray(summaryRes.value)) {
+            setSourceSummaries(summaryRes.value);
           } else {
             const cached = dataService.getGenericData('attendance_timesheet_summary');
             setSourceSummaries(Array.isArray(cached) ? cached : []);
+          }
+          if (employeesRes.status === 'fulfilled' && Array.isArray(employeesRes.value) && employeesRes.value.length > 0) {
+            setActiveEmployees(employeesRes.value.filter((emp) => emp.isActive !== false && String(emp.employeeCode || emp.code || '').toUpperCase() !== 'ADMIN-001'));
+          } else {
+            setActiveEmployees(dataService.getEmployeeDirectory().filter((emp) => emp.isActive !== false && String(emp.employeeCode || emp.code || '').toUpperCase() !== 'ADMIN-001'));
+          }
+          if (snapshotsRes.status === 'fulfilled' && Array.isArray(snapshotsRes.value)) {
+            setExistingSnapshots(snapshotsRes.value);
+          } else {
+            setExistingSnapshots([]);
           }
         }
       } finally {
@@ -87,7 +144,7 @@ export const TimesheetBoardDialog: React.FC<TimesheetBoardDialogProps> = ({
     };
     void loadSources();
     return () => { active = false; };
-  }, [open, payroll]);
+  }, [open, payroll, summary]);
 
   const period = `${year}-${String(month).padStart(2, '0')}`;
 
@@ -125,6 +182,31 @@ export const TimesheetBoardDialog: React.FC<TimesheetBoardDialogProps> = ({
     }).length;
   }, [payroll, sourceSummaries, period, selectedUnits, selectedUnitNameSet]);
 
+  const missingActiveEmployees = useMemo(() => {
+    if (!payroll) return [];
+    const scopedEmployees = selectedUnits.length > 0
+      ? activeEmployees.filter((emp) => selectedUnitNameSet.has(normalizeText(emp.department)))
+      : activeEmployees;
+    const lockedIds = new Set<string>();
+    const lockedCodes = new Set<string>();
+    for (const row of matchedLockedSummaries) {
+      if (row.employeeId) lockedIds.add(String(row.employeeId).trim());
+      if (row.employeeCode) lockedCodes.add(normalizeText(row.employeeCode));
+    }
+    return scopedEmployees.filter((emp) => {
+      const canonicalId = resolveCanonicalEntityId(emp);
+      const code = normalizeText(emp.employeeCode || emp.code);
+      return !(canonicalId && lockedIds.has(canonicalId)) && !(code && lockedCodes.has(code));
+    });
+  }, [payroll, activeEmployees, selectedUnits, selectedUnitNameSet, matchedLockedSummaries]);
+
+  const nextSnapshotVersion = useMemo(() => {
+    if (!payroll) return 1;
+    const samePeriod = existingSnapshots.filter((item) => String(item.period || `${item.year}-${String(item.month || '').padStart(2, '0')}`) === period);
+    const maxVersion = samePeriod.reduce((max, item) => Math.max(max, Number(item.snapshotVersion) || 0), samePeriod.length);
+    return maxVersion + 1;
+  }, [payroll, existingSnapshots, period]);
+
   const createBoard = async () => {
     if (saving) return;
     if (!name.trim()) {
@@ -155,35 +237,45 @@ export const TimesheetBoardDialog: React.FC<TimesheetBoardDialogProps> = ({
     try {
       const recordKey = crypto.randomUUID();
       if (payroll) {
-        const snapshotRows = matchedLockedSummaries.map((row) => ({
-          key: row.key,
-          employeeId: row.employeeId || '',
-          employeeCode: row.employeeCode || '',
-          employeeName: row.employeeName || '',
-          department: row.department || '',
-          position: row.position || '',
-          standardDays: Number(row.standardDays) || 0,
-          actualDays: Number(row.actualDays) || 0,
-          paidLeaveDays: Number(row.paidLeaveDays) || 0,
-          unpaidLeaveDays: Number(row.unpaidLeaveDays) || 0,
-          holidayDays: Number(row.holidayDays) || 0,
-          otHoursWeekday: Number(row.otHoursWeekday) || 0,
-          otHoursWeekend: Number(row.otHoursWeekend) || 0,
-          otHoursHoliday: Number(row.otHoursHoliday) || 0,
-          nightHours: Number(row.nightHours) || 0,
-          totalPayDays: Number(row.totalPayDays) || 0,
-          attendanceRate: Number(row.attendanceRate) || 0,
-          status: 'Đã khóa công',
-        }));
+        const snapshotRows = matchedLockedSummaries.map((row) => {
+          const matchedEmp = row.employeeId
+            ? resolveEmployeeByValue(activeEmployees, row.employeeId, 'id')
+            : (row.employeeCode ? resolveEmployeeByValue(activeEmployees, row.employeeCode, 'code') : undefined);
+          const canonicalEmployeeId = String(row.employeeId || (matchedEmp ? resolveCanonicalEntityId(matchedEmp) : '')).trim();
+          return {
+            key: row.key,
+            employeeId: canonicalEmployeeId,
+            employeeCode: row.employeeCode || matchedEmp?.employeeCode || matchedEmp?.code || '',
+            employeeName: row.employeeName || matchedEmp?.name || matchedEmp?.fullName || '',
+            department: row.department || matchedEmp?.department || '',
+            position: row.position || matchedEmp?.position || '',
+            standardDays: Number(row.standardDays) || 0,
+            actualDays: Number(row.actualDays) || 0,
+            paidLeaveDays: Number(row.paidLeaveDays) || 0,
+            unpaidLeaveDays: Number(row.unpaidLeaveDays) || 0,
+            holidayDays: Number(row.holidayDays) || 0,
+            otHoursWeekday: Number(row.otHoursWeekday) || 0,
+            otHoursWeekend: Number(row.otHoursWeekend) || 0,
+            otHoursHoliday: Number(row.otHoursHoliday) || 0,
+            nightHours: Number(row.nightHours) || 0,
+            totalPayDays: Number(row.totalPayDays) || 0,
+            attendanceRate: Number(row.attendanceRate) || 0,
+            status: 'Đã khóa công',
+          };
+        });
         const totalPayDays = snapshotRows.reduce((sum, row) => sum + row.totalPayDays, 0);
         const totalActualDays = snapshotRows.reduce((sum, row) => sum + row.actualDays, 0);
         const totalOtHours = snapshotRows.reduce(
           (sum, row) => sum + row.otHoursWeekday + row.otHoursWeekend + row.otHoursHoliday,
           0,
         );
+        const totalPaidLeaveDays = snapshotRows.reduce((sum, row) => sum + row.paidLeaveDays, 0);
+        const totalUnpaidLeaveDays = snapshotRows.reduce((sum, row) => sum + row.unpaidLeaveDays, 0);
+        const sourceFingerprint = computeTimesheetSnapshotFingerprint(snapshotRows);
         const resolvedUnitKeys = selectedUnits.length > 0
           ? selectedUnits
           : Array.from(new Set(snapshotRows.map((row) => row.department).filter(Boolean)));
+        const missingEmployeeIds = missingActiveEmployees.map((emp) => resolveCanonicalEntityId(emp)).filter(Boolean);
 
         await collectionsApi.create(scope, {
           key: recordKey,
@@ -192,12 +284,20 @@ export const TimesheetBoardDialog: React.FC<TimesheetBoardDialogProps> = ({
           month: String(month).padStart(2, '0'),
           year,
           period,
+          sourcePeriod: period,
+          snapshotVersion: nextSnapshotVersion,
+          snapshotVersionLabel: `v${nextSnapshotVersion}`,
+          sourceFingerprint,
           unitKeys: resolvedUnitKeys,
           sourceScope: 'attendance_timesheet_summary',
           sourceRecordKeys: snapshotRows.map((row) => row.key),
           lockedEmployeeCount: snapshotRows.length,
+          missingEmployeeCount: missingActiveEmployees.length,
+          missingEmployeeIds,
           totalPayDays,
           totalActualDays,
+          totalPaidLeaveDays,
+          totalUnpaidLeaveDays,
           totalOtHours,
           snapshotRows,
           snapshotLocked: true,
@@ -213,7 +313,7 @@ export const TimesheetBoardDialog: React.FC<TimesheetBoardDialogProps> = ({
         setOpen(false);
         setName('');
         setSelectedUnits([]);
-        message.success(`Đã tạo bản chụp cố định từ ${snapshotRows.length} bản ghi chấm công đã khóa kỳ ${period}.`);
+        message.success(`Đã tạo bản chụp cố định v${nextSnapshotVersion} từ ${snapshotRows.length} bản ghi chấm công đã khóa kỳ ${period}.`);
         onCreated?.();
       } else {
         await collectionsApi.create(scope, {
@@ -286,18 +386,28 @@ export const TimesheetBoardDialog: React.FC<TimesheetBoardDialogProps> = ({
       >
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14, paddingTop: 8 }}>
           {payroll && (
-            <Alert
-              type={matchedLockedSummaries.length > 0 ? 'info' : 'warning'}
-              showIcon
-              message="Nguồn dữ liệu duy nhất từ phân hệ Chấm công (Single Source of Truth)"
-              description={
-                loadingSource
-                  ? 'Đang đối chiếu dữ liệu chấm công đã khóa...'
-                  : matchedLockedSummaries.length > 0
-                    ? `Tìm thấy ${matchedLockedSummaries.length} bản ghi chấm công ở trạng thái "Đã khóa công" cho kỳ ${period}${pendingInPeriodCount > 0 ? ` (còn ${pendingInPeriodCount} bản ghi đang chờ đối soát sẽ không được đưa vào bản chụp)` : ''}. Bản chụp sau khi tạo là bất biến để đối chiếu khi tính lương.`
-                    : `Chưa có bản ghi nào ở trạng thái "Đã khóa công" cho kỳ ${period}. Kế toán tiền lương không nhập tay bảng công song song; vui lòng hoàn tất đối soát và khóa công tại phân hệ Chấm công trước.`
-              }
-            />
+            <>
+              <Alert
+                type={matchedLockedSummaries.length > 0 ? 'info' : 'warning'}
+                showIcon
+                message={`Nguồn dữ liệu duy nhất từ phân hệ Chấm công (Phiên bản dự kiến: v${nextSnapshotVersion})`}
+                description={
+                  loadingSource
+                    ? 'Đang đối chiếu toàn bộ dữ liệu chấm công đã khóa (đã phân trang đầy đủ)...'
+                    : matchedLockedSummaries.length > 0
+                      ? `Tìm thấy ${matchedLockedSummaries.length} bản ghi chấm công ở trạng thái "Đã khóa công" cho kỳ ${period}${pendingInPeriodCount > 0 ? ` (còn ${pendingInPeriodCount} bản ghi đang chờ đối soát sẽ không được đưa vào bản chụp)` : ''}. Bản chụp sau khi tạo là bất biến để đối chiếu khi tính lương.`
+                      : `Chưa có bản ghi nào ở trạng thái "Đã khóa công" cho kỳ ${period}. Kế toán tiền lương không nhập tay bảng công song song; vui lòng hoàn tất đối soát và khóa công tại phân hệ Chấm công trước.`
+                }
+              />
+              {!loadingSource && missingActiveEmployees.length > 0 && (
+                <Alert
+                  type="warning"
+                  showIcon
+                  message={`Cảnh báo: ${missingActiveEmployees.length} nhân sự đang làm việc chưa có bảng công đã khóa kỳ ${period}`}
+                  description={`Danh sách chưa khóa công: ${missingActiveEmployees.slice(0, 8).map((emp) => `${emp.name || emp.fullName} (${emp.employeeCode || emp.code})`).join(', ')}${missingActiveEmployees.length > 8 ? ` và ${missingActiveEmployees.length - 8} nhân sự khác` : ''}. Phân hệ Lương sẽ chặn chốt kỳ lương cho đến khi hoàn tất khóa công đầy đủ.`}
+                />
+              )}
+            </>
           )}
 
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 12 }}>

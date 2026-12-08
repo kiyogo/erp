@@ -56,9 +56,11 @@ export const IdentityVerificationPage: React.FC = () => {
   useEffect(() => {
     const effectiveToken = tokenParam || ekycQrToken;
     if (effectiveToken) {
-      void ekycApi.connectSession(effectiveToken).catch(() => {});
+      void ekycApi.connectSession(effectiveToken).catch((err) => {
+        console.warn('Không kết nối được phiên eKYC lên máy chủ:', err);
+      });
       try {
-        localStorage.setItem(`ekyc_token_connected_${effectiveToken}`, '1');
+        sessionStorage.setItem(`ekyc_token_connected_${effectiveToken}`, '1');
       } catch {}
     }
   }, [tokenParam, ekycQrToken]);
@@ -185,7 +187,7 @@ export const IdentityVerificationPage: React.FC = () => {
     clearCanvas();
     setIsProcessing(false);
 
-    message.success('🎉 Xác thực sinh trắc học thành công 100%!');
+    message.success('Xác thực sinh trắc học thành công.');
 
     Modal.success({
       title: 'Xác thực sinh trắc học thành công!',
@@ -338,8 +340,9 @@ export const IdentityVerificationPage: React.FC = () => {
       writeScopedEkycVerified(finalVerifiedData, userIdParam);
       const effectiveToken = tokenParam || ekycQrToken;
       if (effectiveToken) {
-        localStorage.setItem(`ekyc_token_verified_${effectiveToken}`, JSON.stringify(finalVerifiedData));
-        localStorage.setItem(`ekyc_token_done_${effectiveToken}`, '1');
+        localStorage.removeItem(`ekyc_token_verified_${effectiveToken}`);
+        localStorage.removeItem(`ekyc_token_connected_${effectiveToken}`);
+        sessionStorage.setItem(`ekyc_token_done_${effectiveToken}`, '1');
       }
     } catch {}
 
@@ -641,8 +644,8 @@ export const IdentityVerificationPage: React.FC = () => {
               <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 16, padding: '32px 0' }}>
                 <div style={{
                   width: 64, height: 64, borderRadius: '50%', background: '#E0F2F1',
-                  display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 32,
-                }}>✅</div>
+                  display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 28, color: '#009688',
+                }}><CheckOutlined /></div>
                 <div style={{ fontWeight: 700, fontSize: 15, color: '#0F766E' }}>Điện thoại đã quét thành công!</div>
                 <div style={{ fontSize: 13, color: '#64748B', textAlign: 'center' }}>
                   Vui lòng tiếp tục thực hiện xác thực trên điện thoại của bạn.

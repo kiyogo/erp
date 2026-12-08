@@ -24,6 +24,7 @@ import { EmployeeSelect } from '../hr/EmployeeSelect';
 export interface EnterpriseLeavePlanItem {
   key: string;
   planCode: string;
+  employeeId?: string;
   employeeName: string;
   empCode: string;
   department: string;
@@ -34,6 +35,7 @@ export interface EnterpriseLeavePlanItem {
   totalDays: number;
   handoverPerson: string;
   handoverTasks: string;
+  approverId?: string;
   approver: string;
   bhxhBenefit: string;
   status: 'Đã duyệt kế hoạch' | 'Chờ phê duyệt' | 'Từ chối';
@@ -65,6 +67,7 @@ export const LeavePlansModule: React.FC = () => {
   const [typeFilter, setTypeFilter] = useState('all');
 
   const [modalOpen, setModalOpen] = useState(false);
+  const [approverNameSnapshot, setApproverNameSnapshot] = useState('');
   const [form] = Form.useForm();
 
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -77,11 +80,24 @@ export const LeavePlansModule: React.FC = () => {
     if (saving) return;
     setSaving(true);
     try {
-      const newItem = { ...values, ...employeeAttendanceFields(employees, values.employeeName), key: crypto.randomUUID(), totalDays: leaveDays(values.totalDays, values.fromDate, values.toDate), status: 'Chờ phê duyệt' };
+      const approverId = String(values.approverId || '').trim();
+      const matchedApprover = approverId
+        ? employees.find((emp) => String(emp.id || emp.key) === approverId)
+        : undefined;
+      const approverDisplay = matchedApprover?.name || approverNameSnapshot || values.approver || '';
+      const newItem = {
+        ...values,
+        ...employeeAttendanceFields(employees, values.employeeName),
+        approverId: approverId || undefined,
+        approver: approverDisplay,
+        key: crypto.randomUUID(),
+        totalDays: leaveDays(values.totalDays, values.fromDate, values.toDate),
+        status: 'Chờ phê duyệt',
+      };
       await collectionsApi.create('attendance_leave_plans', newItem);
       await dataService.refreshGenericData('attendance_leave_plans');
       message.success(`Đã đăng ký kế hoạch nghỉ phép dài hạn cho: ${newItem.employeeName}`);
-      setModalOpen(false); form.resetFields();
+      setModalOpen(false); setApproverNameSnapshot(''); form.resetFields();
     } catch (error: any) { message.error(error?.response?.data?.message || error.message || 'Không thể lưu kế hoạch nghỉ.'); }
     finally { setSaving(false); }
   };
@@ -349,8 +365,14 @@ export const LeavePlansModule: React.FC = () => {
             <Form.Item name="handoverPerson" label="Nhân sự tiếp nhận bàn giao" rules={[{ required: true }]}>
               <Input placeholder="Ví dụ: Đặng Đình Long" />
             </Form.Item>
-            <Form.Item name="approver" label="Cán bộ phê duyệt dự kiến">
-              <EmployeeSelect valueKey="name" allowClear placeholder="Chọn cán bộ" onCreated={() => setEmployees(dataService.getEmployees())} />
+            <Form.Item name="approverId" label="Cán bộ phê duyệt dự kiến">
+              <EmployeeSelect
+                valueKey="id"
+                allowClear
+                placeholder="Chọn cán bộ"
+                onCreated={() => setEmployees(dataService.getEmployees())}
+                onSelectEmployee={(emp) => setApproverNameSnapshot(emp ? String(emp.name || emp.fullName || '') : '')}
+              />
             </Form.Item>
           </div>
 

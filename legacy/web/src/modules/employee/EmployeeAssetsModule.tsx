@@ -49,7 +49,7 @@ export const EmployeeAssetsModule: React.FC = () => {
   // Yêu cầu hỗ trợ về tài sản được lưu thành ticket để bộ phận IT tiếp nhận ở màn hình Ticket.
   const handleRequestAction = async (values: any) => {
     if (!selectedAsset) return;
-    const code = `TS-${Date.now().toString(36).toUpperCase()}`;
+    const code = `TS-${crypto.randomUUID().slice(0, 8).toUpperCase()}`;
     try {
       await dataService.addTicket({
         code,

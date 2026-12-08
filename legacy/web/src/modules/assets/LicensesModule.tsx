@@ -27,11 +27,14 @@ import {
 import { KTable } from '../../components/KTable';
 import { ContactSelect } from '../crm/ContactSelect';
 import { EmployeeSelect } from '../hr/EmployeeSelect';
+import { resolveCanonicalEntityId } from '../../services/dataService';
 import { vatRateOptions } from '../finance/vatRateRules';
 import { PAYMENT_METHOD_OPTIONS, vatOf } from '../finance/tradeTerms';
 import { Modal, Drawer, Form, Input, Select, Button, message, Card, Tag, Alert, Progress, Tooltip } from '../../custom-ui';
 
 export interface LicenseUserAllocation {
+  employeeId?: string;
+  employeeCode?: string;
   name: string;
   email: string;
   assignedDate: string;
@@ -54,6 +57,7 @@ export interface SoftwareLicense {
   purchaseDate: string;
   expireDate: string;
   assignedDepartment: string;
+  assignedAdminId?: string;
   assignedAdmin: string;
   complianceAuditStatus: 'Tuân thủ 100%' | 'Cảnh báo quá số ghế' | 'Cần gia hạn gấp';
   status: 'Đang kích hoạt' | 'Sắp hết hạn' | 'Hết hạn';
@@ -110,7 +114,9 @@ export const LicensesModule: React.FC = () => {
   const [seatName, setSeatName] = useState('');
   const [seatEmail, setSeatEmail] = useState('');
   const [seatDevice, setSeatDevice] = useState('');
+  const [seatEmployeeId, setSeatEmployeeId] = useState('');
   const [seatEmployeeCode, setSeatEmployeeCode] = useState('');
+  const [adminSnapshotName, setAdminSnapshotName] = useState('');
   const [costNet, setCostNet] = useState(0);
   const [costVatRate, setCostVatRate] = useState(10);
   const [costDate, setCostDate] = useState(new Date().toISOString().substring(0, 10));
@@ -138,11 +144,13 @@ export const LicensesModule: React.FC = () => {
       seatsTotal: 1,
       annualCost: 0,
       assignedDepartment: '',
+      assignedAdminId: '',
       assignedAdmin: '',
       vendorOrigin: 'domestic',
       vatRate: 10,
       purchaseCost: 0,
     });
+    setAdminSnapshotName('');
     setCostNet(0); setCostVatRate(10); setVendorOrigin('domestic'); setCostDate(new Date().toISOString().substring(0, 10));
     setModalOpen(true);
   };
@@ -150,10 +158,16 @@ export const LicensesModule: React.FC = () => {
   const handleCreate = async (values: any) => {
     setSaving(true);
     try {
-      const response = await softwareLicensesApi.create(values);
+      const payload = {
+        ...values,
+        assignedAdminId: values.assignedAdminId || '',
+        assignedAdmin: adminSnapshotName || values.assignedAdmin || '',
+      };
+      const response = await softwareLicensesApi.create(payload);
       setData((current) => [withStatus(response.data.record), ...current]);
       message.success('Đã đăng ký bản quyền phần mềm.');
       setModalOpen(false);
+      setAdminSnapshotName('');
       form.resetFields();
     } catch (error: any) { message.error(error?.response?.data?.error || error?.response?.data?.message || 'Không lưu được bản quyền.'); }
     finally { setSaving(false); }
@@ -163,13 +177,20 @@ export const LicensesModule: React.FC = () => {
     if (!detailItem) return;
     setSaving(true);
     try {
-      const response = await softwareLicensesApi.allocate(detailItem.key, { name: seatName, email: seatEmail, deviceCode: seatDevice });
+      const allocatePayload = {
+        name: seatName,
+        email: seatEmail,
+        deviceCode: seatDevice,
+        ...(seatEmployeeId ? { employeeId: seatEmployeeId } : {}),
+        ...(seatEmployeeCode ? { employeeCode: seatEmployeeCode } : {}),
+      } as { name: string; email: string; deviceCode: string };
+      const response = await softwareLicensesApi.allocate(detailItem.key, allocatePayload);
       const updated = withStatus(response.data.record);
       setData((current) => current.map((item) => item.key === updated.key ? updated : item));
       setDetailItem(updated);
       message.success('Đã ghi nhận cấp ghế.');
       setSeatModalOpen(false);
-      setSeatName(''); setSeatEmail(''); setSeatDevice(''); setSeatEmployeeCode('');
+      setSeatName(''); setSeatEmail(''); setSeatDevice(''); setSeatEmployeeId(''); setSeatEmployeeCode('');
     } catch (error: any) { message.error(error?.response?.data?.error || error?.response?.data?.message || 'Không cấp được ghế.'); }
     finally { setSaving(false); }
   };
@@ -492,7 +513,17 @@ export const LicensesModule: React.FC = () => {
             </Form.Item>
           </div>
 
-          <Form.Item name="assignedAdmin" label="Người quản trị" rules={[{ required: true }]}><EmployeeSelect valueKey="name" /></Form.Item>
+          <Form.Item name="assignedAdminId" label="Người quản trị" rules={[{ required: true, message: 'Chọn người quản trị' }]}>
+            <EmployeeSelect
+              valueKey="id"
+              onSelectEmployee={(employee) => {
+                const name = employee ? String(employee.name || employee.fullName || '') : '';
+                setAdminSnapshotName(name);
+                form.setFieldsValue({ assignedAdmin: name });
+              }}
+            />
+          </Form.Item>
+          <Form.Item name="assignedAdmin" hidden><Input /></Form.Item>
 
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 14 }}>
             <Form.Item name="vendorOrigin" label="Nhà cung cấp">
@@ -719,8 +750,15 @@ export const LicensesModule: React.FC = () => {
               Họ và tên nhân sự:
             </label>
             <EmployeeSelect
-              value={seatEmployeeCode}
-              onSelectEmployee={(employee) => { setSeatEmployeeCode(employee?.employeeCode || employee?.code || ''); setSeatName(employee?.name || ''); setSeatEmail(employee?.email || ''); }}
+              valueKey="id"
+              value={seatEmployeeId || undefined}
+              onChange={(val) => setSeatEmployeeId(String(val || ''))}
+              onSelectEmployee={(employee) => {
+                setSeatEmployeeId(employee ? resolveCanonicalEntityId(employee) : '');
+                setSeatEmployeeCode(employee?.employeeCode || employee?.code || '');
+                setSeatName(employee?.name || employee?.fullName || '');
+                setSeatEmail(employee?.email || '');
+              }}
             />
           </div>
 

@@ -28,6 +28,7 @@ import { collectionsApi } from '../../api/endpoints';
 import { useAuth } from '../../context/AuthContext';
 import { downloadFile, generateValidPdfBlob, generateValidXlsxBlob } from '../../utils/fileExporter';
 import { buildQrMatrix, qrMatrixToSvg } from './qrCode';
+import { Asset360Panel } from './Asset360Panel';
 import { findCodePattern, findDepreciationDefault, generateAssetCode, getAssetSystemOptions, type AssetSystemRule } from './assetSystemRules';
 
 export interface ComprehensiveAsset {
@@ -756,12 +757,12 @@ export const AssetsModule: React.FC = () => {
         </Form>
       </Modal>
 
-      {/* DRAWER: Hồ sơ chi tiết tài sản */}
+      {/* DRAWER: Hồ sơ chi tiết tài sản 360 độ */}
       <Drawer
-        title="Lý lịch và hồ sơ tài sản doanh nghiệp"
+        title="Lý lịch và hồ sơ tài sản doanh nghiệp (360 độ)"
         open={drawerOpen}
         onClose={() => setDrawerOpen(false)}
-        width={520}
+        width={680}
       >
         {detailItem && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
@@ -882,6 +883,27 @@ export const AssetsModule: React.FC = () => {
               >
                 Tạo tem nhãn Barcode / QR
               </Button>
+            </div>
+
+            {/* Hồ sơ liên kết 360 độ trực tiếp từ các phân hệ chính thức */}
+            <div style={{ borderTop: '1px solid #E2E8F0', paddingTop: 14 }}>
+              <Asset360Panel
+                asset={{
+                  key: detailItem.key,
+                  id: (detailItem as any).id || detailItem.key,
+                  code: detailItem.code,
+                  name: detailItem.name,
+                  supplier: detailItem.supplier,
+                  supplierId: (detailItem as any).supplierId || (detailItem as any).contactId,
+                  department: detailItem.department,
+                  orgUnitId: (detailItem as any).orgUnitId,
+                  location: detailItem.location,
+                  assignedTo: detailItem.assignedTo,
+                  assignedEmployeeId: (detailItem as any).assignedEmployeeId || (detailItem as any).employeeId,
+                  purchaseDate: detailItem.purchaseDate,
+                  invoiceNo: (detailItem as any).invoiceNo,
+                }}
+              />
             </div>
           </div>
         )}

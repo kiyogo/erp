@@ -171,7 +171,9 @@ const AppLayout: React.FC = () => {
           setOnboardingDone(serverCheck);
         }
       })
-      .catch(() => {});
+      .catch((err) => {
+        console.warn('Không đồng bộ được trạng thái hoàn tất hồ sơ nhân sự từ máy chủ:', err);
+      });
     return () => { cancelled = true; };
   }, [user, isAdmin, onboardingStorage, location.pathname]);
 

@@ -136,7 +136,7 @@ export const WorkflowSettingsModule: React.FC = () => {
   const handleSaveTier = async (values: any) => {
     const tier = {
       ...values,
-      key: editingTierKey || String(Date.now()),
+      key: editingTierKey || crypto.randomUUID(),
       minAmount: Number(values.minAmount),
       maxAmount: Number(values.maxAmount),
       slaHours: Number(values.slaHours),
@@ -168,7 +168,7 @@ export const WorkflowSettingsModule: React.FC = () => {
   };
 
   const handleSaveDelegation = async (values: any) => {
-    const newDelegation = { ...values, key: String(Date.now()), notifySlack: false };
+    const newDelegation = { ...values, key: crypto.randomUUID(), notifySlack: false };
     setSaving(true);
     try {
       const result = await collectionsApi.create<DelegationRule>('workflow_delegations', newDelegation);

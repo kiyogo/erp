@@ -1,14 +1,17 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { useLocation } from 'react-router-dom';
 import {
   DownloadOutlined,
   EyeOutlined,
   AuditOutlined,
+  LockOutlined,
+  HistoryOutlined,
 } from '@ant-design/icons';
 import { KTable } from '../../components/KTable';
-import { Modal, Drawer, Select, Button, Input, message, Card, Tag } from '../../custom-ui';
-import { dataService, PayrollRecord } from '../../services/dataService';
-import { financeCashApi, financePaymentAccountsApi, FinancePaymentAccount, payrollCalculationApi, PayrollCalculationResult, payrollLedgerApi, systemApi } from '../../api/endpoints';
+import { Alert, Modal, Drawer, Select, Button, Input, message, Card, Tag } from '../../custom-ui';
+import { dataService, PayrollRecord, resolveCanonicalEntityId } from '../../services/dataService';
+import { employeesApi, EnterpriseEmployee, financeCashApi, financePaymentAccountsApi, FinancePaymentAccount, payrollCalculationApi, PayrollCalculationResult, payrollLedgerApi, systemApi } from '../../api/endpoints';
+import { computeTimesheetSnapshotFingerprint, fetchAllCollectionRows } from '../attendance/TimesheetBoardDialog';
 import { downloadFile, generateValidPdfBlob, generateValidXlsxBlob } from '../../utils/fileExporter';
 import { filterPayrollForMonth, normalizePayrollMonth, payrollBankRows, payrollReportRows } from './payrollExports';
 
@@ -58,14 +61,58 @@ export const PayrollModule: React.FC = () => {
   const [accountingSheetKey, setAccountingSheetKey] = useState('');
   const [calcOpen, setCalcOpen] = useState(false);
   const [calcRegion, setCalcRegion] = useState('I');
-  const [calcBasis, setCalcBasis] = useState<'fixed' | 'attendance'>('fixed');
+  const [calcBasis, setCalcBasis] = useState<'fixed' | 'attendance'>('attendance');
   const [calcLoading, setCalcLoading] = useState(false);
   const [calcSaving, setCalcSaving] = useState(false);
   const [calcResult, setCalcResult] = useState<PayrollCalculationResult | null>(null);
+  const [lockedTimesheetRows, setLockedTimesheetRows] = useState<any[]>([]);
+  const [timesheetSnapshots, setTimesheetSnapshots] = useState<any[]>([]);
+  const [payrollSheetsList, setPayrollSheetsList] = useState<any[]>(() => dataService.getGenericData('finance_payroll_sheets'));
+  const [activeEmployees, setActiveEmployees] = useState<EnterpriseEmployee[]>([]);
+  const [selectedSnapshotId, setSelectedSnapshotId] = useState('');
+  const [finalizingPeriod, setFinalizingPeriod] = useState(false);
+  const [adjustModalOpen, setAdjustModalOpen] = useState(false);
+  const [adjustReason, setAdjustReason] = useState('');
+  const [adjustSnapshotId, setAdjustSnapshotId] = useState('');
+  const [creatingAdjustment, setCreatingAdjustment] = useState(false);
 
   const loadData = () => {
     setData(dataService.getPayroll());
+    const cachedSheets = dataService.getGenericData('finance_payroll_sheets');
+    if (Array.isArray(cachedSheets)) setPayrollSheetsList(cachedSheets);
   };
+
+  const loadTimesheetAndRunChain = useCallback(async () => {
+    try {
+      const [summaryRows, summarySnapshots, boardSnapshots, sheetRows, empRes] = await Promise.allSettled([
+        fetchAllCollectionRows<any>('attendance_timesheet_summary'),
+        fetchAllCollectionRows<any>('finance_payroll_timesheet_summaries'),
+        fetchAllCollectionRows<any>('finance_payroll_timesheet_boards'),
+        fetchAllCollectionRows<any>('finance_payroll_sheets'),
+        employeesApi.getAll(),
+      ]);
+      if (summaryRows.status === 'fulfilled') {
+        setLockedTimesheetRows(summaryRows.value.filter((row: any) => row.status === 'Đã khóa công'));
+      }
+      const combinedSnapshots = [
+        ...(summarySnapshots.status === 'fulfilled' ? summarySnapshots.value : []),
+        ...(boardSnapshots.status === 'fulfilled' ? boardSnapshots.value : []),
+      ]
+        .filter((snap: any) => snap.snapshotLocked || snap.sourceScope === 'attendance_timesheet_summary')
+        .sort((a: any, b: any) => String(b.lockedAt || b.createdAt || '').localeCompare(String(a.lockedAt || a.createdAt || '')));
+      setTimesheetSnapshots(combinedSnapshots);
+      if (sheetRows.status === 'fulfilled') {
+        setPayrollSheetsList(sheetRows.value);
+      }
+      if (empRes.status === 'fulfilled' && Array.isArray(empRes.value?.data?.data)) {
+        setActiveEmployees(empRes.value.data.data.filter((emp: EnterpriseEmployee) => emp.isActive !== false && String(emp.employeeCode || emp.code || '').toUpperCase() !== 'ADMIN-001'));
+      } else {
+        setActiveEmployees(dataService.getEmployeeDirectory().filter((emp) => emp.isActive !== false && String(emp.employeeCode || emp.code || '').toUpperCase() !== 'ADMIN-001'));
+      }
+    } catch {
+      message.warning('Không thể đối chiếu đầy đủ dữ liệu bản chụp chấm công và kỳ chốt lương.');
+    }
+  }, []);
 
   const downloadPayslip = (record: PayrollRecord) => {
     const lines = [
@@ -119,8 +166,9 @@ export const PayrollModule: React.FC = () => {
 
   useEffect(() => {
     loadData();
+    void loadTimesheetAndRunChain();
     return dataService.subscribe(loadData);
-  }, []);
+  }, [loadTimesheetAndRunChain]);
 
   useEffect(() => {
     if (!isAccounting && !isInsurance) return;
@@ -156,6 +204,170 @@ export const PayrollModule: React.FC = () => {
 
   const periodData = filterPayrollForMonth(data, selectedMonth);
   const calcPeriod = `${selectedMonth.slice(3)}-${selectedMonth.slice(0, 2)}`;
+
+  const periodLockedTimesheets = useMemo(
+    () => lockedTimesheetRows.filter((row: any) => !row.month || row.month === calcPeriod),
+    [lockedTimesheetRows, calcPeriod],
+  );
+
+  const periodSnapshots = useMemo(
+    () => timesheetSnapshots.filter((snap: any) => {
+      const snapPeriod = snap.period || snap.sourcePeriod || (snap.year && snap.month ? `${snap.year}-${String(snap.month).padStart(2, '0')}` : '');
+      return snapPeriod === calcPeriod;
+    }),
+    [timesheetSnapshots, calcPeriod],
+  );
+
+  useEffect(() => {
+    if (periodSnapshots.length === 0) {
+      setSelectedSnapshotId('');
+      return;
+    }
+    setSelectedSnapshotId((current) => {
+      if (current && periodSnapshots.some((snap: any) => String(snap.key || snap.id) === current)) return current;
+      return String(periodSnapshots[0].key || periodSnapshots[0].id || '');
+    });
+  }, [periodSnapshots]);
+
+  const activeSnapshot = useMemo(
+    () => periodSnapshots.find((snap: any) => String(snap.key || snap.id) === selectedSnapshotId) || periodSnapshots[0] || null,
+    [periodSnapshots, selectedSnapshotId],
+  );
+
+  const missingLockedEmployees = useMemo(() => {
+    const sourceRows = Array.isArray(activeSnapshot?.snapshotRows) && activeSnapshot.snapshotRows.length > 0
+      ? activeSnapshot.snapshotRows
+      : periodLockedTimesheets;
+    const lockedIds = new Set<string>();
+    const lockedCodes = new Set<string>();
+    for (const row of sourceRows) {
+      if (row.employeeId) lockedIds.add(String(row.employeeId).trim());
+      const code = String(row.employeeCode || row.empCode || '').trim().toLowerCase();
+      if (code) lockedCodes.add(code);
+    }
+    return activeEmployees.filter((emp) => {
+      const canonicalId = resolveCanonicalEntityId(emp);
+      const code = String(emp.employeeCode || emp.code || '').trim().toLowerCase();
+      return !(canonicalId && lockedIds.has(canonicalId)) && !(code && lockedCodes.has(code));
+    });
+  }, [activeEmployees, activeSnapshot, periodLockedTimesheets]);
+
+  const finalizedSheet = useMemo(() => {
+    return payrollSheetsList.find((sheet: any) => {
+      const sheetPeriod = sheet.period || (sheet.year && sheet.month ? `${sheet.year}-${String(sheet.month).padStart(2, '0')}` : '');
+      return sheetPeriod === calcPeriod && sheet.status === 'Đã chốt kỳ lương';
+    }) || null;
+  }, [payrollSheetsList, calcPeriod]);
+
+  const adjustmentSheets = useMemo(() => {
+    return payrollSheetsList
+      .filter((sheet: any) => {
+        const sheetPeriod = sheet.period || (sheet.year && sheet.month ? `${sheet.year}-${String(sheet.month).padStart(2, '0')}` : '');
+        return sheetPeriod === calcPeriod && sheet.status === 'Điều chỉnh sau chốt';
+      })
+      .sort((a: any, b: any) => (Number(b.version) || 0) - (Number(a.version) || 0));
+  }, [payrollSheetsList, calcPeriod]);
+
+  const isPeriodImmutable = Boolean(finalizedSheet || postedPeriods.includes(selectedMonth));
+
+  const liveLockedFingerprint = useMemo(
+    () => computeTimesheetSnapshotFingerprint(periodLockedTimesheets),
+    [periodLockedTimesheets],
+  );
+
+  const sourceDriftedAfterFinalize = Boolean(
+    finalizedSheet?.sourceTimesheetFingerprint
+    && periodLockedTimesheets.length > 0
+    && finalizedSheet.sourceTimesheetFingerprint !== liveLockedFingerprint,
+  );
+
+  const finalizePayrollPeriod = async () => {
+    if (finalizingPeriod) return;
+    if (isPeriodImmutable) {
+      message.warning(`Kỳ lương ${selectedMonth} đã chốt bất biến. Vui lòng tạo bản điều chỉnh sau chốt nếu phát sinh thay đổi.`);
+      return;
+    }
+    if (periodData.length === 0) {
+      message.error(`Chưa có phiếu lương nào trong kỳ ${selectedMonth} để chốt.`);
+      return;
+    }
+    if (!activeSnapshot) {
+      message.error(`Cần chốt ít nhất một bản chụp bảng công đã khóa cho kỳ ${calcPeriod} trước khi chốt kỳ lương.`);
+      return;
+    }
+    if (missingLockedEmployees.length > 0) {
+      message.error(`Không thể chốt kỳ lương: còn ${missingLockedEmployees.length} nhân sự đang làm việc chưa có bảng công đã khóa.`);
+      return;
+    }
+    setFinalizingPeriod(true);
+    try {
+      const snapshotId = String(activeSnapshot.key || activeSnapshot.id || '');
+      const snapshotVersionLabel = String(activeSnapshot.snapshotVersionLabel || `v${activeSnapshot.snapshotVersion || 1}`);
+      const snapshotFp = String(activeSnapshot.sourceFingerprint || liveLockedFingerprint);
+      await dataService.createGenericRecord('finance_payroll_sheets', {
+        key: crypto.randomUUID(),
+        name: `Chốt kỳ lương ${selectedMonth} (${snapshotVersionLabel})`,
+        type: 'Bảng lương chính thức đã chốt',
+        month: selectedMonth.slice(0, 2),
+        year: selectedMonth.slice(3),
+        period: calcPeriod,
+        sourceTimesheetPeriod: calcPeriod,
+        sourceTimesheetSnapshotId: snapshotId,
+        sourceTimesheetSnapshotVersion: snapshotVersionLabel,
+        sourceTimesheetFingerprint: snapshotFp,
+        lockedEmployeeCount: periodData.length,
+        lockedEmployeeIds: periodData.map((item: any) => item.employeeId || item.employeeCode).filter(Boolean),
+        totalNetPayroll: periodData.reduce((sum, item) => sum + (Number(item.netSalary) || 0), 0),
+        version: 1,
+        status: 'Đã chốt kỳ lương',
+        lockedAt: new Date().toISOString(),
+      });
+      await loadTimesheetAndRunChain();
+      message.success(`Đã chốt kỳ lương ${selectedMonth} (bất biến, gắn bản chụp ${snapshotVersionLabel}).`);
+    } catch (error: any) {
+      message.error(error?.response?.data?.message || error?.message || 'Không thể chốt kỳ lương.');
+    } finally {
+      setFinalizingPeriod(false);
+    }
+  };
+
+  const createPostCloseAdjustment = async () => {
+    if (creatingAdjustment) return;
+    if (!adjustReason.trim() || adjustReason.trim().length < 5) {
+      message.error('Vui lòng nhập lý do điều chỉnh sau chốt (tối thiểu 5 ký tự).');
+      return;
+    }
+    setCreatingAdjustment(true);
+    try {
+      const nextVersion = Math.max(1, ...adjustmentSheets.map((item: any) => Number(item.version) || 1)) + 1;
+      const chosenSnap = periodSnapshots.find((snap: any) => String(snap.key || snap.id) === (adjustSnapshotId || selectedSnapshotId)) || activeSnapshot;
+      await dataService.createGenericRecord('finance_payroll_sheets', {
+        key: crypto.randomUUID(),
+        name: `Điều chỉnh lương kỳ ${selectedMonth} - Phiên bản v${nextVersion}`,
+        type: 'Điều chỉnh lương sau chốt',
+        month: selectedMonth.slice(0, 2),
+        year: selectedMonth.slice(3),
+        period: calcPeriod,
+        parentSheetKey: finalizedSheet?.key || '',
+        sourceTimesheetPeriod: calcPeriod,
+        sourceTimesheetSnapshotId: chosenSnap ? String(chosenSnap.key || chosenSnap.id || '') : '',
+        sourceTimesheetSnapshotVersion: chosenSnap ? String(chosenSnap.snapshotVersionLabel || `v${chosenSnap.snapshotVersion || 1}`) : '',
+        sourceTimesheetFingerprint: chosenSnap?.sourceFingerprint || liveLockedFingerprint,
+        adjustmentReason: adjustReason.trim(),
+        version: nextVersion,
+        status: 'Điều chỉnh sau chốt',
+        createdAt: new Date().toISOString(),
+      });
+      await loadTimesheetAndRunChain();
+      setAdjustModalOpen(false);
+      setAdjustReason('');
+      message.success(`Đã tạo bản ghi điều chỉnh kỳ lương v${nextVersion}. Bảng lương gốc đã chốt vẫn được giữ nguyên bất biến.`);
+    } catch (error: any) {
+      message.error(error?.response?.data?.message || error?.message || 'Không tạo được phiên bản điều chỉnh sau chốt.');
+    } finally {
+      setCreatingAdjustment(false);
+    }
+  };
   // Điền sẵn các khoản bảo hiểm của kỳ khi toàn bộ phiếu lương đều có số liệu do hệ thống tính; chỉ điền ô còn trống.
   useEffect(() => {
     const fields = ['employerSocial', 'employerHealth', 'employerUnemployment', 'employeeSocial', 'employeeHealth', 'employeeUnemployment'] as const;
@@ -166,12 +378,27 @@ export const PayrollModule: React.FC = () => {
       : current));
     setEmployerCharge((current) => (current === '' ? String(Number(sum('employerSocial')) + Number(sum('employerHealth')) + Number(sum('employerUnemployment'))) : current));
   }, [data, selectedMonth]);
+  const existingEmployeeIds = new Set(periodData.map((record: any) => String(record.employeeId || '').trim()).filter(Boolean));
   const existingCodes = new Set(periodData.map((record) => String(record.employeeCode).toLowerCase()));
-  const calcNewRows = (calcResult?.rows || []).filter((row) => !existingCodes.has(row.employeeCode.toLowerCase()));
+  const calcNewRows = (calcResult?.rows || []).filter((row: any) => {
+    const rowEmpId = String(row.employeeId || '').trim();
+    if (rowEmpId && existingEmployeeIds.has(rowEmpId)) return false;
+    return !existingCodes.has(String(row.employeeCode || '').toLowerCase());
+  });
   const runCalculation = async () => {
+    if (calcBasis === 'attendance' && periodLockedTimesheets.length === 0) {
+      message.error(`Chưa có bảng công đã khóa cho kỳ ${calcPeriod}. Vui lòng khóa công tại phân hệ Chấm công trước.`);
+      return;
+    }
     setCalcLoading(true);
     try {
-      const response = await payrollCalculationApi.calculate({ period: calcPeriod, region: calcRegion, basis: calcBasis });
+      const response = await payrollCalculationApi.calculate({
+        period: calcPeriod,
+        region: calcRegion,
+        basis: calcBasis,
+        mode: 'preview',
+        strictLockedSnapshot: false,
+      });
       setCalcResult(response.data);
     } catch (error: any) {
       setCalcResult(null);
@@ -182,17 +409,63 @@ export const PayrollModule: React.FC = () => {
   };
   const saveCalculation = async () => {
     if (!calcNewRows.length) return;
+    if (isPeriodImmutable || calcResult?.periodLocked) {
+      message.error(`Kỳ lương ${selectedMonth} đã chốt bất biến. Không thể ghi đè phiếu lương gốc; hãy tạo bản điều chỉnh sau chốt.`);
+      return;
+    }
+    if (calcBasis === 'attendance' && !activeSnapshot && !calcResult?.timesheetSnapshot?.snapshotVersionId) {
+      message.error(`Vui lòng chốt bản chụp bảng công tại mục "Bảng công tính lương" cho kỳ ${calcPeriod} để gắn mã phiên bản nguồn.`);
+      return;
+    }
     setCalcSaving(true);
     let created = 0;
     try {
-      const employees = dataService.getEmployees();
+      // Xác minh bản chụp bảng công đã khóa trực tiếp từ backend trước khi ghi phiếu lương
+      let verifiedSnapshotVersionId = calcResult?.timesheetSnapshot?.snapshotVersionId || '';
+      if (calcBasis === 'attendance') {
+        const verified = await payrollCalculationApi.calculate({
+          period: calcPeriod,
+          region: calcRegion,
+          basis: 'attendance',
+          mode: 'finalize',
+          strictLockedSnapshot: true,
+        });
+        verifiedSnapshotVersionId = verified.data.timesheetSnapshot?.snapshotVersionId || verifiedSnapshotVersionId;
+      }
+      const employees = activeEmployees.length > 0 ? activeEmployees : dataService.getEmployeeDirectory();
+      const snapshotRows: any[] = Array.isArray(activeSnapshot?.snapshotRows) ? activeSnapshot.snapshotRows : periodLockedTimesheets;
+      const snapshotId = verifiedSnapshotVersionId || (activeSnapshot ? String(activeSnapshot.key || activeSnapshot.id || '') : '');
+      const snapshotVersion = activeSnapshot ? String(activeSnapshot.snapshotVersionLabel || `v${activeSnapshot.snapshotVersion || 1}`) : (verifiedSnapshotVersionId || '');
       for (const row of calcNewRows) {
-        const matchedEmp = employees.find((item) => ((row as any).employeeId && (item.id === (row as any).employeeId || item.key === (row as any).employeeId)) || item.code === row.employeeCode);
+        const matchedEmp = employees.find((item) => (
+          ((row as any).employeeId && resolveCanonicalEntityId(item) === String((row as any).employeeId))
+          || String(item.employeeCode || item.code || '').toLowerCase() === String(row.employeeCode || '').toLowerCase()
+        ));
+        const canonicalEmployeeId = String((row as any).employeeId || (matchedEmp ? resolveCanonicalEntityId(matchedEmp) : '')).trim();
+        const snapRow = snapshotRows.find((sr: any) => (
+          (canonicalEmployeeId && sr.employeeId && String(sr.employeeId) === canonicalEmployeeId)
+          || String(sr.employeeCode || sr.empCode || '').toLowerCase() === String(row.employeeCode || '').toLowerCase()
+        ));
+        const otHours = snapRow
+          ? (Number(snapRow.otHoursWeekday) || 0) + (Number(snapRow.otHoursWeekend) || 0) + (Number(snapRow.otHoursHoliday) || 0)
+          : 0;
         await dataService.createGenericRecord('payroll', {
-          key: `payroll-${calcPeriod}-${row.employeeCode.toLowerCase()}`,
-          ...((row as any).employeeId || matchedEmp?.id ? { employeeId: (row as any).employeeId || matchedEmp?.id } : {}),
+          key: `payroll-${calcPeriod}-${(canonicalEmployeeId || row.employeeCode).toLowerCase()}`,
+          ...(canonicalEmployeeId ? { employeeId: canonicalEmployeeId } : {}),
           employeeCode: row.employeeCode, employeeName: row.employeeName, department: row.department,
-          month: calcPeriod, status: 'Chưa chi trả', workDays: row.workdays?.payDays ?? 0,
+          month: calcPeriod, status: 'Chưa chi trả',
+          workDays: snapRow?.totalPayDays ?? row.workdays?.payDays ?? 0,
+          standardDays: snapRow?.standardDays ?? row.workdays?.standardDays ?? 0,
+          actualDays: snapRow?.actualDays ?? row.workdays?.actualDays ?? 0,
+          paidLeaveDays: snapRow?.paidLeaveDays ?? row.workdays?.paidLeaveDays ?? 0,
+          unpaidLeaveDays: snapRow?.unpaidLeaveDays ?? row.workdays?.unpaidLeaveDays ?? 0,
+          otHours,
+          sourceTimesheetPeriod: calcBasis === 'attendance' ? calcPeriod : undefined,
+          sourceTimesheetSnapshotId: calcBasis === 'attendance' ? (snapshotId || undefined) : undefined,
+          sourceTimesheetSnapshotVersion: calcBasis === 'attendance' ? (snapshotVersion || undefined) : undefined,
+          timesheetRecordId: (row as any).timesheetRecordId || snapRow?.key || undefined,
+          timesheetUpdatedAt: (row as any).timesheetUpdatedAt || undefined,
+          timesheetSnapshotVersionId: (row as any).timesheetSnapshotVersionId || verifiedSnapshotVersionId || undefined,
           baseSalary: row.baseSalary, allowance: row.allowance, bonus: row.bonus, overtimePay: row.overtimePay || 0,
           insuranceSalary: row.insuranceSalary,
           insuranceDeduction: row.insuranceDeduction, taxDeduction: row.taxDeduction, netSalary: row.netSalary,
@@ -202,17 +475,26 @@ export const PayrollModule: React.FC = () => {
         });
         created += 1;
       }
-      message.success(`Đã tạo ${created} phiếu lương kỳ ${selectedMonth}.`);
+      message.success(`Đã tạo ${created} phiếu lương kỳ ${selectedMonth}${snapshotVersion ? ` (nguồn bản chụp ${snapshotVersion})` : ''}.`);
       setCalcOpen(false);
       setCalcResult(null);
     } catch (error: any) {
-      message.error(`${error?.response?.data?.message || 'Không tạo được phiếu lương.'} Đã tạo ${created} trên ${calcNewRows.length} phiếu.`);
+      const errCode = error?.response?.data?.code;
+      if (errCode === 'PAYROLL_TIMESHEET_INCOMPLETE') {
+        const missingCount = error?.response?.data?.missingActiveEmployees?.length || 0;
+        const unlockedCount = error?.response?.data?.unlockedEmployees?.length || 0;
+        message.error(`Máy chủ chặn chốt lương: ${missingCount} nhân sự thiếu bảng công và ${unlockedCount} nhân sự chưa khóa công kỳ ${calcPeriod}.`);
+      } else if (errCode === 'PAYROLL_PERIOD_FINALIZED') {
+        message.error(`Máy chủ từ chối: kỳ lương ${selectedMonth} đã ghi sổ/chốt bất biến. Vui lòng tạo phiên bản điều chỉnh sau chốt.`);
+      } else {
+        message.error(`${error?.response?.data?.message || 'Không tạo được phiếu lương.'} Đã tạo ${created} trên ${calcNewRows.length} phiếu.`);
+      }
     } finally {
       setCalcSaving(false);
     }
   };
   const orgUnits = dataService.getOrgUnits();
-  const payrollSheets = dataService.getGenericData('finance_payroll_sheets');
+  const payrollSheets = payrollSheetsList;
   const totalPayroll = periodData.reduce((sum, item) => sum + item.netSalary, 0);
   const grossPayroll = periodData.reduce((sum, item) => sum + item.baseSalary + item.allowance + item.bonus + (item.overtimePay || 0), 0);
   const employeeInsurance = periodData.reduce((sum, item) => sum + item.insuranceDeduction, 0);
@@ -489,16 +771,55 @@ export const PayrollModule: React.FC = () => {
         <div style={{ display: 'flex', justifyContent: 'space-between', margin: '14px 0 6px' }}><span>Đơn vị áp dụng</span><Button onClick={() => setSelectedUnits(orgUnits.map((unit) => unit.key))}>Chọn tất cả</Button></div>
         <div style={{ maxHeight: 210, overflow: 'auto' }}><table style={{ width: '100%', borderCollapse: 'collapse' }}><thead><tr><th></th><th>Mã đơn vị</th><th>Tên đơn vị</th><th>Cấp tổ chức</th></tr></thead><tbody>{orgUnits.map((unit) => <tr key={unit.key}><td><input type="checkbox" checked={selectedUnits.includes(unit.key)} onChange={(e) => setSelectedUnits((values) => e.target.checked ? [...values, unit.key] : values.filter((value) => value !== unit.key))} /></td><td>{unit.code}</td><td>{unit.name}</td><td>{unit.manager ? 'Phòng ban' : 'Tổng công ty/Công ty'}</td></tr>)}</tbody></table><div>Tổng số: {orgUnits.length} bản ghi</div></div>
       </Modal>
-      <Modal title="Tính lương tự động" open={calcOpen} onCancel={() => !calcSaving && setCalcOpen(false)} onOk={saveCalculation} okText="Tạo phiếu lương" cancelText="Hủy" confirmLoading={calcSaving} okButtonProps={{ disabled: calcNewRows.length === 0 }} width="min(1100px, 95vw)">
+      <Modal title="Tính lương tự động" open={calcOpen} onCancel={() => !calcSaving && setCalcOpen(false)} onOk={saveCalculation} okText="Tạo phiếu lương" cancelText="Hủy" confirmLoading={calcSaving} okButtonProps={{ disabled: calcNewRows.length === 0 || isPeriodImmutable || (calcBasis === 'attendance' && !activeSnapshot) }} width="min(1100px, 95vw)">
+        {isPeriodImmutable && (
+          <Alert
+            type="warning"
+            showIcon
+            style={{ marginBottom: 12 }}
+            message={`Kỳ lương ${selectedMonth} đã chốt bất biến`}
+            description="Không thể tạo mới hoặc ghi đè phiếu lương gốc sau khi đã chốt kỳ lương. Nếu bảng công nguồn có thay đổi, hãy tạo Bản điều chỉnh sau chốt."
+          />
+        )}
+        {calcBasis === 'attendance' && missingLockedEmployees.length > 0 && (
+          <Alert
+            type="warning"
+            showIcon
+            style={{ marginBottom: 12 }}
+            message={`Cảnh báo: ${missingLockedEmployees.length} nhân sự đang làm việc chưa có bảng công đã khóa kỳ ${calcPeriod}`}
+            description={`Chưa khóa công: ${missingLockedEmployees.slice(0, 6).map((emp) => `${emp.name || emp.fullName} (${emp.employeeCode || emp.code})`).join(', ')}${missingLockedEmployees.length > 6 ? ` và ${missingLockedEmployees.length - 6} nhân sự khác` : ''}. Hệ thống sẽ chặn chốt kỳ lương cho đến khi đủ bảng công đã khóa.`}
+          />
+        )}
         <div style={{ display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap', marginBottom: 14 }}>
           <span>Kỳ lương {selectedMonth}</span>
           <span>Vùng lương tối thiểu</span>
           <Select value={calcRegion} onChange={setCalcRegion} style={{ width: 140 }} options={['I', 'II', 'III', 'IV'].map((region) => ({ value: region, label: `Vùng ${region}` }))} />
           <span>Cách tính lương</span>
-          <Select value={calcBasis} onChange={(value: 'fixed' | 'attendance') => { setCalcBasis(value); setCalcResult(null); }} style={{ width: 300 }} options={[{ value: 'fixed', label: 'Lương cố định cả tháng' }, { value: 'attendance', label: 'Theo ngày công thực tế, bảng công đã khóa' }]} />
+          <Select value={calcBasis} onChange={(value: 'fixed' | 'attendance') => { setCalcBasis(value); setCalcResult(null); }} style={{ width: 300 }} options={[{ value: 'attendance', label: 'Theo ngày công thực tế, bảng công đã khóa' }, { value: 'fixed', label: 'Lương cố định cả tháng' }]} />
+          {calcBasis === 'attendance' && (
+            <Select
+              value={selectedSnapshotId || undefined}
+              onChange={setSelectedSnapshotId}
+              style={{ width: 280 }}
+              placeholder={periodSnapshots.length > 0 ? 'Chọn phiên bản bản chụp bảng công' : 'Chưa có bản chụp bảng công đã chốt'}
+              options={periodSnapshots.map((snap: any) => ({
+                value: String(snap.key || snap.id),
+                label: `${snap.snapshotVersionLabel || 'v1'} · ${snap.name} (${snap.lockedEmployeeCount ?? snap.snapshotRows?.length ?? 0} NV)`,
+              }))}
+            />
+          )}
           <Button type="primary" loading={calcLoading} onClick={runCalculation}>Tính lương</Button>
         </div>
         {calcResult && <>
+          {calcResult.timesheetSnapshot && (
+            <Alert
+              type={calcResult.timesheetSnapshot.canFinalize ? 'info' : 'warning'}
+              showIcon
+              style={{ marginBottom: 12 }}
+              message={`Xác minh bản chụp bảng công máy chủ: ${calcResult.timesheetSnapshot.snapshotVersionId || calcPeriod}`}
+              description={`Đã khóa công: ${calcResult.timesheetSnapshot.lockedCount}/${calcResult.timesheetSnapshot.totalSummaryRows} bản ghi${calcResult.timesheetSnapshot.unlockedCount > 0 ? ` · Chưa khóa: ${calcResult.timesheetSnapshot.unlockedCount}` : ''}${calcResult.timesheetSnapshot.missingActiveEmployees.length > 0 ? ` · Thiếu bảng công: ${calcResult.timesheetSnapshot.missingActiveEmployees.length} nhân sự hoạt động` : ''}.${calcResult.timesheetSnapshot.periodLocked ? ' Kỳ lương đã khóa trên Sổ Cái.' : ''}`}
+            />
+          )}
           <div style={{ color: '#64748B', fontSize: 13, marginBottom: 14 }}>
             Giảm trừ bản thân {calcResult.parameters.personalDeduction.toLocaleString('vi-VN')} ₫, mỗi người phụ thuộc {calcResult.parameters.dependentDeduction.toLocaleString('vi-VN')} ₫. Trần đóng BHXH và BHYT {calcResult.parameters.socialHealthCap.toLocaleString('vi-VN')} ₫, trần đóng BHTN {calcResult.parameters.unemploymentCap.toLocaleString('vi-VN')} ₫. Doanh nghiệp đóng bảo hiểm {calcResult.rows.reduce((sum, row) => sum + row.employerInsurance.total, 0).toLocaleString('vi-VN')} ₫.
           </div>
@@ -758,6 +1079,118 @@ export const PayrollModule: React.FC = () => {
       {/* VIEW: DEFAULT (Bảng tính lương tháng) */}
       {!isAttendance && !isInsurance && !isDisburse && !isAccounting && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+          {/* Thanh đối soát Bảng công - Chốt kỳ lương bất biến */}
+          <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '12px 16px', display: 'flex', flexDirection: 'column', gap: 10 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', fontSize: 13 }}>
+                <LockOutlined style={{ color: isPeriodImmutable ? '#16A34A' : '#009688' }} />
+                <span style={{ color: '#0F172A' }}>Liên kết bảng công kỳ {calcPeriod}:</span>
+                {activeSnapshot ? (
+                  <Tag color="cyan">
+                    Bản chụp {activeSnapshot.snapshotVersionLabel || `v${activeSnapshot.snapshotVersion || 1}`} · {activeSnapshot.lockedEmployeeCount ?? activeSnapshot.snapshotRows?.length ?? 0} NV
+                  </Tag>
+                ) : (
+                  <Tag color="warning">Chưa chốt bản chụp bảng công</Tag>
+                )}
+                <Tag color={missingLockedEmployees.length === 0 && activeEmployees.length > 0 ? 'success' : 'warning'}>
+                  Đã khóa công: {Math.max(0, activeEmployees.length - missingLockedEmployees.length)} / {activeEmployees.length} nhân sự hoạt động
+                </Tag>
+                {isPeriodImmutable ? (
+                  <Tag color="success">Kỳ lương đã chốt (Bất biến)</Tag>
+                ) : (
+                  <Tag color="processing">Đang lập bảng lương</Tag>
+                )}
+                {adjustmentSheets.length > 0 && (
+                  <Tag color="blue">{adjustmentSheets.length} phiên bản điều chỉnh sau chốt</Tag>
+                )}
+              </div>
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                {!isPeriodImmutable ? (
+                  <Button
+                    type="primary"
+                    icon={<LockOutlined />}
+                    loading={finalizingPeriod}
+                    disabled={periodData.length === 0 || !activeSnapshot || missingLockedEmployees.length > 0}
+                    onClick={() => void finalizePayrollPeriod()}
+                    style={{ backgroundColor: '#009688', borderColor: '#009688' }}
+                  >
+                    Chốt kỳ lương (Khóa bất biến)
+                  </Button>
+                ) : (
+                  <Button
+                    icon={<HistoryOutlined />}
+                    onClick={() => {
+                      setAdjustSnapshotId(selectedSnapshotId);
+                      setAdjustReason('');
+                      setAdjustModalOpen(true);
+                    }}
+                  >
+                    Tạo bản điều chỉnh sau chốt
+                  </Button>
+                )}
+              </div>
+            </div>
+
+            {!isPeriodImmutable && missingLockedEmployees.length > 0 && (
+              <Alert
+                type="warning"
+                showIcon
+                message={`Chặn chốt kỳ lương: ${missingLockedEmployees.length} nhân sự đang làm việc chưa có bảng công đã khóa`}
+                description={`Nhân sự thiếu bảng công đã khóa: ${missingLockedEmployees.slice(0, 8).map((emp) => `${emp.name || emp.fullName} (${emp.employeeCode || emp.code})`).join(', ')}${missingLockedEmployees.length > 8 ? ` và ${missingLockedEmployees.length - 8} nhân sự khác` : ''}.`}
+              />
+            )}
+
+            {sourceDriftedAfterFinalize && (
+              <Alert
+                type="info"
+                showIcon
+                message="Phát hiện bảng công nguồn thay đổi sau khi chốt kỳ lương"
+                description="Bảng lương đã chốt được giữ nguyên bất biến theo bản chụp thời điểm chốt. Nếu cần ghi nhận chênh lệch, vui lòng tạo Bản điều chỉnh sau chốt để lưu vết phiên bản."
+              />
+            )}
+          </div>
+
+          <Modal
+            title={`Tạo bản điều chỉnh lương sau chốt kỳ ${selectedMonth}`}
+            open={adjustModalOpen}
+            onCancel={() => !creatingAdjustment && setAdjustModalOpen(false)}
+            onOk={() => void createPostCloseAdjustment()}
+            confirmLoading={creatingAdjustment}
+            okText="Tạo phiên bản điều chỉnh"
+            cancelText="Hủy"
+            width={560}
+          >
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 12, paddingTop: 8 }}>
+              <Alert
+                type="info"
+                showIcon
+                message="Bảo toàn tính bất biến của kỳ lương đã chốt"
+                description="Hệ thống không ghi đè phiếu lương gốc đã chốt. Thao tác này tạo bản ghi phiên bản điều chỉnh riêng và liên kết với mục Hạch toán điều chỉnh lương."
+              />
+              <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                <span>Bản chụp bảng công nguồn cho lần điều chỉnh</span>
+                <Select
+                  value={adjustSnapshotId || undefined}
+                  onChange={setAdjustSnapshotId}
+                  placeholder="Chọn bản chụp bảng công đã chốt mới nhất"
+                  options={periodSnapshots.map((snap: any) => ({
+                    value: String(snap.key || snap.id),
+                    label: `${snap.snapshotVersionLabel || 'v1'} · ${snap.name} (${snap.lockedEmployeeCount ?? snap.snapshotRows?.length ?? 0} NV)`,
+                  }))}
+                />
+              </label>
+              <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                <span>Lý do điều chỉnh sau chốt</span>
+                <Input.TextArea
+                  rows={3}
+                  value={adjustReason}
+                  onChange={(e: any) => setAdjustReason(e.target.value)}
+                  placeholder="Ví dụ: Bổ sung giờ làm thêm ngày lễ đã được phê duyệt bổ sung sau ngày chốt công..."
+                />
+              </label>
+            </div>
+          </Modal>
+
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
               <span style={{ fontSize: 13, color: '#64748B' }}>Bảng lương kỳ {selectedMonth}</span>

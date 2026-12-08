@@ -3,9 +3,8 @@ import { useLocation } from 'react-router-dom';
 import { EyeOutlined, LockOutlined, ReloadOutlined, SyncOutlined } from '@ant-design/icons';
 import { KTable } from '../../components/KTable';
 import { Alert, Button, Drawer, Input, Tag, message } from '../../custom-ui';
-import { collectionsApi } from '../../api/endpoints';
 import { dataService } from '../../services/dataService';
-import { TimesheetBoardDialog } from '../attendance/TimesheetBoardDialog';
+import { computeTimesheetSnapshotFingerprint, fetchAllCollectionRows, TimesheetBoardDialog } from '../attendance/TimesheetBoardDialog';
 
 type PayrollTimesheetSnapshotRow = {
   key: string;
@@ -40,9 +39,16 @@ type PayrollTimesheetSnapshot = {
   unitKeys?: string[];
   sourceScope?: string;
   sourceRecordKeys?: string[];
+  snapshotVersion?: number;
+  snapshotVersionLabel?: string;
+  sourceFingerprint?: string;
+  missingEmployeeCount?: number;
+  missingEmployeeIds?: string[];
   lockedEmployeeCount?: number;
   totalPayDays?: number;
   totalActualDays?: number;
+  totalPaidLeaveDays?: number;
+  totalUnpaidLeaveDays?: number;
   totalOtHours?: number;
   snapshotLocked?: boolean;
   snapshotStatus?: string;
@@ -67,17 +73,15 @@ export const PayrollTimesheetModule: React.FC = () => {
     setLoading(true);
     setLoadError('');
     try {
-      const [snapshotRes, sourceRes, unitsRes] = await Promise.all([
-        collectionsApi.get<PayrollTimesheetSnapshot>(scope, { limit: 500 }),
-        collectionsApi.get<PayrollTimesheetSnapshotRow>('attendance_timesheet_summary', { limit: 1000 }),
-        collectionsApi.get<any>('business_org_units', { limit: 500 }).catch(() => null),
+      const [snapshotList, sourceList, unitsList] = await Promise.all([
+        fetchAllCollectionRows<PayrollTimesheetSnapshot>(scope),
+        fetchAllCollectionRows<PayrollTimesheetSnapshotRow>('attendance_timesheet_summary'),
+        fetchAllCollectionRows<any>('business_org_units').catch(() => [] as any[]),
       ]);
-      const snapshotList = Array.isArray(snapshotRes.data?.data) ? snapshotRes.data.data : [];
-      const sourceList = Array.isArray(sourceRes.data?.data) ? sourceRes.data.data : [];
       setBoards(snapshotList.map((item) => ({ ...item, key: item.key || (item as any).id })));
       setLockedSourceRows(sourceList.filter((item) => item.status === 'Đã khóa công'));
-      if (unitsRes && Array.isArray(unitsRes.data?.data) && unitsRes.data.data.length > 0) {
-        setOrgUnits(unitsRes.data.data);
+      if (Array.isArray(unitsList) && unitsList.length > 0) {
+        setOrgUnits(unitsList);
       } else {
         setOrgUnits(dataService.getOrgUnits());
       }
@@ -98,6 +102,22 @@ export const PayrollTimesheetModule: React.FC = () => {
     });
     return () => { unsubscribe(); };
   }, [scope]);
+
+  const currentPeriodFingerprints = useMemo(() => {
+    const byPeriod = new Map<string, PayrollTimesheetSnapshotRow[]>();
+    for (const row of lockedSourceRows) {
+      const periodKey = String((row as any).month || '').trim();
+      if (!periodKey) continue;
+      const list = byPeriod.get(periodKey) || [];
+      list.push(row);
+      byPeriod.set(periodKey, list);
+    }
+    const result = new Map<string, string>();
+    for (const [periodKey, rows] of byPeriod.entries()) {
+      result.set(periodKey, computeTimesheetSnapshotFingerprint(rows));
+    }
+    return result;
+  }, [lockedSourceRows]);
 
   const filteredSourceRows = useMemo(() => {
     if (!periodFilter) return lockedSourceRows;
@@ -160,10 +180,14 @@ export const PayrollTimesheetModule: React.FC = () => {
                 key: 'name',
                 render: (val: string, row: PayrollTimesheetSnapshot) => (
                   <div>
-                    <div style={{ color: '#0F172A', fontSize: 14 }}>{val}</div>
+                    <div style={{ color: '#0F172A', fontSize: 14, display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                      <span>{val}</span>
+                      {row.snapshotVersionLabel && <Tag color="blue">{row.snapshotVersionLabel}</Tag>}
+                    </div>
                     {row.lockedAt && (
                       <div style={{ fontSize: 12, color: '#64748B' }}>
                         Chốt lúc: {new Date(row.lockedAt).toLocaleString('vi-VN')}
+                        {row.sourceFingerprint ? ` · Mã kiểm chứng: ${row.sourceFingerprint}` : ''}
                       </div>
                     )}
                   </div>
@@ -218,11 +242,24 @@ export const PayrollTimesheetModule: React.FC = () => {
                 title: 'Trạng thái',
                 key: 'snapshotStatus',
                 width: 165,
-                render: (_: unknown, row: PayrollTimesheetSnapshot) => (
-                  <Tag color={row.snapshotLocked ? 'success' : 'processing'}>
-                    {row.snapshotStatus || (row.snapshotLocked ? 'Đã chốt từ chấm công' : 'Đang lưu trữ')}
-                  </Tag>
-                ),
+                render: (_: unknown, row: PayrollTimesheetSnapshot) => {
+                  const rowPeriod = row.period || (row.month && row.year ? `${row.year}-${String(row.month).padStart(2, '0')}` : '');
+                  const liveFp = rowPeriod ? currentPeriodFingerprints.get(rowPeriod) : undefined;
+                  const drifted = Boolean(row.sourceFingerprint && liveFp && row.sourceFingerprint !== liveFp);
+                  return (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                      <Tag color={row.snapshotLocked ? 'success' : 'processing'}>
+                        {row.snapshotStatus || (row.snapshotLocked ? 'Đã chốt từ chấm công' : 'Đang lưu trữ')}
+                      </Tag>
+                      {Number(row.missingEmployeeCount) > 0 && (
+                        <Tag color="warning">Thiếu {row.missingEmployeeCount} NV chưa khóa công</Tag>
+                      )}
+                      {drifted && (
+                        <Tag color="warning">Nguồn đã đổi sau khi chốt</Tag>
+                      )}
+                    </div>
+                  );
+                },
               },
               {
                 title: 'Thao tác',

@@ -182,7 +182,7 @@ export const EmployeeProfileModule: React.FC<{ initialStep?: number }> = ({ init
       const updatedBankAccounts = existingBankAccounts.length > 0
         ? existingBankAccounts.map((b: any, idx: number) => idx === 0 ? { ...b, bankName: values.bankName, accountNumber: values.bankAccount, accountHolder: (displayName !== 'Chưa cập nhật' ? displayName.toUpperCase() : b.accountHolder), branch: values.address || b.branch, status: 'Chờ duyệt' } : b)
         : [{
-            id: `ba-${Date.now()}`,
+            id: `ba-${crypto.randomUUID()}`,
             bankName: values.bankName,
             accountNumber: values.bankAccount,
             accountHolder: (displayName !== 'Chưa cập nhật' ? displayName.toUpperCase() : ''),

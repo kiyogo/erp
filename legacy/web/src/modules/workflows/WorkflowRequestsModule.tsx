@@ -212,7 +212,7 @@ export const WorkflowRequestsModule: React.FC = () => {
     setSelectedWorkflowCode(initialWorkflowCode);
     resetSelectedFiles();
     createForm.setFieldsValue({
-      code: `REQ-${new Date().getFullYear()}-${String(Date.now()).slice(-6)}`,
+      code: `REQ-${new Date().getFullYear()}-${crypto.randomUUID().slice(0, 6).toUpperCase()}`,
       workflowCode: initialWorkflowCode,
       category: firstActive?.category || 'Mua sắm & Tài sản',
       priority: 'Cao (P2)',

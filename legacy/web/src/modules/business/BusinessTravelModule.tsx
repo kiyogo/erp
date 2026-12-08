@@ -146,7 +146,7 @@ export const BusinessTravelModule: React.FC = () => {
       if (data.some((item) => String(item.travelCode).toLowerCase() === travelCode.toLowerCase())) throw new Error('Mã đề xuất đã tồn tại.');
       const newTravel = await dataService.createGenericRecord('business_travels', {
         ...employee,
-        key: globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`,
+        key: crypto.randomUUID(),
         travelCode,
         tripType: values.tripType,
         destination: String(values.destination || '').trim(),
@@ -232,7 +232,11 @@ export const BusinessTravelModule: React.FC = () => {
           settlementNote: String(values.settlementNote || '').trim(),
         }) as EnterpriseTravelRequest;
       } catch (error) {
-        if (uploadedFileId) await filesApi.remove(uploadedFileId).catch(() => {});
+        if (uploadedFileId) {
+          await filesApi.remove(uploadedFileId).catch((cleanupError) => {
+            console.warn('Không thể dọn tệp hóa đơn công tác sau lỗi lưu:', cleanupError);
+          });
+        }
         throw error;
       }
       setSelectedTravel(saved);
@@ -479,7 +483,7 @@ export const BusinessTravelModule: React.FC = () => {
             onClick={() => {
               form.resetFields();
               form.setFieldsValue({
-                travelCode: `CT-${new Date().getFullYear()}-${globalThis.crypto?.randomUUID?.().slice(0, 8).toUpperCase() || Math.random().toString(36).slice(2, 10).toUpperCase()}`,
+                travelCode: `CT-${new Date().getFullYear()}-${crypto.randomUUID().slice(0, 8).toUpperCase()}`,
                 tripType: 'Nội địa',
                 employeeId: user?.role === 'ADMIN' ? '' : user?.id,
                 startDate: travelLocalDate(),

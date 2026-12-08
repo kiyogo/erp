@@ -115,7 +115,7 @@ export const DocumentsModule: React.FC = () => {
   const [editorDocItem, setEditorDocItem] = useState<EnterpriseDocItem | null>(null);
 
   const handleOpenCreateDocx = () => {
-    const codeNum = `${Date.now()}-${crypto.randomUUID().slice(0, 6)}`;
+    const codeNum = crypto.randomUUID().slice(0, 8).toUpperCase();
     const newDoc: EnterpriseDocItem = {
       key: crypto.randomUUID(),
       docCode: `VB-${new Date().getFullYear()}/${codeNum}`,
@@ -712,7 +712,15 @@ export const DocumentsModule: React.FC = () => {
               <Button danger onClick={() => Modal.confirm({
                 title: `Xóa hồ sơ ${currentDoc.docCode}?`, content: 'Tệp đính kèm vẫn được giữ trong kho tệp.',
                 onOk: async () => {
-                  try { await collectionsApi.remove('enterprise_documents', currentDoc.key); setData(previous => previous.filter(item => item.key !== currentDoc.key)); setDrawerOpen(false); message.success('Đã xóa hồ sơ.'); void dataService.refreshGenericData('enterprise_documents').catch(() => {}); }
+                  try {
+                    await collectionsApi.remove('enterprise_documents', currentDoc.key);
+                    setData(previous => previous.filter(item => item.key !== currentDoc.key));
+                    setDrawerOpen(false);
+                    message.success('Đã xóa hồ sơ.');
+                    void dataService.refreshGenericData('enterprise_documents').catch((refreshErr) => {
+                      console.warn('Không thể làm mới danh sách hồ sơ sau khi xóa:', refreshErr);
+                    });
+                  }
                   catch (error: any) { message.error(error?.response?.data?.message || 'Không thể xóa hồ sơ.'); throw error; }
                 },
               })}>Xóa hồ sơ</Button>
@@ -737,7 +745,9 @@ export const DocumentsModule: React.FC = () => {
                 const saved = await persist({ ...editorDocItem, wordFileNodeId: file.id });
                 setEditorDocItem(saved);
               } catch (error) {
-                await filesApi.remove(file.id).catch(() => {});
+                await filesApi.remove(file.id).catch((cleanupError) => {
+                  console.warn('Không thể xóa tệp Word tạm sau lỗi lưu hồ sơ:', cleanupError);
+                });
                 throw error;
               }
             }}
