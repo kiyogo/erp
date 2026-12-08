@@ -13,16 +13,158 @@ import {
   CheckOutlined,
   FileTextOutlined,
   SyncOutlined,
+  DeleteOutlined,
 } from '@ant-design/icons';
 import { KTable } from '../../components/KTable';
 import { FileUploadDialog } from '../../components/FileUploadDialog';
 import { Modal, Form, Input, Select, Button, message, Card, Tag, Alert } from '../../custom-ui';
-import { financeBankAccountsApi, FinanceBankAccount, financeBankStatementMatchesApi, financeBankStatementsApi, FinanceBankStatement, FinanceBankStatementMatchEvent, financeCashApi, FinanceCashTransaction, financeTransfersApi, systemApi, taxHubApi } from '../../api/endpoints';
+import { financeBankAccountsApi, FinanceBankAccount, financeBankStatementMatchesApi, financeBankStatementsApi, FinanceBankStatement, FinanceBankStatementMatchEvent, financeCashApi, FinanceCashTransaction, financeTransfersApi, systemApi, taxHubApi, usersApi } from '../../api/endpoints';
 import { dataService } from '../../services/dataService';
 import { downloadFile, generateValidXlsxBlob } from '../../utils/fileExporter';
 import { bankStatementLineFingerprint, ImportedBankStatementLine, parseBankStatementFile } from './bankStatementImport';
 import { BANK_STATEMENT_CLASSIFICATIONS, BankStatementClassification, BankStatementMatchEvent, getActiveBankStatementMatches, getBankStatementMatchCandidates, statementCounterAccounts, STATEMENT_POSTING_RULES, summarizeBankStatementReconciliation } from './bankStatementReconciliation';
 import { BankGatewayPanel } from './BankGatewayPanel';
+
+const WORLD_CURRENCIES: Array<{ code: string; name: string }> = [
+  { code: 'VND', name: 'Việt Nam Đồng' },
+  { code: 'USD', name: 'Đô la Mỹ' },
+  { code: 'EUR', name: 'Euro' },
+  { code: 'JPY', name: 'Yên Nhật' },
+  { code: 'GBP', name: 'Bảng Anh' },
+  { code: 'CNY', name: 'Nhân dân tệ' },
+  { code: 'KRW', name: 'Won Hàn Quốc' },
+  { code: 'SGD', name: 'Đô la Singapore' },
+  { code: 'AUD', name: 'Đô la Úc' },
+  { code: 'CAD', name: 'Đô la Canada' },
+  { code: 'CHF', name: 'Franc Thụy Sĩ' },
+  { code: 'THB', name: 'Baht Thái Lan' },
+  { code: 'HKD', name: 'Đô la Hồng Kông' },
+  { code: 'TWD', name: 'Đô la Đài Loan' },
+  { code: 'MYR', name: 'Ringgit Malaysia' },
+  { code: 'IDR', name: 'Rupiah Indonesia' },
+  { code: 'PHP', name: 'Peso Philippines' },
+  { code: 'INR', name: 'Rupee Ấn Độ' },
+  { code: 'RUB', name: 'Rúp Nga' },
+  { code: 'NZD', name: 'Đô la New Zealand' },
+  { code: 'AED', name: 'Dirham UAE' },
+  { code: 'SAR', name: 'Riyal Ả Rập Xê Út' },
+  { code: 'QAR', name: 'Riyal Qatar' },
+  { code: 'KWD', name: 'Dinar Kuwait' },
+  { code: 'BHD', name: 'Dinar Bahrain' },
+  { code: 'OMR', name: 'Rial Oman' },
+  { code: 'ILS', name: 'Shekel Israel' },
+  { code: 'TRY', name: 'Lira Thổ Nhĩ Kỳ' },
+  { code: 'SEK', name: 'Krona Thụy Điển' },
+  { code: 'NOK', name: 'Krone Na Uy' },
+  { code: 'DKK', name: 'Krone Đan Mạch' },
+  { code: 'PLN', name: 'Zloty Ba Lan' },
+  { code: 'CZK', name: 'Koruna Séc' },
+  { code: 'HUF', name: 'Forint Hungary' },
+  { code: 'RON', name: 'Leu Romania' },
+  { code: 'BGN', name: 'Lev Bulgaria' },
+  { code: 'ISK', name: 'Króna Iceland' },
+  { code: 'UAH', name: 'Hryvnia Ukraine' },
+  { code: 'BYN', name: 'Rúp Belarus' },
+  { code: 'KZT', name: 'Tenge Kazakhstan' },
+  { code: 'UZS', name: 'Som Uzbekistan' },
+  { code: 'GEL', name: 'Lari Gruzia' },
+  { code: 'AZN', name: 'Manat Azerbaijan' },
+  { code: 'AMD', name: 'Dram Armenia' },
+  { code: 'LAK', name: 'Kíp Lào' },
+  { code: 'KHR', name: 'Riel Campuchia' },
+  { code: 'MMK', name: 'Kyat Myanmar' },
+  { code: 'BND', name: 'Đô la Brunei' },
+  { code: 'MOP', name: 'Pataca Ma Cao' },
+  { code: 'MNT', name: 'Tugrik Mông Cổ' },
+  { code: 'BDT', name: 'Taka Bangladesh' },
+  { code: 'PKR', name: 'Rupee Pakistan' },
+  { code: 'LKR', name: 'Rupee Sri Lanka' },
+  { code: 'NPR', name: 'Rupee Nepal' },
+  { code: 'MVR', name: 'Rufiyaa Maldives' },
+  { code: 'AFN', name: 'Afghani Afghanistan' },
+  { code: 'IRR', name: 'Rial Iran' },
+  { code: 'IQD', name: 'Dinar Iraq' },
+  { code: 'JOD', name: 'Dinar Jordan' },
+  { code: 'LBP', name: 'Bảng Liban' },
+  { code: 'EGP', name: 'Bảng Ai Cập' },
+  { code: 'MAD', name: 'Dirham Ma-rốc' },
+  { code: 'TND', name: 'Dinar Tunisia' },
+  { code: 'DZD', name: 'Dinar Algeria' },
+  { code: 'ZAR', name: 'Rand Nam Phi' },
+  { code: 'NGN', name: 'Naira Nigeria' },
+  { code: 'KES', name: 'Shilling Kenya' },
+  { code: 'GHS', name: 'Cedi Ghana' },
+  { code: 'ETB', name: 'Birr Ethiopia' },
+  { code: 'TZS', name: 'Shilling Tanzania' },
+  { code: 'UGX', name: 'Shilling Uganda' },
+  { code: 'BRL', name: 'Real Brazil' },
+  { code: 'MXN', name: 'Peso Mexico' },
+  { code: 'ARS', name: 'Peso Argentina' },
+  { code: 'CLP', name: 'Peso Chile' },
+  { code: 'COP', name: 'Peso Colombia' },
+  { code: 'PEN', name: 'Sol Peru' },
+  { code: 'UYU', name: 'Peso Uruguay' },
+  { code: 'PYG', name: 'Guarani Paraguay' },
+  { code: 'BOB', name: 'Boliviano Bolivia' },
+  { code: 'CRC', name: 'Colón Costa Rica' },
+  { code: 'DOP', name: 'Peso Dominica' },
+  { code: 'GTQ', name: 'Quetzal Guatemala' },
+  { code: 'HNL', name: 'Lempira Honduras' },
+  { code: 'NIO', name: 'Córdoba Nicaragua' },
+  { code: 'PAB', name: 'Balboa Panama' },
+  { code: 'JMD', name: 'Đô la Jamaica' },
+  { code: 'TTD', name: 'Đô la Trinidad & Tobago' },
+  { code: 'FJD', name: 'Đô la Fiji' },
+  { code: 'PGK', name: 'Kina Papua New Guinea' },
+  { code: 'XOF', name: 'Franc CFA Tây Phi' },
+  { code: 'XAF', name: 'Franc CFA Trung Phi' },
+  { code: 'XCD', name: 'Đô la Đông Caribê' },
+  { code: 'XPF', name: 'Franc CFP' },
+];
+
+type BankManagerAssignment = {
+  key: string;
+  employeeName: string;
+  role: string;
+  managedFrom: string;
+  effectiveTo: string;
+  scopes: string[];
+  limitAmount: string;
+};
+
+const BANK_META_MARKER = '\n<!--KIYO_BANK_META:';
+const BANK_META_END = '-->';
+
+function parseBankAccountMeta(rawNotes?: string): {
+  plainNotes: string;
+  owningUnit: string;
+  managers: BankManagerAssignment[];
+} {
+  const text = String(rawNotes || '');
+  const idx = text.indexOf(BANK_META_MARKER);
+  if (idx === -1) return { plainNotes: text, owningUnit: '', managers: [] };
+  const plainNotes = text.slice(0, idx).trim();
+  const rest = text.slice(idx + BANK_META_MARKER.length);
+  const endIdx = rest.indexOf(BANK_META_END);
+  if (endIdx === -1) return { plainNotes: text, owningUnit: '', managers: [] };
+  try {
+    const parsed = JSON.parse(rest.slice(0, endIdx));
+    return {
+      plainNotes,
+      owningUnit: String(parsed?.owningUnit || ''),
+      managers: Array.isArray(parsed?.managers) ? parsed.managers : [],
+    };
+  } catch {
+    return { plainNotes: text, owningUnit: '', managers: [] };
+  }
+}
+
+function encodeBankAccountNotes(plainNotes: string, owningUnit: string, managers: BankManagerAssignment[]): string {
+  const clean = String(plainNotes || '').trim();
+  if (!owningUnit && managers.length === 0) return clean;
+  const metaJson = JSON.stringify({ owningUnit, managers });
+  return `${clean}${BANK_META_MARKER}${metaJson}${BANK_META_END}`;
+}
 
 const markStatementDuplicates = (
   lines: ImportedBankStatementLine[],
@@ -56,6 +198,12 @@ export const BankAccountsModule: React.FC = () => {
 
   const [accountCategory, setAccountCategory] = useState<'bank' | 'intermediary'>('bank');
   const [accountProvider, setAccountProvider] = useState<'manual' | 'sepay' | 'pay2s'>('manual');
+  const [hrEmployees, setHrEmployees] = useState<Array<{ id: string; name: string; employeeCode: string; department: string }>>([]);
+  const [legalEntityOptions, setLegalEntityOptions] = useState<string[]>([]);
+  const [owningUnitOptions, setOwningUnitOptions] = useState<string[]>([]);
+  const [quickAddTarget, setQuickAddTarget] = useState<'legalEntity' | 'owningUnit' | 'manager' | null>(null);
+  const [quickAddValue, setQuickAddValue] = useState('');
+  const [managerAssignments, setManagerAssignments] = useState<BankManagerAssignment[]>([]);
   const [gatewayStatementTxs, setGatewayStatementTxs] = useState<any[]>([]);
   const [gatewayStatementLoading, setGatewayStatementLoading] = useState(false);
   const [statementDirFilter, setStatementDirFilter] = useState<'all' | 'Thu' | 'Chi'>('all');
@@ -121,6 +269,42 @@ export const BankAccountsModule: React.FC = () => {
 
   useEffect(() => {
     void loadData();
+    void Promise.all([
+      usersApi.getAll().catch(() => ({ data: { users: [] } })),
+      systemApi.getCompanyProfile().catch(() => ({ data: { profile: {} } })),
+      dataService.refreshGenericData('business_org_units').catch(() => []),
+    ]).then(([usersRes, compRes, orgUnits]: any) => {
+      const usersList = Array.isArray(usersRes?.data?.users)
+        ? usersRes.data.users
+        : (Array.isArray(usersRes?.data?.data) ? usersRes.data.data : []);
+      const mappedUsers = usersList.map((u: any) => ({
+        id: String(u.id || u.key || ''),
+        name: String(u.name || u.fullName || u.email || ''),
+        employeeCode: String(u.employeeCode || u.employee_code || ''),
+        department: String(u.department || ''),
+      })).filter((u: any) => u.name);
+      setHrEmployees(mappedUsers);
+
+      const compName = String(compRes?.data?.profile?.companyName || compRes?.data?.profile?.fullName || '').trim();
+      const orgList = Array.isArray(orgUnits) ? orgUnits : [];
+      const legalSet = new Set<string>();
+      if (compName) legalSet.add(compName);
+      for (const u of orgList) {
+        if (u?.legalEntity) legalSet.add(String(u.legalEntity).trim());
+        if (u?.name && /công ty|tnhh|cổ phần|chi nhánh/i.test(String(u.name))) legalSet.add(String(u.name).trim());
+      }
+      setLegalEntityOptions([...legalSet]);
+
+      const unitSet = new Set<string>();
+      for (const u of orgList) {
+        if (u?.name) unitSet.add(String(u.name).trim());
+      }
+      for (const emp of mappedUsers) {
+        if (emp.department) unitSet.add(emp.department.trim());
+      }
+      if (compName) unitSet.add(compName);
+      setOwningUnitOptions([...unitSet]);
+    });
   }, []);
 
   const targetStatementAccount = useMemo(
@@ -246,6 +430,14 @@ export const BankAccountsModule: React.FC = () => {
   }, [data, statementAccountId]);
 
   const handleSaveBankAccount = async (values: any) => {
+    const selectedManagers: string[] = Array.isArray(values.managers)
+      ? values.managers.map((m: any) => String(m || '').trim()).filter(Boolean)
+      : [];
+    const managerNamesFromTable = managerAssignments.map((r) => r.employeeName).filter(Boolean);
+    const mergedManagerNames = [...new Set([...selectedManagers, ...managerNamesFromTable])];
+    const managerText = mergedManagerNames.join(', ');
+    const owningUnitVal = String(values.owningUnit || '').trim();
+    const encodedNotes = encodeBankAccountNotes(String(values.notes || ''), owningUnitVal, managerAssignments);
     try {
       if (editingAccount) {
         await financeBankAccountsApi.update(editingAccount.key, {
@@ -257,16 +449,18 @@ export const BankAccountsModule: React.FC = () => {
           legalEntity: values.legalEntity,
           branch: values.branch || '',
           ledgerAccountCode: values.ledgerAccountCode || '',
-          manager: values.manager || '',
+          manager: managerText,
           openedAt: values.openedAt || '',
           closedAt: values.closedAt || '',
-          notes: values.notes || '',
+          notes: encodedNotes,
           status: values.status || editingAccount.status || 'Đang hoạt động',
         });
         message.success(`Đã cập nhật tài khoản ngân hàng: ${values.bankName}`);
       } else {
         await financeBankAccountsApi.create({
           ...values,
+          manager: managerText,
+          notes: encodedNotes,
           balance: 0,
           status: 'Đang hoạt động',
         });
@@ -630,7 +824,15 @@ export const BankAccountsModule: React.FC = () => {
             onClick={() => {
               setEditingAccount(record);
               setAccountCategory(/thesieure|gachthe|momo|zalopay|vnpay|trung gian/i.test(String(record.bankName || '')) ? 'intermediary' : 'bank');
-              form.setFieldsValue(record);
+              const parsed = parseBankAccountMeta(record.notes);
+              const existingManagers = String(record.manager || '').split(',').map((s) => s.trim()).filter(Boolean);
+              setManagerAssignments(parsed.managers);
+              form.setFieldsValue({
+                ...record,
+                notes: parsed.plainNotes,
+                owningUnit: parsed.owningUnit || undefined,
+                managers: existingManagers,
+              });
               setModalOpen(true);
             }}
           >
@@ -855,6 +1057,7 @@ export const BankAccountsModule: React.FC = () => {
                 setEditingAccount(null);
                 setAccountCategory('bank');
                 setAccountProvider('manual');
+                setManagerAssignments([]);
                 form.resetFields();
                 setModalOpen(true);
               }}
@@ -1430,7 +1633,10 @@ export const BankAccountsModule: React.FC = () => {
             <Input placeholder="6666662018" />
           </Form.Item>
           <Form.Item name="currency" label="Tiền tệ" initialValue="VND" rules={[{ required: true, message: 'Chọn tiền tệ của tài khoản.' }]}>
-            <Select options={['VND', 'USD', 'EUR', 'JPY', 'CNY', 'GBP', 'AUD', 'CAD', 'SGD', 'CHF', 'KRW', 'THB'].map((currency) => ({ label: currency, value: currency }))} />
+            <Select
+              showSearch
+              options={WORLD_CURRENCIES.map((c) => ({ label: `${c.code} — ${c.name}`, value: c.code }))}
+            />
           </Form.Item>
           {accountCategory === 'bank' && accountProvider !== 'manual' && (
             <>
@@ -1456,18 +1662,84 @@ export const BankAccountsModule: React.FC = () => {
           <Form.Item name="accountHolder" label="Tên chủ tài khoản" rules={[{ required: true, whitespace: true, message: 'Nhập tên chủ tài khoản.' }]}>
             <Input />
           </Form.Item>
-          <Form.Item name="legalEntity" label="Pháp nhân sở hữu" rules={[{ required: true, whitespace: true, message: 'Nhập tên pháp nhân sở hữu tài khoản.' }]}>
-            <Input placeholder="Tên pháp nhân theo hồ sơ doanh nghiệp" />
-          </Form.Item>
+          <div style={{ display: 'flex', gap: 6, alignItems: 'flex-end' }}>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <Form.Item name="legalEntity" label="Pháp nhân sở hữu" rules={[{ required: true, whitespace: true, message: 'Chọn hoặc thêm pháp nhân sở hữu.' }]}>
+                <Select
+                  showSearch
+                  placeholder="Chọn pháp nhân sở hữu"
+                  options={[...new Set([...legalEntityOptions, ...data.map((d) => d.legalEntity).filter(Boolean)])].map((v) => ({ value: v, label: v }))}
+                />
+              </Form.Item>
+            </div>
+            <Button
+              icon={<PlusOutlined />}
+              title="Thêm pháp nhân mới"
+              style={{ height: 32, width: 32, padding: 0, flexShrink: 0 }}
+              onClick={() => { setQuickAddValue(''); setQuickAddTarget('legalEntity'); }}
+            />
+          </div>
+          <div style={{ display: 'flex', gap: 6, alignItems: 'flex-end' }}>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <Form.Item name="owningUnit" label="Đơn vị sở hữu">
+                <Select
+                  showSearch
+                  allowClear
+                  placeholder="Chọn đơn vị / phòng ban sở hữu"
+                  options={owningUnitOptions.map((v) => ({ value: v, label: v }))}
+                />
+              </Form.Item>
+            </div>
+            <Button
+              icon={<PlusOutlined />}
+              title="Thêm đơn vị sở hữu"
+              style={{ height: 32, width: 32, padding: 0, flexShrink: 0 }}
+              onClick={() => { setQuickAddValue(''); setQuickAddTarget('owningUnit'); }}
+            />
+          </div>
           <Form.Item name="branch" label="Chi nhánh mở tài khoản">
             <Input />
           </Form.Item>
           <Form.Item name="ledgerAccountCode" label="Mã tài khoản sổ cái">
             <Input placeholder="Ví dụ 1121" />
           </Form.Item>
-          <Form.Item name="manager" label="Người quản lý">
-            <Input placeholder="Người phụ trách tài khoản" />
-          </Form.Item>
+          <div style={{ display: 'flex', gap: 6, alignItems: 'flex-end' }}>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <Form.Item name="managers" label="Người quản lý">
+                <Select
+                  mode="multiple"
+                  showSearch
+                  placeholder="Chọn nhiều nhân sự quản lý"
+                  options={hrEmployees.map((emp) => ({
+                    value: emp.name,
+                    label: emp.employeeCode ? `${emp.name} (${emp.employeeCode})` : emp.name,
+                  }))}
+                  onChange={(selectedList: any) => {
+                    const names: string[] = Array.isArray(selectedList) ? selectedList.map(String) : [];
+                    setManagerAssignments((prev) => {
+                      const byName = new Map(prev.map((item) => [item.employeeName, item]));
+                      const todayStr = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date());
+                      return names.map((n) => byName.get(n) || {
+                        key: crypto.randomUUID(),
+                        employeeName: n,
+                        role: 'Theo dõi & Đối soát',
+                        managedFrom: todayStr,
+                        effectiveTo: '',
+                        scopes: ['Xem sao kê'],
+                        limitAmount: '',
+                      });
+                    });
+                  }}
+                />
+              </Form.Item>
+            </div>
+            <Button
+              icon={<PlusOutlined />}
+              title="Thêm người quản lý"
+              style={{ height: 32, width: 32, padding: 0, flexShrink: 0 }}
+              onClick={() => { setQuickAddValue(''); setQuickAddTarget('manager'); }}
+            />
+          </div>
           <Form.Item name="openedAt" label="Ngày mở tài khoản">
             <Input type="date" />
           </Form.Item>
@@ -1477,6 +1749,117 @@ export const BankAccountsModule: React.FC = () => {
           <Form.Item name="notes" label="Ghi chú">
             <Input maxLength={1000} placeholder="Thông tin bổ sung" />
           </Form.Item>
+
+          {/* Danh sách phân quyền & theo dõi người quản lý tài khoản ở dưới cùng */}
+          <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 12, display: 'flex', flexDirection: 'column', gap: 10 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+              <span style={{ fontSize: 13, color: '#0F172A' }}>Danh sách phân quyền người quản lý tài khoản</span>
+              <Button
+                icon={<PlusOutlined />}
+                onClick={() => {
+                  const todayStr = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date());
+                  setManagerAssignments((prev) => [
+                    ...prev,
+                    {
+                      key: crypto.randomUUID(),
+                      employeeName: '',
+                      role: 'Theo dõi & Đối soát',
+                      managedFrom: todayStr,
+                      effectiveTo: '',
+                      scopes: ['Xem sao kê'],
+                      limitAmount: '',
+                    },
+                  ]);
+                }}
+              >
+                Thêm dòng quản lý
+              </Button>
+            </div>
+            {managerAssignments.length === 0 ? (
+              <div style={{ fontSize: 12.5, color: '#64748B' }}>
+                Chọn nhân sự ở ô Người quản lý hoặc bấm Thêm dòng quản lý để thiết lập vai trò, ngày quản lý, phạm vi thực hiện giao dịch và hiệu lực áp dụng.
+              </div>
+            ) : (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                {managerAssignments.map((row) => (
+                  <div
+                    key={row.key}
+                    style={{
+                      display: 'grid',
+                      gridTemplateColumns: 'minmax(150px, 1.3fr) minmax(135px, 1fr) 130px 130px minmax(180px, 1.5fr) 120px 34px',
+                      gap: 8,
+                      alignItems: 'center',
+                      padding: 8,
+                      borderRadius: 6,
+                      border: '1px solid #E2E8F0',
+                      background: '#F8FAFC',
+                    }}
+                  >
+                    <Select
+                      showSearch
+                      placeholder="Người quản lý"
+                      value={row.employeeName || undefined}
+                      options={hrEmployees.map((emp) => ({
+                        value: emp.name,
+                        label: emp.employeeCode ? `${emp.name} (${emp.employeeCode})` : emp.name,
+                      }))}
+                      onChange={(val: string) => setManagerAssignments((prev) => prev.map((it) => it.key === row.key ? { ...it, employeeName: val } : it))}
+                    />
+                    <Select
+                      value={row.role}
+                      options={[
+                        { value: 'Chủ tài khoản', label: 'Chủ tài khoản' },
+                        { value: 'Kế toán trưởng', label: 'Kế toán trưởng' },
+                        { value: 'Người lập lệnh', label: 'Người lập lệnh' },
+                        { value: 'Người phê duyệt', label: 'Người phê duyệt' },
+                        { value: 'Theo dõi & Đối soát', label: 'Theo dõi & Đối soát' },
+                      ]}
+                      onChange={(val: string) => setManagerAssignments((prev) => prev.map((it) => it.key === row.key ? { ...it, role: val } : it))}
+                    />
+                    <Input
+                      type="date"
+                      title="Ngày bắt đầu quản lý"
+                      value={row.managedFrom}
+                      onChange={(e) => setManagerAssignments((prev) => prev.map((it) => it.key === row.key ? { ...it, managedFrom: e.target.value } : it))}
+                    />
+                    <Input
+                      type="date"
+                      title="Hiệu lực áp dụng đến ngày"
+                      value={row.effectiveTo}
+                      onChange={(e) => setManagerAssignments((prev) => prev.map((it) => it.key === row.key ? { ...it, effectiveTo: e.target.value } : it))}
+                    />
+                    <Select
+                      mode="multiple"
+                      placeholder="Phạm vi giao dịch"
+                      value={row.scopes}
+                      options={[
+                        { value: 'Xem sao kê', label: 'Xem sao kê' },
+                        { value: 'Lập lệnh chi', label: 'Lập lệnh chi' },
+                        { value: 'Phê duyệt chuyển tiền', label: 'Phê duyệt chuyển tiền' },
+                        { value: 'Đối soát & Ghi sổ', label: 'Đối soát & Ghi sổ' },
+                        { value: 'Toàn quyền', label: 'Toàn quyền' },
+                      ]}
+                      onChange={(vals: any) => setManagerAssignments((prev) => prev.map((it) => it.key === row.key ? { ...it, scopes: Array.isArray(vals) ? vals : [] } : it))}
+                    />
+                    <Input
+                      type="number"
+                      min={0}
+                      placeholder="Hạn mức"
+                      value={row.limitAmount}
+                      onChange={(e) => setManagerAssignments((prev) => prev.map((it) => it.key === row.key ? { ...it, limitAmount: e.target.value } : it))}
+                    />
+                    <Button
+                      danger
+                      icon={<DeleteOutlined />}
+                      style={{ width: 32, height: 32, padding: 0 }}
+                      onClick={() => setManagerAssignments((prev) => prev.filter((it) => it.key !== row.key))}
+                    />
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
             <Button onClick={() => { setModalOpen(false); setEditingAccount(null); }}>Hủy</Button>
             <Button type="primary" htmlType="submit" style={{ backgroundColor: '#009688', borderColor: '#009688' }}>
@@ -1484,6 +1867,46 @@ export const BankAccountsModule: React.FC = () => {
             </Button>
           </div>
         </Form>
+      </Modal>
+
+      <Modal
+        title={quickAddTarget === 'legalEntity' ? 'Thêm pháp nhân sở hữu' : quickAddTarget === 'owningUnit' ? 'Thêm đơn vị sở hữu' : 'Thêm người quản lý'}
+        open={Boolean(quickAddTarget)}
+        onCancel={() => setQuickAddTarget(null)}
+        onOk={() => {
+          const val = quickAddValue.trim();
+          if (!val) {
+            message.warning('Vui lòng nhập tên trước khi thêm.');
+            return;
+          }
+          if (quickAddTarget === 'legalEntity') {
+            setLegalEntityOptions((prev) => [...new Set([...prev, val])]);
+            form.setFieldsValue({ legalEntity: val });
+          } else if (quickAddTarget === 'owningUnit') {
+            setOwningUnitOptions((prev) => [...new Set([...prev, val])]);
+            form.setFieldsValue({ owningUnit: val });
+          } else if (quickAddTarget === 'manager') {
+            setHrEmployees((prev) => prev.some((e) => e.name === val) ? prev : [...prev, { id: crypto.randomUUID(), name: val, employeeCode: '', department: '' }]);
+            const cur: string[] = Array.isArray(form.getFieldValue('managers')) ? form.getFieldValue('managers') : [];
+            const nextList = [...new Set([...cur, val])];
+            form.setFieldsValue({ managers: nextList });
+            const todayStr = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date());
+            setManagerAssignments((prev) => prev.some((m) => m.employeeName === val) ? prev : [
+              ...prev,
+              { key: crypto.randomUUID(), employeeName: val, role: 'Theo dõi & Đối soát', managedFrom: todayStr, effectiveTo: '', scopes: ['Xem sao kê'], limitAmount: '' },
+            ]);
+          }
+          setQuickAddTarget(null);
+        }}
+        okText="Thêm"
+        cancelText="Hủy"
+        width={420}
+      >
+        <Input
+          placeholder={quickAddTarget === 'legalEntity' ? 'Nhập tên pháp nhân' : quickAddTarget === 'owningUnit' ? 'Nhập tên đơn vị sở hữu' : 'Nhập họ tên người quản lý'}
+          value={quickAddValue}
+          onChange={(e) => setQuickAddValue(e.target.value)}
+        />
       </Modal>
 
       <Modal
