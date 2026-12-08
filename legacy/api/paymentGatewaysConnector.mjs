@@ -226,9 +226,11 @@ export async function fetchSePayBankTransactions({
     return fetchUserApiV1(cleanBase);
   }
 
+  const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
   const collected = [];
   let page = 1;
   while (page <= maxPages) {
+    if (page > 1) await sleep(550);
     const params = new URLSearchParams();
     params.set('page', String(page));
     params.set('per_page', String(Math.min(100, Math.max(1, Number(perPage) || 100))));
@@ -238,18 +240,28 @@ export async function fetchSePayBankTransactions({
     if (transferType === 'in' || transferType === 'out') params.set('transfer_type', transferType);
 
     const endpoint = `${cleanBase}/transactions?${params.toString()}`;
-    const res = await fetchImpl(endpoint, {
-      method: 'GET',
-      headers: {
-        Authorization: `Bearer ${token}`,
-        Accept: 'application/json',
-      },
-      signal: AbortSignal.timeout(15000),
-    });
-    const text = await res.text();
+    let res;
+    let text = '';
     let json = {};
-    try { json = text ? JSON.parse(text) : {}; } catch { json = { raw: text }; }
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      res = await fetchImpl(endpoint, {
+        method: 'GET',
+        headers: {
+          Authorization: `Bearer ${token}`,
+          Accept: 'application/json',
+        },
+        signal: AbortSignal.timeout(15000),
+      });
+      text = await res.text();
+      try { json = text ? JSON.parse(text) : {}; } catch { json = { raw: text }; }
+      if (res.status !== 429) break;
+      const retryAfterSec = Number(res.headers?.get?.('retry-after') || 0);
+      await sleep(retryAfterSec > 0 ? retryAfterSec * 1000 : (attempt + 1) * 1800);
+    }
     if (!res.ok) {
+      if (res.status === 429 && collected.length > 0) {
+        break;
+      }
       if (page === 1 && (res.status === 401 || res.status === 403 || res.status === 404) && /userapi\.sepay\.vn/i.test(cleanBase)) {
         return fetchUserApiV1('https://my.sepay.vn/userapi');
       }
