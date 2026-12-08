@@ -146,7 +146,7 @@ export const SePayEInvoiceConfigPanel: React.FC<{ onConfigSaved?: (config: any) 
     setTesting(true);
     try {
       const { data } = await taxHubApi.testSePayEInvoice();
-      const rawAccounts = data.providerAccounts;
+      const rawAccounts: any = data.providerAccounts;
       const list = Array.isArray(rawAccounts)
         ? rawAccounts
         : (Array.isArray(rawAccounts?.items) ? rawAccounts.items : []);
