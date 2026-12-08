@@ -44,8 +44,12 @@ const copyText = async (value: string) => {
   }
 };
 
-export const BankGatewayPanel: React.FC = () => {
-  const [section, setSection] = useState<'sepay' | 'pay2s' | 'intermediary' | 'sync'>('sepay');
+export const BankGatewayPanel: React.FC<{
+  initialSection?: 'sepay' | 'pay2s' | 'intermediary' | 'sync';
+  hideSectionTabs?: boolean;
+  defaultAccountNumber?: string;
+}> = ({ initialSection = 'sepay', hideSectionTabs = false, defaultAccountNumber = '' }) => {
+  const [section, setSection] = useState<'sepay' | 'pay2s' | 'intermediary' | 'sync'>(initialSection);
   const [sepayCfg, setSepayCfg] = useState<any>({});
   const [pay2sCfg, setPay2sCfg] = useState<any>({});
   const [bankTxs, setBankTxs] = useState<TaxHubBankTx[]>([]);
@@ -115,6 +119,17 @@ export const BankGatewayPanel: React.FC = () => {
       message.error(err?.response?.data?.message || 'Không tải được cấu hình ngân hàng điện tử.');
     }
   };
+
+  useEffect(() => {
+    setSection(initialSection);
+  }, [initialSection]);
+
+  useEffect(() => {
+    if (defaultAccountNumber) {
+      sepayForm.setFieldsValue({ bankAccountNumber: defaultAccountNumber });
+      pay2sForm.setFieldsValue({ bankAccounts: defaultAccountNumber });
+    }
+  }, [defaultAccountNumber]);
 
   useEffect(() => {
     void load();
@@ -317,6 +332,7 @@ export const BankGatewayPanel: React.FC = () => {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+      {!hideSectionTabs && (
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
         <Segmented
           value={section}
@@ -337,6 +353,7 @@ export const BankGatewayPanel: React.FC = () => {
           )}
         </div>
       </div>
+      )}
 
       {section === 'sepay' && (
         <Form form={sepayForm} layout="vertical" onFinish={saveSePay} style={{ maxWidth: 880 }}>
