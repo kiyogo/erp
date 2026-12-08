@@ -1216,8 +1216,8 @@ export const EInvoiceModule: React.FC = () => {
                   disabled={syncedBusy}
                   onClick={() => {
                     Modal.confirm({
-                      title: 'Chuẩn hóa người mua hóa đơn nháp theo NĐ 254/2026/NĐ-CP',
-                      content: 'Chỉ chuẩn hóa các bản nháp chưa phát hành (draft/lỗi): thay username bằng "Bán cho người tiêu dùng" khi chưa có họ tên/MST, giữ nguyên username và mã giao dịch trong dữ liệu nội bộ để đối soát. Tuyệt đối không sửa hóa đơn đã phát hành hay XML đã ký.',
+                      title: 'Chuẩn hóa bản nháp theo NĐ 254/2026 & thuế suất 10% Cloud',
+                      content: 'Chỉ chuẩn hóa các bản nháp chưa phát hành (draft/lỗi): đổi tên người mua thành "Bán cho người tiêu dùng" khi chưa có họ tên/MST (giữ nguyên username đối soát nội bộ), cập nhật tên dịch vụ thực tế KiyoMC/KiShop và tách lại thuế GTGT 10% cho dịch vụ Cloud KiyoMC (giữ nguyên tổng tiền thanh toán). Tuyệt đối không sửa hóa đơn đã phát hành hay XML đã ký.',
                       okText: 'Chuẩn hóa bản nháp',
                       cancelText: 'Hủy',
                       onOk: async () => {
@@ -1226,8 +1226,9 @@ export const EInvoiceModule: React.FC = () => {
                           const { data: res } = await taxHubApi.normalizeEInvoiceDrafts({
                             appCode: appFilter !== 'all' ? appFilter : undefined,
                             dryRun: false,
+                            kiyomcVatRate: 10,
                           });
-                          message.success(`Đã chuẩn hóa ${res.updatedCount}/${res.totalScanned} bản nháp theo NĐ 254/2026/NĐ-CP.`);
+                          message.success(`Đã chuẩn hóa ${res.updatedCount}/${res.totalScanned} bản nháp (${res.vatRecalculatedCount || 0} bản cập nhật thuế suất 10%).`);
                           await loadSyncedData();
                         } catch (err: any) {
                           message.error(err?.response?.data?.message || 'Chuẩn hóa bản nháp thất bại.');

@@ -4682,6 +4682,9 @@ export async function handleTaxHubRequest({
     const body = parseJsonOrThrow(await readRawBody(request));
     const dryRun = Boolean(body.dryRun);
     const appCode = String(body.appCode || '').trim();
+    const kiyomcTargetVatRate = body.kiyomcVatRate === null || body.kiyomcVatRate === false
+      ? null
+      : (Number.isFinite(Number(body.kiyomcVatRate)) ? Number(body.kiyomcVatRate) : 10);
     // TUYỆT ĐỐI CHỈ chuẩn hóa bản nháp chưa phát hành (draft/failed) — không chạm hóa đơn đã phát hành hay XML đã ký.
     const where = ["status IN ('draft', 'failed')"];
     const params = [];
@@ -4690,6 +4693,7 @@ export async function handleTaxHubRequest({
     const ts = nowIso();
     let updatedCount = 0;
     let unchangedCount = 0;
+    let vatRecalculatedCount = 0;
     for (const r of rows) {
       const curBuyer = safeJsonParse(r.buyer_json, {});
       const normalized = resolveCompliantEInvoiceBuyer(curBuyer, {
@@ -4699,32 +4703,62 @@ export async function handleTaxHubRequest({
       });
       const curItems = safeJsonParse(r.items_json, []);
       const appLower = String(r.app_code || '').toLowerCase();
-      const normalizedItems = Array.isArray(curItems) ? curItems.map((it) => {
+      const totalAmt = Math.round(Number(r.total_amount || 0));
+      let nextVatRate = Number(r.vat_rate || 0);
+      let nextSubtotal = Math.round(Number(r.subtotal_amount || 0));
+      let nextVatAmount = Math.round(Number(r.vat_amount || 0));
+      const shouldRecalcVat = appLower === 'kiyomc' && kiyomcTargetVatRate !== null && nextVatRate !== kiyomcTargetVatRate && totalAmt > 0;
+      if (shouldRecalcVat) {
+        nextVatRate = kiyomcTargetVatRate;
+        nextSubtotal = Math.round(totalAmt / (1 + nextVatRate / 100));
+        nextVatAmount = totalAmt - nextSubtotal;
+      }
+      const normalizedItems = Array.isArray(curItems) ? curItems.map((it, idx) => {
         const curName = String(it?.name || it?.item_name || '').trim();
+        let nextItem = { ...it };
         if (['Nạp số dư dịch vụ trả trước', 'Dịch vụ số', 'WALLET_TOPUP', ''].includes(curName)) {
           const betterName = appLower === 'kiyomc'
             ? 'Dịch vụ cho thuê máy chủ đám mây (Cloud Server) KiyoMC'
             : appLower === 'kishop'
               ? 'Dịch vụ / Hàng hóa thương mại điện tử KiShop'
               : curName || 'Dịch vụ công nghệ thông tin';
-          return { ...it, name: betterName, ...(it?.item_name ? { item_name: betterName } : {}) };
+          nextItem = { ...nextItem, name: betterName, ...(nextItem.item_name ? { item_name: betterName } : {}) };
         }
-        return it;
+        if (shouldRecalcVat) {
+          const lineTotal = curItems.length === 1 ? totalAmt : Math.round(Number(it?.total_amount ?? ((Number(it?.amount || 0)) + Number(it?.tax_amount || 0))));
+          const lineSub = curItems.length === 1 ? nextSubtotal : Math.round(lineTotal / (1 + nextVatRate / 100));
+          const lineTax = lineTotal - lineSub;
+          const qty = Math.max(1, Number(it?.quantity || 1));
+          nextItem = {
+            ...nextItem,
+            quantity: qty,
+            unit_price: Math.round(lineSub / qty),
+            amount: lineSub,
+            tax_rate: nextVatRate,
+            tax_amount: lineTax,
+            total_amount: lineTotal,
+          };
+        }
+        return nextItem;
       }) : curItems;
-      if (JSON.stringify(curBuyer) === JSON.stringify(normalized) && JSON.stringify(curItems) === JSON.stringify(normalizedItems)) {
+      const changed = JSON.stringify(curBuyer) !== JSON.stringify(normalized)
+        || JSON.stringify(curItems) !== JSON.stringify(normalizedItems)
+        || shouldRecalcVat;
+      if (!changed) {
         unchangedCount += 1;
         continue;
       }
       updatedCount += 1;
+      if (shouldRecalcVat) vatRecalculatedCount += 1;
       if (!dryRun) {
-        await db.prepare('UPDATE tax_hub_einvoices SET buyer_json = ?, items_json = ?, updated_at = ? WHERE id = ? AND status IN (\'draft\', \'failed\')')
-          .run(JSON.stringify(normalized), JSON.stringify(normalizedItems), ts, r.id);
+        await db.prepare('UPDATE tax_hub_einvoices SET buyer_json = ?, items_json = ?, subtotal_amount = ?, vat_rate = ?, vat_amount = ?, updated_at = ? WHERE id = ? AND status IN (\'draft\', \'failed\')')
+          .run(JSON.stringify(normalized), JSON.stringify(normalizedItems), nextSubtotal, nextVatRate, nextVatAmount, ts, r.id);
       }
     }
     if (!dryRun && updatedCount > 0) {
-      await recordAuditEvent(actor.id, 'tax_hub.einvoice.normalize_drafts', 'tax_hub_einvoices', appCode || 'all', { updatedCount, unchangedCount });
+      await recordAuditEvent(actor.id, 'tax_hub.einvoice.normalize_drafts', 'tax_hub_einvoices', appCode || 'all', { updatedCount, unchangedCount, vatRecalculatedCount, kiyomcTargetVatRate });
     }
-    sendJson(response, 200, { dryRun, totalScanned: rows.length, updatedCount, unchangedCount });
+    sendJson(response, 200, { dryRun, totalScanned: rows.length, updatedCount, unchangedCount, vatRecalculatedCount });
     return true;
   }
 

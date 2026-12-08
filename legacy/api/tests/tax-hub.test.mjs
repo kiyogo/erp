@@ -959,4 +959,13 @@ test('Decree 254/2026/ND-CP buyer compliance never uses username as buyer name a
   const custByUser = await req('/tax-hub/apps/self/einvoices?appCode=kiyomc&username=player_vip_99');
   assert.equal(custByUser.data.length, 1);
   assert.equal(custByUser.data[0].externalId, 'KMCNAP-ND254-01');
+
+  // Normalize unissued KiyoMC drafts to 10% Cloud VAT while preserving gross totalAmount (110,000 -> 100,000 + 10,000)
+  const normApply = await req('/tax-hub/einvoices/normalize-drafts', 'POST', { appCode: 'kiyomc', dryRun: false, kiyomcVatRate: 10 });
+  assert.ok(normApply.vatRecalculatedCount >= 1);
+  const afterNorm = await req('/tax-hub/einvoices/unified?search=KMCNAP-ND254-01&page=1&pageSize=5');
+  assert.equal(afterNorm.data[0].vatRate, 10);
+  assert.equal(afterNorm.data[0].subtotalAmount, 100000);
+  assert.equal(afterNorm.data[0].vatAmount, 10000);
+  assert.equal(afterNorm.data[0].totalAmount, 110000);
 });
