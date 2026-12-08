@@ -1143,6 +1143,7 @@ export const EInvoiceModule: React.FC = () => {
                   { value: 'all', label: `Tất cả (${unifiedTotals.totalCount})` },
                   { value: 'issued_all', label: `Đã phát hành (${unifiedTotals.confirmedCqtCount + unifiedTotals.issuedPendingCqtCount})` },
                   { value: 'draft', label: `Chờ phát hành / Nháp (${unifiedTotals.apiPendingDraftCount + unifiedTotals.internalDraftCount})` },
+                  ...(unifiedTotals.failedCount > 0 ? [{ value: 'failed', label: `Lỗi phát hành (${unifiedTotals.failedCount})` }] : []),
                   { value: 'voided_draft', label: `Nháp không xuất (${unifiedTotals.apiVoidedDraftCount})` },
                 ]}
               />
@@ -1172,6 +1173,7 @@ export const EInvoiceModule: React.FC = () => {
                       { value: 'issued_with_cqt', label: 'Đã phát hành có mã CQT' },
                       { value: 'issued_pending_cqt', label: 'Đã cấp số, chờ mã CQT' },
                       { value: 'draft', label: 'Nháp chưa phát hành' },
+                      { value: 'failed', label: 'Lỗi phát hành' },
                       { value: 'voided_draft', label: 'Nháp không xuất' },
                       { value: 'adjusted', label: 'Đã điều chỉnh' },
                       { value: 'replaced', label: 'Đã thay thế' },
@@ -1208,15 +1210,15 @@ export const EInvoiceModule: React.FC = () => {
               <Button icon={<DownloadOutlined />} onClick={exportInvoiceList} disabled={!filteredData.length}>
                 Xuất bảng kê nội bộ
               </Button>
-              {unifiedTotals.apiPendingDraftCount > 0 && (
+              {(unifiedTotals.apiPendingDraftCount > 0 || unifiedTotals.failedCount > 0) && (
                 <Button
                   icon={<SendOutlined />}
                   disabled={syncedBusy}
                   onClick={() => {
                     const scopeText = appFilter !== 'all' ? `ứng dụng ${appFilter}` : 'tất cả ứng dụng';
                     Modal.confirm({
-                      title: `Phát hành nhanh tối đa 50 hóa đơn nháp (${scopeText})`,
-                      content: 'Hệ thống sẽ gửi lần lượt tối đa 50 hóa đơn nháp đồng bộ API sang SePay eInvoice để ký số và lấy mã CQT.',
+                      title: `Phát hành nhanh tối đa 50 hóa đơn (${scopeText})`,
+                      content: 'Hệ thống sẽ gửi lần lượt tối đa 50 hóa đơn nháp/lỗi đồng bộ API sang SePay eInvoice để ký số và lấy mã CQT (tự động dùng mẫu/ký hiệu hợp lệ từ SePay).',
                       okText: 'Bắt đầu phát hành',
                       cancelText: 'Hủy',
                       onOk: async () => {
@@ -1226,11 +1228,18 @@ export const EInvoiceModule: React.FC = () => {
                             appCode: appFilter !== 'all' ? appFilter : undefined,
                             limit: 50,
                           });
-                          message.success(`Đã xử lý ${res.totalProcessed} hóa đơn: ${res.issuedCount} đã gửi phát hành, ${res.failedCount} lỗi.`);
+                          const firstErr = Array.isArray(res.results) ? res.results.find((r: any) => !r.ok && r.message)?.message : '';
+                          if (res.failedCount > 0 && res.issuedCount === 0) {
+                            message.error(`Phát hành thất bại (${res.failedCount}/${res.totalProcessed}): ${firstErr || 'Kiểm tra lại cấu hình SePay.'}`);
+                          } else if (res.failedCount > 0) {
+                            message.warning(`Đã gửi ${res.issuedCount}/${res.totalProcessed} hóa đơn, ${res.failedCount} lỗi${firstErr ? `: ${firstErr}` : ''}`);
+                          } else {
+                            message.success(`Đã gửi phát hành thành công ${res.issuedCount}/${res.totalProcessed} hóa đơn.`);
+                          }
                           setSelectedUnifiedKeys([]);
                           await loadSyncedData();
                         } catch (err: any) {
-                          message.error(err?.response?.data?.message || 'Phát hành nhanh hàng loạt thất bại.');
+                          message.error(err?.response?.data?.message || err?.message || 'Phát hành nhanh hàng loạt thất bại.');
                         } finally {
                           setSyncedBusy(false);
                         }
@@ -1238,7 +1247,7 @@ export const EInvoiceModule: React.FC = () => {
                     });
                   }}
                 >
-                  {`Phát hành nhanh (50/${unifiedTotals.apiPendingDraftCount} nháp)`}
+                  {`Phát hành nhanh (50/${unifiedTotals.apiPendingDraftCount + unifiedTotals.failedCount})`}
                 </Button>
               )}
               <Button
@@ -1285,7 +1294,14 @@ export const EInvoiceModule: React.FC = () => {
                           setSyncedBusy(true);
                           try {
                             const { data: res } = await taxHubApi.batchIssueEInvoices({ ids: selectedIssuableIds });
-                            message.success(`Đã xử lý ${res.totalProcessed} hóa đơn: ${res.issuedCount} đã gửi phát hành, ${res.failedCount} lỗi.`);
+                            const firstErr = Array.isArray(res.results) ? res.results.find((r: any) => !r.ok && r.message)?.message : '';
+                            if (res.failedCount > 0 && res.issuedCount === 0) {
+                              message.error(`Phát hành thất bại (${res.failedCount}/${res.totalProcessed}): ${firstErr || 'Kiểm tra lại cấu hình SePay.'}`);
+                            } else if (res.failedCount > 0) {
+                              message.warning(`Đã gửi ${res.issuedCount}/${res.totalProcessed} hóa đơn, ${res.failedCount} lỗi${firstErr ? `: ${firstErr}` : ''}`);
+                            } else {
+                              message.success(`Đã gửi phát hành thành công ${res.issuedCount}/${res.totalProcessed} hóa đơn.`);
+                            }
                             setSelectedUnifiedKeys([]);
                             await loadSyncedData();
                           } catch (err: any) {

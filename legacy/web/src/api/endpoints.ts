@@ -1947,12 +1947,14 @@ export const taxHubApi = {
     api.get<{ data: TaxHubBankTx[] }>('/tax-hub/bank-transactions', { params }),
   listEInvoices: (params?: { status?: string; appCode?: string; limit?: number }) =>
     api.get<{ data: TaxHubEInvoice[] }>('/tax-hub/einvoices', { params }),
-  issueEInvoice: (id: string, payload?: Record<string, unknown>) => api.post<{ invoice: TaxHubEInvoice }>(`/tax-hub/einvoices/${encodeURIComponent(id)}/issue`, payload || {}),
+  issueEInvoice: (id: string, payload?: Record<string, unknown>) =>
+    api.post<{ invoice: TaxHubEInvoice }>(`/tax-hub/einvoices/${encodeURIComponent(id)}/issue`, payload || {}, { timeout: 60000 }),
   batchIssueEInvoices: (payload: { ids?: string[]; appCode?: string; limit?: number }) =>
-    api.post<{ totalProcessed: number; issuedCount: number; failedCount: number; skippedCount: number; results: any[] }>('/tax-hub/einvoices/batch-issue', payload),
-  syncEInvoice: (id: string) => api.post<{ invoice: TaxHubEInvoice }>(`/tax-hub/einvoices/${encodeURIComponent(id)}/sync`, {}),
+    api.post<{ totalProcessed: number; issuedCount: number; failedCount: number; skippedCount: number; results: any[] }>('/tax-hub/einvoices/batch-issue', payload, { timeout: 180000 }),
+  syncEInvoice: (id: string) =>
+    api.post<{ invoice: TaxHubEInvoice }>(`/tax-hub/einvoices/${encodeURIComponent(id)}/sync`, {}, { timeout: 60000 }),
   batchSyncEInvoices: (payload: { ids?: string[]; appCode?: string; limit?: number }) =>
-    api.post<{ totalProcessed: number; updatedCount: number; confirmedCqtCount: number; failedCount: number; results: any[] }>('/tax-hub/einvoices/batch-sync', payload),
+    api.post<{ totalProcessed: number; updatedCount: number; confirmedCqtCount: number; failedCount: number; results: any[] }>('/tax-hub/einvoices/batch-sync', payload, { timeout: 180000 }),
   adjustEInvoice: (id: string, reason: string) => api.post<{ invoice: TaxHubEInvoice }>(`/tax-hub/einvoices/${encodeURIComponent(id)}/adjust`, { reason }),
   replaceEInvoice: (id: string, reason: string) => api.post<{ invoice: TaxHubEInvoice }>(`/tax-hub/einvoices/${encodeURIComponent(id)}/replace`, { reason }),
   listApps: () => api.get<{ data: TaxHubApp[]; availableScopes: string[] }>('/tax-hub/apps'),

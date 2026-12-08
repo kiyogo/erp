@@ -4078,10 +4078,12 @@ export async function handleTaxHubRequest({
     }
     let resolvedTemplateCode = templateCode || cfg.einvoiceTemplateCode || '1';
     let resolvedInvoiceSeries = invoiceSeries || cfg.einvoiceSeries || 'C26M';
+    let allowedTemplates = [];
     if (providerAccountId) {
       try {
         const detailRes = await client.getProviderAccountDetail(providerAccountId);
         const templates = Array.isArray(detailRes?.data?.templates) ? detailRes.data.templates : [];
+        allowedTemplates = templates;
         if (templates.length > 0) {
           const exactMatch = templates.find(
             (t) => String(t.template_code) === String(resolvedTemplateCode) && String(t.invoice_series) === String(resolvedInvoiceSeries),
@@ -4097,15 +4099,26 @@ export async function handleTaxHubRequest({
         // Keep configured template/series if detail lookup is unavailable
       }
     }
-    return { providerAccountId, resolvedTemplateCode, resolvedInvoiceSeries };
+    return { providerAccountId, resolvedTemplateCode, resolvedInvoiceSeries, allowedTemplates };
   }
 
-  async function issueTaxHubEInvoiceRow({ row, client, providerAccountId, resolvedTemplateCode, resolvedInvoiceSeries, policy, isDraft = false, ts }) {
+  async function issueTaxHubEInvoiceRow({ row, client, providerAccountId, resolvedTemplateCode, resolvedInvoiceSeries, allowedTemplates = [], policy, isDraft = false, ts }) {
     const buyer = safeJsonParse(row.buyer_json, {});
     const items = safeJsonParse(row.items_json, []);
+    const rowTemplate = String(row.template_code || '').trim();
+    const rowSeries = String(row.invoice_series || '').trim();
+    const hasLiveTemplates = Array.isArray(allowedTemplates) && allowedTemplates.length > 0;
+    const rowMatchesLiveTemplate = hasLiveTemplates
+      && allowedTemplates.some((t) => String(t.template_code) === rowTemplate && String(t.invoice_series) === rowSeries);
+    const effectiveTemplateCode = (!hasLiveTemplates || rowMatchesLiveTemplate)
+      ? (rowTemplate || resolvedTemplateCode)
+      : resolvedTemplateCode;
+    const effectiveInvoiceSeries = (!hasLiveTemplates || rowMatchesLiveTemplate)
+      ? (rowSeries || resolvedInvoiceSeries)
+      : resolvedInvoiceSeries;
     const apiPayload = {
-      template_code: row.template_code || resolvedTemplateCode,
-      invoice_series: row.invoice_series || resolvedInvoiceSeries,
+      template_code: effectiveTemplateCode,
+      invoice_series: effectiveInvoiceSeries,
       issued_date: row.issued_date || ts.replace('T', ' ').slice(0, 19),
       currency: row.currency || 'VND',
       provider_account_id: providerAccountId,
@@ -4134,8 +4147,8 @@ export async function handleTaxHubRequest({
       const res = await client.createInvoice(apiPayload);
       const trackingCode = res?.data?.tracking_code || '';
       const nextStatus = isDraft ? 'draft' : 'processing';
-      await db.prepare('UPDATE tax_hub_einvoices SET status = ?, tracking_code = ?, provider_account_id = ?, last_error = ?, provider_response_json = ?, updated_at = ? WHERE id = ?')
-        .run(nextStatus, trackingCode, providerAccountId, '', JSON.stringify(res), ts, row.id);
+      await db.prepare('UPDATE tax_hub_einvoices SET status = ?, tracking_code = ?, provider_account_id = ?, template_code = ?, invoice_series = ?, last_error = ?, provider_response_json = ?, updated_at = ? WHERE id = ?')
+        .run(nextStatus, trackingCode, providerAccountId, apiPayload.template_code, apiPayload.invoice_series, '', JSON.stringify(res), ts, row.id);
       const updated = await db.prepare('SELECT * FROM tax_hub_einvoices WHERE id = ?').get(row.id);
       return { ok: true, invoice: serializeEInvoiceRow(updated), providerResponse: res };
     } catch (err) {
@@ -4229,6 +4242,7 @@ export async function handleTaxHubRequest({
         providerAccountId: settings.providerAccountId,
         resolvedTemplateCode: settings.resolvedTemplateCode,
         resolvedInvoiceSeries: settings.resolvedInvoiceSeries,
+        allowedTemplates: settings.allowedTemplates,
         policy,
         isDraft: false,
         ts,
@@ -4317,6 +4331,7 @@ export async function handleTaxHubRequest({
         providerAccountId: settings.providerAccountId,
         resolvedTemplateCode: settings.resolvedTemplateCode,
         resolvedInvoiceSeries: settings.resolvedInvoiceSeries,
+        allowedTemplates: settings.allowedTemplates,
         policy,
         isDraft: Boolean(body.isDraft),
         ts,
