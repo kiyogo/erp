@@ -16,8 +16,11 @@ import {
   resolveVatRateForService,
   calculateTaxQuote,
   calculateCitProjection,
+  evaluateInputVatBatch,
+  calculateGlBackedCit,
   classifyBankTransaction,
   buildHtkkXml,
+  validateHtkkXml,
   BUSINESS_NATURES,
   BUSINESS_NATURE_MAP,
   inferBusinessNature,
@@ -1094,6 +1097,7 @@ function buildOpenApiSpec(baseUrl) {
       '/tax-hub/invoices/{externalId}': { get: { summary: 'Tra cứu trạng thái HĐĐT theo externalId hoặc referenceCode', responses: { '200': { description: 'OK' } } } },
       '/tax-hub/invoices/{externalId}/pdf': { get: { summary: 'Lấy link PDF hóa đơn điện tử', responses: { '200': { description: 'OK' } } } },
       '/tax-hub/invoices/{externalId}/xml': { get: { summary: 'Lấy link XML gốc hóa đơn điện tử', responses: { '200': { description: 'OK' } } } },
+      '/tax-hub/einvoices/unified': { get: { summary: 'Danh sách hóa đơn điện tử hợp nhất (Tax Hub + Hóa đơn nội bộ), khử trùng lặp và phân trang phía máy chủ', responses: { '200': { description: 'OK' } } } },
       '/tax-hub/reports/summary': { get: { summary: 'Báo cáo tổng hợp doanh thu, phí trung gian, thu hộ, GTGT, TNDN, NĐ 117 và đối soát', responses: { '200': { description: 'OK' } } } },
       '/tax-hub/reports/vat': { get: { summary: 'Bảng kê thuế GTGT đầu ra, đầu vào khấu trừ và cảnh báo', responses: { '200': { description: 'OK' } } } },
       '/tax-hub/reports/marketplace-withholding': { get: { summary: 'Bảng kê khấu trừ thuế sàn TMĐT theo NĐ 117/2025', responses: { '200': { description: 'OK' } } } },
@@ -1112,7 +1116,8 @@ function buildOpenApiSpec(baseUrl) {
   };
 }
 
-async function resolvePreviousYearRevenue(taxYear, appCode, policy) {
+async function resolvePreviousYearRevenue(taxYear, _appCode, policy) {
+  // Doanh thu nam truoc tinh thue suat TNDN (15%/17%/20%) luon la doanh thu toan phap nhan, khong loc theo tung ung dung.
   const configured = policy?.companyTaxProfile?.previousYearRevenue;
   if (configured !== undefined && configured !== null && configured !== '' && Number.isFinite(Number(configured)) && Number(configured) >= 0) {
     return { amount: Math.round(Number(configured)), source: 'configured' };
@@ -1127,10 +1132,6 @@ async function resolvePreviousYearRevenue(taxYear, appCode, policy) {
 
   const evWhere = ['SUBSTR(occurred_at, 1, 10) >= ?', 'SUBSTR(occurred_at, 1, 10) <= ?'];
   const evParams = [prevFrom, prevTo];
-  if (appCode) {
-    evWhere.push('LOWER(app_code) = LOWER(?)');
-    evParams.push(appCode);
-  }
   const prevEvents = await db.prepare(
     `SELECT business_nature, event_type, service_code, payment_channel, subtotal_amount, vat_amount FROM tax_hub_events WHERE ${evWhere.join(' AND ')}`
   ).all(...evParams);
@@ -1156,31 +1157,29 @@ async function resolvePreviousYearRevenue(taxYear, appCode, policy) {
 
   let ledgerPriorRevenue = 0;
   let hasLedgerData = false;
-  if (!appCode) {
-    const ledgerRows = await db.prepare("SELECT payload_json FROM collection_records WHERE scope = 'finance_general_ledger'").all();
-    for (const row of ledgerRows) {
-      const entry = safeJsonParse(row.payload_json, {});
-      if (entry.status && entry.status !== 'Đã ghi sổ cái') continue;
-      if (entry.sourceModule === 'tax_hub' || entry.sourceModule === 'general_ledger_close') continue;
-      const entryDate = String(entry.entryDate || '').slice(0, 10);
-      if (entryDate < prevFrom || entryDate > prevTo) continue;
-      const lines = Array.isArray(entry.lines) && entry.lines.length
-        ? entry.lines
-        : [
-            { account: entry.debitAccount, debit: entry.debitAccount ? Number(entry.amount || 0) : 0, credit: 0 },
-            { account: entry.creditAccount, debit: 0, credit: entry.creditAccount ? Number(entry.amount || 0) : 0 },
-          ];
-      for (const line of lines) {
-        const acc = /(?:TK\s*)?(\d{3,6})/i.exec(String(line?.account || ''))?.[1] || '';
-        const debit = Number(line?.debit || 0);
-        const credit = Number(line?.credit || 0);
-        if (acc.startsWith('511')) {
-          ledgerPriorRevenue += credit - debit;
-          hasLedgerData = true;
-        } else if (acc.startsWith('521')) {
-          ledgerPriorRevenue -= debit - credit;
-          hasLedgerData = true;
-        }
+  const ledgerRows = await db.prepare("SELECT payload_json FROM collection_records WHERE scope = 'finance_general_ledger'").all();
+  for (const row of ledgerRows) {
+    const entry = safeJsonParse(row.payload_json, {});
+    if (entry.status && entry.status !== 'Đã ghi sổ cái') continue;
+    if (entry.sourceModule === 'tax_hub' || entry.sourceModule === 'general_ledger_close') continue;
+    const entryDate = String(entry.entryDate || '').slice(0, 10);
+    if (entryDate < prevFrom || entryDate > prevTo) continue;
+    const lines = Array.isArray(entry.lines) && entry.lines.length
+      ? entry.lines
+      : [
+          { account: entry.debitAccount, debit: entry.debitAccount ? Number(entry.amount || 0) : 0, credit: 0 },
+          { account: entry.creditAccount, debit: 0, credit: entry.creditAccount ? Number(entry.amount || 0) : 0 },
+        ];
+    for (const line of lines) {
+      const acc = /(?:TK\s*)?(\d{3,6})/i.exec(String(line?.account || ''))?.[1] || '';
+      const debit = Number(line?.debit || 0);
+      const credit = Number(line?.credit || 0);
+      if (acc.startsWith('511')) {
+        ledgerPriorRevenue += credit - debit;
+        hasLedgerData = true;
+      } else if (acc.startsWith('521')) {
+        ledgerPriorRevenue -= debit - credit;
+        hasLedgerData = true;
       }
     }
   }
@@ -1406,25 +1405,104 @@ export async function computeSummaryReport({ from = '', to = '', appCode = '' },
     }
   }
 
-  // Doc hoa don dau vao thuc te tu finance_documents (document_type = 'purchase') de khau tru GTGT & tinh chi phi hop le TNDN.
-  const purchaseWhere = ["document_type = 'purchase'", "status <> 'Đã hủy'"];
+  // Doc hoa don dau vao thuc te tu finance_documents (document_type = 'purchase') va doi chieu chung tu khong dung tien mat theo Luat GTGT 48/2024 & ND 181/2025.
+  const purchaseWhere = ["document_type = 'purchase'"];
   const purchaseParams = [];
   if (from) { purchaseWhere.push('SUBSTR(document_date, 1, 10) >= ?'); purchaseParams.push(from); }
   if (to) { purchaseWhere.push('SUBSTR(document_date, 1, 10) <= ?'); purchaseParams.push(to); }
-  const purchaseDocs = await db.prepare(`SELECT amount, vat_amount, subtype FROM finance_documents WHERE ${purchaseWhere.join(' AND ')}`).all(...purchaseParams);
-  let deductibleInputVat = 0;
-  let deductiblePurchaseBase = 0;
-  let recordedFeeInvoiceBase = 0;
-  for (const doc of purchaseDocs) {
-    const amt = Number(doc.amount || 0);
-    const v = Number(doc.vat_amount || 0);
-    const base = Math.max(0, amt - v);
-    deductibleInputVat += v;
-    deductiblePurchaseBase += base;
-    if (String(doc.subtype || '').toLowerCase().includes('phí trung gian')) {
-      recordedFeeInvoiceBase += base;
+  const purchaseDocs = await db.prepare(
+    `SELECT id, code, subtype, partner_name, description, amount, paid_amount, document_date, due_date, status, tax_code, vat_rate, vat_amount FROM finance_documents WHERE ${purchaseWhere.join(' AND ')}`
+  ).all(...purchaseParams);
+
+  const cashOutRows = await db.prepare(
+    "SELECT id, code, source, amount, transaction_date, counterparty, reference, source_document, note, status FROM finance_cash_transactions WHERE transaction_type = 'Chi' AND status = 'Đã hoàn thành'"
+  ).all();
+  const bankOutRows = await db.prepare(
+    "SELECT id, reference_code, amount, transaction_date, content FROM tax_hub_bank_transactions WHERE transfer_type = 'out'"
+  ).all();
+
+  const enrichedPurchaseDocs = purchaseDocs.map((doc) => {
+    const codeLower = String(doc.code || '').trim().toLowerCase();
+    const matchedCashTxs = codeLower
+      ? cashOutRows.filter((tx) => {
+          const srcDoc = String(tx.source_document || '').trim().toLowerCase();
+          const ref = String(tx.reference || '').trim().toLowerCase();
+          const note = String(tx.note || '').toLowerCase();
+          return srcDoc === codeLower || ref === codeLower || (codeLower.length >= 4 && note.includes(codeLower));
+        })
+      : [];
+    const bankCashTx = matchedCashTxs.find((tx) => tx.source === 'bank');
+    const pettyCashTx = matchedCashTxs.find((tx) => tx.source === 'petty');
+    const matchedBankOut = codeLower
+      ? bankOutRows.find((b) => {
+          const ref = String(b.reference_code || '').toLowerCase();
+          const content = String(b.content || '').toLowerCase();
+          return ref === codeLower || (codeLower.length >= 4 && content.includes(codeLower));
+        })
+      : null;
+
+    let paymentMethod = 'unknown';
+    let hasNonCashProof = false;
+    let nonCashProofRef = '';
+    if (bankCashTx) {
+      paymentMethod = 'bank_transfer';
+      hasNonCashProof = true;
+      nonCashProofRef = bankCashTx.code || bankCashTx.id;
+    } else if (matchedBankOut) {
+      paymentMethod = 'bank_transfer';
+      hasNonCashProof = true;
+      nonCashProofRef = matchedBankOut.reference_code || matchedBankOut.id;
+    } else if (pettyCashTx) {
+      paymentMethod = 'cash';
+      hasNonCashProof = false;
+    } else {
+      const desc = String(doc.description || '').toLowerCase();
+      if (desc.includes('nộp tiền mặt vào tài khoản') || desc.includes('nop tien mat vao tai khoan')) {
+        paymentMethod = 'cash_deposit_to_bank';
+      } else if (desc.includes('tiền mặt') || desc.includes('tien mat')) {
+        paymentMethod = 'cash';
+      }
     }
+
+    return {
+      ...doc,
+      paymentMethod,
+      hasNonCashProof,
+      nonCashProofRef,
+    };
+  });
+
+  // Tinh ty le phan bo doanh thu chiu thue / khong chiu thue (Luat GTGT 48/2024 Dieu 14 Khoan 1)
+  let taxableSalesForRatio = 0;
+  let exemptSalesForRatio = 0;
+  for (const rEntry of byVatRate.values()) {
+    if (Number(rEntry.rate) === -2) exemptSalesForRatio += Math.max(0, Number(rEntry.base || 0));
+    else if (Number(rEntry.rate) >= 0) taxableSalesForRatio += Math.max(0, Number(rEntry.base || 0));
   }
+  const totalSalesForRatio = taxableSalesForRatio + exemptSalesForRatio;
+  const taxableAllocationRatio = totalSalesForRatio > 0 && exemptSalesForRatio > 0
+    ? Number((taxableSalesForRatio / totalSalesForRatio).toFixed(4))
+    : 1;
+
+  const priorPeriodCarriedVat = Math.max(0, Math.round(Number(policy?.vat?.priorPeriodCarriedVat || 0)));
+  const inputVatAnalysis = evaluateInputVatBatch(enrichedPurchaseDocs, {
+    periodFrom: from,
+    periodTo: to,
+    asOfDate: to || todayVietnamIso(),
+    appCode,
+    vatMethod: policy?.companyTaxProfile?.vatMethod || 'deduction',
+    taxableAllocationRatio,
+    priorPeriodCarriedVat,
+  }, policy);
+
+  const estimatedInputVat = inputVatAnalysis.estimatedInputVat;
+  const eligibleDeductibleInputVat = inputVatAnalysis.eligibleDeductibleInputVat;
+  const ineligibleInputVat = inputVatAnalysis.ineligibleInputVat;
+  const pendingProofInputVat = inputVatAnalysis.pendingProofInputVat;
+  const declaredInputVat = inputVatAnalysis.declaredInputVat;
+  const deductibleInputVat = eligibleDeductibleInputVat;
+  const deductiblePurchaseBase = inputVatAnalysis.eligiblePurchaseBase;
+  const recordedFeeInvoiceBase = inputVatAnalysis.recordedFeeInvoiceBase;
 
   const invoiceCounts = { total: einvoices.length, draft: 0, processing: 0, issued: 0, adjusted: 0, failed: 0, voidedDraft: 0 };
   for (const inv of einvoices) {
@@ -1439,18 +1517,26 @@ export async function computeSummaryReport({ from = '', to = '', appCode = '' },
   const syncedLedgerRow = await db.prepare("SELECT COUNT(*) AS c FROM tax_hub_events WHERE ledger_sync_status = 'synced'").get();
   const pendingLedgerRow = await db.prepare("SELECT COUNT(*) AS c FROM tax_hub_events WHERE ledger_sync_status <> 'synced' AND journal_lines_json <> '[]'").get();
 
-  // Chi phi duoc tru TNDN chi tinh hoa don dau vao hop le (khong tu tinh phi trung gian chua co hoa don!).
-  const deductibleExpenses = deductiblePurchaseBase;
-  const estimatedProfit = taxableRevenue - deductibleExpenses;
-  const payableVat = Math.max(0, outputVat - deductibleInputVat);
-  const carriedVat = Math.max(0, deductibleInputVat - outputVat);
+  const totalInputCredit = priorPeriodCarriedVat + deductibleInputVat;
+  const payableVat = Math.max(0, outputVat - totalInputCredit);
+  const carriedVat = Math.max(0, totalInputCredit - outputVat);
   const taxYear = Number((to || from || todayVietnamIso()).slice(0, 4));
-  const prevRevInfo = await resolvePreviousYearRevenue(taxYear, appCode, policy);
-  const citProjection = calculateCitProjection({
+  const prevRevInfo = await resolvePreviousYearRevenue(taxYear, '', policy);
+
+  // Tinh TNDN dua tren So Cai ke toan (TK 511/515/521/632/635/641/642/622/627/711/811) + dieu chinh thue; fallback forecast neu thieu so lieu so cai.
+  const glCollectionRows = await db.prepare("SELECT payload_json FROM collection_records WHERE scope = 'finance_general_ledger'").all();
+  const glEntries = glCollectionRows.map((row) => safeJsonParse(row.payload_json, {}));
+  const citProjection = calculateGlBackedCit({
     taxYear,
+    periodFrom: from,
+    periodTo: to,
+    appCode,
+    ledgerEntries: glEntries,
+    fallbackTaxableRevenue: taxableRevenue,
+    fallbackPurchaseBase: deductiblePurchaseBase,
     previousYearRevenue: prevRevInfo.amount,
     previousYearRevenueSource: prevRevInfo.source,
-    profitBeforeTax: estimatedProfit,
+    taxAdjustments: policy?.cit?.taxAdjustments || {},
   }, policy);
 
   return {
@@ -1463,10 +1549,17 @@ export async function computeSummaryReport({ from = '', to = '', appCode = '' },
       deferredRevenue,
       realizedRevenue,
       outputVat,
+      estimatedInputVat,
+      eligibleDeductibleInputVat,
+      ineligibleInputVat,
+      pendingProofInputVat,
+      declaredInputVat,
+      priorPeriodCarriedVat,
       deductibleInputVat,
       payableVat,
       carriedVat,
       deductiblePurchaseBase,
+      totalPurchaseBase: inputVatAnalysis.totalPurchaseBase,
       recordedFeeInvoiceBase,
       gatewayFees,
       deductibleGatewayFees,
@@ -1493,6 +1586,7 @@ export async function computeSummaryReport({ from = '', to = '', appCode = '' },
       syncedLedgerCount: Number(syncedLedgerRow?.c || 0),
       pendingLedgerCount: Number(pendingLedgerRow?.c || 0),
     },
+    inputVatAnalysis,
     invoices: invoiceCounts,
     citProjection,
     outputByRate: [...byVatRate.values()].sort((a, b) => a.rate - b.rate),
@@ -2780,10 +2874,17 @@ export async function handleTaxHubRequest({
       nonCashThreshold: resolveNonCashThreshold(to || todayVietnamIso(), policy),
       outputByRate: summary.outputByRate,
       outputVat: summary.totals.outputVat,
+      estimatedInputVat: summary.totals.estimatedInputVat,
+      eligibleDeductibleInputVat: summary.totals.eligibleDeductibleInputVat,
+      ineligibleInputVat: summary.totals.ineligibleInputVat,
+      pendingProofInputVat: summary.totals.pendingProofInputVat,
+      declaredInputVat: summary.totals.declaredInputVat,
+      priorPeriodCarriedVat: summary.totals.priorPeriodCarriedVat,
       deductibleInputVat: summary.totals.deductibleInputVat,
       payableVat: summary.totals.payableVat,
       carriedVat: summary.totals.carriedVat,
       taxableRevenue: summary.totals.taxableRevenue,
+      inputVatAnalysis: summary.inputVatAnalysis,
       bankAlerts: alerts.map(serializeBankTxRow),
     });
     return true;
@@ -3445,16 +3546,383 @@ export async function handleTaxHubRequest({
     return true;
   }
 
-  // E-Invoices Admin CRUD + Issue / Sync / Adjust / Replace
-  if (method === 'GET' && resource === '/tax-hub/einvoices') {
-    const where = [];
-    const params = [];
-    if (url.searchParams.get('status')) { where.push('status = ?'); params.push(url.searchParams.get('status')); }
-    if (url.searchParams.get('appCode')) { where.push('LOWER(app_code) = LOWER(?)'); params.push(url.searchParams.get('appCode')); }
-    const limit = Math.min(200, Math.max(1, Number(url.searchParams.get('limit') || 100)));
-    const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : '';
-    const rows = await db.prepare(`SELECT * FROM tax_hub_einvoices ${whereSql} ORDER BY created_at DESC LIMIT ?`).all(...params, limit);
-    sendJson(response, 200, { data: rows.map(serializeEInvoiceRow) });
+  // Unified E-Invoices API (Sec 6.4 & Sec 20): merges tax_hub_einvoices + finance_einvoices,
+  // deduplicates across sources, preserves distinct legal/provider/payment/posting dimensions,
+  // and computes KPI totals over the FULL dataset with true server-side pagination.
+  if (method === 'GET' && (resource === '/tax-hub/einvoices/unified' || resource === '/tax-hub/einvoices')) {
+    const isUnifiedEndpoint = resource === '/tax-hub/einvoices/unified' || url.searchParams.get('unified') === '1' || url.searchParams.get('unified') === 'true';
+    const statusParam = String(url.searchParams.get('status') || '').trim();
+    const legalStatusParam = String(url.searchParams.get('legalStatus') || '').trim();
+    const providerSyncStatusParam = String(url.searchParams.get('providerSyncStatus') || '').trim();
+    const paymentStatusParam = String(url.searchParams.get('paymentStatus') || '').trim();
+    const postingStatusParam = String(url.searchParams.get('postingStatus') || '').trim();
+    const sourceParam = String(url.searchParams.get('source') || 'all').trim().toLowerCase();
+    const appCodeParam = String(url.searchParams.get('appCode') || '').trim();
+    const searchParam = String(url.searchParams.get('search') || url.searchParams.get('q') || '').trim().toLowerCase();
+    const fromParam = String(url.searchParams.get('from') || '').trim();
+    const toParam = String(url.searchParams.get('to') || '').trim();
+    const draftsOnly = url.searchParams.get('draftsOnly') === '1' || url.searchParams.get('draftsOnly') === 'true';
+    const hasPaginationParams = url.searchParams.has('page') || url.searchParams.has('pageSize');
+    const page = Math.max(1, Number(url.searchParams.get('page') || 1));
+    const requestedPageSize = Number(url.searchParams.get('pageSize') || url.searchParams.get('limit') || (isUnifiedEndpoint ? 25 : 100));
+    const pageSize = Math.min(500, Math.max(1, Number.isFinite(requestedPageSize) ? requestedPageSize : 25));
+
+    const [thRows, eventRows, internalRows, crmRows, docRows] = await Promise.all([
+      db.prepare('SELECT * FROM tax_hub_einvoices ORDER BY created_at DESC').all(),
+      db.prepare('SELECT id, einvoice_id, original_event_id, business_nature, reconcile_status, bank_tx_id, ledger_sync_status, ledger_entry_key, payment_channel FROM tax_hub_events').all(),
+      isUnifiedEndpoint
+        ? db.prepare("SELECT record_key, payload_json, created_at, updated_at FROM collection_records WHERE scope = 'finance_einvoices' ORDER BY created_at DESC").all()
+        : Promise.resolve([]),
+      isUnifiedEndpoint
+        ? db.prepare("SELECT id, code, name, tax_code FROM crm_contacts").all()
+        : Promise.resolve([]),
+      isUnifiedEndpoint
+        ? db.prepare("SELECT id, code, status, amount, paid_amount FROM finance_documents WHERE document_type IN ('sale', 'invoice')").all()
+        : Promise.resolve([]),
+    ]);
+
+    const eventById = new Map();
+    const eventByEinvoiceId = new Map();
+    const refundByOriginalEventId = new Map();
+    for (const ev of eventRows) {
+      eventById.set(ev.id, ev);
+      if (ev.einvoice_id) eventByEinvoiceId.set(ev.einvoice_id, ev);
+      if (ev.business_nature === 'refund' && ev.original_event_id) {
+        refundByOriginalEventId.set(ev.original_event_id, ev.id);
+      }
+    }
+
+    const crmById = new Map();
+    const crmByTaxCode = new Map();
+    for (const c of crmRows) {
+      crmById.set(c.id, c);
+      if (c.tax_code) crmByTaxCode.set(String(c.tax_code).trim().toLowerCase(), c);
+    }
+
+    const docByCode = new Map();
+    for (const d of docRows) {
+      if (d.code) docByCode.set(String(d.code).trim().toLowerCase(), d);
+    }
+
+    const deriveSyncedDimensions = (inv, ev) => {
+      let legalStatus = 'draft';
+      if (inv.status === 'issued') legalStatus = inv.cqtCode ? 'issued_with_cqt' : 'issued_pending_cqt';
+      else if (inv.status === 'adjusted') legalStatus = 'adjusted';
+      else if (inv.status === 'replaced') legalStatus = 'replaced';
+      else if (inv.status === 'voided_draft') legalStatus = 'voided_draft';
+      else if (inv.status === 'cancelled') legalStatus = 'cancelled';
+      else legalStatus = 'draft';
+
+      let providerSyncStatus = 'not_sent';
+      if (inv.status === 'issued' || inv.status === 'adjusted' || inv.status === 'replaced') providerSyncStatus = 'synced';
+      else if (inv.status === 'processing') providerSyncStatus = 'processing';
+      else if (inv.status === 'queued') providerSyncStatus = 'queued';
+      else if (inv.status === 'failed') providerSyncStatus = 'failed';
+
+      const refundEventId = ev?.id ? (refundByOriginalEventId.get(ev.id) || '') : '';
+      let paymentStatus = 'unpaid';
+      if (refundEventId || ev?.business_nature === 'refund') paymentStatus = 'refunded';
+      else if (ev?.reconcile_status === 'matched' || ev?.bank_tx_id || ev?.payment_channel === 'sepay' || ev?.payment_channel === 'pay2s' || ev?.payment_channel === 'thesieure') paymentStatus = 'paid';
+      else if (inv.status === 'voided_draft') paymentStatus = 'not_applicable';
+
+      let postingStatus = 'pending';
+      if (ev?.ledger_sync_status === 'synced' || ev?.ledger_entry_key) postingStatus = 'posted';
+      else if (inv.status === 'voided_draft') postingStatus = 'not_applicable';
+
+      const buyerTax = String(inv.buyer?.taxCode || '').trim().toLowerCase();
+      const crm = buyerTax ? crmByTaxCode.get(buyerTax) : null;
+      const srcDoc = inv.referenceCode ? docByCode.get(String(inv.referenceCode).toLowerCase()) : null;
+
+      return {
+        legalStatus,
+        providerSyncStatus,
+        paymentStatus,
+        postingStatus,
+        links: {
+          eventId: inv.eventId || ev?.id || '',
+          ledgerEntryKey: ev?.ledger_entry_key || '',
+          bankTxId: ev?.bank_tx_id || '',
+          crmCustomerId: crm?.id || '',
+          crmCustomerCode: crm?.code || '',
+          sourceDocumentId: srcDoc?.id || '',
+          parentEinvoiceId: inv.parentEinvoiceId || '',
+          adjustmentType: inv.adjustmentType || '',
+          refundEventId,
+        },
+      };
+    };
+
+    const canonicalList = [];
+    const dedupByCqt = new Map();
+    const dedupBySeriesNumber = new Map();
+    const dedupByRef = new Map();
+    let deduplicatedCount = 0;
+
+    for (const row of thRows) {
+      const serialized = serializeEInvoiceRow(row);
+      const ev = (serialized.eventId && eventById.get(serialized.eventId)) || eventByEinvoiceId.get(serialized.id) || null;
+      const dims = deriveSyncedDimensions(serialized, ev);
+      const item = {
+        ...serialized,
+        canonicalId: `th:${serialized.id}`,
+        source: 'synced',
+        sources: ['tax_hub'],
+        taxHubId: serialized.id,
+        internalKey: '',
+        ...dims,
+      };
+      canonicalList.push(item);
+      if (serialized.cqtCode) dedupByCqt.set(String(serialized.cqtCode).trim().toLowerCase(), item);
+      if (serialized.invoiceNumber) {
+        const key = `${String(serialized.invoiceSeries || '').trim().toLowerCase()}::${String(serialized.invoiceNumber).trim().toLowerCase()}`;
+        dedupBySeriesNumber.set(key, item);
+      }
+      if (serialized.referenceCode) dedupByRef.set(String(serialized.referenceCode).trim().toLowerCase(), item);
+    }
+
+    if (isUnifiedEndpoint) {
+      for (const rec of internalRows) {
+        const p = safeJsonParse(rec.payload_json, {});
+        const key = rec.record_key;
+        const invNum = String(p.invoiceNumber || '').trim();
+        const symbol = String(p.symbol || '').trim();
+        const cqt = String(p.cqtCode || '').trim();
+        const ref = String(p.referenceCode || p.sourceDocumentCode || '').trim();
+
+        const existingMatch = (cqt && dedupByCqt.get(cqt.toLowerCase()))
+          || (invNum && dedupBySeriesNumber.get(`${symbol.toLowerCase()}::${invNum.toLowerCase()}`))
+          || (ref && dedupByRef.get(ref.toLowerCase()))
+          || null;
+
+        if (existingMatch) {
+          deduplicatedCount += 1;
+          if (!existingMatch.sources.includes('finance_einvoices')) {
+            existingMatch.sources.push('finance_einvoices');
+          }
+          existingMatch.internalKey = key;
+          existingMatch.internal = { ...p, key };
+          if (!existingMatch.links.crmCustomerId && p.buyerCustomerKey) {
+            existingMatch.links.crmCustomerId = p.buyerCustomerKey;
+          }
+          continue;
+        }
+
+        const isConfirmedCqt = p.externalStatus === 'CQT đã cấp mã' || Boolean(cqt);
+        let legalStatus = 'draft';
+        let normalizedStatus = 'draft';
+        if (p.status === 'Đã hủy') {
+          legalStatus = 'cancelled';
+          normalizedStatus = 'cancelled';
+        } else if (isConfirmedCqt) {
+          legalStatus = 'issued_with_cqt';
+          normalizedStatus = 'issued';
+        } else if (p.status === 'Đã phát hành & Ký số') {
+          legalStatus = 'issued_pending_cqt';
+          normalizedStatus = 'issued';
+        }
+
+        const srcDoc = invNum ? docByCode.get(invNum.toLowerCase()) : null;
+        let paymentStatus = 'unpaid';
+        if (srcDoc) {
+          const paid = Number(srcDoc.paid_amount || 0);
+          const amt = Number(srcDoc.amount || 0);
+          if (amt > 0 && paid >= amt) paymentStatus = 'paid';
+          else if (paid > 0) paymentStatus = 'partially_paid';
+        }
+        const crm = (p.buyerCustomerKey && crmById.get(p.buyerCustomerKey))
+          || (p.buyerTaxCode && crmByTaxCode.get(String(p.buyerTaxCode).trim().toLowerCase()))
+          || null;
+
+        const subtotalAmount = Math.round(Number(p.totalAmount || 0));
+        const vatAmount = Math.round(Number(p.vatAmount || 0));
+        const totalAmount = Math.round(Number(p.finalAmount ?? (subtotalAmount + vatAmount)));
+
+        canonicalList.push({
+          id: key,
+          canonicalId: `fe:${key}`,
+          source: 'internal',
+          sources: ['finance_einvoices'],
+          taxHubId: '',
+          internalKey: key,
+          eventId: '',
+          appCode: 'ERP',
+          externalId: invNum || key,
+          referenceCode: invNum || key,
+          provider: p.providerName || 'internal',
+          environment: 'internal',
+          providerAccountId: '',
+          templateCode: String(p.templateCode || '1'),
+          invoiceSeries: symbol,
+          invoiceNumber: invNum,
+          cqtCode: cqt,
+          issuedDate: String(p.issueDate || rec.created_at || '').slice(0, 10),
+          currency: 'VND',
+          subtotalAmount,
+          vatRate: Number(String(p.vatRate ?? 0).replace('%', '')) || 0,
+          vatAmount,
+          totalAmount,
+          buyer: {
+            name: p.buyerName || '',
+            taxCode: p.buyerTaxCode || '',
+            address: p.buyerAddress || '',
+            email: p.buyerEmail || '',
+            phone: p.buyerPhone || '',
+          },
+          items: Array.isArray(p.items) ? p.items : [],
+          status: normalizedStatus,
+          trackingCode: '',
+          pdfUrl: '',
+          xmlUrl: '',
+          parentEinvoiceId: p.parentInvoiceKey || '',
+          adjustmentType: p.adjustmentType || '',
+          lastError: '',
+          createdAt: rec.created_at,
+          updatedAt: rec.updated_at,
+          legalStatus,
+          providerSyncStatus: isConfirmedCqt ? 'synced' : 'not_sent',
+          paymentStatus,
+          postingStatus: p.ledgerEntryKey ? 'posted' : 'pending',
+          links: {
+            eventId: '',
+            ledgerEntryKey: p.ledgerEntryKey || '',
+            bankTxId: '',
+            crmCustomerId: crm?.id || p.buyerCustomerKey || '',
+            crmCustomerCode: crm?.code || '',
+            sourceDocumentId: srcDoc?.id || '',
+            parentEinvoiceId: p.parentInvoiceKey || '',
+            adjustmentType: p.adjustmentType || '',
+            refundEventId: '',
+          },
+          internal: { ...p, key },
+        });
+      }
+    }
+
+    const computeDatasetTotals = (list) => {
+      const t = {
+        totalCount: list.length,
+        syncedCount: 0,
+        internalCount: 0,
+        deduplicatedCount,
+        confirmedCqtCount: 0,
+        confirmedCqtValue: 0,
+        issuedPendingCqtCount: 0,
+        internalDraftCount: 0,
+        apiPendingDraftCount: 0,
+        apiVoidedDraftCount: 0,
+        failedCount: 0,
+        adjustedReplacedCount: 0,
+        cancelledCount: 0,
+        totalAmount: 0,
+        totalSubtotal: 0,
+        totalVat: 0,
+      };
+      for (const item of list) {
+        if (item.source === 'synced') t.syncedCount += 1;
+        else t.internalCount += 1;
+        t.totalAmount += Number(item.totalAmount || 0);
+        t.totalSubtotal += Number(item.subtotalAmount || 0);
+        t.totalVat += Number(item.vatAmount || 0);
+        if (item.legalStatus === 'issued_with_cqt') {
+          t.confirmedCqtCount += 1;
+          t.confirmedCqtValue += Number(item.totalAmount || 0);
+        } else if (item.legalStatus === 'issued_pending_cqt') {
+          t.issuedPendingCqtCount += 1;
+        } else if (item.legalStatus === 'adjusted' || item.legalStatus === 'replaced') {
+          t.adjustedReplacedCount += 1;
+        } else if (item.legalStatus === 'cancelled') {
+          t.cancelledCount += 1;
+        } else if (item.legalStatus === 'voided_draft') {
+          t.apiVoidedDraftCount += 1;
+        } else if (item.source === 'internal') {
+          t.internalDraftCount += 1;
+        } else if (item.status === 'failed') {
+          t.failedCount += 1;
+        } else if (item.status === 'draft') {
+          t.apiPendingDraftCount += 1;
+        }
+      }
+      return t;
+    };
+
+    const totals = computeDatasetTotals(canonicalList);
+
+    const filtered = canonicalList.filter((item) => {
+      if (sourceParam && sourceParam !== 'all') {
+        if (sourceParam === 'synced' || sourceParam === 'api') {
+          if (item.source !== 'synced') return false;
+        } else if (sourceParam === 'internal') {
+          if (item.source !== 'internal') return false;
+        } else if (sourceParam === 'voided') {
+          if (item.legalStatus !== 'voided_draft') return false;
+        }
+      }
+      if (draftsOnly) {
+        if (item.source === 'synced') {
+          if (!['draft', 'failed', 'voided_draft'].includes(item.status)) return false;
+        } else {
+          if (item.legalStatus !== 'draft') return false;
+        }
+      }
+      if (statusParam && statusParam !== 'all') {
+        if (statusParam === 'adjusted_replaced') {
+          if (!['adjusted', 'replaced'].includes(item.status)) return false;
+        } else if (statusParam === 'processing') {
+          if (!['queued', 'processing'].includes(item.status)) return false;
+        } else if (item.status !== statusParam) {
+          return false;
+        }
+      }
+      if (legalStatusParam && legalStatusParam !== 'all' && item.legalStatus !== legalStatusParam) return false;
+      if (providerSyncStatusParam && providerSyncStatusParam !== 'all' && item.providerSyncStatus !== providerSyncStatusParam) return false;
+      if (paymentStatusParam && paymentStatusParam !== 'all' && item.paymentStatus !== paymentStatusParam) return false;
+      if (postingStatusParam && postingStatusParam !== 'all' && item.postingStatus !== postingStatusParam) return false;
+      if (appCodeParam && String(item.appCode || '').toLowerCase() !== appCodeParam.toLowerCase()) return false;
+      const d = String(item.issuedDate || item.createdAt || '').slice(0, 10);
+      if (fromParam && d && d < fromParam) return false;
+      if (toParam && d && d > toParam) return false;
+      if (searchParam) {
+        const hay = [
+          item.invoiceNumber,
+          item.referenceCode,
+          item.externalId,
+          item.cqtCode,
+          item.invoiceSeries,
+          item.appCode,
+          item.buyer?.name,
+          item.buyer?.taxCode,
+        ].join(' ').toLowerCase();
+        if (!hay.includes(searchParam)) return false;
+      }
+      return true;
+    });
+
+    filtered.sort((a, b) => {
+      const da = String(a.issuedDate || a.createdAt || '');
+      const dbStr = String(b.issuedDate || b.createdAt || '');
+      return dbStr.localeCompare(da);
+    });
+
+    const filteredTotals = computeDatasetTotals(filtered);
+    const total = filtered.length;
+    const totalPages = Math.max(1, Math.ceil(total / pageSize));
+    const safePage = Math.min(page, totalPages);
+    const offset = (safePage - 1) * pageSize;
+    const pagedData = (isUnifiedEndpoint || hasPaginationParams)
+      ? filtered.slice(offset, offset + pageSize)
+      : filtered.slice(0, pageSize);
+
+    sendJson(response, 200, {
+      data: pagedData,
+      pagination: {
+        page: safePage,
+        pageSize,
+        total,
+        totalPages,
+      },
+      totals,
+      filteredTotals,
+    });
     return true;
   }
 
@@ -3621,13 +4089,20 @@ export async function handleTaxHubRequest({
       return true;
     };
 
-    let xmlPayload = { from, to, period };
+    const filingType = String(url.searchParams.get('filingType') || url.searchParams.get('loaiTKhai') || 'C').toUpperCase();
+    const supplementCount = Math.max(0, Number(url.searchParams.get('supplementCount') || url.searchParams.get('soLan') || 0));
+    const format = String(url.searchParams.get('format') || 'xml').toLowerCase();
+
+    let xmlPayload = { from, to, period, filingType, supplementCount };
     if (formCode === '01_GTGT') {
       const summary = await computeSummaryReport({ from, to }, policy);
       xmlPayload = {
         ...xmlPayload,
         totalSalesBase: summary.totals.taxableRevenue,
         totalOutputVat: summary.totals.outputVat,
+        totalPurchaseBase: summary.totals.totalPurchaseBase,
+        estimatedInputVat: summary.totals.estimatedInputVat,
+        priorPeriodCarriedVat: summary.totals.priorPeriodCarriedVat,
         deductibleInputVat: summary.totals.deductibleInputVat,
         outputByRate: summary.outputByRate,
       };
@@ -3696,9 +4171,16 @@ export async function handleTaxHubRequest({
     }
 
     const xml = buildHtkkXml(formCode, xmlPayload, policy);
+    const validation = validateHtkkXml(formCode, xml);
+    if (format === 'json') {
+      sendJson(response, 200, { formCode, period, from, to, xml, validation });
+      return true;
+    }
     response.writeHead(200, {
       'Content-Type': 'application/xml; charset=utf-8',
       'Content-Disposition': `attachment; filename="HTKK_${formCode}_${period.replace(/[^a-zA-Z0-9_-]/g, '_')}.xml"`,
+      'X-HTKK-Validation-Status': validation.windowsHtkkValidationStatus,
+      'X-HTKK-Structural-Valid': validation.valid ? 'true' : 'false',
       'Cache-Control': 'no-store',
     });
     response.end(xml);

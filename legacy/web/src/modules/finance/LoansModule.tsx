@@ -486,7 +486,10 @@ export const LoansModule: React.FC<{ defaultType?: string }> = () => {
       if (removalResults.some(result => result.status === 'rejected')) message.warning('Khế ước đã lưu, nhưng một số tệp đã bỏ chưa được xóa khỏi kho tệp.');
       closeForm();
     } catch (error: any) {
-      await Promise.all(uploadedAttachments.map(file => filesApi.remove(file.id).catch(() => {})));
+      const cleanup = await Promise.allSettled(uploadedAttachments.map(file => filesApi.remove(file.id)));
+      if (cleanup.some(result => result.status === 'rejected')) {
+        message.warning('Không thể dọn toàn bộ tệp tạm đã tải lên sau khi lưu thất bại.');
+      }
       message.error(error?.response?.data?.message || error?.message || 'Không thể lưu khế ước.');
     } finally {
       setSaving(false);

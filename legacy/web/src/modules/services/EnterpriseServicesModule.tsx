@@ -17,7 +17,8 @@ import {
 import { Modal, Form, Input, Button, Select, message, Tag, Drawer, Radio, Checkbox } from '../../custom-ui';
 import { exportRowsToXlsx } from '../../utils/fileExporter';
 import { KTable } from '../../components/KTable';
-import { collectionsApi, crmContactsApi, taxHubApi, type TaxHubPolicy } from '../../api/endpoints';
+import api from '../../api/axios';
+import { collectionsApi, crmContactsApi, financeDocumentsApi, taxHubApi, type TaxHubPolicy } from '../../api/endpoints';
 
 type TaxHubServiceCatalogItem = TaxHubPolicy['serviceCatalog'][number];
 
@@ -27,6 +28,7 @@ export interface EnterpriseServicePackage {
   name: string;
   category: string;
   taxHubServiceCode?: string;
+  taxCatalogId?: string;
   iconType?: string;
   description: string;
   features: string[];
@@ -61,6 +63,58 @@ export const EnterpriseServicesModule: React.FC = () => {
   const [form] = Form.useForm();
 
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [service360, setService360] = useState<{
+    customers: any[];
+    contracts: any[];
+    documents: any[];
+    tickets: any[];
+    totalRevenue: number;
+    loading: boolean;
+  }>({ customers: [], contracts: [], documents: [], tickets: [], totalRevenue: 0, loading: false });
+
+  useEffect(() => {
+    if (!drawerOpen || !selectedService) return;
+    let active = true;
+    const svcId = selectedService.id;
+    const svcCodeLower = String(selectedService.code || '').trim().toLowerCase();
+    const svcNameLower = String(selectedService.name || '').trim().toLowerCase();
+    setService360({ customers: [], contracts: [], documents: [], tickets: [], totalRevenue: 0, loading: true });
+    void Promise.allSettled([
+      crmContactsApi.getAll('customer'),
+      api.get('/contracts'),
+      financeDocumentsApi.getAll(),
+      collectionsApi.get<any>('tickets'),
+    ]).then(([custRes, contractRes, docRes, ticketRes]) => {
+      if (!active) return;
+      const allCustomers = custRes.status === 'fulfilled' && Array.isArray(custRes.value.data?.data) ? custRes.value.data.data : [];
+      const customers = allCustomers.filter((c: any) =>
+        c.details?.serviceId === svcId
+        || (svcCodeLower && String(c.details?.serviceCode || c.details?.note || '').toLowerCase().includes(svcCodeLower))
+      );
+      const allContracts = contractRes.status === 'fulfilled' && Array.isArray(contractRes.value.data?.data) ? contractRes.value.data.data : [];
+      const contracts = allContracts.filter((c: any) =>
+        c.serviceId === svcId
+        || (svcCodeLower && `${c.serviceCode || ''} ${c.title || ''} ${c.notes || ''}`.toLowerCase().includes(svcCodeLower))
+        || (svcNameLower && `${c.title || ''}`.toLowerCase().includes(svcNameLower))
+      );
+      const allDocs = docRes.status === 'fulfilled' && Array.isArray(docRes.value.data?.data) ? docRes.value.data.data : [];
+      const documents = allDocs.filter((d: any) =>
+        (d.documentType === 'sale' || d.documentType === 'invoice')
+        && (
+          (svcCodeLower && `${d.description || ''} ${d.subtype || ''}`.toLowerCase().includes(svcCodeLower))
+          || (svcNameLower && `${d.description || ''}`.toLowerCase().includes(svcNameLower))
+        )
+      );
+      const allTickets = ticketRes.status === 'fulfilled' && Array.isArray(ticketRes.value.data?.data) ? ticketRes.value.data.data : [];
+      const tickets = allTickets.filter((t: any) =>
+        t.serviceId === svcId
+        || (svcCodeLower && `${t.serviceCode || ''} ${t.title || ''} ${t.description || ''}`.toLowerCase().includes(svcCodeLower))
+      );
+      const totalRevenue = documents.reduce((sum: number, d: any) => sum + Number(d.amount || 0), 0);
+      setService360({ customers, contracts, documents, tickets, totalRevenue, loading: false });
+    });
+    return () => { active = false; };
+  }, [drawerOpen, selectedService]);
   const [editOpen, setEditOpen] = useState(false);
   const [editing, setEditing] = useState<EnterpriseServicePackage | null>(null);
   const [selectedCatalogCode, setSelectedCatalogCode] = useState<string>('');
@@ -272,6 +326,7 @@ export const EnterpriseServicesModule: React.FC = () => {
     };
     if (taxHubServiceCode) {
       payload.taxHubServiceCode = taxHubServiceCode;
+      payload.taxCatalogId = taxHubServiceCode;
     }
 
     setSaving(true);
@@ -326,6 +381,9 @@ export const EnterpriseServicesModule: React.FC = () => {
         details: {
           entityKind: 'organization',
           customerSource: 'Đăng ký dịch vụ',
+          serviceId: selectedService.id,
+          serviceCode: selectedService.code,
+          taxHubServiceCode: selectedService.taxHubServiceCode || selectedService.taxCatalogId || '',
           dataConsent: true,
           dataConsentDate: today,
           dataConsentPurposes: 'Liên hệ tư vấn, báo giá dịch vụ',
@@ -857,6 +915,35 @@ export const EnterpriseServicesModule: React.FC = () => {
                   </div>
                 </div>
               </div>
+            </div>
+
+            {/* 360° Service Lifecycle Linkage (Customers -> Contracts -> Orders/Invoices -> Revenue -> SLA/Tickets) */}
+            <div style={{ border: '1px solid #E2E8F0', borderRadius: 6, padding: 14, background: '#FFFFFF', display: 'flex', flexDirection: 'column', gap: 8, fontSize: 12.5 }}>
+              <div style={{ fontSize: 14, color: '#0F172A' }}>Chuỗi liên kết dịch vụ (Khách hàng, Hợp đồng, Hóa đơn, Doanh thu, SLA)</div>
+              {service360.loading && <div style={{ color: '#64748B' }}>Đang tổng hợp dữ liệu liên kết từ các phân hệ chính thức...</div>}
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 8 }}>
+                <div style={{ background: '#F8FAFC', borderRadius: 6, padding: 10 }}>
+                  <div style={{ color: '#64748B' }}>Khách hàng đăng ký (CRM)</div>
+                  <div style={{ fontSize: 16, color: '#0F172A' }}>{service360.customers.length}</div>
+                </div>
+                <div style={{ background: '#F8FAFC', borderRadius: 6, padding: 10 }}>
+                  <div style={{ color: '#64748B' }}>Hợp đồng liên kết</div>
+                  <div style={{ fontSize: 16, color: '#0F172A' }}>{service360.contracts.length}</div>
+                </div>
+                <div style={{ background: '#F8FAFC', borderRadius: 6, padding: 10 }}>
+                  <div style={{ color: '#64748B' }}>Chứng từ bán và hóa đơn</div>
+                  <div style={{ fontSize: 16, color: '#009688' }}>{service360.documents.length} ({service360.totalRevenue.toLocaleString('vi-VN')} ₫)</div>
+                </div>
+                <div style={{ background: '#F8FAFC', borderRadius: 6, padding: 10 }}>
+                  <div style={{ color: '#64748B' }}>Phiếu hỗ trợ / SLA</div>
+                  <div style={{ fontSize: 16, color: '#0F172A' }}>{service360.tickets.length}</div>
+                </div>
+              </div>
+              {!selectedServiceCatalog && (
+                <div style={{ color: '#D97706' }}>
+                  Cảnh báo: Gói dịch vụ chưa gắn mã phân loại thuế Tax Hub chính thức; vui lòng chỉnh sửa để đồng bộ thuế suất và tài khoản doanh thu từ Tax Hub.
+                </div>
+              )}
             </div>
 
             {/* Action */}

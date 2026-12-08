@@ -99,6 +99,7 @@ export const InvoicesModule: React.FC = () => {
       await financeDocumentsApi.create({
         documentType: 'invoice',
         subtype: values.subtype,
+        contactId: values.contactId || undefined,
         partnerName: values.partnerName,
         description: values.description || '',
         amount,
@@ -111,7 +112,7 @@ export const InvoicesModule: React.FC = () => {
         vatAmount,
         terms: termsFromValues(values),
         ...(lines.length ? { lines: linesPayload(lines) } : {}),
-      });
+      } as any);
       message.success('Đã lưu hóa đơn. Lập phiếu thu hoặc chi bằng nút Thu tiền, Chi tiền ở cột Thanh toán.');
       setModalOpen(false);
       setLines([]);
@@ -264,13 +265,14 @@ export const InvoicesModule: React.FC = () => {
             </Form.Item>
             <PaymentMethodField />
           </div>
-          <Form.Item label={invoiceSubtype === inputSubtype ? 'Chọn nhà cung cấp trong danh bạ' : 'Chọn khách hàng trong danh bạ'}>
+          <Form.Item name="contactId" label={invoiceSubtype === inputSubtype ? 'Chọn nhà cung cấp trong danh bạ' : 'Chọn khách hàng trong danh bạ'}>
             <ContactSelect
               type={invoiceSubtype === inputSubtype ? 'supplier' : 'customer'}
               allowClear
               onSelectContact={(selected) => {
                 if (selected) {
                   form.setFieldsValue({
+                    contactId: selected.id || selected.key,
                     partnerName: selected.name,
                     taxCode: selected.taxCode || '',
                   });

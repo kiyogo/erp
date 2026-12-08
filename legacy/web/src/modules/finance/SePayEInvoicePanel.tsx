@@ -19,6 +19,7 @@ import {
   Tag,
   message,
 } from '../../custom-ui';
+import api from '../../api/axios';
 import { taxHubApi, type TaxHubEInvoice } from '../../api/endpoints';
 
 const PRIMARY_BTN: React.CSSProperties = { backgroundColor: '#009688', borderColor: '#009688' };
@@ -212,59 +213,68 @@ export const SePayEInvoiceConfigPanel: React.FC<{ onConfigSaved?: (config: any) 
 export const SyncedEInvoiceQueue: React.FC<{
   draftsOnly?: boolean;
   showEmpty?: boolean;
-  externalRows?: TaxHubEInvoice[];
+  initialStatusFilter?: 'all' | 'draft' | 'voided_draft' | 'processing' | 'issued' | 'adjusted_replaced' | 'failed';
   onChanged?: () => void;
-}> = ({ draftsOnly = false, showEmpty = false, externalRows, onChanged }) => {
+}> = ({ draftsOnly = false, showEmpty = false, initialStatusFilter = 'all', onChanged }) => {
   const [rows, setRows] = useState<TaxHubEInvoice[]>([]);
   const [loading, setLoading] = useState(false);
-  const [statusFilter, setStatusFilter] = useState<'all' | 'draft' | 'voided_draft' | 'processing' | 'issued' | 'adjusted_replaced' | 'failed'>('all');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'draft' | 'voided_draft' | 'processing' | 'issued' | 'adjusted_replaced' | 'failed'>(initialStatusFilter);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(20);
+  const [pagination, setPagination] = useState({ page: 1, pageSize: 20, total: 0, totalPages: 1 });
+  const [totals, setTotals] = useState({ syncedCount: 0, apiPendingDraftCount: 0, apiVoidedDraftCount: 0, failedCount: 0, confirmedCqtCount: 0, issuedPendingCqtCount: 0 });
   const [reasonModal, setReasonModal] = useState<{ id: string; referenceCode: string; action: 'adjust' | 'replace' } | null>(null);
   const [reason, setReason] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
-  const load = async () => {
+  useEffect(() => {
+    setStatusFilter(initialStatusFilter);
+    setPage(1);
+  }, [initialStatusFilter]);
+
+  const load = async (targetPage = page, targetPageSize = pageSize, targetStatus = statusFilter, targetSearch = searchQuery) => {
     setLoading(true);
     try {
-      const { data } = await taxHubApi.listEInvoices({ limit: 200 });
+      const { data } = await api.get('/tax-hub/einvoices/unified', {
+        params: {
+          source: 'synced',
+          draftsOnly: draftsOnly ? '1' : undefined,
+          status: targetStatus !== 'all' ? targetStatus : undefined,
+          search: targetSearch.trim() || undefined,
+          page: targetPage,
+          pageSize: targetPageSize,
+        },
+      });
       setRows(Array.isArray(data?.data) ? data.data : []);
-    } catch {
+      if (data?.pagination) setPagination(data.pagination);
+      if (data?.totals) setTotals(data.totals);
+    } catch (err: any) {
       setRows([]);
+      message.error(err?.response?.data?.message || 'Không tải được danh sách hóa đơn đồng bộ.');
     } finally {
       setLoading(false);
     }
   };
 
   useEffect(() => {
-    if (externalRows !== undefined) {
-      setRows(externalRows);
-      return;
-    }
-    void load();
-  }, [draftsOnly, externalRows]);
-
-  const baseRows = useMemo(() => {
-    if (!draftsOnly) return rows;
-    return rows.filter((item) => ['draft', 'failed', 'voided_draft'].includes(item.status));
-  }, [rows, draftsOnly]);
-
-  const filteredRows = useMemo(() => {
-    if (statusFilter === 'all') return baseRows;
-    if (statusFilter === 'processing') return baseRows.filter((r) => ['queued', 'processing'].includes(r.status));
-    if (statusFilter === 'adjusted_replaced') return baseRows.filter((r) => ['adjusted', 'replaced'].includes(r.status));
-    return baseRows.filter((r) => r.status === statusFilter);
-  }, [baseRows, statusFilter]);
+    void load(page, pageSize, statusFilter, searchQuery);
+  }, [draftsOnly, page, pageSize, statusFilter]);
 
   const counts = useMemo(() => ({
-    draft: baseRows.filter((r) => r.status === 'draft').length,
-    voidedDraft: baseRows.filter((r) => r.status === 'voided_draft').length,
-    failed: baseRows.filter((r) => r.status === 'failed').length,
-    issued: baseRows.filter((r) => r.status === 'issued').length,
-  }), [baseRows]);
+    total: draftsOnly
+      ? (totals.apiPendingDraftCount + totals.apiVoidedDraftCount + totals.failedCount)
+      : totals.syncedCount,
+    draft: totals.apiPendingDraftCount,
+    voidedDraft: totals.apiVoidedDraftCount,
+    failed: totals.failedCount,
+    issued: totals.confirmedCqtCount + totals.issuedPendingCqtCount,
+  }), [totals, draftsOnly]);
 
-  if (!baseRows.length && !showEmpty) return null;
+  if (!loading && counts.total === 0 && !rows.length && !showEmpty) return null;
 
   const refreshAll = async () => {
-    await load();
+    await load(page, pageSize, statusFilter, searchQuery);
     onChanged?.();
   };
 
@@ -325,13 +335,13 @@ export const SyncedEInvoiceQueue: React.FC<{
 
   const filterOptions = draftsOnly
     ? [
-        { value: 'all', label: `Tất cả (${baseRows.length})` },
+        { value: 'all', label: `Tất cả (${counts.total})` },
         { value: 'draft', label: `Nháp đồng bộ API (${counts.draft})` },
         { value: 'voided_draft', label: `Nháp không xuất (${counts.voidedDraft})` },
         { value: 'failed', label: `Lỗi (${counts.failed})` },
       ]
     : [
-        { value: 'all', label: `Tất cả (${baseRows.length})` },
+        { value: 'all', label: `Tất cả (${counts.total})` },
         { value: 'draft', label: `Nháp đồng bộ API (${counts.draft})` },
         { value: 'voided_draft', label: `Nháp không xuất (${counts.voidedDraft})` },
         { value: 'issued', label: `Đã phát hành (${counts.issued})` },
@@ -342,15 +352,27 @@ export const SyncedEInvoiceQueue: React.FC<{
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-        <Segmented value={statusFilter} onChange={(v: any) => setStatusFilter(v)} options={filterOptions} />
-        <Button icon={<SyncOutlined />} loading={loading} onClick={() => void refreshAll()}>Làm mới</Button>
+        <Segmented value={statusFilter} onChange={(v: any) => { setStatusFilter(v); setPage(1); }} options={filterOptions} />
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+          <Input
+            prefix={<SearchOutlined style={{ color: '#94A3B8' }} />}
+            value={searchQuery}
+            onChange={(e: any) => setSearchQuery(e.target.value)}
+            onPressEnter={() => { setPage(1); void load(1, pageSize, statusFilter, searchQuery); }}
+            placeholder="Tìm mã tham chiếu, số HĐ, CQT, MST..."
+            allowClear
+            style={{ width: 260 }}
+          />
+          <Button icon={<SearchOutlined />} onClick={() => { setPage(1); void load(1, pageSize, statusFilter, searchQuery); }}>Tìm</Button>
+          <Button icon={<SyncOutlined />} loading={loading} onClick={() => void refreshAll()}>Làm mới</Button>
+        </div>
       </div>
       <div className="transparent-table-card">
         <KTable
           rowKey="id"
           loading={loading}
-          pagination={{ pageSize: 10 }}
-          dataSource={filteredRows}
+          pagination={false}
+          dataSource={rows}
           locale={{ emptyText: draftsOnly ? 'Chưa có hóa đơn nháp đồng bộ API.' : 'Chưa có hóa đơn điện tử đồng bộ qua API.' }}
           columns={[
             {
@@ -443,6 +465,19 @@ export const SyncedEInvoiceQueue: React.FC<{
           ]}
         />
       </div>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, fontSize: 12.5, color: '#64748B' }}>
+        <span>Hiển thị {rows.length} / {pagination.total} hóa đơn (Trang {pagination.page} / {pagination.totalPages})</span>
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+          <Select
+            value={pageSize}
+            style={{ width: 120 }}
+            onChange={(val: number) => { setPageSize(val); setPage(1); }}
+            options={[10, 20, 50, 100].map((size) => ({ value: size, label: `${size} / trang` }))}
+          />
+          <Button disabled={loading || pagination.page <= 1} onClick={() => setPage((p) => Math.max(1, p - 1))}>Trang trước</Button>
+          <Button disabled={loading || pagination.page >= pagination.totalPages} onClick={() => setPage((p) => Math.min(pagination.totalPages, p + 1))}>Trang sau</Button>
+        </div>
+      </div>
       <Modal
         title={reasonModal?.action === 'replace' ? `Thay thế hóa đơn ${reasonModal.referenceCode}` : `Điều chỉnh hóa đơn ${reasonModal?.referenceCode || ''}`}
         open={Boolean(reasonModal)}
@@ -495,13 +530,20 @@ export const SyncedEInvoiceLookup: React.FC<{ internalDrafts?: InternalDraftLook
     setSyncedResult(null);
     setInternalResult(null);
     try {
-      const { data } = await taxHubApi.listEInvoices({ limit: 200 });
-      const foundSynced = (data.data || []).find((item) =>
-        [item.referenceCode, item.externalId, item.invoiceNumber, item.cqtCode]
+      const { data } = await api.get('/tax-hub/einvoices/unified', {
+        params: { search: clean, page: 1, pageSize: 20 },
+      });
+      const list = Array.isArray(data?.data) ? data.data : [];
+      const exactMatch = list.find((item: any) =>
+        [item.referenceCode, item.externalId, item.invoiceNumber, item.cqtCode, item.internalKey]
           .some((v) => String(v || '').toLowerCase() === clean.toLowerCase())
-      ) || null;
-      if (foundSynced) {
-        setSyncedResult(foundSynced);
+      ) || list[0] || null;
+      if (exactMatch && exactMatch.source === 'synced') {
+        setSyncedResult(exactMatch);
+        return;
+      }
+      if (exactMatch && exactMatch.source === 'internal' && exactMatch.internal) {
+        setInternalResult(exactMatch.internal);
         return;
       }
       const foundInternal = internalDrafts.find((item) =>

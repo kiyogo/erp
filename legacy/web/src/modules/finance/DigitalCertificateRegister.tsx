@@ -3,8 +3,9 @@ import { PlusOutlined, SearchOutlined, KeyOutlined, SyncOutlined, DeleteOutlined
 import { KTable } from '../../components/KTable';
 import { Modal, Form, Input, Select, Button, message, Tag } from '../../custom-ui';
 import { dataService } from '../../services/dataService';
+import { employeesApi, type EnterpriseEmployee } from '../../api/endpoints';
 import { useCompanyName } from '../../hooks/useCompanyName';
-import { EmployeeSelect } from '../hr/EmployeeSelect';
+import { EmployeeSelect, resolveEmployeeByValue } from '../hr/EmployeeSelect';
 
 export type CertificateMode = 'list' | 'certs' | 'providers' | 'signers' | 'alerts' | 'renew';
 
@@ -23,6 +24,7 @@ export interface DigitalCert {
   provider: string;
   subjectName: string;
   signType: 'USB Token' | 'Cloud CA' | 'HSM Server';
+  authorizedSignerEmployeeId?: string;
   authorizedSigner: string;
   validFrom: string;
   validTo: string;
@@ -73,6 +75,7 @@ const TITLES: Record<CertificateMode, string> = {
 export const DigitalCertificateRegister: React.FC<{ mode: CertificateMode }> = ({ mode }) => {
   const companyName = useCompanyName();
   const [data, setData] = useState<DigitalCert[]>([]);
+  const [employees, setEmployees] = useState<EnterpriseEmployee[]>([]);
   const [searchText, setSearchText] = useState('');
   const [saving, setSaving] = useState(false);
   const [createOpen, setCreateOpen] = useState(false);
@@ -90,10 +93,30 @@ export const DigitalCertificateRegister: React.FC<{ mode: CertificateMode }> = (
       setData(Array.isArray(list) ? list : []);
     };
     read();
-    return dataService.subscribe(read);
+    let active = true;
+    void employeesApi.getAll().then((res) => {
+      if (active) setEmployees(Array.isArray(res.data?.data) ? res.data.data : []);
+    }).catch(() => {
+      if (active) setEmployees([]);
+    });
+    const unsub = dataService.subscribe(read);
+    return () => { active = false; unsub(); };
   }, []);
 
-  const rows = useMemo(() => data.map((cert) => ({ ...cert, status: certStatus(cert), daysLeft: daysUntilExpiry(cert.validTo) })), [data]);
+  const resolveSignerLabel = (cert: DigitalCert): string => {
+    if (cert.authorizedSignerEmployeeId) {
+      const emp = resolveEmployeeByValue(employees, cert.authorizedSignerEmployeeId);
+      if (emp) return emp.fullName || emp.name || cert.authorizedSigner;
+    }
+    return cert.authorizedSigner;
+  };
+
+  const rows = useMemo(() => data.map((cert) => ({
+    ...cert,
+    authorizedSigner: resolveSignerLabel(cert),
+    status: certStatus(cert),
+    daysLeft: daysUntilExpiry(cert.validTo),
+  })), [data, employees]);
   const query = searchText.trim().toLocaleLowerCase('vi-VN');
   const matches = (cert: DigitalCert) => !query || [cert.certNumber, cert.provider, cert.authorizedSigner, cert.subjectName].some((value) => String(value || '').toLocaleLowerCase('vi-VN').includes(query));
   const count = (status: CertStatus) => rows.filter((row) => row.status === status).length;
@@ -112,24 +135,29 @@ export const DigitalCertificateRegister: React.FC<{ mode: CertificateMode }> = (
     }
   };
 
-  const handleCreate = (values: any) => save(
-    () => dataService.createGenericRecord(SCOPE, {
-      certNumber: String(values.certNumber || '').trim(),
-      provider: String(values.provider || '').trim(),
-      subjectName: String(values.subjectName || '').trim(),
-      signType: values.signType,
-      authorizedSigner: String(values.authorizedSigner || '').trim(),
-      validFrom: values.validFrom,
-      validTo: values.validTo,
-      certKind: values.certKind || 'public',
-      subjectTaxCode: String(values.subjectTaxCode || '').trim(),
-      signerRole,
-      ...(signerRole === 'authorized' ? { authorizationNo: String(values.authorizationNo || '').trim(), authorizationDate: values.authorizationDate } : {}),
-      renewals: [],
-    }),
-    `Đã đăng ký chứng thư số ${values.certNumber}.`, 'Không đăng ký được chứng thư số.',
-    () => { setCreateOpen(false); form.resetFields(); },
-  );
+  const handleCreate = (values: any) => {
+    const selectedEmp = resolveEmployeeByValue(employees, values.authorizedSignerEmployeeId);
+    const signerName = selectedEmp?.fullName || selectedEmp?.name || String(values.authorizedSigner || '').trim();
+    return save(
+      () => dataService.createGenericRecord(SCOPE, {
+        certNumber: String(values.certNumber || '').trim(),
+        provider: String(values.provider || '').trim(),
+        subjectName: String(values.subjectName || '').trim(),
+        signType: values.signType,
+        authorizedSignerEmployeeId: String(values.authorizedSignerEmployeeId || '').trim(),
+        authorizedSigner: signerName,
+        validFrom: values.validFrom,
+        validTo: values.validTo,
+        certKind: values.certKind || 'public',
+        subjectTaxCode: String(values.subjectTaxCode || '').trim(),
+        signerRole,
+        ...(signerRole === 'authorized' ? { authorizationNo: String(values.authorizationNo || '').trim(), authorizationDate: values.authorizationDate } : {}),
+        renewals: [],
+      }),
+      `Đã đăng ký chứng thư số ${values.certNumber}.`, 'Không đăng ký được chứng thư số.',
+      () => { setCreateOpen(false); form.resetFields(); },
+    );
+  };
 
   const handleRenew = (values: any) => {
     if (!renewing) return Promise.resolve();
@@ -285,7 +313,16 @@ export const DigitalCertificateRegister: React.FC<{ mode: CertificateMode }> = (
             </Form.Item>
             <Form.Item name="subjectTaxCode" label="Mã số thuế trên chứng thư"><Input placeholder="10 số, 13 số hoặc 12 số" /></Form.Item>
           </div>
-          <Form.Item name="authorizedSigner" label="Người được phân quyền ký số" rules={[{ required: true, whitespace: true }]}><EmployeeSelect valueKey="name" /></Form.Item>
+          <Form.Item name="authorizedSignerEmployeeId" label="Người được phân quyền ký số" rules={[{ required: true, message: 'Vui lòng chọn người được phân quyền ký số' }]}>
+            <EmployeeSelect
+              valueKey="id"
+              onSelectEmployee={(emp) => {
+                if (emp) form.setFieldsValue({ authorizedSigner: emp.fullName || emp.name || '' });
+              }}
+              onCreated={(created) => setEmployees((prev) => [...prev.filter((item) => item.id !== created.id), created])}
+            />
+          </Form.Item>
+          <Form.Item name="authorizedSigner" hidden><Input /></Form.Item>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
             <Form.Item label="Vai trò người ký">
               <Select value={signerRole} options={[{ label: 'Người đại diện theo pháp luật', value: 'legal_representative' }, { label: 'Người được ủy quyền', value: 'authorized' }]} onChange={(value: 'legal_representative' | 'authorized') => setSignerRole(value)} />

@@ -17,6 +17,7 @@ import {
 import { KTable } from '../../components/KTable';
 import { Modal, Form, Input, Select, Button, message, Tag, Drawer } from '../../custom-ui';
 import {
+  collectionsApi,
   crmContactsApi,
   employeesApi,
   financeCashApi,
@@ -138,10 +139,39 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
 
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [selectedTransaction, setSelectedTransaction] = useState<EnterpriseCashTransaction | null>(null);
+  const [tx360, setTx360] = useState<{ glEntries: any[]; linkedDocs: any[]; loading: boolean }>({ glEntries: [], linkedDocs: [], loading: false });
+
+  useEffect(() => {
+    if (!drawerOpen || !selectedTransaction) return;
+    let active = true;
+    const txCodeLower = String(selectedTransaction.code || '').trim().toLowerCase();
+    const refLower = String(selectedTransaction.reference || '').trim().toLowerCase();
+    const srcDocLower = String(selectedTransaction.sourceDocument || '').trim().toLowerCase();
+    setTx360({ glEntries: [], linkedDocs: [], loading: true });
+    void Promise.allSettled([
+      collectionsApi.get<any>('finance_general_ledger'),
+      financeDocumentsApi.getAll(),
+    ]).then(([glRes, docRes]) => {
+      if (!active) return;
+      const allGl = glRes.status === 'fulfilled' && Array.isArray(glRes.value.data?.data) ? glRes.value.data.data : [];
+      const glEntries = allGl.filter((entry: any) => {
+        const ref = String(entry.reference || entry.voucherCode || entry.sourceCode || '').trim().toLowerCase();
+        return (txCodeLower && ref === txCodeLower) || (refLower && ref === refLower);
+      });
+      const allDocs = docRes.status === 'fulfilled' && Array.isArray(docRes.value.data?.data) ? docRes.value.data.data : [];
+      const linkedDocs = allDocs.filter((doc: any) => {
+        const dCode = String(doc.code || '').trim().toLowerCase();
+        return (refLower && dCode === refLower) || (srcDocLower && dCode === srcDocLower);
+      });
+      setTx360({ glEntries, linkedDocs, loading: false });
+    });
+    return () => { active = false; };
+  }, [drawerOpen, selectedTransaction]);
 
   const loadData = async () => {
     setLoading(true);
     try {
+      const selectedFilterEmployee = employeeFilter ? employees.find((emp) => emp.id === employeeFilter) : undefined;
       const response = await financeCashApi.getPage({
         page: currentPage,
         limit: pageSize,
@@ -151,7 +181,7 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
         source: listSourceFilter === 'all' ? undefined : listSourceFilter,
         accountId: accountFilter || undefined,
         counterpartyId: counterpartyFilter || undefined,
-        employeeCode: employeeFilter || undefined,
+        employeeCode: selectedFilterEmployee?.employeeCode || selectedFilterEmployee?.code || undefined,
         department: departmentFilter || undefined,
         dateFrom: dateFrom || undefined,
         dateTo: dateTo || undefined,
@@ -796,7 +826,7 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
         ]} />
         <Select aria-label="Tài khoản quỹ hoặc ngân hàng" value={accountFilter || undefined} onChange={value => { setAccountFilter(String(value || '')); setCurrentPage(1); }} allowClear placeholder="Mọi tài khoản" style={{ width: 220 }} options={cashAccounts.map(account => ({ label: `${account.name} · ${account.source === 'petty' ? 'Quỹ' : 'Ngân hàng'}`, value: account.key }))} />
         <Select aria-label="Đối tượng giao dịch" value={counterpartyFilter || undefined} onChange={value => { setCounterpartyFilter(String(value || '')); setCurrentPage(1); }} allowClear placeholder="Mọi đối tượng" showSearch style={{ width: 220 }} options={contacts.filter(contact => ['customer', 'supplier', 'partner'].includes(contact.type)).map(contact => ({ label: `${contact.name} (${contact.code})`, value: contact.key }))} />
-        <Select aria-label="Nhân viên liên quan" value={employeeFilter || undefined} onChange={value => { setEmployeeFilter(String(value || '')); setCurrentPage(1); }} allowClear placeholder="Mọi nhân viên" showSearch style={{ width: 220 }} options={employees.map(employee => ({ label: `${employee.name || employee.fullName} (${employee.employeeCode || employee.code})`, value: employee.employeeCode || employee.code }))} />
+        <Select aria-label="Nhân viên liên quan" value={employeeFilter || undefined} onChange={value => { setEmployeeFilter(String(value || '')); setCurrentPage(1); }} allowClear placeholder="Mọi nhân viên" showSearch style={{ width: 220 }} options={employees.map(employee => ({ label: `${employee.name || employee.fullName} (${employee.employeeCode || employee.code})`, value: employee.id }))} />
         <Select aria-label="Phòng ban" value={departmentFilter || undefined} onChange={value => { setDepartmentFilter(String(value || '')); setCurrentPage(1); }} allowClear placeholder="Mọi phòng ban" showSearch style={{ width: 200 }} options={orgUnitOptions} />
         <Button onClick={() => { setListSourceFilter('all'); setAccountFilter(''); setCounterpartyFilter(''); setEmployeeFilter(''); setDepartmentFilter(''); setDateFrom(''); setDateTo(''); setStatusFilter('all'); setCurrentPage(1); }}>Xóa bộ lọc</Button>
       </div>
@@ -1018,7 +1048,60 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
                   <span style={{ color: '#64748B' }}>Ghi chú:</span>
                   <span>{selectedTransaction.note || 'Không có'}</span>
                 </div>
+                {selectedTransaction.reference && (
+                  <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                    <span style={{ color: '#64748B' }}>Chứng từ tham chiếu:</span>
+                    <span>{selectedTransaction.reference}</span>
+                  </div>
+                )}
+                {selectedTransaction.sourceDocument && (
+                  <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                    <span style={{ color: '#64748B' }}>Chứng từ gốc:</span>
+                    <span>{selectedTransaction.sourceDocument}</span>
+                  </div>
+                )}
               </div>
+            </div>
+
+            {/* 360° Linked Accounting & Source Documents */}
+            <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 14, display: 'flex', flexDirection: 'column', gap: 8, fontSize: 12.5 }}>
+              <div style={{ fontSize: 13.5, color: '#0F172A' }}>Liên kết 360° (Sổ cái, chứng từ nguồn, hạch toán)</div>
+              {tx360.loading && <div style={{ color: '#64748B' }}>Đang tải dữ liệu liên kết...</div>}
+              <div>
+                <span style={{ color: '#64748B' }}>Bút toán sổ cái liên kết: </span>
+                {tx360.glEntries.length === 0 ? (
+                  <span style={{ color: '#64748B' }}>Chưa ghi bút toán sổ cái riêng</span>
+                ) : tx360.glEntries.map((gl: any) => (
+                  <Tag key={gl.key || gl.id || gl.code} color="cyan">{gl.code || gl.reference} · {gl.status || 'Đã ghi sổ cái'}</Tag>
+                ))}
+              </div>
+              <div>
+                <span style={{ color: '#64748B' }}>Chứng từ mua/bán/hóa đơn gốc: </span>
+                {tx360.linkedDocs.length === 0 ? (
+                  <span style={{ color: '#64748B' }}>Không có chứng từ gốc liên kết</span>
+                ) : tx360.linkedDocs.map((doc: any) => (
+                  <Tag key={doc.id || doc.code} color="blue">{doc.code} · {Number(doc.amount || 0).toLocaleString('vi-VN')} ₫</Tag>
+                ))}
+              </div>
+              {Array.isArray(selectedTransaction.journalLines) && selectedTransaction.journalLines.length > 0 && (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                  <div style={{ color: '#64748B' }}>Chi tiết định khoản ({selectedTransaction.journalLines.length} dòng):</div>
+                  {selectedTransaction.journalLines.map((line: any, idx: number) => (
+                    <div key={idx} style={{ display: 'flex', justifyContent: 'space-between', padding: '4px 8px', background: '#F8FAFC', borderRadius: 4 }}>
+                      <span>Nợ {line.debitAccount || '—'} / Có {line.creditAccount || '—'} · {line.description || ''}</span>
+                      <span>{Number(line.amount || 0).toLocaleString('vi-VN')} ₫</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+              {Array.isArray(selectedTransaction.attachments) && selectedTransaction.attachments.length > 0 && (
+                <div>
+                  <span style={{ color: '#64748B' }}>Tệp đính kèm: </span>
+                  {selectedTransaction.attachments.map((file: any) => (
+                    <Tag key={file.id || file.name}>{file.name}</Tag>
+                  ))}
+                </div>
+              )}
             </div>
 
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>

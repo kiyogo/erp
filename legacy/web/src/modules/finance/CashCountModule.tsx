@@ -218,7 +218,10 @@ export const CashCountModule: React.FC = () => {
       message.success(`${editing ? 'Đã cập nhật' : 'Đã lưu'} phiếu ${record.code}.`);
       close();
     } catch (error: any) {
-      await Promise.all(uploaded.map(file => filesApi.remove(file.id).catch(() => {})));
+      const cleanup = await Promise.allSettled(uploaded.map(file => filesApi.remove(file.id)));
+      if (cleanup.some(result => result.status === 'rejected')) {
+        message.warning('Không thể dọn toàn bộ tệp tạm đã tải lên sau khi lưu thất bại.');
+      }
       message.error(error?.response?.data?.message || error?.message || 'Không thể lưu phiếu kiểm kê quỹ.');
     } finally { setSaving(false); }
   };

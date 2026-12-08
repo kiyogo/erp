@@ -11,6 +11,7 @@ import {
 } from '@ant-design/icons';
 import { KTable } from '../../components/KTable';
 import {
+  Alert,
   Button,
   Form,
   Input,
@@ -752,10 +753,10 @@ export const TaxEcosystemDeclarationPanel: React.FC = () => {
       </div>
 
       <div style={{ fontSize: 12, color: '#64748B' }}>
-        Xuất XML HTKK áp dụng theo kỳ {fromDate} đến {toDate}. Tệp XML sinh từ dữ liệu ERP chỉ dùng để nhập hỗ trợ và bắt buộc phải kiểm tra, đối chiếu trên phần mềm HTKK chính thức trước khi ký nộp.
+        Xuất XML HTKK áp dụng theo kỳ {fromDate} đến {toDate}. Tệp XML sinh từ dữ liệu ERP chỉ dùng để nhập hỗ trợ (chưa kiểm định trên ứng dụng HTKK Windows chính thức) và bắt buộc phải đối chiếu trên phần mềm HTKK trước khi ký nộp.
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: 10 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(165px, 1fr))', gap: 10 }}>
         <div style={{ border: '1px solid #E2E8F0', borderRadius: 6, padding: '10px 12px', background: '#FFFFFF' }}>
           <div style={{ fontSize: 12, color: '#64748B' }}>Doanh thu tính thuế</div>
           <div style={{ fontSize: 16, color: '#0F172A', marginTop: 2 }}>{money(summary.totals?.taxableRevenue || 0)}</div>
@@ -765,27 +766,77 @@ export const TaxEcosystemDeclarationPanel: React.FC = () => {
           <div style={{ fontSize: 16, color: '#009688', marginTop: 2 }}>{money(summary.totals?.outputVat || 0)}</div>
         </div>
         <div style={{ border: '1px solid #E2E8F0', borderRadius: 6, padding: '10px 12px', background: '#FFFFFF' }}>
-          <div style={{ fontSize: 12, color: '#64748B' }}>GTGT khấu trừ</div>
-          <div style={{ fontSize: 16, color: '#0F172A', marginTop: 2 }}>{money(summary.totals?.deductibleInputVat || 0)}</div>
+          <div style={{ fontSize: 12, color: '#64748B' }}>GTGT đầu vào đủ ĐK khấu trừ</div>
+          <div style={{ fontSize: 16, color: '#16A34A', marginTop: 2 }}>{money(summary.totals?.eligibleDeductibleInputVat ?? summary.totals?.deductibleInputVat ?? 0)}</div>
+          <div style={{ fontSize: 11, color: '#64748B', marginTop: 2 }}>
+            Tạm tính: {money(summary.totals?.estimatedInputVat ?? summary.totals?.deductibleInputVat ?? 0)} · Kê khai: {money(summary.totals?.declaredInputVat ?? summary.totals?.deductibleInputVat ?? 0)}
+          </div>
         </div>
         <div style={{ border: '1px solid #E2E8F0', borderRadius: 6, padding: '10px 12px', background: '#FFFFFF' }}>
-          <div style={{ fontSize: 12, color: '#64748B' }}>Phí trung gian</div>
-          <div style={{ fontSize: 16, color: '#0F172A', marginTop: 2 }}>{money(summary.totals?.gatewayFees || 0)}</div>
+          <div style={{ fontSize: 12, color: '#64748B' }}>GTGT đầu vào không đủ ĐK</div>
+          <div style={{ fontSize: 16, color: (summary.totals?.ineligibleInputVat || 0) > 0 ? '#DC2626' : '#0F172A', marginTop: 2 }}>
+            {money(summary.totals?.ineligibleInputVat || 0)}
+          </div>
+          {(summary.totals?.pendingProofInputVat || 0) > 0 && (
+            <div style={{ fontSize: 11, color: '#D97706', marginTop: 2 }}>
+              Trả chậm chờ UNC: {money(summary.totals?.pendingProofInputVat || 0)}
+            </div>
+          )}
         </div>
         <div style={{ border: '1px solid #E2E8F0', borderRadius: 6, padding: '10px 12px', background: '#FFFFFF' }}>
-          <div style={{ fontSize: 12, color: '#64748B' }}>Thu hộ sàn</div>
-          <div style={{ fontSize: 16, color: '#0F172A', marginTop: 2 }}>{money(summary.totals?.passthroughAmount || 0)}</div>
+          <div style={{ fontSize: 12, color: '#64748B' }}>Phí trung gian · Thu hộ sàn</div>
+          <div style={{ fontSize: 15, color: '#0F172A', marginTop: 2 }}>
+            {money(summary.totals?.gatewayFees || 0)} · {money(summary.totals?.passthroughAmount || 0)}
+          </div>
         </div>
         <div style={{ border: '1px solid #E2E8F0', borderRadius: 6, padding: '10px 12px', background: '#FFFFFF' }}>
-          <div style={{ fontSize: 12, color: '#64748B' }}>TNDN dự kiến</div>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 4 }}>
+            <span style={{ fontSize: 12, color: '#64748B' }}>TNDN ({summary.citProjection?.calculationMode === 'gl_backed' ? 'Theo Sổ cái' : 'Dự báo'})</span>
+            <Tag color={summary.citProjection?.calculationMode === 'gl_backed' ? 'success' : 'warning'}>
+              {summary.citProjection?.calculationMode === 'gl_backed' ? 'GL' : 'Forecast'}
+            </Tag>
+          </div>
           <div style={{ fontSize: 16, color: '#0F172A', marginTop: 2 }}>
             {summary.citProjection?.smeExempt ? '0 ₫ · Miễn NQ 198' : `${money(summary.citProjection?.payableCit || 0)} · ${pct(summary.citProjection?.baseRate || 0.2)}`}
           </div>
-          {summary.citProjection?.basis && (
-            <div style={{ fontSize: 11, color: '#64748B', marginTop: 2 }}>{summary.citProjection.basis}</div>
-          )}
+          <div style={{ fontSize: 11, color: '#64748B', marginTop: 2 }}>
+            LNTT: {money(summary.citProjection?.preTaxAccountingProfit ?? summary.citProjection?.profitBeforeTax ?? 0)}
+            {summary.citProjection?.basis ? ` · ${summary.citProjection.basis}` : ''}
+          </div>
         </div>
       </div>
+
+      {Array.isArray(summary.inputVatAnalysis?.reasonSummary) && summary.inputVatAnalysis.reasonSummary.length > 0 && (
+        <Alert
+          type="warning"
+          showIcon
+          message={`Có ${summary.inputVatAnalysis.ineligibleDocumentCount || 0} chứng từ đầu vào (${money(summary.totals?.ineligibleInputVat || 0)}) chưa đủ điều kiện khấu trừ thuế GTGT`}
+          description={
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 12 }}>
+              {summary.inputVatAnalysis.reasonSummary.map((r: any) => (
+                <div key={r.code}>
+                  [{r.code}] {r.count} chứng từ · {money(r.vatAmount)}: {r.message} ({r.legalBasis})
+                </div>
+              ))}
+            </div>
+          }
+        />
+      )}
+
+      {summary.citProjection?.calculationMode === 'forecast' && Array.isArray(summary.citProjection?.missingAccountingData) && summary.citProjection.missingAccountingData.length > 0 && (
+        <Alert
+          type="info"
+          showIcon
+          message="Thuế TNDN đang hiển thị ở chế độ Dự báo (Forecast) — chưa phải nghĩa vụ thuế quyết toán chính thức"
+          description={
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 3, fontSize: 12 }}>
+              {summary.citProjection.missingAccountingData.map((item: string, idx: number) => (
+                <div key={idx}>- {item}</div>
+              ))}
+            </div>
+          }
+        />
+      )}
 
       {showEvents && (
         <div className="transparent-table-card">

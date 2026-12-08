@@ -12,7 +12,8 @@ import {
 } from '@ant-design/icons';
 import { KTable } from '../../components/KTable';
 import { Modal, Form, Input, Select, Button, message, Tag, Drawer, Tabs, Checkbox, Alert } from '../../custom-ui';
-import { CrmContact, CrmContactDuplicateMatch, CrmContactType, crmContactsApi, collectionsApi } from '../../api/endpoints';
+import api from '../../api/axios';
+import { CrmContact, CrmContactDuplicateMatch, CrmContactType, crmContactsApi, collectionsApi, financeDocumentsApi, financeCashApi } from '../../api/endpoints';
 import { downloadFile, generateValidXlsxBlob } from '../../utils/fileExporter';
 import { useNavigate } from 'react-router-dom';
 import { crmContactExportRows } from './crmContactExports';
@@ -56,6 +57,61 @@ export const CRMContactsModule: React.FC<{ type?: ContactFilter; createDialogOpe
   const [saving, setSaving] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [selectedContact, setSelectedContact] = useState<CrmContact | null>(null);
+  const [contact360Loading, setContact360Loading] = useState(false);
+  const [contact360, setContact360] = useState<{
+    documents: any[];
+    cashTxs: any[];
+    einvoices: any[];
+    contracts: any[];
+    tickets: any[];
+  }>({ documents: [], cashTxs: [], einvoices: [], contracts: [], tickets: [] });
+
+  useEffect(() => {
+    if (!drawerOpen || !selectedContact) return;
+    let active = true;
+    const contactId = selectedContact.id || selectedContact.key;
+    const contactNameLower = String(selectedContact.name || '').trim().toLowerCase();
+    const contactTaxLower = String(selectedContact.taxCode || '').trim().toLowerCase();
+    const contactCodeLower = String(selectedContact.code || '').trim().toLowerCase();
+    setContact360Loading(true);
+    void Promise.allSettled([
+      financeDocumentsApi.getAll(),
+      financeCashApi.getPage({ page: 1, limit: 50, counterpartyId: contactId }),
+      api.get('/tax-hub/einvoices/unified', { params: { search: selectedContact.taxCode || selectedContact.name, page: 1, pageSize: 20 } }),
+      api.get('/contracts'),
+      collectionsApi.get<any>('tickets'),
+    ]).then(([docsRes, cashRes, einvRes, contractsRes, ticketsRes]) => {
+      if (!active) return;
+      const allDocs = docsRes.status === 'fulfilled' && Array.isArray(docsRes.value.data?.data) ? docsRes.value.data.data : [];
+      const documents = allDocs.filter((d: any) =>
+        (d.contactId && d.contactId === contactId)
+        || (contactTaxLower && String(d.taxCode || '').trim().toLowerCase() === contactTaxLower)
+        || (contactNameLower && String(d.partnerName || '').trim().toLowerCase() === contactNameLower)
+      );
+      const cashTxs = cashRes.status === 'fulfilled' && Array.isArray(cashRes.value.data?.data) ? cashRes.value.data.data : [];
+      const allEinv = einvRes.status === 'fulfilled' && Array.isArray(einvRes.value.data?.data) ? einvRes.value.data.data : [];
+      const einvoices = allEinv.filter((inv: any) =>
+        (inv.links?.crmCustomerId && inv.links.crmCustomerId === contactId)
+        || (contactTaxLower && String(inv.buyer?.taxCode || '').trim().toLowerCase() === contactTaxLower)
+        || (contactNameLower && String(inv.buyer?.name || '').trim().toLowerCase() === contactNameLower)
+      );
+      const allContracts = contractsRes.status === 'fulfilled' && Array.isArray(contractsRes.value.data?.data) ? contractsRes.value.data.data : [];
+      const contracts = allContracts.filter((c: any) =>
+        (c.contactId && c.contactId === contactId)
+        || (contactCodeLower && String(c.partnerCode || '').trim().toLowerCase() === contactCodeLower)
+        || (contactNameLower && String(c.partnerName || c.partyB || '').trim().toLowerCase().includes(contactNameLower))
+      );
+      const allTickets = ticketsRes.status === 'fulfilled' && Array.isArray(ticketsRes.value.data?.data) ? ticketsRes.value.data.data : [];
+      const tickets = allTickets.filter((t: any) =>
+        (t.contactId && t.contactId === contactId)
+        || (t.customerId && t.customerId === contactId)
+        || (contactNameLower && String(t.customerName || t.requester || '').trim().toLowerCase().includes(contactNameLower))
+      );
+      setContact360({ documents, cashTxs, einvoices, contracts, tickets });
+      setContact360Loading(false);
+    });
+    return () => { active = false; };
+  }, [drawerOpen, selectedContact]);
   const [editingContact, setEditingContact] = useState<CrmContact | null>(null);
   const [selectedRoles, setSelectedRoles] = useState<CrmContactType[]>(() => [type === 'all' ? 'customer' : type]);
   const [duplicateMatches, setDuplicateMatches] = useState<CrmContactDuplicateMatch[]>([]);
@@ -572,7 +628,7 @@ export const CRMContactsModule: React.FC<{ type?: ContactFilter; createDialogOpe
         </Form>
       </Modal>
 
-      <Drawer title="Chi tiết đối tác" open={drawerOpen} onClose={() => setDrawerOpen(false)} width={560}>
+      <Drawer title="Hồ sơ 360° đối tác" open={drawerOpen} onClose={() => setDrawerOpen(false)} width={680}>
         {selectedContact && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
             <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 16 }}>
@@ -585,25 +641,124 @@ export const CRMContactsModule: React.FC<{ type?: ContactFilter; createDialogOpe
                 <Tag color={selectedContact.status.includes('Tạm') ? 'error' : 'success'}>{selectedContact.status}</Tag>
               </div>
             </div>
-            <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 14, fontSize: 13, display: 'flex', flexDirection: 'column', gap: 6 }}>
-              <div><span style={{ color: '#64748B' }}>Người liên hệ:</span> {selectedContact.contactPerson || 'Chưa nhập'}</div>
-              <div><span style={{ color: '#64748B' }}>Điện thoại:</span> {selectedContact.phone || 'Chưa nhập'}</div>
-              <div><span style={{ color: '#64748B' }}>Email:</span> {selectedContact.email || 'Chưa nhập'}</div>
-              <div><span style={{ color: '#64748B' }}>MST:</span> {selectedContact.taxCode || 'Chưa nhập'}</div>
-              <div><span style={{ color: '#64748B' }}>Địa chỉ:</span> {selectedContact.address || 'Chưa nhập'}</div>
+            <Tabs
+              defaultActiveKey="overview"
+              items={[
+                {
+                  key: 'overview',
+                  label: 'Tổng quan',
+                  children: (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                      <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 14, fontSize: 13, display: 'flex', flexDirection: 'column', gap: 6 }}>
+                        <div><span style={{ color: '#64748B' }}>Người liên hệ:</span> {selectedContact.contactPerson || 'Chưa nhập'}</div>
+                        <div><span style={{ color: '#64748B' }}>Điện thoại:</span> {selectedContact.phone || 'Chưa nhập'}</div>
+                        <div><span style={{ color: '#64748B' }}>Email:</span> {selectedContact.email || 'Chưa nhập'}</div>
+                        <div><span style={{ color: '#64748B' }}>MST:</span> {selectedContact.taxCode || 'Chưa nhập'}</div>
+                        <div><span style={{ color: '#64748B' }}>Địa chỉ:</span> {selectedContact.address || 'Chưa nhập'}</div>
+                      </div>
+                      <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 14, fontSize: 13, display: 'flex', flexDirection: 'column', gap: 6 }}>
+                        <div><span style={{ color: '#64748B' }}>Giá trị giao dịch:</span> {formatMoney(selectedContact.totalValue)}</div>
+                        <div><span style={{ color: '#64748B' }}>Công nợ:</span> {formatMoney(selectedContact.debtBalance)}</div>
+                        <div><span style={{ color: '#64748B' }}>Hạn mức:</span> {formatMoney(selectedContact.creditLimit)}</div>
+                        <div><span style={{ color: '#64748B' }}>Ngân hàng:</span> {selectedContact.bankAccount || 'Chưa nhập'}</div>
+                      </div>
+                    </div>
+                  ),
+                },
+                {
+                  key: 'documents',
+                  label: `Chứng từ và HĐĐT (${contact360.documents.length + contact360.einvoices.length})`,
+                  children: (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 10, fontSize: 12.5 }}>
+                      {contact360Loading && <div style={{ color: '#64748B' }}>Đang tải dữ liệu liên kết...</div>}
+                      <div style={{ color: '#0F172A' }}>Chứng từ mua bán và hóa đơn tài chính ({contact360.documents.length})</div>
+                      {contact360.documents.length === 0 ? (
+                        <div style={{ color: '#64748B' }}>Chưa có chứng từ tài chính liên kết.</div>
+                      ) : contact360.documents.slice(0, 12).map((doc: any) => (
+                        <div key={doc.id || doc.key || doc.code} style={{ border: '1px solid #E2E8F0', borderRadius: 6, padding: 10, display: 'flex', justifyContent: 'space-between', gap: 8 }}>
+                          <div>
+                            <div style={{ color: '#009688' }}>{doc.code} · {doc.subtype}</div>
+                            <div style={{ color: '#64748B' }}>{doc.documentDate} · {doc.status}</div>
+                          </div>
+                          <div style={{ textAlign: 'right' }}>
+                            <div>{formatMoney(Number(doc.amount || 0))}</div>
+                            <div style={{ color: '#64748B' }}>Đã TT: {formatMoney(Number(doc.paidAmount || 0))}</div>
+                          </div>
+                        </div>
+                      ))}
+                      <div style={{ color: '#0F172A', marginTop: 6 }}>Hóa đơn điện tử hợp nhất ({contact360.einvoices.length})</div>
+                      {contact360.einvoices.length === 0 ? (
+                        <div style={{ color: '#64748B' }}>Chưa có hóa đơn điện tử liên kết.</div>
+                      ) : contact360.einvoices.slice(0, 10).map((inv: any) => (
+                        <div key={inv.canonicalId || inv.id} style={{ border: '1px solid #E2E8F0', borderRadius: 6, padding: 10, display: 'flex', justifyContent: 'space-between', gap: 8 }}>
+                          <div>
+                            <div style={{ color: '#0F172A' }}>{inv.invoiceNumber || inv.referenceCode}</div>
+                            <div style={{ color: '#64748B' }}>{inv.issuedDate || 'Chưa cấp'} · {inv.cqtCode ? `CQT: ${inv.cqtCode}` : inv.legalStatus}</div>
+                          </div>
+                          <div>{formatMoney(Number(inv.totalAmount || 0))}</div>
+                        </div>
+                      ))}
+                    </div>
+                  ),
+                },
+                {
+                  key: 'cash',
+                  label: `Thu chi (${contact360.cashTxs.length})`,
+                  children: (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 8, fontSize: 12.5 }}>
+                      {contact360Loading && <div style={{ color: '#64748B' }}>Đang tải phiếu thu chi...</div>}
+                      {contact360.cashTxs.length === 0 ? (
+                        <div style={{ color: '#64748B' }}>Chưa có phiếu thu chi liên kết.</div>
+                      ) : contact360.cashTxs.slice(0, 15).map((tx: any) => (
+                        <div key={tx.id || tx.key || tx.code} style={{ border: '1px solid #E2E8F0', borderRadius: 6, padding: 10, display: 'flex', justifyContent: 'space-between', gap: 8 }}>
+                          <div>
+                            <div style={{ color: '#0F172A' }}>{tx.code} · {tx.category}</div>
+                            <div style={{ color: '#64748B' }}>{tx.date} · {tx.status}</div>
+                          </div>
+                          <div style={{ color: tx.type === 'Thu' ? '#16A34A' : '#DC2626' }}>
+                            {tx.type === 'Thu' ? '+' : '-'}{formatMoney(Number(tx.amount || 0))}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  ),
+                },
+                {
+                  key: 'contracts_tickets',
+                  label: `Hợp đồng và Hỗ trợ (${contact360.contracts.length + contact360.tickets.length})`,
+                  children: (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 10, fontSize: 12.5 }}>
+                      <div style={{ color: '#0F172A' }}>Hợp đồng ({contact360.contracts.length})</div>
+                      {contact360.contracts.length === 0 ? (
+                        <div style={{ color: '#64748B' }}>Chưa có hợp đồng liên kết.</div>
+                      ) : contact360.contracts.slice(0, 10).map((c: any) => (
+                        <div key={c.id || c.code} style={{ border: '1px solid #E2E8F0', borderRadius: 6, padding: 10 }}>
+                          <div style={{ color: '#009688' }}>{c.code} · {c.title || c.name}</div>
+                          <div style={{ color: '#64748B' }}>{c.status} · Giá trị: {formatMoney(Number(c.value || c.totalValue || 0))}</div>
+                        </div>
+                      ))}
+                      <div style={{ color: '#0F172A', marginTop: 6 }}>Yêu cầu hỗ trợ / SLA ({contact360.tickets.length})</div>
+                      {contact360.tickets.length === 0 ? (
+                        <div style={{ color: '#64748B' }}>Chưa có phiếu hỗ trợ liên kết.</div>
+                      ) : contact360.tickets.slice(0, 10).map((t: any) => (
+                        <div key={t.id || t.key} style={{ border: '1px solid #E2E8F0', borderRadius: 6, padding: 10 }}>
+                          <div style={{ color: '#0F172A' }}>{t.code || t.key} · {t.title || t.subject}</div>
+                          <div style={{ color: '#64748B' }}>{t.status} · {t.priority || ''}</div>
+                        </div>
+                      ))}
+                    </div>
+                  ),
+                },
+              ]}
+            />
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              <Button icon={<EditOutlined />} onClick={() => openEdit(selectedContact)}>
+                Chỉnh sửa hồ sơ
+              </Button>
+              <Button icon={<BuildOutlined />} onClick={() => navigate('/admin/documents/contracts', { state: { crmContactDraft: selectedContact } })}>
+                Tạo hợp đồng đối tác
+              </Button>
             </div>
-            <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 14, fontSize: 13, display: 'flex', flexDirection: 'column', gap: 6 }}>
-              <div><span style={{ color: '#64748B' }}>Giá trị giao dịch:</span> {formatMoney(selectedContact.totalValue)}</div>
-              <div><span style={{ color: '#64748B' }}>Công nợ:</span> {formatMoney(selectedContact.debtBalance)}</div>
-              <div><span style={{ color: '#64748B' }}>Hạn mức:</span> {formatMoney(selectedContact.creditLimit)}</div>
-              <div><span style={{ color: '#64748B' }}>Ngân hàng:</span> {selectedContact.bankAccount || 'Chưa nhập'}</div>
-            </div>
-            <Button icon={<EditOutlined />} onClick={() => openEdit(selectedContact)}>
-              Chỉnh sửa hồ sơ
-            </Button>
-            <Button icon={<BuildOutlined />} onClick={() => navigate('/admin/documents/contracts', { state: { crmContactDraft: selectedContact } })}>
-              Tạo hợp đồng đối tác
-            </Button>
           </div>
         )}
       </Drawer>

@@ -19,6 +19,7 @@ import {
 } from '@ant-design/icons';
 import { KTable } from '../../components/KTable';
 import { Modal, Form, Input, Select, Button, message, Card, Tag, Alert, DatePicker, Segmented } from '../../custom-ui';
+import api from '../../api/axios';
 import { collectionsApi, crmContactsApi, taxHubApi, type CrmContact, type TaxHubEInvoice } from '../../api/endpoints';
 import { useAuth } from '../../context/AuthContext';
 import { downloadFile, generateValidPdfBlob, generateValidXlsxBlob } from '../../utils/fileExporter';
@@ -209,7 +210,25 @@ export const EInvoiceModule: React.FC = () => {
   const isProviders = currentPath === '/finance/e-invoice/providers';
 
   const [data, setData] = useState<EInvoice[]>(INITIAL_INVOICES);
-  const [syncedInvoices, setSyncedInvoices] = useState<TaxHubEInvoice[]>([]);
+  const [unifiedInvoices, setUnifiedInvoices] = useState<any[]>([]);
+  const [unifiedLoading, setUnifiedLoading] = useState(false);
+  const [unifiedPage, setUnifiedPage] = useState(1);
+  const [unifiedPageSize, setUnifiedPageSize] = useState(20);
+  const [unifiedPagination, setUnifiedPagination] = useState({ page: 1, pageSize: 20, total: 0, totalPages: 1 });
+  const [unifiedTotals, setUnifiedTotals] = useState({
+    totalCount: 0,
+    syncedCount: 0,
+    internalCount: 0,
+    deduplicatedCount: 0,
+    confirmedCqtCount: 0,
+    confirmedCqtValue: 0,
+    issuedPendingCqtCount: 0,
+    internalDraftCount: 0,
+    apiPendingDraftCount: 0,
+    apiVoidedDraftCount: 0,
+    failedCount: 0,
+  });
+  const [legalStatusFilter, setLegalStatusFilter] = useState<string>('all');
   const [sepayCfg, setSepayCfg] = useState<any>({});
   const [listSourceFilter, setListSourceFilter] = useState<'all' | 'synced' | 'internal'>('all');
   const [draftsSourceFilter, setDraftsSourceFilter] = useState<'all' | 'api' | 'internal' | 'voided'>('all');
@@ -220,17 +239,37 @@ export const EInvoiceModule: React.FC = () => {
   const [customers, setCustomers] = useState<CrmContact[]>([]);
   const [templates, setTemplates] = useState<EInvoiceTemplate[]>([]);
   const [invoiceLines, setInvoiceLines] = useState<EInvoiceLineDraft[]>(() => [blankInvoiceLine()]);
+  const [searchText, setSearchText] = useState('');
 
-  const loadSyncedData = async () => {
+  const loadSyncedData = async (opts?: { page?: number; pageSize?: number; source?: string; legalStatus?: string; search?: string }) => {
+    const targetPage = opts?.page ?? unifiedPage;
+    const targetPageSize = opts?.pageSize ?? unifiedPageSize;
+    const targetSource = opts?.source ?? listSourceFilter;
+    const targetLegalStatus = opts?.legalStatus ?? legalStatusFilter;
+    const targetSearch = opts?.search ?? searchText;
+    setUnifiedLoading(true);
     try {
       const [invRes, cfgRes] = await Promise.all([
-        taxHubApi.listEInvoices({ limit: 200 }),
+        api.get('/tax-hub/einvoices/unified', {
+          params: {
+            page: targetPage,
+            pageSize: targetPageSize,
+            source: targetSource !== 'all' ? targetSource : undefined,
+            legalStatus: targetLegalStatus !== 'all' ? targetLegalStatus : undefined,
+            search: targetSearch.trim() || undefined,
+          },
+        }),
         taxHubApi.getSePayConfig().catch(() => ({ data: { config: {} } })),
       ]);
-      setSyncedInvoices(Array.isArray(invRes.data?.data) ? invRes.data.data : []);
+      setUnifiedInvoices(Array.isArray(invRes.data?.data) ? invRes.data.data : []);
+      if (invRes.data?.pagination) setUnifiedPagination(invRes.data.pagination);
+      if (invRes.data?.totals) setUnifiedTotals(invRes.data.totals);
       setSepayCfg(cfgRes.data?.config || {});
-    } catch {
-      setSyncedInvoices([]);
+    } catch (err: any) {
+      setUnifiedInvoices([]);
+      message.error(err?.response?.data?.message || 'Không tải được danh sách hóa đơn điện tử hợp nhất.');
+    } finally {
+      setUnifiedLoading(false);
     }
   };
 
@@ -247,9 +286,12 @@ export const EInvoiceModule: React.FC = () => {
     });
     void dataService.refreshGenericData('finance_inventory').then(rows => setProducts(Array.isArray(rows) ? rows as EInvoiceProduct[] : []));
     void dataService.refreshGenericData('finance_einvoice_templates').then(rows => setTemplates(Array.isArray(rows) ? rows as EInvoiceTemplate[] : []));
-    void loadSyncedData();
     return unsub;
   }, []);
+
+  useEffect(() => {
+    void loadSyncedData({ page: unifiedPage, pageSize: unifiedPageSize, source: listSourceFilter, legalStatus: legalStatusFilter, search: searchText });
+  }, [unifiedPage, unifiedPageSize, listSourceFilter, legalStatusFilter]);
 
   useEffect(() => {
     let active = true;
@@ -261,7 +303,6 @@ export const EInvoiceModule: React.FC = () => {
     return () => { active = false; };
   }, []);
 
-  const [searchText, setSearchText] = useState('');
   const [reportPeriod, setReportPeriod] = useState('all');
   const [reportStatus, setReportStatus] = useState('all');
   const [reportExternalStatus, setReportExternalStatus] = useState('all');
@@ -570,62 +611,71 @@ export const EInvoiceModule: React.FC = () => {
       (inv.buyerName || '').toLowerCase().includes(searchText.toLowerCase()) ||
       (inv.buyerTaxCode || '').toLowerCase().includes(searchText.toLowerCase())
   );
-  const filteredSyncedInvoices = syncedInvoices.filter((inv) => {
-    const q = searchText.trim().toLowerCase();
-    if (!q) return true;
-    return [inv.referenceCode, inv.invoiceNumber, inv.cqtCode, inv.buyer?.name, inv.buyer?.taxCode, inv.appCode]
-      .some((v) => String(v || '').toLowerCase().includes(q));
-  });
-  const confirmedInternalInvoices = data.filter(inv => inv.externalStatus === 'CQT đã cấp mã');
-  const cqtIssuedSyncedInvoices = syncedInvoices.filter(inv => inv.status === 'issued' && Boolean(inv.cqtCode));
-  const issuedPendingCqtCount = syncedInvoices.filter(inv => inv.status === 'issued' && !inv.cqtCode).length;
   const internalDrafts = data.filter((d) => d.status === 'Hóa đơn nháp' && d.externalStatus !== 'CQT đã cấp mã');
-  const apiPendingDraftCount = syncedInvoices.filter((d) => d.status === 'draft').length;
-  const apiVoidedDraftCount = syncedInvoices.filter((d) => d.status === 'voided_draft').length;
-  const confirmedTotalValue =
-    confirmedInternalInvoices.reduce((sum, invoice) => sum + Number(invoice.finalAmount || 0), 0) +
-    cqtIssuedSyncedInvoices.reduce((sum, invoice) => sum + Number(invoice.totalAmount || 0), 0);
-  const confirmedTotalCount = confirmedInternalInvoices.length + cqtIssuedSyncedInvoices.length;
+  const issuedPendingCqtCount = unifiedTotals.issuedPendingCqtCount;
+  const apiPendingDraftCount = unifiedTotals.apiPendingDraftCount;
+  const apiVoidedDraftCount = unifiedTotals.apiVoidedDraftCount;
+  const confirmedTotalValue = unifiedTotals.confirmedCqtValue;
+  const confirmedTotalCount = unifiedTotals.confirmedCqtCount;
   const providerConnected = Boolean(sepayCfg?.einvoiceClientSecretConfigured && sepayCfg?.einvoiceProviderAccountId);
   const providerEnv = sepayCfg?.einvoiceEnvironment === 'production' ? 'production' : 'sandbox';
 
   type UnifiedEInvoiceRow = {
     rowKey: string;
+    canonicalId: string;
     source: 'internal' | 'synced';
+    sources: string[];
     code: string;
     subCode: string;
     buyerName: string;
     buyerTaxCode: string;
     amount: number;
     date: string;
+    legalStatus: string;
+    providerSyncStatus: string;
+    paymentStatus: string;
+    postingStatus: string;
+    links?: { eventId?: string; ledgerEntryKey?: string; bankTxId?: string; crmCustomerId?: string; crmCustomerCode?: string; sourceDocumentId?: string; parentEinvoiceId?: string; adjustmentType?: string; refundEventId?: string };
     internal?: EInvoice;
     synced?: TaxHubEInvoice;
   };
 
-  const unifiedRows: UnifiedEInvoiceRow[] = [
-    ...filteredSyncedInvoices.map((inv): UnifiedEInvoiceRow => ({
-      rowKey: `synced:${inv.id}`,
-      source: 'synced',
-      code: inv.invoiceNumber || inv.referenceCode,
-      subCode: inv.cqtCode ? `CQT: ${inv.cqtCode}` : `${inv.appCode || 'API'} · ${inv.referenceCode}`,
-      buyerName: inv.buyer?.name || 'Khách lẻ',
-      buyerTaxCode: inv.buyer?.taxCode || '',
-      amount: Number(inv.totalAmount || 0),
-      date: String(inv.issuedDate || '').slice(0, 10),
-      synced: inv,
-    })),
-    ...filteredData.map((inv): UnifiedEInvoiceRow => ({
-      rowKey: `internal:${inv.key}`,
-      source: 'internal',
-      code: inv.invoiceNumber,
-      subCode: [inv.templateCode, inv.symbol].filter(Boolean).join(' - ') || 'Chưa gắn ký hiệu',
-      buyerName: inv.buyerName,
-      buyerTaxCode: inv.buyerTaxCode || '',
-      amount: Number(inv.finalAmount || 0),
-      date: String(inv.issueDate || '').slice(0, 10),
-      internal: inv,
-    })),
-  ].sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
+  const PAYMENT_STATUS_TAG: Record<string, { color: string; label: string }> = {
+    paid: { color: 'success', label: 'Đã thanh toán' },
+    partially_paid: { color: 'warning', label: 'Thanh toán một phần' },
+    unpaid: { color: 'default', label: 'Chưa thanh toán' },
+    refunded: { color: 'error', label: 'Đã hoàn tiền' },
+    not_applicable: { color: 'default', label: 'Không áp dụng' },
+  };
+  const POSTING_STATUS_TAG: Record<string, { color: string; label: string }> = {
+    posted: { color: 'cyan', label: 'Đã ghi sổ cái' },
+    pending: { color: 'default', label: 'Chưa ghi sổ' },
+    not_applicable: { color: 'default', label: 'Không ghi sổ' },
+  };
+
+  const unifiedRows: UnifiedEInvoiceRow[] = unifiedInvoices.map((inv: any): UnifiedEInvoiceRow => ({
+    rowKey: inv.canonicalId || `${inv.source}:${inv.id}`,
+    canonicalId: inv.canonicalId || `${inv.source}:${inv.id}`,
+    source: inv.source === 'internal' ? 'internal' : 'synced',
+    sources: Array.isArray(inv.sources) ? inv.sources : [inv.source || 'synced'],
+    code: inv.invoiceNumber || inv.referenceCode || inv.id,
+    subCode: inv.cqtCode
+      ? `CQT: ${inv.cqtCode}`
+      : inv.source === 'internal'
+        ? ([inv.templateCode, inv.invoiceSeries].filter(Boolean).join(' - ') || 'Chưa gắn ký hiệu')
+        : `${inv.appCode || 'API'} · ${inv.referenceCode}`,
+    buyerName: inv.buyer?.name || inv.internal?.buyerName || 'Khách lẻ',
+    buyerTaxCode: inv.buyer?.taxCode || inv.internal?.buyerTaxCode || '',
+    amount: Number(inv.totalAmount || 0),
+    date: String(inv.issuedDate || inv.createdAt || '').slice(0, 10),
+    legalStatus: inv.legalStatus || 'draft',
+    providerSyncStatus: inv.providerSyncStatus || 'not_sent',
+    paymentStatus: inv.paymentStatus || 'unpaid',
+    postingStatus: inv.postingStatus || 'pending',
+    links: inv.links,
+    synced: inv.source === 'synced' ? inv : undefined,
+    internal: inv.internal,
+  }));
 
   const handleSyncedAction = (inv: TaxHubEInvoice, action: 'issue' | 'sync') => {
     if (action === 'issue') {
@@ -989,13 +1039,7 @@ export const EInvoiceModule: React.FC = () => {
             <SyncedEInvoiceQueue
               draftsOnly
               showEmpty={draftsSourceFilter !== 'all'}
-              externalRows={
-                draftsSourceFilter === 'voided'
-                  ? syncedInvoices.filter((item) => item.status === 'voided_draft')
-                  : draftsSourceFilter === 'api'
-                    ? syncedInvoices.filter((item) => ['draft', 'failed'].includes(item.status))
-                    : syncedInvoices
-              }
+              initialStatusFilter={draftsSourceFilter === 'voided' ? 'voided_draft' : draftsSourceFilter === 'api' ? 'draft' : 'all'}
               onChanged={() => void loadSyncedData()}
             />
           )}
@@ -1112,22 +1156,43 @@ export const EInvoiceModule: React.FC = () => {
             <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
               <Segmented
                 value={listSourceFilter}
-                onChange={(v: any) => setListSourceFilter(v)}
+                onChange={(v: any) => { setListSourceFilter(v); setUnifiedPage(1); }}
                 options={[
-                  { value: 'all', label: `Tất cả (${unifiedRows.length})` },
-                  { value: 'synced', label: `Đồng bộ API (${syncedInvoices.length})` },
-                  { value: 'internal', label: `Nháp nội bộ (${data.length})` },
+                  { value: 'all', label: `Tất cả (${unifiedTotals.totalCount})` },
+                  { value: 'synced', label: `Đồng bộ API (${unifiedTotals.syncedCount})` },
+                  { value: 'internal', label: `Nháp nội bộ (${unifiedTotals.internalCount})` },
                 ]}
               />
               {listSourceFilter !== 'synced' && (
-                <Input
-                  prefix={<SearchOutlined style={{ color: '#94A3B8' }} />}
-                  placeholder="Tìm số HĐ, mã tham chiếu, người mua, MST..."
-                  value={searchText}
-                  onChange={(e) => setSearchText(e.target.value)}
-                  style={{ width: 320, borderRadius: 6 }}
-                  allowClear
-                />
+                <>
+                  <Select
+                    value={legalStatusFilter}
+                    style={{ width: 205 }}
+                    onChange={(v: string) => { setLegalStatusFilter(v); setUnifiedPage(1); }}
+                    options={[
+                      { value: 'all', label: 'Mọi trạng thái pháp lý' },
+                      { value: 'issued_with_cqt', label: 'Đã phát hành có mã CQT' },
+                      { value: 'issued_pending_cqt', label: 'Đã cấp số, chờ mã CQT' },
+                      { value: 'draft', label: 'Nháp chưa phát hành' },
+                      { value: 'voided_draft', label: 'Nháp không xuất' },
+                      { value: 'adjusted', label: 'Đã điều chỉnh' },
+                      { value: 'replaced', label: 'Đã thay thế' },
+                      { value: 'cancelled', label: 'Đã hủy' },
+                    ]}
+                  />
+                  <Input
+                    prefix={<SearchOutlined style={{ color: '#94A3B8' }} />}
+                    placeholder="Tìm số HĐ, mã tham chiếu, CQT, người mua, MST..."
+                    value={searchText}
+                    onChange={(e) => setSearchText(e.target.value)}
+                    onPressEnter={() => { setUnifiedPage(1); void loadSyncedData({ page: 1, search: searchText }); }}
+                    style={{ width: 320, borderRadius: 6 }}
+                    allowClear
+                  />
+                  <Button icon={<SearchOutlined />} onClick={() => { setUnifiedPage(1); void loadSyncedData({ page: 1, search: searchText }); }}>
+                    Tìm
+                  </Button>
+                </>
               )}
             </div>
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
@@ -1152,9 +1217,11 @@ export const EInvoiceModule: React.FC = () => {
           </div>
 
           {listSourceFilter === 'all' && (
+            <>
             <div className="transparent-table-card">
               <KTable
                 rowKey="rowKey"
+                loading={unifiedLoading}
                 dataSource={unifiedRows}
                 locale={{ emptyText: 'Chưa có hóa đơn điện tử hoặc bản nháp.' }}
                 columns={[
@@ -1176,9 +1243,14 @@ export const EInvoiceModule: React.FC = () => {
                     key: 'source',
                     width: 135,
                     render: (_: unknown, row: UnifiedEInvoiceRow) => (
-                      <Tag color={row.source === 'synced' ? 'cyan' : 'default'}>
-                        {row.source === 'synced' ? 'Đồng bộ API' : 'Nháp nội bộ'}
-                      </Tag>
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                        <Tag color={row.source === 'synced' ? 'cyan' : 'default'}>
+                          {row.sources.length > 1 ? 'Hợp nhất' : row.source === 'synced' ? 'Đồng bộ API' : 'Nháp nội bộ'}
+                        </Tag>
+                        {row.links?.ledgerEntryKey && (
+                          <span style={{ fontSize: 11, color: '#009688' }}>Sổ cái: {row.links.ledgerEntryKey}</span>
+                        )}
+                      </div>
                     ),
                   },
                   {
@@ -1187,7 +1259,10 @@ export const EInvoiceModule: React.FC = () => {
                     render: (_: unknown, row: UnifiedEInvoiceRow) => (
                       <div>
                         <div style={{ color: '#1E293B' }}>{row.buyerName}</div>
-                        <div style={{ fontSize: 12, color: '#64748B' }}>MST: {row.buyerTaxCode || 'Không có'}</div>
+                        <div style={{ fontSize: 12, color: '#64748B' }}>
+                          MST: {row.buyerTaxCode || 'Không có'}
+                          {row.links?.crmCustomerCode ? ` · CRM: ${row.links.crmCustomerCode}` : ''}
+                        </div>
                       </div>
                     ),
                   },
@@ -1206,26 +1281,43 @@ export const EInvoiceModule: React.FC = () => {
                     render: (d: string) => <span style={{ fontSize: 12.5, color: '#64748B' }}>{d || 'Chưa cấp'}</span>,
                   },
                   {
-                    title: 'Trạng thái pháp lý',
+                    title: 'Trạng thái pháp lý, thanh toán, ghi sổ',
                     key: 'status',
-                    width: 205,
+                    width: 245,
                     render: (_: unknown, row: UnifiedEInvoiceRow) => {
+                      const payTag = PAYMENT_STATUS_TAG[row.paymentStatus] || PAYMENT_STATUS_TAG.unpaid;
+                      const postTag = POSTING_STATUS_TAG[row.postingStatus] || POSTING_STATUS_TAG.pending;
                       if (row.source === 'synced' && row.synced) {
                         const meta = getSyncedEInvoiceStatusMeta(row.synced);
                         return (
-                          <div>
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
                             <Tag color={meta.color}>{meta.label}</Tag>
+                            <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
+                              <Tag color={payTag.color}>{payTag.label}</Tag>
+                              <Tag color={postTag.color}>{postTag.label}</Tag>
+                            </div>
                             {row.synced.status === 'failed' && row.synced.lastError && (
-                              <div style={{ fontSize: 11.5, color: '#DC2626', marginTop: 2 }}>{row.synced.lastError}</div>
+                              <div style={{ fontSize: 11.5, color: '#DC2626' }}>{row.synced.lastError}</div>
                             )}
                           </div>
                         );
                       }
                       const inv = row.internal!;
-                      if (inv.externalStatus === 'CQT đã cấp mã') return <Tag color="success">CQT đã xác nhận</Tag>;
-                      if (inv.status === 'Đã hủy') return <Tag color="error">Đã hủy nội bộ</Tag>;
-                      if (inv.status.includes('phát hành')) return <Tag color="warning">Dữ liệu cũ · Chưa xác minh CQT</Tag>;
-                      return <Tag color="warning">Nháp nội bộ · Chưa phát hành</Tag>;
+                      return (
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                          {inv.externalStatus === 'CQT đã cấp mã'
+                            ? <Tag color="success">CQT đã xác nhận</Tag>
+                            : inv.status === 'Đã hủy'
+                              ? <Tag color="error">Đã hủy nội bộ</Tag>
+                              : inv.status.includes('phát hành')
+                                ? <Tag color="warning">Dữ liệu cũ · Chưa xác minh CQT</Tag>
+                                : <Tag color="warning">Nháp nội bộ · Chưa phát hành</Tag>}
+                          <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
+                            <Tag color={payTag.color}>{payTag.label}</Tag>
+                            <Tag color={postTag.color}>{postTag.label}</Tag>
+                          </div>
+                        </div>
+                      );
                     },
                   },
                   {
@@ -1275,13 +1367,30 @@ export const EInvoiceModule: React.FC = () => {
                     },
                   },
                 ]}
-                pagination={{ pageSize: 10 }}
+                pagination={false}
               />
             </div>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, fontSize: 12.5, color: '#64748B' }}>
+              <span>
+                Hiển thị {unifiedRows.length} / {unifiedPagination.total} hóa đơn hợp nhất (Trang {unifiedPagination.page} / {unifiedPagination.totalPages})
+                {unifiedTotals.deduplicatedCount > 0 ? ` · Đã khử trùng ${unifiedTotals.deduplicatedCount} bản ghi giữa Tax Hub và sổ nội bộ` : ''}
+              </span>
+              <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                <Select
+                  value={unifiedPageSize}
+                  style={{ width: 120 }}
+                  onChange={(val: number) => { setUnifiedPageSize(val); setUnifiedPage(1); }}
+                  options={[10, 20, 50, 100].map((size) => ({ value: size, label: `${size} / trang` }))}
+                />
+                <Button disabled={unifiedLoading || unifiedPagination.page <= 1} onClick={() => setUnifiedPage((p) => Math.max(1, p - 1))}>Trang trước</Button>
+                <Button disabled={unifiedLoading || unifiedPagination.page >= unifiedPagination.totalPages} onClick={() => setUnifiedPage((p) => Math.min(unifiedPagination.totalPages, p + 1))}>Trang sau</Button>
+              </div>
+            </div>
+            </>
           )}
 
           {listSourceFilter === 'synced' && (
-            <SyncedEInvoiceQueue showEmpty externalRows={syncedInvoices} onChanged={() => void loadSyncedData()} />
+            <SyncedEInvoiceQueue showEmpty onChanged={() => void loadSyncedData()} />
           )}
 
           {listSourceFilter === 'internal' && (

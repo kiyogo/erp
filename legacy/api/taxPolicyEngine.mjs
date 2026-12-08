@@ -789,6 +789,531 @@ export function calculateCitProjection({
   };
 }
 
+const VALID_TAX_CODE_RE = /^(\d{10}(-\d{3})?|\d{12})$/;
+const NON_DEDUCTIBLE_SUBTYPE_KEYWORDS = [
+  'không phục vụ sxkd',
+  'khong phuc vu sxkd',
+  'tiếp khách vượt định mức',
+  'phạt hành chính',
+  'phat hanh chinh',
+  'phúc lợi không hợp lệ',
+  'chi cá nhân',
+  'chi ca nhan',
+  'non_deductible',
+];
+
+function normalizePaymentMethod(raw) {
+  const value = String(raw || '').trim().toLowerCase();
+  if (!value) return 'unknown';
+  if (
+    value.includes('nộp tiền mặt vào tài khoản')
+    || value.includes('nop tien mat vao tai khoan')
+    || value === 'cash_deposit_to_bank'
+  ) {
+    return 'cash_deposit_to_bank';
+  }
+  if (
+    value.includes('chuyển khoản')
+    || value.includes('chuyen khoan')
+    || value.includes('bank')
+    || value.includes('ngân hàng')
+    || value.includes('ngan hang')
+    || value.includes('ủy nhiệm chi')
+    || value.includes('uy nhiem chi')
+    || value.includes('thẻ')
+    || value.includes('card')
+    || value.includes('ví điện tử')
+    || value.includes('vi dien tu')
+    || value.includes('sepay')
+    || value.includes('pay2s')
+    || value.includes('non_cash')
+    || value.includes('cấn trừ')
+    || value.includes('can tru')
+  ) {
+    return 'bank_transfer';
+  }
+  if (value.includes('tiền mặt') || value.includes('tien mat') || value === 'cash') {
+    return 'cash';
+  }
+  return 'unknown';
+}
+
+/**
+ * Danh gia dieu kien khau tru thue GTGT dau vao cho tung chung tu mua vao
+ * theo Luat GTGT 48/2024/QH15 (Dieu 14), ND 181/2025/ND-CP (Dieu 26).
+ */
+export function evaluateInputVatEligibility(doc = {}, options = {}, policy = activePolicy) {
+  const effective = mergeTaxPolicy(policy);
+  const vatMethod = String(options.vatMethod || effective.companyTaxProfile?.vatMethod || 'deduction').toLowerCase();
+  const asOfDate = ISO_DATE_RE.test(String(options.asOfDate || ''))
+    ? String(options.asOfDate)
+    : todayVietnamIso();
+  const periodFrom = ISO_DATE_RE.test(String(options.periodFrom || '')) ? String(options.periodFrom) : '';
+  const periodTo = ISO_DATE_RE.test(String(options.periodTo || '')) ? String(options.periodTo) : '';
+  const filterAppCode = String(options.appCode || '').trim().toLowerCase();
+  const taxableAllocationRatio = Number.isFinite(Number(options.taxableAllocationRatio))
+    ? Math.min(1, Math.max(0, Number(options.taxableAllocationRatio)))
+    : 1;
+
+  const docDate = String(doc.documentDate || doc.document_date || '').slice(0, 10);
+  const dueDate = String(doc.dueDate || doc.due_date || '').slice(0, 10);
+  const amount = Math.max(0, Math.round(Number(doc.amount || 0)));
+  const vatAmount = Math.max(0, Math.round(Number(doc.vatAmount ?? doc.vat_amount ?? 0)));
+  const paidAmount = Math.max(0, Math.round(Number(doc.paidAmount ?? doc.paid_amount ?? 0)));
+  const purchaseBase = Math.max(0, amount - vatAmount);
+  const code = String(doc.code || '').trim();
+  const taxCode = String(doc.taxCode ?? doc.tax_code ?? '').replace(/\s+/g, '');
+  const status = String(doc.status || '').trim();
+  const subtype = String(doc.subtype || '').trim();
+  const docAppCode = String(doc.appCode || doc.app_code || '').trim().toLowerCase();
+  const invoiceVerificationStatus = String(doc.invoiceVerificationStatus || doc.verificationStatus || 'unverified').toLowerCase();
+  const paymentMethod = normalizePaymentMethod(doc.paymentMethod || doc.payment_method);
+  const hasNonCashProof = Boolean(
+    doc.hasNonCashProof
+    || doc.nonCashProofRef
+    || (paymentMethod === 'bank_transfer' && (paidAmount > 0 || doc.bankProofVerified !== false))
+  );
+
+  const thresholdInfo = resolveNonCashThreshold(ISO_DATE_RE.test(docDate) ? docDate : asOfDate, effective);
+  const threshold = Number(thresholdInfo.amount || 5_000_000);
+  const reasons = [];
+  let deferredPendingProof = false;
+  let excludedCrossApp = false;
+
+  if (status === 'Đã hủy' || status.toLowerCase() === 'cancelled' || status.toLowerCase() === 'void') {
+    reasons.push({
+      code: 'DOCUMENT_CANCELLED',
+      message: 'Chứng từ đã hủy, không thuộc diện kê khai khấu trừ thuế GTGT đầu vào.',
+      legalBasis: 'Luật GTGT 48/2024/QH15 Điều 14',
+    });
+  }
+
+  if (vatMethod !== 'deduction') {
+    reasons.push({
+      code: 'VAT_METHOD_DIRECT',
+      message: 'Doanh nghiệp áp dụng phương pháp tính trực tiếp nên không được khấu trừ thuế GTGT đầu vào.',
+      legalBasis: 'Luật GTGT 48/2024/QH15 Điều 12',
+    });
+  }
+
+  if (periodFrom && ISO_DATE_RE.test(docDate) && docDate < periodFrom) {
+    reasons.push({
+      code: 'OUT_OF_PERIOD',
+      message: `Ngày chứng từ ${docDate} nằm trước kỳ kê khai từ ${periodFrom}.`,
+      legalBasis: 'Thông tư 80/2021/TT-BTC',
+    });
+  } else if (periodTo && ISO_DATE_RE.test(docDate) && docDate > periodTo) {
+    reasons.push({
+      code: 'OUT_OF_PERIOD',
+      message: `Ngày chứng từ ${docDate} nằm sau kỳ kê khai đến ${periodTo}.`,
+      legalBasis: 'Thông tư 80/2021/TT-BTC',
+    });
+  }
+
+  if (filterAppCode && (!docAppCode || docAppCode !== filterAppCode)) {
+    excludedCrossApp = true;
+    reasons.push({
+      code: 'CROSS_APP_UNALLOCATED',
+      message: docAppCode
+        ? `Chứng từ thuộc ứng dụng ${docAppCode}, không thuộc phạm vi ứng dụng ${filterAppCode}.`
+        : `Chứng từ mua vào cấp pháp nhân chưa phân bổ riêng cho ứng dụng ${filterAppCode}; loại khỏi báo cáo từng ứng dụng để tránh tính trùng.`,
+      legalBasis: 'Nguyên tắc phân bổ chi phí và thuế theo đơn vị',
+    });
+  }
+
+  if (!code || !VALID_TAX_CODE_RE.test(taxCode)) {
+    reasons.push({
+      code: 'INVALID_INPUT_INVOICE',
+      message: !code
+        ? 'Thiếu số hóa đơn GTGT đầu vào hợp pháp.'
+        : 'Thiếu hoặc sai định dạng mã số thuế bên bán trên hóa đơn đầu vào (cần 10 số, 13 số hoặc 12 số).',
+      legalBasis: 'Luật GTGT 48/2024/QH15 Khoản 2 Điều 14; NĐ 70/2025/NĐ-CP',
+    });
+  }
+
+  if (invoiceVerificationStatus === 'invalid' || invoiceVerificationStatus === 'rejected') {
+    reasons.push({
+      code: 'INVOICE_VERIFICATION_FAILED',
+      message: 'Hóa đơn đầu vào không vượt qua kiểm tra hợp lệ CQT hoặc bị nhà cung cấp hủy/từ chối.',
+      legalBasis: 'NĐ 123/2020/NĐ-CP; NĐ 70/2025/NĐ-CP',
+    });
+  }
+
+  const lowerSubtype = subtype.toLowerCase();
+  const isNonDeductible = Boolean(doc.isNonDeductibleExpense)
+    || NON_DEDUCTIBLE_SUBTYPE_KEYWORDS.some((kw) => lowerSubtype.includes(kw));
+  if (isNonDeductible) {
+    reasons.push({
+      code: 'NON_DEDUCTIBLE_EXPENSE',
+      message: 'Chi phí đầu vào không phục vụ hoạt động sản xuất kinh doanh chịu thuế GTGT hoặc thuộc khoản không được khấu trừ.',
+      legalBasis: 'Luật GTGT 48/2024/QH15 Khoản 1 Điều 14',
+    });
+  }
+
+  if (amount >= threshold) {
+    if (paymentMethod === 'cash_deposit_to_bank') {
+      reasons.push({
+        code: 'CASH_DEPOSIT_NOT_NON_CASH',
+        message: `Hóa đơn từ ${threshold.toLocaleString('vi-VN')} ₫ trở lên nộp tiền mặt trực tiếp vào tài khoản bên bán không được coi là chứng từ thanh toán không dùng tiền mặt.`,
+        legalBasis: `${thresholdInfo.basis}; NĐ 181/2025/NĐ-CP Điều 26`,
+      });
+    } else if (paymentMethod === 'cash') {
+      reasons.push({
+        code: 'CASH_PAYMENT_OVER_THRESHOLD',
+        message: `Hóa đơn giá trị ${amount.toLocaleString('vi-VN')} ₫ (>= ${threshold.toLocaleString('vi-VN')} ₫) thanh toán tiền mặt không đủ điều kiện khấu trừ thuế GTGT đầu vào.`,
+        legalBasis: `${thresholdInfo.basis}; NĐ 181/2025/NĐ-CP Điều 26`,
+      });
+    } else if (!hasNonCashProof) {
+      if (ISO_DATE_RE.test(dueDate) && dueDate >= asOfDate && paidAmount < amount) {
+        deferredPendingProof = true;
+      } else if (ISO_DATE_RE.test(dueDate) && dueDate < asOfDate) {
+        reasons.push({
+          code: 'DEFERRED_PAYMENT_OVERDUE_NO_PROOF',
+          message: `Hóa đơn trả chậm quá hạn thanh toán (${dueDate}) nhưng chưa có chứng từ thanh toán không dùng tiền mặt; phải điều chỉnh giảm số thuế GTGT đã khấu trừ.`,
+          legalBasis: `${thresholdInfo.basis}; NĐ 181/2025/NĐ-CP Điều 26`,
+        });
+      } else {
+        reasons.push({
+          code: 'MISSING_NON_CASH_PROOF',
+          message: `Hóa đơn giá trị ${amount.toLocaleString('vi-VN')} ₫ (>= ${threshold.toLocaleString('vi-VN')} ₫) chưa có chứng từ thanh toán không dùng tiền mặt hợp lệ.`,
+          legalBasis: `${thresholdInfo.basis}; NĐ 181/2025/NĐ-CP Điều 26`,
+        });
+      }
+    }
+  }
+
+  const eligible = reasons.length === 0 && vatAmount > 0;
+  const allocatedDeductibleVat = eligible ? Math.round(vatAmount * taxableAllocationRatio) : 0;
+  const ineligibleVat = excludedCrossApp ? 0 : Math.max(0, vatAmount - allocatedDeductibleVat);
+
+  return {
+    id: doc.id || '',
+    code,
+    partnerName: String(doc.partnerName || doc.partner_name || ''),
+    taxCode,
+    documentDate: docDate,
+    dueDate: dueDate || null,
+    subtype,
+    amount,
+    purchaseBase,
+    vatAmount,
+    threshold,
+    thresholdBasis: thresholdInfo.basis,
+    paymentMethod,
+    hasNonCashProof,
+    deferredPendingProof,
+    excludedCrossApp,
+    eligible,
+    eligibleDeductibleVat: allocatedDeductibleVat,
+    ineligibleVat,
+    taxableAllocationRatio,
+    reasons,
+  };
+}
+
+export function evaluateInputVatBatch(docs = [], options = {}, policy = activePolicy) {
+  const effective = mergeTaxPolicy(policy);
+  const vatMethod = String(options.vatMethod || effective.companyTaxProfile?.vatMethod || 'deduction').toLowerCase();
+  const priorPeriodCarriedVat = Math.max(0, Math.round(Number(options.priorPeriodCarriedVat || 0)));
+  const taxableAllocationRatio = Number.isFinite(Number(options.taxableAllocationRatio))
+    ? Math.min(1, Math.max(0, Number(options.taxableAllocationRatio)))
+    : 1;
+  const declaredInputVatOverride = options.declaredInputVat !== undefined && options.declaredInputVat !== null
+    ? Math.max(0, Math.round(Number(options.declaredInputVat) || 0))
+    : null;
+
+  let estimatedInputVat = 0;
+  let eligibleDeductibleInputVat = 0;
+  let ineligibleInputVat = 0;
+  let pendingProofInputVat = 0;
+  let excludedCrossAppInputVat = 0;
+  let totalPurchaseBase = 0;
+  let eligiblePurchaseBase = 0;
+  let recordedFeeInvoiceBase = 0;
+
+  const items = [];
+  const ineligibleItems = [];
+  const pendingProofItems = [];
+  const reasonMap = new Map();
+
+  for (const doc of docs) {
+    const res = evaluateInputVatEligibility(doc, { ...options, vatMethod, taxableAllocationRatio }, effective);
+    items.push(res);
+
+    const isCancelled = res.reasons.some((r) => r.code === 'DOCUMENT_CANCELLED');
+    if (isCancelled) continue;
+
+    if (res.excludedCrossApp) {
+      excludedCrossAppInputVat += res.vatAmount;
+      continue;
+    }
+
+    estimatedInputVat += res.vatAmount;
+    totalPurchaseBase += res.purchaseBase;
+    if (res.subtype.toLowerCase().includes('phí trung gian')) {
+      recordedFeeInvoiceBase += res.purchaseBase;
+    }
+
+    if (res.eligible) {
+      eligibleDeductibleInputVat += res.eligibleDeductibleVat;
+      eligiblePurchaseBase += res.purchaseBase;
+      if (res.ineligibleVat > 0) {
+        ineligibleInputVat += res.ineligibleVat;
+      }
+      if (res.deferredPendingProof) {
+        pendingProofInputVat += res.eligibleDeductibleVat;
+        pendingProofItems.push(res);
+      }
+    } else if (res.vatAmount > 0) {
+      ineligibleInputVat += res.vatAmount;
+      ineligibleItems.push(res);
+      for (const reason of res.reasons) {
+        const entry = reasonMap.get(reason.code) || {
+          code: reason.code,
+          message: reason.message,
+          legalBasis: reason.legalBasis,
+          count: 0,
+          vatAmount: 0,
+        };
+        entry.count += 1;
+        entry.vatAmount += res.vatAmount;
+        reasonMap.set(reason.code, entry);
+      }
+    }
+  }
+
+  const declaredInputVat = declaredInputVatOverride !== null ? declaredInputVatOverride : eligibleDeductibleInputVat;
+  const totalCreditAvailable = priorPeriodCarriedVat + eligibleDeductibleInputVat;
+
+  return {
+    vatMethod,
+    taxableAllocationRatio,
+    priorPeriodCarriedVat,
+    estimatedInputVat,
+    eligibleDeductibleInputVat,
+    ineligibleInputVat,
+    pendingProofInputVat,
+    excludedCrossAppInputVat,
+    declaredInputVat,
+    totalCreditAvailable,
+    totalPurchaseBase,
+    eligiblePurchaseBase,
+    recordedFeeInvoiceBase,
+    totalDocumentCount: items.length,
+    eligibleDocumentCount: items.filter((i) => i.eligible).length,
+    ineligibleDocumentCount: ineligibleItems.length,
+    pendingProofCount: pendingProofItems.length,
+    ineligibleItems,
+    pendingProofItems,
+    reasonSummary: [...reasonMap.values()],
+  };
+}
+
+/**
+ * Tinh du toan / quyet toan thue TNDN dua tren So Cai ke toan (GL-backed CIT Engine).
+ * Chi dung so lieu but toan da ghi so cai (TK 511/515/521/632/635/641/642/622/627/711/811),
+ * ket hop dieu chinh thue (+ chi phi khong duoc tru, - thu nhap mien thue, - lo ket chuyen).
+ * Neu du lieu so cai chua day du, danh dau ro calculationMode = 'forecast' + missingAccountingData.
+ */
+export function calculateGlBackedCit({
+  taxYear = Number(todayVietnamIso().slice(0, 4)),
+  periodFrom = '',
+  periodTo = '',
+  appCode = '',
+  ledgerEntries = [],
+  fallbackTaxableRevenue = 0,
+  fallbackPurchaseBase = 0,
+  previousYearRevenue = undefined,
+  previousYearRevenueSource = '',
+  taxAdjustments = {},
+  registrationDate = '',
+} = {}, policy = activePolicy) {
+  let revenue511 = 0;
+  let revenueDeductions521 = 0;
+  let financialIncome515 = 0;
+  let cogs632 = 0;
+  let financialExpenses635 = 0;
+  let sellingExpenses641 = 0;
+  let adminExpenses642 = 0;
+  let directLaborAndOverhead62x = 0;
+  let otherIncome711 = 0;
+  let otherExpenses811 = 0;
+  let depreciationMemo214 = 0;
+  let prepaidAmortizationMemo242 = 0;
+  let payrollPayableMemo334 = 0;
+  let postedEntryCount = 0;
+  let hasRevenueAccount = false;
+  let hasExpenseAccount = false;
+
+  for (const entry of ledgerEntries) {
+    if (!entry || typeof entry !== 'object') continue;
+    if (entry.status && entry.status !== 'Đã ghi sổ cái') continue;
+    if (entry.sourceModule === 'general_ledger_close') continue;
+    const entryDate = String(entry.entryDate || '').slice(0, 10);
+    if (periodFrom && entryDate && entryDate < periodFrom) continue;
+    if (periodTo && entryDate && entryDate > periodTo) continue;
+
+    const lines = Array.isArray(entry.lines) && entry.lines.length
+      ? entry.lines
+      : [
+          { account: entry.debitAccount, debit: entry.debitAccount ? Number(entry.amount || 0) : 0, credit: 0 },
+          { account: entry.creditAccount, debit: 0, credit: entry.creditAccount ? Number(entry.amount || 0) : 0 },
+        ];
+
+    let entryTouchedPl = false;
+    for (const line of lines) {
+      const acc = /(?:TK\s*)?(\d{3,6})/i.exec(String(line?.account || ''))?.[1] || '';
+      if (!acc || acc.startsWith('911') || acc.startsWith('821')) continue;
+      const debit = Number(line?.debit || 0);
+      const credit = Number(line?.credit || 0);
+
+      if (acc.startsWith('511')) {
+        revenue511 += credit - debit;
+        hasRevenueAccount = true;
+        entryTouchedPl = true;
+      } else if (acc.startsWith('521')) {
+        revenueDeductions521 += debit - credit;
+        entryTouchedPl = true;
+      } else if (acc.startsWith('515')) {
+        financialIncome515 += credit - debit;
+        hasRevenueAccount = true;
+        entryTouchedPl = true;
+      } else if (acc.startsWith('632')) {
+        cogs632 += debit - credit;
+        hasExpenseAccount = true;
+        entryTouchedPl = true;
+      } else if (acc.startsWith('635')) {
+        financialExpenses635 += debit - credit;
+        hasExpenseAccount = true;
+        entryTouchedPl = true;
+      } else if (acc.startsWith('641')) {
+        sellingExpenses641 += debit - credit;
+        hasExpenseAccount = true;
+        entryTouchedPl = true;
+      } else if (acc.startsWith('642')) {
+        adminExpenses642 += debit - credit;
+        hasExpenseAccount = true;
+        entryTouchedPl = true;
+      } else if (acc.startsWith('622') || acc.startsWith('627')) {
+        directLaborAndOverhead62x += debit - credit;
+        hasExpenseAccount = true;
+        entryTouchedPl = true;
+      } else if (acc.startsWith('711')) {
+        otherIncome711 += credit - debit;
+        entryTouchedPl = true;
+      } else if (acc.startsWith('811')) {
+        otherExpenses811 += debit - credit;
+        hasExpenseAccount = true;
+        entryTouchedPl = true;
+      } else if (acc.startsWith('214')) {
+        depreciationMemo214 += credit - debit;
+      } else if (acc.startsWith('242')) {
+        prepaidAmortizationMemo242 += credit;
+      } else if (acc.startsWith('334')) {
+        payrollPayableMemo334 += credit;
+      }
+    }
+    if (entryTouchedPl) postedEntryCount += 1;
+  }
+
+  const netAccountingRevenue = Math.round(revenue511 - revenueDeductions521);
+  const totalAccountingIncome = Math.round(netAccountingRevenue + financialIncome515 + otherIncome711);
+  const operatingExpenses = Math.round(sellingExpenses641 + adminExpenses642 + financialExpenses635 + directLaborAndOverhead62x);
+  const totalAccountingExpenses = Math.round(cogs632 + operatingExpenses + otherExpenses811);
+  const glPreTaxProfit = totalAccountingIncome - totalAccountingExpenses;
+
+  const missingAccountingData = [];
+  if (appCode) {
+    missingAccountingData.push(`Đang lọc theo ứng dụng ${appCode}: thuế TNDN phải quyết toán ở cấp pháp nhân toàn công ty, không tính theo từng ứng dụng.`);
+  }
+  if (!hasRevenueAccount) {
+    missingAccountingData.push('Thiếu bút toán doanh thu đã ghi sổ cái (TK 511 / TK 515) trong kỳ.');
+  }
+  if (!hasExpenseAccount) {
+    missingAccountingData.push('Thiếu bút toán giá vốn và chi phí hoạt động đã ghi sổ cái (TK 632 / 641 / 642 / 635) trong kỳ.');
+  }
+  if (payrollPayableMemo334 <= 0) {
+    missingAccountingData.push('Chưa ghi nhận bút toán chi phí tiền lương và bảo hiểm (TK 334 -> TK 641/642/622) trên sổ cái trong kỳ.');
+  }
+  if (depreciationMemo214 <= 0) {
+    missingAccountingData.push('Chưa ghi nhận bút toán khấu hao TSCĐ (TK 214) trong kỳ (kiểm tra nếu có TSCĐ đang sử dụng).');
+  }
+  if (prepaidAmortizationMemo242 <= 0) {
+    missingAccountingData.push('Chưa ghi nhận bút toán phân bổ chi phí trả trước (TK 242) trong kỳ (kiểm tra nếu có chi phí trả trước).');
+  }
+
+  const hasCoreGlData = !appCode && hasRevenueAccount && hasExpenseAccount;
+  const calculationMode = hasCoreGlData ? 'gl_backed' : 'forecast';
+  const preTaxAccountingProfit = hasCoreGlData
+    ? glPreTaxProfit
+    : Math.round((Number(fallbackTaxableRevenue) || 0) - (Number(fallbackPurchaseBase) || 0));
+
+  const nonDeductibleExpenses = Math.max(0, Math.round(Number(taxAdjustments?.nonDeductibleExpenses || 0)));
+  const taxExemptIncome = Math.max(0, Math.round(Number(taxAdjustments?.taxExemptIncome || 0)));
+  const priorLossCarryForward = Math.max(0, Math.round(Number(taxAdjustments?.priorLossCarryForward || 0)));
+  const taxableIncome = Math.max(0, preTaxAccountingProfit + nonDeductibleExpenses - taxExemptIncome - priorLossCarryForward);
+
+  const baseProjection = calculateCitProjection({
+    taxYear,
+    previousYearRevenue,
+    previousYearRevenueSource,
+    profitBeforeTax: taxableIncome,
+    registrationDate,
+  }, policy);
+
+  if (baseProjection.previousYearRevenueUnknown) {
+    missingAccountingData.push('Chưa cấu hình hoặc chưa có số liệu doanh thu năm trước toàn pháp nhân để xác định bậc thuế suất 15%/17%/20%.');
+  }
+
+  const warningParts = [];
+  if (calculationMode === 'forecast') {
+    warningParts.push('Số liệu TNDN đang ở chế độ DỰ BÁO (forecast) do thiếu bút toán sổ cái đầy đủ; không phải nghĩa vụ thuế chính thức.');
+  }
+  if (baseProjection.warning) warningParts.push(baseProjection.warning);
+
+  return {
+    ...baseProjection,
+    calculationMode,
+    isOfficialStatutoryLiability: false,
+    accountantSignOffRequired: true,
+    glEntryCount: postedEntryCount,
+    preTaxAccountingProfit,
+    taxableIncome,
+    warning: warningParts.join(' '),
+    missingAccountingData,
+    accountingBreakdown: {
+      revenue511: Math.round(revenue511),
+      revenueDeductions521: Math.round(revenueDeductions521),
+      netAccountingRevenue,
+      financialIncome515: Math.round(financialIncome515),
+      cogs632: Math.round(cogs632),
+      financialExpenses635: Math.round(financialExpenses635),
+      sellingExpenses641: Math.round(sellingExpenses641),
+      adminExpenses642: Math.round(adminExpenses642),
+      directLaborAndOverhead62x: Math.round(directLaborAndOverhead62x),
+      operatingExpenses,
+      otherIncome711: Math.round(otherIncome711),
+      otherExpenses811: Math.round(otherExpenses811),
+      totalAccountingIncome,
+      totalAccountingExpenses,
+      depreciationMemo214: Math.round(depreciationMemo214),
+      prepaidAmortizationMemo242: Math.round(prepaidAmortizationMemo242),
+      payrollPayableMemo334: Math.round(payrollPayableMemo334),
+    },
+    taxAdjustments: {
+      nonDeductibleExpenses,
+      taxExemptIncome,
+      priorLossCarryForward,
+    },
+    reconciliation: {
+      taxHubTaxableRevenue: Math.round(Number(fallbackTaxableRevenue) || 0),
+      glNetRevenue: netAccountingRevenue,
+      revenueVariance: Math.round((Number(fallbackTaxableRevenue) || 0) - netAccountingRevenue),
+      reconciled: hasCoreGlData && Math.abs(Math.round((Number(fallbackTaxableRevenue) || 0) - netAccountingRevenue)) <= 1,
+    },
+  };
+}
+
 export function calculateFctEstimate({
   businessType = 'services',
   amount = 0,
@@ -1541,52 +2066,163 @@ function xmlEscape(value) {
     .replace(/'/g, '&apos;');
 }
 
+function normalizeHtkkPeriod(rawPeriod, fromDate = '') {
+  const clean = String(rawPeriod || '').trim();
+  if (/^(0[1-9]|1[0-2])\/\d{4}$/.test(clean) || /^Q[1-4]\/\d{4}$/.test(clean) || /^\d{4}$/.test(clean)) {
+    return clean;
+  }
+  const isoYm = /^(\d{4})-(\d{2})$/.exec(clean);
+  if (isoYm) return `${isoYm[2]}/${isoYm[1]}`;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(fromDate)) {
+    return `${fromDate.slice(5, 7)}/${fromDate.slice(0, 4)}`;
+  }
+  const today = todayVietnamIso();
+  return `${today.slice(5, 7)}/${today.slice(0, 4)}`;
+}
+
 export function buildHtkkXml(formCode, payload = {}, policy = activePolicy) {
   const effective = mergeTaxPolicy(policy);
   const company = effective.companyTaxProfile;
   const taxCode = xmlEscape(payload.taxCode || company.taxCode || '');
   const companyName = xmlEscape(payload.companyName || company.companyName || 'CONG TY CO PHAN KIYOVN');
-  const periodLabel = xmlEscape(payload.period || `${todayVietnamIso().slice(0, 7)}`);
-  const fromDate = xmlEscape(payload.from || '');
-  const toDate = xmlEscape(payload.to || '');
+  const rawFrom = String(payload.from || '').trim();
+  const rawTo = String(payload.to || '').trim();
+  const periodLabel = xmlEscape(normalizeHtkkPeriod(payload.period, rawFrom));
+  const fromDate = xmlEscape(rawFrom);
+  const toDate = xmlEscape(rawTo);
+  const loaiTKhai = String(payload.filingType || payload.loaiTKhai || 'C').toUpperCase() === 'B' ? 'B' : 'C';
+  const soLan = loaiTKhai === 'B' ? Math.max(1, Math.round(Number(payload.supplementCount || payload.soLan || 1))) : 0;
   const generatedAt = new Date().toISOString();
 
   if (formCode === '01_GTGT') {
     const byRate = Array.isArray(payload.outputByRate) ? payload.outputByRate : [];
-    const totalSalesBase = Math.round(Number(payload.totalSalesBase) || 0);
-    const totalOutputVat = Math.round(Number(payload.totalOutputVat) || 0);
-    const deductibleInputVat = Math.round(Number(payload.deductibleInputVat) || 0);
-    const payableVat = Math.max(0, totalOutputVat - deductibleInputVat);
-    const carriedVat = Math.max(0, deductibleInputVat - totalOutputVat);
+    const ct22 = Math.max(0, Math.round(Number(payload.priorPeriodCarriedVat ?? payload.ct22 ?? 0)));
+    const ct23 = Math.max(0, Math.round(Number(payload.totalPurchaseBase ?? payload.ct23 ?? 0)));
+    const ct24 = Math.max(0, Math.round(Number(payload.estimatedInputVat ?? payload.totalInputVat ?? payload.deductibleInputVat ?? payload.ct24 ?? 0)));
+    const ct25 = Math.max(0, Math.round(Number(payload.deductibleInputVat ?? payload.ct25 ?? 0)));
+    const ct37 = Math.max(0, Math.round(Number(payload.priorAdjustDecrease ?? payload.ct37 ?? 0)));
+    const ct38 = Math.max(0, Math.round(Number(payload.priorAdjustIncrease ?? payload.ct38 ?? 0)));
+    const ct42 = Math.max(0, Math.round(Number(payload.refundRequested ?? payload.ct42 ?? 0)));
+
+    let ct26 = 0; // Khong chiu thue (-2)
+    let ct29 = 0; // 0%
+    let ct30 = 0; // 5% base
+    let ct31 = 0; // 5% vat
+    let ct32 = 0; // 10% + 8% reduced base
+    let ct33 = 0; // 10% + 8% reduced vat
+    let ct32a = 0; // Khong ke khai (-1)
+    let reduced8Base = 0;
+    let reduced8Vat = 0;
+
+    if (byRate.length > 0) {
+      for (const row of byRate) {
+        const rate = Number(row.rate);
+        const base = Math.round(Number(row.base) || 0);
+        const vat = Math.round(Number(row.vat) || 0);
+        if (rate === -2) {
+          ct26 += base;
+        } else if (rate === -1) {
+          ct32a += base;
+        } else if (rate === 0) {
+          ct29 += base;
+        } else if (rate === 5) {
+          ct30 += base;
+          ct31 += vat;
+        } else {
+          ct32 += base;
+          ct33 += vat;
+          if (rate === 8) {
+            reduced8Base += base;
+            reduced8Vat += vat;
+          }
+        }
+      }
+    } else {
+      ct32 = Math.round(Number(payload.totalSalesBase) || 0);
+      ct33 = Math.round(Number(payload.totalOutputVat) || 0);
+    }
+
+    const ct27 = ct29 + ct30 + ct32 + ct32a;
+    const ct28 = ct31 + ct33;
+    const totalSalesBase = Math.round(Number(payload.totalSalesBase ?? (ct26 + ct27)) || 0);
+    const totalOutputVat = Math.round(Number(payload.totalOutputVat ?? ct28) || 0);
+    const ct34 = totalSalesBase;
+    const ct35 = totalOutputVat;
+    const ct36 = ct35 - ct25;
+    const netPosition = ct36 - ct22 + ct37 - ct38;
+    const ct40a = Math.max(0, netPosition);
+    const ct40 = ct40a;
+    const ct41 = netPosition < 0 ? Math.abs(netPosition) : 0;
+    const ct43 = Math.max(0, ct41 - ct42);
+    const ct21 = (ct23 === 0 && ct24 === 0 && ct25 === 0 && ct34 === 0 && ct35 === 0) ? 1 : 0;
+
     const rateRows = byRate.map((row) => `
       <ChiTieuThueSuat>
         <ThueSuat>${xmlEscape(row.rate)}</ThueSuat>
         <DoanhThuChuaThue>${Math.round(Number(row.base) || 0)}</DoanhThuChuaThue>
         <ThueGTGT>${Math.round(Number(row.vat) || 0)}</ThueGTGT>
       </ChiTieuThueSuat>`).join('');
+
+    const reducedAppendixXml = reduced8Base > 0 ? `
+    <PLuc>
+      <PL_174_2025_ND_CP>
+        <canCu>NQ 204/2025/QH15, ND 174/2025/ND-CP</canCu>
+        <doanhThuGiamThue8>${reduced8Base}</doanhThuGiamThue8>
+        <thueGTGT8>${reduced8Vat}</thueGTGT8>
+        <soThueGTGTuocGiam2PhanTram>${Math.round(reduced8Base * 0.02)}</soThueGTGTuocGiam2PhanTram>
+      </PL_174_2025_ND_CP>
+    </PLuc>` : '';
+
     return `<?xml version="1.0" encoding="UTF-8"?>
 <HSoThueDTu xmlns="http://kekhaithue.gdt.gov.vn/TKhaiThue">
   <HSoKhaiThue>
     <TTinChung>
-      <TTinDVu><maDVu>KIYO_ERP_TAX_HUB</maDVu><phienBan>1.0</phienBan><ngayLap>${xmlEscape(generatedAt)}</ngayLap></TTinDVu>
+      <TTinDVu><maDVu>KIYO_ERP_TAX_HUB</maDVu><phienBan>2.0</phienBan><ngayLap>${xmlEscape(generatedAt)}</ngayLap><trangThaiKiemDinhHTKK>pending_windows_validation</trangThaiKiemDinhHTKK></TTinDVu>
       <TTinTKhaiThue>
         <TKhaiThue>
           <maTKhai>01_GTGT</maTKhai>
-          <tenTKhai>To khai thue GTGT mau 01/GTGT (TT 80/2021, Luat 48/2024)</tenTKhai>
+          <maTKhaiHTKK>842</maTKhaiHTKK>
+          <tenTKhai>To khai thue GTGT mau 01/GTGT (TT 80/2021, Luat 48/2024, ND 181/2025)</tenTKhai>
+          <loaiTKhai>${loaiTKhai}</loaiTKhai>
+          <soLan>${soLan}</soLan>
           <KyKKhaiThue><kyKKhai>${periodLabel}</kyKKhai><kyKKhaiTuNgay>${fromDate}</kyKKhaiTuNgay><kyKKhaiDenNgay>${toDate}</kyKKhaiDenNgay></KyKKhaiThue>
         </TKhaiThue>
         <NNT><mst>${taxCode}</mst><tenNNT>${companyName}</tenNNT></NNT>
       </TTinTKhaiThue>
     </TTinChung>
     <CTieuTKhaiChinh>
-      <ct25_ThueGTGTKhauTruKyNay>${deductibleInputVat}</ct25_ThueGTGTKhauTruKyNay>
-      <ct34_TongDoanhThuBanRa>${totalSalesBase}</ct34_TongDoanhThuBanRa>
-      <ct35_TongThueGTGTDauRa>${totalOutputVat}</ct35_TongThueGTGTDauRa>
-      <ct40_ThueGTGTConPhaiNop>${payableVat}</ct40_ThueGTGTConPhaiNop>
-      <ct43_ThueGTGTChuyenKySau>${carriedVat}</ct43_ThueGTGTChuyenKySau>
+      <ct21>${ct21}</ct21>
+      <ct22>${ct22}</ct22>
+      <ct23>${ct23}</ct23>
+      <ct24>${ct24}</ct24>
+      <ct25>${ct25}</ct25>
+      <ct25_ThueGTGTKhauTruKyNay>${ct25}</ct25_ThueGTGTKhauTruKyNay>
+      <ct26>${ct26}</ct26>
+      <ct27>${ct27}</ct27>
+      <ct28>${ct28}</ct28>
+      <ct29>${ct29}</ct29>
+      <ct30>${ct30}</ct30>
+      <ct31>${ct31}</ct31>
+      <ct32>${ct32}</ct32>
+      <ct32a>${ct32a}</ct32a>
+      <ct33>${ct33}</ct33>
+      <ct34>${ct34}</ct34>
+      <ct34_TongDoanhThuBanRa>${ct34}</ct34_TongDoanhThuBanRa>
+      <ct35>${ct35}</ct35>
+      <ct35_TongThueGTGTDauRa>${ct35}</ct35_TongThueGTGTDauRa>
+      <ct36>${ct36}</ct36>
+      <ct37>${ct37}</ct37>
+      <ct38>${ct38}</ct38>
+      <ct40a>${ct40a}</ct40a>
+      <ct40>${ct40}</ct40>
+      <ct40_ThueGTGTConPhaiNop>${ct40}</ct40_ThueGTGTConPhaiNop>
+      <ct41>${ct41}</ct41>
+      <ct42>${ct42}</ct42>
+      <ct43>${ct43}</ct43>
+      <ct43_ThueGTGTChuyenKySau>${ct43}</ct43_ThueGTGTChuyenKySau>
       <BangKeThueSuat>${rateRows}
       </BangKeThueSuat>
-    </CTieuTKhaiChinh>
+    </CTieuTKhaiChinh>${reducedAppendixXml}
   </HSoKhaiThue>
 </HSoThueDTu>`;
   }
@@ -1610,17 +2246,20 @@ export function buildHtkkXml(formCode, payload = {}, policy = activePolicy) {
 <HSoThueDTu xmlns="http://kekhaithue.gdt.gov.vn/TKhaiThue">
   <HSoKhaiThue>
     <TTinChung>
-      <TTinDVu><maDVu>KIYO_ERP_TAX_HUB</maDVu><phienBan>1.0</phienBan><ngayLap>${xmlEscape(generatedAt)}</ngayLap></TTinDVu>
+      <TTinDVu><maDVu>KIYO_ERP_TAX_HUB</maDVu><phienBan>2.0</phienBan><ngayLap>${xmlEscape(generatedAt)}</ngayLap><trangThaiKiemDinhHTKK>pending_windows_validation</trangThaiKiemDinhHTKK></TTinDVu>
       <TTinTKhaiThue>
         <TKhaiThue>
           <maTKhai>01_CNKD_TMDT</maTKhai>
           <tenTKhai>Bang ke khau tru thue san TMDT theo ND 117/2025/ND-CP</tenTKhai>
+          <loaiTKhai>${loaiTKhai}</loaiTKhai>
+          <soLan>${soLan}</soLan>
           <KyKKhaiThue><kyKKhai>${periodLabel}</kyKKhai><kyKKhaiTuNgay>${fromDate}</kyKKhaiTuNgay><kyKKhaiDenNgay>${toDate}</kyKKhaiDenNgay></KyKKhaiThue>
         </TKhaiThue>
         <NNT><mst>${taxCode}</mst><tenNNT>${companyName}</tenNNT></NNT>
       </TTinTKhaiThue>
     </TTinChung>
     <CTieuTKhaiChinh>
+      <TongSoNguoiBan>${rows.length}</TongSoNguoiBan>
       <TongDoanhThuSan>${totalGross}</TongDoanhThuSan>
       <TongThueGTGTNopThay>${totalVat}</TongThueGTGTNopThay>
       <TongThueTNCNNopThay>${totalPit}</TongThueTNCNNopThay>
@@ -1634,7 +2273,9 @@ export function buildHtkkXml(formCode, payload = {}, policy = activePolicy) {
 
   if (formCode === '01_NTNN') {
     const rows = Array.isArray(payload.items) ? payload.items : [];
+    const totalVatRev = rows.reduce((s, r) => s + Math.round(Number(r.vatRevenue) || 0), 0);
     const totalVat = rows.reduce((s, r) => s + Math.round(Number(r.vat) || 0), 0);
+    const totalCitRev = rows.reduce((s, r) => s + Math.round(Number(r.citRevenue) || 0), 0);
     const totalCit = rows.reduce((s, r) => s + Math.round(Number(r.cit) || 0), 0);
     const itemsXml = rows.map((row, idx) => `
       <DongNhaThau stt="${idx + 1}">
@@ -1651,18 +2292,22 @@ export function buildHtkkXml(formCode, payload = {}, policy = activePolicy) {
 <HSoThueDTu xmlns="http://kekhaithue.gdt.gov.vn/TKhaiThue">
   <HSoKhaiThue>
     <TTinChung>
-      <TTinDVu><maDVu>KIYO_ERP_TAX_HUB</maDVu><phienBan>1.0</phienBan><ngayLap>${xmlEscape(generatedAt)}</ngayLap></TTinDVu>
+      <TTinDVu><maDVu>KIYO_ERP_TAX_HUB</maDVu><phienBan>2.0</phienBan><ngayLap>${xmlEscape(generatedAt)}</ngayLap><trangThaiKiemDinhHTKK>pending_windows_validation</trangThaiKiemDinhHTKK></TTinDVu>
       <TTinTKhaiThue>
         <TKhaiThue>
           <maTKhai>01_NTNN</maTKhai>
-          <tenTKhai>To khai thue nha thau nuoc ngoai mau 01/NTNN</tenTKhai>
+          <tenTKhai>To khai thue nha thau nuoc ngoai mau 01/NTNN (TT 103/2014, TT 80/2021)</tenTKhai>
+          <loaiTKhai>${loaiTKhai}</loaiTKhai>
+          <soLan>${soLan}</soLan>
           <KyKKhaiThue><kyKKhai>${periodLabel}</kyKKhai><kyKKhaiTuNgay>${fromDate}</kyKKhaiTuNgay><kyKKhaiDenNgay>${toDate}</kyKKhaiDenNgay></KyKKhaiThue>
         </TKhaiThue>
         <NNT><mst>${taxCode}</mst><tenNNT>${companyName}</tenNNT></NNT>
       </TTinTKhaiThue>
     </TTinChung>
     <CTieuTKhaiChinh>
+      <TongDoanhThuTinhThueGTGT>${totalVatRev}</TongDoanhThuTinhThueGTGT>
       <TongThueGTGTNhaThau>${totalVat}</TongThueGTGTNhaThau>
+      <TongDoanhThuTinhThueTNDN>${totalCitRev}</TongDoanhThuTinhThueTNDN>
       <TongThueTNDNNhaThau>${totalCit}</TongThueTNDNNhaThau>
       <TongThuePhaiNop>${totalVat + totalCit}</TongThuePhaiNop>
       <DanhSachNhaThau>${itemsXml}
@@ -1673,31 +2318,170 @@ export function buildHtkkXml(formCode, payload = {}, policy = activePolicy) {
   }
 
   if (formCode === '05_KK_TNCN') {
-    const totalIncome = Math.round(Number(payload.totalTaxableIncome) || 0);
-    const totalTax = Math.round(Number(payload.totalPitWithheld) || 0);
-    const headcount = Math.round(Number(payload.employeeCount) || 0);
+    const totalIncome = Math.max(0, Math.round(Number(payload.totalTaxableIncome) || 0));
+    const totalTax = Math.max(0, Math.round(Number(payload.totalPitWithheld) || 0));
+    const headcount = Math.max(0, Math.round(Number(payload.employeeCount) || 0));
+    const residentContractCount = Math.max(0, Math.round(Number(payload.residentContractCount ?? headcount)));
+    const residentIncome = Math.max(0, Math.round(Number(payload.residentTaxableIncome ?? totalIncome)));
+    const nonResidentIncome = Math.max(0, Math.round(Number(payload.nonResidentTaxableIncome ?? 0)));
+    const residentTaxWithheld = Math.max(0, Math.round(Number(payload.residentPitWithheld ?? totalTax)));
+    const nonResidentTaxWithheld = Math.max(0, Math.round(Number(payload.nonResidentPitWithheld ?? 0)));
     return `<?xml version="1.0" encoding="UTF-8"?>
 <HSoThueDTu xmlns="http://kekhaithue.gdt.gov.vn/TKhaiThue">
   <HSoKhaiThue>
     <TTinChung>
-      <TTinDVu><maDVu>KIYO_ERP_TAX_HUB</maDVu><phienBan>1.0</phienBan><ngayLap>${xmlEscape(generatedAt)}</ngayLap></TTinDVu>
+      <TTinDVu><maDVu>KIYO_ERP_TAX_HUB</maDVu><phienBan>2.0</phienBan><ngayLap>${xmlEscape(generatedAt)}</ngayLap><trangThaiKiemDinhHTKK>pending_windows_validation</trangThaiKiemDinhHTKK></TTinDVu>
       <TTinTKhaiThue>
         <TKhaiThue>
           <maTKhai>05_KK_TNCN</maTKhai>
-          <tenTKhai>To khai khau tru thue TNCN mau 05/KK-TNCN (Luat 109/2025/QH15)</tenTKhai>
+          <tenTKhai>To khai khau tru thue TNCN mau 05/KK-TNCN (TT 80/2021, Luat 109/2025/QH15)</tenTKhai>
+          <loaiTKhai>${loaiTKhai}</loaiTKhai>
+          <soLan>${soLan}</soLan>
           <KyKKhaiThue><kyKKhai>${periodLabel}</kyKKhai><kyKKhaiTuNgay>${fromDate}</kyKKhaiTuNgay><kyKKhaiDenNgay>${toDate}</kyKKhaiDenNgay></KyKKhaiThue>
         </TKhaiThue>
         <NNT><mst>${taxCode}</mst><tenNNT>${companyName}</tenNNT></NNT>
       </TTinTKhaiThue>
     </TTinChung>
     <CTieuTKhaiChinh>
+      <ct21>${headcount}</ct21>
       <ct21_TongSoNguoiLaoDong>${headcount}</ct21_TongSoNguoiLaoDong>
+      <ct22>${residentContractCount}</ct22>
+      <ct26>${totalIncome}</ct26>
       <ct26_TongThuNhapChiuThue>${totalIncome}</ct26_TongThuNhapChiuThue>
+      <ct27>${residentIncome}</ct27>
+      <ct28>${nonResidentIncome}</ct28>
+      <ct32>${totalTax}</ct32>
       <ct32_TongThueTNCNDaKhauTru>${totalTax}</ct32_TongThueTNCNDaKhauTru>
+      <ct33>${residentTaxWithheld}</ct33>
+      <ct34>${nonResidentTaxWithheld}</ct34>
     </CTieuTKhaiChinh>
   </HSoKhaiThue>
 </HSoThueDTu>`;
   }
 
   throw new Error('Mau to khai HTKK khong duoc ho tro. Chon 01_GTGT, 05_KK_TNCN, 01_NTNN hoac 01_CNKD_TMDT.');
+}
+
+function readXmlTagText(xml, tagName) {
+  const match = new RegExp(`<${tagName}>([\\s\\S]*?)<\\/${tagName}>`).exec(String(xml || ''));
+  return match ? match[1].trim() : null;
+}
+
+function readXmlTagNumber(xml, tagName) {
+  const raw = readXmlTagText(xml, tagName);
+  if (raw === null || raw === '') return null;
+  const num = Number(raw);
+  return Number.isFinite(num) ? num : null;
+}
+
+/**
+ * Kiem tra tinh dung dan cau truc XML, truong bat buoc va cong thuc chi tieu cheo cua to khai HTKK.
+ * Luu y: Ket qua hop le o muc cau truc va toan hoc ERP; bat buoc van phai kiem dinh nhap thuc te tren phan mem HTKK Windows chinh thuc.
+ */
+export function validateHtkkXml(formCode, xml) {
+  const errors = [];
+  const warnings = [];
+  const text = String(xml || '');
+
+  if (!text.startsWith('<?xml version="1.0" encoding="UTF-8"?>')) {
+    errors.push('Thiếu khai báo XML UTF-8 chuẩn.');
+  }
+  if (!text.includes('xmlns="http://kekhaithue.gdt.gov.vn/TKhaiThue"')) {
+    errors.push('Thiếu namespace chính thức http://kekhaithue.gdt.gov.vn/TKhaiThue.');
+  }
+
+  const maTKhai = readXmlTagText(text, 'maTKhai');
+  const mst = readXmlTagText(text, 'mst');
+  const tenNNT = readXmlTagText(text, 'tenNNT');
+  const kyKKhai = readXmlTagText(text, 'kyKKhai');
+  const loaiTKhai = readXmlTagText(text, 'loaiTKhai');
+  const soLan = readXmlTagNumber(text, 'soLan');
+
+  if (maTKhai !== formCode) errors.push(`Mã tờ khai XML (${maTKhai}) không khớp mẫu yêu cầu (${formCode}).`);
+  if (!tenNNT) errors.push('Thiếu tên người nộp thuế (tenNNT).');
+  if (!mst) warnings.push('Chưa cấu hình mã số thuế doanh nghiệp (mst) trong Hồ sơ thuế công ty; cần điền trước khi nhập HTKK.');
+  else if (!VALID_TAX_CODE_RE.test(mst)) errors.push(`Mã số thuế (${mst}) không đúng định dạng 10 hoặc 13 chữ số.`);
+  if (!kyKKhai || !/^((0[1-9]|1[0-2])\/\d{4}|Q[1-4]\/\d{4}|\d{4})$/.test(kyKKhai)) {
+    errors.push(`Định dạng kỳ kê khai (${kyKKhai}) không hợp lệ (cần MM/YYYY, Qx/YYYY hoặc YYYY).`);
+  }
+  if (!loaiTKhai || !['C', 'B'].includes(loaiTKhai)) {
+    errors.push('Thiếu hoặc sai loại tờ khai loaiTKhai (C: chính thức, B: bổ sung).');
+  }
+  if (loaiTKhai === 'B' && (!soLan || soLan < 1)) {
+    errors.push('Tờ khai bổ sung (loaiTKhai=B) bắt buộc có soLan >= 1.');
+  }
+
+  const indicators = {};
+  if (formCode === '01_GTGT') {
+    for (const tag of ['ct21', 'ct22', 'ct23', 'ct24', 'ct25', 'ct26', 'ct27', 'ct28', 'ct29', 'ct30', 'ct31', 'ct32', 'ct32a', 'ct33', 'ct34', 'ct35', 'ct36', 'ct37', 'ct38', 'ct40a', 'ct40', 'ct41', 'ct42', 'ct43']) {
+      indicators[tag] = readXmlTagNumber(text, tag);
+      if (indicators[tag] === null) errors.push(`Thiếu chỉ tiêu bắt buộc <${tag}> trên tờ khai 01/GTGT.`);
+    }
+    if (errors.length === 0) {
+      if (indicators.ct27 !== indicators.ct29 + indicators.ct30 + indicators.ct32 + indicators.ct32a) {
+        errors.push('Sai công thức 01/GTGT: ct27 phải bằng ct29 + ct30 + ct32 + ct32a.');
+      }
+      if (indicators.ct28 !== indicators.ct31 + indicators.ct33) {
+        errors.push('Sai công thức 01/GTGT: ct28 phải bằng ct31 + ct33.');
+      }
+      if (indicators.ct36 !== indicators.ct35 - indicators.ct25) {
+        errors.push('Sai công thức 01/GTGT: ct36 phải bằng ct35 - ct25.');
+      }
+      const expectedNet = indicators.ct36 - indicators.ct22 + indicators.ct37 - indicators.ct38;
+      if (indicators.ct40 !== Math.max(0, expectedNet)) {
+        errors.push('Sai công thức 01/GTGT: ct40 phải bằng max(0, ct36 - ct22 + ct37 - ct38).');
+      }
+      if (indicators.ct41 !== (expectedNet < 0 ? Math.abs(expectedNet) : 0)) {
+        errors.push('Sai công thức 01/GTGT: ct41 không khớp phần thuế chưa khấu trừ hết.');
+      }
+      if (indicators.ct43 !== Math.max(0, indicators.ct41 - indicators.ct42)) {
+        errors.push('Sai công thức 01/GTGT: ct43 phải bằng max(0, ct41 - ct42).');
+      }
+      if (indicators.ct25 > indicators.ct24 && indicators.ct24 > 0) {
+        errors.push('Sai ràng buộc 01/GTGT: ct25 (thuế được khấu trừ) không được lớn hơn ct24 (tổng thuế đầu vào).');
+      }
+    }
+  } else if (formCode === '05_KK_TNCN') {
+    for (const tag of ['ct21', 'ct22', 'ct26', 'ct27', 'ct28', 'ct32', 'ct33', 'ct34']) {
+      indicators[tag] = readXmlTagNumber(text, tag);
+      if (indicators[tag] === null) errors.push(`Thiếu chỉ tiêu bắt buộc <${tag}> trên tờ khai 05/KK-TNCN.`);
+    }
+    if (errors.length === 0) {
+      if (indicators.ct26 !== indicators.ct27 + indicators.ct28) {
+        errors.push('Sai công thức 05/KK-TNCN: ct26 phải bằng ct27 + ct28.');
+      }
+      if (indicators.ct32 !== indicators.ct33 + indicators.ct34) {
+        errors.push('Sai công thức 05/KK-TNCN: ct32 phải bằng ct33 + ct34.');
+      }
+    }
+  } else if (formCode === '01_NTNN') {
+    indicators.vat = readXmlTagNumber(text, 'TongThueGTGTNhaThau');
+    indicators.cit = readXmlTagNumber(text, 'TongThueTNDNNhaThau');
+    indicators.total = readXmlTagNumber(text, 'TongThuePhaiNop');
+    if (indicators.vat === null || indicators.cit === null || indicators.total === null) {
+      errors.push('Thiếu chỉ tiêu tổng hợp thuế nhà thầu trên mẫu 01/NTNN.');
+    } else if (indicators.total !== indicators.vat + indicators.cit) {
+      errors.push('Sai công thức 01/NTNN: TongThuePhaiNop phải bằng TongThueGTGTNhaThau + TongThueTNDNNhaThau.');
+    }
+  } else if (formCode === '01_CNKD_TMDT') {
+    indicators.vat = readXmlTagNumber(text, 'TongThueGTGTNopThay');
+    indicators.pit = readXmlTagNumber(text, 'TongThueTNCNNopThay');
+    indicators.total = readXmlTagNumber(text, 'TongThueNopThay');
+    if (indicators.vat === null || indicators.pit === null || indicators.total === null) {
+      errors.push('Thiếu chỉ tiêu tổng hợp thuế sàn TMĐT trên mẫu 01/CNKD-TMĐT.');
+    } else if (indicators.total !== indicators.vat + indicators.pit) {
+      errors.push('Sai công thức 01/CNKD-TMĐT: TongThueNopThay phải bằng TongThueGTGTNopThay + TongThueTNCNNopThay.');
+    }
+  }
+
+  warnings.push('Tệp XML chưa được kiểm định nhập trực tiếp trên ứng dụng HTKK Windows chính thức của Tổng cục Thuế (pending_windows_validation); kế toán bắt buộc phải đối chiếu và kiểm tra lại trước khi ký nộp.');
+
+  return {
+    valid: errors.length === 0,
+    formCode,
+    errors,
+    warnings,
+    indicators,
+    windowsHtkkValidationStatus: 'pending_windows_validation',
+  };
 }
