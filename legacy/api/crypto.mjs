@@ -92,33 +92,63 @@ export function encryptField(plainText, domain = 'employee', version = DEFAULT_K
 }
 
 /**
+ * Standard AES-256-GCM Decryption with Authentication Tag verification (fail-closed for secrets).
+ */
+export function decryptSecretStrict(encryptedString, domain = 'employee') {
+  if (encryptedString === null || encryptedString === undefined || encryptedString === '') return '';
+  const str = String(encryptedString);
+  if (!isEncrypted(str)) {
+    if (/^(enc:|ENC:)/i.test(str) || str.trim().startsWith('{')) {
+      throw new Error('Dữ liệu mã hóa không đúng định dạng phong bì bảo mật.');
+    }
+    return str;
+  }
+
+  const rawJson = str.startsWith('ENC:') ? str.slice(4) : str;
+  const envelope = JSON.parse(rawJson);
+
+  if (!envelope || envelope.alg !== 'A256GCM' || !envelope.iv || !envelope.ciphertext || !envelope.tag) {
+    throw new Error('Phong bì mã hóa AES-256-GCM không hợp lệ.');
+  }
+
+  const keyDomain = envelope.kid ? String(envelope.kid).split('-')[0] : domain;
+  const keyVersion = envelope.kid ? String(envelope.kid).split('-')[1] || 'v1' : 'v1';
+  const key = DOMAIN_SUBKEYS[keyDomain] || deriveSubkey(keyDomain, keyVersion);
+
+  const iv = Buffer.from(envelope.iv, 'base64url');
+  const ciphertext = Buffer.from(envelope.ciphertext, 'base64url');
+  const tag = Buffer.from(envelope.tag, 'base64url');
+
+  const decipher = createDecipheriv('aes-256-gcm', key, iv);
+  decipher.setAuthTag(tag);
+  const decrypted = Buffer.concat([decipher.update(ciphertext), decipher.final()]);
+  return decrypted.toString('utf8');
+}
+
+/**
+ * Safely inspect & decrypt a secret field without throwing on corrupt ciphertexts.
+ */
+export function tryDecryptSecret(encryptedString, domain = 'finance') {
+  if (encryptedString === null || encryptedString === undefined || encryptedString === '') {
+    return { value: '', error: false };
+  }
+  try {
+    return { value: decryptSecretStrict(encryptedString, domain), error: false };
+  } catch {
+    return { value: '', error: true };
+  }
+}
+
+/**
  * Standard AES-256-GCM Decryption with Authentication Tag verification.
  */
 export function decryptField(encryptedString, domain = 'employee') {
   if (!isEncrypted(encryptedString)) return encryptedString;
 
   try {
-    const rawJson = encryptedString.startsWith('ENC:') ? encryptedString.slice(4) : encryptedString;
-    const envelope = JSON.parse(rawJson);
-
-    if (envelope.alg !== 'A256GCM' || !envelope.iv || !envelope.ciphertext || !envelope.tag) {
-      return encryptedString;
-    }
-
-    const keyDomain = envelope.kid ? envelope.kid.split('-')[0] : domain;
-    const keyVersion = envelope.kid ? envelope.kid.split('-')[1] || 'v1' : 'v1';
-    const key = DOMAIN_SUBKEYS[keyDomain] || deriveSubkey(keyDomain, keyVersion);
-
-    const iv = Buffer.from(envelope.iv, 'base64url');
-    const ciphertext = Buffer.from(envelope.ciphertext, 'base64url');
-    const tag = Buffer.from(envelope.tag, 'base64url');
-
-    const decipher = createDecipheriv('aes-256-gcm', key, iv);
-    decipher.setAuthTag(tag);
-    const decrypted = Buffer.concat([decipher.update(ciphertext), decipher.final()]);
-    return decrypted.toString('utf8');
-  } catch (error) {
-    // If decryption fails (e.g. data corrupt or tag mismatch), return fallback safely
+    return decryptSecretStrict(encryptedString, domain);
+  } catch {
+    // Non-secret legacy display fields fall back when explicitly calling decryptField; use decryptSecretStrict for credentials/secrets.
     return encryptedString;
   }
 }
@@ -128,7 +158,7 @@ export function decryptField(encryptedString, domain = 'employee') {
  */
 export function isEncrypted(value) {
   if (typeof value !== 'string') return false;
-  return value.startsWith('ENC:{"v":1,"kid":') || (value.startsWith('{"v":1,"kid":') && value.includes('"alg":"A256GCM"'));
+  return /^ENC:\s*\{/i.test(value) || value.startsWith('enc:v1:') || (value.startsWith('{"v":1,"kid":') && value.includes('"alg":"A256GCM"'));
 }
 
 /**
@@ -147,6 +177,8 @@ export default {
   deriveSubkey,
   encryptField,
   decryptField,
+  decryptSecretStrict,
+  tryDecryptSecret,
   isEncrypted,
   computeBlindIndex,
 };

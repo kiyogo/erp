@@ -204,7 +204,26 @@ test('vai trò chỉ có quyền thêm không làm được các thao tác đổ
   const statusRoutes = ['/crm/loyalty/entries/x/fulfill', '/assets/licenses/x/renew', '/assets/licenses/x/allocate', '/finance/inventory/transactions/x/shipment-status'];
   for (const route of statusRoutes) assert.equal((await call(adder.session.headers, route, 'POST', {})).status, 403, `${route} cần quyền sửa`);
 
+  // Các route ghi sổ kế toán không được phép với vai trò chỉ có quyền create.
+  const glPostRoutes = ['/finance/general-ledger/entries', '/finance/payroll/ledger-post', '/finance/payroll/adjustment-post', '/finance/documents/x/ledger-entry'];
+  for (const route of glPostRoutes) assert.equal((await call(adder.session.headers, route, 'POST', {})).status, 403, `${route} không được ghi sổ chỉ với create`);
+
   // Được cấp quyền sửa thì yêu cầu tới được bộ xử lý (không có bản ghi nên báo lỗi dữ liệu hoặc 404), không còn bị chặn quyền.
   await asAdmin('/collections/admin_roles/CHI_THEM', 'PATCH', { patch: { permissions: { crm: { create: true, edit: true }, assets: { create: true, edit: true }, finance: { create: true, edit: true } } } });
   for (const route of statusRoutes) assert.notEqual((await call(adder.session.headers, route, 'POST', {})).status, 403, `${route} mở khi có quyền sửa`);
+
+  // Quyền chi tiết tài chính: role chỉ có approve=false, reopenPeriod=false bị chặn đúng nghiệp vụ.
+  await asAdmin('/collections/admin_roles', 'POST', {
+    record: {
+      roleCode: 'KT_CHUNG_TU',
+      name: 'Kế toán chứng từ',
+      permissions: {
+        finance: { read: true, create: true, edit: true, approve: false, pay: true, post: true, reverse: false, closePeriod: false, reopenPeriod: false },
+      },
+    },
+  }, 201);
+  const clerk = await createStaff('ktct@example.test', 'RL-KTCT', 'KT_CHUNG_TU');
+  assert.equal((await call(clerk.session.headers, '/finance/cash-transactions/x/approve', 'POST', {})).status, 403);
+  assert.equal((await call(clerk.session.headers, '/finance/general-ledger/close', 'POST', {})).status, 403);
+  assert.notEqual((await call(clerk.session.headers, '/finance/general-ledger/entries', 'POST', {})).status, 403);
 });

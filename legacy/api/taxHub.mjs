@@ -1,7 +1,7 @@
 // Trung tam Thue, Doi soat Ngan hang (SePay, Pay2S), Hoa don dien tu va Chuan API Mo Kiyo Tax Hub v1.
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import db from './db.mjs';
-import { encryptField, decryptField } from './crypto.mjs';
+import { encryptField, decryptField, decryptSecretStrict, tryDecryptSecret } from './crypto.mjs';
 import { getFiscalQuarterDates } from '../shared/finance-periods.mjs';
 import {
   defaultTaxPolicy,
@@ -152,21 +152,32 @@ async function savePolicy(nextInput, actorName = 'admin', note = '') {
   return saved;
 }
 
-async function getSePayConfigInternal() {
+async function getSePayConfigInternal({ strict = false } = {}) {
   const stored = safeJsonParse(await getSetting(SETTING_SEPAY), {});
+  const bankToken = tryDecryptSecret(stored.bankApiTokenEnc || '', 'finance');
+  const webhookSec = tryDecryptSecret(stored.webhookSecretEnc || '', 'finance');
+  const einvSec = tryDecryptSecret(stored.einvoiceClientSecretEnc || '', 'finance');
+  if (strict && (bankToken.error || webhookSec.error || einvSec.error)) {
+    const err = new Error('Không thể giải mã bí mật tích hợp SePay; vui lòng kiểm tra khóa chủ KIYOVN_MASTER_KEY hoặc cấu hình lại.');
+    err.status = 500;
+    throw err;
+  }
   return {
     enabled: Boolean(stored.enabled),
     bankBaseUrl: stored.bankBaseUrl || 'https://userapi.sepay.vn/v2',
     bankAccountId: stored.bankAccountId || '',
     bankAccountNumber: stored.bankAccountNumber || '',
-    bankApiToken: decryptField(stored.bankApiTokenEnc || '', 'finance') || '',
+    bankApiToken: bankToken.value,
+    bankApiTokenDecryptError: bankToken.error,
     webhookAuthMode: stored.webhookAuthMode || 'auto',
-    webhookSecret: decryptField(stored.webhookSecretEnc || '', 'finance') || '',
+    webhookSecret: webhookSec.value,
+    webhookSecretDecryptError: webhookSec.error,
     einvoiceEnabled: Boolean(stored.einvoiceEnabled),
     einvoiceEnvironment: stored.einvoiceEnvironment === 'production' ? 'production' : 'sandbox',
     einvoiceBaseUrl: stored.einvoiceBaseUrl || '',
     einvoiceClientId: stored.einvoiceClientId || '',
-    einvoiceClientSecret: decryptField(stored.einvoiceClientSecretEnc || '', 'finance') || '',
+    einvoiceClientSecret: einvSec.value,
+    einvoiceClientSecretDecryptError: einvSec.error,
     einvoiceProviderAccountId: stored.einvoiceProviderAccountId || '',
     einvoiceTemplateCode: stored.einvoiceTemplateCode || '1',
     einvoiceSeries: stored.einvoiceSeries || 'C26M',
@@ -181,16 +192,19 @@ function sanitizeSePayConfig(cfg) {
     bankBaseUrl: cfg.bankBaseUrl,
     bankAccountId: cfg.bankAccountId,
     bankAccountNumber: cfg.bankAccountNumber,
-    bankApiTokenConfigured: Boolean(cfg.bankApiToken),
+    bankApiTokenConfigured: Boolean(cfg.bankApiToken) && !cfg.bankApiTokenDecryptError,
+    bankApiTokenDecryptError: Boolean(cfg.bankApiTokenDecryptError),
     bankApiTokenPreview: maskSecret(cfg.bankApiToken),
     webhookAuthMode: cfg.webhookAuthMode,
-    webhookSecretConfigured: Boolean(cfg.webhookSecret),
+    webhookSecretConfigured: Boolean(cfg.webhookSecret) && !cfg.webhookSecretDecryptError,
+    webhookSecretDecryptError: Boolean(cfg.webhookSecretDecryptError),
     webhookSecretPreview: maskSecret(cfg.webhookSecret),
     einvoiceEnabled: cfg.einvoiceEnabled,
     einvoiceEnvironment: cfg.einvoiceEnvironment,
     einvoiceBaseUrl: cfg.einvoiceBaseUrl,
     einvoiceClientId: cfg.einvoiceClientId,
-    einvoiceClientSecretConfigured: Boolean(cfg.einvoiceClientSecret),
+    einvoiceClientSecretConfigured: Boolean(cfg.einvoiceClientSecret) && !cfg.einvoiceClientSecretDecryptError,
+    einvoiceClientSecretDecryptError: Boolean(cfg.einvoiceClientSecretDecryptError),
     einvoiceClientSecretPreview: maskSecret(cfg.einvoiceClientSecret),
     einvoiceProviderAccountId: cfg.einvoiceProviderAccountId,
     einvoiceTemplateCode: cfg.einvoiceTemplateCode,
@@ -202,6 +216,13 @@ function sanitizeSePayConfig(cfg) {
 
 async function saveSePayConfig(patch) {
   const current = await getSePayConfigInternal();
+  if ((patch.bankApiToken === undefined && current.bankApiTokenDecryptError)
+    || (patch.webhookSecret === undefined && current.webhookSecretDecryptError)
+    || (patch.einvoiceClientSecret === undefined && current.einvoiceClientSecretDecryptError)) {
+    const err = new Error('Có khóa bí mật SePay không giải mã được. Vui lòng nhập lại khóa mới hoặc khôi phục KIYOVN_MASTER_KEY trước khi lưu.');
+    err.status = 409;
+    throw err;
+  }
   const next = {
     enabled: patch.enabled !== undefined ? Boolean(patch.enabled) : current.enabled,
     bankBaseUrl: patch.bankBaseUrl !== undefined ? String(patch.bankBaseUrl || '').trim() || 'https://userapi.sepay.vn/v2' : current.bankBaseUrl,
@@ -233,16 +254,25 @@ async function saveSePayConfig(patch) {
   return await getSePayConfigInternal();
 }
 
-async function getPay2SConfigInternal() {
+async function getPay2SConfigInternal({ strict = false } = {}) {
   const stored = safeJsonParse(await getSetting(SETTING_PAY2S), {});
+  const secretKey = tryDecryptSecret(stored.secretKeyEnc || '', 'finance');
+  const webhookSecret = tryDecryptSecret(stored.webhookSecretEnc || '', 'finance');
+  if (strict && (secretKey.error || webhookSecret.error)) {
+    const err = new Error('Không thể giải mã bí mật tích hợp Pay2S; vui lòng kiểm tra khóa chủ KIYOVN_MASTER_KEY hoặc cấu hình lại.');
+    err.status = 500;
+    throw err;
+  }
   return {
     enabled: Boolean(stored.enabled),
     baseUrl: stored.baseUrl || 'https://api.pay2s.vn',
     bankAccounts: stored.bankAccounts || '',
-    secretKey: decryptField(stored.secretKeyEnc || '', 'finance') || '',
+    secretKey: secretKey.value,
+    secretKeyDecryptError: secretKey.error,
     tokenIsBase64: Boolean(stored.tokenIsBase64),
     webhookAuthMode: stored.webhookAuthMode || 'auto',
-    webhookSecret: decryptField(stored.webhookSecretEnc || '', 'finance') || '',
+    webhookSecret: webhookSecret.value,
+    webhookSecretDecryptError: webhookSecret.error,
     lastBankSyncAt: stored.lastBankSyncAt || '',
     lastWebhookAt: stored.lastWebhookAt || '',
   };
@@ -253,11 +283,13 @@ function sanitizePay2SConfig(cfg) {
     enabled: cfg.enabled,
     baseUrl: cfg.baseUrl,
     bankAccounts: cfg.bankAccounts,
-    secretKeyConfigured: Boolean(cfg.secretKey),
+    secretKeyConfigured: Boolean(cfg.secretKey) && !cfg.secretKeyDecryptError,
+    secretKeyDecryptError: Boolean(cfg.secretKeyDecryptError),
     secretKeyPreview: maskSecret(cfg.secretKey),
     tokenIsBase64: cfg.tokenIsBase64,
     webhookAuthMode: cfg.webhookAuthMode,
-    webhookSecretConfigured: Boolean(cfg.webhookSecret),
+    webhookSecretConfigured: Boolean(cfg.webhookSecret) && !cfg.webhookSecretDecryptError,
+    webhookSecretDecryptError: Boolean(cfg.webhookSecretDecryptError),
     webhookSecretPreview: maskSecret(cfg.webhookSecret),
     lastBankSyncAt: cfg.lastBankSyncAt,
     lastWebhookAt: cfg.lastWebhookAt,
@@ -266,6 +298,12 @@ function sanitizePay2SConfig(cfg) {
 
 async function savePay2SConfig(patch) {
   const current = await getPay2SConfigInternal();
+  if ((patch.secretKey === undefined && current.secretKeyDecryptError)
+    || (patch.webhookSecret === undefined && current.webhookSecretDecryptError)) {
+    const err = new Error('Có khóa bí mật Pay2S không giải mã được. Vui lòng nhập lại khóa mới hoặc khôi phục KIYOVN_MASTER_KEY trước khi lưu.');
+    err.status = 409;
+    throw err;
+  }
   const next = {
     enabled: patch.enabled !== undefined ? Boolean(patch.enabled) : current.enabled,
     baseUrl: patch.baseUrl !== undefined ? String(patch.baseUrl || '').trim() || 'https://api.pay2s.vn' : current.baseUrl,
@@ -867,11 +905,25 @@ async function syncDraftEInvoiceSafely(eventRow, treatment, policy, sepayCfg, { 
   return { action: 'none', invoiceId: null };
 }
 
+function resolveScopedAppCode(authCtx, requestedApp = '') {
+  const reqApp = String(requestedApp || '').trim();
+  if (authCtx?.kind === 'app') {
+    const own = String(authCtx.appCode || '').trim();
+    if (reqApp && reqApp.toLowerCase() !== own.toLowerCase()) {
+      const err = new Error('API Key chỉ được phép truy cập dữ liệu của ứng dụng sở hữu.');
+      err.status = 403;
+      throw err;
+    }
+    return authCtx.scopes?.includes('tax:read:all') ? reqApp : own;
+  }
+  return reqApp;
+}
+
 async function notifyOwningApp(appCode, eventName, payload) {
   if (!appCode) return;
   const app = await db.prepare('SELECT * FROM tax_hub_apps WHERE LOWER(app_code) = LOWER(?) AND is_active = 1').get(appCode);
   if (!app || !app.webhook_url) return;
-  const secret = decryptField(app.webhook_secret_enc || '', 'finance') || '';
+  const secret = app.webhook_secret_enc ? decryptSecretStrict(app.webhook_secret_enc, 'finance') : '';
   await dispatchOutboundWebhook({ url: app.webhook_url, secret, eventName, payload });
 }
 
@@ -1206,6 +1258,10 @@ export async function computeSummaryReport({ from = '', to = '', appCode = '' },
   const bankParams = [];
   if (from) { bankWhere.push('SUBSTR(transaction_date, 1, 10) >= ?'); bankParams.push(from); }
   if (to) { bankWhere.push('SUBSTR(transaction_date, 1, 10) <= ?'); bankParams.push(to); }
+  if (appCode) {
+    bankWhere.push('(LOWER(probable_app) = LOWER(?) OR matched_event_id IN (SELECT id FROM tax_hub_events WHERE LOWER(app_code) = LOWER(?)))');
+    bankParams.push(appCode, appCode);
+  }
   const bankWhereSql = bankWhere.length ? `WHERE ${bankWhere.join(' AND ')}` : '';
   const bankRows = await db.prepare(`SELECT * FROM tax_hub_bank_transactions ${bankWhereSql}`).all(...bankParams);
 
@@ -1596,14 +1652,20 @@ export async function computeSummaryReport({ from = '', to = '', appCode = '' },
   };
 }
 
-export async function computeIntermediaryReceivables(policy) {
+export async function computeIntermediaryReceivables(policy, { appCode = '' } = {}) {
   const intermediaryChannels = (policy.paymentChannels || []).filter((c) => c.channelType === 'intermediary');
   const channelCodes = new Set(intermediaryChannels.map((c) => String(c.code || '').toLowerCase()));
   if (!channelCodes.size) channelCodes.add('thesieure');
 
-  const events = await db.prepare('SELECT * FROM tax_hub_events ORDER BY occurred_at DESC').all();
-  const bankSettlements = await db.prepare("SELECT * FROM tax_hub_bank_transactions WHERE transfer_type = 'in' AND reconcile_status = 'intermediary_settlement' ORDER BY transaction_date DESC").all();
-  const stmtRows = await db.prepare('SELECT * FROM tax_hub_intermediary_statements').all();
+  const events = appCode
+    ? await db.prepare('SELECT * FROM tax_hub_events WHERE LOWER(app_code) = LOWER(?) ORDER BY occurred_at DESC').all(appCode)
+    : await db.prepare('SELECT * FROM tax_hub_events ORDER BY occurred_at DESC').all();
+  const bankSettlements = appCode
+    ? await db.prepare("SELECT * FROM tax_hub_bank_transactions WHERE transfer_type = 'in' AND reconcile_status = 'intermediary_settlement' AND LOWER(probable_app) = LOWER(?) ORDER BY transaction_date DESC").all(appCode)
+    : await db.prepare("SELECT * FROM tax_hub_bank_transactions WHERE transfer_type = 'in' AND reconcile_status = 'intermediary_settlement' ORDER BY transaction_date DESC").all();
+  const stmtRows = appCode
+    ? await db.prepare('SELECT s.* FROM tax_hub_intermediary_statements s LEFT JOIN tax_hub_events e ON e.id = s.matched_event_id WHERE LOWER(e.app_code) = LOWER(?)').all(appCode)
+    : await db.prepare('SELECT * FROM tax_hub_intermediary_statements').all();
   const allocationRows = await db.prepare('SELECT * FROM tax_hub_intermediary_settlement_allocations ORDER BY created_at ASC').all();
 
   const allocatedByEvent = new Map();
@@ -2620,7 +2682,7 @@ export async function handleTaxHubRequest({
   // 2. Public SePay Bank Webhook
   if (method === 'POST' && resource === '/integrations/sepay/webhook') {
     const rawBody = await readRawBody(request, 2 * 1024 * 1024);
-    const cfg = await getSePayConfigInternal();
+    const cfg = await getSePayConfigInternal({ strict: true });
     const verification = verifySePayWebhook({
       headers: request.headers,
       rawBody,
@@ -2642,7 +2704,7 @@ export async function handleTaxHubRequest({
   // 3. Public Pay2S Bank Webhook
   if (method === 'POST' && resource === '/integrations/pay2s/webhook') {
     const rawBody = await readRawBody(request, 2 * 1024 * 1024);
-    const cfg = await getPay2SConfigInternal();
+    const cfg = await getPay2SConfigInternal({ strict: true });
     const verification = verifyPay2SWebhook({
       headers: request.headers,
       rawBody,
@@ -2746,13 +2808,10 @@ export async function handleTaxHubRequest({
     const authCtx = await authenticateOpenApi(request, ['tax:read', 'commerce:write'], requireAdmin);
     const where = [];
     const params = [];
-    const requestedApp = url.searchParams.get('appCode') || '';
-    if (authCtx.kind === 'app' && !authCtx.scopes.includes('tax:read')) {
+    const scopedApp = resolveScopedAppCode(authCtx, url.searchParams.get('appCode') || '');
+    if (scopedApp) {
       where.push('LOWER(app_code) = LOWER(?)');
-      params.push(authCtx.appCode);
-    } else if (requestedApp) {
-      where.push('LOWER(app_code) = LOWER(?)');
-      params.push(requestedApp);
+      params.push(scopedApp);
     }
     if (url.searchParams.get('paymentChannel')) {
       where.push('LOWER(payment_channel) = LOWER(?)');
@@ -2852,23 +2911,29 @@ export async function handleTaxHubRequest({
   // 11. Open API: Reports & Reconciliation
   if (method === 'GET' && resource === '/tax-hub/reports/summary') {
     const authCtx = await authenticateOpenApi(request, ['tax:read'], requireAdmin);
+    const scopedApp = resolveScopedAppCode(authCtx, url.searchParams.get('appCode') || '');
     const report = await computeSummaryReport({
       from: url.searchParams.get('from') || '',
       to: url.searchParams.get('to') || '',
-      appCode: authCtx.kind === 'app' && url.searchParams.get('appCode') ? url.searchParams.get('appCode') : (url.searchParams.get('appCode') || ''),
+      appCode: scopedApp,
     }, policy);
     sendJson(response, 200, report);
     return true;
   }
 
   if (method === 'GET' && resource === '/tax-hub/reports/vat') {
-    await authenticateOpenApi(request, ['tax:read'], requireAdmin);
+    const authCtx = await authenticateOpenApi(request, ['tax:read'], requireAdmin);
+    const scopedApp = resolveScopedAppCode(authCtx, url.searchParams.get('appCode') || '');
     const from = url.searchParams.get('from') || '';
     const to = url.searchParams.get('to') || '';
-    const summary = await computeSummaryReport({ from, to }, policy);
-    const alerts = await db.prepare(
-      "SELECT * FROM tax_hub_bank_transactions WHERE transfer_type = 'out' AND flags_json <> '[]' ORDER BY transaction_date DESC LIMIT 100"
-    ).all();
+    const summary = await computeSummaryReport({ from, to, appCode: scopedApp }, policy);
+    const alerts = scopedApp
+      ? await db.prepare(
+        "SELECT * FROM tax_hub_bank_transactions WHERE transfer_type = 'out' AND flags_json <> '[]' AND (LOWER(probable_app) = LOWER(?) OR matched_event_id IN (SELECT id FROM tax_hub_events WHERE LOWER(app_code) = LOWER(?))) ORDER BY transaction_date DESC LIMIT 100"
+      ).all(scopedApp, scopedApp)
+      : await db.prepare(
+        "SELECT * FROM tax_hub_bank_transactions WHERE transfer_type = 'out' AND flags_json <> '[]' ORDER BY transaction_date DESC LIMIT 100"
+      ).all();
     sendJson(response, 200, {
       period: summary.period,
       nonCashThreshold: resolveNonCashThreshold(to || todayVietnamIso(), policy),
@@ -2891,18 +2956,21 @@ export async function handleTaxHubRequest({
   }
 
   if (method === 'GET' && resource === '/tax-hub/intermediary/receivables') {
-    await authenticateOpenApi(request, ['tax:read', 'bank:read'], requireAdmin);
-    const ledger = await computeIntermediaryReceivables(policy);
+    const authCtx = await authenticateOpenApi(request, ['tax:read', 'bank:read'], requireAdmin);
+    const scopedApp = resolveScopedAppCode(authCtx, url.searchParams.get('appCode') || '');
+    const ledger = await computeIntermediaryReceivables(policy, { appCode: scopedApp });
     sendJson(response, 200, ledger);
     return true;
   }
 
   if (method === 'GET' && resource === '/tax-hub/reports/marketplace-withholding') {
-    await authenticateOpenApi(request, ['tax:read'], requireAdmin);
+    const authCtx = await authenticateOpenApi(request, ['tax:read'], requireAdmin);
+    const scopedApp = resolveScopedAppCode(authCtx, url.searchParams.get('appCode') || '');
     const from = url.searchParams.get('from') || '';
     const to = url.searchParams.get('to') || '';
     const where = ["(marketplace_vat_withheld > 0 OR marketplace_pit_withheld > 0 OR event_type = 'marketplace.order_settled')"];
     const params = [];
+    if (scopedApp) { where.push('LOWER(app_code) = LOWER(?)'); params.push(scopedApp); }
     if (from) { where.push('SUBSTR(occurred_at, 1, 10) >= ?'); params.push(from); }
     if (to) { where.push('SUBSTR(occurred_at, 1, 10) <= ?'); params.push(to); }
     const rows = await db.prepare(`SELECT * FROM tax_hub_events WHERE ${where.join(' AND ')} ORDER BY occurred_at DESC`).all(...params);
@@ -2948,21 +3016,43 @@ export async function handleTaxHubRequest({
   }
 
   if (method === 'GET' && resource === '/tax-hub/reconciliation') {
-    await authenticateOpenApi(request, ['tax:read', 'bank:read'], requireAdmin);
-    const bankOnly = await db.prepare("SELECT * FROM tax_hub_bank_transactions WHERE transfer_type = 'in' AND matched_event_id IS NULL AND reconcile_status = 'unmatched' ORDER BY transaction_date DESC LIMIT 100").all();
-    const manualReview = await db.prepare("SELECT * FROM tax_hub_bank_transactions WHERE transfer_type = 'in' AND matched_event_id IS NULL AND reconcile_status = 'needs_manual_review' ORDER BY transaction_date DESC LIMIT 100").all();
-    const eventOnly = await db.prepare("SELECT * FROM tax_hub_events WHERE bank_tx_id IS NULL AND reconcile_status = 'unmatched' ORDER BY occurred_at DESC LIMIT 100").all();
-    const missingEinvoice = await db.prepare(`
-      SELECT e.* FROM tax_hub_events e
-      LEFT JOIN tax_hub_einvoices i ON i.id = e.einvoice_id
-      WHERE (e.subtotal_amount + e.vat_amount) > 0
-        AND e.business_nature IN ('service_prepayment', 'service_sale', 'admin_real_payment', 'marketplace_settlement')
-        AND e.invoice_timing IN ('on_payment', 'on_completion', 'on_settlement', 'on_delivery')
-        AND (i.id IS NULL OR i.status NOT IN ('issued', 'voided_draft'))
-      ORDER BY e.occurred_at DESC LIMIT 100
-    `).all();
-    const alerts = await db.prepare("SELECT * FROM tax_hub_bank_transactions WHERE transfer_type = 'out' AND flags_json <> '[]' ORDER BY transaction_date DESC LIMIT 100").all();
-    const matchedRow = await db.prepare("SELECT COUNT(*) AS c FROM tax_hub_bank_transactions WHERE matched_event_id IS NOT NULL").get();
+    const authCtx = await authenticateOpenApi(request, ['tax:read', 'bank:read'], requireAdmin);
+    const scopedApp = resolveScopedAppCode(authCtx, url.searchParams.get('appCode') || '');
+    const bankOnly = scopedApp
+      ? await db.prepare("SELECT * FROM tax_hub_bank_transactions WHERE transfer_type = 'in' AND matched_event_id IS NULL AND reconcile_status = 'unmatched' AND LOWER(probable_app) = LOWER(?) ORDER BY transaction_date DESC LIMIT 100").all(scopedApp)
+      : await db.prepare("SELECT * FROM tax_hub_bank_transactions WHERE transfer_type = 'in' AND matched_event_id IS NULL AND reconcile_status = 'unmatched' ORDER BY transaction_date DESC LIMIT 100").all();
+    const manualReview = scopedApp
+      ? await db.prepare("SELECT * FROM tax_hub_bank_transactions WHERE transfer_type = 'in' AND matched_event_id IS NULL AND reconcile_status = 'needs_manual_review' AND LOWER(probable_app) = LOWER(?) ORDER BY transaction_date DESC LIMIT 100").all(scopedApp)
+      : await db.prepare("SELECT * FROM tax_hub_bank_transactions WHERE transfer_type = 'in' AND matched_event_id IS NULL AND reconcile_status = 'needs_manual_review' ORDER BY transaction_date DESC LIMIT 100").all();
+    const eventOnly = scopedApp
+      ? await db.prepare("SELECT * FROM tax_hub_events WHERE bank_tx_id IS NULL AND reconcile_status = 'unmatched' AND LOWER(app_code) = LOWER(?) ORDER BY occurred_at DESC LIMIT 100").all(scopedApp)
+      : await db.prepare("SELECT * FROM tax_hub_events WHERE bank_tx_id IS NULL AND reconcile_status = 'unmatched' ORDER BY occurred_at DESC LIMIT 100").all();
+    const missingEinvoice = scopedApp
+      ? await db.prepare(`
+        SELECT e.* FROM tax_hub_events e
+        LEFT JOIN tax_hub_einvoices i ON i.id = e.einvoice_id
+        WHERE LOWER(e.app_code) = LOWER(?)
+          AND (e.subtotal_amount + e.vat_amount) > 0
+          AND e.business_nature IN ('service_prepayment', 'service_sale', 'admin_real_payment', 'marketplace_settlement')
+          AND e.invoice_timing IN ('on_payment', 'on_completion', 'on_settlement', 'on_delivery')
+          AND (i.id IS NULL OR i.status NOT IN ('issued', 'voided_draft'))
+        ORDER BY e.occurred_at DESC LIMIT 100
+      `).all(scopedApp)
+      : await db.prepare(`
+        SELECT e.* FROM tax_hub_events e
+        LEFT JOIN tax_hub_einvoices i ON i.id = e.einvoice_id
+        WHERE (e.subtotal_amount + e.vat_amount) > 0
+          AND e.business_nature IN ('service_prepayment', 'service_sale', 'admin_real_payment', 'marketplace_settlement')
+          AND e.invoice_timing IN ('on_payment', 'on_completion', 'on_settlement', 'on_delivery')
+          AND (i.id IS NULL OR i.status NOT IN ('issued', 'voided_draft'))
+        ORDER BY e.occurred_at DESC LIMIT 100
+      `).all();
+    const alerts = scopedApp
+      ? await db.prepare("SELECT * FROM tax_hub_bank_transactions WHERE transfer_type = 'out' AND flags_json <> '[]' AND (LOWER(probable_app) = LOWER(?) OR matched_event_id IN (SELECT id FROM tax_hub_events WHERE LOWER(app_code) = LOWER(?))) ORDER BY transaction_date DESC LIMIT 100").all(scopedApp, scopedApp)
+      : await db.prepare("SELECT * FROM tax_hub_bank_transactions WHERE transfer_type = 'out' AND flags_json <> '[]' ORDER BY transaction_date DESC LIMIT 100").all();
+    const matchedRow = scopedApp
+      ? await db.prepare('SELECT COUNT(*) AS c FROM tax_hub_bank_transactions WHERE matched_event_id IN (SELECT id FROM tax_hub_events WHERE LOWER(app_code) = LOWER(?))').get(scopedApp)
+      : await db.prepare('SELECT COUNT(*) AS c FROM tax_hub_bank_transactions WHERE matched_event_id IS NOT NULL').get();
     sendJson(response, 200, {
       matchedCount: Number(matchedRow?.c || 0),
       bankOnlyCount: bankOnly.length,
@@ -3126,7 +3216,7 @@ export async function handleTaxHubRequest({
 
   if (method === 'POST' && resource === '/integrations/sepay/sync-bank') {
     const body = parseJsonOrThrow(await readRawBody(request));
-    const cfg = await getSePayConfigInternal();
+    const cfg = await getSePayConfigInternal({ strict: true });
     const rows = await fetchSePayBankTransactions({
       apiToken: cfg.bankApiToken,
       baseUrl: cfg.bankBaseUrl,
@@ -3142,7 +3232,7 @@ export async function handleTaxHubRequest({
   }
 
   if (method === 'POST' && resource === '/integrations/sepay/test-einvoice') {
-    const cfg = await getSePayConfigInternal();
+    const cfg = await getSePayConfigInternal({ strict: true });
     const client = createSePayEInvoiceClient({
       environment: cfg.einvoiceEnvironment,
       clientId: cfg.einvoiceClientId,
@@ -3190,7 +3280,7 @@ export async function handleTaxHubRequest({
 
   if (method === 'POST' && resource === '/integrations/pay2s/sync-bank') {
     const body = parseJsonOrThrow(await readRawBody(request));
-    const cfg = await getPay2SConfigInternal();
+    const cfg = await getPay2SConfigInternal({ strict: true });
     const rows = await fetchPay2SBankTransactions({
       secretKey: cfg.secretKey,
       tokenIsBase64: cfg.tokenIsBase64,

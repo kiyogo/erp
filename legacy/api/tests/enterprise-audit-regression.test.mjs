@@ -9,7 +9,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { after, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { serializeCollectionRecord, serializeUserProfile } from '../serializers.mjs';
-import { encryptField } from '../crypto.mjs';
+import { encryptField, decryptSecretStrict, tryDecryptSecret } from '../crypto.mjs';
 import {
   defaultTaxPolicy,
   evaluateAccountingTreatment,
@@ -798,4 +798,85 @@ test('RBAC and IDOR protections block regular users from admin/ledger/einvoice A
     currentPassword: pw,
     password: 'short1',
   }, 422, authA.headers);
+});
+
+test('Stage 1A fail-closed secret decryption, user deletion protection, and cash SoD', async () => {
+  const secretEnc = encryptField('sepay-live-token-xyz', 'finance');
+  assert.equal(decryptSecretStrict(secretEnc, 'finance'), 'sepay-live-token-xyz');
+  assert.throws(() => decryptSecretStrict(`${secretEnc.slice(0, -6)}AAAAAA`, 'finance'));
+  assert.throws(() => decryptSecretStrict('ENC:{corrupt}', 'finance'));
+  assert.deepEqual(tryDecryptSecret('ENC:{corrupt}', 'finance'), { value: '', error: true });
+
+  // User owning business/accounting record cannot be deleted via API (409)
+  const ownerRes = await req('/users', 'POST', {
+    email: 'acct-owner-lock@example.test',
+    name: 'Kế toán khóa xóa',
+    password: 'Acct-Owner-26!Secure',
+    employeeCode: 'ACCT-LOCK-1',
+    role: 'ADMIN',
+  }, 201);
+  const ownerAuth = await login('acct-owner-lock@example.test', 'Acct-Owner-26!Secure');
+  await req('/collections/hr_training_courses', 'POST', {
+    record: { key: 'owned-course-1', courseCode: 'KC-1', courseName: 'Khóa giữ lịch sử' },
+  }, 201, ownerAuth.headers);
+  await req(`/users/${encodeURIComponent(ownerRes.user.id)}`, 'DELETE', undefined, 409);
+
+  // Delegated accountant role cannot self-approve their own pending cash voucher (409 SoD)
+  await req('/collections/admin_roles', 'POST', {
+    record: {
+      roleCode: 'KT_THANH_TOAN',
+      name: 'Kế toán thanh toán test SoD',
+      permissions: { finance: { read: true, create: true, edit: true, approve: true, pay: true } },
+    },
+  }, 201);
+  const sodUser = await req('/users', 'POST', {
+    email: 'kt-sod-test@example.test',
+    name: 'Kế toán SoD',
+    password: 'Kt-Sod-Test-26!Secure',
+    employeeCode: 'KT-SOD-1',
+    role: 'USER',
+    roleCode: 'KT_THANH_TOAN',
+  }, 201);
+  const sodAuth = await login('kt-sod-test@example.test', 'Kt-Sod-Test-26!Secure');
+  await req('/auth/security-pin', 'POST', { pin: '246810', confirmPin: '246810', currentPassword: 'Kt-Sod-Test-26!Secure' }, 200, sodAuth.headers);
+  const existingProfile = (await req('/system/company-profile')).profile;
+  await req('/system/company-profile', 'PUT', {
+    ...existingProfile,
+    companyName: 'Doanh nghiệp kiểm thử Stage 1A',
+    taxCode: '0012345672',
+    legalForm: 'llc_single',
+    companySize: 'small',
+    industry: 'Kiểm thử',
+    accountingRegime: 'TT133',
+    accountingEffectiveDate: '2026-01-01',
+    fiscalYearStartMonth: 1,
+    fiscalYearStartDay: 1,
+    vatMethod: 'deduction',
+  });
+  const bankAcc = (await req('/finance/bank-accounts', 'POST', {
+    bankName: 'Techcombank SoD',
+    accountNumber: '190088776655',
+    accountHolder: 'KIYOVN',
+    branch: 'HN',
+    legalEntity: 'KIYOVN',
+    currency: 'VND',
+    balance: 1_000_000,
+    status: 'Đang hoạt động',
+  }, 201)).account;
+  const pendingCash = (await req('/finance/cash-transactions', 'POST', {
+    type: 'Thu',
+    source: 'bank',
+    sourceAccountId: bankAcc.key,
+    account: bankAcc.accountNumber,
+    category: 'Thu thử SoD',
+    amount: 50_000,
+    date: '2026-12-08',
+    recipientOrPayer: 'Khách thử',
+    status: 'Chờ duyệt',
+  }, 201, sodAuth.headers)).transaction;
+  assert.ok(sodUser.user.id);
+  await req(`/finance/cash-transactions/${encodeURIComponent(pendingCash.key)}/approve`, 'POST', {}, 409, {
+    ...sodAuth.headers,
+    'X-Security-Pin': '246810',
+  });
 });

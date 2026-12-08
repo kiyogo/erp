@@ -1014,7 +1014,7 @@ export async function initDatabaseSchema() {
       id TEXT PRIMARY KEY,
       scope TEXT NOT NULL,
       record_key TEXT NOT NULL,
-      owner_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      owner_id TEXT NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
       payload_json TEXT NOT NULL,
       created_at TEXT NOT NULL,
       updated_at TEXT NOT NULL,
@@ -1030,7 +1030,7 @@ export async function initDatabaseSchema() {
       original_id TEXT NOT NULL,
       scope TEXT NOT NULL,
       record_key TEXT NOT NULL,
-      owner_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      owner_id TEXT NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
       payload_json TEXT NOT NULL,
       created_at TEXT NOT NULL,
       updated_at TEXT NOT NULL,
@@ -1317,6 +1317,48 @@ export async function initDatabaseSchema() {
   await exec('CREATE INDEX IF NOT EXISTS tax_hub_events_nature_idx ON tax_hub_events(business_nature, occurred_at DESC)');
   await exec('CREATE INDEX IF NOT EXISTS tax_hub_events_ledger_idx ON tax_hub_events(ledger_sync_status)');
   await exec('CREATE INDEX IF NOT EXISTS tax_hub_events_orig_event_idx ON tax_hub_events(original_event_id)');
+
+  // Bao ve du lieu ke toan va nghiep vu khoi bi xoa theo day chuyen khi xoa tai khoan nguoi dung.
+  if (isPg) {
+    for (const table of ['collection_records', 'trash_items']) {
+      const fk = await queryOne(`
+        SELECT tc.constraint_name, rc.delete_rule
+        FROM information_schema.table_constraints tc
+        JOIN information_schema.referential_constraints rc
+          ON rc.constraint_name = tc.constraint_name AND rc.constraint_schema = tc.constraint_schema
+        JOIN information_schema.key_column_usage kcu
+          ON kcu.constraint_name = tc.constraint_name AND kcu.table_schema = tc.table_schema
+        WHERE tc.table_schema = current_schema()
+          AND tc.table_name = $1
+          AND tc.constraint_type = 'FOREIGN KEY'
+          AND kcu.column_name = 'owner_id'
+        LIMIT 1
+      `, [table]);
+      if (fk && fk.delete_rule === 'CASCADE') {
+        await exec(`ALTER TABLE ${table} DROP CONSTRAINT "${fk.constraint_name}"`);
+        await exec(`ALTER TABLE ${table} ADD CONSTRAINT "${fk.constraint_name}" FOREIGN KEY (owner_id) REFERENCES users(id) ON DELETE RESTRICT`);
+      }
+    }
+  } else {
+    await exec(`
+      CREATE TRIGGER IF NOT EXISTS prevent_user_delete_with_collection_records
+      BEFORE DELETE ON users
+      FOR EACH ROW
+      WHEN EXISTS (SELECT 1 FROM collection_records WHERE owner_id = OLD.id AND scope <> 'admin_sessions')
+      BEGIN
+        SELECT RAISE(ABORT, 'Không thể xóa tài khoản đang sở hữu dữ liệu nghiệp vụ hoặc kế toán');
+      END;
+    `);
+    await exec(`
+      CREATE TRIGGER IF NOT EXISTS prevent_user_delete_with_trash_items
+      BEFORE DELETE ON users
+      FOR EACH ROW
+      WHEN EXISTS (SELECT 1 FROM trash_items WHERE owner_id = OLD.id)
+      BEGIN
+        SELECT RAISE(ABORT, 'Không thể xóa tài khoản đang sở hữu dữ liệu thùng rác');
+      END;
+    `);
+  }
 
 }
 

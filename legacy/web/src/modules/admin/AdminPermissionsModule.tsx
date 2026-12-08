@@ -5,20 +5,48 @@ import { KTable } from '../../components/KTable';
 import { Button, Checkbox, Select, Tag, message } from '../../custom-ui';
 import { adminRolesApi, AdminRoleRecord, AdminRolesOverview } from '../../api/endpoints';
 import { exportRecordToPdf } from '../../utils/fileExporter';
-import { ROLE_ACTIONS, RoleAction } from './delegatedAccess';
+import { FINANCE_GRANULAR_ACTIONS, ROLE_ACTIONS, AnyRoleAction, FinanceGranularAction, RoleAction } from './delegatedAccess';
 
-type Matrix = Record<string, Record<RoleAction, boolean>>;
+type Matrix = Record<string, Record<string, boolean>>;
 
-const EMPTY_OVERVIEW: AdminRolesOverview = { modules: [], actions: [], roles: [] };
+const EMPTY_OVERVIEW: AdminRolesOverview = { modules: [], actions: [], financeActions: [], roles: [] };
 const cardStyle: React.CSSProperties = { background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' };
 
-const matrixFromRole = (role: AdminRoleRecord | undefined, modules: AdminRolesOverview['modules']): Matrix =>
-  Object.fromEntries(modules.map(({ key }) => [key, Object.fromEntries(ROLE_ACTIONS.map(({ key: action }) => [action, Boolean(role?.permissions[key]?.[action])]))])) as Matrix;
+const financeActionEnabled = (role: AdminRoleRecord | undefined, key: FinanceGranularAction): boolean => {
+  const explicit = role?.permissions?.finance?.[key];
+  if (typeof explicit === 'boolean') return explicit;
+  if (key === 'reopenPeriod') return false;
+  return Boolean(role?.permissions?.finance?.edit);
+};
 
-/** Cùng quy tắc với máy chủ: thêm, sửa, xóa đều kéo theo quyền xem, và bỏ quyền xem thì bỏ luôn các quyền còn lại. */
-const toggleAction = (row: Record<RoleAction, boolean>, action: RoleAction, checked: boolean): Record<RoleAction, boolean> => {
-  if (action === 'read') return checked ? { ...row, read: true } : { read: false, create: false, edit: false, delete: false };
-  return { ...row, [action]: checked, read: checked ? true : row.read };
+const matrixFromRole = (role: AdminRoleRecord | undefined, modules: AdminRolesOverview['modules']): Matrix =>
+  Object.fromEntries(modules.map(({ key }) => {
+    const base = Object.fromEntries(ROLE_ACTIONS.map(({ key: action }) => [action, Boolean(role?.permissions[key]?.[action])]));
+    if (key === 'finance') {
+      for (const { key: fKey } of FINANCE_GRANULAR_ACTIONS) {
+        base[fKey] = financeActionEnabled(role, fKey);
+      }
+    }
+    return [key, base];
+  })) as Matrix;
+
+/** Cùng quy tắc với máy chủ: thêm, sửa, xóa và nghiệp vụ kế toán kéo theo quyền xem; bỏ xem thì bỏ toàn bộ. */
+const toggleAction = (moduleKey: string, row: Record<string, boolean>, action: AnyRoleAction, checked: boolean): Record<string, boolean> => {
+  if (action === 'read') {
+    if (checked) return { ...row, read: true };
+    const cleared: Record<string, boolean> = { read: false, create: false, edit: false, delete: false };
+    if (moduleKey === 'finance') {
+      for (const { key } of FINANCE_GRANULAR_ACTIONS) cleared[key] = false;
+    }
+    return cleared;
+  }
+  const next: Record<string, boolean> = { ...row, [action]: checked, read: checked ? true : Boolean(row.read) };
+  if (moduleKey === 'finance' && action === 'edit') {
+    for (const { key } of FINANCE_GRANULAR_ACTIONS) {
+      if (key !== 'reopenPeriod' && typeof next[key] !== 'boolean') next[key] = checked;
+    }
+  }
+  return next;
 };
 
 export const AdminPermissionsModule: React.FC = () => {
@@ -58,18 +86,28 @@ export const AdminPermissionsModule: React.FC = () => {
     setDirty(false);
   }, [role, overview.modules]);
 
-  const change = (moduleKey: string, action: RoleAction, checked: boolean) => {
-    setMatrix((current) => ({ ...current, [moduleKey]: toggleAction(current[moduleKey], action, checked) }));
+  const change = (moduleKey: string, action: AnyRoleAction, checked: boolean) => {
+    setMatrix((current) => ({ ...current, [moduleKey]: toggleAction(moduleKey, current[moduleKey] || {}, action, checked) }));
     setDirty(true);
   };
 
   const setWholeRow = (moduleKey: string, checked: boolean) => {
-    setMatrix((current) => ({ ...current, [moduleKey]: Object.fromEntries(ROLE_ACTIONS.map(({ key }) => [key, checked])) as Record<RoleAction, boolean> }));
+    const nextRow = Object.fromEntries(ROLE_ACTIONS.map(({ key }) => [key, checked])) as Record<string, boolean>;
+    if (moduleKey === 'finance') {
+      for (const { key } of FINANCE_GRANULAR_ACTIONS) nextRow[key] = checked;
+    }
+    setMatrix((current) => ({ ...current, [moduleKey]: nextRow }));
     setDirty(true);
   };
 
-  const applyAll = (grant: (action: RoleAction) => boolean) => {
-    setMatrix(Object.fromEntries(overview.modules.map(({ key }) => [key, Object.fromEntries(ROLE_ACTIONS.map(({ key: action }) => [action, grant(action)]))])) as Matrix);
+  const applyAll = (grant: (action: AnyRoleAction) => boolean) => {
+    setMatrix(Object.fromEntries(overview.modules.map(({ key }) => {
+      const nextRow = Object.fromEntries(ROLE_ACTIONS.map(({ key: action }) => [action, grant(action)])) as Record<string, boolean>;
+      if (key === 'finance') {
+        for (const { key: fKey } of FINANCE_GRANULAR_ACTIONS) nextRow[fKey] = grant(fKey);
+      }
+      return [key, nextRow];
+    })) as Matrix);
     setDirty(true);
   };
 
@@ -167,6 +205,20 @@ export const AdminPermissionsModule: React.FC = () => {
 
       <div className="transparent-table-card">
         <KTable dataSource={rows} columns={columns} rowKey="key" loading={loading} pagination={false} />
+      </div>
+      <div style={{ ...cardStyle, marginTop: 14 }}>
+        <div style={{ fontSize: 13.5, color: '#0F172A', marginBottom: 4 }}>Quyền chi tiết Tài chính Kế toán</div>
+        <div style={{ fontSize: 12, color: '#64748B', marginBottom: 12 }}>
+          Tách riêng quyền lập chứng từ, duyệt chứng từ, thanh toán, ghi sổ cái, đảo bút toán, khóa hoặc mở khóa kỳ kế toán, phát hành hóa đơn và kê khai thuế.
+        </div>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 10 }}>
+          {FINANCE_GRANULAR_ACTIONS.map(({ key, label }) => (
+            <label key={key} style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: editable ? 'pointer' : 'not-allowed', fontSize: 13, color: '#334155' }}>
+              <Checkbox checked={Boolean(matrix.finance?.[key])} disabled={!editable} onChange={(event: any) => change('finance', key, event.target.checked)} />
+              <span>{label}</span>
+            </label>
+          ))}
+        </div>
       </div>
       <div style={{ fontSize: 12, color: '#64748B', marginTop: 10, lineHeight: 1.6 }}>
         Quyền áp dụng ngay ở máy chủ khi lưu. Menu của tài khoản đang đăng nhập cập nhật sau khi tải lại trang. Quản lý người dùng, vai trò, nhật ký kiểm toán, sao lưu và cấu hình hệ thống chỉ dành cho quản trị viên, không giao được cho vai trò nghiệp vụ.

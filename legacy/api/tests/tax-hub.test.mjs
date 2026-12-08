@@ -254,8 +254,22 @@ test('App Connectors, Scoped Open API, Idempotency, SePay & Pay2S Webhooks, Reco
   assert.equal(p2sWhJson.imported, 2);
   assert.equal(p2sWhJson.matched, 1);
 
-  // Reports & Reconciliation via kishop tax:read key
-  const summary = await req('/tax-hub/reports/summary?from=2026-12-01&to=2026-12-31', 'GET', undefined, 200, kshopHeaders);
+  // Cross-tenant IDOR protection: kishop cannot query kiyomc data via ?appCode= override
+  await req('/tax-hub/events?appCode=kiyomc', 'GET', undefined, 403, kshopHeaders);
+  await req('/tax-hub/reports/summary?appCode=kiyomc', 'GET', undefined, 403, kshopHeaders);
+  await req('/tax-hub/reports/vat?appCode=kiyomc', 'GET', undefined, 403, kshopHeaders);
+  await req('/tax-hub/reconciliation?appCode=kiyomc', 'GET', undefined, 403, kshopHeaders);
+  await req('/tax-hub/intermediary/receivables?appCode=kiyomc', 'GET', undefined, 403, kshopHeaders);
+  const kshopOnlyEvents = await req('/tax-hub/events', 'GET', undefined, 200, kshopHeaders);
+  assert.equal(kshopOnlyEvents.data.every((ev) => ev.appCode === 'kishop'), true);
+
+  // App-scoped Reports via kishop tax:read key (strictly scoped to kishop)
+  const kshopSummary = await req('/tax-hub/reports/summary?from=2026-12-01&to=2026-12-31', 'GET', undefined, 200, kshopHeaders);
+  assert.equal(kshopSummary.totals.eventCount, 1);
+  assert.equal(kshopSummary.totals.marketplaceTotalWithheld, 6_000);
+
+  // Company-wide Reports & Reconciliation via admin session
+  const summary = await req('/tax-hub/reports/summary?from=2026-12-01&to=2026-12-31', 'GET', undefined, 200, adminHeaders);
   assert.equal(summary.totals.eventCount, 3);
   assert.equal(summary.totals.bankMatchedCount, 2);
   assert.equal(summary.totals.fctAlertCount, 1);

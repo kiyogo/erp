@@ -9,7 +9,7 @@ import tls from 'node:tls';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import db, { initDatabaseSchema } from './db.mjs';
-import cryptoService, { encryptField, decryptField, isEncrypted, computeBlindIndex } from './crypto.mjs';
+import cryptoService, { encryptField, decryptField, decryptSecretStrict, isEncrypted, computeBlindIndex } from './crypto.mjs';
 import { decryptProfileDetails, encryptProfileDetails } from './profileCrypto.mjs';
 import logger from './logger.mjs';
 import { createBackupManager } from './backups.mjs';
@@ -7546,9 +7546,9 @@ async function seedDefaultContracts() {
       companySignStatus: 'Đã ký',
       companySignDate: '2024-01-01 08:30:00',
       companySignMethod: 'digital',
-      companyCertName: 'Trần Tuấn Anh - Tổng Giám Đốc Token USB CA-2026',
-      signerName: 'Trần Tuấn Anh',
-      signerPosition: 'Tổng Giám Đốc',
+      companyCertName: 'Chứng thư số mẫu doanh nghiệp',
+      signerName: 'Đại diện doanh nghiệp',
+      signerPosition: 'Giám Đốc',
       note: 'Hợp đồng lao động cán bộ quản lý cấp cao',
     },
     {
@@ -8494,6 +8494,17 @@ const DELEGABLE_MODULES = [
   { key: 'business', label: 'Cơ cấu tổ chức' },
 ];
 const DELEGABLE_ACTIONS = ['read', 'create', 'edit', 'delete'];
+const DELEGABLE_FINANCE_ACTIONS = [
+  { key: 'approve', label: 'Duyệt chứng từ' },
+  { key: 'pay', label: 'Thanh toán và chi trả' },
+  { key: 'post', label: 'Ghi sổ cái' },
+  { key: 'reverse', label: 'Bỏ ghi sổ và đảo bút toán' },
+  { key: 'closePeriod', label: 'Khóa sổ kỳ kế toán' },
+  { key: 'reopenPeriod', label: 'Mở khóa kỳ kế toán' },
+  { key: 'issueInvoice', label: 'Phát hành hóa đơn điện tử' },
+  { key: 'fileTax', label: 'Kê khai và nộp thuế' },
+];
+const ALL_FINANCE_ACTION_KEYS = [...DELEGABLE_ACTIONS, ...DELEGABLE_FINANCE_ACTIONS.map(item => item.key)];
 const DELEGATED_PATH_RULES = [
   ['finance', /^\/finance(\/|$)/],
   ['crm', /^\/(crm|marketing)(\/|$)/],
@@ -8530,11 +8541,24 @@ function requestResource(request) {
   return resource.length > 1 && resource.endsWith('/') ? resource.slice(0, -1) : resource;
 }
 
+function financeGranularActionFor(method, resource) {
+  if (method === 'GET' || method === 'HEAD') return null;
+  if (/^\/finance\/general-ledger\/reopen(\/|$)/.test(resource)) return 'reopenPeriod';
+  if (/^\/finance\/general-ledger\/(close|periods\/[^/]+\/lock)(\/|$)/.test(resource)) return 'closePeriod';
+  if (/^\/finance\/general-ledger\/entries\/[^/]+\/reverse(\/|$)/.test(resource)) return 'reverse';
+  if (/^\/finance\/(general-ledger\/entries|[^/]+\/[^/]+\/ledger-entry|payroll\/(ledger-post|adjustment-post))(\/|$)/.test(resource)) return 'post';
+  if (/^\/finance\/.*\/(approve|reject)(\/|$)/.test(resource)) return 'approve';
+  if (/^\/finance\/.*\/(pay|disburse|settle|payments|execute)(\/|$)/.test(resource)) return 'pay';
+  if (/^\/(tax-hub\/invoices\/[^/]+\/(issue|adjust|void)|finance\/e?invoices\/.*\/(issue|publish|sign))(\/|$)/.test(resource)) return 'issueInvoice';
+  if (/^\/(finance\/tax.*\/(file|submit|paid)|tax-hub\/declarations)(\/|$)/.test(resource)) return 'fileTax';
+  return null;
+}
+
 function delegatedActionFor(method, resource) {
   if (method === 'GET' || method === 'HEAD') return 'read';
   if (method === 'DELETE') return 'delete';
-  // Duyệt, từ chối, ghi sổ... đổi trạng thái hồ sơ đã có nên thuộc quyền sửa dù được gọi bằng POST.
-  const changesExisting = /\/(approve|reject|confirm|execute|post|close|transition|complete|receive|cancel|determine|pay|disburse|lock|unlock|sign|reverse|void|fulfill|renew|allocate|shipment-status)(\/|$)/.test(resource);
+  // Duyệt, từ chối, ghi sổ, thanh toán... thuộc quyền sửa hoặc nghiệp vụ chuyên biệt dù gọi bằng POST.
+  const changesExisting = /\/(approve|reject|confirm|execute|post|close|reopen|transition|complete|receive|cancel|determine|pay|disburse|lock|unlock|sign|reverse|void|fulfill|renew|allocate|shipment-status|ledger-post|adjustment-post|ledger-entry|general-ledger\/entries|settle|payments|schedule-adjustments)(\/|$)/.test(resource);
   return method === 'POST' && !changesExisting ? 'create' : 'edit';
 }
 
@@ -8550,7 +8574,21 @@ function delegatedTarget(request) {
   } else {
     module = DELEGATED_PATH_RULES.find(([, pattern]) => pattern.test(resource))?.[0] || null;
   }
-  return module ? { module, action: delegatedActionFor(request.method, resource) } : null;
+  if (!module && /^\/tax-hub(\/|$)/.test(resource)) module = 'finance';
+  if (!module) return null;
+  const action = delegatedActionFor(request.method, resource);
+  const granularAction = module === 'finance' && !collection ? financeGranularActionFor(request.method, resource) : null;
+  return { module, action, granularAction };
+}
+
+function hasDelegatedFinancePermission(financePerms, action, granularAction) {
+  if (!financePerms) return false;
+  if (granularAction) {
+    if (typeof financePerms[granularAction] === 'boolean') return financePerms[granularAction];
+    if (granularAction === 'reopenPeriod') return false;
+    return financePerms.edit === true;
+  }
+  return Boolean(financePerms[action]);
 }
 
 function sanitizeRolePermissions(input) {
@@ -8558,8 +8596,16 @@ function sanitizeRolePermissions(input) {
   for (const { key } of DELEGABLE_MODULES) {
     const source = input && typeof input === 'object' ? input[key] : null;
     result[key] = Object.fromEntries(DELEGABLE_ACTIONS.map(action => [action, source?.[action] === true]));
-    // Tạo, sửa, xóa đều cần quyền xem để người dùng thấy dữ liệu mình thao tác.
-    if (DELEGABLE_ACTIONS.some(action => result[key][action])) result[key].read = true;
+    if (key === 'finance' && source && typeof source === 'object') {
+      for (const { key: fKey } of DELEGABLE_FINANCE_ACTIONS) {
+        if (typeof source[fKey] === 'boolean') result[key][fKey] = source[fKey];
+      }
+    }
+    // Tạo, sửa, xóa hoặc quyền chi tiết tài chính đều cần quyền xem để người dùng thấy dữ liệu mình thao tác.
+    const anyAllowed = key === 'finance'
+      ? ALL_FINANCE_ACTION_KEYS.some(action => result[key][action] === true)
+      : DELEGABLE_ACTIONS.some(action => result[key][action] === true);
+    if (anyAllowed) result[key].read = true;
   }
   return result;
 }
@@ -8590,7 +8636,10 @@ async function applyDelegatedRole(user, request) {
   const target = delegatedTarget(request);
   if (!target) return user;
   const permissions = await activeRolePermissions(user.role_code);
-  if (!permissions?.[target.module]?.[target.action]) return user;
+  const allowed = target.module === 'finance'
+    ? hasDelegatedFinancePermission(permissions?.finance, target.action, target.granularAction)
+    : Boolean(permissions?.[target.module]?.[target.action]);
+  if (!allowed) return user;
   // Hồ sơ của quản trị viên chỉ quản trị viên mới được xem hoặc sửa.
   const employee = /^\/employees\/([^/]+)/.exec(requestResource(request));
   if (employee) {
@@ -10148,7 +10197,10 @@ async function handleRequest(request, response) {
     const rows = await db.prepare("SELECT payload_json FROM collection_records WHERE scope = 'admin_roles' ORDER BY created_at ASC, record_key ASC").all();
     const holders = new Map((await db.prepare("SELECT role_code, COUNT(*) AS count FROM users WHERE role_code <> '' GROUP BY role_code").all()).map(row => [row.role_code, Number(row.count)]));
     const count = async (sql) => Number((await db.prepare(sql).get())?.count || 0);
-    const everything = (value) => Object.fromEntries(DELEGABLE_MODULES.map(({ key }) => [key, Object.fromEntries(DELEGABLE_ACTIONS.map(action => [action, value]))]));
+    const everything = (value) => Object.fromEntries(DELEGABLE_MODULES.map(({ key }) => [
+      key,
+      Object.fromEntries((key === 'finance' ? ALL_FINANCE_ACTION_KEYS : DELEGABLE_ACTIONS).map(action => [action, value])),
+    ]));
     const systemRoles = [
       { key: 'ADMIN', roleCode: 'ADMIN', name: 'Quản trị viên', category: 'Quản trị', system: true, status: 'Kích hoạt', description: 'Toàn quyền trên mọi module, gồm quản trị tài khoản, hệ thống và nhật ký kiểm toán.', permissions: everything(true), usersCount: await count("SELECT COUNT(*) AS count FROM users WHERE role = 'ADMIN'") },
       { key: 'USER', roleCode: 'USER', name: 'Nhân viên', category: 'Tiêu chuẩn', system: true, status: 'Kích hoạt', description: 'Chỉ thao tác trên dữ liệu của chính mình và các mục dùng chung; các vai trò nghiệp vụ bổ sung quyền theo module.', permissions: everything(false), usersCount: await count("SELECT COUNT(*) AS count FROM users WHERE role = 'USER'") },
@@ -10157,7 +10209,7 @@ async function handleRequest(request, response) {
       const record = parseJsonObject(row.payload_json);
       return { ...record, system: false, permissions: sanitizeRolePermissions(record.permissions), usersCount: holders.get(record.roleCode) || 0 };
     });
-    sendJson(response, 200, { modules: DELEGABLE_MODULES, actions: DELEGABLE_ACTIONS, roles: [...systemRoles, ...customRoles] });
+    sendJson(response, 200, { modules: DELEGABLE_MODULES, actions: DELEGABLE_ACTIONS, financeActions: DELEGABLE_FINANCE_ACTIONS, roles: [...systemRoles, ...customRoles] });
     return;
   }
 
@@ -13600,10 +13652,16 @@ async function handleRequest(request, response) {
       const current = await db.prepare('SELECT * FROM finance_cash_transactions WHERE id = ?').get(id);
       if (!current) throw new HttpError(404, 'Không tìm thấy chứng từ thu chi.');
       if (current.status !== 'Chờ duyệt') throw new HttpError(409, 'Chỉ có thể ghi sổ phiếu đang chờ duyệt.');
+      if (current.created_by && current.created_by === actor.id && (actor.delegatedRoleCode || profile.enforceCashVoucherSoD === true)) {
+        throw new HttpError(409, 'Người lập phiếu không được tự phê duyệt chứng từ thu chi.');
+      }
       if (current.code.startsWith('AUTO-') || /^TRF-/i.test(current.code)) throw new HttpError(409, 'Phiếu được tạo từ một nghiệp vụ khác và không thể duyệt riêng.');
       const linkedPayment = await db.prepare("SELECT id FROM collection_records WHERE scope = 'finance_payments' AND json_extract(payload_json, '$.financeTransactionId') = ? LIMIT 1").get(id);
       if (linkedPayment) throw new HttpError(409, 'Phiếu đã liên kết với đề nghị thanh toán; hãy xử lý từ chứng từ nguồn.');
       await postCashTransactionToLedger(publicCashTransaction(current), id, actor, profile);
+      await recordAuditEvent(actor.id, 'approve_cash_transaction', 'finance_cash_transactions', id, {
+        code: current.code, amount: Number(current.amount), selfApproved: current.created_by === actor.id,
+      });
     });
     sendJson(response, 200, { transaction: publicCashTransaction(await db.prepare('SELECT * FROM finance_cash_transactions WHERE id = ?').get(id)) });
     return;
@@ -14718,6 +14776,7 @@ async function handleRequest(request, response) {
       document_date, due_date, status, tax_code, vat_rate, vat_amount, created_by, created_at, updated_at, adjusts_document_id
     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
     await db.transaction(async () => {
+      if (db.pool) await db.query("SELECT pg_advisory_xact_lock(hashtext('finance_documents_write'))");
       if (promotionKeys.length && db.pool) {
         await db.query("SELECT pg_advisory_xact_lock(hashtext('crm_promotions'))");
         await db.query("SELECT pg_advisory_xact_lock(hashtext('finance_sale_promotions'))");
@@ -14822,6 +14881,9 @@ async function handleRequest(request, response) {
           .run(randomUUID(), id, actor.id, JSON.stringify(snapshot), timestamp, timestamp);
         await recordAuditEvent(actor.id, 'apply_sale_promotions', 'finance_sale_promotions', id, { customerId, promotionKeys, discountAmount: snapshot.discountAmount });
       }
+      await recordAuditEvent(actor.id, 'create_finance_document', 'finance_documents', id, {
+        code: document.code, documentType: document.documentType, subtype: document.subtype, amount: document.amount,
+      });
     });
     const saved = withAdjustmentCredit(withDocumentTerms(publicFinanceDocument(await db.prepare('SELECT * FROM finance_documents WHERE id = ?').get(id)), (await financeDocumentTerms()).get(id)), await adjustedAmounts());
     const result = { ...saved, ...(link ? { customerId: link.customerId, customerCode: link.customerCode } : {}), ...publicSalePromotion(snapshot) };
@@ -15043,21 +15105,31 @@ async function handleRequest(request, response) {
     const normalizedAccountNumber = account.accountNumber.replace(/\s+/g, '').toLocaleLowerCase();
     const normalizedBankName = account.bankName.trim().toLocaleLowerCase();
     const normalizedLegalEntity = account.legalEntity.trim().toLocaleLowerCase();
-    const existingAccounts = await db.prepare('SELECT bank_name, account_number, legal_entity FROM finance_bank_accounts').all();
-    const duplicate = existingAccounts.some(row => row.bank_name.trim().toLocaleLowerCase() === normalizedBankName
-      && (row.legal_entity || '').trim().toLocaleLowerCase() === normalizedLegalEntity
-      && decryptField(row.account_number, 'finance').replace(/\s+/g, '').toLocaleLowerCase() === normalizedAccountNumber);
-    if (duplicate) throw new HttpError(409, 'Số tài khoản này đã được khai báo cho cùng ngân hàng và pháp nhân.');
     const encAccountNum = encryptField(account.accountNumber, 'finance');
     const id = randomUUID();
     const timestamp = now();
-    await db.prepare(`INSERT INTO finance_bank_accounts (
-      id, bank_name, account_number, account_holder, branch, bank_code, legal_entity, currency,
-      ledger_account_code, opened_at, closed_at, manager, notes, opening_balance, status, created_by, created_at, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
-      .run(id, account.bankName, encAccountNum, account.accountHolder, account.branch, account.bankCode, account.legalEntity,
-        account.currency, account.ledgerAccountCode, account.openedAt, account.closedAt, account.manager, account.notes,
-        account.balance, account.status, actor.id, timestamp, timestamp);
+    await db.transaction(async () => {
+      if (db.pool) await db.query("SELECT pg_advisory_xact_lock(hashtext('finance_bank_accounts'))");
+      const existingAccounts = await db.prepare('SELECT bank_name, account_number, legal_entity FROM finance_bank_accounts').all();
+      const duplicate = existingAccounts.some(row => {
+        let plainAcc = '';
+        try { plainAcc = decryptSecretStrict(row.account_number, 'finance'); } catch { plainAcc = String(row.account_number || ''); }
+        return row.bank_name.trim().toLocaleLowerCase() === normalizedBankName
+          && (row.legal_entity || '').trim().toLocaleLowerCase() === normalizedLegalEntity
+          && plainAcc.replace(/\s+/g, '').toLocaleLowerCase() === normalizedAccountNumber;
+      });
+      if (duplicate) throw new HttpError(409, 'Số tài khoản này đã được khai báo cho cùng ngân hàng và pháp nhân.');
+      await db.prepare(`INSERT INTO finance_bank_accounts (
+        id, bank_name, account_number, account_holder, branch, bank_code, legal_entity, currency,
+        ledger_account_code, opened_at, closed_at, manager, notes, opening_balance, status, created_by, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+        .run(id, account.bankName, encAccountNum, account.accountHolder, account.branch, account.bankCode, account.legalEntity,
+          account.currency, account.ledgerAccountCode, account.openedAt, account.closedAt, account.manager, account.notes,
+          account.balance, account.status, actor.id, timestamp, timestamp);
+      await recordAuditEvent(actor.id, 'create_bank_account', 'finance_bank_accounts', id, {
+        bankName: account.bankName, legalEntity: account.legalEntity, currency: account.currency, balance: account.balance,
+      });
+    });
     sendJson(response, 201, { account: publicBankAccount(await db.prepare('SELECT * FROM finance_bank_accounts WHERE id = ?').get(id), actor) });
     return;
   }
@@ -16996,7 +17068,14 @@ async function handleRequest(request, response) {
         if (!target) throw new HttpError(404, 'Không tìm thấy tài khoản.');
         await retainActiveAdministrator(target);
         const businessRecord = await db.prepare("SELECT scope FROM collection_records WHERE owner_id = ? AND scope <> 'admin_sessions' LIMIT 1").get(id);
-        if (businessRecord) throw new HttpError(409, 'Tài khoản đang sở hữu hồ sơ nghiệp vụ. Vui lòng khóa tài khoản hoặc ghi nhận nghỉ việc để giữ nguyên dữ liệu.');
+        const trashRecord = await db.prepare('SELECT id FROM trash_items WHERE owner_id = ? LIMIT 1').get(id);
+        const financeCashOwner = await db.prepare('SELECT id FROM finance_cash_transactions WHERE created_by = ? LIMIT 1').get(id);
+        const financeDocOwner = await db.prepare('SELECT id FROM finance_documents WHERE created_by = ? LIMIT 1').get(id);
+        const financeBankOwner = await db.prepare('SELECT id FROM finance_bank_accounts WHERE created_by = ? LIMIT 1').get(id);
+        if (businessRecord || trashRecord || financeCashOwner || financeDocOwner || financeBankOwner) {
+          throw new HttpError(409, 'Tài khoản đang sở hữu hồ sơ nghiệp vụ hoặc kế toán. Vui lòng khóa tài khoản hoặc ghi nhận nghỉ việc để giữ nguyên dữ liệu.');
+        }
+        await db.prepare("DELETE FROM collection_records WHERE owner_id = ? AND scope = 'admin_sessions'").run(id);
         await cleanupEmptyEmployeeWorkspace(id);
         await db.prepare('DELETE FROM users WHERE id = ?').run(id);
       });

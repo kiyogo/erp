@@ -1435,9 +1435,14 @@ export type AdminRoleRecord = {
   key: string; roleCode: string; name: string; description: string;
   category: 'Quản trị' | 'Nghiệp vụ' | 'Tiêu chuẩn'; status: 'Kích hoạt' | 'Tạm khóa';
   system: boolean; usersCount: number;
-  permissions: Record<string, { read: boolean; create: boolean; edit: boolean; delete: boolean }>;
+  permissions: Record<string, Record<string, boolean | undefined>>;
 };
-export type AdminRolesOverview = { modules: Array<{ key: string; label: string }>; actions: string[]; roles: AdminRoleRecord[] };
+export type AdminRolesOverview = {
+  modules: Array<{ key: string; label: string }>;
+  actions: string[];
+  financeActions?: Array<{ key: string; label: string }>;
+  roles: AdminRoleRecord[];
+};
 /** Vai trò nghiệp vụ lưu ở kho dữ liệu chung (admin_roles); máy chủ kiểm tra và làm sạch ma trận quyền. */
 export const adminRolesApi = {
   overview: () => api.get<AdminRolesOverview>('/admin/roles/overview'),
