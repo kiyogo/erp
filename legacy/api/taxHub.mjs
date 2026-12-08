@@ -4030,6 +4030,24 @@ export async function handleTaxHubRequest({
         const updated = await db.prepare('SELECT * FROM tax_hub_einvoices WHERE id = ?').get(id);
         sendJson(response, 200, { invoice: serializeEInvoiceRow(updated), providerResponse: res });
       } catch (err) {
+        if (String(err?.message || '').includes('HTTP 409')) {
+          try {
+            const existing = await client.getInvoiceDetail(row.reference_code).catch(() => client.checkCreateStatus(row.reference_code));
+            const detail = existing?.data || {};
+            const invNo = detail.invoice_number || detail.invoiceNumber || row.invoice_number || '';
+            const cqt = detail.cqt_code || detail.tax_authority_code || row.cqt_code || '';
+            const pdf = detail.pdf_url || detail.pdfUrl || row.pdf_url || '';
+            const xml = detail.xml_url || detail.xmlUrl || row.xml_url || '';
+            const resolvedStatus = (invNo || cqt || detail.status === 'issued' || detail.status === 'completed') ? 'issued' : 'processing';
+            await db.prepare('UPDATE tax_hub_einvoices SET status = ?, tracking_code = ?, provider_account_id = ?, template_code = ?, invoice_series = ?, invoice_number = ?, cqt_code = ?, pdf_url = ?, xml_url = ?, last_error = ?, provider_response_json = ?, updated_at = ? WHERE id = ?')
+              .run(resolvedStatus, detail.tracking_code || row.reference_code, providerAccountId, resolvedTemplateCode, resolvedInvoiceSeries, invNo, cqt, pdf, xml, '', JSON.stringify(existing || {}), ts, id);
+            const updated = await db.prepare('SELECT * FROM tax_hub_einvoices WHERE id = ?').get(id);
+            sendJson(response, 200, { invoice: serializeEInvoiceRow(updated), providerResponse: existing, idempotentSync: true });
+            return true;
+          } catch {
+            // Fall through if lookup also fails
+          }
+        }
         await db.prepare('UPDATE tax_hub_einvoices SET status = ?, last_error = ?, updated_at = ? WHERE id = ?')
           .run('failed', err.message, ts, id);
         await notifyOwningApp(row.app_code, 'invoice.failed', { referenceCode: row.reference_code, externalId: row.external_id, error: err.message });
