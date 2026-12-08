@@ -1506,8 +1506,12 @@ export const payrollCalculationApi = {
 export const generalLedgerApi = {
   createEntry: (record: { key?: string; voucherCode: string; entryDate: string; description: string; debitAccount?: string; creditAccount?: string; amount?: number; lines?: Array<{ account: string; debit: number; credit: number }> }) =>
     api.post<{ record: Record<string, any> }>('/finance/general-ledger/entries', record),
+  reverseEntry: (key: string, payload: { reason: string; reversalDate?: string }) =>
+    api.post<{ record: Record<string, any> }>(`/finance/general-ledger/entries/${encodeURIComponent(key)}/reverse`, payload),
   closeQuarter: (period: string) =>
     api.post<{ period: string; startDate: string; endDate: string; entries: number; records: Record<string, any>[] }>('/finance/general-ledger/close', { period }),
+  reopenQuarter: (period: string, reason: string) =>
+    api.post<{ reopened: boolean; period: string; entries: number }>('/finance/general-ledger/reopen', { period, reason }),
   previewTT132ToTT58Transition: () =>
     api.get<{ preview: { openingDate: string; sourceEntryCount: number; totalDebitCents: number; totalCreditCents: number; balanced: boolean; accounts: Array<{ accountCode: string; debitBalanceCents: number; creditBalanceCents: number; targetBookCode: string | null; detailRequired: boolean; reconciliationNote: string }> } }>('/finance/accounting-transitions/tt132-to-tt58'),
 };

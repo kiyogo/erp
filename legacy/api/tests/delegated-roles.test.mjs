@@ -225,5 +225,7 @@ test('vai trò chỉ có quyền thêm không làm được các thao tác đổ
   const clerk = await createStaff('ktct@example.test', 'RL-KTCT', 'KT_CHUNG_TU');
   assert.equal((await call(clerk.session.headers, '/finance/cash-transactions/x/approve', 'POST', {})).status, 403);
   assert.equal((await call(clerk.session.headers, '/finance/general-ledger/close', 'POST', {})).status, 403);
+  assert.equal((await call(clerk.session.headers, '/finance/general-ledger/reopen', 'POST', {})).status, 403);
+  assert.equal((await call(clerk.session.headers, '/finance/general-ledger/entries/x/reverse', 'POST', {})).status, 403);
   assert.notEqual((await call(clerk.session.headers, '/finance/general-ledger/entries', 'POST', {})).status, 403);
 });

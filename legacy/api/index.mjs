@@ -906,7 +906,9 @@ async function requireAccountingProfile() {
 async function requireOpenLedgerPeriod(entryDate, profile) {
   const closed = await db.prepare("SELECT payload_json FROM collection_records WHERE scope = 'finance_general_ledger' AND json_extract(payload_json, '$.sourceModule') = 'general_ledger_close'").all();
   for (const row of closed) {
-    const sourceReference = parseJsonObject(row.payload_json).sourceReference;
+    const entry = parseJsonObject(row.payload_json);
+    if (entry.status && entry.status !== 'Đã ghi sổ cái') continue;
+    const sourceReference = entry.sourceReference;
     const match = /^period-close:(\d{4}-Q[1-4])$/.exec(String(sourceReference || ''));
     if (!match) continue;
     const dates = getFiscalQuarterDates(match[1], Number(profile.fiscalYearStartMonth), Number(profile.fiscalYearStartDay));
@@ -8940,6 +8942,7 @@ async function runAssetDepreciationBatch(request) {
         accountingRegime: profile.accountingRegime,
       };
       await validateLedgerAccountLines(profile, [{ debitAccount: ledgerEntry.debitAccount, creditAccount: ledgerEntry.creditAccount }]);
+      await requireOpenLedgerPeriod(businessDate, profile);
       await db.prepare(`INSERT INTO collection_records (id, scope, record_key, owner_id, payload_json, created_at, updated_at)
         VALUES (?, 'finance_general_ledger', ?, ?, ?, ?, ?)`)
         .run(randomUUID(), sourceReference, actor.id, JSON.stringify(ledgerEntry), timestamp, timestamp);
@@ -11020,7 +11023,12 @@ async function handleRequest(request, response) {
       const rows = await db.prepare("SELECT * FROM collection_records WHERE scope = 'finance_general_ledger'").all();
       const records = rows.map(publicCollectionRecord).filter(Boolean);
       const sourceReference = `period-close:${period}`;
-      if (records.some((record) => record.sourceReference === sourceReference)) throw new HttpError(409, 'Kỳ này đã được kết chuyển.');
+      if (records.some((record) => record.sourceReference === sourceReference && record.status === 'Đã ghi sổ cái')) throw new HttpError(409, 'Kỳ này đã được kết chuyển.');
+      const priorReopenBatches = new Set(
+        records
+          .filter((record) => record.sourceReference === sourceReference && record.status !== 'Đã ghi sổ cái')
+          .map((record) => String(record.closeBatchId || 'initial')),
+      ).size;
       const quarterRecords = records.filter((record) => record.status === 'Đã ghi sổ cái' && record.entryDate >= startDate && record.entryDate < endExclusive);
       const accounts = new Map();
       for (const item of quarterRecords) {
@@ -11039,27 +11047,45 @@ async function handleRequest(request, response) {
         }
       }
       const movements = Array.from(accounts.entries());
-      const revenue = movements.filter(([code]) => ['5', '7'].includes(code[0])).reduce((sum, [, sides]) => sum + sides.credit - sides.debit, 0);
-      const expenses = movements.filter(([code]) => ['6', '8'].includes(code[0])).reduce((sum, [, sides]) => sum + sides.debit - sides.credit, 0);
-      const netResult = revenue - expenses;
       const lines = [];
-      for (const [code, sides] of movements) {
-        const netRevenue = sides.credit - sides.debit;
-        if (['5', '7'].includes(code[0]) && netRevenue > 0) lines.push({ description: `Kết chuyển doanh thu TK ${code} quý ${quarter}/${fiscalYear}`, debitAccount: `TK ${code}`, creditAccount: 'TK 911', amount: netRevenue });
-        else if (['5', '7'].includes(code[0]) && netRevenue < 0) lines.push({ description: `Kết chuyển số dư Nợ TK ${code} quý ${quarter}/${fiscalYear}`, debitAccount: 'TK 911', creditAccount: `TK ${code}`, amount: Math.abs(netRevenue) });
-        const netExpense = sides.debit - sides.credit;
-        if (['6', '8'].includes(code[0]) && netExpense > 0) lines.push({ description: `Kết chuyển chi phí TK ${code} quý ${quarter}/${fiscalYear}`, debitAccount: 'TK 911', creditAccount: `TK ${code}`, amount: netExpense });
-        else if (['6', '8'].includes(code[0]) && netExpense < 0) lines.push({ description: `Kết chuyển số dư Có TK ${code} quý ${quarter}/${fiscalYear}`, debitAccount: `TK ${code}`, creditAccount: 'TK 911', amount: Math.abs(netExpense) });
+      if (profile.accountingRegime === 'TT132') {
+        const isRevenueCode = (code) => code.startsWith('9111') || ['5', '7'].includes(code[0]);
+        const isExpenseCode = (code) => code.startsWith('9112') || ['6', '8'].includes(code[0]);
+        for (const [code, sides] of movements) {
+          if (isRevenueCode(code)) {
+            const netRev = sides.credit - sides.debit;
+            if (netRev > 0) lines.push({ description: `Kết chuyển doanh thu TK ${code} quý ${quarter}/${fiscalYear} (TT132)`, debitAccount: `TK ${code}`, creditAccount: 'TK 4118', amount: netRev });
+            else if (netRev < 0) lines.push({ description: `Kết chuyển giảm doanh thu TK ${code} quý ${quarter}/${fiscalYear} (TT132)`, debitAccount: 'TK 4118', creditAccount: `TK ${code}`, amount: Math.abs(netRev) });
+          } else if (isExpenseCode(code)) {
+            const netExp = sides.debit - sides.credit;
+            if (netExp > 0) lines.push({ description: `Kết chuyển chi phí TK ${code} quý ${quarter}/${fiscalYear} (TT132)`, debitAccount: 'TK 4118', creditAccount: `TK ${code}`, amount: netExp });
+            else if (netExp < 0) lines.push({ description: `Kết chuyển giảm chi phí TK ${code} quý ${quarter}/${fiscalYear} (TT132)`, debitAccount: `TK ${code}`, creditAccount: 'TK 4118', amount: Math.abs(netExp) });
+          }
+        }
+      } else {
+        const revenue = movements.filter(([code]) => ['5', '7'].includes(code[0])).reduce((sum, [, sides]) => sum + sides.credit - sides.debit, 0);
+        const expenses = movements.filter(([code]) => ['6', '8'].includes(code[0])).reduce((sum, [, sides]) => sum + sides.debit - sides.credit, 0);
+        const netResult = revenue - expenses;
+        for (const [code, sides] of movements) {
+          const netRevenue = sides.credit - sides.debit;
+          if (['5', '7'].includes(code[0]) && netRevenue > 0) lines.push({ description: `Kết chuyển doanh thu TK ${code} quý ${quarter}/${fiscalYear}`, debitAccount: `TK ${code}`, creditAccount: 'TK 911', amount: netRevenue });
+          else if (['5', '7'].includes(code[0]) && netRevenue < 0) lines.push({ description: `Kết chuyển số dư Nợ TK ${code} quý ${quarter}/${fiscalYear}`, debitAccount: 'TK 911', creditAccount: `TK ${code}`, amount: Math.abs(netRevenue) });
+          const netExpense = sides.debit - sides.credit;
+          if (['6', '8'].includes(code[0]) && netExpense > 0) lines.push({ description: `Kết chuyển chi phí TK ${code} quý ${quarter}/${fiscalYear}`, debitAccount: 'TK 911', creditAccount: `TK ${code}`, amount: netExpense });
+          else if (['6', '8'].includes(code[0]) && netExpense < 0) lines.push({ description: `Kết chuyển số dư Có TK ${code} quý ${quarter}/${fiscalYear}`, debitAccount: `TK ${code}`, creditAccount: 'TK 911', amount: Math.abs(netExpense) });
+        }
+        if (netResult > 0) lines.push({ description: `Kết chuyển lãi quý ${quarter}/${fiscalYear}`, debitAccount: 'TK 911', creditAccount: 'TK 4212', amount: netResult });
+        else if (netResult < 0) lines.push({ description: `Kết chuyển lỗ quý ${quarter}/${fiscalYear}`, debitAccount: 'TK 4212', creditAccount: 'TK 911', amount: Math.abs(netResult) });
       }
-      if (netResult > 0) lines.push({ description: `Kết chuyển lãi quý ${quarter}/${fiscalYear}`, debitAccount: 'TK 911', creditAccount: 'TK 4212', amount: netResult });
-      else if (netResult < 0) lines.push({ description: `Kết chuyển lỗ quý ${quarter}/${fiscalYear}`, debitAccount: 'TK 4212', creditAccount: 'TK 911', amount: Math.abs(netResult) });
       if (!quarterRecords.length || !lines.length) throw new HttpError(422, 'Kỳ chưa có bút toán đã ghi sổ đủ điều kiện kết chuyển.');
       await validateLedgerAccountLines(profile, lines);
+      const batchSuffix = priorReopenBatches > 0 ? `:r${priorReopenBatches + 1}` : '';
+      const closeBatchId = `close-${period}${batchSuffix}-${randomUUID().slice(0, 8)}`;
       created = lines.map((line, index) => {
-        const key = `closing:${period}:${index + 1}`;
+        const key = `closing:${period}${batchSuffix}:${index + 1}`;
         return {
-          key, voucherCode: `KC-${period.replace('-', '')}-${index + 1}`, entryDate: endDate,
-          ...line, author: actor.name, authorId: actor.id, status: 'Đã ghi sổ cái',
+          key, voucherCode: `KC-${period.replace('-', '')}${priorReopenBatches > 0 ? `R${priorReopenBatches + 1}` : ''}-${index + 1}`, entryDate: endDate,
+          ...line, closeBatchId, author: actor.name, authorId: actor.id, status: 'Đã ghi sổ cái',
           sourceModule: 'general_ledger_close', sourceReference, accountingRegime: profile.accountingRegime, createdAt: now(),
         };
       });
@@ -11070,6 +11096,136 @@ async function handleRequest(request, response) {
       await recordAuditEvent(actor.id, 'close_financial_quarter', 'finance_general_ledger', period, { entries: created.length, startDate, endDate, accountingRegime: profile.accountingRegime });
     });
     sendJson(response, 201, { period, startDate, endDate, entries: created.length, records: created });
+    return;
+  }
+
+  if (request.method === 'POST' && resource === '/finance/general-ledger/reopen') {
+    const actor = await requireAdmin(request);
+    const profile = await requireAccountingProfile();
+    await requireSecurityPin(request, actor);
+    const payload = await readJson(request, 16 * 1024);
+    const period = requiredText(payload.period, 'Kỳ mở khóa', 16);
+    if (!/^(\d{4})-Q([1-4])$/.test(period)) throw new HttpError(422, 'Kỳ mở khóa phải theo dạng YYYY-Q1 đến YYYY-Q4.');
+    const reason = requiredText(payload.reason, 'Lý do mở khóa kỳ', 500);
+    if (reason.length < 10) throw new HttpError(422, 'Lý do mở khóa kỳ cần ít nhất 10 ký tự.');
+    const dates = getFiscalQuarterDates(period, Number(profile.fiscalYearStartMonth), Number(profile.fiscalYearStartDay));
+    if (!dates) throw new HttpError(422, 'Cấu hình năm tài chính trong hồ sơ doanh nghiệp không hợp lệ.');
+    let reopenedCount = 0;
+    await db.transaction(async () => {
+      if (db.pool) await db.query("SELECT pg_advisory_xact_lock(hashtext('finance_general_ledger'))");
+      const rows = await db.prepare("SELECT * FROM collection_records WHERE scope = 'finance_general_ledger'").all();
+      const activeClosing = [];
+      for (const row of rows) {
+        const entry = parseJsonObject(row.payload_json);
+        if (entry.sourceModule !== 'general_ledger_close' || (entry.status && entry.status !== 'Đã ghi sổ cái')) continue;
+        const m = /^period-close:(\d{4}-Q[1-4])$/.exec(String(entry.sourceReference || ''));
+        if (!m) continue;
+        if (m[1] === period) activeClosing.push({ row, entry });
+        else if (m[1] > period) {
+          throw new HttpError(409, `Phải mở khóa kỳ ${m[1]} trước khi mở lại kỳ ${period}.`);
+        }
+      }
+      if (!activeClosing.length) throw new HttpError(404, `Kỳ ${period} hiện chưa khóa sổ.`);
+      const timestamp = now();
+      for (const { row, entry } of activeClosing) {
+        const nextEntry = {
+          ...entry,
+          status: 'Đã mở khóa',
+          reopenedBy: actor.name,
+          reopenedById: actor.id,
+          reopenedAt: timestamp,
+          reopenReason: reason,
+        };
+        await db.prepare('UPDATE collection_records SET payload_json = ?, updated_at = ? WHERE id = ?').run(JSON.stringify(nextEntry), timestamp, row.id);
+        reopenedCount += 1;
+      }
+      await recordAuditEvent(actor.id, 'reopen_ledger_period', 'finance_general_ledger', period, {
+        entries: reopenedCount, reason, accountingRegime: profile.accountingRegime,
+      });
+    });
+    sendJson(response, 200, { reopened: true, period, entries: reopenedCount });
+    return;
+  }
+
+  const glReverseMatch = /^\/finance\/general-ledger\/entries\/([^/]+)\/reverse$/.exec(resource);
+  if (request.method === 'POST' && glReverseMatch) {
+    const actor = await requireAdmin(request);
+    const profile = await requireAccountingProfile();
+    await requireSecurityPin(request, actor);
+    const key = requiredText(decodeURIComponent(glReverseMatch[1]), 'Khóa bút toán', 200);
+    const payload = await readJson(request, 16 * 1024);
+    const reason = requiredText(payload.reason, 'Lý do đảo bút toán', 500);
+    const reversalDate = payload.reversalDate ? requiredIsoDate(payload.reversalDate, 'Ngày đảo bút toán') : todayInVietnam();
+    if (reversalDate > todayInVietnam()) throw new HttpError(422, 'Ngày đảo bút toán không được ở tương lai.');
+    let contraRecord;
+    await db.transaction(async () => {
+      if (db.pool) await db.query("SELECT pg_advisory_xact_lock(hashtext('finance_general_ledger'))");
+      const row = await db.prepare("SELECT * FROM collection_records WHERE scope = 'finance_general_ledger' AND record_key = ? LIMIT 1").get(key);
+      if (!row) throw new HttpError(404, 'Không tìm thấy bút toán trong Sổ Cái.');
+      const original = publicCollectionRecord(row);
+      if (original.sourceModule === 'general_ledger_close') {
+        throw new HttpError(409, 'Bút toán kết chuyển cuối kỳ phải mở khóa qua chức năng Mở khóa kỳ kế toán.');
+      }
+      if (original.status !== 'Đã ghi sổ cái') throw new HttpError(409, 'Chỉ đảo được bút toán đang có hiệu lực đã ghi sổ cái.');
+      if (original.reversed || original.reversedByEntryKey) throw new HttpError(409, 'Bút toán này đã được lập bút toán đảo.');
+      if (original.reversesEntryKey) throw new HttpError(409, 'Không đảo trực tiếp bút toán đảo; hãy lập bút toán điều chỉnh mới nếu cần.');
+      if (reversalDate < original.entryDate) throw new HttpError(422, 'Ngày đảo bút toán không được trước ngày ghi sổ của bút toán gốc.');
+      await requireOpenLedgerPeriod(reversalDate, profile);
+
+      const originalLines = Array.isArray(original.lines) && original.lines.length
+        ? original.lines.map((line) => ({
+            account: line.account,
+            debit: Number(line.credit || 0),
+            credit: Number(line.debit || 0),
+          }))
+        : [
+            { account: original.creditAccount, debit: Number(original.amount || 0), credit: 0 },
+            { account: original.debitAccount, debit: 0, credit: Number(original.amount || 0) },
+          ];
+      await validateLedgerAccountLines(profile, originalLines);
+      const contraKey = `reverse:${original.key}:${randomUUID().slice(0, 8)}`;
+      const baseVoucher = String(original.voucherCode || original.key).slice(0, 48);
+      const voucherCode = `DAO-${baseVoucher}`;
+      const timestamp = now();
+      contraRecord = {
+        key: contraKey,
+        voucherCode,
+        entryDate: reversalDate,
+        description: `Đảo bút toán ${original.voucherCode || original.key}: ${reason}`.slice(0, 500),
+        ...(originalLines.length === 2 && original.debitAccount && original.creditAccount
+          ? { debitAccount: original.creditAccount, creditAccount: original.debitAccount }
+          : {}),
+        amount: original.amount,
+        lines: originalLines,
+        author: actor.name,
+        authorId: actor.id,
+        status: 'Đã ghi sổ cái',
+        sourceModule: 'journal_reversal',
+        sourceReference: `reversal:${original.key}`,
+        reversesEntryKey: original.key,
+        reverseReason: reason,
+        accountingRegime: profile.accountingRegime,
+        createdAt: timestamp,
+      };
+      await db.prepare(`INSERT INTO collection_records (id, scope, record_key, owner_id, payload_json, created_at, updated_at)
+        VALUES (?, 'finance_general_ledger', ?, ?, ?, ?, ?)`)
+        .run(randomUUID(), contraKey, actor.id, JSON.stringify(contraRecord), timestamp, timestamp);
+      const updatedOriginal = {
+        ...original,
+        reversed: true,
+        reversedAt: timestamp,
+        reversedBy: actor.name,
+        reversedById: actor.id,
+        reversedByEntryKey: contraKey,
+        reverseReason: reason,
+      };
+      await db.prepare('UPDATE collection_records SET payload_json = ?, updated_at = ? WHERE id = ?')
+        .run(JSON.stringify(updatedOriginal), timestamp, row.id);
+      await recordAuditEvent(actor.id, 'reverse_ledger_entry', 'finance_general_ledger', original.key, {
+        contraKey, voucherCode, reversalDate, amount: original.amount, reason,
+      });
+    });
+    sendJson(response, 201, { record: contraRecord });
     return;
   }
 
@@ -13791,7 +13947,7 @@ async function handleRequest(request, response) {
 
   if (request.method === 'POST' && resource === '/finance/internal-transfers') {
     const actor = await requireAdmin(request);
-    await requireAccountingProfile();
+    const profile = await requireAccountingProfile();
     await requireSecurityPin(request, actor);
     const input = await readJson(request, 16 * 1024);
     const requestId = requiredText(input.requestId, 'Mã yêu cầu', 100);
@@ -13812,6 +13968,7 @@ async function handleRequest(request, response) {
     let replayed = false;
     await db.transaction(async () => {
       await lockTransferLedger();
+      await requireOpenLedgerPeriod(transferDate, profile);
       const previous = await db.prepare("SELECT * FROM collection_records WHERE scope = 'finance_internal_transfers' AND record_key = ? AND owner_id = ?").get(key, actor.id);
       if (previous) {
         transfer = publicCollectionRecord(previous);
@@ -13838,18 +13995,61 @@ async function handleRequest(request, response) {
       await insert.run(transactionIds[0], `${code}-OUT`, 'Chi', source.source, 'Chuyển tiền nội bộ', amount, transferDate, destination.name, source.name, purpose, source.key, actor.id, timestamp, timestamp);
       await insert.run(transactionIds[1], `${code}-IN`, 'Thu', destination.source, 'Chuyển tiền nội bộ', amount, transferDate, source.name, destination.name, purpose, destination.key, actor.id, timestamp, timestamp);
       if (fee > 0) await insert.run(transactionIds[2], `${code}-FEE`, 'Chi', source.source, 'Phí điều chuyển nội bộ', fee, transferDate, 'Phí thực tế do người lập ghi nhận', source.name, purpose, source.key, actor.id, timestamp, timestamp);
+
+      let ledgerEntryKeys = [];
+      const chartCount = await db.prepare("SELECT COUNT(*) AS count FROM collection_records WHERE scope = 'finance_chart_of_accounts' AND json_extract(payload_json, '$.accountingRegime') = ?").get(profile.accountingRegime);
+      if (Number(chartCount?.count || 0) > 0) {
+        if (db.pool) await db.query("SELECT pg_advisory_xact_lock(hashtext('finance_general_ledger'))");
+        const srcAcc = (await resolveLedgerLeafAccounts(profile, [{ account: ledgerCashAccount(profile, source.source) }]))[0].account;
+        const dstAcc = (await resolveLedgerLeafAccounts(profile, [{ account: ledgerCashAccount(profile, destination.source) }]))[0].account;
+        const feeBaseAcc = profile.accountingRegime === 'TT132' ? '91122' : profile.accountingRegime === 'TT133' ? '6422' : '6425';
+        const feeAcc = (await resolveLedgerLeafAccounts(profile, [{ account: feeBaseAcc }]))[0].account;
+        const glEntries = [
+          {
+            key: `internal-transfer:${id}:1`,
+            voucherCode: `${code}-GL`,
+            entryDate: transferDate,
+            description: `Điều chuyển nội bộ từ ${source.name} sang ${destination.name}: ${purpose}`.slice(0, 500),
+            debitAccount: `TK ${dstAcc}`,
+            creditAccount: `TK ${srcAcc}`,
+            amount,
+            sourceModule: 'internal_transfer',
+            sourceReference: `internal-transfer:${id}`,
+          },
+          ...(fee > 0 ? [{
+            key: `internal-transfer:${id}:fee`,
+            voucherCode: `${code}-FEE-GL`,
+            entryDate: transferDate,
+            description: `Phí điều chuyển nội bộ (${source.name}): ${purpose}`.slice(0, 500),
+            debitAccount: `TK ${feeAcc}`,
+            creditAccount: `TK ${srcAcc}`,
+            amount: fee,
+            sourceModule: 'internal_transfer',
+            sourceReference: `internal-transfer:${id}`,
+          }] : []),
+        ];
+        await validateLedgerAccountLines(profile, glEntries.map(item => ({ debitAccount: item.debitAccount, creditAccount: item.creditAccount })));
+        for (const item of glEntries) {
+          const entryRecord = { ...item, author: actor.name, authorId: actor.id, status: 'Đã ghi sổ cái', accountingRegime: profile.accountingRegime, createdAt: timestamp };
+          await db.prepare("INSERT INTO collection_records (id, scope, record_key, owner_id, payload_json, created_at, updated_at) VALUES (?, 'finance_general_ledger', ?, ?, ?, ?, ?)")
+            .run(randomUUID(), item.key, actor.id, JSON.stringify(entryRecord), timestamp, timestamp);
+          ledgerEntryKeys.push(item.key);
+        }
+      }
+
       transfer = {
         key, transferCode: code, sourceAccountId: sourceId, destinationAccountId: destinationId,
         sourceAccount: source.name, destinationAccount: destination.name, sourceType: source.source, destinationType: destination.source,
         amount, fee, purpose, transferDate, transferMethod, time: timestamp.slice(11, 19) + ' UTC',
         executor: actor.name, executorId: actor.id, approver: '', status: 'Thành công',
-        ledgerRecorded: true, executionStatus: 'ledger_only', transactionIds, requestFingerprint: fingerprint,
+        ledgerRecorded: ledgerEntryKeys.length > 0, executionStatus: ledgerEntryKeys.length > 0 ? 'posted_to_gl' : 'cash_only',
+        ledgerEntryKeys, transactionIds, requestFingerprint: fingerprint,
         createdAt: timestamp, updatedAt: timestamp,
       };
       await db.prepare(`INSERT INTO collection_records (id, scope, record_key, owner_id, payload_json, created_at, updated_at)
         VALUES (?, 'finance_internal_transfers', ?, ?, ?, ?, ?)`)
         .run(id, key, actor.id, JSON.stringify(transfer), timestamp, timestamp);
-      await recordAuditEvent(actor.id, 'record_internal_transfer', 'finance_internal_transfers', key, { amount, fee, sourceId, destinationId, transactionIds });
+      await recordAuditEvent(actor.id, 'record_internal_transfer', 'finance_internal_transfers', key, { amount, fee, sourceId, destinationId, transactionIds, ledgerEntryKeys });
     });
     sendJson(response, replayed ? 200 : 201, { transfer, replayed });
     return;
@@ -13858,6 +14058,7 @@ async function handleRequest(request, response) {
   const transferCancelMatch = /^\/finance\/internal-transfers\/([^/]+)\/cancel$/.exec(resource);
   if (transferCancelMatch && request.method === 'POST') {
     const actor = await requireAdmin(request);
+    const profile = await requireAccountingProfile();
     await requireSecurityPin(request, actor);
     const key = requiredText(decodeURIComponent(transferCancelMatch[1]), 'Mã lệnh', 160);
     const reason = requiredText((await readJson(request, 16 * 1024)).reason, 'Lý do hủy', 1000);
@@ -13867,8 +14068,9 @@ async function handleRequest(request, response) {
       const row = await db.prepare("SELECT * FROM collection_records WHERE scope = 'finance_internal_transfers' AND record_key = ? ORDER BY created_at LIMIT 1").get(key);
       if (!row) throw new HttpError(404, 'Không tìm thấy lệnh điều chuyển.');
       transfer = publicCollectionRecord(row);
-      if (!transfer.ledgerRecorded || !Array.isArray(transfer.transactionIds)) throw new HttpError(409, 'Lệnh cũ chưa có chứng từ liên kết, cần đối chiếu trước khi hủy.');
+      if (!Array.isArray(transfer.transactionIds) || !transfer.transactionIds.length) throw new HttpError(409, 'Lệnh cũ chưa có chứng từ liên kết, cần đối chiếu trước khi hủy.');
       if (transfer.status === 'Đã hủy') return;
+      await requireOpenLedgerPeriod(transfer.transferDate || now().slice(0, 10), profile);
       const destination = (await internalTransferAccounts()).find(item => item.key === transfer.destinationAccountId);
       if (!destination || destination.balance < transfer.amount) throw new HttpError(422, 'Tài khoản đích không đủ số dư để hoàn lại lệnh điều chuyển.');
       const timestamp = now();
@@ -13876,6 +14078,39 @@ async function handleRequest(request, response) {
         const current = await db.prepare('SELECT * FROM finance_cash_transactions WHERE id = ?').get(transactionId);
         if (!current || current.status !== 'Đã hoàn thành') throw new HttpError(409, 'Chứng từ liên kết không đầy đủ, cần đối chiếu sổ quỹ.');
         await db.prepare("UPDATE finance_cash_transactions SET status = 'Đã hủy', updated_at = ? WHERE id = ?").run(timestamp, transactionId);
+      }
+      if (Array.isArray(transfer.ledgerEntryKeys) && transfer.ledgerEntryKeys.length) {
+        if (db.pool) await db.query("SELECT pg_advisory_xact_lock(hashtext('finance_general_ledger'))");
+        for (const ledgerKey of transfer.ledgerEntryKeys) {
+          const glRow = await db.prepare("SELECT * FROM collection_records WHERE scope = 'finance_general_ledger' AND record_key = ? LIMIT 1").get(ledgerKey);
+          if (!glRow) continue;
+          const orig = parseJsonObject(glRow.payload_json);
+          if (orig.status === 'Đã ghi sổ cái' && !orig.reversedByEntryKey) {
+            const contraKey = `reverse:${ledgerKey}:${randomUUID().slice(0, 8)}`;
+            const contra = {
+              key: contraKey,
+              voucherCode: `DAO-${String(orig.voucherCode || ledgerKey).slice(0, 48)}`,
+              entryDate: transfer.transferDate || timestamp.slice(0, 10),
+              description: `Đảo bút toán do hủy điều chuyển ${transfer.transferCode}: ${reason}`.slice(0, 500),
+              debitAccount: orig.creditAccount,
+              creditAccount: orig.debitAccount,
+              amount: orig.amount,
+              author: actor.name,
+              authorId: actor.id,
+              status: 'Đã ghi sổ cái',
+              sourceModule: 'journal_reversal',
+              sourceReference: `reversal:${ledgerKey}`,
+              reversesEntryKey: ledgerKey,
+              reverseReason: reason,
+              accountingRegime: profile.accountingRegime,
+              createdAt: timestamp,
+            };
+            await db.prepare("INSERT INTO collection_records (id, scope, record_key, owner_id, payload_json, created_at, updated_at) VALUES (?, 'finance_general_ledger', ?, ?, ?, ?, ?)")
+              .run(randomUUID(), contraKey, actor.id, JSON.stringify(contra), timestamp, timestamp);
+            await db.prepare('UPDATE collection_records SET payload_json = ?, updated_at = ? WHERE id = ?')
+              .run(JSON.stringify({ ...orig, reversed: true, reversedAt: timestamp, reversedBy: actor.name, reversedByEntryKey: contraKey, reverseReason: reason }), timestamp, glRow.id);
+          }
+        }
       }
       transfer = { ...transfer, status: 'Đã hủy', canceledBy: actor.name, canceledById: actor.id, canceledAt: timestamp, cancelReason: reason, updatedAt: timestamp };
       await db.prepare('UPDATE collection_records SET payload_json = ?, updated_at = ? WHERE id = ?').run(JSON.stringify(transfer), timestamp, row.id);
@@ -14433,8 +14668,9 @@ async function handleRequest(request, response) {
       const ledgerKey = `payroll:payout:${createHash('sha256').update(payroll.key).digest('hex')}`;
       const transactionId = randomUUID();
       const transactionCode = `BL-${period.replace('/', '')}-CT-${transactionId.slice(0, 8).toUpperCase()}`;
+      const salaryPayableAccount = profile.accountingRegime === 'TT132' ? 'TK 3311' : 'TK 334';
       const creditAccount = `TK ${ledgerCashAccount(profile, source.source)}`;
-      const journalLine = { description: `Chi lương ${period} - ${payroll.employeeName}`, debitAccount: 'TK 334', creditAccount, amount };
+      const journalLine = { description: `Chi lương ${period} - ${payroll.employeeName}`, debitAccount: salaryPayableAccount, creditAccount, amount };
       const duplicateLedger = await db.prepare(`SELECT record_key FROM collection_records
         WHERE scope = 'finance_general_ledger'
           AND (record_key = ? OR json_extract(payload_json, '$.sourceReference') = ? OR LOWER(json_extract(payload_json, '$.voucherCode')) = LOWER(?))
@@ -14456,7 +14692,7 @@ async function handleRequest(request, response) {
         voucherCode: transactionCode,
         entryDate: paymentDate,
         description: `Chi lương kỳ ${period} cho ${payroll.employeeName}`,
-        debitAccount: 'TK 334',
+        debitAccount: salaryPayableAccount,
         creditAccount,
         amount,
         author: actor.name,
@@ -14529,6 +14765,7 @@ async function handleRequest(request, response) {
       await validateLedgerAccountLines(profile, result.lines);
       const timestamp = now();
       const entryDate = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+      await requireOpenLedgerPeriod(entryDate, profile);
       const insert = await db.prepare("INSERT INTO collection_records (id, scope, record_key, owner_id, payload_json, created_at, updated_at) VALUES (?, 'finance_general_ledger', ?, ?, ?, ?, ?)");
       for (const [index, line] of result.lines.entries()) {
         const key = `payroll:${period.replace('/', '-')}:${index + 1}`;
@@ -14595,6 +14832,7 @@ async function handleRequest(request, response) {
       const timestamp = now();
       const id = randomUUID();
       const entryDate = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+      await requireOpenLedgerPeriod(entryDate, profile);
       const insert = await db.prepare("INSERT INTO collection_records (id, scope, record_key, owner_id, payload_json, created_at, updated_at) VALUES (?, 'finance_general_ledger', ?, ?, ?, ?, ?)");
       for (const [index, line] of lines.entries()) {
         const key = `payroll:${period.replace('/', '-')}:adjustment:${id}:${index + 1}`;

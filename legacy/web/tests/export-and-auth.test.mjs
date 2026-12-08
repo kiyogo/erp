@@ -31,6 +31,22 @@ test('PDF wraps long unbroken lines and supports an empty report', async () => {
   assert.equal((await PDFDocument.load(await generateValidPdfBlob('', '', []).arrayBuffer())).getPageCount(), 1);
 });
 
+test('PDF renders Vietnamese Unicode diacritics and VND symbol via vector Type3 font and ToUnicode CMap', async () => {
+  const blob = generateValidPdfBlob(
+    'Báo cáo Kế toán Tổng hợp',
+    'Kỳ báo cáo: Quý 1/2026 — Thuế GTGT 8%',
+    ['Phải thu khách hàng: 15.500.000 ₫', 'Chữ hoa tiếng Việt: ĐẶNG THỊ ÁNH HỒNG']
+  );
+  const bytes = await blob.arrayBuffer();
+  const pdf = await PDFDocument.load(bytes);
+  assert.equal(pdf.getPageCount(), 1);
+  const raw = Buffer.from(bytes).toString('utf8');
+  assert.ok(raw.includes('/Subtype /Type3'));
+  assert.ok(raw.includes('/ToUnicode'));
+  assert.ok(raw.includes('20AB'), 'ToUnicode must map VND symbol ₫ (U+20AB)');
+  assert.ok(!raw.includes('KIYO-DOC-2026/0889'));
+});
+
 test('XLSX is an OpenXML ZIP with real numbers, Unicode, escaping and no formula injection', async () => {
   const bytes = new Uint8Array(await generateValidXlsxBlob([
     ['Phòng kế toán & <nhân sự>', 123456.75, '=HYPERLINK("bad")', true, null],

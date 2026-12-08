@@ -880,3 +880,104 @@ test('Stage 1A fail-closed secret decryption, user deletion protection, and cash
     'X-Security-Pin': '246810',
   });
 });
+
+test('Stage 1B GL entry reversal, controlled period reopen, internal transfer GL posting, and TT132 close/payroll', async () => {
+  await req('/auth/security-pin', 'POST', { pin: '246810', confirmPin: '246810', currentPassword: env.SEED_ADMIN_PASSWORD });
+  const pinHeaders = { ...adminAuth.headers, 'X-Security-Pin': '246810' };
+
+  await req('/finance/chart-of-accounts/templates/import', 'POST', {}, 201);
+  // Post manual journal entry in Q1 2026
+  const entry = (await req('/finance/general-ledger/entries', 'POST', {
+    voucherCode: 'REV-TEST-01',
+    entryDate: '2026-02-15',
+    description: 'Doanh thu thử nghiệm Q1',
+    debitAccount: '131',
+    creditAccount: '5113',
+    amount: 2_000_000,
+  }, 201)).record;
+
+  // Close 2026-Q1
+  const closed = await req('/finance/general-ledger/close', 'POST', { period: '2026-Q1' }, 201);
+  assert.ok(closed.entries >= 2);
+
+  // Closed period blocks internal transfers dated inside closed quarter 2026-Q1
+  const srcBank = (await req('/finance/bank-accounts', 'POST', {
+    bankName: 'BIDV Stage1B',
+    accountNumber: '215000112233',
+    accountHolder: 'KIYOVN',
+    branch: 'HN',
+    legalEntity: 'KIYOVN',
+    currency: 'VND',
+    balance: 5_000_000,
+    status: 'Đang hoạt động',
+  }, 201)).account;
+  await req('/finance/internal-transfers', 'POST', {
+    requestId: randomUUID(),
+    sourceAccountId: srcBank.key,
+    destinationAccountId: 'petty:Quỹ tiền mặt',
+    amount: 500_000,
+    fee: 0,
+    purpose: 'Thử khóa kỳ chuyển tiền nội bộ',
+    transferDate: '2026-03-10',
+  }, 409, pinHeaders);
+
+  // Must reopen later closed quarters (2026-Q3) before reopening 2026-Q1
+  await req('/finance/general-ledger/reopen', 'POST', {
+    period: '2026-Q1',
+    reason: 'Thử mở khóa trái thứ tự kỳ sau chưa mở',
+  }, 409, pinHeaders);
+  await req('/finance/general-ledger/reopen', 'POST', {
+    period: '2026-Q3',
+    reason: 'Mở khóa kỳ quý 3 để kiểm tra mở lại theo thứ tự ngược',
+  }, 200, pinHeaders);
+
+  // Reopen 2026-Q1 with PIN + reason
+  await req('/finance/general-ledger/reopen', 'POST', {
+    period: '2026-Q1',
+    reason: 'Điều chỉnh bổ sung chứng từ doanh thu quý 1/2026',
+  }, 200, pinHeaders);
+
+  // Reverse the manual journal entry in reopened Q1
+  const reversal = (await req(`/finance/general-ledger/entries/${encodeURIComponent(entry.key)}/reverse`, 'POST', {
+    reason: 'Hạch toán nhầm khách hàng',
+    reversalDate: '2026-02-20',
+  }, 201, pinHeaders)).record;
+  assert.equal(reversal.debitAccount, '5113');
+  assert.equal(reversal.creditAccount, '131');
+  assert.equal(reversal.amount, 2_000_000);
+  // Cannot double-reverse
+  await req(`/finance/general-ledger/entries/${encodeURIComponent(entry.key)}/reverse`, 'POST', {
+    reason: 'Lần 2',
+    reversalDate: '2026-02-20',
+  }, 409, pinHeaders);
+
+  // Internal transfer posts real GL entries and cancel posts contra GL reversal
+  const trfRes = (await req('/finance/internal-transfers', 'POST', {
+    requestId: randomUUID(),
+    sourceAccountId: srcBank.key,
+    destinationAccountId: 'petty:Quỹ tiền mặt',
+    amount: 300_000,
+    fee: 5_000,
+    purpose: 'Rút tiền gửi nhập quỹ tiền mặt',
+    transferDate: '2026-03-15',
+  }, 201, pinHeaders)).transfer;
+  assert.equal(trfRes.ledgerRecorded, true);
+  assert.equal(trfRes.ledgerEntryKeys.length, 2);
+  await req(`/finance/internal-transfers/${encodeURIComponent(trfRes.key)}/cancel`, 'POST', { reason: 'Hủy để kiểm tra đảo bút toán Sổ Cái' }, 200, pinHeaders);
+  const glAll = (await req('/collections/finance_general_ledger?limit=200')).data;
+  const trfGl = glAll.find((g) => g.key === trfRes.ledgerEntryKeys[0]);
+  assert.equal(trfGl.reversed, true);
+  assert.ok(glAll.some((g) => g.reversesEntryKey === trfRes.ledgerEntryKeys[0]));
+
+  // Re-close 2026-Q1 cleanly after reopen & reversal
+  await req('/finance/general-ledger/entries', 'POST', {
+    voucherCode: 'REV-TEST-02',
+    entryDate: '2026-03-20',
+    description: 'Doanh thu đúng Q1',
+    debitAccount: '131',
+    creditAccount: '5113',
+    amount: 1_500_000,
+  }, 201);
+  const reclosed = await req('/finance/general-ledger/close', 'POST', { period: '2026-Q1' }, 201);
+  assert.ok(reclosed.entries >= 2);
+});

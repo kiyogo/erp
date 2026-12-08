@@ -178,7 +178,10 @@ const AppLayout: React.FC = () => {
   }, [user, isAdmin, onboardingStorage, location.pathname]);
 
   const delegatedPermissions = isAdmin ? null : user?.delegatedPermissions;
-  const canOpenDelegated = canOpenAdminPath(delegatedPermissions, location.pathname);
+  const isEmployeeRoute = location.pathname.startsWith('/employee') || location.pathname === '/employee/home';
+  const normalizedAdminPath = location.pathname.startsWith('/admin') ? location.pathname : `/admin${location.pathname}`;
+  const isGlobalAllowedRoute = /^\/(login|activate|404|not-found|files|settings)(\/|$)/.test(location.pathname);
+  const canOpenDelegated = canOpenAdminPath(delegatedPermissions, normalizedAdminPath);
   const currentMenuItems = React.useMemo(
     () => (isEmployeePortal ? insertDelegatedMenu(EMPLOYEE_PORTAL_MENU_ITEMS, delegatedMenuItems(KIYOVN_MENU_ITEMS, delegatedPermissions)) : KIYOVN_MENU_ITEMS),
     [isEmployeePortal, delegatedPermissions],
@@ -186,13 +189,15 @@ const AppLayout: React.FC = () => {
 
   useEffect(() => {
     if (user) {
-      if (!isAdmin && ((location.pathname.startsWith('/admin') && !canOpenDelegated) || location.pathname === '/dashboard')) {
+      if (!isAdmin && (((location.pathname.startsWith('/admin') || (!isEmployeeRoute && !isGlobalAllowedRoute)) && !canOpenDelegated) || location.pathname === '/dashboard')) {
         navigate('/employee/home', { replace: true });
+      } else if (!isAdmin && !isEmployeeRoute && !isGlobalAllowedRoute && !location.pathname.startsWith('/admin') && canOpenDelegated) {
+        navigate(`/admin${location.pathname}${location.search}${location.hash}`, { replace: true });
       } else if (isAdmin && location.pathname.startsWith('/employee')) {
         navigate('/admin/dashboard', { replace: true });
       }
     }
-  }, [user, isAdmin, canOpenDelegated, location.pathname, navigate]);
+  }, [user, isAdmin, isEmployeeRoute, isGlobalAllowedRoute, canOpenDelegated, location.pathname, location.search, location.hash, navigate]);
 
   useEffect(() => {
     if (!user || (!isAdmin && location.pathname.startsWith('/admin')) || (isAdmin && location.pathname.startsWith('/employee'))) return;
@@ -1004,9 +1009,18 @@ const AppLayout: React.FC = () => {
               <Route path="/employee/settings/appearance" element={!isAdmin && canAccessEmployeePortal ? <AppearanceSettingsModule /> : <Navigate to={isAdmin ? "/admin/dashboard" : "/login"} replace />} />
               <Route path="/404" element={<NotFoundPage />} />
               <Route path="/not-found" element={<NotFoundPage />} />
-              <Route path="/admin/*" element={isAdmin ? <GenericModulePage /> : canOpenDelegated ? <ElevatedAuthScope><GenericModulePage /></ElevatedAuthScope> : <Navigate to="/employee/home" replace />} />
+              <Route path="/admin/*" element={isAdmin ? <GenericModulePage /> : canOpenAdminPath(delegatedPermissions, location.pathname) ? <ElevatedAuthScope><GenericModulePage /></ElevatedAuthScope> : <Navigate to="/employee/home" replace />} />
               <Route path="/employee/*" element={!isAdmin && canAccessEmployeePortal ? <GenericModulePage /> : <Navigate to={isAdmin ? "/admin/dashboard" : "/login"} replace />} />
-              <Route path="/*" element={<GenericModulePage />} />
+              <Route
+                path="/*"
+                element={isAdmin ? (
+                  <GenericModulePage />
+                ) : canOpenDelegated ? (
+                  <Navigate to={`/admin${location.pathname}${location.search}${location.hash}`} replace />
+                ) : (
+                  <Navigate to="/employee/home" replace />
+                )}
+              />
             </Routes>
           </ErrorBoundary>
         </main>

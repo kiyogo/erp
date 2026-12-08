@@ -60,6 +60,7 @@ await request('/system/company-profile', 'PUT', {
   companySize: 'small', industry: 'Kiểm thử', accountingRegime: 'TT99', accountingEffectiveDate: '2026-01-01',
   fiscalYearStartMonth: 1, fiscalYearStartDay: 1, vatMethod: 'deduction',
 });
+await request('/finance/chart-of-accounts/templates/import', 'POST', {}, 201);
 await request('/auth/security-pin', 'POST', { pin: '789012', confirmPin: '789012', currentPassword: env.SEED_ADMIN_PASSWORD });
 headers['X-Security-Pin'] = '789012';
 async function bank(balance = 100_000, status = 'Đang hoạt động', bankName = `Test ${randomUUID()}`, currency = 'VND') {
@@ -166,7 +167,9 @@ test('a transfer records balanced legs, actual fee, real actor and audit; retrie
   assert.equal(transfer.executorId, session.user.id);
   assert.equal(transfer.executor, session.user.name);
   assert.equal(transfer.approver, '');
-  assert.equal(transfer.executionStatus, 'ledger_only');
+  assert.equal(transfer.executionStatus, 'posted_to_gl');
+  assert.equal(transfer.ledgerRecorded, true);
+  assert.equal(transfer.ledgerEntryKeys.length, 2);
   assert.equal(transfer.status, 'Thành công');
   const legs = storage.prepare('SELECT * FROM finance_cash_transactions WHERE code LIKE ? ORDER BY code').all(`${transfer.transferCode}-%`);
   assert.equal(legs.length, 3);

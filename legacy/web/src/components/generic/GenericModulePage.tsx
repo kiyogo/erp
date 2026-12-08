@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useLocation, Navigate } from 'react-router-dom';
+import { canOpenAdminPath } from '../../modules/admin/delegatedAccess';
 import {
   PlusOutlined,
   SearchOutlined,
@@ -234,8 +235,10 @@ export const GenericModulePage: React.FC = () => {
   const currentPath = location.pathname;
   const { user } = useAuth();
   const isAdmin = isAdminUser(user);
+  const normalizedAdminPath = currentPath.startsWith('/admin') ? currentPath : `/admin${currentPath}`;
+  const isAllowedAdminPath = isAdmin || canOpenAdminPath(user?.delegatedPermissions, normalizedAdminPath);
 
-  if (!isAdmin && currentPath.startsWith('/admin')) {
+  if (!currentPath.startsWith('/employee') && !isAllowedAdminPath) {
     return <Navigate to="/employee/home" replace />;
   }
   if (isAdmin && (currentPath.startsWith('/employee') || currentPath === '/employee/home')) {

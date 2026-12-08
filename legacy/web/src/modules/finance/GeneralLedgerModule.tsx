@@ -158,6 +158,12 @@ export const GeneralLedgerModule: React.FC<{ subType?: string }> = () => {
   const [searchText, setSearchText] = useState('');
   const [modalOpen, setModalOpen] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [reverseTarget, setReverseTarget] = useState<LedgerEntry | null>(null);
+  const [reverseReason, setReverseReason] = useState('');
+  const [reverseDate, setReverseDate] = useState('');
+  const [reopenModalOpen, setReopenModalOpen] = useState(false);
+  const [reopenReason, setReopenReason] = useState('');
+  const [periodWorking, setPeriodWorking] = useState(false);
   const [journalLines, setJournalLines] = useState<JournalLineDraft[]>(() => defaultJournalLines());
   const [form] = Form.useForm();
   const [chartForm] = Form.useForm();
@@ -291,7 +297,7 @@ export const GeneralLedgerModule: React.FC<{ subType?: string }> = () => {
   const quarterDebits = quarterSummary.debits;
   const quarterCredits = quarterSummary.credits;
   const accountSummary = summarizeLedgerAccounts(quarterLedgerData);
-  const quarterClosed = data.some((item) => item.sourceReference === `period-close:${selectedQuarter}`);
+  const quarterClosed = data.some((item) => item.sourceReference === `period-close:${selectedQuarter}` && (!item.status || item.status === 'Đã ghi sổ cái'));
 
   const currentFiscalPeriod = getFiscalQuarterPeriod(new Date(), fiscalYearStart.month, fiscalYearStart.day);
   const [currentFiscalYear, currentFiscalQuarter] = currentFiscalPeriod.split('-Q').map(Number);
@@ -339,6 +345,49 @@ export const GeneralLedgerModule: React.FC<{ subType?: string }> = () => {
       message.error(error?.response?.data?.message || 'Không thể lưu chứng từ vào Sổ Cái.');
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleReverseEntry = async () => {
+    if (!reverseTarget) return;
+    if (!reverseReason.trim()) {
+      message.error('Vui lòng nhập lý do đảo bút toán.');
+      return;
+    }
+    try {
+      setPeriodWorking(true);
+      await generalLedgerApi.reverseEntry(reverseTarget.key, {
+        reason: reverseReason.trim(),
+        ...(reverseDate ? { reversalDate: reverseDate } : {}),
+      });
+      await dataService.refreshGenericData('finance_general_ledger');
+      message.success(`Đã lập bút toán đảo cho chứng từ ${reverseTarget.voucherCode}.`);
+      setReverseTarget(null);
+      setReverseReason('');
+      setReverseDate('');
+    } catch (error: any) {
+      message.error(error?.response?.data?.message || 'Không thể đảo bút toán.');
+    } finally {
+      setPeriodWorking(false);
+    }
+  };
+
+  const handleReopenQuarter = async () => {
+    if (reopenReason.trim().length < 10) {
+      message.error('Lý do mở khóa kỳ cần ít nhất 10 ký tự.');
+      return;
+    }
+    try {
+      setPeriodWorking(true);
+      await generalLedgerApi.reopenQuarter(selectedQuarter, reopenReason.trim());
+      await dataService.refreshGenericData('finance_general_ledger');
+      message.success(`Đã mở khóa kỳ ${quarterText}/${yearText} và lưu vết kiểm toán.`);
+      setReopenModalOpen(false);
+      setReopenReason('');
+    } catch (error: any) {
+      message.error(error?.response?.data?.message || 'Không thể mở khóa kỳ kế toán.');
+    } finally {
+      setPeriodWorking(false);
     }
   };
 
@@ -545,6 +594,11 @@ export const GeneralLedgerModule: React.FC<{ subType?: string }> = () => {
             </div>
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
               <Button onClick={() => message.info(`${quarterLedgerData.length} bút toán · Phát sinh Nợ ${quarterDebits.toLocaleString('vi-VN')} ₫ · Phát sinh Có ${quarterCredits.toLocaleString('vi-VN')} ₫`)}>Kiểm tra số dư</Button>
+              {quarterClosed && (
+                <Button onClick={() => { setReopenReason(''); setReopenModalOpen(true); }}>
+                  Mở khóa kỳ
+                </Button>
+              )}
               <Button type="primary" icon={<FileSyncOutlined />} onClick={closeQuarter} disabled={!fiscalYearStart.ready || quarterLedgerData.length === 0 || quarterClosed} style={{ backgroundColor: '#009688', borderColor: '#009688' }}>
                 {quarterClosed ? 'Đã kết chuyển' : 'Chạy Kết Chuyển Tự Động'}
               </Button>
@@ -735,7 +789,33 @@ export const GeneralLedgerModule: React.FC<{ subType?: string }> = () => {
                   title: 'Trạng thái ghi sổ',
                   dataIndex: 'status',
                   key: 'status',
-                  render: (status: string) => <Tag color={status.includes('Đã ghi') ? 'success' : 'warning'}>{status}</Tag>,
+                  render: (status: string, r: any) => (
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                      <Tag color={status === 'Đã ghi sổ cái' ? 'success' : status === 'Đã mở khóa' ? 'default' : 'warning'}>{status}</Tag>
+                      {r.reversed && <Tag color="default">Đã đảo</Tag>}
+                      {r.reversesEntryKey && <Tag color="processing">Bút toán đảo</Tag>}
+                    </div>
+                  ),
+                },
+                {
+                  title: 'Thao tác',
+                  key: 'actions',
+                  width: 140,
+                  render: (_: any, r: any) => {
+                    const canReverse = r.status === 'Đã ghi sổ cái' && !r.reversed && !r.reversesEntryKey && r.sourceModule !== 'general_ledger_close';
+                    if (!canReverse) return <span style={{ color: '#94A3B8', fontSize: 12 }}>—</span>;
+                    return (
+                      <Button
+                        onClick={() => {
+                          setReverseTarget(r);
+                          setReverseReason('');
+                          setReverseDate(new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date()));
+                        }}
+                      >
+                        Đảo bút toán
+                      </Button>
+                    );
+                  },
                 },
               ]}
               pagination={{ pageSize: 10 }}
@@ -743,6 +823,56 @@ export const GeneralLedgerModule: React.FC<{ subType?: string }> = () => {
           </div>
         </div>
       )}
+
+      {/* Modal Reverse Journal Entry */}
+      <Modal
+        title={reverseTarget ? `Đảo bút toán: ${reverseTarget.voucherCode}` : 'Đảo bút toán'}
+        open={Boolean(reverseTarget)}
+        onCancel={() => { if (!periodWorking) { setReverseTarget(null); setReverseReason(''); } }}
+        footer={null}
+        width={520}
+      >
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 12, marginTop: 14 }}>
+          <div style={{ fontSize: 13, color: '#475569' }}>
+            Hệ thống sẽ lập bút toán đảo Nợ/Có đối ứng và giữ nguyên bút toán gốc để bảo toàn dấu vết kiểm toán.
+          </div>
+          <div>
+            <div style={{ fontSize: 13, color: '#0F172A', marginBottom: 4 }}>Ngày hạch toán đảo</div>
+            <Input type="date" value={reverseDate} onChange={(e) => setReverseDate(e.target.value)} />
+          </div>
+          <div>
+            <div style={{ fontSize: 13, color: '#0F172A', marginBottom: 4 }}>Lý do đảo bút toán</div>
+            <Input.TextArea rows={3} value={reverseReason} onChange={(e) => setReverseReason(e.target.value)} placeholder="Nêu rõ sai sót hoặc căn cứ điều chỉnh..." />
+          </div>
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 12 }}>
+            <Button onClick={() => setReverseTarget(null)} disabled={periodWorking}>Hủy</Button>
+            <Button type="primary" loading={periodWorking} onClick={handleReverseEntry} style={{ backgroundColor: '#009688', borderColor: '#009688' }}>Xác nhận đảo bút toán</Button>
+          </div>
+        </div>
+      </Modal>
+
+      {/* Modal Reopen Closed Period */}
+      <Modal
+        title={`Mở khóa kỳ kế toán ${quarterText}/${yearText}`}
+        open={reopenModalOpen}
+        onCancel={() => { if (!periodWorking) { setReopenModalOpen(false); setReopenReason(''); } }}
+        footer={null}
+        width={520}
+      >
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 12, marginTop: 14 }}>
+          <div style={{ fontSize: 13, color: '#475569' }}>
+            Thao tác yêu cầu mã PIN bảo mật và ghi nhật ký kiểm toán. Các kỳ khóa sau kỳ này phải được mở khóa trước theo thứ tự ngược.
+          </div>
+          <div>
+            <div style={{ fontSize: 13, color: '#0F172A', marginBottom: 4 }}>Lý do mở khóa kỳ</div>
+            <Input.TextArea rows={3} value={reopenReason} onChange={(e) => setReopenReason(e.target.value)} placeholder="Tối thiểu 10 ký tự..." />
+          </div>
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 12 }}>
+            <Button onClick={() => setReopenModalOpen(false)} disabled={periodWorking}>Hủy</Button>
+            <Button type="primary" loading={periodWorking} onClick={handleReopenQuarter} style={{ backgroundColor: '#009688', borderColor: '#009688' }}>Mở khóa kỳ</Button>
+          </div>
+        </div>
+      </Modal>
 
       {/* Modal Add Entry */}
       <Modal
