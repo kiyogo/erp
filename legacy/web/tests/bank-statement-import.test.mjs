@@ -42,3 +42,14 @@ test('fingerprints normalize description spacing and case', () => {
 
   assert.equal(bankStatementLineFingerprint(first), bankStatementLineFingerprint(second));
 });
+
+test('parses amount when amount column is index 0', () => {
+  const lines = parseBankStatementRows([
+    ['Số tiền', 'Ngày giao dịch', 'Nội dung'],
+    ['500000', '2026-12-08', 'Thu tiền cột 0'],
+  ]);
+  assert.equal(lines.length, 1);
+  assert.equal(lines[0].amount, 500000);
+  assert.equal(lines[0].direction, 'Thu');
+  assert.equal(lines[0].transactionDate, '2026-12-08');
+});

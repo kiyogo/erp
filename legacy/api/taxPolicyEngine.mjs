@@ -871,7 +871,7 @@ export function evaluateInputVatEligibility(doc = {}, options = {}, policy = act
   const hasNonCashProof = Boolean(
     doc.hasNonCashProof
     || doc.nonCashProofRef
-    || (paymentMethod === 'bank_transfer' && (paidAmount > 0 || doc.bankProofVerified !== false))
+    || (paymentMethod === 'bank_transfer' && (doc.bankProofVerified === true || paidAmount > 0))
   );
 
   const thresholdInfo = resolveNonCashThreshold(ISO_DATE_RE.test(docDate) ? docDate : asOfDate, effective);
@@ -980,6 +980,12 @@ export function evaluateInputVatEligibility(doc = {}, options = {}, policy = act
         });
       }
     }
+  } else if (!hasNonCashProof && options.sameDayCashGroupTotal && options.sameDayCashGroupTotal >= threshold) {
+    reasons.push({
+      code: 'SAME_DAY_AGGREGATE_OVER_THRESHOLD',
+      message: `Tổng các hóa đơn mua cùng ngày ${docDate} của MST ${taxCode} đạt ${Number(options.sameDayCashGroupTotal).toLocaleString('vi-VN')} ₫ (>= ${threshold.toLocaleString('vi-VN')} ₫) nhưng thanh toán tiền mặt/chưa có chứng từ không dùng tiền mặt.`,
+      legalBasis: `${thresholdInfo.basis}; NĐ 181/2025/NĐ-CP Khoản 2 Điều 26`,
+    });
   }
 
   const eligible = reasons.length === 0 && vatAmount > 0;
@@ -1036,8 +1042,26 @@ export function evaluateInputVatBatch(docs = [], options = {}, policy = activePo
   const pendingProofItems = [];
   const reasonMap = new Map();
 
+  const sameDayCashGroupTotals = new Map();
   for (const doc of docs) {
-    const res = evaluateInputVatEligibility(doc, { ...options, vatMethod, taxableAllocationRatio }, effective);
+    const status = String(doc.status || '').trim();
+    if (status === 'Đã hủy' || status.toLowerCase() === 'cancelled' || status.toLowerCase() === 'void') continue;
+    const taxCode = String(doc.taxCode ?? doc.tax_code ?? '').replace(/\s+/g, '');
+    const docDate = String(doc.documentDate || doc.document_date || '').slice(0, 10);
+    if (!taxCode || !ISO_DATE_RE.test(docDate)) continue;
+    const paymentMethod = normalizePaymentMethod(doc.paymentMethod || doc.payment_method);
+    const paidAmount = Math.max(0, Math.round(Number(doc.paidAmount ?? doc.paid_amount ?? 0)));
+    const hasProof = Boolean(doc.hasNonCashProof || doc.nonCashProofRef || (paymentMethod === 'bank_transfer' && (doc.bankProofVerified === true || paidAmount > 0)));
+    if (hasProof) continue;
+    const groupKey = `${taxCode}|${docDate}`;
+    sameDayCashGroupTotals.set(groupKey, (sameDayCashGroupTotals.get(groupKey) || 0) + Math.max(0, Math.round(Number(doc.amount || 0))));
+  }
+
+  for (const doc of docs) {
+    const taxCode = String(doc.taxCode ?? doc.tax_code ?? '').replace(/\s+/g, '');
+    const docDate = String(doc.documentDate || doc.document_date || '').slice(0, 10);
+    const sameDayCashGroupTotal = taxCode && ISO_DATE_RE.test(docDate) ? (sameDayCashGroupTotals.get(`${taxCode}|${docDate}`) || 0) : 0;
+    const res = evaluateInputVatEligibility(doc, { ...options, vatMethod, taxableAllocationRatio, sameDayCashGroupTotal }, effective);
     items.push(res);
 
     const isCancelled = res.reasons.some((r) => r.code === 'DOCUMENT_CANCELLED');
@@ -2169,7 +2193,7 @@ export function buildHtkkXml(formCode, payload = {}, policy = activePolicy) {
         <canCu>NQ 204/2025/QH15, ND 174/2025/ND-CP</canCu>
         <doanhThuGiamThue8>${reduced8Base}</doanhThuGiamThue8>
         <thueGTGT8>${reduced8Vat}</thueGTGT8>
-        <soThueGTGTuocGiam2PhanTram>${Math.round(reduced8Base * 0.02)}</soThueGTGTuocGiam2PhanTram>
+        <soThueGTGTDuocGiam2PhanTram>${Math.round(reduced8Base * 0.02)}</soThueGTGTDuocGiam2PhanTram>
       </PL_174_2025_ND_CP>
     </PLuc>` : '';
 
@@ -2322,10 +2346,18 @@ export function buildHtkkXml(formCode, payload = {}, policy = activePolicy) {
     const totalTax = Math.max(0, Math.round(Number(payload.totalPitWithheld) || 0));
     const headcount = Math.max(0, Math.round(Number(payload.employeeCount) || 0));
     const residentContractCount = Math.max(0, Math.round(Number(payload.residentContractCount ?? headcount)));
-    const residentIncome = Math.max(0, Math.round(Number(payload.residentTaxableIncome ?? totalIncome)));
+    const residentIncome = Math.max(0, Math.round(Number(payload.residentTaxableIncome ?? (totalIncome - Math.max(0, Math.round(Number(payload.nonResidentTaxableIncome) || 0))))));
     const nonResidentIncome = Math.max(0, Math.round(Number(payload.nonResidentTaxableIncome ?? 0)));
-    const residentTaxWithheld = Math.max(0, Math.round(Number(payload.residentPitWithheld ?? totalTax)));
+    const residentTaxWithheld = Math.max(0, Math.round(Number(payload.residentPitWithheld ?? (totalTax - Math.max(0, Math.round(Number(payload.nonResidentPitWithheld) || 0))))));
     const nonResidentTaxWithheld = Math.max(0, Math.round(Number(payload.nonResidentPitWithheld ?? 0)));
+    const ct24 = Math.max(0, Math.round(Number(payload.residentWithheldCount ?? 0)));
+    const ct25 = Math.max(0, Math.round(Number(payload.nonResidentWithheldCount ?? 0)));
+    const ct23 = Math.max(0, Math.round(Number(payload.taxWithheldHeadcount ?? (ct24 + ct25))));
+    const ct30 = Math.max(0, Math.round(Number(payload.withheldIncomeResident ?? residentIncome)));
+    const ct31 = Math.max(0, Math.round(Number(payload.withheldIncomeNonResident ?? nonResidentIncome)));
+    const ct29 = ct30 + ct31;
+    const sumIncome = residentIncome + nonResidentIncome;
+    const sumTax = residentTaxWithheld + nonResidentTaxWithheld;
     return `<?xml version="1.0" encoding="UTF-8"?>
 <HSoThueDTu xmlns="http://kekhaithue.gdt.gov.vn/TKhaiThue">
   <HSoKhaiThue>
@@ -2346,12 +2378,18 @@ export function buildHtkkXml(formCode, payload = {}, policy = activePolicy) {
       <ct21>${headcount}</ct21>
       <ct21_TongSoNguoiLaoDong>${headcount}</ct21_TongSoNguoiLaoDong>
       <ct22>${residentContractCount}</ct22>
-      <ct26>${totalIncome}</ct26>
-      <ct26_TongThuNhapChiuThue>${totalIncome}</ct26_TongThuNhapChiuThue>
+      <ct23>${ct23}</ct23>
+      <ct24>${ct24}</ct24>
+      <ct25>${ct25}</ct25>
+      <ct26>${sumIncome}</ct26>
+      <ct26_TongThuNhapChiuThue>${sumIncome}</ct26_TongThuNhapChiuThue>
       <ct27>${residentIncome}</ct27>
       <ct28>${nonResidentIncome}</ct28>
-      <ct32>${totalTax}</ct32>
-      <ct32_TongThueTNCNDaKhauTru>${totalTax}</ct32_TongThueTNCNDaKhauTru>
+      <ct29>${ct29}</ct29>
+      <ct30>${ct30}</ct30>
+      <ct31>${ct31}</ct31>
+      <ct32>${sumTax}</ct32>
+      <ct32_TongThueTNCNDaKhauTru>${sumTax}</ct32_TongThueTNCNDaKhauTru>
       <ct33>${residentTaxWithheld}</ct33>
       <ct34>${nonResidentTaxWithheld}</ct34>
     </CTieuTKhaiChinh>
@@ -2442,13 +2480,19 @@ export function validateHtkkXml(formCode, xml) {
       }
     }
   } else if (formCode === '05_KK_TNCN') {
-    for (const tag of ['ct21', 'ct22', 'ct26', 'ct27', 'ct28', 'ct32', 'ct33', 'ct34']) {
+    for (const tag of ['ct21', 'ct22', 'ct23', 'ct24', 'ct25', 'ct26', 'ct27', 'ct28', 'ct29', 'ct30', 'ct31', 'ct32', 'ct33', 'ct34']) {
       indicators[tag] = readXmlTagNumber(text, tag);
       if (indicators[tag] === null) errors.push(`Thiếu chỉ tiêu bắt buộc <${tag}> trên tờ khai 05/KK-TNCN.`);
     }
     if (errors.length === 0) {
+      if (indicators.ct23 !== indicators.ct24 + indicators.ct25) {
+        errors.push('Sai công thức 05/KK-TNCN: ct23 phải bằng ct24 + ct25.');
+      }
       if (indicators.ct26 !== indicators.ct27 + indicators.ct28) {
         errors.push('Sai công thức 05/KK-TNCN: ct26 phải bằng ct27 + ct28.');
+      }
+      if (indicators.ct29 !== indicators.ct30 + indicators.ct31) {
+        errors.push('Sai công thức 05/KK-TNCN: ct29 phải bằng ct30 + ct31.');
       }
       if (indicators.ct32 !== indicators.ct33 + indicators.ct34) {
         errors.push('Sai công thức 05/KK-TNCN: ct32 phải bằng ct33 + ct34.');

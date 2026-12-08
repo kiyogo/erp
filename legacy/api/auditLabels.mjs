@@ -52,6 +52,7 @@ const ACTION_LABELS = {
   create_cash_category: 'Thêm danh mục thu chi',
   create_bank_account: 'Tạo tài khoản ngân hàng',
   update_bank_account: 'Cập nhật tài khoản ngân hàng',
+  delete_bank_account: 'Xóa tài khoản ngân hàng',
   create_finance_document: 'Lập chứng từ mua bán hoặc hóa đơn',
   update_finance_document: 'Cập nhật chứng từ mua bán hoặc hóa đơn',
   cancel_finance_document: 'Hủy chứng từ mua bán hoặc hóa đơn',

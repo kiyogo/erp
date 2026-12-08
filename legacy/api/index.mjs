@@ -15129,6 +15129,113 @@ async function handleRequest(request, response) {
     return;
   }
 
+  const financeDocumentItemMatch = /^\/finance\/documents\/([^/]+)$/.exec(resource);
+  if (request.method === 'PATCH' && financeDocumentItemMatch) {
+    const actor = await requireAdmin(request);
+    const profile = await requireAccountingProfile();
+    const id = requiredText(decodeURIComponent(financeDocumentItemMatch[1]), 'Chứng từ', 160);
+    const input = await readJson(request);
+    const timestamp = now();
+    await db.transaction(async () => {
+      if (db.pool) await db.query("SELECT pg_advisory_xact_lock(hashtext('finance_documents_write'))");
+      const currentRow = await db.prepare('SELECT * FROM finance_documents WHERE id = ?').get(id);
+      if (!currentRow) throw new HttpError(404, 'Không tìm thấy chứng từ.');
+      const currentDoc = publicFinanceDocument(currentRow);
+      if (currentDoc.status === 'Đã hủy') throw new HttpError(409, 'Không thể sửa chứng từ đã hủy.');
+      if (currentDoc.paidAmount > 0) throw new HttpError(409, 'Chứng từ đã phát sinh thanh toán; không thể sửa trực tiếp.');
+      const hasAdj = await db.prepare("SELECT id FROM finance_documents WHERE adjusts_document_id = ? AND status <> 'Đã hủy' LIMIT 1").get(id);
+      if (hasAdj) throw new HttpError(409, 'Chứng từ đã có chứng từ trả lại hoặc giảm giá liên kết.');
+      const activeGl = await db.prepare("SELECT payload_json FROM collection_records WHERE scope = 'finance_general_ledger' AND json_extract(payload_json, '$.sourceReference') IN (?, ?)").all(`document:${id}`, `finance_document:${id}`);
+      if (activeGl.some((r) => { const p = parseJsonObject(r.payload_json); return p.status === 'Đã ghi sổ cái' && !p.reversed; })) {
+        throw new HttpError(409, 'Chứng từ đã ghi Sổ Cái; hãy lập bút toán đảo trong Sổ Cái trước khi điều chỉnh.');
+      }
+      const nextStatus = oneOf(input.status || currentDoc.status, 'Trạng thái chứng từ', ['Nháp', 'Chờ duyệt', 'Chưa thanh toán', 'Chờ thanh toán', 'Chưa thu', 'Đã bàn giao', 'Đã phát hành', 'Đã nhận hàng']);
+      const nextDoc = validateFinanceDocument({
+        documentType: currentDoc.documentType,
+        subtype: input.subtype ?? currentDoc.subtype,
+        partnerName: input.partnerName ?? currentDoc.partnerName,
+        description: input.description ?? currentDoc.description,
+        amount: input.amount ?? currentDoc.amount,
+        paidAmount: 0,
+        documentDate: input.documentDate ?? currentDoc.documentDate,
+        dueDate: input.dueDate !== undefined ? input.dueDate : currentDoc.dueDate,
+        status: nextStatus,
+        taxCode: input.taxCode !== undefined ? input.taxCode : currentDoc.taxCode,
+        vatRate: input.vatRate ?? currentDoc.vatRate,
+        vatAmount: input.vatAmount ?? currentDoc.vatAmount,
+      });
+      await requireOpenLedgerPeriod(nextDoc.documentDate, profile);
+      const termsRow = await db.prepare("SELECT * FROM collection_records WHERE scope = 'finance_document_terms' AND record_key = ? LIMIT 1").get(id);
+      const existingTermsMeta = termsRow ? parseJsonObject(termsRow.payload_json) : { key: id, documentCode: currentDoc.code, terms: {} };
+      let nextTerms = existingTermsMeta.terms || {};
+      if (input.terms !== undefined) {
+        try { nextTerms = normalizeTradeTerms(input.terms); } catch (error) { throw new HttpError(422, error.message); }
+      }
+      let nextLines = existingTermsMeta.lines;
+      if (Array.isArray(input.lines)) {
+        if (input.lines.length) {
+          const items = new Map((await db.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'finance_inventory'").all()).map((row) => [row.record_key, parseJsonObject(row.payload_json)]));
+          try { ({ lines: nextLines } = normalizeDocumentLines(input.lines, items)); } catch (error) { throw new HttpError(422, error.message); }
+          const linesProblem = documentLinesProblem(nextLines.reduce((sum, line) => sum + line.amount, 0), nextDoc);
+          if (linesProblem) throw new HttpError(422, linesProblem);
+        } else {
+          nextLines = [];
+        }
+      }
+      await db.prepare(`UPDATE finance_documents SET
+        subtype = ?, partner_name = ?, description = ?, amount = ?, document_date = ?, due_date = ?,
+        status = ?, tax_code = ?, vat_rate = ?, vat_amount = ?, updated_at = ? WHERE id = ?`)
+        .run(nextDoc.subtype, nextDoc.partnerName, nextDoc.description, nextDoc.amount, nextDoc.documentDate, nextDoc.dueDate || null,
+          nextDoc.status, nextDoc.taxCode, nextDoc.vatRate, nextDoc.vatAmount, timestamp, id);
+      if (input.terms !== undefined || input.lines !== undefined) {
+        const nextMeta = { ...existingTermsMeta, terms: nextTerms, ...(Array.isArray(nextLines) ? { lines: nextLines } : {}) };
+        if (termsRow) await db.prepare('UPDATE collection_records SET payload_json = ?, updated_at = ? WHERE id = ?').run(JSON.stringify(nextMeta), timestamp, termsRow.id);
+        else await db.prepare("INSERT INTO collection_records (id, scope, record_key, owner_id, payload_json, created_at, updated_at) VALUES (?, 'finance_document_terms', ?, ?, ?, ?, ?)").run(randomUUID(), id, actor.id, JSON.stringify(nextMeta), timestamp, timestamp);
+      }
+      await recordAuditEvent(actor.id, 'update_finance_document', 'finance_documents', id, {
+        code: currentDoc.code, amount: nextDoc.amount, status: nextDoc.status,
+      });
+    });
+    const updated = withAdjustmentCredit(withDocumentTerms(publicFinanceDocument(await db.prepare('SELECT * FROM finance_documents WHERE id = ?').get(id)), (await financeDocumentTerms()).get(id)), await adjustedAmounts());
+    sendJson(response, 200, { document: updated });
+    return;
+  }
+
+  const financeDocumentCancelMatch = /^\/finance\/documents\/([^/]+)\/cancel$/.exec(resource);
+  if (request.method === 'POST' && financeDocumentCancelMatch) {
+    const actor = await requireAdmin(request);
+    const profile = await requireAccountingProfile();
+    const id = requiredText(decodeURIComponent(financeDocumentCancelMatch[1]), 'Chứng từ', 160);
+    const payload = await readJson(request, 16 * 1024);
+    const reason = requiredText(payload.reason, 'Lý do hủy chứng từ', 500);
+    const timestamp = now();
+    await db.transaction(async () => {
+      if (db.pool) await db.query("SELECT pg_advisory_xact_lock(hashtext('finance_documents_write'))");
+      const currentRow = await db.prepare('SELECT * FROM finance_documents WHERE id = ?').get(id);
+      if (!currentRow) throw new HttpError(404, 'Không tìm thấy chứng từ.');
+      const currentDoc = publicFinanceDocument(currentRow);
+      if (currentDoc.status === 'Đã hủy') throw new HttpError(409, 'Chứng từ đã ở trạng thái hủy.');
+      if (currentDoc.paidAmount > 0) throw new HttpError(409, 'Chứng từ đã phát sinh thu chi; không thể hủy trực tiếp.');
+      const hasAdj = await db.prepare("SELECT id FROM finance_documents WHERE adjusts_document_id = ? AND status <> 'Đã hủy' LIMIT 1").get(id);
+      if (hasAdj) throw new HttpError(409, 'Chứng từ đã có chứng từ điều chỉnh; không thể hủy.');
+      const activeGl = await db.prepare("SELECT payload_json FROM collection_records WHERE scope = 'finance_general_ledger' AND json_extract(payload_json, '$.sourceReference') IN (?, ?)").all(`document:${id}`, `finance_document:${id}`);
+      if (activeGl.some((r) => { const p = parseJsonObject(r.payload_json); return p.status === 'Đã ghi sổ cái' && !p.reversed; })) {
+        throw new HttpError(409, 'Chứng từ đã ghi Sổ Cái; hãy lập bút toán đảo trước khi hủy.');
+      }
+      await requireOpenLedgerPeriod(currentDoc.documentDate, profile);
+      await db.prepare("UPDATE finance_documents SET status = 'Đã hủy', updated_at = ? WHERE id = ?").run(timestamp, id);
+      const termsRow = await db.prepare("SELECT * FROM collection_records WHERE scope = 'finance_document_terms' AND record_key = ? LIMIT 1").get(id);
+      const existingTermsMeta = termsRow ? parseJsonObject(termsRow.payload_json) : { key: id, documentCode: currentDoc.code, terms: {} };
+      const nextMeta = { ...existingTermsMeta, cancelReason: reason, canceledBy: actor.name, canceledById: actor.id, canceledAt: timestamp };
+      if (termsRow) await db.prepare('UPDATE collection_records SET payload_json = ?, updated_at = ? WHERE id = ?').run(JSON.stringify(nextMeta), timestamp, termsRow.id);
+      else await db.prepare("INSERT INTO collection_records (id, scope, record_key, owner_id, payload_json, created_at, updated_at) VALUES (?, 'finance_document_terms', ?, ?, ?, ?, ?)").run(randomUUID(), id, actor.id, JSON.stringify(nextMeta), timestamp, timestamp);
+      await recordAuditEvent(actor.id, 'cancel_finance_document', 'finance_documents', id, { code: currentDoc.code, reason });
+    });
+    const canceled = withAdjustmentCredit(withDocumentTerms(publicFinanceDocument(await db.prepare('SELECT * FROM finance_documents WHERE id = ?').get(id)), (await financeDocumentTerms()).get(id)), await adjustedAmounts());
+    sendJson(response, 200, { document: canceled });
+    return;
+  }
+
   const saleCustomerMatch = /^\/finance\/sales\/([^/]+)\/customer$/.exec(resource);
   if (request.method === 'POST' && saleCustomerMatch) {
     const actor = await requireAdmin(request);
@@ -15369,6 +15476,78 @@ async function handleRequest(request, response) {
       });
     });
     sendJson(response, 201, { account: publicBankAccount(await db.prepare('SELECT * FROM finance_bank_accounts WHERE id = ?').get(id), actor) });
+    return;
+  }
+
+  const bankAccountItemMatch = /^\/finance\/bank-accounts\/([^/]+)$/.exec(resource);
+  if (bankAccountItemMatch && request.method === 'PATCH') {
+    const actor = await requireAdmin(request);
+    const id = requiredText(decodeURIComponent(bankAccountItemMatch[1]), 'Tài khoản ngân hàng', 160);
+    const input = await readJson(request, 16 * 1024);
+    const timestamp = now();
+    await db.transaction(async () => {
+      if (db.pool) await db.query("SELECT pg_advisory_xact_lock(hashtext('finance_bank_accounts'))");
+      const existingRow = await db.prepare('SELECT * FROM finance_bank_accounts WHERE id = ?').get(id);
+      if (!existingRow) throw new HttpError(404, 'Không tìm thấy tài khoản ngân hàng.');
+      const current = publicBankAccount(existingRow, actor);
+      const hasCashTx = await db.prepare('SELECT id FROM finance_cash_transactions WHERE source_account_id = ? LIMIT 1').get(id);
+      const hasTransfer = await db.prepare("SELECT id FROM collection_records WHERE scope = 'finance_internal_transfers' AND (json_extract(payload_json, '$.sourceAccountId') = ? OR json_extract(payload_json, '$.destinationAccountId') = ?) LIMIT 1").get(id, id);
+      const hasActivity = Boolean(hasCashTx || hasTransfer);
+      if (hasActivity) {
+        if ((input.balance !== undefined && Number(input.balance) !== Number(current.balance))
+          || (input.currency !== undefined && String(input.currency).toUpperCase() !== current.currency)
+          || (input.accountNumber !== undefined && String(input.accountNumber).trim() !== current.accountNumber)
+          || (input.bankName !== undefined && String(input.bankName).trim() !== current.bankName)) {
+          throw new HttpError(409, 'Tài khoản đã phát sinh giao dịch; không thể sửa ngân hàng, số tài khoản, tiền tệ hoặc số dư đầu kỳ.');
+        }
+      }
+      const nextAccount = validateBankAccount({ ...current, ...input });
+      const normalizedAccountNumber = nextAccount.accountNumber.replace(/\s+/g, '').toLocaleLowerCase();
+      const normalizedBankName = nextAccount.bankName.trim().toLocaleLowerCase();
+      const normalizedLegalEntity = nextAccount.legalEntity.trim().toLocaleLowerCase();
+      const allAccounts = await db.prepare('SELECT id, bank_name, account_number, legal_entity FROM finance_bank_accounts WHERE id <> ?').all(id);
+      const duplicate = allAccounts.some(row => {
+        let plainAcc = '';
+        try { plainAcc = decryptSecretStrict(row.account_number, 'finance'); } catch { plainAcc = String(row.account_number || ''); }
+        return row.bank_name.trim().toLocaleLowerCase() === normalizedBankName
+          && (row.legal_entity || '').trim().toLocaleLowerCase() === normalizedLegalEntity
+          && plainAcc.replace(/\s+/g, '').toLocaleLowerCase() === normalizedAccountNumber;
+      });
+      if (duplicate) throw new HttpError(409, 'Số tài khoản này đã được khai báo cho cùng ngân hàng và pháp nhân.');
+      const encAccountNum = encryptField(nextAccount.accountNumber, 'finance');
+      await db.prepare(`UPDATE finance_bank_accounts SET
+        bank_name = ?, account_number = ?, account_holder = ?, branch = ?, bank_code = ?, legal_entity = ?,
+        currency = ?, ledger_account_code = ?, opened_at = ?, closed_at = ?, manager = ?, notes = ?,
+        opening_balance = ?, status = ?, updated_at = ? WHERE id = ?`)
+        .run(nextAccount.bankName, encAccountNum, nextAccount.accountHolder, nextAccount.branch, nextAccount.bankCode,
+          nextAccount.legalEntity, nextAccount.currency, nextAccount.ledgerAccountCode, nextAccount.openedAt,
+          nextAccount.closedAt, nextAccount.manager, nextAccount.notes, nextAccount.balance, nextAccount.status, timestamp, id);
+      await recordAuditEvent(actor.id, 'update_bank_account', 'finance_bank_accounts', id, {
+        bankName: nextAccount.bankName, status: nextAccount.status, hasActivity,
+      });
+    });
+    const balances = new Map((await internalTransferAccounts()).map(account => [account.key, account.balance]));
+    const updatedRow = await db.prepare('SELECT * FROM finance_bank_accounts WHERE id = ?').get(id);
+    sendJson(response, 200, { account: { ...publicBankAccount(updatedRow, actor), currentBalance: balances.get(id) } });
+    return;
+  }
+
+  if (bankAccountItemMatch && request.method === 'DELETE') {
+    const actor = await requireAdmin(request);
+    const id = requiredText(decodeURIComponent(bankAccountItemMatch[1]), 'Tài khoản ngân hàng', 160);
+    await db.transaction(async () => {
+      if (db.pool) await db.query("SELECT pg_advisory_xact_lock(hashtext('finance_bank_accounts'))");
+      const existingRow = await db.prepare('SELECT * FROM finance_bank_accounts WHERE id = ?').get(id);
+      if (!existingRow) throw new HttpError(404, 'Không tìm thấy tài khoản ngân hàng.');
+      const hasCashTx = await db.prepare('SELECT id FROM finance_cash_transactions WHERE source_account_id = ? LIMIT 1').get(id);
+      const hasTransfer = await db.prepare("SELECT id FROM collection_records WHERE scope = 'finance_internal_transfers' AND (json_extract(payload_json, '$.sourceAccountId') = ? OR json_extract(payload_json, '$.destinationAccountId') = ?) LIMIT 1").get(id, id);
+      if (hasCashTx || hasTransfer || Number(existingRow.opening_balance || 0) !== 0) {
+        throw new HttpError(409, 'Tài khoản đã có số dư ban đầu hoặc giao dịch phát sinh; hãy chuyển trạng thái sang Ngừng hoạt động thay vì xóa.');
+      }
+      await db.prepare('DELETE FROM finance_bank_accounts WHERE id = ?').run(id);
+      await recordAuditEvent(actor.id, 'delete_bank_account', 'finance_bank_accounts', id, { bankName: existingRow.bank_name });
+    });
+    sendJson(response, 200, { deleted: true, id });
     return;
   }
 

@@ -14,6 +14,9 @@ import {
   defaultTaxPolicy,
   evaluateAccountingTreatment,
   calculateCitProjection,
+  evaluateInputVatBatch,
+  buildHtkkXml,
+  validateHtkkXml,
 } from '../taxPolicyEngine.mjs';
 
 const directory = mkdtempSync(path.join(tmpdir(), 'kiyovn-enterprise-audit-reg-'));
@@ -980,4 +983,181 @@ test('Stage 1B GL entry reversal, controlled period reopen, internal transfer GL
   }, 201);
   const reclosed = await req('/finance/general-ledger/close', 'POST', { period: '2026-Q1' }, 201);
   assert.ok(reclosed.entries >= 2);
+});
+
+test('Stage 2: Tax policy engine (same-day 5M VAT rule, bankProofVerified, HTKK 01_GTGT/05_KK_TNCN) & Bank/Document CRUD lifecycle', async () => {
+  const policy = defaultTaxPolicy();
+
+  // 1. bankProofVerified alone satisfies non-cash proof even when paidAmount is 0;
+  //    AND same-supplier same-day cash invoices summing >= 5M are disallowed under ND 181/2025 Art. 26
+  const batch = evaluateInputVatBatch([
+    {
+      id: 'pv-1',
+      code: 'HD-BANK-VERIFIED',
+      partnerName: 'NCC Verified',
+      taxCode: '0101234567',
+      documentDate: '2026-12-08',
+      amount: 6_600_000,
+      vatAmount: 600_000,
+      paidAmount: 0,
+      paymentMethod: 'bank_transfer',
+      bankProofVerified: true,
+      status: 'Chờ thanh toán',
+    },
+    {
+      id: 'sd-1',
+      code: 'HD-SD-1',
+      partnerName: 'NCC Cùng Ngày',
+      taxCode: '0309876543',
+      documentDate: '2026-12-08',
+      amount: 3_300_000,
+      vatAmount: 300_000,
+      paidAmount: 3_300_000,
+      paymentMethod: 'cash',
+      status: 'Đã thanh toán',
+    },
+    {
+      id: 'sd-2',
+      code: 'HD-SD-2',
+      partnerName: 'NCC Cùng Ngày',
+      taxCode: '0309876543',
+      documentDate: '2026-12-08',
+      amount: 2_200_000,
+      vatAmount: 200_000,
+      paidAmount: 2_200_000,
+      paymentMethod: 'cash',
+      status: 'Đã thanh toán',
+    },
+  ], { referenceDate: '2026-12-10' }, policy);
+
+  assert.equal(batch.eligibleDocumentCount, 1);
+  assert.equal(batch.eligibleDeductibleInputVat, 600_000);
+  assert.equal(batch.ineligibleDocumentCount, 2);
+  assert.equal(batch.ineligibleInputVat, 500_000);
+  assert.deepEqual(batch.ineligibleItems.map((i) => i.id).sort(), ['sd-1', 'sd-2']);
+  assert.ok(batch.reasonSummary.some((r) => r.code === 'SAME_DAY_AGGREGATE_OVER_THRESHOLD' && r.count === 2));
+
+  // 2. HTKK XML 01_GTGT spelling & 05_KK_TNCN resident/non-resident formula check
+  const gtgtXml = buildHtkkXml('01_GTGT', {
+    period: '12/2026',
+    from: '2026-12-01',
+    to: '2026-12-31',
+    outputByRate: [{ rate: 8, base: 10_000_000, vat: 800_000 }],
+    totalSalesBase: 10_000_000,
+    totalOutputVat: 800_000,
+  }, policy);
+  assert.match(gtgtXml, /<soThueGTGTDuocGiam2PhanTram>200000<\/soThueGTGTDuocGiam2PhanTram>/);
+  assert.equal(validateHtkkXml('01_GTGT', gtgtXml).valid, true);
+
+  const tncnXml = buildHtkkXml('05_KK_TNCN', {
+    period: '12/2026',
+    from: '2026-12-01',
+    to: '2026-12-31',
+    employeeCount: 3,
+    residentContractCount: 2,
+    residentWithheldCount: 1,
+    nonResidentWithheldCount: 1,
+    residentTaxableIncome: 50_000_000,
+    nonResidentTaxableIncome: 10_000_000,
+    withheldIncomeResident: 30_000_000,
+    withheldIncomeNonResident: 10_000_000,
+    residentPitWithheld: 1_500_000,
+    nonResidentPitWithheld: 2_000_000,
+    totalTaxableIncome: 60_000_000,
+    totalPitWithheld: 3_500_000,
+  }, policy);
+  assert.match(tncnXml, /<ct23>2<\/ct23>/);
+  assert.match(tncnXml, /<ct29>40000000<\/ct29>/);
+  assert.equal(validateHtkkXml('05_KK_TNCN', tncnXml).valid, true);
+
+  // 3. Unmatched SePay Tax Hub event does NOT masquerade as 'paid' in unified einvoices
+  const sepayEv = await req('/tax-hub/events', 'POST', {
+    sourceApp: 'kiyomc',
+    eventType: 'service.sale',
+    businessNature: 'service_sale',
+    externalId: 'UNPAID-SEPAY-STAGE2',
+    occurredAt: '2026-12-08T10:00:00+07:00',
+    serviceCode: 'HOSTING_SERVER',
+    paymentChannel: 'sepay',
+    paymentCode: 'KMCUNPAIDSTAGE2',
+    grossAmount: 216_000,
+  }, 201);
+  assert.ok(sepayEv.event?.einvoiceId);
+  const allUnified = await req('/tax-hub/einvoices/unified?pageSize=100');
+  const matchedInv = (allUnified.data || []).find((row) => row.id === sepayEv.event.einvoiceId);
+  assert.ok(matchedInv);
+  assert.equal(matchedInv.paymentStatus, 'unpaid');
+
+  // 4. Bank account PATCH & DELETE CRUD lifecycle
+  const createdBank = (await req('/finance/bank-accounts', 'POST', {
+    bankName: 'ACB Stage 2',
+    accountNumber: '888999000111',
+    accountHolder: 'KIYOVN',
+    branch: 'HN',
+    legalEntity: 'KIYOVN',
+    currency: 'VND',
+    balance: 1_000_000,
+    status: 'Đang hoạt động',
+  }, 201)).account;
+  const updatedBank = (await req(`/finance/bank-accounts/${encodeURIComponent(createdBank.key)}`, 'PATCH', {
+    branch: 'HCM',
+    status: 'Ngừng giao dịch',
+  }, 200)).account;
+  assert.equal(updatedBank.branch, 'HCM');
+  assert.equal(updatedBank.status, 'Ngừng giao dịch');
+  // Non-zero balance account cannot be hard-deleted
+  await req(`/finance/bank-accounts/${encodeURIComponent(createdBank.key)}`, 'DELETE', undefined, 409);
+  // Zero-balance unreferenced account can be deleted
+  const zeroBank = (await req('/finance/bank-accounts', 'POST', {
+    bankName: 'VPBank Stage 2 Clean',
+    accountNumber: '111222333444',
+    accountHolder: 'KIYOVN',
+    branch: 'HN',
+    legalEntity: 'KIYOVN',
+    currency: 'VND',
+    balance: 0,
+    status: 'Đang hoạt động',
+  }, 201)).account;
+  await req(`/finance/bank-accounts/${encodeURIComponent(zeroBank.key)}`, 'DELETE', undefined, 200);
+
+  // 5. Finance document PATCH & Cancel + GL reversal guard
+  const docCreated = (await req('/finance/documents', 'POST', {
+    documentType: 'sale',
+    subtype: 'Đơn bán hàng',
+    partnerName: 'Khách hàng Stage 2',
+    description: 'Dịch vụ Stage 2',
+    amount: 1_100_000,
+    paidAmount: 0,
+    documentDate: '2026-12-08',
+    status: 'Đã bàn giao',
+    vatRate: 10,
+    vatAmount: 100_000,
+  }, 201)).document;
+  const docPatched = (await req(`/finance/documents/${encodeURIComponent(docCreated.key)}`, 'PATCH', {
+    description: 'Dịch vụ Stage 2 (đã chỉnh)',
+    amount: 2_200_000,
+    vatAmount: 200_000,
+  }, 200)).document;
+  assert.equal(docPatched.amount, 2_200_000);
+
+  // Post document to GL (uses sourceReference = 'document:<key>') -> PATCH and cancel must return 409 until reversed
+  await req(`/finance/documents/${encodeURIComponent(docCreated.key)}/ledger-entry`, 'POST', {}, 201);
+  await req(`/finance/documents/${encodeURIComponent(docCreated.key)}`, 'PATCH', { description: 'Sửa sau ghi sổ' }, 409);
+  await req(`/finance/documents/${encodeURIComponent(docCreated.key)}/cancel`, 'POST', { reason: 'Hủy sau ghi sổ' }, 409);
+
+  // Create a clean unposted document -> cancel succeeds
+  const docCancelable = (await req('/finance/documents', 'POST', {
+    documentType: 'purchase',
+    subtype: 'Đơn mua hàng',
+    partnerName: 'NCC Stage 2',
+    description: 'Hóa đơn hủy được',
+    amount: 550_000,
+    paidAmount: 0,
+    documentDate: '2026-12-08',
+    status: 'Chưa thanh toán',
+    vatRate: 10,
+    vatAmount: 50_000,
+  }, 201)).document;
+  const docCanceled = (await req(`/finance/documents/${encodeURIComponent(docCancelable.key)}/cancel`, 'POST', { reason: 'Nhập sai đối tác' }, 200)).document;
+  assert.equal(docCanceled.status, 'Đã hủy');
 });

@@ -111,7 +111,7 @@ export function parseBankStatementRows(rows: unknown[][]): ImportedBankStatement
     if (debit < 0 || credit < 0 || (debit > 0 && credit > 0)) throw new Error(`Dòng ${index + 1}: số tiền thu/chi không hợp lệ hoặc cùng có giá trị.`);
     const rawAmount = useSplitAmounts ? (credit > 0 ? credit : debit) : parseAmount(row[amountColumn!]);
     if (!transactionDate || rawAmount === 0) throw new Error(`Dòng ${index + 1}: ngày giao dịch hoặc số tiền không hợp lệ.`);
-    if (!useSplitAmounts && !amountColumn && !columns.amount) throw new Error('Thiếu cột số tiền.');
+    if (!useSplitAmounts && amountColumn === undefined) throw new Error('Thiếu cột số tiền.');
     const description = columns.description === undefined ? '' : String(row[columns.description] ?? '').trim();
     const reference = columns.reference === undefined ? '' : String(row[columns.reference] ?? '').trim();
     const transactionId = columns.transactionId === undefined ? '' : String(row[columns.transactionId] ?? '').trim();

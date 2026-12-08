@@ -728,6 +728,8 @@ export const financeDocumentsApi = {
     pagination: { page: number; limit: number; total: number; totalPages: number };
   }>('/finance/document-references', { params }),
   create: (data: CreateFinanceDocument) => api.post<{ document: FinanceDocument; replayed?: boolean }>('/finance/documents', data),
+  update: (key: string, data: Partial<CreateFinanceDocument>) => api.patch<{ document: FinanceDocument }>(`/finance/documents/${encodeURIComponent(key)}`, data),
+  cancel: (key: string, reason: string) => api.post<{ document: FinanceDocument }>(`/finance/documents/${encodeURIComponent(key)}/cancel`, { reason }),
   previewSalePromotions: (data: { customerId: string; promotionKeys: string[]; subtype: string; status: string; amount: number; documentDate: string; vatRate: number; vatAmount: number }) =>
     api.post<SalePromotionPreview>('/finance/sales/promotion-preview', data),
   pay: (key: string, data: { amount: number; date: string; sourceAccountId: string; reference?: string; note?: string }) => api.post<{ document: FinanceDocument; transaction: { code: string; type: 'Thu' | 'Chi' } }>(`/finance/documents/${encodeURIComponent(key)}/payments`, data),
@@ -830,6 +832,8 @@ export type CreateFinanceBankAccount = Omit<FinanceBankAccount, 'key' | 'created
 export const financeBankAccountsApi = {
   getAll: () => api.get<{ data: FinanceBankAccount[] }>('/finance/bank-accounts'),
   create: (data: CreateFinanceBankAccount) => api.post<{ account: FinanceBankAccount }>('/finance/bank-accounts', data),
+  update: (key: string, data: Partial<CreateFinanceBankAccount>) => api.patch<{ account: FinanceBankAccount }>(`/finance/bank-accounts/${encodeURIComponent(key)}`, data),
+  remove: (key: string) => api.delete<{ deleted: boolean; id: string }>(`/finance/bank-accounts/${encodeURIComponent(key)}`),
 };
 
 export type FinanceBankStatementLine = {
@@ -1874,6 +1878,13 @@ export interface TaxHubEInvoice {
 }
 
 export const taxHubApi = {
+  getRules: (date?: string) => api.get<{
+    policyVersion: number;
+    date: string;
+    allowedVatRates: number[];
+    reducedVatPeriod: { from: string; to: string; rate: number } | null;
+    nonCashThreshold: number;
+  }>('/tax-hub/rules', date ? { params: { date } } : undefined),
   getPolicy: () => api.get<{ policy: TaxHubPolicy; versionCount: number; versions: Array<{ version: number; updatedAt: string; updatedBy: string; note: string }> }>('/tax-hub/policy'),
   savePolicy: (policy: TaxHubPolicy, note?: string) => api.put<{ policy: TaxHubPolicy }>('/tax-hub/policy', { policy, note }),
   resetPolicy: () => api.post<{ policy: TaxHubPolicy }>('/tax-hub/policy/reset', {}),

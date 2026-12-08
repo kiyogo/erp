@@ -34,7 +34,7 @@ type ShareholderRow = EnterpriseShareholder & { ownershipPercentage: number };
 
 const TYPES: Array<EnterpriseShareholder['type']> = ['Cổ đông sáng lập', 'Cổ đông chiến lược', 'Cổ đông ESOP', 'Cổ đông phổ thông'];
 const cardStyle: React.CSSProperties = { background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' };
-const today = () => new Date().toISOString().slice(0, 10);
+const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
 
 /**
  * Sổ đăng ký cổ đông. Vốn góp bằng số cổ phần nhân mệnh giá do người dùng nhập, tỷ lệ sở hữu tính theo tổng cổ phần hiện có.

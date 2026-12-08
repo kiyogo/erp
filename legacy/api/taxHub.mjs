@@ -110,7 +110,7 @@ export async function getStoredPolicy() {
         base.cit.smeExemption.firstRegistrationDate = base.companyTaxProfile.registrationDate;
       }
     }
-    if (company.accountingRegime === 'TT99' || company.accountingRegime === 'TT133') {
+    if (['TT99', 'TT133', 'TT132', 'TT58', 'TT24', 'TT71', 'TT152'].includes(company.accountingRegime)) {
       base.companyTaxProfile.accountingRegime = company.accountingRegime;
     }
     if (company.vatMethod === 'deduction') base.companyTaxProfile.vatMethod = 'deduction';
@@ -3722,8 +3722,9 @@ export async function handleTaxHubRequest({
       const refundEventId = ev?.id ? (refundByOriginalEventId.get(ev.id) || '') : '';
       let paymentStatus = 'unpaid';
       if (refundEventId || ev?.business_nature === 'refund') paymentStatus = 'refunded';
-      else if (ev?.reconcile_status === 'matched' || ev?.bank_tx_id || ev?.payment_channel === 'sepay' || ev?.payment_channel === 'pay2s' || ev?.payment_channel === 'thesieure') paymentStatus = 'paid';
       else if (inv.status === 'voided_draft') paymentStatus = 'not_applicable';
+      else if (ev?.bank_tx_id || ['matched', 'intermediary_settled', 'intermediary_partially_settled'].includes(ev?.reconcile_status)) paymentStatus = 'paid';
+      else if (['intermediary_receivable'].includes(ev?.reconcile_status)) paymentStatus = 'pending_settlement';
 
       let postingStatus = 'pending';
       if (ev?.ledger_sync_status === 'synced' || ev?.ledger_entry_key) postingStatus = 'posted';
@@ -4301,27 +4302,78 @@ export async function handleTaxHubRequest({
         .filter((item) => item && item.status !== 'Đã hủy' && dateInRange(item.paymentDate));
 
       const people = new Set();
-      let totalTaxableIncome = 0;
-      let totalPitWithheld = 0;
+      const residentContractPeople = new Set();
+      const residentWithheldPeople = new Set();
+      const nonResidentWithheldPeople = new Set();
+      let residentTaxableIncome = 0;
+      let nonResidentTaxableIncome = 0;
+      let withheldIncomeResident = 0;
+      let withheldIncomeNonResident = 0;
+      let residentPitWithheld = 0;
+      let nonResidentPitWithheld = 0;
 
       for (const p of filteredPayroll) {
         const personId = String(p.employeeId || p.employeeCode || p.name || p.key || '').trim().toLowerCase();
-        if (personId) people.add(`emp:${personId}`);
-        const income = Number(p.taxableIncome ?? p.gross)
-          || ((Number(p.baseSalary) || 0) + (Number(p.allowance) || 0) + (Number(p.bonus) || 0) + (Number(p.overtimePay) || 0));
-        totalTaxableIncome += Math.max(0, income);
-        totalPitWithheld += Math.max(0, Number(p.taxDeduction ?? p.tax ?? 0));
+        const isNonResident = p.residency === 'non_resident';
+        if (personId) {
+          people.add(`emp:${personId}`);
+          if (!isNonResident) residentContractPeople.add(`emp:${personId}`);
+        }
+        const income = Math.max(0, Number(p.gross ?? p.taxableIncome)
+          || ((Number(p.baseSalary) || 0) + (Number(p.allowance) || 0) + (Number(p.bonus) || 0) + (Number(p.overtimePay) || 0)));
+        const pit = Math.max(0, Number(p.taxDeduction ?? p.tax ?? 0));
+        if (isNonResident) {
+          nonResidentTaxableIncome += income;
+          nonResidentPitWithheld += pit;
+          if (pit > 0) {
+            withheldIncomeNonResident += income;
+            if (personId) nonResidentWithheldPeople.add(`emp:${personId}`);
+          }
+        } else {
+          residentTaxableIncome += income;
+          residentPitWithheld += pit;
+          if (pit > 0) {
+            withheldIncomeResident += income;
+            if (personId) residentWithheldPeople.add(`emp:${personId}`);
+          }
+        }
       }
       for (const c of filteredCasual) {
         const personId = String(c.taxCode || c.identityNumber || c.payeeName || c.key || '').trim().toLowerCase();
+        const isNonResident = c.residency === 'non_resident';
         if (personId) people.add(`casual:${personId}`);
-        totalTaxableIncome += Math.max(0, Number(c.amount || 0));
-        totalPitWithheld += Math.max(0, Number(c.tax || 0));
+        const income = Math.max(0, Number(c.amount || 0));
+        const pit = Math.max(0, Number(c.tax || 0));
+        if (isNonResident) {
+          nonResidentTaxableIncome += income;
+          nonResidentPitWithheld += pit;
+          if (pit > 0) {
+            withheldIncomeNonResident += income;
+            if (personId) nonResidentWithheldPeople.add(`casual:${personId}`);
+          }
+        } else {
+          residentTaxableIncome += income;
+          residentPitWithheld += pit;
+          if (pit > 0) {
+            withheldIncomeResident += income;
+            if (personId) residentWithheldPeople.add(`casual:${personId}`);
+          }
+        }
       }
 
       xmlPayload.employeeCount = people.size || (filteredPayroll.length + filteredCasual.length);
-      xmlPayload.totalTaxableIncome = Math.round(totalTaxableIncome);
-      xmlPayload.totalPitWithheld = Math.round(totalPitWithheld);
+      xmlPayload.residentContractCount = residentContractPeople.size;
+      xmlPayload.residentWithheldCount = residentWithheldPeople.size;
+      xmlPayload.nonResidentWithheldCount = nonResidentWithheldPeople.size;
+      xmlPayload.taxWithheldHeadcount = residentWithheldPeople.size + nonResidentWithheldPeople.size;
+      xmlPayload.residentTaxableIncome = Math.round(residentTaxableIncome);
+      xmlPayload.nonResidentTaxableIncome = Math.round(nonResidentTaxableIncome);
+      xmlPayload.totalTaxableIncome = Math.round(residentTaxableIncome + nonResidentTaxableIncome);
+      xmlPayload.withheldIncomeResident = Math.round(withheldIncomeResident);
+      xmlPayload.withheldIncomeNonResident = Math.round(withheldIncomeNonResident);
+      xmlPayload.residentPitWithheld = Math.round(residentPitWithheld);
+      xmlPayload.nonResidentPitWithheld = Math.round(nonResidentPitWithheld);
+      xmlPayload.totalPitWithheld = Math.round(residentPitWithheld + nonResidentPitWithheld);
     }
 
     const xml = buildHtkkXml(formCode, xmlPayload, policy);

@@ -388,7 +388,7 @@ export const InternalTransferModule: React.FC = () => {
           </Form.Item>
 
           <Form.Item name="transferDate" label="Ngày thực hiện giao dịch" rules={[{ required: true }]}>
-            <Input type="date" max={new Date().toISOString().slice(0, 10)} />
+            <Input type="date" max={new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())} />
           </Form.Item>
 
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 18 }}>
