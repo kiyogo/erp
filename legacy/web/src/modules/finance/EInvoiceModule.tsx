@@ -1910,29 +1910,39 @@ export const EInvoiceModule: React.FC = () => {
           : 'Hoàn tất xử lý';
         return (
           <div
+            className="ant-card"
             data-keep-table-selection="true"
             style={{
               position: 'fixed',
-              right: 20,
-              bottom: 20,
-              width: 344,
+              right: 16,
+              bottom: 16,
+              width: 340,
               maxWidth: 'calc(100vw - 32px)',
+              margin: 0,
               zIndex: 1100,
-              background: '#FFFFFF',
-              border: '1px solid #E2E8F0',
-              borderRadius: 12,
-              padding: '14px 16px',
-              boxShadow: '0 12px 32px rgba(15, 23, 42, 0.12)',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: 12,
+              background: 'var(--color-white, #FFFFFF)',
+              border: '1px solid var(--color-border, #d9d9d9)',
+              borderRadius: 'var(--antd-radius-base, 6px)',
+              boxShadow: 'var(--antd-shadow-base, 0 6px 16px rgba(0, 0, 0, 0.08))',
+              overflow: 'hidden',
             }}
           >
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: '#0F172A', fontSize: 13 }}>
+            <div
+              className="ant-card-head"
+              style={{
+                minHeight: 40,
+                padding: '0 12px',
+                borderBottom: '1px solid var(--color-border, #E0E0E0)',
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                gap: 8,
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: 'var(--color-text, #212121)', fontSize: 13 }}>
                 {isRunning
-                  ? <SyncOutlined spin style={{ color: '#009688', fontSize: 15 }} />
-                  : <CheckCircleOutlined style={{ color: '#009688', fontSize: 15 }} />}
+                  ? <SyncOutlined spin style={{ color: 'var(--antd-primary, #009688)', fontSize: 14 }} />
+                  : <CheckCircleOutlined style={{ color: 'var(--antd-primary, #009688)', fontSize: 14 }} />}
                 <span>{titleText}</span>
               </div>
               <button
@@ -1945,11 +1955,11 @@ export const EInvoiceModule: React.FC = () => {
                 style={{
                   border: 'none',
                   background: 'transparent',
-                  color: '#94A3B8',
+                  color: 'var(--color-text-sub, #757575)',
                   cursor: 'pointer',
                   padding: 4,
                   lineHeight: 1,
-                  borderRadius: 6,
+                  borderRadius: 'var(--antd-radius-sm, 4px)',
                   display: 'inline-flex',
                   alignItems: 'center',
                   justifyContent: 'center',
@@ -1958,40 +1968,50 @@ export const EInvoiceModule: React.FC = () => {
                 <CloseOutlined style={{ fontSize: 12 }} />
               </button>
             </div>
-            {liveJob.total > 0 && (
-              <div style={{ width: '100%', height: 5, background: '#F1F5F9', borderRadius: 999, overflow: 'hidden' }}>
-                <div style={{ width: `${pct}%`, height: '100%', background: barColor, borderRadius: 999, transition: 'width 0.3s ease' }} />
+            <div style={{ padding: 12, display: 'flex', flexDirection: 'column', gap: 10 }}>
+              {liveJob.total > 0 && (
+                <div style={{ width: '100%', height: 4, background: 'var(--color-bg-sub, #F5F5F5)', borderRadius: 2, overflow: 'hidden' }}>
+                  <div style={{ width: `${pct}%`, height: '100%', background: barColor, transition: 'width 0.3s ease' }} />
+                </div>
+              )}
+              <div
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
+                  border: '1px solid var(--color-border, #E0E0E0)',
+                  borderRadius: 'var(--antd-radius-sm, 4px)',
+                  overflow: 'hidden',
+                }}
+              >
+                <div style={{ padding: '7px 10px', borderRight: '1px solid var(--color-border, #E0E0E0)' }}>
+                  <div style={{ fontSize: 11, color: 'var(--color-text-sub, #757575)' }}>Tiến độ</div>
+                  <div style={{ fontSize: 13, color: 'var(--color-text, #212121)' }}>{liveJob.processed} / {liveJob.total}</div>
+                </div>
+                <div style={{ padding: '7px 10px', borderRight: '1px solid var(--color-border, #E0E0E0)' }}>
+                  <div style={{ fontSize: 11, color: 'var(--color-text-sub, #757575)' }}>Tốc độ</div>
+                  <div style={{ fontSize: 13, color: 'var(--color-text, #212121)' }}>{liveJob.ratePerSec > 0 ? `${liveJob.ratePerSec} HĐ/giây` : 'Đang đo'}</div>
+                </div>
+                <div style={{ padding: '7px 10px' }}>
+                  <div style={{ fontSize: 11, color: 'var(--color-text-sub, #757575)' }}>Thời gian</div>
+                  <div style={{ fontSize: 13, color: 'var(--color-text, #212121)' }}>{liveJob.elapsedSec > 0 ? `${liveJob.elapsedSec}s` : '0s'}</div>
+                </div>
               </div>
-            )}
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 8 }}>
-              <div style={{ background: '#F8FAFC', borderRadius: 8, padding: '8px 10px' }}>
-                <div style={{ fontSize: 11, color: '#64748B', marginBottom: 2 }}>Tiến độ</div>
-                <div style={{ fontSize: 13, color: '#0F172A' }}>{liveJob.processed} / {liveJob.total}</div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                <Tag color="success" style={{ margin: 0, flex: 1, display: 'flex', justifyContent: 'space-between', padding: '3px 8px' }}>
+                  <span>Thành công</span>
+                  <span>{liveJob.succeeded}</span>
+                </Tag>
+                <Tag color={liveJob.failed > 0 ? 'error' : 'default'} style={{ margin: 0, flex: 1, display: 'flex', justifyContent: 'space-between', padding: '3px 8px' }}>
+                  <span>Lỗi</span>
+                  <span>{liveJob.failed}</span>
+                </Tag>
               </div>
-              <div style={{ background: '#F8FAFC', borderRadius: 8, padding: '8px 10px' }}>
-                <div style={{ fontSize: 11, color: '#64748B', marginBottom: 2 }}>Tốc độ</div>
-                <div style={{ fontSize: 13, color: '#0F172A' }}>{liveJob.ratePerSec > 0 ? `${liveJob.ratePerSec} HĐ/giây` : 'Đang đo'}</div>
-              </div>
-              <div style={{ background: '#F8FAFC', borderRadius: 8, padding: '8px 10px' }}>
-                <div style={{ fontSize: 11, color: '#64748B', marginBottom: 2 }}>Thời gian</div>
-                <div style={{ fontSize: 13, color: '#0F172A' }}>{liveJob.elapsedSec > 0 ? `${liveJob.elapsedSec}s` : '0s'}</div>
-              </div>
+              {liveJob.lastError && (
+                <div style={{ fontSize: 12, color: 'var(--antd-danger, #ff4d4f)', border: '1px solid #ffccc7', background: '#fff2f0', borderRadius: 'var(--antd-radius-sm, 4px)', padding: '6px 8px', wordBreak: 'break-word' }}>
+                  {liveJob.lastError}
+                </div>
+              )}
             </div>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 8 }}>
-              <div style={{ background: '#F0FDFA', borderRadius: 8, padding: '7px 10px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <span style={{ fontSize: 12, color: '#0F766E' }}>Thành công</span>
-                <span style={{ fontSize: 13, color: '#0F766E' }}>{liveJob.succeeded}</span>
-              </div>
-              <div style={{ background: liveJob.failed > 0 ? '#FEF2F2' : '#F8FAFC', borderRadius: 8, padding: '7px 10px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <span style={{ fontSize: 12, color: liveJob.failed > 0 ? '#DC2626' : '#64748B' }}>Lỗi</span>
-                <span style={{ fontSize: 13, color: liveJob.failed > 0 ? '#DC2626' : '#0F172A' }}>{liveJob.failed}</span>
-              </div>
-            </div>
-            {liveJob.lastError && (
-              <div style={{ fontSize: 12, color: '#DC2626', background: '#FEF2F2', borderRadius: 8, padding: '8px 10px', wordBreak: 'break-word' }}>
-                {liveJob.lastError}
-              </div>
-            )}
           </div>
         );
       })()}
