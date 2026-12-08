@@ -20,6 +20,7 @@ import { buildQuarterClosingLines, calculateQuarterLedger, getFiscalQuarterPerio
 import { getTT58RequiredBooks, tt58OptionalBooks } from './tt58AccountingBooks';
 import { AccountingProcessFlow, QuickAccountingButton } from './AccountingProcessFlow';
 import { OpeningBalancesTab, SubLedgerReconciliationTab } from './OpeningAndReconcilePanel';
+import { FinancialStatementsPanel } from './FinancialStatementsPanel';
 
 interface LedgerEntry {
   key: string;
@@ -477,9 +478,11 @@ export const GeneralLedgerModule: React.FC<{ subType?: string }> = () => {
 
       {/* VIEW: STATEMENTS */}
       {isStatements && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <h3 style={{ margin: 0, fontSize: 16 }}>Sổ và báo cáo nội bộ từ Sổ Cái</h3>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+          <FinancialStatementsPanel entries={data} accountingRegime={accountingRegime} />
+
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingTop: 6, borderTop: '1px solid #E2E8F0' }}>
+            <h3 style={{ margin: 0, fontSize: 15 }}>Sổ và bảng phát sinh nhanh theo quý</h3>
             <Button type="primary" icon={<DownloadOutlined />} onClick={exportStatement} style={{ backgroundColor: '#009688', borderColor: '#009688' }}>
               Xuất tổng hợp phát sinh
             </Button>
