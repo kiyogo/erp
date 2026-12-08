@@ -25,6 +25,7 @@ import { downloadFile, generateValidXlsxBlob } from '../../utils/fileExporter';
 import { bankStatementLineFingerprint, ImportedBankStatementLine, parseBankStatementFile } from './bankStatementImport';
 import { BANK_STATEMENT_CLASSIFICATIONS, BankStatementClassification, BankStatementMatchEvent, getActiveBankStatementMatches, getBankStatementMatchCandidates, statementCounterAccounts, STATEMENT_POSTING_RULES, summarizeBankStatementReconciliation } from './bankStatementReconciliation';
 import { BankGatewayPanel } from './BankGatewayPanel';
+import { CoaAccountSelect } from './FinanceMasterSelects';
 
 const WORLD_CURRENCIES: Array<{ code: string; name: string }> = [
   { code: 'VND', name: 'Việt Nam Đồng' },
@@ -1699,7 +1700,7 @@ export const BankAccountsModule: React.FC = () => {
             <Input />
           </Form.Item>
           <Form.Item name="ledgerAccountCode" label="Mã tài khoản sổ cái">
-            <Input placeholder="Ví dụ 1121" />
+            <CoaAccountSelect leafOnly={false} placeholder="Chọn tài khoản sổ cái (VD: 1121)" />
           </Form.Item>
           <Form.Item label="Người quản lý">
             <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
