@@ -1161,3 +1161,101 @@ test('Stage 2: Tax policy engine (same-day 5M VAT rule, bankProofVerified, HTKK 
   const docCanceled = (await req(`/finance/documents/${encodeURIComponent(docCancelable.key)}/cancel`, 'POST', { reason: 'Nhập sai đối tác' }, 200)).document;
   assert.equal(docCanceled.status, 'Đã hủy');
 });
+
+test('Stage 4: Prepaid TK 242 amortization -> GL, Equity TK 411 -> GL, and Costing GL summary & post', async () => {
+  // 1. Prepaid TK 242 monthly amortization -> GL entry & idempotent period guard
+  const prepaidCreated = (await req('/collections/finance_prepaid', 'POST', {
+    record: {
+      code: 'CPTT-STAGE4',
+      name: 'Bản quyền máy chủ 12 tháng',
+      category: 'Bản quyền phần mềm',
+      department: 'IT',
+      totalAmount: 12_000_000,
+      allocationMonths: 12,
+      allocatedAmount: 0,
+      startDate: '2026-12-01',
+    },
+  }, 201)).record;
+  const amortized = await req(`/finance/prepaid-expenses/${encodeURIComponent(prepaidCreated.key)}/amortize`, 'POST', {
+    period: '2026-12',
+    entryDate: '2026-12-28',
+  }, 201);
+  assert.equal(amortized.record.sourceModule, 'prepaid_expense');
+  assert.equal(amortized.record.amount, 1_000_000);
+  assert.equal(amortized.item.remainingAmount, 11_000_000);
+  // Duplicate amortization for the same period must be blocked (409)
+  await req(`/finance/prepaid-expenses/${encodeURIComponent(prepaidCreated.key)}/amortize`, 'POST', {
+    period: '2026-12',
+    entryDate: '2026-12-28',
+  }, 409);
+
+  // 2. Equity TK 4111 capital contribution -> GL + Dividend declare & pay -> GL
+  const eq = (await req('/collections/finance_equity', 'POST', {
+    record: {
+      shareholderCode: 'CD-STG4',
+      type: 'Cổ đông sáng lập',
+      shareClass: 'ordinary',
+      holderKind: 'individual',
+      nationality: 'Việt Nam',
+      fullName: 'Nguyễn Văn Vốn',
+      idNumber: '079090001234',
+      address: 'TP.HCM',
+      sharesCount: 1000,
+      parValue: 10_000,
+      joinDate: '2026-12-05',
+      certificateNumber: 'GCN-STG4',
+    },
+  }, 201)).record;
+  const contrib = await req(`/finance/equity/${encodeURIComponent(eq.key)}/ledger-entry`, 'POST', {
+    eventType: 'contribution',
+    cashAccount: '1121',
+    amount: 10_000_000,
+    entryDate: '2026-12-05',
+  }, 201);
+  assert.equal(contrib.record.sourceModule, 'equity');
+  assert.equal(contrib.record.amount, 10_000_000);
+  assert.equal(contrib.shareholder.ledgerPosted, true);
+
+  const divDecl = await req(`/finance/equity/${encodeURIComponent(eq.key)}/ledger-entry`, 'POST', {
+    eventType: 'dividend_declare',
+    amount: 500_000,
+    entryDate: '2026-12-20',
+  }, 201);
+  assert.equal(divDecl.record.lines.some((l) => l.credit === 500_000 && l.account.startsWith('3388')), true);
+
+  // 3. Costing GL summary pull (154 under TT133) & GL posting (Nợ 155 / Có 154)
+  await req('/finance/general-ledger/entries', 'POST', {
+    voucherCode: 'NVL-STG4',
+    entryDate: '2026-12-10',
+    description: 'Tập hợp chi phí SXKD dở dang Stage 4',
+    debitAccount: '154',
+    creditAccount: '152',
+    amount: 3_000_000,
+  }, 201);
+  const glSum = await req('/finance/costing/gl-summary?from=2026-12-01&to=2026-12-31');
+  assert.ok(glSum.wipMovement >= 3_000_000);
+
+  const runCreated = (await req('/finance/costing/runs', 'POST', {
+    method: 'simple',
+    periodStart: '2026-12-01',
+    periodEnd: '2026-12-31',
+    productName: 'Sản phẩm Stage 4',
+    unit: 'Cái',
+    openingWipMaterial: 0,
+    openingWipConversion: 0,
+    materialCost: 3_000_000,
+    laborCost: 1_000_000,
+    variableOverhead: 500_000,
+    fixedOverhead: 500_000,
+    abnormalMaterialLoss: 0,
+    normalCapacity: 100,
+    wipQuantity: 0,
+    wipCompletionRate: 0,
+    completedQuantity: 100,
+  }, 201)).record;
+  const runGl = await req(`/finance/costing/${encodeURIComponent(runCreated.key)}/ledger-entry`, 'POST', {
+    entryDate: '2026-12-31',
+  }, 201);
+  assert.equal(runGl.record.sourceModule, 'costing');
+  assert.equal(runGl.run.ledgerPosted, true);
+});

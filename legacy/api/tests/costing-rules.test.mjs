@@ -67,3 +67,15 @@ test('kiểm tra đầu vào', () => {
   assert.throws(() => normalizeCostingInput({ ...base, method: 'coefficient', products: [{ name: 'A', quantity: 1, coefficient: 1 }, { name: 'a', quantity: 1, coefficient: 1 }] }), /trùng/);
   assert.throws(() => normalizeCostingInput({ ...base, method: 'coefficient', products: [{ name: 'A', quantity: 1, coefficient: 0 }, { name: 'B', quantity: 1, coefficient: 1 }] }), /Hệ số/);
 });
+
+test('TT133 và TT132 sinh bút toán kết chuyển không dùng TK 621/622/627', () => {
+  const tt133 = calculateCosting({ ...base, normalCapacity: 200 }, 'TT133');
+  assert.equal(tt133.journal.some((l) => /^(621|622|627)/.test(l.account)), false);
+  assert.ok(tt133.journal.some((l) => l.account === '155' && l.debit === tt133.totalCost));
+  assert.equal(sum(tt133.journal, 'debit'), sum(tt133.journal, 'credit'));
+
+  const tt132 = calculateCosting(base, 'TT132');
+  assert.ok(tt132.journal.some((l) => l.account === '1526' && l.debit === tt132.totalCost));
+  assert.ok(tt132.journal.some((l) => l.account === '1524' && l.credit === tt132.totalCost));
+  assert.equal(sum(tt132.journal, 'debit'), sum(tt132.journal, 'credit'));
+});

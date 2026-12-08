@@ -79,10 +79,37 @@ export const CostingRunsModule: React.FC<{ method: 'simple' | 'coefficient' }> =
     { title: 'Sản phẩm', dataIndex: 'productName', key: 'productName' },
     { title: 'Kỳ', key: 'period', render: (_: unknown, run: CostingRun) => `${run.periodStart} đến ${run.periodEnd}` },
     { title: 'Sản lượng', key: 'qty', render: (_: unknown, run: CostingRun) => `${run.completedQuantity.toLocaleString('vi-VN')} ${run.unit}` },
-    { title: 'Tổng giá thành', dataIndex: 'totalCost', key: 'totalCost', render: (value: number) => <strong>{money(value)}</strong> },
+    { title: 'Tổng giá thành', dataIndex: 'totalCost', key: 'totalCost', render: (value: number) => <span>{money(value)}</span> },
     { title: method === 'simple' ? 'Giá thành đơn vị' : 'Giá thành 1 đơn vị quy đổi', key: 'unit', render: (_: unknown, run: CostingRun) => money(method === 'simple' ? run.unitCost : (run.coefficientUnitCost ?? run.unitCost)) },
     { title: 'Dở dang cuối kỳ', dataIndex: 'closingWip', key: 'wip', render: (value: number) => money(value) },
-    { title: 'Chi tiết', key: 'detail', render: (_: unknown, run: CostingRun) => <Button onClick={() => setDetail(run)}>Xem</Button> },
+    {
+      title: 'Thao tác',
+      key: 'detail',
+      render: (_: unknown, run: CostingRun & { ledgerPosted?: boolean }) => (
+        <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+          <Button onClick={() => setDetail(run)}>Xem</Button>
+          {run.ledgerPosted ? (
+            <Tag color="success">Đã ghi sổ cái</Tag>
+          ) : (
+            <Button
+              type="primary"
+              style={{ backgroundColor: '#009688', borderColor: '#009688' }}
+              onClick={async () => {
+                try {
+                  await costingRunApi.postLedger(run.key);
+                  message.success(`Đã kết chuyển giá thành ${run.code} vào Sổ Cái.`);
+                  await load();
+                } catch (error: any) {
+                  message.error(error?.response?.data?.message || 'Không thể ghi sổ kết chuyển giá thành.');
+                }
+              }}
+            >
+              Ghi Sổ Cái
+            </Button>
+          )}
+        </div>
+      ),
+    },
   ], [method]);
 
   const resultView = (result: CostingRunResult) => (
@@ -91,7 +118,7 @@ export const CostingRunsModule: React.FC<{ method: 'simple' | 'coefficient' }> =
       <div>Dở dang cuối kỳ: {money(result.closingWip)} (nguyên vật liệu {money(result.closingWipMaterial)}, chế biến {money(result.closingWipConversion)})</div>
       {result.fixedUnallocated > 0 && <div style={{ color: '#D97706' }}>Chi phí sản xuất chung cố định không phân bổ {money(result.fixedUnallocated)} tính vào giá vốn hàng bán (sản lượng thấp hơn công suất bình thường).</div>}
       {result.abnormalMaterialLoss > 0 && <div style={{ color: '#D97706' }}>Hao hụt nguyên vật liệu vượt mức {money(result.abnormalMaterialLoss)} tính vào giá vốn hàng bán.</div>}
-      <div><strong>Tổng giá thành {money(result.totalCost)}</strong>, {method === 'simple' ? `giá thành đơn vị ${money(result.unitCost)}` : `giá thành 1 đơn vị quy đổi ${money(result.coefficientUnitCost || 0)}`}</div>
+      <div style={{ color: '#0F172A' }}>Tổng giá thành {money(result.totalCost)}, {method === 'simple' ? `giá thành đơn vị ${money(result.unitCost)}` : `giá thành 1 đơn vị quy đổi ${money(result.coefficientUnitCost || 0)}`}</div>
       {result.productResults && (
         <table style={{ width: '100%', borderCollapse: 'collapse' }}>
           <thead><tr style={{ textAlign: 'left', color: '#64748B' }}><th>Sản phẩm</th><th>Sản lượng</th><th>Hệ số</th><th style={{ textAlign: 'right' }}>Tổng giá thành</th><th style={{ textAlign: 'right' }}>Giá thành đơn vị</th></tr></thead>
@@ -120,6 +147,27 @@ export const CostingRunsModule: React.FC<{ method: 'simple' | 'coefficient' }> =
       <Modal title={method === 'simple' ? 'Tính giá thành giản đơn' : 'Tính giá thành theo hệ số'} open={open} onCancel={() => setOpen(false)} footer={null} width={760}>
         <Form form={form} layout="vertical" style={{ marginTop: 14, maxHeight: '72vh', overflowY: 'auto', paddingRight: 8 }}>
           <Alert type="info" showIcon message="Chi phí sản xuất chung cố định chỉ phân bổ theo công suất bình thường khi sản lượng thấp hơn; hao hụt nguyên vật liệu vượt mức và phần cố định không phân bổ tính vào giá vốn hàng bán (VAS 02). Nguyên vật liệu giả định bỏ ngay từ đầu quy trình." />
+          <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 10 }}>
+            <Button
+              onClick={async () => {
+                try {
+                  const vals = form.getFieldsValue();
+                  const { data: sum } = await costingRunApi.glSummary(vals.periodStart, vals.periodEnd);
+                  form.setFieldsValue({
+                    materialCost: sum.materialCost,
+                    laborCost: sum.laborCost,
+                    fixedOverhead: sum.overheadCost,
+                    variableOverhead: Number(vals.variableOverhead || 0),
+                  });
+                  message.success(`Đã kéo ${sum.entryCount} bút toán Sổ Cái (TK 621/622/627) trong kỳ.`);
+                } catch (err: any) {
+                  message.error(err?.response?.data?.message || 'Không thể tổng hợp chi phí từ Sổ Cái.');
+                }
+              }}
+            >
+              Lấy chi phí từ Sổ Cái (621/622/627)
+            </Button>
+          </div>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginTop: 12 }}>
             <Form.Item name="productName" label="Tên sản phẩm hoặc nhóm sản phẩm" rules={[{ required: true, whitespace: true }]}><Input /></Form.Item>
             <Form.Item name="unit" label="Đơn vị tính"><Input /></Form.Item>

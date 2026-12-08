@@ -55,7 +55,7 @@ export const loanDirectionOf = (loan: { direction?: string; loanType?: string })
 
 export const loanAccountsFor = <T extends { accountingRegime?: string; status?: string; accountType?: string; code?: string; parentCode?: string }>(
   accounts: T[], regime: string, accountType: string,
-): T[] => accounts.filter(account => account.accountingRegime === regime && account.status === 'Đang sử dụng'
+): T[] => accounts.filter(account => (!account.accountingRegime || account.accountingRegime === regime) && account.status === 'Đang sử dụng'
   && account.accountType === accountType && !accounts.some(child => child.parentCode === account.code));
 
 const loanEventsFor = (events: LoanReportEvent[], loanKey: string) => events.filter(event => event.loanKey === loanKey);

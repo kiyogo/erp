@@ -230,10 +230,12 @@ export interface LedgerEntryInput {
   voucherCode?: string;
   entryDate: string;
   description?: string;
+  partnerName?: string;
   debitAccount?: string;
   creditAccount?: string;
   amount?: number;
   status?: string;
+  reversed?: boolean;
   lines?: Array<{ account: string; debit: number; credit: number }>;
 }
 
@@ -263,6 +265,7 @@ export interface IncomeStatementLine {
   name: string;
   accounts: string;
   amount: number;
+  priorAmount?: number;
   isTotal?: boolean;
 }
 
@@ -270,6 +273,7 @@ export interface CashFlowLine {
   code: string;
   name: string;
   amount: number;
+  priorAmount?: number;
   isSection?: boolean;
   isTotal?: boolean;
 }
@@ -353,16 +357,38 @@ function isOpeningVoucher(entry: LedgerEntryInput, fromDate: string): boolean {
   return Boolean(d && d < fromDate);
 }
 
+function computePriorPeriodDates(fromDate: string, toDate: string): { fromDate: string; toDate: string } | null {
+  const fromMs = Date.parse(`${fromDate}T00:00:00Z`);
+  const toMs = Date.parse(`${toDate}T00:00:00Z`);
+  if (!Number.isFinite(fromMs) || !Number.isFinite(toMs) || toMs < fromMs) return null;
+  const fromD = new Date(fromMs);
+  const toD = new Date(toMs);
+  const fullMonthsSpan = (toD.getUTCFullYear() - fromD.getUTCFullYear()) * 12 + (toD.getUTCMonth() - fromD.getUTCMonth()) + 1;
+  const isMonthAligned = fromD.getUTCDate() === 1 && new Date(Date.UTC(toD.getUTCFullYear(), toD.getUTCMonth() + 1, 0)).getUTCDate() === toD.getUTCDate();
+  if (isMonthAligned && fullMonthsSpan >= 1) {
+    const pFrom = new Date(Date.UTC(fromD.getUTCFullYear(), fromD.getUTCMonth() - fullMonthsSpan, 1));
+    const pTo = new Date(Date.UTC(fromD.getUTCFullYear(), fromD.getUTCMonth(), 0));
+    return { fromDate: pFrom.toISOString().slice(0, 10), toDate: pTo.toISOString().slice(0, 10) };
+  }
+  const spanDays = Math.max(1, Math.round((toMs - fromMs) / 86_400_000) + 1);
+  const pTo = new Date(fromMs - 86_400_000);
+  const pFrom = new Date(fromMs - spanDays * 86_400_000);
+  return { fromDate: pFrom.toISOString().slice(0, 10), toDate: pTo.toISOString().slice(0, 10) };
+}
+
 export function buildVietnameseFinancialStatements(input: {
   glEntries: LedgerEntryInput[];
   fromDate: string;
   toDate: string;
+  _skipPrior?: boolean;
 }): FinancialStatementsBundle {
   const fromDate = String(input.fromDate || '').slice(0, 10) || '2026-01-01';
   const toDate = String(input.toDate || '').slice(0, 10) || '2026-12-31';
 
-  const posted = (input.glEntries || []).filter((e) => !e.status || e.status === 'Đã ghi sổ cái');
+  const posted = (input.glEntries || []).filter((e) => !e.reversed && (!e.status || e.status === 'Đã ghi sổ cái'));
   const acctMap = new Map<string, { openD: number; openC: number; perD: number; perC: number }>();
+  // Track TK 131 & 331 by partner/sub-account so advances and receivables never illegally net across different entities
+  const partnerAcctMap = new Map<string, { prefix: '131' | '331'; openD: number; openC: number; perD: number; perC: number }>();
 
   const ensureAcct = (acct: string) => {
     let rec = acctMap.get(acct);
@@ -372,12 +398,24 @@ export function buildVietnameseFinancialStatements(input: {
     }
     return rec;
   };
+  const recordPartnerAcct = (acct: string, partnerName: string | undefined, phase: 'open' | 'per', d: number, c: number) => {
+    const prefix = acct.startsWith('131') ? '131' : acct.startsWith('331') ? '331' : null;
+    if (!prefix) return;
+    const pKey = `${prefix}|${acct}|${String(partnerName || '').trim().toLocaleLowerCase('vi-VN') || '__default__'}`;
+    let rec = partnerAcctMap.get(pKey);
+    if (!rec) {
+      rec = { prefix, openD: 0, openC: 0, perD: 0, perC: 0 };
+      partnerAcctMap.set(pKey, rec);
+    }
+    if (phase === 'open') { rec.openD += d; rec.openC += c; }
+    else { rec.perD += d; rec.perC += c; }
+  };
 
   // Track P&L movements excluding closing (911) entries
   const pnlDebit = new Map<string, number>();
   const pnlCredit = new Map<string, number>();
 
-  // Track direct cash flows (TK 111 / 112 in-period)
+  // Track direct cash flows (TK 111 / 112 / 113 in-period)
   let cf01_salesReceipts = 0;
   let cf02_supplierPayments = 0;
   let cf03_employeePayments = 0;
@@ -405,6 +443,7 @@ export function buildVietnameseFinancialStatements(input: {
         const rec = ensureAcct(l.account);
         rec.openD += l.debit;
         rec.openC += l.credit;
+        recordPartnerAcct(l.account, entry.partnerName, 'open', l.debit, l.credit);
       }
       continue;
     }
@@ -416,6 +455,7 @@ export function buildVietnameseFinancialStatements(input: {
       const rec = ensureAcct(l.account);
       rec.perD += l.debit;
       rec.perC += l.credit;
+      recordPartnerAcct(l.account, entry.partnerName, 'per', l.debit, l.credit);
     }
 
     // B02-DN P&L accumulation (ignore 911 closing entries)
@@ -428,28 +468,60 @@ export function buildVietnameseFinancialStatements(input: {
       }
     }
 
-    // B03-DN Direct Cash Flow classification (only non-internal-transfer cash movements)
-    const cashIn = lines.filter((l) => /^(111|112)/.test(l.account)).reduce((s, l) => s + l.debit, 0);
-    const cashOut = lines.filter((l) => /^(111|112)/.test(l.account)).reduce((s, l) => s + l.credit, 0);
+    // B03-DN Direct Cash Flow classification (only non-internal-transfer cash movements, including TK 111/112/113)
+    const isCashAcct = (acct: string) => /^(111|112|113)/.test(acct);
+    const cashIn = lines.filter((l) => isCashAcct(l.account)).reduce((s, l) => s + l.debit, 0);
+    const cashOut = lines.filter((l) => isCashAcct(l.account)).reduce((s, l) => s + l.credit, 0);
     const netCashMove = cashIn - cashOut;
     if (netCashMove !== 0) {
-      const counterparts = lines.filter((l) => !/^(111|112)/.test(l.account)).map((l) => l.account);
-      const hasPrefix = (prefixes: string[]) => counterparts.some((c) => prefixes.some((p) => c.startsWith(p)));
+      const nonCash = lines.filter((l) => !isCashAcct(l.account));
+      const classifyIn = (amt: number, acct: string) => {
+        if (/^(131|511|3387|1388)/.test(acct)) cf01_salesReceipts += amt;
+        else if (/^(211|213|711)/.test(acct)) cf22_assetDisposals += amt;
+        else if (/^(411)/.test(acct)) cf31_equityContributions += amt;
+        else if (/^(341)/.test(acct)) cf33_borrowings += amt;
+        else cf06_otherOperatingIn += amt;
+      };
+      const classifyOut = (amt: number, acct: string) => {
+        if (/^(331|156|152|153|641|642|627|242)/.test(acct)) cf02_supplierPayments += amt;
+        else if (/^(334|3383|3384|3385|3386|3382)/.test(acct)) cf03_employeePayments += amt;
+        else if (/^(635)/.test(acct)) cf04_interestPaid += amt;
+        else if (/^(3334)/.test(acct)) cf05_citPaid += amt;
+        else if (/^(211|213|241)/.test(acct)) cf21_assetPurchases += amt;
+        else if (/^(341)/.test(acct)) cf34_repayments += amt;
+        else cf07_otherOperatingOut += amt;
+      };
       if (netCashMove > 0) {
-        if (hasPrefix(['131', '511', '3387', '1388'])) cf01_salesReceipts += netCashMove;
-        else if (hasPrefix(['211', '213', '711'])) cf22_assetDisposals += netCashMove;
-        else if (hasPrefix(['411'])) cf31_equityContributions += netCashMove;
-        else if (hasPrefix(['341'])) cf33_borrowings += netCashMove;
-        else cf06_otherOperatingIn += netCashMove;
+        const creditCounter = nonCash.filter((l) => l.credit > 0);
+        const totalCounter = creditCounter.reduce((s, l) => s + l.credit, 0);
+        if (creditCounter.length > 1 && totalCounter > 0) {
+          let remaining = netCashMove;
+          creditCounter.forEach((l, idx) => {
+            const share = idx === creditCounter.length - 1 ? remaining : Math.round((netCashMove * l.credit) / totalCounter);
+            remaining -= share;
+            classifyIn(share, l.account);
+          });
+        } else {
+          const accts = nonCash.map((l) => l.account);
+          const pick = accts.find((a) => /^(131|511|3387|1388|211|213|711|411|341)/.test(a)) || accts[0] || '';
+          classifyIn(netCashMove, pick);
+        }
       } else {
         const outAbs = Math.abs(netCashMove);
-        if (hasPrefix(['331', '156', '152', '153', '641', '642', '627', '242'])) cf02_supplierPayments += outAbs;
-        else if (hasPrefix(['334', '3383', '3384', '3386'])) cf03_employeePayments += outAbs;
-        else if (hasPrefix(['635'])) cf04_interestPaid += outAbs;
-        else if (hasPrefix(['3334'])) cf05_citPaid += outAbs;
-        else if (hasPrefix(['211', '213', '241'])) cf21_assetPurchases += outAbs;
-        else if (hasPrefix(['341'])) cf34_repayments += outAbs;
-        else cf07_otherOperatingOut += outAbs;
+        const debitCounter = nonCash.filter((l) => l.debit > 0);
+        const totalCounter = debitCounter.reduce((s, l) => s + l.debit, 0);
+        if (debitCounter.length > 1 && totalCounter > 0) {
+          let remaining = outAbs;
+          debitCounter.forEach((l, idx) => {
+            const share = idx === debitCounter.length - 1 ? remaining : Math.round((outAbs * l.debit) / totalCounter);
+            remaining -= share;
+            classifyOut(share, l.account);
+          });
+        } else {
+          const accts = nonCash.map((l) => l.account);
+          const pick = accts.find((a) => /^(331|156|152|153|641|642|627|242|334|3383|3384|3385|3386|3382|635|3334|211|213|241|341)/.test(a)) || accts[0] || '';
+          classifyOut(outAbs, pick);
+        }
       }
     }
   }
@@ -512,19 +584,35 @@ export function buildVietnameseFinancialStatements(input: {
     return rev - exp;
   };
 
+  const partnerSideSum = (prefix: '131' | '331', which: 'opening' | 'closing', side: 'debit' | 'credit'): number => {
+    let total = 0;
+    for (const rec of partnerAcctMap.values()) {
+      if (rec.prefix !== prefix) continue;
+      const net = which === 'opening'
+        ? (rec.openD - rec.openC)
+        : (rec.openD - rec.openC + rec.perD - rec.perC);
+      if (side === 'debit' && net > 0) total += net;
+      if (side === 'credit' && net < 0) total += Math.abs(net);
+    }
+    return total;
+  };
+
   const b01Calc = (which: 'opening' | 'closing') => {
     const c111 = netSide(['111', '112', '113'], which, 'debit');
     const c112 = netSide(['1281'], which, 'debit');
     const c110 = c111 + c112;
-    const c131 = Math.max(0, netSide(['131'], which, 'debit'));
-    const c132 = Math.max(0, netSide(['331'], which, 'debit'));
+    const c131 = partnerSideSum('131', which, 'debit');
+    const c132 = partnerSideSum('331', which, 'debit');
     const c136 = netSide(['138', '141'], which, 'debit');
-    const c130 = c131 + c132 + c136;
+    const c137 = -netSide(['2293'], which, 'credit');
+    const c130 = c131 + c132 + c136 + c137;
     const c141 = netSide(['151', '152', '153', '154', '155', '156', '157'], which, 'debit');
-    const c140 = c141;
+    const c149 = -netSide(['2294'], which, 'credit');
+    const c140 = c141 + c149;
     const c151 = netSide(['242'], which, 'debit');
     const c152 = netSide(['133'], which, 'debit');
-    const c150 = c151 + c152;
+    const c158 = -netSide(['2291', '2292', '2298'], which, 'credit');
+    const c150 = c151 + c152 + c158;
     const c100 = c110 + c130 + c140 + c150;
 
     const c222 = netSide(['211', '213'], which, 'debit');
@@ -534,8 +622,8 @@ export function buildVietnameseFinancialStatements(input: {
     const c200 = c220 + c240;
     const c270 = c100 + c200;
 
-    const c311 = Math.max(0, netSide(['331'], which, 'credit'));
-    const c312 = Math.max(0, netSide(['131'], which, 'credit'));
+    const c311 = partnerSideSum('331', which, 'credit');
+    const c312 = partnerSideSum('131', which, 'credit');
     const c313 = netSide(['333'], which, 'credit');
     const c314 = netSide(['334'], which, 'credit');
     const c318 = netSide(['3387'], which, 'credit');
@@ -549,7 +637,7 @@ export function buildVietnameseFinancialStatements(input: {
     const c440 = c300 + c400;
 
     return {
-      c100, c110, c111, c112, c130, c131, c132, c136, c140, c141, c150, c151, c152,
+      c100, c110, c111, c112, c130, c131, c132, c136, c137, c140, c141, c149, c150, c151, c152, c158,
       c200, c220, c222, c223, c240, c270,
       c300, c311, c312, c313, c314, c318, c319, c320,
       c400, c411, c421, c440,
@@ -563,12 +651,15 @@ export function buildVietnameseFinancialStatements(input: {
     { code: '100', name: 'A. TÀI SẢN NGẮN HẠN', accounts: '110 + 130 + 140 + 150', opening: openB01.c100, closing: closeB01.c100, isSection: true },
     { code: '110', name: 'I. Tiền và các khoản tương đương tiền', accounts: '111, 112, 113, 1281', opening: openB01.c110, closing: closeB01.c110 },
     { code: '111', name: '1. Tiền mặt và tiền gửi ngân hàng', accounts: '111, 112, 113', opening: openB01.c111, closing: closeB01.c111 },
-    { code: '130', name: 'II. Các khoản phải thu ngắn hạn', accounts: '131, 138, 141, 331 (Nợ)', opening: openB01.c130, closing: closeB01.c130 },
-    { code: '131', name: '1. Phải thu ngắn hạn của khách hàng', accounts: '131 (Dư Nợ)', opening: openB01.c131, closing: closeB01.c131 },
-    { code: '132', name: '2. Trả trước cho người bán ngắn hạn', accounts: '331 (Dư Nợ)', opening: openB01.c132, closing: closeB01.c132 },
+    { code: '130', name: 'II. Các khoản phải thu ngắn hạn', accounts: '131, 138, 141, 331 (Nợ), 2293', opening: openB01.c130, closing: closeB01.c130 },
+    { code: '131', name: '1. Phải thu ngắn hạn của khách hàng', accounts: '131 (Dư Nợ không bù trừ)', opening: openB01.c131, closing: closeB01.c131 },
+    { code: '132', name: '2. Trả trước cho người bán ngắn hạn', accounts: '331 (Dư Nợ không bù trừ)', opening: openB01.c132, closing: closeB01.c132 },
     { code: '136', name: '3. Phải thu khác (gồm tạm ứng 141, trung gian 1388)', accounts: '138, 141', opening: openB01.c136, closing: closeB01.c136 },
-    { code: '140', name: 'III. Hàng tồn kho', accounts: '151..157', opening: openB01.c140, closing: closeB01.c140 },
-    { code: '150', name: 'IV. Tài sản ngắn hạn khác', accounts: '133, 242', opening: openB01.c150, closing: closeB01.c150 },
+    { code: '137', name: '4. Dự phòng phải thu ngắn hạn khó đòi (*)', accounts: '2293 (ghi âm)', opening: openB01.c137, closing: closeB01.c137 },
+    { code: '140', name: 'III. Hàng tồn kho', accounts: '151..157, 2294', opening: openB01.c140, closing: closeB01.c140 },
+    { code: '141', name: '1. Hàng tồn kho', accounts: '151..157', opening: openB01.c141, closing: closeB01.c141 },
+    { code: '149', name: '2. Dự phòng giảm giá hàng tồn kho (*)', accounts: '2294 (ghi âm)', opening: openB01.c149, closing: closeB01.c149 },
+    { code: '150', name: 'IV. Tài sản ngắn hạn khác', accounts: '133, 242, 2291..2298', opening: openB01.c150, closing: closeB01.c150 },
     { code: '151', name: '1. Chi phí trả trước ngắn hạn / chờ phân bổ', accounts: '242', opening: openB01.c151, closing: closeB01.c151 },
     { code: '152', name: '2. Thuế GTGT được khấu trừ', accounts: '133', opening: openB01.c152, closing: closeB01.c152 },
     { code: '200', name: 'B. TÀI SẢN DÀI HẠN', accounts: '220 + 240', opening: openB01.c200, closing: closeB01.c200, isSection: true },
@@ -578,8 +669,8 @@ export function buildVietnameseFinancialStatements(input: {
     { code: '240', name: 'II. Tài sản dở dang dài hạn', accounts: '241', opening: openB01.c240, closing: closeB01.c240 },
     { code: '270', name: 'TỔNG CỘNG TÀI SẢN (270 = 100 + 200)', accounts: '100 + 200', opening: openB01.c270, closing: closeB01.c270, isTotal: true },
     { code: '300', name: 'C. NỢ PHẢI TRẢ', accounts: '311..320', opening: openB01.c300, closing: closeB01.c300, isSection: true },
-    { code: '311', name: '1. Phải trả người bán', accounts: '331 (Dư Có)', opening: openB01.c311, closing: closeB01.c311 },
-    { code: '312', name: '2. Người mua trả tiền trước', accounts: '131 (Dư Có)', opening: openB01.c312, closing: closeB01.c312 },
+    { code: '311', name: '1. Phải trả người bán', accounts: '331 (Dư Có không bù trừ)', opening: openB01.c311, closing: closeB01.c311 },
+    { code: '312', name: '2. Người mua trả tiền trước', accounts: '131 (Dư Có không bù trừ)', opening: openB01.c312, closing: closeB01.c312 },
     { code: '313', name: '3. Thuế và các khoản phải nộp Nhà nước', accounts: '333', opening: openB01.c313, closing: closeB01.c313 },
     { code: '314', name: '4. Phải trả người lao động', accounts: '334', opening: openB01.c314, closing: closeB01.c314 },
     { code: '318', name: '5. Doanh thu chưa thực hiện', accounts: '3387', opening: openB01.c318, closing: closeB01.c318 },
@@ -591,7 +682,7 @@ export function buildVietnameseFinancialStatements(input: {
     { code: '440', name: 'TỔNG CỘNG NGUỒN VỐN (440 = 300 + 400)', accounts: '300 + 400', opening: openB01.c440, closing: closeB01.c440, isTotal: true },
   ];
 
-  // B02-DN Income Statement
+  // B02-DN Income Statement (allow negative adjustment/reversal balances)
   const sumPnl = (prefixes: string[], side: 'credit' | 'debit'): number => {
     let total = 0;
     const map = side === 'credit' ? pnlCredit : pnlDebit;
@@ -602,7 +693,7 @@ export function buildVietnameseFinancialStatements(input: {
     for (const [acct, val] of contra.entries()) {
       if (prefixes.some((p) => acct.startsWith(p))) total -= val;
     }
-    return Math.max(0, total);
+    return total;
   };
 
   const p01 = sumPnl(['511'], 'credit');
@@ -673,6 +764,17 @@ export function buildVietnameseFinancialStatements(input: {
     { code: '70', name: 'Tiền và tương đương tiền cuối kỳ (70 = 50 + 60)', amount: cf70, isTotal: true },
   ];
 
+  const priorDates = !input._skipPrior ? computePriorPeriodDates(fromDate, toDate) : null;
+  const priorBundle = priorDates
+    ? buildVietnameseFinancialStatements({ glEntries: input.glEntries, fromDate: priorDates.fromDate, toDate: priorDates.toDate, _skipPrior: true })
+    : null;
+  const b02WithPrior = priorBundle
+    ? b02.map((line) => ({ ...line, priorAmount: priorBundle.b02.find((p) => p.code === line.code)?.amount ?? 0 }))
+    : b02;
+  const b03WithPrior = priorBundle
+    ? b03.map((line) => ({ ...line, priorAmount: priorBundle.b03.find((p) => p.code === line.code)?.amount ?? 0 }))
+    : b03;
+
   return {
     fromDate,
     toDate,
@@ -688,14 +790,14 @@ export function buildVietnameseFinancialStatements(input: {
       balanced: closeB01.c270 === closeB01.c440,
       diffClosing: closeB01.c270 - closeB01.c440,
     },
-    b02,
+    b02: b02WithPrior,
     b02Summary: {
       netRevenue: p10,
       grossProfit: p20,
       profitBeforeTax: p50,
       profitAfterTax: p60,
     },
-    b03,
+    b03: b03WithPrior,
     b03Summary: {
       operatingCashFlow: cf20,
       investingCashFlow: cf30,

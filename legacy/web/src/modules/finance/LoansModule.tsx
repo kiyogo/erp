@@ -600,7 +600,7 @@ export const LoansModule: React.FC<{ defaultType?: string }> = () => {
             <Form.Item name="bankName" label="Tên ngân hàng"><Input disabled={hasPostedLoanEvents} /></Form.Item>
           </div>
 
-          <Tabs items={[
+          <Tabs destroyInactiveTabPane={false} items={[
             { key: 'interest', label: 'Lãi suất', children: <div style={{ display: 'grid', gap: 14 }}>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(220px, 100%), 1fr))', gap: '3px 4px' }}>
                 <Form.Item name="rateType" label="Loại lãi suất" rules={[{ required: true }]}><Select disabled={hasPostedLoanEvents} options={['Lãi suất trên dư nợ giảm dần', 'Lãi suất trên dư nợ gốc'].map(value => ({ label: value, value }))} /></Form.Item>
@@ -610,7 +610,7 @@ export const LoansModule: React.FC<{ defaultType?: string }> = () => {
               <div style={{ overflowX: 'auto' }}>
                 <table style={{ width: '100%', minWidth: 900, tableLayout: 'fixed', borderCollapse: 'collapse' }}>
                   <colgroup><col style={{ width: 34 }} /><col style={{ width: '25%' }} /><col style={{ width: '25%' }} /><col style={{ width: 150 }} /><col style={{ width: '25%' }} /><col style={{ width: 72 }} /></colgroup>
-                  <thead><tr style={{ background: '#C5D9C2', textAlign: 'left' }}>{['#', 'Lãi suất (%)', 'Lãi suất quá hạn (%)', 'Hiệu lực từ', 'Ghi chú', ''].map((label, index) => <th key={index} scope="col" style={{ padding: '9px 8px', borderBottom: '1px solid #AFC9AC', fontWeight: 700 }}>{label}</th>)}</tr></thead>
+                  <thead><tr style={{ background: '#C5D9C2', textAlign: 'left' }}>{['#', 'Lãi suất (%)', 'Lãi suất quá hạn (%)', 'Hiệu lực từ', 'Ghi chú', ''].map((label, index) => <th key={index} scope="col" style={{ padding: '9px 8px', borderBottom: '1px solid #AFC9AC', fontWeight: 400 }}>{label}</th>)}</tr></thead>
                   <tbody>{rateRows.map((row, index) => <tr key={index} style={{ background: '#FBF7E8', borderBottom: '1px solid #E7DFC7' }}>
                     <td style={{ padding: 4, textAlign: 'center', borderRight: '1px dotted #D8CFB6' }}>{index + 1}</td>
                     <td style={{ padding: 4, borderRight: '1px dotted #D8CFB6' }}><Input disabled={hasPostedLoanEvents} aria-label={`Lãi suất dòng ${index + 1}`} type="number" min={0} max={100} step="any" value={row.rate} onChange={event => setRateRows(current => current.map((item, rowIndex) => rowIndex === index ? { ...item, rate: event.target.value } : item))} style={{ width: '100%', boxSizing: 'border-box' }} /></td>
@@ -637,7 +637,7 @@ export const LoansModule: React.FC<{ defaultType?: string }> = () => {
                 <div style={{ overflowX: 'auto' }}>
                   <table style={{ width: '100%', minWidth: 720, tableLayout: 'fixed', borderCollapse: 'collapse' }}>
                     <colgroup><col style={{ width: 42 }} /><col style={{ width: 170 }} /><col style={{ width: 170 }} /><col style={{ width: 170 }} /><col /><col style={{ width: 72 }} /></colgroup>
-                    <thead><tr style={{ background: '#C5D9C2', textAlign: 'left' }}>{['#', 'Ngày đến hạn', 'Tiền gốc', 'Tiền lãi', 'Ghi chú theo hợp đồng', ''].map((label, index) => <th key={index} scope="col" style={{ padding: '9px 8px', borderBottom: '1px solid #AFC9AC', fontWeight: 700 }}>{label}</th>)}</tr></thead>
+                    <thead><tr style={{ background: '#C5D9C2', textAlign: 'left' }}>{['#', 'Ngày đến hạn', 'Tiền gốc', 'Tiền lãi', 'Ghi chú theo hợp đồng', ''].map((label, index) => <th key={index} scope="col" style={{ padding: '9px 8px', borderBottom: '1px solid #AFC9AC', fontWeight: 400 }}>{label}</th>)}</tr></thead>
                     <tbody>{scheduleRows.map((row, index) => <tr key={row.key} style={{ background: '#FBF7E8', borderBottom: '1px solid #E7DFC7' }}>
                       <td style={{ padding: 4, textAlign: 'center' }}>{index + 1}</td>
                       <td style={{ padding: 4 }}><Input disabled={hasPostedLoanEvents} aria-label={`Ngày đến hạn kỳ ${index + 1}`} type="date" value={row.dueDate} onChange={event => setScheduleRows(current => current.map(item => item.key === row.key ? { ...item, dueDate: event.target.value } : item))} style={{ width: '100%' }} /></td>
@@ -662,7 +662,7 @@ export const LoansModule: React.FC<{ defaultType?: string }> = () => {
               <div style={{ color: '#64748B', fontSize: 13 }}>Dung lượng tối đa 5 MB</div>
               <input ref={fileInputRef} type="file" multiple style={{ display: 'none' }} onChange={event => { processFiles(Array.from(event.target.files || [])); event.target.value = ''; }} />
               <div role="button" tabIndex={0} onClick={() => fileInputRef.current?.click()} onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') fileInputRef.current?.click(); }} onDragOver={event => event.preventDefault()} onDrop={event => { event.preventDefault(); processFiles(Array.from(event.dataTransfer.files)); }} style={{ minHeight: 56, display: 'grid', placeItems: 'center', border: '1px dashed #94A3B8', borderRadius: 6, color: '#64748B', cursor: 'pointer' }}><span><UploadOutlined /> Kéo/thả tệp vào đây hoặc bấm vào đây</span></div>
-              {[...savedAttachments.map(file => ({ ...file, saved: true })), ...pendingFiles.map((file, index) => ({ id: `pending-${index}`, name: file.name, size: file.size, saved: false }))].map(file => <div key={file.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}><span>{file.name} · {(file.size / 1024).toFixed(0)} KB</span><div style={{ display: 'flex', gap: 6 }}>{file.saved && <Button size="small" onClick={() => void downloadAttachment(file)}>Tải xuống</Button>}<Button size="small" onClick={() => { if (file.saved) { setSavedAttachments(current => current.filter(item => item.id !== file.id)); setRemovedAttachments(current => [...current, file]); } else setPendingFiles(current => current.filter((_, index) => `pending-${index}` !== file.id)); }}>Xóa</Button></div></div>)}
+              {[...savedAttachments.map(file => ({ ...file, saved: true })), ...pendingFiles.map((file, index) => ({ id: `pending-${index}`, name: file.name, size: file.size, saved: false }))].map(file => <div key={file.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}><span>{file.name} · {(file.size / 1024).toFixed(0)} KB</span><div style={{ display: 'flex', gap: 6 }}>{file.saved && <Button onClick={() => void downloadAttachment(file)}>Tải xuống</Button>}<Button onClick={() => { if (file.saved) { setSavedAttachments(current => current.filter(item => item.id !== file.id)); setRemovedAttachments(current => [...current, file]); } else setPendingFiles(current => current.filter((_, index) => `pending-${index}` !== file.id)); }}>Xóa</Button></div></div>)}
               <div style={{ color: '#64748B', fontSize: 12 }}>{[...savedAttachments, ...pendingFiles].length} tệp · {([...savedAttachments, ...pendingFiles].reduce((sum, file) => sum + file.size, 0) / 1024 / 1024).toFixed(2)} MB / 5 MB</div>
             </div> },
           ]} />

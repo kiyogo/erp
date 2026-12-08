@@ -188,16 +188,18 @@ export const PayrollModule: React.FC = () => {
   }, [isAccounting, isInsurance]);
 
   useEffect(() => {
-    if (!isDisburse && !isInsurance) return;
     let active = true;
     setLoadingPaymentAccounts(true);
-    Promise.all([financePaymentAccountsApi.getAccounts(), financeCashApi.getAll()]).then(([{ data: response }, { data: transactions }]) => {
+    Promise.all([
+      financePaymentAccountsApi.getAccounts(),
+      isInsurance ? financeCashApi.getAll() : Promise.resolve({ data: { data: [] } }),
+    ]).then(([{ data: response }, { data: transactions }]) => {
       if (!active) return;
       setPaymentAccounts(response.accounts);
       setPaymentAccountId((current) => current || response.accounts.find((account) => account.source === 'petty')?.key || response.accounts[0]?.key || '');
-      setInsuranceCashTransactions(transactions.data);
+      if (isInsurance) setInsuranceCashTransactions(transactions.data);
     }).catch((error: any) => {
-      if (active) message.error(error?.response?.data?.message || 'Không tải được danh sách tài khoản chi lương.');
+      if (active && (isDisburse || isInsurance)) message.error(error?.response?.data?.message || 'Không tải được danh sách tài khoản chi lương.');
     }).finally(() => { if (active) setLoadingPaymentAccounts(false); });
     return () => { active = false; };
   }, [isDisburse, isInsurance]);
@@ -601,6 +603,14 @@ export const PayrollModule: React.FC = () => {
     return { period: selectedMonth, employerInsurance: Number(employerCharge) };
   };
 
+  const [disburseTarget, setDisburseTarget] = useState<PayrollRecord | null>(null);
+  const [disburseRefInput, setDisburseRefInput] = useState('');
+  const [disbursingRow, setDisbursingRow] = useState(false);
+
+  const unionFeeAccount = accountingRegime === 'TT133' ? '3382' : '3382';
+  const totalPeriodPit = periodData.reduce((sum, item) => sum + (Number(item.taxDeduction) || 0), 0);
+  const totalUnionFee = Math.round(grossPayroll * 0.02);
+
   const payrollAccountingLines = ['TT99', 'TT133'].includes(accountingRegime) ? [
     { desc: 'Ghi nhận tiền lương phải trả', debit: `Nợ TK ${costAccount || '—'}`, credit: 'Có TK 334', amount: grossPayroll },
     ...([
@@ -608,11 +618,13 @@ export const PayrollModule: React.FC = () => {
       ['employerHealth', '3384', 'Trích bảo hiểm y tế phần doanh nghiệp'],
       ['employerUnemployment', unemploymentInsuranceAccount, 'Trích bảo hiểm thất nghiệp phần doanh nghiệp'],
     ] as const).map(([field, account, desc]) => ({ desc, debit: `Nợ TK ${costAccount || '—'}`, credit: `Có TK ${account}`, amount: Number(insuranceBreakdown[field]) || 0 })),
+    { desc: 'Trích kinh phí công đoàn 2% (DN đóng)', debit: `Nợ TK ${costAccount || '—'}`, credit: `Có TK ${unionFeeAccount}`, amount: totalUnionFee },
     ...([
       ['employeeSocial', '3383', 'Khấu trừ bảo hiểm xã hội người lao động'],
       ['employeeHealth', '3384', 'Khấu trừ bảo hiểm y tế người lao động'],
       ['employeeUnemployment', unemploymentInsuranceAccount, 'Khấu trừ bảo hiểm thất nghiệp người lao động'],
     ] as const).map(([field, account, desc]) => ({ desc, debit: 'Nợ TK 334', credit: `Có TK ${account}`, amount: Number(insuranceBreakdown[field]) || 0 })),
+    { desc: 'Khấu trừ thuế TNCN người lao động', debit: 'Nợ TK 334', credit: 'Có TK 3335', amount: totalPeriodPit },
   ] : accountingRegime === 'TT132' ? [
     { desc: 'Ghi nhận tiền lương phải trả', debit: 'Nợ TK 91122', credit: 'Có TK 3311', amount: grossPayroll },
     { desc: 'Trích bảo hiểm phần doanh nghiệp', debit: 'Nợ TK 91122', credit: 'Có TK 3312', amount: Number(employerCharge) || 0 },
@@ -708,12 +720,31 @@ export const PayrollModule: React.FC = () => {
     finally { setPostingLedger(false); }
   };
 
+  const executePayOut = async (record: PayrollRecord, accountId: string, settlementReference: string) => {
+    await payrollLedgerApi.disburse(record.key, { sourceAccountId: accountId, paymentDate, settlementReference });
+    const refreshed = await dataService.refreshGenericData('payroll');
+    setData(refreshed as PayrollRecord[]);
+    setPaymentRows((rows) => rows.filter((row) => row.key !== record.key));
+    setPaymentReferences((references) => { const next = { ...references }; delete next[record.key]; return next; });
+    await dataService.refreshGenericData('finance_general_ledger').catch(() => {
+      message.warning('Đã chi lương nhưng chưa tải lại được Sổ Cái.');
+    });
+    const accounts = (await financePaymentAccountsApi.getAccounts()).data.accounts;
+    setPaymentAccounts(accounts);
+    message.success(`Đã lập phiếu chi và ghi Sổ Cái cho ${record.employeeName}.`);
+  };
+
   const handlePayOut = (record: PayrollRecord) => {
-    const source = availablePaymentAccounts.find((account) => account.key === paymentAccountId);
+    const source = availablePaymentAccounts.find((account) => account.key === paymentAccountId)
+      || paymentAccounts.find((account) => account.status === 'Đang hoạt động');
     const settlementReference = (paymentReferences[record.key] || '').trim();
-    if (!source) { message.error('Chọn tài khoản chi đang hoạt động.'); return; }
+    if (!source || settlementReference.length < 3) {
+      if (source && !paymentAccountId) setPaymentAccountId(source.key);
+      setDisburseRefInput(settlementReference || `CL-${record.employeeCode}-${selectedMonth.replace('/', '')}`);
+      setDisburseTarget(record);
+      return;
+    }
     if (!paymentDate) { message.error('Chọn ngày chi lương.'); return; }
-    if (settlementReference.length < 3) { message.error('Nhập mã giao dịch hoặc số chứng từ chi, tối thiểu 3 ký tự.'); return; }
     if (source.balance < record.netSalary) { message.error(`Số dư ${source.name} không đủ chi lương.`); return; }
     Modal.confirm({
       title: `Ghi nhận đã chi lương cho ${record.employeeName}?`,
@@ -722,17 +753,7 @@ export const PayrollModule: React.FC = () => {
       cancelText: 'Hủy',
       onOk: async () => {
         try {
-          await payrollLedgerApi.disburse(record.key, { sourceAccountId: source.key, paymentDate, settlementReference });
-          const refreshed = await dataService.refreshGenericData('payroll');
-          setData(refreshed as PayrollRecord[]);
-          setPaymentRows((rows) => rows.filter((row) => row.key !== record.key));
-          setPaymentReferences((references) => { const next = { ...references }; delete next[record.key]; return next; });
-          await dataService.refreshGenericData('finance_general_ledger').catch(() => {
-            message.warning('Đã chi lương nhưng chưa tải lại được Sổ Cái.');
-          });
-          const accounts = (await financePaymentAccountsApi.getAccounts()).data.accounts;
-          setPaymentAccounts(accounts);
-          message.success(`Đã lập phiếu chi và ghi Sổ Cái cho ${record.employeeName}.`);
+          await executePayOut(record, source.key, settlementReference);
         } catch (error: any) {
           message.error(error?.response?.data?.message || 'Không thể ghi nhận nghiệp vụ chi lương.');
           throw error;
@@ -1327,6 +1348,14 @@ export const PayrollModule: React.FC = () => {
                 <span>Ngày công làm việc:</span>
                 <span>{selectedRecord.workDays} ngày</span>
               </div>
+              <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                <span>Lương đóng bảo hiểm:</span>
+                <span>{Number(selectedRecord.insuranceSalary ?? selectedRecord.baseSalary).toLocaleString('vi-VN')} ₫</span>
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', color: '#16A34A' }}>
+                <span>Làm thêm giờ:</span>
+                <span>+{Number(selectedRecord.overtimePay || 0).toLocaleString('vi-VN')} ₫</span>
+              </div>
               <div style={{ display: 'flex', justifyContent: 'space-between', color: '#16A34A' }}>
                 <span>Phụ cấp chức vụ và ăn trưa:</span>
                 <span>+{selectedRecord.allowance.toLocaleString('vi-VN')} ₫</span>
@@ -1364,6 +1393,51 @@ export const PayrollModule: React.FC = () => {
           </div>
         )}
       </Drawer>
+
+      <Modal
+        title={`Chi lương cho ${disburseTarget?.employeeName || ''}`}
+        open={Boolean(disburseTarget)}
+        onCancel={() => !disbursingRow && setDisburseTarget(null)}
+        onOk={async () => {
+          if (!disburseTarget || disbursingRow) return;
+          if (!paymentAccountId) { message.error('Chọn tài khoản chi.'); return; }
+          if (disburseRefInput.trim().length < 3) { message.error('Nhập mã chứng từ chi tối thiểu 3 ký tự.'); return; }
+          setDisbursingRow(true);
+          try {
+            await executePayOut(disburseTarget, paymentAccountId, disburseRefInput.trim());
+            setDisburseTarget(null);
+          } catch (err: any) {
+            message.error(err?.response?.data?.message || 'Không thể chi lương.');
+          } finally {
+            setDisbursingRow(false);
+          }
+        }}
+        okText="Xác nhận chi lương"
+        confirmLoading={disbursingRow}
+      >
+        {disburseTarget && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <div>Số tiền thực lĩnh: {disburseTarget.netSalary.toLocaleString('vi-VN')} ₫</div>
+            <label>Tài khoản chi lương
+              <Select
+                style={{ width: '100%', marginTop: 4 }}
+                value={paymentAccountId || undefined}
+                onChange={setPaymentAccountId}
+                options={paymentAccounts.filter((a) => a.status === 'Đang hoạt động').map((a) => ({
+                  value: a.key,
+                  label: `${a.name} · Số dư ${a.balance.toLocaleString('vi-VN')} ₫`,
+                }))}
+              />
+            </label>
+            <label>Ngày chi lương
+              <Input type="date" style={{ marginTop: 4 }} value={paymentDate} onChange={(e: any) => setPaymentDate(e.target.value)} />
+            </label>
+            <label>Số chứng từ hoặc mã giao dịch chi
+              <Input style={{ marginTop: 4 }} value={disburseRefInput} onChange={(e: any) => setDisburseRefInput(e.target.value)} placeholder="Ví dụ: UNC-LUONG-001" />
+            </label>
+          </div>
+        )}
+      </Modal>
     </div>
   );
 };

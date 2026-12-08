@@ -90,6 +90,7 @@ type InventorySettings = {
   issueMethod: 'FIFO' | 'Bình quân';
   lotManagedDefault: boolean;
   barcodeManagedDefault: boolean;
+  enableManufacturing?: boolean;
   warehouseNames: string[];
   categoryNames: string[];
 };
@@ -108,7 +109,7 @@ type DraftLine = {
 
 const DEFAULT_SETTINGS: InventorySettings = {
   key: 'global', issueMethodMode: 'Mỗi mặt hàng', issueMethod: 'FIFO',
-  lotManagedDefault: false, barcodeManagedDefault: false,
+  lotManagedDefault: false, barcodeManagedDefault: false, enableManufacturing: false,
   warehouseNames: ['Kho chính'], categoryNames: ['Hàng hóa'],
 };
 
@@ -581,7 +582,7 @@ export const InventoryModule: React.FC = () => {
     ...(Array.isArray(productDraft.storageAssignments) ? productDraft.storageAssignments.map((entry: { warehouse: string }) => entry.warehouse) : []),
   ])].filter((warehouse) => warehouse && warehouse !== productDraft.warehouse);
   const title = isImport ? 'Phiếu nhập kho' : isExport ? 'Phiếu xuất kho' : isTransfer ? 'Điều chuyển kho' : isAssembly ? 'Lắp ráp, tháo dỡ và lệnh sản xuất' : isAudit ? 'Kiểm kê tồn kho' : isCosting ? 'Tính giá xuất kho' : isCharts ? 'Phân tích kho hàng' : isDelivery ? 'Quản lý giao hàng' : isCategories ? 'Danh mục nhóm hàng' : isSettings ? 'Cấu hình kho hàng' : isCatalog ? 'Danh mục hàng hóa' : isReports ? 'Báo cáo giao dịch kho' : isWarehouseMap ? 'Sơ đồ kho' : 'Tổng quan kho hàng';
-  const canCreateTransaction = isImport || isExport || isTransfer || isAssembly || isAudit || isDelivery;
+  const canCreateTransaction = isImport || isExport || isTransfer || (isAssembly && settings.enableManufacturing !== false) || isAudit || isDelivery;
 
   const warehouseValue = new Map<string, number>();
   for (const item of data) for (const stock of item.stockByWarehouse?.length ? item.stockByWarehouse : [{ warehouse: item.warehouse || 'Kho chính', quantity: item.stockQty || 0 }]) {
@@ -790,7 +791,7 @@ export const InventoryModule: React.FC = () => {
 
       {isCategories && <Card title="Nhóm danh mục đang sử dụng" style={cardStyle}><div style={{ marginBottom: 10, fontSize: 12, color: '#64748B' }}>Nhóm hàng được chỉnh sửa tại thông tin từng mặt hàng; các tên dưới đây lấy từ mặt hàng thật và cấu hình kho.</div><KTable viewKeyPrefix="legacy-inventory-categories" dataSource={[...new Set([...settings.categoryNames, ...data.map((item) => item.category).filter(Boolean)])].map((category) => ({ key: category, category, count: data.filter((item) => item.category === category).length, quantity: data.filter((item) => item.category === category).reduce((sum, item) => sum + Number(item.stockQty || 0), 0), value: data.filter((item) => item.category === category).reduce((sum, item) => sum + Number(item.stockQty || 0) * Number(item.unitPrice || 0), 0) }))} rowKey="key" columns={[{ title: 'Tên nhóm hàng', dataIndex: 'category', key: 'category', render: (value: string) => <span>{value}</span> }, { title: 'Mặt hàng', dataIndex: 'count', key: 'count' }, { title: 'Tồn', dataIndex: 'quantity', key: 'quantity' }, { title: 'Giá trị tồn', dataIndex: 'value', key: 'value', render: (value: number) => money(value) }]} /></Card>}
 
-      {isSettings && <Card title="Thiết lập vận hành kho" style={cardStyle}><form onSubmit={saveSettings}>
+      {isSettings && <Card title="Thiết lập vận hành kho" style={cardStyle}><form onSubmit={saveSettings} onKeyDown={(e) => { if (e.key === 'Enter' && (e.target as HTMLElement).tagName !== 'TEXTAREA' && (e.target as HTMLElement).tagName !== 'BUTTON') e.preventDefault(); }}>
         <div style={gridStyle}>
           <Field label="Phương pháp xuất kho áp dụng"><select style={fieldStyle} value={settings.issueMethodMode} onChange={(event) => setSettings((current) => ({ ...current, issueMethodMode: event.target.value as InventorySettings['issueMethodMode'] }))}><option>Mỗi mặt hàng</option><option>Dùng chung</option></select></Field>
           <Field label="Phương pháp chung"><select style={fieldStyle} value={settings.issueMethod} onChange={(event) => setSettings((current) => ({ ...current, issueMethod: event.target.value as InventorySettings['issueMethod'] }))}><option>FIFO</option><option>Bình quân</option></select></Field>
@@ -800,6 +801,7 @@ export const InventoryModule: React.FC = () => {
         <div style={{ display: 'flex', gap: 18, flexWrap: 'wrap', margin: '14px 0' }}>
           <label><input type="checkbox" checked={settings.lotManagedDefault} onChange={(event) => setSettings((current) => ({ ...current, lotManagedDefault: event.target.checked }))} /> Mặc định bật quản lý lô / hạn dùng</label>
           <label><input type="checkbox" checked={settings.barcodeManagedDefault} onChange={(event) => setSettings((current) => ({ ...current, barcodeManagedDefault: event.target.checked }))} /> Mặc định bật Barcode / QR</label>
+          <label><input type="checkbox" checked={Boolean(settings.enableManufacturing)} onChange={(event) => setSettings((current) => ({ ...current, enableManufacturing: event.target.checked }))} /> Bật phân hệ Lệnh sản xuất, Lắp ráp và Tháo dỡ</label>
         </div>
         <Button htmlType="submit" type="primary" loading={saving} style={{ backgroundColor: '#009688', borderColor: '#009688' }}>Lưu cấu hình</Button>
       </form></Card>}

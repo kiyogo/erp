@@ -25,7 +25,7 @@ import { buyerTaxCodeProblem, invoiceContentIssues, isPersonalIdNumber, isValidT
 import { ADJUSTMENT_SUBTYPES, adjustmentAmountProblem, adjustmentOriginalProblem, adjustmentSide, isAdjustmentSubtype, normalizeTradeTerms, partnerTaxCodeProblem, tradeWarnings, vatConsistencyProblem } from './tradeRules.mjs';
 import { accountBalance, applyAccountMap, documentLedgerLines, documentPostingProblem, inventoryCountLedgerLines, inventoryCountPostingProblem, inventoryIssueLedgerLines, inventoryIssuePostingProblem, provisionLedgerLines, provisionPostingProblem } from './ledgerPostingRules.mjs';
 import { provisionLine, provisionTotals } from './inventoryProvisionRules.mjs';
-import { calculateCosting } from './costingRules.mjs';
+import { calculateCosting, costingJournal } from './costingRules.mjs';
 import { normalizeBreach } from './incidentRules.mjs';
 import { normalizeLicenseLegal } from './licenseRules.mjs';
 import { normalizeCertificateLegal } from './digitalSignatureRules.mjs';
@@ -10844,8 +10844,9 @@ async function handleRequest(request, response) {
   if (resource === '/finance/costing/runs' && request.method === 'POST') {
     const actor = await requireAdmin(request);
     const payload = await readJson(request, 256 * 1024);
+    const activeRegime = (await getCompanyProfile().catch(() => null))?.accountingRegime || 'TT200';
     let result;
-    try { result = calculateCosting(payload); } catch (error) { throw new HttpError(422, error.message); }
+    try { result = calculateCosting(payload, activeRegime); } catch (error) { throw new HttpError(422, error.message); }
     if (payload.preview === true) {
       sendJson(response, 200, { result });
       return;
@@ -10866,6 +10867,206 @@ async function handleRequest(request, response) {
       await recordAuditEvent(actor.id, 'costing_run', 'finance_costing_runs', code, { method: result.method, totalCost: result.totalCost });
     });
     sendJson(response, 201, { record });
+    return;
+  }
+
+  // Tổng hợp số dư phát sinh TK 621/622/627/154 từ Sổ Cái thật để kéo vào Tính giá thành.
+  if (resource === '/finance/costing/gl-summary' && request.method === 'GET') {
+    await requireAdmin(request);
+    const from = url.searchParams.get('from') ? requiredIsoDate(url.searchParams.get('from'), 'Từ ngày') : '1900-01-01';
+    const to = url.searchParams.get('to') ? requiredIsoDate(url.searchParams.get('to'), 'Đến ngày') : '2999-12-31';
+    const glRows = await db.prepare("SELECT payload_json FROM collection_records WHERE scope = 'finance_general_ledger'").all();
+    let materialCost = 0;
+    let laborCost = 0;
+    let overheadCost = 0;
+    let wipMovement = 0;
+    let entryCount = 0;
+    for (const row of glRows) {
+      const entry = parseJsonObject(row.payload_json);
+      if (entry.status !== 'Đã ghi sổ cái' || entry.reversed) continue;
+      if (!entry.entryDate || entry.entryDate < from || entry.entryDate > to) continue;
+      let matched = false;
+      for (const line of Array.isArray(entry.lines) ? entry.lines : []) {
+        const acct = String(line.account || '').replace(/^TK\s+/i, '').trim();
+        const net = (Number(line.debit) || 0) - (Number(line.credit) || 0);
+        if (acct.startsWith('621')) { materialCost += net; matched = true; }
+        else if (acct.startsWith('622')) { laborCost += net; matched = true; }
+        else if (acct.startsWith('627')) { overheadCost += net; matched = true; }
+        else if (acct.startsWith('154')) { wipMovement += net; matched = true; }
+      }
+      if (matched) entryCount += 1;
+    }
+    sendJson(response, 200, {
+      materialCost: Math.max(0, Math.round(materialCost)),
+      laborCost: Math.max(0, Math.round(laborCost)),
+      overheadCost: Math.max(0, Math.round(overheadCost)),
+      wipMovement: Math.round(wipMovement),
+      entryCount,
+    });
+    return;
+  }
+
+  // Ghi Sổ Cái kết chuyển giá thành (Nợ 155/632, Có 154) từ kỳ tính giá thành đã lưu.
+  const costingLedgerMatch = /^\/finance\/costing\/([^/]+)\/ledger-entry$/.exec(resource);
+  if (request.method === 'POST' && costingLedgerMatch) {
+    const actor = await requireAdmin(request);
+    const profile = await requireAccountingProfile();
+    const key = requiredText(decodeURIComponent(costingLedgerMatch[1]), 'Mã kỳ giá thành', 160);
+    const payload = await readJson(request, 16 * 1024);
+    let resultRecord;
+    let updatedRun;
+    await db.transaction(async () => {
+      if (db.pool) await db.query("SELECT pg_advisory_xact_lock(hashtext('finance_general_ledger'))");
+      const row = await db.prepare("SELECT * FROM collection_records WHERE scope = 'finance_costing_runs' AND record_key = ? LIMIT 1").get(key);
+      if (!row) throw new HttpError(404, 'Không tìm thấy kỳ tính giá thành.');
+      const run = parseJsonObject(row.payload_json);
+      if (!Array.isArray(run.journal) || !run.journal.length) throw new HttpError(422, 'Kỳ tính giá thành chưa có bút toán kết chuyển hợp lệ.');
+      const entryDate = payload.entryDate ? requiredIsoDate(payload.entryDate, 'Ngày hạch toán') : (run.periodEnd || todayInVietnam());
+      const hasLegacy62x = run.journal.some((l) => /^(621|622|627)/.test(String(l.account || '').replace(/^TK\s+/i, '').trim()));
+      const sourceJournal = (profile.accountingRegime === 'TT133' && hasLegacy62x) || profile.accountingRegime === 'TT132'
+        ? costingJournal(run, profile.accountingRegime)
+        : run.journal;
+      const lines = await resolveLedgerLeafAccounts(profile, sourceJournal.map((l) => ({
+        account: String(l.account || '').replace(/^TK\s+/i, '').trim(),
+        debit: Math.max(0, Math.round(Number(l.debit) || 0)),
+        credit: Math.max(0, Math.round(Number(l.credit) || 0)),
+      })));
+      resultRecord = await insertSourceLedgerEntry(actor, profile, {
+        sourceModule: 'costing',
+        sourceReference: `costing:${key}`,
+        voucherCode: `KCGT-${key}`,
+        entryDate,
+        description: `Kết chuyển giá thành ${run.productName || key} (${run.periodStart || ''} đến ${run.periodEnd || ''})`,
+      }, lines);
+      const ts = now();
+      updatedRun = { ...run, ledgerPosted: true, ledgerEntryKey: resultRecord.key, postedAt: ts, postedBy: actor.name };
+      await db.prepare('UPDATE collection_records SET payload_json = ?, updated_at = ? WHERE id = ?').run(JSON.stringify(updatedRun), ts, row.id);
+      await recordAuditEvent(actor.id, 'post_costing_entry', 'finance_costing_runs', key, { ledgerEntryKey: resultRecord.key, amount: resultRecord.amount });
+    });
+    sendJson(response, 201, { record: resultRecord, run: updatedRun });
+    return;
+  }
+
+  // Phân bổ chi phí trả trước TK 242 một kỳ vào Sổ Cái (Nợ chi phí 642/641/627, Có 242).
+  const prepaidAmortizeMatch = /^\/finance\/prepaid-expenses\/([^/]+)\/amortize$/.exec(resource);
+  if (request.method === 'POST' && prepaidAmortizeMatch) {
+    const actor = await requireAdmin(request);
+    const profile = await requireAccountingProfile();
+    const key = requiredText(decodeURIComponent(prepaidAmortizeMatch[1]), 'Khoản chi phí trả trước', 160);
+    const payload = await readJson(request, 16 * 1024);
+    const period = requiredText(payload.period || todayInVietnam().slice(0, 7), 'Kỳ phân bổ (YYYY-MM)', 20);
+    if (!/^\d{4}-\d{2}$/.test(period)) throw new HttpError(422, 'Kỳ phân bổ phải đúng định dạng YYYY-MM.');
+    const targetAccount = requiredText(String(payload.targetAccount || (profile.accountingRegime === 'TT133' ? '6422' : '6427')).replace(/^TK\s+/i, '').trim(), 'Tài khoản chi phí nhận phân bổ', 20);
+    const entryDate = payload.entryDate ? requiredIsoDate(payload.entryDate, 'Ngày hạch toán') : `${period}-28`;
+    let glRecord;
+    let updatedPrepaid;
+    await db.transaction(async () => {
+      if (db.pool) await db.query("SELECT pg_advisory_xact_lock(hashtext('finance_prepaid'))");
+      const row = await db.prepare("SELECT * FROM collection_records WHERE scope = 'finance_prepaid' AND record_key = ? LIMIT 1").get(key);
+      if (!row) throw new HttpError(404, 'Không tìm thấy khoản chi phí trả trước.');
+      const item = parseJsonObject(row.payload_json);
+      const remaining = Math.max(0, Math.round(Number(item.remainingAmount ?? ((Number(item.totalAmount) || 0) - (Number(item.allocatedAmount) || 0)))));
+      if (item.status === 'Đã phân bổ hết' || remaining <= 0) throw new HttpError(409, 'Khoản chi phí này đã phân bổ hết giá trị còn lại.');
+      const amortizedPeriods = Array.isArray(item.amortizedPeriods) ? item.amortizedPeriods : [];
+      if (amortizedPeriods.includes(period)) throw new HttpError(409, `Kỳ ${period} đã được phân bổ trước đó.`);
+      const amortizeAmount = Math.min(remaining, Math.max(1, Math.round(Number(item.monthlyAmount || remaining))));
+      const lines = await resolveLedgerLeafAccounts(profile, [
+        { account: targetAccount, debit: amortizeAmount, credit: 0 },
+        { account: String(item.accountCode || '242').replace(/^TK\s+/i, '').trim(), debit: 0, credit: amortizeAmount },
+      ]);
+      glRecord = await insertSourceLedgerEntry(actor, profile, {
+        sourceModule: 'prepaid_expense',
+        sourceReference: `prepaid:${key}:${period}`,
+        voucherCode: `PB242-${item.code || key.slice(0, 6)}-${period.replace('-', '')}`,
+        entryDate,
+        description: `Phân bổ chi phí trả trước ${item.name} kỳ ${period}`,
+      }, lines);
+      const nextAllocated = Math.round(Number(item.allocatedAmount || 0) + amortizeAmount);
+      const nextRemaining = Math.max(0, Math.round(Number(item.totalAmount || 0) - nextAllocated));
+      const ts = now();
+      updatedPrepaid = {
+        ...item,
+        allocatedAmount: nextAllocated,
+        remainingAmount: nextRemaining,
+        amortizedPeriods: [...amortizedPeriods, period],
+        lastAmortizedPeriod: period,
+        status: nextRemaining <= 0 ? 'Đã phân bổ hết' : 'Đang phân bổ',
+      };
+      await db.prepare('UPDATE collection_records SET payload_json = ?, updated_at = ? WHERE id = ?').run(JSON.stringify(updatedPrepaid), ts, row.id);
+      await recordAuditEvent(actor.id, 'amortize_prepaid_expense', 'finance_prepaid', key, { period, amount: amortizeAmount, targetAccount });
+    });
+    sendJson(response, 201, { record: glRecord, item: updatedPrepaid });
+    return;
+  }
+
+  // Ghi Sổ Cái nghiệp vụ Vốn góp cổ đông (TK 4111) hoặc Chia/Chi cổ tức (TK 421/3388).
+  const equityLedgerMatch = /^\/finance\/equity\/([^/]+)\/ledger-entry$/.exec(resource);
+  if (request.method === 'POST' && equityLedgerMatch) {
+    const actor = await requireAdmin(request);
+    const profile = await requireAccountingProfile();
+    const key = requiredText(decodeURIComponent(equityLedgerMatch[1]), 'Hồ sơ cổ đông', 160);
+    const payload = await readJson(request, 16 * 1024);
+    const eventType = oneOf(payload.eventType || 'contribution', 'Loại nghiệp vụ vốn', ['contribution', 'dividend_declare', 'dividend_pay']);
+    const cashAccount = requiredText(String(payload.cashAccount || '1121').replace(/^TK\s+/i, '').trim(), 'Tài khoản tiền', 20);
+    let glRecord;
+    let updatedEquity;
+    await db.transaction(async () => {
+      if (db.pool) await db.query("SELECT pg_advisory_xact_lock(hashtext('finance_equity'))");
+      const row = await db.prepare("SELECT * FROM collection_records WHERE scope = 'finance_equity' AND record_key = ? LIMIT 1").get(key);
+      if (!row) throw new HttpError(404, 'Không tìm thấy hồ sơ cổ đông.');
+      const item = parseJsonObject(row.payload_json);
+      const entryDate = payload.entryDate ? requiredIsoDate(payload.entryDate, 'Ngày hạch toán') : (item.joinDate || todayInVietnam());
+      const amount = Math.round(Number(payload.amount ?? item.paidValue ?? item.capitalValue ?? 0));
+      if (!Number.isFinite(amount) || amount <= 0) throw new HttpError(422, 'Số tiền hạch toán vốn góp phải lớn hơn 0.');
+      let rawLines;
+      let description;
+      let sourceReference;
+      let voucherCode;
+      if (eventType === 'contribution') {
+        const capAcct = String(payload.capitalAccount || (profile.accountingRegime === 'TT99' ? '41111' : '4111')).replace(/^TK\s+/i, '').trim();
+        rawLines = [
+          { account: cashAccount, debit: amount, credit: 0 },
+          { account: capAcct, debit: 0, credit: amount },
+        ];
+        description = `Ghi nhận vốn góp cổ đông ${item.fullName} (${item.shareholderCode})`;
+        sourceReference = `equity:${key}:contribution`;
+        voucherCode = `VG-${item.shareholderCode || key.slice(0, 6)}`;
+      } else if (eventType === 'dividend_declare') {
+        rawLines = [
+          { account: '421', debit: amount, credit: 0 },
+          { account: '3388', debit: 0, credit: amount },
+        ];
+        description = `Chia cổ tức cho cổ đông ${item.fullName} (${item.shareholderCode})`;
+        sourceReference = `equity:${key}:dividend_declare:${entryDate}:${amount}`;
+        voucherCode = `CT-CHIA-${item.shareholderCode || key.slice(0, 5)}-${entryDate.replace(/-/g, '').slice(2)}`;
+      } else {
+        rawLines = [
+          { account: '3388', debit: amount, credit: 0 },
+          { account: cashAccount, debit: 0, credit: amount },
+        ];
+        description = `Chi trả cổ tức cho cổ đông ${item.fullName} (${item.shareholderCode})`;
+        sourceReference = `equity:${key}:dividend_pay:${entryDate}:${amount}`;
+        voucherCode = `CT-CHI-${item.shareholderCode || key.slice(0, 5)}-${entryDate.replace(/-/g, '').slice(2)}`;
+      }
+      const lines = await resolveLedgerLeafAccounts(profile, rawLines);
+      glRecord = await insertSourceLedgerEntry(actor, profile, {
+        sourceModule: 'equity',
+        sourceReference,
+        voucherCode,
+        entryDate,
+        description,
+      }, lines);
+      const ts = now();
+      const events = Array.isArray(item.ledgerEvents) ? item.ledgerEvents : [];
+      updatedEquity = {
+        ...item,
+        ...(eventType === 'contribution' ? { ledgerPosted: true, ledgerEntryKey: glRecord.key } : {}),
+        ledgerEvents: [...events, { eventType, amount, entryDate, voucherCode: glRecord.voucherCode, ledgerEntryKey: glRecord.key }],
+      };
+      await db.prepare('UPDATE collection_records SET payload_json = ?, updated_at = ? WHERE id = ?').run(JSON.stringify(updatedEquity), ts, row.id);
+      await recordAuditEvent(actor.id, 'post_equity_event', 'finance_equity', key, { eventType, amount, ledgerEntryKey: glRecord.key });
+    });
+    sendJson(response, 201, { record: glRecord, shareholder: updatedEquity });
     return;
   }
 

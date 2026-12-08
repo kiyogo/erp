@@ -810,6 +810,32 @@ export const costingRunApi = {
   list: () => api.get<{ data: CostingRun[] }>('/finance/costing/runs'),
   preview: (data: Record<string, unknown>) => api.post<{ result: CostingRunResult }>('/finance/costing/runs', { ...data, preview: true }),
   create: (data: Record<string, unknown>) => api.post<{ record: CostingRun }>('/finance/costing/runs', data),
+  glSummary: (from?: string, to?: string) =>
+    api.get<{ materialCost: number; laborCost: number; overheadCost: number; wipMovement: number; entryCount: number }>(
+      '/finance/costing/gl-summary',
+      { params: { ...(from ? { from } : {}), ...(to ? { to } : {}) } },
+    ),
+  postLedger: (key: string, entryDate?: string) =>
+    api.post<{ record: { key: string; voucherCode: string }; run: CostingRun & { ledgerPosted?: boolean } }>(
+      `/finance/costing/${encodeURIComponent(key)}/ledger-entry`,
+      entryDate ? { entryDate } : {},
+    ),
+};
+
+export const prepaidExpenseApi = {
+  amortize: (key: string, payload: { period: string; targetAccount?: string; entryDate?: string }) =>
+    api.post<{ record: { key: string; voucherCode: string }; item: Record<string, any> }>(
+      `/finance/prepaid-expenses/${encodeURIComponent(key)}/amortize`,
+      payload,
+    ),
+};
+
+export const equityLedgerApi = {
+  postEvent: (key: string, payload: { eventType: 'contribution' | 'dividend_declare' | 'dividend_pay'; cashAccount?: string; amount?: number; entryDate?: string }) =>
+    api.post<{ record: { key: string; voucherCode: string }; shareholder: Record<string, any> }>(
+      `/finance/equity/${encodeURIComponent(key)}/ledger-entry`,
+      payload,
+    ),
 };
 
 export type FinanceBankAccount = {

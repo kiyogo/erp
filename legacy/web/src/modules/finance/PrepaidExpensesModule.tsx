@@ -17,6 +17,8 @@ import {
 import { KTable } from '../../components/KTable';
 import { Modal, Form, Input, Select, Button, message, Tag, Drawer, Card, Tooltip, Progress } from '../../custom-ui';
 import { exportRecordToPdf, exportRowsToXlsx } from '../../utils/fileExporter';
+import { prepaidExpenseApi } from '../../api/endpoints';
+import { CoaAccountSelect, DepartmentSelect } from './FinanceMasterSelects';
 
 export interface EnterprisePrepaidExpense {
   key: string;
@@ -57,6 +59,9 @@ export const PrepaidExpensesModule: React.FC = () => {
 
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [selectedExpense, setSelectedExpense] = useState<EnterprisePrepaidExpense | null>(null);
+  const [amortizeTarget, setAmortizeTarget] = useState<EnterprisePrepaidExpense | null>(null);
+  const [amortizing, setAmortizing] = useState(false);
+  const [amortizeForm] = Form.useForm();
 
   const totalPrepaid = data.reduce((sum, item) => sum + item.totalAmount, 0);
   const totalAllocated = data.reduce((sum, item) => sum + item.allocatedAmount, 0);
@@ -182,18 +187,32 @@ export const PrepaidExpensesModule: React.FC = () => {
     {
       title: 'Thao tác',
       key: 'actions',
-      width: 110,
+      width: 210,
       render: (_: any, record: EnterprisePrepaidExpense) => (
-        <Button
-          size="small"
-          icon={<EyeOutlined />}
-          onClick={() => {
-            setSelectedExpense(record);
-            setDrawerOpen(true);
-          }}
-        >
-          Phân kỳ
-        </Button>
+        <div style={{ display: 'flex', gap: 6 }}>
+          <Button
+            icon={<EyeOutlined />}
+            onClick={() => {
+              setSelectedExpense(record);
+              setDrawerOpen(true);
+            }}
+          >
+            Phân kỳ
+          </Button>
+          {record.status === 'Đang phân bổ' && record.remainingAmount > 0 && (
+            <Button
+              type="primary"
+              style={{ backgroundColor: '#009688', borderColor: '#009688' }}
+              onClick={() => {
+                setAmortizeTarget(record);
+                const nowPeriod = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh', year: 'numeric', month: '2-digit' }).format(new Date());
+                amortizeForm.setFieldsValue({ period: nowPeriod, targetAccount: '' });
+              }}
+            >
+              Phân bổ kỳ
+            </Button>
+          )}
+        </div>
       ),
     },
   ];
@@ -203,32 +222,32 @@ export const PrepaidExpensesModule: React.FC = () => {
       {/* 4 KPI Metric Cards Top Header */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 14, marginBottom: 16 }}>
         <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Tổng chi phí trả trước ban đầu</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#1E40AF', marginTop: 4 }}>
+          <div style={{ fontSize: 12.5, color: '#64748B' }}>Tổng chi phí trả trước ban đầu</div>
+          <div style={{ fontSize: 24, color: '#1E40AF', marginTop: 4 }}>
             {totalPrepaid.toLocaleString('vi-VN')} ₫
           </div>
-          <div style={{ fontSize: 11.5, color: '#1E40AF', marginTop: 2 }}>{data.length} Hợp đồng thuê mặt bằng &amp; Bản quyền</div>
+          <div style={{ fontSize: 11.5, color: '#1E40AF', marginTop: 2 }}>{data.length} Hợp đồng thuê mặt bằng và Bản quyền</div>
         </div>
 
         <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Đã kết chuyển phân bổ lũy kế</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#DC2626', marginTop: 4 }}>
+          <div style={{ fontSize: 12.5, color: '#64748B' }}>Đã kết chuyển phân bổ lũy kế</div>
+          <div style={{ fontSize: 24, color: '#DC2626', marginTop: 4 }}>
             {totalAllocated.toLocaleString('vi-VN')} ₫
           </div>
-          <div style={{ fontSize: 11.5, color: '#DC2626', marginTop: 2 }}>Đã tính {Math.round((totalAllocated / totalPrepaid) * 100)}% vào chi phí hoạt động</div>
+          <div style={{ fontSize: 11.5, color: '#DC2626', marginTop: 2 }}>Đã tính {totalPrepaid ? Math.round((totalAllocated / totalPrepaid) * 100) : 0}% vào chi phí hoạt động</div>
         </div>
 
         <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Giá trị còn lại chờ phân bổ (TK 242)</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#16A34A', marginTop: 4 }}>
+          <div style={{ fontSize: 12.5, color: '#64748B' }}>Giá trị còn lại chờ phân bổ (TK 242)</div>
+          <div style={{ fontSize: 24, color: '#16A34A', marginTop: 4 }}>
             {totalRemaining.toLocaleString('vi-VN')} ₫
           </div>
-          <div style={{ fontSize: 11.5, color: '#16A34A', marginTop: 2 }}>Số dư tài sản ngắn hạn &amp; dài hạn trên BCTC</div>
+          <div style={{ fontSize: 11.5, color: '#16A34A', marginTop: 2 }}>Số dư tài sản ngắn hạn và dài hạn trên BCTC</div>
         </div>
 
         <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Chi phí kết chuyển hàng tháng</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#009688', marginTop: 4 }}>
+          <div style={{ fontSize: 12.5, color: '#64748B' }}>Chi phí kết chuyển hàng tháng</div>
+          <div style={{ fontSize: 24, color: '#009688', marginTop: 4 }}>
             {totalMonthlyAllocation.toLocaleString('vi-VN')} ₫
           </div>
           <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>Nợ TK 642 / Có TK 242 mỗi kỳ</div>
@@ -334,7 +353,7 @@ export const PrepaidExpensesModule: React.FC = () => {
 
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
             <Form.Item name="department" label="Bộ phận thụ hưởng chi phí" rules={[{ required: true }]}>
-              <Input placeholder="Ví dụ: Toàn công ty hoặc Phòng Ban Kỹ Thuật" />
+              <DepartmentSelect placeholder="Chọn hoặc thêm phòng ban thụ hưởng" />
             </Form.Item>
             <Form.Item name="startDate" label="Ngày bắt đầu phân bổ" rules={[{ required: true }]}>
               <Input type="date" />
@@ -347,6 +366,42 @@ export const PrepaidExpensesModule: React.FC = () => {
               Lưu chi phí trả trước
             </Button>
           </div>
+        </Form>
+      </Modal>
+
+      <Modal
+        title={`Phân bổ kỳ chi phí trả trước ${amortizeTarget?.code || ''}`}
+        open={Boolean(amortizeTarget)}
+        onCancel={() => !amortizing && setAmortizeTarget(null)}
+        onOk={async () => {
+          if (!amortizeTarget || amortizing) return;
+          try {
+            const vals = await amortizeForm.validateFields();
+            setAmortizing(true);
+            await prepaidExpenseApi.amortize(amortizeTarget.key, {
+              period: String(vals.period).trim(),
+              ...(vals.targetAccount ? { targetAccount: vals.targetAccount } : {}),
+            });
+            await dataService.refreshGenericData('finance_prepaid');
+            message.success(`Đã phân bổ kỳ ${vals.period} và ghi Sổ Cái (Có TK ${amortizeTarget.accountCode || '242'}).`);
+            setAmortizeTarget(null);
+          } catch (err: any) {
+            if (err?.errorFields) return;
+            message.error(err?.response?.data?.message || 'Không thể phân bổ chi phí trả trước vào Sổ Cái.');
+          } finally {
+            setAmortizing(false);
+          }
+        }}
+        okText="Phân bổ và ghi Sổ Cái"
+        confirmLoading={amortizing}
+      >
+        <Form form={amortizeForm} layout="vertical">
+          <Form.Item name="period" label="Kỳ phân bổ (YYYY-MM)" rules={[{ required: true, pattern: /^\d{4}-\d{2}$/, message: 'Nhập kỳ dạng YYYY-MM' }]}>
+            <Input placeholder="2026-12" />
+          </Form.Item>
+          <Form.Item name="targetAccount" label="Tài khoản chi phí nhận phân bổ (để trống mặc định theo chế độ KT)">
+            <CoaAccountSelect />
+          </Form.Item>
         </Form>
       </Modal>
 

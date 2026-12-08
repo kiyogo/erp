@@ -17,7 +17,7 @@ import { KTable } from '../../components/KTable';
 import { Modal, Form, Input, Select, Button, message, Card, Tag, Progress } from '../../custom-ui';
 
 import { useEffect } from 'react';
-import { collectionsApi } from '../../api/endpoints';
+import { collectionsApi, financeCashApi } from '../../api/endpoints';
 import { dataService } from '../../services/dataService';
 import { DepartmentSelect } from './FinanceMasterSelects';
 import { downloadFile, generateValidXlsxBlob } from '../../utils/fileExporter';
@@ -49,12 +49,47 @@ export const BudgetModule: React.FC = () => {
 
   const loadData = async () => {
     try {
-      const [res, orgUnits] = await Promise.all([
+      const [res, orgUnits, cashRes, glRes] = await Promise.all([
         collectionsApi.get<BudgetRecord>('finance_budgets', { limit: 500 }),
         dataService.fetchOrgUnitsList(),
+        financeCashApi.getAll().catch(() => ({ data: { data: [] } })),
+        collectionsApi.get<any>('finance_general_ledger', { limit: 500 }).catch(() => ({ data: { data: [] } })),
       ]);
+      const cashList = Array.isArray(cashRes.data?.data) ? cashRes.data.data : [];
+      const glList = Array.isArray(glRes.data?.data) ? glRes.data.data : [];
       const list = res.data?.data || [];
-      setData(list.map((item: any) => ({ ...item, key: item.key || item.id })));
+      setData(list.map((item: any) => {
+        const deptNorm = String(item.department || '').trim().toLowerCase();
+        const yearMatch = String(item.fiscalYear || '').match(/\d{4}/)?.[0] || '';
+        const cashSpent = cashList
+          .filter((tx: any) => tx.type === 'Chi' && tx.status === 'Đã hoàn thành'
+            && String(tx.department || '').trim().toLowerCase() === deptNorm
+            && (!yearMatch || String(tx.date || '').startsWith(yearMatch)))
+          .reduce((sum: number, tx: any) => sum + Math.max(0, Math.round(Number(tx.amount) || 0)), 0);
+        const glSpent = glList
+          .filter((entry: any) => entry.status === 'Đã ghi sổ cái' && !entry.reversed
+            && String(entry.department || '').trim().toLowerCase() === deptNorm
+            && (!yearMatch || String(entry.entryDate || '').startsWith(yearMatch)))
+          .reduce((sum: number, entry: any) => {
+            const lines = Array.isArray(entry.lines) ? entry.lines : [];
+            const lineExp = lines
+              .filter((l: any) => /^(6|242|211)/.test(String(l.account || '').replace(/^TK\s*/i, '')))
+              .reduce((s: number, l: any) => s + Math.max(0, Math.round(Number(l.debit) || 0)), 0);
+            return sum + lineExp;
+          }, 0);
+        const liveSpent = Math.max(0, Math.round(Number(item.actualSpent || 0)) + cashSpent + glSpent);
+        const alloc = Math.max(1, Number(item.allocatedBudget) || 1);
+        const rem = (Number(item.allocatedBudget) || 0) - liveSpent;
+        const rate = Math.round((liveSpent / alloc) * 1000) / 10;
+        return {
+          ...item,
+          key: item.key || item.id,
+          actualSpent: liveSpent,
+          remainingBudget: rem,
+          utilizationRate: rate,
+          status: rate > 100 ? 'Vượt ngân sách' : rate > 80 ? 'Cảnh báo hạn mức' : 'Trong hạn mức',
+        };
+      }));
       setDeptOptions(orgUnits.map((u) => ({ label: u, value: u })));
     } catch {
       message.error('Không thể tải ngân sách. Vui lòng thử lại.');

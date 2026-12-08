@@ -73,7 +73,7 @@ export function normalizeCostingInput(input) {
   return normalized;
 }
 
-export function calculateCosting(input) {
+export function calculateCosting(input, accountingRegime = 'TT200') {
   const n = normalizeCostingInput(input);
   const completedUnits = n.method === 'simple' ? n.completedQuantity : n.products.reduce((sum, product) => sum + product.quantity * product.coefficient, 0);
   const wipEquivalent = n.wipQuantity * (n.wipCompletionRate / 100);
@@ -105,14 +105,31 @@ export function calculateCosting(input) {
       return { ...product, totalCost: cost, unitCost: Math.round(cost / product.quantity) };
     });
   }
-  result.journal = costingJournal(result);
+  result.journal = costingJournal(result, accountingRegime);
   return result;
 }
 
-// Bút toán kết chuyển gợi ý của kỳ: chi phí phát sinh vào 154, phần không tính giá thành vào 632, thành phẩm nhập kho từ 154 sang 155.
-function costingJournal(r) {
+// Bút toán kết chuyển gợi ý của kỳ theo chế độ kế toán (TT99/TT200 dùng 621/622/627->154->155; TT133 trực tiếp trên 154->155; TT132 dùng 1524->1526).
+export function costingJournal(r, accountingRegime = 'TT200') {
   const lines = [];
   const add = (account, debit, credit, note) => { if (debit > 0 || credit > 0) lines.push({ account, debit, credit, note }); };
+  const lossTotal = Math.round(Number(r.abnormalMaterialLoss || 0) + Number(r.fixedUnallocated || 0));
+  const totalCost = Math.round(Number(r.totalCost || 0));
+  if (accountingRegime === 'TT133') {
+    add('632', r.abnormalMaterialLoss, 0, 'Nguyên vật liệu hao hụt vượt mức tính vào giá vốn');
+    add('632', r.fixedUnallocated, 0, 'Chi phí sản xuất chung cố định không phân bổ (sản lượng thấp hơn công suất bình thường)');
+    add('154', 0, lossTotal, 'Kết chuyển phần chi phí không tính giá thành từ TK 154 sang 632');
+    add('155', totalCost, 0, 'Nhập kho thành phẩm hoàn thành trong kỳ');
+    add('154', 0, totalCost, 'Giá thành thành phẩm hoàn thành');
+    return lines;
+  }
+  if (accountingRegime === 'TT132') {
+    add('91121', lossTotal, 0, 'Chi phí hao hụt vượt mức / cố định không phân bổ tính vào giá vốn');
+    add('1524', 0, lossTotal, 'Kết chuyển phần chi phí không tính giá thành từ TK 1524');
+    add('1526', totalCost, 0, 'Nhập kho thành phẩm hoàn thành trong kỳ (TT132)');
+    add('1524', 0, totalCost, 'Giá thành thành phẩm hoàn thành');
+    return lines;
+  }
   const toWip = r.materialCost - r.abnormalMaterialLoss + r.laborCost + r.variableOverhead + r.fixedAllocated;
   add('154', toWip, 0, 'Kết chuyển chi phí sản xuất phát sinh trong kỳ vào chi phí dở dang');
   add('632', r.abnormalMaterialLoss, 0, 'Nguyên vật liệu hao hụt vượt mức tính vào giá vốn');
@@ -120,7 +137,7 @@ function costingJournal(r) {
   add('621', 0, r.materialCost, 'Kết chuyển chi phí nguyên vật liệu trực tiếp');
   add('622', 0, r.laborCost, 'Kết chuyển chi phí nhân công trực tiếp');
   add('627', 0, r.variableOverhead + r.fixedOverhead, 'Kết chuyển chi phí sản xuất chung');
-  add('155', r.totalCost, 0, 'Nhập kho thành phẩm hoàn thành trong kỳ');
-  add('154', 0, r.totalCost, 'Giá thành thành phẩm hoàn thành');
+  add('155', totalCost, 0, 'Nhập kho thành phẩm hoàn thành trong kỳ');
+  add('154', 0, totalCost, 'Giá thành thành phẩm hoàn thành');
   return lines;
 }

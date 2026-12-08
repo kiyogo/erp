@@ -1,7 +1,7 @@
 import { dataService } from '../../services/dataService';
 import React, { useEffect, useRef, useState } from 'react';
 import {
-  useLocation } from 'react-router-dom';
+  useLocation, useNavigate } from 'react-router-dom';
 import {
   PlusOutlined,
   SearchOutlined,
@@ -24,7 +24,7 @@ import { Modal, Form, Input, Select, Button, message, Card, Tag, Alert, DatePick
 import { CrmContact, FinancePaymentAccount, FinancePaymentRequest, TaxEstimate, crmContactsApi, filesApi, financePaymentAccountsApi, financePaymentsApi, financeTaxEstimateApi } from '../../api/endpoints';
 import { hasOpenTaxPayment, isValidTaxPaymentAmount, validateTaxFiling } from './taxWorkflowRules';
 import { useAuth } from '../../context/AuthContext';
-import { downloadFile } from '../../utils/fileExporter';
+import { downloadFile, exportRowsToXlsx } from '../../utils/fileExporter';
 import { TaxEcosystemDeclarationPanel, TaxPolicyEditorPanel } from './TaxDynamicPanels';
 
 interface TaxFiling {
@@ -94,6 +94,7 @@ const INITIAL_TAX_DATA: TaxFiling[] = [];
 export const TaxModule: React.FC = () => {
   const { user } = useAuth();
   const location = useLocation();
+  const navigate = useNavigate();
   const currentPath = location.pathname.replace(/^\/admin/, '');
 
   const isTypes = currentPath === '/finance/tax/types';
@@ -539,7 +540,27 @@ export const TaxModule: React.FC = () => {
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
             <h3 style={{ margin: 0, fontSize: 16 }}>Kỳ kê khai theo hồ sơ nội bộ</h3>
-            <Button icon={<DownloadOutlined />} disabled title="Chưa có dữ liệu kỳ kê khai đã xác nhận">
+            <Button
+              icon={<DownloadOutlined />}
+              onClick={() => {
+                exportRowsToXlsx(
+                  'Ky_ke_khai_thue',
+                  [
+                    { title: 'Kỳ kê khai', dataIndex: 'period' },
+                    { title: 'Sắc thuế', dataIndex: 'taxType' },
+                    { title: 'Hạn chót', dataIndex: 'deadline' },
+                    { title: 'Trạng thái', dataIndex: 'status' },
+                  ],
+                  data.map((item) => ({
+                    period: item.period,
+                    taxType: item.taxType,
+                    deadline: item.deadline || '',
+                    status: item.status,
+                  })),
+                );
+                message.success('Đã xuất danh sách kỳ kê khai.');
+              }}
+            >
               Xuất Danh Sách Kỳ Kê Khai
             </Button>
           </div>
@@ -552,7 +573,7 @@ export const TaxModule: React.FC = () => {
                 { title: 'Thời gian kỳ', dataIndex: 'period', key: 'time' },
                 { title: 'Hạn chót đã khai báo', dataIndex: 'deadline', key: 'deadline', render: (d: string) => <span style={{ color: '#DC2626' }}>{d || 'Chưa khai báo'}</span> },
                 { title: 'Trạng thái', dataIndex: 'status', key: 'status', render: (s: string) => <Tag color={s.includes('hoàn tất') ? 'success' : s.includes('Sắp') ? 'warning' : 'processing'}>{s}</Tag> },
-                { title: 'Thao tác', key: 'act', render: () => <Button disabled>Chưa có tờ khai điện tử</Button> },
+                { title: 'Thao tác', key: 'act', render: () => <Button onClick={() => navigate('/admin/finance/tax/declaration')}>Mở kê khai HTKK</Button> },
               ]}
             />
           </div>
@@ -564,8 +585,37 @@ export const TaxModule: React.FC = () => {
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
             <h3 style={{ margin: 0, fontSize: 16 }}>Hạn chót đã khai báo</h3>
-            <Button icon={<CalendarOutlined />} disabled title="Chưa tích hợp lịch ngoài">
-              Đồng bộ Lịch
+            <Button
+              icon={<CalendarOutlined />}
+              disabled={!deadlineRows.length}
+              onClick={() => {
+                const lines = [
+                  'BEGIN:VCALENDAR',
+                  'VERSION:2.0',
+                  'PRODID:-//KIYOVN ERP//Tax Calendar//VI',
+                  ...deadlineRows.flatMap((item) => {
+                    const ymd = String(item.deadline || '').replace(/-/g, '');
+                    return [
+                      'BEGIN:VEVENT',
+                      `UID:tax-${item.key}@kiyovn.erp`,
+                      `DTSTART;VALUE=DATE:${ymd}`,
+                      `SUMMARY:Hạn nộp thuế ${item.taxType} kỳ ${item.period}`,
+                      'END:VEVENT',
+                    ];
+                  }),
+                  'END:VCALENDAR',
+                ].join('\r\n');
+                const blob = new Blob([lines], { type: 'text/calendar;charset=utf-8' });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = 'lich_han_nop_thue.ics';
+                a.click();
+                URL.revokeObjectURL(url);
+                message.success('Đã xuất tệp lịch hạn nộp thuế (.ics).');
+              }}
+            >
+              Xuất lịch hạn nộp (.ics)
             </Button>
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 14 }}>

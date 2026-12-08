@@ -14,6 +14,7 @@ import {
 import { KTable } from '../../components/KTable';
 import { Modal, Form, Input, Select, Button, message, Tag, Drawer, Progress, Checkbox } from '../../custom-ui';
 import { HOLDER_KIND_OPTIONS, SHARE_CLASS_OPTIONS } from './loanEquityOptions';
+import { equityLedgerApi } from '../../api/endpoints';
 import { exportRecordToPdf, exportRowsToXlsx } from '../../utils/fileExporter';
 
 export interface EnterpriseShareholder {
@@ -49,6 +50,9 @@ export const EquityModule: React.FC = () => {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [selectedKey, setSelectedKey] = useState('');
   const [form] = Form.useForm();
+  const [ledgerTarget, setLedgerTarget] = useState<(ShareholderRow & { ledgerPosted?: boolean }) | null>(null);
+  const [ledgerPosting, setLedgerPosting] = useState(false);
+  const [ledgerForm] = Form.useForm();
 
   useEffect(() => {
     const read = () => {
@@ -173,9 +177,26 @@ export const EquityModule: React.FC = () => {
     {
       title: 'Thao tác',
       key: 'actions',
-      width: 120,
-      render: (_: any, record: ShareholderRow) => (
-        <Button icon={<EyeOutlined />} onClick={() => { setSelectedKey(record.key); setDrawerOpen(true); }}>Chi tiết</Button>
+      width: 220,
+      render: (_: any, record: ShareholderRow & { ledgerPosted?: boolean }) => (
+        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+          <Button icon={<EyeOutlined />} onClick={() => { setSelectedKey(record.key); setDrawerOpen(true); }}>Chi tiết</Button>
+          <Button
+            type="primary"
+            style={{ backgroundColor: '#009688', borderColor: '#009688' }}
+            onClick={() => {
+              setLedgerTarget(record);
+              ledgerForm.setFieldsValue({
+                eventType: record.ledgerPosted ? 'dividend_declare' : 'contribution',
+                cashAccount: '1121',
+                amount: record.ledgerPosted ? 0 : record.capitalValue,
+                entryDate: record.joinDate || new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date()),
+              });
+            }}
+          >
+            Ghi Sổ Cái
+          </Button>
+        </div>
       ),
     },
   ];
@@ -324,6 +345,61 @@ export const EquityModule: React.FC = () => {
           </div>
         )}
       </Drawer>
+
+      <Modal
+        title={`Ghi Sổ Cái vốn góp / cổ tức (${ledgerTarget?.shareholderCode || ''})`}
+        open={Boolean(ledgerTarget)}
+        onCancel={() => !ledgerPosting && setLedgerTarget(null)}
+        onOk={async () => {
+          if (!ledgerTarget || ledgerPosting) return;
+          try {
+            const vals = await ledgerForm.validateFields();
+            setLedgerPosting(true);
+            await equityLedgerApi.postEvent(ledgerTarget.key, {
+              eventType: vals.eventType,
+              cashAccount: vals.cashAccount,
+              amount: Number(vals.amount),
+              entryDate: vals.entryDate,
+            });
+            await dataService.refreshGenericData('finance_equity');
+            message.success(`Đã ghi bút toán ${vals.eventType === 'contribution' ? 'vốn góp TK 4111' : vals.eventType === 'dividend_declare' ? 'chia cổ tức' : 'chi trả cổ tức'} vào Sổ Cái.`);
+            setLedgerTarget(null);
+          } catch (err: any) {
+            if (err?.errorFields) return;
+            message.error(err?.response?.data?.message || 'Không thể ghi bút toán vốn góp vào Sổ Cái.');
+          } finally {
+            setLedgerPosting(false);
+          }
+        }}
+        okText="Ghi Sổ Cái"
+        confirmLoading={ledgerPosting}
+      >
+        <Form form={ledgerForm} layout="vertical">
+          <Form.Item name="eventType" label="Nghiệp vụ" rules={[{ required: true }]}>
+            <Select
+              options={[
+                { value: 'contribution', label: '1. Ghi nhận góp vốn (Nợ 1121/1111, Có 4111)' },
+                { value: 'dividend_declare', label: '2. Nghị quyết chia cổ tức (Nợ 421, Có 3388)' },
+                { value: 'dividend_pay', label: '3. Chi trả cổ tức (Nợ 3388, Có 1121/1111)' },
+              ]}
+            />
+          </Form.Item>
+          <Form.Item name="cashAccount" label="Tài khoản tiền (1121 hoặc 1111)" rules={[{ required: true }]}>
+            <Select
+              options={[
+                { value: '1121', label: '1121 - Tiền gửi ngân hàng VND' },
+                { value: '1111', label: '1111 - Tiền mặt tại quỹ' },
+              ]}
+            />
+          </Form.Item>
+          <Form.Item name="amount" label="Số tiền (VND)" rules={[{ required: true, message: 'Nhập số tiền' }]}>
+            <Input type="number" min={1} step={1000} />
+          </Form.Item>
+          <Form.Item name="entryDate" label="Ngày hạch toán" rules={[{ required: true }]}>
+            <Input type="date" />
+          </Form.Item>
+        </Form>
+      </Modal>
     </div>
   );
 };

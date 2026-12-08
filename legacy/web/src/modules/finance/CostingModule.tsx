@@ -1,9 +1,9 @@
 import { dataService } from '../../services/dataService';
 import React, { useEffect, useRef, useState } from 'react';
-import { useLocation } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { PlusOutlined, SearchOutlined, DownloadOutlined, CalculatorOutlined, BuildOutlined } from '@ant-design/icons';
 import { KTable } from '../../components/KTable';
-import { Modal, Form, Input, Select, Button, message, Tag } from '../../custom-ui';
+import { Modal, Form, Input, Select, Button, message, Tag, Segmented } from '../../custom-ui';
 import { downloadFile, generateValidXlsxBlob } from '../../utils/fileExporter';
 import { CostingRunsModule } from './CostingRunsModule';
 import { COSTING_CATEGORIES, COSTING_STATUSES, costingExportRows, costingMetrics, createCostingRecord, type CostingRecord } from './costingRules';
@@ -253,8 +253,45 @@ const CostingRecordsModule: React.FC = () => {
 
 export const CostingModule: React.FC = () => {
   const location = useLocation();
+  const navigate = useNavigate();
   const currentPath = location.pathname.replace(/^\/admin/, '');
-  if (currentPath === '/finance/costing/simple') return <CostingRunsModule method="simple" />;
-  if (currentPath === '/finance/costing/coefficient') return <CostingRunsModule method="coefficient" />;
-  return <CostingRecordsModule />;
+  const activeTab = currentPath === '/finance/costing/simple'
+    ? 'simple'
+    : currentPath === '/finance/costing/coefficient'
+      ? 'coefficient'
+      : currentPath === '/finance/costing/construction'
+        ? 'construction'
+        : currentPath === '/finance/costing/orders'
+          ? 'orders'
+          : currentPath === '/finance/costing/contracts'
+            ? 'contracts'
+            : 'simple';
+
+  return (
+    <div>
+      <div style={{ padding: '12px 10px 0 10px' }}>
+        <Segmented
+          value={activeTab}
+          onChange={(val) => {
+            const v = String(val);
+            if (v === 'simple') navigate('/admin/finance/costing/simple');
+            else if (v === 'coefficient') navigate('/admin/finance/costing/coefficient');
+            else if (v === 'construction') navigate('/admin/finance/costing/construction');
+            else if (v === 'orders') navigate('/admin/finance/costing/orders');
+            else navigate('/admin/finance/costing/contracts');
+          }}
+          options={[
+            { label: 'Sản xuất giản đơn', value: 'simple' },
+            { label: 'Hệ số và tỷ lệ', value: 'coefficient' },
+            { label: 'Công trình', value: 'construction' },
+            { label: 'Đơn đặt hàng', value: 'orders' },
+            { label: 'Hợp đồng B2B', value: 'contracts' },
+          ]}
+        />
+      </div>
+      {(activeTab === 'simple' || activeTab === 'coefficient')
+        ? <CostingRunsModule method={activeTab} />
+        : <CostingRecordsModule />}
+    </div>
+  );
 };

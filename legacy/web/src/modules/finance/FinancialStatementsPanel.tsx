@@ -54,7 +54,7 @@ export const FinancialStatementsPanel: React.FC<{
   const [toDate, setToDate] = useState(initialRange.to);
   const [activeTab, setActiveTab] = useState<StatementTab>('b01');
 
-  const regimeLabel = accountingRegime === 'TT99_2025'
+  const regimeLabel = accountingRegime === 'TT99' || accountingRegime === 'TT99_2025'
     ? 'Thông tư 99/2025/TT-BTC'
     : accountingRegime === 'TT200'
       ? 'Thông tư 200/2014/TT-BTC'
@@ -80,15 +80,15 @@ export const FinancialStatementsPanel: React.FC<{
       return;
     }
     if (activeTab === 'b02') {
-      const headers = ['Mã số', 'Chỉ tiêu', 'Tài khoản', 'Kỳ báo cáo (VNĐ)'];
-      const rows = bundle.b02.map((line) => [line.code, line.name, line.accounts, line.amount]);
+      const headers = ['Mã số', 'Chỉ tiêu', 'Tài khoản', 'Kỳ báo cáo (VNĐ)', 'Kỳ trước (VNĐ)'];
+      const rows = bundle.b02.map((line) => [line.code, line.name, line.accounts, line.amount, line.priorAmount ?? 0]);
       downloadFile(`B02-DN-${fromDate}-${toDate}.xlsx`, generateValidXlsxBlob([headers, ...rows]));
       message.success('Đã xuất Báo cáo kết quả hoạt động kinh doanh B02-DN (Excel).');
       return;
     }
     if (activeTab === 'b03') {
-      const headers = ['Mã số', 'Chỉ tiêu', 'Kỳ báo cáo (VNĐ)'];
-      const rows = bundle.b03.map((line) => [line.code, line.name, line.amount]);
+      const headers = ['Mã số', 'Chỉ tiêu', 'Kỳ báo cáo (VNĐ)', 'Kỳ trước (VNĐ)'];
+      const rows = bundle.b03.map((line) => [line.code, line.name, line.amount, line.priorAmount ?? 0]);
       downloadFile(`B03-DN-${fromDate}-${toDate}.xlsx`, generateValidXlsxBlob([headers, ...rows]));
       message.success('Đã xuất Báo cáo lưu chuyển tiền tệ B03-DN (Excel).');
       return;
@@ -300,12 +300,19 @@ export const FinancialStatementsPanel: React.FC<{
                   title: 'Kỳ báo cáo',
                   dataIndex: 'amount',
                   key: 'amount',
-                  width: 175,
+                  width: 165,
                   render: (v: number, row: IncomeStatementLine) => (
                     <span style={{ color: row.isTotal ? (v >= 0 ? '#009688' : '#DC2626') : '#0F172A' }}>
                       {formatMoney(v)}
                     </span>
                   ),
+                },
+                {
+                  title: 'Kỳ trước',
+                  dataIndex: 'priorAmount',
+                  key: 'priorAmount',
+                  width: 165,
+                  render: (v: number = 0) => <span style={{ color: '#64748B' }}>{formatMoney(v)}</span>,
                 },
               ]}
             />
@@ -320,8 +327,8 @@ export const FinancialStatementsPanel: React.FC<{
             showIcon
             message={
               bundle.b03Summary.cashReconciled
-                ? `Tiền cuối kỳ B03-DN [70] (${formatMoney(bundle.b03Summary.closingCash)}) khớp hoàn toàn với Sổ cái TK 111 và 112.`
-                : `Chênh lệch đối chiếu dòng tiền: B03 [70] = ${formatMoney(bundle.b03Summary.closingCash)} so với Sổ cái TK 111 và 112 = ${formatMoney(bundle.b03Summary.glClosingCash)}.`
+                ? `Tiền cuối kỳ B03-DN [70] (${formatMoney(bundle.b03Summary.closingCash)}) khớp hoàn toàn với Sổ cái TK 111, 112 và 113.`
+                : `Chênh lệch đối chiếu dòng tiền: B03 [70] = ${formatMoney(bundle.b03Summary.closingCash)} so với Sổ cái TK 111, 112 và 113 = ${formatMoney(bundle.b03Summary.glClosingCash)}.`
             }
           />
 
@@ -365,12 +372,19 @@ export const FinancialStatementsPanel: React.FC<{
                   title: 'Số tiền kỳ báo cáo',
                   dataIndex: 'amount',
                   key: 'amount',
-                  width: 185,
+                  width: 165,
                   render: (v: number, row: CashFlowLine) => (
                     <span style={{ color: row.isTotal ? '#009688' : v < 0 ? '#DC2626' : '#0F172A' }}>
                       {formatMoney(v)}
                     </span>
                   ),
+                },
+                {
+                  title: 'Kỳ trước',
+                  dataIndex: 'priorAmount',
+                  key: 'priorAmount',
+                  width: 165,
+                  render: (v: number = 0) => <span style={{ color: '#64748B' }}>{formatMoney(v)}</span>,
                 },
               ]}
             />

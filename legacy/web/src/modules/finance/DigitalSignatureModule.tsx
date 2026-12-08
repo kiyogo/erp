@@ -48,8 +48,6 @@ export const DigitalSignatureModule: React.FC = () => {
   const registerMode: CertificateMode = (['providers', 'signers', 'alerts', 'renew', 'certs'] as const).find((mode) => currentPath.includes(`/${mode}`)) || 'list';
 
   const [searchText, setSearchText] = useState('');
-  const [inspectModalOpen, setInspectModalOpen] = useState(false);
-  const [inspectingSig, setInspectingSig] = useState<VerifiedSignature | null>(null);
 
   // Verification State
   const [verifyingFile, setVerifyingFile] = useState<File | null>(null);
@@ -242,20 +240,9 @@ export const DigitalSignatureModule: React.FC = () => {
                             <Tag color="blue" style={{ fontWeight: 600 }}>{sig.issuerUnit}</Tag>
                           </div>
                           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                            <Tag color={sig.isCertExpired ? 'error' : 'warning'} style={{ padding: '3px 10px', fontSize: 12, fontWeight: 700 }}>
+                            <Tag color={sig.isCertExpired ? 'error' : 'warning'} style={{ padding: '3px 10px', fontSize: 12 }}>
                               {sig.isCertExpired ? 'CHỨNG THƯ HẾT HẠN' : 'CHƯA XÁC THỰC CHỮ KÝ'}
                             </Tag>
-                            <Button
-                              size="small"
-                              icon={<EyeOutlined />}
-                              onClick={() => {
-                                setInspectingSig(sig);
-                                setInspectModalOpen(true);
-                              }}
-                              style={{ fontSize: 12 }}
-                            >
-                              Soi ASN.1 DER / X.509
-                            </Button>
                           </div>
                         </div>
                       }

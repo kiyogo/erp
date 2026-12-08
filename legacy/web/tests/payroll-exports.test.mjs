@@ -32,6 +32,9 @@ test('payroll workbook rows contain only stored attendance and calculated deduct
   const insurance = exports.payrollReportRows([record], 'insurance', '08/2026');
   assert.deepEqual(insurance.at(-1), ['E-01', 'Nguyễn An', 20_000_000, 1_600_000, 300_000, 200_000, 2_100_000, 4_300_000]);
   assert.ok(!JSON.stringify(exports.payrollReportRows([record], 'tax', '08/2026')).includes('11.000.000'));
+  const paySheet = exports.payrollReportRows([record], 'payroll', '08/2026');
+  assert.ok(paySheet[1].includes('Thuế TNCN'));
+  assert.equal(paySheet.at(-1).at(-3), 500_000);
 });
 
 test('bank transfer export includes only unpaid staff with approved real bank accounts', () => {
