@@ -4867,7 +4867,7 @@ export async function handleTaxHubRequest({
       sendJson(response, 404, { message: 'Không tìm thấy hóa đơn điện tử.' });
       return true;
     }
-    const forceRefresh = urlObj.searchParams.get('refresh') === '1';
+    const forceRefresh = url?.searchParams?.get('refresh') === '1';
     const fileRes = await downloadAndCacheEInvoiceFile(row, format, { forceRefresh });
     if (!fileRes.buffer) {
       sendJson(response, 404, { message: fileRes.error || 'Chưa có tệp hóa đơn.' });
