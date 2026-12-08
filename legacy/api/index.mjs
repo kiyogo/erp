@@ -2445,7 +2445,7 @@ const ADMIN_ONLY_COLLECTION_SCOPES = new Set([
   'finance_fixed_assets', 'finance_chart_of_accounts', 'finance_budgets',
   'finance_internal_transfers', 'finance_payroll_timesheet_boards',
   'finance_payroll_timesheet_summaries', 'finance_payroll_postings',
-  'finance_payroll_adjustments', 'finance_contractor_taxes',
+  'finance_payroll_sheets', 'finance_payroll_adjustments', 'finance_contractor_taxes',
   'finance_casual_income_payments', 'finance_pit_vouchers',
   'enterprise_settings',
 ]);
@@ -11208,6 +11208,14 @@ async function handleRequest(request, response) {
         const existingCashVoucher = await db.prepare("SELECT record_key FROM collection_records WHERE scope = 'finance_general_ledger' AND json_extract(payload_json, '$.sourceModule') = 'cash_voucher' LIMIT 1").get();
         if (existingCashVoucher || records.some(item => item.record.sourceModule === 'cash_voucher' || String(item.record.sourceReference || '').startsWith('cash-voucher:'))) throw new HttpError(409, 'Không thể ghi đè bút toán thu chi đã ghi sổ.');
       }
+      if (scope === 'finance_payroll_sheets') {
+        const existingSheets = await db.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'finance_payroll_sheets'").all();
+        const isLockedSheet = (rec) => Boolean(rec?.locked || rec?.finalized || ['Đã chốt', 'Đã duyệt', 'Đã chi', 'finalized', 'locked'].includes(String(rec?.status || '').trim()));
+        const hasLocked = existingSheets.some((row) => isLockedSheet(parseJsonObject(row.payload_json)));
+        if (hasLocked) {
+          throw new HttpError(409, 'Bảng lương đã chốt không thể bị ghi đè hàng loạt; vui lòng lập bản điều chỉnh lương.', 'PAYROLL_SHEET_LOCKED');
+        }
+      }
       if (actor.role === 'ADMIN') {
         await db.prepare('DELETE FROM collection_records WHERE scope = ?').run(scope);
       } else {
@@ -11622,6 +11630,9 @@ async function handleRequest(request, response) {
         if (scope === 'attendance_explanations' && current.status !== 'Chờ duyệt') throw new HttpError(409, 'Giải trình đã được xử lý bởi một yêu cầu khác.');
         if (scope === 'finance_general_ledger' && (current.sourceModule === 'payroll' || String(current.sourceReference || '').startsWith('payroll:') || patch.sourceModule === 'payroll' || String(patch.sourceReference || '').startsWith('payroll:'))) throw new HttpError(409, 'Bút toán lương phải được giữ để đối chiếu.');
         if (scope === 'finance_general_ledger' && (current.sourceModule === 'cash_voucher' || String(current.sourceReference || '').startsWith('cash-voucher:') || patch.sourceModule === 'cash_voucher' || String(patch.sourceReference || '').startsWith('cash-voucher:'))) throw new HttpError(409, 'Bút toán thu chi đã ghi sổ phải được giữ để đối chiếu.');
+        if (scope === 'finance_payroll_sheets' && (current.locked || current.finalized || ['Đã chốt', 'Đã duyệt', 'Đã chi', 'finalized', 'locked'].includes(String(current.status || '').trim()))) {
+          throw new HttpError(409, 'Bảng lương đã chốt không thể chỉnh sửa trực tiếp; vui lòng tạo phiên bản điều chỉnh lương.', 'PAYROLL_SHEET_LOCKED');
+        }
         if (scope === 'room_bookings' && current.status !== 'Đã xác nhận') throw new HttpError(409, 'Lịch họp đã được hủy hoặc thay đổi bởi yêu cầu khác.');
         if (scope === 'crm_promotions') {
           const businessDate = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
