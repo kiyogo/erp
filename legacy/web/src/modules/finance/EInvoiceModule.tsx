@@ -817,21 +817,24 @@ export const EInvoiceModule: React.FC = () => {
       <div style={{ marginBottom: 14, overflowX: 'auto' }}>
         <Segmented
           value={
-            isCreate
-              ? '/admin/finance/e-invoice/create'
-              : isProviders
-                ? '/admin/finance/e-invoice/providers'
-                : isTemplates
-                  ? '/admin/finance/e-invoice/templates'
-                  : isLookup
-                    ? '/admin/finance/e-invoice/lookup'
-                    : isReports
-                      ? '/admin/finance/e-invoice/reports'
-                      : '/admin/finance/e-invoice/list'
+            isDrafts
+              ? '/admin/finance/e-invoice/drafts'
+              : isCreate
+                ? '/admin/finance/e-invoice/create'
+                : isProviders
+                  ? '/admin/finance/e-invoice/providers'
+                  : isTemplates
+                    ? '/admin/finance/e-invoice/templates'
+                    : isLookup
+                      ? '/admin/finance/e-invoice/lookup'
+                      : isReports
+                        ? '/admin/finance/e-invoice/reports'
+                        : '/admin/finance/e-invoice/list'
           }
           onChange={(nextPath) => navigate(String(nextPath))}
           options={[
-            { value: '/admin/finance/e-invoice/list', label: 'Danh sách' },
+            { value: '/admin/finance/e-invoice/list', label: 'Danh sách hóa đơn' },
+            { value: '/admin/finance/e-invoice/drafts', label: 'Hóa đơn nháp' },
             { value: '/admin/finance/e-invoice/create', label: 'Lập hóa đơn' },
             { value: '/admin/finance/e-invoice/providers', label: 'Nhà cung cấp' },
             { value: '/admin/finance/e-invoice/templates', label: 'Mẫu hóa đơn' },
