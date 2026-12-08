@@ -1113,19 +1113,67 @@ async function upsertBankTransactions(normalizedRows, policy) {
 function extractBankTxExtras(row) {
   const raw = safeJsonParse(row?.raw_json, {});
   const balanceRaw = raw.accumulated ?? raw.balance ?? raw.runningBalance ?? raw.afterBalance ?? null;
-  const balanceAfter = balanceRaw !== null && balanceRaw !== '' && Number.isFinite(Number(balanceRaw))
+  const parsedBal = balanceRaw !== null && balanceRaw !== '' && Number.isFinite(Number(balanceRaw))
     ? Number(balanceRaw)
     : null;
-  const counterpartyName = String(
+  // SePay v2 often sends accumulated: 0 when bank does not return running balance
+  const balanceAfter = (parsedBal === 0 && raw.accumulated === 0) ? null : parsedBal;
+
+  let counterpartyName = String(
     raw.counterAccountName || raw.counter_account_name || raw.senderName || raw.receiverName
     || raw.corresponsiveName || raw.beneficiaryName || raw.subAccount || ''
   ).trim();
-  const counterpartyAccount = String(
+  let counterpartyAccount = String(
     raw.counterAccountNumber || raw.counter_account_number || raw.corresponsiveAccount || raw.senderAccount || ''
   ).trim();
-  const counterpartyBank = String(
+  let counterpartyBank = String(
     raw.counterAccountBankName || raw.counter_account_bank_name || raw.corresponsiveBankName || ''
   ).trim();
+
+  const content = String(row?.content || raw.transaction_content || raw.content || '').trim();
+  const isOut = String(row?.transfer_type || raw.transfer_type || '').toLowerCase() === 'out';
+
+  if (!counterpartyName && content) {
+    // Pattern 1: "CT tu <STK> <TEN> toi <STK2> <TEN2>" (Vietcombank / MBBank / Napas)
+    const ctMatch = /CT\s+tu\s+(\d{6,20})\s+([A-Z0-9\s]{2,60}?)\s+toi\s+(\d{6,20})(?:\s+([A-Z0-9\s]{2,60}?))?(?:\s+tai\s+([A-Z0-9\s]+)|\.|$)/i.exec(content);
+    if (ctMatch) {
+      if (isOut) {
+        counterpartyAccount = counterpartyAccount || ctMatch[3].trim();
+        counterpartyName = (ctMatch[4] || '').trim();
+      } else {
+        counterpartyAccount = counterpartyAccount || ctMatch[1].trim();
+        counterpartyName = ctMatch[2].trim();
+      }
+      if (!counterpartyBank && /^MBVCB\./i.test(content)) counterpartyBank = 'Vietcombank';
+      else if (!counterpartyBank && ctMatch[5]) counterpartyBank = ctMatch[5].trim();
+    }
+
+    // Pattern 2: MoMo ("MOMO<ID>MOMO" or "-MOMO")
+    if (!counterpartyName) {
+      const momoMatch = /MOMO(\d{8,15})MOMO/i.exec(content);
+      if (momoMatch) {
+        counterpartyName = 'Ví MoMo';
+        counterpartyAccount = counterpartyAccount || momoMatch[1];
+      } else if (/\bMOMO\b/i.test(content)) {
+        counterpartyName = 'Ví MoMo';
+      }
+    }
+
+    // Pattern 3: ZaloPay / ShopeePay / TheSieuRe / VNPay
+    if (!counterpartyName) {
+      if (/\bZALOPAY\b/i.test(content)) counterpartyName = 'Ví ZaloPay';
+      else if (/\bSHOPEEPAY\b/i.test(content)) counterpartyName = 'Ví ShopeePay';
+      else if (/\b(THESIEURE|TSR)\b/i.test(content)) counterpartyName = 'TheSieuRe';
+      else if (/\bVNPAY\b/i.test(content)) counterpartyName = 'VNPay';
+    }
+
+    // Pattern 4: "TU <TEN> ..." or "CHUYEN TIEN DEN <TEN>"
+    if (!counterpartyName) {
+      const tuMatch = /(?:^|[.\s-])(?:TU|FROM)\s+([A-Z]{2,}(?:\s+[A-Z]{2,}){1,4})(?:\s+CHUYEN|\s+CK|\s+TOI|\s+-|\.)/i.exec(content);
+      if (tuMatch) counterpartyName = tuMatch[1].trim();
+    }
+  }
+
   return { balanceAfter, counterpartyName, counterpartyAccount, counterpartyBank };
 }
 
@@ -4065,7 +4113,7 @@ export async function handleTaxHubRequest({
     }
     if (url.searchParams.get('from')) { where.push('SUBSTR(transaction_date, 1, 10) >= ?'); params.push(url.searchParams.get('from')); }
     if (url.searchParams.get('to')) { where.push('SUBSTR(transaction_date, 1, 10) <= ?'); params.push(url.searchParams.get('to')); }
-    const limit = Math.min(500, Math.max(1, Number(url.searchParams.get('limit') || 150)));
+    const limit = Math.min(10000, Math.max(1, Number(url.searchParams.get('limit') || 150)));
     const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : '';
     const rows = await db.prepare(`SELECT * FROM tax_hub_bank_transactions ${whereSql} ORDER BY transaction_date DESC LIMIT ?`).all(...params, limit);
     const postedRows = await db.prepare("SELECT source_document, code FROM finance_cash_transactions WHERE source_document LIKE 'bank-tx:%'").all();

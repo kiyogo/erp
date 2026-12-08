@@ -378,7 +378,7 @@ export const BankAccountsModule: React.FC = () => {
     try {
       const { data: res } = await taxHubApi.listBankTransactions({
         accountNumber: accountNumber || undefined,
-        limit: 500,
+        limit: 5000,
       });
       setGatewayStatementTxs(Array.isArray(res?.data) ? res.data : []);
     } catch {
@@ -432,8 +432,8 @@ export const BankAccountsModule: React.FC = () => {
         direction: dir,
         amount: Number(tx.amount || 0),
         balance: tx.balanceAfter !== undefined && tx.balanceAfter !== null ? Number(tx.balanceAfter) : null,
-        counterparty: String(tx.counterpartyName || tx.counterpartyAccount || (dir === 'Thu' ? 'Khách hàng chuyển khoản' : 'Đơn vị thụ hưởng')),
-        counterpartySub: [tx.counterpartyAccount, tx.counterpartyBank].filter(Boolean).join(' · '),
+        counterparty: String(tx.counterpartyName || tx.counterpartyAccount || '-'),
+        counterpartySub: [tx.counterpartyAccount && tx.counterpartyAccount !== tx.counterpartyName ? tx.counterpartyAccount : '', tx.counterpartyBank].filter(Boolean).join(' - '),
         description: String(tx.content || ''),
         paymentCode: String(tx.paymentCode || ''),
         reference: String(tx.referenceCode || tx.providerTxId || ''),
@@ -455,7 +455,7 @@ export const BankAccountsModule: React.FC = () => {
           direction: line.direction === 'Thu' ? 'Thu' : 'Chi',
           amount: Number(line.amount || 0),
           balance: line.balance !== undefined && line.balance !== null ? Number(line.balance) : null,
-          counterparty: String(line.counterparty || (line.direction === 'Thu' ? 'Đơn vị chuyển' : 'Đơn vị thụ hưởng')),
+          counterparty: String(line.counterparty || '-'),
           counterpartySub: '',
           description: String(line.description || ''),
           paymentCode: '',

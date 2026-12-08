@@ -191,7 +191,7 @@ export async function fetchSePayBankTransactions({
   toDate = '',
   transferType = '',
   perPage = 100,
-  maxPages = 5,
+  maxPages = 200,
   fetchImpl = globalThis.fetch,
 }) {
   const token = String(apiToken || '').trim();
@@ -200,7 +200,7 @@ export async function fetchSePayBankTransactions({
 
   const fetchUserApiV1 = async (v1Base) => {
     const params = new URLSearchParams();
-    params.set('limit', String(Math.min(500, Math.max(20, (Number(perPage) || 100) * Math.min(5, maxPages)))));
+    params.set('limit', String(Math.min(5000, Math.max(100, Number(perPage) || 5000))));
     if (accountNumber) params.set('account_number', String(accountNumber).trim());
     if (fromDate) params.set('transaction_date_min', String(fromDate));
     if (toDate) params.set('transaction_date_max', String(toDate));
