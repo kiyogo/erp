@@ -4884,17 +4884,17 @@ export async function handleTaxHubRequest({
     });
     const vnNow = new Date(Date.now() + 7 * 60 * 60 * 1000).toISOString().replace('T', ' ').slice(0, 19);
     const childRef = `${row.reference_code}-TT1`;
-    const cleanReason = String(reason || `Thay thế hóa đơn số ${row.invoice_number || ''} ký hiệu ${row.invoice_series || ''} theo NĐ 254/2026/NĐ-CP và thuế suất ${nextVatRate}%`).trim();
+    const cleanReason = String(reason || `Thay thế hóa đơn số ${row.invoice_number || ''} ký hiệu ${row.invoice_series || ''} theo NĐ 254/2026/NĐ-CP và thuế suất ${nextVatRate}%`).trim().slice(0, 255);
     const apiPayload = {
+      provider_account_id: settings.providerAccountId,
       original_invoice_reference_code: row.reference_code,
       reference_code: childRef,
-      provider_account_id: settings.providerAccountId,
-      template_code: settings.resolvedTemplateCode,
-      invoice_series: settings.resolvedInvoiceSeries,
       issued_date: vnNow,
       currency: row.currency || 'VND',
       payment_method: 'TM/CK',
+      is_draft: false,
       notes: cleanReason,
+      total_amount: totalAmt,
       buyer: {
         type: buyer.type === 'organization' ? 'company' : 'personal',
         name: buyer.name || DECREE_254_CONSUMER_LABEL,
@@ -4912,6 +4912,7 @@ export async function handleTaxHubRequest({
         quantity: it.quantity,
         unit_price: it.unit_price,
         tax_rate: it.tax_rate,
+        tax_amount: Math.round(Number(it.tax_amount || 0)),
       })),
     };
     try {
@@ -4932,7 +4933,8 @@ export async function handleTaxHubRequest({
         .run(
           childId, row.event_id, row.app_code, `${row.external_id}-TT1`, childRef,
           childEnv, settings.providerAccountId,
-          apiPayload.template_code, apiPayload.invoice_series,
+          settings.resolvedTemplateCode || row.template_code || '1',
+          settings.resolvedInvoiceSeries || row.invoice_series || 'C26TKN',
           vnNow, row.currency || 'VND',
           nextSubtotal, nextVatRate, nextVatAmount, totalAmt,
           JSON.stringify(buyer), JSON.stringify(nextItems),
