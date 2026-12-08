@@ -1,6 +1,8 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import {
-  useLocation } from 'react-router-dom';
+  useLocation,
+  useNavigate,
+} from 'react-router-dom';
 import {
   PlusOutlined,
   SearchOutlined,
@@ -9,11 +11,14 @@ import {
   SwapOutlined,
   UploadOutlined,
   CheckOutlined,
+  FileTextOutlined,
+  ArrowLeftOutlined,
+  SyncOutlined,
 } from '@ant-design/icons';
 import { KTable } from '../../components/KTable';
 import { FileUploadDialog } from '../../components/FileUploadDialog';
-import { Modal, Form, Input, Select, Button, message, Card, Tag, Alert } from '../../custom-ui';
-import { financeBankAccountsApi, FinanceBankAccount, financeBankStatementMatchesApi, financeBankStatementsApi, FinanceBankStatement, FinanceBankStatementMatchEvent, financeCashApi, FinanceCashTransaction, financeTransfersApi, systemApi } from '../../api/endpoints';
+import { Modal, Form, Input, Select, Button, message, Card, Tag, Alert, Segmented } from '../../custom-ui';
+import { financeBankAccountsApi, FinanceBankAccount, financeBankStatementMatchesApi, financeBankStatementsApi, FinanceBankStatement, FinanceBankStatementMatchEvent, financeCashApi, FinanceCashTransaction, financeTransfersApi, systemApi, taxHubApi } from '../../api/endpoints';
 import { dataService } from '../../services/dataService';
 import { downloadFile, generateValidXlsxBlob } from '../../utils/fileExporter';
 import { bankStatementLineFingerprint, ImportedBankStatementLine, parseBankStatementFile } from './bankStatementImport';
@@ -39,12 +44,27 @@ const markStatementDuplicates = (
 
 export const BankAccountsModule: React.FC = () => {
   const location = useLocation();
+  const navigate = useNavigate();
   const currentPath = location.pathname.replace(/^\/admin/, '');
 
+  const accountStatementMatch = /^\/finance\/cash\/bank\/accounts\/([^/]+)\/statement$/.exec(currentPath);
+  const statementTargetAccountId = accountStatementMatch ? decodeURIComponent(accountStatementMatch[1]) : '';
+  const isAccountStatement = Boolean(statementTargetAccountId);
   const isTransactions = currentPath === '/finance/cash/bank/transactions';
   const isStatements = currentPath === '/finance/cash/bank/statements';
   const isEBanking = currentPath === '/finance/cash/bank/e-banking';
-  const isAccounts = !isTransactions && !isStatements && !isEBanking;
+  const isAccounts = !isAccountStatement && !isTransactions && !isStatements && !isEBanking;
+
+  const [accountsTab, setAccountsTab] = useState<'accounts' | 'integrations'>(() => {
+    const q = new URLSearchParams(location.search).get('tab');
+    return q === 'integrations' ? 'integrations' : 'accounts';
+  });
+  const [gatewayStatementTxs, setGatewayStatementTxs] = useState<any[]>([]);
+  const [gatewayStatementLoading, setGatewayStatementLoading] = useState(false);
+  const [statementDirFilter, setStatementDirFilter] = useState<'all' | 'Thu' | 'Chi'>('all');
+  const [statementSourceFilter, setStatementSourceFilter] = useState<'all' | 'gateway' | 'file'>('all');
+  const [statementDetailRow, setStatementDetailRow] = useState<any | null>(null);
+  const [postingGatewayCash, setPostingGatewayCash] = useState(false);
 
   const [data, setData] = useState<FinanceBankAccount[]>([]);
   const [transactions, setTransactions] = useState<FinanceCashTransaction[]>([]);
@@ -106,6 +126,110 @@ export const BankAccountsModule: React.FC = () => {
     void loadData();
   }, []);
 
+  const targetStatementAccount = useMemo(
+    () => (statementTargetAccountId ? data.find((acc) => acc.key === statementTargetAccountId) || null : null),
+    [data, statementTargetAccountId],
+  );
+
+  const loadAccountGatewayTxs = async (accountNumber?: string) => {
+    setGatewayStatementLoading(true);
+    try {
+      const { data: res } = await taxHubApi.listBankTransactions({
+        accountNumber: accountNumber || undefined,
+        limit: 500,
+      });
+      setGatewayStatementTxs(Array.isArray(res?.data) ? res.data : []);
+    } catch {
+      setGatewayStatementTxs([]);
+    } finally {
+      setGatewayStatementLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (isAccountStatement && targetStatementAccount) {
+      setStatementAccountId(targetStatementAccount.key);
+      void loadAccountGatewayTxs(targetStatementAccount.accountNumber);
+    }
+  }, [isAccountStatement, targetStatementAccount?.key, targetStatementAccount?.accountNumber]);
+
+  const activeStatementMatchState = useMemo(
+    () => getActiveBankStatementMatches(statementMatchEvents),
+    [statementMatchEvents],
+  );
+
+  const unifiedStatementRows = useMemo(() => {
+    if (!isAccountStatement) return [];
+    const rows: Array<{
+      key: string;
+      sourceType: 'gateway' | 'file';
+      sourceLabel: string;
+      transactionDate: string;
+      direction: 'Thu' | 'Chi';
+      amount: number;
+      balance: number | null;
+      counterparty: string;
+      counterpartySub: string;
+      description: string;
+      paymentCode: string;
+      reference: string;
+      postedCashCode: string;
+      reconcileStatus: string;
+      rawGatewayTx?: any;
+      rawStatement?: FinanceBankStatement;
+      rawLine?: ImportedBankStatementLine;
+    }> = [];
+
+    for (const tx of gatewayStatementTxs) {
+      const dir: 'Thu' | 'Chi' = tx.transferType === 'in' ? 'Thu' : 'Chi';
+      rows.push({
+        key: `gw:${tx.id}`,
+        sourceType: 'gateway',
+        sourceLabel: tx.provider === 'pay2s' ? 'Pay2S' : 'SePay',
+        transactionDate: String(tx.transactionDate || ''),
+        direction: dir,
+        amount: Number(tx.amount || 0),
+        balance: tx.balanceAfter !== undefined && tx.balanceAfter !== null ? Number(tx.balanceAfter) : null,
+        counterparty: String(tx.counterpartyName || tx.counterpartyAccount || (dir === 'Thu' ? 'Khách hàng chuyển khoản' : 'Đơn vị thụ hưởng')),
+        counterpartySub: [tx.counterpartyAccount, tx.counterpartyBank].filter(Boolean).join(' · '),
+        description: String(tx.content || ''),
+        paymentCode: String(tx.paymentCode || ''),
+        reference: String(tx.referenceCode || tx.providerTxId || ''),
+        postedCashCode: String(tx.postedCashCode || ''),
+        reconcileStatus: String(tx.reconcileStatus || ''),
+        rawGatewayTx: tx,
+      });
+    }
+
+    const accountFiles = statementImports.filter((st) => st.bankAccountId === statementTargetAccountId);
+    for (const st of accountFiles) {
+      for (const line of st.lines || []) {
+        const match = activeStatementMatchState.activeByLine.get(`${st.key}|${line.key}`);
+        rows.push({
+          key: `file:${st.key}:${line.key}`,
+          sourceType: 'file',
+          sourceLabel: `Tệp: ${st.fileName}`,
+          transactionDate: String(line.transactionDate || ''),
+          direction: line.direction === 'Thu' ? 'Thu' : 'Chi',
+          amount: Number(line.amount || 0),
+          balance: line.balance !== undefined && line.balance !== null ? Number(line.balance) : null,
+          counterparty: String(line.counterparty || (line.direction === 'Thu' ? 'Đơn vị chuyển' : 'Đơn vị thụ hưởng')),
+          counterpartySub: '',
+          description: String(line.description || ''),
+          paymentCode: '',
+          reference: String(line.reference || line.transactionId || ''),
+          postedCashCode: match?.cashTransactionCode || '',
+          reconcileStatus: match ? 'matched' : 'unmatched',
+          rawStatement: st,
+          rawLine: line,
+        });
+      }
+    }
+
+    rows.sort((a, b) => String(b.transactionDate || '').localeCompare(String(a.transactionDate || '')));
+    return rows;
+  }, [isAccountStatement, gatewayStatementTxs, statementImports, statementTargetAccountId, activeStatementMatchState]);
+
   const completedBankTransactions = transactions.filter((item) => item.status === 'Đã hoàn thành');
   const ledgerBalance = completedBankTransactions.reduce((sum, item) => sum + (item.type === 'Thu' ? item.amount : -item.amount), 0);
   const totalBalanceByCurrency = data.reduce((totals, item) => {
@@ -114,7 +238,6 @@ export const BankAccountsModule: React.FC = () => {
     return totals;
   }, new Map<string, number>());
   const importedStatementLines = statementImports.reduce((sum, statement) => sum + statement.lines.length, 0);
-  const activeStatementMatchState = getActiveBankStatementMatches(statementMatchEvents);
   const statementSummaries = statementImports.map((statement) => summarizeBankStatementReconciliation(statement, transactions, statementMatchEvents, data, activeStatementMatchState));
   const statementSummaryByKey = new Map(statementImports.map((statement, index) => [statement.key, statementSummaries[index]]));
   const reconciledStatementCount = statementSummaries.filter((summary) => summary.reconciled).length;
@@ -479,9 +602,15 @@ export const BankAccountsModule: React.FC = () => {
     {
       title: 'Thao tác',
       key: 'action',
-      width: 140,
+      width: 220,
       render: (_: unknown, record: FinanceBankAccount) => (
-        <div style={{ display: 'flex', gap: 6 }}>
+        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+          <Button
+            icon={<FileTextOutlined />}
+            onClick={() => navigate(`/admin/finance/cash/bank/accounts/${encodeURIComponent(record.key)}/statement`)}
+          >
+            Sao kê
+          </Button>
           <Button
             onClick={() => {
               setEditingAccount(record);
@@ -684,15 +813,16 @@ export const BankAccountsModule: React.FC = () => {
           );
         })()}
       </Modal>
-      {/* KPI Total Balance */}
+      {/* KPI Total Balance (hidden on dedicated Account Statement view) */}
+      {!isAccountStatement && (
       <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 16, marginBottom: 16, display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
         <div>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Tổng số dư tiền gửi tất cả tài khoản ngân hàng</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#009688', marginTop: 4 }}>
+          <div style={{ fontSize: 12.5, color: '#64748B' }}>Tổng số dư tiền gửi tất cả tài khoản ngân hàng</div>
+          <div style={{ fontSize: 24, color: '#009688', marginTop: 4 }}>
             {[...totalBalanceByCurrency].map(([currency, amount]) => new Intl.NumberFormat('vi-VN', { style: 'currency', currency }).format(amount)).join(' · ')}
           </div>
         </div>
-        <div style={{ display: 'flex', gap: 8 }}>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           <Button icon={<SwapOutlined />} onClick={() => {
             transferForm.resetFields();
             transferRequestId.current = crypto.randomUUID();
@@ -701,7 +831,7 @@ export const BankAccountsModule: React.FC = () => {
           }}>
             Chuyển tiền nội bộ
           </Button>
-          {isAccounts && (
+          {isAccounts && accountsTab === 'accounts' && (
             <Button
               type="primary"
               icon={<PlusOutlined />}
@@ -717,33 +847,358 @@ export const BankAccountsModule: React.FC = () => {
           )}
         </div>
       </div>
+      )}
 
-      {/* VIEW 1: ACCOUNTS LIST */}
+      {/* VIEW 0: DEDICATED ACCOUNT STATEMENT PAGE (/admin/finance/cash/bank/accounts/:id/statement) */}
+      {isAccountStatement && (() => {
+        const q = searchText.trim().toLowerCase();
+        const filteredRows = unifiedStatementRows.filter((row) => {
+          if (statementDirFilter !== 'all' && row.direction !== statementDirFilter) return false;
+          if (statementSourceFilter !== 'all' && row.sourceType !== statementSourceFilter) return false;
+          if (q && ![row.transactionDate, row.counterparty, row.counterpartySub, row.description, row.reference, row.postedCashCode, row.paymentCode]
+            .some((v) => String(v || '').toLowerCase().includes(q))) return false;
+          return true;
+        });
+        const totalIn = filteredRows.filter((r) => r.direction === 'Thu').reduce((s, r) => s + r.amount, 0);
+        const totalOut = filteredRows.filter((r) => r.direction === 'Chi').reduce((s, r) => s + r.amount, 0);
+        const unpostedGwCount = unifiedStatementRows.filter((r) => r.sourceType === 'gateway' && !r.postedCashCode).length;
+        const accCurrency = targetStatementAccount?.currency || 'VND';
+        return (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                <Button icon={<ArrowLeftOutlined />} onClick={() => navigate('/admin/finance/cash/bank/accounts')}>
+                  Quay lại
+                </Button>
+                <div>
+                  <div style={{ fontSize: 16, color: '#0F172A' }}>
+                    Sao kê tài khoản {targetStatementAccount ? `${targetStatementAccount.bankName} — ${targetStatementAccount.accountNumber}` : ''}
+                  </div>
+                  {targetStatementAccount && (
+                    <div style={{ fontSize: 12.5, color: '#64748B' }}>
+                      Chủ tài khoản: {targetStatementAccount.accountHolder} · {targetStatementAccount.branch || 'Chi nhánh chính'} · {accCurrency}
+                    </div>
+                  )}
+                </div>
+              </div>
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                <Button
+                  icon={<SyncOutlined />}
+                  loading={gatewayStatementLoading}
+                  onClick={() => {
+                    void loadData();
+                    if (targetStatementAccount) void loadAccountGatewayTxs(targetStatementAccount.accountNumber);
+                  }}
+                >
+                  Làm mới
+                </Button>
+                <Button
+                  type="primary"
+                  icon={<UploadOutlined />}
+                  style={{ backgroundColor: '#009688', borderColor: '#009688' }}
+                  onClick={() => {
+                    if (targetStatementAccount) setStatementAccountId(targetStatementAccount.key);
+                    setStatementPickerOpen(true);
+                  }}
+                >
+                  Nhập sao kê từ tệp
+                </Button>
+                {unpostedGwCount > 0 && (
+                  <Button
+                    disabled={postingGatewayCash}
+                    onClick={async () => {
+                      setPostingGatewayCash(true);
+                      try {
+                        const { data: res } = await taxHubApi.postBankTransactionsToCash({
+                          accountNumber: targetStatementAccount?.accountNumber || undefined,
+                          limit: 200,
+                        });
+                        message.success(`Đã ghi ${res.postedCount} phiếu mới sang Sổ Thu, chi tiền.`);
+                        await loadData();
+                        if (targetStatementAccount) await loadAccountGatewayTxs(targetStatementAccount.accountNumber);
+                      } catch (err: any) {
+                        message.error(err?.response?.data?.message || 'Ghi sang Thu, chi tiền thất bại.');
+                      } finally {
+                        setPostingGatewayCash(false);
+                      }
+                    }}
+                  >
+                    Ghi tất cả sang Thu, chi tiền
+                  </Button>
+                )}
+                <Button
+                  icon={<DownloadOutlined />}
+                  disabled={!filteredRows.length}
+                  onClick={() => downloadFile(
+                    `Sao_ke_${targetStatementAccount?.accountNumber || 'ngan_hang'}.xlsx`,
+                    generateValidXlsxBlob([
+                      ['STT', 'Ngày giao dịch', 'Loại', 'Số tiền giao dịch', 'Số dư', 'Đơn vị thụ hưởng / Đơn vị chuyển', 'Nội dung', 'Số bút toán', 'Phiếu Thu/Chi', 'Nguồn'],
+                      ...filteredRows.map((r, idx) => [
+                        idx + 1,
+                        r.transactionDate,
+                        r.direction === 'Thu' ? 'Tiền vào' : 'Tiền ra',
+                        r.direction === 'Thu' ? r.amount : -r.amount,
+                        r.balance ?? '',
+                        r.counterparty,
+                        r.description,
+                        r.reference,
+                        r.postedCashCode || 'Chưa ghi',
+                        r.sourceLabel,
+                      ]),
+                    ]),
+                  )}
+                >
+                  Xuất Excel
+                </Button>
+              </div>
+            </div>
+
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: 12 }}>
+              <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 14 }}>
+                <div style={{ fontSize: 12, color: '#64748B' }}>Tổng tiền vào</div>
+                <div style={{ fontSize: 19, color: '#16A34A', marginTop: 4 }}>+{totalIn.toLocaleString('vi-VN')} ₫</div>
+              </div>
+              <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 14 }}>
+                <div style={{ fontSize: 12, color: '#64748B' }}>Tổng tiền ra</div>
+                <div style={{ fontSize: 19, color: '#DC2626', marginTop: 4 }}>-{totalOut.toLocaleString('vi-VN')} ₫</div>
+              </div>
+              <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 14 }}>
+                <div style={{ fontSize: 12, color: '#64748B' }}>Số dư tài khoản hiện tại</div>
+                <div style={{ fontSize: 19, color: '#009688', marginTop: 4 }}>
+                  {Number(targetStatementAccount?.currentBalance ?? targetStatementAccount?.balance ?? 0).toLocaleString('vi-VN')} ₫
+                </div>
+              </div>
+              <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 14 }}>
+                <div style={{ fontSize: 12, color: '#64748B' }}>Tổng số giao dịch</div>
+                <div style={{ fontSize: 19, color: '#0F172A', marginTop: 4 }}>{filteredRows.length.toLocaleString('vi-VN')}</div>
+              </div>
+            </div>
+
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+              <Input
+                prefix={<SearchOutlined style={{ color: '#94A3B8' }} />}
+                placeholder="Tìm nội dung, đối tác, số bút toán, mã phiếu..."
+                value={searchText}
+                onChange={(e) => setSearchText(e.target.value)}
+                style={{ width: 320 }}
+                allowClear
+              />
+              <Select
+                value={statementDirFilter}
+                onChange={(v: any) => setStatementDirFilter(v)}
+                style={{ width: 150 }}
+                options={[
+                  { value: 'all', label: 'Mọi loại GD' },
+                  { value: 'Thu', label: 'Tiền vào (+)' },
+                  { value: 'Chi', label: 'Tiền ra (-)' },
+                ]}
+              />
+              <Select
+                value={statementSourceFilter}
+                onChange={(v: any) => setStatementSourceFilter(v)}
+                style={{ width: 170 }}
+                options={[
+                  { value: 'all', label: 'Mọi nguồn sao kê' },
+                  { value: 'gateway', label: 'SePay / Pay2S' },
+                  { value: 'file', label: 'Nhập từ tệp' },
+                ]}
+              />
+            </div>
+
+            <div className="transparent-table-card">
+              <KTable
+                rowKey="key"
+                loading={loading || gatewayStatementLoading}
+                dataSource={filteredRows}
+                scroll={{ x: 1360 }}
+                pagination={{ pageSize: 20 }}
+                locale={{ emptyText: 'Chưa có giao dịch sao kê cho tài khoản này. Bạn có thể bấm "Nhập sao kê từ tệp" hoặc đồng bộ từ SePay / Pay2S.' }}
+                columns={[
+                  {
+                    title: 'STT',
+                    key: 'stt',
+                    width: 60,
+                    align: 'center',
+                    render: (_: unknown, __: any, index: number) => index + 1,
+                  },
+                  {
+                    title: 'Ngày giao dịch',
+                    dataIndex: 'transactionDate',
+                    key: 'transactionDate',
+                    width: 155,
+                    render: (v: string) => <span style={{ color: '#334155', fontSize: 12.5 }}>{v || '—'}</span>,
+                  },
+                  {
+                    title: 'Số tiền giao dịch',
+                    dataIndex: 'amount',
+                    key: 'amount',
+                    width: 150,
+                    align: 'right',
+                    render: (val: number, r: any) => (
+                      <span style={{ color: r.direction === 'Thu' ? '#16A34A' : '#DC2626', fontSize: 13.5 }}>
+                        {r.direction === 'Thu' ? '+' : '-'}{Number(val || 0).toLocaleString('vi-VN')} ₫
+                      </span>
+                    ),
+                  },
+                  {
+                    title: 'Số dư',
+                    dataIndex: 'balance',
+                    key: 'balance',
+                    width: 145,
+                    align: 'right',
+                    render: (val: number | null) => (
+                      <span style={{ color: '#0F172A', fontSize: 13 }}>
+                        {val !== null && val !== undefined ? `${Number(val).toLocaleString('vi-VN')} ₫` : '—'}
+                      </span>
+                    ),
+                  },
+                  {
+                    title: 'Đơn vị thụ hưởng / Đơn vị chuyển',
+                    dataIndex: 'counterparty',
+                    key: 'counterparty',
+                    width: 210,
+                    render: (v: string, r: any) => (
+                      <div>
+                        <div style={{ color: '#0F172A' }}>{v || '—'}</div>
+                        {r.counterpartySub && <div style={{ fontSize: 12, color: '#64748B' }}>{r.counterpartySub}</div>}
+                      </div>
+                    ),
+                  },
+                  {
+                    title: 'Nội dung',
+                    dataIndex: 'description',
+                    key: 'description',
+                    width: 280,
+                    render: (v: string, r: any) => (
+                      <div style={{ wordBreak: 'break-word' }}>
+                        <div>{v || '—'}</div>
+                        {r.paymentCode && <Tag color="processing" style={{ marginTop: 4 }}>{r.paymentCode}</Tag>}
+                      </div>
+                    ),
+                  },
+                  {
+                    title: 'Số bút toán',
+                    dataIndex: 'reference',
+                    key: 'reference',
+                    width: 175,
+                    render: (v: string, r: any) => (
+                      <div>
+                        <div style={{ fontSize: 12.5, color: '#0F172A' }}>{v || '—'}</div>
+                        {r.postedCashCode
+                          ? <Tag color="success" style={{ marginTop: 4 }}>{r.postedCashCode}</Tag>
+                          : <Tag color="default" style={{ marginTop: 4 }}>Chưa ghi Thu, chi</Tag>}
+                      </div>
+                    ),
+                  },
+                  {
+                    title: 'Nguồn',
+                    dataIndex: 'sourceLabel',
+                    key: 'sourceLabel',
+                    width: 120,
+                    render: (v: string, r: any) => <Tag color={r.sourceType === 'gateway' ? 'cyan' : 'default'}>{v}</Tag>,
+                  },
+                  {
+                    title: 'Hành động',
+                    key: 'actions',
+                    width: 185,
+                    render: (_: unknown, r: any) => (
+                      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                        {r.sourceType === 'gateway' && !r.postedCashCode && (
+                          <Button
+                            disabled={postingGatewayCash}
+                            onClick={async () => {
+                              setPostingGatewayCash(true);
+                              try {
+                                const { data: res } = await taxHubApi.postBankTransactionsToCash({ ids: [r.rawGatewayTx.id] });
+                                message.success(res.postedCount > 0 ? 'Đã ghi sang Sổ Thu, chi tiền.' : 'Giao dịch đã được ghi trước đó.');
+                                await loadData();
+                                if (targetStatementAccount) await loadAccountGatewayTxs(targetStatementAccount.accountNumber);
+                              } catch (err: any) {
+                                message.error(err?.response?.data?.message || 'Không ghi được sang Thu, chi tiền.');
+                              } finally {
+                                setPostingGatewayCash(false);
+                              }
+                            }}
+                          >
+                            Ghi Thu, chi
+                          </Button>
+                        )}
+                        {r.sourceType === 'file' && !r.postedCashCode && r.rawStatement && r.rawLine && (
+                          <Button onClick={() => void openPostLine(r.rawStatement, r.rawLine)}>
+                            Ghi Thu, chi
+                          </Button>
+                        )}
+                        <Button onClick={() => setStatementDetailRow(r)}>Chi tiết</Button>
+                      </div>
+                    ),
+                  },
+                ]}
+              />
+            </div>
+
+            <Modal
+              title="Chi tiết giao dịch sao kê"
+              open={Boolean(statementDetailRow)}
+              onCancel={() => setStatementDetailRow(null)}
+              footer={null}
+            >
+              {statementDetailRow && (
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 12, fontSize: 13 }}>
+                  <div><div style={{ fontSize: 12, color: '#64748B' }}>Ngày giao dịch</div><div>{statementDetailRow.transactionDate || '—'}</div></div>
+                  <div><div style={{ fontSize: 12, color: '#64748B' }}>Số tiền giao dịch</div><div style={{ color: statementDetailRow.direction === 'Thu' ? '#16A34A' : '#DC2626' }}>{statementDetailRow.direction === 'Thu' ? '+' : '-'}{Number(statementDetailRow.amount || 0).toLocaleString('vi-VN')} ₫</div></div>
+                  <div><div style={{ fontSize: 12, color: '#64748B' }}>Số dư</div><div>{statementDetailRow.balance !== null ? `${Number(statementDetailRow.balance).toLocaleString('vi-VN')} ₫` : '—'}</div></div>
+                  <div><div style={{ fontSize: 12, color: '#64748B' }}>Đơn vị thụ hưởng / chuyển</div><div>{statementDetailRow.counterparty || '—'}</div></div>
+                  <div><div style={{ fontSize: 12, color: '#64748B' }}>Số bút toán</div><div>{statementDetailRow.reference || '—'}</div></div>
+                  <div><div style={{ fontSize: 12, color: '#64748B' }}>Phiếu Thu, chi tiền</div><div>{statementDetailRow.postedCashCode || 'Chưa ghi'}</div></div>
+                  <div><div style={{ fontSize: 12, color: '#64748B' }}>Nguồn dữ liệu</div><div>{statementDetailRow.sourceLabel}</div></div>
+                  <div style={{ gridColumn: '1 / -1' }}><div style={{ fontSize: 12, color: '#64748B' }}>Nội dung giao dịch</div><div style={{ wordBreak: 'break-word' }}>{statementDetailRow.description || '—'}</div></div>
+                </div>
+              )}
+            </Modal>
+          </div>
+        );
+      })()}
+
+      {/* VIEW 1: ACCOUNTS LIST + INTEGRATIONS (SePay, Pay2S, Trung gian) */}
       {isAccounts && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
-            <Input
-              prefix={<SearchOutlined style={{ color: '#bbb' }} />}
-              placeholder="Tìm theo tên ngân hàng, số tài khoản..."
-              value={searchText}
-              onChange={(e) => setSearchText(e.target.value)}
-              style={{ width: 320, borderRadius: 6 }}
-              allowClear
+            <Segmented
+              value={accountsTab}
+              onChange={(v: any) => setAccountsTab(v)}
+              options={[
+                { value: 'accounts', label: 'Tài khoản ngân hàng' },
+                { value: 'integrations', label: 'SePay · Pay2S · Trung gian' },
+              ]}
             />
+            {accountsTab === 'accounts' && (
+              <Input
+                prefix={<SearchOutlined style={{ color: '#bbb' }} />}
+                placeholder="Tìm theo tên ngân hàng, số tài khoản..."
+                value={searchText}
+                onChange={(e) => setSearchText(e.target.value)}
+                style={{ width: 320, borderRadius: 6 }}
+                allowClear
+              />
+            )}
           </div>
-          <div className="transparent-table-card" style={{ width: '100%' }}>
-            <KTable
-              dataSource={(data || []).filter(d => 
-                d != null && (
-                  (d?.bankName || '').toLowerCase().includes((searchText || '').toLowerCase()) || 
-                  (d?.accountNumber || '').includes(searchText || '') ||
-                  (d?.accountHolder || '').toLowerCase().includes((searchText || '').toLowerCase())
-                )
-              )}
-              columns={columns}
-              pagination={{ pageSize: 10 }}
-            />
-          </div>
+          {accountsTab === 'accounts' ? (
+            <div className="transparent-table-card" style={{ width: '100%' }}>
+              <KTable
+                dataSource={(data || []).filter(d => 
+                  d != null && (
+                    (d?.bankName || '').toLowerCase().includes((searchText || '').toLowerCase()) || 
+                    (d?.accountNumber || '').includes(searchText || '') ||
+                    (d?.accountHolder || '').toLowerCase().includes((searchText || '').toLowerCase())
+                  )
+                )}
+                columns={columns}
+                pagination={{ pageSize: 10 }}
+              />
+            </div>
+          ) : (
+            <BankGatewayPanel />
+          )}
         </div>
       )}
 

@@ -525,6 +525,7 @@ async function getSePayConfigInternal({ strict = false } = {}) {
     einvoiceProviderAccountId: stored.einvoiceProviderAccountId || '',
     einvoiceTemplateCode: stored.einvoiceTemplateCode || '1',
     einvoiceSeries: stored.einvoiceSeries || 'C26TKN',
+    autoPostCashTransactions: Boolean(stored.autoPostCashTransactions),
     lastBankSyncAt: stored.lastBankSyncAt || '',
     lastWebhookAt: stored.lastWebhookAt || '',
   };
@@ -553,6 +554,7 @@ function sanitizeSePayConfig(cfg) {
     einvoiceProviderAccountId: cfg.einvoiceProviderAccountId,
     einvoiceTemplateCode: cfg.einvoiceTemplateCode,
     einvoiceSeries: cfg.einvoiceSeries,
+    autoPostCashTransactions: Boolean(cfg.autoPostCashTransactions),
     lastBankSyncAt: cfg.lastBankSyncAt,
     lastWebhookAt: cfg.lastWebhookAt,
   };
@@ -591,6 +593,7 @@ async function saveSePayConfig(patch) {
     einvoiceProviderAccountId: patch.einvoiceProviderAccountId !== undefined ? String(patch.einvoiceProviderAccountId || '').trim() : current.einvoiceProviderAccountId,
     einvoiceTemplateCode: patch.einvoiceTemplateCode !== undefined ? String(patch.einvoiceTemplateCode || '1').trim() : current.einvoiceTemplateCode,
     einvoiceSeries: patch.einvoiceSeries !== undefined ? String(patch.einvoiceSeries || 'C26TKN').trim() : current.einvoiceSeries,
+    autoPostCashTransactions: patch.autoPostCashTransactions !== undefined ? Boolean(patch.autoPostCashTransactions) : Boolean(current.autoPostCashTransactions),
     lastBankSyncAt: patch.lastBankSyncAt !== undefined ? String(patch.lastBankSyncAt || '') : current.lastBankSyncAt,
     lastWebhookAt: patch.lastWebhookAt !== undefined ? String(patch.lastWebhookAt || '') : current.lastWebhookAt,
   };
@@ -617,6 +620,7 @@ async function getPay2SConfigInternal({ strict = false } = {}) {
     webhookAuthMode: stored.webhookAuthMode || 'auto',
     webhookSecret: webhookSecret.value,
     webhookSecretDecryptError: webhookSecret.error,
+    autoPostCashTransactions: Boolean(stored.autoPostCashTransactions),
     lastBankSyncAt: stored.lastBankSyncAt || '',
     lastWebhookAt: stored.lastWebhookAt || '',
   };
@@ -635,6 +639,7 @@ function sanitizePay2SConfig(cfg) {
     webhookSecretConfigured: Boolean(cfg.webhookSecret) && !cfg.webhookSecretDecryptError,
     webhookSecretDecryptError: Boolean(cfg.webhookSecretDecryptError),
     webhookSecretPreview: maskSecret(cfg.webhookSecret),
+    autoPostCashTransactions: Boolean(cfg.autoPostCashTransactions),
     lastBankSyncAt: cfg.lastBankSyncAt,
     lastWebhookAt: cfg.lastWebhookAt,
   };
@@ -662,6 +667,7 @@ async function savePay2SConfig(patch) {
     webhookSecretEnc: patch.webhookSecret !== undefined
       ? (String(patch.webhookSecret).trim() ? encryptField(String(patch.webhookSecret).trim(), 'finance') : '')
       : (current.webhookSecret ? encryptField(current.webhookSecret, 'finance') : ''),
+    autoPostCashTransactions: patch.autoPostCashTransactions !== undefined ? Boolean(patch.autoPostCashTransactions) : Boolean(current.autoPostCashTransactions),
     lastBankSyncAt: patch.lastBankSyncAt !== undefined ? String(patch.lastBankSyncAt || '') : current.lastBankSyncAt,
     lastWebhookAt: patch.lastWebhookAt !== undefined ? String(patch.lastWebhookAt || '') : current.lastWebhookAt,
   };
@@ -1082,14 +1088,126 @@ async function upsertBankTransactions(normalizedRows, policy) {
         initialStatus, JSON.stringify(flags), JSON.stringify(item.raw || {}), ts, ts
       );
     imported += 1;
-    if (initialStatus === 'unmatched') {
-      const inserted = await db.prepare('SELECT * FROM tax_hub_bank_transactions WHERE id = ?').get(id);
+    const inserted = await db.prepare('SELECT * FROM tax_hub_bank_transactions WHERE id = ?').get(id);
+    if (initialStatus === 'unmatched' && inserted) {
       const match = await tryMatchSingleBankTx(inserted);
       if (match?.status === 'matched' || match?.status === 'amount_mismatch') matched += 1;
       else if (match?.status === 'needs_manual_review') manualReview += 1;
     }
+    if (inserted) {
+      try {
+        const providerCfg = item.provider === 'pay2s'
+          ? await getPay2SConfigInternal()
+          : await getSePayConfigInternal();
+        if (providerCfg?.autoPostCashTransactions) {
+          await postBankTransactionToCashLedger(inserted);
+        }
+      } catch {
+        // Never fail bank ingestion if auto-posting fails
+      }
+    }
   }
   return { imported, duplicates, crossProviderDuplicates, matched, manualReview };
+}
+
+function extractBankTxExtras(row) {
+  const raw = safeJsonParse(row?.raw_json, {});
+  const balanceRaw = raw.accumulated ?? raw.balance ?? raw.runningBalance ?? raw.afterBalance ?? null;
+  const balanceAfter = balanceRaw !== null && balanceRaw !== '' && Number.isFinite(Number(balanceRaw))
+    ? Number(balanceRaw)
+    : null;
+  const counterpartyName = String(
+    raw.counterAccountName || raw.counter_account_name || raw.senderName || raw.receiverName
+    || raw.corresponsiveName || raw.beneficiaryName || raw.subAccount || ''
+  ).trim();
+  const counterpartyAccount = String(
+    raw.counterAccountNumber || raw.counter_account_number || raw.corresponsiveAccount || raw.senderAccount || ''
+  ).trim();
+  const counterpartyBank = String(
+    raw.counterAccountBankName || raw.counter_account_bank_name || raw.corresponsiveBankName || ''
+  ).trim();
+  return { balanceAfter, counterpartyName, counterpartyAccount, counterpartyBank };
+}
+
+async function postBankTransactionToCashLedger(bankRow, actorId = '') {
+  if (!bankRow || Number(bankRow.amount || 0) <= 0) return { ok: false, reason: 'invalid_amount' };
+  const sourceDoc = `bank-tx:${bankRow.id}`;
+  const existing = await db.prepare('SELECT id, code FROM finance_cash_transactions WHERE source_document = ?').get(sourceDoc);
+  if (existing) return { ok: true, skipped: true, code: existing.code, id: existing.id };
+
+  let createdBy = String(actorId || '').trim();
+  if (!createdBy) {
+    const adminRow = await db.prepare("SELECT id FROM users WHERE role = 'ADMIN' ORDER BY created_at ASC LIMIT 1").get();
+    const anyUser = adminRow || await db.prepare('SELECT id FROM users ORDER BY created_at ASC LIMIT 1').get();
+    createdBy = anyUser?.id || '';
+  }
+  if (!createdBy) return { ok: false, reason: 'no_actor' };
+
+  const accDigits = String(bankRow.account_number || '').replace(/\D/g, '');
+  const bankAccounts = await db.prepare('SELECT id, bank_name, account_number, currency FROM finance_bank_accounts').all();
+  const matchedBank = bankAccounts.find((b) => {
+    const bDigits = String(b.account_number || '').replace(/\D/g, '');
+    return bDigits && accDigits && (bDigits === accDigits || bDigits.endsWith(accDigits) || accDigits.endsWith(bDigits));
+  });
+  const accountName = matchedBank
+    ? `${matchedBank.bank_name} (${matchedBank.account_number})`
+    : `${bankRow.bank_brand || 'Ngân hàng'} (${bankRow.account_number || 'Chưa rõ'})`;
+  const sourceAccountId = matchedBank?.id || null;
+  const isIn = bankRow.transfer_type === 'in';
+  const txType = isIn ? 'Thu' : 'Chi';
+  const extras = extractBankTxExtras(bankRow);
+  const counterparty = extras.counterpartyName
+    || extras.counterpartyAccount
+    || (isIn ? 'Khách hàng chuyển khoản' : 'Đối tác nhận tiền');
+  const amount = Math.round(Math.abs(Number(bankRow.amount || 0)));
+  const txDate = String(bankRow.transaction_date || todayVietnamIso()).slice(0, 10);
+  const ts = nowIso();
+  const id = randomUUID();
+  const codePrefix = isIn ? 'PTNH' : 'PCNH';
+  const codeSuffix = String(bankRow.reference_code || bankRow.provider_tx_id || id.slice(0, 8)).replace(/[^A-Za-z0-9]/g, '').slice(-10).toUpperCase() || id.slice(0, 6).toUpperCase();
+  const code = `${codePrefix}-${txDate.replace(/-/g, '')}-${codeSuffix}-${randomBytes(2).toString('hex').toUpperCase()}`;
+  const category = isIn
+    ? (bankRow.reconcile_status === 'intermediary_settlement' ? 'Rút tiền từ ví trung gian' : 'Thu tiền gửi ngân hàng')
+    : 'Chi tiền gửi ngân hàng';
+  const journalLines = isIn
+    ? [
+      { account: '1121', debit: amount, credit: 0, note: `Thu tiền gửi ngân hàng (${bankRow.provider || 'bank'})` },
+      { account: bankRow.reconcile_status === 'intermediary_settlement' ? '1388' : '131', debit: 0, credit: amount, note: counterparty },
+    ]
+    : [
+      { account: '331', debit: amount, credit: 0, note: counterparty },
+      { account: '1121', debit: 0, credit: amount, note: `Chi tiền gửi ngân hàng (${bankRow.provider || 'bank'})` },
+    ];
+  const noteText = String(bankRow.content || '').trim();
+  const refText = String(bankRow.reference_code || bankRow.provider_tx_id || '').trim();
+
+  try {
+    await db.prepare(`INSERT INTO finance_cash_transactions (
+      id, code, transaction_type, source, category, amount, transaction_date, counterparty,
+      account_name, status, note, journal_lines_json, attachments_json, voucher_date, currency,
+      reference, staff_employee_code, payer_name, counterparty_address, attachment_count,
+      source_document, source_account_id, created_by, created_at, updated_at
+    ) VALUES (?, ?, ?, 'bank', ?, ?, ?, ?, ?, 'Đã hoàn thành', ?, ?, '[]', ?, ?, ?, '', ?, '', 0, ?, ?, ?, ?, ?)`)
+      .run(
+        id, code, txType, category, amount, txDate, counterparty,
+        accountName, noteText, JSON.stringify(journalLines), txDate, matchedBank?.currency || 'VND',
+        refText, counterparty, sourceDoc, sourceAccountId, createdBy, ts, ts,
+      );
+  } catch {
+    // Fallback if SQLite test DB doesn't have source_account_id column yet
+    await db.prepare(`INSERT INTO finance_cash_transactions (
+      id, code, transaction_type, source, category, amount, transaction_date, counterparty,
+      account_name, status, note, journal_lines_json, attachments_json, voucher_date, currency,
+      reference, staff_employee_code, payer_name, counterparty_address, attachment_count,
+      source_document, created_by, created_at, updated_at
+    ) VALUES (?, ?, ?, 'bank', ?, ?, ?, ?, ?, 'Đã hoàn thành', ?, ?, '[]', ?, ?, ?, '', ?, '', 0, ?, ?, ?, ?)`)
+      .run(
+        id, code, txType, category, amount, txDate, counterparty,
+        accountName, noteText, JSON.stringify(journalLines), txDate, matchedBank?.currency || 'VND',
+        refText, counterparty, sourceDoc, createdBy, ts, ts,
+      );
+  }
+  return { ok: true, skipped: false, id, code };
 }
 
 async function runReconciliation() {
@@ -3929,12 +4047,52 @@ export async function handleTaxHubRequest({
     if (url.searchParams.get('provider')) { where.push('provider = ?'); params.push(url.searchParams.get('provider')); }
     if (url.searchParams.get('transferType')) { where.push('transfer_type = ?'); params.push(url.searchParams.get('transferType')); }
     if (url.searchParams.get('reconcileStatus')) { where.push('reconcile_status = ?'); params.push(url.searchParams.get('reconcileStatus')); }
+    if (url.searchParams.get('accountNumber')) {
+      const digits = String(url.searchParams.get('accountNumber') || '').replace(/\D/g, '');
+      if (digits) { where.push('account_number LIKE ?'); params.push(`%${digits}%`); }
+    }
     if (url.searchParams.get('from')) { where.push('SUBSTR(transaction_date, 1, 10) >= ?'); params.push(url.searchParams.get('from')); }
     if (url.searchParams.get('to')) { where.push('SUBSTR(transaction_date, 1, 10) <= ?'); params.push(url.searchParams.get('to')); }
-    const limit = Math.min(200, Math.max(1, Number(url.searchParams.get('limit') || 100)));
+    const limit = Math.min(500, Math.max(1, Number(url.searchParams.get('limit') || 150)));
     const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : '';
     const rows = await db.prepare(`SELECT * FROM tax_hub_bank_transactions ${whereSql} ORDER BY transaction_date DESC LIMIT ?`).all(...params, limit);
-    sendJson(response, 200, { data: rows.map(serializeBankTxRow) });
+    const postedRows = await db.prepare("SELECT source_document, code FROM finance_cash_transactions WHERE source_document LIKE 'bank-tx:%'").all();
+    const postedByBankTxId = new Map(postedRows.map((p) => [String(p.source_document || '').replace(/^bank-tx:/, ''), p.code]));
+    sendJson(response, 200, {
+      data: rows.map((r) => ({
+        ...serializeBankTxRow(r),
+        ...extractBankTxExtras(r),
+        postedCashCode: postedByBankTxId.get(r.id) || '',
+      })),
+    });
+    return true;
+  }
+
+  if (method === 'POST' && resource === '/tax-hub/bank-transactions/post-to-cash') {
+    const body = parseJsonOrThrow(await readRawBody(request));
+    const ids = Array.isArray(body.ids) ? body.ids.map((v) => String(v || '').trim()).filter(Boolean).slice(0, 200) : [];
+    const accountNumber = String(body.accountNumber || '').replace(/\D/g, '');
+    const limit = Math.min(200, Math.max(1, Number(body.limit || 100)));
+    let rows = [];
+    if (ids.length > 0) {
+      const ph = ids.map(() => '?').join(',');
+      rows = await db.prepare(`SELECT * FROM tax_hub_bank_transactions WHERE id IN (${ph}) ORDER BY transaction_date ASC`).all(...ids);
+    } else if (accountNumber) {
+      rows = await db.prepare('SELECT * FROM tax_hub_bank_transactions WHERE account_number LIKE ? ORDER BY transaction_date DESC LIMIT ?').all(`%${accountNumber}%`, limit);
+    } else {
+      rows = await db.prepare('SELECT * FROM tax_hub_bank_transactions ORDER BY transaction_date DESC LIMIT ?').all(limit);
+    }
+    let postedCount = 0;
+    let skippedCount = 0;
+    const results = [];
+    for (const r of rows) {
+      const res = await postBankTransactionToCashLedger(r, actor.id);
+      if (res.ok && !res.skipped) postedCount += 1;
+      else if (res.skipped) skippedCount += 1;
+      results.push({ id: r.id, ...res });
+    }
+    await recordAuditEvent(actor.id, 'tax_hub.bank_tx.post_to_cash', 'finance_cash_transactions', accountNumber || 'batch', { postedCount, skippedCount });
+    sendJson(response, 200, { postedCount, skippedCount, results });
     return true;
   }
 

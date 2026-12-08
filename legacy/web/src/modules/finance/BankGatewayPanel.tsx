@@ -100,12 +100,14 @@ export const BankGatewayPanel: React.FC = () => {
         webhookAuthMode: sp.webhookAuthMode || 'auto',
         bankAccountNumber: sp.bankAccountNumber || '',
         bankAccountId: sp.bankAccountId || '',
+        autoPostCashTransactions: sp.autoPostCashTransactions ? 'on' : 'off',
         webhookSecret: '',
         bankApiToken: '',
       });
       pay2sForm.setFieldsValue({
         webhookAuthMode: p2s.webhookAuthMode || 'auto',
         bankAccounts: p2s.bankAccounts || '',
+        autoPostCashTransactions: p2s.autoPostCashTransactions ? 'on' : 'off',
         webhookSecret: '',
         secretKey: '',
       });
@@ -126,6 +128,7 @@ export const BankGatewayPanel: React.FC = () => {
         webhookAuthMode: values.webhookAuthMode || 'auto',
         bankAccountNumber: values.bankAccountNumber || '',
         bankAccountId: values.bankAccountId || '',
+        autoPostCashTransactions: values.autoPostCashTransactions === 'on',
       };
       if (values.webhookSecret) payload.webhookSecret = values.webhookSecret;
       if (values.bankApiToken) payload.bankApiToken = values.bankApiToken;
@@ -147,6 +150,7 @@ export const BankGatewayPanel: React.FC = () => {
         enabled: true,
         webhookAuthMode: values.webhookAuthMode || 'auto',
         bankAccounts: values.bankAccounts || '',
+        autoPostCashTransactions: values.autoPostCashTransactions === 'on',
       };
       if (values.webhookSecret) payload.webhookSecret = values.webhookSecret;
       if (values.secretKey) payload.secretKey = values.secretKey;
@@ -356,10 +360,25 @@ export const BankGatewayPanel: React.FC = () => {
             <Form.Item name="bankAccountNumber" label="Số tài khoản">
               <Input placeholder="6666662018" />
             </Form.Item>
+            <Form.Item name="autoPostCashTransactions" label="Tự động ghi sang Thu, chi tiền">
+              <Select options={[{ value: 'off', label: 'Tắt (chỉ lưu sao kê)' }, { value: 'on', label: 'Bật (tự động lập phiếu Thu/Chi)' }]} />
+            </Form.Item>
           </div>
-          <div style={{ display: 'flex', gap: 8 }}>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
             <Button type="primary" htmlType="submit" icon={<SaveOutlined />} style={PRIMARY_BTN} disabled={saving}>Lưu</Button>
             <Button icon={<SyncOutlined />} disabled={syncing} onClick={() => void syncProvider('sepay')}>Đồng bộ sao kê</Button>
+            <Button disabled={syncing} onClick={async () => {
+              setSyncing(true);
+              try {
+                const { data } = await taxHubApi.postBankTransactionsToCash({ accountNumber: sepayForm.getFieldValue('bankAccountNumber') || undefined, limit: 200 });
+                message.success(`Đã ghi ${data.postedCount} phiếu mới sang Sổ Thu, chi tiền (bỏ qua ${data.skippedCount} giao dịch đã ghi).`);
+                await load();
+              } catch (err: any) {
+                message.error(err?.response?.data?.message || 'Ghi sang Thu, chi tiền thất bại.');
+              } finally {
+                setSyncing(false);
+              }
+            }}>Ghi sang Thu, chi tiền</Button>
           </div>
         </Form>
       )}
@@ -386,10 +405,25 @@ export const BankGatewayPanel: React.FC = () => {
             <Form.Item name="bankAccounts" label="Số tài khoản lọc">
               <Input placeholder="Để trống lấy tất cả" />
             </Form.Item>
+            <Form.Item name="autoPostCashTransactions" label="Tự động ghi sang Thu, chi tiền">
+              <Select options={[{ value: 'off', label: 'Tắt (chỉ lưu sao kê)' }, { value: 'on', label: 'Bật (tự động lập phiếu Thu/Chi)' }]} />
+            </Form.Item>
           </div>
-          <div style={{ display: 'flex', gap: 8 }}>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
             <Button type="primary" htmlType="submit" icon={<SaveOutlined />} style={PRIMARY_BTN} disabled={saving}>Lưu</Button>
             <Button icon={<SyncOutlined />} disabled={syncing} onClick={() => void syncProvider('pay2s')}>Đồng bộ sao kê</Button>
+            <Button disabled={syncing} onClick={async () => {
+              setSyncing(true);
+              try {
+                const { data } = await taxHubApi.postBankTransactionsToCash({ limit: 200 });
+                message.success(`Đã ghi ${data.postedCount} phiếu mới sang Sổ Thu, chi tiền (bỏ qua ${data.skippedCount} giao dịch đã ghi).`);
+                await load();
+              } catch (err: any) {
+                message.error(err?.response?.data?.message || 'Ghi sang Thu, chi tiền thất bại.');
+              } finally {
+                setSyncing(false);
+              }
+            }}>Ghi sang Thu, chi tiền</Button>
           </div>
         </Form>
       )}

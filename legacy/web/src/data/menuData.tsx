@@ -204,7 +204,7 @@ export const KIYOVN_MENU_ITEMS: MenuItem[] = [
         children: [
           { id: 'fin-cash-flow', title: 'Tổng quan dòng tiền', path: '/admin/finance/cash/flow' },
           { id: 'fin-cash-trx', title: 'Thu, chi tiền', path: '/admin/finance/cash/transactions' },
-          { id: 'fin-cash-bank', title: 'Tài khoản và Sao kê ngân hàng', path: '/admin/finance/cash/bank/accounts' },
+          { id: 'fin-cash-bank', title: 'Tài khoản ngân hàng', path: '/admin/finance/cash/bank/accounts' },
           { id: 'fin-cash-transfer', title: 'Chuyển tiền nội bộ', path: '/admin/finance/cash/transfer' },
           { id: 'fin-cash-audit', title: 'Kiểm kê quỹ', path: '/admin/finance/cash/audit' },
           { id: 'fin-cash-loans', title: 'Khoản vay', path: '/admin/finance/cash/loans' },

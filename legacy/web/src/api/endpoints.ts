@@ -1943,8 +1943,10 @@ export const taxHubApi = {
     api.post<any>('/tax-hub/ledger/sync', payload),
   migrateLegacy: (payload: { dryRun: boolean; intermediaryCsv?: string; provider?: string }) =>
     api.post<any>('/tax-hub/migration/reclassify-legacy', payload),
-  listBankTransactions: (params?: { provider?: string; transferType?: string; reconcileStatus?: string; limit?: number }) =>
-    api.get<{ data: TaxHubBankTx[] }>('/tax-hub/bank-transactions', { params }),
+  listBankTransactions: (params?: { provider?: string; transferType?: string; reconcileStatus?: string; accountNumber?: string; from?: string; to?: string; limit?: number }) =>
+    api.get<{ data: Array<TaxHubBankTx & { postedCashCode?: string; balanceAfter?: number | null; counterpartyName?: string; counterpartyAccount?: string; counterpartyBank?: string }> }>('/tax-hub/bank-transactions', { params }),
+  postBankTransactionsToCash: (payload: { ids?: string[]; accountNumber?: string; limit?: number }) =>
+    api.post<{ postedCount: number; skippedCount: number; results: any[] }>('/tax-hub/bank-transactions/post-to-cash', payload),
   listEInvoices: (params?: { status?: string; appCode?: string; limit?: number }) =>
     api.get<{ data: TaxHubEInvoice[] }>('/tax-hub/einvoices', { params }),
   issueEInvoice: (id: string, payload?: Record<string, unknown>) =>
