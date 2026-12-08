@@ -1029,8 +1029,13 @@ class DataService {
   // Generic fallback screens read/write via backend SQLite collections with user-namespaced non-sensitive LocalStorage cache
   public getGenericData(scope: string): any[] {
     const key = scope.replace(/[^a-z0-9]+/gi, '_').toLowerCase();
+    const namespace = this.getEffectiveNamespace();
+    const isUnauthenticatedBrowser = typeof window !== 'undefined' && (!namespace || !window.localStorage?.getItem('minepanel_token'));
+    if (isUnauthenticatedBrowser) {
+      return [];
+    }
     if (!this.genericCache.has(key)) {
-      const stored = loadFromStorage(key, this.getEffectiveNamespace());
+      const stored = loadFromStorage(key, namespace);
       if (stored && Array.isArray(stored)) {
         this.genericCache.set(key, stored);
       } else {
@@ -1052,6 +1057,10 @@ class DataService {
   public async refreshGenericData(scope: string): Promise<any[]> {
     const key = scope.replace(/[^a-z0-9]+/gi, '_').toLowerCase();
     const requestNamespace = this.getEffectiveNamespace();
+    const isUnauthenticatedBrowser = typeof window !== 'undefined' && (!requestNamespace || !window.localStorage?.getItem('minepanel_token'));
+    if (isUnauthenticatedBrowser) {
+      return [];
+    }
     const requestEpoch = this.sessionEpoch;
     const initialRows = this.genericCache.get(key);
     const rows: any[] = [];

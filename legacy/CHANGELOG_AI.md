@@ -4,6 +4,30 @@ Tài liệu này ghi lại toàn bộ lịch sử các tác vụ chỉnh sửa, 
 
 ---
 
+## [2026-12-08] - Cải tổ toàn diện phân hệ Kế toán & Tài chính (`legacy/web`, `legacy/api`)
+
+- **Kiến trúc & Bảo mật (Stage 1A–1B, commits `0a24dcd`, `62ea44e`)**:
+  - `legacy/api/crypto.mjs`: Fail-closed AES-256-GCM decrypt (không trả plaintext cũ khi giải mã lỗi); `legacy/api/db.mjs`: bổ sung `ON DELETE RESTRICT` + trigger bảo vệ bảng `users` khỏi cascade xóa dữ liệu doanh nghiệp.
+  - `legacy/api/taxHub.mjs`: Siết phân tách `sourceApp` trên Tax Hub (`403` cross-app); `legacy/api/index.mjs` + `AdminPermissionsModule.tsx` + `delegatedAccess.ts`: triển khai 8 quyền chi tiết Tài chính (`approve`, `pay`, `post`, `reverse`, `closePeriod`, `reopenPeriod`, `issueInvoice`, `fileTax`), tách quyền lập/duyệt phiếu thu chi (Cash SoD), bỏ stub chữ ký số `CA-2026`.
+  - Khóa kỳ kế toán đồng bộ (`requireOpenLedgerPeriod`) trên khấu hao, lương, chuyển tiền nội bộ; bổ sung `POST /finance/general-ledger/reopen` và `/entries/:key/reverse`; hoàn thiện kết chuyển & bảng lương `TT132`; chặn bypass tuyến không tiền tố `/admin` ở `App.tsx`; thêm scope nhạy cảm trong `dataService.ts`; xuất PDF Unicode Type3 138 glyph tiếng Việt thật trong `fileExporter.ts`.
+- **Thuế, Ngân hàng & Chứng từ (Stage 2, commit `b3a2bba`)**:
+  - `taxPolicyEngine.mjs`, `tradeRules.mjs`, `taxHub.mjs`: Thực thi `bankProofVerified` và cộng dồn thanh toán tiền mặt cùng NCC trong ngày theo Điều 26 NĐ 181/2025 (`SAME_DAY_AGGREGATE_OVER_THRESHOLD`); sửa XML HTKK `01_GTGT` (`<soThueGTGTDuocGiam2PhanTram>`) và `05_KK_TNCN` (`[21]..[34]`); giữ trạng thái chưa khớp SePay (`paymentStatus !== 'paid'`); mở rộng `PATCH`/`DELETE` cho `/finance/bank-accounts/:id` và `/finance/documents/:id`; sửa `bankStatementImport.ts` (lỗi cột 0) và múi giờ VN (`todayInVietnam`).
+- **Tái cấu trúc 12 phân hệ, Danh mục dùng chung & Thương mại (Stage 3, commit `9b6b1ea`)**:
+  - `legacy/web/src/data/menuData.tsx` + `GenericModulePage.tsx`: Gom **88** mục menu tài chính cũ thành **12** phân hệ / **55** mục hợp nhất (`Tổng quan`, `Tiền và Ngân hàng`, `Mua hàng`, `Bán hàng`, `Hóa đơn`, `Kho hàng`, `Tiền lương`, `Tài sản và Chi phí`, `Thuế`, `Kế toán tổng hợp`, `Báo cáo`, `Thiết lập`) kèm **39** `<Navigate>` giữ tương thích ngược mọi URL cũ và hợp nhất `FinanceIntegrationsHub`.
+  - `legacy/web/src/modules/finance/FinanceMasterSelects.tsx`: Tạo bộ danh mục dùng chung (`BankAccountSelect`, `InventoryItemSelect`, `DepartmentSelect`, `CoaAccountSelect`) dùng UUID chuẩn + nút `+` thêm nhanh không mất dữ liệu form đang nhập; gắn vào `DocumentLinesEditor.tsx`, `CashTransactionsModule.tsx`, `BudgetModule.tsx`, `SalesModule.tsx`, `PurchasingModule.tsx`.
+  - Hoàn thiện CRUD/Hủy/GL/COGS/chi phí mua hàng `1562`/hóa đơn điện tử nháp ở `SalesModule.tsx`, `PurchasingModule.tsx`, `BankAccountsModule.tsx`, `tradeAdjustments.ts`.
+- **Đồng bộ Sổ Cái, BCTC, Giá thành, Lương, Kho & Ổn định E2E (Stage 4–5, commit `b467892` + Stage 5)**:
+  - `legacy/api/index.mjs`, `costingRules.mjs`: Thêm `GET /finance/costing/gl-summary`, `POST /finance/costing/:key/ledger-entry` (hỗ trợ cả `TT133` trực tiếp `154 -> 155/632` và `TT132` `1524 -> 1526/91121`), `POST /finance/prepaid-expenses/:key/amortize` (`242 -> 6422/6427`), `POST /finance/equity/:key/ledger-entry` (`4111/421/3388`); thêm UI kết nối ở `PrepaidExpensesModule.tsx`, `EquityModule.tsx`, `CostingRunsModule.tsx`, `CostingModule.tsx`.
+  - `financialStatementsRules.mts`, `FinancialStatementsPanel.tsx`, `BudgetModule.tsx`: Bù trừ công nợ `131`/`331` theo từng đối tác không bù trừ chéo, trừ dự phòng `229`, đối chiếu `113` & số kỳ trước trên `B01-DN`/`B02-DN`/`B03-DN`; tổng hợp `actualSpent` thật ở `BudgetModule.tsx`.
+  - `PayrollModule.tsx`, `payrollExports.ts`, `LoansModule.tsx`, `InventoryModule.tsx`, `DigitalSignatureModule.tsx`, `TaxModule.tsx`: Thêm KPCĐ 2% (`3382`), thuế TNCN (`3335`), chi lương trực tiếp ở bảng chính, giữ tab trạng thái ở Khoản vay, xuất XLSX/ICS thay stub chết ở Thuế.
+  - `AuthContext.tsx` & `dataService.ts`: Sửa race condition ghi đè token cũ trong `validateStoredSession` khi chuyển tài khoản nhanh và chặn gọi `employee_my_profile` khi chưa đăng nhập trên trang công khai.
+- **Kết quả xác minh**:
+  - Backend: `legacy/api` `npm test` đạt **477/477** ca test (0 lỗi, 23.48s).
+  - Frontend: `npx tsc --noEmit` (**0 lỗi**), `npm test` đạt **262/262** ca test (4.74s), `vite build` (**5,352** modules, 7.06s).
+  - Chrome E2E cô lập (`phase2-browser-e2e.mjs --mode=all`): **245/245** Admin, **24/24** Employee, **4/4** Public, **6/6** luồng tương tác, **9/9** viewport responsive, **0** duplicate menu/route shadowing; 1 probe RBAC cũ `GET /audit-events` trả `404` (endpoint đọc thực tế là `GET /admin/audit-logs` đã khóa `requireAdmin`). Chi tiết xem [FINANCE_REFACTOR_REPORT.md](../FINANCE_REFACTOR_REPORT.md).
+
+---
+
 ## [2026-10-29] - Cấu hình mail server trong web cũ
 
 - Chỉ sửa trong `legacy/`: giữ mật khẩu SMTP ở máy chủ, mã hóa bằng AES-GCM, không trả lại bí mật từ API sau khi đọc hoặc lưu cấu hình. Cả hai màn cấu hình SMTP cho phép thay đổi các trường còn lại mà không cần nhập lại mật khẩu đã lưu; mật khẩu mới chỉ bắt buộc khi chưa cấu hình.

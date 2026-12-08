@@ -141,18 +141,26 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         return;
       }
 
+      const isSameActiveToken = () => {
+        try {
+          return localStorage.getItem(TOKEN_KEY) === initialSession.token;
+        } catch {
+          return true;
+        }
+      };
+
       try {
         const response = await authApi.getProfile();
         const verifiedUser = getResponseUser(response.data);
         if (!verifiedUser) throw new Error('Phản hồi hồ sơ đăng nhập không hợp lệ.');
         // Bỏ qua kết quả cũ nếu người dùng đã đăng xuất hoặc chuyển tài khoản trong lúc chờ xác thực phiên.
-        if (!active || dataService.getSessionEpoch() !== validationEpoch) return;
+        if (!active || dataService.getSessionEpoch() !== validationEpoch || !isSameActiveToken()) return;
         dataService.activateUserSession(verifiedUser);
         setUser(verifiedUser);
         persistSession(initialSession.token, verifiedUser);
         void dataService.syncInitialData();
       } catch (err: any) {
-        if (!active || dataService.getSessionEpoch() !== validationEpoch) return;
+        if (!active || dataService.getSessionEpoch() !== validationEpoch || !isSameActiveToken()) return;
         const isOffline = err?.response?.status === 502 || err?.response?.status === 504 || !err?.response || err?.code === 'ERR_NETWORK';
         if (isOffline && initialSession?.user) {
           dataService.activateUserSession(initialSession.user);
