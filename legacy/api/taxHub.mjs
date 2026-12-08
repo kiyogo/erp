@@ -4116,10 +4116,14 @@ export async function handleTaxHubRequest({
     const effectiveInvoiceSeries = (!hasLiveTemplates || rowMatchesLiveTemplate)
       ? (rowSeries || resolvedInvoiceSeries)
       : resolvedInvoiceSeries;
+    const vnNow = new Date(Date.now() + 7 * 60 * 60 * 1000).toISOString().replace('T', ' ').slice(0, 19);
+    const vnToday = vnNow.slice(0, 10);
+    const rawIssuedDate = String(row.issued_date || '').trim();
+    const effectiveIssuedDate = (!rawIssuedDate || rawIssuedDate.slice(0, 10) < vnToday) ? vnNow : rawIssuedDate;
     const apiPayload = {
       template_code: effectiveTemplateCode,
       invoice_series: effectiveInvoiceSeries,
-      issued_date: row.issued_date || ts.replace('T', ' ').slice(0, 19),
+      issued_date: effectiveIssuedDate,
       currency: row.currency || 'VND',
       provider_account_id: providerAccountId,
       reference_code: row.reference_code,
@@ -4147,8 +4151,8 @@ export async function handleTaxHubRequest({
       const res = await client.createInvoice(apiPayload);
       const trackingCode = res?.data?.tracking_code || '';
       const nextStatus = isDraft ? 'draft' : 'processing';
-      await db.prepare('UPDATE tax_hub_einvoices SET status = ?, tracking_code = ?, provider_account_id = ?, template_code = ?, invoice_series = ?, last_error = ?, provider_response_json = ?, updated_at = ? WHERE id = ?')
-        .run(nextStatus, trackingCode, providerAccountId, apiPayload.template_code, apiPayload.invoice_series, '', JSON.stringify(res), ts, row.id);
+      await db.prepare('UPDATE tax_hub_einvoices SET status = ?, tracking_code = ?, provider_account_id = ?, template_code = ?, invoice_series = ?, issued_date = ?, last_error = ?, provider_response_json = ?, updated_at = ? WHERE id = ?')
+        .run(nextStatus, trackingCode, providerAccountId, apiPayload.template_code, apiPayload.invoice_series, apiPayload.issued_date, '', JSON.stringify(res), ts, row.id);
       const updated = await db.prepare('SELECT * FROM tax_hub_einvoices WHERE id = ?').get(row.id);
       return { ok: true, invoice: serializeEInvoiceRow(updated), providerResponse: res };
     } catch (err) {
