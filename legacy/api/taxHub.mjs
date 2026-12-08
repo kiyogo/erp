@@ -3153,11 +3153,14 @@ export async function handleTaxHubRequest({
       client.listProviderAccounts(),
       client.getUsage().catch(() => null),
     ]);
+    const providerAccountsList = Array.isArray(providers?.data)
+      ? providers.data
+      : (Array.isArray(providers?.data?.items) ? providers.data.items : (Array.isArray(providers?.items) ? providers.items : []));
     sendJson(response, 200, {
       ok: true,
       environment: cfg.einvoiceEnvironment,
       baseUrl: client.baseUrl,
-      providerAccounts: providers?.data || [],
+      providerAccounts: providerAccountsList,
       usage: usage?.data || null,
     });
     return true;

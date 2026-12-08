@@ -146,8 +146,17 @@ export const SePayEInvoiceConfigPanel: React.FC<{ onConfigSaved?: (config: any) 
     setTesting(true);
     try {
       const { data } = await taxHubApi.testSePayEInvoice();
-      setProviders(data.providerAccounts || []);
-      message.success(`Kết nối ${data.environment} thành công (${(data.providerAccounts || []).length} nhà cung cấp).`);
+      const rawAccounts = data.providerAccounts;
+      const list = Array.isArray(rawAccounts)
+        ? rawAccounts
+        : (Array.isArray(rawAccounts?.items) ? rawAccounts.items : []);
+      setProviders(list);
+      const currentProviderId = String(form.getFieldValue('einvoiceProviderAccountId') || '').trim();
+      const activeFirst = list.find((item: any) => item?.active !== false && item?.id) || list[0];
+      if (!currentProviderId && activeFirst?.id) {
+        form.setFieldsValue({ einvoiceProviderAccountId: activeFirst.id });
+      }
+      message.success(`Kết nối ${data.environment} thành công (${list.length} nhà cung cấp${activeFirst?.provider ? `: ${activeFirst.provider}` : ''}).`);
     } catch (err: any) {
       message.error(err?.response?.data?.message || 'Kiểm tra SePay eInvoice thất bại.');
     } finally {
@@ -182,7 +191,17 @@ export const SePayEInvoiceConfigPanel: React.FC<{ onConfigSaved?: (config: any) 
             <Input placeholder={cfg.einvoiceClientSecretConfigured ? cfg.einvoiceClientSecretPreview : 'Nhập secret'} />
           </Form.Item>
           <Form.Item name="einvoiceProviderAccountId" label="Mã TK nhà cung cấp">
-            <Input placeholder={providers[0]?.id || 'Bấm Kiểm tra để lấy mã'} />
+            {providers.length > 0 ? (
+              <Select
+                options={providers.map((p: any) => ({
+                  value: p.id,
+                  label: `${p.provider || 'HĐĐT'} (${p.id})`,
+                }))}
+                placeholder="Chọn tài khoản nhà cung cấp"
+              />
+            ) : (
+              <Input placeholder="Bấm Kiểm tra kết nối để lấy mã" />
+            )}
           </Form.Item>
           <Form.Item name="einvoiceTemplateCode" label="Mẫu số">
             <Input placeholder="1" />
