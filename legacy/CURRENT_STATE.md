@@ -14,9 +14,9 @@ Tài liệu này đóng vai trò là **Bộ nhớ sống (Living Memory)** của
   - Frontend (`legacy/web/src/`): **435** tệp `.ts/.tsx/.mjs/.mts` (riêng `modules/finance/`: **78** tệp, **26.201** dòng); bộ danh mục dùng chung `FinanceMasterSelects.tsx` (618 dòng).
   - Cơ sở dữ liệu (`legacy/api/db.mjs`): **38** bảng SQL chạy kép trên PostgreSQL 18 (production `appdnt`) và SQLite (dev/test cô lập), có `ON DELETE RESTRICT` + trigger bảo vệ bảng `users`.
 - **Bộ kiểm thử và kiểm soát tự động**:
-  - Backend (`legacy/api/tests/*.test.mjs`): **84** tệp test, **477/477** ca pass (0 lỗi, 23,48s).
-  - Frontend (`legacy/web`): `npx tsc --noEmit` (**0** lỗi), **71** tệp test `tests/*.test.mjs` + rule test `src/**/*.test.mts` (**262/262** ca pass, 4,74s), `vite build` sạch (**5.352** modules, 7,06s).
-  - E2E Chrome cô lập (`phase2-browser-e2e.mjs --mode=all`): **245/245** Admin routes, **24/24** Employee routes, **4/4** Public routes, **6/6** luồng nghiệp vụ tương tác, **9/9** kiểm tra responsive, **0** `phase2Gaps`.
+  - Backend (`legacy/api/tests/*.test.mjs`): **84** tệp test, **477/477** ca pass (0 lỗi, 24,06s).
+  - Frontend (`legacy/web`): `npx tsc --noEmit` (**0** lỗi), **71** tệp test `tests/*.test.mjs` + rule test `src/**/*.test.mts` (**262/262** ca pass, 4,94s), `vite build` sạch (**5.352** modules, 6,50s).
+  - E2E Chrome cô lập (`phase2-browser-e2e.mjs`): Đợt `--mode=all` đạt **245/245** Admin routes, **24/24** Employee routes, **4/4** Public routes, **6/6** luồng nghiệp vụ tương tác, **9/9** kiểm tra responsive, **0** `phase2Gaps`; sau nâng cấp Tax Hub / E-Invoice chạy lại `--mode=flows` đạt **6/6** luồng & **9/9** responsive.
 - **Toàn vẹn dữ liệu & Định danh chuẩn**:
   - `serializers.mjs` khóa cứng `id: row.id` và `key: row.record_key` từ DB; `FinanceMasterSelects.tsx` sinh ID qua `generateEntityUuid()` / `createSystemCode()` và hỗ trợ `+` thêm nhanh giữ nguyên form chứng từ.
   - Chính sách Zero Fake Data, Fail-closed AES-GCM (`crypto.mjs`), và kiểm tra phiên (`AuthContext.tsx` + `dataService.ts`) được áp dụng đồng bộ trên toàn bộ luồng.

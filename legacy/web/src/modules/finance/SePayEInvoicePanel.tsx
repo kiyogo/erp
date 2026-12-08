@@ -238,11 +238,14 @@ export const SyncedEInvoiceQueue: React.FC<{
   const [rows, setRows] = useState<TaxHubEInvoice[]>([]);
   const [loading, setLoading] = useState(false);
   const [statusFilter, setStatusFilter] = useState<'all' | 'draft' | 'voided_draft' | 'processing' | 'issued' | 'adjusted_replaced' | 'failed'>(initialStatusFilter);
+  const [appFilter, setAppFilter] = useState<string>('all');
+  const [availableAppCodes, setAvailableAppCodes] = useState<string[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(20);
   const [pagination, setPagination] = useState({ page: 1, pageSize: 20, total: 0, totalPages: 1 });
   const [totals, setTotals] = useState({ syncedCount: 0, apiPendingDraftCount: 0, apiVoidedDraftCount: 0, failedCount: 0, confirmedCqtCount: 0, issuedPendingCqtCount: 0 });
+  const [selectedRowKeys, setSelectedRowKeys] = useState<Array<string | number>>([]);
   const [reasonModal, setReasonModal] = useState<{ id: string; referenceCode: string; action: 'adjust' | 'replace' } | null>(null);
   const [reason, setReason] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -252,7 +255,13 @@ export const SyncedEInvoiceQueue: React.FC<{
     setPage(1);
   }, [initialStatusFilter]);
 
-  const load = async (targetPage = page, targetPageSize = pageSize, targetStatus = statusFilter, targetSearch = searchQuery) => {
+  const load = async (
+    targetPage = page,
+    targetPageSize = pageSize,
+    targetStatus = statusFilter,
+    targetSearch = searchQuery,
+    targetApp = appFilter,
+  ) => {
     setLoading(true);
     try {
       const { data } = await api.get('/tax-hub/einvoices/unified', {
@@ -260,12 +269,16 @@ export const SyncedEInvoiceQueue: React.FC<{
           source: 'synced',
           draftsOnly: draftsOnly ? '1' : undefined,
           status: targetStatus !== 'all' ? targetStatus : undefined,
+          appCode: targetApp && targetApp !== 'all' ? targetApp : undefined,
           search: targetSearch.trim() || undefined,
           page: targetPage,
           pageSize: targetPageSize,
         },
       });
       setRows(Array.isArray(data?.data) ? data.data : []);
+      if (Array.isArray(data?.availableAppCodes)) {
+        setAvailableAppCodes(data.availableAppCodes.filter((c: string) => c && c !== 'ERP'));
+      }
       if (data?.pagination) setPagination(data.pagination);
       if (data?.totals) setTotals(data.totals);
     } catch (err: any) {
@@ -277,8 +290,8 @@ export const SyncedEInvoiceQueue: React.FC<{
   };
 
   useEffect(() => {
-    void load(page, pageSize, statusFilter, searchQuery);
-  }, [draftsOnly, page, pageSize, statusFilter]);
+    void load(page, pageSize, statusFilter, searchQuery, appFilter);
+  }, [draftsOnly, page, pageSize, statusFilter, appFilter]);
 
   const counts = useMemo(() => ({
     total: draftsOnly
@@ -293,8 +306,60 @@ export const SyncedEInvoiceQueue: React.FC<{
   if (!loading && counts.total === 0 && !rows.length && !showEmpty) return null;
 
   const refreshAll = async () => {
-    await load(page, pageSize, statusFilter, searchQuery);
+    setSelectedRowKeys([]);
+    await load(page, pageSize, statusFilter, searchQuery, appFilter);
     onChanged?.();
+  };
+
+  const selectedIds = selectedRowKeys.map(String);
+  const selectedIssuableIds = rows.filter((r) => selectedIds.includes(r.id) && ['draft', 'failed'].includes(r.status)).map((r) => r.id);
+  const selectedSyncableIds = rows.filter((r) => selectedIds.includes(r.id) && ['queued', 'processing', 'issued'].includes(r.status)).map((r) => r.id);
+
+  const runBatchIssue = (explicitIds?: string[]) => {
+    const targetIds = explicitIds && explicitIds.length > 0 ? explicitIds : [];
+    const targetLabel = targetIds.length > 0
+      ? `${targetIds.length} bản nháp đã chọn`
+      : `tối đa 50 bản nháp chờ phát hành${appFilter !== 'all' ? ` của ứng dụng ${appFilter}` : ''}`;
+    Modal.confirm({
+      title: 'Phát hành hàng loạt hóa đơn điện tử',
+      content: `Hệ thống sẽ lần lượt gửi ${targetLabel} sang nhà cung cấp SePay eInvoice đang cấu hình để ký số và xin cấp mã CQT.`,
+      okText: 'Bắt đầu phát hành',
+      cancelText: 'Hủy',
+      onOk: async () => {
+        setSubmitting(true);
+        try {
+          const { data } = await taxHubApi.batchIssueEInvoices(
+            targetIds.length > 0
+              ? { ids: targetIds }
+              : { appCode: appFilter !== 'all' ? appFilter : undefined, limit: 50 },
+          );
+          message.success(`Đã xử lý ${data.totalProcessed} bản nháp: ${data.issuedCount} đã gửi phát hành, ${data.failedCount} lỗi, ${data.skippedCount} bỏ qua.`);
+          await refreshAll();
+        } catch (err: any) {
+          message.error(err?.response?.data?.message || 'Phát hành hàng loạt thất bại.');
+          await refreshAll();
+        } finally {
+          setSubmitting(false);
+        }
+      },
+    });
+  };
+
+  const runBatchSync = async () => {
+    setSubmitting(true);
+    try {
+      const { data } = await taxHubApi.batchSyncEInvoices(
+        selectedSyncableIds.length > 0
+          ? { ids: selectedSyncableIds }
+          : { appCode: appFilter !== 'all' ? appFilter : undefined, limit: 50 },
+      );
+      message.success(`Đã cập nhật ${data.updatedCount}/${data.totalProcessed} hóa đơn (${data.confirmedCqtCount} hóa đơn đã có mã CQT).`);
+      await refreshAll();
+    } catch (err: any) {
+      message.error(err?.response?.data?.message || 'Cập nhật CQT hàng loạt thất bại.');
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   const runAction = async (row: TaxHubEInvoice, action: 'issue' | 'sync') => {
@@ -354,37 +419,65 @@ export const SyncedEInvoiceQueue: React.FC<{
 
   const filterOptions = draftsOnly
     ? [
-        { value: 'all', label: `Tất cả (${counts.total})` },
-        { value: 'draft', label: `Nháp đồng bộ API (${counts.draft})` },
+        { value: 'all', label: `Tất cả nháp (${counts.total})` },
+        { value: 'draft', label: `Nháp chờ phát hành (${counts.draft})` },
         { value: 'voided_draft', label: `Nháp không xuất (${counts.voidedDraft})` },
         { value: 'failed', label: `Lỗi (${counts.failed})` },
       ]
     : [
         { value: 'all', label: `Tất cả (${counts.total})` },
+        { value: 'issued', label: `Đã phát hành (${counts.issued})` },
+        { value: 'processing', label: 'Đang chờ CQT' },
+        { value: 'adjusted_replaced', label: 'Điều chỉnh, thay thế' },
         { value: 'draft', label: `Nháp đồng bộ API (${counts.draft})` },
         { value: 'voided_draft', label: `Nháp không xuất (${counts.voidedDraft})` },
-        { value: 'issued', label: `Đã phát hành (${counts.issued})` },
-        { value: 'adjusted_replaced', label: 'Điều chỉnh, thay thế' },
         { value: 'failed', label: `Lỗi (${counts.failed})` },
       ];
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-        <Segmented value={statusFilter} onChange={(v: any) => { setStatusFilter(v); setPage(1); }} options={filterOptions} />
+        <Segmented value={statusFilter} onChange={(v: any) => { setStatusFilter(v); setPage(1); setSelectedRowKeys([]); }} options={filterOptions} />
         <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+          <Select
+            aria-label="Lọc theo ứng dụng"
+            value={appFilter}
+            style={{ width: 165 }}
+            onChange={(v: string) => { setAppFilter(v); setPage(1); setSelectedRowKeys([]); }}
+            options={[
+              { value: 'all', label: 'Tất cả ứng dụng' },
+              ...availableAppCodes.map((code) => ({ value: code, label: code })),
+            ]}
+          />
           <Input
             prefix={<SearchOutlined style={{ color: '#94A3B8' }} />}
             value={searchQuery}
             onChange={(e: any) => setSearchQuery(e.target.value)}
-            onPressEnter={() => { setPage(1); void load(1, pageSize, statusFilter, searchQuery); }}
+            onPressEnter={() => { setPage(1); void load(1, pageSize, statusFilter, searchQuery, appFilter); }}
             placeholder="Tìm mã tham chiếu, số HĐ, CQT, MST..."
             allowClear
-            style={{ width: 260 }}
+            style={{ width: 240 }}
           />
-          <Button icon={<SearchOutlined />} onClick={() => { setPage(1); void load(1, pageSize, statusFilter, searchQuery); }}>Tìm</Button>
+          <Button icon={<SearchOutlined />} onClick={() => { setPage(1); void load(1, pageSize, statusFilter, searchQuery, appFilter); }}>Tìm</Button>
           <Button icon={<SyncOutlined />} loading={loading} onClick={() => void refreshAll()}>Làm mới</Button>
         </div>
+      </div>
+      <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+        {selectedIssuableIds.length > 0 && (
+          <Button type="primary" style={PRIMARY_BTN} icon={<SendOutlined />} disabled={submitting} onClick={() => runBatchIssue(selectedIssuableIds)}>
+            {`Phát hành đã chọn (${selectedIssuableIds.length})`}
+          </Button>
+        )}
+        {draftsOnly && counts.draft > 0 && selectedIssuableIds.length === 0 && (
+          <Button type="primary" style={PRIMARY_BTN} icon={<SendOutlined />} disabled={submitting} onClick={() => runBatchIssue()}>
+            Phát hành nhanh (50 nháp)
+          </Button>
+        )}
+        {(selectedSyncableIds.length > 0 || !draftsOnly) && (
+          <Button icon={<SyncOutlined />} disabled={submitting} onClick={() => void runBatchSync()}>
+            {selectedSyncableIds.length > 0 ? `Cập nhật CQT đã chọn (${selectedSyncableIds.length})` : 'Cập nhật CQT hàng loạt'}
+          </Button>
+        )}
       </div>
       <div className="transparent-table-card">
         <KTable
@@ -392,6 +485,10 @@ export const SyncedEInvoiceQueue: React.FC<{
           loading={loading}
           pagination={false}
           dataSource={rows}
+          rowSelection={{
+            selectedRowKeys,
+            onChange: (keys) => setSelectedRowKeys(keys),
+          }}
           locale={{ emptyText: draftsOnly ? 'Chưa có hóa đơn nháp đồng bộ API.' : 'Chưa có hóa đơn điện tử đồng bộ qua API.' }}
           columns={[
             {

@@ -16,7 +16,8 @@ Toàn bộ đợt cải tổ được chia thành 5 giai đoạn liên tiếp tr
 | **Stage 2** | `b3a2bba` | Thực thi Điều 26 NĐ 181/2025 (`bankProofVerified` & cộng dồn tiền mặt >= 5 triệu/ngày cùng NCC), chuẩn hóa HTKK XML `01_GTGT` & `05_KK_TNCN`, sửa trạng thái thanh toán SePay, bổ sung CRUD/Hủy ngân hàng & chứng từ, sửa import sao kê cột 0 & múi giờ VN. |
 | **Stage 3** | `9b6b1ea` | Tái cấu trúc sidebar còn **12 phân hệ / 55 mục** (giảm từ **88** mục, `-37.5%`) kèm **39** `<Navigate>` redirect, tạo bộ danh mục dùng chung `FinanceMasterSelects.tsx` + thêm nhanh `+`, hoàn thiện CRUD/GL/COGS/`1562`/HĐĐT nháp cho Bán hàng, Mua hàng, Ngân hàng. |
 | **Stage 4** | `b467892` | Liên thông Sổ cái thật cho Chi phí trả trước (`TK 242 -> 6422/6427`), Vốn góp/Cổ tức (`TK 4111/421/3388`), Giá thành (`TT99`/`TT133`/`TT132`), nâng cấp BCTC `B01-DN`/`B02-DN`/`B03-DN` (công nợ đối tác, `TK 229`, `TK 113`, kỳ trước), thực chi `BudgetModule`, `KPCĐ 2%`/`TNCN` bảng lương, loại stub chết ở Thuế & Chữ ký số. |
-| **Stage 5** | *(Stage 5 commit)* | Sửa race condition chuyển phiên nhanh trong `AuthContext.tsx`, chặn gọi collection khi chưa đăng nhập trong `dataService.ts`, build production, chạy Chrome E2E cô lập (`245` Admin + `24` Employee + `4` Public + `6/6` Flows), cập nhật `CHANGELOG_AI.md`, `CURRENT_STATE.md` & báo cáo tổng kết. |
+| **Stage 5** | `83943a8` | Sửa race condition chuyển phiên nhanh trong `AuthContext.tsx`, chặn gọi collection khi chưa đăng nhập trong `dataService.ts`, build production, chạy Chrome E2E cô lập (`245` Admin + `24` Employee + `4` Public + `6/6` Flows), cập nhật `CHANGELOG_AI.md`, `CURRENT_STATE.md` & báo cáo tổng kết. |
+| **Tax Hub & E-Invoice** | *(Follow-up)* | Tách ưu tiên `Danh sách hóa đơn` vs `Hóa đơn nháp` (`issued_all`, nút nhảy nhanh nháp), bổ sung chọn nhiều dòng + `batch-issue`/`batch-sync` tối đa 100 HĐ/lượt, và bộ lọc `appCode` (`kiyomc`/`kishop`) cho HĐĐT, Đồng bộ sổ cái & HTKK XML (`01_GTGT`, `01_CNKD_TMDT`). |
 
 ---
 

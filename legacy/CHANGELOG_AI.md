@@ -21,10 +21,13 @@ Tài liệu này ghi lại toàn bộ lịch sử các tác vụ chỉnh sửa, 
   - `financialStatementsRules.mts`, `FinancialStatementsPanel.tsx`, `BudgetModule.tsx`: Bù trừ công nợ `131`/`331` theo từng đối tác không bù trừ chéo, trừ dự phòng `229`, đối chiếu `113` & số kỳ trước trên `B01-DN`/`B02-DN`/`B03-DN`; tổng hợp `actualSpent` thật ở `BudgetModule.tsx`.
   - `PayrollModule.tsx`, `payrollExports.ts`, `LoansModule.tsx`, `InventoryModule.tsx`, `DigitalSignatureModule.tsx`, `TaxModule.tsx`: Thêm KPCĐ 2% (`3382`), thuế TNCN (`3335`), chi lương trực tiếp ở bảng chính, giữ tab trạng thái ở Khoản vay, xuất XLSX/ICS thay stub chết ở Thuế.
   - `AuthContext.tsx` & `dataService.ts`: Sửa race condition ghi đè token cũ trong `validateStoredSession` khi chuyển tài khoản nhanh và chặn gọi `employee_my_profile` khi chưa đăng nhập trên trang công khai.
+- **Nâng cấp Tax Hub, Hóa đơn điện tử hàng loạt & Bộ lọc đa ứng dụng (`kiyomc` / `kishop`)**:
+  - `legacy/api/taxHub.mjs` + `legacy/api/auditLabels.mjs`: Tách rõ `Danh sách hóa đơn` (`/e-invoice/list`) và `Hóa đơn nháp` (`/e-invoice/drafts`) bằng ưu tiên sắp xếp hóa đơn đã phát hành / chờ CQT / điều chỉnh / thay thế lên trước nháp khi xem `Tất cả`, bổ sung lọc `legalStatus=issued_all` (`Đã phát hành / chờ CQT`), lọc `appCode` trên hợp nhất HĐĐT, đồng bộ sổ cái (`POST /tax-hub/ledger/sync`) và xuất XML HTKK (`01_GTGT`, `01_CNKD_TMDT`); bổ sung `POST /tax-hub/einvoices/batch-issue` (tối đa 100 dòng/lượt) và `POST /tax-hub/einvoices/batch-sync` với ghi nhật ký audit (`tax_hub.einvoice.batch_issue`, `tax_hub.einvoice.batch_sync`).
+  - `legacy/web/src/api/endpoints.ts`, `EInvoiceModule.tsx`, `SePayEInvoicePanel.tsx`, `TaxDynamicPanels.tsx`: Bổ sung chọn nhiều dòng (`rowSelection`) + `Phát hành đã chọn`, `Phát hành nhanh (50 nháp)`, `Cập nhật CQT hàng loạt`, nút chuyển nhanh sang `Hóa đơn nháp`, và bộ lọc ứng dụng (`Tất cả ứng dụng` / `kiyomc` / `kishop`...) xuyên suốt từ danh sách HĐĐT đến kê khai/HTKK XML/đồng bộ sổ cái.
 - **Kết quả xác minh**:
-  - Backend: `legacy/api` `npm test` đạt **477/477** ca test (0 lỗi, 23.48s).
-  - Frontend: `npx tsc --noEmit` (**0 lỗi**), `npm test` đạt **262/262** ca test (4.74s), `vite build` (**5,352** modules, 7.06s).
-  - Chrome E2E cô lập (`phase2-browser-e2e.mjs --mode=all`): **245/245** Admin, **24/24** Employee, **4/4** Public, **6/6** luồng tương tác, **9/9** viewport responsive, **0** duplicate menu/route shadowing; 1 probe RBAC cũ `GET /audit-events` trả `404` (endpoint đọc thực tế là `GET /admin/audit-logs` đã khóa `requireAdmin`). Chi tiết xem [FINANCE_REFACTOR_REPORT.md](../FINANCE_REFACTOR_REPORT.md).
+  - Backend: `legacy/api` `npm test` đạt **477/477** ca test (0 lỗi, 24.06s).
+  - Frontend: `npx tsc --noEmit` (**0 lỗi**), `npm test` đạt **262/262** ca test (4.94s), `vite build` (**5,352** modules, 6.50s).
+  - Chrome E2E cô lập: Đợt kiểm thử đầy đủ `--mode=all` ở Stage 5 đạt **245/245** Admin, **24/24** Employee, **4/4** Public, **6/6** Flows, **9/9** Responsive; sau nâng cấp Tax Hub/E-Invoice chạy lại `--mode=flows` đạt **6/6** luồng tương tác (`flow3_eInvoicePagination225` cùng 5 luồng còn lại), **9/9** viewport responsive, **0** `hardFailures`/`phase2Gaps`. Chi tiết xem [FINANCE_REFACTOR_REPORT.md](../FINANCE_REFACTOR_REPORT.md).
 
 ---
 

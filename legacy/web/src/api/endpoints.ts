@@ -1939,7 +1939,7 @@ export const taxHubApi = {
     api.post<any>('/tax-hub/intermediary/import-csv', payload),
   recordIntermediaryFeeInvoice: (payload: { provider: string; invoiceCode: string; partnerName?: string; taxCode?: string; amount: number; vatRate: number; documentDate: string; description?: string }) =>
     api.post<any>('/tax-hub/intermediary/record-fee-invoice', payload),
-  syncLedger: (payload: { from?: string; to?: string; dryRun: boolean }) =>
+  syncLedger: (payload: { from?: string; to?: string; appCode?: string; dryRun: boolean }) =>
     api.post<any>('/tax-hub/ledger/sync', payload),
   migrateLegacy: (payload: { dryRun: boolean; intermediaryCsv?: string; provider?: string }) =>
     api.post<any>('/tax-hub/migration/reclassify-legacy', payload),
@@ -1948,7 +1948,11 @@ export const taxHubApi = {
   listEInvoices: (params?: { status?: string; appCode?: string; limit?: number }) =>
     api.get<{ data: TaxHubEInvoice[] }>('/tax-hub/einvoices', { params }),
   issueEInvoice: (id: string, payload?: Record<string, unknown>) => api.post<{ invoice: TaxHubEInvoice }>(`/tax-hub/einvoices/${encodeURIComponent(id)}/issue`, payload || {}),
+  batchIssueEInvoices: (payload: { ids?: string[]; appCode?: string; limit?: number }) =>
+    api.post<{ totalProcessed: number; issuedCount: number; failedCount: number; skippedCount: number; results: any[] }>('/tax-hub/einvoices/batch-issue', payload),
   syncEInvoice: (id: string) => api.post<{ invoice: TaxHubEInvoice }>(`/tax-hub/einvoices/${encodeURIComponent(id)}/sync`, {}),
+  batchSyncEInvoices: (payload: { ids?: string[]; appCode?: string; limit?: number }) =>
+    api.post<{ totalProcessed: number; updatedCount: number; confirmedCqtCount: number; failedCount: number; results: any[] }>('/tax-hub/einvoices/batch-sync', payload),
   adjustEInvoice: (id: string, reason: string) => api.post<{ invoice: TaxHubEInvoice }>(`/tax-hub/einvoices/${encodeURIComponent(id)}/adjust`, { reason }),
   replaceEInvoice: (id: string, reason: string) => api.post<{ invoice: TaxHubEInvoice }>(`/tax-hub/einvoices/${encodeURIComponent(id)}/replace`, { reason }),
   listApps: () => api.get<{ data: TaxHubApp[]; availableScopes: string[] }>('/tax-hub/apps'),
@@ -1964,6 +1968,6 @@ export const taxHubApi = {
   getPay2SConfig: () => api.get<{ config: any }>('/integrations/pay2s/config'),
   savePay2SConfig: (payload: Record<string, unknown>) => api.put<{ config: any }>('/integrations/pay2s/config', payload),
   syncPay2SBank: (payload?: Record<string, unknown>) => api.post<{ fetched: number; imported: number; duplicates: number; matched: number }>('/integrations/pay2s/sync-bank', payload || {}),
-  exportHtkkXml: (form: '01_GTGT' | '05_KK_TNCN' | '01_NTNN' | '01_CNKD_TMDT', params?: { from?: string; to?: string; period?: string }) =>
+  exportHtkkXml: (form: '01_GTGT' | '05_KK_TNCN' | '01_NTNN' | '01_CNKD_TMDT', params?: { from?: string; to?: string; period?: string; appCode?: string }) =>
     api.get<string>('/tax-hub/htkk-export', { params: { form, ...params }, responseType: 'text' }),
 };

@@ -602,6 +602,8 @@ export const TaxPolicyEditorPanel: React.FC = () => {
 export const TaxEcosystemDeclarationPanel: React.FC = () => {
   const [fromDate, setFromDate] = useState(monthStartIso());
   const [toDate, setToDate] = useState(todayIso());
+  const [appFilter, setAppFilter] = useState<string>('all');
+  const [appOptions, setAppOptions] = useState<Array<{ value: string; label: string }>>([]);
   const [htkkForm, setHtkkForm] = useState<'01_GTGT' | '01_CNKD_TMDT' | '01_NTNN' | '05_KK_TNCN'>('01_GTGT');
   const [summary, setSummary] = useState<any>(null);
   const [events, setEvents] = useState<TaxHubEvent[]>([]);
@@ -617,20 +619,35 @@ export const TaxEcosystemDeclarationPanel: React.FC = () => {
   const [quoteForm] = Form.useForm();
   const [reclassForm] = Form.useForm();
 
-  const load = async (from = fromDate, to = toDate) => {
+  const load = async (from = fromDate, to = toDate, targetApp = appFilter) => {
     if (from && to && from > to) {
       message.error('Ngày bắt đầu không được sau ngày kết thúc.');
       return;
     }
     try {
-      const [sumRes, evRes, polRes] = await Promise.all([
-        taxHubApi.getSummary({ from, to }),
-        taxHubApi.listEvents({ from, to, limit: 150 }),
+      const scopedApp = targetApp && targetApp !== 'all' ? targetApp : undefined;
+      const [sumRes, evRes, polRes, appsRes] = await Promise.all([
+        taxHubApi.getSummary({ from, to, appCode: scopedApp }),
+        taxHubApi.listEvents({ from, to, appCode: scopedApp, limit: 150 }),
         taxHubApi.getPolicy(),
+        taxHubApi.listApps().catch(() => ({ data: { data: [] } })),
       ]);
       setSummary(sumRes.data);
-      setEvents(evRes.data.data || []);
+      const evList = evRes.data.data || [];
+      setEvents(evList);
       setPolicy(polRes.data.policy || null);
+      const registeredApps = Array.isArray(appsRes.data?.data) ? appsRes.data.data : [];
+      const seenCodes = new Map<string, string>();
+      for (const a of registeredApps) {
+        if (a?.appCode) seenCodes.set(String(a.appCode), a.name ? `${a.appCode} · ${a.name}` : String(a.appCode));
+      }
+      for (const row of Array.isArray(sumRes.data?.byApp) ? sumRes.data.byApp : []) {
+        if (row?.appCode && !seenCodes.has(String(row.appCode))) seenCodes.set(String(row.appCode), String(row.appCode));
+      }
+      for (const ev of evList) {
+        if (ev?.appCode && !seenCodes.has(String(ev.appCode))) seenCodes.set(String(ev.appCode), String(ev.appCode));
+      }
+      setAppOptions(Array.from(seenCodes.entries()).map(([value, label]) => ({ value, label })));
     } catch {
       // keep existing declaration view working even for non-admin users
     }
@@ -647,6 +664,8 @@ export const TaxEcosystemDeclarationPanel: React.FC = () => {
 
   if (!summary) return null;
 
+  const activeAppParam = appFilter !== 'all' ? appFilter : undefined;
+
   const exportXml = async () => {
     if (!fromDate || !toDate || fromDate > toDate) {
       message.error('Chọn khoảng ngày kỳ khai thuế hợp lệ trước khi xuất XML HTKK.');
@@ -657,8 +676,9 @@ export const TaxEcosystemDeclarationPanel: React.FC = () => {
         from: fromDate,
         to: toDate,
         period: fromDate.slice(0, 7),
+        appCode: activeAppParam,
       });
-      downloadFile(`HTKK_${htkkForm}_${fromDate}_${toDate}.xml`, new Blob([data], { type: 'application/xml;charset=utf-8' }));
+      downloadFile(`HTKK_${htkkForm}_${activeAppParam ? `${activeAppParam}_` : ''}${fromDate}_${toDate}.xml`, new Blob([data], { type: 'application/xml;charset=utf-8' }));
       message.success(`Đã xuất ${htkkForm}.xml cho kỳ ${fromDate} đến ${toDate}. Hãy kiểm tra lại trên phần mềm HTKK chính thức trước khi nộp.`);
     } catch (err: any) {
       message.error(err?.response?.data?.message || 'Không xuất được XML.');
@@ -677,7 +697,7 @@ export const TaxEcosystemDeclarationPanel: React.FC = () => {
   const openLedgerSync = async () => {
     setSyncingLedger(true);
     try {
-      const { data } = await taxHubApi.syncLedger({ from: fromDate, to: toDate, dryRun: true });
+      const { data } = await taxHubApi.syncLedger({ from: fromDate, to: toDate, appCode: activeAppParam, dryRun: true });
       setLedgerPreview(data);
       setLedgerModal(true);
     } catch (err: any) {
@@ -690,10 +710,10 @@ export const TaxEcosystemDeclarationPanel: React.FC = () => {
   const confirmLedgerSync = async () => {
     setSyncingLedger(true);
     try {
-      const { data } = await taxHubApi.syncLedger({ from: fromDate, to: toDate, dryRun: false });
+      const { data } = await taxHubApi.syncLedger({ from: fromDate, to: toDate, appCode: activeAppParam, dryRun: false });
       message.success(`Đã ghi ${data.createdCount} mới và cập nhật ${data.updatedCount} bút toán sổ cái.`);
       setLedgerModal(false);
-      await load(fromDate, toDate);
+      await load(fromDate, toDate, appFilter);
     } catch (err: any) {
       message.error(err?.response?.data?.message || 'Đồng bộ sổ cái thất bại.');
     } finally {
@@ -718,7 +738,7 @@ export const TaxEcosystemDeclarationPanel: React.FC = () => {
         message.success('Đã cập nhật phân loại nghiệp vụ.');
         setReclassTarget(null);
         setReclassPreview(null);
-        await load(fromDate, toDate);
+        await load(fromDate, toDate, appFilter);
       }
     } catch (err: any) {
       message.error(err?.response?.data?.message || 'Phân loại lại thất bại.');
@@ -731,7 +751,14 @@ export const TaxEcosystemDeclarationPanel: React.FC = () => {
         <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
           <Input type="date" value={fromDate} onChange={(e: any) => setFromDate(e.target.value)} style={{ width: 145 }} />
           <Input type="date" value={toDate} onChange={(e: any) => setToDate(e.target.value)} style={{ width: 145 }} />
-          <Button icon={<ReloadOutlined />} onClick={() => void load(fromDate, toDate)}>Lọc</Button>
+          <Select
+            aria-label="Lọc theo ứng dụng"
+            value={appFilter}
+            style={{ width: 175 }}
+            onChange={(v: string) => { setAppFilter(v); void load(fromDate, toDate, v); }}
+            options={[{ value: 'all', label: 'Tất cả ứng dụng' }, ...appOptions]}
+          />
+          <Button icon={<ReloadOutlined />} onClick={() => void load(fromDate, toDate, appFilter)}>Lọc</Button>
           <Button icon={<ApiOutlined />} onClick={() => { quoteForm.setFieldsValue({ serviceCode: 'WALLET_TOPUP', grossAmount: 200000, date: todayIso(), paymentChannel: 'sepay' }); setQuoteRes(null); setQuoteOpen(true); }}>Tính thử</Button>
           <Button icon={<SyncOutlined />} disabled={syncingLedger} onClick={() => void openLedgerSync()}>Đồng bộ sổ cái</Button>
           <Button onClick={() => setShowEvents((v) => !v)}>{showEvents ? 'Ẩn giao dịch' : `Giao dịch (${summary.totals?.eventCount || 0})`}</Button>

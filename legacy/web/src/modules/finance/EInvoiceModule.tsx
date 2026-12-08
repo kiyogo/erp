@@ -231,6 +231,9 @@ export const EInvoiceModule: React.FC = () => {
     failedCount: 0,
   });
   const [legalStatusFilter, setLegalStatusFilter] = useState<string>('all');
+  const [appFilter, setAppFilter] = useState<string>('all');
+  const [availableAppCodes, setAvailableAppCodes] = useState<string[]>([]);
+  const [selectedUnifiedKeys, setSelectedUnifiedKeys] = useState<Array<string | number>>([]);
   const [sepayCfg, setSepayCfg] = useState<any>({});
   const [listSourceFilter, setListSourceFilter] = useState<'all' | 'synced' | 'internal'>('all');
   const [draftsSourceFilter, setDraftsSourceFilter] = useState<'all' | 'api' | 'internal' | 'voided'>('all');
@@ -243,11 +246,12 @@ export const EInvoiceModule: React.FC = () => {
   const [invoiceLines, setInvoiceLines] = useState<EInvoiceLineDraft[]>(() => [blankInvoiceLine()]);
   const [searchText, setSearchText] = useState('');
 
-  const loadSyncedData = async (opts?: { page?: number; pageSize?: number; source?: string; legalStatus?: string; search?: string }) => {
+  const loadSyncedData = async (opts?: { page?: number; pageSize?: number; source?: string; legalStatus?: string; appCode?: string; search?: string }) => {
     const targetPage = opts?.page ?? unifiedPage;
     const targetPageSize = opts?.pageSize ?? unifiedPageSize;
     const targetSource = opts?.source ?? listSourceFilter;
     const targetLegalStatus = opts?.legalStatus ?? legalStatusFilter;
+    const targetAppCode = opts?.appCode ?? appFilter;
     const targetSearch = opts?.search ?? searchText;
     setUnifiedLoading(true);
     try {
@@ -258,12 +262,16 @@ export const EInvoiceModule: React.FC = () => {
             pageSize: targetPageSize,
             source: targetSource !== 'all' ? targetSource : undefined,
             legalStatus: targetLegalStatus !== 'all' ? targetLegalStatus : undefined,
+            appCode: targetAppCode && targetAppCode !== 'all' ? targetAppCode : undefined,
             search: targetSearch.trim() || undefined,
           },
         }),
         taxHubApi.getSePayConfig().catch(() => ({ data: { config: {} } })),
       ]);
       setUnifiedInvoices(Array.isArray(invRes.data?.data) ? invRes.data.data : []);
+      if (Array.isArray(invRes.data?.availableAppCodes)) {
+        setAvailableAppCodes(invRes.data.availableAppCodes);
+      }
       if (invRes.data?.pagination) setUnifiedPagination(invRes.data.pagination);
       if (invRes.data?.totals) setUnifiedTotals(invRes.data.totals);
       setSepayCfg(cfgRes.data?.config || {});
@@ -292,8 +300,9 @@ export const EInvoiceModule: React.FC = () => {
   }, []);
 
   useEffect(() => {
-    void loadSyncedData({ page: unifiedPage, pageSize: unifiedPageSize, source: listSourceFilter, legalStatus: legalStatusFilter, search: searchText });
-  }, [unifiedPage, unifiedPageSize, listSourceFilter, legalStatusFilter]);
+    setSelectedUnifiedKeys([]);
+    void loadSyncedData({ page: unifiedPage, pageSize: unifiedPageSize, source: listSourceFilter, legalStatus: legalStatusFilter, appCode: appFilter, search: searchText });
+  }, [unifiedPage, unifiedPageSize, listSourceFilter, legalStatusFilter, appFilter]);
 
   useEffect(() => {
     let active = true;
@@ -1198,11 +1207,13 @@ export const EInvoiceModule: React.FC = () => {
               {listSourceFilter !== 'synced' && (
                 <>
                   <Select
+                    aria-label="Lọc trạng thái pháp lý"
                     value={legalStatusFilter}
-                    style={{ width: 205 }}
+                    style={{ width: 215 }}
                     onChange={(v: string) => { setLegalStatusFilter(v); setUnifiedPage(1); }}
                     options={[
                       { value: 'all', label: 'Mọi trạng thái pháp lý' },
+                      { value: 'issued_all', label: 'Đã phát hành / chờ CQT' },
                       { value: 'issued_with_cqt', label: 'Đã phát hành có mã CQT' },
                       { value: 'issued_pending_cqt', label: 'Đã cấp số, chờ mã CQT' },
                       { value: 'draft', label: 'Nháp chưa phát hành' },
@@ -1212,13 +1223,23 @@ export const EInvoiceModule: React.FC = () => {
                       { value: 'cancelled', label: 'Đã hủy' },
                     ]}
                   />
+                  <Select
+                    aria-label="Lọc theo ứng dụng"
+                    value={appFilter}
+                    style={{ width: 165 }}
+                    onChange={(v: string) => { setAppFilter(v); setUnifiedPage(1); }}
+                    options={[
+                      { value: 'all', label: 'Tất cả ứng dụng' },
+                      ...availableAppCodes.map((code) => ({ value: code, label: code })),
+                    ]}
+                  />
                   <Input
                     prefix={<SearchOutlined style={{ color: '#94A3B8' }} />}
                     placeholder="Tìm số HĐ, mã tham chiếu, CQT, người mua, MST..."
                     value={searchText}
                     onChange={(e) => setSearchText(e.target.value)}
                     onPressEnter={() => { setUnifiedPage(1); void loadSyncedData({ page: 1, search: searchText }); }}
-                    style={{ width: 320, borderRadius: 6 }}
+                    style={{ width: 300, borderRadius: 6 }}
                     allowClear
                   />
                   <Button icon={<SearchOutlined />} onClick={() => { setUnifiedPage(1); void loadSyncedData({ page: 1, search: searchText }); }}>
@@ -1232,6 +1253,11 @@ export const EInvoiceModule: React.FC = () => {
               <Button icon={<DownloadOutlined />} onClick={exportInvoiceList} disabled={!filteredData.length}>
                 Xuất bảng kê nội bộ
               </Button>
+              {(unifiedTotals.apiPendingDraftCount > 0 || unifiedTotals.internalDraftCount > 0) && (
+                <Button onClick={() => navigate('/admin/finance/e-invoice/drafts')}>
+                  {`Mở Hóa đơn nháp (${unifiedTotals.apiPendingDraftCount + unifiedTotals.internalDraftCount})`}
+                </Button>
+              )}
               <Button
                 type="primary"
                 icon={<PlusOutlined />}
@@ -1248,13 +1274,85 @@ export const EInvoiceModule: React.FC = () => {
             </div>
           </div>
 
-          {listSourceFilter === 'all' && (
+          {listSourceFilter === 'all' && (() => {
+            const keySet = new Set(selectedUnifiedKeys.map(String));
+            const selectedIssuableIds = unifiedRows
+              .filter((r) => keySet.has(r.rowKey) && r.source === 'synced' && r.synced && ['draft', 'failed'].includes(r.synced.status))
+              .map((r) => r.synced!.id);
+            const selectedSyncableIds = unifiedRows
+              .filter((r) => keySet.has(r.rowKey) && r.source === 'synced' && r.synced && ['queued', 'processing', 'issued'].includes(r.synced.status))
+              .map((r) => r.synced!.id);
+            return (
             <>
+            {(selectedIssuableIds.length > 0 || selectedSyncableIds.length > 0 || unifiedTotals.issuedPendingCqtCount > 0) && (
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+                {selectedIssuableIds.length > 0 && (
+                  <Button
+                    type="primary"
+                    icon={<SendOutlined />}
+                    disabled={syncedBusy}
+                    style={{ backgroundColor: '#009688', borderColor: '#009688' }}
+                    onClick={() => {
+                      Modal.confirm({
+                        title: `Phát hành ${selectedIssuableIds.length} hóa đơn nháp đã chọn`,
+                        content: 'Hệ thống sẽ gửi các hóa đơn nháp đồng bộ API đã chọn sang nhà cung cấp SePay eInvoice để ký số và xin mã CQT.',
+                        okText: 'Bắt đầu phát hành',
+                        cancelText: 'Hủy',
+                        onOk: async () => {
+                          setSyncedBusy(true);
+                          try {
+                            const { data: res } = await taxHubApi.batchIssueEInvoices({ ids: selectedIssuableIds });
+                            message.success(`Đã xử lý ${res.totalProcessed} hóa đơn: ${res.issuedCount} đã gửi phát hành, ${res.failedCount} lỗi.`);
+                            setSelectedUnifiedKeys([]);
+                            await loadSyncedData();
+                          } catch (err: any) {
+                            message.error(err?.response?.data?.message || 'Phát hành hàng loạt thất bại.');
+                          } finally {
+                            setSyncedBusy(false);
+                          }
+                        },
+                      });
+                    }}
+                  >
+                    {`Phát hành đã chọn (${selectedIssuableIds.length})`}
+                  </Button>
+                )}
+                {(selectedSyncableIds.length > 0 || unifiedTotals.issuedPendingCqtCount > 0) && (
+                  <Button
+                    icon={<SyncOutlined />}
+                    disabled={syncedBusy}
+                    onClick={async () => {
+                      setSyncedBusy(true);
+                      try {
+                        const { data: res } = await taxHubApi.batchSyncEInvoices(
+                          selectedSyncableIds.length > 0
+                            ? { ids: selectedSyncableIds }
+                            : { appCode: appFilter !== 'all' ? appFilter : undefined, limit: 50 },
+                        );
+                        message.success(`Đã cập nhật ${res.updatedCount}/${res.totalProcessed} hóa đơn (${res.confirmedCqtCount} có mã CQT).`);
+                        setSelectedUnifiedKeys([]);
+                        await loadSyncedData();
+                      } catch (err: any) {
+                        message.error(err?.response?.data?.message || 'Cập nhật CQT hàng loạt thất bại.');
+                      } finally {
+                        setSyncedBusy(false);
+                      }
+                    }}
+                  >
+                    {selectedSyncableIds.length > 0 ? `Cập nhật CQT đã chọn (${selectedSyncableIds.length})` : `Cập nhật CQT chờ đồng bộ (${unifiedTotals.issuedPendingCqtCount})`}
+                  </Button>
+                )}
+              </div>
+            )}
             <div className="transparent-table-card">
               <KTable
                 rowKey="rowKey"
                 loading={unifiedLoading}
                 dataSource={unifiedRows}
+                rowSelection={{
+                  selectedRowKeys: selectedUnifiedKeys,
+                  onChange: (keys) => setSelectedUnifiedKeys(keys),
+                }}
                 locale={{ emptyText: 'Chưa có hóa đơn điện tử hoặc bản nháp.' }}
                 columns={[
                   {
@@ -1419,7 +1517,8 @@ export const EInvoiceModule: React.FC = () => {
               </div>
             </div>
             </>
-          )}
+            );
+          })()}
 
           {listSourceFilter === 'synced' && (
             <SyncedEInvoiceQueue showEmpty onChanged={() => void loadSyncedData()} />

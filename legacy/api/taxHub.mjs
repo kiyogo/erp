@@ -2321,9 +2321,11 @@ function findClosedPeriodForDate(entryDate, closedRanges) {
   return null;
 }
 
-export async function syncTaxHubToGeneralLedger({ from = '', to = '', dryRun = true, policy, actor, recordAuditEvent }) {
+export async function syncTaxHubToGeneralLedger({ from = '', to = '', appCode = '', dryRun = true, policy, actor, recordAuditEvent }) {
   const where = [];
   const params = [];
+  const scopedApp = String(appCode || '').trim();
+  if (scopedApp) { where.push('LOWER(app_code) = LOWER(?)'); params.push(scopedApp); }
   if (from) { where.push('SUBSTR(occurred_at, 1, 10) >= ?'); params.push(from); }
   if (to) { where.push('SUBSTR(occurred_at, 1, 10) <= ?'); params.push(to); }
   const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : '';
@@ -2331,6 +2333,10 @@ export async function syncTaxHubToGeneralLedger({ from = '', to = '', dryRun = t
 
   const bankWhere = ["transfer_type = 'in'", "reconcile_status = 'intermediary_settlement'"];
   const bankParams = [];
+  if (scopedApp) {
+    bankWhere.push('(LOWER(probable_app) = LOWER(?) OR matched_event_id IN (SELECT id FROM tax_hub_events WHERE LOWER(app_code) = LOWER(?)))');
+    bankParams.push(scopedApp, scopedApp);
+  }
   if (from) { bankWhere.push('SUBSTR(transaction_date, 1, 10) >= ?'); bankParams.push(from); }
   if (to) { bankWhere.push('SUBSTR(transaction_date, 1, 10) <= ?'); bankParams.push(to); }
   const settlements = await db.prepare(`SELECT * FROM tax_hub_bank_transactions WHERE ${bankWhere.join(' AND ')} ORDER BY transaction_date ASC`).all(...bankParams);
@@ -3620,6 +3626,7 @@ export async function handleTaxHubRequest({
     const result = await syncTaxHubToGeneralLedger({
       from: body.from || '',
       to: body.to || '',
+      appCode: body.appCode || '',
       dryRun: body.dryRun !== false,
       policy,
       actor,
@@ -3974,11 +3981,15 @@ export async function handleTaxHubRequest({
           return false;
         }
       }
-      if (legalStatusParam && legalStatusParam !== 'all' && item.legalStatus !== legalStatusParam) return false;
+      if (legalStatusParam === 'issued_all') {
+        if (!['issued_with_cqt', 'issued_pending_cqt', 'processing', 'queued', 'adjusted', 'replaced', 'cancelled'].includes(item.legalStatus)) return false;
+      } else if (legalStatusParam && legalStatusParam !== 'all' && item.legalStatus !== legalStatusParam) {
+        return false;
+      }
       if (providerSyncStatusParam && providerSyncStatusParam !== 'all' && item.providerSyncStatus !== providerSyncStatusParam) return false;
       if (paymentStatusParam && paymentStatusParam !== 'all' && item.paymentStatus !== paymentStatusParam) return false;
       if (postingStatusParam && postingStatusParam !== 'all' && item.postingStatus !== postingStatusParam) return false;
-      if (appCodeParam && String(item.appCode || '').toLowerCase() !== appCodeParam.toLowerCase()) return false;
+      if (appCodeParam && appCodeParam !== 'all' && String(item.appCode || '').toLowerCase() !== appCodeParam.toLowerCase()) return false;
       const d = String(item.issuedDate || item.createdAt || '').slice(0, 10);
       if (fromParam && d && d < fromParam) return false;
       if (toParam && d && d > toParam) return false;
@@ -3998,12 +4009,32 @@ export async function handleTaxHubRequest({
       return true;
     });
 
+    const legalPriority = {
+      issued_with_cqt: 0,
+      issued_pending_cqt: 1,
+      processing: 2,
+      queued: 3,
+      adjusted: 4,
+      replaced: 5,
+      cancelled: 6,
+      failed: 7,
+      draft: 8,
+      voided_draft: 9,
+    };
     filtered.sort((a, b) => {
+      if (!legalStatusParam || legalStatusParam === 'all') {
+        const pa = legalPriority[a.legalStatus] ?? 10;
+        const pb = legalPriority[b.legalStatus] ?? 10;
+        if (pa !== pb) return pa - pb;
+      }
       const da = String(a.issuedDate || a.createdAt || '');
       const dbStr = String(b.issuedDate || b.createdAt || '');
       return dbStr.localeCompare(da);
     });
 
+    const availableAppCodes = Array.from(
+      new Set(canonicalList.map((item) => String(item.appCode || '').trim()).filter(Boolean))
+    ).sort((a, b) => a.localeCompare(b));
     const filteredTotals = computeDatasetTotals(filtered);
     const total = filtered.length;
     const totalPages = Math.max(1, Math.ceil(total / pageSize));
@@ -4023,7 +4054,238 @@ export async function handleTaxHubRequest({
       },
       totals,
       filteredTotals,
+      availableAppCodes,
     });
+    return true;
+  }
+
+  async function resolveSepayIssueSettings(cfg, client, preferredAccountId = '', templateCode = '', invoiceSeries = '') {
+    let providerAccountId = preferredAccountId || cfg.einvoiceProviderAccountId;
+    if (!providerAccountId && cfg.einvoiceClientId && cfg.einvoiceClientSecret) {
+      try {
+        const providersRes = await client.listProviderAccounts();
+        const accounts = Array.isArray(providersRes?.data)
+          ? providersRes.data
+          : (Array.isArray(providersRes?.data?.items) ? providersRes.data.items : (Array.isArray(providersRes?.items) ? providersRes.items : []));
+        const activeAccounts = accounts.filter((item) => item?.id && item?.active !== false);
+        if (activeAccounts.length === 1) {
+          providerAccountId = String(activeAccounts[0].id).trim();
+          await saveSePayConfig({ einvoiceEnabled: true, einvoiceProviderAccountId: providerAccountId });
+        }
+      } catch {
+        // Fall through if account discovery fails
+      }
+    }
+    let resolvedTemplateCode = templateCode || cfg.einvoiceTemplateCode || '1';
+    let resolvedInvoiceSeries = invoiceSeries || cfg.einvoiceSeries || 'C26M';
+    if (providerAccountId) {
+      try {
+        const detailRes = await client.getProviderAccountDetail(providerAccountId);
+        const templates = Array.isArray(detailRes?.data?.templates) ? detailRes.data.templates : [];
+        if (templates.length > 0) {
+          const exactMatch = templates.find(
+            (t) => String(t.template_code) === String(resolvedTemplateCode) && String(t.invoice_series) === String(resolvedInvoiceSeries),
+          );
+          if (!exactMatch) {
+            const preferred = templates.find((t) => String(t.template_code) === String(resolvedTemplateCode)) || templates[0];
+            if (preferred?.template_code) resolvedTemplateCode = String(preferred.template_code);
+            if (preferred?.invoice_series) resolvedInvoiceSeries = String(preferred.invoice_series);
+            await saveSePayConfig({ einvoiceTemplateCode: resolvedTemplateCode, einvoiceSeries: resolvedInvoiceSeries });
+          }
+        }
+      } catch {
+        // Keep configured template/series if detail lookup is unavailable
+      }
+    }
+    return { providerAccountId, resolvedTemplateCode, resolvedInvoiceSeries };
+  }
+
+  async function issueTaxHubEInvoiceRow({ row, client, providerAccountId, resolvedTemplateCode, resolvedInvoiceSeries, policy, isDraft = false, ts }) {
+    const buyer = safeJsonParse(row.buyer_json, {});
+    const items = safeJsonParse(row.items_json, []);
+    const apiPayload = {
+      template_code: row.template_code || resolvedTemplateCode,
+      invoice_series: row.invoice_series || resolvedInvoiceSeries,
+      issued_date: row.issued_date || ts.replace('T', ' ').slice(0, 19),
+      currency: row.currency || 'VND',
+      provider_account_id: providerAccountId,
+      reference_code: row.reference_code,
+      is_draft: Boolean(isDraft),
+      buyer: {
+        type: buyer.taxCode ? 'company' : 'personal',
+        name: buyer.name || policy.eInvoicePolicy.defaultBuyerName,
+        tax_code: buyer.taxCode || undefined,
+        address: buyer.address || undefined,
+        email: buyer.email || undefined,
+        phone: buyer.phone || undefined,
+      },
+      items: items.map((item, idx) => ({
+        line_number: idx + 1,
+        line_type: 1,
+        item_code: String(item.item_code || item.code || `DV${idx + 1}`),
+        item_name: String(item.item_name || item.name || 'Dịch vụ số'),
+        unit: item.unit || 'Lần',
+        quantity: Number(item.quantity || 1),
+        unit_price: Math.round(Number(item.unit_price || 0)),
+        tax_rate: Number(item.tax_rate ?? row.vat_rate ?? 8),
+      })),
+    };
+    try {
+      const res = await client.createInvoice(apiPayload);
+      const trackingCode = res?.data?.tracking_code || '';
+      const nextStatus = isDraft ? 'draft' : 'processing';
+      await db.prepare('UPDATE tax_hub_einvoices SET status = ?, tracking_code = ?, provider_account_id = ?, last_error = ?, provider_response_json = ?, updated_at = ? WHERE id = ?')
+        .run(nextStatus, trackingCode, providerAccountId, '', JSON.stringify(res), ts, row.id);
+      const updated = await db.prepare('SELECT * FROM tax_hub_einvoices WHERE id = ?').get(row.id);
+      return { ok: true, invoice: serializeEInvoiceRow(updated), providerResponse: res };
+    } catch (err) {
+      if (String(err?.message || '').includes('HTTP 409')) {
+        try {
+          const existing = await client.getInvoiceDetail(row.reference_code).catch(() => client.checkCreateStatus(row.reference_code));
+          const detail = existing?.data || {};
+          const invNo = detail.invoice_number || detail.invoiceNumber || row.invoice_number || '';
+          const cqt = detail.cqt_code || detail.tax_authority_code || row.cqt_code || '';
+          const pdf = detail.pdf_url || detail.pdfUrl || row.pdf_url || '';
+          const xml = detail.xml_url || detail.xmlUrl || row.xml_url || '';
+          const resolvedStatus = (invNo || cqt || detail.status === 'issued' || detail.status === 'completed') ? 'issued' : 'processing';
+          await db.prepare('UPDATE tax_hub_einvoices SET status = ?, tracking_code = ?, provider_account_id = ?, template_code = ?, invoice_series = ?, invoice_number = ?, cqt_code = ?, pdf_url = ?, xml_url = ?, last_error = ?, provider_response_json = ?, updated_at = ? WHERE id = ?')
+            .run(resolvedStatus, detail.tracking_code || row.reference_code, providerAccountId, apiPayload.template_code, apiPayload.invoice_series, invNo, cqt, pdf, xml, '', JSON.stringify(existing || {}), ts, row.id);
+          const updated = await db.prepare('SELECT * FROM tax_hub_einvoices WHERE id = ?').get(row.id);
+          return { ok: true, invoice: serializeEInvoiceRow(updated), providerResponse: existing, idempotentSync: true };
+        } catch {
+          // Fall through if lookup fails
+        }
+      }
+      await db.prepare('UPDATE tax_hub_einvoices SET status = ?, last_error = ?, updated_at = ? WHERE id = ?')
+        .run('failed', err.message, ts, row.id);
+      await notifyOwningApp(row.app_code, 'invoice.failed', { referenceCode: row.reference_code, externalId: row.external_id, error: err.message });
+      return { ok: false, error: err.message };
+    }
+  }
+
+  async function syncTaxHubEInvoiceRow({ row, client, ts }) {
+    const detail = await client.getInvoiceDetail(row.reference_code);
+    const data = detail?.data || {};
+    const nextStatus = data.status === 'issued' || data.invoice_number ? 'issued' : (data.status || row.status);
+    await db.prepare('UPDATE tax_hub_einvoices SET status = ?, invoice_number = ?, cqt_code = ?, pdf_url = ?, xml_url = ?, provider_response_json = ?, updated_at = ? WHERE id = ?')
+      .run(
+        nextStatus,
+        data.invoice_number || row.invoice_number || '',
+        data.tax_authority_code || data.cqt_code || row.cqt_code || '',
+        data.pdf_url || row.pdf_url || '',
+        data.xml_url || row.xml_url || '',
+        JSON.stringify(detail),
+        ts,
+        row.id,
+      );
+    const updated = await db.prepare('SELECT * FROM tax_hub_einvoices WHERE id = ?').get(row.id);
+    if (nextStatus === 'issued' && row.status !== 'issued') {
+      await notifyOwningApp(row.app_code, 'invoice.issued', serializeEInvoiceRow(updated));
+    }
+    return serializeEInvoiceRow(updated);
+  }
+
+  if (method === 'POST' && resource === '/tax-hub/einvoices/batch-issue') {
+    const cfg = await getSePayConfigInternal();
+    const client = createSePayEInvoiceClient({
+      environment: cfg.einvoiceEnvironment,
+      clientId: cfg.einvoiceClientId,
+      clientSecret: cfg.einvoiceClientSecret,
+      baseUrl: cfg.einvoiceBaseUrl || undefined,
+    });
+    const body = parseJsonOrThrow(await readRawBody(request));
+    const settings = await resolveSepayIssueSettings(cfg, client, body.providerAccountId);
+    if (!settings.providerAccountId) {
+      sendJson(response, 422, { message: 'Chưa chọn tài khoản nhà cung cấp HĐĐT trong cấu hình SePay.' });
+      return true;
+    }
+    const ids = Array.isArray(body.ids) ? body.ids.map((v) => String(v || '').trim()).filter(Boolean).slice(0, 100) : [];
+    const appCode = String(body.appCode || '').trim();
+    const limit = Math.min(100, Math.max(1, Number(body.limit || 20)));
+    let rows;
+    if (ids.length > 0) {
+      const placeholders = ids.map(() => '?').join(',');
+      rows = await db.prepare(`SELECT * FROM tax_hub_einvoices WHERE id IN (${placeholders}) ORDER BY created_at DESC`).all(...ids);
+    } else {
+      const where = ["status IN ('draft', 'failed')"];
+      const params = [];
+      if (appCode && appCode !== 'all') { where.push('LOWER(app_code) = LOWER(?)'); params.push(appCode); }
+      rows = await db.prepare(`SELECT * FROM tax_hub_einvoices WHERE ${where.join(' AND ')} ORDER BY created_at DESC LIMIT ?`).all(...params, limit);
+    }
+    const ts = nowIso();
+    let issuedCount = 0;
+    let failedCount = 0;
+    let skippedCount = 0;
+    const results = [];
+    for (const row of rows) {
+      if (!['draft', 'failed'].includes(row.status)) {
+        skippedCount += 1;
+        results.push({ id: row.id, referenceCode: row.reference_code, status: 'skipped', message: 'Không ở trạng thái nháp/lỗi.' });
+        continue;
+      }
+      const res = await issueTaxHubEInvoiceRow({
+        row,
+        client,
+        providerAccountId: settings.providerAccountId,
+        resolvedTemplateCode: settings.resolvedTemplateCode,
+        resolvedInvoiceSeries: settings.resolvedInvoiceSeries,
+        policy,
+        isDraft: false,
+        ts,
+      });
+      if (res.ok) {
+        issuedCount += 1;
+        results.push({ id: row.id, referenceCode: row.reference_code, status: res.invoice.status, ok: true });
+      } else {
+        failedCount += 1;
+        results.push({ id: row.id, referenceCode: row.reference_code, status: 'failed', ok: false, message: res.error });
+      }
+    }
+    await recordAuditEvent(actor.id, 'tax_hub.einvoice.batch_issue', 'tax_hub_einvoices', appCode || 'batch', { totalRequested: rows.length, issuedCount, failedCount, skippedCount });
+    sendJson(response, 200, { totalProcessed: rows.length, issuedCount, failedCount, skippedCount, results });
+    return true;
+  }
+
+  if (method === 'POST' && resource === '/tax-hub/einvoices/batch-sync') {
+    const cfg = await getSePayConfigInternal();
+    const client = createSePayEInvoiceClient({
+      environment: cfg.einvoiceEnvironment,
+      clientId: cfg.einvoiceClientId,
+      clientSecret: cfg.einvoiceClientSecret,
+      baseUrl: cfg.einvoiceBaseUrl || undefined,
+    });
+    const body = parseJsonOrThrow(await readRawBody(request));
+    const ids = Array.isArray(body.ids) ? body.ids.map((v) => String(v || '').trim()).filter(Boolean).slice(0, 100) : [];
+    const appCode = String(body.appCode || '').trim();
+    const limit = Math.min(100, Math.max(1, Number(body.limit || 20)));
+    let rows;
+    if (ids.length > 0) {
+      const placeholders = ids.map(() => '?').join(',');
+      rows = await db.prepare(`SELECT * FROM tax_hub_einvoices WHERE id IN (${placeholders}) ORDER BY updated_at DESC`).all(...ids);
+    } else {
+      const where = ["(status IN ('queued', 'processing') OR (status = 'issued' AND (cqt_code IS NULL OR cqt_code = '')))"];
+      const params = [];
+      if (appCode && appCode !== 'all') { where.push('LOWER(app_code) = LOWER(?)'); params.push(appCode); }
+      rows = await db.prepare(`SELECT * FROM tax_hub_einvoices WHERE ${where.join(' AND ')} ORDER BY updated_at DESC LIMIT ?`).all(...params, limit);
+    }
+    const ts = nowIso();
+    let updatedCount = 0;
+    let confirmedCqtCount = 0;
+    let failedCount = 0;
+    const results = [];
+    for (const row of rows) {
+      try {
+        const inv = await syncTaxHubEInvoiceRow({ row, client, ts });
+        updatedCount += 1;
+        if (inv.cqtCode) confirmedCqtCount += 1;
+        results.push({ id: row.id, referenceCode: row.reference_code, status: inv.status, cqtCode: inv.cqtCode, ok: true });
+      } catch (err) {
+        failedCount += 1;
+        results.push({ id: row.id, referenceCode: row.reference_code, ok: false, message: err.message });
+      }
+    }
+    await recordAuditEvent(actor.id, 'tax_hub.einvoice.batch_sync', 'tax_hub_einvoices', appCode || 'batch', { totalProcessed: rows.length, updatedCount, confirmedCqtCount, failedCount });
+    sendJson(response, 200, { totalProcessed: rows.length, updatedCount, confirmedCqtCount, failedCount, results });
     return true;
   }
 
@@ -4044,130 +4306,33 @@ export async function handleTaxHubRequest({
     const ts = nowIso();
 
     if (action === 'issue') {
-      const buyer = safeJsonParse(row.buyer_json, {});
-      const items = safeJsonParse(row.items_json, []);
-      let providerAccountId = body.providerAccountId || row.provider_account_id || cfg.einvoiceProviderAccountId;
-      if (!providerAccountId && cfg.einvoiceClientId && cfg.einvoiceClientSecret) {
-        try {
-          const providersRes = await client.listProviderAccounts();
-          const accounts = Array.isArray(providersRes?.data)
-            ? providersRes.data
-            : (Array.isArray(providersRes?.data?.items) ? providersRes.data.items : (Array.isArray(providersRes?.items) ? providersRes.items : []));
-          const activeAccounts = accounts.filter((item) => item?.id && item?.active !== false);
-          if (activeAccounts.length === 1) {
-            providerAccountId = String(activeAccounts[0].id).trim();
-            await saveSePayConfig({ einvoiceEnabled: true, einvoiceProviderAccountId: providerAccountId });
-          }
-        } catch {
-          // Fall through to 422 prompt if SePay account discovery fails
-        }
-      }
-      if (!providerAccountId) {
+      const settings = await resolveSepayIssueSettings(cfg, client, body.providerAccountId || row.provider_account_id, row.template_code, row.invoice_series);
+      if (!settings.providerAccountId) {
         sendJson(response, 422, { message: 'Chưa chọn tài khoản nhà cung cấp HĐĐT trong cấu hình SePay.' });
         return true;
       }
-      let resolvedTemplateCode = row.template_code || cfg.einvoiceTemplateCode || '1';
-      let resolvedInvoiceSeries = row.invoice_series || cfg.einvoiceSeries || 'C26M';
-      try {
-        const detailRes = await client.getProviderAccountDetail(providerAccountId);
-        const templates = Array.isArray(detailRes?.data?.templates) ? detailRes.data.templates : [];
-        if (templates.length > 0) {
-          const exactMatch = templates.find(
-            (t) => String(t.template_code) === String(resolvedTemplateCode) && String(t.invoice_series) === String(resolvedInvoiceSeries),
-          );
-          if (!exactMatch) {
-            const preferred = templates.find((t) => String(t.template_code) === String(resolvedTemplateCode)) || templates[0];
-            if (preferred?.template_code) resolvedTemplateCode = String(preferred.template_code);
-            if (preferred?.invoice_series) resolvedInvoiceSeries = String(preferred.invoice_series);
-            await saveSePayConfig({ einvoiceTemplateCode: resolvedTemplateCode, einvoiceSeries: resolvedInvoiceSeries });
-          }
-        }
-      } catch {
-        // Keep configured template/series if provider account detail lookup is unavailable
+      const res = await issueTaxHubEInvoiceRow({
+        row,
+        client,
+        providerAccountId: settings.providerAccountId,
+        resolvedTemplateCode: settings.resolvedTemplateCode,
+        resolvedInvoiceSeries: settings.resolvedInvoiceSeries,
+        policy,
+        isDraft: Boolean(body.isDraft),
+        ts,
+      });
+      if (!res.ok) {
+        sendJson(response, 502, { message: res.error });
+        return true;
       }
-      const apiPayload = {
-        template_code: resolvedTemplateCode,
-        invoice_series: resolvedInvoiceSeries,
-        issued_date: row.issued_date || ts.replace('T', ' ').slice(0, 19),
-        currency: row.currency || 'VND',
-        provider_account_id: providerAccountId,
-        reference_code: row.reference_code,
-        is_draft: Boolean(body.isDraft),
-        buyer: {
-          type: buyer.taxCode ? 'company' : 'personal',
-          name: buyer.name || policy.eInvoicePolicy.defaultBuyerName,
-          tax_code: buyer.taxCode || undefined,
-          address: buyer.address || undefined,
-          email: buyer.email || undefined,
-          phone: buyer.phone || undefined,
-        },
-        items: items.map((item, idx) => ({
-          line_number: idx + 1,
-          line_type: 1,
-          item_code: String(item.item_code || item.code || `DV${idx + 1}`),
-          item_name: String(item.item_name || item.name || 'Dịch vụ số'),
-          unit: item.unit || 'Lần',
-          quantity: Number(item.quantity || 1),
-          unit_price: Math.round(Number(item.unit_price || 0)),
-          tax_rate: Number(item.tax_rate ?? row.vat_rate ?? 8),
-        })),
-      };
-      try {
-        const res = await client.createInvoice(apiPayload);
-        const trackingCode = res?.data?.tracking_code || '';
-        const nextStatus = body.isDraft ? 'draft' : 'processing';
-        await db.prepare('UPDATE tax_hub_einvoices SET status = ?, tracking_code = ?, provider_account_id = ?, last_error = ?, provider_response_json = ?, updated_at = ? WHERE id = ?')
-          .run(nextStatus, trackingCode, providerAccountId, '', JSON.stringify(res), ts, id);
-        const updated = await db.prepare('SELECT * FROM tax_hub_einvoices WHERE id = ?').get(id);
-        sendJson(response, 200, { invoice: serializeEInvoiceRow(updated), providerResponse: res });
-      } catch (err) {
-        if (String(err?.message || '').includes('HTTP 409')) {
-          try {
-            const existing = await client.getInvoiceDetail(row.reference_code).catch(() => client.checkCreateStatus(row.reference_code));
-            const detail = existing?.data || {};
-            const invNo = detail.invoice_number || detail.invoiceNumber || row.invoice_number || '';
-            const cqt = detail.cqt_code || detail.tax_authority_code || row.cqt_code || '';
-            const pdf = detail.pdf_url || detail.pdfUrl || row.pdf_url || '';
-            const xml = detail.xml_url || detail.xmlUrl || row.xml_url || '';
-            const resolvedStatus = (invNo || cqt || detail.status === 'issued' || detail.status === 'completed') ? 'issued' : 'processing';
-            await db.prepare('UPDATE tax_hub_einvoices SET status = ?, tracking_code = ?, provider_account_id = ?, template_code = ?, invoice_series = ?, invoice_number = ?, cqt_code = ?, pdf_url = ?, xml_url = ?, last_error = ?, provider_response_json = ?, updated_at = ? WHERE id = ?')
-              .run(resolvedStatus, detail.tracking_code || row.reference_code, providerAccountId, resolvedTemplateCode, resolvedInvoiceSeries, invNo, cqt, pdf, xml, '', JSON.stringify(existing || {}), ts, id);
-            const updated = await db.prepare('SELECT * FROM tax_hub_einvoices WHERE id = ?').get(id);
-            sendJson(response, 200, { invoice: serializeEInvoiceRow(updated), providerResponse: existing, idempotentSync: true });
-            return true;
-          } catch {
-            // Fall through if lookup also fails
-          }
-        }
-        await db.prepare('UPDATE tax_hub_einvoices SET status = ?, last_error = ?, updated_at = ? WHERE id = ?')
-          .run('failed', err.message, ts, id);
-        await notifyOwningApp(row.app_code, 'invoice.failed', { referenceCode: row.reference_code, externalId: row.external_id, error: err.message });
-        sendJson(response, 502, { message: err.message });
-      }
+      sendJson(response, 200, { invoice: res.invoice, providerResponse: res.providerResponse, ...(res.idempotentSync ? { idempotentSync: true } : {}) });
       return true;
     }
 
     if (action === 'sync') {
       try {
-        const detail = await client.getInvoiceDetail(row.reference_code);
-        const data = detail?.data || {};
-        const nextStatus = data.status === 'issued' || data.invoice_number ? 'issued' : (data.status || row.status);
-        await db.prepare('UPDATE tax_hub_einvoices SET status = ?, invoice_number = ?, cqt_code = ?, pdf_url = ?, xml_url = ?, provider_response_json = ?, updated_at = ? WHERE id = ?')
-          .run(
-            nextStatus,
-            data.invoice_number || row.invoice_number || '',
-            data.tax_authority_code || data.cqt_code || row.cqt_code || '',
-            data.pdf_url || row.pdf_url || '',
-            data.xml_url || row.xml_url || '',
-            JSON.stringify(detail),
-            ts,
-            id
-          );
-        const updated = await db.prepare('SELECT * FROM tax_hub_einvoices WHERE id = ?').get(id);
-        if (nextStatus === 'issued' && row.status !== 'issued') {
-          await notifyOwningApp(row.app_code, 'invoice.issued', serializeEInvoiceRow(updated));
-        }
-        sendJson(response, 200, { invoice: serializeEInvoiceRow(updated) });
+        const updated = await syncTaxHubEInvoiceRow({ row, client, ts });
+        sendJson(response, 200, { invoice: updated });
       } catch (err) {
         sendJson(response, 502, { message: err.message });
       }
@@ -4246,11 +4411,12 @@ export async function handleTaxHubRequest({
 
     const filingType = String(url.searchParams.get('filingType') || url.searchParams.get('loaiTKhai') || 'C').toUpperCase();
     const supplementCount = Math.max(0, Number(url.searchParams.get('supplementCount') || url.searchParams.get('soLan') || 0));
+    const appCode = String(url.searchParams.get('appCode') || '').trim();
     const format = String(url.searchParams.get('format') || 'xml').toLowerCase();
 
     let xmlPayload = { from, to, period, filingType, supplementCount };
     if (formCode === '01_GTGT') {
-      const summary = await computeSummaryReport({ from, to }, policy);
+      const summary = await computeSummaryReport({ from, to, appCode: appCode && appCode !== 'all' ? appCode : '' }, policy);
       xmlPayload = {
         ...xmlPayload,
         totalSalesBase: summary.totals.taxableRevenue,
@@ -4264,6 +4430,7 @@ export async function handleTaxHubRequest({
     } else if (formCode === '01_CNKD_TMDT') {
       const where = ['(marketplace_vat_withheld > 0 OR marketplace_pit_withheld > 0)'];
       const params = [];
+      if (appCode && appCode !== 'all') { where.push('LOWER(app_code) = LOWER(?)'); params.push(appCode); }
       if (from) { where.push('SUBSTR(occurred_at, 1, 10) >= ?'); params.push(from); }
       if (to) { where.push('SUBSTR(occurred_at, 1, 10) <= ?'); params.push(to); }
       const rows = await db.prepare(

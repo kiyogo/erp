@@ -821,4 +821,41 @@ test('Price-exclusive VAT event, refund linked to original event, partial/multi-
 
   const blockedApply = await req('/tax-hub/ledger/sync', 'POST', { from: '2026-01-01', to: '2026-03-31', dryRun: false }, 409);
   assert.equal(blockedApply.code, 'CLOSED_ACCOUNTING_PERIOD');
+
+  // 4. App-code filtering (kiyomc vs kishop), unified issued_all & batch-issue validation
+  await req('/tax-hub/events', 'POST', {
+    sourceApp: 'kiyomc', eventType: 'wallet.topup', businessNature: 'service_prepayment',
+    externalId: 'FILTER-KMC-1', occurredAt: '2026-12-07T09:00:00+07:00',
+    serviceCode: 'WALLET_TOPUP', paymentChannel: 'sepay', grossAmount: 108_000,
+  }, 201);
+  await req('/tax-hub/events', 'POST', {
+    sourceApp: 'kishop', eventType: 'service.sale', businessNature: 'service_sale',
+    externalId: 'FILTER-KSH-1', occurredAt: '2026-12-07T10:00:00+07:00',
+    serviceCode: 'HOSTING_SERVER', paymentChannel: 'sepay', grossAmount: 216_000,
+  }, 201);
+
+  const unifiedAll = await req('/tax-hub/einvoices/unified?page=1&pageSize=20');
+  assert.ok(Array.isArray(unifiedAll.availableAppCodes));
+  assert.ok(unifiedAll.availableAppCodes.includes('kiyomc'));
+  assert.ok(unifiedAll.availableAppCodes.includes('kishop'));
+
+  const unifiedKishop = await req('/tax-hub/einvoices/unified?appCode=kishop&page=1&pageSize=20');
+  assert.ok(unifiedKishop.data.length >= 1);
+  assert.equal(unifiedKishop.data.every((r) => r.appCode === 'kishop'), true);
+
+  const issuedOnly = await req('/tax-hub/einvoices/unified?legalStatus=issued_all&page=1&pageSize=20');
+  assert.equal(issuedOnly.data.some((r) => r.legalStatus === 'draft'), false);
+
+  const ledgerKishopPreview = await req('/tax-hub/ledger/sync', 'POST', {
+    from: '2026-12-07', to: '2026-12-07', appCode: 'kishop', dryRun: true,
+  });
+  assert.equal(ledgerKishopPreview.createdCount, 1);
+
+  const htkkKishopJson = await req('/tax-hub/htkk-export?form=01_GTGT&from=2026-12-07&to=2026-12-07&appCode=kishop&format=json');
+  assert.match(htkkKishopJson.xml, /<ct27>200000<\/ct27>/);
+  assert.match(htkkKishopJson.xml, /<ct28>16000<\/ct28>/);
+
+  // Batch issue fails cleanly with 422 when SePay provider account is not configured
+  const batchErr = await req('/tax-hub/einvoices/batch-issue', 'POST', { appCode: 'kiyomc', limit: 10 }, 422);
+  assert.match(batchErr.message, /nhà cung cấp/);
 });

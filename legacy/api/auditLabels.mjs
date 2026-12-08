@@ -100,6 +100,8 @@ const ACTION_LABELS = {
   contractor_tax_record: 'Ghi sổ thuế nhà thầu',
   contractor_tax_paid: 'Ghi nhận đã nộp thuế nhà thầu',
   casual_income_payment: 'Chi thu nhập vãng lai',
+  'tax_hub.einvoice.batch_issue': 'Phát hành hàng loạt hóa đơn điện tử Tax Hub',
+  'tax_hub.einvoice.batch_sync': 'Cập nhật hàng loạt trạng thái CQT hóa đơn điện tử',
   // Chấm công
   holiday_calendar_update: 'Cập nhật lịch nghỉ lễ',
   leave_carryover: 'Chuyển phép năm sang năm sau',
