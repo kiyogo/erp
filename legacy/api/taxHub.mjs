@@ -141,8 +141,8 @@ export async function runCqtAutoSyncCycle({ limit = 25 } = {}) {
       ? " AND (environment = 'production' OR pdf_url LIKE '%sepay-einvoice.com%' OR xml_url LIKE '%portal.matbao.in%')"
       : '';
     const rows = await db.prepare(
-      `SELECT * FROM tax_hub_einvoices WHERE (status IN ('queued', 'processing') OR (status = 'issued' AND (cqt_code IS NULL OR cqt_code = '')))${envFilter} ORDER BY updated_at DESC LIMIT ?`
-    ).all(Math.min(100, Math.max(1, Number(limit || 25))));
+      `SELECT * FROM tax_hub_einvoices WHERE (status IN ('queued', 'processing') OR (status = 'issued' AND (cqt_code IS NULL OR cqt_code = '')))${envFilter} ORDER BY updated_at ASC LIMIT ?`
+    ).all(Math.min(100, Math.max(1, Number(limit || 60))));
     if (!rows.length) return { total: 0, updated: 0, confirmedCqt: 0 };
     const client = createSePayEInvoiceClient({
       environment: cfg.einvoiceEnvironment,
@@ -153,27 +153,31 @@ export async function runCqtAutoSyncCycle({ limit = 25 } = {}) {
     const ts = nowIso();
     let updated = 0;
     let confirmedCqt = 0;
-    for (const row of rows) {
-      try {
-        const detail = await client.getInvoiceDetail(row.reference_code);
-        const data = detail?.data || {};
-        const pdfUrl = data.pdf_url || row.pdf_url || '';
-        const xmlUrl = data.xml_url || row.xml_url || '';
-        let cqtCode = String(data.tax_authority_code || data.cqt_code || data.mccqt || row.cqt_code || '').trim();
-        if (!cqtCode && xmlUrl) {
-          cqtCode = await fetchCqtCodeFromSignedXml(xmlUrl);
+    const concurrency = 5;
+    for (let i = 0; i < rows.length; i += concurrency) {
+      const chunk = rows.slice(i, i + concurrency);
+      await Promise.all(chunk.map(async (row) => {
+        try {
+          const detail = await client.getInvoiceDetail(row.reference_code);
+          const data = detail?.data || {};
+          const pdfUrl = data.pdf_url || row.pdf_url || '';
+          const xmlUrl = data.xml_url || row.xml_url || '';
+          let cqtCode = String(data.tax_authority_code || data.cqt_code || data.mccqt || row.cqt_code || '').trim();
+          if (!cqtCode && xmlUrl) {
+            cqtCode = await fetchCqtCodeFromSignedXml(xmlUrl);
+          }
+          const invNumber = String(data.invoice_number || row.invoice_number || '').trim();
+          const nextStatus = data.status === 'issued' || invNumber ? 'issued' : (data.status || row.status);
+          const realEnv = inferRealEInvoiceEnvironment(row.environment, cfg.einvoiceEnvironment, pdfUrl, xmlUrl);
+          await db.prepare(
+            'UPDATE tax_hub_einvoices SET status = ?, environment = ?, invoice_number = ?, cqt_code = ?, pdf_url = ?, xml_url = ?, provider_response_json = ?, updated_at = ? WHERE id = ?'
+          ).run(nextStatus, realEnv, invNumber, cqtCode, pdfUrl, xmlUrl, JSON.stringify(detail), ts, row.id);
+          updated += 1;
+          if (cqtCode) confirmedCqt += 1;
+        } catch {
+          // Keep row untouched on transient provider error; will retry next cycle
         }
-        const invNumber = String(data.invoice_number || row.invoice_number || '').trim();
-        const nextStatus = data.status === 'issued' || invNumber ? 'issued' : (data.status || row.status);
-        const realEnv = inferRealEInvoiceEnvironment(row.environment, cfg.einvoiceEnvironment, pdfUrl, xmlUrl);
-        await db.prepare(
-          'UPDATE tax_hub_einvoices SET status = ?, environment = ?, invoice_number = ?, cqt_code = ?, pdf_url = ?, xml_url = ?, provider_response_json = ?, updated_at = ? WHERE id = ?'
-        ).run(nextStatus, realEnv, invNumber, cqtCode, pdfUrl, xmlUrl, JSON.stringify(detail), ts, row.id);
-        updated += 1;
-        if (cqtCode) confirmedCqt += 1;
-      } catch {
-        // Keep row untouched on transient provider error; will retry next cycle
-      }
+      }));
     }
     return { total: rows.length, updated, confirmedCqt };
   } finally {
@@ -185,9 +189,9 @@ function startTaxHubCqtAutoSync() {
   if (cqtAutoSyncStarted) return;
   if (process.env.NODE_TEST_CONTEXT || process.env.USE_SQLITE === 'true' || process.env.DISABLE_CQT_AUTO_SYNC === 'true') return;
   cqtAutoSyncStarted = true;
-  const initialTimer = setTimeout(() => { void runCqtAutoSyncCycle({ limit: 50 }).catch(() => {}); }, 15000);
+  const initialTimer = setTimeout(() => { void runCqtAutoSyncCycle({ limit: 80 }).catch(() => {}); }, 8000);
   if (typeof initialTimer.unref === 'function') initialTimer.unref();
-  const intervalTimer = setInterval(() => { void runCqtAutoSyncCycle({ limit: 25 }).catch(() => {}); }, 60000);
+  const intervalTimer = setInterval(() => { void runCqtAutoSyncCycle({ limit: 60 }).catch(() => {}); }, 20000);
   if (typeof intervalTimer.unref === 'function') intervalTimer.unref();
 }
 
@@ -4328,6 +4332,7 @@ export async function handleTaxHubRequest({
         internalDraftCount: 0,
         apiPendingDraftCount: 0,
         apiVoidedDraftCount: 0,
+        processingCount: 0,
         failedCount: 0,
         adjustedReplacedCount: 0,
         cancelledCount: 0,
@@ -4346,6 +4351,8 @@ export async function handleTaxHubRequest({
           t.confirmedCqtValue += Number(item.totalAmount || 0);
         } else if (item.legalStatus === 'issued_pending_cqt') {
           t.issuedPendingCqtCount += 1;
+        } else if (item.legalStatus === 'processing' || item.legalStatus === 'queued') {
+          t.processingCount += 1;
         } else if (item.legalStatus === 'adjusted' || item.legalStatus === 'replaced') {
           t.adjustedReplacedCount += 1;
         } else if (item.legalStatus === 'cancelled') {

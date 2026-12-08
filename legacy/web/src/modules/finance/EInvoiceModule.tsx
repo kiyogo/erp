@@ -227,7 +227,10 @@ export const EInvoiceModule: React.FC = () => {
     internalDraftCount: 0,
     apiPendingDraftCount: 0,
     apiVoidedDraftCount: 0,
+    processingCount: 0,
     failedCount: 0,
+    adjustedReplacedCount: 0,
+    cancelledCount: 0,
   });
   const [legalStatusFilter, setLegalStatusFilter] = useState<string>(() => {
     const qStatus = new URLSearchParams(location.search).get('status');
@@ -1141,7 +1144,7 @@ export const EInvoiceModule: React.FC = () => {
                 }}
                 options={[
                   { value: 'all', label: `Tất cả (${unifiedTotals.totalCount})` },
-                  { value: 'issued_all', label: `Đã phát hành (${unifiedTotals.confirmedCqtCount + unifiedTotals.issuedPendingCqtCount})` },
+                  { value: 'issued_all', label: `Đã phát hành (${unifiedTotals.confirmedCqtCount + unifiedTotals.issuedPendingCqtCount + (unifiedTotals.processingCount || 0) + (unifiedTotals.adjustedReplacedCount || 0) + (unifiedTotals.cancelledCount || 0)})` },
                   { value: 'draft', label: `Chờ phát hành / Nháp (${unifiedTotals.apiPendingDraftCount + unifiedTotals.internalDraftCount})` },
                   ...(unifiedTotals.failedCount > 0 ? [{ value: 'failed', label: `Lỗi phát hành (${unifiedTotals.failedCount})` }] : []),
                   { value: 'voided_draft', label: `Nháp không xuất (${unifiedTotals.apiVoidedDraftCount})` },
