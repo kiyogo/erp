@@ -1904,9 +1904,9 @@ export const EInvoiceModule: React.FC = () => {
               margin: 0,
               zIndex: 1100,
               background: 'var(--color-white, #FFFFFF)',
-              border: '1px solid var(--color-border, #d9d9d9)',
+              border: '1px solid rgba(0, 0, 0, 0.22)',
               borderRadius: 'var(--antd-radius-base, 6px)',
-              boxShadow: 'var(--antd-shadow-base, 0 6px 16px rgba(0, 0, 0, 0.08))',
+              boxShadow: '0 10px 28px rgba(0, 0, 0, 0.16), 0 2px 8px rgba(0, 0, 0, 0.10)',
               overflow: 'hidden',
             }}
           >
