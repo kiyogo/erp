@@ -230,7 +230,20 @@ export const KIYOVN_MENU_ITEMS: MenuItem[] = [
           { id: 'fin-cash-forecast', title: 'Dự báo dòng tiền', path: '/admin/finance/cash/forecast' },
         ],
       },
-      { id: 'fin-invoices', title: 'Hóa đơn kế toán', path: '/admin/finance/invoices' },
+      {
+        id: 'fin-einvoice',
+        title: 'Hóa đơn',
+        path: '/admin/finance/e-invoice',
+        children: [
+          { id: 'fin-einv-list', title: 'Hóa đơn điện tử', path: '/admin/finance/e-invoice/list' },
+          { id: 'fin-einv-draft', title: 'Hóa đơn nháp', path: '/admin/finance/e-invoice/drafts' },
+          { id: 'fin-invoices', title: 'Hóa đơn kế toán', path: '/admin/finance/invoices' },
+          { id: 'fin-einv-tpl', title: 'Mẫu hóa đơn', path: '/admin/finance/e-invoice/templates' },
+          { id: 'fin-einv-providers', title: 'Nhà cung cấp', path: '/admin/finance/e-invoice/providers' },
+          { id: 'fin-einv-lookup', title: 'Tra cứu hóa đơn', path: '/admin/finance/e-invoice/lookup' },
+          { id: 'fin-einv-rep', title: 'Báo cáo hóa đơn', path: '/admin/finance/e-invoice/reports' },
+        ],
+      },
       {
         id: 'fin-payroll',
         title: 'Tiền lương',
@@ -344,11 +357,6 @@ export const KIYOVN_MENU_ITEMS: MenuItem[] = [
           { id: 'fin-bud-charts', title: 'Biểu đồ', path: '/admin/finance/budget/charts' },
           { id: 'fin-bud-plans', title: 'Kế hoạch ngân sách', path: '/admin/finance/budget/plans' },
         ],
-      },
-      {
-        id: 'fin-einvoice',
-        title: 'Hóa đơn điện tử',
-        path: '/admin/finance/e-invoice',
       },
     ],
   },
