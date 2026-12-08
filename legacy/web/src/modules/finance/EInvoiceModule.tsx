@@ -814,6 +814,36 @@ export const EInvoiceModule: React.FC = () => {
   return (
     <div style={{ padding: '16px 10px', width: '100%', boxSizing: 'border-box' }}>
       {/* KPI Cards */}
+      <div style={{ marginBottom: 14, overflowX: 'auto' }}>
+        <Segmented
+          value={
+            isDrafts
+              ? '/admin/finance/e-invoice/drafts'
+              : isCreate
+                ? '/admin/finance/e-invoice/create'
+                : isProviders
+                  ? '/admin/finance/e-invoice/providers'
+                  : isTemplates
+                    ? '/admin/finance/e-invoice/templates'
+                    : isLookup
+                      ? '/admin/finance/e-invoice/lookup'
+                      : isReports
+                        ? '/admin/finance/e-invoice/reports'
+                        : '/admin/finance/e-invoice/list'
+          }
+          onChange={(nextPath) => navigate(String(nextPath))}
+          options={[
+            { value: '/admin/finance/e-invoice/list', label: 'Danh sách' },
+            { value: '/admin/finance/e-invoice/drafts', label: 'Hóa đơn nháp' },
+            { value: '/admin/finance/e-invoice/create', label: 'Lập hóa đơn' },
+            { value: '/admin/finance/e-invoice/providers', label: 'Nhà cung cấp' },
+            { value: '/admin/finance/e-invoice/templates', label: 'Mẫu hóa đơn' },
+            { value: '/admin/finance/e-invoice/lookup', label: 'Tra cứu' },
+            { value: '/admin/finance/e-invoice/reports', label: 'Báo cáo' },
+          ]}
+        />
+      </div>
+
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 14, marginBottom: 14 }}>
         <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 16 }}>
           <div style={{ fontSize: 12.5, color: '#64748B' }}>Giá trị hóa đơn có mã CQT</div>
@@ -1006,13 +1036,6 @@ export const EInvoiceModule: React.FC = () => {
             </div>
           </Form>
         </Card>
-      )}
-
-      {(isList || isDrafts) && (
-        <div role="group" aria-label="Xem hóa đơn điện tử" style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 14 }}>
-          <Button type={isList ? 'primary' : 'default'} aria-pressed={isList} onClick={() => navigate('/admin/finance/e-invoice/list')}>Danh sách hóa đơn</Button>
-          <Button type={isDrafts ? 'primary' : 'default'} aria-pressed={isDrafts} onClick={() => navigate('/admin/finance/e-invoice/drafts')}>Bản nháp</Button>
-        </div>
       )}
 
       {/* VIEW: DRAFTS (Danh sách bản nháp nội bộ và nháp đồng bộ API) */}
