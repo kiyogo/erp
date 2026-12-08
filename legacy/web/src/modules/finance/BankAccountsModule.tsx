@@ -18,7 +18,8 @@ import {
 import { KTable } from '../../components/KTable';
 import { FileUploadDialog } from '../../components/FileUploadDialog';
 import { Modal, Form, Input, Select, Button, message, Card, Tag, Alert } from '../../custom-ui';
-import { financeBankAccountsApi, FinanceBankAccount, financeBankStatementMatchesApi, financeBankStatementsApi, FinanceBankStatement, FinanceBankStatementMatchEvent, financeCashApi, FinanceCashTransaction, financeTransfersApi, systemApi, taxHubApi, usersApi } from '../../api/endpoints';
+import { collectionsApi, financeBankAccountsApi, FinanceBankAccount, financeBankStatementMatchesApi, financeBankStatementsApi, FinanceBankStatement, FinanceBankStatementMatchEvent, financeCashApi, FinanceCashTransaction, financeTransfersApi, systemApi, taxHubApi, usersApi } from '../../api/endpoints';
+import { formatStandardCode } from '../../utils/systemCode';
 import { dataService } from '../../services/dataService';
 import { downloadFile, generateValidXlsxBlob } from '../../utils/fileExporter';
 import { bankStatementLineFingerprint, ImportedBankStatementLine, parseBankStatementFile } from './bankStatementImport';
@@ -204,7 +205,8 @@ export const BankAccountsModule: React.FC = () => {
   const [legalEntityOptions, setLegalEntityOptions] = useState<string[]>([]);
   const [owningUnitOptions, setOwningUnitOptions] = useState<string[]>([]);
   const [quickAddTarget, setQuickAddTarget] = useState<'legalEntity' | 'owningUnit' | 'manager' | null>(null);
-  const [quickAddValue, setQuickAddValue] = useState('');
+  const [quickAddSaving, setQuickAddSaving] = useState(false);
+  const [quickAddForm] = Form.useForm();
   const [managerAssignments, setManagerAssignments] = useState<BankManagerAssignment[]>([]);
   const [gatewayStatementTxs, setGatewayStatementTxs] = useState<any[]>([]);
   const [gatewayStatementLoading, setGatewayStatementLoading] = useState(false);
@@ -1660,7 +1662,7 @@ export const BankAccountsModule: React.FC = () => {
               icon={<PlusOutlined />}
               title="Thêm pháp nhân mới"
               style={{ height: 32, width: 32, padding: 0, flexShrink: 0 }}
-              onClick={() => { setQuickAddValue(''); setQuickAddTarget('legalEntity'); }}
+              onClick={() => { quickAddForm.resetFields(); setQuickAddTarget('legalEntity'); }}
             />
           </div>
           <div style={{ display: 'flex', gap: 6, alignItems: 'flex-end' }}>
@@ -1678,7 +1680,7 @@ export const BankAccountsModule: React.FC = () => {
               icon={<PlusOutlined />}
               title="Thêm đơn vị sở hữu"
               style={{ height: 32, width: 32, padding: 0, flexShrink: 0 }}
-              onClick={() => { setQuickAddValue(''); setQuickAddTarget('owningUnit'); }}
+              onClick={() => { quickAddForm.resetFields(); setQuickAddTarget('owningUnit'); }}
             />
           </div>
           <Form.Item name="branch" label="Chi nhánh mở tài khoản">
@@ -1719,9 +1721,13 @@ export const BankAccountsModule: React.FC = () => {
             </div>
             <Button
               icon={<PlusOutlined />}
-              title="Thêm người quản lý"
+              title="Thêm nhân sự mới"
               style={{ height: 32, width: 32, padding: 0, flexShrink: 0 }}
-              onClick={() => { setQuickAddValue(''); setQuickAddTarget('manager'); }}
+              onClick={() => {
+                quickAddForm.resetFields();
+                quickAddForm.setFieldsValue({ employeeCode: formatStandardCode('NV'), role: 'USER' });
+                setQuickAddTarget('manager');
+              }}
             />
           </div>
           <Form.Item name="openedAt" label="Ngày mở tài khoản">
@@ -1734,8 +1740,8 @@ export const BankAccountsModule: React.FC = () => {
             <Input maxLength={1000} placeholder="Thông tin bổ sung" />
           </Form.Item>
 
-          {/* Danh sách phân quyền & theo dõi người quản lý tài khoản ở dưới cùng */}
-          <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 12, display: 'flex', flexDirection: 'column', gap: 10 }}>
+          {/* Danh sách phân quyền & theo dõi người quản lý tài khoản (không lồng khung thừa) */}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
               <span style={{ fontSize: 13, color: '#0F172A' }}>Danh sách phân quyền người quản lý tài khoản</span>
               <Button
@@ -1759,11 +1765,7 @@ export const BankAccountsModule: React.FC = () => {
                 Thêm dòng quản lý
               </Button>
             </div>
-            {managerAssignments.length === 0 ? (
-              <div style={{ fontSize: 12.5, color: '#64748B' }}>
-                Chọn nhân sự ở ô Người quản lý hoặc bấm Thêm dòng quản lý để thiết lập vai trò, ngày quản lý, phạm vi thực hiện giao dịch và hiệu lực áp dụng.
-              </div>
-            ) : (
+            {managerAssignments.length > 0 && (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                 {managerAssignments.map((row) => (
                   <div
@@ -1773,10 +1775,6 @@ export const BankAccountsModule: React.FC = () => {
                       gridTemplateColumns: 'minmax(150px, 1.3fr) minmax(135px, 1fr) 130px 130px minmax(180px, 1.5fr) 120px 34px',
                       gap: 8,
                       alignItems: 'center',
-                      padding: 8,
-                      borderRadius: 6,
-                      border: '1px solid #E2E8F0',
-                      background: '#F8FAFC',
                     }}
                   >
                     <Select
@@ -1855,44 +1853,164 @@ export const BankAccountsModule: React.FC = () => {
         </Form>
       </Modal>
 
+      {/* Dialog thêm mới đúng nghiệp vụ cho từng nút + (Thêm nhân sự / Thêm đơn vị / Thêm pháp nhân) */}
       <Modal
-        title={quickAddTarget === 'legalEntity' ? 'Thêm pháp nhân sở hữu' : quickAddTarget === 'owningUnit' ? 'Thêm đơn vị sở hữu' : 'Thêm người quản lý'}
+        title={
+          quickAddTarget === 'manager'
+            ? 'Thêm nhân sự mới'
+            : quickAddTarget === 'owningUnit'
+              ? 'Thêm đơn vị sở hữu mới'
+              : 'Thêm pháp nhân sở hữu mới'
+        }
         open={Boolean(quickAddTarget)}
-        onCancel={() => setQuickAddTarget(null)}
-        onOk={() => {
-          const val = quickAddValue.trim();
-          if (!val) {
-            message.warning('Vui lòng nhập tên trước khi thêm.');
-            return;
-          }
-          if (quickAddTarget === 'legalEntity') {
-            setLegalEntityOptions((prev) => [...new Set([...prev, val])]);
-            form.setFieldsValue({ legalEntity: val });
-          } else if (quickAddTarget === 'owningUnit') {
-            setOwningUnitOptions((prev) => [...new Set([...prev, val])]);
-            form.setFieldsValue({ owningUnit: val });
-          } else if (quickAddTarget === 'manager') {
-            setHrEmployees((prev) => prev.some((e) => e.name === val) ? prev : [...prev, { id: crypto.randomUUID(), name: val, employeeCode: '', department: '' }]);
-            const cur: string[] = Array.isArray(form.getFieldValue('managers')) ? form.getFieldValue('managers') : [];
-            const nextList = [...new Set([...cur, val])];
-            form.setFieldsValue({ managers: nextList });
-            const todayStr = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date());
-            setManagerAssignments((prev) => prev.some((m) => m.employeeName === val) ? prev : [
-              ...prev,
-              { key: crypto.randomUUID(), employeeName: val, role: 'Theo dõi & Đối soát', managedFrom: todayStr, effectiveTo: '', scopes: ['Xem sao kê'], limitAmount: '' },
-            ]);
-          }
-          setQuickAddTarget(null);
-        }}
-        okText="Thêm"
-        cancelText="Hủy"
-        width={420}
+        onCancel={() => !quickAddSaving && setQuickAddTarget(null)}
+        footer={null}
+        width={880}
       >
-        <Input
-          placeholder={quickAddTarget === 'legalEntity' ? 'Nhập tên pháp nhân' : quickAddTarget === 'owningUnit' ? 'Nhập tên đơn vị sở hữu' : 'Nhập họ tên người quản lý'}
-          value={quickAddValue}
-          onChange={(e) => setQuickAddValue(e.target.value)}
-        />
+        <Form
+          form={quickAddForm}
+          layout="vertical"
+          onFinish={async (vals: any) => {
+            setQuickAddSaving(true);
+            try {
+              if (quickAddTarget === 'manager') {
+                const res = await usersApi.create({
+                  name: vals.name,
+                  email: vals.email,
+                  password: vals.password,
+                  employeeCode: vals.employeeCode || formatStandardCode('NV'),
+                  department: vals.department || '',
+                  position: vals.position || '',
+                  phone: vals.phone || '',
+                  role: vals.role || 'USER',
+                });
+                const created = res?.data?.user || {};
+                const empName = String(created.name || vals.name).trim();
+                const empCode = String(created.employeeCode || vals.employeeCode || '').trim();
+                setHrEmployees((prev) => [
+                  ...prev,
+                  { id: String(created.id || crypto.randomUUID()), name: empName, employeeCode: empCode, department: String(vals.department || '') },
+                ]);
+                const cur: string[] = Array.isArray(form.getFieldValue('managers')) ? form.getFieldValue('managers') : [];
+                form.setFieldsValue({ managers: [...new Set([...cur, empName])] });
+                const todayStr = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date());
+                setManagerAssignments((prev) => [
+                  ...prev,
+                  { key: crypto.randomUUID(), employeeName: empName, role: 'Theo dõi & Đối soát', managedFrom: todayStr, effectiveTo: '', scopes: ['Xem sao kê'], limitAmount: '' },
+                ]);
+                message.success(`Đã thêm nhân sự ${empName}.`);
+              } else if (quickAddTarget === 'owningUnit') {
+                const unitName = String(vals.name || '').trim();
+                await collectionsApi.create('business_org_units', {
+                  key: `unit-${crypto.randomUUID()}`,
+                  code: vals.code || formatStandardCode('SYS'),
+                  name: unitName,
+                  type: vals.unitType || 'Phòng ban',
+                  headName: vals.headName || '',
+                  notes: vals.notes || '',
+                  status: 'Đang hoạt động',
+                });
+                setOwningUnitOptions((prev) => [...new Set([...prev, unitName])]);
+                form.setFieldsValue({ owningUnit: unitName });
+                message.success(`Đã thêm đơn vị ${unitName}.`);
+              } else if (quickAddTarget === 'legalEntity') {
+                const entityName = String(vals.name || '').trim();
+                await collectionsApi.create('business_org_units', {
+                  key: `legal-${crypto.randomUUID()}`,
+                  code: vals.code || formatStandardCode('SYS'),
+                  name: entityName,
+                  legalEntity: entityName,
+                  taxCode: vals.taxCode || '',
+                  address: vals.address || '',
+                  representative: vals.representative || '',
+                  type: 'Pháp nhân',
+                  status: 'Đang hoạt động',
+                });
+                setLegalEntityOptions((prev) => [...new Set([...prev, entityName])]);
+                form.setFieldsValue({ legalEntity: entityName });
+                message.success(`Đã thêm pháp nhân ${entityName}.`);
+              }
+              setQuickAddTarget(null);
+            } catch (err: any) {
+              message.error(err?.response?.data?.message || 'Không thể lưu dữ liệu mới.');
+            } finally {
+              setQuickAddSaving(false);
+            }
+          }}
+        >
+          {quickAddTarget === 'manager' && (
+            <>
+              <Form.Item name="employeeCode" label="Mã nhân viên" rules={[{ required: true, message: 'Nhập mã nhân viên' }]}>
+                <Input />
+              </Form.Item>
+              <Form.Item name="name" label="Họ và tên" rules={[{ required: true, whitespace: true, message: 'Nhập họ và tên nhân sự' }]}>
+                <Input placeholder="Nguyễn Văn A" />
+              </Form.Item>
+              <Form.Item name="email" label="Email đăng nhập" rules={[{ required: true, message: 'Nhập email nhân sự' }]}>
+                <Input type="email" placeholder="nhanvien@congty.vn" />
+              </Form.Item>
+              <Form.Item name="password" label="Mật khẩu khởi tạo" rules={[{ required: true, message: 'Nhập mật khẩu tối thiểu 8 ký tự' }]}>
+                <Input type="password" placeholder="Tối thiểu 8 ký tự" />
+              </Form.Item>
+              <Form.Item name="department" label="Phòng ban">
+                <Select allowClear showSearch placeholder="Chọn phòng ban" options={owningUnitOptions.map((v) => ({ value: v, label: v }))} />
+              </Form.Item>
+              <Form.Item name="position" label="Chức vụ">
+                <Input placeholder="Ví dụ Kế toán viên" />
+              </Form.Item>
+              <Form.Item name="phone" label="Số điện thoại">
+                <Input placeholder="09xxxxxxxx" />
+              </Form.Item>
+              <Form.Item name="role" label="Vai trò hệ thống" initialValue="USER">
+                <Select options={[{ value: 'USER', label: 'Nhân viên' }, { value: 'ADMIN', label: 'Quản trị viên' }]} />
+              </Form.Item>
+            </>
+          )}
+          {quickAddTarget === 'owningUnit' && (
+            <>
+              <Form.Item name="code" label="Mã đơn vị">
+                <Input />
+              </Form.Item>
+              <Form.Item name="name" label="Tên đơn vị / phòng ban" rules={[{ required: true, whitespace: true, message: 'Nhập tên đơn vị' }]}>
+                <Input placeholder="Ví dụ Khối Tài chính - Kế toán" />
+              </Form.Item>
+              <Form.Item name="unitType" label="Loại đơn vị" initialValue="Phòng ban">
+                <Select options={[{ value: 'Phòng ban', label: 'Phòng ban' }, { value: 'Chi nhánh', label: 'Chi nhánh' }, { value: 'Trung tâm', label: 'Trung tâm' }, { value: 'Khối', label: 'Khối' }]} />
+              </Form.Item>
+              <Form.Item name="headName" label="Trưởng đơn vị">
+                <Select allowClear showSearch placeholder="Chọn từ nhân sự" options={hrEmployees.map((e) => ({ value: e.name, label: e.name }))} />
+              </Form.Item>
+              <Form.Item name="notes" label="Ghi chú">
+                <Input placeholder="Mô tả chức năng đơn vị" />
+              </Form.Item>
+            </>
+          )}
+          {quickAddTarget === 'legalEntity' && (
+            <>
+              <Form.Item name="code" label="Mã pháp nhân">
+                <Input />
+              </Form.Item>
+              <Form.Item name="name" label="Tên pháp nhân" rules={[{ required: true, whitespace: true, message: 'Nhập tên pháp nhân' }]}>
+                <Input placeholder="CÔNG TY CỔ PHẦN ..." />
+              </Form.Item>
+              <Form.Item name="taxCode" label="Mã số thuế">
+                <Input placeholder="Ví dụ 5901249295" />
+              </Form.Item>
+              <Form.Item name="representative" label="Người đại diện pháp luật">
+                <Input placeholder="Họ tên người đại diện" />
+              </Form.Item>
+              <Form.Item name="address" label="Địa chỉ trụ sở">
+                <Input placeholder="Địa chỉ đăng ký kinh doanh" />
+              </Form.Item>
+            </>
+          )}
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+            <Button onClick={() => setQuickAddTarget(null)}>Hủy</Button>
+            <Button type="primary" htmlType="submit" loading={quickAddSaving} style={{ backgroundColor: '#009688', borderColor: '#009688' }}>
+              Lưu và chọn
+            </Button>
+          </div>
+        </Form>
       </Modal>
 
       <Modal
