@@ -151,24 +151,27 @@ function parseBankAccountMeta(rawNotes?: string): {
   owningUnit: string;
   managers: BankManagerAssignment[];
   intermediaryConfig: IntermediaryConfig;
+  provider: 'manual' | 'sepay' | 'pay2s';
 } {
   const text = String(rawNotes || '');
   const idx = text.indexOf(BANK_META_MARKER);
-  if (idx === -1) return { plainNotes: text, owningUnit: '', managers: [], intermediaryConfig: {} };
+  if (idx === -1) return { plainNotes: text, owningUnit: '', managers: [], intermediaryConfig: {}, provider: 'manual' };
   const plainNotes = text.slice(0, idx).trim();
   const rest = text.slice(idx + BANK_META_MARKER.length);
   const endIdx = rest.indexOf(BANK_META_END);
-  if (endIdx === -1) return { plainNotes: text, owningUnit: '', managers: [], intermediaryConfig: {} };
+  if (endIdx === -1) return { plainNotes: text, owningUnit: '', managers: [], intermediaryConfig: {}, provider: 'manual' };
   try {
     const parsed = JSON.parse(rest.slice(0, endIdx));
+    const prov = parsed?.provider === 'sepay' || parsed?.provider === 'pay2s' ? parsed.provider : 'manual';
     return {
       plainNotes,
       owningUnit: String(parsed?.owningUnit || ''),
       managers: Array.isArray(parsed?.managers) ? parsed.managers : [],
       intermediaryConfig: parsed?.intermediaryConfig && typeof parsed.intermediaryConfig === 'object' ? parsed.intermediaryConfig : {},
+      provider: prov,
     };
   } catch {
-    return { plainNotes: text, owningUnit: '', managers: [], intermediaryConfig: {} };
+    return { plainNotes: text, owningUnit: '', managers: [], intermediaryConfig: {}, provider: 'manual' };
   }
 }
 
@@ -177,6 +180,7 @@ function encodeBankAccountNotes(
   owningUnit: string,
   managers: BankManagerAssignment[],
   intermediaryConfig?: IntermediaryConfig,
+  provider?: 'manual' | 'sepay' | 'pay2s',
 ): string {
   const clean = String(plainNotes || '').trim();
   const cleanConfig: IntermediaryConfig = {};
@@ -189,10 +193,12 @@ function encodeBankAccountNotes(
     if (intermediaryConfig.apiUrl) cleanConfig.apiUrl = intermediaryConfig.apiUrl;
   }
   const hasConfig = Object.keys(cleanConfig).length > 0;
-  if (!owningUnit && managers.length === 0 && !hasConfig) return clean;
+  const hasProvider = Boolean(provider && provider !== 'manual');
+  if (!owningUnit && managers.length === 0 && !hasConfig && !hasProvider) return clean;
   const metaJson = JSON.stringify({
     owningUnit,
     managers,
+    ...(hasProvider ? { provider } : {}),
     ...(hasConfig ? { intermediaryConfig: cleanConfig } : {}),
   });
   return `${clean}${BANK_META_MARKER}${metaJson}${BANK_META_END}`;
@@ -247,6 +253,7 @@ export const BankAccountsModule: React.FC = () => {
   };
   const [gatewayStatementTxs, setGatewayStatementTxs] = useState<any[]>([]);
   const [gatewayStatementLoading, setGatewayStatementLoading] = useState(false);
+  const [syncingApiStatement, setSyncingApiStatement] = useState(false);
   const [statementDirFilter, setStatementDirFilter] = useState<'all' | 'Thu' | 'Chi'>('all');
   const [statementSourceFilter, setStatementSourceFilter] = useState<'all' | 'gateway' | 'file'>('all');
   const [statementDetailRow, setStatementDetailRow] = useState<any | null>(null);
@@ -499,7 +506,13 @@ export const BankAccountsModule: React.FC = () => {
       contact: String(values.intermediaryContact || '').trim(),
       apiUrl: String(values.intermediaryApiUrl || '').trim(),
     } : {};
-    const encodedNotes = encodeBankAccountNotes(String(values.notes || ''), owningUnitVal, managerAssignments, intermediaryConfig);
+    const encodedNotes = encodeBankAccountNotes(
+      String(values.notes || ''),
+      owningUnitVal,
+      managerAssignments,
+      intermediaryConfig,
+      accountCategory === 'bank' ? accountProvider : 'manual',
+    );
     try {
       if (editingAccount) {
         await financeBankAccountsApi.update(editingAccount.key, {
@@ -517,7 +530,6 @@ export const BankAccountsModule: React.FC = () => {
           notes: encodedNotes,
           status: values.status || editingAccount.status || 'Đang hoạt động',
         });
-        message.success(`Đã cập nhật tài khoản ngân hàng: ${values.bankName}`);
       } else {
         await financeBankAccountsApi.create({
           ...values,
@@ -526,30 +538,33 @@ export const BankAccountsModule: React.FC = () => {
           balance: 0,
           status: 'Đang hoạt động',
         });
-        if (accountCategory === 'bank' && accountProvider === 'sepay' && (values.apiToken || values.apiWebhookSecret || values.accountNumber)) {
-          try {
-            await taxHubApi.saveSePayConfig({
-              enabled: true,
-              bankAccountNumber: values.accountNumber || '',
-              ...(values.apiToken ? { bankApiToken: values.apiToken } : {}),
-              ...(values.apiWebhookSecret ? { webhookSecret: values.apiWebhookSecret } : {}),
-            });
-          } catch (apiErr: any) {
-            message.warning(apiErr?.response?.data?.message || 'Đã tạo tài khoản nhưng chưa lưu được cấu hình SePay.');
-          }
-        } else if (accountCategory === 'bank' && accountProvider === 'pay2s' && (values.apiToken || values.apiWebhookSecret || values.accountNumber)) {
-          try {
-            await taxHubApi.savePay2SConfig({
-              enabled: true,
-              bankAccounts: values.accountNumber || '',
-              ...(values.apiToken ? { secretKey: values.apiToken } : {}),
-              ...(values.apiWebhookSecret ? { webhookSecret: values.apiWebhookSecret } : {}),
-            });
-          } catch (apiErr: any) {
-            message.warning(apiErr?.response?.data?.message || 'Đã tạo tài khoản nhưng chưa lưu được cấu hình Pay2S.');
-          }
+      }
+      if (accountCategory === 'bank' && accountProvider === 'sepay') {
+        try {
+          await taxHubApi.saveSePayConfig({
+            enabled: true,
+            bankAccountNumber: values.accountNumber || '',
+            ...(values.apiToken ? { bankApiToken: String(values.apiToken).trim() } : {}),
+          });
+          const { data: syncRes } = await taxHubApi.syncSePayBank({});
+          message.success(`Đã lưu & đồng bộ SePay: tải về ${syncRes.fetched} giao dịch (mới ${syncRes.imported}).`);
+        } catch (apiErr: any) {
+          message.warning(apiErr?.response?.data?.message || 'Đã lưu tài khoản nhưng chưa đồng bộ được SePay. Kiểm tra lại API Key.');
         }
-        message.success(`Đã thêm tài khoản: ${values.bankName}`);
+      } else if (accountCategory === 'bank' && accountProvider === 'pay2s') {
+        try {
+          await taxHubApi.savePay2SConfig({
+            enabled: true,
+            bankAccounts: values.accountNumber || '',
+            ...(values.apiToken ? { secretKey: String(values.apiToken).trim() } : {}),
+          });
+          const { data: syncRes } = await taxHubApi.syncPay2SBank({});
+          message.success(`Đã lưu & đồng bộ Pay2S: tải về ${syncRes.fetched} giao dịch (mới ${syncRes.imported}).`);
+        } catch (apiErr: any) {
+          message.warning(apiErr?.response?.data?.message || 'Đã lưu tài khoản nhưng chưa đồng bộ được Pay2S. Kiểm tra lại API Key.');
+        }
+      } else {
+        message.success(editingAccount ? `Đã cập nhật tài khoản: ${values.bankName}` : `Đã thêm tài khoản: ${values.bankName}`);
       }
       setModalOpen(false);
       setEditingAccount(null);
@@ -886,10 +901,10 @@ export const BankAccountsModule: React.FC = () => {
             onClick={() => {
               setEditingAccount(record);
               setAccountCategory(/thesieure|gachthe|momo|zalopay|vnpay|trung gian/i.test(String(record.bankName || '')) ? 'intermediary' : 'bank');
-              setAccountProvider('manual');
               setAccountModalStep(2);
               setStep1BankName(String(record.bankName || ''));
               const parsed = parseBankAccountMeta(record.notes);
+              setAccountProvider(parsed.provider || 'manual');
               const existingManagers = String(record.manager || '').split(',').map((s) => s.trim()).filter(Boolean);
               const todayStr = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date());
               const byName = new Map(parsed.managers.map((item) => [item.employeeName, item]));
@@ -1183,6 +1198,30 @@ export const BankAccountsModule: React.FC = () => {
                 )}
               </div>
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                <Button
+                  icon={<SyncOutlined />}
+                  loading={syncingApiStatement}
+                  onClick={async () => {
+                    if (!targetStatementAccount) return;
+                    setSyncingApiStatement(true);
+                    try {
+                      const meta = parseBankAccountMeta(targetStatementAccount.notes);
+                      const provider = meta.provider === 'pay2s' ? 'pay2s' : 'sepay';
+                      const { data: syncRes } = provider === 'pay2s'
+                        ? await taxHubApi.syncPay2SBank({})
+                        : await taxHubApi.syncSePayBank({});
+                      message.success(`Đã đồng bộ ${provider === 'pay2s' ? 'Pay2S' : 'SePay'}: tải về ${syncRes.fetched} giao dịch (mới ${syncRes.imported}, trùng ${syncRes.duplicates}).`);
+                      await loadData();
+                      await loadAccountGatewayTxs(targetStatementAccount.accountNumber);
+                    } catch (err: any) {
+                      message.error(err?.response?.data?.message || 'Chưa đồng bộ được từ API. Vui lòng kiểm tra API Key trong mục Sửa tài khoản.');
+                    } finally {
+                      setSyncingApiStatement(false);
+                    }
+                  }}
+                >
+                  Đồng bộ từ API
+                </Button>
                 <Button
                   icon={<SyncOutlined />}
                   loading={gatewayStatementLoading}
@@ -1750,7 +1789,12 @@ export const BankAccountsModule: React.FC = () => {
           </Form.Item>
           {accountCategory === 'bank' && accountProvider !== 'manual' && (
             <Form.Item name="apiToken" label={accountProvider === 'sepay' ? 'API Key SePay' : 'API Key Pay2S'}>
-              <Input placeholder={accountProvider === 'sepay' ? 'Nhập API Key SePay' : 'Nhập API Key Pay2S'} />
+              <Input.Password
+                autoComplete="new-password"
+                placeholder={editingAccount
+                  ? `Nhập API Key ${accountProvider === 'sepay' ? 'SePay' : 'Pay2S'} (để trống nếu giữ khóa cũ)`
+                  : (accountProvider === 'sepay' ? 'Nhập API Key SePay' : 'Nhập API Key Pay2S')}
+              />
             </Form.Item>
           )}
           {editingAccount && (
