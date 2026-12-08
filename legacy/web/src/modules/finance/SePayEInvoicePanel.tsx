@@ -22,6 +22,22 @@ import {
 import api from '../../api/axios';
 import { taxHubApi, type TaxHubEInvoice } from '../../api/endpoints';
 
+async function openStoredEInvoiceFile(invoiceId: string, format: 'pdf' | 'xml') {
+  try {
+    const resp = await api.get(`/tax-hub/einvoices/${encodeURIComponent(invoiceId)}/file/${format}`, {
+      responseType: 'blob',
+      timeout: 30000,
+    });
+    const mime = format === 'xml' ? 'application/xml' : 'application/pdf';
+    const blob = new Blob([resp.data], { type: mime });
+    const blobUrl = URL.createObjectURL(blob);
+    window.open(blobUrl, '_blank', 'noopener,noreferrer');
+    window.setTimeout(() => URL.revokeObjectURL(blobUrl), 60000);
+  } catch (err: any) {
+    message.error(err?.response?.data?.message || `Không mở được tệp ${format.toUpperCase()} hóa đơn.`);
+  }
+}
+
 const PRIMARY_BTN: React.CSSProperties = { backgroundColor: '#009688', borderColor: '#009688' };
 const money = (v: number) => `${Math.round(Number(v) || 0).toLocaleString('vi-VN')} ₫`;
 
@@ -576,8 +592,8 @@ export const SyncedEInvoiceQueue: React.FC<{
                       </Button>
                     </>
                   )}
-                  {r.pdfUrl && <Button onClick={() => window.open(r.pdfUrl, '_blank', 'noopener,noreferrer')}>PDF</Button>}
-                  {r.xmlUrl && <Button onClick={() => window.open(r.xmlUrl, '_blank', 'noopener,noreferrer')}>XML</Button>}
+                  {r.pdfUrl && <Button onClick={() => void openStoredEInvoiceFile(r.id, 'pdf')}>PDF</Button>}
+                  {r.xmlUrl && <Button onClick={() => void openStoredEInvoiceFile(r.id, 'xml')}>XML</Button>}
                 </div>
               ),
             },
@@ -712,8 +728,8 @@ export const SyncedEInvoiceLookup: React.FC<{ internalDrafts?: InternalDraftLook
           </div>
           {(syncedResult.pdfUrl || syncedResult.xmlUrl) && (
             <div style={{ display: 'flex', gap: 8, marginTop: 4 }}>
-              {syncedResult.pdfUrl && <Button onClick={() => window.open(syncedResult.pdfUrl, '_blank', 'noopener,noreferrer')}>Tải PDF</Button>}
-              {syncedResult.xmlUrl && <Button onClick={() => window.open(syncedResult.xmlUrl, '_blank', 'noopener,noreferrer')}>Tải XML</Button>}
+              {syncedResult.pdfUrl && <Button onClick={() => void openStoredEInvoiceFile(syncedResult.id, 'pdf')}>Tải PDF</Button>}
+              {syncedResult.xmlUrl && <Button onClick={() => void openStoredEInvoiceFile(syncedResult.id, 'xml')}>Tải XML</Button>}
             </div>
           )}
         </div>

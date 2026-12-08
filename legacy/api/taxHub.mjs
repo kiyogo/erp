@@ -1,5 +1,8 @@
 // Trung tam Thue, Doi soat Ngan hang (SePay, Pay2S), Hoa don dien tu va Chuan API Mo Kiyo Tax Hub v1.
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import db from './db.mjs';
 import { encryptField, decryptField, decryptSecretStrict, tryDecryptSecret } from './crypto.mjs';
 import { getFiscalQuarterDates } from '../shared/finance-periods.mjs';
@@ -95,6 +98,93 @@ const TRUSTED_EINVOICE_XML_HOSTS = [
   'bkav.com.vn',
   'minvoice.vn',
 ];
+
+const __taxHubDir = path.dirname(fileURLToPath(import.meta.url));
+const EINVOICE_FILES_DIR = path.resolve(process.env.EINVOICE_FILES_DIR || path.join(__taxHubDir, 'data', 'einvoice-files'));
+
+function isTrustedEInvoiceFileUrl(urlStr) {
+  const raw = String(urlStr || '').trim();
+  if (!raw) return false;
+  try {
+    const parsed = new URL(raw);
+    if (parsed.protocol !== 'https:') return false;
+    const host = parsed.hostname.toLowerCase();
+    return TRUSTED_EINVOICE_XML_HOSTS.some((h) => host === h || host.endsWith(`.${h}`));
+  } catch {
+    return false;
+  }
+}
+
+function isLegacySandboxEInvoiceRow(row) {
+  if (!row) return false;
+  if (row.environment === 'sandbox') return true;
+  const combined = `${String(row.pdf_url || '')} ${String(row.xml_url || '')}`.toLowerCase();
+  if (combined.includes('sandbox')) return true;
+  const series = String(row.invoice_series || '').trim().toUpperCase();
+  return series === 'C26M' || series === 'C26TSE';
+}
+
+function getEInvoiceLocalFilePath(row, format) {
+  const ext = format === 'xml' ? 'xml' : 'pdf';
+  const safeId = String(row.id || row.reference_code || 'invoice').replace(/[^A-Za-z0-9_-]/g, '_').slice(0, 96);
+  const dateStr = String(row.issued_date || row.created_at || '').slice(0, 10);
+  const ymMatch = /^(\d{4})-(\d{2})/.exec(dateStr);
+  const year = ymMatch ? ymMatch[1] : 'archive';
+  const month = ymMatch ? ymMatch[2] : '00';
+  return path.join(EINVOICE_FILES_DIR, year, month, `${safeId}.${ext}`);
+}
+
+function buildLocalEInvoiceFileUrl(rowId, format) {
+  const ext = format === 'xml' ? 'xml' : 'pdf';
+  return `/api/tax-hub/einvoices/${encodeURIComponent(String(rowId || ''))}/file/${ext}`;
+}
+
+async function downloadAndCacheEInvoiceFile(row, format, { forceRefresh = false } = {}) {
+  const ext = format === 'xml' ? 'xml' : 'pdf';
+  const filePath = getEInvoiceLocalFilePath(row, ext);
+  if (!forceRefresh) {
+    try {
+      const existing = await fs.readFile(filePath);
+      if (existing && existing.length > 0) {
+        return { filePath, buffer: existing, cached: true };
+      }
+    } catch {
+      // File not cached yet
+    }
+  }
+  const sourceUrl = ext === 'xml' ? String(row.xml_url || '').trim() : String(row.pdf_url || '').trim();
+  if (!isTrustedEInvoiceFileUrl(sourceUrl)) {
+    return { filePath, buffer: null, cached: false, error: 'Chưa có đường dẫn tệp hóa đơn hợp lệ từ nhà cung cấp.' };
+  }
+  try {
+    const resp = await fetch(sourceUrl, { signal: AbortSignal.timeout(15000) });
+    if (!resp.ok) {
+      return { filePath, buffer: null, cached: false, error: `Không tải được tệp hóa đơn (HTTP ${resp.status}).` };
+    }
+    const arr = await resp.arrayBuffer();
+    const buffer = Buffer.from(arr);
+    if (!buffer.length) {
+      return { filePath, buffer: null, cached: false, error: 'Tệp hóa đơn trả về rỗng.' };
+    }
+    await fs.mkdir(path.dirname(filePath), { recursive: true });
+    const tmpPath = `${filePath}.${randomBytes(4).toString('hex')}.tmp`;
+    await fs.writeFile(tmpPath, buffer);
+    await fs.rename(tmpPath, filePath);
+    return { filePath, buffer, cached: false };
+  } catch (err) {
+    return { filePath, buffer: null, cached: false, error: err?.message || 'Lỗi tải tệp hóa đơn.' };
+  }
+}
+
+async function cacheEInvoiceFilesQuietly(row, { forceRefresh = false } = {}) {
+  if (!row) return;
+  if (row.pdf_url) {
+    await downloadAndCacheEInvoiceFile(row, 'pdf', { forceRefresh }).catch(() => {});
+  }
+  if (row.xml_url) {
+    await downloadAndCacheEInvoiceFile(row, 'xml', { forceRefresh }).catch(() => {});
+  }
+}
 
 export function extractCqtCodeFromXmlText(xmlText) {
   const raw = String(xmlText || '');
@@ -223,26 +313,19 @@ function getEInvoiceJobSnapshot(pendingCqtCount = 0) {
 export async function runCqtAutoSyncCycle({ limit = 300 } = {}) {
   if (cqtAutoSyncRunning) return { skipped: true };
   cqtAutoSyncRunning = true;
-  let startedJob = false;
   let confirmedCqt = 0;
+  let updated = 0;
+  let cachedFiles = 0;
   try {
     const cfg = await getSePayConfigInternal();
     if (!cfg.einvoiceClientId || !cfg.einvoiceClientSecret) return { skipped: true, reason: 'unconfigured' };
     const envFilter = cfg.einvoiceEnvironment === 'production'
-      ? " AND (environment = 'production' OR pdf_url LIKE '%sepay-einvoice.com%' OR xml_url LIKE '%portal.matbao.in%')"
+      ? " AND environment <> 'sandbox' AND COALESCE(invoice_series, '') NOT IN ('C26M', 'C26TSE') AND (environment = 'production' OR pdf_url LIKE '%sepay-einvoice.com%' OR xml_url LIKE '%portal.matbao.in%')"
       : '';
     const whereClause = `(status IN ('queued', 'processing') OR (status = 'issued' AND (cqt_code IS NULL OR cqt_code = '')))${envFilter}`;
-    const countRow = await db.prepare(`SELECT COUNT(*) AS c FROM tax_hub_einvoices WHERE ${whereClause}`).get();
-    const realPendingTotal = Number(countRow?.c || 0);
-    if (!realPendingTotal) return { total: 0, updated: 0, confirmedCqt: 0 };
     const rows = await db.prepare(
       `SELECT * FROM tax_hub_einvoices WHERE ${whereClause} ORDER BY updated_at ASC LIMIT ?`
-    ).all(Math.min(500, Math.max(1, Number(limit || realPendingTotal))));
-    if (!rows.length) return { total: 0, updated: 0, confirmedCqt: 0 };
-    if (!einvoiceJobStatus.active) {
-      beginEInvoiceJob('auto_cqt_sync', 'Đang đồng bộ mã CQT', realPendingTotal);
-      startedJob = true;
-    }
+    ).all(Math.min(500, Math.max(1, Number(limit || 300))));
     const client = createSePayEInvoiceClient({
       environment: cfg.einvoiceEnvironment,
       clientId: cfg.einvoiceClientId,
@@ -250,12 +333,11 @@ export async function runCqtAutoSyncCycle({ limit = 300 } = {}) {
       baseUrl: cfg.einvoiceBaseUrl || undefined,
     });
     const ts = nowIso();
-    let updated = 0;
     const concurrency = 5;
     for (let i = 0; i < rows.length; i += concurrency) {
-      if (startedJob && einvoiceJobStatus.taskType !== 'auto_cqt_sync') break;
       const chunk = rows.slice(i, i + concurrency);
       await Promise.all(chunk.map(async (row) => {
+        if (cfg.einvoiceEnvironment === 'production' && isLegacySandboxEInvoiceRow(row)) return;
         try {
           const detail = await client.getInvoiceDetail(row.reference_code);
           const data = detail?.data || {};
@@ -272,23 +354,39 @@ export async function runCqtAutoSyncCycle({ limit = 300 } = {}) {
             'UPDATE tax_hub_einvoices SET status = ?, environment = ?, invoice_number = ?, cqt_code = ?, pdf_url = ?, xml_url = ?, provider_response_json = ?, updated_at = ? WHERE id = ?'
           ).run(nextStatus, realEnv, invNumber, cqtCode, pdfUrl, xmlUrl, JSON.stringify(detail), ts, row.id);
           updated += 1;
-          if (cqtCode) confirmedCqt += 1;
-          if (startedJob && einvoiceJobStatus.taskType === 'auto_cqt_sync') {
-            tickEInvoiceJob({ ok: Boolean(cqtCode), skipped: !cqtCode });
+          if (cqtCode) {
+            confirmedCqt += 1;
+            await cacheEInvoiceFilesQuietly({ ...row, pdf_url: pdfUrl, xml_url: xmlUrl }, { forceRefresh: true });
+          } else if (pdfUrl || xmlUrl) {
+            await cacheEInvoiceFilesQuietly({ ...row, pdf_url: pdfUrl, xml_url: xmlUrl });
           }
-        } catch (err) {
-          if (startedJob && einvoiceJobStatus.taskType === 'auto_cqt_sync') {
-            tickEInvoiceJob({ ok: false, error: err?.message || '' });
-          }
+        } catch {
+          // Silent background sync: ignore transient errors
         }
       }));
     }
-    return { total: rows.length, updated, confirmedCqt };
-  } finally {
-    if (startedJob && einvoiceJobStatus.taskType === 'auto_cqt_sync') {
-      if (confirmedCqt > 0) finishEInvoiceJob();
-      else clearEInvoiceJob();
+    // Quietly backfill local PDF & XML copies on server disk for issued invoices
+    const issuedRows = await db.prepare(
+      `SELECT id, reference_code, issued_date, created_at, pdf_url, xml_url FROM tax_hub_einvoices WHERE status IN ('issued', 'adjusted', 'replaced') AND ((pdf_url IS NOT NULL AND pdf_url <> '') OR (xml_url IS NOT NULL AND xml_url <> '')) ORDER BY updated_at DESC LIMIT 500`
+    ).all();
+    let backfillRemaining = 25;
+    for (const r of issuedRows) {
+      if (backfillRemaining <= 0) break;
+      let needed = false;
+      if (r.pdf_url) {
+        try { await fs.access(getEInvoiceLocalFilePath(r, 'pdf')); } catch { needed = true; }
+      }
+      if (!needed && r.xml_url) {
+        try { await fs.access(getEInvoiceLocalFilePath(r, 'xml')); } catch { needed = true; }
+      }
+      if (needed) {
+        await cacheEInvoiceFilesQuietly(r);
+        cachedFiles += 1;
+        backfillRemaining -= 1;
+      }
     }
+    return { total: rows.length, updated, confirmedCqt, cachedFiles };
+  } finally {
     cqtAutoSyncRunning = false;
   }
 }
@@ -687,6 +785,8 @@ function serializeEInvoiceRow(row) {
     trackingCode: row.tracking_code,
     pdfUrl: row.pdf_url,
     xmlUrl: row.xml_url,
+    localPdfUrl: row.pdf_url ? buildLocalEInvoiceFileUrl(row.id, 'pdf') : '',
+    localXmlUrl: row.xml_url ? buildLocalEInvoiceFileUrl(row.id, 'xml') : '',
     parentEinvoiceId: row.parent_einvoice_id || '',
     adjustmentType: row.adjustment_type || '',
     lastError: row.last_error || '',
@@ -4717,6 +4817,13 @@ export async function handleTaxHubRequest({
   }
 
   async function syncTaxHubEInvoiceRow({ row, client, ts, cfg }) {
+    if (cfg?.einvoiceEnvironment === 'production' && isLegacySandboxEInvoiceRow(row)) {
+      if (row.environment !== 'sandbox') {
+        await db.prepare('UPDATE tax_hub_einvoices SET environment = ?, updated_at = ? WHERE id = ?').run('sandbox', ts, row.id);
+      }
+      const unchanged = await db.prepare('SELECT * FROM tax_hub_einvoices WHERE id = ?').get(row.id);
+      return serializeEInvoiceRow(unchanged || row);
+    }
     const detail = await client.getInvoiceDetail(row.reference_code);
     const data = detail?.data || {};
     const pdfUrl = data.pdf_url || row.pdf_url || '';
@@ -4741,16 +4848,46 @@ export async function handleTaxHubRequest({
         row.id,
       );
     const updated = await db.prepare('SELECT * FROM tax_hub_einvoices WHERE id = ?').get(row.id);
+    if (pdfUrl || xmlUrl) {
+      await cacheEInvoiceFilesQuietly(updated, { forceRefresh: Boolean(cqtCode && !row.cqt_code) });
+    }
     if (nextStatus === 'issued' && (row.status !== 'issued' || (cqtCode && !row.cqt_code))) {
       await notifyOwningApp(row.app_code, 'invoice.issued', serializeEInvoiceRow(updated));
     }
     return serializeEInvoiceRow(updated);
   }
 
+  const einvFileMatch = /^\/tax-hub\/einvoices\/([^/]+)\/file\/(pdf|xml)$/.exec(resource);
+  if (method === 'GET' && einvFileMatch) {
+    const id = decodeURIComponent(einvFileMatch[1]);
+    const format = einvFileMatch[2];
+    const row = await db.prepare('SELECT * FROM tax_hub_einvoices WHERE id = ?').get(id);
+    if (!row) {
+      sendJson(response, 404, { message: 'Không tìm thấy hóa đơn điện tử.' });
+      return true;
+    }
+    const forceRefresh = urlObj.searchParams.get('refresh') === '1';
+    const fileRes = await downloadAndCacheEInvoiceFile(row, format, { forceRefresh });
+    if (!fileRes.buffer) {
+      sendJson(response, 404, { message: fileRes.error || 'Chưa có tệp hóa đơn.' });
+      return true;
+    }
+    const safeName = String(row.invoice_number ? `${row.invoice_series || 'HD'}-${row.invoice_number}` : (row.reference_code || row.id))
+      .replace(/[^A-Za-z0-9._-]/g, '_');
+    response.writeHead(200, {
+      'Content-Type': format === 'xml' ? 'application/xml; charset=utf-8' : 'application/pdf',
+      'Content-Disposition': `inline; filename="${safeName}.${format}"`,
+      'Content-Length': String(fileRes.buffer.length),
+      'Cache-Control': 'private, max-age=300',
+    });
+    response.end(fileRes.buffer);
+    return true;
+  }
+
   if (method === 'GET' && resource === '/tax-hub/einvoices/sync-progress') {
     const cfg = await getSePayConfigInternal();
     const envFilter = cfg.einvoiceEnvironment === 'production'
-      ? " AND (environment = 'production' OR pdf_url LIKE '%sepay-einvoice.com%' OR xml_url LIKE '%portal.matbao.in%')"
+      ? " AND environment <> 'sandbox' AND COALESCE(invoice_series, '') NOT IN ('C26M', 'C26TSE') AND (environment = 'production' OR pdf_url LIKE '%sepay-einvoice.com%' OR xml_url LIKE '%portal.matbao.in%')"
       : '';
     const pendingRow = await db.prepare(
       `SELECT COUNT(*) AS c FROM tax_hub_einvoices WHERE (status IN ('queued', 'processing') OR (status = 'issued' AND (cqt_code IS NULL OR cqt_code = '')))${envFilter}`

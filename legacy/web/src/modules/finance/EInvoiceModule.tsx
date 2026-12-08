@@ -763,6 +763,22 @@ export const EInvoiceModule: React.FC = () => {
     internal: inv.internal,
   }));
 
+  const openStoredEInvoiceFile = async (invoiceId: string, format: 'pdf' | 'xml') => {
+    try {
+      const resp = await api.get(`/tax-hub/einvoices/${encodeURIComponent(invoiceId)}/file/${format}`, {
+        responseType: 'blob',
+        timeout: 30000,
+      });
+      const mime = format === 'xml' ? 'application/xml' : 'application/pdf';
+      const blob = new Blob([resp.data], { type: mime });
+      const blobUrl = URL.createObjectURL(blob);
+      window.open(blobUrl, '_blank', 'noopener,noreferrer');
+      window.setTimeout(() => URL.revokeObjectURL(blobUrl), 60000);
+    } catch (err: any) {
+      message.error(err?.response?.data?.message || `Không mở được tệp ${format.toUpperCase()} hóa đơn.`);
+    }
+  };
+
   const handleSyncedAction = (inv: TaxHubEInvoice, action: 'issue' | 'sync') => {
     if (action === 'issue') {
       Modal.confirm({
@@ -773,7 +789,7 @@ export const EInvoiceModule: React.FC = () => {
         onOk: async () => {
           try {
             await taxHubApi.issueEInvoice(inv.id);
-            message.success('Đã gửi phát hành tới nhà cung cấp HĐĐT. Bấm Cập nhật CQT để đồng bộ mã xác nhận.');
+            message.success('Đã gửi phát hành hóa đơn. Hệ thống sẽ tự động đồng bộ mã CQT và lưu tệp PDF, XML ngầm.');
             await loadSyncedData();
           } catch (err: any) {
             message.error(err?.response?.data?.message || 'Phát hành hóa đơn thất bại.');
@@ -1367,15 +1383,12 @@ export const EInvoiceModule: React.FC = () => {
             const selectedIssuableIds = unifiedRows
               .filter((r) => keySet.has(r.rowKey) && r.source === 'synced' && r.synced && ['draft', 'failed'].includes(r.synced.status))
               .map((r) => r.synced!.id);
-            const selectedSyncableIds = unifiedRows
-              .filter((r) => keySet.has(r.rowKey) && r.source === 'synced' && r.synced && ['queued', 'processing', 'issued'].includes(r.synced.status))
-              .map((r) => r.synced!.id);
             const selectedReplaceableIds = unifiedRows
               .filter((r) => keySet.has(r.rowKey) && r.source === 'synced' && r.synced && r.synced.status === 'issued' && Boolean(r.synced.cqtCode))
               .map((r) => r.synced!.id);
             return (
             <>
-            {(selectedIssuableIds.length > 0 || selectedSyncableIds.length > 0 || selectedReplaceableIds.length > 0 || unifiedTotals.issuedPendingCqtCount > 0) && (
+            {(selectedIssuableIds.length > 0 || selectedReplaceableIds.length > 0) && (
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
                 {selectedIssuableIds.length > 0 && (
                   <Button
@@ -1410,31 +1423,6 @@ export const EInvoiceModule: React.FC = () => {
                     }}
                   >
                     Phát hành đã chọn
-                  </Button>
-                )}
-                {(selectedSyncableIds.length > 0 || unifiedTotals.issuedPendingCqtCount > 0) && (
-                  <Button
-                    icon={<SyncOutlined />}
-                    disabled={syncedBusy}
-                    onClick={async () => {
-                      setSyncedBusy(true);
-                      setJobDismissedAt('');
-                      try {
-                        await taxHubApi.batchSyncEInvoices(
-                          selectedSyncableIds.length > 0
-                            ? { ids: selectedSyncableIds }
-                            : { appCode: appFilter !== 'all' ? appFilter : undefined, limit: 50 },
-                        );
-                        setSelectedUnifiedKeys([]);
-                        await loadSyncedData();
-                      } catch (err: any) {
-                        setLiveJob((prev) => prev ? { ...prev, active: false, lastError: err?.response?.data?.message || 'Cập nhật CQT hàng loạt thất bại.', finishedAt: new Date().toISOString() } : prev);
-                      } finally {
-                        setSyncedBusy(false);
-                      }
-                    }}
-                  >
-                    {selectedSyncableIds.length > 0 ? 'Cập nhật CQT đã chọn' : 'Cập nhật CQT chờ đồng bộ'}
                   </Button>
                 )}
                 {selectedReplaceableIds.length > 0 && (
@@ -1597,11 +1585,6 @@ export const EInvoiceModule: React.FC = () => {
                               </Button>
                             )}
                             {inv.status === 'voided_draft' && <span style={{ fontSize: 12, color: '#64748B' }}>Không xuất HĐ</span>}
-                            {['queued', 'processing', 'issued'].includes(inv.status) && (
-                              <Button icon={<SyncOutlined />} disabled={syncedBusy} onClick={() => handleSyncedAction(inv, 'sync')}>
-                                Cập nhật CQT
-                              </Button>
-                            )}
                             {inv.status === 'issued' && (
                               <>
                                 <Button disabled={syncedBusy} onClick={() => { setSyncedReason(''); setSyncedReasonModal({ id: inv.id, referenceCode: inv.referenceCode, action: 'adjust' }); }}>
@@ -1612,8 +1595,8 @@ export const EInvoiceModule: React.FC = () => {
                                 </Button>
                               </>
                             )}
-                            {inv.pdfUrl && <Button onClick={() => window.open(inv.pdfUrl, '_blank', 'noopener,noreferrer')}>PDF</Button>}
-                            {inv.xmlUrl && <Button onClick={() => window.open(inv.xmlUrl, '_blank', 'noopener,noreferrer')}>XML</Button>}
+                            {inv.pdfUrl && <Button onClick={() => void openStoredEInvoiceFile(inv.id, 'pdf')}>PDF</Button>}
+                            {inv.xmlUrl && <Button onClick={() => void openStoredEInvoiceFile(inv.id, 'xml')}>XML</Button>}
                           </div>
                         );
                       }
