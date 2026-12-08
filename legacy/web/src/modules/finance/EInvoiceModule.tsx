@@ -950,37 +950,6 @@ export const EInvoiceModule: React.FC = () => {
         </div>
       </div>
 
-      <Alert
-        message={
-          providerConnected
-            ? (providerEnv === 'production'
-              ? 'Đã kết nối nhà cung cấp hóa đơn điện tử (SePay eInvoice Production)'
-              : 'Đang kết nối nhà cung cấp hóa đơn điện tử ở môi trường thử nghiệm Sandbox')
-            : 'Chưa kết nối nhà cung cấp hóa đơn điện tử'
-        }
-        description={
-          providerConnected
-            ? (providerEnv === 'production'
-              ? 'Chỉ hóa đơn đồng bộ API đã được nhà cung cấp xác nhận và cấp mã CQT mới có hiệu lực pháp lý. Các bản Nháp nội bộ và Nháp đồng bộ API chưa phát hành chưa được ký số và chưa có giá trị pháp lý.'
-              : 'Môi trường Sandbox chỉ phục vụ kiểm thử, hóa đơn phát hành thử không có giá trị pháp lý thuế. Các bản Nháp nội bộ lập thủ công không tự động ký số hay gửi CQT.')
-            : 'Mọi hóa đơn lập thủ công chỉ được lưu thành Nháp nội bộ, chưa ký số và chưa gửi cơ quan thuế. Cấu hình SePay eInvoice tại mục Nhà cung cấp để phát hành hóa đơn có mã CQT.'
-        }
-        type={providerConnected && providerEnv === 'production' ? 'info' : 'warning'}
-        showIcon
-        style={{ marginBottom: 12 }}
-      />
-
-      <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', marginBottom: 14, fontSize: 12.5, color: '#475569' }}>
-        <span>Quy trình:</span>
-        <Tag color="warning">1. Nháp nội bộ hoặc Nháp đồng bộ API</Tag>
-        <RightOutlined style={{ fontSize: 11, color: '#94A3B8' }} />
-        <Tag color="default">2. Kiểm tra dữ liệu</Tag>
-        <RightOutlined style={{ fontSize: 11, color: '#94A3B8' }} />
-        <Tag color="processing">3. Phát hành qua nhà cung cấp xác thực</Tag>
-        <RightOutlined style={{ fontSize: 11, color: '#94A3B8' }} />
-        <Tag color="success">4. Đã phát hành có mã CQT, Điều chỉnh hoặc Thay thế</Tag>
-      </div>
-
       {isProviders && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
           <SePayEInvoiceConfigPanel onConfigSaved={(cfg) => { setSepayCfg(cfg); void loadSyncedData(); }} />
@@ -1190,11 +1159,11 @@ export const EInvoiceModule: React.FC = () => {
                   setUnifiedPage(1);
                 }}
                 options={[
-                  { value: 'all', label: `Tất cả (${unifiedTotals.totalCount})` },
-                  { value: 'issued_all', label: `Đã phát hành (${unifiedTotals.confirmedCqtCount + unifiedTotals.issuedPendingCqtCount + (unifiedTotals.processingCount || 0) + (unifiedTotals.adjustedReplacedCount || 0) + (unifiedTotals.cancelledCount || 0)})` },
-                  { value: 'draft', label: `Chờ phát hành / Nháp (${unifiedTotals.apiPendingDraftCount + unifiedTotals.internalDraftCount})` },
-                  ...(unifiedTotals.failedCount > 0 ? [{ value: 'failed', label: `Lỗi phát hành (${unifiedTotals.failedCount})` }] : []),
-                  { value: 'voided_draft', label: `Nháp không xuất (${unifiedTotals.apiVoidedDraftCount})` },
+                  { value: 'all', label: 'Tất cả' },
+                  { value: 'issued_all', label: 'Đã phát hành' },
+                  { value: 'draft', label: 'Chờ phát hành' },
+                  ...(unifiedTotals.failedCount > 0 ? [{ value: 'failed', label: 'Lỗi phát hành' }] : []),
+                  { value: 'voided_draft', label: 'Không xuất' },
                 ]}
               />
             </div>
@@ -1205,9 +1174,9 @@ export const EInvoiceModule: React.FC = () => {
                 value={listSourceFilter}
                 onChange={(v: any) => { setListSourceFilter(v); setUnifiedPage(1); }}
                 options={[
-                  { value: 'all', label: `Tất cả (${unifiedTotals.totalCount})` },
-                  { value: 'synced', label: `Đồng bộ API (${unifiedTotals.syncedCount})` },
-                  { value: 'internal', label: `Nháp nội bộ (${unifiedTotals.internalCount})` },
+                  { value: 'all', label: 'Tất cả' },
+                  { value: 'synced', label: 'Đồng bộ API' },
+                  { value: 'internal', label: 'Nội bộ' },
                 ]}
               />
               {listSourceFilter !== 'synced' && (
@@ -1222,9 +1191,9 @@ export const EInvoiceModule: React.FC = () => {
                       { value: 'issued_all', label: 'Đã phát hành / chờ CQT' },
                       { value: 'issued_with_cqt', label: 'Đã phát hành có mã CQT' },
                       { value: 'issued_pending_cqt', label: 'Đã cấp số, chờ mã CQT' },
-                      { value: 'draft', label: 'Nháp chưa phát hành' },
+                      { value: 'draft', label: 'Chờ phát hành' },
                       { value: 'failed', label: 'Lỗi phát hành' },
-                      { value: 'voided_draft', label: 'Nháp không xuất' },
+                      { value: 'voided_draft', label: 'Không xuất' },
                       { value: 'adjusted', label: 'Đã điều chỉnh' },
                       { value: 'replaced', label: 'Đã thay thế' },
                       { value: 'cancelled', label: 'Đã hủy' },
@@ -1326,7 +1295,7 @@ export const EInvoiceModule: React.FC = () => {
                     });
                   }}
                 >
-                  Chuẩn hóa nháp (NĐ 254)
+                  Chuẩn hóa dữ liệu
                 </Button>
                 <Button
                   icon={<SendOutlined />}
@@ -1361,7 +1330,7 @@ export const EInvoiceModule: React.FC = () => {
                     });
                   }}
                 >
-                  {`Phát hành nhanh (50/${unifiedTotals.apiPendingDraftCount + unifiedTotals.failedCount})`}
+                  Phát hành nhanh
                 </Button>
                 </>
               )}
@@ -1428,7 +1397,7 @@ export const EInvoiceModule: React.FC = () => {
                       });
                     }}
                   >
-                    {`Phát hành đã chọn (${selectedIssuableIds.length})`}
+                    Phát hành đã chọn
                   </Button>
                 )}
                 {(selectedSyncableIds.length > 0 || unifiedTotals.issuedPendingCqtCount > 0) && (
@@ -1453,7 +1422,7 @@ export const EInvoiceModule: React.FC = () => {
                       }
                     }}
                   >
-                    {selectedSyncableIds.length > 0 ? `Cập nhật CQT đã chọn (${selectedSyncableIds.length})` : `Cập nhật CQT chờ đồng bộ (${unifiedTotals.issuedPendingCqtCount})`}
+                    {selectedSyncableIds.length > 0 ? 'Cập nhật CQT đã chọn' : 'Cập nhật CQT chờ đồng bộ'}
                   </Button>
                 )}
                 {selectedReplaceableIds.length > 0 && (
@@ -1489,7 +1458,7 @@ export const EInvoiceModule: React.FC = () => {
                       });
                     }}
                   >
-                    {`Thay thế đã chọn (${selectedReplaceableIds.length})`}
+                    Thay thế đã chọn
                   </Button>
                 )}
               </div>
