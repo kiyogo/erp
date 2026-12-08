@@ -1160,17 +1160,26 @@ test('payment requests persist actual actors and enforce approval, rejection and
     deadline: '2026-11-20', amountPayable: 200000,
   } }, 201)).record;
   assert.equal(taxRecord.amountPaid, 0);
+  // Nhân viên thường (không phải quản trị viên/ủy quyền tài chính) không được lập đề nghị nộp ngân sách thuế hoặc dò hồ sơ thuế
+  await request('/finance/payments', 'POST', {
+    beneficiary: 'Cơ quan thuế kiểm thử', bankAccountInfo: 'Nộp ngân sách Nhà nước theo hồ sơ thuế nội bộ',
+    category: 'Nộp Thuế GTGT kỳ Tháng 10/2026', amount: 150000, paymentMethod: 'Nộp ngân sách nhà nước',
+    debitAccount: '33311', sourceModule: 'finance_tax', sourceReference: taxKey,
+  }, 403, userHeaders);
+  await request('/users', 'POST', { email: 'tax-preparer@example.test', name: 'Kế toán thuế lập đề nghị', password: 'Tax-Preparer-26!Secure', employeeCode: 'PAY-TAX-01', role: 'ADMIN' }, 201);
+  const taxPreparerLogin = await request('/auth/login', 'POST', { email: 'tax-preparer@example.test', password: 'Tax-Preparer-26!Secure' });
+  const taxPreparerHeaders = { ...headers, Authorization: `Bearer ${taxPreparerLogin.access_token || taxPreparerLogin.token}` };
   const taxPayment = (await request('/finance/payments', 'POST', {
     beneficiary: 'Cơ quan thuế kiểm thử', bankAccountInfo: 'Nộp ngân sách Nhà nước theo hồ sơ thuế nội bộ',
     category: 'Nộp Thuế GTGT kỳ Tháng 10/2026', amount: 150000, paymentMethod: 'Nộp ngân sách nhà nước',
     debitAccount: '33311', sourceModule: 'finance_tax', sourceReference: taxKey,
-  }, 201, userHeaders)).payment;
+  }, 201, taxPreparerHeaders)).payment;
   assert.equal(taxPayment.sourceReference, taxKey);
   await request('/finance/payments', 'POST', {
     beneficiary: 'Cơ quan thuế kiểm thử', bankAccountInfo: 'Nộp ngân sách Nhà nước theo hồ sơ thuế nội bộ',
     category: 'Nộp Thuế GTGT kỳ Tháng 10/2026', amount: 100000, paymentMethod: 'Nộp ngân sách nhà nước',
     debitAccount: '33311', sourceModule: 'finance_tax', sourceReference: taxKey,
-  }, 422, userHeaders);
+  }, 422, taxPreparerHeaders);
   await request(`/finance/payments/${taxPayment.key}/approve`, 'POST', {}, 200, headers);
   const settledTaxPayment = (await request(`/finance/payments/${taxPayment.key}/execute`, 'POST', {
     sourceAccountId: paymentSource.key, settlementReference: 'TAX-BANK-2026-001',
@@ -1185,12 +1194,12 @@ test('payment requests persist actual actors and enforce approval, rejection and
     beneficiary: 'Cơ quan thuế kiểm thử', bankAccountInfo: 'Nộp ngân sách Nhà nước theo hồ sơ thuế nội bộ',
     category: 'Nộp Thuế GTGT kỳ Tháng 10/2026', amount: 50000, paymentMethod: 'Nộp ngân sách nhà nước',
     debitAccount: '33311', sourceModule: 'finance_tax', sourceReference: taxKey,
-  }, 201, userHeaders)).payment;
+  }, 201, taxPreparerHeaders)).payment;
   await request('/finance/payments', 'POST', {
     beneficiary: 'Cơ quan thuế kiểm thử', bankAccountInfo: 'Nộp ngân sách Nhà nước theo hồ sơ thuế nội bộ',
     category: 'Nộp Thuế GTGT kỳ Tháng 10/2026', amount: 1, paymentMethod: 'Nộp ngân sách nhà nước',
     debitAccount: '33311', sourceModule: 'finance_tax', sourceReference: taxKey,
-  }, 422, userHeaders);
+  }, 422, taxPreparerHeaders);
   await request(`/finance/payments/${finalTaxPayment.key}/approve`, 'POST', {}, 200, headers);
   await request(`/finance/payments/${finalTaxPayment.key}/execute`, 'POST', {
     sourceAccountId: paymentSource.key, settlementReference: 'TAX-BANK-2026-002',
@@ -1445,14 +1454,20 @@ test('cash counts require a real petty cash account and recompute book balance a
 });
 
 test('CRM contacts can be updated without changing their identity or exposing invalid data', async () => {
+  // Chặn trùng MST xuyên vai trò (nhà cung cấp đã có MST 0100109106 không thể tạo thêm pháp nhân khách hàng trùng MST)
+  const crossDup = await request('/crm/contacts', 'POST', { name: 'Pháp nhân trùng MST', type: 'customer', taxCode: '0100109106' }, 409);
+  assert.equal(crossDup.code, 'CRM_CONTACT_DUPLICATE');
+  assert.ok(crossDup.duplicateContact?.id);
   const created = (await request('/crm/contacts', 'POST', {
-    name: 'Đối tác trước cập nhật', type: 'customer', taxCode: '0100109106', contactPerson: 'Nguyễn An',
+    name: 'Đối tác trước cập nhật', type: 'customer', taxCode: '0300109103', contactPerson: 'Nguyễn An',
     phone: '0900000001', email: 'crm-before@example.test', address: 'Địa chỉ cũ', bankAccount: '0123456789',
     creditLimit: 1000000, totalValue: 200000, debtBalance: 50000, status: 'Đang hoạt động',
     details: { entityKind: 'person', isSupplier: true, isMember: true, citizenId: '012345678901', paymentTerm: 'NET30', creditDays: 30,
       bankAccounts: [{ accountNumber: '024680', bankName: 'Ngân hàng A', branch: 'Hà Nội', province: 'Hà Nội' }], addresses: ['Địa chỉ giao hàng'],
       customFields: [{ name: 'Mã nội bộ', value: 'CRM-01' }] },
   }, 201)).contact;
+  assert.equal(created.id, created.key);
+  assert.deepEqual(created.roles, ['customer', 'supplier']);
   const updated = (await request(`/crm/contacts/${encodeURIComponent(created.key)}`, 'PATCH', { patch: {
     name: 'Đối tác sau cập nhật', contactPerson: 'Trần Bình', email: 'crm-after@example.test',
     address: 'Địa chỉ mới', creditLimit: 2000000, status: 'Tạm dừng',
@@ -1477,7 +1492,7 @@ test('CRM contacts can be updated without changing their identity or exposing in
   // Mã số thuế, số căn cước, điện thoại và đồng ý xử lý dữ liệu được kiểm tra; giá trị cũ không bị chặn khi sửa trường khác.
   const newContact = (extra, details = {}) => ({ name: 'Khách kiểm tra quy tắc', type: 'customer', details: { entityKind: 'organization', ...details }, ...extra });
   await request('/crm/contacts', 'POST', newContact({ taxCode: '0100109107' }), 422);
-  await request('/crm/contacts', 'POST', newContact({ taxCode: '0100109106' }), 409);
+  await request('/crm/contacts', 'POST', newContact({ taxCode: '0300109103' }), 409);
   await request('/crm/contacts', 'POST', newContact({ phone: '12345' }), 422);
   await request('/crm/contacts', 'POST', newContact({}, { citizenId: '123456789' }), 422);
   await request('/crm/contacts', 'POST', newContact({}, { dateOfBirth: '2999-01-01' }), 422);

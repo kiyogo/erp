@@ -48,6 +48,7 @@ export function defaultTaxPolicy() {
       taxCode: '',
       registrationDate: '',
       firstTimeSme: true,
+      previousYearRevenue: null,
       vatMethod: 'deduction',
       filingCycle: 'quarterly',
       accountingRegime: 'TT99',
@@ -383,6 +384,12 @@ export function mergeTaxPolicy(raw) {
     companyTaxProfile: {
       ...base.companyTaxProfile,
       ...(raw.companyTaxProfile && typeof raw.companyTaxProfile === 'object' ? raw.companyTaxProfile : {}),
+      previousYearRevenue:
+        raw.companyTaxProfile?.previousYearRevenue === null
+        || raw.companyTaxProfile?.previousYearRevenue === undefined
+        || raw.companyTaxProfile?.previousYearRevenue === ''
+          ? null
+          : Number(raw.companyTaxProfile.previousYearRevenue),
     },
     vat: {
       ...base.vat,
@@ -455,6 +462,16 @@ export function mergeTaxPolicy(raw) {
 
 export function validateTaxPolicy(input) {
   const policy = mergeTaxPolicy(input);
+  const prevRevCfg = policy.companyTaxProfile?.previousYearRevenue;
+  if (prevRevCfg !== null && prevRevCfg !== undefined && prevRevCfg !== '') {
+    const parsedPrevRev = Number(prevRevCfg);
+    if (!Number.isFinite(parsedPrevRev) || parsedPrevRev < 0) {
+      throw new Error('Doanh thu nam truoc (previousYearRevenue) phai la so khong am hoac de trong.');
+    }
+    policy.companyTaxProfile.previousYearRevenue = Math.round(parsedPrevRev);
+  } else {
+    policy.companyTaxProfile.previousYearRevenue = null;
+  }
   for (const period of policy.vat.reducedPeriods) {
     if (!ISO_DATE_RE.test(String(period.from || '')) || !ISO_DATE_RE.test(String(period.to || ''))) {
       throw new Error('Ngay bat dau va ket thuc giai doan giam thue GTGT phai theo dinh dang YYYY-MM-DD.');
@@ -686,13 +703,30 @@ export function calculateMarketplaceWithholding({
 
 export function calculateCitProjection({
   taxYear = Number(todayVietnamIso().slice(0, 4)),
-  previousYearRevenue = 0,
+  previousYearRevenue = undefined,
+  previousYearRevenueSource = '',
   profitBeforeTax = 0,
   registrationDate = '',
 } = {}, policy = activePolicy) {
   const effective = mergeTaxPolicy(policy);
   const profit = Math.round(Number(profitBeforeTax) || 0);
-  const prevRev = Math.max(0, Number(previousYearRevenue) || 0);
+  const hasArgPrevRev = previousYearRevenue !== undefined && previousYearRevenue !== null && previousYearRevenue !== '';
+  const cfgPrevRev = effective.companyTaxProfile?.previousYearRevenue;
+  const hasCfgPrevRev = cfgPrevRev !== undefined && cfgPrevRev !== null && cfgPrevRev !== '' && Number.isFinite(Number(cfgPrevRev));
+
+  let prevRev = null;
+  let resolvedSource = 'unknown';
+  if (hasArgPrevRev) {
+    const num = Number(previousYearRevenue);
+    if (Number.isFinite(num) && num >= 0) {
+      prevRev = Math.round(num);
+      resolvedSource = previousYearRevenueSource || 'explicit';
+    }
+  } else if (hasCfgPrevRev) {
+    prevRev = Math.max(0, Math.round(Number(cfgPrevRev)));
+    resolvedSource = 'configured';
+  }
+
   const regDate = String(registrationDate || effective.cit.smeExemption.firstRegistrationDate || effective.companyTaxProfile.registrationDate || '').trim();
 
   const sortedTiers = [...effective.cit.tiers].sort((a, b) => {
@@ -700,14 +734,25 @@ export function calculateCitProjection({
     if (b.maxRevenue === null || b.maxRevenue === undefined) return -1;
     return Number(a.maxRevenue) - Number(b.maxRevenue);
   });
-  const matchedTier = sortedTiers.find((tier) => tier.maxRevenue === null || tier.maxRevenue === undefined || prevRev <= Number(tier.maxRevenue))
-    || { rate: 0.20, label: 'Pho thong' };
+  const defaultStandardTier = sortedTiers.find((tier) => tier.maxRevenue === null || tier.maxRevenue === undefined)
+    || sortedTiers[sortedTiers.length - 1]
+    || { rate: 0.20, label: 'Pho thong 20%' };
+  const matchedTier = prevRev === null
+    ? defaultStandardTier
+    : (sortedTiers.find((tier) => tier.maxRevenue === null || tier.maxRevenue === undefined || prevRev <= Number(tier.maxRevenue))
+      || defaultStandardTier);
   const baseRate = Number(matchedTier.rate);
 
   let smeExempt = false;
   let reductionPercent = 0;
   let exemptUntilYear = null;
-  if (effective.cit.smeExemption.enabled && effective.companyTaxProfile.firstTimeSme !== false && ISO_DATE_RE.test(regDate)) {
+  const withinSmeRevenueCap = prevRev === null || prevRev <= 50_000_000_000;
+  if (
+    effective.cit.smeExemption.enabled === true
+    && effective.companyTaxProfile.firstTimeSme === true
+    && ISO_DATE_RE.test(regDate)
+    && withinSmeRevenueCap
+  ) {
     const startYear = Number(regDate.slice(0, 4));
     const years = Math.max(0, Number(effective.cit.smeExemption.exemptYears) || 0);
     if (years > 0 && taxYear >= startYear && taxYear < startYear + years) {
@@ -721,19 +766,25 @@ export function calculateCitProjection({
   const grossCit = Math.round(taxableProfit * baseRate);
   const exemptedCit = smeExempt ? Math.round(grossCit * reductionPercent / 100) : 0;
   const payableCit = Math.max(0, grossCit - exemptedCit);
+  const warning = prevRev === null
+    ? 'Chưa có dữ liệu doanh thu năm trước (cấu hình hoặc sổ năm trước); tạm áp dụng mức thuế suất phổ thông.'
+    : '';
 
   return {
     taxYear,
     previousYearRevenue: prevRev,
+    previousYearRevenueSource: resolvedSource,
+    previousYearRevenueUnknown: prevRev === null,
     profitBeforeTax: profit,
     baseRate,
-    tierLabel: matchedTier.label || `${Math.round(baseRate * 100)}%`,
+    tierLabel: prevRev === null ? `${matchedTier.label || `${Math.round(baseRate * 100)}%`} (mặc định khi chưa rõ doanh thu năm trước)` : (matchedTier.label || `${Math.round(baseRate * 100)}%`),
     smeExempt,
     reductionPercent,
     exemptUntilYear,
     grossCit,
     exemptedCit,
     payableCit,
+    warning,
     basis: smeExempt ? effective.cit.smeExemption.basis : 'Luat TNDN 67/2025/QH15 Dieu 10',
   };
 }
@@ -961,21 +1012,26 @@ export function evaluateAccountingTreatment(input = {}, policy = activePolicy) {
     || (['sepay', 'pay2s', 'bank_manual', 'admin_manual'].includes(paymentChannel) ? 'bank' : paymentChannel === 'internal' ? 'internal' : 'intermediary');
   const cashOrReceivableAccount = channelCfg?.ledgerAccount || (channelType === 'intermediary' ? '1388' : channelType === 'internal' ? '3387' : '1121');
 
-  const grossAmount = Math.max(0, Math.round(Number(input.grossAmount ?? input.amount ?? 0)));
+  const inputAmount = Math.max(0, Math.round(Number(input.grossAmount ?? input.amount ?? 0)));
   const priceIncludesVat = input.priceIncludesVat !== false;
   const hasExplicitFee = input.gatewayFee !== undefined && input.gatewayFee !== null && input.gatewayFee !== '';
   const intermediaryFee = hasExplicitFee
     ? Math.max(0, Math.round(Number(input.gatewayFee) || 0))
     : 0;
   const isNonCashNature = ['service_consumption', 'promotion_bonus', 'compensation', 'internal_test', 'marketplace_settlement'].includes(businessNature);
-  const netReceivable = isNonCashNature ? 0 : Math.max(0, grossAmount - intermediaryFee);
-  const customerCreditAmount = input.customerCreditAmount !== undefined && input.customerCreditAmount !== null && input.customerCreditAmount !== ''
-    ? Math.max(0, Math.round(Number(input.customerCreditAmount) || 0))
-    : (['service_prepayment', 'admin_real_payment', 'promotion_bonus', 'compensation'].includes(businessNature) ? grossAmount : 0);
+  const hasExplicitCustomerCredit = input.customerCreditAmount !== undefined && input.customerCreditAmount !== null && input.customerCreditAmount !== '';
+  const originalEventId = String(input.originalEventId || input.original_event_id || '').trim();
+  const originalExternalId = String(input.originalExternalId || input.original_external_id || '').trim();
 
   const vatInfo = resolveVatRateForService(serviceCode, isoDate, effective);
   const numericVatRate = vatInfo.vatRate > 0 ? vatInfo.vatRate : 0;
   const timingInfo = resolveInvoiceTiming(businessNature, effective);
+
+  let grossAmount = inputAmount;
+  let netReceivable = isNonCashNature ? 0 : Math.max(0, grossAmount - intermediaryFee);
+  let customerCreditAmount = hasExplicitCustomerCredit
+    ? Math.max(0, Math.round(Number(input.customerCreditAmount) || 0))
+    : (['service_prepayment', 'admin_real_payment', 'promotion_bonus', 'compensation'].includes(businessNature) ? grossAmount : 0);
 
   let taxable = false;
   let subtotalAmount = 0;
@@ -993,15 +1049,24 @@ export function evaluateAccountingTreatment(input = {}, policy = activePolicy) {
 
   if (businessNature === 'service_prepayment' || businessNature === 'admin_real_payment' || businessNature === 'service_sale') {
     const revAccount = businessNature === 'service_sale' ? (vatInfo.service?.revenueAccount || '5113') : (vatInfo.service?.deferredAccount || '3387');
-    const split = splitVatInclusive(grossAmount, numericVatRate, priceIncludesVat);
+    const split = splitVatInclusive(inputAmount, numericVatRate, priceIncludesVat);
+    const totalPayment = split.total;
+    if (totalPayment > 0 && intermediaryFee > totalPayment) {
+      throw new Error('Phí trung gian thanh toán không được lớn hơn tổng tiền khách thanh toán.');
+    }
+    grossAmount = totalPayment;
+    netReceivable = Math.max(0, totalPayment - intermediaryFee);
+    if (!hasExplicitCustomerCredit && (businessNature === 'service_prepayment' || businessNature === 'admin_real_payment')) {
+      customerCreditAmount = totalPayment;
+    }
     taxable = true;
     subtotalAmount = split.subtotal;
     vatRate = vatInfo.vatRate;
     vatAmount = split.vatAmount;
-    invoiceTotalAmount = split.total;
-    shouldCreateEinvoice = grossAmount > 0 && ['on_payment', 'on_completion', 'on_delivery'].includes(timingInfo.timing) && (vatInfo.service ? Boolean(vatInfo.service.autoIssueEinvoice) : true);
+    invoiceTotalAmount = totalPayment;
+    shouldCreateEinvoice = totalPayment > 0 && ['on_payment', 'on_completion', 'on_delivery'].includes(timingInfo.timing) && (vatInfo.service ? Boolean(vatInfo.service.autoIssueEinvoice) : true);
 
-    if (grossAmount > 0) {
+    if (totalPayment > 0) {
       if (netReceivable > 0) {
         journalLines.push({
           account: cashOrReceivableAccount,
@@ -1037,7 +1102,7 @@ export function evaluateAccountingTreatment(input = {}, policy = activePolicy) {
     }
   } else if (businessNature === 'service_consumption') {
     const prepaymentInvoicedOnPayment = (effective.invoiceTimingPolicy?.rules?.service_prepayment || 'on_payment') === 'on_payment';
-    const split = splitVatInclusive(grossAmount, numericVatRate, priceIncludesVat);
+    const split = splitVatInclusive(inputAmount, numericVatRate, priceIncludesVat);
     if (prepaymentInvoicedOnPayment) {
       // Da ghi nhan GTGT va lap HDDT luc thu tien tra truoc: gio chi ket chuyen 3387 -> 5113, KHONG tinh GTGT/lap HD lan 2.
       taxable = false;
@@ -1052,19 +1117,23 @@ export function evaluateAccountingTreatment(input = {}, policy = activePolicy) {
         journalLines.push({ account: '5113', debit: 0, credit: subtotalAmount, note: 'Ghi nhận doanh thu dịch vụ đã thực hiện' });
       }
     } else {
+      grossAmount = split.total;
       taxable = true;
       subtotalAmount = split.subtotal;
       vatRate = vatInfo.vatRate;
       vatAmount = split.vatAmount;
       invoiceTotalAmount = split.total;
-      shouldCreateEinvoice = grossAmount > 0 && timingInfo.timing !== 'not_applicable';
-      if (grossAmount > 0) {
-        journalLines.push({ account: '3387', debit: grossAmount, credit: 0, note: 'Kết chuyển doanh thu trả trước khi hoàn thành dịch vụ' });
+      shouldCreateEinvoice = split.total > 0 && timingInfo.timing !== 'not_applicable';
+      if (split.total > 0) {
+        journalLines.push({ account: '3387', debit: split.total, credit: 0, note: 'Kết chuyển doanh thu trả trước khi hoàn thành dịch vụ' });
         if (subtotalAmount > 0) journalLines.push({ account: '5113', debit: 0, credit: subtotalAmount, note: 'Doanh thu cung cấp dịch vụ' });
         if (vatAmount > 0) journalLines.push({ account: '33311', debit: 0, credit: vatAmount, note: 'Thuế GTGT đầu ra khi hoàn thành dịch vụ' });
       }
     }
   } else if (businessNature === 'escrow_collection') {
+    if (grossAmount > 0 && intermediaryFee > grossAmount) {
+      throw new Error('Phí trung gian thanh toán không được lớn hơn số tiền thu hộ.');
+    }
     taxable = false;
     subtotalAmount = 0;
     vatRate = -1;
@@ -1088,9 +1157,10 @@ export function evaluateAccountingTreatment(input = {}, policy = activePolicy) {
       journalLines.push({ account: '3388', debit: 0, credit: grossAmount, note: 'Phải trả tiền thu hộ người mua/người bán sàn TMĐT' });
     }
   } else if (businessNature === 'marketplace_settlement') {
-    platformFeeAmount = Math.max(0, Math.round(Number(input.platformFeeAmount ?? 0)));
+    const rawPlatformFee = Math.max(0, Math.round(Number(input.platformFeeAmount ?? 0)));
     const grossOrder = Math.max(grossAmount, Math.round(Number(input.marketplace?.grossOrderAmount ?? grossAmount)));
-    const split = splitVatInclusive(platformFeeAmount, numericVatRate, priceIncludesVat);
+    const split = splitVatInclusive(rawPlatformFee, numericVatRate, priceIncludesVat);
+    platformFeeAmount = split.total;
     taxable = platformFeeAmount > 0;
     subtotalAmount = split.subtotal;
     vatRate = vatInfo.vatRate;
@@ -1168,8 +1238,9 @@ export function evaluateAccountingTreatment(input = {}, policy = activePolicy) {
     taxExcludedReason = 'Giao dịch thử nghiệm nội bộ, loại trừ hoàn toàn khỏi doanh thu, thuế và hóa đơn.';
   } else if (businessNature === 'refund') {
     const isEscrowRefund = serviceCode === 'ESCROW_PASSTHROUGH' || Boolean(input.isEscrowRefund);
-    refundAmount = grossAmount;
+    const refTag = originalExternalId || originalEventId ? ` (gốc: ${originalExternalId || originalEventId})` : '';
     if (isEscrowRefund) {
+      refundAmount = grossAmount;
       taxable = false;
       subtotalAmount = 0;
       vatRate = -1;
@@ -1179,21 +1250,24 @@ export function evaluateAccountingTreatment(input = {}, policy = activePolicy) {
       shouldCreateEinvoice = false;
       taxExcludedReason = 'Hoàn trả tiền thu hộ sàn TMĐT (TK 3388), không làm thay đổi doanh thu KIYOVN.';
       if (grossAmount > 0) {
-        journalLines.push({ account: '3388', debit: grossAmount, credit: 0, note: 'Giảm công nợ thu hộ khi hoàn tiền cho người mua' });
-        journalLines.push({ account: cashOrReceivableAccount, debit: 0, credit: grossAmount, note: 'Hoàn trả tiền thu hộ' });
+        journalLines.push({ account: '3388', debit: grossAmount, credit: 0, note: `Giảm công nợ thu hộ khi hoàn tiền cho người mua${refTag}` });
+        journalLines.push({ account: cashOrReceivableAccount, debit: 0, credit: grossAmount, note: `Hoàn trả tiền thu hộ${refTag}` });
       }
     } else {
-      const split = splitVatInclusive(grossAmount, numericVatRate, priceIncludesVat);
+      const split = splitVatInclusive(inputAmount, numericVatRate, priceIncludesVat);
+      grossAmount = split.total;
+      netReceivable = Math.max(0, split.total - intermediaryFee);
+      refundAmount = split.total;
       taxable = true;
       subtotalAmount = split.subtotal;
       vatRate = vatInfo.vatRate;
       vatAmount = split.vatAmount;
       invoiceTotalAmount = split.total;
       shouldCreateEinvoice = false; // Hoàn tiền dùng hóa đơn điều chỉnh giảm cho HĐ gốc, không phát hành HĐ bán mới.
-      if (grossAmount > 0) {
-        if (subtotalAmount > 0) journalLines.push({ account: '5213', debit: subtotalAmount, credit: 0, note: 'Giảm trừ doanh thu do hoàn tiền dịch vụ' });
-        if (vatAmount > 0) journalLines.push({ account: '33311', debit: vatAmount, credit: 0, note: 'Điều chỉnh giảm thuế GTGT đầu ra' });
-        journalLines.push({ account: cashOrReceivableAccount, debit: 0, credit: grossAmount, note: 'Chi hoàn tiền cho khách hàng' });
+      if (split.total > 0) {
+        if (subtotalAmount > 0) journalLines.push({ account: '5213', debit: subtotalAmount, credit: 0, note: `Giảm trừ doanh thu do hoàn tiền dịch vụ${refTag}` });
+        if (vatAmount > 0) journalLines.push({ account: '33311', debit: vatAmount, credit: 0, note: `Điều chỉnh giảm thuế GTGT đầu ra${refTag}` });
+        journalLines.push({ account: cashOrReceivableAccount, debit: 0, credit: split.total, note: `Chi hoàn tiền cho khách hàng${refTag}` });
       }
     }
   }
@@ -1230,6 +1304,8 @@ export function evaluateAccountingTreatment(input = {}, policy = activePolicy) {
     invoiceTotalAmount,
     sellerNetAmount,
     marketplaceWithholding,
+    originalEventId,
+    originalExternalId,
     feeInvoiceStatus,
     invoiceTiming: timingInfo.timing,
     invoiceTimingApproval: timingInfo.approvalStatus,
@@ -1362,20 +1438,35 @@ export function parseIntermediaryStatementCsv(csvText, provider = 'thesieure') {
   };
 }
 
+function escapeRegexLiteral(text) {
+  return String(text || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function hasWholeWordToken(upperContent, keyword) {
+  const kw = String(keyword || '').trim().toUpperCase();
+  if (!kw) return false;
+  return new RegExp(`(?:^|[^A-Z0-9])${escapeRegexLiteral(kw)}(?:$|[^A-Z0-9])`).test(upperContent);
+}
+
 export function classifyBankTransaction(tx = {}, policy = activePolicy) {
   const effective = mergeTaxPolicy(policy);
   const content = String(tx.content || tx.description || '').toUpperCase();
   const transferType = String(tx.transferType || tx.transfer_type || 'in').toLowerCase();
   const amount = Math.abs(Math.round(Number(tx.amount) || 0));
   const txDate = String(tx.transactionDate || tx.transaction_date || todayVietnamIso()).slice(0, 10);
+  const explicitPaymentCode = String(tx.paymentCode || tx.payment_code || '').trim().toUpperCase();
 
   let matchedCode = '';
   let matchedPrefix = '';
-  for (const channel of effective.paymentChannels) {
+  const orderedChannels = [
+    ...effective.paymentChannels.filter((c) => c.channelType === 'bank'),
+    ...effective.paymentChannels.filter((c) => c.channelType !== 'bank'),
+  ];
+  for (const channel of orderedChannels) {
     for (const prefix of channel.memoPrefixes || []) {
       const cleanPrefix = String(prefix || '').trim().toUpperCase();
       if (!cleanPrefix) continue;
-      const match = new RegExp(`\\b(${cleanPrefix}[A-Z0-9]{2,24})\\b`).exec(content);
+      const match = new RegExp(`\\b(${escapeRegexLiteral(cleanPrefix)}[A-Z0-9]{2,24})\\b`).exec(content);
       if (match) {
         matchedCode = match[1];
         matchedPrefix = cleanPrefix;
@@ -1384,19 +1475,32 @@ export function classifyBankTransaction(tx = {}, policy = activePolicy) {
     }
     if (matchedCode) break;
   }
+  const effectivePaymentCode = explicitPaymentCode || matchedCode;
+  if (!matchedPrefix && effectivePaymentCode) {
+    for (const channel of orderedChannels) {
+      for (const prefix of channel.memoPrefixes || []) {
+        const cleanPrefix = String(prefix || '').trim().toUpperCase();
+        if (cleanPrefix && effectivePaymentCode.startsWith(cleanPrefix)) {
+          matchedPrefix = cleanPrefix;
+          break;
+        }
+      }
+      if (matchedPrefix) break;
+    }
+  }
 
   let foreignVendor = null;
   if (transferType === 'out') {
     foreignVendor = effective.fct.foreignVendors.find((vendor) =>
-      (vendor.matchKeywords || []).some((kw) => kw && content.includes(String(kw).toUpperCase()))
+      (vendor.matchKeywords || []).some((kw) => hasWholeWordToken(content, kw))
     ) || null;
   }
 
   let settlementChannel = null;
-  if (transferType === 'in' && !matchedCode) {
+  if (transferType === 'in' && !effectivePaymentCode) {
     settlementChannel = effective.paymentChannels.find((ch) =>
       ch.channelType === 'intermediary' &&
-      (ch.settlementKeywords || []).some((kw) => kw && content.includes(String(kw).toUpperCase()))
+      (ch.settlementKeywords || []).some((kw) => hasWholeWordToken(content, kw))
     ) || null;
   }
 
@@ -1417,7 +1521,7 @@ export function classifyBankTransaction(tx = {}, policy = activePolicy) {
   else if (matchedPrefix === 'KSHOP') probableApp = 'kishop';
 
   return {
-    matchedCode,
+    matchedCode: effectivePaymentCode,
     matchedPrefix,
     probableApp,
     foreignVendor,

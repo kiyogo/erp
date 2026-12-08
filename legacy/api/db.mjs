@@ -597,6 +597,8 @@ export async function initDatabaseSchema() {
       source_document TEXT NOT NULL DEFAULT '',
       department TEXT,
       employee_code TEXT,
+      employee_id TEXT,
+      staff_employee_id TEXT,
       created_by TEXT NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
       created_at TEXT NOT NULL,
       updated_at TEXT NOT NULL
@@ -667,6 +669,7 @@ export async function initDatabaseSchema() {
       code TEXT NOT NULL UNIQUE,
       name TEXT NOT NULL,
       contact_type TEXT NOT NULL CHECK (contact_type IN ('customer', 'supplier', 'partner')),
+      roles_json TEXT NOT NULL DEFAULT '[]',
       tax_code TEXT NOT NULL DEFAULT '',
       industry TEXT NOT NULL DEFAULT '',
       contact_person TEXT NOT NULL DEFAULT '',
@@ -1107,6 +1110,7 @@ export async function initDatabaseSchema() {
       ledger_sync_status TEXT NOT NULL DEFAULT 'pending',
       ledger_entry_key TEXT NOT NULL DEFAULT '',
       tax_excluded_reason TEXT NOT NULL DEFAULT '',
+      original_event_id TEXT,
       created_at TEXT NOT NULL,
       updated_at TEXT NOT NULL,
       UNIQUE(app_code, idempotency_key)
@@ -1115,6 +1119,21 @@ export async function initDatabaseSchema() {
     CREATE INDEX IF NOT EXISTS tax_hub_events_app_ext_idx ON tax_hub_events(app_code, external_id);
     CREATE INDEX IF NOT EXISTS tax_hub_events_payment_code_idx ON tax_hub_events(payment_code);
     CREATE INDEX IF NOT EXISTS tax_hub_events_reconcile_idx ON tax_hub_events(reconcile_status, occurred_at DESC);
+
+    CREATE TABLE IF NOT EXISTS tax_hub_intermediary_settlement_allocations (
+      id TEXT PRIMARY KEY,
+      provider TEXT NOT NULL,
+      settlement_bank_tx_id TEXT,
+      settlement_event_id TEXT,
+      receivable_event_id TEXT NOT NULL,
+      allocated_amount BIGINT NOT NULL CHECK (allocated_amount > 0),
+      note TEXT NOT NULL DEFAULT '',
+      created_by TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS tax_hub_is_alloc_bank_idx ON tax_hub_intermediary_settlement_allocations(settlement_bank_tx_id);
+    CREATE INDEX IF NOT EXISTS tax_hub_is_alloc_recv_idx ON tax_hub_intermediary_settlement_allocations(receivable_event_id);
+    CREATE INDEX IF NOT EXISTS tax_hub_is_alloc_ev_idx ON tax_hub_intermediary_settlement_allocations(settlement_event_id);
 
     CREATE TABLE IF NOT EXISTS tax_hub_intermediary_statements (
       id TEXT PRIMARY KEY,
@@ -1252,6 +1271,8 @@ export async function initDatabaseSchema() {
     ['counterparty_address', "TEXT NOT NULL DEFAULT ''"],
     ['attachment_count', 'INTEGER NOT NULL DEFAULT 0'],
     ['source_document', "TEXT NOT NULL DEFAULT ''"],
+    ['employee_id', 'TEXT'],
+    ['staff_employee_id', 'TEXT'],
   ]) {
     if (cashColumns.has(name)) continue;
     await exec(`ALTER TABLE finance_cash_transactions ADD COLUMN ${isPg ? 'IF NOT EXISTS ' : ''}${name} ${definition}`);
@@ -1262,6 +1283,8 @@ export async function initDatabaseSchema() {
     ? (await queryAll("SELECT column_name FROM information_schema.columns WHERE table_name = 'crm_contacts' AND table_schema = current_schema()")).map(row => row.column_name)
     : (await queryAll('PRAGMA table_info(crm_contacts)')).map(row => row.name));
   if (!crmColumns.has('details_json')) await exec(`ALTER TABLE crm_contacts ADD COLUMN ${isPg ? 'IF NOT EXISTS ' : ''}details_json TEXT NOT NULL DEFAULT ''`);
+  if (!crmColumns.has('roles_json')) await exec(`ALTER TABLE crm_contacts ADD COLUMN ${isPg ? 'IF NOT EXISTS ' : ''}roles_json TEXT NOT NULL DEFAULT '[]'`);
+  await exec('CREATE INDEX IF NOT EXISTS crm_contacts_tax_code_idx ON crm_contacts(LOWER(tax_code))');
   // Hàng trả lại, giảm giá: chứng từ điều chỉnh trỏ về chứng từ gốc để tính công nợ, doanh số bằng SQL.
   const documentColumns = new Set(isPg
     ? (await queryAll("SELECT column_name FROM information_schema.columns WHERE table_name = 'finance_documents' AND table_schema = current_schema()")).map(row => row.column_name)
@@ -1286,12 +1309,14 @@ export async function initDatabaseSchema() {
     ['ledger_sync_status', "TEXT NOT NULL DEFAULT 'pending'"],
     ['ledger_entry_key', "TEXT NOT NULL DEFAULT ''"],
     ['tax_excluded_reason', "TEXT NOT NULL DEFAULT ''"],
+    ['original_event_id', 'TEXT'],
   ]) {
     if (taxHubEventColumns.has(name)) continue;
     await exec(`ALTER TABLE tax_hub_events ADD COLUMN ${isPg ? 'IF NOT EXISTS ' : ''}${name} ${definition}`);
   }
   await exec('CREATE INDEX IF NOT EXISTS tax_hub_events_nature_idx ON tax_hub_events(business_nature, occurred_at DESC)');
   await exec('CREATE INDEX IF NOT EXISTS tax_hub_events_ledger_idx ON tax_hub_events(ledger_sync_status)');
+  await exec('CREATE INDEX IF NOT EXISTS tax_hub_events_orig_event_idx ON tax_hub_events(original_event_id)');
 
 }
 

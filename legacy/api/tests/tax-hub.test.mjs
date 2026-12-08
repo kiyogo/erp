@@ -463,3 +463,348 @@ test('End-to-end business-nature accounting: 200k gross / 2k fee / 198k net, int
   assert.equal(migDry.deletedDocuments, 0);
   assert.equal(migDry.autoIssuedInvoices, 0);
 });
+
+test('HTKK XML exports strictly period-filter 01_CNKD_TMDT, 01_NTNN, and 05_KK_TNCN and validate date bounds', async () => {
+  // Invalid date format or reversed range -> 422
+  await req('/tax-hub/htkk-export?form=01_CNKD_TMDT&from=bad-date', 'GET', undefined, 422);
+  await req('/tax-hub/htkk-export?form=01_CNKD_TMDT&from=2026-12-31&to=2026-12-01', 'GET', undefined, 422);
+
+  // Insert marketplace withholding event in November 2026 (outside December filter)
+  await req('/tax-hub/events', 'POST', {
+    sourceApp: 'kishop',
+    eventType: 'marketplace.order_settled',
+    externalId: 'ORD-NOV-01',
+    occurredAt: '2026-11-15T10:00:00+07:00',
+    serviceCode: 'MARKETPLACE_FEE',
+    paymentChannel: 'sepay',
+    grossAmount: 1_000_000,
+    platformFeeAmount: 50_000,
+    marketplace: { enabled: true, grossOrderAmount: 1_000_000, categoryCode: 'goods', sellerType: 'individual' },
+    seller: { id: 'seller-nov', name: 'Shop Thang 11', taxCode: '0300109103', type: 'individual' },
+  }, 201);
+
+  // November filter must include ONLY ORD-NOV-01 (15,000 withheld), NOT December ORD-501 (6,000)
+  const novTmdtRes = await fetch(`${base}/tax-hub/htkk-export?form=01_CNKD_TMDT&from=2026-11-01&to=2026-11-30`, { headers: adminHeaders });
+  assert.equal(novTmdtRes.status, 200);
+  const novTmdtXml = await novTmdtRes.text();
+  assert.match(novTmdtXml, /<TongThueNopThay>15000<\/TongThueNopThay>/);
+  assert.doesNotMatch(novTmdtXml, /Shop Minh/);
+
+  // Insert two contractor tax records (Nov vs Dec) and verify 01_NTNN period filter
+  await req('/finance/contractor-taxes', 'POST', {
+    contractorName: 'Hetzner Nov', country: 'Germany', contractNo: 'HD-NOV-01',
+    businessType: 'services', amount: 10_000_000, priceIncludesTax: false, vatApplicable: true, paymentDate: '2026-11-10',
+  }, 201);
+  await req('/finance/contractor-taxes', 'POST', {
+    contractorName: 'Cloudflare Dec', country: 'USA', contractNo: 'HD-DEC-01',
+    businessType: 'services', amount: 20_000_000, priceIncludesTax: false, vatApplicable: true, paymentDate: '2026-12-05',
+  }, 201);
+
+  const novNtnnRes = await fetch(`${base}/tax-hub/htkk-export?form=01_NTNN&from=2026-11-01&to=2026-11-30`, { headers: adminHeaders });
+  assert.equal(novNtnnRes.status, 200);
+  const novNtnnXml = await novNtnnRes.text();
+  assert.match(novNtnnXml, /Hetzner Nov/);
+  assert.doesNotMatch(novNtnnXml, /Cloudflare Dec/);
+
+  // Insert payroll records (scope='payroll') + casual income across Nov & Dec and verify 05_KK_TNCN period filter
+  await req('/collections/payroll', 'POST', {
+    record: { key: 'PAY-NOV-E1', employeeCode: 'NV-HTKK-1', name: 'Nhan vien A', month: '11/2026', gross: 25_000_000, taxDeduction: 1_200_000, status: 'Chưa chi trả' },
+  }, 201);
+  await req('/collections/payroll', 'POST', {
+    record: { key: 'PAY-DEC-E1', employeeCode: 'NV-HTKK-1', name: 'Nhan vien A', month: '12/2026', gross: 30_000_000, taxDeduction: 2_000_000, status: 'Chưa chi trả' },
+  }, 201);
+  await req('/finance/casual-income', 'POST', {
+    payeeName: 'Cong tac vien Nov', residency: 'resident', contractType: 'none',
+    description: 'Thiet ke banner T11', amount: 5_000_000, paymentDate: '2026-11-20',
+  }, 201);
+
+  const novTncnRes = await fetch(`${base}/tax-hub/htkk-export?form=05_KK_TNCN&from=2026-11-01&to=2026-11-30`, { headers: adminHeaders });
+  assert.equal(novTncnRes.status, 200);
+  const novTncnXml = await novTncnRes.text();
+  assert.match(novTncnXml, /<ct21_TongSoNguoiLaoDong>2<\/ct21_TongSoNguoiLaoDong>/);
+  assert.match(novTncnXml, /<ct26_TongThuNhapChiuThue>30000000<\/ct26_TongThuNhapChiuThue>/);
+  assert.match(novTncnXml, /<ct32_TongThueTNCNDaKhauTru>1700000<\/ct32_TongThueTNCNDaKhauTru>/);
+
+  const decTncnRes = await fetch(`${base}/tax-hub/htkk-export?form=05_KK_TNCN&from=2026-12-01&to=2026-12-31`, { headers: adminHeaders });
+  assert.equal(decTncnRes.status, 200);
+  const decTncnXml = await decTncnRes.text();
+  assert.match(decTncnXml, /<ct21_TongSoNguoiLaoDong>1<\/ct21_TongSoNguoiLaoDong>/);
+  assert.match(decTncnXml, /<ct26_TongThuNhapChiuThue>30000000<\/ct26_TongThuNhapChiuThue>/);
+  assert.match(decTncnXml, /<ct32_TongThueTNCNDaKhauTru>2000000<\/ct32_TongThueTNCNDaKhauTru>/);
+});
+
+test('CIT projection uses prior-year revenue or configured companyTaxProfile.previousYearRevenue (never hardcoded 0)', async () => {
+  // With no 2025 data and previousYearRevenue=null, 2026 CIT projection must fall back conservatively to 20% and smeExempt=false
+  const summaryUnknown = await req('/tax-hub/reports/summary?from=2026-12-01&to=2026-12-31');
+  assert.equal(summaryUnknown.citProjection.previousYearRevenue, null);
+  assert.equal(summaryUnknown.citProjection.baseRate, 0.20);
+  assert.equal(summaryUnknown.citProjection.smeExempt, false);
+
+  // Ingest a 2025 event -> 2026 summary computes previousYearRevenue from 2025 tax_hub_events (<= 3B -> 15% tier)
+  await req('/tax-hub/events', 'POST', {
+    sourceApp: 'kiyomc',
+    eventType: 'service.sale',
+    businessNature: 'service_sale',
+    externalId: 'PRIOR-2025-01',
+    occurredAt: '2025-06-15T10:00:00+07:00',
+    serviceCode: 'HOSTING_SERVER',
+    paymentChannel: 'sepay',
+    grossAmount: 108_000_000,
+  }, 201);
+
+  const summaryComputed = await req('/tax-hub/reports/summary?from=2026-12-01&to=2026-12-31');
+  assert.equal(summaryComputed.citProjection.previousYearRevenue, 100_000_000);
+  assert.equal(summaryComputed.citProjection.previousYearRevenueSource, 'computed_tax_hub');
+  assert.equal(summaryComputed.citProjection.baseRate, 0.15);
+
+  // Configure explicit previousYearRevenue = 12B -> overrides to 17% tier
+  const curPol = await req('/tax-hub/policy');
+  const nextPol = structuredClone(curPol.policy);
+  nextPol.companyTaxProfile.previousYearRevenue = 12_000_000_000;
+  await req('/tax-hub/policy', 'PUT', { policy: nextPol, note: 'Cap nhat doanh thu nam truoc 12 ty' });
+
+  const summaryConfigured = await req('/tax-hub/reports/summary?from=2026-12-01&to=2026-12-31');
+  assert.equal(summaryConfigured.citProjection.previousYearRevenue, 12_000_000_000);
+  assert.equal(summaryConfigured.citProjection.previousYearRevenueSource, 'configured');
+  assert.equal(summaryConfigured.citProjection.baseRate, 0.17);
+
+  // Restore previousYearRevenue to null so later tests remain clean
+  nextPol.companyTaxProfile.previousYearRevenue = null;
+  await req('/tax-hub/policy', 'PUT', { policy: nextPol, note: 'Reset previousYearRevenue' });
+});
+
+test('Cross-provider SePay + Pay2S bank dedup, loose-match manual review, manual match endpoint, and customer TSR payment protection', async () => {
+  const sepaySecret = 'sp_wh_secret_2026';
+  const pay2sSecret = 'p2s_wh_token_2026';
+
+  const sendSePay = async (obj) => {
+    const body = JSON.stringify(obj);
+    const ts = String(Math.floor(Date.now() / 1000));
+    const sig = `sha256=${createHmac('sha256', sepaySecret).update(`${ts}.${body}`).digest('hex')}`;
+    const res = await fetch(`${base}/integrations/sepay/webhook`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-SePay-Signature': sig, 'X-SePay-Timestamp': ts },
+      body,
+    });
+    assert.equal(res.status, 200);
+    return res.json();
+  };
+  const sendPay2S = async (transactions) => {
+    const res = await fetch(`${base}/integrations/pay2s/webhook`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${pay2sSecret}` },
+      body: JSON.stringify({ transactions }),
+    });
+    assert.equal(res.status, 200);
+    return res.json();
+  };
+
+  // 1. Cross-provider duplicate: SePay then Pay2S report the SAME transfer on same account/date/amount/ref
+  const evDedup = await req('/tax-hub/events', 'POST', {
+    sourceApp: 'kiyomc', eventType: 'wallet.topup', externalId: 'DEDUP-ORD-1',
+    occurredAt: '2026-12-08T02:00:00+07:00', serviceCode: 'WALLET_TOPUP', paymentChannel: 'sepay',
+    paymentCode: 'KMCNAPDEDUP1', grossAmount: 250_000,
+  }, 201);
+  assert.ok(evDedup.event.id);
+
+  const spRes = await sendSePay({
+    id: 77001, gateway: 'MBBank', transactionDate: '2026-12-08 02:00:10', accountNumber: '09992018',
+    code: 'KMCNAPDEDUP1', content: 'MBVCB KMCNAPDEDUP1 nap tien', transferType: 'in', transferAmount: 250_000, referenceCode: 'FT26120877001',
+  });
+  assert.equal(spRes.imported, 1);
+  assert.equal(spRes.matched, 1);
+
+  const p2sDup = await sendPay2S([{
+    id: 'p2s-dup-77001', gateway: 'MBBank', transactionDate: '2026-12-08 02:00:10', transactionNumber: 'FT26120877001',
+    accountNumber: '09992018', content: 'MBVCB KMCNAPDEDUP1 nap tien', transferType: 'IN', transferAmount: 250_000,
+  }]);
+  assert.equal(p2sDup.imported, 0);
+  assert.equal(p2sDup.duplicates, 1);
+  assert.equal(p2sDup.crossProviderDuplicates, 1);
+
+  // Verify only 1 bank transaction row exists for FT26120877001
+  const bankList = await req('/tax-hub/bank-transactions?limit=200');
+  const matchingDedup = bankList.data.filter((t) => t.referenceCode === 'FT26120877001');
+  assert.equal(matchingDedup.length, 1);
+
+  // 2. Customer paymentCode transfer containing TSR must NOT be classified as intermediary_settlement
+  const evTsrCustomer = await req('/tax-hub/events', 'POST', {
+    sourceApp: 'kiyomc', eventType: 'wallet.topup', externalId: 'CUST-TSR-1',
+    occurredAt: '2026-12-08T03:00:00+07:00', serviceCode: 'WALLET_TOPUP', paymentChannel: 'sepay',
+    paymentCode: 'KMCNAPTSR99', grossAmount: 75_000,
+  }, 201);
+  const spCustTsr = await sendSePay({
+    id: 77002, gateway: 'MBBank', transactionDate: '2026-12-08 03:00:05', accountNumber: '09992018',
+    code: 'KMCNAPTSR99', content: 'KMCNAPTSR99 nap vi TSR', transferType: 'in', transferAmount: 75_000, referenceCode: 'FT26120877002',
+  });
+  assert.equal(spCustTsr.imported, 1);
+  assert.equal(spCustTsr.matched, 1);
+  const matchedCust = (await req('/tax-hub/bank-transactions?limit=200')).data.find((t) => t.referenceCode === 'FT26120877002');
+  assert.equal(matchedCust.reconcileStatus, 'matched');
+  assert.equal(matchedCust.matchedEventId, evTsrCustomer.event.id);
+
+  // 3. Loose (amount + date) bank transfer without paymentCode or gatewayTxId -> needs_manual_review (never auto-guessed!)
+  const evLoose = await req('/tax-hub/events', 'POST', {
+    sourceApp: 'kiyomc', eventType: 'wallet.topup', externalId: 'LOOSE-ORD-1',
+    occurredAt: '2026-12-08T04:00:00+07:00', serviceCode: 'WALLET_TOPUP', paymentChannel: 'sepay',
+    grossAmount: 333_000,
+  }, 201);
+  const spLoose = await sendSePay({
+    id: 77003, gateway: 'MBBank', transactionDate: '2026-12-08 04:05:00', accountNumber: '09992018',
+    content: 'CHUYEN TIEN DICH VU KHONG CO MA', transferType: 'in', transferAmount: 333_000, referenceCode: 'FT26120877003',
+  });
+  assert.equal(spLoose.imported, 1);
+  assert.equal(spLoose.matched, 0);
+  assert.equal(spLoose.manualReview, 1);
+
+  const reconBefore = await req('/tax-hub/reconciliation');
+  assert.ok(reconBefore.manualReviewCount >= 1);
+  const reviewTx = reconBefore.manualReview.find((t) => t.referenceCode === 'FT26120877003');
+  assert.ok(reviewTx);
+
+  // Confirm manual match via POST /tax-hub/bank-transactions/:id/match
+  const manualRes = await req(`/tax-hub/bank-transactions/${reviewTx.id}/match`, 'POST', {
+    eventId: evLoose.event.id, action: 'match', note: 'Ke toan doi chieu thu cong',
+  });
+  assert.equal(manualRes.status, 'matched');
+  assert.equal(manualRes.bankTx.reconcileStatus, 'matched');
+  assert.equal(manualRes.event.bankTxId, reviewTx.id);
+});
+
+test('Price-exclusive VAT event, refund linked to original event, partial/multi-event TK 1388 settlements, and closed-period ledger protection', async () => {
+  // 1. Price-exclusive VAT event (100k + 8% = 108k) + linked refund + over-refund rejection
+  const origEv = await req('/tax-hub/events', 'POST', {
+    sourceApp: 'kiyomc', eventType: 'service.sale', businessNature: 'service_sale',
+    externalId: 'EXCL-SALE-1', occurredAt: '2026-12-08T05:00:00+07:00',
+    serviceCode: 'HOSTING_SERVER', paymentChannel: 'sepay',
+    grossAmount: 100_000, priceIncludesVat: false,
+  }, 201);
+  assert.equal(origEv.event.subtotalAmount, 100_000);
+  assert.equal(origEv.event.vatAmount, 8_000);
+  assert.equal(origEv.event.grossAmount, 108_000);
+
+  const partialRefund = await req('/tax-hub/events', 'POST', {
+    sourceApp: 'kiyomc', eventType: 'refund', businessNature: 'refund',
+    externalId: 'EXCL-REFUND-1', occurredAt: '2026-12-08T06:00:00+07:00',
+    serviceCode: 'HOSTING_SERVER', paymentChannel: 'sepay',
+    grossAmount: 54_000, originalExternalId: 'EXCL-SALE-1',
+  }, 201);
+  assert.equal(partialRefund.event.originalEventId, origEv.event.id);
+  assert.equal(partialRefund.event.refundAmount, 54_000);
+
+  // Over-refund exceeding remaining 54,000 must fail with 422
+  await req('/tax-hub/events', 'POST', {
+    sourceApp: 'kiyomc', eventType: 'refund', businessNature: 'refund',
+    externalId: 'EXCL-REFUND-OVER', occurredAt: '2026-12-08T06:05:00+07:00',
+    serviceCode: 'HOSTING_SERVER', paymentChannel: 'sepay',
+    grossAmount: 60_000, originalEventId: origEv.event.id,
+  }, 422);
+
+  // 2. Partial & multi-event intermediary settlements on TK 1388
+  const tsrEv1 = await req('/tax-hub/events', 'POST', {
+    sourceApp: 'kiyomc', eventType: 'card.topup', businessNature: 'service_prepayment',
+    externalId: 'TSR-MULTI-1', occurredAt: '2026-12-08T07:00:00+07:00',
+    serviceCode: 'WALLET_TOPUP', paymentChannel: 'thesieure',
+    grossAmount: 100_000, gatewayFee: 10_000,
+  }, 201); // netProceeds = 90,000
+  const tsrEv2 = await req('/tax-hub/events', 'POST', {
+    sourceApp: 'kiyomc', eventType: 'card.topup', businessNature: 'service_prepayment',
+    externalId: 'TSR-MULTI-2', occurredAt: '2026-12-08T07:05:00+07:00',
+    serviceCode: 'WALLET_TOPUP', paymentChannel: 'thesieure',
+    grossAmount: 100_000, gatewayFee: 10_000,
+  }, 201); // netProceeds = 90,000
+
+  // Intermediary payout #1 of 120,000 settles tsrEv1 fully (90,000) and tsrEv2 partially (30,000)
+  const sepaySecret = 'sp_wh_secret_2026';
+  const payoutBody = JSON.stringify({
+    id: 99120, gateway: 'MBBank', transactionDate: '2026-12-08 11:00:00', accountNumber: '6666662018',
+    content: 'THESIEURE RUT TIEN DOT 1', transferType: 'in', transferAmount: 120_000, referenceCode: 'FT26120899120',
+  });
+  const ts1 = String(Math.floor(Date.now() / 1000));
+  const sig1 = `sha256=${createHmac('sha256', sepaySecret).update(`${ts1}.${payoutBody}`).digest('hex')}`;
+  await fetch(`${base}/integrations/sepay/webhook`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-SePay-Signature': sig1, 'X-SePay-Timestamp': ts1 },
+    body: payoutBody,
+  });
+  const bankPayout = (await req('/tax-hub/bank-transactions?limit=200')).data.find((t) => t.referenceCode === 'FT26120899120');
+  assert.equal(bankPayout.reconcileStatus, 'intermediary_settlement');
+
+  const settleRes = await req('/tax-hub/intermediary/settle', 'POST', {
+    bankTxId: bankPayout.id,
+    provider: 'thesieure',
+    allocations: [
+      { eventId: tsrEv1.event.id, amount: 90_000 },
+      { eventId: tsrEv2.event.id, amount: 30_000 },
+    ],
+    note: 'Phan bo tat toan dot 1',
+  });
+  assert.equal(settleRes.totalAllocatedNow, 120_000);
+  assert.equal(settleRes.remainingOnSettlement, 0);
+  assert.equal(settleRes.updatedEvents.find((e) => e.id === tsrEv1.event.id).reconcileStatus, 'intermediary_settled');
+  assert.equal(settleRes.updatedEvents.find((e) => e.id === tsrEv2.event.id).reconcileStatus, 'intermediary_partially_settled');
+
+  // Re-allocating from exhausted settlement must fail with 422
+  await req('/tax-hub/intermediary/settle', 'POST', {
+    bankTxId: bankPayout.id, provider: 'thesieure', allocations: [{ eventId: tsrEv2.event.id, amount: 10_000 }],
+  }, 422);
+
+  const recAfter = await req('/tax-hub/intermediary/receivables');
+  const tsrSummary = recAfter.providers.find((p) => p.provider === 'thesieure');
+  assert.equal(tsrSummary.allocatedAmount, 120_000);
+  assert.equal(tsrSummary.partiallySettledEventCount, 1);
+  assert.equal(tsrSummary.fullySettledEventCount, 1);
+
+  // Payout #2 of 60,000 using autoAllocateFifo: true finishes remaining 60,000 on tsrEv2 (or oldest open FIFO)
+  const payoutBody2 = JSON.stringify({
+    id: 99121, gateway: 'MBBank', transactionDate: '2026-12-08 12:00:00', accountNumber: '6666662018',
+    content: 'THESIEURE RUT TIEN DOT 2', transferType: 'in', transferAmount: 60_000, referenceCode: 'FT26120899121',
+  });
+  const ts2 = String(Math.floor(Date.now() / 1000));
+  const sig2 = `sha256=${createHmac('sha256', sepaySecret).update(`${ts2}.${payoutBody2}`).digest('hex')}`;
+  await fetch(`${base}/integrations/sepay/webhook`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-SePay-Signature': sig2, 'X-SePay-Timestamp': ts2 },
+    body: payoutBody2,
+  });
+  const bankPayout2 = (await req('/tax-hub/bank-transactions?limit=200')).data.find((t) => t.referenceCode === 'FT26120899121');
+  const fifoRes = await req('/tax-hub/intermediary/settle', 'POST', {
+    bankTxId: bankPayout2.id,
+    provider: 'thesieure',
+    autoAllocateFifo: true,
+    note: 'Phan bo tu dong FIFO',
+  });
+  assert.equal(fifoRes.totalAllocatedNow, 60_000);
+  assert.equal(fifoRes.remainingOnSettlement, 0);
+
+  // 3. Closed accounting period protection in syncTaxHubToGeneralLedger
+  // Setup complete accounting profile + TT133 chart + close 2026-Q1
+  const currentProfile = (await req('/system/company-profile')).profile;
+  await req('/system/company-profile', 'PUT', {
+    ...currentProfile,
+    companyName: 'KIYOVN Test Co', fullName: 'Cong ty TNHH KIYOVN Test', taxCode: '0100109106',
+    address: 'Ha Noi', legalForm: 'llc_single', companySize: 'small', industry: 'Cong nghe',
+    accountingRegime: 'TT133', accountingEffectiveDate: '2026-01-01',
+    fiscalYearStartMonth: 1, fiscalYearStartDay: 1, vatMethod: 'deduction',
+  });
+  await req('/finance/chart-of-accounts/templates/import', 'POST', {}, 201);
+  await req('/finance/general-ledger/entries', 'POST', {
+    voucherCode: 'OPEN-Q1-1', entryDate: '2026-02-10', description: 'Doanh thu Q1 de khoa ky',
+    debitAccount: 'TK 1121', creditAccount: 'TK 5113', amount: 1_000_000,
+  }, 201);
+  await req('/finance/general-ledger/close', 'POST', { period: '2026-Q1' }, 201);
+
+  // Ingest a Tax Hub event dated inside closed 2026-Q1
+  await req('/tax-hub/events', 'POST', {
+    sourceApp: 'kiyomc', eventType: 'service.sale', businessNature: 'service_sale',
+    externalId: 'CLOSED-Q1-EV', occurredAt: '2026-02-15T10:00:00+07:00',
+    serviceCode: 'HOSTING_SERVER', paymentChannel: 'sepay', grossAmount: 108_000,
+  }, 201);
+
+  const dryClosed = await req('/tax-hub/ledger/sync', 'POST', { from: '2026-01-01', to: '2026-03-31', dryRun: true });
+  assert.equal(dryClosed.blockedClosedPeriodCount, 1);
+  assert.equal(dryClosed.blockedClosedPeriods[0].period, '2026-Q1');
+
+  const blockedApply = await req('/tax-hub/ledger/sync', 'POST', { from: '2026-01-01', to: '2026-03-31', dryRun: false }, 409);
+  assert.equal(blockedApply.code, 'CLOSED_ACCOUNTING_PERIOD');
+});

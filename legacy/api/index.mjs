@@ -58,7 +58,7 @@ import { documentPaymentPlan, paymentJournalLines } from './paymentRules.mjs';
 import { disposalFigures, disposalFinalProblem, disposalJournal, disposalWarnings, isSaleDisposal } from './assetDisposalRules.mjs';
 import { TAX_FILING_TYPES, citRate, ledgerProfit, taxFilingDeadline, vatSummary } from './taxRules.mjs';
 import { OVERTIME_HOUR_FIELDS, REGIONS, calculatePayslip, countActiveDependents, normalizePeriod, payrollParameters, workdayPay } from './payrollRules.mjs';
-import { handleTaxHubRequest, loadTaxHubPolicyOnBoot } from './taxHub.mjs';
+import { getStoredPolicy, handleTaxHubRequest, loadTaxHubPolicyOnBoot } from './taxHub.mjs';
 import {
   maskPhone,
   maskEmail,
@@ -113,10 +113,11 @@ const DEFAULT_EMPLOYEE_SYSTEM_FILE_NAMES = [
 ];
 
 class HttpError extends Error {
-  constructor(status, message, code = '') {
+  constructor(status, message, code = '', extra = null) {
     super(message);
     this.status = status;
     this.code = code;
+    this.extra = extra;
   }
 }
 
@@ -1542,6 +1543,7 @@ function ensureDirectoryWriteAccess(user, parent) {
 
 function publicCashTransaction(row) {
   return {
+    id: row.id,
     key: row.id,
     code: row.code,
     type: row.transaction_type,
@@ -1552,6 +1554,7 @@ function publicCashTransaction(row) {
     voucherDate: row.voucher_date || row.transaction_date,
     currency: row.currency || 'VND',
     reference: row.reference || '',
+    staffEmployeeId: row.staff_employee_id || '',
     staffEmployeeCode: row.staff_employee_code || '',
     payerName: row.payer_name || '',
     counterpartyAddress: row.counterparty_address || '',
@@ -1564,9 +1567,11 @@ function publicCashTransaction(row) {
     journalLines: (() => { try { const value = JSON.parse(row.journal_lines_json || '[]'); return Array.isArray(value) ? value : []; } catch { return []; } })(),
     attachments: (() => { try { const value = JSON.parse(row.attachments_json || '[]'); return Array.isArray(value) ? value : []; } catch { return []; } })(),
     department: row.department || '',
+    employeeId: row.employee_id || '',
     employeeCode: row.employee_code || '',
     sourceAccountId: row.source_account_id || '',
     counterpartyType: row.counterparty_type || 'other',
+    contactId: row.counterparty_contact_id || '',
     counterpartyContactId: row.counterparty_contact_id || '',
     createdAt: row.created_at,
     updatedAt: row.updated_at,
@@ -1656,6 +1661,85 @@ async function lockTransferLedger() {
   if (db.pool) await db.exec('LOCK TABLE finance_cash_transactions IN SHARE ROW EXCLUSIVE MODE');
 }
 
+const CRM_CONTACT_ROLES = ['customer', 'supplier', 'partner'];
+
+function decryptCrmContactDetails(row) {
+  if (!row?.details_json) return {};
+  try {
+    const parsed = JSON.parse(decryptField(row.details_json, 'crm_details'));
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+function contactRolesFromRow(row, details = null) {
+  if (!row) return [];
+  let parsed = [];
+  if (row.roles_json) {
+    try {
+      const raw = JSON.parse(row.roles_json);
+      if (Array.isArray(raw)) parsed = raw.filter((r) => CRM_CONTACT_ROLES.includes(r));
+    } catch {}
+  }
+  const set = new Set(parsed);
+  if (!set.size && CRM_CONTACT_ROLES.includes(row.contact_type)) {
+    set.add(row.contact_type);
+  }
+  const effectiveDetails = details || decryptCrmContactDetails(row);
+  if (effectiveDetails?.isSupplier === true) {
+    set.add('supplier');
+  }
+  return [...set];
+}
+
+function contactHasRole(row, role) {
+  if (!row || !CRM_CONTACT_ROLES.includes(role)) return false;
+  return contactRolesFromRow(row).includes(role);
+}
+
+async function findCrmContactByRole(id, role) {
+  if (!id) return null;
+  const row = await db.prepare('SELECT * FROM crm_contacts WHERE id = ?').get(id);
+  if (!row) return null;
+  return contactHasRole(row, role) ? row : null;
+}
+
+async function listCrmContactsByRole(role) {
+  const rows = await db.prepare('SELECT * FROM crm_contacts ORDER BY name, code').all();
+  return rows.filter((row) => contactHasRole(row, role));
+}
+
+function normalizeCrmTaxCode(value) {
+  return String(value || '').replace(/[\s-]+/g, '').toUpperCase();
+}
+
+function normalizeCrmCitizenId(value) {
+  return String(value || '').replace(/\D+/g, '');
+}
+
+async function findDuplicateCrmContacts({ taxCode = '', citizenId = '', excludeId = '' } = {}) {
+  const normTax = normalizeCrmTaxCode(taxCode);
+  const normCitizen = normalizeCrmCitizenId(citizenId);
+  if (!normTax && !normCitizen) return [];
+  const rows = await db.prepare('SELECT * FROM crm_contacts ORDER BY created_at ASC').all();
+  const matches = [];
+  for (const row of rows) {
+    if (excludeId && row.id === excludeId) continue;
+    const rowTax = normalizeCrmTaxCode(row.tax_code);
+    const details = decryptCrmContactDetails(row);
+    const rowCitizen = normalizeCrmCitizenId(details.citizenId);
+    if (normTax && rowTax && rowTax === normTax) {
+      matches.push({ matchField: 'taxCode', row, contact: publicCrmContact(row) });
+      continue;
+    }
+    if (normCitizen && rowCitizen && rowCitizen === normCitizen) {
+      matches.push({ matchField: 'citizenId', row, contact: publicCrmContact(row) });
+    }
+  }
+  return matches;
+}
+
 function publicCrmContact(row, actor = null) {
   if (!row) return null;
   const isFull = !actor || actor.role === 'ADMIN';
@@ -1663,12 +1747,16 @@ function publicCrmContact(row, actor = null) {
   const rawEmail = decryptField(row.email, 'crm');
   const rawBank = decryptField(row.bank_account, 'crm');
   const rawAddress = decryptField(row.address, 'crm');
+  const decryptedDetails = decryptCrmContactDetails(row);
+  const roles = contactRolesFromRow(row, decryptedDetails);
 
   return {
+    id: row.id,
     key: row.id,
     code: row.code,
     name: row.name,
     type: row.contact_type,
+    roles,
     taxCode: row.tax_code,
     industry: row.industry,
     contactPerson: row.contact_person,
@@ -1676,7 +1764,7 @@ function publicCrmContact(row, actor = null) {
     email: isFull ? rawEmail : maskEmail(rawEmail),
     address: isFull ? rawAddress : '',
     bankAccount: isFull ? rawBank : maskBankAccount(rawBank),
-    details: isFull && row.details_json ? (() => { try { return JSON.parse(decryptField(row.details_json, 'crm_details')); } catch { return {}; } })() : {},
+    details: isFull ? decryptedDetails : {},
     creditLimit: isFull ? (row.credit_limit || 0) : 0,
     totalValue: isFull ? (row.total_value || 0) : 0,
     debtBalance: isFull ? (row.debt_balance || 0) : 0,
@@ -2323,9 +2411,8 @@ async function findTaxSupplierReviewEvidence(fileId) {
   return await db.prepare("SELECT record_key FROM collection_records WHERE scope = 'finance_tax_supplier_reviews' AND json_extract(payload_json, '$.evidenceFileId') = ? LIMIT 1").get(fileId);
 }
 
-async function canReadTaxSupplierReviewEvidence(actor, fileId) {
-  if (actor.role === 'ADMIN') return true;
-  return Boolean(await findTaxSupplierReviewEvidence(fileId));
+async function canReadTaxSupplierReviewEvidence(actor, _fileId) {
+  return actor?.role === 'ADMIN';
 }
 
 async function canReadTaskReportAttachment(actor, fileId) {
@@ -2348,7 +2435,19 @@ const accountingOperationScopes = new Set([
 ]);
 
 // Phạm vi dữ liệu mà nhân viên thường không có nghiệp vụ nào cần ghi: chỉ quản trị viên được tạo, sửa, xóa.
-const ADMIN_WRITE_ONLY_SCOPES = new Set(['reports_catalog', 'plan_items', 'plan_milestones', 'plan_progress', 'plan_okrs', 'plan_reports', 'payroll', 'business_org_units', 'contract_templates', 'enterprise_contracts', 'enterprise_services', 'digital_signature_audit_trail']);
+const ADMIN_WRITE_ONLY_SCOPES = new Set(['reports_catalog', 'plan_items', 'plan_milestones', 'plan_progress', 'plan_okrs', 'plan_reports', 'payroll', 'employee_payslips', 'business_org_units', 'contract_templates', 'enterprise_contracts', 'enterprise_services', 'digital_signature_audit_trail']);
+// Phạm vi dữ liệu tài chính, thuế và cấu hình doanh nghiệp: nhân viên thường không được đọc hoặc ghi qua /collections.
+const ADMIN_ONLY_COLLECTION_SCOPES = new Set([
+  'finance_general_ledger', 'finance_einvoices', 'finance_einvoice_templates',
+  'finance_tax', 'finance_tax_types', 'finance_tax_supplier_reviews',
+  'finance_loans', 'finance_loan_events', 'finance_equity', 'finance_prepaid',
+  'finance_fixed_assets', 'finance_chart_of_accounts', 'finance_budgets',
+  'finance_internal_transfers', 'finance_payroll_timesheet_boards',
+  'finance_payroll_timesheet_summaries', 'finance_payroll_postings',
+  'finance_payroll_adjustments', 'finance_contractor_taxes',
+  'finance_casual_income_payments', 'finance_pit_vouchers',
+  'enterprise_settings',
+]);
 function isAdminWriteOnlyScope(scope) {
   return /^(finance_|hr_|crm_|admin_|address_|insurance_)/.test(scope)
     || (scope.startsWith('asset_') && scope !== 'asset_todos')
@@ -2365,6 +2464,9 @@ const PASSKEY_PROTECTED_SCOPES = new Set(['employee_digisigs', 'employee_signing
 async function requireCollectionActor(request, scope) {
   const actor = await requireUser(request);
   if (SERVER_MANAGED_SCOPES.has(scope)) throw new HttpError(403, 'Phạm vi này do máy chủ quản lý, không truy cập qua kho dữ liệu chung.');
+  if (actor.role !== 'ADMIN' && ADMIN_ONLY_COLLECTION_SCOPES.has(scope)) {
+    throw new HttpError(403, 'Chỉ quản trị viên được truy cập dữ liệu tài chính và cấu hình này.');
+  }
   if (PASSKEY_PROTECTED_SCOPES.has(scope) && !['GET', 'HEAD'].includes(request.method)) await requirePasskeyProof(request, actor);
   if (actor.role !== 'ADMIN' && !['GET', 'HEAD'].includes(request.method) && isAdminWriteOnlyScope(scope)) {
     throw new HttpError(403, 'Chỉ quản trị viên được thay đổi dữ liệu này.');
@@ -2761,7 +2863,7 @@ async function normalizeCollectionRecord(value, scope, actor, current = null) {
   }
   if (scope === 'finance_tax_supplier_reviews') {
     record.supplierKey = requiredText(current?.supplierKey ?? record.supplierKey, 'Nhà cung cấp', 160);
-    const supplier = await db.prepare("SELECT id, name, tax_code FROM crm_contacts WHERE id = ? AND contact_type = 'supplier'").get(record.supplierKey);
+    const supplier = await findCrmContactByRole(record.supplierKey, 'supplier');
     if (!supplier) throw new HttpError(422, 'Chọn nhà cung cấp có thật trong danh bạ CRM.');
     record.supplierName = current?.supplierName || supplier.name;
     record.taxCode = current?.taxCode || requiredText(supplier.tax_code, 'Mã số thuế nhà cung cấp trong CRM', 32);
@@ -2900,7 +3002,7 @@ async function normalizeCollectionRecord(value, scope, actor, current = null) {
     record.buyerType = record.buyerType === undefined ? 'other' : String(record.buyerType);
     if (!['organization', 'person', 'other'].includes(record.buyerType)) throw new HttpError(422, 'Loại khách hàng không hợp lệ.');
     record.buyerCustomerKey = optionalText(record.buyerCustomerKey, 'Mã khách hàng', 160);
-    if (record.buyerCustomerKey && !await db.prepare("SELECT id FROM crm_contacts WHERE id = ? AND contact_type = 'customer'").get(record.buyerCustomerKey)) {
+    if (record.buyerCustomerKey && !await findCrmContactByRole(record.buyerCustomerKey, 'customer')) {
       throw new HttpError(422, 'Khách hàng đã chọn không tồn tại trong danh bạ khách hàng.');
     }
     record.buyerEntityName = optionalText(record.buyerEntityName, 'Tên đơn vị mua', 300);
@@ -3417,7 +3519,7 @@ async function normalizeCollectionRecord(value, scope, actor, current = null) {
         throw new HttpError(409, 'Yêu cầu đã xác định nhà cung cấp và được lưu để bảo toàn lịch sử.');
       }
       const supplierKey = requiredText(record.supplierKey, 'Nhà cung cấp', 160);
-      const supplier = await db.prepare("SELECT id, code, name, status FROM crm_contacts WHERE id = ? AND contact_type = 'supplier'").get(supplierKey);
+      const supplier = await findCrmContactByRole(supplierKey, 'supplier');
       if (!supplier || /tạm|ngừng|dừng|không hoạt động|inactive/i.test(String(supplier.status || ''))) {
         throw new HttpError(422, 'Nhà cung cấp không tồn tại hoặc đã tạm dừng.');
       }
@@ -3680,7 +3782,7 @@ async function normalizeCollectionRecord(value, scope, actor, current = null) {
       WHERE scope = 'crm_supplier_evaluations' AND LOWER(json_extract(payload_json, '$.evalCode')) = LOWER(?) LIMIT 1`).get(record.evalCode);
     if (duplicateCode) throw new HttpError(409, 'Mã đánh giá nhà cung cấp đã tồn tại.');
     const supplierId = requiredText(record.supplierId, 'Nhà cung cấp', 160);
-    const supplier = await db.prepare("SELECT id, name, industry, status FROM crm_contacts WHERE id = ? AND contact_type = 'supplier'").get(supplierId);
+    const supplier = await findCrmContactByRole(supplierId, 'supplier');
     if (!supplier || String(supplier.status).toLocaleLowerCase().includes('tạm')) throw new HttpError(422, 'Nhà cung cấp không tồn tại hoặc đang tạm dừng.');
     record.supplierId = supplier.id;
     record.supplierName = supplier.name;
@@ -3758,7 +3860,7 @@ async function normalizeCollectionRecord(value, scope, actor, current = null) {
       if (!employee) throw new HttpError(422, 'Nhân viên áp dụng phải là tài khoản đang hoạt động.');
     }
     for (const key of record.customerKeys) {
-      const customer = await db.prepare("SELECT id FROM crm_contacts WHERE id = ? AND contact_type = 'customer'").get(key);
+      const customer = await findCrmContactByRole(key, 'customer');
       if (!customer) throw new HttpError(422, 'Khách hàng áp dụng không tồn tại trong danh bạ CRM.');
     }
     for (const key of record.combinablePromotionKeys) {
@@ -4378,16 +4480,17 @@ async function normalizeCollectionRecord(value, scope, actor, current = null) {
       record.lastDate = parseDate(record.lastDate, 'Ngày bảo dưỡng gần nhất');
       record.nextDate = requiredIsoDate(record.nextDate, 'Ngày bảo dưỡng tiếp theo');
       if (record.lastDate && record.lastDate > record.nextDate) throw new HttpError(422, 'Ngày bảo dưỡng tiếp theo phải bằng hoặc sau ngày gần nhất.');
-      const assetKey = requiredText(record.assetKey, 'Tài sản', 160);
-      const assetRow = await db.prepare("SELECT * FROM collection_records WHERE scope = 'asset_items' AND record_key = ? ORDER BY updated_at DESC LIMIT 1").get(assetKey);
+      const assetKeyOrId = requiredText(record.assetKey || record.assetId, 'Tài sản', 160);
+      const assetRow = await db.prepare("SELECT * FROM collection_records WHERE scope = 'asset_items' AND (record_key = ? OR id = ?) ORDER BY updated_at DESC LIMIT 1").get(assetKeyOrId, assetKeyOrId);
       const asset = publicCollectionRecord(assetRow);
       if (!asset || !['Đang sử dụng', 'Trong kho'].includes(asset.status)) throw new HttpError(422, 'Chỉ tài sản đang sử dụng hoặc trong kho mới được lập lịch bảo dưỡng.');
-      const duplicateAsset = await db.prepare("SELECT record_key FROM collection_records WHERE scope = 'asset_maintenances' AND json_extract(payload_json, '$.assetKey') = ? LIMIT 1").get(assetKey);
+      const duplicateAsset = await db.prepare("SELECT record_key FROM collection_records WHERE scope = 'asset_maintenances' AND json_extract(payload_json, '$.assetKey') = ? LIMIT 1").get(asset.key);
       if (duplicateAsset) throw new HttpError(409, 'Tài sản đã có kế hoạch bảo dưỡng định kỳ.');
       const employeeId = requiredText(record.responsibleEngineerId, 'Kỹ sư phụ trách', 160);
       const engineer = await db.prepare(`SELECT u.id, u.name, p.employment_status FROM users u
         LEFT JOIN employee_profiles p ON p.user_id = u.id WHERE u.id = ? AND u.role = 'USER' AND u.is_active = 1`).get(employeeId);
       if (!engineer || engineer.employment_status === 'Đã nghỉ việc') throw new HttpError(422, 'Kỹ sư phụ trách phải là tài khoản nhân viên đang hoạt động.');
+      record.assetId = assetRow.id;
       record.assetKey = asset.key;
       record.assetCodes = requiredText(asset.code || asset.assetCode, 'Mã tài sản', 80);
       record.systemName = requiredText(asset.name || asset.assetName, 'Tên tài sản', 255);
@@ -5265,14 +5368,30 @@ async function normalizeCollectionRecord(value, scope, actor, current = null) {
   }
   // Danh mục gói dịch vụ doanh nghiệp cung cấp (chỉ quản trị viên ghi): mã không trùng, nhóm và trạng thái trong danh mục, đơn giá nguyên không âm.
   if (scope === 'enterprise_services') {
-    const categories = { 'Hạ tầng Cloud & IDC': 'cloud', 'Trí tuệ nhân tạo AI': 'ai', 'An ninh mạng & CA': 'sec', 'Kênh truyền & Mạng': 'network' };
+    const legacyCategories = { 'Hạ tầng Cloud & IDC': 'cloud', 'Trí tuệ nhân tạo AI': 'ai', 'An ninh mạng & CA': 'sec', 'Kênh truyền & Mạng': 'network' };
+    const taxPolicy = await getStoredPolicy().catch(() => null);
+    const catalogServices = Array.isArray(taxPolicy?.serviceCatalog) ? taxPolicy.serviceCatalog.filter((s) => s.active !== false) : [];
+    const allowedCategories = [
+      ...Object.keys(legacyCategories),
+      ...catalogServices.flatMap((s) => [s.code, s.name]).filter(Boolean),
+    ];
     record.code = requiredText(record.code, 'Mã dịch vụ', 40).toUpperCase();
     const duplicate = (await db.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'enterprise_services'").all())
       .find((row) => row.record_key !== String(current?.key ?? record.key ?? '') && String(parseJsonObject(row.payload_json).code || '').toUpperCase() === record.code);
     if (duplicate) throw new HttpError(409, 'Mã dịch vụ đã tồn tại.');
     record.name = requiredText(record.name, 'Tên dịch vụ', 200);
-    record.category = oneOf(record.category, 'Nhóm dịch vụ', Object.keys(categories));
-    record.iconType = categories[record.category];
+    record.category = oneOf(record.category, 'Nhóm dịch vụ', [...new Set(allowedCategories)]);
+    const taxHubServiceCode = optionalText(record.taxHubServiceCode, 'Mã nhóm dịch vụ Tax Hub', 80).toUpperCase();
+    if (taxHubServiceCode) {
+      const matchedCatalog = catalogServices.find((s) => String(s.code || '').toUpperCase() === taxHubServiceCode);
+      if (!matchedCatalog) throw new HttpError(422, 'Mã nhóm dịch vụ Tax Hub không tồn tại hoặc đã ngừng áp dụng.');
+      record.taxHubServiceCode = matchedCatalog.code;
+    } else {
+      const matchedByCat = catalogServices.find((s) => s.code === record.category || s.name === record.category);
+      if (matchedByCat) record.taxHubServiceCode = matchedByCat.code;
+      else delete record.taxHubServiceCode;
+    }
+    record.iconType = legacyCategories[record.category] || 'service';
     record.description = optionalText(record.description, 'Mô tả dịch vụ', 2_000);
     const features = Array.isArray(record.features) ? record.features : String(record.features || '').split('\n');
     record.features = features.map((item, index) => optionalText(item, `Tính năng ${index + 1}`, 200)).filter(Boolean).slice(0, 20);
@@ -5329,14 +5448,17 @@ async function normalizeCollectionRecord(value, scope, actor, current = null) {
     const latest = record.measurements.at(-1);
     record.status = !latest ? 'Chưa có số liệu đo' : latest.uptime >= uptimeTarget ? 'Đạt cam kết' : 'Vi phạm cam kết';
   }
-  const candidate = record.key ?? record.id ?? record.code;
-  const recordKey = candidate === undefined || candidate === null || String(candidate).trim() === ''
+  const rawCandidate = record.key ?? record.id ?? record.code;
+  let recordKey = rawCandidate === undefined || rawCandidate === null || String(rawCandidate).trim() === ''
     ? randomUUID()
-    : String(candidate).trim();
+    : String(rawCandidate).trim();
+  if (!current && /^temp[_-]/i.test(recordKey)) {
+    recordKey = randomUUID();
+  }
   if (recordKey.length > 160 || /[\u0000-\u001f]/.test(recordKey)) {
     throw new HttpError(422, 'Khóa bản ghi không hợp lệ.');
   }
-  if (record.key === undefined) record.key = recordKey;
+  record.key = recordKey;
   // Tài khoản nhận lương: nhân viên thêm hoặc đổi thông tin tài khoản thì luôn ở trạng thái chờ duyệt, chỉ quản trị viên (hoặc vai trò được ủy quyền
   // nhân sự) duyệt hay từ chối; trước đây trang Phiếu lương gửi thẳng trạng thái Đã duyệt nên nhân viên tự đổi được tài khoản nhận lương.
   if (scope === 'employee_bank_accounts' && actor.role !== 'ADMIN') {
@@ -5924,6 +6046,8 @@ async function normalizeCollectionRecord(value, scope, actor, current = null) {
       record.approver = actor.name; record.approverId = actor.id; record.approvedAt = now();
     } else if (!current) { delete record.approver; delete record.approverId; delete record.approvedAt; }
   }
+  delete record.id;
+  record.key = recordKey;
   const serialized = JSON.stringify(record);
   if (serialized.length > 128 * 1024) throw new HttpError(422, 'Bản ghi vượt quá dung lượng cho phép.');
   return { recordKey, record, serialized };
@@ -6419,13 +6543,13 @@ function validateCashCategory(input) {
 async function insertCashTransactionRow(transaction, id, actor, timestamp) {
   await db.prepare(`INSERT INTO finance_cash_transactions (
     id, code, transaction_type, source, category, amount, transaction_date, counterparty,
-    account_name, status, note, journal_lines_json, attachments_json, voucher_date, currency, reference, staff_employee_code, payer_name, counterparty_address, attachment_count, source_document, department, employee_code, source_account_id, counterparty_type,
+    account_name, status, note, journal_lines_json, attachments_json, voucher_date, currency, reference, staff_employee_code, staff_employee_id, payer_name, counterparty_address, attachment_count, source_document, department, employee_code, employee_id, source_account_id, counterparty_type,
     counterparty_contact_id, created_by, created_at, updated_at
-  ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'Chờ duyệt', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+  ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'Chờ duyệt', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
     .run(
       id, transaction.code, transaction.type, transaction.source, transaction.category,
       transaction.amount, transaction.date, transaction.recipientOrPayer, transaction.account,
-      transaction.note, JSON.stringify(transaction.journalLines), JSON.stringify(transaction.attachments), transaction.voucherDate, transaction.currency, transaction.reference, transaction.staffEmployeeCode, transaction.payerName, transaction.counterpartyAddress, transaction.attachmentCount, transaction.sourceDocument, transaction.department || null, transaction.employeeCode || null,
+      transaction.note, JSON.stringify(transaction.journalLines), JSON.stringify(transaction.attachments), transaction.voucherDate, transaction.currency, transaction.reference, transaction.staffEmployeeCode, transaction.staffEmployeeId || null, transaction.payerName, transaction.counterpartyAddress, transaction.attachmentCount, transaction.sourceDocument, transaction.department || null, transaction.employeeCode || null, transaction.employeeId || null,
       transaction.sourceAccountId || null, transaction.counterpartyType, transaction.counterpartyContactId || null,
       actor.id, timestamp, timestamp,
     );
@@ -6458,6 +6582,7 @@ function validateCashTransaction(input) {
   if (new Set(attachmentIds).size !== attachmentIds.length) throw new HttpError(422, 'Tệp đính kèm bị trùng.');
   const attachmentCount = input.attachmentCount === undefined || input.attachmentCount === '' ? 0 : Number(input.attachmentCount);
   if (!Number.isSafeInteger(attachmentCount) || attachmentCount < 0 || attachmentCount > 10000) throw new HttpError(422, 'Số lượng chứng từ gốc phải là số nguyên từ 0 đến 10.000.');
+  const resolvedContactId = optionalText(input.counterpartyContactId ?? input.contactId, 'Đối tượng liên hệ', 160);
   return {
     code: '',
     type: oneOf(input.type, 'Loại chứng từ', ['Thu', 'Chi']),
@@ -6470,6 +6595,7 @@ function validateCashTransaction(input) {
     voucherDate: requiredIsoDate(input.voucherDate || input.date, 'Ngày phiếu'),
     currency: oneOf(input.currency || 'VND', 'Loại tiền', ['VND']),
     reference: optionalText(input.reference, 'Tham chiếu', 500),
+    staffEmployeeId: optionalText(input.staffEmployeeId, 'Nhân viên phụ trách', 160),
     staffEmployeeCode: optionalText(input.staffEmployeeCode, 'Nhân viên', 64).toUpperCase(),
     payerName: optionalText(input.payerName, 'Người nộp hoặc nhận', 200),
     counterpartyAddress: optionalText(input.counterpartyAddress, 'Địa chỉ đối tượng', 500),
@@ -6480,10 +6606,11 @@ function validateCashTransaction(input) {
     status: oneOf(input.status || 'Chờ duyệt', 'Trạng thái', ['Đã hoàn thành', 'Chờ duyệt', 'Đã hủy']),
     note: optionalText(input.note, 'Ghi chú', 2_000),
     department: optionalText(input.department, 'Phòng ban', 160),
+    employeeId: optionalText(input.employeeId, 'Mã tài khoản nhân viên', 160),
     employeeCode: optionalText(input.employeeCode, 'Mã nhân viên', 64).toUpperCase(),
     sourceAccountId: optionalText(input.sourceAccountId, 'Tài khoản nguồn', 160),
     counterpartyType: oneOf(input.counterpartyType || 'other', 'Loại đối tượng', ['customer', 'supplier', 'partner', 'employee', 'other']),
-    counterpartyContactId: optionalText(input.counterpartyContactId, 'Đối tượng liên hệ', 160),
+    counterpartyContactId: resolvedContactId,
   };
 }
 
@@ -6720,9 +6847,16 @@ async function resolveCashAttachments(ids, actor) {
 }
 
 async function resolveCashTransactionLinks(transaction) {
-  if (transaction.staffEmployeeCode) {
-    const employee = await db.prepare('SELECT id FROM users WHERE employee_code = ? AND is_active = 1').get(transaction.staffEmployeeCode);
+  if (transaction.staffEmployeeId) {
+    const staff = await db.prepare('SELECT id, employee_code FROM users WHERE id = ? AND is_active = 1').get(transaction.staffEmployeeId);
+    if (!staff) throw new HttpError(422, 'Nhân viên phụ trách không tồn tại hoặc đã ngừng hoạt động.');
+    transaction.staffEmployeeId = staff.id;
+    transaction.staffEmployeeCode = String(staff.employee_code || '').toUpperCase();
+  } else if (transaction.staffEmployeeCode) {
+    const employee = await db.prepare('SELECT id, employee_code FROM users WHERE employee_code = ? AND is_active = 1').get(transaction.staffEmployeeCode);
     if (!employee) throw new HttpError(422, 'Nhân viên phụ trách không tồn tại hoặc đã ngừng hoạt động.');
+    transaction.staffEmployeeId = employee.id;
+    transaction.staffEmployeeCode = String(employee.employee_code || '').toUpperCase();
   }
   if (transaction.sourceAccountId) {
     const account = (await internalTransferAccounts()).find(item => item.key === transaction.sourceAccountId);
@@ -6737,16 +6871,21 @@ async function resolveCashTransactionLinks(transaction) {
 
   if (['customer', 'supplier', 'partner'].includes(transaction.counterpartyType)) {
     if (!transaction.counterpartyContactId) throw new HttpError(422, 'Hãy chọn khách hàng, nhà cung cấp hoặc đối tác từ danh mục.');
-    const contact = await db.prepare('SELECT id, name, contact_type, status FROM crm_contacts WHERE id = ?').get(transaction.counterpartyContactId);
-    if (!contact || !['Đang hoạt động', 'Đang hợp tác'].includes(contact.status) || contact.contact_type !== transaction.counterpartyType) {
+    const contact = await findCrmContactByRole(transaction.counterpartyContactId, transaction.counterpartyType);
+    if (!contact || !['Đang hoạt động', 'Đang hợp tác'].includes(contact.status)) {
       throw new HttpError(422, 'Đối tượng liên hệ không tồn tại, đã ngừng hoạt động hoặc không đúng loại đã chọn.');
     }
     transaction.recipientOrPayer = contact.name;
+    transaction.employeeId = '';
     transaction.employeeCode = '';
   } else if (transaction.counterpartyType === 'employee') {
-    if (!transaction.employeeCode) throw new HttpError(422, 'Hãy chọn nhân viên nhận hoặc nộp tiền.');
-    const employee = await db.prepare('SELECT name FROM users WHERE employee_code = ? AND is_active = 1').get(transaction.employeeCode);
+    if (!transaction.employeeId && !transaction.employeeCode) throw new HttpError(422, 'Hãy chọn nhân viên nhận hoặc nộp tiền.');
+    const employee = transaction.employeeId
+      ? await db.prepare('SELECT id, name, employee_code FROM users WHERE id = ? AND is_active = 1').get(transaction.employeeId)
+      : await db.prepare('SELECT id, name, employee_code FROM users WHERE employee_code = ? AND is_active = 1').get(transaction.employeeCode);
     if (!employee) throw new HttpError(422, 'Nhân viên không tồn tại hoặc đã ngừng hoạt động.');
+    transaction.employeeId = employee.id;
+    transaction.employeeCode = String(employee.employee_code || '').toUpperCase();
     transaction.recipientOrPayer = employee.name;
     transaction.counterpartyContactId = '';
   } else {
@@ -6829,7 +6968,17 @@ function validateBankAccount(input) {
 }
 
 function validateCrmContact(input, current = null) {
-  const type = oneOf(input.type, 'Loại đối tác', ['customer', 'supplier', 'partner']);
+  let explicitRoles = null;
+  if (input.roles !== undefined) {
+    if (!Array.isArray(input.roles) || input.roles.length === 0) {
+      throw new HttpError(422, 'Vai trò đối tác phải là danh sách không rỗng (customer, supplier, partner).');
+    }
+    const invalid = input.roles.filter((r) => !CRM_CONTACT_ROLES.includes(r));
+    if (invalid.length) throw new HttpError(422, 'Vai trò đối tác không hợp lệ.');
+    explicitRoles = [...new Set(input.roles)];
+  }
+  const primaryTypeCandidate = input.type || (explicitRoles ? explicitRoles[0] : current?.type);
+  const type = oneOf(primaryTypeCandidate, 'Loại đối tác', CRM_CONTACT_ROLES);
   const email = optionalText(input.email, 'Email', 254);
   if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new HttpError(422, 'Email liên hệ không đúng định dạng.');
   const details = validateCrmContactDetails(input.details, current?.details);
@@ -6841,10 +6990,19 @@ function validateCrmContact(input, current = null) {
   }
   const phone = optionalText(input.phone, 'Số điện thoại', 32);
   if (phone && phone !== current?.phone && !isValidPhone(phone)) throw new HttpError(422, 'Số điện thoại không hợp lệ (10 hoặc 11 số bắt đầu bằng 0, hoặc dạng quốc tế +84...).');
+  const roleSet = new Set(explicitRoles || (Array.isArray(current?.roles) && current.roles.length ? current.roles : [type]));
+  if (!explicitRoles) {
+    roleSet.add(type);
+    if (details.isSupplier === true) roleSet.add('supplier');
+  } else {
+    details.isSupplier = roleSet.has('supplier');
+  }
+  const roles = [...roleSet];
   return {
     code: '',
     name: requiredText(input.name, 'Tên đối tác', 220),
     type,
+    roles,
     taxCode,
     industry: optionalText(input.industry, 'Ngành nghề', 220),
     contactPerson: optionalText(input.contactPerson, 'Người liên hệ', 200),
@@ -6862,10 +7020,28 @@ function validateCrmContact(input, current = null) {
   };
 }
 
-async function assertUniqueContactTaxCode(contact, selfId) {
-  if (!contact.taxCode) return;
-  const duplicate = await db.prepare('SELECT code, name FROM crm_contacts WHERE contact_type = ? AND LOWER(tax_code) = LOWER(?) AND id <> ? LIMIT 1').get(contact.type, contact.taxCode, selfId);
-  if (duplicate) throw new HttpError(409, `Mã số thuế ${contact.taxCode} đã có ở ${duplicate.code} (${duplicate.name}).`);
+async function assertUniqueContactIdentity(contact, selfId) {
+  const matches = await findDuplicateCrmContacts({
+    taxCode: contact.taxCode,
+    citizenId: contact.details?.citizenId || '',
+    excludeId: selfId,
+  });
+  if (!matches.length) return;
+  const first = matches[0];
+  if (first.matchField === 'taxCode') {
+    throw new HttpError(
+      409,
+      `Mã số thuế ${contact.taxCode} đã có ở ${first.contact.code} (${first.contact.name}).`,
+      'CRM_CONTACT_DUPLICATE',
+      { duplicateContact: first.contact, matchField: 'taxCode' },
+    );
+  }
+  throw new HttpError(
+    409,
+    `Số căn cước ${contact.details.citizenId} đã có ở ${first.contact.code} (${first.contact.name}).`,
+    'CRM_CONTACT_DUPLICATE',
+    { duplicateContact: first.contact, matchField: 'citizenId' },
+  );
 }
 
 function validateCrmContactDetails(input, currentDetails = null) {
@@ -7001,6 +7177,7 @@ function publicContract(row, actor = null) {
     partyBEmail: isFull ? rawPartyBEmail : maskEmail(rawPartyBEmail),
     partyBBank: isFull ? rawPartyBBank : maskBankAccount(rawPartyBBank),
     partyBAddress: isFull ? rawPartyBAddress : '',
+    employeeId: row.employee_user_id || '',
     employeeCode: row.employee_code || '',
     employeeName: row.employee_name || '',
     employeeIdNumber: isFull ? rawEmpId : maskIdNumber(rawEmpId),
@@ -7189,7 +7366,7 @@ function validateContract(input) {
     code: optionalText(input.code, 'Mã hợp đồng', 80) || '',
     name: requiredText(input.name, 'Tên hợp đồng', 300),
     contractCategory: optionalText(input.contractCategory, 'Danh mục hợp đồng', 80) || 'labor',
-    contractTemplate: requiredText(input.contractTemplate, 'Mẫu hợp đồng', 200),
+    contractTemplate: optionalText(input.contractTemplate, 'Mẫu hợp đồng', 200) || optionalText(input.type || input.contractType, 'Loại hợp đồng', 160) || 'Hợp đồng lao động chính thức',
     partyBType: optionalText(input.partyBType, 'Loại đối tác', 40) || 'employee',
     partyBName: optionalText(input.partyBName, 'Tên bên B', 200) || '',
     partyBTaxCode: optionalText(input.partyBTaxCode, 'Mã số thuế', 40) || '',
@@ -7200,6 +7377,7 @@ function validateContract(input) {
     partyBEmail: optionalText(input.partyBEmail, 'Email bên B', 254) || '',
     partyBBank: optionalText(input.partyBBank, 'Ngân hàng bên B', 220) || '',
     partyBAddress: optionalText(input.partyBAddress, 'Địa chỉ bên B', 500) || '',
+    employeeId: optionalText(input.employeeId || input.employeeUserId, 'Mã tài khoản nhân sự', 160) || '',
     employeeCode: optionalText(input.employeeCode, 'Mã nhân viên', 40) || '',
     employeeName: optionalText(input.employeeName, 'Tên nhân viên', 160) || '',
     employeeIdNumber: optionalText(input.employeeIdNumber, 'CCCD nhân viên', 40) || '',
@@ -7276,9 +7454,6 @@ async function syncContractToFileNodes(contract, { overwrite = true } = {}) {
   }
   if (!user && contract.employee_email) {
     user = await db.prepare('SELECT * FROM users WHERE email = ?').get(decryptField(contract.employee_email, 'contract'));
-  }
-  if (!user && contract.employee_name) {
-    user = await db.prepare('SELECT * FROM users WHERE name = ? COLLATE NOCASE').get(contract.employee_name);
   }
   const employeeUserId = user?.id || null;
   if (!user && contract.created_by) user = await getUserById(contract.created_by);
@@ -7660,7 +7835,7 @@ async function validateTaskReport(input, actor) {
 }
 
 async function nextUniqueCode(prefix, tableName, columnName = 'code') {
-  const allowedTables = new Set(['users', 'finance_cash_transactions', 'finance_documents', 'crm_contacts', 'tasks', 'employee_proposals']);
+  const allowedTables = new Set(['users', 'finance_cash_transactions', 'finance_documents', 'crm_contacts', 'tasks', 'employee_proposals', 'contracts']);
   const allowedColumns = new Set(['code', 'employee_code']);
   if (!allowedTables.has(tableName) || !allowedColumns.has(columnName)) {
     throw new Error('Invalid system code configuration.');
@@ -7684,8 +7859,8 @@ function issueMethodOf(value, label) {
 
 function validatePassword(value) {
   const password = String(value || '');
-  if (password.length < 6 || password.length > 256) {
-    throw new HttpError(422, 'Mật khẩu phải dài từ 6 đến 256 ký tự.');
+  if (password.length < 8 || password.length > 256) {
+    throw new HttpError(422, 'Mật khẩu phải dài từ 8 đến 256 ký tự.');
   }
   return password;
 }
@@ -10102,8 +10277,8 @@ async function handleRequest(request, response) {
     if (!newPassword) {
       throw new HttpError(422, 'Vui lòng nhập mật khẩu mới.');
     }
-    if (newPassword.length < 6 || newPassword.length > 256) {
-      throw new HttpError(422, 'Mật khẩu mới phải dài từ 6 đến 256 ký tự.');
+    if (newPassword.length < 8 || newPassword.length > 256) {
+      throw new HttpError(422, 'Mật khẩu mới phải dài từ 8 đến 256 ký tự.');
     }
     if (confirmPassword && newPassword !== confirmPassword) {
       throw new HttpError(422, 'Xác nhận mật khẩu mới không trùng khớp.');
@@ -10134,6 +10309,7 @@ async function handleRequest(request, response) {
 
   // ===== eKYC Cross-device Session Synchronization =====
   if (request.method === 'GET' && resource === '/ekyc/lan-info') {
+    await requireUser(request);
     let lanIp = '127.0.0.1';
     try {
       const interfaces = os.networkInterfaces();
@@ -10714,7 +10890,7 @@ async function handleRequest(request, response) {
   }
 
   if (request.method === 'POST' && resource === '/finance/general-ledger/entries') {
-    const actor = await requireUser(request);
+    const actor = await requireAdmin(request);
     const profile = await requireAccountingProfile();
     const payload = await readJson(request, 64 * 1024);
     const voucherCode = requiredText(payload.voucherCode, 'Số chứng từ', 80);
@@ -10773,7 +10949,7 @@ async function handleRequest(request, response) {
   }
 
   if (request.method === 'POST' && resource === '/finance/general-ledger/close') {
-    const actor = await requireUser(request);
+    const actor = await requireAdmin(request);
     const profile = await requireAccountingProfile();
     const payload = await readJson(request, 16 * 1024);
     const period = requiredText(payload.period, 'Kỳ kết chuyển', 16);
@@ -10948,14 +11124,9 @@ async function handleRequest(request, response) {
       'positions',
       'job_titles',
       'work_statuses',
-      'finance_chart_of_accounts',
-      'finance_einvoice_templates',
-      'finance_tax_types',
-      'finance_tax_supplier_reviews',
       'admin_drop_menus',
       'drop_menus',
       'system_broadcasts',
-      'enterprise_settings',
       'workflow_blueprints',
       'meeting_rooms',
       'room_bookings',
@@ -11116,14 +11287,9 @@ async function handleRequest(request, response) {
       'positions',
       'job_titles',
       'work_statuses',
-      'finance_chart_of_accounts',
-      'finance_einvoice_templates',
-      'finance_tax_types',
-      'finance_tax_supplier_reviews',
       'admin_drop_menus',
       'drop_menus',
       'system_broadcasts',
-      'enterprise_settings',
       'workflow_blueprints',
       'meeting_rooms',
       'room_bookings',
@@ -11175,6 +11341,12 @@ async function handleRequest(request, response) {
       const payload = await readJson(request, 256 * 1024);
       const patch = payload.patch;
       if (!patch || typeof patch !== 'object' || Array.isArray(patch)) throw new HttpError(422, 'Dữ liệu cập nhật không hợp lệ.');
+      if (Object.hasOwn(patch, 'id') && patch.id !== undefined && patch.id !== null && String(patch.id).trim() !== '' && String(patch.id) !== String(existing.id)) {
+        throw new HttpError(422, 'Không thể thay đổi mã định danh bản ghi do máy chủ quản lý.');
+      }
+      if (Object.hasOwn(patch, 'key') && patch.key !== undefined && patch.key !== null && String(patch.key).trim() !== '' && String(patch.key) !== String(existing.record_key)) {
+        throw new HttpError(422, 'Không thể thay đổi khóa bản ghi.');
+      }
       if (scope === 'finance_einvoices') {
         const editableFields = new Set(['key', 'invoiceNumber', 'templateKey', 'buyerName', 'buyerType', 'buyerEntityName', 'buyerCustomerKey', 'buyerTaxCode', 'buyerAddress', 'buyerEmail', 'buyerPhone', 'totalAmount', 'vatRate', 'items', 'paymentMethod', 'note']);
         if (!Object.keys(patch).length || Object.keys(patch).some(field => !editableFields.has(field))) {
@@ -11668,6 +11840,7 @@ async function handleRequest(request, response) {
     if (await findTaskReportAttachment(node.id)) throw new HttpError(409, 'Không thể sửa tệp đã đính kèm vào báo cáo nhiệm vụ.');
     if (await findTaxSupplierReviewEvidence(node.id)) throw new HttpError(409, 'Không thể sửa tài liệu đã đính kèm vào hồ sơ rà soát thuế.');
     const content = await readBinary(request);
+    await assertStorageQuota(node.employee_id || actor.id, Math.max(0, content.length - (Number(node.size) || 0)));
     const storageKey = node.storage_key || `${node.id}.bin`;
     await writeFile(fileStoragePath(storageKey), content);
     const timestamp = now();
@@ -11874,7 +12047,7 @@ async function handleRequest(request, response) {
   }
 
   if (request.method === 'GET' && resource === '/dashboard/stats') {
-    await requireUser(request);
+    await requireAdmin(request);
     const totalEmployees = Number((await db.prepare("SELECT COUNT(*) AS count FROM users WHERE role != 'ADMIN'").get())?.count || 0);
     const totalUsers = Number((await db.prepare('SELECT COUNT(*) AS count FROM users').get())?.count || 0);
     const activeUsers = Number((await db.prepare('SELECT COUNT(*) AS count FROM users WHERE is_active = 1').get())?.count || 0);
@@ -12110,7 +12283,8 @@ async function handleRequest(request, response) {
     await db.prepare('UPDATE notifications SET is_read = 1 WHERE id = ? AND user_id = ?').run(id, actor.id);
     await db.prepare('UPDATE system_broadcast_recipients SET read_at = COALESCE(read_at, ?) WHERE notification_id = ? AND user_id = ?')
       .run(now(), id, actor.id);
-    const updated = await db.prepare('SELECT * FROM notifications WHERE id = ?').get(id);
+    const updated = await db.prepare('SELECT * FROM notifications WHERE id = ? AND user_id = ?').get(id, actor.id);
+    if (!updated) throw new HttpError(404, 'Không tìm thấy thông báo.');
     sendJson(response, 200, { notification: publicNotification(updated) });
     return;
   }
@@ -12328,10 +12502,13 @@ async function handleRequest(request, response) {
 
   if (request.method === 'POST' && resource === '/finance/payments') {
     const actor = await requireUser(request);
-    await requireAccountingProfile();
     const input = await readJson(request, 32 * 1024);
     const sourceModule = optionalText(input.sourceModule, 'Phân hệ nguồn', 40);
     if (sourceModule && sourceModule !== 'finance_tax') throw new HttpError(422, 'Phân hệ nguồn thanh toán không hợp lệ.');
+    if (sourceModule === 'finance_tax' && actor.role !== 'ADMIN') {
+      throw new HttpError(403, 'Chỉ quản trị viên được lập đề nghị nộp ngân sách thuế.');
+    }
+    await requireAccountingProfile();
     const sourceReference = sourceModule ? requiredText(input.sourceReference, 'Hồ sơ thuế liên quan', 160) : '';
     const beneficiary = requiredText(input.beneficiary, 'Đơn vị thụ hưởng', 200);
     const category = requiredText(input.category, 'Nội dung thanh toán', 500);
@@ -13427,8 +13604,8 @@ async function handleRequest(request, response) {
         type: current.transaction_type, source: current.source, category: current.category, amount: current.amount,
         date: current.transaction_date, recipientOrPayer: current.counterparty, account: current.account_name,
         voucherDate: current.voucher_date || current.transaction_date, currency: current.currency || 'VND', reference: current.reference || '',
-        staffEmployeeCode: current.staff_employee_code || '', payerName: current.payer_name || '', counterpartyAddress: current.counterparty_address || '', attachmentCount: Number(current.attachment_count) || 0, sourceDocument: current.source_document || '',
-        status: current.status, note: current.note, department: current.department || '', employeeCode: current.employee_code || '',
+        staffEmployeeId: current.staff_employee_id || '', staffEmployeeCode: current.staff_employee_code || '', payerName: current.payer_name || '', counterpartyAddress: current.counterparty_address || '', attachmentCount: Number(current.attachment_count) || 0, sourceDocument: current.source_document || '',
+        status: current.status, note: current.note, department: current.department || '', employeeId: current.employee_id || '', employeeCode: current.employee_code || '',
         sourceAccountId: current.source_account_id || '', counterpartyType: current.counterparty_type || 'other',
         counterpartyContactId: current.counterparty_contact_id || '',
         attachments: (() => { try { return JSON.parse(current.attachments_json || '[]'); } catch { return []; } })(),
@@ -13437,12 +13614,12 @@ async function handleRequest(request, response) {
       transaction.attachments = await resolveCashAttachments(transaction.attachments, actor);
       const result = await db.prepare(`UPDATE finance_cash_transactions SET
         source = ?, category = ?, amount = ?, transaction_date = ?, counterparty = ?, account_name = ?, note = ?,
-        department = ?, employee_code = ?, source_account_id = ?, counterparty_type = ?, counterparty_contact_id = ?, journal_lines_json = ?, attachments_json = ?, voucher_date = ?, currency = ?, reference = ?, staff_employee_code = ?, payer_name = ?, counterparty_address = ?, attachment_count = ?, source_document = ?, updated_at = ?
+        department = ?, employee_code = ?, employee_id = ?, source_account_id = ?, counterparty_type = ?, counterparty_contact_id = ?, journal_lines_json = ?, attachments_json = ?, voucher_date = ?, currency = ?, reference = ?, staff_employee_code = ?, staff_employee_id = ?, payer_name = ?, counterparty_address = ?, attachment_count = ?, source_document = ?, updated_at = ?
         WHERE id = ? AND status = 'Chờ duyệt'`)
         .run(transaction.source, transaction.category, transaction.amount, transaction.date, transaction.recipientOrPayer,
-          transaction.account, transaction.note, transaction.department || null, transaction.employeeCode || null,
+          transaction.account, transaction.note, transaction.department || null, transaction.employeeCode || null, transaction.employeeId || null,
           transaction.sourceAccountId || null, transaction.counterpartyType, transaction.counterpartyContactId || null,
-          JSON.stringify(transaction.journalLines), JSON.stringify(transaction.attachments), transaction.voucherDate, transaction.currency, transaction.reference, transaction.staffEmployeeCode, transaction.payerName, transaction.counterpartyAddress, transaction.attachmentCount, transaction.sourceDocument, timestamp, id);
+          JSON.stringify(transaction.journalLines), JSON.stringify(transaction.attachments), transaction.voucherDate, transaction.currency, transaction.reference, transaction.staffEmployeeCode, transaction.staffEmployeeId || null, transaction.payerName, transaction.counterpartyAddress, transaction.attachmentCount, transaction.sourceDocument, timestamp, id);
       if (!result.changes) throw new HttpError(409, 'Phiếu đã được cập nhật ở nơi khác. Hãy tải lại danh sách rồi thử lại.');
       await recordAuditEvent(actor.id, 'update_cash_transaction', 'finance_cash_transactions', id, {
         code: current.code, amount: transaction.amount, source: transaction.source,
@@ -13616,18 +13793,30 @@ async function handleRequest(request, response) {
       if (!assetAllocationAction) {
         const ticketCode = requiredText(input.ticketCode, 'Mã biên bản', 80);
         const type = oneOf(input.type, 'Loại nghiệp vụ', ['Cấp phát', 'Thu hồi']);
-        const assetCode = requiredText(input.assetCode, 'Mã tài sản', 160);
-        const employeeCode = requiredText(input.employeeCode, 'Mã nhân viên', 80);
-        const employee = await db.prepare(`SELECT u.id, u.name, u.employee_code, u.is_active, p.department, p.position, p.employment_status
-          FROM users u LEFT JOIN employee_profiles p ON p.user_id = u.id
-          WHERE LOWER(u.employee_code) = LOWER(?) AND u.role != 'ADMIN' AND u.is_active = 1`).get(employeeCode);
+        const assetRef = optionalText(input.assetId || input.assetKey, 'Mã định danh tài sản', 160);
+        const assetCode = assetRef ? optionalText(input.assetCode, 'Mã tài sản', 160) : requiredText(input.assetCode, 'Mã tài sản', 160);
+        const employeeIdInput = optionalText(input.employeeId, 'Mã tài khoản nhân viên', 160);
+        const employeeCode = employeeIdInput ? optionalText(input.employeeCode, 'Mã nhân viên', 80) : requiredText(input.employeeCode, 'Mã nhân viên', 80);
+        const employee = employeeIdInput
+          ? await db.prepare(`SELECT u.id, u.name, u.employee_code, u.is_active, p.department, p.position, p.employment_status
+              FROM users u LEFT JOIN employee_profiles p ON p.user_id = u.id
+              WHERE u.id = ? AND u.role != 'ADMIN' AND u.is_active = 1`).get(employeeIdInput)
+          : await db.prepare(`SELECT u.id, u.name, u.employee_code, u.is_active, p.department, p.position, p.employment_status
+              FROM users u LEFT JOIN employee_profiles p ON p.user_id = u.id
+              WHERE LOWER(u.employee_code) = LOWER(?) AND u.role != 'ADMIN' AND u.is_active = 1`).get(employeeCode);
         if (!employee || employee.employment_status === 'Đã nghỉ việc') throw new HttpError(422, 'Chọn nhân viên đang làm việc trong danh bạ.');
-        const assetRows = await db.prepare("SELECT * FROM collection_records WHERE scope = 'asset_items'").all();
-        const matches = assetRows.map((row) => ({ row, asset: publicCollectionRecord(row) }))
-          .filter(({ asset }) => String(asset?.code || asset?.assetCode || '').trim().toLocaleLowerCase('vi-VN') === assetCode.trim().toLocaleLowerCase('vi-VN'));
-        if (!matches.length) throw new HttpError(404, 'Không tìm thấy tài sản trong danh mục.');
-        if (matches.length !== 1) throw new HttpError(409, 'Mã tài sản bị trùng trong danh mục.');
-        const { row: assetRow } = matches[0];
+        let assetRow;
+        if (assetRef) {
+          assetRow = await db.prepare("SELECT * FROM collection_records WHERE scope = 'asset_items' AND (id = ? OR record_key = ?) ORDER BY updated_at DESC LIMIT 1").get(assetRef, assetRef);
+          if (!assetRow) throw new HttpError(404, 'Không tìm thấy tài sản trong danh mục.');
+        } else {
+          const assetRows = await db.prepare("SELECT * FROM collection_records WHERE scope = 'asset_items'").all();
+          const matches = assetRows.map((row) => ({ row, asset: publicCollectionRecord(row) }))
+            .filter(({ asset }) => String(asset?.code || asset?.assetCode || '').trim().toLocaleLowerCase('vi-VN') === assetCode.trim().toLocaleLowerCase('vi-VN'));
+          if (!matches.length) throw new HttpError(404, 'Không tìm thấy tài sản trong danh mục.');
+          if (matches.length !== 1) throw new HttpError(409, 'Mã tài sản bị trùng trong danh mục.');
+          assetRow = matches[0].row;
+        }
         const asset = publicCollectionRecord(assetRow);
         if (existing.some((item) => String(item.ticketCode || '').trim().toLocaleLowerCase('vi-VN') === ticketCode.toLocaleLowerCase('vi-VN'))) throw new HttpError(409, 'Mã biên bản đã tồn tại.');
         if (existing.some((item) => item.assetKey === asset.key && item.status === 'Chờ nhân viên ký xác nhận')) throw new HttpError(409, 'Tài sản đã có biên bản cấp phát đang chờ xác nhận.');
@@ -13649,7 +13838,7 @@ async function handleRequest(request, response) {
         const assetOrigin = { status: String(asset.status || ''), assignedTo: String(asset.assignedTo || ''), department: String(asset.department || ''), location: String(asset.location || '') };
         result = {
           key: randomUUID(), ticketCode, type,
-          assetKey: asset.key, assetCode: requiredText(asset.code || asset.assetCode, 'Mã tài sản', 160),
+          assetId: assetRow.id, assetKey: asset.key, assetCode: requiredText(asset.code || asset.assetCode, 'Mã tài sản', 160),
           assetName: requiredText(asset.name || asset.assetName, 'Tên tài sản', 255), category: String(asset.category || ''),
           serialNo: String(asset.serialNo || asset.serialNumber || ''), employeeCode: employee.employee_code,
           employeeId: employee.id, employeeName, department, position,
@@ -13728,7 +13917,12 @@ async function handleRequest(request, response) {
       }
       const same = (left, right) => String(left || '').normalize('NFKC').trim().toLocaleLowerCase('vi-VN') === String(right || '').normalize('NFKC').trim().toLocaleLowerCase('vi-VN');
       const assetRows = await db.prepare("SELECT * FROM collection_records WHERE scope = 'asset_items'").all();
-      const findAsset = (code) => {
+      const findAsset = (code, assetRef = '') => {
+        if (assetRef) {
+          const hit = assetRows.find((row) => row.id === assetRef || row.record_key === assetRef);
+          if (!hit) throw new HttpError(404, 'Không tìm thấy tài sản trong danh mục.');
+          return { row: hit, asset: publicCollectionRecord(hit) };
+        }
         const matches = assetRows.map((row) => ({ row, asset: publicCollectionRecord(row) }))
           .filter(({ asset }) => same(asset?.code || asset?.assetCode, code));
         if (!matches.length) throw new HttpError(404, 'Không tìm thấy tài sản trong danh mục.');
@@ -13744,8 +13938,17 @@ async function handleRequest(request, response) {
 
       if (!assetRepairAction) {
         const repairCode = requiredText(input.repairCode, 'Mã phiếu sửa', 80);
-        const assetCode = requiredText(input.assetCode, 'Mã tài sản', 160);
-        const { row: assetRow, asset } = findAsset(assetCode);
+        const assetRef = optionalText(input.assetId || input.assetKey, 'Mã định danh tài sản', 160);
+        const assetCode = assetRef ? optionalText(input.assetCode, 'Mã tài sản', 160) : requiredText(input.assetCode, 'Mã tài sản', 160);
+        const { row: assetRow, asset } = findAsset(assetCode, assetRef);
+        const vendorContactId = optionalText(input.contactId || input.vendorContactId, 'Mã đối tác sửa chữa', 160);
+        let resolvedVendor = optionalText(input.vendor, 'Đơn vị sửa chữa', 255);
+        if (vendorContactId) {
+          const contact = await db.prepare('SELECT id, name FROM crm_contacts WHERE id = ?').get(vendorContactId);
+          if (!contact) throw new HttpError(422, 'Đối tác sửa chữa không tồn tại trong danh bạ CRM.');
+          if (!resolvedVendor) resolvedVendor = contact.name;
+        }
+        resolvedVendor = requiredText(resolvedVendor, 'Đơn vị sửa chữa', 255);
         const existingRows = await db.prepare("SELECT payload_json FROM collection_records WHERE scope = 'asset_repairs'").all();
         const existing = existingRows.map((row) => parseJsonObject(row.payload_json));
         if (existing.some((item) => same(item.repairCode, repairCode))) throw new HttpError(409, 'Mã phiếu sửa đã tồn tại.');
@@ -13762,7 +13965,7 @@ async function handleRequest(request, response) {
           department: String(asset.department || ''), location: String(asset.location || ''),
         };
         result = {
-          key: randomUUID(), repairCode, assetKey: asset.key,
+          key: randomUUID(), repairCode, assetId: assetRow.id, assetKey: asset.key,
           assetCode: requiredText(asset.code || asset.assetCode, 'Mã tài sản', 160),
           assetName: requiredText(asset.name || asset.assetName, 'Tên tài sản', 255),
           category: String(asset.category || ''), serialNo: String(asset.serialNo || asset.serialNumber || ''),
@@ -13770,7 +13973,8 @@ async function handleRequest(request, response) {
           department: requiredText(input.department, 'Phòng ban', 255),
           severity: oneOf(input.severity, 'Mức độ nghiêm trọng', ['Khẩn cấp (P1)', 'Cao (P2)', 'Trung bình (P3)', 'Thấp']),
           repairUnit: oneOf(input.repairUnit, 'Hình thức sửa chữa', ['Nội bộ IT Cty', 'Trung tâm bảo hành chính hãng', 'Đơn vị dịch vụ ngoài']),
-          vendor: requiredText(input.vendor, 'Đơn vị sửa chữa', 255), vendorContact: optionalText(input.vendorContact, 'Liên hệ đơn vị sửa chữa', 255),
+          ...(vendorContactId ? { contactId: vendorContactId } : {}),
+          vendor: resolvedVendor, vendorContact: optionalText(input.vendorContact, 'Liên hệ đơn vị sửa chữa', 255),
           issueDescription: requiredText(input.issueDescription, 'Mô tả sự cố', 4000),
           rootCause: optionalText(input.rootCause, 'Nguyên nhân', 2000), solution: optionalText(input.solution, 'Phương án khắc phục', 2000),
           replacedParts: optionalText(input.replacedParts, 'Linh kiện thay thế', 2000),
@@ -13861,7 +14065,7 @@ async function handleRequest(request, response) {
       }
       const findAsset = async (key, code) => {
         if (key) {
-          const row = await db.prepare("SELECT * FROM collection_records WHERE scope = 'asset_items' AND record_key = ?").get(key);
+          const row = await db.prepare("SELECT * FROM collection_records WHERE scope = 'asset_items' AND (record_key = ? OR id = ?) ORDER BY updated_at DESC LIMIT 1").get(key, key);
           if (!row) throw new HttpError(404, 'Không tìm thấy tài sản gốc.');
           return row;
         }
@@ -13873,20 +14077,21 @@ async function handleRequest(request, response) {
       };
       if (!assetTransferAction) {
         const transferCode = requiredText(input.transferCode, 'Mã lệnh điều chuyển', 80);
-        const assetCode = requiredText(input.assetCode, 'Mã tài sản', 160);
-        const row = await findAsset('', assetCode);
+        const assetRef = optionalText(input.assetId || input.assetKey, 'Mã định danh tài sản', 160);
+        const assetCode = assetRef ? optionalText(input.assetCode, 'Mã tài sản', 160) : requiredText(input.assetCode, 'Mã tài sản', 160);
+        const row = await findAsset(assetRef, assetCode);
         const asset = publicCollectionRecord(row);
         if (asset.status === 'Đã thanh lý') throw new HttpError(422, 'Không thể điều chuyển tài sản đã thanh lý.');
         const existingRows = await db.prepare("SELECT * FROM collection_records WHERE scope = 'asset_transfers'").all();
         const existing = existingRows.map(publicCollectionRecord).filter(Boolean);
         if (existing.some((item) => String(item.transferCode || '').trim().toLocaleLowerCase('vi-VN') === transferCode.toLocaleLowerCase('vi-VN'))) throw new HttpError(409, 'Mã lệnh điều chuyển đã tồn tại.');
-        if (existing.some((item) => ['Chờ phê duyệt', 'Đang vận chuyển'].includes(item.status) && (item.assetKey === asset.key || String(item.assetCode || '').trim().toLocaleLowerCase('vi-VN') === assetCode.toLocaleLowerCase('vi-VN')))) throw new HttpError(409, 'Tài sản đã có lệnh điều chuyển đang xử lý.');
+        if (existing.some((item) => ['Chờ phê duyệt', 'Đang vận chuyển'].includes(item.status) && (item.assetKey === asset.key || (assetCode && String(item.assetCode || '').trim().toLocaleLowerCase('vi-VN') === assetCode.toLocaleLowerCase('vi-VN'))))) throw new HttpError(409, 'Tài sản đã có lệnh điều chuyển đang xử lý.');
         const transferDate = requiredIsoDate(input.transferDate, 'Ngày gửi');
         const expectedDeliveryDate = requiredIsoDate(input.expectedDeliveryDate, 'Ngày nhận dự kiến');
         if (expectedDeliveryDate < transferDate) throw new HttpError(422, 'Ngày nhận dự kiến không được trước ngày gửi.');
         const origin = { location: String(asset.location || ''), department: String(asset.department || ''), assignedTo: String(asset.assignedTo || '') };
         result = {
-          key: randomUUID(), transferCode, assetKey: asset.key, assetCode: asset.code || asset.assetCode,
+          key: randomUUID(), transferCode, assetId: row.id, assetKey: asset.key, assetCode: asset.code || asset.assetCode,
           assetName: requiredText(asset.name || asset.assetName, 'Tên tài sản', 255), category: String(asset.category || ''),
           serialNo: optionalText(input.serialNo, 'Số serial', 160), originalPrice: optionalAmount(asset.originalPrice, 'Nguyên giá'),
           netBookValue: optionalAmount(asset.netBookValue, 'Giá trị còn lại'), assetOrigin: origin,
@@ -14256,7 +14461,7 @@ async function handleRequest(request, response) {
     const actor = await requireAdmin(request);
     const input = await readJson(request);
     const customerId = requiredText(input.customerId, 'Khách hàng', 160);
-    const customer = await db.prepare("SELECT id, code, name, status FROM crm_contacts WHERE id = ? AND contact_type = 'customer'").get(customerId);
+    const customer = await findCrmContactByRole(customerId, 'customer');
     if (!customer || String(customer.status || '').toLocaleLowerCase().includes('tạm')) throw new HttpError(422, 'Khách hàng không tồn tại hoặc đang tạm dừng.');
     const document = validateFinanceDocument({ ...input, documentType: 'sale', partnerName: customer.name, paidAmount: 0 });
     const result = await calculateSalePromotions(document, customer, actor, salePromotionKeys(input.promotionKeys));
@@ -14424,7 +14629,7 @@ async function handleRequest(request, response) {
       }
       let customer;
       if (customerId) {
-        customer = await db.prepare("SELECT id, code, name, status FROM crm_contacts WHERE id = ? AND contact_type = 'customer'").get(customerId);
+        customer = await findCrmContactByRole(customerId, 'customer');
         if (!customer || String(customer.status || '').toLocaleLowerCase().includes('tạm')) throw new HttpError(422, 'Khách hàng không tồn tại hoặc đang tạm dừng.');
       }
       let original;
@@ -14438,7 +14643,7 @@ async function handleRequest(request, response) {
       }
       let supplier;
       if (supplierId) {
-        supplier = await db.prepare("SELECT id, code, name, status, tax_code FROM crm_contacts WHERE id = ? AND contact_type = 'supplier'").get(supplierId);
+        supplier = await findCrmContactByRole(supplierId, 'supplier');
         if (!supplier || String(supplier.status || '').toLocaleLowerCase().includes('tạm')) throw new HttpError(422, 'Nhà cung cấp không tồn tại hoặc đang tạm dừng.');
       }
       document = validateFinanceDocument({
@@ -14539,7 +14744,7 @@ async function handleRequest(request, response) {
       if (db.pool) await db.query("SELECT pg_advisory_xact_lock(hashtext('finance_sale_customer_links'))");
       const sale = await db.prepare("SELECT id, code, partner_name, status FROM finance_documents WHERE id = ? AND document_type = 'sale'").get(saleId);
       if (!sale || sale.status === 'Đã hủy') throw new HttpError(422, 'Chứng từ bán không tồn tại hoặc đã hủy.');
-      const customer = await db.prepare("SELECT id, code, name, status FROM crm_contacts WHERE id = ? AND contact_type = 'customer'").get(customerId);
+      const customer = await findCrmContactByRole(customerId, 'customer');
       if (!customer || String(customer.status || '').toLocaleLowerCase().includes('tạm')) throw new HttpError(422, 'Khách hàng không tồn tại hoặc đang tạm dừng.');
       const existingRow = await db.prepare("SELECT * FROM collection_records WHERE scope = 'finance_sale_customer_links' AND record_key = ? LIMIT 1").get(saleId);
       if (existingRow) {
@@ -14681,7 +14886,7 @@ async function handleRequest(request, response) {
     await requireAdmin(request);
     const entries = await loyaltyEntries();
     const balances = loyaltyBalances(entries);
-    const customers = await db.prepare("SELECT id, code, name, status FROM crm_contacts WHERE contact_type = 'customer' ORDER BY name, code").all();
+    const customers = await listCrmContactsByRole('customer');
     const links = new Map((await saleCustomerLinks()).map((link) => [link.key, link]));
     const saleRows = await db.prepare("SELECT id, code, amount, document_date FROM finance_documents WHERE document_type = 'sale' AND status = 'Đã bàn giao' AND subtype <> 'Báo giá' AND adjusts_document_id IS NULL ORDER BY document_date DESC, created_at DESC").all();
     sendJson(response, 200, {
@@ -14719,7 +14924,7 @@ async function handleRequest(request, response) {
         result = { entry: existing, balance: balances.get(customerId) || 0, replayed: true };
         return;
       }
-      const customer = await db.prepare("SELECT id, code, name, status FROM crm_contacts WHERE id = ? AND contact_type = 'customer'").get(customerId);
+      const customer = await findCrmContactByRole(customerId, 'customer');
       if (!customer || String(customer.status || '').toLocaleLowerCase().includes('tạm')) throw new HttpError(422, 'Khách hàng không tồn tại hoặc đang tạm dừng.');
       let sale;
       if (saleId) {
@@ -14812,13 +15017,34 @@ async function handleRequest(request, response) {
     return;
   }
 
+  if (request.method === 'GET' && resource === '/crm/contacts/check-duplicate') {
+    await requireAdmin(request);
+    const taxCode = optionalText(url.searchParams.get('taxCode'), 'Mã số thuế', 32);
+    const citizenId = optionalText(url.searchParams.get('citizenId') || url.searchParams.get('identityNumber'), 'Số căn cước', 32);
+    const excludeId = optionalText(url.searchParams.get('excludeId'), 'Mã loại trừ', 160);
+    const matches = await findDuplicateCrmContacts({ taxCode, citizenId, excludeId });
+    sendJson(response, 200, {
+      duplicate: matches.length > 0,
+      matches: matches.map((m) => ({
+        id: m.contact.id,
+        key: m.contact.key,
+        code: m.contact.code,
+        name: m.contact.name,
+        type: m.contact.type,
+        roles: m.contact.roles,
+        taxCode: m.contact.taxCode || '',
+        matchedBy: m.matchField === 'taxCode' ? 'taxCode' : 'identityNumber',
+      })),
+    });
+    return;
+  }
+
   if (request.method === 'GET' && resource === '/crm/contacts') {
     const actor = await requireAdmin(request);
     const type = url.searchParams.get('type');
     if (type && !['customer', 'supplier', 'partner'].includes(type)) throw new HttpError(422, 'Loại đối tác không hợp lệ.');
-    const rows = type
-      ? await db.prepare('SELECT * FROM crm_contacts WHERE contact_type = ? ORDER BY created_at DESC').all(type)
-      : await db.prepare('SELECT * FROM crm_contacts ORDER BY created_at DESC').all();
+    const allRows = await db.prepare('SELECT * FROM crm_contacts ORDER BY created_at DESC').all();
+    const rows = type ? allRows.filter((row) => contactHasRole(row, type)) : allRows;
     sendJson(response, 200, { data: rows.map(r => publicCrmContact(r, actor)) });
     return;
   }
@@ -14833,7 +15059,7 @@ async function handleRequest(request, response) {
     const patch = body?.patch;
     if (!patch || typeof patch !== 'object' || Array.isArray(patch)) throw new HttpError(422, 'Dữ liệu cập nhật đối tác không hợp lệ.');
     const editableFields = new Set([
-      'name', 'taxCode', 'industry', 'contactPerson', 'phone', 'email', 'address', 'bankAccount',
+      'name', 'roles', 'taxCode', 'industry', 'contactPerson', 'phone', 'email', 'address', 'bankAccount',
       'creditLimit', 'totalValue', 'debtBalance', 'tier', 'accountManager', 'status', 'details',
     ]);
     const unsupportedFields = Object.keys(patch).filter(field => !editableFields.has(field));
@@ -14842,14 +15068,15 @@ async function handleRequest(request, response) {
 
     const stored = publicCrmContact(row, actor);
     const contact = validateCrmContact({ ...stored, ...patch, type: row.contact_type }, stored);
-    await assertUniqueContactTaxCode(contact, id);
+    await assertUniqueContactIdentity(contact, id);
     const timestamp = now();
     await db.prepare(`UPDATE crm_contacts SET
-      name = ?, tax_code = ?, industry = ?, contact_person = ?, phone = ?, email = ?, address = ?, bank_account = ?,
+      name = ?, roles_json = ?, tax_code = ?, industry = ?, contact_person = ?, phone = ?, email = ?, address = ?, bank_account = ?,
       details_json = ?, credit_limit = ?, total_value = ?, debt_balance = ?, tier = ?, account_manager = ?, status = ?, updated_at = ?
       WHERE id = ?`)
       .run(
         contact.name,
+        JSON.stringify(contact.roles),
         contact.taxCode,
         contact.industry,
         contact.contactPerson,
@@ -14874,20 +15101,21 @@ async function handleRequest(request, response) {
   if (request.method === 'POST' && resource === '/crm/contacts') {
     const actor = await requireAdmin(request);
     const contact = validateCrmContact(await readJson(request));
-    await assertUniqueContactTaxCode(contact, '');
+    await assertUniqueContactIdentity(contact, '');
     contact.code = await nextUniqueCode(contact.type === 'customer' ? 'KH' : contact.type === 'supplier' ? 'NCC' : 'DT', 'crm_contacts');
     const id = randomUUID();
     const timestamp = now();
     await db.prepare(`INSERT INTO crm_contacts (
-      id, code, name, contact_type, tax_code, industry, contact_person, phone, email,
+      id, code, name, contact_type, roles_json, tax_code, industry, contact_person, phone, email,
       address, bank_account, details_json, credit_limit, total_value, debt_balance, tier, account_manager,
       status, created_by, created_at, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
       .run(
         id,
         contact.code,
         contact.name,
         contact.type,
+        JSON.stringify(contact.roles),
         contact.taxCode,
         contact.industry,
         contact.contactPerson,
@@ -15248,9 +15476,10 @@ async function handleRequest(request, response) {
       ? await db.prepare('SELECT * FROM contracts ORDER BY created_at DESC').all()
       : await db.prepare(`
           SELECT * FROM contracts
-          WHERE employee_user_id = ? OR employee_code = ? OR employee_name = ? COLLATE NOCASE OR party_b_name = ? COLLATE NOCASE
+          WHERE employee_user_id = ?
+            OR ((employee_user_id IS NULL OR employee_user_id = '') AND employee_code = ? AND employee_code <> '')
           ORDER BY created_at DESC
-        `).all(actor.id, actor.employee_code || actor.id, actor.name, actor.name);
+        `).all(actor.id, actor.employee_code || '');
     sendJson(response, 200, { data: rows.map(r => publicContract(r, actor)) });
     return;
   }
@@ -15332,6 +15561,17 @@ async function handleRequest(request, response) {
     if (db.pool) await db.prepare("SELECT pg_advisory_xact_lock(hashtext('contracts-lifecycle'))").get();
     const code = validated.code || await nextUniqueCode('HD', 'contracts');
     if (await db.prepare('SELECT id FROM contracts WHERE code = ?').get(code)) throw new HttpError(409, 'Mã hợp đồng đã tồn tại.');
+    let resolvedEmployeeUserId = null;
+    if (validated.employeeId) {
+      const targetUser = await db.prepare('SELECT id, name, employee_code FROM users WHERE id = ?').get(validated.employeeId);
+      if (!targetUser) throw new HttpError(422, 'Nhân sự được liên kết với hợp đồng không tồn tại.');
+      resolvedEmployeeUserId = targetUser.id;
+      if (!validated.employeeCode && targetUser.employee_code) validated.employeeCode = targetUser.employee_code;
+      if (!validated.employeeName && targetUser.name) validated.employeeName = targetUser.name;
+    } else if (validated.employeeCode) {
+      const targetUser = await db.prepare('SELECT id FROM users WHERE LOWER(employee_code) = LOWER(?) LIMIT 1').get(validated.employeeCode);
+      if (targetUser) resolvedEmployeeUserId = targetUser.id;
+    }
     await assertSingleProbation(validated, '');
     await assertSuccessiveFixedTerm(validated, '');
     await assertForeignWorkerContract(validated);
@@ -15339,7 +15579,7 @@ async function handleRequest(request, response) {
     await db.prepare(`INSERT INTO contracts (
       id, code, name, contract_category, contract_template, party_b_type, party_b_name,
       party_b_tax_code, party_b_representative, party_b_position, party_b_id_number,
-      party_b_phone, party_b_email, party_b_bank, party_b_address, employee_code,
+      party_b_phone, party_b_email, party_b_bank, party_b_address, employee_user_id, employee_code,
       employee_name, employee_id_number, employee_phone, employee_email, employee_bank,
       contract_type, position, department, job_level, work_location, start_date, end_date,
       probation_months, contract_value, salary, allowance, stock_shares_percent,
@@ -15350,7 +15590,7 @@ async function handleRequest(request, response) {
       company_signed_file_name, signer_name, signer_position, note, custom_field_values_json,
       created_by, created_at, updated_at
     ) VALUES (
-      ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
+      ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
       ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
     )`).run(
       id,
@@ -15368,6 +15608,7 @@ async function handleRequest(request, response) {
       encryptField(validated.partyBEmail, 'contract'),
       encryptField(validated.partyBBank, 'contract'),
       encryptField(validated.partyBAddress, 'contract'),
+      resolvedEmployeeUserId,
       validated.employeeCode,
       validated.employeeName,
       encryptField(validated.employeeIdNumber, 'contract'),
@@ -15419,35 +15660,73 @@ async function handleRequest(request, response) {
     syncedRow = await db.prepare('SELECT * FROM contracts WHERE id = ?').get(id);
     });
 
-    sendJson(response, 201, { contract: publicContract(syncedRow) });
+    sendJson(response, 201, { contract: publicContract(syncedRow, actor) });
     return;
   }
 
   const contractMatch = /^\/contracts\/([^/]+)$/.exec(resource);
   if (contractMatch) {
     const contractId = decodeURIComponent(contractMatch[1]);
-    const row = await db.prepare('SELECT * FROM contracts WHERE id = ?').get(contractId);
-    if (!row) throw new HttpError(404, 'Không tìm thấy hợp đồng.');
 
     if (request.method === 'GET') {
       const actor = await requireUser(request);
-      if (
-        actor.role !== 'ADMIN' &&
-        row.employee_user_id !== actor.id &&
-        row.employee_code !== actor.employee_code &&
-        row.employee_name !== actor.name &&
-        row.party_b_name !== actor.name
-      ) {
-        throw new HttpError(404, 'Tệp này không tồn tại.');
+      const row = await db.prepare('SELECT * FROM contracts WHERE id = ?').get(contractId);
+      if (!row) throw new HttpError(404, 'Không tìm thấy hợp đồng.');
+      const ownsContract = row.employee_user_id === actor.id
+        || (!row.employee_user_id && Boolean(actor.employee_code) && row.employee_code === actor.employee_code);
+      if (actor.role !== 'ADMIN' && !ownsContract) {
+        throw new HttpError(403, 'Bạn không có quyền xem hợp đồng này.');
       }
-      sendJson(response, 200, { contract: publicContract(row) });
+      sendJson(response, 200, { contract: publicContract(row, actor) });
       return;
     }
 
     if (request.method === 'PUT' || request.method === 'PATCH') {
       const actor = await requireAdmin(request);
+      const row = await db.prepare('SELECT * FROM contracts WHERE id = ?').get(contractId);
+      if (!row) throw new HttpError(404, 'Không tìm thấy hợp đồng.');
       const payload = await readJson(request);
-      const validated = validateContract(payload);
+      const currentPublic = publicContract(row, actor);
+      const isSigned = row.employee_sign_status === 'Đã ký' || row.company_sign_status === 'Đã ký';
+      const mergedInput = isSigned ? { ...currentPublic, ...payload } : payload;
+      const validated = validateContract(mergedInput);
+      if (isSigned) {
+        const immutableChecks = [
+          ['name', validated.name, currentPublic.name],
+          ['contractCategory', validated.contractCategory, currentPublic.contractCategory],
+          ['partyBName', validated.partyBName, currentPublic.partyBName],
+          ['partyBTaxCode', validated.partyBTaxCode, currentPublic.partyBTaxCode],
+          ['employeeCode', validated.employeeCode, currentPublic.employeeCode],
+          ['employeeName', validated.employeeName, currentPublic.employeeName],
+          ['employeeId', validated.employeeId || currentPublic.employeeId, currentPublic.employeeId],
+          ['contractType', validated.contractType, currentPublic.type],
+          ['position', validated.position, currentPublic.position],
+          ['department', validated.department, currentPublic.department],
+          ['startDate', validated.startDate, currentPublic.startDate],
+          ['endDate', validated.endDate, currentPublic.endDate],
+          ['salary', Number(validated.salary || 0), Number(currentPublic.salary || 0)],
+          ['allowance', Number(validated.allowance || 0), Number(currentPublic.allowance || 0)],
+          ['contractValue', Number(validated.contractValue || 0), Number(currentPublic.contractValue || 0)],
+          ['probationSalary', Number(validated.probationSalary || 0), Number(currentPublic.probationSalary || 0)],
+          ['annualLeaveDays', Number(validated.annualLeaveDays || 0), Number(currentPublic.annualLeaveDays || 0)],
+          ['employeeSignStatus', validated.employeeSignStatus, currentPublic.employeeSignStatus],
+          ['companySignStatus', validated.companySignStatus, currentPublic.companySignStatus],
+        ];
+        if (immutableChecks.some(([, nextVal, prevVal]) => String(nextVal ?? '') !== String(prevVal ?? ''))) {
+          throw new HttpError(409, 'Hợp đồng đã được ký không thể sửa điều khoản cốt lõi; hãy lập phụ lục hoặc hợp đồng mới để giữ tính pháp lý.');
+        }
+      }
+      let resolvedEmployeeUserId = row.employee_user_id || null;
+      if (validated.employeeId) {
+        const targetUser = await db.prepare('SELECT id, name, employee_code FROM users WHERE id = ?').get(validated.employeeId);
+        if (!targetUser) throw new HttpError(422, 'Nhân sự được liên kết với hợp đồng không tồn tại.');
+        resolvedEmployeeUserId = targetUser.id;
+        if (!validated.employeeCode && targetUser.employee_code) validated.employeeCode = targetUser.employee_code;
+        if (!validated.employeeName && targetUser.name) validated.employeeName = targetUser.name;
+      } else if (!resolvedEmployeeUserId && validated.employeeCode) {
+        const targetUser = await db.prepare('SELECT id FROM users WHERE LOWER(employee_code) = LOWER(?) LIMIT 1').get(validated.employeeCode);
+        if (targetUser) resolvedEmployeeUserId = targetUser.id;
+      }
       const timestamp = now();
       let updatedRow;
       await db.transaction(async () => {
@@ -15458,7 +15737,7 @@ async function handleRequest(request, response) {
       await db.prepare(`UPDATE contracts SET
         name = ?, contract_category = ?, contract_template = ?, party_b_type = ?, party_b_name = ?,
         party_b_tax_code = ?, party_b_representative = ?, party_b_position = ?, party_b_id_number = ?,
-        party_b_phone = ?, party_b_email = ?, party_b_bank = ?, party_b_address = ?, employee_code = ?,
+        party_b_phone = ?, party_b_email = ?, party_b_bank = ?, party_b_address = ?, employee_user_id = ?, employee_code = ?,
         employee_name = ?, employee_id_number = ?, employee_phone = ?, employee_email = ?, employee_bank = ?,
         contract_type = ?, position = ?, department = ?, job_level = ?, work_location = ?, start_date = ?, end_date = ?,
         probation_months = ?, contract_value = ?, salary = ?, allowance = ?, stock_shares_percent = ?,
@@ -15483,6 +15762,7 @@ async function handleRequest(request, response) {
         encryptField(validated.partyBEmail, 'contract'),
         encryptField(validated.partyBBank, 'contract'),
         encryptField(validated.partyBAddress, 'contract'),
+        resolvedEmployeeUserId,
         validated.employeeCode,
         validated.employeeName,
         encryptField(validated.employeeIdNumber, 'contract'),
@@ -15532,12 +15812,14 @@ async function handleRequest(request, response) {
       await syncContractToFileNodes(updatedRow);
       updatedRow = await db.prepare('SELECT * FROM contracts WHERE id = ?').get(contractId);
       });
-      sendJson(response, 200, { contract: publicContract(updatedRow) });
+      sendJson(response, 200, { contract: publicContract(updatedRow, actor) });
       return;
     }
 
     if (request.method === 'DELETE') {
       await requireAdmin(request);
+      const row = await db.prepare('SELECT * FROM contracts WHERE id = ?').get(contractId);
+      if (!row) throw new HttpError(404, 'Không tìm thấy hợp đồng.');
       if (row.file_node_id) {
         await db.prepare('UPDATE file_nodes SET deleted_at = ? WHERE id = ?').run(now(), row.file_node_id);
       }
@@ -15555,10 +15837,8 @@ async function handleRequest(request, response) {
     if (!row) throw new HttpError(404, 'Không tìm thấy hợp đồng.');
 
     const isTargetEmployee =
-      row.employee_user_id === actor.id ||
-      row.employee_code === actor.employee_code ||
-      row.employee_name === actor.name ||
-      row.party_b_name === actor.name;
+      row.employee_user_id === actor.id
+      || (!row.employee_user_id && Boolean(actor.employee_code) && row.employee_code === actor.employee_code);
 
     if (actor.role !== 'ADMIN' && !isTargetEmployee) {
       throw new HttpError(403, 'Chỉ nhân sự thụ hưởng mới có thể ký hợp đồng này.');
@@ -15594,7 +15874,7 @@ async function handleRequest(request, response) {
       newCompFile = signedFileName;
     }
 
-    const newStatus = (newEmpSignStatus === 'Đã ký' || newCompSignStatus === 'Đã ký') ? 'Còn hiệu lực' : row.status;
+    const newStatus = (newEmpSignStatus === 'Đã ký' && newCompSignStatus === 'Đã ký') ? 'Còn hiệu lực' : row.status;
 
     await db.prepare(`UPDATE contracts SET
       employee_sign_status = ?, employee_sign_date = ?, employee_sign_method = ?, employee_cert_name = ?, employee_signed_file_name = ?,
@@ -15619,7 +15899,7 @@ async function handleRequest(request, response) {
 
     const updatedRow = await db.prepare('SELECT * FROM contracts WHERE id = ?').get(contractId);
     await syncContractToFileNodes(updatedRow);
-    sendJson(response, 200, { contract: publicContract(updatedRow) });
+    sendJson(response, 200, { contract: publicContract(updatedRow, actor) });
     return;
   }
 
@@ -15855,7 +16135,7 @@ async function handleRequest(request, response) {
 
   if (request.method === 'GET' && resource === '/system/notification-templates/account-activation') {
     await requireAdmin(request);
-    sendJson(response, 200, { template: await getActivationTemplate(), emailConfigured: await getEmailConfig().configured });
+    sendJson(response, 200, { template: await getActivationTemplate(), emailConfigured: (await getEmailConfig()).configured });
     return;
   }
 
@@ -16126,7 +16406,7 @@ async function handleRequest(request, response) {
     const payslips = await closedPayslipsByCode(info.year);
     const employees = await db.prepare("SELECT u.name, u.employee_code, p.details_json FROM users u LEFT JOIN employee_profiles p ON p.user_id = u.id WHERE u.role != 'ADMIN'").all();
     const people = employees.map((row) => ({
-      key: `payroll:${row.employee_code}`, name: row.name, source: 'payroll', resident: taxResidency(parseJsonObject(row.details_json), info.year, info.periodEnd).resident, hasLaborContract: true,
+      key: `payroll:${row.employee_code}`, name: row.name, source: 'payroll', resident: taxResidency(decryptProfileDetails(parseJsonObject(row.details_json)), info.year, info.periodEnd).resident, hasLaborContract: true,
       lines: payslips.get(String(row.employee_code || '').toLocaleLowerCase('vi-VN')) || [],
     }));
     const casual = new Map();
@@ -16219,7 +16499,7 @@ async function handleRequest(request, response) {
     for (const row of employeeRows) {
       const payslips = payslipsByCode.get(String(row.employee_code || '').toLocaleLowerCase('vi-VN')) || [];
       if (!targetId && !payslips.length) continue;
-      const details = parseJsonObject(row.details_json);
+      const details = decryptProfileDetails(parseJsonObject(row.details_json));
       const authorization = authorizations.get(`${year}:${row.id}`) || null;
       const residency = taxResidency(details, year, `${year}-12-31`);
       const problems = authorizationProblems({
@@ -16329,7 +16609,7 @@ async function handleRequest(request, response) {
   if (request.method === 'GET' && resource === '/employees/me') {
     const actor = await requireUser(request);
     await ensureEmployeeProfile(actor);
-    sendJson(response, 200, { employee: publicEmployee(await employeeProfileRowByUserId(actor.id)) });
+    sendJson(response, 200, { employee: publicEmployee(await employeeProfileRowByUserId(actor.id), actor) });
     return;
   }
 
@@ -16350,7 +16630,7 @@ async function handleRequest(request, response) {
       const row = await employeeProfileRowByUserId(employeeId);
       if (!row) throw new HttpError(404, 'Không tìm thấy nhân sự.');
       await ensureEmployeeProfile(row);
-      sendJson(response, 200, { employee: publicEmployee(await employeeProfileRowByUserId(employeeId)) });
+      sendJson(response, 200, { employee: publicEmployee(await employeeProfileRowByUserId(employeeId), actor) });
       return;
     }
     if (request.method === 'PATCH') {
@@ -16420,15 +16700,18 @@ async function handleRequest(request, response) {
     }
 
     const payload = await readJson(request);
-    const newPassword = String(payload.password || payload.newPassword || '').trim();
+    if (actor.role !== 'ADMIN') {
+      const currentPassword = String(payload.currentPassword || payload.oldPassword || '');
+      if (!currentPassword) {
+        throw new HttpError(422, 'Vui lòng nhập mật khẩu hiện tại để xác minh.');
+      }
+      if (!await verifyPassword(currentPassword, user.password_hash)) {
+        throw new HttpError(401, 'Mật khẩu hiện tại không chính xác.');
+      }
+    }
+    const newPassword = validatePassword(String(payload.password || payload.newPassword || '').trim());
     const confirmPassword = String(payload.confirmPassword || '').trim();
 
-    if (!newPassword) {
-      throw new HttpError(422, 'Vui lòng nhập mật khẩu mới.');
-    }
-    if (newPassword.length < 6 || newPassword.length > 256) {
-      throw new HttpError(422, 'Mật khẩu phải dài từ 6 đến 256 ký tự.');
-    }
     if (confirmPassword && newPassword !== confirmPassword) {
       throw new HttpError(422, 'Mật khẩu xác nhận không trùng khớp.');
     }
@@ -17207,7 +17490,11 @@ const server = createServer((request, response) => {
     const status = error instanceof HttpError ? error.status : Number.isInteger(suppliedStatus) && suppliedStatus >= 400 && suppliedStatus < 500 ? suppliedStatus : 500;
     const message = status === 500 ? 'Máy chủ gặp lỗi. Vui lòng thử lại sau.' : error.message;
     if (status === 500) console.error('[500 Error]', error);
-    sendJson(response, status, { message, ...(error?.code ? { code: error.code } : {}) });
+    sendJson(response, status, {
+      message,
+      ...(error?.code ? { code: error.code } : {}),
+      ...(error?.extra && typeof error.extra === 'object' ? error.extra : {}),
+    });
   });
 });
 

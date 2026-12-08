@@ -301,3 +301,153 @@ test('parseIntermediaryStatementCsv parses TheSieuRe CSV with normal, wrong-deno
   assert.equal(parsed.rows[1].feeAmount, 6_050);
   assert.equal(parsed.rows[2].isPayable, false);
 });
+
+test('evaluateAccountingTreatment balances journals when priceIncludesVat is false across service, marketplace, consumption, and refund', () => {
+  const policy = defaultTaxPolicy();
+
+  // Prepayment exclusive of 8% VAT: subtotal 100,000 + VAT 8,000 = total customer payment 108,000, intermediary fee 2,000 -> net receivable 106,000
+  const prepay = evaluateAccountingTreatment({
+    businessNature: 'service_prepayment',
+    serviceCode: 'WALLET_TOPUP',
+    paymentChannel: 'thesieure',
+    grossAmount: 100_000,
+    gatewayFee: 2_000,
+    priceIncludesVat: false,
+    date: '2026-12-08',
+  }, policy);
+  assert.equal(prepay.subtotalAmount, 100_000);
+  assert.equal(prepay.vatAmount, 8_000);
+  assert.equal(prepay.grossAmount, 108_000);
+  assert.equal(prepay.invoiceTotalAmount, 108_000);
+  assert.equal(prepay.netReceivable, 106_000);
+  assert.equal(prepay.journalBalanced, true);
+  assert.equal(prepay.journalLines.find((l) => l.account === '1388')?.debit, 106_000);
+  assert.equal(prepay.journalLines.find((l) => l.account === '6427')?.debit, 2_000);
+  assert.equal(prepay.journalLines.find((l) => l.account === '3387')?.credit, 100_000);
+  assert.equal(prepay.journalLines.find((l) => l.account === '33311')?.credit, 8_000);
+
+  // Direct service sale exclusive of VAT via bank
+  const sale = evaluateAccountingTreatment({
+    businessNature: 'service_sale',
+    serviceCode: 'HOSTING_SERVER',
+    paymentChannel: 'sepay',
+    grossAmount: 200_000,
+    priceIncludesVat: false,
+    date: '2026-12-08',
+  }, policy);
+  assert.equal(sale.subtotalAmount, 200_000);
+  assert.equal(sale.vatAmount, 16_000);
+  assert.equal(sale.grossAmount, 216_000);
+  assert.equal(sale.netReceivable, 216_000);
+  assert.equal(sale.journalBalanced, true);
+
+  // Refund exclusive of VAT linked to original event
+  const ref = evaluateAccountingTreatment({
+    businessNature: 'refund',
+    serviceCode: 'WALLET_TOPUP',
+    paymentChannel: 'sepay',
+    grossAmount: 100_000,
+    priceIncludesVat: false,
+    originalEventId: 'ev-orig-1',
+    originalExternalId: 'ORD-ORIG-1',
+    date: '2026-12-08',
+  }, policy);
+  assert.equal(ref.subtotalAmount, 100_000);
+  assert.equal(ref.vatAmount, 8_000);
+  assert.equal(ref.refundAmount, 108_000);
+  assert.equal(ref.originalEventId, 'ev-orig-1');
+  assert.equal(ref.originalExternalId, 'ORD-ORIG-1');
+  assert.equal(ref.journalBalanced, true);
+
+  // Marketplace settlement exclusive of VAT on platform fee
+  const mp = evaluateAccountingTreatment({
+    businessNature: 'marketplace_settlement',
+    serviceCode: 'MARKETPLACE_FEE',
+    paymentChannel: 'sepay',
+    grossAmount: 500_000,
+    platformFeeAmount: 50_000,
+    priceIncludesVat: false,
+    marketplace: { enabled: true, grossOrderAmount: 500_000, categoryCode: 'goods', sellerType: 'individual' },
+    date: '2026-12-08',
+  }, policy);
+  assert.equal(mp.subtotalAmount, 50_000);
+  assert.equal(mp.vatAmount, 4_000);
+  assert.equal(mp.invoiceTotalAmount, 54_000);
+  assert.equal(mp.journalBalanced, true);
+
+  // Fee exceeding total payment must throw cleanly
+  assert.throws(() => evaluateAccountingTreatment({
+    businessNature: 'service_prepayment',
+    serviceCode: 'WALLET_TOPUP',
+    paymentChannel: 'thesieure',
+    grossAmount: 50_000,
+    gatewayFee: 60_000,
+    date: '2026-12-08',
+  }, policy), /Phí trung gian/);
+});
+
+test('calculateCitProjection enforces configurable previousYearRevenue, conservative 20% fallback, and strict SME exemption', () => {
+  const basePolicy = defaultTaxPolicy();
+
+  // Unknown previousYearRevenue -> falls back conservatively to 20%, warns, and never grants SME exemption without registrationDate
+  const unknown = calculateCitProjection({ taxYear: 2026, profitBeforeTax: 100_000_000 }, basePolicy);
+  assert.equal(unknown.previousYearRevenue, null);
+  assert.equal(unknown.previousYearRevenueUnknown, true);
+  assert.equal(unknown.baseRate, 0.20);
+  assert.equal(unknown.smeExempt, false);
+  assert.equal(unknown.payableCit, 20_000_000);
+  assert.ok(unknown.warning.length > 0);
+
+  // Configured previousYearRevenue in companyTaxProfile (10B -> 17% tier) and firstTimeSme = false -> no SME exemption
+  const configuredPolicy = mergeTaxPolicy({
+    ...basePolicy,
+    companyTaxProfile: {
+      ...basePolicy.companyTaxProfile,
+      previousYearRevenue: 10_000_000_000,
+      firstTimeSme: false,
+      registrationDate: '2025-09-01',
+    },
+  });
+  validateTaxPolicy(configuredPolicy);
+  const tier17 = calculateCitProjection({ taxYear: 2026, profitBeforeTax: 100_000_000 }, configuredPolicy);
+  assert.equal(tier17.previousYearRevenue, 10_000_000_000);
+  assert.equal(tier17.previousYearRevenueSource, 'configured');
+  assert.equal(tier17.baseRate, 0.17);
+  assert.equal(tier17.smeExempt, false);
+  assert.equal(tier17.payableCit, 17_000_000);
+
+  // Large enterprise > 50B cannot receive SME exemption even if registrationDate is recent
+  const largeEnterprise = calculateCitProjection({
+    taxYear: 2026,
+    previousYearRevenue: 60_000_000_000,
+    profitBeforeTax: 100_000_000,
+    registrationDate: '2025-09-01',
+  }, basePolicy);
+  assert.equal(largeEnterprise.baseRate, 0.20);
+  assert.equal(largeEnterprise.smeExempt, false);
+  assert.equal(largeEnterprise.payableCit, 20_000_000);
+});
+
+test('classifyBankTransaction prevents substring false positives and prioritizes customer paymentCode over settlement keywords', () => {
+  const policy = defaultTaxPolicy();
+
+  // Random word containing TSR substring must NOT trigger intermediary_settlement
+  const substringFalsePos = classifyBankTransaction({
+    content: 'KHACH HANG KHAOTSR99 CHUYEN KHOAN',
+    transferType: 'in',
+    amount: 100_000,
+    transactionDate: '2026-12-08',
+  }, policy);
+  assert.equal(substringFalsePos.isIntermediarySettlement, false);
+
+  // Customer transfer with a valid paymentCode AND a keyword like THESIEURE or TSR must stay customer payment, NOT intermediary_settlement
+  const customerWithKeyword = classifyBankTransaction({
+    content: 'MBVCB KMCNAPTSR01 nap tien TSR',
+    paymentCode: 'KMCNAPTSR01',
+    transferType: 'in',
+    amount: 100_000,
+    transactionDate: '2026-12-08',
+  }, policy);
+  assert.equal(customerWithKeyword.matchedCode, 'KMCNAPTSR01');
+  assert.equal(customerWithKeyword.isIntermediarySettlement, false);
+});

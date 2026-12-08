@@ -167,3 +167,192 @@ test('nhân viên thấy tài sản được bàn giao cho chính mình sau khi 
   assert.equal(own[0].serial, 'SN-AUTHZ-1');
   assert.equal(own[0].handoverDate, '2026-11-02');
 });
+
+test('chặn lỗ hổng RBAC/IDOR trên sổ cái, dashboard, thông báo, kho tài chính, eKYC, hợp đồng trùng tên và đổi mật khẩu', async () => {
+  // 1. Sổ cái & khóa kỳ & dashboard stats phải chặn nhân viên thường (403)
+  assert.equal(await asStaff('/finance/general-ledger/entries', 'POST', { voucherCode: 'HACK-GL', entryDate: '2026-12-08', description: 'Fake', debitAccount: 'TK 1111', creditAccount: 'TK 5113', amount: 1000 }), 403);
+  assert.equal(await asStaff('/finance/general-ledger/close', 'POST', { period: '2026-Q4' }), 403);
+  assert.equal(await asStaff('/dashboard/stats', 'GET'), 403);
+
+  // 2. /ekyc/lan-info yêu cầu đăng nhập (401 khi không có token)
+  assert.equal((await fetch(`${base}/ekyc/lan-info`)).status, 401);
+
+  // 3. Các phạm vi tài chính/thuế/cấu hình quản trị phải chặn GET từ nhân viên thường (403)
+  for (const scope of [
+    'finance_general_ledger', 'finance_chart_of_accounts', 'finance_einvoices',
+    'finance_einvoice_templates', 'finance_tax', 'finance_tax_types',
+    'finance_tax_supplier_reviews', 'enterprise_settings',
+  ]) {
+    assert.equal(await asStaff(`/collections/${scope}`, 'GET'), 403, `GET /collections/${scope} phải trả 403`);
+  }
+
+  // 4. Nhân viên thường không thể ghi/giả mạo employee_payslips (403)
+  assert.equal(await asStaff('/collections/employee_payslips', 'POST', { record: { key: 'forged-payslip', gross: 999999999 } }), 403);
+
+  // 5. PATCH /notifications/:id/read không được đọc hoặc đánh dấu thông báo của người khác (IDOR -> 404)
+  const adminNotif = (await request('/notifications', 'POST', { title: 'Mật quản trị', message: 'Nội dung bí mật của admin' }, 201)).notification;
+  const leakResp = await fetch(`${base}/notifications/${encodeURIComponent(adminNotif.id)}/read`, { method: 'PATCH', headers: staffHeaders });
+  assert.equal(leakResp.status, 404);
+
+  // 6. Hợp đồng trùng tên không gây IDOR: 2 nhân viên cùng tên, hợp đồng của A thì B không xem/ký được
+  const empA = (await request('/users', 'POST', { email: 'trung-a@example.test', name: 'Nguyễn Văn Trùng', password: 'Trung-A-26!Secure', employeeCode: 'TRUNG-A', role: 'USER' }, 201)).user;
+  const empB = (await request('/users', 'POST', { email: 'trung-b@example.test', name: 'Nguyễn Văn Trùng', password: 'Trung-B-26!Secure', employeeCode: 'TRUNG-B', role: 'USER' }, 201)).user;
+  const loginB = await (await fetch(`${base}/auth/login`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: 'trung-b@example.test', password: 'Trung-B-26!Secure' }) })).json();
+  const headersB = { 'Content-Type': 'application/json', Authorization: `Bearer ${loginB.access_token || loginB.token}` };
+
+  const contractA = (await request('/contracts', 'POST', {
+    name: 'Hợp đồng lao động A', contractCategory: 'labor', contractTemplate: 'Hợp đồng lao động chính thức',
+    employeeId: empA.id, employeeCode: 'TRUNG-A', employeeName: 'Nguyễn Văn Trùng',
+    salary: 25_000_000, startDate: '2026-01-01', annualLeaveDays: 12,
+  }, 201)).contract;
+  assert.equal(contractA.employeeId, empA.id);
+
+  // Employee B (same full name) must NOT see contractA in list, detail (403), or sign (403)
+  const listB = await (await fetch(`${base}/contracts`, { headers: headersB })).json();
+  assert.equal(listB.data.some((c) => c.id === contractA.id), false);
+  assert.equal((await fetch(`${base}/contracts/${contractA.id}`, { headers: headersB })).status, 403);
+  assert.equal((await fetch(`${base}/contracts/${contractA.id}/sign`, { method: 'POST', headers: headersB, body: '{}' })).status, 403);
+
+  // Single-party sign must NOT prematurely mark 'Còn hiệu lực', and signed contract rejects core edits with 409
+  const signedA = (await request(`/contracts/${contractA.id}/sign`, 'POST', { signAs: 'company' }, 200)).contract;
+  assert.equal(signedA.companySignStatus, 'Đã ký');
+  assert.notEqual(signedA.status, 'Còn hiệu lực');
+  await request(`/contracts/${contractA.id}`, 'PUT', {
+    name: 'Hợp đồng lao động A', contractCategory: 'labor', contractTemplate: 'Hợp đồng lao động chính thức',
+    employeeId: empA.id, employeeCode: 'TRUNG-A', employeeName: 'Nguyễn Văn Trùng',
+    salary: 99_000_000, startDate: '2026-01-01', annualLeaveDays: 12,
+  }, 409);
+
+  // 7. Self password change via /employees/:id/password requires currentPassword (422 missing, 401 wrong) and rejects weak <8-char password (422)
+  const noCurrResp = await fetch(`${base}/employees/${empB.id}/password`, {
+    method: 'POST', headers: headersB, body: JSON.stringify({ newPassword: 'New-B-26!Secure', confirmPassword: 'New-B-26!Secure' }),
+  });
+  assert.equal(noCurrResp.status, 422);
+  const weakResp = await fetch(`${base}/employees/${empB.id}/password`, {
+    method: 'POST', headers: headersB, body: JSON.stringify({ currentPassword: 'Trung-B-26!Secure', newPassword: 'short1', confirmPassword: 'short1' }),
+  });
+  assert.equal(weakResp.status, 422);
+  const wrongCurrResp = await fetch(`${base}/employees/${empB.id}/password`, {
+    method: 'POST', headers: headersB, body: JSON.stringify({ currentPassword: 'Wrong-Password!', newPassword: 'New-B-26!Secure', confirmPassword: 'New-B-26!Secure' }),
+  });
+  assert.equal(wrongCurrResp.status, 401);
+  const okCurrResp = await fetch(`${base}/employees/${empB.id}/password`, {
+    method: 'POST', headers: headersB, body: JSON.stringify({ currentPassword: 'Trung-B-26!Secure', newPassword: 'New-B-26!Secure', confirmPassword: 'New-B-26!Secure' }),
+  });
+  assert.equal(okCurrResp.status, 200);
+
+  // 8. /auth/profile decrypts sensitive profile fields (docNumber/idNumber) instead of leaking ciphertext
+  await request(`/employees/${empA.id}`, 'PATCH', { details: { docNumber: '079095001234', idNumber: '079095001234', livePhotoUrl: 'data:image/png;base64,AAAA' } }, 200);
+  const loginA = await (await fetch(`${base}/auth/login`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: 'trung-a@example.test', password: 'Trung-A-26!Secure' }) })).json();
+  const profileA = await (await fetch(`${base}/auth/profile`, { headers: { Authorization: `Bearer ${loginA.access_token || loginA.token}` } })).json();
+  assert.equal(profileA.user.details.docNumber, '079095001234');
+  assert.equal(profileA.user.details.livePhotoUrl, undefined);
+});
+
+test('bảo vệ id/key do máy chủ sở hữu trong collection_records, CRM đa vai trò, chống trùng MST/CCCD, dịch vụ Tax Hub và tài sản canonical ID', async () => {
+  // 1. collection_records DB-owned id/key spoof protection
+  const createdRec = (await request('/collections/dropdown_custom_items', 'POST', {
+    record: { id: 'forged-client-id-999', key: 'temp_1700000001', label: 'Hạng mục thật' },
+  }, 201)).record;
+  assert.notEqual(createdRec.id, 'forged-client-id-999');
+  assert.equal(/^temp_/i.test(createdRec.key), false);
+  // PATCH attempting to forge id or key must fail with 422
+  await request(`/collections/dropdown_custom_items/${createdRec.key}`, 'PATCH', { patch: { id: 'hijack-id-1' } }, 422);
+  await request(`/collections/dropdown_custom_items/${createdRec.key}`, 'PATCH', { patch: { key: 'hijack-key-1' } }, 422);
+
+  // 2. CRM multi-role on ONE legal entity + check-duplicate by MST/CCCD (never by name)
+  const multiContact = (await request('/crm/contacts', 'POST', {
+    name: 'Công ty Cổ phần Đa Vai Trò',
+    roles: ['customer', 'supplier', 'partner'],
+    taxCode: '0312345673',
+    details: { entityKind: 'organization', citizenId: '079090009999' },
+  }, 201)).contact;
+  assert.equal(multiContact.id, multiContact.key);
+  assert.deepEqual(multiContact.roles, ['customer', 'supplier', 'partner']);
+
+  for (const role of ['customer', 'supplier', 'partner']) {
+    const list = await request(`/crm/contacts?type=${role}`);
+    assert.equal(list.data.some((c) => c.id === multiContact.id), true, `Multi-role contact phải hiện ở ?type=${role}`);
+  }
+
+  // check-duplicate detects MST & CCCD with canonical flat match shape
+  const dupMst = await request('/crm/contacts/check-duplicate?taxCode=0312345673');
+  assert.equal(dupMst.duplicate, true);
+  assert.equal(dupMst.matches[0].id, multiContact.id);
+  assert.equal(dupMst.matches[0].matchedBy, 'taxCode');
+  const dupCccd = await request('/crm/contacts/check-duplicate?identityNumber=079090009999');
+  assert.equal(dupCccd.duplicate, true);
+  assert.equal(dupCccd.matches[0].id, multiContact.id);
+  assert.equal(dupCccd.matches[0].matchedBy, 'identityNumber');
+  // Duplicate CCCD across different role must return 409
+  const cccd409 = await request('/crm/contacts', 'POST', {
+    name: 'Pháp nhân khác trùng CCCD', type: 'partner', details: { entityKind: 'person', citizenId: '079090009999' },
+  }, 409);
+  assert.equal(cccd409.code, 'CRM_CONTACT_DUPLICATE');
+  // Same name with DIFFERENT/empty MST & CCCD must NOT be auto-blocked or merged
+  const sameNameDifferentEntity = (await request('/crm/contacts', 'POST', {
+    name: 'Công ty Cổ phần Đa Vai Trò', type: 'customer',
+  }, 201)).contact;
+  assert.notEqual(sameNameDifferentEntity.id, multiContact.id);
+
+  // 3. enterprise_services accepts Tax Hub serviceCatalog code/name + taxHubServiceCode
+  const svc = (await request('/collections/enterprise_services', 'POST', {
+    record: {
+      code: 'SVC-HOSTING-PRO', name: 'Gói Hosting Pro', category: 'HOSTING_SERVER',
+      taxHubServiceCode: 'HOSTING_SERVER', priceMonthly: 500_000, activeContracts: 0, status: 'Đang cung cấp',
+    },
+  }, 201)).record;
+  assert.equal(svc.taxHubServiceCode, 'HOSTING_SERVER');
+
+  // 4. Assets accept canonical assetId + employeeId
+  const asset2 = (await request('/collections/asset_items', 'POST', {
+    record: { key: 'authz-asset-2', code: 'TS-AUTHZ-2', name: 'Màn hình 4K', category: 'Monitor', serialNo: 'SN-AUTHZ-2', status: 'Trong kho', location: 'Kho A', department: 'IT', assignedTo: '', originalPrice: 5_000_000, history: [] },
+  }, 201)).record;
+  const staffList = (await request('/users')).data;
+  const targetStaff = staffList.find((u) => u.employeeCode === 'AUTHZ-USER');
+  const alloc2 = (await request('/assets/allocations', 'POST', {
+    ticketCode: 'CP-CANON-1', type: 'Cấp phát', assetId: asset2.id, employeeId: targetStaff.id,
+    department: 'Phòng Công nghệ', position: 'Nhân viên', handoverPerson: 'Thủ kho',
+    allocatedDate: '2026-11-05', expectedReturnDate: 'Vô thời hạn',
+    purpose: 'Cấp phát chính thức cho nhân viên mới', condition: 'Mới',
+  }, 201)).record;
+  assert.equal(alloc2.assetId, asset2.id);
+  assert.equal(alloc2.assetKey, asset2.key);
+  assert.equal(alloc2.employeeId, targetStaff.id);
+
+  // 5. Cash transactions accept canonical contactId (on multi-role CRM contact as both customer & supplier), employeeId, staffEmployeeId
+  const curProf = (await request('/system/company-profile')).profile;
+  await request('/system/company-profile', 'PUT', {
+    ...curProf, companyName: 'Authz Test Co', taxCode: '0100109106', legalForm: 'llc_single',
+    companySize: 'small', industry: 'Cong nghe', accountingRegime: 'TT133', accountingEffectiveDate: '2026-01-01',
+    fiscalYearStartMonth: 1, fiscalYearStartDay: 1, vatMethod: 'deduction',
+  });
+  const bankAcc = (await request('/finance/bank-accounts', 'POST', {
+    bankName: 'ACB MultiRole', accountNumber: '9988776655', accountHolder: 'KIYOVN', balance: 10_000_000, status: 'Đang hoạt động',
+  }, 201)).account;
+  const txCust = (await request('/finance/cash-transactions', 'POST', {
+    type: 'Thu', source: 'bank', category: 'Thu tiền khách hàng', amount: 1_000_000, date: '2026-12-08',
+    recipientOrPayer: multiContact.name, account: bankAcc.bankName, sourceAccountId: bankAcc.key,
+    counterpartyType: 'customer', contactId: multiContact.id, staffEmployeeId: targetStaff.id,
+  }, 201)).transaction;
+  assert.equal(txCust.id, txCust.key);
+  assert.equal(txCust.contactId, multiContact.id);
+  assert.equal(txCust.counterpartyContactId, multiContact.id);
+  assert.equal(txCust.staffEmployeeId, targetStaff.id);
+  assert.equal(txCust.staffEmployeeCode, 'AUTHZ-USER');
+
+  const txSupp = (await request('/finance/cash-transactions', 'POST', {
+    type: 'Chi', source: 'bank', category: 'Chi trả nhà cung cấp', amount: 500_000, date: '2026-12-08',
+    recipientOrPayer: multiContact.name, account: bankAcc.bankName, sourceAccountId: bankAcc.key,
+    counterpartyType: 'supplier', contactId: multiContact.id,
+  }, 201)).transaction;
+  assert.equal(txSupp.contactId, multiContact.id);
+
+  const txEmp = (await request('/finance/cash-transactions', 'POST', {
+    type: 'Chi', source: 'bank', category: 'Tạm ứng nhân viên', amount: 200_000, date: '2026-12-08',
+    recipientOrPayer: 'ignored', account: bankAcc.bankName, sourceAccountId: bankAcc.key,
+    counterpartyType: 'employee', employeeId: targetStaff.id,
+  }, 201)).transaction;
+  assert.equal(txEmp.employeeId, targetStaff.id);
+  assert.equal(txEmp.employeeCode, 'AUTHZ-USER');
+});

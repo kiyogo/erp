@@ -191,7 +191,7 @@ export function serializeUserProfile(userRow, profileRow) {
     joinDate: profileRow?.join_date || '',
     avatarUrl: profileRow?.avatar_url || '',
     onboardingCompleted,
-    details: withoutBiometricImages(rawDetails),
+    details: withoutBiometricImages(decryptProfileDetails(rawDetails)),
   };
 }
 
@@ -237,10 +237,11 @@ export function serializeCollectionRecord(row, _actor) {
   if (!row) return null;
   const payload = parseJsonSafe(row.payload_json);
   if (typeof payload === 'object' && payload !== null) {
+    const { id: _ignoredPayloadId, key: _ignoredPayloadKey, ...rest } = payload;
     return {
-      ...payload,
-      key: payload.key || row.record_key,
-      id: payload.id || row.id,
+      ...rest,
+      id: row.id,
+      key: row.record_key,
     };
   }
   return {
