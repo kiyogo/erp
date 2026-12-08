@@ -1077,12 +1077,7 @@ export const EInvoiceModule: React.FC = () => {
       {isCreate && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
-            <div>
-              <h3 style={{ margin: 0, fontSize: 16 }}>Hóa đơn lập thủ công</h3>
-              <div style={{ fontSize: 12.5, color: '#64748B', marginTop: 2 }}>
-                Danh sách các hóa đơn do bạn tự lập trực tiếp trên ERP. Bấm nút bên phải để mở hộp thoại lập hóa đơn mới.
-              </div>
-            </div>
+            <h3 style={{ margin: 0, fontSize: 16 }}>Hóa đơn lập thủ công</h3>
             <Button
               type="primary"
               icon={<PlusOutlined />}

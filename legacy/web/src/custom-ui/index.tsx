@@ -3102,7 +3102,7 @@ export const Modal: ModalComponent = ({
   maskClosable = false,
   okText = 'OK',
   cancelText = 'Hủy',
-  width = 520,
+  width = 860,
   children,
   footer,
   closable = true,
@@ -3144,6 +3144,8 @@ export const Modal: ModalComponent = ({
     }
   };
 
+  const resolvedWidth = typeof width === 'number' && width >= 480 && width < 880 ? 880 : width;
+
   return createPortal(
     <div
       className="ant-modal-root"
@@ -3183,12 +3185,12 @@ export const Modal: ModalComponent = ({
           ref={overlayRef}
           className={`ant-modal ${animClass === 'enter' ? 'k-modal-enter' : 'k-modal-exit'} ${className}`}
           style={{
-            width,
-            maxWidth: 'calc(100vw - 24px)',
+            width: resolvedWidth,
+            maxWidth: 'calc(100vw - 32px)',
             margin: 'auto',
             background: '#fff',
-            borderRadius: 8,
-            boxShadow: 'var(--antd-shadow-base, 0 6px 16px 0 rgba(0, 0, 0, 0.08), 0 3px 6px -4px rgba(0, 0, 0, 0.12))',
+            borderRadius: 10,
+            boxShadow: '0 18px 44px rgba(0, 0, 0, 0.16), 0 4px 12px rgba(0, 0, 0, 0.08)',
             position: 'relative',
             display: 'flex',
             flexDirection: 'column',
@@ -3197,9 +3199,9 @@ export const Modal: ModalComponent = ({
             boxSizing: 'border-box',
             zIndex: 10002,
             overflow: 'visible',
-            padding: 14,
-            gap: 14,
-            border: 'none',
+            padding: '20px 22px',
+            gap: 16,
+            border: '1px solid rgba(0, 0, 0, 0.16)',
             ...style,
             top: undefined,
           }}

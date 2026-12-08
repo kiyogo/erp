@@ -1914,11 +1914,13 @@ textarea.ant-input {
    Dialog & Modal System: 100% Divider Line Removal & Uniform 16px Spacing
    ============================================================ */
 .ant-modal {
-  padding: 14px !important;
-  gap: 14px !important;
+  padding: 20px 22px !important;
+  gap: 16px !important;
   display: flex !important;
   flex-direction: column !important;
-  border: none !important;
+  border: 1px solid rgba(0, 0, 0, 0.16) !important;
+  border-radius: 10px !important;
+  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.16), 0 4px 12px rgba(0, 0, 0, 0.08) !important;
   box-sizing: border-box !important;
 }
 
@@ -1960,8 +1962,8 @@ textarea.ant-input {
 .ant-modal .ant-modal-body {
   min-height: 0;
   max-width: none !important;
-  margin-right: -14px !important;
-  padding-right: 14px !important;
+  margin-right: -12px !important;
+  padding-right: 12px !important;
 }
 
 .ant-modal .ant-modal-body > form,
@@ -1979,9 +1981,21 @@ textarea.ant-input {
   margin-top: 0 !important;
   padding: 0 !important;
   padding-top: 0 !important;
-  display: flex !important;
-  flex-direction: column !important;
-  gap: 14px !important;
+  display: grid !important;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)) !important;
+  gap: 12px 16px !important;
+  align-items: start;
+}
+
+.ant-modal form > :not(.ant-form-item),
+.ant-modal .ant-form > :not(.ant-form-item),
+.ant-modal form > .ant-form-item:has(textarea),
+.ant-modal .ant-form > .ant-form-item:has(textarea),
+.ant-modal form > .ant-form-item:has(.ant-upload),
+.ant-modal .ant-form > .ant-form-item:has(.ant-upload),
+.ant-modal form > .ant-form-item:has(table),
+.ant-modal .ant-form > .ant-form-item:has(table) {
+  grid-column: 1 / -1 !important;
 }
 
 .ant-modal form > *,
