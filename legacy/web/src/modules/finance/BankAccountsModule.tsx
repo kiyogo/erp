@@ -1309,9 +1309,18 @@ export const BankAccountsModule: React.FC = () => {
                 <div style={{ fontSize: 19, color: '#DC2626', marginTop: 4 }}>-{totalOut.toLocaleString('vi-VN')} ₫</div>
               </div>
               <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 14 }}>
-                <div style={{ fontSize: 12, color: '#64748B' }}>Số dư tài khoản hiện tại</div>
+                <div style={{ fontSize: 12, color: '#64748B' }}>
+                  {filteredRows.some((r) => r.balance !== null && r.balance !== undefined) ? 'Số dư tài khoản hiện tại' : 'Số dư ròng theo sao kê'}
+                </div>
                 <div style={{ fontSize: 19, color: '#009688', marginTop: 4 }}>
-                  {Number(targetStatementAccount?.currentBalance ?? targetStatementAccount?.balance ?? 0).toLocaleString('vi-VN')} ₫
+                  {(() => {
+                    const rowWithBalance = filteredRows.find((r) => r.balance !== null && r.balance !== undefined);
+                    if (rowWithBalance && rowWithBalance.balance !== null) {
+                      return `${Number(rowWithBalance.balance).toLocaleString('vi-VN')} ₫`;
+                    }
+                    const net = totalIn - totalOut;
+                    return `${net >= 0 ? '+' : ''}${net.toLocaleString('vi-VN')} ₫`;
+                  })()}
                 </div>
               </div>
               <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 14 }}>
