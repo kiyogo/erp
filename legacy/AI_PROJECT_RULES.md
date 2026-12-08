@@ -62,7 +62,12 @@ Không được:
 - Random data;
 - Placeholder data giả làm dữ liệu thật.
 
-*Nếu API hoặc database chưa có dữ liệu: hiển thị empty state đúng nghĩa. KHÔNG tự tạo dữ liệu giả.*
+*Nếu API hoặc database chưa có dữ liệu: hiển thị empty state đúng nghĩa. KHÔNG tự tạo dữ liệu giả, dữ liệu mẫu dự phòng, địa chỉ/email/CA tự chế, hay ID bằng `Date.now()` / `Math.random()`. Dữ liệu kiểm thử chỉ được đặt trong `tests/`.*
+
+### 4.1. BẢO MẬT PHIÊN, ĐỊNH DANH CHUẨN VÀ KIỂM SOÁT TỰ ĐỘNG
+- **Không lưu bí mật bảo mật hoặc PII chưa phân vùng trong `localStorage`**: Tuyệt đối không lưu khóa bí mật 2FA/TOTP, mã dự phòng (`backup_codes`), thông tin xác thực passkey, hay dữ liệu eKYC/lương/PII chưa gắn namespace người dùng vào `localStorage` hoặc `sessionStorage`. Mọi luồng xác thực 2FA/TOTP và Passkey/WebAuthn bắt buộc xác minh ở server (`legacy/api/index.mjs`, `legacy/api/webauthn.mjs`); `legacy/web/src/utils/twoFactorAuth.ts` chỉ còn vai trò dọn dẹp khóa cũ và trả về trạng thái tắt an toàn.
+- **Định danh chuẩn do máy chủ/CSDL sở hữu (Canonical ID Contract)**: Mọi quan hệ nghiệp vụ phải lưu bằng khóa định danh chuẩn (`id`, `employeeId`, `contactId`, `assetId`, `orgUnitId`) do backend/CSDL cấp (`serializers.mjs` khóa cứng `id: row.id`, `key: row.record_key`), không dùng `Date.now()`, `Math.random()`, chỉ số mảng, mã nhân viên hay tên hiển thị làm khóa ngoại.
+- **Kiểm soát tự động bằng AST Guardrails**: Các quy tắc không fake data, định danh chuẩn, cấm bulk overwrite (`collectionsApi.replace` / `saveGenericData`) ngoài danh sách ngoại lệ có hạn, cấm lưu bí mật trong `localStorage`, cấm silent `.catch(() => {})` trên luồng ghi, và phủ middleware xác thực trên mọi route API được kiểm tra tự động trong `legacy/web/tests/enterprise-guardrails.test.mjs` và `legacy/api/tests/enterprise-guardrails.test.mjs`.
 
 ---
 

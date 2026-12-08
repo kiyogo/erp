@@ -115,12 +115,14 @@ Nhằm đảm bảo giao diện luôn chuẩn xác 100% theo ảnh mẫu và h�
   - Kích thước modal phải vừa vặn, chuẩn xác theo tỷ lệ của ảnh mẫu (ví dụ: `width: 780px`, khoảng cách đỉnh màn hình `top: 50px`, giới hạn `maxWidth: '95vw'`).
   - Không để các thành phần ẩn hoặc lỗi CSS kéo dãn chiều cao modal bất thường, làm mất cân đối so với khung hình làm việc.
 
-- **Dữ liệu mẫu dự phòng cho bảng dữ liệu:**
-  - Khi triển khai bảng dữ liệu chọn đối tượng từ modal (như danh sách nhân viên hội nhập), luôn chuẩn bị dữ liệu mẫu dự phòng phản ánh đúng thực tế trong ảnh mẫu nếu cơ sở dữ liệu hiện tại đang rỗng hoặc chưa có nhân sự phù hợp, tránh để bảng hiển thị trạng thái "No Data" gây gián đoạn trải nghiệm người dùng.
+- **Tuyệt đối không dùng dữ liệu mẫu dự phòng trong production (Zero Fake Data Policy):**
+  - Thống nhất tuyệt đối với `legacy/AI_PROJECT_RULES.md`: không bao giờ tạo dữ liệu mẫu dự phòng, mảng giả, email/địa chỉ/chứng thư PKI tự chế hoặc ID phát sinh bằng `Date.now()` / `Math.random()` khi cơ sở dữ liệu rỗng (kể cả trong bảng dữ liệu hay modal chọn đối tượng).
+  - Khi bảng hoặc modal chưa có dữ liệu thật từ API/database, bắt buộc hiển thị trạng thái rỗng trung thực (empty state) kèm hướng dẫn hoặc nút tạo bản ghi thật (inline quick-create nếu phù hợp). Dữ liệu kiểm thử chỉ được đặt trong thư mục `tests/`.
+  - Quy tắc này cùng yêu cầu định danh chuẩn (`id` do server/DB cấp), cấm lưu bí mật 2FA/TOTP/backup codes/passkey vào `localStorage`, và cấm silent `.catch(() => {})` trên luồng ghi được kiểm soát tự động bằng bộ TypeScript AST guardrail (`legacy/web/tests/enterprise-guardrails.test.mjs` và `legacy/api/tests/enterprise-guardrails.test.mjs`).
 
 - **Bố cục xem trước phân ca trong Modal Phân ca chi tiết (Bắt buộc luôn ở bên phải):** Trong modal "Phân ca chi tiết", phần **Xem trước phân ca** (lưới lịch tháng và ca trực) bắt buộc **luôn luôn hiển thị ở cột bên phải** theo bố cục 2 cột (side-by-side: cột trái là Thông tin chung, Thời gian áp dụng và Đối tượng áp dụng; cột phải là Xem trước phân ca). Tuyệt đối **không được bố trí Xem trước phân ca ở phía dưới** các trường nhập liệu.
 
-- **Xóa 100% các thanh kẻ thẳng (border/divider) phân cách trong Dialog:** Tuyệt đối không tạo các đường kẻ thẳng phân cách (như orderLeft, orderRight, orderTop, orderBottom, divider) giữa các cột nội dung hoặc phía trên cụm nút bấm chân trang (footer) của dialog. Bố cục giữa các vùng phải được phân định hoàn toàn tự nhiên bằng khoảng cách đệm (gap, margin), giữ cho giao diện dialog phẳng, liền mạch và thanh thoát.
+- **Xóa 100% các thanh kẻ thẳng (border/divider) phân cách trong Dialog:** Tuyệt đối không tạo các đường kẻ thẳng phân cách (như `borderLeft`, `borderRight`, `borderTop`, `borderBottom`, `divider`) giữa các cột nội dung hoặc phía trên cụm nút bấm chân trang (footer) của dialog. Bố cục giữa các vùng phải được phân định hoàn toàn tự nhiên bằng khoảng cách đệm (gap, margin), giữ cho giao diện dialog phẳng, liền mạch và thanh thoát.
 - **Kích thước Dialog / Modal rộng rãi và thoáng đãng:** Đối với các modal/dialog có bố cục 2 cột (như modal "Phân ca chi tiết"), kích thước phải đủ lớn (chuẩn width: 1180px - 1200px, maxWidth: '96vw') để các cột thiết lập và lưới lịch xem trước hiển thị to, rõ ràng, không bị co ép chữ hay chật chội.
 
 ## 6. QUY CHUẨN GIAO DIỆN WEB (MENU, THANH CUỘN, FORM VÀ BẢNG)

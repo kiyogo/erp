@@ -59,7 +59,7 @@ Tài liệu này lưu giữ toàn bộ quy chuẩn giao diện người dùng (U
 
 - **Bố cục xem trước phân ca trong Modal Phân ca chi tiết (Bắt buộc luôn ở bên phải):** Trong modal "Phân ca chi tiết", phần **Xem trước phân ca** (lưới lịch tháng và ca trực) bắt buộc **luôn luôn hiển thị ở cột bên phải** theo bố cục 2 cột (side-by-side: cột trái là Thông tin chung, Thời gian áp dụng và Đối tượng áp dụng; cột phải là Xem trước phân ca). Tuyệt đối **không được bố trí Xem trước phân ca ở phía dưới** các trường nhập liệu.
 
-- **Xóa 100% các thanh kẻ thẳng (border/divider) phân cách trong Dialog:** Tuyệt đối không tạo các đường kẻ thẳng phân cách (như orderLeft, orderRight, orderTop, orderBottom, divider) giữa các cột nội dung hoặc phía trên cụm nút bấm chân trang (footer) của dialog. Bố cục giữa các vùng phải được phân định hoàn toàn tự nhiên bằng khoảng cách đệm (gap, margin), giữ cho giao diện dialog phẳng, liền mạch và thanh thoát.
+- **Xóa 100% các thanh kẻ thẳng (border/divider) phân cách trong Dialog:** Tuyệt đối không tạo các đường kẻ thẳng phân cách (như `borderLeft`, `borderRight`, `borderTop`, `borderBottom`, `divider`) giữa các cột nội dung hoặc phía trên cụm nút bấm chân trang (footer) của dialog. Bố cục giữa các vùng phải được phân định hoàn toàn tự nhiên bằng khoảng cách đệm (gap, margin), giữ cho giao diện dialog phẳng, liền mạch và thanh thoát.
 - **Kích thước Dialog / Modal rộng rãi và thoáng đãng:** Đối với các modal/dialog có bố cục 2 cột (như modal "Phân ca chi tiết"), kích thước phải đủ lớn (chuẩn width: 1180px - 1200px, maxWidth: '96vw') để các cột thiết lập và lưới lịch xem trước hiển thị to, rõ ràng, không bị co ép chữ hay chật chội.
 
 ## 5. MENU THẢ XUỐNG VÀ DANH SÁCH CHỌN (DROPDOWN & SELECT)
@@ -88,7 +88,7 @@ Tài liệu này lưu giữ toàn bộ quy chuẩn giao diện người dùng (U
 - **Lưới hiển thị đồng nhất:** Dùng component bảng hiện có (`KTable` hoặc `Table`), giữ đầu cột, hàng dữ liệu, điều khiển phân trang và tổng số theo cùng một lưới.
 - **Kiểm soát chiều cao hàng:** Control trong ô (nút bấm, tags, select) không làm tăng chiều cao hàng bất ngờ. Menu của Select trong bảng hiển thị trên các hàng/phân trang cần thiết và không bị cắt.
 - **Cuộn ngang cục bộ:** Khi bảng rộng, cuộn ngang thuộc vùng bảng; không làm rộng toàn trang. Nút thao tác và phân trang vẫn hiện đúng vị trí của component.
-- **Trạng thái dữ liệu trung thực:** Trạng thái rỗng, đang tải và lỗi phải phản ánh đúng thực tế dữ liệu; với modal chọn đối tượng, tuân thủ quy tắc dữ liệu dự phòng phản ánh đúng mẫu khi DB rỗng.
+- **Trạng thái dữ liệu trung thực:** Trạng thái rỗng, đang tải và lỗi phải phản ánh đúng thực tế dữ liệu từ API/database; tuyệt đối không sinh dữ liệu mẫu dự phòng trong production (kể cả trong modal chọn đối tượng), luôn hiển thị empty state trung thực kèm hướng dẫn hoặc nút tạo mới khi DB rỗng (thống nhất với `AGENTS.md` và `legacy/AI_PROJECT_RULES.md`).
 
 ---
 

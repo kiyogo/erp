@@ -1,202 +1,350 @@
 # ĐẶC TẢ API GIAO TIẾP (API_CONTRACT.MD)
 
-Tài liệu này đặc tả toàn bộ các RESTful API endpoints, phương thức, cấu trúc tham số (Request) và dữ liệu trả về (Response) giữa Frontend và Backend của **KIYOVN Enterprise**.
+> Tài liệu được đồng bộ trực tiếp bằng AST từ `legacy/api/index.mjs` và `legacy/api/taxHub.mjs`.
+> Verified at commit `a79e99d` on `2026-12-08` | Base Prefix: `/api/v1` | Tổng số endpoint đăng ký: **279** (`index.mjs`: **236**, `taxHub.mjs`: **43**, Public/Token-Gated: **15**).
 
----
+## Quy ước Chung, Xác thực và Mã lỗi Chuẩn
 
-## I. XÁC THỰC & TÀI KHOẢN (AUTH & USERS)
+- **Xác thực phiên (Session Auth)**: Cookie phiên HTTP-only hoặc `Authorization: Bearer <token>` được kiểm tra bởi `requireUser`, `requireAdmin`, `requireCollectionActor`, `requireDocumentAccess`, `requireFileAccess`.
+- **Tax Hub Open API v1**: Sử dụng khóa ứng dụng `Authorization: Bearer kyk_<key>` (hoặc `X-API-Key`) xác thực bởi `authenticateOpenApi(request, scope)` với cơ chế giới hạn scope và xoay khóa.
+- **Webhooks cổng thanh toán**: `POST /api/v1/integrations/sepay/webhook` xác thực qua `verifySePayWebhook`; `POST /api/v1/integrations/pay2s/webhook` xác thực qua `verifyPay2SWebhook`. Chống trùng lặp giao dịch ngân hàng đa nhà cung cấp (SePay + Pay2S).
+- **Định danh chuẩn & Chống giả mạo ID**:
+  - `POST /api/v1/collections/:scope`: tự động thay thế mọi khóa tạm `temp_*` bằng khóa do máy chủ cấp và tước bỏ `id` khỏi `payload_json`.
+  - `PATCH /api/v1/collections/:scope/:key`: trả về `422` nếu payload cố tình gửi `id` hoặc `key` giả mạo.
+- **Phụ thuộc Dữ liệu Chủ (Master-Data Dependencies)**:
+  - **CRM Đa vai trò (`crm_contacts`)**: hỗ trợ đồng thời `roles: ["customer", "supplier", "partner"]` (tương thích ngược `contact_type`). Kiểm tra trùng lặp bắt buộc theo `taxCode` hoặc `identityNumber`/`citizenId` qua `GET /api/v1/crm/contacts/check-duplicate` (trả về `{ duplicate, matches: [{ id, key, code, name, type, roles, taxCode, matchedBy: "taxCode" | "identityNumber" }] }`), tuyệt đối không tự gộp theo tên; trùng cứng trả `409 CRM_CONTACT_DUPLICATE`.
+  - **Nhân sự & Hợp đồng**: `contracts`, `finance_cash_transactions`, tài sản, công việc, chấm công và bảng lương liên kết bằng `employeeId` chuẩn; ký hợp đồng yêu cầu đủ 2 bên mới kích hoạt hiệu lực, và khóa bất biến các trường cốt lõi khi đã ký (`409`).
+  - **Khóa kỳ Sổ cái (`general_ledger_close`)**: Mọi thao tác ghi sổ cái hoặc đồng bộ từ Tax Hub (`syncTaxHubToGeneralLedger`) vào kỳ đã khóa đều bị từ chối với mã `409 CLOSED_ACCOUNTING_PERIOD`.
+  - **Đối soát ngân hàng & Thanh toán trung gian TK 1388**: Giao dịch mơ hồ không tự đoán mà chuyển `needs_manual_review` và khớp thủ công qua `POST /api/v1/tax-hub/bank-transactions/:id/match`; tất toán một phần/nhiều sự kiện qua `POST /api/v1/tax-hub/intermediary/settle`.
+- **Bảo mật & Chống IDOR**:
+  - Tài khoản `USER` thường bị chặn `403` trên toàn bộ route `requireAdmin` (kể cả `POST /finance/payments` với `sourceModule: "finance_tax"` kiểm tra `403` trước `requireAccountingProfile`), bảng lương/sổ cái/e-invoice, và các scope thuộc `ADMIN_ONLY_COLLECTION_SCOPES`.
+  - Chính sách mật khẩu tối thiểu 8 ký tự (`422`), tự đổi mật khẩu bắt buộc cung cấp `currentPassword` (`422`/`401`).
 
-### 1. `POST /api/v1/auth/login`
-- **Mục đích**: Đăng nhập hệ thống.
-- **Request Body**: `{ "email": "admin@kiyovn.com", "password": "..." }`
-- **Response (200)**: `{ "token": "JWT_TOKEN", "user": { "id", "email", "name", "employeeCode", "role" } }`
-- **Bảo mật**: Rate limit 8 lần thất bại / 15 phút.
+## I. Hệ thống, Quản trị, Thông báo và Nhật ký (System, Admin & Audit) (38 endpoints)
 
-### 2. `GET /api/v1/auth/profile`
-- **Headers**: `Authorization: Bearer <TOKEN>`
-- **Response (200)**: `{ "user": { ... }, "profile": { ... } }`
+| Method | Path (sau `/api/v1`) | Auth Middleware / Guard | Nguồn |
+|---|---|---|---|
+| `GET` | `/health` | Public / Token-Gated | `index.mjs:9286` |
+| `PUT` | `/system/google-config` | requireAdmin | `index.mjs:9587` |
+| `POST` | `/admin/usage/activity` | requireUser | `index.mjs:10068` |
+| `GET` | `/admin/usage` | requireAdmin | `index.mjs:10088` |
+| `GET` | `/admin/roles/overview` | requireAdmin | `index.mjs:10146` |
+| `GET` | `/admin/sessions` | requireAdmin | `index.mjs:10164` |
+| `POST` | `/admin/sessions/:param/revoke` | requireAdmin | `index.mjs:10205` |
+| `GET` | `/admin/backups` | requireAdmin | `index.mjs:10511` |
+| `POST` | `/admin/backups` | requireAdmin | `index.mjs:10511` |
+| `POST` | `/admin/reminders/run` | requireAdmin | `index.mjs:10521` |
+| `GET` | `/admin/integrity` | requireAdmin | `index.mjs:10526` |
+| `POST` | `/admin/backups/:param/(verify|download|restore)` | requireAdmin | `index.mjs:10532` |
+| `GET` | `/admin/backups/:param/(verify|download|restore)` | requireAdmin | `index.mjs:10532` |
+| `GET` | `/dashboard/stats` | requireAdmin | `index.mjs:12134` |
+| `GET` | `/admin/system/broadcasts` | requireAdmin | `index.mjs:12249` |
+| `POST` | `/admin/system/broadcasts` | requireAdmin | `index.mjs:12256` |
+| `POST` | `/admin/system/broadcasts/:param(/(resend))?` | requireAdmin | `index.mjs:12292` |
+| `PATCH` | `/admin/system/broadcasts/:param(/(resend))?` | requireAdmin | `index.mjs:12292` |
+| `DELETE` | `/admin/system/broadcasts/:param(/(resend))?` | requireAdmin | `index.mjs:12292` |
+| `GET` | `/notifications` | requireUser | `index.mjs:12337` |
+| `POST` | `/notifications` | requireUser | `index.mjs:12344` |
+| `PATCH` | `/notifications/:param/read` | requireUser | `index.mjs:12365` |
+| `POST` | `/notifications/mark-all-read` | requireUser | `index.mjs:12377` |
+| `DELETE` | `/notifications/:param` | requireUser | `index.mjs:12388` |
+| `DELETE` | `/notifications` | requireUser | `index.mjs:12396` |
+| `GET` | `/admin/trash` | requireAdmin | `index.mjs:12403` |
+| `POST` | `/admin/trash/:param/restore` | requireAdmin, requireFileAccess (via normalizeCollectionRecord) | `index.mjs:12440` |
+| `DELETE` | `/admin/trash/:param` | requireAdmin | `index.mjs:12475` |
+| `GET` | `/admin/audit-logs` | requireAdmin | `index.mjs:12490` |
+| `GET` | `/system/company-identity` | requireUser | `index.mjs:16120` |
+| `GET` | `/system/company-profile` | requireAdmin | `index.mjs:16127` |
+| `PUT` | `/system/company-profile` | requireAdmin | `index.mjs:16127` |
+| `GET` | `/system/email-config` | requireAdmin | `index.mjs:16217` |
+| `PUT` | `/system/email-config` | requireAdmin | `index.mjs:16223` |
+| `POST` | `/system/email-config/test` | requireAdmin | `index.mjs:16230` |
+| `POST` | `/system/send-email` | requireAdmin | `index.mjs:16254` |
+| `GET` | `/system/notification-templates/account-activation` | requireAdmin | `index.mjs:16310` |
+| `PUT` | `/system/notification-templates/account-activation` | requireAdmin | `index.mjs:16316` |
 
-### 3. `GET /api/v1/users` & `POST /api/v1/users` & `PATCH /api/v1/users/:id` & `DELETE /api/v1/users/:id`
-- **Quyền yêu cầu**: Admin (`requireAdmin`).
-- **Mục đích**: Quản lý danh sách tài khoản người dùng và phân quyền vai trò.
+## II. Xác thực, Bảo mật 2FA/Passkey, Phân quyền và eKYC (Auth & Security) (41 endpoints)
 
-### 4. `POST /api/v1/employees/:id/activation`
-- **Mục đích**: Gửi / Gửi lại email chứa liên kết kích hoạt tài khoản kèm token bảo mật.
+| Method | Path (sau `/api/v1`) | Auth Middleware / Guard | Nguồn |
+|---|---|---|---|
+| `POST` | `/auth/login` | Public / Token-Gated | `index.mjs:9433` |
+| `GET` | `/auth/google/config` | Public / Token-Gated | `index.mjs:9582` |
+| `POST` | `/auth/google` | Public / Token-Gated | `index.mjs:9611` |
+| `POST` | `/auth/2fa/login` | Public / Token-Gated | `index.mjs:9665` |
+| `GET` | `/auth/account-overview` | requireUser | `index.mjs:9734` |
+| `GET` | `/auth/activity` | requireUser | `index.mjs:9759` |
+| `GET` | `/auth/2fa` | requireUser | `index.mjs:9770` |
+| `POST` | `/auth/security-pin/verify` | requireUser | `index.mjs:9777` |
+| `GET` | `/auth/passkeys` | requireUser | `index.mjs:9786` |
+| `POST` | `/auth/passkeys/registration/options` | requireUser | `index.mjs:9792` |
+| `POST` | `/auth/passkeys/registration/verify` | requireUser | `index.mjs:9813` |
+| `DELETE` | `/auth/passkeys/:param` | requireUser | `index.mjs:9847` |
+| `POST` | `/auth/passkeys/assertion/options` | requireUser | `index.mjs:9864` |
+| `POST` | `/auth/passkeys/assertion/verify` | requireUser | `index.mjs:9880` |
+| `PUT` | `/auth/passkeys/policy` | requireUser | `index.mjs:9897` |
+| `POST` | `/auth/passkeys/login/options` | Public / Token-Gated | `index.mjs:9910` |
+| `POST` | `/auth/passkeys/login/verify` | Public / Token-Gated | `index.mjs:9918` |
+| `GET` | `/auth/security-pin` | requireUser | `index.mjs:9947` |
+| `POST` | `/auth/security-pin` | requireUser | `index.mjs:9954` |
+| `POST` | `/auth/2fa/enrollment` | requireUser | `index.mjs:9994` |
+| `POST` | `/auth/2fa/enrollment/verify` | requireUser | `index.mjs:10007` |
+| `POST` | `/auth/2fa/disable` | requireUser | `index.mjs:10029` |
+| `POST` | `/auth/2fa/recovery-codes` | requireUser | `index.mjs:10041` |
+| `GET` | `/auth/profile` | requireUser | `index.mjs:10054` |
+| `POST` | `/auth/logout` | requireUser | `index.mjs:10061` |
+| `GET` | `/auth/sessions` | requireUser | `index.mjs:10179` |
+| `POST` | `/auth/sessions/:param/revoke` | requireUser | `index.mjs:10190` |
+| `POST` | `/auth/activation/authorize` | Public / Token-Gated | `index.mjs:10221` |
+| `POST` | `/auth/activation/set-password` | requireActivationSession | `index.mjs:10235` |
+| `POST` | `/auth/change-password` | requireUser | `index.mjs:10268` |
+| `GET` | `/ekyc/lan-info` | requireUser | `index.mjs:10312` |
+| `POST` | `/ekyc/session` | requireUser | `index.mjs:10331` |
+| `POST` | `/ekyc/session/:token/verify` | Public / Token-Gated | `index.mjs:10359` |
+| `POST` | `/ekyc/session/:token/connect` | Public / Token-Gated | `index.mjs:10417` |
+| `POST` | `/ekyc/withdraw` | requireUser | `index.mjs:10427` |
+| `GET` | `/ekyc/session/:token/status` | requireUser | `index.mjs:10447` |
+| `GET` | `/users` | requireAdmin | `index.mjs:16905` |
+| `POST` | `/users` | requireAdmin | `index.mjs:16918` |
+| `GET` | `/users/:param` | requireUser, requireAdmin | `index.mjs:16926` |
+| `PATCH` | `/users/:param` | requireUser, requireAdmin | `index.mjs:16926` |
+| `DELETE` | `/users/:param` | requireUser, requireAdmin | `index.mjs:16926` |
 
----
+## III. Nhân sự, Chấm công, Tiền lương, Hợp đồng và Tuyển dụng (HR & Payroll) (32 endpoints)
 
-## II. HỒ SƠ NHÂN SỰ & ONBOARDING
+| Method | Path (sau `/api/v1`) | Auth Middleware / Guard | Nguồn |
+|---|---|---|---|
+| `GET` | `/public/recruitment/jobs` | Public / Token-Gated | `index.mjs:9318` |
+| `GET` | `/public/recruitment/jobs/:param` | Public / Token-Gated | `index.mjs:9329` |
+| `POST` | `/public/recruitment/jobs/:param/applications` | requireFileAccess (via normalizeCollectionRecord) | `index.mjs:9339` |
+| `POST` | `/attendance/check-in` | requireUser | `index.mjs:10479` |
+| `GET` | `/contracts` | requireUser | `index.mjs:15647` |
+| `GET` | `/attendance/leave-entitlement` | requireAdmin | `index.mjs:15661` |
+| `POST` | `/attendance/leave-carryover` | requireAdmin | `index.mjs:15671` |
+| `GET` | `/employees/me/leave-balance` | requireUser | `index.mjs:15697` |
+| `POST` | `/contracts/termination-settlement` | requireAdmin | `index.mjs:15720` |
+| `POST` | `/contracts` | requireAdmin | `index.mjs:15727` |
+| `GET` | `/contracts/:param` | requireUser, requireAdmin | `index.mjs:15842` |
+| `PUT` | `/contracts/:param` | requireUser, requireAdmin | `index.mjs:15842` |
+| `PATCH` | `/contracts/:param` | requireUser, requireAdmin | `index.mjs:15842` |
+| `DELETE` | `/contracts/:param` | requireUser, requireAdmin | `index.mjs:15842` |
+| `POST` | `/contracts/:param/sign` | requireUser | `index.mjs:16007` |
+| `GET` | `/employees` | requireUser | `index.mjs:16323` |
+| `POST` | `/employees` | requireAdmin | `index.mjs:16335` |
+| `GET` | `/hr/foreign-workers/report` | requireAdmin | `index.mjs:16557` |
+| `GET` | `/attendance/timesheet-suggestion` | requireAdmin | `index.mjs:16601` |
+| `GET` | `/attendance/holidays` | requireUser | `index.mjs:16617` |
+| `GET` | `/employees/me/payslips` | requireUser | `index.mjs:16729` |
+| `GET` | `/employees/me/assets` | requireUser | `index.mjs:16736` |
+| `POST` | `/employees/me/payslips/:param/confirm` | requireUser | `index.mjs:16743` |
+| `GET` | `/employees/:param/storage-quota` | requireUser, requireAdmin | `index.mjs:16764` |
+| `PUT` | `/employees/:param/storage-quota` | requireUser, requireAdmin | `index.mjs:16764` |
+| `GET` | `/employees/me` | requireUser | `index.mjs:16783` |
+| `PATCH` | `/employees/me` | requireUser | `index.mjs:16790` |
+| `GET` | `/employees/:param` | requireUser, requireAdmin | `index.mjs:16799` |
+| `PATCH` | `/employees/:param` | requireUser, requireAdmin | `index.mjs:16799` |
+| `DELETE` | `/employees/:param` | requireUser, requireAdmin | `index.mjs:16799` |
+| `POST` | `/employees/:param/activation` | requireAdmin | `index.mjs:16840` |
+| `POST` | `/employees/:param/password` | requireUser | `index.mjs:16866` |
 
-### 5. `GET /api/v1/employees`
-- **Response (200)**: `{ "data": EnterpriseEmployee[] }`
+## IV. Tax Hub Open API v1, Hóa đơn Điện tử và Cổng Ngân hàng (SePay / Pay2S) (43 endpoints)
 
-### 6. `GET /api/v1/employees/me` & `PATCH /api/v1/employees/me`
-- **Mục đích**: Nhân viên tự xem và cập nhật hồ sơ cá nhân của mình sau khi hoàn tất Onboarding.
+| Method | Path (sau `/api/v1`) | Auth Middleware / Guard | Nguồn |
+|---|---|---|---|
+| `GET` | `/tax-hub/openapi.json` | Public / Token-Gated | `taxHub.mjs:2613` |
+| `POST` | `/integrations/sepay/webhook` | verifySePayWebhook | `taxHub.mjs:2621` |
+| `POST` | `/integrations/pay2s/webhook` | verifyPay2SWebhook | `taxHub.mjs:2643` |
+| `GET` | `/tax-hub/rules` | authenticateOpenApi | `taxHub.mjs:2665` |
+| `POST` | `/tax-hub/quote` | authenticateOpenApi | `taxHub.mjs:2694` |
+| `POST` | `/tax-hub/events` | authenticateOpenApi | `taxHub.mjs:2703` |
+| `POST` | `/tax-hub/events/batch` | authenticateOpenApi | `taxHub.mjs:2719` |
+| `GET` | `/tax-hub/events` | authenticateOpenApi | `taxHub.mjs:2745` |
+| `POST` | `/tax-hub/invoices/request` | authenticateOpenApi | `taxHub.mjs:2797` |
+| `GET` | `/tax-hub/invoices/:param(/(pdf|xml))?` | authenticateOpenApi | `taxHub.mjs:2820` |
+| `GET` | `/tax-hub/reports/summary` | authenticateOpenApi | `taxHub.mjs:2853` |
+| `GET` | `/tax-hub/reports/vat` | authenticateOpenApi | `taxHub.mjs:2864` |
+| `GET` | `/tax-hub/intermediary/receivables` | authenticateOpenApi | `taxHub.mjs:2893` |
+| `GET` | `/tax-hub/reports/marketplace-withholding` | authenticateOpenApi | `taxHub.mjs:2900` |
+| `GET` | `/tax-hub/reconciliation` | authenticateOpenApi | `taxHub.mjs:2950` |
+| `GET` | `/tax-hub/policy` | requireAdmin | `taxHub.mjs:2986` |
+| `PUT` | `/tax-hub/policy` | requireAdmin | `taxHub.mjs:2996` |
+| `POST` | `/tax-hub/policy/reset` | requireAdmin | `taxHub.mjs:3004` |
+| `POST` | `/tax-hub/policy/versions/(\d+)/restore` | requireAdmin | `taxHub.mjs:3012` |
+| `GET` | `/tax-hub/apps` | requireAdmin | `taxHub.mjs:3026` |
+| `POST` | `/tax-hub/apps` | requireAdmin | `taxHub.mjs:3032` |
+| `POST` | `/tax-hub/apps/:param/rotate-key` | requireAdmin | `taxHub.mjs:3068` |
+| `PATCH` | `/tax-hub/apps/:param` | requireAdmin | `taxHub.mjs:3083` |
+| `DELETE` | `/tax-hub/apps/:param` | requireAdmin | `taxHub.mjs:3083` |
+| `GET` | `/integrations/sepay/config` | requireAdmin | `taxHub.mjs:3113` |
+| `PUT` | `/integrations/sepay/config` | requireAdmin | `taxHub.mjs:3119` |
+| `POST` | `/integrations/sepay/sync-bank` | requireAdmin | `taxHub.mjs:3127` |
+| `POST` | `/integrations/sepay/test-einvoice` | requireAdmin | `taxHub.mjs:3144` |
+| `GET` | `/integrations/pay2s/config` | requireAdmin | `taxHub.mjs:3167` |
+| `PUT` | `/integrations/pay2s/config` | requireAdmin | `taxHub.mjs:3173` |
+| `POST` | `/integrations/pay2s/sync-bank` | requireAdmin | `taxHub.mjs:3181` |
+| `GET` | `/tax-hub/bank-transactions` | requireAdmin | `taxHub.mjs:3199` |
+| `POST` | `/tax-hub/reconcile` | requireAdmin | `taxHub.mjs:3214` |
+| `POST` | `/tax-hub/bank-transactions/:param/match` | requireAdmin | `taxHub.mjs:3222` |
+| `POST` | `/tax-hub/intermediary/settle` | requireAdmin | `taxHub.mjs:3315` |
+| `PATCH` | `/tax-hub/events/:param/nature` | requireAdmin | `taxHub.mjs:3334` |
+| `POST` | `/tax-hub/intermediary/import-csv` | requireAdmin | `taxHub.mjs:3435` |
+| `POST` | `/tax-hub/intermediary/record-fee-invoice` | requireAdmin | `taxHub.mjs:3452` |
+| `POST` | `/tax-hub/ledger/sync` | requireAdmin | `taxHub.mjs:3518` |
+| `POST` | `/tax-hub/migration/reclassify-legacy` | requireAdmin | `taxHub.mjs:3533` |
+| `GET` | `/tax-hub/einvoices/unified` | requireAdmin | `taxHub.mjs:3552` |
+| `POST` | `/tax-hub/einvoices/:param/(issue|sync|adjust|replace)` | requireAdmin | `taxHub.mjs:3930` |
+| `GET` | `/tax-hub/htkk-export` | requireAdmin | `taxHub.mjs:4042` |
 
----
+## V. Tài chính, Kế toán, Sổ cái, Sổ quỹ và Thuế (Finance & Accounting) (56 endpoints)
 
-## III. QUẢN LÝ TỆP TIN (FILE STORAGE)
+| Method | Path (sau `/api/v1`) | Auth Middleware / Guard | Nguồn |
+|---|---|---|---|
+| `POST` | `/finance/chart-of-accounts/templates/import` | requireAdmin | `index.mjs:10567` |
+| `POST` | `/finance/chart-of-accounts(/:param)?` | requireAdmin | `index.mjs:10576` |
+| `PATCH` | `/finance/chart-of-accounts(/:param)?` | requireAdmin | `index.mjs:10576` |
+| `DELETE` | `/finance/chart-of-accounts(/:param)?` | requireAdmin | `index.mjs:10576` |
+| `GET` | `/finance/tax/estimate` | requireAdmin | `index.mjs:10648` |
+| `GET` | `/finance/accounting-transitions/tt132-to-tt58` | requireAdmin | `index.mjs:10703` |
+| `POST` | `/finance/(documents|asset-disposals|inventory-transactions|inventory-provisions)/:param/ledger-entry` | requireAdmin | `index.mjs:10723` |
+| `GET` | `/finance/costing/runs` | requireAdmin | `index.mjs:10784` |
+| `POST` | `/finance/costing/runs` | requireAdmin | `index.mjs:10790` |
+| `GET` | `/finance/inventory/provisions` | requireAdmin | `index.mjs:10819` |
+| `POST` | `/finance/inventory/provisions` | requireAdmin | `index.mjs:10825` |
+| `GET` | `/finance/inventory/ledger-reconciliation` | requireAdmin | `index.mjs:10874` |
+| `GET` | `/finance/ledger-postings` | requireAdmin | `index.mjs:10886` |
+| `POST` | `/finance/general-ledger/entries` | requireAdmin | `index.mjs:10893` |
+| `POST` | `/finance/general-ledger/close` | requireAdmin | `index.mjs:10952` |
+| `GET` | `/finance/payment-accounts` | requireAdmin | `index.mjs:12559` |
+| `GET` | `/finance/payments` | requireUser | `index.mjs:12566` |
+| `POST` | `/finance/payments` | requireUser | `index.mjs:12588` |
+| `POST` | `/finance/payments/:param/(approve|reject|execute)` | requireAdmin | `index.mjs:12660` |
+| `GET` | `/finance/cash-categories` | requireAdmin | `index.mjs:12830` |
+| `POST` | `/finance/cash-categories` | requireAdmin | `index.mjs:12843` |
+| `POST` | `/finance/loans/:param/schedule-adjustments` | requireAdmin | `index.mjs:12868` |
+| `POST` | `/finance/loans/:param/events` | requireAdmin | `index.mjs:12967` |
+| `GET` | `/finance/overview` | requireAdmin | `index.mjs:13143` |
+| `GET` | `/finance/cash-transactions` | requireAdmin | `index.mjs:13272` |
+| `POST` | `/finance/cash-transactions` | requireAdmin, requireFileAccess (via resolveCashAttachments) | `index.mjs:13350` |
+| `POST` | `/finance/documents/:param/salesperson` | requireAdmin | `index.mjs:13384` |
+| `POST` | `/finance/documents/:param/payments` | requireAdmin | `index.mjs:13412` |
+| `POST` | `/finance/advances/:param/(disburse|settle)` | requireAdmin | `index.mjs:13459` |
+| `POST` | `/finance/bank-statements/:param/lines/:param/post` | requireAdmin | `index.mjs:13531` |
+| `POST` | `/finance/cash-transactions/:param/approve` | requireAdmin | `index.mjs:13582` |
+| `GET` | `/finance/cash-count-book-balance` | requireCollectionActor | `index.mjs:13603` |
+| `POST` | `/finance/cash-counts/:param/approve` | requireCollectionActor | `index.mjs:13623` |
+| `PATCH` | `/finance/cash-transactions/:param` | requireAdmin, requireFileAccess (via resolveCashAttachments) | `index.mjs:13664` |
+| `GET` | `/finance/internal-transfers` | requireAdmin | `index.mjs:13717` |
+| `POST` | `/finance/internal-transfers` | requireAdmin | `index.mjs:13724` |
+| `POST` | `/finance/internal-transfers/:param/cancel` | requireAdmin | `index.mjs:13791` |
+| `POST` | `/finance/inventory/transactions/:param/shipment-status` | requireAdmin | `index.mjs:13821` |
+| `POST` | `/finance/inventory/transactions/:param/returns` | requireAdmin | `index.mjs:13847` |
+| `POST` | `/finance/inventory/transactions` | requireAdmin | `index.mjs:13856` |
+| `GET` | `/finance/payroll/posted-periods` | requireAdmin | `index.mjs:14311` |
+| `POST` | `/finance/payroll/:param/disburse` | requireAdmin | `index.mjs:14319` |
+| `POST` | `/finance/sales/promotion-preview` | requireAdmin | `index.mjs:14545` |
+| `GET` | `/finance/document-references` | requireAdmin | `index.mjs:14557` |
+| `GET` | `/finance/documents` | requireAdmin | `index.mjs:14615` |
+| `POST` | `/finance/documents` | requireAdmin | `index.mjs:14678` |
+| `POST` | `/finance/sales/:param/customer` | requireAdmin | `index.mjs:14823` |
+| `POST` | `/finance/payroll/calculate` | requireAdmin | `index.mjs:14849` |
+| `GET` | `/finance/bank-accounts` | requireAdmin | `index.mjs:15022` |
+| `POST` | `/finance/bank-accounts` | requireAdmin | `index.mjs:15030` |
+| `GET` | `/finance/casual-income` | requireAdmin | `index.mjs:16345` |
+| `GET` | `/finance/contractor-taxes` | requireAdmin | `index.mjs:16401` |
+| `GET` | `/finance/pit-vouchers` | requireUser | `index.mjs:16463` |
+| `GET` | `/finance/pit-declaration` | requireAdmin | `index.mjs:16575` |
+| `GET` | `/finance/pit-finalization` | requireUser | `index.mjs:16651` |
+| `POST` | `/finance/pit-finalization` | requireUser | `index.mjs:16651` |
 
-### 7. `GET /api/v1/files`
-- **Query Params**: `parentId` (tùy chọn), `scope` (tất cả / của tôi / thùng rác), `q` (tìm kiếm).
-- **Response (200)**: `{ "nodes": FileNode[], "breadcrumbs": Breadcrumb[] }`
+## VI. Quản trị Khách hàng và Đối tác Đa vai trò (CRM) (9 endpoints)
 
-### 8. `POST /api/v1/files/upload`
-- **Content-Type**: `multipart/form-data` hoặc binary stream.
-- **Header Params**: `X-Parent-Id`, `X-Origin-Module`.
+| Method | Path (sau `/api/v1`) | Auth Middleware / Guard | Nguồn |
+|---|---|---|---|
+| `GET` | `/crm/commissions` | requireAdmin | `index.mjs:14650` |
+| `POST` | `/crm/commissions/close` | requireAdmin | `index.mjs:14659` |
+| `GET` | `/crm/loyalty` | requireAdmin | `index.mjs:15055` |
+| `POST` | `/crm/loyalty/entries` | requireAdmin | `index.mjs:15070` |
+| `POST` | `/crm/loyalty/entries/:param/(fulfill|cancel)` | requireAdmin | `index.mjs:15140` |
+| `GET` | `/crm/contacts/check-duplicate` | requireAdmin | `index.mjs:15190` |
+| `GET` | `/crm/contacts` | requireAdmin | `index.mjs:15212` |
+| `PATCH` | `/crm/contacts/:param` | requireAdmin | `index.mjs:15223` |
+| `POST` | `/crm/contacts` | requireAdmin | `index.mjs:15271` |
 
-### 9. `DELETE /api/v1/files/:id` & `POST /api/v1/files/:id/restore`
-- **Mục đích**: Xóa mềm tệp vào Thùng rác hoặc khôi phục tệp.
+## VII. Tài sản, Kho vận và Danh mục Dịch vụ (Assets & Operations) (6 endpoints)
 
----
+| Method | Path (sau `/api/v1`) | Auth Middleware / Guard | Nguồn |
+|---|---|---|---|
+| `POST` | `/assets/depreciation-runs` | requireAdmin (via runAssetDepreciationBatch) | `index.mjs:9428` |
+| `POST` | `/assets/allocations` | requireAdmin | `index.mjs:13866` |
+| `POST` | `/assets/repairs` | requireAdmin | `index.mjs:13993` |
+| `POST` | `/assets/transfers` | requireAdmin | `index.mjs:14141` |
+| `GET` | `/assets/licenses` | requireAdmin | `index.mjs:14231` |
+| `POST` | `/assets/licenses` | requireAdmin | `index.mjs:14231` |
 
-## IV. BỘ LƯU TRỮ ĐỘNG (COLLECTIONS API)
+## VIII. Tệp tin, Văn bản, Công việc và Quy trình (Files, Docs, Tasks & Workflows) (38 endpoints)
 
-### 10. `GET /api/v1/collections/:scope`
-- **Query Params**: `page`, `limit`, `q`, `sort`, `order`.
-- **Response (200)**: `{ "data": Record[], "pagination": { "page", "limit", "total", "totalPages" } }`
+| Method | Path (sau `/api/v1`) | Auth Middleware / Guard | Nguồn |
+|---|---|---|---|
+| `GET` | `/files/share/:param` | Public / Token-Gated | `index.mjs:11811` |
+| `GET` | `/files/share/:param/download` | Public / Token-Gated | `index.mjs:11822` |
+| `GET` | `/files/:param/share` | requireUser, requireFileAccess | `index.mjs:11853` |
+| `POST` | `/files/:param/share` | requireUser, requireFileAccess | `index.mjs:11853` |
+| `PATCH` | `/files/:param/share` | requireUser, requireFileAccess | `index.mjs:11853` |
+| `GET` | `/files/:param/download` | requireUser | `index.mjs:11890` |
+| `PUT` | `/files/:param/content` | requireUser, requireFileAccess | `index.mjs:11920` |
+| `GET` | `/files` | requireUser, requireFileAccess | `index.mjs:11938` |
+| `POST` | `/files/folders` | requireUser, requireFileAccess (via ensureDirectoryWriteAccess) | `index.mjs:11975` |
+| `POST` | `/files/upload` | requireUser, requireFileAccess (via ensureDirectoryWriteAccess) | `index.mjs:12000` |
+| `PATCH` | `/files/:param` | requireUser, requireFileAccess | `index.mjs:12058` |
+| `POST` | `/files/:param/(move|copy)` | requireUser, requireFileAccess, requireFileAccess (via ensureDirectoryWriteAccess) | `index.mjs:12077` |
+| `DELETE` | `/files/:param` | requireUser, requireFileAccess | `index.mjs:12121` |
+| `GET` | `/tasks/assignees` | requireUser | `index.mjs:15311` |
+| `GET` | `/tasks` | requireUser | `index.mjs:15326` |
+| `POST` | `/tasks` | requireUser | `index.mjs:15356` |
+| `GET` | `/tasks/:param` | requireUser | `index.mjs:15404` |
+| `DELETE` | `/tasks/:param` | requireUser | `index.mjs:15413` |
+| `PATCH` | `/tasks/:param` | requireUser | `index.mjs:15432` |
+| `POST` | `/tasks/:param/reports` | requireUser | `index.mjs:15496` |
+| `PATCH` | `/tasks/:param/checklists/:param` | requireUser | `index.mjs:15527` |
+| `POST` | `/tasks/:param/comments` | requireUser | `index.mjs:15556` |
+| `GET` | `/documents` | requireUser | `index.mjs:17083` |
+| `POST` | `/documents` | requireUser | `index.mjs:17109` |
+| `GET` | `/documents/:param/events` | requireUser, requireDocumentAccess | `index.mjs:17156` |
+| `POST` | `/documents/:param/presence` | requireUser, requireDocumentAccess | `index.mjs:17197` |
+| `GET` | `/documents/:param` | requireUser, requireDocumentAccess | `index.mjs:17220` |
+| `PATCH` | `/documents/:param` | requireUser, requireDocumentAccess | `index.mjs:17220` |
+| `DELETE` | `/documents/:param` | requireUser, requireDocumentAccess | `index.mjs:17220` |
+| `POST` | `/documents/:param/operations` | requireUser, requireDocumentAccess | `index.mjs:17286` |
+| `POST` | `/documents/:param/snapshots` | requireUser, requireDocumentAccess | `index.mjs:17341` |
+| `GET` | `/documents/:param/history` | requireUser, requireDocumentAccess | `index.mjs:17359` |
+| `GET` | `/documents/:param/comments` | requireUser, requireDocumentAccess | `index.mjs:17375` |
+| `POST` | `/documents/:param/comments` | requireUser, requireDocumentAccess | `index.mjs:17375` |
+| `PATCH` | `/documents/:param/comments/:param` | requireUser, requireDocumentAccess | `index.mjs:17423` |
+| `DELETE` | `/documents/:param/comments/:param` | requireUser, requireDocumentAccess | `index.mjs:17423` |
+| `POST` | `/documents/:param/share` | requireUser, requireDocumentAccess | `index.mjs:17475` |
+| `GET` | `/documents/:param/members` | requireUser, requireDocumentAccess | `index.mjs:17498` |
 
-### 11. `POST /api/v1/collections/:scope`
-- **Request Body**: `{ "record": { "key": "...", ... } }`
+## IX. Bộ lưu trữ Động (Canonical Collections API) (7 endpoints)
 
-### 12. `PATCH /api/v1/collections/:scope/:recordKey`
-- **Request Body**: `{ "patch": { ... } }`
+| Method | Path (sau `/api/v1`) | Auth Middleware / Guard | Nguồn |
+|---|---|---|---|
+| `GET` | `/collections/:param` | requireCollectionActor | `index.mjs:11087` |
+| `PUT` | `/collections/:param` | requireCollectionActor, requireFileAccess (via normalizeCollectionRecord) | `index.mjs:11166` |
+| `POST` | `/collections/:param` | requireCollectionActor, requireFileAccess (via normalizeCollectionRecord) | `index.mjs:11235` |
+| `POST` | `/collections/:param/:param` | requireCollectionActor, requireFileAccess (via normalizeCollectionRecord) | `index.mjs:11278` |
+| `GET` | `/collections/:param/:param` | requireCollectionActor, requireFileAccess (via normalizeCollectionRecord) | `index.mjs:11307` |
+| `DELETE` | `/collections/:param/:param` | requireCollectionActor, requireFileAccess (via normalizeCollectionRecord) | `index.mjs:11307` |
+| `PATCH` | `/collections/:param/:param` | requireCollectionActor, requireFileAccess (via normalizeCollectionRecord) | `index.mjs:11307` |
 
-### 13. `PUT /api/v1/collections/:scope`
-- **Request Body**: `{ "records": Record[] }` (Thay thế toàn bộ danh sách).
+## X. Endpoints Bổ trợ khác (Other) (9 endpoints)
 
-### 14. `DELETE /api/v1/collections/:scope/:recordKey`
-- **Response (200)**: `{ "deleted": true }`
-
-*Các Scope thường dùng*: `hr_rewards`, `hr_uniforms`, `hr_certificates`, `hr_performance_reviews`, `hr_onboarding_tasks`, `business_org_units`, `meeting_rooms`, `assets_list`...
-
----
-
-## V. HỢP ĐỒNG & CHỮ KÝ ĐIỆN TỬ
-
-### 15. `GET /api/v1/contracts` & `POST /api/v1/contracts` & `PUT /api/v1/contracts/:id`
-- **Mục đích**: Quản lý danh sách hợp đồng, soạn thảo hợp đồng.
-
-### 16. `POST /api/v1/contracts/:id/sign`
-- **Request Body**: `{ "signMethod": "digital" | "upload", "certName": "...", "signAs": "employee" | "company" }`
-
----
-
-## VI. EKYC & SINH TRẮC HỌC
-
-### 17. `POST /api/v1/ekyc/session` & `POST /api/v1/ekyc/session/:token/verify`
-- **Mục đích**: Khởi tạo phiên quét eKYC bằng mã QR điện thoại và đồng bộ kết quả xác minh CCCD/Khuôn mặt lên server.
-
----
-
-## VII. CANVAS DOCUMENT ENGINE
-
-### 18. `GET /api/v1/documents` & `POST /api/v1/documents`
-### 19. `GET /api/v1/documents/:id` & `PATCH /api/v1/documents/:id`
-### 20. `POST /api/v1/documents/:id/operations` (Ghi nhận atomic mutation)
-### 21. `POST /api/v1/documents/:id/share` (Phân quyền tài liệu)
-### 22. `POST /api/v1/documents/:id/comments` (Bình luận văn bản)
-
-## VIII. ĐIỀU CHUYỂN NỘI BỘ VÀ SỐ DƯ SỔ QUỸ
-
-### `GET /api/v1/finance/internal-transfers`
-- Yêu cầu Admin. Trả `{ data: FinanceInternalTransfer[], accounts: FinanceTransferAccount[] }`.
-- Tài khoản/quỹ được lấy từ danh mục ngân hàng và sổ quỹ tiền mặt. `balance` là số dư sổ quỹ, chưa xác nhận đối soát với ngân hàng.
-- Lệnh cũ không có `ledgerRecorded` vẫn được giữ và đọc, cần đối chiếu chứng từ trước khi hủy.
-
-### `POST /api/v1/finance/internal-transfers`
-- Yêu cầu Admin. Body: `{ requestId, sourceAccountId, destinationAccountId, amount, fee?, purpose, transferDate, transferMethod? }`.
-- `requestId`: 8–100 ký tự chữ/số, `_`, `-`; được dùng lại cho cùng yêu cầu khi mất kết nối. `amount` là số nguyên dương VNĐ; `fee` là phí thực tế không âm; ngày không được ở tương lai.
-- Backend kiểm tra tài khoản hoạt động và số dư nguồn đủ cả tiền lẫn phí; ghi đồng thời phiếu chi, phiếu thu, phiếu phí nếu có, lệnh và audit trong một transaction.
-- Người lập lấy từ phiên đăng nhập. Backend không nhận người duyệt hay chữ ký số từ client.
-- Trả `201 { transfer, replayed: false }`; gửi lại cùng yêu cầu trả `200 { transfer, replayed: true }`; cùng `requestId` nhưng nội dung khác trả `409`.
-- `executionStatus: 'ledger_only'` xác nhận đã ghi sổ nội bộ. API không gửi lệnh thanh toán ra nhà cung cấp ngân hàng.
-
-### `POST /api/v1/finance/internal-transfers/:key/cancel`
-- Yêu cầu Admin. Body: `{ reason }`. Hủy đồng thời chứng từ thu, chi và phí; lưu người hủy, thời gian và lý do, giữ lịch sử.
-- Chỉ hủy lệnh có chứng từ liên kết và tài khoản đích đủ số dư hoàn lại. Hủy lại một lệnh đã hủy trả dữ liệu hiện tại.
-- Không thể hủy riêng một chứng từ thuộc lệnh qua `/finance/cash-transactions/:id`. Generic Collections không cho sửa/xóa/ghi đè scope `finance_internal_transfers`.
-
-### `GET /api/v1/finance/bank-accounts`
-- Giữ `balance` là số dư đầu kỳ để tương thích client cũ; bổ sung `currentBalance` là số dư sau chứng từ thu/chi hoàn thành.
-- Chứng từ cũ ghi tên ngân hàng chỉ được gán khi tên nhận diện duy nhất một tài khoản; dữ liệu tên không rõ cần đối chiếu trước khi dùng làm số dư từng tài khoản.
-
-## IX. PHIÊN ĐĂNG NHẬP VÀ GOOGLE IDENTITY
-
-- Token truy cập mới có `scope: 'access'` và `sid` duy nhất, được liên kết với bản ghi hệ thống trong scope `admin_sessions`. Bản ghi lưu IP kết nối tới API, User-Agent, thời gian đăng nhập, hoạt động cuối, hết hạn và lịch sử thu hồi; không lưu JWT gốc.
-- `requireUser` kiểm tra cả chữ ký JWT, tài khoản hoạt động, phạm vi token và phiên chưa bị thu hồi/hết hạn. Token kích hoạt không được dùng làm access token.
-- Tương thích token cũ: JWT hợp lệ chưa có `sid` được đăng ký một lần bằng khóa băm SHA-256 của token khi truy cập; tiếp tục đến hạn cũ và có thể thu hồi như phiên mới. Các dòng `admin_sessions` cũ không phải bản ghi xác thực vẫn được giữ trong DB nhưng không được coi là phiên đăng nhập.
-- Generic Collections không cho ghi đè, tạo, sửa hoặc xóa scope `admin_sessions`.
-
-### `GET /api/v1/admin/sessions`
-- Yêu cầu Admin, trả `{ data: AdminSessionRecord[] }`, bao gồm phiên còn hạn, hết hạn và đã thu hồi. `current` đánh dấu phiên gửi yêu cầu.
-- Hoạt động gần nhất được ghi từ yêu cầu API xác thực, tối đa một lần mỗi 30 giây; trạng thái hoạt động áp dụng cửa sổ 5 phút, không xác nhận trình duyệt còn mở hoặc có heartbeat.
-- IP là địa chỉ socket trực tiếp, không tin header `X-Forwarded-For` do client tự gửi. User-Agent là thông tin client khai báo. Không suy đoán VPN, vị trí địa lý hoặc MFA. Thông tin TLS chỉ có khi socket API thực sự dùng TLS.
-
-### `POST /api/v1/admin/sessions/:key/revoke`
-- Yêu cầu Admin, body `{ reason? }`, trả `{ session }`. Thu hồi phiên chính xác, lưu audit và lịch sử. Các yêu cầu API tiếp theo của token tương ứng bị từ chối `401`; các phiên khác tiếp tục hoạt động.
-- Thu hồi lại một phiên đã thu hồi trả phiên hiện tại. Có thể thu hồi phiên đang dùng; yêu cầu sau đó cần đăng nhập lại.
-
-### `POST /api/v1/auth/logout`
-- Yêu cầu đăng nhập, thu hồi phiên hiện tại và trả `{ loggedOut: true }`. Đăng xuất khi trình duyệt mất mạng chỉ xóa phiên trên trình duyệt; token trên máy chủ vẫn chịu hạn cũ nếu yêu cầu thu hồi không tới máy chủ.
-
-### `GET /api/v1/auth/google/config`
-- Công khai, trả cấu hình Google Identity Services từ `system_settings.google_sso_config`; `GOOGLE_CLIENT_ID`, `GOOGLE_ALLOWED_DOMAIN`, `GOOGLE_ENFORCE_LOGIN` có ưu tiên cao hơn. Bao gồm `{ configured, clientId, clientKey, allowedDomain, enforceGoogleLogin, redirectUri, environmentOverride }`. Không trả hoặc lưu Client Secret.
-
-### `POST /api/v1/auth/google`
-- Body `{ credential }` là ID token thực nhận từ Google Identity Services. Backend kiểm tra chữ ký RS256 qua khóa công khai Google có cache, `aud`, `iss`, `exp`, `iat`, email đã xác minh và `hd` nếu giới hạn tên miền.
-- Không chấp nhận email client khai báo, token tự sửa, tên đăng nhập cùng tiền tố ở tên miền khác hoặc yêu cầu rỗng để lấy tài khoản Admin.
-- Người dùng hiện có phải đang hoạt động và danh tính Google phải khớp liên kết. Email ngoài Gmail/Workspace cần được liên kết trước để tránh tự nhận quyền sở hữu email doanh nghiệp chưa được Google quản lý.
-- Tài khoản Google mới hợp lệ vẫn có thể tạo tài khoản hệ thống với vai trò `USER`, không tự cấp `ADMIN`. Tài khoản đã khóa không được tự mở khóa bằng Google.
-- Cần Client ID Google thực và khai báo origin đúng trên Google Cloud để hoàn thành đăng nhập tương tác. Khi chưa cấu hình, giao diện giữ nút Google và thông báo điều kiện cấu hình; đăng nhập tài khoản/mật khẩu vẫn sử dụng API hiện có.
-
-### `PUT /api/v1/system/google-config`
-
-- Admin lưu `{ clientKey, allowedDomain, redirectUri, enforceGoogleLogin: 'optional' | '100' }` trong `system_settings`; trả `{ config }`. `redirectUri` là Authorized JavaScript origin dùng cho GIS, không phải callback URL. Client Secret không cần và không được lưu.
-- Bật bắt buộc Google chỉ khi phiên hiện tại đã xác minh qua Google với cùng Client ID/tên miền đang áp dụng. Cần lưu chế độ linh hoạt, kiểm tra đăng nhập thật, sau đó mới bật bắt buộc. API mật khẩu trả `403` khi chế độ bắt buộc có hiệu lực.
-
-## X. Các luồng nghiệp vụ đã nối dữ liệu thật (2026-10-26)
-
-- `POST /attendance/check-in { type: 'in' | 'out' }`: dùng danh tính phiên và thời gian máy chủ theo Asia/Ho_Chi_Minh, lưu một bản ghi/người/ngày tại `employee_timesheets`, chống lặp giờ vào/ra. Chưa xác minh vị trí hay thiết bị; generic writes vào scope này bị chặn.
-- Collections `leave_requests`, `attendance_overtime`: tạo mới chờ duyệt, bản ghi thuộc nhân viên, Admin xem và duyệt, actor/ngày duyệt từ máy chủ, đơn đã xử lý không sửa/xóa. OT kiểm tra số giờ theo khoảng giờ, giá trị tiền từ số giờ/hệ số/đơn giá. PUT thay toàn danh sách bị chặn.
-- `employee_leaves`/`employee_overtime` cũ được sao chép một lần sang scope chuẩn; dữ liệu nguồn được giữ lại. Bản ghi chưa xác định được nhân viên cần quản trị viên liên kết lại.
-- `attendance_shifts`, `attendance_shift_assignments`: xác minh ca/nhân viên/ngày; duyệt đổi ca trao đổi cả hai phân ca trong một transaction khi khác nhân viên, cùng khoảng hiệu lực và ca đối ứng đang áp dụng.
-- `attendance_leave_summary`, `attendance_timesheet_summary`: sổ điều chỉnh thủ công; máy chủ tính lại tổng/tỷ lệ và xác thực số; nhân viên chỉ đọc số dư phép của mình, Admin điều chỉnh. Bảng công đã khóa không sửa.
-- `hr_job_openings`, `hr_recruitment_candidates`: mã vị trí/email trong vị trí không trùng; kiểm tra vị trí và nhân viên xử lý; ứng viên mới ở `applied`, đi theo `screening → interview → offer → hired`, có thể `rejected`; lịch sử chuyển giai đoạn có actor/thời gian máy chủ. CV dùng kho file thật, không phải nội dung tạo mẫu.
-- `hr_onboarding_tasks`: đủ năm khóa checklist chuẩn, tiến độ do máy chủ tính từ boolean; nghiệm thu chỉ khi đủ năm mục và ghi đánh giá; không tự tạo chữ ký hợp đồng.
-- `hr_employee_history`: CRUD từng bản ghi, liên kết nhân viên thật (kể cả đã nghỉ), kiểm tra ngày/loại/nội dung, metadata người tạo/sửa do máy chủ cung cấp; không tự đổi hồ sơ nhân viên khi thêm lịch sử.
-
-## XI. Văn bản, văn thư, khen thưởng và hiệu suất
-
-- `enterprise_documents`: Admin CRUD từng bản ghi. Kiểm tra mã duy nhất, loại/chiều/độ mật/trạng thái, ngày ban hành/hiệu lực/hết hạn. `fileNodeId` là tệp gốc tùy chọn, `wordFileNodeId` là bản DOCX soạn thảo tùy chọn trong `/files`. Backend kiểm tra quyền, đọc bytes và ghi tên/size/SHA-256 thật. Không nhận cờ xác minh CA từ client. PUT thay cả collection bị chặn.
-- `doc_archives`: Admin CRUD; `dispatchType` đến/đi, ngày văn bản/vào sổ/hạn xử lý, độ khẩn/mật và số trang nhập hợp lệ. `bookNumber` trống được cấp theo chiều+năm trong transaction; không trùng số trong cùng sổ/năm. Scan tùy chọn qua `fileNodeId`, metadata từ bytes máy chủ, `digitalVerified=false`. Pending → `Đã giải quyết xong` (đến) hoặc `Đã chuyển phát bưu điện` (đi); không mở lại terminal. Ghi chuyển người xử lý/forwardNote và history actor/time. Trạng thái chuyển phát là ghi nhận nghiệp vụ, không gửi lệnh cho đơn vị vận chuyển. Xóa hồ sơ giữ tệp gốc.
-- `hr_rewards`: Admin; `employeeId` liên kết nhân viên/đại diện thật, `rewardCode` duy nhất, `rewardValue` nguyên không âm, ngày/số quyết định/hình thức hợp lệ. Mới `Chờ duyệt` → `Đã ký quyết định` → `Đã trao giải`; tương thích đọc `Đã trao thưởng` và trạng thái cũ chờ lễ. Duyệt/trao ghi actor/time server; giữ snapshot danh tính đã duyệt. Chặn sửa nội dung hoặc xóa sau duyệt, chặn trao lặp. Đây là phê duyệt nội bộ, không xác nhận chứng thư CA hoặc đã chuyển tiền.
-- `hr_performance_reviews`: Admin; nhân viên/người đánh giá thật, mã và cặp nhân viên+kỳ duy nhất. Tự chấm tùy chọn, điểm quản lý 0–100. Ba trụ cột tùy chọn phải nhập đủ cả ba (60/20/20), khi có đủ backend lấy tổng làm điểm quản lý. Tối đa hai chữ số thập phân. Xếp loại từ tổng: >=95 A+, >=85 A, >=70 B, thấp hơn C. Thưởng đề xuất nguyên không âm, thiếu là 0. Mới `Chờ phê duyệt điểm`; duyệt → `Đã hoàn tất đánh giá` có actor/time/history và không sửa/xóa/chốt lại. Không tạo chứng từ chi hoặc tự chuyển payroll. PUT thay collection bị chặn.
-
-## XII. Hồ sơ công ty và tài khoản
-
-### `GET /api/v1/system/company-profile`, `PUT /api/v1/system/company-profile`
-
-- Chỉ Admin. `{ profile }` gồm tên công ty/fullName/shortName/companyCode/taxCode/businessType, ngày thành lập/cấp đăng ký, số/nơi đăng ký, đại diện/chức danh, địa chỉ/điện thoại/fax/email/website, domain, timezone hiển thị (`Asia/Ho_Chi_Minh` hoặc `UTC`), currency hiển thị (`VND` hoặc `USD`), bankAccountId tùy chọn từ tài khoản hoạt động.
-- PUT gửi toàn profile đã tải cùng `revision`/`updatedAt`; revision cũ trả 409, giữ cấu hình hiện tại. Máy chủ ghi revision+actor/time. Tên công ty bắt buộc, ngày/email/URL/tên miền được xác thực. Dữ liệu nằm trong `system_settings.company_profile`, được dùng khi tạo/cập nhật DOCX hợp đồng. Không tự áp dụng DNS/NTP, đổi múi giờ chấm công hoặc quy đổi sổ quỹ.
-- Email trong SystemSettings dùng lại `/system/email-config`, không ghi vào company profile. Cấu hình đủ thông số không đồng nghĩa đã gửi được email.
-
-### `/api/v1/users`
-
-- GET Admin có `page`/`limit` tối đa 100, trả pagination và profile phòng ban/chức danh/trạng thái kích hoạt; UI duyệt đủ trang.
-- POST/PATCH chỉ chấp nhận role ADMIN/USER; PATCH isActive là boolean. Thông tin hồ sơ cập nhật cùng giao dịch; các trường bị bỏ qua được lấy từ row mới nhất trong khóa lifecycle, không phục hồi mật khẩu/trạng thái cũ.
-- Demote/khóa/xóa/nghỉ việc bảo vệ ít nhất một Admin hoạt động, kiểm tra lại quyền actor sau khi lấy khóa. Không tự vô hiệu hóa hoặc xóa tài khoản đang dùng.
-- DELETE bị chặn 409 nếu tài khoản sở hữu collection nghiệp vụ để tránh cascade mất hồ sơ. Dùng khóa/nghỉ việc để giữ dữ liệu. Các FK hiện có tiếp tục bảo vệ quan hệ khác.
-
-### DOCX hợp đồng
-
-- POST/PUT hợp đồng đồng bộ tệp OOXML thật vào `/files`, trả `fileNodeId`. Chặn code trùng (409); metadata trong transaction, khi cập nhật giữ binary trước đó và đổi storage key.
-- Khởi động chỉ tạo/sửa tệp thiếu hoặc dữ liệu cũ không phải ZIP, giữ bản DOCX hợp lệ. Không tự seed hợp đồng demo khi chạy bình thường; opt-in `SEED_DEMO_DATA=true` vẫn có cho người vận hành. Không tự gán đối tác không rõ cho user đầu tiên.
-
-## XIII. Sao lưu vật lý
-
-- Chỉ Admin: `GET /admin/backups` → `{ data, capabilities }`; `POST /admin/backups { name, type }` → `201 { backup }`; type `Full System`, `Database`, `Storage Blob`.
-- SQLite dùng native snapshot; ZIP chứa CSDL và/hoặc kho file đúng phạm vi + manifest, tên/actor/thời điểm/size/SHA thật. Metadata lưu ngoài collection, generic mutation `admin_backups` bị chặn. PostgreSQL khi chưa cấu hình cơ chế dump chỉ có Storage Blob.
-- `POST /admin/backups/:key/verify` → `{ backup }` có trạng thái và actualChecksum; `GET .../download` xác minh lại trước khi stream ZIP, trả 409 nếu hash lệch, 404 nếu mất file, 422 nếu key/scope không hợp lệ. Không trả stack trong lỗi HTTP.
-- `capabilities.restore=false`, `autoDaily=false`; POST restore trả 409. Không thay dữ liệu đang chạy và không ghi nhận khôi phục thành công.
-- Khóa mã hóa không nằm trong ZIP, cần bảo quản riêng. Snapshot DB và từng file được kiểm tra riêng, chưa có giao dịch bao trùm DB+file. ZIP cổ điển dưới 4 GiB và tối đa 65.534 file; vượt giới hạn thì hủy bản đang tạo, không sinh metadata thành công.
+| Method | Path (sau `/api/v1`) | Auth Middleware / Guard | Nguồn |
+|---|---|---|---|
+| `POST` | `/document-notes/:param/remind` | requireAdmin | `index.mjs:12205` |
+| `POST` | `/audit-events` | requireUser | `index.mjs:12542` |
+| `GET` | `/employee-proposals` | requireUser | `index.mjs:15570` |
+| `POST` | `/employee-proposals` | requireUser | `index.mjs:15594` |
+| `GET` | `/employee-proposals/:param` | requireUser | `index.mjs:15610` |
+| `PATCH` | `/employee-proposals/:param/review` | requireAdmin | `index.mjs:15622` |
+| `GET` | `/marketing/onboarding` | requireAdmin | `index.mjs:16080` |
+| `PUT` | `/marketing/onboarding` | requireAdmin | `index.mjs:16080` |
+| `GET` | `/master-data/dependencies` | requireUser | `index.mjs:17518` |

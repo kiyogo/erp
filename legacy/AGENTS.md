@@ -89,6 +89,8 @@ Nhằm đảm bảo giao diện luôn chuẩn xác 100% theo ảnh mẫu và h�
   - Kích thước modal phải vừa vặn, chuẩn xác theo tỷ lệ của ảnh mẫu (ví dụ: `width: 780px`, khoảng cách đỉnh màn hình `top: 50px`, giới hạn `maxWidth: '95vw'`).
   - Không để các thành phần ẩn hoặc lỗi CSS kéo dãn chiều cao modal bất thường, làm mất cân đối so với khung hình làm việc.
 
-- **Dữ liệu mẫu dự phòng cho bảng dữ liệu:**
-  - Khi triển khai bảng dữ liệu chọn đối tượng từ modal (như danh sách nhân viên hội nhập), luôn chuẩn bị dữ liệu mẫu dự phòng phản ánh đúng thực tế trong ảnh mẫu nếu cơ sở dữ liệu hiện tại đang rỗng hoặc chưa có nhân sự phù hợp, tránh để bảng hiển thị trạng thái "No Data" gây gián đoạn trải nghiệm người dùng.
+- **Tuyệt đối không dùng dữ liệu mẫu dự phòng trong production (Zero Fake Data Policy):**
+  - Thống nhất với `AGENTS.md` và `legacy/AI_PROJECT_RULES.md`: không bao giờ tạo dữ liệu mẫu dự phòng, mảng giả, email/địa chỉ/chứng thư số tự chế hoặc ID phát sinh bằng `Date.now()` / `Math.random()` khi cơ sở dữ liệu rỗng (kể cả trong bảng dữ liệu và modal chọn đối tượng).
+  - Khi API/database chưa có dữ liệu, bắt buộc hiển thị trạng thái rỗng trung thực (empty state) kèm hướng dẫn hoặc nút tạo bản ghi thật. Dữ liệu kiểm thử chỉ được phép tồn tại trong `tests/`.
+  - Quy tắc được kiểm soát tự động bởi `legacy/web/tests/enterprise-guardrails.test.mjs` và `legacy/api/tests/enterprise-guardrails.test.mjs`.
 

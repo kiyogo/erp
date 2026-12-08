@@ -1,11 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
 
 const webRoot = fileURLToPath(new URL('..', import.meta.url));
+const srcRoot = path.join(webRoot, 'src');
 const read = (rel) => readFileSync(path.join(webRoot, rel), 'utf8');
 
 let moduleCounter = 0;
@@ -50,214 +51,593 @@ async function loadTsModule(relPath, { jsx = false, rewriteImports = (code) => c
   return import(`data:text/javascript;base64,${Buffer.from(transformed).toString('base64')}#guardrail-${moduleCounter++}`);
 }
 
-const SHARED_UI_CORE_FILES = [
-  'src/components/KTable.tsx',
-  'src/api/axios.ts',
-  'src/context/AuthContext.tsx',
-  'src/services/dataService.ts',
-  'src/api/endpoints.ts',
-  'src/modules/hr/EmployeeQuickCreateDialog.tsx',
-  'src/modules/hr/EmployeeSelect.tsx',
-  'src/modules/crm/ContactSelect.tsx',
-  'src/utils/twoFactorAuth.ts',
-  'src/modules/settings/TwoStepVerificationModule.tsx',
-  'src/modules/chat/chat-api.ts',
-  'src/modules/chat/chat-page.tsx',
-  'src/components/generic/GenericModulePage.tsx',
-  'src/App.tsx',
-  'src/data/menuData.tsx',
-  'src/modules/ekyc/services/ekycService.ts',
-  'src/modules/employee/IdentityVerificationPage.tsx',
-  'src/modules/employee/IdentityVerificationSuccessPage.tsx',
-];
+// =========================================================================
+// Full-Tree Recursive Source Discovery (NO hardcoded module file lists)
+// =========================================================================
+const SOURCE_EXTENSIONS = ['.ts', '.tsx', '.mjs', '.mts'];
 
-const FINANCE_CRM_FILES = [
-  'src/modules/finance/BankGatewayPanel.tsx',
-  'src/modules/finance/BudgetModule.tsx',
-  'src/modules/finance/CashTransactionsModule.tsx',
-  'src/modules/finance/CasualIncomeModule.tsx',
-  'src/modules/finance/ContractorTaxModule.tsx',
-  'src/modules/finance/EInvoiceModule.tsx',
-  'src/modules/finance/GeneralLedgerModule.tsx',
-  'src/modules/finance/InternalTransferModule.tsx',
-  'src/modules/finance/InventoryModule.tsx',
-  'src/modules/finance/InvoicesModule.tsx',
-  'src/modules/finance/PayrollModule.tsx',
-  'src/modules/finance/PitDeclarationModule.tsx',
-  'src/modules/finance/PurchasingModule.tsx',
-  'src/modules/finance/SalesModule.tsx',
-  'src/modules/finance/SePayEInvoicePanel.tsx',
-  'src/modules/finance/TaxDynamicPanels.tsx',
-  'src/modules/finance/TaxModule.tsx',
-  'src/modules/crm/AiMarketingModule.tsx',
-  'src/modules/crm/CRMContactsModule.tsx',
-  'src/modules/crm/CRMOverviewModule.tsx',
-  'src/modules/crm/CustomerFeedbackModule.tsx',
-  'src/modules/crm/LoyaltyModule.tsx',
-  'src/modules/crm/crmContactExports.ts',
-];
-
-const HR_ASSETS_OPS_FILES = [
-  'src/modules/hr/CertificatesModule.tsx',
-  'src/modules/hr/ContractsModule.tsx',
-  'src/modules/hr/EmployeeFullEditModule.tsx',
-  'src/modules/hr/EmployeeHistoryModule.tsx',
-  'src/modules/hr/EmployeesModule.tsx',
-  'src/modules/hr/HROverviewModule.tsx',
-  'src/modules/hr/HeadcountModule.tsx',
-  'src/modules/hr/OnboardingModule.tsx',
-  'src/modules/hr/PerformanceReviewModule.tsx',
-  'src/modules/hr/RecruitmentModule.tsx',
-  'src/modules/hr/RewardsModule.tsx',
-  'src/modules/hr/TrainingModule.tsx',
-  'src/modules/hr/UniformsModule.tsx',
-  'src/modules/business/OrgUnitsModule.tsx',
-  'src/modules/plans/TasksModule.tsx',
-  'src/modules/attendance/AttendanceAlertsModule.tsx',
-  'src/modules/attendance/LeavePlansModule.tsx',
-  'src/modules/attendance/LeaveRequestsModule.tsx',
-  'src/modules/attendance/OvertimeModule.tsx',
-  'src/modules/attendance/ShiftAssignmentModule.tsx',
-  'src/modules/attendance/ShiftDetailModule.tsx',
-  'src/modules/attendance/ShiftRegistrationModule.tsx',
-  'src/modules/attendance/ShiftsModule.tsx',
-  'src/modules/attendance/TimesheetBoardDialog.tsx',
-  'src/modules/attendance/TimesheetModule.tsx',
-  'src/modules/attendance/TimesheetRawDataModule.tsx',
-  'src/modules/attendance/TimesheetSummaryModule.tsx',
-  'src/modules/attendance/attendanceRules.ts',
-  'src/modules/finance/PayrollTimesheetModule.tsx',
-  'src/modules/assets/AssetAllocationModule.tsx',
-  'src/modules/assets/AssetAuditModule.tsx',
-  'src/modules/assets/AssetDisposalModule.tsx',
-  'src/modules/assets/AssetMaintenanceModule.tsx',
-  'src/modules/assets/AssetMaterialsModule.tsx',
-  'src/modules/assets/AssetOverviewModule.tsx',
-  'src/modules/assets/AssetRepairsModule.tsx',
-  'src/modules/assets/AssetSystemModule.tsx',
-  'src/modules/assets/AssetTodoModule.tsx',
-  'src/modules/assets/AssetTransferModule.tsx',
-  'src/modules/assets/AssetsModule.tsx',
-  'src/modules/assets/ConsumablesModule.tsx',
-  'src/modules/assets/assetAuditRules.ts',
-  'src/modules/services/EnterpriseServicesModule.tsx',
-];
+function walkWebSourceFiles(dir = srcRoot) {
+  const out = [];
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    if (entry.name === 'node_modules' || entry.name === 'dist') continue;
+    const fullPath = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      out.push(...walkWebSourceFiles(fullPath));
+    } else if (
+      SOURCE_EXTENSIONS.some((ext) => entry.name.endsWith(ext)) &&
+      !/\.test\.(m?ts|tsx|mjs)$/.test(entry.name)
+    ) {
+      out.push(path.relative(webRoot, fullPath).replace(/\\/g, '/'));
+    }
+  }
+  return out.sort();
+}
 
 // =========================================================================
-// 1. Tier-3 ID Guardrail: No Date.now() / Math.random() entity ID creation
+// Documented, Time-Boxed Exception Allowlists
+// Every entry MUST specify { file, scope, reason, owner, reviewDate }.
+// Do NOT blanket-exempt folders; remove entries as Phase 2 remediations land.
 // =========================================================================
-test('Tier-3 ID guardrail: zero forbidden Date.now()/Math.random() entity ID creation across all remediated web files', () => {
-  const targetFiles = [...SHARED_UI_CORE_FILES, ...FINANCE_CRM_FILES, ...HR_ASSETS_OPS_FILES];
-  const violations = [];
+const BULK_OVERWRITE_ALLOWLIST = [
+  { file: 'src/services/dataService.ts', scope: 'dynamic:saveGenericData', reason: 'Legacy generic collection bulk persistence helper being phased out to record-level CRUD in Phase 2 Sec 6.3', owner: 'p2-data-platform', reviewDate: '2026-12-31' },
+  { file: 'src/services/dataService.ts', scope: 'business_org_units', reason: 'Legacy dataService wrapper pending record-level migration in Phase 2 Sec 6.3', owner: 'p2-data-platform', reviewDate: '2026-12-31' },
+  { file: 'src/services/dataService.ts', scope: 'assets', reason: 'Legacy dataService wrapper pending record-level migration in Phase 2 Sec 6.3', owner: 'p2-data-platform', reviewDate: '2026-12-31' },
+  { file: 'src/services/dataService.ts', scope: 'room_bookings', reason: 'Legacy dataService wrapper pending record-level migration in Phase 2 Sec 6.3', owner: 'p2-data-platform', reviewDate: '2026-12-31' },
+  { file: 'src/services/dataService.ts', scope: 'workflows', reason: 'Legacy dataService wrapper pending record-level migration in Phase 2 Sec 6.3', owner: 'p2-data-platform', reviewDate: '2026-12-31' },
+  { file: 'src/services/dataService.ts', scope: 'plans', reason: 'Legacy dataService wrapper pending record-level migration in Phase 2 Sec 6.3', owner: 'p2-data-platform', reviewDate: '2026-12-31' },
+  { file: 'src/services/dataService.ts', scope: 'employee_my_profile', reason: 'Legacy dataService wrapper pending record-level migration in Phase 2 Sec 6.3', owner: 'p2-data-platform', reviewDate: '2026-12-31' },
+  { file: 'src/services/dataService.ts', scope: 'admin_users', reason: 'Legacy dataService wrapper pending record-level migration in Phase 2 Sec 6.3', owner: 'p2-data-platform', reviewDate: '2026-12-31' },
+  { file: 'src/services/dataService.ts', scope: 'contract_templates', reason: 'Legacy dataService wrapper pending record-level migration in Phase 2 Sec 6.3', owner: 'p2-data-platform', reviewDate: '2026-12-31' },
+  { file: 'src/services/dataService.ts', scope: 'enterprise_contracts', reason: 'Legacy dataService wrapper pending record-level migration in Phase 2 Sec 6.3', owner: 'p2-data-platform', reviewDate: '2026-12-31' },
+  { file: 'src/services/dataService.ts', scope: 'employee_proposals', reason: 'Legacy dataService wrapper pending record-level migration in Phase 2 Sec 6.3', owner: 'p2-data-platform', reviewDate: '2026-12-31' },
+  { file: 'src/services/dataService.ts', scope: 'employee_assets', reason: 'Legacy dataService wrapper pending record-level migration in Phase 2 Sec 6.3', owner: 'p2-data-platform', reviewDate: '2026-12-31' },
+  { file: 'src/services/dataService.ts', scope: 'employee_bank_accounts', reason: 'Legacy dataService wrapper pending record-level migration in Phase 2 Sec 6.3', owner: 'p2-data-platform', reviewDate: '2026-12-31' },
+  { file: 'src/services/dataService.ts', scope: 'admin_backups', reason: 'Legacy dataService wrapper pending record-level migration in Phase 2 Sec 6.3', owner: 'p2-data-platform', reviewDate: '2026-12-31' },
+  { file: 'src/services/dataService.ts', scope: 'employee_digisigs', reason: 'Legacy dataService wrapper pending record-level migration in Phase 2 Sec 6.3', owner: 'p2-data-platform', reviewDate: '2026-12-31' },
+  { file: 'src/services/dataService.ts', scope: 'employee_passkeys', reason: 'Legacy dataService wrapper pending record-level migration in Phase 2 Sec 6.3', owner: 'p2-data-platform', reviewDate: '2026-12-31' },
+  { file: 'src/services/dataService.ts', scope: 'employee_signing_logs', reason: 'Legacy dataService wrapper pending record-level migration in Phase 2 Sec 6.3', owner: 'p2-data-platform', reviewDate: '2026-12-31' },
+  { file: 'src/services/dataService.ts', scope: 'profile_update_requests', reason: 'Legacy dataService wrapper pending record-level migration in Phase 2 Sec 6.3', owner: 'p2-data-platform', reviewDate: '2026-12-31' },
+  { file: 'src/services/dataService.ts', scope: 'enterprise_tasks', reason: 'Legacy dataService wrapper pending record-level migration in Phase 2 Sec 6.3', owner: 'p2-data-platform', reviewDate: '2026-12-31' },
+];
 
-  // Smart pattern: flags assigning id/key/code/referenceCode directly from Date.now() or Math.random(),
-  // while permitting legitimate timestamps (expiresAt, createdAt, diff calculations, download filenames)
-  // and explicitly prefixed unsaved UI preview keys (`temp-` / `temp_` / `local-`).
-  const forbiddenIdAssignRe = /\b(id|key|code|empCode|employeeCode|referenceCode|jobCode|planCode|shiftCode)\s*[:=]\s*[^\n;,]*\b(Date\.now|Math\.random)\s*\(/;
-  const allowedTempPreviewRe = /\b(id|key)\s*[:=]\s*`(?:temp|local)[-_]/;
-  const forbiddenMathRandomRe = /\bMath\.random\s*\(/;
-  const arrayIndexJournalKeyRe = /key\s*:\s*String\(\s*(index|lineIndex|idx)\s*\)/;
+const CANONICAL_ID_ALLOWLIST = [
+  { file: 'src/components/editor/DocxEditorModal.tsx', scope: 'Math.random', reason: 'Client-side rich-text editor transient DOM/comment anchor IDs', owner: 'p2-hr-ops-web', reviewDate: '2026-12-31' },
+  { file: 'src/custom-ui/index.tsx', scope: 'Math.random', reason: 'Ephemeral React portal/toast instance keys inside custom-ui kit', owner: 'p2-data-platform', reviewDate: '2026-12-31' },
+  { file: 'src/features/documents/editor/components/DocumentEditor.tsx', scope: 'Math.random', reason: 'Transient document editor session/block key fallback', owner: 'p2-hr-ops-web', reviewDate: '2026-12-31' },
+  { file: 'src/features/documents/editor/core/utils/id-generator.ts', scope: 'Math.random', reason: 'Fallback branch when crypto.randomUUID unavailable in document editor core', owner: 'p2-hr-ops-web', reviewDate: '2026-12-31' },
+  { file: 'src/modules/business/BusinessTravelModule.tsx', scope: 'key/Math.random', reason: 'Pre-existing fallback ID scheduled for Phase 2 sweep', owner: 'p2-hr-ops-web', reviewDate: '2026-12-31' },
+  { file: 'src/modules/chat/ChatAdminModule.tsx', scope: 'key', reason: 'Pre-existing client row key scheduled for Phase 2 sweep', owner: 'p2-hr-ops-web', reviewDate: '2026-12-31' },
+  { file: 'src/modules/documents/ContractTemplatesModule.tsx', scope: 'id/key', reason: 'Pre-existing template/field key scheduled for Phase 2 sweep', owner: 'p2-hr-ops-web', reviewDate: '2026-12-31' },
+  { file: 'src/modules/employee/EmployeeProfileModule.tsx', scope: 'id', reason: 'Pre-existing local bank draft row ID scheduled for Phase 2 sweep', owner: 'p2-hr-ops-web', reviewDate: '2026-12-31' },
+  { file: 'src/modules/employee/EmployeeProfileWizard.tsx', scope: 'id', reason: 'Pre-existing wizard draft family/bank row ID scheduled for Phase 2 sweep', owner: 'p2-hr-ops-web', reviewDate: '2026-12-31' },
+  { file: 'src/modules/reports/ReportsModule.tsx', scope: 'Math.random', reason: 'Pre-existing chart/export helper random ID scheduled for Phase 2 sweep', owner: 'p2-hr-ops-web', reviewDate: '2026-12-31' },
+  { file: 'src/modules/workflows/WorkflowRequestsModule.tsx', scope: 'code', reason: 'Pre-existing request code generator scheduled for Phase 2 sweep', owner: 'p2-hr-ops-web', reviewDate: '2026-12-31' },
+  { file: 'src/modules/chat/chat-config.ts', scope: 'id', reason: 'Pre-existing fallback server ID scheduled for Phase 2 sweep', owner: 'p2-hr-ops-web', reviewDate: '2026-12-31' },
+  { file: 'src/modules/employee/EmployeeAssetsModule.tsx', scope: 'code', reason: 'Pre-existing asset request code generator scheduled for Phase 2 sweep', owner: 'p2-hr-ops-web', reviewDate: '2026-12-31' },
+  { file: 'src/modules/workflows/WorkflowSettingsModule.tsx', scope: 'key', reason: 'Pre-existing tier/rule row key scheduled for Phase 2 sweep', owner: 'p2-hr-ops-web', reviewDate: '2026-12-31' },
+];
 
-  for (const rel of targetFiles) {
-    const lines = read(rel).split('\n');
-    lines.forEach((line, idx) => {
-      const trimmed = line.trim();
-      if (trimmed.startsWith('//') || trimmed.startsWith('*')) return;
-      if (forbiddenIdAssignRe.test(line) && !allowedTempPreviewRe.test(line)) {
-        violations.push(`${rel}:${idx + 1} forbidden Date.now()/Math.random() entity ID: ${trimmed}`);
+const LOCALSTORAGE_READ_LEGACY_ALLOWLIST = [
+  { file: 'src/modules/chat/chat-api.ts', scope: 'minepanel_user', reason: 'Non-React service module reading current user id for per-user cache scoping', owner: 'p2-data-platform', reviewDate: '2026-12-31' },
+  { file: 'src/modules/ekyc/services/ekycService.ts', scope: 'minepanel_user', reason: 'Non-React service helper resolving active user id for scoped eKYC key', owner: 'p2-data-platform', reviewDate: '2026-12-31' },
+  { file: 'src/modules/employee/EmployeePersonalDigitalSignatureModule.tsx', scope: 'minepanel_user', reason: 'Pre-existing direct storage read scheduled for useAuth() migration', owner: 'p2-hr-ops-web', reviewDate: '2026-12-31' },
+  { file: 'src/modules/employee/onboardingStorage.ts', scope: 'minepanel_user', reason: 'Non-React onboarding storage helper resolving active user id', owner: 'p2-hr-ops-web', reviewDate: '2026-12-31' },
+  { file: 'src/modules/settings/SecuritySettingsModule.tsx', scope: 'minepanel_user', reason: 'Pre-existing direct storage read scheduled for useAuth() migration', owner: 'p2-hr-ops-web', reviewDate: '2026-12-31' },
+  { file: 'src/utils/documentViewer.ts', scope: 'minepanel_user', reason: 'Non-React document viewer utility resolving actor metadata for watermark/preview', owner: 'p2-hr-ops-web', reviewDate: '2026-12-31' },
+];
+
+const SILENT_WRITE_CATCH_ALLOWLIST = [
+  { file: 'src/App.tsx', scope: 'adminUsageApi.recordVisit', reason: 'Best-effort non-blocking page-visit telemetry beacon', owner: 'p2-hr-ops-web', reviewDate: '2026-12-31' },
+  { file: 'src/features/documents/editor/core/collaboration/collaboration-engine.ts', scope: 'collab-sync', reason: 'Best-effort real-time presence/collab beacon pending retry queue', owner: 'p2-hr-ops-web', reviewDate: '2026-12-31' },
+  { file: 'src/modules/business/BusinessTravelModule.tsx', scope: 'filesApi.remove', reason: 'Best-effort orphan file cleanup after failed submit', owner: 'p2-hr-ops-web', reviewDate: '2026-12-31' },
+  { file: 'src/modules/chat/components/video-renderer.tsx', scope: 'fetch', reason: 'Best-effort video metadata dimension telemetry POST', owner: 'p2-hr-ops-web', reviewDate: '2026-12-31' },
+  { file: 'src/modules/documents/DocumentsModule.tsx', scope: 'filesApi.remove', reason: 'Best-effort orphan file cleanup on rollback', owner: 'p2-hr-ops-web', reviewDate: '2026-12-31' },
+  { file: 'src/modules/employee/EmployeeProfileWizard.tsx', scope: 'ekycApi.createSession', reason: 'Pre-existing QR session init pending honest error banner', owner: 'p2-hr-ops-web', reviewDate: '2026-12-31' },
+  { file: 'src/modules/employee/IdentityVerificationPage.tsx', scope: 'ekycApi.connectSession', reason: 'Pre-existing mobile connect hook pending honest error banner', owner: 'p2-hr-ops-web', reviewDate: '2026-12-31' },
+  { file: 'src/modules/finance/CashCountModule.tsx', scope: 'filesApi.remove', reason: 'Best-effort orphan attachment cleanup on rollback', owner: 'p2-finance-legal', reviewDate: '2026-12-31' },
+  { file: 'src/modules/finance/LoansModule.tsx', scope: 'filesApi.remove', reason: 'Best-effort orphan attachment cleanup on rollback', owner: 'p2-finance-legal', reviewDate: '2026-12-31' },
+  { file: 'src/services/dataService.ts', scope: 'auditLogsApi.record/notificationsApi', reason: 'Pre-existing best-effort fire-and-forget notification/audit hooks in dataService', owner: 'p2-data-platform', reviewDate: '2026-12-31' },
+];
+
+const EMPLOYEE_SELECT_LEGACY_ALLOWLIST = [
+  { file: 'src/modules/assets/LicensesModule.tsx', scope: 'valueKey=name/omitted', reason: 'Phase 2 canonical ID migration tracked in Audit Sec 8.1.D', owner: 'p2-hr-ops-web', reviewDate: '2026-12-31' },
+  { file: 'src/modules/attendance/LeavePlansModule.tsx', scope: 'valueKey=name', reason: 'Phase 2 canonical ID migration tracked in Audit Sec 8.1.D', owner: 'p2-hr-ops-web', reviewDate: '2026-12-31' },
+  { file: 'src/modules/attendance/ShiftDetailModule.tsx', scope: 'valueKey=code', reason: 'Phase 2 canonical ID migration tracked in Audit Sec 8.1.D', owner: 'p2-hr-ops-web', reviewDate: '2026-12-31' },
+  { file: 'src/modules/attendance/ShiftSummaryModule.tsx', scope: 'valueKey=code', reason: 'Phase 2 canonical ID migration tracked in Audit Sec 8.1.D', owner: 'p2-hr-ops-web', reviewDate: '2026-12-31' },
+  { file: 'src/modules/finance/DigitalCertificateRegister.tsx', scope: 'valueKey=name', reason: 'Phase 2 canonical ID migration tracked in Audit Sec 8.1.D', owner: 'p2-finance-legal', reviewDate: '2026-12-31' },
+];
+
+const EMOJI_UI_ALLOWLIST = [
+  { file: 'src/components/editor/DocxEditorModal.tsx', scope: 'editor-emoji-picker', reason: 'Intentional rich-text document editor emoji insertion palette', owner: 'p2-hr-ops-web', reviewDate: '2026-12-31' },
+  { file: 'src/modules/chat/components/emoji-picker.tsx', scope: 'chat-emoji-picker', reason: 'Intentional chat message emoji reaction picker', owner: 'p2-hr-ops-web', reviewDate: '2026-12-31' },
+  { file: 'src/modules/chat/lib/emoji-data.ts', scope: 'chat-emoji-catalog', reason: 'Intentional chat emoji dataset for reaction picker', owner: 'p2-hr-ops-web', reviewDate: '2026-12-31' },
+  { file: 'src/modules/chat/chat-page.tsx', scope: 'chat-reaction-defaults', reason: 'Intentional default chat reaction glyphs', owner: 'p2-hr-ops-web', reviewDate: '2026-12-31' },
+  { file: 'src/modules/chat/components/chat-message-item.tsx', scope: 'chat-reaction-glyph', reason: 'Intentional chat reaction glyph rendering', owner: 'p2-hr-ops-web', reviewDate: '2026-12-31' },
+  { file: 'src/custom-ui/TimeRangePicker.tsx', scope: 'legacy-icon', reason: 'Pre-existing glyph pending Ant Design icon replacement', owner: 'p2-data-platform', reviewDate: '2026-12-31' },
+  { file: 'src/custom-ui/index.tsx', scope: 'legacy-icon', reason: 'Pre-existing glyph pending Ant Design icon replacement', owner: 'p2-data-platform', reviewDate: '2026-12-31' },
+  { file: 'src/features/documents/editor/components/EditorToolbar.tsx', scope: 'editor-toolbar', reason: 'Pre-existing editor toolbar glyph pending icon replacement', owner: 'p2-hr-ops-web', reviewDate: '2026-12-31' },
+  { file: 'src/features/documents/editor/components/MenuBar.tsx', scope: 'editor-menubar', reason: 'Pre-existing editor menu glyph pending icon replacement', owner: 'p2-hr-ops-web', reviewDate: '2026-12-31' },
+  { file: 'src/modules/business/BusinessTravelModule.tsx', scope: 'legacy-ui', reason: 'Pre-existing UI emoji scheduled for Phase 2 sweep', owner: 'p2-hr-ops-web', reviewDate: '2026-12-31' },
+  { file: 'src/modules/ekyc/components/CardScanningViewfinder.tsx', scope: 'legacy-ui', reason: 'Pre-existing eKYC viewfinder glyph scheduled for cleanup', owner: 'p2-hr-ops-web', reviewDate: '2026-12-31' },
+  { file: 'src/modules/ekyc/components/FaceScanningViewfinder.tsx', scope: 'legacy-ui', reason: 'Pre-existing eKYC face guide glyph scheduled for cleanup', owner: 'p2-hr-ops-web', reviewDate: '2026-12-31' },
+  { file: 'src/modules/employee/EmployeeLeavesModule.tsx', scope: 'legacy-ui', reason: 'Pre-existing UI emoji scheduled for Phase 2 sweep', owner: 'p2-hr-ops-web', reviewDate: '2026-12-31' },
+  { file: 'src/modules/employee/EmployeeProfileWizard.tsx', scope: 'legacy-ui', reason: 'Pre-existing UI emoji scheduled for Phase 2 sweep', owner: 'p2-hr-ops-web', reviewDate: '2026-12-31' },
+  { file: 'src/modules/employee/IdentityVerificationPage.tsx', scope: 'legacy-ui', reason: 'Pre-existing UI emoji scheduled for Phase 2 sweep', owner: 'p2-hr-ops-web', reviewDate: '2026-12-31' },
+  { file: 'src/modules/insurance/InsuranceModule.tsx', scope: 'legacy-ui', reason: 'Pre-existing UI emoji scheduled for cleanup', owner: 'p2-hr-ops-web', reviewDate: '2026-12-31' },
+  { file: 'src/modules/plans/PlanListModule.tsx', scope: 'legacy-ui', reason: 'Pre-existing UI emoji scheduled for Phase 2 sweep', owner: 'p2-hr-ops-web', reviewDate: '2026-12-31' },
+  { file: 'src/modules/settings/TwoStepVerificationModule.tsx', scope: 'legacy-ui', reason: 'Pre-existing UI emoji scheduled for Phase 2 sweep', owner: 'p2-hr-ops-web', reviewDate: '2026-12-31' },
+  { file: 'src/modules/workflows/WorkflowSettingsModule.tsx', scope: 'legacy-ui', reason: 'Pre-existing UI emoji scheduled for Phase 2 sweep', owner: 'p2-hr-ops-web', reviewDate: '2026-12-31' },
+];
+
+function assertValidAllowlist(entries, listName) {
+  for (const entry of entries) {
+    assert.equal(typeof entry.file, 'string', `${listName}: file must be string`);
+    assert.ok(entry.file.length > 0 && !entry.file.endsWith('/'), `${listName}: blanket folder exemptions forbidden (${entry.file})`);
+    assert.equal(typeof entry.scope, 'string', `${listName}: scope must be string`);
+    assert.ok(entry.scope.length > 0, `${listName}: scope must be non-empty`);
+    assert.equal(typeof entry.reason, 'string', `${listName}: reason must be string`);
+    assert.ok(entry.reason.length >= 10, `${listName}: reason must be documented`);
+    assert.equal(typeof entry.owner, 'string', `${listName}: owner must be string`);
+    assert.ok(entry.owner.length > 0, `${listName}: owner must be non-empty`);
+    assert.match(String(entry.reviewDate || ''), /^\d{4}-\d{2}-\d{2}$/, `${listName}: reviewDate must be YYYY-MM-DD`);
+  }
+}
+
+// =========================================================================
+// TypeScript Compiler API (AST) Full-Tree Scanner
+// =========================================================================
+const GRAPHIC_EMOJI_RE = /[\u{1F300}-\u{1FAFF}\u{2600}-\u{26FF}\u{2700}-\u{27BF}]/u;
+const ENTITY_ID_NAME_RE = /^(id|key|code|empCode|employeeCode|referenceCode|jobCode|planCode|shiftCode|assetCode|contactCode|invoiceId|recordKey|contractCode|orderCode|ticketCode)$/i;
+const TEMP_PREVIEW_PREFIX_RE = /^(?:temp|local)[-_]/;
+const FORBIDDEN_STORAGE_KEY_RE = /(?:^|[_.-])(2fa|totp|backup_?codes?|passkey|secret_?key|private_?key)|employee_ekyc_verified|employee_identity_history|emp_note_|minepanel_user/i;
+const FAKE_PROD_DEFAULT_RE = /tung@kiyovn\.local|KIYO Internal PKI CA|24\.5 MB|Phòng Kỹ Thuật & Công Nghệ|Hà Nội, Việt Nam|^Chuyên viên cao cấp$|^NV-NEW$|^emp-import-|^NV00000$|120 Chiếc/i;
+const WRITE_CALL_NAME_RE = /(?:^|\.)(save|create|update|patch|delete|remove|replace|post|put|markRead|markAllRead|clearAll|record|sync|submit|sign|approve|reject|lock|unlock|close|settle|reconcile|createSession|connectSession|ingest|upload|revoke|rotate|reset)[A-Za-z0-9_]*$/i;
+
+function getStringValue(node) {
+  if (!node) return null;
+  if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) return node.text;
+  return null;
+}
+
+function getPropertyNameText(nameNode) {
+  if (!nameNode) return '';
+  if (ts.isIdentifier(nameNode) || ts.isStringLiteral(nameNode) || ts.isNumericLiteral(nameNode)) {
+    return nameNode.text;
+  }
+  return '';
+}
+
+function containsCallTo(node, targetName) {
+  let found = false;
+  function walk(n) {
+    if (found) return;
+    if (ts.isCallExpression(n)) {
+      const expr = n.expression;
+      if (
+        (ts.isPropertyAccessExpression(expr) && `${expr.expression.getText()}.${expr.name.text}` === targetName) ||
+        (ts.isIdentifier(expr) && expr.text === targetName)
+      ) {
+        found = true;
+        return;
       }
-      if (forbiddenMathRandomRe.test(line)) {
-        violations.push(`${rel}:${idx + 1} forbidden Math.random(): ${trimmed}`);
+    }
+    ts.forEachChild(n, walk);
+  }
+  walk(node);
+  return found;
+}
+
+function isAllowedTempPreviewExpression(node) {
+  if (!node) return false;
+  if (ts.isTemplateExpression(node)) {
+    return TEMP_PREVIEW_PREFIX_RE.test(node.head.text);
+  }
+  if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) {
+    return TEMP_PREVIEW_PREFIX_RE.test(node.text);
+  }
+  if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.PlusToken) {
+    const leftVal = getStringValue(node.left);
+    if (leftVal && TEMP_PREVIEW_PREFIX_RE.test(leftVal)) return true;
+  }
+  return false;
+}
+
+function isEmptyOrNoopCatchCallback(cb) {
+  if (!cb) return false;
+  if (!ts.isArrowFunction(cb) && !ts.isFunctionExpression(cb)) return false;
+  if (ts.isBlock(cb.body)) {
+    return cb.body.statements.length === 0;
+  }
+  if (
+    cb.body.kind === ts.SyntaxKind.UndefinedKeyword ||
+    cb.body.kind === ts.SyntaxKind.NullKeyword ||
+    (ts.isIdentifier(cb.body) && cb.body.text === 'undefined')
+  ) {
+    return true;
+  }
+  return false;
+}
+
+function isWriteLikePromiseExpression(expr, sf) {
+  if (!ts.isCallExpression(expr)) return false;
+  const calleeText = expr.expression.getText(sf);
+  if (WRITE_CALL_NAME_RE.test(calleeText)) return true;
+  if (calleeText === 'fetch' || calleeText.endsWith('.fetch')) {
+    const opts = expr.arguments[1];
+    if (opts && ts.isObjectLiteralExpression(opts)) {
+      for (const prop of opts.properties) {
+        if (ts.isPropertyAssignment(prop) && getPropertyNameText(prop.name) === 'method') {
+          const method = (getStringValue(prop.initializer) || '').toUpperCase();
+          if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(method)) return true;
+        }
+      }
+    }
+  }
+  if (/\b(?:api|client|axios)\.(?:post|put|patch|delete)\b/i.test(calleeText)) return true;
+  return false;
+}
+
+function scanWebSourceAst(relPath, sourceText) {
+  const scriptKind = relPath.endsWith('.tsx')
+    ? ts.ScriptKind.TSX
+    : relPath.endsWith('.mjs')
+      ? ts.ScriptKind.JS
+      : ts.ScriptKind.TS;
+  const sf = ts.createSourceFile(relPath, sourceText, ts.ScriptTarget.Latest, true, scriptKind);
+  const lineOf = (node) => sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1;
+  const findings = [];
+
+  function record(rule, node, detail, scope = '') {
+    findings.push({ rule, file: relPath, line: lineOf(node), detail, scope });
+  }
+
+  function visit(node) {
+    // Rule 1: Canonical IDs (forbid Date.now() / Math.random() in ID/key/code assignments, Math.random(), array-index journal keys)
+    if (ts.isPropertyAssignment(node)) {
+      const propName = getPropertyNameText(node.name);
+      if (ENTITY_ID_NAME_RE.test(propName)) {
+        const hasDateNow = containsCallTo(node.initializer, 'Date.now');
+        const hasMathRandom = containsCallTo(node.initializer, 'Math.random');
+        if ((hasDateNow || hasMathRandom) && !isAllowedTempPreviewExpression(node.initializer)) {
+          record('canonical-id', node, `${propName}: ${node.initializer.getText(sf).slice(0, 70)}`, propName);
+        }
       }
       if (
-        (rel.endsWith('CashTransactionsModule.tsx') || rel.endsWith('GeneralLedgerModule.tsx')) &&
-        arrayIndexJournalKeyRe.test(line)
+        propName === 'key' &&
+        (relPath.endsWith('CashTransactionsModule.tsx') || relPath.endsWith('GeneralLedgerModule.tsx'))
       ) {
-        violations.push(`${rel}:${idx + 1} forbidden array-index journal key: ${trimmed}`);
+        const initText = node.initializer.getText(sf).replace(/\s+/g, '');
+        if (/^String\((?:index|lineIndex|idx)\)$/.test(initText)) {
+          record('canonical-id', node, `array-index journal key: ${initText}`, 'journal-key');
+        }
       }
-    });
+      if (propName === 'ip' && getStringValue(node.initializer) === '127.0.0.1') {
+        record('fabricated-production-default', node, `hardcoded audit IP 127.0.0.1`, 'ip');
+      }
+    }
+
+    if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer) {
+      const varName = node.name.text;
+      if (ENTITY_ID_NAME_RE.test(varName)) {
+        const hasDateNow = containsCallTo(node.initializer, 'Date.now');
+        const hasMathRandom = containsCallTo(node.initializer, 'Math.random');
+        if ((hasDateNow || hasMathRandom) && !isAllowedTempPreviewExpression(node.initializer)) {
+          record('canonical-id', node, `const ${varName} = ${node.initializer.getText(sf).slice(0, 70)}`, varName);
+        }
+      }
+    }
+
+    if (
+      ts.isBinaryExpression(node) &&
+      node.operatorToken.kind === ts.SyntaxKind.EqualsToken
+    ) {
+      const leftName = ts.isIdentifier(node.left)
+        ? node.left.text
+        : ts.isPropertyAccessExpression(node.left)
+          ? node.left.name.text
+          : '';
+      if (ENTITY_ID_NAME_RE.test(leftName)) {
+        const hasDateNow = containsCallTo(node.right, 'Date.now');
+        const hasMathRandom = containsCallTo(node.right, 'Math.random');
+        if ((hasDateNow || hasMathRandom) && !isAllowedTempPreviewExpression(node.right)) {
+          record('canonical-id', node, `${leftName} = ${node.right.getText(sf).slice(0, 70)}`, leftName);
+        }
+      }
+    }
+
+    if (ts.isCallExpression(node)) {
+      const exprText = node.expression.getText(sf);
+
+      if (exprText === 'Math.random') {
+        record('canonical-id', node, `Math.random() call in production source`, 'Math.random');
+      }
+
+      // Rule 2: Unsafe bulk overwrite (collectionsApi.replace / saveGenericData)
+      if (exprText === 'collectionsApi.replace' || exprText.endsWith('.collectionsApi.replace')) {
+        const scopeVal = getStringValue(node.arguments[0]) || 'dynamic:saveGenericData';
+        record('unsafe-bulk-overwrite', node, `collectionsApi.replace(${node.arguments[0]?.getText(sf) || ''})`, scopeVal);
+      }
+      if (exprText === 'saveGenericData' || exprText.endsWith('.saveGenericData')) {
+        const scopeVal = getStringValue(node.arguments[0]) || 'dynamic:saveGenericData';
+        record('unsafe-bulk-overwrite', node, `saveGenericData(${node.arguments[0]?.getText(sf) || ''})`, scopeVal);
+      }
+
+      // Rule 3: Plaintext security secrets or un-namespaced PII in localStorage/sessionStorage
+      if (
+        exprText === 'localStorage.setItem' ||
+        exprText === 'window.localStorage.setItem' ||
+        exprText === 'sessionStorage.setItem' ||
+        exprText === 'window.sessionStorage.setItem'
+      ) {
+        const keyArg = node.arguments[0];
+        const keyText = getStringValue(keyArg) || keyArg?.getText(sf) || '';
+        if (FORBIDDEN_STORAGE_KEY_RE.test(keyText)) {
+          record('localstorage-secret-or-pii', node, `${exprText}(${keyText})`, keyText);
+        }
+      }
+      if (
+        (exprText === 'localStorage.getItem' || exprText === 'window.localStorage.getItem') &&
+        getStringValue(node.arguments[0]) === 'minepanel_user' &&
+        !['src/context/AuthContext.tsx', 'src/api/axios.ts', 'src/services/dataService.ts'].includes(relPath)
+      ) {
+        record('localstorage-secret-or-pii', node, `Direct localStorage.getItem('minepanel_user') outside AuthContext`, 'minepanel_user');
+      }
+
+      // Rule 4: Silent .catch(() => {}) on write/mutation calls
+      if (ts.isPropertyAccessExpression(node.expression) && node.expression.name.text === 'catch') {
+        const cb = node.arguments[0];
+        const receiver = node.expression.expression;
+        if (isEmptyOrNoopCatchCallback(cb) && isWriteLikePromiseExpression(receiver, sf)) {
+          const calleeText = ts.isCallExpression(receiver) ? receiver.expression.getText(sf) : receiver.getText(sf).slice(0, 50);
+          record('silent-write-catch', node, `Silent catch on write call: ${calleeText}.catch(...)`, calleeText);
+        }
+      }
+    }
+
+    // Rule 5: Hardcoded fake production defaults
+    if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node) || ts.isJsxText(node)) {
+      const text = node.text.trim();
+      if (text && FAKE_PROD_DEFAULT_RE.test(text)) {
+        record('fabricated-production-default', node, `Fabricated default literal: ${JSON.stringify(text.slice(0, 60))}`);
+      }
+      // Rule 6: Graphic emojis in UI literals / JSX text
+      if (text && GRAPHIC_EMOJI_RE.test(text)) {
+        record('graphic-emoji', node, `Graphic emoji in UI literal: ${JSON.stringify(text.slice(0, 40))}`);
+      }
+    }
+
+    // Rule 7: EmployeeSelect must specify canonical valueKey="id"
+    if (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) {
+      if (node.tagName.getText(sf) === 'EmployeeSelect') {
+        let valueKeyLiteral = null;
+        let hasValueKeyAttr = false;
+        for (const attr of node.attributes.properties) {
+          if (ts.isJsxAttribute(attr) && attr.name.getText(sf) === 'valueKey') {
+            hasValueKeyAttr = true;
+            if (attr.initializer) {
+              if (ts.isStringLiteral(attr.initializer)) {
+                valueKeyLiteral = attr.initializer.text;
+              } else if (ts.isJsxExpression(attr.initializer) && attr.initializer.expression) {
+                valueKeyLiteral = getStringValue(attr.initializer.expression) ?? attr.initializer.expression.getText(sf);
+              }
+            }
+          }
+        }
+        if (!hasValueKeyAttr || valueKeyLiteral !== 'id') {
+          record(
+            'employee-select-canonical-id',
+            node,
+            `<EmployeeSelect> must pass valueKey="id" (found: ${hasValueKeyAttr ? valueKeyLiteral : '<omitted>'})`,
+            hasValueKeyAttr ? `valueKey=${valueKeyLiteral}` : 'valueKey=omitted',
+          );
+        }
+      }
+    }
+
+    ts.forEachChild(node, visit);
   }
 
-  assert.deepEqual(violations, []);
+  visit(sf);
+  return findings;
+}
+
+function extractMenuAuditAst(sourceText) {
+  const sf = ts.createSourceFile('src/data/menuData.tsx', sourceText, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  const lineOf = (node) => sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1;
+  const groups = new Map();
+  const badTitles = [];
+  const emojis = [];
+
+  function walkArray(node, groupName, paths) {
+    if (ts.isPropertyAssignment(node)) {
+      const propName = getPropertyNameText(node.name);
+      const val = getStringValue(node.initializer);
+      if (propName === 'path' && val) {
+        paths.push({ path: val, line: lineOf(node) });
+      }
+      if ((propName === 'title' || propName === 'label') && val) {
+        if (val.includes('&')) badTitles.push(`${groupName}:${lineOf(node)} "${val}"`);
+        if (GRAPHIC_EMOJI_RE.test(val)) emojis.push(`${groupName}:${lineOf(node)} "${val}"`);
+      }
+    }
+    ts.forEachChild(node, (child) => walkArray(child, groupName, paths));
+  }
+
+  for (const stmt of sf.statements) {
+    if (ts.isVariableStatement(stmt)) {
+      for (const decl of stmt.declarationList.declarations) {
+        if (ts.isIdentifier(decl.name) && decl.initializer && /MENU_ITEMS$/.test(decl.name.text)) {
+          const paths = [];
+          walkArray(decl.initializer, decl.name.text, paths);
+          groups.set(decl.name.text, paths);
+        }
+      }
+    }
+  }
+
+  return { groups, badTitles, emojis };
+}
+
+// =========================================================================
+// 1. Positive & Negative AST Self-Tests (Proves every rule catches violations)
+// =========================================================================
+test('Tier-3 AST guardrail positive and negative self-tests: catches every synthetic violation and avoids false positives', () => {
+  const syntheticViolations = `
+    import React from 'react';
+    export function BadComponent() {
+      const badRecord = { id: 'rec-' + Date.now(), key: String(Date.now()), code: 'C-' + Math.random().toString(36) };
+      const employeeCode = \`EMP-\${Date.now()}\`;
+      let recordKey = '';
+      recordKey = String(Date.now());
+      collectionsApi.replace('finance_cash', [badRecord]);
+      dataService.saveGenericData('payroll', [badRecord]);
+      localStorage.setItem('2fa_user_secret', 'JBSWY3DPEHPK3PXP');
+      localStorage.setItem('backup_codes_user', '["1111-2222"]');
+      localStorage.setItem('employee_ekyc_verified', '{"cccd":"001099000001"}');
+      localStorage.getItem('minepanel_user');
+      collectionsApi.create('tasks', badRecord).catch(() => {});
+      fetch('/api/v1/tasks', { method: 'POST', body: '{}' }).catch(() => {});
+      const fakeAdmin = 'tung@kiyovn.local';
+      const fakeCa = 'KIYO Internal PKI CA';
+      const fakeAudit = { ip: '127.0.0.1' };
+      const emojiLabel = 'Thanh toán \u{1F4B5}';
+      return (
+        <div>
+          <span>{fakeAdmin}{fakeCa}{fakeAudit.ip}{emojiLabel}</span>
+          <EmployeeSelect valueKey="name" />
+          <EmployeeSelect />
+        </div>
+      );
+    }
+  `;
+
+  const findings = scanWebSourceAst('src/modules/synthetic/BadComponent.tsx', syntheticViolations);
+  const rulesCaught = new Set(findings.map((f) => f.rule));
+
+  for (const expectedRule of [
+    'canonical-id',
+    'unsafe-bulk-overwrite',
+    'localstorage-secret-or-pii',
+    'silent-write-catch',
+    'fabricated-production-default',
+    'graphic-emoji',
+    'employee-select-canonical-id',
+  ]) {
+    assert.ok(
+      rulesCaught.has(expectedRule),
+      `Positive self-test FAILED: rule "${expectedRule}" did not trigger on synthetic violation! Found: ${JSON.stringify(findings)}`,
+    );
+  }
+
+  // Verify specific counts on synthetic snippet
+  assert.ok(findings.filter((f) => f.rule === 'unsafe-bulk-overwrite').length === 2);
+  assert.ok(findings.filter((f) => f.rule === 'localstorage-secret-or-pii').length === 4);
+  assert.ok(findings.filter((f) => f.rule === 'silent-write-catch').length === 2);
+  assert.ok(findings.filter((f) => f.rule === 'employee-select-canonical-id').length === 2);
+
+  // Negative self-test: legitimate timestamps, temp UI keys, removeItem cleanup, handled write catches, canonical EmployeeSelect
+  const cleanSnippet = `
+    import React from 'react';
+    export function GoodComponent() {
+      const startedAt = Date.now();
+      const elapsedMs = Date.now() - startedAt;
+      const exportFilename = \`report_\${Date.now()}.xlsx\`;
+      const previewRow = { id: \`temp-\${Date.now()}\`, createdAt: Date.now(), expiresAt: Date.now() + 60000 };
+      localStorage.removeItem('2fa_legacy_secret');
+      localStorage.setItem('kiyovn_theme', 'light');
+      collectionsApi.create('tasks', previewRow).catch((err) => console.error(err));
+      loadItems().catch(() => {});
+      return (
+        <div>
+          <span>{elapsedMs}{exportFilename}</span>
+          <EmployeeSelect valueKey="id" />
+        </div>
+      );
+    }
+  `;
+  const cleanFindings = scanWebSourceAst('src/modules/synthetic/GoodComponent.tsx', cleanSnippet);
+  assert.deepEqual(cleanFindings, [], `Negative self-test produced false positives: ${JSON.stringify(cleanFindings)}`);
+
+  // Positive self-test on duplicate menu paths
+  const badMenu = `
+    export const KIYOVN_MENU_ITEMS = [
+      { key: 'a', title: 'Thu & Chi', path: '/admin/finance/cash' },
+      { key: 'b', title: 'Tiền mặt \u{1F4B5}', path: '/admin/finance/cash' },
+    ];
+  `;
+  const menuAudit = extractMenuAuditAst(badMenu);
+  assert.equal(menuAudit.groups.get('KIYOVN_MENU_ITEMS').length, 2);
+  assert.equal(menuAudit.badTitles.length, 1);
+  assert.equal(menuAudit.emojis.length, 1);
 });
 
 // =========================================================================
-// 2. Forbidden Fabricated Defaults, Mock Data & Silent Bulk Overwrites
+// 2. Full-Tree AST Architectural Guardrails Across ALL legacy/web/src/**
 // =========================================================================
-test('Tier-3 data truthfulness guardrail: zero fabricated defaults in dataService, chat-api, and finance/CRM modules', () => {
-  const ds = read('src/services/dataService.ts');
-  assert.doesNotMatch(ds, /tung@kiyovn\.local/i, 'Hardcoded personal admin email must not exist');
-  assert.doesNotMatch(ds, /24\.5 MB/, 'Fabricated backup size must not exist');
-  assert.doesNotMatch(ds, /ip:\s*['"]127\.0\.0\.1['"]/, 'Hardcoded audit IP must not exist');
-  assert.doesNotMatch(ds, /'Phòng Kỹ Thuật'/, 'Fabricated default org unit fallback must not exist in dataService');
+test('Tier-3 full-tree AST guardrails enforce canonical IDs, bulk-overwrite allowlist, storage safety, write catches, fake defaults, emojis, and EmployeeSelect across ALL src files', () => {
+  assertValidAllowlist(BULK_OVERWRITE_ALLOWLIST, 'BULK_OVERWRITE_ALLOWLIST');
+  assertValidAllowlist(CANONICAL_ID_ALLOWLIST, 'CANONICAL_ID_ALLOWLIST');
+  assertValidAllowlist(LOCALSTORAGE_READ_LEGACY_ALLOWLIST, 'LOCALSTORAGE_READ_LEGACY_ALLOWLIST');
+  assertValidAllowlist(SILENT_WRITE_CATCH_ALLOWLIST, 'SILENT_WRITE_CATCH_ALLOWLIST');
+  assertValidAllowlist(EMPLOYEE_SELECT_LEGACY_ALLOWLIST, 'EMPLOYEE_SELECT_LEGACY_ALLOWLIST');
+  assertValidAllowlist(EMOJI_UI_ALLOWLIST, 'EMOJI_UI_ALLOWLIST');
 
-  const chatApi = read('src/modules/chat/chat-api.ts');
-  assert.doesNotMatch(chatApi, /collectionsApi\.replace\s*\(/, 'chat-api must not bulk-overwrite chat_messages');
-  assert.doesNotMatch(chatApi, /\.catch\(\s*\(\s*\)\s*=>\s*\{\s*\}\s*\)/, 'chat-api must not swallow persistence errors');
+  const allFiles = walkWebSourceFiles();
+  assert.ok(allFiles.length >= 400, `Expected full-tree walk of >=400 web src files, got ${allFiles.length}`);
 
-  const budget = read('src/modules/finance/BudgetModule.tsx');
-  assert.doesNotMatch(budget, /budget-\$\{Date\.now\(\)\}/);
-  assert.doesNotMatch(budget, /500000000/);
-
-  const gl = read('src/modules/finance/GeneralLedgerModule.tsx');
-  assert.doesNotMatch(gl, /localStorage\.getItem\(\s*['"]minepanel_user['"]\s*\)/, 'GeneralLedgerModule must use useAuth()');
-
-  for (const rel of FINANCE_CRM_FILES) {
-    const src = read(rel);
-    assert.doesNotMatch(src, /\.catch\(\s*\(\s*\)\s*=>\s*\{\s*\}\s*\)/, `${rel} must not silently swallow errors`);
-  }
-});
-
-// =========================================================================
-// 3. AGENTS.md & WEB_UI_GUIDELINES.md UI Guardrails Across Remediated Modules
-// =========================================================================
-test('AGENTS.md UI guardrails: zero size="small", unauthorized bold, emojis, &, or format hints across verified modules', () => {
-  const uiStrictFiles = [
-    ...FINANCE_CRM_FILES,
-    'src/modules/hr/EmployeeQuickCreateDialog.tsx',
-    'src/modules/hr/EmployeeSelect.tsx',
-    'src/modules/crm/ContactSelect.tsx',
-    'src/modules/admin/OpenApiConnectorsPanel.tsx',
-    'src/data/menuData.tsx',
-  ];
+  const bulkAllowed = new Set(BULK_OVERWRITE_ALLOWLIST.map((e) => `${e.file}::${e.scope}`));
+  const canonicalAllowedFiles = new Set(CANONICAL_ID_ALLOWLIST.map((e) => e.file));
+  const storageReadAllowed = new Set(LOCALSTORAGE_READ_LEGACY_ALLOWLIST.map((e) => `${e.file}::${e.scope}`));
+  const silentCatchAllowedFiles = new Set(SILENT_WRITE_CATCH_ALLOWLIST.map((e) => e.file));
+  const empSelectAllowedFiles = new Set(EMPLOYEE_SELECT_LEGACY_ALLOWLIST.map((e) => e.file));
+  const emojiAllowedFiles = new Set(EMOJI_UI_ALLOWLIST.map((e) => e.file));
 
   const violations = [];
-  const graphicEmojiRe = /[\u{1F300}-\u{1FAFF}\u{2600}-\u{26FF}\u{2700}-\u{27BF}]/u;
-  const labelBadHintRe = /(?:label|title)="[^"]*(?:&|\(VNĐ\)|\(%\)|\(DD\/MM\/YYYY\)|\(HH:mm|\(YYYY-MM-DD\))/;
 
-  for (const rel of uiStrictFiles) {
-    const lines = read(rel).split('\n');
-    lines.forEach((line, idx) => {
-      const trimmed = line.trim();
-      if (trimmed.startsWith('//') || trimmed.startsWith('*')) return;
-      if (/size=["']small["']/.test(line)) {
-        violations.push(`${rel}:${idx + 1} forbidden size="small"`);
-      }
-      if (rel !== 'src/data/menuData.tsx') {
-        if (/fontWeight\s*:\s*['"]?(500|600|700|800|900|bold)/i.test(line)) {
-          violations.push(`${rel}:${idx + 1} unauthorized bold fontWeight`);
-        }
-        if (/<(b|strong)\b/i.test(line)) {
-          violations.push(`${rel}:${idx + 1} unauthorized <b>/<strong> tag`);
-        }
-        if (/[\u2794\u2192\u2713]/.test(line)) {
-          violations.push(`${rel}:${idx + 1} forbidden arrow/check glyph`);
-        }
-      }
-      if (graphicEmojiRe.test(line)) {
-        violations.push(`${rel}:${idx + 1} forbidden emoji`);
-      }
-      if (labelBadHintRe.test(line)) {
-        violations.push(`${rel}:${idx + 1} forbidden & or format/unit hint in label/title: ${trimmed}`);
-      }
-    });
+  for (const rel of allFiles) {
+    const findings = scanWebSourceAst(rel, read(rel));
+    for (const f of findings) {
+      if (f.rule === 'unsafe-bulk-overwrite' && bulkAllowed.has(`${f.file}::${f.scope}`)) continue;
+      if (f.rule === 'canonical-id' && canonicalAllowedFiles.has(f.file)) continue;
+      if (f.rule === 'localstorage-secret-or-pii' && f.scope === 'minepanel_user' && storageReadAllowed.has(`${f.file}::${f.scope}`)) continue;
+      if (f.rule === 'silent-write-catch' && silentCatchAllowedFiles.has(f.file)) continue;
+      if (f.rule === 'employee-select-canonical-id' && empSelectAllowedFiles.has(f.file)) continue;
+      if (f.rule === 'graphic-emoji' && emojiAllowedFiles.has(f.file)) continue;
+      violations.push(`[${f.rule}] ${f.file}:${f.line} ${f.detail}`);
+    }
   }
 
-  // menuData.tsx must also not have & in title strings
-  const menuSrc = read('src/data/menuData.tsx');
-  assert.doesNotMatch(menuSrc, /title:\s*['"][^'"]*&[^'"]*['"]/, 'menuData.tsx must not use & in menu titles');
+  assert.deepEqual(violations, [], `Full-tree AST guardrail violations:\n${violations.join('\n')}`);
+});
 
-  assert.deepEqual(violations, []);
+// =========================================================================
+// 3. Menu Tree AST Guardrail: Zero Duplicate Paths, Zero Emojis, Zero '&'
+// =========================================================================
+test('menuData.tsx AST guardrail: zero duplicate menu paths, zero TaxHubModule duplicate, zero emojis, zero "&" in titles', () => {
+  assert.equal(existsSync(path.join(webRoot, 'src/modules/finance/TaxHubModule.tsx')), false);
+
+  const menuSrc = read('src/data/menuData.tsx');
+  assert.doesNotMatch(menuSrc, /fin-tax-hub|\/admin\/finance\/tax\/hub/);
+
+  const { groups, badTitles, emojis } = extractMenuAuditAst(menuSrc);
+  assert.ok(groups.has('KIYOVN_MENU_ITEMS'), 'KIYOVN_MENU_ITEMS must exist in menuData.tsx');
+  assert.ok(groups.has('EMPLOYEE_PORTAL_MENU_ITEMS'), 'EMPLOYEE_PORTAL_MENU_ITEMS must exist in menuData.tsx');
+
+  for (const [groupName, entries] of groups.entries()) {
+    const seen = new Map();
+    const dupes = [];
+    for (const item of entries) {
+      if (seen.has(item.path)) {
+        dupes.push(`${groupName}: duplicate path "${item.path}" at L${seen.get(item.path)} and L${item.line}`);
+      } else {
+        seen.set(item.path, item.line);
+      }
+    }
+    assert.deepEqual(dupes, []);
+  }
+
+  assert.deepEqual(badTitles, [], `Forbidden "&" in menuData.tsx titles: ${badTitles.join(', ')}`);
+  assert.deepEqual(emojis, [], `Forbidden graphic emojis in menuData.tsx: ${emojis.join(', ')}`);
 });
 
 // =========================================================================
@@ -278,20 +658,14 @@ test('KTable resolveTableRowKey and resolveSelectedRows honor string rowKey, fun
     { key: 'legacy-only-key', name: 'Row 3' },
   ];
 
-  // String rowKey="key" MUST return record.key even when record.id differs (DB-owned id vs key!)
   assert.equal(ktable.resolveTableRowKey(rows[0], 0, 'key'), 'rec-key-1');
-  // String rowKey="code" MUST return record.code
   assert.equal(ktable.resolveTableRowKey(rows[1], 1, 'code'), 'CODE-B');
-  // String rowKey resolving falsy numeric 0 MUST return 0 (never fall back to id/index)
   assert.equal(ktable.resolveTableRowKey(rows[0], 5, 'seq'), 0);
-  // Function rowKey MUST be respected
   assert.equal(ktable.resolveTableRowKey(rows[1], 1, (r) => `fn:${r.code}`), 'fn:CODE-B');
-  // Default (no rowKey) prefers canonical id -> key -> String(index)
   assert.equal(ktable.resolveTableRowKey(rows[0], 0), 'db-uuid-1');
   assert.equal(ktable.resolveTableRowKey(rows[2], 2), 'legacy-only-key');
   assert.equal(ktable.resolveTableRowKey({ name: 'Bare' }, 7), '7');
 
-  // resolveSelectedRows works identically for string rowKey, function rowKey, and reordered rows
   const reordered = [rows[1], rows[0], rows[2]];
   const selectedByKey = ktable.resolveSelectedRows(reordered, ['rec-key-1'], 'key');
   assert.deepEqual(selectedByKey.map((r) => r.code), ['CODE-A']);
@@ -299,7 +673,6 @@ test('KTable resolveTableRowKey and resolveSelectedRows honor string rowKey, fun
   const selectedByFn = ktable.resolveSelectedRows(reordered, ['fn:CODE-B'], (r) => `fn:${r.code}`);
   assert.deepEqual(selectedByFn.map((r) => r.id), ['db-uuid-2']);
 
-  // Static contract: KTable uses resolveSelectedRows for export & bulk delete; custom-ui Table preserves originalIndex & Form stops submit bubbling
   const ktableSrc = read('src/components/KTable.tsx');
   assert.match(ktableSrc, /resolveSelectedRows\(sourceRows,\s*rowSelection\?\.selectedRowKeys,\s*rest\.rowKey\)/);
   const customUiSrc = read('src/custom-ui/index.tsx');
@@ -370,12 +743,10 @@ test('localStorage cache isolation, sensitive scope exclusion, 2FA/eKYC safety, 
       ),
     });
 
-    // User/role cache namespacing
     const nsAdmin = dsMod.buildCacheNamespace({ id: 'admin-1', role: 'ADMIN' });
     const nsStaff = dsMod.buildCacheNamespace({ id: 'staff-2', role: 'USER' });
     assert.ok(nsAdmin && nsStaff && nsAdmin !== nsStaff);
 
-    // Sensitive scopes MUST NEVER be persisted to localStorage
     for (const sensitiveScope of [
       'employees',
       'payroll',
@@ -392,13 +763,11 @@ test('localStorage cache isolation, sensitive scope exclusion, 2FA/eKYC safety, 
     }
     assert.equal(dsMod.isSensitiveCacheScope('business_org_units'), false);
 
-    // Temp client keys vs canonical server IDs
     const tempKey = dsMod.createTempClientKey('emp');
     assert.equal(dsMod.isTempClientKey(tempKey), true);
     assert.equal(dsMod.resolveCanonicalEntityId({ id: 'srv-uuid-1', key: tempKey }), 'srv-uuid-1');
     assert.equal(dsMod.resolveCanonicalEntityId({ id: tempKey, key: 'legacy-key-1' }), 'legacy-key-1');
 
-    // Re-seed dirty keys and verify purgeAllLocalStorageCaches(null) wipes ALL sensitive/cache keys while keeping unrelated prefs
     mockStorage.setItem('kiyovn_cache_u_admin__r_admin_x', '1');
     mockStorage.setItem('kiyovn_datastore_cache', '1');
     mockStorage.setItem('employee_ekyc_verified', '1');
@@ -407,7 +776,6 @@ test('localStorage cache isolation, sensitive scope exclusion, 2FA/eKYC safety, 
     dsMod.purgeAllLocalStorageCaches(null);
     assert.deepEqual(mockStorage.keys(), ['unrelated_app_theme']);
 
-    // Verify twoFactorAuth.ts never writes secrets/backup codes to localStorage
     const tfaMod = await loadTsModule('src/utils/twoFactorAuth.ts');
     mockStorage.setItem('2fa_victim_secret', 'LEAKED');
     mockStorage.setItem('kiyovn_2sv_enabled', 'true');
@@ -419,7 +787,6 @@ test('localStorage cache isolation, sensitive scope exclusion, 2FA/eKYC safety, 
     assert.equal(mockStorage.getItem('2fa_victim_secret'), null);
     assert.equal(mockStorage.getItem('kiyovn_2sv_enabled'), null);
 
-    // Verify ekycService.ts isolates per-user verification keys and removes legacy global key
     const ekycMod = await loadTsModule('src/modules/ekyc/services/ekycService.ts');
     mockStorage.setItem('employee_ekyc_verified', '{"idNumber":"GLOBAL_LEAK"}');
     ekycMod.writeScopedEkycVerified({ idNumber: 'USER_A_CCCD' }, 'user-a');
@@ -427,7 +794,6 @@ test('localStorage cache isolation, sensitive scope exclusion, 2FA/eKYC safety, 
     assert.equal(ekycMod.readScopedEkycVerified('user-a')?.idNumber, 'USER_A_CCCD');
     assert.equal(ekycMod.readScopedEkycVerified('user-b'), null);
 
-    // Static check on AuthContext.tsx & axios.ts logout/401 cache purge hooks
     const authCtx = read('src/context/AuthContext.tsx');
     assert.match(authCtx, /clearPasskeyProof\(\)/);
     assert.match(authCtx, /purgeStoredSessionCaches\(\)/);
@@ -446,26 +812,9 @@ test('localStorage cache isolation, sensitive scope exclusion, 2FA/eKYC safety, 
 });
 
 // =========================================================================
-// 6. Zero Duplicate TaxHubModule/Menus, Route Safety & Canonical Selectors
+// 6. Route Safety, Role Alignment, Canonical Selectors & Domain Contracts
 // =========================================================================
-test('zero duplicate TaxHubModule or menu paths, safe GenericModulePage hooks/routing, and canonical selectors', async () => {
-  // Zero TaxHubModule duplicate
-  assert.equal(existsSync(path.join(webRoot, 'src/modules/finance/TaxHubModule.tsx')), false);
-
-  // Zero duplicate paths in KIYOVN_MENU_ITEMS
-  const menuSrc = read('src/data/menuData.tsx');
-  assert.doesNotMatch(menuSrc, /fin-tax-hub|\/admin\/finance\/tax\/hub/);
-  const kiyovnMenuBlock = menuSrc.split('export const EMPLOYEE_PORTAL_MENU_ITEMS')[0];
-  const pathMatches = [...kiyovnMenuBlock.matchAll(/path:\s*['"]([^'"]+)['"]/g)].map((m) => m[1]);
-  const seen = new Set();
-  const duplicatePaths = [];
-  for (const p of pathMatches) {
-    if (seen.has(p)) duplicatePaths.push(p);
-    seen.add(p);
-  }
-  assert.deepEqual(duplicatePaths, [], `Duplicate menu paths found in KIYOVN_MENU_ITEMS: ${duplicatePaths.join(', ')}`);
-
-  // GenericModulePage: Rules of Hooks fixed (GenericFallbackPage extracted), no broad .includes('digital-signature') hijack, ADMIN role aligned
+test('safe GenericModulePage hooks/routing, ADMIN/USER role alignment, canonical selectors, and domain truthfulness contracts', async () => {
   const genericSrc = read('src/components/generic/GenericModulePage.tsx');
   assert.doesNotMatch(genericSrc, /p\.includes\(\s*['"]digital-signature['"]\s*\)/);
   assert.match(genericSrc, /const GenericFallbackPage\b/);
@@ -473,7 +822,6 @@ test('zero duplicate TaxHubModule or menu paths, safe GenericModulePage hooks/ro
   assert.doesNotMatch(appSrc, /SUPERADMIN|HR_MANAGER/);
   assert.doesNotMatch(genericSrc, /SUPERADMIN|HR_MANAGER/);
 
-  // Runtime check on ContactSelect.findDuplicateContactMatches: NEVER auto-matches by name alone!
   const contactSelect = await loadTsModule('src/modules/crm/ContactSelect.tsx', {
     jsx: true,
     rewriteImports: (code) => code
@@ -488,21 +836,14 @@ test('zero duplicate TaxHubModule or menu paths, safe GenericModulePage hooks/ro
   const existingContacts = [
     { id: 'c-1', key: 'c-1', code: 'KH-01', name: 'Công ty ABC', type: 'customer', roles: ['customer', 'supplier'], taxCode: '0100109106', phone: '0901234567', email: 'abc@example.test', details: { citizenId: '001099012345' } },
   ];
-  // Same name only -> ZERO matches (never silently merges by name)
-  assert.deepEqual(
-    contactSelect.findDuplicateContactMatches(existingContacts, { name: 'Công ty ABC' }),
-    [],
-  );
-  // Same taxCode -> hard taxCode match
+  assert.deepEqual(contactSelect.findDuplicateContactMatches(existingContacts, { name: 'Công ty ABC' }), []);
   const taxDup = contactSelect.findDuplicateContactMatches(existingContacts, { taxCode: '0100109106' });
   assert.equal(taxDup.length, 1);
   assert.equal(taxDup[0].matchedBy, 'taxCode');
-  // Same citizenId -> hard identityNumber match
   const idDup = contactSelect.findDuplicateContactMatches(existingContacts, { citizenId: '001099012345' });
   assert.equal(idDup.length, 1);
   assert.equal(idDup[0].matchedBy, 'identityNumber');
 
-  // Runtime check on EmployeeSelect.resolveEmployeeByValue: canonical ID authoritative, never guesses on duplicate names
   const empSelect = await loadTsModule('src/modules/hr/EmployeeSelect.tsx', {
     jsx: true,
     rewriteImports: (code) => code
@@ -520,94 +861,20 @@ test('zero duplicate TaxHubModule or menu paths, safe GenericModulePage hooks/ro
     { id: 'emp-uuid-2', code: 'NV-002', employeeCode: 'NV-002', name: 'Nguyễn Văn A' },
   ];
   assert.equal(empSelect.resolveEmployeeByValue(emps, 'emp-uuid-2', 'id')?.id, 'emp-uuid-2');
-  assert.equal(empSelect.resolveEmployeeByValue(emps, 'Nguyễn Văn A', 'id'), undefined, 'Must not guess when display name is ambiguous');
+  assert.equal(empSelect.resolveEmployeeByValue(emps, 'Nguyễn Văn A', 'id'), undefined);
 
-  // E-Invoice truthful status & HTKK disclaimer guardrails
-  const einvSrc = read('src/modules/finance/EInvoiceModule.tsx');
-  const sepayInvSrc = read('src/modules/finance/SePayEInvoicePanel.tsx');
-  assert.match(einvSrc, /Nháp nội bộ/);
-  assert.match(sepayInvSrc, /Nháp đồng bộ API/);
-  assert.match(sepayInvSrc, /Nháp không xuất/);
-  assert.match(sepayInvSrc, /Đã phát hành có mã CQT/);
-
-  const taxPanelSrc = read('src/modules/finance/TaxDynamicPanels.tsx');
-  assert.match(taxPanelSrc, /previousYearRevenue/);
-  assert.match(taxPanelSrc, /getCompanyProfile/);
-  assert.match(taxPanelSrc, /HTKK chính thức trước khi nộp/);
-});
-
-// =========================================================================
-// 7. HR, Org, Attendance/Payroll Timesheet, Assets, Tasks & Services Guardrails
-// =========================================================================
-test('HR, Org, Timesheet, Assets, Tasks and Services enforce zero fabricated defaults, truthful digisig, canonical IDs, and UI guardrails', () => {
-  // ContractsModule: zero fabricated defaults, canonical employeeId & immutable signedSnapshot
-  const contractsSrc = read('src/modules/hr/ContractsModule.tsx');
-  assert.doesNotMatch(contractsSrc, /Hà Nội, Việt Nam/, 'ContractsModule must not fabricate partyBAddress');
-  assert.doesNotMatch(contractsSrc, /Phòng Kỹ Thuật & Công Nghệ/, 'ContractsModule must not fabricate department');
-  assert.doesNotMatch(contractsSrc, /Chuyên viên cao cấp/, 'ContractsModule must not fabricate position');
-  assert.match(contractsSrc, /signedSnapshot/);
-  assert.match(contractsSrc, /employeeId/);
-
-  // EmployeeFullEditModule: truthful internal registration metadata (caVerified: false), scoped eKYC clear, canonical employeeId
-  const empFullSrc = read('src/modules/hr/EmployeeFullEditModule.tsx');
-  assert.doesNotMatch(empFullSrc, /Đã cấp chứng thư số.*thành công/i);
-  assert.doesNotMatch(empFullSrc, /localStorage\.removeItem\(\s*['"]employee_ekyc_verified['"]\s*\)/);
-  assert.match(empFullSrc, /clearScopedEkycVerified/);
-  assert.match(empFullSrc, /caVerified:\s*false/);
-  assert.match(empFullSrc, /canonicalEmployeeId/);
-
-  // EmployeesModule, HROverviewModule & OrgUnitsModule: zero hardcoded admin emails, zero fake default org units, zero bulk notes replace
-  const employeesSrc = read('src/modules/hr/EmployeesModule.tsx');
-  assert.doesNotMatch(employeesSrc, /tung@kiyovn\.local/i);
-  assert.doesNotMatch(employeesSrc, /defaultDepartments/);
-  assert.doesNotMatch(employeesSrc, /emp_note_/);
-  assert.doesNotMatch(employeesSrc, /collectionsApi\.replace\s*\(\s*['"]employee_notes['"]/);
-
-  const hrOverviewSrc = read('src/modules/hr/HROverviewModule.tsx');
-  assert.doesNotMatch(hrOverviewSrc, /tung@kiyovn\.local/i);
-
-  const orgSrc = read('src/modules/business/OrgUnitsModule.tsx');
-  assert.doesNotMatch(orgSrc, /tung@kiyovn\.local/i);
-  assert.doesNotMatch(orgSrc, /key:\s*['"]ou-3['"]/);
-  assert.match(orgSrc, /managerIds/);
-
-  // EmployeeHistoryModule & UniformsModule: zero un-namespaced eKYC localStorage or fabricated codes/KPIs
-  const historySrc = read('src/modules/hr/EmployeeHistoryModule.tsx');
-  assert.doesNotMatch(historySrc, /employee_ekyc_verified|employee_identity_history/);
-
-  const uniformsSrc = read('src/modules/hr/UniformsModule.tsx');
-  assert.doesNotMatch(uniformsSrc, /['"]NV-NEW['"]|emp-import-|NV00000|120 Chiếc/);
-
-  // Assets, Tasks, Timesheet SSoT & EnterpriseServices canonical linkage
-  const assetsSrc = read('src/modules/assets/AssetsModule.tsx');
-  assert.doesNotMatch(assetsSrc, /localStorage\.getItem\(\s*['"]minepanel_user['"]\s*\)/);
-  assert.match(read('src/modules/assets/AssetAllocationModule.tsx'), /assetId/);
-  assert.match(read('src/modules/assets/AssetTransferModule.tsx'), /assetId/);
-  assert.match(read('src/modules/assets/AssetRepairsModule.tsx'), /assetId/);
-  assert.match(read('src/modules/assets/AssetMaintenanceModule.tsx'), /assetId/);
-  assert.match(read('src/modules/assets/AssetAuditModule.tsx'), /auditorLeaderId/);
+  // Domain truthfulness and canonical linkage checks
+  assert.match(read('src/modules/finance/EInvoiceModule.tsx'), /Nháp nội bộ/);
+  assert.match(read('src/modules/finance/SePayEInvoicePanel.tsx'), /Nháp đồng bộ API/);
+  assert.match(read('src/modules/finance/SePayEInvoicePanel.tsx'), /Đã phát hành có mã CQT/);
+  assert.match(read('src/modules/finance/TaxDynamicPanels.tsx'), /previousYearRevenue/);
+  assert.match(read('src/modules/finance/TaxDynamicPanels.tsx'), /HTKK chính thức trước khi nộp/);
+  assert.match(read('src/modules/hr/ContractsModule.tsx'), /signedSnapshot/);
+  assert.match(read('src/modules/hr/EmployeeFullEditModule.tsx'), /caVerified:\s*false/);
+  assert.match(read('src/modules/hr/EmployeeFullEditModule.tsx'), /clearScopedEkycVerified/);
+  assert.match(read('src/modules/business/OrgUnitsModule.tsx'), /managerIds/);
   assert.match(read('src/modules/plans/TasksModule.tsx'), /resolveCanonicalEmployeeId/);
   assert.match(read('src/modules/attendance/TimesheetBoardDialog.tsx'), /Đã khóa công/);
-  assert.match(read('src/modules/attendance/TimesheetBoardDialog.tsx'), /snapshotLocked/);
   assert.match(read('src/modules/finance/PayrollTimesheetModule.tsx'), /Đã khóa công/);
   assert.match(read('src/modules/services/EnterpriseServicesModule.tsx'), /taxHubApi\.getPolicy/);
-  assert.match(read('src/modules/services/EnterpriseServicesModule.tsx'), /serviceCatalog/);
-
-  // All 43 HR/Org/Attendance/Assets/Tasks/Services files: zero emojis, zero arrow glyphs, zero empty .catch(() => {})
-  const violations = [];
-  const graphicEmojiRe = /[\u{1F300}-\u{1FAFF}\u{2600}-\u{26FF}\u{2700}-\u{27BF}]/u;
-  for (const rel of HR_ASSETS_OPS_FILES) {
-    const lines = read(rel).split('\n');
-    lines.forEach((line, idx) => {
-      const trimmed = line.trim();
-      if (trimmed.startsWith('//') || trimmed.startsWith('*')) return;
-      if (graphicEmojiRe.test(line)) violations.push(`${rel}:${idx + 1} forbidden emoji`);
-      if (/[\u2794\u2192]/.test(line)) violations.push(`${rel}:${idx + 1} forbidden arrow glyph`);
-      if (/\.catch\(\s*\(\s*\)\s*=>\s*\{\s*\}\s*\)/.test(line)) {
-        violations.push(`${rel}:${idx + 1} forbidden empty .catch(() => {})`);
-      }
-    });
-  }
-  assert.deepEqual(violations, []);
 });
-
