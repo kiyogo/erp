@@ -7,7 +7,12 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createServer } from 'node:net';
 import { after, test } from 'node:test';
-import { DECREE_254_CONSUMER_LABEL, resolveCompliantEInvoiceBuyer } from '../taxHub.mjs';
+import {
+  DECREE_254_CONSUMER_LABEL,
+  extractCqtCodeFromXmlText,
+  inferRealEInvoiceEnvironment,
+  resolveCompliantEInvoiceBuyer,
+} from '../taxHub.mjs';
 
 const directory = mkdtempSync(path.join(tmpdir(), 'kiyovn-taxhub-test-'));
 const probe = createServer();
@@ -927,4 +932,31 @@ test('Decree 254/2026/ND-CP buyer compliance never uses username as buyer name a
   const normDry = await req('/tax-hub/einvoices/normalize-drafts', 'POST', { dryRun: true });
   assert.equal(normDry.dryRun, true);
   assert.equal(typeof normDry.totalScanned, 'number');
+
+  // 6. Real XML <MCCQT> extraction, environment inference & KiyoMC/KiShop customer invoice lookup API
+  assert.equal(
+    extractCqtCodeFromXmlText('<HDon><MCCQT Id="Id-abc">00AEAA91B8D6AB4A20873709FA31C82623</MCCQT></HDon>'),
+    '00AEAA91B8D6AB4A20873709FA31C82623',
+  );
+  assert.equal(extractCqtCodeFromXmlText('<HDon><SHDon>35</SHDon></HDon>'), '');
+  assert.equal(
+    inferRealEInvoiceEnvironment('sandbox', 'sandbox', 'https://portal.matbao.in/DownloadPDFCA.aspx?publishDomain=https://5901249295.sepay-einvoice.com', ''),
+    'production',
+  );
+  assert.equal(
+    inferRealEInvoiceEnvironment('sandbox', 'sandbox', 'https://sandbox.sepay.vn/pdf/1', ''),
+    'sandbox',
+  );
+
+  // KiyoMC draft uses real Cloud Server service description and is queryable via customer order lookup API
+  assert.match(String(nd254Lookup.data[0].items?.[0]?.name || ''), /Cloud Server|KiyoMC/i);
+  const custOrderInv = await req('/tax-hub/apps/self/orders/KMCNAP-ND254-01/invoice?appCode=kiyomc');
+  assert.equal(custOrderInv.invoice.buyerName, 'Bán cho người tiêu dùng');
+  assert.equal(custOrderInv.invoice.isLegallyIssued, false);
+  assert.equal(custOrderInv.invoice.pdfUrl, '');
+  assert.ok(custOrderInv.seller);
+
+  const custByUser = await req('/tax-hub/apps/self/einvoices?appCode=kiyomc&username=player_vip_99');
+  assert.equal(custByUser.data.length, 1);
+  assert.equal(custByUser.data[0].externalId, 'KMCNAP-ND254-01');
 });
