@@ -13,7 +13,6 @@ import {
   CheckOutlined,
   FileTextOutlined,
   SyncOutlined,
-  ApiOutlined,
 } from '@ant-design/icons';
 import { KTable } from '../../components/KTable';
 import { FileUploadDialog } from '../../components/FileUploadDialog';
@@ -55,11 +54,8 @@ export const BankAccountsModule: React.FC = () => {
   const isEBanking = currentPath === '/finance/cash/bank/e-banking';
   const isAccounts = !isAccountStatement && !isTransactions && !isStatements && !isEBanking;
 
-  const [apiConnectOpen, setApiConnectOpen] = useState(false);
-  const [apiCategory, setApiCategory] = useState<'bank' | 'intermediary'>('bank');
-  const [apiProvider, setApiProvider] = useState<'sepay' | 'pay2s'>('sepay');
-  const [apiSelectedAccountNumber, setApiSelectedAccountNumber] = useState('');
   const [accountCategory, setAccountCategory] = useState<'bank' | 'intermediary'>('bank');
+  const [accountProvider, setAccountProvider] = useState<'manual' | 'sepay' | 'pay2s'>('manual');
   const [gatewayStatementTxs, setGatewayStatementTxs] = useState<any[]>([]);
   const [gatewayStatementLoading, setGatewayStatementLoading] = useState(false);
   const [statementDirFilter, setStatementDirFilter] = useState<'all' | 'Thu' | 'Chi'>('all');
@@ -274,7 +270,22 @@ export const BankAccountsModule: React.FC = () => {
           balance: 0,
           status: 'Đang hoạt động',
         });
-        message.success(`Đã thêm tài khoản ngân hàng: ${values.bankName}`);
+        if (accountCategory === 'bank' && accountProvider === 'sepay' && (values.apiToken || values.apiWebhookSecret || values.accountNumber)) {
+          await taxHubApi.saveSePayConfig({
+            enabled: true,
+            bankAccountNumber: values.accountNumber || '',
+            ...(values.apiToken ? { bankApiToken: values.apiToken } : {}),
+            ...(values.apiWebhookSecret ? { webhookSecret: values.apiWebhookSecret } : {}),
+          }).catch(() => {});
+        } else if (accountCategory === 'bank' && accountProvider === 'pay2s' && (values.apiToken || values.apiWebhookSecret || values.accountNumber)) {
+          await taxHubApi.savePay2SConfig({
+            enabled: true,
+            bankAccounts: values.accountNumber || '',
+            ...(values.apiToken ? { secretKey: values.apiToken } : {}),
+            ...(values.apiWebhookSecret ? { webhookSecret: values.apiWebhookSecret } : {}),
+          }).catch(() => {});
+        }
+        message.success(`Đã thêm tài khoản: ${values.bankName}`);
       }
       setModalOpen(false);
       setEditingAccount(null);
@@ -820,19 +831,6 @@ export const BankAccountsModule: React.FC = () => {
           </div>
         </div>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-          {isAccounts && (
-            <Button
-              icon={<ApiOutlined />}
-              onClick={() => {
-                setApiCategory('bank');
-                setApiProvider('sepay');
-                setApiSelectedAccountNumber(data[0]?.accountNumber || '');
-                setApiConnectOpen(true);
-              }}
-            >
-              Kết nối Api Banking
-            </Button>
-          )}
           <Button icon={<SwapOutlined />} onClick={() => {
             transferForm.resetFields();
             transferRequestId.current = crypto.randomUUID();
@@ -848,6 +846,7 @@ export const BankAccountsModule: React.FC = () => {
               onClick={() => {
                 setEditingAccount(null);
                 setAccountCategory('bank');
+                setAccountProvider('manual');
                 form.resetFields();
                 setModalOpen(true);
               }}
@@ -1303,68 +1302,7 @@ export const BankAccountsModule: React.FC = () => {
       {/* VIEW 4: E-BANKING (Tích hợp & Kết nối Ngân hàng điện tử) */}
       {isEBanking && <BankGatewayPanel />}
 
-      {/* Modal Connect Api Banking (Ngân hàng SePay/Pay2S hoặc Trung gian) */}
-      <Modal
-        title="Kết nối Api Banking"
-        open={apiConnectOpen}
-        onCancel={() => setApiConnectOpen(false)}
-        footer={null}
-        width={920}
-      >
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 12 }}>
-            <div>
-              <div style={{ fontSize: 12, color: '#64748B', marginBottom: 4 }}>Loại kết nối</div>
-              <Select
-                value={apiCategory}
-                onChange={(v: any) => setApiCategory(v)}
-                style={{ width: '100%' }}
-                options={[
-                  { value: 'bank', label: 'Ngân hàng (Api Banking)' },
-                  { value: 'intermediary', label: 'Trung gian thu hộ' },
-                ]}
-              />
-            </div>
-            {apiCategory === 'bank' && (
-              <>
-                <div>
-                  <div style={{ fontSize: 12, color: '#64748B', marginBottom: 4 }}>Nhà cung cấp Api Banking</div>
-                  <Select
-                    value={apiProvider}
-                    onChange={(v: any) => setApiProvider(v)}
-                    style={{ width: '100%' }}
-                    options={[
-                      { value: 'sepay', label: 'SePay' },
-                      { value: 'pay2s', label: 'Pay2S' },
-                    ]}
-                  />
-                </div>
-                <div>
-                  <div style={{ fontSize: 12, color: '#64748B', marginBottom: 4 }}>Chọn tài khoản ngân hàng</div>
-                  <Select
-                    allowClear
-                    placeholder="Chọn tài khoản gắn kết nối"
-                    value={apiSelectedAccountNumber || undefined}
-                    onChange={(v: any) => setApiSelectedAccountNumber(String(v || ''))}
-                    style={{ width: '100%' }}
-                    options={data.map((acc) => ({
-                      value: acc.accountNumber,
-                      label: `${acc.bankName} — ${acc.accountNumber}`,
-                    }))}
-                  />
-                </div>
-              </>
-            )}
-          </div>
-          <BankGatewayPanel
-            initialSection={apiCategory === 'bank' ? apiProvider : 'intermediary'}
-            hideSectionTabs
-            defaultAccountNumber={apiSelectedAccountNumber}
-          />
-        </div>
-      </Modal>
-
-      {/* Modal Add / Edit Bank Account */}
+      {/* Modal Add / Edit Bank Account (Unified: Loại kết nối -> Nhà cung cấp -> Ngân hàng / Đơn vị trung gian) */}
       <Modal
         title={editingAccount ? `Cập nhật tài khoản ${editingAccount.accountNumber}` : 'Thêm tài khoản mới'}
         open={modalOpen}
@@ -1373,27 +1311,41 @@ export const BankAccountsModule: React.FC = () => {
         width={900}
       >
         <Form form={form} layout="vertical" onFinish={handleSaveBankAccount}>
-          <Form.Item label="Loại tài khoản">
+          <Form.Item label="Loại kết nối">
             <Select
               value={accountCategory}
               onChange={(v: any) => {
                 setAccountCategory(v);
+                setAccountProvider('manual');
                 form.setFieldsValue({ bankName: '', bankCode: '' });
               }}
               options={[
                 { value: 'bank', label: 'Ngân hàng' },
-                { value: 'intermediary', label: 'Trung gian' },
+                { value: 'intermediary', label: 'Trung gian thu hộ' },
               ]}
             />
           </Form.Item>
+          {accountCategory === 'bank' && (
+            <Form.Item label="Nhà cung cấp">
+              <Select
+                value={accountProvider}
+                onChange={(v: any) => setAccountProvider(v)}
+                options={[
+                  { value: 'manual', label: 'Thủ công' },
+                  { value: 'sepay', label: 'SePay' },
+                  { value: 'pay2s', label: 'Pay2S' },
+                ]}
+              />
+            </Form.Item>
+          )}
           <Form.Item
             name="bankName"
-            label={accountCategory === 'bank' ? 'Chọn ngân hàng' : 'Chọn cổng trung gian'}
-            rules={[{ required: true, message: accountCategory === 'bank' ? 'Chọn ngân hàng' : 'Chọn cổng trung gian' }]}
+            label={accountCategory === 'bank' ? 'Ngân hàng' : 'Đơn vị trung gian'}
+            rules={[{ required: true, message: accountCategory === 'bank' ? 'Chọn ngân hàng' : 'Chọn đơn vị trung gian' }]}
           >
             <Select
               showSearch
-              placeholder={accountCategory === 'bank' ? 'Chọn ngân hàng' : 'Chọn cổng trung gian'}
+              placeholder={accountCategory === 'bank' ? 'Chọn ngân hàng' : 'Chọn đơn vị trung gian'}
               onChange={(val: string) => {
                 const mapCode: Record<string, string> = {
                   MBBank: 'MB', Vietcombank: 'VCB', Techcombank: 'TCB', ACB: 'ACB', BIDV: 'BIDV',
@@ -1411,7 +1363,7 @@ export const BankAccountsModule: React.FC = () => {
             />
           </Form.Item>
           <Form.Item name="bankCode" label={accountCategory === 'bank' ? 'Mã ngân hàng' : 'Mã trung gian'}>
-            <Input placeholder={accountCategory === 'bank' ? 'Ví dụ: MB, VCB, TCB' : 'Ví dụ: TSR, GT1S'} />
+            <Input placeholder={accountCategory === 'bank' ? 'Ví dụ MB, VCB, TCB' : 'Ví dụ TSR, GT1S'} />
           </Form.Item>
           <Form.Item name="accountNumber" label="Số tài khoản" rules={[{ required: true, message: 'Nhập số tài khoản' }]}>
             <Input placeholder="6666662018" />
@@ -1419,6 +1371,16 @@ export const BankAccountsModule: React.FC = () => {
           <Form.Item name="currency" label="Tiền tệ" initialValue="VND" rules={[{ required: true, message: 'Chọn tiền tệ của tài khoản.' }]}>
             <Select options={['VND', 'USD', 'EUR', 'JPY', 'CNY', 'GBP', 'AUD', 'CAD', 'SGD', 'CHF', 'KRW', 'THB'].map((currency) => ({ label: currency, value: currency }))} />
           </Form.Item>
+          {accountCategory === 'bank' && accountProvider !== 'manual' && (
+            <>
+              <Form.Item name="apiToken" label={accountProvider === 'sepay' ? 'API Token SePay' : 'Secret Key Pay2S'}>
+                <Input placeholder={accountProvider === 'sepay' ? 'Bearer token SePay' : 'Secret Key Pay2S'} />
+              </Form.Item>
+              <Form.Item name="apiWebhookSecret" label="Khóa Webhook">
+                <Input placeholder="Nhập khóa xác thực webhook (nếu có)" />
+              </Form.Item>
+            </>
+          )}
           {editingAccount && (
             <Form.Item name="status" label="Trạng thái">
               <Select
@@ -1440,7 +1402,7 @@ export const BankAccountsModule: React.FC = () => {
             <Input />
           </Form.Item>
           <Form.Item name="ledgerAccountCode" label="Mã tài khoản sổ cái">
-            <Input placeholder="Ví dụ: 1121" />
+            <Input placeholder="Ví dụ 1121" />
           </Form.Item>
           <Form.Item name="manager" label="Người quản lý">
             <Input placeholder="Người phụ trách tài khoản" />
