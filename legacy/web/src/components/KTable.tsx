@@ -227,7 +227,10 @@ export function KTable<T extends object>({
         target.closest('.ant-checkbox-wrapper') ||
         target.closest('.ant-message') ||
         target.closest('.ant-notification') ||
-        target.closest('.win11-footer')
+        target.closest('.win11-footer') ||
+        target.closest('button') ||
+        target.closest('[role="button"]') ||
+        target.closest('[data-keep-table-selection]')
       ) {
         return;
       }
