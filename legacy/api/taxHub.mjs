@@ -174,8 +174,25 @@ function finishEInvoiceJob() {
   einvoiceJobStatus.finishedAtMs = Date.now();
 }
 
+function clearEInvoiceJob() {
+  einvoiceJobStatus.active = false;
+  einvoiceJobStatus.taskType = '';
+  einvoiceJobStatus.label = '';
+  einvoiceJobStatus.total = 0;
+  einvoiceJobStatus.processed = 0;
+  einvoiceJobStatus.succeeded = 0;
+  einvoiceJobStatus.failed = 0;
+  einvoiceJobStatus.skipped = 0;
+  einvoiceJobStatus.startedAtMs = 0;
+  einvoiceJobStatus.finishedAtMs = 0;
+  einvoiceJobStatus.lastError = '';
+}
+
 function getEInvoiceJobSnapshot(pendingCqtCount = 0) {
   const now = Date.now();
+  if (!einvoiceJobStatus.active && einvoiceJobStatus.finishedAtMs && now - einvoiceJobStatus.finishedAtMs > 12000) {
+    clearEInvoiceJob();
+  }
   const refEnd = einvoiceJobStatus.active ? now : (einvoiceJobStatus.finishedAtMs || now);
   const elapsedMs = einvoiceJobStatus.startedAtMs ? Math.max(1, refEnd - einvoiceJobStatus.startedAtMs) : 0;
   const elapsedSec = Math.round((elapsedMs / 1000) * 10) / 10;
@@ -203,22 +220,27 @@ function getEInvoiceJobSnapshot(pendingCqtCount = 0) {
   };
 }
 
-export async function runCqtAutoSyncCycle({ limit = 25 } = {}) {
+export async function runCqtAutoSyncCycle({ limit = 300 } = {}) {
   if (cqtAutoSyncRunning) return { skipped: true };
   cqtAutoSyncRunning = true;
   let startedJob = false;
+  let confirmedCqt = 0;
   try {
     const cfg = await getSePayConfigInternal();
     if (!cfg.einvoiceClientId || !cfg.einvoiceClientSecret) return { skipped: true, reason: 'unconfigured' };
     const envFilter = cfg.einvoiceEnvironment === 'production'
       ? " AND (environment = 'production' OR pdf_url LIKE '%sepay-einvoice.com%' OR xml_url LIKE '%portal.matbao.in%')"
       : '';
+    const whereClause = `(status IN ('queued', 'processing') OR (status = 'issued' AND (cqt_code IS NULL OR cqt_code = '')))${envFilter}`;
+    const countRow = await db.prepare(`SELECT COUNT(*) AS c FROM tax_hub_einvoices WHERE ${whereClause}`).get();
+    const realPendingTotal = Number(countRow?.c || 0);
+    if (!realPendingTotal) return { total: 0, updated: 0, confirmedCqt: 0 };
     const rows = await db.prepare(
-      `SELECT * FROM tax_hub_einvoices WHERE (status IN ('queued', 'processing') OR (status = 'issued' AND (cqt_code IS NULL OR cqt_code = '')))${envFilter} ORDER BY updated_at ASC LIMIT ?`
-    ).all(Math.min(100, Math.max(1, Number(limit || 60))));
+      `SELECT * FROM tax_hub_einvoices WHERE ${whereClause} ORDER BY updated_at ASC LIMIT ?`
+    ).all(Math.min(500, Math.max(1, Number(limit || realPendingTotal))));
     if (!rows.length) return { total: 0, updated: 0, confirmedCqt: 0 };
     if (!einvoiceJobStatus.active) {
-      beginEInvoiceJob('auto_cqt_sync', 'Đang đồng bộ mã CQT tự động', rows.length);
+      beginEInvoiceJob('auto_cqt_sync', 'Đang đồng bộ mã CQT', realPendingTotal);
       startedJob = true;
     }
     const client = createSePayEInvoiceClient({
@@ -229,9 +251,9 @@ export async function runCqtAutoSyncCycle({ limit = 25 } = {}) {
     });
     const ts = nowIso();
     let updated = 0;
-    let confirmedCqt = 0;
     const concurrency = 5;
     for (let i = 0; i < rows.length; i += concurrency) {
+      if (startedJob && einvoiceJobStatus.taskType !== 'auto_cqt_sync') break;
       const chunk = rows.slice(i, i + concurrency);
       await Promise.all(chunk.map(async (row) => {
         try {
@@ -251,15 +273,22 @@ export async function runCqtAutoSyncCycle({ limit = 25 } = {}) {
           ).run(nextStatus, realEnv, invNumber, cqtCode, pdfUrl, xmlUrl, JSON.stringify(detail), ts, row.id);
           updated += 1;
           if (cqtCode) confirmedCqt += 1;
-          if (startedJob) tickEInvoiceJob({ ok: true });
+          if (startedJob && einvoiceJobStatus.taskType === 'auto_cqt_sync') {
+            tickEInvoiceJob({ ok: Boolean(cqtCode), skipped: !cqtCode });
+          }
         } catch (err) {
-          if (startedJob) tickEInvoiceJob({ ok: false, error: err?.message || '' });
+          if (startedJob && einvoiceJobStatus.taskType === 'auto_cqt_sync') {
+            tickEInvoiceJob({ ok: false, error: err?.message || '' });
+          }
         }
       }));
     }
     return { total: rows.length, updated, confirmedCqt };
   } finally {
-    if (startedJob) finishEInvoiceJob();
+    if (startedJob && einvoiceJobStatus.taskType === 'auto_cqt_sync') {
+      if (confirmedCqt > 0) finishEInvoiceJob();
+      else clearEInvoiceJob();
+    }
     cqtAutoSyncRunning = false;
   }
 }
@@ -268,9 +297,9 @@ function startTaxHubCqtAutoSync() {
   if (cqtAutoSyncStarted) return;
   if (process.env.NODE_TEST_CONTEXT || process.env.USE_SQLITE === 'true' || process.env.DISABLE_CQT_AUTO_SYNC === 'true') return;
   cqtAutoSyncStarted = true;
-  const initialTimer = setTimeout(() => { void runCqtAutoSyncCycle({ limit: 80 }).catch(() => {}); }, 8000);
+  const initialTimer = setTimeout(() => { void runCqtAutoSyncCycle({ limit: 500 }).catch(() => {}); }, 8000);
   if (typeof initialTimer.unref === 'function') initialTimer.unref();
-  const intervalTimer = setInterval(() => { void runCqtAutoSyncCycle({ limit: 60 }).catch(() => {}); }, 20000);
+  const intervalTimer = setInterval(() => { void runCqtAutoSyncCycle({ limit: 500 }).catch(() => {}); }, 30000);
   if (typeof intervalTimer.unref === 'function') intervalTimer.unref();
 }
 
@@ -5157,7 +5186,7 @@ export async function handleTaxHubRequest({
           const inv = await syncTaxHubEInvoiceRow({ row, client, ts, cfg });
           updatedCount += 1;
           if (inv.cqtCode) confirmedCqtCount += 1;
-          tickEInvoiceJob({ ok: true });
+          tickEInvoiceJob({ ok: Boolean(inv.cqtCode), skipped: !inv.cqtCode });
           results.push({ id: row.id, referenceCode: row.reference_code, status: inv.status, cqtCode: inv.cqtCode, ok: true });
         } catch (err) {
           failedCount += 1;

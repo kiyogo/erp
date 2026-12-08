@@ -16,6 +16,8 @@ import {
   CopyOutlined,
   SyncOutlined,
   RightOutlined,
+  CloseOutlined,
+  CheckCircleOutlined,
 } from '@ant-design/icons';
 import { KTable } from '../../components/KTable';
 import { Modal, Form, Input, Select, Button, message, Card, Tag, Alert, DatePicker, Segmented } from '../../custom-ui';
@@ -349,8 +351,10 @@ export const EInvoiceModule: React.FC = () => {
         if (cancelled || !prog) return;
         const wasActive = prevJobActiveRef.current;
         prevJobActiveRef.current = Boolean(prog.active);
-        if (prog.active || prog.pendingCqtCount > 0 || prog.total > 0) {
+        if (prog.active || prog.total > 0) {
           setLiveJob(prog);
+        } else {
+          setLiveJob(null);
         }
         if (wasActive && !prog.active) {
           void loadSyncedData();
@@ -366,6 +370,14 @@ export const EInvoiceModule: React.FC = () => {
       window.clearInterval(timer);
     };
   }, [isList]);
+
+  useEffect(() => {
+    if (!liveJob || liveJob.active || !liveJob.finishedAt || liveJob.finishedAt === jobDismissedAt) return;
+    const hideTimer = window.setTimeout(() => {
+      setJobDismissedAt(liveJob.finishedAt);
+    }, 5000);
+    return () => window.clearTimeout(hideTimer);
+  }, [liveJob?.active, liveJob?.finishedAt, jobDismissedAt]);
 
   useEffect(() => {
     let active = true;
@@ -1887,10 +1899,15 @@ export const EInvoiceModule: React.FC = () => {
           <div style={{ color: '#64748B' }}>Không dùng hồ sơ này để phát hành hóa đơn.</div>
         </div>}
       </Modal>
-      {isList && liveJob && (liveJob.active || liveJob.pendingCqtCount > 0 || (liveJob.total > 0 && liveJob.finishedAt !== jobDismissedAt)) && (() => {
-        const pct = liveJob.total > 0 ? Math.min(100, Math.round((liveJob.processed / liveJob.total) * 100)) : (liveJob.active ? 10 : 100);
-        const ratePerMin = liveJob.ratePerSec > 0 ? Math.round(liveJob.ratePerSec * 60) : 0;
-        const isRunning = liveJob.active || liveJob.pendingCqtCount > 0;
+      {isList && liveJob && (liveJob.active
+        ? liveJob.startedAt !== jobDismissedAt
+        : (liveJob.total > 0 && Boolean(liveJob.finishedAt) && liveJob.finishedAt !== jobDismissedAt)) && (() => {
+        const pct = liveJob.total > 0 ? Math.min(100, Math.round((liveJob.processed / liveJob.total) * 100)) : 0;
+        const isRunning = Boolean(liveJob.active);
+        const barColor = liveJob.failed > 0 && liveJob.succeeded === 0 ? '#DC2626' : '#009688';
+        const titleText = isRunning
+          ? (liveJob.label || 'Đang xử lý hóa đơn')
+          : 'Hoàn tất xử lý';
         return (
           <div
             data-keep-table-selection="true"
@@ -1898,54 +1915,81 @@ export const EInvoiceModule: React.FC = () => {
               position: 'fixed',
               right: 20,
               bottom: 20,
-              width: 350,
+              width: 344,
               maxWidth: 'calc(100vw - 32px)',
               zIndex: 1100,
               background: '#FFFFFF',
-              border: '1px solid #CBD5E1',
-              borderRadius: 10,
+              border: '1px solid #E2E8F0',
+              borderRadius: 12,
               padding: '14px 16px',
-              boxShadow: '0 8px 24px rgba(15, 23, 42, 0.12)',
+              boxShadow: '0 12px 32px rgba(15, 23, 42, 0.12)',
               display: 'flex',
               flexDirection: 'column',
-              gap: 8,
+              gap: 12,
             }}
           >
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: '#0F172A', fontSize: 13 }}>
-                <SyncOutlined spin={isRunning} style={{ color: '#009688' }} />
-                <span>{liveJob.active ? (liveJob.label || 'Đang xử lý hóa đơn') : liveJob.pendingCqtCount > 0 ? `Đang chờ đồng bộ CQT (${liveJob.pendingCqtCount} HĐ)` : (liveJob.label || 'Đã hoàn tất xử lý')}</span>
+                {isRunning
+                  ? <SyncOutlined spin style={{ color: '#009688', fontSize: 15 }} />
+                  : <CheckCircleOutlined style={{ color: '#009688', fontSize: 15 }} />}
+                <span>{titleText}</span>
               </div>
-              {!isRunning && (
-                <Button onClick={() => setJobDismissedAt(liveJob.finishedAt || 'dismissed')}>Đóng</Button>
-              )}
+              <button
+                type="button"
+                aria-label="Đóng tiến trình"
+                onClick={() => {
+                  setJobDismissedAt(liveJob.finishedAt || liveJob.startedAt || 'dismissed');
+                  if (!isRunning) setLiveJob(null);
+                }}
+                style={{
+                  border: 'none',
+                  background: 'transparent',
+                  color: '#94A3B8',
+                  cursor: 'pointer',
+                  padding: 4,
+                  lineHeight: 1,
+                  borderRadius: 6,
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+              >
+                <CloseOutlined style={{ fontSize: 12 }} />
+              </button>
             </div>
             {liveJob.total > 0 && (
-              <>
-                <div style={{ width: '100%', height: 6, background: '#E2E8F0', borderRadius: 4, overflow: 'hidden' }}>
-                  <div style={{ width: `${pct}%`, height: '100%', background: liveJob.failed > 0 && liveJob.succeeded === 0 ? '#DC2626' : '#009688', transition: 'width 0.3s ease' }} />
-                </div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, color: '#475569' }}>
-                  <span>Tiến độ: {liveJob.processed} / {liveJob.total} ({pct}%)</span>
-                  <span>Tốc độ: {liveJob.ratePerSec > 0 ? `${liveJob.ratePerSec} HĐ/giây (${ratePerMin}/phút)` : 'Đang đo...'}</span>
-                </div>
-              </>
-            )}
-            <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6, fontSize: 12, color: '#64748B' }}>
-              <span>Thành công: {liveJob.succeeded} · Lỗi: {liveJob.failed}</span>
-              <span>
-                {liveJob.elapsedSec > 0 ? `Đã chạy: ${liveJob.elapsedSec}s` : ''}
-                {liveJob.active && liveJob.etaSec > 0 ? ` · Còn ~${liveJob.etaSec}s` : ''}
-              </span>
-            </div>
-            {liveJob.pendingCqtCount > 0 && (
-              <div style={{ fontSize: 12, color: '#009688' }}>
-                Đang tự động kéo mã CQT nền: còn {liveJob.pendingCqtCount} hóa đơn (cập nhật mỗi 20 giây)
+              <div style={{ width: '100%', height: 5, background: '#F1F5F9', borderRadius: 999, overflow: 'hidden' }}>
+                <div style={{ width: `${pct}%`, height: '100%', background: barColor, borderRadius: 999, transition: 'width 0.3s ease' }} />
               </div>
             )}
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 8 }}>
+              <div style={{ background: '#F8FAFC', borderRadius: 8, padding: '8px 10px' }}>
+                <div style={{ fontSize: 11, color: '#64748B', marginBottom: 2 }}>Tiến độ</div>
+                <div style={{ fontSize: 13, color: '#0F172A' }}>{liveJob.processed} / {liveJob.total}</div>
+              </div>
+              <div style={{ background: '#F8FAFC', borderRadius: 8, padding: '8px 10px' }}>
+                <div style={{ fontSize: 11, color: '#64748B', marginBottom: 2 }}>Tốc độ</div>
+                <div style={{ fontSize: 13, color: '#0F172A' }}>{liveJob.ratePerSec > 0 ? `${liveJob.ratePerSec} HĐ/giây` : 'Đang đo'}</div>
+              </div>
+              <div style={{ background: '#F8FAFC', borderRadius: 8, padding: '8px 10px' }}>
+                <div style={{ fontSize: 11, color: '#64748B', marginBottom: 2 }}>Thời gian</div>
+                <div style={{ fontSize: 13, color: '#0F172A' }}>{liveJob.elapsedSec > 0 ? `${liveJob.elapsedSec}s` : '0s'}</div>
+              </div>
+            </div>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 8 }}>
+              <div style={{ background: '#F0FDFA', borderRadius: 8, padding: '7px 10px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span style={{ fontSize: 12, color: '#0F766E' }}>Thành công</span>
+                <span style={{ fontSize: 13, color: '#0F766E' }}>{liveJob.succeeded}</span>
+              </div>
+              <div style={{ background: liveJob.failed > 0 ? '#FEF2F2' : '#F8FAFC', borderRadius: 8, padding: '7px 10px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span style={{ fontSize: 12, color: liveJob.failed > 0 ? '#DC2626' : '#64748B' }}>Lỗi</span>
+                <span style={{ fontSize: 13, color: liveJob.failed > 0 ? '#DC2626' : '#0F172A' }}>{liveJob.failed}</span>
+              </div>
+            </div>
             {liveJob.lastError && (
-              <div style={{ fontSize: 12, color: '#DC2626', wordBreak: 'break-word' }}>
-                Chi tiết: {liveJob.lastError}
+              <div style={{ fontSize: 12, color: '#DC2626', background: '#FEF2F2', borderRadius: 8, padding: '8px 10px', wordBreak: 'break-word' }}>
+                {liveJob.lastError}
               </div>
             )}
           </div>
