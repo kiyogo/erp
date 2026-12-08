@@ -336,7 +336,14 @@ export function createSePayEInvoiceClient({
       result = await run(fresh);
     }
     if (!result.res.ok || result.json?.success === false) {
-      throw new Error(`SePay eInvoice ${pathname} lỗi HTTP ${result.res.status}: ${result.json?.message || result.json?.error || result.text.slice(0, 200)}`);
+      const errObj = result.json?.error;
+      const errDetail = typeof errObj === 'string'
+        ? errObj
+        : (errObj && typeof errObj === 'object'
+          ? [errObj.message, errObj.details ? JSON.stringify(errObj.details) : ''].filter(Boolean).join(' — ')
+          : '');
+      const msg = result.json?.message || errDetail || result.text.slice(0, 300);
+      throw new Error(`SePay eInvoice ${pathname} lỗi HTTP ${result.res.status}: ${msg}`);
     }
     return result.json;
   }
@@ -345,6 +352,7 @@ export function createSePayEInvoiceClient({
     baseUrl: resolvedBase,
     getAccessToken,
     listProviderAccounts: () => request('GET', '/v1/provider-accounts'),
+    getProviderAccountDetail: (accountId) => request('GET', `/v1/provider-accounts/${encodeURIComponent(accountId)}`),
     getUsage: () => request('GET', '/v1/usage'),
     createInvoice: (payload) => request('POST', '/v1/invoices/create', payload),
     checkCreateStatus: (trackingCode) => request('GET', `/v1/invoices/create/check/${encodeURIComponent(trackingCode)}`),

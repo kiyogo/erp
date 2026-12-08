@@ -3975,29 +3975,50 @@ export async function handleTaxHubRequest({
         sendJson(response, 422, { message: 'Chưa chọn tài khoản nhà cung cấp HĐĐT trong cấu hình SePay.' });
         return true;
       }
+      let resolvedTemplateCode = row.template_code || cfg.einvoiceTemplateCode || '1';
+      let resolvedInvoiceSeries = row.invoice_series || cfg.einvoiceSeries || 'C26M';
+      try {
+        const detailRes = await client.getProviderAccountDetail(providerAccountId);
+        const templates = Array.isArray(detailRes?.data?.templates) ? detailRes.data.templates : [];
+        if (templates.length > 0) {
+          const exactMatch = templates.find(
+            (t) => String(t.template_code) === String(resolvedTemplateCode) && String(t.invoice_series) === String(resolvedInvoiceSeries),
+          );
+          if (!exactMatch) {
+            const preferred = templates.find((t) => String(t.template_code) === String(resolvedTemplateCode)) || templates[0];
+            if (preferred?.template_code) resolvedTemplateCode = String(preferred.template_code);
+            if (preferred?.invoice_series) resolvedInvoiceSeries = String(preferred.invoice_series);
+            await saveSePayConfig({ einvoiceTemplateCode: resolvedTemplateCode, einvoiceSeries: resolvedInvoiceSeries });
+          }
+        }
+      } catch {
+        // Keep configured template/series if provider account detail lookup is unavailable
+      }
       const apiPayload = {
-        template_code: row.template_code || cfg.einvoiceTemplateCode || '1',
-        invoice_series: row.invoice_series || cfg.einvoiceSeries || 'C26M',
+        template_code: resolvedTemplateCode,
+        invoice_series: resolvedInvoiceSeries,
         issued_date: row.issued_date || ts.replace('T', ' ').slice(0, 19),
         currency: row.currency || 'VND',
         provider_account_id: providerAccountId,
         reference_code: row.reference_code,
         is_draft: Boolean(body.isDraft),
         buyer: {
-          type: buyer.taxCode ? 'organization' : 'individual',
+          type: buyer.taxCode ? 'company' : 'personal',
           name: buyer.name || policy.eInvoicePolicy.defaultBuyerName,
           tax_code: buyer.taxCode || undefined,
           address: buyer.address || undefined,
           email: buyer.email || undefined,
           phone: buyer.phone || undefined,
         },
-        items: items.map((item) => ({
-          name: item.name,
+        items: items.map((item, idx) => ({
+          line_number: idx + 1,
+          line_type: 1,
+          item_code: String(item.item_code || item.code || `DV${idx + 1}`),
+          item_name: String(item.item_name || item.name || 'Dịch vụ số'),
           unit: item.unit || 'Lần',
           quantity: Number(item.quantity || 1),
           unit_price: Math.round(Number(item.unit_price || 0)),
           tax_rate: Number(item.tax_rate ?? row.vat_rate ?? 8),
-          tax_amount: Math.round(Number(item.tax_amount || 0)),
         })),
       };
       try {
