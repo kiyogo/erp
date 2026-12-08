@@ -739,3 +739,95 @@ At the time this checkpoint report was written, **30** tracked files in the shar
 1. **API Security & Accounting Regression (`legacy/api/tests/enterprise-audit-regression.test.mjs`)**: Assert non-admin `USER` receives `403` on `POST /finance/general-ledger/entries`, `POST /finance/general-ledger/close`, `GET /dashboard/stats`, `POST /finance/payments` with `sourceModule: 'finance_tax'`, and unauthorized `collection_records` writes (`employee_payslips`, `employee_bank_accounts`); assert `404`/`403` on cross-user `PATCH /notifications/:id/read` and same-name `/contracts` IDOR; assert balanced GL journal on `priceIncludesVat: false`, `05_KK_TNCN` reads `payroll` + `finance_casual_income` within `from`/`to`, and `serializers.mjs` never leaks `enc:v1:`.
 2. **Frontend Enterprise Guardrails (`legacy/web/tests/enterprise-guardrails.test.mjs`)**: Assert logout/401 purges `dataService` cache and `passkeyProof`; assert zero hardcoded fake contract/org-unit defaults, zero `KIYO Internal PKI CA` fake issuance toast, zero `collectionsApi.replace(...).catch(() => {})` in edited modules, zero graphic emojis in edited UI modules, and canonical `employeeId`/`contactId`/`assetId` persistence.
 3. **Typecheck & Full Suites**: `cd legacy/api && npm test` and `cd legacy/web && npx tsc --noEmit && npm test` must pass 100% cleanly before coordinator sign-off.
+
+
+---
+
+## 8. Phase 2 Independent Audit & Checkpoint #1 (2026-12-08 15:29 +07:00)
+
+- **Measured HEAD**: `4051dc0f87d7610a6df367e642f0567284a4ffc4` (`main`, synced with `origin/main` and live `/www/wwwroot/Kiyodn` on `https://gp.kiyovn.fun/`).
+- **Checkpoint Trigger (Section 30)**: Swarm worker quota exhausted before Wave 1 code workers could complete execution:
+  - Third-party Claude models (`claude-*`): `RESOURCE_EXHAUSTED (429): Third-party quota reached` (resets in ~156h).
+  - Gemini worker pool (`gemini-4-*`): `RESOURCE_EXHAUSTED (429): Individual quota reached` (resets at `2026-12-08T11:57:51Z` = `18:57:51 +07:00`).
+  - Partial uncommitted edit left by `p2-data-platform` (`legacy/api/serializers.mjs`, which failed `api-smoke.test.mjs:2818` without its companion `index.mjs` changes) was cleanly reverted to preserve a 100% clean working tree on `4051dc0`.
+
+### 8.1 Verified in Phase 2 (Direct Runtime & Programmatic Evidence)
+
+#### A. Live Production Deployment Verification (`https://gp.kiyovn.fun/`)
+- `https://gp.kiyovn.fun/api/v1/health` -> `{"status":"ok","database":"connected"}` (port `127.0.0.1:4004`).
+- `https://gp.kiyovn.fun/` -> serves latest bundle `index-CK_OVY_F.js` and `index-CFjCFIzu.css` (port `*:3003`), matching `/www/wwwroot/Kiyodn` (`HEAD = 4051dc0`, clean working tree).
+
+#### B. Production PostgreSQL 18 (`appdnt`) Read-Only Data Integrity Audit
+Direct read-only `psql` queries executed against live PostgreSQL 18 (`appdnt`):
+
+| Metric / Integrity Check | Observed Live Value | Status |
+|---|---:|---|
+| Public SQL tables (`information_schema.tables`) | `38` (37 baseline + `tax_hub_intermediary_settlement_allocations`) | VERIFIED |
+| `tax_hub_events` total | `851` (+3 organic events since Phase 1 deploy's 848) | VERIFIED |
+| `tax_hub_einvoices` total / issued | `830` draft / `0` issued (`total = 10,465,600`, `vat = 775,220`) | VERIFIED |
+| `collection_records` total / `finance_general_ledger` | `902` / `846` | VERIFIED |
+| `users` / `employee_profiles` | `35` / `35` | VERIFIED |
+| Duplicate `(app_code, external_id)` in `tax_hub_events` | `0` | VERIFIED |
+| Duplicate `event_id` in `tax_hub_einvoices` | `0` | VERIFIED |
+| Orphan `tax_hub_einvoices.event_id` | `0` | VERIFIED |
+| Orphan `employee_profiles.user_id` | `0` | VERIFIED |
+| Negative `gross_amount` in `tax_hub_events` | `0` | VERIFIED |
+| GL Trial Balance (`SUM(debit)` vs `SUM(credit)`) | `12,080,675` vs `12,080,675` (`diff = 0`) | VERIFIED |
+
+**Exact 100% Event Classification & E-Invoice Reconciliation (`851 = 830 + 21`):**
+
+| App | Business Nature | Event Type | Reconcile Status | Ledger Sync | Count | Gross (VND) | VAT (VND) | Fee (VND) | Net (VND) | E-Invoice |
+|---|---|---|---|---|---:|---:|---:|---:|---:|---|
+| `kiyomc` | `service_prepayment` | `wallet.topup` | `unmatched` | `synced` | 793 | 9,550,600 | 707,446 | 0 | 9,550,600 | 793 draft |
+| `kiyomc` | `service_prepayment` | `wallet.topup` | `unmatched` | `pending` | 5 | 55,000 | 4,073 | 0 | 55,000 | 5 draft (awaiting GL sync) |
+| `kiyomc` | `service_prepayment` | `card.topup` | `intermediary_receivable` | `synced` | 30 | 830,000 | 61,479 | 157,150 | 672,850 | 30 draft |
+| `kiyomc` | `admin_real_payment` | `wallet.topup` | `unmatched` | `synced` | 2 | 30,000 | 2,222 | 0 | 30,000 | 2 draft |
+| `kiyomc` | `service_consumption` | `service.consumption` | `internal` | `synced` | 11 | 1,148,841 | 0 | 0 | 0 | Excluded (`not_applicable`: 3387 -> 5113) |
+| `kishop` | `escrow_collection` | `wallet.topup` | `unmatched` | `synced` | 7 | 400,000 | 0 | 0 | 400,000 | Excluded (`not_applicable`: TK 3388 escrow) |
+| `kishop` | `escrow_collection` | `escrow.collection` | `unmatched` | `synced` | 1 | 69,000 | 0 | 0 | 69,000 | Excluded (`not_applicable`: TK 3388 escrow) |
+| `kiyomc` | `promotion_bonus` | `wallet.promotion` | `internal` | `synced` | 1 | 0 | 0 | 0 | 0 | Excluded (`not_applicable`: promo) |
+| `kiyomc` | `compensation` | `wallet.compensation` | `internal` | `synced` | 1 | 0 | 0 | 0 | 0 | Excluded (`not_applicable`: compensation) |
+
+- Sum of invoiced events: `793 + 5 + 30 + 2 = 830` events; Gross = `10,465,600 VND`; VAT = `775,220 VND` — exact 1:1 match with `tax_hub_einvoices` (`830` draft rows, `10,465,600 VND`, `775,220 VND`).
+- Operational observation: `5` recent organic `kiyomc` topups (`55,000 VND`) have `ledger_sync_status = pending` and should be picked up by normal GL sync (no data loss, draft e-invoices already created).
+
+#### C. Isolated PostgreSQL 18 Backup Restore Verification
+- Backup verified: `/home/kiyovn/backup/enterprise_upgrade_20261208/appdnt_before_enterprise_upgrade_20261208.sql` (`14M`, mode `0600`).
+- Restored into disposable database `appdnt_restore_verify_tmp` (`ON_ERROR_STOP=1`, zero errors; `appdnt` untouched):
+  - `restored_tables = 37`, `restored_events = 847`, `restored_einvoices = 826`, `restored_gl = 846`, `restored_users = 35`.
+- Dropped `appdnt_restore_verify_tmp` and cleaned temporary files (`ISOLATED_RESTORE_TEST=PASSED_AND_CLEANED`).
+
+#### D. Programmatic Codebase Re-Scan on HEAD `4051dc0`
+- `legacy/web/src` TS/TSX files: `412` (`*Module.tsx`: `148`); `legacy/api` non-test source files: `57`.
+- `<EmployeeSelect>` usages (`34` JSX instances): `28` already use `valueKey="id"`; **exact 6 remaining non-id sites**:
+  1. `legacy/web/src/modules/assets/LicensesModule.tsx:495` (`valueKey="name"`)
+  2. `legacy/web/src/modules/assets/LicensesModule.tsx:721` (default omitted -> `code`)
+  3. `legacy/web/src/modules/attendance/LeavePlansModule.tsx:353` (`valueKey="name"`)
+  4. `legacy/web/src/modules/attendance/ShiftDetailModule.tsx:866` (`valueKey="code"`)
+  5. `legacy/web/src/modules/attendance/ShiftSummaryModule.tsx:749` (`valueKey="code"`)
+  6. `legacy/web/src/modules/finance/DigitalCertificateRegister.tsx:288` (`valueKey="name"`)
+- Remaining `saveGenericData(` calls: `31`; `collectionsApi.replace(` calls: `3`.
+- Remaining silent `.catch(() => {})` sites: `28` (down from `61` at baseline `dc0f6f2`).
+- Remaining `Date.now()` / `Math.random()` occurrences in `legacy/web/src`: `88` (needs AST split between valid timestamps vs ID generators).
+- `TODO` / `FIXME` occurrences in `legacy/web/src`: `0`.
+
+### 8.2 Open Phase 2 Workstreams (Resume Immediately After Quota Reset at `18:57 +07:00`)
+
+| Priority | Workstream | Exact Remaining Scope | Owner / Resume Target |
+|---|---|---|---|
+| **P0** | **6.3 Safe Record-Level CRUD & Session-Epoch Cache Guard** | Replace remaining `31` `saveGenericData` + `3` `collectionsApi.replace` bulk overwrites in `dataService.ts` with record-level upsert/patch/delete + optimistic concurrency (`_updatedAt`), add concurrency & mid-flight session-switch tests | `p2-data-platform` |
+| **P0** | **6.4 True E-Invoice Data Unification & Full Pagination** | Remove `limit: 200` truncation in `EInvoiceModule.tsx`; build canonical server-paginated unified e-invoice API deduplicating `tax_hub_einvoices` + `finance_einvoices` with source/GL/customer/payment links | `p2-finance-legal` |
+| **P0** | **6.5 & 6.6 Input VAT Eligibility & GL-Backed CIT Engine** | Replace blind `purchase` VAT sum with statutory deduction eligibility rules (VAT Law 48/2024/QH15, Decree 181/2025 non-cash 5M threshold, verification, allocation, carry-forward); replace heuristic CIT (`taxableRevenue - deductiblePurchaseBase`) with GL P&L linkage + explicit `forecast` flagging | `p2-finance-legal` |
+| **P1** | **6.1 & 6.2 Canonical Identity (`EmployeeSelect` + `serializers.mjs`)** | Migrate the 6 remaining non-id `<EmployeeSelect>` sites listed in 8.1.D to `valueKey="id"`, switch default safely, formalize `id`/`key`/`_updatedAt` contract with companion `index.mjs` + `api-smoke.test.mjs` alignment | `p2-data-platform` + `p2-hr-ops-web` + `p2-finance-legal` |
+| **P1** | **6.7 End-to-End Timesheet-to-Payroll Snapshot Verification** | Enforce backend verification of locked `attendance_timesheet_summary` snapshot (paginated, canonical `employeeId`, block missing employees, immutable finalized payroll + adjustment versioning) | `p2-data-platform` + `p2-hr-ops-web` |
+| **P1** | **6.8, Sec 8, Sec 10, Sec 12, Sec 19-20** | Formal `enterprise_services` <-> Tax Hub `serviceCatalog` binding; Master Data dependency-check API; 360° Employee/Customer/Supplier/Asset/Transaction views; deep functional consolidation (System/Audit/Org/Suppliers/Contracts/Rewards/Notifications) with compat redirects; full RBAC delegated-role & workflow state-machine audit | `p2-data-platform` + `p2-finance-legal` + `p2-hr-ops-web` |
+| **P1** | **6.9 & 6.10 Full-Tree AST Guardrails & Docs Sync (`AUD-054`)** | Replace fixed file lists in `enterprise-guardrails.test.mjs` with TypeScript AST full-tree scanner + backend route/auth/tax guardrail + violation self-tests; fix all 7 doc contradictions (`AGENTS.md`, `WEB_UI_GUIDELINES.md`, `DATABASE_SCHEMA.md`, `API_CONTRACT.md`, `ROLE_PERMISSION_MATRIX.md`) | `p2-guardrails-docs` |
+| **P1** | **Sec 5, Sec 17-18, Sec 21 Re-Audit & Legal/HTKK Sign-off** | Complete line-by-line Phase 2 status re-audit for `AUD-001`..`AUD-062` + new findings `AUD-063+`, Vietnam legal table (`AUD-055`..`AUD-061`), HTKK XML formula verification & Windows import test kit, ERP capability gap matrix | `p2-auditor` + `p2-finance-legal` |
+| **P0/P1** | **Sec 13 & 25 Isolated Headless Chrome Browser E2E & Perf** | Run full route crawl + interactive E2E flows (inline Employee/Contact create, >200 e-invoice pagination, timesheet-payroll lock, cross-user switch cache isolation, responsive viewports, P50/P95 latency) against isolated local SQLite + Vite stack | `p2-verifier` |
+
+### 8.3 Tests & Checks Pending Next Session
+1. Full `legacy/api` suite + new concurrency, RBAC delegated-role, input VAT eligibility, GL-backed CIT, unified e-invoice pagination, and payroll-snapshot tests.
+2. Full `legacy/web` TypeScript typecheck, unit tests, Vite build, and AST full-tree guardrail positive violation-detection self-tests.
+3. Isolated local Browser E2E crawl across all Admin/Employee/standalone routes using `/usr/bin/google-chrome`.
+4. PostgreSQL 18 `tests/postgres-smoke.mjs` re-run on staging/disposable DB prior to any Phase 2 production deployment.
+5. Official Windows HTKK software import verification (remains `LEGAL_REVIEW_REQUIRED` / unverified on Linux host until tested in official Windows HTKK).
