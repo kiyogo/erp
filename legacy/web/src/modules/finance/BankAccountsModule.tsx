@@ -239,6 +239,12 @@ export const BankAccountsModule: React.FC = () => {
   const [quickAddSaving, setQuickAddSaving] = useState(false);
   const [quickAddForm] = Form.useForm();
   const [managerAssignments, setManagerAssignments] = useState<BankManagerAssignment[]>([]);
+  const updateManagerAssignments = (updater: (prev: BankManagerAssignment[]) => BankManagerAssignment[]) => {
+    const next = updater(managerAssignments);
+    setManagerAssignments(next);
+    const syncedNames = [...new Set(next.map((r) => String(r.employeeName || '').trim()).filter(Boolean))];
+    form.setFieldsValue({ managers: syncedNames });
+  };
   const [gatewayStatementTxs, setGatewayStatementTxs] = useState<any[]>([]);
   const [gatewayStatementLoading, setGatewayStatementLoading] = useState(false);
   const [statementDirFilter, setStatementDirFilter] = useState<'all' | 'Thu' | 'Chi'>('all');
@@ -885,12 +891,24 @@ export const BankAccountsModule: React.FC = () => {
               setStep1BankName(String(record.bankName || ''));
               const parsed = parseBankAccountMeta(record.notes);
               const existingManagers = String(record.manager || '').split(',').map((s) => s.trim()).filter(Boolean);
-              setManagerAssignments(parsed.managers);
+              const todayStr = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date());
+              const byName = new Map(parsed.managers.map((item) => [item.employeeName, item]));
+              const mergedNames = [...new Set([...parsed.managers.map((m) => m.employeeName).filter(Boolean), ...existingManagers])];
+              const syncedAssignments: BankManagerAssignment[] = mergedNames.map((n) => byName.get(n) || {
+                key: crypto.randomUUID(),
+                employeeName: n,
+                role: 'Theo dõi & Đối soát',
+                managedFrom: todayStr,
+                effectiveTo: '',
+                scopes: ['Xem sao kê'],
+                limitAmount: '',
+              });
+              setManagerAssignments(syncedAssignments);
               form.setFieldsValue({
                 ...record,
                 notes: parsed.plainNotes,
                 owningUnit: parsed.owningUnit || undefined,
-                managers: existingManagers,
+                managers: mergedNames,
                 intermediaryPassword: parsed.intermediaryConfig.password || '',
                 intermediaryPartnerId: parsed.intermediaryConfig.partnerId || '',
                 intermediaryPartnerKey: parsed.intermediaryConfig.partnerKey || '',
@@ -1809,9 +1827,9 @@ export const BankAccountsModule: React.FC = () => {
                       label: emp.employeeCode ? `${emp.name} (${emp.employeeCode})` : emp.name,
                     }))}
                     onChange={(selectedList: any) => {
-                      const names: string[] = Array.isArray(selectedList) ? selectedList.map(String) : [];
+                      const names: string[] = [...new Set((Array.isArray(selectedList) ? selectedList.map((v: any) => String(v || '').trim()) : []).filter(Boolean))];
                       setManagerAssignments((prev) => {
-                        const byName = new Map(prev.map((item) => [item.employeeName, item]));
+                        const byName = new Map(prev.filter((item) => item.employeeName).map((item) => [item.employeeName, item]));
                         const todayStr = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date());
                         return names.map((n) => byName.get(n) || {
                           key: crypto.randomUUID(),
@@ -1894,7 +1912,16 @@ export const BankAccountsModule: React.FC = () => {
                         value: emp.name,
                         label: emp.employeeCode ? `${emp.name} (${emp.employeeCode})` : emp.name,
                       }))}
-                      onChange={(val: string) => setManagerAssignments((prev) => prev.map((it) => it.key === row.key ? { ...it, employeeName: val } : it))}
+                      onChange={(val: string) => {
+                        const picked = String(val || '').trim();
+                        updateManagerAssignments((prev) => {
+                          if (picked && prev.some((it) => it.key !== row.key && it.employeeName === picked)) {
+                            message.warning(`Nhân sự ${picked} đã có trong danh sách phân quyền.`);
+                            return prev;
+                          }
+                          return prev.map((it) => it.key === row.key ? { ...it, employeeName: picked } : it);
+                        });
+                      }}
                     />
                     <Select
                       value={row.role}
@@ -1943,7 +1970,7 @@ export const BankAccountsModule: React.FC = () => {
                       danger
                       icon={<DeleteOutlined />}
                       style={{ width: 32, height: 32, padding: 0 }}
-                      onClick={() => setManagerAssignments((prev) => prev.filter((it) => it.key !== row.key))}
+                      onClick={() => updateManagerAssignments((prev) => prev.filter((it) => it.key !== row.key))}
                     />
                   </div>
                 ))}
@@ -2003,7 +2030,7 @@ export const BankAccountsModule: React.FC = () => {
                 const cur: string[] = Array.isArray(form.getFieldValue('managers')) ? form.getFieldValue('managers') : [];
                 form.setFieldsValue({ managers: [...new Set([...cur, empName])] });
                 const todayStr = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date());
-                setManagerAssignments((prev) => [
+                updateManagerAssignments((prev) => [
                   ...prev,
                   { key: crypto.randomUUID(), employeeName: empName, role: 'Theo dõi & Đối soát', managedFrom: todayStr, effectiveTo: '', scopes: ['Xem sao kê'], limitAmount: '' },
                 ]);
