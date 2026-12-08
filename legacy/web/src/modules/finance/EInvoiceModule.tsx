@@ -244,6 +244,25 @@ export const EInvoiceModule: React.FC = () => {
   const [syncedReasonModal, setSyncedReasonModal] = useState<{ id: string; referenceCode: string; action: 'adjust' | 'replace' } | null>(null);
   const [syncedReason, setSyncedReason] = useState('');
   const [syncedBusy, setSyncedBusy] = useState(false);
+  const [liveJob, setLiveJob] = useState<{
+    active: boolean;
+    taskType: string;
+    label: string;
+    total: number;
+    processed: number;
+    succeeded: number;
+    failed: number;
+    skipped: number;
+    pendingCqtCount: number;
+    elapsedSec: number;
+    ratePerSec: number;
+    etaSec: number;
+    lastError: string;
+    startedAt: string;
+    finishedAt: string;
+  } | null>(null);
+  const [jobDismissedAt, setJobDismissedAt] = useState<string>('');
+  const prevJobActiveRef = React.useRef<boolean>(false);
   const [products, setProducts] = useState<EInvoiceProduct[]>([]);
   const [customers, setCustomers] = useState<CrmContact[]>([]);
   const [templates, setTemplates] = useState<EInvoiceTemplate[]>([]);
@@ -319,6 +338,34 @@ export const EInvoiceModule: React.FC = () => {
     setSelectedUnifiedKeys([]);
     void loadSyncedData({ page: unifiedPage, pageSize: unifiedPageSize, source: listSourceFilter, legalStatus: legalStatusFilter, appCode: appFilter, search: searchText });
   }, [unifiedPage, unifiedPageSize, listSourceFilter, legalStatusFilter, appFilter]);
+
+  useEffect(() => {
+    if (!isList) return;
+    let cancelled = false;
+    const poll = async () => {
+      if (typeof document !== 'undefined' && document.hidden) return;
+      try {
+        const { data: prog } = await taxHubApi.getEInvoiceSyncProgress();
+        if (cancelled || !prog) return;
+        const wasActive = prevJobActiveRef.current;
+        prevJobActiveRef.current = Boolean(prog.active);
+        if (prog.active || prog.pendingCqtCount > 0 || prog.total > 0) {
+          setLiveJob(prog);
+        }
+        if (wasActive && !prog.active) {
+          void loadSyncedData();
+        }
+      } catch {
+        // Ignore transient poll errors
+      }
+    };
+    void poll();
+    const timer = window.setInterval(() => { void poll(); }, 2000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [isList]);
 
   useEffect(() => {
     let active = true;
@@ -1225,16 +1272,53 @@ export const EInvoiceModule: React.FC = () => {
                       cancelText: 'Hủy',
                       onOk: async () => {
                         setSyncedBusy(true);
+                        setJobDismissedAt('');
+                        const startedIso = new Date().toISOString();
+                        const t0 = Date.now();
+                        setLiveJob({
+                          active: true,
+                          taskType: 'normalize_drafts',
+                          label: 'Đang chuẩn hóa bản nháp (NĐ 254 & 10%)',
+                          total: unifiedTotals.apiPendingDraftCount + unifiedTotals.failedCount,
+                          processed: 0,
+                          succeeded: 0,
+                          failed: 0,
+                          skipped: 0,
+                          pendingCqtCount: unifiedTotals.issuedPendingCqtCount + (unifiedTotals.processingCount || 0),
+                          elapsedSec: 0,
+                          ratePerSec: 0,
+                          etaSec: 0,
+                          lastError: '',
+                          startedAt: startedIso,
+                          finishedAt: '',
+                        });
                         try {
                           const { data: res } = await taxHubApi.normalizeEInvoiceDrafts({
                             appCode: appFilter !== 'all' ? appFilter : undefined,
                             dryRun: false,
                             kiyomcVatRate: 10,
                           });
-                          message.success(`Đã chuẩn hóa ${res.updatedCount}/${res.totalScanned} bản nháp (${res.vatRecalculatedCount || 0} bản cập nhật thuế suất 10%).`);
+                          const sec = Math.max(0.1, (Date.now() - t0) / 1000);
+                          setLiveJob((prev) => ({
+                            active: false,
+                            taskType: 'normalize_drafts',
+                            label: `Đã chuẩn hóa bản nháp (${res.vatRecalculatedCount || 0} bản cập nhật 10%)`,
+                            total: res.totalScanned,
+                            processed: res.totalScanned,
+                            succeeded: res.updatedCount,
+                            failed: 0,
+                            skipped: res.unchangedCount,
+                            pendingCqtCount: prev?.pendingCqtCount || 0,
+                            elapsedSec: Math.round(sec * 10) / 10,
+                            ratePerSec: Math.round((res.totalScanned / sec) * 100) / 100,
+                            etaSec: 0,
+                            lastError: '',
+                            startedAt: startedIso,
+                            finishedAt: new Date().toISOString(),
+                          }));
                           await loadSyncedData();
                         } catch (err: any) {
-                          message.error(err?.response?.data?.message || 'Chuẩn hóa bản nháp thất bại.');
+                          setLiveJob((prev) => prev ? { ...prev, active: false, lastError: err?.response?.data?.message || 'Chuẩn hóa bản nháp thất bại.', finishedAt: new Date().toISOString() } : prev);
                         } finally {
                           setSyncedBusy(false);
                         }
@@ -1256,23 +1340,20 @@ export const EInvoiceModule: React.FC = () => {
                       cancelText: 'Hủy',
                       onOk: async () => {
                         setSyncedBusy(true);
+                        setJobDismissedAt('');
                         try {
                           const { data: res } = await taxHubApi.batchIssueEInvoices({
                             appCode: appFilter !== 'all' ? appFilter : undefined,
                             limit: 50,
                           });
                           const firstErr = Array.isArray(res.results) ? res.results.find((r: any) => !r.ok && r.message)?.message : '';
-                          if (res.failedCount > 0 && res.issuedCount === 0) {
-                            message.error(`Phát hành thất bại (${res.failedCount}/${res.totalProcessed}): ${firstErr || 'Kiểm tra lại cấu hình SePay.'}`);
-                          } else if (res.failedCount > 0) {
-                            message.warning(`Đã gửi ${res.issuedCount}/${res.totalProcessed} hóa đơn, ${res.failedCount} lỗi${firstErr ? `: ${firstErr}` : ''}`);
-                          } else {
-                            message.success(`Đã gửi phát hành thành công ${res.issuedCount}/${res.totalProcessed} hóa đơn.`);
+                          if (firstErr) {
+                            setLiveJob((prev) => prev ? { ...prev, lastError: firstErr } : prev);
                           }
                           setSelectedUnifiedKeys([]);
                           await loadSyncedData();
                         } catch (err: any) {
-                          message.error(err?.response?.data?.message || err?.message || 'Phát hành nhanh hàng loạt thất bại.');
+                          setLiveJob((prev) => prev ? { ...prev, active: false, lastError: err?.response?.data?.message || err?.message || 'Phát hành nhanh hàng loạt thất bại.', finishedAt: new Date().toISOString() } : prev);
                         } finally {
                           setSyncedBusy(false);
                         }
@@ -1329,20 +1410,17 @@ export const EInvoiceModule: React.FC = () => {
                         cancelText: 'Hủy',
                         onOk: async () => {
                           setSyncedBusy(true);
+                          setJobDismissedAt('');
                           try {
                             const { data: res } = await taxHubApi.batchIssueEInvoices({ ids: selectedIssuableIds });
                             const firstErr = Array.isArray(res.results) ? res.results.find((r: any) => !r.ok && r.message)?.message : '';
-                            if (res.failedCount > 0 && res.issuedCount === 0) {
-                              message.error(`Phát hành thất bại (${res.failedCount}/${res.totalProcessed}): ${firstErr || 'Kiểm tra lại cấu hình SePay.'}`);
-                            } else if (res.failedCount > 0) {
-                              message.warning(`Đã gửi ${res.issuedCount}/${res.totalProcessed} hóa đơn, ${res.failedCount} lỗi${firstErr ? `: ${firstErr}` : ''}`);
-                            } else {
-                              message.success(`Đã gửi phát hành thành công ${res.issuedCount}/${res.totalProcessed} hóa đơn.`);
+                            if (firstErr) {
+                              setLiveJob((prev) => prev ? { ...prev, lastError: firstErr } : prev);
                             }
                             setSelectedUnifiedKeys([]);
                             await loadSyncedData();
                           } catch (err: any) {
-                            message.error(err?.response?.data?.message || 'Phát hành hàng loạt thất bại.');
+                            setLiveJob((prev) => prev ? { ...prev, active: false, lastError: err?.response?.data?.message || 'Phát hành hàng loạt thất bại.', finishedAt: new Date().toISOString() } : prev);
                           } finally {
                             setSyncedBusy(false);
                           }
@@ -1359,17 +1437,17 @@ export const EInvoiceModule: React.FC = () => {
                     disabled={syncedBusy}
                     onClick={async () => {
                       setSyncedBusy(true);
+                      setJobDismissedAt('');
                       try {
-                        const { data: res } = await taxHubApi.batchSyncEInvoices(
+                        await taxHubApi.batchSyncEInvoices(
                           selectedSyncableIds.length > 0
                             ? { ids: selectedSyncableIds }
                             : { appCode: appFilter !== 'all' ? appFilter : undefined, limit: 50 },
                         );
-                        message.success(`Đã cập nhật ${res.updatedCount}/${res.totalProcessed} hóa đơn (${res.confirmedCqtCount} có mã CQT).`);
                         setSelectedUnifiedKeys([]);
                         await loadSyncedData();
                       } catch (err: any) {
-                        message.error(err?.response?.data?.message || 'Cập nhật CQT hàng loạt thất bại.');
+                        setLiveJob((prev) => prev ? { ...prev, active: false, lastError: err?.response?.data?.message || 'Cập nhật CQT hàng loạt thất bại.', finishedAt: new Date().toISOString() } : prev);
                       } finally {
                         setSyncedBusy(false);
                       }
@@ -1389,6 +1467,7 @@ export const EInvoiceModule: React.FC = () => {
                         cancelText: 'Hủy',
                         onOk: async () => {
                           setSyncedBusy(true);
+                          setJobDismissedAt('');
                           try {
                             const { data: res } = await taxHubApi.batchReplaceEInvoices({
                               ids: selectedReplaceableIds,
@@ -1396,17 +1475,13 @@ export const EInvoiceModule: React.FC = () => {
                               targetVatRate: 10,
                             });
                             const firstErr = Array.isArray(res.results) ? res.results.find((r: any) => !r.ok && r.message)?.message : '';
-                            if (res.failedCount > 0 && res.replacedCount === 0) {
-                              message.error(`Thay thế hàng loạt thất bại (${res.failedCount}/${res.totalProcessed}): ${firstErr || 'Kiểm tra lại kết nối SePay.'}`);
-                            } else if (res.failedCount > 0) {
-                              message.warning(`Đã gửi thay thế ${res.replacedCount}/${res.totalProcessed} hóa đơn, ${res.failedCount} lỗi${firstErr ? `: ${firstErr}` : ''}`);
-                            } else {
-                              message.success(`Đã gửi thay thế thành công ${res.replacedCount}/${res.totalProcessed} hóa đơn (mã CQT hóa đơn thay thế sẽ tự đồng bộ sau 60 giây).`);
+                            if (firstErr) {
+                              setLiveJob((prev) => prev ? { ...prev, lastError: firstErr } : prev);
                             }
                             setSelectedUnifiedKeys([]);
                             await loadSyncedData();
                           } catch (err: any) {
-                            message.error(err?.response?.data?.message || err?.message || 'Thay thế hàng loạt thất bại.');
+                            setLiveJob((prev) => prev ? { ...prev, active: false, lastError: err?.response?.data?.message || err?.message || 'Thay thế hàng loạt thất bại.', finishedAt: new Date().toISOString() } : prev);
                           } finally {
                             setSyncedBusy(false);
                           }
@@ -1843,6 +1918,70 @@ export const EInvoiceModule: React.FC = () => {
           <div style={{ color: '#64748B' }}>Không dùng hồ sơ này để phát hành hóa đơn.</div>
         </div>}
       </Modal>
+      {isList && liveJob && (liveJob.active || liveJob.pendingCqtCount > 0 || (liveJob.total > 0 && liveJob.finishedAt !== jobDismissedAt)) && (() => {
+        const pct = liveJob.total > 0 ? Math.min(100, Math.round((liveJob.processed / liveJob.total) * 100)) : (liveJob.active ? 10 : 100);
+        const ratePerMin = liveJob.ratePerSec > 0 ? Math.round(liveJob.ratePerSec * 60) : 0;
+        const isRunning = liveJob.active || liveJob.pendingCqtCount > 0;
+        return (
+          <div
+            data-keep-table-selection="true"
+            style={{
+              position: 'fixed',
+              right: 20,
+              bottom: 20,
+              width: 350,
+              maxWidth: 'calc(100vw - 32px)',
+              zIndex: 1100,
+              background: '#FFFFFF',
+              border: '1px solid #CBD5E1',
+              borderRadius: 10,
+              padding: '14px 16px',
+              boxShadow: '0 8px 24px rgba(15, 23, 42, 0.12)',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 8,
+            }}
+          >
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: '#0F172A', fontSize: 13 }}>
+                <SyncOutlined spin={isRunning} style={{ color: '#009688' }} />
+                <span>{liveJob.active ? (liveJob.label || 'Đang xử lý hóa đơn') : liveJob.pendingCqtCount > 0 ? `Đang chờ đồng bộ CQT (${liveJob.pendingCqtCount} HĐ)` : (liveJob.label || 'Đã hoàn tất xử lý')}</span>
+              </div>
+              {!isRunning && (
+                <Button onClick={() => setJobDismissedAt(liveJob.finishedAt || 'dismissed')}>Đóng</Button>
+              )}
+            </div>
+            {liveJob.total > 0 && (
+              <>
+                <div style={{ width: '100%', height: 6, background: '#E2E8F0', borderRadius: 4, overflow: 'hidden' }}>
+                  <div style={{ width: `${pct}%`, height: '100%', background: liveJob.failed > 0 && liveJob.succeeded === 0 ? '#DC2626' : '#009688', transition: 'width 0.3s ease' }} />
+                </div>
+                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, color: '#475569' }}>
+                  <span>Tiến độ: {liveJob.processed} / {liveJob.total} ({pct}%)</span>
+                  <span>Tốc độ: {liveJob.ratePerSec > 0 ? `${liveJob.ratePerSec} HĐ/giây (${ratePerMin}/phút)` : 'Đang đo...'}</span>
+                </div>
+              </>
+            )}
+            <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6, fontSize: 12, color: '#64748B' }}>
+              <span>Thành công: {liveJob.succeeded} · Lỗi: {liveJob.failed}</span>
+              <span>
+                {liveJob.elapsedSec > 0 ? `Đã chạy: ${liveJob.elapsedSec}s` : ''}
+                {liveJob.active && liveJob.etaSec > 0 ? ` · Còn ~${liveJob.etaSec}s` : ''}
+              </span>
+            </div>
+            {liveJob.pendingCqtCount > 0 && (
+              <div style={{ fontSize: 12, color: '#009688' }}>
+                Đang tự động kéo mã CQT nền: còn {liveJob.pendingCqtCount} hóa đơn (cập nhật mỗi 20 giây)
+              </div>
+            )}
+            {liveJob.lastError && (
+              <div style={{ fontSize: 12, color: '#DC2626', wordBreak: 'break-word' }}>
+                Chi tiết: {liveJob.lastError}
+              </div>
+            )}
+          </div>
+        );
+      })()}
     </div>
   );
 };

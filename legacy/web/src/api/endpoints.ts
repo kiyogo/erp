@@ -1957,6 +1957,8 @@ export const taxHubApi = {
     api.post<{ totalProcessed: number; updatedCount: number; confirmedCqtCount: number; failedCount: number; results: any[] }>('/tax-hub/einvoices/batch-sync', payload, { timeout: 180000 }),
   batchReplaceEInvoices: (payload: { ids: string[]; reason?: string; targetVatRate?: number }) =>
     api.post<{ totalProcessed: number; replacedCount: number; failedCount: number; skippedCount: number; results: any[] }>('/tax-hub/einvoices/batch-replace', payload, { timeout: 180000 }),
+  getEInvoiceSyncProgress: () =>
+    api.get<{ active: boolean; taskType: string; label: string; total: number; processed: number; succeeded: number; failed: number; skipped: number; pendingCqtCount: number; elapsedSec: number; ratePerSec: number; etaSec: number; lastError: string; startedAt: string; finishedAt: string }>('/tax-hub/einvoices/sync-progress'),
   auditEInvoiceCompliance: () =>
     api.get<{ decree: string; draftsNeedingFixCount: number; issuedWithIssuesCount: number; productionIssuedWithIssuesCount: number; sandboxIssuedWithIssuesCount: number; draftsSample: any[]; issuedWithIssues: any[] }>('/tax-hub/einvoices/compliance-audit'),
   normalizeEInvoiceDrafts: (payload?: { dryRun?: boolean; appCode?: string; kiyomcVatRate?: number | null }) =>

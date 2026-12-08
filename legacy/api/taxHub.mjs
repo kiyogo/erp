@@ -131,9 +131,82 @@ export function inferRealEInvoiceEnvironment(currentEnv, cfgEnv, pdfUrl = '', xm
 let cqtAutoSyncStarted = false;
 let cqtAutoSyncRunning = false;
 
+const einvoiceJobStatus = {
+  active: false,
+  taskType: '',
+  label: '',
+  total: 0,
+  processed: 0,
+  succeeded: 0,
+  failed: 0,
+  skipped: 0,
+  startedAtMs: 0,
+  finishedAtMs: 0,
+  lastError: '',
+};
+
+function beginEInvoiceJob(taskType, label, total) {
+  einvoiceJobStatus.active = true;
+  einvoiceJobStatus.taskType = taskType;
+  einvoiceJobStatus.label = label;
+  einvoiceJobStatus.total = Math.max(0, Number(total || 0));
+  einvoiceJobStatus.processed = 0;
+  einvoiceJobStatus.succeeded = 0;
+  einvoiceJobStatus.failed = 0;
+  einvoiceJobStatus.skipped = 0;
+  einvoiceJobStatus.startedAtMs = Date.now();
+  einvoiceJobStatus.finishedAtMs = 0;
+  einvoiceJobStatus.lastError = '';
+}
+
+function tickEInvoiceJob({ ok = true, skipped = false, error = '' } = {}) {
+  einvoiceJobStatus.processed += 1;
+  if (skipped) einvoiceJobStatus.skipped += 1;
+  else if (ok) einvoiceJobStatus.succeeded += 1;
+  else {
+    einvoiceJobStatus.failed += 1;
+    if (error && !einvoiceJobStatus.lastError) einvoiceJobStatus.lastError = String(error);
+  }
+}
+
+function finishEInvoiceJob() {
+  einvoiceJobStatus.active = false;
+  einvoiceJobStatus.finishedAtMs = Date.now();
+}
+
+function getEInvoiceJobSnapshot(pendingCqtCount = 0) {
+  const now = Date.now();
+  const refEnd = einvoiceJobStatus.active ? now : (einvoiceJobStatus.finishedAtMs || now);
+  const elapsedMs = einvoiceJobStatus.startedAtMs ? Math.max(1, refEnd - einvoiceJobStatus.startedAtMs) : 0;
+  const elapsedSec = Math.round((elapsedMs / 1000) * 10) / 10;
+  const ratePerSec = elapsedMs > 0 && einvoiceJobStatus.processed > 0
+    ? Math.round((einvoiceJobStatus.processed / (elapsedMs / 1000)) * 100) / 100
+    : 0;
+  const remaining = Math.max(0, einvoiceJobStatus.total - einvoiceJobStatus.processed);
+  const etaSec = einvoiceJobStatus.active && ratePerSec > 0 ? Math.ceil(remaining / ratePerSec) : 0;
+  return {
+    active: einvoiceJobStatus.active,
+    taskType: einvoiceJobStatus.taskType,
+    label: einvoiceJobStatus.label,
+    total: einvoiceJobStatus.total,
+    processed: einvoiceJobStatus.processed,
+    succeeded: einvoiceJobStatus.succeeded,
+    failed: einvoiceJobStatus.failed,
+    skipped: einvoiceJobStatus.skipped,
+    pendingCqtCount: Number(pendingCqtCount || 0),
+    elapsedSec,
+    ratePerSec,
+    etaSec,
+    lastError: einvoiceJobStatus.lastError,
+    startedAt: einvoiceJobStatus.startedAtMs ? new Date(einvoiceJobStatus.startedAtMs).toISOString() : '',
+    finishedAt: einvoiceJobStatus.finishedAtMs ? new Date(einvoiceJobStatus.finishedAtMs).toISOString() : '',
+  };
+}
+
 export async function runCqtAutoSyncCycle({ limit = 25 } = {}) {
   if (cqtAutoSyncRunning) return { skipped: true };
   cqtAutoSyncRunning = true;
+  let startedJob = false;
   try {
     const cfg = await getSePayConfigInternal();
     if (!cfg.einvoiceClientId || !cfg.einvoiceClientSecret) return { skipped: true, reason: 'unconfigured' };
@@ -144,6 +217,10 @@ export async function runCqtAutoSyncCycle({ limit = 25 } = {}) {
       `SELECT * FROM tax_hub_einvoices WHERE (status IN ('queued', 'processing') OR (status = 'issued' AND (cqt_code IS NULL OR cqt_code = '')))${envFilter} ORDER BY updated_at ASC LIMIT ?`
     ).all(Math.min(100, Math.max(1, Number(limit || 60))));
     if (!rows.length) return { total: 0, updated: 0, confirmedCqt: 0 };
+    if (!einvoiceJobStatus.active) {
+      beginEInvoiceJob('auto_cqt_sync', 'Đang đồng bộ mã CQT tự động', rows.length);
+      startedJob = true;
+    }
     const client = createSePayEInvoiceClient({
       environment: cfg.einvoiceEnvironment,
       clientId: cfg.einvoiceClientId,
@@ -174,13 +251,15 @@ export async function runCqtAutoSyncCycle({ limit = 25 } = {}) {
           ).run(nextStatus, realEnv, invNumber, cqtCode, pdfUrl, xmlUrl, JSON.stringify(detail), ts, row.id);
           updated += 1;
           if (cqtCode) confirmedCqt += 1;
-        } catch {
-          // Keep row untouched on transient provider error; will retry next cycle
+          if (startedJob) tickEInvoiceJob({ ok: true });
+        } catch (err) {
+          if (startedJob) tickEInvoiceJob({ ok: false, error: err?.message || '' });
         }
       }));
     }
     return { total: rows.length, updated, confirmedCqt };
   } finally {
+    if (startedJob) finishEInvoiceJob();
     cqtAutoSyncRunning = false;
   }
 }
@@ -4639,6 +4718,18 @@ export async function handleTaxHubRequest({
     return serializeEInvoiceRow(updated);
   }
 
+  if (method === 'GET' && resource === '/tax-hub/einvoices/sync-progress') {
+    const cfg = await getSePayConfigInternal();
+    const envFilter = cfg.einvoiceEnvironment === 'production'
+      ? " AND (environment = 'production' OR pdf_url LIKE '%sepay-einvoice.com%' OR xml_url LIKE '%portal.matbao.in%')"
+      : '';
+    const pendingRow = await db.prepare(
+      `SELECT COUNT(*) AS c FROM tax_hub_einvoices WHERE (status IN ('queued', 'processing') OR (status = 'issued' AND (cqt_code IS NULL OR cqt_code = '')))${envFilter}`
+    ).get();
+    sendJson(response, 200, getEInvoiceJobSnapshot(Number(pendingRow?.c || 0)));
+    return true;
+  }
+
   if (method === 'GET' && resource === '/tax-hub/einvoices/compliance-audit') {
     const allRows = await db.prepare('SELECT id, app_code, external_id, reference_code, environment, invoice_series, invoice_number, cqt_code, issued_date, status, buyer_json FROM tax_hub_einvoices ORDER BY created_at DESC').all();
     const draftsNeedingFix = [];
@@ -4806,31 +4897,39 @@ export async function handleTaxHubRequest({
     let failedCount = 0;
     let skippedCount = 0;
     const results = [];
-    for (const row of rows) {
-      if (!['draft', 'failed'].includes(row.status)) {
-        skippedCount += 1;
-        results.push({ id: row.id, referenceCode: row.reference_code, status: 'skipped', message: 'Không ở trạng thái nháp/lỗi.' });
-        continue;
+    beginEInvoiceJob('batch_issue', 'Đang phát hành hóa đơn hàng loạt', rows.length);
+    try {
+      for (const row of rows) {
+        if (!['draft', 'failed'].includes(row.status)) {
+          skippedCount += 1;
+          tickEInvoiceJob({ skipped: true });
+          results.push({ id: row.id, referenceCode: row.reference_code, status: 'skipped', message: 'Không ở trạng thái nháp/lỗi.' });
+          continue;
+        }
+        const res = await issueTaxHubEInvoiceRow({
+          row,
+          client,
+          providerAccountId: settings.providerAccountId,
+          resolvedTemplateCode: settings.resolvedTemplateCode,
+          resolvedInvoiceSeries: settings.resolvedInvoiceSeries,
+          allowedTemplates: settings.allowedTemplates,
+          policy,
+          cfg,
+          isDraft: false,
+          ts,
+        });
+        if (res.ok) {
+          issuedCount += 1;
+          tickEInvoiceJob({ ok: true });
+          results.push({ id: row.id, referenceCode: row.reference_code, status: res.invoice.status, ok: true });
+        } else {
+          failedCount += 1;
+          tickEInvoiceJob({ ok: false, error: res.error });
+          results.push({ id: row.id, referenceCode: row.reference_code, status: 'failed', ok: false, message: res.error });
+        }
       }
-      const res = await issueTaxHubEInvoiceRow({
-        row,
-        client,
-        providerAccountId: settings.providerAccountId,
-        resolvedTemplateCode: settings.resolvedTemplateCode,
-        resolvedInvoiceSeries: settings.resolvedInvoiceSeries,
-        allowedTemplates: settings.allowedTemplates,
-        policy,
-        cfg,
-        isDraft: false,
-        ts,
-      });
-      if (res.ok) {
-        issuedCount += 1;
-        results.push({ id: row.id, referenceCode: row.reference_code, status: res.invoice.status, ok: true });
-      } else {
-        failedCount += 1;
-        results.push({ id: row.id, referenceCode: row.reference_code, status: 'failed', ok: false, message: res.error });
-      }
+    } finally {
+      finishEInvoiceJob();
     }
     await recordAuditEvent(actor.id, 'tax_hub.einvoice.batch_issue', 'tax_hub_einvoices', appCode || 'batch', { totalRequested: rows.length, issuedCount, failedCount, skippedCount });
     sendJson(response, 200, { totalProcessed: rows.length, issuedCount, failedCount, skippedCount, results });
@@ -4989,23 +5088,32 @@ export async function handleTaxHubRequest({
     let failedCount = 0;
     let skippedCount = 0;
     const results = [];
-    for (const row of rows) {
-      if (row.status !== 'issued') {
-        skippedCount += 1;
-        results.push({ id: row.id, referenceCode: row.reference_code, ok: false, status: 'skipped', message: 'Chỉ thay thế được hóa đơn ở trạng thái đã phát hành.' });
-        continue;
+    beginEInvoiceJob('batch_replace', 'Đang thay thế hóa đơn hàng loạt', rows.length);
+    try {
+      for (const row of rows) {
+        if (row.status !== 'issued') {
+          skippedCount += 1;
+          tickEInvoiceJob({ skipped: true });
+          results.push({ id: row.id, referenceCode: row.reference_code, ok: false, status: 'skipped', message: 'Chỉ thay thế được hóa đơn ở trạng thái đã phát hành.' });
+          continue;
+        }
+        const res = await replaceTaxHubEInvoiceRow({ row, client, settings, policy, cfg, reason, targetVatRate, ts });
+        if (res.ok) {
+          replacedCount += 1;
+          tickEInvoiceJob({ ok: true });
+          results.push({ id: row.id, referenceCode: row.reference_code, replacementReferenceCode: res.replacementInvoice?.referenceCode, ok: true });
+        } else if (res.skipped) {
+          skippedCount += 1;
+          tickEInvoiceJob({ skipped: true });
+          results.push({ id: row.id, referenceCode: row.reference_code, ok: false, status: 'skipped', message: res.error });
+        } else {
+          failedCount += 1;
+          tickEInvoiceJob({ ok: false, error: res.error });
+          results.push({ id: row.id, referenceCode: row.reference_code, ok: false, message: res.error });
+        }
       }
-      const res = await replaceTaxHubEInvoiceRow({ row, client, settings, policy, cfg, reason, targetVatRate, ts });
-      if (res.ok) {
-        replacedCount += 1;
-        results.push({ id: row.id, referenceCode: row.reference_code, replacementReferenceCode: res.replacementInvoice?.referenceCode, ok: true });
-      } else if (res.skipped) {
-        skippedCount += 1;
-        results.push({ id: row.id, referenceCode: row.reference_code, ok: false, status: 'skipped', message: res.error });
-      } else {
-        failedCount += 1;
-        results.push({ id: row.id, referenceCode: row.reference_code, ok: false, message: res.error });
-      }
+    } finally {
+      finishEInvoiceJob();
     }
     await recordAuditEvent(actor.id, 'tax_hub.einvoice.batch_replace', 'tax_hub_einvoices', 'batch', { totalRequested: rows.length, replacedCount, failedCount, skippedCount, targetVatRate });
     sendJson(response, 200, { totalProcessed: rows.length, replacedCount, failedCount, skippedCount, results });
@@ -5042,16 +5150,23 @@ export async function handleTaxHubRequest({
     let confirmedCqtCount = 0;
     let failedCount = 0;
     const results = [];
-    for (const row of rows) {
-      try {
-        const inv = await syncTaxHubEInvoiceRow({ row, client, ts, cfg });
-        updatedCount += 1;
-        if (inv.cqtCode) confirmedCqtCount += 1;
-        results.push({ id: row.id, referenceCode: row.reference_code, status: inv.status, cqtCode: inv.cqtCode, ok: true });
-      } catch (err) {
-        failedCount += 1;
-        results.push({ id: row.id, referenceCode: row.reference_code, ok: false, message: err.message });
+    beginEInvoiceJob('batch_sync', 'Đang đồng bộ mã CQT', rows.length);
+    try {
+      for (const row of rows) {
+        try {
+          const inv = await syncTaxHubEInvoiceRow({ row, client, ts, cfg });
+          updatedCount += 1;
+          if (inv.cqtCode) confirmedCqtCount += 1;
+          tickEInvoiceJob({ ok: true });
+          results.push({ id: row.id, referenceCode: row.reference_code, status: inv.status, cqtCode: inv.cqtCode, ok: true });
+        } catch (err) {
+          failedCount += 1;
+          tickEInvoiceJob({ ok: false, error: err.message });
+          results.push({ id: row.id, referenceCode: row.reference_code, ok: false, message: err.message });
+        }
       }
+    } finally {
+      finishEInvoiceJob();
     }
     await recordAuditEvent(actor.id, 'tax_hub.einvoice.batch_sync', 'tax_hub_einvoices', appCode || 'batch', { totalProcessed: rows.length, updatedCount, confirmedCqtCount, failedCount });
     sendJson(response, 200, { totalProcessed: rows.length, updatedCount, confirmedCqtCount, failedCount, results });
