@@ -182,7 +182,7 @@ export const BankGatewayPanel: React.FC<{
       const { data } = provider === 'sepay'
         ? await taxHubApi.syncSePayBank({ fromDate, toDate })
         : await taxHubApi.syncPay2SBank({ fromDate, toDate });
-      message.success(`Nhận ${data.imported} mới, khớp ${data.matched} giao dịch.`);
+      message.success(`Đã đồng bộ ${data.fetched} giao dịch từ ${provider === 'sepay' ? 'SePay' : 'Pay2S'}.`);
       await load();
     } catch (err: any) {
       message.error(err?.response?.data?.message || 'Đồng bộ sao kê thất bại.');
@@ -316,7 +316,7 @@ export const BankGatewayPanel: React.FC<{
         documentDate: values.documentDate || todayIso(),
         description: values.description || '',
       });
-      message.success(`Đã ghi nhận hóa đơn đầu vào ${data.document.code} (${data.linkedEventsCount} giao dịch).`);
+      message.success(`Đã ghi nhận hóa đơn đầu vào ${data.document.code}.`);
       setFeeInvOpen(false);
       await load();
     } catch (err: any) {

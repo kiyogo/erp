@@ -558,7 +558,7 @@ export const BankAccountsModule: React.FC = () => {
             ...(values.apiToken ? { bankApiToken: String(values.apiToken).trim() } : {}),
           });
           const { data: syncRes } = await taxHubApi.syncSePayBank({});
-          message.success(`Đã lưu & đồng bộ SePay: tải về ${syncRes.fetched} giao dịch (mới ${syncRes.imported}).`);
+          message.success(`Đã lưu và đồng bộ ${syncRes.fetched} giao dịch từ SePay.`);
         } catch (apiErr: any) {
           message.warning(apiErr?.response?.data?.message || 'Đã lưu tài khoản nhưng chưa đồng bộ được SePay. Kiểm tra lại API Key.');
         }
@@ -570,7 +570,7 @@ export const BankAccountsModule: React.FC = () => {
             ...(values.apiToken ? { secretKey: String(values.apiToken).trim() } : {}),
           });
           const { data: syncRes } = await taxHubApi.syncPay2SBank({});
-          message.success(`Đã lưu & đồng bộ Pay2S: tải về ${syncRes.fetched} giao dịch (mới ${syncRes.imported}).`);
+          message.success(`Đã lưu và đồng bộ ${syncRes.fetched} giao dịch từ Pay2S.`);
         } catch (apiErr: any) {
           message.warning(apiErr?.response?.data?.message || 'Đã lưu tài khoản nhưng chưa đồng bộ được Pay2S. Kiểm tra lại API Key.');
         }
@@ -1225,7 +1225,7 @@ export const BankAccountsModule: React.FC = () => {
                           const { data: syncRes } = provider === 'pay2s'
                             ? await taxHubApi.syncPay2SBank({})
                             : await taxHubApi.syncSePayBank({ accountNumber: targetStatementAccount.accountNumber });
-                          message.success(`Đã đồng bộ ${provider === 'pay2s' ? 'Pay2S' : 'SePay'}: tải về ${syncRes.fetched} giao dịch (mới ${syncRes.imported}, trùng ${syncRes.duplicates}).`);
+                          message.success(`Đã đồng bộ ${syncRes.fetched} giao dịch từ ${provider === 'pay2s' ? 'Pay2S' : 'SePay'}.`);
                           await loadData();
                           await loadAccountGatewayTxs(targetStatementAccount.accountNumber);
                         } catch (err: any) {
