@@ -5379,8 +5379,8 @@ const createMessage = (
     msgEl.style.background = '#fff';
     msgEl.style.padding = '9px 16px';
     msgEl.style.borderRadius = '8px';
-    msgEl.style.border = '1px solid rgba';
-    msgEl.style.boxShadow = '0 8px 24px rgba, 0 2px 6px rgba';
+    msgEl.style.border = '1px solid rgba(0, 0, 0, 0.22)';
+    msgEl.style.boxShadow = '0 8px 24px rgba(0, 0, 0, 0.14), 0 2px 6px rgba(0, 0, 0, 0.08)';
     msgEl.style.display = 'inline-flex';
     msgEl.style.alignItems = 'center';
     msgEl.style.justifyContent = 'center';
@@ -5390,8 +5390,8 @@ const createMessage = (
     msgEl.style.maxWidth = 'min(500px, calc(100vw - 32px))';
     msgEl.style.boxSizing = 'border-box';
     msgEl.style.pointerEvents = 'auto';
-    msgEl.style.transition = 'all 0.3s cubic-bezier';
-    msgEl.style.transform = 'translateY';
+    msgEl.style.transition = 'all 0.25s cubic-bezier(0.22, 1, 0.36, 1)';
+    msgEl.style.transform = 'translateY(-10px)';
     msgEl.style.opacity = '0';
   }
 
@@ -5426,11 +5426,11 @@ const createMessage = (
   if (!isUpdate) {
     messageContainer.appendChild(msgEl);
     setTimeout(() => {
-      msgEl.style.transform = 'translateY';
+      msgEl.style.transform = 'translateY(0)';
       msgEl.style.opacity = '1';
     }, 10);
   } else {
-    msgEl.style.transform = 'scale';
+    msgEl.style.transform = 'scale(1.03)';
     setTimeout(() => {
       msgEl.style.transform = 'scale(1)';
     }, 120);
@@ -5448,7 +5448,7 @@ const createMessage = (
 
   return new Promise((resolve) => {
     const removeMsg = () => {
-    msgEl.style.transform = 'translateY';
+    msgEl.style.transform = 'translateY(-10px)';
     msgEl.style.opacity = '0';
     setTimeout(() => {
       msgEl.remove();
