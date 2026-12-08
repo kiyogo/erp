@@ -508,8 +508,11 @@ export const SyncedEInvoiceQueue: React.FC<{
               key: 'buyer',
               render: (_: unknown, r: TaxHubEInvoice) => (
                 <div>
-                  <div style={{ color: '#0F172A' }}>{r.buyer?.name || 'Khách lẻ'}</div>
-                  <div style={{ fontSize: 12, color: '#64748B' }}>MST: {r.buyer?.taxCode || 'Không có'}</div>
+                  <div style={{ color: '#0F172A' }}>{r.buyer?.name || 'Bán cho người tiêu dùng'}</div>
+                  <div style={{ fontSize: 12, color: '#64748B' }}>
+                    MST: {r.buyer?.taxCode || 'Không có'}
+                    {r.buyer?.internalUsername ? ` · Đối soát: ${r.buyer.internalUsername}` : ''}
+                  </div>
                 </div>
               ),
             },
@@ -700,7 +703,7 @@ export const SyncedEInvoiceLookup: React.FC<{ internalDrafts?: InternalDraftLook
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
             <span>Mã tham chiếu: {syncedResult.referenceCode}</span>
             <span>Môi trường: {syncedResult.environment || 'sandbox'}</span>
-            <span>Người mua: {syncedResult.buyer?.name || 'Khách lẻ'}</span>
+            <span>Người mua: {syncedResult.buyer?.name || 'Bán cho người tiêu dùng'}</span>
             <span>MST người mua: {syncedResult.buyer?.taxCode || 'Không có'}</span>
             <span>Tổng tiền: {money(syncedResult.totalAmount)}</span>
             <span>Ngày lập: {syncedResult.issuedDate || 'Chưa cấp'}</span>

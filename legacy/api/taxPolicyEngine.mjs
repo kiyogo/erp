@@ -355,7 +355,7 @@ export function defaultTaxPolicy() {
       defaultTemplateCode: '1',
       defaultSeries: 'C26M',
       cashRegisterMode: true,
-      defaultBuyerName: 'Khách lẻ không lấy hóa đơn',
+      defaultBuyerName: 'Bán cho người tiêu dùng',
       currency: 'VND',
     },
   };

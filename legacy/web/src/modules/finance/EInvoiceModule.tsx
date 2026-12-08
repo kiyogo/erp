@@ -688,7 +688,7 @@ export const EInvoiceModule: React.FC = () => {
       : inv.source === 'internal'
         ? ([inv.templateCode, inv.invoiceSeries].filter(Boolean).join(' - ') || 'Chưa gắn ký hiệu')
         : `${inv.appCode || 'API'} · ${inv.referenceCode}`,
-    buyerName: inv.buyer?.name || inv.internal?.buyerName || 'Khách lẻ',
+    buyerName: inv.buyer?.name || inv.internal?.buyerName || 'Bán cho người tiêu dùng',
     buyerTaxCode: inv.buyer?.taxCode || inv.internal?.buyerTaxCode || '',
     amount: Number(inv.totalAmount || 0),
     date: String(inv.issuedDate || inv.createdAt || '').slice(0, 10),
@@ -1211,6 +1211,35 @@ export const EInvoiceModule: React.FC = () => {
                 Xuất bảng kê nội bộ
               </Button>
               {(unifiedTotals.apiPendingDraftCount > 0 || unifiedTotals.failedCount > 0) && (
+                <>
+                <Button
+                  disabled={syncedBusy}
+                  onClick={() => {
+                    Modal.confirm({
+                      title: 'Chuẩn hóa người mua hóa đơn nháp theo NĐ 254/2026/NĐ-CP',
+                      content: 'Chỉ chuẩn hóa các bản nháp chưa phát hành (draft/lỗi): thay username bằng "Bán cho người tiêu dùng" khi chưa có họ tên/MST, giữ nguyên username và mã giao dịch trong dữ liệu nội bộ để đối soát. Tuyệt đối không sửa hóa đơn đã phát hành hay XML đã ký.',
+                      okText: 'Chuẩn hóa bản nháp',
+                      cancelText: 'Hủy',
+                      onOk: async () => {
+                        setSyncedBusy(true);
+                        try {
+                          const { data: res } = await taxHubApi.normalizeEInvoiceDrafts({
+                            appCode: appFilter !== 'all' ? appFilter : undefined,
+                            dryRun: false,
+                          });
+                          message.success(`Đã chuẩn hóa ${res.updatedCount}/${res.totalScanned} bản nháp theo NĐ 254/2026/NĐ-CP.`);
+                          await loadSyncedData();
+                        } catch (err: any) {
+                          message.error(err?.response?.data?.message || 'Chuẩn hóa bản nháp thất bại.');
+                        } finally {
+                          setSyncedBusy(false);
+                        }
+                      },
+                    });
+                  }}
+                >
+                  Chuẩn hóa nháp (NĐ 254)
+                </Button>
                 <Button
                   icon={<SendOutlined />}
                   disabled={syncedBusy}
@@ -1249,6 +1278,7 @@ export const EInvoiceModule: React.FC = () => {
                 >
                   {`Phát hành nhanh (50/${unifiedTotals.apiPendingDraftCount + unifiedTotals.failedCount})`}
                 </Button>
+                </>
               )}
               <Button
                 type="primary"
@@ -1390,6 +1420,7 @@ export const EInvoiceModule: React.FC = () => {
                         <div style={{ color: '#1E293B' }}>{row.buyerName}</div>
                         <div style={{ fontSize: 12, color: '#64748B' }}>
                           MST: {row.buyerTaxCode || 'Không có'}
+                          {row.synced?.buyer?.internalUsername ? ` · Tài khoản đối soát: ${row.synced.buyer.internalUsername}` : ''}
                           {row.links?.crmCustomerCode ? ` · CRM: ${row.links.crmCustomerCode}` : ''}
                         </div>
                       </div>

@@ -7,6 +7,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createServer } from 'node:net';
 import { after, test } from 'node:test';
+import { DECREE_254_CONSUMER_LABEL, resolveCompliantEInvoiceBuyer } from '../taxHub.mjs';
 
 const directory = mkdtempSync(path.join(tmpdir(), 'kiyovn-taxhub-test-'));
 const probe = createServer();
@@ -858,4 +859,72 @@ test('Price-exclusive VAT event, refund linked to original event, partial/multi-
   // Batch issue fails cleanly with 422 when SePay provider account is not configured
   const batchErr = await req('/tax-hub/einvoices/batch-issue', 'POST', { appCode: 'kiyomc', limit: 10 }, 422);
   assert.match(batchErr.message, /nhà cung cấp/);
+});
+
+test('Decree 254/2026/ND-CP buyer compliance never uses username as buyer name and preserves internal reconciliation fields', async () => {
+  // 1. Unidentified consumer with game username -> "Bán cho người tiêu dùng" + internalUsername preserved
+  const consumer = resolveCompliantEInvoiceBuyer(
+    { name: 'wezythe', email: 'wezy@example.com' },
+    { externalId: 'KMCNAP123', referenceCode: 'KIYO-KIYOMC-KMCNAP123' },
+  );
+  assert.equal(consumer.name, DECREE_254_CONSUMER_LABEL);
+  assert.equal(consumer.type, 'individual');
+  assert.equal(consumer.internalUsername, 'wezythe');
+  assert.equal(consumer.internalTransactionCode, 'KIYO-KIYOMC-KMCNAP123');
+
+  const numericHandle = resolveCompliantEInvoiceBuyer(
+    { name: '17nguyennhatlam', email: 'nhatlam@example.com' },
+    { referenceCode: 'KIYO-KIYOMC-KMCNAP456' },
+  );
+  assert.equal(numericHandle.name, 'Bán cho người tiêu dùng');
+  assert.equal(numericHandle.internalUsername, '17nguyennhatlam');
+
+  // 2. Identified personal buyer with full name + CCCD
+  const person = resolveCompliantEInvoiceBuyer(
+    { name: 'Nguyễn Văn An', idNumber: '001200012345', username: 'nguyenvanan99', address: 'Hà Nội' },
+    { referenceCode: 'KIYO-KISHOP-ORD01' },
+  );
+  assert.equal(person.name, 'Nguyễn Văn An');
+  assert.equal(person.type, 'individual');
+  assert.equal(person.taxCode, '001200012345');
+  assert.equal(person.internalUsername, 'nguyenvanan99');
+  assert.equal(person.internalTransactionCode, 'KIYO-KISHOP-ORD01');
+
+  // 3. Organization buyer with company name + MST
+  const company = resolveCompliantEInvoiceBuyer(
+    { name: 'Công ty TNHH Công nghệ ABC', taxCode: '0101234567', username: 'abc_admin', address: 'TP.HCM' },
+    { referenceCode: 'KIYO-KISHOP-ORD02' },
+  );
+  assert.equal(company.name, 'Công ty TNHH Công nghệ ABC');
+  assert.equal(company.type, 'organization');
+  assert.equal(company.taxCode, '0101234567');
+  assert.equal(company.internalUsername, 'abc_admin');
+
+  // 4. End-to-end event ingestion for KiyoMC with username creates compliant draft immediately
+  await req('/tax-hub/events', 'POST', {
+    sourceApp: 'kiyomc',
+    externalId: 'KMCNAP-ND254-01',
+    eventType: 'service.sale',
+    businessNature: 'service_sale',
+    occurredAt: '2026-12-08T10:00:00+07:00',
+    serviceCode: 'HOSTING_SERVER',
+    paymentChannel: 'sepay',
+    grossAmount: 110000,
+    buyer: { name: 'player_vip_99', email: 'vip99@example.com' },
+  }, 201);
+  const nd254Lookup = await req('/tax-hub/einvoices/unified?search=KMCNAP-ND254-01&page=1&pageSize=5');
+  assert.equal(nd254Lookup.data.length, 1);
+  assert.equal(nd254Lookup.data[0].buyer?.name, 'Bán cho người tiêu dùng');
+  assert.equal(nd254Lookup.data[0].buyer?.internalUsername, 'player_vip_99');
+  assert.equal(nd254Lookup.data[0].buyer?.internalTransactionCode, 'KIYO-KIYOMC-KMCNAP-ND254-01');
+
+  // 5. Compliance audit & normalize-drafts endpoints return structured results
+  const audit = await req('/tax-hub/einvoices/compliance-audit');
+  assert.equal(audit.decree, '254/2026/NĐ-CP');
+  assert.equal(typeof audit.draftsNeedingFixCount, 'number');
+  assert.equal(typeof audit.issuedWithIssuesCount, 'number');
+
+  const normDry = await req('/tax-hub/einvoices/normalize-drafts', 'POST', { dryRun: true });
+  assert.equal(normDry.dryRun, true);
+  assert.equal(typeof normDry.totalScanned, 'number');
 });

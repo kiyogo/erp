@@ -785,20 +785,142 @@ function buildDefaultInvoiceItemsFromEvent(eventRow, policy) {
   }];
 }
 
+export const DECREE_254_CONSUMER_LABEL = 'Bán cho người tiêu dùng';
+const LEGACY_CONSUMER_LABELS = new Set([
+  'khách lẻ không lấy hóa đơn',
+  'khách lẻ',
+  'người mua không lấy hóa đơn',
+  'khách hàng không cung cấp thông tin',
+  'bán cho người tiêu dùng',
+]);
+const ORG_NAME_HINT_RE = /\b(công\s*ty|cty|tnhh|cổ\s*phần|dntn|doanh\s*nghiệp|hộ\s*kinh\s*doanh|chi\s*nhánh|hợp\s*tác\s*xã|viện|trường|bệnh\s*viện|ủy\s*ban|ubnd|sở|phòng|ban|trung\s*tâm|tổng\s*công\s*ty|tập\s*đoàn|company|co\.,?\s*ltd|llc|inc\.?|corp\.?|jsc)\b/i;
+
+export function looksLikeUsernameOrHandle(value) {
+  const s = String(value || '').trim();
+  if (!s) return true;
+  if (LEGACY_CONSUMER_LABELS.has(s.toLowerCase())) return true;
+  if (ORG_NAME_HINT_RE.test(s)) return false;
+  if (/[_@]/.test(s)) return true;
+  // Single token without whitespace (e.g., wezythe, BaoDinh, Leo, thienpham, 17nguyennhatlam)
+  if (!/\s/.test(s)) return true;
+  // Contains digits without organization hints (e.g. "player 123", "user 01")
+  if (/\d/.test(s)) return true;
+  // Require at least 2 alphabetic tokens for a real personal full name
+  const alphaTokens = s.split(/\s+/).filter((tok) => /[A-Za-zÀ-ỹ]/.test(tok));
+  if (alphaTokens.length < 2) return true;
+  return false;
+}
+
+/**
+ * Chuẩn hóa thông tin người mua hóa đơn điện tử theo Nghị định 254/2026/NĐ-CP:
+ * - Tuyệt đối KHÔNG dùng username/nickname game làm họ tên người mua trên hóa đơn điện tử.
+ * - Nếu khách hàng là người tiêu dùng không cung cấp thông tin định danh -> "Bán cho người tiêu dùng".
+ * - Nếu cung cấp đầy đủ thông tin cá nhân (họ tên thật) hoặc doanh nghiệp (tên tổ chức / MST) -> dùng tương ứng.
+ * - Luôn giữ lại internalUsername & internalTransactionCode trong dữ liệu nội bộ để đối soát KiyoMC/KiShop.
+ */
+export function resolveCompliantEInvoiceBuyer(rawBuyer = {}, opts = {}) {
+  const src = rawBuyer && typeof rawBuyer === 'object' ? rawBuyer : {};
+  const externalId = String(opts.externalId || '').trim();
+  const referenceCode = String(opts.referenceCode || '').trim();
+  const policyDefault = String(opts.policy?.eInvoicePolicy?.defaultBuyerName || '').trim();
+  const consumerLabel = (!policyDefault || LEGACY_CONSUMER_LABELS.has(policyDefault.toLowerCase()))
+    ? DECREE_254_CONSUMER_LABEL
+    : policyDefault;
+
+  const explicitUsername = String(
+    src.internalUsername || src.username || src.accountUsername || src.playerName || src.nickName || ''
+  ).trim();
+  const rawName = String(src.name || '').trim();
+  const explicitCompanyName = String(src.companyName || src.entityName || src.organizationName || '').trim();
+  const explicitFullName = String(src.fullName || src.legalName || '').trim();
+
+  const taxCode = String(src.taxCode || '').trim();
+  const idNumber = String(src.idNumber || src.cccd || src.identityNumber || '').trim();
+  const address = String(src.address || '').trim();
+  const email = String(src.email || '').trim();
+  const phone = String(src.phone || '').trim();
+  const rawType = String(src.type || '').trim().toLowerCase();
+
+  const isOrgTaxCode = /^\d{10}(-\d{3})?$/.test(taxCode);
+  const isPersonalIdCode = /^\d{12}$/.test(idNumber || taxCode);
+
+  const candidateOrgName = explicitCompanyName || (
+    (isOrgTaxCode || rawType === 'organization' || rawType === 'company' || ORG_NAME_HINT_RE.test(rawName))
+      ? rawName
+      : ''
+  );
+  const nameMatchesExplicitUsername = Boolean(explicitUsername && rawName && rawName.toLowerCase() === explicitUsername.toLowerCase());
+  const rawNameIsUsername = nameMatchesExplicitUsername || looksLikeUsernameOrHandle(rawName);
+  const fullNameIsValid = Boolean(explicitFullName && !looksLikeUsernameOrHandle(explicitFullName));
+
+  const internalUsername = explicitUsername
+    || (rawName && rawNameIsUsername && !LEGACY_CONSUMER_LABELS.has(rawName.toLowerCase()) ? rawName : '');
+  const internalTransactionCode = String(src.internalTransactionCode || referenceCode || externalId || '').trim();
+
+  // 1. Doanh nghiệp / Tổ chức cung cấp đầy đủ thông tin
+  if (candidateOrgName && !LEGACY_CONSUMER_LABELS.has(candidateOrgName.toLowerCase()) && !nameMatchesExplicitUsername && (isOrgTaxCode || explicitCompanyName || ORG_NAME_HINT_RE.test(candidateOrgName) || rawType === 'organization' || rawType === 'company')) {
+    return {
+      name: candidateOrgName,
+      taxCode,
+      address,
+      email,
+      phone,
+      type: 'organization',
+      buyerClassification: 'organization',
+      ...(idNumber ? { idNumber } : {}),
+      ...(internalUsername ? { internalUsername } : {}),
+      ...(internalTransactionCode ? { internalTransactionCode } : {}),
+    };
+  }
+
+  // 2. Cá nhân cung cấp đầy đủ họ tên thật (và có thể kèm CCCD / MST cá nhân / địa chỉ / SĐT)
+  const validPersonalName = fullNameIsValid ? explicitFullName : (!rawNameIsUsername ? rawName : '');
+  if (validPersonalName) {
+    return {
+      name: validPersonalName,
+      taxCode: taxCode || (isPersonalIdCode ? idNumber : ''),
+      address,
+      email,
+      phone,
+      type: 'individual',
+      buyerClassification: 'identified_individual',
+      ...(idNumber ? { idNumber } : {}),
+      ...(internalUsername ? { internalUsername } : {}),
+      ...(internalTransactionCode ? { internalTransactionCode } : {}),
+    };
+  }
+
+  // 3. Người tiêu dùng không cung cấp thông tin định danh -> "Bán cho người tiêu dùng"
+  return {
+    name: consumerLabel,
+    taxCode: '',
+    address,
+    email,
+    phone,
+    type: 'individual',
+    buyerClassification: 'unidentified_consumer',
+    ...(internalUsername ? { internalUsername } : {}),
+    ...(internalTransactionCode ? { internalTransactionCode } : {}),
+  };
+}
+
 async function createOrUpdateEInvoiceForEvent(eventRow, buyerOverride, policy, sepayCfg) {
   const existing = eventRow.einvoice_id
     ? await db.prepare('SELECT * FROM tax_hub_einvoices WHERE id = ?').get(eventRow.einvoice_id)
     : await db.prepare('SELECT * FROM tax_hub_einvoices WHERE event_id = ?').get(eventRow.id);
 
   const eventBuyer = safeJsonParse(eventRow.buyer_json, {});
-  const buyer = {
-    name: buyerOverride?.name || eventBuyer.name || policy.eInvoicePolicy.defaultBuyerName || 'Khách lẻ không lấy hóa đơn',
-    taxCode: buyerOverride?.taxCode || eventBuyer.taxCode || '',
-    address: buyerOverride?.address || eventBuyer.address || '',
-    email: buyerOverride?.email || eventBuyer.email || '',
-    phone: buyerOverride?.phone || eventBuyer.phone || '',
-    type: buyerOverride?.type || eventBuyer.type || (buyerOverride?.taxCode || eventBuyer.taxCode ? 'organization' : 'individual'),
+  const mergedRawBuyer = {
+    ...eventBuyer,
+    ...(buyerOverride && typeof buyerOverride === 'object' ? buyerOverride : {}),
   };
+  const safeAppPreview = String(eventRow.app_code || 'ERP').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 10);
+  const safeExtPreview = String(eventRow.external_id || '').toUpperCase().replace(/[^A-Z0-9_-]/g, '').slice(0, 28);
+  const buyer = resolveCompliantEInvoiceBuyer(mergedRawBuyer, {
+    externalId: eventRow.external_id,
+    referenceCode: existing?.reference_code || (safeExtPreview ? `KIYO-${safeAppPreview}-${safeExtPreview}` : ''),
+    policy,
+  });
 
   const items = buildDefaultInvoiceItemsFromEvent(eventRow, policy);
   const subtotal = Number(eventRow.subtotal_amount || 0);
@@ -4103,7 +4225,12 @@ export async function handleTaxHubRequest({
   }
 
   async function issueTaxHubEInvoiceRow({ row, client, providerAccountId, resolvedTemplateCode, resolvedInvoiceSeries, allowedTemplates = [], policy, isDraft = false, ts }) {
-    const buyer = safeJsonParse(row.buyer_json, {});
+    const rawBuyer = safeJsonParse(row.buyer_json, {});
+    const buyer = resolveCompliantEInvoiceBuyer(rawBuyer, {
+      externalId: row.external_id,
+      referenceCode: row.reference_code,
+      policy,
+    });
     const items = safeJsonParse(row.items_json, []);
     const rowTemplate = String(row.template_code || '').trim();
     const rowSeries = String(row.invoice_series || '').trim();
@@ -4129,8 +4256,8 @@ export async function handleTaxHubRequest({
       reference_code: row.reference_code,
       is_draft: Boolean(isDraft),
       buyer: {
-        type: buyer.taxCode ? 'company' : 'personal',
-        name: buyer.name || policy.eInvoicePolicy.defaultBuyerName,
+        type: buyer.type === 'organization' ? 'company' : 'personal',
+        name: buyer.name || DECREE_254_CONSUMER_LABEL,
         tax_code: buyer.taxCode || undefined,
         address: buyer.address || undefined,
         email: buyer.email || undefined,
@@ -4151,8 +4278,8 @@ export async function handleTaxHubRequest({
       const res = await client.createInvoice(apiPayload);
       const trackingCode = res?.data?.tracking_code || '';
       const nextStatus = isDraft ? 'draft' : 'processing';
-      await db.prepare('UPDATE tax_hub_einvoices SET status = ?, tracking_code = ?, provider_account_id = ?, template_code = ?, invoice_series = ?, issued_date = ?, last_error = ?, provider_response_json = ?, updated_at = ? WHERE id = ?')
-        .run(nextStatus, trackingCode, providerAccountId, apiPayload.template_code, apiPayload.invoice_series, apiPayload.issued_date, '', JSON.stringify(res), ts, row.id);
+      await db.prepare('UPDATE tax_hub_einvoices SET status = ?, tracking_code = ?, provider_account_id = ?, template_code = ?, invoice_series = ?, issued_date = ?, buyer_json = ?, last_error = ?, provider_response_json = ?, updated_at = ? WHERE id = ?')
+        .run(nextStatus, trackingCode, providerAccountId, apiPayload.template_code, apiPayload.invoice_series, apiPayload.issued_date, JSON.stringify(buyer), '', JSON.stringify(res), ts, row.id);
       const updated = await db.prepare('SELECT * FROM tax_hub_einvoices WHERE id = ?').get(row.id);
       return { ok: true, invoice: serializeEInvoiceRow(updated), providerResponse: res };
     } catch (err) {
@@ -4200,6 +4327,93 @@ export async function handleTaxHubRequest({
       await notifyOwningApp(row.app_code, 'invoice.issued', serializeEInvoiceRow(updated));
     }
     return serializeEInvoiceRow(updated);
+  }
+
+  if (method === 'GET' && resource === '/tax-hub/einvoices/compliance-audit') {
+    const allRows = await db.prepare('SELECT id, app_code, external_id, reference_code, environment, invoice_series, invoice_number, cqt_code, issued_date, status, buyer_json FROM tax_hub_einvoices ORDER BY created_at DESC').all();
+    const draftsNeedingFix = [];
+    const issuedWithIssues = [];
+    for (const r of allRows) {
+      const curBuyer = safeJsonParse(r.buyer_json, {});
+      const normalized = resolveCompliantEInvoiceBuyer(curBuyer, {
+        externalId: r.external_id,
+        referenceCode: r.reference_code,
+        policy,
+      });
+      const currentName = String(curBuyer.name || '').trim();
+      const needsFix = currentName !== normalized.name || (normalized.internalUsername && !curBuyer.internalUsername);
+      if (!needsFix) continue;
+      const entry = {
+        id: r.id,
+        appCode: r.app_code,
+        referenceCode: r.reference_code,
+        environment: r.environment,
+        invoiceSeries: r.invoice_series,
+        invoiceNumber: r.invoice_number,
+        cqtCode: r.cqt_code,
+        issuedDate: r.issued_date,
+        status: r.status,
+        currentBuyerName: currentName,
+        compliantBuyerName: normalized.name,
+        internalUsername: normalized.internalUsername || '',
+      };
+      if (['draft', 'failed'].includes(r.status)) {
+        draftsNeedingFix.push(entry);
+      } else if (['issued', 'processing'].includes(r.status)) {
+        issuedWithIssues.push({
+          ...entry,
+          recommendedAction: r.environment === 'production'
+            ? 'Không sửa XML đã ký hoặc hủy hóa đơn. Lập hóa đơn điều chỉnh thông tin người mua hoặc hóa đơn thay thế theo NĐ 254/2026/NĐ-CP.'
+            : 'Hóa đơn phát hành thử nghiệm (Sandbox), không có giá trị pháp lý thuế; giữ nguyên bản ghi lịch sử.',
+        });
+      }
+    }
+    sendJson(response, 200, {
+      decree: '254/2026/NĐ-CP',
+      draftsNeedingFixCount: draftsNeedingFix.length,
+      issuedWithIssuesCount: issuedWithIssues.length,
+      productionIssuedWithIssuesCount: issuedWithIssues.filter((x) => x.environment === 'production').length,
+      sandboxIssuedWithIssuesCount: issuedWithIssues.filter((x) => x.environment !== 'production').length,
+      draftsSample: draftsNeedingFix.slice(0, 50),
+      issuedWithIssues,
+    });
+    return true;
+  }
+
+  if (method === 'POST' && resource === '/tax-hub/einvoices/normalize-drafts') {
+    const body = parseJsonOrThrow(await readRawBody(request));
+    const dryRun = Boolean(body.dryRun);
+    const appCode = String(body.appCode || '').trim();
+    // TUYỆT ĐỐI CHỈ chuẩn hóa bản nháp chưa phát hành (draft/failed) — không chạm hóa đơn đã phát hành hay XML đã ký.
+    const where = ["status IN ('draft', 'failed')"];
+    const params = [];
+    if (appCode && appCode !== 'all') { where.push('LOWER(app_code) = LOWER(?)'); params.push(appCode); }
+    const rows = await db.prepare(`SELECT * FROM tax_hub_einvoices WHERE ${where.join(' AND ')} ORDER BY created_at DESC`).all(...params);
+    const ts = nowIso();
+    let updatedCount = 0;
+    let unchangedCount = 0;
+    for (const r of rows) {
+      const curBuyer = safeJsonParse(r.buyer_json, {});
+      const normalized = resolveCompliantEInvoiceBuyer(curBuyer, {
+        externalId: r.external_id,
+        referenceCode: r.reference_code,
+        policy,
+      });
+      if (JSON.stringify(curBuyer) === JSON.stringify(normalized)) {
+        unchangedCount += 1;
+        continue;
+      }
+      updatedCount += 1;
+      if (!dryRun) {
+        await db.prepare('UPDATE tax_hub_einvoices SET buyer_json = ?, updated_at = ? WHERE id = ? AND status IN (\'draft\', \'failed\')')
+          .run(JSON.stringify(normalized), ts, r.id);
+      }
+    }
+    if (!dryRun && updatedCount > 0) {
+      await recordAuditEvent(actor.id, 'tax_hub.einvoice.normalize_drafts', 'tax_hub_einvoices', appCode || 'all', { updatedCount, unchangedCount });
+    }
+    sendJson(response, 200, { dryRun, totalScanned: rows.length, updatedCount, unchangedCount });
+    return true;
   }
 
   if (method === 'POST' && resource === '/tax-hub/einvoices/batch-issue') {

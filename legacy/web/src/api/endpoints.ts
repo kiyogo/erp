@@ -1955,6 +1955,10 @@ export const taxHubApi = {
     api.post<{ invoice: TaxHubEInvoice }>(`/tax-hub/einvoices/${encodeURIComponent(id)}/sync`, {}, { timeout: 60000 }),
   batchSyncEInvoices: (payload: { ids?: string[]; appCode?: string; limit?: number }) =>
     api.post<{ totalProcessed: number; updatedCount: number; confirmedCqtCount: number; failedCount: number; results: any[] }>('/tax-hub/einvoices/batch-sync', payload, { timeout: 180000 }),
+  auditEInvoiceCompliance: () =>
+    api.get<{ decree: string; draftsNeedingFixCount: number; issuedWithIssuesCount: number; productionIssuedWithIssuesCount: number; sandboxIssuedWithIssuesCount: number; draftsSample: any[]; issuedWithIssues: any[] }>('/tax-hub/einvoices/compliance-audit'),
+  normalizeEInvoiceDrafts: (payload?: { dryRun?: boolean; appCode?: string }) =>
+    api.post<{ dryRun: boolean; totalScanned: number; updatedCount: number; unchangedCount: number }>('/tax-hub/einvoices/normalize-drafts', payload || {}),
   adjustEInvoice: (id: string, reason: string) => api.post<{ invoice: TaxHubEInvoice }>(`/tax-hub/einvoices/${encodeURIComponent(id)}/adjust`, { reason }),
   replaceEInvoice: (id: string, reason: string) => api.post<{ invoice: TaxHubEInvoice }>(`/tax-hub/einvoices/${encodeURIComponent(id)}/replace`, { reason }),
   listApps: () => api.get<{ data: TaxHubApp[]; availableScopes: string[] }>('/tax-hub/apps'),
