@@ -131,6 +131,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   useEffect(() => {
     let active = true;
+    const validationEpoch = dataService.getSessionEpoch();
 
     const validateStoredSession = async () => {
       if (!initialSession) {
@@ -144,27 +145,24 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         const response = await authApi.getProfile();
         const verifiedUser = getResponseUser(response.data);
         if (!verifiedUser) throw new Error('Phản hồi hồ sơ đăng nhập không hợp lệ.');
-        if (active) {
-          dataService.activateUserSession(verifiedUser);
-          setUser(verifiedUser);
-          persistSession(initialSession.token, verifiedUser);
-          void dataService.syncInitialData();
-        }
+        // Bỏ qua kết quả cũ nếu người dùng đã đăng xuất hoặc chuyển tài khoản trong lúc chờ xác thực phiên.
+        if (!active || dataService.getSessionEpoch() !== validationEpoch) return;
+        dataService.activateUserSession(verifiedUser);
+        setUser(verifiedUser);
+        persistSession(initialSession.token, verifiedUser);
+        void dataService.syncInitialData();
       } catch (err: any) {
+        if (!active || dataService.getSessionEpoch() !== validationEpoch) return;
         const isOffline = err?.response?.status === 502 || err?.response?.status === 504 || !err?.response || err?.code === 'ERR_NETWORK';
         if (isOffline && initialSession?.user) {
-          if (active) {
-            dataService.activateUserSession(initialSession.user);
-            setUser(initialSession.user);
-            setToken(initialSession.token);
-            void dataService.syncInitialData();
-          }
+          dataService.activateUserSession(initialSession.user);
+          setUser(initialSession.user);
+          setToken(initialSession.token);
+          void dataService.syncInitialData();
         } else {
           clearStoredSession();
-          if (active) {
-            setUser(null);
-            setToken(null);
-          }
+          setUser(null);
+          setToken(null);
         }
       } finally {
         if (active) setLoading(false);

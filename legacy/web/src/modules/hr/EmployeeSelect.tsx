@@ -102,6 +102,7 @@ export const EmployeeSelect: React.FC<Props> = ({
 }) => {
   const { user } = useAuth();
   const [allEmployees, setAllEmployees] = useState<EnterpriseEmployee[]>([]);
+  const [resolvedHistorical, setResolvedHistorical] = useState<Record<string, EnterpriseEmployee>>({});
   const [createOpen, setCreateOpen] = useState(false);
   const [orgUnitOptions, setOrgUnitOptions] = useState<Option[]>([]);
   const [positionOptions, setPositionOptions] = useState<Option[]>([]);
@@ -163,6 +164,49 @@ export const EmployeeSelect: React.FC<Props> = ({
     [multiple, value]
   );
 
+  // Tự động tra cứu nhân viên đã nghỉ việc/lưu trữ theo ID chuẩn nếu chưa có trong danh sách hiện tại để không bao giờ hiển thị UUID thô.
+  useEffect(() => {
+    let cancelled = false;
+    const missingIds = selected.filter((item) => {
+      if (!item || isTempClientKey(item)) return false;
+      if (resolvedHistorical[item]) return false;
+      return !resolveEmployeeByValue(allEmployees, item, valueKey);
+    });
+    if (missingIds.length === 0) return;
+    void Promise.all(
+      missingIds.map(async (id) => {
+        try {
+          const res = await employeesApi.getOne(id);
+          const emp = res.data?.employee || (res.data as any)?.data;
+          if (!emp) return null;
+          const canonicalId = resolveCanonicalEntityId(emp) || id;
+          return [id, { ...emp, id: canonicalId, key: canonicalId }] as const;
+        } catch {
+          return null;
+        }
+      }),
+    ).then((entries) => {
+      if (cancelled) return;
+      const valid = entries.filter((entry): entry is readonly [string, EnterpriseEmployee] => Boolean(entry));
+      if (valid.length === 0) return;
+      setResolvedHistorical((prev) => {
+        const next = { ...prev };
+        for (const [k, emp] of valid) next[k] = emp;
+        return next;
+      });
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [selected, allEmployees, valueKey, resolvedHistorical]);
+
+  const combinedEmployees = useMemo(() => {
+    const extras = Object.values(resolvedHistorical);
+    if (extras.length === 0) return allEmployees;
+    const seen = new Set(allEmployees.map((emp) => resolveCanonicalEntityId(emp)));
+    return [...allEmployees, ...extras.filter((emp) => !seen.has(resolveCanonicalEntityId(emp)))];
+  }, [allEmployees, resolvedHistorical]);
+
   const options = useMemo(() => {
     const base: Option[] = activeEmployees
       .map((employee) => ({
@@ -174,14 +218,14 @@ export const EmployeeSelect: React.FC<Props> = ({
     // Giá trị đã lưu (nhân viên đã nghỉ việc hoặc dữ liệu cũ theo mã/tên) vẫn hiển thị rõ ràng thay vì mã UUID thô.
     for (const item of selected) {
       if (base.some((option) => option.value === item)) continue;
-      const matched = resolveEmployeeByValue(allEmployees, item, valueKey);
+      const matched = resolveEmployeeByValue(combinedEmployees, item, valueKey) || resolvedHistorical[item];
       base.unshift({
         value: item,
         label: matched ? formatEmployeeLabel(matched) : item,
       });
     }
     return base;
-  }, [activeEmployees, allEmployees, selected, valueKey]);
+  }, [activeEmployees, combinedEmployees, resolvedHistorical, selected, valueKey]);
 
   return (
     <div style={{ display: 'flex', gap: 4, width: '100%', ...style }}>
@@ -233,6 +277,7 @@ export const EmployeeSelect: React.FC<Props> = ({
         <EmployeeQuickCreateDialog
           open={createOpen}
           onClose={() => setCreateOpen(false)}
+          existingEmployees={allEmployees}
           orgUnitOptions={orgUnitOptions}
           positionOptions={positionOptions}
           workStatusOptions={workStatusOptions}

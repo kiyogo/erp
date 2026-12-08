@@ -12,6 +12,7 @@ type Props = {
   open: boolean;
   onClose: () => void;
   onCreated: (employee: EnterpriseEmployee) => void;
+  existingEmployees?: EnterpriseEmployee[];
   orgUnitOptions: Array<{ label: string; value: string }>;
   positionOptions: Array<{ label: string; value: string }>;
   workStatusOptions: Array<{ label: string; value: string }>;
@@ -39,7 +40,7 @@ export const EmployeeQuickFormFields: React.FC<Pick<Props, 'orgUnitOptions' | 'p
   </>
 );
 
-export const EmployeeQuickCreateDialog: React.FC<Props> = ({ open, onClose, onCreated, orgUnitOptions, positionOptions, workStatusOptions }) => {
+export const EmployeeQuickCreateDialog: React.FC<Props> = ({ open, onClose, onCreated, existingEmployees = [], orgUnitOptions, positionOptions, workStatusOptions }) => {
   const [form] = Form.useForm();
   const [saving, setSaving] = useState(false);
 
@@ -56,6 +57,17 @@ export const EmployeeQuickCreateDialog: React.FC<Props> = ({ open, onClose, onCr
   }, [open, form, workStatusOptions]);
 
   const save = async (values: EmployeePayload) => {
+    const normEmail = String(values.email || '').trim().toLowerCase();
+    const normCode = String(values.code || '').trim().toLowerCase();
+    const duplicate = existingEmployees.find((emp) => {
+      const empEmail = String(emp.email || '').trim().toLowerCase();
+      const empCode = String(emp.employeeCode || emp.code || '').trim().toLowerCase();
+      return (normEmail && empEmail === normEmail) || (normCode && empCode === normCode);
+    });
+    if (duplicate) {
+      message.error(`Nhân viên đã tồn tại với cùng email hoặc mã nhân viên (${duplicate.employeeCode || duplicate.code || duplicate.email}).`);
+      return;
+    }
     setSaving(true);
     try {
       const response = await employeesApi.create({
@@ -95,13 +107,15 @@ export const EmployeeQuickCreateDialog: React.FC<Props> = ({ open, onClose, onCr
       footer={null}
       width="min(760px, calc(100vw - 32px))"
     >
-      <Form form={form} layout="vertical" onFinish={save}>
-        <EmployeeQuickFormFields orgUnitOptions={orgUnitOptions} positionOptions={positionOptions} workStatusOptions={workStatusOptions} />
-        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 14, marginTop: 14 }}>
-          <Button htmlType="button" disabled={saving} onClick={(e: React.MouseEvent) => { e.stopPropagation(); onClose(); }}>Hủy</Button>
-          <Button type="primary" htmlType="submit" loading={saving} disabled={saving} style={{ backgroundColor: '#009688', borderColor: '#009688' }}>Thêm nhân viên</Button>
-        </div>
-      </Form>
+      <div onSubmit={(e) => e.stopPropagation()}>
+        <Form form={form} layout="vertical" onFinish={save}>
+          <EmployeeQuickFormFields orgUnitOptions={orgUnitOptions} positionOptions={positionOptions} workStatusOptions={workStatusOptions} />
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 14, marginTop: 14 }}>
+            <Button htmlType="button" disabled={saving} onClick={(e: React.MouseEvent) => { e.stopPropagation(); onClose(); }}>Hủy</Button>
+            <Button type="primary" htmlType="submit" loading={saving} disabled={saving} style={{ backgroundColor: '#009688', borderColor: '#009688' }}>Thêm nhân viên</Button>
+          </div>
+        </Form>
+      </div>
     </Modal>
   );
 };

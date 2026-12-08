@@ -230,14 +230,35 @@ export function serializeContract(row, actor) {
 }
 
 /**
+ * Canonical Identity Contract (DB-owned immutable identity fields).
+ * - `id`: primary UUID row identifier in SQL (`collection_records.id`, `users.id`, `crm_contacts.id`, etc.).
+ * - `key`: collection `record_key` (for `/collections/:scope/:key` addressing) or canonical `id` for dedicated SQL tables.
+ * Client `payload_json` can NEVER overwrite `id` or `key`.
+ */
+export const CANONICAL_ID_CONTRACT = Object.freeze({
+  idField: 'id',
+  keyField: 'key',
+  reservedPayloadFields: Object.freeze(['id', 'key']),
+});
+
+/**
+ * Strip reserved DB-owned identity fields from client payload before serialization/persistence.
+ */
+export function stripReservedIdentityFields(payload) {
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return {};
+  const { id: _ignoredId, key: _ignoredKey, ...rest } = payload;
+  return rest;
+}
+
+/**
  * Collection Record DTO (for /collections/:scope)
- * Strips internal technical metadata, ensuring clean data delivery.
+ * Strips internal technical metadata, ensuring clean data delivery and immutable DB-owned identity.
  */
 export function serializeCollectionRecord(row, _actor) {
   if (!row) return null;
   const payload = parseJsonSafe(row.payload_json);
   if (typeof payload === 'object' && payload !== null) {
-    const { id: _ignoredPayloadId, key: _ignoredPayloadKey, ...rest } = payload;
+    const rest = stripReservedIdentityFields(payload);
     return {
       ...rest,
       id: row.id,
@@ -262,6 +283,8 @@ function parseJsonSafe(str) {
 }
 
 export default {
+  CANONICAL_ID_CONTRACT,
+  stripReservedIdentityFields,
   maskPhone,
   maskEmail,
   maskBankAccount,

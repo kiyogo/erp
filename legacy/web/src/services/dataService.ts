@@ -560,7 +560,19 @@ export function purgeAllLocalStorageCaches(preserveNamespace?: string | null): n
   return removed;
 }
 
+export const CANONICAL_ID_CONTRACT = Object.freeze({
+  idField: 'id',
+  collectionKeyField: 'key',
+  tempPrefix: 'temp_',
+});
+
+const CANONICAL_UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
 let clientIdCounter = 0;
+
+export function isCanonicalUuid(value: unknown): boolean {
+  return typeof value === 'string' && CANONICAL_UUID_REGEX.test(value.trim());
+}
 
 export function generateEntityUuid(): string {
   if (typeof globalThis !== 'undefined' && globalThis.crypto && typeof globalThis.crypto.randomUUID === 'function') {
@@ -592,20 +604,29 @@ export function resolveCanonicalEntityId(record: Record<string, any> | null | un
   return id || key || '';
 }
 
-const stripTempKeysForPersistence = (record: Record<string, any>): Record<string, any> => {
+export function resolveCollectionRecordKey(record: Record<string, any> | null | undefined): string {
+  if (!record || typeof record !== 'object') return '';
+  const key = record.key !== undefined && record.key !== null ? String(record.key).trim() : '';
+  if (key && !isTempClientKey(key)) return key;
+  const id = record.id !== undefined && record.id !== null ? String(record.id).trim() : '';
+  if (id && !isTempClientKey(id)) return id;
+  return '';
+}
+
+export function stripTempKeysForPersistence(record: Record<string, any>): Record<string, any> {
   const next = { ...record };
   if (isTempClientKey(next.id)) delete next.id;
   if (isTempClientKey(next.key)) delete next.key;
   return next;
-};
+}
 
-const matchesRecordIdentifier = (item: any, targetKey: string): boolean => {
+export function matchesRecordIdentifier(item: any, targetKey: string): boolean {
   if (!item || typeof item !== 'object' || !targetKey) return false;
   const candidates = [item.id, item.key, item.code]
     .filter((val) => val !== undefined && val !== null && String(val).trim() !== '')
     .map((val) => String(val).trim());
   return candidates.includes(targetKey);
-};
+}
 
 const readStoredSessionUser = (): CacheNamespaceUser | null => {
   if (typeof window === 'undefined' || typeof window.localStorage === 'undefined') return null;
@@ -693,15 +714,21 @@ const saveDataStoreToStorage = (store: DataStore, namespace: string | null): voi
 class DataService {
   private data: DataStore;
   private genericCache: Map<string, any[]>;
+  private recordVersions: Map<string, Map<string, string>>;
+  private scopeMaxUpdatedAt: Map<string, string>;
   private contactsCache: CrmContact[];
   private activeNamespace: string | null;
+  private sessionEpoch: number;
   private initialized: boolean;
   private listeners: Set<() => void>;
   private entityListeners: Map<string, Set<(payload?: any) => void>>;
 
   constructor() {
     this.genericCache = new Map();
+    this.recordVersions = new Map();
+    this.scopeMaxUpdatedAt = new Map();
     this.contactsCache = [];
+    this.sessionEpoch = 0;
     this.initialized = false;
     this.listeners = new Set();
     this.entityListeners = new Map();
@@ -719,6 +746,28 @@ class DataService {
 
     if (this.activeNamespace) {
       void this.syncInitialData();
+    }
+  }
+
+  public getSessionEpoch(): number {
+    return this.sessionEpoch;
+  }
+
+  private recordVersionFor(scope: string, recordKey: string): string | undefined {
+    return this.recordVersions.get(scope)?.get(recordKey);
+  }
+
+  private trackRecordVersion(scope: string, recordKey: string, updatedAt?: string): void {
+    if (!scope || !recordKey || !updatedAt) return;
+    let map = this.recordVersions.get(scope);
+    if (!map) {
+      map = new Map();
+      this.recordVersions.set(scope, map);
+    }
+    map.set(recordKey, updatedAt);
+    const currentMax = this.scopeMaxUpdatedAt.get(scope) || '';
+    if (updatedAt > currentMax) {
+      this.scopeMaxUpdatedAt.set(scope, updatedAt);
     }
   }
 
@@ -740,8 +789,11 @@ class DataService {
       return;
     }
     if (this.activeNamespace !== nextNamespace) {
+      this.sessionEpoch += 1;
       this.data = createEmptyDataStore();
       this.genericCache.clear();
+      this.recordVersions.clear();
+      this.scopeMaxUpdatedAt.clear();
       this.contactsCache = [];
       this.initialized = false;
       purgeAllLocalStorageCaches(nextNamespace);
@@ -754,8 +806,11 @@ class DataService {
   }
 
   public clearAllCaches(): void {
+    this.sessionEpoch += 1;
     this.data = createEmptyDataStore();
     this.genericCache.clear();
+    this.recordVersions.clear();
+    this.scopeMaxUpdatedAt.clear();
     this.contactsCache = [];
     this.initialized = false;
     this.activeNamespace = null;
@@ -807,6 +862,7 @@ class DataService {
       if (!user) return;
       this.activateUserSession(user);
       const syncNamespace = this.activeNamespace;
+      const syncEpoch = this.sessionEpoch;
       if (!syncNamespace) return;
 
       const [
@@ -826,7 +882,7 @@ class DataService {
       ]);
 
       // Bảo vệ chống ghi đè chéo nếu người dùng đã đăng xuất hoặc đổi tài khoản trong lúc tải.
-      if (this.activeNamespace !== syncNamespace) return;
+      if (this.sessionEpoch !== syncEpoch || this.activeNamespace !== syncNamespace) return;
 
       if (empRes.status === 'fulfilled' && empRes.value.data?.data) {
         this.data.employees = empRes.value.data.data
@@ -987,24 +1043,37 @@ class DataService {
   public async refreshGenericData(scope: string): Promise<any[]> {
     const key = scope.replace(/[^a-z0-9]+/gi, '_').toLowerCase();
     const requestNamespace = this.getEffectiveNamespace();
+    const requestEpoch = this.sessionEpoch;
     const initialRows = this.genericCache.get(key);
     const rows: any[] = [];
+    const versionsMap = new Map<string, string>();
+    let latestUpdatedAt = '';
     let page = 1;
     let totalPages = 1;
     do {
       const res = await collectionsApi.get(key, { page, limit: 500 });
       if (!Array.isArray(res.data?.data)) throw new Error('Dữ liệu trả về không hợp lệ.');
       rows.push(...res.data.data);
+      if (res.data.versions && typeof res.data.versions === 'object') {
+        for (const [recKey, ts] of Object.entries(res.data.versions)) {
+          if (ts) versionsMap.set(recKey, String(ts));
+        }
+      }
+      if (res.data.maxUpdatedAt && res.data.maxUpdatedAt > latestUpdatedAt) {
+        latestUpdatedAt = res.data.maxUpdatedAt;
+      }
       totalPages = Number(res.data.pagination?.totalPages) || 0;
       page++;
     } while (page <= totalPages);
     // Không ghi đè nếu người dùng đã đổi phiên/đăng xuất trong lúc tải.
-    if (this.getEffectiveNamespace() !== requestNamespace) {
+    if (this.sessionEpoch !== requestEpoch || this.getEffectiveNamespace() !== requestNamespace) {
       return [];
     }
     // A late read must not overwrite a change made while loading.
     if (this.genericCache.get(key) === initialRows) {
       this.genericCache.set(key, rows);
+      this.recordVersions.set(key, versionsMap);
+      if (latestUpdatedAt) this.scopeMaxUpdatedAt.set(key, latestUpdatedAt);
       saveToStorage(key, rows, requestNamespace);
       this.notify();
       return rows;
@@ -1014,11 +1083,17 @@ class DataService {
 
   public async createGenericRecord(scope: string, record: Record<string, any>): Promise<any> {
     const key = scope.replace(/[^a-z0-9]+/gi, '_').toLowerCase();
+    const requestEpoch = this.sessionEpoch;
     const payload = stripTempKeysForPersistence(record);
     const response = await collectionsApi.create(key, payload);
     const savedRecord = response.data?.record;
     if (!savedRecord || typeof savedRecord !== 'object') throw new Error('Máy chủ không trả về bản ghi đã lưu.');
+    if (this.sessionEpoch !== requestEpoch) return savedRecord;
     const savedId = resolveCanonicalEntityId(savedRecord);
+    const savedRecordKey = resolveCollectionRecordKey(savedRecord) || savedId;
+    if (response.data?.meta?.updatedAt && savedRecordKey) {
+      this.trackRecordVersion(key, savedRecordKey, response.data.meta.updatedAt);
+    }
     const current = this.genericCache.get(key) || [];
     const updated = savedId
       ? [savedRecord, ...current.filter((item) => !matchesRecordIdentifier(item, savedId))]
@@ -1029,16 +1104,22 @@ class DataService {
     return savedRecord;
   }
 
-  public async updateGenericRecord(scope: string, record: Record<string, any>): Promise<any> {
+  public async updateGenericRecord(scope: string, record: Record<string, any>, options: { expectedUpdatedAt?: string } = {}): Promise<any> {
     const key = scope.replace(/[^a-z0-9]+/gi, '_').toLowerCase();
-    const canonicalId = resolveCanonicalEntityId(record);
+    const requestEpoch = this.sessionEpoch;
+    const canonicalKey = resolveCollectionRecordKey(record);
     const fallbackCode = record.code !== undefined && record.code !== null ? String(record.code).trim() : '';
-    const recordKey = (canonicalId && !isTempClientKey(canonicalId)) ? canonicalId : fallbackCode;
+    const recordKey = (canonicalKey && !isTempClientKey(canonicalKey)) ? canonicalKey : fallbackCode;
     if (!recordKey || isTempClientKey(recordKey)) throw new Error('Bản ghi thiếu khóa hợp lệ để cập nhật.');
     const payload = stripTempKeysForPersistence(record);
-    const response = await collectionsApi.update(key, recordKey, payload);
+    const expectedUpdatedAt = options.expectedUpdatedAt || this.recordVersionFor(key, recordKey);
+    const response = await collectionsApi.update(key, recordKey, payload, expectedUpdatedAt ? { expectedUpdatedAt } : undefined);
     const savedRecord = response.data?.record;
     if (!savedRecord || typeof savedRecord !== 'object') throw new Error('Máy chủ không trả về bản ghi đã cập nhật.');
+    if (this.sessionEpoch !== requestEpoch) return savedRecord;
+    if (response.data?.meta?.updatedAt) {
+      this.trackRecordVersion(key, response.data.meta.key || recordKey, response.data.meta.updatedAt);
+    }
     this.replaceCachedRecord(key, recordKey, savedRecord);
     return savedRecord;
   }
@@ -1088,9 +1169,12 @@ class DataService {
 
   public async deleteGenericRecord(scope: string, recordKey: string): Promise<void> {
     const key = scope.replace(/[^a-z0-9]+/gi, '_').toLowerCase();
+    const requestEpoch = this.sessionEpoch;
     const normalizedRecordKey = String(recordKey || '').trim();
     if (!normalizedRecordKey || isTempClientKey(normalizedRecordKey)) throw new Error('Bản ghi thiếu khóa hợp lệ để xóa.');
     await collectionsApi.remove(key, normalizedRecordKey);
+    if (this.sessionEpoch !== requestEpoch) return;
+    this.recordVersions.get(key)?.delete(normalizedRecordKey);
     const updated = (this.genericCache.get(key) || []).filter(
       (item) => !matchesRecordIdentifier(item, normalizedRecordKey),
     );
@@ -1107,56 +1191,193 @@ class DataService {
     return () => { this.saveFailureListeners.delete(listener); };
   }
 
+  private reportMutationFailure(error: any, throwOnError = false): false {
+    if (throwOnError) throw error;
+    const detail = error?.response?.data?.message || error?.message || 'Máy chủ từ chối lưu.';
+    this.saveFailureListeners.forEach((listener) => listener(`Không lưu được thay đổi, dữ liệu đã được hoàn lại. ${detail}`));
+    return false;
+  }
+
   /**
-   * Thay thế toàn bộ một kho dữ liệu. Giao diện thấy thay đổi ngay; nếu máy chủ từ chối thì bộ nhớ đệm được hoàn lại
-   * và người dùng được báo, thay vì giữ lại dữ liệu chưa hề được lưu. Trả về true khi máy chủ đã lưu.
-   * Với throwOnError, lỗi được ném lại cho nơi gọi tự xử lý và không phát thông báo chung.
+   * Ghi tạo mới cấp bản ghi (POST /collections/:scope) có hoàn lại bộ nhớ đệm khi lỗi và khóa theo sessionEpoch.
    */
-  public saveGenericData(scope: string, rows: any[], options: { throwOnError?: boolean } = {}): Promise<boolean> {
+  private persistRecordCreate(scope: string, record: Record<string, any>, options: { throwOnError?: boolean } = {}): Promise<any> {
     const key = scope.replace(/[^a-z0-9]+/gi, '_').toLowerCase();
     const namespace = this.getEffectiveNamespace();
+    const requestEpoch = this.sessionEpoch;
     const previous = this.genericCache.get(key) || [];
+    const optimisticKey = resolveCollectionRecordKey(record) || resolveCanonicalEntityId(record);
+    const optimisticRows = [record, ...previous.filter((item) => !optimisticKey || !matchesRecordIdentifier(item, optimisticKey))];
+    this.genericCache.set(key, optimisticRows);
+    saveToStorage(key, optimisticRows, namespace);
+    this.notify();
+    return collectionsApi.create(key, stripTempKeysForPersistence(record)).then(
+      (response) => {
+        const saved = response.data?.record || record;
+        if (this.sessionEpoch !== requestEpoch) return saved;
+        const savedKey = resolveCollectionRecordKey(saved) || optimisticKey;
+        if (response.data?.meta?.updatedAt && savedKey) {
+          this.trackRecordVersion(key, savedKey, response.data.meta.updatedAt);
+        }
+        const current = this.genericCache.get(key) || [];
+        const reconciled = current.some((item) => optimisticKey && matchesRecordIdentifier(item, optimisticKey))
+          ? current.map((item) => (optimisticKey && matchesRecordIdentifier(item, optimisticKey) ? saved : item))
+          : [saved, ...current];
+        this.genericCache.set(key, reconciled);
+        saveToStorage(key, reconciled, namespace);
+        this.notify();
+        return saved;
+      },
+      (error: any) => {
+        if (this.sessionEpoch === requestEpoch && this.genericCache.get(key) === optimisticRows) {
+          this.genericCache.set(key, previous);
+          saveToStorage(key, previous, namespace);
+          this.notify();
+        }
+        return this.reportMutationFailure(error, options.throwOnError);
+      },
+    );
+  }
+
+  /**
+   * Cập nhật cấp bản ghi (PATCH /collections/:scope/:key) kèm kiểm tra đồng thời lạc quan (expectedUpdatedAt) và hoàn lại khi lỗi.
+   */
+  private persistRecordUpdate(scope: string, targetIdOrKey: string, patch: Record<string, any>, options: { throwOnError?: boolean } = {}): Promise<any> {
+    const key = scope.replace(/[^a-z0-9]+/gi, '_').toLowerCase();
+    const namespace = this.getEffectiveNamespace();
+    const requestEpoch = this.sessionEpoch;
+    const previous = this.genericCache.get(key) || [];
+    const matched = previous.find((item) => matchesRecordIdentifier(item, targetIdOrKey));
+    const recordKey = resolveCollectionRecordKey(matched) || String(targetIdOrKey || '').trim();
+    if (!recordKey || isTempClientKey(recordKey)) {
+      const err = new Error('Bản ghi thiếu khóa hợp lệ để cập nhật.');
+      return Promise.resolve().then(() => this.reportMutationFailure(err, options.throwOnError));
+    }
+    const optimisticRows = previous.map((item) => (matchesRecordIdentifier(item, targetIdOrKey) || matchesRecordIdentifier(item, recordKey) ? { ...item, ...patch } : item));
+    this.genericCache.set(key, optimisticRows);
+    saveToStorage(key, optimisticRows, namespace);
+    this.notify();
+    const expectedUpdatedAt = this.recordVersionFor(key, recordKey);
+    const cleanPatch = { ...patch };
+    delete cleanPatch.id;
+    delete cleanPatch.key;
+    return collectionsApi.update(key, recordKey, cleanPatch, expectedUpdatedAt ? { expectedUpdatedAt } : undefined).then(
+      (response) => {
+        const saved = response.data?.record;
+        if (this.sessionEpoch !== requestEpoch) return saved;
+        if (response.data?.meta?.updatedAt) {
+          this.trackRecordVersion(key, response.data.meta.key || recordKey, response.data.meta.updatedAt);
+        }
+        if (saved && typeof saved === 'object') {
+          this.replaceCachedRecord(key, recordKey, saved);
+        }
+        return saved;
+      },
+      (error: any) => {
+        if (this.sessionEpoch === requestEpoch && this.genericCache.get(key) === optimisticRows) {
+          this.genericCache.set(key, previous);
+          saveToStorage(key, previous, namespace);
+          this.notify();
+        }
+        return this.reportMutationFailure(error, options.throwOnError);
+      },
+    );
+  }
+
+  /**
+   * Xóa cấp bản ghi (DELETE /collections/:scope/:key) có hoàn lại bộ nhớ đệm khi lỗi và khóa theo sessionEpoch.
+   */
+  private persistRecordDelete(scope: string, targetIdOrKey: string, options: { throwOnError?: boolean } = {}): Promise<boolean> {
+    const key = scope.replace(/[^a-z0-9]+/gi, '_').toLowerCase();
+    const namespace = this.getEffectiveNamespace();
+    const requestEpoch = this.sessionEpoch;
+    const previous = this.genericCache.get(key) || [];
+    const matched = previous.find((item) => matchesRecordIdentifier(item, targetIdOrKey));
+    const recordKey = resolveCollectionRecordKey(matched) || String(targetIdOrKey || '').trim();
+    if (!recordKey || isTempClientKey(recordKey)) {
+      const err = new Error('Bản ghi thiếu khóa hợp lệ để xóa.');
+      return Promise.resolve().then(() => this.reportMutationFailure(err, options.throwOnError));
+    }
+    const optimisticRows = previous.filter((item) => !matchesRecordIdentifier(item, targetIdOrKey) && !matchesRecordIdentifier(item, recordKey));
+    this.genericCache.set(key, optimisticRows);
+    saveToStorage(key, optimisticRows, namespace);
+    this.notify();
+    return collectionsApi.remove(key, recordKey).then(
+      () => {
+        if (this.sessionEpoch === requestEpoch) {
+          this.recordVersions.get(key)?.delete(recordKey);
+        }
+        return true;
+      },
+      (error: any) => {
+        if (this.sessionEpoch === requestEpoch && this.genericCache.get(key) === optimisticRows) {
+          this.genericCache.set(key, previous);
+          saveToStorage(key, previous, namespace);
+          this.notify();
+        }
+        return this.reportMutationFailure(error, options.throwOnError);
+      },
+    );
+  }
+
+  /**
+   * Thay thế toàn bộ một kho dữ liệu (chỉ dùng cho trường hợp bắt buộc thay thế cả tài liệu/danh mục mặc định).
+   * Giao diện thấy thay đổi ngay; có kiểm tra đồng thời theo expectedMaxUpdatedAt và hoàn lại nếu máy chủ từ chối.
+   */
+  public saveGenericData(scope: string, rows: any[], options: { throwOnError?: boolean; expectedMaxUpdatedAt?: string } = {}): Promise<boolean> {
+    const key = scope.replace(/[^a-z0-9]+/gi, '_').toLowerCase();
+    const namespace = this.getEffectiveNamespace();
+    const requestEpoch = this.sessionEpoch;
+    const previous = this.genericCache.get(key) || [];
+    const expectedMaxUpdatedAt = options.expectedMaxUpdatedAt || this.scopeMaxUpdatedAt.get(key);
     this.genericCache.set(key, rows);
     saveToStorage(key, rows, namespace);
     this.notify();
-    return collectionsApi.replace(key, rows).then(() => true, (error: any) => {
-      if (this.genericCache.get(key) === rows) {
-        this.genericCache.set(key, previous);
-        saveToStorage(key, previous, namespace);
-        this.notify();
-      }
-      if (options.throwOnError) throw error;
-      const detail = error?.response?.data?.message || error?.message || 'Máy chủ từ chối lưu.';
-      this.saveFailureListeners.forEach((listener) => listener(`Không lưu được thay đổi, dữ liệu đã được hoàn lại. ${detail}`));
-      return false;
-    });
+    return collectionsApi.replace(key, rows, expectedMaxUpdatedAt ? { expectedMaxUpdatedAt } : undefined).then(
+      (res) => {
+        if (this.sessionEpoch !== requestEpoch) return false;
+        if (res?.data?.versions) {
+          const map = new Map<string, string>();
+          for (const [recKey, ts] of Object.entries(res.data.versions)) {
+            if (ts) map.set(recKey, String(ts));
+          }
+          this.recordVersions.set(key, map);
+        }
+        if (res?.data?.maxUpdatedAt) {
+          this.scopeMaxUpdatedAt.set(key, res.data.maxUpdatedAt);
+        }
+        return true;
+      },
+      (error: any) => {
+        if (this.sessionEpoch === requestEpoch && this.genericCache.get(key) === rows) {
+          this.genericCache.set(key, previous);
+          saveToStorage(key, previous, namespace);
+          this.notify();
+        }
+        return this.reportMutationFailure(error, options.throwOnError);
+      },
+    );
   }
 
-  // 1. Org Units (Collections: business_org_units)
+  // 1. Org Units (Collections: business_org_units) — record-level CRUD
   public getOrgUnits(): OrgUnit[] {
     return this.getGenericData('business_org_units');
   }
 
   public addOrgUnit(unit: Omit<OrgUnit, 'key'>): OrgUnit {
     const newUnit: OrgUnit = { ...unit, key: generateEntityUuid() };
-    const current = this.getOrgUnits();
-    const updated = [newUnit, ...current];
-    this.saveGenericData('business_org_units', updated);
+    void this.persistRecordCreate('business_org_units', newUnit);
     this.logAction('Thêm mới', 'Doanh nghiệp', `Thêm đơn vị tổ chức: ${unit.name}`);
     return newUnit;
   }
 
   public updateOrgUnit(key: string, patch: Partial<OrgUnit>) {
-    const current = this.getOrgUnits();
-    const updated = current.map((u) => ((u.id === key || u.key === key) ? { ...u, ...patch } : u));
-    this.saveGenericData('business_org_units', updated);
+    void this.persistRecordUpdate('business_org_units', key, patch);
     this.logAction('Cập nhật', 'Doanh nghiệp', `Cập nhật đơn vị key: ${key}`);
   }
 
   public deleteOrgUnit(key: string) {
-    const current = this.getOrgUnits();
-    const updated = current.filter((u) => u.id !== key && u.key !== key);
-    this.saveGenericData('business_org_units', updated);
+    void this.persistRecordDelete('business_org_units', key);
     this.logAction('Xóa', 'Doanh nghiệp', `Xóa đơn vị key: ${key}`);
   }
 
@@ -1593,26 +1814,22 @@ class DataService {
     return this.refreshGenericData('leave_requests');
   }
 
-  // 10. Assets (Collections: assets)
+  // 10. Assets (Collections: assets) — record-level CRUD
   public getAssets(): AssetRecord[] {
     return this.getGenericData('assets');
   }
 
   public addAsset(asset: Omit<AssetRecord, 'key'>) {
     const newA = { ...asset, key: generateEntityUuid() };
-    const current = this.getAssets();
-    const updated = [newA, ...current];
-    this.saveGenericData('assets', updated);
+    void this.persistRecordCreate('assets', newA);
     this.logAction('Thêm mới', 'Tài sản', `Thêm tài sản: ${asset.name} (${asset.code})`);
   }
 
   public deleteAsset(key: string) {
-    const current = this.getAssets();
-    const updated = current.filter((a) => a.key !== key);
-    this.saveGenericData('assets', updated);
+    void this.persistRecordDelete('assets', key);
   }
 
-  // 11. Meeting Rooms & Bookings (Collections: meeting_rooms, room_bookings)
+  // 11. Meeting Rooms & Bookings (Collections: meeting_rooms, room_bookings) — record-level CRUD
   public getMeetingRooms(): MeetingRoom[] {
     return this.getGenericData('meeting_rooms');
   }
@@ -1623,35 +1840,27 @@ class DataService {
 
   public addRoomBooking(booking: Omit<RoomBooking, 'key'>) {
     const newB = { ...booking, key: generateEntityUuid() };
-    const current = this.getRoomBookings();
-    const updated = [newB, ...current];
-    this.saveGenericData('room_bookings', updated);
+    void this.persistRecordCreate('room_bookings', newB);
     this.logAction('Đặt phòng', 'Phòng họp', `Đặt phòng ${booking.roomName}: ${booking.meetingTitle}`);
   }
 
   public cancelRoomBooking(key: string) {
-    const current = this.getRoomBookings();
-    const updated = current.map((b) => (b.key === key ? { ...b, status: 'Đã hủy' as const } : b));
-    this.saveGenericData('room_bookings', updated);
+    void this.persistRecordUpdate('room_bookings', key, { status: 'Đã hủy' as const });
   }
 
-  // 12. Workflows (Collections: workflows)
+  // 12. Workflows (Collections: workflows) — record-level CRUD
   public getWorkflows(): WorkflowItem[] {
     return this.getGenericData('workflows');
   }
 
   public addWorkflow(wf: Omit<WorkflowItem, 'key'>) {
     const newW = { ...wf, key: generateEntityUuid() };
-    const current = this.getWorkflows();
-    const updated = [newW, ...current];
-    this.saveGenericData('workflows', updated);
+    void this.persistRecordCreate('workflows', newW);
     this.logAction('Tạo quy trình', 'Quy trình', `Tạo yêu cầu: ${wf.title}`);
   }
 
   public updateWorkflowStatus(key: string, status: 'Đã phê duyệt' | 'Bị từ chối') {
-    const current = this.getWorkflows();
-    const updated = current.map((w) => (w.key === key ? { ...w, status } : w));
-    this.saveGenericData('workflows', updated);
+    void this.persistRecordUpdate('workflows', key, { status });
     this.logAction('Phê duyệt', 'Quy trình', `Duyệt quy trình key ${key} -> ${status}`);
   }
 
@@ -1670,16 +1879,14 @@ class DataService {
     return this.transitionTicket(key, status);
   }
 
-  // 14. Plans (Collections: plans)
+  // 14. Plans (Collections: plans) — record-level CRUD
   public getPlans(): PlanItem[] {
     return this.getGenericData('plans');
   }
 
   public addPlan(plan: Omit<PlanItem, 'key'>) {
     const newP = { ...plan, key: generateEntityUuid() };
-    const current = this.getPlans();
-    const updated = [newP, ...current];
-    this.saveGenericData('plans', updated);
+    void this.persistRecordCreate('plans', newP);
   }
 
   // 15. Audit Logs (auditLogsApi)
@@ -1714,7 +1921,13 @@ class DataService {
   }
 
   public updateEmployeeProfile(profile: any) {
-    this.saveGenericData('employee_my_profile', [profile]);
+    const existing = this.getGenericData('employee_my_profile')[0];
+    const existingKey = resolveCollectionRecordKey(existing);
+    if (existingKey) {
+      void this.persistRecordUpdate('employee_my_profile', existingKey, profile);
+    } else {
+      void this.persistRecordCreate('employee_my_profile', { ...profile, key: profile?.key || 'self-profile' });
+    }
     this.logAction('Cập nhật hồ sơ cá nhân', 'Nhân viên', `Cập nhật thông tin nhân viên ${profile.name || ''}`);
   }
 
@@ -1771,26 +1984,24 @@ class DataService {
     return this.getGenericData('employee_payslips');
   }
 
-  // 17. Admin Management API
+  // 17. Admin Management API — record-level CRUD
   public getAdminUsers(): any[] {
     return this.getGenericData('admin_users');
   }
 
   public addAdminUser(user: any) {
-    const list = this.getAdminUsers();
     const newUser = { ...user, key: generateEntityUuid(), lastLogin: 'Chưa đăng nhập', status: 'Hoạt động' };
-    const updated = [newUser, ...list];
-    this.saveGenericData('admin_users', updated);
+    void this.persistRecordCreate('admin_users', newUser);
     this.logAction('Tạo tài khoản quản trị', 'Quản trị', `Tạo tài khoản mới ${user.username} (${user.role})`);
-    return updated;
+    return this.getAdminUsers();
   }
 
   public toggleAdminUserStatus(key: string) {
-    const list = this.getAdminUsers();
-    const updated = list.map((u) => ((u.id === key || u.key === key) ? { ...u, status: u.status === 'Hoạt động' ? 'Khóa tạm thời' : 'Hoạt động' } : u));
-    this.saveGenericData('admin_users', updated);
+    const current = this.getAdminUsers().find((u) => u.id === key || u.key === key);
+    const nextStatus = current?.status === 'Hoạt động' ? 'Khóa tạm thời' : 'Hoạt động';
+    void this.persistRecordUpdate('admin_users', key, { status: nextStatus });
     this.logAction('Đổi trạng thái tài khoản', 'Quản trị', `Cập nhật trạng thái người dùng key: ${key}`);
-    return updated;
+    return this.getAdminUsers();
   }
 
   public getAdminRoles(): any[] {
@@ -1901,7 +2112,6 @@ class DataService {
   }
 
   public addEmployeeProposal(proposal: any) {
-    const list = this.getEmployeeProposals();
     const newProposal = {
       ...proposal,
       key: generateEntityUuid(),
@@ -1910,10 +2120,9 @@ class DataService {
       date: new Date().toISOString().replace('T', ' ').substring(0, 16),
       approver: 'Chưa phân công',
     };
-    const updated = [newProposal, ...list];
-    this.saveGenericData('employee_proposals', updated);
+    void this.persistRecordCreate('employee_proposals', newProposal);
     this.logAction('Tạo kiến nghị', 'Nhân viên', `Gửi kiến nghị: ${proposal.title}`);
-    return updated;
+    return this.getEmployeeProposals();
   }
 
   public getEmployeeAssets(): any[] {
@@ -1921,21 +2130,13 @@ class DataService {
   }
 
   public requestEmployeeAssetAction(assetKey: string, actionType: string, note: string) {
-    const assets = this.getEmployeeAssets();
-    const updated = assets.map((item) => {
-      if (item.id === assetKey || item.key === assetKey) {
-        return {
-          ...item,
-          status: actionType === 'report' ? 'Báo hỏng - Đang xử lý' : 'Đang yêu cầu bàn giao',
-          lastActionNote: note,
-          lastActionDate: new Date().toISOString().slice(0, 10),
-        };
-      }
-      return item;
+    void this.persistRecordUpdate('employee_assets', assetKey, {
+      status: actionType === 'report' ? 'Báo hỏng - Đang xử lý' : 'Đang yêu cầu bàn giao',
+      lastActionNote: note,
+      lastActionDate: new Date().toISOString().slice(0, 10),
     });
-    this.saveGenericData('employee_assets', updated);
     this.logAction('Yêu cầu tài sản', 'Nhân viên', `Thực hiện ${actionType} cho tài sản key: ${assetKey}`);
-    return updated;
+    return this.getEmployeeAssets();
   }
 
   public async signEmployeePayslip(monthKey: string, signerName: string) {
@@ -1987,55 +2188,51 @@ class DataService {
   public saveEmployeeBankAccount(bankData: any, isEmployee: boolean = false): any[] {
     if (!bankData) return this.getEmployeeBankAccounts();
     const list = this.getEmployeeBankAccounts();
-    const existingIndex = list.findIndex((acc) => acc && (
+    const existing = list.find((acc) => acc && (
       (bankData.id && !isTempClientKey(bankData.id) && acc.id === bankData.id)
+      || (bankData.key && !isTempClientKey(bankData.key) && acc.key === bankData.key)
       || (bankData.accountNumber && acc.accountNumber === bankData.accountNumber && (!bankData.employeeId || !acc.employeeId || acc.employeeId === bankData.employeeId))
     ));
-    let updated: any[];
     const normStatus = bankData.status === 'verified' || bankData.status === 'Đã duyệt'
       ? 'Đã duyệt'
       : bankData.status === 'rejected' || bankData.status === 'Từ chối'
       ? 'Từ chối'
       : (isEmployee ? 'Chờ duyệt' : (bankData.status || 'Đã duyệt'));
 
-    if (existingIndex >= 0) {
-      updated = [...list];
-      updated[existingIndex] = { ...updated[existingIndex], ...bankData, status: normStatus, updatedAt: new Date().toISOString() };
+    if (existing) {
+      const targetKey = resolveCollectionRecordKey(existing);
+      void this.persistRecordUpdate('employee_bank_accounts', targetKey, {
+        ...bankData,
+        status: normStatus,
+        updatedAt: new Date().toISOString(),
+      });
     } else {
-      const canonicalId = (bankData.id && !isTempClientKey(bankData.id)) ? bankData.id : `ba-${generateEntityUuid()}`;
+      const canonicalKey = (bankData.key && !isTempClientKey(bankData.key)) ? bankData.key : `ba-${generateEntityUuid()}`;
       const newAcc = {
         ...bankData,
-        id: canonicalId,
-        key: bankData.key && !isTempClientKey(bankData.key) ? bankData.key : canonicalId,
+        key: canonicalKey,
         status: normStatus,
         createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString(),
       };
-      updated = [newAcc, ...list];
+      void this.persistRecordCreate('employee_bank_accounts', newAcc);
     }
-    this.saveGenericData('employee_bank_accounts', updated);
-    return updated;
+    return this.getEmployeeBankAccounts();
   }
 
   public approveEmployeeBankAccount(id: string): any[] {
-    const list = this.getEmployeeBankAccounts();
-    const updated = list.filter(Boolean).map((acc) => ((acc?.id === id || acc?.key === id) ? { ...acc, status: 'Đã duyệt', approvedAt: new Date().toISOString() } : acc));
-    this.saveGenericData('employee_bank_accounts', updated);
-    return updated;
+    void this.persistRecordUpdate('employee_bank_accounts', id, { status: 'Đã duyệt', approvedAt: new Date().toISOString() });
+    return this.getEmployeeBankAccounts();
   }
 
   public rejectEmployeeBankAccount(id: string, reason?: string): any[] {
-    const list = this.getEmployeeBankAccounts();
-    const updated = list.filter(Boolean).map((acc) => ((acc?.id === id || acc?.key === id) ? { ...acc, status: 'Từ chối', rejectReason: reason || 'Thông tin tài khoản không hợp lệ' } : acc));
-    this.saveGenericData('employee_bank_accounts', updated);
-    return updated;
+    void this.persistRecordUpdate('employee_bank_accounts', id, { status: 'Từ chối', rejectReason: reason || 'Thông tin tài khoản không hợp lệ' });
+    return this.getEmployeeBankAccounts();
   }
 
   public deleteEmployeeBankAccount(id: string): any[] {
-    const list = this.getEmployeeBankAccounts();
-    const updated = list.filter((acc) => acc && acc.id !== id && acc.key !== id);
-    this.saveGenericData('employee_bank_accounts', updated);
-    return updated;
+    void this.persistRecordDelete('employee_bank_accounts', id);
+    return this.getEmployeeBankAccounts();
   }
 
   public getAdminSessions(): any[] {
@@ -2047,7 +2244,6 @@ class DataService {
   }
 
   public createAdminBackup(name: string) {
-    const list = this.getAdminBackups();
     const newBackup = {
       key: generateEntityUuid(),
       code: `BK-${generateShortCode()}`,
@@ -2057,10 +2253,9 @@ class DataService {
       createdAt: new Date().toISOString().replace('T', ' ').slice(0, 19),
       status: 'Đang chờ máy chủ xác nhận',
     };
-    const updated = [newBackup, ...list];
-    this.saveGenericData('admin_backups', updated);
+    void this.persistRecordCreate('admin_backups', newBackup);
     this.logAction('Sao lưu dữ liệu', 'Hệ thống', `Tạo bản sao lưu: ${newBackup.name}`);
-    return updated;
+    return this.getAdminBackups();
   }
 
   public getAllEmployeeDigisigs(): any[] {
@@ -2084,60 +2279,53 @@ class DataService {
     const list = this.getAllEmployeeDigisigs();
     const targetEmployeeId = String(digisigData?.employeeId || '').trim();
     const targetEmployeeCode = String(digisigData?.employeeCode || '').trim();
-    const idx = list.findIndex((d) => {
+    const existing = list.find((d) => {
       if (!d) return false;
       if (targetEmployeeId && d.employeeId && String(d.employeeId).trim() === targetEmployeeId) return true;
       if (targetEmployeeCode && d.employeeCode && String(d.employeeCode).trim() === targetEmployeeCode) return true;
       return false;
     });
-    let updated: any[];
-    if (idx >= 0) {
-      updated = [...list];
-      updated[idx] = { ...updated[idx], ...digisigData, updatedAt: new Date().toISOString() };
+    if (existing) {
+      const targetKey = resolveCollectionRecordKey(existing);
+      void this.persistRecordUpdate('employee_digisigs', targetKey, { ...digisigData, updatedAt: new Date().toISOString() });
     } else {
-      updated = [{ ...digisigData, key: digisigData?.key || targetEmployeeId || generateEntityUuid(), createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() }, ...list];
+      const record = { ...digisigData, key: digisigData?.key || targetEmployeeId || generateEntityUuid(), createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() };
+      void this.persistRecordCreate('employee_digisigs', record);
     }
-    this.saveGenericData('employee_digisigs', updated);
     return digisigData;
   }
 
   public revokeEmployeeDigisig(employeeIdentifier: string, reason: string = 'Thu hồi bởi Quản trị viên'): any[] {
     const target = String(employeeIdentifier || '').trim();
     const list = this.getAllEmployeeDigisigs();
-    const updated = list.map((d) => (
-      d && (String(d.employeeId || '').trim() === target || String(d.employeeCode || '').trim() === target)
-        ? { ...d, status: 'revoked', revokeReason: reason }
-        : d
-    ));
-    this.saveGenericData('employee_digisigs', updated);
-    return updated;
+    const matched = list.find((d) => d && (String(d.employeeId || '').trim() === target || String(d.employeeCode || '').trim() === target));
+    if (matched) {
+      void this.persistRecordUpdate('employee_digisigs', resolveCollectionRecordKey(matched), { status: 'revoked', revokeReason: reason });
+    }
+    return this.getAllEmployeeDigisigs();
   }
 
   /** Lưu mẫu chữ ký và chỉ trả về khi máy chủ đã xác nhận; ném lỗi nếu bị từ chối hoặc người dùng hủy xác thực passkey. */
   public async saveEmployeeSignatureVisual(employeeIdentifier: string, signatureImage: string, signatureType: 'draw' | 'font' | 'upload', signatureText?: string, employeeId?: string): Promise<any> {
-    const current = this.getEmployeeDigisig(employeeId || employeeIdentifier, employeeIdentifier) || {
+    const existing = this.getEmployeeDigisig(employeeId || employeeIdentifier, employeeIdentifier);
+    const patch = {
       ...(employeeId ? { employeeId } : {}),
-      employeeCode: employeeIdentifier,
-    };
-    const record = {
-      ...current,
-      ...(employeeId ? { employeeId } : {}),
+      employeeCode: existing?.employeeCode || employeeIdentifier,
       signatureImage,
       signatureType,
-      signatureText: signatureText || current.signatureText,
+      signatureText: signatureText || existing?.signatureText,
       updatedAt: new Date().toISOString(),
     };
-    const list = this.getAllEmployeeDigisigs();
-    const index = list.findIndex((item) => (
-      item && (
-        (employeeId && String(item.employeeId || '').trim() === employeeId) ||
-        String(item.employeeId || '').trim() === employeeIdentifier ||
-        String(item.employeeCode || '').trim() === employeeIdentifier
-      )
-    ));
-    const next = index >= 0 ? list.map((item, position) => (position === index ? { ...item, ...record } : item)) : [record, ...list];
-    await this.saveGenericData('employee_digisigs', next, { throwOnError: true });
-    return record;
+    if (existing) {
+      const targetKey = resolveCollectionRecordKey(existing);
+      return await this.persistRecordUpdate('employee_digisigs', targetKey, patch, { throwOnError: true });
+    }
+    const record = {
+      ...patch,
+      key: employeeId || generateEntityUuid(),
+      createdAt: new Date().toISOString(),
+    };
+    return await this.persistRecordCreate('employee_digisigs', record, { throwOnError: true });
   }
 
   public updateEmployeeSignatureVisual(employeeIdentifier: string, signatureImage: string, signatureType: 'draw' | 'font' | 'upload', signatureText?: string, employeeId?: string): any {
@@ -2163,22 +2351,19 @@ class DataService {
 
   public saveEmployeePasskey(employeeCode: string, _pin: string, deviceType: string = 'Windows Hello / Touch ID và Khóa bảo mật FIDO2'): any {
     const list = this.getGenericData('employee_passkeys');
-    const existingIdx = list.findIndex((p) => p.employeeCode === employeeCode);
+    const existing = list.find((p) => p.employeeCode === employeeCode);
     const passkeyObj = {
       employeeCode,
       pinHash: '',
       deviceType,
-      createdAt: new Date().toISOString(),
+      createdAt: existing?.createdAt || new Date().toISOString(),
       updatedAt: new Date().toISOString(),
     };
-    let updated: any[];
-    if (existingIdx >= 0) {
-      updated = [...list];
-      updated[existingIdx] = passkeyObj;
+    if (existing) {
+      void this.persistRecordUpdate('employee_passkeys', resolveCollectionRecordKey(existing), passkeyObj);
     } else {
-      updated = [passkeyObj, ...list];
+      void this.persistRecordCreate('employee_passkeys', { ...passkeyObj, key: generateEntityUuid() });
     }
-    this.saveGenericData('employee_passkeys', updated);
     return passkeyObj;
   }
 
@@ -2189,9 +2374,8 @@ class DataService {
   }
 
   public logDigitalSigning(employeeCode: string, docName: string, docType: string, passkeyVerified: boolean = true) {
-    const logs = this.getGenericData('employee_signing_logs');
     const newLog = {
-      id: `LOG-${generateEntityUuid()}`,
+      key: `LOG-${generateEntityUuid()}`,
       employeeCode,
       docName,
       docType,
@@ -2200,7 +2384,7 @@ class DataService {
       ip: '',
       status: 'Thành công',
     };
-    this.saveGenericData('employee_signing_logs', [newLog, ...logs]);
+    void this.persistRecordCreate('employee_signing_logs', newLog);
   }
 
   public getEmployeeProfileUpdateRequests(employeeId?: string): EmployeeProfileUpdateRequest[] {
@@ -2215,21 +2399,19 @@ class DataService {
   }
 
   public createEmployeeProfileUpdateRequest(req: Omit<EmployeeProfileUpdateRequest, 'id' | 'createdAt' | 'status'>): EmployeeProfileUpdateRequest {
-    const current = this.getEmployeeProfileUpdateRequests();
+    const reqKey = `PUR-${generateEntityUuid()}`;
     const newReq: EmployeeProfileUpdateRequest = {
       ...req,
-      id: `PUR-${generateEntityUuid()}`,
+      id: reqKey,
       createdAt: new Date().toISOString().replace('T', ' ').slice(0, 19),
       status: 'pending',
     };
-    this.saveGenericData('profile_update_requests', [newReq, ...current]);
+    void this.persistRecordCreate('profile_update_requests', { ...newReq, key: reqKey });
     return newReq;
   }
 
   public resolveEmployeeProfileUpdateRequest(id: string): void {
-    const current = this.getEmployeeProfileUpdateRequests();
-    const updated = current.map((r) => (r.id === id ? { ...r, status: 'completed' as const } : r));
-    this.saveGenericData('profile_update_requests', updated);
+    void this.persistRecordUpdate('profile_update_requests', id, { status: 'completed' as const });
   }
 
   public resetEmployeeProfileSections(employeeId: string, sectionsToReset: string[]): any {

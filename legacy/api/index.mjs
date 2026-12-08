@@ -1945,6 +1945,7 @@ async function proposalRowById(id) {
 
 function publicProposal(row) {
   return {
+    id: row.id,
     key: row.id,
     code: row.code,
     title: row.title,
@@ -7771,7 +7772,7 @@ async function generateEmployeeCode() {
     const code = `NV-${String(nextNum + offset).padStart(3, '0')}`;
     if (!(await exists.get(code))) return code;
   }
-  return `NV-${String(Date.now()).slice(-4)}`;
+  return `NV-${randomUUID().replace(/-/g, '').slice(0, 6).toUpperCase()}`;
 }
 
 async function ensureTaskAccess(task, actor) {
@@ -11151,8 +11152,12 @@ async function handleRequest(request, response) {
       ORDER BY ${sortExpression} ${order}, record_key ASC LIMIT ? OFFSET ?`)
       .all(...parameters, limit, (page - 1) * limit);
     const data = rows.map(publicCollectionRecord).filter(Boolean);
+    const versions = Object.fromEntries(rows.map((row) => [row.record_key, row.updated_at]));
+    const maxUpdatedAt = rows.reduce((latest, row) => (row.updated_at && row.updated_at > latest ? row.updated_at : latest), '');
     sendJson(response, 200, {
       data,
+      versions,
+      maxUpdatedAt,
       pagination: { page, limit, total, totalPages: total === 0 ? 0 : Math.ceil(total / limit) },
     });
     return;
@@ -11164,6 +11169,7 @@ async function handleRequest(request, response) {
     if (scope === 'payroll') throw new HttpError(409, 'Bảng lương không được thay thế hàng loạt; hãy cập nhật từng phiếu để bảo toàn lịch sử chi trả.');
     if (['payroll', 'employee_payslips'].includes(scope)) await requireSecurityPin(request, actor);
     const payload = await readJson(request, 4 * 1024 * 1024);
+    const expectedMaxUpdatedAt = String(payload.expectedMaxUpdatedAt || request.headers['if-unmodified-since'] || '').trim();
     if (!Array.isArray(payload.records) || payload.records.length > 1_000) {
       throw new HttpError(422, 'Danh sách bản ghi không hợp lệ hoặc vượt quá giới hạn 1.000 bản ghi.');
     }
@@ -11182,6 +11188,20 @@ async function handleRequest(request, response) {
     const timestamp = now();
     await db.transaction(async () => {
       if (db.pool) await db.query('SELECT pg_advisory_xact_lock(hashtext(?))', [scope]);
+      if (expectedMaxUpdatedAt) {
+        const latestRow = actor.role === 'ADMIN'
+          ? await db.prepare('SELECT MAX(updated_at) AS max_updated_at FROM collection_records WHERE scope = ?').get(scope)
+          : await db.prepare('SELECT MAX(updated_at) AS max_updated_at FROM collection_records WHERE scope = ? AND owner_id = ?').get(scope, actor.id);
+        const currentMaxUpdatedAt = String(latestRow?.max_updated_at || '');
+        if (currentMaxUpdatedAt && currentMaxUpdatedAt !== expectedMaxUpdatedAt) {
+          throw new HttpError(
+            409,
+            'Kho dữ liệu đã bị thay đổi bởi phiên khác. Vui lòng tải lại trước khi lưu.',
+            'CONFLICT_STALE_COLLECTION',
+            { currentMaxUpdatedAt },
+          );
+        }
+      }
       if (scope === 'finance_general_ledger') {
         const existingPayroll = await db.prepare("SELECT record_key FROM collection_records WHERE scope = 'finance_general_ledger' AND json_extract(payload_json, '$.sourceModule') = 'payroll' LIMIT 1").get();
         if (existingPayroll || records.some((item) => item.record.sourceModule === 'payroll' || String(item.record.sourceReference || '').startsWith('payroll:'))) throw new HttpError(409, 'Không thể ghi đè bút toán lương.');
@@ -11203,7 +11223,12 @@ async function handleRequest(request, response) {
     });
     const savedRows = await db.prepare('SELECT * FROM collection_records WHERE scope = ? AND owner_id = ? ORDER BY updated_at DESC, record_key ASC')
       .all(scope, actor.id);
-    sendJson(response, 200, { data: savedRows.map(publicCollectionRecord).filter(Boolean) });
+    const savedVersions = Object.fromEntries(savedRows.map((row) => [row.record_key, row.updated_at]));
+    sendJson(response, 200, {
+      data: savedRows.map(publicCollectionRecord).filter(Boolean),
+      versions: savedVersions,
+      maxUpdatedAt: savedRows[0]?.updated_at || '',
+    });
     return;
   }
 
@@ -11243,7 +11268,10 @@ async function handleRequest(request, response) {
     }
     const row = await db.prepare('SELECT * FROM collection_records WHERE scope = ? AND record_key = ? AND owner_id = ?')
       .get(scope, item.recordKey, ownerId);
-    sendJson(response, 201, { record: publicCollectionRecord(row) });
+    sendJson(response, 201, {
+      record: publicCollectionRecord(row),
+      meta: row ? { id: row.id, key: row.record_key, updatedAt: row.updated_at, createdAt: row.created_at } : undefined,
+    });
     return;
   }
 
@@ -11340,6 +11368,7 @@ async function handleRequest(request, response) {
     if (request.method === 'PATCH') {
       const payload = await readJson(request, 256 * 1024);
       const patch = payload.patch;
+      const expectedUpdatedAt = String(payload.expectedUpdatedAt || request.headers['if-unmodified-since'] || '').trim();
       if (!patch || typeof patch !== 'object' || Array.isArray(patch)) throw new HttpError(422, 'Dữ liệu cập nhật không hợp lệ.');
       if (Object.hasOwn(patch, 'id') && patch.id !== undefined && patch.id !== null && String(patch.id).trim() !== '' && String(patch.id) !== String(existing.id)) {
         throw new HttpError(422, 'Không thể thay đổi mã định danh bản ghi do máy chủ quản lý.');
@@ -11531,10 +11560,62 @@ async function handleRequest(request, response) {
         if (scope === 'asset_maintenances' && db.pool) await db.query("SELECT pg_advisory_xact_lock(hashtext('asset_items'))");
         const fresh = await db.prepare('SELECT * FROM collection_records WHERE id = ?').get(existing.id);
         if (!fresh) throw new HttpError(404, 'Không tìm thấy bản ghi.');
+        if (expectedUpdatedAt && String(fresh.updated_at || '') !== expectedUpdatedAt) {
+          throw new HttpError(
+            409,
+            'Bản ghi đã bị thay đổi bởi phiên khác. Vui lòng tải lại trước khi lưu.',
+            'CONFLICT_STALE_RECORD',
+            { currentUpdatedAt: fresh.updated_at },
+          );
+        }
         if (scope === 'finance_einvoices' && parseJsonObject(fresh.payload_json).status !== 'Hóa đơn nháp') {
           throw new HttpError(409, 'Hóa đơn đã rời trạng thái nháp và không thể sửa trực tiếp.');
         }
         const current = publicCollectionRecord(fresh) || {};
+        if (scope === 'enterprise_contracts' && Object.hasOwn(patch, 'status') && patch.status !== current.status) {
+          const fromStatus = String(current.status || 'Dự thảo').trim();
+          const toStatus = String(patch.status || '').trim();
+          const allowedTransitions = {
+            'Dự thảo': new Set(['Chờ duyệt', 'Chờ ký', 'Còn hiệu lực', 'Đã hủy']),
+            'Chờ duyệt': new Set(['Chờ ký', 'Còn hiệu lực', 'Từ chối', 'Dự thảo', 'Đã hủy']),
+            'Từ chối': new Set(['Dự thảo', 'Đã hủy']),
+            'Chờ ký': new Set(['Còn hiệu lực', 'Đã hủy']),
+            'Còn hiệu lực': new Set(['Sắp hết hạn', 'Đã hết hạn', 'Đã thanh lý', 'Chấm dứt']),
+            'Sắp hết hạn': new Set(['Còn hiệu lực', 'Đã hết hạn', 'Đã thanh lý', 'Chấm dứt']),
+            'Đã hết hạn': new Set(['Đã thanh lý', 'Chấm dứt']),
+            'Đã thanh lý': new Set([]),
+            'Chấm dứt': new Set([]),
+            'Đã hủy': new Set([]),
+          };
+          const allowed = allowedTransitions[fromStatus];
+          if (allowed && !allowed.has(toStatus)) {
+            throw new HttpError(409, `Không thể chuyển trạng thái hợp đồng từ "${fromStatus}" sang "${toStatus}".`, 'INVALID_STATUS_TRANSITION');
+          }
+        }
+        if (scope === 'profile_update_requests' && Object.hasOwn(patch, 'status') && patch.status !== current.status) {
+          if (actor.role !== 'ADMIN') {
+            throw new HttpError(403, 'Chỉ quản trị viên hoặc vai trò nhân sự được xử lý yêu cầu cập nhật hồ sơ.');
+          }
+          const fromStatus = String(current.status || 'pending').trim();
+          const toStatus = String(patch.status || '').trim();
+          if (fromStatus !== 'pending' || !['completed', 'rejected'].includes(toStatus)) {
+            throw new HttpError(409, `Không thể chuyển trạng thái yêu cầu hồ sơ từ "${fromStatus}" sang "${toStatus}".`, 'INVALID_STATUS_TRANSITION');
+          }
+        }
+        if (scope === 'employee_proposals' && Object.hasOwn(patch, 'status') && patch.status !== current.status) {
+          const toStatus = String(patch.status || '').trim();
+          if (['Đã duyệt', 'Từ chối'].includes(toStatus)) {
+            if (actor.role !== 'ADMIN') {
+              throw new HttpError(403, 'Chỉ quản trị viên hoặc vai trò được ủy quyền mới có thể duyệt kiến nghị.');
+            }
+            if (fresh.owner_id === actor.id) {
+              throw new HttpError(403, 'Người gửi kiến nghị không thể tự phê duyệt kiến nghị của chính mình.', 'SEGREGATION_OF_DUTIES');
+            }
+            if (String(current.status || 'Chờ duyệt') !== 'Chờ duyệt') {
+              throw new HttpError(409, 'Kiến nghị này đã được xử lý và không thể chuyển trạng thái lại.', 'INVALID_STATUS_TRANSITION');
+            }
+          }
+        }
         if (scope === 'asset_todos' && (fresh.updated_at !== existing.updated_at || fresh.payload_json !== existing.payload_json)) {
           throw new HttpError(409, 'Nhiệm vụ vừa được cập nhật; vui lòng tải lại trước khi sửa.');
         }
@@ -11627,10 +11708,14 @@ async function handleRequest(request, response) {
         const ownerId = ['leave_requests', 'attendance_overtime', 'attendance_leave_summary'].includes(scope) ? item.record.employeeId : fresh.owner_id;
         await db.prepare('UPDATE collection_records SET record_key = ?, owner_id = ?, payload_json = ?, updated_at = ? WHERE id = ?')
           .run(item.recordKey, ownerId, item.serialized, now(), existing.id);
-        await recordAuditEvent(actor.id, 'update', scope, item.recordKey);
+        const statusChanged = Object.hasOwn(patch, 'status') && patch.status !== current.status;
+        await recordAuditEvent(actor.id, 'update', scope, item.recordKey, statusChanged ? { statusChanged: true, fromStatus: current.status || '', toStatus: patch.status } : {});
       });
       const updated = await db.prepare('SELECT * FROM collection_records WHERE id = ?').get(existing.id);
-      sendJson(response, 200, { record: publicCollectionRecord(updated) });
+      sendJson(response, 200, {
+        record: publicCollectionRecord(updated),
+        meta: updated ? { id: updated.id, key: updated.record_key, updatedAt: updated.updated_at, createdAt: updated.created_at } : undefined,
+      });
       return;
     }
 
@@ -14771,23 +14856,73 @@ async function handleRequest(request, response) {
     if (!REGIONS.includes(region)) throw new HttpError(422, 'Chọn vùng lương tối thiểu I, II, III hoặc IV.');
     const basis = input.basis === undefined ? 'fixed' : input.basis;
     if (!['fixed', 'attendance'].includes(basis)) throw new HttpError(422, 'Cách tính lương phải là lương cố định hoặc theo ngày công.');
-    // Theo ngày công: dùng bảng tổng hợp chấm công của đúng kỳ; chỉ tin bảng công đã khóa để lương không dựa trên số liệu chưa đối soát.
-    const timesheets = new Map();
+    const strictLockedSnapshot = input.strictLockedSnapshot === true || input.mode === 'finalize';
+    const existingPosting = await db.prepare(
+      "SELECT id, record_key, updated_at FROM collection_records WHERE scope = 'finance_payroll_postings' AND (record_key = ? OR json_extract(payload_json, '$.period') = ?) LIMIT 1"
+    ).get(period, period);
+    const periodLocked = Boolean(existingPosting);
+    if (input.mode === 'finalize' && periodLocked) {
+      throw new HttpError(
+        409,
+        `Kỳ lương ${period} đã được chốt và ghi sổ; không thể ghi đè trực tiếp. Vui lòng lập phiếu điều chỉnh lương bổ sung.`,
+        'PAYROLL_PERIOD_FINALIZED',
+        { period, postingId: existingPosting.id, postingKey: existingPosting.record_key },
+      );
+    }
+    // Theo ngày công: đọc trực tiếp toàn bộ bảng tổng hợp chấm công của đúng kỳ từ DB (không cắt 500/1000 dòng);
+    // ưu tiên khớp theo employeeId chuẩn, chỉ fallback employeeCode cho bản ghi cũ; chỉ tin bảng công đã khóa.
+    const timesheetsById = new Map();
+    const timesheetsByCode = new Map();
+    const lockedSignatureParts = [];
+    let totalSummaryRows = 0;
+    let lockedCount = 0;
+    let unlockedCount = 0;
     if (basis === 'attendance') {
-      for (const row of await db.prepare("SELECT payload_json FROM collection_records WHERE scope = 'attendance_timesheet_summary' AND json_extract(payload_json, '$.month') = ?").all(period)) {
+      const summaryRows = await db.prepare(
+        "SELECT id, record_key, payload_json, updated_at FROM collection_records WHERE scope = 'attendance_timesheet_summary' AND json_extract(payload_json, '$.month') = ? ORDER BY record_key ASC"
+      ).all(period);
+      totalSummaryRows = summaryRows.length;
+      for (const row of summaryRows) {
         const summary = parseJsonObject(row.payload_json);
-        const key = String(summary.employeeCode || summary.empCode || '').toLocaleLowerCase('vi-VN');
-        if (key && (!timesheets.has(key) || summary.status === 'Đã khóa công')) timesheets.set(key, summary);
+        const enriched = { ...summary, _recordId: row.id, _recordKey: row.record_key, _updatedAt: row.updated_at };
+        const isLocked = summary.status === 'Đã khóa công';
+        if (isLocked) {
+          lockedCount += 1;
+          lockedSignatureParts.push(`${row.id}:${row.updated_at}:${summary.employeeId || summary.employeeCode || ''}:${summary.totalPayDays ?? summary.actualDays ?? 0}`);
+        } else {
+          unlockedCount += 1;
+        }
+        const empIdKey = String(summary.employeeId || '').trim();
+        if (empIdKey && (!timesheetsById.has(empIdKey) || isLocked)) {
+          timesheetsById.set(empIdKey, enriched);
+        }
+        const codeKey = String(summary.employeeCode || summary.empCode || '').trim().toLocaleLowerCase('vi-VN');
+        if (codeKey && (!timesheetsByCode.has(codeKey) || isLocked)) {
+          timesheetsByCode.set(codeKey, enriched);
+        }
       }
     }
+    const snapshotVersionId = basis === 'attendance' && lockedSignatureParts.length > 0
+      ? `ts-${period}-${createHash('sha256').update(lockedSignatureParts.sort().join('|')).digest('hex').slice(0, 16)}`
+      : null;
+    const wantedIds = Array.isArray(input.employeeIds) ? new Set(input.employeeIds.map((id) => String(id).trim()).filter(Boolean)) : null;
     const wanted = Array.isArray(input.employeeCodes) ? new Set(input.employeeCodes.map(code => String(code).toLocaleLowerCase('vi-VN'))) : null;
-    const overrides = new Map((Array.isArray(input.items) ? input.items : []).map(item => [String(item?.employeeCode || '').toLocaleLowerCase('vi-VN'), item]));
+    const overridesById = new Map();
+    const overridesByCode = new Map();
+    for (const item of (Array.isArray(input.items) ? input.items : [])) {
+      const idVal = String(item?.employeeId || '').trim();
+      const codeVal = String(item?.employeeCode || '').trim().toLocaleLowerCase('vi-VN');
+      if (idVal) overridesById.set(idVal, item);
+      if (codeVal) overridesByCode.set(codeVal, item);
+    }
     const employeeRows = await db.prepare(`SELECT u.*, p.phone, p.department, p.position, p.employment_status, p.join_date,
       p.salary_base, p.avatar_url, p.details_json, p.created_at AS profile_created_at, p.updated_at AS profile_updated_at
       FROM users u LEFT JOIN employee_profiles p ON p.user_id = u.id
       WHERE u.role != 'ADMIN' AND u.is_active = 1 ORDER BY u.employee_code`).all();
     const rows = [];
     const skipped = [];
+    const missingActiveEmployees = [];
+    const unlockedEmployees = [];
     // Tiền thưởng đã trao trong kỳ là thu nhập chịu thuế TNCN: cộng vào khoản thưởng (rewardRules.mjs).
     const rewardBonuses = rewardBonusByEmployee((await db.prepare("SELECT payload_json FROM collection_records WHERE scope = 'hr_rewards'").all()).map((item) => parseJsonObject(item.payload_json)), period);
     // Hoa hồng bán hàng đã chốt của kỳ cũng là thu nhập chịu thuế từ tiền lương, tiền công (commissionRules.mjs).
@@ -14795,20 +14930,29 @@ async function handleRequest(request, response) {
     for (const row of employeeRows) {
       const employee = serializeEmployeeDetail(row, row, { role: 'ADMIN' });
       const code = String(employee.employeeCode || '');
+      if (wantedIds && !wantedIds.has(employee.id)) continue;
       if (wanted && !wanted.has(code.toLocaleLowerCase('vi-VN'))) continue;
-      const extra = overrides.get(code.toLocaleLowerCase('vi-VN')) || {};
+      const extra = overridesById.get(employee.id) || overridesByCode.get(code.toLocaleLowerCase('vi-VN')) || {};
       // Cư trú thuế của kỳ lương (foreignWorkerRules.mjs): không cư trú chịu 20%, thiếu dữ liệu thì tạm tính như cư trú và cảnh báo.
       const residencyOf = (item) => taxResidency(item.details || {}, Number(period.slice(0, 4)), `${period}-${String(new Date(Date.UTC(Number(period.slice(0, 4)), Number(period.slice(5, 7)), 0)).getUTCDate()).padStart(2, '0')}`);
       const residencyCheck = residencyOf(employee);
       const baseSalary = Number(employee.salaryBase) || 0;
-      if (baseSalary <= 0) { skipped.push({ employeeCode: code, employeeName: employee.name, reason: 'Hồ sơ chưa có lương cơ bản.' }); continue; }
+      if (baseSalary <= 0) { skipped.push({ employeeId: employee.id, employeeCode: code, employeeName: employee.name, reason: 'Hồ sơ chưa có lương cơ bản.' }); continue; }
       try {
         let attendance = null;
         let timesheet = null;
         if (basis === 'attendance') {
-          timesheet = timesheets.get(code.toLocaleLowerCase('vi-VN'));
-          if (!timesheet) { skipped.push({ employeeCode: code, employeeName: employee.name, reason: `Chưa có bảng công kỳ ${period}.` }); continue; }
-          if (timesheet.status !== 'Đã khóa công') { skipped.push({ employeeCode: code, employeeName: employee.name, reason: `Bảng công kỳ ${period} chưa khóa công.` }); continue; }
+          timesheet = timesheetsById.get(employee.id) || timesheetsByCode.get(code.toLocaleLowerCase('vi-VN'));
+          if (!timesheet) {
+            missingActiveEmployees.push({ employeeId: employee.id, employeeCode: code, employeeName: employee.name });
+            skipped.push({ employeeId: employee.id, employeeCode: code, employeeName: employee.name, reason: `Chưa có bảng công kỳ ${period}.` });
+            continue;
+          }
+          if (timesheet.status !== 'Đã khóa công') {
+            unlockedEmployees.push({ employeeId: employee.id, employeeCode: code, employeeName: employee.name, status: timesheet.status || 'Chưa khóa' });
+            skipped.push({ employeeId: employee.id, employeeCode: code, employeeName: employee.name, reason: `Bảng công kỳ ${period} chưa khóa công.` });
+            continue;
+          }
           attendance = workdayPay({
             baseSalary, standardDays: timesheet.standardDays, payDays: timesheet.totalPayDays ?? (Number(timesheet.actualDays) || 0) + (Number(timesheet.paidLeaveDays) || 0),
             ...Object.fromEntries(OVERTIME_HOUR_FIELDS.map((field) => [field, timesheet[field]])),
@@ -14828,21 +14972,47 @@ async function handleRequest(request, response) {
         if (!residencyCheck.resident) extraWarnings.push(`Cá nhân không cư trú: thuế TNCN 20% trên thu nhập chịu thuế, không giảm trừ gia cảnh. ${residencyCheck.basis}`);
         if (timesheet && Number(timesheet.unpaidLeaveDays) >= 14) extraWarnings.push(`Nghỉ không hưởng lương ${timesheet.unpaidLeaveDays} ngày: kiểm tra quy định về đóng bảo hiểm xã hội khi nghỉ không lương từ 14 ngày làm việc trở lên trong tháng.`);
         rows.push({
+          employeeId: employee.id,
           employeeCode: code, employeeName: employee.name, department: employee.department || '', ...slip, warnings: [...slip.warnings, ...extraWarnings],
           basis, contractBaseSalary: baseSalary,
+          timesheetRecordId: timesheet?._recordId || null,
+          timesheetUpdatedAt: timesheet?._updatedAt || null,
+          timesheetSnapshotVersionId: snapshotVersionId,
           rewardBonus: rewardBonuses.get(employee.id)?.amount || 0, rewardCodes: rewardBonuses.get(employee.id)?.codes || [],
           commissionBonus: commissionBonuses.get(employee.id) || 0,
           workdays: attendance ? { standardDays: attendance.standardDays, payDays: attendance.payDays, actualDays: Number(timesheet.actualDays) || 0, paidLeaveDays: Number(timesheet.paidLeaveDays) || 0, unpaidLeaveDays: Number(timesheet.unpaidLeaveDays) || 0 } : null,
           overtime: attendance ? { ...attendance.overtime, hourlyWage: attendance.hourlyWage } : null,
         });
       } catch (error) {
-        skipped.push({ employeeCode: code, employeeName: employee.name, reason: error.message });
+        skipped.push({ employeeId: employee.id, employeeCode: code, employeeName: employee.name, reason: error.message });
       }
+    }
+    const timesheetSnapshot = {
+      period,
+      basis,
+      snapshotVersionId,
+      totalSummaryRows,
+      lockedCount,
+      unlockedCount,
+      missingActiveEmployees,
+      unlockedEmployees,
+      periodLocked,
+      canFinalize: !periodLocked && (basis !== 'attendance' || (missingActiveEmployees.length === 0 && unlockedEmployees.length === 0 && rows.length > 0)),
+    };
+    if (strictLockedSnapshot && basis === 'attendance' && (missingActiveEmployees.length > 0 || unlockedEmployees.length > 0)) {
+      throw new HttpError(
+        409,
+        `Không thể chốt bảng lương kỳ ${period}: có ${missingActiveEmployees.length} nhân viên thiếu bảng công và ${unlockedEmployees.length} bảng công chưa khóa.`,
+        'PAYROLL_TIMESHEET_INCOMPLETE',
+        { missingActiveEmployees, unlockedEmployees, timesheetSnapshot },
+      );
     }
     const parameters = payrollParameters(period, region);
     sendJson(response, 200, {
       period, region,
       basis,
+      periodLocked,
+      timesheetSnapshot,
       parameters: { socialHealthCap: parameters.socialHealthCap, unemploymentCap: parameters.unemploymentCap, regionalMinimumWage: parameters.regionalMinimumWage, personalDeduction: parameters.pit.personalDeduction, dependentDeduction: parameters.pit.dependentDeduction, legalBasis: basis === 'attendance' ? [...parameters.legalBasis, 'Bộ luật Lao động 2019 Điều 98; Nghị định 145/2020/NĐ-CP Điều 55 (làm thêm giờ)'] : parameters.legalBasis },
       rows, skipped,
     });
@@ -15454,6 +15624,9 @@ async function handleRequest(request, response) {
     const id = decodeURIComponent(employeeProposalReviewMatch[1]);
     const proposal = await proposalRowById(id);
     if (!proposal) throw new HttpError(404, 'Không tìm thấy kiến nghị.');
+    if (proposal.submitter_id && proposal.submitter_id === actor.id) {
+      throw new HttpError(403, 'Người gửi kiến nghị không thể tự phê duyệt kiến nghị của chính mình.', 'SEGREGATION_OF_DUTIES');
+    }
     if (proposal.status !== 'Chờ duyệt') throw new HttpError(422, 'Kiến nghị này đã được xử lý.');
     const payload = await readJson(request);
     const status = oneOf(payload.status, 'Kết quả tiếp nhận', ['Đã duyệt', 'Từ chối']);
@@ -15463,6 +15636,7 @@ async function handleRequest(request, response) {
       SET status = ?, reviewer_id = ?, review_note = ?, reviewed_at = ?, updated_at = ?
       WHERE id = ?
     `).run(status, actor.id, reviewNote, timestamp, timestamp, id);
+    await recordAuditEvent(actor.id, status === 'Đã duyệt' ? 'approve' : 'update', 'employee_proposals', id, { fromStatus: proposal.status, toStatus: status });
     sendJson(response, 200, { proposal: publicProposal(await proposalRowById(id)) });
     return;
   }
@@ -17335,6 +17509,224 @@ async function handleRequest(request, response) {
     `).all(docId);
 
     sendJson(response, 200, { members });
+    return;
+  }
+
+  // ==========================================
+  // MASTER DATA USAGE & DEPENDENCY CHECK API (Sec 8)
+  // ==========================================
+  if (request.method === 'GET' && resource === '/master-data/dependencies') {
+    const actor = await requireUser(request);
+    const entity = String(url.searchParams.get('entity') || '').trim().toLowerCase();
+    const id = String(url.searchParams.get('id') || '').trim();
+    const validEntities = ['employee', 'org_unit', 'contact', 'asset', 'service'];
+    if (!validEntities.includes(entity)) {
+      throw new HttpError(422, `Loại đối tượng không hợp lệ. Chỉ hỗ trợ: ${validEntities.join(', ')}.`);
+    }
+    if (!id) throw new HttpError(422, 'Thiếu mã định danh đối tượng (id).');
+    const requiredModulesByEntity = {
+      employee: ['hr', 'attendance', 'finance'],
+      org_unit: ['business', 'hr', 'assets'],
+      contact: ['crm', 'finance'],
+      asset: ['assets', 'finance'],
+      service: ['finance', 'crm', 'business'],
+    };
+    if (actor.role !== 'ADMIN') {
+      const delegated = actor.role_code ? await activeRolePermissions(actor.role_code) : null;
+      const hasModuleRead = requiredModulesByEntity[entity].some((mod) => delegated?.[mod]?.read === true);
+      if (!hasModuleRead) {
+        throw new HttpError(403, 'Bạn không có quyền kiểm tra phụ thuộc dữ liệu gốc cho phân hệ này.');
+      }
+    }
+
+    const dependencies = [];
+    const pushDependency = (moduleName, scopeName, label, sampleIds, countOverride = null) => {
+      const uniqueSamples = Array.from(new Set(sampleIds.filter(Boolean)));
+      const count = countOverride !== null ? Number(countOverride) : uniqueSamples.length;
+      if (count > 0) {
+        dependencies.push({ module: moduleName, scope: scopeName, label, count, sampleIds: uniqueSamples.slice(0, 10) });
+      }
+    };
+    const scanCollection = async (scopeName, moduleName, label, matcher) => {
+      const rows = await db.prepare('SELECT id, record_key, owner_id, payload_json FROM collection_records WHERE scope = ?').all(scopeName);
+      const matched = [];
+      for (const row of rows) {
+        const payload = parseJsonObject(row.payload_json);
+        if (matcher(row, payload)) matched.push(row.record_key || row.id);
+      }
+      pushDependency(moduleName, scopeName, label, matched);
+    };
+
+    let entityCode = '';
+    let entityLabel = id;
+
+    if (entity === 'employee') {
+      const user = (await getUserById(id)) || (await resolveUser(id));
+      if (!user) throw new HttpError(404, 'Không tìm thấy nhân viên.');
+      const canonicalId = user.id;
+      const empCode = String(user.employee_code || '').trim();
+      const empCodeLower = empCode.toLocaleLowerCase('vi-VN');
+      entityCode = empCode;
+      entityLabel = user.name || empCode || canonicalId;
+
+      const contractRows = await db.prepare(
+        'SELECT id, code FROM contracts WHERE employee_user_id = ? OR (employee_code = ? AND employee_code <> \'\')'
+      ).all(canonicalId, empCode);
+      pushDependency('hr', 'contracts', 'Hợp đồng lao động', contractRows.map((r) => r.code || r.id));
+
+      const proposalRows = await db.prepare('SELECT id, code FROM employee_proposals WHERE submitter_id = ?').all(canonicalId);
+      pushDependency('hr', 'employee_proposals', 'Kiến nghị nhân viên', proposalRows.map((r) => r.code || r.id));
+
+      const taskRows = await db.prepare('SELECT id, code FROM tasks WHERE assignee_id = ? OR created_by = ?').all(canonicalId, canonicalId);
+      pushDependency('plans', 'tasks', 'Công việc được giao hoặc khởi tạo', taskRows.map((r) => r.code || r.id));
+
+      const matchesPaymentEmp = (row, p) => (
+        row.owner_id === canonicalId
+        || [p.createdById, p.approvedById, p.executedById, p.requesterId, p.employeeId].some((v) => String(v || '').trim() === canonicalId)
+      );
+      await scanCollection('finance_payments', 'finance', 'Đề nghị thanh toán', matchesPaymentEmp);
+
+      const matchesEmp = (row, p) => {
+        if (row.owner_id === canonicalId && ['employee_timesheets', 'employee_bank_accounts', 'employee_digisigs', 'leave_requests', 'attendance_overtime'].includes(row.scope)) return true;
+        if (String(p.employeeId || '').trim() === canonicalId || String(p.assignedStaffId || '').trim() === canonicalId || String(p.managerId || '').trim() === canonicalId) return true;
+        if (Array.isArray(p.managerIds) && p.managerIds.includes(canonicalId)) return true;
+        if (empCodeLower && [p.employeeCode, p.empCode].some((v) => String(v || '').trim().toLocaleLowerCase('vi-VN') === empCodeLower)) return true;
+        return false;
+      };
+      await scanCollection('payroll', 'finance', 'Phiếu lương', matchesEmp);
+      await scanCollection('attendance_timesheet_summary', 'attendance', 'Bảng tổng hợp chấm công', matchesEmp);
+      await scanCollection('leave_requests', 'attendance', 'Đơn nghỉ phép', matchesEmp);
+      await scanCollection('attendance_overtime', 'attendance', 'Đơn làm thêm giờ', matchesEmp);
+      await scanCollection('asset_allocations', 'assets', 'Phiếu cấp phát tài sản', matchesEmp);
+      await scanCollection('business_org_units', 'business', 'Đơn vị tổ chức quản lý', matchesEmp);
+      await scanCollection('enterprise_contracts', 'documents', 'Hợp đồng doanh nghiệp', matchesEmp);
+      await scanCollection('employee_bank_accounts', 'hr', 'Tài khoản ngân hàng nhận lương', matchesEmp);
+    } else if (entity === 'org_unit') {
+      const unitRow = await db.prepare(
+        "SELECT id, record_key, payload_json FROM collection_records WHERE scope = 'business_org_units' AND (id = ? OR record_key = ?) LIMIT 1"
+      ).get(id, id);
+      if (!unitRow) throw new HttpError(404, 'Không tìm thấy đơn vị tổ chức.');
+      const unit = parseJsonObject(unitRow.payload_json);
+      const unitId = unitRow.id;
+      const unitKey = unitRow.record_key;
+      const unitNameLower = String(unit.name || '').trim().toLocaleLowerCase('vi-VN');
+      entityCode = String(unit.code || unitKey);
+      entityLabel = String(unit.name || entityCode);
+
+      const childUnits = [];
+      const allUnits = await db.prepare("SELECT id, record_key, payload_json FROM collection_records WHERE scope = 'business_org_units'").all();
+      for (const row of allUnits) {
+        if (row.id === unitId) continue;
+        const p = parseJsonObject(row.payload_json);
+        if ([unitId, unitKey].includes(String(p.parentUnitId || '').trim()) || (unitNameLower && String(p.parentUnit || '').trim().toLocaleLowerCase('vi-VN') === unitNameLower)) {
+          childUnits.push(p.code || row.record_key);
+        }
+      }
+      pushDependency('business', 'business_org_units', 'Đơn vị trực thuộc', childUnits);
+
+      const empProfiles = await db.prepare('SELECT user_id, department FROM employee_profiles').all();
+      const matchedEmps = empProfiles
+        .filter((p) => unitNameLower && String(p.department || '').toLocaleLowerCase('vi-VN').split(',').map((s) => s.trim()).includes(unitNameLower))
+        .map((p) => p.user_id);
+      pushDependency('hr', 'employee_profiles', 'Nhân sự thuộc đơn vị', matchedEmps);
+
+      const matchesUnit = (_row, p) => (
+        [unitId, unitKey].includes(String(p.departmentId || p.orgUnitId || '').trim())
+        || (unitNameLower && [p.department, p.orgUnit, p.departmentName].some((v) => String(v || '').trim().toLocaleLowerCase('vi-VN') === unitNameLower))
+      );
+      await scanCollection('asset_items', 'assets', 'Tài sản thuộc đơn vị', matchesUnit);
+      await scanCollection('asset_allocations', 'assets', 'Phiếu cấp phát theo đơn vị', matchesUnit);
+      await scanCollection('enterprise_tasks', 'plans', 'Nhiệm vụ theo đơn vị', matchesUnit);
+    } else if (entity === 'contact') {
+      const contact = await db.prepare('SELECT id, code, name, tax_code FROM crm_contacts WHERE id = ? OR code = ? LIMIT 1').get(id, id);
+      if (!contact) throw new HttpError(404, 'Không tìm thấy đối tượng CRM.');
+      const contactId = contact.id;
+      const contactCode = String(contact.code || '').trim();
+      const contactTax = String(contact.tax_code || '').trim();
+      entityCode = contactCode;
+      entityLabel = contact.name || contactCode || contactId;
+
+      const contactName = String(contact.name || '').trim();
+      const docRows = await db.prepare(
+        "SELECT id, code FROM finance_documents WHERE (tax_code = ? AND tax_code <> '') OR (LOWER(partner_name) = LOWER(?) AND partner_name <> '')"
+      ).all(contactTax, contactName);
+      pushDependency('finance', 'finance_documents', 'Chứng từ mua bán tài chính', docRows.map((r) => r.code || r.id));
+
+      const thCandidates = contactTax
+        ? await db.prepare('SELECT id, invoice_number, buyer_json FROM tax_hub_einvoices WHERE buyer_json LIKE ?').all(`%${contactTax}%`)
+        : [];
+      const thInvoices = thCandidates.filter((row) => {
+        const buyer = parseJsonObject(row.buyer_json);
+        return String(buyer.taxCode || buyer.buyerTaxCode || '').trim() === contactTax;
+      });
+      pushDependency('finance', 'tax_hub_einvoices', 'Hóa đơn điện tử Tax Hub', thInvoices.map((r) => r.invoice_number || r.id));
+
+      const matchesContact = (_row, p) => (
+        [contactId, contactCode].includes(String(p.contactId || p.customerId || p.supplierId || p.buyerCustomerKey || p.supplierKey || p.customerKey || '').trim())
+        || (contactTax && [p.buyerTaxCode, p.taxCode, p.supplierTaxCode].some((v) => String(v || '').trim() === contactTax))
+      );
+      await scanCollection('finance_einvoices', 'finance', 'Hóa đơn điện tử nội bộ', matchesContact);
+      await scanCollection('enterprise_contracts', 'documents', 'Hợp đồng đối tác', matchesContact);
+      await scanCollection('asset_items', 'assets', 'Tài sản theo nhà cung cấp', matchesContact);
+      await scanCollection('finance_tax_supplier_reviews', 'finance', 'Hồ sơ rà soát nhà cung cấp thuế', matchesContact);
+    } else if (entity === 'asset') {
+      const assetRow = await db.prepare(
+        "SELECT id, record_key, payload_json FROM collection_records WHERE scope IN ('asset_items', 'assets') AND (id = ? OR record_key = ?) LIMIT 1"
+      ).get(id, id);
+      if (!assetRow) throw new HttpError(404, 'Không tìm thấy tài sản.');
+      const asset = parseJsonObject(assetRow.payload_json);
+      const assetId = assetRow.id;
+      const assetKey = assetRow.record_key;
+      const assetCodeLower = String(asset.code || '').trim().toLocaleLowerCase('vi-VN');
+      entityCode = String(asset.code || assetKey);
+      entityLabel = String(asset.name || entityCode);
+
+      const matchesAsset = (_row, p) => (
+        [assetId, assetKey].includes(String(p.assetId || p.assetKey || '').trim())
+        || (assetCodeLower && [p.assetCode, p.code].some((v) => String(v || '').trim().toLocaleLowerCase('vi-VN') === assetCodeLower))
+      );
+      await scanCollection('asset_allocations', 'assets', 'Phiếu cấp phát tài sản', matchesAsset);
+      await scanCollection('asset_transfers', 'assets', 'Phiếu điều chuyển tài sản', matchesAsset);
+      await scanCollection('asset_repairs', 'assets', 'Phiếu sửa chữa tài sản', matchesAsset);
+      await scanCollection('asset_maintenances', 'assets', 'Lịch bảo dưỡng tài sản', matchesAsset);
+      await scanCollection('asset_depreciations', 'assets', 'Sổ khấu hao tài sản', matchesAsset);
+      await scanCollection('asset_disposals', 'assets', 'Hồ sơ thanh lý tài sản', matchesAsset);
+    } else if (entity === 'service') {
+      const serviceRow = await db.prepare(
+        "SELECT id, record_key, payload_json FROM collection_records WHERE scope = 'enterprise_services' AND (id = ? OR record_key = ?) LIMIT 1"
+      ).get(id, id);
+      if (!serviceRow) throw new HttpError(404, 'Không tìm thấy dịch vụ.');
+      const service = parseJsonObject(serviceRow.payload_json);
+      const serviceId = serviceRow.id;
+      const serviceKey = serviceRow.record_key;
+      const serviceCode = String(service.code || service.taxHubServiceCode || '').trim();
+      entityCode = serviceCode || serviceKey;
+      entityLabel = String(service.name || entityCode);
+
+      const thEvents = serviceCode
+        ? await db.prepare('SELECT id, external_id FROM tax_hub_events WHERE service_code = ? LIMIT 50').all(serviceCode)
+        : [];
+      pushDependency('finance', 'tax_hub_events', 'Sự kiện doanh thu Tax Hub', thEvents.map((r) => r.external_id || r.id));
+
+      const matchesService = (_row, p) => (
+        [serviceId, serviceKey, serviceCode].filter(Boolean).includes(String(p.serviceId || p.serviceKey || p.serviceCode || p.taxHubServiceCode || '').trim())
+      );
+      await scanCollection('enterprise_contracts', 'documents', 'Hợp đồng dịch vụ', matchesService);
+      await scanCollection('tickets', 'tickets', 'Ticket hỗ trợ liên quan', matchesService);
+    }
+
+    const totalReferences = dependencies.reduce((sum, item) => sum + item.count, 0);
+    const canDelete = totalReferences === 0;
+    sendJson(response, 200, {
+      entity,
+      id,
+      code: entityCode,
+      label: entityLabel,
+      canDelete,
+      recommendedAction: canDelete ? 'delete' : 'deactivate',
+      totalReferences,
+      dependencies,
+    });
     return;
   }
 

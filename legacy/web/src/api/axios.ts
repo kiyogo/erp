@@ -29,8 +29,11 @@ const SENSITIVE_STORAGE_PREFIXES = [
   'kiyovn_cache_',
   'kiyovn_datastore_cache',
   'ekyc_token_',
+  'ekyc_token_verified_',
   'ekyc_verified_',
   'emp_note_',
+  'doc_snapshot_',
+  'doc_meta_',
   '2fa_',
   'kiyovn_2sv_',
   'kiyovn.chat.',
@@ -38,8 +41,10 @@ const SENSITIVE_STORAGE_PREFIXES = [
 
 const SENSITIVE_STORAGE_EXACT_KEYS = [
   'kiyovn_datastore_cache',
+  'kiyovn_cache_system_broadcasts',
   'employee_ekyc_verified',
   'employee_identity_history',
+  'minepanel_recent_paths',
 ];
 
 /** Xóa sạch mọi bộ nhớ đệm localStorage gắn với phiên người dùng khi đăng xuất hoặc hết phiên. */

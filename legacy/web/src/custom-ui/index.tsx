@@ -784,6 +784,18 @@ interface ButtonProps {
   size?: 'small' | 'middle' | 'large';
   block?: boolean;
   title?: string;
+  id?: string;
+  name?: string;
+  tabIndex?: number;
+  'aria-label'?: string;
+  'aria-labelledby'?: string;
+  'aria-describedby'?: string;
+  'aria-expanded'?: boolean | 'true' | 'false';
+  'aria-controls'?: string;
+  'aria-haspopup'?: boolean | 'menu' | 'listbox' | 'tree' | 'grid' | 'dialog' | 'true' | 'false';
+  'aria-pressed'?: boolean | 'mixed' | 'true' | 'false';
+  'aria-current'?: boolean | 'page' | 'step' | 'location' | 'date' | 'time' | 'true' | 'false';
+  [key: `data-${string}`]: unknown;
 }
 
 export const Button: React.FC<ButtonProps> = ({
@@ -801,6 +813,7 @@ export const Button: React.FC<ButtonProps> = ({
   size = 'middle',
   block,
   title,
+  ...rest
 }) => {
   const modalCtx = useContext(ModalContext);
   const isAutoLoading = htmlType === 'submit' && modalCtx?.isModalLoading;
@@ -818,6 +831,7 @@ export const Button: React.FC<ButtonProps> = ({
 
   return (
     <button
+      {...rest}
       type={htmlType}
       title={title}
       disabled={isDisabled}
@@ -4526,9 +4540,10 @@ export const FileUploadDialog: React.FC<FileUploadDialogProps> = ({
     const files = Array.from(e.dataTransfer.files || []);
     if (files.length === 0) return;
 
-    const newItems: FileExplorerItem[] = files.map(file => {
+    const newItems: FileExplorerItem[] = files.map((file, idx) => {
+      const uid = typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function' ? crypto.randomUUID() : `drop-${idx}`;
       return {
-        key: `local-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
+        key: `temp_local_${uid}`,
         name: file.name,
         type: 'file',
         size: formatFileSize(file.size),
@@ -4552,9 +4567,10 @@ export const FileUploadDialog: React.FC<FileUploadDialogProps> = ({
     const files = Array.from(e.target.files || []);
     if (files.length === 0) return;
 
-    const newItems: FileExplorerItem[] = files.map(file => {
+    const newItems: FileExplorerItem[] = files.map((file, idx) => {
+      const uid = typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function' ? crypto.randomUUID() : `pick-${idx}`;
       return {
-        key: `local-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
+        key: `temp_local_${uid}`,
         name: file.name,
         type: 'file',
         size: formatFileSize(file.size),
@@ -4741,7 +4757,8 @@ export const FileUploadDialog: React.FC<FileUploadDialogProps> = ({
                     icon: <FileTextOutlined style={{ color: '#0F6CBD', fontSize: 15 }} />,
                     label: 'Tệp tin trống',
                     onClick: () => {
-                      const key = `file-${Date.now()}`;
+                      const uid = typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function' ? crypto.randomUUID() : 'new';
+                      const key = `temp_file_${uid}`;
                       const newItem: FileExplorerItem = {
                         key,
                         name: 'Tep_Tin_Moi.txt',
@@ -4765,7 +4782,8 @@ export const FileUploadDialog: React.FC<FileUploadDialogProps> = ({
                     icon: <FolderOutlined style={{ color: '#FF9800', fontSize: 15 }} />,
                     label: 'Thư mục',
                     onClick: () => {
-                      const key = `dir-${Date.now()}`;
+                      const uid = typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function' ? crypto.randomUUID() : 'new';
+                      const key = `temp_dir_${uid}`;
                       const newItem: FileExplorerItem = {
                         key,
                         name: 'Thu_Muc_Moi',

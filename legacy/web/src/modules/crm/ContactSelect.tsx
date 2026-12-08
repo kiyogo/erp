@@ -461,6 +461,7 @@ export const ContactSelect: React.FC<Props> = ({
           footer={null}
           width="min(680px, 95vw)"
         >
+          <div onSubmit={(e) => e.stopPropagation()}>
           <Form form={form} layout="vertical" onFinish={handleCreate}>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
               <Form.Item name="name" label={`Tên ${label.noun}`} rules={[{ required: true, whitespace: true }]}><Input placeholder={`Nhập tên ${label.noun}...`} /></Form.Item>
@@ -540,6 +541,7 @@ export const ContactSelect: React.FC<Props> = ({
               <Button type="primary" htmlType="submit" loading={saving} disabled={saving} style={{ backgroundColor: '#009688', borderColor: '#009688' }}>Lưu</Button>
             </div>
           </Form>
+          </div>
         </Modal>
       )}
     </div>

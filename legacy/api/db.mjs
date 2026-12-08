@@ -1320,6 +1320,20 @@ export async function initDatabaseSchema() {
 
 }
 
+/**
+ * Immutable DB Identity Contract:
+ * - Dedicated SQL tables (`users`, `crm_contacts`, `contracts`, `finance_*`, `tasks`, `tax_hub_*`)
+ *   use `id TEXT PRIMARY KEY` (server-generated UUID) as canonical entity ID.
+ * - `collection_records` uses `id TEXT PRIMARY KEY` (row UUID) + `record_key TEXT NOT NULL` (logical key unique per `(scope, record_key, owner_id)`).
+ *   `payload_json` must never override DB-owned `id` or `record_key` on read or write.
+ */
+export const DB_IDENTITY_CONTRACT = Object.freeze({
+  primaryKeyColumn: 'id',
+  collectionKeyColumn: 'record_key',
+  concurrencyColumn: 'updated_at',
+  collectionUniqueTuple: Object.freeze(['scope', 'record_key', 'owner_id']),
+});
+
 const db = {
   pool,
   query,
@@ -1332,6 +1346,7 @@ const db = {
   restoreFromSnapshot,
   close,
   initDatabaseSchema,
+  DB_IDENTITY_CONTRACT,
 };
 
 export default db;

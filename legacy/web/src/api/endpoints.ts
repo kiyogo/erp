@@ -1358,23 +1358,65 @@ export const employeePayslipsApi = {
   confirm: (key: string) => api.post<{ data: any }>(`/employees/me/payslips/${encodeURIComponent(key)}/confirm`, {}),
 };
 
+export type CollectionRecordMeta = {
+  id: string;
+  key: string;
+  updatedAt: string;
+  createdAt?: string;
+};
+
 export const collectionsApi = {
   get: <T = any>(scope: string, params?: { page?: number; limit?: number; q?: string; sort?: string; order?: 'asc' | 'desc' }) =>
-    api.get<{ data: T[]; pagination: { page: number; limit: number; total: number; totalPages: number } }>(`/collections/${encodeURIComponent(scope)}`, { params }),
-  replace: <T = any>(scope: string, records: T[]) =>
-    api.put<{ data: T[] }>(`/collections/${encodeURIComponent(scope)}`, { records }),
-  save: <T = any>(scope: string, records: T[]) =>
-    api.put<{ data: T[] }>(`/collections/${encodeURIComponent(scope)}`, { records }),
+    api.get<{ data: T[]; versions?: Record<string, string>; maxUpdatedAt?: string; pagination: { page: number; limit: number; total: number; totalPages: number } }>(`/collections/${encodeURIComponent(scope)}`, { params }),
+  replace: <T = any>(scope: string, records: T[], options?: { expectedMaxUpdatedAt?: string }) =>
+    api.put<{ data: T[]; versions?: Record<string, string>; maxUpdatedAt?: string }>(`/collections/${encodeURIComponent(scope)}`, {
+      records,
+      ...(options?.expectedMaxUpdatedAt ? { expectedMaxUpdatedAt: options.expectedMaxUpdatedAt } : {}),
+    }),
+  save: <T = any>(scope: string, records: T[], options?: { expectedMaxUpdatedAt?: string }) =>
+    api.put<{ data: T[]; versions?: Record<string, string>; maxUpdatedAt?: string }>(`/collections/${encodeURIComponent(scope)}`, {
+      records,
+      ...(options?.expectedMaxUpdatedAt ? { expectedMaxUpdatedAt: options.expectedMaxUpdatedAt } : {}),
+    }),
   create: <T = any>(scope: string, record: T, _recordKey?: string) =>
-    api.post<{ record: T }>(`/collections/${encodeURIComponent(scope)}`, { record }),
+    api.post<{ record: T; meta?: CollectionRecordMeta }>(`/collections/${encodeURIComponent(scope)}`, { record }),
   validate: <T = any>(scope: string, record: T, currentKey?: string) =>
     api.post<{ valid: boolean; record: T }>(`/collections/${encodeURIComponent(scope)}/validate`, { record, currentKey }),
-  patch: <T = any>(scope: string, recordKey: string, patch: Partial<T>) =>
-    api.patch<{ record: T }>(`/collections/${encodeURIComponent(scope)}/${encodeURIComponent(recordKey)}`, { patch }),
-  update: <T = any>(scope: string, recordKey: string, patch: Partial<T>) =>
-    api.patch<{ record: T }>(`/collections/${encodeURIComponent(scope)}/${encodeURIComponent(recordKey)}`, { patch }),
+  patch: <T = any>(scope: string, recordKey: string, patch: Partial<T>, options?: { expectedUpdatedAt?: string }) =>
+    api.patch<{ record: T; meta?: CollectionRecordMeta }>(`/collections/${encodeURIComponent(scope)}/${encodeURIComponent(recordKey)}`, {
+      patch,
+      ...(options?.expectedUpdatedAt ? { expectedUpdatedAt: options.expectedUpdatedAt } : {}),
+    }),
+  update: <T = any>(scope: string, recordKey: string, patch: Partial<T>, options?: { expectedUpdatedAt?: string }) =>
+    api.patch<{ record: T; meta?: CollectionRecordMeta }>(`/collections/${encodeURIComponent(scope)}/${encodeURIComponent(recordKey)}`, {
+      patch,
+      ...(options?.expectedUpdatedAt ? { expectedUpdatedAt: options.expectedUpdatedAt } : {}),
+    }),
   remove: (scope: string, recordKey: string) =>
     api.delete<{ deleted: boolean }>(`/collections/${encodeURIComponent(scope)}/${encodeURIComponent(recordKey)}`),
+};
+
+export type MasterDataEntityType = 'employee' | 'org_unit' | 'contact' | 'asset' | 'service';
+export type MasterDataDependencyItem = {
+  module: string;
+  scope: string;
+  label: string;
+  count: number;
+  sampleIds: string[];
+};
+export type MasterDataDependencyResult = {
+  entity: MasterDataEntityType;
+  id: string;
+  code: string;
+  label: string;
+  canDelete: boolean;
+  recommendedAction: 'delete' | 'deactivate';
+  totalReferences: number;
+  dependencies: MasterDataDependencyItem[];
+};
+export const masterDataApi = {
+  checkDependencies: (entity: MasterDataEntityType, id: string) =>
+    api.get<MasterDataDependencyResult>('/master-data/dependencies', { params: { entity, id } }),
 };
 
 export type PasskeyItem = { id: string; name: string; createdAt: string; lastUsedAt: string; transports: string[]; userVerified: boolean; backedUp: boolean };
@@ -1405,6 +1447,7 @@ export const adminRolesApi = {
 };
 
 export type PayrollCalculationRow = {
+  employeeId?: string;
   employeeCode: string; employeeName: string; department: string; period: string;
   gross: number; baseSalary: number; allowance: number; bonus: number; dependents: number; taxableIncome: number;
   insuranceSalary: number;
@@ -1415,17 +1458,43 @@ export type PayrollCalculationRow = {
   overtimePay: number;
   basis: 'fixed' | 'attendance';
   contractBaseSalary: number;
+  timesheetRecordId?: string | null;
+  timesheetUpdatedAt?: string | null;
+  timesheetSnapshotVersionId?: string | null;
   workdays: { standardDays: number; payDays: number; actualDays: number; paidLeaveDays: number; unpaidLeaveDays: number } | null;
   overtime: { weekdayHours: number; weekendHours: number; holidayHours: number; nightHours: number; nightOvertimeHours: number; weekdayPay: number; weekendPay: number; holidayPay: number; nightPay: number; nightOvertimePay: number; pay: number; exempt: number; totalHours: number; hourlyWage: number } | null;
 };
+export type PayrollTimesheetSnapshot = {
+  period: string;
+  basis: 'fixed' | 'attendance';
+  snapshotVersionId: string | null;
+  totalSummaryRows: number;
+  lockedCount: number;
+  unlockedCount: number;
+  missingActiveEmployees: Array<{ employeeId: string; employeeCode: string; employeeName: string }>;
+  unlockedEmployees: Array<{ employeeId: string; employeeCode: string; employeeName: string; status: string }>;
+  periodLocked: boolean;
+  canFinalize: boolean;
+};
 export type PayrollCalculationResult = {
   period: string; region: string; basis: 'fixed' | 'attendance';
+  periodLocked?: boolean;
+  timesheetSnapshot?: PayrollTimesheetSnapshot;
   parameters: { socialHealthCap: number; unemploymentCap: number; regionalMinimumWage: number; personalDeduction: number; dependentDeduction: number; legalBasis: string[] };
   rows: PayrollCalculationRow[];
-  skipped: Array<{ employeeCode: string; employeeName: string; reason: string }>;
+  skipped: Array<{ employeeId?: string; employeeCode: string; employeeName: string; reason: string }>;
 };
 export const payrollCalculationApi = {
-  calculate: (payload: { period: string; region: string; basis?: 'fixed' | 'attendance'; employeeCodes?: string[]; items?: Array<{ employeeCode: string; allowance?: number; bonus?: number; exemptIncome?: number; insuranceSalary?: number }> }) =>
+  calculate: (payload: {
+    period: string;
+    region: string;
+    basis?: 'fixed' | 'attendance';
+    mode?: 'preview' | 'finalize';
+    strictLockedSnapshot?: boolean;
+    employeeIds?: string[];
+    employeeCodes?: string[];
+    items?: Array<{ employeeId?: string; employeeCode?: string; allowance?: number; bonus?: number; exemptIncome?: number; insuranceSalary?: number }>;
+  }) =>
     api.post<PayrollCalculationResult>('/finance/payroll/calculate', payload),
 };
 
