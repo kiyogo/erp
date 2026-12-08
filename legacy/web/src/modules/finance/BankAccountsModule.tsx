@@ -1537,7 +1537,7 @@ export const BankAccountsModule: React.FC = () => {
         <Form form={form} layout="vertical" onFinish={handleSaveBankAccount}>
           <Form.Item label="Loại kết nối">
             <Select
-              disabled={accountModalStep === 2}
+              disabled={!editingAccount && accountModalStep === 2}
               value={accountCategory}
               onChange={(v: any) => {
                 setAccountCategory(v);
@@ -1554,7 +1554,7 @@ export const BankAccountsModule: React.FC = () => {
           {accountCategory === 'bank' && (
             <Form.Item label="Nhà cung cấp">
               <Select
-                disabled={accountModalStep === 2}
+                disabled={!editingAccount && accountModalStep === 2}
                 value={accountProvider}
                 onChange={(v: any) => setAccountProvider(v)}
                 options={[
@@ -1571,7 +1571,7 @@ export const BankAccountsModule: React.FC = () => {
             rules={[{ required: true, message: accountCategory === 'bank' ? 'Chọn ngân hàng' : 'Chọn đơn vị trung gian' }]}
           >
             <Select
-              disabled={accountModalStep === 2}
+              disabled={!editingAccount && accountModalStep === 2}
               showSearch
               placeholder={accountCategory === 'bank' ? 'Chọn ngân hàng' : 'Chọn đơn vị trung gian'}
               onChange={(val: string) => setStep1BankName(String(val || ''))}
@@ -1592,7 +1592,7 @@ export const BankAccountsModule: React.FC = () => {
             />
           </Form.Item>
           <Form.Item name="bankCode" label={accountCategory === 'bank' ? 'Mã ngân hàng' : 'Mã trung gian'}>
-            <Input disabled={accountModalStep === 2} placeholder="Tự động sinh mã" />
+            <Input disabled={!editingAccount && accountModalStep === 2} placeholder="Tự động sinh mã" />
           </Form.Item>
 
           {accountModalStep === 1 ? (
@@ -1625,14 +1625,9 @@ export const BankAccountsModule: React.FC = () => {
             />
           </Form.Item>
           {accountCategory === 'bank' && accountProvider !== 'manual' && (
-            <>
-              <Form.Item name="apiToken" label={accountProvider === 'sepay' ? 'API Key SePay (đọc lịch sử sao kê)' : 'API Key / Secret Key Pay2S (đọc lịch sử sao kê)'}>
-                <Input placeholder={accountProvider === 'sepay' ? 'Nhập API Key / Bearer Token SePay' : 'Nhập Secret Key Pay2S'} />
-              </Form.Item>
-              <Form.Item name="apiWebhookSecret" label="Khóa Webhook (tùy chọn, nhận GD mới tức thì)">
-                <Input placeholder="Nhập khóa xác thực webhook (nếu có)" />
-              </Form.Item>
-            </>
+            <Form.Item name="apiToken" label={accountProvider === 'sepay' ? 'API Key SePay' : 'API Key Pay2S'}>
+              <Input placeholder={accountProvider === 'sepay' ? 'Nhập API Key SePay' : 'Nhập API Key Pay2S'} />
+            </Form.Item>
           )}
           {editingAccount && (
             <Form.Item name="status" label="Trạng thái">
@@ -1648,88 +1643,94 @@ export const BankAccountsModule: React.FC = () => {
           <Form.Item name="accountHolder" label="Tên chủ tài khoản" rules={[{ required: true, whitespace: true, message: 'Nhập tên chủ tài khoản.' }]}>
             <Input />
           </Form.Item>
-          <div style={{ display: 'flex', gap: 6, alignItems: 'flex-end' }}>
-            <div style={{ flex: 1, minWidth: 0 }}>
-              <Form.Item name="legalEntity" label="Pháp nhân sở hữu" rules={[{ required: true, whitespace: true, message: 'Chọn hoặc thêm pháp nhân sở hữu.' }]}>
-                <Select
-                  showSearch
-                  placeholder="Chọn pháp nhân sở hữu"
-                  options={[...new Set([...legalEntityOptions, ...data.map((d) => d.legalEntity).filter(Boolean)])].map((v) => ({ value: v, label: v }))}
-                />
-              </Form.Item>
+          <Form.Item label="Pháp nhân sở hữu">
+            <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <Form.Item name="legalEntity" rules={[{ required: true, whitespace: true, message: 'Chọn hoặc thêm pháp nhân sở hữu.' }]} style={{ margin: 0 }}>
+                  <Select
+                    showSearch
+                    placeholder="Chọn pháp nhân sở hữu"
+                    options={[...new Set([...legalEntityOptions, ...data.map((d) => d.legalEntity).filter(Boolean)])].map((v) => ({ value: v, label: v }))}
+                  />
+                </Form.Item>
+              </div>
+              <Button
+                icon={<PlusOutlined />}
+                title="Thêm pháp nhân mới"
+                style={{ height: 32, width: 32, padding: 0, flexShrink: 0 }}
+                onClick={() => { quickAddForm.resetFields(); setQuickAddTarget('legalEntity'); }}
+              />
             </div>
-            <Button
-              icon={<PlusOutlined />}
-              title="Thêm pháp nhân mới"
-              style={{ height: 32, width: 32, padding: 0, flexShrink: 0 }}
-              onClick={() => { quickAddForm.resetFields(); setQuickAddTarget('legalEntity'); }}
-            />
-          </div>
-          <div style={{ display: 'flex', gap: 6, alignItems: 'flex-end' }}>
-            <div style={{ flex: 1, minWidth: 0 }}>
-              <Form.Item name="owningUnit" label="Đơn vị sở hữu">
-                <Select
-                  showSearch
-                  allowClear
-                  placeholder="Chọn đơn vị / phòng ban sở hữu"
-                  options={owningUnitOptions.map((v) => ({ value: v, label: v }))}
-                />
-              </Form.Item>
+          </Form.Item>
+          <Form.Item label="Đơn vị sở hữu">
+            <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <Form.Item name="owningUnit" style={{ margin: 0 }}>
+                  <Select
+                    showSearch
+                    allowClear
+                    placeholder="Chọn đơn vị sở hữu"
+                    options={owningUnitOptions.map((v) => ({ value: v, label: v }))}
+                  />
+                </Form.Item>
+              </div>
+              <Button
+                icon={<PlusOutlined />}
+                title="Thêm đơn vị sở hữu"
+                style={{ height: 32, width: 32, padding: 0, flexShrink: 0 }}
+                onClick={() => { quickAddForm.resetFields(); setQuickAddTarget('owningUnit'); }}
+              />
             </div>
-            <Button
-              icon={<PlusOutlined />}
-              title="Thêm đơn vị sở hữu"
-              style={{ height: 32, width: 32, padding: 0, flexShrink: 0 }}
-              onClick={() => { quickAddForm.resetFields(); setQuickAddTarget('owningUnit'); }}
-            />
-          </div>
+          </Form.Item>
           <Form.Item name="branch" label="Chi nhánh mở tài khoản">
             <Input />
           </Form.Item>
           <Form.Item name="ledgerAccountCode" label="Mã tài khoản sổ cái">
             <Input placeholder="Ví dụ 1121" />
           </Form.Item>
-          <div style={{ display: 'flex', gap: 6, alignItems: 'flex-end' }}>
-            <div style={{ flex: 1, minWidth: 0 }}>
-              <Form.Item name="managers" label="Người quản lý">
-                <Select
-                  mode="multiple"
-                  showSearch
-                  placeholder="Chọn nhiều nhân sự quản lý"
-                  options={hrEmployees.map((emp) => ({
-                    value: emp.name,
-                    label: emp.employeeCode ? `${emp.name} (${emp.employeeCode})` : emp.name,
-                  }))}
-                  onChange={(selectedList: any) => {
-                    const names: string[] = Array.isArray(selectedList) ? selectedList.map(String) : [];
-                    setManagerAssignments((prev) => {
-                      const byName = new Map(prev.map((item) => [item.employeeName, item]));
-                      const todayStr = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date());
-                      return names.map((n) => byName.get(n) || {
-                        key: crypto.randomUUID(),
-                        employeeName: n,
-                        role: 'Theo dõi & Đối soát',
-                        managedFrom: todayStr,
-                        effectiveTo: '',
-                        scopes: ['Xem sao kê'],
-                        limitAmount: '',
+          <Form.Item label="Người quản lý">
+            <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <Form.Item name="managers" style={{ margin: 0 }}>
+                  <Select
+                    mode="multiple"
+                    showSearch
+                    placeholder="Chọn nhiều nhân sự quản lý"
+                    options={hrEmployees.map((emp) => ({
+                      value: emp.name,
+                      label: emp.employeeCode ? `${emp.name} (${emp.employeeCode})` : emp.name,
+                    }))}
+                    onChange={(selectedList: any) => {
+                      const names: string[] = Array.isArray(selectedList) ? selectedList.map(String) : [];
+                      setManagerAssignments((prev) => {
+                        const byName = new Map(prev.map((item) => [item.employeeName, item]));
+                        const todayStr = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date());
+                        return names.map((n) => byName.get(n) || {
+                          key: crypto.randomUUID(),
+                          employeeName: n,
+                          role: 'Theo dõi & Đối soát',
+                          managedFrom: todayStr,
+                          effectiveTo: '',
+                          scopes: ['Xem sao kê'],
+                          limitAmount: '',
+                        });
                       });
-                    });
-                  }}
-                />
-              </Form.Item>
+                    }}
+                  />
+                </Form.Item>
+              </div>
+              <Button
+                icon={<PlusOutlined />}
+                title="Thêm nhân sự mới"
+                style={{ height: 32, width: 32, padding: 0, flexShrink: 0 }}
+                onClick={() => {
+                  quickAddForm.resetFields();
+                  quickAddForm.setFieldsValue({ employeeCode: formatStandardCode('NV'), role: 'USER' });
+                  setQuickAddTarget('manager');
+                }}
+              />
             </div>
-            <Button
-              icon={<PlusOutlined />}
-              title="Thêm nhân sự mới"
-              style={{ height: 32, width: 32, padding: 0, flexShrink: 0 }}
-              onClick={() => {
-                quickAddForm.resetFields();
-                quickAddForm.setFieldsValue({ employeeCode: formatStandardCode('NV'), role: 'USER' });
-                setQuickAddTarget('manager');
-              }}
-            />
-          </div>
+          </Form.Item>
           <Form.Item name="openedAt" label="Ngày mở tài khoản">
             <Input type="date" />
           </Form.Item>
