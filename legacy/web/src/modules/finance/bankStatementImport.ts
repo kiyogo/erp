@@ -18,17 +18,36 @@ export type ImportedBankStatementLine = {
 };
 
 const HEADER_ALIASES = {
-  transactionDate: ['date', 'transactiondate', 'bookingdate', 'postingdate', 'ngay', 'ngaygiaodich', 'ngayhachtoan'],
+  transactionDate: [
+    'date', 'transactiondate', 'bookingdate', 'postingdate', 'createdat', 'createddate', 'time', 'datetime', 'transdate', 'txdate',
+    'ngay', 'ngaygiaodich', 'ngayhachtoan', 'ngaytao', 'ngaythuchien', 'ngaylap', 'thoigian', 'thoigiangiaodich', 'ngaygio',
+  ],
   valueDate: ['valuedate', 'settlementdate', 'ngaygiatri'],
-  description: ['description', 'transactiondescription', 'details', 'narrative', 'memo', 'remark', 'remarks', 'noidung', 'diengiai', 'noidunggiaodich', 'chitiet'],
-  debit: ['debit', 'debitamount', 'withdrawal', 'withdrawals', 'moneyout', 'sotienchi', 'tienchi', 'no'],
-  credit: ['credit', 'creditamount', 'deposit', 'deposits', 'moneyin', 'sotienthu', 'tienthu', 'co'],
-  amount: ['amount', 'transactionamount', 'value', 'sotien', 'giatri', 'sotiengiaodich'],
+  description: [
+    'description', 'transactiondescription', 'details', 'narrative', 'memo', 'remark', 'remarks', 'content', 'note', 'notes',
+    'noidung', 'diengiai', 'noidunggiaodich', 'noidungck', 'noidungchuyenkhoan', 'chitiet', 'mota', 'ghichu',
+  ],
+  debit: ['debit', 'debitamount', 'withdrawal', 'withdrawals', 'moneyout', 'sotienchi', 'tienchi', 'no', 'phatsinhno', 'ghino', 'rutra', 'chira'],
+  credit: ['credit', 'creditamount', 'deposit', 'deposits', 'moneyin', 'sotienthu', 'tienthu', 'co', 'phatsinhco', 'ghico', 'nopvao', 'thuvao'],
+  amount: ['amount', 'transactionamount', 'value', 'sotien', 'giatri', 'sotiengiaodich', 'sotiennhan', 'thucnhan', 'tongtien', 'thanhtien'],
   balance: ['balance', 'runningbalance', 'closingbalance', 'sodu', 'sodudu', 'sosau', 'saugiaodich'],
-  counterparty: ['counterparty', 'beneficiary', 'payer', 'payee', 'tennguoinop', 'tennguoinhan', 'doitac'],
+  counterparty: [
+    'counterparty', 'beneficiary', 'payer', 'payee', 'tennguoinop', 'tennguoinhan', 'doitac',
+    'donvithuhuong', 'donvichuyen', 'taikhoandoiung', 'tendoitac', 'khachhang', 'mang', 'nhamang', 'telco',
+  ],
   counterpartyAccount: ['counterpartyaccount', 'accountnumber', 'sotaikhoandoitac', 'stkdoitac'],
-  reference: ['reference', 'referencenumber', 'ref', 'transactionreference', 'machungtu', 'magiayto', 'mathamchieu'],
-  transactionId: ['transactionid', 'transactionno', 'transactionnumber', 'machuyenkhoan', 'magiaodich', 'sogiaodich'],
+  reference: [
+    'reference', 'referencenumber', 'ref', 'transactionreference', 'machungtu', 'magiayto', 'mathamchieu',
+    'requestid', 'sobuttoan', 'sothamchieu', 'soct', 'orderid',
+  ],
+  transactionId: ['transactionid', 'transactionno', 'transactionnumber', 'machuyenkhoan', 'magiaodich', 'sogiaodich', 'requestid', 'sobuttoan', 'transid', 'txid'],
+  serial: ['serial', 'soserial', 'seri'],
+  network: ['mang', 'nhamang', 'telco'],
+  declaredAmount: ['tonggui', 'menhgia', 'menhgiagui'],
+  actualAmount: ['tongthuc', 'menhgiathuc'],
+  fee: ['phi', 'chietkhau'],
+  penalty: ['phat'],
+  status: ['trangthai', 'status'],
 } as const;
 
 const normalizeHeader = (value: unknown) => String(value ?? '')
@@ -70,7 +89,7 @@ function isoDate(value: unknown): string {
     let match = /^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})/.exec(text);
     if (match) [, year, month, day] = match.map(Number) as [number, number, number, number];
     else {
-      match = /^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})$/.exec(text);
+      match = /^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})(?:[\sT].*)?$/.exec(text);
       if (!match) return '';
       [, day, month, year] = match.map(Number) as [number, number, number, number];
     }
@@ -110,11 +129,31 @@ export function parseBankStatementRows(rows: unknown[][]): ImportedBankStatement
     const credit = columns.credit === undefined ? 0 : parseAmount(row[columns.credit]);
     if (debit < 0 || credit < 0 || (debit > 0 && credit > 0)) throw new Error(`Dòng ${index + 1}: số tiền thu/chi không hợp lệ hoặc cùng có giá trị.`);
     const rawAmount = useSplitAmounts ? (credit > 0 ? credit : debit) : parseAmount(row[amountColumn!]);
-    if (!transactionDate || rawAmount === 0) throw new Error(`Dòng ${index + 1}: ngày giao dịch hoặc số tiền không hợp lệ.`);
+    if (!transactionDate) throw new Error(`Dòng ${index + 1}: ngày giao dịch hoặc số tiền không hợp lệ.`);
+    if (rawAmount === 0) continue;
     if (!useSplitAmounts && amountColumn === undefined) throw new Error('Thiếu cột số tiền.');
-    const description = columns.description === undefined ? '' : String(row[columns.description] ?? '').trim();
+    let description = columns.description === undefined ? '' : String(row[columns.description] ?? '').trim();
     const reference = columns.reference === undefined ? '' : String(row[columns.reference] ?? '').trim();
     const transactionId = columns.transactionId === undefined ? '' : String(row[columns.transactionId] ?? '').trim();
+    if (!description && (columns.network !== undefined || columns.serial !== undefined || columns.declaredAmount !== undefined)) {
+      const parts: string[] = [];
+      const network = columns.network !== undefined ? String(row[columns.network] ?? '').trim() : '';
+      const serial = columns.serial !== undefined ? String(row[columns.serial] ?? '').trim() : '';
+      const actualVal = columns.actualAmount !== undefined ? parseAmount(row[columns.actualAmount]) : 0;
+      const declaredVal = columns.declaredAmount !== undefined ? parseAmount(row[columns.declaredAmount]) : 0;
+      const feeVal = columns.fee !== undefined ? String(row[columns.fee] ?? '').trim() : '';
+      const penaltyVal = columns.penalty !== undefined ? parseAmount(row[columns.penalty]) : 0;
+      const statusVal = columns.status !== undefined ? String(row[columns.status] ?? '').trim() : '';
+      parts.push(network ? `Nạp thẻ ${network}` : 'Giao dịch trung gian');
+      if (actualVal > 0 || declaredVal > 0) {
+        parts.push(`Mệnh giá ${(actualVal || declaredVal).toLocaleString('vi-VN')} đ`);
+      }
+      if (feeVal) parts.push(`Phí ${feeVal}%`);
+      if (penaltyVal > 0 || statusVal === '2') parts.push(`Sai mệnh giá (phạt ${penaltyVal || 50}%)`);
+      if (serial) parts.push(`Serial ${serial}`);
+      if (reference) parts.push(`Mã ${reference}`);
+      description = parts.join(' - ');
+    }
     const direction = useSplitAmounts ? (credit > 0 ? 'Thu' : 'Chi') : (rawAmount < 0 ? 'Chi' : 'Thu');
     lines.push({
       key: `line-${index + 1}`, rowNumber: index + 1, transactionDate, valueDate,
@@ -124,7 +163,7 @@ export function parseBankStatementRows(rows: unknown[][]): ImportedBankStatement
       counterpartyAccount: columns.counterpartyAccount === undefined ? '' : String(row[columns.counterpartyAccount] ?? '').trim(),
       reference, transactionId, currency: 'VND', duplicate: false,
     });
-    if (lines.length > 1000) throw new Error('Tệp vượt quá giới hạn 1.000 giao dịch cho mỗi lần nhập.');
+    if (lines.length > 5000) throw new Error('Tệp vượt quá giới hạn 5.000 giao dịch cho mỗi lần nhập.');
   }
   if (!lines.length) throw new Error('Không tìm thấy dòng giao dịch hợp lệ trong tệp.');
   return lines;

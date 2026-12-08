@@ -53,3 +53,21 @@ test('parses amount when amount column is index 0', () => {
   assert.equal(lines[0].direction, 'Thu');
   assert.equal(lines[0].transactionDate, '2026-12-08');
 });
+
+test('parses TheSieuRe card export with Ngay tao, skips zero-amount failed rows, and builds description', () => {
+  const lines = parseBankStatementRows([
+    ['Serial', 'Mã nạp', 'Mạng', 'Tổng gửi', 'Tổng thực', 'Phí', 'Phạt', 'Số tiền', 'Trạng thái', 'Ngày tạo', 'Request ID'],
+    ['10010448911973', '514425470063152', 'VIETTEL', '20000', '20000', '20,5', '0', '15900', '1', '2026-12-08 19:49:59', 'KMCNAPLO3AUZ'],
+    ['10011439331152', '915236341188621', 'VIETTEL', '50000', '20000', '23,5', '50', '7650', '2', '2026-12-08 11:40:28', 'KMCNAPCUT6XF'],
+    ['103182000192134', '277542829934', 'MOBIFONE', '20000', '0', '17', '', '0', '3', '2026-12-04 15:13:13', 'KMCNAPXVFWJK'],
+  ]);
+  assert.equal(lines.length, 2);
+  assert.equal(lines[0].transactionDate, '2026-12-08');
+  assert.equal(lines[0].amount, 15900);
+  assert.equal(lines[0].direction, 'Thu');
+  assert.equal(lines[0].reference, 'KMCNAPLO3AUZ');
+  assert.equal(lines[0].counterparty, 'VIETTEL');
+  assert.match(lines[0].description, /VIETTEL/);
+  assert.equal(lines[1].amount, 7650);
+  assert.match(lines[1].description, /Sai mệnh giá/);
+});
