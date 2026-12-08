@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { useLocation } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import {
   PlusOutlined,
   SearchOutlined,
@@ -9,7 +9,7 @@ import {
   DollarOutlined,
 } from '@ant-design/icons';
 import { KTable } from '../../components/KTable';
-import { Modal, Form, Input, Select, Button, message, Tag, Progress } from '../../custom-ui';
+import { Modal, Form, Input, Select, Button, message, Tag, Progress, Segmented, Checkbox, Switch, Alert } from '../../custom-ui';
 import { ContactSelect } from '../crm/ContactSelect';
 import { EmployeeSelect } from '../hr/EmployeeSelect';
 import { TradeAdjustmentsModule } from './TradeAdjustmentsModule';
@@ -19,11 +19,30 @@ import { linesDraftProblem, linesNet, linesPayload, type DocumentLineDraft } fro
 import { isAdjustment, netTradeTotals } from './tradeAdjustments';
 import { LedgerPostingModal, ledgerPostingColumn, useLedgerPostings } from './LedgerPostingModal';
 import { DocumentPaymentModal, documentPaymentColumn } from './DocumentPaymentModal';
-import type { FinanceDocument as PayableDocument } from '../../api/endpoints';
+import type { FinanceDocument as PayableDocument, FinancePaymentAccount } from '../../api/endpoints';
 import type { LedgerSourceKind } from '../../api/endpoints';
 import { termsFromValues, vatOf } from './tradeTerms';
 import { vatRateOptions } from './vatRateRules';
-import { crmContactsApi, crmPromotionsApi, financeDocumentsApi, type CrmContact, type CrmPromotion, type FinanceDocument, type SalePromotionPreview } from '../../api/endpoints';
+import {
+  collectionsApi,
+  crmContactsApi,
+  crmPromotionsApi,
+  financeDocumentsApi,
+  financeLedgerPostingApi,
+  financePaymentAccountsApi,
+  inventoryApi,
+  type CrmContact,
+  type CrmPromotion,
+  type FinanceDocument,
+  type SalePromotionPreview,
+} from '../../api/endpoints';
+import { AccountingProcessFlow } from './AccountingProcessFlow';
+import {
+  suggestSaleVoucherAccounts,
+  type SaleBusinessMode,
+  type VoucherPaymentChannel,
+  type VoucherPaymentMode,
+} from './accountingVoucherRules.mts';
 
 const formatMoney = (value: number) => `${value.toLocaleString('vi-VN')} ₫`;
 const currentBusinessDate = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
@@ -37,13 +56,23 @@ const salesStatusOptions = [
 
 const SalesDocumentsModule: React.FC = () => {
   const location = useLocation();
+  const navigate = useNavigate();
   const currentPath = location.pathname.replace(/^\/admin/, '');
+  const [viewMode, setViewMode] = useState<'list' | 'process'>('list');
 
   const [data, setData] = useState<FinanceDocument[]>([]);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [customers, setCustomers] = useState<CrmContact[]>([]);
   const [promotions, setPromotions] = useState<CrmPromotion[]>([]);
+  const [paymentAccounts, setPaymentAccounts] = useState<FinancePaymentAccount[]>([]);
+  const [saleMode, setSaleMode] = useState<SaleBusinessMode>('domestic_goods');
+  const [paymentMode, setPaymentMode] = useState<VoucherPaymentMode>('credit');
+  const [paymentAccountId, setPaymentAccountId] = useState('');
+  const [includeStockOut, setIncludeStockOut] = useState(false);
+  const [includeEInvoiceDraft, setIncludeEInvoiceDraft] = useState(false);
+  const [autoPostLedger, setAutoPostLedger] = useState(false);
+  const [showAccounts, setShowAccounts] = useState(true);
   const [selectedCustomerId, setSelectedCustomerId] = useState('');
   const [selectedPromotions, setSelectedPromotions] = useState<string[]>([]);
   const [promotionPreview, setPromotionPreview] = useState<(SalePromotionPreview & { context: string }) | null>(null);
@@ -103,6 +132,11 @@ const SalesDocumentsModule: React.FC = () => {
     void loadData();
     void loadCustomers();
     void loadPromotions();
+    void financePaymentAccountsApi.getAccounts()
+      .then((res) => setPaymentAccounts(res.data?.accounts || []))
+      .catch(() => {
+        setPaymentAccounts([]);
+      });
   }, []);
 
   const filteredData = useMemo(() => {
@@ -129,6 +163,20 @@ const SalesDocumentsModule: React.FC = () => {
   }, [data]);
 
   const vatAmount = vatOf(subTotal, vatRate);
+  const selectedPaymentAccount = paymentAccounts.find((a) => a.key === paymentAccountId);
+  const paymentChannel: VoucherPaymentChannel = selectedPaymentAccount?.source === 'petty' ? 'cash' : 'bank';
+  const suggestedJournal = useMemo(
+    () =>
+      suggestSaleVoucherAccounts({
+        mode: saleMode,
+        paymentMode,
+        paymentChannel,
+        netAmount: subTotal,
+        vatAmount,
+        includeStockOut,
+      }),
+    [saleMode, paymentMode, paymentChannel, subTotal, vatAmount, includeStockOut],
+  );
 
   const promotionContext = (values: any) => {
     const rate = Number(values.vatRate) || 0;
@@ -177,16 +225,21 @@ const SalesDocumentsModule: React.FC = () => {
       message.error(linesProblem);
       return;
     }
+    if (paymentMode === 'immediate' && !paymentAccountId) {
+      message.error('Chọn tài khoản tiền mặt hoặc ngân hàng để thu tiền ngay.');
+      return;
+    }
     setSaving(true);
     try {
-      await financeDocumentsApi.create({
+      const docDate = values.documentDate || currentBusinessDate();
+      const createdRes = await financeDocumentsApi.create({
         documentType: 'sale',
         subtype: values.subtype || 'Đơn bán hàng',
         partnerName: values.partnerName,
         description: values.description || '',
         amount,
         paidAmount: 0,
-        documentDate: values.documentDate || currentBusinessDate(),
+        documentDate: docDate,
         dueDate: values.dueDate || '',
         status: values.status || 'Đang triển khai',
         taxCode: values.taxCode || '',
@@ -198,12 +251,93 @@ const SalesDocumentsModule: React.FC = () => {
         ...(values.salespersonId ? { salespersonId: values.salespersonId } : {}),
         ...(context.promotionKeys.length && promotionPreview ? { promotionKeys: context.promotionKeys, promotionFingerprint: promotionPreview.fingerprint, requestId } : {}),
       });
-      message.success('Đã lưu chứng từ bán hàng. Thu tiền bằng nút Thu tiền ở cột Thanh toán.');
+      const createdDoc = createdRes.data?.document;
+      const completedSteps: string[] = [`Chứng từ ${createdDoc?.code || 'bán hàng'}`];
+      const followUpErrors: string[] = [];
+
+      if (createdDoc && paymentMode === 'immediate' && paymentAccountId && createdDoc.subtype !== 'Báo giá' && createdDoc.status !== 'Đã hủy') {
+        try {
+          const payRes = await financeDocumentsApi.pay(createdDoc.key, {
+            amount: createdDoc.amount,
+            date: docDate,
+            sourceAccountId: paymentAccountId,
+            reference: createdDoc.code,
+            note: `Thu tiền ngay theo ${createdDoc.code}`,
+          });
+          completedSteps.push(`Phiếu thu ${payRes.data?.transaction?.code || ''}`.trim());
+        } catch (err: any) {
+          followUpErrors.push(`Thu tiền ngay: ${err?.response?.data?.message || 'chưa thực hiện được'}`);
+        }
+      }
+
+      if (createdDoc && includeStockOut && lines.some((l) => l.itemKey)) {
+        const stockLines = lines.filter((l) => l.itemKey);
+        for (const line of stockLines) {
+          try {
+            await inventoryApi.createTransaction({
+              type: 'Xuất kho',
+              itemKey: line.itemKey,
+              quantity: Number(line.quantity) || 1,
+              unitPrice: Number(line.unitPrice) || 0,
+              date: docDate,
+              partner: values.partnerName,
+              reference: createdDoc.code,
+              notes: `Xuất kho kiêm theo ${createdDoc.code}`,
+            });
+            completedSteps.push(`Xuất kho ${line.name}`);
+          } catch (err: any) {
+            followUpErrors.push(`Xuất kho ${line.name}: ${err?.response?.data?.message || 'chưa tạo được phiếu'}`);
+          }
+        }
+      }
+
+      if (createdDoc && includeEInvoiceDraft && createdDoc.subtype !== 'Báo giá') {
+        try {
+          await collectionsApi.create('finance_einvoices', {
+            invoiceNumber: `NHAP-${createdDoc.code}`,
+            buyerName: values.partnerName,
+            buyerType: values.taxCode ? 'Tổ chức' : 'Cá nhân',
+            buyerTaxCode: values.taxCode || '',
+            issueDate: docDate,
+            totalAmount: createdDoc.amount,
+            vatRate: context.vatRate,
+            paymentMethod: paymentMode === 'immediate' ? (paymentChannel === 'cash' ? 'Tiền mặt' : 'Chuyển khoản') : 'Chuyển khoản',
+            note: `Lập kèm từ ${createdDoc.code}`,
+            items: lines.length
+              ? lines.map((l) => ({ name: l.name, unit: l.unit || 'Lần', quantity: Number(l.quantity) || 1, unitPrice: Number(l.unitPrice) || 0 }))
+              : [{ name: values.description || createdDoc.subtype, unit: 'Lần', quantity: 1, unitPrice: Math.round(Number(values.subTotal) || 0) }],
+          });
+          completedSteps.push('Hóa đơn điện tử nháp');
+        } catch (err: any) {
+          followUpErrors.push(`Hóa đơn nháp: ${err?.response?.data?.message || 'chưa tạo được'}`);
+        }
+      }
+
+      if (createdDoc && autoPostLedger && createdDoc.subtype !== 'Báo giá' && createdDoc.status !== 'Đã hủy') {
+        try {
+          await financeLedgerPostingApi.post('documents', createdDoc.key);
+          completedSteps.push('Đã ghi Sổ cái');
+          await reloadLedgerPostings();
+        } catch (err: any) {
+          followUpErrors.push(`Ghi sổ cái: ${err?.response?.data?.message || 'chưa ghi được'}`);
+        }
+      }
+
+      if (followUpErrors.length > 0) {
+        message.warning(`Đã lưu ${completedSteps.join(', ')}. Còn bước cần xử lý lại: ${followUpErrors.join('; ')}.`);
+      } else {
+        message.success(`Đã hoàn tất đồng bộ: ${completedSteps.join(' · ')}.`);
+      }
       setModalOpen(false);
       setSelectedCustomerId('');
       setSelectedPromotions([]);
       setPromotionPreview(null);
       setLines([]);
+      setPaymentMode('credit');
+      setPaymentAccountId('');
+      setIncludeStockOut(false);
+      setIncludeEInvoiceDraft(false);
+      setAutoPostLedger(false);
       form.resetFields();
       await loadData();
     } catch (error: any) {
@@ -310,8 +444,60 @@ const SalesDocumentsModule: React.FC = () => {
     </div>
   );
 
+  const openCreateModal = (defaultSubtype?: string) => {
+    form.resetFields();
+    setSelectedCustomerId('');
+    setSelectedPromotions([]);
+    setPromotionPreview(null);
+    setRequestId(crypto.randomUUID());
+    setSubTotal(0);
+    setLines([]);
+    setVatRate(8);
+    setSaleMode('domestic_goods');
+    setPaymentMode('credit');
+    setPaymentAccountId('');
+    setIncludeStockOut(false);
+    setIncludeEInvoiceDraft(false);
+    setAutoPostLedger(false);
+    setDocumentDate(currentBusinessDate());
+    form.setFieldsValue({
+      subtype: defaultSubtype || (isQuotes ? 'Báo giá' : 'Đơn bán hàng'),
+      documentDate: currentBusinessDate(),
+      vatRate: 8,
+      promotionKeys: [],
+    });
+    setModalOpen(true);
+  };
+
   return (
     <div style={{ padding: '16px 10px', width: '100%', boxSizing: 'border-box' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 14 }}>
+        <Segmented
+          value={viewMode === 'process' ? 'process' : isQuotes ? 'quotes' : isContracts ? 'contracts' : isCharts ? 'charts' : 'orders'}
+          onChange={(val) => {
+            const v = String(val);
+            if (v === 'process') { setViewMode('process'); return; }
+            setViewMode('list');
+            if (v === 'quotes') navigate('/admin/finance/sales/quotes');
+            else if (v === 'contracts') navigate('/admin/finance/sales/contracts');
+            else if (v === 'charts') navigate('/admin/finance/sales/charts');
+            else navigate('/admin/finance/sales/orders');
+          }}
+          options={[
+            { value: 'process', label: 'Quy trình bán hàng' },
+            { value: 'quotes', label: 'Báo giá' },
+            { value: 'orders', label: 'Chứng từ bán hàng' },
+            { value: 'contracts', label: 'Hợp đồng bán' },
+            { value: 'charts', label: 'Biểu đồ' },
+          ]}
+        />
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <Button onClick={() => navigate('/admin/finance/e-invoice')}>Hóa đơn điện tử</Button>
+          <Button onClick={() => navigate('/admin/finance/sales/returns')}>Trả lại hàng bán</Button>
+          <Button onClick={() => navigate('/admin/finance/sales/discounts')}>Giảm giá hàng bán</Button>
+        </div>
+      </div>
+
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 14, marginBottom: 16 }}>
         <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 16 }}>
           <div style={{ fontSize: 12.5, color: '#64748B' }}>Tổng doanh số đã ghi nhận</div>
@@ -322,12 +508,72 @@ const SalesDocumentsModule: React.FC = () => {
           <div style={{ fontSize: 22, color: '#16A34A', marginTop: 4 }}>{formatMoney(totalCollected)}</div>
         </div>
         <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 16 }}>
-          <div style={{ fontSize: 12.5, color: '#64748B' }}>Còn phải thu</div>
+          <div style={{ fontSize: 12.5, color: '#64748B' }}>Còn phải thu (TK 131)</div>
           <div style={{ fontSize: 22, color: '#DC2626', marginTop: 4 }}>{formatMoney(totalReceivable)}</div>
         </div>
       </div>
 
-      {isCharts ? renderDynamicChart() : (
+      {viewMode === 'process' ? (
+        <AccountingProcessFlow
+          title="Quy trình bán hàng, xuất kho, lập hóa đơn và thu tiền"
+          subtitle="Một chứng từ bán hàng hỗ trợ đồng thời thu tiền ngay, kiêm phiếu xuất kho, lập kèm hóa đơn nháp và ghi sổ cái cân bằng."
+          steps={[
+            {
+              key: 'quote',
+              stepNo: 1,
+              title: 'Báo giá khách hàng',
+              description: 'Gửi báo giá dịch vụ, hàng hóa và chiết khấu theo bảng giá.',
+              count: data.filter((d) => d.subtype === 'Báo giá' && d.status !== 'Đã hủy').length,
+              actionLabel: 'Lập báo giá',
+              onClick: () => openCreateModal('Báo giá'),
+            },
+            {
+              key: 'sale',
+              stepNo: 2,
+              title: 'Chứng từ bán hàng hợp nhất',
+              description: 'Chọn thu tiền ngay hay ghi nợ TK 131, kiêm xuất kho và lập kèm hóa đơn nháp.',
+              count: data.filter((d) => d.subtype !== 'Báo giá' && !isAdjustment(d) && d.status !== 'Đã hủy').length,
+              actionLabel: 'Lập chứng từ bán',
+              onClick: () => openCreateModal('Đơn bán hàng'),
+            },
+            {
+              key: 'einvoice',
+              stepNo: 3,
+              title: 'Phát hành Hóa đơn điện tử',
+              description: 'Rà soát hóa đơn nháp và phát hành qua nhà cung cấp để nhận mã CQT.',
+              actionLabel: 'Mở Hóa đơn điện tử',
+              onClick: () => navigate('/admin/finance/e-invoice'),
+            },
+            {
+              key: 'collect',
+              stepNo: 4,
+              title: 'Thu tiền và đối chiếu công nợ',
+              description: 'Ghi nhận phiếu thu tiền mặt hoặc báo có ngân hàng tất toán TK 131.',
+              actionLabel: 'Mở Thu, chi tiền',
+              onClick: () => navigate('/admin/finance/cash/transactions'),
+            },
+            {
+              key: 'gl',
+              stepNo: 5,
+              title: 'Ghi sổ cái và khai thuế',
+              description: 'Đối chiếu doanh thu TK 511, thuế GTGT đầu ra TK 33311 và tờ khai 01/GTGT.',
+              actionLabel: 'Mở Sổ cái',
+              onClick: () => navigate('/admin/finance/general/ledger'),
+            },
+          ]}
+          masterLinks={[
+            { label: 'Khách hàng (CRM)', path: '/admin/crm/customers' },
+            { label: 'Danh mục hàng hóa', path: '/admin/finance/inventory/catalog' },
+            { label: 'Dịch vụ doanh nghiệp', path: '/admin/services' },
+            { label: 'Chương trình khuyến mại', path: '/admin/crm/promotions' },
+          ]}
+          reportLinks={[
+            { label: 'Đối chiếu sổ cái', path: '/admin/finance/general/ledger?tab=reconcile' },
+            { label: 'Khai thuế GTGT', path: '/admin/finance/tax/declaration' },
+            { label: 'Tổng quan dòng tiền', path: '/admin/finance/cash/flow' },
+          ]}
+        />
+      ) : isCharts ? renderDynamicChart() : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
             <Input
@@ -343,19 +589,7 @@ const SalesDocumentsModule: React.FC = () => {
               <Button
                 type="primary"
                 icon={<PlusOutlined />}
-                onClick={() => {
-                  form.resetFields();
-                  setSelectedCustomerId('');
-                  setSelectedPromotions([]);
-                  setPromotionPreview(null);
-                  setRequestId(crypto.randomUUID());
-                  setSubTotal(0);
-                  setLines([]);
-                  setVatRate(10);
-                  setDocumentDate(currentBusinessDate());
-                  form.setFieldsValue({ subtype: isQuotes ? 'Báo giá' : 'Đơn bán hàng', documentDate: currentBusinessDate(), vatRate: 10, promotionKeys: [] });
-                  setModalOpen(true);
-                }}
+                onClick={() => openCreateModal()}
                 style={{ backgroundColor: '#009688', borderColor: '#009688' }}
               >
                 Thêm chứng từ bán
@@ -372,9 +606,61 @@ const SalesDocumentsModule: React.FC = () => {
       <DocumentLinesModal document={linesTarget} onClose={() => setLinesTarget(null)} />
       <DocumentPaymentModal target={payTarget} onClose={() => setPayTarget(null)} onPaid={() => void loadData()} />
       <LedgerPostingModal target={ledgerTarget} onClose={() => setLedgerTarget(null)} onPosted={() => void reloadLedgerPostings()} />
-      <Modal title="Thêm chứng từ bán hàng" open={modalOpen} onCancel={() => { setModalOpen(false); setSelectedCustomerId(''); }} footer={null} width={960}>
-        <Form form={form} layout="vertical" onFinish={handleCreate} style={{ marginTop: 14, maxHeight: '72vh', overflowY: 'auto', paddingRight: 8 }}>
-          <Form.Item name="subtype" label="Phân loại" rules={[{ required: true }]}>
+      <Modal title="Chứng từ bán hàng hợp nhất" open={modalOpen} onCancel={() => { setModalOpen(false); setSelectedCustomerId(''); }} footer={null} width={1000}>
+        <Form form={form} layout="vertical" onFinish={handleCreate} style={{ marginTop: 14, maxHeight: '76vh', overflowY: 'auto', paddingRight: 8 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 12, marginBottom: 14, padding: 12, border: '1px solid #E2E8F0', borderRadius: 8 }}>
+            <div>
+              <div style={{ fontSize: 12.5, color: '#64748B', marginBottom: 6 }}>Nghiệp vụ bán hàng</div>
+              <Select
+                value={saleMode}
+                style={{ width: '100%' }}
+                onChange={(val) => setSaleMode(val as SaleBusinessMode)}
+                options={[
+                  { value: 'domestic_goods', label: '1. Bán hàng hóa trong nước' },
+                  { value: 'service', label: '2. Bán dịch vụ trong nước' },
+                  { value: 'export', label: '3. Bán hàng hóa, dịch vụ xuất khẩu' },
+                ]}
+              />
+            </div>
+            <div>
+              <div style={{ fontSize: 12.5, color: '#64748B', marginBottom: 6 }}>Trạng thái thu tiền</div>
+              <Segmented
+                value={paymentMode}
+                onChange={(val) => setPaymentMode(val as VoucherPaymentMode)}
+                options={[
+                  { value: 'credit', label: 'Chưa thu tiền (TK 131)' },
+                  { value: 'immediate', label: 'Thu tiền ngay' },
+                ]}
+              />
+            </div>
+            {paymentMode === 'immediate' && (
+              <div>
+                <div style={{ fontSize: 12.5, color: '#64748B', marginBottom: 6 }}>Tài khoản nhận tiền ngay</div>
+                <Select
+                  value={paymentAccountId || undefined}
+                  style={{ width: '100%' }}
+                  placeholder="Chọn quỹ tiền mặt hoặc ngân hàng"
+                  onChange={(val) => setPaymentAccountId(String(val || ''))}
+                  options={paymentAccounts.map((acc) => ({
+                    value: acc.key,
+                    label: `${acc.source === 'petty' ? 'Tiền mặt' : 'Ngân hàng'} · ${acc.name}`,
+                  }))}
+                />
+              </div>
+            )}
+          </div>
+
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 18, alignItems: 'center', marginBottom: 14, padding: '8px 12px', border: '1px solid #E2E8F0', borderRadius: 8 }}>
+            <Checkbox checked={includeStockOut} onChange={(e) => setIncludeStockOut(Boolean(e.target.checked))}>Kiêm phiếu xuất kho (theo dòng mặt hàng kho)</Checkbox>
+            <Checkbox checked={includeEInvoiceDraft} onChange={(e) => setIncludeEInvoiceDraft(Boolean(e.target.checked))}>Lập kèm hóa đơn điện tử nháp</Checkbox>
+            <Checkbox checked={autoPostLedger} onChange={(e) => setAutoPostLedger(Boolean(e.target.checked))}>Tự động ghi Sổ cái sau khi lưu</Checkbox>
+            <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 8 }}>
+              <span style={{ fontSize: 12.5, color: '#64748B' }}>Hiển thị định khoản</span>
+              <Switch checked={showAccounts} onChange={(checked) => setShowAccounts(Boolean(checked))} />
+            </div>
+          </div>
+
+          <Form.Item name="subtype" label="Phân loại chứng từ" rules={[{ required: true }]}>
             <Select options={[{ label: 'Báo giá', value: 'Báo giá' }, { label: 'Đơn bán hàng', value: 'Đơn bán hàng' }, { label: 'Hợp đồng bán', value: 'Hợp đồng bán' }]} onChange={() => setPromotionPreview(null)} />
           </Form.Item>
           <Form.Item name="customerId" label="Khách hàng trong danh bạ">
@@ -424,6 +710,39 @@ const SalesDocumentsModule: React.FC = () => {
           <div style={{ marginBottom: 14, color: '#64748B' }}>
             Thuế GTGT {formatMoney(vatAmount)}, tổng thanh toán <span style={{ color: '#0F172A' }}>{formatMoney(subTotal + vatAmount)}</span>. Khuyến mại chỉ áp dụng cho chứng từ thuế suất 0%.
           </div>
+          {showAccounts && suggestedJournal.lines.length > 0 && (
+            <div style={{ marginBottom: 14, padding: 12, border: '1px solid #E2E8F0', borderRadius: 8 }}>
+              <div style={{ fontSize: 12.5, color: '#0F172A', marginBottom: 8 }}>Xem trước định khoản kế toán (TT133 / TT99)</div>
+              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12.5 }}>
+                <thead>
+                  <tr style={{ color: '#64748B', textAlign: 'left', borderBottom: '1px solid #E2E8F0' }}>
+                    <th style={{ padding: '4px 0', fontWeight: 400 }}>Tài khoản</th>
+                    <th style={{ padding: '4px 0', fontWeight: 400 }}>Diễn giải</th>
+                    <th style={{ padding: '4px 0', fontWeight: 400, textAlign: 'right' }}>Nợ</th>
+                    <th style={{ padding: '4px 0', fontWeight: 400, textAlign: 'right' }}>Có</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {suggestedJournal.lines.map((line, idx) => (
+                    <tr key={`${line.account}-${idx}`} style={{ borderBottom: '1px solid #F1F5F9' }}>
+                      <td style={{ padding: '5px 0', color: '#009688' }}>{line.account}</td>
+                      <td style={{ padding: '5px 0', color: '#334155' }}>{line.label}</td>
+                      <td style={{ padding: '5px 0', textAlign: 'right' }}>{line.debit ? formatMoney(line.debit) : '—'}</td>
+                      <td style={{ padding: '5px 0', textAlign: 'right' }}>{line.credit ? formatMoney(line.credit) : '—'}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+          {includeEInvoiceDraft && (
+            <Alert
+              type="info"
+              showIcon
+              style={{ marginBottom: 14 }}
+              message="Hóa đơn điện tử tạo kèm sẽ lưu thành bản Nháp nội bộ chưa ký số. Vào mục Hóa đơn điện tử để kiểm tra và phát hành mã CQT."
+            />
+          )}
           <Form.Item name="status" label="Trạng thái" initialValue="Đang triển khai">
             <Select options={salesStatusOptions} onChange={() => setPromotionPreview(null)} />
           </Form.Item>
