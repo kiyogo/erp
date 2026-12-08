@@ -273,15 +273,28 @@ export const BankAccountsModule: React.FC = () => {
 
   useEffect(() => {
     void loadData();
+    const fetchAllHrUsers = async () => {
+      const collected: any[] = [];
+      let page = 1;
+      let total = 0;
+      while (page <= 20) {
+        const res = await usersApi.getAll({ page, limit: 100 }).catch(() => ({ data: { data: [], pagination: { total: 0 } } }));
+        const chunk = Array.isArray(res?.data?.data)
+          ? res.data.data
+          : (Array.isArray(res?.data?.users) ? res.data.users : []);
+        collected.push(...chunk);
+        total = Number(res?.data?.pagination?.total || collected.length);
+        if (chunk.length < 100 || collected.length >= total) break;
+        page += 1;
+      }
+      return collected;
+    };
     void Promise.all([
-      usersApi.getAll().catch(() => ({ data: { users: [] } })),
+      fetchAllHrUsers(),
       systemApi.getCompanyProfile().catch(() => ({ data: { profile: {} } })),
       dataService.refreshGenericData('business_org_units').catch(() => []),
-    ]).then(([usersRes, compRes, orgUnits]: any) => {
-      const usersList = Array.isArray(usersRes?.data?.users)
-        ? usersRes.data.users
-        : (Array.isArray(usersRes?.data?.data) ? usersRes.data.data : []);
-      const mappedUsers = usersList.map((u: any) => ({
+    ]).then(([usersList, compRes, orgUnits]: any) => {
+      const mappedUsers = (Array.isArray(usersList) ? usersList : []).map((u: any) => ({
         id: String(u.id || u.key || ''),
         name: String(u.name || u.fullName || u.email || ''),
         employeeCode: String(u.employeeCode || u.employee_code || ''),
