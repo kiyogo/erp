@@ -3961,14 +3961,21 @@ export async function handleTaxHubRequest({
   if (method === 'POST' && resource === '/integrations/sepay/sync-bank') {
     const body = parseJsonOrThrow(await readRawBody(request));
     const cfg = await getSePayConfigInternal({ strict: true });
-    const rows = await fetchSePayBankTransactions({
-      apiToken: cfg.bankApiToken,
-      baseUrl: cfg.bankBaseUrl,
-      bankAccountId: body.bankAccountId || cfg.bankAccountId,
-      fromDate: body.fromDate || '',
-      toDate: body.toDate || '',
-      transferType: body.transferType || '',
-    });
+    let rows;
+    try {
+      rows = await fetchSePayBankTransactions({
+        apiToken: cfg.bankApiToken,
+        baseUrl: cfg.bankBaseUrl,
+        bankAccountId: body.bankAccountId || cfg.bankAccountId,
+        accountNumber: body.accountNumber || cfg.bankAccountNumber || '',
+        fromDate: body.fromDate || '',
+        toDate: body.toDate || '',
+        transferType: body.transferType || '',
+      });
+    } catch (syncErr) {
+      sendJson(response, 400, { message: syncErr instanceof Error ? syncErr.message : 'Không thể đồng bộ giao dịch từ SePay.' });
+      return true;
+    }
     const stats = await upsertBankTransactions(rows, policy);
     await saveSePayConfig({ lastBankSyncAt: nowIso() });
     sendJson(response, 200, { provider: 'sepay', fetched: rows.length, ...stats });
@@ -4025,14 +4032,20 @@ export async function handleTaxHubRequest({
   if (method === 'POST' && resource === '/integrations/pay2s/sync-bank') {
     const body = parseJsonOrThrow(await readRawBody(request));
     const cfg = await getPay2SConfigInternal({ strict: true });
-    const rows = await fetchPay2SBankTransactions({
-      secretKey: cfg.secretKey,
-      tokenIsBase64: cfg.tokenIsBase64,
-      baseUrl: cfg.baseUrl,
-      bankAccounts: body.bankAccounts !== undefined ? body.bankAccounts : cfg.bankAccounts,
-      fromDate: body.fromDate || todayVietnamIso().slice(0, 8) + '01',
-      toDate: body.toDate || todayVietnamIso(),
-    });
+    let rows;
+    try {
+      rows = await fetchPay2SBankTransactions({
+        secretKey: cfg.secretKey,
+        tokenIsBase64: cfg.tokenIsBase64,
+        baseUrl: cfg.baseUrl,
+        bankAccounts: body.bankAccounts !== undefined ? body.bankAccounts : cfg.bankAccounts,
+        fromDate: body.fromDate || todayVietnamIso().slice(0, 8) + '01',
+        toDate: body.toDate || todayVietnamIso(),
+      });
+    } catch (syncErr) {
+      sendJson(response, 400, { message: syncErr instanceof Error ? syncErr.message : 'Không thể đồng bộ giao dịch từ Pay2S.' });
+      return true;
+    }
     const stats = await upsertBankTransactions(rows, policy);
     await savePay2SConfig({ lastBankSyncAt: nowIso() });
     sendJson(response, 200, { provider: 'pay2s', fetched: rows.length, ...stats });

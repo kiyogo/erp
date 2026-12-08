@@ -182,8 +182,9 @@ export function normalizePay2STransactions(payload) {
 
 export async function fetchSePayBankTransactions({
   apiToken,
-  baseUrl = 'https://userapi.sepay.vn/v2',
+  baseUrl = 'https://my.sepay.vn/userapi',
   bankAccountId = '',
+  accountNumber = '',
   fromDate = '',
   toDate = '',
   transferType = '',
@@ -192,8 +193,37 @@ export async function fetchSePayBankTransactions({
   fetchImpl = globalThis.fetch,
 }) {
   const token = String(apiToken || '').trim();
-  if (!token) throw new Error('Chưa cấu hình API Token SePay Bank.');
-  const cleanBase = String(baseUrl || 'https://userapi.sepay.vn/v2').replace(/\/+$/, '');
+  if (!token) throw new Error('Chưa cấu hình API Key SePay. Vui lòng vào Sửa tài khoản, chọn SePay và nhập API Key.');
+  const cleanBase = String(baseUrl || 'https://my.sepay.vn/userapi').replace(/\/+$/, '');
+
+  const fetchUserApiV1 = async (v1Base) => {
+    const params = new URLSearchParams();
+    params.set('limit', String(Math.min(500, Math.max(20, (Number(perPage) || 100) * Math.min(5, maxPages)))));
+    if (accountNumber) params.set('account_number', String(accountNumber).trim());
+    if (fromDate) params.set('transaction_date_min', String(fromDate));
+    if (toDate) params.set('transaction_date_max', String(toDate));
+    const endpoint = `${v1Base}/transactions/list?${params.toString()}`;
+    const res = await fetchImpl(endpoint, {
+      method: 'GET',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        Accept: 'application/json',
+      },
+      signal: AbortSignal.timeout(15000),
+    });
+    const text = await res.text();
+    let json = {};
+    try { json = text ? JSON.parse(text) : {}; } catch { json = { raw: text }; }
+    if (!res.ok) {
+      throw new Error(`SePay Bank API lỗi HTTP ${res.status}: ${json.message || json.error || text.slice(0, 160)}`);
+    }
+    return normalizeSePayTransactions(json);
+  };
+
+  if (/my\.sepay\.vn\/userapi/i.test(cleanBase)) {
+    return fetchUserApiV1(cleanBase);
+  }
+
   const collected = [];
   let page = 1;
   while (page <= maxPages) {
@@ -218,6 +248,9 @@ export async function fetchSePayBankTransactions({
     let json = {};
     try { json = text ? JSON.parse(text) : {}; } catch { json = { raw: text }; }
     if (!res.ok) {
+      if (page === 1 && (res.status === 401 || res.status === 403 || res.status === 404) && /userapi\.sepay\.vn/i.test(cleanBase)) {
+        return fetchUserApiV1('https://my.sepay.vn/userapi');
+      }
       throw new Error(`SePay Bank API lỗi HTTP ${res.status}: ${json.message || json.error || text.slice(0, 160)}`);
     }
     const items = normalizeSePayTransactions(json);
