@@ -31,6 +31,7 @@ import { DocumentPaymentModal, documentPaymentColumn } from './DocumentPaymentMo
 import type { FinanceDocument as PayableDocument } from '../../api/endpoints';
 import type { LedgerSourceKind } from '../../api/endpoints';
 import { AccountingProcessFlow } from './AccountingProcessFlow';
+import { DebtReconciliationPanel } from './DebtReconciliationPanel';
 import {
   allocatePurchaseFreightCosts,
   evaluateNonCashVatRule,
@@ -54,7 +55,7 @@ const PurchasingDocumentsModule: React.FC = () => {
   const location = useLocation();
   const navigate = useNavigate();
   const currentPath = location.pathname.replace(/^\/admin/, '');
-  const [viewMode, setViewMode] = useState<'list' | 'process'>('list');
+  const [viewMode, setViewMode] = useState<'list' | 'process' | 'debt'>('list');
 
   const [data, setData] = useState<FinanceDocument[]>([]);
   const [loading, setLoading] = useState(false);
@@ -345,10 +346,11 @@ const PurchasingDocumentsModule: React.FC = () => {
     <div style={{ padding: '16px 10px', width: '100%', boxSizing: 'border-box' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 14 }}>
         <Segmented
-          value={viewMode === 'process' ? 'process' : isContracts ? 'contracts' : isInputInvoices ? 'invoices' : isCharts ? 'charts' : 'orders'}
+          value={viewMode === 'process' ? 'process' : viewMode === 'debt' ? 'debt' : isContracts ? 'contracts' : isInputInvoices ? 'invoices' : isCharts ? 'charts' : 'orders'}
           onChange={(val) => {
             const v = String(val);
             if (v === 'process') { setViewMode('process'); return; }
+            if (v === 'debt') { setViewMode('debt'); return; }
             setViewMode('list');
             if (v === 'contracts') navigate('/admin/finance/purchasing/contracts');
             else if (v === 'invoices') navigate('/admin/finance/purchasing/input-invoices');
@@ -360,6 +362,7 @@ const PurchasingDocumentsModule: React.FC = () => {
             { value: 'orders', label: 'Chứng từ mua hàng' },
             { value: 'contracts', label: 'Hợp đồng mua' },
             { value: 'invoices', label: 'Hóa đơn đầu vào' },
+            { value: 'debt', label: 'Đối chiếu công nợ' },
             { value: 'charts', label: 'Biểu đồ' },
           ]}
         />
@@ -445,6 +448,8 @@ const PurchasingDocumentsModule: React.FC = () => {
             { label: 'Khai thuế GTGT', path: '/admin/finance/tax/declaration' },
           ]}
         />
+      ) : viewMode === 'debt' ? (
+        <DebtReconciliationPanel side="payable" documents={data} loading={loading} />
       ) : isCharts ? (
         <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 16 }}>
           <h3 style={{ margin: '0 0 14px', fontSize: 16 }}>Cơ cấu chi phí mua hàng theo chứng từ đã lưu</h3>

@@ -37,6 +37,7 @@ import {
   type SalePromotionPreview,
 } from '../../api/endpoints';
 import { AccountingProcessFlow } from './AccountingProcessFlow';
+import { DebtReconciliationPanel } from './DebtReconciliationPanel';
 import {
   suggestSaleVoucherAccounts,
   type SaleBusinessMode,
@@ -58,7 +59,7 @@ const SalesDocumentsModule: React.FC = () => {
   const location = useLocation();
   const navigate = useNavigate();
   const currentPath = location.pathname.replace(/^\/admin/, '');
-  const [viewMode, setViewMode] = useState<'list' | 'process'>('list');
+  const [viewMode, setViewMode] = useState<'list' | 'process' | 'debt'>('list');
 
   const [data, setData] = useState<FinanceDocument[]>([]);
   const [loading, setLoading] = useState(false);
@@ -473,10 +474,11 @@ const SalesDocumentsModule: React.FC = () => {
     <div style={{ padding: '16px 10px', width: '100%', boxSizing: 'border-box' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 14 }}>
         <Segmented
-          value={viewMode === 'process' ? 'process' : isQuotes ? 'quotes' : isContracts ? 'contracts' : isCharts ? 'charts' : 'orders'}
+          value={viewMode === 'process' ? 'process' : viewMode === 'debt' ? 'debt' : isQuotes ? 'quotes' : isContracts ? 'contracts' : isCharts ? 'charts' : 'orders'}
           onChange={(val) => {
             const v = String(val);
             if (v === 'process') { setViewMode('process'); return; }
+            if (v === 'debt') { setViewMode('debt'); return; }
             setViewMode('list');
             if (v === 'quotes') navigate('/admin/finance/sales/quotes');
             else if (v === 'contracts') navigate('/admin/finance/sales/contracts');
@@ -488,6 +490,7 @@ const SalesDocumentsModule: React.FC = () => {
             { value: 'quotes', label: 'Báo giá' },
             { value: 'orders', label: 'Chứng từ bán hàng' },
             { value: 'contracts', label: 'Hợp đồng bán' },
+            { value: 'debt', label: 'Đối chiếu công nợ' },
             { value: 'charts', label: 'Biểu đồ' },
           ]}
         />
@@ -573,6 +576,8 @@ const SalesDocumentsModule: React.FC = () => {
             { label: 'Tổng quan dòng tiền', path: '/admin/finance/cash/flow' },
           ]}
         />
+      ) : viewMode === 'debt' ? (
+        <DebtReconciliationPanel side="receivable" documents={data} loading={loading} />
       ) : isCharts ? renderDynamicChart() : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
