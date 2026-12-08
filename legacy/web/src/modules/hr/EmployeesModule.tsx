@@ -24,6 +24,7 @@ import {
   KeyOutlined,
   FileTextOutlined,
 } from '@ant-design/icons';
+import { formatStandardCode } from '../../utils/systemCode';
 import { KTable } from '../../components/KTable';
 import { EmployeeQuickFormFields } from './EmployeeQuickCreateDialog';
 import { Modal, Drawer, Form, Input, Select, Button, message, Tag, Progress, Card, Tooltip, Dropdown } from '../../custom-ui';
@@ -776,7 +777,7 @@ export const EmployeesModule: React.FC = () => {
               form.resetFields();
               await refreshOrgUnitOptions();
               form.setFieldsValue({
-                code: `NV-${crypto.randomUUID().slice(0, 6).toUpperCase()}`,
+                code: formatStandardCode('NV'),
                 department: [],
                 position: [],
                 status: 'Chính thức',

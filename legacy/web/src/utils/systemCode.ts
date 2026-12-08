@@ -1,6 +1,16 @@
 import type { ReactNode } from 'react';
+import { generateShortCode } from './canonicalId';
 
-let serial = 0;
+/**
+ * Chuẩn sinh mã hiển thị duy nhất toàn hệ thống KIYOVN ERP:
+ *   <PREFIX>-<YYYYMMDD>-<8HEX>
+ * Khớp 100% với hàm `nextUniqueCode(prefix, ...)` phía Backend (`legacy/api/index.mjs`).
+ *
+ * Quy tắc:
+ * - Các mã bên ngoài / mã chuẩn Nhà nước & Kế toán nằm trong `REFERENCE_OR_EXTERNAL_CODES`
+ *   KHÔNG bị tự điền và KHÔNG bị khóa readOnly.
+ * - Mọi mã nghiệp vụ nội bộ còn lại dùng 1 định dạng duy nhất `<PREFIX>-<YYYYMMDD>-<8HEX>`.
+ */
 
 const REFERENCE_OR_EXTERNAL_CODES = new Set([
   'taxcode',
@@ -9,55 +19,86 @@ const REFERENCE_OR_EXTERNAL_CODES = new Set([
   'originalcode',
   'trackingcode',
   'costcentercode',
+  'ledgeraccountcode',
+  'accountcode',
+  'counteraccountcode',
+  'templatecode',
+  'currencycode',
+  'appcode',
+  'servicecode',
+  'cqtcode',
+  'referencecode',
+  'paymentcode',
 ]);
 
 const PREFIX_BY_FIELD: Record<string, string> = {
-  taskcode: 'TASK',
+  // Nhân sự & Chấm công
+  employeecode: 'NV',
+  empcode: 'NV',
+  nvcode: 'NV',
   rolecode: 'ROLE',
-  channelcode: 'CHN',
-  travelcode: 'TRV',
-  auditcode: 'AUD',
-  maintcode: 'MNT',
-  disposalcode: 'DSP',
-  materialcode: 'MAT',
-  ticketcode: 'TKT',
-  repaircode: 'RPR',
-  licensecode: 'LIC',
-  itemcode: 'SKU',
-  transfercode: 'TRF',
-  alertcode: 'ALT',
   shiftcode: 'SFT',
-  plancode: 'PLN',
   coursecode: 'CRS',
   rewardcode: 'RWD',
   jobcode: 'JOB',
   positioncode: 'POS',
   certcode: 'CERT',
   feedbackcode: 'FDB',
-  evalcode: 'EVL',
-  notecode: 'NOTE',
-  doccode: 'DOC',
-  slacode: 'SLA',
+  evalcode: 'DG',
+  travelcode: 'TRV',
   d02code: 'D02',
   claimcode: 'CLM',
-  contractcode: 'CTR',
+
+  // Tài chính, Kế toán & Ngân hàng
+  bankcode: 'NH',
+  vouchercode: 'PT',
+  costingcode: 'GT',
+  draftcode: 'HDN',
+  contractcode: 'HD',
   shareholdercode: 'SHR',
-  vouchercode: 'VCH',
+
+  // Công việc, Quy trình & Tài liệu
+  taskcode: 'TASK',
+  ticketcode: 'TKT',
+  slacode: 'SLA',
   workflowcode: 'WF',
+  plancode: 'PLN',
   okrcode: 'OKR',
+  notecode: 'NOTE',
+  doccode: 'DOC',
+  channelcode: 'CHN',
+
+  // Tài sản & Kho
+  auditcode: 'AUD',
+  maintcode: 'MNT',
+  disposalcode: 'DSP',
+  materialcode: 'MAT',
+  repaircode: 'RPR',
+  licensecode: 'LIC',
+  itemcode: 'SKU',
+  transfercode: 'TRF',
+  alertcode: 'ALT',
   barcode: 'BAR',
 };
 
 const prefixFromLabel = (label?: ReactNode) => {
   const value = typeof label === 'string' ? label.toLocaleLowerCase('vi-VN') : '';
-  if (value.includes('nhân viên')) return 'EMP';
+  if (value.includes('nhân viên') || value.includes('nhân sự')) return 'NV';
+  if (value.includes('ngân hàng') || value.includes('trung gian')) return 'NH';
+  if (value.includes('hóa đơn nháp') || value.includes('bản nháp')) return 'HDN';
+  if (value.includes('hợp đồng')) return 'HD';
+  if (value.includes('khách hàng')) return 'KH';
+  if (value.includes('nhà cung cấp')) return 'NCC';
   if (value.includes('nhiệm vụ') || value.includes('công việc')) return 'TASK';
   if (value.includes('tài sản')) return 'AST';
-  if (value.includes('hợp đồng')) return 'CTR';
   if (value.includes('kế hoạch')) return 'PLN';
   if (value.includes('văn bản') || value.includes('tài liệu')) return 'DOC';
+  if (value.includes('phiếu thu')) return 'PT';
+  if (value.includes('phiếu chi')) return 'PC';
   if (value.includes('phiếu') || value.includes('chứng từ')) return 'VCH';
-  if (value.includes('đề xuất') || value.includes('đơn')) return 'REQ';
+  if (value.includes('đánh giá')) return 'DG';
+  if (value.includes('giá thành')) return 'GT';
+  if (value.includes('đề xuất') || value.includes('kiến nghị')) return 'KNG';
   return 'SYS';
 };
 
@@ -69,23 +110,18 @@ export const isSystemGeneratedCodeField = (name?: string, force?: boolean) => {
   return normalized === 'code' || normalized.endsWith('code') || normalized === 'barcode';
 };
 
+function todayYyyymmdd(): string {
+  const parts = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date());
+  return parts.replace(/-/g, '');
+}
+
+export const formatStandardCode = (prefix: string): string => {
+  const cleanPrefix = String(prefix || 'SYS').replace(/[^A-Za-z0-9]/g, '').toUpperCase() || 'SYS';
+  return `${cleanPrefix}-${todayYyyymmdd()}-${generateShortCode(8)}`;
+};
+
 export const createSystemCode = (name: string, label?: ReactNode) => {
   const normalized = name.replace(/[^a-z0-9]/gi, '').toLowerCase();
-  const labelStr = typeof label === 'string' ? label.toLowerCase() : '';
-  if (
-    normalized === 'employeecode' ||
-    normalized === 'empcode' ||
-    normalized === 'nvcode' ||
-    labelStr.includes('nhân viên') ||
-    labelStr.includes('nhân sự')
-  ) {
-    serial = (serial + 1) % 10_000;
-    const seq = String(serial).padStart(4, '0');
-    return `NV-${String(Date.now()).slice(-5)}${seq.slice(-1)}`;
-  }
-
   const prefix = PREFIX_BY_FIELD[normalized] || prefixFromLabel(label);
-  const date = new Date().toISOString().slice(0, 10).replace(/-/g, '');
-  serial = (serial + 1) % 10_000;
-  return `${prefix}-${date}-${String(Date.now()).slice(-6)}${String(serial).padStart(4, '0')}`;
+  return formatStandardCode(prefix);
 };

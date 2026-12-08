@@ -2,6 +2,7 @@ import { dataService } from '../../services/dataService';
 import React, { useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { PlusOutlined, SearchOutlined, DownloadOutlined, CalculatorOutlined, BuildOutlined } from '@ant-design/icons';
+import { formatStandardCode } from '../../utils/systemCode';
 import { KTable } from '../../components/KTable';
 import { Modal, Form, Input, Select, Button, message, Tag, Segmented } from '../../custom-ui';
 import { downloadFile, generateValidXlsxBlob } from '../../utils/fileExporter';
@@ -63,7 +64,7 @@ const CostingRecordsModule: React.FC = () => {
   const openCreate = () => {
     form.resetFields();
     form.setFieldsValue({
-      code: `GT-${new Date().getFullYear()}-${crypto.randomUUID().slice(0, 8).toUpperCase()}`,
+      code: formatStandardCode('GT'),
       ...(currentCategory ? { category: currentCategory } : {}),
     });
     setModalOpen(true);

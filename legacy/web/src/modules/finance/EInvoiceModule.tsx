@@ -25,6 +25,7 @@ import api from '../../api/axios';
 import { collectionsApi, crmContactsApi, taxHubApi, type CrmContact, type TaxHubEInvoice } from '../../api/endpoints';
 import { useAuth } from '../../context/AuthContext';
 import { downloadFile, generateValidPdfBlob, generateValidXlsxBlob } from '../../utils/fileExporter';
+import { formatStandardCode } from '../../utils/systemCode';
 import { filterEInvoiceReport } from './eInvoiceReportRules';
 import { allowedVatRates, vatRateOptions } from './vatRateRules';
 import archivedProviderCatalog from '../../data/einvoiceProviderCatalog.json';
@@ -697,7 +698,7 @@ export const EInvoiceModule: React.FC = () => {
       : [{ ...blankInvoiceLine(), quantity: '1', unitPrice: String(record.totalAmount || ''), vatRate: String(record.vatRate ?? '') }]);
     form.resetFields();
     form.setFieldsValue({
-      invoiceNumber: `DRAFT-${crypto.randomUUID().toUpperCase()}`,
+      invoiceNumber: formatStandardCode('HDN'),
       templateKey: record.templateKey || '',
       buyerType: record.buyerType || 'other',
       buyerCustomerKey: record.buyerCustomerKey || '',
@@ -1825,7 +1826,7 @@ export const EInvoiceModule: React.FC = () => {
         width={960}
       >
         <Form form={form} layout="vertical" onFinish={handleCreate} style={{ marginTop: 16 }}>
-          <Form.Item name="invoiceNumber" label="Mã bản nháp nội bộ" initialValue={`DRAFT-${crypto.randomUUID().slice(0, 8).toUpperCase()}`} rules={[{ required: true }]}>
+          <Form.Item name="invoiceNumber" label="Mã bản nháp nội bộ" initialValue={formatStandardCode('HDN')} rules={[{ required: true }]}>
             <Input />
           </Form.Item>
           <Form.Item name="templateKey" label="Mẫu tham chiếu nội bộ">

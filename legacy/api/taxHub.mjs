@@ -1164,8 +1164,7 @@ async function postBankTransactionToCashLedger(bankRow, actorId = '') {
   const ts = nowIso();
   const id = randomUUID();
   const codePrefix = isIn ? 'PTNH' : 'PCNH';
-  const codeSuffix = String(bankRow.reference_code || bankRow.provider_tx_id || id.slice(0, 8)).replace(/[^A-Za-z0-9]/g, '').slice(-10).toUpperCase() || id.slice(0, 6).toUpperCase();
-  const code = `${codePrefix}-${txDate.replace(/-/g, '')}-${codeSuffix}-${randomBytes(2).toString('hex').toUpperCase()}`;
+  const code = `${codePrefix}-${txDate.replace(/-/g, '')}-${randomBytes(4).toString('hex').toUpperCase()}`;
   const category = isIn
     ? (bankRow.reconcile_status === 'intermediary_settlement' ? 'Rút tiền từ ví trung gian' : 'Thu tiền gửi ngân hàng')
     : 'Chi tiền gửi ngân hàng';

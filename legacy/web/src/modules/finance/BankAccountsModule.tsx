@@ -271,19 +271,27 @@ export const BankAccountsModule: React.FC = () => {
           status: 'Đang hoạt động',
         });
         if (accountCategory === 'bank' && accountProvider === 'sepay' && (values.apiToken || values.apiWebhookSecret || values.accountNumber)) {
-          await taxHubApi.saveSePayConfig({
-            enabled: true,
-            bankAccountNumber: values.accountNumber || '',
-            ...(values.apiToken ? { bankApiToken: values.apiToken } : {}),
-            ...(values.apiWebhookSecret ? { webhookSecret: values.apiWebhookSecret } : {}),
-          }).catch(() => {});
+          try {
+            await taxHubApi.saveSePayConfig({
+              enabled: true,
+              bankAccountNumber: values.accountNumber || '',
+              ...(values.apiToken ? { bankApiToken: values.apiToken } : {}),
+              ...(values.apiWebhookSecret ? { webhookSecret: values.apiWebhookSecret } : {}),
+            });
+          } catch (apiErr: any) {
+            message.warning(apiErr?.response?.data?.message || 'Đã tạo tài khoản nhưng chưa lưu được cấu hình SePay.');
+          }
         } else if (accountCategory === 'bank' && accountProvider === 'pay2s' && (values.apiToken || values.apiWebhookSecret || values.accountNumber)) {
-          await taxHubApi.savePay2SConfig({
-            enabled: true,
-            bankAccounts: values.accountNumber || '',
-            ...(values.apiToken ? { secretKey: values.apiToken } : {}),
-            ...(values.apiWebhookSecret ? { webhookSecret: values.apiWebhookSecret } : {}),
-          }).catch(() => {});
+          try {
+            await taxHubApi.savePay2SConfig({
+              enabled: true,
+              bankAccounts: values.accountNumber || '',
+              ...(values.apiToken ? { secretKey: values.apiToken } : {}),
+              ...(values.apiWebhookSecret ? { webhookSecret: values.apiWebhookSecret } : {}),
+            });
+          } catch (apiErr: any) {
+            message.warning(apiErr?.response?.data?.message || 'Đã tạo tài khoản nhưng chưa lưu được cấu hình Pay2S.');
+          }
         }
         message.success(`Đã thêm tài khoản: ${values.bankName}`);
       }
