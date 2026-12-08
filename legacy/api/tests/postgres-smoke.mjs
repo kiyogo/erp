@@ -671,6 +671,18 @@ try {
   } }, 201)).record;
   assert.equal(pgTax.amountPaid, 0);
   token = requesterLogin.access_token || requesterLogin.token;
+  await request('/finance/payments', 'POST', {
+    beneficiary: 'Cơ quan thuế PostgreSQL', bankAccountInfo: 'Nộp ngân sách theo hồ sơ nội bộ', category: 'Nộp Thuế GTGT kỳ Tháng 10/2026',
+    amount: 2000, paymentMethod: 'Nộp ngân sách nhà nước', debitAccount: '33311', sourceModule: 'finance_tax', sourceReference: pgTaxKey,
+  }, 403);
+  token = paymentAdminToken;
+  const taxPreparerEmail = `pg-tax-preparer-${randomUUID()}@example.test`;
+  const taxPreparerPassword = 'PG-Tax-Preparer-26!Secure';
+  await request('/users', 'POST', { email: taxPreparerEmail, name: 'PG tax payment preparer', password: taxPreparerPassword, employeeCode: `PG-TAX-${randomUUID().slice(0, 8)}`, role: 'ADMIN' }, 201);
+  const taxPreparerLoginResponse = await fetch(`${base}/auth/login`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: taxPreparerEmail, password: taxPreparerPassword }) });
+  assert.equal(taxPreparerLoginResponse.status, 200);
+  const taxPreparerLogin = await taxPreparerLoginResponse.json();
+  token = taxPreparerLogin.access_token || taxPreparerLogin.token;
   const pgTaxPayment = (await request('/finance/payments', 'POST', {
     beneficiary: 'Cơ quan thuế PostgreSQL', bankAccountInfo: 'Nộp ngân sách theo hồ sơ nội bộ', category: 'Nộp Thuế GTGT kỳ Tháng 10/2026',
     amount: 2000, paymentMethod: 'Nộp ngân sách nhà nước', debitAccount: '33311', sourceModule: 'finance_tax', sourceReference: pgTaxKey,
