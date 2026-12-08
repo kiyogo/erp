@@ -4119,6 +4119,8 @@ export async function handleTaxHubRequest({
     const deriveSyncedDimensions = (inv, ev) => {
       let legalStatus = 'draft';
       if (inv.status === 'issued') legalStatus = inv.cqtCode ? 'issued_with_cqt' : 'issued_pending_cqt';
+      else if (inv.status === 'processing' || inv.status === 'queued') legalStatus = inv.status;
+      else if (inv.status === 'failed') legalStatus = 'failed';
       else if (inv.status === 'adjusted') legalStatus = 'adjusted';
       else if (inv.status === 'replaced') legalStatus = 'replaced';
       else if (inv.status === 'voided_draft') legalStatus = 'voided_draft';
