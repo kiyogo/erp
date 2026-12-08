@@ -1589,8 +1589,8 @@ export const Select: React.FC<SelectProps> = ({
   useEffect(() => {
     if (open && effectiveShowSearch) {
       setTimeout(() => {
-        searchInputRef.current?.focus();
-      }, 50);
+        searchInputRef.current?.focus({ preventScroll: true });
+      }, 0);
     }
   }, [open, effectiveShowSearch]);
 
@@ -1840,16 +1840,17 @@ export const Select: React.FC<SelectProps> = ({
                     fontSize: size === 'small' ? '12px' : 'inherit',
                     fontFamily: 'inherit',
                     fontWeight: 400,
+                    lineHeight: `${triggerHeight - 2}px`,
                     color: '#1E293B',
                     padding: 0,
                     margin: 0,
-                    height: '100%',
+                    height: `${triggerHeight - 2}px`,
+                    display: 'block',
                     boxSizing: 'border-box',
                     flex: 1,
                     minWidth: 0,
                   }}
                   onClick={(e) => e.stopPropagation()}
-                  autoFocus
                 />
               );
             }
@@ -1862,8 +1863,8 @@ export const Select: React.FC<SelectProps> = ({
                   textOverflow: 'ellipsis',
                   whiteSpace: 'nowrap',
                   flex: 1,
-                  display: 'flex',
-                  alignItems: 'center',
+                  display: 'block',
+                  lineHeight: `${triggerHeight - 2}px`,
                   textAlign: 'left',
                   fontSize: size === 'small' ? '12px' : 'inherit',
                   fontFamily: 'inherit',
@@ -1871,7 +1872,7 @@ export const Select: React.FC<SelectProps> = ({
                   color: selectedOption ? '#1E293B' : '#94A3B8',
                   padding: 0,
                   margin: 0,
-                  height: '100%',
+                  height: `${triggerHeight - 2}px`,
                   minWidth: 0,
                 }}
               >
