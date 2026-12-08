@@ -1305,9 +1305,12 @@ export const EInvoiceModule: React.FC = () => {
             const selectedSyncableIds = unifiedRows
               .filter((r) => keySet.has(r.rowKey) && r.source === 'synced' && r.synced && ['queued', 'processing', 'issued'].includes(r.synced.status))
               .map((r) => r.synced!.id);
+            const selectedReplaceableIds = unifiedRows
+              .filter((r) => keySet.has(r.rowKey) && r.source === 'synced' && r.synced && r.synced.status === 'issued')
+              .map((r) => r.synced!.id);
             return (
             <>
-            {(selectedIssuableIds.length > 0 || selectedSyncableIds.length > 0 || unifiedTotals.issuedPendingCqtCount > 0) && (
+            {(selectedIssuableIds.length > 0 || selectedSyncableIds.length > 0 || selectedReplaceableIds.length > 0 || unifiedTotals.issuedPendingCqtCount > 0) && (
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
                 {selectedIssuableIds.length > 0 && (
                   <Button
@@ -1370,6 +1373,45 @@ export const EInvoiceModule: React.FC = () => {
                     }}
                   >
                     {selectedSyncableIds.length > 0 ? `Cập nhật CQT đã chọn (${selectedSyncableIds.length})` : `Cập nhật CQT chờ đồng bộ (${unifiedTotals.issuedPendingCqtCount})`}
+                  </Button>
+                )}
+                {selectedReplaceableIds.length > 0 && (
+                  <Button
+                    disabled={syncedBusy}
+                    onClick={() => {
+                      Modal.confirm({
+                        title: `Thay thế hàng loạt ${selectedReplaceableIds.length} hóa đơn đã phát hành`,
+                        content: `Hệ thống sẽ lập tự động ${selectedReplaceableIds.length} hóa đơn thay thế qua SePay eInvoice với tên người mua chuẩn NĐ 254/2026 ("Bán cho người tiêu dùng"), tên dịch vụ Cloud KiyoMC/KiShop và thuế suất 10% (giữ nguyên tổng tiền thanh toán). Hóa đơn gốc và XML đã ký được giữ nguyên lịch sử; mỗi hóa đơn thay thế tính 1 số trong gói hóa đơn.`,
+                        okText: 'Bắt đầu thay thế hàng loạt',
+                        cancelText: 'Hủy',
+                        onOk: async () => {
+                          setSyncedBusy(true);
+                          try {
+                            const { data: res } = await taxHubApi.batchReplaceEInvoices({
+                              ids: selectedReplaceableIds,
+                              reason: 'Thay thế hóa đơn do chuẩn hóa thông tin người mua theo NĐ 254/2026/NĐ-CP và thuế suất 10% dịch vụ Cloud',
+                              targetVatRate: 10,
+                            });
+                            const firstErr = Array.isArray(res.results) ? res.results.find((r: any) => !r.ok && r.message)?.message : '';
+                            if (res.failedCount > 0 && res.replacedCount === 0) {
+                              message.error(`Thay thế hàng loạt thất bại (${res.failedCount}/${res.totalProcessed}): ${firstErr || 'Kiểm tra lại kết nối SePay.'}`);
+                            } else if (res.failedCount > 0) {
+                              message.warning(`Đã gửi thay thế ${res.replacedCount}/${res.totalProcessed} hóa đơn, ${res.failedCount} lỗi${firstErr ? `: ${firstErr}` : ''}`);
+                            } else {
+                              message.success(`Đã gửi thay thế thành công ${res.replacedCount}/${res.totalProcessed} hóa đơn (mã CQT hóa đơn thay thế sẽ tự đồng bộ sau 60 giây).`);
+                            }
+                            setSelectedUnifiedKeys([]);
+                            await loadSyncedData();
+                          } catch (err: any) {
+                            message.error(err?.response?.data?.message || err?.message || 'Thay thế hàng loạt thất bại.');
+                          } finally {
+                            setSyncedBusy(false);
+                          }
+                        },
+                      });
+                    }}
+                  >
+                    {`Thay thế đã chọn (${selectedReplaceableIds.length})`}
                   </Button>
                 )}
               </div>

@@ -102,6 +102,7 @@ const ACTION_LABELS = {
   casual_income_payment: 'Chi thu nhập vãng lai',
   'tax_hub.einvoice.batch_issue': 'Phát hành hàng loạt hóa đơn điện tử Tax Hub',
   'tax_hub.einvoice.batch_sync': 'Cập nhật hàng loạt trạng thái CQT hóa đơn điện tử',
+  'tax_hub.einvoice.batch_replace': 'Thay thế hàng loạt hóa đơn điện tử Tax Hub',
   'tax_hub.einvoice.normalize_drafts': 'Chuẩn hóa thông tin người mua hóa đơn nháp theo NĐ 254/2026',
   // Chấm công
   holiday_calendar_update: 'Cập nhật lịch nghỉ lễ',

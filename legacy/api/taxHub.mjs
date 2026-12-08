@@ -4827,6 +4827,172 @@ export async function handleTaxHubRequest({
     return true;
   }
 
+  async function replaceTaxHubEInvoiceRow({ row, client, settings, policy, cfg, reason, targetVatRate = 10, ts }) {
+    if (row.status !== 'issued') {
+      return { ok: false, error: `Hóa đơn ${row.reference_code} đang ở trạng thái ${row.status}, chỉ thay thế được hóa đơn đã phát hành.` };
+    }
+    const existingChild = await db.prepare("SELECT id, reference_code FROM tax_hub_einvoices WHERE parent_einvoice_id = ? AND adjustment_type = 'replace' LIMIT 1").get(row.id);
+    if (existingChild) {
+      return { ok: false, error: `Hóa đơn ${row.reference_code} đã có hóa đơn thay thế (${existingChild.reference_code}), không tạo trùng.` };
+    }
+    const rawBuyer = safeJsonParse(row.buyer_json, {});
+    const buyer = resolveCompliantEInvoiceBuyer(rawBuyer, {
+      externalId: row.external_id,
+      referenceCode: row.reference_code,
+      policy,
+    });
+    const curItems = safeJsonParse(row.items_json, []);
+    const appLower = String(row.app_code || '').toLowerCase();
+    const totalAmt = Math.round(Number(row.total_amount || 0));
+    const nextVatRate = Number.isFinite(Number(targetVatRate)) ? Number(targetVatRate) : Number(row.vat_rate || 10);
+    const nextSubtotal = totalAmt > 0 ? Math.round(totalAmt / (1 + Math.max(0, nextVatRate) / 100)) : Math.round(Number(row.subtotal_amount || 0));
+    const nextVatAmount = totalAmt > 0 ? (totalAmt - nextSubtotal) : Math.round(Number(row.vat_amount || 0));
+    const nextItems = (Array.isArray(curItems) && curItems.length > 0 ? curItems : [{ name: '', unit: 'Gói', quantity: 1, total_amount: totalAmt }]).map((it, idx, arr) => {
+      const curName = String(it?.name || it?.item_name || '').trim();
+      const betterName = ['Nạp số dư dịch vụ trả trước', 'Dịch vụ số', 'WALLET_TOPUP', ''].includes(curName)
+        ? (appLower === 'kiyomc'
+          ? 'Dịch vụ cho thuê máy chủ đám mây (Cloud Server) KiyoMC'
+          : appLower === 'kishop'
+            ? 'Dịch vụ / Hàng hóa thương mại điện tử KiShop'
+            : curName || 'Dịch vụ công nghệ thông tin')
+        : curName;
+      const lineTotal = arr.length === 1 ? totalAmt : Math.round(Number(it?.total_amount ?? (Number(it?.amount || 0) + Number(it?.tax_amount || 0))));
+      const lineSub = arr.length === 1 ? nextSubtotal : Math.round(lineTotal / (1 + Math.max(0, nextVatRate) / 100));
+      const lineTax = lineTotal - lineSub;
+      const qty = Math.max(1, Number(it?.quantity || 1));
+      return {
+        line_number: idx + 1,
+        line_type: 1,
+        item_code: String(it?.item_code || it?.code || `DV${idx + 1}`),
+        item_name: betterName,
+        name: betterName,
+        unit: String(it?.unit || 'Gói'),
+        quantity: qty,
+        unit_price: Math.round(lineSub / qty),
+        amount: lineSub,
+        tax_rate: nextVatRate,
+        tax_amount: lineTax,
+        total_amount: lineTotal,
+      };
+    });
+    const vnNow = new Date(Date.now() + 7 * 60 * 60 * 1000).toISOString().replace('T', ' ').slice(0, 19);
+    const childRef = `${row.reference_code}-TT1`;
+    const cleanReason = String(reason || `Thay thế hóa đơn số ${row.invoice_number || ''} ký hiệu ${row.invoice_series || ''} theo NĐ 254/2026/NĐ-CP và thuế suất ${nextVatRate}%`).trim();
+    const apiPayload = {
+      original_invoice_reference_code: row.reference_code,
+      reference_code: childRef,
+      provider_account_id: settings.providerAccountId,
+      template_code: settings.resolvedTemplateCode,
+      invoice_series: settings.resolvedInvoiceSeries,
+      issued_date: vnNow,
+      currency: row.currency || 'VND',
+      payment_method: 'TM/CK',
+      notes: cleanReason,
+      buyer: {
+        type: buyer.type === 'organization' ? 'company' : 'personal',
+        name: buyer.name || DECREE_254_CONSUMER_LABEL,
+        tax_code: buyer.taxCode || undefined,
+        address: buyer.address || undefined,
+        email: buyer.email || undefined,
+        phone: buyer.phone || undefined,
+      },
+      items: nextItems.map((it) => ({
+        line_number: it.line_number,
+        line_type: 1,
+        item_code: it.item_code,
+        item_name: it.item_name,
+        unit: it.unit,
+        quantity: it.quantity,
+        unit_price: it.unit_price,
+        tax_rate: it.tax_rate,
+      })),
+    };
+    try {
+      const res = await client.replaceInvoice(apiPayload);
+      const trackingCode = res?.data?.tracking_code || childRef;
+      const childId = randomUUID();
+      const childEnv = cfg?.einvoiceEnvironment === 'production' ? 'production' : (row.environment || 'sandbox');
+      // Giữ nguyên XML/PDF/mã CQT của hóa đơn gốc; chỉ đánh dấu trạng thái đã bị thay thế và tạo bản ghi hóa đơn thay thế mới.
+      await db.prepare('UPDATE tax_hub_einvoices SET status = ?, adjustment_type = ?, updated_at = ? WHERE id = ?')
+        .run('replaced', 'replace', ts, row.id);
+      await db.prepare(`INSERT INTO tax_hub_einvoices (
+        id, event_id, app_code, external_id, reference_code, provider, environment, provider_account_id,
+        template_code, invoice_series, invoice_number, cqt_code, issued_date, currency,
+        subtotal_amount, vat_rate, vat_amount, total_amount, buyer_json, items_json, status,
+        tracking_code, pdf_url, xml_url, parent_einvoice_id, adjustment_type, last_error,
+        provider_response_json, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, 'sepay', ?, ?, ?, ?, '', '', ?, ?, ?, ?, ?, ?, ?, ?, 'processing', ?, '', '', ?, 'replace', '', ?, ?, ?)`)
+        .run(
+          childId, row.event_id, row.app_code, `${row.external_id}-TT1`, childRef,
+          childEnv, settings.providerAccountId,
+          apiPayload.template_code, apiPayload.invoice_series,
+          vnNow, row.currency || 'VND',
+          nextSubtotal, nextVatRate, nextVatAmount, totalAmt,
+          JSON.stringify(buyer), JSON.stringify(nextItems),
+          trackingCode, row.id, JSON.stringify(res || {}), ts, ts,
+        );
+      const updatedParent = await db.prepare('SELECT * FROM tax_hub_einvoices WHERE id = ?').get(row.id);
+      const childRow = await db.prepare('SELECT * FROM tax_hub_einvoices WHERE id = ?').get(childId);
+      await notifyOwningApp(row.app_code, 'invoice.adjusted', {
+        ...serializeEInvoiceRow(updatedParent),
+        replacementInvoice: serializeEInvoiceRow(childRow),
+        action: 'replace',
+        reason: cleanReason,
+      });
+      return { ok: true, invoice: serializeEInvoiceRow(updatedParent), replacementInvoice: serializeEInvoiceRow(childRow), providerResponse: res };
+    } catch (err) {
+      return { ok: false, error: err.message };
+    }
+  }
+
+  if (method === 'POST' && resource === '/tax-hub/einvoices/batch-replace') {
+    const cfg = await getSePayConfigInternal();
+    const client = createSePayEInvoiceClient({
+      environment: cfg.einvoiceEnvironment,
+      clientId: cfg.einvoiceClientId,
+      clientSecret: cfg.einvoiceClientSecret,
+      baseUrl: cfg.einvoiceBaseUrl || undefined,
+    });
+    const body = parseJsonOrThrow(await readRawBody(request));
+    const settings = await resolveSepayIssueSettings(cfg, client, body.providerAccountId);
+    if (!settings.providerAccountId) {
+      sendJson(response, 422, { message: 'Chưa chọn tài khoản nhà cung cấp HĐĐT trong cấu hình SePay.' });
+      return true;
+    }
+    const ids = Array.isArray(body.ids) ? body.ids.map((v) => String(v || '').trim()).filter(Boolean).slice(0, 50) : [];
+    if (!ids.length) {
+      sendJson(response, 422, { message: 'Cần chọn ít nhất 1 hóa đơn đã phát hành để thay thế.' });
+      return true;
+    }
+    const reason = String(body.reason || '').trim();
+    const targetVatRate = body.targetVatRate === undefined || body.targetVatRate === null ? 10 : Number(body.targetVatRate);
+    const placeholders = ids.map(() => '?').join(',');
+    const rows = await db.prepare(`SELECT * FROM tax_hub_einvoices WHERE id IN (${placeholders}) ORDER BY created_at ASC`).all(...ids);
+    const ts = nowIso();
+    let replacedCount = 0;
+    let failedCount = 0;
+    let skippedCount = 0;
+    const results = [];
+    for (const row of rows) {
+      if (row.status !== 'issued') {
+        skippedCount += 1;
+        results.push({ id: row.id, referenceCode: row.reference_code, ok: false, status: 'skipped', message: 'Chỉ thay thế được hóa đơn ở trạng thái đã phát hành.' });
+        continue;
+      }
+      const res = await replaceTaxHubEInvoiceRow({ row, client, settings, policy, cfg, reason, targetVatRate, ts });
+      if (res.ok) {
+        replacedCount += 1;
+        results.push({ id: row.id, referenceCode: row.reference_code, replacementReferenceCode: res.replacementInvoice?.referenceCode, ok: true });
+      } else {
+        failedCount += 1;
+        results.push({ id: row.id, referenceCode: row.reference_code, ok: false, message: res.error });
+      }
+    }
+    await recordAuditEvent(actor.id, 'tax_hub.einvoice.batch_replace', 'tax_hub_einvoices', 'batch', { totalRequested: rows.length, replacedCount, failedCount, skippedCount, targetVatRate });
+    sendJson(response, 200, { totalProcessed: rows.length, replacedCount, failedCount, skippedCount, results });
+    return true;
+  }
+
   if (method === 'POST' && resource === '/tax-hub/einvoices/batch-sync') {
     const cfg = await getSePayConfigInternal();
     const client = createSePayEInvoiceClient({
@@ -4922,18 +5088,34 @@ export async function handleTaxHubRequest({
       return true;
     }
 
-    if (action === 'adjust' || action === 'replace') {
-      const apiFn = action === 'adjust' ? client.adjustInvoice : client.replaceInvoice;
-      const reason = String(body.reason || (action === 'adjust' ? 'Điều chỉnh hóa đơn' : 'Thay thế hóa đơn')).trim();
-      const childRef = `${row.reference_code}-${action === 'adjust' ? 'ADJ' : 'REP'}-${randomUUID().slice(0, 6).toUpperCase()}`;
-      const res = await apiFn({
+    if (action === 'replace') {
+      const settings = await resolveSepayIssueSettings(cfg, client, body.providerAccountId || row.provider_account_id, row.template_code, row.invoice_series);
+      if (!settings.providerAccountId) {
+        sendJson(response, 422, { message: 'Chưa chọn tài khoản nhà cung cấp HĐĐT trong cấu hình SePay.' });
+        return true;
+      }
+      const targetVatRate = body.targetVatRate === undefined || body.targetVatRate === null ? 10 : Number(body.targetVatRate);
+      const res = await replaceTaxHubEInvoiceRow({ row, client, settings, policy, cfg, reason: body.reason, targetVatRate, ts });
+      if (!res.ok) {
+        sendJson(response, 502, { message: res.error });
+        return true;
+      }
+      sendJson(response, 200, { invoice: res.invoice, replacementInvoice: res.replacementInvoice, providerResponse: res.providerResponse });
+      return true;
+    }
+
+    if (action === 'adjust') {
+      const reason = String(body.reason || 'Điều chỉnh hóa đơn').trim();
+      const childRef = `${row.reference_code}-ADJ-${randomUUID().slice(0, 6).toUpperCase()}`;
+      const res = await client.adjustInvoice({
+        original_invoice_reference_code: row.reference_code,
         original_reference_code: row.reference_code,
         reference_code: childRef,
         reason,
         ...body.providerPayload,
       });
-      await db.prepare('UPDATE tax_hub_einvoices SET status = ?, adjustment_type = ?, provider_response_json = ?, updated_at = ? WHERE id = ?')
-        .run(action === 'adjust' ? 'adjusted' : 'replaced', action, JSON.stringify(res), ts, id);
+      await db.prepare('UPDATE tax_hub_einvoices SET status = ?, adjustment_type = ?, updated_at = ? WHERE id = ?')
+        .run('adjusted', 'adjust', ts, id);
       const updated = await db.prepare('SELECT * FROM tax_hub_einvoices WHERE id = ?').get(id);
       await notifyOwningApp(row.app_code, 'invoice.adjusted', { ...serializeEInvoiceRow(updated), action, reason });
       sendJson(response, 200, { invoice: serializeEInvoiceRow(updated), providerResponse: res });
