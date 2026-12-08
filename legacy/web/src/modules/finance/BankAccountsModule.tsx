@@ -469,6 +469,17 @@ export const BankAccountsModule: React.FC = () => {
     }
 
     rows.sort((a, b) => String(b.transactionDate || '').localeCompare(String(a.transactionDate || '')));
+    // Compute chronological running balance (oldest -> newest) for rows where bank API did not return accumulated balance
+    let running = 0;
+    for (let i = rows.length - 1; i >= 0; i -= 1) {
+      const r = rows[i];
+      if (r.balance !== null && Number.isFinite(r.balance)) {
+        running = r.balance;
+      } else {
+        running += r.direction === 'Thu' ? r.amount : -r.amount;
+        r.balance = running;
+      }
+    }
     return rows;
   }, [isAccountStatement, gatewayStatementTxs, statementImports, statementTargetAccountId, activeStatementMatchState]);
 

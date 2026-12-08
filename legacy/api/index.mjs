@@ -15641,7 +15641,33 @@ async function handleRequest(request, response) {
     await requireAdmin(request);
     const rows = await db.prepare('SELECT * FROM finance_bank_accounts ORDER BY created_at DESC').all();
     const balances = new Map((await internalTransferAccounts()).map(account => [account.key, account.balance]));
-    sendJson(response, 200, { data: rows.map(row => ({ ...publicBankAccount(row), currentBalance: balances.get(row.id) })) });
+    const gwBalances = new Map();
+    try {
+      const gwRows = await db.prepare(`
+        SELECT account_number,
+               COUNT(*) AS tx_count,
+               COALESCE(SUM(CASE WHEN transfer_type = 'in' THEN amount ELSE -amount END), 0) AS net_amount
+        FROM tax_hub_bank_transactions
+        GROUP BY account_number
+      `).all();
+      for (const g of gwRows) {
+        const digits = String(g.account_number || '').replace(/\D/g, '');
+        if (digits && Number(g.tx_count || 0) > 0) {
+          gwBalances.set(digits, Number(g.net_amount || 0));
+        }
+      }
+    } catch {
+      // Table may not exist on fresh DB
+    }
+    sendJson(response, 200, {
+      data: rows.map(row => {
+        const pub = publicBankAccount(row);
+        const digits = String(pub.accountNumber || '').replace(/\D/g, '');
+        const hasGw = digits && gwBalances.has(digits);
+        const currentBalance = hasGw ? gwBalances.get(digits) : balances.get(row.id);
+        return { ...pub, currentBalance };
+      }),
+    });
     return;
   }
 
