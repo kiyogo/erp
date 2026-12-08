@@ -85,6 +85,8 @@ import { PurchasingModule } from '../../modules/finance/PurchasingModule';
 import { SalesModule } from '../../modules/finance/SalesModule';
 import { InventoryModule } from '../../modules/finance/InventoryModule';
 import { InternalTransferModule } from '../../modules/finance/InternalTransferModule';
+import { BankGatewayPanel } from '../../modules/finance/BankGatewayPanel';
+import { SePayEInvoiceConfigPanel } from '../../modules/finance/SePayEInvoicePanel';
 
 // CRM submodules
 import { CRMModule, CRMOverviewModule } from '../../modules/crm/CRMModule';
@@ -218,6 +220,25 @@ const SystemSettingsUnifiedHub: React.FC = () => {
         </Button>
       </div>
       {section === 'system' ? <SystemSettingsModule /> : <div style={{ padding: '0 10px 16px 10px' }}><OpenApiConnectorsPanel /></div>}
+    </div>
+  );
+};
+
+const FinanceIntegrationsHub: React.FC = () => {
+  const [tab, setTab] = useState<'bank' | 'einvoice'>('bank');
+  return (
+    <div style={{ padding: 20, display: 'flex', flexDirection: 'column', gap: 16 }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
+        <div>
+          <h2 style={{ margin: 0, color: '#0F172A' }}>Thiết lập tích hợp Ngân hàng và Hóa đơn điện tử</h2>
+          <div style={{ color: '#64748B', fontSize: 13 }}>Cấu hình tập trung kết nối SePay, Pay2S và nhà cung cấp hóa đơn điện tử</div>
+        </div>
+        <div style={{ display: 'flex', gap: 8 }}>
+          <Button type={tab === 'bank' ? 'primary' : 'default'} onClick={() => setTab('bank')}>Ngân hàng điện tử</Button>
+          <Button type={tab === 'einvoice' ? 'primary' : 'default'} onClick={() => setTab('einvoice')}>Hóa đơn điện tử</Button>
+        </div>
+      </div>
+      {tab === 'bank' ? <BankGatewayPanel /> : <SePayEInvoiceConfigPanel />}
     </div>
   );
 };
@@ -404,7 +425,13 @@ export const GenericModulePage: React.FC = () => {
   if (p.startsWith('/finance/costing')) return <CostingModule />;
   // Sổ tài sản cố định riêng của Tài chính đã gộp vào danh mục tài sản (asset_items).
   if (p.startsWith('/finance/fixed-assets')) return <Navigate to="/admin/assets/list" replace />;
+  if (p.startsWith('/finance/depreciation')) return <Navigate to="/admin/assets/depreciation" replace />;
+  if (p === '/finance/prepaid') return <Navigate to={`/admin/finance/prepaid-expenses${searchHash}`} replace />;
   if (p.startsWith('/finance/prepaid-expenses')) return <PrepaidExpensesModule />;
+  if (p === '/finance/assets-costs') return <Navigate to={`/admin/finance/prepaid-expenses${searchHash}`} replace />;
+  if (p === '/finance/reports') return <Navigate to={`/admin/finance/general/statements${searchHash}`} replace />;
+  if (p === '/finance/settings/integrations') return <FinanceIntegrationsHub />;
+  if (p === '/finance/settings') return <Navigate to="/admin/finance/general/ledger?tab=opening" replace />;
   if (p.startsWith('/finance/equity')) return <EquityModule />;
   if (p === '/finance/general/advance') return <Navigate to={`/admin/finance/advances${searchHash}`} replace />;
   if (p.startsWith('/finance/advances')) return <AdvancesModule />;

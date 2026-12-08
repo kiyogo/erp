@@ -42,7 +42,7 @@ export function documentPaymentInfo(document: FinanceDocument): { type: 'Thu' | 
 
 /** Tổng giá trị đơn đã trừ hàng trả lại, giảm giá, và tổng công nợ còn lại; bỏ chứng từ điều chỉnh khỏi phép cộng. */
 export function netTradeTotals(documents: FinanceDocument[]) {
-  const originals = documents.filter((document) => !isAdjustment(document) && document.status !== 'Đã hủy');
+  const originals = documents.filter((document) => !isAdjustment(document) && document.status !== 'Đã hủy' && document.subtype !== 'Báo giá');
   return {
     total: originals.reduce((sum, document) => sum + document.amount - (document.adjustedAmount || 0), 0),
     paid: originals.reduce((sum, document) => sum + document.paidAmount, 0),

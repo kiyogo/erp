@@ -19,6 +19,7 @@ import { Modal, Form, Input, Select, Button, message, Card, Tag, Progress } from
 import { useEffect } from 'react';
 import { collectionsApi } from '../../api/endpoints';
 import { dataService } from '../../services/dataService';
+import { DepartmentSelect } from './FinanceMasterSelects';
 import { downloadFile, generateValidXlsxBlob } from '../../utils/fileExporter';
 
 interface BudgetRecord {
@@ -312,10 +313,7 @@ export const BudgetModule: React.FC = () => {
             </Form.Item>
           </div>
           <Form.Item name="department" label="Phòng ban thụ hưởng" rules={[{ required: true, message: 'Chọn phòng ban' }]}>
-            <Select
-              options={deptOptions}
-              placeholder={deptOptions.length ? 'Chọn phòng ban thụ hưởng...' : 'Chưa có danh mục phòng ban'}
-            />
+            <DepartmentSelect placeholder="Chọn hoặc thêm phòng ban thụ hưởng..." />
           </Form.Item>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
             <Form.Item name="allocatedBudget" label="Ngân sách phê duyệt" rules={[{ required: true, message: 'Nhập ngân sách phê duyệt' }]}>

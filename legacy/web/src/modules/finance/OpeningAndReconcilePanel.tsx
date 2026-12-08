@@ -114,7 +114,7 @@ export const OpeningBalancesTab: React.FC<{
           { title: 'Công nợ nhà cung cấp đầu kỳ', desc: 'Quản lý danh bạ và công nợ phải trả (TK 331)', path: '/admin/crm/suppliers' },
           { title: 'Tồn kho vật tư, hàng hóa', desc: 'Nhập tồn kho và đơn giá vốn đầu kỳ (TK 156)', path: '/admin/finance/inventory/catalog' },
           { title: 'Tài sản cố định đầu kỳ', desc: 'Nguyên giá và hao mòn lũy kế đầu kỳ (TK 211/214)', path: '/admin/assets/depreciation' },
-          { title: 'Chi phí trả trước đầu kỳ', desc: 'Số dư cần phân bổ còn lại (TK 242)', path: '/admin/finance/prepaid' },
+          { title: 'Chi phí trả trước đầu kỳ', desc: 'Số dư cần phân bổ còn lại (TK 242)', path: '/admin/finance/prepaid-expenses' },
         ].map((tile) => (
           <Card key={tile.path} style={{ borderRadius: 8 }}>
             <div style={{ fontSize: 13.5, color: '#0F172A', marginBottom: 4 }}>{tile.title}</div>

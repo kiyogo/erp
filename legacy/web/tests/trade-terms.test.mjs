@@ -35,7 +35,7 @@ test('chứng từ gốc còn điều chỉnh được và tổng đã trừ đi
   ];
   assert.deepEqual(adjustableOriginals('sale', list).map((item) => [item.document.key, item.room]), [['a', 600], ['e', 1000]]);
   assert.deepEqual(adjustableOriginals('purchase', list).map((item) => item.document.key), ['f']);
-  assert.deepEqual(netTradeTotals(list.filter((item) => item.documentType === 'sale' && item.subtype !== 'Báo giá')), { total: 600, paid: 0, remaining: 600 });
+  assert.deepEqual(netTradeTotals(list.filter((item) => item.documentType === 'sale')), { total: 600, paid: 0, remaining: 600 });
 });
 
 import { documentPaymentInfo } from '../src/modules/finance/tradeAdjustments.ts';

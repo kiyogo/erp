@@ -53,6 +53,9 @@ export const BankAccountsModule: React.FC = () => {
   const [loading, setLoading] = useState(false);
   const [searchText, setSearchText] = useState('');
   const [modalOpen, setModalOpen] = useState(false);
+  const [editingAccount, setEditingAccount] = useState<FinanceBankAccount | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<FinanceBankAccount | null>(null);
+  const [deletingAccount, setDeletingAccount] = useState(false);
   const [transferModalOpen, setTransferModalOpen] = useState(false);
   const [statementPickerOpen, setStatementPickerOpen] = useState(false);
   const [statementPreview, setStatementPreview] = useState<{ fileName: string; fileHash: string; lines: ImportedBankStatementLine[] } | null>(null);
@@ -122,24 +125,59 @@ export const BankAccountsModule: React.FC = () => {
     if (!statementAccountId) setStatementAccountId(data.find((account) => account.status === 'Đang hoạt động')?.key || '');
   }, [data, statementAccountId]);
 
-  const handleCreate = async (values: any) => {
-    const openingBalance = Number(values.balance);
-    if (!Number.isSafeInteger(openingBalance) || openingBalance < 0) {
-      message.error('Nhập số dư ban đầu thực tế bằng số nguyên không âm.');
-      return;
-    }
+  const handleSaveBankAccount = async (values: any) => {
     try {
-      await financeBankAccountsApi.create({
-        ...values,
-        balance: openingBalance,
-        status: 'Đang hoạt động',
-      });
-      message.success(`Đã thêm tài khoản ngân hàng: ${values.bankName}`);
+      if (editingAccount) {
+        await financeBankAccountsApi.update(editingAccount.key, {
+          bankName: values.bankName,
+          bankCode: values.bankCode || '',
+          currency: values.currency || editingAccount.currency || 'VND',
+          accountNumber: values.accountNumber,
+          accountHolder: values.accountHolder,
+          legalEntity: values.legalEntity,
+          branch: values.branch || '',
+          ledgerAccountCode: values.ledgerAccountCode || '',
+          manager: values.manager || '',
+          openedAt: values.openedAt || '',
+          closedAt: values.closedAt || '',
+          notes: values.notes || '',
+          status: values.status || editingAccount.status || 'Đang hoạt động',
+        });
+        message.success(`Đã cập nhật tài khoản ngân hàng: ${values.bankName}`);
+      } else {
+        const openingBalance = Number(values.balance);
+        if (!Number.isSafeInteger(openingBalance) || openingBalance < 0) {
+          message.error('Nhập số dư ban đầu thực tế bằng số nguyên không âm.');
+          return;
+        }
+        await financeBankAccountsApi.create({
+          ...values,
+          balance: openingBalance,
+          status: 'Đang hoạt động',
+        });
+        message.success(`Đã thêm tài khoản ngân hàng: ${values.bankName}`);
+      }
       setModalOpen(false);
+      setEditingAccount(null);
       form.resetFields();
       await loadData();
     } catch (error: any) {
-      message.error(error?.response?.data?.message || 'Không thể thêm tài khoản ngân hàng.');
+      message.error(error?.response?.data?.message || 'Không thể lưu tài khoản ngân hàng.');
+    }
+  };
+
+  const handleConfirmDeleteAccount = async () => {
+    if (!deleteTarget || deletingAccount) return;
+    setDeletingAccount(true);
+    try {
+      await financeBankAccountsApi.remove(deleteTarget.key);
+      message.success(`Đã xóa tài khoản ngân hàng ${deleteTarget.bankName}.`);
+      setDeleteTarget(null);
+      await loadData();
+    } catch (error: any) {
+      message.error(error?.response?.data?.message || 'Không thể xóa tài khoản ngân hàng đã có phát sinh.');
+    } finally {
+      setDeletingAccount(false);
     }
   };
 
@@ -383,7 +421,7 @@ export const BankAccountsModule: React.FC = () => {
       dataIndex: 'bankName',
       key: 'bankName',
       render: (name: string) => (
-        <span style={{ fontWeight: 600, color: '#212121', display: 'flex', alignItems: 'center', gap: 6 }}>
+        <span style={{ color: '#212121', display: 'flex', alignItems: 'center', gap: 6 }}>
           <BankOutlined style={{ color: '#009688' }} />
           {name}
         </span>
@@ -393,7 +431,7 @@ export const BankAccountsModule: React.FC = () => {
       title: 'Số tài khoản',
       dataIndex: 'accountNumber',
       key: 'accountNumber',
-      render: (acc: string) => <span style={{ fontWeight: 600, color: '#009688', fontSize: 13.5 }}>{acc}</span>,
+      render: (acc: string) => <span style={{ color: '#009688', fontSize: 13.5 }}>{acc}</span>,
     },
     {
       title: 'Chủ tài khoản',
@@ -423,7 +461,7 @@ export const BankAccountsModule: React.FC = () => {
       dataIndex: 'balance',
       key: 'balance',
       render: (val: number, record: FinanceBankAccount) => (
-        <span style={{ fontWeight: 700, fontSize: 14.5, color: '#2E7D32' }}>
+        <span style={{ fontSize: 14.5, color: '#2E7D32' }}>
           {new Intl.NumberFormat('vi-VN', { style: 'currency', currency: record.currency || 'VND' }).format(record.currentBalance ?? val)}
         </span>
       ),
@@ -433,9 +471,28 @@ export const BankAccountsModule: React.FC = () => {
       dataIndex: 'status',
       key: 'status',
       render: (status: string) => (
-        <Tag color="success">
+        <Tag color={/ngừng|khóa/i.test(String(status || '')) ? 'default' : 'success'}>
           {status}
         </Tag>
+      ),
+    },
+    {
+      title: 'Thao tác',
+      key: 'action',
+      width: 140,
+      render: (_: unknown, record: FinanceBankAccount) => (
+        <div style={{ display: 'flex', gap: 6 }}>
+          <Button
+            onClick={() => {
+              setEditingAccount(record);
+              form.setFieldsValue(record);
+              setModalOpen(true);
+            }}
+          >
+            Sửa
+          </Button>
+          <Button danger onClick={() => setDeleteTarget(record)}>Xóa</Button>
+        </div>
       ),
     },
   ];
@@ -649,6 +706,7 @@ export const BankAccountsModule: React.FC = () => {
               type="primary"
               icon={<PlusOutlined />}
               onClick={() => {
+                setEditingAccount(null);
                 form.resetFields();
                 setModalOpen(true);
               }}
@@ -797,15 +855,15 @@ export const BankAccountsModule: React.FC = () => {
       {/* VIEW 4: E-BANKING (Tích hợp & Kết nối Ngân hàng điện tử) */}
       {isEBanking && <BankGatewayPanel />}
 
-      {/* Modal Add Bank Account */}
+      {/* Modal Add / Edit Bank Account */}
       <Modal
-        title="Thêm tài khoản ngân hàng doanh nghiệp mới"
+        title={editingAccount ? `Cập nhật tài khoản ${editingAccount.accountNumber}` : 'Thêm tài khoản ngân hàng doanh nghiệp mới'}
         open={modalOpen}
-        onCancel={() => setModalOpen(false)}
+        onCancel={() => { setModalOpen(false); setEditingAccount(null); }}
         footer={null}
         width={500}
       >
-        <Form form={form} layout="vertical" onFinish={handleCreate} style={{ marginTop: 16 }}>
+        <Form form={form} layout="vertical" onFinish={handleSaveBankAccount} style={{ marginTop: 16 }}>
           <Form.Item name="bankName" label="Tên ngân hàng" rules={[{ required: true, message: 'Nhập tên ngân hàng' }]}>
             <Input placeholder="Ví dụ: Ngân hàng TMCP Ngoại Thương VN" />
           </Form.Item>
@@ -821,10 +879,21 @@ export const BankAccountsModule: React.FC = () => {
             <Form.Item name="accountNumber" label="Số tài khoản" rules={[{ required: true, message: 'Nhập số tài khoản' }]}>
               <Input placeholder="0011 0042 8888" />
             </Form.Item>
-            <Form.Item name="balance" label="Số dư ban đầu (VNĐ)" rules={[{ required: true, message: 'Nhập số dư ban đầu thực tế.' }]}>
-              <Input type="number" min={0} step={1} placeholder="Nhập theo số dư thực tế" />
+            <Form.Item name="balance" label="Số dư ban đầu (VNĐ)" rules={[{ required: !editingAccount, message: 'Nhập số dư ban đầu thực tế.' }]}>
+              <Input type="number" min={0} step={1} disabled={Boolean(editingAccount)} placeholder="Nhập theo số dư thực tế" />
             </Form.Item>
           </div>
+          {editingAccount && (
+            <Form.Item name="status" label="Trạng thái">
+              <Select
+                options={[
+                  { value: 'Đang hoạt động', label: 'Đang hoạt động' },
+                  { value: 'Tạm khóa', label: 'Tạm khóa' },
+                  { value: 'Ngừng giao dịch', label: 'Ngừng giao dịch' },
+                ]}
+              />
+            </Form.Item>
+          )}
           <Form.Item name="accountHolder" label="Tên chủ tài khoản" rules={[{ required: true, whitespace: true, message: 'Nhập tên chủ tài khoản theo hồ sơ ngân hàng.' }]}>
             <Input />
           </Form.Item>
@@ -854,12 +923,24 @@ export const BankAccountsModule: React.FC = () => {
             <Input maxLength={1000} placeholder="Thông tin bổ sung" />
           </Form.Item>
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 20 }}>
-            <Button onClick={() => setModalOpen(false)}>Hủy</Button>
+            <Button onClick={() => { setModalOpen(false); setEditingAccount(null); }}>Hủy</Button>
             <Button type="primary" htmlType="submit" style={{ backgroundColor: '#009688', borderColor: '#009688' }}>
-              Thêm tài khoản
+              {editingAccount ? 'Lưu cập nhật' : 'Thêm tài khoản'}
             </Button>
           </div>
         </Form>
+      </Modal>
+
+      <Modal
+        title="Xóa tài khoản ngân hàng"
+        open={Boolean(deleteTarget)}
+        onCancel={() => !deletingAccount && setDeleteTarget(null)}
+        onOk={() => void handleConfirmDeleteAccount()}
+        okText="Xác nhận xóa"
+        okButtonProps={{ danger: true }}
+        confirmLoading={deletingAccount}
+      >
+        <div>Xác nhận xóa tài khoản {deleteTarget?.bankName} ({deleteTarget?.accountNumber})? Chỉ xóa được tài khoản có số dư bằng 0 và chưa phát sinh giao dịch hoặc sao kê.</div>
       </Modal>
 
       {/* Modal Internal Transfer */}

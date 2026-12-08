@@ -110,6 +110,12 @@ export function normalizeTradeTerms(input) {
     warrantyMonths: number(source.warrantyMonths, 'Thời gian bảo hành (tháng)', { min: 0, max: 600, integer: true }),
     note: text(source.note, 'Ghi chú điều khoản', 1000),
     reason: text(source.reason, 'Lý do điều chỉnh', 500),
+    freightCost: number(source.freightCost, 'Chi phí thu mua', { min: 0, max: 1_000_000_000_000, integer: true }),
+    purchaseMode: text(source.purchaseMode, 'Loại nghiệp vụ mua', 40),
+    invoiceMode: text(source.invoiceMode, 'Trạng thái hóa đơn mua', 40),
+    expenseAccount: text(source.expenseAccount, 'Tài khoản chi phí', 20),
+    saleMode: text(source.saleMode, 'Loại nghiệp vụ bán', 40),
+    nonCashVatEligible: typeof source.nonCashVatEligible === 'boolean' ? source.nonCashVatEligible : null,
   };
   if (terms.paymentMethod && !PAYMENT_METHODS.includes(terms.paymentMethod)) throw new Error('Hình thức thanh toán không hợp lệ.');
   if (terms.effectiveDate && terms.signedDate && terms.effectiveDate < terms.signedDate) throw new Error('Ngày hiệu lực không được trước ngày ký.');

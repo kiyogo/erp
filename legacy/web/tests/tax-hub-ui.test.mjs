@@ -12,6 +12,7 @@ const panels = [
   'src/modules/finance/SePayEInvoicePanel.tsx',
   'src/modules/finance/TaxDynamicPanels.tsx',
   'src/modules/admin/OpenApiConnectorsPanel.tsx',
+  'src/modules/finance/FinanceMasterSelects.tsx',
 ];
 
 test('All new finance and admin panels follow AGENTS.md UI guardrails (no bold weights, no size=small)', () => {
@@ -50,4 +51,14 @@ test('Features are placed inside existing ERP pages with zero duplicate menus or
 
   // 5. Open API Connectors in Admin System Settings (/admin/system)
   assert.match(read('src/modules/admin/AdminSystemModule.tsx'), /OpenApiConnectorsPanel/);
+
+  // 6. Clean 12-section Finance navigation & legacy route redirects
+  for (const id of [
+    'fin-overview', 'fin-cash', 'fin-purchasing', 'fin-sales',
+    'fin-einvoice', 'fin-inventory', 'fin-payroll', 'fin-assets-costs',
+    'fin-tax', 'fin-general', 'fin-reports', 'fin-settings',
+  ]) {
+    assert.match(menu, new RegExp(`id:\\s*'${id}'`), id);
+  }
+  assert.match(read('src/components/generic/GenericModulePage.tsx'), /\/finance\/prepaid/);
 });

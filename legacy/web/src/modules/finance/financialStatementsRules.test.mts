@@ -11,6 +11,7 @@ test('computePartnerDebtAging accurately classifies 5 MISA aging buckets and ign
       { key: 'd4', code: 'BH-04', documentDate: '2026-08-01', dueDate: '2026-09-25', partnerName: 'Công ty B', customerId: 'cust-2', amount: 4_000_000, paidAmount: 0, status: 'Đã bàn giao' },
       { key: 'd5', code: 'BH-05', documentDate: '2026-07-01', dueDate: '2026-08-01', partnerName: 'Công ty B', customerId: 'cust-2', amount: 3_000_000, paidAmount: 0, status: 'Đã bàn giao' },
       { key: 'd6', code: 'BG-01', documentDate: '2026-11-01', dueDate: '2026-11-05', partnerName: 'Công ty C', subtype: 'Báo giá', amount: 99_000_000, paidAmount: 0, status: 'Báo giá' },
+      { key: 'd6b', code: 'TL-01', documentDate: '2026-11-02', dueDate: '2026-11-06', partnerName: 'Công ty C', subtype: 'Hàng bán bị trả lại', amount: 11_000_000, paidAmount: 0, status: 'Đã hoàn thành' },
       { key: 'd7', code: 'BH-06', documentDate: '2026-11-01', dueDate: '2026-11-05', partnerName: 'Công ty C', amount: 50_000_000, paidAmount: 0, status: 'Đã hủy' },
     ],
     '2026-12-08',

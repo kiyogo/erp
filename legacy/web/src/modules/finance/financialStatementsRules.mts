@@ -103,7 +103,8 @@ export function computePartnerDebtAging(
   for (const doc of documents) {
     if (!doc || doc.status === 'Đã hủy') continue;
     if (doc.subtype === 'Báo giá') continue;
-    if (String(doc.subtype || '').includes('Trả lại') || String(doc.subtype || '').includes('Giảm giá')) continue;
+    const subLower = String(doc.subtype || '').toLowerCase();
+    if (subLower.includes('trả lại') || subLower.includes('giảm giá') || subLower === 'báo giá') continue;
     const docDate = String(doc.documentDate || '').slice(0, 10);
     if (docDate && docDate > refDate) continue;
 

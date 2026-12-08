@@ -1,13 +1,14 @@
 import React, { useEffect, useState } from 'react';
 import { DeleteOutlined, PlusOutlined } from '@ant-design/icons';
-import { Button, Input, Modal, Select } from '../../custom-ui';
+import { Button, Input, Modal } from '../../custom-ui';
 import { dataService } from '../../services/dataService';
 import type { FinanceDocument } from '../../api/endpoints';
 import { emptyLine, lineAmount, linesNet, type DocumentLine, type DocumentLineDraft } from './documentLines';
+import { InventoryItemSelect, type FinanceInventoryRecord } from './FinanceMasterSelects';
 
-type InventoryItem = { key: string; sku?: string; name: string; unit?: string; unitPrice?: number };
+type InventoryItem = { key: string; sku?: string; name: string; unit?: string; unitPrice?: number; costPrice?: number };
 const money = (value: number) => `${value.toLocaleString('vi-VN')} ₫`;
-const GRID = '1.3fr 1.6fr 0.7fr 0.7fr 1fr 0.9fr 1fr 32px';
+const GRID = '1.5fr 1.5fr 0.7fr 0.7fr 1fr 0.9fr 1fr 32px';
 
 /** Nhập dòng hàng của chứng từ. Có dòng thì tiền hàng chưa thuế của chứng từ bằng tổng thành tiền các dòng (máy chủ kiểm tra lại). */
 export const DocumentLinesEditor: React.FC<{ value: DocumentLineDraft[]; onChange: (lines: DocumentLineDraft[]) => void }> = ({ value, onChange }) => {
@@ -16,9 +17,18 @@ export const DocumentLinesEditor: React.FC<{ value: DocumentLineDraft[]; onChang
     void dataService.refreshGenericData('finance_inventory').catch(() => undefined).then(() => setItems(dataService.getGenericData('finance_inventory') as InventoryItem[]));
   }, []);
   const update = (id: string, patch: Partial<DocumentLineDraft>) => onChange(value.map((line) => (line.id === id ? { ...line, ...patch } : line)));
-  const pickItem = (id: string, itemKey?: string) => {
-    const item = items.find((entry) => entry.key === itemKey);
-    update(id, item ? { itemKey: item.key, name: item.name, unit: item.unit || '', ...(item.unitPrice ? { unitPrice: String(item.unitPrice) } : {}) } : { itemKey: undefined });
+  const pickItem = (id: string, item?: FinanceInventoryRecord) => {
+    if (!item) {
+      update(id, { itemKey: undefined });
+      return;
+    }
+    setItems((prev) => (prev.some((x) => x.key === item.key) ? prev : [...prev, item]));
+    update(id, {
+      itemKey: item.key,
+      name: item.name,
+      unit: item.unit || '',
+      ...(item.unitPrice ? { unitPrice: String(item.unitPrice) } : {}),
+    });
   };
   return (
     <div style={{ marginBottom: 14 }}>
@@ -30,8 +40,18 @@ export const DocumentLinesEditor: React.FC<{ value: DocumentLineDraft[]; onChang
       )}
       {value.map((line) => (
         <div key={line.id} style={{ display: 'grid', gridTemplateColumns: GRID, gap: 6, alignItems: 'center', marginBottom: 6 }}>
-          <Select showSearch allowClear value={line.itemKey} placeholder="Không chọn" onChange={(key: string) => pickItem(line.id, key || undefined)}
-            options={items.map((item) => ({ value: item.key, label: `${item.sku ? `${item.sku} · ` : ''}${item.name}` }))} />
+          <InventoryItemSelect
+            value={line.itemKey}
+            placeholder="Chọn hoặc thêm mới"
+            onSelectItem={(picked) => pickItem(line.id, picked)}
+            onChange={(key) => {
+              if (!key) update(line.id, { itemKey: undefined });
+              else {
+                const found = items.find((entry) => entry.key === key);
+                if (found) pickItem(line.id, found);
+              }
+            }}
+          />
           <Input value={line.name} onChange={(event) => update(line.id, { name: event.target.value })} />
           <Input value={line.unit} disabled={!!line.itemKey} onChange={(event) => update(line.id, { unit: event.target.value })} />
           <Input type="number" min={0} step="0.001" value={line.quantity} onChange={(event) => update(line.id, { quantity: event.target.value })} />

@@ -688,6 +688,12 @@ export type FinanceDocumentTerms = {
   lateInterestRate?: number;
   warrantyMonths?: number;
   note?: string;
+  freightCost?: number;
+  purchaseMode?: string;
+  invoiceMode?: string;
+  expenseAccount?: string;
+  saleMode?: string;
+  nonCashVatEligible?: boolean;
 };
 
 export type FinanceOverviewSummary = {

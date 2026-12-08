@@ -26,7 +26,8 @@ import { vatRateOptions } from './vatRateRules';
 import { PurchaseRequestsModule } from './PurchaseRequestsModule';
 import { TradeAdjustmentsModule } from './TradeAdjustmentsModule';
 import { isAdjustment, netTradeTotals } from './tradeAdjustments';
-import { LedgerPostingModal, ledgerPostingColumn, useLedgerPostings } from './LedgerPostingModal';
+import { LedgerPostingModal, isLedgerPosted, ledgerPostingColumn, useLedgerPostings } from './LedgerPostingModal';
+import { BankAccountSelect, CoaAccountSelect } from './FinanceMasterSelects';
 import { DocumentPaymentModal, documentPaymentColumn } from './DocumentPaymentModal';
 import type { FinanceDocument as PayableDocument } from '../../api/endpoints';
 import type { LedgerSourceKind } from '../../api/endpoints';
@@ -82,6 +83,9 @@ const PurchasingDocumentsModule: React.FC = () => {
   const { posted: ledgerPosted, reload: reloadLedgerPostings } = useLedgerPostings();
   const [ledgerTarget, setLedgerTarget] = useState<{ kind: LedgerSourceKind; key: string; title: string } | null>(null);
   const [payTarget, setPayTarget] = useState<PayableDocument | null>(null);
+  const [editingDoc, setEditingDoc] = useState<FinanceDocument | null>(null);
+  const [cancelTarget, setCancelTarget] = useState<FinanceDocument | null>(null);
+  const [cancelReason, setCancelReason] = useState('');
 
   const isCharts = currentPath === '/finance/purchasing/charts';
   const isContracts = currentPath === '/finance/purchasing/contracts';
@@ -136,7 +140,7 @@ const PurchasingDocumentsModule: React.FC = () => {
 
   const vatAmount = vatOf(subTotal, vatRate);
   const selectedPaymentAccount = paymentAccounts.find((a) => a.key === paymentAccountId);
-  const paymentChannel: VoucherPaymentChannel = selectedPaymentAccount?.source === 'petty' ? 'cash' : 'bank';
+  const paymentChannel: VoucherPaymentChannel = paymentAccountId === 'petty:Quỹ tiền mặt' || selectedPaymentAccount?.source === 'petty' ? 'cash' : 'bank';
   const nonCashVatCheck = useMemo(
     () =>
       evaluateNonCashVatRule({
@@ -186,13 +190,44 @@ const PurchasingDocumentsModule: React.FC = () => {
       message.error(linesProblem);
       return;
     }
-    if (paymentMode === 'immediate' && !paymentAccountId) {
+    if (!editingDoc && paymentMode === 'immediate' && !paymentAccountId) {
       message.error('Chọn tài khoản tiền mặt hoặc ngân hàng để thanh toán ngay.');
       return;
     }
     setSaving(true);
     try {
       const docDate = values.documentDate || currentBusinessDate();
+      const nonCashEligible = invoiceMode === 'with_invoice' && nonCashVatCheck.eligible;
+      const mergedTerms = {
+        ...termsFromValues(values),
+        freightCost,
+        purchaseMode,
+        invoiceMode,
+        expenseAccount,
+        nonCashVatEligible: nonCashEligible,
+      };
+      if (editingDoc) {
+        await financeDocumentsApi.update(editingDoc.key, {
+          subtype: values.subtype || editingDoc.subtype,
+          partnerName: values.partnerName,
+          description: values.description || '',
+          amount,
+          documentDate: docDate,
+          dueDate: values.dueDate || '',
+          status: values.status || editingDoc.status,
+          taxCode: values.taxCode || '',
+          vatRate: rate,
+          vatAmount: vat,
+          terms: mergedTerms,
+          lines: lines.length ? linesPayload(lines) : [],
+        });
+        message.success(`Đã cập nhật chứng từ ${editingDoc.code}.`);
+        setModalOpen(false);
+        setEditingDoc(null);
+        form.resetFields();
+        await loadData();
+        return;
+      }
       const createdRes = await financeDocumentsApi.create({
         documentType: 'purchase',
         subtype: values.subtype || (invoiceMode === 'with_invoice' ? 'Hóa đơn đầu vào' : 'Đơn mua hàng'),
@@ -208,7 +243,7 @@ const PurchasingDocumentsModule: React.FC = () => {
         vatAmount: vat,
         ...(values.supplierId ? { supplierId: values.supplierId } : {}),
         ...(lines.length ? { lines: linesPayload(lines) } : {}),
-        terms: termsFromValues(values),
+        terms: mergedTerms,
       });
       const createdDoc = createdRes.data?.document;
       const completedSteps: string[] = [`Chứng từ ${createdDoc?.code || 'mua hàng'}`];
@@ -256,7 +291,10 @@ const PurchasingDocumentsModule: React.FC = () => {
 
       if (createdDoc && autoPostLedger && createdDoc.status !== 'Đã hủy') {
         try {
-          await financeLedgerPostingApi.post('documents', createdDoc.key);
+          const accountMap: Record<string, string> = {};
+          if (!isStockPurchase && expenseAccount) accountMap['156'] = expenseAccount;
+          if (!nonCashEligible) accountMap['1331'] = isStockPurchase ? '1561' : (expenseAccount || '6427');
+          await financeLedgerPostingApi.post('documents', createdDoc.key, Object.keys(accountMap).length ? accountMap : undefined);
           completedSteps.push('Đã ghi Sổ cái');
           await reloadLedgerPostings();
         } catch (err: any) {
@@ -318,9 +356,65 @@ const PurchasingDocumentsModule: React.FC = () => {
     { title: 'Trạng thái', dataIndex: 'status', key: 'status', width: 140, render: (value: string) => <Tag color={value === 'Đã hủy' ? 'error' : value === 'Đã nhận hàng' ? 'success' : 'warning'}>{value}</Tag> },
     documentPaymentColumn((record) => setPayTarget(record)),
     ledgerPostingColumn('documents', ledgerPosted, (key, title) => setLedgerTarget({ kind: 'documents', key, title }), (record) => record.code),
+    {
+      title: 'Thao tác',
+      key: 'actions',
+      width: 140,
+      render: (_: unknown, record: FinanceDocument) => {
+        const locked = record.status === 'Đã hủy' || record.paidAmount > 0 || isLedgerPosted(ledgerPosted, 'documents', record.key);
+        if (locked) return '—';
+        return (
+          <div style={{ display: 'flex', gap: 6 }}>
+            <Button onClick={() => openEditModal(record)}>Sửa</Button>
+            <Button danger onClick={() => { setCancelReason(''); setCancelTarget(record); }}>Hủy</Button>
+          </div>
+        );
+      },
+    },
   ];
 
+  const openEditModal = (record: FinanceDocument) => {
+    setEditingDoc(record);
+    form.resetFields();
+    const net = Math.max(0, record.amount - (record.vatAmount || 0));
+    setSubTotal(net);
+    setVatRate(record.vatRate || 0);
+    setDocumentDate(record.documentDate || currentBusinessDate());
+    setLines(Array.isArray(record.lines) ? record.lines.map((l, idx) => ({
+      id: `${record.key}-${idx}`,
+      itemKey: l.itemKey,
+      name: l.name,
+      unit: l.unit || '',
+      quantity: String(l.quantity),
+      unitPrice: String(l.unitPrice),
+      discount: l.discount ? String(l.discount) : '',
+    })) : []);
+    const termsMeta = (record.terms || {}) as Record<string, any>;
+    setFreightCost(Number(termsMeta.freightCost || 0));
+    setPurchaseMode(termsMeta.purchaseMode || 'domestic_stock');
+    setInvoiceMode(termsMeta.invoiceMode || 'with_invoice');
+    setExpenseAccount(termsMeta.expenseAccount || '6427');
+    setPaymentMode('credit');
+    setPaymentAccountId('');
+    setAutoStockIn(false);
+    setAutoPostLedger(false);
+    form.setFieldsValue({
+      subtype: record.subtype,
+      partnerName: record.partnerName,
+      taxCode: record.taxCode,
+      description: record.description,
+      documentDate: record.documentDate,
+      dueDate: record.dueDate,
+      subTotal: net,
+      vatRate: record.vatRate,
+      status: record.status,
+      ...(record.terms || {}),
+    });
+    setModalOpen(true);
+  };
+
   const openCreateModal = (defaultSubtype?: string) => {
+    setEditingDoc(null);
     form.resetFields();
     setSupplierId('');
     setSubTotal(0);
@@ -540,18 +634,14 @@ const PurchasingDocumentsModule: React.FC = () => {
                 ]}
               />
             </div>
-            {paymentMode === 'immediate' && (
+            {paymentMode === 'immediate' && !editingDoc && (
               <div>
                 <div style={{ fontSize: 12.5, color: '#64748B', marginBottom: 6 }}>Tài khoản chi tiền</div>
-                <Select
+                <BankAccountSelect
+                  includePettyCash
                   value={paymentAccountId || undefined}
-                  style={{ width: '100%' }}
                   placeholder="Chọn quỹ tiền mặt hoặc ngân hàng"
-                  onChange={(val) => setPaymentAccountId(String(val || ''))}
-                  options={paymentAccounts.map((acc) => ({
-                    value: acc.key,
-                    label: `${acc.source === 'petty' ? 'Tiền mặt' : 'Ngân hàng'} · ${acc.name}`,
-                  }))}
+                  onChange={(val) => setPaymentAccountId(val)}
                 />
               </div>
             )}
@@ -635,17 +725,9 @@ const PurchasingDocumentsModule: React.FC = () => {
             {(purchaseMode === 'domestic_non_stock' || purchaseMode === 'import_non_stock') && (
               <div>
                 <div style={{ fontSize: 12.5, color: '#64748B', marginBottom: 4 }}>Tài khoản chi phí hoặc tài sản</div>
-                <Select
+                <CoaAccountSelect
                   value={expenseAccount}
-                  style={{ width: '100%' }}
-                  onChange={(val) => setExpenseAccount(String(val || '6427'))}
-                  options={[
-                    { value: '6427', label: '6427 · Chi phí dịch vụ mua ngoài (QLDN)' },
-                    { value: '6417', label: '6417 · Chi phí dịch vụ bán hàng' },
-                    { value: '242', label: '242 · Chi phí trả trước cần phân bổ' },
-                    { value: '211', label: '211 · Tài sản cố định hữu hình' },
-                    { value: '154', label: '154 · Chi phí SXKD dở dang' },
-                  ]}
+                  onChange={(val) => setExpenseAccount(val || '6427')}
                 />
               </div>
             )}
@@ -694,12 +776,40 @@ const PurchasingDocumentsModule: React.FC = () => {
           </Form.Item>
           <TradeTermsFields withInvoice={invoiceMode === 'with_invoice'} />
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 18 }}>
-            <Button onClick={() => setModalOpen(false)}>Hủy</Button>
+            <Button onClick={() => { setModalOpen(false); setEditingDoc(null); }}>Hủy</Button>
             <Button type="primary" htmlType="submit" loading={saving} style={{ backgroundColor: '#009688', borderColor: '#009688' }}>
               Lưu chứng từ
             </Button>
           </div>
         </Form>
+      </Modal>
+      <Modal
+        title={`Hủy chứng từ ${cancelTarget?.code || ''}`}
+        open={Boolean(cancelTarget)}
+        onCancel={() => !saving && setCancelTarget(null)}
+        onOk={async () => {
+          if (!cancelTarget || !cancelReason.trim()) {
+            message.error('Nhập lý do hủy chứng từ.');
+            return;
+          }
+          setSaving(true);
+          try {
+            await financeDocumentsApi.cancel(cancelTarget.key, cancelReason.trim());
+            message.success(`Đã hủy chứng từ ${cancelTarget.code}.`);
+            setCancelTarget(null);
+            await loadData();
+          } catch (err: any) {
+            message.error(err?.response?.data?.message || 'Không thể hủy chứng từ.');
+          } finally {
+            setSaving(false);
+          }
+        }}
+        okText="Xác nhận hủy"
+        okButtonProps={{ danger: true }}
+        confirmLoading={saving}
+      >
+        <div style={{ marginBottom: 10 }}>Chứng từ {cancelTarget?.code} ({cancelTarget?.partnerName}) sẽ chuyển sang trạng thái Đã hủy và lưu lịch sử kiểm toán.</div>
+        <Input.TextArea rows={3} value={cancelReason} onChange={(e) => setCancelReason(e.target.value)} placeholder="Nhập lý do hủy chứng từ..." />
       </Modal>
     </div>
   );
