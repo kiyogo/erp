@@ -1317,7 +1317,7 @@ export const BankAccountsModule: React.FC = () => {
               onChange={(v: any) => {
                 setAccountCategory(v);
                 setAccountProvider('manual');
-                form.setFieldsValue({ bankName: '', bankCode: '' });
+                form.setFieldsValue({ bankName: '' });
               }}
               options={[
                 { value: 'bank', label: 'Ngân hàng' },
@@ -1346,15 +1346,6 @@ export const BankAccountsModule: React.FC = () => {
             <Select
               showSearch
               placeholder={accountCategory === 'bank' ? 'Chọn ngân hàng' : 'Chọn đơn vị trung gian'}
-              onChange={(val: string) => {
-                const mapCode: Record<string, string> = {
-                  MBBank: 'MB', Vietcombank: 'VCB', Techcombank: 'TCB', ACB: 'ACB', BIDV: 'BIDV',
-                  VietinBank: 'CTG', VPBank: 'VPB', TPBank: 'TPB', Sacombank: 'STB', VIB: 'VIB',
-                  HDBank: 'HDB', MSB: 'MSB', OCB: 'OCB', TheSieuRe: 'TSR', Gachthe1s: 'GT1S',
-                  MoMo: 'MOMO', ZaloPay: 'ZLP', VNPay: 'VNPAY',
-                };
-                if (mapCode[val]) form.setFieldsValue({ bankCode: mapCode[val] });
-              }}
               options={
                 accountCategory === 'bank'
                   ? ['MBBank', 'Vietcombank', 'Techcombank', 'ACB', 'BIDV', 'VietinBank', 'VPBank', 'TPBank', 'Sacombank', 'VIB', 'HDBank', 'MSB', 'OCB'].map((n) => ({ value: n, label: n }))
@@ -1363,7 +1354,7 @@ export const BankAccountsModule: React.FC = () => {
             />
           </Form.Item>
           <Form.Item name="bankCode" label={accountCategory === 'bank' ? 'Mã ngân hàng' : 'Mã trung gian'}>
-            <Input placeholder={accountCategory === 'bank' ? 'Ví dụ MB, VCB, TCB' : 'Ví dụ TSR, GT1S'} />
+            <Input placeholder="Tự động sinh mã" />
           </Form.Item>
           <Form.Item name="accountNumber" label="Số tài khoản" rules={[{ required: true, message: 'Nhập số tài khoản' }]}>
             <Input placeholder="6666662018" />
