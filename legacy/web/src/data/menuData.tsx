@@ -235,7 +235,6 @@ export const KIYOVN_MENU_ITEMS: MenuItem[] = [
         path: '/admin/finance/e-invoice',
         children: [
           { id: 'fin-einv-list', title: 'Hóa đơn điện tử', path: '/admin/finance/e-invoice/list' },
-          { id: 'fin-einv-draft', title: 'Hóa đơn nháp', path: '/admin/finance/e-invoice/drafts' },
           { id: 'fin-invoices', title: 'Hóa đơn kế toán', path: '/admin/finance/invoices' },
           { id: 'fin-einv-tpl', title: 'Mẫu hóa đơn', path: '/admin/finance/e-invoice/templates' },
           { id: 'fin-einv-lookup', title: 'Tra cứu hóa đơn', path: '/admin/finance/e-invoice/lookup' },

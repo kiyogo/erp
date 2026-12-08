@@ -204,12 +204,11 @@ export const EInvoiceModule: React.FC = () => {
   const currentPath = location.pathname.replace(/^\/admin/, '');
 
   const isCreate = currentPath === '/finance/e-invoice/create';
-  const isDrafts = currentPath === '/finance/e-invoice/drafts';
   const isTemplates = currentPath === '/finance/e-invoice/templates';
   const isLookup = currentPath === '/finance/e-invoice/lookup';
   const isReports = currentPath === '/finance/e-invoice/reports';
   const isProviders = currentPath === '/finance/e-invoice/providers';
-  const isList = !isCreate && !isDrafts && !isTemplates && !isLookup && !isReports && !isProviders;
+  const isList = !isCreate && !isTemplates && !isLookup && !isReports && !isProviders;
 
   const [data, setData] = useState<EInvoice[]>(INITIAL_INVOICES);
   const [unifiedInvoices, setUnifiedInvoices] = useState<any[]>([]);
@@ -230,13 +229,15 @@ export const EInvoiceModule: React.FC = () => {
     apiVoidedDraftCount: 0,
     failedCount: 0,
   });
-  const [legalStatusFilter, setLegalStatusFilter] = useState<string>('all');
+  const [legalStatusFilter, setLegalStatusFilter] = useState<string>(() => {
+    const qStatus = new URLSearchParams(location.search).get('status');
+    return currentPath === '/finance/e-invoice/drafts' ? 'draft' : (qStatus || 'all');
+  });
   const [appFilter, setAppFilter] = useState<string>('all');
   const [availableAppCodes, setAvailableAppCodes] = useState<string[]>([]);
   const [selectedUnifiedKeys, setSelectedUnifiedKeys] = useState<Array<string | number>>([]);
   const [sepayCfg, setSepayCfg] = useState<any>({});
   const [listSourceFilter, setListSourceFilter] = useState<'all' | 'synced' | 'internal'>('all');
-  const [draftsSourceFilter, setDraftsSourceFilter] = useState<'all' | 'api' | 'internal' | 'voided'>('all');
   const [syncedReasonModal, setSyncedReasonModal] = useState<{ id: string; referenceCode: string; action: 'adjust' | 'replace' } | null>(null);
   const [syncedReason, setSyncedReason] = useState('');
   const [syncedBusy, setSyncedBusy] = useState(false);
@@ -298,6 +299,18 @@ export const EInvoiceModule: React.FC = () => {
     void dataService.refreshGenericData('finance_einvoice_templates').then(rows => setTemplates(Array.isArray(rows) ? rows as EInvoiceTemplate[] : []));
     return unsub;
   }, []);
+
+  useEffect(() => {
+    if (currentPath === '/finance/e-invoice/drafts') {
+      navigate('/admin/finance/e-invoice/list?status=draft', { replace: true });
+      return;
+    }
+    if (isList) {
+      const qStatus = new URLSearchParams(location.search).get('status');
+      setLegalStatusFilter(qStatus || 'all');
+      setUnifiedPage(1);
+    }
+  }, [currentPath, location.search, isList]);
 
   useEffect(() => {
     setSelectedUnifiedKeys([]);
@@ -823,34 +836,33 @@ export const EInvoiceModule: React.FC = () => {
   return (
     <div style={{ padding: '16px 10px', width: '100%', boxSizing: 'border-box' }}>
       {/* KPI Cards */}
-      <div style={{ marginBottom: 14, overflowX: 'auto' }}>
+      <div style={{ marginBottom: 14, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
         <Segmented
           value={
-            isDrafts
-              ? '/admin/finance/e-invoice/drafts'
-              : isCreate
-                ? '/admin/finance/e-invoice/create'
-                : isProviders
-                  ? '/admin/finance/e-invoice/providers'
-                  : isTemplates
-                    ? '/admin/finance/e-invoice/templates'
-                    : isLookup
-                      ? '/admin/finance/e-invoice/lookup'
-                      : isReports
-                        ? '/admin/finance/e-invoice/reports'
-                        : '/admin/finance/e-invoice/list'
+            isCreate
+              ? '/admin/finance/e-invoice/create'
+              : isTemplates
+                ? '/admin/finance/e-invoice/templates'
+                : isLookup
+                  ? '/admin/finance/e-invoice/lookup'
+                  : '/admin/finance/e-invoice/list'
           }
           onChange={(nextPath) => navigate(String(nextPath))}
           options={[
             { value: '/admin/finance/e-invoice/list', label: 'Danh sách hóa đơn' },
-            { value: '/admin/finance/e-invoice/drafts', label: 'Hóa đơn nháp' },
             { value: '/admin/finance/e-invoice/create', label: 'Lập hóa đơn' },
-            { value: '/admin/finance/e-invoice/providers', label: 'Nhà cung cấp' },
             { value: '/admin/finance/e-invoice/templates', label: 'Mẫu hóa đơn' },
             { value: '/admin/finance/e-invoice/lookup', label: 'Tra cứu' },
-            { value: '/admin/finance/e-invoice/reports', label: 'Báo cáo' },
           ]}
         />
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <Button onClick={() => navigate('/admin/finance/settings/integrations')}>
+            Cấu hình nhà cung cấp
+          </Button>
+          <Button onClick={() => navigate('/admin/finance/inventory/reports')}>
+            Báo cáo hóa đơn
+          </Button>
+        </div>
       </div>
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 14, marginBottom: 14 }}>
@@ -1047,80 +1059,6 @@ export const EInvoiceModule: React.FC = () => {
         </Card>
       )}
 
-      {/* VIEW: DRAFTS (Danh sách bản nháp nội bộ và nháp đồng bộ API) */}
-      {isDrafts && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-            <Segmented
-              value={draftsSourceFilter}
-              onChange={(v: any) => setDraftsSourceFilter(v)}
-              options={[
-                { value: 'all', label: `Tất cả bản nháp (${internalDrafts.length + apiPendingDraftCount + apiVoidedDraftCount})` },
-                { value: 'api', label: `Nháp đồng bộ API (${apiPendingDraftCount})` },
-                { value: 'internal', label: `Nháp nội bộ (${internalDrafts.length})` },
-                { value: 'voided', label: `Nháp không xuất (${apiVoidedDraftCount})` },
-              ]}
-            />
-            <Button
-              type="primary"
-              icon={<PlusOutlined />}
-              onClick={() => {
-                form.resetFields();
-                setEditingRecord(null);
-                setInvoiceLines([blankInvoiceLine()]);
-                setModalOpen(true);
-              }}
-              style={{ backgroundColor: '#009688', borderColor: '#009688' }}
-            >
-              Lập nháp nội bộ
-            </Button>
-          </div>
-
-          {(draftsSourceFilter === 'all' || draftsSourceFilter === 'api' || draftsSourceFilter === 'voided') && (
-            <SyncedEInvoiceQueue
-              draftsOnly
-              showEmpty={draftsSourceFilter !== 'all'}
-              initialStatusFilter={draftsSourceFilter === 'voided' ? 'voided_draft' : draftsSourceFilter === 'api' ? 'draft' : 'all'}
-              onChanged={() => void loadSyncedData()}
-            />
-          )}
-
-          {(draftsSourceFilter === 'all' || draftsSourceFilter === 'internal') && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-              <div style={{ fontSize: 13.5, color: '#0F172A' }}>
-                Bản nháp nội bộ lập thủ công ({internalDrafts.length}) · chưa ký số, chưa gửi nhà cung cấp
-              </div>
-              <div className="transparent-table-card">
-                <KTable
-                  dataSource={internalDrafts}
-                  locale={{ emptyText: 'Chưa có bản nháp nội bộ.' }}
-                  columns={[
-                    { title: 'Mã bản nháp', dataIndex: 'invoiceNumber', key: 'invoiceNumber', render: (n: string) => <span style={{ color: '#009688' }}>{n}</span> },
-                    { title: 'Mẫu số và ký hiệu', key: 'sym', render: (_: any, r: EInvoice) => [r.templateCode, r.symbol].filter(Boolean).join(' - ') || 'Chưa gắn mẫu' },
-                    { title: 'Người mua và MST', key: 'buyer', render: (_: any, r: EInvoice) => <div><div style={{ color: '#0F172A' }}>{r.buyerName}</div><div style={{ fontSize: 12, color: '#64748B' }}>MST: {r.buyerTaxCode || 'Chưa khai báo'}</div></div> },
-                    { title: 'Tổng thanh toán', dataIndex: 'finalAmount', key: 'finalAmount', render: (v: number) => <span style={{ color: '#009688' }}>{Number(v || 0).toLocaleString('vi-VN')} ₫</span> },
-                    { title: 'Ngày lập nháp', dataIndex: 'issueDate', key: 'issueDate' },
-                    { title: 'Trạng thái pháp lý', dataIndex: 'status', key: 'status', render: () => <Tag color="warning">Nháp nội bộ · Chưa phát hành</Tag> },
-                    {
-                      title: 'Thao tác',
-                      key: 'act',
-                      render: (_: any, r: EInvoice) => (
-                        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                          <Button icon={<EditOutlined />} onClick={() => openDraftEditor(r)}>Sửa nháp</Button>
-                          <Button icon={<CopyOutlined />} onClick={() => copyDraft(r)}>Sao chép</Button>
-                          <Button icon={<EyeOutlined />} onClick={() => setPreviewRecord(r)}>Xem</Button>
-                          <Button danger icon={<DeleteOutlined />} aria-label={`Xóa bản nháp ${r.invoiceNumber}`} title="Xóa bản nháp" onClick={() => void deleteDraft(r)} />
-                        </div>
-                      ),
-                    },
-                  ]}
-                />
-              </div>
-            </div>
-          )}
-        </div>
-      )}
-
       {/* VIEW: TEMPLATES (Mẫu hóa đơn điện tử) */}
       {isTemplates && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
@@ -1190,9 +1128,26 @@ export const EInvoiceModule: React.FC = () => {
         </div>
       )}
 
-      {/* VIEW: DEFAULT (Luồng hóa đơn điện tử thống nhất: Đồng bộ API và Nháp nội bộ) */}
+      {/* VIEW: DEFAULT (Một danh sách hóa đơn điện tử thống nhất theo chuẩn MISA) */}
       {isList && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+          {listSourceFilter === 'all' && (
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+              <Segmented
+                value={legalStatusFilter}
+                onChange={(v: any) => {
+                  setLegalStatusFilter(String(v));
+                  setUnifiedPage(1);
+                }}
+                options={[
+                  { value: 'all', label: `Tất cả (${unifiedTotals.totalCount})` },
+                  { value: 'issued_all', label: `Đã phát hành (${unifiedTotals.confirmedCqtCount + unifiedTotals.issuedPendingCqtCount})` },
+                  { value: 'draft', label: `Chờ phát hành / Nháp (${unifiedTotals.apiPendingDraftCount + unifiedTotals.internalDraftCount})` },
+                  { value: 'voided_draft', label: `Nháp không xuất (${unifiedTotals.apiVoidedDraftCount})` },
+                ]}
+              />
+            </div>
+          )}
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
             <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
               <Segmented
@@ -1253,9 +1208,37 @@ export const EInvoiceModule: React.FC = () => {
               <Button icon={<DownloadOutlined />} onClick={exportInvoiceList} disabled={!filteredData.length}>
                 Xuất bảng kê nội bộ
               </Button>
-              {(unifiedTotals.apiPendingDraftCount > 0 || unifiedTotals.internalDraftCount > 0) && (
-                <Button onClick={() => navigate('/admin/finance/e-invoice/drafts')}>
-                  {`Mở Hóa đơn nháp (${unifiedTotals.apiPendingDraftCount + unifiedTotals.internalDraftCount})`}
+              {unifiedTotals.apiPendingDraftCount > 0 && (
+                <Button
+                  icon={<SendOutlined />}
+                  disabled={syncedBusy}
+                  onClick={() => {
+                    const scopeText = appFilter !== 'all' ? `ứng dụng ${appFilter}` : 'tất cả ứng dụng';
+                    Modal.confirm({
+                      title: `Phát hành nhanh tối đa 50 hóa đơn nháp (${scopeText})`,
+                      content: 'Hệ thống sẽ gửi lần lượt tối đa 50 hóa đơn nháp đồng bộ API sang SePay eInvoice để ký số và lấy mã CQT.',
+                      okText: 'Bắt đầu phát hành',
+                      cancelText: 'Hủy',
+                      onOk: async () => {
+                        setSyncedBusy(true);
+                        try {
+                          const { data: res } = await taxHubApi.batchIssueEInvoices({
+                            appCode: appFilter !== 'all' ? appFilter : undefined,
+                            limit: 50,
+                          });
+                          message.success(`Đã xử lý ${res.totalProcessed} hóa đơn: ${res.issuedCount} đã gửi phát hành, ${res.failedCount} lỗi.`);
+                          setSelectedUnifiedKeys([]);
+                          await loadSyncedData();
+                        } catch (err: any) {
+                          message.error(err?.response?.data?.message || 'Phát hành nhanh hàng loạt thất bại.');
+                        } finally {
+                          setSyncedBusy(false);
+                        }
+                      },
+                    });
+                  }}
+                >
+                  {`Phát hành nhanh (50/${unifiedTotals.apiPendingDraftCount} nháp)`}
                 </Button>
               )}
               <Button
@@ -1492,6 +1475,7 @@ export const EInvoiceModule: React.FC = () => {
                           {record.status === 'Hóa đơn nháp' && <Button icon={<CopyOutlined />} onClick={() => copyDraft(record)}>Sao chép</Button>}
                           <Button icon={<EyeOutlined />} onClick={() => setPreviewRecord(record)}>Xem</Button>
                           <Button icon={<FilePdfOutlined />} onClick={() => exportInvoicePdf(record)}>PDF nháp</Button>
+                          {record.status === 'Hóa đơn nháp' && <Button danger icon={<DeleteOutlined />} aria-label={`Xóa bản nháp ${record.invoiceNumber}`} title="Xóa bản nháp" onClick={() => void deleteDraft(record)} />}
                         </div>
                       );
                     },

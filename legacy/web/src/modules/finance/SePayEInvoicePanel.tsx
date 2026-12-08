@@ -219,7 +219,7 @@ export const SePayEInvoiceConfigPanel: React.FC<{ onConfigSaved?: (config: any) 
         <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginTop: 14, fontSize: 13 }}>
           <div>1. Liên kết tài khoản hóa đơn điện tử (MISA, Viettel, VNPT, EasyInvoice...) trên my.sepay.vn.</div>
           <div>2. Tạo Client ID và Client Secret cho môi trường Sandbox hoặc Production, dán vào đây rồi bấm Lưu.</div>
-          <div>3. Bấm Kiểm tra kết nối để lấy Mã TK nhà cung cấp, sau đó kiểm tra và phát hành tại mục Hóa đơn nháp hoặc Danh sách hóa đơn.</div>
+          <div>3. Bấm Kiểm tra kết nối để lấy Mã TK nhà cung cấp, sau đó lọc Chờ phát hành / Nháp và phát hành ngay tại Danh sách hóa đơn.</div>
           <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 4 }}>
             <Button type="primary" style={PRIMARY_BTN} onClick={() => setGuideOpen(false)}>Đóng</Button>
           </div>

@@ -17,13 +17,13 @@ Toàn bộ đợt cải tổ được chia thành 5 giai đoạn liên tiếp tr
 | **Stage 3** | `9b6b1ea` | Tái cấu trúc sidebar còn **12 phân hệ / 55 mục** (giảm từ **88** mục, `-37.5%`) kèm **39** `<Navigate>` redirect, tạo bộ danh mục dùng chung `FinanceMasterSelects.tsx` + thêm nhanh `+`, hoàn thiện CRUD/GL/COGS/`1562`/HĐĐT nháp cho Bán hàng, Mua hàng, Ngân hàng. |
 | **Stage 4** | `b467892` | Liên thông Sổ cái thật cho Chi phí trả trước (`TK 242 -> 6422/6427`), Vốn góp/Cổ tức (`TK 4111/421/3388`), Giá thành (`TT99`/`TT133`/`TT132`), nâng cấp BCTC `B01-DN`/`B02-DN`/`B03-DN` (công nợ đối tác, `TK 229`, `TK 113`, kỳ trước), thực chi `BudgetModule`, `KPCĐ 2%`/`TNCN` bảng lương, loại stub chết ở Thuế & Chữ ký số. |
 | **Stage 5** | `83943a8` | Sửa race condition chuyển phiên nhanh trong `AuthContext.tsx`, chặn gọi collection khi chưa đăng nhập trong `dataService.ts`, build production, chạy Chrome E2E cô lập (`245` Admin + `24` Employee + `4` Public + `6/6` Flows), cập nhật `CHANGELOG_AI.md`, `CURRENT_STATE.md` & báo cáo tổng kết. |
-| **Tax Hub & E-Invoice** | *(Follow-up)* | Tách ưu tiên `Danh sách hóa đơn` vs `Hóa đơn nháp` (`issued_all`, nút nhảy nhanh nháp), bổ sung chọn nhiều dòng + `batch-issue`/`batch-sync` tối đa 100 HĐ/lượt, và bộ lọc `appCode` (`kiyomc`/`kishop`) cho HĐĐT, Đồng bộ sổ cái & HTKK XML (`01_GTGT`, `01_CNKD_TMDT`). |
+| **Tax Hub & E-Invoice** | `7cd6fcd` + Follow-up | Hợp nhất `Hóa đơn nháp` vào một màn `Danh sách hóa đơn` duy nhất chuẩn MISA (giữ redirect `?status=draft`), ưu tiên hiển thị hóa đơn đã phát hành trước nháp, bổ sung chọn nhiều dòng + `batch-issue`/`batch-sync` tối đa 100 HĐ/lượt, và bộ lọc `appCode` (`kiyomc`/`kishop`) cho HĐĐT, Đồng bộ sổ cái & HTKK XML (`01_GTGT`, `01_CNKD_TMDT`). |
 
 ---
 
 ## 2. Tái cấu trúc Menu thành 12 phân hệ & Bảo toàn tương thích ngược
 
-Cây menu tài chính trong [menuData.tsx](file:///home/ngson/.gemini/antigravity/brain/c67fcb23-367c-47d5-bb9e-7fa073257ed0/scratch/erp-github/legacy/web/src/data/menuData.tsx#L195-L321) giảm từ **88** mục (`'fin-*'`) trước cải tổ xuống còn **55** mục, gom gọn thành đúng **12** nhóm chính, chuyển biểu đồ/dự báo/ngân sách về khu vực Báo cáo và đưa toàn bộ cấu hình/tích hợp về Thiết lập:
+Cây menu tài chính trong [menuData.tsx](file:///home/ngson/.gemini/antigravity/brain/c67fcb23-367c-47d5-bb9e-7fa073257ed0/scratch/erp-github/legacy/web/src/data/menuData.tsx#L195-L321) giảm từ **88** mục (`'fin-*'`) trước cải tổ xuống còn **54** mục, gom gọn thành đúng **12** nhóm chính, chuyển biểu đồ/dự báo/ngân sách về khu vực Báo cáo và đưa toàn bộ cấu hình/tích hợp về Thiết lập:
 
 1. **Tổng quan (`fin-overview`)**: `/admin/finance/overview` — Giữ & gộp điều hướng nhanh.
 2. **Tiền và Ngân hàng (`fin-cash`)**:
@@ -41,7 +41,7 @@ Cây menu tài chính trong [menuData.tsx](file:///home/ngson/.gemini/antigravit
    - `Chứng từ bán hàng` (`/admin/finance/sales/orders`) *(gộp Báo giá, Hợp đồng, Trả lại, Giảm giá ngay trên màn hình)*
    - `Hóa đơn đầu ra` (`/admin/finance/sales/output-invoices`)
 5. **Hóa đơn (`fin-einvoice`)**:
-   - `Hóa đơn điện tử` (`/admin/finance/e-invoice/list`), `Hóa đơn nháp` (`/admin/finance/e-invoice/drafts`), `Hóa đơn kế toán` (`/admin/finance/invoices`), `Mẫu hóa đơn` (`/admin/finance/e-invoice/templates`), `Tra cứu hóa đơn` (`/admin/finance/e-invoice/lookup`). *(Đưa `Nhà cung cấp` về Thiết lập, `Báo cáo hóa đơn` về Báo cáo).*
+   - `Hóa đơn điện tử` (`/admin/finance/e-invoice/list` — gộp cả `Danh sách hóa đơn` và `Chờ phát hành / Nháp` trên một màn hình, redirect `/e-invoice/drafts` -> `?status=draft`), `Hóa đơn kế toán` (`/admin/finance/invoices`), `Mẫu hóa đơn` (`/admin/finance/e-invoice/templates`), `Tra cứu hóa đơn` (`/admin/finance/e-invoice/lookup`). *(Đưa `Nhà cung cấp` về Thiết lập, `Báo cáo hóa đơn` về Báo cáo).*
 6. **Kho hàng (`fin-inventory`)**:
    - `Danh mục hàng hóa` (`/admin/finance/inventory/catalog`) *(gộp Nhóm hàng hóa)*
    - `Nhập, Xuất và Chuyển kho` (`/admin/finance/inventory/import`) *(gộp Nhập, Xuất, Chuyển, Lệnh SX, Lắp ráp theo tab)*
@@ -130,11 +130,11 @@ Mọi số liệu sau được chạy lại trực tiếp sau chỉnh sửa cu�
 
 | Hạng mục kiểm tra | Lệnh / Công cụ thực thi | Kết quả đo được |
 |---|---|---|
-| **Cấu trúc Menu Tài chính** | `menuData.tsx` (`0a24dcd^` vs hiện tại) | Giảm từ **88** mục xuống **55** mục (**-37.5%**), tổ chức gọn trong **12** nhóm chính, kèm **39** `<Navigate>` toàn hệ thống. |
-| **Kiểm thử Backend (`legacy/api`)** | `cd legacy/api && npm test` | **477 / 477 pass** (`0 fail`, `0 skipped`, `23.48s`) qua **84** tệp `.test.mjs`. |
+| **Cấu trúc Menu Tài chính** | `menuData.tsx` (`0a24dcd^` vs hiện tại) | Giảm từ **88** mục xuống **54** mục (**-38.6%**), tổ chức gọn trong **12** nhóm chính, kèm **39** `<Navigate>` toàn hệ thống. |
+| **Kiểm thử Backend (`legacy/api`)** | `cd legacy/api && npm test` | **477 / 477 pass** (`0 fail`, `0 skipped`, `24.06s`) qua **84** tệp `.test.mjs`. |
 | **Kiểm tra Kiểu Frontend** | `cd legacy/web && npx tsc --noEmit` | **Exit code 0** (`0` lỗi TypeScript). |
-| **Kiểm thử Frontend (`legacy/web`)** | `cd legacy/web && npm test` | **262 / 262 pass** (`0 fail`, `0 skipped`, `4.74s`) gồm AST Guardrails (`AGENTS.md`, UI/routing) & rule tests. |
-| **Build Production** | `cd legacy/web && npm run build` | **Exit code 0** (`6.61s`–`7.06s`, `5,352 modules transformed`). |
+| **Kiểm thử Frontend (`legacy/web`)** | `cd legacy/web && npm test` | **262 / 262 pass** (`0 fail`, `0 skipped`, `5.22s`) gồm AST Guardrails (`AGENTS.md`, UI/routing) & rule tests. |
+| **Build Production** | `cd legacy/web && npm run build` | **Exit code 0** (`6.46s`, `5,352 modules transformed`). |
 | **Chrome E2E Cô lập (SQLite)** | `node legacy/web/tests/phase2-browser-e2e.mjs --mode=all` | **245/245** Admin routes, **24/24** Employee routes, **4/4** Public routes, **6/6** Interactive Flows, **9/9** Responsive checks pass; **0** `phase2Gaps`. |
 | **Độ trễ đo được trong E2E** | `finance-refactor-e2e-v2.json` | Tải tuyến (**273** mẫu): p50 **244.9 ms**, p95 **1,600.5 ms**, avg **406.2 ms**; API (**4,929** lượt): p50 **6.4 ms**, p95 **38.3 ms**, avg **12.6 ms**. |
 

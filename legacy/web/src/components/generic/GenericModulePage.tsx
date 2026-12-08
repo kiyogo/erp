@@ -407,6 +407,7 @@ export const GenericModulePage: React.FC = () => {
   if (p === '/finance/payroll/tax') return <Navigate to="/admin/finance/payroll" replace />;
   if (p === '/finance/payroll/timesheet' || p.startsWith('/finance/payroll/timesheet/')) return <PayrollTimesheetModule />;
   if (p.startsWith('/finance/payroll')) return <PayrollModule />;
+  if (p === '/finance/e-invoice/drafts') return <Navigate to={`/admin/finance/e-invoice/list?status=draft${location.hash}`} replace />;
   if (p.startsWith('/finance/e-invoice')) return <EInvoiceModule />;
   if (
     p === '/digital-signature' ||

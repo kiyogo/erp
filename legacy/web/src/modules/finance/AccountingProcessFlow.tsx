@@ -125,7 +125,7 @@ const QUICK_GROUPS: Array<{ group: string; items: Array<{ label: string; path: s
       { label: 'Chứng từ bán hàng', path: '/admin/finance/sales/orders' },
       { label: 'Báo giá khách hàng', path: '/admin/finance/sales/quotes' },
       { label: 'Lập hóa đơn điện tử', path: '/admin/finance/e-invoice/create' },
-      { label: 'Hóa đơn nháp chờ phát hành', path: '/admin/finance/e-invoice/drafts' },
+      { label: 'Hóa đơn nháp chờ phát hành', path: '/admin/finance/e-invoice/list?status=draft' },
     ],
   },
   {
