@@ -198,6 +198,8 @@ export const BankAccountsModule: React.FC = () => {
 
   const [accountCategory, setAccountCategory] = useState<'bank' | 'intermediary'>('bank');
   const [accountProvider, setAccountProvider] = useState<'manual' | 'sepay' | 'pay2s'>('manual');
+  const [accountModalStep, setAccountModalStep] = useState<1 | 2>(1);
+  const [step1BankName, setStep1BankName] = useState('');
   const [hrEmployees, setHrEmployees] = useState<Array<{ id: string; name: string; employeeCode: string; department: string }>>([]);
   const [legalEntityOptions, setLegalEntityOptions] = useState<string[]>([]);
   const [owningUnitOptions, setOwningUnitOptions] = useState<string[]>([]);
@@ -824,6 +826,9 @@ export const BankAccountsModule: React.FC = () => {
             onClick={() => {
               setEditingAccount(record);
               setAccountCategory(/thesieure|gachthe|momo|zalopay|vnpay|trung gian/i.test(String(record.bankName || '')) ? 'intermediary' : 'bank');
+              setAccountProvider('manual');
+              setAccountModalStep(2);
+              setStep1BankName(String(record.bankName || ''));
               const parsed = parseBankAccountMeta(record.notes);
               const existingManagers = String(record.manager || '').split(',').map((s) => s.trim()).filter(Boolean);
               setManagerAssignments(parsed.managers);
@@ -1057,6 +1062,8 @@ export const BankAccountsModule: React.FC = () => {
                 setEditingAccount(null);
                 setAccountCategory('bank');
                 setAccountProvider('manual');
+                setAccountModalStep(1);
+                setStep1BankName('');
                 setManagerAssignments([]);
                 form.resetFields();
                 setModalOpen(true);
@@ -1513,21 +1520,27 @@ export const BankAccountsModule: React.FC = () => {
       {/* VIEW 4: E-BANKING (Tích hợp & Kết nối Ngân hàng điện tử) */}
       {isEBanking && <BankGatewayPanel />}
 
-      {/* Modal Add / Edit Bank Account (Unified: Loại kết nối -> Nhà cung cấp -> Ngân hàng / Đơn vị trung gian) */}
+      {/* Modal Add / Edit Bank Account (2-step: Bước 1 chọn 4 trường cơ bản -> Bước 2 khóa 4 trường đầu & hiện full chi tiết) */}
       <Modal
-        title={editingAccount ? `Cập nhật tài khoản ${editingAccount.accountNumber}` : 'Thêm tài khoản mới'}
+        title={
+          editingAccount
+            ? `Cập nhật tài khoản ${editingAccount.accountNumber}`
+            : (accountModalStep === 1 ? 'Thêm tài khoản mới — Bước 1' : 'Thêm tài khoản mới — Thông tin chi tiết')
+        }
         open={modalOpen}
-        onCancel={() => { setModalOpen(false); setEditingAccount(null); }}
+        onCancel={() => { setModalOpen(false); setEditingAccount(null); setAccountModalStep(1); }}
         footer={null}
-        width={900}
+        width={accountModalStep === 1 ? 680 : 1080}
       >
         <Form form={form} layout="vertical" onFinish={handleSaveBankAccount}>
           <Form.Item label="Loại kết nối">
             <Select
+              disabled={accountModalStep === 2}
               value={accountCategory}
               onChange={(v: any) => {
                 setAccountCategory(v);
                 setAccountProvider('manual');
+                setStep1BankName('');
                 form.setFieldsValue({ bankName: '' });
               }}
               options={[
@@ -1539,6 +1552,7 @@ export const BankAccountsModule: React.FC = () => {
           {accountCategory === 'bank' && (
             <Form.Item label="Nhà cung cấp">
               <Select
+                disabled={accountModalStep === 2}
                 value={accountProvider}
                 onChange={(v: any) => setAccountProvider(v)}
                 options={[
@@ -1555,80 +1569,50 @@ export const BankAccountsModule: React.FC = () => {
             rules={[{ required: true, message: accountCategory === 'bank' ? 'Chọn ngân hàng' : 'Chọn đơn vị trung gian' }]}
           >
             <Select
+              disabled={accountModalStep === 2}
               showSearch
               placeholder={accountCategory === 'bank' ? 'Chọn ngân hàng' : 'Chọn đơn vị trung gian'}
+              onChange={(val: string) => setStep1BankName(String(val || ''))}
               options={
                 accountCategory === 'bank'
                   ? [
-                    'MBBank',
-                    'Vietcombank',
-                    'VietinBank',
-                    'BIDV',
-                    'Agribank',
-                    'Techcombank',
-                    'ACB',
-                    'VPBank',
-                    'TPBank',
-                    'Sacombank',
-                    'HDBank',
-                    'VIB',
-                    'MSB',
-                    'OCB',
-                    'SHB',
-                    'SeABank',
-                    'Eximbank',
-                    'LPBank',
-                    'Nam A Bank',
-                    'Bac A Bank',
-                    'ABBank',
-                    'PVcomBank',
-                    'NCB',
-                    'KienlongBank',
-                    'VietABank',
-                    'VietBank',
-                    'BVBank (Bản Việt)',
-                    'PGBank',
-                    'BaoViet Bank',
-                    'Saigonbank',
-                    'SCB',
-                    'Vikki Bank (Đông Á)',
-                    'MBV (OceanBank)',
-                    'GPBank',
-                    'VCBNeo (CBBank)',
-                    'Co-opBank',
-                    'VBSP (Chính sách xã hội)',
-                    'VDB (Phát triển Việt Nam)',
-                    'Shinhan Bank',
-                    'HSBC Việt Nam',
-                    'Standard Chartered Việt Nam',
-                    'Woori Bank Việt Nam',
-                    'UOB Việt Nam',
-                    'Public Bank Việt Nam',
-                    'CIMB Việt Nam',
-                    'Hong Leong Bank Việt Nam',
-                    'ANZ Việt Nam',
-                    'Citibank Việt Nam',
-                    'Indovina Bank (IVB)',
-                    'VRB (Việt - Nga)',
-                    'CAKE by VPBank',
-                    'Ubank by VPBank',
-                    'Timo by BVBank',
-                    'Liobank by OCB',
-                    'TNEX by MSB',
-                    'KBank Việt Nam',
-                    'DBS Bank Việt Nam',
-                    'Nonghyup Bank',
-                    'IBK (Industrial Bank of Korea)',
-                    'Kookmin Bank',
-                    'KEB Hana Bank',
+                    'MBBank', 'Vietcombank', 'VietinBank', 'BIDV', 'Agribank', 'Techcombank', 'ACB', 'VPBank', 'TPBank', 'Sacombank',
+                    'HDBank', 'VIB', 'MSB', 'OCB', 'SHB', 'SeABank', 'Eximbank', 'LPBank', 'Nam A Bank', 'Bac A Bank',
+                    'ABBank', 'PVcomBank', 'NCB', 'KienlongBank', 'VietABank', 'VietBank', 'BVBank (Bản Việt)', 'PGBank', 'BaoViet Bank', 'Saigonbank',
+                    'SCB', 'Vikki Bank (Đông Á)', 'MBV (OceanBank)', 'GPBank', 'VCBNeo (CBBank)', 'Co-opBank', 'VBSP (Chính sách xã hội)', 'VDB (Phát triển Việt Nam)',
+                    'Shinhan Bank', 'HSBC Việt Nam', 'Standard Chartered Việt Nam', 'Woori Bank Việt Nam', 'UOB Việt Nam', 'Public Bank Việt Nam', 'CIMB Việt Nam',
+                    'Hong Leong Bank Việt Nam', 'ANZ Việt Nam', 'Citibank Việt Nam', 'Indovina Bank (IVB)', 'VRB (Việt - Nga)',
+                    'CAKE by VPBank', 'Ubank by VPBank', 'Timo by BVBank', 'Liobank by OCB', 'TNEX by MSB',
+                    'KBank Việt Nam', 'DBS Bank Việt Nam', 'Nonghyup Bank', 'IBK (Industrial Bank of Korea)', 'Kookmin Bank', 'KEB Hana Bank',
                   ].map((n) => ({ value: n, label: n }))
                   : ['TheSieuRe', 'Gachthe1s', 'MoMo', 'ZaloPay', 'VNPay', 'Viettel Money', 'ShopeePay', 'Payoo', '9Pay', 'BaoKim', 'OnePay', 'NganLuong'].map((n) => ({ value: n, label: n }))
               }
             />
           </Form.Item>
           <Form.Item name="bankCode" label={accountCategory === 'bank' ? 'Mã ngân hàng' : 'Mã trung gian'}>
-            <Input placeholder="Tự động sinh mã" />
+            <Input disabled={accountModalStep === 2} placeholder="Tự động sinh mã" />
           </Form.Item>
+
+          {accountModalStep === 1 ? (
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+              <Button onClick={() => { setModalOpen(false); setEditingAccount(null); }}>Hủy</Button>
+              <Button
+                type="primary"
+                style={{ backgroundColor: '#009688', borderColor: '#009688' }}
+                onClick={() => {
+                  const chosen = String(form.getFieldValue('bankName') || step1BankName || '').trim();
+                  if (!chosen) {
+                    message.warning(accountCategory === 'bank' ? 'Vui lòng chọn ngân hàng trước khi tiếp tục.' : 'Vui lòng chọn đơn vị trung gian trước khi tiếp tục.');
+                    return;
+                  }
+                  setAccountModalStep(2);
+                }}
+              >
+                Tiếp tục
+              </Button>
+            </div>
+          ) : (
+            <>
           <Form.Item name="accountNumber" label="Số tài khoản" rules={[{ required: true, message: 'Nhập số tài khoản' }]}>
             <Input placeholder="6666662018" />
           </Form.Item>
@@ -1640,10 +1624,10 @@ export const BankAccountsModule: React.FC = () => {
           </Form.Item>
           {accountCategory === 'bank' && accountProvider !== 'manual' && (
             <>
-              <Form.Item name="apiToken" label={accountProvider === 'sepay' ? 'API Token SePay' : 'Secret Key Pay2S'}>
-                <Input placeholder={accountProvider === 'sepay' ? 'Bearer token SePay' : 'Secret Key Pay2S'} />
+              <Form.Item name="apiToken" label={accountProvider === 'sepay' ? 'API Key SePay (đọc lịch sử sao kê)' : 'API Key / Secret Key Pay2S (đọc lịch sử sao kê)'}>
+                <Input placeholder={accountProvider === 'sepay' ? 'Nhập API Key / Bearer Token SePay' : 'Nhập Secret Key Pay2S'} />
               </Form.Item>
-              <Form.Item name="apiWebhookSecret" label="Khóa Webhook">
+              <Form.Item name="apiWebhookSecret" label="Khóa Webhook (tùy chọn, nhận GD mới tức thì)">
                 <Input placeholder="Nhập khóa xác thực webhook (nếu có)" />
               </Form.Item>
             </>
@@ -1861,11 +1845,13 @@ export const BankAccountsModule: React.FC = () => {
           </div>
 
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
-            <Button onClick={() => { setModalOpen(false); setEditingAccount(null); }}>Hủy</Button>
+            <Button onClick={() => { setModalOpen(false); setEditingAccount(null); setAccountModalStep(1); }}>Hủy</Button>
             <Button type="primary" htmlType="submit" style={{ backgroundColor: '#009688', borderColor: '#009688' }}>
               {editingAccount ? 'Lưu cập nhật' : 'Thêm tài khoản'}
             </Button>
           </div>
+            </>
+          )}
         </Form>
       </Modal>
 
