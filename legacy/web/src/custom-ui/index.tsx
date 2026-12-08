@@ -1792,7 +1792,7 @@ export const Select: React.FC<SelectProps> = ({
                   background: 'transparent',
                   flex: 1,
                   minWidth: values.length === 0 ? '60px' : (searchQuery ? Math.max(searchQuery.length * 8 + 16, 50) : 4),
-                  fontSize: size === 'small' ? '12px' : '13px',
+                  fontSize: size === 'small' ? '12px' : 'inherit',
                   fontFamily: 'inherit',
                   fontWeight: 400,
                   color: '#1E293B',
@@ -1804,7 +1804,7 @@ export const Select: React.FC<SelectProps> = ({
               />
             ) : (
               values.length === 0 && (
-                <span className="ant-select-selection-placeholder" style={{ color: '#94A3B8', fontSize: size === 'small' ? 12 : 13 }}>
+                <span className="ant-select-selection-placeholder" style={{ color: '#94A3B8', fontSize: size === 'small' ? 12 : 'inherit' }}>
                   {effectivePlaceholder}
                 </span>
               )
@@ -1837,7 +1837,7 @@ export const Select: React.FC<SelectProps> = ({
                     boxShadow: 'none',
                     background: 'transparent',
                     width: '100%',
-                    fontSize: size === 'small' ? '12px' : '13px',
+                    fontSize: size === 'small' ? '12px' : 'inherit',
                     fontFamily: 'inherit',
                     fontWeight: 400,
                     color: '#1E293B',
@@ -1865,7 +1865,7 @@ export const Select: React.FC<SelectProps> = ({
                   display: 'flex',
                   alignItems: 'center',
                   textAlign: 'left',
-                  fontSize: size === 'small' ? '12px' : '13px',
+                  fontSize: size === 'small' ? '12px' : 'inherit',
                   fontFamily: 'inherit',
                   fontWeight: 400,
                   color: selectedOption ? '#1E293B' : '#94A3B8',
