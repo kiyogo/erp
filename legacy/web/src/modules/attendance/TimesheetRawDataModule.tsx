@@ -99,24 +99,24 @@ export const TimesheetRawDataModule: React.FC = () => {
 
   const columns = [
     {
-      title: 'Mã Log & Thời gian chính xác',
+      title: 'Mã Log, thời gian chính xác',
       key: 'logId',
       render: (_: any, record: EnterpriseRawLogItem) => (
         <div>
-          <div style={{ fontWeight: 800, color: '#009688', fontSize: 13 }}>{record.logId}</div>
-          <div style={{ fontSize: 11.5, color: '#0F172A', fontWeight: 600, marginTop: 2 }}>
+          <div style={{ color: '#009688', fontSize: 13 }}>{record.logId}</div>
+          <div style={{ fontSize: 12, color: '#0F172A', marginTop: 2 }}>
             <code>{record.timestamp}</code>
           </div>
         </div>
       ),
     },
     {
-      title: 'Thiết bị quẹt thẻ & IP Gateway',
+      title: 'Thiết bị quẹt thẻ, IP Gateway',
       key: 'terminal',
       render: (_: any, record: EnterpriseRawLogItem) => (
         <div>
-          <div style={{ fontWeight: 600, color: '#0F172A', fontSize: 13 }}>{record.terminalName}</div>
-          <div style={{ fontSize: 11.5, color: '#2563EB' }}>IP: {record.terminalIp} · UID: {record.cardUid}</div>
+          <div style={{ color: '#0F172A', fontSize: 13 }}>{record.terminalName}</div>
+          <div style={{ fontSize: 12, color: '#2563EB' }}>IP: {record.terminalIp} · UID: {record.cardUid}</div>
         </div>
       ),
     },
@@ -126,26 +126,26 @@ export const TimesheetRawDataModule: React.FC = () => {
       width: 200,
       render: (_: any, record: EnterpriseRawLogItem) => (
         <div>
-          <div style={{ fontWeight: 700, color: '#0F172A', fontSize: 13 }}>{record.employeeName}</div>
-          <div style={{ fontSize: 11.5, color: '#64748B' }}>
+          <div style={{ color: '#0F172A', fontSize: 14 }}>{record.employeeName}</div>
+          <div style={{ fontSize: 12, color: '#64748B' }}>
             Mã: <code>{record.employeeCode}</code> · {record.department}
           </div>
         </div>
       ),
     },
     {
-      title: 'Phương thức & Độ tin cậy',
+      title: 'Phương thức, độ tin cậy',
       key: 'verifyMode',
       width: 210,
       render: (_: any, record: EnterpriseRawLogItem) => (
         <div>
-          <div style={{ fontWeight: 600, color: '#334155', display: 'flex', alignItems: 'center', gap: 6, fontSize: 12.5 }}>
+          <div style={{ color: '#334155', display: 'flex', alignItems: 'center', gap: 6, fontSize: 13 }}>
             {record.verifyMode === 'FaceID AI' && <ScanOutlined style={{ color: '#009688' }} />}
             {record.verifyMode === 'Mobile Geofence GPS' && <EnvironmentOutlined style={{ color: '#2563EB' }} />}
             {record.verifyMode === 'Thẻ Từ NFC' && <IdcardOutlined style={{ color: '#D97706' }} />}
             {record.verifyMode}
           </div>
-          <div style={{ fontSize: 11, color: '#16A34A', fontWeight: 600 }}>
+          <div style={{ fontSize: 12, color: '#16A34A' }}>
             Điểm khớp ghi nhận: {record.matchScore}% {record.temperature && `· Nhiệt độ: ${record.temperature}`}
           </div>
         </div>
@@ -167,10 +167,9 @@ export const TimesheetRawDataModule: React.FC = () => {
     {
       title: 'Thao tác',
       key: 'actions',
-      width: 100,
+      width: 120,
       render: (_: any, record: EnterpriseRawLogItem) => (
         <Button
-          size="small"
           icon={<EyeOutlined />}
           onClick={() => {
             setSelectedLog(record);
@@ -188,35 +187,35 @@ export const TimesheetRawDataModule: React.FC = () => {
       {/* 4 KPI Metric Cards Top Header */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 14, marginBottom: 16 }}>
         <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Tổng bản ghi chấm công thô</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#009688', marginTop: 4 }}>
+          <div style={{ fontSize: 13, color: '#64748B' }}>Tổng bản ghi chấm công thô</div>
+          <div style={{ fontSize: 22, color: '#009688', marginTop: 4 }}>
             {data.length} Bản ghi
           </div>
-          <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>Theo dữ liệu đã lưu trong hệ thống</div>
+          <div style={{ fontSize: 12, color: '#009688', marginTop: 2 }}>Theo dữ liệu đã lưu trong hệ thống</div>
         </div>
 
         <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Bản ghi đã xác nhận hợp lệ</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#16A34A', marginTop: 4 }}>
+          <div style={{ fontSize: 13, color: '#64748B' }}>Bản ghi đã xác nhận hợp lệ</div>
+          <div style={{ fontSize: 22, color: '#16A34A', marginTop: 4 }}>
             {validCount} Lượt điểm danh
           </div>
-          <div style={{ fontSize: 11.5, color: '#16A34A', marginTop: 2 }}>Đã đưa vào dữ liệu đối soát chấm công</div>
+          <div style={{ fontSize: 12, color: '#16A34A', marginTop: 2 }}>Đã đưa vào dữ liệu đối soát chấm công</div>
         </div>
 
         <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Bản ghi trùng lặp</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#64748B', marginTop: 4 }}>
+          <div style={{ fontSize: 13, color: '#64748B' }}>Bản ghi trùng lặp</div>
+          <div style={{ fontSize: 22, color: '#64748B', marginTop: 4 }}>
             {duplicateCount} Bản ghi
           </div>
-          <div style={{ fontSize: 11.5, color: '#64748B', marginTop: 2 }}>Các log đã được đánh dấu trùng lặp</div>
+          <div style={{ fontSize: 12, color: '#64748B', marginTop: 2 }}>Các log đã được đánh dấu trùng lặp</div>
         </div>
 
         <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Thiết bị có dữ liệu đã lưu</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#2563EB', marginTop: 4 }}>
+          <div style={{ fontSize: 13, color: '#64748B' }}>Thiết bị có dữ liệu đã lưu</div>
+          <div style={{ fontSize: 22, color: '#2563EB', marginTop: 4 }}>
             {new Set(data.map((item) => item.terminalName).filter(Boolean)).size} Thiết bị
           </div>
-          <div style={{ fontSize: 11.5, color: '#2563EB', marginTop: 2 }}>Chưa có kết nối thiết bị thời gian thực</div>
+          <div style={{ fontSize: 12, color: '#2563EB', marginTop: 2 }}>Chưa có kết nối thiết bị thời gian thực</div>
         </div>
       </div>
 
@@ -225,19 +224,18 @@ export const TimesheetRawDataModule: React.FC = () => {
         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
           {[
             { key: 'all', label: 'Tất cả log' },
-            { key: 'FaceID AI', label: '📸 FaceID AI' },
+            { key: 'FaceID AI', label: 'FaceID AI', icon: <ScanOutlined style={{ color: '#009688' }} /> },
             { key: 'Thẻ Từ NFC', label: 'Thẻ Từ NFC', icon: <CreditCardOutlined style={{ color: '#0284C7' }} /> },
-            { key: 'Mobile Geofence GPS', label: '📱 GPS Mobile' },
+            { key: 'Mobile Geofence GPS', label: 'GPS Mobile', icon: <MobileOutlined style={{ color: '#2563EB' }} /> },
           ].map((tab) => (
             <Button
               key={tab.key}
-              size="small"
+              icon={tab.icon}
               onClick={() => setModeFilter(tab.key)}
               style={{
                 backgroundColor: modeFilter === tab.key ? '#E0F2F1' : '#FFFFFF',
                 borderColor: modeFilter === tab.key ? '#009688' : '#CBD5E1',
                 color: modeFilter === tab.key ? '#00796B' : '#475569',
-                fontWeight: modeFilter === tab.key ? 700 : 500,
               }}
             >
               {tab.label}
@@ -283,11 +281,11 @@ export const TimesheetRawDataModule: React.FC = () => {
       >
         {selectedLog && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-            <div style={{ background: '#F8FAFC', padding: 16, borderRadius: 8, border: '1px solid #E2E8F0' }}>
+            <div style={{ background: '#FFFFFF', padding: 16, borderRadius: 8, border: '1px solid #E2E8F0' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <div>
-                  <div style={{ fontSize: 13, color: '#009688', fontWeight: 800 }}>{selectedLog.logId}</div>
-                  <div style={{ fontSize: 17, fontWeight: 800, color: '#0F172A', marginTop: 4 }}>
+                  <div style={{ fontSize: 13, color: '#009688' }}>{selectedLog.logId}</div>
+                  <div style={{ fontSize: 16, color: '#0F172A', marginTop: 4 }}>
                     {selectedLog.employeeName}
                   </div>
                 </div>
@@ -302,13 +300,13 @@ export const TimesheetRawDataModule: React.FC = () => {
 
             {/* Technical Verification Details */}
             <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 14 }}>
-              <div style={{ fontSize: 13, fontWeight: 700, color: '#0F172A', marginBottom: 10 }}>
-                Thông Số Kỹ Thuật Bản Ghi Nhận Diện:
+              <div style={{ fontSize: 14, color: '#0F172A', marginBottom: 10 }}>
+                Thông số kỹ thuật bản ghi nhận diện:
               </div>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 8, fontSize: 12.5 }}>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8, fontSize: 13 }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                   <span style={{ color: '#64748B' }}>Thời gian timestamp:</span>
-                  <strong>{selectedLog.timestamp}</strong>
+                  <span>{selectedLog.timestamp}</span>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                   <span style={{ color: '#64748B' }}>Thiết bị thu thập:</span>
@@ -324,12 +322,12 @@ export const TimesheetRawDataModule: React.FC = () => {
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                   <span style={{ color: '#64748B' }}>Điểm khớp được ghi nhận:</span>
-                  <strong style={{ color: '#16A34A' }}>{selectedLog.matchScore}%</strong>
+                  <span style={{ color: '#16A34A' }}>{selectedLog.matchScore}%</span>
                 </div>
                 {selectedLog.gpsCoordinates && (
                   <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                     <span style={{ color: '#64748B' }}>Tọa độ GPS Geofence:</span>
-                    <strong style={{ color: '#2563EB' }}>{selectedLog.gpsCoordinates}</strong>
+                    <span style={{ color: '#2563EB' }}>{selectedLog.gpsCoordinates}</span>
                   </div>
                 )}
               </div>
@@ -337,7 +335,7 @@ export const TimesheetRawDataModule: React.FC = () => {
 
             {/* Raw JSON Payload */}
             <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 14, background: '#0F172A', color: '#F8FAFC' }}>
-              <div style={{ fontSize: 12, fontWeight: 700, color: '#38BDF8', marginBottom: 6, display: 'flex', alignItems: 'center', gap: 6 }}>
+              <div style={{ fontSize: 12, color: '#38BDF8', marginBottom: 6, display: 'flex', alignItems: 'center', gap: 6 }}>
                 <CodeOutlined /> Payload lưu kèm bản ghi:
               </div>
               <pre style={{ margin: 0, fontSize: 11.5, color: '#A5F3FC', whiteSpace: 'pre-wrap', wordBreak: 'break-all', fontFamily: 'monospace' }}>

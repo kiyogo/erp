@@ -71,7 +71,7 @@ export const TrainingModule: React.FC = () => {
     // Không tự điền số giờ, số học viên, ngân sách, địa điểm, ngày kết thúc khi người dùng để trống (trước đây điền 8 giờ, 10 người, 10 triệu, "Hội trường Tầng 3", 30/09/2026).
     const hours = Number(values.durationHours) || 0;
     const parts = Number(values.participantsCount) || 0;
-    const id = `course-${Date.now()}`;
+    const id = `course-${crypto.randomUUID()}`;
     const newCourse: EnterpriseTrainingCourse = {
       ...values,
       key: id,
@@ -397,7 +397,7 @@ export const TrainingModule: React.FC = () => {
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                   <span style={{ color: '#64748B' }}>Thời gian học:</span>
-                  <strong>{selectedCourse.startDate} ➔ {selectedCourse.endDate}</strong>
+                  <span>{selectedCourse.startDate} - {selectedCourse.endDate}</span>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                   <span style={{ color: '#64748B' }}>Kinh phí đào tạo:</span>

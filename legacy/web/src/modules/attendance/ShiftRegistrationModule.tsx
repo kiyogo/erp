@@ -159,7 +159,7 @@ export const ShiftRegistrationModule: React.FC = () => {
     try {
       const range = monthRangeDMY();
       const newCampaign: ShiftRegistrationCampaign = {
-        key: `camp-${Date.now()}`,
+        key: `camp-${crypto.randomUUID()}`,
         code: `DK-${new Date().getFullYear()}-${String(data.length + 1).padStart(2, '0')}`,
         name: values.name,
         orgUnit: values.orgUnit || companyName || orgUnits[0] || '',

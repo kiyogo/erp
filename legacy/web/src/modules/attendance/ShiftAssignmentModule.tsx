@@ -322,7 +322,7 @@ export const ShiftAssignmentModule: React.FC = () => {
             onClick={() => {
               form.resetFields();
               form.setFieldsValue({
-                code: `PC-${new Date().getFullYear()}-${Date.now()}`,
+                code: `PC-${new Date().getFullYear()}-${crypto.randomUUID().slice(0, 6).toUpperCase()}`,
                 effectiveFrom: attendanceDate(),
                 effectiveTo: `${new Date().getFullYear()}-12-31`,
               });
@@ -451,7 +451,7 @@ export const ShiftAssignmentModule: React.FC = () => {
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                   <span style={{ color: '#64748B' }}>Thời hạn áp dụng:</span>
-                  <span>{selectedAssignment.effectiveFrom} ➔ {selectedAssignment.effectiveTo}</span>
+                  <span>{selectedAssignment.effectiveFrom} - {selectedAssignment.effectiveTo}</span>
                 </div>
               </div>
             </div>

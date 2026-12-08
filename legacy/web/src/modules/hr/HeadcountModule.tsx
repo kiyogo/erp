@@ -94,7 +94,7 @@ export const HeadcountModule: React.FC = () => {
     const quota = Number(values.quota) || 10;
     const actual = Number(values.actual) || 0;
     const vac = Math.max(0, quota - actual);
-    const id = `headcount-${Date.now()}`;
+    const id = `headcount-${crypto.randomUUID()}`;
     const newH: EnterpriseHeadcountQuota = {
       ...values,
       key: id,

@@ -309,7 +309,7 @@ export const TimesheetModule: React.FC = () => {
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8, fontSize: 12 }}>
                 {recentLogs(selectedEmp.emp).map((item, idx) => (
                   <div key={idx} style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 0', borderBottom: '1px solid #F1F5F9' }}>
-                    <span><strong>{item.date}</strong>: {item.in} ➔ {item.out}</span>
+                    <span>{item.date}: {item.in} - {item.out}</span>
                     <span style={{ color: '#009688', fontWeight: 600 }}>{item.st}</span>
                   </div>
                 ))}

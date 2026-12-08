@@ -258,7 +258,7 @@ export const ShiftDetailModule: React.FC = () => {
       const shiftObj = shifts.find((s) => s.key === values.shiftKey);
       if (!shiftObj) { message.error('Chọn ca làm việc cho bảng phân ca.'); setSaving(false); return; }
       const planPayload: EnterpriseShiftPlan = {
-        key: editingPlan ? editingPlan.key : `plan-${Date.now()}`,
+        key: editingPlan ? editingPlan.key : `plan-${crypto.randomUUID()}`,
         code: editingPlan ? editingPlan.code : `PC-${new Date().getFullYear()}-${String(data.length + 1).padStart(3, '0')}`,
         name: values.name,
         orgUnit: (values.orgUnit || companyName).normalize('NFC'),

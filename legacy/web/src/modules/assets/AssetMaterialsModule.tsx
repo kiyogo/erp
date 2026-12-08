@@ -117,7 +117,7 @@ export const AssetMaterialsModule: React.FC = () => {
     if (qty === 0) st = 'Hết hàng tồn';
     else if (qty <= min) st = 'Cảnh báo sắp hết';
 
-    const id = `mat-${Date.now()}`;
+    const id = `mat-${crypto.randomUUID()}`;
     const newItem: MaterialItem = {
       ...values,
       key: id,
@@ -129,9 +129,9 @@ export const AssetMaterialsModule: React.FC = () => {
       status: st,
       stockHistory: [
         {
-          id: String(Date.now()),
+          id: crypto.randomUUID(),
           type: 'Nhập kho',
-          ticketCode: `NK-2026-${String(Date.now()).slice(-3)}`,
+          ticketCode: `NK-${new Date().getFullYear()}-${crypto.randomUUID().slice(0, 6).toUpperCase()}`,
           date: new Date().toISOString().substring(0, 10),
           qty: qty,
           unitPrice: Number(values.unitPrice) || 0,
@@ -158,7 +158,7 @@ export const AssetMaterialsModule: React.FC = () => {
     stockForm.resetFields();
     stockForm.setFieldsValue({
       actionType: defaultType,
-      ticketCode: `${defaultType === 'import' ? 'NK' : 'XK'}-2026-${String(Date.now()).slice(-3)}`,
+      ticketCode: `${defaultType === 'import' ? 'NK' : 'XK'}-${new Date().getFullYear()}-${crypto.randomUUID().slice(0, 6).toUpperCase()}`,
       date: new Date().toISOString().substring(0, 10),
       amount: 2,
       unitPrice: item.unitPrice,
@@ -180,7 +180,7 @@ export const AssetMaterialsModule: React.FC = () => {
     else if (newQty <= selectedItem.minThreshold) nextStatus = 'Cảnh báo sắp hết';
 
     const newHistoryRow: StockHistoryItem = {
-      id: String(Date.now()),
+      id: crypto.randomUUID(),
       type: isImport ? 'Nhập kho' : 'Xuất kho thay thế',
       ticketCode: values.ticketCode,
       date: values.date || new Date().toISOString().substring(0, 10),
@@ -241,14 +241,14 @@ export const AssetMaterialsModule: React.FC = () => {
             {lowCount} mã linh kiện
           </div>
           <div style={{ fontSize: 11.5, color: lowCount > 0 ? '#DC2626' : '#16A34A', marginTop: 2 }}>
-            {outOfStockCount > 0 ? `⚠️ ${outOfStockCount} mã đã hết hoàn toàn` : 'Đang ở ngưỡng cần nhập thêm'}
+            {outOfStockCount > 0 ? `${outOfStockCount} mã đã hết hoàn toàn` : 'Đang ở ngưỡng cần nhập thêm'}
           </div>
         </div>
 
         <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 16 }}>
           <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Tỷ lệ sẵn sàng phụ tùng</div>
           <div style={{ fontSize: 22, fontWeight: 800, color: '#16A34A', marginTop: 4 }}>
-            98.5% sẵn sàng
+            {data.length ? `${Math.round(((data.length - outOfStockCount) / data.length) * 100)}% sẵn sàng` : 'Chưa có dữ liệu'}
           </div>
           <div style={{ fontSize: 11.5, color: '#16A34A', marginTop: 2 }}>Ứng cứu sự cố phần cứng tức thì &lt; 2h</div>
         </div>

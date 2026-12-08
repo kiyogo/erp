@@ -22,6 +22,8 @@ import { Modal, Drawer, Form, Input, Select, Button, message, Card, Tag, Alert, 
 export interface RepairItem {
   key: string;
   repairCode: string;
+  assetId?: string;
+  assetKey?: string;
   assetCode: string;
   assetName: string;
   category: string;
@@ -133,9 +135,24 @@ export const AssetRepairsModule: React.FC = () => {
       message.error('Dự toán phải là số nguyên không âm hợp lệ và ngày dự kiến không sớm hơn ngày gửi sửa.');
       return;
     }
+    const selectedAsset = assets.find((item) => String(item.id || item.key || '') === String(values.assetId || ''))
+      || assets.find((item) => String(item.code || item.assetCode || '') === String(values.assetCode || ''));
+    if (!selectedAsset) {
+      message.error('Vui lòng chọn tài sản hợp lệ trong danh mục tài sản.');
+      return;
+    }
+    const canonicalAssetId = String(selectedAsset.id || selectedAsset.key || '');
     setSaving(true);
     try {
-      const saved = (await assetRepairsApi.create({ ...values, estimatedCost })).data.record as RepairItem;
+      const saved = (await assetRepairsApi.create({
+        ...values,
+        assetId: canonicalAssetId,
+        assetKey: canonicalAssetId,
+        assetCode: String(selectedAsset.code || selectedAsset.assetCode || values.assetCode || ''),
+        assetName: String(selectedAsset.name || selectedAsset.assetName || values.assetName || ''),
+        serialNo: String(selectedAsset.serialNo || selectedAsset.serialNumber || values.serialNo || ''),
+        estimatedCost,
+      })).data.record as RepairItem;
       await Promise.allSettled([dataService.refreshGenericData('asset_repairs'), dataService.refreshGenericData('asset_items')]);
       message.success(`Đã lưu phiếu ${saved.repairCode} và chuyển tài sản sang trạng thái sửa chữa.`);
       setModalOpen(false);
@@ -266,37 +283,37 @@ export const AssetRepairsModule: React.FC = () => {
       {/* KPI Cards Top Header */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 14, marginBottom: 16 }}>
         <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 16 }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Chi phí sửa chữa thực tế đã ghi nhận</div>
-          <div style={{ fontSize: 22, fontWeight: 800, color: '#0F172A', marginTop: 4 }}>
+          <div style={{ fontSize: 13, color: '#64748B' }}>Chi phí sửa chữa thực tế đã ghi nhận</div>
+          <div style={{ fontSize: 22, color: '#0F172A', marginTop: 4 }}>
             {totalActualSpend.toLocaleString('vi-VN')} ₫
           </div>
-          <div style={{ fontSize: 11.5, color: '#64748B', marginTop: 2 }}>{fixedCount} lượt sửa đã quyết toán</div>
+          <div style={{ fontSize: 12, color: '#64748B', marginTop: 2 }}>{fixedCount} lượt sửa đã quyết toán</div>
         </div>
 
         <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 16 }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Đang sửa chữa tại hãng</div>
-          <div style={{ fontSize: 22, fontWeight: 800, color: '#2563EB', marginTop: 4 }}>
+          <div style={{ fontSize: 13, color: '#64748B' }}>Đang sửa chữa tại hãng</div>
+          <div style={{ fontSize: 22, color: '#2563EB', marginTop: 4 }}>
             {inProgressCount} thiết bị
           </div>
-          <div style={{ fontSize: 11.5, color: '#2563EB', marginTop: 2 }}>Đang thay thế linh kiện / bảo hành</div>
+          <div style={{ fontSize: 12, color: '#2563EB', marginTop: 2 }}>Đang thay thế linh kiện / bảo hành</div>
         </div>
 
         <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 16 }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Chờ duyệt báo giá dự toán</div>
-          <div style={{ fontSize: 22, fontWeight: 800, color: '#D97706', marginTop: 4 }}>
+          <div style={{ fontSize: 13, color: '#64748B' }}>Chờ duyệt báo giá dự toán</div>
+          <div style={{ fontSize: 22, color: '#D97706', marginTop: 4 }}>
             {pendingQuoteCount} phiếu chờ duyệt
           </div>
-          <div style={{ fontSize: 11.5, color: '#D97706', marginTop: 2 }}>
+          <div style={{ fontSize: 12, color: '#D97706', marginTop: 2 }}>
             {pendingQuoteCount > 0 ? 'Cần lãnh đạo phê duyệt ngân sách' : 'Tất cả báo giá đã duyệt'}
           </div>
         </div>
 
         <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 16 }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Tỷ lệ nghiệm thu thành công</div>
-          <div style={{ fontSize: 22, fontWeight: 800, color: '#009688', marginTop: 4 }}>
+          <div style={{ fontSize: 13, color: '#64748B' }}>Tỷ lệ nghiệm thu thành công</div>
+          <div style={{ fontSize: 22, color: '#009688', marginTop: 4 }}>
             {completionRate === null ? 'Chưa có dữ liệu' : `${completionRate}% đã sửa xong`}
           </div>
-          <div style={{ fontSize: 11.5, color: '#16A34A', marginTop: 2 }}>{fixedCount} hoàn tất / {closedCount} phiếu đã đóng</div>
+          <div style={{ fontSize: 12, color: '#16A34A', marginTop: 2 }}>{fixedCount} hoàn tất / {closedCount} phiếu đã đóng</div>
         </div>
       </div>
 
@@ -320,7 +337,7 @@ export const AssetRepairsModule: React.FC = () => {
               { label: 'Chờ duyệt báo giá', value: 'Chờ duyệt báo giá' },
               { label: 'Đang sửa chữa tại hãng', value: 'Đang sửa chữa tại hãng' },
               { label: 'Chờ linh kiện thay thế', value: 'Chờ linh kiện thay thế' },
-              { label: 'Đã sửa xong & Bàn giao', value: 'Đã sửa xong & Bàn giao' },
+              { label: 'Đã sửa xong và bàn giao', value: 'Đã sửa xong & Bàn giao' },
               { label: 'Không thể sửa chữa', value: 'Không thể sửa chữa' },
             ]}
           />
@@ -348,7 +365,7 @@ export const AssetRepairsModule: React.FC = () => {
             onClick={handleOpenCreate}
             style={{ backgroundColor: '#009688', borderColor: '#009688' }}
           >
-            Lập phiếu báo hỏng &amp; sửa chữa
+            Lập phiếu báo hỏng và sửa chữa
           </Button>
         </div>
       </div>
@@ -359,7 +376,7 @@ export const AssetRepairsModule: React.FC = () => {
           dataSource={filteredData}
           columns={[
             {
-              title: 'Mã phiếu & Mức độ',
+              title: 'Mã phiếu, mức độ',
               key: 'code',
               width: 170,
               render: (_: any, r: RepairItem) => {
@@ -368,7 +385,7 @@ export const AssetRepairsModule: React.FC = () => {
                 if (r.severity.includes('P2')) sevCol = 'orange';
                 return (
                   <div>
-                    <span style={{ fontWeight: 700, color: '#009688', display: 'flex', alignItems: 'center', gap: 6 }}>
+                    <span style={{ color: '#009688', display: 'flex', alignItems: 'center', gap: 6 }}>
                       <ToolOutlined /> {r.repairCode}
                     </span>
                     <Tag color={sevCol} style={{ marginTop: 3 }}>
@@ -379,22 +396,22 @@ export const AssetRepairsModule: React.FC = () => {
               },
             },
             {
-              title: 'Tài sản & Sự cố hư hỏng',
+              title: 'Tài sản, sự cố hư hỏng',
               key: 'asset',
               render: (_: any, r: RepairItem) => (
                 <div>
-                  <strong style={{ color: '#0F172A', fontSize: 13.5 }}>{r.assetName}</strong>
-                  <div style={{ fontSize: 11.5, color: '#009688', fontWeight: 600 }}>Mã: {r.assetCode} · SN: {r.serialNo}</div>
-                  <div style={{ fontSize: 12, color: '#DC2626', marginTop: 2 }}>⚠️ {r.issueDescription}</div>
+                  <div style={{ color: '#0F172A', fontSize: 14 }}>{r.assetName}</div>
+                  <div style={{ fontSize: 12, color: '#009688' }}>Mã: {r.assetCode} · SN: {r.serialNo}</div>
+                  <div style={{ fontSize: 12, color: '#DC2626', marginTop: 2 }}><WarningOutlined /> {r.issueDescription}</div>
                 </div>
               ),
             },
             {
-              title: 'Người báo hỏng & Đơn vị sửa',
+              title: 'Người báo hỏng, đơn vị sửa',
               key: 'vendor',
               render: (_: any, r: RepairItem) => (
                 <div>
-                  <div style={{ fontWeight: 600, color: '#1E293B' }}>
+                  <div style={{ color: '#1E293B' }}>
                     <UserOutlined style={{ fontSize: 11, color: '#64748B' }} /> {r.requester} ({r.department})
                   </div>
                   <div style={{ fontSize: 12, color: '#2563EB', marginTop: 2 }}>{r.vendor}</div>
@@ -407,9 +424,9 @@ export const AssetRepairsModule: React.FC = () => {
               render: (_: any, r: RepairItem) => (
                 <div>
                   <div style={{ fontSize: 12, color: '#64748B' }}>Dự toán: {Number(r.estimatedCost || 0).toLocaleString('vi-VN')} ₫</div>
-                  <strong style={{ color: '#16A34A', fontSize: 13 }}>
+                  <div style={{ color: '#16A34A', fontSize: 13 }}>
                     Thực tế: {Number(r.actualCost || 0).toLocaleString('vi-VN')} ₫
-                  </strong>
+                  </div>
                   <div style={{ fontSize: 11, color: '#64748B' }}>Nguồn: {r.costBearing}</div>
                 </div>
               ),
@@ -421,7 +438,7 @@ export const AssetRepairsModule: React.FC = () => {
                 <div style={{ fontSize: 12 }}>
                   <div>Gửi: {r.startDate}</div>
                   <div style={{ color: '#64748B' }}>Hẹn: {r.expectedEndDate}</div>
-                  {r.completedDate && <div style={{ color: '#16A34A', fontWeight: 600 }}>Xong: {r.completedDate}</div>}
+                  {r.completedDate && <div style={{ color: '#16A34A' }}>Xong: {r.completedDate}</div>}
                 </div>
               ),
             },
@@ -440,11 +457,10 @@ export const AssetRepairsModule: React.FC = () => {
             {
               title: 'Thao tác',
               key: 'act',
-              width: 250,
+              width: 280,
               render: (_: any, r: RepairItem) => (
                 <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                   <Button
-                    size="small"
                     icon={<EyeOutlined />}
                     onClick={() => {
                       setDetailItem(r);
@@ -456,7 +472,6 @@ export const AssetRepairsModule: React.FC = () => {
                   </Button>
                   {r.status === 'Chờ duyệt báo giá' && (
                     <Button
-                      size="small"
                       type="primary"
                       icon={<CheckOutlined />}
                       disabled={saving}
@@ -469,27 +484,26 @@ export const AssetRepairsModule: React.FC = () => {
                   )}
                   {r.status === 'Đang sửa chữa tại hãng' && (
                     <Button
-                      size="small"
                       type="primary"
                       icon={<SafetyCertificateOutlined />}
                       disabled={saving}
                       onClick={() => handleOpenCompleteModal(r)}
                       style={{ backgroundColor: '#16A34A', borderColor: '#16A34A' }}
-                      title="Nghiệm thu & bàn giao"
+                      title="Nghiệm thu và bàn giao"
                     >
                       Nghiệm thu
                     </Button>
                   )}
                   {r.status === 'Đang sửa chữa tại hãng' && (
                     <>
-                      <Button size="small" disabled={saving} onClick={() => handleRepairStatusUpdate(r, 'Chờ linh kiện thay thế')} title="Tạm dừng chờ linh kiện">Chờ linh kiện</Button>
-                      <Button size="small" danger disabled={saving} onClick={() => confirmUnrepairable(r)} title="Đóng phiếu và chuyển chờ thanh lý">Không thể sửa</Button>
+                      <Button disabled={saving} onClick={() => handleRepairStatusUpdate(r, 'Chờ linh kiện thay thế')} title="Tạm dừng chờ linh kiện">Chờ linh kiện</Button>
+                      <Button danger disabled={saving} onClick={() => confirmUnrepairable(r)} title="Đóng phiếu và chuyển chờ thanh lý">Không thể sửa</Button>
                     </>
                   )}
                   {r.status === 'Chờ linh kiện thay thế' && (
                     <>
-                      <Button size="small" type="primary" disabled={saving} onClick={() => handleRepairStatusUpdate(r, 'Đang sửa chữa tại hãng')}>Tiếp tục sửa</Button>
-                      <Button size="small" danger disabled={saving} onClick={() => confirmUnrepairable(r)}>Không thể sửa</Button>
+                      <Button type="primary" disabled={saving} onClick={() => handleRepairStatusUpdate(r, 'Đang sửa chữa tại hãng')}>Tiếp tục sửa</Button>
+                      <Button danger disabled={saving} onClick={() => confirmUnrepairable(r)}>Không thể sửa</Button>
                     </>
                   )}
                 </div>
@@ -500,9 +514,9 @@ export const AssetRepairsModule: React.FC = () => {
         />
       </div>
 
-      {/* MODAL: Lập phiếu báo hỏng sửa chữa 100% trường nhập */}
+      {/* MODAL: Lập phiếu báo hỏng sửa chữa */}
       <Modal
-        title="Lập Phiếu Báo Hỏng &amp; Yêu Cầu Sửa Chữa Thiết Bị"
+        title="Lập phiếu báo hỏng và yêu cầu sửa chữa thiết bị"
         open={modalOpen}
         onCancel={() => setModalOpen(false)}
         footer={null}
@@ -519,7 +533,7 @@ export const AssetRepairsModule: React.FC = () => {
                   { label: 'Khẩn cấp (P1) - Dừng hệ thống', value: 'Khẩn cấp (P1)' },
                   { label: 'Cao (P2) - Ảnh hưởng lớn', value: 'Cao (P2)' },
                   { label: 'Trung bình (P3) - Lỗi cục bộ', value: 'Trung bình (P3)' },
-              { label: 'Thấp - Sự cố nhỏ', value: 'Thấp' },
+                  { label: 'Thấp - Sự cố nhỏ', value: 'Thấp' },
                 ]}
               />
             </Form.Item>
@@ -535,14 +549,23 @@ export const AssetRepairsModule: React.FC = () => {
           </div>
 
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1.2fr 1fr', gap: 14 }}>
-            <Form.Item name="assetCode" label="Tài sản trong danh mục" rules={[{ required: true, message: 'Chọn tài sản trong danh mục' }]}>
+            <Form.Item name="assetId" label="Tài sản trong danh mục" rules={[{ required: true, message: 'Chọn tài sản trong danh mục' }]}>
               <Select
                 showSearch
-                placeholder="Chọn mã tài sản..."
-                options={assets.map((asset) => ({ label: `${asset.code || asset.assetCode} — ${asset.name || asset.assetName} (${asset.status || 'Chưa rõ trạng thái'})`, value: asset.code || asset.assetCode }))}
-                onChange={(code: string) => {
-                  const asset = assets.find((item) => String(item.code || item.assetCode) === String(code));
-                  form.setFieldsValue({ assetName: asset?.name || asset?.assetName || '', serialNo: asset?.serialNo || asset?.serialNumber || '' });
+                placeholder="Chọn tài sản..."
+                options={assets
+                  .filter((asset) => Boolean(asset.id || asset.key))
+                  .map((asset) => ({
+                    label: `${asset.code || asset.assetCode} — ${asset.name || asset.assetName} (${asset.status || 'Chưa rõ trạng thái'})`,
+                    value: String(asset.id || asset.key),
+                  }))}
+                onChange={(assetId: string) => {
+                  const asset = assets.find((item) => String(item.id || item.key || '') === String(assetId));
+                  form.setFieldsValue({
+                    assetCode: asset?.code || asset?.assetCode || '',
+                    assetName: asset?.name || asset?.assetName || '',
+                    serialNo: asset?.serialNo || asset?.serialNumber || '',
+                  });
                 }}
               />
             </Form.Item>
@@ -587,8 +610,8 @@ export const AssetRepairsModule: React.FC = () => {
           </div>
 
           <div style={{ display: 'grid', gridTemplateColumns: '1.1fr 1fr 1fr', gap: 14 }}>
-            <Form.Item name="estimatedCost" label="Dự toán kinh phí sửa (VNĐ)" rules={[{ required: true }]}>
-              <Input type="number" min={0} step={100000} placeholder="Ví dụ: 2500000" />
+            <Form.Item name="estimatedCost" label="Dự toán kinh phí sửa" rules={[{ required: true }]}>
+              <Input type="number" min={0} step={100000} placeholder="Đơn vị: VNĐ" />
             </Form.Item>
             <Form.Item name="startDate" label="Ngày gửi máy" rules={[{ required: true }]}>
               <Input type="date" />
@@ -600,7 +623,7 @@ export const AssetRepairsModule: React.FC = () => {
 
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 14 }}>
             <Form.Item name="requester" label="Người báo hỏng" rules={[{ required: true }]}>
-              <Input placeholder="Ví dụ: Hoàng Quốc Dũng" />
+              <Input placeholder="Nhập tên người báo hỏng" />
             </Form.Item>
             <Form.Item name="department" label="Phòng ban" rules={[{ required: true }]}>
               <Select
@@ -624,7 +647,7 @@ export const AssetRepairsModule: React.FC = () => {
 
       {/* DRAWER: Xem Hồ Sơ Sửa Chữa Chi Tiết */}
       <Drawer
-        title="Hồ Sơ Sửa Chữa &amp; Khắc Phục Sự Cố Kỹ Thuật"
+        title="Hồ sơ sửa chữa và khắc phục sự cố kỹ thuật"
         open={drawerOpen}
         onClose={() => setDrawerOpen(false)}
         width={580}
@@ -632,42 +655,42 @@ export const AssetRepairsModule: React.FC = () => {
         {detailItem && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
             {/* Header */}
-            <div style={{ background: '#F8FAFC', padding: 16, borderRadius: 8, border: '1px solid #E2E8F0' }}>
+            <div style={{ background: '#FFFFFF', padding: 16, borderRadius: 8, border: '1px solid #E2E8F0' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
                 <div>
-                  <div style={{ fontSize: 12, color: '#009688', fontWeight: 700 }}>{detailItem.repairCode}</div>
-                  <div style={{ fontSize: 16, fontWeight: 700, color: '#0F172A', marginTop: 2 }}>{detailItem.assetName}</div>
+                  <div style={{ fontSize: 12, color: '#009688' }}>{detailItem.repairCode}</div>
+                  <div style={{ fontSize: 16, color: '#0F172A', marginTop: 2 }}>{detailItem.assetName}</div>
                 </div>
                 <Tag color={detailItem.severity.includes('P1') ? 'error' : 'orange'}>{detailItem.severity}</Tag>
               </div>
               <div style={{ fontSize: 12, color: '#64748B', marginTop: 4 }}>
-                Mã TS: <strong>{detailItem.assetCode}</strong> · Serial: <code>{detailItem.serialNo}</code>
+                Mã TS: <span>{detailItem.assetCode}</span> · Serial: <code>{detailItem.serialNo}</code>
               </div>
             </div>
 
             {/* Problem & Solution */}
-            <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 14, fontSize: 12.5 }}>
-              <div style={{ fontWeight: 700, color: '#0F172A', marginBottom: 8 }}>Chi tiết sự cố &amp; Phương án:</div>
+            <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 14, fontSize: 13 }}>
+              <div style={{ color: '#0F172A', marginBottom: 8 }}>Chi tiết sự cố và phương án:</div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                 <div>
-                  <span style={{ color: '#DC2626', fontWeight: 600 }}>Hiện tượng hỏng: </span>
+                  <span style={{ color: '#DC2626' }}>Hiện tượng hỏng: </span>
                   <span>{detailItem.issueDescription}</span>
                 </div>
                 {detailItem.rootCause && (
                   <div>
-                    <span style={{ color: '#64748B', fontWeight: 600 }}>Nguyên nhân: </span>
+                    <span style={{ color: '#64748B' }}>Nguyên nhân: </span>
                     <span>{detailItem.rootCause}</span>
                   </div>
                 )}
                 {detailItem.solution && (
                   <div>
-                    <span style={{ color: '#16A34A', fontWeight: 600 }}>Giải pháp kỹ thuật: </span>
+                    <span style={{ color: '#16A34A' }}>Giải pháp kỹ thuật: </span>
                     <span>{detailItem.solution}</span>
                   </div>
                 )}
                 {detailItem.replacedParts && (
                   <div>
-                    <span style={{ color: '#2563EB', fontWeight: 600 }}>Linh kiện thay thế: </span>
+                    <span style={{ color: '#2563EB' }}>Linh kiện thay thế: </span>
                     <span>{detailItem.replacedParts}</span>
                   </div>
                 )}
@@ -676,32 +699,32 @@ export const AssetRepairsModule: React.FC = () => {
 
             {/* Financials */}
             <div style={{ background: '#EFF6FF', border: '1px solid #BFDBFE', padding: 14, borderRadius: 8 }}>
-              <div style={{ fontSize: 13, fontWeight: 700, color: '#1E40AF', marginBottom: 8 }}>Dự Toán Kinh Phí &amp; Thanh Toán</div>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, fontSize: 12.5 }}>
+              <div style={{ fontSize: 14, color: '#1E40AF', marginBottom: 8 }}>Dự toán kinh phí và thanh toán</div>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, fontSize: 13 }}>
                 <div>
                   <span style={{ color: '#64748B' }}>Dự toán ban đầu:</span>
-                  <div style={{ fontWeight: 700, color: '#0F172A' }}>{Number(detailItem.estimatedCost || 0).toLocaleString('vi-VN')} ₫</div>
+                  <div style={{ color: '#0F172A' }}>{Number(detailItem.estimatedCost || 0).toLocaleString('vi-VN')} ₫</div>
                 </div>
                 <div>
                   <span style={{ color: '#64748B' }}>Thực tế thanh toán:</span>
-                  <div style={{ fontWeight: 700, color: '#16A34A' }}>{Number(detailItem.actualCost || 0).toLocaleString('vi-VN')} ₫</div>
+                  <div style={{ color: '#16A34A' }}>{Number(detailItem.actualCost || 0).toLocaleString('vi-VN')} ₫</div>
                 </div>
                 <div>
                   <span style={{ color: '#64748B' }}>Nguồn chi trả:</span>
-                  <strong style={{ color: '#2563EB' }}>{detailItem.costBearing}</strong>
+                  <div style={{ color: '#2563EB' }}>{detailItem.costBearing}</div>
                 </div>
                 <div>
                   <span style={{ color: '#64748B' }}>Bảo hành sau sửa:</span>
-                  <strong>{detailItem.warrantyAfterRepair}</strong>
+                  <div>{detailItem.warrantyAfterRepair}</div>
                 </div>
               </div>
             </div>
 
             {/* Vendor & Timings */}
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 12.5, background: '#F8FAFC', padding: 12, borderRadius: 8, border: '1px solid #E2E8F0' }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 13, background: '#FFFFFF', padding: 12, borderRadius: 8, border: '1px solid #E2E8F0' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                 <span style={{ color: '#64748B' }}>Đơn vị sửa chữa:</span>
-                <strong>{detailItem.vendor}</strong>
+                <span>{detailItem.vendor}</span>
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                 <span style={{ color: '#64748B' }}>Liên hệ kỹ thuật:</span>
@@ -716,7 +739,7 @@ export const AssetRepairsModule: React.FC = () => {
                 <span>{detailItem.expectedEndDate}</span>
               </div>
               {detailItem.completedDate && (
-                <div style={{ display: 'flex', justifyContent: 'space-between', color: '#16A34A', fontWeight: 600 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', color: '#16A34A' }}>
                   <span>Thực tế bàn giao:</span>
                   <span>{detailItem.completedDate}</span>
                 </div>
@@ -771,7 +794,7 @@ export const AssetRepairsModule: React.FC = () => {
 
       {/* MODAL: Nghiệm thu hoàn thành sửa chữa */}
       <Modal
-        title="Biên Bản Nghiệm Thu Kỹ Thuật Sau Sửa Chữa"
+        title="Biên bản nghiệm thu kỹ thuật sau sửa chữa"
         open={completeModalOpen}
         onCancel={() => setCompleteModalOpen(false)}
         footer={null}
@@ -787,25 +810,26 @@ export const AssetRepairsModule: React.FC = () => {
             />
 
             <div>
-              <label style={{ fontSize: 13, fontWeight: 600, color: '#0F172A', display: 'block', marginBottom: 6 }}>
-                Chi phí sửa chữa thực tế (VNĐ):
+              <label style={{ fontSize: 14, color: '#0F172A', display: 'block', marginBottom: 6 }}>
+                Chi phí sửa chữa thực tế:
               </label>
               <Input
                 type="number"
                 min={0}
                 step={100000}
+                placeholder="Đơn vị: VNĐ"
                 value={actualCostInput}
                 onChange={(e) => setActualCostInput(Number(e.target.value))}
-                style={{ fontSize: 15, fontWeight: 700, color: '#16A34A' }}
+                style={{ fontSize: 14, color: '#16A34A' }}
               />
-              <span style={{ fontSize: 11.5, color: '#64748B', marginTop: 4, display: 'block' }}>
+              <span style={{ fontSize: 12, color: '#64748B', marginTop: 4, display: 'block' }}>
                 * Dự toán ban đầu: {Number(completeTarget.estimatedCost || 0).toLocaleString('vi-VN')} ₫
               </span>
             </div>
 
             <div>
-              <label style={{ fontSize: 13, fontWeight: 600, color: '#0F172A', display: 'block', marginBottom: 6 }}>
-                Đánh giá chất lượng sau sửa chữa &amp; Bàn giao:
+              <label style={{ fontSize: 14, color: '#0F172A', display: 'block', marginBottom: 6 }}>
+                Đánh giá chất lượng sau sửa chữa và bàn giao:
               </label>
               <Input.TextArea
                 rows={3}
@@ -823,7 +847,7 @@ export const AssetRepairsModule: React.FC = () => {
                 onClick={handleConfirmComplete}
                 style={{ backgroundColor: '#16A34A', borderColor: '#16A34A' }}
               >
-                Xác nhận nghiệm thu &amp; Bàn giao
+                Xác nhận nghiệm thu và bàn giao
               </Button>
             </div>
           </div>

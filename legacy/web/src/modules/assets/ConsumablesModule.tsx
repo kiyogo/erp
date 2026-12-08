@@ -115,7 +115,7 @@ export const ConsumablesModule: React.FC = () => {
     if (qty === 0) st = 'Hết hàng tồn';
     else if (qty <= min) st = 'Sắp hết hàng';
 
-    const id = `item-${Date.now()}`;
+    const id = `item-${crypto.randomUUID()}`;
     const newItem: ConsumableItem = {
       ...values,
       key: id,
@@ -127,7 +127,7 @@ export const ConsumablesModule: React.FC = () => {
       status: st,
       stockHistory: [
         {
-          ticketCode: `NK-VPP-INIT-${Date.now().toString().slice(-4)}`,
+          ticketCode: `NK-VPP-INIT-${crypto.randomUUID().slice(0, 6).toUpperCase()}`,
           date: new Date().toISOString().substring(0, 10),
           type: 'Nhập kho',
           qty: qty,
@@ -154,7 +154,7 @@ export const ConsumablesModule: React.FC = () => {
     setStockActionType(type);
     stockForm.resetFields();
     stockForm.setFieldsValue({
-      ticketCode: `${type === 'import' ? 'NK' : 'XK'}-VPP-${Date.now().toString().slice(-4)}`,
+      ticketCode: `${type === 'import' ? 'NK' : 'XK'}-VPP-${crypto.randomUUID().slice(0, 6).toUpperCase()}`,
       actionType: type,
       amount: type === 'import' ? 10 : 1,
       department: type === 'import' ? 'Kho Hành Chính' : 'Khối Kỹ Thuật Dev',
@@ -240,14 +240,14 @@ export const ConsumablesModule: React.FC = () => {
             {lowStockCount} mặt hàng
           </div>
           <div style={{ fontSize: 11.5, color: lowStockCount > 0 ? '#DC2626' : '#16A34A', marginTop: 2 }}>
-            {outOfStockCount > 0 ? `⚠️ Có ${outOfStockCount} mặt hàng đã hết tồn kho (0)` : 'Cần lập đơn mua sắm bổ sung'}
+            {outOfStockCount > 0 ? `Có ${outOfStockCount} mặt hàng đã hết tồn kho` : 'Cần lập đơn mua sắm bổ sung'}
           </div>
         </div>
 
         <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 16 }}>
           <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Tỷ lệ đáp ứng cấp phát phòng ban</div>
           <div style={{ fontSize: 22, fontWeight: 800, color: '#16A34A', marginTop: 4 }}>
-            99.6% tức thì
+            {data.length ? `${Math.round(((data.length - outOfStockCount) / data.length) * 100)}% sẵn sàng` : 'Chưa có dữ liệu'}
           </div>
           <div style={{ fontSize: 11.5, color: '#16A34A', marginTop: 2 }}>Thời gian giao vật tư nội bộ &lt; 15 phút</div>
         </div>
@@ -506,7 +506,7 @@ export const ConsumablesModule: React.FC = () => {
 
       {/* MODAL: Lập Phiếu Nhập / Xuất Cấp Phát (Phiếu 01-VT / 02-VT) */}
       <Modal
-        title={stockActionType === 'import' ? `📥 Lập Phiếu Nhập Kho: ${detailItem?.itemName}` : `📤 Lập Phiếu Xuất Cấp Phát: ${detailItem?.itemName}`}
+        title={stockActionType === 'import' ? `Lập phiếu nhập kho: ${detailItem?.itemName}` : `Lập phiếu xuất cấp phát: ${detailItem?.itemName}`}
         open={stockModalOpen}
         onCancel={() => setStockModalOpen(false)}
         footer={null}

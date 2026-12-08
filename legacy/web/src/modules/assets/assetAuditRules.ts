@@ -4,6 +4,7 @@
 export const WHOLE_COMPANY_SCOPE = 'Toàn bộ công ty';
 
 export interface AuditAsset {
+  id?: string;
   key?: string;
   code?: string;
   barcode?: string;
@@ -19,6 +20,7 @@ export interface AuditAsset {
 }
 
 export interface AuditScanLine {
+  assetId?: string;
   code: string;
   name: string;
   barcode: string;
@@ -79,14 +81,16 @@ export type ScanOutcome = 'matched' | 'surplus' | 'unknown' | 'duplicate';
 export function applyAuditScan(audit: AuditCounts, assets: AuditAsset[], scannedCode: string, scannedAt: string, damaged = false): { outcome: ScanOutcome; line?: AuditScanLine; itemsList: AuditScanLine[] } {
   const code = normalize(scannedCode);
   if (!code) throw new Error('Vui lòng nhập hoặc quét mã tài sản.');
-  const asset = assets.find((item) => normalize(item.barcode) === code || normalize(item.code) === code);
+  const asset = assets.find((item) => normalize(item.barcode) === code || normalize(item.code) === code || (item.id && normalize(item.id) === code) || (item.key && normalize(item.key) === code));
+  const canonicalAssetId = asset ? String(asset.id || asset.key || '').trim() : '';
   const lineKey = asset ? normalize(asset.code || asset.barcode) : code;
-  if (audit.itemsList.some((line) => normalize(line.code) === lineKey || normalize(line.barcode) === code)) {
+  if (audit.itemsList.some((line) => (canonicalAssetId && line.assetId && line.assetId === canonicalAssetId) || normalize(line.code) === lineKey || normalize(line.barcode) === code)) {
     return { outcome: 'duplicate', itemsList: audit.itemsList };
   }
   const inScope = asset && auditScopeAssets([asset], audit.scope).length === 1;
   const line: AuditScanLine = asset
     ? {
+        ...(canonicalAssetId ? { assetId: canonicalAssetId } : {}),
         code: asset.code || code, name: asset.name || '', barcode: asset.barcode || '', category: asset.category || '',
         holder: asset.assignedTo || '', location: asset.location || asset.department || '',
         auditStatus: inScope ? (damaged ? 'Hỏng hóc' : 'Khớp chuẩn') : 'Thừa', scannedAt, value: inScope ? assetBookValue(asset) : 0,
@@ -97,6 +101,11 @@ export function applyAuditScan(audit: AuditCounts, assets: AuditAsset[], scanned
 
 /** Tài sản trong phạm vi chưa quét được: thiếu so với sổ. */
 export function missingAssets(audit: AuditCounts, assets: AuditAsset[]): AuditAsset[] {
-  const scanned = new Set(audit.itemsList.map((line) => normalize(line.code)));
-  return auditScopeAssets(assets, audit.scope).filter((asset) => !scanned.has(normalize(asset.code || asset.barcode)));
+  const scannedIds = new Set(audit.itemsList.map((line) => String(line.assetId || '').trim()).filter(Boolean));
+  const scannedCodes = new Set(audit.itemsList.map((line) => normalize(line.code)));
+  return auditScopeAssets(assets, audit.scope).filter((asset) => {
+    const canonicalAssetId = String(asset.id || asset.key || '').trim();
+    if (canonicalAssetId && scannedIds.has(canonicalAssetId)) return false;
+    return !scannedCodes.has(normalize(asset.code || asset.barcode));
+  });
 }

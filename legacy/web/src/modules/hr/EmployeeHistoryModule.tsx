@@ -139,30 +139,19 @@ const isRealEkycRecord = (record: any) => Boolean(
   record?.faceMatchScore
 );
 
-const matchesStoredEkyc = (stored: any, employee: any) => {
-  if (!stored || !employee) return false;
-  const storedName = firstText(stored.name, stored.fullName).toLowerCase();
-  const employeeName = firstText(employee.name, employee.fullName).toLowerCase();
-  return Boolean(
-    (stored.userId && (stored.userId === employee.id || stored.userId === employee.userId)) ||
-    (stored.employeeCode && stored.employeeCode === (employee.code || employee.employeeCode)) ||
-    (storedName && employeeName)
-  );
-};
-
 // Dòng xác thực danh tính của một nhân viên từ hồ sơ (details lấy từ GET /employees/:id; danh sách nhân viên không trả details).
-const identityRowOf = (emp: any, index: number, storedEkycData: any) => {
+const identityRowOf = (emp: any, index: number) => {
   const empName = emp.name || emp.fullName || '';
-  const matchedEkyc = matchesStoredEkyc(storedEkycData, emp) ? storedEkycData : null;
-  
+  const canonicalId = String(emp.id || emp.userId || '');
+
   let details: any = {};
   if (emp.details && typeof emp.details === 'object') {
     details = emp.details;
   } else if (typeof emp.detailsJson === 'string') {
     try { details = JSON.parse(emp.detailsJson); } catch {}
   }
-  
-  const source = { ...details, ...matchedEkyc, ...emp };
+
+  const source = { ...details, ...emp };
 
   const cccdNum = source.docNumber || source.idNumber || source.identityNumber || '';
   const isVerified = Boolean(source.ekycVerified && cccdNum);
@@ -171,12 +160,13 @@ const identityRowOf = (emp: any, index: number, storedEkycData: any) => {
   const certificateId = source.certificateId || source.certId || '';
 
   return {
-    id: `id-real-${emp.id || index}`,
-    userId: emp.id || '',
-    employeeCode: emp.code || emp.employeeCode || `EMP-${index + 100}`,
+    id: `id-real-${canonicalId || index}`,
+    employeeId: canonicalId,
+    userId: canonicalId,
+    employeeCode: emp.code || emp.employeeCode || '',
     employeeName: empName,
     department: emp.department || 'Chưa phân công',
-    position: emp.position || 'Nhân sự',
+    position: emp.position || '',
     email: emp.email || '',
     phone: emp.phone || '',
     avatar: source.cardAvatarUrl || source.livePhotoUrl || source.avatarUrl || emp.avatar || '',
@@ -231,9 +221,9 @@ const CCCDCardPreview: React.FC<{ employee: any; side: 'front' | 'back' }> = ({ 
 
   if (!employee.idNumber && !employee.isVerified) {
     return (
-      <div style={{ textAlign: 'center', padding: '36px 16px', background: '#F8FAFC', borderRadius: 10, border: '1px dashed #CBD5E1', width: '100%', maxWidth: 540 }}>
+      <div style={{ textAlign: 'center', padding: '36px 16px', background: '#FFFFFF', borderRadius: 8, border: '1px dashed #CBD5E1', width: '100%', maxWidth: 540 }}>
         <IdcardOutlined style={{ fontSize: 40, color: '#94A3B8', marginBottom: 12 }} />
-        <div style={{ fontWeight: 600, color: '#64748B', fontSize: 13.5 }}>Chưa có dữ liệu Căn cước công dân</div>
+        <div style={{ color: '#64748B', fontSize: 14 }}>Chưa có dữ liệu Căn cước công dân</div>
         <div style={{ fontSize: 12, color: '#94A3B8', marginTop: 4 }}>Nhân sự chưa cập nhật thông tin CCCD hoặc chưa tải lên ảnh giấy tờ xác thực.</div>
       </div>
     );
@@ -244,7 +234,7 @@ const CCCDCardPreview: React.FC<{ employee: any; side: 'front' | 'back' }> = ({ 
     ? [['Số định danh', employee.idNumber], ['Họ tên', employee.employeeName], ['Ngày sinh', employee.dob], ['Giới tính', employee.gender], ['Quê quán', employee.hometown], ['Nơi thường trú', employee.address], ['Có giá trị đến', employee.expiryDate]]
     : [['Ngày cấp', employee.issueDate], ['Nơi cấp', employee.issuePlace]];
   return (
-    <div style={{ padding: 16, background: '#F8FAFC', borderRadius: 10, border: '1px dashed #CBD5E1', width: '100%', maxWidth: 540, fontSize: 12.5 }}>
+    <div style={{ padding: 16, background: '#FFFFFF', borderRadius: 8, border: '1px dashed #CBD5E1', width: '100%', maxWidth: 540, fontSize: 13 }}>
       <div style={{ color: '#64748B', marginBottom: 8 }}>Chưa có ảnh {side === 'front' ? 'mặt trước' : 'mặt sau'} thẻ căn cước. Thông tin đã lưu trong hồ sơ:</div>
       {rows.map(([label, value]) => (
         <div key={label} style={{ display: 'flex', justifyContent: 'space-between', gap: 12, padding: '3px 0' }}>
@@ -270,26 +260,26 @@ const EKYCVideoPlayback: React.FC<{ employee: any; verifiedAt: string }> = ({ em
 
   if (!hasPlayableVideo && !livePhotoUrl && !employee.isVerified) {
     return (
-      <div style={{ textAlign: 'center', padding: '36px 16px', background: '#F8FAFC', borderRadius: 10, border: '1px dashed #CBD5E1' }}>
+      <div style={{ textAlign: 'center', padding: '36px 16px', background: '#FFFFFF', borderRadius: 8, border: '1px dashed #CBD5E1' }}>
         <VideoCameraOutlined style={{ fontSize: 40, color: '#94A3B8', marginBottom: 12 }} />
-        <div style={{ fontWeight: 600, color: '#64748B', fontSize: 13.5 }}>Chưa có dữ liệu Video / Sinh trắc học eKYC</div>
+        <div style={{ color: '#64748B', fontSize: 14 }}>Chưa có dữ liệu Video / Sinh trắc học eKYC</div>
         <div style={{ fontSize: 12, color: '#94A3B8', marginTop: 4 }}>Nhân sự chưa thực hiện quét khuôn mặt hoặc xác thực sinh trắc học.</div>
       </div>
     );
   }
 
   return (
-    <div style={{ background: '#FFFFFF', borderRadius: 10, padding: 16, color: '#0F172A', border: '1px solid #E2E8F0', boxShadow: '0 2px 8px rgba(0,0,0,0.04)' }}>
+    <div style={{ background: '#FFFFFF', borderRadius: 8, padding: 16, color: '#0F172A', border: '1px solid #E2E8F0' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12, fontSize: 13 }}>
-        <span style={{ color: '#0F766E', fontWeight: 700, display: 'flex', alignItems: 'center', gap: 6 }}>
+        <span style={{ color: '#0F766E', display: 'flex', alignItems: 'center', gap: 6 }}>
           <span style={{ width: 9, height: 9, borderRadius: '50%', background: employee.isVerified ? '#22C55E' : '#EF4444', display: 'inline-block', boxShadow: employee.isVerified ? '0 0 0 3px rgba(34, 197, 94, 0.2)' : '0 0 0 3px rgba(239, 68, 68, 0.2)' }} />
           Sinh trắc học Liveness xác thực: {verifiedAt && verifiedAt !== '—' ? verifiedAt : 'Chưa xác thực'}
         </span>
         <div style={{ display: 'flex', gap: 6 }}>
-          <Tag color={employee.isVerified ? 'success' : 'error'} style={{ margin: 0, fontWeight: 700 }}>
-            {employee.isVerified ? '✓ Live Check PASS' : 'Chưa xác thực'}
+          <Tag color={employee.isVerified ? 'success' : 'error'} style={{ margin: 0 }}>
+            {employee.isVerified ? 'Live Check PASS' : 'Chưa xác thực'}
           </Tag>
-          {employee.faceMatchScore ? <Tag color="processing" style={{ margin: 0, fontWeight: 700 }}>{faceMatchLabel}</Tag> : null}
+          {employee.faceMatchScore ? <Tag color="processing" style={{ margin: 0 }}>{faceMatchLabel}</Tag> : null}
         </div>
       </div>
 
@@ -311,8 +301,7 @@ const EKYCVideoPlayback: React.FC<{ employee: any; verifiedAt: string }> = ({ em
               borderRadius: 10,
               overflow: 'hidden',
               border: '3px solid #10B981',
-              boxShadow: '0 4px 12px rgba(16, 185, 129, 0.2)',
-              background: '#F8FAFC',
+              background: '#FFFFFF',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
@@ -320,7 +309,7 @@ const EKYCVideoPlayback: React.FC<{ employee: any; verifiedAt: string }> = ({ em
           >
             <img src={livePhotoUrl} alt="Ảnh sinh trắc học" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
           </div>
-          <div style={{ fontSize: 12, color: '#64748B', fontWeight: 600 }}>Ảnh chụp chân dung sinh trắc học</div>
+          <div style={{ fontSize: 12, color: '#64748B' }}>Ảnh chụp chân dung sinh trắc học</div>
         </div>
       ) : null}
     </div>
@@ -354,10 +343,11 @@ export const EmployeeHistoryModule: React.FC<{ defaultType?: HistoryRecord['type
   // Mở hộp thoại xác thực danh tính: tải hồ sơ đầy đủ (ảnh thẻ, ảnh, video eKYC) của nhân viên từ máy chủ.
   const openIdentity = async (record: any, tab: 'cccd' | 'video' | 'info') => {
     let row = record;
-    if (record.userId) {
+    const empId = record.employeeId || record.userId;
+    if (empId) {
       try {
-        const { data } = await employeesApi.getOne(record.userId);
-        if (data?.employee) row = { ...record, ...identityRowOf(data.employee, 0, null), id: record.id, employeeCode: record.employeeCode };
+        const { data } = await employeesApi.getOne(empId);
+        if (data?.employee) row = { ...record, ...identityRowOf(data.employee, 0), id: record.id, employeeCode: record.employeeCode };
       } catch {
         message.warning('Không tải được hồ sơ đầy đủ; đang hiện dữ liệu tóm tắt.');
       }
@@ -374,6 +364,7 @@ export const EmployeeHistoryModule: React.FC<{ defaultType?: HistoryRecord['type
       return [];
     }
   });
+  const [bankSaving, setBankSaving] = useState(false);
   const [employees, setEmployees] = useState<Employee[]>(() => {
     try {
       return dataService.getEmployees() || [];
@@ -387,6 +378,7 @@ export const EmployeeHistoryModule: React.FC<{ defaultType?: HistoryRecord['type
   const [editingBankAccount, setEditingBankAccount] = useState<any | null>(null);
   const [viewingBankAccount, setViewingBankAccount] = useState<any | null>(null);
   const [bankForm, setBankForm] = useState({
+    employeeId: '',
     employeeCode: '',
     employeeName: '',
     bankName: '',
@@ -398,47 +390,58 @@ export const EmployeeHistoryModule: React.FC<{ defaultType?: HistoryRecord['type
     note: '',
   });
 
-  const loadBankAccounts = () => {
+  const loadBankAccounts = async () => {
+    try {
+      if (typeof collectionsApi.get === 'function') {
+        const res = await collectionsApi.get<any>('employee_bank_accounts', { limit: 500 });
+        if (Array.isArray(res.data?.data)) {
+          setBankAccounts(res.data.data.map((item: any) => ({ ...item, id: item.id || item.key })));
+          return;
+        }
+      }
+    } catch {}
     try {
       setBankAccounts(dataService.getEmployeeBankAccounts() || []);
-    } catch (e) {}
+    } catch {}
   };
 
   const loadEmployees = async () => {
     try {
       const response = await employeesApi.getAll();
       const rawList = response.data?.data || [];
-      setHistoryEmployees(rawList.map(employee => ({ key: employee.id || employee.userId || employee.key, name: employee.name || employee.fullName, code: employee.employeeCode || employee.code })));
-      const activeEmps = rawList.filter((item: any) => item?.role !== 'ADMIN' && item?.status !== 'Đã nghỉ việc');
+      setHistoryEmployees(
+        rawList
+          .filter((employee: any) => Boolean(employee?.id || employee?.userId))
+          .map((employee: any) => ({
+            key: String(employee.id || employee.userId),
+            name: employee.name || employee.fullName || '',
+            code: employee.employeeCode || employee.code || '',
+          })),
+      );
+      const activeEmps = rawList.filter((item: any) => Boolean(item?.id || item?.userId) && item?.role !== 'ADMIN' && item?.status !== 'Đã nghỉ việc');
       setEmployees(
-        activeEmps.map((item: any) => ({
-          key: item.key || item.id,
-          code: item.code || item.employeeCode,
-          name: item.name || item.fullName,
-          email: item.email,
-          phone: item.phone,
-          department: item.department,
-          position: item.position,
-          status: item.status,
-          joinDate: item.joinDate,
-          salaryBase: Number(item.salaryBase) || 0,
-          avatar: item.avatar,
-        }))
+        activeEmps.map((item: any) => {
+          const canonicalId = String(item.id || item.userId);
+          return {
+            key: canonicalId,
+            id: canonicalId,
+            code: item.code || item.employeeCode,
+            name: item.name || item.fullName,
+            email: item.email,
+            phone: item.phone,
+            department: item.department,
+            position: item.position,
+            status: item.status,
+            joinDate: item.joinDate,
+            salaryBase: Number(item.salaryBase) || 0,
+            avatar: item.avatar,
+          };
+        }),
       );
 
-      let storedEkycData: any = null;
-      try {
-        const rawEkyc = localStorage.getItem('employee_ekyc_verified');
-        if (rawEkyc) {
-          storedEkycData = JSON.parse(rawEkyc);
-        }
-      } catch (e) {}
-
-      const realIdentityRows = activeEmps.map((emp: any, index: number) => identityRowOf(emp, index, storedEkycData));
-
+      const realIdentityRows = activeEmps.map((emp: any, index: number) => identityRowOf(emp, index));
       setIdentityData(realIdentityRows);
-      localStorage.setItem('employee_identity_history', JSON.stringify(realIdentityRows));
-    } catch (e) {}
+    } catch {}
   };
 
   useEffect(() => {
@@ -545,7 +548,7 @@ export const EmployeeHistoryModule: React.FC<{ defaultType?: HistoryRecord['type
     const newRec: HistoryRecord = {
       ...editingHistory,
       key: editingHistory?.key || `hist-${crypto.randomUUID()}`,
-      code: editingHistory?.code || `LS-${Date.now()}`,
+      code: editingHistory?.code || `LS-${crypto.randomUUID().slice(0, 8).toUpperCase()}`,
       employeeId: employee?.key,
       employeeName: employee?.name || '',
       employeeCode: employee?.code || '',
@@ -591,6 +594,7 @@ export const EmployeeHistoryModule: React.FC<{ defaultType?: HistoryRecord['type
   const handleOpenAddBank = () => {
     setEditingBankAccount(null);
     setBankForm({
+      employeeId: '',
       employeeCode: '',
       employeeName: '',
       bankName: '',
@@ -606,9 +610,13 @@ export const EmployeeHistoryModule: React.FC<{ defaultType?: HistoryRecord['type
 
   const handleOpenEditBank = (record: any) => {
     setEditingBankAccount(record);
+    const matchedEmployee =
+      historyEmployees.find((e) => record.employeeId && e.key === record.employeeId) ||
+      historyEmployees.find((e) => record.employeeCode && e.code === record.employeeCode);
     setBankForm({
-      employeeCode: record.employeeCode || '',
-      employeeName: record.employeeName || '',
+      employeeId: record.employeeId || matchedEmployee?.key || '',
+      employeeCode: record.employeeCode || matchedEmployee?.code || '',
+      employeeName: record.employeeName || matchedEmployee?.name || '',
       bankName: record.bankName || '',
       accountNumber: record.accountNumber || '',
       accountHolder: record.accountHolder || '',
@@ -620,69 +628,131 @@ export const EmployeeHistoryModule: React.FC<{ defaultType?: HistoryRecord['type
     setIsBankModalOpen(true);
   };
 
-  const handleSaveBank = () => {
-    if (!bankForm.employeeName || !bankForm.bankName || !bankForm.accountNumber) {
-      message.error('Vui lòng nhập đầy đủ thông tin nhân sự, tên ngân hàng và số tài khoản!');
+  const handleSaveBank = async () => {
+    if (bankSaving) return;
+    if (!bankForm.employeeId || !bankForm.bankName || !bankForm.accountNumber.trim()) {
+      message.error('Vui lòng chọn nhân sự trong hệ thống, nhập tên ngân hàng và số tài khoản.');
       return;
     }
+    const recordId = editingBankAccount?.key || editingBankAccount?.id || `bank-${crypto.randomUUID()}`;
     const payload = {
-      id: editingBankAccount ? editingBankAccount.id : `bank-${Date.now()}`,
+      id: recordId,
+      key: recordId,
+      employeeId: bankForm.employeeId,
       employeeCode: bankForm.employeeCode,
       employeeName: bankForm.employeeName,
       bankName: bankForm.bankName,
-      accountNumber: bankForm.accountNumber,
-      accountHolder: bankForm.accountHolder || bankForm.employeeName.toUpperCase(),
-      branch: bankForm.branch,
+      accountNumber: bankForm.accountNumber.trim(),
+      accountHolder: (bankForm.accountHolder || bankForm.employeeName).trim().toUpperCase(),
+      branch: bankForm.branch.trim(),
       status: bankForm.status,
       isPrimary: bankForm.isPrimary,
-      note: bankForm.note,
+      note: bankForm.note.trim(),
       updatedAt: new Date().toLocaleDateString('vi-VN'),
     };
-    dataService.saveEmployeeBankAccount(payload);
-    message.success(editingBankAccount ? 'Đã cập nhật tài khoản ngân hàng!' : 'Đã thêm mới tài khoản ngân hàng!');
-    setIsBankModalOpen(false);
-    setEditingBankAccount(null);
-    loadBankAccounts();
+    setBankSaving(true);
+    try {
+      const { id: _bankId, key: _bankKey, ...bankPatch } = payload;
+      if (editingBankAccount) {
+        await collectionsApi.update('employee_bank_accounts', recordId, bankPatch);
+      } else {
+        await collectionsApi.create('employee_bank_accounts', { ...bankPatch, key: recordId }, recordId);
+      }
+      if (typeof (dataService as any).invalidateScope === 'function') {
+        (dataService as any).invalidateScope('employee_bank_accounts');
+      }
+      setBankAccounts((prev) => {
+        const exists = prev.some((item) => (item.key || item.id) === recordId);
+        return exists
+          ? prev.map((item) => ((item.key || item.id) === recordId ? payload : item))
+          : [payload, ...prev];
+      });
+      message.success(editingBankAccount ? 'Đã cập nhật tài khoản ngân hàng.' : 'Đã thêm mới tài khoản ngân hàng.');
+      setIsBankModalOpen(false);
+      setEditingBankAccount(null);
+      void loadBankAccounts();
+    } catch (error: any) {
+      message.error(error?.response?.data?.message || 'Không thể lưu tài khoản ngân hàng lên máy chủ.');
+    } finally {
+      setBankSaving(false);
+    }
   };
 
-  const handleApproveBank = (record: any) => {
-    dataService.approveEmployeeBankAccount(record.id);
-    message.success(`Đã phê duyệt tài khoản ngân hàng "${record.bankName}" của ${record.employeeName || 'nhân sự'} thành công!`);
-    loadBankAccounts();
-    if (viewingBankAccount && viewingBankAccount.id === record.id) {
-      setViewingBankAccount({ ...viewingBankAccount, status: 'Đã duyệt' });
+  const handleApproveBank = async (record: any) => {
+    const recordKey = record.key || record.id;
+    if (!recordKey) return;
+    try {
+      const updated = { ...record, status: 'Đã duyệt', updatedAt: new Date().toLocaleDateString('vi-VN') };
+      await collectionsApi.update('employee_bank_accounts', recordKey, { status: 'Đã duyệt', updatedAt: updated.updatedAt });
+      if (typeof (dataService as any).invalidateScope === 'function') {
+        (dataService as any).invalidateScope('employee_bank_accounts');
+      }
+      setBankAccounts((prev) => prev.map((item) => ((item.key || item.id) === recordKey ? updated : item)));
+      message.success(`Đã phê duyệt tài khoản ngân hàng "${record.bankName}" của ${record.employeeName || 'nhân sự'}.`);
+      if (viewingBankAccount && (viewingBankAccount.key || viewingBankAccount.id) === recordKey) {
+        setViewingBankAccount(updated);
+      }
+    } catch (error: any) {
+      message.error(error?.response?.data?.message || 'Không thể phê duyệt tài khoản ngân hàng.');
     }
   };
 
   const handleRejectBank = (record: any) => {
+    const recordKey = record.key || record.id;
+    if (!recordKey) return;
     Modal.confirm({
       title: 'Từ chối tài khoản ngân hàng?',
       content: `Bạn có chắc chắn muốn từ chối tài khoản "${record.bankName}" của nhân sự ${record.employeeName || ''} không?`,
       okText: 'Từ chối duyệt',
       cancelText: 'Hủy',
       okButtonProps: { danger: true },
-      onOk: () => {
-        dataService.rejectEmployeeBankAccount(record.id, 'Thông tin chưa trùng khớp với hồ sơ nhân sự');
-        message.warning(`Đã từ chối tài khoản ngân hàng "${record.bankName}".`);
-        loadBankAccounts();
-        if (viewingBankAccount && viewingBankAccount.id === record.id) {
-          setViewingBankAccount({ ...viewingBankAccount, status: 'Từ chối' });
+      onOk: async () => {
+        try {
+          const updated = {
+            ...record,
+            status: 'Từ chối',
+            note: 'Thông tin chưa trùng khớp với hồ sơ nhân sự',
+            updatedAt: new Date().toLocaleDateString('vi-VN'),
+          };
+          await collectionsApi.update('employee_bank_accounts', recordKey, {
+            status: 'Từ chối',
+            note: updated.note,
+            updatedAt: updated.updatedAt,
+          });
+          if (typeof (dataService as any).invalidateScope === 'function') {
+            (dataService as any).invalidateScope('employee_bank_accounts');
+          }
+          setBankAccounts((prev) => prev.map((item) => ((item.key || item.id) === recordKey ? updated : item)));
+          message.warning(`Đã từ chối tài khoản ngân hàng "${record.bankName}".`);
+          if (viewingBankAccount && (viewingBankAccount.key || viewingBankAccount.id) === recordKey) {
+            setViewingBankAccount(updated);
+          }
+        } catch (error: any) {
+          message.error(error?.response?.data?.message || 'Không thể từ chối tài khoản ngân hàng.');
         }
       },
     });
   };
 
   const handleDeleteBank = (id: string, bankName: string, empName: string) => {
+    if (!id) return;
     Modal.confirm({
       title: 'Xóa tài khoản ngân hàng?',
       content: `Bạn có chắc chắn muốn xóa tài khoản "${bankName}" của nhân sự ${empName} không?`,
       okText: 'Xóa',
       cancelText: 'Hủy',
       okButtonProps: { danger: true },
-      onOk: () => {
-        dataService.deleteEmployeeBankAccount(id);
-        message.success('Đã xóa tài khoản ngân hàng.');
-        loadBankAccounts();
+      onOk: async () => {
+        try {
+          await collectionsApi.remove('employee_bank_accounts', id);
+          if (typeof (dataService as any).invalidateScope === 'function') {
+            (dataService as any).invalidateScope('employee_bank_accounts');
+          }
+          setBankAccounts((prev) => prev.filter((item) => (item.key || item.id) !== id));
+          message.success('Đã xóa tài khoản ngân hàng.');
+        } catch (error: any) {
+          message.error(error?.response?.data?.message || 'Không thể xóa tài khoản ngân hàng.');
+        }
       },
     });
   };
@@ -742,7 +812,7 @@ export const EmployeeHistoryModule: React.FC<{ defaultType?: HistoryRecord['type
       title: 'Mã hồ sơ',
       dataIndex: 'code',
       key: 'code',
-      render: (code: string) => <span style={{ fontWeight: 600, color: '#009688' }}>{code}</span>,
+      render: (code: string) => <span style={{ color: '#009688' }}>{code}</span>,
     },
     {
       title: 'Nhân viên',
@@ -750,8 +820,8 @@ export const EmployeeHistoryModule: React.FC<{ defaultType?: HistoryRecord['type
       key: 'employeeName',
       render: (name: string, record: HistoryRecord) => (
         <div>
-          <div style={{ fontWeight: 600, color: '#212121' }}>{name}</div>
-          <div style={{ fontSize: 11.5, color: '#757575' }}>Mã NV: {record.employeeCode}</div>
+          <div style={{ color: '#212121' }}>{name}</div>
+          <div style={{ fontSize: 12, color: '#757575' }}>Mã NV: {record.employeeCode}</div>
         </div>
       ),
     },
@@ -771,7 +841,6 @@ export const EmployeeHistoryModule: React.FC<{ defaultType?: HistoryRecord['type
               borderRadius: 4,
               backgroundColor: `${color}15`,
               color,
-              fontWeight: 600,
               fontSize: 12,
             }}
           >
@@ -795,7 +864,7 @@ export const EmployeeHistoryModule: React.FC<{ defaultType?: HistoryRecord['type
       title: 'Giá trị mới',
       dataIndex: 'newValue',
       key: 'newValue',
-      render: (val: string) => <span style={{ fontWeight: 600, color: '#212121', fontSize: 13 }}>{val}</span>,
+      render: (val: string) => <span style={{ color: '#212121', fontSize: 13 }}>{val}</span>,
     },
     {
       title: 'Số quyết định',
@@ -809,11 +878,11 @@ export const EmployeeHistoryModule: React.FC<{ defaultType?: HistoryRecord['type
       key: 'signer',
     },
     {
-      title: 'Thao tác', key: 'actions', width: 155,
+      title: 'Thao tác', key: 'actions', width: 210,
       render: (_: unknown, record: HistoryRecord) => <div style={{ display: 'flex', gap: 6 }}>
-        <Button size="small" icon={<EyeOutlined />} onClick={() => setViewingHistory(record)}>Xem</Button>
-        <Button size="small" icon={<EditOutlined />} disabled={historySaving} onClick={() => openHistory(record)}>Sửa</Button>
-        <Button size="small" danger icon={<DeleteOutlined />} disabled={historySaving} onClick={() => deleteHistory(record)}>Xóa</Button>
+        <Button icon={<EyeOutlined />} onClick={() => setViewingHistory(record)}>Xem</Button>
+        <Button icon={<EditOutlined />} disabled={historySaving} onClick={() => openHistory(record)}>Sửa</Button>
+        <Button danger icon={<DeleteOutlined />} disabled={historySaving} onClick={() => deleteHistory(record)}>Xóa</Button>
       </div>,
     },
   ];
@@ -826,37 +895,37 @@ export const EmployeeHistoryModule: React.FC<{ defaultType?: HistoryRecord['type
       width: 220,
       render: (_: any, record: any) => (
         <div>
-          <div style={{ fontWeight: 700, color: '#0F172A', fontSize: 13 }}>{record.employeeName || '—'}</div>
-          <div style={{ fontSize: 11.5, color: '#64748B', marginTop: 2 }}>
+          <div style={{ color: '#0F172A', fontSize: 14 }}>{record.employeeName || '—'}</div>
+          <div style={{ fontSize: 12, color: '#64748B', marginTop: 2 }}>
             Mã NV: <code>{record.employeeCode || 'Chưa gắn'}</code>
           </div>
         </div>
       ),
     },
     {
-      title: 'Thông tin Ngân hàng & STK',
+      title: 'Thông tin ngân hàng, STK',
       key: 'bankInfo',
       width: 240,
       render: (_: any, record: any) => (
         <div>
-          <div style={{ fontWeight: 700, color: '#009688', fontSize: 13.5, display: 'flex', alignItems: 'center', gap: 6 }}>
+          <div style={{ color: '#009688', fontSize: 14, display: 'flex', alignItems: 'center', gap: 6 }}>
             <BankOutlined style={{ fontSize: 14 }} />
             {record.bankName}
           </div>
-          <div style={{ fontSize: 13, fontFamily: 'monospace', fontWeight: 700, color: '#0F172A', marginTop: 2 }}>
+          <div style={{ fontSize: 13, fontFamily: 'monospace', color: '#0F172A', marginTop: 2 }}>
             STK: {record.accountNumber}
           </div>
-          <div style={{ fontSize: 11.5, color: '#64748B', marginTop: 1 }}>Chủ TK: {record.accountHolder}</div>
+          <div style={{ fontSize: 12, color: '#64748B', marginTop: 1 }}>Chủ TK: {record.accountHolder}</div>
         </div>
       ),
     },
     {
-      title: 'Chi nhánh & Ghi chú',
+      title: 'Chi nhánh, ghi chú',
       key: 'branch',
       render: (_: any, record: any) => (
         <div>
-          <div style={{ fontSize: 12.5, color: '#334155', fontWeight: 500 }}>{record.branch || 'Hội sở chính'}</div>
-          {record.note && <div style={{ fontSize: 11.5, color: '#64748B', fontStyle: 'italic', marginTop: 2 }}>{record.note}</div>}
+          <div style={{ fontSize: 13, color: '#334155' }}>{record.branch || 'Hội sở chính'}</div>
+          {record.note && <div style={{ fontSize: 12, color: '#64748B', fontStyle: 'italic', marginTop: 2 }}>{record.note}</div>}
         </div>
       ),
     },
@@ -866,7 +935,7 @@ export const EmployeeHistoryModule: React.FC<{ defaultType?: HistoryRecord['type
       width: 140,
       render: (_: any, record: any) =>
         record.isPrimary ? (
-          <Tag color="success" style={{ fontWeight: 600 }}>● Tài khoản chính</Tag>
+          <Tag color="success">Tài khoản chính</Tag>
         ) : (
           <Tag color="default">Phụ</Tag>
         ),
@@ -885,7 +954,7 @@ export const EmployeeHistoryModule: React.FC<{ defaultType?: HistoryRecord['type
     {
       title: 'Thao tác',
       key: 'actions',
-      width: 190,
+      width: 220,
       render: (_: any, record: any) => {
         const empName = record?.employeeName || 'nhân sự';
         const isPending = record.status === 'Chờ duyệt' || record.status === 'pending';
@@ -895,20 +964,17 @@ export const EmployeeHistoryModule: React.FC<{ defaultType?: HistoryRecord['type
             {isPending && (
               <>
                 <Button
-                  size="small"
                   type="primary"
                   icon={<CheckCircleOutlined />}
-                  onClick={() => handleApproveBank(record)}
-                  style={{ backgroundColor: '#16A34A', borderColor: '#16A34A', fontSize: 11.5, padding: '0 6px' }}
+                  onClick={() => void handleApproveBank(record)}
+                  style={{ backgroundColor: '#16A34A', borderColor: '#16A34A' }}
                 >
                   Duyệt
                 </Button>
                 <Button
-                  size="small"
                   danger
                   icon={<CloseCircleOutlined />}
                   onClick={() => handleRejectBank(record)}
-                  style={{ fontSize: 11.5, padding: '0 6px' }}
                 >
                   Từ chối
                 </Button>
@@ -916,66 +982,36 @@ export const EmployeeHistoryModule: React.FC<{ defaultType?: HistoryRecord['type
             )}
             {isRejected && (
               <Button
-                size="small"
                 type="primary"
                 icon={<CheckCircleOutlined />}
-                onClick={() => handleApproveBank(record)}
-                style={{ backgroundColor: '#16A34A', borderColor: '#16A34A', fontSize: 11.5, padding: '0 6px' }}
+                onClick={() => void handleApproveBank(record)}
+                style={{ backgroundColor: '#16A34A', borderColor: '#16A34A' }}
               >
                 Duyệt lại
               </Button>
             )}
-            <button
+            <Button
+              icon={<EyeOutlined />}
               onClick={() => {
                 setViewingBankAccount(record);
                 setIsBankViewModalOpen(true);
               }}
               title="Xem chi tiết"
-              style={{
-                background: 'transparent',
-                border: '1px solid #CBD5E1',
-                borderRadius: 4,
-                padding: '4px 7px',
-                cursor: 'pointer',
-                color: '#475569',
-                display: 'flex',
-                alignItems: 'center',
-              }}
-            >
-              <EyeOutlined style={{ fontSize: 13 }} />
-            </button>
-            <button
+              style={{ width: 32, padding: 0 }}
+            />
+            <Button
+              icon={<EditOutlined />}
               onClick={() => handleOpenEditBank(record)}
               title="Chỉnh sửa"
-              style={{
-                background: 'transparent',
-                border: '1px solid #E2E8F0',
-                borderRadius: 4,
-                padding: '4px 7px',
-                cursor: 'pointer',
-                color: '#009688',
-                display: 'flex',
-                alignItems: 'center',
-              }}
-            >
-              <EditOutlined style={{ fontSize: 13 }} />
-            </button>
-            <button
-              onClick={() => handleDeleteBank(record?.id || '', record?.bankName || '', empName)}
+              style={{ width: 32, padding: 0, color: '#009688' }}
+            />
+            <Button
+              danger
+              icon={<DeleteOutlined />}
+              onClick={() => handleDeleteBank(record?.key || record?.id || '', record?.bankName || '', empName)}
               title="Xóa"
-              style={{
-                background: 'transparent',
-                border: '1px solid #FEE2E2',
-                borderRadius: 4,
-                padding: '4px 7px',
-                cursor: 'pointer',
-                color: '#EF4444',
-                display: 'flex',
-                alignItems: 'center',
-              }}
-            >
-              <DeleteOutlined style={{ fontSize: 13 }} />
-            </button>
+              style={{ width: 32, padding: 0 }}
+            />
           </div>
         );
       },
@@ -985,14 +1021,14 @@ export const EmployeeHistoryModule: React.FC<{ defaultType?: HistoryRecord['type
   // Identity Verification History Columns (Includes 100% Real System Employees + CCCD 2 mặt + Video & Photo)
   const identityColumns = [
     {
-      title: 'Mã & Họ tên Nhân sự',
+      title: 'Mã, họ tên nhân sự',
       key: 'employeeName',
       width: 220,
       render: (_: any, record: any) => (
         <div>
-          <div style={{ fontWeight: 700, color: '#0F172A', fontSize: 13.5 }}>{record.employeeName}</div>
-          <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2, fontWeight: 600 }}>
-            Mã: <code>{record.employeeCode}</code> · {record.department}
+          <div style={{ color: '#0F172A', fontSize: 14 }}>{record.employeeName}</div>
+          <div style={{ fontSize: 12, color: '#009688', marginTop: 2 }}>
+            Mã: <code>{record.employeeCode || '—'}</code> · {record.department}
           </div>
         </div>
       ),
@@ -1006,12 +1042,12 @@ export const EmployeeHistoryModule: React.FC<{ defaultType?: HistoryRecord['type
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <SafetyCertificateOutlined style={{ color: '#009688', fontSize: 18 }} />
             <div>
-              <div style={{ fontWeight: 600, color: '#0F172A', fontSize: 12.5 }}>{record.idType || 'Căn cước công dân'}</div>
-              <div style={{ fontSize: 11.5, color: '#64748B' }}>Số: <code>{record.idNumber}</code></div>
+              <div style={{ color: '#0F172A', fontSize: 13 }}>{record.idType || 'Căn cước công dân'}</div>
+              <div style={{ fontSize: 12, color: '#64748B' }}>Số: <code>{record.idNumber}</code></div>
             </div>
           </div>
         ) : (
-          <span style={{ color: '#94A3B8', fontSize: 12.5, fontStyle: 'italic' }}>Chưa có dữ liệu</span>
+          <span style={{ color: '#94A3B8', fontSize: 13, fontStyle: 'italic' }}>Chưa có dữ liệu</span>
         )
       ),
     },
@@ -1022,24 +1058,24 @@ export const EmployeeHistoryModule: React.FC<{ defaultType?: HistoryRecord['type
       width: 170,
       render: (val: string, record: any) => (
         record.isVerified && val && val !== '—' ? (
-          <span style={{ fontSize: 12.5, color: '#334155' }}>{val}</span>
+          <span style={{ fontSize: 13, color: '#334155' }}>{val}</span>
         ) : (
-          <span style={{ fontSize: 12.5, color: '#94A3B8' }}>—</span>
+          <span style={{ fontSize: 13, color: '#94A3B8' }}>—</span>
         )
       ),
     },
     {
-      title: 'Đơn vị / Phương thức xác minh',
+      title: 'Đơn vị, phương thức xác minh',
       dataIndex: 'verifiedBy',
       key: 'verifiedBy',
       width: 230,
       render: (val: string, record: any) => (
         record.isVerified && val && val !== '—' ? (
-          <span style={{ fontSize: 12, color: '#2563EB', fontWeight: 600 }}>
+          <span style={{ fontSize: 12, color: '#2563EB' }}>
             {val}
           </span>
         ) : (
-          <span style={{ fontSize: 12.5, color: '#94A3B8' }}>—</span>
+          <span style={{ fontSize: 13, color: '#94A3B8' }}>—</span>
         )
       ),
     },
@@ -1050,11 +1086,11 @@ export const EmployeeHistoryModule: React.FC<{ defaultType?: HistoryRecord['type
       width: 140,
       render: (status: string) => (
         status === 'Đã xác thực' ? (
-          <Tag color="success" style={{ fontWeight: 600 }}>
+          <Tag color="success">
             Đã xác thực
           </Tag>
         ) : (
-          <Tag color="error" style={{ color: '#DC2626', backgroundColor: '#FEF2F2', borderColor: '#FCA5A5', fontWeight: 600 }}>
+          <Tag color="error" style={{ color: '#DC2626', backgroundColor: '#FEF2F2', borderColor: '#FCA5A5' }}>
             Chưa xác thực
           </Tag>
         )
@@ -1063,11 +1099,10 @@ export const EmployeeHistoryModule: React.FC<{ defaultType?: HistoryRecord['type
     {
       title: 'Thao tác',
       key: 'actions',
-      width: 260,
+      width: 290,
       render: (_: any, record: any) => (
         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
           <Button
-            size="small"
             icon={<IdcardOutlined />}
             style={{ borderColor: '#38BDF8', color: '#0284C7' }}
             onClick={() => void openIdentity(record, 'cccd')}
@@ -1075,7 +1110,6 @@ export const EmployeeHistoryModule: React.FC<{ defaultType?: HistoryRecord['type
             CCCD
           </Button>
           <Button
-            size="small"
             icon={<VideoCameraOutlined />}
             style={{ borderColor: '#22C55E', color: '#16A34A' }}
             onClick={() => void openIdentity(record, 'video')}
@@ -1083,7 +1117,6 @@ export const EmployeeHistoryModule: React.FC<{ defaultType?: HistoryRecord['type
             Video
           </Button>
           <Button
-            size="small"
             icon={<FileTextOutlined />}
             style={{ borderColor: '#CBD5E1', color: '#334155' }}
             onClick={() => void openIdentity(record, 'info')}
@@ -1097,39 +1130,39 @@ export const EmployeeHistoryModule: React.FC<{ defaultType?: HistoryRecord['type
 
   return (
     <div style={{ padding: '16px 10px', width: '100%', boxSizing: 'border-box' }}>
-      {historyError && typeFilter !== 'Ngân hàng' && typeFilter !== 'Xác thực danh tính' && <div role="alert" style={{ color: '#DC2626', marginBottom: 12 }}>{historyError} <Button size="small" onClick={() => void loadHistory()}>Tải lại</Button></div>}
+      {historyError && typeFilter !== 'Ngân hàng' && typeFilter !== 'Xác thực danh tính' && <div role="alert" style={{ color: '#DC2626', marginBottom: 12 }}>{historyError} <Button onClick={() => void loadHistory()}>Tải lại</Button></div>}
       {/* 4 KPI Metric Cards Top Header */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 14, marginBottom: 16 }}>
         <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Tổng biến động vòng đời nhân sự</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#009688', marginTop: 4 }}>
+          <div style={{ fontSize: 13, color: '#64748B' }}>Tổng biến động vòng đời nhân sự</div>
+          <div style={{ fontSize: 22, color: '#009688', marginTop: 4 }}>
             {data.length} Quyết định
           </div>
-          <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>Lịch sử thăng tiến, luân chuyển &amp; khen thưởng</div>
+          <div style={{ fontSize: 12, color: '#009688', marginTop: 2 }}>Lịch sử thăng tiến, luân chuyển và khen thưởng</div>
         </div>
 
         <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Bổ nhiệm &amp; Thăng tiến chức vụ</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#2563EB', marginTop: 4 }}>
+          <div style={{ fontSize: 13, color: '#64748B' }}>Bổ nhiệm, thăng tiến chức vụ</div>
+          <div style={{ fontSize: 22, color: '#2563EB', marginTop: 4 }}>
             {data.filter((d) => d.type === 'Chức vụ').length} Cán bộ
           </div>
-          <div style={{ fontSize: 11.5, color: '#2563EB', marginTop: 2 }}>Phát triển nhân tài lãnh đạo kế cận</div>
+          <div style={{ fontSize: 12, color: '#2563EB', marginTop: 2 }}>Phát triển nhân tài lãnh đạo kế cận</div>
         </div>
 
         <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Hồ sơ xác thực danh tính</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#16A34A', marginTop: 4 }}>
+          <div style={{ fontSize: 13, color: '#64748B' }}>Hồ sơ xác thực danh tính</div>
+          <div style={{ fontSize: 22, color: '#16A34A', marginTop: 4 }}>
             {identityData.filter((i) => i.status === 'Đã xác thực').length} / {identityData.length} Đã xác thực
           </div>
-          <div style={{ fontSize: 11.5, color: '#16A34A', marginTop: 2 }}>CCCD chip 2 mặt, Video &amp; eSign</div>
+          <div style={{ fontSize: 12, color: '#16A34A', marginTop: 2 }}>CCCD chip 2 mặt, Video và eSign</div>
         </div>
 
         <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Tài khoản ngân hàng nhận lương</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#7C3AED', marginTop: 4 }}>
+          <div style={{ fontSize: 13, color: '#64748B' }}>Tài khoản ngân hàng nhận lương</div>
+          <div style={{ fontSize: 22, color: '#7C3AED', marginTop: 4 }}>
             {bankAccounts.length} Tài khoản
           </div>
-          <div style={{ fontSize: 11.5, color: '#7C3AED', marginTop: 2 }}>Đã xác thực và liên kết chi trả tự động</div>
+          <div style={{ fontSize: 12, color: '#7C3AED', marginTop: 2 }}>Đã xác thực và liên kết chi trả tự động</div>
         </div>
       </div>
 
@@ -1159,9 +1192,9 @@ export const EmployeeHistoryModule: React.FC<{ defaultType?: HistoryRecord['type
                 { label: 'Tất cả biến động', value: 'all' },
                 { label: 'Chức vụ / Bổ nhiệm', value: 'Chức vụ' },
                 { label: 'Thuyên chuyển phòng ban', value: 'Thuyên chuyển' },
-                { label: 'Khen thưởng & Vinh danh', value: 'Khen thưởng' },
+                { label: 'Khen thưởng, vinh danh', value: 'Khen thưởng' },
                 { label: 'Nghỉ việc / Thôi việc', value: 'Nghỉ việc' },
-                { label: 'Kỷ luật & Sự cố', value: 'Kỷ luật sự cố' },
+                { label: 'Kỷ luật, sự cố', value: 'Kỷ luật sự cố' },
                 { label: 'Ngân hàng / Thay đổi STK', value: 'Ngân hàng' },
                 { label: 'Xác thực danh tính', value: 'Xác thực danh tính' },
               ]}
@@ -1187,7 +1220,7 @@ export const EmployeeHistoryModule: React.FC<{ defaultType?: HistoryRecord['type
             icon={<ReloadOutlined />}
             onClick={async () => {
               if (typeFilter === 'Ngân hàng') {
-                loadBankAccounts();
+                await loadBankAccounts();
               } else if (typeFilter === 'Xác thực danh tính') {
                 await loadEmployees();
               } else {
@@ -1278,39 +1311,51 @@ export const EmployeeHistoryModule: React.FC<{ defaultType?: HistoryRecord['type
         title={editingBankAccount ? 'Chỉnh sửa tài khoản ngân hàng' : 'Thêm mới tài khoản ngân hàng nhân sự'}
         open={isBankModalOpen}
         onCancel={() => setIsBankModalOpen(false)}
-        onOk={handleSaveBank}
+        onOk={() => void handleSaveBank()}
         okText={editingBankAccount ? 'Lưu thay đổi' : 'Thêm mới'}
         cancelText="Hủy"
-        okButtonProps={{ style: { backgroundColor: '#009688', borderColor: '#009688', borderRadius: 6 } }}
+        okButtonProps={{ loading: bankSaving, style: { backgroundColor: '#009688', borderColor: '#009688', borderRadius: 6 } }}
         cancelButtonProps={{ style: { borderRadius: 6 } }}
         width={560}
       >
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14, paddingTop: 10 }}>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
             <div>
-              <label style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 4, color: '#334155' }}>
+              <label style={{ display: 'block', fontSize: 14, marginBottom: 4, color: '#334155' }}>
                 Nhân sự nhận lương <span style={{ color: 'red' }}>*</span>
               </label>
               <EmployeeSelect
-                valueKey="name"
+                valueKey="id"
                 placeholder="Chọn nhân sự..."
-                value={bankForm.employeeName ? `${bankForm.employeeName}` : undefined}
-                onCreated={() => setEmployees(dataService.getEmployees())}
-                onChange={(_, emp) => {
+                value={bankForm.employeeId || undefined}
+                onCreated={(created) => {
+                  const canonicalId = String(created.id || created.userId || '');
+                  if (canonicalId) {
+                    setHistoryEmployees((prev) => [
+                      ...prev.filter((e) => e.key !== canonicalId),
+                      { key: canonicalId, name: created.name || created.fullName || '', code: created.employeeCode || created.code || '' },
+                    ]);
+                  }
+                  setEmployees(dataService.getEmployees());
+                }}
+                onChange={(val, emp) => {
                   if (emp) {
-                    const name = emp.name || emp.fullName;
+                    const name = emp.name || emp.fullName || '';
                     setBankForm({
                       ...bankForm,
-                      employeeCode: emp.employeeCode || emp.code,
+                      employeeId: String(emp.id || emp.userId || val || ''),
+                      employeeCode: emp.employeeCode || emp.code || '',
                       employeeName: name,
-                      accountHolder: name.toUpperCase(),
+                      accountHolder: bankForm.accountHolder || name.toUpperCase(),
                     });
+                  } else {
+                    setBankForm({ ...bankForm, employeeId: val || '' });
                   }
                 }}
               />
             </div>
             <div>
-              <label style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 4, color: '#334155' }}>
+              <label style={{ display: 'block', fontSize: 14, marginBottom: 4, color: '#334155' }}>
                 Tên Ngân hàng <span style={{ color: 'red' }}>*</span>
               </label>
               <Select
@@ -1326,7 +1371,7 @@ export const EmployeeHistoryModule: React.FC<{ defaultType?: HistoryRecord['type
 
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
             <div>
-              <label style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 4, color: '#334155' }}>
+              <label style={{ display: 'block', fontSize: 14, marginBottom: 4, color: '#334155' }}>
                 Số tài khoản <span style={{ color: 'red' }}>*</span>
               </label>
               <Input
@@ -1336,7 +1381,7 @@ export const EmployeeHistoryModule: React.FC<{ defaultType?: HistoryRecord['type
               />
             </div>
             <div>
-              <label style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 4, color: '#334155' }}>
+              <label style={{ display: 'block', fontSize: 14, marginBottom: 4, color: '#334155' }}>
                 Chủ tài khoản
               </label>
               <Input
@@ -1349,7 +1394,7 @@ export const EmployeeHistoryModule: React.FC<{ defaultType?: HistoryRecord['type
 
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
             <div>
-              <label style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 4, color: '#334155' }}>
+              <label style={{ display: 'block', fontSize: 14, marginBottom: 4, color: '#334155' }}>
                 Chi nhánh phát hành
               </label>
               <Input
@@ -1359,7 +1404,7 @@ export const EmployeeHistoryModule: React.FC<{ defaultType?: HistoryRecord['type
               />
             </div>
             <div>
-              <label style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 4, color: '#334155' }}>
+              <label style={{ display: 'block', fontSize: 14, marginBottom: 4, color: '#334155' }}>
                 Trạng thái duyệt
               </label>
               <Select
@@ -1386,7 +1431,7 @@ export const EmployeeHistoryModule: React.FC<{ defaultType?: HistoryRecord['type
         </div>
       </Modal>
 
-      {/* MODAL: XEM CHI TIẾT TÀI KHOẢN NGÂN HÀNG & PHÊ DUYỆT */}
+      {/* MODAL: XEM CHI TIẾT TÀI KHOẢN NGÂN HÀNG VÀ PHÊ DUYỆT */}
       <Modal
         title={
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
@@ -1415,7 +1460,7 @@ export const EmployeeHistoryModule: React.FC<{ defaultType?: HistoryRecord['type
                   type="primary"
                   icon={<CheckCircleOutlined />}
                   onClick={() => {
-                    handleApproveBank(viewingBankAccount);
+                    void handleApproveBank(viewingBankAccount);
                     setIsBankViewModalOpen(false);
                   }}
                   style={{ backgroundColor: '#16A34A', borderColor: '#16A34A' }}
@@ -1429,7 +1474,7 @@ export const EmployeeHistoryModule: React.FC<{ defaultType?: HistoryRecord['type
                 type="primary"
                 icon={<CheckCircleOutlined />}
                 onClick={() => {
-                  handleApproveBank(viewingBankAccount);
+                  void handleApproveBank(viewingBankAccount);
                   setIsBankViewModalOpen(false);
                 }}
                 style={{ backgroundColor: '#16A34A', borderColor: '#16A34A' }}
@@ -1446,8 +1491,8 @@ export const EmployeeHistoryModule: React.FC<{ defaultType?: HistoryRecord['type
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
               <div>
                 <span style={{ fontSize: 12, color: '#64748B' }}>Nhân sự:</span>
-                <div style={{ fontSize: 14, fontWeight: 700, color: '#0F172A' }}>{viewingBankAccount.employeeName}</div>
-                <div style={{ fontSize: 11.5, color: '#009688', fontWeight: 600 }}>Mã NV: {viewingBankAccount.employeeCode}</div>
+                <div style={{ fontSize: 14, color: '#0F172A' }}>{viewingBankAccount.employeeName}</div>
+                <div style={{ fontSize: 12, color: '#009688' }}>Mã NV: {viewingBankAccount.employeeCode}</div>
               </div>
               <div>
                 <span style={{ fontSize: 12, color: '#64748B' }}>Trạng thái phê duyệt:</span>
@@ -1462,31 +1507,31 @@ export const EmployeeHistoryModule: React.FC<{ defaultType?: HistoryRecord['type
               </div>
             </div>
 
-            <div style={{ background: '#F8FAFC', border: '1px solid #E2E8F0', borderRadius: 8, padding: 12 }}>
+            <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 12 }}>
               <div style={{ fontSize: 12, color: '#64748B' }}>Tên Ngân hàng:</div>
-              <div style={{ fontSize: 14, fontWeight: 700, color: '#2563EB', marginTop: 2 }}>{viewingBankAccount.bankName}</div>
-              
+              <div style={{ fontSize: 14, color: '#2563EB', marginTop: 2 }}>{viewingBankAccount.bankName}</div>
+
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, marginTop: 8 }}>
                 <div>
                   <span style={{ fontSize: 12, color: '#64748B' }}>Số tài khoản:</span>
-                  <div style={{ fontSize: 14, fontWeight: 700, fontFamily: 'monospace', color: '#0F172A' }}>{viewingBankAccount.accountNumber}</div>
+                  <div style={{ fontSize: 14, fontFamily: 'monospace', color: '#0F172A' }}>{viewingBankAccount.accountNumber}</div>
                 </div>
                 <div>
                   <span style={{ fontSize: 12, color: '#64748B' }}>Chủ tài khoản:</span>
-                  <div style={{ fontSize: 13, fontWeight: 600, color: '#0F172A' }}>{viewingBankAccount.accountHolder}</div>
+                  <div style={{ fontSize: 14, color: '#0F172A' }}>{viewingBankAccount.accountHolder}</div>
                 </div>
               </div>
 
               {viewingBankAccount.branch && (
                 <div style={{ marginTop: 8 }}>
                   <span style={{ fontSize: 12, color: '#64748B' }}>Chi nhánh:</span>
-                  <div style={{ fontSize: 12.5, color: '#334155' }}>{viewingBankAccount.branch}</div>
+                  <div style={{ fontSize: 13, color: '#334155' }}>{viewingBankAccount.branch}</div>
                 </div>
               )}
             </div>
 
             {viewingBankAccount.note && (
-              <div style={{ fontSize: 12.5, color: '#64748B', fontStyle: 'italic' }}>
+              <div style={{ fontSize: 13, color: '#64748B', fontStyle: 'italic' }}>
                 Ghi chú: {viewingBankAccount.note}
               </div>
             )}
@@ -1536,19 +1581,19 @@ export const EmployeeHistoryModule: React.FC<{ defaultType?: HistoryRecord['type
             {/* Tab Content 1: CCCD 2 Mặt */}
             {identityTab === 'cccd' && (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 14, alignItems: 'center' }}>
-                <div style={{ fontSize: 13, fontWeight: 700, color: '#0369A1', alignSelf: 'flex-start' }}>
+                <div style={{ fontSize: 14, color: '#0369A1', alignSelf: 'flex-start' }}>
                   1. Mặt trước Căn cước công dân
                 </div>
                 <CCCDCardPreview employee={viewingIdentity} side="front" />
 
-                <div style={{ fontSize: 13, fontWeight: 700, color: '#0369A1', alignSelf: 'flex-start', marginTop: 10 }}>
+                <div style={{ fontSize: 14, color: '#0369A1', alignSelf: 'flex-start', marginTop: 10 }}>
                   2. Mặt sau Căn cước công dân
                 </div>
                 <CCCDCardPreview employee={viewingIdentity} side="back" />
               </div>
             )}
 
-            {/* Tab Content 2: Video & Ảnh xác thực Liveness */}
+            {/* Tab Content 2: Video và Ảnh xác thực Liveness */}
             {identityTab === 'video' && (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
                 <EKYCVideoPlayback employee={viewingIdentity} verifiedAt={viewingIdentity.verifiedAt} />
@@ -1558,22 +1603,22 @@ export const EmployeeHistoryModule: React.FC<{ defaultType?: HistoryRecord['type
             {/* Tab Content 3: Detailed Extraction & SHA-256 Hash */}
             {identityTab === 'info' && (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, fontSize: 13 }}>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, fontSize: 14 }}>
                   <div>
                     <span style={{ color: '#64748B' }}>Loại giấy tờ / Hình thức:</span>
-                    <div style={{ fontWeight: 700, color: '#0F172A' }}>{viewingIdentity.idNumber ? viewingIdentity.idType : 'Chưa có dữ liệu'}</div>
+                    <div style={{ color: '#0F172A' }}>{viewingIdentity.idNumber ? viewingIdentity.idType : 'Chưa có dữ liệu'}</div>
                   </div>
                   <div>
                     <span style={{ color: '#64748B' }}>Số định danh / Số Serial:</span>
-                    <div style={{ fontWeight: 700, color: viewingIdentity.idNumber ? '#009688' : '#94A3B8' }}>{viewingIdentity.idNumber || 'Chưa có dữ liệu'}</div>
+                    <div style={{ color: viewingIdentity.idNumber ? '#009688' : '#94A3B8' }}>{viewingIdentity.idNumber || 'Chưa có dữ liệu'}</div>
                   </div>
                   <div>
                     <span style={{ color: '#64748B' }}>Thời gian xác thực:</span>
-                    <div style={{ fontWeight: 600, color: viewingIdentity.isVerified ? '#334155' : '#94A3B8' }}>{viewingIdentity.verifiedAt || '—'}</div>
+                    <div style={{ color: viewingIdentity.isVerified ? '#334155' : '#94A3B8' }}>{viewingIdentity.verifiedAt || '—'}</div>
                   </div>
                   <div>
                     <span style={{ color: '#64748B' }}>Độ trùng khớp khuôn mặt:</span>
-                    <div style={{ fontWeight: 700, color: viewingIdentity.faceMatchScore ? '#16A34A' : '#94A3B8' }}>
+                    <div style={{ color: viewingIdentity.faceMatchScore ? '#16A34A' : '#94A3B8' }}>
                       {viewingIdentity.faceMatchScore ? `${viewingIdentity.faceMatchScore}%` : 'Chưa có dữ liệu'}
                     </div>
                   </div>
@@ -1581,19 +1626,19 @@ export const EmployeeHistoryModule: React.FC<{ defaultType?: HistoryRecord['type
 
                 <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 12 }}>
                   <div style={{ fontSize: 12, color: '#64748B', marginBottom: 2 }}>Đơn vị / Phương thức xác minh:</div>
-                  <div style={{ fontSize: 13, fontWeight: 700, color: viewingIdentity.isVerified ? '#2563EB' : '#94A3B8' }}>{viewingIdentity.verifiedBy || '—'}</div>
+                  <div style={{ fontSize: 14, color: viewingIdentity.isVerified ? '#2563EB' : '#94A3B8' }}>{viewingIdentity.verifiedBy || '—'}</div>
                 </div>
 
                 {viewingIdentity.hash ? (
-                  <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 12, background: '#FAFAFA' }}>
+                  <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 12, background: '#FFFFFF' }}>
                     <div style={{ fontSize: 12, color: '#64748B', marginBottom: 2 }}>Mã băm bảo mật SHA-256 chứng thực:</div>
-                    <div style={{ fontSize: 12, fontFamily: 'monospace', fontWeight: 600, color: '#0F172A', wordBreak: 'break-all' }}>
+                    <div style={{ fontSize: 12, fontFamily: 'monospace', color: '#0F172A', wordBreak: 'break-all' }}>
                       {viewingIdentity.hash}
                     </div>
                   </div>
                 ) : null}
 
-                <div style={{ fontSize: 12.5, color: '#475569', fontStyle: 'italic' }}>
+                <div style={{ fontSize: 13, color: '#475569', fontStyle: 'italic' }}>
                   Ghi chú: {viewingIdentity.note || 'Chưa có ghi chú.'}
                 </div>
               </div>
@@ -1627,9 +1672,9 @@ export const EmployeeHistoryModule: React.FC<{ defaultType?: HistoryRecord['type
                 options={[
                   { value: 'Chức vụ', label: 'Chức vụ / Bổ nhiệm' },
                   { value: 'Thuyên chuyển', label: 'Thuyên chuyển phòng ban' },
-                  { value: 'Khen thưởng', label: 'Khen thưởng & Vinh danh' },
+                  { value: 'Khen thưởng', label: 'Khen thưởng, vinh danh' },
                   { value: 'Nghỉ việc', label: 'Nghỉ việc / Thôi việc' },
-                  { value: 'Kỷ luật sự cố', label: 'Kỷ luật & Sự cố' },
+                  { value: 'Kỷ luật sự cố', label: 'Kỷ luật, sự cố' },
                 ]}
               />
             </Form.Item>
@@ -1666,9 +1711,9 @@ export const EmployeeHistoryModule: React.FC<{ defaultType?: HistoryRecord['type
               <Form.Item name="terminationType" label="Hình thức chấm dứt"><Select allowClear options={TERMINATION_TYPE_OPTIONS} placeholder="Chọn để tính trợ cấp và báo trước" /></Form.Item>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
                 <Form.Item name="workStartDate" label="Ngày bắt đầu làm việc"><Input type="date" /></Form.Item>
-                <Form.Item name="averageSalary" label="Lương bình quân 6 tháng liền kề (₫)"><Input type="number" min={0} /></Form.Item>
+                <Form.Item name="averageSalary" label="Lương bình quân 6 tháng liền kề"><Input type="number" min={0} placeholder="Đơn vị: VNĐ" /></Form.Item>
                 <Form.Item name="contractKind" label="Loại hợp đồng"><Select options={[{ value: 'indefinite', label: 'Không xác định thời hạn' }, { value: 'fixed', label: 'Xác định thời hạn' }]} /></Form.Item>
-                <Form.Item name="termMonths" label="Thời hạn hợp đồng (tháng)"><Input type="number" min={0} /></Form.Item>
+                <Form.Item name="termMonths" label="Thời hạn hợp đồng"><Input type="number" min={0} placeholder="Số tháng" /></Form.Item>
                 <Form.Item name="noticeGivenDate" label="Ngày báo trước"><Input type="date" /></Form.Item>
                 <Form.Item name="unusedLeaveDays" label="Ngày phép năm chưa nghỉ"><Input type="number" min={0} step="0.5" /></Form.Item>
                 <Form.Item name="unemploymentInsuredMonths" label="Tháng đã đóng bảo hiểm thất nghiệp"><Input type="number" min={0} /></Form.Item>
@@ -1676,11 +1721,11 @@ export const EmployeeHistoryModule: React.FC<{ defaultType?: HistoryRecord['type
               </div>
               <Form.Item name="exemptFromNotice" valuePropName="checked"><Checkbox>Thuộc trường hợp không cần báo trước (Điều 35 khoản 2)</Checkbox></Form.Item>
               <Button loading={terminationChecking} onClick={() => void calculateTermination()}>Tính trợ cấp và hạn thanh toán</Button>
-              {terminationPreview && <div style={{ marginTop: 12, display: 'grid', gap: 4, fontSize: 12.5 }}>
+              {terminationPreview && <div style={{ marginTop: 12, display: 'grid', gap: 4, fontSize: 13 }}>
                 <div>Thời gian làm việc {terminationPreview.monthsWorked} tháng; tính trợ cấp {terminationPreview.effectiveMonths} tháng (tròn {terminationPreview.severanceYears} năm)</div>
                 <div>Báo trước tối thiểu {terminationPreview.noticeRequiredDays} {terminationPreview.noticeUnit}, đã báo {terminationPreview.noticeGivenDays}{terminationPreview.shortNoticeDays > 0 ? `, thiếu ${terminationPreview.shortNoticeDays}` : ''}</div>
-                <div>{terminationPreview.allowanceType === 'job_loss' ? 'Trợ cấp mất việc làm' : 'Trợ cấp thôi việc'}: <strong>{terminationPreview.allowance.toLocaleString('vi-VN')} ₫</strong>; tiền phép chưa nghỉ {terminationPreview.leavePayout.toLocaleString('vi-VN')} ₫</div>
-                <div>Công ty phải trả khoảng <strong>{terminationPreview.employerPays.toLocaleString('vi-VN')} ₫</strong>{terminationPreview.employeeOwes > 0 ? `; người lao động phải bồi thường ${terminationPreview.employeeOwes.toLocaleString('vi-VN')} ₫` : ''}; hạn thanh toán <strong>{terminationPreview.settlementDueDate}</strong> (14 ngày làm việc, Điều 48)</div>
+                <div>{terminationPreview.allowanceType === 'job_loss' ? 'Trợ cấp mất việc làm' : 'Trợ cấp thôi việc'}: <span>{terminationPreview.allowance.toLocaleString('vi-VN')} ₫</span>; tiền phép chưa nghỉ {terminationPreview.leavePayout.toLocaleString('vi-VN')} ₫</div>
+                <div>Công ty phải trả khoảng <span>{terminationPreview.employerPays.toLocaleString('vi-VN')} ₫</span>{terminationPreview.employeeOwes > 0 ? `; người lao động phải bồi thường ${terminationPreview.employeeOwes.toLocaleString('vi-VN')} ₫` : ''}; hạn thanh toán <span>{terminationPreview.settlementDueDate}</span> (14 ngày làm việc, Điều 48)</div>
                 {terminationPreview.notes.map((note) => <div key={note} style={{ color: '#D97706' }}>{note}</div>)}
               </div>}
             </div>
@@ -1699,9 +1744,9 @@ export const EmployeeHistoryModule: React.FC<{ defaultType?: HistoryRecord['type
                 <Form.Item name="discAttendance" label="Người lao động tại cuộc họp"><Select allowClear options={DISCIPLINE_ATTENDANCE_OPTIONS} /></Form.Item>
                 <Form.Item name="discUnion" label="Tổ chức đại diện người lao động"><Select allowClear options={[{ value: 'yes', label: 'Có đại diện tham gia cuộc họp' }, { value: 'none', label: 'Doanh nghiệp chưa có tổ chức này' }]} /></Form.Item>
                 <Form.Item name="discProtected" label="Trường hợp được bảo vệ"><Select options={PROTECTED_STATUS_OPTIONS} placeholder="Không thuộc trường hợp được bảo vệ" /></Form.Item>
-                <Form.Item name="discDelayMonths" label="Số tháng kéo dài nâng lương (tối đa 6)"><Input type="number" min={1} max={6} /></Form.Item>
+                <Form.Item name="discDelayMonths" label="Số tháng kéo dài nâng lương"><Input type="number" min={1} max={6} placeholder="Tối đa 6 tháng" /></Form.Item>
               </div>
-              <Form.Item name="discGround" label="Căn cứ sa thải (Điều 125)"><Select allowClear options={DISMISSAL_GROUND_OPTIONS} /></Form.Item>
+              <Form.Item name="discGround" label="Căn cứ sa thải"><Select allowClear options={DISMISSAL_GROUND_OPTIONS} placeholder="Theo Điều 125 BLLĐ 2019" /></Form.Item>
               <Form.Item name="discMinutes" valuePropName="checked"><Checkbox>Đã lập biên bản cuộc họp xử lý kỷ luật</Checkbox></Form.Item>
               <Form.Item name="discManagerial" valuePropName="checked"><Checkbox>Người lao động đang giữ chức vụ quản lý (cần khi cách chức)</Checkbox></Form.Item>
             </div>
@@ -1722,15 +1767,15 @@ export const EmployeeHistoryModule: React.FC<{ defaultType?: HistoryRecord['type
           ['Giá trị cũ', viewingHistory.oldValue], ['Giá trị mới', viewingHistory.newValue], ['Số quyết định', viewingHistory.decisionNumber], ['Người ký quyết định', viewingHistory.signer], ['Ghi chú', viewingHistory.note],
         ].map(([label, value]) => <div key={label}><span style={{ color: '#64748B', fontSize: 12 }}>{label}</span><div style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{value || '—'}</div></div>)}</div>}
         {viewingHistory && viewingHistory.disciplineAssessment && viewingHistory.discipline && (
-          <div style={{ marginTop: 12, display: 'grid', gap: 4, fontSize: 12.5 }}>
-            <strong>Xử lý kỷ luật: {viewingHistory.disciplineAssessment.formLabel}</strong>
+          <div style={{ marginTop: 12, display: 'grid', gap: 4, fontSize: 13 }}>
+            <div>Xử lý kỷ luật: {viewingHistory.disciplineAssessment.formLabel}</div>
             <div>Vi phạm ngày {viewingHistory.discipline.violationDate}, phát hiện {viewingHistory.discipline.discoveredDate}; thời hiệu {viewingHistory.disciplineAssessment.limitationMonths} tháng đến hết {viewingHistory.disciplineAssessment.limitationDeadline}</div>
             <div>Thông báo họp {viewingHistory.discipline.noticeDate}, họp {viewingHistory.discipline.hearingDate} (sớm nhất được họp {viewingHistory.disciplineAssessment.earliestHearingDate}), quyết định {viewingHistory.discipline.decisionDate}</div>
           </div>
         )}
         {viewingHistory && viewingHistory.settlement && (
-          <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 12, fontSize: 12.5, display: 'grid', gap: 4 }}>
-            <strong>Chấm dứt hợp đồng: {viewingHistory.settlement.typeLabel}</strong>
+          <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 12, fontSize: 13, display: 'grid', gap: 4 }}>
+            <div>Chấm dứt hợp đồng: {viewingHistory.settlement.typeLabel}</div>
             <div>Làm việc {viewingHistory.settlement.monthsWorked} tháng (tính trợ cấp {viewingHistory.settlement.effectiveMonths} tháng, tròn {viewingHistory.settlement.severanceYears} năm); lương bình quân {viewingHistory.settlement.averageSalary.toLocaleString('vi-VN')} ₫</div>
             <div>Báo trước tối thiểu {viewingHistory.settlement.noticeRequiredDays} {viewingHistory.settlement.noticeUnit}, đã báo {viewingHistory.settlement.noticeGivenDays}{viewingHistory.settlement.shortNoticeDays > 0 ? `, thiếu ${viewingHistory.settlement.shortNoticeDays}` : ''}</div>
             <div>{viewingHistory.settlement.allowanceType === 'job_loss' ? 'Trợ cấp mất việc làm' : 'Trợ cấp thôi việc'} {viewingHistory.settlement.allowance.toLocaleString('vi-VN')} ₫; tiền phép {viewingHistory.settlement.leavePayout.toLocaleString('vi-VN')} ₫</div>

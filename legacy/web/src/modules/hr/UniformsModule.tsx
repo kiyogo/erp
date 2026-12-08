@@ -26,6 +26,7 @@ import { dataService } from '../../services/dataService';
 export interface EnterpriseUniformItem {
   key: string;
   code: string;
+  employeeId?: string;
   employeeName: string;
   empCode: string;
   department: string;
@@ -43,6 +44,7 @@ export interface EnterpriseUniformItem {
 
 export interface ParticipatingEmployee {
   id: string;
+  employeeId: string;
   empCode: string;
   name: string;
   department: string;
@@ -104,7 +106,7 @@ export const UniformsModule: React.FC = () => {
       setData(list.map((item: any) => ({ ...item, key: item.key || item.id })));
       setDeptOptions(orgUnits.map((u) => ({ label: u, value: u })));
 
-      const loadedEmps = empRes;
+      const loadedEmps = empRes.filter((e: any) => Boolean(e?.id || e?.userId));
       setEmployees(loadedEmps);
     } catch {
       setData([]);
@@ -119,13 +121,15 @@ export const UniformsModule: React.FC = () => {
   const totalQuantity = data.reduce((sum, item) => sum + (item.quantity || 0), 0);
   const deliveredCount = data.filter((d) => d.status === 'Đã bàn giao').length;
   const pendingCount = data.filter((d) => d.status === 'Chờ cấp phát' || d.status === 'Chưa thực hiện').length;
+  const distinctBatchCount = new Set(data.map((d) => d.batchName).filter(Boolean)).size;
 
   const handleOpenCreateModal = () => {
-    setBatchName(`Cấp phát đồng phục đợt ${batchPeriod} năm 2026`);
+    const yearStr = String(new Date().getFullYear());
+    setBatchName(`Cấp phát đồng phục đợt Kỳ 1 năm ${yearStr}`);
     setBatchPeriod('Kỳ 1');
     setBatchItemType('Áo Polo Doanh Nghiệp KIYOVN');
     setBatchDepartment('Tất cả đơn vị');
-    setBatchYear('2026');
+    setBatchYear(yearStr);
     setBatchStatus('Chưa thực hiện');
     setParticipatingEmployees([]);
     setAttachments([]);
@@ -143,11 +147,18 @@ export const UniformsModule: React.FC = () => {
       const newItems: EnterpriseUniformItem[] = [];
 
       if (participatingEmployees.length > 0) {
+        const missingId = participatingEmployees.find((emp) => !emp.employeeId);
+        if (missingId) {
+          message.error(`Nhân sự "${missingId.name}" chưa có mã định danh hệ thống hợp lệ.`);
+          setSaving(false);
+          return;
+        }
         for (const emp of participatingEmployees) {
-          const id = `uni-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+          const id = `uni-${crypto.randomUUID()}`;
           const item: EnterpriseUniformItem = {
             key: id,
-            code: `DP-2026/${String(data.length + newItems.length + 1).padStart(3, '0')}`,
+            code: `DP-${batchYear}/${String(data.length + newItems.length + 1).padStart(3, '0')}`,
+            employeeId: emp.employeeId,
             employeeName: emp.name,
             empCode: emp.empCode,
             department: emp.department,
@@ -165,7 +176,7 @@ export const UniformsModule: React.FC = () => {
           newItems.push(item);
         }
       } else {
-        const id = `uni-batch-${Date.now()}`;
+        const id = `uni-batch-${crypto.randomUUID()}`;
         const batchHeader: EnterpriseUniformItem = {
           key: id,
           code: `DP-BATCH/${String(data.length + 1).padStart(3, '0')}`,
@@ -196,55 +207,38 @@ export const UniformsModule: React.FC = () => {
   };
 
   const handleBatchAddEmployees = () => {
-    const pool = employees;
+    const pool = employees.filter((e) => Boolean(e.id || e.userId));
     const candidates = batchDepartment === 'Tất cả đơn vị'
       ? pool
       : pool.filter(e => (e.department || '').toLowerCase() === batchDepartment.toLowerCase());
 
-    const existingIds = new Set(participatingEmployees.map(e => e.id));
-    const toAdd = candidates.filter(e => !existingIds.has(e.id || e.userId || e.employeeCode || e.code || ''));
+    const existingIds = new Set(participatingEmployees.map(e => e.employeeId));
+    const toAdd = candidates.filter(e => {
+      const canonicalId = String(e.id || e.userId || '');
+      return Boolean(canonicalId) && !existingIds.has(canonicalId);
+    });
 
     if (toAdd.length === 0) {
       message.info('Tất cả nhân sự trong đơn vị này đã có trong danh sách tham gia.');
       return;
     }
 
-    const mapped: ParticipatingEmployee[] = toAdd.map(e => ({
-      id: e.id || e.userId || e.employeeCode || e.code || `emp-${Date.now()}-${Math.random()}`,
-      empCode: e.employeeCode || e.code || 'NV-NEW',
-      name: e.name || (e as any).fullName || 'Nhân viên',
-      department: e.department || batchDepartment,
-      position: e.position,
-      size: 'L',
-      quantity: 2,
-    }));
+    const mapped: ParticipatingEmployee[] = toAdd.map(e => {
+      const canonicalId = String(e.id || e.userId);
+      return {
+        id: canonicalId,
+        employeeId: canonicalId,
+        empCode: e.employeeCode || e.code || '',
+        name: e.name || (e as any).fullName || '',
+        department: e.department || '',
+        position: e.position,
+        size: 'L',
+        quantity: 2,
+      };
+    });
 
     setParticipatingEmployees(prev => [...prev, ...mapped]);
     message.success(`Đã thêm hàng loạt ${mapped.length} nhân viên vào đợt cấp phát.`);
-  };
-
-  const handleImportExcel = () => {
-    const pool = employees;
-    const existingIds = new Set(participatingEmployees.map(e => e.id));
-    const sampleImport = pool.slice(0, 3).filter(e => !existingIds.has(e.id || e.userId || e.employeeCode || e.code || ''));
-
-    if (sampleImport.length === 0) {
-      message.info('Tất cả nhân sự mẫu đã được nạp vào danh sách.');
-      return;
-    }
-
-    const mapped: ParticipatingEmployee[] = sampleImport.map((e, idx) => ({
-      id: e.id || e.userId || e.employeeCode || e.code || `emp-import-${idx}`,
-      empCode: e.employeeCode || e.code || `NV00000${idx + 1}`,
-      name: e.name || (e as any).fullName || 'Nhân viên nhập khẩu',
-      department: e.department || 'Phòng Ban Kỹ Thuật',
-      position: e.position,
-      size: idx % 2 === 0 ? 'XL' : 'M',
-      quantity: 2,
-    }));
-
-    setParticipatingEmployees(prev => [...prev, ...mapped]);
-    message.success(`Đã nhập khẩu thành công ${mapped.length} nhân viên từ tệp mẫu.`);
   };
 
   const handleUploadAttachment = () => {
@@ -255,7 +249,7 @@ export const UniformsModule: React.FC = () => {
       const file = e.target.files?.[0];
       if (file) {
         const newDoc: AttachedDocument = {
-          id: `att-${Date.now()}`,
+          id: `att-${crypto.randomUUID()}`,
           name: file.name,
           size: `${(file.size / 1024).toFixed(1)} KB`,
           uploadedAt: new Date().toLocaleDateString('vi-VN'),
@@ -284,24 +278,28 @@ export const UniformsModule: React.FC = () => {
   };
 
   const confirmSelectEmployees = () => {
-    const pool = employees;
+    const pool = employees.filter((e) => Boolean(e.id || e.userId));
     const selected = pool.filter(e => {
-      const k = e.id || e.userId || e.employeeCode || e.code || '';
-      return selectedPickerKeys.includes(k) || selectedPickerKeys.includes(e.key || '');
+      const canonicalId = String(e.id || e.userId || '');
+      return Boolean(canonicalId) && selectedPickerKeys.includes(canonicalId);
     });
 
-    const existingIds = new Set(participatingEmployees.map(e => e.id));
-    const toAdd = selected.filter(e => !existingIds.has(e.id || e.userId || e.employeeCode || e.code || ''));
+    const existingIds = new Set(participatingEmployees.map(e => e.employeeId));
+    const toAdd = selected.filter(e => !existingIds.has(String(e.id || e.userId || '')));
 
-    const mapped: ParticipatingEmployee[] = toAdd.map(e => ({
-      id: e.id || e.userId || e.employeeCode || e.code || `emp-${Date.now()}-${Math.random()}`,
-      empCode: e.employeeCode || e.code || 'NV',
-      name: e.name || (e as any).fullName || 'Nhân viên',
-      department: e.department || 'Văn phòng',
-      position: e.position,
-      size: 'L',
-      quantity: 2,
-    }));
+    const mapped: ParticipatingEmployee[] = toAdd.map(e => {
+      const canonicalId = String(e.id || e.userId);
+      return {
+        id: canonicalId,
+        employeeId: canonicalId,
+        empCode: e.employeeCode || e.code || '',
+        name: e.name || (e as any).fullName || '',
+        department: e.department || '',
+        position: e.position,
+        size: 'L',
+        quantity: 2,
+      };
+    });
 
     setParticipatingEmployees(prev => [...prev, ...mapped]);
     setEmployeePickerOpen(false);
@@ -351,20 +349,20 @@ export const UniformsModule: React.FC = () => {
       dataIndex: 'code',
       key: 'code',
       width: 140,
-      render: (code: string) => <span style={{ fontWeight: 700, color: '#009688' }}>{code}</span>,
+      render: (code: string) => <span style={{ color: '#009688' }}>{code}</span>,
     },
     {
-      title: 'Nhân sự tiếp nhận & Đợt cấp',
+      title: 'Nhân sự tiếp nhận, đợt cấp',
       key: 'employeeName',
       render: (_: any, record: EnterpriseUniformItem) => (
         <div>
-          <div style={{ fontWeight: 700, color: '#0F172A', fontSize: 13 }}>{record.employeeName}</div>
-          <div style={{ fontSize: 11.5, color: '#2563EB' }}>
-            Mã: <code>{record.empCode}</code> · {record.department}
+          <div style={{ color: '#0F172A', fontSize: 14 }}>{record.employeeName}</div>
+          <div style={{ fontSize: 12, color: '#2563EB' }}>
+            Mã: <code>{record.empCode || '—'}</code>{record.department ? ` · ${record.department}` : ''}
           </div>
           {record.batchName && (
-            <div style={{ fontSize: 11, color: '#64748B', marginTop: 2 }}>
-              Đợt: <strong>{record.batchName}</strong> ({record.batchPeriod || 'Kỳ 1'})
+            <div style={{ fontSize: 12, color: '#64748B', marginTop: 2 }}>
+              Đợt: <span>{record.batchName}</span> ({record.batchPeriod || 'Kỳ 1'})
             </div>
           )}
         </div>
@@ -375,35 +373,35 @@ export const UniformsModule: React.FC = () => {
       dataIndex: 'itemType',
       key: 'itemType',
       render: (item: string) => (
-        <span style={{ fontWeight: 600, color: '#0F172A', display: 'flex', alignItems: 'center', gap: 6 }}>
+        <span style={{ color: '#0F172A', display: 'flex', alignItems: 'center', gap: 6 }}>
           <SkinOutlined style={{ color: '#009688', fontSize: 15 }} />
           {item}
         </span>
       ),
     },
     {
-      title: 'Kích cỡ & Số lượng',
+      title: 'Kích cỡ, số lượng',
       key: 'size',
       width: 160,
       render: (_: any, record: EnterpriseUniformItem) => (
         <div>
-          <Tag color="geekblue" style={{ fontWeight: 700 }}>Size {record.size}</Tag>
-          <span style={{ fontSize: 12, fontWeight: 600, color: '#0F172A', marginLeft: 4 }}>
+          <Tag color="geekblue">Size {record.size}</Tag>
+          <span style={{ fontSize: 13, color: '#0F172A', marginLeft: 4 }}>
             {record.quantity} Bộ
           </span>
         </div>
       ),
     },
     {
-      title: 'Ngày yêu cầu & Bàn giao',
+      title: 'Ngày yêu cầu, bàn giao',
       key: 'dates',
       width: 180,
       render: (_: any, record: EnterpriseUniformItem) => (
         <div>
-          <div style={{ fontSize: 12, color: '#0F172A', fontWeight: 600 }}>
+          <div style={{ fontSize: 13, color: '#0F172A' }}>
             <CalendarOutlined /> {record.requestDate}
           </div>
-          <div style={{ fontSize: 11, color: '#64748B' }}>
+          <div style={{ fontSize: 12, color: '#64748B' }}>
             Hẹn giao: {record.deliveryDate || 'Đang may đo'}
           </div>
         </div>
@@ -423,11 +421,10 @@ export const UniformsModule: React.FC = () => {
     {
       title: 'Thao tác',
       key: 'actions',
-      width: 150,
+      width: 195,
       render: (_: any, record: EnterpriseUniformItem) => (
         <div style={{ display: 'flex', gap: 6 }}>
           <Button
-            size="small"
             icon={<EyeOutlined />}
             onClick={() => {
               setSelectedUniform(record);
@@ -438,7 +435,6 @@ export const UniformsModule: React.FC = () => {
           </Button>
           {record.status === 'Chờ cấp phát' && (
             <Button
-              size="small"
               type="primary"
               icon={<CheckOutlined />}
               onClick={() => handleHandover(record)}
@@ -457,35 +453,35 @@ export const UniformsModule: React.FC = () => {
       {/* 4 KPI Metric Cards Top Header */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 14, marginBottom: 16 }}>
         <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Tổng trang phục đăng ký cấp phát</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#009688', marginTop: 4 }}>
+          <div style={{ fontSize: 13, color: '#64748B' }}>Tổng trang phục đăng ký cấp phát</div>
+          <div style={{ fontSize: 22, color: '#009688', marginTop: 4 }}>
             {totalQuantity} Bộ trang phục
           </div>
-          <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>Định mức 2 bộ/nhân viên/năm</div>
+          <div style={{ fontSize: 12, color: '#009688', marginTop: 2 }}>Tổng hợp từ các phiếu đăng ký trong hệ thống</div>
         </div>
 
         <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Đã bàn giao cho nhân viên</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#16A34A', marginTop: 4 }}>
-            {deliveredCount} Phiếu ({Math.round((deliveredCount / (data.length || 1)) * 100)}%)
+          <div style={{ fontSize: 13, color: '#64748B' }}>Đã bàn giao cho nhân viên</div>
+          <div style={{ fontSize: 22, color: '#16A34A', marginTop: 4 }}>
+            {deliveredCount} Phiếu ({data.length ? Math.round((deliveredCount / data.length) * 100) : 0}%)
           </div>
-          <div style={{ fontSize: 11.5, color: '#16A34A', marginTop: 2 }}>Có ký nhận trực tiếp tại kho Hành chính</div>
+          <div style={{ fontSize: 12, color: '#16A34A', marginTop: 2 }}>Có ký nhận trực tiếp tại kho Hành chính</div>
         </div>
 
         <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Đang chờ bàn giao / May đo</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#D97706', marginTop: 4 }}>
+          <div style={{ fontSize: 13, color: '#64748B' }}>Đang chờ bàn giao / May đo</div>
+          <div style={{ fontSize: 22, color: '#D97706', marginTop: 4 }}>
             {pendingCount} Phiếu cấp
           </div>
-          <div style={{ fontSize: 11.5, color: '#D97706', marginTop: 2 }}>Dự kiến giao đúng theo kế hoạch đợt</div>
+          <div style={{ fontSize: 12, color: '#D97706', marginTop: 2 }}>Dự kiến giao đúng theo kế hoạch đợt</div>
         </div>
 
         <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Tồn kho đồng phục dự phòng</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#2563EB', marginTop: 4 }}>
-            120 Chiếc
+          <div style={{ fontSize: 13, color: '#64748B' }}>Số đợt cấp phát đã tạo</div>
+          <div style={{ fontSize: 22, color: '#2563EB', marginTop: 4 }}>
+            {distinctBatchCount} Đợt
           </div>
-          <div style={{ fontSize: 11.5, color: '#2563EB', marginTop: 2 }}>Luôn sẵn sàng cấp phát cho nhân sự mới</div>
+          <div style={{ fontSize: 12, color: '#2563EB', marginTop: 2 }}>Thống kê thực tế theo dữ liệu đợt cấp phát</div>
         </div>
       </div>
 
@@ -505,7 +501,6 @@ export const UniformsModule: React.FC = () => {
                 backgroundColor: statusFilter === tab.key ? '#E0F2F1' : '#FFFFFF',
                 borderColor: statusFilter === tab.key ? '#009688' : '#CBD5E1',
                 color: statusFilter === tab.key ? '#00796B' : '#475569',
-                fontWeight: statusFilter === tab.key ? 700 : 500,
               }}
             >
               {tab.label}
@@ -561,7 +556,7 @@ export const UniformsModule: React.FC = () => {
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 14 }}>
             {/* Tên đợt cấp phát */}
             <div>
-              <label style={{ display: 'block', fontSize: 13, fontWeight: 600, color: '#334155', marginBottom: 4 }}>
+              <label style={{ display: 'block', fontSize: 14, color: '#334155', marginBottom: 4 }}>
                 Tên đợt cấp phát <span style={{ color: '#EF4444' }}>*</span>
               </label>
               <Input
@@ -574,7 +569,7 @@ export const UniformsModule: React.FC = () => {
 
             {/* Kỳ */}
             <div>
-              <label style={{ display: 'block', fontSize: 13, fontWeight: 600, color: '#334155', marginBottom: 4 }}>
+              <label style={{ display: 'block', fontSize: 14, color: '#334155', marginBottom: 4 }}>
                 Kỳ <span style={{ color: '#EF4444' }}>*</span>
               </label>
               <Select
@@ -593,7 +588,7 @@ export const UniformsModule: React.FC = () => {
 
             {/* Đồng phục cấp phát */}
             <div>
-              <label style={{ display: 'block', fontSize: 13, fontWeight: 600, color: '#334155', marginBottom: 4 }}>
+              <label style={{ display: 'block', fontSize: 14, color: '#334155', marginBottom: 4 }}>
                 Đồng phục cấp phát <span style={{ color: '#EF4444' }}>*</span>
               </label>
               <Select
@@ -602,16 +597,16 @@ export const UniformsModule: React.FC = () => {
                 style={{ width: '100%', height: 32 }}
                 options={[
                   { label: 'Áo Polo Doanh Nghiệp KIYOVN', value: 'Áo Polo Doanh Nghiệp KIYOVN' },
-                  { label: 'Áo Sơ Mi & Vest Đồng Phục Công Sở Cao Cấp', value: 'Áo Sơ Mi & Vest Đồng Phục' },
-                  { label: 'Áo Hoodie & Polo Kỹ Thuật', value: 'Áo Hoodie & Polo Kỹ Thuật' },
-                  { label: 'Thẻ tên & Dây đeo nhận diện', value: 'Thẻ tên & Dây đeo nhận diện' },
+                  { label: 'Áo Sơ Mi và Vest Đồng Phục Công Sở', value: 'Áo Sơ Mi và Vest Đồng Phục' },
+                  { label: 'Áo Hoodie và Polo Kỹ Thuật', value: 'Áo Hoodie và Polo Kỹ Thuật' },
+                  { label: 'Thẻ tên và Dây đeo nhận diện', value: 'Thẻ tên và Dây đeo nhận diện' },
                 ]}
               />
             </div>
 
             {/* Đơn vị áp dụng */}
             <div>
-              <label style={{ display: 'block', fontSize: 13, fontWeight: 600, color: '#334155', marginBottom: 4 }}>
+              <label style={{ display: 'block', fontSize: 14, color: '#334155', marginBottom: 4 }}>
                 Đơn vị áp dụng <span style={{ color: '#EF4444' }}>*</span>
               </label>
               <Select
@@ -627,7 +622,7 @@ export const UniformsModule: React.FC = () => {
 
             {/* Năm */}
             <div>
-              <label style={{ display: 'block', fontSize: 13, fontWeight: 600, color: '#334155', marginBottom: 4 }}>
+              <label style={{ display: 'block', fontSize: 14, color: '#334155', marginBottom: 4 }}>
                 Năm <span style={{ color: '#EF4444' }}>*</span>
               </label>
               <Input
@@ -640,7 +635,7 @@ export const UniformsModule: React.FC = () => {
 
             {/* Trạng thái */}
             <div>
-              <label style={{ display: 'block', fontSize: 13, fontWeight: 600, color: '#334155', marginBottom: 4 }}>
+              <label style={{ display: 'block', fontSize: 14, color: '#334155', marginBottom: 4 }}>
                 Trạng thái <span style={{ color: '#EF4444' }}>*</span>
               </label>
               <Select
@@ -659,7 +654,7 @@ export const UniformsModule: React.FC = () => {
           {/* KHỐI 2: NHÂN VIÊN THAM GIA */}
           <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 14 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
-              <div style={{ fontSize: 13.5, fontWeight: 700, color: '#0F172A' }}>
+              <div style={{ fontSize: 14, color: '#0F172A' }}>
                 Nhân viên tham gia {participatingEmployees.length > 0 && `(${participatingEmployees.length})`}
               </div>
               <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
@@ -672,13 +667,6 @@ export const UniformsModule: React.FC = () => {
                   style={{ color: '#009688', borderColor: '#009688', height: 32 }}
                 >
                   Thêm
-                </Button>
-                <Button
-                  icon={<UploadOutlined />}
-                  onClick={handleImportExcel}
-                  style={{ height: 32 }}
-                >
-                  Nhập khẩu
                 </Button>
                 <Button
                   icon={<UsergroupAddOutlined />}
@@ -777,7 +765,7 @@ export const UniformsModule: React.FC = () => {
           {/* KHỐI 3: TÀI LIỆU ĐÍNH KÈM */}
           <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 14 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
-              <div style={{ fontSize: 13.5, fontWeight: 700, color: '#0F172A' }}>
+              <div style={{ fontSize: 14, color: '#0F172A' }}>
                 Tài liệu đính kèm {attachments.length > 0 && `(${attachments.length})`}
               </div>
               <Button
@@ -800,7 +788,7 @@ export const UniformsModule: React.FC = () => {
             ) : (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                 {attachments.map(att => (
-                  <div key={att.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '6px 12px', background: '#F8FAFC', borderRadius: 6, border: '1px solid #E2E8F0', fontSize: 13 }}>
+                  <div key={att.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '6px 12px', background: '#FFFFFF', borderRadius: 6, border: '1px solid #E2E8F0', fontSize: 13 }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                       <FileTextOutlined style={{ color: '#009688' }} />
                       <span style={{ color: '#0F172A' }}>{att.name}</span>
@@ -882,7 +870,7 @@ export const UniformsModule: React.FC = () => {
           <div style={{ maxHeight: 300, overflowY: 'auto' }}>
             <KTable
               dataSource={filteredPickerEmployees}
-              rowKey={(r: any) => r.id || r.userId || r.employeeCode || r.code}
+              rowKey={(r: any) => String(r.id || r.userId || '')}
               pagination={{ pageSize: 20 }}
               rowSelection={{
                 selectedRowKeys: selectedPickerKeys,
@@ -890,10 +878,11 @@ export const UniformsModule: React.FC = () => {
                 columnWidth: 36,
               }}
               onRow={(record: any) => {
-                const key = record.id || record.userId || record.employeeCode || record.code;
+                const key = String(record.id || record.userId || '');
                 return {
                   onClick: (e: React.MouseEvent) => {
                     if ((e.target as HTMLElement).closest('.ant-table-selection-column')) return;
+                    if (!key) return;
                     setSelectedPickerKeys(prev =>
                       prev.includes(key) ? prev.filter(k => k !== key) : [...prev, key]
                     );
@@ -907,13 +896,13 @@ export const UniformsModule: React.FC = () => {
                   dataIndex: 'employeeCode',
                   key: 'code',
                   width: 120,
-                  render: (_: any, r: any) => <strong style={{ color: '#009688' }}>{r.employeeCode || r.code}</strong>,
+                  render: (_: any, r: any) => <span style={{ color: '#009688' }}>{r.employeeCode || r.code || '-'}</span>,
                 },
                 {
                   title: 'Họ và tên',
                   dataIndex: 'name',
                   key: 'name',
-                  render: (_: any, r: any) => <span style={{ fontWeight: 600 }}>{r.name || r.fullName}</span>,
+                  render: (_: any, r: any) => <span>{r.name || r.fullName}</span>,
                 },
                 {
                   title: 'Phòng ban',
@@ -934,8 +923,8 @@ export const UniformsModule: React.FC = () => {
           </div>
 
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingTop: 6 }}>
-            <div style={{ fontSize: 13, color: '#64748B' }}>
-              Đã chọn: <strong>{selectedPickerKeys.length}</strong> nhân sự
+            <div style={{ fontSize: 14, color: '#64748B' }}>
+              Đã chọn: <span>{selectedPickerKeys.length}</span> nhân sự
             </div>
             <div style={{ display: 'flex', gap: 8 }}>
               <Button onClick={() => setEmployeePickerOpen(false)} style={{ height: 32 }}>Hủy</Button>
@@ -954,18 +943,18 @@ export const UniformsModule: React.FC = () => {
 
       {/* DRAWER: Chi Tiết Phiếu Bàn Giao */}
       <Drawer
-        title="Chi Tiết Phiếu Cấp Đồng Phục & Biên Bản Bàn Giao"
+        title="Chi tiết phiếu cấp đồng phục và biên bản bàn giao"
         open={drawerOpen}
         onClose={() => setDrawerOpen(false)}
         width={540}
       >
         {selectedUniform && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-            <div style={{ background: '#F8FAFC', padding: 16, borderRadius: 8, border: '1px solid #E2E8F0' }}>
+            <div style={{ background: '#FFFFFF', padding: 16, borderRadius: 8, border: '1px solid #E2E8F0' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
                 <div>
-                  <div style={{ fontSize: 13, color: '#009688', fontWeight: 800 }}>{selectedUniform.code}</div>
-                  <div style={{ fontSize: 17, fontWeight: 800, color: '#0F172A', marginTop: 4 }}>
+                  <div style={{ fontSize: 13, color: '#009688' }}>{selectedUniform.code}</div>
+                  <div style={{ fontSize: 16, color: '#0F172A', marginTop: 4 }}>
                     {selectedUniform.employeeName}
                   </div>
                 </div>
@@ -973,11 +962,11 @@ export const UniformsModule: React.FC = () => {
                   {selectedUniform.status}
                 </Tag>
               </div>
-              <div style={{ fontSize: 12, color: '#64748B', marginTop: 4 }}>
-                Phòng ban: <strong>{selectedUniform.department}</strong> · Mã: <code>{selectedUniform.empCode}</code>
+              <div style={{ fontSize: 13, color: '#64748B', marginTop: 4 }}>
+                Phòng ban: <span>{selectedUniform.department || '—'}</span> · Mã: <code>{selectedUniform.empCode || '—'}</code>
               </div>
               {selectedUniform.batchName && (
-                <div style={{ fontSize: 12, color: '#009688', marginTop: 4, fontWeight: 600 }}>
+                <div style={{ fontSize: 13, color: '#009688', marginTop: 4 }}>
                   Đợt cấp phát: {selectedUniform.batchName} ({selectedUniform.batchPeriod || 'Kỳ 1'})
                 </div>
               )}
@@ -985,39 +974,39 @@ export const UniformsModule: React.FC = () => {
 
             {/* Item Details */}
             <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 14 }}>
-              <div style={{ fontSize: 13, fontWeight: 700, color: '#0F172A', marginBottom: 8 }}>
-                Thông Tin Trang Phục Đăng Ký:
+              <div style={{ fontSize: 14, color: '#0F172A', marginBottom: 8 }}>
+                Thông tin trang phục đăng ký:
               </div>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 8, fontSize: 12.5 }}>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8, fontSize: 13 }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                   <span style={{ color: '#64748B' }}>Loại trang phục:</span>
-                  <strong>{selectedUniform.itemType}</strong>
+                  <span>{selectedUniform.itemType}</span>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                   <span style={{ color: '#64748B' }}>Kích cỡ:</span>
-                  <Tag color="geekblue" style={{ fontWeight: 700 }}>Size {selectedUniform.size}</Tag>
+                  <Tag color="geekblue">Size {selectedUniform.size}</Tag>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                   <span style={{ color: '#64748B' }}>Số lượng định mức:</span>
-                  <strong>{selectedUniform.quantity} Bộ</strong>
+                  <span>{selectedUniform.quantity} Bộ</span>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                   <span style={{ color: '#64748B' }}>Ngày lập phiếu yêu cầu:</span>
-                  <strong>{selectedUniform.requestDate}</strong>
+                  <span>{selectedUniform.requestDate}</span>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                   <span style={{ color: '#64748B' }}>Ngày bàn giao thực tế:</span>
-                  <strong>{selectedUniform.deliveryDate || 'Chờ nhận tại kho'}</strong>
+                  <span>{selectedUniform.deliveryDate || 'Chờ nhận tại kho'}</span>
                 </div>
               </div>
             </div>
 
             {/* Handover Signature */}
             <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 14, background: '#F0FDF4' }}>
-              <div style={{ fontSize: 13, fontWeight: 700, color: '#166534', marginBottom: 4 }}>
-                Xác Nhận Của Người Nhận:
+              <div style={{ fontSize: 14, color: '#166534', marginBottom: 4 }}>
+                Xác nhận của người nhận:
               </div>
-              <div style={{ fontSize: 12.5, color: '#15803D', fontStyle: 'italic' }}>
+              <div style={{ fontSize: 13, color: '#15803D', fontStyle: 'italic' }}>
                 "{selectedUniform.receiverSign || 'Chưa ký nhận bàn giao đồ'}"
               </div>
             </div>

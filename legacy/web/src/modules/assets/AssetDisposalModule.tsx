@@ -148,7 +148,7 @@ export const AssetDisposalModule: React.FC = () => {
     setCreateAssetKey('');
     form.resetFields();
     form.setFieldsValue({
-      disposalCode: `TL-${new Date().getFullYear()}-${globalThis.crypto?.randomUUID?.().slice(0, 8).toUpperCase() || Math.random().toString(36).slice(2, 10).toUpperCase()}`,
+      disposalCode: `TL-${new Date().getFullYear()}-${crypto.randomUUID().slice(0, 8).toUpperCase()}`,
       disposalDate: localDate(),
       startingAuctionPrice: 0,
     });
@@ -166,7 +166,7 @@ export const AssetDisposalModule: React.FC = () => {
       const disposalCode = String(values.disposalCode || '').trim();
       if (data.some((item) => item.disposalCode.toLowerCase() === disposalCode.toLowerCase())) throw new Error('Mã biên bản đã tồn tại.');
       await dataService.createGenericRecord('asset_disposals', {
-        key: globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`,
+        key: crypto.randomUUID(),
         ...snapshot,
         disposalCode,
         disposalMethod: values.disposalMethod,

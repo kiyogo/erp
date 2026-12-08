@@ -56,10 +56,11 @@ export function leaveBalance(standardQuota: number, seniorityQuota: number, carr
   };
 }
 
-export function employeeAttendanceFields(employees: Array<{ key: string; code: string; name: string; department: string; position: string }>, key: string) {
-  const employee = employees.find((item) => item.key === key);
+export function employeeAttendanceFields(employees: Array<{ id?: string; key: string; code: string; name: string; department: string; position: string }>, key: string) {
+  const employee = employees.find((item) => item.id === key || item.key === key);
   if (!employee) throw new Error('Vui lòng chọn nhân viên từ danh sách nhân sự hiện có.');
-  return { employeeId: employee.key, employeeName: employee.name, empCode: employee.code, employeeCode: employee.code, department: employee.department, position: employee.position };
+  const canonicalId = String(employee.id || employee.key);
+  return { employeeId: canonicalId, employeeName: employee.name, empCode: employee.code, employeeCode: employee.code, department: employee.department, position: employee.position };
 }
 
 export function monthDayCount(month: string): number {

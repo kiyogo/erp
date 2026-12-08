@@ -28,6 +28,8 @@ import { downloadFile, generateValidPdfBlob, generateValidXlsxBlob } from '../..
 export interface TransferItem {
   key: string;
   transferCode: string;
+  assetId?: string;
+  assetKey?: string;
   assetCode: string;
   assetName: string;
   category: string;
@@ -118,9 +120,21 @@ export const AssetTransferModule: React.FC = () => {
 
   const handleCreate = async (values: any) => {
     if (saving) return;
+    const selectedAsset = assets.find((item) => String(item.id || item.key || '') === String(values.assetId || ''))
+      || assets.find((item) => String(item.code || item.assetCode || '') === String(values.assetCode || ''));
+    if (!selectedAsset) {
+      message.error('Vui lòng chọn tài sản hợp lệ trong danh mục tài sản.');
+      return;
+    }
+    const canonicalAssetId = String(selectedAsset.id || selectedAsset.key || '');
     setSaving(true);
     try {
-      const saved = (await assetTransfersApi.create(values)).data.transfer as TransferItem;
+      const saved = (await assetTransfersApi.create({
+        ...values,
+        assetId: canonicalAssetId,
+        assetKey: canonicalAssetId,
+        assetCode: String(selectedAsset.code || selectedAsset.assetCode || values.assetCode || ''),
+      })).data.transfer as TransferItem;
       setData((current) => [saved, ...current]);
       await dataService.refreshGenericData('asset_transfers').catch(() => []);
       message.success(`Đã lập lệnh điều chuyển tài sản: ${saved.transferCode}`);
@@ -192,37 +206,37 @@ export const AssetTransferModule: React.FC = () => {
       {/* KPI Cards Top Header */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 14, marginBottom: 16 }}>
         <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 16 }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Tổng số lệnh điều chuyển</div>
-          <div style={{ fontSize: 22, fontWeight: 800, color: '#0F172A', marginTop: 4 }}>
+          <div style={{ fontSize: 13, color: '#64748B' }}>Tổng số lệnh điều chuyển</div>
+          <div style={{ fontSize: 22, color: '#0F172A', marginTop: 4 }}>
             {totalTransfers} lệnh
           </div>
-          <div style={{ fontSize: 11.5, color: '#64748B', marginTop: 2 }}>Luân chuyển giữa các chi nhánh</div>
+          <div style={{ fontSize: 12, color: '#64748B', marginTop: 2 }}>Luân chuyển giữa các chi nhánh</div>
         </div>
 
         <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 16 }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Đang trên đường vận chuyển</div>
-          <div style={{ fontSize: 22, fontWeight: 800, color: '#2563EB', marginTop: 4 }}>
+          <div style={{ fontSize: 13, color: '#64748B' }}>Đang trên đường vận chuyển</div>
+          <div style={{ fontSize: 22, color: '#2563EB', marginTop: 4 }}>
             {inTransitCount} lô hàng
           </div>
-          <div style={{ fontSize: 11.5, color: '#2563EB', marginTop: 2 }}>Đang giao liên tỉnh / chuyển phát</div>
+          <div style={{ fontSize: 12, color: '#2563EB', marginTop: 2 }}>Đang giao liên tỉnh / chuyển phát</div>
         </div>
 
         <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 16 }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Chờ lãnh đạo phê duyệt</div>
-          <div style={{ fontSize: 22, fontWeight: 800, color: '#D97706', marginTop: 4 }}>
+          <div style={{ fontSize: 13, color: '#64748B' }}>Chờ lãnh đạo phê duyệt</div>
+          <div style={{ fontSize: 22, color: '#D97706', marginTop: 4 }}>
             {pendingApprovalCount} lệnh chờ duyệt
           </div>
-          <div style={{ fontSize: 11.5, color: '#D97706', marginTop: 2 }}>
+          <div style={{ fontSize: 12, color: '#D97706', marginTop: 2 }}>
             {pendingApprovalCount > 0 ? 'Cần xem xét duyệt xuất kho' : 'Không có lệnh tồn đọng'}
           </div>
         </div>
 
         <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 16 }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Đã hoàn tất điều chuyển</div>
-          <div style={{ fontSize: 22, fontWeight: 800, color: '#009688', marginTop: 4 }}>
+          <div style={{ fontSize: 13, color: '#64748B' }}>Đã hoàn tất điều chuyển</div>
+          <div style={{ fontSize: 22, color: '#009688', marginTop: 4 }}>
             {completedCount} tài sản
           </div>
-          <div style={{ fontSize: 11.5, color: '#16A34A', marginTop: 2 }}>Đã nghiệm thu tại nơi đến</div>
+          <div style={{ fontSize: 12, color: '#16A34A', marginTop: 2 }}>Đã nghiệm thu tại nơi đến</div>
         </div>
       </div>
 
@@ -289,28 +303,28 @@ export const AssetTransferModule: React.FC = () => {
           dataSource={filteredData}
           columns={[
             {
-              title: 'Mã điều chuyển & Vận đơn',
+              title: 'Mã điều chuyển, vận đơn',
               key: 'code',
               width: 170,
               render: (_: any, r: TransferItem) => (
                 <div>
-                  <span style={{ fontWeight: 700, color: '#009688', display: 'flex', alignItems: 'center', gap: 6 }}>
+                  <span style={{ color: '#009688', display: 'flex', alignItems: 'center', gap: 6 }}>
                     <SwapOutlined /> {r.transferCode}
                   </span>
-                  <div style={{ fontSize: 11, color: '#64748B', display: 'flex', alignItems: 'center', gap: 4, marginTop: 2 }}>
+                  <div style={{ fontSize: 12, color: '#64748B', display: 'flex', alignItems: 'center', gap: 4, marginTop: 2 }}>
                     <CarOutlined /> {r.trackingCode}
                   </div>
                 </div>
               ),
             },
             {
-              title: 'Tài sản & Số Serial',
+              title: 'Tài sản, số Serial',
               key: 'asset',
               render: (_: any, r: TransferItem) => (
                 <div>
-                  <strong style={{ color: '#0F172A', fontSize: 13.5 }}>{r.assetName}</strong>
+                  <div style={{ color: '#0F172A', fontSize: 14 }}>{r.assetName}</div>
                   <div style={{ fontSize: 12, color: '#64748B' }}>
-                    Mã TS: <strong style={{ color: '#009688' }}>{r.assetCode}</strong> · Serial: <code>{r.serialNo}</code>
+                    Mã TS: <span style={{ color: '#009688' }}>{r.assetCode}</span> · Serial: <code>{r.serialNo}</code>
                   </div>
                 </div>
               ),
@@ -321,22 +335,22 @@ export const AssetTransferModule: React.FC = () => {
               render: (_: any, r: TransferItem) => (
                 <div>
                   <div style={{ fontSize: 12, color: '#DC2626', display: 'flex', alignItems: 'center', gap: 4 }}>
-                    <EnvironmentOutlined /> Từ: <strong>{r.fromLocation}</strong> ({r.fromCustodian})
+                    <EnvironmentOutlined /> Từ: <span>{r.fromLocation}</span> ({r.fromCustodian})
                   </div>
                   <div style={{ fontSize: 12, color: '#16A34A', display: 'flex', alignItems: 'center', gap: 4, marginTop: 2 }}>
-                    <ArrowRightOutlined /> Đến: <strong>{r.toLocation}</strong> ({r.toCustodian})
+                    <ArrowRightOutlined /> Đến: <span>{r.toLocation}</span> ({r.toCustodian})
                   </div>
                 </div>
               ),
             },
             {
-              title: 'Thời gian & Cước phí',
+              title: 'Thời gian, cước phí',
               key: 'time',
               render: (_: any, r: TransferItem) => (
                 <div>
                   <div style={{ fontSize: 12, color: '#1E293B' }}>Gửi: {r.transferDate}</div>
-                  <div style={{ fontSize: 11.5, color: '#64748B' }}>Dự kiến: {r.expectedDeliveryDate}</div>
-                  <div style={{ fontSize: 11, color: '#2563EB', fontWeight: 600 }}>Cước: {r.shippingCost.toLocaleString('vi-VN')} ₫</div>
+                  <div style={{ fontSize: 12, color: '#64748B' }}>Dự kiến: {r.expectedDeliveryDate}</div>
+                  <div style={{ fontSize: 12, color: '#2563EB' }}>Cước: {r.shippingCost.toLocaleString('vi-VN')} ₫</div>
                 </div>
               ),
             },
@@ -355,11 +369,10 @@ export const AssetTransferModule: React.FC = () => {
             {
               title: 'Thao tác',
               key: 'act',
-              width: 170,
+              width: 240,
               render: (_: any, r: TransferItem) => (
                 <div style={{ display: 'flex', gap: 6 }}>
                   <Button
-                    size="small"
                     icon={<EyeOutlined />}
                     onClick={() => {
                       setDetailItem(r);
@@ -372,7 +385,6 @@ export const AssetTransferModule: React.FC = () => {
                   {r.status === 'Chờ phê duyệt' && (
                     <>
                       <Button
-                        size="small"
                         type="primary"
                         icon={<CheckOutlined />}
                         onClick={() => handleApprove(r)}
@@ -382,7 +394,6 @@ export const AssetTransferModule: React.FC = () => {
                         Duyệt
                       </Button>
                       <Button
-                        size="small"
                         danger
                         icon={<CloseOutlined />}
                         onClick={() => handleReject(r)}
@@ -394,12 +405,11 @@ export const AssetTransferModule: React.FC = () => {
                   )}
                   {r.status === 'Đang vận chuyển' && (
                     <Button
-                      size="small"
                       type="primary"
                       icon={<SafetyCertificateOutlined />}
                       onClick={() => handleOpenReceiveModal(r)}
                       style={{ backgroundColor: '#16A34A', borderColor: '#16A34A' }}
-                      title="Tiếp nhận & nghiệm thu"
+                      title="Tiếp nhận và nghiệm thu"
                     >
                       Tiếp nhận
                     </Button>
@@ -412,9 +422,9 @@ export const AssetTransferModule: React.FC = () => {
         />
       </div>
 
-      {/* MODAL: Lập lệnh điều chuyển 100% trường nhập */}
+      {/* MODAL: Lập lệnh điều chuyển */}
       <Modal
-        title="Lập Lệnh Điều Chuyển Tài Sản Giữa Các Chi Nhánh"
+        title="Lập lệnh điều chuyển tài sản giữa các chi nhánh"
         open={modalOpen}
         onCancel={() => setModalOpen(false)}
         footer={null}
@@ -425,13 +435,29 @@ export const AssetTransferModule: React.FC = () => {
             <Form.Item name="transferCode" label="Mã lệnh điều chuyển" rules={[{ required: true }]}>
               <Input placeholder="Ví dụ: DC-2026-008" />
             </Form.Item>
-            <Form.Item name="assetCode" label="Mã tài sản" rules={[{ required: true, message: 'Chọn tài sản' }]}>
-              <Select showSearch placeholder="Chọn tài sản" options={assets.filter((item) => item.status !== 'Đã thanh lý' && (item.code || item.assetCode)).map((item) => ({ value: String(item.code || item.assetCode), label: `${item.code || item.assetCode} — ${item.name || item.assetName || ''}` }))}
-                onChange={(code: string) => {
-                  const asset = assets.find((item) => String(item.code || item.assetCode) === code);
+            <Form.Item name="assetId" label="Tài sản trong danh mục" rules={[{ required: true, message: 'Chọn tài sản' }]}>
+              <Select
+                showSearch
+                placeholder="Chọn tài sản"
+                options={assets
+                  .filter((item) => item.status !== 'Đã thanh lý' && Boolean(item.id || item.key))
+                  .map((item) => ({
+                    value: String(item.id || item.key),
+                    label: `${item.code || item.assetCode || item.key} — ${item.name || item.assetName || ''}`,
+                  }))}
+                onChange={(assetId: string) => {
+                  const asset = assets.find((item) => String(item.id || item.key || '') === assetId);
                   setOriginLocation(String(asset?.location || ''));
-                  form.setFieldsValue({ assetName: asset?.name || asset?.assetName || '', fromLocation: asset?.location || '', fromDepartment: asset?.department || '', fromCustodian: asset?.assignedTo || '' });
-                }} />
+                  form.setFieldsValue({
+                    assetCode: asset?.code || asset?.assetCode || '',
+                    assetName: asset?.name || asset?.assetName || '',
+                    serialNo: asset?.serialNo || asset?.serialNumber || '',
+                    fromLocation: asset?.location || '',
+                    fromDepartment: asset?.department || '',
+                    fromCustodian: asset?.assignedTo || '',
+                  });
+                }}
+              />
             </Form.Item>
             <Form.Item name="serialNo" label="Số Serial / Tag" rules={[{ required: true }]}>
               <Input placeholder="Ví dụ: 8H7K2X3" />
@@ -443,29 +469,29 @@ export const AssetTransferModule: React.FC = () => {
           </Form.Item>
 
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
-            <div style={{ background: '#FEF2F2', padding: 12, borderRadius: 8, border: '1px solid #FECACA' }}>
-              <div style={{ fontSize: 13, fontWeight: 700, color: '#991B1B', marginBottom: 8 }}>ĐƠN VỊ XUẤT ĐI:</div>
+            <div style={{ background: '#FFFFFF', padding: 12, borderRadius: 8, border: '1px solid #E2E8F0' }}>
+              <div style={{ fontSize: 14, color: '#991B1B', marginBottom: 8 }}>ĐƠN VỊ XUẤT ĐI:</div>
               <Form.Item name="fromLocation" label="Địa điểm gửi" rules={[{ required: true }]}>
                 <Input placeholder="Vị trí hiện tại của tài sản" />
               </Form.Item>
-            <Form.Item name="fromDepartment" label="Phòng ban gửi" rules={[{ required: true }]}>
-                <Input placeholder="Ví dụ: Khối Vận Hành & Hạ Tầng" />
+              <Form.Item name="fromDepartment" label="Phòng ban gửi" rules={[{ required: true }]}>
+                <Input placeholder="Ví dụ: Khối Vận Hành và Hạ Tầng" />
               </Form.Item>
               <Form.Item name="fromCustodian" label="Người bàn giao gửi đi" rules={[{ required: true }]}>
-                <Input placeholder="Ví dụ: Đặng Đình Long" />
+                <Input placeholder="Nhập tên người bàn giao" />
               </Form.Item>
             </div>
 
-            <div style={{ background: '#F0FDF4', padding: 12, borderRadius: 8, border: '1px solid #BBF7D0' }}>
-              <div style={{ fontSize: 13, fontWeight: 700, color: '#166534', marginBottom: 8 }}>ĐƠN VỊ TIẾP NHẬN:</div>
+            <div style={{ background: '#FFFFFF', padding: 12, borderRadius: 8, border: '1px solid #E2E8F0' }}>
+              <div style={{ fontSize: 14, color: '#166534', marginBottom: 8 }}>ĐƠN VỊ TIẾP NHẬN:</div>
               <Form.Item name="toLocation" label="Địa điểm nhận" rules={[{ required: true }]}>
                 <Input placeholder="Ví dụ: Chi nhánh, kho, phòng nhận tài sản" />
               </Form.Item>
-            <Form.Item name="toDepartment" label="Phòng ban nhận" rules={[{ required: true }]}>
+              <Form.Item name="toDepartment" label="Phòng ban nhận" rules={[{ required: true }]}>
                 <Input placeholder="Ví dụ: Khối Kinh Doanh TP.HCM" />
               </Form.Item>
               <Form.Item name="toCustodian" label="Người phụ trách tiếp nhận" rules={[{ required: true }]}>
-                <Input placeholder="Ví dụ: Nguyễn Văn Tuấn" />
+                <Input placeholder="Nhập tên người tiếp nhận" />
               </Form.Item>
             </div>
           </div>
@@ -477,8 +503,8 @@ export const AssetTransferModule: React.FC = () => {
             <Form.Item name="trackingCode" label="Mã vận đơn / Biển số xe">
               <Input placeholder="Ví dụ: VTP-889123" />
             </Form.Item>
-            <Form.Item name="shippingCost" label="Cước phí vận chuyển (VNĐ)">
-              <Input type="number" min={0} step={100000} placeholder="Ví dụ: 850000" />
+            <Form.Item name="shippingCost" label="Cước phí vận chuyển">
+              <Input type="number" min={0} step={100000} placeholder="Đơn vị: VNĐ" />
             </Form.Item>
           </div>
 
@@ -491,7 +517,7 @@ export const AssetTransferModule: React.FC = () => {
             </Form.Item>
           </div>
 
-          <Form.Item name="reason" label="Mục đích & Lý do điều chuyển" rules={[{ required: true, message: 'Nhập lý do điều chuyển' }]}>
+          <Form.Item name="reason" label="Mục đích, lý do điều chuyển" rules={[{ required: true, message: 'Nhập lý do điều chuyển' }]}>
             <Input placeholder="Ví dụ: Tăng cường hạ tầng phục vụ dự án Core Gateway phía Nam" />
           </Form.Item>
 
@@ -508,9 +534,9 @@ export const AssetTransferModule: React.FC = () => {
         </Form>
       </Modal>
 
-      {/* DRAWER: Chi Tiết Lệnh Điều Chuyển & Lộ Trình Vận Chuyển */}
+      {/* DRAWER: Chi Tiết Lệnh Điều Chuyển và Lộ Trình Vận Chuyển */}
       <Drawer
-        title="Lệnh Điều Chuyển Tài Sản &amp; Lộ Trình Vận Tải"
+        title="Lệnh điều chuyển tài sản và lộ trình vận tải"
         open={drawerOpen}
         onClose={() => setDrawerOpen(false)}
         width={580}
@@ -519,21 +545,20 @@ export const AssetTransferModule: React.FC = () => {
           <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
             {/* Header Document */}
             <div style={{ textAlign: 'center', borderBottom: '2px solid #009688', paddingBottom: 12 }}>
-              <div style={{ fontSize: 11, fontWeight: 800, color: '#64748B', letterSpacing: 0.5 }}>{companyHeading(company)}</div>
-              <div style={{ fontSize: 15, fontWeight: 800, color: '#0F172A', marginTop: 2 }}>
+              <div style={{ fontSize: 12, color: '#64748B', letterSpacing: 0.5 }}>{companyHeading(company)}</div>
+              <div style={{ fontSize: 16, color: '#0F172A', marginTop: 2 }}>
                 LỆNH ĐIỀU CHUYỂN TÀI SẢN NỘI BỘ
               </div>
-              <div style={{ fontSize: 12, color: '#009688', fontWeight: 700 }}>
+              <div style={{ fontSize: 13, color: '#009688' }}>
                 Mã số: {detailItem.transferCode} · Ngày lập: {detailItem.transferDate}
               </div>
             </div>
 
             {/* Stepper Process Timeline */}
-            <div style={{ background: '#F8FAFC', padding: 16, borderRadius: 8, border: '1px solid #E2E8F0' }}>
-              <div style={{ fontSize: 13, fontWeight: 700, color: '#0F172A', marginBottom: 12 }}>Tiến Trình Điều Chuyển Thực Tế:</div>
+            <div style={{ background: '#FFFFFF', padding: 16, borderRadius: 8, border: '1px solid #E2E8F0' }}>
+              <div style={{ fontSize: 14, color: '#0F172A', marginBottom: 12 }}>Tiến trình điều chuyển thực tế:</div>
               <Steps
                 direction="vertical"
-                size="small"
                 current={
                   detailItem.status === 'Chờ phê duyệt'
                     ? 0
@@ -543,7 +568,7 @@ export const AssetTransferModule: React.FC = () => {
                 }
                 items={[
                   {
-                    title: 'Lập lệnh & Duyệt xuất kho',
+                    title: 'Lập lệnh và duyệt xuất kho',
                     description: detailItem.approvedAt
                       ? `Đã duyệt bởi ${detailItem.approver} vào ${detailItem.approvedAt}`
                       : 'Chờ phê duyệt',
@@ -553,7 +578,7 @@ export const AssetTransferModule: React.FC = () => {
                     description: `${detailItem.carrierName} · Vận đơn: ${detailItem.trackingCode} (Dự kiến đến: ${detailItem.expectedDeliveryDate})`,
                   },
                   {
-                    title: 'Tiếp nhận & Nghiệm thu tại điểm đến',
+                    title: 'Tiếp nhận và nghiệm thu tại điểm đến',
                     description: detailItem.receivedDate
                       ? `Đã tiếp nhận bởi ${detailItem.toCustodian} vào ${detailItem.receivedDate}`
                       : `Chờ cán bộ ${detailItem.toCustodian} xác nhận nhận hàng`,
@@ -563,16 +588,16 @@ export const AssetTransferModule: React.FC = () => {
             </div>
 
             {/* Equipment Spec Table */}
-            <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 14, fontSize: 12.5 }}>
-              <div style={{ fontWeight: 700, color: '#0F172A', marginBottom: 8 }}>Thông tin tài sản điều chuyển:</div>
+            <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 14, fontSize: 13 }}>
+              <div style={{ color: '#0F172A', marginBottom: 8 }}>Thông tin tài sản điều chuyển:</div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                   <span style={{ color: '#64748B' }}>Tên thiết bị:</span>
-                  <strong>{detailItem.assetName}</strong>
+                  <span>{detailItem.assetName}</span>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                   <span style={{ color: '#64748B' }}>Mã tài sản:</span>
-                  <span style={{ color: '#009688', fontWeight: 700 }}>{detailItem.assetCode}</span>
+                  <span style={{ color: '#009688' }}>{detailItem.assetCode}</span>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                   <span style={{ color: '#64748B' }}>Số Serial:</span>
@@ -580,7 +605,7 @@ export const AssetTransferModule: React.FC = () => {
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                   <span style={{ color: '#64748B' }}>Nguyên giá / Còn lại:</span>
-                  <span>{detailItem.originalPrice.toLocaleString('vi-VN')} ₫ / <strong style={{ color: '#16A34A' }}>{detailItem.netBookValue.toLocaleString('vi-VN')} ₫</strong></span>
+                  <span>{detailItem.originalPrice.toLocaleString('vi-VN')} ₫ / <span style={{ color: '#16A34A' }}>{detailItem.netBookValue.toLocaleString('vi-VN')} ₫</span></span>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                   <span style={{ color: '#64748B' }}>Hiện trạng đóng gói:</span>
@@ -589,31 +614,31 @@ export const AssetTransferModule: React.FC = () => {
                 {detailItem.receiveCondition && (
                   <div style={{ display: 'flex', justifyContent: 'space-between', color: '#16A34A' }}>
                     <span>Hiện trạng khi nhận:</span>
-                    <strong>{detailItem.receiveCondition}</strong>
+                    <span>{detailItem.receiveCondition}</span>
                   </div>
                 )}
               </div>
             </div>
 
             {/* Locations Breakdown */}
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, fontSize: 12 }}>
-              <div style={{ background: '#FEF2F2', border: '1px solid #FECACA', padding: 10, borderRadius: 6 }}>
-                <strong style={{ color: '#991B1B' }}>ĐIỂM ĐI:</strong>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, fontSize: 13 }}>
+              <div style={{ background: '#FFFFFF', border: '1px solid #FECACA', padding: 10, borderRadius: 6 }}>
+                <div style={{ color: '#991B1B' }}>ĐIỂM ĐI:</div>
                 <div>{detailItem.fromLocation}</div>
                 <div style={{ color: '#64748B' }}>{detailItem.fromDepartment}</div>
-                <div>Phụ trách: <strong>{detailItem.fromCustodian}</strong></div>
+                <div>Phụ trách: <span>{detailItem.fromCustodian}</span></div>
               </div>
-              <div style={{ background: '#F0FDF4', border: '1px solid #BBF7D0', padding: 10, borderRadius: 6 }}>
-                <strong style={{ color: '#166534' }}>ĐIỂM ĐẾN:</strong>
+              <div style={{ background: '#FFFFFF', border: '1px solid #BBF7D0', padding: 10, borderRadius: 6 }}>
+                <div style={{ color: '#166534' }}>ĐIỂM ĐẾN:</div>
                 <div>{detailItem.toLocation}</div>
                 <div style={{ color: '#64748B' }}>{detailItem.toDepartment}</div>
-                <div>Phụ trách: <strong>{detailItem.toCustodian}</strong></div>
+                <div>Phụ trách: <span>{detailItem.toCustodian}</span></div>
               </div>
             </div>
 
             {/* Reason */}
-            <div style={{ background: '#EFF6FF', border: '1px solid #BFDBFE', padding: 10, borderRadius: 6, fontSize: 12 }}>
-              <strong style={{ color: '#1E40AF' }}>Mục đích điều chuyển: </strong>
+            <div style={{ background: '#EFF6FF', border: '1px solid #BFDBFE', padding: 10, borderRadius: 6, fontSize: 13 }}>
+              <span style={{ color: '#1E40AF' }}>Mục đích điều chuyển: </span>
               <span>{detailItem.reason}</span>
             </div>
 
@@ -664,7 +689,7 @@ export const AssetTransferModule: React.FC = () => {
 
       {/* MODAL: Nghiệm thu tiếp nhận tài sản tại nơi đến */}
       <Modal
-        title="Biên Bản Nghiệm Thu &amp; Tiếp Nhận Tài Sản Điều Chuyển"
+        title="Biên bản nghiệm thu và tiếp nhận tài sản điều chuyển"
         open={receiveModalOpen}
         onCancel={() => setReceiveModalOpen(false)}
         footer={null}
@@ -680,8 +705,8 @@ export const AssetTransferModule: React.FC = () => {
             />
 
             <div>
-              <label style={{ fontSize: 13, fontWeight: 600, color: '#0F172A', display: 'block', marginBottom: 6 }}>
-                Đánh giá tình trạng ngoại quan &amp; kỹ thuật khi nhận:
+              <label style={{ fontSize: 14, color: '#0F172A', display: 'block', marginBottom: 6 }}>
+                Đánh giá tình trạng ngoại quan và kỹ thuật khi nhận:
               </label>
               <Input.TextArea
                 rows={3}

@@ -156,7 +156,7 @@ export const LeaveRequestsModule: React.FC = () => {
       render: (_: any, record: EnterpriseLeaveRequest) => (
         <div>
           <div style={{ fontWeight: 600, color: '#2563EB', fontSize: 12.5 }}>
-            {record.startDate} ➔ {record.endDate}
+            {record.startDate} - {record.endDate}
           </div>
           <div style={{ fontSize: 11.5, color: '#D97706', fontWeight: 700 }}>
             {record.daysCount} ngày công nghỉ
@@ -299,7 +299,7 @@ export const LeaveRequestsModule: React.FC = () => {
             onClick={() => {
               form.resetFields();
               form.setFieldsValue({
-                code: `NP-${new Date().getFullYear()}-${Date.now()}`,
+                code: `NP-${new Date().getFullYear()}-${crypto.randomUUID().slice(0, 6).toUpperCase()}`,
                 leaveType: 'Nghỉ phép năm',
                 startDate: attendanceDate(),
                 endDate: attendanceDate(),
@@ -422,7 +422,7 @@ export const LeaveRequestsModule: React.FC = () => {
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                   <span style={{ color: '#64748B' }}>Thời gian nghỉ:</span>
-                  <strong>{selectedRequest.startDate} ➔ {selectedRequest.endDate} ({selectedRequest.daysCount} ngày)</strong>
+                  <span>{selectedRequest.startDate} - {selectedRequest.endDate} ({selectedRequest.daysCount} ngày)</span>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                   <span style={{ color: '#64748B' }}>Người nhận bàn giao công việc:</span>
@@ -448,8 +448,8 @@ export const LeaveRequestsModule: React.FC = () => {
                 Quy Trình Ký Duyệt Trực Tuyến:
               </div>
               <div style={{ fontSize: 12, color: '#475569', lineHeight: 1.6 }}>
-                1. <strong>Cấp Quản lý Trực tiếp:</strong> {selectedRequest.approver} ({selectedRequest.status === 'Đã duyệt' ? '✅ Đã duyệt' : '⏳ Đang chờ'})<br />
-                2. <strong>Khối Nhân Sự C&amp;B:</strong> Đối chiếu đơn đã duyệt với sổ quỹ phép năm.
+                1. Cấp quản lý trực tiếp: {selectedRequest.approver} ({selectedRequest.status === 'Đã duyệt' ? 'Đã duyệt' : 'Đang chờ'})<br />
+                2. Khối nhân sự tiền lương: Đối chiếu đơn đã duyệt với sổ quỹ phép năm.
               </div>
             </div>
 

@@ -145,7 +145,7 @@ export const LeavePlansModule: React.FC = () => {
       render: (_: any, record: EnterpriseLeavePlanItem) => (
         <div>
           <div style={{ fontSize: 12.5, fontWeight: 600, color: '#2563EB' }}>
-            {record.fromDate} ➔ {record.toDate}
+            {record.fromDate} - {record.toDate}
           </div>
           <div style={{ fontSize: 11.5, color: '#D97706', fontWeight: 700 }}>
             Tổng cộng: {record.totalDays} ngày nghỉ
@@ -236,8 +236,8 @@ export const LeavePlansModule: React.FC = () => {
         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
           {[
             { key: 'all', label: 'Tất cả kế hoạch' },
-            { key: 'Nghỉ thai sản (6 tháng)', label: '🤰 Nghỉ thai sản' },
-            { key: 'Nghỉ kết hôn (3 ngày)', label: '💍 Nghỉ kết hôn' },
+            { key: 'Nghỉ thai sản (6 tháng)', label: 'Nghỉ thai sản' },
+            { key: 'Nghỉ kết hôn (3 ngày)', label: 'Nghỉ kết hôn' },
             { key: 'Nghỉ phép năm dài ngày', label: 'Phép năm dài hạn', icon: <SmileOutlined style={{ color: '#F59E0B' }} /> },
           ].map((tab) => (
             <Button
@@ -276,7 +276,7 @@ export const LeavePlansModule: React.FC = () => {
             onClick={() => {
               form.resetFields();
               form.setFieldsValue({
-                planCode: `KH-NP-${Date.now()}`,
+                planCode: `KH-NP-${crypto.randomUUID().slice(0, 8).toUpperCase()}`,
                 leaveType: 'Nghỉ phép năm dài ngày',
                 fromDate: attendanceDate(),
                 toDate: attendanceDate(),
@@ -405,7 +405,7 @@ export const LeavePlansModule: React.FC = () => {
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                   <span style={{ color: '#64748B' }}>Thời gian áp dụng:</span>
-                  <strong>{selectedPlan.fromDate} ➔ {selectedPlan.toDate} ({selectedPlan.totalDays} ngày)</strong>
+                  <span>{selectedPlan.fromDate} - {selectedPlan.toDate} ({selectedPlan.totalDays} ngày)</span>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                   <span style={{ color: '#64748B' }}>Cán bộ phê duyệt:</span>

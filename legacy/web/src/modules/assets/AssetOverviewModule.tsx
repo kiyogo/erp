@@ -34,7 +34,9 @@ export const AssetOverviewModule: React.FC = () => {
     const unsubscribe = dataService.subscribe(syncAssets);
     auditLogsApi.getAll(1, 50).then((response) => {
       setLogs(response.data.data || []);
-    }).catch(() => {});
+    }).catch((err) => {
+      console.warn('Không thể tải nhật ký hoạt động tài sản:', err);
+    });
     return unsubscribe;
   }, []);
 

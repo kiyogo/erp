@@ -587,7 +587,7 @@ export const RecruitmentModule: React.FC = () => {
               setEditingJob(null);
               form.resetFields();
               form.setFieldsValue({
-                jobCode: `TD-${Date.now()}`,
+                jobCode: `TD-${crypto.randomUUID().slice(0, 8).toUpperCase()}`,
                 level: 'Junior',
                 headcountNeeded: 1,
                 deadline: new Date(Date.now() + 30 * 86400000).toISOString().substring(0, 10),
@@ -837,9 +837,9 @@ export const RecruitmentModule: React.FC = () => {
               if (file && (!/\.(pdf|docx?)$/i.test(file.name) || file.size > 10 * 1024 * 1024)) { message.error('Chọn tệp PDF, DOC hoặc DOCX tối đa 10 MB.'); event.target.value = ''; setCvFile(null); return; }
               setCvFile(file);
             }} />
-            {editingCandidate?.cvFileId && <Button size="small" onClick={() => void downloadCv(editingCandidate)}>Tải CV hiện tại: {editingCandidate.cvFileName}</Button>}
+            {editingCandidate?.cvFileId && <Button onClick={() => void downloadCv(editingCandidate)}>Tải CV hiện tại: {editingCandidate.cvFileName}</Button>}
           </div>
-          {editingCandidate?.history?.length > 0 && <div style={{ fontSize: 12, color: '#64748B', marginBottom: 12 }}>Lịch sử: {editingCandidate.history.map(item => `${recruitmentStages.find(stage => stage.value === item.status)?.label || item.status} (${new Date(item.at).toLocaleString('vi-VN')})`).join(' → ')}</div>}
+          {editingCandidate?.history?.length > 0 && <div style={{ fontSize: 12, color: '#64748B', marginBottom: 12 }}>Lịch sử: {editingCandidate.history.map(item => `${recruitmentStages.find(stage => stage.value === item.status)?.label || item.status} (${new Date(item.at).toLocaleString('vi-VN')})`).join(' - ')}</div>}
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}><Button disabled={saving} onClick={() => setCandidateModalOpen(false)}>Hủy</Button><Button type="primary" htmlType="submit" loading={saving}>Lưu hồ sơ</Button></div>
         </Form>
       </Modal>

@@ -22,8 +22,46 @@ import {
 import { KTable } from '../../components/KTable';
 import { Modal, Form, Input, Select, Button, message, Tag, Drawer, Radio, Upload, Checkbox } from '../../custom-ui';
 import { ContractTemplate, dataService } from '../../services/dataService';
-import { contractsApi, filesApi, systemApi } from '../../api/endpoints';
+import { contractsApi, employeesApi, filesApi, systemApi, type EnterpriseEmployee } from '../../api/endpoints';
 import { downloadFile, exportRowsToXlsx } from '../../utils/fileExporter';
+
+export interface ContractSignedSnapshot {
+  capturedAt: string;
+  employeeId?: string;
+  employeeCode?: string;
+  employeeName?: string;
+  partyBType?: 'organization' | 'individual' | 'employee';
+  partyBName?: string;
+  partyBTaxCode?: string;
+  partyBRepresentative?: string;
+  partyBPosition?: string;
+  partyBIdNumber?: string;
+  partyBPhone?: string;
+  partyBEmail?: string;
+  partyBBank?: string;
+  partyBAddress?: string;
+  department?: string;
+  position?: string;
+  contractCategory?: string;
+  contractTemplate?: string;
+  code?: string;
+  name?: string;
+  type?: string;
+  workLocation?: string;
+  startDate?: string;
+  endDate?: string;
+  probationCategory?: string;
+  probationDays?: number;
+  probationSalary?: number;
+  contractValue?: number;
+  salary?: number;
+  allowance?: number;
+  stockSharesPercent?: string;
+  paymentMethod?: string;
+  paymentDay?: number;
+  signerName?: string;
+  signerPosition?: string;
+}
 
 export interface EnterpriseContractItem {
   key: string;
@@ -44,6 +82,8 @@ export interface EnterpriseContractItem {
   partyBBank?: string;
   partyBAddress?: string;
 
+  employeeId?: string;
+  employeeUserId?: string;
   employeeCode: string;
   employeeName: string;
   employeeIdNumber?: string;
@@ -74,14 +114,14 @@ export interface EnterpriseContractItem {
   ndaClause?: boolean;
   nonCompeteClause?: boolean;
   status: 'Dự thảo' | 'Chờ ký' | 'Chờ duyệt' | 'Còn hiệu lực' | 'Đã hết hạn';
-  
+
   employeeSignStatus?: 'Chưa ký' | 'Đã ký';
   employeeSignDate?: string;
   employeeSignMethod?: 'digital' | 'upload';
   employeeCertName?: string;
   employeeSignedFileName?: string;
   employeeSignedFileData?: string;
-  
+
   companySignStatus?: 'Chưa ký' | 'Đã ký';
   companySignDate?: string;
   companySignMethod?: 'digital' | 'upload';
@@ -93,15 +133,87 @@ export interface EnterpriseContractItem {
   signerName?: string;
   signerPosition?: string;
   note?: string;
+  signedSnapshot?: ContractSignedSnapshot;
   customFieldValues?: Record<string, string | number>;
 }
+
+const generateDraftContractCode = (prefix: string) =>
+  `${prefix}-${new Date().getFullYear()}/${crypto.randomUUID().slice(0, 6).toUpperCase()}`;
+
+const isContractSigned = (contract?: EnterpriseContractItem | null): boolean =>
+  Boolean(contract && (contract.employeeSignStatus === 'Đã ký' || contract.companySignStatus === 'Đã ký'));
+
+const resolveContractEmployeeId = (contract?: EnterpriseContractItem | null): string => {
+  if (!contract) return '';
+  if (contract.employeeId) return String(contract.employeeId).trim();
+  if (contract.employeeUserId) return String(contract.employeeUserId).trim();
+  const customEmpId = contract.customFieldValues?.__employeeId ?? contract.customFieldValues?.employeeId;
+  return typeof customEmpId === 'string' ? customEmpId.trim() : '';
+};
+
+const readSignedSnapshot = (contract?: EnterpriseContractItem | null): ContractSignedSnapshot | null => {
+  if (!contract) return null;
+  if (contract.signedSnapshot && typeof contract.signedSnapshot === 'object') return contract.signedSnapshot;
+  const raw = contract.customFieldValues?.__signedSnapshot;
+  if (typeof raw === 'string' && raw.trim()) {
+    try {
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === 'object') return parsed as ContractSignedSnapshot;
+    } catch {}
+  }
+  return null;
+};
+
+const buildSignedSnapshot = (contract: EnterpriseContractItem): ContractSignedSnapshot => ({
+  capturedAt: new Date().toISOString(),
+  employeeId: resolveContractEmployeeId(contract) || undefined,
+  employeeCode: contract.employeeCode || '',
+  employeeName: contract.employeeName || '',
+  partyBType: contract.partyBType,
+  partyBName: contract.partyBName || '',
+  partyBTaxCode: contract.partyBTaxCode || '',
+  partyBRepresentative: contract.partyBRepresentative || '',
+  partyBPosition: contract.partyBPosition || '',
+  partyBIdNumber: contract.partyBIdNumber || '',
+  partyBPhone: contract.partyBPhone || '',
+  partyBEmail: contract.partyBEmail || '',
+  partyBBank: contract.partyBBank || '',
+  partyBAddress: contract.partyBAddress || '',
+  department: contract.department || '',
+  position: contract.position || '',
+  contractCategory: contract.contractCategory,
+  contractTemplate: contract.contractTemplate,
+  code: contract.code,
+  name: contract.name,
+  type: contract.type,
+  workLocation: contract.workLocation || '',
+  startDate: contract.startDate || '',
+  endDate: contract.endDate || '',
+  probationCategory: contract.probationCategory || '',
+  probationDays: Number(contract.probationDays) || 0,
+  probationSalary: Number(contract.probationSalary) || 0,
+  contractValue: Number(contract.contractValue) || 0,
+  salary: Number(contract.salary) || 0,
+  allowance: Number(contract.allowance) || 0,
+  stockSharesPercent: contract.stockSharesPercent || '',
+  paymentMethod: contract.paymentMethod || '',
+  paymentDay: Number(contract.paymentDay) || 5,
+  signerName: contract.signerName || '',
+  signerPosition: contract.signerPosition || '',
+});
+
+const isSuperAdminEmployee = (item: any) =>
+  item?.role === 'ADMIN' ||
+  item?.role === 'Super Admin' ||
+  item?.code === 'ADMIN-001' ||
+  item?.employeeCode === 'ADMIN-001';
 
 const BANK_OPTIONS = [
   { value: 'Ngân hàng TMCP Ngoại Thương VN (Vietcombank)', label: 'Vietcombank - Ngân hàng Ngoại Thương VN' },
   { value: 'Ngân hàng TMCP Quân Đội (MB Bank)', label: 'MB Bank - Ngân hàng Quân Đội' },
   { value: 'Ngân hàng TMCP Kỹ Thương VN (Techcombank)', label: 'Techcombank - Ngân hàng Kỹ Thương VN' },
-  { value: 'Ngân hàng TMCP Đầu Tư và Phát Triển VN (BIDV)', label: 'BIDV - Ngân hàng Đầu Tư & Phát Triển VN' },
-  { value: 'Ngân hàng Nông nghiệp & Phát triển Nông thôn (Agribank)', label: 'Agribank - Ngân hàng NN&PTNT VN' },
+  { value: 'Ngân hàng TMCP Đầu Tư và Phát Triển VN (BIDV)', label: 'BIDV - Ngân hàng Đầu Tư và Phát Triển VN' },
+  { value: 'Ngân hàng Nông nghiệp và Phát triển Nông thôn (Agribank)', label: 'Agribank - Ngân hàng Nông nghiệp và Phát triển Nông thôn' },
   { value: 'Ngân hàng TMCP Á Châu (ACB)', label: 'ACB - Ngân hàng TMCP Á Châu' },
   { value: 'Ngân hàng TMCP Việt Nam Thịnh Vượng (VPBank)', label: 'VPBank - Ngân hàng Việt Nam Thịnh Vượng' },
   { value: 'Ngân hàng TMCP Tiên Phong (TPBank)', label: 'TPBank - Ngân hàng Tiên Phong' },
@@ -176,6 +288,9 @@ export const ContractsModule: React.FC<ContractsModuleProps> = ({ scope = 'docum
   // Employee Selection Dialog (admin/hr/history/bank)
   const [employeeSelectOpen, setEmployeeSelectOpen] = useState(false);
   const [empSearch, setEmpSearch] = useState('');
+  const [employees, setEmployees] = useState<EnterpriseEmployee[]>([]);
+  const [selectedEmployeeId, setSelectedEmployeeId] = useState('');
+  const [missingEmployeeFields, setMissingEmployeeFields] = useState<string[]>([]);
 
   // View Contract Detail Drawer / Modal
   const [detailOpen, setDetailOpen] = useState(false);
@@ -191,7 +306,8 @@ export const ContractsModule: React.FC<ContractsModuleProps> = ({ scope = 'docum
   });
   const [isAddBankModalOpen, setIsAddBankModalOpen] = useState(false);
   const [bankForm, setBankForm] = useState({
-    employeeCode: `NV-${String(Date.now()).slice(-5)}`,
+    employeeId: '',
+    employeeCode: '',
     employeeName: '',
     bankName: 'Ngân hàng TMCP Ngoại Thương VN',
     accountNumber: '',
@@ -221,17 +337,25 @@ export const ContractsModule: React.FC<ContractsModuleProps> = ({ scope = 'docum
   const loadData = async (showLoading = true) => {
     if (showLoading) setLoading(true);
     try {
-      const [response, units, posOpts] = await Promise.all([
+      const [response, units, posOpts, empRes] = await Promise.all([
         contractsApi.getAll(),
         dataService.fetchOrgUnitsList(),
         dataService.fetchDropdownOptions('positions'),
+        employeesApi.getAll().catch(() => ({ data: { data: [] as EnterpriseEmployee[] } })),
       ]);
       void dataService.refreshGenericData('finance_digital_signatures').then(() => setCompanyCertOptions(activeCompanyCertOptions())).catch(() => setCompanyCertOptions(activeCompanyCertOptions()));
       void systemApi.getCompanyProfile().then((res) => { const profile: any = res.data.profile || {}; setCompany({ name: profile.companyName || profile.fullName || '', representative: profile.representative || '', title: profile.representativeTitle || '' }); }).catch(() => undefined);
       setOrgUnitOptions(units.map((u) => ({ label: u, value: u })));
       setPositionOptions(posOpts.filter((p) => p.isActive !== false).map((p) => ({ label: p.name, value: p.name })));
+      const loadedEmps = (empRes.data?.data || []).filter((item: any) => !isSuperAdminEmployee(item) && item?.id);
+      setEmployees(loadedEmps);
       if (response.data?.data && Array.isArray(response.data.data)) {
-        setContracts(response.data.data as any[]);
+        setContracts((response.data.data as any[]).map((item) => ({
+          ...item,
+          key: item.id || item.key,
+          employeeId: resolveContractEmployeeId(item) || undefined,
+          signedSnapshot: readSignedSnapshot(item) || undefined,
+        })));
       } else {
         throw new Error('Danh sách hợp đồng trả về không hợp lệ.');
       }
@@ -260,7 +384,7 @@ export const ContractsModule: React.FC<ContractsModuleProps> = ({ scope = 'docum
     };
   }, []);
 
-  const employees = dataService.getEmployees();
+  const isEditingSigned = isContractSigned(editingContract);
   const selectedTemplate = contractTemplates.find((item) => item.name === selectedTemplateName);
   const activePreviewTemplateData = contractTemplates.find((item) => item.name === activePreviewTemplate);
   const visibleContractField = (fieldKey: string) => {
@@ -315,6 +439,8 @@ export const ContractsModule: React.FC<ContractsModuleProps> = ({ scope = 'docum
 
   const handleOpenUploadModal = () => {
     setEditingContract(null);
+    setSelectedEmployeeId('');
+    setMissingEmployeeFields([]);
     setContractSourceType('upload');
     setSelectedTemplateName('');
     setActivePreviewTemplate('');
@@ -323,7 +449,7 @@ export const ContractsModule: React.FC<ContractsModuleProps> = ({ scope = 'docum
     setCompanySignMethod('digital');
     setUploadedCompanyFile(null);
 
-    const newCode = `HDB2B-2026/${String(Date.now()).slice(-3)}`;
+    const newCode = generateDraftContractCode('HDB2B');
     form.resetFields();
     form.setFieldsValue({
       code: newCode,
@@ -338,6 +464,7 @@ export const ContractsModule: React.FC<ContractsModuleProps> = ({ scope = 'docum
       partyBEmail: '',
       partyBBank: undefined,
       partyBAddress: '',
+      employeeId: '',
       employeeCode: '',
       employeeName: '',
       partyBIdNumber: '',
@@ -379,11 +506,13 @@ export const ContractsModule: React.FC<ContractsModuleProps> = ({ scope = 'docum
 
   const handleOpenCreateModal = () => {
     setEditingContract(null);
+    setSelectedEmployeeId('');
+    setMissingEmployeeFields([]);
     setContractSourceType('template');
     setSelectedTemplateName('');
     setActivePreviewTemplate('');
     setUploadedTemplateFiles([]);
-    setPartyBType(laborOnly ? 'employee' : 'employee');
+    setPartyBType('employee');
     setCompanySignMethod('digital');
     setUploadedCompanyFile(null);
 
@@ -393,8 +522,9 @@ export const ContractsModule: React.FC<ContractsModuleProps> = ({ scope = 'docum
       name: '',
       contractCategory: laborOnly ? 'labor' : undefined,
       contractTemplate: undefined,
-      partyBType: laborOnly ? 'employee' : 'employee',
+      partyBType: 'employee',
       partyBName: '',
+      employeeId: '',
       employeeCode: '',
       employeeName: '',
       type: '',
@@ -417,51 +547,107 @@ export const ContractsModule: React.FC<ContractsModuleProps> = ({ scope = 'docum
 
   const handleOpenEditModal = (record: EnterpriseContractItem) => {
     setEditingContract(record);
-    const isTpl = contractTemplates.some((item) => item.name === record.contractTemplate);
+    setMissingEmployeeFields([]);
+    const snapshot = readSignedSnapshot(record);
+    const sourceRecord = snapshot && isContractSigned(record) ? { ...record, ...snapshot } : record;
+    const canonicalEmpId = resolveContractEmployeeId(record) ||
+      employees.find((emp) => (emp.employeeCode || emp.code) && (emp.employeeCode || emp.code) === record.employeeCode)?.id ||
+      '';
+    setSelectedEmployeeId(canonicalEmpId);
+    const isTpl = contractTemplates.some((item) => item.name === sourceRecord.contractTemplate);
     const uploadedFiles = !isTpl
-      ? (record.attachedFileNames && record.attachedFileNames.length > 0 ? record.attachedFileNames : [record.name].filter(Boolean))
+      ? (record.attachedFileNames && record.attachedFileNames.length > 0 ? record.attachedFileNames : [sourceRecord.name].filter(Boolean))
       : [];
     setContractSourceType(isTpl ? 'template' : 'upload');
-    setSelectedTemplateName(isTpl ? record.contractTemplate : '');
-    setActivePreviewTemplate(isTpl ? record.contractTemplate : '');
+    setSelectedTemplateName(isTpl ? sourceRecord.contractTemplate : '');
+    setActivePreviewTemplate(isTpl ? sourceRecord.contractTemplate : '');
     setUploadedTemplateFiles(uploadedFiles);
-    setPartyBType(record.partyBType || (record.employeeCode?.startsWith('NV') ? 'employee' : 'organization'));
+    const inferredPartyType = sourceRecord.partyBType || (canonicalEmpId || sourceRecord.employeeCode?.startsWith('NV') ? 'employee' : 'organization');
+    setPartyBType(inferredPartyType);
     setCompanySignMethod(record.companySignMethod || 'digital');
     setSelectedCompanyCert('');
     setUploadedCompanyFile(record.companySignedFileName || null);
 
     form.setFieldsValue({
-      ...record,
+      ...sourceRecord,
       ...(record.customFieldValues || {}),
-      partyBType: record.partyBType || (record.employeeCode?.startsWith('NV') ? 'employee' : 'organization'),
-      partyBName: record.partyBName || record.employeeName,
-      partyBRepresentative: record.partyBRepresentative || record.employeeName,
-      partyBIdNumber: record.partyBIdNumber || record.employeeIdNumber,
-      partyBPhone: record.partyBPhone || record.employeePhone,
-      partyBEmail: record.partyBEmail || record.employeeEmail,
-      partyBBank: record.partyBBank || record.employeeBank,
+      employeeId: canonicalEmpId,
+      partyBType: inferredPartyType,
+      partyBName: sourceRecord.partyBName || sourceRecord.employeeName,
+      partyBRepresentative: sourceRecord.partyBRepresentative || sourceRecord.employeeName,
+      partyBIdNumber: sourceRecord.partyBIdNumber || sourceRecord.employeeIdNumber,
+      partyBPhone: sourceRecord.partyBPhone || sourceRecord.employeePhone,
+      partyBEmail: sourceRecord.partyBEmail || sourceRecord.employeeEmail,
+      partyBBank: sourceRecord.partyBBank || sourceRecord.employeeBank,
     });
     setModalOpen(true);
   };
 
-  const handleSelectEmployee = (emp: any) => {
+  const handleSelectEmployee = async (emp: EnterpriseEmployee) => {
+    if (!emp?.id) {
+      message.error('Hồ sơ nhân sự thiếu mã định danh hệ thống hợp lệ.');
+      return;
+    }
+    let fullEmp: any = emp;
+    try {
+      const detailRes = await employeesApi.getOne(emp.id);
+      if (detailRes.data?.employee) {
+        fullEmp = { ...emp, ...detailRes.data.employee };
+      }
+    } catch {
+      // Giữ thông tin hiện có từ danh sách nhân sự nếu không tải được chi tiết
+    }
+
+    const details = (fullEmp.details && typeof fullEmp.details === 'object') ? fullEmp.details : {};
+    const empCode = String(fullEmp.employeeCode || fullEmp.code || '').trim();
+    const empName = String(fullEmp.name || fullEmp.fullName || '').trim();
+    const empIdNumber = String(details.docNumber || details.idNumber || fullEmp.identityNumber || '').trim();
+    const empPhone = String(fullEmp.phone || details.mobilePhone || '').trim();
+    const empEmail = String(fullEmp.email || details.workEmail || details.personalEmail || '').trim();
+    const empAddress = String(details.residencePlace || details.permanentAddress || details.currentAddress || details.hkttAddress || fullEmp.address || '').trim();
+    const empDepartment = String(fullEmp.department || details.workUnit || '').trim();
+    const empPosition = String(fullEmp.position || '').trim();
+
+    const detailBanks = Array.isArray(details.bankAccounts) ? details.bankAccounts : [];
+    const primaryBank = detailBanks.find((b: any) => b?.isPrimary) || detailBanks[0];
+    const bankAccountNumber = String(primaryBank?.accountNumber || fullEmp.bankAccount || '').trim();
+    const bankNameRaw = String(primaryBank?.bankName || fullEmp.bankName || '').trim();
+    const formattedBank = bankAccountNumber
+      ? `${bankNameRaw ? `${bankNameRaw} - ` : ''}${bankAccountNumber}`
+      : '';
+
+    const missing: string[] = [];
+    if (!empName) missing.push('Họ và tên');
+    if (!empCode) missing.push('Mã nhân viên');
+    if (!empDepartment) missing.push('Phòng ban');
+    if (!empPosition) missing.push('Vị trí công tác');
+    if (!empIdNumber) missing.push('Số căn cước công dân');
+    if (!empAddress) missing.push('Địa chỉ');
+    setMissingEmployeeFields(missing);
+    setSelectedEmployeeId(fullEmp.id);
+
     form.setFieldsValue({
       partyBType: 'employee',
-      employeeCode: emp.code,
-      employeeName: emp.name,
-      partyBName: emp.name,
-      partyBRepresentative: emp.name,
-      partyBIdNumber: emp.identityNumber || '',
-      partyBPhone: emp.phone || '',
-      partyBEmail: emp.email || '',
-      partyBBank: emp.bankAccount ? `${emp.bankName ? `${emp.bankName} - ` : ''}${emp.bankAccount}` : '',
-      partyBAddress: emp.address || 'Hà Nội, Việt Nam',
-      department: emp.department || 'Phòng Kỹ Thuật & Công Nghệ',
-      position: emp.position || 'Chuyên viên cao cấp',
+      employeeId: fullEmp.id,
+      employeeCode: empCode,
+      employeeName: empName,
+      partyBName: empName,
+      partyBRepresentative: empName,
+      partyBIdNumber: empIdNumber,
+      partyBPhone: empPhone,
+      partyBEmail: empEmail,
+      partyBBank: formattedBank || undefined,
+      partyBAddress: empAddress,
+      department: empDepartment,
+      position: empPosition,
     });
     setPartyBType('employee');
     setEmployeeSelectOpen(false);
-    message.success(`Đã chọn nhân sự: ${emp.name} (${emp.code})`);
+    if (missing.length > 0) {
+      message.warning(`Đã chọn nhân sự ${empName} (${empCode}). Hồ sơ nhân sự đang thiếu: ${missing.join(', ')}. Vui lòng bổ sung dữ liệu thật trước khi lưu.`);
+    } else {
+      message.success(`Đã chọn nhân sự: ${empName} (${empCode})`);
+    }
   };
 
   const handleTemplateChange = (val: string) => {
@@ -472,7 +658,7 @@ export const ContractsModule: React.FC<ContractsModuleProps> = ({ scope = 'docum
       const nextPartyType = laborOnly ? 'employee' : tpl.partyType;
       setPartyBType(nextPartyType);
       form.setFieldsValue({
-        code: `HD-2026/${String(Date.now()).slice(-3)}`,
+        code: generateDraftContractCode('HD'),
         name: tpl.name,
         contractTemplate: val,
         contractCategory: laborOnly ? 'labor' : tpl.category,
@@ -487,13 +673,19 @@ export const ContractsModule: React.FC<ContractsModuleProps> = ({ scope = 'docum
   };
 
   const handleOpenAddBankModal = () => {
-    const currentEmpCode = form.getFieldValue('employeeCode') || (employees[0]?.code || `NV-${String(Date.now()).slice(-5)}`);
-    const currentEmpName = form.getFieldValue('partyBName') || form.getFieldValue('employeeName') || (employees[0]?.name || '');
-    const selectedEmp = employees.find((e: any) => e.code === currentEmpCode) || employees[0];
-    
+    const currentEmpId = selectedEmployeeId || form.getFieldValue('employeeId') || '';
+    const currentEmpCode = form.getFieldValue('employeeCode') || '';
+    const currentEmpName = form.getFieldValue('partyBName') || form.getFieldValue('employeeName') || '';
+    const selectedEmp = employees.find((e) => (currentEmpId && e.id === currentEmpId) || (currentEmpCode && (e.employeeCode || e.code) === currentEmpCode));
+    if (partyBType === 'employee' && !selectedEmp) {
+      message.warning('Vui lòng chọn nhân sự trong hệ thống trước khi thêm tài khoản ngân hàng.');
+      return;
+    }
+
     setBankForm({
-      employeeCode: selectedEmp ? selectedEmp.code : currentEmpCode,
-      employeeName: selectedEmp ? selectedEmp.name : currentEmpName,
+      employeeId: selectedEmp ? selectedEmp.id : currentEmpId,
+      employeeCode: selectedEmp ? (selectedEmp.employeeCode || selectedEmp.code) : currentEmpCode,
+      employeeName: selectedEmp ? (selectedEmp.name || selectedEmp.fullName) : currentEmpName,
       bankName: 'Ngân hàng TMCP Ngoại Thương VN',
       accountNumber: '',
       accountHolder: '',
@@ -505,38 +697,27 @@ export const ContractsModule: React.FC<ContractsModuleProps> = ({ scope = 'docum
     setIsAddBankModalOpen(true);
   };
 
-  const handleBankEmployeeSelectChange = (empCode: string) => {
-    const selected = employees.find((e: any) => e.code === empCode);
-    if (selected) {
-      setBankForm((prev) => ({
-        ...prev,
-        employeeCode: selected.code,
-        employeeName: selected.name,
-        accountHolder: '',
-      }));
-    }
-  };
-
   const handleSaveBank = () => {
-    if (!bankForm.employeeCode) {
-      message.error('Vui lòng chọn nhân sự!');
+    if (partyBType === 'employee' && !bankForm.employeeId && !bankForm.employeeCode) {
+      message.error('Vui lòng chọn nhân sự hợp lệ trong hệ thống.');
       return;
     }
     if (!bankForm.bankName?.trim()) {
-      message.error('Vui lòng chọn tên ngân hàng!');
+      message.error('Vui lòng chọn tên ngân hàng.');
       return;
     }
     if (!bankForm.accountNumber?.trim()) {
-      message.error('Vui lòng nhập số tài khoản!');
+      message.error('Vui lòng nhập số tài khoản.');
       return;
     }
     if (!bankForm.accountHolder?.trim()) {
-      message.error('Vui lòng nhập tên chủ tài khoản!');
+      message.error('Vui lòng nhập tên chủ tài khoản.');
       return;
     }
 
     const newBankItem = {
-      id: `ba-${Date.now()}`,
+      id: `ba-${crypto.randomUUID()}`,
+      employeeId: bankForm.employeeId || undefined,
       employeeCode: bankForm.employeeCode,
       employeeName: bankForm.employeeName,
       bankName: bankForm.bankName,
@@ -551,109 +732,190 @@ export const ContractsModule: React.FC<ContractsModuleProps> = ({ scope = 'docum
 
     const updated = dataService.saveEmployeeBankAccount(newBankItem, false);
     setBankAccounts(updated);
-    
-    // Tự động gán vào form hợp đồng
+
     const bankNameStr = newBankItem?.bankName || '';
     const shortBank = bankNameStr.includes('(') ? bankNameStr.split('(')[0].trim() : bankNameStr;
     const formattedBankVal = `${shortBank} - ${newBankItem?.accountNumber || ''}`;
     form.setFieldsValue({ partyBBank: formattedBankVal });
-    
-    message.success('Đã thêm tài khoản ngân hàng thành công!');
+
+    message.success('Đã thêm tài khoản ngân hàng thành công.');
     setIsAddBankModalOpen(false);
   };
 
   const handleSaveContract = () => {
     form.validateFields().then((values) => {
+      const alreadySigned = isContractSigned(editingContract);
+      const existingSnapshot = readSignedSnapshot(editingContract);
+
       // Chỉ ghi nhận doanh nghiệp ký khi đã chọn chứng thư còn hiệu lực hoặc tải tệp đã ký; hợp đồng đã ký giữ nguyên thông tin ký cũ.
       const isCompanySigning = (companySignMethod === 'digital' && !!selectedCompanyCert) || (companySignMethod === 'upload' && !!uploadedCompanyFile);
-      
+
       let updatedCompanySignStatus = editingContract?.companySignStatus || 'Chưa ký';
       let updatedCompanySignDate = editingContract?.companySignDate;
       let updatedCompanyCertName = editingContract?.companyCertName;
       let updatedCompanySignedFileName = editingContract?.companySignedFileName;
-      let updatedStatus = values.status;
+      let updatedStatus = alreadySigned && editingContract ? editingContract.status : values.status;
 
-      if (isCompanySigning) {
+      if (isCompanySigning && editingContract?.companySignStatus !== 'Đã ký') {
         updatedCompanySignStatus = 'Đã ký';
         updatedCompanySignDate = updatedCompanySignDate || new Date().toISOString().replace('T', ' ').substring(0, 19);
         updatedCompanyCertName = companySignMethod === 'digital' ? selectedCompanyCert : 'Tệp chữ ký số doanh nghiệp tải lên';
         updatedCompanySignedFileName = companySignMethod === 'digital'
-          ? `${values.code}_Company_Signed.pdf`
-          : (uploadedCompanyFile || `${values.code}_Company_Signed.pdf`);
-        
-        if (editingContract?.employeeSignStatus === 'Đã ký' || values.status === 'Chờ duyệt') {
+          ? `${(editingContract?.code || values.code)}_Company_Signed.pdf`
+          : (uploadedCompanyFile || `${(editingContract?.code || values.code)}_Company_Signed.pdf`);
+
+        if (editingContract?.employeeSignStatus === 'Đã ký' || updatedStatus === 'Chờ duyệt') {
           updatedStatus = 'Còn hiệu lực';
         }
       }
 
-      const enforcedPartyType = laborOnly ? 'employee' : partyBType;
-      const enforcedCategory = laborOnly ? 'labor' : values.contractCategory || 'partner';
-      const partyName = values.partyBName || values.employeeName || (laborOnly ? 'Nhân sự' : 'Đối tác');
-      const customFieldValues = visibleCustomFields.reduce<Record<string, string | number>>((result, field) => {
-        const value = values[field.key];
+      const enforcedPartyType = alreadySigned && editingContract
+        ? (editingContract.partyBType || 'employee')
+        : (laborOnly ? 'employee' : partyBType);
+      const enforcedCategory = alreadySigned && editingContract
+        ? (editingContract.contractCategory || 'labor')
+        : (laborOnly ? 'labor' : values.contractCategory || 'partner');
+
+      // Kiểm tra bắt buộc dữ liệu thật và liên kết canonical employeeId đối với hợp đồng nhân sự
+      let resolvedEmployeeId = alreadySigned
+        ? resolveContractEmployeeId(editingContract)
+        : (selectedEmployeeId || String(values.employeeId || '').trim());
+
+      if (!alreadySigned && enforcedPartyType === 'employee') {
+        if (!resolvedEmployeeId && values.employeeCode) {
+          const matchedByCode = employees.find(
+            (emp) => (emp.employeeCode || emp.code || '').toLowerCase() === String(values.employeeCode).trim().toLowerCase()
+          );
+          if (matchedByCode?.id) resolvedEmployeeId = matchedByCode.id;
+        }
+        if (!resolvedEmployeeId) {
+          message.error('Vui lòng chọn nhân sự thật trong danh sách nhân sự để liên kết mã định danh nhân sự.');
+          return;
+        }
+        const matchedEmp = employees.find((emp) => emp.id === resolvedEmployeeId);
+        const partyBNameVal = String(values.partyBName || values.employeeName || '').trim();
+        const empCodeVal = String(values.employeeCode || matchedEmp?.employeeCode || matchedEmp?.code || '').trim();
+        const deptVal = String(values.department || '').trim();
+        const posVal = String(values.position || '').trim();
+
+        const missingRequired: string[] = [];
+        if (!partyBNameVal) missingRequired.push('Họ và tên nhân sự');
+        if (!empCodeVal) missingRequired.push('Mã nhân viên');
+        if (!deptVal) missingRequired.push('Phòng ban');
+        if (!posVal) missingRequired.push('Vị trí công tác');
+        if (missingRequired.length > 0) {
+          message.error(`Thiếu thông tin bắt buộc từ hồ sơ nhân sự: ${missingRequired.join(', ')}. Vui lòng bổ sung dữ liệu thật.`);
+          return;
+        }
+      }
+
+      if (!alreadySigned && enforcedPartyType === 'organization') {
+        const missingOrg: string[] = [];
+        if (!String(values.partyBName || '').trim()) missingOrg.push('Tên đối tác');
+        if (!String(values.partyBTaxCode || '').trim()) missingOrg.push('Mã số thuế');
+        if (!String(values.partyBRepresentative || '').trim()) missingOrg.push('Người đại diện pháp luật');
+        if (missingOrg.length > 0) {
+          message.error(`Vui lòng nhập đầy đủ thông tin đối tác: ${missingOrg.join(', ')}.`);
+          return;
+        }
+      }
+
+      if (!alreadySigned && enforcedPartyType === 'individual' && !String(values.partyBName || '').trim()) {
+        message.error('Vui lòng nhập họ và tên cá nhân ký kết.');
+        return;
+      }
+
+      const customFieldValues: Record<string, string | number> = visibleCustomFields.reduce<Record<string, string | number>>((result, field) => {
+        const value = alreadySigned ? editingContract?.customFieldValues?.[field.key] : values[field.key];
         if (value !== undefined && value !== null && value !== '') result[field.key] = value;
         return result;
-      }, { ...editingContract?.customFieldValues });
+      }, { ...(editingContract?.customFieldValues || {}) });
+
+      if (resolvedEmployeeId) {
+        customFieldValues.__employeeId = resolvedEmployeeId;
+      }
+
+      const frozenSource = alreadySigned && editingContract ? { ...editingContract, ...(existingSnapshot || {}) } : null;
+      const partyName = frozenSource
+        ? String(frozenSource.partyBName || frozenSource.employeeName || '').trim()
+        : String(values.partyBName || values.employeeName || '').trim();
+
       const contractItem: EnterpriseContractItem = {
-        key: editingContract ? editingContract.key : `contract-${Date.now()}`,
-        code: values.code,
-        name: values.name || (contractSourceType === 'template' ? selectedTemplateName : (uploadedTemplateFiles[0] || 'Văn bản hợp đồng')),
+        key: editingContract ? editingContract.key : `contract-${crypto.randomUUID()}`,
+        code: frozenSource ? frozenSource.code : String(values.code || '').trim(),
+        name: frozenSource
+          ? frozenSource.name
+          : String(values.name || (contractSourceType === 'template' ? selectedTemplateName : (uploadedTemplateFiles[0] || ''))).trim(),
         contractCategory: enforcedCategory,
-        contractTemplate: contractSourceType === 'template' ? selectedTemplateName : 'Tải lên mới',
+        contractTemplate: frozenSource
+          ? frozenSource.contractTemplate
+          : (contractSourceType === 'template' ? selectedTemplateName : 'Tải lên mới'),
         partyBType: enforcedPartyType,
         partyBName: partyName,
-        partyBTaxCode: values.partyBTaxCode,
-        partyBRepresentative: values.partyBRepresentative || partyName,
-        partyBPosition: values.partyBPosition,
-        partyBIdNumber: values.partyBIdNumber || values.employeeIdNumber,
-        partyBPhone: values.partyBPhone || values.employeePhone,
-        partyBEmail: values.partyBEmail || values.employeeEmail,
-        partyBBank: values.partyBBank || values.employeeBank,
-        partyBAddress: values.partyBAddress,
+        partyBTaxCode: frozenSource ? frozenSource.partyBTaxCode : String(values.partyBTaxCode || '').trim(),
+        partyBRepresentative: frozenSource ? frozenSource.partyBRepresentative : String(values.partyBRepresentative || partyName).trim(),
+        partyBPosition: frozenSource ? frozenSource.partyBPosition : String(values.partyBPosition || '').trim(),
+        partyBIdNumber: frozenSource ? frozenSource.partyBIdNumber : String(values.partyBIdNumber || values.employeeIdNumber || '').trim(),
+        partyBPhone: frozenSource ? frozenSource.partyBPhone : String(values.partyBPhone || values.employeePhone || '').trim(),
+        partyBEmail: frozenSource ? frozenSource.partyBEmail : String(values.partyBEmail || values.employeeEmail || '').trim(),
+        partyBBank: frozenSource ? frozenSource.partyBBank : String(values.partyBBank || values.employeeBank || '').trim(),
+        partyBAddress: frozenSource ? frozenSource.partyBAddress : String(values.partyBAddress || '').trim(),
 
-        employeeCode: values.employeeCode || (enforcedPartyType === 'organization' ? 'DT-B2B' : `NV-${String(Date.now()).slice(-5)}`),
+        employeeId: resolvedEmployeeId || undefined,
+        employeeCode: frozenSource ? frozenSource.employeeCode : String(values.employeeCode || '').trim(),
         employeeName: partyName,
-        employeeIdNumber: values.partyBIdNumber || values.employeeIdNumber,
-        employeePhone: values.partyBPhone || values.employeePhone,
-        employeeEmail: values.partyBEmail || values.employeeEmail,
-        employeeBank: values.partyBBank || values.employeeBank,
+        employeeIdNumber: frozenSource ? frozenSource.employeeIdNumber : String(values.partyBIdNumber || values.employeeIdNumber || '').trim(),
+        employeePhone: frozenSource ? frozenSource.employeePhone : String(values.partyBPhone || values.employeePhone || '').trim(),
+        employeeEmail: frozenSource ? frozenSource.employeeEmail : String(values.partyBEmail || values.employeeEmail || '').trim(),
+        employeeBank: frozenSource ? frozenSource.employeeBank : String(values.partyBBank || values.employeeBank || '').trim(),
 
-        type: values.type || enforcedCategory || (laborOnly ? 'Hợp đồng lao động' : 'Hợp tác đối tác'),
-        position: values.position || values.partyBPosition || (laborOnly ? 'Nhân sự' : 'Đại diện đối tác'),
-        department: values.department || (laborOnly ? 'Nhân sự' : 'Khối Phát Triển Kinh Doanh'),
-        jobLevel: values.jobLevel,
-        probationCategory: values.probationCategory || '',
-        probationDays: Number(values.probationDays) || 0,
-        probationSalary: Number(values.probationSalary) || 0,
-        workLocation: values.workLocation || 'Toàn quốc',
-        startDate: values.startDate,
-        endDate: values.endDate,
-        contractValue: Number(values.contractValue) || 0,
-        salary: Number(values.salary) || 0,
-        allowance: Number(values.allowance) || 0,
-        stockSharesPercent: values.stockSharesPercent,
-        paymentMethod: values.paymentMethod || 'Chuyển khoản ngân hàng',
-        paymentDay: Number(values.paymentDay) || 5,
+        type: frozenSource ? frozenSource.type : String(values.type || enforcedCategory || '').trim(),
+        position: frozenSource ? frozenSource.position : String(values.position || values.partyBPosition || '').trim(),
+        department: frozenSource ? frozenSource.department : String(values.department || '').trim(),
+        jobLevel: frozenSource ? frozenSource.jobLevel : values.jobLevel,
+        probationCategory: frozenSource ? (frozenSource.probationCategory || '') : (values.probationCategory || ''),
+        probationDays: frozenSource ? (Number(frozenSource.probationDays) || 0) : (Number(values.probationDays) || 0),
+        probationSalary: frozenSource ? (Number(frozenSource.probationSalary) || 0) : (Number(values.probationSalary) || 0),
+        workLocation: frozenSource ? (frozenSource.workLocation || '') : String(values.workLocation || '').trim(),
+        startDate: frozenSource ? frozenSource.startDate : values.startDate,
+        endDate: frozenSource ? frozenSource.endDate : values.endDate,
+        contractValue: frozenSource ? (Number(frozenSource.contractValue) || 0) : (Number(values.contractValue) || 0),
+        salary: frozenSource ? (Number(frozenSource.salary) || 0) : (Number(values.salary) || 0),
+        allowance: frozenSource ? (Number(frozenSource.allowance) || 0) : (Number(values.allowance) || 0),
+        stockSharesPercent: frozenSource ? frozenSource.stockSharesPercent : values.stockSharesPercent,
+        paymentMethod: frozenSource ? frozenSource.paymentMethod : (values.paymentMethod || ''),
+        paymentDay: frozenSource ? (Number(frozenSource.paymentDay) || 5) : (Number(values.paymentDay) || 5),
         status: updatedStatus,
-        
+
         employeeSignStatus: editingContract?.employeeSignStatus || 'Chưa ký',
         employeeSignDate: editingContract?.employeeSignDate,
         employeeSignMethod: editingContract?.employeeSignMethod,
         employeeCertName: editingContract?.employeeCertName,
         employeeSignedFileName: editingContract?.employeeSignedFileName,
-        
+
         companySignStatus: updatedCompanySignStatus as any,
         companySignDate: updatedCompanySignDate,
         companySignMethod: companySignMethod,
         companyCertName: updatedCompanyCertName,
         companySignedFileName: updatedCompanySignedFileName,
-        attachedFileNames: contractSourceType === 'upload' ? uploadedTemplateFiles : editingContract?.attachedFileNames,
+        attachedFileNames: contractSourceType === 'upload' && !alreadySigned ? uploadedTemplateFiles : editingContract?.attachedFileNames,
 
-        signerName: values.signerName || '',
-        signerPosition: values.signerPosition || '',
+        signerName: frozenSource ? (frozenSource.signerName || '') : (values.signerName || ''),
+        signerPosition: frozenSource ? (frozenSource.signerPosition || '') : (values.signerPosition || ''),
         note: values.note,
         customFieldValues,
       };
+
+      // Bảo toàn bản chụp bất biến ngay khi hợp đồng đã ký hoặc bắt đầu ký
+      const willBeSigned = contractItem.employeeSignStatus === 'Đã ký' || contractItem.companySignStatus === 'Đã ký';
+      if (willBeSigned) {
+        const immutableSnapshot = existingSnapshot || buildSignedSnapshot(contractItem);
+        contractItem.signedSnapshot = immutableSnapshot;
+        contractItem.customFieldValues = {
+          ...customFieldValues,
+          __signedSnapshot: JSON.stringify(immutableSnapshot),
+        };
+      }
 
       void (async () => {
         try {
@@ -662,14 +924,22 @@ export const ContractsModule: React.FC<ContractsModuleProps> = ({ scope = 'docum
             const res = await contractsApi.update(targetId, contractItem as any);
             if (res.data?.contract) {
               const saved = res.data.contract as any;
-              Object.assign(contractItem, saved, { key: saved.id || contractItem.key });
+              Object.assign(contractItem, saved, {
+                key: saved.id || contractItem.key,
+                employeeId: resolveContractEmployeeId(saved) || contractItem.employeeId,
+                signedSnapshot: readSignedSnapshot(saved) || contractItem.signedSnapshot,
+              });
             }
             message.success(`Đã cập nhật hợp đồng: ${contractItem.code}`);
           } else {
             const res = await contractsApi.create(contractItem as any);
             if (res.data?.contract) {
               const saved = res.data.contract as any;
-              Object.assign(contractItem, saved, { key: saved.id || contractItem.key });
+              Object.assign(contractItem, saved, {
+                key: saved.id || contractItem.key,
+                employeeId: resolveContractEmployeeId(saved) || contractItem.employeeId,
+                signedSnapshot: readSignedSnapshot(saved) || contractItem.signedSnapshot,
+              });
             }
             message.success(`Đã tạo thành công hợp đồng mới: ${contractItem.code}`);
           }
@@ -724,13 +994,15 @@ export const ContractsModule: React.FC<ContractsModuleProps> = ({ scope = 'docum
   };
 
   const handleExportContractText = (contract: EnterpriseContractItem) => {
-    const tpl = contractTemplates.find((item) => item.name === contract.contractTemplate);
+    const snapshot = isContractSigned(contract) ? readSignedSnapshot(contract) : null;
+    const effective = snapshot ? { ...contract, ...snapshot } : contract;
+    const tpl = contractTemplates.find((item) => item.name === effective.contractTemplate);
     const content = tpl
-      ? renderTemplateContent(tpl.content, { ...contract, ...(contract.customFieldValues || {}) })
-      : `CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM\nĐộc lập - Tự do - Hạnh phúc\n\n${contract.name.toUpperCase()}\nSố: ${contract.code}\n\nBÊN A: ${company.name || 'Chưa khai báo tên doanh nghiệp trong hồ sơ doanh nghiệp'}\nĐại diện: ${contract.signerName || 'Chưa khai báo'} - Chức vụ: ${contract.signerPosition || 'Chưa khai báo'}\n\nBÊN B: ${contract.partyBName || contract.employeeName}\nĐại diện: ${contract.partyBRepresentative || contract.employeeName}\nSố điện thoại: ${contract.partyBPhone || contract.employeePhone}\nEmail: ${contract.partyBEmail || contract.employeeEmail}\n\nĐIỀU 1: NỘI DUNG VÀ THỜI HẠN\n- Danh mục: ${contract.type}\n- Thời hạn: Từ ${contract.startDate} đến ${contract.endDate}\n\nĐIỀU 2: GIÁ TRỊ HỢP ĐỒNG & THANH TOÁN\n- Giá trị hợp đồng: ${(contract.contractValue || contract.salary || 0).toLocaleString('vi-VN')} VNĐ\n- Hình thức chi trả: ${contract.paymentMethod || 'Chuyển khoản ngân hàng'}\n\nĐIỀU 3: THÔNG TIN GHI NHẬN KÝ\n- Phía Bên B: ${contract.employeeSignStatus === 'Đã ký' ? `ĐÃ GHI NHẬN KÝ (${contract.employeeCertName})` : 'CHƯA KÝ'}\n- Phía Bên A: ${contract.companySignStatus === 'Đã ký' ? `ĐÃ GHI NHẬN KÝ DOANH NGHIỆP (${contract.companyCertName})` : 'CHƯA KÝ'}`;
+      ? renderTemplateContent(tpl.content, { ...effective, ...(contract.customFieldValues || {}) })
+      : `CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM\nĐộc lập - Tự do - Hạnh phúc\n\n${effective.name.toUpperCase()}\nSố: ${effective.code}\n\nBÊN A: ${company.name || 'Chưa khai báo tên doanh nghiệp trong hồ sơ doanh nghiệp'}\nĐại diện: ${effective.signerName || 'Chưa khai báo'} - Chức vụ: ${effective.signerPosition || 'Chưa khai báo'}\n\nBÊN B: ${effective.partyBName || effective.employeeName}\nĐại diện: ${effective.partyBRepresentative || effective.employeeName}\nSố điện thoại: ${effective.partyBPhone || effective.employeePhone}\nEmail: ${effective.partyBEmail || effective.employeeEmail}\n\nĐIỀU 1: NỘI DUNG VÀ THỜI HẠN\n- Danh mục: ${effective.type}\n- Thời hạn: Từ ${effective.startDate} đến ${effective.endDate}\n\nĐIỀU 2: GIÁ TRỊ HỢP ĐỒNG VÀ THANH TOÁN\n- Giá trị hợp đồng: ${(effective.contractValue || effective.salary || 0).toLocaleString('vi-VN')} VNĐ\n- Hình thức chi trả: ${effective.paymentMethod || 'Chưa khai báo'}\n\nĐIỀU 3: THÔNG TIN GHI NHẬN KÝ\n- Phía Bên B: ${contract.employeeSignStatus === 'Đã ký' ? `ĐÃ GHI NHẬN KÝ (${contract.employeeCertName})` : 'CHƯA KÝ'}\n- Phía Bên A: ${contract.companySignStatus === 'Đã ký' ? `ĐÃ GHI NHẬN KÝ DOANH NGHIỆP (${contract.companyCertName})` : 'CHƯA KÝ'}`;
 
-    downloadFile(`${contract.code}_${(contract.partyBName || contract.employeeName).replace(/\s+/g, '_')}.txt`, content);
-    message.success(`Đã tải xuống hợp đồng ${contract.code}`);
+    downloadFile(`${effective.code}_${(effective.partyBName || effective.employeeName).replace(/\s+/g, '_')}.txt`, content);
+    message.success(`Đã tải xuống hợp đồng ${effective.code}`);
   };
 
   const filteredData = scopedContracts.filter((item) => {
@@ -799,10 +1071,10 @@ export const ContractsModule: React.FC<ContractsModuleProps> = ({ scope = 'docum
             {record.partyBType === 'organization' ? <ShopOutlined /> : <FileProtectOutlined />}
           </div>
           <div>
-            <div style={{ fontWeight: 700, color: '#0F172A', fontSize: 13.5 }}>{record.name}</div>
-            <div style={{ fontSize: 11.5, color: '#009688', fontWeight: 600, display: 'flex', alignItems: 'center', gap: 6, marginTop: 2 }}>
+            <div style={{ color: '#0F172A', fontSize: 14 }}>{record.name}</div>
+            <div style={{ fontSize: 12, color: '#009688', display: 'flex', alignItems: 'center', gap: 6, marginTop: 2 }}>
               <code>{record.code}</code>
-              <Tag color={record.partyBType === 'organization' ? 'blue' : 'cyan'} style={{ margin: 0, fontSize: 10.5, lineHeight: '18px' }}>{record.type}</Tag>
+              <Tag color={record.partyBType === 'organization' ? 'blue' : 'cyan'} style={{ margin: 0, fontSize: 11, lineHeight: '18px' }}>{record.type}</Tag>
             </div>
           </div>
         </div>
@@ -813,14 +1085,14 @@ export const ContractsModule: React.FC<ContractsModuleProps> = ({ scope = 'docum
       key: 'partyB',
       render: (_: any, record: EnterpriseContractItem) => (
         <div>
-          <div style={{ fontWeight: 700, color: '#0F172A', fontSize: 13 }}>
+          <div style={{ color: '#0F172A', fontSize: 14 }}>
             {record.partyBName || record.employeeName}
           </div>
-          <div style={{ fontSize: 11.5, color: '#64748B' }}>
+          <div style={{ fontSize: 12, color: '#64748B' }}>
             {record.partyBTaxCode ? (
-              <span>MST: <strong style={{ color: '#2563EB' }}>{record.partyBTaxCode}</strong> · ĐD: {record.partyBRepresentative}</span>
+              <span>MST: <span style={{ color: '#2563EB' }}>{record.partyBTaxCode}</span> · ĐD: {record.partyBRepresentative}</span>
             ) : (
-              <span>Mã: <strong style={{ color: '#009688' }}>{record.employeeCode}</strong> {record.partyBIdNumber || record.employeeIdNumber ? `· CCCD: ${record.partyBIdNumber || record.employeeIdNumber}` : ''}</span>
+              <span>Mã: <span style={{ color: '#009688' }}>{record.employeeCode}</span> {record.partyBIdNumber || record.employeeIdNumber ? `· CCCD: ${record.partyBIdNumber || record.employeeIdNumber}` : ''}</span>
             )}
           </div>
         </div>
@@ -833,29 +1105,29 @@ export const ContractsModule: React.FC<ContractsModuleProps> = ({ scope = 'docum
       width: 170,
       render: (_: any, record: EnterpriseContractItem) => (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-          <div style={{ fontSize: 11.5 }}>
+          <div style={{ fontSize: 12 }}>
             <span style={{ color: '#64748B' }}>Đối tác </span>
             {record.employeeSignStatus === 'Đã ký' ? (
-              <span style={{ color: '#16A34A', fontWeight: 600 }}>
+              <span style={{ color: '#16A34A' }}>
                 <CheckCircleOutlined style={{ marginRight: 3 }} />
-                Đã ký số
+                Đã ký
               </span>
             ) : (
-              <span style={{ color: '#D97706', fontWeight: 500 }}>
+              <span style={{ color: '#D97706' }}>
                 <ClockCircleOutlined style={{ marginRight: 3 }} />
                 Chưa ký
               </span>
             )}
           </div>
-          <div style={{ fontSize: 11.5 }}>
+          <div style={{ fontSize: 12 }}>
             <span style={{ color: '#64748B' }}>Doanh nghiệp </span>
             {record.companySignStatus === 'Đã ký' ? (
-              <span style={{ color: '#16A34A', fontWeight: 600 }}>
+              <span style={{ color: '#16A34A' }}>
                 <CheckCircleOutlined style={{ marginRight: 3 }} />
                 Đã duyệt
               </span>
             ) : (
-              <span style={{ color: '#D97706', fontWeight: 500 }}>
+              <span style={{ color: '#D97706' }}>
                 <ClockCircleOutlined style={{ marginRight: 3 }} />
                 Chờ ký
               </span>
@@ -874,11 +1146,10 @@ export const ContractsModule: React.FC<ContractsModuleProps> = ({ scope = 'docum
     {
       title: 'Thao tác',
       key: 'actions',
-      width: 220,
+      width: 240,
       render: (_: any, record: EnterpriseContractItem) => (
         <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
           <Button
-            size="small"
             icon={<EyeOutlined />}
             onClick={() => {
               setSelectedContract(record);
@@ -888,7 +1159,6 @@ export const ContractsModule: React.FC<ContractsModuleProps> = ({ scope = 'docum
             Hồ sơ
           </Button>
           <Button
-            size="small"
             type="primary"
             icon={<EditOutlined />}
             onClick={() => handleOpenEditModal(record)}
@@ -897,12 +1167,10 @@ export const ContractsModule: React.FC<ContractsModuleProps> = ({ scope = 'docum
             Sửa
           </Button>
           <Button
-            size="small"
             icon={<DownloadOutlined />}
             onClick={() => handleDownloadContract(record)}
           />
           <Button
-            size="small"
             danger
             icon={<DeleteOutlined />}
             onClick={() => handleDelete(record)}
@@ -917,41 +1185,41 @@ export const ContractsModule: React.FC<ContractsModuleProps> = ({ scope = 'docum
       {/* 4 KPI Metric Cards */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 14, marginBottom: 16 }}>
         <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>
-            {laborOnly ? 'Tổng hợp đồng lao động' : 'Tổng hợp đồng & văn bản đã ký'}
+          <div style={{ fontSize: 13, color: '#64748B' }}>
+            {laborOnly ? 'Tổng hợp đồng lao động' : 'Tổng hợp đồng và văn bản'}
           </div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#009688', marginTop: 4 }}>
+          <div style={{ fontSize: 24, color: '#009688', marginTop: 4 }}>
             {totalCount} Hợp đồng
           </div>
-          <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>100% Lưu trữ số hóa &amp; đóng dấu CA</div>
+          <div style={{ fontSize: 12, color: '#009688', marginTop: 2 }}>Lưu trữ số hóa tập trung trong hệ thống</div>
         </div>
 
         <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>
-            {laborOnly ? 'Hợp đồng lao động nội bộ' : 'Hợp đồng đối tác B2B & Dịch vụ'}
+          <div style={{ fontSize: 13, color: '#64748B' }}>
+            {laborOnly ? 'Hợp đồng lao động nội bộ' : 'Hợp đồng đối tác B2B và dịch vụ'}
           </div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#2563EB', marginTop: 4 }}>
+          <div style={{ fontSize: 24, color: '#2563EB', marginTop: 4 }}>
             {partnerCount} {laborOnly ? 'Lao động' : 'Đối tác'}
           </div>
-          <div style={{ fontSize: 11.5, color: '#2563EB', marginTop: 2 }}>
-            {laborOnly ? 'Nhân sự ký kết với công ty' : 'Liên kết doanh nghiệp & nhà cung cấp'}
+          <div style={{ fontSize: 12, color: '#2563EB', marginTop: 2 }}>
+            {laborOnly ? 'Nhân sự ký kết với công ty' : 'Liên kết doanh nghiệp và nhà cung cấp'}
           </div>
         </div>
 
         <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Hợp đồng có hiệu lực pháp lý</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#16A34A', marginTop: 4 }}>
-            {activeCount} ({Math.round((activeCount / totalCount) * 100 || 100)}%)
+          <div style={{ fontSize: 13, color: '#64748B' }}>Hợp đồng đang còn hiệu lực</div>
+          <div style={{ fontSize: 24, color: '#16A34A', marginTop: 4 }}>
+            {activeCount} ({totalCount ? Math.round((activeCount / totalCount) * 100) : 0}%)
           </div>
-          <div style={{ fontSize: 11.5, color: '#16A34A', marginTop: 2 }}>Đầy đủ chứng nhận pháp lý</div>
+          <div style={{ fontSize: 12, color: '#16A34A', marginTop: 2 }}>Các hợp đồng đang ở trạng thái còn hiệu lực</div>
         </div>
 
         <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Hợp đồng chờ phê duyệt &amp; ký</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#D97706', marginTop: 4 }}>
+          <div style={{ fontSize: 13, color: '#64748B' }}>Hợp đồng chờ phê duyệt và ký</div>
+          <div style={{ fontSize: 24, color: '#D97706', marginTop: 4 }}>
             {awaitingApprovalCount} Văn bản
           </div>
-          <div style={{ fontSize: 11.5, color: '#D97706', marginTop: 2 }}>Bên B đã ký / Đang chờ công ty duyệt</div>
+          <div style={{ fontSize: 12, color: '#D97706', marginTop: 2 }}>Chờ hoàn tất ký kết hai bên</div>
         </div>
       </div>
 
@@ -969,7 +1237,7 @@ export const ContractsModule: React.FC<ContractsModuleProps> = ({ scope = 'docum
                 { value: 'service', label: 'Cung cấp dịch vụ' },
                 { value: 'nda', label: 'Bảo mật thông tin' },
                 { value: 'consultant', label: 'Chuyên gia cố vấn' },
-                { value: 'equity', label: 'Cổ phần & ESOP' },
+                { value: 'equity', label: 'Cổ phần và ESOP' },
                 { value: 'labor', label: 'Lao động nội bộ' },
               ]}
             />
@@ -1048,17 +1316,17 @@ export const ContractsModule: React.FC<ContractsModuleProps> = ({ scope = 'docum
               <FileProtectOutlined />
             </div>
             <div>
-              <div style={{ fontSize: 16, fontWeight: 700, color: '#1E293B' }}>
+              <div style={{ fontSize: 16, color: '#1E293B' }}>
                 {editingContract
-                  ? `Chỉnh sửa & phê duyệt hợp đồng: ${editingContract.code}`
+                  ? `Chỉnh sửa và phê duyệt hợp đồng: ${editingContract.code}`
                   : laborOnly
                     ? 'Lập hợp đồng lao động'
-                    : 'Lập hợp đồng đối tác & văn bản pháp lý mới'}
+                    : 'Lập hợp đồng đối tác và văn bản pháp lý mới'}
               </div>
-              <div style={{ fontSize: 12, color: '#64748B', fontWeight: 400 }}>
+              <div style={{ fontSize: 12, color: '#64748B' }}>
                 {laborOnly
-                  ? 'Thiết lập thông tin nhân sự, điều khoản lao động và ký số doanh nghiệp'
-                  : 'Thiết lập thông tin chủ thể ký kết, điều khoản tài chính và thực hiện ký số doanh nghiệp'}
+                  ? 'Thiết lập thông tin nhân sự, điều khoản lao động và ghi nhận ký doanh nghiệp'
+                  : 'Thiết lập thông tin chủ thể ký kết, điều khoản tài chính và ghi nhận ký doanh nghiệp'}
               </div>
             </div>
           </div>
@@ -1076,29 +1344,42 @@ export const ContractsModule: React.FC<ContractsModuleProps> = ({ scope = 'docum
             key="save"
             type="primary"
             onClick={handleSaveContract}
-            style={{ backgroundColor: '#009688', borderColor: '#009688', borderRadius: 6, fontWeight: 600, padding: '0 24px' }}
+            style={{ backgroundColor: '#009688', borderColor: '#009688', borderRadius: 6, padding: '0 24px' }}
           >
-            {editingContract ? 'Lưu & cập nhật hợp đồng' : 'Xác nhận tạo hợp đồng'}
+            {editingContract ? 'Lưu và cập nhật hợp đồng' : 'Xác nhận tạo hợp đồng'}
           </Button>,
         ]}
       >
         <Form form={form} layout="vertical">
-          {/* PHẦN 1: MẪU HỢP ĐỒNG & FILE ĐÍNH KÈM */}
+          {isEditingSigned && (
+            <div style={{ marginBottom: 14, padding: '10px 14px', border: '1px solid #F59E0B', borderRadius: 6, background: '#FFFBEB', color: '#92400E', fontSize: 13 }}>
+              Hợp đồng này đã được ký kết. Thông tin chủ thể ký kết, điều khoản lương và thời hạn đã được khóa bất biến theo bản chụp lúc ký; chỉ được bổ sung ghi chú hoặc hoàn tất chữ ký của bên còn lại.
+            </div>
+          )}
+          {!isEditingSigned && missingEmployeeFields.length > 0 && (
+            <div style={{ marginBottom: 14, padding: '10px 14px', border: '1px solid #F59E0B', borderRadius: 6, background: '#FFFBEB', color: '#92400E', fontSize: 13 }}>
+              Hồ sơ nhân sự được chọn hiện đang thiếu: {missingEmployeeFields.join(', ')}. Hệ thống không tự điền dữ liệu mặc định giả; vui lòng bổ sung thông tin thật trước khi lưu.
+            </div>
+          )}
+          {/* PHẦN 1: MẪU HỢP ĐỒNG VÀ TỆP ĐÍNH KÈM */}
           <div style={{ marginBottom: 20 }}>
-            <div style={{ fontWeight: 700, color: '#0F172A', fontSize: 13.5, marginBottom: 12, display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
+            <div style={{ color: '#0F172A', fontSize: 14, marginBottom: 12, display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                <FileTextOutlined style={{ color: '#009688' }} /> Mẫu văn bản hợp đồng &amp; tệp đính kèm
+                <FileTextOutlined style={{ color: '#009688' }} /> Mẫu văn bản hợp đồng và tệp đính kèm
               </div>
 
               <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                 <Select
+                  disabled={isEditingSigned}
                   value={contractSourceType}
                   onChange={(val) => {
                     setContractSourceType(val);
+                    setSelectedEmployeeId('');
+                    setMissingEmployeeFields([]);
                     if (val === 'upload') {
                       setPartyBType('organization');
                       form.setFieldsValue({
-                        code: `HDB2B-2026/${String(Date.now()).slice(-3)}`,
+                        code: generateDraftContractCode('HDB2B'),
                         name: uploadedTemplateFiles[0] ? uploadedTemplateFiles[0].replace(/\.[^/.]+$/, '') : '',
                         contractCategory: 'partner',
                         partyBType: 'organization',
@@ -1110,6 +1391,7 @@ export const ContractsModule: React.FC<ContractsModuleProps> = ({ scope = 'docum
                         partyBEmail: '',
                         partyBBank: undefined,
                         partyBAddress: '',
+                        employeeId: '',
                         employeeCode: '',
                         employeeName: '',
                         partyBIdNumber: '',
@@ -1128,14 +1410,15 @@ export const ContractsModule: React.FC<ContractsModuleProps> = ({ scope = 'docum
                     } else {
                       setSelectedTemplateName('');
                       setActivePreviewTemplate('');
-                      setPartyBType(laborOnly ? 'employee' : 'employee');
+                      setPartyBType('employee');
                       form.setFieldsValue({
                         code: '',
                         name: '',
                         contractCategory: laborOnly ? 'labor' : undefined,
                         contractTemplate: undefined,
-                        partyBType: laborOnly ? 'employee' : 'employee',
+                        partyBType: 'employee',
                         partyBName: '',
+                        employeeId: '',
                         employeeCode: '',
                         employeeName: '',
                         partyBIdNumber: '',
@@ -1178,6 +1461,7 @@ export const ContractsModule: React.FC<ContractsModuleProps> = ({ scope = 'docum
                     style={{ marginBottom: 0 }}
                   >
                     <Select
+                      disabled={isEditingSigned}
                       value={selectedTemplateName}
                       onChange={handleTemplateChange}
                       options={contractTemplates
@@ -1193,17 +1477,16 @@ export const ContractsModule: React.FC<ContractsModuleProps> = ({ scope = 'docum
                   <Button
                     type="primary"
                     icon={<EyeOutlined />}
-                      onClick={() => {
-                        setActivePreviewTemplate(selectedTemplateName);
-                        setTemplateViewerOpen(true);
-                      }}
-                      disabled={!selectedTemplateName}
-                      style={{
+                    onClick={() => {
+                      setActivePreviewTemplate(selectedTemplateName);
+                      setTemplateViewerOpen(true);
+                    }}
+                    disabled={!selectedTemplateName}
+                    style={{
                       backgroundColor: '#0F766E',
                       borderColor: '#0F766E',
                       borderRadius: 6,
-                      height: 36,
-                      fontWeight: 600,
+                      height: 32,
                     }}
                   >
                     Xem trước nội dung
@@ -1213,6 +1496,7 @@ export const ContractsModule: React.FC<ContractsModuleProps> = ({ scope = 'docum
             ) : (
               <div>
                 <Upload.Dragger
+                  disabled={isEditingSigned}
                   accept=".pdf,.docx,.doc"
                   maxCount={5}
                   multiple
@@ -1230,11 +1514,11 @@ export const ContractsModule: React.FC<ContractsModuleProps> = ({ scope = 'docum
                   <p className="ant-upload-drag-icon">
                     <UploadOutlined style={{ color: '#009688', fontSize: 28 }} />
                   </p>
-                  <p className="ant-upload-text" style={{ fontSize: 13, fontWeight: 600 }}>
+                  <p className="ant-upload-text" style={{ fontSize: 14 }}>
                     Kéo thả tệp hợp đồng vào đây hoặc nhấn để tải lên
                   </p>
                   <p className="ant-upload-hint" style={{ fontSize: 12, color: '#64748B' }}>
-                    Hỗ trợ kéo nhiều tệp định dạng PDF, Word · không giới hạn dung lượng
+                    Hỗ trợ kéo nhiều tệp định dạng PDF, Word
                   </p>
                 </Upload.Dragger>
                 {uploadedTemplateFiles.length > 0 && (
@@ -1250,25 +1534,26 @@ export const ContractsModule: React.FC<ContractsModuleProps> = ({ scope = 'docum
                           padding: '8px 10px',
                           border: '1px solid #D9E2EC',
                           borderRadius: 6,
-                          background: '#F8FAFC',
+                          background: '#FFFFFF',
                         }}
                       >
-                        <span style={{ display: 'flex', alignItems: 'center', gap: 8, color: '#334155', fontSize: 13, fontWeight: 600 }}>
+                        <span style={{ display: 'flex', alignItems: 'center', gap: 8, color: '#334155', fontSize: 14 }}>
                           <FileTextOutlined style={{ color: '#009688' }} />
                           {fileName}
                         </span>
-                        <Button
-                          size="small"
-                          danger
-                          icon={<DeleteOutlined />}
-                          onClick={() => {
-                            setUploadedTemplateFiles((prev) => {
-                              const next = prev.filter((item) => item !== fileName);
-                              form.setFieldsValue({ name: next[0]?.replace(/\.[^/.]+$/, '') || '' });
-                              return next;
-                            });
-                          }}
-                        />
+                        {!isEditingSigned && (
+                          <Button
+                            danger
+                            icon={<DeleteOutlined />}
+                            onClick={() => {
+                              setUploadedTemplateFiles((prev) => {
+                                const next = prev.filter((item) => item !== fileName);
+                                form.setFieldsValue({ name: next[0]?.replace(/\.[^/.]+$/, '') || '' });
+                                return next;
+                              });
+                            }}
+                          />
+                        )}
                       </div>
                     ))}
                   </div>
@@ -1281,13 +1566,13 @@ export const ContractsModule: React.FC<ContractsModuleProps> = ({ scope = 'docum
             <>
               {/* PHẦN 2: THÔNG TIN CHỦ THỂ KÝ KẾT */}
               <div style={{ marginBottom: 20 }}>
-                <div style={{ fontWeight: 700, color: '#0F172A', fontSize: 13.5, marginBottom: 12, display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
+                <div style={{ color: '#0F172A', fontSize: 14, marginBottom: 12, display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                     <UserOutlined style={{ color: '#009688' }} /> Thông tin chủ thể ký kết
                   </div>
 
               <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                {partyBType === 'employee' && (
+                {partyBType === 'employee' && !isEditingSigned && (
                   <Button
                     type="primary"
                     icon={<BankOutlined />}
@@ -1297,8 +1582,7 @@ export const ContractsModule: React.FC<ContractsModuleProps> = ({ scope = 'docum
                       borderColor: '#009688',
                       borderRadius: 6,
                       height: 32,
-                      fontSize: 12.5,
-                      fontWeight: 500,
+                      fontSize: 14,
                     }}
                   >
                     Chọn nhân sự
@@ -1307,9 +1591,13 @@ export const ContractsModule: React.FC<ContractsModuleProps> = ({ scope = 'docum
 
                 <Select
                   value={partyBType}
-                  onChange={(val) => setPartyBType(laborOnly ? 'employee' : val)}
+                  onChange={(val) => {
+                    setPartyBType(laborOnly ? 'employee' : val);
+                    setSelectedEmployeeId('');
+                    setMissingEmployeeFields([]);
+                  }}
                   style={{ width: 140 }}
-                  disabled={laborOnly}
+                  disabled={laborOnly || isEditingSigned}
                   options={
                     laborOnly
                       ? [{ value: 'employee', label: 'Nhân sự' }]
@@ -1332,38 +1620,38 @@ export const ContractsModule: React.FC<ContractsModuleProps> = ({ scope = 'docum
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(290px, 1fr))', gap: 14 }}>
                 <Form.Item
                   name="partyBName"
-                  label="Tên công ty / Tổ chức đối tác *"
+                  label="Tên công ty hoặc tổ chức đối tác"
                   rules={[{ required: true, message: 'Vui lòng nhập tên đối tác' }]}
                 >
-                  <Input placeholder="Nhập tên công ty / tổ chức đối tác..." />
+                  <Input disabled={isEditingSigned} placeholder="Nhập tên công ty hoặc tổ chức đối tác" />
                 </Form.Item>
 
                 <Form.Item
                   name="partyBTaxCode"
-                  label="Mã số thuế doanh nghiệp *"
+                  label="Mã số thuế doanh nghiệp"
                   rules={[{ required: true, message: 'Vui lòng nhập mã số thuế' }]}
                 >
-                  <Input placeholder="Nhập mã số thuế..." />
+                  <Input disabled={isEditingSigned} placeholder="Nhập mã số thuế" />
                 </Form.Item>
 
                 <Form.Item
                   name="partyBRepresentative"
-                  label="Người đại diện pháp luật *"
+                  label="Người đại diện pháp luật"
                   rules={[{ required: true, message: 'Vui lòng nhập người đại diện' }]}
                 >
-                  <Input placeholder="Nhập tên người đại diện..." />
+                  <Input disabled={isEditingSigned} placeholder="Nhập tên người đại diện" />
                 </Form.Item>
 
                 <Form.Item name="partyBPosition" label="Chức vụ đại diện">
-                  <Input placeholder="Nhập chức vụ đại diện..." />
+                  <Input disabled={isEditingSigned} placeholder="Nhập chức vụ đại diện" />
                 </Form.Item>
 
                 <Form.Item name="partyBPhone" label="Số điện thoại liên hệ">
-                  <Input placeholder="Nhập số điện thoại..." />
+                  <Input disabled={isEditingSigned} placeholder="Nhập số điện thoại" />
                 </Form.Item>
 
                 <Form.Item name="partyBEmail" label="Email đối tác">
-                  <Input placeholder="Nhập email đối tác..." />
+                  <Input disabled={isEditingSigned} placeholder="Nhập email đối tác" />
                 </Form.Item>
 
                 <Form.Item
@@ -1371,43 +1659,42 @@ export const ContractsModule: React.FC<ContractsModuleProps> = ({ scope = 'docum
                   label={
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', width: '100%', whiteSpace: 'nowrap', gap: 8 }}>
                       <span style={{ whiteSpace: 'nowrap', flexShrink: 0 }}>Tài khoản ngân hàng</span>
-                      <span
-                        onClick={handleOpenAddBankModal}
-                        style={{
-                          color: '#009688',
-                          fontSize: 12,
-                          fontWeight: 500,
-                          cursor: 'pointer',
-                          whiteSpace: 'nowrap',
-                          flexShrink: 0,
-                          userSelect: 'none',
-                        }}
-                      >
-                        + Thêm ngân hàng
-                      </span>
+                      {!isEditingSigned && (
+                        <span
+                          onClick={handleOpenAddBankModal}
+                          style={{
+                            color: '#009688',
+                            fontSize: 12,
+                            cursor: 'pointer',
+                            whiteSpace: 'nowrap',
+                            flexShrink: 0,
+                            userSelect: 'none',
+                          }}
+                        >
+                          Thêm ngân hàng
+                        </span>
+                      )}
                     </div>
                   }
                 >
                   <Select
+                    disabled={isEditingSigned}
                     allowClear
-                    placeholder="Chọn tài khoản ngân hàng..."
+                    placeholder="Chọn tài khoản ngân hàng"
                     options={(() => {
+                      const empId = selectedEmployeeId || form.getFieldValue('employeeId') || resolveContractEmployeeId(editingContract);
                       const empCode = form.getFieldValue('employeeCode') || editingContract?.employeeCode || '';
-                      const partyName = form.getFieldValue('partyBName') || form.getFieldValue('employeeName') || editingContract?.partyBName || editingContract?.employeeName || '';
                       const matched = (bankAccounts || []).filter((b: any) => {
                         if (!b) return false;
+                        if (empId && b.employeeId && String(b.employeeId) === String(empId)) return true;
                         if (empCode && b.employeeCode && String(b.employeeCode).toLowerCase() === String(empCode).toLowerCase()) return true;
-                        if (partyName && b.employeeName && String(b.employeeName).toLowerCase() === String(partyName).toLowerCase()) return true;
                         return false;
                       });
                       const opts = matched.map((b: any) => {
                         const bName = b?.bankName || '';
                         const shortBank = bName && bName.includes('(') ? bName.split('(')[0].trim() : (bName || 'Ngân hàng');
                         const val = `${shortBank} - ${b?.accountNumber || ''}`;
-                        return {
-                          value: val,
-                          label: `${val}${b?.isPrimary ? '' : ''}`,
-                        };
+                        return { value: val, label: val };
                       });
                       const currentVal = form.getFieldValue('partyBBank');
                       if (currentVal && !opts.some((o: any) => o.value === currentVal)) {
@@ -1419,37 +1706,41 @@ export const ContractsModule: React.FC<ContractsModuleProps> = ({ scope = 'docum
                 </Form.Item>
 
                 <Form.Item name="partyBAddress" label="Địa chỉ trụ sở chính">
-                  <Input placeholder="Nhập địa chỉ trụ sở chính..." />
+                  <Input disabled={isEditingSigned} placeholder="Nhập địa chỉ trụ sở chính" />
                 </Form.Item>
               </div>
             ) : (
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(290px, 1fr))', gap: 14 }}>
                 <Form.Item
                   name="partyBName"
-                  label="Họ và tên *"
+                  label="Họ và tên"
                   rules={[{ required: true, message: 'Vui lòng nhập họ và tên' }]}
                 >
-                  <Input placeholder="Nhập họ và tên..." />
+                  <Input disabled={isEditingSigned} placeholder="Nhập họ và tên" />
                 </Form.Item>
 
                 <Form.Item
                   name="employeeCode"
-                  label="Mã định danh *"
+                  label="Mã định danh"
                   rules={[{ required: true, message: 'Vui lòng nhập mã định danh' }]}
                 >
-                  <Input placeholder="Nhập mã định danh" />
+                  <Input disabled={isEditingSigned || partyBType === 'employee'} placeholder="Chọn nhân sự để lấy mã định danh" />
                 </Form.Item>
 
                 <Form.Item name="partyBIdNumber" label="Số căn cước công dân">
-                  <Input placeholder="Nhập số căn cước công dân..." />
+                  <Input disabled={isEditingSigned} placeholder="Nhập số căn cước công dân" />
                 </Form.Item>
 
                 <Form.Item name="partyBPhone" label="Số điện thoại">
-                  <Input placeholder="Nhập số điện thoại..." />
+                  <Input disabled={isEditingSigned} placeholder="Nhập số điện thoại" />
                 </Form.Item>
 
                 <Form.Item name="partyBEmail" label="Email liên hệ">
-                  <Input placeholder="Nhập email liên hệ..." />
+                  <Input disabled={isEditingSigned} placeholder="Nhập email liên hệ" />
+                </Form.Item>
+
+                <Form.Item name="partyBAddress" label="Địa chỉ thường trú">
+                  <Input disabled={isEditingSigned} placeholder="Nhập địa chỉ từ hồ sơ nhân sự" />
                 </Form.Item>
 
                 <Form.Item
@@ -1457,43 +1748,42 @@ export const ContractsModule: React.FC<ContractsModuleProps> = ({ scope = 'docum
                   label={
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', width: '100%', whiteSpace: 'nowrap', gap: 8 }}>
                       <span style={{ whiteSpace: 'nowrap', flexShrink: 0 }}>Tài khoản ngân hàng</span>
-                      <span
-                        onClick={handleOpenAddBankModal}
-                        style={{
-                          color: '#009688',
-                          fontSize: 12,
-                          fontWeight: 500,
-                          cursor: 'pointer',
-                          whiteSpace: 'nowrap',
-                          flexShrink: 0,
-                          userSelect: 'none',
-                        }}
-                      >
-                        + Thêm ngân hàng
-                      </span>
+                      {!isEditingSigned && (
+                        <span
+                          onClick={handleOpenAddBankModal}
+                          style={{
+                            color: '#009688',
+                            fontSize: 12,
+                            cursor: 'pointer',
+                            whiteSpace: 'nowrap',
+                            flexShrink: 0,
+                            userSelect: 'none',
+                          }}
+                        >
+                          Thêm ngân hàng
+                        </span>
+                      )}
                     </div>
                   }
                 >
                   <Select
+                    disabled={isEditingSigned}
                     allowClear
-                    placeholder="Chọn tài khoản ngân hàng..."
+                    placeholder="Chọn tài khoản ngân hàng"
                     options={(() => {
+                      const empId = selectedEmployeeId || form.getFieldValue('employeeId') || resolveContractEmployeeId(editingContract);
                       const empCode = form.getFieldValue('employeeCode') || editingContract?.employeeCode || '';
-                      const partyName = form.getFieldValue('partyBName') || form.getFieldValue('employeeName') || editingContract?.partyBName || editingContract?.employeeName || '';
                       const matched = (bankAccounts || []).filter((b: any) => {
                         if (!b) return false;
+                        if (empId && b.employeeId && String(b.employeeId) === String(empId)) return true;
                         if (empCode && b.employeeCode && String(b.employeeCode).toLowerCase() === String(empCode).toLowerCase()) return true;
-                        if (partyName && b.employeeName && String(b.employeeName).toLowerCase() === String(partyName).toLowerCase()) return true;
                         return false;
                       });
                       const opts = matched.map((b: any) => {
                         const bName = b?.bankName || '';
                         const shortBank = bName && bName.includes('(') ? bName.split('(')[0].trim() : (bName || 'Ngân hàng');
                         const val = `${shortBank} - ${b?.accountNumber || ''}`;
-                        return {
-                          value: val,
-                          label: `${val}${b?.isPrimary ? '' : ''}`,
-                        };
+                        return { value: val, label: val };
                       });
                       const currentVal = form.getFieldValue('partyBBank');
                       if (currentVal && !opts.some((o: any) => o.value === currentVal)) {
@@ -1509,22 +1799,22 @@ export const ContractsModule: React.FC<ContractsModuleProps> = ({ scope = 'docum
 
               {/* PHẦN 3: CHI TIẾT */}
               <div style={{ marginBottom: 20 }}>
-                <div style={{ fontWeight: 700, color: '#0F172A', fontSize: 13.5, marginBottom: 12, display: 'flex', alignItems: 'center', gap: 6 }}>
+                <div style={{ color: '#0F172A', fontSize: 14, marginBottom: 12, display: 'flex', alignItems: 'center', gap: 6 }}>
                   <DollarOutlined style={{ color: '#009688' }} /> Chi tiết
                 </div>
 
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(290px, 1fr))', gap: 14 }}>
-              <Form.Item name="code" label="Mã số hợp đồng *" rules={[{ required: true }]}>
-                <Input placeholder="Nhập mã số hợp đồng..." />
+              <Form.Item name="code" label="Mã số hợp đồng" rules={[{ required: true }]}>
+                <Input disabled={isEditingSigned} placeholder="Nhập mã số hợp đồng" />
               </Form.Item>
 
-              <Form.Item name="name" label="Tên văn bản hợp đồng *" rules={[{ required: true }]}>
-                <Input placeholder="Nhập tên văn bản hợp đồng..." />
+              <Form.Item name="name" label="Tên văn bản hợp đồng" rules={[{ required: true }]}>
+                <Input disabled={isEditingSigned} placeholder="Nhập tên văn bản hợp đồng" />
               </Form.Item>
 
-              <Form.Item name="contractCategory" label="Danh mục hợp đồng *" rules={[{ required: true }]}>
+              <Form.Item name="contractCategory" label="Danh mục hợp đồng" rules={[{ required: true }]}>
                 <Select
-                  disabled={laborOnly}
+                  disabled={laborOnly || isEditingSigned}
                   options={laborOnly
                     ? [{ value: 'labor', label: 'Lao động nội bộ' }]
                     : [
@@ -1532,55 +1822,56 @@ export const ContractsModule: React.FC<ContractsModuleProps> = ({ scope = 'docum
                         { value: 'service', label: 'Cung cấp dịch vụ' },
                         { value: 'nda', label: 'Thỏa thuận bảo mật' },
                         { value: 'consultant', label: 'Chuyên gia cố vấn' },
-                        { value: 'equity', label: 'Cổ phần & ESOP' },
+                        { value: 'equity', label: 'Cổ phần và ESOP' },
                         { value: 'labor', label: 'Lao động nội bộ' },
                         { value: 'custom', label: 'Hợp đồng tùy chỉnh khác' },
                       ]}
                 />
               </Form.Item>
 
-              {visibleContractField('department') && <Form.Item name="department" label="Phòng ban / Đơn vị phụ trách *" rules={[{ required: true }]}>
+              {visibleContractField('department') && <Form.Item name="department" label="Phòng ban hoặc đơn vị phụ trách" rules={[{ required: true, message: 'Vui lòng chọn phòng ban phụ trách' }]}>
                 {orgUnitOptions.length > 0 ? (
-                  <Select options={orgUnitOptions} placeholder="Chọn phòng ban / đơn vị..." />
+                  <Select disabled={isEditingSigned} options={orgUnitOptions} placeholder="Chọn phòng ban hoặc đơn vị" />
                 ) : (
-                  <Input placeholder="Nhập tên phòng ban / đơn vị..." />
+                  <Input disabled={isEditingSigned} placeholder="Nhập tên phòng ban hoặc đơn vị" />
                 )}
               </Form.Item>}
 
-              {visibleContractField('position') && <Form.Item name="position" label="Vị trí / vai trò hợp tác *" rules={[{ required: true }]}>
+              {visibleContractField('position') && <Form.Item name="position" label="Vị trí hoặc vai trò hợp tác" rules={[{ required: true, message: 'Vui lòng chọn vị trí công tác' }]}>
                 {positionOptions.length > 0 ? (
-                  <Select options={positionOptions} placeholder="Chọn vị trí / vai trò..." />
+                  <Select disabled={isEditingSigned} options={positionOptions} placeholder="Chọn vị trí hoặc vai trò" />
                 ) : (
-                  <Input placeholder="Nhập vị trí / vai trò..." />
+                  <Input disabled={isEditingSigned} placeholder="Nhập vị trí hoặc vai trò" />
                 )}
               </Form.Item>}
 
-              {visibleContractField('contractValue') && <Form.Item name="contractValue" label="Tổng giá trị hợp đồng (VNĐ)">
-                <Input type="number" placeholder="Nhập tổng giá trị (VNĐ)..." />
+              {visibleContractField('contractValue') && <Form.Item name="contractValue" label="Tổng giá trị hợp đồng">
+                <Input disabled={isEditingSigned} type="number" placeholder="Nhập tổng giá trị (VNĐ)" />
               </Form.Item>}
 
-              {visibleContractField('salary') && <Form.Item name="salary" label="Mức lương / Thù lao định kỳ (VNĐ)">
-                <Input type="number" placeholder="Nhập mức lương / thù lao (VNĐ)..." />
+              {visibleContractField('salary') && <Form.Item name="salary" label="Mức lương hoặc thù lao định kỳ">
+                <Input disabled={isEditingSigned} type="number" placeholder="Nhập mức lương hoặc thù lao (VNĐ)" />
               </Form.Item>}
 
-              {visibleContractField('allowance') && <Form.Item name="allowance" label="Phụ cấp trách nhiệm (VNĐ)">
-                <Input type="number" placeholder="Nhập phụ cấp (VNĐ)..." />
+              {visibleContractField('allowance') && <Form.Item name="allowance" label="Phụ cấp trách nhiệm">
+                <Input disabled={isEditingSigned} type="number" placeholder="Nhập phụ cấp (VNĐ)" />
               </Form.Item>}
 
               {visibleContractField('stockSharesPercent') && <Form.Item name="stockSharesPercent" label="Tỷ lệ cổ phần thưởng ESOP">
-                <Input placeholder="Nhập tỷ lệ cổ phần ESOP..." />
+                <Input disabled={isEditingSigned} placeholder="Nhập tỷ lệ cổ phần ESOP" />
               </Form.Item>}
 
-              {visibleContractField('startDate') && <Form.Item name="startDate" label="Ngày bắt đầu hiệu lực *" rules={[{ required: true }]}>
-                <Input type="date" />
+              {visibleContractField('startDate') && <Form.Item name="startDate" label="Ngày bắt đầu hiệu lực" rules={[{ required: true }]}>
+                <Input disabled={isEditingSigned} type="date" />
               </Form.Item>}
 
-              {visibleContractField('endDate') && <Form.Item name="endDate" label="Ngày hết hạn *" rules={[{ required: true }]}>
-                <Input placeholder="Không thời hạn hoặc YYYY-MM-DD" />
+              {visibleContractField('endDate') && <Form.Item name="endDate" label="Ngày hết hạn" rules={[{ required: true }]}>
+                <Input disabled={isEditingSigned} placeholder="Không thời hạn hoặc YYYY-MM-DD" />
               </Form.Item>}
 
               {visibleContractField('paymentMethod') && <Form.Item name="paymentMethod" label="Hình thức chi trả">
                 <Select
+                  disabled={isEditingSigned}
                   options={[
                     { value: 'Chuyển khoản ngân hàng', label: 'Chuyển khoản ngân hàng' },
                     { value: 'Tiền mặt', label: 'Tiền mặt' },
@@ -1588,12 +1879,13 @@ export const ContractsModule: React.FC<ContractsModuleProps> = ({ scope = 'docum
                 />
               </Form.Item>}
 
-              {visibleContractField('workLocation') && <Form.Item name="workLocation" label="Địa điểm thực hiện / làm việc">
-                <Input placeholder="Nhập địa điểm thực hiện / làm việc..." />
+              {visibleContractField('workLocation') && <Form.Item name="workLocation" label="Địa điểm thực hiện hoặc làm việc">
+                <Input disabled={isEditingSigned} placeholder="Nhập địa điểm thực hiện hoặc làm việc" />
               </Form.Item>}
 
-              {visibleContractField('status') && <Form.Item name="status" label="Trạng thái hợp đồng *" rules={[{ required: true }]}>
+              {visibleContractField('status') && <Form.Item name="status" label="Trạng thái hợp đồng" rules={[{ required: true }]}>
                 <Select
+                  disabled={isEditingSigned}
                   options={[
                     { value: 'Chờ duyệt', label: 'Chờ duyệt' },
                     { value: 'Còn hiệu lực', label: 'Còn hiệu lực' },
@@ -1606,8 +1898,9 @@ export const ContractsModule: React.FC<ContractsModuleProps> = ({ scope = 'docum
 
               {(laborOnly || form.getFieldValue('contractCategory') === 'labor') && (
                 <>
-                  <Form.Item name="probationCategory" label="Loại công việc thử việc (Điều 25)">
+                  <Form.Item name="probationCategory" label="Loại công việc thử việc">
                     <Select
+                      disabled={isEditingSigned}
                       placeholder="Không thử việc"
                       options={[
                         { value: '', label: 'Không thử việc' },
@@ -1619,10 +1912,10 @@ export const ContractsModule: React.FC<ContractsModuleProps> = ({ scope = 'docum
                     />
                   </Form.Item>
                   <Form.Item name="probationDays" label="Số ngày thử việc trong hợp đồng">
-                    <Input type="number" min={0} placeholder="Bỏ trống nếu là hợp đồng thử việc riêng" />
+                    <Input disabled={isEditingSigned} type="number" min={0} placeholder="Bỏ trống nếu là hợp đồng thử việc riêng" />
                   </Form.Item>
-                  <Form.Item name="probationSalary" label="Lương thử việc (VNĐ, ít nhất 85% lương công việc)">
-                    <Input type="number" min={0} placeholder="Nhập lương thử việc..." />
+                  <Form.Item name="probationSalary" label="Lương thử việc">
+                    <Input disabled={isEditingSigned} type="number" min={0} placeholder="VNĐ, ít nhất 85% lương công việc" />
                   </Form.Item>
                 </>
               )}
@@ -1631,17 +1924,18 @@ export const ContractsModule: React.FC<ContractsModuleProps> = ({ scope = 'docum
                 <Form.Item
                   key={field.key}
                   name={field.key}
-                  label={`${field.label}${field.required ? ' *' : ''}`}
+                  label={field.label}
                   rules={field.required ? [{ required: true, message: `Vui lòng nhập ${field.label}` }] : undefined}
                 >
                   {field.type === 'select' ? (
                     <Select
+                      disabled={isEditingSigned}
                       allowClear
-                      placeholder={field.placeholder || `Chọn ${(field.label || '').toLowerCase()}...`}
+                      placeholder={field.placeholder || `Chọn ${(field.label || '').toLowerCase()}`}
                       options={(field.options || []).map((option) => ({ value: option, label: option }))}
                     />
                   ) : (
-                    <Input type={field.type === 'number' ? 'number' : field.type === 'date' ? 'date' : 'text'} placeholder={field.placeholder || `Nhập ${(field.label || '').toLowerCase()}...`} />
+                    <Input disabled={isEditingSigned} type={field.type === 'number' ? 'number' : field.type === 'date' ? 'date' : 'text'} placeholder={field.placeholder || `Nhập ${(field.label || '').toLowerCase()}`} />
                   )}
                 </Form.Item>
               ))}
@@ -1652,9 +1946,9 @@ export const ContractsModule: React.FC<ContractsModuleProps> = ({ scope = 'docum
 
           {/* PHẦN 4: KÝ SỐ DOANH NGHIỆP */}
           <div style={{ marginBottom: 12 }}>
-            <div style={{ fontWeight: 700, color: '#0F172A', fontSize: 13.5, marginBottom: 12, display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
+            <div style={{ color: '#0F172A', fontSize: 14, marginBottom: 12, display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                <SafetyCertificateOutlined style={{ color: '#16A34A' }} /> Phê duyệt &amp; ký số doanh nghiệp
+                <SafetyCertificateOutlined style={{ color: '#16A34A' }} /> Phê duyệt và ký số doanh nghiệp
               </div>
 
               <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
@@ -1673,8 +1967,8 @@ export const ContractsModule: React.FC<ContractsModuleProps> = ({ scope = 'docum
             {companySignMethod === 'digital' ? (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                 <div>
-                  <label style={{ display: 'block', fontSize: 12.5, color: '#334155', fontWeight: 600, marginBottom: 4 }}>
-                    Chọn chữ ký số / chứng thư số doanh nghiệp:
+                  <label style={{ display: 'block', fontSize: 13, color: '#334155', marginBottom: 4 }}>
+                    Chọn chữ ký số hoặc chứng thư số doanh nghiệp
                   </label>
                   <Select
                     value={selectedCompanyCert}
@@ -1701,12 +1995,12 @@ export const ContractsModule: React.FC<ContractsModuleProps> = ({ scope = 'docum
                   <p className="ant-upload-drag-icon">
                     <UploadOutlined style={{ color: '#16A34A', fontSize: 24 }} />
                   </p>
-                  <p className="ant-upload-text" style={{ fontSize: 13, fontWeight: 600 }}>
-                    Tải lên file PDF hợp đồng đã ký &amp; đóng dấu đỏ của công ty
+                  <p className="ant-upload-text" style={{ fontSize: 14 }}>
+                    Tải lên tệp PDF hợp đồng đã ký và đóng dấu đỏ của công ty
                   </p>
                 </Upload.Dragger>
                 {uploadedCompanyFile && (
-                  <div style={{ marginTop: 8, fontSize: 12.5, color: '#16A34A', fontWeight: 600 }}>
+                  <div style={{ marginTop: 8, fontSize: 13, color: '#16A34A' }}>
                     Đã chọn tệp: {uploadedCompanyFile}
                   </div>
                 )}
@@ -1723,8 +2017,8 @@ export const ContractsModule: React.FC<ContractsModuleProps> = ({ scope = 'docum
         title={
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <BankOutlined style={{ color: '#009688', fontSize: 18 }} />
-            <span style={{ fontWeight: 700, fontSize: 15 }}>
-              Danh sách Nhân sự
+            <span style={{ fontSize: 15 }}>
+              Danh sách nhân sự
             </span>
           </div>
         }
@@ -1753,16 +2047,16 @@ export const ContractsModule: React.FC<ContractsModuleProps> = ({ scope = 'docum
           />
         </div>
 
-        <div style={{ flex: 1, overflowY: 'auto', overflowX: 'auto', borderTop: '1px solid #E2E8F0', borderBottomLeftRadius: 8, borderBottomRightRadius: 8, margin: 0, padding: 0 }}>
-          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
+        <div style={{ flex: 1, overflowY: 'auto', overflowX: 'auto', borderBottomLeftRadius: 8, borderBottomRightRadius: 8, margin: 0, padding: 0 }}>
+          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 14 }}>
             <thead style={{ position: 'sticky', top: 0, zIndex: 2 }}>
-              <tr style={{ background: '#F8FAFC', borderBottom: '1px solid #E2E8F0', textAlign: 'left', color: '#475569' }}>
-                <th style={{ padding: '12px 20px', background: '#F8FAFC' }}>Mã NV</th>
-                <th style={{ padding: '12px 16px', background: '#F8FAFC' }}>Họ và tên</th>
-                <th style={{ padding: '12px 16px', background: '#F8FAFC' }}>Chức vụ &amp; Phòng ban</th>
-                <th style={{ padding: '12px 16px', background: '#F8FAFC' }}>CCCD / SĐT</th>
-                <th style={{ padding: '12px 16px', background: '#F8FAFC' }}>Tài khoản ngân hàng</th>
-                <th style={{ padding: '12px 20px', textAlign: 'right', background: '#F8FAFC' }}>Thao tác</th>
+              <tr style={{ background: '#FFFFFF', borderBottom: '1px solid #E2E8F0', textAlign: 'left', color: '#475569' }}>
+                <th style={{ padding: '12px 20px', background: '#FFFFFF' }}>Mã NV</th>
+                <th style={{ padding: '12px 16px', background: '#FFFFFF' }}>Họ và tên</th>
+                <th style={{ padding: '12px 16px', background: '#FFFFFF' }}>Chức vụ và phòng ban</th>
+                <th style={{ padding: '12px 16px', background: '#FFFFFF' }}>CCCD và SĐT</th>
+                <th style={{ padding: '12px 16px', background: '#FFFFFF' }}>Tài khoản ngân hàng</th>
+                <th style={{ padding: '12px 20px', textAlign: 'right', background: '#FFFFFF' }}>Thao tác</th>
               </tr>
             </thead>
             <tbody>
@@ -1770,26 +2064,26 @@ export const ContractsModule: React.FC<ContractsModuleProps> = ({ scope = 'docum
                 .filter(
                   (e: any) =>
                     !empSearch ||
-                    (e.name || '').toLowerCase().includes(empSearch.toLowerCase()) ||
-                    (e.code || '').toLowerCase().includes(empSearch.toLowerCase()) ||
+                    (e.name || e.fullName || '').toLowerCase().includes(empSearch.toLowerCase()) ||
+                    (e.employeeCode || e.code || '').toLowerCase().includes(empSearch.toLowerCase()) ||
                     (e.identityNumber || '').includes(empSearch) ||
                     (e.bankAccount || '').includes(empSearch)
                 )
                 .map((emp: any) => (
                   <tr
-                    key={emp.code}
+                    key={emp.id}
                     style={{ borderBottom: '1px solid #F1F5F9', transition: 'background 0.2s' }}
                     className="hover:bg-slate-50"
                   >
-                    <td style={{ padding: '12px 20px', fontWeight: 700, color: '#009688', fontFamily: 'monospace' }}>
-                      {emp.code}
+                    <td style={{ padding: '12px 20px', color: '#009688', fontFamily: 'monospace' }}>
+                      {emp.employeeCode || emp.code || 'Chưa cập nhật'}
                     </td>
-                    <td style={{ padding: '12px 16px', fontWeight: 600, color: '#1E293B' }}>
-                      {emp.name}
+                    <td style={{ padding: '12px 16px', color: '#1E293B' }}>
+                      {emp.name || emp.fullName || 'Chưa cập nhật'}
                     </td>
                     <td style={{ padding: '12px 16px' }}>
-                      <div style={{ fontSize: 12.5, color: '#1E40AF' }}>{emp.position || 'Chuyên viên'}</div>
-                      <div style={{ fontSize: 11.5, color: '#64748B' }}>{emp.department || 'Phòng ban'}</div>
+                      <div style={{ fontSize: 13, color: '#1E40AF' }}>{emp.position || 'Chưa cập nhật'}</div>
+                      <div style={{ fontSize: 12, color: '#64748B' }}>{emp.department || 'Chưa cập nhật'}</div>
                     </td>
                     <td style={{ padding: '12px 16px', fontSize: 12, color: '#475569' }}>
                       <div>CCCD: {emp.identityNumber || 'Chưa cập nhật'}</div>
@@ -1801,9 +2095,8 @@ export const ContractsModule: React.FC<ContractsModuleProps> = ({ scope = 'docum
                     <td style={{ padding: '12px 20px', textAlign: 'right' }}>
                       <Button
                         type="primary"
-                        size="small"
-                        onClick={() => handleSelectEmployee(emp)}
-                        style={{ backgroundColor: '#009688', borderColor: '#009688', borderRadius: 4, fontWeight: 500 }}
+                        onClick={() => void handleSelectEmployee(emp)}
+                        style={{ backgroundColor: '#009688', borderColor: '#009688', borderRadius: 6 }}
                       >
                         Chọn nhân sự này
                       </Button>
@@ -1822,7 +2115,7 @@ export const ContractsModule: React.FC<ContractsModuleProps> = ({ scope = 'docum
         title={
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <FilePdfOutlined style={{ color: '#EF4444', fontSize: 20 }} />
-            <span style={{ fontWeight: 700, fontSize: 15 }}>
+            <span style={{ fontSize: 15 }}>
               Xem trước văn bản mẫu: {activePreviewTemplateData?.name || activePreviewTemplate}
             </span>
           </div>
@@ -1830,7 +2123,7 @@ export const ContractsModule: React.FC<ContractsModuleProps> = ({ scope = 'docum
         open={templateViewerOpen}
         onCancel={() => setTemplateViewerOpen(false)}
         width={900}
-        bodyStyle={{ maxHeight: 'calc(100vh - 200px)', overflowY: 'auto', background: '#FAFAFA', padding: 24 }}
+        bodyStyle={{ maxHeight: 'calc(100vh - 200px)', overflowY: 'auto', background: '#FFFFFF', padding: 24 }}
         footer={[
           <Button key="close" type="primary" onClick={() => setTemplateViewerOpen(false)} style={{ backgroundColor: '#009688', borderColor: '#009688', borderRadius: 6 }}>
             Đóng xem trước
@@ -1857,70 +2150,75 @@ export const ContractsModule: React.FC<ContractsModuleProps> = ({ scope = 'docum
               type="primary"
               icon={<DownloadOutlined />}
               onClick={() => handleDownloadContract(selectedContract)}
-              style={{ backgroundColor: '#009688', borderColor: '#009688', borderRadius: 4 }}
+              style={{ backgroundColor: '#009688', borderColor: '#009688', borderRadius: 6 }}
             >
               Tải Word
             </Button>
           )
         }
       >
-        {selectedContract && (
+        {selectedContract && (() => {
+          const snapshot = isContractSigned(selectedContract) ? readSignedSnapshot(selectedContract) : null;
+          const displayContract = snapshot ? { ...selectedContract, ...snapshot } : selectedContract;
+          return (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
             <Button icon={<DownloadOutlined />} onClick={() => handleExportContractText(selectedContract)}>Xuất nội dung TXT theo mẫu</Button>
-            <div style={{ background: '#F8FAFC', padding: 14, borderRadius: 8, border: '1px solid #E2E8F0' }}>
-              <div style={{ fontSize: 16, fontWeight: 700, color: '#0F172A' }}>{selectedContract.name}</div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 6 }}>
-                <Tag color="cyan">{selectedContract.type}</Tag>
+            <div style={{ background: '#FFFFFF', padding: 14, borderRadius: 8, border: '1px solid #E2E8F0' }}>
+              <div style={{ fontSize: 16, color: '#0F172A' }}>{displayContract.name}</div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 6, flexWrap: 'wrap' }}>
+                <Tag color="cyan">{displayContract.type}</Tag>
                 {getStatusTag(selectedContract.status)}
+                {snapshot && <Tag color="blue">Bản chụp bất biến lúc ký</Tag>}
               </div>
             </div>
 
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
               <div>
-                <div style={{ fontSize: 11.5, color: '#64748B' }}>CHỦ THỂ KÝ KẾT</div>
-                <div style={{ fontWeight: 600, color: '#1E293B' }}>{selectedContract.partyBName || selectedContract.employeeName}</div>
+                <div style={{ fontSize: 12, color: '#64748B' }}>CHỦ THỂ KÝ KẾT</div>
+                <div style={{ color: '#1E293B' }}>{displayContract.partyBName || displayContract.employeeName || 'Chưa cập nhật'}</div>
               </div>
               <div>
-                <div style={{ fontSize: 11.5, color: '#64748B' }}>MÃ ĐỊNH DANH</div>
-                <div style={{ fontWeight: 600, color: '#009688' }}>{selectedContract.employeeCode}</div>
+                <div style={{ fontSize: 12, color: '#64748B' }}>MÃ ĐỊNH DANH</div>
+                <div style={{ color: '#009688' }}>{displayContract.employeeCode || 'Chưa cập nhật'}</div>
               </div>
               <div>
-                <div style={{ fontSize: 11.5, color: '#64748B' }}>PHÒNG BAN</div>
-                <div style={{ fontWeight: 500, color: '#334155' }}>{selectedContract.department}</div>
+                <div style={{ fontSize: 12, color: '#64748B' }}>PHÒNG BAN</div>
+                <div style={{ color: '#334155' }}>{displayContract.department || 'Chưa cập nhật'}</div>
               </div>
               <div>
-                <div style={{ fontSize: 11.5, color: '#64748B' }}>VỊ TRÍ CÔNG TÁC</div>
-                <div style={{ fontWeight: 500, color: '#1E40AF' }}>{selectedContract.position}</div>
+                <div style={{ fontSize: 12, color: '#64748B' }}>VỊ TRÍ CÔNG TÁC</div>
+                <div style={{ color: '#1E40AF' }}>{displayContract.position || 'Chưa cập nhật'}</div>
               </div>
               <div>
-                <div style={{ fontSize: 11.5, color: '#64748B' }}>MỨC LƯƠNG CƠ BẢN</div>
-                <div style={{ fontWeight: 700, color: '#059669', fontSize: 14 }}>
-                  {selectedContract.salary.toLocaleString('vi-VN')} ₫
+                <div style={{ fontSize: 12, color: '#64748B' }}>MỨC LƯƠNG CƠ BẢN</div>
+                <div style={{ color: '#059669', fontSize: 14 }}>
+                  {(Number(displayContract.salary) || 0).toLocaleString('vi-VN')} ₫
                 </div>
               </div>
               <div>
-                <div style={{ fontSize: 11.5, color: '#64748B' }}>CỔ PHẦN THƯỞNG</div>
-                <div style={{ fontWeight: 600, color: '#D97706' }}>
-                  {selectedContract.stockSharesPercent || 'Không có'}
+                <div style={{ fontSize: 12, color: '#64748B' }}>CỔ PHẦN THƯỞNG</div>
+                <div style={{ color: '#D97706' }}>
+                  {displayContract.stockSharesPercent || 'Không có'}
                 </div>
               </div>
             </div>
 
             <div style={{ background: '#F0FDF4', padding: 12, borderRadius: 6, border: '1px solid #BBF7D0' }}>
-              <div style={{ fontWeight: 600, color: '#15803D', fontSize: 13, marginBottom: 6 }}>
-                Chứng thực chữ ký
+              <div style={{ color: '#15803D', fontSize: 14, marginBottom: 6 }}>
+                Thông tin ghi nhận ký
               </div>
               <div style={{ fontSize: 12, color: '#166534', display: 'flex', flexDirection: 'column', gap: 4 }}>
-                <div>• Đối tác {selectedContract.employeeSignStatus === 'Đã ký' ? `Đã ký (${selectedContract.employeeCertName || 'Chữ ký số cá nhân/đối tác'})` : 'Chưa ký'}</div>
-                <div>• Doanh nghiệp {selectedContract.companySignStatus === 'Đã ký' ? `Đã ký (${selectedContract.companyCertName || 'Chữ ký số doanh nghiệp'})` : 'Chưa ký'}</div>
+                <div>Đối tác: {selectedContract.employeeSignStatus === 'Đã ký' ? `Đã ký (${selectedContract.employeeCertName || 'Ghi nhận nội bộ'})` : 'Chưa ký'}</div>
+                <div>Doanh nghiệp: {selectedContract.companySignStatus === 'Đã ký' ? `Đã ký (${selectedContract.companyCertName || 'Ghi nhận nội bộ'})` : 'Chưa ký'}</div>
               </div>
             </div>
           </div>
-        )}
+          );
+        })()}
       </Drawer>
 
       {/* ========================================================================= */}
-      {/* DIALOG 4: THÊM MỚI TÀI KHOẢN NGÂN HÀNG (GIỐNG 100% admin/hr/history/bank) */}
+      {/* DIALOG 4: THÊM MỚI TÀI KHOẢN NGÂN HÀNG */}
       {/* ========================================================================= */}
       <Modal
         open={isAddBankModalOpen}
@@ -1948,7 +2246,7 @@ export const ContractsModule: React.FC<ContractsModuleProps> = ({ scope = 'docum
       >
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14, paddingTop: 10 }}>
           <div>
-            <label style={{ display: 'block', fontSize: 12.5, color: '#475569', marginBottom: 4 }}>
+            <label style={{ display: 'block', fontSize: 13, color: '#475569', marginBottom: 4 }}>
               Ngân hàng <span style={{ color: '#EF4444' }}>*</span>
             </label>
             <Select
@@ -1962,17 +2260,17 @@ export const ContractsModule: React.FC<ContractsModuleProps> = ({ scope = 'docum
 
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
             <div>
-              <label style={{ display: 'block', fontSize: 12.5, color: '#475569', marginBottom: 4 }}>
+              <label style={{ display: 'block', fontSize: 13, color: '#475569', marginBottom: 4 }}>
                 Số tài khoản <span style={{ color: '#EF4444' }}>*</span>
               </label>
               <Input
-                placeholder="Nhập số tài khoản..."
+                placeholder="Nhập số tài khoản"
                 value={bankForm.accountNumber}
                 onChange={(e) => setBankForm((prev) => ({ ...prev, accountNumber: e.target.value }))}
               />
             </div>
             <div>
-              <label style={{ display: 'block', fontSize: 12.5, color: '#475569', marginBottom: 4 }}>
+              <label style={{ display: 'block', fontSize: 13, color: '#475569', marginBottom: 4 }}>
                 Tên chủ tài khoản <span style={{ color: '#EF4444' }}>*</span>
               </label>
               <Input
@@ -1985,7 +2283,7 @@ export const ContractsModule: React.FC<ContractsModuleProps> = ({ scope = 'docum
 
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
             <div>
-              <label style={{ display: 'block', fontSize: 12.5, color: '#475569', marginBottom: 4 }}>Chi nhánh ngân hàng</label>
+              <label style={{ display: 'block', fontSize: 13, color: '#475569', marginBottom: 4 }}>Chi nhánh ngân hàng</label>
               <Input
                 placeholder="VD: Chi nhánh Tân Định - TP.HCM"
                 value={bankForm.branch}
@@ -1993,7 +2291,7 @@ export const ContractsModule: React.FC<ContractsModuleProps> = ({ scope = 'docum
               />
             </div>
             <div>
-              <label style={{ display: 'block', fontSize: 12.5, color: '#475569', marginBottom: 4 }}>Trạng thái</label>
+              <label style={{ display: 'block', fontSize: 13, color: '#475569', marginBottom: 4 }}>Trạng thái</label>
               <Select
                 value={bankForm.status || 'Đã duyệt'}
                 onChange={(val) => setBankForm((prev) => ({ ...prev, status: val }))}
@@ -2017,14 +2315,14 @@ export const ContractsModule: React.FC<ContractsModuleProps> = ({ scope = 'docum
                 }))
               }
             >
-              <span style={{ fontWeight: 500, color: '#1E293B' }}>Đặt làm tài khoản nhận lương chính</span>
+              <span style={{ color: '#1E293B' }}>Đặt làm tài khoản nhận lương chính</span>
             </Checkbox>
           </div>
 
           <div>
-            <label style={{ display: 'block', fontSize: 12.5, color: '#475569', marginBottom: 4 }}>Ghi chú</label>
+            <label style={{ display: 'block', fontSize: 13, color: '#475569', marginBottom: 4 }}>Ghi chú</label>
             <Input
-              placeholder="Ghi chú thêm nếu có..."
+              placeholder="Ghi chú thêm nếu có"
               value={bankForm.note || ''}
               onChange={(e) => setBankForm((prev) => ({ ...prev, note: e.target.value }))}
             />

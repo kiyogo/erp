@@ -25,10 +25,13 @@ export interface AllocationItem {
   key: string;
   ticketCode: string;
   type: 'Cấp phát' | 'Thu hồi';
+  assetId?: string;
+  assetKey?: string;
   assetCode: string;
   assetName: string;
   category: string;
   serialNo: string;
+  employeeId?: string;
   employeeCode: string;
   employeeName: string;
   department: string;
@@ -62,7 +65,7 @@ export const AssetAllocationModule: React.FC = () => {
   const [employees, setEmployees] = useState<any[]>([]);
   const [systemRules, setSystemRules] = useState<AssetSystemRule[]>([]);
   const [quotaEmployee, setQuotaEmployee] = useState<any>(null);
-  const [quotaAssetCode, setQuotaAssetCode] = useState('');
+  const [quotaAssetId, setQuotaAssetId] = useState('');
   const [deptOptions, setDeptOptions] = useState<Array<{ label: string; value: string }>>([]);
   const [posOptions, setPosOptions] = useState<Array<{ label: string; value: string }>>([]);
   const [searchText, setSearchText] = useState('');
@@ -112,13 +115,13 @@ export const AssetAllocationModule: React.FC = () => {
   const pendingSignCount = data.filter((d) => d.status === 'Chờ nhân viên ký xác nhận').length;
   const returnedCount = data.filter((d) => d.type === 'Thu hồi' && d.status === 'Đã thu hồi về kho').length;
   const allocationQuota = findAllocationQuotaRule(systemRules, String(quotaEmployee?.position || ''), String(quotaEmployee?.department || ''));
-  const quotaAsset = assets.find((asset) => String(asset.code || asset.assetCode) === quotaAssetCode);
+  const quotaAsset = assets.find((asset) => String(asset.id || asset.key || '') === quotaAssetId || String(asset.code || asset.assetCode) === quotaAssetId);
   const quotaOverLimit = Boolean(allocationQuota?.budgetLimit && quotaAsset && Number(quotaAsset.originalPrice) > Number(allocationQuota.budgetLimit));
 
   const handleOpenCreate = () => {
     form.resetFields();
     setQuotaEmployee(null);
-    setQuotaAssetCode('');
+    setQuotaAssetId('');
     const today = new Date().toISOString().substring(0, 10);
     form.setFieldsValue({
       ticketCode: `CP-${today.replace(/-/g, '')}-${crypto.randomUUID().slice(0, 6).toUpperCase()}`,
@@ -153,11 +156,24 @@ export const AssetAllocationModule: React.FC = () => {
     }
     setSaving(true);
     try {
-      const employee = employees.find((item) => String(item.code || item.employeeCode) === String(values.employeeCode));
+      const selectedAsset = assets.find((item) => String(item.id || item.key || '') === String(values.assetId || ''))
+        || assets.find((item) => String(item.code || item.assetCode || '') === String(values.assetCode || ''));
+      if (!selectedAsset) throw new Error('Chọn tài sản hợp lệ trong danh mục tài sản.');
+      const canonicalAssetId = String(selectedAsset.id || selectedAsset.key || '');
+      const employee = employees.find((item) => String(item.id || item.userId || '') === String(values.employeeId || ''))
+        || employees.find((item) => String(item.code || item.employeeCode || '') === String(values.employeeCode || ''));
       if (!employee) throw new Error('Chọn nhân viên còn đang làm việc trong danh sách nhân sự.');
+      const canonicalEmployeeId = String(employee.id || employee.userId || '');
       const saved = (await assetAllocationsApi.create({
         ...values,
-        employeeCode: String(employee.code || employee.employeeCode),
+        assetId: canonicalAssetId,
+        assetKey: canonicalAssetId,
+        assetCode: String(selectedAsset.code || selectedAsset.assetCode || ''),
+        assetName: String(selectedAsset.name || selectedAsset.assetName || ''),
+        serialNo: String(selectedAsset.serialNo || selectedAsset.serialNumber || ''),
+        employeeId: canonicalEmployeeId,
+        employeeCode: String(employee.code || employee.employeeCode || ''),
+        employeeName: String(employee.name || employee.fullName || ''),
         compensationAmount,
       })).data.record as AllocationItem;
       await Promise.allSettled([dataService.refreshGenericData('asset_allocations'), ...(isAllocate ? [] : [dataService.refreshGenericData('asset_items')])]);
@@ -236,37 +252,37 @@ export const AssetAllocationModule: React.FC = () => {
       {/* KPI Cards Top Header */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 14, marginBottom: 16 }}>
         <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 16 }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Tổng biên bản luân chuyển</div>
-          <div style={{ fontSize: 22, fontWeight: 800, color: '#0F172A', marginTop: 4 }}>
+          <div style={{ fontSize: 13, color: '#64748B' }}>Tổng biên bản luân chuyển</div>
+          <div style={{ fontSize: 22, color: '#0F172A', marginTop: 4 }}>
             {totalTickets} biên bản
           </div>
-          <div style={{ fontSize: 11.5, color: '#64748B', marginTop: 2 }}>Cấp phát &amp; thu hồi thiết bị</div>
+          <div style={{ fontSize: 12, color: '#64748B', marginTop: 2 }}>Cấp phát và thu hồi thiết bị</div>
         </div>
 
         <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 16 }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Đang cấp phát có hiệu lực</div>
-          <div style={{ fontSize: 22, fontWeight: 800, color: '#009688', marginTop: 4 }}>
+          <div style={{ fontSize: 13, color: '#64748B' }}>Đang cấp phát có hiệu lực</div>
+          <div style={{ fontSize: 22, color: '#009688', marginTop: 4 }}>
             {inUseAllocations} tài sản
           </div>
-          <div style={{ fontSize: 11.5, color: '#16A34A', marginTop: 2 }}>Đang phục vụ công việc hàng ngày</div>
+          <div style={{ fontSize: 12, color: '#16A34A', marginTop: 2 }}>Đang phục vụ công việc hàng ngày</div>
         </div>
 
         <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 16 }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Chờ người nhận xác nhận</div>
-          <div style={{ fontSize: 22, fontWeight: 800, color: '#D97706', marginTop: 4 }}>
+          <div style={{ fontSize: 13, color: '#64748B' }}>Chờ người nhận xác nhận</div>
+          <div style={{ fontSize: 22, color: '#D97706', marginTop: 4 }}>
             {pendingSignCount} phiếu chờ xác nhận
           </div>
-          <div style={{ fontSize: 11.5, color: '#D97706', marginTop: 2 }}>
+          <div style={{ fontSize: 12, color: '#D97706', marginTop: 2 }}>
             {pendingSignCount > 0 ? 'Cần người nhận xác nhận biên bản' : 'Không còn biên bản chờ xác nhận'}
           </div>
         </div>
 
         <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 16 }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Đã thu hồi về kho</div>
-          <div style={{ fontSize: 22, fontWeight: 800, color: '#2563EB', marginTop: 4 }}>
+          <div style={{ fontSize: 13, color: '#64748B' }}>Đã thu hồi về kho</div>
+          <div style={{ fontSize: 22, color: '#2563EB', marginTop: 4 }}>
             {returnedCount} thiết bị
           </div>
-          <div style={{ fontSize: 11.5, color: '#2563EB', marginTop: 2 }}>Đã kiểm tra kỹ thuật &amp; nhập kho</div>
+          <div style={{ fontSize: 12, color: '#2563EB', marginTop: 2 }}>Đã kiểm tra kỹ thuật và nhập kho</div>
         </div>
       </div>
 
@@ -287,8 +303,8 @@ export const AssetAllocationModule: React.FC = () => {
             style={{ width: 170 }}
             options={[
               { label: 'Tất cả loại nghiệp vụ', value: 'all' },
-              { label: '📤 Cấp phát thiết bị', value: 'Cấp phát' },
-              { label: '📥 Thu hồi tài sản', value: 'Thu hồi' },
+              { label: 'Cấp phát thiết bị', value: 'Cấp phát' },
+              { label: 'Thu hồi tài sản', value: 'Thu hồi' },
             ]}
           />
           <Select
@@ -325,12 +341,12 @@ export const AssetAllocationModule: React.FC = () => {
           dataSource={filteredData}
           columns={[
             {
-              title: 'Mã biên bản & Loại',
+              title: 'Mã biên bản, loại',
               key: 'ticket',
               width: 170,
               render: (_: any, r: AllocationItem) => (
                 <div>
-                  <span style={{ fontWeight: 700, color: r.type === 'Cấp phát' ? '#009688' : '#2563EB', display: 'flex', alignItems: 'center', gap: 6 }}>
+                  <span style={{ color: r.type === 'Cấp phát' ? '#009688' : '#2563EB', display: 'flex', alignItems: 'center', gap: 6 }}>
                     {r.type === 'Cấp phát' ? <SendOutlined /> : <RollbackOutlined />} {r.ticketCode}
                   </span>
                   <Tag color={r.type === 'Cấp phát' ? 'cyan' : 'blue'} style={{ marginTop: 3 }}>
@@ -340,13 +356,13 @@ export const AssetAllocationModule: React.FC = () => {
               ),
             },
             {
-              title: 'Thiết bị & Số Serial',
+              title: 'Thiết bị, số Serial',
               key: 'asset',
               render: (_: any, r: AllocationItem) => (
                 <div>
-                  <strong style={{ color: '#0F172A', fontSize: 13.5 }}>{r.assetName}</strong>
+                  <div style={{ color: '#0F172A', fontSize: 14 }}>{r.assetName}</div>
                   <div style={{ fontSize: 12, color: '#64748B' }}>
-                    Mã TS: <strong style={{ color: '#009688' }}>{r.assetCode}</strong> · Serial: <code>{r.serialNo}</code>
+                    Mã TS: <span style={{ color: '#009688' }}>{r.assetCode}</span> · Serial: <code>{r.serialNo}</code>
                   </div>
                 </div>
               ),
@@ -356,10 +372,10 @@ export const AssetAllocationModule: React.FC = () => {
               key: 'emp',
               render: (_: any, r: AllocationItem) => (
                 <div>
-                  <strong style={{ color: '#1E293B', display: 'flex', alignItems: 'center', gap: 4 }}>
+                  <div style={{ color: '#1E293B', display: 'flex', alignItems: 'center', gap: 4 }}>
                     <UserOutlined style={{ color: '#64748B', fontSize: 12 }} /> {r.employeeName}
-                  </strong>
-                  <div style={{ fontSize: 11.5, color: '#64748B' }}>{r.position} · {r.department}</div>
+                  </div>
+                  <div style={{ fontSize: 12, color: '#64748B' }}>{r.position} · {r.department}</div>
                 </div>
               ),
             },
@@ -368,7 +384,7 @@ export const AssetAllocationModule: React.FC = () => {
               dataIndex: 'allocatedDate',
               key: 'allocatedDate',
               width: 120,
-              render: (d: string) => <span style={{ fontWeight: 500 }}>{d}</span>,
+              render: (d: string) => <span>{d}</span>,
             },
             {
               title: 'Tình trạng thiết bị',
@@ -399,11 +415,10 @@ export const AssetAllocationModule: React.FC = () => {
             {
               title: 'Thao tác',
               key: 'act',
-              width: 150,
+              width: 190,
               render: (_: any, r: AllocationItem) => (
                 <div style={{ display: 'flex', gap: 6 }}>
                   <Button
-                    size="small"
                     icon={<EyeOutlined />}
                     onClick={() => {
                       setDetailItem(r);
@@ -415,7 +430,6 @@ export const AssetAllocationModule: React.FC = () => {
                   </Button>
                   {r.type === 'Cấp phát' && !r.signedByReceiver && (
                     <Button
-                      size="small"
                       type="primary"
                       icon={<SafetyCertificateOutlined />}
                       onClick={() => handleOpenSignModal(r)}
@@ -433,9 +447,9 @@ export const AssetAllocationModule: React.FC = () => {
         />
       </div>
 
-      {/* MODAL: Lập phiếu Cấp phát / Thu hồi 100% trường nhập */}
+      {/* MODAL: Lập phiếu Cấp phát / Thu hồi */}
       <Modal
-        title="Lập Biên Bản Cấp Phát Hoặc Thu Hồi Tài Sản"
+        title="Lập biên bản cấp phát hoặc thu hồi tài sản"
         open={modalOpen}
         onCancel={() => setModalOpen(false)}
         footer={null}
@@ -449,8 +463,8 @@ export const AssetAllocationModule: React.FC = () => {
             <Form.Item name="type" label="Loại nghiệp vụ" rules={[{ required: true }]}>
               <Select
                 options={[
-                  { label: '📤 Cấp phát cho nhân viên', value: 'Cấp phát' },
-                  { label: '📥 Thu hồi về kho công ty', value: 'Thu hồi' },
+                  { label: 'Cấp phát cho nhân viên', value: 'Cấp phát' },
+                  { label: 'Thu hồi về kho công ty', value: 'Thu hồi' },
                 ]}
               />
             </Form.Item>
@@ -469,15 +483,27 @@ export const AssetAllocationModule: React.FC = () => {
           </div>
 
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1.2fr 1fr', gap: 14 }}>
-            <Form.Item name="assetCode" label="Tài sản trong danh mục" rules={[{ required: true, message: 'Chọn tài sản trong danh mục' }]}>
+            <Form.Item name="assetId" label="Tài sản trong danh mục" rules={[{ required: true, message: 'Chọn tài sản trong danh mục' }]}>
               <Select
                 showSearch
-                placeholder="Chọn mã tài sản..."
-                options={assets.map((asset) => ({ label: `${asset.code || asset.assetCode} — ${asset.name || asset.assetName} (${asset.status || 'Chưa rõ trạng thái'})`, value: asset.code || asset.assetCode }))}
-                onChange={(code: string) => {
-                  const asset = assets.find((item) => String(item.code || item.assetCode) === String(code));
-                  setQuotaAssetCode(String(code || ''));
-                  form.setFieldsValue({ assetName: asset?.name || asset?.assetName || '', serialNo: asset?.serialNo || asset?.serialNumber || '' });
+                placeholder="Chọn tài sản..."
+                options={assets
+                  .filter((asset) => Boolean(asset.id || asset.key))
+                  .map((asset) => {
+                    const assetId = String(asset.id || asset.key);
+                    return {
+                      label: `${asset.code || asset.assetCode} — ${asset.name || asset.assetName} (${asset.status || 'Chưa rõ trạng thái'})`,
+                      value: assetId,
+                    };
+                  })}
+                onChange={(assetId: string) => {
+                  const asset = assets.find((item) => String(item.id || item.key || '') === String(assetId));
+                  setQuotaAssetId(String(assetId || ''));
+                  form.setFieldsValue({
+                    assetCode: asset?.code || asset?.assetCode || '',
+                    assetName: asset?.name || asset?.assetName || '',
+                    serialNo: asset?.serialNo || asset?.serialNumber || '',
+                  });
                 }}
               />
             </Form.Item>
@@ -490,14 +516,19 @@ export const AssetAllocationModule: React.FC = () => {
           </div>
 
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 14 }}>
-            <Form.Item name="employeeCode" label="Nhân viên nhận / bàn giao" rules={[{ required: true, message: 'Chọn nhân viên' }]}>
+            <Form.Item name="employeeId" label="Nhân viên nhận / bàn giao" rules={[{ required: true, message: 'Chọn nhân viên' }]}>
               <EmployeeSelect
-                valueKey="code"
+                valueKey="id"
                 placeholder="Chọn nhân viên đang làm việc..."
                 onCreated={(created) => setEmployees((prev) => [...prev.filter((item) => item.id !== created.id), created])}
                 onSelectEmployee={(employee) => {
                   setQuotaEmployee(employee || null);
-                  form.setFieldsValue({ employeeName: employee?.name || employee?.fullName || '', department: employee?.department || undefined, position: employee?.position || undefined });
+                  form.setFieldsValue({
+                    employeeCode: employee?.code || employee?.employeeCode || '',
+                    employeeName: employee?.name || employee?.fullName || '',
+                    department: employee?.department || undefined,
+                    position: employee?.position || undefined,
+                  });
                 }}
               />
             </Form.Item>
@@ -538,7 +569,7 @@ export const AssetAllocationModule: React.FC = () => {
             </Form.Item>
           </div>
 
-          <Form.Item name="condition" label="Tình trạng kỹ thuật & Ngoại quan" rules={[{ required: true }]}>
+          <Form.Item name="condition" label="Tình trạng kỹ thuật, ngoại quan" rules={[{ required: true }]}>
             <Input placeholder="Ví dụ: Mới 100%, nguyên hộp seal, màn hình sắc nét không trầy xước" />
           </Form.Item>
 
@@ -566,7 +597,7 @@ export const AssetAllocationModule: React.FC = () => {
 
       {/* DRAWER: Xem Biên Bản Bàn Giao Chi Tiết */}
       <Drawer
-        title="Biên Bản Bàn Giao &amp; Nghiệm Thu Tài Sản"
+        title="Biên bản bàn giao và nghiệm thu tài sản"
         open={drawerOpen}
         onClose={() => setDrawerOpen(false)}
         width={560}
@@ -575,41 +606,41 @@ export const AssetAllocationModule: React.FC = () => {
           <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
             {/* Header Document */}
             <div style={{ textAlign: 'center', borderBottom: '2px solid #009688', paddingBottom: 12 }}>
-              <div style={{ fontSize: 11, fontWeight: 800, color: '#64748B', letterSpacing: 0.5 }}>CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM</div>
-              <div style={{ fontSize: 10, color: '#64748B', marginBottom: 6 }}>Độc lập - Tự do - Hạnh phúc</div>
-              <div style={{ fontSize: 15, fontWeight: 800, color: '#0F172A', textTransform: 'uppercase' }}>
+              <div style={{ fontSize: 12, color: '#64748B', letterSpacing: 0.5 }}>CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM</div>
+              <div style={{ fontSize: 11, color: '#64748B', marginBottom: 6 }}>Độc lập - Tự do - Hạnh phúc</div>
+              <div style={{ fontSize: 16, color: '#0F172A', textTransform: 'uppercase' }}>
                 BIÊN BẢN {detailItem.type.toUpperCase()} TRANG THIẾT BỊ LÀM VIỆC
               </div>
-              <div style={{ fontSize: 11.5, color: '#009688', fontWeight: 700, marginTop: 2 }}>
+              <div style={{ fontSize: 12, color: '#009688', marginTop: 2 }}>
                 Số: {detailItem.ticketCode} / BB-KIYOVN
               </div>
             </div>
 
             {/* Parties Info */}
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, background: '#F8FAFC', padding: 12, borderRadius: 8, border: '1px solid #E2E8F0', fontSize: 12.5 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, background: '#FFFFFF', padding: 12, borderRadius: 8, border: '1px solid #E2E8F0', fontSize: 13 }}>
               <div>
-                <strong style={{ color: '#009688' }}>BÊN GIAO:</strong>
-                <div style={{ marginTop: 4 }}>Ông/Bà: <strong>{detailItem.handoverPerson}</strong></div>
-                <div style={{ color: '#64748B' }}>Đơn vị: Phòng Nhân Sự &amp; IT</div>
+                <div style={{ color: '#009688' }}>BÊN GIAO:</div>
+                <div style={{ marginTop: 4 }}>Ông/Bà: <span>{detailItem.handoverPerson}</span></div>
+                <div style={{ color: '#64748B' }}>Đơn vị: Phòng Nhân sự, IT</div>
               </div>
               <div>
-                <strong style={{ color: '#2563EB' }}>BÊN NHẬN:</strong>
-                <div style={{ marginTop: 4 }}>Ông/Bà: <strong>{detailItem.employeeName}</strong></div>
+                <div style={{ color: '#2563EB' }}>BÊN NHẬN:</div>
+                <div style={{ marginTop: 4 }}>Ông/Bà: <span>{detailItem.employeeName}</span></div>
                 <div style={{ color: '#64748B' }}>Vị trí: {detailItem.position} - {detailItem.department}</div>
               </div>
             </div>
 
             {/* Equipment Spec Table */}
-            <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 12, fontSize: 12.5 }}>
-              <div style={{ fontWeight: 700, color: '#0F172A', marginBottom: 8 }}>Chi tiết tài sản bàn giao:</div>
+            <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 12, fontSize: 13 }}>
+              <div style={{ color: '#0F172A', marginBottom: 8 }}>Chi tiết tài sản bàn giao:</div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                   <span style={{ color: '#64748B' }}>Tên thiết bị:</span>
-                  <strong>{detailItem.assetName}</strong>
+                  <span>{detailItem.assetName}</span>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                   <span style={{ color: '#64748B' }}>Mã tài sản:</span>
-                  <span style={{ color: '#009688', fontWeight: 700 }}>{detailItem.assetCode}</span>
+                  <span style={{ color: '#009688' }}>{detailItem.assetCode}</span>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                   <span style={{ color: '#64748B' }}>Số Serial:</span>
@@ -635,42 +666,42 @@ export const AssetAllocationModule: React.FC = () => {
             </div>
 
             {/* Terms */}
-            <div style={{ background: '#FFFBEB', border: '1px solid #FDE68A', padding: 10, borderRadius: 6, fontSize: 11.5, color: '#92400E' }}>
-              <strong>Cam kết trách nhiệm:</strong> Bên nhận cam kết sử dụng thiết bị đúng mục đích công việc, bảo quản tài sản cẩn thận. Nếu xảy ra hư hỏng hoặc mất mát do lỗi chủ quan sẽ bồi thường theo Quy chế quản lý tài sản của Công ty.
+            <div style={{ background: '#FFFBEB', border: '1px solid #FDE68A', padding: 10, borderRadius: 6, fontSize: 12, color: '#92400E' }}>
+              <span>Cam kết trách nhiệm:</span> Bên nhận cam kết sử dụng thiết bị đúng mục đích công việc, bảo quản tài sản cẩn thận. Nếu xảy ra hư hỏng hoặc mất mát do lỗi chủ quan sẽ bồi thường theo Quy chế quản lý tài sản của Công ty.
             </div>
 
             {/* Signature Blocks */}
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginTop: 6 }}>
-              <div style={{ border: '1px solid #CBD5E1', borderRadius: 8, padding: 12, textAlign: 'center', background: '#FAFAFA' }}>
-                <div style={{ fontSize: 11.5, fontWeight: 700, color: '#64748B' }}>NGƯỜI BÀN GIAO</div>
-                <div style={{ height: 60, display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#64748B', fontWeight: 600, fontSize: 12 }}>
+              <div style={{ border: '1px solid #CBD5E1', borderRadius: 8, padding: 12, textAlign: 'center', background: '#FFFFFF' }}>
+                <div style={{ fontSize: 12, color: '#64748B' }}>NGƯỜI BÀN GIAO</div>
+                <div style={{ height: 60, display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#64748B', fontSize: 12 }}>
                   Chưa có chữ ký được xác thực
                 </div>
-                <div style={{ fontWeight: 700, fontSize: 12 }}>{detailItem.handoverPerson}</div>
+                <div style={{ fontSize: 13 }}>{detailItem.handoverPerson}</div>
               </div>
 
-              <div style={{ border: '1px solid #CBD5E1', borderRadius: 8, padding: 12, textAlign: 'center', background: '#FAFAFA' }}>
-                <div style={{ fontSize: 11.5, fontWeight: 700, color: '#64748B' }}>{detailItem.type === 'Thu hồi' ? 'NGƯỜI NHẬN TẠI KHO' : 'NGƯỜI NHẬN TÀI SẢN'}</div>
+              <div style={{ border: '1px solid #CBD5E1', borderRadius: 8, padding: 12, textAlign: 'center', background: '#FFFFFF' }}>
+                <div style={{ fontSize: 12, color: '#64748B' }}>{detailItem.type === 'Thu hồi' ? 'NGƯỜI NHẬN TẠI KHO' : 'NGƯỜI NHẬN TÀI SẢN'}</div>
                 <div style={{ height: 60, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                   {detailItem.type === 'Thu hồi' ? (
-                    <div style={{ color: '#2563EB', fontWeight: 700, fontSize: 12 }}>
+                    <div style={{ color: '#2563EB', fontSize: 12 }}>
                       <CheckCircleOutlined style={{ fontSize: 18 }} />
                       <div>ĐÃ NHẬP KHO</div>
-                      <div style={{ fontSize: 9.5, color: '#64748B' }}>{detailItem.receivedByAccount || 'Chưa ghi nhận tài khoản'}</div>
-                      <div style={{ fontSize: 9.5, color: '#64748B' }}>{detailItem.receivedAt || ''}</div>
+                      <div style={{ fontSize: 11, color: '#64748B' }}>{detailItem.receivedByAccount || 'Chưa ghi nhận tài khoản'}</div>
+                      <div style={{ fontSize: 11, color: '#64748B' }}>{detailItem.receivedAt || ''}</div>
                     </div>
                   ) : detailItem.signedByReceiver ? (
-                    <div style={{ color: '#009688', fontWeight: 700, fontSize: 12 }}>
+                    <div style={{ color: '#009688', fontSize: 12 }}>
                       <SafetyCertificateOutlined style={{ fontSize: 18 }} />
                       <div>ĐÃ XÁC NHẬN</div>
-                      <div style={{ fontSize: 9.5, color: '#64748B' }}>{detailItem.signedByName || detailItem.employeeName}</div>
-                      <div style={{ fontSize: 9.5, color: '#64748B' }}>{detailItem.signedAt}</div>
+                      <div style={{ fontSize: 11, color: '#64748B' }}>{detailItem.signedByName || detailItem.employeeName}</div>
+                      <div style={{ fontSize: 11, color: '#64748B' }}>{detailItem.signedAt}</div>
                     </div>
                   ) : (
-                    <span style={{ color: '#D97706', fontSize: 12, fontWeight: 600 }}>Chờ người nhận xác nhận...</span>
+                    <span style={{ color: '#D97706', fontSize: 12 }}>Chờ người nhận xác nhận...</span>
                   )}
                 </div>
-                <div style={{ fontWeight: 700, fontSize: 12 }}>{detailItem.employeeName}</div>
+                <div style={{ fontSize: 13 }}>{detailItem.employeeName}</div>
               </div>
             </div>
 
@@ -700,7 +731,7 @@ export const AssetAllocationModule: React.FC = () => {
 
       {/* MODAL: Xác nhận bàn giao biên bản */}
       <Modal
-        title="Xác Nhận Nhận Bàn Giao Thiết Bị"
+        title="Xác nhận nhận bàn giao thiết bị"
         open={signModalOpen}
         onCancel={() => setSignModalOpen(false)}
         footer={null}
@@ -716,7 +747,7 @@ export const AssetAllocationModule: React.FC = () => {
             />
 
             <div>
-              <label style={{ fontSize: 13, fontWeight: 600, color: '#0F172A', display: 'block', marginBottom: 6 }}>
+              <label style={{ fontSize: 14, color: '#0F172A', display: 'block', marginBottom: 6 }}>
                 Nhập lại họ tên người nhận để xác nhận:
               </label>
               <Input
@@ -724,7 +755,7 @@ export const AssetAllocationModule: React.FC = () => {
                 value={receiverNameInput}
                 onChange={(e) => setReceiverNameInput(e.target.value)}
               />
-              <span style={{ fontSize: 11.5, color: '#64748B', marginTop: 4, display: 'block' }}>
+              <span style={{ fontSize: 12, color: '#64748B', marginTop: 4, display: 'block' }}>
                 Hệ thống ghi tên xác nhận, tài khoản đăng nhập và thời điểm; thao tác này không tạo chữ ký số CA.
               </span>
             </div>

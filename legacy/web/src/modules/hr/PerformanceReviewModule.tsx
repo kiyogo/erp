@@ -152,7 +152,7 @@ export const PerformanceReviewModule: React.FC = () => {
 
   const openReview = (record?: EnterprisePerformanceReview) => {
     setEditingReview(record || null); form.resetFields();
-    form.setFieldsValue(record ? { ...record, employeeId: record.employeeId || employees.find(employee => employee.employeeCode === record.empCode)?.id, evaluatorId: record.evaluatorId || employees.find(employee => employee.name === record.evaluator)?.id } : { code: `DG-${Date.now()}`, period: `Quý ${Math.floor(new Date().getMonth() / 3) + 1} / ${new Date().getFullYear()}`, kpiBonus: 0 });
+    form.setFieldsValue(record ? { ...record, employeeId: record.employeeId || employees.find(employee => employee.employeeCode === record.empCode)?.id, evaluatorId: record.evaluatorId || employees.find(employee => employee.name === record.evaluator)?.id } : { code: `DG-${crypto.randomUUID().slice(0, 8).toUpperCase()}`, period: `Quý ${Math.floor(new Date().getMonth() / 3) + 1} / ${new Date().getFullYear()}`, kpiBonus: 0 });
     setModalOpen(true);
   };
 

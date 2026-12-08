@@ -23,6 +23,7 @@ import { Modal, Drawer, Form, Input, Select, Button, message, Card, Tag, Alert, 
 import { exportRecordToPdf, exportRowsToXlsx } from '../../utils/fileExporter';
 
 export interface ScannedItemDetail {
+  assetId?: string;
   code: string;
   name: string;
   barcode: string;
@@ -43,7 +44,9 @@ export interface AuditItem {
   department: string;
   startDate: string;
   endDate: string;
+  auditorLeaderId?: string;
   auditorLeader: string;
+  auditorMemberIds?: string[];
   auditorMembers: string;
   bookCount: number;
   actualCount: number;
@@ -62,13 +65,14 @@ export interface AuditItem {
 }
 
 import { useEffect } from 'react';
-import { collectionsApi, systemApi } from '../../api/endpoints';
+import { collectionsApi, employeesApi, systemApi, type EnterpriseEmployee } from '../../api/endpoints';
 import { dataService } from '../../services/dataService';
 import { EmployeeSelect } from '../hr/EmployeeSelect';
 import { WHOLE_COMPANY_SCOPE, applyAuditScan, auditBook, auditSummary, missingAssets, type AuditAsset } from './assetAuditRules';
 
 export const AssetAuditModule: React.FC = () => {
   const [data, setData] = useState<AuditItem[]>([]);
+  const [employees, setEmployees] = useState<EnterpriseEmployee[]>([]);
   const [deptOptions, setDeptOptions] = useState<Array<{ label: string; value: string }>>([]);
   const [searchText, setSearchText] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('all');
@@ -90,17 +94,40 @@ export const AssetAuditModule: React.FC = () => {
 
   const [form] = Form.useForm();
 
+  const resolveEmployeeName = (employeeId?: string, fallbackName = ''): string => {
+    if (employeeId) {
+      const emp = employees.find((e) => String(e.id || e.userId || '') === String(employeeId));
+      if (emp) return emp.name || (emp as any).fullName || fallbackName;
+    }
+    return fallbackName;
+  };
+
+  const resolveLeaderDisplay = (item: AuditItem): string =>
+    resolveEmployeeName(item.auditorLeaderId, item.auditorLeader || '');
+
+  const resolveMembersDisplay = (item: AuditItem): string => {
+    if (Array.isArray(item.auditorMemberIds) && item.auditorMemberIds.length > 0) {
+      const resolved = item.auditorMemberIds
+        .map((id) => resolveEmployeeName(id, ''))
+        .filter(Boolean);
+      if (resolved.length > 0) return resolved.join(', ');
+    }
+    return item.auditorMembers || '';
+  };
+
   const loadData = async () => {
     try {
-      const [res, orgUnits, assetRes] = await Promise.all([
+      const [res, orgUnits, assetRes, empRes] = await Promise.all([
         collectionsApi.get<AuditItem>('asset_audits', { limit: 500 }),
         dataService.fetchOrgUnitsList(),
         collectionsApi.get<AuditAsset>('asset_items', { limit: 5000 }),
+        employeesApi.getAll().catch(() => ({ data: { data: [] as EnterpriseEmployee[] } })),
       ]);
       const list = res.data?.data || [];
       setData(list.map((item: any) => ({ ...item, key: item.key || item.id })));
       setDeptOptions(orgUnits.map((u) => ({ label: u, value: u })));
       setAssets(assetRes.data?.data || []);
+      setEmployees(Array.isArray(empRes?.data?.data) ? empRes.data.data : []);
       systemApi.getCompanyProfile().then((response) => setCompanyName(response.data.profile?.companyName || response.data.profile?.fullName || '')).catch(() => undefined);
     } catch {
       setData([]);
@@ -133,11 +160,24 @@ export const AssetAuditModule: React.FC = () => {
 
   const handleCreate = async (values: any) => {
     // Số theo sổ lấy từ danh mục tài sản của phạm vi kiểm kê, không nhập tay.
+    const leaderId = String(values.auditorLeaderId || '').trim();
+    const memberIds: string[] = Array.isArray(values.auditorMemberIds)
+      ? values.auditorMemberIds.map((v: any) => String(v || '').trim()).filter(Boolean)
+      : [];
+    if (!leaderId || memberIds.length === 0) {
+      message.error('Vui lòng chọn Trưởng ban và Thành viên ban kiểm kê từ danh sách nhân sự hệ thống.');
+      return;
+    }
+    const leaderName = resolveEmployeeName(leaderId, '');
+    const memberNames = memberIds.map((id) => resolveEmployeeName(id, '')).filter(Boolean);
     const book = auditBook(assets, values.scope);
-    const id = `audit-${Date.now()}`;
+    const id = `audit-${crypto.randomUUID()}`;
     const newItem: AuditItem = {
       ...values,
-      auditorMembers: Array.isArray(values.auditorMembers) ? values.auditorMembers.join(', ') : values.auditorMembers || '',
+      auditorLeaderId: leaderId,
+      auditorLeader: leaderName,
+      auditorMemberIds: memberIds,
+      auditorMembers: memberNames.join(', '),
       key: id,
       bookCount: book.bookCount,
       actualCount: 0,
@@ -172,7 +212,8 @@ export const AssetAuditModule: React.FC = () => {
 
   // Lưu đợt kiểm kê đã cập nhật lên máy chủ rồi mới đổi trên màn hình.
   const saveAudit = async (updated: AuditItem) => {
-    await collectionsApi.update('asset_audits', updated.key, updated);
+    const { id: _serverId, key: _recordKey, ...patch } = updated as any;
+    await collectionsApi.update('asset_audits', updated.key, patch);
     setData((prev) => prev.map((d) => (d.key === updated.key ? updated : d)));
     if (activeAuditTarget?.key === updated.key) setActiveAuditTarget(updated);
     if (detailItem?.key === updated.key) setDetailItem(updated);
@@ -215,11 +256,12 @@ export const AssetAuditModule: React.FC = () => {
   };
 
   const filteredData = data.filter((item) => {
+    const leaderText = resolveLeaderDisplay(item);
     const matchSearch =
       (item.auditCode || '').toLowerCase().includes(searchText.toLowerCase()) ||
       (item.auditName || '').toLowerCase().includes(searchText.toLowerCase()) ||
       (item.location || '').toLowerCase().includes(searchText.toLowerCase()) ||
-      (item.auditorLeader || '').toLowerCase().includes(searchText.toLowerCase()) ||
+      leaderText.toLowerCase().includes(searchText.toLowerCase()) ||
       (item.scope || '').toLowerCase().includes(searchText.toLowerCase());
 
     const matchStatus = statusFilter === 'all' || item.status === statusFilter;
@@ -233,39 +275,39 @@ export const AssetAuditModule: React.FC = () => {
       {/* KPI Cards Top Header */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 14, marginBottom: 16 }}>
         <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 16 }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Tài sản đã kiểm kê thực tế</div>
-          <div style={{ fontSize: 22, fontWeight: 800, color: '#0F172A', marginTop: 4 }}>
+          <div style={{ fontSize: 13, color: '#64748B' }}>Tài sản đã kiểm kê thực tế</div>
+          <div style={{ fontSize: 22, color: '#0F172A', marginTop: 4 }}>
             {totalActualAssets} / {totalBookAssets} máy
           </div>
-          <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>
-            Tiến độ kiểm đếm: {((totalActualAssets / totalBookAssets) * 100).toFixed(0)}%
+          <div style={{ fontSize: 12, color: '#009688', marginTop: 2 }}>
+            Tiến độ kiểm đếm: {totalBookAssets > 0 ? ((totalActualAssets / totalBookAssets) * 100).toFixed(0) : '0'}%
           </div>
         </div>
 
         <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 16 }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Độ chính xác sổ sách</div>
-          <div style={{ fontSize: 22, fontWeight: 800, color: '#16A34A', marginTop: 4 }}>
+          <div style={{ fontSize: 13, color: '#64748B' }}>Độ chính xác sổ sách</div>
+          <div style={{ fontSize: 22, color: '#16A34A', marginTop: 4 }}>
             {auditAccuracyRate}% độ khớp
           </div>
-          <div style={{ fontSize: 11.5, color: '#16A34A', marginTop: 2 }}>Chuẩn mực kế toán VAS/IFRS</div>
+          <div style={{ fontSize: 12, color: '#16A34A', marginTop: 2 }}>Chuẩn mực kế toán VAS/IFRS</div>
         </div>
 
         <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 16 }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Chênh lệch cần giải trình</div>
-          <div style={{ fontSize: 22, fontWeight: 800, color: totalDiscrepancy > 0 ? '#DC2626' : '#16A34A', marginTop: 4 }}>
+          <div style={{ fontSize: 13, color: '#64748B' }}>Chênh lệch cần giải trình</div>
+          <div style={{ fontSize: 22, color: totalDiscrepancy > 0 ? '#DC2626' : '#16A34A', marginTop: 4 }}>
             {totalDiscrepancy} thiết bị lệch
           </div>
-          <div style={{ fontSize: 11.5, color: totalDiscrepancy > 0 ? '#DC2626' : '#64748B', marginTop: 2 }}>
+          <div style={{ fontSize: 12, color: totalDiscrepancy > 0 ? '#DC2626' : '#64748B', marginTop: 2 }}>
             {totalDiscrepancy > 0 ? 'Cần lập biên bản đối soát' : 'Không có chênh lệch tồn đọng'}
           </div>
         </div>
 
         <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 16 }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Tổng giá trị kiểm kê</div>
-          <div style={{ fontSize: 22, fontWeight: 800, color: '#2563EB', marginTop: 4 }}>
+          <div style={{ fontSize: 13, color: '#64748B' }}>Tổng giá trị kiểm kê</div>
+          <div style={{ fontSize: 22, color: '#2563EB', marginTop: 4 }}>
             {(data.reduce((s, d) => s + d.bookValue, 0) / 1000000000).toFixed(2)} tỷ ₫
           </div>
-          <div style={{ fontSize: 11.5, color: '#2563EB', marginTop: 2 }}>{data.length} đợt kiểm kê quy mô lớn</div>
+          <div style={{ fontSize: 12, color: '#2563EB', marginTop: 2 }}>{data.length} đợt kiểm kê quy mô lớn</div>
         </div>
       </div>
 
@@ -287,8 +329,8 @@ export const AssetAuditModule: React.FC = () => {
             options={[
               { label: 'Tất cả trạng thái', value: 'all' },
               { label: 'Đang tiến hành kiểm đếm', value: 'Đang tiến hành kiểm đếm' },
-              { label: 'Chờ đối soát & Giải trình', value: 'Chờ đối soát & Giải trình' },
-              { label: 'Đã hoàn tất & Khớp 100%', value: 'Đã hoàn tất & Khớp 100%' },
+              { label: 'Chờ đối soát và giải trình', value: 'Chờ đối soát & Giải trình' },
+              { label: 'Đã hoàn tất và khớp 100%', value: 'Đã hoàn tất & Khớp 100%' },
               { label: 'Đã trình HĐQT phê duyệt', value: 'Đã trình HĐQT phê duyệt' },
             ]}
           />
@@ -306,7 +348,7 @@ export const AssetAuditModule: React.FC = () => {
         </div>
 
         <div style={{ display: 'flex', gap: 8 }}>
-          <Button icon={<DownloadOutlined />} onClick={() => { if (!filteredData.length) { message.warning('Không có đợt kiểm kê để xuất.'); return; } const count = exportRowsToXlsx('Bien_ban_kiem_ke_05_TSCD', [{ title: 'Mã kiểm kê', dataIndex: 'auditCode' }, { title: 'Tên đợt kiểm kê', dataIndex: 'auditName' }, { title: 'Loại', dataIndex: 'auditType' }, { title: 'Phạm vi', dataIndex: 'scope' }, { title: 'Địa điểm', dataIndex: 'location' }, { title: 'Bộ phận', dataIndex: 'department' }, { title: 'Bắt đầu', dataIndex: 'startDate' }, { title: 'Kết thúc', dataIndex: 'endDate' }, { title: 'Trưởng đoàn', dataIndex: 'auditorLeader' }, { title: 'Thành viên', dataIndex: 'auditorMembers' }, { title: 'Số liệu sổ sách', dataIndex: 'bookCount' }, { title: 'Số liệu thực tế', dataIndex: 'actualCount' }, { title: 'Khớp', dataIndex: 'matchedCount' }, { title: 'Thừa', dataIndex: 'surplusCount' }, { title: 'Thiếu', dataIndex: 'missingCount' }, { title: 'Hỏng', dataIndex: 'damagedCount' }, { title: 'Giá trị sổ sách', dataIndex: 'bookValue' }, { title: 'Giá trị thực tế', dataIndex: 'actualValue' }, { title: 'Chênh lệch giá trị', dataIndex: 'diffValue' }, { title: 'Đề xuất xử lý', dataIndex: 'resolutionProposal' }, { title: 'Trạng thái', dataIndex: 'status' }], filteredData); message.success(`Đã xuất ${count} đợt kiểm kê ra tệp Excel.`); }}>
+          <Button icon={<DownloadOutlined />} onClick={() => { if (!filteredData.length) { message.warning('Không có đợt kiểm kê để xuất.'); return; } const exportData = filteredData.map((r) => ({ ...r, auditorLeader: resolveLeaderDisplay(r), auditorMembers: resolveMembersDisplay(r) })); const count = exportRowsToXlsx('Bien_ban_kiem_ke_05_TSCD', [{ title: 'Mã kiểm kê', dataIndex: 'auditCode' }, { title: 'Tên đợt kiểm kê', dataIndex: 'auditName' }, { title: 'Loại', dataIndex: 'auditType' }, { title: 'Phạm vi', dataIndex: 'scope' }, { title: 'Địa điểm', dataIndex: 'location' }, { title: 'Bộ phận', dataIndex: 'department' }, { title: 'Bắt đầu', dataIndex: 'startDate' }, { title: 'Kết thúc', dataIndex: 'endDate' }, { title: 'Trưởng đoàn', dataIndex: 'auditorLeader' }, { title: 'Thành viên', dataIndex: 'auditorMembers' }, { title: 'Số liệu sổ sách', dataIndex: 'bookCount' }, { title: 'Số liệu thực tế', dataIndex: 'actualCount' }, { title: 'Khớp', dataIndex: 'matchedCount' }, { title: 'Thừa', dataIndex: 'surplusCount' }, { title: 'Thiếu', dataIndex: 'missingCount' }, { title: 'Hỏng', dataIndex: 'damagedCount' }, { title: 'Giá trị sổ sách', dataIndex: 'bookValue' }, { title: 'Giá trị thực tế', dataIndex: 'actualValue' }, { title: 'Chênh lệch giá trị', dataIndex: 'diffValue' }, { title: 'Đề xuất xử lý', dataIndex: 'resolutionProposal' }, { title: 'Trạng thái', dataIndex: 'status' }], exportData); message.success(`Đã xuất ${count} đợt kiểm kê ra tệp Excel.`); }}>
             Xuất Mẫu 05-TSCĐ
           </Button>
           <Button
@@ -326,12 +368,12 @@ export const AssetAuditModule: React.FC = () => {
           dataSource={filteredData}
           columns={[
             {
-              title: 'Mã đợt & Phân loại',
+              title: 'Mã đợt, phân loại',
               key: 'code',
               width: 170,
               render: (_: any, r: AuditItem) => (
                 <div>
-                  <span style={{ fontWeight: 700, color: '#009688', display: 'flex', alignItems: 'center', gap: 6 }}>
+                  <span style={{ color: '#009688', display: 'flex', alignItems: 'center', gap: 6 }}>
                     <BarcodeOutlined /> {r.auditCode}
                   </span>
                   <Tag color="cyan" style={{ marginTop: 3 }}>
@@ -341,16 +383,16 @@ export const AssetAuditModule: React.FC = () => {
               ),
             },
             {
-              title: 'Tên đợt kiểm kê & Phạm vi',
+              title: 'Tên đợt kiểm kê, phạm vi',
               key: 'name',
               render: (_: any, r: AuditItem) => (
                 <div>
-                  <strong style={{ color: '#0F172A', fontSize: 13.5 }}>{r.auditName}</strong>
+                  <div style={{ color: '#0F172A', fontSize: 14 }}>{r.auditName}</div>
                   <div style={{ fontSize: 12, color: '#64748B' }}>
-                    Phạm vi: <strong>{r.location}</strong> ({r.department})
+                    Phạm vi: <span>{r.location}</span> ({r.department || r.scope})
                   </div>
-                  <div style={{ fontSize: 11.5, color: '#2563EB', marginTop: 2 }}>
-                    Trưởng ban: {r.auditorLeader}
+                  <div style={{ fontSize: 12, color: '#2563EB', marginTop: 2 }}>
+                    Trưởng ban: {resolveLeaderDisplay(r)}
                   </div>
                 </div>
               ),
@@ -361,14 +403,13 @@ export const AssetAuditModule: React.FC = () => {
               width: 190,
               render: (_: any, r: AuditItem) => (
                 <div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12.5 }}>
-                    <span style={{ color: '#64748B' }}>Sổ: <strong>{r.bookCount}</strong></span>
-                    <span>➔</span>
-                    <strong style={{ color: '#16A34A' }}>Thực: {r.actualCount}</strong>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13 }}>
+                    <span style={{ color: '#64748B' }}>Sổ: <span>{r.bookCount}</span></span>
+                    <span>-&gt;</span>
+                    <span style={{ color: '#16A34A' }}>Thực: {r.actualCount}</span>
                   </div>
                   <Progress
                     percent={Math.min(100, Math.round((r.actualCount / (r.bookCount || 1)) * 100))}
-                    size="small"
                     strokeColor="#009688"
                     style={{ marginTop: 3 }}
                   />
@@ -388,7 +429,7 @@ export const AssetAuditModule: React.FC = () => {
                     <Tag color="error">
                       {r.discrepancy > 0 ? `+${r.discrepancy} thừa` : `${r.discrepancy} thiếu`}
                     </Tag>
-                    {r.damagedCount > 0 && <div style={{ fontSize: 11, color: '#D97706', marginTop: 2 }}>⚠️ {r.damagedCount} máy hỏng</div>}
+                    {r.damagedCount > 0 && <div style={{ fontSize: 12, color: '#D97706', marginTop: 2 }}><WarningOutlined /> {r.damagedCount} máy hỏng</div>}
                   </div>
                 );
               },
@@ -419,11 +460,10 @@ export const AssetAuditModule: React.FC = () => {
             {
               title: 'Thao tác',
               key: 'act',
-              width: 170,
+              width: 220,
               render: (_: any, r: AuditItem) => (
                 <div style={{ display: 'flex', gap: 6 }}>
                   <Button
-                    size="small"
                     icon={<EyeOutlined />}
                     onClick={() => {
                       setDetailItem(r);
@@ -434,7 +474,6 @@ export const AssetAuditModule: React.FC = () => {
                     Xem
                   </Button>
                   <Button
-                    size="small"
                     type="primary"
                     icon={<ScanOutlined />}
                     onClick={() => handleOpenScanner(r)}
@@ -445,7 +484,6 @@ export const AssetAuditModule: React.FC = () => {
                   </Button>
                   {r.status === 'Chờ đối soát & Giải trình' && (
                     <Button
-                      size="small"
                       icon={<SafetyCertificateOutlined />}
                       onClick={() => handleOpenResolveModal(r)}
                       title="Xử lý chênh lệch"
@@ -461,9 +499,9 @@ export const AssetAuditModule: React.FC = () => {
         />
       </div>
 
-      {/* MODAL: Mở đợt kiểm kê mới 100% trường nhập */}
+      {/* MODAL: Mở đợt kiểm kê mới */}
       <Modal
-        title="Khởi Tạo Đợt Kiểm Kê Tài Sản &amp; Thiết Bị Mới"
+        title="Khởi tạo đợt kiểm kê tài sản và thiết bị mới"
         open={modalOpen}
         onCancel={() => setModalOpen(false)}
         footer={null}
@@ -483,8 +521,9 @@ export const AssetAuditModule: React.FC = () => {
                 ]}
               />
             </Form.Item>
-            <Form.Item name="scope" label="Phạm vi kiểm kê (đơn vị quản lý tài sản)" rules={[{ required: true }]}>
+            <Form.Item name="scope" label="Phạm vi kiểm kê" rules={[{ required: true }]}>
               <Select
+                placeholder="Đơn vị quản lý tài sản"
                 onChange={(value: string) => setCreateScope(value)}
                 options={[{ label: WHOLE_COMPANY_SCOPE, value: WHOLE_COMPANY_SCOPE }, ...deptOptions.filter((option) => option.value !== WHOLE_COMPANY_SCOPE)]}
               />
@@ -508,11 +547,20 @@ export const AssetAuditModule: React.FC = () => {
           </div>
 
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-            <Form.Item name="auditorLeader" label="Trưởng ban kiểm kê" rules={[{ required: true }]}>
-              <EmployeeSelect valueKey="name" placeholder="Chọn trưởng ban kiểm kê" />
+            <Form.Item name="auditorLeaderId" label="Trưởng ban kiểm kê" rules={[{ required: true, message: 'Chọn trưởng ban kiểm kê' }]}>
+              <EmployeeSelect
+                valueKey="id"
+                placeholder="Chọn trưởng ban kiểm kê"
+                onCreated={(created) => setEmployees((prev) => [...prev.filter((item) => item.id !== created.id), created])}
+              />
             </Form.Item>
-            <Form.Item name="auditorMembers" label="Thành viên ban kiểm kê" rules={[{ required: true }]}>
-              <EmployeeSelect valueKey="name" multiple placeholder="Chọn thành viên ban kiểm kê" />
+            <Form.Item name="auditorMemberIds" label="Thành viên ban kiểm kê" rules={[{ required: true, message: 'Chọn thành viên ban kiểm kê' }]}>
+              <EmployeeSelect
+                valueKey="id"
+                multiple
+                placeholder="Chọn thành viên ban kiểm kê"
+                onCreated={(created) => setEmployees((prev) => [...prev.filter((item) => item.id !== created.id), created])}
+              />
             </Form.Item>
           </div>
 
@@ -531,7 +579,7 @@ export const AssetAuditModule: React.FC = () => {
             </Form.Item>
           </div>
 
-          <Form.Item name="notes" label="Ghi chú & Chỉ đạo kiểm kê">
+          <Form.Item name="notes" label="Ghi chú, chỉ đạo kiểm kê">
             <Input placeholder="Yêu cầu kiểm tra kỹ số Serial, tình trạng dán tem niêm phong và đối chiếu người đang giữ máy" />
           </Form.Item>
 
@@ -546,7 +594,7 @@ export const AssetAuditModule: React.FC = () => {
 
       {/* MODAL: Quét Barcode / QR Code Realtime */}
       <Modal
-        title="Trình Quét Nhận Diện Mã Vạch &amp; QR Code Tài Sản"
+        title="Trình quét nhận diện mã vạch và QR Code tài sản"
         open={scannerModalOpen}
         onCancel={() => setScannerModalOpen(false)}
         footer={null}
@@ -561,18 +609,18 @@ export const AssetAuditModule: React.FC = () => {
               showIcon
             />
 
-            <div style={{ textAlign: 'center', background: '#F8FAFC', padding: 20, borderRadius: 8, border: '2px dashed #009688' }}>
+            <div style={{ textAlign: 'center', background: '#FFFFFF', padding: 20, borderRadius: 8, border: '1px dashed #009688' }}>
               <QrcodeOutlined style={{ fontSize: 48, color: '#009688' }} />
-              <div style={{ fontSize: 13, fontWeight: 600, color: '#0F172A', marginTop: 8 }}>
+              <div style={{ fontSize: 14, color: '#0F172A', marginTop: 8 }}>
                 Sẵn sàng tiếp nhận tín hiệu máy quét cầm tay
               </div>
-              <div style={{ fontSize: 11.5, color: '#64748B' }}>
+              <div style={{ fontSize: 12, color: '#64748B' }}>
                 Hỗ trợ chuẩn mã vạch EAN-13, Code 128, QR Code, DataMatrix
               </div>
             </div>
 
             <div>
-              <label style={{ fontSize: 13, fontWeight: 600, color: '#0F172A', display: 'block', marginBottom: 6 }}>
+              <label style={{ fontSize: 14, color: '#0F172A', display: 'block', marginBottom: 6 }}>
                 Nhập hoặc bắn mã Barcode / QR Code:
               </label>
               <Input
@@ -581,12 +629,12 @@ export const AssetAuditModule: React.FC = () => {
                 onChange={(e) => setScannedBarcode(e.target.value)}
                 onPressEnter={handleScanSubmit}
                 autoFocus
-                style={{ fontSize: 15 }}
+                style={{ fontSize: 14 }}
                 suffix={<BarcodeOutlined style={{ color: '#009688' }} />}
               />
             </div>
 
-            <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12.5, color: '#334155' }}>
+            <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, color: '#334155' }}>
               <input type="checkbox" checked={scanDamaged} onChange={(event) => setScanDamaged(event.target.checked)} />
               Tài sản đang hỏng hóc
             </label>
@@ -597,7 +645,7 @@ export const AssetAuditModule: React.FC = () => {
             )}
 
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 8 }}>
-              <span style={{ fontSize: 12, color: '#64748B' }}>Ấn <strong>Enter</strong> để ghi nhận tức thì</span>
+              <span style={{ fontSize: 12, color: '#64748B' }}>Ấn Enter để ghi nhận tức thì</span>
               <Button type="primary" icon={<ScanOutlined />} onClick={handleScanSubmit} style={{ backgroundColor: '#009688', borderColor: '#009688' }}>
                 Ghi nhận quét
               </Button>
@@ -617,27 +665,27 @@ export const AssetAuditModule: React.FC = () => {
           <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
             {/* Header Document */}
             <div style={{ textAlign: 'center', borderBottom: '2px solid #009688', paddingBottom: 12 }}>
-              <div style={{ fontSize: 11, fontWeight: 800, color: '#64748B', letterSpacing: 0.5 }}>{(companyName || 'Chưa có tên đơn vị trong hồ sơ doanh nghiệp').toUpperCase()}</div>
-              <div style={{ fontSize: 10, color: '#64748B' }}>Mẫu số 05 - TSCĐ</div>
-              <div style={{ fontSize: 15, fontWeight: 800, color: '#0F172A', marginTop: 4 }}>
-                BIÊN BẢN KIỂM KÊ TÀI SẢN CỐ ĐỊNH &amp; CCDC
+              <div style={{ fontSize: 12, color: '#64748B', letterSpacing: 0.5 }}>{(companyName || 'Chưa có tên đơn vị trong hồ sơ doanh nghiệp').toUpperCase()}</div>
+              <div style={{ fontSize: 11, color: '#64748B' }}>Mẫu số 05 - TSCĐ</div>
+              <div style={{ fontSize: 16, color: '#0F172A', marginTop: 4 }}>
+                BIÊN BẢN KIỂM KÊ TÀI SẢN CỐ ĐỊNH VÀ CCDC
               </div>
-              <div style={{ fontSize: 12, color: '#009688', fontWeight: 700 }}>
+              <div style={{ fontSize: 13, color: '#009688' }}>
                 Mã đợt: {detailItem.auditCode} · Thời điểm: {detailItem.endDate}
               </div>
             </div>
 
             {/* Committee Info */}
-            <div style={{ background: '#F8FAFC', padding: 12, borderRadius: 8, border: '1px solid #E2E8F0', fontSize: 12.5 }}>
-              <div style={{ fontWeight: 700, color: '#0F172A', marginBottom: 4 }}>HỘI ĐỒNG KIỂM KÊ GỒM CÓ:</div>
-              <div>1. Ông/Bà: <strong>{detailItem.auditorLeader}</strong> - Trưởng ban</div>
-              <div style={{ color: '#475569', marginTop: 2 }}>2. Các thành viên: {detailItem.auditorMembers}</div>
-              <div style={{ color: '#475569', marginTop: 2 }}>3. Địa điểm kiểm đếm: <strong>{detailItem.location}</strong></div>
+            <div style={{ background: '#FFFFFF', padding: 12, borderRadius: 8, border: '1px solid #E2E8F0', fontSize: 13 }}>
+              <div style={{ color: '#0F172A', marginBottom: 4 }}>HỘI ĐỒNG KIỂM KÊ GỒM CÓ:</div>
+              <div>1. Ông/Bà: <span>{resolveLeaderDisplay(detailItem)}</span> - Trưởng ban</div>
+              <div style={{ color: '#475569', marginTop: 2 }}>2. Các thành viên: {resolveMembersDisplay(detailItem)}</div>
+              <div style={{ color: '#475569', marginTop: 2 }}>3. Địa điểm kiểm đếm: <span>{detailItem.location}</span></div>
             </div>
 
             {/* Matrix Result Table */}
             <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, overflow: 'hidden' }}>
-              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
+              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
                 <thead>
                   <tr style={{ background: '#009688', color: '#FFF', textAlign: 'center' }}>
                     <th style={{ padding: '8px 6px', border: '1px solid #E2E8F0' }}>Chỉ tiêu kiểm kê</th>
@@ -648,29 +696,29 @@ export const AssetAuditModule: React.FC = () => {
                 </thead>
                 <tbody>
                   <tr>
-                    <td style={{ padding: '8px 6px', border: '1px solid #E2E8F0', fontWeight: 600 }}>Số lượng tài sản</td>
+                    <td style={{ padding: '8px 6px', border: '1px solid #E2E8F0' }}>Số lượng tài sản</td>
                     <td style={{ padding: '8px 6px', border: '1px solid #E2E8F0', textAlign: 'center' }}>{detailItem.bookCount}</td>
-                    <td style={{ padding: '8px 6px', border: '1px solid #E2E8F0', textAlign: 'center', fontWeight: 700, color: '#16A34A' }}>{detailItem.actualCount}</td>
-                    <td style={{ padding: '8px 6px', border: '1px solid #E2E8F0', textAlign: 'center', fontWeight: 700, color: detailItem.discrepancy === 0 ? '#16A34A' : '#DC2626' }}>
+                    <td style={{ padding: '8px 6px', border: '1px solid #E2E8F0', textAlign: 'center', color: '#16A34A' }}>{detailItem.actualCount}</td>
+                    <td style={{ padding: '8px 6px', border: '1px solid #E2E8F0', textAlign: 'center', color: detailItem.discrepancy === 0 ? '#16A34A' : '#DC2626' }}>
                       {detailItem.discrepancy === 0 ? '0' : detailItem.discrepancy}
                     </td>
                   </tr>
                   <tr>
-                    <td style={{ padding: '8px 6px', border: '1px solid #E2E8F0', fontWeight: 600 }}>Tổng giá trị (VNĐ)</td>
+                    <td style={{ padding: '8px 6px', border: '1px solid #E2E8F0' }}>Tổng giá trị</td>
                     <td style={{ padding: '8px 6px', border: '1px solid #E2E8F0', textAlign: 'right' }}>{detailItem.bookValue.toLocaleString('vi-VN')} ₫</td>
-                    <td style={{ padding: '8px 6px', border: '1px solid #E2E8F0', textAlign: 'right', fontWeight: 700 }}>{detailItem.actualValue.toLocaleString('vi-VN')} ₫</td>
+                    <td style={{ padding: '8px 6px', border: '1px solid #E2E8F0', textAlign: 'right' }}>{detailItem.actualValue.toLocaleString('vi-VN')} ₫</td>
                     <td style={{ padding: '8px 6px', border: '1px solid #E2E8F0', textAlign: 'right', color: detailItem.diffValue < 0 ? '#DC2626' : '#16A34A' }}>
                       {detailItem.diffValue.toLocaleString('vi-VN')} ₫
                     </td>
                   </tr>
                   <tr>
-                    <td style={{ padding: '8px 6px', border: '1px solid #E2E8F0', fontWeight: 600 }}>Phẩm chất: Đang dùng tốt</td>
+                    <td style={{ padding: '8px 6px', border: '1px solid #E2E8F0' }}>Phẩm chất: Đang dùng tốt</td>
                     <td style={{ padding: '8px 6px', border: '1px solid #E2E8F0', textAlign: 'center' }}>-</td>
                     <td style={{ padding: '8px 6px', border: '1px solid #E2E8F0', textAlign: 'center', color: '#16A34A' }}>{detailItem.matchedCount} thiết bị</td>
                     <td style={{ padding: '8px 6px', border: '1px solid #E2E8F0', textAlign: 'center' }}>Đạt 100%</td>
                   </tr>
                   <tr>
-                    <td style={{ padding: '8px 6px', border: '1px solid #E2E8F0', fontWeight: 600 }}>Phẩm chất: Hỏng hóc</td>
+                    <td style={{ padding: '8px 6px', border: '1px solid #E2E8F0' }}>Phẩm chất: Hỏng hóc</td>
                     <td style={{ padding: '8px 6px', border: '1px solid #E2E8F0', textAlign: 'center' }}>0</td>
                     <td style={{ padding: '8px 6px', border: '1px solid #E2E8F0', textAlign: 'center', color: '#D97706' }}>{detailItem.damagedCount} thiết bị</td>
                     <td style={{ padding: '8px 6px', border: '1px solid #E2E8F0', textAlign: 'center', color: '#D97706' }}>Đề xuất sửa</td>
@@ -680,17 +728,17 @@ export const AssetAuditModule: React.FC = () => {
             </div>
 
             {/* Resolution Proposal */}
-            <div style={{ background: '#EFF6FF', border: '1px solid #BFDBFE', padding: 12, borderRadius: 8, fontSize: 12.5 }}>
-              <strong style={{ color: '#1E40AF' }}>Ý kiến nhận xét &amp; Phương án xử lý chênh lệch:</strong>
+            <div style={{ background: '#EFF6FF', border: '1px solid #BFDBFE', padding: 12, borderRadius: 8, fontSize: 13 }}>
+              <div style={{ color: '#1E40AF' }}>Ý kiến nhận xét và phương án xử lý chênh lệch:</div>
               <div style={{ marginTop: 4, color: '#1E293B' }}>{detailItem.resolutionProposal}</div>
             </div>
 
             {/* Scanned Items Sample */}
-            <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 10, fontSize: 12 }}>
-              <strong style={{ color: '#0F172A' }}>Nhật ký quét thực tế gần nhất ({detailItem.itemsList?.length || 0} mục):</strong>
+            <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 10, fontSize: 13 }}>
+              <div style={{ color: '#0F172A' }}>Nhật ký quét thực tế gần nhất ({detailItem.itemsList?.length || 0} mục):</div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 4, marginTop: 6, maxHeight: 120, overflowY: 'auto' }}>
                 {detailItem.itemsList?.map((it, idx) => (
-                  <div key={idx} style={{ display: 'flex', justifyContent: 'space-between', background: '#F8FAFC', padding: '4px 8px', borderRadius: 4 }}>
+                  <div key={it.assetId || it.code || idx} style={{ display: 'flex', justifyContent: 'space-between', border: '1px solid #F1F5F9', padding: '4px 8px', borderRadius: 4 }}>
                     <span>{it.code} - {it.name} ({it.holder})</span>
                     <Tag color={it.auditStatus === 'Khớp chuẩn' ? 'success' : 'error'}>{it.auditStatus}</Tag>
                   </div>
@@ -702,7 +750,7 @@ export const AssetAuditModule: React.FC = () => {
             <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
               <Button
                 icon={<PrinterOutlined />}
-                onClick={() => exportRecordToPdf(`Bien_ban_kiem_ke_${detailItem.auditCode}`, `BIEN BAN KIEM KE ${detailItem.auditCode}`, [['Tên đợt kiểm kê', detailItem.auditName], ['Loại', detailItem.auditType], ['Phạm vi', detailItem.scope], ['Địa điểm', detailItem.location], ['Bộ phận', detailItem.department], ['Thời gian', `${detailItem.startDate} đến ${detailItem.endDate}`], ['Trưởng đoàn', detailItem.auditorLeader], ['Thành viên', detailItem.auditorMembers], ['Số liệu sổ sách', detailItem.bookCount], ['Số liệu thực tế', detailItem.actualCount], ['Khớp', detailItem.matchedCount], ['Thừa', detailItem.surplusCount], ['Thiếu', detailItem.missingCount], ['Hỏng', detailItem.damagedCount], ['Giá trị sổ sách', detailItem.bookValue], ['Giá trị thực tế', detailItem.actualValue], ['Chênh lệch giá trị', detailItem.diffValue], ['Đề xuất xử lý', detailItem.resolutionProposal], ['Trạng thái', detailItem.status], ...detailItem.itemsList.map((line, index): [string, string] => [`Tài sản ${index + 1}`, `${line.code} ${line.name} | ${line.holder} | ${line.location} | ${line.auditStatus}`])])}
+                onClick={() => exportRecordToPdf(`Bien_ban_kiem_ke_${detailItem.auditCode}`, `BIEN BAN KIEM KE ${detailItem.auditCode}`, [['Tên đợt kiểm kê', detailItem.auditName], ['Loại', detailItem.auditType], ['Phạm vi', detailItem.scope], ['Địa điểm', detailItem.location], ['Bộ phận', detailItem.department], ['Thời gian', `${detailItem.startDate} đến ${detailItem.endDate}`], ['Trưởng đoàn', resolveLeaderDisplay(detailItem)], ['Thành viên', resolveMembersDisplay(detailItem)], ['Số liệu sổ sách', detailItem.bookCount], ['Số liệu thực tế', detailItem.actualCount], ['Khớp', detailItem.matchedCount], ['Thừa', detailItem.surplusCount], ['Thiếu', detailItem.missingCount], ['Hỏng', detailItem.damagedCount], ['Giá trị sổ sách', detailItem.bookValue], ['Giá trị thực tế', detailItem.actualValue], ['Chênh lệch giá trị', detailItem.diffValue], ['Đề xuất xử lý', detailItem.resolutionProposal], ['Trạng thái', detailItem.status], ...detailItem.itemsList.map((line, index): [string, string] => [`Tài sản ${index + 1}`, `${line.code} ${line.name} | ${line.holder} | ${line.location} | ${line.auditStatus}`])])}
                 style={{ flex: 1 }}
               >
                 In Mẫu 05-TSCĐ (PDF)
@@ -722,7 +770,7 @@ export const AssetAuditModule: React.FC = () => {
 
       {/* MODAL: Xử lý chênh lệch kiểm kê */}
       <Modal
-        title="Phương Án Xử Lý Chênh Lệch &amp; Giải Trình Kiểm Kê"
+        title="Phương án xử lý chênh lệch và giải trình kiểm kê"
         open={resolveModalOpen}
         onCancel={() => setResolveModalOpen(false)}
         footer={null}
@@ -738,8 +786,8 @@ export const AssetAuditModule: React.FC = () => {
             />
 
             <div>
-              <label style={{ fontSize: 13, fontWeight: 600, color: '#0F172A', display: 'block', marginBottom: 6 }}>
-                Nội dung giải trình &amp; Kiến nghị Ban Giám Đốc:
+              <label style={{ fontSize: 14, color: '#0F172A', display: 'block', marginBottom: 6 }}>
+                Nội dung giải trình và kiến nghị Ban Giám Đốc:
               </label>
               <Input.TextArea
                 rows={4}

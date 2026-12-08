@@ -29,6 +29,7 @@ import { EmployeeSelect } from '../hr/EmployeeSelect';
 export interface EnterpriseTimesheetSummaryItem {
   key: string;
   month?: string;
+  employeeId?: string;
   employeeCode: string;
   employeeName: string;
   position: string;
@@ -55,12 +56,12 @@ const INITIAL_SUMMARY: EnterpriseTimesheetSummaryItem[] = [];
 
 /** Giờ làm thêm ngày lễ và giờ làm đêm theo Điều 98 Bộ luật Lao động 2019 và Nghị định 145/2020/NĐ-CP; máy chủ tính lương từ các trường này. */
 const EXTRA_HOUR_FIELDS = [
-  { name: 'otHoursHoliday', label: 'Giờ OT ngày lễ, tết (300%)' },
-  { name: 'nightHours', label: 'Giờ làm đêm trong giờ chuẩn (cộng 30%)' },
-  { name: 'otNightHoursWeekday', label: 'OT đêm ngày thường (200%)' },
-  { name: 'otNightHoursWeekdayAfterOt', label: 'OT đêm ngày thường, đã OT ban ngày (210%)' },
-  { name: 'otNightHoursWeekend', label: 'OT đêm ngày nghỉ hằng tuần (270%)' },
-  { name: 'otNightHoursHoliday', label: 'OT đêm ngày lễ, tết (390%)' },
+  { name: 'otHoursHoliday', label: 'Giờ OT ngày lễ, tết', placeholder: 'Hệ số 300%' },
+  { name: 'nightHours', label: 'Giờ làm đêm trong giờ chuẩn', placeholder: 'Cộng 30%' },
+  { name: 'otNightHoursWeekday', label: 'OT đêm ngày thường', placeholder: 'Hệ số 200%' },
+  { name: 'otNightHoursWeekdayAfterOt', label: 'OT đêm ngày thường sau OT ngày', placeholder: 'Hệ số 210%' },
+  { name: 'otNightHoursWeekend', label: 'OT đêm ngày nghỉ hằng tuần', placeholder: 'Hệ số 270%' },
+  { name: 'otNightHoursHoliday', label: 'OT đêm ngày lễ, tết', placeholder: 'Hệ số 390%' },
 ] as const;
 const extraHoursOf = (record: EnterpriseTimesheetSummaryItem) => EXTRA_HOUR_FIELDS.reduce((sum, { name }) => sum + (Number(record[name]) || 0), 0);
 
@@ -123,7 +124,11 @@ export const TimesheetSummaryModule: React.FC = () => {
       const unpaidLeaveDays = attendanceNumber(values.unpaidLeaveDays ?? 0, 'Nghỉ không lương', 0, 31);
       if (standardDays > monthDays) throw new Error(`Ngày công chuẩn không được vượt quá ${monthDays} ngày của tháng.`);
       if (actualDays + paidLeaveDays + unpaidLeaveDays > monthDays) throw new Error(`Tổng ngày công và nghỉ không được vượt quá ${monthDays} ngày của tháng.`);
-      const existing = data.find((item) => item.employeeCode === employee.employeeCode && item.month === values.month);
+      const existing = data.find(
+        (item) =>
+          item.month === values.month &&
+          ((item.employeeId && item.employeeId === employee.employeeId) || item.employeeCode === employee.employeeCode),
+      );
       if (existing?.status === 'Đã khóa công') throw new Error('Bảng công đã khóa. Không thể điều chỉnh.');
       const record = { ...values, ...employee, key: existing?.key || crypto.randomUUID(), standardDays, actualDays, paidLeaveDays, unpaidLeaveDays, otHoursWeekday: attendanceNumber(values.otHoursWeekday ?? 0, 'Giờ OT thường', 0, 744), otHoursWeekend: attendanceNumber(values.otHoursWeekend ?? 0, 'Giờ OT cuối tuần', 0, 744), ...Object.fromEntries(EXTRA_HOUR_FIELDS.map(({ name, label }) => [name, attendanceNumber(values[name] ?? 0, label, 0, 744)])), totalPayDays: actualDays + paidLeaveDays, attendanceRate: Math.round((actualDays + paidLeaveDays) / standardDays * 100), status: 'Chờ đối soát' };
       if (existing) await collectionsApi.update('attendance_timesheet_summary', existing.key, record);
@@ -158,12 +163,12 @@ export const TimesheetSummaryModule: React.FC = () => {
 
   const columns = [
     {
-      title: 'Mã & Họ tên nhân viên',
+      title: 'Mã, họ tên nhân viên',
       key: 'employeeName',
       render: (_: any, record: EnterpriseTimesheetSummaryItem) => (
         <div>
-          <div style={{ fontWeight: 700, color: '#0F172A', fontSize: 13.5 }}>{record.employeeName}</div>
-          <div style={{ fontSize: 11.5, color: '#009688', fontWeight: 600, marginTop: 2 }}>
+          <div style={{ color: '#0F172A', fontSize: 14 }}>{record.employeeName}</div>
+          <div style={{ fontSize: 12, color: '#009688', marginTop: 2 }}>
             Mã: <code>{record.employeeCode}</code> · {record.position}
           </div>
         </div>
@@ -174,7 +179,7 @@ export const TimesheetSummaryModule: React.FC = () => {
       dataIndex: 'department',
       key: 'department',
       width: 200,
-      render: (dept: string) => <span style={{ color: '#475569', fontSize: 12.5 }}>{dept}</span>,
+      render: (dept: string) => <span style={{ color: '#475569', fontSize: 13 }}>{dept}</span>,
     },
     {
       title: 'Công chuẩn / Thực tế',
@@ -182,8 +187,8 @@ export const TimesheetSummaryModule: React.FC = () => {
       width: 170,
       render: (_: any, record: EnterpriseTimesheetSummaryItem) => (
         <div>
-          <div>Chuẩn: <strong>{record.standardDays}</strong> ngày</div>
-          <div style={{ color: '#16A34A', fontWeight: 700 }}>Thực tế: {record.actualDays} ngày</div>
+          <div>Chuẩn: <span>{record.standardDays}</span> ngày</div>
+          <div style={{ color: '#16A34A' }}>Thực tế: {record.actualDays} ngày</div>
         </div>
       ),
     },
@@ -193,7 +198,7 @@ export const TimesheetSummaryModule: React.FC = () => {
       width: 170,
       render: (_: any, record: EnterpriseTimesheetSummaryItem) => (
         <div style={{ fontSize: 12 }}>
-          <span style={{ color: '#D97706', fontWeight: 600 }}>{record.paidLeaveDays} Phép năm</span>
+          <span style={{ color: '#D97706' }}>{record.paidLeaveDays} Phép năm</span>
           {Number(record.holidayDays) > 0 && <div style={{ color: '#0F766E' }}>{record.holidayDays} Ngày lễ</div>}
           {record.unpaidLeaveDays > 0 && (
             <div style={{ color: '#DC2626' }}>{record.unpaidLeaveDays} Không lương</div>
@@ -207,9 +212,9 @@ export const TimesheetSummaryModule: React.FC = () => {
       width: 180,
       render: (_: any, record: EnterpriseTimesheetSummaryItem) => (
         <div>
-          <span style={{ color: '#2563EB', fontWeight: 700 }}>{record.otHoursWeekday}h ngày thường</span>
-          <div style={{ color: '#D97706', fontSize: 11.5 }}>{record.otHoursWeekend}h cuối tuần</div>
-          {extraHoursOf(record) > 0 && <div style={{ color: '#7C3AED', fontSize: 11.5 }}>{extraHoursOf(record)}h lễ và đêm</div>}
+          <span style={{ color: '#2563EB' }}>{record.otHoursWeekday}h ngày thường</span>
+          <div style={{ color: '#D97706', fontSize: 12 }}>{record.otHoursWeekend}h cuối tuần</div>
+          {extraHoursOf(record) > 0 && <div style={{ color: '#7C3AED', fontSize: 12 }}>{extraHoursOf(record)}h lễ và đêm</div>}
         </div>
       ),
     },
@@ -220,10 +225,10 @@ export const TimesheetSummaryModule: React.FC = () => {
       width: 160,
       render: (d: number, record: EnterpriseTimesheetSummaryItem) => (
         <div>
-          <div style={{ fontWeight: 800, color: '#009688', fontSize: 14 }}>
+          <div style={{ color: '#009688', fontSize: 14 }}>
             {d} / {record.standardDays} Công
           </div>
-          <div style={{ fontSize: 11, color: '#16A34A', fontWeight: 600 }}>
+          <div style={{ fontSize: 12, color: '#16A34A' }}>
             {record.attendanceRate}% Chuyên cần
           </div>
         </div>
@@ -239,10 +244,9 @@ export const TimesheetSummaryModule: React.FC = () => {
     {
       title: 'Thao tác',
       key: 'actions',
-      width: 110,
+      width: 120,
       render: (_: any, record: EnterpriseTimesheetSummaryItem) => (
         <Button
-          size="small"
           icon={<EyeOutlined />}
           onClick={() => {
             setSelectedSummary(record);
@@ -260,35 +264,35 @@ export const TimesheetSummaryModule: React.FC = () => {
       {/* 4 KPI Metric Cards Top Header */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 14, marginBottom: 16 }}>
         <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Tổng ngày công thực tế toàn công ty</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#009688', marginTop: 4 }}>
+          <div style={{ fontSize: 13, color: '#64748B' }}>Tổng ngày công thực tế toàn công ty</div>
+          <div style={{ fontSize: 22, color: '#009688', marginTop: 4 }}>
             {totalActual} Ngày công
           </div>
-          <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>Tổng hợp từ bảng công từng nhân viên</div>
+          <div style={{ fontSize: 12, color: '#009688', marginTop: 2 }}>Tổng hợp từ bảng công từng nhân viên</div>
         </div>
 
         <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Tổng giờ làm thêm tăng ca (OT)</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#2563EB', marginTop: 4 }}>
+          <div style={{ fontSize: 13, color: '#64748B' }}>Tổng giờ làm thêm tăng ca</div>
+          <div style={{ fontSize: 22, color: '#2563EB', marginTop: 4 }}>
             {totalOT} Giờ OT
           </div>
-          <div style={{ fontSize: 11.5, color: '#2563EB', marginTop: 2 }}>Giờ làm thêm đã ghi nhận trong các bảng công</div>
+          <div style={{ fontSize: 12, color: '#2563EB', marginTop: 2 }}>Giờ làm thêm đã ghi nhận trong các bảng công</div>
         </div>
 
         <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Tỷ lệ chuyên cần bình quân</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#16A34A', marginTop: 4 }}>
+          <div style={{ fontSize: 13, color: '#64748B' }}>Tỷ lệ chuyên cần bình quân</div>
+          <div style={{ fontSize: 22, color: '#16A34A', marginTop: 4 }}>
             {data.length ? Math.round(data.reduce((sum, item) => sum + item.attendanceRate, 0) / data.length) : 0}%
           </div>
-          <div style={{ fontSize: 11.5, color: '#16A34A', marginTop: 2 }}>Tỷ lệ dựa trên ngày công hưởng lương so với ngày công chuẩn</div>
+          <div style={{ fontSize: 12, color: '#16A34A', marginTop: 2 }}>Tỷ lệ dựa trên ngày công hưởng lương so với ngày công chuẩn</div>
         </div>
 
         <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Chuyển tiếp sang Tính Lương</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#7C3AED', marginTop: 4 }}>
+          <div style={{ fontSize: 13, color: '#64748B' }}>Chuyển tiếp sang Tính Lương</div>
+          <div style={{ fontSize: 22, color: '#7C3AED', marginTop: 4 }}>
             {data.filter((item) => item.status === 'Đã khóa công').length} / {data.length} Đã khóa
           </div>
-          <div style={{ fontSize: 11.5, color: '#7C3AED', marginTop: 2 }}>Các bảng công đã khóa để đối chiếu khi tính lương</div>
+          <div style={{ fontSize: 12, color: '#7C3AED', marginTop: 2 }}>Các bảng công đã khóa để đối chiếu khi tính lương</div>
         </div>
       </div>
 
@@ -301,13 +305,11 @@ export const TimesheetSummaryModule: React.FC = () => {
           ].map((tab) => (
             <Button
               key={tab.key}
-              size="small"
               onClick={() => setDeptFilter(tab.key)}
               style={{
                 backgroundColor: deptFilter === tab.key ? '#E0F2F1' : '#FFFFFF',
                 borderColor: deptFilter === tab.key ? '#009688' : '#CBD5E1',
                 color: deptFilter === tab.key ? '#00796B' : '#475569',
-                fontWeight: deptFilter === tab.key ? 700 : 500,
               }}
             >
               {tab.label}
@@ -418,9 +420,9 @@ export const TimesheetSummaryModule: React.FC = () => {
           </div>
 
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-            {EXTRA_HOUR_FIELDS.map(({ name, label }) => (
+            {EXTRA_HOUR_FIELDS.map(({ name, label, placeholder }) => (
               <Form.Item key={name} name={name} label={label}>
-                <Input type="number" min={0} step={0.5} />
+                <Input type="number" min={0} step={0.5} placeholder={placeholder} />
               </Form.Item>
             ))}
           </div>
@@ -428,78 +430,78 @@ export const TimesheetSummaryModule: React.FC = () => {
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 18 }}>
             <Button onClick={() => setModalOpen(false)}>Hủy</Button>
             <Button type="primary" htmlType="submit" loading={saving} style={{ backgroundColor: '#009688', borderColor: '#009688' }}>
-              Lưu &amp; Cập nhật ngày công
+              Lưu và cập nhật ngày công
             </Button>
           </div>
         </Form>
       </Modal>
 
-      {/* DRAWER: Chi Tiết Cấu Thành Công & Chuyển Tính Lương */}
+      {/* DRAWER: Chi Tiết Cấu Thành Công và Chuyển Tính Lương */}
       <Drawer
-        title="Chi Tiết Bảng Công Tổng Hợp Và Cấu Thành Lương"
+        title="Chi tiết bảng công tổng hợp và cấu thành lương"
         open={drawerOpen}
         onClose={() => setDrawerOpen(false)}
         width={580}
       >
         {selectedSummary && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-            <div style={{ background: '#F8FAFC', padding: 16, borderRadius: 8, border: '1px solid #E2E8F0' }}>
+            <div style={{ background: '#FFFFFF', padding: 16, borderRadius: 8, border: '1px solid #E2E8F0' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <div>
-                  <div style={{ fontSize: 13, color: '#009688', fontWeight: 800 }}>{selectedSummary.employeeCode}</div>
-                  <div style={{ fontSize: 17, fontWeight: 800, color: '#0F172A', marginTop: 4 }}>
+                  <div style={{ fontSize: 13, color: '#009688' }}>{selectedSummary.employeeCode}</div>
+                  <div style={{ fontSize: 16, color: '#0F172A', marginTop: 4 }}>
                     {selectedSummary.employeeName}
                   </div>
                 </div>
                 <Tag color={selectedSummary.status === 'Đã khóa công' ? 'success' : 'warning'}>{selectedSummary.status}</Tag>
               </div>
-              <div style={{ fontSize: 12, color: '#64748B', marginTop: 4 }}>
+              <div style={{ fontSize: 13, color: '#64748B', marginTop: 4 }}>
                 {selectedSummary.position} · {selectedSummary.department}
               </div>
             </div>
 
             {/* Workday Breakdown */}
             <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 14 }}>
-              <div style={{ fontSize: 13, fontWeight: 700, color: '#0F172A', marginBottom: 10 }}>
-                Cấu Thành Ngày Công Tính Lương:
+              <div style={{ fontSize: 14, color: '#0F172A', marginBottom: 10 }}>
+                Cấu thành ngày công tính lương:
               </div>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 8, fontSize: 12.5 }}>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8, fontSize: 13 }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                   <span style={{ color: '#64748B' }}>Số ngày công chuẩn của tháng:</span>
-                  <strong>{selectedSummary.standardDays} Ngày</strong>
+                  <span>{selectedSummary.standardDays} Ngày</span>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                   <span style={{ color: '#64748B' }}>Số ngày công đi làm thực tế:</span>
-                  <strong style={{ color: '#16A34A' }}>{selectedSummary.actualDays} Ngày</strong>
+                  <span style={{ color: '#16A34A' }}>{selectedSummary.actualDays} Ngày</span>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                   <span style={{ color: '#64748B' }}>Nghỉ phép hưởng 100% lương:</span>
-                  <strong style={{ color: '#D97706' }}>{selectedSummary.paidLeaveDays} Ngày</strong>
+                  <span style={{ color: '#D97706' }}>{selectedSummary.paidLeaveDays} Ngày</span>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                   <span style={{ color: '#64748B' }}>Nghỉ không lương:</span>
                   <span style={{ color: '#DC2626' }}>{selectedSummary.unpaidLeaveDays} Ngày</span>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between', borderTop: '1px solid #E2E8F0', paddingTop: 8 }}>
-                  <span style={{ color: '#0F172A', fontWeight: 700 }}>Tổng công thanh toán lương:</span>
-                  <strong style={{ color: '#009688', fontSize: 14 }}>{selectedSummary.totalPayDays} / {selectedSummary.standardDays} Công</strong>
+                  <span style={{ color: '#0F172A' }}>Tổng công thanh toán lương:</span>
+                  <span style={{ color: '#009688', fontSize: 14 }}>{selectedSummary.totalPayDays} / {selectedSummary.standardDays} Công</span>
                 </div>
               </div>
             </div>
 
             {/* OT Breakdown */}
             <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 14, background: '#EFF6FF' }}>
-              <div style={{ fontSize: 13, fontWeight: 700, color: '#1D4ED8', marginBottom: 8 }}>
-                Tổng Hợp Giờ Làm Thêm Ngoài Giờ (OT):
+              <div style={{ fontSize: 14, color: '#1D4ED8', marginBottom: 8 }}>
+                Tổng hợp giờ làm thêm ngoài giờ:
               </div>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 12.5 }}>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 13 }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                   <span>OT Ngày thường:</span>
-                  <strong>{selectedSummary.otHoursWeekday} Giờ</strong>
+                  <span>{selectedSummary.otHoursWeekday} Giờ</span>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                   <span>OT Cuối tuần:</span>
-                  <strong>{selectedSummary.otHoursWeekend} Giờ</strong>
+                  <span>{selectedSummary.otHoursWeekend} Giờ</span>
                 </div>
                 {EXTRA_HOUR_FIELDS.filter(({ name }) => Number(selectedSummary[name]) > 0).map(({ name, label }) => (
                   <div key={name} style={{ display: 'flex', justifyContent: 'space-between' }}>
@@ -517,7 +519,7 @@ export const TimesheetSummaryModule: React.FC = () => {
               disabled={selectedSummary.status === 'Đã khóa công'}
               loading={saving}
             >
-              Khóa Số Liệu &amp; Chuẩn Bị Bảng Lương
+              Khóa số liệu và chuẩn bị bảng lương
             </Button>
           </div>
         )}

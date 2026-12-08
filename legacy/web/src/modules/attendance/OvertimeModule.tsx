@@ -351,7 +351,7 @@ export const OvertimeModule: React.FC = () => {
             onClick={() => {
               form.resetFields();
               form.setFieldsValue({
-                code: `OT-${new Date().getFullYear()}-${Date.now()}`,
+                code: `OT-${new Date().getFullYear()}-${crypto.randomUUID().slice(0, 6).toUpperCase()}`,
                 otDate: attendanceDate(),
                 multiplier: 1.5,
                 timeRange: '18:00 - 21:00',

@@ -54,6 +54,7 @@ import { EmployeeProfileWizard } from '../employee/EmployeeProfileWizard';
 import { getEmployeeOnboardingStorage, isEmployeeOnboardingComplete } from '../employee/onboardingStorage';
 import { FileUploadDialog } from '../../components/FileUploadDialog';
 import { addressService } from '../../services/addressService';
+import { clearScopedEkycVerified } from '../ekyc/services/ekycService';
 
 // Options Constants for Dropdown Menus
 const GENDER_OPTIONS = [
@@ -408,6 +409,7 @@ const DEPENDENT_BASIS_OPTIONS = [
 ];
 
 interface BankAccount {
+  employeeId?: string;
   employeeName?: string;
   id: string;
   employeeCode: string;
@@ -1060,6 +1062,11 @@ export const EmployeeFullEditModule: React.FC = () => {
   const { id: paramId } = useParams<{ id?: string }>();
   const match = /\/(?:edit|employees\/edit|employee\/edit)\/([^/?#]+)/.exec(location.pathname);
   const id = paramId || (match ? match[1] : undefined);
+  const [loadedEmployeeId, setLoadedEmployeeId] = useState<string>('');
+  // Mã định danh nhân sự chuẩn (canonical employeeId): tách biệt hoàn toàn vai trò quản trị và nhân viên, không bao giờ rơi về mã nhân viên (code) hoặc user.id của quản trị viên.
+  const canonicalEmployeeId = isEmployeePortal
+    ? String(loadedEmployeeId || user?.id || '').trim()
+    : String(loadedEmployeeId || id || '').trim();
   const [activeTab, setActiveTab] = useState('basic');
   const isClickingTabRef = useRef(false);
   const [avatarPickerOpen, setAvatarPickerOpen] = useState(false);
@@ -1170,14 +1177,17 @@ export const EmployeeFullEditModule: React.FC = () => {
   // Hạn mức kho tệp lưu ở máy chủ (mặc định 2 GB, máy chủ chặn tải lên khi vượt); trước đây chỉ lưu trong trình duyệt.
   const [storageQuotaGB, setStorageQuotaGB] = useState<number>(2);
   useEffect(() => {
-    const targetId = id || user?.id || '';
+    const targetId = canonicalEmployeeId;
     if (!targetId) return;
-    filesApi.getStorageQuota(id ? targetId : 'me').then((response) => setStorageQuotaGB(response.data.quotaGB ?? 2)).catch(() => undefined);
-  }, [id, user?.id]);
+    filesApi.getStorageQuota(isEmployeePortal ? 'me' : targetId).then((response) => setStorageQuotaGB(response.data.quotaGB ?? 2)).catch(() => undefined);
+  }, [canonicalEmployeeId, isEmployeePortal]);
 
   const handleSaveStorageQuota = async () => {
-    const targetId = id || user?.id || '';
-    if (!targetId) return;
+    const targetId = canonicalEmployeeId;
+    if (!targetId) {
+      message.error('Không xác định được mã định danh nhân sự hợp lệ.');
+      return;
+    }
     try {
       const response = await filesApi.setStorageQuota(targetId, storageQuotaGB);
       setStorageQuotaGB(response.data.quotaGB ?? storageQuotaGB);
@@ -1202,9 +1212,9 @@ export const EmployeeFullEditModule: React.FC = () => {
       return;
     }
 
-    const empId = id || formData.code || user?.id || '';
+    const empId = canonicalEmployeeId;
     if (!empId) {
-      message.error('Không xác định được nhân sự cần đặt lại hồ sơ.');
+      message.error('Không xác định được mã định danh nhân sự cần đặt lại hồ sơ.');
       return;
     }
     // 1. Reset data in dataService, localStorage & persist reset flags to backend DB so employee sees setup wizard on any device
@@ -1328,9 +1338,9 @@ export const EmployeeFullEditModule: React.FC = () => {
       return;
     }
 
-    const empId = id || formData.code || user?.id || '';
+    const empId = canonicalEmployeeId;
     if (!empId) {
-      message.error('Không xác định được nhân sự cần yêu cầu cập nhật.');
+      message.error('Không xác định được mã định danh nhân sự cần yêu cầu cập nhật.');
       return;
     }
     dataService.createEmployeeProfileUpdateRequest({
@@ -1643,6 +1653,9 @@ export const EmployeeFullEditModule: React.FC = () => {
           : id ? await employeesApi.getOne(id) : null;
         const employee: any = response?.data?.employee;
         if (!employee) return;
+        if (employee.id) {
+          setLoadedEmployeeId(String(employee.id).trim());
+        }
 
         if (isEmployeePortal && isEmployeeOnboardingComplete(onboardingStorage, user, employee)) {
           setWizardDone(true);
@@ -1698,7 +1711,8 @@ export const EmployeeFullEditModule: React.FC = () => {
           if (bAcc || bName) {
             loadedBanks = [
               {
-                id: `ba-${employee.id || employee.code || '1'}`,
+                id: employee.id ? `ba-${employee.id}-primary` : `ba-${crypto.randomUUID()}`,
+                employeeId: String(employee.id || '').trim() || undefined,
                 bankName: bName,
                 accountNumber: bAcc,
                 accountHolder: employee.accountHolder || details.accountHolder || empName.toUpperCase(),
@@ -1715,6 +1729,8 @@ export const EmployeeFullEditModule: React.FC = () => {
         // Normalize bank account status in case of English strings
         loadedBanks = loadedBanks.filter(Boolean).map((b) => ({
           ...b,
+          id: b.id || `ba-${crypto.randomUUID()}`,
+          employeeId: b.employeeId || String(employee.id || '').trim() || undefined,
           employeeCode: b.employeeCode || employee.code || employee.employeeCode || '',
           employeeName: b.employeeName || empName,
           status: b.status === 'verified' ? 'Đã duyệt' : b.status === 'rejected' ? 'Từ chối' : (b.status || 'Chờ duyệt'),
@@ -1864,7 +1880,11 @@ export const EmployeeFullEditModule: React.FC = () => {
     try {
       const response = isEmployeePortal
         ? await employeesApi.updateMyProfile(payload)
-        : id ? await employeesApi.update(id, payload) : null;
+        : canonicalEmployeeId ? await employeesApi.update(canonicalEmployeeId, payload) : null;
+      if (!response) {
+        message.error('Không xác định được mã định danh nhân sự để lưu danh sách thân nhân.');
+        return null;
+      }
       const saved = (response?.data as any)?.employee?.details?.familyMembers;
       return Array.isArray(saved) ? saved as FamilyMember[] : updated;
     } catch (error: any) {
@@ -1898,7 +1918,7 @@ export const EmployeeFullEditModule: React.FC = () => {
       // Add
       const newMember: FamilyMember = {
         ...(familyMemberForm as FamilyMember),
-        id: `fm-${Date.now()}`,
+        id: `fm-${crypto.randomUUID()}`,
       };
       updatedList = [...familyList, newMember];
       const saved = await syncFamilyList(updatedList);
@@ -1912,7 +1932,7 @@ export const EmployeeFullEditModule: React.FC = () => {
   // Bank Accounts State (Thông tin tài chính)
   const [bankAccountList, setBankAccountList] = useState<BankAccount[]>([]);
 
-  const syncBankAccounts = async (updated: BankAccount[]) => {
+  const syncBankAccounts = async (updated: BankAccount[]): Promise<boolean> => {
     const primaryBank = updated.find((b) => b.isPrimary) || updated[0];
     const payload = {
       bankAccount: primaryBank?.accountNumber || '',
@@ -1930,12 +1950,18 @@ export const EmployeeFullEditModule: React.FC = () => {
     try {
       if (isEmployeePortal) {
         await employeesApi.updateMyProfile(payload);
-      } else if (id) {
-        await employeesApi.update(id, payload);
+        return true;
       }
+      if (!canonicalEmployeeId) {
+        message.error('Không xác định được mã định danh nhân sự để đồng bộ tài khoản ngân hàng.');
+        return false;
+      }
+      await employeesApi.update(canonicalEmployeeId, payload);
+      return true;
     } catch (error: any) {
       console.error('syncBankAccounts error:', error);
       message.error(error?.response?.data?.message || 'Không thể đồng bộ tài khoản ngân hàng.');
+      return false;
     }
   };
 
@@ -1992,7 +2018,7 @@ export const EmployeeFullEditModule: React.FC = () => {
         try {
           const { data } = await ekycApi.withdrawConsent(isEmployeePortal ? undefined : biometricState.userId);
           setBiometricState((current) => ({ ...current, stored: false, withdrawnAt: new Date().toISOString() }));
-          try { localStorage.removeItem('employee_ekyc_verified'); } catch {}
+          clearScopedEkycVerified(isEmployeePortal ? canonicalEmployeeId : biometricState.userId);
           message.success(`Đã rút đồng ý và xóa ${data.removedItems} mục dữ liệu sinh trắc học.`);
         } catch (error: any) {
           message.error(error?.response?.data?.message || 'Không rút được đồng ý.');
@@ -2010,11 +2036,14 @@ export const EmployeeFullEditModule: React.FC = () => {
       okButtonProps: { danger: true },
       onOk: async () => {
         const updated = bankAccountList.filter((b) => b.id !== bankId);
+        const ok = await syncBankAccounts(updated);
+        if (!ok) return;
+        if (!isEmployeePortal) {
+          try {
+            await collectionsApi.remove('employee_bank_accounts', bankId);
+          } catch {}
+        }
         setBankAccountList(updated);
-        await syncBankAccounts(updated);
-        try {
-          dataService.deleteEmployeeBankAccount(bankId);
-        } catch {}
         message.success(`Đã xóa ngân hàng "${bankName}" thành công!`);
         if (isBankViewModalOpen) setIsBankViewModalOpen(false);
       },
@@ -2023,14 +2052,19 @@ export const EmployeeFullEditModule: React.FC = () => {
 
   const handleApproveBank = async (bankId: string, bankName: string) => {
     const updated = bankAccountList.map((b) => (b.id === bankId ? { ...b, status: 'Đã duyệt' } : b));
+    const ok = await syncBankAccounts(updated);
+    if (!ok) return;
+    if (!isEmployeePortal) {
+      try {
+        await collectionsApi.update('employee_bank_accounts', bankId, { status: 'Đã duyệt' });
+      } catch (err) {
+        console.warn('Không đồng bộ được bản ghi employee_bank_accounts khi duyệt:', err);
+      }
+    }
     setBankAccountList(updated);
     if (viewingBankAccount && viewingBankAccount.id === bankId) {
       setViewingBankAccount({ ...viewingBankAccount, status: 'Đã duyệt' });
     }
-    await syncBankAccounts(updated);
-    try {
-      dataService.approveEmployeeBankAccount(bankId);
-    } catch {}
     message.success(`Đã phê duyệt tài khoản ngân hàng "${bankName}" thành công!`);
   };
 
@@ -2043,14 +2077,19 @@ export const EmployeeFullEditModule: React.FC = () => {
       okButtonProps: { danger: true },
       onOk: async () => {
         const updated = bankAccountList.map((b) => (b.id === bankId ? { ...b, status: 'Từ chối' } : b));
+        const ok = await syncBankAccounts(updated);
+        if (!ok) return;
+        if (!isEmployeePortal) {
+          try {
+            await collectionsApi.update('employee_bank_accounts', bankId, { status: 'Từ chối', note: 'Thông tin chưa trùng khớp với hồ sơ nhân sự' });
+          } catch (err) {
+            console.warn('Không đồng bộ được bản ghi employee_bank_accounts khi từ chối:', err);
+          }
+        }
         setBankAccountList(updated);
         if (viewingBankAccount && viewingBankAccount.id === bankId) {
           setViewingBankAccount({ ...viewingBankAccount, status: 'Từ chối' });
         }
-        await syncBankAccounts(updated);
-        try {
-          dataService.rejectEmployeeBankAccount(bankId, 'Thông tin chưa trùng khớp với hồ sơ nhân sự');
-        } catch {}
         message.warning(`Đã từ chối tài khoản ngân hàng "${bankName}".`);
       },
     });
@@ -2069,6 +2108,10 @@ export const EmployeeFullEditModule: React.FC = () => {
       message.error('Vui lòng nhập tên chủ tài khoản!');
       return;
     }
+    if (!canonicalEmployeeId) {
+      message.error('Không xác định được mã định danh nhân sự hợp lệ.');
+      return;
+    }
 
     const currentEmpCode = formData?.code || '';
     const currentEmpName = formData?.name || '';
@@ -2078,9 +2121,11 @@ export const EmployeeFullEditModule: React.FC = () => {
       ? 'Chờ duyệt'
       : (bankAccountForm.status || 'Đã duyệt');
 
+    const accountId = editingBankAccount?.id || `ba-${crypto.randomUUID()}`;
     const newAccount: BankAccount = {
       ...(editingBankAccount ? { ...editingBankAccount, ...bankAccountForm } : bankAccountForm),
-      id: editingBankAccount ? editingBankAccount.id : `ba-${Date.now()}`,
+      id: accountId,
+      employeeId: canonicalEmployeeId,
       employeeCode: currentEmpCode,
       employeeName: currentEmpName,
       bankName: bankAccountForm.bankName.trim(),
@@ -2101,18 +2146,29 @@ export const EmployeeFullEditModule: React.FC = () => {
         : [...bankAccountList, newAccount];
     }
 
-    setBankAccountList(nextList);
-    await syncBankAccounts(nextList);
+    const ok = await syncBankAccounts(nextList);
+    if (!ok) return;
 
-    try {
-      dataService.saveEmployeeBankAccount(newAccount, isEmployeePortal);
-    } catch {}
+    if (!isEmployeePortal) {
+      try {
+        const { id: _bankId, ...bankFields } = newAccount as any;
+        if (editingBankAccount) {
+          await collectionsApi.update('employee_bank_accounts', accountId, bankFields);
+        } else {
+          await collectionsApi.create('employee_bank_accounts', { ...bankFields, key: accountId }, accountId);
+        }
+      } catch (err) {
+        console.warn('Không đồng bộ được bản ghi employee_bank_accounts:', err);
+      }
+    }
+
+    setBankAccountList(nextList);
 
     if (isEmployeePortal) {
       if (isRejected) {
-        message.success(`Đã cập nhật lại thông tin và gửi duyệt thành công! Vui lòng chờ Quản trị viên phê duyệt.`);
+        message.success('Đã cập nhật lại thông tin và gửi duyệt thành công! Vui lòng chờ Quản trị viên phê duyệt.');
       } else if (editingBankAccount) {
-        message.success(`Đã lưu thay đổi thông tin tài khoản ngân hàng thành công!`);
+        message.success('Đã lưu thay đổi thông tin tài khoản ngân hàng thành công!');
       } else {
         message.success(`Đã gửi yêu cầu thêm ngân hàng "${bankAccountForm.bankName}" thành công! Vui lòng chờ Quản trị viên duyệt.`);
       }
@@ -2123,66 +2179,155 @@ export const EmployeeFullEditModule: React.FC = () => {
   };
 
   // =========================================================================
-  // CHỮ KÝ SỐ & PASSKEY STATE & HANDLERS
+  // HỒ SƠ ĐĂNG KÝ CHỨNG THƯ NỘI BỘ VÀ MẪU CHỮ KÝ HIỂN THỊ
   // =========================================================================
   const targetEmpCode = formData?.code || '';
   const targetEmpName = formData?.name || '';
 
-  const [digisigData, setDigisigData] = useState<any>(() => dataService.getEmployeeDigisig(targetEmpCode));
+  const findEmployeeDigisigRecord = (records: any[], empId: string, empCode: string) => {
+    if (!Array.isArray(records)) return null;
+    if (empId) {
+      const byId = records.find((d) => d && String(d.employeeId || '') === empId);
+      if (byId) return byId;
+    }
+    if (empCode) {
+      return records.find((d) => d && !d.employeeId && String(d.employeeCode || '') === empCode) || null;
+    }
+    return null;
+  };
+
+  const [digisigData, setDigisigData] = useState<any>(() =>
+    findEmployeeDigisigRecord(dataService.getAllEmployeeDigisigs(), canonicalEmployeeId, targetEmpCode)
+  );
+  const [savingDigisig, setSavingDigisig] = useState(false);
+
+  const loadEmployeeDigisig = async (empId: string, empCode: string) => {
+    if (!empId && !empCode) {
+      setDigisigData(null);
+      return;
+    }
+    try {
+      const res = await collectionsApi.get<any>('employee_digisigs', { limit: 500 });
+      const rows = Array.isArray(res.data?.data) ? res.data.data : [];
+      setDigisigData(findEmployeeDigisigRecord(rows, empId, empCode));
+    } catch {
+      setDigisigData(findEmployeeDigisigRecord(dataService.getAllEmployeeDigisigs(), empId, empCode));
+    }
+  };
 
   useEffect(() => {
-    setDigisigData(dataService.getEmployeeDigisig(targetEmpCode));
-  }, [targetEmpCode]);
+    void loadEmployeeDigisig(canonicalEmployeeId, targetEmpCode);
+  }, [canonicalEmployeeId, targetEmpCode]);
 
-  // Admin Modal: Cấp / Chỉnh sửa chứng thư số
+  const DEFAULT_INTERNAL_CERT_PROVIDER = 'Hồ sơ đăng ký nội bộ (chưa xác thực CA)';
+  const DEFAULT_INTERNAL_CERT_STATUS = 'Đã đăng ký thông tin (chưa xác thực CA)';
+
+  const formatDigisigStatusLabel = (record: any): string => {
+    if (!record) return 'Chưa đăng ký';
+    if (record.status === 'Thu hồi' || record.status === 'revoked') return 'Thu hồi';
+    if (record.status === 'Tạm khóa') return 'Tạm khóa';
+    if (record.caVerified === true) return 'Đã xác thực CA';
+    return DEFAULT_INTERNAL_CERT_STATUS;
+  };
+
+  // Admin Modal: Ghi nhận / cập nhật hồ sơ đăng ký thông tin chứng thư nội bộ (không tự phát hành chứng thư CA)
   const [isIssueModalOpen, setIsIssueModalOpen] = useState(false);
   const [issueForm, setIssueForm] = useState<any>({
     certNumber: '',
-    provider: 'KIYO Internal PKI CA',
-    certType: 'Chữ ký số nội bộ',
-    status: 'Đang hoạt động',
+    provider: DEFAULT_INTERNAL_CERT_PROVIDER,
+    certType: 'Hồ sơ đăng ký chứng thư nội bộ',
+    status: DEFAULT_INTERNAL_CERT_STATUS,
     issueDate: new Date().toISOString().split('T')[0],
     expiryDate: new Date(Date.now() + 3 * 365 * 24 * 3600 * 1000).toISOString().split('T')[0],
-    issuedBy: 'Ban Giám Đốc',
+    issuedBy: 'Phòng Quản trị nội bộ',
     note: '',
   });
 
   const handleOpenIssueModal = () => {
-    const current = dataService.getEmployeeDigisig(targetEmpCode);
-    if (current) {
-      setIssueForm({ ...current });
-    } else {
+    if (digisigData) {
       setIssueForm({
-        certNumber: `CERT-${targetEmpCode.replace(/[^A-Za-z0-9]/g, '')}-${new Date().getFullYear()}-${Date.now().toString().slice(-4)}`,
-        provider: 'KIYO Internal PKI CA',
-        certType: 'Chữ ký số nội bộ',
-        status: 'Đang hoạt động',
+        ...digisigData,
+        provider: digisigData.provider || DEFAULT_INTERNAL_CERT_PROVIDER,
+        certType: digisigData.certType || 'Hồ sơ đăng ký chứng thư nội bộ',
+        status: digisigData.status === 'Đang hoạt động' && !digisigData.caVerified
+          ? DEFAULT_INTERNAL_CERT_STATUS
+          : (digisigData.status || DEFAULT_INTERNAL_CERT_STATUS),
+      });
+    } else {
+      const codePrefix = (targetEmpCode || 'EMP').replace(/[^A-Za-z0-9]/g, '');
+      setIssueForm({
+        certNumber: `REG-${codePrefix}-${new Date().getFullYear()}-${crypto.randomUUID().slice(0, 8).toUpperCase()}`,
+        provider: DEFAULT_INTERNAL_CERT_PROVIDER,
+        certType: 'Hồ sơ đăng ký chứng thư nội bộ',
+        status: DEFAULT_INTERNAL_CERT_STATUS,
         issueDate: new Date().toISOString().split('T')[0],
         expiryDate: new Date(Date.now() + 3 * 365 * 24 * 3600 * 1000).toISOString().split('T')[0],
-        issuedBy: 'Ban Giám Đốc',
-        note: 'Cấp chứng thư chữ ký số chính thức',
+        issuedBy: 'Phòng Quản trị nội bộ',
+        note: 'Bản ghi thông tin đăng ký chứng thư nội bộ (chưa phải chứng thư CA công cộng)',
       });
     }
     setIsIssueModalOpen(true);
   };
 
-  const handleSaveIssueCert = () => {
+  const handleSaveIssueCert = async () => {
+    if (savingDigisig) return;
+    if (!canonicalEmployeeId) {
+      message.error('Không xác định được mã định danh nhân sự (employeeId) để liên kết hồ sơ chứng thư.');
+      return;
+    }
+    if (!String(issueForm.certNumber || '').trim()) {
+      message.error('Vui lòng nhập mã hồ sơ chứng thư.');
+      return;
+    }
+    const recordKey = String(digisigData?.key || `digisig-${canonicalEmployeeId}`);
     const payload = {
+      ...digisigData,
       ...issueForm,
+      key: recordKey,
+      employeeId: canonicalEmployeeId,
       employeeCode: targetEmpCode,
       employeeName: targetEmpName,
-      status: issueForm.status || 'Đang hoạt động',
+      certNumber: String(issueForm.certNumber).trim(),
+      recordKind: 'internal_metadata',
+      caVerified: false,
+      status: issueForm.status || DEFAULT_INTERNAL_CERT_STATUS,
+      updatedAt: new Date().toISOString(),
     };
-    const saved = dataService.saveEmployeeDigisig(payload);
-    setDigisigData(saved);
-    setIsIssueModalOpen(false);
-    message.success(`Đã cấp chứng thư số ${saved.certNumber} cho nhân sự ${targetEmpName} thành công!`);
+    setSavingDigisig(true);
+    try {
+      const { id: _existingId, key: _existingKey, ...updatePatch } = payload as any;
+      const response = digisigData?.key
+        ? await collectionsApi.update('employee_digisigs', recordKey, updatePatch)
+        : await collectionsApi.create('employee_digisigs', { ...updatePatch, key: recordKey }, recordKey);
+      const saved = response.data?.record || payload;
+      setDigisigData(saved);
+      setIsIssueModalOpen(false);
+      message.success(`Đã lưu hồ sơ đăng ký thông tin chứng thư nội bộ ${saved.certNumber} cho ${targetEmpName} (chưa xác thực CA công cộng).`);
+    } catch (error: any) {
+      message.error(error?.response?.data?.message || 'Không thể lưu hồ sơ đăng ký chứng thư.');
+    } finally {
+      setSavingDigisig(false);
+    }
   };
 
-  const handleRevokeCert = () => {
-    dataService.revokeEmployeeDigisig(targetEmpCode, 'Thu hồi bởi Quản trị viên');
-    setDigisigData(dataService.getEmployeeDigisig(targetEmpCode));
-    message.warning(`Đã thu hồi / tạm khóa chứng thư số của ${targetEmpName}`);
+  const handleRevokeCert = async () => {
+    if (!digisigData?.key || savingDigisig) return;
+    setSavingDigisig(true);
+    try {
+      const patch = {
+        status: 'Thu hồi',
+        revokeReason: 'Đánh dấu thu hồi hồ sơ bởi Quản trị viên',
+        revokedAt: new Date().toISOString(),
+        employeeId: canonicalEmployeeId || digisigData.employeeId,
+      };
+      const response = await collectionsApi.update('employee_digisigs', digisigData.key, patch);
+      setDigisigData(response.data?.record || { ...digisigData, ...patch });
+      message.warning(`Đã đánh dấu thu hồi hồ sơ chứng thư nội bộ của ${targetEmpName}.`);
+    } catch (error: any) {
+      message.error(error?.response?.data?.message || 'Không thể cập nhật trạng thái thu hồi hồ sơ chứng thư.');
+    } finally {
+      setSavingDigisig(false);
+    }
   };
 
   // Employee Modal: Thiết lập mẫu chữ ký cá nhân
@@ -2291,33 +2436,66 @@ export const EmployeeFullEditModule: React.FC = () => {
   };
 
   const handleSaveSignature = () => {
-    requirePasskey('Xác thực Passkey', () => {
+    requirePasskey('Xác thực Passkey', async () => {
+      if (!canonicalEmployeeId) {
+        message.error('Không xác định được mã định danh nhân sự.');
+        return;
+      }
       let finalImg = '';
       if (signTab === 'draw' && canvasRef.current) {
         finalImg = canvasRef.current.toDataURL('image/png');
       } else if (signTab === 'upload' && uploadedSignImage) {
         finalImg = uploadedSignImage;
       }
-      const updated = dataService.updateEmployeeSignatureVisual(
-        targetEmpCode,
-        finalImg,
-        signTab,
-        signText
-      );
-      setDigisigData({ ...digisigData, ...updated, signatureType: signTab, signatureText: signText, signatureImage: finalImg });
+      const recordKey = String(digisigData?.key || `digisig-${canonicalEmployeeId}`);
+      const payload = {
+        ...digisigData,
+        key: recordKey,
+        employeeId: canonicalEmployeeId,
+        employeeCode: targetEmpCode,
+        employeeName: targetEmpName,
+        signatureImage: finalImg,
+        signatureType: signTab,
+        signatureText: signText,
+        updatedAt: new Date().toISOString(),
+      };
       try {
-        localStorage.setItem('kiyovn_signature_position', signaturePosition);
-        localStorage.setItem('kiyovn_signature_page', signaturePage);
-      } catch (e) {}
-      setIsSignModalOpen(false);
-      message.success('Đã lưu mẫu chữ ký số cá nhân thành công!');
+        const { id: _existingId, key: _existingKey, ...updatePatch } = payload as any;
+        const res = digisigData?.key
+          ? await collectionsApi.update('employee_digisigs', recordKey, updatePatch)
+          : await collectionsApi.create('employee_digisigs', { ...updatePatch, key: recordKey }, recordKey);
+        setDigisigData(res.data?.record || payload);
+        try {
+          localStorage.setItem('kiyovn_signature_position', signaturePosition);
+          localStorage.setItem('kiyovn_signature_page', signaturePage);
+        } catch {}
+        setIsSignModalOpen(false);
+        message.success('Đã lưu mẫu chữ ký hiển thị cá nhân thành công.');
+      } catch (error: any) {
+        message.error(error?.response?.data?.message || 'Không thể lưu mẫu chữ ký hiển thị.');
+      }
     });
   };
 
   const handleTestSignDoc = (docName: string) => {
-    requirePasskey(`Xác thực Passkey để ký số "${docName}"`, () => {
-      dataService.logDigitalSigning(targetEmpCode, docName, 'Tài liệu thử nghiệm');
-      message.success(`Ký số thành công tài liệu "${docName}"!`);
+    requirePasskey(`Xác thực Passkey để ghi nhận ký thử nghiệm nội bộ "${docName}"`, async () => {
+      try {
+        const logKey = `siglog-${crypto.randomUUID()}`;
+        await collectionsApi.create('employee_signing_logs', {
+          key: logKey,
+          employeeId: canonicalEmployeeId,
+          employeeCode: targetEmpCode,
+          docName,
+          docType: 'Thử nghiệm nội bộ (không phải chữ ký CA)',
+          passkeyVerified: true,
+          caVerified: false,
+          timestamp: new Date().toISOString(),
+          status: 'Đã ghi nhận nội bộ',
+        }, logKey);
+        message.success(`Đã ghi nhận nhật ký ký thử nghiệm nội bộ cho "${docName}" (không phát sinh chữ ký số CA pháp lý).`);
+      } catch (error: any) {
+        message.error(error?.response?.data?.message || 'Không thể ghi nhận nhật ký ký thử nghiệm.');
+      }
     });
   };
 
@@ -2348,9 +2526,9 @@ export const EmployeeFullEditModule: React.FC = () => {
       return;
     }
 
-    const targetId = id || formData.userId || formData.id || formData.code;
+    const targetId = canonicalEmployeeId;
     if (!targetId) {
-      message.error('Không tìm thấy thông tin tài khoản nhân sự.');
+      message.error('Không tìm thấy mã định danh tài khoản nhân sự hợp lệ.');
       return;
     }
 
@@ -2395,15 +2573,17 @@ export const EmployeeFullEditModule: React.FC = () => {
 
       const empName = (formData.name || '').toLowerCase().trim();
       const empCode = (formData.code || '').toLowerCase().trim();
-      const empId = String(id || '').trim();
+      const empId = canonicalEmployeeId;
 
       const managedUnits = orgUnits.filter((unit: any) => {
+        if (empId && Array.isArray(unit.managerIds) && unit.managerIds.includes(empId)) return true;
+        if (empId && unit.managerId && String(unit.managerId) === empId) return true;
         const mgr = String(unit.manager || '').toLowerCase().trim();
         if (!mgr || mgr === 'chưa phân công') return false;
         return (
-          (empName && (mgr === empName || mgr.includes(empName) || empName.includes(mgr))) ||
-          (empCode && (mgr === empCode || mgr.includes(empCode))) ||
-          (empId && (mgr === empId || mgr.includes(empId)))
+          (empId && mgr === empId.toLowerCase()) ||
+          (!unit.managerId && empCode && (mgr === empCode || mgr.includes(empCode))) ||
+          (!unit.managerId && empName && (mgr === empName || mgr.includes(empName) || empName.includes(mgr)))
         );
       });
 
@@ -2442,7 +2622,11 @@ export const EmployeeFullEditModule: React.FC = () => {
       };
       const response = isEmployeePortal
         ? await employeesApi.updateMyProfile(payload)
-        : id ? await employeesApi.update(id, payload) : null;
+        : canonicalEmployeeId ? await employeesApi.update(canonicalEmployeeId, payload) : null;
+      if (!response) {
+        message.error('Không xác định được mã định danh nhân sự hợp lệ để lưu hồ sơ.');
+        return;
+      }
       if (response?.data?.employee) setFormData((previous: any) => ({ ...previous, ...response.data.employee }));
       if (trimmedPass) {
         setNewPassword('');
@@ -2478,7 +2662,7 @@ export const EmployeeFullEditModule: React.FC = () => {
 
   const hasAccountData = Boolean(formData.loginEmail);
   const hasFinanceData = Boolean(bankAccountList && bankAccountList.length > 0);
-  const hasDigisigData = Boolean(digisigData && digisigData.status !== 'Thu hồi' && digisigData.certNumber);
+  const hasDigisigData = Boolean(digisigData && digisigData.status !== 'Thu hồi' && digisigData.status !== 'revoked' && digisigData.certNumber);
   const displayJoinDate = formData.officialDate || formData.joinDate || 'Chưa cập nhật';
   const displayEmploymentStatus = formData.workStatus || formData.status || 'Chưa cập nhật';
   const displayWorkUnit = formData.workUnit || formData.department || 'Chưa cập nhật';
@@ -2787,13 +2971,12 @@ export const EmployeeFullEditModule: React.FC = () => {
               onClick={handleSave}
               loading={isSaving}
               disabled={isSaving}
-              size="small"
               style={{
                 backgroundColor: '#009688',
                 borderColor: '#009688',
                 borderRadius: 6,
                 fontWeight: 400,
-                fontSize: 12.5,
+                fontSize: 13,
               }}
             >
               Lưu thay đổi
@@ -3376,7 +3559,7 @@ export const EmployeeFullEditModule: React.FC = () => {
                 <div>
                   <label style={{ display: 'block', fontSize: 12.5, color: '#475569', marginBottom: 4 }}>Mã nhân viên</label>
                   <Input
-                    value={formData.code || formData.employeeCode || targetEmpCode || user?.employeeCode || user?.code || ''}
+                    value={formData.code || formData.employeeCode || (isEmployeePortal ? (user?.employeeCode || user?.code || '') : '')}
                     readOnly
                     disabled
                     style={{ backgroundColor: '#F8FAFC', color: '#0F172A', fontWeight: 'normal', cursor: 'not-allowed' }}
@@ -5080,13 +5263,13 @@ export const EmployeeFullEditModule: React.FC = () => {
                   <SafetyCertificateOutlined />
                 </div>
                 <div>
-                  <h2 style={{ margin: 0, fontSize: 16, fontWeight: 700, color: '#1E293B' }}>
-                    Chữ ký số
+                  <h2 style={{ margin: 0, fontSize: 16, color: '#1E293B' }}>
+                    Hồ sơ chứng thư và chữ ký nội bộ
                   </h2>
                   <div style={{ fontSize: 12, color: '#64748B', marginTop: 2 }}>
                     {!isEmployeePortal
-                      ? `Cấp phát và quản lý chữ ký số cho nhân sự ${targetEmpName}`
-                      : 'Quản lý chữ ký số cá nhân'}
+                      ? `Quản lý thông tin đăng ký chứng thư và mẫu chữ ký hiển thị của ${targetEmpName} (bản ghi nội bộ, không tự phát hành chứng thư CA công cộng)`
+                      : 'Thông tin đăng ký chứng thư và mẫu chữ ký hiển thị cá nhân'}
                   </div>
                 </div>
               </div>
@@ -5100,20 +5283,26 @@ export const EmployeeFullEditModule: React.FC = () => {
                     onClick={handleOpenIssueModal}
                     style={{ backgroundColor: '#009688', borderColor: '#009688' }}
                   >
-                    {digisigData && digisigData.status !== 'Thu hồi' ? 'Cập nhật chứng thư' : 'Cấp chứng thư số'}
+                    {digisigData && digisigData.status !== 'Thu hồi' && digisigData.status !== 'revoked'
+                      ? 'Cập nhật hồ sơ chứng thư'
+                      : 'Ghi nhận hồ sơ chứng thư'}
                   </Button>
                 )}
               </div>
             </div>
 
+            <div style={{ marginBottom: 12, padding: '8px 12px', border: '1px solid #CBD5E1', borderRadius: 6, color: '#475569', fontSize: 12.5 }}>
+              Lưu ý: Mục này lưu trữ thông tin đăng ký chứng thư nội bộ và mẫu chữ ký hiển thị gắn với mã định danh nhân sự; việc lưu biểu mẫu không tự động phát hành chứng thư số mật mã từ tổ chức CA công cộng.
+            </div>
+
             {/* Body Content */}
-            {!digisigData || digisigData.status === 'Thu hồi' ? (
+            {!digisigData || digisigData.status === 'Thu hồi' || digisigData.status === 'revoked' ? (
               <div style={{ padding: '32px 16px', textAlign: 'center' }}>
                 <SafetyCertificateOutlined style={{ fontSize: 36, color: '#94A3B8', marginBottom: 10, display: 'block' }} />
-                <div style={{ fontSize: 14, fontWeight: 600, color: '#334155', marginBottom: 12 }}>
+                <div style={{ fontSize: 14, color: '#334155', marginBottom: 12 }}>
                   {!isEmployeePortal
-                    ? 'Nhân sự này chưa được cấp chứng thư chữ ký số'
-                    : 'Bạn chưa được cấp chứng thư chữ ký số'}
+                    ? 'Nhân sự này chưa có hồ sơ đăng ký chứng thư nội bộ'
+                    : 'Bạn chưa có hồ sơ đăng ký chứng thư nội bộ'}
                 </div>
                 {!isEmployeePortal && (
                   <Button
@@ -5122,22 +5311,24 @@ export const EmployeeFullEditModule: React.FC = () => {
                     onClick={handleOpenIssueModal}
                     style={{ backgroundColor: '#009688', borderColor: '#009688' }}
                   >
-                    Cấp chứng thư số
+                    Ghi nhận hồ sơ chứng thư
                   </Button>
                 )}
               </div>
             ) : (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 2 }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                    <span style={{ fontSize: 15, fontWeight: 700, color: '#1E293B' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                    <span style={{ fontSize: 15, color: '#1E293B' }}>
                       {digisigData.certNumber}
                     </span>
+                    <Tag color={digisigData.caVerified === true ? 'success' : 'warning'}>
+                      {formatDigisigStatusLabel(digisigData)}
+                    </Tag>
                   </div>
 
                   <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                     <Button
-                      size="small"
                       icon={<EditOutlined />}
                       onClick={() => {
                         setSignText(digisigData.signatureText || targetEmpName);
@@ -5147,40 +5338,39 @@ export const EmployeeFullEditModule: React.FC = () => {
                       Đổi mẫu chữ ký
                     </Button>
                     <Button
-                      size="small"
                       type="primary"
                       icon={<SafetyCertificateOutlined />}
                       onClick={() => handleTestSignDoc('Phiếu lương')}
                       style={{ backgroundColor: '#009688', borderColor: '#009688' }}
                     >
-                      Ký thử nghiệm
+                      Ghi nhận ký thử nội bộ
                     </Button>
                     {!isEmployeePortal && (
                       <Button
                         danger
-                        size="small"
+                        loading={savingDigisig}
                         icon={<CloseCircleOutlined />}
-                        onClick={handleRevokeCert}
+                        onClick={() => void handleRevokeCert()}
                       >
-                        Thu hồi chứng thư
+                        Đánh dấu thu hồi
                       </Button>
                     )}
                   </div>
                 </div>
 
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 12, fontSize: 13 }}>
-                  <div style={{ background: '#F8FAFC', border: '1px solid #E2E8F0', borderRadius: 6, padding: '10px 14px' }}>
-                    <span style={{ color: '#64748B', display: 'block', fontSize: 12, marginBottom: 4 }}>Ngày cấp - Thời hạn</span>
-                    <span style={{ fontWeight: 600, color: '#1E293B' }}>{digisigData.issueDate} → {digisigData.expiryDate}</span>
+                  <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 6, padding: '10px 14px' }}>
+                    <span style={{ color: '#64748B', display: 'block', fontSize: 12, marginBottom: 4 }}>Ngày đăng ký và thời hạn dự kiến</span>
+                    <span style={{ color: '#1E293B' }}>{digisigData.issueDate || 'Chưa cập nhật'} - {digisigData.expiryDate || 'Chưa cập nhật'}</span>
                   </div>
-                  <div style={{ background: '#F8FAFC', border: '1px solid #E2E8F0', borderRadius: 6, padding: '10px 14px' }}>
-                    <span style={{ color: '#64748B', display: 'block', fontSize: 12, marginBottom: 4 }}>Nhân sự</span>
-                    <span style={{ fontWeight: 600, color: '#1E293B' }}>{targetEmpName} ({targetEmpCode})</span>
+                  <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 6, padding: '10px 14px' }}>
+                    <span style={{ color: '#64748B', display: 'block', fontSize: 12, marginBottom: 4 }}>Nhân sự liên kết</span>
+                    <span style={{ color: '#1E293B' }}>{targetEmpName} ({targetEmpCode})</span>
                   </div>
-                  <div style={{ background: '#F8FAFC', border: '1px solid #E2E8F0', borderRadius: 6, padding: '10px 14px' }}>
-                    <span style={{ color: '#64748B', display: 'block', fontSize: 12, marginBottom: 4 }}>Phương thức bảo mật</span>
-                    <span style={{ fontWeight: 600, color: '#009688', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                      <LockOutlined /> Xác thực bảo mật
+                  <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 6, padding: '10px 14px' }}>
+                    <span style={{ color: '#64748B', display: 'block', fontSize: 12, marginBottom: 4 }}>Đơn vị khai báo</span>
+                    <span style={{ color: '#009688', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                      <LockOutlined /> {digisigData.provider || DEFAULT_INTERNAL_CERT_PROVIDER}
                     </span>
                   </div>
                 </div>
@@ -5871,46 +6061,50 @@ export const EmployeeFullEditModule: React.FC = () => {
         open={isIssueModalOpen}
         onCancel={() => setIsIssueModalOpen(false)}
         centered
-        title="Cấp phát chứng thư chữ ký số"
+        title="Ghi nhận hồ sơ đăng ký chứng thư nội bộ"
         width={680}
         footer={
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
             <Button onClick={() => setIsIssueModalOpen(false)}>Hủy</Button>
             <Button
               type="primary"
+              loading={savingDigisig}
               icon={<SafetyCertificateOutlined />}
-              onClick={handleSaveIssueCert}
+              onClick={() => void handleSaveIssueCert()}
               style={{ backgroundColor: '#009688', borderColor: '#009688' }}
             >
-              Cấp chứng thư
+              Lưu hồ sơ đăng ký
             </Button>
           </div>
         }
       >
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+          <div style={{ padding: '10px 12px', border: '1px solid #F59E0B', borderRadius: 6, color: '#92400E', fontSize: 13 }}>
+            Biểu mẫu này chỉ ghi nhận thông tin đăng ký chứng thư nội bộ gắn với mã định danh nhân sự; không tự động tạo khóa mật mã hay chứng thư số CA công cộng có giá trị pháp lý.
+          </div>
           <div className="k-form-grid-2">
             <div>
-              <label style={{ display: 'block', fontSize: 12.5, color: '#475569', marginBottom: 4, fontWeight: 500 }}>
-                Mã chứng thư số <span style={{ color: '#EF4444' }}>*</span>
+              <label style={{ display: 'block', fontSize: 13, color: '#475569', marginBottom: 4 }}>
+                Mã hồ sơ chứng thư <span style={{ color: '#EF4444' }}>*</span>
               </label>
               <BaseInput
                 value={issueForm.certNumber}
                 onChange={e => setIssueForm({ ...issueForm, certNumber: e.target.value })}
-                placeholder="VD: CERT-EMP951954-2026-8801"
+                placeholder="VD: REG-NV001-2026-AB12CD34"
               />
             </div>
             <div>
-              <label style={{ display: 'block', fontSize: 12.5, color: '#475569', marginBottom: 4, fontWeight: 500 }}>
-                Nhà cung cấp <span style={{ color: '#EF4444' }}>*</span>
+              <label style={{ display: 'block', fontSize: 13, color: '#475569', marginBottom: 4 }}>
+                Đơn vị khai báo hoặc nhà cung cấp CA <span style={{ color: '#EF4444' }}>*</span>
               </label>
               <BaseSelect
                 value={issueForm.provider}
                 onChange={val => setIssueForm({ ...issueForm, provider: val })}
                 options={[
-                  { value: 'KIYO Internal PKI CA', label: 'KIYO Internal PKI CA' },
-                  { value: 'Viettel-CA', label: 'Viettel-CA' },
-                  { value: 'VNPT-CA', label: 'VNPT-CA' },
-                  { value: 'FPT-CA', label: 'FPT-CA' },
+                  { value: DEFAULT_INTERNAL_CERT_PROVIDER, label: DEFAULT_INTERNAL_CERT_PROVIDER },
+                  { value: 'Viettel-CA', label: 'Viettel-CA (khai báo thông tin)' },
+                  { value: 'VNPT-CA', label: 'VNPT-CA (khai báo thông tin)' },
+                  { value: 'FPT-CA', label: 'FPT-CA (khai báo thông tin)' },
                 ]}
                 style={{ width: '100%' }}
               />
@@ -5919,30 +6113,29 @@ export const EmployeeFullEditModule: React.FC = () => {
 
           <div className="k-form-grid-2">
             <div>
-              <label style={{ display: 'block', fontSize: 12.5, color: '#475569', marginBottom: 4, fontWeight: 500 }}>
-                Loại chứng thư <span style={{ color: '#EF4444' }}>*</span>
+              <label style={{ display: 'block', fontSize: 13, color: '#475569', marginBottom: 4 }}>
+                Phân loại hồ sơ <span style={{ color: '#EF4444' }}>*</span>
               </label>
               <BaseSelect
                 value={issueForm.certType}
                 onChange={val => setIssueForm({ ...issueForm, certType: val })}
                 options={[
-                  { value: 'Chữ ký số nội bộ', label: 'Chữ ký số nội bộ' },
-                  { value: 'Cloud CA', label: 'Cloud CA' },
-                  { value: 'USB Token', label: 'USB Token' },
-                  { value: 'Chữ ký số kèm Dấu đỏ số', label: 'Chữ ký số kèm Dấu đỏ số' },
+                  { value: 'Hồ sơ đăng ký chứng thư nội bộ', label: 'Hồ sơ đăng ký chứng thư nội bộ' },
+                  { value: 'Cloud CA (khai báo mã chứng thư)', label: 'Cloud CA (khai báo mã chứng thư)' },
+                  { value: 'USB Token (khai báo mã chứng thư)', label: 'USB Token (khai báo mã chứng thư)' },
                 ]}
                 style={{ width: '100%' }}
               />
             </div>
             <div>
-              <label style={{ display: 'block', fontSize: 12.5, color: '#475569', marginBottom: 4, fontWeight: 500 }}>
-                Trạng thái <span style={{ color: '#EF4444' }}>*</span>
+              <label style={{ display: 'block', fontSize: 13, color: '#475569', marginBottom: 4 }}>
+                Trạng thái hồ sơ <span style={{ color: '#EF4444' }}>*</span>
               </label>
               <BaseSelect
-                value={issueForm.status || 'Đang hoạt động'}
+                value={issueForm.status || DEFAULT_INTERNAL_CERT_STATUS}
                 onChange={val => setIssueForm({ ...issueForm, status: val })}
                 options={[
-                  { value: 'Đang hoạt động', label: 'Đang hoạt động' },
+                  { value: DEFAULT_INTERNAL_CERT_STATUS, label: DEFAULT_INTERNAL_CERT_STATUS },
                   { value: 'Tạm khóa', label: 'Tạm khóa' },
                   { value: 'Thu hồi', label: 'Thu hồi' },
                 ]}
@@ -5953,8 +6146,8 @@ export const EmployeeFullEditModule: React.FC = () => {
 
           <div className="k-form-grid-2">
             <div>
-              <label style={{ display: 'block', fontSize: 12.5, color: '#475569', marginBottom: 4, fontWeight: 500 }}>
-                Ngày có hiệu lực
+              <label style={{ display: 'block', fontSize: 13, color: '#475569', marginBottom: 4 }}>
+                Ngày đăng ký
               </label>
               <BaseInput
                 type="date"
@@ -5963,8 +6156,8 @@ export const EmployeeFullEditModule: React.FC = () => {
               />
             </div>
             <div>
-              <label style={{ display: 'block', fontSize: 12.5, color: '#475569', marginBottom: 4, fontWeight: 500 }}>
-                Ngày hết hiệu lực
+              <label style={{ display: 'block', fontSize: 13, color: '#475569', marginBottom: 4 }}>
+                Ngày hết hạn dự kiến
               </label>
               <BaseInput
                 type="date"
@@ -5975,13 +6168,13 @@ export const EmployeeFullEditModule: React.FC = () => {
           </div>
 
           <div>
-            <label style={{ display: 'block', fontSize: 12.5, color: '#475569', marginBottom: 4, fontWeight: 500 }}>
-              Cấp bởi
+            <label style={{ display: 'block', fontSize: 13, color: '#475569', marginBottom: 4 }}>
+              Đơn vị ghi nhận nội bộ
             </label>
             <BaseInput
               value={issueForm.issuedBy}
               onChange={e => setIssueForm({ ...issueForm, issuedBy: e.target.value })}
-              placeholder="VD: Ban Giám Đốc"
+              placeholder="VD: Phòng Quản trị nội bộ"
             />
           </div>
         </div>

@@ -335,7 +335,7 @@ export const AttendanceAlertsModule: React.FC = () => {
             onClick={() => {
               form.resetFields();
               form.setFieldsValue({
-                alertCode: `CB-${Date.now()}`,
+                alertCode: `CB-${crypto.randomUUID().slice(0, 8).toUpperCase()}`,
                 alertType: 'Quên chấm công ra về',
                 alertDate: attendanceDate(),
               });
@@ -479,7 +479,7 @@ export const AttendanceAlertsModule: React.FC = () => {
                   </div>
                   {selectedAlert.explanationProof && (
                     <div style={{ fontSize: 12, color: '#2563EB', background: '#EFF6FF', padding: '8px 12px', borderRadius: 6 }}>
-                      📎 <strong>Chứng từ đính kèm:</strong> {selectedAlert.explanationProof}
+                      Chứng từ đính kèm: {selectedAlert.explanationProof}
                     </div>
                   )}
                 </div>

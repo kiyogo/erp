@@ -132,7 +132,7 @@ export const ShiftsModule: React.FC = () => {
     setEditingShift(null);
     form.resetFields();
     form.setFieldsValue({
-      shiftCode: `CA-${String(Date.now()).slice(-4)}`,
+      shiftCode: `CA-${crypto.randomUUID().slice(0, 6).toUpperCase()}`,
       shiftName: '',
       timeRange: '08:00 - 17:30',
       shiftCategory: 'Hành chính',
@@ -180,7 +180,7 @@ export const ShiftsModule: React.FC = () => {
 
       const shiftPayload: EnterpriseWorkShift = {
         ...values,
-        key: editingShift ? editingShift.key : `shift_${Date.now()}`,
+        key: editingShift ? editingShift.key : `shift_${crypto.randomUUID()}`,
         shiftName: values.shiftName.trim(),
         shiftCode: values.shiftCode.trim().toUpperCase(),
         timeRange: values.timeRange.trim(),
@@ -202,10 +202,10 @@ export const ShiftsModule: React.FC = () => {
       };
 
       if (editingShift) {
-        await collectionsApi.update('attendance_shifts', editingShift.key, shiftPayload).catch(() => {});
+        await collectionsApi.update('attendance_shifts', editingShift.key, shiftPayload);
         message.success(`Đã cập nhật ca làm việc: ${shiftPayload.shiftName}`);
       } else {
-        await collectionsApi.create('attendance_shifts', shiftPayload).catch(() => {});
+        await collectionsApi.create('attendance_shifts', shiftPayload, shiftPayload.key);
         message.success(`Đã thêm mới ca làm việc: ${shiftPayload.shiftName}`);
       }
 
@@ -273,7 +273,7 @@ export const ShiftsModule: React.FC = () => {
       let startTime = '08:00';
       let endTime = '17:30';
       let shiftName = 'Ca làm việc tạo tự động';
-      let shiftCode = `AI-${String(Date.now()).slice(-4)}`;
+      let shiftCode = `AI-${crypto.randomUUID().slice(0, 6).toUpperCase()}`;
       let hours = 8;
       let grace = 15;
       let category: any = 'Hành chính';
@@ -302,7 +302,7 @@ export const ShiftsModule: React.FC = () => {
       if (matchGrace) grace = parseInt(matchGrace[1], 10) || 15;
 
       const newShift: EnterpriseWorkShift = {
-        key: `shift_ai_${Date.now()}`,
+        key: `shift_ai_${crypto.randomUUID()}`,
         shiftCode,
         shiftName,
         timeRange: `${startTime} - ${endTime}`,
@@ -321,13 +321,13 @@ export const ShiftsModule: React.FC = () => {
         hasMealAllowance: true,
       };
 
-      await collectionsApi.create('attendance_shifts', newShift).catch(() => {});
-      message.success(`AI đã tạo thành công ca làm việc: ${shiftName} (${startTime} - ${endTime})`);
+      await collectionsApi.create('attendance_shifts', newShift, newShift.key);
+      message.success(`Đã tạo thành công ca làm việc: ${shiftName} (${startTime} - ${endTime})`);
       setAiModalOpen(false);
       setAiPrompt('');
       await loadData(false);
-    } catch {
-      message.error('Không thể tạo ca làm việc từ mô tả.');
+    } catch (error: any) {
+      message.error(error?.response?.data?.message || 'Không thể lưu ca làm việc lên máy chủ.');
     } finally {
       setAiLoading(false);
     }
@@ -366,7 +366,6 @@ export const ShiftsModule: React.FC = () => {
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
-              fontWeight: 700,
               fontSize: 12,
               flexShrink: 0,
             }}
@@ -374,8 +373,8 @@ export const ShiftsModule: React.FC = () => {
             {record.shiftCode || 'CA'}
           </div>
           <div>
-            <div style={{ fontWeight: 700, color: '#0F172A', fontSize: 13.5 }}>{record.shiftName}</div>
-            <div style={{ fontSize: 11.5, color: '#009688', fontWeight: 600 }}>
+            <div style={{ color: '#0F172A', fontSize: 14 }}>{record.shiftName}</div>
+            <div style={{ fontSize: 12, color: '#009688' }}>
               Nhóm: <span>{record.shiftCategory || record.shiftType || 'Hành chính'}</span>
               {record.applicableTo ? ` · ${record.applicableTo}` : ''}
             </div>
@@ -390,12 +389,12 @@ export const ShiftsModule: React.FC = () => {
         const time = record.timeRange || `${record.startTime || ''} - ${record.endTime || ''}`;
         return (
           <div>
-            <div style={{ fontWeight: 600, color: '#2563EB', fontSize: 13, display: 'flex', alignItems: 'center', gap: 6 }}>
+            <div style={{ color: '#2563EB', fontSize: 13, display: 'flex', alignItems: 'center', gap: 6 }}>
               <ClockCircleOutlined style={{ fontSize: 12 }} />
               {time}
             </div>
             {record.breakTime && record.breakTime !== '0' && (
-              <div style={{ fontSize: 11.5, color: '#64748B' }}>
+              <div style={{ fontSize: 12, color: '#64748B' }}>
                 Nghỉ giữa ca: {record.breakTime}
               </div>
             )}
@@ -409,11 +408,11 @@ export const ShiftsModule: React.FC = () => {
       width: 170,
       render: (_: any, record: EnterpriseWorkShift) => (
         <div>
-          <div style={{ fontWeight: 700, color: '#16A34A', fontSize: 13 }}>
+          <div style={{ color: '#16A34A', fontSize: 13 }}>
             {record.workingHours || 8} Giờ / Ca
           </div>
-          <div style={{ fontSize: 11.5, color: '#64748B' }}>
-            Quy đổi: <strong>{record.workUnits || 1} công</strong>
+          <div style={{ fontSize: 12, color: '#64748B' }}>
+            Quy đổi: <span>{record.workUnits || 1} công</span>
           </div>
         </div>
       ),
@@ -424,14 +423,14 @@ export const ShiftsModule: React.FC = () => {
       width: 180,
       render: (_: any, record: EnterpriseWorkShift) => (
         <div style={{ fontSize: 12, color: '#475569' }}>
-          <div>Đi muộn tối đa: <strong>{record.allowGraceMinutes ?? record.allowLateMinutes ?? 15} phút</strong></div>
+          <div>Đi muộn tối đa: <span>{record.allowGraceMinutes ?? record.allowLateMinutes ?? 15} phút</span></div>
           {(record.nightAllowancePct || 0) > 0 && (
-            <div style={{ color: '#D97706', fontWeight: 600, fontSize: 11 }}>
+            <div style={{ color: '#D97706', fontSize: 12 }}>
               Phụ cấp đêm: +{record.nightAllowancePct}%
             </div>
           )}
           {record.hasMealAllowance && (
-            <div style={{ color: '#009688', fontSize: 11 }}>Có công ăn ca</div>
+            <div style={{ color: '#009688', fontSize: 12 }}>Có công ăn ca</div>
           )}
         </div>
       ),
@@ -444,7 +443,7 @@ export const ShiftsModule: React.FC = () => {
       render: (status: string) => {
         const isActive = status === 'Đang áp dụng' || status === 'Đang sử dụng';
         return (
-          <Tag color={isActive ? 'success' : 'default'} style={{ margin: 0, fontWeight: 600 }}>
+          <Tag color={isActive ? 'success' : 'default'} style={{ margin: 0 }}>
             {isActive ? 'Đang áp dụng' : 'Tạm ngưng'}
           </Tag>
         );
@@ -453,8 +452,8 @@ export const ShiftsModule: React.FC = () => {
     {
       title: 'Thao tác',
       key: 'actions',
-      width: 220,
-      minWidth: 220,
+      width: 240,
+      minWidth: 240,
       render: (_: any, record: EnterpriseWorkShift) => {
         const actionMenuItems = [
           {
@@ -483,7 +482,6 @@ export const ShiftsModule: React.FC = () => {
         return (
           <div style={{ display: 'inline-flex', gap: 6, alignItems: 'center', whiteSpace: 'nowrap', flexWrap: 'nowrap' }}>
             <Button
-              size="small"
               icon={<EyeOutlined />}
               onClick={() => {
                 setSelectedShift(record);
@@ -494,7 +492,6 @@ export const ShiftsModule: React.FC = () => {
               Chi tiết
             </Button>
             <Button
-              size="small"
               type="primary"
               icon={<EditOutlined />}
               onClick={() => handleOpenEdit(record)}
@@ -505,9 +502,8 @@ export const ShiftsModule: React.FC = () => {
 
             <Dropdown menu={{ items: actionMenuItems }} placement="bottomRight">
               <Button
-                size="small"
                 icon={<MenuOutlined />}
-                style={{ padding: '0 8px', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}
+                style={{ width: 32, padding: 0, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}
                 title="Menu thao tác"
               />
             </Dropdown>
@@ -519,38 +515,38 @@ export const ShiftsModule: React.FC = () => {
 
   return (
     <div style={{ padding: '16px 10px', width: '100%', boxSizing: 'border-box' }}>
-      {/* 4 KPI Metric Cards Top Header (Đúng chuẩn như EmployeesModule) */}
+      {/* 4 KPI Metric Cards Top Header */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 14, marginBottom: 16 }}>
         <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Tổng số ca làm việc</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#009688', marginTop: 4 }}>
+          <div style={{ fontSize: 13, color: '#64748B' }}>Tổng số ca làm việc</div>
+          <div style={{ fontSize: 22, color: '#009688', marginTop: 4 }}>
             {totalShifts} Ca làm việc
           </div>
-          <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>Toàn hệ thống doanh nghiệp</div>
+          <div style={{ fontSize: 12, color: '#009688', marginTop: 2 }}>Toàn hệ thống doanh nghiệp</div>
         </div>
 
         <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Ca đang áp dụng</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#16A34A', marginTop: 4 }}>
+          <div style={{ fontSize: 13, color: '#64748B' }}>Ca đang áp dụng</div>
+          <div style={{ fontSize: 22, color: '#16A34A', marginTop: 4 }}>
             {activeShifts} Ca ({totalShifts ? Math.round((activeShifts / totalShifts) * 100) : 0}%)
           </div>
-          <div style={{ fontSize: 11.5, color: '#16A34A', marginTop: 2 }}>Đang phân ca và tính công tự động</div>
+          <div style={{ fontSize: 12, color: '#16A34A', marginTop: 2 }}>Đang phân ca và tính công tự động</div>
         </div>
 
         <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Ca hành chính chuẩn</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#2563EB', marginTop: 4 }}>
+          <div style={{ fontSize: 13, color: '#64748B' }}>Ca hành chính chuẩn</div>
+          <div style={{ fontSize: 22, color: '#2563EB', marginTop: 4 }}>
             {adminShifts} Ca
           </div>
-          <div style={{ fontSize: 11.5, color: '#2563EB', marginTop: 2 }}>Khối văn phòng, quản lý</div>
+          <div style={{ fontSize: 12, color: '#2563EB', marginTop: 2 }}>Khối văn phòng, quản lý</div>
         </div>
 
         <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Ca kíp, làm thêm đêm</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#D97706', marginTop: 4 }}>
+          <div style={{ fontSize: 13, color: '#64748B' }}>Ca kíp, làm thêm đêm</div>
+          <div style={{ fontSize: 22, color: '#D97706', marginTop: 4 }}>
             {specialShifts} Ca
           </div>
-          <div style={{ fontSize: 11.5, color: '#D97706', marginTop: 2 }}>Có hệ số phụ cấp và chế độ ăn ca</div>
+          <div style={{ fontSize: 12, color: '#D97706', marginTop: 2 }}>Có hệ số phụ cấp và chế độ ăn ca</div>
         </div>
       </div>
 
@@ -566,13 +562,11 @@ export const ShiftsModule: React.FC = () => {
           ].map((tab) => (
             <Button
               key={tab.key}
-              size="small"
               onClick={() => setCategoryFilter(tab.key)}
               style={{
                 backgroundColor: categoryFilter === tab.key ? '#E0F2F1' : '#FFFFFF',
                 borderColor: categoryFilter === tab.key ? '#009688' : '#CBD5E1',
                 color: categoryFilter === tab.key ? '#00796B' : '#475569',
-                fontWeight: categoryFilter === tab.key ? 700 : 500,
               }}
             >
               {tab.label}
@@ -717,11 +711,11 @@ export const ShiftsModule: React.FC = () => {
                 ...orgUnitOptions,
               ]} />
             </Form.Item>
-            <Form.Item name="allowGraceMinutes" label="Cho phép đi muộn (phút)" initialValue={15}>
-              <Input type="number" min={0} max={120} placeholder="15" />
+            <Form.Item name="allowGraceMinutes" label="Cho phép đi muộn" initialValue={15}>
+              <Input type="number" min={0} max={120} placeholder="Đơn vị: phút (VD: 15)" />
             </Form.Item>
-            <Form.Item name="nightAllowancePct" label="Phụ cấp ca đêm (%)" initialValue={0}>
-              <Input type="number" min={0} max={100} placeholder="0" />
+            <Form.Item name="nightAllowancePct" label="Phụ cấp ca đêm" initialValue={0}>
+              <Input type="number" min={0} max={100} placeholder="Đơn vị: % (VD: 30)" />
             </Form.Item>
             <Form.Item name="status" label="Trạng thái" initialValue="Đang áp dụng">
               <Select options={[
@@ -732,7 +726,7 @@ export const ShiftsModule: React.FC = () => {
           </div>
 
           <div style={{ marginTop: 6, display: 'flex', flexDirection: 'column', gap: 8 }}>
-            <div style={{ fontSize: 13, fontWeight: 600, color: '#0F172A' }}>Thiết lập chấm công</div>
+            <div style={{ fontSize: 14, color: '#0F172A' }}>Thiết lập chấm công</div>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 8 }}>
               <Form.Item name="deductNoIn" valuePropName="checked" initialValue={true} style={{ margin: 0 }}>
                 <Checkbox>Trừ công nếu thiếu giờ vào</Checkbox>
@@ -767,11 +761,11 @@ export const ShiftsModule: React.FC = () => {
       >
         {selectedShift && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-            <div style={{ background: '#F8FAFC', padding: 16, borderRadius: 8, border: '1px solid #E2E8F0' }}>
+            <div style={{ background: '#FFFFFF', padding: 16, borderRadius: 8, border: '1px solid #E2E8F0' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <div>
-                  <div style={{ fontSize: 13, color: '#009688', fontWeight: 800 }}>{selectedShift.shiftCode}</div>
-                  <div style={{ fontSize: 17, fontWeight: 800, color: '#0F172A', marginTop: 4 }}>
+                  <div style={{ fontSize: 13, color: '#009688' }}>{selectedShift.shiftCode}</div>
+                  <div style={{ fontSize: 16, color: '#0F172A', marginTop: 4 }}>
                     {selectedShift.shiftName}
                   </div>
                 </div>
@@ -779,28 +773,28 @@ export const ShiftsModule: React.FC = () => {
                   {selectedShift.status}
                 </Tag>
               </div>
-              <div style={{ fontSize: 12, color: '#64748B', marginTop: 4 }}>
-                Nhóm ca: <strong>{selectedShift.shiftCategory || selectedShift.shiftType || 'Hành chính'}</strong>
+              <div style={{ fontSize: 13, color: '#64748B', marginTop: 4 }}>
+                Nhóm ca: <span>{selectedShift.shiftCategory || selectedShift.shiftType || 'Hành chính'}</span>
               </div>
             </div>
 
             {/* Shift Rules Card */}
             <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 14 }}>
-              <div style={{ fontSize: 13, fontWeight: 700, color: '#0F172A', marginBottom: 10 }}>
+              <div style={{ fontSize: 14, color: '#0F172A', marginBottom: 10 }}>
                 Thông số chấm công:
               </div>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 8, fontSize: 12.5 }}>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8, fontSize: 13 }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                   <span style={{ color: '#64748B' }}>Khung giờ bắt đầu - kết thúc:</span>
-                  <strong style={{ color: '#2563EB' }}>{selectedShift.timeRange || `${selectedShift.startTime} - ${selectedShift.endTime}`}</strong>
+                  <span style={{ color: '#2563EB' }}>{selectedShift.timeRange || `${selectedShift.startTime} - ${selectedShift.endTime}`}</span>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                   <span style={{ color: '#64748B' }}>Tổng giờ làm việc thực tế:</span>
-                  <strong>{selectedShift.workingHours} Giờ / Ca</strong>
+                  <span>{selectedShift.workingHours} Giờ / Ca</span>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                   <span style={{ color: '#64748B' }}>Hệ số ngày công quy đổi:</span>
-                  <strong style={{ color: '#16A34A' }}>{selectedShift.workUnits} Công chuẩn</strong>
+                  <span style={{ color: '#16A34A' }}>{selectedShift.workUnits} Công chuẩn</span>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                   <span style={{ color: '#64748B' }}>Thời gian nghỉ giữa ca:</span>
@@ -808,11 +802,11 @@ export const ShiftsModule: React.FC = () => {
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                   <span style={{ color: '#64748B' }}>Dung sai cho phép đi muộn:</span>
-                  <strong>{selectedShift.allowGraceMinutes ?? selectedShift.allowLateMinutes ?? 15} phút</strong>
+                  <span>{selectedShift.allowGraceMinutes ?? selectedShift.allowLateMinutes ?? 15} phút</span>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                   <span style={{ color: '#64748B' }}>Phụ cấp làm thêm ca đêm:</span>
-                  <strong style={{ color: '#D97706' }}>+{selectedShift.nightAllowancePct || 0}% Lương giờ chuẩn</strong>
+                  <span style={{ color: '#D97706' }}>+{selectedShift.nightAllowancePct || 0}% Lương giờ chuẩn</span>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                   <span style={{ color: '#64748B' }}>Đối tượng / Đơn vị áp dụng:</span>

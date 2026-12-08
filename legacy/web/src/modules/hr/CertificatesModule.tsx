@@ -75,11 +75,11 @@ export const CertificatesModule: React.FC = () => {
   const totalSponsorship = data.reduce((sum, item) => sum + (item.examFee || 0), 0);
 
   const handleCreate = async (values: any) => {
-    const id = `cert-${Date.now()}`;
+    const id = `cert-${crypto.randomUUID()}`;
     const newCert: EnterpriseCertificateItem = {
       ...values,
       key: id,
-      empCode: values.empCode || `KY-${String(Date.now()).slice(-3)}`,
+      empCode: values.empCode || '',
       companySponsored: true,
       examFee: Number(values.examFee) || 8000000,
       verificationUrl: values.verificationUrl || `https://credly.com/badges/${values.credentialId}`,
@@ -409,7 +409,7 @@ export const CertificatesModule: React.FC = () => {
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                   <span style={{ color: '#64748B' }}>Thời hạn hiệu lực:</span>
-                  <strong>{selectedCert.issueDate} ➔ {selectedCert.expireDate}</strong>
+                  <span>{selectedCert.issueDate} - {selectedCert.expireDate}</span>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                   <span style={{ color: '#64748B' }}>Kinh phí công ty tài trợ 100%:</span>

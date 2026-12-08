@@ -169,7 +169,7 @@ export const RewardsModule: React.FC = () => {
   const openReward = (record?: EnterpriseRewardItem) => {
     setEditingReward(record || null); form.resetFields();
     const employeeId = record?.employeeId || employees.find(employee => (employee.employeeCode || employee.code) === record?.empCode)?.id;
-    form.setFieldsValue(record ? { ...record, employeeId } : { rewardCode: `KT-${Date.now()}`, rewardType: 'Tiền mặt & Cúp pha lê', rewardValue: 0, date: new Date().toISOString().slice(0, 10) });
+    form.setFieldsValue(record ? { ...record, employeeId } : { rewardCode: `KT-${crypto.randomUUID().slice(0, 8).toUpperCase()}`, rewardType: 'Tiền mặt & Cúp pha lê', rewardValue: 0, date: new Date().toISOString().slice(0, 10) });
     setModalOpen(true);
   };
 

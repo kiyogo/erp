@@ -103,11 +103,27 @@ const normalizeName = (value?: any) => (typeof value === 'string' ? value : Stri
 
 type TaskOrgUnit = {
   key?: string;
+  departmentId?: string;
   code?: string;
   name: string;
   parentUnit?: string;
+  parentUnitId?: string;
   manager?: string;
+  managerId?: string;
+  managerIds?: string[];
   status?: string;
+};
+
+const resolveCanonicalEmployeeId = (emp: any): string => {
+  const id = String(emp?.id || emp?.userId || '').trim();
+  return id;
+};
+
+const getEmpDeptIds = (emp: any): string[] => {
+  if (!emp) return [];
+  const raw = emp.departmentIds || emp.details?.departmentIds || (emp.departmentId ? [emp.departmentId] : []);
+  if (Array.isArray(raw)) return raw.map((v) => String(v || '').trim()).filter(Boolean);
+  return [];
 };
 
 const getEmpDepts = (emp: any): string[] => {
@@ -122,6 +138,12 @@ const getEmpDepts = (emp: any): string[] => {
 
 const isEmpInUnit = (emp: any, unit: TaskOrgUnit): boolean => {
   if (!emp || !unit) return false;
+  const canonicalUnitId = String(unit.departmentId || unit.key || '').trim();
+  const empDeptIds = getEmpDeptIds(emp);
+  if (canonicalUnitId && empDeptIds.length > 0) {
+    return empDeptIds.includes(canonicalUnitId);
+  }
+
   const depts = getEmpDepts(emp).map(normalizeName);
   const uName = normalizeName(unit.name);
   const uCode = normalizeName(unit.code || '');
@@ -179,16 +201,26 @@ export const TasksModule: React.FC<{ mode?: 'admin' | 'employee' }> = ({ mode = 
     const userDept = normalizeName((user as any)?.department || '');
 
     return orgUnits.filter((unit) => {
-      const mgr = normalizeName(unit.manager);
-      const isMgr = mgr && mgr !== 'chưa phân công' && (
-        mgr === currentName ||
-        mgr.includes(currentName) ||
-        currentName.includes(mgr) ||
-        (currentCode && (mgr === currentCode || mgr.includes(currentCode))) ||
-        (currentId && (mgr === currentId || mgr.includes(currentId)))
-      );
-
-      if (isMgr) return true;
+      // Ưu tiên đối chiếu theo canonical managerIds / managerId
+      const canonicalManagerIds = Array.isArray(unit.managerIds) && unit.managerIds.length > 0
+        ? unit.managerIds
+        : unit.managerId
+          ? [unit.managerId]
+          : [];
+      if (canonicalManagerIds.length > 0) {
+        if (currentId && canonicalManagerIds.includes(currentId)) return true;
+      } else {
+        // Đọc tương thích ngược cho dữ liệu cũ chỉ lưu tên manager dạng chuỗi
+        const mgr = normalizeName(unit.manager);
+        const isMgr = mgr && mgr !== 'chưa phân công' && (
+          mgr === currentName ||
+          mgr.includes(currentName) ||
+          currentName.includes(mgr) ||
+          (currentCode && (mgr === currentCode || mgr.includes(currentCode))) ||
+          (currentId && (mgr === currentId || mgr.includes(currentId)))
+        );
+        if (isMgr) return true;
+      }
 
       // Nếu tên đơn vị trùng phòng ban của user và user có chức danh quản lý
       if (userDept && (normalizeName(unit.name) === userDept || normalizeName(unit.code || '') === userDept)) {
@@ -202,18 +234,20 @@ export const TasksModule: React.FC<{ mode?: 'admin' | 'employee' }> = ({ mode = 
     });
   }, [orgUnits, user]);
 
-  // 2. Các đơn vị cấp dưới (Sub-units có parentUnit thuộc directManagedUnits)
+  // 2. Các đơn vị cấp dưới (Sub-units có parentUnitId hoặc parentUnit thuộc directManagedUnits)
   const childManagedUnits = useMemo(() => {
     if (directManagedUnits.length === 0) return [];
+    const directIds = new Set(directManagedUnits.map((u) => String(u.departmentId || u.key || '').trim()).filter(Boolean));
     const directNames = new Set(directManagedUnits.map((u) => normalizeName(u.name)));
     const directCodes = new Set(directManagedUnits.map((u) => normalizeName(u.code || '')).filter(Boolean));
     return orgUnits.filter((unit) => {
+      const unitId = String(unit.departmentId || unit.key || '').trim();
+      if (unitId && directIds.has(unitId)) return false;
+      if (directNames.has(normalizeName(unit.name))) return false;
+      if (unit.parentUnitId && directIds.has(unit.parentUnitId)) return true;
       if (!unit.parentUnit) return false;
       const normParent = normalizeName(unit.parentUnit);
-      return (
-        (directNames.has(normParent) || directCodes.has(normParent)) &&
-        !directNames.has(normalizeName(unit.name))
-      );
+      return directNames.has(normParent) || directCodes.has(normParent);
     });
   }, [directManagedUnits, orgUnits]);
 
@@ -262,7 +296,9 @@ export const TasksModule: React.FC<{ mode?: 'admin' | 'employee' }> = ({ mode = 
         employeeRows = dataService.getEmployees();
       }
     }
-    const activeEmployeeRows = employeeRows.filter((employee) => employee?.role !== 'ADMIN' && employee?.status !== 'Đã nghỉ việc');
+    const activeEmployeeRows = employeeRows.filter(
+      (employee) => Boolean(resolveCanonicalEmployeeId(employee)) && employee?.role !== 'ADMIN' && employee?.status !== 'Đã nghỉ việc',
+    );
     setLocalEmployees(activeEmployeeRows);
 
     let savedUnits: any[] = [];
@@ -287,11 +323,15 @@ export const TasksModule: React.FC<{ mode?: 'admin' | 'employee' }> = ({ mode = 
       const name = String(unit?.name || '').trim();
       if (name && unit?.status !== 'Tạm ngưng') {
         unitsByName.set(name, {
-          key: unit.key,
+          key: unit.key || unit.id,
+          departmentId: unit.departmentId || unit.key || unit.id,
           code: unit.code,
           name,
           parentUnit: unit.parentUnit ? String(unit.parentUnit).trim() : undefined,
+          parentUnitId: unit.parentUnitId ? String(unit.parentUnitId).trim() : undefined,
           manager: unit.manager,
+          managerId: unit.managerId ? String(unit.managerId).trim() : undefined,
+          managerIds: Array.isArray(unit.managerIds) ? unit.managerIds.map(String).filter(Boolean) : undefined,
           status: unit.status || 'Đang hoạt động',
         });
       }
@@ -301,14 +341,20 @@ export const TasksModule: React.FC<{ mode?: 'admin' | 'employee' }> = ({ mode = 
     });
     setOrgUnits(Array.from(unitsByName.values()).sort((left, right) => left.name.localeCompare(right.name, 'vi')));
 
-    const allEmployees = activeEmployeeRows.map((employee) => ({
-      id: employee.id || employee.userId || employee.code,
-      name: employee.name || employee.fullName,
-      employeeCode: employee.employeeCode || employee.code,
-      department: employee.department || '',
-      position: employee.position || '',
-      role: 'USER' as const,
-    }));
+    const allEmployees: TaskAssignee[] = activeEmployeeRows
+      .map<TaskAssignee | null>((employee) => {
+        const canonicalId = resolveCanonicalEmployeeId(employee);
+        if (!canonicalId) return null;
+        return {
+          id: canonicalId,
+          name: employee.name || employee.fullName || '',
+          employeeCode: employee.employeeCode || employee.code || '',
+          department: employee.department || '',
+          position: employee.position || '',
+          role: 'USER',
+        };
+      })
+      .filter((item): item is TaskAssignee => Boolean(item && item.id && item.name));
 
     try {
       const taskResponse = await tasksApi.getAll();
@@ -327,20 +373,19 @@ export const TasksModule: React.FC<{ mode?: 'admin' | 'employee' }> = ({ mode = 
     try {
       const assigneeResponse = await tasksApi.getAssignees();
       const apiList = Array.isArray(assigneeResponse?.data?.data)
-        ? assigneeResponse.data.data.filter((person) => person?.role !== 'ADMIN')
+        ? assigneeResponse.data.data.filter((person) => Boolean(person?.id) && person?.role !== 'ADMIN')
         : [];
       const combinedById = new Map<string, TaskAssignee>();
       apiList.forEach((person) => {
-        const key = person.id || person.employeeCode;
-        if (key) combinedById.set(key, person);
+        const canonicalId = String(person.id || '').trim();
+        if (canonicalId) combinedById.set(canonicalId, person);
       });
       allEmployees.forEach((employee) => {
-        const key = employee.id || employee.employeeCode;
-        if (!key) return;
-        combinedById.set(key, { ...combinedById.get(key), ...employee });
+        if (!employee.id) return;
+        combinedById.set(employee.id, { ...combinedById.get(employee.id), ...employee });
       });
       const combined = Array.from(combinedById.values())
-        .filter((person) => person.id && person.name && person.employeeCode)
+        .filter((person) => Boolean(person.id && person.name))
         .sort((left, right) => left.name.localeCompare(right.name, 'vi'));
       setAssignees(combined.length ? combined : allEmployees);
     } catch {
@@ -441,42 +486,53 @@ export const TasksModule: React.FC<{ mode?: 'admin' | 'employee' }> = ({ mode = 
       return false;
     });
 
-    const mappedList: TaskAssignee[] = unitEmployees.map((emp) => ({
-      id: emp.id || emp.userId || emp.code || emp.employeeCode || String(Date.now()),
-      name: emp.name || emp.fullName || 'Nhân sự',
-      employeeCode: emp.employeeCode || emp.code || emp.id || '',
-      department: typeof emp.department === 'string' ? emp.department : Array.isArray(emp.department) ? emp.department.join(', ') : '',
-      position: typeof emp.position === 'string' ? emp.position : Array.isArray(emp.position) ? emp.position.join(', ') : '',
-      role: 'USER' as const,
-    }));
+    const mappedList: TaskAssignee[] = unitEmployees
+      .map<TaskAssignee | null>((emp) => {
+        const canonicalId = resolveCanonicalEmployeeId(emp);
+        if (!canonicalId) return null;
+        return {
+          id: canonicalId,
+          name: emp.name || emp.fullName || '',
+          employeeCode: emp.employeeCode || emp.code || '',
+          department: typeof emp.department === 'string' ? emp.department : Array.isArray(emp.department) ? emp.department.join(', ') : '',
+          position: typeof emp.position === 'string' ? emp.position : Array.isArray(emp.position) ? emp.position.join(', ') : '',
+          role: 'USER',
+        };
+      })
+      .filter((item): item is TaskAssignee => Boolean(item && item.id && item.name));
 
-    // Đảm bảo user hiện tại luôn có mặt
-    const hasSelf = mappedList.some((p) => p.id === user?.id || normalizeName(p.name) === normalizeName(user?.name));
-    if (!hasSelf && user) {
+    // Đảm bảo user hiện tại có định danh thực tế luôn có mặt
+    const currentUserId = String(user?.id || '').trim();
+    const hasSelf = currentUserId ? mappedList.some((p) => p.id === currentUserId) : false;
+    if (!hasSelf && currentUserId && user) {
       mappedList.unshift({
-        id: user.id || 'SELF',
-        name: user.name || 'Tôi',
-        employeeCode: (user as any).employeeCode || user.id || 'NV-000',
+        id: currentUserId,
+        name: user.name || '',
+        employeeCode: (user as any).employeeCode || (user as any).code || '',
         department: (user as any).department || '',
-        position: (user as any).position || 'Trưởng đơn vị',
+        position: (user as any).position || '',
         role: 'USER' as const,
       });
     }
 
     if (mappedList.length <= 1 && localEmployees.length > 0) {
-      const fallbackEmps = localEmployees.filter((emp) => {
-        const empDepts = getEmpDepts(emp).map(normalizeName);
-        return userDepts.some((ud) => empDepts.some((d) => d.includes(ud) || ud.includes(d)));
-      });
-      if (fallbackEmps.length > 0) {
-        return fallbackEmps.map((emp) => ({
-          id: emp.id || emp.userId || emp.code || emp.employeeCode,
-          name: emp.name || emp.fullName,
-          employeeCode: emp.employeeCode || emp.code || emp.id,
-          department: emp.department,
-          position: emp.position,
+      const fallbackEmps = localEmployees
+        .filter((emp) => {
+          if (!resolveCanonicalEmployeeId(emp)) return false;
+          const empDepts = getEmpDepts(emp).map(normalizeName);
+          return userDepts.some((ud) => empDepts.some((d) => d.includes(ud) || ud.includes(d)));
+        })
+        .map((emp) => ({
+          id: resolveCanonicalEmployeeId(emp),
+          name: emp.name || emp.fullName || '',
+          employeeCode: emp.employeeCode || emp.code || '',
+          department: typeof emp.department === 'string' ? emp.department : Array.isArray(emp.department) ? emp.department.join(', ') : '',
+          position: typeof emp.position === 'string' ? emp.position : Array.isArray(emp.position) ? emp.position.join(', ') : '',
           role: 'USER' as const,
-        }));
+        }))
+        .filter((item) => Boolean(item.id && item.name));
+      if (fallbackEmps.length > 0) {
+        return fallbackEmps;
       }
     }
 
@@ -486,9 +542,37 @@ export const TasksModule: React.FC<{ mode?: 'admin' | 'employee' }> = ({ mode = 
   const getUnitManager = (unitName?: string): TaskAssignee | null => {
     if (!unitName) return null;
     const targetUnit = orgUnits.find((u) => normalizeName(u.name) === normalizeName(unitName) || u.name === unitName);
-    const rawManagerName = targetUnit?.manager ? String(targetUnit.manager).trim() : '';
 
-    if (rawManagerName && rawManagerName !== 'Chưa phân công') {
+    // 1. Ưu tiên tra cứu trực tiếp theo canonical managerIds / managerId
+    const canonicalManagerIds = targetUnit
+      ? (Array.isArray(targetUnit.managerIds) && targetUnit.managerIds.length > 0
+          ? targetUnit.managerIds
+          : targetUnit.managerId
+            ? [targetUnit.managerId]
+            : [])
+      : [];
+    for (const mgrId of canonicalManagerIds) {
+      const match =
+        assignees.find((person) => person.id === mgrId) ||
+        localEmployees.find((emp) => resolveCanonicalEmployeeId(emp) === mgrId);
+      if (match) {
+        const canonicalId = resolveCanonicalEmployeeId(match);
+        if (canonicalId) {
+          return {
+            id: canonicalId,
+            name: match.name || match.fullName || '',
+            employeeCode: match.employeeCode || match.code || '',
+            department: match.department || unitName,
+            position: match.position || '',
+            role: 'USER' as const,
+          };
+        }
+      }
+    }
+
+    // 2. Đọc tương thích ngược nếu đơn vị cũ chỉ có chuỗi manager
+    const rawManagerName = targetUnit?.manager ? String(targetUnit.manager).trim() : '';
+    if (canonicalManagerIds.length === 0 && rawManagerName && rawManagerName !== 'Chưa phân công') {
       const match = assignees.find((person) =>
         normalizeName(person.name) === normalizeName(rawManagerName) ||
         person.employeeCode === rawManagerName ||
@@ -497,23 +581,28 @@ export const TasksModule: React.FC<{ mode?: 'admin' | 'employee' }> = ({ mode = 
         normalizeName(emp.name || emp.fullName) === normalizeName(rawManagerName) ||
         emp.employeeCode === rawManagerName ||
         emp.code === rawManagerName ||
-        emp.id === rawManagerName
+        resolveCanonicalEmployeeId(emp) === rawManagerName
       );
 
       if (match) {
-        return {
-          id: match.id || match.userId || match.code,
-          name: match.name || match.fullName,
-          employeeCode: match.employeeCode || match.code || match.id,
-          department: match.department || unitName,
-          position: match.position || 'Trưởng đơn vị',
-          role: 'USER' as const,
-        };
+        const canonicalId = resolveCanonicalEmployeeId(match);
+        if (canonicalId) {
+          return {
+            id: canonicalId,
+            name: match.name || match.fullName || '',
+            employeeCode: match.employeeCode || match.code || '',
+            department: match.department || unitName,
+            position: match.position || '',
+            role: 'USER' as const,
+          };
+        }
       }
     }
 
-    // If unit has employees, find the one with highest rank or position containing Trưởng / Giám đốc / Head / Lead
-    const unitEmployees = localEmployees.filter((employee) => isEmpInUnit(employee, targetUnit || { name: unitName }));
+    // 3. Nếu đơn vị có nhân sự, tìm quản lý trực tiếp trong danh sách nhân sự thật có ID chuẩn
+    const unitEmployees = localEmployees.filter(
+      (employee) => Boolean(resolveCanonicalEmployeeId(employee)) && isEmpInUnit(employee, targetUnit || { name: unitName }),
+    );
 
     if (unitEmployees.length > 0) {
       const top = unitEmployees.find((e) => {
@@ -521,14 +610,17 @@ export const TasksModule: React.FC<{ mode?: 'admin' | 'employee' }> = ({ mode = 
         return pos.includes('trưởng') || pos.includes('giám đốc') || pos.includes('head') || pos.includes('lead');
       }) || unitEmployees[0];
 
-      return {
-        id: top.id || top.userId || top.code,
-        name: top.name || top.fullName,
-        employeeCode: top.employeeCode || top.code || top.id,
-        department: top.department || unitName,
-        position: top.position || 'Trưởng đơn vị',
-        role: 'USER' as const,
-      };
+      const canonicalId = resolveCanonicalEmployeeId(top);
+      if (canonicalId) {
+        return {
+          id: canonicalId,
+          name: top.name || top.fullName || '',
+          employeeCode: top.employeeCode || top.code || '',
+          department: top.department || unitName,
+          position: top.position || '',
+          role: 'USER' as const,
+        };
+      }
     }
 
     return null;
@@ -635,9 +727,10 @@ export const TasksModule: React.FC<{ mode?: 'admin' | 'employee' }> = ({ mode = 
   };
 
   const handleCreate = async (values: any) => {
-    const assigneeIds = Array.isArray(values.assigneeIds) ? values.assigneeIds : [];
+    const validIds = new Set((isEmployee ? allowedAssignees : assignees).map((p) => p.id).filter(Boolean));
+    const assigneeIds = (Array.isArray(values.assigneeIds) ? values.assigneeIds : []).filter((id: string) => validIds.has(id));
     if (!assigneeIds.length) {
-      message.error('Vui lòng chọn ít nhất một người thực hiện.');
+      message.error('Vui lòng chọn ít nhất một người thực hiện hợp lệ trong hệ thống.');
       return;
     }
     if (!values.taskTitle || !String(values.taskTitle).trim()) {
@@ -646,6 +739,7 @@ export const TasksModule: React.FC<{ mode?: 'admin' | 'employee' }> = ({ mode = 
     }
     const defaultDueDate = new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10);
     const dueDate = values.dueDate ? String(values.dueDate).trim() : defaultDueDate;
+    const validCollabIds = (Array.isArray(values.collaboratorIds) ? values.collaboratorIds : []).filter((id: string) => validIds.has(id));
     const payload = {
       taskCode: values.taskCode,
       taskTitle: String(values.taskTitle).trim(),
@@ -653,7 +747,7 @@ export const TasksModule: React.FC<{ mode?: 'admin' | 'employee' }> = ({ mode = 
       projectName: values.unitName || '',
       priority: values.priority || 'Trung bình',
       dueDate,
-      collaboratorIds: Array.isArray(values.collaboratorIds) ? values.collaboratorIds : [],
+      collaboratorIds: validCollabIds,
     };
     try {
       for (const assigneeId of assigneeIds) {
@@ -661,45 +755,24 @@ export const TasksModule: React.FC<{ mode?: 'admin' | 'employee' }> = ({ mode = 
       }
       message.success(`Đã thêm nhiệm vụ cho ${assigneeIds.length} người thực hiện.`);
       setModalOpen(false);
-      localStorage.setItem('kiyovn_task_updated', String(Date.now()));
       window.dispatchEvent(new Event('kiyovn_task_updated'));
       await loadData();
     } catch (err: any) {
-      console.warn('Backend tasksApi.create error, saving locally:', err);
-      const created = assigneeIds.map((assigneeId: string, index: number) => {
-        const selectedAssignee = assignees.find((person) => person.id === assigneeId);
-        const collaborators = payload.collaboratorIds
-          .filter((id: string) => id !== assigneeId)
-          .map((id: string) => assignees.find((person) => person.id === id))
-          .filter((person): person is TaskAssignee => Boolean(person))
-          .map(person => ({ id: person.id, name: person.name, employeeCode: person.employeeCode }));
-        return dataService.createEnterpriseTask({
-          ...payload,
-          taskCode: index === 0 ? payload.taskCode : undefined,
-          assigneeId,
-          assignee: selectedAssignee ? `${selectedAssignee.name} (${selectedAssignee.employeeCode})` : 'Người thực hiện',
-          collaborators,
-        });
-      });
-      setTasks((current) => [...created, ...current]);
-      message.success(`Đã thêm nhiệm vụ cho ${assigneeIds.length} người thực hiện.`);
-      setModalOpen(false);
-      localStorage.setItem('kiyovn_task_updated', String(Date.now()));
-      window.dispatchEvent(new Event('kiyovn_task_updated'));
+      message.error(err?.response?.data?.message || 'Không thể giao nhiệm vụ lên máy chủ. Vui lòng thử lại.');
     }
   };
 
   const completeTask = async (task: EnterpriseTask) => {
     try {
       const response = await tasksApi.update(task.key, { status: 'Hoàn thành', progress: 100 });
-      updateTaskInState(response.data.task);
-    } catch {
-      const updated = dataService.updateEnterpriseTask(task.key, { status: 'Hoàn thành', progress: 100 });
-      if (updated) updateTaskInState(updated);
+      if (response?.data?.task) {
+        updateTaskInState(response.data.task);
+      }
+      window.dispatchEvent(new Event('kiyovn_task_updated'));
+      message.success('Đã nghiệm thu và hoàn thành nhiệm vụ.');
+    } catch (err: any) {
+      message.error(err?.response?.data?.message || 'Không thể cập nhật hoàn thành nhiệm vụ trên máy chủ.');
     }
-    localStorage.setItem('kiyovn_task_updated', String(Date.now()));
-    window.dispatchEvent(new Event('kiyovn_task_updated'));
-    message.success('Đã nghiệm thu và hoàn thành nhiệm vụ.');
   };
 
   const openEditTask = (task: EnterpriseTask) => {
@@ -709,7 +782,7 @@ export const TasksModule: React.FC<{ mode?: 'admin' | 'employee' }> = ({ mode = 
       taskTitle: task.taskTitle,
       priority: task.priority || 'Trung bình',
       unitName: task.projectName || 'Không có đơn vị',
-      assignee: task.assignee || 'Nhân viên',
+      assignee: task.assignee || '',
       dueDate: task.dueDate || new Date().toISOString().slice(0, 10),
       description: task.description || '',
       status: task.status || 'Đang thực hiện',
@@ -742,18 +815,10 @@ export const TasksModule: React.FC<{ mode?: 'admin' | 'employee' }> = ({ mode = 
       }
       message.success('Đã cập nhật nhiệm vụ thành công.');
       setEditModalOpen(false);
-      localStorage.setItem('kiyovn_task_updated', String(Date.now()));
       window.dispatchEvent(new Event('kiyovn_task_updated'));
       await loadData();
     } catch (err: any) {
-      console.warn('Backend update error, saving locally:', err);
-      const updated = dataService.updateEnterpriseTask(selectedTask.key, payload);
-      if (updated) updateTaskInState(updated);
-      else updateTaskInState({ ...selectedTask, ...payload });
-      message.success('Đã cập nhật nhiệm vụ thành công.');
-      setEditModalOpen(false);
-      localStorage.setItem('kiyovn_task_updated', String(Date.now()));
-      window.dispatchEvent(new Event('kiyovn_task_updated'));
+      message.error(err?.response?.data?.message || 'Không thể cập nhật nhiệm vụ lên máy chủ. Vui lòng thử lại.');
     }
   };
 
@@ -767,14 +832,12 @@ export const TasksModule: React.FC<{ mode?: 'admin' | 'employee' }> = ({ mode = 
       onOk: async () => {
         try {
           await tasksApi.remove(task.key);
+          setTasks((prev) => prev.filter((t) => t.key !== task.key));
+          window.dispatchEvent(new Event('kiyovn_task_updated'));
           message.success('Đã xóa nhiệm vụ thành công.');
-        } catch {
-          dataService.deleteEnterpriseTask(task.key);
-          message.success('Đã xóa nhiệm vụ thành công.');
+        } catch (err: any) {
+          message.error(err?.response?.data?.message || 'Không thể xóa nhiệm vụ trên máy chủ.');
         }
-        setTasks((prev) => prev.filter((t) => t.key !== task.key));
-        localStorage.setItem('kiyovn_task_updated', String(Date.now()));
-        window.dispatchEvent(new Event('kiyovn_task_updated'));
       },
     });
   };
@@ -783,14 +846,14 @@ export const TasksModule: React.FC<{ mode?: 'admin' | 'employee' }> = ({ mode = 
     if (!selectedTask || !comment.trim()) return;
     try {
       const response = await tasksApi.addComment(selectedTask.key, comment.trim());
-      updateTaskInState(response.data.task);
-    } catch {
-      const updated = dataService.addEnterpriseTaskComment(selectedTask.key, comment.trim());
-      if (updated) updateTaskInState(updated);
+      if (response?.data?.task) {
+        updateTaskInState(response.data.task);
+      }
+      window.dispatchEvent(new Event('kiyovn_task_updated'));
+      setComment('');
+    } catch (err: any) {
+      message.error(err?.response?.data?.message || 'Không thể gửi bình luận lên máy chủ.');
     }
-    localStorage.setItem('kiyovn_task_updated', String(Date.now()));
-    window.dispatchEvent(new Event('kiyovn_task_updated'));
-    setComment('');
   };
 
   const [submittingReport, setSubmittingReport] = useState(false);
@@ -956,9 +1019,8 @@ export const TasksModule: React.FC<{ mode?: 'admin' | 'employee' }> = ({ mode = 
       setReportModalOpen(false);
       setReportContent('');
       setReportFiles([]);
-      localStorage.setItem('kiyovn_task_updated', String(Date.now()));
       window.dispatchEvent(new Event('kiyovn_task_updated'));
-      message.success('Đã gửi báo cáo tiến độ thành công!');
+      message.success('Đã gửi báo cáo tiến độ thành công.');
     } catch (err: any) {
       console.error('Error submitting task report:', err);
       message.error(err?.response?.data?.message || err?.message || 'Có lỗi xảy ra khi gửi báo cáo. Vui lòng thử lại.');
@@ -1016,22 +1078,22 @@ export const TasksModule: React.FC<{ mode?: 'admin' | 'employee' }> = ({ mode = 
   };
 
   const columns = [
-    { title: 'Mã & hạn xử lý', key: 'code', width: 150, render: (_: unknown, task: EnterpriseTask) => <div><div style={{ fontWeight: 500, color: '#009688', display: 'flex', gap: 6, alignItems: 'center' }}><CheckSquareOutlined /> {task.taskCode}</div><div style={{ marginTop: 3, fontSize: 12, color: task.dueDate < new Date().toISOString().slice(0, 10) && task.status !== 'Hoàn thành' ? '#DC2626' : '#64748B' }}>Hạn: {task.dueDate}</div></div> },
-    { title: 'Nhiệm vụ / đơn vị', key: 'title', render: (_: unknown, task: EnterpriseTask) => <div><div style={{ fontWeight: 500, color: '#0F172A' }}>{task.taskTitle}</div>{task.projectName && <div style={{ marginTop: 2, fontSize: 12, color: '#2563EB' }}>{task.projectName}</div>}</div> },
-    { title: 'Người thực hiện', dataIndex: 'assignee', key: 'assignee', width: 190, render: (assignee: string) => <span style={{ display: 'flex', alignItems: 'center', gap: 5, fontWeight: 400 }}><UserOutlined style={{ color: '#009688' }} />{assignee}</span> },
+    { title: 'Mã, hạn xử lý', key: 'code', width: 150, render: (_: unknown, task: EnterpriseTask) => <div><div style={{ color: '#009688', display: 'flex', gap: 6, alignItems: 'center' }}><CheckSquareOutlined /> {task.taskCode}</div><div style={{ marginTop: 3, fontSize: 12, color: task.dueDate < new Date().toISOString().slice(0, 10) && task.status !== 'Hoàn thành' ? '#DC2626' : '#64748B' }}>Hạn: {task.dueDate}</div></div> },
+    { title: 'Nhiệm vụ / đơn vị', key: 'title', render: (_: unknown, task: EnterpriseTask) => <div><div style={{ color: '#0F172A' }}>{task.taskTitle}</div>{task.projectName && <div style={{ marginTop: 2, fontSize: 12, color: '#2563EB' }}>{task.projectName}</div>}</div> },
+    { title: 'Người thực hiện', dataIndex: 'assignee', key: 'assignee', width: 190, render: (assignee: string) => <span style={{ display: 'flex', alignItems: 'center', gap: 5 }}><UserOutlined style={{ color: '#009688' }} />{assignee}</span> },
     { title: 'Ưu tiên', dataIndex: 'priority', key: 'priority', width: 120, render: (priority: TaskPriority) => <Tag color={priorityColor(priority)}>{priority}</Tag> },
-    { title: 'Tiến độ', key: 'progress', width: 145, render: (_: unknown, task: EnterpriseTask) => <div><Progress percent={task.progress} size="small" showInfo={false} strokeColor={task.status === 'Hoàn thành' ? '#16A34A' : '#009688'} /><span style={{ fontSize: 12, fontWeight: 400, color: '#334155' }}>{task.progress}%</span></div> },
+    { title: 'Tiến độ', key: 'progress', width: 145, render: (_: unknown, task: EnterpriseTask) => <div><Progress percent={task.progress} showInfo={false} strokeColor={task.status === 'Hoàn thành' ? '#16A34A' : '#009688'} /><span style={{ fontSize: 12, color: '#334155' }}>{task.progress}%</span></div> },
     {
       title: 'Thao tác',
       key: 'actions',
-      width: isEmployee ? 110 : 180,
+      width: isEmployee ? 120 : 200,
       render: (_: unknown, task: EnterpriseTask) => (
         <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'nowrap', whiteSpace: 'nowrap' }}>
-          <Button size="small" icon={<EyeOutlined />} onClick={() => void openTask(task.key)}>
+          <Button icon={<EyeOutlined />} onClick={() => void openTask(task.key)}>
             Chi tiết
           </Button>
           {!isEmployee && (
-            <Button size="small" icon={<EditOutlined />} onClick={() => openEditTask(task)}>
+            <Button icon={<EditOutlined />} onClick={() => openEditTask(task)}>
               Sửa
             </Button>
           )}
@@ -1043,15 +1105,15 @@ export const TasksModule: React.FC<{ mode?: 'admin' | 'employee' }> = ({ mode = 
   return (
     <div style={{ padding: '16px 10px', width: '100%', boxSizing: 'border-box' }}>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: 14, marginBottom: 16 }}>
-        {[['Tổng nhiệm vụ', `${summary.total} nhiệm vụ`, '#009688'], ['Đang thực hiện', `${summary.inProgress} nhiệm vụ`, '#2563EB'], ['Chờ nghiệm thu', `${summary.waitingReview} nhiệm vụ`, '#D97706'], ['Đang quá hạn', `${summary.overdue} nhiệm vụ`, summary.overdue ? '#DC2626' : '#16A34A']].map(([label, value, color]) => <div key={label} style={{ background: '#FFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}><div style={{ color: '#64748B', fontSize: 12.5 }}>{label}</div><div style={{ color, fontWeight: 800, fontSize: 23, marginTop: 5 }}>{value}</div></div>)}
+        {[['Tổng nhiệm vụ', `${summary.total} nhiệm vụ`, '#009688'], ['Đang thực hiện', `${summary.inProgress} nhiệm vụ`, '#2563EB'], ['Chờ nghiệm thu', `${summary.waitingReview} nhiệm vụ`, '#D97706'], ['Đang quá hạn', `${summary.overdue} nhiệm vụ`, summary.overdue ? '#DC2626' : '#16A34A']].map(([label, value, color]) => <div key={label} style={{ background: '#FFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}><div style={{ color: '#64748B', fontSize: 13 }}>{label}</div><div style={{ color, fontSize: 22, marginTop: 5 }}>{value}</div></div>)}
       </div>
 
       <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, alignItems: 'center', flexWrap: 'wrap', marginBottom: 12 }}>
         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
-          {[['all', 'Tất cả'], ['urgent', 'Khẩn cấp'], ['in-progress', 'Đang thực hiện'], ['waiting-review', 'Chờ nghiệm thu'], ['completed', 'Hoàn thành']].map(([key, label]) => <Button key={key} size="small" onClick={() => { setFilterTab(key); setViewMode('list'); }} style={{ background: viewMode === 'list' && filterTab === key ? '#E0F2F1' : '#FFF', borderColor: viewMode === 'list' && filterTab === key ? '#009688' : '#CBD5E1', color: viewMode === 'list' && filterTab === key ? '#00796B' : '#475569', fontWeight: viewMode === 'list' && filterTab === key ? 700 : 500 }}>{label}</Button>)}
-          <Button size="small" aria-pressed={viewMode === 'list'} onClick={() => setViewMode('list')} style={{ background: viewMode === 'list' ? '#E0F2F1' : '#FFF', borderColor: viewMode === 'list' ? '#009688' : '#CBD5E1', color: viewMode === 'list' ? '#00796B' : '#475569' }}>Danh sách</Button>
-          <Button size="small" aria-pressed={viewMode === 'eisenhower'} onClick={() => { setFilterTab('all'); setViewMode('eisenhower'); }} style={{ background: viewMode === 'eisenhower' ? '#E0F2F1' : '#FFF', borderColor: viewMode === 'eisenhower' ? '#009688' : '#CBD5E1', color: viewMode === 'eisenhower' ? '#00796B' : '#475569', fontWeight: viewMode === 'eisenhower' ? 700 : 500 }}>Ma trận Eisenhower</Button>
-          <Button size="small" aria-pressed={viewMode === 'reports'} icon={<BarChartOutlined />} onClick={() => { setFilterTab('all'); setViewMode('reports'); }} style={{ background: viewMode === 'reports' ? '#E0F2F1' : '#FFF', borderColor: viewMode === 'reports' ? '#009688' : '#CBD5E1', color: viewMode === 'reports' ? '#00796B' : '#475569', fontWeight: viewMode === 'reports' ? 700 : 500 }}>Báo cáo</Button>
+          {[['all', 'Tất cả'], ['urgent', 'Khẩn cấp'], ['in-progress', 'Đang thực hiện'], ['waiting-review', 'Chờ nghiệm thu'], ['completed', 'Hoàn thành']].map(([key, label]) => <Button key={key} onClick={() => { setFilterTab(key); setViewMode('list'); }} style={{ background: viewMode === 'list' && filterTab === key ? '#E0F2F1' : '#FFF', borderColor: viewMode === 'list' && filterTab === key ? '#009688' : '#CBD5E1', color: viewMode === 'list' && filterTab === key ? '#00796B' : '#475569' }}>{label}</Button>)}
+          <Button aria-pressed={viewMode === 'list'} onClick={() => setViewMode('list')} style={{ background: viewMode === 'list' ? '#E0F2F1' : '#FFF', borderColor: viewMode === 'list' ? '#009688' : '#CBD5E1', color: viewMode === 'list' ? '#00796B' : '#475569' }}>Danh sách</Button>
+          <Button aria-pressed={viewMode === 'eisenhower'} onClick={() => { setFilterTab('all'); setViewMode('eisenhower'); }} style={{ background: viewMode === 'eisenhower' ? '#E0F2F1' : '#FFF', borderColor: viewMode === 'eisenhower' ? '#009688' : '#CBD5E1', color: viewMode === 'eisenhower' ? '#00796B' : '#475569' }}>Ma trận Eisenhower</Button>
+          <Button aria-pressed={viewMode === 'reports'} icon={<BarChartOutlined />} onClick={() => { setFilterTab('all'); setViewMode('reports'); }} style={{ background: viewMode === 'reports' ? '#E0F2F1' : '#FFF', borderColor: viewMode === 'reports' ? '#009688' : '#CBD5E1', color: viewMode === 'reports' ? '#00796B' : '#475569' }}>Báo cáo</Button>
         </div>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}><Input prefix={<SearchOutlined style={{ color: '#94A3B8' }} />} placeholder="Mã, tên việc, đơn vị, người làm..." value={searchText} onChange={(event) => setSearchText(event.target.value)} allowClear style={{ width: 270 }} /><Button icon={<ReloadOutlined />} onClick={() => void loadData()}>Tải lại</Button>{canCreateTask && <Button type="primary" icon={<PlusOutlined />} onClick={openCreateTask} style={{ background: '#009688', borderColor: '#009688' }}>Thêm nhiệm vụ</Button>}</div>
       </div>
@@ -1061,7 +1123,7 @@ export const TasksModule: React.FC<{ mode?: 'admin' | 'employee' }> = ({ mode = 
           <div className="transparent-table-card"><KTable dataSource={filteredTasks} columns={columns} pagination={{ pageSize: 8 }} /></div>
         ) : viewMode === 'eisenhower' ? (
           <section data-testid="eisenhower-matrix" aria-label="Ma trận Eisenhower" style={{ width: '100%' }}>
-            <div style={{ color: '#64748B', fontSize: 12.5, margin: '0 0 12px' }}>
+            <div style={{ color: '#64748B', fontSize: 13, margin: '0 0 12px' }}>
               Phân loại theo dữ liệu nhiệm vụ: ưu tiên Cao/Khẩn cấp là quan trọng; ưu tiên Khẩn cấp hoặc hạn đến hôm nay/quá hạn là khẩn cấp. Nhiệm vụ đã hoàn thành được ẩn. Ngày tính theo múi giờ Việt Nam.
             </div>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 320px), 1fr))', gap: 14 }}>
@@ -1071,7 +1133,7 @@ export const TasksModule: React.FC<{ mode?: 'admin' | 'employee' }> = ({ mode = 
                   <section key={group.key} data-testid={`eisenhower-quadrant-${group.key}`} aria-label={group.title} style={{ minWidth: 0, border: `1px solid ${color.border}`, borderRadius: 8, background: color.background, padding: 14 }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10, marginBottom: 10 }}>
                       <div>
-                        <div style={{ color: color.accent, fontSize: 15, fontWeight: 700 }}>{group.title}</div>
+                        <div style={{ color: color.accent, fontSize: 15 }}>{group.title}</div>
                         <div style={{ color: '#64748B', fontSize: 12, marginTop: 3 }}>{group.axis}</div>
                       </div>
                       <Tag color={group.tasks.length ? 'blue' : 'default'}>{group.tasks.length} nhiệm vụ</Tag>
@@ -1080,14 +1142,14 @@ export const TasksModule: React.FC<{ mode?: 'admin' | 'employee' }> = ({ mode = 
                       <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                         {group.tasks.map(task => (
                           <button key={task.key} type="button" onClick={() => void openTask(task.key)} style={{ width: '100%', textAlign: 'left', border: '1px solid #E2E8F0', borderRadius: 6, background: '#FFF', padding: '10px 11px', cursor: 'pointer', color: '#0F172A' }}>
-                            <span style={{ display: 'block', fontWeight: 600, overflowWrap: 'anywhere' }}>{task.taskTitle}</span>
-                            <span style={{ display: 'block', color: '#64748B', fontSize: 11.5, marginTop: 5, overflowWrap: 'anywhere' }}>{task.taskCode} · Hạn {task.dueDate || 'Chưa có hạn'}</span>
-                            <span style={{ display: 'block', color: '#475569', fontSize: 11.5, marginTop: 3 }}>{task.assignee || 'Chưa có người thực hiện'} · {task.priority}</span>
+                            <span style={{ display: 'block', overflowWrap: 'anywhere' }}>{task.taskTitle}</span>
+                            <span style={{ display: 'block', color: '#64748B', fontSize: 12, marginTop: 5, overflowWrap: 'anywhere' }}>{task.taskCode} · Hạn {task.dueDate || 'Chưa có hạn'}</span>
+                            <span style={{ display: 'block', color: '#475569', fontSize: 12, marginTop: 3 }}>{task.assignee || 'Chưa có người thực hiện'} · {task.priority}</span>
                           </button>
                         ))}
                       </div>
                     ) : (
-                      <div style={{ color: '#94A3B8', fontSize: 12.5, padding: '12px 4px' }}>Không có nhiệm vụ phù hợp.</div>
+                      <div style={{ color: '#94A3B8', fontSize: 13, padding: '12px 4px' }}>Không có nhiệm vụ phù hợp.</div>
                     )}
                   </section>
                 );
@@ -1098,9 +1160,9 @@ export const TasksModule: React.FC<{ mode?: 'admin' | 'employee' }> = ({ mode = 
           <section data-testid="task-reports" aria-label="Báo cáo nhiệm vụ" style={{ background: '#FFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 14 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap', marginBottom: 14 }}>
               <div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: '#0F172A', fontWeight: 700, fontSize: 16 }}><BarChartOutlined style={{ color: '#009688' }} />Báo cáo nhiệm vụ</div>
-                <div style={{ color: '#64748B', fontSize: 12.5, marginTop: 4 }}>Thống kê từ {filteredTasks.length} nhiệm vụ phù hợp với bộ lọc tìm kiếm.</div>
-                {taskDataSource === 'cache' && <div role="alert" style={{ color: '#9A3412', background: '#FFF7ED', border: '1px solid #FED7AA', borderRadius: 6, padding: '7px 9px', marginTop: 8, fontSize: 12.5 }}>Không tải được danh sách từ máy chủ. Báo cáo đang dùng dữ liệu lưu tạm và có thể chưa đồng bộ.</div>}
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: '#0F172A', fontSize: 16 }}><BarChartOutlined style={{ color: '#009688' }} />Báo cáo nhiệm vụ</div>
+                <div style={{ color: '#64748B', fontSize: 13, marginTop: 4 }}>Thống kê từ {filteredTasks.length} nhiệm vụ phù hợp với bộ lọc tìm kiếm.</div>
+                {taskDataSource === 'cache' && <div role="alert" style={{ color: '#9A3412', background: '#FFF7ED', border: '1px solid #FED7AA', borderRadius: 6, padding: '7px 9px', marginTop: 8, fontSize: 13 }}>Không tải được danh sách từ máy chủ. Báo cáo đang dùng dữ liệu lưu tạm và có thể chưa đồng bộ.</div>}
               </div>
               <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
                 <Select aria-label="Loại báo cáo nhiệm vụ" value={taskReportKind} onChange={(value) => setTaskReportKind(value as TaskReportKind)} options={TASK_REPORT_OPTIONS.map(option => ({ label: option.label, value: option.value }))} style={{ minWidth: 220 }} />
@@ -1115,7 +1177,7 @@ export const TasksModule: React.FC<{ mode?: 'admin' | 'employee' }> = ({ mode = 
                     : ['Nhóm thống kê', 'Số nhiệm vụ', 'Tỷ trọng', 'Tiến độ trung bình']
                   ).map((label, index) => <th key={label} scope="col" style={{ textAlign: index === 0 ? 'left' : 'right', padding: '10px 12px', color: '#64748B', fontSize: 12, borderBottom: '1px solid #E2E8F0' }}>{label}</th>)}</tr></thead>
                   <tbody>{taskReportRows.map(row => <tr key={row.label}>
-                    <th scope="row" style={{ textAlign: 'left', padding: '11px 12px', fontWeight: 600, color: '#1E293B', borderBottom: '1px solid #F1F5F9' }}>{row.label}</th>
+                    <th scope="row" style={{ textAlign: 'left', padding: '11px 12px', color: '#1E293B', borderBottom: '1px solid #F1F5F9' }}>{row.label}</th>
                     <td style={{ textAlign: 'right', padding: '11px 12px', color: '#334155', borderBottom: '1px solid #F1F5F9' }}>{row.count}</td>
                     <td style={{ textAlign: 'right', padding: '11px 12px', color: '#334155', borderBottom: '1px solid #F1F5F9' }}>{row.percentage}%</td>
                     <td style={{ textAlign: 'right', padding: '11px 12px', color: '#334155', borderBottom: '1px solid #F1F5F9' }}>{row.averageProgress === null ? '—' : `${row.averageProgress}%`}</td>
@@ -1152,13 +1214,9 @@ export const TasksModule: React.FC<{ mode?: 'admin' | 'employee' }> = ({ mode = 
               showSearch
               allowClear
               placeholder={selectedUnit && unitAssignees.length === 0 ? 'Đơn vị này chưa phân công Trưởng đơn vị' : 'Có thể chọn người thực hiện'}
-              options={unitAssignees.filter((person) => person && (person.name || person.employeeCode)).map((person) => ({
+              options={unitAssignees.filter((person) => person && person.id && person.name).map((person) => ({
                 value: person.id,
-                label: `${person.name && person.name !== 'undefined' ? person.name : 'Nhân viên'} (${person.employeeCode || person.id})${
-                  (!isEmployee && selectedUnit) || (isEmployee && childManagedUnits.some(u => normalizeName(u.name) === normalizeName(selectedUnit)))
-                    ? ''
-                    : ''
-                }`,
+                label: person.employeeCode ? `${person.name} (${person.employeeCode})` : person.name,
               }))}
               filterOption={(input, option) =>
                 (option?.label ?? '').toString().toLowerCase().includes(input.toLowerCase())
@@ -1172,8 +1230,8 @@ export const TasksModule: React.FC<{ mode?: 'admin' | 'employee' }> = ({ mode = 
               allowClear
               placeholder="Chọn người cùng phối hợp"
               options={(isEmployee ? allowedAssignees : assignees)
-                .filter(person => person && (person.name || person.employeeCode))
-                .map(person => ({ value: person.id, label: `${person.name || 'Nhân viên'} (${person.employeeCode || person.id})` }))}
+                .filter(person => person && person.id && person.name)
+                .map(person => ({ value: person.id, label: person.employeeCode ? `${person.name} (${person.employeeCode})` : person.name }))}
               filterOption={(input, option) => (option?.label ?? '').toString().toLowerCase().includes(input.toLowerCase())}
             />
           </Form.Item>
@@ -1187,7 +1245,7 @@ export const TasksModule: React.FC<{ mode?: 'admin' | 'employee' }> = ({ mode = 
         <Form form={editForm} layout="vertical" onFinish={handleEdit} style={{ marginTop: 14 }}>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
             <Form.Item name="taskCode" label="Mã nhiệm vụ">
-              <Input readOnly disabled style={{ background: '#F8FAFC', color: '#64748B' }} />
+              <Input readOnly disabled style={{ color: '#64748B' }} />
             </Form.Item>
             <Form.Item name="priority" label="Độ ưu tiên" rules={[{ required: true }]}>
               <Select options={['Khẩn cấp', 'Cao', 'Trung bình', 'Thấp'].map((item) => ({ label: item, value: item }))} />
@@ -1206,10 +1264,10 @@ export const TasksModule: React.FC<{ mode?: 'admin' | 'employee' }> = ({ mode = 
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
             <Form.Item name="unitName" label="Đơn vị">
-              <Input readOnly disabled style={{ background: '#F8FAFC', color: '#64748B' }} />
+              <Input readOnly disabled style={{ color: '#64748B' }} />
             </Form.Item>
             <Form.Item name="assignee" label="Người thực hiện">
-              <Input readOnly disabled style={{ background: '#F8FAFC', color: '#64748B' }} />
+              <Input readOnly disabled style={{ color: '#64748B' }} />
             </Form.Item>
           </div>
           <Form.Item name="dueDate" label="Hạn hoàn thành" rules={[{ required: true }]}>
@@ -1241,16 +1299,16 @@ export const TasksModule: React.FC<{ mode?: 'admin' | 'employee' }> = ({ mode = 
           <div style={{ paddingBottom: 6 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, alignItems: 'flex-start' }}>
               <div>
-                <div style={{ color: '#009688', fontSize: 12, fontWeight: 800 }}>{selectedTask.taskCode}</div>
-                <div style={{ color: '#0F172A', fontSize: 16, fontWeight: 700, marginTop: 4 }}>{selectedTask.taskTitle}</div>
+                <div style={{ color: '#009688', fontSize: 13 }}>{selectedTask.taskCode}</div>
+                <div style={{ color: '#0F172A', fontSize: 16, marginTop: 4 }}>{selectedTask.taskTitle}</div>
               </div>
               <Tag color={statusColor(selectedTask.status)}>{selectedTask.status}</Tag>
             </div>
-            <div style={{ marginTop: 8, color: '#475569', fontSize: 12.5 }}>
+            <div style={{ marginTop: 8, color: '#475569', fontSize: 13 }}>
               {[selectedTask.projectName, selectedTask.assignee, `Hạn ${selectedTask.dueDate}`].filter(Boolean).join(' · ')}
             </div>
             {selectedTask.description && (
-              <div style={{ marginTop: 10, color: '#334155', whiteSpace: 'pre-wrap', fontSize: 13 }}>
+              <div style={{ marginTop: 10, color: '#334155', whiteSpace: 'pre-wrap', fontSize: 14 }}>
                 {selectedTask.description}
               </div>
             )}
@@ -1259,9 +1317,9 @@ export const TasksModule: React.FC<{ mode?: 'admin' | 'employee' }> = ({ mode = 
           <div style={{ paddingBottom: 6 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <strong>Tiến độ hoàn thành</strong>
+                <span>Tiến độ hoàn thành</span>
               </div>
-              <strong style={{ color: selectedTask.status === 'Hoàn thành' ? '#16A34A' : '#009688' }}>{selectedTask.progress}%</strong>
+              <span style={{ color: selectedTask.status === 'Hoàn thành' ? '#16A34A' : '#009688' }}>{selectedTask.progress}%</span>
             </div>
             <Progress percent={selectedTask.progress} strokeColor={selectedTask.status === 'Hoàn thành' ? '#16A34A' : '#009688'} />
           </div>
@@ -1269,12 +1327,12 @@ export const TasksModule: React.FC<{ mode?: 'admin' | 'employee' }> = ({ mode = 
           {selectedTask.reports?.length ? (
             <div style={{ paddingBottom: 6 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-                <div style={{ fontWeight: 700, color: '#1E293B', display: 'flex', alignItems: 'center', gap: 6 }}>
+                <div style={{ color: '#1E293B', display: 'flex', alignItems: 'center', gap: 6 }}>
                   <FileTextOutlined style={{ color: '#009688' }} /> Báo cáo công việc
                 </div>
                 <span
                   onClick={() => void openAllReports()}
-                  style={{ cursor: 'pointer', color: '#009688', fontWeight: 600, fontSize: 13, userSelect: 'none' }}
+                  style={{ cursor: 'pointer', color: '#009688', fontSize: 13, userSelect: 'none' }}
                 >
                   Xem thêm
                 </span>
@@ -1286,7 +1344,7 @@ export const TasksModule: React.FC<{ mode?: 'admin' | 'employee' }> = ({ mode = 
                 return (
                   <div key={latestReport.key} style={{ padding: '4px 0' }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-                      <Tag color={statusColor(latestReport.status)} style={{ height: 26, display: 'inline-flex', alignItems: 'center', margin: 0, fontWeight: 600 }}>
+                      <Tag color={statusColor(latestReport.status)} style={{ height: 26, display: 'inline-flex', alignItems: 'center', margin: 0 }}>
                         {latestReport.progress}% {latestReport.status}
                       </Tag>
                       {renderTime(latestReport.createdAt) ? (
@@ -1307,7 +1365,7 @@ export const TasksModule: React.FC<{ mode?: 'admin' | 'employee' }> = ({ mode = 
                               display: 'inline-flex',
                               alignItems: 'center',
                               gap: 6,
-                              background: '#F8FAFC',
+                              background: '#FFFFFF',
                               border: '1px solid #CBD5E1',
                               borderRadius: 6,
                               padding: '4px 10px',
@@ -1321,7 +1379,6 @@ export const TasksModule: React.FC<{ mode?: 'admin' | 'employee' }> = ({ mode = 
                                 overflow: 'hidden',
                                 textOverflow: 'ellipsis',
                                 whiteSpace: 'nowrap',
-                                fontWeight: 500,
                                 color: '#1E293B',
                               }}
                               title={attachment.name}
@@ -1334,20 +1391,18 @@ export const TasksModule: React.FC<{ mode?: 'admin' | 'employee' }> = ({ mode = 
                               </span>
                             )}
                             <Button
-                              size="small"
                               type="text"
                               icon={<EyeOutlined style={{ color: '#009688' }} />}
                               onClick={() => void handleOpenAttachment(attachment)}
                               title="Xem tệp"
-                              style={{ height: 22, width: 22, padding: 0, marginLeft: 2 }}
+                              style={{ width: 32, padding: 0, marginLeft: 2 }}
                             />
                             <Button
-                              size="small"
                               type="text"
                               icon={<DownloadOutlined style={{ color: '#2563EB' }} />}
                               onClick={() => void downloadAttachment(attachment)}
                               title="Tải file về máy"
-                              style={{ height: 22, width: 22, padding: 0 }}
+                              style={{ width: 32, padding: 0 }}
                             />
                           </div>
                         ))}
@@ -1361,7 +1416,7 @@ export const TasksModule: React.FC<{ mode?: 'admin' | 'employee' }> = ({ mode = 
 
           <div style={{ paddingBottom: 6, display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
             <div>
-              <div style={{ fontWeight: 700, color: '#1E293B', fontSize: 13.5, display: 'flex', alignItems: 'center', gap: 6 }}>
+              <div style={{ color: '#1E293B', fontSize: 14, display: 'flex', alignItems: 'center', gap: 6 }}>
                 <CommentOutlined style={{ color: '#009688' }} /> Trao đổi
               </div>
               <div style={{ fontSize: 12, color: '#64748B', marginTop: 2 }}>
@@ -1375,7 +1430,7 @@ export const TasksModule: React.FC<{ mode?: 'admin' | 'employee' }> = ({ mode = 
 
           {selectedTask.activities?.length ? (
             <div>
-              <div style={{ fontWeight: 700, marginBottom: 8, color: '#1E293B' }}>
+              <div style={{ marginBottom: 8, color: '#1E293B' }}>
                 <ClockCircleOutlined style={{ color: '#009688', marginRight: 6 }} /> Nhật ký hoạt động
               </div>
               <div
@@ -1389,8 +1444,8 @@ export const TasksModule: React.FC<{ mode?: 'admin' | 'employee' }> = ({ mode = 
                 }}
               >
                 {selectedTask.activities.map((item) => (
-                  <div key={item.key} style={{ padding: '4px 0', fontSize: 12.5, lineHeight: '22px' }}>
-                    <strong>{item.actor}</strong> {cleanDashes(item.content)}
+                  <div key={item.key} style={{ padding: '4px 0', fontSize: 13, lineHeight: '22px' }}>
+                    <span>{item.actor}</span> {cleanDashes(item.content)}
                     {renderTime(item.createdAt) ? (
                       <span style={{ color: '#94A3B8', marginLeft: 6 }}>{renderTime(item.createdAt)}</span>
                     ) : null}
@@ -1435,11 +1490,11 @@ export const TasksModule: React.FC<{ mode?: 'admin' | 'employee' }> = ({ mode = 
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10, maxHeight: 300, overflowY: 'auto', paddingRight: 4 }}>
               {selectedTask.comments?.length ? (
                 selectedTask.comments.map((item) => (
-                  <div key={item.key} style={{ background: '#F8FAFC', border: '1px solid #E2E8F0', borderRadius: 6, padding: '10px 12px' }}>
+                  <div key={item.key} style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 6, padding: '10px 12px' }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
-                      <span style={{ fontWeight: 700, fontSize: 12.5, color: '#0F172A' }}>{item.author}</span>
+                      <span style={{ fontSize: 13, color: '#0F172A' }}>{item.author}</span>
                       {renderTime(item.createdAt) ? (
-                        <span style={{ fontSize: 11.5, color: '#94A3B8' }}>{renderTime(item.createdAt)}</span>
+                        <span style={{ fontSize: 12, color: '#94A3B8' }}>{renderTime(item.createdAt)}</span>
                       ) : null}
                     </div>
                     <div style={{ fontSize: 13, color: '#334155', whiteSpace: 'pre-wrap', lineHeight: 1.5 }}>{cleanDashes(item.content)}</div>
@@ -1485,7 +1540,7 @@ export const TasksModule: React.FC<{ mode?: 'admin' | 'employee' }> = ({ mode = 
         {selectedTask && (
           <div style={{ paddingTop: 8 }}>
             <div>
-              <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 6, color: '#334155' }}>
+              <div style={{ fontSize: 14, marginBottom: 6, color: '#334155' }}>
                 Tiến độ hoàn thành
               </div>
               <Input
@@ -1499,7 +1554,7 @@ export const TasksModule: React.FC<{ mode?: 'admin' | 'employee' }> = ({ mode = 
             </div>
 
             <div style={{ marginTop: 14 }}>
-              <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 6, color: '#334155' }}>
+              <div style={{ fontSize: 14, marginBottom: 6, color: '#334155' }}>
                 Nội dung báo cáo
               </div>
               <Input.TextArea
@@ -1511,7 +1566,7 @@ export const TasksModule: React.FC<{ mode?: 'admin' | 'employee' }> = ({ mode = 
             </div>
 
             <div style={{ marginTop: 14 }}>
-              <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 6, color: '#334155' }}>
+              <div style={{ fontSize: 14, marginBottom: 6, color: '#334155' }}>
                 Đính kèm tài liệu
               </div>
               <Upload.Dragger
@@ -1526,10 +1581,10 @@ export const TasksModule: React.FC<{ mode?: 'admin' | 'employee' }> = ({ mode = 
                   return false;
                 }}
                 showUploadList={false}
-                style={{ padding: '16px 14px', background: '#FAFAFA', borderColor: '#CBD5E1' }}
+                style={{ padding: '16px 14px', background: '#FFFFFF', borderColor: '#CBD5E1' }}
               >
                 <UploadOutlined style={{ fontSize: 24, color: '#009688' }} />
-                <div style={{ marginTop: 6, fontWeight: 600, color: '#1E293B', fontSize: 13 }}>
+                <div style={{ marginTop: 6, color: '#1E293B', fontSize: 14 }}>
                   Bấm chọn hoặc kéo thả file vào đây
                 </div>
                 <div style={{ fontSize: 12, color: '#64748B', marginTop: 2 }}>
@@ -1539,32 +1594,31 @@ export const TasksModule: React.FC<{ mode?: 'admin' | 'employee' }> = ({ mode = 
 
               {reportFiles.length > 0 && (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 10 }}>
-                  <div style={{ fontSize: 12, fontWeight: 600, color: '#475569' }}>
+                  <div style={{ fontSize: 13, color: '#475569' }}>
                     Danh sách {reportFiles.length} file đính kèm:
                   </div>
                   {reportFiles.map((file, index) => (
                     <div
-                      key={`${file.name}-${index}`}
+                      key={`${file.name}-${file.size}-${index}`}
                       style={{
                         display: 'flex',
                         alignItems: 'center',
                         justifyContent: 'space-between',
                         gap: 8,
-                        fontSize: 12.5,
+                        fontSize: 13,
                         padding: '6px 10px',
-                        background: '#F8FAFC',
+                        background: '#FFFFFF',
                         border: '1px solid #E2E8F0',
                         borderRadius: 6,
                       }}
                     >
                       <span style={{ display: 'flex', alignItems: 'center', gap: 6, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                         <PaperClipOutlined style={{ color: '#009688' }} />
-                        <strong style={{ color: '#1E293B' }}>{file.name}</strong>
-                        <span style={{ color: '#64748B', fontSize: 11.5 }}>({formatFileSize(file.size)})</span>
+                        <span style={{ color: '#1E293B' }}>{file.name}</span>
+                        <span style={{ color: '#64748B', fontSize: 12 }}>({formatFileSize(file.size)})</span>
                       </span>
                       <div style={{ display: 'flex', gap: 6 }}>
                         <Button
-                          size="small"
                           danger
                           disabled={submittingReport}
                           onClick={() => setReportFiles((current) => current.filter((_, fileIndex) => fileIndex !== index))}
@@ -1626,7 +1680,7 @@ export const TasksModule: React.FC<{ mode?: 'admin' | 'employee' }> = ({ mode = 
                       }}
                     >
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
-                        <Tag color={statusColor(report.status)} style={{ height: 26, display: 'inline-flex', alignItems: 'center', margin: 0, fontWeight: 600 }}>
+                        <Tag color={statusColor(report.status)} style={{ height: 26, display: 'inline-flex', alignItems: 'center', margin: 0 }}>
                           {report.progress}% {report.status}
                         </Tag>
                         {renderTime(report.createdAt) ? (
@@ -1647,7 +1701,7 @@ export const TasksModule: React.FC<{ mode?: 'admin' | 'employee' }> = ({ mode = 
                                 display: 'inline-flex',
                                 alignItems: 'center',
                                 gap: 6,
-                                background: '#F8FAFC',
+                                background: '#FFFFFF',
                                 border: '1px solid #CBD5E1',
                                 borderRadius: 6,
                                 padding: '4px 10px',
@@ -1661,7 +1715,6 @@ export const TasksModule: React.FC<{ mode?: 'admin' | 'employee' }> = ({ mode = 
                                   overflow: 'hidden',
                                   textOverflow: 'ellipsis',
                                   whiteSpace: 'nowrap',
-                                  fontWeight: 500,
                                   color: '#1E293B',
                                 }}
                                 title={attachment.name}
@@ -1674,20 +1727,18 @@ export const TasksModule: React.FC<{ mode?: 'admin' | 'employee' }> = ({ mode = 
                                 </span>
                               )}
                               <Button
-                                size="small"
                                 type="text"
                                 icon={<EyeOutlined style={{ color: '#009688' }} />}
                                 onClick={() => void handleOpenAttachment(attachment)}
                                 title="Xem tệp"
-                                style={{ height: 22, width: 22, padding: 0, marginLeft: 2 }}
+                                style={{ width: 32, padding: 0, marginLeft: 2 }}
                               />
                               <Button
-                                size="small"
                                 type="text"
                                 icon={<DownloadOutlined style={{ color: '#2563EB' }} />}
                                 onClick={() => void downloadAttachment(attachment)}
                                 title="Tải file về máy"
-                                style={{ height: 22, width: 22, padding: 0 }}
+                                style={{ width: 32, padding: 0 }}
                               />
                             </div>
                           ))}
@@ -1710,7 +1761,7 @@ export const TasksModule: React.FC<{ mode?: 'admin' | 'employee' }> = ({ mode = 
         )}
       </Modal>
 
-      {/* MODAL XEM TRỰC TIẾP FILE ĐÍNH KÈM (KHÔNG CẦN TẢI VỀ) */}
+      {/* MODAL XEM TRỰC TIẾP FILE ĐÍNH KÈM */}
       <Modal
         title={<div style={{ display: 'flex', alignItems: 'center', gap: 8 }}><EyeOutlined style={{ color: '#009688' }} /><span>Xem tệp đính kèm: {previewAttachment?.name}</span></div>}
         open={!!previewAttachment}
@@ -1720,7 +1771,7 @@ export const TasksModule: React.FC<{ mode?: 'admin' | 'employee' }> = ({ mode = 
         style={{ top: 20 }}
       >
         {previewBlobUrl && previewAttachment && (
-          <div style={{ height: '70vh', width: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', background: '#F8FAFC', borderRadius: 8, overflow: 'hidden' }}>
+          <div style={{ height: '70vh', width: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, overflow: 'hidden' }}>
             {previewAttachment.name.match(/\.(png|jpe?g|gif|webp|svg)$/i) ? (
               <img src={previewBlobUrl} alt={previewAttachment.name} style={{ maxWidth: '100%', maxHeight: '100%', objectFit: 'contain' }} />
             ) : previewAttachment.name.match(/\.pdf$/i) ? (
@@ -1730,7 +1781,7 @@ export const TasksModule: React.FC<{ mode?: 'admin' | 'employee' }> = ({ mode = 
             ) : (
               <div style={{ textAlign: 'center', padding: 30 }}>
                 <PaperClipOutlined style={{ fontSize: 48, color: '#009688', marginBottom: 12 }} />
-                <div style={{ fontSize: 16, fontWeight: 700, color: '#0F172A' }}>{previewAttachment.name}</div>
+                <div style={{ fontSize: 16, color: '#0F172A' }}>{previewAttachment.name}</div>
                 <div style={{ fontSize: 13, color: '#64748B', marginTop: 4 }}>Tệp đính kèm đã mở trực tiếp trên giao diện</div>
                 <Button type="primary" icon={<DownloadOutlined />} onClick={() => void downloadAttachment(previewAttachment)} style={{ marginTop: 16, background: '#009688', borderColor: '#009688' }}>
                   Tải tệp về máy

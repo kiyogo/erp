@@ -128,7 +128,7 @@ export const AssetTodoModule: React.FC<{ mode?: 'admin' | 'employee' }> = ({ mod
   const handleOpenCreate = () => {
     form.resetFields();
     form.setFieldsValue({
-      taskCode: `CV-TS-${globalThis.crypto?.randomUUID?.().slice(0, 8).toUpperCase() || Math.random().toString(36).slice(2, 10).toUpperCase()}`,
+      taskCode: `CV-TS-${crypto.randomUUID().slice(0, 8).toUpperCase()}`,
     });
     setModalOpen(true);
   };
@@ -141,7 +141,7 @@ export const AssetTodoModule: React.FC<{ mode?: 'admin' | 'employee' }> = ({ mod
       if (!Number.isFinite(estimatedHours) || estimatedHours < 0.5 || estimatedHours > 1000) throw new Error('Thời gian dự kiến phải từ 0,5 đến 1.000 giờ.');
       const newItem: AssetTodoItem = {
         ...values,
-        key: globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`,
+        key: crypto.randomUUID(),
         estimatedHours,
         actualHours: 0,
         assignedStaff: staffOptions.find((employee) => employee.id === values.assignedStaffId)?.name || '',

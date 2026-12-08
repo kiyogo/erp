@@ -106,7 +106,7 @@ export const AssetSystemModule: React.FC<{ subType?: string }> = ({ subType }) =
   const handleOpenCreate = () => {
     form.resetFields();
     form.setFieldsValue({
-      code: `AS-CFG-${globalThis.crypto?.randomUUID?.().slice(0, 8).toUpperCase() || Math.random().toString(36).slice(2, 10).toUpperCase()}`,
+      code: `AS-CFG-${crypto.randomUUID().slice(0, 8).toUpperCase()}`,
       category: 'Vị trí & Tủ Rack',
     });
     setModalOpen(true);
@@ -128,7 +128,7 @@ export const AssetSystemModule: React.FC<{ subType?: string }> = ({ subType }) =
     try {
       const newItem = await dataService.createGenericRecord('asset_systems', {
         ...values,
-        key: `asset-config-${globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`}`,
+        key: `asset-config-${crypto.randomUUID()}`,
         code: String(values.code || '').trim(),
         name: String(values.name || '').trim(),
         details: String(values.details || '').trim(),
@@ -163,7 +163,9 @@ export const AssetSystemModule: React.FC<{ subType?: string }> = ({ subType }) =
       message.error('Quy tắc phải có {YYYY} và {####}.');
       return;
     }
-    const randomSeq = String(Math.floor(Math.random() * 10_000)).padStart(4, '0');
+    const seqBuffer = new Uint32Array(1);
+    crypto.getRandomValues(seqBuffer);
+    const randomSeq = String(seqBuffer[0] % 10_000).padStart(4, '0');
     const result = pattern.replace('{YYYY}', String(year)).replace('{####}', randomSeq);
     setTestGeneratedCode(result);
     message.info(`Mã xem trước: ${result}. Mã này chưa được đặt cho tài sản.`);
@@ -242,12 +244,12 @@ export const AssetSystemModule: React.FC<{ subType?: string }> = ({ subType }) =
       <div style={{ display: 'flex', gap: 8, marginBottom: 14, flexWrap: 'wrap' }}>
         {[
           { key: 'all', label: 'Tất cả thiết lập' },
-          { key: 'Vị trí & Tủ Rack', label: '📍 Vị trí & Tủ Rack IDC' },
+          { key: 'Vị trí & Tủ Rack', label: 'Vị trí và Tủ Rack IDC' },
           { key: 'Định mức cấp phát chức danh', label: 'Định mức theo chức danh', icon: <AuditOutlined style={{ color: '#64748B' }} /> },
-          { key: 'Quy tắc sinh mã tự động', label: '🔢 Quy tắc sinh mã tự động' },
-          { key: 'Nhóm & Loại tài sản', label: '🏷️ Nhóm & Loại tài sản' },
-          { key: 'Mẫu văn bản & Quy trình', label: '📄 Mẫu văn bản & Quy trình' },
-          { key: 'Nhà cung cấp', label: 'Nhà cung cấp & SLA', icon: <BankOutlined style={{ color: '#6366F1' }} /> },
+          { key: 'Quy tắc sinh mã tự động', label: 'Quy tắc sinh mã tự động' },
+          { key: 'Nhóm & Loại tài sản', label: 'Nhóm và Loại tài sản' },
+          { key: 'Mẫu văn bản & Quy trình', label: 'Mẫu văn bản và Quy trình' },
+          { key: 'Nhà cung cấp', label: 'Nhà cung cấp và SLA', icon: <BankOutlined style={{ color: '#6366F1' }} /> },
         ].map((tab) => (
           <button
             key={tab.key}

@@ -146,22 +146,10 @@ export const EmployeesModule: React.FC = () => {
 
   const isSuperAdmin = (item: any) =>
     item?.role === 'ADMIN' ||
-    item?.role === 'Super Admin' ||
-    item?.code === 'ADMIN-001' ||
-    item?.employeeCode === 'ADMIN-001' ||
-    (item?.email && (item.email.toLowerCase().includes('admin') || item.email.toLowerCase() === 'tung@kiyovn.local'));
+    item?.role === 'Super Admin';
 
   const applyOrgUnitOptions = (unitNames: string[]) => {
-    const defaultDepartments = [
-      'Ban Giám Đốc',
-      'Phòng Kỹ thuật & Công nghệ',
-      'Phòng Kinh doanh & Tiếp thị',
-      'Phòng Tài chính - Kế toán',
-      'Phòng Hành chính - Nhân sự',
-      'Phòng Vận hành & Dịch vụ',
-      'Khối Dự án',
-    ];
-    const allUnits = Array.from(new Set([...unitNames, ...(unitNames.length === 0 ? defaultDepartments : [])]))
+    const allUnits = Array.from(new Set(unitNames))
       .map((name) => String(name).trim())
       .filter(Boolean)
       .sort((a, b) => a.localeCompare(b, 'vi'));
@@ -414,26 +402,27 @@ export const EmployeesModule: React.FC = () => {
   };
 
   const loadNotesForEmployee = async (emp: EnterpriseEmployee) => {
-    const empId = String(emp.id || emp.key || emp.code);
+    const empId = String(emp.id || emp.userId || emp.key || '');
+    if (!empId) {
+      setNoteText('');
+      return;
+    }
     try {
       const res = await collectionsApi.get<any>('employee_notes', { limit: 500 });
       const allNotes = res.data?.data || [];
-      const found = allNotes.find((n: any) => String(n.employeeId) === empId || String(n.employeeCode) === String(emp.code));
+      const found = allNotes.find((n: any) =>
+        String(n.employeeId || '') === empId ||
+        (!n.employeeId && emp.code && String(n.employeeCode || '') === String(emp.code))
+      );
       if (found) {
         setNoteText(found.content || found.note || '');
         return;
       }
-    } catch {}
-
-    try {
-      const saved = localStorage.getItem(`emp_note_${empId}`);
-      if (saved) {
-        setNoteText(saved);
-        return;
-      }
-    } catch {}
-
-    setNoteText('');
+      setNoteText('');
+    } catch (error: any) {
+      message.error(error?.response?.data?.message || 'Không thể tải ghi chú nhân sự từ máy chủ.');
+      setNoteText('');
+    }
   };
 
   const handleOpenNotes = async (emp: EnterpriseEmployee) => {
@@ -445,33 +434,44 @@ export const EmployeesModule: React.FC = () => {
 
   const handleSaveNote = async () => {
     if (!targetEmpForNotes) return;
+    const empId = String(targetEmpForNotes.id || targetEmpForNotes.userId || targetEmpForNotes.key || '');
+    if (!empId) {
+      message.error('Không xác định được mã định danh nhân sự.');
+      return;
+    }
     setSavingNote(true);
-    const empId = String(targetEmpForNotes.id || targetEmpForNotes.key || targetEmpForNotes.code);
     const text = noteText.trim();
 
     try {
-      localStorage.setItem(`emp_note_${empId}`, text);
-      const res = await collectionsApi.get<any>('employee_notes', { limit: 500 }).catch(() => ({ data: { data: [] } }));
+      const res = await collectionsApi.get<any>('employee_notes', { limit: 500 });
       const allNotes = res.data?.data || [];
-      const filtered = allNotes.filter((n: any) => String(n.employeeId) !== empId && String(n.employeeCode) !== String(targetEmpForNotes.code));
+      const existing = allNotes.find((n: any) =>
+        String(n.employeeId || '') === empId ||
+        (!n.employeeId && targetEmpForNotes.code && String(n.employeeCode || '') === String(targetEmpForNotes.code))
+      );
+      const recordKey = String(existing?.key || existing?.id || `note_${empId}`);
+
       if (text) {
-        const noteRecord = {
-          id: `note_${empId}`,
+        const notePatch = {
           employeeId: empId,
-          employeeCode: targetEmpForNotes.code,
-          employeeName: targetEmpForNotes.name,
+          employeeCode: targetEmpForNotes.code || '',
+          employeeName: targetEmpForNotes.name || '',
           content: text,
           updatedAt: new Date().toISOString(),
         };
-        await collectionsApi.replace('employee_notes', [noteRecord, ...filtered]).catch(() => {});
-      } else {
-        await collectionsApi.replace('employee_notes', filtered).catch(() => {});
+        if (existing) {
+          await collectionsApi.update('employee_notes', recordKey, notePatch);
+        } else {
+          await collectionsApi.create('employee_notes', { key: recordKey, ...notePatch }, recordKey);
+        }
+      } else if (existing) {
+        await collectionsApi.remove('employee_notes', recordKey);
       }
-      message.success('Đã lưu ghi chú thành công!');
+
+      message.success('Đã lưu ghi chú thành công.');
       setNotesModalOpen(false);
-    } catch {
-      message.success('Đã lưu ghi chú!');
-      setNotesModalOpen(false);
+    } catch (error: any) {
+      message.error(error?.response?.data?.message || 'Không thể lưu ghi chú lên máy chủ. Vui lòng thử lại.');
     } finally {
       setSavingNote(false);
     }
@@ -496,14 +496,14 @@ export const EmployeesModule: React.FC = () => {
 
   const columns = [
     {
-      title: 'Mã & Họ tên nhân viên',
+      title: 'Mã và họ tên nhân viên',
       key: 'name',
       render: (_: any, record: EnterpriseEmployee) => (
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
           <EmployeeAvatar3x4 employee={record} width={33} height={44} borderRadius={4} />
           <div>
-            <div style={{ fontWeight: 700, color: '#0F172A', fontSize: 13.5 }}>{record?.name || 'Chưa đặt tên'}</div>
-            <div style={{ fontSize: 11.5, color: '#009688', fontWeight: 600 }}>
+            <div style={{ color: '#0F172A', fontSize: 14 }}>{record?.name || 'Chưa đặt tên'}</div>
+            <div style={{ fontSize: 12, color: '#009688' }}>
               Mã: <code>{record?.code || record?.employeeCode || 'NV'}</code>{record?.email ? ` · ${record.email}` : ''}
             </div>
           </div>
@@ -511,7 +511,7 @@ export const EmployeesModule: React.FC = () => {
       ),
     },
     {
-      title: 'Đơn vị & Chức danh',
+      title: 'Đơn vị và chức danh',
       key: 'dept',
       render: (_: any, record: EnterpriseEmployee) => {
         const rawDept = Array.isArray(record.department)
@@ -526,10 +526,10 @@ export const EmployeesModule: React.FC = () => {
 
         return (
           <div>
-            <div style={{ fontWeight: 600, color: rawDept && rawDept !== 'Chưa phân bổ' ? '#0F172A' : '#94A3B8', fontSize: 12.5 }}>
+            <div style={{ color: rawDept && rawDept !== 'Chưa phân bổ' ? '#0F172A' : '#94A3B8', fontSize: 13 }}>
               {deptText}
             </div>
-            <div style={{ fontSize: 11.5, color: '#2563EB' }}>{posText}</div>
+            <div style={{ fontSize: 12, color: '#2563EB' }}>{posText}</div>
           </div>
         );
       },
@@ -539,7 +539,7 @@ export const EmployeesModule: React.FC = () => {
       dataIndex: 'phone',
       key: 'phone',
       width: 140,
-      render: (phone: string) => <span style={{ fontSize: 12.5, color: '#475569' }}>{phone}</span>,
+      render: (phone: string) => <span style={{ fontSize: 13, color: '#475569' }}>{phone}</span>,
     },
     {
       title: 'Lương cơ bản',
@@ -547,7 +547,7 @@ export const EmployeesModule: React.FC = () => {
       key: 'salaryBase',
       width: 160,
       render: (val: number) => (
-        <span style={{ fontWeight: 700, color: '#16A34A', fontSize: 13 }}>
+        <span style={{ color: '#16A34A', fontSize: 14 }}>
           {val !== undefined && val !== null ? `${val.toLocaleString('vi-VN')} ₫` : '0 ₫'}
         </span>
       ),
@@ -565,9 +565,9 @@ export const EmployeesModule: React.FC = () => {
         const isNotActive = record.isActive === false;
         return (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 3, alignItems: 'flex-start' }}>
-            <Tag color={color} style={{ margin: 0, fontWeight: 600 }}>{status || 'Chính thức'}</Tag>
+            <Tag color={color} style={{ margin: 0 }}>{status || 'Chính thức'}</Tag>
             {isNotActive && (
-              <span style={{ fontSize: 11, fontWeight: 600, color: '#D97706', display: 'flex', alignItems: 'center', gap: 4 }}>
+              <span style={{ fontSize: 11, color: '#D97706', display: 'flex', alignItems: 'center', gap: 4 }}>
                 <span style={{ width: 6, height: 6, borderRadius: '50%', background: '#D97706', display: 'inline-block' }} />
                 Chưa kích hoạt
               </span>
@@ -651,7 +651,6 @@ export const EmployeesModule: React.FC = () => {
         return (
           <div style={{ display: 'inline-flex', gap: 6, alignItems: 'center', whiteSpace: 'nowrap', flexWrap: 'nowrap' }}>
             <Button
-              size="small"
               icon={<EyeOutlined />}
               onClick={() => {
                 setSelectedEmp(record);
@@ -662,7 +661,6 @@ export const EmployeesModule: React.FC = () => {
               Hồ sơ
             </Button>
             <Button
-              size="small"
               type="primary"
               icon={<FormOutlined />}
               onClick={() => {
@@ -676,7 +674,6 @@ export const EmployeesModule: React.FC = () => {
 
             <Dropdown menu={{ items: actionMenuItems }} placement="bottomRight">
               <Button
-                size="small"
                 icon={<MenuOutlined />}
                 style={{ padding: '0 8px', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}
                 title="Menu thao tác"
@@ -692,40 +689,40 @@ export const EmployeesModule: React.FC = () => {
     <div style={{ padding: '16px 10px', width: '100%', boxSizing: 'border-box' }}>
       {/* 4 KPI Metric Cards Top Header */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 14, marginBottom: 16 }}>
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Tổng quy mô nhân sự hiện diện</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#009688', marginTop: 4 }}>
+        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 6, padding: '14px 18px' }}>
+          <div style={{ fontSize: 13, color: '#64748B' }}>Tổng quy mô nhân sự hiện diện</div>
+          <div style={{ fontSize: 22, color: '#009688', marginTop: 4 }}>
             {totalEmployees} Nhân sự
           </div>
-          <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>Trụ sở chính &amp; Chi nhánh IDC</div>
+          <div style={{ fontSize: 12, color: '#009688', marginTop: 2 }}>Trụ sở chính và Chi nhánh IDC</div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Nhân sự chính thức</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#16A34A', marginTop: 4 }}>
+        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 6, padding: '14px 18px' }}>
+          <div style={{ fontSize: 13, color: '#64748B' }}>Nhân sự chính thức</div>
+          <div style={{ fontSize: 22, color: '#16A34A', marginTop: 4 }}>
             {officialEmployees} ({Math.round((officialEmployees / totalEmployees) * 100 || 100)}%)
           </div>
-          <div style={{ fontSize: 11.5, color: '#16A34A', marginTop: 2 }}>Đầy đủ bảo hiểm xã hội BHXH &amp; Y tế</div>
+          <div style={{ fontSize: 12, color: '#16A34A', marginTop: 2 }}>Đầy đủ bảo hiểm xã hội BHXH và Y tế</div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Nhân sự đang thử việc</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#D97706', marginTop: 4 }}>
+        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 6, padding: '14px 18px' }}>
+          <div style={{ fontSize: 13, color: '#64748B' }}>Nhân sự đang thử việc</div>
+          <div style={{ fontSize: 22, color: '#D97706', marginTop: 4 }}>
             {probationEmployees} Nhân sự
           </div>
-          <div style={{ fontSize: 11.5, color: '#D97706', marginTop: 2 }}>Thời gian thử việc 2 tháng quy chuẩn</div>
+          <div style={{ fontSize: 12, color: '#D97706', marginTop: 2 }}>Thời gian thử việc theo hợp đồng</div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Tổng quỹ lương cơ bản / Tháng</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#2563EB', marginTop: 4 }}>
+        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 6, padding: '14px 18px' }}>
+          <div style={{ fontSize: 13, color: '#64748B' }}>Tổng quỹ lương cơ bản mỗi tháng</div>
+          <div style={{ fontSize: 22, color: '#2563EB', marginTop: 4 }}>
             {(totalSalaryFund / 1000000000).toFixed(2)} Tỷ VNĐ
           </div>
-          <div style={{ fontSize: 11.5, color: '#2563EB', marginTop: 2 }}>Chi trả ngày 05 hàng tháng qua VCB</div>
+          <div style={{ fontSize: 12, color: '#2563EB', marginTop: 2 }}>Tổng hợp từ hồ sơ lương hiện có</div>
         </div>
       </div>
 
-      {/* Sub-Tabs Filter & Action Toolbar */}
+      {/* Sub-Tabs Filter and Action Toolbar */}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12, flexWrap: 'wrap', gap: 10 }}>
         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
           {[
@@ -735,13 +732,11 @@ export const EmployeesModule: React.FC = () => {
           ].map((tab) => (
             <Button
               key={tab.key}
-              size="small"
               onClick={() => setStatusFilter(tab.key)}
               style={{
                 backgroundColor: statusFilter === tab.key ? '#E0F2F1' : '#FFFFFF',
                 borderColor: statusFilter === tab.key ? '#009688' : '#CBD5E1',
                 color: statusFilter === tab.key ? '#00796B' : '#475569',
-                fontWeight: statusFilter === tab.key ? 700 : 500,
               }}
             >
               {tab.label}
@@ -781,7 +776,7 @@ export const EmployeesModule: React.FC = () => {
               form.resetFields();
               await refreshOrgUnitOptions();
               form.setFieldsValue({
-                code: `NV-${String(Date.now()).slice(-5)}`,
+                code: `NV-${crypto.randomUUID().slice(0, 6).toUpperCase()}`,
                 department: [],
                 position: [],
                 status: 'Chính thức',
@@ -825,59 +820,59 @@ export const EmployeesModule: React.FC = () => {
 
       {/* DRAWER: Hồ sơ chi tiết */}
       <Drawer
-        title="Hồ Sơ Lý Lịch & Hợp Đồng Nhân Viên"
+        title="Hồ sơ lý lịch và hợp đồng nhân viên"
         open={drawerOpen}
         onClose={() => setDrawerOpen(false)}
         width={500}
       >
         {selectedEmp && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 14, background: '#F8FAFC', padding: 16, borderRadius: 8, border: '1px solid #E2E8F0' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 14, background: '#FFFFFF', padding: 16, borderRadius: 6, border: '1px solid #E2E8F0' }}>
               <EmployeeAvatar3x4 employee={selectedEmp} width={45} height={60} borderRadius={5} />
               <div>
-                <div style={{ fontSize: 17, fontWeight: 800, color: '#0F172A' }}>{selectedEmp?.name || 'Chưa đặt tên'}</div>
-                <div style={{ fontSize: 13, color: '#009688', fontWeight: 600 }}>
+                <div style={{ fontSize: 16, color: '#0F172A' }}>{selectedEmp?.name || 'Chưa đặt tên'}</div>
+                <div style={{ fontSize: 13, color: '#009688' }}>
                   Mã NV: <code>{selectedEmp?.code || selectedEmp?.employeeCode || 'NV'}</code> · <Tag color="success">{selectedEmp?.status || 'Chính thức'}</Tag>
                 </div>
               </div>
             </div>
 
-            <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 14, display: 'flex', flexDirection: 'column', gap: 10, fontSize: 13 }}>
+            <div style={{ border: '1px solid #E2E8F0', borderRadius: 6, padding: 14, display: 'flex', flexDirection: 'column', gap: 10, fontSize: 14 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                 <span style={{ color: '#64748B' }}>Đơn vị trực thuộc:</span>
-                <strong>{(() => {
+                <span>{(() => {
                   const raw = Array.isArray(selectedEmp.department)
                     ? selectedEmp.department.map((s) => String(s).replace(/[—–]/g, '').trim()).filter(Boolean).join(', ')
                     : String(selectedEmp.department || '').replace(/[—–]/g, '').trim();
                   return raw && raw !== '-' && raw !== '—' && raw !== '–' ? raw : 'Chưa phân bổ';
-                })()}</strong>
+                })()}</span>
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                 <span style={{ color: '#64748B' }}>Chức danh công việc:</span>
-                <strong style={{ color: '#2563EB' }}>{(() => {
+                <span style={{ color: '#2563EB' }}>{(() => {
                   const raw = Array.isArray(selectedEmp.position)
                     ? selectedEmp.position.map((s) => String(s).replace(/[—–]/g, '').trim()).filter(Boolean).join(', ')
                     : String(selectedEmp.position || '').replace(/[—–]/g, '').trim();
                   return raw && raw !== '-' && raw !== '—' && raw !== '–' ? raw : 'Nhân viên';
-                })()}</strong>
+                })()}</span>
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                 <span style={{ color: '#64748B' }}>Email liên hệ:</span>
-                <strong>{selectedEmp.email}</strong>
+                <span>{selectedEmp.email}</span>
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                 <span style={{ color: '#64748B' }}>Số điện thoại:</span>
-                <strong>{selectedEmp.phone}</strong>
+                <span>{selectedEmp.phone}</span>
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                 <span style={{ color: '#64748B' }}>Lương cơ bản đóng BHXH:</span>
-                <strong style={{ color: '#16A34A', fontSize: 14 }}>
+                <span style={{ color: '#16A34A', fontSize: 14 }}>
                   {selectedEmp.salaryBase?.toLocaleString('vi-VN')} ₫
-                </strong>
+                </span>
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                 <span style={{ color: '#64748B' }}>Ngày gia nhập công ty:</span>
-                <strong>{selectedEmp.joinDate}</strong>
+                <span>{selectedEmp.joinDate}</span>
               </div>
             </div>
 
@@ -922,9 +917,9 @@ export const EmployeesModule: React.FC = () => {
       <Modal
         open={emailModalOpen}
         title={
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: '#009688', fontSize: 16, fontWeight: 700 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: '#009688', fontSize: 16 }}>
             <MailOutlined style={{ fontSize: 18 }} />
-            <span>Gửi Email Trực Tiếp Cho Nhân Sự</span>
+            <span>Gửi email trực tiếp cho nhân sự</span>
           </div>
         }
         onCancel={() => {
@@ -956,20 +951,20 @@ export const EmployeesModule: React.FC = () => {
       >
         {targetEmpForEmail && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 14, paddingTop: 10 }}>
-            <div style={{ background: '#F8FAFC', border: '1px solid #E2E8F0', borderRadius: 6, padding: '10px 14px', fontSize: 13 }}>
+            <div style={{ border: '1px solid #E2E8F0', borderRadius: 6, padding: '10px 14px', fontSize: 14 }}>
               <div style={{ color: '#475569', marginBottom: 2 }}>Người nhận:</div>
-              <div style={{ fontWeight: 700, color: '#0F172A', display: 'flex', alignItems: 'center', gap: 6 }}>
+              <div style={{ color: '#0F172A', display: 'flex', alignItems: 'center', gap: 6 }}>
                 <span>{targetEmpForEmail.name}</span>
-                <span style={{ color: '#009688', fontWeight: 600 }}>({targetEmpForEmail.code})</span>
+                <span style={{ color: '#009688' }}>({targetEmpForEmail.code})</span>
                 <Tag color="blue">{targetEmpForEmail.email || 'Chưa có email'}</Tag>
               </div>
-              <div style={{ fontSize: 12, color: '#64748B', marginTop: 4 }}>
-                Phòng ban: <strong>{targetEmpForEmail.department || 'Ban Giám Đốc'}</strong> · Chức danh: <strong>{targetEmpForEmail.position || 'Nhân viên'}</strong>
+              <div style={{ fontSize: 13, color: '#64748B', marginTop: 4 }}>
+                Phòng ban: <span>{targetEmpForEmail.department || 'Chưa phân bổ'}</span> · Chức danh: <span>{targetEmpForEmail.position || 'Chưa cập nhật'}</span>
               </div>
             </div>
 
             <div>
-              <label style={{ display: 'block', fontSize: 13, fontWeight: 600, color: '#334155', marginBottom: 6 }}>
+              <label style={{ display: 'block', fontSize: 14, color: '#334155', marginBottom: 6 }}>
                 Tiêu đề email <span style={{ color: '#EF4444' }}>*</span>
               </label>
               <Input
@@ -980,7 +975,7 @@ export const EmployeesModule: React.FC = () => {
             </div>
 
             <div>
-              <label style={{ display: 'block', fontSize: 13, fontWeight: 600, color: '#334155', marginBottom: 6 }}>
+              <label style={{ display: 'block', fontSize: 14, color: '#334155', marginBottom: 6 }}>
                 Nội dung email <span style={{ color: '#EF4444' }}>*</span>
               </label>
               <Input.TextArea
@@ -988,12 +983,12 @@ export const EmployeesModule: React.FC = () => {
                 value={emailContent}
                 onChange={(e) => setEmailContent(e.target.value)}
                 placeholder="Nhập nội dung thư gửi nhân sự..."
-                style={{ fontFamily: 'inherit', fontSize: 13.5 }}
+                style={{ fontFamily: 'inherit', fontSize: 14 }}
               />
             </div>
 
-            <div style={{ fontSize: 12, color: '#64748B', fontStyle: 'italic', background: '#FEF3C7', padding: '8px 12px', borderRadius: 6, border: '1px solid #FDE68A' }}>
-              💡 Thư sẽ được gửi trực tiếp thông qua Cổng Email Doanh nghiệp (SMTP) được cấu hình tại mục Hệ thống.
+            <div style={{ fontSize: 13, color: '#64748B', padding: '8px 12px', borderRadius: 6, border: '1px solid #E2E8F0' }}>
+              Thư sẽ được gửi trực tiếp thông qua Cổng Email Doanh nghiệp (SMTP) được cấu hình tại mục Hệ thống.
             </div>
           </div>
         )}

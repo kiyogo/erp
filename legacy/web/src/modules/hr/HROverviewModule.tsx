@@ -54,10 +54,7 @@ export const HROverviewModule: React.FC = () => {
 
         const isSuperAdmin = (item: any) =>
           item?.role === 'ADMIN' ||
-          item?.role === 'Super Admin' ||
-          item?.code === 'ADMIN-001' ||
-          item?.employeeCode === 'ADMIN-001' ||
-          (item?.email && (item.email.toLowerCase().includes('admin') || item.email.toLowerCase() === 'tung@kiyovn.local'));
+          item?.role === 'Super Admin';
 
         setEmployees((employeeRes.data.data || []).filter((item: any) => !isSuperAdmin(item)));
         setContracts(contractRes.data.data || []);
