@@ -121,7 +121,7 @@ export const SePayEInvoiceConfigPanel: React.FC<{ onConfigSaved?: (config: any) 
       const c = data.config || {};
       setCfg(c);
       form.setFieldsValue({
-        einvoiceEnvironment: c.einvoiceEnvironment || 'sandbox',
+        einvoiceEnvironment: 'production',
         einvoiceClientId: c.einvoiceClientId || '',
         einvoiceClientSecret: '',
         einvoiceProviderAccountId: c.einvoiceProviderAccountId || '',
@@ -138,7 +138,7 @@ export const SePayEInvoiceConfigPanel: React.FC<{ onConfigSaved?: (config: any) 
     try {
       const payload: Record<string, unknown> = {
         einvoiceEnabled: true,
-        einvoiceEnvironment: values.einvoiceEnvironment || 'sandbox',
+        einvoiceEnvironment: 'production',
         einvoiceClientId: values.einvoiceClientId || '',
         einvoiceProviderAccountId: values.einvoiceProviderAccountId || '',
         einvoiceTemplateCode: values.einvoiceTemplateCode || '1',
@@ -189,7 +189,7 @@ export const SePayEInvoiceConfigPanel: React.FC<{ onConfigSaved?: (config: any) 
           <span>Kết nối SePay eInvoice API</span>
           <Tag color={isConnected ? (cfg.einvoiceEnvironment === 'production' ? 'success' : 'warning') : 'default'}>
             {isConnected
-              ? (cfg.einvoiceEnvironment === 'production' ? 'Production đã cấu hình' : 'Sandbox thử nghiệm')
+              ? 'Production đã cấu hình'
               : (cfg.einvoiceClientSecretConfigured ? 'Thiếu mã TK nhà cung cấp' : 'Chưa cấu hình')}
           </Tag>
         </div>
@@ -198,7 +198,7 @@ export const SePayEInvoiceConfigPanel: React.FC<{ onConfigSaved?: (config: any) 
       <Form form={form} layout="vertical" onFinish={handleSave}>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 12 }}>
           <Form.Item name="einvoiceEnvironment" label="Môi trường">
-            <Select options={[{ value: 'sandbox', label: 'Sandbox thử nghiệm' }, { value: 'production', label: 'Production chính thức' }]} />
+            <Select options={[{ value: 'production', label: 'Production chính thức' }]} />
           </Form.Item>
           <Form.Item name="einvoiceClientId" label="Client ID">
             <Input placeholder="SePay eInvoice Client ID" />
@@ -234,7 +234,7 @@ export const SePayEInvoiceConfigPanel: React.FC<{ onConfigSaved?: (config: any) 
       <Modal title="Kết nối SePay eInvoice" open={guideOpen} onCancel={() => setGuideOpen(false)} footer={null} width={520}>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginTop: 14, fontSize: 13 }}>
           <div>1. Liên kết tài khoản hóa đơn điện tử (MISA, Viettel, VNPT, EasyInvoice...) trên my.sepay.vn.</div>
-          <div>2. Tạo Client ID và Client Secret cho môi trường Sandbox hoặc Production, dán vào đây rồi bấm Lưu.</div>
+          <div>2. Tạo Client ID và Client Secret cho môi trường Production, dán vào đây rồi bấm Lưu.</div>
           <div>3. Bấm Kiểm tra kết nối để lấy Mã TK nhà cung cấp, sau đó lọc Chờ phát hành / Nháp và phát hành ngay tại Danh sách hóa đơn.</div>
           <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 4 }}>
             <Button type="primary" style={PRIMARY_BTN} onClick={() => setGuideOpen(false)}>Đóng</Button>
@@ -515,7 +515,7 @@ export const SyncedEInvoiceQueue: React.FC<{
               render: (code: string, r: TaxHubEInvoice) => (
                 <div>
                   <div style={{ color: '#0F172A' }}>{code}</div>
-                  <div style={{ fontSize: 12, color: '#64748B' }}>{r.appCode || 'API'} · {r.environment || 'sandbox'}</div>
+                  <div style={{ fontSize: 12, color: '#64748B' }}>{r.appCode || 'API'}</div>
                 </div>
               ),
             },
@@ -718,7 +718,7 @@ export const SyncedEInvoiceLookup: React.FC<{ internalDrafts?: InternalDraftLook
           <div style={{ color: '#64748B', fontSize: 12 }}>{getSyncedEInvoiceStatusMeta(syncedResult).legalNote}</div>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
             <span>Mã tham chiếu: {syncedResult.referenceCode}</span>
-            <span>Môi trường: {syncedResult.environment || 'sandbox'}</span>
+            <span>Môi trường: Production</span>
             <span>Người mua: {syncedResult.buyer?.name || 'Bán cho người tiêu dùng'}</span>
             <span>MST người mua: {syncedResult.buyer?.taxCode || 'Không có'}</span>
             <span>Tổng tiền: {money(syncedResult.totalAmount)}</span>

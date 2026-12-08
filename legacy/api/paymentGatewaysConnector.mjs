@@ -271,15 +271,14 @@ export async function fetchPay2SBankTransactions({
 const eInvoiceTokenCache = new Map();
 
 export function createSePayEInvoiceClient({
-  environment = 'sandbox',
+  environment = 'production',
   clientId = '',
   clientSecret = '',
   baseUrl = '',
   fetchImpl = globalThis.fetch,
 } = {}) {
-  const resolvedBase = String(
-    baseUrl || (environment === 'production' ? 'https://einvoice-api.sepay.vn' : 'https://einvoice-api-sandbox.sepay.vn')
-  ).replace(/\/+$/, '');
+  void environment;
+  const resolvedBase = String(baseUrl || 'https://einvoice-api.sepay.vn').replace(/\/+$/, '');
 
   async function getAccessToken(forceRefresh = false) {
     const cid = String(clientId || '').trim();

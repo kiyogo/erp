@@ -704,7 +704,7 @@ export const EInvoiceModule: React.FC = () => {
   const confirmedTotalValue = unifiedTotals.confirmedCqtValue;
   const confirmedTotalCount = unifiedTotals.confirmedCqtCount;
   const providerConnected = Boolean(sepayCfg?.einvoiceClientSecretConfigured && sepayCfg?.einvoiceProviderAccountId);
-  const providerEnv = sepayCfg?.einvoiceEnvironment === 'production' ? 'production' : 'sandbox';
+  const providerEnv = 'production';
 
   type UnifiedEInvoiceRow = {
     rowKey: string;

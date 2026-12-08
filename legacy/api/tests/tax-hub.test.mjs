@@ -940,12 +940,8 @@ test('Decree 254/2026/ND-CP buyer compliance never uses username as buyer name a
   );
   assert.equal(extractCqtCodeFromXmlText('<HDon><SHDon>35</SHDon></HDon>'), '');
   assert.equal(
-    inferRealEInvoiceEnvironment('sandbox', 'sandbox', 'https://portal.matbao.in/DownloadPDFCA.aspx?publishDomain=https://5901249295.sepay-einvoice.com', ''),
+    inferRealEInvoiceEnvironment('production', 'production', 'https://portal.matbao.in/DownloadPDFCA.aspx?publishDomain=https://5901249295.sepay-einvoice.com', ''),
     'production',
-  );
-  assert.equal(
-    inferRealEInvoiceEnvironment('sandbox', 'sandbox', 'https://sandbox.sepay.vn/pdf/1', ''),
-    'sandbox',
   );
 
   // KiyoMC draft uses real Cloud Server service description and is queryable via customer order lookup API

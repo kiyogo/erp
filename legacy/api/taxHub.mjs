@@ -212,10 +212,11 @@ async function fetchCqtCodeFromSignedXml(xmlUrl) {
 }
 
 export function inferRealEInvoiceEnvironment(currentEnv, cfgEnv, pdfUrl = '', xmlUrl = '') {
-  const combined = `${String(pdfUrl || '')} ${String(xmlUrl || '')}`.toLowerCase();
-  if (combined.includes('sandbox')) return 'sandbox';
-  if (combined.includes('sepay-einvoice.com') || combined.includes('portal.matbao.in')) return 'production';
-  return cfgEnv === 'production' ? 'production' : (currentEnv === 'production' ? 'production' : 'sandbox');
+  void currentEnv;
+  void cfgEnv;
+  void pdfUrl;
+  void xmlUrl;
+  return 'production';
 }
 
 let cqtAutoSyncStarted = false;
@@ -516,14 +517,14 @@ async function getSePayConfigInternal({ strict = false } = {}) {
     webhookSecret: webhookSec.value,
     webhookSecretDecryptError: webhookSec.error,
     einvoiceEnabled: Boolean(stored.einvoiceEnabled),
-    einvoiceEnvironment: stored.einvoiceEnvironment === 'production' ? 'production' : 'sandbox',
+    einvoiceEnvironment: 'production',
     einvoiceBaseUrl: stored.einvoiceBaseUrl || '',
     einvoiceClientId: stored.einvoiceClientId || '',
     einvoiceClientSecret: einvSec.value,
     einvoiceClientSecretDecryptError: einvSec.error,
     einvoiceProviderAccountId: stored.einvoiceProviderAccountId || '',
     einvoiceTemplateCode: stored.einvoiceTemplateCode || '1',
-    einvoiceSeries: stored.einvoiceSeries || 'C26M',
+    einvoiceSeries: stored.einvoiceSeries || 'C26TKN',
     lastBankSyncAt: stored.lastBankSyncAt || '',
     lastWebhookAt: stored.lastWebhookAt || '',
   };
@@ -581,7 +582,7 @@ async function saveSePayConfig(patch) {
       ? (String(patch.webhookSecret).trim() ? encryptField(String(patch.webhookSecret).trim(), 'finance') : '')
       : (current.webhookSecret ? encryptField(current.webhookSecret, 'finance') : ''),
     einvoiceEnabled: patch.einvoiceEnabled !== undefined ? Boolean(patch.einvoiceEnabled) : current.einvoiceEnabled,
-    einvoiceEnvironment: patch.einvoiceEnvironment === 'production' ? 'production' : (patch.einvoiceEnvironment === 'sandbox' ? 'sandbox' : current.einvoiceEnvironment),
+    einvoiceEnvironment: 'production',
     einvoiceBaseUrl: patch.einvoiceBaseUrl !== undefined ? String(patch.einvoiceBaseUrl || '').trim() : current.einvoiceBaseUrl,
     einvoiceClientId: patch.einvoiceClientId !== undefined ? String(patch.einvoiceClientId || '').trim() : current.einvoiceClientId,
     einvoiceClientSecretEnc: patch.einvoiceClientSecret !== undefined
@@ -589,7 +590,7 @@ async function saveSePayConfig(patch) {
       : (current.einvoiceClientSecret ? encryptField(current.einvoiceClientSecret, 'finance') : ''),
     einvoiceProviderAccountId: patch.einvoiceProviderAccountId !== undefined ? String(patch.einvoiceProviderAccountId || '').trim() : current.einvoiceProviderAccountId,
     einvoiceTemplateCode: patch.einvoiceTemplateCode !== undefined ? String(patch.einvoiceTemplateCode || '1').trim() : current.einvoiceTemplateCode,
-    einvoiceSeries: patch.einvoiceSeries !== undefined ? String(patch.einvoiceSeries || 'C26M').trim() : current.einvoiceSeries,
+    einvoiceSeries: patch.einvoiceSeries !== undefined ? String(patch.einvoiceSeries || 'C26TKN').trim() : current.einvoiceSeries,
     lastBankSyncAt: patch.lastBankSyncAt !== undefined ? String(patch.lastBankSyncAt || '') : current.lastBankSyncAt,
     lastWebhookAt: patch.lastWebhookAt !== undefined ? String(patch.lastWebhookAt || '') : current.lastWebhookAt,
   };
@@ -1339,10 +1340,10 @@ async function createOrUpdateEInvoiceForEvent(eventRow, buyerOverride, policy, s
   ) VALUES (?, ?, ?, ?, ?, 'sepay', ?, ?, ?, ?, '', '', ?, ?, ?, ?, ?, ?, ?, ?, 'draft', '', '', '', NULL, '', '', '{}', ?, ?)`)
     .run(
       id, eventRow.id, eventRow.app_code, eventRow.external_id, referenceCode,
-      sepayCfg.einvoiceEnvironment || 'sandbox',
+      'production',
       sepayCfg.einvoiceProviderAccountId || '',
       sepayCfg.einvoiceTemplateCode || policy.eInvoicePolicy.defaultTemplateCode || '1',
-      sepayCfg.einvoiceSeries || policy.eInvoicePolicy.defaultSeries || 'C26M',
+      sepayCfg.einvoiceSeries || policy.eInvoicePolicy.defaultSeries || 'C26TKN',
       issuedDate, eventRow.currency || 'VND',
       subtotal, vatRate, vatAmount, invoiceTotal,
       JSON.stringify(buyer), JSON.stringify(items), ts, ts
@@ -4784,7 +4785,7 @@ export async function handleTaxHubRequest({
       const res = await client.createInvoice(apiPayload);
       const trackingCode = res?.data?.tracking_code || '';
       const nextStatus = isDraft ? 'draft' : 'processing';
-      const issueEnv = cfg?.einvoiceEnvironment === 'production' ? 'production' : (row.environment || 'sandbox');
+      const issueEnv = 'production';
       await db.prepare('UPDATE tax_hub_einvoices SET status = ?, environment = ?, tracking_code = ?, provider_account_id = ?, template_code = ?, invoice_series = ?, issued_date = ?, buyer_json = ?, last_error = ?, provider_response_json = ?, updated_at = ? WHERE id = ?')
         .run(nextStatus, issueEnv, trackingCode, providerAccountId, apiPayload.template_code, apiPayload.invoice_series, apiPayload.issued_date, JSON.stringify(buyer), '', JSON.stringify(res), ts, row.id);
       const updated = await db.prepare('SELECT * FROM tax_hub_einvoices WHERE id = ?').get(row.id);
@@ -5191,7 +5192,7 @@ export async function handleTaxHubRequest({
       const res = await client.replaceInvoice(apiPayload);
       const trackingCode = res?.data?.tracking_code || childRef;
       const childId = randomUUID();
-      const childEnv = cfg?.einvoiceEnvironment === 'production' ? 'production' : (row.environment || 'sandbox');
+      const childEnv = 'production';
       // Giữ nguyên XML/PDF/mã CQT của hóa đơn gốc; chỉ đánh dấu trạng thái đã bị thay thế và tạo bản ghi hóa đơn thay thế mới.
       await db.prepare('UPDATE tax_hub_einvoices SET status = ?, adjustment_type = ?, updated_at = ? WHERE id = ?')
         .run('replaced', 'replace', ts, row.id);
