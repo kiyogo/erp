@@ -4885,6 +4885,71 @@ export async function handleTaxHubRequest({
     return true;
   }
 
+  if (method === 'GET' && resource === '/tax-hub/einvoices/provider-templates') {
+    const cfg = await getSePayConfigInternal();
+    if (!cfg.einvoiceClientId || !cfg.einvoiceClientSecret) {
+      sendJson(response, 200, { templates: [], configured: false });
+      return true;
+    }
+    try {
+      const client = createSePayEInvoiceClient({
+        environment: 'production',
+        clientId: cfg.einvoiceClientId,
+        clientSecret: cfg.einvoiceClientSecret,
+        baseUrl: cfg.einvoiceBaseUrl || undefined,
+      });
+      const providersRes = await client.listProviderAccounts();
+      const accounts = Array.isArray(providersRes?.data)
+        ? providersRes.data
+        : (Array.isArray(providersRes?.data?.items) ? providersRes.data.items : (Array.isArray(providersRes?.items) ? providersRes.items : []));
+      const out = [];
+      for (const acc of accounts) {
+        if (!acc?.id) continue;
+        let detail = null;
+        try {
+          const detailRes = await client.getProviderAccountDetail(String(acc.id));
+          detail = detailRes?.data || null;
+        } catch {
+          // Ignore single-account detail error
+        }
+        const tplList = Array.isArray(detail?.templates) ? detail.templates : [];
+        if (tplList.length > 0) {
+          for (const t of tplList) {
+            const tplCode = String(t.template_code || cfg.einvoiceTemplateCode || '1').trim();
+            const series = String(t.invoice_series || '').trim();
+            out.push({
+              key: `${acc.id}:${tplCode}:${series}`,
+              providerAccountId: String(acc.id),
+              providerName: String(detail?.provider || acc.provider || acc.provider_name || 'SePay eInvoice'),
+              accountName: String(detail?.name || acc.name || acc.username || ''),
+              taxCode: String(detail?.tax_code || acc.tax_code || ''),
+              templateCode: tplCode,
+              invoiceSeries: series,
+              templateName: String(t.name || t.template_name || `Hóa đơn GTGT ${tplCode}${series}`),
+              active: acc.active !== false && t.active !== false,
+            });
+          }
+        } else {
+          out.push({
+            key: `${acc.id}:${cfg.einvoiceTemplateCode || '1'}:${cfg.einvoiceSeries || 'C26TKN'}`,
+            providerAccountId: String(acc.id),
+            providerName: String(detail?.provider || acc.provider || acc.provider_name || 'SePay eInvoice'),
+            accountName: String(detail?.name || acc.name || acc.username || ''),
+            taxCode: String(detail?.tax_code || acc.tax_code || ''),
+            templateCode: String(cfg.einvoiceTemplateCode || '1'),
+            invoiceSeries: String(cfg.einvoiceSeries || 'C26TKN'),
+            templateName: `Hóa đơn GTGT ${cfg.einvoiceTemplateCode || '1'}${cfg.einvoiceSeries || 'C26TKN'}`,
+            active: acc.active !== false,
+          });
+        }
+      }
+      sendJson(response, 200, { templates: out, configured: true });
+    } catch (err) {
+      sendJson(response, 200, { templates: [], configured: true, error: err?.message || 'Không tải được danh sách mẫu từ nhà cung cấp.' });
+    }
+    return true;
+  }
+
   if (method === 'GET' && resource === '/tax-hub/einvoices/sync-progress') {
     const cfg = await getSePayConfigInternal();
     const envFilter = cfg.einvoiceEnvironment === 'production'

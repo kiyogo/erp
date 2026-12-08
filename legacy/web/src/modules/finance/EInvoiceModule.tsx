@@ -268,6 +268,18 @@ export const EInvoiceModule: React.FC = () => {
   const [products, setProducts] = useState<EInvoiceProduct[]>([]);
   const [customers, setCustomers] = useState<CrmContact[]>([]);
   const [templates, setTemplates] = useState<EInvoiceTemplate[]>([]);
+  const [providerTemplates, setProviderTemplates] = useState<Array<{
+    key: string;
+    providerAccountId: string;
+    providerName: string;
+    accountName: string;
+    taxCode: string;
+    templateCode: string;
+    invoiceSeries: string;
+    templateName: string;
+    active: boolean;
+  }>>([]);
+  const [providerTemplatesLoading, setProviderTemplatesLoading] = useState(false);
   const [invoiceLines, setInvoiceLines] = useState<EInvoiceLineDraft[]>(() => [blankInvoiceLine()]);
   const [searchText, setSearchText] = useState('');
 
@@ -378,6 +390,24 @@ export const EInvoiceModule: React.FC = () => {
     }, 5000);
     return () => window.clearTimeout(hideTimer);
   }, [liveJob?.active, liveJob?.finishedAt, jobDismissedAt]);
+
+  const loadProviderTemplates = async () => {
+    setProviderTemplatesLoading(true);
+    try {
+      const { data: res } = await api.get('/tax-hub/einvoices/provider-templates');
+      setProviderTemplates(Array.isArray(res?.templates) ? res.templates : []);
+    } catch {
+      setProviderTemplates([]);
+    } finally {
+      setProviderTemplatesLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (isTemplates) {
+      void loadProviderTemplates();
+    }
+  }, [isTemplates]);
 
   useEffect(() => {
     let active = true;
@@ -1043,88 +1073,141 @@ export const EInvoiceModule: React.FC = () => {
         </div>
       )}
 
-      {/* VIEW: CREATE (Lập hóa đơn điện tử mới trực tiếp) */}
+      {/* VIEW: CREATE (Danh sách hóa đơn lập thủ công + mở hộp thoại lập mới) */}
       {isCreate && (
-        <Card title="Lập bản nháp hóa đơn điện tử" style={{ borderRadius: 8, border: '1px solid #E2E8F0', maxWidth: 840 }}>
-          <Form form={createForm} layout="vertical" onFinish={handleCreate}>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
-              <Form.Item name="invoiceNumber" label="Mã bản nháp nội bộ" initialValue={`DRAFT-${crypto.randomUUID()}`} rules={[{ required: true }]}>
-                <Input />
-              </Form.Item>
-              <Form.Item name="templateKey" label="Mẫu tham chiếu nội bộ">
-                <Select allowClear placeholder="Chọn mẫu đã lưu" options={templates.map(template => ({ value: template.key, label: `${template.templateName} · ${template.templateType}` }))} />
-              </Form.Item>
-              <Form.Item name="symbol" label="Ký hiệu / mẫu số đã đăng ký">
-                <Input placeholder="Chỉ điền sau khi có mẫu đã đăng ký" />
-              </Form.Item>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+            <div>
+              <h3 style={{ margin: 0, fontSize: 16 }}>Hóa đơn lập thủ công</h3>
+              <div style={{ fontSize: 12.5, color: '#64748B', marginTop: 2 }}>
+                Danh sách các hóa đơn do bạn tự lập trực tiếp trên ERP. Bấm nút bên phải để mở hộp thoại lập hóa đơn mới.
+              </div>
             </div>
-            {renderBuyerCustomerField(createForm)}
-            <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 0.8fr', gap: 14 }}>
-              <Form.Item name="buyerType" label="Loại khách hàng" initialValue="organization" rules={[{ required: true }]}>
-                <Select options={[{ value: 'organization', label: 'Doanh nghiệp' }, { value: 'person', label: 'Cá nhân' }, { value: 'other', label: 'Khác' }]} />
-              </Form.Item>
-              <Form.Item name="buyerName" label="Tên người mua" rules={[{ required: true, message: 'Nhập tên người mua' }]}>
-                <Input placeholder="Tên người mua theo thông tin hóa đơn" />
-              </Form.Item>
-            </div>
-            <Form.Item name="buyerEntityName" label="Tên đơn vị">
-              <Input placeholder="Tên doanh nghiệp nếu có" />
-            </Form.Item>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
-              <Form.Item name="buyerTaxCode" label="Mã số thuế hoặc mã định danh">
-                <Input />
-              </Form.Item>
-              <Form.Item name="buyerPhone" label="Số điện thoại">
-                <Input />
-              </Form.Item>
-            </div>
-            <Form.Item name="buyerAddress" label="Địa chỉ người mua">
-              <Input />
-            </Form.Item>
-            <Form.Item name="buyerEmail" label="Email nhận hóa đơn">
-              <Input type="email" />
-            </Form.Item>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
-              <Form.Item name="paymentMethod" label="Hình thức thanh toán">
-                <Select allowClear options={PAYMENT_METHOD_OPTIONS} />
-              </Form.Item>
-              <Form.Item name="note" label="Ghi chú trên hóa đơn">
-                <Input maxLength={500} />
-              </Form.Item>
-            </div>
-            <EInvoiceItemsEditor lines={invoiceLines} products={products} issueDate={editingRecord?.issueDate || vietnamToday()} onChange={updateInvoiceLine}
-              onAdd={() => setInvoiceLines(current => [...current, blankInvoiceLine()])}
-              onRemove={key => setInvoiceLines(current => current.filter(line => line.key !== key))} />
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, marginTop: 16 }}>
-              <Button onClick={() => { createForm.resetFields(); setInvoiceLines([blankInvoiceLine()]); }}>Làm mới form</Button>
-              <Button onClick={() => void validateDraft(createForm)}>Kiểm tra hợp lệ</Button>
-              <Button type="primary" htmlType="submit" icon={<SafetyCertificateOutlined />} style={{ backgroundColor: '#009688', borderColor: '#009688' }}>
-                Lưu bản nháp
-              </Button>
-            </div>
-          </Form>
-        </Card>
+            <Button
+              type="primary"
+              icon={<PlusOutlined />}
+              style={{ backgroundColor: '#009688', borderColor: '#009688' }}
+              onClick={() => {
+                form.resetFields();
+                setEditingRecord(null);
+                setInvoiceLines([blankInvoiceLine()]);
+                setModalOpen(true);
+              }}
+            >
+              Lập hóa đơn mới
+            </Button>
+          </div>
+          <div className="transparent-table-card">
+            <KTable
+              dataSource={data}
+              rowKey="key"
+              columns={[
+                { title: 'Mã bản nháp', dataIndex: 'invoiceNumber', key: 'invoiceNumber' },
+                {
+                  title: 'Người mua',
+                  dataIndex: 'buyerName',
+                  key: 'buyerName',
+                  render: (name: string, record: EInvoice) => (
+                    <div>
+                      <div>{name}</div>
+                      <div style={{ fontSize: 12, color: '#64748B' }}>MST: {record.buyerTaxCode || 'Không có'}</div>
+                    </div>
+                  ),
+                },
+                {
+                  title: 'Mẫu số / Ký hiệu',
+                  key: 'symbol',
+                  render: (_: unknown, record: EInvoice) => `${record.templateCode || '1'} / ${record.symbol || 'C26TKN'}`,
+                },
+                { title: 'Ngày lập', dataIndex: 'issueDate', key: 'issueDate' },
+                {
+                  title: 'Tổng thanh toán',
+                  dataIndex: 'finalAmount',
+                  key: 'finalAmount',
+                  align: 'right',
+                  render: (amount: number) => `${Number(amount || 0).toLocaleString('vi-VN')} ₫`,
+                },
+                {
+                  title: 'Trạng thái',
+                  dataIndex: 'status',
+                  key: 'status',
+                  render: (status: string) => <Tag color="warning">{status || 'Hóa đơn nháp'}</Tag>,
+                },
+                {
+                  title: 'Thao tác',
+                  key: 'actions',
+                  render: (_: unknown, record: EInvoice) => (
+                    <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                      {record.status === 'Hóa đơn nháp' && <Button icon={<EditOutlined />} onClick={() => openDraftEditor(record)}>Sửa</Button>}
+                      {record.status === 'Hóa đơn nháp' && <Button icon={<CopyOutlined />} onClick={() => copyDraft(record)}>Sao chép</Button>}
+                      <Button icon={<EyeOutlined />} onClick={() => setPreviewRecord(record)}>Xem</Button>
+                      <Button icon={<FilePdfOutlined />} onClick={() => exportInvoicePdf(record)}>PDF nháp</Button>
+                      {record.status === 'Hóa đơn nháp' && <Button danger icon={<DeleteOutlined />} aria-label={`Xóa bản nháp ${record.invoiceNumber}`} onClick={() => void deleteDraft(record)} />}
+                    </div>
+                  ),
+                },
+              ]}
+              pagination={{ pageSize: 10 }}
+            />
+          </div>
+        </div>
       )}
 
       {/* VIEW: TEMPLATES (Mẫu hóa đơn điện tử) */}
       {isTemplates && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <h3 style={{ margin: 0, fontSize: 16 }}>Hồ sơ mẫu hóa đơn</h3>
-            {user?.role === 'ADMIN' && <Button type="primary" icon={<PlusOutlined />} onClick={() => openTemplateForm()} style={{ backgroundColor: '#009688', borderColor: '#009688' }}>Thêm hồ sơ mẫu nội bộ</Button>}
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+            <h3 style={{ margin: 0, fontSize: 16 }}>Mẫu hóa đơn đã đăng ký</h3>
+            <div style={{ display: 'flex', gap: 8 }}>
+              <Button icon={<SyncOutlined />} loading={providerTemplatesLoading} onClick={() => void loadProviderTemplates()}>Làm mới</Button>
+              {user?.role === 'ADMIN' && <Button type="primary" icon={<PlusOutlined />} onClick={() => openTemplateForm()} style={{ backgroundColor: '#009688', borderColor: '#009688' }}>Thêm mẫu nội bộ</Button>}
+            </div>
           </div>
-          <Alert message="Hồ sơ nội bộ, chưa xác minh" description="Thông tin lưu tại đây chỉ để theo dõi nội bộ. Chưa được nhà cung cấp hoặc cơ quan thuế xác nhận và không dùng để phát hành hóa đơn." type="warning" showIcon />
           <div className="transparent-table-card">
-            <KTable dataSource={templates} rowKey="key" columns={[
-              { title: 'Tên hồ sơ', dataIndex: 'templateName', key: 'templateName' },
-              { title: 'Nhà cung cấp', dataIndex: 'providerName', key: 'providerName', render: (_: string, row: EInvoiceTemplate) => <div>{row.providerName}<div style={{ color: '#64748B', fontSize: 12 }}>MST: {row.providerTaxId}</div></div> },
-              { title: 'Loại và phiên bản', key: 'type', render: (_: any, row: EInvoiceTemplate) => `${row.templateType} · ${row.version}` },
-              { title: 'Mẫu số / Ký hiệu', key: 'code', render: (_: any, row: EInvoiceTemplate) => `${row.templateCode} / ${row.symbol}` },
-              { title: 'Thời hạn ghi nhận', key: 'dates', render: (_: any, row: EInvoiceTemplate) => `${row.effectiveFrom || 'Chưa ghi nhận'} – ${row.effectiveTo || 'Chưa ghi nhận'}` },
-              { title: 'Trạng thái', dataIndex: 'status', key: 'status', render: () => <Tag color="warning">Nháp nội bộ · chưa xác minh</Tag> },
-              { title: 'Thao tác', key: 'actions', render: (_: any, row: EInvoiceTemplate) => <div style={{ display: 'flex', gap: 6 }}><Button icon={<EyeOutlined />} onClick={() => setPreviewTemplate(row)}>Xem</Button>{user?.role === 'ADMIN' && <><Button icon={<EditOutlined />} onClick={() => openTemplateForm(row)}>Sửa</Button><Button danger icon={<DeleteOutlined />} onClick={() => void deleteTemplate(row)} /></>}</div> },
-            ]} pagination={{ pageSize: 10 }} />
+            <KTable
+              loading={providerTemplatesLoading}
+              dataSource={providerTemplates}
+              rowKey="key"
+              columns={[
+                { title: 'Tên mẫu hóa đơn', dataIndex: 'templateName', key: 'templateName' },
+                {
+                  title: 'Nhà cung cấp',
+                  dataIndex: 'providerName',
+                  key: 'providerName',
+                  render: (name: string, row: any) => (
+                    <div>
+                      <div>{name}</div>
+                      {row.taxCode && <div style={{ color: '#64748B', fontSize: 12 }}>MST: {row.taxCode}</div>}
+                    </div>
+                  ),
+                },
+                { title: 'Mẫu số', dataIndex: 'templateCode', key: 'templateCode' },
+                { title: 'Ký hiệu', dataIndex: 'invoiceSeries', key: 'invoiceSeries' },
+                {
+                  title: 'Trạng thái',
+                  dataIndex: 'active',
+                  key: 'active',
+                  render: (active: boolean) => <Tag color={active ? 'success' : 'default'}>{active ? 'Đang sử dụng' : 'Tạm ngưng'}</Tag>,
+                },
+              ]}
+              pagination={false}
+            />
           </div>
+          {templates.length > 0 && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+              <h4 style={{ margin: 0, fontSize: 14, color: '#475569' }}>Hồ sơ mẫu nội bộ</h4>
+              <div className="transparent-table-card">
+                <KTable dataSource={templates} rowKey="key" columns={[
+                  { title: 'Tên hồ sơ', dataIndex: 'templateName', key: 'templateName' },
+                  { title: 'Nhà cung cấp', dataIndex: 'providerName', key: 'providerName', render: (_: string, row: EInvoiceTemplate) => <div>{row.providerName}<div style={{ color: '#64748B', fontSize: 12 }}>MST: {row.providerTaxId}</div></div> },
+                  { title: 'Loại và phiên bản', key: 'type', render: (_: any, row: EInvoiceTemplate) => `${row.templateType} · ${row.version}` },
+                  { title: 'Mẫu số / Ký hiệu', key: 'code', render: (_: any, row: EInvoiceTemplate) => `${row.templateCode} / ${row.symbol}` },
+                  { title: 'Trạng thái', dataIndex: 'status', key: 'status', render: () => <Tag color="warning">Mẫu nội bộ</Tag> },
+                  { title: 'Thao tác', key: 'actions', render: (_: any, row: EInvoiceTemplate) => <div style={{ display: 'flex', gap: 6 }}><Button icon={<EyeOutlined />} onClick={() => setPreviewTemplate(row)}>Xem</Button>{user?.role === 'ADMIN' && <><Button icon={<EditOutlined />} onClick={() => openTemplateForm(row)}>Sửa</Button><Button danger icon={<DeleteOutlined />} onClick={() => void deleteTemplate(row)} /></>}</div> },
+                ]} pagination={{ pageSize: 10 }} />
+              </div>
+            </div>
+          )}
         </div>
       )}
 
