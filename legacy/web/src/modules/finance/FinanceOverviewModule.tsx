@@ -5,6 +5,7 @@ import { Button, Input, Progress, Select, message } from '../../custom-ui';
 import { financeOverviewApi, FinanceOverviewSummary, financePaymentAccountsApi, FinancePaymentAccount } from '../../api/endpoints';
 import { dataService } from '../../services/dataService';
 import { FinanceOverviewPeriod, getFinanceOverviewDateRange } from './financeOverviewRules';
+import { QuickAccountingButton } from './AccountingProcessFlow';
 
 interface CategoryTotal {
   name: string;
@@ -218,14 +219,18 @@ export const FinanceOverviewModule: React.FC = () => {
       </div>
 
       <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 18 }}>
-        <div style={{ fontSize: 14, fontWeight: 700, color: '#0F172A', marginBottom: 12 }}>Nghiệp vụ tiền</div>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 12 }}>
+          <div style={{ fontSize: 14, color: '#0F172A' }}>Nghiệp vụ kế toán nhanh</div>
+          <QuickAccountingButton />
+        </div>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-          <Button onClick={() => navigate('/admin/finance/cash/income')}>Khoản thu</Button>
-          <Button onClick={() => navigate('/admin/finance/cash/expense')}>Khoản chi</Button>
-          <Button onClick={() => navigate('/admin/finance/cash/flow')}>Dòng tiền</Button>
-          <Button onClick={() => navigate('/admin/finance/sales')}>Bán hàng</Button>
-          <Button onClick={() => navigate('/admin/finance/purchasing')}>Mua hàng</Button>
-          <Button onClick={() => navigate('/admin/finance/invoices')}>Hóa đơn</Button>
+          <Button onClick={() => navigate('/admin/finance/cash/transactions')}>Thu, chi tiền</Button>
+          <Button onClick={() => navigate('/admin/finance/sales/orders')}>Chứng từ bán hàng</Button>
+          <Button onClick={() => navigate('/admin/finance/purchasing/orders')}>Chứng từ mua hàng</Button>
+          <Button onClick={() => navigate('/admin/finance/e-invoice')}>Hóa đơn điện tử</Button>
+          <Button onClick={() => navigate('/admin/finance/general/ledger?tab=opening')}>Số dư ban đầu</Button>
+          <Button onClick={() => navigate('/admin/finance/general/ledger?tab=reconcile')}>Đối chiếu sổ sách</Button>
+          <Button onClick={() => navigate('/admin/finance/tax/declaration')}>Khai thuế và HTKK</Button>
         </div>
       </div>
     </div>

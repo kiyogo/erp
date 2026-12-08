@@ -12,12 +12,14 @@ import {
   EditOutlined,
 } from '@ant-design/icons';
 import { KTable } from '../../components/KTable';
-import { Modal, Form, Input, Select, Button, message, Card, Tag } from '../../custom-ui';
+import { Modal, Form, Input, Select, Button, message, Card, Tag, Segmented } from '../../custom-ui';
 import { chartOfAccountsApi, generalLedgerApi, systemApi } from '../../api/endpoints';
 import { useAuth } from '../../context/AuthContext';
 import { downloadFile, generateValidPdfBlob, generateValidXlsxBlob } from '../../utils/fileExporter';
 import { buildQuarterClosingLines, calculateQuarterLedger, getFiscalQuarterPeriod, postedLedgerRecords, summarizeLedgerAccounts } from './ledgerCalculations';
 import { getTT58RequiredBooks, tt58OptionalBooks } from './tt58AccountingBooks';
+import { AccountingProcessFlow, QuickAccountingButton } from './AccountingProcessFlow';
+import { OpeningBalancesTab, SubLedgerReconciliationTab } from './OpeningAndReconcilePanel';
 
 interface LedgerEntry {
   key: string;
@@ -88,6 +90,17 @@ export const GeneralLedgerModule: React.FC<{ subType?: string }> = () => {
   const isStatements = currentPath === '/finance/general/statements';
   const isProfitLoss = currentPath === '/finance/general/profit-loss';
   const isAdvance = currentPath === '/finance/general/advance';
+  const urlTab = new URLSearchParams(location.search).get('tab');
+  const [glTab, setGlTab] = useState<'ledger' | 'process' | 'opening' | 'reconcile'>(() =>
+    urlTab === 'opening' ? 'opening' : urlTab === 'reconcile' ? 'reconcile' : urlTab === 'process' ? 'process' : 'ledger',
+  );
+
+  useEffect(() => {
+    const next = new URLSearchParams(location.search).get('tab');
+    if (next === 'opening' || next === 'reconcile' || next === 'process' || next === 'ledger') {
+      setGlTab(next);
+    }
+  }, [location.search]);
 
   const [data, setData] = useState<LedgerEntry[]>(INITIAL_ENTRIES);
   const [chartData, setChartData] = useState<ChartAccount[]>([]);
@@ -413,6 +426,30 @@ export const GeneralLedgerModule: React.FC<{ subType?: string }> = () => {
 
   return (
     <div style={{ padding: '16px 10px', width: '100%', boxSizing: 'border-box' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 14 }}>
+        <Segmented
+          value={isStatements ? 'statements' : isProfitLoss ? 'profit-loss' : glTab}
+          onChange={(val) => {
+            const v = String(val);
+            if (v === 'statements') { navigate('/admin/finance/general/statements'); return; }
+            if (v === 'profit-loss') { navigate('/admin/finance/general/profit-loss'); return; }
+            setGlTab(v as 'ledger' | 'process' | 'opening' | 'reconcile');
+            if (isStatements || isProfitLoss || isAdvance) {
+              navigate(`/admin/finance/general/ledger${v === 'ledger' ? '' : `?tab=${v}`}`);
+            }
+          }}
+          options={[
+            { value: 'process', label: 'Quy trình tổng hợp' },
+            { value: 'ledger', label: 'Sổ cái và bút toán' },
+            { value: 'opening', label: 'Số dư ban đầu' },
+            { value: 'reconcile', label: 'Đối chiếu sổ sách' },
+            { value: 'statements', label: 'Báo cáo tài chính' },
+            { value: 'profit-loss', label: 'Kết chuyển lãi lỗ' },
+          ]}
+        />
+        <QuickAccountingButton />
+      </div>
+
       {/* KPI Cards */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 14, marginBottom: 16 }}>
         <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 16 }}>
@@ -539,8 +576,84 @@ export const GeneralLedgerModule: React.FC<{ subType?: string }> = () => {
         </div>
       )}
 
+      {!isStatements && !isProfitLoss && !isAdvance && glTab === 'process' && (
+        <AccountingProcessFlow
+          title="Quy trình kế toán tổng hợp, khóa sổ và lập báo cáo tài chính"
+          subtitle="Nhập số dư đầu kỳ, kiểm soát chứng từ nghiệp vụ khác, đối chiếu sổ cái với 6 phân hệ chi tiết và thực hiện kết chuyển lãi lỗ cuối kỳ."
+          steps={[
+            {
+              key: 'opening',
+              stepNo: 1,
+              title: 'Nhập số dư ban đầu',
+              description: 'Thiết lập số dư đầu kỳ TK kế toán, ngân hàng, công nợ và tồn kho cân bằng Nợ = Có.',
+              actionLabel: 'Mở Số dư ban đầu',
+              onClick: () => setGlTab('opening'),
+            },
+            {
+              key: 'entries',
+              stepNo: 2,
+              title: 'Chứng từ nghiệp vụ khác',
+              description: 'Hạch toán bút toán tổng hợp, điều chỉnh, thuế, khấu hao và phân bổ chi phí.',
+              count: data.length,
+              actionLabel: 'Mở Sổ cái',
+              onClick: () => setGlTab('ledger'),
+            },
+            {
+              key: 'reconcile',
+              stepNo: 3,
+              title: 'Đối chiếu sổ cái và phân hệ',
+              description: 'Tự động kiểm tra chênh lệch giữa Sổ cái với Quỹ/NH, 131, 331, Kho, VAT và TSCĐ.',
+              actionLabel: 'Chạy đối chiếu',
+              onClick: () => setGlTab('reconcile'),
+            },
+            {
+              key: 'close',
+              stepNo: 4,
+              title: 'Kết chuyển lãi lỗ cuối kỳ',
+              description: 'Kết chuyển doanh thu 511/711 và chi phí 632/641/642/811 sang TK 911/421.',
+              actionLabel: 'Mở Kết chuyển',
+              onClick: () => navigate('/admin/finance/general/profit-loss'),
+            },
+            {
+              key: 'reports',
+              stepNo: 5,
+              title: 'Báo cáo tài chính và Thuế',
+              description: 'Tổng hợp bảng cân đối phát sinh, kết quả kinh doanh và tờ khai GTGT/TNDN.',
+              actionLabel: 'Mở Báo cáo',
+              onClick: () => navigate('/admin/finance/general/statements'),
+            },
+          ]}
+          masterLinks={[
+            { label: 'Hệ thống tài khoản', path: '/admin/finance/general/ledger' },
+            { label: 'Thu, chi tiền mặt và NH', path: '/admin/finance/cash/transactions' },
+            { label: 'Hóa đơn điện tử', path: '/admin/finance/e-invoice' },
+            { label: 'Khai thuế GTGT, TNDN', path: '/admin/finance/tax/declaration' },
+          ]}
+          reportLinks={[
+            { label: 'Báo cáo tài chính', path: '/admin/finance/general/statements' },
+            { label: 'Phân tích tài chính', path: '/admin/finance/analysis' },
+            { label: 'Tổng quan tài chính', path: '/admin/finance/overview' },
+          ]}
+        />
+      )}
+
+      {!isStatements && !isProfitLoss && !isAdvance && glTab === 'opening' && (
+        <OpeningBalancesTab
+          chartAccounts={chartData}
+          onSaved={async () => {
+            await dataService.refreshGenericData('finance_general_ledger');
+            setData((dataService.getGenericData('finance_general_ledger') as LedgerEntry[]) || []);
+            setGlTab('ledger');
+          }}
+        />
+      )}
+
+      {!isStatements && !isProfitLoss && !isAdvance && glTab === 'reconcile' && (
+        <SubLedgerReconciliationTab glEntries={data} />
+      )}
+
       {/* VIEW: DEFAULT */}
-      {!isStatements && !isProfitLoss && !isAdvance && (
+      {!isStatements && !isProfitLoss && !isAdvance && glTab === 'ledger' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
             <Input
