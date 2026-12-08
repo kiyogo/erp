@@ -134,6 +134,15 @@ type BankManagerAssignment = {
   limitAmount: string;
 };
 
+type IntermediaryConfig = {
+  password?: string;
+  partnerId?: string;
+  partnerKey?: string;
+  cookie?: string;
+  contact?: string;
+  apiUrl?: string;
+};
+
 const BANK_META_MARKER = '\n<!--KIYO_BANK_META:';
 const BANK_META_END = '-->';
 
@@ -141,30 +150,51 @@ function parseBankAccountMeta(rawNotes?: string): {
   plainNotes: string;
   owningUnit: string;
   managers: BankManagerAssignment[];
+  intermediaryConfig: IntermediaryConfig;
 } {
   const text = String(rawNotes || '');
   const idx = text.indexOf(BANK_META_MARKER);
-  if (idx === -1) return { plainNotes: text, owningUnit: '', managers: [] };
+  if (idx === -1) return { plainNotes: text, owningUnit: '', managers: [], intermediaryConfig: {} };
   const plainNotes = text.slice(0, idx).trim();
   const rest = text.slice(idx + BANK_META_MARKER.length);
   const endIdx = rest.indexOf(BANK_META_END);
-  if (endIdx === -1) return { plainNotes: text, owningUnit: '', managers: [] };
+  if (endIdx === -1) return { plainNotes: text, owningUnit: '', managers: [], intermediaryConfig: {} };
   try {
     const parsed = JSON.parse(rest.slice(0, endIdx));
     return {
       plainNotes,
       owningUnit: String(parsed?.owningUnit || ''),
       managers: Array.isArray(parsed?.managers) ? parsed.managers : [],
+      intermediaryConfig: parsed?.intermediaryConfig && typeof parsed.intermediaryConfig === 'object' ? parsed.intermediaryConfig : {},
     };
   } catch {
-    return { plainNotes: text, owningUnit: '', managers: [] };
+    return { plainNotes: text, owningUnit: '', managers: [], intermediaryConfig: {} };
   }
 }
 
-function encodeBankAccountNotes(plainNotes: string, owningUnit: string, managers: BankManagerAssignment[]): string {
+function encodeBankAccountNotes(
+  plainNotes: string,
+  owningUnit: string,
+  managers: BankManagerAssignment[],
+  intermediaryConfig?: IntermediaryConfig,
+): string {
   const clean = String(plainNotes || '').trim();
-  if (!owningUnit && managers.length === 0) return clean;
-  const metaJson = JSON.stringify({ owningUnit, managers });
+  const cleanConfig: IntermediaryConfig = {};
+  if (intermediaryConfig) {
+    if (intermediaryConfig.password) cleanConfig.password = intermediaryConfig.password;
+    if (intermediaryConfig.partnerId) cleanConfig.partnerId = intermediaryConfig.partnerId;
+    if (intermediaryConfig.partnerKey) cleanConfig.partnerKey = intermediaryConfig.partnerKey;
+    if (intermediaryConfig.cookie) cleanConfig.cookie = intermediaryConfig.cookie;
+    if (intermediaryConfig.contact) cleanConfig.contact = intermediaryConfig.contact;
+    if (intermediaryConfig.apiUrl) cleanConfig.apiUrl = intermediaryConfig.apiUrl;
+  }
+  const hasConfig = Object.keys(cleanConfig).length > 0;
+  if (!owningUnit && managers.length === 0 && !hasConfig) return clean;
+  const metaJson = JSON.stringify({
+    owningUnit,
+    managers,
+    ...(hasConfig ? { intermediaryConfig: cleanConfig } : {}),
+  });
   return `${clean}${BANK_META_MARKER}${metaJson}${BANK_META_END}`;
 }
 
@@ -455,7 +485,15 @@ export const BankAccountsModule: React.FC = () => {
     const mergedManagerNames = [...new Set([...selectedManagers, ...managerNamesFromTable])];
     const managerText = mergedManagerNames.join(', ');
     const owningUnitVal = String(values.owningUnit || '').trim();
-    const encodedNotes = encodeBankAccountNotes(String(values.notes || ''), owningUnitVal, managerAssignments);
+    const intermediaryConfig: IntermediaryConfig = accountCategory === 'intermediary' ? {
+      password: String(values.intermediaryPassword || '').trim(),
+      partnerId: String(values.intermediaryPartnerId || '').trim(),
+      partnerKey: String(values.intermediaryPartnerKey || '').trim(),
+      cookie: String(values.intermediaryCookie || '').trim(),
+      contact: String(values.intermediaryContact || '').trim(),
+      apiUrl: String(values.intermediaryApiUrl || '').trim(),
+    } : {};
+    const encodedNotes = encodeBankAccountNotes(String(values.notes || ''), owningUnitVal, managerAssignments, intermediaryConfig);
     try {
       if (editingAccount) {
         await financeBankAccountsApi.update(editingAccount.key, {
@@ -853,6 +891,12 @@ export const BankAccountsModule: React.FC = () => {
                 notes: parsed.plainNotes,
                 owningUnit: parsed.owningUnit || undefined,
                 managers: existingManagers,
+                intermediaryPassword: parsed.intermediaryConfig.password || '',
+                intermediaryPartnerId: parsed.intermediaryConfig.partnerId || '',
+                intermediaryPartnerKey: parsed.intermediaryConfig.partnerKey || '',
+                intermediaryCookie: parsed.intermediaryConfig.cookie || '',
+                intermediaryContact: parsed.intermediaryConfig.contact || '',
+                intermediaryApiUrl: parsed.intermediaryConfig.apiUrl || '',
               });
               setModalOpen(true);
             }}
@@ -1557,7 +1601,10 @@ export const BankAccountsModule: React.FC = () => {
                 setAccountCategory(v);
                 setAccountProvider('manual');
                 setStep1BankName('');
-                form.setFieldsValue({ bankName: '' });
+                form.setFieldsValue({
+                  bankName: '',
+                  bankCode: formatStandardCode(v === 'intermediary' ? 'TG' : 'NH'),
+                });
               }}
               options={[
                 { value: 'bank', label: 'Ngân hàng' },
@@ -1621,6 +1668,12 @@ export const BankAccountsModule: React.FC = () => {
                     message.warning(accountCategory === 'bank' ? 'Vui lòng chọn ngân hàng trước khi tiếp tục.' : 'Vui lòng chọn đơn vị trung gian trước khi tiếp tục.');
                     return;
                   }
+                  if (!form.getFieldValue('ledgerAccountCode')) {
+                    form.setFieldsValue({ ledgerAccountCode: accountCategory === 'intermediary' ? '1388' : '1121' });
+                  }
+                  if (accountCategory === 'intermediary' && /thesieure/i.test(chosen) && !form.getFieldValue('intermediaryApiUrl')) {
+                    form.setFieldsValue({ intermediaryApiUrl: 'https://thesieure.com' });
+                  }
                   setAccountModalStep(2);
                 }}
               >
@@ -1629,9 +1682,48 @@ export const BankAccountsModule: React.FC = () => {
             </div>
           ) : (
             <>
-          <Form.Item name="accountNumber" label="Số tài khoản" rules={[{ required: true, message: 'Nhập số tài khoản' }]}>
-            <Input placeholder="6666662018" />
+          <Form.Item
+            name="accountNumber"
+            label={accountCategory === 'intermediary' ? (/thesieure/i.test(step1BankName) ? 'Tài khoản đăng nhập' : 'Tài khoản / Merchant ID') : 'Số tài khoản'}
+            rules={[{ required: true, message: accountCategory === 'intermediary' ? 'Nhập tài khoản đăng nhập' : 'Nhập số tài khoản' }]}
+          >
+            <Input placeholder={accountCategory === 'intermediary' ? (/thesieure/i.test(step1BankName) ? 'Tên đăng nhập / SĐT / Email TheSieuRe' : 'Nhập tài khoản / Merchant ID') : '6666662018'} />
           </Form.Item>
+          {accountCategory === 'intermediary' && (
+            <>
+              <Form.Item
+                name="intermediaryPassword"
+                label={/thesieure/i.test(step1BankName) ? 'Mật khẩu TheSieuRe' : 'Mật khẩu / API Secret'}
+              >
+                <Input.Password
+                  autoComplete="new-password"
+                  placeholder={/thesieure/i.test(step1BankName) ? 'Nhập mật khẩu đăng nhập TheSieuRe' : 'Nhập mật khẩu hoặc API Secret'}
+                />
+              </Form.Item>
+              <Form.Item name="intermediaryPartnerId" label="Partner ID">
+                <Input placeholder={/thesieure/i.test(step1BankName) ? 'Partner ID trên TheSieuRe' : 'Partner ID / App ID'} />
+              </Form.Item>
+              <Form.Item name="intermediaryPartnerKey" label="Partner Key">
+                <Input.Password
+                  autoComplete="new-password"
+                  placeholder={/thesieure/i.test(step1BankName) ? 'Partner Key / Secret Key TheSieuRe' : 'Partner Key / API Key'}
+                />
+              </Form.Item>
+              {/thesieure/i.test(step1BankName) && (
+                <>
+                  <Form.Item name="intermediaryContact" label="SĐT / Email nhận OTP">
+                    <Input placeholder="SĐT hoặc Email đăng ký TheSieuRe" />
+                  </Form.Item>
+                  <Form.Item name="intermediaryCookie" label="Cookie / Phiên đăng nhập">
+                    <Input placeholder="Cookie / Session (tùy chọn đọc lịch sử ví)" />
+                  </Form.Item>
+                  <Form.Item name="intermediaryApiUrl" label="Địa chỉ API / Callback">
+                    <Input placeholder="https://thesieure.com" />
+                  </Form.Item>
+                </>
+              )}
+            </>
+          )}
           <Form.Item name="currency" label="Tiền tệ" initialValue="VND" rules={[{ required: true, message: 'Chọn tiền tệ của tài khoản.' }]}>
             <Select
               showSearch
@@ -1696,9 +1788,11 @@ export const BankAccountsModule: React.FC = () => {
               />
             </div>
           </Form.Item>
-          <Form.Item name="branch" label="Chi nhánh mở tài khoản">
-            <Input />
-          </Form.Item>
+          {accountCategory === 'bank' && (
+            <Form.Item name="branch" label="Chi nhánh mở tài khoản">
+              <Input />
+            </Form.Item>
+          )}
           <Form.Item name="ledgerAccountCode" label="Mã tài khoản sổ cái">
             <CoaAccountSelect leafOnly={false} placeholder="Chọn tài khoản sổ cái (VD: 1121)" />
           </Form.Item>
