@@ -13,7 +13,7 @@ export const documentPaymentColumn = (open: (document: FinanceDocument) => void)
   width: 130,
   render: (_: unknown, record: FinanceDocument) => {
     const info = documentPaymentInfo(record);
-    if (!info) return '—';
+    if (!info) return '-';
     if (info.remaining <= 0) return <span style={{ color: '#16A34A' }}>Đã đủ</span>;
     return <Button onClick={() => open(record)}>{info.type === 'Thu' ? 'Thu tiền' : 'Chi tiền'}</Button>;
   },

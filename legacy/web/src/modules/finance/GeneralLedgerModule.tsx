@@ -803,7 +803,7 @@ export const GeneralLedgerModule: React.FC<{ subType?: string }> = () => {
                   width: 140,
                   render: (_: any, r: any) => {
                     const canReverse = r.status === 'Đã ghi sổ cái' && !r.reversed && !r.reversesEntryKey && r.sourceModule !== 'general_ledger_close';
-                    if (!canReverse) return <span style={{ color: '#94A3B8', fontSize: 12 }}>—</span>;
+                    if (!canReverse) return <span style={{ color: '#94A3B8', fontSize: 12 }}>-</span>;
                     return (
                       <Button
                         onClick={() => {

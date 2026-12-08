@@ -443,7 +443,7 @@ export const AssetTransferModule: React.FC = () => {
                   .filter((item) => item.status !== 'Đã thanh lý' && Boolean(item.id || item.key))
                   .map((item) => ({
                     value: String(item.id || item.key),
-                    label: `${item.code || item.assetCode || item.key} — ${item.name || item.assetName || ''}`,
+                    label: `${item.code || item.assetCode || item.key} - ${item.name || item.assetName || ''}`,
                   }))}
                 onChange={(assetId: string) => {
                   const asset = assets.find((item) => String(item.id || item.key || '') === assetId);

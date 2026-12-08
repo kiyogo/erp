@@ -110,7 +110,7 @@ const emptyLoan = (direction: LoanDirection, contractCode = '') => ({
 });
 
 const money = (value: unknown) => `${(Number(value) || 0).toLocaleString('vi-VN')} ₫`;
-const loanCounterparty = (loan: EnterpriseLoanItem) => loan.counterpartyName || loan.bankName || '—';
+const loanCounterparty = (loan: EnterpriseLoanItem) => loan.counterpartyName || loan.bankName || '-';
 
 export const LoansModule: React.FC<{ defaultType?: string }> = () => {
   const navigate = useNavigate();
@@ -516,7 +516,7 @@ export const LoansModule: React.FC<{ defaultType?: string }> = () => {
       const balance = loanBalance(loan.key);
       return money(balance.principalDrawn - balance.principalRepaid);
     } },
-    { title: 'Lãi suất', key: 'interest', width: 130, render: (_: unknown, loan: EnterpriseLoanItem) => { const rate = loan.rates?.find(row => row.rate != null)?.rate ?? loan.interestRate; return rate == null ? '—' : `${rate}%`; } },
+    { title: 'Lãi suất', key: 'interest', width: 130, render: (_: unknown, loan: EnterpriseLoanItem) => { const rate = loan.rates?.find(row => row.rate != null)?.rate ?? loan.interestRate; return rate == null ? '-' : `${rate}%`; } },
     { title: 'Ngày giải ngân', dataIndex: 'disbursedDate', key: 'disbursedDate', width: 130 },
     { title: 'Ngày đáo hạn', dataIndex: 'dueDate', key: 'dueDate', width: 130 },
     { title: 'Thao tác', key: 'actions', width: 150, render: (_: unknown, loan: EnterpriseLoanItem) => <div style={{ display: 'flex', gap: 4 }}><Button aria-label="Xem khế ước" icon={<EyeOutlined />} onClick={() => { setSelectedLoan(loan); setDrawerOpen(true); }} /><Button aria-label="Sửa khế ước" icon={<EditOutlined />} onClick={() => openEdit(loan)} /></div> },
@@ -716,13 +716,13 @@ export const LoansModule: React.FC<{ defaultType?: string }> = () => {
         {selectedLoan && <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
           <div><strong>{selectedLoan.contractCode}</strong> · {loanDirectionOf(selectedLoan) === 'borrow' ? 'Khế ước đi vay' : 'Khế ước cho vay'}</div>
           <div>{loanDirectionOf(selectedLoan) === 'lend' ? 'Đối tượng vay' : 'Đối tượng cho vay'}: {loanCounterparty(selectedLoan)}</div>
-          <div>Hợp đồng tín dụng: {selectedLoan.creditContract || '—'}</div>
-          <div>Mục đích vay: {selectedLoan.purpose || '—'}</div>
+          <div>Hợp đồng tín dụng: {selectedLoan.creditContract || '-'}</div>
+          <div>Mục đích vay: {selectedLoan.purpose || '-'}</div>
           <div>Giá trị khoản vay: {money(selectedLoan.principalAmount)} · {selectedLoan.currency || 'VND'}</div>
           <div>Thời hạn: {Number(selectedLoan.termMonths) || 0} tháng</div>
           <div>Ngày giải ngân: {selectedLoan.disbursedDate} · Đáo hạn: {selectedLoan.dueDate}</div>
-          <div>Phương thức giải ngân: {selectedLoan.disbursementMethod || '—'}</div>
-          <div>TK nợ gốc: {selectedLoan.principalAccount || '—'} · TK lãi: {selectedLoan.interestAccount || '—'}</div>
+          <div>Phương thức giải ngân: {selectedLoan.disbursementMethod || '-'}</div>
+          <div>TK nợ gốc: {selectedLoan.principalAccount || '-'} · TK lãi: {selectedLoan.interestAccount || '-'}</div>
           {selectedLoan.loanSchedules?.length ? <div style={{ display: 'grid', gap: 6 }}>
             <div>Lịch gốc và lãi theo hợp đồng</div>
             {selectedLoan.loanSchedules.map(schedule => {

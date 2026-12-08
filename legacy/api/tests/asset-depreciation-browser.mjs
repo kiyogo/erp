@@ -227,7 +227,7 @@ try {
 
   for (const asset of assets) {
     await openSetupModal();
-    await choose('Tài sản trong danh mục', `${asset.code} — ${asset.name}`);
+    await choose('Tài sản trong danh mục', `${asset.code} - ${asset.name}`);
     await choose('Phương pháp trích khấu hao', asset.method);
     await fill('Giá trị thanh lý ước tính', String(asset.residualValue));
     if (asset.openingMonths) await fill('Số tháng đã khấu hao đầu kỳ', String(asset.openingMonths));

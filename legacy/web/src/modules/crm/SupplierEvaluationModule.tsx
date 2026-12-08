@@ -257,7 +257,7 @@ export const SupplierEvaluationModule: React.FC = () => {
         <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
           <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Điểm bình quân hệ thống NCC</div>
           <div style={{ fontSize: 24, fontWeight: 800, color: '#009688', marginTop: 4 }}>
-            {metrics.averageScore == null ? '—' : `${Math.round(metrics.averageScore * 10) / 10}`} / 100
+            {metrics.averageScore == null ? '-' : `${Math.round(metrics.averageScore * 10) / 10}`} / 100
           </div>
           <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>Điểm trung bình trên {metrics.count} đánh giá</div>
         </div>

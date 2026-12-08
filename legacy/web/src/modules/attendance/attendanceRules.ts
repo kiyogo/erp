@@ -91,5 +91,5 @@ export function attendanceDaySummary(employee: { key: string; code: string }, da
   if (leave) return { code: 'P', label: `${leave.leaveType || leave.type} đã duyệt`, color: '#D97706', bg: '#FEF3C7', days: recorded ? 1 : 0, hours, otHours };
   if (daily || logs.length) return { code: daily?.status?.toLowerCase().includes('muộn') ? 'M' : 'CC', label: `Có dữ liệu điểm danh${hours ? `: ${hours.toFixed(2)} giờ giữa vào/ra` : ' chưa đủ cặp vào/ra'}${otHours ? `; OT duyệt ${otHours} giờ` : ''}`, color: '#16A34A', bg: '#DCFCE7', days: recorded ? 1 : 0, hours, otHours };
   if (otHours) return { code: 'OT', label: `OT đã duyệt ${otHours} giờ; chưa có điểm danh`, color: '#2563EB', bg: '#EFF6FF', days: 0, hours: 0, otHours };
-  return { code: '—', label: 'Chưa có dữ liệu', color: '#64748B', bg: '#F8FAFC', days: 0, hours: 0, otHours: 0 };
+  return { code: '-', label: 'Chưa có dữ liệu', color: '#64748B', bg: '#F8FAFC', days: 0, hours: 0, otHours: 0 };
 }

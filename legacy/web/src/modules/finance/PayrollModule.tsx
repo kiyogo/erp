@@ -612,13 +612,13 @@ export const PayrollModule: React.FC = () => {
   const totalUnionFee = Math.round(grossPayroll * 0.02);
 
   const payrollAccountingLines = ['TT99', 'TT133'].includes(accountingRegime) ? [
-    { desc: 'Ghi nhận tiền lương phải trả', debit: `Nợ TK ${costAccount || '—'}`, credit: 'Có TK 334', amount: grossPayroll },
+    { desc: 'Ghi nhận tiền lương phải trả', debit: `Nợ TK ${costAccount || '-'}`, credit: 'Có TK 334', amount: grossPayroll },
     ...([
       ['employerSocial', '3383', 'Trích bảo hiểm xã hội phần doanh nghiệp'],
       ['employerHealth', '3384', 'Trích bảo hiểm y tế phần doanh nghiệp'],
       ['employerUnemployment', unemploymentInsuranceAccount, 'Trích bảo hiểm thất nghiệp phần doanh nghiệp'],
-    ] as const).map(([field, account, desc]) => ({ desc, debit: `Nợ TK ${costAccount || '—'}`, credit: `Có TK ${account}`, amount: Number(insuranceBreakdown[field]) || 0 })),
-    { desc: 'Trích kinh phí công đoàn 2% (DN đóng)', debit: `Nợ TK ${costAccount || '—'}`, credit: `Có TK ${unionFeeAccount}`, amount: totalUnionFee },
+    ] as const).map(([field, account, desc]) => ({ desc, debit: `Nợ TK ${costAccount || '-'}`, credit: `Có TK ${account}`, amount: Number(insuranceBreakdown[field]) || 0 })),
+    { desc: 'Trích kinh phí công đoàn 2% (DN đóng)', debit: `Nợ TK ${costAccount || '-'}`, credit: `Có TK ${unionFeeAccount}`, amount: totalUnionFee },
     ...([
       ['employeeSocial', '3383', 'Khấu trừ bảo hiểm xã hội người lao động'],
       ['employeeHealth', '3384', 'Khấu trừ bảo hiểm y tế người lao động'],
@@ -953,7 +953,7 @@ export const PayrollModule: React.FC = () => {
             okText="Ghi phiếu chi" cancelText="Hủy" width={460}>
             <div>Phương thức thanh toán: {paymentMethod}</div><div>Ngày nộp: {paymentDate}</div>
             <div>Số tiền: {insuranceDueRows.reduce((sum, row) => sum + (Number(insuranceAllocations[row.code as keyof typeof insuranceAllocations]) || 0), 0).toLocaleString('vi-VN')} ₫</div>
-            <div>Mã chứng từ: {insurancePaymentReference || '—'}</div>
+            <div>Mã chứng từ: {insurancePaymentReference || '-'}</div>
             <div style={{ marginTop: 10, color: '#64748B' }}>Hệ thống ghi nhận phiếu chi đã thanh toán và tạo bút toán Sổ Cái theo tài khoản nguồn đã chọn.</div>
           </Modal>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 14 }}>
@@ -1028,8 +1028,8 @@ export const PayrollModule: React.FC = () => {
                 { title: 'Đơn vị', dataIndex: 'department', key: 'department' },
                 { title: 'Số còn phải trả', dataIndex: 'netSalary', key: 'remaining', render: (v: number) => `${v.toLocaleString('vi-VN')} ₫` },
                 { title: 'Số trả', dataIndex: 'netSalary', key: 'payAmount', render: (value: number) => `${value.toLocaleString('vi-VN')} ₫` },
-                { title: 'Số tài khoản', key: 'account', render: (_: any, r: PayrollRecord) => getEmployeeBankAccount(r)?.accountNumber || '—' },
-                { title: 'Tên ngân hàng', key: 'bank', render: (_: any, r: PayrollRecord) => getEmployeeBankAccount(r)?.bankName || '—' },
+                { title: 'Số tài khoản', key: 'account', render: (_: any, r: PayrollRecord) => getEmployeeBankAccount(r)?.accountNumber || '-' },
+                { title: 'Tên ngân hàng', key: 'bank', render: (_: any, r: PayrollRecord) => getEmployeeBankAccount(r)?.bankName || '-' },
                 { title: 'Mã giao dịch hoặc số chứng từ', key: 'reference', render: (_: any, r: PayrollRecord) => <Input value={paymentReferences[r.key] || ''} onChange={(event: any) => setPaymentReferences((references) => ({ ...references, [r.key]: event.target.value }))} placeholder="Nhập mã giao dịch hoặc số phiếu chi" /> },
                 {
                   title: 'Thao tác',

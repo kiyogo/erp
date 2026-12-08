@@ -510,7 +510,7 @@ export const ReportsModule: React.FC = () => {
                 Kỳ báo cáo: <strong>{selectedReport.period}</strong> · Người lập: <strong>{selectedReport.author}</strong>
               </div>
               <div style={{ fontSize: 12, color: '#64748B', marginTop: 6 }}>
-                Nguồn: <strong>{selectedReport.sourceLabel || 'Không lưu nguồn'}</strong> · Hồ sơ trong kỳ: <strong>{selectedReport.rowCount ?? '—'}</strong> · Tệp đã lưu: <strong>{selectedReport.files?.length ?? 0}</strong>
+                Nguồn: <strong>{selectedReport.sourceLabel || 'Không lưu nguồn'}</strong> · Hồ sơ trong kỳ: <strong>{selectedReport.rowCount ?? '-'}</strong> · Tệp đã lưu: <strong>{selectedReport.files?.length ?? 0}</strong>
               </div>
             </div>
 

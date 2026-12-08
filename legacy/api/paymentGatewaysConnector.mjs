@@ -339,7 +339,7 @@ export function createSePayEInvoiceClient({
       const errDetail = typeof errObj === 'string'
         ? errObj
         : (errObj && typeof errObj === 'object'
-          ? [errObj.message, errObj.details ? JSON.stringify(errObj.details) : ''].filter(Boolean).join(' — ')
+          ? [errObj.message, errObj.details ? JSON.stringify(errObj.details) : ''].filter(Boolean).join(' - ')
           : '');
       const msg = result.json?.message || errDetail || result.text.slice(0, 300);
       throw new Error(`SePay eInvoice ${pathname} lỗi HTTP ${result.res.status}: ${msg}`);

@@ -7,7 +7,7 @@ import { exportRowsToXlsx } from '../../utils/fileExporter';
 
 const currentYear = Number(new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh', year: 'numeric' }).format(new Date()));
 const PERIOD_OPTIONS = [currentYear, currentYear - 1].flatMap((year) => [{ label: `Năm ${year}`, value: String(year) }, { label: `6 tháng đầu năm ${year}`, value: `${year}-H1` }]);
-const dateText = (iso: string) => (iso ? iso.split('-').reverse().join('/') : '—');
+const dateText = (iso: string) => (iso ? iso.split('-').reverse().join('/') : '-');
 
 /** Báo cáo tình hình sử dụng người lao động nước ngoài: danh sách người làm việc trong kỳ, giấy phép, hợp đồng, thống kê và việc cần xử lý. */
 export const ForeignWorkerReportModule: React.FC = () => {
@@ -58,7 +58,7 @@ export const ForeignWorkerReportModule: React.FC = () => {
           { title: 'Người lao động', key: 'name', render: (_: unknown, row: ForeignWorkerReport['rows'][number]) => <div><div>{row.name}</div><div style={{ fontSize: 12, color: '#64748B' }}>{row.employeeCode} · {row.nationality} · {row.passportNumber || 'chưa có hộ chiếu'}</div></div> },
           { title: 'Vị trí', key: 'job', render: (_: unknown, row: ForeignWorkerReport['rows'][number]) => <div><div>{row.jobCategory}</div><div style={{ fontSize: 12, color: '#64748B' }}>{row.position}</div></div> },
           { title: 'Giấy phép', key: 'permit', render: (_: unknown, row: ForeignWorkerReport['rows'][number]) => <div><div>{row.permitStatus}</div><div style={{ fontSize: 12, color: '#64748B' }}>{row.workPermitNumber} {row.permitExpiryDate ? `· hết hạn ${dateText(row.permitExpiryDate)}` : ''}</div></div> },
-          { title: 'Thị thực, tạm trú', key: 'immigration', render: (_: unknown, row: ForeignWorkerReport['rows'][number]) => <div style={{ fontSize: 12.5 }}>{row.visa && <div>Thị thực {row.visa} · {dateText(row.visaExpiryDate)}</div>}{row.residenceCard && <div>Thẻ tạm trú {row.residenceCard} · {dateText(row.residenceCardExpiryDate)}</div>}{!row.visa && !row.residenceCard && '—'}</div> },
+          { title: 'Thị thực, tạm trú', key: 'immigration', render: (_: unknown, row: ForeignWorkerReport['rows'][number]) => <div style={{ fontSize: 12.5 }}>{row.visa && <div>Thị thực {row.visa} · {dateText(row.visaExpiryDate)}</div>}{row.residenceCard && <div>Thẻ tạm trú {row.residenceCard} · {dateText(row.residenceCardExpiryDate)}</div>}{!row.visa && !row.residenceCard && '-'}</div> },
           { title: 'Hợp đồng', key: 'contract', render: (_: unknown, row: ForeignWorkerReport['rows'][number]) => (row.contractCode ? `${row.contractCode}: ${dateText(row.contractStart)} – ${dateText(row.contractEnd)}` : 'Chưa có hợp đồng') },
           { title: 'Cần xử lý', key: 'issues', render: (_: unknown, row: ForeignWorkerReport['rows'][number]) => (row.issues.length ? row.issues.map((issue) => <Tag key={issue} color="warning">{issue}</Tag>) : <Tag color="success">Đủ hồ sơ</Tag>) },
         ]} />

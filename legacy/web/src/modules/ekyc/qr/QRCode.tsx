@@ -1,5 +1,5 @@
 /**
- * QRCode.tsx — React component sinh QR code thuần TypeScript (không thư viện bên ngoài)
+ * QRCode.tsx - React component sinh QR code thuần TypeScript (không thư viện bên ngoài)
  * Sử dụng: <QRCode value="https://..." size={256} ecLevel="M" />
  */
 import React, { useRef, useEffect, useMemo } from "react";
@@ -46,7 +46,7 @@ export const QRCode: React.FC<QRCodeProps> = ({
 }) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
-  // Sinh ma trận QR (memoized — tái tính khi value/ecLevel thay đổi)
+  // Sinh ma trận QR (memoized - tái tính khi value/ecLevel thay đổi)
   const matrix = useMemo<number[][] | null>(() => {
     try {
       // 1. Encode text → codewords

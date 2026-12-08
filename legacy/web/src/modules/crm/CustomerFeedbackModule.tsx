@@ -271,7 +271,7 @@ export const CustomerFeedbackModule: React.FC = () => {
         <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
           <div style={{ fontSize: 12.5, color: '#64748B' }}>Điểm hài lòng trung bình</div>
           <div style={{ fontSize: 24, color: '#D97706', marginTop: 4, display: 'flex', alignItems: 'center', gap: 6 }}>
-            <StarFilled style={{ fontSize: 22 }} /> {metrics.averageRating?.toFixed(1) ?? '—'} / 5 sao
+            <StarFilled style={{ fontSize: 22 }} /> {metrics.averageRating?.toFixed(1) ?? '-'} / 5 sao
           </div>
           <div style={{ fontSize: 11.5, color: '#64748B', marginTop: 2 }}>Trên {data.filter((item) => item.rating != null).length} lượt có đánh giá</div>
         </div>
@@ -279,7 +279,7 @@ export const CustomerFeedbackModule: React.FC = () => {
         <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
           <div style={{ fontSize: 12.5, color: '#64748B' }}>Tỷ lệ phản ánh đã đóng hồ sơ</div>
           <div style={{ fontSize: 24, color: '#16A34A', marginTop: 4 }}>
-            {metrics.resolutionRate == null ? '—' : `${metrics.resolutionRate}%`} đã đóng
+            {metrics.resolutionRate == null ? '-' : `${metrics.resolutionRate}%`} đã đóng
           </div>
           <div style={{ fontSize: 11.5, color: '#16A34A', marginTop: 2 }}>{metrics.resolvedCount} / {metrics.feedbackCount} phản ánh đã đóng hồ sơ</div>
         </div>

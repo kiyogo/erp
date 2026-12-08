@@ -2010,9 +2010,9 @@ export const Select: React.FC<SelectProps> = ({
 };
 
 // ==========================================
-// 21b. CompactSelect — for small dropdowns (pagination, batch actions, etc.)
+// 21b. CompactSelect - for small dropdowns (pagination, batch actions, etc.)
 //      Opens below trigger; auto-flips up if not enough space below.
-//      No overlay math — no jump, no bug.
+//      No overlay math - no jump, no bug.
 // ==========================================
 export const CompactSelect: React.FC<Omit<SelectProps, 'mode' | 'showSearch' | 'filterOption'>> = ({
   value,
@@ -4347,7 +4347,7 @@ export const FileUploadDialog: React.FC<FileUploadDialogProps> = ({
         key: node.id,
         name: node.name,
         type: node.type,
-        size: node.type === 'dir' ? '—' : formatFileSize(node.sizeBytes),
+        size: node.type === 'dir' ? '-' : formatFileSize(node.sizeBytes),
         modified: node.modified,
         owner: node.owner,
         group: node.group,

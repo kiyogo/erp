@@ -53,7 +53,7 @@ export const TimesheetModule: React.FC = () => {
   const approvedLeaves = leaves.filter((item) => item.status === 'Đã duyệt' && (item.startDate || item.fromDate) <= `${selectedMonth}-${daysInMonth.length}` && (item.endDate || item.toDate) >= `${selectedMonth}-01`);
   const totalOtHours = overtime.filter((item) => ['Đã duyệt OT', 'Đã duyệt'].includes(item.status) && (item.otDate || item.date || '').startsWith(selectedMonth)).reduce((sum, item) => sum + Number(item.totalHours ?? item.hours ?? 0), 0);
   const employeeOtHours = (employee: Employee) => daysInMonth.reduce((sum, day) => sum + getAttendanceStatus(day, employee).otHours, 0);
-  const recentLogs = (employee: Employee) => timesheets.filter((item) => (item.employeeId === employee.key || item.empCode === employee.code || item.employeeCode === employee.code) && (item.date || '').startsWith(selectedMonth)).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 7).map((item) => ({ date: item.date, in: item.checkIn || '—', out: item.checkOut || '—', st: item.status || 'Đã ghi nhận' }));
+  const recentLogs = (employee: Employee) => timesheets.filter((item) => (item.employeeId === employee.key || item.empCode === employee.code || item.employeeCode === employee.code) && (item.date || '').startsWith(selectedMonth)).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 7).map((item) => ({ date: item.date, in: item.checkIn || '-', out: item.checkOut || '-', st: item.status || 'Đã ghi nhận' }));
 
   const filteredEmployees = employees.filter((e) => {
     const matchDept = selectedDept === 'all' || e.department === selectedDept;
@@ -143,7 +143,7 @@ export const TimesheetModule: React.FC = () => {
               <span style={{ width: 12, height: 12, background: '#EFF6FF', border: '1px solid #BFDBFE', borderRadius: 2 }} /> OT
             </span>
             <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-              <span style={{ width: 12, height: 12, background: '#F1F5F9', border: '1px solid #CBD5E1', borderRadius: 2 }} /> —
+              <span style={{ width: 12, height: 12, background: '#F1F5F9', border: '1px solid #CBD5E1', borderRadius: 2 }} /> -
             </span>
           </div>
 

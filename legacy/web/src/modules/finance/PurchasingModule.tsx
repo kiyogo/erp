@@ -362,7 +362,7 @@ const PurchasingDocumentsModule: React.FC = () => {
       width: 140,
       render: (_: unknown, record: FinanceDocument) => {
         const locked = record.status === 'Đã hủy' || record.paidAmount > 0 || isLedgerPosted(ledgerPosted, 'documents', record.key);
-        if (locked) return '—';
+        if (locked) return '-';
         return (
           <div style={{ display: 'flex', gap: 6 }}>
             <Button onClick={() => openEditModal(record)}>Sửa</Button>
@@ -763,8 +763,8 @@ const PurchasingDocumentsModule: React.FC = () => {
                     <tr key={`${line.account}-${idx}`} style={{ borderBottom: '1px solid #F1F5F9' }}>
                       <td style={{ padding: '5px 0', color: '#009688' }}>{line.account}</td>
                       <td style={{ padding: '5px 0', color: '#334155' }}>{line.label}</td>
-                      <td style={{ padding: '5px 0', textAlign: 'right' }}>{line.debit ? formatMoney(line.debit) : '—'}</td>
-                      <td style={{ padding: '5px 0', textAlign: 'right' }}>{line.credit ? formatMoney(line.credit) : '—'}</td>
+                      <td style={{ padding: '5px 0', textAlign: 'right' }}>{line.debit ? formatMoney(line.debit) : '-'}</td>
+                      <td style={{ padding: '5px 0', textAlign: 'right' }}>{line.credit ? formatMoney(line.credit) : '-'}</td>
                     </tr>
                   ))}
                 </tbody>

@@ -149,7 +149,7 @@ export const Asset360Panel: React.FC<{ asset: Asset360Target }> = ({ asset }) =>
           items: transferRes.status === 'fulfilled'
             ? transferRes.value.filter(matchesAsset).map((r: any) => ({
                 id: String(r.id || r.key),
-                primary: `${r.fromDepartment || r.fromLocation || '—'} -> ${r.toDepartment || r.toLocation || '—'}`,
+                primary: `${r.fromDepartment || r.fromLocation || '-'} -> ${r.toDepartment || r.toLocation || '-'}`,
                 secondary: `${r.transferDate || r.date || ''} ${r.receiverName ? `· Nhận: ${r.receiverName}` : ''}`.trim(),
                 tag: r.status || 'Đang xử lý',
                 tagColor: r.status === 'Đã tiếp nhận' || r.status === 'Hoàn thành' ? 'success' : 'warning',
@@ -193,7 +193,7 @@ export const Asset360Panel: React.FC<{ asset: Asset360Target }> = ({ asset }) =>
             ? maintRes.value.filter(matchesAsset).map((r: any) => ({
                 id: String(r.id || r.key),
                 primary: `${r.planCode || r.code || 'Bảo trì'} · ${r.maintenanceType || r.title || ''}`.trim(),
-                secondary: `${r.scheduledDate || r.nextDate || ''} · Kỹ sư: ${r.responsibleEngineer || '—'}`,
+                secondary: `${r.scheduledDate || r.nextDate || ''} · Kỹ sư: ${r.responsibleEngineer || '-'}`,
                 tag: r.status || 'Kế hoạch',
                 tagColor: r.status === 'Hoàn thành' ? 'success' : 'processing',
               }))
@@ -210,7 +210,7 @@ export const Asset360Panel: React.FC<{ asset: Asset360Target }> = ({ asset }) =>
               )).map((r: any) => ({
                 id: String(r.id || r.key),
                 primary: `${r.auditCode || r.code || ''} ${r.title || r.name || 'Đợt kiểm kê'}`.trim(),
-                secondary: `${r.startDate || ''} - ${r.endDate || ''} · Trưởng ban: ${r.auditorLeader || '—'}`,
+                secondary: `${r.startDate || ''} - ${r.endDate || ''} · Trưởng ban: ${r.auditorLeader || '-'}`,
                 tag: r.status || 'Kiểm kê',
                 tagColor: r.status === 'Hoàn thành' ? 'success' : 'processing',
               }))
@@ -241,7 +241,7 @@ export const Asset360Panel: React.FC<{ asset: Asset360Target }> = ({ asset }) =>
               )).map((t: any) => ({
                 id: String(t.id || t.key),
                 primary: `${t.code || ''} ${t.title || 'Yêu cầu hỗ trợ'}`.trim(),
-                secondary: `${t.createdAt ? String(t.createdAt).slice(0, 10) : ''} · Người tạo: ${t.requester || '—'}`,
+                secondary: `${t.createdAt ? String(t.createdAt).slice(0, 10) : ''} · Người tạo: ${t.requester || '-'}`,
                 tag: t.status || 'Mở',
                 tagColor: t.status === 'Đã đóng' || t.status === 'Hoàn thành' ? 'success' : 'warning',
               }))
@@ -255,7 +255,7 @@ export const Asset360Panel: React.FC<{ asset: Asset360Target }> = ({ asset }) =>
             ? disposalRes.value.filter(matchesAsset).map((r: any) => ({
                 id: String(r.id || r.key),
                 primary: `${r.disposalCode || r.code || 'Phiếu thanh lý'} · ${r.reason || 'Thanh lý'}`,
-                secondary: `Ngày: ${r.disposalDate || r.date || '—'} · Thu hồi: ${Number(r.proceeds || r.salvageValue || 0).toLocaleString('vi-VN')} ₫`,
+                secondary: `Ngày: ${r.disposalDate || r.date || '-'} · Thu hồi: ${Number(r.proceeds || r.salvageValue || 0).toLocaleString('vi-VN')} ₫`,
                 tag: r.status || 'Thanh lý',
                 tagColor: r.status === 'Đã thanh lý' || r.status === 'Hoàn thành' ? 'default' : 'warning',
               }))

@@ -292,7 +292,7 @@ export const AdminDropMenuModule: React.FC<AdminDropMenuModuleProps> = ({ positi
             {code}
           </Tag>
         ) : (
-          <span style={{ color: '#94A3B8' }}>—</span>
+          <span style={{ color: '#94A3B8' }}>-</span>
         ),
     },
     {
@@ -317,9 +317,9 @@ export const AdminDropMenuModule: React.FC<AdminDropMenuModuleProps> = ({ positi
       ),
     },
     ...(isPositionsGroup ? [
-      { title: 'Đơn vị công tác', dataIndex: 'department', key: 'department', render: (value: string) => value || <span style={{ color: '#94A3B8' }}>—</span> },
-      { title: 'Nhóm vị trí', dataIndex: 'positionGroup', key: 'positionGroup', render: (value: string) => value || <span style={{ color: '#94A3B8' }}>—</span> },
-      { title: 'Chức danh', dataIndex: 'title', key: 'title', render: (value: string) => value || <span style={{ color: '#94A3B8' }}>—</span> },
+      { title: 'Đơn vị công tác', dataIndex: 'department', key: 'department', render: (value: string) => value || <span style={{ color: '#94A3B8' }}>-</span> },
+      { title: 'Nhóm vị trí', dataIndex: 'positionGroup', key: 'positionGroup', render: (value: string) => value || <span style={{ color: '#94A3B8' }}>-</span> },
+      { title: 'Chức danh', dataIndex: 'title', key: 'title', render: (value: string) => value || <span style={{ color: '#94A3B8' }}>-</span> },
     ] : []),
     {
       title: 'Trạng thái',

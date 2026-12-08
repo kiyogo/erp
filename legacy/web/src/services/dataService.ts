@@ -1377,7 +1377,7 @@ class DataService {
     );
   }
 
-  // 1. Org Units (Collections: business_org_units) — record-level CRUD
+  // 1. Org Units (Collections: business_org_units) - record-level CRUD
   public getOrgUnits(): OrgUnit[] {
     return this.getGenericData('business_org_units');
   }
@@ -1832,7 +1832,7 @@ class DataService {
     return this.refreshGenericData('leave_requests');
   }
 
-  // 10. Assets (Collections: assets) — record-level CRUD
+  // 10. Assets (Collections: assets) - record-level CRUD
   public getAssets(): AssetRecord[] {
     return this.getGenericData('assets');
   }
@@ -1847,7 +1847,7 @@ class DataService {
     void this.persistRecordDelete('assets', key);
   }
 
-  // 11. Meeting Rooms & Bookings (Collections: meeting_rooms, room_bookings) — record-level CRUD
+  // 11. Meeting Rooms & Bookings (Collections: meeting_rooms, room_bookings) - record-level CRUD
   public getMeetingRooms(): MeetingRoom[] {
     return this.getGenericData('meeting_rooms');
   }
@@ -1866,7 +1866,7 @@ class DataService {
     void this.persistRecordUpdate('room_bookings', key, { status: 'Đã hủy' as const });
   }
 
-  // 12. Workflows (Collections: workflows) — record-level CRUD
+  // 12. Workflows (Collections: workflows) - record-level CRUD
   public getWorkflows(): WorkflowItem[] {
     return this.getGenericData('workflows');
   }
@@ -1897,7 +1897,7 @@ class DataService {
     return this.transitionTicket(key, status);
   }
 
-  // 14. Plans (Collections: plans) — record-level CRUD
+  // 14. Plans (Collections: plans) - record-level CRUD
   public getPlans(): PlanItem[] {
     return this.getGenericData('plans');
   }
@@ -2002,7 +2002,7 @@ class DataService {
     return this.getGenericData('employee_payslips');
   }
 
-  // 17. Admin Management API — record-level CRUD
+  // 17. Admin Management API - record-level CRUD
   public getAdminUsers(): any[] {
     return this.getGenericData('admin_users');
   }

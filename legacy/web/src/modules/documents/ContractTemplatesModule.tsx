@@ -467,7 +467,7 @@ export const ContractTemplatesModule: React.FC = () => {
                       {tokenKey}
                     </td>
                     <td style={{ padding: '12px 16px' }}><Tag color="cyan">{customFieldTypeOptions.find((option) => option.value === field.type)?.label || field.type}</Tag></td>
-                    <td style={{ padding: '12px 16px', color: '#64748B' }}>{field.placeholder || '—'}</td>
+                    <td style={{ padding: '12px 16px', color: '#64748B' }}>{field.placeholder || '-'}</td>
                     <td style={{ padding: '12px 16px' }}>{field.required ? <Tag color="success">Bắt buộc</Tag> : <Tag>Không</Tag>}</td>
                     <td style={{ padding: '12px 20px', textAlign: 'right' }}>
                       <div style={{ display: 'inline-flex', gap: 6 }}>

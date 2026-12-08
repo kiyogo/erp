@@ -2827,7 +2827,7 @@ export const DocxEditorModal: React.FC<DocxEditorModalProps> = ({
       case "ref-citation": {
         const source = window.prompt("Nguồn trích dẫn:", "Tài liệu tham khảo");
         if (source) {
-          exec("insertHTML", `<cite style="color:#6B7280">${escapeHtml(selectedText || source)} — ${escapeHtml(source)}</cite>`);
+          exec("insertHTML", `<cite style="color:#6B7280">${escapeHtml(selectedText || source)} - ${escapeHtml(source)}</cite>`);
           notify("Đã chèn trích dẫn.");
         }
         return;
@@ -2955,7 +2955,7 @@ export const DocxEditorModal: React.FC<DocxEditorModalProps> = ({
         notify("Đã ghi nhận yêu cầu báo lỗi của bạn.");
         return;
       case "help-about":
-        notify("Văn Nôm 1.2.0 vNôm — trình biên tập tài liệu của hệ thống.");
+        notify("Văn Nôm 1.2.0 vNôm - trình biên tập tài liệu của hệ thống.");
         return;
       case "help-update":
         notify("Ứng dụng đang dùng phiên bản mới nhất.");

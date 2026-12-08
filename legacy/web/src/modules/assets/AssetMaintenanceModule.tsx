@@ -287,7 +287,7 @@ export const AssetMaintenanceModule: React.FC = () => {
     `Điểm sức khỏe gần nhất: ${item.lastCompletedAt ? `${item.healthScore}/100` : 'Chưa ghi nhận'}`,
     `Mã chứng nhận do người dùng nhập: ${item.certificateCode || 'Chưa ghi nhận'}`,
     'Checklist:',
-    ...(item.checklist || []).map((entry) => `${entry.done ? '[x]' : '[ ]'} ${entry.item}${entry.note ? ` — ${entry.note}` : ''}`),
+    ...(item.checklist || []).map((entry) => `${entry.done ? '[x]' : '[ ]'} ${entry.item}${entry.note ? ` - ${entry.note}` : ''}`),
     ...(item.notes ? [`Ghi chú nghiệm thu: ${item.notes}`] : []),
     'Báo cáo phản ánh dữ liệu được lưu trong hệ thống, không xác nhận chứng nhận độc lập hoặc SLA của nhà cung cấp.',
   ]));

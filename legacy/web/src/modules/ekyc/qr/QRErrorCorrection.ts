@@ -1,6 +1,6 @@
 /**
  * QRErrorCorrection.ts
- * Reed-Solomon Error Correction over GF(256) — thuần TypeScript, không thư viện
+ * Reed-Solomon Error Correction over GF(256) - thuần TypeScript, không thư viện
  * Primitive polynomial: x^8 + x^4 + x^3 + x^2 + 1 = 0x11D
  */
 

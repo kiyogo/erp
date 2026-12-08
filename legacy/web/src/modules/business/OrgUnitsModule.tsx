@@ -783,8 +783,8 @@ export const OrgUnitsModule: React.FC = () => {
                     <div style={{ fontSize: 12, color: '#2563EB' }}>{selectedUnit.managerTitle}</div>
                   )}
                 </div>
-                <div><span style={{ color: '#64748B' }}>Số điện thoại:</span><div style={{ color: '#0F172A' }}>{selectedUnit.managerPhone || '—'}</div></div>
-                <div><span style={{ color: '#64748B' }}>Email:</span><div style={{ color: '#0F172A' }}>{selectedUnit.managerEmail || '—'}</div></div>
+                <div><span style={{ color: '#64748B' }}>Số điện thoại:</span><div style={{ color: '#0F172A' }}>{selectedUnit.managerPhone || '-'}</div></div>
+                <div><span style={{ color: '#64748B' }}>Email:</span><div style={{ color: '#0F172A' }}>{selectedUnit.managerEmail || '-'}</div></div>
               </div>
             </div>
 

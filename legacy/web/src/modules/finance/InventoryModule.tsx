@@ -529,9 +529,9 @@ export const InventoryModule: React.FC = () => {
     { title: 'SKU', dataIndex: 'sku', key: 'sku', render: (value: string) => <span>{value}</span> },
     { title: 'Tên mặt hàng', dataIndex: 'name', key: 'name', render: (value: string, item: InventoryItem) => <div><div>{value}</div><div style={{ fontSize: 11, color: '#64748B' }}>{item.barcode ? `Barcode: ${item.barcode}` : 'Chưa gán Barcode'}</div></div> },
     { title: 'Danh mục', dataIndex: 'category', key: 'category' },
-    { title: 'Vị trí', dataIndex: 'storageLocation', key: 'storageLocation', render: (value: string) => value || '—' },
+    { title: 'Vị trí', dataIndex: 'storageLocation', key: 'storageLocation', render: (value: string) => value || '-' },
     { title: 'Tồn hiện tại', dataIndex: 'stockQty', key: 'stockQty', render: (value: number, item: InventoryItem) => <span>{Number(value || 0).toLocaleString('vi-VN')} {item.unit}</span> },
-    { title: 'Min / Max', key: 'limits', render: (_: unknown, item: InventoryItem) => `${Number(item.minQty || 0)} / ${Number(item.maxQty || 0) || '—'}` },
+    { title: 'Min / Max', key: 'limits', render: (_: unknown, item: InventoryItem) => `${Number(item.minQty || 0)} / ${Number(item.maxQty || 0) || '-'}` },
     { title: 'Kho', dataIndex: 'stockByWarehouse', key: 'warehouses', render: (value: InventoryItem['stockByWarehouse'], item: InventoryItem) => value?.length ? value.map((entry) => <div key={entry.warehouse}>{entry.warehouse}: {entry.quantity}</div>) : item.warehouse },
     { title: 'Lô / hạn dùng', dataIndex: 'lots', key: 'lots', render: (lots: InventoryLot[] = [], item: InventoryItem) => item.lotManaged ? lots.filter((lot) => lot.quantity > 0).map((lot) => <div key={`${lot.warehouse}-${lot.lotCode}`}>{lot.lotCode}: {lot.quantity} · {lot.expiryDate || 'không hạn'}</div>) : 'Không quản lý lô' },
     { title: 'Đơn giá vốn', dataIndex: 'unitPrice', key: 'unitPrice', render: (value: number) => money(value) },
@@ -543,11 +543,11 @@ export const InventoryModule: React.FC = () => {
     { title: 'Mã phiếu', dataIndex: 'transactionCode', key: 'transactionCode', render: (code: string) => <span>{code}</span> },
     { title: 'Ngày', dataIndex: 'transactionDate', key: 'transactionDate' },
     { title: 'Loại phiếu', dataIndex: 'type', key: 'type', render: (type: string) => <Tag color="blue">{type}</Tag> },
-    { title: 'Kho đi / kho đến', key: 'warehouses', render: (_: unknown, item: InventoryTransaction) => <span>{item.sourceWarehouse || item.lines?.[0]?.warehouse || '—'}{item.type === 'Điều chuyển' || item.type === 'Nhập kho' ? ` / ${item.destinationWarehouse || item.lines?.[0]?.warehouse || '—'}` : ''}</span> },
+    { title: 'Kho đi / kho đến', key: 'warehouses', render: (_: unknown, item: InventoryTransaction) => <span>{item.sourceWarehouse || item.lines?.[0]?.warehouse || '-'}{item.type === 'Điều chuyển' || item.type === 'Nhập kho' ? ` / ${item.destinationWarehouse || item.lines?.[0]?.warehouse || '-'}` : ''}</span> },
     { title: 'Mặt hàng', dataIndex: 'lines', key: 'lines', render: (lines: InventoryLine[] = []) => lines.map((line) => `${line.sku} × ${line.quantity ?? `${line.actualQty} (${line.difference ?? 0})`}`).join(', ') },
     { title: 'Tổng lượng', dataIndex: 'totalQuantity', key: 'totalQuantity', render: (value: number) => Number(value || 0).toLocaleString('vi-VN') },
     { title: 'Giá trị', dataIndex: 'totalAmount', key: 'totalAmount', render: (value: number) => money(value) },
-    { title: 'Lý do / người nhận', key: 'reason', render: (_: unknown, item: InventoryTransaction) => item.reason || item.recipient || '—' },
+    { title: 'Lý do / người nhận', key: 'reason', render: (_: unknown, item: InventoryTransaction) => item.reason || item.recipient || '-' },
     { title: 'Người tạo', dataIndex: 'createdBy', key: 'createdBy' },
     { title: 'Trạng thái', dataIndex: 'status', key: 'status', render: (status: string) => <Tag color="success">{status}</Tag> },
   ];
@@ -658,8 +658,8 @@ export const InventoryModule: React.FC = () => {
         <Card title="Vị trí và sức chứa kho" style={cardStyle}>
           <KTable viewKeyPrefix="legacy-inventory-warehouse-locations" dataSource={warehouseLayout.locations} rowKey="key" loading={loading} pagination={{ pageSize: 10 }} columns={[
             { title: 'Kho', dataIndex: 'warehouse', key: 'warehouse' },
-            { title: 'Khu vực', dataIndex: 'zone', key: 'zone', render: (value: string) => value || '—' },
-            { title: 'Kệ / ngăn', dataIndex: 'shelf', key: 'shelf', render: (value: string) => value || '—' },
+            { title: 'Khu vực', dataIndex: 'zone', key: 'zone', render: (value: string) => value || '-' },
+            { title: 'Kệ / ngăn', dataIndex: 'shelf', key: 'shelf', render: (value: string) => value || '-' },
             { title: 'Mã vị trí', dataIndex: 'code', key: 'code', render: (value: string) => <span>{value}</span> },
             { title: 'Sức chứa SKU', key: 'capacity', render: (_: unknown, location: WarehouseLocation & { occupiedItems: number; quantity: number; occupancyPercent: number }) => <div style={{ minWidth: 130 }}><div>{location.occupiedItems} / {location.capacityItems} mặt hàng</div><Progress percent={Math.min(100, location.occupancyPercent)} strokeColor={location.occupancyPercent > 100 ? '#DC2626' : '#009688'} /></div> },
             { title: 'Tồn thực', dataIndex: 'quantity', key: 'quantity', render: (value: number) => Number(value || 0).toLocaleString('vi-VN') },
@@ -728,9 +728,9 @@ export const InventoryModule: React.FC = () => {
         { title: 'Đơn vị vận chuyển', dataIndex: 'carrier', key: 'carrier' },
         { title: 'Mã vận đơn', dataIndex: 'trackingNumber', key: 'tracking' },
         { title: 'Hàng giao', dataIndex: 'lines', key: 'lines', render: (lines: InventoryLine[] = []) => lines.map((line) => `${line.sku} × ${line.quantity}`).join(', ') },
-        { title: 'Đã nhận trả', key: 'returns', render: (_: unknown, item: InventoryTransaction) => (item.shipmentReturns || []).length ? `${(item.shipmentReturns || []).reduce((sum, receipt) => sum + Number(receipt.totalQuantity || receipt.lines?.reduce((lineSum, line) => lineSum + Number(line.quantity || 0), 0) || 0), 0)} · ${(item.shipmentReturns || []).length} phiếu` : '—' },
+        { title: 'Đã nhận trả', key: 'returns', render: (_: unknown, item: InventoryTransaction) => (item.shipmentReturns || []).length ? `${(item.shipmentReturns || []).reduce((sum, receipt) => sum + Number(receipt.totalQuantity || receipt.lines?.reduce((lineSum, line) => lineSum + Number(line.quantity || 0), 0) || 0), 0)} · ${(item.shipmentReturns || []).length} phiếu` : '-' },
         { title: 'Trạng thái', dataIndex: 'shipmentStatus', key: 'shipmentStatus', render: (status: string) => <Tag color={status === 'Đã giao' ? 'success' : status === 'Giao thất bại' ? 'error' : 'processing'}>{status}</Tag> },
-        { title: 'Cập nhật', key: 'actions', render: (_: unknown, item: InventoryTransaction) => item.shipmentStatus === 'Chờ giao' ? <Button loading={saving} onClick={() => void updateShipment(item, 'Đang giao')}>Bắt đầu giao</Button> : item.shipmentStatus === 'Đang giao' ? <div style={{ display: 'flex', gap: 6 }}><Button type="primary" onClick={() => void updateShipment(item, 'Đã giao')}>Đã giao</Button><Button danger onClick={() => void updateShipment(item, 'Giao thất bại')}>Thất bại</Button></div> : item.shipmentStatus === 'Giao thất bại' && item.lines.some((_, index) => shipmentLineRemainingQty(item, index) > 0) ? <Button type="primary" loading={saving} onClick={() => openShipmentReturn(item)}>Nhận hàng về</Button> : item.shipmentStatus === 'Giao thất bại' ? 'Đã nhận đủ' : '—' },
+        { title: 'Cập nhật', key: 'actions', render: (_: unknown, item: InventoryTransaction) => item.shipmentStatus === 'Chờ giao' ? <Button loading={saving} onClick={() => void updateShipment(item, 'Đang giao')}>Bắt đầu giao</Button> : item.shipmentStatus === 'Đang giao' ? <div style={{ display: 'flex', gap: 6 }}><Button type="primary" onClick={() => void updateShipment(item, 'Đã giao')}>Đã giao</Button><Button danger onClick={() => void updateShipment(item, 'Giao thất bại')}>Thất bại</Button></div> : item.shipmentStatus === 'Giao thất bại' && item.lines.some((_, index) => shipmentLineRemainingQty(item, index) > 0) ? <Button type="primary" loading={saving} onClick={() => openShipmentReturn(item)}>Nhận hàng về</Button> : item.shipmentStatus === 'Giao thất bại' ? 'Đã nhận đủ' : '-' },
       ]} /></Card>}
 
       {isCosting && <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 12 }}>

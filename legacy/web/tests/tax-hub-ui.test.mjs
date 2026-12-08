@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -61,4 +61,22 @@ test('Features are placed inside existing ERP pages with zero duplicate menus or
     assert.match(menu, new RegExp(`id:\\s*'${id}'`), id);
   }
   assert.match(read('src/components/generic/GenericModulePage.tsx'), /\/finance\/prepaid/);
+});
+
+test('Zero em-dash (U+2014) characters anywhere in legacy/web/src', () => {
+  const violations = [];
+  const walk = (dir) => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) walk(full);
+      else if (/\.(ts|tsx|js|jsx|mjs|css)$/.test(entry.name)) {
+        const content = readFileSync(full, 'utf8');
+        if (content.includes('\u2014')) {
+          violations.push(path.relative(webRoot, full));
+        }
+      }
+    }
+  };
+  walk(path.join(webRoot, 'src'));
+  assert.deepEqual(violations, [], `Em-dash (U+2014) is forbidden in src: ${violations.join(', ')}`);
 });

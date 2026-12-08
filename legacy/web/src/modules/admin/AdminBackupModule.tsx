@@ -445,9 +445,9 @@ export const AdminBackupModule: React.FC = () => {
           <Form.Item name="type" label="Phân loại phạm vi sao lưu" rules={[{ required: true }]}>
             <Select
               options={[
-                { label: `Toàn bộ dữ liệu (DB + Files)${capabilities.fullSystem ? '' : ' — chưa được hỗ trợ'}`, value: 'Full System' },
-                { label: `Chỉ cơ sở dữ liệu ${capabilities.engine || ''}${capabilities.database ? '' : ' — chưa được hỗ trợ'}`, value: 'Database' },
-                { label: `Chỉ kho tài liệu số hóa (Storage Blob)${capabilities.storageBlob ? '' : ' — chưa được hỗ trợ'}`, value: 'Storage Blob' },
+                { label: `Toàn bộ dữ liệu (DB + Files)${capabilities.fullSystem ? '' : ' - chưa được hỗ trợ'}`, value: 'Full System' },
+                { label: `Chỉ cơ sở dữ liệu ${capabilities.engine || ''}${capabilities.database ? '' : ' - chưa được hỗ trợ'}`, value: 'Database' },
+                { label: `Chỉ kho tài liệu số hóa (Storage Blob)${capabilities.storageBlob ? '' : ' - chưa được hỗ trợ'}`, value: 'Storage Blob' },
               ]}
             />
           </Form.Item>

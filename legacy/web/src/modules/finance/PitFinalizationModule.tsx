@@ -106,7 +106,7 @@ export const PitFinalizationModule: React.FC = () => {
         ))}
       </div>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, marginBottom: 12, flexWrap: 'wrap' }}>
-        <Alert type="info" showIcon message={`Hạn nộp hồ sơ quyết toán thay năm ${year}: ${deadline || '—'}. Chỉ tính phiếu lương đã chốt (chưa chi trả hoặc đã chi trả); giảm trừ bản thân đủ 12 tháng, người phụ thuộc theo số tháng đăng ký.`} />
+        <Alert type="info" showIcon message={`Hạn nộp hồ sơ quyết toán thay năm ${year}: ${deadline || '-'}. Chỉ tính phiếu lương đã chốt (chưa chi trả hoặc đã chi trả); giảm trừ bản thân đủ 12 tháng, người phụ thuộc theo số tháng đăng ký.`} />
         <div style={{ display: 'flex', gap: 8 }}>
           <Select value={year} options={PIT_YEAR_OPTIONS} onChange={(value) => setYear(Number(value))} style={{ width: 140 }} />
           <Button icon={<DownloadOutlined />} disabled={!rows.length} onClick={() => {

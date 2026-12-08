@@ -123,7 +123,7 @@ export const Employee360Panel: React.FC<{ target: Employee360Target }> = ({ targ
             ? contractsRes.value.filter(belongs).map((c: any) => ({
                 id: String(c.id || c.key),
                 primary: `${c.contractCode || c.code || 'Hợp đồng'} · ${c.contractType || c.title || ''}`.trim(),
-                secondary: `${c.startDate || '—'} đến ${c.endDate || 'Không xác định thời hạn'}`,
+                secondary: `${c.startDate || '-'} đến ${c.endDate || 'Không xác định thời hạn'}`,
                 tag: c.status || 'Hiệu lực',
                 tagColor: c.status === 'Đang hiệu lực' || c.status === 'Đã ký' ? 'success' : 'processing',
               }))
@@ -137,7 +137,7 @@ export const Employee360Panel: React.FC<{ target: Employee360Target }> = ({ targ
             ? historyRes.value.filter(belongs).map((h: any) => ({
                 id: String(h.id || h.key),
                 primary: `${h.eventType || h.category || 'Biến động'} · ${h.title || h.position || ''}`.trim(),
-                secondary: `${h.effectiveDate || h.date || '—'} ${h.department ? `· ${h.department}` : ''}`.trim(),
+                secondary: `${h.effectiveDate || h.date || '-'} ${h.department ? `· ${h.department}` : ''}`.trim(),
                 tag: h.status || 'Đã ghi nhận',
                 tagColor: 'cyan',
               }))
@@ -150,7 +150,7 @@ export const Employee360Panel: React.FC<{ target: Employee360Target }> = ({ targ
           items: timesheetsRes.status === 'fulfilled'
             ? timesheetsRes.value.filter(belongs).map((t: any) => ({
                 id: String(t.id || t.key),
-                primary: `Kỳ ${t.month || '—'} · Công tính lương: ${t.totalPayDays ?? 0} / ${t.standardDays ?? 0}`,
+                primary: `Kỳ ${t.month || '-'} · Công tính lương: ${t.totalPayDays ?? 0} / ${t.standardDays ?? 0}`,
                 secondary: `Thực tế: ${t.actualDays ?? 0} · Phép hưởng lương: ${t.paidLeaveDays ?? 0} · OT: ${(Number(t.otHoursWeekday) || 0) + (Number(t.otHoursWeekend) || 0) + (Number(t.otHoursHoliday) || 0)} giờ`,
                 tag: t.status || 'Chờ đối soát',
                 tagColor: t.status === 'Đã khóa công' ? 'success' : 'warning',
@@ -165,7 +165,7 @@ export const Employee360Panel: React.FC<{ target: Employee360Target }> = ({ targ
             ? leavesRes.value.filter(belongs).map((l: any) => ({
                 id: String(l.id || l.key),
                 primary: `${l.leaveType || l.type || 'Nghỉ phép'} (${l.totalDays ?? l.days ?? 0} ngày)`,
-                secondary: `${l.fromDate || l.startDate || '—'} đến ${l.toDate || l.endDate || '—'}`,
+                secondary: `${l.fromDate || l.startDate || '-'} đến ${l.toDate || l.endDate || '-'}`,
                 tag: l.status || 'Chờ duyệt',
                 tagColor: l.status === 'Đã duyệt' ? 'success' : l.status === 'Từ chối' ? 'error' : 'warning',
               }))
@@ -178,7 +178,7 @@ export const Employee360Panel: React.FC<{ target: Employee360Target }> = ({ targ
           items: overtimeRes.status === 'fulfilled'
             ? overtimeRes.value.filter(belongs).map((o: any) => ({
                 id: String(o.id || o.key),
-                primary: `${o.otDate || o.date || '—'} · ${o.totalHours ?? o.hours ?? 0} giờ`,
+                primary: `${o.otDate || o.date || '-'} · ${o.totalHours ?? o.hours ?? 0} giờ`,
                 secondary: o.reason || o.otType || 'Làm thêm giờ',
                 tag: o.status || 'Chờ duyệt',
                 tagColor: String(o.status || '').includes('Đã duyệt') ? 'success' : 'warning',
@@ -192,7 +192,7 @@ export const Employee360Panel: React.FC<{ target: Employee360Target }> = ({ targ
           items: payrollRes.status === 'fulfilled'
             ? payrollRes.value.filter(belongs).map((p: any) => ({
                 id: String(p.id || p.key),
-                primary: `Kỳ ${p.month || '—'} · Thực lĩnh: ${Number(p.netSalary || 0).toLocaleString('vi-VN')} ₫`,
+                primary: `Kỳ ${p.month || '-'} · Thực lĩnh: ${Number(p.netSalary || 0).toLocaleString('vi-VN')} ₫`,
                 secondary: `Lương cơ bản: ${Number(p.baseSalary || 0).toLocaleString('vi-VN')} ₫ · BH: ${Number(p.insuranceDeduction || 0).toLocaleString('vi-VN')} ₫ · Thuế TNCN: ${Number(p.taxDeduction || 0).toLocaleString('vi-VN')} ₫`,
                 tag: p.status || 'Chưa chi trả',
                 tagColor: p.status === 'Đã chi trả' ? 'success' : 'warning',
@@ -206,7 +206,7 @@ export const Employee360Panel: React.FC<{ target: Employee360Target }> = ({ targ
           items: pitRes.status === 'fulfilled'
             ? pitRes.value.filter(belongs).map((v: any) => ({
                 id: String(v.id || v.key),
-                primary: `${v.voucherNumber || v.code || 'Chứng từ TNCN'} · Kỳ ${v.period || v.year || '—'}`,
+                primary: `${v.voucherNumber || v.code || 'Chứng từ TNCN'} · Kỳ ${v.period || v.year || '-'}`,
                 secondary: `Thu nhập chịu thuế: ${Number(v.taxableIncome || 0).toLocaleString('vi-VN')} ₫ · Thuế khấu trừ: ${Number(v.taxWithheld || 0).toLocaleString('vi-VN')} ₫`,
                 tag: v.status || 'Đã lập',
                 tagColor: 'blue',
@@ -220,7 +220,7 @@ export const Employee360Panel: React.FC<{ target: Employee360Target }> = ({ targ
           items: insuranceRes.status === 'fulfilled'
             ? insuranceRes.value.filter(belongs).map((ins: any) => ({
                 id: String(ins.id || ins.key),
-                primary: `${ins.adjustmentType || ins.type || 'Biến động BHXH'} · Kỳ ${ins.month || ins.effectiveDate || '—'}`,
+                primary: `${ins.adjustmentType || ins.type || 'Biến động BHXH'} · Kỳ ${ins.month || ins.effectiveDate || '-'}`,
                 secondary: ins.note || ins.reason || '',
                 tag: ins.status || 'Đã ghi nhận',
                 tagColor: 'cyan',
@@ -234,7 +234,7 @@ export const Employee360Panel: React.FC<{ target: Employee360Target }> = ({ targ
           items: bankRes.status === 'fulfilled'
             ? bankRes.value.filter(belongs).map((b: any) => ({
                 id: String(b.id || b.key),
-                primary: `${b.bankName || 'Ngân hàng'} · ${b.accountNumber || '—'}`,
+                primary: `${b.bankName || 'Ngân hàng'} · ${b.accountNumber || '-'}`,
                 secondary: `${b.accountHolder || ''}${b.isPrimary ? ' · Tài khoản chính' : ''}`.trim(),
                 tag: b.status || 'Chờ duyệt',
                 tagColor: b.status === 'Đã duyệt' || b.status === 'verified' ? 'success' : 'warning',
@@ -249,7 +249,7 @@ export const Employee360Panel: React.FC<{ target: Employee360Target }> = ({ targ
             ? advancesRes.value.filter(belongs).map((a: any) => ({
                 id: String(a.id || a.key),
                 primary: `${a.code || 'Tạm ứng'} · ${Number(a.amount || 0).toLocaleString('vi-VN')} ₫`,
-                secondary: `${a.date || '—'} · ${a.purpose || a.reason || ''}`.trim(),
+                secondary: `${a.date || '-'} · ${a.purpose || a.reason || ''}`.trim(),
                 tag: a.status || 'Đang xử lý',
                 tagColor: a.status === 'Đã quyết toán' ? 'success' : 'warning',
               }))
@@ -263,7 +263,7 @@ export const Employee360Panel: React.FC<{ target: Employee360Target }> = ({ targ
             ? assetsRes.value.filter(belongs).map((a: any) => ({
                 id: String(a.id || a.key),
                 primary: `${a.assetCode || ''} ${a.assetName || 'Tài sản'}`.trim(),
-                secondary: `Ngày bàn giao: ${a.date || a.allocationDate || '—'} · Loại: ${a.type || 'Cấp phát'}`,
+                secondary: `Ngày bàn giao: ${a.date || a.allocationDate || '-'} · Loại: ${a.type || 'Cấp phát'}`,
                 tag: a.status || 'Đang dùng',
                 tagColor: 'success',
               }))
@@ -276,8 +276,8 @@ export const Employee360Panel: React.FC<{ target: Employee360Target }> = ({ targ
           items: uniformsRes.status === 'fulfilled'
             ? uniformsRes.value.filter(belongs).map((u: any) => ({
                 id: String(u.id || u.key),
-                primary: `${u.uniformType || u.itemName || 'Đồng phục'} · Cỡ ${u.size || '—'}`,
-                secondary: `Ngày giao: ${u.deliveryDate || u.date || '—'} · SL: ${u.quantity ?? 1}`,
+                primary: `${u.uniformType || u.itemName || 'Đồng phục'} · Cỡ ${u.size || '-'}`,
+                secondary: `Ngày giao: ${u.deliveryDate || u.date || '-'} · SL: ${u.quantity ?? 1}`,
                 tag: u.status || 'Đã cấp',
                 tagColor: 'cyan',
               }))
@@ -294,7 +294,7 @@ export const Employee360Panel: React.FC<{ target: Employee360Target }> = ({ targ
               )).map((c: any) => ({
                 id: String(c.id || c.key),
                 primary: `${c.courseCode || c.code || ''} ${c.courseName || c.title || 'Khóa học'}`.trim(),
-                secondary: `${c.startDate || '—'} đến ${c.endDate || '—'}`,
+                secondary: `${c.startDate || '-'} đến ${c.endDate || '-'}`,
                 tag: c.status || 'Đào tạo',
                 tagColor: 'blue',
               }))
@@ -307,7 +307,7 @@ export const Employee360Panel: React.FC<{ target: Employee360Target }> = ({ targ
           items: certsRes.status === 'fulfilled'
             ? certsRes.value.filter(belongs).map((c: any) => ({
                 id: String(c.id || c.key),
-                primary: `${c.certificateName || c.name || 'Chứng chỉ'} (${c.issuer || '—'})`,
+                primary: `${c.certificateName || c.name || 'Chứng chỉ'} (${c.issuer || '-'})`,
                 secondary: `Hiệu lực đến: ${c.expireDate || 'Không thời hạn'}`,
                 tag: c.status || 'Còn hiệu lực',
                 tagColor: 'success',
@@ -322,7 +322,7 @@ export const Employee360Panel: React.FC<{ target: Employee360Target }> = ({ targ
             ? rewardsRes.value.filter(belongs).map((r: any) => ({
                 id: String(r.id || r.key),
                 primary: `${r.category || r.type || 'Quyết định'} · ${r.title || r.reason || ''}`.trim(),
-                secondary: `${r.decisionDate || r.date || '—'}${Number(r.amount) > 0 ? ` · ${Number(r.amount).toLocaleString('vi-VN')} ₫` : ''}`,
+                secondary: `${r.decisionDate || r.date || '-'}${Number(r.amount) > 0 ? ` · ${Number(r.amount).toLocaleString('vi-VN')} ₫` : ''}`,
                 tag: r.status || 'Đã ban hành',
                 tagColor: String(r.category || '').toLowerCase().includes('kỷ luật') ? 'error' : 'success',
               }))
@@ -339,7 +339,7 @@ export const Employee360Panel: React.FC<{ target: Employee360Target }> = ({ targ
               )).map((t: any) => ({
                 id: String(t.id || t.key),
                 primary: `${t.taskCode || ''} ${t.taskTitle || 'Công việc'}`.trim(),
-                secondary: `Hạn: ${t.dueDate || '—'} · Tiến độ: ${t.progress ?? 0}%`,
+                secondary: `Hạn: ${t.dueDate || '-'} · Tiến độ: ${t.progress ?? 0}%`,
                 tag: t.status || 'Đang làm',
                 tagColor: t.status === 'Hoàn thành' ? 'success' : 'processing',
               }))
@@ -353,7 +353,7 @@ export const Employee360Panel: React.FC<{ target: Employee360Target }> = ({ targ
             ? docsRes.value.filter(belongs).map((d: any) => ({
                 id: String(d.id || d.key),
                 primary: `${d.docCode || d.code || ''} ${d.title || d.name || 'Tài liệu'}`.trim(),
-                secondary: `Phân loại: ${d.category || 'Tài liệu'} · Cập nhật: ${String(d.updatedAt || d.createdAt || '').slice(0, 10) || '—'}`,
+                secondary: `Phân loại: ${d.category || 'Tài liệu'} · Cập nhật: ${String(d.updatedAt || d.createdAt || '').slice(0, 10) || '-'}`,
                 tag: d.status || 'Hiệu lực',
                 tagColor: 'default',
               }))
@@ -367,7 +367,7 @@ export const Employee360Panel: React.FC<{ target: Employee360Target }> = ({ targ
             ? digisigsRes.value.filter(belongs).map((s: any) => ({
                 id: String(s.id || s.key),
                 primary: `${s.certNumber || s.serialNumber || 'Chữ ký số'} · ${s.provider || 'Nội bộ'}`,
-                secondary: `Hết hạn: ${s.expiryDate || '—'}${s.caVerified ? ' · Đã xác thực CA' : ' · Chữ ký nội bộ'}`,
+                secondary: `Hết hạn: ${s.expiryDate || '-'}${s.caVerified ? ' · Đã xác thực CA' : ' · Chữ ký nội bộ'}`,
                 tag: s.status || 'Đang hoạt động',
                 tagColor: s.status === 'Thu hồi' || s.status === 'revoked' ? 'error' : 'success',
               }))

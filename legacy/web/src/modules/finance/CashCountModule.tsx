@@ -33,7 +33,7 @@ const cashCountCode = (index: number) => `KKQ${String(index).padStart(5, '0')}`;
 const nextCashCountCode = (rows: CashCount[]) => cashCountCode(Math.max(0, ...rows.map(row => Number(/^KKQ(\d+)$/i.exec(row.code || '')?.[1]) || 0)) + 1);
 const money = (amount: number) => `${Number(amount || 0).toLocaleString('vi-VN')} ₫`;
 const blankLines = (): CountLine[] => denominations.map(denomination => ({ key: `denomination-${denomination}`, denomination, quantity: 0, note: `Loại mệnh giá ${denomination}` }));
-const dateText = (value?: string) => value ? new Date(`${value.slice(0, 10)}T00:00:00`).toLocaleDateString('vi-VN') : '—';
+const dateText = (value?: string) => value ? new Date(`${value.slice(0, 10)}T00:00:00`).toLocaleDateString('vi-VN') : '-';
 
 export const CashCountModule: React.FC = () => {
   const [records, setRecords] = useState<CashCount[]>([]);
@@ -278,7 +278,7 @@ export const CashCountModule: React.FC = () => {
     { title: 'Số dư theo sổ', dataIndex: 'bookBalance', key: 'bookBalance', width: 160, render: (value: number) => money(value) },
     { title: 'Số kiểm kê thực tế', dataIndex: 'actualBalance', key: 'actualBalance', width: 170, render: (value: number) => money(value) },
     { title: 'Chênh lệch', dataIndex: 'difference', key: 'difference', width: 150, render: (value: number) => <Tag color={Number(value) === 0 ? 'success' : 'warning'}>{money(value)}</Tag> },
-    { title: 'Người phê duyệt', dataIndex: 'approvedBy', key: 'approvedBy', width: 160, render: (value: string) => value || '—' },
+    { title: 'Người phê duyệt', dataIndex: 'approvedBy', key: 'approvedBy', width: 160, render: (value: string) => value || '-' },
     { title: 'Trạng thái', dataIndex: 'status', key: 'status', width: 150, render: (value: string) => <Tag color={value === 'Đã phê duyệt' ? 'success' : 'warning'}>{value}</Tag> },
     { title: 'Thao tác', key: 'actions', width: 230, render: (_: unknown, record: CashCount) => <div style={{ display: 'flex', gap: 6 }}><Button aria-label={`Sửa phiếu ${record.code}`} icon={<EditOutlined />} disabled={record.status === 'Đã phê duyệt'} onClick={() => openEdit(record)}>Sửa</Button>{record.status === 'Chờ phê duyệt' && <Button type="primary" onClick={() => void approve(record)}>Phê duyệt</Button>}</div> },
   ];
@@ -290,8 +290,8 @@ export const CashCountModule: React.FC = () => {
     { title: 'Diễn giải', dataIndex: 'note', key: 'note', render: (value: string, row: FinanceCashTransaction) => value || row.category },
     { title: 'Đối tượng', dataIndex: 'counterpartyType', key: 'counterpartyType', width: 110 },
     { title: 'Tên đối tượng', dataIndex: 'recipientOrPayer', key: 'recipientOrPayer', width: 160 },
-    { title: 'TK Nợ', key: 'debit', width: 100, render: (_: unknown, row: FinanceCashTransaction) => row.journalLines?.[0]?.debitAccount || '—' },
-    { title: 'TK Có', key: 'credit', width: 100, render: (_: unknown, row: FinanceCashTransaction) => row.journalLines?.[0]?.creditAccount || '—' },
+    { title: 'TK Nợ', key: 'debit', width: 100, render: (_: unknown, row: FinanceCashTransaction) => row.journalLines?.[0]?.debitAccount || '-' },
+    { title: 'TK Có', key: 'credit', width: 100, render: (_: unknown, row: FinanceCashTransaction) => row.journalLines?.[0]?.creditAccount || '-' },
     { title: 'Số tiền', dataIndex: 'amount', key: 'amount', width: 130, render: (value: number) => money(value) },
     { title: '', key: 'choose', width: 90, render: (_: unknown, row: FinanceCashTransaction) => <Button size="small" onClick={() => { setField('reference', row.code); setReferenceOpen(false); }}>Chọn</Button> },
   ];

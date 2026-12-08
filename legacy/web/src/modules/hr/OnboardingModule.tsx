@@ -610,7 +610,7 @@ export const OnboardingModule: React.FC = () => {
                 {record.employeeName}
               </div>
               <div style={{ fontSize: 12, color: '#009688', marginTop: 2 }}>
-                Mã: <code>{record.empCode || '—'}</code>{record.position ? ` · ${record.position}` : ''}
+                Mã: <code>{record.empCode || '-'}</code>{record.position ? ` · ${record.position}` : ''}
               </div>
             </div>
           </div>
@@ -624,7 +624,7 @@ export const OnboardingModule: React.FC = () => {
       render: (_: any, record: EnterpriseOnboardingTask) => (
         <div>
           <div style={{ fontSize: 13, color: '#2563EB' }}>{record.mentor || 'Chưa phân công'}</div>
-          <div style={{ fontSize: 12, color: '#64748B' }}>{record.department || '—'}</div>
+          <div style={{ fontSize: 12, color: '#64748B' }}>{record.department || '-'}</div>
         </div>
       ),
     },
@@ -1015,7 +1015,7 @@ export const OnboardingModule: React.FC = () => {
                       {selectedTask.employeeName}{selectedTask.empCode ? ` (${selectedTask.empCode})` : ''}
                     </div>
                     <div style={{ fontSize: 12, color: '#64748B', marginTop: 2 }}>
-                      {selectedTask.department || '—'}
+                      {selectedTask.department || '-'}
                     </div>
                   </div>
                 </div>

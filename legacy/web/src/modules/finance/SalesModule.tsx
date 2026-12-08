@@ -465,17 +465,17 @@ const SalesDocumentsModule: React.FC = () => {
     { title: 'Ngày', dataIndex: 'documentDate', key: 'documentDate', width: 120 },
     { title: 'Thuế GTGT', dataIndex: 'vatAmount', key: 'vatAmount', width: 140, render: (value: number, record: FinanceDocument) => <span>{formatMoney(value)} ({record.vatRate}%)</span> },
     { title: 'Tổng tiền', dataIndex: 'amount', key: 'amount', width: 150, render: (value: number) => <span>{formatMoney(value)}</span> },
-    { title: 'Khuyến mại', key: 'promotion', width: 180, render: (_: unknown, record: FinanceDocument) => record.appliedPromotions?.length ? <span>{record.appliedPromotions.map((item) => item.code).join(', ')}<br /><span style={{ color: '#16A34A' }}>−{formatMoney(record.discountAmount || 0)}</span></span> : '—' },
+    { title: 'Khuyến mại', key: 'promotion', width: 180, render: (_: unknown, record: FinanceDocument) => record.appliedPromotions?.length ? <span>{record.appliedPromotions.map((item) => item.code).join(', ')}<br /><span style={{ color: '#16A34A' }}>−{formatMoney(record.discountAmount || 0)}</span></span> : '-' },
     { title: 'Đã thu', dataIndex: 'paidAmount', key: 'paidAmount', width: 150, render: (value: number) => <span style={{ color: '#16A34A' }}>{formatMoney(value)}</span> },
     { title: 'Còn phải thu', dataIndex: 'remainingAmount', key: 'remainingAmount', width: 150, render: (value: number) => <span style={{ color: value > 0 ? '#DC2626' : '#16A34A' }}>{formatMoney(value)}</span> },
     { title: 'Trạng thái', dataIndex: 'status', key: 'status', width: 140, render: (value: string) => <Tag color={value === 'Đã hủy' ? 'error' : value === 'Đã bàn giao' ? 'success' : 'processing'}>{value}</Tag> },
     { title: 'Nhân viên bán', key: 'salesperson', width: 170, render: (_: unknown, record: FinanceDocument) => (
       <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-        <span>{record.salespersonName || '—'}</span>
+        <span>{record.salespersonName || '-'}</span>
         {record.status !== 'Đã hủy' && <Button onClick={() => { setSellerId(record.salespersonId || ''); setSellerTarget(record); }}>{record.salespersonId ? 'Đổi' : 'Gán'}</Button>}
       </span>
     ) },
-    { title: 'Khách hàng CRM', key: 'customerLink', width: 150, render: (_: unknown, record: FinanceDocument) => record.customerId ? 'Đã liên kết' : record.status !== 'Đã hủy' ? <Button onClick={() => { linkForm.resetFields(); setLinkTarget(record); }}>Liên kết</Button> : '—' },
+    { title: 'Khách hàng CRM', key: 'customerLink', width: 150, render: (_: unknown, record: FinanceDocument) => record.customerId ? 'Đã liên kết' : record.status !== 'Đã hủy' ? <Button onClick={() => { linkForm.resetFields(); setLinkTarget(record); }}>Liên kết</Button> : '-' },
     documentPaymentColumn((record) => setPayTarget(record)),
     ledgerPostingColumn('documents', ledgerPosted, (key, title) => setLedgerTarget({ kind: 'documents', key, title }), (record) => record.code),
     {
@@ -484,7 +484,7 @@ const SalesDocumentsModule: React.FC = () => {
       width: 140,
       render: (_: unknown, record: FinanceDocument) => {
         const locked = record.status === 'Đã hủy' || record.paidAmount > 0 || isLedgerPosted(ledgerPosted, 'documents', record.key);
-        if (locked) return '—';
+        if (locked) return '-';
         return (
           <div style={{ display: 'flex', gap: 6 }}>
             <Button onClick={() => openEditModal(record)}>Sửa</Button>
@@ -834,8 +834,8 @@ const SalesDocumentsModule: React.FC = () => {
                     <tr key={`${line.account}-${idx}`} style={{ borderBottom: '1px solid #F1F5F9' }}>
                       <td style={{ padding: '5px 0', color: '#009688' }}>{line.account}</td>
                       <td style={{ padding: '5px 0', color: '#334155' }}>{line.label}</td>
-                      <td style={{ padding: '5px 0', textAlign: 'right' }}>{line.debit ? formatMoney(line.debit) : '—'}</td>
-                      <td style={{ padding: '5px 0', textAlign: 'right' }}>{line.credit ? formatMoney(line.credit) : '—'}</td>
+                      <td style={{ padding: '5px 0', textAlign: 'right' }}>{line.debit ? formatMoney(line.debit) : '-'}</td>
+                      <td style={{ padding: '5px 0', textAlign: 'right' }}>{line.credit ? formatMoney(line.credit) : '-'}</td>
                     </tr>
                   ))}
                 </tbody>

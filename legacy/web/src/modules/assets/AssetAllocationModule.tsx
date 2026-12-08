@@ -492,7 +492,7 @@ export const AssetAllocationModule: React.FC = () => {
                   .map((asset) => {
                     const assetId = String(asset.id || asset.key);
                     return {
-                      label: `${asset.code || asset.assetCode} — ${asset.name || asset.assetName} (${asset.status || 'Chưa rõ trạng thái'})`,
+                      label: `${asset.code || asset.assetCode} - ${asset.name || asset.assetName} (${asset.status || 'Chưa rõ trạng thái'})`,
                       value: assetId,
                     };
                   })}

@@ -27,7 +27,7 @@ export const ledgerPostingColumn = (kind: LedgerSourceKind, posted: Set<string>,
   title: 'Sổ cái',
   key: 'ledger',
   width: 120,
-  render: (_: unknown, record: any) => (record.status === 'Đã hủy' ? '—' : isLedgerPosted(posted, kind, record.key)
+  render: (_: unknown, record: any) => (record.status === 'Đã hủy' ? '-' : isLedgerPosted(posted, kind, record.key)
     ? <span style={{ color: '#16A34A' }}>Đã ghi sổ</span>
     : <Button onClick={() => open(record.key, titleOf(record))}>Ghi sổ</Button>),
 });

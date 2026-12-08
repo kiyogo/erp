@@ -2303,7 +2303,7 @@ export const EmployeeProfileWizard: React.FC<Props> = ({ onDone, storage, initia
                   </div>
                   <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                     <span style={{ color: '#4B5563' }}>Mã tham chiếu xác thực:</span>
-                    <span style={{ color: '#0F766E', fontFamily: 'monospace', fontWeight: 600 }}>{ekycMatchResult?.certId || '—'}</span>
+                    <span style={{ color: '#0F766E', fontFamily: 'monospace', fontWeight: 600 }}>{ekycMatchResult?.certId || '-'}</span>
                   </div>
                   <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                     <span style={{ color: '#4B5563' }}>Trạng thái đối soát:</span>

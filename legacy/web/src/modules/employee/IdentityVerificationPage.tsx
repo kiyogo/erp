@@ -46,7 +46,7 @@ export const IdentityVerificationPage: React.FC = () => {
   const userIdParam = searchParams.get('userId') || undefined;
 
   const [subStep, setSubStep] = useState<EkycStep>(1);
-  // Token 32 bytes (64 hex) — đủ an toàn và tạo QR gọn (version 7 EC M)
+  // Token 32 bytes (64 hex) - đủ an toàn và tạo QR gọn (version 7 EC M)
   const [ekycQrToken] = useState(() => (tokenParam || EkycService.generateToken(32)));
   const [isDesktopDevice, setIsDesktopDevice] = useState(() => !EkycService.isMobileDevice());
   // Theo dõi trạng thái điện thoại đã quét QR chưa (polling localStorage)
@@ -604,7 +604,7 @@ export const IdentityVerificationPage: React.FC = () => {
                   </div>
                 </div>
 
-                {/* QR Code thuần TS — không API bên ngoài, to gần chạm khung */}
+                {/* QR Code thuần TS - không API bên ngoài, to gần chạm khung */}
                 <div style={{
                   padding: 6, background: '#ffffff', borderRadius: 8,
                   border: '1px solid #E2E8F0', boxShadow: '0 2px 12px rgba(0,0,0,0.08)',
@@ -1051,7 +1051,7 @@ export const IdentityVerificationPage: React.FC = () => {
                     Xác thực danh tính Thành Công
                   </div>
                   <div style={{ fontSize: 12.5, color: '#64748B', marginTop: 2 }}>
-                    Mã tham chiếu xác thực: <strong>{ekycData.certificateId || '—'}</strong>
+                    Mã tham chiếu xác thực: <strong>{ekycData.certificateId || '-'}</strong>
                   </div>
                 </div>
               </div>
@@ -1065,7 +1065,7 @@ export const IdentityVerificationPage: React.FC = () => {
                   fontSize: 13,
                 }}
               >
-                Độ khớp sinh trắc: {ekycData.faceMatchScore ?? '—'}%
+                Độ khớp sinh trắc: {ekycData.faceMatchScore ?? '-'}%
               </div>
             </div>
 

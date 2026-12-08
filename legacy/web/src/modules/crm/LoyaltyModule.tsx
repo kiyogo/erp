@@ -122,7 +122,7 @@ export const LoyaltyModule: React.FC = () => {
     { title: 'Loại', dataIndex: 'type', key: 'type', width: 140, render: (value: CrmLoyaltyEntry['type']) => typeNames[value] },
     { title: 'Điểm', dataIndex: 'delta', key: 'delta', width: 100, render: (value: number) => <span style={{ color: value < 0 ? '#DC2626' : '#16A34A' }}>{value > 0 ? '+' : ''}{value.toLocaleString('vi-VN')}</span> },
     { title: 'Tham chiếu', dataIndex: 'reference', key: 'reference', width: 160 },
-    { title: 'Phần thưởng', dataIndex: 'rewardName', key: 'rewardName', render: (value: string) => value || '—' },
+    { title: 'Phần thưởng', dataIndex: 'rewardName', key: 'rewardName', render: (value: string) => value || '-' },
     { title: 'Trạng thái', dataIndex: 'status', key: 'status', width: 125, render: (value: string) => <Tag color={value === 'Đã hủy' ? 'error' : value === 'Chờ trao' ? 'warning' : 'success'}>{value}</Tag> },
     { title: 'Người ghi nhận', dataIndex: 'createdBy', key: 'createdBy', width: 150 },
     { title: 'Thao tác', key: 'actions', width: 200, render: (_: unknown, row: CrmLoyaltyEntry) => <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>

@@ -226,7 +226,7 @@ export const CashForecastModule: React.FC = () => {
         { title: 'Nguồn', dataIndex: 'flowLabel', key: 'source' },
         { title: 'Mã tham chiếu', dataIndex: 'reference', key: 'reference' },
         { title: 'Dự kiến', dataIndex: 'amount', key: 'amount', render: (value: number, flow: CashForecastFlow) => <span style={{ color: flow.direction === 'inflow' ? '#168044' : '#B42318' }}>{flow.direction === 'inflow' ? '+' : '-'}{formatMoney(value)}</span> },
-        { title: 'Ghi chú', dataIndex: 'note', key: 'note', render: (value: string) => value || '—' },
+        { title: 'Ghi chú', dataIndex: 'note', key: 'note', render: (value: string) => value || '-' },
       ]}
     />
   );
@@ -254,7 +254,7 @@ export const CashForecastModule: React.FC = () => {
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 14, marginBottom: 16 }}>
         <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}><div style={{ color: '#64748B', fontSize: 12.5 }}>Dự thu theo nguồn đã ghi nhận</div><div style={{ color: '#168044', fontSize: 21, marginTop: 4 }}>{formatMoney(previewTotals.inflow)}</div></div>
         <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}><div style={{ color: '#64748B', fontSize: 12.5 }}>Dự chi theo nguồn đã ghi nhận</div><div style={{ color: '#B42318', fontSize: 21, marginTop: 4 }}>{formatMoney(previewTotals.outflow)}</div></div>
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}><div style={{ color: '#64748B', fontSize: 12.5 }}>Số dư cuối kỳ dự kiến</div><div style={{ color: previewTotals.endingBalance < 0 ? '#B42318' : '#0F172A', fontSize: 21, marginTop: 4 }}>{preview.length ? formatMoney(previewTotals.endingBalance) : '—'}</div></div>
+        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}><div style={{ color: '#64748B', fontSize: 12.5 }}>Số dư cuối kỳ dự kiến</div><div style={{ color: previewTotals.endingBalance < 0 ? '#B42318' : '#0F172A', fontSize: 21, marginTop: 4 }}>{preview.length ? formatMoney(previewTotals.endingBalance) : '-'}</div></div>
         <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}><div style={{ color: '#64748B', fontSize: 12.5 }}>Bảng lương chưa có ngày chi</div><div style={{ color: '#0F172A', fontSize: 21, marginTop: 4 }}>{unpaidPayrollCount.toLocaleString('vi-VN')} hồ sơ</div><div style={{ color: '#64748B', fontSize: 11.5, marginTop: 3 }}>Chưa cộng vào dự báo vì dữ liệu lương chưa xác định ngày thanh toán.</div></div>
       </div>
 

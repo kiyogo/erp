@@ -215,7 +215,7 @@ export const DigitalSignatureModule: React.FC = () => {
                           {verifyResults.documentIntegrity === 'VALID' ? 'VĂN BẢN HỢP LỆ' : 'ĐÃ PHÁT HIỆN THÔNG TIN CHỮ KÝ – CHƯA XÁC THỰC'} · {verifyResults.totalSignatures} CHỮ KÝ SỐ ĐIỆN TỬ
                         </div>
                         <div style={{ fontSize: 12.5, color: verifyResults.documentIntegrity === 'VALID' ? '#047857' : '#A16207', marginTop: 3 }}>
-                          Tệp: <strong>{verifyResults.fileName}</strong> ({verifyResults.fileSize}) — Định dạng: <strong>{verifyResults.fileType}</strong> — Trình duyệt chỉ đọc metadata; không thay thế kiểm tra CMS/XMLDSig, OCSP/CRL của nhà cung cấp.
+                          Tệp: <strong>{verifyResults.fileName}</strong> ({verifyResults.fileSize}) - Định dạng: <strong>{verifyResults.fileType}</strong> - Trình duyệt chỉ đọc metadata; không thay thế kiểm tra CMS/XMLDSig, OCSP/CRL của nhà cung cấp.
                         </div>
                       </div>
                     </div>
@@ -427,7 +427,7 @@ export const DigitalSignatureModule: React.FC = () => {
                               )}
                               <div>
                                 <span style={{ color: '#64748B', display: 'block', fontSize: 11.5 }}>Phiên bản chứng thư & Tiêu chuẩn:</span>
-                                <span style={{ fontWeight: 600 }}>{sig.version} — {sig.standard}</span>
+                                <span style={{ fontWeight: 600 }}>{sig.version} - {sig.standard}</span>
                               </div>
                               <div>
                                 <span style={{ color: '#64748B', display: 'block', fontSize: 11.5 }}>Thuật toán ký & Khóa công khai:</span>

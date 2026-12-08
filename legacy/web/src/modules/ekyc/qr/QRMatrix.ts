@@ -102,7 +102,7 @@ export class QRMatrix {
     }
   }
 
-  // 3. Alignment Patterns (5x5) — loại trừ 3 góc đã có Finder
+  // 3. Alignment Patterns (5x5) - loại trừ 3 góc đã có Finder
   private setupAlignment() {
     if (this.version < 2) return;
     const pos = ALIGN_POS[this.version - 1];

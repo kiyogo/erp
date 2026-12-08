@@ -677,7 +677,7 @@ export const AssetDepreciationModule: React.FC = () => {
                 placeholder={eligibleAssets.length ? 'Chọn tài sản...' : 'Không có tài sản đủ điều kiện'}
                 options={eligibleAssets.map((asset) => ({
                   value: String(asset.key || asset.id),
-                  label: `${asset.code || asset.assetCode} — ${asset.name || asset.assetName}${Number(asset.accumulatedDepreciation || 0) > 0 ? ` · Lũy kế ${Number(asset.accumulatedDepreciation).toLocaleString('vi-VN')} ₫` : ''}`,
+                  label: `${asset.code || asset.assetCode} - ${asset.name || asset.assetName}${Number(asset.accumulatedDepreciation || 0) > 0 ? ` · Lũy kế ${Number(asset.accumulatedDepreciation).toLocaleString('vi-VN')} ₫` : ''}`,
                 }))}
                 onChange={handleSelectAsset}
               />

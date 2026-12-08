@@ -854,7 +854,7 @@ export const TaxEcosystemDeclarationPanel: React.FC = () => {
         <Alert
           type="info"
           showIcon
-          message="Thuế TNDN đang hiển thị ở chế độ Dự báo (Forecast) — chưa phải nghĩa vụ thuế quyết toán chính thức"
+          message="Thuế TNDN đang hiển thị ở chế độ Dự báo (Forecast) - chưa phải nghĩa vụ thuế quyết toán chính thức"
           description={
             <div style={{ display: 'flex', flexDirection: 'column', gap: 3, fontSize: 12 }}>
               {summary.citProjection.missingAccountingData.map((item: string, idx: number) => (

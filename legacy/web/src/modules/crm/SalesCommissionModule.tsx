@@ -141,7 +141,7 @@ export const SalesCommissionModule: React.FC = () => {
       <div className="transparent-table-card" style={{ marginBottom: 20 }}>
         <KTable rowKey="salespersonId" dataSource={result?.rows || []} pagination={{ pageSize: 10 }} columns={[
           { title: 'Nhân viên bán hàng', key: 'name', render: (_: unknown, row: CommissionRow) => `${row.salespersonName}${row.salespersonCode ? ` (${row.salespersonCode})` : ''}` },
-          { title: 'Phòng ban', dataIndex: 'salespersonDepartment', key: 'department', width: 180, render: (value: string) => value || '—' },
+          { title: 'Phòng ban', dataIndex: 'salespersonDepartment', key: 'department', width: 180, render: (value: string) => value || '-' },
           { title: 'Số chứng từ', key: 'count', width: 120, render: (_: unknown, row: CommissionRow) => row.documents.length },
           { title: 'Doanh số chưa thuế', dataIndex: 'revenue', key: 'revenue', width: 170, render: (value: number) => money(value) },
           { title: 'Hoa hồng', dataIndex: 'commission', key: 'commission', width: 150, render: (value: number) => money(value) },

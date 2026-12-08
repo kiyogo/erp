@@ -111,7 +111,7 @@ export function ChatMemberPanel({
               </div>
             )}
             <div className="text-[12px] font-bold uppercase text-[var(--chat-text-muted)] px-2 mb-1 flex items-center justify-between">
-              <span>Trực tuyến — {channelMembers.filter(m => String((m.id || m.userId || m.user_id)) !== String(selfMember.id)).length + 1}</span>
+              <span>Trực tuyến - {channelMembers.filter(m => String((m.id || m.userId || m.user_id)) !== String(selfMember.id)).length + 1}</span>
             </div>
 
             {/* Always show self first */}

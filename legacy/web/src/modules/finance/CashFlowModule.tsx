@@ -152,8 +152,8 @@ export const CashFlowModule: React.FC = () => {
           columns={[
             { title: 'Quỹ hoặc tài khoản ngân hàng', dataIndex: 'name', key: 'name' },
             { title: 'Số dư đầu kỳ', dataIndex: 'openingBalance', key: 'openingBalance', width: 170, render: (value: number) => formatMoney(value) },
-            { title: 'Thu trong kỳ', dataIndex: 'income', key: 'income', width: 160, render: (value: number) => value ? `+${formatMoney(value)}` : '—' },
-            { title: 'Chi trong kỳ', dataIndex: 'expense', key: 'expense', width: 160, render: (value: number) => value ? `-${formatMoney(value)}` : '—' },
+            { title: 'Thu trong kỳ', dataIndex: 'income', key: 'income', width: 160, render: (value: number) => value ? `+${formatMoney(value)}` : '-' },
+            { title: 'Chi trong kỳ', dataIndex: 'expense', key: 'expense', width: 160, render: (value: number) => value ? `-${formatMoney(value)}` : '-' },
             { title: 'Số dư cuối kỳ', dataIndex: 'closingBalance', key: 'closingBalance', width: 170, render: (value: number) => formatMoney(value) },
           ]}
           pagination={{ pageSize: 10 }}
@@ -170,8 +170,8 @@ export const CashFlowModule: React.FC = () => {
             { title: 'Tài khoản', dataIndex: 'accountName', key: 'accountName', width: 220 },
             { title: 'Nội dung thu chi', dataIndex: 'category', key: 'category' },
             { title: 'Số phiếu', dataIndex: 'voucherCount', key: 'voucherCount', width: 120, render: (value: number) => `${value} phiếu` },
-            { title: 'Thu', dataIndex: 'income', key: 'income', width: 170, render: (value: number) => value ? <span style={{ color: '#16A34A' }}>+{formatMoney(value)}</span> : '—' },
-            { title: 'Chi', dataIndex: 'expense', key: 'expense', width: 170, render: (value: number) => value ? <span style={{ color: '#DC2626' }}>-{formatMoney(value)}</span> : '—' },
+            { title: 'Thu', dataIndex: 'income', key: 'income', width: 170, render: (value: number) => value ? <span style={{ color: '#16A34A' }}>+{formatMoney(value)}</span> : '-' },
+            { title: 'Chi', dataIndex: 'expense', key: 'expense', width: 170, render: (value: number) => value ? <span style={{ color: '#DC2626' }}>-{formatMoney(value)}</span> : '-' },
             { title: 'Thuần', dataIndex: 'net', key: 'net', width: 170, render: (value: number) => <Tag color={value >= 0 ? 'success' : 'error'}>{value >= 0 ? '+' : ''}{formatMoney(value)}</Tag> },
           ]}
           pagination={{ pageSize: 10 }}

@@ -232,15 +232,15 @@ export const AttendanceAlertsModule: React.FC = () => {
     { title: 'Nhân viên', dataIndex: 'employeeName', key: 'employeeName', width: 180 },
     { title: 'Ngày', dataIndex: 'date', key: 'date', width: 120 },
     { title: 'Lý do', dataIndex: 'reason', key: 'reason', width: 200 },
-    { title: 'Ghi chú', dataIndex: 'note', key: 'note', render: (note: string) => note || '—' },
+    { title: 'Ghi chú', dataIndex: 'note', key: 'note', render: (note: string) => note || '-' },
     {
       title: 'Trạng thái', dataIndex: 'status', key: 'explanationStatus', width: 120,
       render: (status: AttendanceExplanation['status']) => <Tag color={status === 'Đã duyệt' ? 'success' : status === 'Từ chối' ? 'error' : 'warning'}>{status}</Tag>,
     },
-    { title: 'Người duyệt', dataIndex: 'reviewedBy', key: 'reviewedBy', width: 150, render: (name: string) => name || '—' },
+    { title: 'Người duyệt', dataIndex: 'reviewedBy', key: 'reviewedBy', width: 150, render: (name: string) => name || '-' },
     {
       title: 'Thời điểm duyệt', dataIndex: 'reviewedAt', key: 'reviewedAt', width: 170,
-      render: (value: string) => value ? new Date(value).toLocaleString('vi-VN') : '—',
+      render: (value: string) => value ? new Date(value).toLocaleString('vi-VN') : '-',
     },
     {
       title: 'Thao tác', key: 'reviewActions', width: 175,
@@ -249,7 +249,7 @@ export const AttendanceAlertsModule: React.FC = () => {
           <Button size="small" type="primary" disabled={Boolean(reviewingExplanationKey)} loading={reviewingExplanationKey === record.key} onClick={() => void handleExplanationDecision(record, 'Đã duyệt')}>Duyệt</Button>
           <Button size="small" disabled={Boolean(reviewingExplanationKey)} onClick={() => void handleExplanationDecision(record, 'Từ chối')}>Từ chối</Button>
         </div>
-      ) : '—',
+      ) : '-',
     },
   ];
 

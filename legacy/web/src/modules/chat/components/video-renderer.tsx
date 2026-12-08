@@ -79,7 +79,7 @@ export const VideoRenderer = memo(function VideoRenderer({
   const hasDim = dimW > 0 && dimH > 0;
   const isLandscape = hasDim && dimW >= dimH;
 
-  // Container style — aspect ratio từ metadata ngay render đầu
+  // Container style - aspect ratio từ metadata ngay render đầu
   const containerStyle: React.CSSProperties = compact
     ? {
         flexShrink: 0,
@@ -123,7 +123,7 @@ export const VideoRenderer = memo(function VideoRenderer({
     if (dur > 0) setDuration(dur);
   }, []);
 
-  // Lấy metadata từ browser ngay khi mount — preload="metadata" tự động load
+  // Lấy metadata từ browser ngay khi mount - preload="metadata" tự động load
   useEffect(() => {
     const video = videoRef.current;
     if (!video) return;

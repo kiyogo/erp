@@ -388,9 +388,9 @@ export const AssetSystemModule: React.FC<{ subType?: string }> = ({ subType }) =
               })}
               columns={[
                 { title: 'Tên nhà cung cấp', dataIndex: 'name', key: 'name' },
-                { title: 'Mã số thuế', dataIndex: 'taxCode', key: 'taxCode', width: 150, render: (v: string) => v || '—' },
-                { title: 'Điện thoại', dataIndex: 'phone', key: 'phone', width: 140, render: (v: string) => v || '—' },
-                { title: 'Email', dataIndex: 'email', key: 'email', render: (v: string) => v || '—' },
+                { title: 'Mã số thuế', dataIndex: 'taxCode', key: 'taxCode', width: 150, render: (v: string) => v || '-' },
+                { title: 'Điện thoại', dataIndex: 'phone', key: 'phone', width: 140, render: (v: string) => v || '-' },
+                { title: 'Email', dataIndex: 'email', key: 'email', render: (v: string) => v || '-' },
                 { title: 'Trạng thái', dataIndex: 'status', key: 'status', width: 140, render: (s: string) => <Tag color={s === 'Ngừng giao dịch' ? 'default' : 'success'}>{s || 'Đang hợp tác'}</Tag> },
               ]}
               pagination={{ pageSize: 10 }}
@@ -399,7 +399,7 @@ export const AssetSystemModule: React.FC<{ subType?: string }> = ({ subType }) =
           {filteredData.length > 0 && (
             <div style={{ marginTop: 8 }}>
               <div style={{ fontSize: 13, color: '#64748B', marginBottom: 6 }}>
-                Bản ghi lịch sử nhà cung cấp cũ trong asset_systems (chỉ đọc — đã ngưng tạo mới): {filteredData.length} bản ghi
+                Bản ghi lịch sử nhà cung cấp cũ trong asset_systems (chỉ đọc - đã ngưng tạo mới): {filteredData.length} bản ghi
               </div>
               <div className="transparent-table-card">
                 <KTable

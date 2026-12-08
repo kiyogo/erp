@@ -552,7 +552,7 @@ export const AssetDisposalModule: React.FC = () => {
               value={createAssetKey || undefined}
               onChange={(value: string) => { setCreateAssetKey(value); form.setFieldsValue({ assetKey: value }); }}
               placeholder={openAssets.length ? 'Chọn tài sản' : 'Không có tài sản đủ điều kiện'}
-              options={openAssets.map((asset) => ({ value: String(asset.key), label: `${asset.code} — ${asset.name} (${asset.status})` }))}
+              options={openAssets.map((asset) => ({ value: String(asset.key), label: `${asset.code} - ${asset.name} (${asset.status})` }))}
               disabled={assetsUnavailable || openAssets.length === 0}
             />
           </Form.Item>

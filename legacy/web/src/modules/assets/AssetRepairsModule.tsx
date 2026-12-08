@@ -556,7 +556,7 @@ export const AssetRepairsModule: React.FC = () => {
                 options={assets
                   .filter((asset) => Boolean(asset.id || asset.key))
                   .map((asset) => ({
-                    label: `${asset.code || asset.assetCode} — ${asset.name || asset.assetName} (${asset.status || 'Chưa rõ trạng thái'})`,
+                    label: `${asset.code || asset.assetCode} - ${asset.name || asset.assetName} (${asset.status || 'Chưa rõ trạng thái'})`,
                     value: String(asset.id || asset.key),
                   }))}
                 onChange={(assetId: string) => {

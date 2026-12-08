@@ -107,7 +107,7 @@ export const SmartTableFooterAggregations: React.FC<SmartTableFooterAggregations
                       </span>
                     )}
                     <span style={{ fontSize: 12, color: aggregateResult ? '#0F172A' : '#94A3B8' }}>
-                      {aggregateResult !== null ? aggregateResult : (idx === 0 ? `Tổng ${dataSource.length}` : '—')}
+                      {aggregateResult !== null ? aggregateResult : (idx === 0 ? `Tổng ${dataSource.length}` : '-')}
                     </span>
                   </div>
 
@@ -183,7 +183,7 @@ export const SmartTableFooterAggregations: React.FC<SmartTableFooterAggregations
                   )}
                 </div>
               ) : (
-                <span>—</span>
+                <span>-</span>
               )}
             </td>
           );

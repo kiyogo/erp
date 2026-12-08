@@ -67,7 +67,7 @@ export const CasualIncomeModule: React.FC = () => {
     { title: 'Số tiền', dataIndex: 'amount', key: 'amount', render: money },
     { title: 'Thuế khấu trừ', key: 'tax', render: (_: unknown, row: CasualIncomeRecord) => <div>{money(row.tax)}<div style={{ fontSize: 12, color: '#64748B' }}>{row.basis}</div></div> },
     { title: 'Thực chi', dataIndex: 'netPayment', key: 'netPayment', render: money },
-    { title: 'Cam kết', key: 'commitment', render: (_: unknown, row: CasualIncomeRecord) => (row.commitment ? <Tag color="warning">08/CK-TNCN</Tag> : '—') },
+    { title: 'Cam kết', key: 'commitment', render: (_: unknown, row: CasualIncomeRecord) => (row.commitment ? <Tag color="warning">08/CK-TNCN</Tag> : '-') },
   ];
 
   return (

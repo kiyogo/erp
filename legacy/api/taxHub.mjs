@@ -5177,7 +5177,7 @@ export async function handleTaxHubRequest({
     const kiyomcTargetVatRate = body.kiyomcVatRate === null || body.kiyomcVatRate === false
       ? null
       : (Number.isFinite(Number(body.kiyomcVatRate)) ? Number(body.kiyomcVatRate) : 10);
-    // TUYỆT ĐỐI CHỈ chuẩn hóa bản nháp chưa phát hành (draft/failed) — không chạm hóa đơn đã phát hành hay XML đã ký.
+    // TUYỆT ĐỐI CHỈ chuẩn hóa bản nháp chưa phát hành (draft/failed) - không chạm hóa đơn đã phát hành hay XML đã ký.
     const where = ["status IN ('draft', 'failed')"];
     const params = [];
     if (appCode && appCode !== 'all') { where.push('LOWER(app_code) = LOWER(?)'); params.push(appCode); }

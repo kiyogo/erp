@@ -33,7 +33,7 @@ const translations: Record<LanguageType, Record<string, any>> = {
       created: 'Tạo',
       status: 'Trạng thái',
       allSystemsRunning: 'Tất cả hệ thống đang hoạt động',
-      notAvailable: '—',
+      notAvailable: '-',
       emptyFolder: 'Thư mục trống.',
     },
     menu: {
@@ -254,7 +254,7 @@ const translations: Record<LanguageType, Record<string, any>> = {
       batchDelete: 'Xóa',
       batchExecute: 'Thực thi',
       emptyText: 'Chưa có dự án nào.',
-      createModalTitle: 'Tạo dự án mới — {type}',
+      createModalTitle: 'Tạo dự án mới - {type}',
       createModalOther: 'Khác',
       createModalOk: 'Tạo',
       serverLabel: 'Máy chủ',
@@ -368,7 +368,7 @@ const translations: Record<LanguageType, Record<string, any>> = {
       editComingSoon: 'Cài đặt {tab} sẽ được phát triển sau.',
       logTitle: 'Nhật ký: {name}',
       logAutoBackup: 'Đã tạo bản sao lưu tự động',
-      logDaysAgo: '{n} ngày trước — 02:30 AM',
+      logDaysAgo: '{n} ngày trước - 02:30 AM',
     }
   },
   en: {
@@ -392,7 +392,7 @@ const translations: Record<LanguageType, Record<string, any>> = {
       created: 'Created',
       status: 'Status',
       allSystemsRunning: 'All systems operational',
-      notAvailable: '—',
+      notAvailable: '-',
       emptyFolder: 'Folder is empty.',
     },
     menu: {
@@ -613,7 +613,7 @@ const translations: Record<LanguageType, Record<string, any>> = {
       batchDelete: 'Delete',
       batchExecute: 'Execute',
       emptyText: 'No projects yet.',
-      createModalTitle: 'Create New Project — {type}',
+      createModalTitle: 'Create New Project - {type}',
       createModalOther: 'Other',
       createModalOk: 'Create',
       serverLabel: 'Server',
@@ -727,7 +727,7 @@ const translations: Record<LanguageType, Record<string, any>> = {
       editComingSoon: '{tab} settings will be developed soon.',
       logTitle: 'Logs: {name}',
       logAutoBackup: 'Automatic backup created',
-      logDaysAgo: '{n} days ago — 02:30 AM',
+      logDaysAgo: '{n} days ago - 02:30 AM',
     }
   },
   ja: {
@@ -751,7 +751,7 @@ const translations: Record<LanguageType, Record<string, any>> = {
       created: '作成日',
       status: '状態',
       allSystemsRunning: 'すべてのシステムが正常稼働中',
-      notAvailable: '—',
+      notAvailable: '-',
       emptyFolder: '空のフォルダー。',
     },
     menu: {
@@ -970,7 +970,7 @@ const translations: Record<LanguageType, Record<string, any>> = {
       batchDelete: '削除',
       batchExecute: '実行',
       emptyText: 'プロジェクトがありません。',
-      createModalTitle: '新規プロジェクト作成 — {type}',
+      createModalTitle: '新規プロジェクト作成 - {type}',
       createModalOther: 'その他',
       createModalOk: '作成',
       serverLabel: 'サーバー',
@@ -1084,7 +1084,7 @@ const translations: Record<LanguageType, Record<string, any>> = {
       editComingSoon: '{tab} の設定は今後開発予定です。',
       logTitle: 'ログ: {name}',
       logAutoBackup: '自動バックアップを作成しました',
-      logDaysAgo: '{n} 日前 — 02:30 AM',
+      logDaysAgo: '{n} 日前 - 02:30 AM',
     }
   },
   zh: {
@@ -1108,7 +1108,7 @@ const translations: Record<LanguageType, Record<string, any>> = {
       created: '创建时间',
       status: '状态',
       allSystemsRunning: '所有系统运行正常',
-      notAvailable: '—',
+      notAvailable: '-',
       emptyFolder: '空文件夹。',
     },
     menu: {
@@ -1327,7 +1327,7 @@ const translations: Record<LanguageType, Record<string, any>> = {
       batchDelete: '删除',
       batchExecute: '执行',
       emptyText: '暂无项目。',
-      createModalTitle: '新建项目 — {type}',
+      createModalTitle: '新建项目 - {type}',
       createModalOther: '其他',
       createModalOk: '创建',
       serverLabel: '服务器',
@@ -1441,7 +1441,7 @@ const translations: Record<LanguageType, Record<string, any>> = {
       editComingSoon: '{tab} 设置将在后续版本中开发。',
       logTitle: '日志: {name}',
       logAutoBackup: '已创建自动备份',
-      logDaysAgo: '{n} 天前 — 02:30 AM',
+      logDaysAgo: '{n} 天前 - 02:30 AM',
     }
   }
 };

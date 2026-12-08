@@ -504,7 +504,7 @@ export const TimesheetBoardDialog: React.FC<TimesheetBoardDialogProps> = ({
                             onChange={(event) => setSelectedUnits((current) => event.target.checked ? [...current, unitKey] : current.filter((key) => key !== unitKey))}
                           />
                         </td>
-                        <td style={{ padding: '8px 10px' }}>{unit.code || '—'}</td>
+                        <td style={{ padding: '8px 10px' }}>{unit.code || '-'}</td>
                         <td style={{ padding: '8px 10px' }}>{unit.name}</td>
                         <td style={{ padding: '8px 10px' }}>{unit.manager || unit.managerId ? 'Phòng ban' : 'Tổng công ty/Công ty'}</td>
                       </tr>

@@ -1089,7 +1089,7 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
                   <div style={{ color: '#64748B' }}>Chi tiết định khoản ({selectedTransaction.journalLines.length} dòng):</div>
                   {selectedTransaction.journalLines.map((line: any, idx: number) => (
                     <div key={idx} style={{ display: 'flex', justifyContent: 'space-between', padding: '4px 8px', background: '#F8FAFC', borderRadius: 4 }}>
-                      <span>Nợ {line.debitAccount || '—'} / Có {line.creditAccount || '—'} · {line.description || ''}</span>
+                      <span>Nợ {line.debitAccount || '-'} / Có {line.creditAccount || '-'} · {line.description || ''}</span>
                       <span>{Number(line.amount || 0).toLocaleString('vi-VN')} ₫</span>
                     </div>
                   ))}

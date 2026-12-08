@@ -246,7 +246,7 @@ export const FinancialStatementsPanel: React.FC<{
                     </span>
                   ),
                 },
-                { title: 'Tài khoản tổng hợp', dataIndex: 'accounts', key: 'accounts', width: 170, render: (v: string) => <span style={{ fontSize: 12, color: '#64748B' }}>{v || '—'}</span> },
+                { title: 'Tài khoản tổng hợp', dataIndex: 'accounts', key: 'accounts', width: 170, render: (v: string) => <span style={{ fontSize: 12, color: '#64748B' }}>{v || '-'}</span> },
                 { title: 'Số đầu kỳ', dataIndex: 'opening', key: 'opening', width: 165, render: (v: number) => <span>{formatMoney(v)}</span> },
                 { title: 'Số cuối kỳ', dataIndex: 'closing', key: 'closing', width: 165, render: (v: number, row: BalanceSheetLine) => <span style={{ color: row.isTotal ? '#009688' : '#0F172A' }}>{formatMoney(v)}</span> },
               ]}
@@ -295,7 +295,7 @@ export const FinancialStatementsPanel: React.FC<{
                     <span style={{ color: row.isTotal ? '#009688' : '#0F172A' }}>{val}</span>
                   ),
                 },
-                { title: 'Tài khoản nguồn', dataIndex: 'accounts', key: 'accounts', width: 170, render: (v: string) => <span style={{ fontSize: 12, color: '#64748B' }}>{v || '—'}</span> },
+                { title: 'Tài khoản nguồn', dataIndex: 'accounts', key: 'accounts', width: 170, render: (v: string) => <span style={{ fontSize: 12, color: '#64748B' }}>{v || '-'}</span> },
                 {
                   title: 'Kỳ báo cáo',
                   dataIndex: 'amount',

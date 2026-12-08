@@ -516,14 +516,14 @@ export const EmployeesModule: React.FC = () => {
       key: 'dept',
       render: (_: any, record: EnterpriseEmployee) => {
         const rawDept = Array.isArray(record.department)
-          ? record.department.map((s) => String(s).replace(/[—–]/g, '').trim()).filter(Boolean).join(', ')
-          : String(record.department || '').replace(/[—–]/g, '').trim();
-        const deptText = rawDept && rawDept !== '-' && rawDept !== '—' && rawDept !== '–' ? rawDept : 'Chưa phân bổ';
+          ? record.department.map((s) => String(s).replace(/[-–]/g, '').trim()).filter(Boolean).join(', ')
+          : String(record.department || '').replace(/[-–]/g, '').trim();
+        const deptText = rawDept && rawDept !== '-' && rawDept !== '-' && rawDept !== '–' ? rawDept : 'Chưa phân bổ';
 
         const rawPos = Array.isArray(record.position)
-          ? record.position.map((s) => String(s).replace(/[—–]/g, '').trim()).filter(Boolean).join(', ')
-          : String(record.position || '').replace(/[—–]/g, '').trim();
-        const posText = rawPos && rawPos !== '-' && rawPos !== '—' && rawPos !== '–' ? rawPos : 'Nhân viên';
+          ? record.position.map((s) => String(s).replace(/[-–]/g, '').trim()).filter(Boolean).join(', ')
+          : String(record.position || '').replace(/[-–]/g, '').trim();
+        const posText = rawPos && rawPos !== '-' && rawPos !== '-' && rawPos !== '–' ? rawPos : 'Nhân viên';
 
         return (
           <div>
@@ -843,18 +843,18 @@ export const EmployeesModule: React.FC = () => {
                 <span style={{ color: '#64748B' }}>Đơn vị trực thuộc:</span>
                 <span>{(() => {
                   const raw = Array.isArray(selectedEmp.department)
-                    ? selectedEmp.department.map((s) => String(s).replace(/[—–]/g, '').trim()).filter(Boolean).join(', ')
-                    : String(selectedEmp.department || '').replace(/[—–]/g, '').trim();
-                  return raw && raw !== '-' && raw !== '—' && raw !== '–' ? raw : 'Chưa phân bổ';
+                    ? selectedEmp.department.map((s) => String(s).replace(/[-–]/g, '').trim()).filter(Boolean).join(', ')
+                    : String(selectedEmp.department || '').replace(/[-–]/g, '').trim();
+                  return raw && raw !== '-' && raw !== '-' && raw !== '–' ? raw : 'Chưa phân bổ';
                 })()}</span>
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                 <span style={{ color: '#64748B' }}>Chức danh công việc:</span>
                 <span style={{ color: '#2563EB' }}>{(() => {
                   const raw = Array.isArray(selectedEmp.position)
-                    ? selectedEmp.position.map((s) => String(s).replace(/[—–]/g, '').trim()).filter(Boolean).join(', ')
-                    : String(selectedEmp.position || '').replace(/[—–]/g, '').trim();
-                  return raw && raw !== '-' && raw !== '—' && raw !== '–' ? raw : 'Nhân viên';
+                    ? selectedEmp.position.map((s) => String(s).replace(/[-–]/g, '').trim()).filter(Boolean).join(', ')
+                    : String(selectedEmp.position || '').replace(/[-–]/g, '').trim();
+                  return raw && raw !== '-' && raw !== '-' && raw !== '–' ? raw : 'Nhân viên';
                 })()}</span>
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between' }}>

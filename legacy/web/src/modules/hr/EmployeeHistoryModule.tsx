@@ -172,8 +172,8 @@ const identityRowOf = (emp: any, index: number) => {
     avatar: source.cardAvatarUrl || source.livePhotoUrl || source.avatarUrl || emp.avatar || '',
     idType: cccdNum ? (source.docType || 'Căn cước công dân') : 'Chưa có dữ liệu',
     idNumber: cccdNum || '',
-    verifiedAt: verifiedAtStr || '—',
-    verifiedBy: isVerified ? (source.verifiedBy || 'Hồ sơ nhân sự') : '—',
+    verifiedAt: verifiedAtStr || '-',
+    verifiedBy: isVerified ? (source.verifiedBy || 'Hồ sơ nhân sự') : '-',
     status: isVerified ? 'Đã xác thực' : 'Chưa xác thực',
     isVerified,
     hash: isVerified ? (source.sha256 || source.hash || (certificateId ? `Certificate: ${certificateId}` : '')) : '',
@@ -239,7 +239,7 @@ const CCCDCardPreview: React.FC<{ employee: any; side: 'front' | 'back' }> = ({ 
       {rows.map(([label, value]) => (
         <div key={label} style={{ display: 'flex', justifyContent: 'space-between', gap: 12, padding: '3px 0' }}>
           <span style={{ color: '#64748B' }}>{label}</span>
-          <span style={{ color: '#0F172A', textAlign: 'right' }}>{value || '—'}</span>
+          <span style={{ color: '#0F172A', textAlign: 'right' }}>{value || '-'}</span>
         </div>
       ))}
     </div>
@@ -273,7 +273,7 @@ const EKYCVideoPlayback: React.FC<{ employee: any; verifiedAt: string }> = ({ em
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12, fontSize: 13 }}>
         <span style={{ color: '#0F766E', display: 'flex', alignItems: 'center', gap: 6 }}>
           <span style={{ width: 9, height: 9, borderRadius: '50%', background: employee.isVerified ? '#22C55E' : '#EF4444', display: 'inline-block', boxShadow: employee.isVerified ? '0 0 0 3px rgba(34, 197, 94, 0.2)' : '0 0 0 3px rgba(239, 68, 68, 0.2)' }} />
-          Sinh trắc học Liveness xác thực: {verifiedAt && verifiedAt !== '—' ? verifiedAt : 'Chưa xác thực'}
+          Sinh trắc học Liveness xác thực: {verifiedAt && verifiedAt !== '-' ? verifiedAt : 'Chưa xác thực'}
         </span>
         <div style={{ display: 'flex', gap: 6 }}>
           <Tag color={employee.isVerified ? 'success' : 'error'} style={{ margin: 0 }}>
@@ -858,7 +858,7 @@ export const EmployeeHistoryModule: React.FC<{ defaultType?: HistoryRecord['type
       title: 'Giá trị cũ',
       dataIndex: 'oldValue',
       key: 'oldValue',
-      render: (val: string) => <span style={{ color: '#757575', fontSize: 13 }}>{val || '—'}</span>,
+      render: (val: string) => <span style={{ color: '#757575', fontSize: 13 }}>{val || '-'}</span>,
     },
     {
       title: 'Giá trị mới',
@@ -895,7 +895,7 @@ export const EmployeeHistoryModule: React.FC<{ defaultType?: HistoryRecord['type
       width: 220,
       render: (_: any, record: any) => (
         <div>
-          <div style={{ color: '#0F172A', fontSize: 14 }}>{record.employeeName || '—'}</div>
+          <div style={{ color: '#0F172A', fontSize: 14 }}>{record.employeeName || '-'}</div>
           <div style={{ fontSize: 12, color: '#64748B', marginTop: 2 }}>
             Mã NV: <code>{record.employeeCode || 'Chưa gắn'}</code>
           </div>
@@ -1028,7 +1028,7 @@ export const EmployeeHistoryModule: React.FC<{ defaultType?: HistoryRecord['type
         <div>
           <div style={{ color: '#0F172A', fontSize: 14 }}>{record.employeeName}</div>
           <div style={{ fontSize: 12, color: '#009688', marginTop: 2 }}>
-            Mã: <code>{record.employeeCode || '—'}</code> · {record.department}
+            Mã: <code>{record.employeeCode || '-'}</code> · {record.department}
           </div>
         </div>
       ),
@@ -1057,10 +1057,10 @@ export const EmployeeHistoryModule: React.FC<{ defaultType?: HistoryRecord['type
       key: 'verifiedAt',
       width: 170,
       render: (val: string, record: any) => (
-        record.isVerified && val && val !== '—' ? (
+        record.isVerified && val && val !== '-' ? (
           <span style={{ fontSize: 13, color: '#334155' }}>{val}</span>
         ) : (
-          <span style={{ fontSize: 13, color: '#94A3B8' }}>—</span>
+          <span style={{ fontSize: 13, color: '#94A3B8' }}>-</span>
         )
       ),
     },
@@ -1070,12 +1070,12 @@ export const EmployeeHistoryModule: React.FC<{ defaultType?: HistoryRecord['type
       key: 'verifiedBy',
       width: 230,
       render: (val: string, record: any) => (
-        record.isVerified && val && val !== '—' ? (
+        record.isVerified && val && val !== '-' ? (
           <span style={{ fontSize: 12, color: '#2563EB' }}>
             {val}
           </span>
         ) : (
-          <span style={{ fontSize: 13, color: '#94A3B8' }}>—</span>
+          <span style={{ fontSize: 13, color: '#94A3B8' }}>-</span>
         )
       ),
     },
@@ -1614,7 +1614,7 @@ export const EmployeeHistoryModule: React.FC<{ defaultType?: HistoryRecord['type
                   </div>
                   <div>
                     <span style={{ color: '#64748B' }}>Thời gian xác thực:</span>
-                    <div style={{ color: viewingIdentity.isVerified ? '#334155' : '#94A3B8' }}>{viewingIdentity.verifiedAt || '—'}</div>
+                    <div style={{ color: viewingIdentity.isVerified ? '#334155' : '#94A3B8' }}>{viewingIdentity.verifiedAt || '-'}</div>
                   </div>
                   <div>
                     <span style={{ color: '#64748B' }}>Độ trùng khớp khuôn mặt:</span>
@@ -1626,7 +1626,7 @@ export const EmployeeHistoryModule: React.FC<{ defaultType?: HistoryRecord['type
 
                 <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 12 }}>
                   <div style={{ fontSize: 12, color: '#64748B', marginBottom: 2 }}>Đơn vị / Phương thức xác minh:</div>
-                  <div style={{ fontSize: 14, color: viewingIdentity.isVerified ? '#2563EB' : '#94A3B8' }}>{viewingIdentity.verifiedBy || '—'}</div>
+                  <div style={{ fontSize: 14, color: viewingIdentity.isVerified ? '#2563EB' : '#94A3B8' }}>{viewingIdentity.verifiedBy || '-'}</div>
                 </div>
 
                 {viewingIdentity.hash ? (
@@ -1765,7 +1765,7 @@ export const EmployeeHistoryModule: React.FC<{ defaultType?: HistoryRecord['type
         {viewingHistory && <div style={{ display: 'flex', flexDirection: 'column', gap: 10, paddingTop: 12 }}>{[
           ['Mã hồ sơ', viewingHistory.code], ['Nhân viên', `${viewingHistory.employeeCode} · ${viewingHistory.employeeName}`], ['Loại biến động', viewingHistory.type], ['Ngày hiệu lực', viewingHistory.eventDate],
           ['Giá trị cũ', viewingHistory.oldValue], ['Giá trị mới', viewingHistory.newValue], ['Số quyết định', viewingHistory.decisionNumber], ['Người ký quyết định', viewingHistory.signer], ['Ghi chú', viewingHistory.note],
-        ].map(([label, value]) => <div key={label}><span style={{ color: '#64748B', fontSize: 12 }}>{label}</span><div style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{value || '—'}</div></div>)}</div>}
+        ].map(([label, value]) => <div key={label}><span style={{ color: '#64748B', fontSize: 12 }}>{label}</span><div style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{value || '-'}</div></div>)}</div>}
         {viewingHistory && viewingHistory.disciplineAssessment && viewingHistory.discipline && (
           <div style={{ marginTop: 12, display: 'grid', gap: 4, fontSize: 13 }}>
             <div>Xử lý kỷ luật: {viewingHistory.disciplineAssessment.formLabel}</div>

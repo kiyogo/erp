@@ -46,13 +46,13 @@ const eisenhowerColors: Record<EisenhowerQuadrantKey, { background: string; bord
 
 const cleanDashes = (value?: string): string => {
   if (!value) return '';
-  return String(value).replace(/[—–]/g, '').trim();
+  return String(value).replace(/[-–]/g, '').trim();
 };
 
 const renderTime = (value?: string): string => {
   if (!value) return '';
   const str = String(value).trim();
-  if (!str || str === '—' || str === '–' || str === '-' || str.includes('—') || str.includes('–')) return '';
+  if (!str || str === '-' || str === '–' || str === '-' || str.includes('-') || str.includes('–')) return '';
   const date = new Date(str);
   if (!isNaN(date.getTime())) {
     const yyyy = date.getFullYear();
@@ -1180,7 +1180,7 @@ export const TasksModule: React.FC<{ mode?: 'admin' | 'employee' }> = ({ mode = 
                     <th scope="row" style={{ textAlign: 'left', padding: '11px 12px', color: '#1E293B', borderBottom: '1px solid #F1F5F9' }}>{row.label}</th>
                     <td style={{ textAlign: 'right', padding: '11px 12px', color: '#334155', borderBottom: '1px solid #F1F5F9' }}>{row.count}</td>
                     <td style={{ textAlign: 'right', padding: '11px 12px', color: '#334155', borderBottom: '1px solid #F1F5F9' }}>{row.percentage}%</td>
-                    <td style={{ textAlign: 'right', padding: '11px 12px', color: '#334155', borderBottom: '1px solid #F1F5F9' }}>{row.averageProgress === null ? '—' : `${row.averageProgress}%`}</td>
+                    <td style={{ textAlign: 'right', padding: '11px 12px', color: '#334155', borderBottom: '1px solid #F1F5F9' }}>{row.averageProgress === null ? '-' : `${row.averageProgress}%`}</td>
                     {taskReportKind === 'postponed' && <td style={{ whiteSpace: 'pre-line', padding: '11px 12px', color: '#475569', fontSize: 12, borderBottom: '1px solid #F1F5F9' }}>{row.details}</td>}
                   </tr>)}</tbody>
                 </table>

@@ -224,7 +224,7 @@ const PayrollTimesheetView: React.FC<{
                 key: 'period',
                 width: 110,
                 render: (_: unknown, row: PayrollTimesheetSnapshot) => (
-                  <span>{row.period || (row.month && row.year ? `${row.year}-${String(row.month).padStart(2, '0')}` : '—')}</span>
+                  <span>{row.period || (row.month && row.year ? `${row.year}-${String(row.month).padStart(2, '0')}` : '-')}</span>
                 ),
               },
               {
@@ -253,7 +253,7 @@ const PayrollTimesheetView: React.FC<{
                 width: 160,
                 render: (_: unknown, row: PayrollTimesheetSnapshot) => (
                   <span style={{ color: '#009688' }}>
-                    {typeof row.totalPayDays === 'number' ? `${row.totalPayDays} công` : '—'}
+                    {typeof row.totalPayDays === 'number' ? `${row.totalPayDays} công` : '-'}
                   </span>
                 ),
               },
@@ -341,7 +341,7 @@ const PayrollTimesheetView: React.FC<{
                 dataIndex: 'month',
                 key: 'month',
                 width: 100,
-                render: (val: string) => <span>{val || '—'}</span>,
+                render: (val: string) => <span>{val || '-'}</span>,
               },
               {
                 title: 'Nhân viên',

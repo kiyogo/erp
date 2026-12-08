@@ -1028,7 +1028,7 @@ export const WorkflowRequestsModule: React.FC = () => {
                 <div style={{ display: 'grid', gap: 8 }}>
                   {detailItem.approvalFormFields.filter((field) => !['title', 'content', 'attachments'].includes(field.fieldName)).map((field) => (
                     <div key={field.fieldName} style={{ fontSize: 12.5, color: '#334155' }}>
-                      <strong>{field.label}:</strong> {String(detailItem.formData?.[field.fieldName] ?? '—') || '—'}
+                      <strong>{field.label}:</strong> {String(detailItem.formData?.[field.fieldName] ?? '-') || '-'}
                     </div>
                   ))}
                 </div>

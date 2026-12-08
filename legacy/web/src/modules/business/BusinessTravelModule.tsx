@@ -694,7 +694,7 @@ export const BusinessTravelModule: React.FC = () => {
                   catch (error: any) { message.error(error?.response?.data?.message || 'Không tải được tệp chứng từ.'); }
                 }}>Tải {selectedTravel.invoiceFileName || 'chứng từ'}</Button>}
               </div>
-              {selectedTravel.settlementRecordedAt && <div style={{ color: '#64748B', fontSize: 12, marginTop: 6 }}>Cập nhật bởi {selectedTravel.settlementRecordedBy || '—'} lúc {new Date(selectedTravel.settlementRecordedAt).toLocaleString('vi-VN')}{selectedTravel.settlementNote ? ` · ${selectedTravel.settlementNote}` : ''}</div>}
+              {selectedTravel.settlementRecordedAt && <div style={{ color: '#64748B', fontSize: 12, marginTop: 6 }}>Cập nhật bởi {selectedTravel.settlementRecordedBy || '-'} lúc {new Date(selectedTravel.settlementRecordedAt).toLocaleString('vi-VN')}{selectedTravel.settlementNote ? ` · ${selectedTravel.settlementNote}` : ''}</div>}
             </div>
 
             {/* Action Buttons */}

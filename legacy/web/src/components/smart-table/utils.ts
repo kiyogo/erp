@@ -1,7 +1,7 @@
 import { AggregateOperation } from './types';
 
 export function formatAggregateValue(val: number | string | null | undefined): string {
-  if (val === null || val === undefined || val === '') return '—';
+  if (val === null || val === undefined || val === '') return '-';
   if (typeof val === 'number') {
     if (Number.isInteger(val)) {
       return val.toLocaleString('vi-VN');
@@ -50,7 +50,7 @@ export function calculateAggregate(
         })
         .filter((v): v is number => v !== null);
 
-      if (numericVals.length === 0) return '—';
+      if (numericVals.length === 0) return '-';
       const sum = numericVals.reduce((acc, cur) => acc + cur, 0);
       return formatAggregateValue(sum);
     }
@@ -68,7 +68,7 @@ export function calculateAggregate(
         })
         .filter((v): v is number => v !== null);
 
-      if (numericVals.length === 0) return '—';
+      if (numericVals.length === 0) return '-';
       const avg = numericVals.reduce((acc, cur) => acc + cur, 0) / numericVals.length;
       return formatAggregateValue(avg);
     }
@@ -86,7 +86,7 @@ export function calculateAggregate(
         })
         .filter((v): v is number => v !== null);
 
-      if (numericVals.length === 0) return '—';
+      if (numericVals.length === 0) return '-';
       return formatAggregateValue(Math.min(...numericVals));
     }
 
@@ -103,7 +103,7 @@ export function calculateAggregate(
         })
         .filter((v): v is number => v !== null);
 
-      if (numericVals.length === 0) return '—';
+      if (numericVals.length === 0) return '-';
       return formatAggregateValue(Math.max(...numericVals));
     }
 

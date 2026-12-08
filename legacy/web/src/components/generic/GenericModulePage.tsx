@@ -538,7 +538,7 @@ export const GenericModulePage: React.FC = () => {
   if (p === '/settings/logs') return <Navigate to={`/admin/audit-logs${searchHash}`} replace />;
   if (p === '/settings') return <Navigate to="/admin/settings/appearance" replace />;
 
-  // 2. Fallback — tách thành component riêng để tuân thủ tuyệt đối React Rules of Hooks
+  // 2. Fallback - tách thành component riêng để tuân thủ tuyệt đối React Rules of Hooks
   const currentItem = findItemByPath(KIYOVN_MENU_ITEMS, currentPath) || findItemByPath(EMPLOYEE_PORTAL_MENU_ITEMS, currentPath) || findItemByPath(ADMIN_PORTAL_MENU_ITEMS, currentPath);
   if (!currentItem) {
     return <NotFoundPage />;

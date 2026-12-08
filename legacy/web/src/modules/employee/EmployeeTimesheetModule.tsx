@@ -90,15 +90,15 @@ export const EmployeeTimesheetModule: React.FC = () => {
   const explanationColumns = [
     { title: 'Ngày cần giải trình', dataIndex: 'date', key: 'date', width: 150 },
     { title: 'Lý do', dataIndex: 'reason', key: 'reason', width: 220 },
-    { title: 'Ghi chú', dataIndex: 'note', key: 'note', render: (note: string) => note || '—' },
+    { title: 'Ghi chú', dataIndex: 'note', key: 'note', render: (note: string) => note || '-' },
     {
       title: 'Trạng thái', dataIndex: 'status', key: 'status', width: 130,
       render: (status: string) => <Tag color={status === 'Đã duyệt' ? 'success' : status === 'Từ chối' ? 'error' : 'warning'}>{status}</Tag>,
     },
-    { title: 'Người duyệt', dataIndex: 'reviewedBy', key: 'reviewedBy', width: 150, render: (name: string) => name || '—' },
+    { title: 'Người duyệt', dataIndex: 'reviewedBy', key: 'reviewedBy', width: 150, render: (name: string) => name || '-' },
     {
       title: 'Thời điểm duyệt', dataIndex: 'reviewedAt', key: 'reviewedAt', width: 180,
-      render: (value: string) => value ? new Date(value).toLocaleString('vi-VN') : '—',
+      render: (value: string) => value ? new Date(value).toLocaleString('vi-VN') : '-',
     },
   ];
 

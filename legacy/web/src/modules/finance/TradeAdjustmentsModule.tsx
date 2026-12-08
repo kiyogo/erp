@@ -200,11 +200,11 @@ export const TradeAdjustmentsModule: React.FC<{ side: AdjustmentSide; kind: Adju
                 return (
                   <div key={index} style={{ display: 'grid', gridTemplateColumns: '2fr 0.8fr 0.9fr 0.9fr 1fr 1fr', gap: 6, alignItems: 'center', marginBottom: 6 }}>
                     <span>{line.sku ? `${line.sku} · ` : ''}{line.name}</span>
-                    <span>{line.unit || '—'}</span>
+                    <span>{line.unit || '-'}</span>
                     <span style={{ textAlign: 'right' }}>{line.quantity.toLocaleString('vi-VN')}</span>
                     <span style={{ textAlign: 'right' }}>{remaining.toLocaleString('vi-VN')}</span>
                     <Input type="number" min={0} max={remaining} step="0.001" disabled={remaining <= 0} value={returnQty[index] ?? ''} onChange={(event) => setReturnQty({ ...returnQty, [index]: event.target.value })} />
-                    <span style={{ textAlign: 'right', color: quantity > remaining ? '#DC2626' : '#0F172A' }}>{quantity > 0 ? formatMoney(returnLineAmount(line, quantity)) : '—'}</span>
+                    <span style={{ textAlign: 'right', color: quantity > remaining ? '#DC2626' : '#0F172A' }}>{quantity > 0 ? formatMoney(returnLineAmount(line, quantity)) : '-'}</span>
                   </div>
                 );
               })}

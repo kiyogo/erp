@@ -90,7 +90,7 @@ export const DocumentLinesModal: React.FC<{ document: FinanceDocument | null; on
               <td style={{ padding: 6 }}>{line.unit}</td>
               <td style={{ padding: 6, textAlign: 'right' }}>{line.quantity.toLocaleString('vi-VN')}</td>
               <td style={{ padding: 6, textAlign: 'right' }}>{money(line.unitPrice)}</td>
-              <td style={{ padding: 6, textAlign: 'right' }}>{line.discount ? money(line.discount) : '—'}</td>
+              <td style={{ padding: 6, textAlign: 'right' }}>{line.discount ? money(line.discount) : '-'}</td>
               <td style={{ padding: 6, textAlign: 'right' }}>{money(line.amount)}</td>
             </tr>
           ))}
