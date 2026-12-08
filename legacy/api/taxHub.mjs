@@ -3156,11 +3156,18 @@ export async function handleTaxHubRequest({
     const providerAccountsList = Array.isArray(providers?.data)
       ? providers.data
       : (Array.isArray(providers?.data?.items) ? providers.data.items : (Array.isArray(providers?.items) ? providers.items : []));
+    const activeProviders = providerAccountsList.filter((item) => item?.id && item?.active !== false);
+    let updatedConfig = sanitizeSePayConfig(cfg);
+    if (!cfg.einvoiceProviderAccountId && activeProviders.length === 1) {
+      const saved = await saveSePayConfig({ einvoiceEnabled: true, einvoiceProviderAccountId: activeProviders[0].id });
+      updatedConfig = sanitizeSePayConfig(saved);
+    }
     sendJson(response, 200, {
       ok: true,
       environment: cfg.einvoiceEnvironment,
       baseUrl: client.baseUrl,
       providerAccounts: providerAccountsList,
+      config: updatedConfig,
       usage: usage?.data || null,
     });
     return true;
@@ -3948,7 +3955,22 @@ export async function handleTaxHubRequest({
     if (action === 'issue') {
       const buyer = safeJsonParse(row.buyer_json, {});
       const items = safeJsonParse(row.items_json, []);
-      const providerAccountId = body.providerAccountId || row.provider_account_id || cfg.einvoiceProviderAccountId;
+      let providerAccountId = body.providerAccountId || row.provider_account_id || cfg.einvoiceProviderAccountId;
+      if (!providerAccountId && cfg.einvoiceClientId && cfg.einvoiceClientSecret) {
+        try {
+          const providersRes = await client.listProviderAccounts();
+          const accounts = Array.isArray(providersRes?.data)
+            ? providersRes.data
+            : (Array.isArray(providersRes?.data?.items) ? providersRes.data.items : (Array.isArray(providersRes?.items) ? providersRes.items : []));
+          const activeAccounts = accounts.filter((item) => item?.id && item?.active !== false);
+          if (activeAccounts.length === 1) {
+            providerAccountId = String(activeAccounts[0].id).trim();
+            await saveSePayConfig({ einvoiceEnabled: true, einvoiceProviderAccountId: providerAccountId });
+          }
+        } catch {
+          // Fall through to 422 prompt if SePay account discovery fails
+        }
+      }
       if (!providerAccountId) {
         sendJson(response, 422, { message: 'Chưa chọn tài khoản nhà cung cấp HĐĐT trong cấu hình SePay.' });
         return true;
