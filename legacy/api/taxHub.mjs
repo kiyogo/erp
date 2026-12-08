@@ -137,8 +137,11 @@ export async function runCqtAutoSyncCycle({ limit = 25 } = {}) {
   try {
     const cfg = await getSePayConfigInternal();
     if (!cfg.einvoiceClientId || !cfg.einvoiceClientSecret) return { skipped: true, reason: 'unconfigured' };
+    const envFilter = cfg.einvoiceEnvironment === 'production'
+      ? " AND (environment = 'production' OR pdf_url LIKE '%sepay-einvoice.com%' OR xml_url LIKE '%portal.matbao.in%')"
+      : '';
     const rows = await db.prepare(
-      "SELECT * FROM tax_hub_einvoices WHERE (status IN ('queued', 'processing') OR (status = 'issued' AND (cqt_code IS NULL OR cqt_code = ''))) ORDER BY updated_at DESC LIMIT ?"
+      `SELECT * FROM tax_hub_einvoices WHERE (status IN ('queued', 'processing') OR (status = 'issued' AND (cqt_code IS NULL OR cqt_code = '')))${envFilter} ORDER BY updated_at DESC LIMIT ?`
     ).all(Math.min(100, Math.max(1, Number(limit || 25))));
     if (!rows.length) return { total: 0, updated: 0, confirmedCqt: 0 };
     const client = createSePayEInvoiceClient({
@@ -4831,6 +4834,10 @@ export async function handleTaxHubRequest({
     if (row.status !== 'issued') {
       return { ok: false, error: `Hóa đơn ${row.reference_code} đang ở trạng thái ${row.status}, chỉ thay thế được hóa đơn đã phát hành.` };
     }
+    const realRowEnv = inferRealEInvoiceEnvironment(row.environment, '', row.pdf_url, row.xml_url);
+    if (cfg?.einvoiceEnvironment === 'production' && realRowEnv !== 'production' && !row.cqt_code) {
+      return { ok: false, skipped: true, error: `Hóa đơn ${row.reference_code} (${row.invoice_series}) thuộc môi trường thử nghiệm Sandbox cũ, bỏ qua trên Production.` };
+    }
     const existingChild = await db.prepare("SELECT id, reference_code FROM tax_hub_einvoices WHERE parent_einvoice_id = ? AND adjustment_type = 'replace' LIMIT 1").get(row.id);
     if (existingChild) {
       return { ok: false, error: `Hóa đơn ${row.reference_code} đã có hóa đơn thay thế (${existingChild.reference_code}), không tạo trùng.` };
@@ -4983,6 +4990,9 @@ export async function handleTaxHubRequest({
       if (res.ok) {
         replacedCount += 1;
         results.push({ id: row.id, referenceCode: row.reference_code, replacementReferenceCode: res.replacementInvoice?.referenceCode, ok: true });
+      } else if (res.skipped) {
+        skippedCount += 1;
+        results.push({ id: row.id, referenceCode: row.reference_code, ok: false, status: 'skipped', message: res.error });
       } else {
         failedCount += 1;
         results.push({ id: row.id, referenceCode: row.reference_code, ok: false, message: res.error });
@@ -5012,6 +5022,9 @@ export async function handleTaxHubRequest({
     } else {
       const where = ["(status IN ('queued', 'processing') OR (status = 'issued' AND (cqt_code IS NULL OR cqt_code = '')))"];
       const params = [];
+      if (cfg.einvoiceEnvironment === 'production') {
+        where.push("(environment = 'production' OR pdf_url LIKE '%sepay-einvoice.com%' OR xml_url LIKE '%portal.matbao.in%')");
+      }
       if (appCode && appCode !== 'all') { where.push('LOWER(app_code) = LOWER(?)'); params.push(appCode); }
       rows = await db.prepare(`SELECT * FROM tax_hub_einvoices WHERE ${where.join(' AND ')} ORDER BY updated_at DESC LIMIT ?`).all(...params, limit);
     }

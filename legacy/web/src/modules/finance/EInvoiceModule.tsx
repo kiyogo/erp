@@ -1306,7 +1306,7 @@ export const EInvoiceModule: React.FC = () => {
               .filter((r) => keySet.has(r.rowKey) && r.source === 'synced' && r.synced && ['queued', 'processing', 'issued'].includes(r.synced.status))
               .map((r) => r.synced!.id);
             const selectedReplaceableIds = unifiedRows
-              .filter((r) => keySet.has(r.rowKey) && r.source === 'synced' && r.synced && r.synced.status === 'issued')
+              .filter((r) => keySet.has(r.rowKey) && r.source === 'synced' && r.synced && r.synced.status === 'issued' && Boolean(r.synced.cqtCode))
               .map((r) => r.synced!.id);
             return (
             <>
