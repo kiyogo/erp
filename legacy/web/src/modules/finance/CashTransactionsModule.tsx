@@ -676,7 +676,7 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
           }}
         >
           {record.type === 'Thu' ? '+' : '-'}
-          {val.toLocaleString('vi-VN')} ₫
+          {Number(val || 0).toLocaleString('vi-VN')} ₫
         </span>
       ),
     },

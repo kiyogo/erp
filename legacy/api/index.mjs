@@ -1551,7 +1551,7 @@ function publicCashTransaction(row) {
     type: row.transaction_type,
     source: row.source,
     category: row.category,
-    amount: row.amount,
+    amount: Number(row.amount) || 0,
     date: row.transaction_date,
     voucherDate: row.voucher_date || row.transaction_date,
     currency: row.currency || 'VND',
@@ -13748,14 +13748,18 @@ async function handleRequest(request, response) {
         .all(...params, limit, (page - 1) * limit);
       const aggregateWhere = source ? 'WHERE source = ?' : '';
       const summary = await db.prepare(`SELECT
-        COALESCE(SUM(CASE WHEN transaction_type = 'Thu' AND status = 'Đã hoàn thành' THEN amount ELSE 0 END), 0) AS totalIncome,
-        COALESCE(SUM(CASE WHEN transaction_type = 'Chi' AND status = 'Đã hoàn thành' THEN amount ELSE 0 END), 0) AS totalExpense,
-        COALESCE(SUM(CASE WHEN status = 'Chờ duyệt' THEN 1 ELSE 0 END), 0) AS pendingCount
+        COALESCE(SUM(CASE WHEN transaction_type = 'Thu' AND status = 'Đã hoàn thành' THEN amount ELSE 0 END), 0) AS total_income,
+        COALESCE(SUM(CASE WHEN transaction_type = 'Chi' AND status = 'Đã hoàn thành' THEN amount ELSE 0 END), 0) AS total_expense,
+        COALESCE(SUM(CASE WHEN status = 'Chờ duyệt' THEN 1 ELSE 0 END), 0) AS pending_count
         FROM finance_cash_transactions ${aggregateWhere}`).get(...(source ? [source] : []));
       sendJson(response, 200, {
         data: rows.map(publicCashTransaction),
         pagination: { page, limit, total, totalPages: Math.ceil(total / limit) },
-        summary: { totalIncome: Number(summary.totalIncome) || 0, totalExpense: Number(summary.totalExpense) || 0, pendingCount: Number(summary.pendingCount) || 0 },
+        summary: {
+          totalIncome: Number(summary?.total_income ?? summary?.totalIncome) || 0,
+          totalExpense: Number(summary?.total_expense ?? summary?.totalExpense) || 0,
+          pendingCount: Number(summary?.pending_count ?? summary?.pendingCount) || 0,
+        },
       });
       return;
     }
