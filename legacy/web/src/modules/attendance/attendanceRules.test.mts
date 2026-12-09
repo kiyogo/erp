@@ -37,14 +37,14 @@ test('timesheet calendar and employee cells never invent attendance or credit OT
   assert.throws(() => monthDayCount('2026-13'));
   const employee = { key: 'employee-a', code: 'NV01' };
   const date = '2026-10-25';
-  assert.equal(attendanceDaySummary(employee, date, [], [], [], []).code, '—');
+  assert.equal(attendanceDaySummary(employee, date, [], [], [], []).code, '-');
   const other = [{ employeeId: 'employee-b', date, checkIn: '08:00', checkOut: '17:00' }];
   assert.equal(attendanceDaySummary(employee, date, other, [], [], []).days, 0);
   const own = [{ employeeId: employee.key, date, checkIn: '08:00', checkOut: '17:00' }];
   const result = attendanceDaySummary(employee, date, own, [], [], [{ empCode: 'NV01', otDate: date, totalHours: 3, status: 'Đã duyệt OT' }]);
   assert.equal(result.days, 1);
   assert.equal(result.otHours, 3);
-  assert.equal(attendanceDaySummary(employee, date, [], [], [], [{ empCode: 'NV01', otDate: date, totalHours: 3, status: 'Chờ duyệt' }]).code, '—');
+  assert.equal(attendanceDaySummary(employee, date, [], [], [], [{ empCode: 'NV01', otDate: date, totalHours: 3, status: 'Chờ duyệt' }]).code, '-');
   assert.equal(attendanceDaySummary(employee, date, [], [{ employeeCode: 'NV01', timestamp: `${date}T08:00:00`, status: 'Dữ liệu hợp lệ' }], [], []).days, 0);
   assert.equal(attendanceDaySummary(employee, date, [], [8, 17].map((hour) => ({ employeeCode: 'NV01', timestamp: `${date}T${hour}:00:00`, status: 'Dữ liệu hợp lệ' })), [], []).days, 0);
 });

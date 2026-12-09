@@ -184,7 +184,7 @@ export function normalizePay2STransactions(payload) {
 
 export async function fetchSePayBankTransactions({
   apiToken,
-  baseUrl = 'https://my.sepay.vn/userapi',
+  baseUrl = 'https://userapi.sepay.vn/v2',
   bankAccountId = '',
   accountNumber = '',
   fromDate = '',
@@ -196,7 +196,7 @@ export async function fetchSePayBankTransactions({
 }) {
   const token = String(apiToken || '').trim();
   if (!token) throw new Error('Chưa cấu hình API Key SePay. Vui lòng vào Sửa tài khoản, chọn SePay và nhập API Key.');
-  const cleanBase = String(baseUrl || 'https://my.sepay.vn/userapi').replace(/\/+$/, '');
+  const cleanBase = String(baseUrl || 'https://userapi.sepay.vn/v2').replace(/\/+$/, '');
 
   const fetchUserApiV1 = async (v1Base) => {
     const params = new URLSearchParams();
