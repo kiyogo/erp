@@ -710,18 +710,33 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
     {
       title: 'Thao tác',
       key: 'actions',
-      width: 110,
-      render: (_: any, record: EnterpriseCashTransaction) => (
-        <Button
-          icon={<EyeOutlined />}
-          onClick={() => {
-            setSelectedTransaction(record);
-            setDrawerOpen(true);
-          }}
-        >
-          Phiếu
-        </Button>
-      ),
+      width: 190,
+      render: (_: any, record: EnterpriseCashTransaction) => {
+        const canEdit = record.status === 'Chờ duyệt'
+          && !record.code.startsWith('AUTO-')
+          && !record.code.startsWith('TRF-');
+        return (
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'nowrap' }}>
+            <Button
+              icon={<EyeOutlined />}
+              onClick={() => {
+                setSelectedTransaction(record);
+                setDrawerOpen(true);
+              }}
+            >
+              Phiếu
+            </Button>
+            <Button
+              icon={<EditOutlined />}
+              disabled={!canEdit}
+              title={canEdit ? 'Sửa phiếu thu chi' : 'Chỉ sửa được phiếu đang Chờ duyệt'}
+              onClick={() => openEditForm(record)}
+            >
+              Sửa
+            </Button>
+          </div>
+        );
+      },
     },
   ];
 
