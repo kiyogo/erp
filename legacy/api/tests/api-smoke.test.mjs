@@ -1214,7 +1214,7 @@ test('payment requests persist actual actors and enforce approval, rejection and
 test('cash vouchers link active accounts and CRM contacts, allow pending edits and preserve posted history', async () => {
   const incomeCategories = (await request('/finance/cash-categories?type=Thu')).data;
   assert.deepEqual(incomeCategories, [
-    '1. Thu tiền khách hàng (không theo hóa đơn)',
+    '1. Thu tiền khách hàng',
     '2. Thu hoàn ứng nhân viên',
     '3. Rút tiền gửi về nhập quỹ',
     '4. Thu hồi các khoản cho vay',

@@ -6525,7 +6525,7 @@ async function calculateSalePromotions(document, customer, actor, keys) {
 
 const CASH_TRANSACTION_CATEGORY_DEFAULTS = {
   Thu: [
-    '1. Thu tiền khách hàng (không theo hóa đơn)',
+    '1. Thu tiền khách hàng',
     '2. Thu hoàn ứng nhân viên',
     '3. Rút tiền gửi về nhập quỹ',
     '4. Thu hồi các khoản cho vay',
@@ -14109,7 +14109,7 @@ async function handleRequest(request, response) {
       await db.prepare("UPDATE finance_cash_transactions SET status = 'Đã hủy', updated_at = ? WHERE id = ? AND status <> 'Đã hủy'").run(timestamp, id);
       await recordAuditEvent(actor.id, 'cancel_cash_transaction', 'finance_cash_transactions', id, { code: current.code, amount: Number(current.amount) });
     } else {
-      if (current.status !== 'Chờ duyệt') throw new HttpError(409, 'Chỉ sửa được phiếu đang chờ duyệt. Phiếu đã hoàn thành cần hủy và lập phiếu thay thế để giữ nguyên dấu vết kế toán.');
+      if (current.status === 'Đã hủy') throw new HttpError(409, 'Phiếu đã hủy không thể chỉnh sửa.');
       if (current.code.startsWith('AUTO-')) throw new HttpError(409, 'Phiếu được sinh tự động từ chứng từ nguồn và không thể sửa riêng.');
       if (payload.status && payload.status !== current.status) throw new HttpError(409, 'Không thể đổi trạng thái phiếu khi sửa nội dung.');
       const linkedPayment = await db.prepare("SELECT id FROM collection_records WHERE scope = 'finance_payments' AND json_extract(payload_json, '$.financeTransactionId') = ?").get(id);
@@ -14129,7 +14129,7 @@ async function handleRequest(request, response) {
       const result = await db.prepare(`UPDATE finance_cash_transactions SET
         source = ?, category = ?, amount = ?, transaction_date = ?, counterparty = ?, account_name = ?, note = ?,
         department = ?, employee_code = ?, employee_id = ?, source_account_id = ?, counterparty_type = ?, counterparty_contact_id = ?, journal_lines_json = ?, attachments_json = ?, voucher_date = ?, currency = ?, reference = ?, staff_employee_code = ?, staff_employee_id = ?, payer_name = ?, counterparty_address = ?, attachment_count = ?, source_document = ?, updated_at = ?
-        WHERE id = ? AND status = 'Chờ duyệt'`)
+        WHERE id = ? AND status IN ('Chờ duyệt', 'Đã hoàn thành')`)
         .run(transaction.source, transaction.category, transaction.amount, transaction.date, transaction.recipientOrPayer,
           transaction.account, transaction.note, transaction.department || null, transaction.employeeCode || null, transaction.employeeId || null,
           transaction.sourceAccountId || null, transaction.counterpartyType, transaction.counterpartyContactId || null,

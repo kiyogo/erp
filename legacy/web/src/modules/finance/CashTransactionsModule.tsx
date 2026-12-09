@@ -712,7 +712,7 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
       key: 'actions',
       width: 190,
       render: (_: any, record: EnterpriseCashTransaction) => {
-        const canEdit = record.status === 'Chờ duyệt'
+        const canEdit = record.status !== 'Đã hủy'
           && !record.code.startsWith('AUTO-')
           && !record.code.startsWith('TRF-');
         return (
@@ -729,7 +729,7 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
             <Button
               icon={<EditOutlined />}
               disabled={!canEdit}
-              title={canEdit ? 'Sửa phiếu thu chi' : 'Chỉ sửa được phiếu đang Chờ duyệt'}
+              title={canEdit ? 'Sửa phiếu thu chi' : 'Không thể sửa phiếu đã hủy hoặc phiếu sinh tự động'}
               onClick={() => openEditForm(record)}
             >
               Sửa
@@ -1126,7 +1126,7 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
                   Ghi sổ
                 </Button>
               )}
-              {selectedTransaction.status === 'Chờ duyệt' && !selectedTransaction.code.startsWith('AUTO-') && !selectedTransaction.code.startsWith('TRF-') && (
+              {selectedTransaction.status !== 'Đã hủy' && !selectedTransaction.code.startsWith('AUTO-') && !selectedTransaction.code.startsWith('TRF-') && (
                 <Button icon={<EditOutlined />} onClick={() => openEditForm(selectedTransaction)}>
                   Sửa phiếu
                 </Button>
