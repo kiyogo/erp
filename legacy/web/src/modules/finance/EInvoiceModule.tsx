@@ -1972,7 +1972,6 @@ export const EInvoiceModule: React.FC = () => {
           : 'Hoàn tất xử lý';
         return (
           <div
-            className="ant-card"
             data-keep-table-selection="true"
             style={{
               position: 'fixed',
@@ -1983,14 +1982,13 @@ export const EInvoiceModule: React.FC = () => {
               margin: 0,
               zIndex: 1100,
               background: 'var(--color-white, #FFFFFF)',
-              border: '1px solid rgba(0, 0, 0, 0.22)',
-              borderRadius: 'var(--antd-radius-base, 6px)',
-              boxShadow: '0 10px 28px rgba(0, 0, 0, 0.16), 0 2px 8px rgba(0, 0, 0, 0.10)',
+              border: '1px solid rgba(0, 0, 0, 0.14)',
+              borderRadius: 10,
+              boxShadow: '0 12px 32px rgba(0, 0, 0, 0.22), 0 2px 10px rgba(0, 0, 0, 0.12)',
               overflow: 'hidden',
             }}
           >
             <div
-              className="ant-card-head"
               style={{
                 minHeight: 40,
                 padding: '0 12px',
