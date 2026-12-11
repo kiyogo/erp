@@ -358,7 +358,7 @@ export function createSePayEInvoiceClient({
   }
 
   async function request(method, pathname, body = null) {
-    const token = await getAccessToken(false);
+    const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
     const run = async (bearer) => {
       const res = await fetchImpl(`${resolvedBase}${pathname}`, {
         method,
@@ -376,10 +376,16 @@ export function createSePayEInvoiceClient({
       return { res, json, text };
     };
 
+    let token = await getAccessToken(false);
     let result = await run(token);
     if (result.res.status === 401) {
-      const fresh = await getAccessToken(true);
-      result = await run(fresh);
+      token = await getAccessToken(true);
+      result = await run(token);
+    }
+    for (let retry = 0; retry < 2 && result.res.status === 429; retry += 1) {
+      const retryAfterSec = Number(result.res.headers?.get?.('retry-after') || 0);
+      await sleep(retryAfterSec > 0 ? retryAfterSec * 1000 : (retry + 1) * 1500);
+      result = await run(token);
     }
     if (!result.res.ok || result.json?.success === false) {
       const errObj = result.json?.error;
@@ -400,6 +406,15 @@ export function createSePayEInvoiceClient({
     listProviderAccounts: () => request('GET', '/v1/provider-accounts'),
     getProviderAccountDetail: (accountId) => request('GET', `/v1/provider-accounts/${encodeURIComponent(accountId)}`),
     getUsage: () => request('GET', '/v1/usage'),
+    listInvoices: ({ page = 1, perPage = 50, source = '', documentType = '', sellerStoreXid = '' } = {}) => {
+      const params = new URLSearchParams();
+      params.set('page', String(Math.max(1, Number(page) || 1)));
+      params.set('per_page', String(Math.min(100, Math.max(1, Number(perPage) || 50))));
+      if (source) params.set('source', String(source));
+      if (documentType) params.set('document_type', String(documentType));
+      if (sellerStoreXid) params.set('seller_store_xid', String(sellerStoreXid));
+      return request('GET', `/v1/invoices?${params.toString()}`);
+    },
     createInvoice: (payload) => request('POST', '/v1/invoices/create', payload),
     checkCreateStatus: (trackingCode) => request('GET', `/v1/invoices/create/check/${encodeURIComponent(trackingCode)}`),
     issueInvoice: (payload) => request('POST', '/v1/invoices/issue', payload),

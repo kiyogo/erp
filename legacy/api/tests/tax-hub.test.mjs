@@ -965,3 +965,208 @@ test('Decree 254/2026/ND-CP buyer compliance never uses username as buyer name a
   assert.equal(afterNorm.data[0].vatAmount, 10000);
   assert.equal(afterNorm.data[0].totalAmount, 110000);
 });
+
+test('SePay eInvoice pull sync, issued-without-cash warning, bank-cash decryption, and bank->cash->invoice gate', async () => {
+  const http = await import('node:http');
+  const mockInvoices = [
+    {
+      reference_code: 'KIYO-KIYOMC-KMCNAPFFQMOH',
+      invoice_number: '789',
+      invoice_series: 'C26TKN',
+      template_code: '1',
+      issued_date: '2026-12-09 10:00:00',
+      status: 'issued',
+      document_type: 2,
+      tax_authority_code: 'M1-26-C26TKN-000789',
+      pdf_url: 'https://sepay-einvoice.com/demo/789.pdf',
+      xml_url: '',
+      total_before_tax: 9091,
+      tax_amount: 909,
+      total_amount: 10000,
+      buyer: { type: 'personal', name: 'Bán cho người tiêu dùng', buyer_code: 'player_ffq' },
+      items: [{ line_number: 1, line_type: 1, item_code: 'DV1', item_name: 'Cloud Server KiyoMC', unit: 'Gói', quantity: 1, unit_price: 9091, tax_rate: 10, tax_amount: 909, total_amount: 9091 }],
+      source: 'api',
+    },
+  ];
+  const createdPayloads = [];
+  const mockServer = http.createServer((reqNode, resNode) => {
+    const reqUrl = new URL(reqNode.url, 'http://127.0.0.1');
+    const chunks = [];
+    reqNode.on('data', (c) => chunks.push(c));
+    reqNode.on('end', () => {
+      const bodyStr = Buffer.concat(chunks).toString('utf8');
+      resNode.setHeader('Content-Type', 'application/json');
+      if (reqNode.method === 'POST' && reqUrl.pathname === '/v1/token') {
+        resNode.end(JSON.stringify({ success: true, data: { access_token: 'mock-einv-token', expires_in: 3600 } }));
+        return;
+      }
+      if (reqNode.method === 'GET' && reqUrl.pathname === '/v1/provider-accounts') {
+        resNode.end(JSON.stringify({ success: true, data: [{ id: 'prov-matbao-1', provider: 'matbao', active: true }] }));
+        return;
+      }
+      if (reqNode.method === 'GET' && reqUrl.pathname === '/v1/provider-accounts/prov-matbao-1') {
+        resNode.end(JSON.stringify({
+          success: true,
+          data: { id: 'prov-matbao-1', provider: 'matbao', templates: [{ template_code: '1', invoice_series: 'C26TKN', active: true }] },
+        }));
+        return;
+      }
+      if (reqNode.method === 'GET' && reqUrl.pathname === '/v1/invoices') {
+        resNode.end(JSON.stringify({
+          success: true,
+          data: {
+            paging: { per_page: 100, total: mockInvoices.length, has_more: false, current_page: 1, page_count: 1 },
+            items: mockInvoices,
+          },
+        }));
+        return;
+      }
+      if (reqNode.method === 'GET' && reqUrl.pathname.startsWith('/v1/invoices/')) {
+        const ref = decodeURIComponent(reqUrl.pathname.slice('/v1/invoices/'.length));
+        const found = mockInvoices.find((i) => i.reference_code === ref);
+        if (!found) {
+          resNode.statusCode = 404;
+          resNode.end(JSON.stringify({ success: false, message: 'Not found' }));
+          return;
+        }
+        resNode.end(JSON.stringify({ success: true, data: found }));
+        return;
+      }
+      if (reqNode.method === 'POST' && reqUrl.pathname === '/v1/invoices/create') {
+        const parsed = bodyStr ? JSON.parse(bodyStr) : {};
+        createdPayloads.push(parsed);
+        resNode.end(JSON.stringify({ success: true, data: { tracking_code: `TRK-${parsed.reference_code}` } }));
+        return;
+      }
+      resNode.statusCode = 404;
+      resNode.end(JSON.stringify({ success: false, message: 'Unhandled mock route' }));
+    });
+  });
+  await new Promise((resolve) => mockServer.listen(0, '127.0.0.1', resolve));
+  const mockPort = mockServer.address().port;
+
+  try {
+    await req('/integrations/sepay/config', 'PUT', {
+      enabled: true,
+      webhookSecret: 'sp_wh_secret_2026',
+      webhookAuthMode: 'hmac',
+      einvoiceEnabled: true,
+      einvoiceBaseUrl: `http://127.0.0.1:${mockPort}`,
+      einvoiceClientId: 'EINV-MOCK-ID',
+      einvoiceClientSecret: 'EINV-MOCK-SECRET',
+      einvoiceProviderAccountId: 'prov-matbao-1',
+      einvoiceTemplateCode: '1',
+      einvoiceSeries: 'C26TKN',
+    });
+
+    // 1. Pull remote invoices from SePay eInvoice API
+    const pullRes = await req('/tax-hub/einvoices/sync-from-sepay', 'POST', {});
+    assert.equal(pullRes.fetched, 1);
+    assert.equal(pullRes.created, 1);
+
+    // 2. Issued invoice from SePay is accepted, AND flagged as issuedWithoutCash
+    const listBeforeCash = await req('/tax-hub/einvoices/unified?search=KMCNAPFFQMOH&page=1&pageSize=10');
+    assert.equal(listBeforeCash.data.length, 1);
+    assert.equal(listBeforeCash.data[0].invoiceNumber, '789');
+    assert.equal(listBeforeCash.data[0].cqtCode, 'M1-26-C26TKN-000789');
+    assert.equal(listBeforeCash.data[0].issuedWithoutCash, true);
+    assert.ok(listBeforeCash.totals.issuedWithoutCashCount >= 1);
+
+    // 3. Create encrypted bank account MBBank 6666662018 & ingest 2 incoming bank transactions
+    const bankAccRes = await req('/finance/bank-accounts', 'POST', {
+      bankName: 'MBBank',
+      accountNumber: '6666662018',
+      accountHolder: 'KIYO GROUP',
+      legalEntity: 'CONG TY KIYO',
+      currency: 'VND',
+      balance: 0,
+      ledgerAccountCode: '1121',
+      status: 'Đang hoạt động',
+      notes: '<!--KIYO_BANK_META:{"provider":"sepay"}-->',
+    }, 201);
+    const bankAccountId = bankAccRes.account.key;
+
+    const sendBankWh = async (tx) => {
+      const payload = JSON.stringify(tx);
+      const ts = String(Math.floor(Date.now() / 1000));
+      const sig = `sha256=${createHmac('sha256', 'sp_wh_secret_2026').update(`${ts}.${payload}`).digest('hex')}`;
+      const r = await fetch(`${base}/integrations/sepay/webhook`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-SePay-Signature': sig, 'X-SePay-Timestamp': ts },
+        body: payload,
+      });
+      assert.equal(r.status, 200);
+    };
+    await sendBankWh({
+      id: 991001,
+      gateway: 'MBBank',
+      transactionDate: '2026-12-09 10:00:00',
+      accountNumber: '6666662018',
+      code: 'KMCNAPFFQMOH',
+      content: 'KMCNAPFFQMOH',
+      transferType: 'in',
+      transferAmount: 10000,
+      referenceCode: 'FT261209991001',
+    });
+    await sendBankWh({
+      id: 991002,
+      gateway: 'MBBank',
+      transactionDate: '2026-12-11 23:51:00',
+      accountNumber: '6666662018',
+      code: 'KMCNAPDE7MBR',
+      content: 'KMCNAPDE7MBR',
+      transferType: 'in',
+      transferAmount: 25000,
+      referenceCode: 'FT261211991002',
+    });
+
+    // 4. Bank candidate gate: cannot create-from-bank or issue before Thu/Chi sync
+    const candsBefore = await req(`/tax-hub/einvoices/bank-candidates?bankAccountId=${encodeURIComponent(bankAccountId)}&onlyUninvoiced=1`);
+    const newTxCand = candsBefore.data.find((c) => c.paymentCode === 'KMCNAPDE7MBR');
+    assert.ok(newTxCand);
+    assert.equal(newTxCand.cashSynced, false);
+
+    await req('/tax-hub/einvoices/create-from-bank', 'POST', {
+      bankTxId: newTxCand.bankTxId,
+      issueNow: true,
+    }, 422);
+
+    const nd254Lookup = await req('/tax-hub/einvoices/unified?search=KMCNAP-ND254-01&page=1&pageSize=5');
+    await req(`/tax-hub/einvoices/${encodeURIComponent(nd254Lookup.data[0].id)}/issue`, 'POST', {}, 422);
+
+    // 5. Check cash-sync-summary sees encrypted MBBank account & unpostedCount >= 2, then post-to-cash
+    const summaryBefore = await req(`/tax-hub/bank-transactions/cash-sync-summary?accountId=${encodeURIComponent(bankAccountId)}`);
+    assert.equal(summaryBefore.selectedAccount.id, bankAccountId);
+    assert.ok(summaryBefore.selectedAccount.unpostedCount >= 2);
+
+    const postRes = await req('/tax-hub/bank-transactions/post-to-cash', 'POST', {
+      bankAccountId,
+      autoPostCashTransactions: true,
+    });
+    assert.ok(postRes.postedCount >= 2);
+    const postedSample = postRes.results.find((r) => !r.skipped);
+    assert.equal(postedSample.sourceAccountId, bankAccountId);
+    assert.equal(postedSample.accountName, 'MBBank (6666662018)');
+
+    // 6. Now issued invoice C26TKN789 is linked to cash voucher -> issuedWithoutCash becomes false!
+    const listAfterCash = await req('/tax-hub/einvoices/unified?search=KMCNAPFFQMOH&page=1&pageSize=10');
+    assert.equal(listAfterCash.data[0].cashSyncStatus, 'synced');
+    assert.equal(listAfterCash.data[0].issuedWithoutCash, false);
+    assert.ok(listAfterCash.data[0].links.cashTransactionCode.startsWith('PTNH-'));
+
+    // 7. Now create-from-bank & issueNow succeeds for KMCNAPDE7MBR!
+    const issueFromBank = await req('/tax-hub/einvoices/create-from-bank', 'POST', {
+      bankTxId: newTxCand.bankTxId,
+      vatRate: 10,
+      itemName: 'Dich vu may chu Cloud Server',
+      issueNow: true,
+    }, 201);
+    assert.equal(issueFromBank.invoice.status, 'processing');
+    assert.equal(issueFromBank.invoice.bankTxId, newTxCand.bankTxId);
+    assert.ok(issueFromBank.invoice.cashTransactionId);
+    assert.equal(createdPayloads.length, 1);
+    assert.equal(createdPayloads[0].reference_code, 'KIYO-ERP-KMCNAPDE7MBR');
+  } finally {
+    await new Promise((resolve) => mockServer.close(resolve));
+  }
+});

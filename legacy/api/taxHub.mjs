@@ -311,15 +311,491 @@ function getEInvoiceJobSnapshot(pendingCqtCount = 0) {
   };
 }
 
+function mapRemoteSePayInvoiceStatus(item) {
+  const docType = Number(item?.document_type || 0);
+  const rawStatus = String(item?.status || '').trim().toLowerCase();
+  if (docType === 3 || rawStatus === 'cancelled' || rawStatus === 'voided') return 'cancelled';
+  if (docType === 5) return 'replaced';
+  if (docType === 10) return 'adjusted';
+  if (rawStatus === 'issued' || rawStatus === 'completed') return 'issued';
+  if (rawStatus === 'draft') return 'draft';
+  if (rawStatus === 'pending' || rawStatus === 'processing') return 'processing';
+  if (rawStatus === 'failed') return 'failed';
+  const invNum = String(item?.invoice_number || '').trim();
+  return invNum && invNum !== '0' ? 'issued' : 'draft';
+}
+
+function parseAppAndExternalFromRef(refCode, remoteSource = '') {
+  const cleanRef = String(refCode || '').trim();
+  const kiyoMatch = /^KIYO-([A-Z0-9_]+)-([A-Z0-9_-]+)$/i.exec(cleanRef);
+  if (kiyoMatch) {
+    return { appCode: kiyoMatch[1].toLowerCase(), externalId: kiyoMatch[2] };
+  }
+  return {
+    appCode: String(remoteSource || '').toLowerCase() === 'manual' ? 'sepay-manual' : 'sepay',
+    externalId: cleanRef,
+  };
+}
+
+function extractInvoiceLookupTokens({ referenceCode = '', externalId = '', invoiceNumber = '', buyer = null } = {}) {
+  const tokens = new Set();
+  const push = (val) => {
+    const s = String(val || '').trim();
+    if (s && s !== '0') tokens.add(s.toUpperCase());
+  };
+  push(referenceCode);
+  push(externalId);
+  push(invoiceNumber);
+  if (buyer && typeof buyer === 'object') {
+    push(buyer.internalTransactionCode);
+    push(buyer.buyer_code);
+  }
+  const refStr = String(referenceCode || '').trim();
+  const kiyoMatch = /^KIYO-[A-Z0-9_]+-([A-Z0-9_-]+)$/i.exec(refStr);
+  if (kiyoMatch) push(kiyoMatch[1]);
+  for (const part of refStr.split(/[-_\s/]+/)) {
+    if (/^(?=.*[A-Z])(?=.*\d)[A-Z0-9]{6,24}$/i.test(part)) {
+      push(part);
+    }
+  }
+  return Array.from(tokens);
+}
+
+async function buildInvoiceBankCashContext() {
+  const [bankAccounts, bankRows, cashRows] = await Promise.all([
+    getDecryptedBankAccounts(),
+    db.prepare('SELECT id, provider, provider_tx_id, bank_brand, account_number, transaction_date, transfer_type, amount, reference_code, payment_code, content, matched_event_id, reconcile_status FROM tax_hub_bank_transactions').all(),
+    db.prepare("SELECT id, code, status, transaction_type, amount, transaction_date, source_account_id, account_name, reference, source_document FROM finance_cash_transactions WHERE status <> 'Đã hủy'").all(),
+  ]);
+
+  const bankAccountById = new Map(bankAccounts.map((b) => [b.id, b]));
+  const bankTxById = new Map();
+  const bankTxByPaymentCode = new Map();
+  const bankTxByRef = new Map();
+  for (const b of bankRows) {
+    bankTxById.set(b.id, b);
+    if (b.transfer_type === 'in') {
+      const pc = String(b.payment_code || '').trim().toUpperCase();
+      if (pc && !bankTxByPaymentCode.has(pc)) bankTxByPaymentCode.set(pc, b);
+      const rc = String(b.reference_code || '').trim().toUpperCase();
+      if (rc && !bankTxByRef.has(rc)) bankTxByRef.set(rc, b);
+      const ptx = String(b.provider_tx_id || '').trim().toUpperCase();
+      if (ptx && !bankTxByRef.has(ptx)) bankTxByRef.set(ptx, b);
+    }
+  }
+
+  const cashById = new Map();
+  const cashByBankTxId = new Map();
+  const cashByRef = new Map();
+  const preferCash = (prev, next) => {
+    if (!prev) return next;
+    if (prev.status !== 'Đã hoàn thành' && next.status === 'Đã hoàn thành') return next;
+    return prev;
+  };
+  for (const c of cashRows) {
+    cashById.set(c.id, c);
+    const srcDoc = String(c.source_document || '').trim();
+    if (srcDoc.startsWith('bank-tx:')) {
+      const bId = srcDoc.slice('bank-tx:'.length);
+      cashByBankTxId.set(bId, preferCash(cashByBankTxId.get(bId), c));
+    }
+    const refLower = String(c.reference || '').trim().toLowerCase();
+    if (refLower) cashByRef.set(refLower, preferCash(cashByRef.get(refLower), c));
+    if (srcDoc && !srcDoc.startsWith('bank-tx:')) {
+      cashByRef.set(srcDoc.toLowerCase(), preferCash(cashByRef.get(srcDoc.toLowerCase()), c));
+    }
+  }
+
+  return {
+    bankAccounts,
+    bankAccountById,
+    bankTxById,
+    bankTxByPaymentCode,
+    bankTxByRef,
+    cashById,
+    cashByBankTxId,
+    cashByRef,
+  };
+}
+
+function resolveInvoiceBankAndCashLink(invRow, evRow, ctx) {
+  const invBankTxId = String(invRow.bank_tx_id || invRow.bankTxId || '').trim();
+  const evBankTxId = String(evRow?.bank_tx_id || '').trim();
+  let bankTx = (invBankTxId && ctx.bankTxById.get(invBankTxId))
+    || (evBankTxId && ctx.bankTxById.get(evBankTxId))
+    || null;
+
+  const buyerObj = typeof invRow.buyer === 'object' && invRow.buyer
+    ? invRow.buyer
+    : safeJsonParse(invRow.buyer_json, {});
+  const tokens = extractInvoiceLookupTokens({
+    referenceCode: invRow.reference_code ?? invRow.referenceCode,
+    externalId: invRow.external_id ?? invRow.externalId,
+    invoiceNumber: invRow.invoice_number ?? invRow.invoiceNumber,
+    buyer: buyerObj,
+  });
+
+  if (!bankTx) {
+    for (const token of tokens) {
+      bankTx = ctx.bankTxByPaymentCode.get(token) || ctx.bankTxByRef.get(token) || null;
+      if (bankTx) break;
+    }
+  }
+
+  const invCashId = String(invRow.cash_transaction_id || invRow.cashTransactionId || '').trim();
+  let cashTx = (invCashId && ctx.cashById.get(invCashId))
+    || (bankTx && ctx.cashByBankTxId.get(bankTx.id))
+    || null;
+
+  if (!cashTx) {
+    for (const token of tokens) {
+      cashTx = ctx.cashByRef.get(token.toLowerCase()) || null;
+      if (cashTx) break;
+    }
+  }
+  if (!cashTx && bankTx) {
+    const bRef = String(bankTx.reference_code || '').trim().toLowerCase();
+    const bCode = String(bankTx.payment_code || '').trim().toLowerCase();
+    cashTx = (bRef && ctx.cashByRef.get(bRef)) || (bCode && ctx.cashByRef.get(bCode)) || null;
+  }
+
+  const matchedAccount = bankTx
+    ? matchDecryptedBankAccount(ctx.bankAccounts, bankTx.account_number, cashTx?.source_account_id || '')
+    : (cashTx?.source_account_id ? ctx.bankAccountById.get(cashTx.source_account_id) || null : null);
+
+  let cashSyncStatus = 'missing_cash';
+  if (cashTx && cashTx.status === 'Đã hoàn thành') {
+    cashSyncStatus = 'synced';
+  } else if (cashTx && cashTx.status === 'Chờ duyệt') {
+    cashSyncStatus = 'pending_cash_approval';
+  } else if (bankTx) {
+    cashSyncStatus = 'bank_only_no_cash';
+  }
+
+  const statusVal = String(invRow.status || '').toLowerCase();
+  const isIssuedLegal = ['issued', 'processing', 'adjusted', 'replaced'].includes(statusVal);
+  const issuedWithoutCash = isIssuedLegal && cashSyncStatus !== 'synced';
+  const readyToIssue = Boolean(bankTx && cashTx && cashTx.status === 'Đã hoàn thành');
+
+  return {
+    bankTx,
+    cashTx,
+    matchedAccount,
+    bankTxId: bankTx?.id || invBankTxId || evBankTxId || '',
+    cashTransactionId: cashTx?.id || '',
+    cashTransactionCode: cashTx?.code || '',
+    cashTransactionStatus: cashTx?.status || '',
+    bankAccountId: matchedAccount?.id || '',
+    bankAccountName: matchedAccount?.displayName || cashTx?.account_name || (bankTx ? `${bankTx.bank_brand || 'Ngân hàng'} (${bankTx.account_number || ''})` : ''),
+    bankTransactionDate: bankTx?.transaction_date || '',
+    bankAmount: bankTx ? Number(bankTx.amount || 0) : 0,
+    paymentCode: bankTx?.payment_code || '',
+    cashSyncStatus,
+    issuedWithoutCash,
+    readyToIssue,
+  };
+}
+
+async function pullAndUpsertSePayEInvoices({
+  cfg,
+  client,
+  maxPages = 50,
+  perPage = 100,
+  fetchDetails = true,
+  trackJob = false,
+} = {}) {
+  const remoteItems = [];
+  let pagesFetched = 0;
+  for (let page = 1; page <= maxPages; page += 1) {
+    if (page > 1) await new Promise((resolve) => setTimeout(resolve, 250));
+    const listRes = await client.listInvoices({ page, perPage });
+    pagesFetched += 1;
+    const dataBlock = listRes?.data || listRes || {};
+    const items = Array.isArray(dataBlock.items)
+      ? dataBlock.items
+      : (Array.isArray(listRes?.data) ? listRes.data : []);
+    if (!items.length) break;
+    remoteItems.push(...items);
+    const hasMore = Boolean(dataBlock?.paging?.has_more);
+    if (!hasMore && items.length < perPage) break;
+    if (dataBlock?.paging && hasMore === false) break;
+  }
+
+  const [existingRows, eventRows, linkCtx] = await Promise.all([
+    db.prepare('SELECT * FROM tax_hub_einvoices').all(),
+    db.prepare('SELECT id, external_id, payment_code, bank_tx_id FROM tax_hub_events').all(),
+    buildInvoiceBankCashContext(),
+  ]);
+  const existingByRef = new Map(existingRows.map((r) => [String(r.reference_code || '').trim(), r]));
+  const eventByPaymentCode = new Map();
+  const eventByExternalId = new Map();
+  for (const ev of eventRows) {
+    if (ev.payment_code) eventByPaymentCode.set(String(ev.payment_code).trim().toUpperCase(), ev);
+    if (ev.external_id) eventByExternalId.set(String(ev.external_id).trim().toUpperCase(), ev);
+  }
+
+  let created = 0;
+  let updated = 0;
+  let confirmedCqt = 0;
+  let linkedCash = 0;
+  let failed = 0;
+
+  if (trackJob) {
+    beginEInvoiceJob('sync_from_sepay', 'Đang đồng bộ hóa đơn từ SePay', remoteItems.length);
+  }
+
+  try {
+    const ts = nowIso();
+    const concurrency = 4;
+    for (let i = 0; i < remoteItems.length; i += concurrency) {
+      const chunk = remoteItems.slice(i, i + concurrency);
+      await Promise.all(chunk.map(async (item) => {
+        const rawRef = String(item?.reference_code || '').trim();
+        const fallbackRef = `SEPAY-${String(item?.invoice_series || cfg.einvoiceSeries || 'HD').trim()}-${String(item?.invoice_number || randomUUID().slice(0, 8)).trim()}`;
+        const referenceCode = rawRef || fallbackRef;
+        const existing = existingByRef.get(referenceCode) || null;
+        try {
+          let detail = null;
+          const needsDetail = fetchDetails && (
+            !existing
+            || !existing.cqt_code
+            || !existing.invoice_series
+            || !existing.items_json
+            || existing.items_json === '[]'
+            || existing.status !== 'issued'
+          );
+          if (needsDetail && rawRef) {
+            try {
+              const detailRes = await client.getInvoiceDetail(rawRef);
+              detail = detailRes?.data || null;
+            } catch {
+              detail = null;
+            }
+          }
+
+          const merged = { ...item, ...(detail || {}) };
+          const status = mapRemoteSePayInvoiceStatus(merged);
+          const invNumberRaw = String(merged.invoice_number ?? existing?.invoice_number ?? '').trim();
+          const invNumber = invNumberRaw === '0' ? '' : invNumberRaw;
+          const invoiceSeries = String(merged.invoice_series || existing?.invoice_series || cfg.einvoiceSeries || 'C26TKN').trim();
+          const templateCode = String(merged.template_code || existing?.template_code || cfg.einvoiceTemplateCode || '1').trim();
+          const issuedDate = String(merged.issued_date || existing?.issued_date || ts).replace('T', ' ').slice(0, 19);
+          const pdfUrl = String(merged.pdf_url || existing?.pdf_url || '').trim();
+          const xmlUrl = String(merged.xml_url || existing?.xml_url || '').trim();
+
+          let cqtCode = String(merged.tax_authority_code || merged.cqt_code || merged.mccqt || existing?.cqt_code || '').trim();
+          if (!cqtCode && xmlUrl) {
+            cqtCode = await fetchCqtCodeFromSignedXml(xmlUrl);
+          }
+
+          const totalAmount = Math.round(Number(merged.total_amount ?? existing?.total_amount ?? 0));
+          const subtotalAmount = Math.round(Number(merged.total_before_tax ?? existing?.subtotal_amount ?? totalAmount));
+          const vatAmount = Math.round(Number(merged.tax_amount ?? existing?.vat_amount ?? Math.max(0, totalAmount - subtotalAmount)));
+
+          const remoteItemsList = Array.isArray(merged.items) && merged.items.length > 0
+            ? merged.items.map((it, idx) => ({
+              line_number: Number(it.line_number || idx + 1),
+              line_type: Number(it.line_type || 1),
+              item_code: String(it.item_code || `DV${idx + 1}`),
+              item_name: String(it.item_name || it.name || 'Hàng hóa, dịch vụ'),
+              name: String(it.item_name || it.name || 'Hàng hóa, dịch vụ'),
+              unit: String(it.unit || 'Lần'),
+              quantity: Number(it.quantity || 1),
+              unit_price: Math.round(Number(it.unit_price || 0)),
+              amount: Math.round(Number(it.total_amount ?? it.amount ?? 0)),
+              tax_rate: Number(it.tax_rate ?? 0),
+              tax_amount: Math.round(Number(it.tax_amount || 0)),
+            }))
+            : safeJsonParse(existing?.items_json, []);
+
+          const derivedVatRate = remoteItemsList.length > 0 && Number.isFinite(Number(remoteItemsList[0].tax_rate))
+            ? Number(remoteItemsList[0].tax_rate)
+            : (subtotalAmount > 0 && vatAmount > 0 ? Math.round((vatAmount / subtotalAmount) * 100) : Number(existing?.vat_rate || 0));
+
+          const remoteBuyer = merged.buyer && typeof merged.buyer === 'object' ? merged.buyer : {};
+          const prevBuyer = safeJsonParse(existing?.buyer_json, {});
+          const buyerObj = {
+            ...prevBuyer,
+            name: String(remoteBuyer.legal_name || remoteBuyer.name || prevBuyer.name || DECREE_254_CONSUMER_LABEL).trim(),
+            taxCode: String(remoteBuyer.tax_code ?? prevBuyer.taxCode ?? '').trim(),
+            address: String(remoteBuyer.address ?? prevBuyer.address ?? '').trim(),
+            email: String(remoteBuyer.email ?? prevBuyer.email ?? '').trim(),
+            phone: String(remoteBuyer.phone ?? prevBuyer.phone ?? '').trim(),
+            type: remoteBuyer.type === 'company' ? 'organization' : (prevBuyer.type || 'individual'),
+            ...(remoteBuyer.buyer_code ? { internalUsername: String(remoteBuyer.buyer_code) } : {}),
+          };
+
+          const parsedRef = parseAppAndExternalFromRef(referenceCode, merged.source);
+          const tokens = extractInvoiceLookupTokens({
+            referenceCode,
+            externalId: existing?.external_id || parsedRef.externalId,
+            invoiceNumber: invNumber,
+            buyer: buyerObj,
+          });
+          let matchedEvent = existing?.event_id ? { id: existing.event_id } : null;
+          if (!matchedEvent) {
+            for (const tok of tokens) {
+              matchedEvent = eventByPaymentCode.get(tok) || eventByExternalId.get(tok) || null;
+              if (matchedEvent) break;
+            }
+          }
+
+          const linkRes = resolveInvoiceBankAndCashLink(
+            {
+              reference_code: referenceCode,
+              external_id: existing?.external_id || parsedRef.externalId,
+              invoice_number: invNumber,
+              bank_tx_id: existing?.bank_tx_id || '',
+              cash_transaction_id: existing?.cash_transaction_id || '',
+              buyer_json: JSON.stringify(buyerObj),
+              status,
+            },
+            matchedEvent,
+            linkCtx,
+          );
+          if (linkRes.cashSyncStatus === 'synced') linkedCash += 1;
+          if (cqtCode) confirmedCqt += 1;
+
+          const providerRespJson = JSON.stringify(detail ? { data: detail } : item);
+          if (existing) {
+            const nextStatus = existing.status === 'replaced' && status !== 'cancelled'
+              ? 'replaced'
+              : (existing.status === 'adjusted' && status !== 'cancelled' ? 'adjusted' : status);
+            await db.prepare(`UPDATE tax_hub_einvoices SET
+              event_id = COALESCE(NULLIF(event_id, ''), ?),
+              bank_tx_id = COALESCE(NULLIF(bank_tx_id, ''), ?),
+              cash_transaction_id = COALESCE(NULLIF(cash_transaction_id, ''), ?),
+              environment = 'production',
+              provider_account_id = COALESCE(NULLIF(provider_account_id, ''), ?),
+              template_code = ?,
+              invoice_series = ?,
+              invoice_number = ?,
+              cqt_code = ?,
+              issued_date = ?,
+              subtotal_amount = ?,
+              vat_rate = ?,
+              vat_amount = ?,
+              total_amount = ?,
+              buyer_json = ?,
+              items_json = ?,
+              status = ?,
+              pdf_url = ?,
+              xml_url = ?,
+              provider_response_json = ?,
+              updated_at = ?
+              WHERE id = ?`)
+              .run(
+                matchedEvent?.id || null,
+                linkRes.bankTxId || '',
+                linkRes.cashTransactionId || '',
+                cfg.einvoiceProviderAccountId || '',
+                templateCode,
+                invoiceSeries,
+                invNumber,
+                cqtCode,
+                issuedDate,
+                subtotalAmount,
+                derivedVatRate,
+                vatAmount,
+                totalAmount,
+                JSON.stringify(buyerObj),
+                JSON.stringify(remoteItemsList),
+                nextStatus,
+                pdfUrl,
+                xmlUrl,
+                providerRespJson,
+                ts,
+                existing.id,
+              );
+            updated += 1;
+            if (pdfUrl || xmlUrl) {
+              await cacheEInvoiceFilesQuietly({ id: existing.id, reference_code: referenceCode, issued_date: issuedDate, created_at: existing.created_at, pdf_url: pdfUrl, xml_url: xmlUrl });
+            }
+          } else {
+            const id = randomUUID();
+            await db.prepare(`INSERT INTO tax_hub_einvoices (
+              id, event_id, bank_tx_id, cash_transaction_id, app_code, external_id, reference_code, provider, environment, provider_account_id,
+              template_code, invoice_series, invoice_number, cqt_code, issued_date, currency,
+              subtotal_amount, vat_rate, vat_amount, total_amount, buyer_json, items_json, status,
+              tracking_code, pdf_url, xml_url, parent_einvoice_id, adjustment_type, last_error,
+              provider_response_json, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, 'sepay', 'production', ?, ?, ?, ?, ?, ?, 'VND', ?, ?, ?, ?, ?, ?, ?, '', ?, ?, NULL, '', '', ?, ?, ?)`)
+              .run(
+                id,
+                matchedEvent?.id || null,
+                linkRes.bankTxId || '',
+                linkRes.cashTransactionId || '',
+                parsedRef.appCode,
+                parsedRef.externalId,
+                referenceCode,
+                cfg.einvoiceProviderAccountId || '',
+                templateCode,
+                invoiceSeries,
+                invNumber,
+                cqtCode,
+                issuedDate,
+                subtotalAmount,
+                derivedVatRate,
+                vatAmount,
+                totalAmount,
+                JSON.stringify(buyerObj),
+                JSON.stringify(remoteItemsList),
+                status,
+                pdfUrl,
+                xmlUrl,
+                providerRespJson,
+                ts,
+                ts,
+              );
+            created += 1;
+            if (pdfUrl || xmlUrl) {
+              await cacheEInvoiceFilesQuietly({ id, reference_code: referenceCode, issued_date: issuedDate, created_at: ts, pdf_url: pdfUrl, xml_url: xmlUrl });
+            }
+          }
+          if (trackJob) tickEInvoiceJob({ ok: true });
+        } catch (err) {
+          failed += 1;
+          if (trackJob) tickEInvoiceJob({ ok: false, error: err?.message || 'Lỗi đồng bộ hóa đơn' });
+        }
+      }));
+    }
+  } finally {
+    if (trackJob) finishEInvoiceJob();
+  }
+
+  return {
+    fetched: remoteItems.length,
+    pagesFetched,
+    created,
+    updated,
+    confirmedCqt,
+    linkedCash,
+    failed,
+  };
+}
+
 export async function runCqtAutoSyncCycle({ limit = 300 } = {}) {
   if (cqtAutoSyncRunning) return { skipped: true };
   cqtAutoSyncRunning = true;
   let confirmedCqt = 0;
   let updated = 0;
   let cachedFiles = 0;
+  let pulledRemote = 0;
   try {
     const cfg = await getSePayConfigInternal();
     if (!cfg.einvoiceClientId || !cfg.einvoiceClientSecret) return { skipped: true, reason: 'unconfigured' };
+    const client = createSePayEInvoiceClient({
+      environment: cfg.einvoiceEnvironment,
+      clientId: cfg.einvoiceClientId,
+      clientSecret: cfg.einvoiceClientSecret,
+      baseUrl: cfg.einvoiceBaseUrl || undefined,
+    });
+    try {
+      const pullRes = await pullAndUpsertSePayEInvoices({ cfg, client, maxPages: 3, perPage: 50, fetchDetails: true, trackJob: false });
+      pulledRemote = Number(pullRes?.created || 0) + Number(pullRes?.updated || 0);
+    } catch {
+      // Continue CQT refresh even if remote list pagination had a transient failure
+    }
     const envFilter = cfg.einvoiceEnvironment === 'production'
       ? " AND environment <> 'sandbox' AND COALESCE(invoice_series, '') NOT IN ('C26M', 'C26TSE') AND (environment = 'production' OR pdf_url LIKE '%sepay-einvoice.com%' OR xml_url LIKE '%portal.matbao.in%')"
       : '';
@@ -327,12 +803,6 @@ export async function runCqtAutoSyncCycle({ limit = 300 } = {}) {
     const rows = await db.prepare(
       `SELECT * FROM tax_hub_einvoices WHERE ${whereClause} ORDER BY updated_at ASC LIMIT ?`
     ).all(Math.min(500, Math.max(1, Number(limit || 300))));
-    const client = createSePayEInvoiceClient({
-      environment: cfg.einvoiceEnvironment,
-      clientId: cfg.einvoiceClientId,
-      clientSecret: cfg.einvoiceClientSecret,
-      baseUrl: cfg.einvoiceBaseUrl || undefined,
-    });
     const ts = nowIso();
     const concurrency = 5;
     for (let i = 0; i < rows.length; i += concurrency) {
@@ -386,7 +856,7 @@ export async function runCqtAutoSyncCycle({ limit = 300 } = {}) {
         backfillRemaining -= 1;
       }
     }
-    return { total: rows.length, updated, confirmedCqt, cachedFiles };
+    return { total: rows.length, pulledRemote, updated, confirmedCqt, cachedFiles };
   } finally {
     cqtAutoSyncRunning = false;
   }
@@ -770,6 +1240,8 @@ function serializeEInvoiceRow(row) {
   return {
     id: row.id,
     eventId: row.event_id || '',
+    bankTxId: row.bank_tx_id || '',
+    cashTransactionId: row.cash_transaction_id || '',
     appCode: row.app_code,
     externalId: row.external_id,
     referenceCode: row.reference_code,
@@ -1177,11 +1649,65 @@ function extractBankTxExtras(row) {
   return { balanceAfter, counterpartyName, counterpartyAccount, counterpartyBank };
 }
 
-async function postBankTransactionToCashLedger(bankRow, actorId = '') {
+function safeDecryptBankAccountNumber(rawValue) {
+  const raw = String(rawValue || '').trim();
+  if (!raw) return '';
+  if (!raw.startsWith('ENC:')) return raw;
+  const dec = tryDecryptSecret(raw, 'finance');
+  return dec.value || '';
+}
+
+function parseBankNotesMeta(notes) {
+  const match = /<!--KIYO_BANK_META:(\{[\s\S]*?\})-->/.exec(String(notes || ''));
+  if (!match) return {};
+  return safeJsonParse(match[1], {});
+}
+
+async function getDecryptedBankAccounts() {
+  let rows = [];
+  try {
+    rows = await db.prepare('SELECT id, bank_name, account_number, account_holder, currency, ledger_account_code, status, notes FROM finance_bank_accounts ORDER BY bank_name, id').all();
+  } catch {
+    rows = await db.prepare('SELECT id, bank_name, account_number, account_holder, currency, status FROM finance_bank_accounts ORDER BY bank_name, id').all();
+  }
+  return rows.map((row) => {
+    const accountNumber = safeDecryptBankAccountNumber(row.account_number);
+    const digits = accountNumber.replace(/\D/g, '');
+    const meta = parseBankNotesMeta(row.notes);
+    return {
+      id: row.id,
+      bankName: row.bank_name || '',
+      accountNumber,
+      digits,
+      accountHolder: row.account_holder || '',
+      currency: row.currency || 'VND',
+      ledgerAccountCode: row.ledger_account_code || '1121',
+      status: row.status || 'Đang hoạt động',
+      provider: meta?.provider || 'manual',
+      displayName: `${row.bank_name || 'Ngân hàng'} (${accountNumber || row.id})`,
+    };
+  });
+}
+
+function matchDecryptedBankAccount(bankAccounts, accountNumberOrDigits, preferredBankAccountId = '') {
+  if (preferredBankAccountId) {
+    const byId = bankAccounts.find((b) => b.id === preferredBankAccountId);
+    if (byId) return byId;
+  }
+  const accDigits = String(accountNumberOrDigits || '').replace(/\D/g, '');
+  if (!accDigits) return null;
+  return bankAccounts.find((b) => (
+    b.digits && (b.digits === accDigits || b.digits.endsWith(accDigits) || accDigits.endsWith(b.digits))
+  )) || null;
+}
+
+async function postBankTransactionToCashLedger(bankRow, actorId = '', options = {}) {
   if (!bankRow || Number(bankRow.amount || 0) <= 0) return { ok: false, reason: 'invalid_amount' };
   const sourceDoc = `bank-tx:${bankRow.id}`;
-  const existing = await db.prepare('SELECT id, code FROM finance_cash_transactions WHERE source_document = ?').get(sourceDoc);
-  if (existing) return { ok: true, skipped: true, code: existing.code, id: existing.id };
+  const existing = await db.prepare('SELECT id, code, status, source_account_id FROM finance_cash_transactions WHERE source_document = ?').get(sourceDoc);
+  if (existing && existing.status !== 'Đã hủy') {
+    return { ok: true, skipped: true, code: existing.code, id: existing.id };
+  }
 
   let createdBy = String(actorId || '').trim();
   if (!createdBy) {
@@ -1191,16 +1717,13 @@ async function postBankTransactionToCashLedger(bankRow, actorId = '') {
   }
   if (!createdBy) return { ok: false, reason: 'no_actor' };
 
-  const accDigits = String(bankRow.account_number || '').replace(/\D/g, '');
-  const bankAccounts = await db.prepare('SELECT id, bank_name, account_number, currency FROM finance_bank_accounts').all();
-  const matchedBank = bankAccounts.find((b) => {
-    const bDigits = String(b.account_number || '').replace(/\D/g, '');
-    return bDigits && accDigits && (bDigits === accDigits || bDigits.endsWith(accDigits) || accDigits.endsWith(bDigits));
-  });
+  const bankAccounts = Array.isArray(options.bankAccounts) ? options.bankAccounts : await getDecryptedBankAccounts();
+  const matchedBank = matchDecryptedBankAccount(bankAccounts, bankRow.account_number, options.preferredBankAccountId || '');
   const accountName = matchedBank
-    ? `${matchedBank.bank_name} (${matchedBank.account_number})`
+    ? matchedBank.displayName
     : `${bankRow.bank_brand || 'Ngân hàng'} (${bankRow.account_number || 'Chưa rõ'})`;
   const sourceAccountId = matchedBank?.id || null;
+  const bankLedgerCode = matchedBank?.ledgerAccountCode || '1121';
   const isIn = bankRow.transfer_type === 'in';
   const txType = isIn ? 'Thu' : 'Chi';
   const extras = extractBankTxExtras(bankRow);
@@ -1216,17 +1739,26 @@ async function postBankTransactionToCashLedger(bankRow, actorId = '') {
   const category = isIn
     ? (bankRow.reconcile_status === 'intermediary_settlement' ? 'Rút tiền từ ví trung gian' : 'Thu tiền gửi ngân hàng')
     : 'Chi tiền gửi ngân hàng';
+  const counterCode = isIn
+    ? (bankRow.reconcile_status === 'intermediary_settlement' ? '1388' : '131')
+    : '331';
   const journalLines = isIn
-    ? [
-      { account: '1121', debit: amount, credit: 0, note: `Thu tiền gửi ngân hàng (${bankRow.provider || 'bank'})` },
-      { account: bankRow.reconcile_status === 'intermediary_settlement' ? '1388' : '131', debit: 0, credit: amount, note: counterparty },
-    ]
-    : [
-      { account: '331', debit: amount, credit: 0, note: counterparty },
-      { account: '1121', debit: 0, credit: amount, note: `Chi tiền gửi ngân hàng (${bankRow.provider || 'bank'})` },
-    ];
+    ? [{
+      description: `${category} - ${counterparty}`,
+      debitAccount: bankLedgerCode,
+      creditAccount: counterCode,
+      amount,
+      business: `Đồng bộ ngân hàng (${bankRow.provider || 'bank'})`,
+    }]
+    : [{
+      description: `${category} - ${counterparty}`,
+      debitAccount: counterCode,
+      creditAccount: bankLedgerCode,
+      amount,
+      business: `Đồng bộ ngân hàng (${bankRow.provider || 'bank'})`,
+    }];
   const noteText = String(bankRow.content || '').trim();
-  const refText = String(bankRow.reference_code || bankRow.provider_tx_id || '').trim();
+  const refText = String(bankRow.payment_code || bankRow.reference_code || bankRow.provider_tx_id || '').trim();
 
   try {
     await db.prepare(`INSERT INTO finance_cash_transactions (
@@ -1254,7 +1786,13 @@ async function postBankTransactionToCashLedger(bankRow, actorId = '') {
         refText, counterparty, sourceDoc, createdBy, ts, ts,
       );
   }
-  return { ok: true, skipped: false, id, code };
+  try {
+    await db.prepare("UPDATE tax_hub_einvoices SET cash_transaction_id = ?, updated_at = ? WHERE bank_tx_id = ? AND (cash_transaction_id IS NULL OR cash_transaction_id = '')")
+      .run(id, ts, bankRow.id);
+  } catch (linkErr) {
+    console.warn('Back-link cash transaction to einvoice skipped:', linkErr instanceof Error ? linkErr.message : String(linkErr));
+  }
+  return { ok: true, skipped: false, id, code, sourceAccountId, accountName };
 }
 
 async function runReconciliation() {
@@ -4128,31 +4666,178 @@ export async function handleTaxHubRequest({
     return true;
   }
 
+  if (method === 'GET' && resource === '/tax-hub/bank-transactions/cash-sync-summary') {
+    const requestedAccountId = String(url.searchParams.get('accountId') || '').trim();
+    const [bankAccounts, bankRows, cashRows, sepayCfg, pay2sCfg] = await Promise.all([
+      getDecryptedBankAccounts(),
+      db.prepare('SELECT id, account_number, transfer_type, amount, transaction_date FROM tax_hub_bank_transactions').all(),
+      db.prepare("SELECT id, code, status, source_account_id, source_document FROM finance_cash_transactions WHERE source_document LIKE 'bank-tx:%' AND status <> 'Đã hủy'").all(),
+      getSePayConfigInternal(),
+      getPay2SConfigInternal(),
+    ]);
+    const activeBanks = bankAccounts.filter((b) => b.status === 'Đang hoạt động');
+    const postedByBankTxId = new Map(cashRows.map((c) => [String(c.source_document || '').replace(/^bank-tx:/, ''), c]));
+
+    const summaries = activeBanks.map((bank) => {
+      let totalBankTx = 0;
+      let postedCount = 0;
+      let unpostedCount = 0;
+      let unpostedInCount = 0;
+      let unpostedOutCount = 0;
+      for (const tx of bankRows) {
+        const matched = matchDecryptedBankAccount([bank], tx.account_number, '');
+        if (!matched) continue;
+        totalBankTx += 1;
+        if (postedByBankTxId.has(tx.id)) postedCount += 1;
+        else {
+          unpostedCount += 1;
+          if (tx.transfer_type === 'in') unpostedInCount += 1;
+          else unpostedOutCount += 1;
+        }
+      }
+      return {
+        id: bank.id,
+        bankName: bank.bankName,
+        accountNumber: bank.accountNumber,
+        accountHolder: bank.accountHolder,
+        provider: bank.provider,
+        displayName: bank.displayName,
+        totalBankTx,
+        postedCount,
+        unpostedCount,
+        unpostedInCount,
+        unpostedOutCount,
+      };
+    });
+
+    const selectedSummary = (requestedAccountId
+      ? summaries.find((s) => s.id === requestedAccountId)
+      : summaries[0]) || null;
+
+    sendJson(response, 200, {
+      bankAccounts: summaries,
+      selectedAccount: selectedSummary,
+      autoPostCashTransactions: Boolean(sepayCfg.autoPostCashTransactions || pay2sCfg.autoPostCashTransactions),
+      sepayAutoPost: Boolean(sepayCfg.autoPostCashTransactions),
+      pay2sAutoPost: Boolean(pay2sCfg.autoPostCashTransactions),
+    });
+    return true;
+  }
+
   if (method === 'POST' && resource === '/tax-hub/bank-transactions/post-to-cash') {
     const body = parseJsonOrThrow(await readRawBody(request));
-    const ids = Array.isArray(body.ids) ? body.ids.map((v) => String(v || '').trim()).filter(Boolean).slice(0, 200) : [];
-    const accountNumber = String(body.accountNumber || '').replace(/\D/g, '');
-    const limit = Math.min(200, Math.max(1, Number(body.limit || 100)));
+    const ids = Array.isArray(body.ids) ? body.ids.map((v) => String(v || '').trim()).filter(Boolean).slice(0, 500) : [];
+    const bankAccountId = String(body.bankAccountId || '').trim();
+    const dateFrom = String(body.dateFrom || '').trim();
+    const dateTo = String(body.dateTo || '').trim();
+    const bankAccounts = await getDecryptedBankAccounts();
+    const selectedBank = bankAccountId ? bankAccounts.find((b) => b.id === bankAccountId) || null : null;
+    if (bankAccountId && !selectedBank) {
+      sendJson(response, 404, { message: 'Không tìm thấy tài khoản ngân hàng đã chọn.' });
+      return true;
+    }
+
+    if (typeof body.autoPostCashTransactions === 'boolean') {
+      const targetAuto = Boolean(body.autoPostCashTransactions);
+      if (selectedBank?.provider === 'pay2s') {
+        await savePay2SConfig({ autoPostCashTransactions: targetAuto });
+      } else if (selectedBank?.provider === 'sepay') {
+        await saveSePayConfig({ autoPostCashTransactions: targetAuto });
+      } else {
+        await Promise.all([
+          saveSePayConfig({ autoPostCashTransactions: targetAuto }),
+          savePay2SConfig({ autoPostCashTransactions: targetAuto }),
+        ]);
+      }
+    }
+
+    let gatewaySync = null;
+    if (body.syncGatewayFirst && selectedBank) {
+      try {
+        if (selectedBank.provider === 'sepay') {
+          const cfg = await getSePayConfigInternal({ strict: true });
+          if (cfg.bankApiToken) {
+            const gwRows = await fetchSePayBankTransactions({
+              apiToken: cfg.bankApiToken,
+              baseUrl: cfg.bankBaseUrl,
+              bankAccountId: cfg.bankAccountId,
+              accountNumber: selectedBank.accountNumber || cfg.bankAccountNumber || '',
+              fromDate: dateFrom,
+              toDate: dateTo,
+            });
+            const stats = await upsertBankTransactions(gwRows, policy);
+            await saveSePayConfig({ lastBankSyncAt: nowIso() });
+            gatewaySync = { provider: 'sepay', fetched: gwRows.length, ...stats };
+          }
+        } else if (selectedBank.provider === 'pay2s') {
+          const cfg = await getPay2SConfigInternal({ strict: true });
+          if (cfg.secretKey) {
+            const gwRows = await fetchPay2SBankTransactions({
+              secretKey: cfg.secretKey,
+              tokenIsBase64: cfg.tokenIsBase64,
+              baseUrl: cfg.baseUrl,
+              bankAccounts: selectedBank.accountNumber || cfg.bankAccounts || '',
+              fromDate: dateFrom || (todayVietnamIso().slice(0, 8) + '01'),
+              toDate: dateTo || todayVietnamIso(),
+            });
+            const stats = await upsertBankTransactions(gwRows, policy);
+            await savePay2SConfig({ lastBankSyncAt: nowIso() });
+            gatewaySync = { provider: 'pay2s', fetched: gwRows.length, ...stats };
+          }
+        }
+      } catch (gwErr) {
+        gatewaySync = { error: gwErr instanceof Error ? gwErr.message : 'Không đồng bộ được sao kê từ API ngân hàng.' };
+      }
+    }
+
+    const accountNumber = String(selectedBank?.digits || body.accountNumber || '').replace(/\D/g, '');
+    const defaultLimit = (accountNumber || bankAccountId) ? 5000 : 1000;
+    const limit = Math.min(10000, Math.max(1, Number(body.limit || defaultLimit)));
     let rows = [];
     if (ids.length > 0) {
       const ph = ids.map(() => '?').join(',');
       rows = await db.prepare(`SELECT * FROM tax_hub_bank_transactions WHERE id IN (${ph}) ORDER BY transaction_date ASC`).all(...ids);
-    } else if (accountNumber) {
-      rows = await db.prepare('SELECT * FROM tax_hub_bank_transactions WHERE account_number LIKE ? ORDER BY transaction_date DESC LIMIT ?').all(`%${accountNumber}%`, limit);
     } else {
-      rows = await db.prepare('SELECT * FROM tax_hub_bank_transactions ORDER BY transaction_date DESC LIMIT ?').all(limit);
+      const where = [];
+      const params = [];
+      if (!selectedBank && accountNumber) {
+        where.push('account_number LIKE ?');
+        params.push(`%${accountNumber}%`);
+      }
+      if (dateFrom) {
+        where.push('SUBSTR(transaction_date, 1, 10) >= ?');
+        params.push(dateFrom);
+      }
+      if (dateTo) {
+        where.push('SUBSTR(transaction_date, 1, 10) <= ?');
+        params.push(dateTo);
+      }
+      const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : '';
+      const fetchedRows = await db.prepare(`SELECT * FROM tax_hub_bank_transactions ${whereSql} ORDER BY transaction_date ASC LIMIT ?`).all(...params, limit);
+      rows = selectedBank
+        ? fetchedRows.filter((r) => Boolean(matchDecryptedBankAccount([selectedBank], r.account_number, '')))
+        : fetchedRows;
     }
+
     let postedCount = 0;
     let skippedCount = 0;
     const results = [];
     for (const r of rows) {
-      const res = await postBankTransactionToCashLedger(r, actor.id);
+      const res = await postBankTransactionToCashLedger(r, actor.id, {
+        bankAccounts,
+        preferredBankAccountId: selectedBank?.id || '',
+      });
       if (res.ok && !res.skipped) postedCount += 1;
       else if (res.skipped) skippedCount += 1;
       results.push({ id: r.id, ...res });
     }
-    await recordAuditEvent(actor.id, 'tax_hub.bank_tx.post_to_cash', 'finance_cash_transactions', accountNumber || 'batch', { postedCount, skippedCount });
-    sendJson(response, 200, { postedCount, skippedCount, results });
+    await recordAuditEvent(actor.id, 'tax_hub.bank_tx.post_to_cash', 'finance_cash_transactions', selectedBank?.id || accountNumber || 'batch', {
+      bankAccountId: selectedBank?.id || '',
+      postedCount,
+      skippedCount,
+      autoPostCashTransactions: body.autoPostCashTransactions,
+    });
+    sendJson(response, 200, { postedCount, skippedCount, results, gatewaySync });
     return true;
   }
 
@@ -4502,6 +5187,7 @@ export async function handleTaxHubRequest({
     const providerSyncStatusParam = String(url.searchParams.get('providerSyncStatus') || '').trim();
     const paymentStatusParam = String(url.searchParams.get('paymentStatus') || '').trim();
     const postingStatusParam = String(url.searchParams.get('postingStatus') || '').trim();
+    const cashSyncStatusParam = String(url.searchParams.get('cashSyncStatus') || '').trim();
     const sourceParam = String(url.searchParams.get('source') || 'all').trim().toLowerCase();
     const appCodeParam = String(url.searchParams.get('appCode') || '').trim();
     const searchParam = String(url.searchParams.get('search') || url.searchParams.get('q') || '').trim().toLowerCase();
@@ -4513,9 +5199,10 @@ export async function handleTaxHubRequest({
     const requestedPageSize = Number(url.searchParams.get('pageSize') || url.searchParams.get('limit') || (isUnifiedEndpoint ? 25 : 100));
     const pageSize = Math.min(500, Math.max(1, Number.isFinite(requestedPageSize) ? requestedPageSize : 25));
 
-    const [thRows, eventRows, internalRows, crmRows, docRows] = await Promise.all([
+    const [thRows, eventRows, bankCashCtx, internalRows, crmRows, docRows] = await Promise.all([
       db.prepare('SELECT * FROM tax_hub_einvoices ORDER BY created_at DESC').all(),
       db.prepare('SELECT id, einvoice_id, original_event_id, business_nature, reconcile_status, bank_tx_id, ledger_sync_status, ledger_entry_key, payment_channel FROM tax_hub_events').all(),
+      buildInvoiceBankCashContext(),
       isUnifiedEndpoint
         ? db.prepare("SELECT record_key, payload_json, created_at, updated_at FROM collection_records WHERE scope = 'finance_einvoices' ORDER BY created_at DESC").all()
         : Promise.resolve([]),
@@ -4567,15 +5254,17 @@ export async function handleTaxHubRequest({
       else if (inv.status === 'queued') providerSyncStatus = 'queued';
       else if (inv.status === 'failed') providerSyncStatus = 'failed';
 
+      const linkInfo = resolveInvoiceBankAndCashLink(inv, ev, bankCashCtx);
+
       const refundEventId = ev?.id ? (refundByOriginalEventId.get(ev.id) || '') : '';
       let paymentStatus = 'unpaid';
       if (refundEventId || ev?.business_nature === 'refund') paymentStatus = 'refunded';
       else if (inv.status === 'voided_draft') paymentStatus = 'not_applicable';
-      else if (ev?.bank_tx_id || ['matched', 'intermediary_settled', 'intermediary_partially_settled'].includes(ev?.reconcile_status)) paymentStatus = 'paid';
+      else if (linkInfo.cashSyncStatus === 'synced' || linkInfo.bankTxId || ev?.bank_tx_id || ['matched', 'intermediary_settled', 'intermediary_partially_settled'].includes(ev?.reconcile_status)) paymentStatus = 'paid';
       else if (['intermediary_receivable'].includes(ev?.reconcile_status)) paymentStatus = 'pending_settlement';
 
       let postingStatus = 'pending';
-      if (ev?.ledger_sync_status === 'synced' || ev?.ledger_entry_key) postingStatus = 'posted';
+      if (ev?.ledger_sync_status === 'synced' || ev?.ledger_entry_key || linkInfo.cashSyncStatus === 'synced') postingStatus = 'posted';
       else if (inv.status === 'voided_draft') postingStatus = 'not_applicable';
 
       const buyerTax = String(inv.buyer?.taxCode || '').trim().toLowerCase();
@@ -4587,10 +5276,21 @@ export async function handleTaxHubRequest({
         providerSyncStatus,
         paymentStatus,
         postingStatus,
+        cashSyncStatus: linkInfo.cashSyncStatus,
+        issuedWithoutCash: linkInfo.issuedWithoutCash,
+        readyToIssue: linkInfo.readyToIssue,
         links: {
           eventId: inv.eventId || ev?.id || '',
           ledgerEntryKey: ev?.ledger_entry_key || '',
-          bankTxId: ev?.bank_tx_id || '',
+          bankTxId: linkInfo.bankTxId || ev?.bank_tx_id || '',
+          cashTransactionId: linkInfo.cashTransactionId,
+          cashTransactionCode: linkInfo.cashTransactionCode,
+          cashTransactionStatus: linkInfo.cashTransactionStatus,
+          bankAccountId: linkInfo.bankAccountId,
+          bankAccountName: linkInfo.bankAccountName,
+          bankTransactionDate: linkInfo.bankTransactionDate,
+          bankAmount: linkInfo.bankAmount,
+          paymentCode: linkInfo.paymentCode,
           crmCustomerId: crm?.id || '',
           crmCustomerCode: crm?.code || '',
           sourceDocumentId: srcDoc?.id || '',
@@ -4685,6 +5385,15 @@ export async function handleTaxHubRequest({
         const subtotalAmount = Math.round(Number(p.totalAmount || 0));
         const vatAmount = Math.round(Number(p.vatAmount || 0));
         const totalAmount = Math.round(Number(p.finalAmount ?? (subtotalAmount + vatAmount)));
+        const internalLink = resolveInvoiceBankAndCashLink({
+          referenceCode: invNum || key,
+          externalId: invNum || key,
+          invoiceNumber: invNum,
+          bankTxId: p.bankTxId || '',
+          cashTransactionId: p.cashTransactionId || '',
+          status: normalizedStatus,
+          buyer: { name: p.buyerName || '', taxCode: p.buyerTaxCode || '' },
+        }, null, bankCashCtx);
 
         canonicalList.push({
           id: key,
@@ -4731,10 +5440,21 @@ export async function handleTaxHubRequest({
           providerSyncStatus: isConfirmedCqt ? 'synced' : 'not_sent',
           paymentStatus,
           postingStatus: p.ledgerEntryKey ? 'posted' : 'pending',
+          cashSyncStatus: internalLink.cashSyncStatus,
+          issuedWithoutCash: internalLink.issuedWithoutCash,
+          readyToIssue: internalLink.readyToIssue,
           links: {
             eventId: '',
             ledgerEntryKey: p.ledgerEntryKey || '',
-            bankTxId: '',
+            bankTxId: internalLink.bankTxId,
+            cashTransactionId: internalLink.cashTransactionId,
+            cashTransactionCode: internalLink.cashTransactionCode,
+            cashTransactionStatus: internalLink.cashTransactionStatus,
+            bankAccountId: internalLink.bankAccountId,
+            bankAccountName: internalLink.bankAccountName,
+            bankTransactionDate: internalLink.bankTransactionDate,
+            bankAmount: internalLink.bankAmount,
+            paymentCode: internalLink.paymentCode,
             crmCustomerId: crm?.id || p.buyerCustomerKey || '',
             crmCustomerCode: crm?.code || '',
             sourceDocumentId: srcDoc?.id || '',
@@ -4763,6 +5483,8 @@ export async function handleTaxHubRequest({
         failedCount: 0,
         adjustedReplacedCount: 0,
         cancelledCount: 0,
+        issuedWithoutCashCount: 0,
+        issuedWithoutCashValue: 0,
         totalAmount: 0,
         totalSubtotal: 0,
         totalVat: 0,
@@ -4773,6 +5495,10 @@ export async function handleTaxHubRequest({
         t.totalAmount += Number(item.totalAmount || 0);
         t.totalSubtotal += Number(item.subtotalAmount || 0);
         t.totalVat += Number(item.vatAmount || 0);
+        if (item.issuedWithoutCash) {
+          t.issuedWithoutCashCount += 1;
+          t.issuedWithoutCashValue += Number(item.totalAmount || 0);
+        }
         if (item.legalStatus === 'issued_with_cqt') {
           t.confirmedCqtCount += 1;
           t.confirmedCqtValue += Number(item.totalAmount || 0);
@@ -4827,7 +5553,14 @@ export async function handleTaxHubRequest({
       }
       if (legalStatusParam === 'issued_all') {
         if (!['issued_with_cqt', 'issued_pending_cqt', 'processing', 'queued', 'adjusted', 'replaced', 'cancelled'].includes(item.legalStatus)) return false;
+      } else if (legalStatusParam === 'issued_without_cash') {
+        if (!item.issuedWithoutCash) return false;
       } else if (legalStatusParam && legalStatusParam !== 'all' && item.legalStatus !== legalStatusParam) {
+        return false;
+      }
+      if (cashSyncStatusParam === 'issued_without_cash') {
+        if (!item.issuedWithoutCash) return false;
+      } else if (cashSyncStatusParam && cashSyncStatusParam !== 'all' && item.cashSyncStatus !== cashSyncStatusParam) {
         return false;
       }
       if (providerSyncStatusParam && providerSyncStatusParam !== 'all' && item.providerSyncStatus !== providerSyncStatusParam) return false;
@@ -4946,9 +5679,44 @@ export async function handleTaxHubRequest({
     return { providerAccountId, resolvedTemplateCode, resolvedInvoiceSeries, allowedTemplates };
   }
 
-  async function issueTaxHubEInvoiceRow({ row, client, providerAccountId, resolvedTemplateCode, resolvedInvoiceSeries, allowedTemplates = [], policy, cfg, isDraft = false, ts }) {
+  async function checkInvoiceReadyForIssue(row, { requireBankAndCash = true, linkCtx = null } = {}) {
+    if (!requireBankAndCash) return { ok: true };
+    const ctx = linkCtx || await buildInvoiceBankCashContext();
+    let evRow = null;
+    if (row.event_id) {
+      evRow = await db.prepare('SELECT id, bank_tx_id FROM tax_hub_events WHERE id = ?').get(row.event_id);
+    }
+    const link = resolveInvoiceBankAndCashLink(row, evRow, ctx);
+    if (!link.bankTxId) {
+      return {
+        ok: false,
+        status: 422,
+        error: 'Hóa đơn mới phải được liên kết với giao dịch ngân hàng và đồng bộ phiếu thu chi trước khi phát hành.',
+      };
+    }
+    if (!link.cashTx || link.cashTx.status !== 'Đã hoàn thành') {
+      return {
+        ok: false,
+        status: 422,
+        error: 'Giao dịch ngân hàng chưa được đồng bộ sang Sổ Thu chi (trạng thái Đã hoàn thành). Hãy đồng bộ Thu chi trước khi xuất hóa đơn.',
+      };
+    }
+    if (link.bankTxId !== row.bank_tx_id || link.cashTransactionId !== row.cash_transaction_id) {
+      await db.prepare('UPDATE tax_hub_einvoices SET bank_tx_id = ?, cash_transaction_id = ?, updated_at = ? WHERE id = ?')
+        .run(link.bankTxId, link.cashTransactionId, nowIso(), row.id);
+    }
+    return { ok: true, link };
+  }
+
+  async function issueTaxHubEInvoiceRow({ row, client, providerAccountId, resolvedTemplateCode, resolvedInvoiceSeries, allowedTemplates = [], policy, cfg, isDraft = false, ts, skipCashGate = false, linkCtx = null }) {
     if (['issued', 'processing', 'adjusted', 'replaced'].includes(row.status)) {
-      return { ok: false, error: 'Hóa đơn đã được phát hành hoặc đang xử lý, không phát hành trùng.' };
+      return { ok: false, status: 409, error: 'Hóa đơn đã được phát hành hoặc đang xử lý, không phát hành trùng.' };
+    }
+    if (!isDraft && !skipCashGate) {
+      const gate = await checkInvoiceReadyForIssue(row, { requireBankAndCash: true, linkCtx });
+      if (!gate.ok) {
+        return { ok: false, status: gate.status || 422, error: gate.error };
+      }
     }
     const rawBuyer = safeJsonParse(row.buyer_json, {});
     const buyer = resolveCompliantEInvoiceBuyer(rawBuyer, {
@@ -5570,6 +6338,299 @@ export async function handleTaxHubRequest({
     return true;
   }
 
+  if (method === 'POST' && resource === '/tax-hub/einvoices/sync-from-sepay') {
+    const cfg = await getSePayConfigInternal({ strict: true });
+    if (!cfg.einvoiceClientId || !cfg.einvoiceClientSecret) {
+      sendJson(response, 422, { message: 'Chưa cấu hình Client ID hoặc Client Secret cho SePay eInvoice.' });
+      return true;
+    }
+    const client = createSePayEInvoiceClient({
+      environment: cfg.einvoiceEnvironment,
+      clientId: cfg.einvoiceClientId,
+      clientSecret: cfg.einvoiceClientSecret,
+      baseUrl: cfg.einvoiceBaseUrl || undefined,
+    });
+    const body = parseJsonOrThrow(await readRawBody(request));
+    const maxPages = Math.min(100, Math.max(1, Number(body.maxPages || 50)));
+    const perPage = Math.min(100, Math.max(10, Number(body.perPage || 100)));
+    const pullRes = await pullAndUpsertSePayEInvoices({
+      cfg,
+      client,
+      maxPages,
+      perPage,
+      fetchDetails: body.fetchDetails !== false,
+      trackJob: true,
+    });
+    await recordAuditEvent(actor.id, 'tax_hub.einvoice.sync_from_sepay', 'tax_hub_einvoices', 'sepay', pullRes);
+    sendJson(response, 200, pullRes);
+    return true;
+  }
+
+  if (method === 'GET' && resource === '/tax-hub/einvoices/bank-candidates') {
+    const bankAccountIdParam = String(url.searchParams.get('bankAccountId') || '').trim();
+    const onlySyncedToCash = url.searchParams.get('onlySyncedToCash') === '1' || url.searchParams.get('onlySyncedToCash') === 'true';
+    const onlyUninvoiced = url.searchParams.get('onlyUninvoiced') !== '0' && url.searchParams.get('onlyUninvoiced') !== 'false';
+    const search = String(url.searchParams.get('search') || url.searchParams.get('q') || '').trim().toLowerCase();
+    const page = Math.max(1, Number(url.searchParams.get('page') || 1));
+    const pageSize = Math.min(200, Math.max(1, Number(url.searchParams.get('pageSize') || 50)));
+
+    const [ctx, einvoiceRows, eventRows] = await Promise.all([
+      buildInvoiceBankCashContext(),
+      db.prepare("SELECT id, event_id, bank_tx_id, reference_code, external_id, invoice_number, cqt_code, status, total_amount FROM tax_hub_einvoices WHERE status NOT IN ('cancelled', 'voided_draft')").all(),
+      db.prepare('SELECT id, bank_tx_id, einvoice_id FROM tax_hub_events').all(),
+    ]);
+
+    const einvoiceByBankTxId = new Map();
+    const eventByBankTxId = new Map();
+    for (const ev of eventRows) {
+      if (ev.bank_tx_id) eventByBankTxId.set(ev.bank_tx_id, ev);
+    }
+    for (const inv of einvoiceRows) {
+      if (inv.bank_tx_id) einvoiceByBankTxId.set(inv.bank_tx_id, inv);
+      else {
+        const ev = inv.event_id ? eventRows.find((e) => e.id === inv.event_id) : null;
+        const link = resolveInvoiceBankAndCashLink(inv, ev, ctx);
+        if (link.bankTxId && !einvoiceByBankTxId.has(link.bankTxId)) {
+          einvoiceByBankTxId.set(link.bankTxId, inv);
+        }
+      }
+    }
+
+    const candidates = [];
+    for (const tx of ctx.bankTxById.values()) {
+      if (tx.transfer_type !== 'in') continue;
+      const matchedBank = matchDecryptedBankAccount(ctx.bankAccounts, tx.account_number, '');
+      if (bankAccountIdParam && matchedBank?.id !== bankAccountIdParam) continue;
+      const cashTx = ctx.cashByBankTxId.get(tx.id)
+        || (tx.reference_code ? ctx.cashByRef.get(String(tx.reference_code).trim().toLowerCase()) : null)
+        || (tx.payment_code ? ctx.cashByRef.get(String(tx.payment_code).trim().toLowerCase()) : null)
+        || null;
+      const cashSynced = Boolean(cashTx && cashTx.status === 'Đã hoàn thành');
+      if (onlySyncedToCash && !cashSynced) continue;
+
+      const linkedInv = einvoiceByBankTxId.get(tx.id) || null;
+      if (onlyUninvoiced && linkedInv) continue;
+
+      const extras = extractBankTxExtras(tx);
+      const hay = [
+        tx.payment_code,
+        tx.reference_code,
+        tx.content,
+        extras.counterpartyName,
+        cashTx?.code,
+        matchedBank?.bankName,
+        matchedBank?.accountNumber,
+      ].join(' ').toLowerCase();
+      if (search && !hay.includes(search)) continue;
+
+      candidates.push({
+        bankTxId: tx.id,
+        provider: tx.provider,
+        bankAccountId: matchedBank?.id || '',
+        bankAccountName: matchedBank?.displayName || `${tx.bank_brand || 'Ngân hàng'} (${tx.account_number || ''})`,
+        accountNumber: matchedBank?.accountNumber || tx.account_number || '',
+        transactionDate: tx.transaction_date,
+        amount: Number(tx.amount || 0),
+        paymentCode: tx.payment_code || '',
+        referenceCode: tx.reference_code || '',
+        content: tx.content || '',
+        counterpartyName: extras.counterpartyName || '',
+        cashSynced,
+        cashTransactionId: cashTx?.id || '',
+        cashTransactionCode: cashTx?.code || '',
+        cashTransactionStatus: cashTx?.status || '',
+        einvoiceId: linkedInv?.id || '',
+        invoiceNumber: linkedInv?.invoice_number || '',
+        invoiceStatus: linkedInv?.status || '',
+        cqtCode: linkedInv?.cqt_code || '',
+      });
+    }
+
+    candidates.sort((a, b) => String(b.transactionDate || '').localeCompare(String(a.transactionDate || '')));
+    const total = candidates.length;
+    const totalPages = Math.max(1, Math.ceil(total / pageSize));
+    const safePage = Math.min(page, totalPages);
+    const offset = (safePage - 1) * pageSize;
+
+    sendJson(response, 200, {
+      data: candidates.slice(offset, offset + pageSize),
+      bankAccounts: ctx.bankAccounts.filter((b) => b.status === 'Đang hoạt động').map((b) => ({
+        id: b.id,
+        bankName: b.bankName,
+        accountNumber: b.accountNumber,
+        displayName: b.displayName,
+        provider: b.provider,
+      })),
+      pagination: { page: safePage, pageSize, total, totalPages },
+    });
+    return true;
+  }
+
+  if (method === 'POST' && resource === '/tax-hub/einvoices/create-from-bank') {
+    const body = parseJsonOrThrow(await readRawBody(request));
+    const bankTxId = String(body.bankTxId || '').trim();
+    if (!bankTxId) {
+      sendJson(response, 422, { message: 'Vui lòng chọn giao dịch ngân hàng nguồn.' });
+      return true;
+    }
+    const bankRow = await db.prepare('SELECT * FROM tax_hub_bank_transactions WHERE id = ?').get(bankTxId);
+    if (!bankRow) {
+      sendJson(response, 404, { message: 'Không tìm thấy giao dịch ngân hàng.' });
+      return true;
+    }
+    if (bankRow.transfer_type !== 'in') {
+      sendJson(response, 422, { message: 'Chỉ giao dịch tiền vào (Thu) mới được xuất hóa đơn bán hàng.' });
+      return true;
+    }
+
+    const ctx = await buildInvoiceBankCashContext();
+    const cashTx = ctx.cashByBankTxId.get(bankRow.id)
+      || (bankRow.reference_code ? ctx.cashByRef.get(String(bankRow.reference_code).trim().toLowerCase()) : null)
+      || (bankRow.payment_code ? ctx.cashByRef.get(String(bankRow.payment_code).trim().toLowerCase()) : null)
+      || null;
+    if (!cashTx || cashTx.status !== 'Đã hoàn thành') {
+      sendJson(response, 422, { message: 'Giao dịch ngân hàng này chưa được đồng bộ thành phiếu Thu chi (trạng thái Đã hoàn thành). Hãy đồng bộ Thu chi trước khi lập hóa đơn.' });
+      return true;
+    }
+
+    const existingInv = await db.prepare("SELECT id, reference_code, status FROM tax_hub_einvoices WHERE bank_tx_id = ? AND status NOT IN ('cancelled', 'voided_draft') LIMIT 1").get(bankRow.id);
+    if (existingInv && existingInv.status !== 'draft' && existingInv.status !== 'failed') {
+      sendJson(response, 409, { message: `Giao dịch ngân hàng này đã được xuất hóa đơn (${existingInv.reference_code}).` });
+      return true;
+    }
+
+    const cfg = await getSePayConfigInternal();
+    const bankAmt = Math.round(Number(bankRow.amount || 0));
+    const rawItems = Array.isArray(body.items) && body.items.length > 0
+      ? body.items
+      : [{
+        item_name: String(body.itemName || 'Dịch vụ công nghệ thông tin').trim(),
+        unit: String(body.unit || 'Lần').trim(),
+        quantity: 1,
+        vat_rate: body.vatRate !== undefined ? Number(body.vatRate) : 10,
+      }];
+
+    let subtotal = 0;
+    let vatAmount = 0;
+    const normalizedItems = rawItems.map((it, idx) => {
+      const qty = Math.max(0.001, Number(it.quantity || 1));
+      const rate = Number(it.vat_rate ?? it.tax_rate ?? it.vatRate ?? body.vatRate ?? 10);
+      const lineTotal = rawItems.length === 1 && !it.unitPrice && !it.unit_price
+        ? bankAmt
+        : Math.round(Number(it.total_amount ?? it.finalAmount ?? ((Number(it.unit_price ?? it.unitPrice ?? 0) * qty) * (1 + Math.max(0, rate) / 100))));
+      const lineSub = rate > 0 ? Math.round(lineTotal / (1 + rate / 100)) : lineTotal;
+      const lineTax = lineTotal - lineSub;
+      subtotal += lineSub;
+      vatAmount += lineTax;
+      const name = String(it.item_name || it.name || 'Dịch vụ công nghệ thông tin').trim();
+      return {
+        line_number: idx + 1,
+        line_type: 1,
+        item_code: String(it.item_code || it.sku || `DV${idx + 1}`),
+        item_name: name,
+        name,
+        unit: String(it.unit || 'Lần'),
+        quantity: qty,
+        unit_price: Math.round(lineSub / qty),
+        amount: lineSub,
+        tax_rate: rate,
+        tax_amount: lineTax,
+        total_amount: lineTotal,
+      };
+    });
+    const totalAmount = subtotal + vatAmount;
+    const vatRate = normalizedItems.length > 0 ? Number(normalizedItems[0].tax_rate || 0) : 10;
+
+    const rawBuyer = body.buyer && typeof body.buyer === 'object' ? body.buyer : {};
+    const externalId = String(bankRow.payment_code || bankRow.reference_code || bankRow.provider_tx_id || bankRow.id.slice(0, 12)).trim();
+    const safeExt = externalId.toUpperCase().replace(/[^A-Z0-9_-]/g, '').slice(0, 28) || bankRow.id.slice(0, 12).toUpperCase();
+    const referenceCode = existingInv?.reference_code || `KIYO-ERP-${safeExt}`;
+    const buyer = resolveCompliantEInvoiceBuyer(rawBuyer, {
+      externalId,
+      referenceCode,
+      policy,
+    });
+
+    const ts = nowIso();
+    const issuedDate = String(bankRow.transaction_date || ts).replace('T', ' ').slice(0, 19);
+    const tplCode = String(body.templateCode || cfg.einvoiceTemplateCode || '1').trim();
+    const series = String(body.invoiceSeries || cfg.einvoiceSeries || 'C26TKN').trim();
+
+    let rowId = existingInv?.id || '';
+    if (existingInv) {
+      await db.prepare(`UPDATE tax_hub_einvoices SET
+        bank_tx_id = ?, cash_transaction_id = ?, template_code = ?, invoice_series = ?,
+        subtotal_amount = ?, vat_rate = ?, vat_amount = ?, total_amount = ?,
+        buyer_json = ?, items_json = ?, updated_at = ?
+        WHERE id = ?`)
+        .run(
+          bankRow.id, cashTx.id, tplCode, series,
+          subtotal, vatRate, vatAmount, totalAmount,
+          JSON.stringify(buyer), JSON.stringify(normalizedItems), ts,
+          existingInv.id,
+        );
+    } else {
+      rowId = randomUUID();
+      await db.prepare(`INSERT INTO tax_hub_einvoices (
+        id, event_id, bank_tx_id, cash_transaction_id, app_code, external_id, reference_code, provider, environment, provider_account_id,
+        template_code, invoice_series, invoice_number, cqt_code, issued_date, currency,
+        subtotal_amount, vat_rate, vat_amount, total_amount, buyer_json, items_json, status,
+        tracking_code, pdf_url, xml_url, parent_einvoice_id, adjustment_type, last_error,
+        provider_response_json, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, 'erp', ?, ?, 'sepay', 'production', ?, ?, ?, '', '', ?, 'VND', ?, ?, ?, ?, ?, ?, 'draft', '', '', '', NULL, '', '', '{}', ?, ?)`)
+        .run(
+          rowId, bankRow.matched_event_id || null, bankRow.id, cashTx.id,
+          externalId, referenceCode, cfg.einvoiceProviderAccountId || '',
+          tplCode, series, issuedDate,
+          subtotal, vatRate, vatAmount, totalAmount,
+          JSON.stringify(buyer), JSON.stringify(normalizedItems), ts, ts,
+        );
+    }
+
+    let row = await db.prepare('SELECT * FROM tax_hub_einvoices WHERE id = ?').get(rowId);
+    if (body.issueNow) {
+      const client = createSePayEInvoiceClient({
+        environment: cfg.einvoiceEnvironment,
+        clientId: cfg.einvoiceClientId,
+        clientSecret: cfg.einvoiceClientSecret,
+        baseUrl: cfg.einvoiceBaseUrl || undefined,
+      });
+      const settings = await resolveSepayIssueSettings(cfg, client, body.providerAccountId || cfg.einvoiceProviderAccountId, tplCode, series);
+      if (!settings.providerAccountId) {
+        sendJson(response, 422, { message: 'Chưa chọn tài khoản nhà cung cấp HĐĐT trong cấu hình SePay.', invoice: serializeEInvoiceRow(row) });
+        return true;
+      }
+      const issueRes = await issueTaxHubEInvoiceRow({
+        row,
+        client,
+        providerAccountId: settings.providerAccountId,
+        resolvedTemplateCode: settings.resolvedTemplateCode,
+        resolvedInvoiceSeries: settings.resolvedInvoiceSeries,
+        allowedTemplates: settings.allowedTemplates,
+        policy,
+        cfg,
+        isDraft: false,
+        ts,
+        linkCtx: ctx,
+      });
+      if (!issueRes.ok) {
+        sendJson(response, issueRes.status || 502, { message: issueRes.error, invoice: serializeEInvoiceRow(row) });
+        return true;
+      }
+      await recordAuditEvent(actor.id, 'tax_hub.einvoice.create_from_bank', 'tax_hub_einvoices', rowId, {
+        bankTxId: bankRow.id, cashTransactionId: cashTx.id, cashCode: cashTx.code, issued: true,
+      });
+      sendJson(response, 201, { invoice: issueRes.invoice, providerResponse: issueRes.providerResponse });
+      return true;
+    }
+
+    await recordAuditEvent(actor.id, 'tax_hub.einvoice.create_from_bank', 'tax_hub_einvoices', rowId, {
+      bankTxId: bankRow.id, cashTransactionId: cashTx.id, cashCode: cashTx.code, issued: false,
+    });
+    sendJson(response, 201, { invoice: serializeEInvoiceRow(row) });
+    return true;
+  }
+
   if (method === 'POST' && resource === '/tax-hub/einvoices/batch-sync') {
     const cfg = await getSePayConfigInternal();
     const client = createSePayEInvoiceClient({
@@ -5582,6 +6643,17 @@ export async function handleTaxHubRequest({
     const ids = Array.isArray(body.ids) ? body.ids.map((v) => String(v || '').trim()).filter(Boolean).slice(0, 100) : [];
     const appCode = String(body.appCode || '').trim();
     const limit = Math.min(100, Math.max(1, Number(body.limit || 20)));
+    let pullSummary = null;
+    if (ids.length === 0 && cfg.einvoiceClientId && cfg.einvoiceClientSecret) {
+      pullSummary = await pullAndUpsertSePayEInvoices({
+        cfg,
+        client,
+        maxPages: 50,
+        perPage: 100,
+        fetchDetails: true,
+        trackJob: false,
+      });
+    }
     let rows;
     if (ids.length > 0) {
       const placeholders = ids.map(() => '?').join(',');
@@ -5618,8 +6690,8 @@ export async function handleTaxHubRequest({
     } finally {
       finishEInvoiceJob();
     }
-    await recordAuditEvent(actor.id, 'tax_hub.einvoice.batch_sync', 'tax_hub_einvoices', appCode || 'batch', { totalProcessed: rows.length, updatedCount, confirmedCqtCount, failedCount });
-    sendJson(response, 200, { totalProcessed: rows.length, updatedCount, confirmedCqtCount, failedCount, results });
+    await recordAuditEvent(actor.id, 'tax_hub.einvoice.batch_sync', 'tax_hub_einvoices', appCode || 'batch', { totalProcessed: rows.length, updatedCount, confirmedCqtCount, failedCount, pullSummary });
+    sendJson(response, 200, { totalProcessed: rows.length, updatedCount, confirmedCqtCount, failedCount, pullSummary, results });
     return true;
   }
 
@@ -5640,6 +6712,13 @@ export async function handleTaxHubRequest({
     const ts = nowIso();
 
     if (action === 'issue') {
+      if (!body.isDraft) {
+        const gate = await checkInvoiceReadyForIssue(row, { requireBankAndCash: true });
+        if (!gate.ok) {
+          sendJson(response, gate.status || 422, { message: gate.error });
+          return true;
+        }
+      }
       const settings = await resolveSepayIssueSettings(cfg, client, body.providerAccountId || row.provider_account_id, row.template_code, row.invoice_series);
       if (!settings.providerAccountId) {
         sendJson(response, 422, { message: 'Chưa chọn tài khoản nhà cung cấp HĐĐT trong cấu hình SePay.' });
@@ -5658,7 +6737,7 @@ export async function handleTaxHubRequest({
         ts,
       });
       if (!res.ok) {
-        sendJson(response, 502, { message: res.error });
+        sendJson(response, res.status || 502, { message: res.error });
         return true;
       }
       sendJson(response, 200, { invoice: res.invoice, providerResponse: res.providerResponse, ...(res.idempotentSync ? { idempotentSync: true } : {}) });

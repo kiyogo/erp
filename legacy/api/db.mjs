@@ -1221,6 +1221,19 @@ export async function initDatabaseSchema() {
     CREATE INDEX IF NOT EXISTS tax_hub_einvoices_event_idx ON tax_hub_einvoices(event_id);
   `);
 
+  const einvoiceColumnNames = new Set(isPg
+    ? (await queryAll("SELECT column_name FROM information_schema.columns WHERE table_name = 'tax_hub_einvoices' AND table_schema = current_schema()")).map(row => row.column_name)
+    : (await queryAll('PRAGMA table_info(tax_hub_einvoices)')).map(row => row.name));
+  for (const [name, definition] of [
+    ['bank_tx_id', "TEXT NOT NULL DEFAULT ''"],
+    ['cash_transaction_id', "TEXT NOT NULL DEFAULT ''"],
+  ]) {
+    if (einvoiceColumnNames.has(name)) continue;
+    await exec(`ALTER TABLE tax_hub_einvoices ADD COLUMN ${isPg ? 'IF NOT EXISTS ' : ''}${name} ${definition}`);
+  }
+  await exec('CREATE INDEX IF NOT EXISTS tax_hub_einvoices_bank_tx_idx ON tax_hub_einvoices(bank_tx_id)');
+  await exec('CREATE INDEX IF NOT EXISTS tax_hub_einvoices_cash_tx_idx ON tax_hub_einvoices(cash_transaction_id)');
+
   // Vai trò ủy quyền theo module (khác ADMIN và USER); rỗng nghĩa là không có.
   const userColumnNames = new Set(isPg
     ? (await queryAll("SELECT column_name FROM information_schema.columns WHERE table_name = 'users' AND table_schema = current_schema()")).map(row => row.column_name)
