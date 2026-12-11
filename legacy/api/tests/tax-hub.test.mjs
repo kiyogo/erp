@@ -1166,6 +1166,78 @@ test('SePay eInvoice pull sync, issued-without-cash warning, bank-cash decryptio
     assert.ok(issueFromBank.invoice.cashTransactionId);
     assert.equal(createdPayloads.length, 1);
     assert.equal(createdPayloads[0].reference_code, 'KIYO-ERP-KMCNAPDE7MBR');
+
+    // 8. Unposted-preview + strict Vietnamese accounting law validation on custom items + dual GL write
+    await req('/integrations/sepay/config', 'PUT', { autoPostCashTransactions: false });
+    await sendBankWh({
+      id: 991003,
+      gateway: 'MBBank',
+      transactionDate: '2026-12-11 23:55:00',
+      accountNumber: '6666662018',
+      code: 'KMCNAPBATCH1',
+      content: 'CT tu 0011223344 NGUYEN VAN A toi 6666662018',
+      transferType: 'in',
+      transferAmount: 50000,
+      referenceCode: 'FT261211991003',
+    });
+    const previewRes = await req(`/tax-hub/bank-transactions/unposted-preview?bankAccountId=${encodeURIComponent(bankAccountId)}`);
+    assert.equal(previewRes.accountingContext.regime, 'TT133');
+    assert.ok(previewRes.accountingContext.validPostingOptions.some((o) => o.code === '1121'));
+    const candItem = previewRes.items.find((i) => i.paymentCode === 'KMCNAPBATCH1');
+    assert.ok(candItem);
+    assert.equal(candItem.legalOk, true);
+    assert.equal(candItem.debitAccount, '1121');
+
+    // Reject illegal debitAccount === creditAccount & closed period
+    await req('/tax-hub/bank-transactions/post-to-cash', 'POST', {
+      bankAccountId,
+      items: [{
+        ...candItem,
+        debitAccount: '1121',
+        creditAccount: '1121',
+      }],
+    }, 422);
+
+    await req('/tax-hub/bank-transactions/post-to-cash', 'POST', {
+      bankAccountId,
+      items: [{
+        ...candItem,
+        debitAccount: '131', // Thu cannot debit 131 instead of 112*
+        creditAccount: '1121',
+      }],
+    }, 422);
+
+    await req('/tax-hub/bank-transactions/post-to-cash', 'POST', {
+      bankAccountId,
+      items: [{
+        ...candItem,
+        date: '2026-02-15', // closed 2026-Q1
+      }],
+    }, 422);
+
+    // Valid custom line writes both finance_cash_transactions and finance_general_ledger
+    const validBatch = await req('/tax-hub/bank-transactions/post-to-cash', 'POST', {
+      bankAccountId,
+      items: [{
+        ...candItem,
+        recipientOrPayer: 'Nguyễn Văn A',
+        category: 'Thu tiền khách hàng chuyển khoản',
+        debitAccount: '1121',
+        creditAccount: '5113',
+        description: 'Thu tiền dịch vụ Cloud KiyoMC',
+      }],
+    });
+    assert.equal(validBatch.postedCount, 1);
+    const postedItem = validBatch.results[0];
+    assert.equal(postedItem.debitAccount, '1121');
+    assert.equal(postedItem.creditAccount, '5113');
+
+    const glRes = await req('/collections/finance_general_ledger');
+    const glMatched = (glRes.data || []).find((g) => g.voucherCode === postedItem.code);
+    assert.ok(glMatched, 'Expected corresponding General Ledger entry in finance_general_ledger');
+    assert.equal(glMatched.debitAccount, '1121');
+    assert.equal(glMatched.creditAccount, '5113');
+    assert.equal(glMatched.amount, 50000);
   } finally {
     await new Promise((resolve) => mockServer.close(resolve));
   }
