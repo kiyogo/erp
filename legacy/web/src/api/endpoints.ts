@@ -1887,6 +1887,8 @@ export interface TaxHubBankTx {
 export interface TaxHubEInvoice {
   id: string;
   eventId: string;
+  bankTxId?: string;
+  cashTransactionId?: string;
   appCode: string;
   externalId: string;
   referenceCode: string;
@@ -1907,6 +1909,64 @@ export interface TaxHubEInvoice {
   pdfUrl: string;
   xmlUrl: string;
   lastError: string;
+  cashSyncStatus?: 'synced' | 'pending_cash_approval' | 'bank_only_no_cash' | 'missing_cash';
+  issuedWithoutCash?: boolean;
+  readyToIssue?: boolean;
+  links?: {
+    eventId?: string;
+    ledgerEntryKey?: string;
+    bankTxId?: string;
+    cashTransactionId?: string;
+    cashTransactionCode?: string;
+    cashTransactionStatus?: string;
+    bankAccountId?: string;
+    bankAccountName?: string;
+    bankTransactionDate?: string;
+    bankAmount?: number;
+    paymentCode?: string;
+    crmCustomerId?: string;
+    crmCustomerCode?: string;
+    sourceDocumentId?: string;
+    parentEinvoiceId?: string;
+    adjustmentType?: string;
+    refundEventId?: string;
+  };
+}
+
+export interface TaxHubBankCashSummaryItem {
+  id: string;
+  bankName: string;
+  accountNumber: string;
+  accountHolder: string;
+  provider: string;
+  displayName: string;
+  totalBankTx: number;
+  postedCount: number;
+  unpostedCount: number;
+  unpostedInCount: number;
+  unpostedOutCount: number;
+}
+
+export interface TaxHubEInvoiceBankCandidate {
+  bankTxId: string;
+  provider: string;
+  bankAccountId: string;
+  bankAccountName: string;
+  accountNumber: string;
+  transactionDate: string;
+  amount: number;
+  paymentCode: string;
+  referenceCode: string;
+  content: string;
+  counterpartyName: string;
+  cashSynced: boolean;
+  cashTransactionId: string;
+  cashTransactionCode: string;
+  cashTransactionStatus: string;
+  einvoiceId: string;
+  invoiceNumber: string;
+  invoiceStatus: string;
+  cqtCode: string;
 }
 
 export const taxHubApi = {
@@ -1945,10 +2005,44 @@ export const taxHubApi = {
     api.post<any>('/tax-hub/migration/reclassify-legacy', payload),
   listBankTransactions: (params?: { provider?: string; transferType?: string; reconcileStatus?: string; accountNumber?: string; from?: string; to?: string; limit?: number }) =>
     api.get<{ data: Array<TaxHubBankTx & { postedCashCode?: string; balanceAfter?: number | null; counterpartyName?: string; counterpartyAccount?: string; counterpartyBank?: string }> }>('/tax-hub/bank-transactions', { params }),
-  postBankTransactionsToCash: (payload: { ids?: string[]; accountNumber?: string; limit?: number }) =>
-    api.post<{ postedCount: number; skippedCount: number; results: any[] }>('/tax-hub/bank-transactions/post-to-cash', payload),
+  getBankCashSyncSummary: (accountId?: string) =>
+    api.get<{
+      bankAccounts: TaxHubBankCashSummaryItem[];
+      selectedAccount: TaxHubBankCashSummaryItem | null;
+      autoPostCashTransactions: boolean;
+      sepayAutoPost: boolean;
+      pay2sAutoPost: boolean;
+    }>('/tax-hub/bank-transactions/cash-sync-summary', accountId ? { params: { accountId } } : undefined),
+  postBankTransactionsToCash: (payload: {
+    ids?: string[];
+    bankAccountId?: string;
+    accountNumber?: string;
+    dateFrom?: string;
+    dateTo?: string;
+    limit?: number;
+    syncGatewayFirst?: boolean;
+    autoPostCashTransactions?: boolean;
+  }) =>
+    api.post<{ postedCount: number; skippedCount: number; results: any[]; gatewaySync?: any }>('/tax-hub/bank-transactions/post-to-cash', payload, { timeout: 60000 }),
   listEInvoices: (params?: { status?: string; appCode?: string; limit?: number }) =>
     api.get<{ data: TaxHubEInvoice[] }>('/tax-hub/einvoices', { params }),
+  syncEInvoicesFromSePay: (payload?: { maxPages?: number; perPage?: number; fetchDetails?: boolean }) =>
+    api.post<{ fetched: number; pagesFetched: number; created: number; updated: number; confirmedCqt: number; linkedCash: number; failed: number }>('/tax-hub/einvoices/sync-from-sepay', payload || {}, { timeout: 180000 }),
+  listEInvoiceBankCandidates: (params?: { bankAccountId?: string; onlySyncedToCash?: string | boolean; onlyUninvoiced?: string | boolean; search?: string; page?: number; pageSize?: number }) =>
+    api.get<{ data: TaxHubEInvoiceBankCandidate[]; bankAccounts: Array<{ id: string; bankName: string; accountNumber: string; displayName: string; provider: string }>; pagination: { page: number; pageSize: number; total: number; totalPages: number } }>('/tax-hub/einvoices/bank-candidates', { params }),
+  createEInvoiceFromBank: (payload: {
+    bankTxId: string;
+    buyer?: Record<string, unknown>;
+    items?: Array<Record<string, unknown>>;
+    itemName?: string;
+    unit?: string;
+    vatRate?: number;
+    templateCode?: string;
+    invoiceSeries?: string;
+    providerAccountId?: string;
+    issueNow?: boolean;
+  }) =>
+    api.post<{ invoice: TaxHubEInvoice; providerResponse?: any }>('/tax-hub/einvoices/create-from-bank', payload, { timeout: 60000 }),
   issueEInvoice: (id: string, payload?: Record<string, unknown>) =>
     api.post<{ invoice: TaxHubEInvoice }>(`/tax-hub/einvoices/${encodeURIComponent(id)}/issue`, payload || {}, { timeout: 60000 }),
   batchIssueEInvoices: (payload: { ids?: string[]; appCode?: string; limit?: number }) =>

@@ -1267,8 +1267,9 @@ export const BankAccountsModule: React.FC = () => {
                       setPostingGatewayCash(true);
                       try {
                         const { data: res } = await taxHubApi.postBankTransactionsToCash({
+                          bankAccountId: targetStatementAccount?.key || undefined,
                           accountNumber: targetStatementAccount?.accountNumber || undefined,
-                          limit: 200,
+                          limit: 5000,
                         });
                         message.success(`Đã ghi ${res.postedCount} phiếu mới sang Sổ Thu, chi tiền.`);
                         await loadData();
