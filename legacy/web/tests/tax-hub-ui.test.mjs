@@ -10,6 +10,8 @@ const read = (rel) => readFileSync(path.join(webRoot, rel), 'utf8');
 const panels = [
   'src/modules/finance/BankGatewayPanel.tsx',
   'src/modules/finance/SePayEInvoicePanel.tsx',
+  'src/modules/finance/EInvoiceModule.tsx',
+  'src/modules/finance/CashTransactionsModule.tsx',
   'src/modules/finance/TaxDynamicPanels.tsx',
   'src/modules/admin/OpenApiConnectorsPanel.tsx',
   'src/modules/finance/FinanceMasterSelects.tsx',
@@ -61,6 +63,17 @@ test('Features are placed inside existing ERP pages with zero duplicate menus or
     assert.match(menu, new RegExp(`id:\\s*'${id}'`), id);
   }
   assert.match(read('src/components/generic/GenericModulePage.tsx'), /\/finance\/prepaid/);
+
+  // 7. SePay eInvoice sync-down, issuedWithoutCash warnings, and bank->cash->invoice gate
+  assert.match(einv, /Đồng bộ từ SePay/);
+  assert.match(einv, /Xuất hóa đơn từ ngân hàng/);
+  assert.match(einv, /issued_without_cash/);
+  assert.match(einv, /createEInvoiceFromBank/);
+
+  const cash = read('src/modules/finance/CashTransactionsModule.tsx');
+  assert.match(cash, /Thu chi tự động/);
+  assert.match(cash, /getBankCashSyncSummary/);
+  assert.match(cash, /postBankTransactionsToCash/);
 });
 
 test('Zero em-dash (U+2014) characters anywhere in legacy/web/src', () => {

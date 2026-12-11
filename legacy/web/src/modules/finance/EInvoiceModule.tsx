@@ -22,7 +22,7 @@ import {
 import { KTable } from '../../components/KTable';
 import { Modal, Form, Input, Select, Button, message, Card, Tag, Alert, DatePicker, Segmented } from '../../custom-ui';
 import api from '../../api/axios';
-import { collectionsApi, crmContactsApi, taxHubApi, type CrmContact, type TaxHubEInvoice } from '../../api/endpoints';
+import { collectionsApi, crmContactsApi, taxHubApi, type CrmContact, type TaxHubEInvoice, type TaxHubEInvoiceBankCandidate } from '../../api/endpoints';
 import { useAuth } from '../../context/AuthContext';
 import { downloadFile, generateValidPdfBlob, generateValidXlsxBlob } from '../../utils/fileExporter';
 import { formatStandardCode } from '../../utils/systemCode';
@@ -234,6 +234,8 @@ export const EInvoiceModule: React.FC = () => {
     failedCount: 0,
     adjustedReplacedCount: 0,
     cancelledCount: 0,
+    issuedWithoutCashCount: 0,
+    issuedWithoutCashValue: 0,
   });
   const [legalStatusFilter, setLegalStatusFilter] = useState<string>(() => {
     const qStatus = new URLSearchParams(location.search).get('status');
@@ -440,6 +442,15 @@ export const EInvoiceModule: React.FC = () => {
   const [createForm] = Form.useForm();
   const [quickCustomerForm] = Form.useForm();
   const [templateForm] = Form.useForm();
+  const [bankIssueForm] = Form.useForm();
+  const [syncingFromSePay, setSyncingFromSePay] = useState(false);
+  const [bankIssueModalOpen, setBankIssueModalOpen] = useState(false);
+  const [bankIssueSubmitting, setBankIssueSubmitting] = useState(false);
+  const [bankCandidatesLoading, setBankCandidatesLoading] = useState(false);
+  const [bankAccountsForIssue, setBankAccountsForIssue] = useState<Array<{ id: string; bankName: string; accountNumber: string; displayName: string; provider: string }>>([]);
+  const [selectedIssueBankId, setSelectedIssueBankId] = useState<string>('');
+  const [bankCandidates, setBankCandidates] = useState<TaxHubEInvoiceBankCandidate[]>([]);
+  const [selectedBankTxId, setSelectedBankTxId] = useState<string>('');
 
   const updateInvoiceLine = (key: string, patch: Partial<EInvoiceLineDraft>) => {
     setInvoiceLines(current => current.map(line => line.key === key ? { ...line, ...patch } : line));
@@ -752,7 +763,28 @@ export const EInvoiceModule: React.FC = () => {
     providerSyncStatus: string;
     paymentStatus: string;
     postingStatus: string;
-    links?: { eventId?: string; ledgerEntryKey?: string; bankTxId?: string; crmCustomerId?: string; crmCustomerCode?: string; sourceDocumentId?: string; parentEinvoiceId?: string; adjustmentType?: string; refundEventId?: string };
+    cashSyncStatus?: string;
+    issuedWithoutCash?: boolean;
+    readyToIssue?: boolean;
+    links?: {
+      eventId?: string;
+      ledgerEntryKey?: string;
+      bankTxId?: string;
+      cashTransactionId?: string;
+      cashTransactionCode?: string;
+      cashTransactionStatus?: string;
+      bankAccountId?: string;
+      bankAccountName?: string;
+      bankTransactionDate?: string;
+      bankAmount?: number;
+      paymentCode?: string;
+      crmCustomerId?: string;
+      crmCustomerCode?: string;
+      sourceDocumentId?: string;
+      parentEinvoiceId?: string;
+      adjustmentType?: string;
+      refundEventId?: string;
+    };
     internal?: EInvoice;
     synced?: TaxHubEInvoice;
   };
@@ -789,10 +821,138 @@ export const EInvoiceModule: React.FC = () => {
     providerSyncStatus: inv.providerSyncStatus || 'not_sent',
     paymentStatus: inv.paymentStatus || 'unpaid',
     postingStatus: inv.postingStatus || 'pending',
+    cashSyncStatus: inv.cashSyncStatus || 'missing_cash',
+    issuedWithoutCash: Boolean(inv.issuedWithoutCash),
+    readyToIssue: Boolean(inv.readyToIssue),
     links: inv.links,
     synced: inv.source === 'synced' ? inv : undefined,
     internal: inv.internal,
   }));
+
+  const loadBankCandidates = async (bankAccountId?: string) => {
+    setBankCandidatesLoading(true);
+    try {
+      const targetBankId = bankAccountId !== undefined ? bankAccountId : selectedIssueBankId;
+      const { data: res } = await taxHubApi.listEInvoiceBankCandidates({
+        bankAccountId: targetBankId || undefined,
+        onlyUninvoiced: '1',
+        page: 1,
+        pageSize: 100,
+      });
+      const banks = Array.isArray(res?.bankAccounts) ? res.bankAccounts : [];
+      const list = Array.isArray(res?.data) ? res.data : [];
+      setBankAccountsForIssue(banks);
+      if (!targetBankId && banks.length === 1) {
+        setSelectedIssueBankId(banks[0].id);
+      }
+      setBankCandidates(list);
+      if (selectedBankTxId && !list.some((item) => item.bankTxId === selectedBankTxId)) {
+        setSelectedBankTxId('');
+      }
+    } catch (err: any) {
+      setBankCandidates([]);
+      message.error(err?.response?.data?.message || 'Không tải được giao dịch ngân hàng để lập hóa đơn.');
+    } finally {
+      setBankCandidatesLoading(false);
+    }
+  };
+
+  const openBankIssueModal = () => {
+    bankIssueForm.resetFields();
+    bankIssueForm.setFieldsValue({
+      buyerType: 'individual',
+      buyerName: 'Bán cho người tiêu dùng',
+      itemName: 'Dịch vụ công nghệ thông tin',
+      unit: 'Lần',
+      vatRate: 10,
+      templateCode: sepayCfg?.einvoiceTemplateCode || '1',
+      invoiceSeries: sepayCfg?.einvoiceSeries || 'C26TKN',
+    });
+    setSelectedBankTxId('');
+    setBankIssueModalOpen(true);
+    void loadBankCandidates();
+  };
+
+  const handleSyncFromSePay = async () => {
+    setSyncingFromSePay(true);
+    try {
+      const { data: res } = await taxHubApi.syncEInvoicesFromSePay();
+      message.success(`Đã đồng bộ ${res.fetched} hóa đơn từ SePay (tạo mới ${res.created}, cập nhật ${res.updated}, có CQT ${res.confirmedCqt}).`);
+      await loadSyncedData();
+    } catch (err: any) {
+      message.error(err?.response?.data?.message || 'Đồng bộ hóa đơn từ SePay thất bại.');
+    } finally {
+      setSyncingFromSePay(false);
+    }
+  };
+
+  const handlePostBankTxForInvoice = async (bankTxId: string, bankAccountId?: string) => {
+    setSyncedBusy(true);
+    try {
+      const { data: postRes } = await taxHubApi.postBankTransactionsToCash({
+        ids: [bankTxId],
+        bankAccountId: bankAccountId || undefined,
+      });
+      message.success(postRes.postedCount > 0 ? 'Đã ghi phiếu Thu chi từ sao kê ngân hàng.' : 'Phiếu Thu chi đã tồn tại và được liên kết.');
+      await Promise.all([
+        loadSyncedData(),
+        bankIssueModalOpen ? loadBankCandidates(selectedIssueBankId) : Promise.resolve(),
+      ]);
+    } catch (err: any) {
+      message.error(err?.response?.data?.message || 'Không ghi được phiếu Thu chi từ ngân hàng.');
+    } finally {
+      setSyncedBusy(false);
+    }
+  };
+
+  const selectedBankCandidate = bankCandidates.find((c) => c.bankTxId === selectedBankTxId) || null;
+
+  const handleCreateFromBankSubmit = async (issueNow: boolean) => {
+    if (!selectedBankCandidate) {
+      message.error('Vui lòng chọn giao dịch ngân hàng.');
+      return;
+    }
+    if (!selectedBankCandidate.cashSynced) {
+      message.error('Giao dịch ngân hàng chưa đồng bộ phiếu Thu chi. Hãy bấm Ghi thu chi trước khi lập hóa đơn.');
+      return;
+    }
+    let values: any;
+    try {
+      values = await bankIssueForm.validateFields();
+    } catch {
+      message.error('Vui lòng kiểm tra thông tin người mua và hàng hóa, dịch vụ.');
+      return;
+    }
+    setBankIssueSubmitting(true);
+    try {
+      const { data: res } = await taxHubApi.createEInvoiceFromBank({
+        bankTxId: selectedBankCandidate.bankTxId,
+        buyer: {
+          type: values.buyerType === 'organization' ? 'organization' : 'individual',
+          name: String(values.buyerName || 'Bán cho người tiêu dùng').trim(),
+          taxCode: String(values.buyerTaxCode || '').trim(),
+          address: String(values.buyerAddress || '').trim(),
+          email: String(values.buyerEmail || '').trim(),
+          phone: String(values.buyerPhone || '').trim(),
+        },
+        itemName: String(values.itemName || 'Dịch vụ công nghệ thông tin').trim(),
+        unit: String(values.unit || 'Lần').trim(),
+        vatRate: Number(values.vatRate ?? 10),
+        templateCode: String(values.templateCode || sepayCfg?.einvoiceTemplateCode || '1').trim(),
+        invoiceSeries: String(values.invoiceSeries || sepayCfg?.einvoiceSeries || 'C26TKN').trim(),
+        issueNow,
+      });
+      message.success(issueNow
+        ? `Đã gửi phát hành hóa đơn ${res.invoice.referenceCode} qua SePay.`
+        : `Đã lưu nháp hóa đơn ${res.invoice.referenceCode} từ giao dịch ngân hàng.`);
+      setBankIssueModalOpen(false);
+      await loadSyncedData();
+    } catch (err: any) {
+      message.error(err?.response?.data?.message || 'Không thể lập hóa đơn từ giao dịch ngân hàng.');
+    } finally {
+      setBankIssueSubmitting(false);
+    }
+  };
 
   const openStoredEInvoiceFile = async (invoiceId: string, format: 'pdf' | 'xml') => {
     try {
@@ -1074,24 +1234,37 @@ export const EInvoiceModule: React.FC = () => {
         </div>
       )}
 
-      {/* VIEW: CREATE (Danh sách hóa đơn lập thủ công + mở hộp thoại lập mới) */}
+      {/* VIEW: CREATE (Danh sách hóa đơn lập thủ công + mở hộp thoại lập mới từ ngân hàng) */}
       {isCreate && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+          <Alert
+            type="info"
+            showIcon
+            message="Quy trình xuất hóa đơn điện tử mới từ ngân hàng và Thu chi"
+            description="Hóa đơn điện tử mới phải được lập từ giao dịch tiền vào trên sao kê ngân hàng đã đồng bộ sang Sổ Thu chi."
+          />
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
-            <h3 style={{ margin: 0, fontSize: 16 }}>Hóa đơn lập thủ công</h3>
-            <Button
-              type="primary"
-              icon={<PlusOutlined />}
-              style={{ backgroundColor: '#009688', borderColor: '#009688' }}
-              onClick={() => {
-                form.resetFields();
-                setEditingRecord(null);
-                setInvoiceLines([blankInvoiceLine()]);
-                setModalOpen(true);
-              }}
-            >
-              Lập hóa đơn mới
-            </Button>
+            <h3 style={{ margin: 0, fontSize: 16 }}>Hóa đơn lập từ ngân hàng và nháp nội bộ</h3>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              <Button
+                onClick={() => {
+                  form.resetFields();
+                  setEditingRecord(null);
+                  setInvoiceLines([blankInvoiceLine()]);
+                  setModalOpen(true);
+                }}
+              >
+                Lập nháp nội bộ
+              </Button>
+              <Button
+                type="primary"
+                icon={<PlusOutlined />}
+                style={{ backgroundColor: '#009688', borderColor: '#009688' }}
+                onClick={openBankIssueModal}
+              >
+                Xuất hóa đơn từ ngân hàng
+              </Button>
+            </div>
           </div>
           <div className="transparent-table-card">
             <KTable
@@ -1257,6 +1430,26 @@ export const EInvoiceModule: React.FC = () => {
       {/* VIEW: DEFAULT (Một danh sách hóa đơn điện tử thống nhất theo chuẩn MISA) */}
       {isList && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+          {unifiedTotals.issuedWithoutCashCount > 0 && (
+            <Alert
+              type="warning"
+              showIcon
+              message={`Có ${unifiedTotals.issuedWithoutCashCount} hóa đơn đã xuất nhưng chưa có phiếu thu chi (${unifiedTotals.issuedWithoutCashValue.toLocaleString('vi-VN')} ₫)`}
+              description={
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
+                  <span>Các hóa đơn đã phát hành qua SePay vẫn được ghi nhận đầy đủ, nhưng chưa có phiếu thu chi tương ứng trong sổ Thu chi ngân hàng.</span>
+                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                    <Button onClick={() => { setListSourceFilter('all'); setLegalStatusFilter('issued_without_cash'); setUnifiedPage(1); }}>
+                      Xem hóa đơn thiếu thu chi
+                    </Button>
+                    <Button onClick={() => navigate('/admin/finance/cash/transactions')}>
+                      Đồng bộ tại Sổ Thu chi
+                    </Button>
+                  </div>
+                </div>
+              }
+            />
+          )}
           {listSourceFilter === 'all' && (
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
               <Segmented
@@ -1268,6 +1461,7 @@ export const EInvoiceModule: React.FC = () => {
                 options={[
                   { value: 'all', label: 'Tất cả' },
                   { value: 'issued_all', label: 'Đã phát hành' },
+                  { value: 'issued_without_cash', label: unifiedTotals.issuedWithoutCashCount > 0 ? `Thiếu thu chi (${unifiedTotals.issuedWithoutCashCount})` : 'Thiếu thu chi' },
                   { value: 'draft', label: 'Chờ phát hành' },
                   ...(unifiedTotals.failedCount > 0 ? [{ value: 'failed', label: 'Lỗi phát hành' }] : []),
                   { value: 'voided_draft', label: 'Không xuất' },
@@ -1298,6 +1492,7 @@ export const EInvoiceModule: React.FC = () => {
                       { value: 'issued_all', label: 'Đã phát hành / chờ CQT' },
                       { value: 'issued_with_cqt', label: 'Đã phát hành có mã CQT' },
                       { value: 'issued_pending_cqt', label: 'Đã cấp số, chờ mã CQT' },
+                      { value: 'issued_without_cash', label: 'Đã xuất, chưa có thu chi' },
                       { value: 'draft', label: 'Chờ phát hành' },
                       { value: 'failed', label: 'Lỗi phát hành' },
                       { value: 'voided_draft', label: 'Không xuất' },
@@ -1332,6 +1527,9 @@ export const EInvoiceModule: React.FC = () => {
               )}
             </div>
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              <Button icon={<SyncOutlined />} loading={syncingFromSePay} onClick={() => void handleSyncFromSePay()}>
+                Đồng bộ từ SePay
+              </Button>
               <Button icon={<SyncOutlined />} onClick={() => void loadSyncedData()}>Làm mới</Button>
               <Button icon={<DownloadOutlined />} onClick={exportInvoiceList} disabled={!filteredData.length}>
                 Xuất bảng kê nội bộ
@@ -1443,6 +1641,13 @@ export const EInvoiceModule: React.FC = () => {
               )}
               <Button
                 type="primary"
+                icon={<SendOutlined />}
+                onClick={openBankIssueModal}
+                style={{ backgroundColor: '#009688', borderColor: '#009688' }}
+              >
+                Xuất hóa đơn từ ngân hàng
+              </Button>
+              <Button
                 icon={<PlusOutlined />}
                 onClick={() => {
                   form.resetFields();
@@ -1450,9 +1655,8 @@ export const EInvoiceModule: React.FC = () => {
                   setInvoiceLines([blankInvoiceLine()]);
                   setModalOpen(true);
                 }}
-                style={{ backgroundColor: '#009688', borderColor: '#009688' }}
               >
-                Lập bản nháp mới
+                Lập bản nháp nội bộ
               </Button>
             </div>
           </div>
@@ -1610,18 +1814,32 @@ export const EInvoiceModule: React.FC = () => {
                     render: (d: string) => <span style={{ fontSize: 12.5, color: '#64748B' }}>{d || 'Chưa cấp'}</span>,
                   },
                   {
-                    title: 'Trạng thái pháp lý, thanh toán, ghi sổ',
+                    title: 'Trạng thái pháp lý, thanh toán, thu chi',
                     key: 'status',
-                    width: 245,
+                    width: 270,
                     render: (_: unknown, row: UnifiedEInvoiceRow) => {
                       const payTag = PAYMENT_STATUS_TAG[row.paymentStatus] || PAYMENT_STATUS_TAG.unpaid;
                       const postTag = POSTING_STATUS_TAG[row.postingStatus] || POSTING_STATUS_TAG.pending;
+                      const cashStatusNode = row.issuedWithoutCash ? (
+                        <Tag color="warning">Đã xuất, chưa có thu chi</Tag>
+                      ) : row.cashSyncStatus === 'synced' ? (
+                        <Tag color="success">
+                          {row.links?.cashTransactionCode ? `Đã thu chi (${row.links.cashTransactionCode})` : 'Đã đồng bộ thu chi'}
+                        </Tag>
+                      ) : row.cashSyncStatus === 'pending_cash_approval' ? (
+                        <Tag color="processing">Thu chi chờ duyệt</Tag>
+                      ) : row.cashSyncStatus === 'bank_only_no_cash' ? (
+                        <Tag color="warning">Có ngân hàng, chưa thu chi</Tag>
+                      ) : (
+                        <Tag color="default">Chưa gắn ngân hàng và thu chi</Tag>
+                      );
                       if (row.source === 'synced' && row.synced) {
                         const meta = getSyncedEInvoiceStatusMeta(row.synced);
                         return (
                           <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
                             <Tag color={meta.color}>{meta.label}</Tag>
                             <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
+                              {cashStatusNode}
                               <Tag color={payTag.color}>{payTag.label}</Tag>
                               <Tag color={postTag.color}>{postTag.label}</Tag>
                             </div>
@@ -1642,6 +1860,7 @@ export const EInvoiceModule: React.FC = () => {
                                 ? <Tag color="warning">Dữ liệu cũ · Chưa xác minh CQT</Tag>
                                 : <Tag color="warning">Nháp nội bộ · Chưa phát hành</Tag>}
                           <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
+                            {cashStatusNode}
                             <Tag color={payTag.color}>{payTag.label}</Tag>
                             <Tag color={postTag.color}>{postTag.label}</Tag>
                           </div>
@@ -1652,14 +1871,32 @@ export const EInvoiceModule: React.FC = () => {
                   {
                     title: 'Thao tác',
                     key: 'actions',
-                    width: 280,
+                    width: 300,
                     render: (_: unknown, row: UnifiedEInvoiceRow) => {
                       if (row.source === 'synced' && row.synced) {
                         const inv = row.synced;
+                        const linkedBankTxId = row.links?.bankTxId;
+                        const linkedBankId = row.links?.bankAccountId;
+                        const blockedByCashGate = ['draft', 'failed'].includes(inv.status) && !row.readyToIssue;
                         return (
                           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+                            {row.issuedWithoutCash && linkedBankTxId && (
+                              <Button
+                                disabled={syncedBusy}
+                                onClick={() => void handlePostBankTxForInvoice(linkedBankTxId, linkedBankId)}
+                              >
+                                Ghi thu chi
+                              </Button>
+                            )}
                             {['draft', 'failed'].includes(inv.status) && (
-                              <Button type="primary" icon={<SendOutlined />} disabled={syncedBusy} style={{ backgroundColor: '#009688', borderColor: '#009688' }} onClick={() => handleSyncedAction(inv, 'issue')}>
+                              <Button
+                                type="primary"
+                                icon={<SendOutlined />}
+                                disabled={syncedBusy || blockedByCashGate}
+                                title={blockedByCashGate ? 'Chỉ được phát hành sau khi giao dịch ngân hàng đã đồng bộ và hoàn thành phiếu Thu chi.' : 'Phát hành hóa đơn lên SePay'}
+                                style={blockedByCashGate ? undefined : { backgroundColor: '#009688', borderColor: '#009688' }}
+                                onClick={() => handleSyncedAction(inv, 'issue')}
+                              >
                                 Phát hành
                               </Button>
                             )}
@@ -1813,6 +2050,156 @@ export const EInvoiceModule: React.FC = () => {
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
             <Button disabled={syncedBusy} onClick={() => setSyncedReasonModal(null)}>Hủy</Button>
             <Button type="primary" loading={syncedBusy} style={{ backgroundColor: '#009688', borderColor: '#009688' }} onClick={() => void submitSyncedReason()}>Gửi nhà cung cấp</Button>
+          </div>
+        </div>
+      </Modal>
+
+      <Modal
+        title="Xuất hóa đơn từ giao dịch ngân hàng và thu chi"
+        open={bankIssueModalOpen}
+        onCancel={() => !bankIssueSubmitting && setBankIssueModalOpen(false)}
+        footer={null}
+        width={780}
+      >
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 14, marginTop: 14 }}>
+          <Alert
+            type="info"
+            showIcon
+            message="Quy trình bắt buộc: Giao dịch ngân hàng -> Đồng bộ Sổ Thu chi -> Xuất hóa đơn điện tử"
+            description="Chỉ những giao dịch tiền vào ngân hàng đã có phiếu Thu hoàn thành trong Sổ Thu chi mới được phép phát hành hóa đơn điện tử."
+          />
+
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 2fr', gap: 14 }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+              <span style={{ fontSize: 13, color: '#475569' }}>Tài khoản ngân hàng</span>
+              <Select
+                allowClear
+                value={selectedIssueBankId || undefined}
+                placeholder={bankCandidatesLoading ? 'Đang tải ngân hàng...' : 'Tất cả tài khoản ngân hàng'}
+                style={{ width: '100%' }}
+                onChange={(val: string) => {
+                  const nextId = val || '';
+                  setSelectedIssueBankId(nextId);
+                  void loadBankCandidates(nextId);
+                }}
+                options={[
+                  { value: '', label: 'Tất cả tài khoản ngân hàng' },
+                  ...bankAccountsForIssue.map((b) => ({
+                    value: b.id,
+                    label: b.displayName || `${b.bankName}${b.accountNumber ? ` · ${b.accountNumber}` : ''}`,
+                  })),
+                ]}
+              />
+            </div>
+
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+              <span style={{ fontSize: 13, color: '#475569' }}>Giao dịch ngân hàng chưa xuất hóa đơn</span>
+              <Select
+                showSearch
+                value={selectedBankTxId || undefined}
+                placeholder={bankCandidatesLoading ? 'Đang tải giao dịch...' : bankCandidates.length ? 'Chọn giao dịch tiền vào từ ngân hàng' : 'Không có giao dịch ngân hàng phù hợp'}
+                style={{ width: '100%' }}
+                onChange={(val: string) => setSelectedBankTxId(val || '')}
+                options={bankCandidates.map((c) => ({
+                  value: c.bankTxId,
+                  label: `${c.transactionDate} · +${Number(c.amount || 0).toLocaleString('vi-VN')} ₫ · ${c.paymentCode || c.bankTxId.slice(0, 8)} · ${c.cashSynced ? `Đã thu chi: ${c.cashTransactionCode}` : 'Chưa thu chi'}`,
+                }))}
+              />
+            </div>
+          </div>
+
+          {selectedBankCandidate && (
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+              <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', fontSize: 13, color: '#334155' }}>
+                <Tag color="cyan">{selectedBankCandidate.bankAccountName}{selectedBankCandidate.accountNumber ? ` · ${selectedBankCandidate.accountNumber}` : ''}</Tag>
+                <span>Số tiền: {Number(selectedBankCandidate.amount || 0).toLocaleString('vi-VN')} ₫</span>
+                <span>Ngày: {selectedBankCandidate.transactionDate}</span>
+                {selectedBankCandidate.cashSynced ? (
+                  <Tag color="success">Đã thu chi ({selectedBankCandidate.cashTransactionCode})</Tag>
+                ) : (
+                  <Tag color="warning">Chưa có phiếu thu chi hoàn thành</Tag>
+                )}
+              </div>
+              {!selectedBankCandidate.cashSynced && (
+                <Button
+                  loading={syncedBusy}
+                  onClick={() => void handlePostBankTxForInvoice(selectedBankCandidate.bankTxId, selectedBankCandidate.bankAccountId)}
+                >
+                  Ghi thu chi ngay
+                </Button>
+              )}
+            </div>
+          )}
+
+          <Form form={bankIssueForm} layout="vertical">
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 2fr 1fr', gap: 14 }}>
+              <Form.Item name="buyerType" label="Đối tượng mua" style={{ marginBottom: 0 }}>
+                <Select
+                  options={[
+                    { value: 'individual', label: 'Cá nhân / Người tiêu dùng' },
+                    { value: 'organization', label: 'Doanh nghiệp / Tổ chức' },
+                  ]}
+                />
+              </Form.Item>
+              <Form.Item name="buyerName" label="Tên người mua / đơn vị" rules={[{ required: true, message: 'Nhập tên người mua' }]} style={{ marginBottom: 0 }}>
+                <Input placeholder="Bán cho người tiêu dùng" />
+              </Form.Item>
+              <Form.Item name="buyerTaxCode" label="Mã số thuế" style={{ marginBottom: 0 }}>
+                <Input placeholder="Mã số thuế nếu có" />
+              </Form.Item>
+            </div>
+
+            <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr 1fr', gap: 14, marginTop: 14 }}>
+              <Form.Item name="buyerAddress" label="Địa chỉ người mua" style={{ marginBottom: 0 }}>
+                <Input placeholder="Địa chỉ xuất hóa đơn" />
+              </Form.Item>
+              <Form.Item name="buyerEmail" label="Email nhận hóa đơn" style={{ marginBottom: 0 }}>
+                <Input placeholder="Email nhận hóa đơn" />
+              </Form.Item>
+              <Form.Item name="buyerPhone" label="Số điện thoại" style={{ marginBottom: 0 }}>
+                <Input placeholder="Số điện thoại" />
+              </Form.Item>
+            </div>
+
+            <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr 1fr', gap: 14, marginTop: 14 }}>
+              <Form.Item name="itemName" label="Tên hàng hóa, dịch vụ" rules={[{ required: true, message: 'Nhập tên hàng hóa, dịch vụ' }]} style={{ marginBottom: 0 }}>
+                <Input placeholder="Dịch vụ công nghệ thông tin" />
+              </Form.Item>
+              <Form.Item name="unit" label="Đơn vị tính" rules={[{ required: true, message: 'Nhập đơn vị tính' }]} style={{ marginBottom: 0 }}>
+                <Input placeholder="Lần" />
+              </Form.Item>
+              <Form.Item name="vatRate" label="Thuế suất GTGT" rules={[{ required: true, message: 'Chọn thuế suất' }]} style={{ marginBottom: 0 }}>
+                <Select options={vatRateOptions(selectedBankCandidate?.transactionDate || new Date().toISOString().slice(0, 10))} />
+              </Form.Item>
+            </div>
+
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14, marginTop: 14 }}>
+              <Form.Item name="templateCode" label="Mẫu số hóa đơn" style={{ marginBottom: 0 }}>
+                <Input placeholder="1" />
+              </Form.Item>
+              <Form.Item name="invoiceSeries" label="Ký hiệu hóa đơn" style={{ marginBottom: 0 }}>
+                <Input placeholder="C26TKN" />
+              </Form.Item>
+            </div>
+          </Form>
+
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+            <Button disabled={bankIssueSubmitting} onClick={() => setBankIssueModalOpen(false)}>Hủy</Button>
+            <Button
+              disabled={bankIssueSubmitting || !selectedBankCandidate || !selectedBankCandidate.cashSynced}
+              onClick={() => void handleCreateFromBankSubmit(false)}
+            >
+              Lưu nháp gắn ngân hàng
+            </Button>
+            <Button
+              type="primary"
+              loading={bankIssueSubmitting}
+              disabled={!selectedBankCandidate || !selectedBankCandidate.cashSynced}
+              style={selectedBankCandidate?.cashSynced ? { backgroundColor: '#009688', borderColor: '#009688' } : undefined}
+              onClick={() => void handleCreateFromBankSubmit(true)}
+            >
+              Xuất hóa đơn ngay
+            </Button>
           </div>
         </div>
       </Modal>

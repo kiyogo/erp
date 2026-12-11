@@ -113,6 +113,7 @@ export const SePayEInvoiceConfigPanel: React.FC<{ onConfigSaved?: (config: any) 
   const [providers, setProviders] = useState<any[]>([]);
   const [saving, setSaving] = useState(false);
   const [testing, setTesting] = useState(false);
+  const [syncingInvoices, setSyncingInvoices] = useState(false);
   const [guideOpen, setGuideOpen] = useState(false);
   const [form] = Form.useForm();
 
@@ -133,6 +134,21 @@ export const SePayEInvoiceConfigPanel: React.FC<{ onConfigSaved?: (config: any) 
     });
   }, []);
 
+  const handleSyncFromSePay = async ({ quiet = false }: { quiet?: boolean } = {}) => {
+    setSyncingInvoices(true);
+    try {
+      const { data: res } = await taxHubApi.syncEInvoicesFromSePay();
+      message.success(`Đã đồng bộ ${res.fetched} hóa đơn từ SePay (tạo mới ${res.created}, cập nhật ${res.updated}, có CQT ${res.confirmedCqt}).`);
+      onConfigSaved?.(cfg);
+    } catch (err: any) {
+      if (!quiet) {
+        message.error(err?.response?.data?.message || 'Không đồng bộ được danh sách hóa đơn từ SePay.');
+      }
+    } finally {
+      setSyncingInvoices(false);
+    }
+  };
+
   const handleSave = async (values: any) => {
     setSaving(true);
     try {
@@ -151,6 +167,9 @@ export const SePayEInvoiceConfigPanel: React.FC<{ onConfigSaved?: (config: any) 
       onConfigSaved?.(nextCfg);
       form.setFieldsValue({ einvoiceClientSecret: '' });
       message.success('Đã lưu cấu hình SePay eInvoice.');
+      if (nextCfg.einvoiceClientSecretConfigured && nextCfg.einvoiceClientId) {
+        void handleSyncFromSePay({ quiet: true });
+      }
     } catch (err: any) {
       message.error(err?.response?.data?.message || 'Không lưu được cấu hình HĐĐT.');
     } finally {
@@ -173,6 +192,7 @@ export const SePayEInvoiceConfigPanel: React.FC<{ onConfigSaved?: (config: any) 
         form.setFieldsValue({ einvoiceProviderAccountId: activeFirst.id });
       }
       message.success(`Kết nối ${data.environment} thành công (${list.length} nhà cung cấp${activeFirst?.provider ? `: ${activeFirst.provider}` : ''}).`);
+      void handleSyncFromSePay({ quiet: true });
     } catch (err: any) {
       message.error(err?.response?.data?.message || 'Kiểm tra SePay eInvoice thất bại.');
     } finally {
@@ -226,9 +246,14 @@ export const SePayEInvoiceConfigPanel: React.FC<{ onConfigSaved?: (config: any) 
             <Input placeholder="C26M" />
           </Form.Item>
         </div>
-        <div style={{ display: 'flex', gap: 8 }}>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           <Button type="primary" htmlType="submit" icon={<SaveOutlined />} style={PRIMARY_BTN} disabled={saving}>Lưu</Button>
           <Button icon={<CheckOutlined />} disabled={testing} onClick={() => void handleTest()}>Kiểm tra kết nối</Button>
+          {Boolean(cfg.einvoiceClientSecretConfigured && cfg.einvoiceClientId) && (
+            <Button icon={<SyncOutlined />} loading={syncingInvoices} onClick={() => void handleSyncFromSePay({ quiet: false })}>
+              Đồng bộ hóa đơn từ SePay
+            </Button>
+          )}
         </div>
       </Form>
       <Modal title="Kết nối SePay eInvoice" open={guideOpen} onCancel={() => setGuideOpen(false)} footer={null} width={520}>
@@ -491,7 +516,7 @@ export const SyncedEInvoiceQueue: React.FC<{
         )}
         {(selectedSyncableIds.length > 0 || !draftsOnly) && (
           <Button icon={<SyncOutlined />} disabled={submitting} onClick={() => void runBatchSync()}>
-            {selectedSyncableIds.length > 0 ? `Cập nhật CQT đã chọn (${selectedSyncableIds.length})` : 'Cập nhật CQT hàng loạt'}
+            {selectedSyncableIds.length > 0 ? `Cập nhật CQT đã chọn (${selectedSyncableIds.length})` : 'Đồng bộ từ SePay và cập nhật CQT'}
           </Button>
         )}
       </div>
@@ -550,12 +575,18 @@ export const SyncedEInvoiceQueue: React.FC<{
               title: 'Trạng thái pháp lý',
               dataIndex: 'status',
               key: 'status',
-              width: 195,
+              width: 215,
               render: (_: string, r: TaxHubEInvoice) => {
                 const tag = getSyncedEInvoiceStatusMeta(r);
                 return (
-                  <div>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
                     <Tag color={tag.color}>{tag.label}</Tag>
+                    {r.issuedWithoutCash && (
+                      <Tag color="error">Đã xuất · Chưa có thu chi</Tag>
+                    )}
+                    {!r.issuedWithoutCash && r.cashSyncStatus === 'synced' && (
+                      <Tag color="success">Thu chi: {r.links?.cashTransactionCode || 'Đã ghi'}</Tag>
+                    )}
                     {r.status === 'failed' && r.lastError && (
                       <div style={{ fontSize: 11.5, color: '#DC2626', marginTop: 2 }}>{r.lastError}</div>
                     )}
@@ -566,9 +597,28 @@ export const SyncedEInvoiceQueue: React.FC<{
             {
               title: 'Thao tác',
               key: 'act',
-              width: 280,
+              width: 300,
               render: (_: unknown, r: TaxHubEInvoice) => (
                 <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', alignItems: 'center' }}>
+                  {r.issuedWithoutCash && r.links?.bankTxId && (
+                    <Button
+                      disabled={submitting}
+                      onClick={async () => {
+                        setSubmitting(true);
+                        try {
+                          const { data: postRes } = await taxHubApi.postBankTransactionsToCash({ ids: [r.links!.bankTxId!] });
+                          message.success(postRes.postedCount > 0 ? 'Đã ghi phiếu Thu chi từ sao kê ngân hàng.' : 'Phiếu Thu chi đã tồn tại và được liên kết.');
+                          await refreshAll();
+                        } catch (err: any) {
+                          message.error(err?.response?.data?.message || 'Không ghi được phiếu Thu chi.');
+                        } finally {
+                          setSubmitting(false);
+                        }
+                      }}
+                    >
+                      Ghi thu chi
+                    </Button>
+                  )}
                   {['draft', 'failed'].includes(r.status) && (
                     <Button type="primary" style={PRIMARY_BTN} icon={<SendOutlined />} disabled={submitting} onClick={() => void runAction(r, 'issue')}>
                       Phát hành
