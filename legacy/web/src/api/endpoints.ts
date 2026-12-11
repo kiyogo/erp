@@ -1947,6 +1947,62 @@ export interface TaxHubBankCashSummaryItem {
   unpostedOutCount: number;
 }
 
+export interface TaxHubUnpostedBankCashItem {
+  bankTxId: string;
+  bankAccountId: string;
+  bankAccountName: string;
+  transferType: 'in' | 'out';
+  voucherType: 'Thu' | 'Chi';
+  amount: number;
+  date: string;
+  voucherDate: string;
+  category: string;
+  recipientOrPayer: string;
+  payerName: string;
+  description: string;
+  debitAccount: string;
+  creditAccount: string;
+  business: string;
+  reference: string;
+  sourceDocument: string;
+  attachmentCount: number;
+  note: string;
+  content: string;
+  paymentCode: string;
+  referenceCode: string;
+  provider: string;
+  invoiceNumber: string;
+  invoiceRef: string;
+  issuedWithoutCash: boolean;
+  projectedBalanceAfter: number;
+  legalOk: boolean;
+  legalErrors: string[];
+  department?: string;
+  staffEmployeeCode?: string;
+  status?: 'Đã hoàn thành' | 'Chờ duyệt';
+}
+
+export interface TaxHubUnpostedBankPreviewResponse {
+  bankAccount: {
+    id: string;
+    bankName: string;
+    accountNumber: string;
+    displayName: string;
+    ledgerAccountCode: string;
+    openingBalance: number;
+    currentBalance: number;
+  } | null;
+  accountingContext: {
+    regime: string;
+    regimeName: string;
+    chartSource: string;
+    validPostingOptions: Array<{ code: string; name: string }>;
+  };
+  gatewaySync?: any;
+  totalUnposted: number;
+  items: TaxHubUnpostedBankCashItem[];
+}
+
 export interface TaxHubEInvoiceBankCandidate {
   bankTxId: string;
   provider: string;
@@ -2013,8 +2069,26 @@ export const taxHubApi = {
       sepayAutoPost: boolean;
       pay2sAutoPost: boolean;
     }>('/tax-hub/bank-transactions/cash-sync-summary', accountId ? { params: { accountId } } : undefined),
+  getUnpostedBankPreview: (params?: {
+    bankAccountId?: string;
+    dateFrom?: string;
+    dateTo?: string;
+    transferType?: 'all' | 'in' | 'out';
+    q?: string;
+    syncGatewayFirst?: boolean;
+    limit?: number;
+  }) =>
+    api.get<TaxHubUnpostedBankPreviewResponse>('/tax-hub/bank-transactions/unposted-preview', {
+      params: params ? {
+        ...params,
+        syncGatewayFirst: params.syncGatewayFirst ? '1' : undefined,
+      } : undefined,
+      timeout: 60000,
+    }),
   postBankTransactionsToCash: (payload: {
     ids?: string[];
+    items?: Array<Partial<TaxHubUnpostedBankCashItem> & { bankTxId: string }>;
+    defaultStatus?: 'Đã hoàn thành' | 'Chờ duyệt';
     bankAccountId?: string;
     accountNumber?: string;
     dateFrom?: string;
@@ -2023,7 +2097,7 @@ export const taxHubApi = {
     syncGatewayFirst?: boolean;
     autoPostCashTransactions?: boolean;
   }) =>
-    api.post<{ postedCount: number; skippedCount: number; results: any[]; gatewaySync?: any }>('/tax-hub/bank-transactions/post-to-cash', payload, { timeout: 60000 }),
+    api.post<{ postedCount: number; skippedCount: number; results: any[]; gatewaySync?: any }>('/tax-hub/bank-transactions/post-to-cash', payload, { timeout: 120000 }),
   listEInvoices: (params?: { status?: string; appCode?: string; limit?: number }) =>
     api.get<{ data: TaxHubEInvoice[] }>('/tax-hub/einvoices', { params }),
   syncEInvoicesFromSePay: (payload?: { maxPages?: number; perPage?: number; fetchDetails?: boolean }) =>

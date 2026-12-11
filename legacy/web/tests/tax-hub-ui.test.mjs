@@ -73,6 +73,8 @@ test('Features are placed inside existing ERP pages with zero duplicate menus or
   const cash = read('src/modules/finance/CashTransactionsModule.tsx');
   assert.match(cash, /Thu chi tự động/);
   assert.match(cash, /getBankCashSyncSummary/);
+  assert.match(cash, /getUnpostedBankPreview/);
+  assert.match(cash, /Xuất nhanh file Excel/);
   assert.match(cash, /postBankTransactionsToCash/);
 });
 

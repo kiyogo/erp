@@ -14,9 +14,10 @@ import {
   CheckOutlined,
   PrinterOutlined,
   SyncOutlined,
+  DownloadOutlined,
 } from '@ant-design/icons';
 import { KTable } from '../../components/KTable';
-import { Modal, Form, Input, Select, Button, message, Tag, Drawer } from '../../custom-ui';
+import { Modal, Form, Input, Select, Button, message, Tag, Drawer, Alert } from '../../custom-ui';
 import {
   collectionsApi,
   crmContactsApi,
@@ -34,12 +35,15 @@ import {
   systemApi,
   taxHubApi,
   TaxHubBankCashSummaryItem,
+  TaxHubUnpostedBankCashItem,
+  TaxHubUnpostedBankPreviewResponse,
 } from '../../api/endpoints';
 import { dataService } from '../../services/dataService';
 import { EmployeeSelect } from '../hr/EmployeeSelect';
 import { DepartmentSelect } from './FinanceMasterSelects';
 import { CRMContactsModule } from '../crm/CRMContactsModule';
 import { printCashVoucher } from './cashVoucherPrint';
+import { downloadFile, generateValidXlsxBlob } from '../../utils/fileExporter';
 
 export type EnterpriseCashTransaction = FinanceCashTransaction;
 type FinanceReferenceRow = {
@@ -150,9 +154,22 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
   const [bankSyncSummaries, setBankSyncSummaries] = useState<TaxHubBankCashSummaryItem[]>([]);
   const [selectedSyncBankId, setSelectedSyncBankId] = useState<string>('');
   const [autoPostMode, setAutoPostMode] = useState<'auto' | 'manual'>('auto');
-  const [syncGatewayMode, setSyncGatewayMode] = useState<'sync_and_post' | 'post_only'>('sync_and_post');
   const [syncDateFrom, setSyncDateFrom] = useState('');
   const [syncDateTo, setSyncDateTo] = useState('');
+  const [batchTransferFilter, setBatchTransferFilter] = useState<'all' | 'in' | 'out'>('all');
+  const [batchSearchText, setBatchSearchText] = useState('');
+  const [batchVoucherStatus, setBatchVoucherStatus] = useState<'Đã hoàn thành' | 'Chờ duyệt'>('Đã hoàn thành');
+  const [batchDepartment, setBatchDepartment] = useState('');
+  const [batchStaffEmployeeId, setBatchStaffEmployeeId] = useState('');
+  const [autoSyncPreview, setAutoSyncPreview] = useState<TaxHubUnpostedBankCashItem[]>([]);
+  const [autoSyncAccountingCtx, setAutoSyncAccountingCtx] = useState<TaxHubUnpostedBankPreviewResponse['accountingContext'] | null>(null);
+  const [autoSyncBankInfo, setAutoSyncBankInfo] = useState<TaxHubUnpostedBankPreviewResponse['bankAccount'] | null>(null);
+  const [selectedBatchKeys, setSelectedBatchKeys] = useState<string[]>([]);
+  const [batchPage, setBatchPage] = useState(1);
+  const [batchPageSize, setBatchPageSize] = useState(20);
+  const [bulkCategory, setBulkCategory] = useState('');
+  const [bulkCounterAccount, setBulkCounterAccount] = useState('');
+  const [bulkBusiness, setBulkBusiness] = useState('');
 
   useEffect(() => {
     if (!drawerOpen || !selectedTransaction) return;
@@ -778,6 +795,182 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
   const totalUnpostedBankTx = bankSyncSummaries.reduce((sum, item) => sum + Number(item.unpostedCount || 0), 0);
   const selectedSyncBank = bankSyncSummaries.find((b) => b.id === selectedSyncBankId) || bankSyncSummaries[0] || null;
 
+  const evaluateBatchRowLaw = (
+    item: TaxHubUnpostedBankCashItem,
+    ctx: TaxHubUnpostedBankPreviewResponse['accountingContext'] | null = autoSyncAccountingCtx,
+  ): { ok: boolean; errors: string[] } => {
+    const errors: string[] = [];
+    const regime = ctx?.regime || 'TT99';
+    const validSet = new Set((ctx?.validPostingOptions || []).map((o) => o.code.toUpperCase()));
+    const cashPrefix = regime === 'TT132' ? '1112' : '112';
+    const todayStr = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date());
+    if (!item.date || !/^\d{4}-\d{2}-\d{2}$/.test(item.date)) errors.push('Ngày hạch toán phải đúng định dạng.');
+    else if (item.date > todayStr) errors.push('Ngày hạch toán không được ở tương lai.');
+    if (!String(item.category || '').trim()) errors.push('Thiếu loại phiếu thu chi.');
+    if (!String(item.recipientOrPayer || '').trim()) errors.push('Thiếu đối tượng nộp hoặc nhận.');
+    if (!String(item.description || '').trim()) errors.push('Thiếu diễn giải hạch toán.');
+    const debit = String(item.debitAccount || '').replace(/^TK\s*/i, '').trim().toUpperCase();
+    const credit = String(item.creditAccount || '').replace(/^TK\s*/i, '').trim().toUpperCase();
+    if (!/^\d{3,6}$/.test(debit) || !/^\d{3,6}$/.test(credit)) {
+      errors.push('TK Nợ và TK Có phải là mã tài khoản hợp lệ.');
+    } else {
+      if (debit === credit) errors.push('TK Nợ và TK Có không được trùng nhau.');
+      if (validSet.size > 0) {
+        if (!validSet.has(debit)) errors.push(`TK Nợ ${debit} không thuộc tài khoản chi tiết ${regime}.`);
+        if (!validSet.has(credit)) errors.push(`TK Có ${credit} không thuộc tài khoản chi tiết ${regime}.`);
+      }
+      if (item.voucherType === 'Thu' && !debit.startsWith(cashPrefix)) {
+        errors.push(`Phiếu Thu bắt buộc hạch toán TK Nợ nhóm ${cashPrefix}.`);
+      }
+      if (item.voucherType === 'Chi' && !credit.startsWith(cashPrefix)) {
+        errors.push(`Phiếu Chi bắt buộc hạch toán TK Có nhóm ${cashPrefix}.`);
+      }
+    }
+    return { ok: errors.length === 0, errors };
+  };
+
+  const loadAutoSyncPreview = async (options?: {
+    bankId?: string;
+    syncGatewayFirst?: boolean;
+    transferType?: 'all' | 'in' | 'out';
+    dateFrom?: string;
+    dateTo?: string;
+    q?: string;
+  }) => {
+    setAutoSyncLoading(true);
+    try {
+      const targetBankId = options?.bankId !== undefined ? options.bankId : selectedSyncBankId;
+      const targetTransfer = options?.transferType !== undefined ? options.transferType : batchTransferFilter;
+      const targetFrom = options?.dateFrom !== undefined ? options.dateFrom : syncDateFrom;
+      const targetTo = options?.dateTo !== undefined ? options.dateTo : syncDateTo;
+      const targetQ = options?.q !== undefined ? options.q : batchSearchText;
+      const { data: res } = await taxHubApi.getUnpostedBankPreview({
+        bankAccountId: targetBankId || undefined,
+        dateFrom: targetFrom || undefined,
+        dateTo: targetTo || undefined,
+        transferType: targetTransfer,
+        q: targetQ.trim() || undefined,
+        syncGatewayFirst: Boolean(options?.syncGatewayFirst),
+        limit: 5000,
+      });
+      if (res.gatewaySync?.error) {
+        message.warning(`Chưa lấy thêm sao kê từ API ngân hàng: ${res.gatewaySync.error}`);
+      } else if (options?.syncGatewayFirst && res.gatewaySync) {
+        message.success(`Đã lấy ${res.gatewaySync.fetched || 0} giao dịch từ ngân hàng (thêm mới ${res.gatewaySync.imported || 0}).`);
+      }
+      const rows = Array.isArray(res.items) ? res.items : [];
+      setAutoSyncBankInfo(res.bankAccount || null);
+      setAutoSyncAccountingCtx(res.accountingContext || null);
+      setAutoSyncPreview(rows);
+      setSelectedBatchKeys(rows.filter((r) => r.legalOk).map((r) => r.bankTxId));
+      setBatchPage(1);
+    } catch (error: any) {
+      setAutoSyncPreview([]);
+      setSelectedBatchKeys([]);
+      message.error(error?.response?.data?.message || 'Không tải được bảng kê thu chi ngân hàng.');
+    } finally {
+      setAutoSyncLoading(false);
+    }
+  };
+
+  const openAutoSyncDialog = async () => {
+    setAutoSyncOpen(true);
+    setBatchPage(1);
+    await loadBankSyncSummary();
+    await loadAutoSyncPreview({ bankId: selectedSyncBankId || bankSyncSummaries[0]?.id || undefined });
+  };
+
+  const updateBatchPreviewRow = (bankTxId: string, patch: Partial<TaxHubUnpostedBankCashItem>) => {
+    setAutoSyncPreview((prev) => prev.map((row) => {
+      if (row.bankTxId !== bankTxId) return row;
+      const updated = { ...row, ...patch };
+      const check = evaluateBatchRowLaw(updated);
+      return { ...updated, legalOk: check.ok, legalErrors: check.errors };
+    }));
+  };
+
+  const applyBulkMappingToSelected = () => {
+    const keySet = new Set(selectedBatchKeys);
+    if (!keySet.size) {
+      message.warning('Hãy chọn ít nhất 1 dòng trong bảng để gán nhanh.');
+      return;
+    }
+    const regime = autoSyncAccountingCtx?.regime || 'TT99';
+    const cashPrefix = regime === 'TT132' ? '1112' : '112';
+    setAutoSyncPreview((prev) => prev.map((row) => {
+      if (!keySet.has(row.bankTxId)) return row;
+      const next = { ...row };
+      if (bulkCategory.trim()) next.category = bulkCategory.trim();
+      if (bulkBusiness.trim()) next.business = bulkBusiness.trim();
+      if (bulkCounterAccount.trim()) {
+        const cleanAcc = bulkCounterAccount.trim().toUpperCase();
+        if (next.voucherType === 'Thu') next.creditAccount = cleanAcc;
+        else next.debitAccount = cleanAcc;
+        if (next.voucherType === 'Thu' && !next.debitAccount.startsWith(cashPrefix)) {
+          next.debitAccount = autoSyncBankInfo?.ledgerAccountCode || (regime === 'TT132' ? '1112' : '1121');
+        }
+        if (next.voucherType === 'Chi' && !next.creditAccount.startsWith(cashPrefix)) {
+          next.creditAccount = autoSyncBankInfo?.ledgerAccountCode || (regime === 'TT132' ? '1112' : '1121');
+        }
+      }
+      const check = evaluateBatchRowLaw(next);
+      return { ...next, legalOk: check.ok, legalErrors: check.errors };
+    }));
+    message.success(`Đã áp dụng gán nhanh cho ${keySet.size.toLocaleString('vi-VN')} dòng đã chọn.`);
+  };
+
+  const handleExportBatchExcel = () => {
+    const selectedSet = new Set(selectedBatchKeys);
+    const targetRows = selectedSet.size > 0
+      ? autoSyncPreview.filter((r) => selectedSet.has(r.bankTxId))
+      : autoSyncPreview;
+    if (!targetRows.length) {
+      message.warning('Không có dòng thu chi ngân hàng nào để xuất tệp.');
+      return;
+    }
+    const todayStr = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date());
+    const headers = [
+      'STT',
+      'Mã giao dịch ngân hàng',
+      'Loại phiếu',
+      'Loại giao dịch',
+      'Ngày hạch toán',
+      'Ngày chứng từ',
+      'Đối tượng nộp nhận',
+      'Loại phiếu thu chi',
+      'Diễn giải hạch toán',
+      'TK Nợ',
+      'TK Có',
+      'Số tiền (VND)',
+      'Nghiệp vụ',
+      'Chứng từ gốc',
+      'Hóa đơn liên kết',
+      'Tài khoản ngân hàng',
+      'Tình trạng hợp lệ',
+    ];
+    const rows = targetRows.map((item, idx) => [
+      idx + 1,
+      item.reference || item.paymentCode || item.referenceCode || item.bankTxId,
+      item.voucherType === 'Thu' ? 'Phiếu Thu NH' : 'Phiếu Chi NH',
+      item.voucherType,
+      item.date,
+      item.voucherDate || item.date,
+      item.recipientOrPayer,
+      item.category,
+      item.description,
+      item.debitAccount,
+      item.creditAccount,
+      Number(item.amount || 0),
+      item.business,
+      item.sourceDocument,
+      item.invoiceNumber ? `${item.invoiceNumber} (${item.invoiceRef})` : '',
+      item.bankAccountName,
+      item.legalOk ? 'Hợp lệ' : item.legalErrors.join('; '),
+    ]);
+    downloadFile(`Thu_chi_ngan_hang_${todayStr}.xlsx`, generateValidXlsxBlob([headers, ...rows]));
+    message.success(`Đã xuất nhanh ${targetRows.length.toLocaleString('vi-VN')} dòng thu chi ra tệp Excel.`);
+  };
+
   const handleSaveAutoPostPreference = async () => {
     setAutoSyncSubmitting(true);
     try {
@@ -806,27 +999,51 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
       message.warning('Hãy chọn tài khoản ngân hàng cần đồng bộ.');
       return;
     }
+    const keySet = new Set(selectedBatchKeys);
+    const chosenItems = autoSyncPreview.filter((item) => keySet.has(item.bankTxId));
+    if (!chosenItems.length) {
+      message.warning('Hãy chọn ít nhất 1 dòng thu chi trong bảng để ghi sổ.');
+      return;
+    }
+    const invalidChosen = chosenItems.filter((item) => !item.legalOk);
+    if (invalidChosen.length > 0) {
+      message.error(`Có ${invalidChosen.length} dòng chưa đạt kiểm tra luật kế toán (${invalidChosen[0].legalErrors[0] || 'Kiểm tra lại TK Nợ/Có'}).`);
+      return;
+    }
+
+    const staffEmp = batchStaffEmployeeId ? employees.find((e) => e.id === batchStaffEmployeeId) : undefined;
+    const staffCode = staffEmp ? (staffEmp.employeeCode || staffEmp.code || '') : '';
+    const enrichedItems = chosenItems.map((item) => ({
+      ...item,
+      department: batchDepartment || item.department || '',
+      staffEmployeeCode: staffCode || item.staffEmployeeCode || '',
+      status: batchVoucherStatus,
+    }));
+
     setAutoSyncSubmitting(true);
+    let totalPosted = 0;
+    let totalSkipped = 0;
     try {
-      const { data: res } = await taxHubApi.postBankTransactionsToCash({
-        bankAccountId: selectedSyncBankId,
-        dateFrom: syncDateFrom || undefined,
-        dateTo: syncDateTo || undefined,
-        limit: 10000,
-        syncGatewayFirst: syncGatewayMode === 'sync_and_post',
-        autoPostCashTransactions: autoPostMode === 'auto',
-      });
-      if (res.gatewaySync?.error) {
-        message.warning(`Đã ghi ${res.postedCount} phiếu thu chi từ sao kê hiện có; chưa lấy thêm được từ API ngân hàng: ${res.gatewaySync.error}`);
-      } else {
-        message.success(`Đã đồng bộ ${res.postedCount} phiếu thu chi mới từ ${selectedSyncBank?.displayName || 'ngân hàng'} (${res.skippedCount} giao dịch đã ghi trước đó).`);
+      const chunkSize = 400;
+      for (let i = 0; i < enrichedItems.length; i += chunkSize) {
+        const chunk = enrichedItems.slice(i, i + chunkSize);
+        const { data: res } = await taxHubApi.postBankTransactionsToCash({
+          bankAccountId: selectedSyncBankId,
+          items: chunk,
+          defaultStatus: batchVoucherStatus,
+          autoPostCashTransactions: autoPostMode === 'auto',
+        });
+        totalPosted += Number(res.postedCount || 0);
+        totalSkipped += Number(res.skippedCount || 0);
       }
+      message.success(`Đã ghi đúng luật ${totalPosted.toLocaleString('vi-VN')} phiếu Thu chi từ ${selectedSyncBank?.displayName || 'ngân hàng'}${totalSkipped > 0 ? ` (${totalSkipped} giao dịch đã ghi trước đó)` : ''}.`);
       await Promise.all([
         loadData(),
         loadBankSyncSummary(selectedSyncBankId),
         financePaymentAccountsApi.getAccounts().then(response => {
           if (Array.isArray(response.data?.accounts)) setCashAccounts(response.data.accounts);
         }).catch(() => {}),
+        dataService.refreshGenericData('finance_general_ledger').catch(() => {}),
       ]);
       setAutoSyncOpen(false);
     } catch (error: any) {
@@ -913,10 +1130,7 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
 
           <Button
             icon={<SyncOutlined />}
-            onClick={() => {
-              setAutoSyncOpen(true);
-              void loadBankSyncSummary();
-            }}
+            onClick={() => void openAutoSyncDialog()}
           >
             {totalUnpostedBankTx > 0 ? `Thu chi tự động (${totalUnpostedBankTx.toLocaleString('vi-VN')})` : 'Thu chi tự động'}
           </Button>
@@ -1260,95 +1474,433 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
       </Drawer>
 
       <Modal
-        title="Thu chi tự động từ ngân hàng"
+        title={`Lập và đồng bộ thu chi từ ngân hàng${autoSyncBankInfo ? ` · ${autoSyncBankInfo.displayName}` : ''}`}
+        className="cash-voucher-dialog"
         open={autoSyncOpen}
         onCancel={() => !autoSyncSubmitting && setAutoSyncOpen(false)}
-        footer={null}
-        width={620}
-      >
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 14, marginTop: 14 }}>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-            <span style={{ fontSize: 13, color: '#334155' }}>Tài khoản ngân hàng đồng bộ</span>
-            <Select
-              aria-label="Chọn tài khoản ngân hàng đồng bộ thu chi"
-              showSearch
-              optionFilterProp="label"
-              value={selectedSyncBankId || undefined}
-              placeholder={autoSyncLoading ? 'Đang tải danh sách ngân hàng...' : (bankSyncSummaries.length ? 'Chọn tài khoản ngân hàng' : 'Chưa có tài khoản ngân hàng đang hoạt động')}
-              onChange={(value: string) => {
-                setSelectedSyncBankId(String(value || ''));
-                void loadBankSyncSummary(String(value || ''));
-              }}
-              options={bankSyncSummaries.map((bank) => ({
-                value: bank.id,
-                label: `${bank.bankName} - ${bank.accountNumber}${bank.accountHolder ? ` · ${bank.accountHolder}` : ''}${bank.unpostedCount > 0 ? ` (${bank.unpostedCount.toLocaleString('vi-VN')} chờ ghi)` : ''}`,
-              }))}
-            />
-          </div>
-
-          {selectedSyncBank && (
-            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', fontSize: 12.5, color: '#475569' }}>
-              <Tag color="default">Tổng sao kê: {selectedSyncBank.totalBankTx.toLocaleString('vi-VN')}</Tag>
-              <Tag color="success">Đã ghi thu chi: {selectedSyncBank.postedCount.toLocaleString('vi-VN')}</Tag>
-              <Tag color={selectedSyncBank.unpostedCount > 0 ? 'warning' : 'default'}>
-                Chưa ghi thu chi: {selectedSyncBank.unpostedCount.toLocaleString('vi-VN')}
-              </Tag>
-            </div>
-          )}
-
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-              <span style={{ fontSize: 13, color: '#334155' }}>Chế độ tự động khi có giao dịch mới</span>
-              <Select
-                aria-label="Chế độ thu chi tự động"
-                value={autoPostMode}
-                onChange={(value: string) => setAutoPostMode(value === 'manual' ? 'manual' : 'auto')}
-                options={[
-                  { value: 'auto', label: 'Tự động ghi thu chi khi đồng bộ' },
-                  { value: 'manual', label: 'Chỉ ghi thủ công khi bấm đồng bộ' },
-                ]}
-              />
-            </div>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-              <span style={{ fontSize: 13, color: '#334155' }}>Nguồn dữ liệu đồng bộ</span>
-              <Select
-                aria-label="Nguồn dữ liệu đồng bộ ngân hàng"
-                value={syncGatewayMode}
-                onChange={(value: string) => setSyncGatewayMode(value === 'post_only' ? 'post_only' : 'sync_and_post')}
-                options={[
-                  { value: 'sync_and_post', label: 'Lấy mới từ API ngân hàng và ghi thu chi' },
-                  { value: 'post_only', label: 'Chỉ ghi từ sao kê đã có trong hệ thống' },
-                ]}
-              />
-            </div>
-          </div>
-
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-              <span style={{ fontSize: 13, color: '#334155' }}>Từ ngày</span>
-              <Input type="date" value={syncDateFrom} onChange={(e) => setSyncDateFrom(e.target.value)} />
-            </div>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-              <span style={{ fontSize: 13, color: '#334155' }}>Đến ngày</span>
-              <Input type="date" value={syncDateTo} onChange={(e) => setSyncDateTo(e.target.value)} />
-            </div>
-          </div>
-
-          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 4 }}>
+        footer={
+          <>
             <Button disabled={autoSyncSubmitting} onClick={() => setAutoSyncOpen(false)}>Đóng</Button>
-            <Button disabled={autoSyncSubmitting} onClick={() => void handleSaveAutoPostPreference()}>Lưu chế độ</Button>
+            <Button disabled={autoSyncSubmitting} onClick={() => void handleSaveAutoPostPreference()}>Lưu chế độ tự động</Button>
+            <Button icon={<DownloadOutlined />} disabled={!autoSyncPreview.length || autoSyncLoading} onClick={handleExportBatchExcel}>
+              Xuất nhanh file Excel
+            </Button>
             <Button
               type="primary"
               icon={<SyncOutlined />}
               loading={autoSyncSubmitting}
-              disabled={!selectedSyncBankId}
+              disabled={!selectedSyncBankId || !selectedBatchKeys.length || autoSyncPreview.some((r) => selectedBatchKeys.includes(r.bankTxId) && !r.legalOk)}
               style={{ backgroundColor: '#009688', borderColor: '#009688' }}
               onClick={() => void handleSyncBankToCashNow()}
             >
-              Đồng bộ và ghi thu chi
+              {`Ghi ${selectedBatchKeys.length.toLocaleString('vi-VN')} phiếu đúng luật`}
             </Button>
-          </div>
-        </div>
+          </>
+        }
+        width="min(1600px, calc(100vw - 32px))"
+        bodyStyle={{ minHeight: 0, marginRight: -14, paddingRight: 14, overflowX: 'auto' }}
+      >
+        {(() => {
+          const validOptions = (autoSyncAccountingCtx?.validPostingOptions?.length
+            ? autoSyncAccountingCtx.validPostingOptions
+            : activePostingAccounts.map((a) => ({ code: a.code, name: a.name }))
+          ).map((a) => ({ value: a.code, label: `${a.code} · ${a.name}` }));
+
+          const cashPrefix = autoSyncAccountingCtx?.regime === 'TT132' ? '1112' : '112';
+          const cashAccountOptions = validOptions.filter((o) => String(o.value).startsWith(cashPrefix));
+          const debitOptionsForRow = (row: TaxHubUnpostedBankCashItem) => row.voucherType === 'Thu' && cashAccountOptions.length ? cashAccountOptions : validOptions;
+          const creditOptionsForRow = (row: TaxHubUnpostedBankCashItem) => row.voucherType === 'Chi' && cashAccountOptions.length ? cashAccountOptions : validOptions;
+
+          const selectedSet = new Set(selectedBatchKeys);
+          const selectedItems = autoSyncPreview.filter((r) => selectedSet.has(r.bankTxId));
+          const selectedInSum = selectedItems.filter((r) => r.voucherType === 'Thu').reduce((s, r) => s + Number(r.amount || 0), 0);
+          const selectedOutSum = selectedItems.filter((r) => r.voucherType === 'Chi').reduce((s, r) => s + Number(r.amount || 0), 0);
+          const invalidSelectedCount = selectedItems.filter((r) => !r.legalOk).length;
+          const allFilteredSelected = autoSyncPreview.length > 0 && autoSyncPreview.every((r) => selectedSet.has(r.bankTxId));
+
+          const previewColumns = [
+            {
+              title: (
+                <input
+                  type="checkbox"
+                  aria-label="Chọn tất cả giao dịch thu chi ngân hàng"
+                  checked={allFilteredSelected}
+                  onChange={(e) => {
+                    if (e.target.checked) setSelectedBatchKeys(autoSyncPreview.map((r) => r.bankTxId));
+                    else setSelectedBatchKeys([]);
+                  }}
+                />
+              ),
+              key: 'select',
+              width: 40,
+              render: (_: any, row: TaxHubUnpostedBankCashItem) => (
+                <input
+                  type="checkbox"
+                  aria-label={`Chọn giao dịch ${row.reference || row.bankTxId}`}
+                  checked={selectedSet.has(row.bankTxId)}
+                  onChange={(e) => {
+                    if (e.target.checked) setSelectedBatchKeys((prev) => Array.from(new Set([...prev, row.bankTxId])));
+                    else setSelectedBatchKeys((prev) => prev.filter((k) => k !== row.bankTxId));
+                  }}
+                />
+              ),
+            },
+            { title: '#', key: 'idx', width: 52, render: (_: any, __: any, index: number) => (batchPage - 1) * batchPageSize + index + 1 },
+            {
+              title: 'Ngày và Chứng từ',
+              key: 'dateRef',
+              width: 195,
+              render: (_: any, row: TaxHubUnpostedBankCashItem) => (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                  <Input
+                    aria-label={`Ngày hạch toán ${row.bankTxId}`}
+                    type="date"
+                    value={row.date}
+                    onChange={(e) => updateBatchPreviewRow(row.bankTxId, { date: e.target.value, voucherDate: e.target.value })}
+                  />
+                  <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', alignItems: 'center' }}>
+                    <Tag color={row.voucherType === 'Thu' ? 'success' : 'error'}>
+                      {row.voucherType === 'Thu' ? 'Phiếu Thu' : 'Phiếu Chi'}
+                    </Tag>
+                    <span style={{ fontSize: 11.5, color: '#64748B' }}>{row.reference || row.paymentCode || row.bankTxId.slice(0, 8)}</span>
+                    {row.invoiceNumber && (
+                      <Tag color={row.issuedWithoutCash ? 'warning' : 'cyan'}>
+                        {`HĐ ${row.invoiceNumber}`}
+                      </Tag>
+                    )}
+                  </div>
+                </div>
+              ),
+            },
+            {
+              title: 'Loại phiếu',
+              key: 'category',
+              width: 210,
+              render: (_: any, row: TaxHubUnpostedBankCashItem) => (
+                <Select
+                  aria-label={`Loại phiếu dòng ${row.bankTxId}`}
+                  showSearch
+                  value={row.category || undefined}
+                  placeholder="Chọn loại phiếu"
+                  onChange={(val: string) => updateBatchPreviewRow(row.bankTxId, { category: String(val || '') })}
+                  options={Array.from(new Set([
+                    ...(cashCategories[row.voucherType] || []),
+                    ...(row.category ? [row.category] : []),
+                  ])).map((name) => ({ label: name, value: name }))}
+                />
+              ),
+            },
+            {
+              title: 'Đối tượng nộp nhận',
+              key: 'recipientOrPayer',
+              width: 200,
+              render: (_: any, row: TaxHubUnpostedBankCashItem) => (
+                <Input
+                  aria-label={`Đối tượng dòng ${row.bankTxId}`}
+                  value={row.recipientOrPayer}
+                  onChange={(e) => updateBatchPreviewRow(row.bankTxId, { recipientOrPayer: e.target.value, payerName: e.target.value })}
+                  maxLength={200}
+                />
+              ),
+            },
+            {
+              title: 'Diễn giải hạch toán',
+              key: 'description',
+              width: 250,
+              render: (_: any, row: TaxHubUnpostedBankCashItem) => (
+                <Input
+                  aria-label={`Diễn giải dòng ${row.bankTxId}`}
+                  value={row.description}
+                  onChange={(e) => updateBatchPreviewRow(row.bankTxId, { description: e.target.value })}
+                  maxLength={500}
+                />
+              ),
+            },
+            {
+              title: 'TK Nợ',
+              key: 'debitAccount',
+              width: 195,
+              render: (_: any, row: TaxHubUnpostedBankCashItem) => (
+                <Select
+                  aria-label={`TK Nợ dòng ${row.bankTxId}`}
+                  showSearch
+                  optionFilterProp="label"
+                  value={row.debitAccount || undefined}
+                  placeholder="TK Nợ"
+                  onChange={(val: string) => updateBatchPreviewRow(row.bankTxId, { debitAccount: String(val || '') })}
+                  options={debitOptionsForRow(row)}
+                />
+              ),
+            },
+            {
+              title: 'TK Có',
+              key: 'creditAccount',
+              width: 195,
+              render: (_: any, row: TaxHubUnpostedBankCashItem) => (
+                <Select
+                  aria-label={`TK Có dòng ${row.bankTxId}`}
+                  showSearch
+                  optionFilterProp="label"
+                  value={row.creditAccount || undefined}
+                  placeholder="TK Có"
+                  onChange={(val: string) => updateBatchPreviewRow(row.bankTxId, { creditAccount: String(val || '') })}
+                  options={creditOptionsForRow(row)}
+                />
+              ),
+            },
+            {
+              title: 'Số tiền',
+              key: 'amount',
+              width: 130,
+              render: (_: any, row: TaxHubUnpostedBankCashItem) => (
+                <span style={{ color: row.voucherType === 'Thu' ? '#16A34A' : '#DC2626', whiteSpace: 'nowrap' }}>
+                  {row.voucherType === 'Thu' ? '+' : '-'}{Number(row.amount || 0).toLocaleString('vi-VN')} ₫
+                </span>
+              ),
+            },
+            {
+              title: 'Nghiệp vụ và Luật',
+              key: 'businessLaw',
+              width: 220,
+              render: (_: any, row: TaxHubUnpostedBankCashItem) => (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                  <Input
+                    aria-label={`Nghiệp vụ dòng ${row.bankTxId}`}
+                    value={row.business}
+                    onChange={(e) => updateBatchPreviewRow(row.bankTxId, { business: e.target.value })}
+                    maxLength={500}
+                  />
+                  {row.legalOk ? (
+                    <Tag color="success">Đúng luật</Tag>
+                  ) : (
+                    <Tag color="error">{row.legalErrors[0] || 'Cần kiểm tra lại'}</Tag>
+                  )}
+                </div>
+              ),
+            },
+          ];
+
+          return (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 14, minWidth: 0 }}>
+              {/* Top control strip matching Lập phiếu thu / chi header */}
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', flex: 1 }}>
+                  <Select
+                    aria-label="Chọn tài khoản ngân hàng đồng bộ thu chi"
+                    showSearch
+                    optionFilterProp="label"
+                    style={{ minWidth: 320 }}
+                    value={selectedSyncBankId || undefined}
+                    placeholder={autoSyncLoading ? 'Đang tải danh sách ngân hàng...' : (bankSyncSummaries.length ? 'Chọn tài khoản ngân hàng' : 'Chưa có tài khoản ngân hàng đang hoạt động')}
+                    onChange={(value: string) => {
+                      const nextId = String(value || '');
+                      setSelectedSyncBankId(nextId);
+                      void loadBankSyncSummary(nextId);
+                      void loadAutoSyncPreview({ bankId: nextId });
+                    }}
+                    options={bankSyncSummaries.map((bank) => ({
+                      value: bank.id,
+                      label: `${bank.bankName} - ${bank.accountNumber}${bank.accountHolder ? ` · ${bank.accountHolder}` : ''}${bank.unpostedCount > 0 ? ` (${bank.unpostedCount.toLocaleString('vi-VN')} chờ ghi)` : ''}`,
+                    }))}
+                  />
+                  <Select
+                    aria-label="Lọc loại thu chi ngân hàng"
+                    style={{ width: 200 }}
+                    value={batchTransferFilter}
+                    onChange={(v: any) => {
+                      const nextType = (v === 'in' || v === 'out') ? v : 'all';
+                      setBatchTransferFilter(nextType);
+                      void loadAutoSyncPreview({ transferType: nextType });
+                    }}
+                    options={[
+                      { value: 'all', label: 'Thu và Chi ngân hàng' },
+                      { value: 'in', label: 'Chỉ giao dịch Thu tiền' },
+                      { value: 'out', label: 'Chỉ giao dịch Chi tiền' },
+                    ]}
+                  />
+                  <Button
+                    aria-label="Thêm loại phiếu thu chi"
+                    title="Thêm loại phiếu mới"
+                    icon={<PlusOutlined />}
+                    onClick={() => { categoryForm.resetFields(); setCategoryModalOpen(true); }}
+                  >
+                    Thêm loại phiếu
+                  </Button>
+                </div>
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                  <Button loading={autoSyncLoading} icon={<ReloadOutlined />} onClick={() => void loadAutoSyncPreview()}>
+                    Tải lại bảng
+                  </Button>
+                  <Button
+                    loading={autoSyncLoading}
+                    icon={<SyncOutlined />}
+                    disabled={!selectedSyncBankId}
+                    onClick={() => void loadAutoSyncPreview({ syncGatewayFirst: true })}
+                  >
+                    Lấy sao kê mới từ API
+                  </Button>
+                </div>
+              </div>
+
+              {/* Metadata grid matching Lập phiếu thu / chi 4-column layout */}
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(190px, 1fr))', columnGap: 14, rowGap: 10 }}>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                  <span style={{ fontSize: 13, color: '#334155' }}>Từ ngày</span>
+                  <Input
+                    type="date"
+                    value={syncDateFrom}
+                    onChange={(e) => {
+                      const nextFrom = e.target.value;
+                      setSyncDateFrom(nextFrom);
+                      void loadAutoSyncPreview({ dateFrom: nextFrom });
+                    }}
+                  />
+                </div>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                  <span style={{ fontSize: 13, color: '#334155' }}>Đến ngày</span>
+                  <Input
+                    type="date"
+                    value={syncDateTo}
+                    onChange={(e) => {
+                      const nextTo = e.target.value;
+                      setSyncDateTo(nextTo);
+                      void loadAutoSyncPreview({ dateTo: nextTo });
+                    }}
+                  />
+                </div>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                  <span style={{ fontSize: 13, color: '#334155' }}>Trạng thái chứng từ khi ghi</span>
+                  <Select
+                    value={batchVoucherStatus}
+                    onChange={(v: string) => setBatchVoucherStatus(v === 'Chờ duyệt' ? 'Chờ duyệt' : 'Đã hoàn thành')}
+                    options={[
+                      { value: 'Đã hoàn thành', label: 'Đã hoàn thành và ghi Sổ Cái' },
+                      { value: 'Chờ duyệt', label: 'Lưu Chờ duyệt trước khi ghi sổ' },
+                    ]}
+                  />
+                </div>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                  <span style={{ fontSize: 13, color: '#334155' }}>Chế độ tự động giao dịch mới</span>
+                  <Select
+                    aria-label="Chế độ thu chi tự động"
+                    value={autoPostMode}
+                    onChange={(value: string) => setAutoPostMode(value === 'manual' ? 'manual' : 'auto')}
+                    options={[
+                      { value: 'auto', label: 'Tự động ghi thu chi khi đồng bộ' },
+                      { value: 'manual', label: 'Chỉ ghi sau khi kiểm tra trong hộp thoại' },
+                    ]}
+                  />
+                </div>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                  <span style={{ fontSize: 13, color: '#334155' }}>Tìm mã GD, đối tượng, hóa đơn</span>
+                  <Input
+                    prefix={<SearchOutlined style={{ color: '#94A3B8' }} />}
+                    placeholder="Tìm nội dung, KMCNAP, tên..."
+                    value={batchSearchText}
+                    onChange={(e) => setBatchSearchText(e.target.value)}
+                    onPressEnter={() => void loadAutoSyncPreview()}
+                    allowClear
+                  />
+                </div>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                  <span style={{ fontSize: 13, color: '#334155' }}>Nhân viên phụ trách</span>
+                  <EmployeeSelect
+                    value={batchStaffEmployeeId || undefined}
+                    valueKey="id"
+                    allowClear
+                    onChange={(val: string) => setBatchStaffEmployeeId(String(val || ''))}
+                  />
+                </div>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                  <span style={{ fontSize: 13, color: '#334155' }}>Phòng ban hạch toán</span>
+                  <DepartmentSelect
+                    value={batchDepartment || undefined}
+                    placeholder="Chọn hoặc thêm phòng ban"
+                    onChange={(val: string) => setBatchDepartment(String(val || ''))}
+                  />
+                </div>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                  <span style={{ fontSize: 13, color: '#334155' }}>Chế độ kế toán và số dư hiện tại</span>
+                  <Input
+                    disabled
+                    value={`${autoSyncAccountingCtx?.regime || 'TT99'} · Số dư ${Number(autoSyncBankInfo?.currentBalance || 0).toLocaleString('vi-VN')} ₫`}
+                  />
+                </div>
+              </div>
+
+              {/* Bulk row mapper matching inline batch entry */}
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+                <Select
+                  showSearch
+                  allowClear
+                  style={{ width: 230 }}
+                  placeholder="Gán nhanh loại phiếu"
+                  value={bulkCategory || undefined}
+                  onChange={(v: string) => setBulkCategory(String(v || ''))}
+                  options={Array.from(new Set([...(cashCategories.Thu || []), ...(cashCategories.Chi || [])])).map((n) => ({ value: n, label: n }))}
+                />
+                <Select
+                  showSearch
+                  allowClear
+                  optionFilterProp="label"
+                  style={{ width: 250 }}
+                  placeholder="Gán nhanh TK đối ứng"
+                  value={bulkCounterAccount || undefined}
+                  onChange={(v: string) => setBulkCounterAccount(String(v || ''))}
+                  options={validOptions}
+                />
+                <Input
+                  style={{ width: 220 }}
+                  placeholder="Gán nhanh nghiệp vụ"
+                  value={bulkBusiness}
+                  onChange={(e) => setBulkBusiness(e.target.value)}
+                />
+                <Button onClick={applyBulkMappingToSelected}>
+                  {`Áp dụng cho ${selectedBatchKeys.length.toLocaleString('vi-VN')} dòng chọn`}
+                </Button>
+              </div>
+
+              {invalidSelectedCount > 0 && (
+                <Alert
+                  type="error"
+                  showIcon
+                  message={`Có ${invalidSelectedCount} dòng đã chọn chưa đạt điều kiện hạch toán đúng luật`}
+                  description="Vui lòng sửa lại TK Nợ, TK Có, loại phiếu hoặc bỏ chọn các dòng lỗi trước khi ghi sổ."
+                />
+              )}
+
+              {/* Hạch toán 1-line-per-voucher table matching Lập phiếu thu / chi */}
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+                <span style={{ color: '#0F172A' }}>
+                  {`Hạch toán chi tiết từng giao dịch ngân hàng (${autoSyncPreview.length.toLocaleString('vi-VN')} dòng chưa ghi)`}
+                </span>
+                <div style={{ display: 'flex', gap: 12, fontSize: 13, color: '#475569', flexWrap: 'wrap' }}>
+                  <span>{`Đã chọn: ${selectedItems.length.toLocaleString('vi-VN')} dòng`}</span>
+                  <span style={{ color: '#16A34A' }}>{`Tổng Thu: +${selectedInSum.toLocaleString('vi-VN')} ₫`}</span>
+                  <span style={{ color: '#DC2626' }}>{`Tổng Chi: -${selectedOutSum.toLocaleString('vi-VN')} ₫`}</span>
+                </div>
+              </div>
+
+              <div style={{ overflowX: 'auto' }}>
+                <KTable
+                  rowKey="bankTxId"
+                  loading={autoSyncLoading}
+                  dataSource={autoSyncPreview}
+                  locale={{ emptyText: 'Tất cả giao dịch của tài khoản ngân hàng này đã được ghi sang Sổ Thu chi.' }}
+                  columns={previewColumns}
+                  pagination={{
+                    current: batchPage,
+                    pageSize: batchPageSize,
+                    total: autoSyncPreview.length,
+                    showSizeChanger: true,
+                    onChange: (page, size) => { setBatchPage(page); setBatchPageSize(size); },
+                  }}
+                  disableCache
+                />
+              </div>
+            </div>
+          );
+        })()}
       </Modal>
     </div>
   );
