@@ -2114,6 +2114,58 @@ export const taxHubApi = {
     autoPostCashTransactions?: boolean;
   }) =>
     api.post<{ postedCount: number; skippedCount: number; results: any[]; gatewaySync?: any }>('/tax-hub/bank-transactions/post-to-cash', payload, { timeout: 120000 }),
+  importBankStatement: (payload: {
+    bankAccountId: string;
+    fileName?: string;
+    fileHash?: string;
+    currency?: string;
+    openingBalance?: number;
+    closingBalance?: number;
+    autoPostToCash?: boolean;
+    defaultStatus?: 'Đã hoàn thành' | 'Chờ duyệt';
+    dryRun?: boolean;
+    lines: Array<{
+      key?: string;
+      rowNumber?: number;
+      transactionDate: string;
+      transactionDateTime?: string;
+      valueDate?: string;
+      direction: 'Thu' | 'Chi';
+      amount: number;
+      balance?: number;
+      description?: string;
+      counterparty?: string;
+      counterpartyAccount?: string;
+      reference?: string;
+      transactionId?: string;
+    }>;
+  }) =>
+    api.post<{
+      dryRun: boolean;
+      totalLines: number;
+      validLines?: number;
+      newBankCount?: number;
+      insertedBankCount?: number;
+      skippedAlreadySyncedCount: number;
+      alreadyInCashCount?: number;
+      willPostToCashCount?: number;
+      postedCashCount?: number;
+      skippedCashCount?: number;
+      failedCashCount?: number;
+      matchedEventCount?: number;
+      estimatedNewBalance?: number;
+      reconciledBankBalance?: number;
+      statementClosingBalance?: number | null;
+      lineStatuses: Record<string, {
+        status: string;
+        alreadySynced: boolean;
+        alreadyPostedCash: boolean;
+        matchedBankTxId?: string;
+        matchedCashCode?: string;
+        matchedRef?: string;
+        paymentCode?: string;
+      }>;
+    }>('/tax-hub/bank-transactions/import-statement', payload, { timeout: 180000 }),
   listEInvoices: (params?: { status?: string; appCode?: string; limit?: number }) =>
     api.get<{ data: TaxHubEInvoice[] }>('/tax-hub/einvoices', { params }),
   syncEInvoicesFromSePay: (payload?: { maxPages?: number; perPage?: number; fetchDetails?: boolean }) =>

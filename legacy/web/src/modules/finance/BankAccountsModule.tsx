@@ -17,7 +17,7 @@ import {
 } from '@ant-design/icons';
 import { KTable } from '../../components/KTable';
 import { FileUploadDialog } from '../../components/FileUploadDialog';
-import { Modal, Form, Input, Select, Button, message, Card, Tag, Alert } from '../../custom-ui';
+import { Modal, Form, Input, Select, Button, message, Card, Tag, Alert, Checkbox } from '../../custom-ui';
 import { collectionsApi, financeBankAccountsApi, FinanceBankAccount, financeBankStatementMatchesApi, financeBankStatementsApi, FinanceBankStatement, FinanceBankStatementMatchEvent, financeCashApi, FinanceCashTransaction, financeTransfersApi, systemApi, taxHubApi, usersApi } from '../../api/endpoints';
 import { formatStandardCode } from '../../utils/systemCode';
 import { dataService } from '../../services/dataService';
@@ -274,6 +274,16 @@ export const BankAccountsModule: React.FC = () => {
   const [statementPreview, setStatementPreview] = useState<{ fileName: string; fileHash: string; lines: ImportedBankStatementLine[] } | null>(null);
   const [statementAccountId, setStatementAccountId] = useState('');
   const [statementCurrency, setStatementCurrency] = useState('VND');
+  const [statementSavingBalanceOverride, setStatementAutoSyncGateway] = useState(true);
+  const [statementSyncCheck, setStatementSyncCheck] = useState<{
+    newBankCount: number;
+    skippedAlreadySyncedCount: number;
+    alreadyInCashCount: number;
+    willPostToCashCount: number;
+    estimatedNewBalance?: number;
+    lineStatuses: Record<string, { status: string; alreadySynced: boolean; alreadyPostedCash: boolean; matchedCashCode?: string; matchedRef?: string }>;
+  } | null>(null);
+  const [statementSyncChecking, setStatementSyncChecking] = useState(false);
   const [statementOpeningBalance, setStatementOpeningBalance] = useState('');
   const [statementClosingBalance, setStatementClosingBalance] = useState('');
   const [savingStatement, setSavingStatement] = useState(false);
@@ -443,9 +453,25 @@ export const BankAccountsModule: React.FC = () => {
       });
     }
 
+    const normalizeRefKey = (val: unknown) => String(val || '').replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
+    const gwRefs = new Set<string>();
+    const gwComposites = new Set<string>();
+    for (const tx of gatewayStatementTxs) {
+      const refA = normalizeRefKey(tx.referenceCode);
+      const refB = normalizeRefKey(tx.providerTxId);
+      if (refA.length >= 4) gwRefs.add(refA);
+      if (refB.length >= 4) gwRefs.add(refB);
+      const txDir = tx.transferType === 'in' ? 'Thu' : 'Chi';
+      gwComposites.add(`${String(tx.transactionDate || '').slice(0, 10)}|${txDir}|${Math.round(Number(tx.amount || 0))}|${normalizeRefKey(tx.paymentCode)}`);
+    }
+
     const accountFiles = statementImports.filter((st) => st.bankAccountId === statementTargetAccountId);
     for (const st of accountFiles) {
       for (const line of st.lines || []) {
+        const refNorm = normalizeRefKey(line.reference || line.transactionId);
+        if (refNorm.length >= 4 && gwRefs.has(refNorm)) continue;
+        const compositeKey = `${String(line.transactionDate || '').slice(0, 10)}|${line.direction === 'Thu' ? 'Thu' : 'Chi'}|${Math.round(Number(line.amount || 0))}|${normalizeRefKey(line.reference)}`;
+        if (gwComposites.has(compositeKey)) continue;
         const match = activeStatementMatchState.activeByLine.get(`${st.key}|${line.key}`);
         rows.push({
           key: `file:${st.key}:${line.key}`,
@@ -637,16 +663,68 @@ export const BankAccountsModule: React.FC = () => {
     }
   };
 
+  const runStatementDryRunCheck = async (
+    accountId: string,
+    lines: ImportedBankStatementLine[],
+    openingBal?: number,
+    closingBal?: number,
+  ) => {
+    if (!accountId || !lines.length) {
+      setStatementSyncCheck(null);
+      return;
+    }
+    setStatementSyncChecking(true);
+    try {
+      const { data: checkRes } = await taxHubApi.importBankStatement({
+        bankAccountId: accountId,
+        openingBalance: openingBal,
+        closingBalance: closingBal,
+        dryRun: true,
+        autoPostToCash: true,
+        lines,
+      });
+      setStatementSyncCheck({
+        newBankCount: checkRes.newBankCount ?? 0,
+        skippedAlreadySyncedCount: checkRes.skippedAlreadySyncedCount ?? 0,
+        alreadyInCashCount: checkRes.alreadyInCashCount ?? 0,
+        willPostToCashCount: checkRes.willPostToCashCount ?? 0,
+        estimatedNewBalance: checkRes.estimatedNewBalance,
+        lineStatuses: checkRes.lineStatuses || {},
+      });
+      setStatementPreview((preview) => {
+        if (!preview) return preview;
+        return {
+          ...preview,
+          lines: preview.lines.map((line) => {
+            const st = checkRes.lineStatuses?.[line.key];
+            return {
+              ...line,
+              duplicate: Boolean(line.duplicate || st?.alreadySynced || st?.alreadyPostedCash),
+            };
+          }),
+        };
+      });
+    } catch {
+      setStatementSyncCheck(null);
+    } finally {
+      setStatementSyncChecking(false);
+    }
+  };
+
   const handleStatementFiles = async (files: File[]) => {
     const file = files[0];
     if (!file) return;
     try {
       const parsed = await parseBankStatementFile(file);
-      const lines = markStatementDuplicates(parsed.lines, statementAccountId, statementImports);
+      const effectiveAccountId = statementAccountId || data.find((account) => account.status === 'Đang hoạt động')?.key || '';
+      if (!statementAccountId && effectiveAccountId) setStatementAccountId(effectiveAccountId);
+      const lines = markStatementDuplicates(parsed.lines, effectiveAccountId, statementImports);
       setStatementPreview({ fileName: file.name, fileHash: parsed.fileHash, lines });
       setStatementCurrency('VND');
-      setStatementOpeningBalance('');
-      setStatementClosingBalance('');
+      setStatementOpeningBalance(parsed.openingBalance !== undefined ? String(parsed.openingBalance) : '');
+      setStatementClosingBalance(parsed.closingBalance !== undefined ? String(parsed.closingBalance) : '');
+      setStatementAutoSyncGateway(true);
+      await runStatementDryRunCheck(effectiveAccountId, lines, parsed.openingBalance, parsed.closingBalance);
     } catch (error: any) {
       message.error(error?.message || 'Không thể đọc tệp sao kê.');
     }
@@ -666,22 +744,52 @@ export const BankAccountsModule: React.FC = () => {
     setSavingStatement(true);
     const key = `statement-${statementAccountId}-${statementPreview.fileHash}`;
     try {
-      await financeBankStatementsApi.create({
-        key,
+      const { data: importRes } = await taxHubApi.importBankStatement({
         bankAccountId: statementAccountId,
-        fileHash: statementPreview.fileHash,
         fileName: statementPreview.fileName,
+        fileHash: statementPreview.fileHash,
         currency: statementCurrency,
         openingBalance,
         closingBalance,
-        lines: statementPreview.lines.map((line) => ({ ...line, currency: statementCurrency })),
-        importedAt: new Date().toISOString(),
-        importedBy: '',
-        status: 'Đã nhập · chưa đối soát',
+        autoPostToCash: statementSavingBalanceOverride,
+        dryRun: false,
+        lines: statementPreview.lines,
       });
-      message.success(`Đã nhập ${statementPreview.lines.length} giao dịch từ sao kê. Chưa tạo bút toán kế toán.`);
+
+      const alreadyRecordedFile = statementImports.some((st) => st.key === key || (st.bankAccountId === statementAccountId && st.fileHash === statementPreview.fileHash));
+      if (!alreadyRecordedFile) {
+        try {
+          await financeBankStatementsApi.create({
+            key,
+            bankAccountId: statementAccountId,
+            fileHash: statementPreview.fileHash,
+            fileName: statementPreview.fileName,
+            currency: statementCurrency,
+            openingBalance,
+            closingBalance,
+            lines: statementPreview.lines.map((line) => ({ ...line, currency: statementCurrency })),
+            importedAt: new Date().toISOString(),
+            importedBy: '',
+            status: (importRes.postedCashCount || 0) > 0 || (importRes.skippedCashCount || 0) === statementPreview.lines.length
+              ? 'Đã đối soát'
+              : 'Đã nhập · chưa đối soát',
+          });
+        } catch (stmtErr: any) {
+          if (stmtErr?.response?.status !== 409) throw stmtErr;
+        }
+      }
+
+      const balText = typeof importRes.reconciledBankBalance === 'number'
+        ? ` Số dư hiện tại: ${importRes.reconciledBankBalance.toLocaleString('vi-VN')} ₫.`
+        : '';
+      message.success(
+        `Đã đồng bộ ${Number(importRes.insertedBankCount || 0).toLocaleString('vi-VN')} giao dịch mới, bỏ qua ${Number(importRes.skippedAlreadySyncedCount || 0).toLocaleString('vi-VN')} giao dịch đã đồng bộ, ghi ${Number(importRes.postedCashCount || 0).toLocaleString('vi-VN')} phiếu Thu chi mới (bỏ qua ${Number(importRes.skippedCashCount || 0).toLocaleString('vi-VN')} phiếu đã ghi).${balText}`
+      );
       setStatementPreview(null);
+      setStatementSyncCheck(null);
       await loadData();
+      const targetAcc = targetStatementAccount || data.find((a) => a.key === statementAccountId);
+      if (targetAcc?.accountNumber) await loadAccountGatewayTxs(targetAcc.accountNumber);
     } catch (error: any) {
       message.error(error?.response?.data?.message || error?.message || 'Không thể lưu sao kê.');
     } finally {
@@ -959,14 +1067,24 @@ export const BankAccountsModule: React.FC = () => {
       <Modal
         title="Xem trước sao kê ngân hàng"
         open={Boolean(statementPreview)}
-        onCancel={() => setStatementPreview(null)}
+        onCancel={() => { setStatementPreview(null); setStatementSyncCheck(null); }}
         footer={null}
         width={1180}
         style={{ top: 50, maxWidth: '96vw' }}
       >
         {statementPreview && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-            <Alert type="info" showIcon message="Dữ liệu chỉ được lưu để đối chiếu. Nhập sao kê không tạo giao dịch tiền gửi hoặc bút toán kế toán." />
+            <Alert
+              type="info"
+              showIcon
+              message={
+                statementSyncChecking
+                  ? 'Đang đối chiếu với giao dịch ngân hàng và Sổ Thu chi hiện có để tự động bỏ qua dòng đã ghi...'
+                  : statementSyncCheck
+                    ? `Phát hiện ${statementSyncCheck.newBankCount.toLocaleString('vi-VN')} giao dịch mới sẽ được đồng bộ và tự động bỏ qua ${statementSyncCheck.skippedAlreadySyncedCount.toLocaleString('vi-VN')} giao dịch đã đồng bộ / đã ghi trước đó.`
+                    : 'Hệ thống sẽ tự động kiểm tra và bỏ qua các giao dịch đã đồng bộ hoặc đã ghi sổ Thu chi trước đó.'
+              }
+            />
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 14 }}>
               <div>
                 <div style={{ marginBottom: 6 }}>Tài khoản ngân hàng</div>
@@ -974,7 +1092,11 @@ export const BankAccountsModule: React.FC = () => {
                   value={statementAccountId || undefined}
                   onChange={(accountId) => {
                     setStatementAccountId(accountId);
-                    setStatementPreview((preview) => preview ? { ...preview, lines: markStatementDuplicates(preview.lines, accountId, statementImports) } : preview);
+                    const nextLines = markStatementDuplicates(statementPreview.lines, accountId, statementImports);
+                    setStatementPreview((preview) => preview ? { ...preview, lines: nextLines } : preview);
+                    const openNum = statementOpeningBalance.trim() === '' ? undefined : Number(statementOpeningBalance);
+                    const closeNum = statementClosingBalance.trim() === '' ? undefined : Number(statementClosingBalance);
+                    void runStatementDryRunCheck(accountId, nextLines, openNum, closeNum);
                   }}
                   placeholder="Chọn tài khoản"
                   options={data.filter((account) => account.status === 'Đang hoạt động').map((account) => ({ label: `${account.bankName} · ${account.accountNumber}`, value: account.key }))}
@@ -994,29 +1116,57 @@ export const BankAccountsModule: React.FC = () => {
                 <Input type="number" value={statementClosingBalance} onChange={(event) => setStatementClosingBalance(event.target.value)} placeholder="Không bắt buộc" />
               </div>
             </div>
-            <div style={{ color: '#64748B' }}>
-              Tệp: {statementPreview.fileName} · {statementPreview.lines.length.toLocaleString('vi-VN')} giao dịch · {statementPreview.lines.filter((line) => line.duplicate).length.toLocaleString('vi-VN')} dòng trùng
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+              <div style={{ color: '#64748B' }}>
+                Tệp: {statementPreview.fileName} · {statementPreview.lines.length.toLocaleString('vi-VN')} giao dịch
+                {statementSyncCheck ? ` · Mới: ${statementSyncCheck.newBankCount.toLocaleString('vi-VN')} · Bỏ qua đã ghi: ${statementSyncCheck.skippedAlreadySyncedCount.toLocaleString('vi-VN')}` : ` · ${statementPreview.lines.filter((line) => line.duplicate).length.toLocaleString('vi-VN')} dòng trùng`}
+                {statementSyncCheck?.estimatedNewBalance !== undefined ? ` · Số dư dự kiến sau đồng bộ: ${statementSyncCheck.estimatedNewBalance.toLocaleString('vi-VN')} ₫` : ''}
+              </div>
+              <Checkbox checked={statementSavingBalanceOverride} onChange={(event: any) => setStatementAutoSyncGateway(Boolean(event?.target?.checked))}>
+                Tự động ghi giao dịch mới sang Sổ Thu chi và Sổ Cái (bỏ qua phiếu đã ghi)
+              </Checkbox>
             </div>
             <div className="transparent-table-card">
               <KTable
-                dataSource={statementPreview.lines.map((line, index) => ({ ...line, key: `${index}` }))}
+                dataSource={statementPreview.lines.map((line, index) => ({ ...line, rowKeyId: line.key || `${index}` }))}
+                rowKey="rowKeyId"
                 pagination={{ pageSize: 10 }}
                 scroll={{ x: 1200 }}
                 columns={[
-                  { title: 'Ngày giao dịch', dataIndex: 'transactionDate', key: 'transactionDate' },
+                  { title: 'Ngày giao dịch', dataIndex: 'transactionDateTime', key: 'transactionDate', render: (_: unknown, record: ImportedBankStatementLine) => record.transactionDateTime || record.transactionDate },
                   { title: 'Loại', dataIndex: 'direction', key: 'direction', render: (value: string) => value === 'Thu' ? 'Tiền vào' : 'Tiền ra' },
                   { title: 'Số tiền', dataIndex: 'amount', key: 'amount', render: (value: number) => value.toLocaleString('vi-VN') },
                   { title: 'Số dư', dataIndex: 'balance', key: 'balance', render: (value?: number) => value == null ? '-' : value.toLocaleString('vi-VN') },
                   { title: 'Nội dung', dataIndex: 'description', key: 'description' },
                   { title: 'Đối tác', dataIndex: 'counterparty', key: 'counterparty' },
                   { title: 'Mã tham chiếu', dataIndex: 'reference', key: 'reference' },
-                  { title: 'Trùng', dataIndex: 'duplicate', key: 'duplicate', render: (value: boolean) => <Tag color={value ? 'warning' : 'default'}>{value ? 'Có' : 'Không'}</Tag> },
+                  {
+                    title: 'Trạng thái đồng bộ',
+                    dataIndex: 'duplicate',
+                    key: 'duplicate',
+                    render: (value: boolean, record: ImportedBankStatementLine) => {
+                      const st = statementSyncCheck?.lineStatuses?.[record.key];
+                      if (st?.status === 'already_synced' || (st?.alreadySynced && st?.alreadyPostedCash)) {
+                        return <Tag color="warning">Đã đồng bộ · bỏ qua</Tag>;
+                      }
+                      if (st?.status === 'duplicate_in_file') {
+                        return <Tag color="default">Trùng trong tệp</Tag>;
+                      }
+                      if (st?.status === 'new_bank_cash_exists') {
+                        return <Tag color="processing">Mới ở NH · đã có Thu chi</Tag>;
+                      }
+                      if (st?.status === 'new') {
+                        return <Tag color="success">Mới · sẽ đồng bộ</Tag>;
+                      }
+                      return <Tag color={value ? 'warning' : 'default'}>{value ? 'Đã đồng bộ / Trùng' : 'Mới'}</Tag>;
+                    },
+                  },
                 ]}
               />
             </div>
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
-              <Button onClick={() => setStatementPreview(null)}>Hủy</Button>
-              <Button type="primary" loading={savingStatement} onClick={() => void saveStatement()} style={{ backgroundColor: '#009688', borderColor: '#009688' }}>Lưu sao kê</Button>
+              <Button onClick={() => { setStatementPreview(null); setStatementSyncCheck(null); }}>Hủy</Button>
+              <Button type="primary" loading={savingStatement} onClick={() => void saveStatement()} style={{ backgroundColor: '#009688', borderColor: '#009688' }}>Đồng bộ & Lưu sao kê</Button>
             </div>
           </div>
         )}
