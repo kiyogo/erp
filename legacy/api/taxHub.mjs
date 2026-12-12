@@ -5619,8 +5619,9 @@ export async function handleTaxHubRequest({
     const body = parseJsonOrThrow(await readRawBody(request, 12 * 1024 * 1024));
     const bankAccountId = String(body.bankAccountId || '').trim();
     const dryRun = Boolean(body.dryRun);
-    const autoPostToCash = body.autoPostToCash !== false;
-    const defaultStatus = body.defaultStatus === 'Chờ duyệt' ? 'Chờ duyệt' : 'Đã hoàn thành';
+    // Nhap sao ke chi dong bo giao dich ngan hang va bo qua dong da ton tai; tuyet doi khong tu dong tao phieu Thu chi hay So Cai.
+    const autoPostToCash = false;
+    const defaultStatus = 'Đã hoàn thành';
     const rawLines = Array.isArray(body.lines) ? body.lines.slice(0, 5000) : [];
     const bankAccounts = await getDecryptedBankAccounts();
     const selectedBank = bankAccountId ? bankAccounts.find((b) => b.id === bankAccountId) || null : null;

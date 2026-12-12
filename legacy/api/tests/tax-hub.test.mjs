@@ -1519,7 +1519,7 @@ test('Bank statement import deduplicates already-synced gateway and cash rows, e
   assert.equal(dry.lineStatuses['line-2'].alreadyPostedCash, true);
   assert.equal(dry.lineStatuses['line-1'].alreadySynced, false);
 
-  // Actual import
+  // Actual import only inserts missing bank transactions (does NOT auto-create cash vouchers or GL entries)
   const cashBefore = (await req('/finance/cash-transactions?source=bank')).data.length;
   const imp = await req('/tax-hub/bank-transactions/import-statement', 'POST', {
     bankAccountId: mb.key,
@@ -1527,20 +1527,21 @@ test('Bank statement import deduplicates already-synced gateway and cash rows, e
     openingBalance: 0,
     closingBalance: 205039,
     dryRun: false,
-    autoPostToCash: true,
     lines: statementLines,
   });
   assert.equal(imp.insertedBankCount, 4);
   assert.equal(imp.skippedAlreadySyncedCount, 1);
-  assert.equal(imp.postedCashCount, 4);
-  assert.equal(imp.skippedCashCount, 1);
+  assert.equal(imp.postedCashCount, 0);
   assert.equal(imp.failedCashCount, 0);
 
   const cashAfter = (await req('/finance/cash-transactions?source=bank')).data;
-  assert.equal(cashAfter.length, cashBefore + 4);
-  const zaloVerify = cashAfter.find((c) => c.reference === 'FT26232160080111');
-  assert.ok(zaloVerify);
-  assert.equal(zaloVerify.journalLines?.[0]?.creditAccount, '3388');
+  assert.equal(cashAfter.length, cashBefore);
+
+  // Explicit unposted preview classifies new lines accurately (2038 ZaloPay verify -> 3388)
+  const unposted = await req(`/tax-hub/bank-transactions/unposted-preview?bankAccountId=${encodeURIComponent(mb.key)}`);
+  const zaloPreview = unposted.items.find((c) => c.referenceCode === 'FT26232160080111');
+  assert.ok(zaloPreview);
+  assert.equal(zaloPreview.creditAccount, '3388');
 
   // Overlapping row got _statementBalance enriched
   const bankList = (await req('/tax-hub/bank-transactions?limit=500')).data;
@@ -1554,11 +1555,9 @@ test('Bank statement import deduplicates already-synced gateway and cash rows, e
     openingBalance: 0,
     closingBalance: 205039,
     dryRun: false,
-    autoPostToCash: true,
     lines: statementLines,
   });
   assert.equal(reimp.insertedBankCount, 0);
   assert.equal(reimp.skippedAlreadySyncedCount, 5);
   assert.equal(reimp.postedCashCount, 0);
-  assert.equal(reimp.skippedCashCount, 5);
 });
