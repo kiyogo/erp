@@ -1429,3 +1429,136 @@ test('Smart bank classification (515/4111/3388/242/642/153), eInvoice revenue GL
     summaryYtd.citProjection.accountingBreakdown.totalAccountingIncome,
   );
 });
+
+test('Bank statement import deduplicates already-synced gateway and cash rows, enriches balance, and posts only missing lines', async () => {
+  const accounts = await req('/finance/bank-accounts');
+  const mb = accounts.data.find((a) => String(a.accountNumber || '').includes('6666662018'));
+  assert.ok(mb);
+
+  const statementLines = [
+    // New line after existing dates (newest first like MBBank export)
+    {
+      key: 'line-1',
+      rowNumber: 1,
+      transactionDate: '2026-12-13',
+      transactionDateTime: '2026-12-13 01:38:28',
+      direction: 'Thu',
+      amount: 6000,
+      balance: 205039,
+      description: 'SHOPEEPAY CHUYEN TIEN KMCNAP98VALF',
+      counterparty: 'CONG TY CO PHAN SHOPEEPAY',
+      reference: 'FT26348000108241',
+    },
+    // Overlapping already-synced line (must be SKIPPED in bank tx & cash ledger!)
+    {
+      key: 'line-2',
+      rowNumber: 2,
+      transactionDate: '2026-12-03',
+      transactionDateTime: '2026-12-03 16:41:00',
+      direction: 'Chi',
+      amount: 50000,
+      balance: 199039,
+      description: 'MBCT Thanh toan mang fpt DLC1ZUF5',
+      counterparty: 'CONG TY VIEN THONG FPT',
+      reference: 'FT26337253977313',
+    },
+    // Historical missing debit (-450000 on 24/09 21:08) preceded chronologically by +450000 gop von on 24/09 21:00
+    {
+      key: 'line-3',
+      rowNumber: 3,
+      transactionDate: '2026-09-24',
+      transactionDateTime: '2026-09-24 21:08:08',
+      direction: 'Chi',
+      amount: 450000,
+      balance: 2039,
+      description: 'MBCT NAP QUY KHACH HANG ID 698456',
+      counterparty: 'CTY TNHH PHAN MEM INET',
+      reference: 'FT26267744805094',
+    },
+    {
+      key: 'line-4',
+      rowNumber: 4,
+      transactionDate: '2026-09-24',
+      transactionDateTime: '2026-09-24 21:00:43',
+      direction: 'Thu',
+      amount: 450000,
+      balance: 452039,
+      description: 'NGUYEN DUC DAI SON gop von cong ty',
+      counterparty: 'NGUYEN DUC DAI SON',
+      reference: 'FT26267406129755',
+    },
+    // Historical ZaloPay verification deposit (2038 -> 3388, not 131 sales revenue)
+    {
+      key: 'line-5',
+      rowNumber: 5,
+      transactionDate: '2026-08-20',
+      transactionDateTime: '2026-08-20 17:34:53',
+      direction: 'Thu',
+      amount: 2038,
+      balance: 2038,
+      description: 'O5CH7K9OKFLC-SOB NHAP SO TIEN VAO DE XAC NHAN KY HOP DONG VOI ZALO PAY',
+      counterparty: 'CONG TY CO PHAN ZION',
+      reference: 'FT26232160080111',
+    },
+  ];
+
+  // Dry run check
+  const dry = await req('/tax-hub/bank-transactions/import-statement', 'POST', {
+    bankAccountId: mb.key,
+    fileName: 'mb-test.xlsx',
+    openingBalance: 0,
+    closingBalance: 205039,
+    dryRun: true,
+    autoPostToCash: true,
+    lines: statementLines,
+  });
+  assert.equal(dry.dryRun, true);
+  assert.equal(dry.newBankCount, 4);
+  assert.equal(dry.skippedAlreadySyncedCount, 1);
+  assert.equal(dry.lineStatuses['line-2'].alreadySynced, true);
+  assert.equal(dry.lineStatuses['line-2'].alreadyPostedCash, true);
+  assert.equal(dry.lineStatuses['line-1'].alreadySynced, false);
+
+  // Actual import
+  const cashBefore = (await req('/finance/cash-transactions?source=bank')).data.length;
+  const imp = await req('/tax-hub/bank-transactions/import-statement', 'POST', {
+    bankAccountId: mb.key,
+    fileName: 'mb-test.xlsx',
+    openingBalance: 0,
+    closingBalance: 205039,
+    dryRun: false,
+    autoPostToCash: true,
+    lines: statementLines,
+  });
+  assert.equal(imp.insertedBankCount, 4);
+  assert.equal(imp.skippedAlreadySyncedCount, 1);
+  assert.equal(imp.postedCashCount, 4);
+  assert.equal(imp.skippedCashCount, 1);
+  assert.equal(imp.failedCashCount, 0);
+
+  const cashAfter = (await req('/finance/cash-transactions?source=bank')).data;
+  assert.equal(cashAfter.length, cashBefore + 4);
+  const zaloVerify = cashAfter.find((c) => c.reference === 'FT26232160080111');
+  assert.ok(zaloVerify);
+  assert.equal(zaloVerify.journalLines?.[0]?.creditAccount, '3388');
+
+  // Overlapping row got _statementBalance enriched
+  const bankList = (await req('/tax-hub/bank-transactions?limit=500')).data;
+  const enrichedFpt = bankList.find((b) => b.referenceCode === 'FT26337253977313');
+  assert.equal(enrichedFpt.balanceAfter, 199039);
+
+  // Re-importing exact same statement skips 100% of rows
+  const reimp = await req('/tax-hub/bank-transactions/import-statement', 'POST', {
+    bankAccountId: mb.key,
+    fileName: 'mb-test.xlsx',
+    openingBalance: 0,
+    closingBalance: 205039,
+    dryRun: false,
+    autoPostToCash: true,
+    lines: statementLines,
+  });
+  assert.equal(reimp.insertedBankCount, 0);
+  assert.equal(reimp.skippedAlreadySyncedCount, 5);
+  assert.equal(reimp.postedCashCount, 0);
+  assert.equal(reimp.skippedCashCount, 5);
+});

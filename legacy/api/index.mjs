@@ -11676,7 +11676,7 @@ async function handleRequest(request, response) {
     const scope = normalizeCollectionScope(decodeURIComponent(collectionMatch[1]));
     const actor = await requireCollectionActor(request, scope);
     if (['payroll', 'employee_payslips'].includes(scope)) await requireSecurityPin(request, actor);
-    const payload = await readJson(request, scope === 'finance_bank_statements' ? 2 * 1024 * 1024 : 256 * 1024);
+    const payload = await readJson(request, scope === 'finance_bank_statements' ? 6 * 1024 * 1024 : 256 * 1024);
     let item;
     let ownerId = actor.id;
     const timestamp = now();

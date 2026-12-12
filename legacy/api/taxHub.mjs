@@ -1660,12 +1660,17 @@ async function upsertBankTransactions(normalizedRows, policy) {
 
 function extractBankTxExtras(row) {
   const raw = safeJsonParse(row?.raw_json, {});
-  const balanceRaw = raw.accumulated ?? raw.balance ?? raw.runningBalance ?? raw.afterBalance ?? null;
-  const parsedBal = balanceRaw !== null && balanceRaw !== '' && Number.isFinite(Number(balanceRaw))
-    ? Number(balanceRaw)
+  const statementBalRaw = raw._statementBalance;
+  const rawBalCandidate = (raw.accumulated === 0 && raw.balance == null && raw.runningBalance == null && raw.afterBalance == null)
+    ? null
+    : (raw.accumulated ?? raw.balance ?? raw.runningBalance ?? raw.afterBalance ?? null);
+  const effectiveBalRaw = (statementBalRaw !== null && statementBalRaw !== undefined && statementBalRaw !== '' && Number.isFinite(Number(statementBalRaw)))
+    ? statementBalRaw
+    : rawBalCandidate;
+  const parsedBal = effectiveBalRaw !== null && effectiveBalRaw !== '' && Number.isFinite(Number(effectiveBalRaw))
+    ? Number(effectiveBalRaw)
     : null;
-  // SePay v2 often sends accumulated: 0 when bank does not return running balance
-  const balanceAfter = (parsedBal === 0 && raw.accumulated === 0) ? null : parsedBal;
+  const balanceAfter = (statementBalRaw == null && parsedBal === 0 && raw.accumulated === 0) ? null : parsedBal;
 
   let counterpartyName = String(
     raw.counterAccountName || raw.counter_account_name || raw.senderName || raw.receiverName
@@ -1879,6 +1884,13 @@ function buildDefaultCashDraftFromBankTx(bankRow, matchedBank, accountingCtx, li
     } else if (!linkedEinvoice && /g[oó]p\s*v[oố]n/i.test(contentText)) {
       counterCode = pickValidLedgerCode(validSet, ['41111', '4111', '411'], '4111');
       category = 'Nhận vốn góp của chủ sở hữu';
+    } else if (
+      !linkedEinvoice
+      && !bankRow.payment_code
+      && /(x[aá]c\s*nh[aậ]n\s*k[yý]\s*h[oợ]p\s*[đd][oồ]ng|xac\s*nhan\s*lien\s*ket|nhap\s*so\s*tien\s*vao)/i.test(contentText)
+    ) {
+      counterCode = pickValidLedgerCode(validSet, ['3388', '711', '3318'], '3388');
+      category = 'Thu xác nhận liên kết tài khoản thanh toán';
     } else if (
       !linkedEinvoice
       && !bankRow.payment_code
@@ -5600,6 +5612,467 @@ export async function handleTaxHubRequest({
       autoPostCashTransactions: body.autoPostCashTransactions,
     });
     sendJson(response, 200, { postedCount, skippedCount, einvoiceLedgerSync, results, gatewaySync });
+    return true;
+  }
+
+  if (method === 'POST' && resource === '/tax-hub/bank-transactions/import-statement') {
+    const body = parseJsonOrThrow(await readRawBody(request, 12 * 1024 * 1024));
+    const bankAccountId = String(body.bankAccountId || '').trim();
+    const dryRun = Boolean(body.dryRun);
+    const autoPostToCash = body.autoPostToCash !== false;
+    const defaultStatus = body.defaultStatus === 'Chờ duyệt' ? 'Chờ duyệt' : 'Đã hoàn thành';
+    const rawLines = Array.isArray(body.lines) ? body.lines.slice(0, 5000) : [];
+    const bankAccounts = await getDecryptedBankAccounts();
+    const selectedBank = bankAccountId ? bankAccounts.find((b) => b.id === bankAccountId) || null : null;
+    if (!selectedBank) {
+      sendJson(response, 404, { message: 'Không tìm thấy tài khoản ngân hàng đã chọn.' });
+      return true;
+    }
+    if (!rawLines.length) {
+      sendJson(response, 422, { message: 'Danh sách giao dịch sao kê trống.' });
+      return true;
+    }
+
+    const [allBankTxs, cashRows] = await Promise.all([
+      db.prepare('SELECT * FROM tax_hub_bank_transactions').all(),
+      db.prepare("SELECT id, code, transaction_type, amount, transaction_date, reference, source_document, source_account_id, note, status FROM finance_cash_transactions WHERE status <> 'Đã hủy'").all(),
+    ]);
+
+    const accountBankTxs = allBankTxs.filter((r) => Boolean(matchDecryptedBankAccount([selectedBank], r.account_number, '')));
+    const bankByRef = new Map();
+    const bankByProvId = new Map();
+    const bankByDateTypeAmt = new Map();
+    for (const r of accountBankTxs) {
+      const refNorm = normalizeBankRef(r.reference_code);
+      if (refNorm.length >= 4 && !bankByRef.has(refNorm)) bankByRef.set(refNorm, r);
+      const provNorm = normalizeBankRef(r.provider_tx_id);
+      if (provNorm.length >= 4 && !bankByProvId.has(provNorm)) bankByProvId.set(provNorm, r);
+      const bucketKey = `${String(r.transaction_date || '').slice(0, 10)}|${r.transfer_type}|${Math.round(Math.abs(Number(r.amount || 0)))}`;
+      const bucket = bankByDateTypeAmt.get(bucketKey) || [];
+      bucket.push(r);
+      bankByDateTypeAmt.set(bucketKey, bucket);
+    }
+
+    const cashByBankTxId = new Map();
+    const cashByRefTypeAmt = new Map();
+    const cashByDateTypeAmt = new Map();
+    for (const c of cashRows) {
+      const srcDoc = String(c.source_document || '');
+      if (srcDoc.startsWith('bank-tx:')) {
+        cashByBankTxId.set(srcDoc.slice('bank-tx:'.length), c);
+      }
+      if (c.source_account_id && c.source_account_id !== selectedBank.id) continue;
+      const amt = Math.round(Math.abs(Number(c.amount || 0)));
+      const cRefNorm = normalizeBankRef(c.reference);
+      if (cRefNorm.length >= 4) {
+        const k = `${cRefNorm}|${c.transaction_type}|${amt}`;
+        if (!cashByRefTypeAmt.has(k)) cashByRefTypeAmt.set(k, c);
+      }
+      const dKey = `${String(c.transaction_date || '').slice(0, 10)}|${c.transaction_type}|${amt}`;
+      const arr = cashByDateTypeAmt.get(dKey) || [];
+      arr.push(c);
+      cashByDateTypeAmt.set(dKey, arr);
+    }
+
+    const indexed = rawLines.map((line, originalIndex) => {
+      const txDate = String(line?.transactionDate || '').slice(0, 10);
+      const sortKey = String(line?.transactionDateTime || txDate).trim();
+      return { line, originalIndex, txDate, sortKey };
+    });
+    const isDescendingFile = indexed.length > 1 && indexed[0].sortKey > indexed[indexed.length - 1].sortKey;
+    indexed.sort((a, b) => {
+      const cmp = a.sortKey.localeCompare(b.sortKey);
+      if (cmp !== 0) return cmp;
+      return isDescendingFile ? (b.originalIndex - a.originalIndex) : (a.originalIndex - b.originalIndex);
+    });
+
+    const seenBatchRefs = new Set();
+    const seenBatchNoRefKeys = new Set();
+    const lineStatuses = {};
+    const parsedWork = [];
+
+    for (const entry of indexed) {
+      const { line, originalIndex, txDate, sortKey } = entry;
+      const lineKey = String(line?.key || `row-${line?.rowNumber || originalIndex + 1}`);
+      const direction = line?.direction === 'Chi' ? 'Chi' : 'Thu';
+      const transferType = direction === 'Chi' ? 'out' : 'in';
+      const txType = direction;
+      const amount = Math.round(Math.abs(Number(line?.amount || 0)));
+      const contentText = String(line?.description || '').trim();
+      const counterpartyText = String(line?.counterparty || '').trim();
+      const counterpartyAccText = String(line?.counterpartyAccount || '').trim();
+      const refRaw = String(line?.reference || line?.transactionId || '').trim();
+      const refNorm = normalizeBankRef(refRaw);
+      const txIdNorm = normalizeBankRef(line?.transactionId);
+      const lineBalance = (line?.balance !== undefined && line?.balance !== null && Number.isFinite(Number(line.balance)))
+        ? Number(line.balance)
+        : null;
+
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(txDate) || amount <= 0) {
+        lineStatuses[lineKey] = { status: 'invalid', alreadySynced: false, alreadyPostedCash: false, reason: 'Ngày hoặc số tiền không hợp lệ.' };
+        continue;
+      }
+
+      const cls = classifyBankTransaction({
+        content: contentText,
+        paymentCode: String(line?.paymentCode || '').trim(),
+        transferType,
+        amount,
+        transactionDate: txDate,
+      }, policy);
+      let paymentCode = String(line?.paymentCode || cls.matchedCode || '').trim().toUpperCase();
+      const normIncomingContent = normalizeBankContent(contentText);
+
+      // 1. Check intra-batch duplicates
+      let batchDuplicate = false;
+      if (refNorm.length >= 4) {
+        if (seenBatchRefs.has(refNorm)) batchDuplicate = true;
+        else seenBatchRefs.add(refNorm);
+      } else {
+        const noRefKey = `${sortKey}|${transferType}|${amount}|${normIncomingContent}`;
+        if (seenBatchNoRefKeys.has(noRefKey)) batchDuplicate = true;
+        else seenBatchNoRefKeys.add(noRefKey);
+      }
+      if (batchDuplicate) {
+        lineStatuses[lineKey] = {
+          status: 'duplicate_in_file',
+          alreadySynced: true,
+          alreadyPostedCash: true,
+          matchedRef: refRaw,
+          paymentCode,
+        };
+        parsedWork.push({ lineKey, kind: 'duplicate_in_file', txDate, sortKey, transferType, amount, lineBalance, refRaw });
+        continue;
+      }
+
+      // 2. Check already synced in tax_hub_bank_transactions
+      let matchedBank = null;
+      const refCand = (refNorm.length >= 4 ? (bankByRef.get(refNorm) || bankByProvId.get(refNorm)) : null)
+        || (txIdNorm.length >= 4 ? (bankByRef.get(txIdNorm) || bankByProvId.get(txIdNorm)) : null);
+      if (refCand && refCand.transfer_type === transferType && Math.round(Number(refCand.amount || 0)) === amount) {
+        matchedBank = refCand;
+      }
+      if (!matchedBank) {
+        const cands = bankByDateTypeAmt.get(`${txDate}|${transferType}|${amount}`) || [];
+        for (const cand of cands) {
+          const candCode = normalizeBankRef(cand.payment_code);
+          if (paymentCode && candCode && normalizeBankRef(paymentCode) === candCode) {
+            matchedBank = cand;
+            break;
+          }
+          const candContent = normalizeBankContent(cand.content);
+          if (normIncomingContent.length >= 8 && candContent.length >= 8 && (
+            normIncomingContent === candContent
+            || (normIncomingContent.length >= 12 && candContent.includes(normIncomingContent))
+            || (candContent.length >= 12 && normIncomingContent.includes(candContent))
+          )) {
+            matchedBank = cand;
+            break;
+          }
+        }
+      }
+
+      // 3. Check already recorded in finance_cash_transactions
+      let matchedCash = matchedBank ? (cashByBankTxId.get(matchedBank.id) || null) : null;
+      if (!matchedCash && refNorm.length >= 4) {
+        matchedCash = cashByRefTypeAmt.get(`${refNorm}|${txType}|${amount}`) || null;
+      }
+      if (!matchedCash && paymentCode) {
+        matchedCash = cashByRefTypeAmt.get(`${normalizeBankRef(paymentCode)}|${txType}|${amount}`) || null;
+      }
+      if (!matchedCash) {
+        const cashCands = cashByDateTypeAmt.get(`${txDate}|${txType}|${amount}`) || [];
+        for (const cc of cashCands) {
+          const ccNote = normalizeBankContent(cc.note);
+          const ccRef = normalizeBankRef(cc.reference);
+          if ((refNorm.length >= 4 && ccRef === refNorm)
+            || (paymentCode && ccRef === normalizeBankRef(paymentCode))
+            || (normIncomingContent.length >= 8 && ccNote.length >= 8 && (ccNote === normIncomingContent || ccNote.includes(normIncomingContent) || normIncomingContent.includes(ccNote)))) {
+            matchedCash = cc;
+            break;
+          }
+        }
+      }
+
+      parsedWork.push({
+        lineKey,
+        kind: matchedBank ? 'existing_bank' : 'new_bank',
+        matchedBank,
+        matchedCash,
+        txDate,
+        txDateTime: sortKey.length > 10 ? sortKey : `${txDate} 00:00:00`,
+        transferType,
+        amount,
+        lineBalance,
+        refRaw,
+        refNorm,
+        contentText,
+        counterpartyText,
+        counterpartyAccText,
+        cls,
+        paymentCode,
+        rowNumber: Number(line?.rowNumber || originalIndex + 1),
+      });
+
+      lineStatuses[lineKey] = {
+        status: matchedBank ? 'already_synced' : (matchedCash ? 'new_bank_cash_exists' : 'new'),
+        alreadySynced: Boolean(matchedBank),
+        alreadyPostedCash: Boolean(matchedCash),
+        matchedBankTxId: matchedBank?.id || '',
+        matchedCashCode: matchedCash?.code || '',
+        matchedRef: matchedBank?.reference_code || refRaw,
+        paymentCode,
+      };
+    }
+
+    // Build chronological running balance map over all known bank txs + new statement lines
+    const newChronItems = parsedWork.filter((w) => w.kind === 'new_bank');
+    const combinedChron = [
+      ...accountBankTxs.map((r) => ({
+        sortKey: String(r.transaction_date || ''),
+        delta: r.transfer_type === 'in' ? Math.round(Number(r.amount || 0)) : -Math.round(Number(r.amount || 0)),
+        refKey: '',
+      })),
+      ...newChronItems.map((w) => ({
+        sortKey: w.txDateTime,
+        delta: w.transferType === 'in' ? w.amount : -w.amount,
+        refKey: w.lineKey,
+      })),
+    ].sort((a, b) => a.sortKey.localeCompare(b.sortKey));
+
+    let runningChron = Math.round(Number(body.openingBalance ?? selectedBank.openingBalance ?? 0));
+    const projectedBalanceByLineKey = new Map();
+    for (const c of combinedChron) {
+      runningChron += c.delta;
+      if (c.refKey) projectedBalanceByLineKey.set(c.refKey, runningChron);
+    }
+
+    if (dryRun) {
+      const skippedAlreadySyncedCount = parsedWork.filter((w) => w.kind === 'existing_bank' || w.kind === 'duplicate_in_file').length;
+      const newBankCount = newChronItems.length;
+      const alreadyInCashCount = parsedWork.filter((w) => w.kind !== 'duplicate_in_file' && Boolean(w.matchedCash)).length;
+      const willPostToCashCount = autoPostToCash
+        ? parsedWork.filter((w) => (w.kind === 'new_bank' || w.kind === 'existing_bank') && !w.matchedCash).length
+        : 0;
+      sendJson(response, 200, {
+        dryRun: true,
+        totalLines: rawLines.length,
+        validLines: parsedWork.filter((w) => w.kind !== 'duplicate_in_file').length,
+        newBankCount,
+        skippedAlreadySyncedCount,
+        alreadyInCashCount,
+        willPostToCashCount,
+        estimatedNewBalance: runningChron,
+        statementClosingBalance: body.closingBalance ?? null,
+        lineStatuses,
+      });
+      return true;
+    }
+
+    const accountingCtx = autoPostToCash
+      ? await loadCashPostingAccountingContext(policy, bankAccounts)
+      : null;
+    let insertedBankCount = 0;
+    let skippedAlreadySyncedCount = 0;
+    let postedCashCount = 0;
+    let skippedCashCount = 0;
+    let failedCashCount = 0;
+    let matchedEventCount = 0;
+    let enrichedExistingCount = 0;
+    const ts = nowIso();
+
+    for (const work of parsedWork) {
+      if (work.kind === 'duplicate_in_file') {
+        skippedAlreadySyncedCount += 1;
+        skippedCashCount += 1;
+        continue;
+      }
+
+      if (work.kind === 'existing_bank' && work.matchedBank) {
+        skippedAlreadySyncedCount += 1;
+        // Enrich balance / counterparty metadata if existing gateway row was missing them
+        const curRaw = safeJsonParse(work.matchedBank.raw_json, {});
+        let needsUpdate = false;
+        const nextRaw = { ...curRaw };
+        if (work.lineBalance !== null && nextRaw._statementBalance == null) {
+          nextRaw._statementBalance = work.lineBalance;
+          needsUpdate = true;
+        }
+        if (work.counterpartyText && !nextRaw.counterAccountName) {
+          nextRaw.counterAccountName = work.counterpartyText;
+          needsUpdate = true;
+        }
+        if (work.counterpartyAccText && !nextRaw.counterAccountNumber) {
+          nextRaw.counterAccountNumber = work.counterpartyAccText;
+          needsUpdate = true;
+        }
+        let nextTxDate = work.matchedBank.transaction_date;
+        if (
+          work.txDateTime.length === 19
+          && !work.txDateTime.endsWith(':00')
+          && String(nextTxDate || '').endsWith(':00')
+          && String(nextTxDate || '').slice(0, 16) === work.txDateTime.slice(0, 16)
+        ) {
+          nextTxDate = work.txDateTime;
+          needsUpdate = true;
+        }
+        if (needsUpdate) {
+          await db.prepare('UPDATE tax_hub_bank_transactions SET transaction_date = ?, raw_json = ?, updated_at = ? WHERE id = ?')
+            .run(nextTxDate, JSON.stringify(nextRaw), ts, work.matchedBank.id);
+          enrichedExistingCount += 1;
+        }
+        if (work.matchedCash) {
+          skippedCashCount += 1;
+        } else if (autoPostToCash) {
+          const postRes = await postBankTransactionToCashLedger(work.matchedBank, actor.id, {
+            bankAccounts,
+            preferredBankAccountId: selectedBank.id,
+            accountingCtx,
+            projectedBalanceAfter: work.lineBalance,
+            actorName: actor.name || actor.email || 'Hệ thống Thu chi',
+            policy,
+            itemOverride: { status: defaultStatus },
+          });
+          if (postRes.ok && !postRes.skipped) postedCashCount += 1;
+          else if (postRes.skipped) skippedCashCount += 1;
+          else failedCashCount += 1;
+        }
+        continue;
+      }
+
+      // Insert genuinely new bank transaction from statement
+      let paymentCode = work.paymentCode;
+      let isIntermediarySettlement = Boolean(work.cls.isIntermediarySettlement && !paymentCode);
+      let flags = [...work.cls.flags];
+      if (isIntermediarySettlement && work.transferType === 'in') {
+        const upperContent = work.contentText.toUpperCase();
+        const tokens = upperContent.match(/\b[A-Z0-9]{6,24}\b/g) || [];
+        for (const token of tokens.slice(0, 8)) {
+          const customerEvent = await db.prepare(
+            "SELECT payment_code FROM tax_hub_events WHERE business_nature NOT IN ('intermediary_settlement', 'internal_test') AND UPPER(payment_code) = ? LIMIT 1"
+          ).get(token);
+          if (customerEvent?.payment_code) {
+            paymentCode = String(customerEvent.payment_code).toUpperCase();
+            isIntermediarySettlement = false;
+            flags = flags.filter((f) => f !== 'INTERMEDIARY_SETTLEMENT');
+            break;
+          }
+        }
+      }
+
+      const id = randomUUID();
+      const deterministicProvId = work.refNorm.length >= 4
+        ? work.refRaw
+        : `stmt-${createHash('sha256').update(`${selectedBank.id}|${work.txDateTime}|${work.transferType}|${work.amount}|${work.contentText}`).digest('hex').slice(0, 24)}`;
+      const initialStatus = work.transferType === 'out'
+        ? 'expense'
+        : isIntermediarySettlement
+          ? 'intermediary_settlement'
+          : 'unmatched';
+      const rawJsonObj = {
+        source: 'statement_import',
+        rowNumber: work.rowNumber,
+        ...(work.lineBalance !== null ? { balance: work.lineBalance, _statementBalance: work.lineBalance } : {}),
+        ...(work.counterpartyText ? { counterAccountName: work.counterpartyText } : {}),
+        ...(work.counterpartyAccText ? { counterAccountNumber: work.counterpartyAccText } : {}),
+      };
+
+      await db.prepare(`INSERT INTO tax_hub_bank_transactions (
+        id, provider, provider_tx_id, bank_brand, account_number, transaction_date, transfer_type,
+        amount, reference_code, payment_code, content, probable_app, matched_event_id,
+        reconcile_status, flags_json, raw_json, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?)`)
+        .run(
+          id,
+          'statement_import',
+          deterministicProvId,
+          selectedBank.bankName || 'Ngân hàng',
+          selectedBank.accountNumber || selectedBank.digits,
+          work.txDateTime,
+          work.transferType,
+          work.amount,
+          work.refRaw,
+          paymentCode,
+          work.contentText,
+          work.cls.probableApp,
+          initialStatus,
+          JSON.stringify(flags),
+          JSON.stringify(rawJsonObj),
+          ts,
+          ts,
+        );
+      insertedBankCount += 1;
+
+      const insertedRow = await db.prepare('SELECT * FROM tax_hub_bank_transactions WHERE id = ?').get(id);
+      if (insertedRow && initialStatus === 'unmatched') {
+        const matchRes = await tryMatchSingleBankTx(insertedRow);
+        if (matchRes?.status === 'matched' || matchRes?.status === 'amount_mismatch') matchedEventCount += 1;
+      }
+
+      if (insertedRow && autoPostToCash) {
+        if (work.matchedCash) {
+          skippedCashCount += 1;
+        } else {
+          const postBal = work.lineBalance !== null ? work.lineBalance : (projectedBalanceByLineKey.get(work.lineKey) ?? null);
+          const postRes = await postBankTransactionToCashLedger(insertedRow, actor.id, {
+            bankAccounts,
+            preferredBankAccountId: selectedBank.id,
+            accountingCtx,
+            projectedBalanceAfter: postBal,
+            actorName: actor.name || actor.email || 'Hệ thống Thu chi',
+            policy,
+            itemOverride: { status: defaultStatus },
+          });
+          if (postRes.ok && !postRes.skipped) postedCashCount += 1;
+          else if (postRes.skipped) skippedCashCount += 1;
+          else failedCashCount += 1;
+        }
+      } else if (work.matchedCash) {
+        skippedCashCount += 1;
+      }
+    }
+
+    const einvoiceLedgerSync = (autoPostToCash && postedCashCount > 0 && defaultStatus === 'Đã hoàn thành')
+      ? await syncEInvoicesToGeneralLedger({
+          actorId: actor.id,
+          actorName: actor.name || actor.email || 'Hệ thống Thu chi',
+          policy,
+          accountingCtx,
+        })
+      : null;
+
+    const refreshedBankRows = await db.prepare('SELECT account_number, transfer_type, amount FROM tax_hub_bank_transactions').all();
+    const reconciledBankBalance = refreshedBankRows
+      .filter((r) => Boolean(matchDecryptedBankAccount([selectedBank], r.account_number, '')))
+      .reduce((sum, r) => sum + (r.transfer_type === 'in' ? Math.round(Number(r.amount || 0)) : -Math.round(Number(r.amount || 0))), 0);
+
+    await recordAuditEvent(actor.id, 'tax_hub.bank_tx.import_statement', 'tax_hub_bank_transactions', selectedBank.id, {
+      fileName: String(body.fileName || ''),
+      totalLines: rawLines.length,
+      insertedBankCount,
+      skippedAlreadySyncedCount,
+      enrichedExistingCount,
+      postedCashCount,
+      skippedCashCount,
+      failedCashCount,
+      reconciledBankBalance,
+    });
+
+    sendJson(response, 200, {
+      dryRun: false,
+      totalLines: rawLines.length,
+      insertedBankCount,
+      skippedAlreadySyncedCount,
+      enrichedExistingCount,
+      postedCashCount,
+      skippedCashCount,
+      failedCashCount,
+      matchedEventCount,
+      reconciledBankBalance,
+      statementClosingBalance: body.closingBalance ?? null,
+      einvoiceLedgerSync,
+      lineStatuses,
+    });
     return true;
   }
 
