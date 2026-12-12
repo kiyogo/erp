@@ -2025,6 +2025,22 @@ export interface TaxHubEInvoiceBankCandidate {
   cqtCode: string;
 }
 
+export interface TaxHubEInvoiceSyncSchedule {
+  autoSyncEnabled: boolean;
+  runs24x7: boolean;
+  initialDelaySec: number;
+  intervalSec: number;
+  fullBackfillIntervalHours: number;
+  incrementalPages: number;
+  incrementalPerPage: number;
+  fullBackfillMaxPages: number;
+  fullBackfillPerPage: number;
+  lastBackfillAt: string;
+  lastBackfillFetched: number;
+  lastBackfillCreated: number;
+  lastBackfillUpdated: number;
+}
+
 export const taxHubApi = {
   getRules: (date?: string) => api.get<{
     policyVersion: number;
@@ -2101,7 +2117,9 @@ export const taxHubApi = {
   listEInvoices: (params?: { status?: string; appCode?: string; limit?: number }) =>
     api.get<{ data: TaxHubEInvoice[] }>('/tax-hub/einvoices', { params }),
   syncEInvoicesFromSePay: (payload?: { maxPages?: number; perPage?: number; fetchDetails?: boolean }) =>
-    api.post<{ fetched: number; pagesFetched: number; created: number; updated: number; confirmedCqt: number; linkedCash: number; failed: number }>('/tax-hub/einvoices/sync-from-sepay', payload || {}, { timeout: 180000 }),
+    api.post<{ fetched: number; pagesFetched: number; remoteHasMore?: boolean; remoteTotal?: number; created: number; updated: number; confirmedCqt: number; linkedCash: number; failed: number }>('/tax-hub/einvoices/sync-from-sepay', payload || { maxPages: 200, perPage: 100 }, { timeout: 180000 }),
+  importSePayEInvoicesFile: (payload: { items?: any[]; rows?: any[]; csvText?: string }) =>
+    api.post<{ totalInvoices: number; importedCount: number; createdCount: number; updatedCount: number; skippedCount: number; linkedParentCount: number; linkedBankCount: number; linkedCashCount: number; issuedWithoutCashCount: number }>('/tax-hub/einvoices/import-sepay-file', payload, { timeout: 180000 }),
   listEInvoiceBankCandidates: (params?: { bankAccountId?: string; onlySyncedToCash?: string | boolean; onlyUninvoiced?: string | boolean; search?: string; page?: number; pageSize?: number }) =>
     api.get<{ data: TaxHubEInvoiceBankCandidate[]; bankAccounts: Array<{ id: string; bankName: string; accountNumber: string; displayName: string; provider: string }>; pagination: { page: number; pageSize: number; total: number; totalPages: number } }>('/tax-hub/einvoices/bank-candidates', { params }),
   createEInvoiceFromBank: (payload: {
@@ -2128,7 +2146,7 @@ export const taxHubApi = {
   batchReplaceEInvoices: (payload: { ids: string[]; reason?: string; targetVatRate?: number }) =>
     api.post<{ totalProcessed: number; replacedCount: number; failedCount: number; skippedCount: number; results: any[] }>('/tax-hub/einvoices/batch-replace', payload, { timeout: 180000 }),
   getEInvoiceSyncProgress: () =>
-    api.get<{ active: boolean; taskType: string; label: string; total: number; processed: number; succeeded: number; failed: number; skipped: number; pendingCqtCount: number; elapsedSec: number; ratePerSec: number; etaSec: number; lastError: string; startedAt: string; finishedAt: string }>('/tax-hub/einvoices/sync-progress'),
+    api.get<{ active: boolean; taskType: string; label: string; total: number; processed: number; succeeded: number; failed: number; skipped: number; pendingCqtCount: number; elapsedSec: number; ratePerSec: number; etaSec: number; lastError: string; startedAt: string; finishedAt: string; syncSchedule?: TaxHubEInvoiceSyncSchedule }>('/tax-hub/einvoices/sync-progress'),
   auditEInvoiceCompliance: () =>
     api.get<{ decree: string; draftsNeedingFixCount: number; issuedWithIssuesCount: number; productionIssuedWithIssuesCount: number; sandboxIssuedWithIssuesCount: number; draftsSample: any[]; issuedWithIssues: any[] }>('/tax-hub/einvoices/compliance-audit'),
   normalizeEInvoiceDrafts: (payload?: { dryRun?: boolean; appCode?: string; kiyomcVatRate?: number | null }) =>

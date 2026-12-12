@@ -18,11 +18,13 @@ import {
   RightOutlined,
   CloseOutlined,
   CheckCircleOutlined,
+  UploadOutlined,
 } from '@ant-design/icons';
 import { KTable } from '../../components/KTable';
 import { Modal, Form, Input, Select, Button, message, Card, Tag, Alert, DatePicker, Segmented } from '../../custom-ui';
 import api from '../../api/axios';
-import { collectionsApi, crmContactsApi, taxHubApi, type CrmContact, type TaxHubEInvoice, type TaxHubEInvoiceBankCandidate } from '../../api/endpoints';
+import { collectionsApi, crmContactsApi, taxHubApi, type CrmContact, type TaxHubEInvoice, type TaxHubEInvoiceBankCandidate, type TaxHubEInvoiceSyncSchedule } from '../../api/endpoints';
+import { parseSePayExportFile, type ParsedSePayImportSummary } from './eInvoiceSepayImport';
 import { useAuth } from '../../context/AuthContext';
 import { downloadFile, generateValidPdfBlob, generateValidXlsxBlob } from '../../utils/fileExporter';
 import { formatStandardCode } from '../../utils/systemCode';
@@ -371,6 +373,9 @@ export const EInvoiceModule: React.FC = () => {
         } else {
           setLiveJob(null);
         }
+        if (prog.syncSchedule) {
+          setSyncSchedule(prog.syncSchedule);
+        }
         if (wasActive && !prog.active) {
           void loadSyncedData();
         }
@@ -444,6 +449,13 @@ export const EInvoiceModule: React.FC = () => {
   const [templateForm] = Form.useForm();
   const [bankIssueForm] = Form.useForm();
   const [syncingFromSePay, setSyncingFromSePay] = useState(false);
+  const [syncSchedule, setSyncSchedule] = useState<TaxHubEInvoiceSyncSchedule | null>(null);
+  const [sepayImportOpen, setSepayImportOpen] = useState(false);
+  const [sepayImporting, setSepayImporting] = useState(false);
+  const [sepayImportParsing, setSepayImportParsing] = useState(false);
+  const [sepayImportFileName, setSepayImportFileName] = useState('');
+  const [sepayImportPreview, setSepayImportPreview] = useState<ParsedSePayImportSummary | null>(null);
+  const sepayFileInputRef = React.useRef<HTMLInputElement | null>(null);
   const [bankIssueModalOpen, setBankIssueModalOpen] = useState(false);
   const [bankIssueSubmitting, setBankIssueSubmitting] = useState(false);
   const [bankCandidatesLoading, setBankCandidatesLoading] = useState(false);
@@ -746,6 +758,7 @@ export const EInvoiceModule: React.FC = () => {
   const confirmedTotalValue = unifiedTotals.confirmedCqtValue;
   const confirmedTotalCount = unifiedTotals.confirmedCqtCount;
   const providerConnected = Boolean(sepayCfg?.einvoiceClientSecretConfigured && sepayCfg?.einvoiceProviderAccountId);
+  const usingSePay = Boolean(sepayCfg?.einvoiceClientSecretConfigured || sepayCfg?.einvoiceClientId || sepayCfg?.einvoiceProviderAccountId);
   const providerEnv = 'production';
 
   type UnifiedEInvoiceRow = {
@@ -876,13 +889,50 @@ export const EInvoiceModule: React.FC = () => {
   const handleSyncFromSePay = async () => {
     setSyncingFromSePay(true);
     try {
-      const { data: res } = await taxHubApi.syncEInvoicesFromSePay();
-      message.success(`Đã đồng bộ ${res.fetched} hóa đơn từ SePay (tạo mới ${res.created}, cập nhật ${res.updated}, có CQT ${res.confirmedCqt}).`);
+      const { data: res } = await taxHubApi.syncEInvoicesFromSePay({ maxPages: 200, perPage: 100, fetchDetails: true });
+      message.success(`Đã đồng bộ ${res.fetched} hóa đơn từ SePay qua ${res.pagesFetched} trang: tạo mới ${res.created}, cập nhật ${res.updated}, có mã CQT ${res.confirmedCqt}, liên kết Thu chi ${res.linkedCash}.`);
       await loadSyncedData();
     } catch (err: any) {
       message.error(err?.response?.data?.message || 'Đồng bộ hóa đơn từ SePay thất bại.');
     } finally {
       setSyncingFromSePay(false);
+    }
+  };
+
+  const handleSePayFilePick = async (file: File | undefined) => {
+    if (!file) return;
+    setSepayImportParsing(true);
+    setSepayImportFileName(file.name);
+    try {
+      const parsed = await parseSePayExportFile(file);
+      if (!parsed.invoices.length) {
+        setSepayImportPreview(null);
+        message.warning('Không tìm thấy dòng hóa đơn SePay hợp lệ trong tệp đã chọn.');
+        return;
+      }
+      setSepayImportPreview(parsed);
+    } catch (err: any) {
+      setSepayImportPreview(null);
+      message.error(err?.message || 'Không đọc được tệp xuất từ SePay.');
+    } finally {
+      setSepayImportParsing(false);
+    }
+  };
+
+  const handleSePayImportSubmit = async () => {
+    if (!sepayImportPreview?.invoices?.length) return;
+    setSepayImporting(true);
+    try {
+      const { data: res } = await taxHubApi.importSePayEInvoicesFile({ items: sepayImportPreview.invoices });
+      message.success(`Đã nhập ${res.importedCount} / ${res.totalInvoices} hóa đơn từ SePay: tạo mới ${res.createdCount}, cập nhật ${res.updatedCount}, bỏ qua trùng ${res.skippedCount}, liên kết Thu chi ${res.linkedCashCount}.`);
+      setSepayImportOpen(false);
+      setSepayImportPreview(null);
+      setSepayImportFileName('');
+      await loadSyncedData();
+    } catch (err: any) {
+      message.error(err?.response?.data?.message || 'Nhập hóa đơn từ tệp SePay thất bại.');
+    } finally {
+      setSepayImporting(false);
     }
   };
 
@@ -1527,6 +1577,18 @@ export const EInvoiceModule: React.FC = () => {
               )}
             </div>
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              {usingSePay && (
+                <Button
+                  icon={<UploadOutlined />}
+                  onClick={() => {
+                    setSepayImportPreview(null);
+                    setSepayImportFileName('');
+                    setSepayImportOpen(true);
+                  }}
+                >
+                  Nhập
+                </Button>
+              )}
               <Button icon={<SyncOutlined />} loading={syncingFromSePay} onClick={() => void handleSyncFromSePay()}>
                 Đồng bộ từ SePay
               </Button>
@@ -2335,6 +2397,111 @@ export const EInvoiceModule: React.FC = () => {
           <Form.Item name="internalNote" label="Ghi chú nội bộ"><Input.TextArea rows={3} maxLength={1000} /></Form.Item>
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 14 }}><Button onClick={() => { setTemplateModalOpen(false); setEditingTemplate(null); templateForm.resetFields(); }}>Hủy</Button><Button type="primary" htmlType="submit" loading={templateSaving} style={{ backgroundColor: '#009688', borderColor: '#009688' }}>Lưu hồ sơ</Button></div>
         </Form>
+      </Modal>
+      <Modal
+        title="Nhập hóa đơn điện tử từ SePay"
+        open={sepayImportOpen}
+        onCancel={() => {
+          if (!sepayImporting) {
+            setSepayImportOpen(false);
+            setSepayImportPreview(null);
+            setSepayImportFileName('');
+          }
+        }}
+        footer={null}
+        width={860}
+      >
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 14, marginTop: 14 }}>
+          <Alert
+            type="info"
+            showIcon
+            message="Hỗ trợ tệp xuất Chi tiết 33 cột và Tổng hợp 23 cột từ SePay (.xlsx, .xls, .csv)"
+            description="Hệ thống tự động bỏ qua bản ghi đã đồng bộ, cập nhật hóa đơn thiếu dữ liệu, liên kết Hóa đơn gốc thay thế và tự động đối soát Thu chi ngân hàng. Ngoài ra dịch vụ nền vẫn tự động đồng bộ từ SePay 24/7 mỗi 30 giây và rà soát toàn bộ lịch sử mỗi 24 giờ."
+          />
+          {syncSchedule?.autoSyncEnabled && (
+            <div style={{ color: '#475569', fontSize: 13 }}>
+              Lịch tự động đồng bộ hiện tại: mỗi {syncSchedule.intervalSec} giây kéo các hóa đơn mới và cập nhật CQT, mỗi {syncSchedule.fullBackfillIntervalHours} giờ tự rà soát toàn bộ hóa đơn lịch sử
+              {syncSchedule.lastBackfillAt ? `, lần quét toàn bộ gần nhất lúc ${syncSchedule.lastBackfillAt.replace('T', ' ').slice(0, 19)}` : ''}.
+            </div>
+          )}
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+            <input
+              ref={sepayFileInputRef}
+              type="file"
+              accept=".xlsx,.xls,.csv"
+              style={{ display: 'none' }}
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                e.target.value = '';
+                void handleSePayFilePick(file);
+              }}
+            />
+            <Button
+              icon={<UploadOutlined />}
+              loading={sepayImportParsing}
+              onClick={() => sepayFileInputRef.current?.click()}
+            >
+              Chọn tệp từ SePay
+            </Button>
+            <span style={{ color: '#64748B', fontSize: 13 }}>
+              {sepayImportFileName || 'Chưa chọn tệp'}
+            </span>
+          </div>
+          {sepayImportPreview && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                <Tag color="blue">{sepayImportPreview.formatLabel}</Tag>
+                <Tag color="green">Tổng hóa đơn: {sepayImportPreview.totalInvoices}</Tag>
+                <Tag>Hóa đơn mới: {sepayImportPreview.newCount}</Tag>
+                <Tag color="gold">Bị thay thế: {sepayImportPreview.replacedCount}</Tag>
+                <Tag color="purple">Thay thế: {sepayImportPreview.replacementChildCount}</Tag>
+                <Tag color="cyan">Có mã CQT: {sepayImportPreview.withCqtCount}</Tag>
+                <Tag>Tổng giá trị: {sepayImportPreview.totalAmountSum.toLocaleString('vi-VN')} ₫</Tag>
+              </div>
+              <KTable
+                dataSource={sepayImportPreview.invoices.slice(0, 8)}
+                rowKey="referenceCode"
+                pagination={false}
+                columns={[
+                  { title: 'Ký hiệu và số', key: 'num', render: (_: unknown, r: any) => `${r.invoiceSeries}${r.invoiceNumber || ''}` },
+                  { title: 'Hóa đơn gốc', dataIndex: 'originalInvoiceRaw', key: 'orig', render: (v: string) => v || 'Không có' },
+                  { title: 'Ngày hóa đơn', dataIndex: 'issuedDate', key: 'date', render: (v: string) => (v || '').slice(0, 16) },
+                  { title: 'Người mua', key: 'buyer', render: (_: unknown, r: any) => r.buyer?.name || 'Bán cho người tiêu dùng' },
+                  { title: 'VAT', key: 'vat', render: (_: unknown, r: any) => `${r.vatRate}%` },
+                  { title: 'Tổng tiền', dataIndex: 'totalAmount', key: 'total', render: (v: number) => `${Number(v || 0).toLocaleString('vi-VN')} ₫` },
+                  { title: 'Trạng thái', dataIndex: 'status', key: 'status', render: (v: string) => (v === 'replaced' ? 'Đã thay thế' : (v === 'adjusted' ? 'Đã điều chỉnh' : (v === 'issued' ? 'Đã phát hành' : v))) },
+                  { title: 'Mã CQT', dataIndex: 'cqtCode', key: 'cqt', render: (v: string) => (v ? `${v.slice(0, 12)}...` : 'Chờ CQT') },
+                ]}
+              />
+              {sepayImportPreview.invoices.length > 8 && (
+                <div style={{ color: '#64748B', fontSize: 12 }}>
+                  Đang xem trước 8 trên tổng số {sepayImportPreview.invoices.length} hóa đơn tìm thấy trong tệp.
+                </div>
+              )}
+            </div>
+          )}
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+            <Button
+              disabled={sepayImporting}
+              onClick={() => {
+                setSepayImportOpen(false);
+                setSepayImportPreview(null);
+                setSepayImportFileName('');
+              }}
+            >
+              Hủy
+            </Button>
+            <Button
+              type="primary"
+              loading={sepayImporting}
+              disabled={!sepayImportPreview?.invoices?.length}
+              onClick={() => void handleSePayImportSubmit()}
+              style={{ backgroundColor: '#009688', borderColor: '#009688' }}
+            >
+              Nhập vào hệ thống
+            </Button>
+          </div>
+        </div>
       </Modal>
       <Modal title="Chi tiết hồ sơ mẫu nội bộ" open={Boolean(previewTemplate)} onCancel={() => setPreviewTemplate(null)} footer={null} width={600}>
         {previewTemplate && <div style={{ display: 'grid', gap: 8, marginTop: 14 }}>
