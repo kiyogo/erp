@@ -1877,7 +1877,7 @@ function buildDefaultCashDraftFromBankTx(bankRow, matchedBank, accountingCtx, li
       category = 'Thu lãi tiền gửi ngân hàng';
       counterparty = matchedBank?.bankName || bankRow.bank_brand || 'Ngân hàng thanh toán';
     } else if (!linkedEinvoice && /g[oó]p\s*v[oố]n/i.test(contentText)) {
-      counterCode = pickValidLedgerCode(validSet, ['4111', '411'], '4111');
+      counterCode = pickValidLedgerCode(validSet, ['41111', '4111', '411'], '4111');
       category = 'Nhận vốn góp của chủ sở hữu';
     } else if (
       !linkedEinvoice
