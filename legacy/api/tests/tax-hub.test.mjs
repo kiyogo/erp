@@ -1242,3 +1242,132 @@ test('SePay eInvoice pull sync, issued-without-cash warning, bank-cash decryptio
     await new Promise((resolve) => mockServer.close(resolve));
   }
 });
+
+test('SePay multi-page backfill, sync-progress schedule metadata, and import-sepay-file (Detail 33-col & Summary 23-col)', async () => {
+  const http = await import('node:http');
+
+  const pagedItems = Array.from({ length: 5 }, (_, idx) => {
+    const n = 200 + idx;
+    return {
+      reference_code: `KIYO-KIYOMC-PAGE-${n}`,
+      invoice_number: String(n),
+      invoice_series: 'C26TKN',
+      template_code: '1',
+      issued_date: '2026-12-09 10:00:00',
+      status: 'issued',
+      document_type: 2,
+      tax_authority_code: `CQT-PAGE-${n}`,
+      total_before_tax: 9091,
+      tax_amount: 909,
+      total_amount: 10000,
+      buyer: { type: 'personal', name: 'Bán cho người tiêu dùng' },
+      items: [{ line_number: 1, line_type: 1, item_code: 'DV1', item_name: 'Cloud Server', unit: 'Lần', quantity: 1, unit_price: 9091, tax_rate: 10, tax_amount: 909, total_amount: 9091 }],
+    };
+  });
+
+  const requestedPages = [];
+  const mockServer = http.createServer((reqNode, resNode) => {
+    const reqUrl = new URL(reqNode.url, 'http://127.0.0.1');
+    resNode.setHeader('Content-Type', 'application/json');
+    if (reqNode.method === 'POST' && reqUrl.pathname === '/v1/token') {
+      resNode.end(JSON.stringify({ success: true, data: { access_token: 'mock-backfill-token', expires_in: 3600 } }));
+      return;
+    }
+    if (reqNode.method === 'GET' && reqUrl.pathname === '/v1/invoices') {
+      const page = Number(reqUrl.searchParams.get('page') || 1);
+      requestedPages.push(page);
+      const item = pagedItems[page - 1];
+      resNode.end(JSON.stringify({
+        success: true,
+        data: {
+          paging: { per_page: 1, total: pagedItems.length, has_more: page < pagedItems.length, current_page: page, last_page: pagedItems.length },
+          items: item ? [item] : [],
+        },
+      }));
+      return;
+    }
+    if (reqNode.method === 'GET' && reqUrl.pathname.startsWith('/v1/invoices/')) {
+      const ref = decodeURIComponent(reqUrl.pathname.slice('/v1/invoices/'.length));
+      const found = pagedItems.find((i) => i.reference_code === ref);
+      resNode.end(JSON.stringify({ success: Boolean(found), data: found || null }));
+      return;
+    }
+    resNode.statusCode = 404;
+    resNode.end(JSON.stringify({ success: false }));
+  });
+  await new Promise((resolve) => mockServer.listen(0, '127.0.0.1', resolve));
+  const addr = mockServer.address();
+  const baseUrl = `http://127.0.0.1:${addr.port}`;
+
+  try {
+    await req('/integrations/sepay/config', 'PUT', {
+      einvoiceEnvironment: 'production',
+      einvoiceBaseUrl: baseUrl,
+      einvoiceClientId: 'EINV-BACKFILL-CLIENT',
+      einvoiceClientSecret: 'BACKFILL-SECRET-123',
+      einvoiceProviderAccountId: 'prov-matbao-1',
+    });
+
+    // Pull all 5 pages (> default 3 pages) using sync-from-sepay
+    const syncRes = await req('/tax-hub/einvoices/sync-from-sepay', 'POST', {});
+    assert.equal(syncRes.fetched, 5);
+    assert.equal(syncRes.pagesFetched, 5);
+    assert.equal(syncRes.created, 5);
+    assert.deepEqual(requestedPages, [1, 2, 3, 4, 5]);
+    const listPages = await req('/tax-hub/einvoices/unified?search=KIYO-KIYOMC-PAGE-&page=1&pageSize=20');
+    assert.equal(listPages.data.length, 5);
+
+    const progress = await req('/tax-hub/einvoices/sync-progress');
+    assert.equal(progress.syncSchedule.autoSyncEnabled, true);
+    assert.equal(progress.syncSchedule.intervalSec, 30);
+    assert.equal(progress.syncSchedule.initialDelaySec, 8);
+    assert.equal(progress.syncSchedule.fullBackfillIntervalHours, 24);
+    assert.equal(progress.syncSchedule.runs24x7, true);
+    assert.ok(progress.syncSchedule.lastBackfillAt);
+
+    // Test SePay 33-col Detail CSV import with replaced (49) + replacement (51, Hóa đơn gốc C26TKN49)
+    const detailCsv = [
+      'STT,Ký hiệu,Số hóa đơn,Hóa đơn gốc,Mã tham chiếu,Mẫu hóa đơn,Ngày hóa đơn,Trạng thái,Loại hóa đơn,Trạng thái CQT,Mã CQT,Tên khách hàng,Địa chỉ,Mã số thuế,Số CCCD,Email,SĐT,Hình thức TT,Loại hàng hóa,Mã hàng hóa,Tên hàng hóa,Đơn vị tính,Số lượng,Đơn giá,Tiền trước CK,% Chiết khấu,Tiền chiết khấu,Thành tiền,Thuế suất (%),Tiền thuế,Tổng tiền (có thuế),Ghi chú,Ngày tạo',
+      '49,C26TKN,49,,KIYO-KIYOMC-IMP-49,1,08/12/2026,Hóa đơn đã ký,Hóa đơn bị thay thế,Đã cấp mã/tiếp nhận,0049CQTAAA,Nguyen Van 49,,,,b49@example.com,,TM/CK,Hàng hóa/Dịch vụ,DV1,Nạp số dư dịch vụ trả trước,Lần,1,9259,9259,0,0,0,8%,741,10000,,22:13:59 08/12/2026',
+      '51,C26TKN,51,C26TKN49,KIYO-KIYOMC-IMP-49-TT1,1,08/12/2026,Hóa đơn đã ký,Hóa đơn thay thế,Đã cấp mã/tiếp nhận,0051CQTBBB,Bán cho người tiêu dùng,,,,b49@example.com,,TM/CK,Hàng hóa/Dịch vụ,DV1,Dịch vụ cho thuê máy chủ đám mây (Cloud Server) KiyoMC,Lần,1,4545,4545,0,0,0,10%,455,5000,Thay thế hóa đơn,23:31:24 08/12/2026',
+    ].join('\n');
+
+    const impDetail = await req('/tax-hub/einvoices/import-sepay-file', 'POST', { csvText: detailCsv });
+    assert.equal(impDetail.totalInvoices, 2);
+    assert.equal(impDetail.createdCount, 2);
+    assert.equal(impDetail.linkedParentCount, 1);
+
+    const inv49 = (await req('/tax-hub/einvoices/unified?search=KIYO-KIYOMC-IMP-49&page=1&pageSize=10')).data;
+    const parentRow = inv49.find((x) => x.invoiceNumber === '49');
+    const childRow = inv49.find((x) => x.invoiceNumber === '51');
+    assert.ok(parentRow);
+    assert.ok(childRow);
+    assert.equal(parentRow.status, 'replaced');
+    assert.equal(parentRow.vatRate, 8);
+    assert.equal(parentRow.subtotalAmount, 9259);
+    assert.equal(childRow.status, 'issued');
+    assert.equal(childRow.parentEinvoiceId, parentRow.id);
+    assert.equal(childRow.adjustmentType, 'replace');
+    assert.equal(childRow.vatRate, 10);
+
+    // Re-importing same CSV skips without duplicating
+    const reimp = await req('/tax-hub/einvoices/import-sepay-file', 'POST', { csvText: detailCsv });
+    assert.equal(reimp.createdCount, 0);
+    assert.equal(reimp.skippedCount, 2);
+
+    // Test 23-col Summary CSV import
+    const summaryCsv = [
+      'STT,Ký hiệu,Số hóa đơn,Hóa đơn gốc,Mã tham chiếu,Mẫu hóa đơn,Ngày hóa đơn,Trạng thái,Loại hóa đơn,Trạng thái CQT,Mã CQT,Tên khách hàng,Địa chỉ,Mã số thuế,Số CCCD,Email,SĐT,Hình thức TT,Tổng tiền hàng,Tổng tiền thuế,Tổng thanh toán,Ghi chú,Ngày tạo',
+      '1,C26TKN,52,,KIYO-KIYOMC-SUM-52,1,09/12/2026,Hóa đơn đã ký,Hóa đơn mới,Đã cấp mã/tiếp nhận,0052CQTCCC,Bán cho người tiêu dùng,,,,sum@example.com,,TM/CK,9091,909,10000,,19:10:07 09/12/2026',
+    ].join('\n');
+    const impSum = await req('/tax-hub/einvoices/import-sepay-file', 'POST', { csvText: summaryCsv });
+    assert.equal(impSum.totalInvoices, 1);
+    assert.equal(impSum.createdCount, 1);
+    const row52 = (await req('/tax-hub/einvoices/unified?search=KIYO-KIYOMC-SUM-52&page=1&pageSize=5')).data[0];
+    assert.equal(row52.totalAmount, 10000);
+    assert.equal(row52.vatRate, 10);
+    assert.equal(row52.cqtCode, '0052CQTCCC');
+  } finally {
+    await new Promise((resolve) => mockServer.close(resolve));
+  }
+});
