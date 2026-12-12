@@ -1371,3 +1371,61 @@ test('SePay multi-page backfill, sync-progress schedule metadata, and import-sep
     await new Promise((resolve) => mockServer.close(resolve));
   }
 });
+
+test('Smart bank classification (515/4111/3388/242/642/153), eInvoice revenue GL sync, and dual VAT + CIT declarations', async () => {
+  await req('/integrations/sepay/config', 'PUT', {
+    enabled: true,
+    webhookAuthMode: 'apikey',
+    webhookSecret: 'law-smart-secret',
+    autoPostCashTransactions: false,
+  });
+
+  const sendWh = async (payload) => req('/integrations/sepay/webhook', 'POST', payload, 200, {
+    Authorization: 'Apikey law-smart-secret',
+  });
+
+  await sendWh({ id: 992001, gateway: 'MBBank', transactionDate: '2026-10-18 00:12:00', accountNumber: '6666662018', content: '', transferType: 'in', transferAmount: 200, referenceCode: '6666662018-20261017' });
+  await sendWh({ id: 992002, gateway: 'MBBank', transactionDate: '2026-12-02 06:45:00', accountNumber: '6666662018', content: 'O5CH7L8NPOU2-gop von cho cty', transferType: 'in', transferAmount: 100000, referenceCode: 'FT26336681540204' });
+  await sendWh({ id: 992003, gateway: 'MBBank', transactionDate: '2026-09-25 16:54:00', accountNumber: '6666662018', content: 'NGUYEN DUC DAI SON DEV TEST', transferType: 'in', transferAmount: 2000, referenceCode: 'FT26268197653739' });
+  await sendWh({ id: 992004, gateway: 'MBBank', transactionDate: '2026-12-03 16:41:00', accountNumber: '6666662018', content: 'MBCT Thanh toan mang fpt DLC1ZUF5', transferType: 'out', transferAmount: 50000, referenceCode: 'FT26337253977313' });
+  await sendWh({ id: 992005, gateway: 'MBBank', transactionDate: '2026-12-02 14:25:00', accountNumber: '6666662018', content: 'Thanh toan chu ky so don hang S6690119', transferType: 'out', transferAmount: 20000, referenceCode: 'FT26336750500401' });
+  await sendWh({ id: 992006, gateway: 'MBBank', transactionDate: '2026-12-09 15:10:00', accountNumber: '6666662018', content: 'MBCT Thanh toan Shopee linh kien may tinh', transferType: 'out', transferAmount: 10000, referenceCode: 'FT26343895337100' });
+
+  const preview = await req('/tax-hub/bank-transactions/unposted-preview');
+  const findByRef = (ref) => preview.items.find((i) => i.referenceCode === ref);
+  assert.equal(findByRef('6666662018-20261017')?.creditAccount, '515');
+  assert.equal(findByRef('FT26336681540204')?.creditAccount, '4111');
+  assert.equal(findByRef('FT26268197653739')?.creditAccount, '3388');
+  assert.match(String(findByRef('FT26337253977313')?.debitAccount || ''), /^642/);
+  assert.equal(findByRef('FT26336750500401')?.debitAccount, '242');
+  assert.equal(findByRef('FT26343895337100')?.debitAccount, '153');
+
+  const postRes = await req('/tax-hub/bank-transactions/post-to-cash', 'POST', {
+    bankAccountId: preview.bankAccount.id,
+    items: preview.items.map((it) => ({ ...it, status: 'Đã hoàn thành' })),
+  });
+  assert.equal(postRes.postedCount, preview.items.length);
+  assert.ok(postRes.einvoiceLedgerSync);
+
+  // Verify VAT & CIT calculations agree between Tax Hub summary/HTKK and /finance/tax/estimate
+  const summary = await req('/tax-hub/reports/summary?from=2026-12-01&to=2026-12-31');
+  assert.ok(summary.totals.outputVat > 0);
+  assert.equal(summary.citProjection.calculationMode, 'gl_backed');
+
+  const htkkGtgt = await req('/tax-hub/htkk-export?form=01_GTGT&from=2026-12-01&to=2026-12-31&format=json');
+  assert.match(htkkGtgt.xml, new RegExp(`<ct35>${summary.totals.outputVat}</ct35>`));
+  assert.match(htkkGtgt.xml, new RegExp(`<ct34>${summary.totals.taxableRevenue}</ct34>`));
+
+  const vatEst = await req('/finance/tax/estimate?taxType=Thu%E1%BA%BF+GTGT&filingMethod=Th%C3%A1ng&periodStart=2026-12-01&periodEnd=2026-12-31');
+  assert.equal(vatEst.data.vat.outputVat, 6818);
+  assert.ok(summary.totals.outputVat >= vatEst.data.vat.outputVat);
+
+  const summaryYtd = await req('/tax-hub/reports/summary?from=2026-01-01&to=2026-12-31');
+  const citEst = await req('/finance/tax/estimate?taxType=Thu%E1%BA%BF+TNDN+t%E1%BA%A1m+t%C3%ADnh&filingMethod=Qu%C3%BD&periodStart=2026-10-01&periodEnd=2026-12-31');
+  assert.ok(citEst.data.cit.revenue >= 68382);
+  assert.ok(citEst.data.cit.expense >= 50000);
+  assert.equal(
+    citEst.data.cit.revenue,
+    summaryYtd.citProjection.accountingBreakdown.totalAccountingIncome,
+  );
+});

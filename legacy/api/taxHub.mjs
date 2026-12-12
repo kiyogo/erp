@@ -1828,34 +1828,84 @@ async function loadCashPostingAccountingContext(policy, bankAccounts = null) {
   };
 }
 
+function pickValidLedgerCode(validCodeSet, candidates, fallback) {
+  if (validCodeSet && validCodeSet.size > 0) {
+    for (const c of candidates) {
+      if (validCodeSet.has(c)) return c;
+    }
+    const prefix = String(candidates[0] || '').slice(0, 3);
+    const byPrefix = prefix ? [...validCodeSet].find((code) => code.startsWith(prefix)) : '';
+    if (byPrefix) return byPrefix;
+  }
+  return fallback;
+}
+
 function buildDefaultCashDraftFromBankTx(bankRow, matchedBank, accountingCtx, linkedEinvoice = null) {
   const isIn = bankRow.transfer_type === 'in';
   const txType = isIn ? 'Thu' : 'Chi';
   const amount = Math.round(Math.abs(Number(bankRow.amount || 0)));
   const extras = extractBankTxExtras(bankRow);
+  const validSet = accountingCtx?.validCodeSet;
   const expectedCashPrefix = accountingCtx?.regime === 'TT132' ? '1112' : '112';
   const rawBankLedger = normalizeLedgerAccountCode(matchedBank?.ledgerAccountCode || (accountingCtx?.regime === 'TT132' ? '1112' : '1121'));
-  const bankLedgerCode = (rawBankLedger.startsWith(expectedCashPrefix) && accountingCtx?.validCodeSet?.has(rawBankLedger))
+  const bankLedgerCode = (rawBankLedger.startsWith(expectedCashPrefix) && validSet?.has(rawBankLedger))
     ? rawBankLedger
-    : (accountingCtx?.validCodeSet?.has('1121')
+    : (validSet?.has('1121')
       ? '1121'
-      : ([...(accountingCtx?.validCodeSet || [])].find((c) => c.startsWith(expectedCashPrefix)) || (accountingCtx?.regime === 'TT132' ? '1112' : '112')));
+      : ([...(validSet || [])].find((c) => c.startsWith(expectedCashPrefix)) || (accountingCtx?.regime === 'TT132' ? '1112' : '112')));
 
-  let counterCode = isIn
-    ? (bankRow.reconcile_status === 'intermediary_settlement' ? '1388' : '131')
-    : '331';
-  if (accountingCtx?.validCodeSet?.size && !accountingCtx.validCodeSet.has(counterCode)) {
-    counterCode = isIn
-      ? ([...accountingCtx.validCodeSet].find((c) => c.startsWith('131') || c.startsWith('511')) || '131')
-      : ([...accountingCtx.validCodeSet].find((c) => c.startsWith('331') || c.startsWith('642')) || '331');
-  }
+  const contentText = String(bankRow.content || '').trim();
+  const refTextRaw = String(bankRow.reference_code || bankRow.provider_tx_id || '').trim();
 
-  const counterparty = extras.counterpartyName
+  let counterCode;
+  let counterparty = extras.counterpartyName
     || extras.counterpartyAccount
     || (isIn ? 'Khách hàng chuyển khoản' : 'Đối tác nhận tiền');
-  const category = isIn
-    ? (bankRow.reconcile_status === 'intermediary_settlement' ? 'Rút tiền từ ví trung gian' : 'Thu tiền gửi ngân hàng')
-    : 'Chi tiền gửi ngân hàng';
+  let category;
+
+  if (isIn) {
+    if (bankRow.reconcile_status === 'intermediary_settlement') {
+      counterCode = pickValidLedgerCode(validSet, ['1388', '131', '1318'], '1388');
+      category = 'Rút tiền từ ví trung gian';
+    } else if (
+      !linkedEinvoice
+      && !bankRow.payment_code
+      && (/(lãi\s*tiền\s*gửi|trả\s*lãi|tra\s*lai|tien\s*lai|interest)/i.test(contentText)
+        || (contentText === '' && /^\d{6,14}-\d{8}$/.test(refTextRaw)))
+    ) {
+      counterCode = pickValidLedgerCode(validSet, ['515', '91118'], '515');
+      category = 'Thu lãi tiền gửi ngân hàng';
+      counterparty = matchedBank?.bankName || bankRow.bank_brand || 'Ngân hàng thanh toán';
+    } else if (!linkedEinvoice && /g[oó]p\s*v[oố]n/i.test(contentText)) {
+      counterCode = pickValidLedgerCode(validSet, ['4111', '411'], '4111');
+      category = 'Nhận vốn góp của chủ sở hữu';
+    } else if (
+      !linkedEinvoice
+      && !bankRow.payment_code
+      && (/dev\s*test/i.test(contentText) || (/nguyen\s*duc\s*dai\s*son/i.test(contentText) && !/kmc/i.test(contentText)))
+    ) {
+      counterCode = pickValidLedgerCode(validSet, ['3388', '3318'], '3388');
+      category = 'Thu chuyển khoản nội bộ hoặc chủ sở hữu nộp tạm';
+    } else {
+      counterCode = pickValidLedgerCode(validSet, ['131', '1311', '511', '91111'], '131');
+      category = 'Thu tiền gửi ngân hàng';
+    }
+  } else {
+    if (/chu\s*ky\s*so|chữ\s*ký\s*số|chung\s*thu\s*so/i.test(contentText)) {
+      counterCode = pickValidLedgerCode(validSet, ['242', '6427', '6422', '642'], '242');
+      category = 'Chi mua chữ ký số phân bổ nhiều kỳ';
+    } else if (/(^|\b)sep\d+|sepay|nangcap|mang\s*fpt|internet|fpt|vnpt|viettel|cloud|hosting|vps/i.test(contentText)) {
+      counterCode = pickValidLedgerCode(validSet, ['6427', '6422', '642', '91122'], '6427');
+      category = 'Chi phí dịch vụ phần mềm và viễn thông';
+    } else if (/linh\s*kien|thiet\s*bi|shopee|tiki|lazada/i.test(contentText)) {
+      counterCode = pickValidLedgerCode(validSet, ['153', '6423', '6422', '1521'], '153');
+      category = 'Chi mua công cụ dụng cụ và linh kiện';
+    } else {
+      counterCode = pickValidLedgerCode(validSet, ['331', '6427', '6422', '3318'], '331');
+      category = 'Chi tiền gửi ngân hàng';
+    }
+  }
+
   const txDate = String(bankRow.transaction_date || todayVietnamIso()).slice(0, 10);
   const debitAccount = isIn ? bankLedgerCode : counterCode;
   const creditAccount = isIn ? counterCode : bankLedgerCode;
@@ -2118,6 +2168,112 @@ async function postBankTransactionToCashLedger(bankRow, actorId = '', options = 
   }
 
   return { ok: true, skipped: false, id, code, sourceAccountId, accountName, status: v.status, debitAccount: v.debitAccount, creditAccount: v.creditAccount };
+}
+
+async function syncEInvoicesToGeneralLedger({
+  actorId = '',
+  actorName = 'Hệ thống Hóa đơn điện tử',
+  policy = defaultTaxPolicy(),
+  accountingCtx = null,
+} = {}) {
+  const ctx = accountingCtx || await loadCashPostingAccountingContext(policy, await getDecryptedBankAccounts());
+  const invRows = await db.prepare(
+    "SELECT id, reference_code, invoice_series, invoice_number, issued_date, created_at, subtotal_amount, vat_rate, vat_amount, total_amount, app_code, status FROM tax_hub_einvoices WHERE status IN ('issued', 'adjusted') ORDER BY issued_date ASC"
+  ).all();
+  if (!invRows.length) return { postedCount: 0, skippedCount: 0, totalInvoices: 0 };
+
+  let ownerId = String(actorId || '').trim();
+  if (!ownerId) {
+    const adminRow = await db.prepare("SELECT id FROM users WHERE role IN ('ADMIN', 'SUPER_ADMIN', 'admin', 'super_admin') ORDER BY created_at ASC LIMIT 1").get();
+    const anyUser = adminRow || await db.prepare('SELECT id FROM users ORDER BY created_at ASC LIMIT 1').get();
+    ownerId = anyUser?.id || '';
+  }
+
+  const existingGlRows = await db.prepare("SELECT record_key FROM collection_records WHERE scope = 'finance_general_ledger' AND record_key LIKE 'einvoice:%'").all();
+  const existingKeys = new Set(existingGlRows.map((r) => String(r.record_key || '')));
+
+  const receivableCode = pickValidLedgerCode(ctx.validCodeSet, ['131', '1311'], '131');
+  const revCode = pickValidLedgerCode(ctx.validCodeSet, ['5113', '511', '91111'], '511');
+  const vatOutCode = pickValidLedgerCode(ctx.validCodeSet, ['33311', '3331', '33131'], '33311');
+  const ts = nowIso();
+  const today = todayVietnamIso();
+
+  let postedCount = 0;
+  let skippedCount = 0;
+
+  for (const inv of invRows) {
+    const rawDate = String(inv.issued_date || inv.created_at || today).slice(0, 10);
+    const entryDate = /^\d{4}-\d{2}-\d{2}$/.test(rawDate) && rawDate <= today ? rawDate : today;
+    if (findClosedPeriodForDate(entryDate, ctx.closedRanges || [])) {
+      skippedCount += 1;
+      continue;
+    }
+
+    const voucherCode = `${String(inv.invoice_series || '').trim()}${String(inv.invoice_number || '').trim()}` || String(inv.reference_code || inv.id);
+    const subAmt = Math.round(Number(inv.subtotal_amount || 0));
+    const vatAmt = Math.round(Number(inv.vat_amount || 0));
+    const sourceReference = `einvoice:${inv.id}`;
+
+    if (subAmt > 0) {
+      const revKey = `${sourceReference}:rev`;
+      if (!existingKeys.has(revKey)) {
+        const entry = {
+          key: revKey,
+          voucherCode,
+          entryDate,
+          description: `Doanh thu hóa đơn điện tử ${voucherCode}`,
+          business: `Ghi nhận doanh thu hóa đơn (${inv.app_code || 'sepay'})`,
+          debitAccount: receivableCode,
+          creditAccount: revCode,
+          amount: subAmt,
+          author: actorName,
+          authorId: ownerId,
+          status: 'Đã ghi sổ cái',
+          sourceModule: 'einvoice_revenue',
+          sourceReference,
+          accountingRegime: ctx.regime,
+          createdAt: ts,
+        };
+        await db.prepare("INSERT INTO collection_records (id, scope, record_key, owner_id, payload_json, created_at, updated_at) VALUES (?, 'finance_general_ledger', ?, ?, ?, ?, ?)")
+          .run(randomUUID(), revKey, ownerId, JSON.stringify(entry), ts, ts);
+        existingKeys.add(revKey);
+        postedCount += 1;
+      } else {
+        skippedCount += 1;
+      }
+    }
+
+    if (vatAmt > 0) {
+      const vatKey = `${sourceReference}:vat`;
+      if (!existingKeys.has(vatKey)) {
+        const entry = {
+          key: vatKey,
+          voucherCode,
+          entryDate,
+          description: `Thuế GTGT đầu ra hóa đơn ${voucherCode} (${Number(inv.vat_rate || 0)}%)`,
+          business: `Thuế GTGT đầu ra hóa đơn (${inv.app_code || 'sepay'})`,
+          debitAccount: receivableCode,
+          creditAccount: vatOutCode,
+          amount: vatAmt,
+          author: actorName,
+          authorId: ownerId,
+          status: 'Đã ghi sổ cái',
+          sourceModule: 'einvoice_output_vat',
+          sourceReference,
+          accountingRegime: ctx.regime,
+          createdAt: ts,
+        };
+        await db.prepare("INSERT INTO collection_records (id, scope, record_key, owner_id, payload_json, created_at, updated_at) VALUES (?, 'finance_general_ledger', ?, ?, ?, ?, ?)")
+          .run(randomUUID(), vatKey, ownerId, JSON.stringify(entry), ts, ts);
+        existingKeys.add(vatKey);
+        postedCount += 1;
+      } else {
+        skippedCount += 1;
+      }
+    }
+  }
+
+  return { postedCount, skippedCount, totalInvoices: invRows.length };
 }
 
 async function runReconciliation() {
@@ -2960,6 +3116,36 @@ export async function computeSummaryReport({ from = '', to = '', appCode = '' },
       rEntry.count += 1;
       byVatRate.set(rateKey, rEntry);
     }
+  }
+
+  const countedEventIds = new Set(events.map((e) => e.id).filter(Boolean));
+  for (const inv of einvoices) {
+    if (!['issued', 'adjusted'].includes(String(inv.status || ''))) continue;
+    if (inv.event_id && countedEventIds.has(inv.event_id)) continue;
+    const sub = Math.max(0, Number(inv.subtotal_amount || 0));
+    const vat = Math.max(0, Number(inv.vat_amount || 0));
+    const tot = Math.max(0, Number(inv.total_amount || (sub + vat)));
+    if (sub === 0 && vat === 0) continue;
+
+    grossRevenue += tot;
+    taxableRevenue += sub;
+    realizedRevenue += sub;
+    outputVat += vat;
+
+    const rateKey = Number(inv.vat_rate || 0);
+    const rEntry = byVatRate.get(rateKey) || { rate: rateKey, base: 0, vat: 0, count: 0 };
+    rEntry.base += sub;
+    rEntry.vat += vat;
+    rEntry.count += 1;
+    byVatRate.set(rateKey, rEntry);
+
+    const appKey = String(inv.app_code || 'sepay');
+    const appEntry = byApp.get(appKey) || { appCode: appKey, count: 0, grossAmount: 0, subtotalAmount: 0, vatAmount: 0, gatewayFee: 0, passthroughAmount: 0, marketplaceTax: 0 };
+    appEntry.count += 1;
+    appEntry.grossAmount += tot;
+    appEntry.subtotalAmount += sub;
+    appEntry.vatAmount += vat;
+    byApp.set(appKey, appEntry);
   }
 
   let bankInTotal = 0;
@@ -5319,14 +5505,24 @@ export async function handleTaxHubRequest({
         results.push({ id: work.bankRow.id, ...res });
       }
 
+      const einvoiceLedgerSync = (body.defaultStatus || 'Đã hoàn thành') === 'Đã hoàn thành'
+        ? await syncEInvoicesToGeneralLedger({
+            actorId: actor.id,
+            actorName: actor.name || actor.email || 'Hệ thống Thu chi',
+            policy,
+            accountingCtx,
+          })
+        : null;
+
       await recordAuditEvent(actor.id, 'tax_hub.bank_tx.post_to_cash_batch', 'finance_cash_transactions', selectedBank?.id || 'batch', {
         bankAccountId: selectedBank?.id || '',
         requestedCount: customItems.length,
         postedCount,
         skippedCount,
+        einvoiceLedgerSync,
         regime: accountingCtx.regime,
       });
-      sendJson(response, 200, { postedCount, skippedCount, results, gatewaySync });
+      sendJson(response, 200, { postedCount, skippedCount, results, gatewaySync, einvoiceLedgerSync });
       return true;
     }
 
@@ -5387,13 +5583,34 @@ export async function handleTaxHubRequest({
       } else if (res.skipped) skippedCount += 1;
       results.push({ id: r.id, ...res });
     }
+    const einvoiceLedgerSync = (body.defaultStatus || 'Đã hoàn thành') === 'Đã hoàn thành'
+      ? await syncEInvoicesToGeneralLedger({
+          actorId: actor.id,
+          actorName: actor.name || actor.email || 'Hệ thống Thu chi',
+          policy,
+          accountingCtx,
+        })
+      : null;
+
     await recordAuditEvent(actor.id, 'tax_hub.bank_tx.post_to_cash', 'finance_cash_transactions', selectedBank?.id || accountNumber || 'batch', {
       bankAccountId: selectedBank?.id || '',
       postedCount,
       skippedCount,
+      einvoiceLedgerSync,
       autoPostCashTransactions: body.autoPostCashTransactions,
     });
-    sendJson(response, 200, { postedCount, skippedCount, results, gatewaySync });
+    sendJson(response, 200, { postedCount, skippedCount, einvoiceLedgerSync, results, gatewaySync });
+    return true;
+  }
+
+  if (method === 'POST' && resource === '/tax-hub/einvoices/sync-to-ledger') {
+    const syncRes = await syncEInvoicesToGeneralLedger({
+      actorId: actor.id,
+      actorName: actor.name || actor.email || 'Hệ thống Hóa đơn điện tử',
+      policy,
+    });
+    await recordAuditEvent(actor.id, 'tax_hub.einvoice.sync_to_ledger', 'finance_general_ledger', 'batch', syncRes);
+    sendJson(response, 200, syncRes);
     return true;
   }
 

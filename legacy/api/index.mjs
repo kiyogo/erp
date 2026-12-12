@@ -10715,14 +10715,38 @@ async function handleRequest(request, response) {
       if (profile.vatMethod && profile.vatMethod !== 'deduction') throw new HttpError(409, 'Hồ sơ kế toán dùng phương pháp tính thuế GTGT trực tiếp; hệ thống mới tính được phương pháp khấu trừ.');
       const rows = await db.prepare("SELECT * FROM finance_documents WHERE document_type IN ('invoice', 'purchase') AND document_date >= ? AND document_date <= ?").all(periodStart, periodEnd);
       const originals = new Map((await db.prepare('SELECT id, subtype FROM finance_documents WHERE id IN (SELECT adjusts_document_id FROM finance_documents WHERE adjusts_document_id IS NOT NULL)').all()).map(row => [row.id, row.subtype]));
-      const summary = vatSummary(rows.map(row => {
+      const mappedDocs = rows.map(row => {
         const document = publicFinanceDocument(row);
         // Hàng trả lại, giảm giá chỉ điều chỉnh thuế khi chứng từ gốc là hóa đơn (hóa đơn điều chỉnh).
         const adjustment = isAdjustmentSubtype(document.subtype)
           ? { side: adjustmentSide(document.subtype), onTaxInvoice: document.documentType === 'invoice' || originals.get(document.adjustsDocumentId) === 'Hóa đơn đầu vào' }
           : undefined;
         return { ...document, adjustment };
-      }), periodStart, periodEnd);
+      });
+      const existingOutRefs = new Set(
+        mappedDocs
+          .filter(d => d.subtype === 'Đầu ra')
+          .flatMap(d => [String(d.code || '').trim(), String(d.invoiceNumber || '').trim()])
+          .filter(Boolean)
+      );
+      const hubInvoices = await db.prepare(
+        "SELECT reference_code, invoice_series, invoice_number, issued_date, vat_rate, vat_amount, total_amount, status FROM tax_hub_einvoices WHERE status IN ('issued', 'adjusted') AND SUBSTR(issued_date, 1, 10) >= ? AND SUBSTR(issued_date, 1, 10) <= ?"
+      ).all(periodStart, periodEnd).catch(() => []);
+      for (const inv of hubInvoices) {
+        const ref = String(inv.reference_code || '').trim();
+        const fullNo = `${String(inv.invoice_series || '').trim()}${String(inv.invoice_number || '').trim()}`;
+        if ((ref && existingOutRefs.has(ref)) || (fullNo && existingOutRefs.has(fullNo))) continue;
+        mappedDocs.push({
+          documentType: 'invoice',
+          subtype: 'Đầu ra',
+          vatRate: Number(inv.vat_rate || 0),
+          vatAmount: Number(inv.vat_amount || 0),
+          amount: Number(inv.total_amount || 0),
+          documentDate: String(inv.issued_date || '').slice(0, 10),
+          status: 'Đã phát hành',
+        });
+      }
+      const summary = vatSummary(mappedDocs, periodStart, periodEnd);
       Object.assign(result, { vat: summary, amountPayable: summary.amountPayable });
       if (summary.inputVatNeedingProof > 0) result.notes.push(`Có ${summary.needsProof.length} hóa đơn hoặc nhóm hóa đơn đầu vào cần đối chiếu, thuế ${summary.inputVatNeedingProof.toLocaleString('vi-VN')} đồng đang tạm loại khỏi số khấu trừ ước tính. Kiểm tra chứng từ thanh toán không dùng tiền mặt, điều kiện mua trả chậm, trả góp và thông tin nhà cung cấp. Hình thức thanh toán khai trên chứng từ chỉ là thông tin tham chiếu.`);
       if (summary.carriedForward > 0) result.notes.push(`Thuế đầu vào lớn hơn đầu ra ${summary.carriedForward.toLocaleString('vi-VN')} đồng: không phải nộp, số này được khấu trừ kỳ sau hoặc xét hoàn thuế. Số dư khấu trừ chuyển từ kỳ trước chưa được cộng vào.`);
