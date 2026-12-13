@@ -1326,7 +1326,7 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
       const draftNote = totalDraftEInvoices > 0
         ? `, tự động tạo ${totalDraftEInvoices.toLocaleString('vi-VN')} bản nháp hóa đơn Chờ phát hành`
         : '';
-      message.success(`Đã ghi đúng luật ${totalPosted.toLocaleString('vi-VN')} phiếu Thu chi từ ${selectedSyncBank?.displayName || 'ngân hàng'}${draftNote}${totalSkipped > 0 ? ` (${totalSkipped} giao dịch đã ghi trước đó)` : ''}.`);
+      message.success(`Đã ghi ${totalPosted.toLocaleString('vi-VN')} phiếu Thu chi từ ${selectedSyncBank?.displayName || 'ngân hàng'}${draftNote}${totalSkipped > 0 ? ` (${totalSkipped} giao dịch đã ghi trước đó)` : ''}.`);
       await Promise.all([
         loadData(),
         loadBankSyncSummary(selectedSyncBankId),
@@ -1843,7 +1843,7 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
               style={{ backgroundColor: '#009688', borderColor: '#009688' }}
               onClick={() => void handleSyncBankToCashNow()}
             >
-              {`Ghi ${selectedBatchKeys.length.toLocaleString('vi-VN')} phiếu đúng luật`}
+              {`Ghi ${selectedBatchKeys.length.toLocaleString('vi-VN')} phiếu thu chi`}
             </Button>
           </>
         }
@@ -2125,7 +2125,7 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
               ),
             },
             {
-              title: 'Nghiệp vụ và Luật',
+              title: 'Nghiệp vụ',
               key: 'businessLaw',
               width: 205,
               render: (_: any, row: TaxHubUnpostedBankCashItem) => (
@@ -2136,9 +2136,7 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
                     onChange={(e) => updateBatchPreviewRow(row.bankTxId, { business: e.target.value })}
                     maxLength={500}
                   />
-                  {row.legalOk ? (
-                    <Tag color="success">Đúng luật</Tag>
-                  ) : (
+                  {!row.legalOk && (
                     <Tag color="error">{row.legalErrors[0] || 'Cần kiểm tra lại'}</Tag>
                   )}
                 </div>
@@ -2383,15 +2381,15 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
                   />
                 </div>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                  <span style={{ fontSize: 13, color: '#334155' }}>Kiểm tra luật kế toán</span>
+                  <span style={{ fontSize: 13, color: '#334155' }}>Trạng thái dữ liệu</span>
                   <Select
-                    aria-label="Lọc theo tình trạng luật kế toán"
+                    aria-label="Lọc theo trạng thái dữ liệu"
                     value={batchFilters.legalFilter}
                     onChange={(val: string) => updateBatchFilter('legalFilter', val as BankBatchLegalFilter)}
                     options={[
-                      { value: 'all', label: 'Tất cả trạng thái kiểm tra' },
-                      { value: 'valid', label: 'Đúng luật, sẵn sàng ghi sổ' },
-                      { value: 'invalid', label: 'Cần kiểm tra lỗi luật' },
+                      { value: 'all', label: 'Tất cả' },
+                      { value: 'valid', label: 'Hợp lệ' },
+                      { value: 'invalid', label: 'Có lỗi cần sửa' },
                     ]}
                   />
                 </div>
@@ -2414,8 +2412,8 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
                     value={autoPostMode}
                     onChange={(value: string) => setAutoPostMode(value === 'manual' ? 'manual' : 'auto')}
                     options={[
-                      { value: 'auto', label: 'Tự động ghi thu chi khi đồng bộ' },
-                      { value: 'manual', label: 'Chỉ ghi sau khi kiểm tra trong hộp thoại' },
+                      { value: 'auto', label: 'Tự động ghi khi đồng bộ' },
+                      { value: 'manual', label: 'Ghi thủ công' },
                     ]}
                   />
                 </div>
@@ -2550,7 +2548,7 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
                 <Alert
                   type="error"
                   showIcon
-                  message={`Có ${invalidSelectedCount} dòng đã chọn chưa đạt điều kiện hạch toán đúng luật`}
+                  message={`Có ${invalidSelectedCount} dòng đã chọn thiếu hoặc sai thông tin hạch toán`}
                   description="Vui lòng sửa lại TK Nợ, TK Có, loại phiếu hoặc bỏ chọn các dòng lỗi trước khi ghi sổ."
                 />
               )}

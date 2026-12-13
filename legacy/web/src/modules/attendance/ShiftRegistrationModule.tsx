@@ -451,10 +451,9 @@ export const ShiftRegistrationModule: React.FC = () => {
 
         <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
           <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Tỷ lệ phản hồi đăng ký</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#D97706', marginTop: 4 }}>
+          <div style={{ fontSize: 24, color: '#D97706', marginTop: 4 }}>
             {responseRate}%
           </div>
-          <div style={{ fontSize: 11.5, color: '#D97706', marginTop: 2 }}>Đạt chuẩn tiến độ quy định</div>
         </div>
       </div>
 

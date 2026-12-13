@@ -168,9 +168,9 @@ export const ChatAdminModule: React.FC = () => {
           </div>
         </div>
         <div style={{ background: '#FFFFFF', border: '1px solid #E0E0E0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#757575', fontWeight: 500 }}>Tuân thủ chính sách lưu trữ ISO 27001</div>
-          <div style={{ fontSize: 22, fontWeight: 800, color: '#1565C0', marginTop: 4 }}>
-            100% đạt chuẩn an toàn
+          <div style={{ fontSize: 12.5, color: '#757575' }}>Tổng thành viên tham gia</div>
+          <div style={{ fontSize: 22, color: '#1565C0', marginTop: 4 }}>
+            {data.reduce((sum, item) => sum + (Number(item.memberCount) || 0), 0)} thành viên
           </div>
         </div>
       </div>

@@ -572,7 +572,7 @@ export const SyncedEInvoiceQueue: React.FC<{
               ),
             },
             {
-              title: 'Trạng thái pháp lý',
+              title: 'Trạng thái',
               dataIndex: 'status',
               key: 'status',
               width: 215,

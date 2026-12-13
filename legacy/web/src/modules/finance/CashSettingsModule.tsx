@@ -936,7 +936,7 @@ export const CashSettingsModule: React.FC = () => {
             onChange={(checked) => handleToggleAutoPostIntegration(row, checked)}
           />
           <span style={{ fontSize: 12, color: row.autoPostToCash ? '#0F766E' : '#64748B' }}>
-            {row.autoPostToCash ? 'Tự ghi khi khớp sao kê' : 'Chờ duyệt trong hộp thoại'}
+            {row.autoPostToCash ? 'Tự ghi khi khớp sao kê' : 'Ghi thủ công'}
           </span>
         </div>
       ),
@@ -1698,7 +1698,7 @@ export const CashSettingsModule: React.FC = () => {
                   2. Danh sách nhiều mẫu thiết lập Phiếu thu chi và Quy tắc nhận diện ({rules.length})
                 </div>
                 <div style={{ fontSize: 12.5, color: '#64748B', marginTop: 2 }}>
-                  Bạn có thể thêm không giới hạn số lượng mẫu cấu hình phiếu thu chi cho từng loại giao dịch khác nhau (góp vốn, bán hàng, lãi ngân hàng, chi phần mềm, chi nhà cung cấp...). Mỗi mẫu cấu hình đầy đủ toàn bộ trường giống hộp thoại Phiếu thu chi.
+                  Bạn có thể thêm không giới hạn số lượng mẫu cấu hình phiếu thu chi cho từng loại giao dịch khác nhau (góp vốn, bán hàng, lãi ngân hàng, chi phần mềm, chi nhà cung cấp...). Mỗi mẫu cấu hình đầy đủ toàn bộ trường giống mẫu Phiếu thu chi.
                 </div>
               </div>
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>

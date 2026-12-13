@@ -1589,7 +1589,7 @@ export const EInvoiceModule: React.FC = () => {
                     style={{ width: 215 }}
                     onChange={(v: string) => { setLegalStatusFilter(v); setUnifiedPage(1); }}
                     options={[
-                      { value: 'all', label: 'Mọi trạng thái pháp lý' },
+                      { value: 'all', label: 'Tất cả trạng thái' },
                       { value: 'issued_all', label: 'Đã phát hành / chờ CQT' },
                       { value: 'issued_with_cqt', label: 'Đã phát hành có mã CQT' },
                       { value: 'issued_pending_cqt', label: 'Đã cấp số, chờ mã CQT' },
@@ -1930,7 +1930,7 @@ export const EInvoiceModule: React.FC = () => {
                     render: (d: string) => <span style={{ fontSize: 12.5, color: '#64748B' }}>{d || 'Chưa cấp'}</span>,
                   },
                   {
-                    title: 'Trạng thái pháp lý, thanh toán, thu chi',
+                    title: 'Trạng thái',
                     key: 'status',
                     width: 270,
                     render: (_: unknown, row: UnifiedEInvoiceRow) => {
@@ -2116,7 +2116,7 @@ export const EInvoiceModule: React.FC = () => {
                     render: (d: string) => <span style={{ fontSize: 12, color: '#64748B' }}>{d}</span>,
                   },
                   {
-                    title: 'Trạng thái pháp lý',
+                    title: 'Trạng thái',
                     dataIndex: 'status',
                     key: 'status',
                     render: (status: string, record: EInvoice) => (

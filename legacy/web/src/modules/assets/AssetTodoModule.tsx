@@ -283,10 +283,9 @@ export const AssetTodoModule: React.FC<{ mode?: 'admin' | 'employee' }> = ({ mod
 
         <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 16 }}>
           <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Thời gian xử lý trung bình (MTTR)</div>
-          <div style={{ fontSize: 22, fontWeight: 800, color: '#2563EB', marginTop: 4 }}>
+          <div style={{ fontSize: 22, color: '#2563EB', marginTop: 4 }}>
             {averageResolutionHours === null ? 'Chưa có dữ liệu' : `${averageResolutionHours.toFixed(1)} giờ / việc`}
           </div>
-          <div style={{ fontSize: 11.5, color: '#2563EB', marginTop: 2 }}>Tốc độ xử lý yêu cầu đạt chuẩn ITSM</div>
         </div>
       </div>
 
