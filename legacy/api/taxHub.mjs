@@ -2016,6 +2016,7 @@ function validateBankCashItemLaw(bankRow, item, accountingCtx, options = {}) {
       business: String(item?.business || `Đồng bộ ngân hàng (${bankRow.provider || 'bank'})`).trim().slice(0, 500),
       reference: String(item?.reference ?? (bankRow.payment_code || bankRow.reference_code || bankRow.provider_tx_id || '')).trim().slice(0, 500),
       attachmentCount: Math.max(0, Math.min(10000, Number(item?.attachmentCount || 0) || 0)),
+      currency: String(item?.currency || 'VND').trim().toUpperCase().slice(0, 12) || 'VND',
       note: String(item?.note ?? (bankRow.content || '')).trim().slice(0, 2000),
       status: targetStatus,
     },
@@ -2495,7 +2496,7 @@ export async function postBankTransactionToCashLedger(bankRow, actorId = '', opt
     ) VALUES (?, ?, ?, 'bank', ?, ?, ?, ?, ?, ?, ?, ?, '[]', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
       .run(
         id, code, v.txType, v.category, v.amount, v.date, v.recipientOrPayer,
-        accountName, v.status, v.note, JSON.stringify(journalLines), v.voucherDate, matchedBank?.currency || 'VND',
+        accountName, v.status, v.note, JSON.stringify(journalLines), v.voucherDate, v.currency || matchedBank?.currency || 'VND',
         v.reference, v.staffEmployeeCode, v.payerName, v.counterpartyAddress, v.attachmentCount,
         sourceDoc, sourceAccountId, v.counterpartyType, v.counterpartyContactId || null, v.department,
         createdBy, ts, ts,
@@ -2511,7 +2512,7 @@ export async function postBankTransactionToCashLedger(bankRow, actorId = '', opt
       ) VALUES (?, ?, ?, 'bank', ?, ?, ?, ?, ?, ?, ?, ?, '[]', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
         .run(
           id, code, v.txType, v.category, v.amount, v.date, v.recipientOrPayer,
-          accountName, v.status, v.note, JSON.stringify(journalLines), v.voucherDate, matchedBank?.currency || 'VND',
+          accountName, v.status, v.note, JSON.stringify(journalLines), v.voucherDate, v.currency || matchedBank?.currency || 'VND',
           v.reference, v.staffEmployeeCode, v.payerName, v.counterpartyAddress, v.attachmentCount,
           sourceDoc, sourceAccountId, createdBy, ts, ts,
         );
@@ -2524,7 +2525,7 @@ export async function postBankTransactionToCashLedger(bankRow, actorId = '', opt
       ) VALUES (?, ?, ?, 'bank', ?, ?, ?, ?, ?, ?, ?, ?, '[]', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
         .run(
           id, code, v.txType, v.category, v.amount, v.date, v.recipientOrPayer,
-          accountName, v.status, v.note, JSON.stringify(journalLines), v.voucherDate, matchedBank?.currency || 'VND',
+          accountName, v.status, v.note, JSON.stringify(journalLines), v.voucherDate, v.currency || matchedBank?.currency || 'VND',
           v.reference, v.staffEmployeeCode, v.payerName, v.counterpartyAddress, v.attachmentCount,
           sourceDoc, createdBy, ts, ts,
         );

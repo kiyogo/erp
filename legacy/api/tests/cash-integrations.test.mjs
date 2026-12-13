@@ -399,3 +399,78 @@ test('4. Enabling autoPostToCash auto-posts matched transactions to Cash Ledger 
   assert.ok(rotated.apiKey.startsWith('kwb_live_'));
   assert.notEqual(rotated.apiKey, integrationApiKey);
 });
+
+test('5. Full voucherDefaults on rules, integrations and draft-defaults apply to preview and persist on posting', async () => {
+  const defRes = await req('/finance/cash/draft-defaults', 'PUT', {
+    defaultStatus: 'Đã hoàn thành',
+    currency: 'VND',
+    department: 'Phòng Kế toán',
+    attachmentCount: 1,
+    counterpartyAddress: 'Hà Nội',
+    noteTemplate: 'Lý do mặc định: {{category}}',
+  });
+  assert.equal(defRes.defaults.department, 'Phòng Kế toán');
+  assert.equal(defRes.defaults.attachmentCount, 1);
+
+  const ruleCreated = await req('/finance/cash/auto-rules', 'POST', {
+    name: 'Mẫu phiếu thu đào tạo',
+    transferType: 'in',
+    matchField: 'content',
+    matchMode: 'contains',
+    keywords: 'hoc phi, dao tao',
+    category: 'Thu học phí đào tạo',
+    counterAccountCode: '5113',
+    descriptionTemplate: '{{category}} - {{counterparty}}',
+    priority: 4,
+    isActive: true,
+    voucherDefaults: {
+      counterpartyType: 'customer',
+      counterpartyName: 'Học viên chuyển khoản',
+      payerNameTemplate: 'Người nộp: {{counterparty}}',
+      counterpartyAddress: 'TP. Hồ Chí Minh',
+      staffEmployeeCode: 'CASH-ADMIN',
+      department: 'Phòng Đào tạo',
+      defaultStatus: 'Chờ duyệt',
+      attachmentCount: 2,
+      currency: 'VND',
+      referenceTemplate: 'DT-{{orderCode}}',
+      sourceDocumentNote: 'Biên lai ngân hàng',
+      noteTemplate: 'Thu phí khóa học {{category}}',
+      businessTemplate: 'Nghiệp vụ đào tạo trực tuyến',
+    },
+  }, 201);
+  assert.equal(ruleCreated.rule.voucherDefaults.department, 'Phòng Đào tạo');
+  assert.equal(ruleCreated.rule.voucherDefaults.attachmentCount, 2);
+  assert.equal(ruleCreated.rule.voucherDefaults.staffEmployeeCode, 'CASH-ADMIN');
+
+  const imp = await req('/tax-hub/bank-transactions/import-statement', 'POST', {
+    bankAccountId,
+    lines: [
+      {
+        key: 'stmt-vd-1',
+        rowNumber: 1,
+        transactionDate: '2026-12-12',
+        transactionDateTime: '2026-12-12 08:30:00',
+        direction: 'Thu',
+        amount: 990000,
+        reference: 'FT2612129901',
+        description: 'CHUYEN KHOAN HOC PHI KHOA 01',
+      },
+    ],
+  });
+  assert.equal(imp.insertedBankCount, 1);
+
+  const preview = await req(`/tax-hub/bank-transactions/unposted-preview?bankAccountId=${encodeURIComponent(bankAccountId)}`, 'GET');
+  const vdRow = preview.items.find((it) => it.amount === 990000);
+  assert.ok(vdRow, 'Expected preview item for 990000');
+  assert.equal(vdRow.matchedBy, 'auto_rule');
+  assert.equal(vdRow.recipientOrPayer, 'Học viên chuyển khoản');
+  assert.equal(vdRow.payerName, 'Người nộp: Học viên chuyển khoản');
+  assert.equal(vdRow.counterpartyAddress, 'TP. Hồ Chí Minh');
+  assert.equal(vdRow.staffEmployeeCode, 'CASH-ADMIN');
+  assert.equal(vdRow.department, 'Phòng Đào tạo');
+  assert.equal(vdRow.status, 'Chờ duyệt');
+  assert.equal(vdRow.attachmentCount, 2);
+  assert.equal(vdRow.business, 'Nghiệp vụ đào tạo trực tuyến');
+  assert.equal(vdRow.note, 'Thu phí khóa học Thu học phí đào tạo');
+});

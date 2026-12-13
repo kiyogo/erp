@@ -79,7 +79,51 @@ export const DEFAULT_CASH_DRAFT_SETTINGS = Object.freeze({
   intermediaryCreditAccount: '1388',
   intermediaryDescriptionTemplate: '{{category}} - {{counterparty}}',
   businessTemplate: 'Đồng bộ ngân hàng ({{provider}})',
+  defaultStatus: 'Đã hoàn thành',
+  currency: 'VND',
+  staffEmployeeCode: '',
+  department: '',
+  attachmentCount: 0,
+  counterpartyAddress: '',
+  payerNameTemplate: '',
+  referenceTemplate: '',
+  sourceDocumentNote: '',
+  noteTemplate: '',
+  counterpartyType: '',
+  counterpartyContactId: '',
+  defaultBankAccountId: '',
 });
+
+export function normalizeVoucherDefaults(raw = {}) {
+  const src = raw && typeof raw === 'object' ? raw : {};
+  const cleanStr = (k, maxLen = 240) => String(src[k] ?? '').trim().slice(0, maxLen);
+  const rawType = cleanStr('counterpartyType', 24);
+  const counterpartyType = ['customer', 'supplier', 'partner', 'employee', 'other'].includes(rawType) ? rawType : '';
+  const rawStatus = cleanStr('defaultStatus', 40);
+  const defaultStatus = ['Đã hoàn thành', 'Chờ duyệt'].includes(rawStatus) ? rawStatus : '';
+  const rawAtt = src.attachmentCount;
+  const attachmentCount = (rawAtt !== null && rawAtt !== undefined && rawAtt !== '' && Number.isFinite(Number(rawAtt)))
+    ? Math.max(0, Math.min(10000, Math.round(Number(rawAtt))))
+    : null;
+  return {
+    counterpartyType,
+    counterpartyContactId: cleanStr('counterpartyContactId', 160),
+    counterpartyName: cleanStr('counterpartyName', 200),
+    payerNameTemplate: cleanStr('payerNameTemplate', 200),
+    counterpartyAddress: cleanStr('counterpartyAddress', 400),
+    staffEmployeeCode: cleanStr('staffEmployeeCode', 64).toUpperCase(),
+    department: cleanStr('department', 160),
+    defaultStatus,
+    attachmentCount,
+    currency: cleanStr('currency', 12).toUpperCase(),
+    referenceTemplate: cleanStr('referenceTemplate', 200),
+    sourceDocumentNote: cleanStr('sourceDocumentNote', 240),
+    noteTemplate: cleanStr('noteTemplate', 500),
+    debitAccountCode: cleanStr('debitAccountCode', 20).toUpperCase(),
+    creditAccountCode: cleanStr('creditAccountCode', 20).toUpperCase(),
+    businessTemplate: cleanStr('businessTemplate', 240),
+  };
+}
 
 export function normalizeCashDraftSettings(raw = {}) {
   const src = raw && typeof raw === 'object' ? raw : {};
@@ -87,6 +131,13 @@ export function normalizeCashDraftSettings(raw = {}) {
     const val = String(src[key] ?? '').trim();
     return (val || DEFAULT_CASH_DRAFT_SETTINGS[key]).slice(0, maxLen);
   };
+  const optStr = (key, maxLen = 240) => String(src[key] ?? '').trim().slice(0, maxLen);
+  const rawStatus = String(src.defaultStatus ?? '').trim();
+  const defaultStatus = ['Đã hoàn thành', 'Chờ duyệt'].includes(rawStatus)
+    ? rawStatus
+    : DEFAULT_CASH_DRAFT_SETTINGS.defaultStatus;
+  const rawAtt = Number(src.attachmentCount ?? 0);
+  const attachmentCount = Number.isFinite(rawAtt) ? Math.max(0, Math.min(10000, Math.round(rawAtt))) : 0;
   return {
     incomeCategory: str('incomeCategory', 200),
     incomeCreditAccount: str('incomeCreditAccount', 20),
@@ -100,6 +151,21 @@ export function normalizeCashDraftSettings(raw = {}) {
     intermediaryCreditAccount: str('intermediaryCreditAccount', 20),
     intermediaryDescriptionTemplate: str('intermediaryDescriptionTemplate', 300),
     businessTemplate: str('businessTemplate', 240),
+    defaultStatus,
+    currency: (optStr('currency', 12) || 'VND').toUpperCase(),
+    staffEmployeeCode: optStr('staffEmployeeCode', 64).toUpperCase(),
+    department: optStr('department', 160),
+    attachmentCount,
+    counterpartyAddress: optStr('counterpartyAddress', 400),
+    payerNameTemplate: optStr('payerNameTemplate', 200),
+    referenceTemplate: optStr('referenceTemplate', 200),
+    sourceDocumentNote: optStr('sourceDocumentNote', 240),
+    noteTemplate: optStr('noteTemplate', 500),
+    counterpartyType: ['customer', 'supplier', 'partner', 'employee', 'other'].includes(optStr('counterpartyType', 24))
+      ? optStr('counterpartyType', 24)
+      : '',
+    counterpartyContactId: optStr('counterpartyContactId', 160),
+    defaultBankAccountId: optStr('defaultBankAccountId', 160),
   };
 }
 
@@ -569,10 +635,87 @@ export function applyCashAutomationToDraft(baseDraft, bankRow, matchedBank, acco
     ? matchCashAutoRule(bankRow, resolvedBaseCounterparty, matchedBank, matchedIntegrationId, automationCtx.activeRules)
     : null;
 
+  // Helper: apply full Phiếu Thu / Phiếu Chi voucher template fields cleanly (defaults -> integration -> rule)
+  const applyVoucherExtras = (draft, integrationVd = null, ruleVd = null, tplVars = {}) => {
+    const intV = integrationVd ? normalizeVoucherDefaults(integrationVd) : normalizeVoucherDefaults({});
+    const ruleV = ruleVd ? normalizeVoucherDefaults(ruleVd) : normalizeVoucherDefaults({});
+
+    const pick = (ruleVal, intVal, defVal = '') => String(ruleVal || intVal || defVal || '').trim();
+    const counterpartyType = pick(ruleV.counterpartyType, intV.counterpartyType, defaults.counterpartyType);
+    const counterpartyContactId = pick(ruleV.counterpartyContactId, intV.counterpartyContactId, defaults.counterpartyContactId);
+    const fixedPartyName = pick(ruleV.counterpartyName, intV.counterpartyName, '');
+    const nextRecipient = fixedPartyName || draft.recipientOrPayer;
+    const payerTpl = pick(ruleV.payerNameTemplate, intV.payerNameTemplate, defaults.payerNameTemplate);
+    const nextPayer = payerTpl
+      ? renderCashDescriptionTemplate(payerTpl, { ...tplVars, counterparty: nextRecipient, customerName: nextRecipient })
+      : nextRecipient;
+    const nextAddress = pick(ruleV.counterpartyAddress, intV.counterpartyAddress, defaults.counterpartyAddress);
+    const nextStaff = pick(ruleV.staffEmployeeCode, intV.staffEmployeeCode, defaults.staffEmployeeCode);
+    const nextDept = pick(ruleV.department, intV.department, defaults.department);
+    const nextStatus = pick(ruleV.defaultStatus, intV.defaultStatus, defaults.defaultStatus) || 'Đã hoàn thành';
+    const nextCurrency = pick(ruleV.currency, intV.currency, defaults.currency) || 'VND';
+    const nextAttachmentCount = ruleV.attachmentCount !== null
+      ? ruleV.attachmentCount
+      : intV.attachmentCount !== null
+        ? intV.attachmentCount
+        : Math.max(Number(draft.attachmentCount || 0), Number(defaults.attachmentCount || 0));
+
+    const refTpl = pick(ruleV.referenceTemplate, intV.referenceTemplate, defaults.referenceTemplate);
+    const nextReference = refTpl
+      ? renderCashDescriptionTemplate(refTpl, { ...tplVars, counterparty: nextRecipient })
+      : draft.reference;
+
+    const srcDocNoteTpl = pick(ruleV.sourceDocumentNote, intV.sourceDocumentNote, defaults.sourceDocumentNote);
+    const nextSourceDocumentNote = srcDocNoteTpl
+      ? renderCashDescriptionTemplate(srcDocNoteTpl, { ...tplVars, counterparty: nextRecipient })
+      : '';
+
+    const noteTpl = pick(ruleV.noteTemplate, intV.noteTemplate, defaults.noteTemplate);
+    const nextNote = noteTpl
+      ? renderCashDescriptionTemplate(noteTpl, { ...tplVars, counterparty: nextRecipient })
+      : (nextSourceDocumentNote && draft.note && !draft.note.includes(nextSourceDocumentNote)
+        ? `${nextSourceDocumentNote} | ${draft.note}`
+        : (draft.note || nextSourceDocumentNote));
+
+    const bizTpl = pick(ruleV.businessTemplate, intV.businessTemplate, '');
+    const nextBusiness = bizTpl
+      ? renderCashDescriptionTemplate(bizTpl, { ...tplVars, counterparty: nextRecipient })
+      : draft.business;
+
+    let nextDebit = draft.debitAccount;
+    let nextCredit = draft.creditAccount;
+    const customDebit = pick(ruleV.debitAccountCode, intV.debitAccountCode, '');
+    const customCredit = pick(ruleV.creditAccountCode, intV.creditAccountCode, '');
+    if (customDebit) nextDebit = pickValidCode(validSet, [customDebit, nextDebit], nextDebit);
+    if (customCredit) nextCredit = pickValidCode(validSet, [customCredit, nextCredit], nextCredit);
+
+    return {
+      ...draft,
+      ...(counterpartyType ? { counterpartyType } : {}),
+      ...(counterpartyContactId ? { counterpartyContactId } : {}),
+      recipientOrPayer: nextRecipient,
+      payerName: nextPayer,
+      counterpartyAddress: nextAddress,
+      staffEmployeeCode: nextStaff,
+      department: nextDept,
+      status: nextStatus,
+      currency: nextCurrency,
+      attachmentCount: nextAttachmentCount,
+      reference: nextReference,
+      ...(nextSourceDocumentNote ? { sourceDocumentNote: nextSourceDocumentNote } : {}),
+      note: nextNote,
+      business: nextBusiness,
+      debitAccount: nextDebit,
+      creditAccount: nextCredit,
+    };
+  };
+
   // Priority 1: Matched external web transaction (and optionally refined by rule)
   if (extMatch?.extTx) {
     const ext = extMatch.extTx;
     const integration = extMatch.integration;
+    const integrationVd = safeJsonParse(integration?.voucher_defaults_json, {});
+    const ruleVd = safeJsonParse(matchedRule?.voucher_defaults_json, {});
     let customerName = String(ext.customer_name || '').trim() || resolvedBaseCounterparty;
     if (matchedRule?.counterparty_template) {
       customerName = renderCashDescriptionTemplate(matchedRule.counterparty_template, {
@@ -597,22 +740,23 @@ export function applyCashAutomationToDraft(baseDraft, bankRow, matchedBank, acco
     const tpl = matchedRule?.description_template
       || integration?.description_template
       || '{{category}} - {{customerName}} ({{orderCode}})';
+    const tplVars = {
+      category,
+      counterparty: customerName,
+      customerName,
+      orderCode: ext.order_code || ext.external_tx_id || baseDraft.paymentCode || '',
+      serviceName: ext.service_name || '',
+      integrationName: integration?.name || ext.integration_code || '',
+      bankName,
+      provider: providerName,
+      description: ext.description || '',
+      content: bankRow.content || '',
+      amount: baseDraft.amount,
+      date: baseDraft.date,
+    };
     const renderedDesc = ext.description && !matchedRule?.description_template && !integration?.description_template
       ? String(ext.description).trim()
-      : renderCashDescriptionTemplate(tpl, {
-        category,
-        counterparty: customerName,
-        customerName,
-        orderCode: ext.order_code || ext.external_tx_id || baseDraft.paymentCode || '',
-        serviceName: ext.service_name || '',
-        integrationName: integration?.name || ext.integration_code || '',
-        bankName,
-        provider: providerName,
-        description: ext.description || '',
-        content: bankRow.content || '',
-        amount: baseDraft.amount,
-        date: baseDraft.date,
-      });
+      : renderCashDescriptionTemplate(tpl, tplVars);
 
     const skipAutoDraft = Boolean(
       Number(matchedRule?.skip_einvoice_draft) === 1
@@ -623,7 +767,7 @@ export function applyCashAutomationToDraft(baseDraft, bankRow, matchedBank, acco
       || Number(integration?.auto_post_to_cash) === 1,
     );
 
-    return {
+    return applyVoucherExtras({
       ...baseDraft,
       category,
       recipientOrPayer: customerName,
@@ -646,14 +790,14 @@ export function applyCashAutomationToDraft(baseDraft, bankRow, matchedBank, acco
       externalServiceName: ext.service_name || '',
       externalCustomerName: ext.customer_name || '',
       externalAmountMismatch: Boolean(extMatch.amountMismatch),
-    };
+    }, integrationVd, ruleVd, tplVars);
   }
 
   // Priority 2: Intermediary settlement (configurable category & counter account in defaults)
   if (isIn && bankRow.reconcile_status === 'intermediary_settlement') {
     const category = defaults.intermediaryCategory;
     const counterCode = pickValidCode(validSet, [defaults.intermediaryCreditAccount, '1388', '131'], '1388');
-    const renderedDesc = renderCashDescriptionTemplate(defaults.intermediaryDescriptionTemplate, {
+    const tplVars = {
       category,
       counterparty: resolvedBaseCounterparty,
       customerName: resolvedBaseCounterparty,
@@ -663,8 +807,9 @@ export function applyCashAutomationToDraft(baseDraft, bankRow, matchedBank, acco
       content: bankRow.content || '',
       amount: baseDraft.amount,
       date: baseDraft.date,
-    });
-    return {
+    };
+    const renderedDesc = renderCashDescriptionTemplate(defaults.intermediaryDescriptionTemplate, tplVars);
+    return applyVoucherExtras({
       ...baseDraft,
       category,
       recipientOrPayer: resolvedBaseCounterparty,
@@ -685,11 +830,12 @@ export function applyCashAutomationToDraft(baseDraft, bankRow, matchedBank, acco
       externalServiceName: '',
       externalCustomerName: '',
       externalAmountMismatch: false,
-    };
+    }, null, null, tplVars);
   }
 
   // Priority 3: User-configured auto-rule in finance_cash_auto_rules
   if (matchedRule) {
+    const ruleVd = safeJsonParse(matchedRule.voucher_defaults_json, {});
     const category = String(matchedRule.category || (isIn ? defaults.incomeCategory : defaults.expenseCategory)).trim();
     const counterparty = matchedRule.counterparty_template
       ? renderCashDescriptionTemplate(matchedRule.counterparty_template, {
@@ -703,7 +849,7 @@ export function applyCashAutomationToDraft(baseDraft, bankRow, matchedBank, acco
     const counterCode = matchedRule.counter_account_code
       ? pickValidCode(validSet, [matchedRule.counter_account_code, isIn ? defaults.incomeCreditAccount : defaults.expenseDebitAccount, isIn ? '131' : '331'], isIn ? '131' : '331')
       : pickValidCode(validSet, [isIn ? defaults.incomeCreditAccount : defaults.expenseDebitAccount, isIn ? '131' : '331'], isIn ? '131' : '331');
-    const renderedDesc = renderCashDescriptionTemplate(matchedRule.description_template || '{{category}} - {{counterparty}}', {
+    const tplVars = {
       category,
       counterparty,
       customerName: counterparty,
@@ -716,9 +862,10 @@ export function applyCashAutomationToDraft(baseDraft, bankRow, matchedBank, acco
       content: bankRow.content || '',
       amount: baseDraft.amount,
       date: baseDraft.date,
-    });
+    };
+    const renderedDesc = renderCashDescriptionTemplate(matchedRule.description_template || '{{category}} - {{counterparty}}', tplVars);
 
-    return {
+    return applyVoucherExtras({
       ...baseDraft,
       category,
       recipientOrPayer: counterparty,
@@ -739,7 +886,7 @@ export function applyCashAutomationToDraft(baseDraft, bankRow, matchedBank, acco
       externalServiceName: '',
       externalCustomerName: '',
       externalAmountMismatch: false,
-    };
+    }, null, ruleVd, tplVars);
   }
 
   // Priority 4: User-configurable default fallback settings (zero hidden hardcoded keyword guesses)
@@ -748,7 +895,7 @@ export function applyCashAutomationToDraft(baseDraft, bankRow, matchedBank, acco
     ? pickValidCode(validSet, [defaults.incomeCreditAccount, '131', '1311', '511', '91111'], '131')
     : pickValidCode(validSet, [defaults.expenseDebitAccount, '331', '6427', '6422', '3318'], '331');
   const fallbackTpl = isIn ? defaults.incomeDescriptionTemplate : defaults.expenseDescriptionTemplate;
-  const fallbackDesc = renderCashDescriptionTemplate(fallbackTpl, {
+  const fallbackVars = {
     category: fallbackCategory,
     counterparty: resolvedBaseCounterparty,
     customerName: resolvedBaseCounterparty,
@@ -758,9 +905,10 @@ export function applyCashAutomationToDraft(baseDraft, bankRow, matchedBank, acco
     content: bankRow.content || '',
     amount: baseDraft.amount,
     date: baseDraft.date,
-  });
+  };
+  const fallbackDesc = renderCashDescriptionTemplate(fallbackTpl, fallbackVars);
 
-  return {
+  return applyVoucherExtras({
     ...baseDraft,
     category: fallbackCategory,
     recipientOrPayer: resolvedBaseCounterparty,
@@ -781,7 +929,7 @@ export function applyCashAutomationToDraft(baseDraft, bankRow, matchedBank, acco
     externalServiceName: '',
     externalCustomerName: '',
     externalAmountMismatch: false,
-  };
+  }, null, null, fallbackVars);
 }
 
 export async function reconcileExternalTransactions({

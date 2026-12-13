@@ -1310,6 +1310,7 @@ export async function initDatabaseSchema() {
       default_income_credit_account TEXT NOT NULL DEFAULT '131',
       default_expense_debit_account TEXT NOT NULL DEFAULT '331',
       description_template TEXT NOT NULL DEFAULT '{{category}} - {{customerName}} ({{orderCode}})',
+      voucher_defaults_json TEXT NOT NULL DEFAULT '{}',
       auto_post_to_cash INTEGER NOT NULL DEFAULT 0 CHECK (auto_post_to_cash IN (0, 1)),
       skip_einvoice_draft INTEGER NOT NULL DEFAULT 0 CHECK (skip_einvoice_draft IN (0, 1)),
       is_active INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0, 1)),
@@ -1367,6 +1368,7 @@ export async function initDatabaseSchema() {
       counter_account_code TEXT NOT NULL DEFAULT '',
       counterparty_template TEXT NOT NULL DEFAULT '',
       description_template TEXT NOT NULL DEFAULT '{{category}} - {{counterparty}}',
+      voucher_defaults_json TEXT NOT NULL DEFAULT '{}',
       skip_einvoice_draft INTEGER NOT NULL DEFAULT 0 CHECK (skip_einvoice_draft IN (0, 1)),
       auto_post_to_cash INTEGER NOT NULL DEFAULT 0 CHECK (auto_post_to_cash IN (0, 1)),
       priority INTEGER NOT NULL DEFAULT 100,
@@ -1395,6 +1397,15 @@ export async function initDatabaseSchema() {
     : (await queryAll('PRAGMA table_info(finance_cash_auto_rules)')).map(row => row.name));
   if (!cashAutoRuleCols.has('counterparty_template')) {
     await exec(`ALTER TABLE finance_cash_auto_rules ADD COLUMN ${isPg ? 'IF NOT EXISTS ' : ''}counterparty_template TEXT NOT NULL DEFAULT ''`);
+  }
+  if (!cashAutoRuleCols.has('voucher_defaults_json')) {
+    await exec(`ALTER TABLE finance_cash_auto_rules ADD COLUMN ${isPg ? 'IF NOT EXISTS ' : ''}voucher_defaults_json TEXT NOT NULL DEFAULT '{}'`);
+  }
+  const cashWebIntCols = new Set(isPg
+    ? (await queryAll("SELECT column_name FROM information_schema.columns WHERE table_name = 'finance_cash_web_integrations' AND table_schema = current_schema()")).map(row => row.column_name)
+    : (await queryAll('PRAGMA table_info(finance_cash_web_integrations)')).map(row => row.name));
+  if (!cashWebIntCols.has('voucher_defaults_json')) {
+    await exec(`ALTER TABLE finance_cash_web_integrations ADD COLUMN ${isPg ? 'IF NOT EXISTS ' : ''}voucher_defaults_json TEXT NOT NULL DEFAULT '{}'`);
   }
   if (isPg) {
     // Allow match_field = 'reference' on existing PostgreSQL tables created earlier

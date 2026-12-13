@@ -8,6 +8,7 @@ import {
   getCashDraftDefaultSettings,
   saveCashDraftDefaultSettings,
   resetCashDraftDefaultSettings,
+  normalizeVoucherDefaults,
   normalizePlainVi,
   reconcileExternalTransactions,
   computeCashBankReconciliationAlerts,
@@ -293,6 +294,7 @@ function serializeIntegration(row, bankMap = new Map(), statsMap = new Map()) {
     defaultIncomeCreditAccount: row.default_income_credit_account || '131',
     defaultExpenseDebitAccount: row.default_expense_debit_account || '331',
     descriptionTemplate: row.description_template || '{{category}} - {{customerName}} ({{orderCode}})',
+    voucherDefaults: normalizeVoucherDefaults(safeJsonParse(row.voucher_defaults_json, {})),
     autoPostToCash: Number(row.auto_post_to_cash) === 1,
     skipEinvoiceDraft: Number(row.skip_einvoice_draft) === 1,
     isActive: Number(row.is_active) === 1,
@@ -322,6 +324,7 @@ function serializeAutoRule(row, bankMap = new Map(), integrationMap = new Map())
     counterAccountCode: row.counter_account_code || '',
     counterpartyTemplate: row.counterparty_template || '',
     descriptionTemplate: row.description_template || '{{category}} - {{counterparty}}',
+    voucherDefaults: normalizeVoucherDefaults(safeJsonParse(row.voucher_defaults_json, {})),
     skipEinvoiceDraft: Number(row.skip_einvoice_draft) === 1,
     autoPostToCash: Number(row.auto_post_to_cash) === 1,
     priority: Number(row.priority || 100),
@@ -571,14 +574,15 @@ export async function handleCashIntegrationsRequest({
       const id = randomUUID();
       const ts = nowIso();
       const prefixes = sanitizePrefixes(body.paymentCodePrefixes);
+      const voucherDefaultsJson = JSON.stringify(normalizeVoucherDefaults(body.voucherDefaults || {}));
       await db.prepare(`
         INSERT INTO finance_cash_web_integrations (
           id, code, name, website_url, api_key_hash, api_key_prefix, webhook_secret_enc,
           pull_url, pull_auth_header_enc, payment_code_prefixes_json, default_bank_account_id,
           default_income_category, default_expense_category, default_income_credit_account,
-          default_expense_debit_account, description_template, auto_post_to_cash,
+          default_expense_debit_account, description_template, voucher_defaults_json, auto_post_to_cash,
           skip_einvoice_draft, is_active, last_sync_at, last_error, created_by, created_at, updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, '', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, '', ?, ?, ?)
+        ) VALUES (?, ?, ?, ?, ?, ?, '', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, '', ?, ?, ?)
       `).run(
         id,
         code,
@@ -595,6 +599,7 @@ export async function handleCashIntegrationsRequest({
         String(body.defaultIncomeCreditAccount || '131').trim().slice(0, 20),
         String(body.defaultExpenseDebitAccount || '331').trim().slice(0, 20),
         String(body.descriptionTemplate || '{{category}} - {{customerName}} ({{orderCode}})').trim().slice(0, 300),
+        voucherDefaultsJson,
         body.autoPostToCash ? 1 : 0,
         body.skipEinvoiceDraft ? 1 : 0,
         body.isActive === false ? 0 : 1,
@@ -750,13 +755,16 @@ export async function handleCashIntegrationsRequest({
       }
 
       const ts = nowIso();
+      const nextVoucherDefaultsJson = body.voucherDefaults !== undefined
+        ? JSON.stringify(normalizeVoucherDefaults(body.voucherDefaults))
+        : (existing.voucher_defaults_json || '{}');
       await db.prepare(`
         UPDATE finance_cash_web_integrations
         SET name = ?, website_url = ?, pull_url = ?, pull_auth_header_enc = ?,
             payment_code_prefixes_json = ?, default_bank_account_id = ?,
             default_income_category = ?, default_expense_category = ?,
             default_income_credit_account = ?, default_expense_debit_account = ?,
-            description_template = ?, auto_post_to_cash = ?, skip_einvoice_draft = ?,
+            description_template = ?, voucher_defaults_json = ?, auto_post_to_cash = ?, skip_einvoice_draft = ?,
             is_active = ?, updated_at = ?
         WHERE id = ?
       `).run(
@@ -771,6 +779,7 @@ export async function handleCashIntegrationsRequest({
         body.defaultIncomeCreditAccount !== undefined ? String(body.defaultIncomeCreditAccount || '').trim().slice(0, 20) || existing.default_income_credit_account : existing.default_income_credit_account,
         body.defaultExpenseDebitAccount !== undefined ? String(body.defaultExpenseDebitAccount || '').trim().slice(0, 20) || existing.default_expense_debit_account : existing.default_expense_debit_account,
         body.descriptionTemplate !== undefined ? String(body.descriptionTemplate || '').trim().slice(0, 300) || existing.description_template : existing.description_template,
+        nextVoucherDefaultsJson,
         body.autoPostToCash !== undefined ? (body.autoPostToCash ? 1 : 0) : existing.auto_post_to_cash,
         body.skipEinvoiceDraft !== undefined ? (body.skipEinvoiceDraft ? 1 : 0) : existing.skip_einvoice_draft,
         body.isActive !== undefined ? (body.isActive ? 1 : 0) : existing.is_active,
@@ -1031,12 +1040,13 @@ export async function handleCashIntegrationsRequest({
 
       const id = randomUUID();
       const ts = nowIso();
+      const voucherDefaultsJson = JSON.stringify(normalizeVoucherDefaults(body.voucherDefaults || {}));
       await db.prepare(`
         INSERT INTO finance_cash_auto_rules (
           id, name, transfer_type, bank_account_id, integration_id, match_field, match_mode,
           keywords, category, counter_account_code, counterparty_template, description_template,
-          skip_einvoice_draft, auto_post_to_cash, priority, is_active, created_by, created_at, updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          voucher_defaults_json, skip_einvoice_draft, auto_post_to_cash, priority, is_active, created_by, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `).run(
         id,
         name,
@@ -1050,6 +1060,7 @@ export async function handleCashIntegrationsRequest({
         String(body.counterAccountCode || '').trim().slice(0, 20),
         String(body.counterpartyTemplate || '').trim().slice(0, 200),
         String(body.descriptionTemplate || '{{category}} - {{counterparty}}').trim().slice(0, 300),
+        voucherDefaultsJson,
         body.skipEinvoiceDraft ? 1 : 0,
         body.autoPostToCash ? 1 : 0,
         Math.max(1, Math.min(9999, Number(body.priority || 100) || 100)),
@@ -1087,12 +1098,15 @@ export async function handleCashIntegrationsRequest({
       }
 
       const ts = nowIso();
+      const nextVoucherDefaultsJson = body.voucherDefaults !== undefined
+        ? JSON.stringify(normalizeVoucherDefaults(body.voucherDefaults))
+        : (existing.voucher_defaults_json || '{}');
       await db.prepare(`
         UPDATE finance_cash_auto_rules
         SET name = ?, transfer_type = ?, bank_account_id = ?, integration_id = ?,
             match_field = ?, match_mode = ?, keywords = ?, category = ?,
             counter_account_code = ?, counterparty_template = ?, description_template = ?,
-            skip_einvoice_draft = ?, auto_post_to_cash = ?, priority = ?, is_active = ?, updated_at = ?
+            voucher_defaults_json = ?, skip_einvoice_draft = ?, auto_post_to_cash = ?, priority = ?, is_active = ?, updated_at = ?
         WHERE id = ?
       `).run(
         body.name !== undefined ? String(body.name || '').trim().slice(0, 180) || existing.name : existing.name,
@@ -1106,6 +1120,7 @@ export async function handleCashIntegrationsRequest({
         body.counterAccountCode !== undefined ? String(body.counterAccountCode || '').trim().slice(0, 20) : existing.counter_account_code,
         body.counterpartyTemplate !== undefined ? String(body.counterpartyTemplate || '').trim().slice(0, 200) : (existing.counterparty_template || ''),
         body.descriptionTemplate !== undefined ? String(body.descriptionTemplate || '').trim().slice(0, 300) || existing.description_template : existing.description_template,
+        nextVoucherDefaultsJson,
         body.skipEinvoiceDraft !== undefined ? (body.skipEinvoiceDraft ? 1 : 0) : existing.skip_einvoice_draft,
         body.autoPostToCash !== undefined ? (body.autoPostToCash ? 1 : 0) : existing.auto_post_to_cash,
         body.priority !== undefined ? Math.max(1, Math.min(9999, Number(body.priority) || 100)) : existing.priority,
