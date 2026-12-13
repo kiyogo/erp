@@ -5,6 +5,7 @@ import { computeThreeWayVatReconciliation, computeVatClosingNetting } from './va
 import { DEFAULT_VOUCHER_NUMBERING_RULES, mergeVoucherNumberingRules } from './voucherControlEngine.mjs';
 import { STAT_DIMENSIONS, DEFAULT_TRANSACTION_CODES, computeDimensionProfitLossReport } from './accountingDimensionsAndCodes.mjs';
 import { computeLoanMaturitySplit, evaluateCustomerCreditLimit } from './tradeAndLoanDepthEngine.mjs';
+import { mergeFxRates, scanCatalogCodeIssues } from './fxAndCatalogCodeEngine.mjs';
 
 function nowIso() {
   return new Date().toISOString();
@@ -2693,6 +2694,76 @@ export const ERP_MCP_TOOLS = [
       const row = await db.prepare("SELECT value_json FROM kv_store WHERE key = 'finance_migration_batches' LIMIT 1").get();
       const batches = row ? safeJsonParse(row.value_json, []) : [];
       return { total: Array.isArray(batches) ? batches.length : 0, batches };
+    },
+  },
+  {
+    name: 'finance_fx_rates_and_revaluation',
+    label: 'Xem bảng tỷ giá ngoại tệ và quy tắc đánh giá TK 4131',
+    category: 'Tài chính',
+    description: 'Tra cứu tỷ giá mua/bán ngoại tệ (USD, EUR, JPY, CNY...) phục vụ hạch toán và đánh giá lại tỷ giá cuối kỳ TK 4131.',
+    inputSchema: { type: 'object', properties: {} },
+    handler: async () => {
+      const row = await db.prepare("SELECT value_json FROM kv_store WHERE key = 'finance_fx_rates' LIMIT 1").get();
+      return { rates: mergeFxRates(row ? safeJsonParse(row.value_json, []) : []) };
+    },
+  },
+  {
+    name: 'finance_catalog_code_review',
+    label: 'Quét lỗi mã danh mục toàn hệ thống',
+    category: 'Tài chính',
+    description: 'Kiểm tra toàn bộ mã Khách hàng, Nhà cung cấp, Hàng hóa, Tài sản, Khế ước và Nhân viên để phát hiện mã trống, trùng hoặc chứa ký tự sai chuẩn.',
+    inputSchema: { type: 'object', properties: {} },
+    handler: async () => {
+      const [contacts, inv, assets, loans, empRows] = await Promise.all([
+        db.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'crm_contacts'").all(),
+        db.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'finance_inventory'").all(),
+        db.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'asset_items'").all(),
+        db.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'finance_loans'").all(),
+        db.prepare('SELECT id, employee_code, full_name FROM employees').all(),
+      ]);
+      const parsedContacts = contacts.map((r) => ({ ...safeJsonParse(r.payload_json, {}), key: r.record_key }));
+      return scanCatalogCodeIssues({
+        customers: parsedContacts.filter((c) => c.type === 'customer'),
+        suppliers: parsedContacts.filter((c) => c.type === 'supplier'),
+        inventory: inv.map((r) => ({ ...safeJsonParse(r.payload_json, {}), key: r.record_key })),
+        fixed_assets: assets.map((r) => ({ ...safeJsonParse(r.payload_json, {}), key: r.record_key })),
+        loans: loans.map((r) => ({ ...safeJsonParse(r.payload_json, {}), key: r.record_key })),
+        employees: empRows.map((e) => ({ key: e.id, code: e.employee_code, name: e.full_name })),
+      });
+    },
+  },
+  {
+    name: 'finance_pos_shifts_summary',
+    label: 'Xem tổng hợp ca bán lẻ POS và đơn tại quầy',
+    category: 'Tài chính',
+    description: 'Tra cứu các ca bán hàng POS đang mở hoặc đã đóng, doanh thu tiền mặt, chuyển khoản và chênh lệch két.',
+    inputSchema: { type: 'object', properties: {} },
+    handler: async () => {
+      const [shifts, orders] = await Promise.all([
+        db.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'finance_pos_shifts' ORDER BY created_at DESC LIMIT 50").all(),
+        db.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'finance_pos_orders' ORDER BY created_at DESC LIMIT 100").all(),
+      ]);
+      return {
+        shiftCount: shifts.length,
+        orderCount: orders.length,
+        shifts: shifts.map((r) => ({ ...safeJsonParse(r.payload_json, {}), key: r.record_key })),
+      };
+    },
+  },
+  {
+    name: 'finance_rma_tickets_list',
+    label: 'Tra cứu phiếu Bảo hành RMA, đòi hãng 1388 và dự phòng 3521',
+    category: 'Tài chính',
+    description: 'Xem danh sách phiếu tiếp nhận bảo hành RMA, kỹ thuật viên phụ trách, khoản đòi hãng TK 1388 và báo giá ngoài bảo hành.',
+    inputSchema: { type: 'object', properties: {} },
+    handler: async () => {
+      const rows = await db.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'finance_rma_tickets' ORDER BY created_at DESC LIMIT 100").all();
+      const tickets = rows.map((r) => ({ ...safeJsonParse(r.payload_json, {}), key: r.record_key }));
+      return {
+        totalTickets: tickets.length,
+        totalClaim1388Vnd: tickets.reduce((s, t) => s + Number(t.manufacturerClaim1388Vnd || 0), 0),
+        tickets,
+      };
     },
   },
 ];

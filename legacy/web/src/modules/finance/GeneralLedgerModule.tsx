@@ -28,6 +28,7 @@ import { FinancialStatementsPanel } from './FinancialStatementsPanel';
 import { PeriodLockAndAuditPanel } from './PeriodLockAndAuditPanel';
 import { VoucherControlPanel } from './VoucherControlPanel';
 import { AccountingCodesAndDimensionsPanel } from './AccountingCodesAndDimensionsPanel';
+import { FxRevaluationAndCatalogCodesPanel } from './FxRevaluationAndCatalogCodesPanel';
 
 interface LedgerEntry {
   key: string;
@@ -176,7 +177,7 @@ export const GeneralLedgerModule: React.FC<{ subType?: string }> = () => {
   const [reverseDate, setReverseDate] = useState('');
   const [reopenModalOpen, setReopenModalOpen] = useState(false);
   const [reopenReason, setReopenReason] = useState('');
-  const [closeSubTab, setCloseSubTab] = useState<'audit' | 'lock' | 'closing' | 'trash' | 'renumber' | 'numbering' | 'codes' | 'entrySettings'>('audit');
+  const [closeSubTab, setCloseSubTab] = useState<'audit' | 'lock' | 'closing' | 'trash' | 'renumber' | 'numbering' | 'codes' | 'entrySettings' | 'fx' | 'catalogCodes'>('audit');
   const [txCodesCatalog, setTxCodesCatalog] = useState<any[]>([]);
   const [statCodesCatalog, setStatCodesCatalog] = useState<any[]>([]);
   const [entryStatCodes, setEntryStatCodes] = useState<Record<string, string>>({});
@@ -707,6 +708,8 @@ export const GeneralLedgerModule: React.FC<{ subType?: string }> = () => {
               { value: 'numbering', label: 'Đánh số 30 loại CT' },
               { value: 'codes', label: 'Mã giao dịch và Thống kê' },
               { value: 'entrySettings', label: 'Cài đặt nhập liệu' },
+              { value: 'fx', label: 'Tỷ giá và Đánh giá 4131' },
+              { value: 'catalogCodes', label: 'Mã tự động và Kiểm mã' },
             ]}
           />
 
@@ -717,6 +720,8 @@ export const GeneralLedgerModule: React.FC<{ subType?: string }> = () => {
           {closeSubTab === 'numbering' && <VoucherControlPanel mode="numbering" />}
           {closeSubTab === 'codes' && <AccountingCodesAndDimensionsPanel mode="codes" />}
           {closeSubTab === 'entrySettings' && <AccountingCodesAndDimensionsPanel mode="entrySettings" />}
+          {closeSubTab === 'fx' && <FxRevaluationAndCatalogCodesPanel mode="fx" />}
+          {closeSubTab === 'catalogCodes' && <FxRevaluationAndCatalogCodesPanel mode="catalogCodes" />}
 
           {closeSubTab === 'closing' && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 14, maxWidth: 840 }}>

@@ -100,6 +100,15 @@ import {
   evaluateLoanVoucher341Guard,
   validateMigrationBundle,
 } from './tradeAndLoanDepthEngine.mjs';
+import {
+  DEFAULT_CATALOG_CODE_RULES,
+  DEFAULT_FX_RATES,
+  REPORT_CENTER_THEMES,
+  computeFxRevaluationPreview,
+  mergeFxRates,
+  scanCatalogCodeIssues,
+} from './fxAndCatalogCodeEngine.mjs';
+import { computeThreeWayVatReconciliation } from './vatClosingAndReconcile.mjs';
 import { LEAVE_TYPES, MIN_REST_BETWEEN_SHIFTS_HOURS, addDaysIsoDate, annualLeaveEntitlement, carryOverDays, annualLeaveLabel, isMinor, leaveDaysProblem, normalizeLeaveType, nightHoursOfShift, overtimeMinMultiplier, restBetweenShiftsHours, shiftLegalProblems } from './attendanceRules.mjs';
 import { documentPaymentPlan, paymentJournalLines } from './paymentRules.mjs';
 import { disposalFigures, disposalFinalProblem, disposalJournal, disposalWarnings, isSaleDisposal } from './assetDisposalRules.mjs';
@@ -13533,6 +13542,739 @@ async function handleRequest(request, response) {
       await recordAuditEvent(actor.id, 'rollback_migration_bundle', 'finance_migration_batches', batchId, { removedCount, reason });
     });
     sendJson(response, 200, { rolledBack: true, batchId, removedCount });
+    return;
+  }
+
+  // Phase 13 & 14: FX Revaluation (4131), Catalog Auto-Codes & Review, Warranty-AP Offset (1388<->331),
+  // 9-Theme Report Center live data, Prepaid 242 Transfer/Disposal, Retail POS & Warranty RMA
+  const FX_RATES_KV_KEY = 'finance_fx_rates';
+  const CATALOG_CODE_RULES_KV_KEY = 'finance_catalog_code_rules';
+
+  if (request.method === 'GET' && resource === '/finance/fx-rates') {
+    await requireAuth(request);
+    const row = await db.prepare('SELECT value_json FROM kv_store WHERE key = ? LIMIT 1').get(FX_RATES_KV_KEY);
+    const saved = row ? parseJsonArray(row.value_json) : [];
+    sendJson(response, 200, { rates: mergeFxRates(saved) });
+    return;
+  }
+
+  if (request.method === 'PUT' && resource === '/finance/fx-rates') {
+    const actor = await requireAdmin(request);
+    const payload = await readJson(request, 32 * 1024);
+    const rates = mergeFxRates(Array.isArray(payload.rates) ? payload.rates : []);
+    await db.prepare(`INSERT INTO kv_store (key, value_json, updated_at) VALUES (?, ?, ?)
+      ON CONFLICT(key) DO UPDATE SET value_json = excluded.value_json, updated_at = excluded.updated_at`)
+      .run(FX_RATES_KV_KEY, JSON.stringify(rates), now());
+    await recordAuditEvent(actor.id, 'update_fx_rates', 'finance_fx_rates', 'global', { count: rates.length });
+    sendJson(response, 200, { rates });
+    return;
+  }
+
+  if (request.method === 'POST' && resource === '/finance/fx-revaluation/preview') {
+    await requireAuth(request);
+    const payload = await readJson(request, 64 * 1024);
+    const row = await db.prepare('SELECT value_json FROM kv_store WHERE key = ? LIMIT 1').get(FX_RATES_KV_KEY);
+    const savedRates = row ? parseJsonArray(row.value_json) : [];
+    const preview = computeFxRevaluationPreview({
+      positions: Array.isArray(payload.positions) ? payload.positions : [],
+      rates: Array.isArray(payload.rates) && payload.rates.length ? payload.rates : mergeFxRates(savedRates),
+      asOfDate: String(payload.asOfDate || todayInVietnam()).slice(0, 10),
+    });
+    sendJson(response, 200, preview);
+    return;
+  }
+
+  if (request.method === 'POST' && resource === '/finance/fx-revaluation/post') {
+    const actor = await requireAdmin(request);
+    const profile = await requireAccountingProfile();
+    const payload = await readJson(request, 64 * 1024);
+    const asOfDate = requiredIsoDate(payload.asOfDate || todayInVietnam(), 'Ngày đánh giá lại tỷ giá');
+    const row = await db.prepare('SELECT value_json FROM kv_store WHERE key = ? LIMIT 1').get(FX_RATES_KV_KEY);
+    const savedRates = row ? parseJsonArray(row.value_json) : [];
+    const preview = computeFxRevaluationPreview({
+      positions: Array.isArray(payload.positions) ? payload.positions : [],
+      rates: Array.isArray(payload.rates) && payload.rates.length ? payload.rates : mergeFxRates(savedRates),
+      asOfDate,
+    });
+    if (preview.revaluationJournalLines.length === 0) {
+      throw new HttpError(422, 'Không có chênh lệch tỷ giá nào để hạch toán vào TK 4131.');
+    }
+    const allLines = [...preview.revaluationJournalLines, ...preview.closingJournalLines];
+    const totalDebit = allLines.reduce((s, l) => s + Number(l.debit || 0), 0);
+    const glKey = randomUUID();
+    const voucherCode = `DGTG-${asOfDate.replace(/-/g, '')}-${glKey.slice(0, 4).toUpperCase()}`;
+    const record = {
+      key: glKey,
+      voucherCode,
+      entryDate: asOfDate,
+      description: String(payload.description || `Đánh giá lại các khoản mục tiền tệ có gốc ngoại tệ cuối kỳ (${asOfDate}) và kết chuyển TK 4131`).trim(),
+      amount: totalDebit,
+      lines: allLines,
+      author: actor.name,
+      authorId: actor.id,
+      status: 'Đã ghi sổ cái',
+      sourceModule: 'fx_revaluation',
+      sourceReference: `fx-reval:${asOfDate}:${glKey}`,
+      accountingRegime: profile.accountingRegime,
+      createdAt: now(),
+    };
+    const ts = now();
+    await db.transaction(async () => {
+      await requireOpenLedgerPeriod(asOfDate, profile, actor);
+      await db.prepare(`INSERT INTO collection_records (id, scope, record_key, owner_id, payload_json, created_at, updated_at)
+        VALUES (?, 'finance_general_ledger', ?, ?, ?, ?, ?)`).run(randomUUID(), glKey, actor.id, JSON.stringify(record), ts, ts);
+      await recordAuditEvent(actor.id, 'post_fx_revaluation', 'finance_general_ledger', glKey, { asOfDate, voucherCode, summary: preview.summary });
+    });
+    sendJson(response, 201, { record, preview });
+    return;
+  }
+
+  if (request.method === 'GET' && resource === '/finance/catalog-code-rules') {
+    await requireAuth(request);
+    const row = await db.prepare('SELECT value_json FROM kv_store WHERE key = ? LIMIT 1').get(CATALOG_CODE_RULES_KV_KEY);
+    const saved = row ? parseJsonArray(row.value_json) : [];
+    const byKey = new Map(saved.map((r) => [r.catalog, r]));
+    const rules = DEFAULT_CATALOG_CODE_RULES.map((def) => {
+      const ov = byKey.get(def.catalog);
+      return ov ? {
+        ...def,
+        prefix: String(ov.prefix ?? def.prefix).trim().slice(0, 12) || def.prefix,
+        digits: Math.min(8, Math.max(2, Math.round(Number(ov.digits ?? def.digits)))),
+        nextNumber: Math.max(1, Math.round(Number(ov.nextNumber ?? def.nextNumber))),
+        enabled: ov.enabled !== undefined ? Boolean(ov.enabled) : def.enabled,
+      } : def;
+    });
+    sendJson(response, 200, { rules });
+    return;
+  }
+
+  if (request.method === 'PUT' && resource === '/finance/catalog-code-rules') {
+    const actor = await requireAdmin(request);
+    const payload = await readJson(request, 32 * 1024);
+    const incoming = Array.isArray(payload.rules) ? payload.rules : [];
+    const byKey = new Map(incoming.map((r) => [r.catalog, r]));
+    const rules = DEFAULT_CATALOG_CODE_RULES.map((def) => {
+      const ov = byKey.get(def.catalog);
+      if (!ov) return def;
+      return {
+        ...def,
+        prefix: String(ov.prefix ?? def.prefix).trim().slice(0, 12) || def.prefix,
+        digits: Math.min(8, Math.max(2, Math.round(Number(ov.digits ?? def.digits)))),
+        nextNumber: Math.max(1, Math.round(Number(ov.nextNumber ?? def.nextNumber))),
+        enabled: Boolean(ov.enabled),
+      };
+    });
+    await db.prepare(`INSERT INTO kv_store (key, value_json, updated_at) VALUES (?, ?, ?)
+      ON CONFLICT(key) DO UPDATE SET value_json = excluded.value_json, updated_at = excluded.updated_at`)
+      .run(CATALOG_CODE_RULES_KV_KEY, JSON.stringify(rules), now());
+    await recordAuditEvent(actor.id, 'update_catalog_code_rules', 'finance_catalog_code_rules', 'global', { count: rules.length });
+    sendJson(response, 200, { rules });
+    return;
+  }
+
+  if (request.method === 'GET' && resource === '/finance/catalog-code-review') {
+    await requireAuth(request);
+    const [contacts, inv, assets, loans, orgUnits, empRows, statRow] = await Promise.all([
+      db.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'crm_contacts'").all(),
+      db.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'finance_inventory'").all(),
+      db.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'asset_items'").all(),
+      db.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'finance_loans'").all(),
+      db.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'business_org_units'").all(),
+      db.prepare('SELECT id, employee_code, full_name FROM employees').all(),
+      db.prepare("SELECT value_json FROM kv_store WHERE key = 'finance_stat_codes' LIMIT 1").get(),
+    ]);
+    const parsedContacts = contacts.map((r) => ({ ...parseJsonObject(r.payload_json), key: r.record_key }));
+    const review = scanCatalogCodeIssues({
+      customers: parsedContacts.filter((c) => c.type === 'customer' || (Array.isArray(c.roles) && c.roles.includes('customer'))),
+      suppliers: parsedContacts.filter((c) => c.type === 'supplier' || (Array.isArray(c.roles) && c.roles.includes('supplier'))),
+      inventory: inv.map((r) => ({ ...parseJsonObject(r.payload_json), key: r.record_key })),
+      fixed_assets: assets.map((r) => ({ ...parseJsonObject(r.payload_json), key: r.record_key })),
+      loans: loans.map((r) => ({ ...parseJsonObject(r.payload_json), key: r.record_key })),
+      org_units: orgUnits.map((r) => ({ ...parseJsonObject(r.payload_json), key: r.record_key })),
+      employees: empRows.map((e) => ({ key: e.id, code: e.employee_code, name: e.full_name })),
+      stat_codes: statRow ? parseJsonArray(statRow.value_json) : [],
+    });
+    sendJson(response, 200, review);
+    return;
+  }
+
+  if (request.method === 'POST' && resource === '/finance/debt-offsets/warranty-ap') {
+    const actor = await requireAdmin(request);
+    const profile = await requireAccountingProfile();
+    const payload = await readJson(request, 16 * 1024);
+    const partnerName = requiredText(payload.partnerName, 'Tên hãng hoặc nhà cung cấp', 200);
+    const offsetDate = requiredIsoDate(payload.offsetDate || todayInVietnam(), 'Ngày bù trừ đòi hãng 1388 với 331');
+    const amount = requiredAmount(payload.amount, 'Số tiền bù trừ');
+    const note = optionalText(payload.note, 'Ghi chú bù trừ', 500);
+    const glKey = randomUUID();
+    const voucherCode = `BTBH-${offsetDate.replace(/-/g, '')}-${glKey.slice(0, 4).toUpperCase()}`;
+    const record = {
+      key: glKey,
+      voucherCode,
+      entryDate: offsetDate,
+      description: note || `Bù trừ công nợ đòi hãng bảo hành (TK 1388) với phải trả nhà cung cấp (TK 331) · ${partnerName}`,
+      amount,
+      lines: [
+        { account: '331', debit: amount, credit: 0 },
+        { account: '1388', debit: 0, credit: amount },
+      ],
+      author: actor.name,
+      authorId: actor.id,
+      status: 'Đã ghi sổ cái',
+      sourceModule: 'debt_offset_warranty_ap',
+      sourceReference: `offset-1388-331:${glKey}`,
+      partnerName,
+      accountingRegime: profile.accountingRegime,
+      createdAt: now(),
+    };
+    const ts = now();
+    await db.transaction(async () => {
+      await requireOpenLedgerPeriod(offsetDate, profile, actor);
+      await db.prepare(`INSERT INTO collection_records (id, scope, record_key, owner_id, payload_json, created_at, updated_at)
+        VALUES (?, 'finance_general_ledger', ?, ?, ?, ?, ?)`).run(randomUUID(), glKey, actor.id, JSON.stringify(record), ts, ts);
+      await recordAuditEvent(actor.id, 'debt_offset_warranty_ap', 'finance_general_ledger', glKey, { partnerName, amount, voucherCode });
+    });
+    sendJson(response, 201, { record });
+    return;
+  }
+
+  if (request.method === 'GET' && resource === '/finance/reports/center-catalog') {
+    await requireAuth(request);
+    sendJson(response, 200, { themes: REPORT_CENTER_THEMES });
+    return;
+  }
+
+  if (request.method === 'GET' && resource === '/finance/reports/center-data') {
+    await requireAuth(request);
+    const reportId = requiredText(url.searchParams.get('reportId'), 'Mã báo cáo', 80);
+    const from = String(url.searchParams.get('from') || '').slice(0, 10);
+    const to = String(url.searchParams.get('to') || '').slice(0, 10);
+    const inDate = (d) => {
+      const c = String(d || '').slice(0, 10);
+      if (!c) return true;
+      if (from && c < from) return false;
+      if (to && c > to) return false;
+      return true;
+    };
+
+    let title = reportId;
+    let headers = [];
+    let rows = [];
+
+    if (reportId === 'cash_book') {
+      title = 'Sổ quỹ tiền mặt và Nhật ký Thu chi (S04a-DN)';
+      headers = ['Ngày', 'Số phiếu', 'Loại', 'Nguồn', 'Đối tượng', 'Diễn giải', 'Số tiền (VND)', 'Trạng thái'];
+      const list = await db.prepare('SELECT * FROM finance_cash_transactions ORDER BY transaction_date DESC, created_at DESC LIMIT 2000').all();
+      rows = list.filter((r) => inDate(r.transaction_date)).map((r) => [
+        String(r.transaction_date || '').slice(0, 10), r.code || '', r.type || '', r.source === 'bank' ? 'Ngân hàng' : 'Quỹ tiền mặt',
+        r.recipient_or_payer || '', r.note || r.category || '', Number(r.amount || 0), r.status || '',
+      ]);
+    } else if (reportId === 'bank_ledger') {
+      title = 'Sổ tiền gửi ngân hàng theo tài khoản (S05-DN)';
+      headers = ['Ngân hàng', 'Số tài khoản', 'Chủ tài khoản', 'Nhà cung cấp', 'TK Sổ cái', 'Số dư đầu kỳ', 'Trạng thái'];
+      const list = await db.prepare('SELECT * FROM finance_bank_accounts ORDER BY bank_name').all();
+      rows = list.map((r) => [
+        r.bank_name || '', decryptSecretStrict(r.account_number || '', 'finance') || r.account_number || '',
+        r.account_holder || '', r.provider || 'manual', r.ledger_account_code || '1121', Number(r.opening_balance || 0), r.status || '',
+      ]);
+    } else if (reportId === 'cash_counts') {
+      title = 'Bảng tổng hợp kiểm kê quỹ tiền mặt';
+      headers = ['Mã phiếu', 'Ngày kiểm kê', 'Quỹ tiền mặt', 'Số dư sổ', 'Thực tế kiểm kê', 'Chênh lệch', 'Người kiểm kê', 'Trạng thái'];
+      const list = await db.prepare("SELECT payload_json FROM collection_records WHERE scope = 'finance_cash_counts'").all();
+      rows = list.map((r) => parseJsonObject(r.payload_json)).filter((p) => inDate(p.countDate)).map((p) => [
+        p.code || '', p.countDate || '', p.cashAccountName || '', Number(p.bookBalance || 0), Number(p.actualBalance || 0),
+        Number(p.difference || 0), p.counterName || '', p.status || '',
+      ]);
+    } else if (reportId === 'ar_aging' || reportId === 'ap_aging' || reportId === 'sales_register' || reportId === 'purchase_register') {
+      const isSale = reportId === 'ar_aging' || reportId === 'sales_register';
+      title = isSale ? 'Bảng kê Bán hàng và Công nợ Phải thu (TK 131)' : 'Bảng kê Mua hàng và Công nợ Phải trả (TK 331)';
+      headers = ['Số CT', 'Phân loại', 'Ngày CT', 'Hạn thanh toán', 'Đối tác', 'MST', 'Tổng tiền', 'Đã thanh toán', 'Còn lại', 'Trạng thái'];
+      const list = await db.prepare("SELECT payload_json FROM collection_records WHERE scope = 'finance_documents'").all();
+      rows = list
+        .map((r) => parseJsonObject(r.payload_json))
+        .filter((d) => d.documentType === (isSale ? 'sale' : 'purchase') && inDate(d.documentDate))
+        .map((d) => [
+          d.code || '', d.subtype || '', d.documentDate || '', d.dueDate || '', d.partnerName || '', d.taxCode || '',
+          Number(d.amount || 0), Number(d.paidAmount || 0), Math.max(0, Number(d.amount || 0) - Number(d.paidAmount || 0)), d.status || '',
+        ]);
+    } else if (reportId === 'credit_limits') {
+      title = 'Báo cáo kiểm soát Hạn mức tín dụng khách hàng (TK 131)';
+      headers = ['Khách hàng', 'Công nợ hiện tại', 'Hạn mức tín dụng', 'Tỷ lệ sử dụng (%)', 'Số vượt hạn mức', 'Trạng thái'];
+      const [limitsMap, contacts, docs] = await Promise.all([
+        loadCreditLimitsMap(),
+        db.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'crm_contacts'").all(),
+        db.prepare("SELECT payload_json FROM collection_records WHERE scope = 'finance_documents'").all(),
+      ]);
+      const recMap = new Map();
+      for (const dRow of docs) {
+        const d = parseJsonObject(dRow.payload_json);
+        if (d.documentType !== 'sale' || d.status === 'Đã hủy') continue;
+        const k = String(d.partnerKey || d.partnerName || '').trim();
+        recMap.set(k, (recMap.get(k) || 0) + Math.max(0, Number(d.amount || 0) - Number(d.paidAmount || 0)));
+      }
+      rows = contacts.map((r) => {
+        const c = parseJsonObject(r.payload_json);
+        const ev = evaluateCustomerCreditLimit({
+          customerKey: r.record_key,
+          customerName: String(c.name || ''),
+          creditLimitVnd: Number(limitsMap[r.record_key]?.creditLimitVnd || 0),
+          currentReceivableVnd: recMap.get(r.record_key) || 0,
+        });
+        return [ev.customerName, ev.currentReceivableVnd, ev.creditLimitVnd, ev.utilizationPct, ev.exceededByVnd, ev.status];
+      });
+    } else if (reportId === 'inventory_stock') {
+      title = 'Tổng hợp Nhập Xuất Tồn kho hàng hóa (S07-DN)';
+      headers = ['Mã hàng', 'Tên hàng hóa', 'Nhóm', 'ĐVT', 'Kho', 'Số lượng tồn', 'Đơn giá', 'Giá trị tồn', 'Trạng thái'];
+      const list = await db.prepare("SELECT payload_json FROM collection_records WHERE scope = 'finance_inventory'").all();
+      rows = list.map((r) => parseJsonObject(r.payload_json)).map((p) => {
+        const qty = Number(p.stockQty ?? p.stock ?? 0);
+        const price = Number(p.unitPrice || p.costPrice || 0);
+        return [p.sku || '', p.name || '', p.category || '', p.unit || '', p.warehouse || '', qty, price, Math.round(qty * price), p.status || ''];
+      });
+    } else if (reportId === 'inventory_vouchers') {
+      title = 'Bảng kê Phiếu nhập kho, xuất kho và chuyển kho';
+      headers = ['Số phiếu', 'Loại phiếu', 'Ngày', 'Kho xuất', 'Kho nhập', 'Tổng SL', 'Tổng tiền', 'Trạng thái'];
+      const list = await db.prepare("SELECT payload_json FROM collection_records WHERE scope = 'finance_inventory_transactions'").all();
+      rows = list.map((r) => parseJsonObject(r.payload_json)).filter((p) => inDate(p.transactionDate)).map((p) => [
+        p.transactionCode || '', p.type || '', p.transactionDate || '', p.sourceWarehouse || '', p.destinationWarehouse || '',
+        Number(p.totalQuantity || 0), Number(p.totalAmount || 0), p.status || '',
+      ]);
+    } else if (reportId === 'payroll_summary') {
+      title = 'Bảng tổng hợp Thanh toán Tiền lương và Bảo hiểm';
+      headers = ['Kỳ lương', 'Mã NV', 'Họ tên', 'Tổng thu nhập', 'BHXH/YT/TN', 'Thuế TNCN', 'Thực lĩnh', 'Trạng thái'];
+      const list = await db.prepare("SELECT payload_json FROM collection_records WHERE scope = 'payroll'").all();
+      rows = list.map((r) => parseJsonObject(r.payload_json)).map((p) => [
+        p.month || p.period || '', p.employeeCode || '', p.employeeName || '', Number(p.grossSalary || p.totalIncome || 0),
+        Number(p.insuranceDeduction || p.insurance || 0), Number(p.pitTax || p.tax || 0), Number(p.netSalary || 0), p.status || '',
+      ]);
+    } else if (reportId === 'employees_roster') {
+      title = 'Danh sách Nhân sự toàn doanh nghiệp';
+      headers = ['Mã NV', 'Họ và tên', 'Email', 'Phòng ban', 'Chức vụ', 'Trạng thái'];
+      const list = await db.prepare('SELECT employee_code, full_name, email, department, position, status FROM employees ORDER BY employee_code').all();
+      rows = list.map((e) => [e.employee_code || '', e.full_name || '', e.email || '', e.department || '', e.position || '', e.status || '']);
+    } else if (reportId === 'vat_output_register') {
+      title = 'Bảng kê Hóa đơn điện tử bán ra (01-1/GTGT)';
+      headers = ['Ký hiệu', 'Số HĐ', 'Ngày phát hành', 'Người mua', 'MST', 'Tiền hàng chưa thuế', 'Thuế GTGT', 'Tổng thanh toán', 'Mã CQT', 'Trạng thái'];
+      const list = await db.prepare("SELECT * FROM tax_hub_einvoices WHERE status NOT IN ('cancelled', 'voided_draft') ORDER BY issued_date DESC").all();
+      rows = list.filter((r) => inDate(r.issued_date)).map((r) => [
+        r.invoice_series || '', r.invoice_number || '', String(r.issued_date || '').slice(0, 10), r.buyer_name || '',
+        r.buyer_tax_code || '', Number(r.subtotal_amount || 0), Number(r.vat_amount || 0), Number(r.total_amount || 0), r.cqt_code || '', r.status || '',
+      ]);
+    } else if (reportId === 'vat_input_register') {
+      title = 'Bảng kê Hóa đơn điện tử mua vào (01-2/GTGT)';
+      headers = ['Ký hiệu', 'Số HĐ', 'Ngày HĐ', 'Người bán', 'MST người bán', 'Tiền hàng', 'Thuế GTGT', 'Tổng tiền', 'Điều kiện khấu trừ'];
+      const list = await db.prepare("SELECT payload_json FROM collection_records WHERE scope = 'finance_input_einvoices'").all();
+      rows = list.map((r) => parseJsonObject(r.payload_json)).filter((p) => inDate(p.invoiceDate)).map((p) => [
+        p.invoiceSeries || '', p.invoiceNumber || '', p.invoiceDate || '', p.sellerName || '', p.sellerTaxCode || '',
+        Number(p.subtotalAmount || 0), Number(p.vatAmount || 0), Number(p.totalAmount || 0), p.complianceStatus || '',
+      ]);
+    } else if (reportId === 'vat_three_way') {
+      title = 'Báo cáo Đối chiếu 3 chiều Thuế GTGT';
+      headers = ['Lớp đối chiếu', 'Thuế đầu ra (33311)', 'Thuế đầu vào (1331)', 'Ghi chú'];
+      const [outRows, inRows, glRows] = await Promise.all([
+        db.prepare("SELECT * FROM tax_hub_einvoices WHERE status NOT IN ('cancelled', 'voided_draft')").all(),
+        db.prepare("SELECT payload_json FROM collection_records WHERE scope = 'finance_input_einvoices'").all(),
+        db.prepare("SELECT payload_json FROM collection_records WHERE scope = 'finance_general_ledger'").all(),
+      ]);
+      const rec = computeThreeWayVatReconciliation({
+        from: from || `${todayInVietnam().slice(0, 4)}-01-01`,
+        to: to || `${todayInVietnam().slice(0, 4)}-12-31`,
+        outputInvoices: outRows,
+        inputInvoices: inRows.map((r) => parseJsonObject(r.payload_json)),
+        glEntries: glRows.map((r) => parseJsonObject(r.payload_json)),
+      });
+      rows = [
+        ['Cổng HĐĐT / XML', Number(rec.layers?.portal?.outputVat || 0), Number(rec.layers?.portal?.inputVat || 0), `${rec.layers?.portal?.outputCount || 0} HĐ ra · ${rec.layers?.portal?.inputCount || 0} HĐ vào`],
+        ['Bảng kê Tờ khai 01/GTGT', Number(rec.layers?.register?.outputVat || 0), Number(rec.layers?.register?.inputVat || 0), 'Tổng hợp tờ khai kỳ'],
+        ['Sổ Cái TK 33311 và TK 1331', Number(rec.layers?.ledger?.outputVat || 0), Number(rec.layers?.ledger?.inputVat || 0), 'Số liệu hạch toán Sổ Cái'],
+      ];
+    } else if (reportId === 'fixed_assets') {
+      title = 'Sổ Tài sản cố định và Hao mòn lũy kế (S09-DN)';
+      headers = ['Mã tài sản', 'Tên tài sản', 'Bộ phận', 'Nguyên giá', 'Hao mòn lũy kế', 'Giá trị còn lại', 'Trạng thái'];
+      const list = await db.prepare("SELECT payload_json FROM collection_records WHERE scope = 'asset_items'").all();
+      rows = list.map((r) => parseJsonObject(r.payload_json)).map((p) => {
+        const cost = Number(p.originalCost || p.purchasePrice || p.value || 0);
+        const depr = Number(p.accumulatedDepreciation || 0);
+        return [p.code || '', p.name || '', p.department || '', cost, depr, Math.max(0, cost - depr), p.status || ''];
+      });
+    } else if (reportId === 'prepaid_242') {
+      title = 'Bảng phân bổ CCDC và Chi phí trả trước (TK 242)';
+      headers = ['Mã CPTT', 'Tên khoản mục', 'Bộ phận', 'Tổng giá trị', 'Số kỳ (tháng)', 'Phân bổ tháng', 'Đã phân bổ', 'Còn lại', 'Trạng thái'];
+      const list = await db.prepare("SELECT payload_json FROM collection_records WHERE scope IN ('finance_prepaid', 'finance_prepaid_expenses')").all();
+      rows = list.map((r) => parseJsonObject(r.payload_json)).map((p) => [
+        p.code || '', p.name || '', p.department || '', Number(p.totalAmount || 0), Number(p.allocationMonths || 0),
+        Number(p.monthlyAmount || 0), Number(p.allocatedAmount || 0), Number(p.remainingAmount || 0), p.status || '',
+      ]);
+    } else if (reportId === 'loans_maturity') {
+      title = 'Báo cáo Tiền vay ngắn hạn 3411 và dài hạn 3412 (S11-DN)';
+      headers = ['Số khế ước', 'Loại', 'Đối tác', 'Ngày đáo hạn', 'Gốc hợp đồng', 'Đã giải ngân', 'Đã trả gốc', 'Ngắn hạn <=12T (3411)', 'Dài hạn >12T (3412)'];
+      const [loanRows, eventRows, glRows] = await Promise.all([
+        db.prepare("SELECT payload_json FROM collection_records WHERE scope = 'finance_loans'").all(),
+        db.prepare("SELECT payload_json FROM collection_records WHERE scope = 'finance_loan_events'").all(),
+        db.prepare("SELECT payload_json FROM collection_records WHERE scope = 'finance_general_ledger'").all(),
+      ]);
+      const split = computeLoanMaturitySplit(
+        loanRows.map((r) => parseJsonObject(r.payload_json)),
+        eventRows.map((r) => parseJsonObject(r.payload_json)),
+        glRows.map((r) => parseJsonObject(r.payload_json)),
+        to || todayInVietnam(),
+      );
+      rows = split.items.map((it) => [
+        it.contractCode, it.direction === 'borrow' ? 'Đi vay' : 'Cho vay', it.counterpartyName, it.dueDate,
+        it.principalContracted, it.principalDrawn, it.principalRepaid, it.shortTermPrincipal, it.longTermPrincipal,
+      ]);
+    } else if (reportId === 'general_ledger' || reportId === 'trial_balance') {
+      const glRows = await db.prepare("SELECT payload_json FROM collection_records WHERE scope = 'finance_general_ledger'").all();
+      const entries = glRows.map((r) => parseJsonObject(r.payload_json)).filter((e) => inDate(e.entryDate));
+      if (reportId === 'general_ledger') {
+        title = 'Sổ Nhật ký chung và Sổ Cái tổng hợp (S03a-DN)';
+        headers = ['Số CT', 'Ngày HT', 'Diễn giải', 'TK Nợ', 'TK Có', 'Số tiền', 'Người ghi sổ', 'Trạng thái'];
+        rows = entries.map((e) => {
+          const lines = Array.isArray(e.lines) ? e.lines : [];
+          return [
+            e.voucherCode || '', e.entryDate || '', e.description || '',
+            lines.filter((l) => Number(l.debit) > 0).map((l) => l.account).join(', ') || e.debitAccount || '',
+            lines.filter((l) => Number(l.credit) > 0).map((l) => l.account).join(', ') || e.creditAccount || '',
+            Number(e.amount || 0), e.author || '', e.status || '',
+          ];
+        });
+      } else {
+        title = 'Bảng Cân đối phát sinh các tài khoản (F01-CDPS)';
+        headers = ['Tài khoản', 'Phát sinh Nợ', 'Phát sinh Có', 'Dư Nợ cuối kỳ', 'Dư Có cuối kỳ'];
+        const accMap = new Map();
+        for (const e of entries) {
+          if (e.status && e.status !== 'Đã ghi sổ cái') continue;
+          const lines = Array.isArray(e.lines) ? e.lines : [];
+          for (const l of lines) {
+            const acc = String(l.account || '').trim();
+            if (!acc) continue;
+            if (!accMap.has(acc)) accMap.set(acc, { dr: 0n, cr: 0n });
+            const slot = accMap.get(acc);
+            slot.dr += BigInt(Math.round(Number(l.debit || 0)));
+            slot.cr += BigInt(Math.round(Number(l.credit || 0)));
+          }
+        }
+        rows = Array.from(accMap.entries())
+          .sort((a, b) => a[0].localeCompare(b[0], 'vi', { numeric: true }))
+          .map(([acc, v]) => [acc, Number(v.dr), Number(v.cr), v.dr > v.cr ? Number(v.dr - v.cr) : 0, v.cr > v.dr ? Number(v.cr - v.dr) : 0]);
+      }
+    } else if (reportId === 'voucher_trash') {
+      title = 'Nhật ký Thùng rác chứng từ lưu 1 năm';
+      headers = ['Loại sổ', 'Số chứng từ', 'Ngày chứng từ', 'Diễn giải', 'Số tiền', 'Ngày xóa'];
+      const list = await db.prepare("SELECT scope, record_key, payload_json, deleted_at FROM trash_items WHERE scope LIKE 'finance_%' ORDER BY deleted_at DESC LIMIT 500").all();
+      rows = list.map((r) => {
+        const p = parseJsonObject(r.payload_json);
+        return [r.scope, p.voucherCode || p.code || r.record_key, p.entryDate || p.date || '', p.description || p.reason || '', Number(p.amount || p.totalAmount || 0), r.deleted_at || ''];
+      });
+    } else if (reportId === 'pnl_department' || reportId === 'pnl_project' || reportId === 'pnl_cost_item') {
+      const dim = reportId === 'pnl_department' ? 'department' : reportId === 'pnl_project' ? 'project' : 'cost_item';
+      title = `Báo cáo Lãi lỗ quản trị theo chiều (${dim})`;
+      headers = ['Mã thống kê', 'Tên đối tượng', 'Doanh thu', 'Chi phí', 'Lãi lỗ ròng', 'Số bút toán'];
+      const [glRows, statRow] = await Promise.all([
+        db.prepare("SELECT payload_json FROM collection_records WHERE scope = 'finance_general_ledger'").all(),
+        db.prepare("SELECT value_json FROM kv_store WHERE key = 'finance_stat_codes' LIMIT 1").get(),
+      ]);
+      const pnl = computeDimensionProfitLossReport(
+        glRows.map((r) => parseJsonObject(r.payload_json)),
+        dim,
+        statRow ? parseJsonArray(statRow.value_json) : [],
+        { from, to },
+      );
+      rows = pnl.rows.map((r) => [r.code, r.name, r.revenue, r.expense, r.profit, r.entryCount]);
+    } else {
+      throw new HttpError(404, `Không tìm thấy mẫu báo cáo ${reportId}.`);
+    }
+
+    sendJson(response, 200, { reportId, title, from, to, headers, rows, totalCount: rows.length });
+    return;
+  }
+
+  // Phase 14 Backend: Prepaid 242 transfer/disposal, Retail POS shifts/orders, and Warranty RMA tickets
+  const prepaidActionMatch = /^\/finance\/prepaid\/([^/]+)\/transfer-or-dispose$/.exec(resource);
+  if (request.method === 'POST' && prepaidActionMatch) {
+    const actor = await requireAdmin(request);
+    const profile = await requireAccountingProfile();
+    const recordKey = decodeURIComponent(prepaidActionMatch[1]);
+    const payload = await readJson(request, 16 * 1024);
+    const actionType = oneOf(payload.actionType, 'Loại nghiệp vụ 242', ['transfer', 'dispose']);
+    const effectiveDate = requiredIsoDate(payload.effectiveDate || todayInVietnam(), 'Ngày hiệu lực');
+    const reason = requiredText(payload.reason, 'Lý do thực hiện', 400);
+    const row = await db.prepare("SELECT id, payload_json FROM collection_records WHERE scope = 'finance_prepaid' AND record_key = ? LIMIT 1").get(recordKey);
+    if (!row) throw new HttpError(404, 'Không tìm thấy khoản CCDC hoặc Chi phí trả trước.');
+    const cur = parseJsonObject(row.payload_json);
+    const ts = now();
+    let glRecord = null;
+    let updated = { ...cur };
+
+    await db.transaction(async () => {
+      await requireOpenLedgerPeriod(effectiveDate, profile, actor);
+      if (actionType === 'transfer') {
+        const nextDept = requiredText(payload.newDepartment, 'Bộ phận tiếp nhận mới', 160);
+        const nextExpenseAccount = optionalText(payload.newExpenseAccount, 'TK chi phí mới', 24) || cur.expenseAccount || '6422';
+        const history = Array.isArray(cur.transferHistory) ? [...cur.transferHistory] : [];
+        history.push({ date: effectiveDate, fromDepartment: cur.department || '', toDepartment: nextDept, expenseAccount: nextExpenseAccount, reason, actor: actor.name, at: ts });
+        updated = { ...cur, department: nextDept, expenseAccount: nextExpenseAccount, transferHistory: history, updatedAt: ts };
+      } else {
+        const remaining = Math.max(0, Math.round(Number(cur.remainingAmount ?? (Number(cur.totalAmount || 0) - Number(cur.allocatedAmount || 0)))));
+        const expenseAcc = String(payload.expenseAccount || cur.expenseAccount || '6422').trim();
+        const disposeReasonType = oneOf(payload.disposeType || 'Hỏng', 'Nguyên nhân ghi giảm', ['Hỏng', 'Mất', 'Thanh lý']);
+        if (payload.allocateRemainingNow !== false && remaining > 0) {
+          const glKey = randomUUID();
+          const voucherCode = `GG242-${effectiveDate.replace(/-/g, '')}-${glKey.slice(0, 4).toUpperCase()}`;
+          glRecord = {
+            key: glKey,
+            voucherCode,
+            entryDate: effectiveDate,
+            description: `Ghi giảm ${cur.code || recordKey} (${disposeReasonType}): phân bổ nốt giá trị còn lại vào chi phí · ${reason}`,
+            amount: remaining,
+            lines: [
+              { account: expenseAcc, debit: remaining, credit: 0 },
+              { account: cur.accountCode || '242', debit: 0, credit: remaining },
+            ],
+            author: actor.name,
+            authorId: actor.id,
+            status: 'Đã ghi sổ cái',
+            sourceModule: 'prepaid_disposal',
+            sourceReference: `prepaid-dispose:${recordKey}`,
+            accountingRegime: profile.accountingRegime,
+            createdAt: ts,
+          };
+          await db.prepare(`INSERT INTO collection_records (id, scope, record_key, owner_id, payload_json, created_at, updated_at)
+            VALUES (?, 'finance_general_ledger', ?, ?, ?, ?, ?)`).run(randomUUID(), glKey, actor.id, JSON.stringify(glRecord), ts, ts);
+        }
+        updated = {
+          ...cur,
+          allocatedAmount: Number(cur.totalAmount || 0),
+          remainingAmount: 0,
+          status: 'Đã phân bổ hết',
+          disposedAt: effectiveDate,
+          disposedType: disposeReasonType,
+          disposedReason: reason,
+          disposedBy: actor.name,
+          updatedAt: ts,
+        };
+      }
+      await db.prepare('UPDATE collection_records SET payload_json = ?, updated_at = ? WHERE id = ?')
+        .run(JSON.stringify(updated), ts, row.id);
+      await recordAuditEvent(actor.id, actionType === 'transfer' ? 'transfer_prepaid_242' : 'dispose_prepaid_242', 'finance_prepaid', recordKey, { effectiveDate, reason });
+    });
+    sendJson(response, 200, { record: updated, glRecord });
+    return;
+  }
+
+  // Retail POS Shifts & Orders
+  if (request.method === 'GET' && resource === '/finance/pos/shifts') {
+    await requireAuth(request);
+    const [shiftRows, orderRows] = await Promise.all([
+      db.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'finance_pos_shifts' ORDER BY created_at DESC LIMIT 200").all(),
+      db.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'finance_pos_orders' ORDER BY created_at DESC LIMIT 500").all(),
+    ]);
+    sendJson(response, 200, {
+      shifts: shiftRows.map((r) => ({ ...parseJsonObject(r.payload_json), key: r.record_key })),
+      orders: orderRows.map((r) => ({ ...parseJsonObject(r.payload_json), key: r.record_key })),
+    });
+    return;
+  }
+
+  if (request.method === 'POST' && resource === '/finance/pos/shifts') {
+    const actor = await requireAuth(request);
+    const payload = await readJson(request, 16 * 1024);
+    const storeName = requiredText(payload.storeName || 'Cửa hàng chính', 'Tên cửa hàng', 160);
+    const openingCash = Math.max(0, Math.round(Number(payload.openingCash || 0)));
+    const key = `CA-${todayInVietnam().replace(/-/g, '')}-${randomUUID().slice(0, 4).toUpperCase()}`;
+    const ts = now();
+    const record = {
+      key,
+      shiftCode: key,
+      storeName,
+      cashierName: actor.name,
+      cashierId: actor.id,
+      openedAt: ts,
+      closedAt: '',
+      openingCash,
+      cashSalesVnd: 0,
+      transferSalesVnd: 0,
+      orderCount: 0,
+      actualClosingCash: null,
+      varianceVnd: 0,
+      status: 'Đang mở ca',
+      note: optionalText(payload.note, 'Ghi chú mở ca', 300),
+    };
+    await db.prepare(`INSERT INTO collection_records (id, scope, record_key, owner_id, payload_json, created_at, updated_at)
+      VALUES (?, 'finance_pos_shifts', ?, ?, ?, ?, ?)`).run(randomUUID(), key, actor.id, JSON.stringify(record), ts, ts);
+    await recordAuditEvent(actor.id, 'open_pos_shift', 'finance_pos_shifts', key, { storeName, openingCash });
+    sendJson(response, 201, { shift: record });
+    return;
+  }
+
+  const posShiftCloseMatch = /^\/finance\/pos\/shifts\/([^/]+)\/close$/.exec(resource);
+  if (request.method === 'POST' && posShiftCloseMatch) {
+    const actor = await requireAuth(request);
+    const shiftKey = decodeURIComponent(posShiftCloseMatch[1]);
+    const payload = await readJson(request, 16 * 1024);
+    const row = await db.prepare("SELECT id, payload_json FROM collection_records WHERE scope = 'finance_pos_shifts' AND record_key = ? LIMIT 1").get(shiftKey);
+    if (!row) throw new HttpError(404, 'Không tìm thấy ca bán hàng.');
+    const cur = parseJsonObject(row.payload_json);
+    if (cur.status === 'Đã đóng ca') throw new HttpError(409, 'Ca bán hàng này đã được đóng.');
+    const actualClosingCash = Math.max(0, Math.round(Number(payload.actualClosingCash || 0)));
+    const expectedCash = Math.round(Number(cur.openingCash || 0)) + Math.round(Number(cur.cashSalesVnd || 0));
+    const ts = now();
+    const updated = {
+      ...cur,
+      closedAt: ts,
+      closedBy: actor.name,
+      actualClosingCash,
+      expectedCash,
+      varianceVnd: actualClosingCash - expectedCash,
+      closeNote: optionalText(payload.note, 'Ghi chú đóng ca', 300),
+      status: 'Đã đóng ca',
+    };
+    await db.prepare('UPDATE collection_records SET payload_json = ?, updated_at = ? WHERE id = ?')
+      .run(JSON.stringify(updated), ts, row.id);
+    await recordAuditEvent(actor.id, 'close_pos_shift', 'finance_pos_shifts', shiftKey, { actualClosingCash, expectedCash, varianceVnd: updated.varianceVnd });
+    sendJson(response, 200, { shift: updated });
+    return;
+  }
+
+  if (request.method === 'POST' && resource === '/finance/pos/orders') {
+    const actor = await requireAuth(request);
+    const payload = await readJson(request, 64 * 1024);
+    const shiftKey = requiredText(payload.shiftKey, 'Ca bán hàng', 80);
+    const paymentMethod = oneOf(payload.paymentMethod || 'transfer', 'Hình thức thanh toán', ['cash', 'transfer']);
+    const lines = Array.isArray(payload.lines) ? payload.lines : [];
+    if (lines.length === 0) throw new HttpError(422, 'Đơn bán quầy phải có ít nhất 1 sản phẩm hoặc dịch vụ.');
+    let total = 0;
+    const cleanLines = lines.map((l, idx) => {
+      const qty = Math.max(0.001, Number(l.quantity || 1));
+      const price = Math.max(0, Math.round(Number(l.unitPrice || 0)));
+      const lineTotal = Math.round(qty * price);
+      total += lineTotal;
+      return { name: requiredText(l.name, `Tên hàng dòng ${idx + 1}`, 200), sku: String(l.sku || ''), quantity: qty, unitPrice: price, amount: lineTotal };
+    });
+    const ts = now();
+    const orderKey = `POS-${todayInVietnam().replace(/-/g, '')}-${randomUUID().slice(0, 5).toUpperCase()}`;
+    const order = {
+      key: orderKey,
+      orderCode: orderKey,
+      shiftKey,
+      orderDate: todayInVietnam(),
+      customerName: String(payload.customerName || 'Khách lẻ tại quầy').trim(),
+      paymentMethod,
+      lines: cleanLines,
+      totalAmount: total,
+      cashierName: actor.name,
+      createdAt: ts,
+      status: 'Đã thanh toán',
+    };
+    await db.transaction(async () => {
+      const shiftRow = await db.prepare("SELECT id, payload_json FROM collection_records WHERE scope = 'finance_pos_shifts' AND record_key = ? LIMIT 1").get(shiftKey);
+      if (!shiftRow) throw new HttpError(404, 'Không tìm thấy ca bán hàng đang mở.');
+      const shift = parseJsonObject(shiftRow.payload_json);
+      if (shift.status !== 'Đang mở ca') throw new HttpError(409, 'Ca bán hàng đã đóng, hãy mở ca mới trước khi bán.');
+      await db.prepare(`INSERT INTO collection_records (id, scope, record_key, owner_id, payload_json, created_at, updated_at)
+        VALUES (?, 'finance_pos_orders', ?, ?, ?, ?, ?)`).run(randomUUID(), orderKey, actor.id, JSON.stringify(order), ts, ts);
+      const nextShift = {
+        ...shift,
+        orderCount: Number(shift.orderCount || 0) + 1,
+        cashSalesVnd: Number(shift.cashSalesVnd || 0) + (paymentMethod === 'cash' ? total : 0),
+        transferSalesVnd: Number(shift.transferSalesVnd || 0) + (paymentMethod === 'transfer' ? total : 0),
+      };
+      await db.prepare('UPDATE collection_records SET payload_json = ?, updated_at = ? WHERE id = ?')
+        .run(JSON.stringify(nextShift), ts, shiftRow.id);
+      await recordAuditEvent(actor.id, 'create_pos_order', 'finance_pos_orders', orderKey, { shiftKey, total, paymentMethod });
+    });
+    sendJson(response, 201, { order });
+    return;
+  }
+
+  // Warranty RMA Tickets (1388 Manufacturer Claim & 3521 Warranty Provision)
+  if (request.method === 'GET' && resource === '/finance/rma/tickets') {
+    await requireAuth(request);
+    const rows = await db.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'finance_rma_tickets' ORDER BY created_at DESC LIMIT 500").all();
+    sendJson(response, 200, { tickets: rows.map((r) => ({ ...parseJsonObject(r.payload_json), key: r.record_key })) });
+    return;
+  }
+
+  if (request.method === 'POST' && resource === '/finance/rma/tickets') {
+    const actor = await requireAuth(request);
+    const payload = await readJson(request, 32 * 1024);
+    const customerName = requiredText(payload.customerName, 'Tên khách hàng', 200);
+    const productName = requiredText(payload.productName, 'Tên thiết bị bảo hành', 200);
+    const key = `RMA-${todayInVietnam().replace(/-/g, '')}-${randomUUID().slice(0, 4).toUpperCase()}`;
+    const ts = now();
+    const ticket = {
+      key,
+      ticketCode: key,
+      receivedDate: todayInVietnam(),
+      dueDate: String(payload.dueDate || '').slice(0, 10),
+      customerName,
+      customerPhone: optionalText(payload.customerPhone, 'SĐT khách hàng', 40),
+      productName,
+      serialNumber: optionalText(payload.serialNumber, 'Serial / IMEI', 100),
+      invoiceNumber: optionalText(payload.invoiceNumber, 'Số hóa đơn mua', 80),
+      issueDescription: optionalText(payload.issueDescription, 'Mô tả lỗi tiếp nhận', 500),
+      technicianName: optionalText(payload.technicianName, 'Kỹ thuật viên phụ trách', 120),
+      warrantyType: oneOf(payload.warrantyType || 'in_warranty', 'Chế độ bảo hành', ['in_warranty', 'out_of_warranty', 'manufacturer_claim']),
+      manufacturerClaim1388Vnd: Math.max(0, Math.round(Number(payload.manufacturerClaim1388Vnd || 0))),
+      customerQuoteVnd: Math.max(0, Math.round(Number(payload.customerQuoteVnd || 0))),
+      partsCostVnd: Math.max(0, Math.round(Number(payload.partsCostVnd || 0))),
+      provision3521Vnd: Math.max(0, Math.round(Number(payload.provision3521Vnd || 0))),
+      serialVerified: Boolean(payload.serialVerified),
+      status: 'Tiếp nhận',
+      history: [{ action: 'create', note: 'Tiếp nhận phiếu bảo hành', actor: actor.name, at: ts }],
+      createdAt: ts,
+    };
+    await db.prepare(`INSERT INTO collection_records (id, scope, record_key, owner_id, payload_json, created_at, updated_at)
+      VALUES (?, 'finance_rma_tickets', ?, ?, ?, ?, ?)`).run(randomUUID(), key, actor.id, JSON.stringify(ticket), ts, ts);
+    await recordAuditEvent(actor.id, 'create_rma_ticket', 'finance_rma_tickets', key, { customerName, productName, serialNumber: ticket.serialNumber });
+    sendJson(response, 201, { ticket });
+    return;
+  }
+
+  const rmaActionMatch = /^\/finance\/rma\/tickets\/([^/]+)\/action$/.exec(resource);
+  if (request.method === 'POST' && rmaActionMatch) {
+    const actor = await requireAuth(request);
+    const ticketKey = decodeURIComponent(rmaActionMatch[1]);
+    const payload = await readJson(request, 32 * 1024);
+    const action = oneOf(payload.action, 'Thao tác RMA', ['assign', 'reschedule', 'verify_serial', 'request_parts', 'claim_1388', 'quote_out', 'complete', 'cancel']);
+    const row = await db.prepare("SELECT id, payload_json FROM collection_records WHERE scope = 'finance_rma_tickets' AND record_key = ? LIMIT 1").get(ticketKey);
+    if (!row) throw new HttpError(404, 'Không tìm thấy phiếu bảo hành RMA.');
+    const cur = parseJsonObject(row.payload_json);
+    const ts = now();
+    const history = Array.isArray(cur.history) ? [...cur.history] : [];
+    const patch = {};
+    if (action === 'assign') {
+      patch.technicianName = requiredText(payload.technicianName, 'Kỹ thuật viên', 120);
+      patch.status = 'Đang xử lý';
+    } else if (action === 'reschedule') {
+      patch.dueDate = requiredIsoDate(payload.dueDate, 'Ngày hẹn trả mới');
+    } else if (action === 'verify_serial') {
+      patch.serialNumber = optionalText(payload.serialNumber, 'Serial / IMEI', 100) || cur.serialNumber;
+      patch.invoiceNumber = optionalText(payload.invoiceNumber, 'Số hóa đơn', 80) || cur.invoiceNumber;
+      patch.serialVerified = true;
+    } else if (action === 'request_parts') {
+      patch.partsCostVnd = Math.max(0, Math.round(Number(payload.partsCostVnd || 0)));
+      patch.partsNote = optionalText(payload.note, 'Danh sách linh kiện', 400);
+      patch.status = 'Chờ linh kiện';
+    } else if (action === 'claim_1388') {
+      patch.warrantyType = 'manufacturer_claim';
+      patch.manufacturerClaim1388Vnd = Math.max(0, Math.round(Number(payload.manufacturerClaim1388Vnd || 0)));
+    } else if (action === 'quote_out') {
+      patch.warrantyType = 'out_of_warranty';
+      patch.customerQuoteVnd = Math.max(0, Math.round(Number(payload.customerQuoteVnd || 0)));
+    } else if (action === 'complete') {
+      patch.status = 'Đã hoàn thành';
+      patch.completedAt = ts;
+    } else if (action === 'cancel') {
+      patch.cancelReason = requiredText(payload.note, 'Lý do hủy phiếu bảo hành', 400);
+      patch.status = 'Đã hủy';
+    }
+    history.push({ action, note: String(payload.note || action), actor: actor.name, at: ts });
+    const updated = { ...cur, ...patch, history, updatedAt: ts };
+    await db.prepare('UPDATE collection_records SET payload_json = ?, updated_at = ? WHERE id = ?')
+      .run(JSON.stringify(updated), ts, row.id);
+    await recordAuditEvent(actor.id, `rma_${action}`, 'finance_rma_tickets', ticketKey, patch);
+    sendJson(response, 200, { ticket: updated });
     return;
   }
 

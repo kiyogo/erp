@@ -1,8 +1,9 @@
 import React, { useMemo, useState } from 'react';
-import { DownloadOutlined, EyeOutlined, FilePdfOutlined, SearchOutlined, SwapOutlined } from '@ant-design/icons';
-import { Alert, Button, Checkbox, Input, Modal, Select, Tag, message } from '../../custom-ui';
+import { EyeOutlined, FilePdfOutlined, SearchOutlined, SwapOutlined } from '@ant-design/icons';
+import { Alert, Button, Checkbox, Input, Modal, Segmented, Select, Tag, message } from '../../custom-ui';
 import { KTable } from '../../components/KTable';
-import { debtOffsetApi, type FinanceDocument } from '../../api/endpoints';
+import { ExportMenuButton } from '../../components/common/ExportMenuButton';
+import { debtOffsetApi, generalLedgerApi, type FinanceDocument } from '../../api/endpoints';
 import { downloadFile, generateValidPdfBlob, generateValidXlsxBlob } from '../../utils/fileExporter';
 import { computePartnerDebtAging, type PartnerDebtAgingRow } from './financialStatementsRules.mts';
 
@@ -41,6 +42,10 @@ export const DebtReconciliationPanel: React.FC<{
   const [offsetDate, setOffsetDate] = useState(vietnamToday);
   const [offsetAmount, setOffsetAmount] = useState<number>(0);
   const [offsetNote, setOffsetNote] = useState('');
+  const [offsetMode, setOffsetMode] = useState<'ar_ap' | 'warranty_ap'>('ar_ap');
+  const [warrantyPartnerName, setWarrantyPartnerName] = useState('');
+  const [warrantyAmount, setWarrantyAmount] = useState<number>(0);
+  const [warrantyNote, setWarrantyNote] = useState('');
 
   const loadOffsetData = async () => {
     setOffsetLoading(true);
@@ -84,6 +89,31 @@ export const DebtReconciliationPanel: React.FC<{
       await loadOffsetData();
     } catch (err: any) {
       message.error(err?.response?.data?.message || 'Không thực hiện được bù trừ công nợ.');
+    } finally {
+      setOffsetSubmitting(false);
+    }
+  };
+
+  const handleSubmitWarrantyOffset = async () => {
+    if (offsetSubmitting) return;
+    if (!warrantyPartnerName.trim() || warrantyAmount <= 0) {
+      message.error('Vui lòng nhập tên hãng hoặc nhà cung cấp và số tiền bù trừ hợp lệ.');
+      return;
+    }
+    setOffsetSubmitting(true);
+    try {
+      const { data } = await generalLedgerApi.createWarrantyApOffset({
+        partnerName: warrantyPartnerName.trim(),
+        offsetDate,
+        amount: warrantyAmount,
+        note: warrantyNote.trim() || undefined,
+      });
+      message.success(`Đã ghi bút toán cấn trừ đòi hãng bảo hành ${data?.record?.voucherCode || ''} (${formatMoney(warrantyAmount)}, Nợ 331 / Có 1388).`);
+      setWarrantyPartnerName('');
+      setWarrantyAmount(0);
+      setWarrantyNote('');
+    } catch (err: any) {
+      message.error(err?.response?.data?.message || 'Không ghi được bút toán bù trừ 1388 và 331.');
     } finally {
       setOffsetSubmitting(false);
     }
@@ -214,9 +244,47 @@ export const DebtReconciliationPanel: React.FC<{
               void loadOffsetData();
             }}
           >
-            Bù trừ công nợ 131 và 331
+            Bù trừ công nợ 131 / 1388 và 331
           </Button>
-          <Button icon={<DownloadOutlined />} onClick={exportAgingExcel}>Xuất tuổi nợ Excel</Button>
+          <ExportMenuButton
+            fileName={`doi_chieu_cong_no_${isAr ? '131' : '331'}_${asOfDate}`}
+            title={`Phân tích tuổi nợ ${partnerTitle} (${accountLabel}) đến ngày ${asOfDate}`}
+            getMatrix={() => ({
+              headers: [
+                partnerTitle,
+                'Mã số thuế',
+                'Số chứng từ',
+                'Tổng phát sinh',
+                'Đã thanh toán',
+                'Còn lại',
+                'Trong hạn',
+                'Quá hạn 1-30 ngày',
+                'Quá hạn 31-60 ngày',
+                'Quá hạn 61-90 ngày',
+                'Quá hạn trên 90 ngày',
+              ],
+              rows: visibleRows.map((r) => [
+                r.partnerName,
+                r.taxCode || '',
+                r.documentCount,
+                r.totalAmount,
+                r.totalPaid,
+                r.totalRemaining,
+                r.notDue,
+                r.overdue1_30,
+                r.overdue31_60,
+                r.overdue61_90,
+                r.overdueOver90,
+              ]),
+            })}
+            extraActions={[
+              {
+                key: 'aging_xlsx_legacy',
+                label: 'Xuất nhanh tuổi nợ Excel',
+                onClick: exportAgingExcel,
+              },
+            ]}
+          />
         </div>
       </div>
 
@@ -317,13 +385,80 @@ export const DebtReconciliationPanel: React.FC<{
       </Modal>
 
       <Modal
-        title="Bù trừ công nợ Phải thu (TK 131) và Phải trả (TK 331)"
+        title="Bù trừ công nợ (131 hoặc 1388 với TK 331)"
         open={offsetModalOpen}
         onCancel={() => !offsetSubmitting && setOffsetModalOpen(false)}
         footer={null}
         width={880}
       >
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14, marginTop: 14 }}>
+          <Segmented
+            value={offsetMode}
+            onChange={(val: any) => setOffsetMode(val)}
+            options={[
+              { value: 'ar_ap', label: 'Phải thu (131) và Phải trả (331)' },
+              { value: 'warranty_ap', label: 'Đòi hãng bảo hành (1388) và Phải trả (331)' },
+            ]}
+          />
+
+          {offsetMode === 'warranty_ap' ? (
+            <>
+              <Alert
+                type="info"
+                showIcon
+                message="Cấn trừ công nợ đòi hãng bảo hành (TK 1388) vào Phải trả nhà cung cấp (TK 331)"
+                description="Dùng khi hãng sản xuất hoặc nhà phân phối đồng ý cấn trừ khoản phải thu bảo hành (1388) sang công nợ tiền hàng phải trả (331). Hệ thống tự ghi bút toán kép Nợ 331 / Có 1388 vào Sổ Cái."
+              />
+              <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr 1fr', gap: 14 }}>
+                <div>
+                  <div style={{ fontSize: 13, marginBottom: 4 }}>Tên hãng hoặc Nhà cung cấp</div>
+                  <Input
+                    value={warrantyPartnerName}
+                    placeholder="Nhập tên hãng hoặc NCC cấn trừ"
+                    onChange={(e: any) => setWarrantyPartnerName(e.target.value)}
+                  />
+                </div>
+                <div>
+                  <div style={{ fontSize: 13, marginBottom: 4 }}>Ngày cấn trừ</div>
+                  <Input type="date" value={offsetDate} onChange={(e: any) => setOffsetDate(e.target.value)} />
+                </div>
+                <div>
+                  <div style={{ fontSize: 13, marginBottom: 4 }}>Số tiền cấn trừ (VND)</div>
+                  <Input
+                    type="number"
+                    min={0}
+                    value={warrantyAmount}
+                    onChange={(e: any) => setWarrantyAmount(Math.max(0, Number(e.target.value) || 0))}
+                  />
+                </div>
+              </div>
+              <div>
+                <div style={{ fontSize: 13, marginBottom: 4 }}>Diễn giải chứng từ cấn trừ</div>
+                <Input
+                  value={warrantyNote}
+                  placeholder="Biên bản xác nhận cấn trừ bảo hành hãng vào công nợ mua hàng"
+                  onChange={(e: any) => setWarrantyNote(e.target.value)}
+                />
+              </div>
+              <div style={{ fontSize: 13, color: '#009688' }}>
+                Bút toán ghi Sổ Cái: Nợ TK 331 / Có TK 1388 = {formatMoney(warrantyAmount)}
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+                <Button disabled={offsetSubmitting} onClick={() => setOffsetModalOpen(false)}>Đóng</Button>
+                <Button
+                  type="primary"
+                  icon={<SwapOutlined />}
+                  loading={offsetSubmitting}
+                  disabled={!warrantyPartnerName.trim() || warrantyAmount <= 0}
+                  style={{ backgroundColor: '#009688', borderColor: '#009688' }}
+                  onClick={() => void handleSubmitWarrantyOffset()}
+                >
+                  Ghi bút toán cấn trừ 1388 và 331
+                </Button>
+              </div>
+            </>
+          ) : (
+            <>
           <Alert
             type="info"
             showIcon
@@ -408,6 +543,7 @@ export const DebtReconciliationPanel: React.FC<{
                   rowKey="key"
                   pagination={{ pageSize: 5 }}
                   dataSource={offsetHistory}
+                  exportFileName={`Lich_su_bu_tru_cong_no_${asOfDate}`}
                   columns={[
                     { title: 'Số chứng từ', dataIndex: 'voucherCode', key: 'voucherCode', width: 155 },
                     { title: 'Ngày', dataIndex: 'offsetDate', key: 'offsetDate', width: 110 },
@@ -418,6 +554,8 @@ export const DebtReconciliationPanel: React.FC<{
                 />
               </div>
             </div>
+          )}
+            </>
           )}
         </div>
       </Modal>

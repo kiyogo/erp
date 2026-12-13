@@ -15,8 +15,9 @@ import {
   BankOutlined,
   AimOutlined,
 } from '@ant-design/icons';
-import { Button, Select, Input, Modal, Form, message, Tag, Drawer } from '../../custom-ui';
+import { Button, Select, Input, Modal, Form, message, Tag, Drawer, Segmented } from '../../custom-ui';
 import { KTable } from '../../components/KTable';
+import { AccountingReportCenterPanel } from './AccountingReportCenterPanel';
 import { crmContactsApi, employeesApi, filesApi } from '../../api/endpoints';
 import { useAuth } from '../../context/AuthContext';
 import { downloadFile, generateValidPdfBlob, generateValidXlsxBlob } from '../../utils/fileExporter';
@@ -60,6 +61,7 @@ const INITIAL_REPORTS: EnterpriseReportItem[] = [];
 
 export const ReportsModule: React.FC = () => {
   const { user } = useAuth();
+  const [reportHubTab, setReportHubTab] = useState<'accounting_center' | 'saved_executive'>('accounting_center');
   const [data, setData] = useState<EnterpriseReportItem[]>(INITIAL_REPORTS);
   const [loading, setLoading] = useState(false);
 
@@ -334,6 +336,21 @@ export const ReportsModule: React.FC = () => {
 
   return (
     <div style={{ padding: '16px 10px', width: '100%', boxSizing: 'border-box' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14, flexWrap: 'wrap', gap: 10 }}>
+        <Segmented
+          value={reportHubTab}
+          onChange={(val: any) => setReportHubTab(val)}
+          options={[
+            { value: 'accounting_center', label: 'Trung tâm Báo cáo Kế toán (9 chủ đề)' },
+            { value: 'saved_executive', label: `Báo cáo Quản trị đã lưu (${data.length})` },
+          ]}
+        />
+      </div>
+
+      {reportHubTab === 'accounting_center' ? (
+        <AccountingReportCenterPanel />
+      ) : (
+        <>
       {/* 4 KPI Metric Cards Top Header */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 14, marginBottom: 16 }}>
         <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
@@ -435,6 +452,8 @@ export const ReportsModule: React.FC = () => {
       <div className="transparent-table-card">
         <KTable dataSource={filteredData} columns={columns} loading={loading} pagination={{ pageSize: 8 }} />
       </div>
+        </>
+      )}
 
       {/* MODAL: Thêm báo cáo */}
       <Modal

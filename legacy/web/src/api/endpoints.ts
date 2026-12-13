@@ -1708,6 +1708,42 @@ export const generalLedgerApi = {
     api.post<{ batchId: string; insertedCount: number; preview: any }>('/finance/migration-bundle/commit', payload),
   rollbackMigrationBundle: (batchId: string, reason: string) =>
     api.post<{ rolledBack: boolean; batchId: string; removedCount: number }>(`/finance/migration-bundle/${encodeURIComponent(batchId)}/rollback`, { reason }),
+  getFxRates: () =>
+    api.get<{ rates: Array<{ currency: string; name: string; buyRate: number; sellRate: number; effectiveDate: string; source: string }> }>('/finance/fx-rates'),
+  saveFxRates: (rates: Array<{ currency: string; name: string; buyRate: number; sellRate: number; effectiveDate: string; source: string }>) =>
+    api.put<{ rates: any[] }>('/finance/fx-rates', { rates }),
+  previewFxRevaluation: (payload: { asOfDate: string; positions: any[]; rates?: any[] }) =>
+    api.post<any>('/finance/fx-revaluation/preview', payload),
+  postFxRevaluation: (payload: { asOfDate: string; positions: any[]; rates?: any[]; description?: string }) =>
+    api.post<{ record: any; preview: any }>('/finance/fx-revaluation/post', payload),
+  getCatalogCodeRules: () =>
+    api.get<{ rules: Array<{ catalog: string; label: string; prefix: string; digits: number; nextNumber: number; enabled: boolean }> }>('/finance/catalog-code-rules'),
+  saveCatalogCodeRules: (rules: Array<{ catalog: string; prefix: string; digits: number; nextNumber: number; enabled: boolean }>) =>
+    api.put<{ rules: any[] }>('/finance/catalog-code-rules', { rules }),
+  getCatalogCodeReview: () =>
+    api.get<{ totalIssues: number; issues: Array<{ catalog: string; catalogLabel: string; recordKey: string; code: string; name: string; issueType: 'missing' | 'duplicate' | 'invalid_chars'; message: string }> }>('/finance/catalog-code-review'),
+  createWarrantyApOffset: (payload: { partnerName: string; offsetDate: string; amount: number; note?: string }) =>
+    api.post<{ record: any }>('/finance/debt-offsets/warranty-ap', payload),
+  getReportCenterCatalog: () =>
+    api.get<{ themes: Array<{ key: string; label: string; reports: Array<{ id: string; code: string; title: string; description: string }> }> }>('/finance/reports/center-catalog'),
+  getReportCenterData: (params: { reportId: string; from?: string; to?: string }) =>
+    api.get<{ reportId: string; title: string; from: string; to: string; headers: string[]; rows: (string | number)[][]; totalCount: number }>('/finance/reports/center-data', { params }),
+  transferOrDisposePrepaid: (key: string, payload: { actionType: 'transfer' | 'dispose'; effectiveDate: string; reason: string; newDepartment?: string; newExpenseAccount?: string; disposeType?: 'Hỏng' | 'Mất' | 'Thanh lý'; expenseAccount?: string; allocateRemainingNow?: boolean }) =>
+    api.post<{ record: any; glRecord: any | null }>(`/finance/prepaid/${encodeURIComponent(key)}/transfer-or-dispose`, payload),
+  listPosShifts: () =>
+    api.get<{ shifts: any[]; orders: any[] }>('/finance/pos/shifts'),
+  openPosShift: (payload: { storeName: string; openingCash: number; note?: string }) =>
+    api.post<{ shift: any }>('/finance/pos/shifts', payload),
+  closePosShift: (shiftKey: string, payload: { actualClosingCash: number; note?: string }) =>
+    api.post<{ shift: any }>(`/finance/pos/shifts/${encodeURIComponent(shiftKey)}/close`, payload),
+  createPosOrder: (payload: { shiftKey: string; customerName?: string; paymentMethod: 'cash' | 'transfer'; lines: Array<{ name: string; sku?: string; quantity: number; unitPrice: number }> }) =>
+    api.post<{ order: any }>('/finance/pos/orders', payload),
+  listRmaTickets: () =>
+    api.get<{ tickets: any[] }>('/finance/rma/tickets'),
+  createRmaTicket: (payload: Record<string, unknown>) =>
+    api.post<{ ticket: any }>('/finance/rma/tickets', payload),
+  runRmaAction: (ticketKey: string, payload: { action: 'assign' | 'reschedule' | 'verify_serial' | 'request_parts' | 'claim_1388' | 'quote_out' | 'complete' | 'cancel'; technicianName?: string; dueDate?: string; serialNumber?: string; invoiceNumber?: string; partsCostVnd?: number; manufacturerClaim1388Vnd?: number; customerQuoteVnd?: number; note?: string }) =>
+    api.post<{ ticket: any }>(`/finance/rma/tickets/${encodeURIComponent(ticketKey)}/action`, payload),
 };
 
 export const inputEInvoicesApi = {
