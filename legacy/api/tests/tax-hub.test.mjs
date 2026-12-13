@@ -1082,7 +1082,7 @@ test('SePay eInvoice pull sync, issued-without-cash warning, bank-cash decryptio
       balance: 0,
       ledgerAccountCode: '1121',
       status: 'Đang hoạt động',
-      notes: '<!--KIYO_BANK_META:{"provider":"sepay"}-->',
+      provider: 'sepay',
     }, 201);
     const bankAccountId = bankAccRes.account.key;
 

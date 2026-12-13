@@ -1738,19 +1738,13 @@ function safeDecryptBankAccountNumber(rawValue) {
   return dec.value || '';
 }
 
-function parseBankNotesMeta(notes) {
-  const match = /<!--KIYO_BANK_META:(\{[\s\S]*?\})-->/.exec(String(notes || ''));
-  if (!match) return {};
-  return safeJsonParse(match[1], {});
-}
-
 async function getDecryptedBankAccounts() {
   let rows = [];
   try {
-    rows = await db.prepare('SELECT id, bank_name, account_number, account_holder, currency, ledger_account_code, opening_balance, status, notes FROM finance_bank_accounts ORDER BY bank_name, id').all();
+    rows = await db.prepare('SELECT id, bank_name, account_number, account_holder, currency, ledger_account_code, opening_balance, status, provider FROM finance_bank_accounts ORDER BY bank_name, id').all();
   } catch {
     try {
-      rows = await db.prepare('SELECT id, bank_name, account_number, account_holder, currency, ledger_account_code, status, notes FROM finance_bank_accounts ORDER BY bank_name, id').all();
+      rows = await db.prepare('SELECT id, bank_name, account_number, account_holder, currency, ledger_account_code, status FROM finance_bank_accounts ORDER BY bank_name, id').all();
     } catch {
       rows = await db.prepare('SELECT id, bank_name, account_number, account_holder, currency, status FROM finance_bank_accounts ORDER BY bank_name, id').all();
     }
@@ -1758,7 +1752,7 @@ async function getDecryptedBankAccounts() {
   return rows.map((row) => {
     const accountNumber = safeDecryptBankAccountNumber(row.account_number);
     const digits = accountNumber.replace(/\D/g, '');
-    const meta = parseBankNotesMeta(row.notes);
+    const provider = ['sepay', 'pay2s'].includes(String(row.provider || '')) ? String(row.provider) : 'manual';
     return {
       id: row.id,
       bankName: row.bank_name || '',
@@ -1769,7 +1763,7 @@ async function getDecryptedBankAccounts() {
       ledgerAccountCode: row.ledger_account_code || '1121',
       openingBalance: Number(row.opening_balance || 0),
       status: row.status || 'Đang hoạt động',
-      provider: meta?.provider || 'manual',
+      provider,
       displayName: `${row.bank_name || 'Ngân hàng'} (${accountNumber || row.id})`,
     };
   });

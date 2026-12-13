@@ -1615,6 +1615,19 @@ function publicBankAccount(row, actor = null) {
   if (!row) return null;
   const isFull = !actor || actor.role === 'ADMIN';
   const rawAcc = decryptField(row.account_number, 'finance');
+  let managers = [];
+  try {
+    const parsedManagers = JSON.parse(row.managers_json || '[]');
+    if (Array.isArray(parsedManagers)) managers = parsedManagers;
+  } catch { managers = []; }
+  let intermediaryConfig = {};
+  if (isFull) {
+    try {
+      const parsedCfg = JSON.parse(row.intermediary_config_json || '{}');
+      if (parsedCfg && typeof parsedCfg === 'object') intermediaryConfig = parsedCfg;
+    } catch { intermediaryConfig = {}; }
+  }
+  const provider = ['sepay', 'pay2s'].includes(String(row.provider || '')) ? String(row.provider) : 'manual';
   return {
     key: row.id,
     bankName: row.bank_name,
@@ -1628,6 +1641,10 @@ function publicBankAccount(row, actor = null) {
     openedAt: row.opened_at || '',
     closedAt: row.closed_at || '',
     manager: row.manager || '',
+    owningUnit: row.owning_unit || '',
+    provider,
+    managers,
+    intermediaryConfig,
     notes: row.notes || '',
     balance: isFull ? (row.opening_balance || 0) : 0,
     status: row.status,
@@ -6964,7 +6981,11 @@ function validateBankAccount(input) {
     openedAt,
     closedAt,
     manager: optionalText(input.manager, 'Người quản lý', 200),
-    notes: optionalText(input.notes, 'Ghi chú', 8000),
+    owningUnit: optionalText(input.owningUnit, 'Đơn vị sở hữu', 220),
+    provider: ['manual', 'sepay', 'pay2s'].includes(String(input.provider || 'manual')) ? String(input.provider || 'manual') : 'manual',
+    managersJson: JSON.stringify(Array.isArray(input.managers) ? input.managers.slice(0, 50) : []),
+    intermediaryConfigJson: JSON.stringify(input.intermediaryConfig && typeof input.intermediaryConfig === 'object' ? input.intermediaryConfig : {}),
+    notes: optionalText(input.notes, 'Ghi chú', 1000),
     balance: optionalAmount(input.balance, 'Số dư ban đầu'),
     status: requiredText(input.status || 'Đang hoạt động', 'Trạng thái', 80),
   };
@@ -15721,10 +15742,12 @@ async function handleRequest(request, response) {
       if (duplicate) throw new HttpError(409, 'Số tài khoản này đã được khai báo cho cùng ngân hàng và pháp nhân.');
       await db.prepare(`INSERT INTO finance_bank_accounts (
         id, bank_name, account_number, account_holder, branch, bank_code, legal_entity, currency,
-        ledger_account_code, opened_at, closed_at, manager, notes, opening_balance, status, created_by, created_at, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+        ledger_account_code, opened_at, closed_at, manager, owning_unit, provider, managers_json, intermediary_config_json,
+        notes, opening_balance, status, created_by, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
         .run(id, account.bankName, encAccountNum, account.accountHolder, account.branch, account.bankCode, account.legalEntity,
-          account.currency, account.ledgerAccountCode, account.openedAt, account.closedAt, account.manager, account.notes,
+          account.currency, account.ledgerAccountCode, account.openedAt, account.closedAt, account.manager,
+          account.owningUnit, account.provider, account.managersJson, account.intermediaryConfigJson, account.notes,
           account.balance, account.status, actor.id, timestamp, timestamp);
       await recordAuditEvent(actor.id, 'create_bank_account', 'finance_bank_accounts', id, {
         bankName: account.bankName, legalEntity: account.legalEntity, currency: account.currency, balance: account.balance,
@@ -15772,11 +15795,14 @@ async function handleRequest(request, response) {
       const encAccountNum = encryptField(nextAccount.accountNumber, 'finance');
       await db.prepare(`UPDATE finance_bank_accounts SET
         bank_name = ?, account_number = ?, account_holder = ?, branch = ?, bank_code = ?, legal_entity = ?,
-        currency = ?, ledger_account_code = ?, opened_at = ?, closed_at = ?, manager = ?, notes = ?,
+        currency = ?, ledger_account_code = ?, opened_at = ?, closed_at = ?, manager = ?,
+        owning_unit = ?, provider = ?, managers_json = ?, intermediary_config_json = ?, notes = ?,
         opening_balance = ?, status = ?, updated_at = ? WHERE id = ?`)
         .run(nextAccount.bankName, encAccountNum, nextAccount.accountHolder, nextAccount.branch, nextAccount.bankCode,
           nextAccount.legalEntity, nextAccount.currency, nextAccount.ledgerAccountCode, nextAccount.openedAt,
-          nextAccount.closedAt, nextAccount.manager, nextAccount.notes, nextAccount.balance, nextAccount.status, timestamp, id);
+          nextAccount.closedAt, nextAccount.manager, nextAccount.owningUnit, nextAccount.provider,
+          nextAccount.managersJson, nextAccount.intermediaryConfigJson, nextAccount.notes,
+          nextAccount.balance, nextAccount.status, timestamp, id);
       await recordAuditEvent(actor.id, 'update_bank_account', 'finance_bank_accounts', id, {
         bankName: nextAccount.bankName, status: nextAccount.status, hasActivity,
       });

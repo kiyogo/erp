@@ -654,6 +654,10 @@ export async function initDatabaseSchema() {
       opened_at TEXT NOT NULL DEFAULT '',
       closed_at TEXT NOT NULL DEFAULT '',
       manager TEXT NOT NULL DEFAULT '',
+      owning_unit TEXT NOT NULL DEFAULT '',
+      provider TEXT NOT NULL DEFAULT 'manual',
+      managers_json TEXT NOT NULL DEFAULT '[]',
+      intermediary_config_json TEXT NOT NULL DEFAULT '{}',
       notes TEXT NOT NULL DEFAULT '',
       opening_balance BIGINT NOT NULL DEFAULT 0 CHECK (opening_balance >= 0),
       status TEXT NOT NULL DEFAULT 'Đang hoạt động',
@@ -1259,12 +1263,43 @@ export async function initDatabaseSchema() {
     ['opened_at', "TEXT NOT NULL DEFAULT ''"],
     ['closed_at', "TEXT NOT NULL DEFAULT ''"],
     ['manager', "TEXT NOT NULL DEFAULT ''"],
+    ['owning_unit', "TEXT NOT NULL DEFAULT ''"],
+    ['provider', "TEXT NOT NULL DEFAULT 'manual'"],
+    ['managers_json', "TEXT NOT NULL DEFAULT '[]'"],
+    ['intermediary_config_json', "TEXT NOT NULL DEFAULT '{}'"],
     ['notes', "TEXT NOT NULL DEFAULT ''"],
   ]) {
     if (bankAccountColumnNames.has(name)) continue;
     await exec(`ALTER TABLE finance_bank_accounts ADD COLUMN ${isPg ? 'IF NOT EXISTS ' : ''}${name} ${definition}`);
   }
   await exec("UPDATE finance_bank_accounts SET legal_entity = account_holder WHERE legal_entity = ''");
+
+  // Migrate legacy <!--KIYO_BANK_META:...--> stored inside notes into dedicated columns and clean notes
+  const legacyMetaBanks = await queryAll("SELECT id, notes, provider, owning_unit, managers_json, intermediary_config_json FROM finance_bank_accounts WHERE notes LIKE '%KIYO_BANK_META%'");
+  for (const row of legacyMetaBanks) {
+    const rawNotes = String(row.notes || '');
+    const blocks = [...rawNotes.matchAll(/<!--KIYO_BANK_META:([\s\S]*?)-->/g)];
+    let parsed = null;
+    for (let i = blocks.length - 1; i >= 0; i -= 1) {
+      try { parsed = JSON.parse(blocks[i][1]); break; } catch {}
+    }
+    const cleanNotes = rawNotes
+      .replace(/<!--KIYO_BANK_META:[\s\S]*?(?:-->|$)/g, '')
+      .replace(/^"?:\s*"(?:sepay|pay2s|manual)"\s*\}-->/i, '')
+      .trim();
+    const nextProvider = (parsed?.provider === 'sepay' || parsed?.provider === 'pay2s')
+      ? parsed.provider
+      : (row.provider && row.provider !== 'manual' ? row.provider : 'manual');
+    const nextOwningUnit = String(parsed?.owningUnit || row.owning_unit || '').trim();
+    const nextManagersJson = Array.isArray(parsed?.managers) && parsed.managers.length > 0
+      ? JSON.stringify(parsed.managers)
+      : (row.managers_json || '[]');
+    const nextIntermediaryJson = parsed?.intermediaryConfig && typeof parsed.intermediaryConfig === 'object' && Object.keys(parsed.intermediaryConfig).length > 0
+      ? JSON.stringify(parsed.intermediaryConfig)
+      : (row.intermediary_config_json || '{}');
+    await prepare('UPDATE finance_bank_accounts SET provider = ?, owning_unit = ?, managers_json = ?, intermediary_config_json = ?, notes = ? WHERE id = ?')
+      .run(nextProvider, nextOwningUnit, nextManagersJson, nextIntermediaryJson, cleanNotes, row.id);
+  }
 
   const cashColumnNames = isPg
     ? (await queryAll("SELECT column_name FROM information_schema.columns WHERE table_name = 'finance_cash_transactions' AND table_schema = current_schema()")).map(row => row.column_name)
