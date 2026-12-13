@@ -7,7 +7,6 @@ import {
   DEFAULT_BANK_CASH_BATCH_FILTER,
   matchesTransferContentQuery,
   filterAndSortBankCashBatch,
-  extractQuickContentTags,
   countActiveBatchFilters,
 } from '../src/modules/finance/bankCashBatchFilter.ts';
 
@@ -109,26 +108,13 @@ test('filterAndSortBankCashBatch filters by amount, invoice, legal status, count
   );
 });
 
-test('extractQuickContentTags detects real transfer patterns sorted by frequency', () => {
-  const rows = [
-    makeRow({ bankTxId: '1', content: 'SHOPEEPAY Scan QR KMCNAP1' }),
-    makeRow({ bankTxId: '2', content: 'KMCNAP2' }),
-    makeRow({ bankTxId: '3', content: 'MOMO KMCNAP3' }),
-    makeRow({ bankTxId: '4', content: 'Phí SMS banking' }),
-  ];
-  const tags = extractQuickContentTags(rows);
-  assert.equal(tags[0].keyword, 'KMCNAP');
-  assert.equal(tags[0].count, 3);
-  assert.ok(tags.some((t) => t.keyword === 'PHI' && t.count === 1));
-  assert.ok(!tags.some((t) => t.keyword === 'LUONG'));
-});
-
-test('CashTransactionsModule never auto-selects rows on bank sync preview load', () => {
+test('CashTransactionsModule never auto-selects rows and uses manual text filter without preset content buttons', () => {
   const cashFile = readFileSync(
     path.resolve(__dirname, '../src/modules/finance/CashTransactionsModule.tsx'),
     'utf8',
   );
   assert.doesNotMatch(cashFile, /setSelectedBatchKeys\(rows\.filter\(/);
+  assert.doesNotMatch(cashFile, /Lọc nhanh nội dung/);
   assert.match(cashFile, /setSelectedBatchKeys\(\[\]\)/);
   assert.match(cashFile, /Lọc nội dung chuyển tiền/);
   assert.match(cashFile, /Chọn đang lọc/);

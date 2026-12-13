@@ -54,7 +54,6 @@ import {
   BankBatchLegalFilter,
   BankBatchSortBy,
   filterAndSortBankCashBatch,
-  extractQuickContentTags,
   countActiveBatchFilters,
 } from './bankCashBatchFilter';
 
@@ -862,11 +861,6 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
     [autoSyncPreview, batchFilters, selectedBatchKeySet],
   );
 
-  const quickContentTags = useMemo(
-    () => extractQuickContentTags(autoSyncPreview),
-    [autoSyncPreview],
-  );
-
   const activeBatchFilterCount = useMemo(
     () => countActiveBatchFilters(batchFilters),
     [batchFilters],
@@ -1627,15 +1621,6 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
             setSelectedBatchKeys((prev) => Array.from(new Set([...prev, ...currentPageIds])));
           };
 
-          const toggleQuickContentTag = (keyword: string) => {
-            const current = batchFilters.contentQuery.trim();
-            if (current.toLowerCase() === keyword.toLowerCase()) {
-              updateBatchFilter('contentQuery', '');
-            } else {
-              updateBatchFilter('contentQuery', keyword);
-            }
-          };
-
           const previewColumns = [
             {
               title: (
@@ -2060,41 +2045,6 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
                 </div>
               </div>
 
-              {/* Quick transfer content tags detected from real transactions */}
-              {(quickContentTags.length > 0 || activeBatchFilterCount > 0 || selectedBatchKeys.length > 0) && (
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                  {quickContentTags.length > 0 && (
-                    <span style={{ fontSize: 13, color: '#475569' }}>Lọc nhanh nội dung:</span>
-                  )}
-                  {quickContentTags.map((tag) => {
-                    const isActive = batchFilters.contentQuery.trim().toLowerCase() === tag.keyword.toLowerCase();
-                    return (
-                      <Button
-                        key={tag.keyword}
-                        type={isActive ? 'primary' : 'default'}
-                        style={isActive ? { backgroundColor: '#009688', borderColor: '#009688' } : undefined}
-                        onClick={() => toggleQuickContentTag(tag.keyword)}
-                      >
-                        {`${tag.label} (${tag.count.toLocaleString('vi-VN')})`}
-                      </Button>
-                    );
-                  })}
-                  <Button
-                    type={batchFilters.onlySelected ? 'primary' : 'default'}
-                    style={batchFilters.onlySelected ? { backgroundColor: '#009688', borderColor: '#009688' } : undefined}
-                    disabled={selectedBatchKeys.length === 0 && !batchFilters.onlySelected}
-                    onClick={() => updateBatchFilter('onlySelected', !batchFilters.onlySelected)}
-                  >
-                    {`Chỉ xem đã chọn (${selectedBatchKeys.length.toLocaleString('vi-VN')})`}
-                  </Button>
-                  {activeBatchFilterCount > 0 && (
-                    <Button icon={<CloseOutlined />} onClick={resetAllBatchFilters}>
-                      {`Xóa bộ lọc (${activeBatchFilterCount})`}
-                    </Button>
-                  )}
-                </div>
-              )}
-
               {/* Bulk row mapper for selected rows */}
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
                 <Select
@@ -2178,6 +2128,20 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
                   {selectedBatchKeys.length > 0 && (
                     <Button onClick={() => setSelectedBatchKeys([])}>
                       Bỏ chọn tất cả
+                    </Button>
+                  )}
+                  {(selectedBatchKeys.length > 0 || batchFilters.onlySelected) && (
+                    <Button
+                      type={batchFilters.onlySelected ? 'primary' : 'default'}
+                      style={batchFilters.onlySelected ? { backgroundColor: '#009688', borderColor: '#009688' } : undefined}
+                      onClick={() => updateBatchFilter('onlySelected', !batchFilters.onlySelected)}
+                    >
+                      {`Chỉ xem đã chọn (${selectedBatchKeys.length.toLocaleString('vi-VN')})`}
+                    </Button>
+                  )}
+                  {activeBatchFilterCount > 0 && (
+                    <Button icon={<CloseOutlined />} onClick={resetAllBatchFilters}>
+                      {`Xóa bộ lọc (${activeBatchFilterCount})`}
                     </Button>
                   )}
                 </div>

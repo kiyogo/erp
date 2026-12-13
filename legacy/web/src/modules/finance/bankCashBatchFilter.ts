@@ -170,46 +170,6 @@ export function filterAndSortBankCashBatch(
   return sorted;
 }
 
-export interface QuickContentTag {
-  keyword: string;
-  label: string;
-  count: number;
-}
-
-const KNOWN_TRANSFER_PATTERNS: Array<{ keyword: string; label: string; test: (norm: string) => boolean }> = [
-  { keyword: 'KMCNAP', label: 'KMCNAP', test: (s) => s.includes('kmcnap') },
-  { keyword: 'SHOPEEPAY', label: 'ShopeePay', test: (s) => s.includes('shopeepay') },
-  { keyword: 'MOMO', label: 'MoMo', test: (s) => s.includes('momo') },
-  { keyword: 'ZALOPAY', label: 'ZaloPay', test: (s) => s.includes('zalopay') },
-  { keyword: 'VNPAY', label: 'VNPay', test: (s) => s.includes('vnpay') },
-  { keyword: 'QR', label: 'Quét QR', test: (s) => /\bqr\b|scan qr/.test(s) },
-  { keyword: 'LAI', label: 'Trả lãi', test: (s) => /\blai\b|tra lai|interest/.test(s) },
-  { keyword: 'PHI', label: 'Phí ngân hàng', test: (s) => /\bphi\b|fee|sms banking/.test(s) },
-  { keyword: 'LUONG', label: 'Lương', test: (s) => /\bluong\b|salary/.test(s) },
-  { keyword: 'THUE', label: 'Thuế', test: (s) => /\bthue\b|nsnn|kho bac/.test(s) },
-  { keyword: 'HOAN', label: 'Hoàn tiền', test: (s) => /\bhoan\b|refund/.test(s) },
-];
-
-export function extractQuickContentTags(rows: TaxHubUnpostedBankCashItem[]): QuickContentTag[] {
-  if (!rows.length) return [];
-  const normalizedRows = rows.map((row) =>
-    normalizeVietnameseSearch(`${row.content || ''} ${row.description || ''} ${row.paymentCode || ''}`),
-  );
-
-  const tags: QuickContentTag[] = [];
-  for (const pattern of KNOWN_TRANSFER_PATTERNS) {
-    let count = 0;
-    for (const norm of normalizedRows) {
-      if (pattern.test(norm)) count += 1;
-    }
-    if (count > 0) {
-      tags.push({ keyword: pattern.keyword, label: pattern.label, count });
-    }
-  }
-
-  return tags.sort((a, b) => b.count - a.count).slice(0, 8);
-}
-
 export function countActiveBatchFilters(filters: BankCashBatchFilterState): number {
   let count = 0;
   if (filters.transferType !== 'all') count += 1;
