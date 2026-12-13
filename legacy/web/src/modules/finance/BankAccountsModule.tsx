@@ -14,6 +14,7 @@ import {
   FileTextOutlined,
   SyncOutlined,
   DeleteOutlined,
+  CopyOutlined,
 } from '@ant-design/icons';
 import { KTable } from '../../components/KTable';
 import { FileUploadDialog } from '../../components/FileUploadDialog';
@@ -24,7 +25,6 @@ import { dataService } from '../../services/dataService';
 import { downloadFile, generateValidXlsxBlob } from '../../utils/fileExporter';
 import { bankStatementLineFingerprint, ImportedBankStatementLine, parseBankStatementFile } from './bankStatementImport';
 import { BANK_STATEMENT_CLASSIFICATIONS, BankStatementClassification, BankStatementMatchEvent, getActiveBankStatementMatches, getBankStatementMatchCandidates, statementCounterAccounts, STATEMENT_POSTING_RULES, summarizeBankStatementReconciliation } from './bankStatementReconciliation';
-import { BankGatewayPanel } from './BankGatewayPanel';
 import { CoaAccountSelect } from './FinanceMasterSelects';
 
 const WORLD_CURRENCIES: Array<{ code: string; name: string }> = [
@@ -231,11 +231,12 @@ export const BankAccountsModule: React.FC = () => {
   const isAccountStatement = Boolean(statementTargetAccountId);
   const isTransactions = currentPath === '/finance/cash/bank/transactions';
   const isStatements = currentPath === '/finance/cash/bank/statements';
-  const isEBanking = currentPath === '/finance/cash/bank/e-banking';
-  const isAccounts = !isAccountStatement && !isTransactions && !isStatements && !isEBanking;
+  const isAccounts = !isAccountStatement && !isTransactions && !isStatements;
 
   const [accountCategory, setAccountCategory] = useState<'bank' | 'intermediary'>('bank');
   const [accountProvider, setAccountProvider] = useState<'manual' | 'sepay' | 'pay2s'>('manual');
+  const [bankWebhookAuthMode, setBankWebhookAuthMode] = useState<'auto' | 'hmac' | 'apikey' | 'bearer' | 'none'>('hmac');
+  const [bankGatewayConfigMeta, setBankGatewayConfigMeta] = useState<any | null>(null);
   const [accountModalStep, setAccountModalStep] = useState<1 | 2>(1);
   const [step1BankName, setStep1BankName] = useState('');
   const [hrEmployees, setHrEmployees] = useState<Array<{ id: string; name: string; employeeCode: string; department: string }>>([]);
@@ -525,6 +526,29 @@ export const BankAccountsModule: React.FC = () => {
     if (!statementAccountId) setStatementAccountId(data.find((account) => account.status === 'Đang hoạt động')?.key || '');
   }, [data, statementAccountId]);
 
+  const loadBankGatewayConfigForProvider = async (provider: 'manual' | 'sepay' | 'pay2s') => {
+    if (provider === 'manual') {
+      setBankGatewayConfigMeta(null);
+      setBankWebhookAuthMode('hmac');
+      return;
+    }
+    const defaultMode = provider === 'pay2s' ? 'bearer' : 'hmac';
+    try {
+      const { data: res } = provider === 'pay2s'
+        ? await taxHubApi.getPay2SConfig()
+        : await taxHubApi.getSePayConfig();
+      const cfg = res?.config || {};
+      const resolvedMode = (cfg.webhookAuthMode || defaultMode) as 'auto' | 'hmac' | 'apikey' | 'bearer' | 'none';
+      setBankGatewayConfigMeta(cfg);
+      setBankWebhookAuthMode(resolvedMode);
+      form.setFieldsValue({ webhookAuthMode: resolvedMode, webhookSecret: '', apiToken: '' });
+    } catch {
+      setBankGatewayConfigMeta(null);
+      setBankWebhookAuthMode(defaultMode);
+      form.setFieldsValue({ webhookAuthMode: defaultMode, webhookSecret: '', apiToken: '' });
+    }
+  };
+
   const handleSaveBankAccount = async (values: any) => {
     const selectedManagers: string[] = Array.isArray(values.managers)
       ? values.managers.map((m: any) => String(m || '').trim()).filter(Boolean)
@@ -576,27 +600,47 @@ export const BankAccountsModule: React.FC = () => {
       }
       if (accountCategory === 'bank' && accountProvider === 'sepay') {
         try {
+          const authMode = (bankWebhookAuthMode || 'hmac') as string;
+          const enteredSecret = String(values.webhookSecret || '').trim();
+          const enteredToken = String(values.apiToken || '').trim();
           await taxHubApi.saveSePayConfig({
             enabled: true,
             bankAccountNumber: values.accountNumber || '',
-            ...(values.apiToken ? { bankApiToken: String(values.apiToken).trim() } : {}),
+            webhookAuthMode: authMode,
+            ...(enteredSecret ? { webhookSecret: enteredSecret } : {}),
+            ...(enteredToken ? { bankApiToken: enteredToken } : {}),
           });
-          const { data: syncRes } = await taxHubApi.syncSePayBank({});
-          message.success(`Đã lưu và đồng bộ ${syncRes.fetched} giao dịch từ SePay.`);
+          const hasApiToken = Boolean(enteredToken || bankGatewayConfigMeta?.bankApiTokenConfigured);
+          if (hasApiToken) {
+            const { data: syncRes } = await taxHubApi.syncSePayBank({ accountNumber: values.accountNumber || '' });
+            message.success(`Đã lưu cấu hình Webhook SePay và đồng bộ ${syncRes.fetched} giao dịch từ API.`);
+          } else {
+            message.success('Đã lưu tài khoản và cấu hình Webhook SePay.');
+          }
         } catch (apiErr: any) {
-          message.warning(apiErr?.response?.data?.message || 'Đã lưu tài khoản nhưng chưa đồng bộ được SePay. Kiểm tra lại API Key.');
+          message.warning(apiErr?.response?.data?.message || 'Đã lưu tài khoản nhưng chưa đồng bộ được SePay. Kiểm tra lại cấu hình Webhook hoặc API Token.');
         }
       } else if (accountCategory === 'bank' && accountProvider === 'pay2s') {
         try {
+          const authMode = (bankWebhookAuthMode || 'bearer') as string;
+          const enteredSecret = String(values.webhookSecret || '').trim();
+          const enteredToken = String(values.apiToken || '').trim();
           await taxHubApi.savePay2SConfig({
             enabled: true,
             bankAccounts: values.accountNumber || '',
-            ...(values.apiToken ? { secretKey: String(values.apiToken).trim() } : {}),
+            webhookAuthMode: authMode,
+            ...(enteredSecret ? { webhookSecret: enteredSecret } : {}),
+            ...(enteredToken ? { secretKey: enteredToken } : {}),
           });
-          const { data: syncRes } = await taxHubApi.syncPay2SBank({});
-          message.success(`Đã lưu và đồng bộ ${syncRes.fetched} giao dịch từ Pay2S.`);
+          const hasApiToken = Boolean(enteredToken || bankGatewayConfigMeta?.secretKeyConfigured);
+          if (hasApiToken) {
+            const { data: syncRes } = await taxHubApi.syncPay2SBank({ bankAccounts: values.accountNumber || '' });
+            message.success(`Đã lưu cấu hình Webhook Pay2S và đồng bộ ${syncRes.fetched} giao dịch từ API.`);
+          } else {
+            message.success('Đã lưu tài khoản và cấu hình Webhook Pay2S.');
+          }
         } catch (apiErr: any) {
-          message.warning(apiErr?.response?.data?.message || 'Đã lưu tài khoản nhưng chưa đồng bộ được Pay2S. Kiểm tra lại API Key.');
+          message.warning(apiErr?.response?.data?.message || 'Đã lưu tài khoản nhưng chưa đồng bộ được Pay2S. Kiểm tra lại cấu hình Webhook hoặc Secret Key.');
         }
       } else {
         message.success(editingAccount ? `Đã cập nhật tài khoản: ${values.bankName}` : `Đã thêm tài khoản: ${values.bankName}`);
@@ -1018,7 +1062,9 @@ export const BankAccountsModule: React.FC = () => {
               setAccountModalStep(2);
               setStep1BankName(String(record.bankName || ''));
               const parsed = parseBankAccountMeta(record.notes);
-              setAccountProvider(parsed.provider || 'manual');
+              const nextProvider = parsed.provider || 'manual';
+              setAccountProvider(nextProvider);
+              void loadBankGatewayConfigForProvider(nextProvider);
               const existingManagers = String(record.manager || '').split(',').map((s) => s.trim()).filter(Boolean);
               const todayStr = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date());
               const byName = new Map(parsed.managers.map((item) => [item.employeeName, item]));
@@ -1308,6 +1354,8 @@ export const BankAccountsModule: React.FC = () => {
                 setEditingAccount(null);
                 setAccountCategory('bank');
                 setAccountProvider('manual');
+                setBankGatewayConfigMeta(null);
+                setBankWebhookAuthMode('hmac');
                 setAccountModalStep(1);
                 setStep1BankName('');
                 setManagerAssignments([]);
@@ -1803,9 +1851,6 @@ export const BankAccountsModule: React.FC = () => {
         </div>
       )}
 
-      {/* VIEW 4: E-BANKING (Tích hợp & Kết nối Ngân hàng điện tử) */}
-      {isEBanking && <BankGatewayPanel />}
-
       {/* Modal Add / Edit Bank Account (2-step: Bước 1 chọn 4 trường cơ bản -> Bước 2 khóa 4 trường đầu & hiện full chi tiết) */}
       <Modal
         title={
@@ -1843,7 +1888,11 @@ export const BankAccountsModule: React.FC = () => {
               <Select
                 disabled={!editingAccount && accountModalStep === 2}
                 value={accountProvider}
-                onChange={(v: any) => setAccountProvider(v)}
+                onChange={(v: any) => {
+                  const prov = v as 'manual' | 'sepay' | 'pay2s';
+                  setAccountProvider(prov);
+                  void loadBankGatewayConfigForProvider(prov);
+                }}
                 options={[
                   { value: 'manual', label: 'Thủ công' },
                   { value: 'sepay', label: 'SePay' },
@@ -1956,16 +2005,88 @@ export const BankAccountsModule: React.FC = () => {
               options={WORLD_CURRENCIES.map((c) => ({ label: `${c.code} - ${c.name}`, value: c.code }))}
             />
           </Form.Item>
-          {accountCategory === 'bank' && accountProvider !== 'manual' && (
-            <Form.Item name="apiToken" label={accountProvider === 'sepay' ? 'API Key SePay' : 'API Key Pay2S'}>
-              <Input.Password
-                autoComplete="new-password"
-                placeholder={editingAccount
-                  ? `Nhập API Key ${accountProvider === 'sepay' ? 'SePay' : 'Pay2S'} (để trống nếu giữ khóa cũ)`
-                  : (accountProvider === 'sepay' ? 'Nhập API Key SePay' : 'Nhập API Key Pay2S')}
-              />
-            </Form.Item>
-          )}
+          {accountCategory === 'bank' && accountProvider !== 'manual' && (() => {
+            const origin = typeof window !== 'undefined' ? window.location.origin : 'https://gp.kiyovn.fun';
+            const webhookUrl = accountProvider === 'sepay'
+              ? `${origin}/api/v1/integrations/sepay/webhook`
+              : `${origin}/api/v1/integrations/pay2s/webhook`;
+            const authOptions = accountProvider === 'sepay'
+              ? [
+                  { value: 'hmac', label: 'HMAC-SHA256' },
+                  { value: 'apikey', label: 'API Key' },
+                  { value: 'auto', label: 'Tự động' },
+                  { value: 'none', label: 'Không xác thực' },
+                ]
+              : [
+                  { value: 'bearer', label: 'Bearer Token' },
+                  { value: 'hmac', label: 'HMAC-SHA256' },
+                  { value: 'auto', label: 'Tự động' },
+                  { value: 'none', label: 'Không xác thực' },
+                ];
+            const secretLabel = bankWebhookAuthMode === 'hmac'
+              ? 'Khóa bí mật HMAC-SHA256'
+              : bankWebhookAuthMode === 'apikey'
+                ? 'API Key xác thực Webhook'
+                : bankWebhookAuthMode === 'bearer'
+                  ? 'Bearer Token xác thực Webhook'
+                  : 'Khóa hoặc Token xác thực Webhook';
+            const apiSyncLabel = accountProvider === 'sepay'
+              ? 'API Token đồng bộ sao kê SePay'
+              : 'Secret Key đồng bộ sao kê Pay2S';
+            const apiSyncPreview = accountProvider === 'sepay'
+              ? (bankGatewayConfigMeta?.bankApiTokenConfigured ? bankGatewayConfigMeta?.bankApiTokenPreview : '')
+              : (bankGatewayConfigMeta?.secretKeyConfigured ? bankGatewayConfigMeta?.secretKeyPreview : '');
+            return (
+              <>
+                <Form.Item label={`Webhook URL ${accountProvider === 'sepay' ? 'SePay' : 'Pay2S'}`}>
+                  <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                    <Input value={webhookUrl} readOnly />
+                    <Button
+                      icon={<CopyOutlined />}
+                      onClick={async () => {
+                        try {
+                          await navigator.clipboard.writeText(webhookUrl);
+                          message.success('Đã sao chép Webhook URL.');
+                        } catch {
+                          message.error('Không sao chép được Webhook URL.');
+                        }
+                      }}
+                    >
+                      Sao chép
+                    </Button>
+                  </div>
+                </Form.Item>
+                <Form.Item label="Xác thực Webhook">
+                  <Select
+                    value={bankWebhookAuthMode}
+                    onChange={(val: any) => {
+                      const mode = val as 'auto' | 'hmac' | 'apikey' | 'bearer' | 'none';
+                      setBankWebhookAuthMode(mode);
+                    }}
+                    options={authOptions}
+                  />
+                </Form.Item>
+                {bankWebhookAuthMode !== 'none' && (
+                  <Form.Item name="webhookSecret" label={secretLabel}>
+                    <Input.Password
+                      autoComplete="new-password"
+                      placeholder={bankGatewayConfigMeta?.webhookSecretConfigured
+                        ? `Đã lưu: ${bankGatewayConfigMeta.webhookSecretPreview} (để trống nếu giữ khóa cũ)`
+                        : `Nhập ${secretLabel.toLowerCase()}`}
+                    />
+                  </Form.Item>
+                )}
+                <Form.Item name="apiToken" label={apiSyncLabel}>
+                  <Input.Password
+                    autoComplete="new-password"
+                    placeholder={apiSyncPreview
+                      ? `Đã lưu: ${apiSyncPreview} (để trống nếu giữ token cũ)`
+                      : 'Chỉ nhập khi cần kéo lịch sử qua nút Đồng bộ từ API'}
+                  />
+                </Form.Item>
+              </>
+            );
+          })()}
           {editingAccount && (
             <Form.Item name="status" label="Trạng thái">
               <Select

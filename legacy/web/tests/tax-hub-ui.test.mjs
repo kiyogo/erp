@@ -8,7 +8,6 @@ const webRoot = fileURLToPath(new URL('..', import.meta.url));
 const read = (rel) => readFileSync(path.join(webRoot, rel), 'utf8');
 
 const panels = [
-  'src/modules/finance/BankGatewayPanel.tsx',
   'src/modules/finance/SePayEInvoicePanel.tsx',
   'src/modules/finance/EInvoiceModule.tsx',
   'src/modules/finance/CashTransactionsModule.tsx',
@@ -31,10 +30,16 @@ test('Features are placed inside existing ERP pages with zero duplicate menus or
   assert.doesNotMatch(menu, /fin-tax-hub|\/admin\/finance\/tax\/hub/);
   assert.equal(existsSync(path.join(webRoot, 'src/modules/finance/TaxHubModule.tsx')), false);
 
-  // 1. SePay + Pay2S inside Bank E-Banking
-  assert.match(read('src/modules/finance/BankAccountsModule.tsx'), /BankGatewayPanel/);
-  assert.match(read('src/modules/finance/BankGatewayPanel.tsx'), /integrations\/sepay\/webhook/);
-  assert.match(read('src/modules/finance/BankGatewayPanel.tsx'), /integrations\/pay2s\/webhook/);
+  // 1. SePay + Pay2S inside Bank Account add/edit (no standalone BankGatewayPanel or /finance/settings/integrations)
+  assert.equal(existsSync(path.join(webRoot, 'src/modules/finance/BankGatewayPanel.tsx')), false);
+  const bankMod = read('src/modules/finance/BankAccountsModule.tsx');
+  assert.doesNotMatch(bankMod, /BankGatewayPanel/);
+  assert.match(bankMod, /integrations\/sepay\/webhook/);
+  assert.match(bankMod, /integrations\/pay2s\/webhook/);
+  assert.match(bankMod, /webhookAuthMode/);
+  assert.doesNotMatch(menu, /\/finance\/settings\/integrations/);
+  assert.match(menu, /\/admin\/finance\/settings/);
+  assert.doesNotMatch(read('src/components/generic/GenericModulePage.tsx'), /BankGatewayPanel|\/finance\/settings\/integrations/);
 
   // 2. SePay eInvoice inside E-Invoice Providers, Drafts, List & Lookup
   const einv = read('src/modules/finance/EInvoiceModule.tsx');

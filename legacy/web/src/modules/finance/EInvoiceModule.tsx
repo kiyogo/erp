@@ -1175,7 +1175,7 @@ export const EInvoiceModule: React.FC = () => {
           ]}
         />
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-          <Button onClick={() => navigate('/admin/finance/settings/integrations')}>
+          <Button onClick={() => navigate('/admin/finance/settings')}>
             Cấu hình nhà cung cấp
           </Button>
           <Button onClick={() => navigate('/admin/finance/inventory/reports')}>
