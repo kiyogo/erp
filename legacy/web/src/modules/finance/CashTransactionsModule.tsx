@@ -1991,7 +1991,7 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
               {autoSyncAutomationSummary && (autoSyncAutomationSummary.matchedWebCount > 0 || autoSyncAutomationSummary.matchedRuleCount > 0 || autoSyncAutomationSummary.activeIntegrationsCount > 0) && (
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, fontSize: 12.5, color: '#334155' }}>
                   <span>
-                    {`Tự động nhận diện nội dung: ${autoSyncAutomationSummary.matchedWebCount} dòng khớp Web tích hợp, ${autoSyncAutomationSummary.matchedRuleCount} dòng khớp Quy tắc tự động (${autoSyncAutomationSummary.usingBuiltInFallback ? 'đang dùng bộ mặc định hệ thống' : `${autoSyncAutomationSummary.activeRulesCount} quy tắc đang bật`}).`}
+                    {`Tự động nhận diện nội dung: ${autoSyncAutomationSummary.matchedWebCount} dòng khớp Web tích hợp, ${autoSyncAutomationSummary.matchedRuleCount} dòng khớp Quy tắc tự động (${autoSyncAutomationSummary.activeRulesCount} quy tắc đang bật).`}
                   </span>
                   <Button
                     onClick={() => {

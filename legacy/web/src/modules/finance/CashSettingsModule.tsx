@@ -36,6 +36,7 @@ import {
   CashExternalTransaction,
   CashBankReconciliationAlerts,
   CashAutoRule,
+  CashDraftDefaultSettings,
   TaxHubBankCashSummaryItem,
 } from '../../api/endpoints';
 
@@ -66,8 +67,38 @@ const TRANSFER_TYPE_OPTIONS = [
 const MATCH_FIELD_OPTIONS = [
   { value: 'content', label: 'Nội dung chuyển tiền' },
   { value: 'counterparty', label: 'Tên đối tượng chuyển nhận' },
-  { value: 'any', label: 'Cả nội dung và đối tượng' },
+  { value: 'reference', label: 'Mã tham chiếu ngân hàng' },
+  { value: 'any', label: 'Cả nội dung, đối tượng và mã tham chiếu' },
 ];
+
+const MATCH_FIELD_LABELS: Record<string, string> = {
+  content: 'Nội dung CK',
+  counterparty: 'Đối tượng',
+  reference: 'Mã tham chiếu',
+  any: 'Tất cả vùng',
+};
+
+const MATCH_MODE_LABELS: Record<string, string> = {
+  contains: 'Chứa từ khóa',
+  starts_with: 'Bắt đầu bằng',
+  exact: 'Khớp chính xác',
+  regex: 'Regex',
+};
+
+const DEFAULT_DRAFT_SETTINGS_FORM: CashDraftDefaultSettings = {
+  incomeCategory: 'Thu tiền gửi ngân hàng',
+  incomeCreditAccount: '131',
+  incomeCounterparty: 'Khách hàng chuyển khoản',
+  incomeDescriptionTemplate: '{{category}} - {{counterparty}}',
+  expenseCategory: 'Chi tiền gửi ngân hàng',
+  expenseDebitAccount: '331',
+  expenseCounterparty: 'Đối tác nhận tiền',
+  expenseDescriptionTemplate: '{{category}} - {{counterparty}}',
+  intermediaryCategory: 'Rút tiền từ ví trung gian',
+  intermediaryCreditAccount: '1388',
+  intermediaryDescriptionTemplate: '{{category}} - {{counterparty}}',
+  businessTemplate: 'Đồng bộ ngân hàng ({{provider}})',
+};
 
 const MATCH_MODE_OPTIONS = [
   { value: 'contains', label: 'Chứa bất kỳ từ khóa nào' },
@@ -107,11 +138,12 @@ const emptyRuleForm = {
   transferType: 'in' as 'in' | 'out' | 'all',
   bankAccountId: '',
   integrationId: '',
-  matchField: 'content' as 'content' | 'counterparty' | 'any',
+  matchField: 'content' as 'content' | 'counterparty' | 'reference' | 'any',
   matchMode: 'contains' as 'contains' | 'starts_with' | 'exact' | 'regex',
   keywords: '',
   category: '',
   counterAccountCode: '',
+  counterpartyTemplate: '',
   descriptionTemplate: '{{category}} - {{counterparty}}',
   skipEinvoiceDraft: false,
   autoPostToCash: false,
@@ -142,7 +174,8 @@ export const CashSettingsModule: React.FC = () => {
   const [externalTxs, setExternalTxs] = useState<CashExternalTransaction[]>([]);
   const [alerts, setAlerts] = useState<CashBankReconciliationAlerts | null>(null);
   const [rules, setRules] = useState<CashAutoRule[]>([]);
-  const [usingBuiltInFallback, setUsingBuiltInFallback] = useState(false);
+  const [draftDefaults, setDraftDefaults] = useState<CashDraftDefaultSettings>(DEFAULT_DRAFT_SETTINGS_FORM);
+  const [savingDefaults, setSavingDefaults] = useState(false);
 
   // Filters for external transactions tab
   const [txIntegrationFilter, setTxIntegrationFilter] = useState<string>('');
@@ -198,7 +231,9 @@ export const CashSettingsModule: React.FC = () => {
       setExternalTxs(txRes.data?.items || []);
       setAlerts(alertsRes.data || null);
       setRules(rulesRes.data?.items || []);
-      setUsingBuiltInFallback(Boolean(rulesRes.data?.usingBuiltInFallback));
+      if (rulesRes.data?.defaults) {
+        setDraftDefaults(rulesRes.data.defaults);
+      }
     } catch (err: any) {
       message.error(err?.response?.data?.message || 'Không thể tải dữ liệu cài đặt Tiền và Ngân hàng.');
     } finally {
@@ -397,6 +432,7 @@ export const CashSettingsModule: React.FC = () => {
       keywords: rule.keywords || '',
       category: rule.category || '',
       counterAccountCode: rule.counterAccountCode || '',
+      counterpartyTemplate: rule.counterpartyTemplate || '',
       descriptionTemplate: rule.descriptionTemplate || '{{category}} - {{counterparty}}',
       skipEinvoiceDraft: rule.skipEinvoiceDraft,
       autoPostToCash: rule.autoPostToCash,
@@ -419,6 +455,7 @@ export const CashSettingsModule: React.FC = () => {
         keywords: ruleForm.keywords.trim(),
         category: ruleForm.category.trim(),
         counterAccountCode: ruleForm.counterAccountCode.trim(),
+        counterpartyTemplate: ruleForm.counterpartyTemplate.trim(),
         descriptionTemplate: ruleForm.descriptionTemplate.trim() || '{{category}} - {{counterparty}}',
       };
       if (editingRule) {
@@ -434,6 +471,32 @@ export const CashSettingsModule: React.FC = () => {
       message.error(err?.response?.data?.message || 'Không thể lưu quy tắc tự động.');
     } finally {
       setSavingRule(false);
+    }
+  };
+
+  const handleSaveDraftDefaults = async () => {
+    setSavingDefaults(true);
+    try {
+      const res = await cashIntegrationsApi.updateDraftDefaults(draftDefaults);
+      if (res.data?.defaults) setDraftDefaults(res.data.defaults);
+      message.success('Đã lưu toàn bộ thiết lập mặc định tự động điền Thu chi.');
+    } catch (err: any) {
+      message.error(err?.response?.data?.message || 'Không thể lưu thiết lập mặc định.');
+    } finally {
+      setSavingDefaults(false);
+    }
+  };
+
+  const handleResetDraftDefaults = async () => {
+    setSavingDefaults(true);
+    try {
+      const res = await cashIntegrationsApi.resetDraftDefaults();
+      if (res.data?.defaults) setDraftDefaults(res.data.defaults);
+      message.success('Đã khôi phục thiết lập mặc định ban đầu.');
+    } catch (err: any) {
+      message.error(err?.response?.data?.message || 'Không thể khôi phục thiết lập mặc định.');
+    } finally {
+      setSavingDefaults(false);
     }
   };
 
@@ -723,7 +786,7 @@ export const CashSettingsModule: React.FC = () => {
             </Tag>
           </div>
           <span style={{ fontSize: 12, color: '#64748B' }}>
-            Từ khóa: {row.keywords || '(Áp dụng mọi giao dịch)'}
+            {`${MATCH_FIELD_LABELS[row.matchField] || row.matchField} · ${MATCH_MODE_LABELS[row.matchMode] || row.matchMode}: ${row.keywords || '(Mọi giao dịch)'}`}
           </span>
           {row.bankAccountName ? (
             <span style={{ fontSize: 12, color: '#0F766E' }}>Riêng TK: {row.bankAccountName}</span>
@@ -734,11 +797,14 @@ export const CashSettingsModule: React.FC = () => {
     {
       title: 'Tự động điền Loại phiếu và Diễn giải',
       key: 'output',
-      width: 280,
+      width: 290,
       render: (_: any, row: CashAutoRule) => (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 3, fontSize: 12 }}>
           <span style={{ color: '#0F172A', fontSize: 13 }}>{row.category}</span>
           <span style={{ color: '#334155' }}>TK đối ứng: {row.counterAccountCode || 'Mặc định'}</span>
+          {row.counterpartyTemplate ? (
+            <span style={{ color: '#0F766E' }}>Đối tượng: {row.counterpartyTemplate}</span>
+          ) : null}
           <span style={{ color: '#64748B' }}>Mẫu diễn giải: {row.descriptionTemplate}</span>
         </div>
       ),
@@ -1176,45 +1242,177 @@ export const CashSettingsModule: React.FC = () => {
         </div>
       ) : null}
 
-      {/* TAB 4: AUTO-CLASSIFICATION RULES */}
+      {/* TAB 4: AUTO-CLASSIFICATION RULES & EDITABLE DEFAULTS */}
       {activeTab === 'rules' ? (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-          {usingBuiltInFallback ? (
-            <Alert
-              type="info"
-              showIcon
-              message="Đang áp dụng bộ quy tắc nhận diện mặc định của hệ thống"
-              description="Hiện tại khi sao kê chứa từ khóa như góp vốn, lãi tiền gửi, xác nhận liên kết, chữ ký số... hệ thống tự gợi ý Loại phiếu và Diễn giải (ví dụ: Nhận vốn góp của chủ sở hữu - NGUYEN DUC DAI SON). Nhấn Nạp bộ quy tắc chuẩn để hiển thị toàn bộ quy tắc ra bảng bên dưới và tự do sửa, tắt hoặc thêm quy tắc mới."
-            />
-          ) : null}
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+          {/* Section 1: Editable Default Settings when no web or keyword rule matches */}
+          <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 16, background: '#FFFFFF', display: 'flex', flexDirection: 'column', gap: 14 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+              <div>
+                <div style={{ fontSize: 15, color: '#0F172A' }}>
+                  1. Cấu hình mặc định khi giao dịch không khớp Web tích hợp hoặc Quy tắc từ khóa
+                </div>
+                <div style={{ fontSize: 12.5, color: '#64748B', marginTop: 2 }}>
+                  Toàn bộ tên loại phiếu mặc định, tài khoản đối ứng, đối tượng khi thiếu tên và mẫu diễn giải đều chỉnh trực tiếp tại đây. Biến hỗ trợ: {'{{category}}'}, {'{{counterparty}}'}, {'{{orderCode}}'}, {'{{bankName}}'}, {'{{provider}}'}.
+                </div>
+              </div>
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                <Popconfirm
+                  title="Khôi phục toàn bộ cấu hình mặc định về giá trị chuẩn ban đầu?"
+                  onConfirm={handleResetDraftDefaults}
+                  okText="Khôi phục"
+                  cancelText="Hủy"
+                >
+                  <Button disabled={savingDefaults}>Khôi phục mặc định</Button>
+                </Popconfirm>
+                <Button
+                  type="primary"
+                  loading={savingDefaults}
+                  onClick={handleSaveDraftDefaults}
+                  style={{ backgroundColor: '#009688', borderColor: '#009688' }}
+                >
+                  Lưu cấu hình mặc định
+                </Button>
+              </div>
+            </div>
 
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-            <span style={{ fontSize: 13, color: '#475569' }}>
-              Quy tắc chạy theo thứ tự số Ưu tiên nhỏ đến lớn. Khi giao dịch khớp từ khóa, hệ thống tự điền Loại phiếu, Tài khoản đối ứng, Diễn giải mẫu và tùy chọn tự động ghi Sổ Thu chi.
-            </span>
-            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-              <Button loading={seedingRules} onClick={handleSeedDefaultRules}>
-                Nạp bộ quy tắc chuẩn
-              </Button>
-              <Button
-                type="primary"
-                icon={<PlusOutlined />}
-                onClick={openCreateRule}
-                style={{ backgroundColor: '#009688', borderColor: '#009688' }}
-              >
-                Thêm quy tắc mới
-              </Button>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(180px, 1fr))', gap: 12 }}>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                <label style={{ fontSize: 12.5, color: '#334155' }}>Loại phiếu Thu mặc định</label>
+                <Input
+                  value={draftDefaults.incomeCategory}
+                  onChange={(e) => setDraftDefaults((prev) => ({ ...prev, incomeCategory: e.target.value }))}
+                  placeholder="Thu tiền gửi ngân hàng"
+                />
+              </div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                <label style={{ fontSize: 12.5, color: '#334155' }}>TK Có mặc định khi Thu</label>
+                <Input
+                  value={draftDefaults.incomeCreditAccount}
+                  onChange={(e) => setDraftDefaults((prev) => ({ ...prev, incomeCreditAccount: e.target.value }))}
+                  placeholder="131"
+                />
+              </div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                <label style={{ fontSize: 12.5, color: '#334155' }}>Đối tượng Thu khi thiếu tên</label>
+                <Input
+                  value={draftDefaults.incomeCounterparty}
+                  onChange={(e) => setDraftDefaults((prev) => ({ ...prev, incomeCounterparty: e.target.value }))}
+                  placeholder="Khách hàng chuyển khoản"
+                />
+              </div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                <label style={{ fontSize: 12.5, color: '#334155' }}>Mẫu diễn giải Thu mặc định</label>
+                <Input
+                  value={draftDefaults.incomeDescriptionTemplate}
+                  onChange={(e) => setDraftDefaults((prev) => ({ ...prev, incomeDescriptionTemplate: e.target.value }))}
+                  placeholder="{{category}} - {{counterparty}}"
+                />
+              </div>
+
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                <label style={{ fontSize: 12.5, color: '#334155' }}>Loại phiếu Chi mặc định</label>
+                <Input
+                  value={draftDefaults.expenseCategory}
+                  onChange={(e) => setDraftDefaults((prev) => ({ ...prev, expenseCategory: e.target.value }))}
+                  placeholder="Chi tiền gửi ngân hàng"
+                />
+              </div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                <label style={{ fontSize: 12.5, color: '#334155' }}>TK Nợ mặc định khi Chi</label>
+                <Input
+                  value={draftDefaults.expenseDebitAccount}
+                  onChange={(e) => setDraftDefaults((prev) => ({ ...prev, expenseDebitAccount: e.target.value }))}
+                  placeholder="331"
+                />
+              </div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                <label style={{ fontSize: 12.5, color: '#334155' }}>Đối tượng Chi khi thiếu tên</label>
+                <Input
+                  value={draftDefaults.expenseCounterparty}
+                  onChange={(e) => setDraftDefaults((prev) => ({ ...prev, expenseCounterparty: e.target.value }))}
+                  placeholder="Đối tác nhận tiền"
+                />
+              </div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                <label style={{ fontSize: 12.5, color: '#334155' }}>Mẫu diễn giải Chi mặc định</label>
+                <Input
+                  value={draftDefaults.expenseDescriptionTemplate}
+                  onChange={(e) => setDraftDefaults((prev) => ({ ...prev, expenseDescriptionTemplate: e.target.value }))}
+                  placeholder="{{category}} - {{counterparty}}"
+                />
+              </div>
+
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                <label style={{ fontSize: 12.5, color: '#334155' }}>Loại phiếu Rút ví trung gian</label>
+                <Input
+                  value={draftDefaults.intermediaryCategory}
+                  onChange={(e) => setDraftDefaults((prev) => ({ ...prev, intermediaryCategory: e.target.value }))}
+                  placeholder="Rút tiền từ ví trung gian"
+                />
+              </div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                <label style={{ fontSize: 12.5, color: '#334155' }}>TK Có Rút ví trung gian</label>
+                <Input
+                  value={draftDefaults.intermediaryCreditAccount}
+                  onChange={(e) => setDraftDefaults((prev) => ({ ...prev, intermediaryCreditAccount: e.target.value }))}
+                  placeholder="1388"
+                />
+              </div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                <label style={{ fontSize: 12.5, color: '#334155' }}>Mẫu diễn giải Rút ví trung gian</label>
+                <Input
+                  value={draftDefaults.intermediaryDescriptionTemplate}
+                  onChange={(e) => setDraftDefaults((prev) => ({ ...prev, intermediaryDescriptionTemplate: e.target.value }))}
+                  placeholder="{{category}} - {{counterparty}}"
+                />
+              </div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                <label style={{ fontSize: 12.5, color: '#334155' }}>Mẫu Nghiệp vụ mặc định</label>
+                <Input
+                  value={draftDefaults.businessTemplate}
+                  onChange={(e) => setDraftDefaults((prev) => ({ ...prev, businessTemplate: e.target.value }))}
+                  placeholder="Đồng bộ ngân hàng ({{provider}})"
+                />
+              </div>
             </div>
           </div>
 
-          <KTable
-            rowKey="id"
-            loading={loading}
-            dataSource={rules}
-            columns={ruleColumns}
-            scroll={{ x: 1120 }}
-            pagination={{ pageSize: 20 }}
-          />
+          {/* Section 2: All Keyword & Reference Auto-Rules (100% visible and editable) */}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+              <div>
+                <div style={{ fontSize: 15, color: '#0F172A' }}>
+                  2. Danh sách Quy tắc tự động nhận diện từ khóa và mã tham chiếu ({rules.length})
+                </div>
+                <div style={{ fontSize: 12.5, color: '#64748B', marginTop: 2 }}>
+                  Toàn bộ quy tắc nhận diện (góp vốn, lãi tiền gửi, xác nhận liên kết, chuyển khoản nội bộ, chữ ký số, dịch vụ phần mềm, linh kiện...) đều nằm trong bảng này. Bạn có thể sửa từ khóa, đổi tài khoản, đổi mẫu diễn giải, tắt hoặc xóa bất kỳ quy tắc nào.
+                </div>
+              </div>
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                <Button loading={seedingRules} onClick={handleSeedDefaultRules}>
+                  Khôi phục quy tắc chuẩn còn thiếu
+                </Button>
+                <Button
+                  type="primary"
+                  icon={<PlusOutlined />}
+                  onClick={openCreateRule}
+                  style={{ backgroundColor: '#009688', borderColor: '#009688' }}
+                >
+                  Thêm quy tắc mới
+                </Button>
+              </div>
+            </div>
+
+            <KTable
+              rowKey="id"
+              loading={loading}
+              dataSource={rules}
+              columns={ruleColumns}
+              scroll={{ x: 1140 }}
+              pagination={{ pageSize: 20 }}
+            />
+          </div>
         </div>
       ) : null}
 
@@ -1568,6 +1766,14 @@ export const CashSettingsModule: React.FC = () => {
 
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+              <label style={{ fontSize: 13, color: '#334155' }}>Đối tượng nộp nhận thay thế</label>
+              <Input
+                placeholder="Để trống để giữ đối tượng gốc, hoặc nhập VD: {{bankName}}"
+                value={ruleForm.counterpartyTemplate}
+                onChange={(e) => setRuleForm((prev) => ({ ...prev, counterpartyTemplate: e.target.value }))}
+              />
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
               <label style={{ fontSize: 13, color: '#334155' }}>Áp dụng riêng tài khoản ngân hàng</label>
               <Select
                 allowClear
@@ -1577,16 +1783,17 @@ export const CashSettingsModule: React.FC = () => {
                 options={bankSelectOptions}
               />
             </div>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-              <label style={{ fontSize: 13, color: '#334155' }}>Áp dụng riêng website tích hợp</label>
-              <Select
-                allowClear
-                placeholder="Tất cả nguồn"
-                value={ruleForm.integrationId || undefined}
-                onChange={(val) => setRuleForm((prev) => ({ ...prev, integrationId: val || '' }))}
-                options={integrationSelectOptions}
-              />
-            </div>
+          </div>
+
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+            <label style={{ fontSize: 13, color: '#334155' }}>Áp dụng riêng website tích hợp</label>
+            <Select
+              allowClear
+              placeholder="Tất cả nguồn"
+              value={ruleForm.integrationId || undefined}
+              onChange={(val) => setRuleForm((prev) => ({ ...prev, integrationId: val || '' }))}
+              options={integrationSelectOptions}
+            />
           </div>
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>

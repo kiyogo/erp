@@ -2562,6 +2562,21 @@ export interface CashBankReconciliationAlerts {
   }>;
 }
 
+export interface CashDraftDefaultSettings {
+  incomeCategory: string;
+  incomeCreditAccount: string;
+  incomeCounterparty: string;
+  incomeDescriptionTemplate: string;
+  expenseCategory: string;
+  expenseDebitAccount: string;
+  expenseCounterparty: string;
+  expenseDescriptionTemplate: string;
+  intermediaryCategory: string;
+  intermediaryCreditAccount: string;
+  intermediaryDescriptionTemplate: string;
+  businessTemplate: string;
+}
+
 export interface CashAutoRule {
   id: string;
   name: string;
@@ -2570,11 +2585,12 @@ export interface CashAutoRule {
   bankAccountName: string;
   integrationId: string;
   integrationName: string;
-  matchField: 'content' | 'counterparty' | 'any';
+  matchField: 'content' | 'counterparty' | 'reference' | 'any';
   matchMode: 'contains' | 'starts_with' | 'exact' | 'regex';
   keywords: string;
   category: string;
   counterAccountCode: string;
+  counterpartyTemplate: string;
   descriptionTemplate: string;
   skipEinvoiceDraft: boolean;
   autoPostToCash: boolean;
@@ -2604,8 +2620,14 @@ export const cashIntegrationsApi = {
     api.delete<{ ok: boolean; id: string }>(`/finance/cash/external-transactions/${encodeURIComponent(id)}`),
   getReconciliationAlerts: () =>
     api.get<CashBankReconciliationAlerts>('/finance/cash/reconciliation-alerts'),
+  getDraftDefaults: () =>
+    api.get<{ defaults: CashDraftDefaultSettings }>('/finance/cash/draft-defaults'),
+  updateDraftDefaults: (payload: Partial<CashDraftDefaultSettings>) =>
+    api.put<{ defaults: CashDraftDefaultSettings }>('/finance/cash/draft-defaults', payload),
+  resetDraftDefaults: () =>
+    api.post<{ defaults: CashDraftDefaultSettings }>('/finance/cash/draft-defaults/reset', {}),
   listAutoRules: () =>
-    api.get<{ usingBuiltInFallback: boolean; starterTemplatesCount: number; items: CashAutoRule[] }>('/finance/cash/auto-rules'),
+    api.get<{ usingBuiltInFallback: boolean; starterTemplatesCount: number; defaults?: CashDraftDefaultSettings; items: CashAutoRule[] }>('/finance/cash/auto-rules'),
   createAutoRule: (payload: Record<string, unknown>) =>
     api.post<{ rule: CashAutoRule }>('/finance/cash/auto-rules', payload),
   updateAutoRule: (id: string, payload: Record<string, unknown>) =>
