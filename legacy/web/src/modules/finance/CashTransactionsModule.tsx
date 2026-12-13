@@ -1095,6 +1095,7 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
     let totalPosted = 0;
     let totalSkipped = 0;
     try {
+      let totalDraftEInvoices = 0;
       const chunkSize = 400;
       for (let i = 0; i < enrichedItems.length; i += chunkSize) {
         const chunk = enrichedItems.slice(i, i + chunkSize);
@@ -1106,8 +1107,12 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
         });
         totalPosted += Number(res.postedCount || 0);
         totalSkipped += Number(res.skippedCount || 0);
+        totalDraftEInvoices += Number((res as any).draftEInvoiceCreatedCount || 0);
       }
-      message.success(`Đã ghi đúng luật ${totalPosted.toLocaleString('vi-VN')} phiếu Thu chi từ ${selectedSyncBank?.displayName || 'ngân hàng'}${totalSkipped > 0 ? ` (${totalSkipped} giao dịch đã ghi trước đó)` : ''}.`);
+      const draftNote = totalDraftEInvoices > 0
+        ? `, tự động tạo ${totalDraftEInvoices.toLocaleString('vi-VN')} bản nháp hóa đơn Chờ phát hành`
+        : '';
+      message.success(`Đã ghi đúng luật ${totalPosted.toLocaleString('vi-VN')} phiếu Thu chi từ ${selectedSyncBank?.displayName || 'ngân hàng'}${draftNote}${totalSkipped > 0 ? ` (${totalSkipped} giao dịch đã ghi trước đó)` : ''}.`);
       await Promise.all([
         loadData(),
         loadBankSyncSummary(selectedSyncBankId),

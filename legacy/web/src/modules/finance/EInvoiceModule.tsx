@@ -449,6 +449,7 @@ export const EInvoiceModule: React.FC = () => {
   const [templateForm] = Form.useForm();
   const [bankIssueForm] = Form.useForm();
   const [syncingFromSePay, setSyncingFromSePay] = useState(false);
+  const [syncingDraftsFromCash, setSyncingDraftsFromCash] = useState(false);
   const [syncSchedule, setSyncSchedule] = useState<TaxHubEInvoiceSyncSchedule | null>(null);
   const [sepayImportOpen, setSepayImportOpen] = useState(false);
   const [sepayImporting, setSepayImporting] = useState(false);
@@ -896,6 +897,31 @@ export const EInvoiceModule: React.FC = () => {
       message.error(err?.response?.data?.message || 'Đồng bộ hóa đơn từ SePay thất bại.');
     } finally {
       setSyncingFromSePay(false);
+    }
+  };
+
+  const handleSyncDraftsFromCash = async () => {
+    setSyncingDraftsFromCash(true);
+    try {
+      const { data: res } = await taxHubApi.syncDraftsFromCash();
+      if (res.createdCount > 0 || res.relinkedIssuedCount > 0) {
+        message.success(
+          `Đã tạo ${res.createdCount.toLocaleString('vi-VN')} bản nháp Chờ phát hành từ Sổ Thu chi ngân hàng`
+          + `${res.relinkedIssuedCount > 0 ? `, tự liên kết ${res.relinkedIssuedCount} hóa đơn đã xuất` : ''}`
+          + `${res.skippedNonRevenueCount > 0 ? ` (bỏ qua ${res.skippedNonRevenueCount} khoản không phải doanh thu)` : ''}.`,
+        );
+        if (res.createdCount > 0) {
+          setLegalStatusFilter('draft');
+          setUnifiedPage(1);
+        }
+      } else {
+        message.info('Không có khoản Thu doanh thu mới nào từ ngân hàng cần tạo bản nháp.');
+      }
+      await loadSyncedData();
+    } catch (err: any) {
+      message.error(err?.response?.data?.message || 'Không tạo được bản nháp hóa đơn từ Sổ Thu chi.');
+    } finally {
+      setSyncingDraftsFromCash(false);
     }
   };
 
@@ -1512,7 +1538,7 @@ export const EInvoiceModule: React.FC = () => {
                   { value: 'all', label: 'Tất cả' },
                   { value: 'issued_all', label: 'Đã phát hành' },
                   { value: 'issued_without_cash', label: unifiedTotals.issuedWithoutCashCount > 0 ? `Thiếu thu chi (${unifiedTotals.issuedWithoutCashCount})` : 'Thiếu thu chi' },
-                  { value: 'draft', label: 'Chờ phát hành' },
+                  { value: 'draft', label: unifiedTotals.apiPendingDraftCount > 0 ? `Chờ phát hành (${unifiedTotals.apiPendingDraftCount})` : 'Chờ phát hành' },
                   ...(unifiedTotals.failedCount > 0 ? [{ value: 'failed', label: 'Lỗi phát hành' }] : []),
                   { value: 'voided_draft', label: 'Không xuất' },
                 ]}
@@ -1589,6 +1615,9 @@ export const EInvoiceModule: React.FC = () => {
                   Nhập
                 </Button>
               )}
+              <Button icon={<SyncOutlined />} loading={syncingDraftsFromCash} onClick={() => void handleSyncDraftsFromCash()}>
+                Tạo nháp từ Thu chi
+              </Button>
               <Button icon={<SyncOutlined />} loading={syncingFromSePay} onClick={() => void handleSyncFromSePay()}>
                 Đồng bộ từ SePay
               </Button>

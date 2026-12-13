@@ -2042,6 +2042,247 @@ function matchDecryptedBankAccount(bankAccounts, accountNumberOrDigits, preferre
   )) || null;
 }
 
+const NON_REVENUE_CASH_IN_KEYWORDS = [
+  'von gop',
+  'chu so huu',
+  'noi bo',
+  'nop tam',
+  'lai tien gui',
+  'hoan ung',
+  'hoan thue',
+  'vay von',
+  'giai ngan',
+  'rut tien',
+];
+
+const NON_REVENUE_CREDIT_PREFIXES = ['411', '515', '341', '112', '111', '141', '333'];
+
+function normalizePlainVi(str) {
+  return String(str || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[đĐ]/g, 'd')
+    .toLowerCase()
+    .trim();
+}
+
+function isNonRevenueBankCashVoucher(category, creditAccount = '', note = '') {
+  const credit = String(creditAccount || '').trim();
+  if (credit && NON_REVENUE_CREDIT_PREFIXES.some((p) => credit.startsWith(p))) {
+    return true;
+  }
+  const catNorm = normalizePlainVi(category);
+  if (catNorm && NON_REVENUE_CASH_IN_KEYWORDS.some((kw) => catNorm.includes(kw))) {
+    return true;
+  }
+  const noteNorm = normalizePlainVi(note);
+  if (noteNorm && (noteNorm.includes('tra lai tien gui') || noteNorm.includes('von gop') || noteNorm.includes('chuyen khoan noi bo'))) {
+    return true;
+  }
+  return false;
+}
+
+function extractCreditAccountFromCashRow(cashRow) {
+  if (cashRow?.creditAccount) return String(cashRow.creditAccount).trim();
+  const lines = safeJsonParse(cashRow?.journal_lines_json, []);
+  if (Array.isArray(lines) && lines[0]) {
+    return String(lines[0].creditAccount || lines[0].credit_account || '').trim();
+  }
+  return '';
+}
+
+async function ensureDraftEInvoiceFromBankCashVoucher(bankRow, cashRow, options = {}) {
+  if (!bankRow || bankRow.transfer_type !== 'in' || Number(bankRow.amount || 0) <= 0) {
+    return { created: false, skipped: true, reason: 'not_bank_inflow' };
+  }
+  if (!cashRow || cashRow.transaction_type !== 'Thu' || cashRow.status !== 'Đã hoàn thành' || cashRow.source !== 'bank') {
+    return { created: false, skipped: true, reason: 'cash_not_completed_bank_thu' };
+  }
+  const creditAcc = extractCreditAccountFromCashRow(cashRow);
+  if (isNonRevenueBankCashVoucher(cashRow.category, creditAcc, cashRow.note || bankRow.content)) {
+    return { created: false, skipped: true, reason: 'non_revenue' };
+  }
+
+  // Layer 1: Check existing non-cancelled e-invoice (including voided_draft so user-excluded rows never respawn)
+  const existingById = await db.prepare(`
+    SELECT id, status, reference_code
+    FROM tax_hub_einvoices
+    WHERE (bank_tx_id = ? OR cash_transaction_id = ?) AND status <> 'cancelled'
+    LIMIT 1
+  `).get(bankRow.id, cashRow.id);
+  if (existingById) {
+    return { created: false, skipped: true, reason: 'already_exists', einvoiceId: existingById.id, status: existingById.status };
+  }
+
+  // Layer 2: Check if an already-issued invoice matches payment_code / reference_code; if so, back-link instead of duplicating
+  const candidateTokens = [
+    bankRow.payment_code,
+    bankRow.reference_code,
+    cashRow.reference,
+  ].map((s) => String(s || '').trim()).filter((s) => s.length >= 6);
+  const ts = nowIso();
+  for (const tok of candidateTokens) {
+    const matchedExisting = await db.prepare(`
+      SELECT id, status, reference_code, bank_tx_id, cash_transaction_id
+      FROM tax_hub_einvoices
+      WHERE status <> 'cancelled'
+        AND (LOWER(external_id) = LOWER(?) OR LOWER(reference_code) = LOWER(?) OR LOWER(reference_code) = LOWER(?))
+      LIMIT 1
+    `).get(tok, tok, `KIYO-ERP-${tok}`);
+    if (matchedExisting) {
+      if (!matchedExisting.bank_tx_id || !matchedExisting.cash_transaction_id) {
+        await db.prepare(`
+          UPDATE tax_hub_einvoices
+          SET bank_tx_id = CASE WHEN bank_tx_id IS NULL OR bank_tx_id = '' THEN ? ELSE bank_tx_id END,
+              cash_transaction_id = CASE WHEN cash_transaction_id IS NULL OR cash_transaction_id = '' THEN ? ELSE cash_transaction_id END,
+              updated_at = ?
+          WHERE id = ?
+        `).run(bankRow.id, cashRow.id, ts, matchedExisting.id);
+      }
+      return {
+        created: false,
+        skipped: true,
+        relinked: true,
+        reason: 'relinked_existing',
+        einvoiceId: matchedExisting.id,
+        status: matchedExisting.status,
+      };
+    }
+  }
+
+  const policy = options.policy || await getActiveTaxPolicy().catch(() => defaultTaxPolicy());
+  const cfg = options.sepayConfig || await getSePayConfigInternal();
+  const totalAmount = Math.round(Math.abs(Number(cashRow.amount || bankRow.amount || 0)));
+  if (totalAmount <= 0) {
+    return { created: false, skipped: true, reason: 'invalid_amount' };
+  }
+
+  const combinedText = `${bankRow.payment_code || ''} ${bankRow.reference_code || ''} ${bankRow.content || ''} ${cashRow.reference || ''} ${cashRow.note || ''}`.toUpperCase();
+  const isKiyoMc = combinedText.includes('KMCNAP') || String(bankRow.probable_app || '').toLowerCase() === 'kiyomc';
+  const isKiShop = String(bankRow.probable_app || '').toLowerCase() === 'kishop';
+  const appCode = isKiyoMc ? 'kiyomc' : (isKiShop ? 'kishop' : (String(bankRow.probable_app || '').trim().toLowerCase() || 'erp'));
+  const serviceCode = isKiShop ? 'MARKETPLACE_FEE' : 'HOSTING_SERVER';
+  const txDateIso = String(bankRow.transaction_date || cashRow.transaction_date || ts).slice(0, 10);
+  const vatResolved = resolveVatRateForService(serviceCode, txDateIso, policy);
+  const vatRate = Number.isFinite(Number(vatResolved?.vatRate)) && Number(vatResolved.vatRate) >= 0 ? Number(vatResolved.vatRate) : 0;
+  const subtotalAmount = vatRate > 0 ? Math.round(totalAmount / (1 + vatRate / 100)) : totalAmount;
+  const vatAmount = totalAmount - subtotalAmount;
+
+  const itemName = isKiyoMc
+    ? 'Dịch vụ cho thuê máy chủ đám mây (Cloud Server) KiyoMC'
+    : isKiShop
+      ? 'Dịch vụ / Hàng hóa thương mại điện tử KiShop'
+      : 'Dịch vụ công nghệ thông tin';
+  const itemUnit = isKiyoMc ? 'Gói' : 'Lần';
+
+  const items = [{
+    line_number: 1,
+    line_type: 1,
+    item_code: isKiyoMc ? 'CLOUD_KMC' : 'DV01',
+    item_name: itemName,
+    name: itemName,
+    unit: itemUnit,
+    quantity: 1,
+    unit_price: subtotalAmount,
+    amount: subtotalAmount,
+    tax_rate: vatRate,
+    tax_amount: vatAmount,
+    total_amount: totalAmount,
+  }];
+
+  const externalId = String(bankRow.payment_code || cashRow.reference || bankRow.reference_code || bankRow.provider_tx_id || bankRow.id.slice(0, 12)).trim();
+  const safeExt = externalId.toUpperCase().replace(/[^A-Z0-9_-]/g, '').slice(0, 28) || bankRow.id.slice(0, 12).toUpperCase();
+  const referenceCode = `KIYO-ERP-${safeExt}`;
+  const rawBuyerName = String(cashRow.counterparty || cashRow.payer_name || '').trim();
+  const buyer = resolveCompliantEInvoiceBuyer(
+    rawBuyerName && !/^khách hàng chuyển khoản/i.test(rawBuyerName) ? { name: rawBuyerName } : {},
+    { externalId, referenceCode, policy },
+  );
+
+  const issuedDate = String(bankRow.transaction_date || cashRow.transaction_date || ts).replace('T', ' ').slice(0, 19);
+  const tplCode = String(cfg.einvoiceTemplateCode || '1').trim();
+  const series = String(cfg.einvoiceSeries || 'C26TKN').trim();
+  const envMode = cfg.einvoiceEnvironment === 'sandbox' ? 'sandbox' : 'production';
+  const rowId = randomUUID();
+
+  await db.prepare(`INSERT INTO tax_hub_einvoices (
+    id, event_id, bank_tx_id, cash_transaction_id, app_code, external_id, reference_code, provider, environment, provider_account_id,
+    template_code, invoice_series, invoice_number, cqt_code, issued_date, currency,
+    subtotal_amount, vat_rate, vat_amount, total_amount, buyer_json, items_json, status,
+    tracking_code, pdf_url, xml_url, parent_einvoice_id, adjustment_type, last_error,
+    provider_response_json, created_at, updated_at
+  ) VALUES (?, ?, ?, ?, ?, ?, ?, 'sepay', ?, ?, ?, ?, '', '', ?, 'VND', ?, ?, ?, ?, ?, ?, 'draft', '', '', '', NULL, '', '', '{}', ?, ?)`)
+    .run(
+      rowId, bankRow.matched_event_id || null, bankRow.id, cashRow.id,
+      appCode, externalId, referenceCode, envMode, cfg.einvoiceProviderAccountId || '',
+      tplCode, series, issuedDate,
+      subtotalAmount, vatRate, vatAmount, totalAmount,
+      JSON.stringify(buyer), JSON.stringify(items), ts, ts,
+    );
+
+  return { created: true, skipped: false, einvoiceId: rowId, referenceCode, status: 'draft' };
+}
+
+async function syncEInvoiceDraftsFromBankCash({ dateFrom = '', dateTo = '', policy = null } = {}) {
+  const effectivePolicy = policy || await getActiveTaxPolicy().catch(() => defaultTaxPolicy());
+  const sepayConfig = await getSePayConfigInternal();
+  const where = [
+    "source = 'bank'",
+    "transaction_type = 'Thu'",
+    "status = 'Đã hoàn thành'",
+    "source_document LIKE 'bank-tx:%'",
+  ];
+  const params = [];
+  if (dateFrom) {
+    where.push('SUBSTR(transaction_date, 1, 10) >= ?');
+    params.push(dateFrom);
+  }
+  if (dateTo) {
+    where.push('SUBSTR(transaction_date, 1, 10) <= ?');
+    params.push(dateTo);
+  }
+  const cashRows = await db.prepare(`
+    SELECT * FROM finance_cash_transactions
+    WHERE ${where.join(' AND ')}
+    ORDER BY transaction_date DESC, created_at DESC
+  `).all(...params);
+
+  const bankRows = await db.prepare("SELECT * FROM tax_hub_bank_transactions WHERE transfer_type = 'in'").all();
+  const bankById = new Map(bankRows.map((b) => [b.id, b]));
+
+  let createdCount = 0;
+  let relinkedIssuedCount = 0;
+  let skippedNonRevenueCount = 0;
+  let skippedExistingCount = 0;
+  let skippedNoBankTxCount = 0;
+
+  for (const cashRow of cashRows) {
+    const bankTxId = String(cashRow.source_document || '').replace(/^bank-tx:/, '').trim();
+    const bankRow = bankById.get(bankTxId);
+    if (!bankRow) {
+      skippedNoBankTxCount += 1;
+      continue;
+    }
+    const res = await ensureDraftEInvoiceFromBankCashVoucher(bankRow, cashRow, {
+      policy: effectivePolicy,
+      sepayConfig,
+    });
+    if (res.created) createdCount += 1;
+    else if (res.relinked) relinkedIssuedCount += 1;
+    else if (res.reason === 'non_revenue') skippedNonRevenueCount += 1;
+    else skippedExistingCount += 1;
+  }
+
+  return {
+    totalScanned: cashRows.length,
+    createdCount,
+    relinkedIssuedCount,
+    skippedNonRevenueCount,
+    skippedExistingCount,
+    skippedNoBankTxCount,
+  };
+}
+
 async function postBankTransactionToCashLedger(bankRow, actorId = '', options = {}) {
   if (!bankRow || Number(bankRow.amount || 0) <= 0) return { ok: false, reason: 'invalid_amount' };
   const sourceDoc = `bank-tx:${bankRow.id}`;
@@ -2171,9 +2412,52 @@ async function postBankTransactionToCashLedger(bankRow, actorId = '', options = 
     } catch (linkErr) {
       console.warn('Back-link cash transaction to einvoice skipped:', linkErr instanceof Error ? linkErr.message : String(linkErr));
     }
+
+    // Tự động tạo bản nháp Hóa đơn điện tử (Chờ phát hành) cho phiếu Thu doanh thu đã đi qua luồng Ngân hàng -> Sổ Thu chi
+    if (v.txType === 'Thu' && bankRow.transfer_type === 'in' && options.autoCreateDraftEInvoice !== false) {
+      try {
+        const draftRes = await ensureDraftEInvoiceFromBankCashVoucher(
+          bankRow,
+          {
+            id,
+            code,
+            transaction_type: v.txType,
+            source: 'bank',
+            category: v.category,
+            amount: v.amount,
+            transaction_date: v.date,
+            counterparty: v.recipientOrPayer,
+            payer_name: v.payerName,
+            status: v.status,
+            note: v.note,
+            reference: v.reference,
+            creditAccount: v.creditAccount,
+          },
+          { policy: options.policy },
+        );
+        if (draftRes.created) {
+          return {
+            ok: true,
+            skipped: false,
+            id,
+            code,
+            sourceAccountId,
+            accountName,
+            status: v.status,
+            debitAccount: v.debitAccount,
+            creditAccount: v.creditAccount,
+            draftEInvoiceCreated: true,
+            draftEInvoiceId: draftRes.einvoiceId,
+            draftEInvoiceReference: draftRes.referenceCode,
+          };
+        }
+      } catch (draftErr) {
+        console.warn('Auto-create draft einvoice from bank cash tx skipped:', draftErr instanceof Error ? draftErr.message : String(draftErr));
+      }
+    }
   }
 
-  return { ok: true, skipped: false, id, code, sourceAccountId, accountName, status: v.status, debitAccount: v.debitAccount, creditAccount: v.creditAccount };
+  return { ok: true, skipped: false, id, code, sourceAccountId, accountName, status: v.status, debitAccount: v.debitAccount, creditAccount: v.creditAccount, draftEInvoiceCreated: false };
 }
 
 async function syncEInvoicesToGeneralLedger({
@@ -5528,15 +5812,17 @@ export async function handleTaxHubRequest({
           })
         : null;
 
+      const draftEInvoiceCreatedCount = results.filter((r) => r.draftEInvoiceCreated).length;
       await recordAuditEvent(actor.id, 'tax_hub.bank_tx.post_to_cash_batch', 'finance_cash_transactions', selectedBank?.id || 'batch', {
         bankAccountId: selectedBank?.id || '',
         requestedCount: customItems.length,
         postedCount,
         skippedCount,
+        draftEInvoiceCreatedCount,
         einvoiceLedgerSync,
         regime: accountingCtx.regime,
       });
-      sendJson(response, 200, { postedCount, skippedCount, results, gatewaySync, einvoiceLedgerSync });
+      sendJson(response, 200, { postedCount, skippedCount, draftEInvoiceCreatedCount, results, gatewaySync, einvoiceLedgerSync });
       return true;
     }
 
@@ -5606,14 +5892,16 @@ export async function handleTaxHubRequest({
         })
       : null;
 
+    const draftEInvoiceCreatedCount = results.filter((r) => r.draftEInvoiceCreated).length;
     await recordAuditEvent(actor.id, 'tax_hub.bank_tx.post_to_cash', 'finance_cash_transactions', selectedBank?.id || accountNumber || 'batch', {
       bankAccountId: selectedBank?.id || '',
       postedCount,
       skippedCount,
+      draftEInvoiceCreatedCount,
       einvoiceLedgerSync,
       autoPostCashTransactions: body.autoPostCashTransactions,
     });
-    sendJson(response, 200, { postedCount, skippedCount, einvoiceLedgerSync, results, gatewaySync });
+    sendJson(response, 200, { postedCount, skippedCount, draftEInvoiceCreatedCount, einvoiceLedgerSync, results, gatewaySync });
     return true;
   }
 
@@ -7993,6 +8281,20 @@ export async function handleTaxHubRequest({
       })),
       pagination: { page: safePage, pageSize, total, totalPages },
     });
+    return true;
+  }
+
+  if (method === 'POST' && resource === '/tax-hub/einvoices/sync-drafts-from-cash') {
+    const body = parseJsonOrThrow(await readRawBody(request));
+    const dateFrom = String(body.dateFrom || '').trim();
+    const dateTo = String(body.dateTo || '').trim();
+    const summary = await syncEInvoiceDraftsFromBankCash({ dateFrom, dateTo, policy });
+    await recordAuditEvent(actor.id, 'tax_hub.einvoices.sync_drafts_from_cash', 'tax_hub_einvoices', 'batch', {
+      dateFrom,
+      dateTo,
+      ...summary,
+    });
+    sendJson(response, 200, summary);
     return true;
   }
 

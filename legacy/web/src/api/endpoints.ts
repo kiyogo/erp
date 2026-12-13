@@ -2193,6 +2193,15 @@ export const taxHubApi = {
     api.post<{ totalInvoices: number; importedCount: number; createdCount: number; updatedCount: number; skippedCount: number; linkedParentCount: number; linkedBankCount: number; linkedCashCount: number; issuedWithoutCashCount: number }>('/tax-hub/einvoices/import-sepay-file', payload, { timeout: 180000 }),
   listEInvoiceBankCandidates: (params?: { bankAccountId?: string; onlySyncedToCash?: string | boolean; onlyUninvoiced?: string | boolean; search?: string; page?: number; pageSize?: number }) =>
     api.get<{ data: TaxHubEInvoiceBankCandidate[]; bankAccounts: Array<{ id: string; bankName: string; accountNumber: string; displayName: string; provider: string }>; pagination: { page: number; pageSize: number; total: number; totalPages: number } }>('/tax-hub/einvoices/bank-candidates', { params }),
+  syncDraftsFromCash: (payload?: { dateFrom?: string; dateTo?: string }) =>
+    api.post<{
+      totalScanned: number;
+      createdCount: number;
+      relinkedIssuedCount: number;
+      skippedNonRevenueCount: number;
+      skippedExistingCount: number;
+      skippedNoBankTxCount: number;
+    }>('/tax-hub/einvoices/sync-drafts-from-cash', payload || {}, { timeout: 60000 }),
   createEInvoiceFromBank: (payload: {
     bankTxId: string;
     buyer?: Record<string, unknown>;

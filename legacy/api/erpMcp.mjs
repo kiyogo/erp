@@ -608,6 +608,7 @@ export const ERP_MCP_TOOLS = [
           'GET /tax-hub/einvoices',
           'GET /tax-hub/einvoices/compliance-audit',
           'GET /tax-hub/einvoices/bank-candidates',
+          'POST /tax-hub/einvoices/sync-drafts-from-cash',
           'POST /tax-hub/einvoices/create-from-bank',
           'POST /tax-hub/einvoices/batch-issue',
           'POST /tax-hub/einvoices/sync-from-sepay',
@@ -1233,6 +1234,24 @@ export const ERP_MCP_TOOLS = [
         mathMismatchSample: fullAudit.mathMismatchSample,
       };
     },
+  },
+  {
+    name: 'finance_sync_einvoice_drafts_from_cash',
+    label: 'Tạo nháp Hóa đơn chờ phát hành từ Sổ Thu chi ngân hàng',
+    category: 'finance',
+    description: 'Tự động tạo bản nháp hóa đơn Chờ phát hành cho các khoản Thu doanh thu đã đi từ ngân hàng sang Sổ Thu chi nhưng chưa có hóa đơn (bỏ qua khoản không phải doanh thu và hóa đơn đã tồn tại).',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        dateFrom: { type: 'string', description: 'Từ ngày YYYY-MM-DD (tùy chọn)' },
+        dateTo: { type: 'string', description: 'Đến ngày YYYY-MM-DD (tùy chọn)' },
+      },
+    },
+    handler: async (args, context) => callInternalErpApi(context, {
+      method: 'POST',
+      path: '/tax-hub/einvoices/sync-drafts-from-cash',
+      body: { dateFrom: args.dateFrom || '', dateTo: args.dateTo || '' },
+    }),
   },
   {
     name: 'finance_sync_einvoices',
