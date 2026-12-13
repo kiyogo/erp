@@ -60,11 +60,324 @@ function parseSearchVndAmount(raw) {
   if (!s) return null;
   const cleaned = s.replace(/^[+-]\s*/, '').replace(/\s*(đ|d|vnd)$/i, '').trim();
   if (!cleaned || /[-/]/.test(cleaned)) return null;
+  // Handle Vietnamese shorthand like "450k", "1.5tr", "2,5 triệu"
+  const shortMatch = /^(\d+(?:[.,]\d{1,3})?)\s*(k|nghìn|nghin|ngàn|ngan|tr|triệu|trieu)$/i.exec(cleaned);
+  if (shortMatch) {
+    const num = Number(shortMatch[1].replace(',', '.'));
+    const unit = shortMatch[2].toLowerCase();
+    const mult = unit.startsWith('tr') ? 1_000_000 : 1_000;
+    const val = Math.round(num * mult);
+    return Number.isFinite(val) && val > 0 ? val : null;
+  }
   if (!/^\d{1,3}([.,\s]\d{3})+$/.test(cleaned) && !/^\d+$/.test(cleaned)) return null;
   const digits = cleaned.replace(/[.,\s]/g, '');
   if (!digits || digits.length > 15) return null;
   const n = Number(digits);
   return Number.isFinite(n) && n > 0 ? n : null;
+}
+
+function extractPaymentTokenFromText(paymentCode, content) {
+  const direct = String(paymentCode || '').trim().toUpperCase();
+  if (direct && direct.length >= 6) return direct;
+  const text = String(content || '').toUpperCase();
+  const kmc = /\b(KMCNAP[A-Z0-9]{4,20})\b/.exec(text);
+  if (kmc) return kmc[1];
+  const mCode = /(?:MÃ|MA)\s+([A-Z0-9]{6,20})\b/.exec(text);
+  if (mCode) return mCode[1];
+  return '';
+}
+
+function parseCardTopupMeta(content) {
+  const text = String(content || '');
+  if (!/nạp\s*thẻ|nap\s*the|mệnh\s*giá|menh\s*gia/i.test(text)) return null;
+  const faceMatch = /m[ệe]nh\s*gi[áa]\s*([\d.,]+)\s*[đd]?/i.exec(text);
+  const feeMatch = /ph[íi]\s*([\d.,]+)\s*%/i.exec(text);
+  const faceValueVnd = faceMatch ? Number(faceMatch[1].replace(/[.,]/g, '')) : null;
+  const feePercent = feeMatch ? Number(feeMatch[1].replace(',', '.')) : null;
+  return {
+    faceValueVnd: Number.isFinite(faceValueVnd) && faceValueVnd > 0 ? Math.round(faceValueVnd) : null,
+    feePercent: Number.isFinite(feePercent) ? feePercent : null,
+  };
+}
+
+async function computeUnpostedBankForensicAudit({ bankAccountId = '' } = {}) {
+  const [bankRows, allBankTxs, postedCashRows, einvoiceRows] = await Promise.all([
+    db.prepare('SELECT id, bank_name, account_number, account_holder, ledger_account_code, opening_balance, status, provider FROM finance_bank_accounts ORDER BY bank_name, id').all(),
+    db.prepare('SELECT * FROM tax_hub_bank_transactions ORDER BY transaction_date DESC, created_at DESC').all(),
+    db.prepare("SELECT source_document FROM finance_cash_transactions WHERE source_document LIKE 'bank-tx:%' AND status <> 'Đã hủy'").all(),
+    db.prepare("SELECT id, invoice_number, invoice_series, reference_code, external_id, total_amount, issued_date, status, bank_tx_id, cash_transaction_id FROM tax_hub_einvoices WHERE status NOT IN ('cancelled', 'voided_draft')").all(),
+  ]);
+
+  const accounts = bankRows.map((r) => {
+    const accountNumber = tryDecryptBankAccount(r.account_number);
+    return {
+      id: r.id,
+      bankName: r.bank_name || '',
+      accountNumber,
+      accountHolder: r.account_holder || '',
+      ledgerAccountCode: r.ledger_account_code || '112',
+      status: r.status || 'Đang hoạt động',
+      provider: r.provider || 'manual',
+      normAcc: normalizeBankKey(accountNumber),
+      digits: accountNumber.replace(/\D/g, ''),
+      displayName: `${r.bank_name || 'Ngân hàng'} (${accountNumber || r.id})`,
+    };
+  });
+
+  let targetAccounts = accounts;
+  if (bankAccountId) {
+    const resolved = await resolveBankAccountForMcp(bankAccountId);
+    if (!resolved) {
+      return {
+        error: `Không tìm thấy tài khoản ngân hàng "${bankAccountId}".`,
+        availableAccounts: accounts.map((a) => ({ id: a.id, displayName: a.displayName })),
+      };
+    }
+    targetAccounts = accounts.filter((a) => a.id === resolved.id);
+  }
+
+  const postedIds = new Set(postedCashRows.map((c) => String(c.source_document || '').replace(/^bank-tx:/, '')));
+  const invByBankTxId = new Map();
+  const invByToken = new Map();
+  for (const inv of einvoiceRows) {
+    if (inv.bank_tx_id && (!invByBankTxId.has(inv.bank_tx_id) || inv.status === 'issued')) {
+      invByBankTxId.set(inv.bank_tx_id, inv);
+    }
+    const rawTokens = `${inv.reference_code || ''} ${inv.external_id || ''}`.toUpperCase().split(/[^A-Z0-9]+/);
+    for (const tok of rawTokens) {
+      if (tok.length >= 6 && (!invByToken.has(tok) || inv.status === 'issued')) {
+        invByToken.set(tok, inv);
+      }
+    }
+  }
+
+  const matchAccount = (tx) => {
+    const txBankId = String(tx.bank_account_id || '').trim();
+    if (txBankId) return targetAccounts.find((a) => a.id === txBankId) || null;
+    const txNorm = normalizeBankKey(tx.account_number);
+    if (!txNorm) return null;
+    return targetAccounts.find((a) => a.normAcc === txNorm) || null;
+  };
+
+  const accountStatsMap = new Map(targetAccounts.map((a) => [a.id, {
+    id: a.id,
+    displayName: a.displayName,
+    bankName: a.bankName,
+    accountNumber: a.accountNumber,
+    ledgerAccountCode: a.ledgerAccountCode,
+    unpostedCount: 0,
+    inCount: 0,
+    inVnd: 0,
+    outCount: 0,
+    outVnd: 0,
+    cleanSalesCount: 0,
+    cleanSalesVnd: 0,
+    cardTopupCount: 0,
+    cardTopupNetVnd: 0,
+    cardTopupGrossVnd: 0,
+    cardTopupFeeVnd: 0,
+    matchedIssuedInvoiceCount: 0,
+    nonRevenueCount: 0,
+    nonRevenueVnd: 0,
+    expenseCount: 0,
+    expenseVnd: 0,
+    needsVerifyCount: 0,
+    needsVerifyVnd: 0,
+  }]));
+
+  const nonRevenueInflows = [];
+  const expenses = [];
+  const needsManualVerify = [];
+  const matchedIssuedInvoices = [];
+  const cleanSalesSample = [];
+  let totalUnposted = 0;
+  let totalInCount = 0;
+  let totalInVnd = 0;
+  let totalOutCount = 0;
+  let totalOutVnd = 0;
+
+  for (const tx of allBankTxs) {
+    if (postedIds.has(tx.id)) continue;
+    const acc = matchAccount(tx);
+    if (!acc) continue;
+    const stat = accountStatsMap.get(acc.id);
+    if (!stat) continue;
+
+    const raw = safeJsonParse(tx.raw_json, {});
+    const amount = Math.round(Math.abs(Number(tx.amount ?? raw.transferAmount ?? raw.amount ?? 0)));
+    const isIn = tx.transfer_type === 'in';
+    const content = String(tx.content || '').trim();
+    const contentPlain = normalizeText(content);
+    const counterparty = String(raw.counterAccountName || raw.counterparty || raw.senderName || raw.receiverName || '').trim();
+    const date = String(tx.transaction_date || '').trim();
+    const payToken = extractPaymentTokenFromText(tx.payment_code, content);
+    const cardMeta = parseCardTopupMeta(content);
+    const linkedInv = invByBankTxId.get(tx.id) || (payToken ? invByToken.get(payToken) : null) || null;
+
+    totalUnposted += 1;
+    stat.unpostedCount += 1;
+    if (isIn) {
+      totalInCount += 1;
+      totalInVnd += amount;
+      stat.inCount += 1;
+      stat.inVnd += amount;
+    } else {
+      totalOutCount += 1;
+      totalOutVnd += amount;
+      stat.outCount += 1;
+      stat.outVnd += amount;
+    }
+
+    if (linkedInv && linkedInv.status === 'issued') {
+      stat.matchedIssuedInvoiceCount += 1;
+      const invTotal = Math.round(Number(linkedInv.total_amount || 0));
+      const diffVnd = invTotal - amount;
+      if (matchedIssuedInvoices.length < 25) {
+        matchedIssuedInvoices.push({
+          bankTxId: tx.id,
+          account: acc.displayName,
+          date,
+          paymentCode: payToken,
+          bankAmountVnd: amount,
+          invoiceNumber: linkedInv.invoice_number || linkedInv.reference_code,
+          invoiceTotalVnd: invTotal,
+          diffVnd,
+          invoiceHasCashVoucher: Boolean(linkedInv.cash_transaction_id),
+          reason: cardMeta && diffVnd > 0
+            ? `Khớp hóa đơn đã xuất (chênh ${diffVnd.toLocaleString('vi-VN')} đ là phí gạch thẻ ${cardMeta.feePercent ?? '?'}% từ mệnh giá ${(cardMeta.faceValueVnd || invTotal).toLocaleString('vi-VN')} đ)`
+            : diffVnd === 0
+              ? 'Đã xuất hóa đơn nhưng giao dịch ngân hàng chưa ghi vào Sổ Thu chi'
+              : `Khớp mã hóa đơn nhưng lệch ${diffVnd.toLocaleString('vi-VN')} đ so với tiền hóa đơn`,
+        });
+      }
+    }
+
+    if (!isIn) {
+      stat.expenseCount += 1;
+      stat.expenseVnd += amount;
+      const isSoftware = /(inet|sep\d+|sepay|cloud|hosting|vps|ten mien|domain|internet|fpt|vnpt|viettel)/i.test(`${contentPlain} ${normalizeText(counterparty)}`);
+      const isPrepaidDeposit = /nap\s*quy/i.test(contentPlain);
+      expenses.push({
+        bankTxId: tx.id,
+        account: acc.displayName,
+        date,
+        amount,
+        counterparty: counterparty || 'Chưa rõ người nhận',
+        reference: tx.reference_code || '',
+        content: content.slice(0, 180),
+        suggestedCategory: isPrepaidDeposit
+          ? 'Trả trước nhà cung cấp / Nạp quỹ dịch vụ (TK 331 hoặc 6427)'
+          : isSoftware
+            ? 'Chi phí dịch vụ phần mềm và viễn thông (TK 6427)'
+            : 'Chi tiền gửi ngân hàng (TK 331 / 642)',
+      });
+      continue;
+    }
+
+    // Inflows classification
+    if (
+      tx.reconcile_status === 'intermediary_settlement'
+      || /gop\s*von|von\s*gop/.test(contentPlain)
+      || /lai\s*tien\s*gui|tra\s*lai/.test(contentPlain)
+      || /xac\s*nhan\s*ky\s*hop\s*dong|xac\s*nhan\s*lien\s*ket|nhap\s*so\s*tien\s*vao/.test(contentPlain)
+      || /dev\s*test/.test(contentPlain)
+      || (/nguyen\s*duc\s*dai\s*son/.test(contentPlain) && !payToken)
+    ) {
+      stat.nonRevenueCount += 1;
+      stat.nonRevenueVnd += amount;
+      let suggestedCategory = 'Thu khác không phải doanh thu (TK 3388)';
+      let suggestedCreditAccount = '3388';
+      if (/gop\s*von|von\s*gop/.test(contentPlain)) {
+        suggestedCategory = 'Nhận vốn góp của chủ sở hữu';
+        suggestedCreditAccount = '41111';
+      } else if (/lai\s*tien\s*gui|tra\s*lai/.test(contentPlain)) {
+        suggestedCategory = 'Thu lãi tiền gửi ngân hàng';
+        suggestedCreditAccount = '515';
+      } else if (/xac\s*nhan|nhap\s*so\s*tien\s*vao/.test(contentPlain)) {
+        suggestedCategory = 'Thu xác nhận liên kết tài khoản thanh toán';
+        suggestedCreditAccount = '3388';
+      } else if (tx.reconcile_status === 'intermediary_settlement') {
+        suggestedCategory = 'Rút tiền từ ví trung gian';
+        suggestedCreditAccount = '1388';
+      }
+      nonRevenueInflows.push({
+        bankTxId: tx.id,
+        account: acc.displayName,
+        date,
+        amount,
+        counterparty: counterparty || 'Chưa rõ người gửi',
+        reference: tx.reference_code || '',
+        content: content.slice(0, 180),
+        suggestedCategory,
+        suggestedCreditAccount,
+        note: 'Không phải doanh thu bán hàng; ghi sổ với skipAutoDraftEInvoice=true để không xuất hóa đơn.',
+      });
+      continue;
+    }
+
+    if (cardMeta || normalizeText(acc.bankName).includes('thesieure')) {
+      stat.cardTopupCount += 1;
+      stat.cardTopupNetVnd += amount;
+      const gross = cardMeta?.faceValueVnd || (linkedInv ? Math.round(Number(linkedInv.total_amount || 0)) : amount);
+      stat.cardTopupGrossVnd += gross;
+      stat.cardTopupFeeVnd += Math.max(0, gross - amount);
+      continue;
+    }
+
+    if (payToken && payToken.startsWith('KMCNAP')) {
+      stat.cleanSalesCount += 1;
+      stat.cleanSalesVnd += amount;
+      if (cleanSalesSample.length < 5) {
+        cleanSalesSample.push({
+          bankTxId: tx.id,
+          account: acc.displayName,
+          date,
+          amount,
+          paymentCode: payToken,
+          counterparty: counterparty || 'Khách hàng chuyển khoản',
+          hasIssuedInvoice: Boolean(linkedInv && linkedInv.status === 'issued'),
+        });
+      }
+      continue;
+    }
+
+    stat.needsVerifyCount += 1;
+    stat.needsVerifyVnd += amount;
+    if (needsManualVerify.length < 25) {
+      needsManualVerify.push({
+        bankTxId: tx.id,
+        account: acc.displayName,
+        date,
+        amount,
+        counterparty: counterparty || 'Chưa rõ người gửi',
+        reference: tx.reference_code || '',
+        content: content.slice(0, 180),
+        reason: 'Tiền vào không có mã đơn hàng KMCNAP, cần kiểm tra xem là doanh thu bán hàng hay khoản thu khác',
+      });
+    }
+  }
+
+  return {
+    totals: {
+      totalUnposted,
+      totalInCount,
+      totalInVnd,
+      totalOutCount,
+      totalOutVnd,
+    },
+    accounts: Array.from(accountStatsMap.values()).filter((a) => a.unpostedCount > 0 || !bankAccountId),
+    highlights: {
+      nonRevenueInflowsCount: nonRevenueInflows.length,
+      nonRevenueInflows,
+      expensesCount: expenses.length,
+      expenses,
+      needsManualVerifyCount: Array.from(accountStatsMap.values()).reduce((s, a) => s + a.needsVerifyCount, 0),
+      needsManualVerify,
+      matchedIssuedInvoicesCount: Array.from(accountStatsMap.values()).reduce((s, a) => s + a.matchedIssuedInvoiceCount, 0),
+      matchedIssuedInvoices,
+      cleanSalesSample,
+    },
+  };
 }
 
 function normalizeBankKey(val) {
@@ -557,13 +870,13 @@ export const ERP_MCP_TOOLS = [
     name: 'ui_ask_user',
     label: 'Hỏi người dùng bằng menu chọn nhanh',
     category: 'system',
-    description: 'Hiện menu câu hỏi có sẵn các nút lựa chọn ngay trên khung chat để người dùng bấm chọn nhanh (chọn 1, chọn nhiều hoặc nhập ý khác). Dùng khi cần hỏi rõ thêm, có nhiều kết quả trùng nhau, cần xác nhận trước khi ghi/sửa/xóa/phát hành/gửi email, hoặc gợi ý việc làm tiếp theo.',
+    description: 'Hiện menu nút bấm ngay trên khung chat. CHỈ gọi SAU KHI đã tự kiểm tra và trả lời đầy đủ bằng số liệu thật trong mục summary (để gợi ý bước hành động tiếp theo), hoặc khi cần xác nhận trước lúc ghi/sửa/xóa/xuất hóa đơn/gửi email, hoặc khi có nhiều đối tượng trùng tên. CẤM dùng để hỏi ngược "muốn kiểm tra theo hướng nào" khi chưa kiểm tra xong.',
     inputSchema: {
       type: 'object',
       properties: {
         summary: {
           type: 'string',
-          description: 'Câu trả lời siêu ngắn trước khi hỏi (1 đến 3 dòng, dễ hiểu, không dùng từ chuyên môn).',
+          description: 'Câu trả lời cụ thể đầy đủ số liệu thật trước khi hiện nút chọn (ngắn gọn, dễ hiểu, không nói mơ hồ, không dùng từ kỹ thuật).',
         },
         question: {
           type: 'string',
@@ -1009,6 +1322,19 @@ export const ERP_MCP_TOOLS = [
       const prov = args.provider === 'pay2s' ? 'pay2s' : 'sepay';
       return callInternalErpApi(context, { method: 'POST', path: `/integrations/${prov}/sync-bank`, body: {} });
     },
+  },
+  {
+    name: 'finance_audit_unposted_bank',
+    label: 'Rà soát toàn bộ giao dịch ngân hàng chưa ghi sổ',
+    category: 'finance',
+    description: 'Quét 100% giao dịch ngân hàng/ví trung gian chưa ghi sổ trong 1 lệnh duy nhất: tách rõ theo từng tài khoản, phát hiện khoản không phải doanh thu (vốn góp, lãi, xác nhận liên kết), khoản chi, khoản thiếu mã đơn hàng cần xác minh, và khoản đã trùng hóa đơn phát hành (gồm cả chênh lệch phí gạch thẻ TheSieuRe). LUÔN ưu tiên gọi công cụ này đầu tiên khi người dùng hỏi kiểm tra các giao dịch chưa ghi sổ có gì sai không.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        bankAccountId: { type: 'string', description: 'Tùy chọn: lọc riêng 1 tài khoản (UUID, MBBank, TheSieuRe, số TK); bỏ trống để quét toàn bộ' },
+      },
+    },
+    handler: async (args) => computeUnpostedBankForensicAudit({ bankAccountId: args.bankAccountId || '' }),
   },
   {
     name: 'finance_get_unposted_bank_preview',

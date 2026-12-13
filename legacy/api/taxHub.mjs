@@ -2139,6 +2139,14 @@ function parseSearchVndAmount(raw) {
   if (!s) return null;
   const cleaned = s.replace(/^[+-]\s*/, '').replace(/\s*(đ|d|vnd)$/i, '').trim();
   if (!cleaned || /[-/]/.test(cleaned)) return null;
+  const shortMatch = /^(\d+(?:[.,]\d{1,3})?)\s*(k|nghìn|nghin|ngàn|ngan|tr|triệu|trieu)$/i.exec(cleaned);
+  if (shortMatch) {
+    const num = Number(shortMatch[1].replace(',', '.'));
+    const unit = shortMatch[2].toLowerCase();
+    const mult = unit.startsWith('tr') ? 1_000_000 : 1_000;
+    const val = Math.round(num * mult);
+    return Number.isFinite(val) && val > 0 ? val : null;
+  }
   if (!/^\d{1,3}([.,\s]\d{3})+$/.test(cleaned) && !/^\d+$/.test(cleaned)) return null;
   const digits = cleaned.replace(/[.,\s]/g, '');
   if (!digits || digits.length > 15) return null;

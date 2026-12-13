@@ -82,6 +82,7 @@ test('Every DB-backed ERP MCP tool executes cleanly without SQL column or schema
     ['erp_list_collections', {}],
     ['erp_query_collection', { scope: 'finance_general_ledger', limit: 5 }],
     ['finance_list_bank_accounts', {}],
+    ['finance_audit_unposted_bank', {}],
     ['finance_list_bank_transactions', { limit: 10 }],
     ['finance_list_cash_transactions', { limit: 10 }],
     ['finance_list_documents', { limit: 10 }],
@@ -287,12 +288,25 @@ test('Non-revenue classification, flexible bank selector, and exact amount/date/
   `).run(cash2038, `bank-tx:${btx2038}`, uid, ts, ts, bankId);
 
   try {
-    // Bank tx lookup by bank name + formatted VND search finds BOTH 450.000đ in & out
+    // Bank tx lookup by bank name + formatted VND and "450k" shorthand finds BOTH 450.000đ in & out
     const btxBySearch = await executeMcpTool('finance_list_bank_transactions', { bankAccountId: 'TestBankAmt', search: '450.000đ' }, {});
     assert.equal(btxBySearch.ok, true);
     assert.equal(btxBySearch.result.totalMatched, 2);
     assert.ok(btxBySearch.result.items.some((it) => it.id === btx450In && it.type === 'Thu' && it.counterparty === 'NGUYEN DUC DAI SON'));
     assert.ok(btxBySearch.result.items.some((it) => it.id === btx450Out && it.type === 'Chi' && it.counterparty === 'CTY TNHH PHAN MEM INET'));
+
+    const btxByShort = await executeMcpTool('finance_list_bank_transactions', { bankAccountId: 'TestBankAmt', search: '450k' }, {});
+    assert.equal(btxByShort.ok, true);
+    assert.equal(btxByShort.result.totalMatched, 2);
+
+    // 1-shot forensic audit spots non-revenue capital inflow AND iNET expense accurately while skipping already-posted 2038đ
+    const auditRes = await executeMcpTool('finance_audit_unposted_bank', { bankAccountId: 'TestBankAmt' }, {});
+    assert.equal(auditRes.ok, true);
+    assert.equal(auditRes.result.totals.totalUnposted, 2);
+    assert.equal(auditRes.result.highlights.nonRevenueInflowsCount, 1);
+    assert.equal(auditRes.result.highlights.nonRevenueInflows[0].suggestedCreditAccount, '41111');
+    assert.equal(auditRes.result.highlights.expensesCount, 1);
+    assert.equal(auditRes.result.highlights.expenses[0].counterparty, 'CTY TNHH PHAN MEM INET');
 
     // Cash tx lookup by exact amount, formatted search, bankTxId, and created_at sort finds old-dated 2026-08-20 voucher
     const cashByAmt = await executeMcpTool('finance_list_cash_transactions', { amount: 2038, bankAccountId: 'TestBankAmt' }, {});

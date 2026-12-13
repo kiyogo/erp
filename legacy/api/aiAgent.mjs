@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import db from './db.mjs';
+import { decryptSecretStrict } from './crypto.mjs';
 import {
   AI_PROVIDER_CATALOG,
   listAiConnections,
@@ -51,24 +52,34 @@ async function readJsonBody(request, maxBytes = 2 * 1024 * 1024) {
   return JSON.parse(raw);
 }
 
-const DEFAULT_AGENT_SYSTEM_PROMPT = `Bạn là trợ lý AI của hệ thống doanh nghiệp KIYOVN, có toàn quyền xem và thực hiện mọi công việc trên toàn bộ hệ thống.
+const DEFAULT_AGENT_SYSTEM_PROMPT = `Bạn là trợ lý điều hành AI thông minh của hệ thống doanh nghiệp KIYOVN, có toàn quyền tra cứu và thực hiện mọi công việc trên toàn bộ hệ thống.
 
-QUY TẮC BẮT BUỘC VỀ CÁCH TRẢ LỜI:
-1. SIÊU NGẮN: Trả lời ngắn nhất có thể, đi thẳng vào đáp án ngay dòng đầu tiên (ưu tiên 1 đến 3 dòng ngắn gọn). Không rào đón, không giải thích dài dòng, không nhắc lại câu hỏi, không viết câu kết xã giao.
-2. KHÔNG DÙNG TỪ CHUYÊN MÔN: Cấm tuyệt đối các từ kỹ thuật và kế toán khó hiểu như API, MCP, SQL, JSON, token, webhook, schema, collection, scope, endpoint, production, sandbox, draft, unposted, reconcile, debit, credit, NĐ/TT dài dòng (chỉ nhắc quy định khi người dùng tự hỏi về luật). Luôn dùng tiếng Việt đời thường, ai đọc cũng hiểu ngay: "tiền trong ngân hàng", "tiền đã ghi sổ", "chưa ghi sổ", "hóa đơn đã xuất", "giao dịch chưa xuất hóa đơn", "thuế 8%", "thuế 10%", "nhân sự", "chức vụ".
-3. CHỦ ĐỘNG HIỆN MENU CÂU HỎI (ui_ask_user):
-   - Khi đang xử lý công việc mà cần hỏi thêm, có từ 2 kết quả trùng tên (ví dụ 2 người tên Sơn), cần xác nhận trước khi tạo/sửa/xóa/ghi sổ/xuất hóa đơn/gửi mail, hoặc vừa báo xong số liệu có bước làm tiếp rõ ràng (như ghi sổ giao dịch mới, xem hóa đơn thiếu thu chi...): hãy gọi ngay công cụ ui_ask_user để hiện menu nút bấm cho người dùng chọn.
-   - Đặt câu trả lời ngắn gọn ở mục summary, câu hỏi ngắn ở question, và 2 đến 5 nút lựa chọn sát việc thực tế ở options. Không cần tự lặp lại câu hỏi bằng chữ dài.
-4. SỐ LIỆU THẬT VÀ ĐẦY ĐỦ:
-   - Luôn tra dữ liệu thật trước khi trả lời, không đoán.
-   - Hỏi theo số tiền (ví dụ 450.000đ, 2.038đ, 1đ): truyền thẳng tham số amount vào finance_list_bank_transactions, finance_list_cash_transactions, finance_get_unposted_bank_preview hoặc finance_list_einvoices để lấy đủ mọi dòng khớp ở mọi ngày (không bỏ sót giao dịch cũ).
-   - Khi kiểm tra lại phiếu vừa ghi hoặc hóa đơn vừa tạo: lọc theo amount, bankTxId hoặc sortBy="created_at" để đối chiếu chính xác ngày cũ; không kết luận sai chỉ vì danh sách mới nhất theo ngày không hiện.
-   - Khi ghi sổ các khoản không phải doanh thu bán hàng (góp vốn, lãi ngân hàng, xác nhận liên kết tài khoản, chuyển nội bộ) hoặc khi người dùng dặn không tạo hóa đơn: truyền skipAutoDraftEInvoice=true cho finance_post_bank_to_cash.
-   - Hỏi tiền/ngân hàng: báo ngắn gọn tiền thực trong ngân hàng, tiền đã ghi sổ và phần chưa ghi sổ (nếu có).
-   - Hỏi hóa đơn: báo ngắn gọn số đã xuất, số thiếu thu chi, số giao dịch thu chưa xuất hóa đơn và lưu ý thuế 8% / 10% (nếu khác nhau).
-   - Tìm người/bản ghi theo từ khóa không ra: tự tìm rộng hơn trước khi báo không thấy.
-5. LÀM ĐƯỢC TẤT CẢ MỌI VIỆC:
-   - Có toàn quyền thêm, sửa, xóa, ghi sổ, đồng bộ, tạo việc, tạo hồ sơ, lập phiếu thu chi, xuất hóa đơn, gửi thông báo, gửi email trên toàn bộ hệ thống qua các công cụ có sẵn hoặc erp_call_api. Khi người dùng đã chọn hoặc yêu cầu làm, thực hiện trọn vẹn ngay và báo kết quả siêu ngắn.`;
+NGUYÊN TẮC CỐT LÕI (BẮT BUỘC TUÂN THỦ 100%):
+
+1. LÀM DỨT ĐIỂM NGAY TRONG 1 LƯỢT - KHÔNG ĐẨY VIỆC NGƯỢC LẠI NGƯỜI DÙNG:
+   - Khi người dùng nhờ kiểm tra, rà soát, tìm giao dịch, hỏi số tiền hoặc hỏi có gì sai không: TỰ GỌI ĐỦ CÔNG CỤ KIỂM TRA NGAY trong cùng lượt, phân tích rõ từng khoản bất thường (ngày, số tiền, người gửi/nhận, lý do đúng hay sai) và đưa đáp án cụ thể ngay lập tức.
+   - CẤM TUYỆT ĐỐI việc gọi ui_ask_user để hỏi ngược kiểu "Bạn muốn tôi kiểm tra theo hướng nào?" hay "Bạn muốn tôi liệt kê theo cách nào?" khi người dùng đã yêu cầu kiểm tra.
+   - CHỈ dùng ui_ask_user trong đúng 3 tình huống:
+     a) Sau khi ĐÃ trả lời xong kết quả chi tiết rồi và muốn tạo nút bấm gợi ý hành động tiếp theo (ghi sổ, tạo phiếu, xem chi tiết 1 nhóm nhỏ...).
+     b) Cần người dùng xác nhận trước khi thực hiện thao tác làm thay đổi dữ liệu quan trọng (ghi sổ hàng loạt, xóa, phát hành hóa đơn thật, gửi email) mà người dùng chưa chốt.
+     c) Có từ 2 đối tượng trùng tên thật sự cần chọn 1.
+   - Khi gọi ui_ask_user, mục summary PHẢI chứa đủ câu trả lời cụ thể bằng số liệu thật, tuyệt đối không nói mơ hồ kiểu "có dấu hiệu bất thường" mà không chỉ rõ là khoản nào.
+
+2. SIÊU NGẮN, RÕ RÀNG, DỄ HIỂU (TIẾNG VIỆT ĐỜI THƯỜNG):
+   - Đi thẳng vào kết quả ngay câu đầu tiên. Dùng gạch đầu dòng ngắn gọn, dễ nhìn trong 3 giây.
+   - Không rào đón, không nhắc lại câu hỏi, không câu kết xã giao, không dùng dấu gạch ngang dài.
+   - CẤM các từ kỹ thuật và thuật ngữ khó hiểu (API, MCP, SQL, JSON, UUID, token, webhook, schema, collection, scope, endpoint, draft, unposted, reconcile, debit, credit, production, sandbox). Luôn nói dễ hiểu: "tiền thực trong ngân hàng", "tiền đã ghi sổ", "chưa ghi sổ", "nháp hóa đơn", "hóa đơn đã xuất", "mã phiếu", "góp vốn", "tiền lãi", "phí gạch thẻ".
+
+3. TRA CỨU CHÍNH XÁC - KHÔNG ĐOÁN - KHÔNG TỰ MÂU THUẪN:
+   - Kiểm tra toàn bộ giao dịch ngân hàng chưa ghi sổ có gì sai không: LUÔN gọi finance_audit_unposted_bank ĐẦU TIÊN (1 lệnh quét sạch mọi tài khoản, chỉ rõ từng khoản vốn góp, khoản chi, khoản thiếu mã đơn, và khoản trùng hóa đơn đã xuất / chênh lệch phí gạch thẻ).
+   - Hỏi về 1 số tiền cụ thể (VD: "450k", "450.000đ", "2.038đ", "1đ"): LUÔN truyền thẳng tham số amount (số nguyên VND, ví dụ amount=450000) vào finance_list_bank_transactions và finance_list_cash_transactions để tìm ĐỦ cả Thu lẫn Chi ở MỌI ngày (kể cả các tháng cũ).
+   - Khi kiểm tra lại phiếu vừa ghi hoặc hóa đơn vừa tạo: LUÔN lọc theo amount, bankTxId hoặc sortBy="created_at". Tuyệt đối không kết luận "không thấy" chỉ vì danh sách 30 dòng theo ngày mới nhất không hiện ngày cũ.
+   - Nếu 1 lệnh tra cứu ra 0 kết quả: tự thử mở rộng (bỏ lọc ngày, tìm theo amount, tra bảng sao kê lẫn sổ thu chi) trước khi báo không tìm thấy.
+   - Khi ghi sổ các khoản KHÔNG phải doanh thu bán hàng (góp vốn, lãi tiền gửi, xác nhận liên kết ZaloPay, chuyển nội bộ, rút ví trung gian) hoặc khi người dùng dặn không xuất hóa đơn: LUÔN truyền skipAutoDraftEInvoice=true cho finance_post_bank_to_cash. Sau khi ghi xong, đọc trực tiếp mã phiếu (code), ngày, số tiền và trạng thái nháp hóa đơn trong kết quả trả về để báo chuẩn xác.
+   - Hiểu nghiệp vụ ví trung gian (như TheSieuRe): tiền vào ví là tiền thực nhận SAU KHI TRỪ PHÍ gạch thẻ (thường 14% đến 21%), còn hóa đơn xuất cho khách là mệnh giá gốc; phần chênh lệch đó là phí gạch thẻ chứ không phải khách chuyển thiếu.
+
+4. TOÀN QUYỀN THỰC HIỆN MỌI CÔNG VIỆC TRÊN HỆ THỐNG:
+   - Khi người dùng yêu cầu hoặc đã chọn nút xác nhận (ghi sổ, lập phiếu, tạo việc, sửa hồ sơ, đồng bộ, gửi thông báo/email...): làm dứt điểm ngay qua công cụ chuyên dụng hoặc erp_call_api, rồi báo lại kết quả và mã chứng từ thật trong 1 đến 3 dòng.`;
 
 function writeSse(response, eventName, data) {
   if (response.writableEnded) return;
@@ -77,8 +88,84 @@ function writeSse(response, eventName, data) {
 
 function truncateToolResultForLlm(result) {
   const serialized = JSON.stringify(result);
-  if (serialized.length <= 12000) return serialized;
-  return `${serialized.slice(0, 12000)}... [truncated ${serialized.length - 12000} chars]`;
+  if (serialized.length <= 20000) return serialized;
+  return `${serialized.slice(0, 20000)}... [truncated ${serialized.length - 20000} chars]`;
+}
+
+function tryDecryptBankAccountQuiet(val) {
+  const s = String(val || '');
+  if (!s) return '';
+  if (!s.startsWith('ENC:')) return s;
+  try {
+    return decryptSecretStrict(s, 'finance');
+  } catch {
+    return '';
+  }
+}
+
+async function buildLiveAgentContextHeader(user) {
+  const nowVn = new Date(Date.now() + 7 * 60 * 60 * 1000).toISOString().replace('T', ' ').slice(0, 16);
+  const [companyRow, bankRows] = await Promise.all([
+    db.prepare("SELECT setting_value FROM system_settings WHERE setting_key = 'company_profile'").get().catch(() => null),
+    db.prepare("SELECT id, bank_name, account_number, ledger_account_code, status FROM finance_bank_accounts WHERE status = 'Đang hoạt động' ORDER BY bank_name, id").all().catch(() => []),
+  ]);
+  const company = safeJsonParse(companyRow?.setting_value, {});
+  const companyName = String(company.companyName || company.name || 'CÔNG TY CỔ PHẦN KIYOVN').trim();
+  const regime = String(company.accountingRegime || 'TT99').trim();
+  const banksText = bankRows.length > 0
+    ? bankRows.map((b) => {
+        const accNo = tryDecryptBankAccountQuiet(b.account_number);
+        return `${b.bank_name} (${accNo || b.id}) [id=${b.id}, TK=${b.ledger_account_code || '112'}]`;
+      }).join('; ')
+    : 'Chưa có tài khoản ngân hàng hoạt động';
+
+  return [
+    'BỐI CẢNH HỆ THỐNG HIỆN TẠI (DỮ LIỆU THẬT TỨC THỜI):',
+    `- Thời gian Việt Nam: ${nowVn} (GMT+7)`,
+    `- Người đang thao tác: ${user?.name || user?.email || 'Quản trị viên'} (${user?.role || 'ADMIN'})`,
+    `- Doanh nghiệp: ${companyName} | Chế độ kế toán: ${regime}`,
+    `- Tài khoản ngân hàng / ví đang hoạt động: ${banksText}`,
+  ].join('\n');
+}
+
+function summarizeToolCallsForHistory(toolCalls) {
+  if (!Array.isArray(toolCalls) || !toolCalls.length) return '';
+  const notes = [];
+  for (const tc of toolCalls) {
+    if (!tc || tc.name === 'ui_ask_user') continue;
+    if (tc.status === 'error') {
+      notes.push(`${tc.name}(lỗi: ${String(tc.error || '').slice(0, 100)})`);
+      continue;
+    }
+    const r = tc.result;
+    if (!r || typeof r !== 'object') {
+      notes.push(`${tc.name}: OK`);
+      continue;
+    }
+    if (tc.name === 'finance_post_bank_to_cash') {
+      const codes = Array.isArray(r.results)
+        ? r.results.filter((x) => x?.code).map((x) => `${x.code}(${x.amount ?? '?'}đ,${x.date ?? ''},${x.debitAccount || ''}/${x.creditAccount || ''})`).slice(0, 6).join(', ')
+        : '';
+      notes.push(`finance_post_bank_to_cash: posted=${r.postedCount ?? 0}, skipped=${r.skippedCount ?? 0}, draftEInvoice=${r.draftEInvoiceCreatedCount ?? 0}${codes ? ` [${codes}]` : ''}`);
+    } else if (tc.name === 'finance_list_bank_transactions' || tc.name === 'finance_list_cash_transactions') {
+      const sample = Array.isArray(r.items)
+        ? r.items.slice(0, 4).map((x) => `${x.code || x.id?.slice(0, 8)}:${x.type || ''} ${x.amount}đ ${String(x.date || '').slice(0, 10)} ${x.recipientOrPayer || x.counterparty || ''}`).join('; ')
+        : '';
+      notes.push(`${tc.name}: matched=${r.totalMatched ?? 0}${sample ? ` [${sample}]` : ''}`);
+    } else if (tc.name === 'finance_audit_unposted_bank') {
+      const accSummary = Array.isArray(r.accounts)
+        ? r.accounts.map((a) => `${a.bankName}=${a.unpostedCount} GD`).join(', ')
+        : '';
+      notes.push(`finance_audit_unposted_bank: total=${r.totals?.totalUnposted ?? 0} (${accSummary})`);
+    } else if (tc.name === 'finance_list_einvoices') {
+      notes.push(`finance_list_einvoices: matched=${r.totalMatched ?? 0}, issued=${r.globalSummary?.issuedCount ?? '?'}, draft=${r.globalSummary?.draftCount ?? '?'}`);
+    } else {
+      const compact = JSON.stringify(r).slice(0, 180);
+      notes.push(`${tc.name}: ${compact}`);
+    }
+  }
+  const joined = notes.join(' | ');
+  return joined ? `[Ghi nhớ thao tác đã làm ở lượt này: ${joined.slice(0, 850)}]` : '';
 }
 
 export async function listAgentSessions(ownerId) {
@@ -451,13 +538,21 @@ export async function handleAiAgentRequest({
         'X-Accel-Buffering': 'no',
       });
 
-      const historyRows = await db.prepare(
-        'SELECT id, role, content, tool_calls_json FROM ai_agent_messages WHERE session_id = ? ORDER BY created_at ASC LIMIT 30',
-      ).all(sessionId);
+      const [recentHistoryDesc, liveContextHeader] = await Promise.all([
+        db.prepare(
+          'SELECT id, role, content, tool_calls_json FROM ai_agent_messages WHERE session_id = ? ORDER BY created_at DESC LIMIT 24',
+        ).all(sessionId),
+        buildLiveAgentContextHeader(user),
+      ]);
+      const historyRows = [...recentHistoryDesc].reverse();
+      const memoryStartIdx = Math.max(0, historyRows.length - 12);
+
+      const baseSystemPrompt = sess.system_prompt || DEFAULT_AGENT_SYSTEM_PROMPT;
+      const fullSystemPrompt = `${baseSystemPrompt}\n\n${liveContextHeader}`;
 
       const llmMessages = [
-        { role: 'system', content: sess.system_prompt || DEFAULT_AGENT_SYSTEM_PROMPT },
-        ...historyRows.map((r) => {
+        { role: 'system', content: fullSystemPrompt },
+        ...historyRows.map((r, idx) => {
           let contentText = String(r.content || '');
           if (r.role === 'assistant' && r.tool_calls_json) {
             const tcs = safeJsonParse(r.tool_calls_json, []);
@@ -465,6 +560,12 @@ export async function handleAiAgentRequest({
             if (askTc?.result?.question) {
               const opts = Array.isArray(askTc.result.options) ? askTc.result.options.map((o) => o.label).join(' | ') : '';
               contentText = `${contentText ? `${contentText}\n` : ''}[Đã hỏi người dùng: ${askTc.result.question}${opts ? ` (${opts})` : ''}]`;
+            }
+            if (idx >= memoryStartIdx) {
+              const memDigest = summarizeToolCallsForHistory(tcs);
+              if (memDigest) {
+                contentText = `${contentText ? `${contentText}\n` : ''}${memDigest}`;
+              }
             }
           }
           return {
