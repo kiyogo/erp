@@ -2386,7 +2386,7 @@ export const aiAgentApi = {
   startDeviceAuth: (provider: string) =>
     api.post<{ sessionId: string; provider: string; userCode: string; verificationUri: string; verificationUriComplete?: string; expiresIn: number; interval: number }>('/ai/device/start', { provider }),
   pollDeviceAuth: (payload: { sessionId: string; name?: string; defaultModel?: string }) =>
-    api.post<{ status: 'pending' | 'connected'; connection?: AiProviderConnection; error?: string }>('/ai/device/poll', payload),
+    api.post<{ status: 'pending' | 'connected'; connection?: AiProviderConnection; error?: string; interval?: number; retryAfterSeconds?: number }>('/ai/device/poll', payload),
   listMcpTools: () => api.get<{ endpointPath: string; protocolVersion: string; tools: AiMcpToolDescriptor[] }>('/ai/mcp/tools'),
   executeMcpTool: (name: string, args: Record<string, unknown>) =>
     api.post<{ ok: boolean; name: string; label: string; result?: any; error?: string; durationMs: number }>('/ai/mcp/tools/execute', { name, arguments: args }, { timeout: 30000 }),

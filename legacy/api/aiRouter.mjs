@@ -688,13 +688,15 @@ export async function startDeviceAuthFlow(ownerId, providerId) {
       throw new Error(`Không khởi tạo được GitHub Device Code (${res.status}): ${(await res.text()).slice(0, 220)}`);
     }
     const data = await res.json();
+    const interval = Math.max(5, Number(data.interval || 5));
     const sessionId = crypto.randomUUID();
     pendingAuthSessions.set(sessionId, {
       sessionId,
       ownerId,
       providerId: 'github',
       deviceCode: data.device_code,
-      interval: Math.max(4, Number(data.interval || 5)),
+      interval,
+      lastPollAt: Date.now(),
       createdAt: Date.now(),
     });
     const baseVerifyUri = data.verification_uri || 'https://github.com/login/device';
@@ -706,7 +708,7 @@ export async function startDeviceAuthFlow(ownerId, providerId) {
       userCode: data.user_code,
       verificationUri: baseVerifyUri,
       verificationUriComplete,
-      interval: Math.max(4, Number(data.interval || 5)),
+      interval,
       expiresIn: Number(data.expires_in || 900),
     };
   }
@@ -784,6 +786,18 @@ export async function pollDeviceAuthFlow(ownerId, { sessionId, name, defaultMode
   }
 
   if (sess.providerId === 'github') {
+    const minIntervalMs = Math.max(5, Number(sess.interval || 5)) * 1000 + 600;
+    const elapsedMs = Date.now() - Number(sess.lastPollAt || 0);
+    if (sess.lastPollAt && elapsedMs < minIntervalMs) {
+      const waitSec = Math.max(1, Math.ceil((minIntervalMs - elapsedMs) / 1000));
+      return {
+        status: 'pending',
+        error: 'authorization_pending',
+        interval: Number(sess.interval || 5),
+        retryAfterSeconds: waitSec,
+      };
+    }
+
     const res = await fetch(spec.oauth.tokenUrl, {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' },
@@ -793,30 +807,54 @@ export async function pollDeviceAuthFlow(ownerId, { sessionId, name, defaultMode
         grant_type: 'urn:ietf:params:oauth:grant-type:device_code',
       }),
     });
+    sess.lastPollAt = Date.now();
     const data = await res.json();
-    if (data.error === 'authorization_pending' || data.error === 'slow_down') {
-      return { status: 'pending', error: data.error };
+    if (data.error === 'slow_down') {
+      const nextInterval = Math.max(Number(data.interval || 0), Number(sess.interval || 5) + 5);
+      sess.interval = nextInterval;
+      return {
+        status: 'pending',
+        error: 'slow_down',
+        interval: nextInterval,
+        retryAfterSeconds: nextInterval + 1,
+      };
+    }
+    if (data.error === 'authorization_pending') {
+      return {
+        status: 'pending',
+        error: 'authorization_pending',
+        interval: Number(sess.interval || 5),
+        retryAfterSeconds: Number(sess.interval || 5) + 1,
+      };
     }
     if (data.error) {
       pendingAuthSessions.delete(sessionId);
       throw new Error(data.error_description || data.error);
     }
-    if (!data.access_token) return { status: 'pending' };
+    if (!data.access_token) {
+      return {
+        status: 'pending',
+        interval: Number(sess.interval || 5),
+        retryAfterSeconds: Number(sess.interval || 5) + 1,
+      };
+    }
 
     const [copilotRes, userRes] = await Promise.all([
       fetch(spec.oauth.copilotTokenUrl, {
         headers: {
-          Authorization: `Bearer ${data.access_token}`,
+          Authorization: `token ${data.access_token}`,
           Accept: 'application/json',
           'X-GitHub-Api-Version': '2022-11-28',
-          'User-Agent': 'GitHubCopilotChat/0.26.7',
+          'Editor-Version': 'vscode/1.110.0',
+          'Editor-Plugin-Version': 'copilot-chat/0.38.0',
+          'User-Agent': 'GitHubCopilotChat/0.38.0',
         },
       }).catch(() => null),
       fetch(spec.oauth.userInfoUrl, {
         headers: {
           Authorization: `Bearer ${data.access_token}`,
           Accept: 'application/json',
-          'User-Agent': 'GitHubCopilotChat/0.26.7',
+          'User-Agent': 'GitHubCopilotChat/0.38.0',
         },
       }).catch(() => null),
     ]);
@@ -869,10 +907,12 @@ async function ensureFreshToken(connRow) {
     }
     const copilotRes = await fetch(spec.oauth.copilotTokenUrl, {
       headers: {
-        Authorization: `Bearer ${accessToken}`,
+        Authorization: `token ${accessToken}`,
         Accept: 'application/json',
         'X-GitHub-Api-Version': '2022-11-28',
-        'User-Agent': 'GitHubCopilotChat/0.26.7',
+        'Editor-Version': 'vscode/1.110.0',
+        'Editor-Plugin-Version': 'copilot-chat/0.38.0',
+        'User-Agent': 'GitHubCopilotChat/0.38.0',
       },
     });
     if (copilotRes.ok) {
@@ -1042,11 +1082,8 @@ export async function discoverConnectionModels(ownerId, id) {
   const nextMeta = { ...meta, discoveredModels: models, modelsSyncedAt: nowIso() };
   let nextDefaultModel = row.default_model;
   if (models.length > 0 && (!nextDefaultModel || !models.some((m) => m.id === nextDefaultModel))) {
-    if (row.provider === 'codex' && CODEX_DEPRECATED_MODELS.has(nextDefaultModel)) {
-      nextDefaultModel = models[0].id;
-    } else if (!nextDefaultModel) {
-      nextDefaultModel = models[0].id;
-    }
+    const preferred = models.find((m) => /gpt-6|gpt-5|gpt-4\.1|gpt-4o|claude-sonnet|gemini-2\.5/i.test(m.id));
+    nextDefaultModel = preferred?.id || models[0].id;
   }
   await db.prepare('UPDATE ai_provider_connections SET default_model = ?, provider_meta_json = ?, updated_at = ? WHERE id = ?')
     .run(nextDefaultModel, JSON.stringify(nextMeta), nowIso(), row.id);

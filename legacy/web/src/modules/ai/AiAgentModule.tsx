@@ -317,6 +317,7 @@ export const AiAgentModule: React.FC = () => {
   const [deviceAuth, setDeviceAuth] = useState<{ sessionId: string; provider: string; userCode: string; verificationUri: string; verificationUriComplete: string } | null>(null);
   const [devicePolling, setDevicePolling] = useState(false);
   const devicePollTimerRef = useRef<number | null>(null);
+  const devicePollActiveRef = useRef(false);
   const authPopupRef = useRef<Window | null>(null);
 
   const openCenteredAuthPopup = () => {
@@ -548,7 +549,8 @@ export const AiAgentModule: React.FC = () => {
     window.addEventListener('message', onOAuthMessage);
     return () => {
       window.removeEventListener('message', onOAuthMessage);
-      if (devicePollTimerRef.current) window.clearInterval(devicePollTimerRef.current);
+      devicePollActiveRef.current = false;
+      if (devicePollTimerRef.current) window.clearTimeout(devicePollTimerRef.current);
       abortRef.current?.abort();
     };
   }, []);
@@ -568,8 +570,9 @@ export const AiAgentModule: React.FC = () => {
   }, [messages, liveToolCalls, liveStatus]);
 
   const stopDevicePolling = () => {
+    devicePollActiveRef.current = false;
     if (devicePollTimerRef.current) {
-      window.clearInterval(devicePollTimerRef.current);
+      window.clearTimeout(devicePollTimerRef.current);
       devicePollTimerRef.current = null;
     }
     setDevicePolling(false);
@@ -672,29 +675,47 @@ export const AiAgentModule: React.FC = () => {
       }
       message.success(`Đã mở cửa sổ đăng nhập. Nhập mã ${data.userCode} để hoàn tất.`);
       setDevicePolling(true);
-      const intervalMs = Math.max(3000, Number(data.interval || 4) * 1000);
-      devicePollTimerRef.current = window.setInterval(async () => {
-        try {
-          const pollRes = await aiAgentApi.pollDeviceAuth({
-            sessionId: data.sessionId,
-            name: formName.trim() || undefined,
-            defaultModel: formModel.trim() || undefined,
-          });
-          if (pollRes.data.status === 'connected' && pollRes.data.connection) {
+      devicePollActiveRef.current = true;
+      let currentIntervalSec = Math.max(5, Number(data.interval || 5));
+
+      const scheduleNextPoll = (delayMs: number) => {
+        if (!devicePollActiveRef.current) return;
+        if (devicePollTimerRef.current) window.clearTimeout(devicePollTimerRef.current);
+        devicePollTimerRef.current = window.setTimeout(async () => {
+          if (!devicePollActiveRef.current) return;
+          try {
+            const pollRes = await aiAgentApi.pollDeviceAuth({
+              sessionId: data.sessionId,
+              name: formName.trim() || undefined,
+              defaultModel: formModel.trim() || undefined,
+            });
+            if (!devicePollActiveRef.current) return;
+            if (pollRes.data.status === 'connected' && pollRes.data.connection) {
+              stopDevicePolling();
+              closeAuthPopup();
+              message.success(`Đã đăng nhập thành công: ${pollRes.data.connection.name}`);
+              setConnModalOpen(false);
+              await loadAll();
+              setSelectedConnectionId(pollRes.data.connection.id);
+              setSelectedModel(pollRes.data.connection.defaultModel);
+              return;
+            }
+            if (typeof pollRes.data.interval === 'number' && pollRes.data.interval > currentIntervalSec) {
+              currentIntervalSec = pollRes.data.interval;
+            }
+            const waitSec = typeof pollRes.data.retryAfterSeconds === 'number' && pollRes.data.retryAfterSeconds > 0
+              ? pollRes.data.retryAfterSeconds
+              : currentIntervalSec + 1;
+            scheduleNextPoll(Math.max(5500, waitSec * 1000));
+          } catch (pollErr: any) {
             stopDevicePolling();
             closeAuthPopup();
-            message.success(`Đã đăng nhập thành công: ${pollRes.data.connection.name}`);
-            setConnModalOpen(false);
-            await loadAll();
-            setSelectedConnectionId(pollRes.data.connection.id);
-            setSelectedModel(pollRes.data.connection.defaultModel);
+            message.error(pollErr?.response?.data?.message || 'Xác thực thiết bị thất bại.');
           }
-        } catch (pollErr: any) {
-          stopDevicePolling();
-          closeAuthPopup();
-          message.error(pollErr?.response?.data?.message || 'Xác thực thiết bị thất bại.');
-        }
-      }, intervalMs);
+        }, delayMs);
+      };
+
+      scheduleNextPoll((currentIntervalSec + 1) * 1000);
     } catch (err: any) {
       closeAuthPopup();
       message.error(err?.response?.data?.message || 'Không khởi tạo được phiên đăng nhập.');
