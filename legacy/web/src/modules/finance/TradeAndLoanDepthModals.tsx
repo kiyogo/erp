@@ -13,6 +13,7 @@ import {
   UploadOutlined,
 } from '@ant-design/icons';
 import { KTable } from '../../components/KTable';
+import { ExportMenuButton } from '../../components/common/ExportMenuButton';
 import { Alert, Button, Card, Input, Modal, Select, Switch, Tag, message } from '../../custom-ui';
 import { generalLedgerApi, type FinanceDocument } from '../../api/endpoints';
 import { downloadFile, generateMultiSheetXlsxBlob } from '../../utils/fileExporter';
@@ -114,11 +115,31 @@ export const LoanMaturityAndAccrualBar: React.FC<{
               <Tag>{loading ? 'Đang tải...' : 'Chưa đối chiếu'}</Tag>
             )}
           </div>
-          <div style={{ marginTop: 8, display: 'flex', gap: 6 }}>
+          <div style={{ marginTop: 8, display: 'flex', gap: 6, flexWrap: 'wrap' }}>
             <Button icon={<ReloadOutlined />} onClick={() => void loadSplit()}>Đối chiếu</Button>
             <Button type="primary" icon={<CalculatorOutlined />} onClick={() => setAccrueOpen(true)} style={{ backgroundColor: '#009688', borderColor: '#009688' }}>
               Trích trước lãi
             </Button>
+            <ExportMenuButton
+              label="Xuất"
+              fileName={`Tach_ky_han_vay_3411_3412_${todayIso()}`}
+              title="Báo cáo tách kỳ hạn vay ngắn hạn 3411 và dài hạn 3412"
+              disabled={!splitData?.items?.length}
+              getMatrix={() => ({
+                headers: ['Số khế ước', 'Loại', 'Đối tác', 'Ngày đáo hạn', 'Gốc hợp đồng', 'Đã giải ngân', 'Đã trả gốc', 'Ngắn hạn 3411', 'Dài hạn 3412'],
+                rows: (splitData?.items || []).map((it: any) => [
+                  it.contractCode,
+                  it.direction === 'borrow' ? 'Đi vay' : 'Cho vay',
+                  it.counterpartyName,
+                  it.dueDate,
+                  it.principalContracted,
+                  it.principalDrawn,
+                  it.principalRepaid,
+                  it.shortTermPrincipal,
+                  it.longTermPrincipal,
+                ]),
+              })}
+            />
           </div>
         </Card>
       </div>

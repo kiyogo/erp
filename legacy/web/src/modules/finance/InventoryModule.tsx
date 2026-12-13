@@ -104,9 +104,32 @@ type DraftLine = {
   unitCost: string;
   lotCode: string;
   expiryDate: string;
+  serialNumbers: string;
   direction: 'Thành phần' | 'Thành phẩm';
   warehouse: string;
 };
+
+const STOCK_RECEIPT_PRESETS = [
+  { key: '154', label: 'Thành phẩm SX (154)', account: '154', reason: 'Nhập kho thành phẩm sản xuất hoàn thành (TK 154)' },
+  { key: '3381', label: 'Thừa kiểm kê (3381)', account: '3381', reason: 'Nhập kho hàng thừa phát hiện qua kiểm kê (TK 3381)' },
+  { key: '4111', label: 'Nhận góp vốn (4111)', account: '4111', reason: 'Nhập kho hàng hóa nhận góp vốn chủ sở hữu (TK 4111)' },
+  { key: '711', label: 'Biếu tặng (711)', account: '711', reason: 'Nhập kho hàng hóa được biếu, tặng (TK 711)' },
+  { key: '632', label: 'Hàng bán trả lại (632)', account: '632', reason: 'Nhập lại kho hàng bán bị khách hàng trả lại (TK 632)' },
+  { key: '331', label: 'Mua hàng hóa (331)', account: '331', reason: 'Nhập kho hàng hóa mua từ nhà cung cấp (TK 331)' },
+  { key: '154_gc', label: 'Gia công nhận về (154)', account: '154', reason: 'Nhập kho hàng thuê ngoài gia công hoàn thành (TK 154)' },
+  { key: '3388', label: 'Nhập kho khác (3388)', account: '3388', reason: 'Nhập kho hàng hóa khác (TK 3388)' },
+];
+
+const STOCK_ISSUE_PRESETS = [
+  { key: '154', label: 'Xuất sản xuất (154)', account: '154', reason: 'Xuất kho vật tư phục vụ sản xuất (TK 154)' },
+  { key: '6422', label: 'Dùng quản lý DN (6422)', account: '6422', reason: 'Xuất kho công cụ, vật tư dùng quản lý doanh nghiệp (TK 6422)' },
+  { key: '641', label: 'Bán hàng, KM (641)', account: '641', reason: 'Xuất kho hàng hóa khuyến mại, bán hàng (TK 641)' },
+  { key: '1388', label: 'Bảo hành đòi hãng (1388)', account: '1388', reason: 'Xuất linh kiện bảo hành thu hồi từ hãng (TK 1388)' },
+  { key: '811', label: 'Xuất hủy, mất (811)', account: '811', reason: 'Xuất hủy hàng hỏng, mất mát hoặc thanh lý (TK 811)' },
+  { key: '632', label: 'Giá vốn bán hàng (632)', account: '632', reason: 'Xuất kho bán hàng ghi nhận giá vốn (TK 632)' },
+  { key: '1381', label: 'Thiếu kiểm kê (1381)', account: '1381', reason: 'Xuất xử lý hàng thiếu hụt chờ giải quyết sau kiểm kê (TK 1381)' },
+  { key: '222', label: 'Góp vốn, cho vay (222)', account: '222', reason: 'Xuất kho hàng hóa đem góp vốn hoặc cho vay (TK 222)' },
+];
 
 const DEFAULT_SETTINGS: InventorySettings = {
   key: 'global', issueMethodMode: 'Mỗi mặt hàng', issueMethod: 'FIFO',
@@ -136,7 +159,7 @@ const shipmentLineRemainingQty = (shipment: InventoryTransaction, lineIndex: num
   Math.round(((Number(shipment.lines?.[lineIndex]?.quantity) || 0) - shipmentLineReturnedQty(shipment, lineIndex)) * 1000) / 1000,
 );
 const newLine = (productKey = '', warehouse = 'Kho chính'): DraftLine => ({
-  id: newKey(), productKey, quantity: '1', actualQty: '0', unitCost: '', lotCode: '', expiryDate: '',
+  id: newKey(), productKey, quantity: '1', actualQty: '0', unitCost: '', lotCode: '', expiryDate: '', serialNumbers: '',
   direction: 'Thành phần', warehouse,
 });
 
@@ -395,7 +418,15 @@ export const InventoryModule: React.FC = () => {
       const commonLines = draftLines.map((line) => {
         const product = data.find((item) => item.key === line.productKey);
         if (!product) throw new Error('Chọn mặt hàng có trong danh mục.');
-        const base: Record<string, any> = { productKey: product.key, lotCode: line.lotCode.trim() };
+        const serialList = String(line.serialNumbers || '')
+          .split(/[\n,;]+/)
+          .map((s) => s.trim())
+          .filter(Boolean);
+        const base: Record<string, any> = {
+          productKey: product.key,
+          lotCode: line.lotCode.trim(),
+          ...(serialList.length ? { serialNumbers: serialList } : {}),
+        };
         if (isAssembly) {
           const producesItem = transactionDraft.type === 'Lắp ráp' ? line.direction === 'Thành phẩm' : line.direction === 'Thành phần';
           base.direction = line.direction;
@@ -860,6 +891,34 @@ export const InventoryModule: React.FC = () => {
             {isImport && <Field label="Nhà cung cấp / tham chiếu"><input style={fieldStyle} value={transactionDraft.reason} onChange={(event) => updateTransaction('reason', event.target.value)} /></Field>}
             {isTransfer && <Field label="Lý do điều chuyển"><input style={fieldStyle} value={transactionDraft.reason} onChange={(event) => updateTransaction('reason', event.target.value)} /></Field>}
           </div>
+          {(isImport || isExport) && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+              <div style={{ fontSize: 12.5, color: '#64748B' }}>
+                {isImport ? 'Chọn nhanh nghiệp vụ và tài khoản đối ứng nhập kho (8 mẫu chuẩn):' : 'Chọn nhanh nghiệp vụ và tài khoản đối ứng xuất kho (8 mẫu chuẩn):'}
+              </div>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                {(isImport ? STOCK_RECEIPT_PRESETS : STOCK_ISSUE_PRESETS).map((preset) => {
+                  const active = transactionDraft.suggestedAccount === preset.account && transactionDraft.reason === preset.reason;
+                  return (
+                    <Button
+                      key={preset.key}
+                      type={active ? 'primary' : 'default'}
+                      style={active ? { backgroundColor: '#009688', borderColor: '#009688' } : undefined}
+                      onClick={() => {
+                        setTransactionDraft((current) => ({
+                          ...current,
+                          reason: preset.reason,
+                          suggestedAccount: preset.account,
+                        }));
+                      }}
+                    >
+                      {preset.label}
+                    </Button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}><span>Dòng hàng</span><Button icon={<PlusOutlined />} onClick={() => setDraftLines((current) => [...current, newLine(data[0]?.key || '', settings.warehouseNames[0] || 'Kho chính')])}>Thêm dòng</Button></div>
           {draftLines.map((line, index) => {
             const product = data.find((item) => item.key === line.productKey);
@@ -875,6 +934,16 @@ export const InventoryModule: React.FC = () => {
               {product?.lotManaged && <Field label="Số lô"><input required={isImport || isAudit || assemblyOutput} style={fieldStyle} value={line.lotCode} onChange={(event) => updateLine(index, 'lotCode', event.target.value)} /></Field>}
               {product?.lotManaged && requiresExpiry && <Field label="Hạn sử dụng khi tăng tồn"><input required type="date" style={fieldStyle} value={line.expiryDate} onChange={(event) => updateLine(index, 'expiryDate', event.target.value)} /></Field>}
               {isAssembly && <Field label="Kho"><select style={fieldStyle} value={line.warehouse} onChange={(event) => updateLine(index, 'warehouse', event.target.value)}>{warehouseValues.map((warehouse) => <option key={warehouse}>{warehouse}</option>)}</select></Field>}
+              {(isImport || isExport || isTransfer) && (
+                <Field label={`Serial / IMEI (${String(line.serialNumbers || '').split(/[\n,;]+/).map((s) => s.trim()).filter(Boolean).length} mã)`}>
+                  <input
+                    style={fieldStyle}
+                    placeholder="SN001, SN002..."
+                    value={line.serialNumbers || ''}
+                    onChange={(event) => updateLine(index, 'serialNumbers', event.target.value)}
+                  />
+                </Field>
+              )}
             </div><div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 8, color: '#64748B', fontSize: 11 }}><span>{product ? `Tồn hiện tại: ${product.stockQty} ${product.unit} · ${product.warehouse}` : 'Chọn mặt hàng để xem tồn'}</span>{draftLines.length > 1 && <Button danger onClick={() => setDraftLines((current) => current.filter((_, row) => row !== index))}>Bỏ dòng</Button>}</div></div>;
           })}
           {isDelivery && <Field label="Ghi chú giao hàng"><textarea style={{ ...fieldStyle, minHeight: 60 }} value={transactionDraft.notes} onChange={(event) => updateTransaction('notes', event.target.value)} /></Field>}

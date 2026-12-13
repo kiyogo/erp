@@ -3,7 +3,6 @@ import React, { useEffect, useState } from 'react';
 import {
   PlusOutlined,
   SearchOutlined,
-  DownloadOutlined,
   CalendarOutlined,
   CheckCircleOutlined,
   EyeOutlined,
@@ -15,9 +14,10 @@ import {
   DatabaseOutlined,
 } from '@ant-design/icons';
 import { KTable } from '../../components/KTable';
-import { Modal, Form, Input, Select, Button, message, Tag, Drawer, Card, Tooltip, Progress } from '../../custom-ui';
-import { exportRecordToPdf, exportRowsToXlsx } from '../../utils/fileExporter';
-import { prepaidExpenseApi } from '../../api/endpoints';
+import { ExportMenuButton } from '../../components/common/ExportMenuButton';
+import { Modal, Form, Input, Select, Button, Checkbox, message, Tag, Drawer, Card, Tooltip, Progress } from '../../custom-ui';
+import { exportRecordToPdf } from '../../utils/fileExporter';
+import { generalLedgerApi, prepaidExpenseApi } from '../../api/endpoints';
 import { CoaAccountSelect, DepartmentSelect } from './FinanceMasterSelects';
 
 export interface EnterprisePrepaidExpense {
@@ -62,6 +62,16 @@ export const PrepaidExpensesModule: React.FC = () => {
   const [amortizeTarget, setAmortizeTarget] = useState<EnterprisePrepaidExpense | null>(null);
   const [amortizing, setAmortizing] = useState(false);
   const [amortizeForm] = Form.useForm();
+  const [actionTarget, setActionTarget] = useState<{ item: EnterprisePrepaidExpense; mode: 'transfer' | 'dispose' } | null>(null);
+  const [actionDate, setActionDate] = useState(() =>
+    new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date()),
+  );
+  const [actionDepartment, setActionDepartment] = useState('');
+  const [actionExpenseAccount, setActionExpenseAccount] = useState('6422');
+  const [actionDisposeType, setActionDisposeType] = useState<'Hỏng' | 'Mất' | 'Thanh lý'>('Hỏng');
+  const [actionAllocateNow, setActionAllocateNow] = useState(true);
+  const [actionReason, setActionReason] = useState('');
+  const [actionSubmitting, setActionSubmitting] = useState(false);
 
   const totalPrepaid = data.reduce((sum, item) => sum + item.totalAmount, 0);
   const totalAllocated = data.reduce((sum, item) => sum + item.allocatedAmount, 0);
@@ -187,9 +197,9 @@ export const PrepaidExpensesModule: React.FC = () => {
     {
       title: 'Thao tác',
       key: 'actions',
-      width: 210,
+      width: 370,
       render: (_: any, record: EnterprisePrepaidExpense) => (
-        <div style={{ display: 'flex', gap: 6 }}>
+        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
           <Button
             icon={<EyeOutlined />}
             onClick={() => {
@@ -200,17 +210,41 @@ export const PrepaidExpensesModule: React.FC = () => {
             Phân kỳ
           </Button>
           {record.status === 'Đang phân bổ' && record.remainingAmount > 0 && (
-            <Button
-              type="primary"
-              style={{ backgroundColor: '#009688', borderColor: '#009688' }}
-              onClick={() => {
-                setAmortizeTarget(record);
-                const nowPeriod = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh', year: 'numeric', month: '2-digit' }).format(new Date());
-                amortizeForm.setFieldsValue({ period: nowPeriod, targetAccount: '' });
-              }}
-            >
-              Phân bổ kỳ
-            </Button>
+            <>
+              <Button
+                type="primary"
+                style={{ backgroundColor: '#009688', borderColor: '#009688' }}
+                onClick={() => {
+                  setAmortizeTarget(record);
+                  const nowPeriod = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh', year: 'numeric', month: '2-digit' }).format(new Date());
+                  amortizeForm.setFieldsValue({ period: nowPeriod, targetAccount: '' });
+                }}
+              >
+                Phân bổ kỳ
+              </Button>
+              <Button
+                onClick={() => {
+                  setActionTarget({ item: record, mode: 'transfer' });
+                  setActionDepartment(record.department || '');
+                  setActionExpenseAccount('6422');
+                  setActionReason('');
+                }}
+              >
+                Điều chuyển
+              </Button>
+              <Button
+                danger
+                onClick={() => {
+                  setActionTarget({ item: record, mode: 'dispose' });
+                  setActionDisposeType('Hỏng');
+                  setActionExpenseAccount('6422');
+                  setActionAllocateNow(true);
+                  setActionReason('');
+                }}
+              >
+                Ghi giảm
+              </Button>
+            </>
           )}
         </div>
       ),
@@ -289,9 +323,19 @@ export const PrepaidExpensesModule: React.FC = () => {
             allowClear
           />
 
-          <Button icon={<DownloadOutlined />} onClick={() => { if (!filteredData.length) { message.warning('Không có khoản chi phí để xuất.'); return; } const count = exportRowsToXlsx('So_chi_phi_tra_truoc', [{ title: 'Mã', dataIndex: 'code' }, { title: 'Tên khoản', dataIndex: 'name' }, { title: 'Nhóm', dataIndex: 'category' }, { title: 'Tổng chi phí', dataIndex: 'totalAmount' }, { title: 'Số kỳ phân bổ', dataIndex: 'allocationMonths' }, { title: 'Phân bổ mỗi tháng', dataIndex: 'monthlyAmount' }, { title: 'Đã phân bổ', dataIndex: 'allocatedAmount' }, { title: 'Còn lại', dataIndex: 'remainingAmount' }, { title: 'Bộ phận', dataIndex: 'department' }, { title: 'Bắt đầu phân bổ', dataIndex: 'startDate' }, { title: 'Tài khoản', dataIndex: 'accountCode' }, { title: 'Trạng thái', dataIndex: 'status' }], filteredData); message.success(`Đã xuất ${count} khoản chi phí ra tệp Excel.`); }}>
-            Xuất Sổ CPTT
-          </Button>
+          <ExportMenuButton
+            label="Xuất Sổ CPTT"
+            fileName="So_chi_phi_tra_truoc_242"
+            title="Sổ theo dõi CCDC và Chi phí trả trước (TK 242)"
+            disabled={filteredData.length === 0}
+            getMatrix={() => ({
+              headers: ['Mã', 'Tên khoản', 'Nhóm', 'Tổng chi phí', 'Số kỳ phân bổ', 'Phân bổ mỗi tháng', 'Đã phân bổ', 'Còn lại', 'Bộ phận', 'Bắt đầu phân bổ', 'Tài khoản', 'Trạng thái'],
+              rows: filteredData.map((r) => [
+                r.code, r.name, r.category, r.totalAmount, r.allocationMonths, r.monthlyAmount,
+                r.allocatedAmount, r.remainingAmount, r.department, r.startDate, r.accountCode, r.status,
+              ]),
+            })}
+          />
 
           <Button
             type="primary"
@@ -403,6 +447,112 @@ export const PrepaidExpensesModule: React.FC = () => {
             <CoaAccountSelect />
           </Form.Item>
         </Form>
+      </Modal>
+
+      <Modal
+        title={
+          actionTarget?.mode === 'transfer'
+            ? `Điều chuyển bộ phận sử dụng CCDC và CPTT · ${actionTarget.item.code}`
+            : `Ghi giảm CCDC và Chi phí trả trước · ${actionTarget?.item.code || ''}`
+        }
+        open={Boolean(actionTarget)}
+        onCancel={() => !actionSubmitting && setActionTarget(null)}
+        footer={null}
+        width={620}
+      >
+        {actionTarget && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 14, marginTop: 14 }}>
+            <div style={{ fontSize: 13, color: '#475569' }}>
+              Khoản mục: {actionTarget.item.name} · Bộ phận hiện tại: {actionTarget.item.department} · Giá trị còn lại: {actionTarget.item.remainingAmount.toLocaleString('vi-VN')} ₫
+            </div>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+              <div>
+                <div style={{ fontSize: 13, marginBottom: 4 }}>Ngày hiệu lực</div>
+                <Input type="date" value={actionDate} onChange={(e: any) => setActionDate(e.target.value)} />
+              </div>
+              {actionTarget.mode === 'transfer' ? (
+                <div>
+                  <div style={{ fontSize: 13, marginBottom: 4 }}>Bộ phận tiếp nhận mới</div>
+                  <DepartmentSelect value={actionDepartment} onChange={(val: string) => setActionDepartment(val)} />
+                </div>
+              ) : (
+                <div>
+                  <div style={{ fontSize: 13, marginBottom: 4 }}>Nguyên nhân ghi giảm</div>
+                  <Select
+                    value={actionDisposeType}
+                    style={{ width: '100%' }}
+                    onChange={(val: any) => setActionDisposeType(val)}
+                    options={[
+                      { value: 'Hỏng', label: 'Hỏng không tiếp tục sử dụng' },
+                      { value: 'Mất', label: 'Mất mát, thiếu hụt' },
+                      { value: 'Thanh lý', label: 'Thanh lý, nhượng bán' },
+                    ]}
+                  />
+                </div>
+              )}
+            </div>
+            <div>
+              <div style={{ fontSize: 13, marginBottom: 4 }}>Tài khoản chi phí hạch toán</div>
+              <CoaAccountSelect value={actionExpenseAccount} onChange={(val: string) => setActionExpenseAccount(val)} />
+            </div>
+            {actionTarget.mode === 'dispose' && (
+              <Checkbox checked={actionAllocateNow} onChange={(e: any) => setActionAllocateNow(Boolean(e.target.checked))}>
+                Phân bổ nốt toàn bộ giá trị còn lại ({actionTarget.item.remainingAmount.toLocaleString('vi-VN')} ₫) vào chi phí ngay (Nợ {actionExpenseAccount || '6422'} / Có {actionTarget.item.accountCode || '242'})
+              </Checkbox>
+            )}
+            <div>
+              <div style={{ fontSize: 13, marginBottom: 4 }}>Lý do và diễn giải chứng từ</div>
+              <Input
+                value={actionReason}
+                placeholder={actionTarget.mode === 'transfer' ? 'Điều chuyển công cụ sang phòng ban khác' : 'Biên bản báo hỏng hoặc thanh lý CCDC'}
+                onChange={(e: any) => setActionReason(e.target.value)}
+              />
+            </div>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+              <Button disabled={actionSubmitting} onClick={() => setActionTarget(null)}>Hủy</Button>
+              <Button
+                type="primary"
+                danger={actionTarget.mode === 'dispose'}
+                loading={actionSubmitting}
+                style={actionTarget.mode === 'transfer' ? { backgroundColor: '#009688', borderColor: '#009688' } : undefined}
+                onClick={async () => {
+                  if (!actionReason.trim()) {
+                    message.error('Vui lòng nhập lý do thực hiện.');
+                    return;
+                  }
+                  if (actionTarget.mode === 'transfer' && !actionDepartment.trim()) {
+                    message.error('Vui lòng chọn bộ phận tiếp nhận mới.');
+                    return;
+                  }
+                  setActionSubmitting(true);
+                  try {
+                    const { data: res } = await generalLedgerApi.transferOrDisposePrepaid(actionTarget.item.key, {
+                      actionType: actionTarget.mode,
+                      effectiveDate: actionDate,
+                      reason: actionReason.trim(),
+                      ...(actionTarget.mode === 'transfer'
+                        ? { newDepartment: actionDepartment.trim(), newExpenseAccount: actionExpenseAccount || '6422' }
+                        : { disposeType: actionDisposeType, expenseAccount: actionExpenseAccount || '6422', allocateRemainingNow: actionAllocateNow }),
+                    });
+                    await dataService.refreshGenericData('finance_prepaid');
+                    message.success(
+                      actionTarget.mode === 'transfer'
+                        ? `Đã điều chuyển ${actionTarget.item.code} sang bộ phận ${actionDepartment}.`
+                        : `Đã ghi giảm ${actionTarget.item.code}${res.glRecord ? ` và ghi Sổ Cái ${res.glRecord.voucherCode}` : ''}.`,
+                    );
+                    setActionTarget(null);
+                  } catch (err: any) {
+                    message.error(err?.response?.data?.message || 'Không thực hiện được nghiệp vụ TK 242.');
+                  } finally {
+                    setActionSubmitting(false);
+                  }
+                }}
+              >
+                {actionTarget.mode === 'transfer' ? 'Xác nhận điều chuyển' : 'Xác nhận ghi giảm 242'}
+              </Button>
+            </div>
+          </div>
+        )}
       </Modal>
 
       {/* DRAWER: Bảng Phân Kỳ Phân Bổ CPTT */}

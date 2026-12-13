@@ -1,6 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  DownloadOutlined,
   EditOutlined,
   EyeOutlined,
   FileProtectOutlined,
@@ -10,6 +9,7 @@ import {
 } from '@ant-design/icons';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { KTable } from '../../components/KTable';
+import { ExportMenuButton } from '../../components/common/ExportMenuButton';
 import { DialogPaginationBar, useDialogPagination } from '../../components/DialogPaginationBar';
 import { filesApi, financeLoanEventsApi, financePaymentAccountsApi, systemApi, type FinanceLoanEvent, type FinanceLoanScheduleAdjustment, type FinancePaymentAccount } from '../../api/endpoints';
 import { dataService } from '../../services/dataService';
@@ -146,6 +146,7 @@ export const LoansModule: React.FC<{ defaultType?: string }> = () => {
   const [accountingRegime, setAccountingRegime] = useState('');
   const [chartAccounts, setChartAccounts] = useState<Array<{ code: string; name: string; parentCode?: string; accountingRegime: string; status: string; accountType: string }>>([]);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const saveAndDisburseRef = useRef(false);
   const rateRowsPager = useDialogPagination(rateRows, modalOpen ? (editingLoan?.key || 'new') : null, 10);
   const scheduleRowsPager = useDialogPagination(scheduleRows, modalOpen ? (editingLoan?.key || 'new') : null, 10);
   const scheduleAdjustmentPager = useDialogPagination(scheduleAdjustmentRows, scheduleAdjustmentOpen ? (selectedLoan?.key || 'adj') : null, 10);
@@ -485,18 +486,30 @@ export const LoansModule: React.FC<{ defaultType?: string }> = () => {
         attachments: [...savedAttachments, ...uploadedAttachments],
         loanType: direction === 'borrow' ? 'Khế ước đi vay' : 'Khế ước cho vay',
       };
+      let savedLoanRecord: EnterpriseLoanItem | null = null;
       if (editingLoan) {
         const saved = await dataService.updateGenericRecord('finance_loans', item);
+        savedLoanRecord = (saved as EnterpriseLoanItem) || item;
         message.success(`Đã cập nhật khế ước ${contractCode}.`);
         ((saved?.legalWarnings || []) as string[]).forEach((warning) => message.warning(warning, 8));
       } else {
         const saved = await dataService.createGenericRecord('finance_loans', item);
+        savedLoanRecord = (saved as EnterpriseLoanItem) || item;
         message.success(`Đã lưu khế ước ${contractCode}.`);
         ((saved?.legalWarnings || []) as string[]).forEach((warning) => message.warning(warning, 8));
       }
       const removalResults = await Promise.allSettled(removedAttachments.map(file => filesApi.remove(file.id)));
       if (removalResults.some(result => result.status === 'rejected')) message.warning('Khế ước đã lưu, nhưng một số tệp đã bỏ chưa được xóa khỏi kho tệp.');
+      const shouldOpenDisburse = saveAndDisburseRef.current && !editingLoan && direction === 'borrow';
+      saveAndDisburseRef.current = false;
       closeForm();
+      if (shouldOpenDisburse && savedLoanRecord) {
+        if (cashAccounts.length > 0) {
+          openLoanEvent(savedLoanRecord, 'disbursement');
+        } else {
+          message.warning('Khế ước đã lưu. Hãy thêm tài khoản ngân hàng hoặc quỹ tiền mặt trước khi lập Giấy báo Có giải ngân.');
+        }
+      }
     } catch (error: any) {
       const cleanup = await Promise.allSettled(uploadedAttachments.map(file => filesApi.remove(file.id)));
       if (cleanup.some(result => result.status === 'rejected')) {
@@ -547,19 +560,41 @@ export const LoansModule: React.FC<{ defaultType?: string }> = () => {
         </div>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           <Input prefix={<SearchOutlined />} placeholder="Tìm số khế ước, đối tượng..." value={searchText} onChange={event => setSearchText(event.target.value)} allowClear style={{ width: 280 }} />
-          <Button icon={<DownloadOutlined />} disabled={!visibleData.length} onClick={() => downloadFile(`khue_uoc_${routeDirection}.xlsx`, generateValidXlsxBlob([
-            ['Số khế ước', 'Loại khế ước', 'Đối tượng', 'Hợp đồng tín dụng', 'Mục đích vay', 'Giá trị khoản vay', 'Loại tiền', 'Tài khoản nợ gốc', 'Tài khoản lãi vay', 'Ngày giải ngân', 'Ngày đáo hạn'],
-            ...visibleData.map(loan => [loan.contractCode, loanDirectionOf(loan) === 'borrow' ? 'Đi vay' : 'Cho vay', loanCounterparty(loan), loan.creditContract || '', loan.purpose || '', loan.principalAmount, loan.currency || 'VND', loan.principalAccount || '', loan.interestAccount || '', loan.disbursedDate, loan.dueDate]),
-          ]))}>Xuất Excel</Button>
-          <Button icon={<DownloadOutlined />} disabled={!debtReportRows.length} onClick={() => downloadFile(`bao_cao_du_no_${routeDirection}.xlsx`, generateValidXlsxBlob([
-            ['Số khế ước', 'Loại', 'Đối tượng', 'Gốc hợp đồng', 'Đã giải ngân', 'Đã trả hoặc thu gốc', 'Dư nợ gốc', 'Lãi đã trả hoặc thu', 'Ngày đáo hạn'],
-            ...debtReportRows.map(row => [row.contractCode, row.direction, row.counterparty, row.principalContracted, row.principalDrawn, row.principalRepaid, row.outstandingPrincipal, row.interestSettled, row.dueDate]),
-          ]))}>Báo cáo dư nợ</Button>
-          <Button icon={<DownloadOutlined />} disabled={!dueReportRows.length} onClick={() => downloadFile(`bao_cao_den_han_${routeDirection}.xlsx`, generateValidXlsxBlob([
-            ['Ngày lập báo cáo', businessDate],
-            ['Số khế ước', 'Nghiệp vụ', 'Đối tượng', 'Ngày đến hạn', 'Gốc còn theo lịch', 'Lãi còn theo lịch', 'Trạng thái'],
-            ...dueReportRows.map(row => [row.contractCode, row.direction, row.counterparty, row.dueDate, row.principalDue, row.interestDue ?? '', row.status]),
-          ]))}>Báo cáo đến hạn</Button>
+          <ExportMenuButton
+            label="Xuất"
+            fileName={`Danh_sach_khe_uoc_${routeDirection}`}
+            title="Danh sách khế ước vay"
+            disabled={!visibleData.length}
+            getMatrix={() => ({
+              headers: ['Số khế ước', 'Loại khế ước', 'Đối tượng', 'Hợp đồng tín dụng', 'Mục đích vay', 'Giá trị khoản vay', 'Loại tiền', 'Tài khoản nợ gốc', 'Tài khoản lãi vay', 'Ngày giải ngân', 'Ngày đáo hạn'],
+              rows: visibleData.map(loan => [loan.contractCode, loanDirectionOf(loan) === 'borrow' ? 'Đi vay' : 'Cho vay', loanCounterparty(loan), loan.creditContract || '', loan.purpose || '', loan.principalAmount, loan.currency || 'VND', loan.principalAccount || '', loan.interestAccount || '', loan.disbursedDate, loan.dueDate]),
+            })}
+            extraActions={[
+              {
+                key: 'debt_report',
+                label: 'Xuất Báo cáo dư nợ Excel',
+                onClick: () => {
+                  if (!debtReportRows.length) { message.warning('Chưa có dữ liệu báo cáo dư nợ.'); return; }
+                  downloadFile(`bao_cao_du_no_${routeDirection}.xlsx`, generateValidXlsxBlob([
+                    ['Số khế ước', 'Loại', 'Đối tượng', 'Gốc hợp đồng', 'Đã giải ngân', 'Đã trả hoặc thu gốc', 'Dư nợ gốc', 'Lãi đã trả hoặc thu', 'Ngày đáo hạn'],
+                    ...debtReportRows.map(row => [row.contractCode, row.direction, row.counterparty, row.principalContracted, row.principalDrawn, row.principalRepaid, row.outstandingPrincipal, row.interestSettled, row.dueDate]),
+                  ]));
+                },
+              },
+              {
+                key: 'due_report',
+                label: 'Xuất Báo cáo đến hạn Excel',
+                onClick: () => {
+                  if (!dueReportRows.length) { message.warning('Chưa có dữ liệu báo cáo đến hạn.'); return; }
+                  downloadFile(`bao_cao_den_han_${routeDirection}.xlsx`, generateValidXlsxBlob([
+                    ['Ngày lập báo cáo', businessDate],
+                    ['Số khế ước', 'Nghiệp vụ', 'Đối tượng', 'Ngày đến hạn', 'Gốc còn theo lịch', 'Lãi còn theo lịch', 'Trạng thái'],
+                    ...dueReportRows.map(row => [row.contractCode, row.direction, row.counterparty, row.dueDate, row.principalDue, row.interestDue ?? '', row.status]),
+                  ]));
+                },
+              },
+            ]}
+          />
           <Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>Thêm khế ước</Button>
         </div>
       </div>
@@ -586,7 +621,31 @@ export const LoansModule: React.FC<{ defaultType?: string }> = () => {
         onCancel={closeForm}
         footer={[
           <Button key="cancel" onClick={closeForm}>Hủy</Button>,
-          <Button key="save" type="primary" loading={saving} onClick={() => form.submit()}>Lưu</Button>,
+          ...(!editingLoan && !isLend
+            ? [
+                <Button
+                  key="save-and-credit"
+                  loading={saving}
+                  onClick={() => {
+                    saveAndDisburseRef.current = true;
+                    form.submit();
+                  }}
+                >
+                  Lưu và lập Giấy báo Có nhận tiền
+                </Button>,
+              ]
+            : []),
+          <Button
+            key="save"
+            type="primary"
+            loading={saving}
+            onClick={() => {
+              saveAndDisburseRef.current = false;
+              form.submit();
+            }}
+          >
+            Lưu
+          </Button>,
         ]}
         width="min(1120px, calc(100vw - 32px))"
       >

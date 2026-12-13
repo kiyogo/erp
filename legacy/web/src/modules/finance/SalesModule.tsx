@@ -17,6 +17,7 @@ import { TradeAdjustmentsModule } from './TradeAdjustmentsModule';
 import { TradeTermsFields } from './TradeTermsFields';
 import { TaxCodeLookupButton } from './TaxCodeLookupModal';
 import { CustomerCreditLimitsModal, MultiOptionQuoteAndHandoverModal } from './TradeAndLoanDepthModals';
+import { PosAndWarrantyRmaPanel } from './PosAndWarrantyRmaPanel';
 import { DocumentLinesEditor, DocumentLinesLink, DocumentLinesModal } from './DocumentLinesEditor';
 import { linesDraftProblem, linesNet, linesPayload, type DocumentLineDraft } from './documentLines';
 import { isAdjustment, netTradeTotals } from './tradeAdjustments';
@@ -65,7 +66,7 @@ const SalesDocumentsModule: React.FC = () => {
   const location = useLocation();
   const navigate = useNavigate();
   const currentPath = location.pathname.replace(/^\/admin/, '');
-  const [viewMode, setViewMode] = useState<'list' | 'process' | 'debt'>('list');
+  const [viewMode, setViewMode] = useState<'list' | 'process' | 'debt' | 'pos' | 'rma'>('list');
 
   const [data, setData] = useState<FinanceDocument[]>([]);
   const [loading, setLoading] = useState(false);
@@ -601,11 +602,13 @@ const SalesDocumentsModule: React.FC = () => {
     <div style={{ padding: '16px 10px', width: '100%', boxSizing: 'border-box' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 14 }}>
         <Segmented
-          value={viewMode === 'process' ? 'process' : viewMode === 'debt' ? 'debt' : isQuotes ? 'quotes' : isContracts ? 'contracts' : isCharts ? 'charts' : 'orders'}
+          value={viewMode === 'process' ? 'process' : viewMode === 'debt' ? 'debt' : viewMode === 'pos' ? 'pos' : viewMode === 'rma' ? 'rma' : isQuotes ? 'quotes' : isContracts ? 'contracts' : isCharts ? 'charts' : 'orders'}
           onChange={(val) => {
             const v = String(val);
             if (v === 'process') { setViewMode('process'); return; }
             if (v === 'debt') { setViewMode('debt'); return; }
+            if (v === 'pos') { setViewMode('pos'); return; }
+            if (v === 'rma') { setViewMode('rma'); return; }
             setViewMode('list');
             if (v === 'quotes') navigate('/admin/finance/sales/quotes');
             else if (v === 'contracts') navigate('/admin/finance/sales/contracts');
@@ -617,6 +620,8 @@ const SalesDocumentsModule: React.FC = () => {
             { value: 'quotes', label: 'Báo giá' },
             { value: 'orders', label: 'Chứng từ bán hàng' },
             { value: 'contracts', label: 'Hợp đồng bán' },
+            { value: 'pos', label: 'Bán quầy POS' },
+            { value: 'rma', label: 'Bảo hành RMA' },
             { value: 'debt', label: 'Đối chiếu công nợ' },
             { value: 'charts', label: 'Biểu đồ' },
           ]}
@@ -717,6 +722,10 @@ const SalesDocumentsModule: React.FC = () => {
             { label: 'Tổng quan dòng tiền', path: '/admin/finance/cash/flow' },
           ]}
         />
+      ) : viewMode === 'pos' ? (
+        <PosAndWarrantyRmaPanel mode="pos" />
+      ) : viewMode === 'rma' ? (
+        <PosAndWarrantyRmaPanel mode="rma" />
       ) : viewMode === 'debt' ? (
         <DebtReconciliationPanel side="receivable" documents={data} loading={loading} />
       ) : isCharts ? renderDynamicChart() : (
