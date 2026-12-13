@@ -1904,7 +1904,7 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
                   <Input
                     aria-label="Lọc theo nội dung chuyển tiền"
                     prefix={<SearchOutlined style={{ color: '#94A3B8' }} />}
-                    placeholder="VD: KMCNAP, MOMO hoặc KMCNAP -hoan"
+                    placeholder="VD: DH001, MOMO hoặc thanh toan -hoan"
                     value={batchFilters.contentQuery}
                     onChange={(e) => updateBatchFilter('contentQuery', e.target.value)}
                     onPressEnter={handleApplyBatchSearch}

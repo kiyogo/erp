@@ -104,9 +104,10 @@ test('calculateTaxQuote computes VAT-inclusive hosting quote, TheSieuRe fee, and
 
 test('classifyBankTransaction matches payment prefixes, non-cash threshold, and foreign contractors', () => {
   const policy = defaultTaxPolicy();
-  const topup = classifyBankTransaction({ content: 'MBVCB KMCNAP8X9A12 chuyen khoan', transferType: 'in', amount: 50_000, transactionDate: '2026-12-08' }, policy);
-  assert.equal(topup.matchedCode, 'KMCNAP8X9A12');
-  assert.equal(topup.probableApp, 'kiyomc');
+  const topup = classifyBankTransaction({ content: 'MBVCB ORD8X9A12 chuyen khoan', transferType: 'in', amount: 50_000, transactionDate: '2026-12-08' }, policy);
+  assert.equal(topup.matchedCode, 'ORD8X9A12');
+  assert.equal(topup.matchedPrefix, 'ORD');
+  assert.equal(topup.probableApp, '');
 
   const cloudOut = classifyBankTransaction({ content: 'PAYMENT HETZNER ONLINE GMBH', transferType: 'out', amount: 8_000_000, transactionDate: '2026-12-08' }, policy);
   assert.equal(cloudOut.foreignVendor?.id, 'hetzner');

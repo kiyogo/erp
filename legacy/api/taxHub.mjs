@@ -1904,7 +1904,7 @@ function buildDefaultCashDraftFromBankTx(bankRow, matchedBank, accountingCtx, li
     } else if (
       !linkedEinvoice
       && !bankRow.payment_code
-      && (/dev\s*test/i.test(contentText) || (/nguyen\s*duc\s*dai\s*son/i.test(contentText) && !/kmc/i.test(contentText)))
+      && (/dev\s*test/i.test(contentText) || /chuyen\s*khoan\s*noi\s*bo|nop\s*tam/i.test(contentText))
     ) {
       counterCode = pickValidLedgerCode(validSet, ['3388', '3318'], '3388');
       category = 'Thu chuyển khoản nội bộ hoặc chủ sở hữu nộp tạm';
@@ -2299,28 +2299,21 @@ async function ensureDraftEInvoiceFromBankCashVoucher(bankRow, cashRow, options 
     return { created: false, skipped: true, reason: 'invalid_amount' };
   }
 
-  const combinedText = `${bankRow.payment_code || ''} ${bankRow.reference_code || ''} ${bankRow.content || ''} ${cashRow.reference || ''} ${cashRow.note || ''}`.toUpperCase();
-  const isKiyoMc = combinedText.includes('KMCNAP') || String(bankRow.probable_app || '').toLowerCase() === 'kiyomc';
-  const isKiShop = String(bankRow.probable_app || '').toLowerCase() === 'kishop';
-  const appCode = isKiyoMc ? 'kiyomc' : (isKiShop ? 'kishop' : (String(bankRow.probable_app || '').trim().toLowerCase() || 'erp'));
-  const serviceCode = isKiShop ? 'MARKETPLACE_FEE' : 'HOSTING_SERVER';
+  const appCode = String(bankRow.probable_app || '').trim().toLowerCase() || 'erp';
+  const serviceCode = 'HOSTING_SERVER';
   const txDateIso = String(bankRow.transaction_date || cashRow.transaction_date || ts).slice(0, 10);
   const vatResolved = resolveVatRateForService(serviceCode, txDateIso, policy);
   const vatRate = Number.isFinite(Number(vatResolved?.vatRate)) && Number(vatResolved.vatRate) >= 0 ? Number(vatResolved.vatRate) : 0;
   const subtotalAmount = vatRate > 0 ? Math.round(totalAmount / (1 + vatRate / 100)) : totalAmount;
   const vatAmount = totalAmount - subtotalAmount;
 
-  const itemName = isKiyoMc
-    ? 'Dịch vụ cho thuê máy chủ đám mây (Cloud Server) KiyoMC'
-    : isKiShop
-      ? 'Dịch vụ / Hàng hóa thương mại điện tử KiShop'
-      : 'Dịch vụ công nghệ thông tin';
-  const itemUnit = isKiyoMc ? 'Gói' : 'Lần';
+  const itemName = 'Dịch vụ công nghệ thông tin';
+  const itemUnit = 'Lần';
 
   const items = [{
     line_number: 1,
     line_type: 1,
-    item_code: isKiyoMc ? 'CLOUD_KMC' : 'DV01',
+    item_code: 'DV01',
     item_name: itemName,
     name: itemName,
     unit: itemUnit,
@@ -2797,16 +2790,7 @@ function resolveRealServiceNameForEvent(eventRow, policy, metadata = {}) {
     metadata.itemName || metadata.productName || metadata.planName || metadata.serviceName || metadata.description || ''
   ).trim();
   if (explicitName) return explicitName;
-  const app = String(eventRow.app_code || '').trim().toLowerCase();
   const service = policy.serviceCatalog.find((s) => s.code === eventRow.service_code);
-  if (app === 'kiyomc') {
-    return 'Dịch vụ cho thuê máy chủ đám mây (Cloud Server) KiyoMC';
-  }
-  if (app === 'kishop') {
-    return service?.name && service.code !== 'WALLET_TOPUP'
-      ? `${service.name} KiShop`
-      : 'Dịch vụ / Hàng hóa thương mại điện tử KiShop';
-  }
   return service?.name || eventRow.service_code || 'Dịch vụ công nghệ thông tin';
 }
 
@@ -2837,7 +2821,7 @@ function buildDefaultInvoiceItemsFromEvent(eventRow, policy) {
     });
   }
   const name = resolveRealServiceNameForEvent(eventRow, policy, metadata);
-  const unit = service?.unit || (String(eventRow.app_code || '').toLowerCase() === 'kiyomc' ? 'Gói' : 'Lần');
+  const unit = service?.unit || 'Lần';
   return [{
     name,
     unit,
@@ -2881,7 +2865,7 @@ export function looksLikeUsernameOrHandle(value) {
  * - Tuyệt đối KHÔNG dùng username/nickname game làm họ tên người mua trên hóa đơn điện tử.
  * - Nếu khách hàng là người tiêu dùng không cung cấp thông tin định danh -> "Bán cho người tiêu dùng".
  * - Nếu cung cấp đầy đủ thông tin cá nhân (họ tên thật) hoặc doanh nghiệp (tên tổ chức / MST) -> dùng tương ứng.
- * - Luôn giữ lại internalUsername & internalTransactionCode trong dữ liệu nội bộ để đối soát KiyoMC/KiShop.
+ * - Luôn giữ lại internalUsername & internalTransactionCode trong dữ liệu nội bộ để đối soát web tích hợp.
  */
 export function resolveCompliantEInvoiceBuyer(rawBuyer = {}, opts = {}) {
   const src = rawBuyer && typeof rawBuyer === 'object' ? rawBuyer : {};
@@ -3311,7 +3295,7 @@ function buildOpenApiSpec(baseUrl) {
     info: {
       title: 'Kiyo Tax & Commerce Open API',
       version: '1.0.0',
-      description: 'Chuẩn API mở kết nối hệ sinh thái KIYOVN (kiyomc.com, shop.kiyo.vn, app thứ 3) với Trung tâm Thuế, SePay, Pay2S và Hóa đơn điện tử trên gp.kiyovn.fun.',
+      description: 'Chuẩn API mở kết nối các website và ứng dụng bên ngoài với Trung tâm Thuế, Sổ Thu chi, Ngân hàng và Hóa đơn điện tử trên hệ thống ERP.',
     },
     servers: [{ url: `${baseUrl}/api/v1` }],
     components: {
@@ -5034,7 +5018,7 @@ export async function handleTaxHubRequest({
     return true;
   }
 
-  // 7b. Customer-facing App-Scoped Invoice Lookup for KiyoMC / KiShop transaction history
+  // 7b. Customer-facing App-Scoped Invoice Lookup for integrated web apps
   const appOrderInvoiceMatch = /^\/tax-hub\/apps\/self\/orders\/([^/]+)\/invoice$/.exec(resource);
   if (method === 'GET' && appOrderInvoiceMatch) {
     const authCtx = await authenticateOpenApi(request, ['tax:read', 'commerce:read', 'commerce:write'], requireAdmin);
@@ -7876,9 +7860,9 @@ export async function handleTaxHubRequest({
     const body = parseJsonOrThrow(await readRawBody(request));
     const dryRun = Boolean(body.dryRun);
     const appCode = String(body.appCode || '').trim();
-    const kiyomcTargetVatRate = body.kiyomcVatRate === null || body.kiyomcVatRate === false
+    const targetVatRate = body.targetVatRate === null || body.targetVatRate === false || body.targetVatRate === undefined
       ? null
-      : (Number.isFinite(Number(body.kiyomcVatRate)) ? Number(body.kiyomcVatRate) : 10);
+      : (Number.isFinite(Number(body.targetVatRate)) ? Number(body.targetVatRate) : null);
     // TUYỆT ĐỐI CHỈ chuẩn hóa bản nháp chưa phát hành (draft/failed) - không chạm hóa đơn đã phát hành hay XML đã ký.
     const where = ["status IN ('draft', 'failed')"];
     const params = [];
@@ -7896,26 +7880,21 @@ export async function handleTaxHubRequest({
         policy,
       });
       const curItems = safeJsonParse(r.items_json, []);
-      const appLower = String(r.app_code || '').toLowerCase();
       const totalAmt = Math.round(Number(r.total_amount || 0));
       let nextVatRate = Number(r.vat_rate || 0);
       let nextSubtotal = Math.round(Number(r.subtotal_amount || 0));
       let nextVatAmount = Math.round(Number(r.vat_amount || 0));
-      const shouldRecalcVat = appLower === 'kiyomc' && kiyomcTargetVatRate !== null && nextVatRate !== kiyomcTargetVatRate && totalAmt > 0;
+      const shouldRecalcVat = targetVatRate !== null && nextVatRate !== targetVatRate && totalAmt > 0;
       if (shouldRecalcVat) {
-        nextVatRate = kiyomcTargetVatRate;
+        nextVatRate = targetVatRate;
         nextSubtotal = Math.round(totalAmt / (1 + nextVatRate / 100));
         nextVatAmount = totalAmt - nextSubtotal;
       }
-      const normalizedItems = Array.isArray(curItems) ? curItems.map((it, idx) => {
+      const normalizedItems = Array.isArray(curItems) ? curItems.map((it) => {
         const curName = String(it?.name || it?.item_name || '').trim();
         let nextItem = { ...it };
         if (['Nạp số dư dịch vụ trả trước', 'Dịch vụ số', 'WALLET_TOPUP', ''].includes(curName)) {
-          const betterName = appLower === 'kiyomc'
-            ? 'Dịch vụ cho thuê máy chủ đám mây (Cloud Server) KiyoMC'
-            : appLower === 'kishop'
-              ? 'Dịch vụ / Hàng hóa thương mại điện tử KiShop'
-              : curName || 'Dịch vụ công nghệ thông tin';
+          const betterName = curName || 'Dịch vụ công nghệ thông tin';
           nextItem = { ...nextItem, name: betterName, ...(nextItem.item_name ? { item_name: betterName } : {}) };
         }
         if (shouldRecalcVat) {
@@ -7950,7 +7929,7 @@ export async function handleTaxHubRequest({
       }
     }
     if (!dryRun && updatedCount > 0) {
-      await recordAuditEvent(actor.id, 'tax_hub.einvoice.normalize_drafts', 'tax_hub_einvoices', appCode || 'all', { updatedCount, unchangedCount, vatRecalculatedCount, kiyomcTargetVatRate });
+      await recordAuditEvent(actor.id, 'tax_hub.einvoice.normalize_drafts', 'tax_hub_einvoices', appCode || 'all', { updatedCount, unchangedCount, vatRecalculatedCount, targetVatRate });
     }
     sendJson(response, 200, { dryRun, totalScanned: rows.length, updatedCount, unchangedCount, vatRecalculatedCount });
     return true;
@@ -8054,11 +8033,7 @@ export async function handleTaxHubRequest({
     const nextItems = (Array.isArray(curItems) && curItems.length > 0 ? curItems : [{ name: '', unit: 'Gói', quantity: 1, total_amount: totalAmt }]).map((it, idx, arr) => {
       const curName = String(it?.name || it?.item_name || '').trim();
       const betterName = ['Nạp số dư dịch vụ trả trước', 'Dịch vụ số', 'WALLET_TOPUP', ''].includes(curName)
-        ? (appLower === 'kiyomc'
-          ? 'Dịch vụ cho thuê máy chủ đám mây (Cloud Server) KiyoMC'
-          : appLower === 'kishop'
-            ? 'Dịch vụ / Hàng hóa thương mại điện tử KiShop'
-            : curName || 'Dịch vụ công nghệ thông tin')
+        ? 'Dịch vụ công nghệ thông tin'
         : curName;
       const lineTotal = arr.length === 1 ? totalAmt : Math.round(Number(it?.total_amount ?? (Number(it?.amount || 0) + Number(it?.tax_amount || 0))));
       const lineSub = arr.length === 1 ? nextSubtotal : Math.round(lineTotal / (1 + Math.max(0, nextVatRate) / 100));

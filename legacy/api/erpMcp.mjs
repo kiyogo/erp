@@ -80,10 +80,10 @@ function extractPaymentTokenFromText(paymentCode, content) {
   const direct = String(paymentCode || '').trim().toUpperCase();
   if (direct && direct.length >= 6) return direct;
   const text = String(content || '').toUpperCase();
-  const kmc = /\b(KMCNAP[A-Z0-9]{4,20})\b/.exec(text);
-  if (kmc) return kmc[1];
   const mCode = /(?:MÃ|MA)\s+([A-Z0-9]{6,20})\b/.exec(text);
   if (mCode) return mCode[1];
+  const ordCode = /\b((?:ORD|DH|INV|NAP)[A-Z0-9]{4,20})\b/.exec(text);
+  if (ordCode) return ordCode[1];
   return '';
 }
 
@@ -324,7 +324,7 @@ async function computeUnpostedBankForensicAudit({ bankAccountId = '' } = {}) {
       continue;
     }
 
-    if (payToken && payToken.startsWith('KMCNAP')) {
+    if (payToken) {
       stat.cleanSalesCount += 1;
       stat.cleanSalesVnd += amount;
       if (cleanSalesSample.length < 5) {
@@ -352,7 +352,7 @@ async function computeUnpostedBankForensicAudit({ bankAccountId = '' } = {}) {
         counterparty: counterparty || 'Chưa rõ người gửi',
         reference: tx.reference_code || '',
         content: content.slice(0, 180),
-        reason: 'Tiền vào không có mã đơn hàng KMCNAP, cần kiểm tra xem là doanh thu bán hàng hay khoản thu khác',
+        reason: 'Tiền vào không có mã giao dịch hoặc mã đơn hàng, cần kiểm tra xem là doanh thu bán hàng hay khoản thu khác',
       });
     }
   }

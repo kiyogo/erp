@@ -264,7 +264,7 @@ export function defaultTaxPolicy() {
         channelType: 'bank',
         ledgerAccount: '1121',
         feePercent: 0,
-        memoPrefixes: ['KMCNAP', 'KMCSRV', 'KSHOP'],
+        memoPrefixes: ['ORD', 'DH', 'INV'],
         settlementKeywords: [],
         isNonCash: true,
         active: true,
@@ -276,7 +276,7 @@ export function defaultTaxPolicy() {
         channelType: 'bank',
         ledgerAccount: '1121',
         feePercent: 0,
-        memoPrefixes: ['KMCNAP', 'KMCSRV', 'KSHOP', 'P2S'],
+        memoPrefixes: ['ORD', 'DH', 'INV', 'P2S'],
         settlementKeywords: [],
         isNonCash: true,
         active: true,
@@ -2065,9 +2065,7 @@ export function classifyBankTransaction(tx = {}, policy = activePolicy) {
     flags.push('INTERMEDIARY_SETTLEMENT');
   }
 
-  let probableApp = '';
-  if (matchedPrefix === 'KMCNAP' || matchedPrefix === 'KMCSRV') probableApp = 'kiyomc';
-  else if (matchedPrefix === 'KSHOP') probableApp = 'kishop';
+  const probableApp = '';
 
   return {
     matchedCode: effectivePaymentCode,

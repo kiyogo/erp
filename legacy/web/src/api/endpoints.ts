@@ -2231,7 +2231,7 @@ export const taxHubApi = {
     api.get<{ active: boolean; taskType: string; label: string; total: number; processed: number; succeeded: number; failed: number; skipped: number; pendingCqtCount: number; elapsedSec: number; ratePerSec: number; etaSec: number; lastError: string; startedAt: string; finishedAt: string; syncSchedule?: TaxHubEInvoiceSyncSchedule }>('/tax-hub/einvoices/sync-progress'),
   auditEInvoiceCompliance: () =>
     api.get<{ decree: string; draftsNeedingFixCount: number; issuedWithIssuesCount: number; productionIssuedWithIssuesCount: number; sandboxIssuedWithIssuesCount: number; draftsSample: any[]; issuedWithIssues: any[] }>('/tax-hub/einvoices/compliance-audit'),
-  normalizeEInvoiceDrafts: (payload?: { dryRun?: boolean; appCode?: string; kiyomcVatRate?: number | null }) =>
+  normalizeEInvoiceDrafts: (payload?: { dryRun?: boolean; appCode?: string; targetVatRate?: number | null }) =>
     api.post<{ dryRun: boolean; totalScanned: number; updatedCount: number; unchangedCount: number; vatRecalculatedCount?: number }>('/tax-hub/einvoices/normalize-drafts', payload || {}),
   adjustEInvoice: (id: string, reason: string) => api.post<{ invoice: TaxHubEInvoice }>(`/tax-hub/einvoices/${encodeURIComponent(id)}/adjust`, { reason }),
   replaceEInvoice: (id: string, reason: string) => api.post<{ invoice: TaxHubEInvoice }>(`/tax-hub/einvoices/${encodeURIComponent(id)}/replace`, { reason }),

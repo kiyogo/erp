@@ -164,8 +164,8 @@ export const OpenApiConnectorsPanel: React.FC = () => {
       <Modal title={editing ? 'Sửa ứng dụng' : 'Thêm ứng dụng'} open={modalOpen} onCancel={() => setModalOpen(false)} footer={null} width={540}>
         <Form form={form} layout="vertical" onFinish={handleSave} style={{ marginTop: 14 }}>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-            <Form.Item name="appCode" label="Mã ứng dụng" rules={[{ required: true }]}><Input disabled={Boolean(editing)} placeholder="kiyomc" /></Form.Item>
-            <Form.Item name="name" label="Tên ứng dụng" rules={[{ required: true }]}><Input placeholder="KiyoMC Hosting" /></Form.Item>
+            <Form.Item name="appCode" label="Mã ứng dụng" rules={[{ required: true }]}><Input disabled={Boolean(editing)} placeholder="web-shop" /></Form.Item>
+            <Form.Item name="name" label="Tên ứng dụng" rules={[{ required: true }]}><Input placeholder="Website bán hàng" /></Form.Item>
           </div>
           <Form.Item name="scopes" label="Quyền truy cập" rules={[{ required: true }]}>
             <Select mode="multiple" options={scopes.map((s) => ({ value: s, label: `${s} · ${SCOPE_LABELS[s] || s}` }))} />

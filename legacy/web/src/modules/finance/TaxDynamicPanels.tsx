@@ -564,7 +564,7 @@ export const TaxPolicyEditorPanel: React.FC = () => {
             </Form.Item>
             <Form.Item name="ledgerAccount" label="Tài khoản"><Input placeholder="1388" /></Form.Item>
             <Form.Item name="feePercent" label="Tỷ lệ phí dịch vụ"><Input type="number" step="0.1" placeholder="%" /></Form.Item>
-            <Form.Item name="memoPrefixesText" label="Tiền tố mã GD"><Input placeholder="KMCNAP, KMCSRV" /></Form.Item>
+            <Form.Item name="memoPrefixesText" label="Tiền tố mã GD"><Input placeholder="DH, ORD, INV" /></Form.Item>
           </div>
           <Form.Item name="settlementKeywordsText" label="Từ khóa nhận diện rút tiền về NH"><Input placeholder="THESIEURE, TSR" /></Form.Item>
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>

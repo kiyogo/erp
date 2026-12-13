@@ -1631,8 +1631,8 @@ export const EInvoiceModule: React.FC = () => {
                   disabled={syncedBusy}
                   onClick={() => {
                     Modal.confirm({
-                      title: 'Chuẩn hóa bản nháp theo NĐ 254/2026 & thuế suất 10% Cloud',
-                      content: 'Chỉ chuẩn hóa các bản nháp chưa phát hành (draft/lỗi): đổi tên người mua thành "Bán cho người tiêu dùng" khi chưa có họ tên/MST (giữ nguyên username đối soát nội bộ), cập nhật tên dịch vụ thực tế KiyoMC/KiShop và tách lại thuế GTGT 10% cho dịch vụ Cloud KiyoMC (giữ nguyên tổng tiền thanh toán). Tuyệt đối không sửa hóa đơn đã phát hành hay XML đã ký.',
+                      title: 'Chuẩn hóa bản nháp theo NĐ 254/2026 và thuế suất GTGT',
+                      content: 'Chỉ chuẩn hóa các bản nháp chưa phát hành (nháp hoặc lỗi): đổi tên người mua thành "Bán cho người tiêu dùng" khi chưa có họ tên hoặc MST, cập nhật tên dịch vụ chuẩn và tách lại thuế GTGT theo quy định (giữ nguyên tổng tiền thanh toán). Tuyệt đối không sửa hóa đơn đã phát hành hay XML đã ký.',
                       okText: 'Chuẩn hóa bản nháp',
                       cancelText: 'Hủy',
                       onOk: async () => {
@@ -1661,7 +1661,7 @@ export const EInvoiceModule: React.FC = () => {
                           const { data: res } = await taxHubApi.normalizeEInvoiceDrafts({
                             appCode: appFilter !== 'all' ? appFilter : undefined,
                             dryRun: false,
-                            kiyomcVatRate: 10,
+                            targetVatRate: 10,
                           });
                           const sec = Math.max(0.1, (Date.now() - t0) / 1000);
                           setLiveJob((prev) => ({
@@ -1805,7 +1805,7 @@ export const EInvoiceModule: React.FC = () => {
                     onClick={() => {
                       Modal.confirm({
                         title: `Thay thế hàng loạt ${selectedReplaceableIds.length} hóa đơn đã phát hành`,
-                        content: `Hệ thống sẽ lập tự động ${selectedReplaceableIds.length} hóa đơn thay thế qua SePay eInvoice với tên người mua chuẩn NĐ 254/2026 ("Bán cho người tiêu dùng"), tên dịch vụ Cloud KiyoMC/KiShop và thuế suất 10% (giữ nguyên tổng tiền thanh toán). Hóa đơn gốc và XML đã ký được giữ nguyên lịch sử; mỗi hóa đơn thay thế tính 1 số trong gói hóa đơn.`,
+                        content: `Hệ thống sẽ lập tự động ${selectedReplaceableIds.length} hóa đơn thay thế qua SePay eInvoice với tên người mua chuẩn NĐ 254/2026 ("Bán cho người tiêu dùng"), tên dịch vụ chuẩn và thuế suất 10% (giữ nguyên tổng tiền thanh toán). Hóa đơn gốc và XML đã ký được giữ nguyên lịch sử; mỗi hóa đơn thay thế tính 1 số trong gói hóa đơn.`,
                         okText: 'Bắt đầu thay thế hàng loạt',
                         cancelText: 'Hủy',
                         onOk: async () => {

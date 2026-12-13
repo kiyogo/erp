@@ -184,7 +184,7 @@ test('App Connectors, Scoped Open API, Idempotency, SePay & Pay2S Webhooks, Reco
     occurredAt: '2026-12-08T01:10:00+07:00',
     serviceCode: 'MARKETPLACE_FEE',
     paymentChannel: 'pay2s',
-    paymentCode: 'KSHOP501',
+    paymentCode: 'ORD501',
     grossAmount: 400_000,
     platformFeeAmount: 20_000,
     marketplace: { enabled: true, grossOrderAmount: 400_000, categoryCode: 'goods', sellerType: 'individual' },
@@ -233,7 +233,7 @@ test('App Connectors, Scoped Open API, Idempotency, SePay & Pay2S Webhooks, Reco
         transactionDate: '2026-12-08 01:10:05',
         transactionNumber: 'FT261208901',
         accountNumber: '09992018',
-        content: 'KSHOP501 thanh toan don hang',
+        content: 'ORD501 thanh toan don hang',
         transferType: 'IN',
         transferAmount: 400_000,
       },
@@ -944,8 +944,8 @@ test('Decree 254/2026/ND-CP buyer compliance never uses username as buyer name a
     'production',
   );
 
-  // KiyoMC draft uses real Cloud Server service description and is queryable via customer order lookup API
-  assert.match(String(nd254Lookup.data[0].items?.[0]?.name || ''), /Cloud Server|KiyoMC/i);
+  // Generic draft uses service catalog name and is queryable via customer order lookup API
+  assert.match(String(nd254Lookup.data[0].items?.[0]?.name || ''), /Dịch vụ máy chủ|hosting|công nghệ/i);
   const custOrderInv = await req('/tax-hub/apps/self/orders/KMCNAP-ND254-01/invoice?appCode=kiyomc');
   assert.equal(custOrderInv.invoice.buyerName, 'Bán cho người tiêu dùng');
   assert.equal(custOrderInv.invoice.isLegallyIssued, false);
@@ -956,8 +956,8 @@ test('Decree 254/2026/ND-CP buyer compliance never uses username as buyer name a
   assert.equal(custByUser.data.length, 1);
   assert.equal(custByUser.data[0].externalId, 'KMCNAP-ND254-01');
 
-  // Normalize unissued KiyoMC drafts to 10% Cloud VAT while preserving gross totalAmount (110,000 -> 100,000 + 10,000)
-  const normApply = await req('/tax-hub/einvoices/normalize-drafts', 'POST', { appCode: 'kiyomc', dryRun: false, kiyomcVatRate: 10 });
+  // Normalize unissued drafts to 10% VAT while preserving gross totalAmount (110,000 -> 100,000 + 10,000)
+  const normApply = await req('/tax-hub/einvoices/normalize-drafts', 'POST', { appCode: 'kiyomc', dryRun: false, targetVatRate: 10 });
   assert.ok(normApply.vatRecalculatedCount >= 1);
   const afterNorm = await req('/tax-hub/einvoices/unified?search=KMCNAP-ND254-01&page=1&pageSize=5');
   assert.equal(afterNorm.data[0].vatRate, 10);
