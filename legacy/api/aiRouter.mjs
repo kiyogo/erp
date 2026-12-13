@@ -4,7 +4,20 @@ import { encryptField, decryptSecretStrict } from './crypto.mjs';
 
 const AI_SECRET_SCOPE = 'ai';
 const OAUTH_PENDING_TTL_MS = 15 * 60 * 1000;
-const pendingOAuthSessions = new Map();
+const CODEX_CLI_VERSION = '0.167.1';
+const CODEX_CLIENT_ID = 'app_EMoamEEZ73f0CkXaXp7hrann';
+const CODEX_DEPRECATED_MODELS = new Set([
+  'gpt-5.3-codex',
+  'gpt-5.3-codex-spark',
+  'gpt-5.4',
+  'gpt-5.4-mini',
+  'gpt-5.5',
+  'gpt-5.5-review',
+  'gpt-4.1',
+  'gpt-4o',
+]);
+
+const pendingAuthSessions = new Map();
 
 function nowIso() {
   return new Date().toISOString();
@@ -59,10 +72,10 @@ function decodeJwtPayload(jwt) {
   }
 }
 
-function cleanupPendingOAuth() {
+function cleanupPendingAuth() {
   const cutoff = Date.now() - OAUTH_PENDING_TTL_MS;
-  for (const [key, val] of pendingOAuthSessions.entries()) {
-    if (val.createdAt < cutoff) pendingOAuthSessions.delete(key);
+  for (const [key, val] of pendingAuthSessions.entries()) {
+    if (val.createdAt < cutoff) pendingAuthSessions.delete(key);
   }
 }
 
@@ -71,94 +84,53 @@ export const AI_PROVIDER_CATALOG = [
     id: 'codex',
     name: 'OpenAI Codex / ChatGPT',
     category: 'oauth',
-    authTypes: ['oauth', 'apikey'],
-    defaultModel: 'gpt-5.3-codex',
+    authTypes: ['device_code', 'apikey'],
+    defaultModel: 'gpt-6-sol',
     baseUrl: 'https://chatgpt.com/backend-api/codex/responses',
     apiFormat: 'openai-responses',
     models: [
-      { id: 'gpt-5.3-codex', name: 'GPT-5.3 Codex' },
-      { id: 'gpt-5.4', name: 'GPT-5.4' },
-      { id: 'gpt-5.4-mini', name: 'GPT-5.4 Mini' },
-      { id: 'gpt-5-mini', name: 'GPT-5 Mini' },
-      { id: 'gpt-4.1', name: 'GPT-4.1' },
+      { id: 'gpt-6.2-sol', name: 'GPT 6.2 Sol' },
+      { id: 'gpt-6.2-astra', name: 'GPT 6.2 Astra' },
+      { id: 'gpt-6.1-sol', name: 'GPT 6.1 Sol' },
+      { id: 'gpt-6-sol', name: 'GPT 6.0 Sol' },
+      { id: 'gpt-6-astra', name: 'GPT 6.0 Astra' },
+      { id: 'gpt-6-luna', name: 'GPT 6.0 Luna' },
+      { id: 'gpt-5.6-sol', name: 'GPT 5.6 Sol' },
+      { id: 'gpt-5.6-terra', name: 'GPT 5.6 Terra' },
+      { id: 'gpt-5.6-luna', name: 'GPT 5.6 Luna' },
+      { id: 'gpt-daybreak-blue-latest', name: 'GPT Daybreak Blue' },
+      { id: 'gpt-reserve', name: 'GPT Reserve' },
     ],
     oauth: {
-      flowType: 'authorization_code_pkce',
-      clientId: 'app_EMoamEEZ73f0CkXaXp7hrann',
-      authorizeUrl: 'https://auth.openai.com/oauth/authorize',
+      flowType: 'codex_device_code',
+      clientId: CODEX_CLIENT_ID,
+      deviceUserCodeUrl: 'https://auth.openai.com/api/accounts/deviceauth/usercode',
+      deviceTokenUrl: 'https://auth.openai.com/api/accounts/deviceauth/token',
+      verificationUrl: 'https://auth.openai.com/codex/device',
+      deviceRedirectUri: 'https://auth.openai.com/deviceauth/callback',
       tokenUrl: 'https://auth.openai.com/oauth/token',
-      redirectUri: 'http://localhost:1455/auth/callback',
-      scope: 'openid profile email offline_access',
-      extraParams: {
-        id_token_add_organizations: 'true',
-        codex_cli_simplified_flow: 'true',
-        originator: 'codex_cli_rs',
-      },
     },
-    description: 'Đăng nhập tài khoản ChatGPT Plus / Pro / Team qua OAuth PKCE (chuẩn 9Router).',
-  },
-  {
-    id: 'claude',
-    name: 'Claude (Anthropic OAuth)',
-    category: 'oauth',
-    authTypes: ['oauth', 'apikey'],
-    defaultModel: 'claude-sonnet-4-6',
-    baseUrl: 'https://api.anthropic.com/v1/messages',
-    apiFormat: 'anthropic',
-    models: [
-      { id: 'claude-sonnet-4-6', name: 'Claude Sonnet 4.6' },
-      { id: 'claude-opus-4-6', name: 'Claude Opus 4.6' },
-      { id: 'claude-haiku-4-5-20251001', name: 'Claude Haiku 4.5' },
-      { id: 'claude-3-7-sonnet-20250219', name: 'Claude 3.7 Sonnet' },
-    ],
-    oauth: {
-      flowType: 'authorization_code_pkce',
-      clientId: '9d1c250a-e61b-44d9-88ed-5944d1962f5e',
-      authorizeUrl: 'https://claude.ai/oauth/authorize',
-      tokenUrl: 'https://api.anthropic.com/v1/oauth/token',
-      redirectUri: 'https://console.anthropic.com/oauth/code/callback',
-      scope: 'org:create_api_key user:profile user:inference',
-    },
-    description: 'Đăng nhập tài khoản Claude Pro / Max qua OAuth PKCE hoặc API Key.',
-  },
-  {
-    id: 'antigravity',
-    name: 'Google Antigravity / Gemini',
-    category: 'oauth',
-    authTypes: ['oauth', 'apikey'],
-    defaultModel: 'gemini-2.5-pro',
-    baseUrl: 'https://generativelanguage.googleapis.com/v1beta',
-    apiFormat: 'gemini',
-    models: [
-      { id: 'gemini-2.5-pro', name: 'Gemini 2.5 Pro' },
-      { id: 'gemini-2.5-flash', name: 'Gemini 2.5 Flash' },
-      { id: 'gemini-2.0-flash', name: 'Gemini 2.0 Flash' },
-    ],
-    oauth: {
-      flowType: 'authorization_code',
-      authorizeUrl: 'https://accounts.google.com/o/oauth2/v2/auth',
-      tokenUrl: 'https://oauth2.googleapis.com/token',
-      redirectUri: 'http://localhost:51121/oauth-callback',
-      scope: 'https://www.googleapis.com/auth/cloud-platform https://www.googleapis.com/auth/userinfo.email https://www.googleapis.com/auth/userinfo.profile',
-    },
-    description: 'Kết nối Google Antigravity / Gemini qua Google OAuth hoặc Gemini API Key.',
+    description: 'Đăng nhập trực tiếp tài khoản ChatGPT bằng mã thiết bị tự động (không dùng localhost, không cần dán URL).',
   },
   {
     id: 'github',
     name: 'GitHub Copilot',
     category: 'oauth',
     authTypes: ['device_code'],
-    defaultModel: 'gpt-4.1',
+    defaultModel: 'gpt-6-sol',
     baseUrl: 'https://api.githubcopilot.com/chat/completions',
     apiFormat: 'openai',
     models: [
-      { id: 'gpt-4.1', name: 'GPT-4.1 (Copilot)' },
-      { id: 'gpt-4o', name: 'GPT-4o (Copilot)' },
-      { id: 'claude-sonnet-4', name: 'Claude Sonnet 4 (Copilot)' },
-      { id: 'gemini-2.5-pro', name: 'Gemini 2.5 Pro (Copilot)' },
+      { id: 'gpt-6-sol', name: 'GPT 6.0 Sol (Copilot)' },
+      { id: 'gpt-5.6-sol', name: 'GPT 5.6 Sol (Copilot)' },
+      { id: 'gpt-5-mini', name: 'GPT-5 Mini (Copilot)' },
+      { id: 'claude-sonnet-5.5', name: 'Claude Sonnet 5.5 (Copilot)' },
+      { id: 'claude-opus-5', name: 'Claude Opus 5 (Copilot)' },
+      { id: 'gemini-3.8-flash', name: 'Gemini 3.8 Flash (Copilot)' },
+      { id: 'gemini-4-argon', name: 'Gemini 4 Argon (Copilot)' },
     ],
     oauth: {
-      flowType: 'device_code',
+      flowType: 'github_device_code',
       clientId: 'Iv1.b507a08c87ecfe98',
       deviceCodeUrl: 'https://github.com/login/device/code',
       tokenUrl: 'https://github.com/login/oauth/access_token',
@@ -166,7 +138,73 @@ export const AI_PROVIDER_CATALOG = [
       userInfoUrl: 'https://api.github.com/user',
       scope: 'read:user',
     },
-    description: 'Đăng nhập trực tiếp bằng mã thiết bị GitHub (Device Code Flow — không cần localhost).',
+    description: 'Đăng nhập trực tiếp GitHub Copilot bằng mã thiết bị tự động (không cần dán URL).',
+  },
+  {
+    id: 'openrouter',
+    name: 'OpenRouter (Đa model: Claude, GPT, Gemini)',
+    category: 'oauth',
+    authTypes: ['oauth', 'apikey'],
+    defaultModel: 'anthropic/claude-sonnet-4.6',
+    baseUrl: 'https://openrouter.ai/api/v1',
+    apiFormat: 'openai',
+    models: [
+      { id: 'anthropic/claude-sonnet-4.6', name: 'Claude Sonnet 4.6' },
+      { id: 'anthropic/claude-opus-4.6', name: 'Claude Opus 4.6' },
+      { id: 'openai/gpt-5.4', name: 'GPT-5.4' },
+      { id: 'google/gemini-2.5-pro', name: 'Gemini 2.5 Pro' },
+      { id: 'google/gemini-2.5-flash', name: 'Gemini 2.5 Flash' },
+      { id: 'deepseek/deepseek-chat-v3-0324', name: 'DeepSeek V3' },
+    ],
+    oauth: {
+      flowType: 'domain_callback_pkce',
+      authorizeUrl: 'https://openrouter.ai/auth',
+      tokenUrl: 'https://openrouter.ai/api/v1/auth/keys',
+    },
+    description: 'Đăng nhập 1 chạm trả về trực tiếp đúng tên miền web của bạn (tự đóng tab, không cần dán URL).',
+  },
+  {
+    id: 'antigravity',
+    name: 'Google Gemini / Antigravity',
+    category: 'oauth',
+    authTypes: ['oauth', 'apikey'],
+    defaultModel: 'gemini-2.5-flash',
+    baseUrl: 'https://generativelanguage.googleapis.com/v1beta',
+    apiFormat: 'gemini',
+    models: [
+      { id: 'gemini-2.5-flash', name: 'Gemini 2.5 Flash' },
+      { id: 'gemini-2.5-pro', name: 'Gemini 2.5 Pro' },
+      { id: 'gemini-3.8-flash', name: 'Gemini 3.8 Flash' },
+      { id: 'gemini-4-neon', name: 'Gemini 4 Neon' },
+      { id: 'gemini-4-argon', name: 'Gemini 4 Argon' },
+      { id: 'gemini-2.0-flash', name: 'Gemini 2.0 Flash' },
+    ],
+    oauth: {
+      flowType: 'domain_callback_google',
+      authorizeUrl: 'https://accounts.google.com/o/oauth2/v2/auth',
+      tokenUrl: 'https://oauth2.googleapis.com/token',
+      userInfoUrl: 'https://www.googleapis.com/oauth2/v2/userinfo',
+      scope: 'openid email profile https://www.googleapis.com/auth/generative-language.retriever https://www.googleapis.com/auth/cloud-platform',
+    },
+    description: 'Đăng nhập Google OAuth trả về trực tiếp đúng tên miền web của bạn hoặc dùng Gemini API Key.',
+  },
+  {
+    id: 'claude',
+    name: 'Claude (Anthropic)',
+    category: 'apikey',
+    authTypes: ['apikey'],
+    defaultModel: 'claude-sonnet-4-6',
+    baseUrl: 'https://api.anthropic.com/v1/messages',
+    apiFormat: 'anthropic',
+    models: [
+      { id: 'claude-sonnet-5-5', name: 'Claude Sonnet 5.5' },
+      { id: 'claude-opus-5-5', name: 'Claude Opus 5.5' },
+      { id: 'claude-haiku-5-5', name: 'Claude Haiku 5.5' },
+      { id: 'claude-sonnet-4-6', name: 'Claude Sonnet 4.6' },
+      { id: 'claude-opus-4-6', name: 'Claude Opus 4.6' },
+      { id: 'claude-haiku-4-5-20251001', name: 'Claude Haiku 4.5' },
+    ],
+    description: 'Kết nối trực tiếp Anthropic Claude API bằng API Key (hỗ trợ tự tải danh sách model thật).',
   },
   {
     id: 'openai',
@@ -177,6 +215,8 @@ export const AI_PROVIDER_CATALOG = [
     baseUrl: 'https://api.openai.com/v1',
     apiFormat: 'openai',
     models: [
+      { id: 'gpt-5.4', name: 'GPT-5.4' },
+      { id: 'gpt-5.4-mini', name: 'GPT-5.4 Mini' },
       { id: 'gpt-4.1', name: 'GPT-4.1' },
       { id: 'gpt-4.1-mini', name: 'GPT-4.1 Mini' },
       { id: 'gpt-4o', name: 'GPT-4o' },
@@ -185,50 +225,19 @@ export const AI_PROVIDER_CATALOG = [
     description: 'Kết nối OpenAI Platform bằng API Key chính thức.',
   },
   {
-    id: 'anthropic',
-    name: 'Anthropic API',
-    category: 'apikey',
-    authTypes: ['apikey'],
-    defaultModel: 'claude-sonnet-4-6',
-    baseUrl: 'https://api.anthropic.com/v1/messages',
-    apiFormat: 'anthropic',
-    models: [
-      { id: 'claude-sonnet-4-6', name: 'Claude Sonnet 4.6' },
-      { id: 'claude-opus-4-6', name: 'Claude Opus 4.6' },
-      { id: 'claude-haiku-4-5-20251001', name: 'Claude Haiku 4.5' },
-    ],
-    description: 'Kết nối Anthropic Console bằng API Key chính thức.',
-  },
-  {
     id: 'google-ai',
-    name: 'Google Gemini API',
+    name: 'Google AI Studio (Gemini API)',
     category: 'apikey',
     authTypes: ['apikey'],
     defaultModel: 'gemini-2.5-flash',
     baseUrl: 'https://generativelanguage.googleapis.com/v1beta',
     apiFormat: 'gemini',
     models: [
-      { id: 'gemini-2.5-pro', name: 'Gemini 2.5 Pro' },
       { id: 'gemini-2.5-flash', name: 'Gemini 2.5 Flash' },
+      { id: 'gemini-2.5-pro', name: 'Gemini 2.5 Pro' },
       { id: 'gemini-2.0-flash', name: 'Gemini 2.0 Flash' },
     ],
-    description: 'Kết nối Google AI Studio bằng API Key (miễn phí & trả phí).',
-  },
-  {
-    id: 'openrouter',
-    name: 'OpenRouter',
-    category: 'apikey',
-    authTypes: ['apikey'],
-    defaultModel: 'anthropic/claude-sonnet-4',
-    baseUrl: 'https://openrouter.ai/api/v1',
-    apiFormat: 'openai',
-    models: [
-      { id: 'anthropic/claude-sonnet-4', name: 'Claude Sonnet 4 (OpenRouter)' },
-      { id: 'openai/gpt-4.1', name: 'GPT-4.1 (OpenRouter)' },
-      { id: 'google/gemini-2.5-pro', name: 'Gemini 2.5 Pro (OpenRouter)' },
-      { id: 'deepseek/deepseek-chat-v3-0324', name: 'DeepSeek V3 (OpenRouter)' },
-    ],
-    description: 'Truy cập hàng trăm model AI qua 1 API Key OpenRouter.',
+    description: 'Kết nối Google AI Studio bằng API Key.',
   },
   {
     id: 'deepseek',
@@ -242,7 +251,7 @@ export const AI_PROVIDER_CATALOG = [
       { id: 'deepseek-chat', name: 'DeepSeek Chat (V3)' },
       { id: 'deepseek-reasoner', name: 'DeepSeek Reasoner (R1)' },
     ],
-    description: 'Kết nối DeepSeek API chi phí thấp, hỗ trợ gọi tool tốt.',
+    description: 'Kết nối DeepSeek API.',
   },
   {
     id: 'groq',
@@ -256,7 +265,7 @@ export const AI_PROVIDER_CATALOG = [
       { id: 'llama-3.3-70b-versatile', name: 'Llama 3.3 70B' },
       { id: 'qwen-qwq-32b', name: 'Qwen QwQ 32B' },
     ],
-    description: 'Tốc độ phản hồi cực nhanh với Groq Cloud.',
+    description: 'Kết nối Groq Cloud tốc độ cao.',
   },
   {
     id: 'xai',
@@ -270,23 +279,7 @@ export const AI_PROVIDER_CATALOG = [
       { id: 'grok-3', name: 'Grok 3' },
       { id: 'grok-3-mini', name: 'Grok 3 Mini' },
     ],
-    description: 'Kết nối xAI Grok qua API Key.',
-  },
-  {
-    id: '9router',
-    name: '9Router Proxy',
-    category: 'proxy',
-    authTypes: ['apikey'],
-    defaultModel: 'cc/claude-sonnet-4-6',
-    baseUrl: 'http://127.0.0.1:20128/v1',
-    apiFormat: 'openai',
-    models: [
-      { id: 'cc/claude-sonnet-4-6', name: '9Router: Claude Sonnet' },
-      { id: 'cx/gpt-5.3-codex', name: '9Router: Codex' },
-      { id: 'gh/gpt-4.1', name: '9Router: GitHub Copilot' },
-      { id: 'ag/gemini-2.5-pro', name: '9Router: Antigravity' },
-    ],
-    description: 'Kết nối trực tiếp tới máy chủ 9Router đang chạy sẵn (cổng 20128 hoặc domain riêng).',
+    description: 'Kết nối xAI Grok.',
   },
   {
     id: 'custom',
@@ -297,7 +290,7 @@ export const AI_PROVIDER_CATALOG = [
     baseUrl: 'http://127.0.0.1:11434/v1',
     apiFormat: 'openai',
     models: [],
-    description: 'Kết nối Ollama, LM Studio, LiteLLM, vLLM hoặc bất kỳ cổng OpenAI-compatible nào.',
+    description: 'Kết nối Ollama, LM Studio, LiteLLM, vLLM hoặc cổng OpenAI-compatible bất kỳ.',
   },
 ];
 
@@ -310,8 +303,15 @@ export function serializeConnection(row) {
   const spec = getProviderSpec(row.provider);
   const apiKeyPlain = decryptAiSecret(row.api_key_enc);
   const accessPlain = decryptAiSecret(row.access_token_enc);
-  const hasRefresh = Boolean(row.refresh_token_enc);
   const meta = safeJsonParse(row.provider_meta_json, {});
+  const cachedModels = Array.isArray(meta.discoveredModels) && meta.discoveredModels.length > 0
+    ? meta.discoveredModels
+    : (spec.models || []);
+  let defaultModel = row.default_model || spec.defaultModel;
+  if (row.provider === 'codex' && CODEX_DEPRECATED_MODELS.has(defaultModel)) {
+    defaultModel = cachedModels[0]?.id || spec.defaultModel;
+  }
+
   return {
     id: row.id,
     ownerId: row.owner_id,
@@ -322,12 +322,12 @@ export function serializeConnection(row) {
     name: row.name,
     email: row.email || '',
     baseUrl: row.base_url || spec.baseUrl,
-    defaultModel: row.default_model || spec.defaultModel,
-    models: spec.models || [],
+    defaultModel,
+    models: cachedModels,
     hasApiKey: Boolean(apiKeyPlain),
     maskedKey: apiKeyPlain ? maskSecretValue(apiKeyPlain) : (accessPlain ? maskSecretValue(accessPlain) : ''),
     hasAccessToken: Boolean(accessPlain),
-    hasRefreshToken: hasRefresh,
+    hasRefreshToken: Boolean(row.refresh_token_enc),
     expiresAt: row.expires_at || '',
     status: row.status || 'active',
     priority: Number(row.priority || 100),
@@ -354,7 +354,10 @@ export async function createAiConnection(ownerId, payload) {
   const name = String(payload.name || spec.name).trim().slice(0, 120);
   const email = String(payload.email || '').trim().slice(0, 160);
   const baseUrl = String(payload.baseUrl || spec.baseUrl || '').trim().replace(/\/+$/, '');
-  const defaultModel = String(payload.defaultModel || spec.defaultModel || '').trim().slice(0, 160);
+  let defaultModel = String(payload.defaultModel || spec.defaultModel || '').trim().slice(0, 160);
+  if (provider === 'codex' && CODEX_DEPRECATED_MODELS.has(defaultModel)) {
+    defaultModel = spec.defaultModel;
+  }
   const priority = Number.isFinite(Number(payload.priority)) ? Math.max(1, Math.min(999, Number(payload.priority))) : 100;
   const apiKey = String(payload.apiKey || '').trim();
   const accessToken = String(payload.accessToken || '').trim();
@@ -363,11 +366,11 @@ export async function createAiConnection(ownerId, payload) {
   const expiresAt = String(payload.expiresAt || '').trim();
   const meta = payload.meta && typeof payload.meta === 'object' ? payload.meta : {};
 
-  if (authType === 'apikey' && !apiKey && provider !== 'custom' && provider !== '9router') {
+  if (authType === 'apikey' && !apiKey && provider !== 'custom') {
     throw new Error('Vui lòng nhập API Key cho nhà cung cấp này.');
   }
-  if ((authType === 'oauth' || authType === 'device_code') && !accessToken) {
-    throw new Error('Thiếu access token sau khi xác thực OAuth.');
+  if ((authType === 'oauth' || authType === 'device_code') && !accessToken && !apiKey) {
+    throw new Error('Thiếu token xác thực sau khi đăng nhập.');
   }
 
   const id = crypto.randomUUID();
@@ -398,7 +401,14 @@ export async function createAiConnection(ownerId, payload) {
     ts,
   );
   const row = await db.prepare('SELECT * FROM ai_provider_connections WHERE id = ?').get(id);
-  return serializeConnection(row);
+  // Best-effort live model discovery right after connecting
+  try {
+    await discoverConnectionModels(ownerId, id);
+    const refreshedRow = await db.prepare('SELECT * FROM ai_provider_connections WHERE id = ?').get(id);
+    return serializeConnection(refreshedRow);
+  } catch {
+    return serializeConnection(row);
+  }
 }
 
 export async function updateAiConnection(ownerId, id, payload) {
@@ -425,7 +435,7 @@ export async function updateAiConnection(ownerId, id, payload) {
   await db.prepare(`
     UPDATE ai_provider_connections
     SET name = ?, base_url = ?, default_model = ?, priority = ?, status = ?,
-        api_key_enc = ?, access_token_enc = ?, refresh_token_enc = ?, updated_at = ?
+        api_key_enc = ?, access_token_enc = ?, refresh_token_enc = ?, last_error = '', updated_at = ?
     WHERE id = ? AND owner_id = ?
   `).run(name, baseUrl, defaultModel, priority, status, apiKeyEnc, accessTokenEnc, refreshTokenEnc, ts, id, ownerId);
 
@@ -438,291 +448,396 @@ export async function deleteAiConnection(ownerId, id) {
   return (res.changes || 0) > 0;
 }
 
-// === OAuth PKCE & Device Code Flows (9Router compatible) ===
+// === 1. Direct Domain OAuth Callback Flow (OpenRouter & Google — ZERO URL pasting!) ===
 
-export function startOAuthSession(ownerId, providerId, options = {}) {
-  cleanupPendingOAuth();
-  const spec = getProviderSpec(providerId);
-  if (!spec.oauth) {
-    throw new Error(`Nhà cung cấp ${spec.name} không dùng luồng OAuth.`);
+async function getConfiguredGoogleClientCredentials() {
+  try {
+    const row = await db.prepare("SELECT value FROM system_settings WHERE key = 'google_oauth_config'").get();
+    const parsed = safeJsonParse(row?.value, {});
+    return {
+      clientId: String(parsed.clientId || process.env.GOOGLE_CLIENT_ID || '').trim(),
+      clientSecret: String(parsed.clientSecret || process.env.GOOGLE_CLIENT_SECRET || '').trim(),
+    };
+  } catch {
+    return {
+      clientId: String(process.env.GOOGLE_CLIENT_ID || '').trim(),
+      clientSecret: String(process.env.GOOGLE_CLIENT_SECRET || '').trim(),
+    };
   }
+}
+
+export async function startDomainOAuthFlow(ownerId, { provider, origin, clientId, clientSecret, name, defaultModel }) {
+  cleanupPendingAuth();
+  const spec = getProviderSpec(provider);
+  const cleanOrigin = String(origin || '').replace(/\/+$/, '');
+  if (!cleanOrigin || !/^https?:\/\//i.test(cleanOrigin)) {
+    throw new Error('Không xác định được tên miền hiện tại để nhận callback OAuth.');
+  }
+  const callbackUrl = `${cleanOrigin}/api/v1/ai/oauth/callback`;
   const { codeVerifier, codeChallenge, state } = generatePkce();
-  const redirectUri = String(options.redirectUri || spec.oauth.redirectUri || '').trim();
-  const clientId = String(options.clientId || spec.oauth.clientId || '').trim();
-  const clientSecret = String(options.clientSecret || '').trim();
-
-  if (!clientId) {
-    throw new Error(`Vui lòng nhập OAuth Client ID cho ${spec.name} (hoặc dùng API Key).`);
-  }
 
   let authUrl = '';
-  if (providerId === 'codex') {
-    const params = {
-      response_type: 'code',
-      client_id: clientId,
-      redirect_uri: redirectUri,
-      scope: spec.oauth.scope,
-      code_challenge: codeChallenge,
-      code_challenge_method: 'S256',
-      ...(spec.oauth.extraParams || {}),
-      state,
-    };
-    authUrl = `${spec.oauth.authorizeUrl}?${Object.entries(params).map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('&')}`;
-  } else if (providerId === 'claude') {
+  let resolvedClientId = String(clientId || '').trim();
+  let resolvedClientSecret = String(clientSecret || '').trim();
+
+  if (provider === 'openrouter') {
     const params = new URLSearchParams({
-      code: 'true',
-      client_id: clientId,
-      response_type: 'code',
-      redirect_uri: redirectUri,
-      scope: spec.oauth.scope,
+      callback_url: `${callbackUrl}?state=${encodeURIComponent(state)}`,
       code_challenge: codeChallenge,
       code_challenge_method: 'S256',
-      state,
     });
-    authUrl = `${spec.oauth.authorizeUrl}?${params.toString()}`;
-  } else {
+    authUrl = `https://openrouter.ai/auth?${params.toString()}`;
+  } else if (provider === 'antigravity') {
+    if (!resolvedClientId) {
+      const configured = await getConfiguredGoogleClientCredentials();
+      resolvedClientId = configured.clientId;
+      if (!resolvedClientSecret) resolvedClientSecret = configured.clientSecret;
+    }
+    if (!resolvedClientId) {
+      throw new Error(`Chưa có Google OAuth Client ID. Hãy nhập Client ID/Secret đã khai báo Authorized Redirect URI: ${callbackUrl} (hoặc chọn phương thức Gemini API Key).`);
+    }
     const params = new URLSearchParams({
-      client_id: clientId,
+      client_id: resolvedClientId,
+      redirect_uri: callbackUrl,
       response_type: 'code',
-      redirect_uri: redirectUri,
       scope: spec.oauth.scope,
       state,
+      code_challenge: codeChallenge,
+      code_challenge_method: 'S256',
       access_type: 'offline',
       prompt: 'consent',
     });
     authUrl = `${spec.oauth.authorizeUrl}?${params.toString()}`;
+  } else {
+    throw new Error(`Nhà cung cấp ${spec.name} không hỗ trợ luồng Domain OAuth này.`);
   }
 
-  const sessionId = crypto.randomUUID();
-  pendingOAuthSessions.set(sessionId, {
-    sessionId,
-    ownerId,
-    providerId,
-    codeVerifier,
+  pendingAuthSessions.set(state, {
     state,
-    redirectUri,
-    clientId,
-    clientSecret,
+    ownerId,
+    provider,
+    codeVerifier,
+    callbackUrl,
+    clientId: resolvedClientId,
+    clientSecret: resolvedClientSecret,
+    name: String(name || '').trim(),
+    defaultModel: String(defaultModel || spec.defaultModel).trim(),
     createdAt: Date.now(),
   });
 
   return {
-    sessionId,
-    provider: providerId,
-    authUrl,
-    redirectUri,
     state,
-    instructions: 'Mở liên kết đăng nhập ở tab mới, xác nhận cấp quyền, sau đó sao chép toàn bộ đường dẫn callback trên thanh địa chỉ trình duyệt (hoặc mã code) dán vào ô bên dưới để hoàn tất.',
+    provider,
+    authUrl,
+    callbackUrl,
   };
 }
 
-function extractAuthCodeAndState(rawInput, fallbackState) {
-  const trimmed = String(rawInput || '').trim();
-  if (!trimmed) return { code: '', state: fallbackState };
-  if (/^https?:\/\//i.test(trimmed)) {
-    try {
-      const parsed = new URL(trimmed);
-      const code = parsed.searchParams.get('code') || '';
-      const st = parsed.searchParams.get('state') || fallbackState;
-      return { code, state: st };
-    } catch {
-      // fall through
+export async function handleDomainOAuthCallback({ code, state, error }) {
+  cleanupPendingAuth();
+  if (error) {
+    return { ok: false, message: `Nhà cung cấp từ chối đăng nhập: ${error}` };
+  }
+  const sess = pendingAuthSessions.get(String(state || '').trim());
+  if (!sess) {
+    return { ok: false, message: 'Phiên đăng nhập OAuth đã hết hạn hoặc không hợp lệ.' };
+  }
+  pendingAuthSessions.delete(sess.state);
+
+  if (!code) {
+    return { ok: false, message: 'Thiếu mã xác thực (code) trả về từ nhà cung cấp.' };
+  }
+
+  try {
+    const spec = getProviderSpec(sess.provider);
+    if (sess.provider === 'openrouter') {
+      const res = await fetch('https://openrouter.ai/api/v1/auth/keys', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({
+          code,
+          code_verifier: sess.codeVerifier,
+          code_challenge_method: 'S256',
+        }),
+      });
+      if (!res.ok) {
+        return { ok: false, message: `OpenRouter đổi khóa thất bại (${res.status}): ${(await res.text()).slice(0, 200)}` };
+      }
+      const data = await res.json();
+      const apiKey = String(data.key || '').trim();
+      if (!apiKey) return { ok: false, message: 'OpenRouter không trả về API Key.' };
+      const connection = await createAiConnection(sess.ownerId, {
+        provider: 'openrouter',
+        authType: 'oauth',
+        name: sess.name || 'OpenRouter (OAuth)',
+        defaultModel: sess.defaultModel || spec.defaultModel,
+        apiKey,
+        accessToken: apiKey,
+      });
+      return { ok: true, connection };
     }
+
+    if (sess.provider === 'antigravity') {
+      const body = new URLSearchParams({
+        grant_type: 'authorization_code',
+        code,
+        client_id: sess.clientId,
+        redirect_uri: sess.callbackUrl,
+        code_verifier: sess.codeVerifier,
+      });
+      if (sess.clientSecret) body.set('client_secret', sess.clientSecret);
+      const res = await fetch(spec.oauth.tokenUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' },
+        body,
+      });
+      if (!res.ok) {
+        return { ok: false, message: `Google đổi token thất bại (${res.status}): ${(await res.text()).slice(0, 220)}` };
+      }
+      const tokens = await res.json();
+      let email = '';
+      if (tokens.access_token) {
+        const uRes = await fetch(spec.oauth.userInfoUrl, {
+          headers: { Authorization: `Bearer ${tokens.access_token}` },
+        }).catch(() => null);
+        if (uRes && uRes.ok) {
+          const u = await uRes.json();
+          email = u.email || '';
+        }
+      }
+      const expiresAt = tokens.expires_in
+        ? new Date(Date.now() + Number(tokens.expires_in) * 1000).toISOString()
+        : '';
+      const connection = await createAiConnection(sess.ownerId, {
+        provider: 'antigravity',
+        authType: 'oauth',
+        name: sess.name || (email ? `Google Gemini (${email})` : 'Google Gemini / Antigravity'),
+        email,
+        defaultModel: sess.defaultModel || spec.defaultModel,
+        accessToken: tokens.access_token || '',
+        refreshToken: tokens.refresh_token || '',
+        idToken: tokens.id_token || '',
+        expiresAt,
+        meta: { clientId: sess.clientId, clientSecretEnc: encryptAiSecret(sess.clientSecret) },
+      });
+      return { ok: true, connection };
+    }
+
+    return { ok: false, message: 'Nhà cung cấp không hỗ trợ callback này.' };
+  } catch (err) {
+    return { ok: false, message: String(err?.message || err || 'Lỗi xác thực OAuth.') };
   }
-  if (trimmed.includes('#')) {
-    const [codePart, statePart] = trimmed.split('#');
-    return { code: codePart.trim(), state: statePart?.trim() || fallbackState };
-  }
-  return { code: trimmed, state: fallbackState };
 }
 
-export async function completeOAuthSession(ownerId, { sessionId, callbackInput, name, defaultModel }) {
-  cleanupPendingOAuth();
-  const sess = pendingOAuthSessions.get(sessionId);
-  if (!sess || sess.ownerId !== ownerId) {
-    throw new Error('Phiên đăng nhập OAuth đã hết hạn. Vui lòng bấm tạo liên kết đăng nhập lại.');
-  }
-  const spec = getProviderSpec(sess.providerId);
-  const { code, state } = extractAuthCodeAndState(callbackInput, sess.state);
-  if (!code) {
-    throw new Error('Không tìm thấy mã xác thực (code) trong chuỗi bạn vừa dán.');
+// === 2. Official Device Code Auto-Login (OpenAI Codex & GitHub Copilot — ZERO localhost, ZERO pasting!) ===
+
+export async function startDeviceAuthFlow(ownerId, providerId) {
+  cleanupPendingAuth();
+  const spec = getProviderSpec(providerId);
+
+  if (providerId === 'codex') {
+    const res = await fetch(spec.oauth.deviceUserCodeUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify({ client_id: spec.oauth.clientId }),
+    });
+    if (!res.ok) {
+      throw new Error(`Không khởi tạo được mã thiết bị OpenAI Codex (${res.status}): ${(await res.text()).slice(0, 220)}`);
+    }
+    const data = await res.json();
+    const userCode = String(data.user_code || data.usercode || '').trim();
+    const deviceAuthId = String(data.device_auth_id || '').trim();
+    const interval = Math.max(4, Number(data.interval || 5));
+    if (!userCode || !deviceAuthId) {
+      throw new Error('OpenAI không trả về mã thiết bị hợp lệ.');
+    }
+    const sessionId = crypto.randomUUID();
+    pendingAuthSessions.set(sessionId, {
+      sessionId,
+      ownerId,
+      providerId: 'codex',
+      deviceAuthId,
+      userCode,
+      interval,
+      createdAt: Date.now(),
+    });
+    return {
+      sessionId,
+      provider: 'codex',
+      userCode,
+      verificationUri: spec.oauth.verificationUrl,
+      interval,
+      expiresIn: 900,
+    };
   }
 
-  let tokens;
+  if (providerId === 'github') {
+    const res = await fetch(spec.oauth.deviceCodeUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' },
+      body: new URLSearchParams({
+        client_id: spec.oauth.clientId,
+        scope: spec.oauth.scope,
+      }),
+    });
+    if (!res.ok) {
+      throw new Error(`Không khởi tạo được GitHub Device Code (${res.status}): ${(await res.text()).slice(0, 220)}`);
+    }
+    const data = await res.json();
+    const sessionId = crypto.randomUUID();
+    pendingAuthSessions.set(sessionId, {
+      sessionId,
+      ownerId,
+      providerId: 'github',
+      deviceCode: data.device_code,
+      interval: Math.max(4, Number(data.interval || 5)),
+      createdAt: Date.now(),
+    });
+    return {
+      sessionId,
+      provider: 'github',
+      userCode: data.user_code,
+      verificationUri: data.verification_uri || 'https://github.com/login/device',
+      interval: Math.max(4, Number(data.interval || 5)),
+      expiresIn: Number(data.expires_in || 900),
+    };
+  }
+
+  throw new Error(`Nhà cung cấp ${spec.name} không dùng Device Code Flow.`);
+}
+
+export async function pollDeviceAuthFlow(ownerId, { sessionId, name, defaultModel }) {
+  cleanupPendingAuth();
+  const sess = pendingAuthSessions.get(sessionId);
+  if (!sess || sess.ownerId !== ownerId) {
+    throw new Error('Phiên đăng nhập thiết bị đã hết hạn. Vui lòng thử lại.');
+  }
+  const spec = getProviderSpec(sess.providerId);
+
   if (sess.providerId === 'codex') {
-    const res = await fetch(spec.oauth.tokenUrl, {
+    const pollRes = await fetch(spec.oauth.deviceTokenUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify({
+        device_auth_id: sess.deviceAuthId,
+        user_code: sess.userCode,
+      }),
+    });
+    if (pollRes.status === 403 || pollRes.status === 404) {
+      return { status: 'pending' };
+    }
+    if (!pollRes.ok) {
+      const errText = await pollRes.text();
+      pendingAuthSessions.delete(sessionId);
+      throw new Error(`Xác thực thiết bị OpenAI thất bại (${pollRes.status}): ${errText.slice(0, 220)}`);
+    }
+    const codeResp = await pollRes.json();
+    const tokenRes = await fetch(spec.oauth.tokenUrl, {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' },
       body: new URLSearchParams({
         grant_type: 'authorization_code',
-        client_id: sess.clientId,
-        code,
-        redirect_uri: sess.redirectUri,
-        code_verifier: sess.codeVerifier,
+        client_id: spec.oauth.clientId,
+        code: codeResp.authorization_code,
+        redirect_uri: spec.oauth.deviceRedirectUri,
+        code_verifier: codeResp.code_verifier,
       }),
     });
-    if (!res.ok) throw new Error(`Đổi token Codex thất bại (${res.status}): ${(await res.text()).slice(0, 300)}`);
-    tokens = await res.json();
-  } else if (sess.providerId === 'claude') {
-    const res = await fetch(spec.oauth.tokenUrl, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-      body: JSON.stringify({
-        code,
-        state: state || sess.state,
-        grant_type: 'authorization_code',
-        client_id: sess.clientId,
-        redirect_uri: sess.redirectUri,
-        code_verifier: sess.codeVerifier,
-      }),
+    if (!tokenRes.ok) {
+      pendingAuthSessions.delete(sessionId);
+      throw new Error(`Đổi token OpenAI Codex thất bại (${tokenRes.status}): ${(await tokenRes.text()).slice(0, 260)}`);
+    }
+    const tokens = await tokenRes.json();
+    pendingAuthSessions.delete(sessionId);
+
+    const jwtInfo = decodeJwtPayload(tokens.id_token || tokens.access_token);
+    const email = jwtInfo.email || '';
+    const expiresAt = tokens.expires_in
+      ? new Date(Date.now() + Number(tokens.expires_in) * 1000).toISOString()
+      : '';
+    const meta = { clientId: spec.oauth.clientId };
+    if (jwtInfo['https://api.openai.com/auth']?.chatgpt_account_id) {
+      meta.chatgptAccountId = jwtInfo['https://api.openai.com/auth'].chatgpt_account_id;
+    }
+
+    const connection = await createAiConnection(ownerId, {
+      provider: 'codex',
+      authType: 'device_code',
+      name: name || (email ? `OpenAI Codex / ChatGPT (${email})` : 'OpenAI Codex / ChatGPT'),
+      email,
+      defaultModel: defaultModel || spec.defaultModel,
+      accessToken: tokens.access_token || '',
+      refreshToken: tokens.refresh_token || '',
+      idToken: tokens.id_token || '',
+      expiresAt,
+      meta,
     });
-    if (!res.ok) throw new Error(`Đổi token Claude thất bại (${res.status}): ${(await res.text()).slice(0, 300)}`);
-    tokens = await res.json();
-  } else {
-    const body = new URLSearchParams({
-      grant_type: 'authorization_code',
-      client_id: sess.clientId,
-      code,
-      redirect_uri: sess.redirectUri,
-    });
-    if (sess.clientSecret) body.set('client_secret', sess.clientSecret);
+    return { status: 'connected', connection };
+  }
+
+  if (sess.providerId === 'github') {
     const res = await fetch(spec.oauth.tokenUrl, {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' },
-      body,
+      body: new URLSearchParams({
+        client_id: spec.oauth.clientId,
+        device_code: sess.deviceCode,
+        grant_type: 'urn:ietf:params:oauth:grant-type:device_code',
+      }),
     });
-    if (!res.ok) throw new Error(`Đổi token OAuth thất bại (${res.status}): ${(await res.text()).slice(0, 300)}`);
-    tokens = await res.json();
-  }
+    const data = await res.json();
+    if (data.error === 'authorization_pending' || data.error === 'slow_down') {
+      return { status: 'pending', error: data.error };
+    }
+    if (data.error) {
+      pendingAuthSessions.delete(sessionId);
+      throw new Error(data.error_description || data.error);
+    }
+    if (!data.access_token) return { status: 'pending' };
 
-  pendingOAuthSessions.delete(sessionId);
+    const [copilotRes, userRes] = await Promise.all([
+      fetch(spec.oauth.copilotTokenUrl, {
+        headers: {
+          Authorization: `Bearer ${data.access_token}`,
+          Accept: 'application/json',
+          'X-GitHub-Api-Version': '2022-11-28',
+          'User-Agent': 'GitHubCopilotChat/0.26.7',
+        },
+      }).catch(() => null),
+      fetch(spec.oauth.userInfoUrl, {
+        headers: {
+          Authorization: `Bearer ${data.access_token}`,
+          Accept: 'application/json',
+          'User-Agent': 'GitHubCopilotChat/0.26.7',
+        },
+      }).catch(() => null),
+    ]);
+    const copilotData = copilotRes && copilotRes.ok ? await copilotRes.json() : {};
+    const userInfo = userRes && userRes.ok ? await userRes.json() : {};
+    pendingAuthSessions.delete(sessionId);
 
-  const jwtInfo = decodeJwtPayload(tokens.id_token || tokens.access_token);
-  const email = jwtInfo.email || tokens.account?.email_address || '';
-  const expiresAt = tokens.expires_in
-    ? new Date(Date.now() + Number(tokens.expires_in) * 1000).toISOString()
-    : '';
-  const meta = {};
-  if (sess.clientId) meta.clientId = sess.clientId;
-  if (jwtInfo['https://api.openai.com/auth']?.chatgpt_account_id) {
-    meta.chatgptAccountId = jwtInfo['https://api.openai.com/auth'].chatgpt_account_id;
-  }
-
-  return createAiConnection(ownerId, {
-    provider: sess.providerId,
-    authType: 'oauth',
-    name: name || (email ? `${spec.name} (${email})` : spec.name),
-    email,
-    defaultModel: defaultModel || spec.defaultModel,
-    accessToken: tokens.access_token || '',
-    refreshToken: tokens.refresh_token || '',
-    idToken: tokens.id_token || '',
-    expiresAt,
-    meta,
-  });
-}
-
-export async function startGithubDeviceFlow(ownerId) {
-  cleanupPendingOAuth();
-  const spec = getProviderSpec('github');
-  const res = await fetch(spec.oauth.deviceCodeUrl, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' },
-    body: new URLSearchParams({
-      client_id: spec.oauth.clientId,
-      scope: spec.oauth.scope,
-    }),
-  });
-  if (!res.ok) {
-    throw new Error(`Không khởi tạo được GitHub Device Code (${res.status}): ${(await res.text()).slice(0, 200)}`);
-  }
-  const data = await res.json();
-  const sessionId = crypto.randomUUID();
-  pendingOAuthSessions.set(sessionId, {
-    sessionId,
-    ownerId,
-    providerId: 'github',
-    deviceCode: data.device_code,
-    interval: Number(data.interval || 5),
-    createdAt: Date.now(),
-  });
-  return {
-    sessionId,
-    userCode: data.user_code,
-    verificationUri: data.verification_uri || 'https://github.com/login/device',
-    expiresIn: Number(data.expires_in || 900),
-    interval: Number(data.interval || 5),
-  };
-}
-
-export async function pollGithubDeviceFlow(ownerId, { sessionId, name, defaultModel }) {
-  cleanupPendingOAuth();
-  const sess = pendingOAuthSessions.get(sessionId);
-  if (!sess || sess.ownerId !== ownerId || sess.providerId !== 'github') {
-    throw new Error('Phiên đăng nhập GitHub Copilot đã hết hạn.');
-  }
-  const spec = getProviderSpec('github');
-  const res = await fetch(spec.oauth.tokenUrl, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' },
-    body: new URLSearchParams({
-      client_id: spec.oauth.clientId,
-      device_code: sess.deviceCode,
-      grant_type: 'urn:ietf:params:oauth:grant-type:device_code',
-    }),
-  });
-  const data = await res.json();
-  if (data.error === 'authorization_pending' || data.error === 'slow_down') {
-    return { status: 'pending', error: data.error };
-  }
-  if (data.error) {
-    pendingOAuthSessions.delete(sessionId);
-    throw new Error(data.error_description || data.error);
-  }
-  if (!data.access_token) {
-    return { status: 'pending' };
-  }
-
-  // Exchange for Copilot session token + user info
-  const [copilotRes, userRes] = await Promise.all([
-    fetch(spec.oauth.copilotTokenUrl, {
-      headers: {
-        Authorization: `Bearer ${data.access_token}`,
-        Accept: 'application/json',
-        'X-GitHub-Api-Version': '2022-11-28',
-        'User-Agent': 'GitHubCopilotChat/0.26.7',
+    const connection = await createAiConnection(ownerId, {
+      provider: 'github',
+      authType: 'device_code',
+      name: name || (userInfo.login ? `GitHub Copilot (${userInfo.login})` : 'GitHub Copilot'),
+      email: userInfo.email || userInfo.login || '',
+      defaultModel: defaultModel || spec.defaultModel,
+      accessToken: data.access_token,
+      refreshToken: data.refresh_token || '',
+      expiresAt: copilotData.expires_at ? new Date(Number(copilotData.expires_at) * 1000).toISOString() : '',
+      meta: {
+        copilotToken: copilotData.token || '',
+        copilotTokenExpiresAt: copilotData.expires_at || 0,
+        githubLogin: userInfo.login || '',
       },
-    }).catch(() => null),
-    fetch(spec.oauth.userInfoUrl, {
-      headers: {
-        Authorization: `Bearer ${data.access_token}`,
-        Accept: 'application/json',
-        'User-Agent': 'GitHubCopilotChat/0.26.7',
-      },
-    }).catch(() => null),
-  ]);
-  const copilotData = copilotRes && copilotRes.ok ? await copilotRes.json() : {};
-  const userInfo = userRes && userRes.ok ? await userRes.json() : {};
+    });
+    return { status: 'connected', connection };
+  }
 
-  pendingOAuthSessions.delete(sessionId);
-
-  const connection = await createAiConnection(ownerId, {
-    provider: 'github',
-    authType: 'device_code',
-    name: name || (userInfo.login ? `GitHub Copilot (${userInfo.login})` : 'GitHub Copilot'),
-    email: userInfo.email || userInfo.login || '',
-    defaultModel: defaultModel || spec.defaultModel,
-    accessToken: data.access_token,
-    refreshToken: data.refresh_token || '',
-    expiresAt: copilotData.expires_at ? new Date(Number(copilotData.expires_at) * 1000).toISOString() : '',
-    meta: {
-      copilotToken: copilotData.token || '',
-      copilotTokenExpiresAt: copilotData.expires_at || 0,
-      githubLogin: userInfo.login || '',
-    },
-  });
-  return { status: 'connected', connection };
+  throw new Error('Nhà cung cấp thiết bị không hợp lệ.');
 }
+
+// === 3. Token Refresh & Live Model Discovery ===
 
 async function ensureFreshToken(connRow) {
   const spec = getProviderSpec(connRow.provider);
@@ -735,7 +850,10 @@ async function ensureFreshToken(connRow) {
     return { token: apiKey, meta };
   }
 
-  // GitHub Copilot session token refresh
+  if (connRow.provider === 'openrouter') {
+    return { token: apiKey || accessToken, meta };
+  }
+
   if (connRow.provider === 'github' && accessToken) {
     const expSec = Number(meta.copilotTokenExpiresAt || 0);
     if (meta.copilotToken && expSec > Math.floor(Date.now() / 1000) + 120) {
@@ -759,32 +877,21 @@ async function ensureFreshToken(connRow) {
     return { token: meta.copilotToken || accessToken, meta };
   }
 
-  // OAuth refresh if within 5 minutes of expiry
   const expiresMs = connRow.expires_at ? Date.parse(connRow.expires_at) : 0;
   if (refreshToken && expiresMs > 0 && expiresMs < Date.now() + 5 * 60 * 1000 && spec.oauth?.tokenUrl) {
     try {
-      let res;
-      if (connRow.provider === 'claude') {
-        res = await fetch(spec.oauth.tokenUrl, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-          body: JSON.stringify({
-            grant_type: 'refresh_token',
-            refresh_token: refreshToken,
-            client_id: meta.clientId || spec.oauth.clientId,
-          }),
-        });
-      } else {
-        res = await fetch(spec.oauth.tokenUrl, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' },
-          body: new URLSearchParams({
-            grant_type: 'refresh_token',
-            refresh_token: refreshToken,
-            client_id: meta.clientId || spec.oauth.clientId,
-          }),
-        });
-      }
+      const form = new URLSearchParams({
+        grant_type: 'refresh_token',
+        refresh_token: refreshToken,
+        client_id: meta.clientId || spec.oauth.clientId || '',
+      });
+      const cs = decryptAiSecret(meta.clientSecretEnc);
+      if (cs) form.set('client_secret', cs);
+      const res = await fetch(spec.oauth.tokenUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' },
+        body: form,
+      });
       if (res.ok) {
         const refreshed = await res.json();
         if (refreshed.access_token) {
@@ -806,14 +913,139 @@ async function ensureFreshToken(connRow) {
         }
       }
     } catch {
-      // Keep existing token and surface upstream error if expired
+      // Keep existing token
     }
   }
 
   return { token: accessToken || apiKey, meta };
 }
 
-// === Unified Tool-Calling LLM Adapters ===
+export async function fetchLiveModelsForConnectionRow(connRow) {
+  const spec = getProviderSpec(connRow.provider);
+  const { token, meta } = await ensureFreshToken(connRow);
+  const fallbackModels = spec.models || [];
+
+  try {
+    if (connRow.provider === 'codex' && connRow.auth_type !== 'apikey') {
+      const headers = {
+        Authorization: `Bearer ${token}`,
+        Accept: 'application/json',
+        originator: 'codex_cli_rs',
+        'User-Agent': `codex_cli_rs/${CODEX_CLI_VERSION}`,
+        version: CODEX_CLI_VERSION,
+      };
+      if (meta?.chatgptAccountId) headers['chatgpt-account-id'] = meta.chatgptAccountId;
+      const res = await fetch(`https://chatgpt.com/backend-api/codex/models?client_version=${CODEX_CLI_VERSION}`, { headers });
+      if (res.ok) {
+        const data = await res.json();
+        const rawList = Array.isArray(data.models) ? data.models : (Array.isArray(data.data) ? data.data : []);
+        const models = rawList
+          .filter((m) => m && (m.slug || m.id))
+          .filter((m) => m.visibility !== 'hide' && m.supported_in_api !== false)
+          .map((m) => ({
+            id: String(m.slug || m.id),
+            name: String(m.display_name || m.title || m.slug || m.id),
+          }));
+        if (models.length > 0) return models;
+      }
+      return fallbackModels;
+    }
+
+    if (connRow.provider === 'github') {
+      const res = await fetch('https://api.githubcopilot.com/models', {
+        headers: {
+          Authorization: `Bearer ${token}`,
+          Accept: 'application/json',
+          'copilot-integration-id': 'vscode-chat',
+          'editor-version': 'vscode/1.110.0',
+          'editor-plugin-version': 'copilot-chat/0.38.0',
+        },
+      });
+      if (res.ok) {
+        const data = await res.json();
+        const rawList = Array.isArray(data.data) ? data.data : [];
+        const models = rawList
+          .filter((m) => m && m.id && m.model_picker_enabled !== false)
+          .map((m) => ({ id: String(m.id), name: String(m.name || m.id) }));
+        if (models.length > 0) return models;
+      }
+      return fallbackModels;
+    }
+
+    if (spec.apiFormat === 'anthropic') {
+      const headers = { 'anthropic-version': '2023-06-01', Accept: 'application/json' };
+      if (connRow.auth_type === 'oauth') headers.Authorization = `Bearer ${token}`;
+      else headers['x-api-key'] = token;
+      const res = await fetch('https://api.anthropic.com/v1/models', { headers });
+      if (res.ok) {
+        const data = await res.json();
+        const models = (data.data || []).map((m) => ({ id: String(m.id), name: String(m.display_name || m.id) }));
+        if (models.length > 0) return models;
+      }
+      return fallbackModels;
+    }
+
+    if (spec.apiFormat === 'gemini') {
+      const base = (connRow.base_url || spec.baseUrl).replace(/\/+$/, '');
+      const url = connRow.auth_type === 'oauth'
+        ? `${base}/models`
+        : `${base}/models?key=${encodeURIComponent(token)}`;
+      const headers = connRow.auth_type === 'oauth' ? { Authorization: `Bearer ${token}` } : {};
+      const res = await fetch(url, { headers });
+      if (res.ok) {
+        const data = await res.json();
+        const models = (data.models || [])
+          .filter((m) => Array.isArray(m.supportedGenerationMethods) && m.supportedGenerationMethods.includes('generateContent'))
+          .map((m) => ({
+            id: String(m.name || '').replace(/^models\//, ''),
+            name: String(m.displayName || m.name || '').replace(/^models\//, ''),
+          }))
+          .filter((m) => m.id);
+        if (models.length > 0) return models;
+      }
+      return fallbackModels;
+    }
+
+    // Standard OpenAI-compatible /models
+    const base = (connRow.base_url || spec.baseUrl).replace(/\/chat\/completions$/, '').replace(/\/+$/, '');
+    const headers = { Accept: 'application/json' };
+    if (token) headers.Authorization = `Bearer ${token}`;
+    const res = await fetch(`${base}/models`, { headers });
+    if (res.ok) {
+      const data = await res.json();
+      const rawList = Array.isArray(data.data) ? data.data : [];
+      const models = rawList
+        .slice(0, 80)
+        .filter((m) => m && m.id)
+        .map((m) => ({ id: String(m.id), name: String(m.name || m.id) }));
+      if (models.length > 0) return models;
+    }
+  } catch {
+    // Fall back to curated catalog
+  }
+  return fallbackModels;
+}
+
+export async function discoverConnectionModels(ownerId, id) {
+  const row = await db.prepare('SELECT * FROM ai_provider_connections WHERE id = ? AND owner_id = ?').get(id, ownerId);
+  if (!row) throw new Error('Không tìm thấy kết nối AI.');
+  const models = await fetchLiveModelsForConnectionRow(row);
+  const meta = safeJsonParse(row.provider_meta_json, {});
+  const nextMeta = { ...meta, discoveredModels: models, modelsSyncedAt: nowIso() };
+  let nextDefaultModel = row.default_model;
+  if (models.length > 0 && (!nextDefaultModel || !models.some((m) => m.id === nextDefaultModel))) {
+    if (row.provider === 'codex' && CODEX_DEPRECATED_MODELS.has(nextDefaultModel)) {
+      nextDefaultModel = models[0].id;
+    } else if (!nextDefaultModel) {
+      nextDefaultModel = models[0].id;
+    }
+  }
+  await db.prepare('UPDATE ai_provider_connections SET default_model = ?, provider_meta_json = ?, updated_at = ? WHERE id = ?')
+    .run(nextDefaultModel, JSON.stringify(nextMeta), nowIso(), row.id);
+  return { models, defaultModel: nextDefaultModel };
+}
+
+// === 4. Unified Tool-Calling LLM Adapters ===
 
 async function callOpenAiCompatible({ baseUrl, token, model, messages, tools, extraHeaders = {} }) {
   const endpoint = baseUrl.endsWith('/chat/completions')
@@ -826,11 +1058,7 @@ async function callOpenAiCompatible({ baseUrl, token, model, messages, tools, ex
   };
   if (token) headers.Authorization = `Bearer ${token}`;
 
-  const body = {
-    model,
-    messages,
-    temperature: 0.2,
-  };
+  const body = { model, messages, temperature: 0.2 };
   if (Array.isArray(tools) && tools.length > 0) {
     body.tools = tools.map((t) => ({
       type: 'function',
@@ -843,11 +1071,7 @@ async function callOpenAiCompatible({ baseUrl, token, model, messages, tools, ex
     body.tool_choice = 'auto';
   }
 
-  const res = await fetch(endpoint, {
-    method: 'POST',
-    headers,
-    body: JSON.stringify(body),
-  });
+  const res = await fetch(endpoint, { method: 'POST', headers, body: JSON.stringify(body) });
   if (!res.ok) {
     const errText = await res.text();
     throw new Error(`HTTP ${res.status}: ${errText.slice(0, 400)}`);
@@ -868,7 +1092,7 @@ async function callOpenAiCompatible({ baseUrl, token, model, messages, tools, ex
   };
 }
 
-async function callCodexResponses({ baseUrl, token, model, messages, tools, meta }) {
+async function sendCodexResponsesRequest({ baseUrl, token, model, messages, tools, meta }) {
   const systemMsg = messages.find((m) => m.role === 'system')?.content || 'You are an ERP AI Agent.';
   const input = [];
   for (const m of messages) {
@@ -900,9 +1124,11 @@ async function callCodexResponses({ baseUrl, token, model, messages, tools, meta
 
   const headers = {
     'Content-Type': 'application/json',
+    Accept: 'text/event-stream',
     Authorization: `Bearer ${token}`,
     originator: 'codex_cli_rs',
-    'User-Agent': 'codex_cli_rs/0.167.1',
+    'User-Agent': `codex_cli_rs/${CODEX_CLI_VERSION}`,
+    version: CODEX_CLI_VERSION,
   };
   if (meta?.chatgptAccountId) headers['chatgpt-account-id'] = meta.chatgptAccountId;
 
@@ -927,7 +1153,10 @@ async function callCodexResponses({ baseUrl, token, model, messages, tools, meta
   });
   if (!res.ok) {
     const errText = await res.text();
-    throw new Error(`Codex HTTP ${res.status}: ${errText.slice(0, 400)}`);
+    const err = new Error(`Codex HTTP ${res.status}: ${errText.slice(0, 400)}`);
+    err.status = res.status;
+    err.rawBody = errText;
+    throw err;
   }
 
   const rawText = await res.text();
@@ -954,7 +1183,7 @@ async function callCodexResponses({ baseUrl, token, model, messages, tools, meta
     }
   }
 
-  return { content, toolCalls, tokensUsed };
+  return { content, toolCalls, tokensUsed, usedModel: model };
 }
 
 async function callAnthropicMessages({ baseUrl, token, authType, model, messages, tools }) {
@@ -987,18 +1216,12 @@ async function callAnthropicMessages({ baseUrl, token, authType, model, messages
     } else if (m.role === 'tool') {
       const block = { type: 'tool_result', tool_use_id: m.tool_call_id, content: String(m.content || '') };
       const prev = anthropicMessages[anthropicMessages.length - 1];
-      if (prev && prev.role === 'user' && Array.isArray(prev.content)) {
-        prev.content.push(block);
-      } else {
-        anthropicMessages.push({ role: 'user', content: [block] });
-      }
+      if (prev && prev.role === 'user' && Array.isArray(prev.content)) prev.content.push(block);
+      else anthropicMessages.push({ role: 'user', content: [block] });
     }
   }
 
-  const headers = {
-    'Content-Type': 'application/json',
-    'anthropic-version': '2023-06-01',
-  };
+  const headers = { 'Content-Type': 'application/json', 'anthropic-version': '2023-06-01' };
   if (authType === 'oauth') {
     headers.Authorization = `Bearer ${token}`;
     headers['anthropic-beta'] = 'claude-code-20250219,oauth-2025-04-20';
@@ -1006,12 +1229,7 @@ async function callAnthropicMessages({ baseUrl, token, authType, model, messages
     headers['x-api-key'] = token;
   }
 
-  const body = {
-    model,
-    max_tokens: 4096,
-    system: systemText || undefined,
-    messages: anthropicMessages,
-  };
+  const body = { model, max_tokens: 4096, system: systemText || undefined, messages: anthropicMessages };
   if (Array.isArray(tools) && tools.length > 0) {
     body.tools = tools.map((t) => ({
       name: t.name,
@@ -1020,15 +1238,8 @@ async function callAnthropicMessages({ baseUrl, token, authType, model, messages
     }));
   }
 
-  const res = await fetch(endpoint, {
-    method: 'POST',
-    headers,
-    body: JSON.stringify(body),
-  });
-  if (!res.ok) {
-    const errText = await res.text();
-    throw new Error(`Anthropic HTTP ${res.status}: ${errText.slice(0, 400)}`);
-  }
+  const res = await fetch(endpoint, { method: 'POST', headers, body: JSON.stringify(body) });
+  if (!res.ok) throw new Error(`Anthropic HTTP ${res.status}: ${(await res.text()).slice(0, 400)}`);
   const data = await res.json();
   const textParts = [];
   const toolCalls = [];
@@ -1058,7 +1269,6 @@ async function callGeminiGenerate({ baseUrl, token, authType, model, messages, t
 
   const systemText = messages.filter((m) => m.role === 'system').map((m) => m.content).join('\n\n');
   const contents = [];
-
   for (const m of messages) {
     if (m.role === 'system') continue;
     if (m.role === 'user') {
@@ -1071,9 +1281,7 @@ async function callGeminiGenerate({ baseUrl, token, authType, model, messages, t
           parts.push({
             functionCall: {
               name: tc.function?.name || tc.name,
-              args: typeof tc.function?.arguments === 'string'
-                ? safeJsonParse(tc.function.arguments, {})
-                : (tc.args || {}),
+              args: typeof tc.function?.arguments === 'string' ? safeJsonParse(tc.function.arguments, {}) : (tc.args || {}),
             },
           });
         }
@@ -1095,10 +1303,7 @@ async function callGeminiGenerate({ baseUrl, token, authType, model, messages, t
   const headers = { 'Content-Type': 'application/json' };
   if (authType === 'oauth' && token) headers.Authorization = `Bearer ${token}`;
 
-  const body = {
-    contents,
-    generationConfig: { temperature: 0.2 },
-  };
+  const body = { contents, generationConfig: { temperature: 0.2 } };
   if (systemText) body.systemInstruction = { parts: [{ text: systemText }] };
   if (Array.isArray(tools) && tools.length > 0) {
     body.tools = [{
@@ -1110,15 +1315,8 @@ async function callGeminiGenerate({ baseUrl, token, authType, model, messages, t
     }];
   }
 
-  const res = await fetch(url, {
-    method: 'POST',
-    headers,
-    body: JSON.stringify(body),
-  });
-  if (!res.ok) {
-    const errText = await res.text();
-    throw new Error(`Gemini HTTP ${res.status}: ${errText.slice(0, 400)}`);
-  }
+  const res = await fetch(url, { method: 'POST', headers, body: JSON.stringify(body) });
+  if (!res.ok) throw new Error(`Gemini HTTP ${res.status}: ${(await res.text()).slice(0, 400)}`);
   const data = await res.json();
   const parts = data.candidates?.[0]?.content?.parts || [];
   const textParts = [];
@@ -1143,12 +1341,33 @@ async function callGeminiGenerate({ baseUrl, token, authType, model, messages, t
 export async function invokeConnectionLlm(connRow, { model, messages, tools }) {
   const spec = getProviderSpec(connRow.provider);
   const { token, meta } = await ensureFreshToken(connRow);
-  const targetModel = String(model || connRow.default_model || spec.defaultModel).trim();
+  let targetModel = String(model || connRow.default_model || spec.defaultModel).trim();
   const baseUrl = connRow.base_url || spec.baseUrl;
 
+  if (connRow.provider === 'codex' && CODEX_DEPRECATED_MODELS.has(targetModel)) {
+    const cached = Array.isArray(meta.discoveredModels) ? meta.discoveredModels : [];
+    targetModel = cached[0]?.id || spec.defaultModel;
+  }
+
   let result;
-  if (connRow.provider === 'codex' && connRow.auth_type === 'oauth') {
-    result = await callCodexResponses({ baseUrl, token, model: targetModel, messages, tools, meta });
+  if (connRow.provider === 'codex' && connRow.auth_type !== 'apikey') {
+    try {
+      result = await sendCodexResponsesRequest({ baseUrl, token, model: targetModel, messages, tools, meta });
+    } catch (err) {
+      const msg = String(err?.message || '');
+      if (msg.includes('model_not_found') || msg.includes('not supported when using Codex')) {
+        // Auto-discover the live accessible models for this exact ChatGPT account and retry automatically!
+        const liveModels = await fetchLiveModelsForConnectionRow(connRow);
+        const fallbackModel = liveModels.find((m) => m.id !== targetModel)?.id || 'gpt-6-sol';
+        const nextMeta = { ...meta, discoveredModels: liveModels, modelsSyncedAt: nowIso() };
+        await db.prepare('UPDATE ai_provider_connections SET default_model = ?, provider_meta_json = ?, updated_at = ? WHERE id = ?')
+          .run(fallbackModel, JSON.stringify(nextMeta), nowIso(), connRow.id);
+        targetModel = fallbackModel;
+        result = await sendCodexResponsesRequest({ baseUrl, token, model: targetModel, messages, tools, meta: nextMeta });
+      } else {
+        throw err;
+      }
+    }
   } else if (spec.apiFormat === 'anthropic') {
     result = await callAnthropicMessages({ baseUrl, token, authType: connRow.auth_type, model: targetModel, messages, tools });
   } else if (spec.apiFormat === 'gemini') {
@@ -1176,7 +1395,7 @@ export async function invokeConnectionLlm(connRow, { model, messages, tools }) {
     ...result,
     connectionId: connRow.id,
     provider: connRow.provider,
-    model: targetModel,
+    model: result.usedModel || targetModel,
   };
 }
 
@@ -1186,7 +1405,7 @@ export async function callLlmWithFallback({ ownerId, connectionId, model, autoFa
   ).all(ownerId);
 
   if (!allRows.length) {
-    throw new Error('Chưa có tài khoản AI nào đang hoạt động. Vui lòng vào tab Kết nối AI để đăng nhập Codex, Claude, Antigravity, GitHub Copilot hoặc nhập API Key.');
+    throw new Error('Chưa có tài khoản AI nào đang hoạt động. Vui lòng vào tab Kết nối AI để đăng nhập tài khoản AI.');
   }
 
   const ordered = [];

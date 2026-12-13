@@ -5,15 +5,19 @@ import {
   encryptAiSecret,
   decryptAiSecret,
   maskSecretValue,
-  startOAuthSession,
+  startDomainOAuthFlow,
 } from '../aiRouter.mjs';
 import { ERP_MCP_TOOLS, handleMcpJsonRpc } from '../erpMcp.mjs';
 
-test('AI_PROVIDER_CATALOG includes Codex, Claude, Antigravity, GitHub Copilot, 9Router, and OpenAI-compatible providers', () => {
+test('AI_PROVIDER_CATALOG includes Codex (updated GPT-6 models), Claude, Antigravity, GitHub Copilot, OpenRouter, and OpenAI-compatible providers', () => {
   const ids = new Set(AI_PROVIDER_CATALOG.map((p) => p.id));
-  for (const expected of ['codex', 'claude', 'antigravity', 'github', 'openai', 'anthropic', 'google-ai', 'openrouter', '9router', 'custom']) {
+  for (const expected of ['codex', 'claude', 'antigravity', 'github', 'openai', 'google-ai', 'openrouter', 'deepseek', 'groq', 'xai', 'custom']) {
     assert.ok(ids.has(expected), `Missing provider: ${expected}`);
   }
+  const codex = AI_PROVIDER_CATALOG.find((p) => p.id === 'codex');
+  assert.equal(codex.defaultModel, 'gpt-6-sol');
+  assert.ok(!codex.models.some((m) => m.id === 'gpt-5.3-codex'), 'Deprecated gpt-5.3-codex must not be in Codex catalog');
+  assert.equal(codex.oauth.flowType, 'codex_device_code');
 });
 
 test('encryptAiSecret and decryptAiSecret round-trip cleanly and maskSecretValue hides middle characters', () => {
@@ -24,16 +28,15 @@ test('encryptAiSecret and decryptAiSecret round-trip cleanly and maskSecretValue
   assert.equal(maskSecretValue(raw), 'sk-te***cdef');
 });
 
-test('startOAuthSession builds PKCE authorization URLs for Codex and Claude', () => {
-  const codexSess = startOAuthSession('user-1', 'codex');
-  assert.ok(codexSess.sessionId);
-  assert.match(codexSess.authUrl, /^https:\/\/auth\.openai\.com\/oauth\/authorize\?/);
-  assert.match(codexSess.authUrl, /code_challenge_method=S256/);
-
-  const claudeSess = startOAuthSession('user-1', 'claude');
-  assert.ok(claudeSess.sessionId);
-  assert.match(claudeSess.authUrl, /^https:\/\/claude\.ai\/oauth\/authorize\?/);
-  assert.match(claudeSess.authUrl, /code_challenge_method=S256/);
+test('startDomainOAuthFlow uses the live server domain callback without localhost', async () => {
+  const orSess = await startDomainOAuthFlow('user-1', {
+    provider: 'openrouter',
+    origin: 'https://gp.kiyovn.fun',
+  });
+  assert.ok(orSess.state);
+  assert.equal(orSess.callbackUrl, 'https://gp.kiyovn.fun/api/v1/ai/oauth/callback');
+  assert.match(orSess.authUrl, /https%3A%2F%2Fgp\.kiyovn\.fun%2Fapi%2Fv1%2Fai%2Foauth%2Fcallback/);
+  assert.doesNotMatch(orSess.authUrl, /localhost:1455/);
 });
 
 test('ERP MCP Server implements JSON-RPC 2.0 initialize, ping, tools/list, resources/list, and universal erp_call_api', async () => {

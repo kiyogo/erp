@@ -2344,14 +2344,13 @@ export const aiAgentApi = {
   updateConnection: (id: string, payload: Record<string, unknown>) => api.put<{ connection: AiProviderConnection }>(`/ai/connections/${encodeURIComponent(id)}`, payload),
   deleteConnection: (id: string) => api.delete<{ deleted: boolean }>(`/ai/connections/${encodeURIComponent(id)}`),
   testConnection: (id: string) => api.post<{ ok: boolean; latencyMs: number; provider: string; model: string; reply: string }>(`/ai/connections/${encodeURIComponent(id)}/test`, {}, { timeout: 30000 }),
-  startOAuth: (payload: { provider: string; clientId?: string; clientSecret?: string; redirectUri?: string }) =>
-    api.post<{ sessionId: string; provider: string; authUrl: string; redirectUri: string; state: string; instructions: string }>('/ai/oauth/start', payload),
-  completeOAuth: (payload: { sessionId: string; callbackInput: string; name?: string; defaultModel?: string }) =>
-    api.post<{ connection: AiProviderConnection }>('/ai/oauth/complete', payload, { timeout: 30000 }),
-  startGithubDevice: () =>
-    api.post<{ sessionId: string; userCode: string; verificationUri: string; expiresIn: number; interval: number }>('/ai/oauth/github/start', {}),
-  pollGithubDevice: (payload: { sessionId: string; name?: string; defaultModel?: string }) =>
-    api.post<{ status: 'pending' | 'connected'; connection?: AiProviderConnection; error?: string }>('/ai/oauth/github/poll', payload),
+  discoverModels: (id: string) => api.get<{ models: Array<{ id: string; name: string }>; defaultModel: string }>(`/ai/connections/${encodeURIComponent(id)}/models`, { timeout: 30000 }),
+  startOAuth: (payload: { provider: string; origin?: string; clientId?: string; clientSecret?: string; name?: string; defaultModel?: string }) =>
+    api.post<{ state: string; provider: string; authUrl: string; callbackUrl: string }>('/ai/oauth/start', payload),
+  startDeviceAuth: (provider: string) =>
+    api.post<{ sessionId: string; provider: string; userCode: string; verificationUri: string; expiresIn: number; interval: number }>('/ai/device/start', { provider }),
+  pollDeviceAuth: (payload: { sessionId: string; name?: string; defaultModel?: string }) =>
+    api.post<{ status: 'pending' | 'connected'; connection?: AiProviderConnection; error?: string }>('/ai/device/poll', payload),
   listMcpTools: () => api.get<{ endpointPath: string; protocolVersion: string; tools: AiMcpToolDescriptor[] }>('/ai/mcp/tools'),
   executeMcpTool: (name: string, args: Record<string, unknown>) =>
     api.post<{ ok: boolean; name: string; label: string; result?: any; error?: string; durationMs: number }>('/ai/mcp/tools/execute', { name, arguments: args }, { timeout: 30000 }),

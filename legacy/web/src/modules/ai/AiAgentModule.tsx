@@ -146,7 +146,7 @@ export const AiAgentModule: React.FC = () => {
 
   // Connection form fields
   const [formProvider, setFormProvider] = useState('codex');
-  const [formAuthType, setFormAuthType] = useState<'oauth' | 'device_code' | 'apikey'>('oauth');
+  const [formAuthType, setFormAuthType] = useState<'oauth' | 'device_code' | 'apikey'>('device_code');
   const [formName, setFormName] = useState('');
   const [formBaseUrl, setFormBaseUrl] = useState('');
   const [formModel, setFormModel] = useState('');
@@ -155,14 +155,13 @@ export const AiAgentModule: React.FC = () => {
   const [formOAuthClientId, setFormOAuthClientId] = useState('');
   const [formOAuthClientSecret, setFormOAuthClientSecret] = useState('');
 
-  // OAuth PKCE state
-  const [oauthStep, setOauthStep] = useState<{ sessionId: string; authUrl: string; redirectUri: string; instructions: string } | null>(null);
-  const [oauthCallbackInput, setOauthCallbackInput] = useState('');
+  // Domain OAuth waiting state (OpenRouter / Google - zero paste, auto-closes via postMessage)
+  const [oauthWaiting, setOauthWaiting] = useState<{ authUrl: string; callbackUrl: string } | null>(null);
 
-  // GitHub Device Code state
-  const [ghDevice, setGhDevice] = useState<{ sessionId: string; userCode: string; verificationUri: string } | null>(null);
-  const [ghPolling, setGhPolling] = useState(false);
-  const ghPollTimerRef = useRef<number | null>(null);
+  // Device Code state (OpenAI Codex & GitHub Copilot - zero localhost, zero paste, auto-polls)
+  const [deviceAuth, setDeviceAuth] = useState<{ sessionId: string; provider: string; userCode: string; verificationUri: string } | null>(null);
+  const [devicePolling, setDevicePolling] = useState(false);
+  const devicePollTimerRef = useRef<number | null>(null);
 
   // Agent Sessions & Chat
   const [sessions, setSessions] = useState<AiAgentSession[]>([]);
@@ -242,8 +241,25 @@ export const AiAgentModule: React.FC = () => {
 
   useEffect(() => {
     void loadAll();
+    const onOAuthMessage = (event: MessageEvent) => {
+      if (event.data?.type !== 'KIYO_AI_OAUTH_CALLBACK') return;
+      const payload = event.data.payload || {};
+      setOauthWaiting(null);
+      if (payload.ok && payload.connection) {
+        message.success(`Đã đăng nhập thành công: ${payload.connection.name}`);
+        setConnModalOpen(false);
+        void loadAll().then(() => {
+          setSelectedConnectionId(payload.connection.id);
+          setSelectedModel(payload.connection.defaultModel);
+        });
+      } else {
+        message.error(payload.message || 'Đăng nhập OAuth thất bại.');
+      }
+    };
+    window.addEventListener('message', onOAuthMessage);
     return () => {
-      if (ghPollTimerRef.current) window.clearInterval(ghPollTimerRef.current);
+      window.removeEventListener('message', onOAuthMessage);
+      if (devicePollTimerRef.current) window.clearInterval(devicePollTimerRef.current);
       abortRef.current?.abort();
     };
   }, []);
@@ -262,16 +278,16 @@ export const AiAgentModule: React.FC = () => {
     chatBottomRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages, liveToolCalls, liveStatus]);
 
-  const stopGithubPolling = () => {
-    if (ghPollTimerRef.current) {
-      window.clearInterval(ghPollTimerRef.current);
-      ghPollTimerRef.current = null;
+  const stopDevicePolling = () => {
+    if (devicePollTimerRef.current) {
+      window.clearInterval(devicePollTimerRef.current);
+      devicePollTimerRef.current = null;
     }
-    setGhPolling(false);
+    setDevicePolling(false);
   };
 
   const openAddConnectionModal = (presetProviderId?: string) => {
-    stopGithubPolling();
+    stopDevicePolling();
     const targetId = presetProviderId || 'codex';
     const spec = providers.find((p) => p.id === targetId) || providers[0];
     setEditingConn(null);
@@ -282,16 +298,15 @@ export const AiAgentModule: React.FC = () => {
     setFormModel(spec?.defaultModel || '');
     setFormApiKey('');
     setFormPriority('100');
-    setFormOAuthClientId(spec?.oauth?.clientId || '');
+    setFormOAuthClientId('');
     setFormOAuthClientSecret('');
-    setOauthStep(null);
-    setOauthCallbackInput('');
-    setGhDevice(null);
+    setOauthWaiting(null);
+    setDeviceAuth(null);
     setConnModalOpen(true);
   };
 
   const openEditConnectionModal = (conn: AiProviderConnection) => {
-    stopGithubPolling();
+    stopDevicePolling();
     setEditingConn(conn);
     setFormProvider(conn.provider);
     setFormAuthType(conn.authType);
@@ -300,107 +315,110 @@ export const AiAgentModule: React.FC = () => {
     setFormModel(conn.defaultModel);
     setFormApiKey('');
     setFormPriority(String(conn.priority || 100));
-    setOauthStep(null);
-    setOauthCallbackInput('');
-    setGhDevice(null);
+    setOauthWaiting(null);
+    setDeviceAuth(null);
     setConnModalOpen(true);
   };
 
   const handleProviderChange = (providerId: string) => {
-    stopGithubPolling();
+    stopDevicePolling();
     const spec = providers.find((p) => p.id === providerId);
     setFormProvider(providerId);
     setFormAuthType((spec?.authTypes?.[0] as any) || 'apikey');
     setFormBaseUrl(spec?.baseUrl || '');
     setFormModel(spec?.defaultModel || '');
-    setFormOAuthClientId(spec?.oauth?.clientId || '');
+    setFormOAuthClientId('');
     setFormOAuthClientSecret('');
-    setOauthStep(null);
-    setOauthCallbackInput('');
-    setGhDevice(null);
+    setOauthWaiting(null);
+    setDeviceAuth(null);
   };
 
-  const handleStartOAuth = async () => {
-    // Mở tab trình duyệt mới đồng bộ ngay trong sự kiện click để không bao giờ bị trình duyệt chặn popup
+  const handleStartDomainOAuth = async () => {
     const authTab = window.open('about:blank', '_blank');
     setConnSubmitting(true);
     try {
       const { data } = await aiAgentApi.startOAuth({
         provider: formProvider,
+        origin: window.location.origin,
         clientId: formOAuthClientId.trim() || undefined,
         clientSecret: formOAuthClientSecret.trim() || undefined,
-      });
-      setOauthStep(data);
-      if (authTab && !authTab.closed) {
-        authTab.location.href = data.authUrl;
-      } else {
-        window.open(data.authUrl, '_blank', 'noopener,noreferrer');
-      }
-      message.success('Đã mở trang đăng nhập ở tab mới. Sau khi đăng nhập xong, hãy copy toàn bộ đường dẫn trên thanh địa chỉ tab đó dán vào bên dưới.');
-    } catch (err: any) {
-      if (authTab && !authTab.closed) authTab.close();
-      message.error(err?.response?.data?.message || 'Không khởi tạo được liên kết đăng nhập OAuth.');
-    } finally {
-      setConnSubmitting(false);
-    }
-  };
-
-  const handleCompleteOAuth = async () => {
-    if (!oauthStep?.sessionId || !oauthCallbackInput.trim()) {
-      message.warning('Vui lòng dán đường dẫn callback hoặc mã xác thực (code).');
-      return;
-    }
-    setConnSubmitting(true);
-    try {
-      const { data } = await aiAgentApi.completeOAuth({
-        sessionId: oauthStep.sessionId,
-        callbackInput: oauthCallbackInput.trim(),
         name: formName.trim() || undefined,
         defaultModel: formModel.trim() || undefined,
       });
-      message.success(`Đã đăng nhập thành công ${data.connection.name}.`);
-      setConnModalOpen(false);
-      await loadAll();
-      setSelectedConnectionId(data.connection.id);
-      setSelectedModel(data.connection.defaultModel);
+      setOauthWaiting({ authUrl: data.authUrl, callbackUrl: data.callbackUrl });
+      if (authTab && !authTab.closed) {
+        authTab.location.href = data.authUrl;
+      } else {
+        window.open(data.authUrl, '_blank');
+      }
+      message.success('Đã mở trang đăng nhập ở tab mới. Sau khi xác nhận, tab sẽ tự đóng và đăng nhập ngay vào hệ thống.');
     } catch (err: any) {
-      message.error(err?.response?.data?.message || 'Đổi mã OAuth thất bại.');
+      if (authTab && !authTab.closed) authTab.close();
+      message.error(err?.response?.data?.message || 'Không khởi tạo được liên kết đăng nhập.');
     } finally {
       setConnSubmitting(false);
     }
   };
 
-  const handleStartGithubDevice = async () => {
+  const handleStartDeviceLogin = async () => {
+    stopDevicePolling();
+    const authTab = window.open('about:blank', '_blank');
     setConnSubmitting(true);
     try {
-      const { data } = await aiAgentApi.startGithubDevice();
-      setGhDevice({ sessionId: data.sessionId, userCode: data.userCode, verificationUri: data.verificationUri });
-      setGhPolling(true);
+      const { data } = await aiAgentApi.startDeviceAuth(formProvider);
+      setDeviceAuth({
+        sessionId: data.sessionId,
+        provider: data.provider,
+        userCode: data.userCode,
+        verificationUri: data.verificationUri,
+      });
+      if (authTab && !authTab.closed) {
+        authTab.location.href = data.verificationUri;
+      } else {
+        window.open(data.verificationUri, '_blank', 'noopener,noreferrer');
+      }
+      void navigator.clipboard?.writeText(data.userCode).catch(() => {});
+      message.success(`Đã mở trang đăng nhập ở tab mới và sao chép sẵn mã ${data.userCode}. Nhập mã để tự động đăng nhập.`);
+      setDevicePolling(true);
       const intervalMs = Math.max(4000, Number(data.interval || 5) * 1000);
-      ghPollTimerRef.current = window.setInterval(async () => {
+      devicePollTimerRef.current = window.setInterval(async () => {
         try {
-          const pollRes = await aiAgentApi.pollGithubDevice({
+          const pollRes = await aiAgentApi.pollDeviceAuth({
             sessionId: data.sessionId,
             name: formName.trim() || undefined,
             defaultModel: formModel.trim() || undefined,
           });
           if (pollRes.data.status === 'connected' && pollRes.data.connection) {
-            stopGithubPolling();
-            message.success(`Đã đăng nhập GitHub Copilot: ${pollRes.data.connection.name}`);
+            stopDevicePolling();
+            message.success(`Đã đăng nhập thành công: ${pollRes.data.connection.name}`);
             setConnModalOpen(false);
             await loadAll();
             setSelectedConnectionId(pollRes.data.connection.id);
             setSelectedModel(pollRes.data.connection.defaultModel);
           }
         } catch (pollErr: any) {
-          stopGithubPolling();
-          message.error(pollErr?.response?.data?.message || 'Xác thực GitHub Copilot thất bại.');
+          stopDevicePolling();
+          message.error(pollErr?.response?.data?.message || 'Xác thực thiết bị thất bại.');
         }
       }, intervalMs);
     } catch (err: any) {
-      message.error(err?.response?.data?.message || 'Không lấy được mã thiết bị GitHub.');
+      if (authTab && !authTab.closed) authTab.close();
+      message.error(err?.response?.data?.message || 'Không lấy được mã đăng nhập thiết bị.');
     } finally {
       setConnSubmitting(false);
+    }
+  };
+
+  const handleDiscoverModels = async (conn: AiProviderConnection) => {
+    try {
+      const { data } = await aiAgentApi.discoverModels(conn.id);
+      message.success(`Đã đồng bộ ${data.models.length} model thật cho ${conn.name} (mặc định: ${data.defaultModel}).`);
+      await loadAll();
+      if (selectedConnectionId === conn.id && data.defaultModel) {
+        setSelectedModel(data.defaultModel);
+      }
+    } catch (err: any) {
+      message.error(err?.response?.data?.message || `Không tải được danh sách model cho ${conn.name}.`);
     }
   };
 
@@ -741,6 +759,7 @@ export const AiAgentModule: React.FC = () => {
       render: (_: any, row: AiProviderConnection) => (
         <div style={{ display: 'flex', gap: 6, flexWrap: 'nowrap' }}>
           <Button icon={<PlayCircleOutlined />} onClick={() => void handleTestConnection(row)}>Kiểm tra</Button>
+          <Button icon={<ReloadOutlined />} onClick={() => void handleDiscoverModels(row)}>Tải model</Button>
           <Button icon={<EditOutlined />} onClick={() => openEditConnectionModal(row)}>Sửa</Button>
           <Button onClick={() => void handleToggleConnectionStatus(row)}>
             {row.status === 'disabled' ? 'Bật' : 'Tắt'}
@@ -846,7 +865,7 @@ export const AiAgentModule: React.FC = () => {
         <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
           <span style={{ fontSize: 18, color: '#0F172A' }}>AI</span>
           <span style={{ fontSize: 13, color: '#64748B' }}>
-            AI Agent tự chủ toàn hệ thống ERP, đăng nhập đa nền tảng kiểu 9Router và MCP Server chuẩn
+            AI Agent tự chủ toàn hệ thống ERP, đăng nhập đa nhà cung cấp AI và MCP Server chuẩn
           </span>
         </div>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
@@ -911,17 +930,27 @@ export const AiAgentModule: React.FC = () => {
                   .filter((c) => c.status !== 'disabled')
                   .map((c) => ({ value: c.id, label: `${c.name} (${c.provider})` }))}
               />
-              <span style={{ fontSize: 12, color: '#64748B' }}>Model</span>
-              <Input
-                placeholder="VD: gpt-5.3-codex, claude-sonnet-4-6"
-                value={selectedModel}
-                onChange={(e) => setSelectedModel(e.target.value)}
+              <span style={{ fontSize: 12, color: '#64748B' }}>Model đang dùng</span>
+              <Select
+                showSearch
+                optionFilterProp="label"
+                placeholder="Chọn model AI"
+                value={selectedModel || undefined}
+                onChange={(val: string) => setSelectedModel(String(val || ''))}
+                options={Array.from(
+                  new Map(
+                    [
+                      ...(activeConnection?.models || []),
+                      ...(selectedModel ? [{ id: selectedModel, name: selectedModel }] : []),
+                    ].map((m) => [m.id, { value: m.id, label: m.name === m.id ? m.id : `${m.name} (${m.id})` }]),
+                  ).values(),
+                )}
               />
               <Select
                 value={autoFallback ? 'on' : 'off'}
                 onChange={(v: string) => setAutoFallback(v === 'on')}
                 options={[
-                  { value: 'on', label: 'Tự động chuyển dự phòng (9Router)' },
+                  { value: 'on', label: 'Tự động chuyển dự phòng khi lỗi' },
                   { value: 'off', label: 'Chỉ dùng tài khoản đang chọn' },
                 ]}
               />
@@ -1090,7 +1119,7 @@ export const AiAgentModule: React.FC = () => {
         </div>
       )}
 
-      {/* TAB 2: MULTI-AI CONNECTIONS (9ROUTER STYLE) */}
+      {/* TAB 2: MULTI-AI CONNECTIONS */}
       {activeTab === 'connections' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
@@ -1098,17 +1127,17 @@ export const AiAgentModule: React.FC = () => {
               <Button type="primary" icon={<PlusOutlined />} style={{ backgroundColor: '#009688', borderColor: '#009688' }} onClick={() => openAddConnectionModal('codex')}>
                 Đăng nhập Codex / ChatGPT
               </Button>
-              <Button icon={<PlusOutlined />} onClick={() => openAddConnectionModal('claude')}>
-                Đăng nhập Claude
-              </Button>
-              <Button icon={<PlusOutlined />} onClick={() => openAddConnectionModal('antigravity')}>
-                Đăng nhập Antigravity
-              </Button>
               <Button icon={<PlusOutlined />} onClick={() => openAddConnectionModal('github')}>
                 Đăng nhập GitHub Copilot
               </Button>
-              <Button icon={<PlusOutlined />} onClick={() => openAddConnectionModal('openai')}>
-                Thêm API Key / 9Router
+              <Button icon={<PlusOutlined />} onClick={() => openAddConnectionModal('openrouter')}>
+                Đăng nhập OpenRouter
+              </Button>
+              <Button icon={<PlusOutlined />} onClick={() => openAddConnectionModal('antigravity')}>
+                Đăng nhập Google Gemini
+              </Button>
+              <Button icon={<PlusOutlined />} onClick={() => openAddConnectionModal('claude')}>
+                Kết nối Claude / API Key
               </Button>
             </div>
           </div>
@@ -1230,30 +1259,16 @@ export const AiAgentModule: React.FC = () => {
         </div>
       )}
 
-      {/* MODAL: ADD / EDIT AI CONNECTION (9ROUTER MULTI-PROVIDER) */}
+      {/* MODAL: ADD / EDIT AI CONNECTION */}
       <Modal
-        title={editingConn ? `Cập nhật kết nối AI · ${editingConn.name}` : 'Thêm kết nối AI (9Router)'}
+        title={editingConn ? `Cập nhật kết nối AI · ${editingConn.name}` : 'Thêm kết nối AI'}
         open={connModalOpen}
         confirmLoading={connSubmitting}
-        onCancel={() => { stopGithubPolling(); setConnModalOpen(false); }}
+        onCancel={() => { stopDevicePolling(); setConnModalOpen(false); }}
         width={760}
         footer={
-          formAuthType === 'oauth' && !editingConn ? (
-            <>
-              <Button onClick={() => { stopGithubPolling(); setConnModalOpen(false); }}>Đóng</Button>
-              {oauthStep && (
-                <Button
-                  type="primary"
-                  loading={connSubmitting}
-                  style={{ backgroundColor: '#009688', borderColor: '#009688' }}
-                  onClick={() => void handleCompleteOAuth()}
-                >
-                  Hoàn tất đăng nhập OAuth
-                </Button>
-              )}
-            </>
-          ) : formAuthType === 'device_code' && !editingConn ? (
-            <Button onClick={() => { stopGithubPolling(); setConnModalOpen(false); }}>Đóng</Button>
+          (formAuthType === 'oauth' || formAuthType === 'device_code') && !editingConn ? (
+            <Button onClick={() => { stopDevicePolling(); setConnModalOpen(false); }}>Đóng</Button>
           ) : (
             <>
               <Button onClick={() => setConnModalOpen(false)}>Hủy</Button>
@@ -1287,10 +1302,14 @@ export const AiAgentModule: React.FC = () => {
             <Select
               disabled={Boolean(editingConn)}
               value={formAuthType}
-              onChange={(v: any) => { setFormAuthType(v); setOauthStep(null); setGhDevice(null); stopGithubPolling(); }}
+              onChange={(v: any) => { setFormAuthType(v); setOauthWaiting(null); setDeviceAuth(null); stopDevicePolling(); }}
               options={(selectedProviderSpec?.authTypes || ['apikey']).map((t) => ({
                 value: t,
-                label: t === 'oauth' ? 'Đăng nhập OAuth PKCE' : t === 'device_code' ? 'Đăng nhập mã thiết bị (Device Code)' : 'Dùng API Key',
+                label: t === 'oauth'
+                  ? 'Đăng nhập trực tiếp qua tên miền web'
+                  : t === 'device_code'
+                    ? 'Đăng nhập trực tiếp bằng mã thiết bị'
+                    : 'Dùng API Key',
               }))}
             />
           </div>
@@ -1306,11 +1325,30 @@ export const AiAgentModule: React.FC = () => {
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
             <span style={{ fontSize: 13, color: '#334155' }}>Model mặc định</span>
-            <Input
-              placeholder={selectedProviderSpec?.defaultModel || 'gpt-5.3-codex'}
-              value={formModel}
-              onChange={(e) => setFormModel(e.target.value)}
-            />
+            {((editingConn?.models?.length || 0) > 0 || (selectedProviderSpec?.models?.length || 0) > 0) ? (
+              <Select
+                showSearch
+                optionFilterProp="label"
+                placeholder={selectedProviderSpec?.defaultModel || 'Chọn model'}
+                value={formModel || undefined}
+                onChange={(v: string) => setFormModel(String(v || ''))}
+                options={Array.from(
+                  new Map(
+                    [
+                      ...(editingConn?.models || []),
+                      ...(selectedProviderSpec?.models || []),
+                      ...(formModel ? [{ id: formModel, name: formModel }] : []),
+                    ].map((m) => [m.id, { value: m.id, label: m.name === m.id ? m.id : `${m.name} (${m.id})` }]),
+                  ).values(),
+                )}
+              />
+            ) : (
+              <Input
+                placeholder={selectedProviderSpec?.defaultModel || 'Nhập mã model'}
+                value={formModel}
+                onChange={(e) => setFormModel(e.target.value)}
+              />
+            )}
           </div>
 
           {(formAuthType === 'apikey' || editingConn) && (
@@ -1350,69 +1388,55 @@ export const AiAgentModule: React.FC = () => {
               {formProvider === 'antigravity' && (
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                    <span style={{ fontSize: 13, color: '#334155' }}>Google OAuth Client ID</span>
-                    <Input autoComplete="off" placeholder="Nhập OAuth Client ID" value={formOAuthClientId} onChange={(e) => setFormOAuthClientId(e.target.value)} />
+                    <span style={{ fontSize: 13, color: '#334155' }}>Google OAuth Client ID (bỏ trống để dùng cấu hình hệ thống)</span>
+                    <Input autoComplete="off" placeholder="Client ID" value={formOAuthClientId} onChange={(e) => setFormOAuthClientId(e.target.value)} />
                   </div>
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
                     <span style={{ fontSize: 13, color: '#334155' }}>Google OAuth Client Secret</span>
-                    <Input autoComplete="off" placeholder="Nhập OAuth Client Secret" value={formOAuthClientSecret} onChange={(e) => setFormOAuthClientSecret(e.target.value)} />
+                    <Input autoComplete="off" placeholder="Client Secret" value={formOAuthClientSecret} onChange={(e) => setFormOAuthClientSecret(e.target.value)} />
                   </div>
                 </div>
               )}
               <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-                <Button type="primary" style={{ backgroundColor: '#009688', borderColor: '#009688' }} onClick={() => void handleStartOAuth()}>
-                  Mở trang đăng nhập OAuth
+                <Button type="primary" style={{ backgroundColor: '#009688', borderColor: '#009688' }} onClick={() => void handleStartDomainOAuth()}>
+                  Mở tab đăng nhập trực tiếp
                 </Button>
-                {oauthStep && (
-                  <Button icon={<CopyOutlined />} onClick={() => copyText(oauthStep.authUrl, 'liên kết đăng nhập OAuth')}>
-                    Sao chép liên kết đăng nhập
-                  </Button>
-                )}
+                {oauthWaiting && <Tag color="processing">Đang chờ hoàn tất đăng nhập ở tab mới...</Tag>}
               </div>
-              {oauthStep && (
-                <>
-                  <Alert
-                    type="info"
-                    showIcon
-                    message="Hướng dẫn hoàn tất đăng nhập OAuth (3 bước)"
-                    description="Bước 1: Đăng nhập tài khoản ở tab mới vừa mở. Bước 2: Sau khi đăng nhập, trình duyệt chuyển về localhost:1455 hoặc trang callback (nếu báo Không thể truy cập trang web này là hoàn toàn bình thường vì mã code đã nằm sẵn trên thanh địa chỉ). Bước 3: Copy toàn bộ đường dẫn trên thanh địa chỉ tab đó, dán vào ô dưới đây rồi bấm Hoàn tất đăng nhập OAuth."
-                  />
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                    <span style={{ fontSize: 13, color: '#334155' }}>Dán URL callback hoặc mã code xác thực</span>
-                    <Input
-                      autoComplete="off"
-                      placeholder="http://localhost:1455/auth/callback?code=... hoặc dán mã code"
-                      value={oauthCallbackInput}
-                      onChange={(e) => setOauthCallbackInput(e.target.value)}
-                      onPressEnter={() => void handleCompleteOAuth()}
-                    />
-                  </div>
-                </>
-              )}
+              <Alert
+                type="info"
+                showIcon
+                message={`Callback trực tiếp về đúng tên miền: ${typeof window !== 'undefined' ? `${window.location.origin}/api/v1/ai/oauth/callback` : '/api/v1/ai/oauth/callback'}`}
+                description="Sau khi bấm đồng ý ở tab mới, hệ thống tự động nhận kết quả, đóng tab và lưu kết nối mà không cần sao chép hay dán đường dẫn."
+              />
             </div>
           )}
 
           {formAuthType === 'device_code' && !editingConn && (
             <div style={{ gridColumn: '1 / -1', display: 'flex', flexDirection: 'column', gap: 10 }}>
-              <Button type="primary" style={{ backgroundColor: '#009688', borderColor: '#009688', alignSelf: 'flex-start' }} onClick={() => void handleStartGithubDevice()}>
-                Lấy mã đăng nhập GitHub Copilot
+              <Button
+                type="primary"
+                style={{ backgroundColor: '#009688', borderColor: '#009688', alignSelf: 'flex-start' }}
+                onClick={() => void handleStartDeviceLogin()}
+              >
+                {formProvider === 'codex' ? 'Mở tab đăng nhập OpenAI Codex / ChatGPT' : 'Mở tab đăng nhập GitHub Copilot'}
               </Button>
-              {ghDevice && (
+              {deviceAuth && (
                 <Alert
                   type="info"
                   showIcon
-                  message={`Mã xác nhận thiết bị: ${ghDevice.userCode}`}
+                  message={`Mã xác nhận thiết bị: ${deviceAuth.userCode}`}
                   description={
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 6 }}>
-                      <span>Truy cập trang xác nhận GitHub, nhập mã trên và đồng ý cấp quyền. Hệ thống đang tự động kiểm tra...</span>
-                      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                        <Button icon={<CopyOutlined />} onClick={() => copyText(ghDevice.userCode, 'mã thiết bị')}>
-                          Sao chép mã {ghDevice.userCode}
+                      <span>Nhập mã trên vào tab trình duyệt vừa mở và bấm xác nhận. Hệ thống sẽ tự động đăng nhập và đóng hộp thoại (không cần dán URL).</span>
+                      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+                        <Button icon={<CopyOutlined />} onClick={() => copyText(deviceAuth.userCode, 'mã thiết bị')}>
+                          Sao chép mã {deviceAuth.userCode}
                         </Button>
-                        <Button onClick={() => window.open(ghDevice.verificationUri, '_blank', 'noopener,noreferrer')}>
-                          Mở {ghDevice.verificationUri}
+                        <Button onClick={() => window.open(deviceAuth.verificationUri, '_blank', 'noopener,noreferrer')}>
+                          Mở lại trang xác nhận
                         </Button>
-                        {ghPolling && <Tag color="processing">Đang chờ xác nhận từ GitHub...</Tag>}
+                        {devicePolling && <Tag color="processing">Đang chờ bạn xác nhận ở tab mới...</Tag>}
                       </div>
                     </div>
                   }

@@ -9393,6 +9393,7 @@ async function handleRequest(request, response) {
     request,
     response,
     resource,
+    url,
     sendJson,
     requireAdmin,
     recordAuditEvent,

@@ -6,10 +6,11 @@ import {
   createAiConnection,
   updateAiConnection,
   deleteAiConnection,
-  startOAuthSession,
-  completeOAuthSession,
-  startGithubDeviceFlow,
-  pollGithubDeviceFlow,
+  startDomainOAuthFlow,
+  handleDomainOAuthCallback,
+  startDeviceAuthFlow,
+  pollDeviceAuthFlow,
+  discoverConnectionModels,
   testAiConnection,
   callLlmWithFallback,
 } from './aiRouter.mjs';
@@ -127,15 +128,78 @@ export async function listSessionMessages(ownerId, sessionId) {
   }));
 }
 
+function escapeHtml(s) {
+  return String(s || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function sendOAuthCallbackHtml(response, payload) {
+  const safeJson = JSON.stringify(payload).replace(/</g, '\\u003c');
+  const title = payload.ok ? 'Đăng nhập AI thành công' : 'Đăng nhập AI không thành công';
+  const desc = payload.ok
+    ? `Đã kết nối thành công ${escapeHtml(payload.connection?.name || 'tài khoản AI')}. Cửa sổ này sẽ tự động đóng lại.`
+    : escapeHtml(payload.message || 'Vui lòng thử lại.');
+  const html = `<!doctype html>
+<html lang="vi">
+<head><meta charset="utf-8" /><title>${title}</title>
+<style>
+  body { font-family: system-ui, -apple-system, sans-serif; display: flex; align-items: center; justify-content: center; min-height: 100vh; margin: 0; background: #F8FAFC; color: #0F172A; }
+  .box { background: #fff; border: 1px solid #E2E8F0; border-radius: 10px; padding: 24px 28px; max-width: 440px; text-align: center; }
+  .ok { color: #009688; font-size: 16px; margin-bottom: 8px; }
+  .err { color: #DC2626; font-size: 16px; margin-bottom: 8px; }
+  p { color: #475569; font-size: 14px; line-height: 1.5; margin: 0 0 16px; }
+  button { height: 32px; padding: 4px 14px; border-radius: 6px; border: 1px solid #009688; background: #009688; color: #fff; cursor: pointer; font-size: 14px; }
+</style>
+</head>
+<body>
+  <div class="box">
+    <div class="${payload.ok ? 'ok' : 'err'}">${title}</div>
+    <p>${desc}</p>
+    <button onclick="window.close()">Đóng tab</button>
+  </div>
+  <script>
+    (function () {
+      var data = ${safeJson};
+      try {
+        if (window.opener && !window.opener.closed) {
+          window.opener.postMessage({ type: 'KIYO_AI_OAUTH_CALLBACK', payload: data }, '*');
+        }
+      } catch (e) {}
+      if (data.ok) {
+        setTimeout(function () { window.close(); }, 900);
+      }
+    })();
+  </script>
+</body>
+</html>`;
+  response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
+  response.end(html);
+}
+
 export async function handleAiAgentRequest({
   request,
   response,
   resource,
+  url,
   sendJson,
   requireAdmin,
   recordAuditEvent,
 }) {
   const method = request.method;
+
+  // === 0. Public Domain OAuth Callback: GET /api/v1/ai/oauth/callback ===
+  if (method === 'GET' && resource === '/ai/oauth/callback') {
+    const parsedUrl = url || new URL(request.url, 'http://127.0.0.1');
+    const code = parsedUrl.searchParams.get('code') || '';
+    const state = parsedUrl.searchParams.get('state') || '';
+    const error = parsedUrl.searchParams.get('error') || parsedUrl.searchParams.get('error_description') || '';
+    const result = await handleDomainOAuthCallback({ code, state, error });
+    sendOAuthCallbackHtml(response, result);
+    return true;
+  }
 
   // === 1. Standard MCP JSON-RPC 2.0 endpoint: POST /api/v1/mcp ===
   if (method === 'POST' && resource === '/mcp') {
@@ -194,6 +258,13 @@ export async function handleAiAgentRequest({
       return true;
     }
 
+    const connModelsMatch = /^\/ai\/connections\/([^/]+)\/models$/.exec(resource);
+    if (method === 'GET' && connModelsMatch) {
+      const result = await discoverConnectionModels(ownerId, decodeURIComponent(connModelsMatch[1]));
+      sendJson(response, 200, result);
+      return true;
+    }
+
     const connIdMatch = /^\/ai\/connections\/([^/]+)$/.exec(resource);
     if (connIdMatch) {
       const connId = decodeURIComponent(connIdMatch[1]);
@@ -214,30 +285,27 @@ export async function handleAiAgentRequest({
       }
     }
 
-    // === 4. OAuth PKCE & GitHub Device Code Flows ===
+    // === 4. Direct Domain OAuth & Device Code Auto-Login (ZERO localhost, ZERO URL pasting!) ===
     if (method === 'POST' && resource === '/ai/oauth/start') {
       const body = await readJsonBody(request);
-      const data = startOAuthSession(ownerId, body.provider, body);
+      const proto = String(request.headers['x-forwarded-proto'] || 'https').split(',')[0].trim();
+      const host = String(request.headers['x-forwarded-host'] || request.headers.host || '').split(',')[0].trim();
+      const origin = String(body.origin || (host ? `${proto}://${host}` : '')).trim();
+      const data = await startDomainOAuthFlow(ownerId, { ...body, origin });
       sendJson(response, 200, data);
       return true;
     }
 
-    if (method === 'POST' && resource === '/ai/oauth/complete') {
+    if (method === 'POST' && resource === '/ai/device/start') {
       const body = await readJsonBody(request);
-      const connection = await completeOAuthSession(ownerId, body);
-      sendJson(response, 201, { connection });
-      return true;
-    }
-
-    if (method === 'POST' && resource === '/ai/oauth/github/start') {
-      const data = await startGithubDeviceFlow(ownerId);
+      const data = await startDeviceAuthFlow(ownerId, body.provider || 'codex');
       sendJson(response, 200, data);
       return true;
     }
 
-    if (method === 'POST' && resource === '/ai/oauth/github/poll') {
+    if (method === 'POST' && resource === '/ai/device/poll') {
       const body = await readJsonBody(request);
-      const data = await pollGithubDeviceFlow(ownerId, body);
+      const data = await pollDeviceAuthFlow(ownerId, body);
       sendJson(response, 200, data);
       return true;
     }
