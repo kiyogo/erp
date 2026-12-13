@@ -5779,6 +5779,14 @@ export async function handleTaxHubRequest({
     const qNorm = normalizePlainVi(qRaw);
     const qTokens = qNorm ? qNorm.split(/\s+/).filter(Boolean) : [];
     const qAmount = parseSearchVndAmount(qRaw);
+    const contentQuery = String(url.searchParams.get('contentQuery') || '').trim();
+    const contentMode = url.searchParams.get('contentMode') === 'exclude' ? 'exclude' : 'include';
+    const counterpartyQuery = normalizePlainVi(url.searchParams.get('counterpartyQuery') || '');
+    const invoiceFilter = String(url.searchParams.get('invoiceFilter') || 'all').trim();
+    const legalFilter = String(url.searchParams.get('legalFilter') || 'all').trim();
+    const sourceFilter = String(url.searchParams.get('sourceFilter') || 'all').trim();
+    const categoryFilter = String(url.searchParams.get('categoryFilter') || '').trim();
+    const sortBy = String(url.searchParams.get('sortBy') || '').trim();
     const exactAmountParam = url.searchParams.get('amount');
     const exactAmount = exactAmountParam !== null && exactAmountParam !== '' ? Number(exactAmountParam) : null;
     const minAmountParam = url.searchParams.get('minAmount');
@@ -5786,7 +5794,10 @@ export async function handleTaxHubRequest({
     const maxAmountParam = url.searchParams.get('maxAmount');
     const maxAmount = maxAmountParam !== null && maxAmountParam !== '' ? Number(maxAmountParam) : null;
     const syncGatewayFirst = url.searchParams.get('syncGatewayFirst') === '1' || url.searchParams.get('syncGatewayFirst') === 'true';
-    const limit = Math.min(10000, Math.max(1, Number(url.searchParams.get('limit') || 2000)));
+    const hasPageParam = url.searchParams.has('page');
+    const page = Math.max(1, Math.floor(Number(url.searchParams.get('page') || 1)) || 1);
+    const defaultLimit = hasPageParam ? 20 : 2000;
+    const limit = Math.min(10000, Math.max(1, Math.floor(Number(url.searchParams.get('limit') || defaultLimit)) || defaultLimit));
 
     const bankAccounts = await getDecryptedBankAccounts();
     const activeBanks = bankAccounts.filter((b) => b.status === 'Đang hoạt động');
@@ -5825,23 +5836,64 @@ export async function handleTaxHubRequest({
       }
     }
 
+    const matchesContentExpr = (draft) => {
+      if (!contentQuery) return true;
+      const hay = normalizePlainVi([
+        draft.content,
+        draft.description,
+        draft.paymentCode,
+        draft.reference,
+        draft.referenceCode,
+        draft.invoiceNumber,
+        draft.invoiceRef,
+        draft.externalIntegrationName,
+        draft.externalOrderCode,
+        draft.externalServiceName,
+        draft.matchedRuleName,
+      ].filter(Boolean).join(' '));
+      const orGroups = contentQuery.split(/[,;]+/).map((g) => g.trim()).filter(Boolean);
+      if (!orGroups.length) return true;
+      const hit = orGroups.some((group) => {
+        const tokens = group.split(/[\s+]+/).map((t) => t.trim()).filter(Boolean);
+        if (!tokens.length) return false;
+        return tokens.every((rawToken) => {
+          if (rawToken.startsWith('-') && rawToken.length > 1) {
+            const neg = normalizePlainVi(rawToken.slice(1));
+            return !neg || !hay.includes(neg);
+          }
+          const pos = normalizePlainVi(rawToken);
+          return !pos || hay.includes(pos);
+        });
+      });
+      return contentMode === 'exclude' ? !hit : hit;
+    };
+
     let runningBalance = selectedBank ? (accountingCtx.runningBalances.get(selectedBank.id) || 0) : 0;
     const filteredUnposted = [];
+    const categorySet = new Set();
+    let totalUnfiltered = 0;
 
     for (const row of allBankRows) {
       if (selectedBank && !bankTxBelongsToAccount(row, selectedBank)) continue;
       if (postedIds.has(row.id)) continue;
+
+      const payTok = String(row.payment_code || '').trim().toUpperCase();
+      const linkedEinvoice = invoiceByBankTxId.get(row.id) || (payTok ? invoiceByPayCode.get(payTok) : null) || null;
+      const matchedBank = selectedBank || matchDecryptedBankAccount(bankAccounts, row, '');
+      const draft = buildDefaultCashDraftFromBankTx(row, matchedBank, accountingCtx, linkedEinvoice, automationCtx);
+
+      totalUnfiltered += 1;
+      if (draft.category) categorySet.add(String(draft.category).trim());
+
+      const delta = row.transfer_type === 'in' ? draft.amount : -draft.amount;
+      const projectedBalanceAfter = runningBalance + delta;
+      runningBalance = projectedBalanceAfter;
 
       const txDate = String(row.transaction_date || '').slice(0, 10);
       if (dateFrom && txDate < dateFrom) continue;
       if (dateTo && txDate > dateTo) continue;
       if (transferType === 'in' && row.transfer_type !== 'in') continue;
       if (transferType === 'out' && row.transfer_type !== 'out') continue;
-
-      const payTok = String(row.payment_code || '').trim().toUpperCase();
-      const linkedEinvoice = invoiceByBankTxId.get(row.id) || (payTok ? invoiceByPayCode.get(payTok) : null) || null;
-      const matchedBank = selectedBank || matchDecryptedBankAccount(bankAccounts, row, '');
-      const draft = buildDefaultCashDraftFromBankTx(row, matchedBank, accountingCtx, linkedEinvoice, automationCtx);
 
       if (exactAmount !== null && Number.isFinite(exactAmount) && draft.amount !== Math.round(Math.abs(exactAmount))) continue;
       if (minAmount !== null && Number.isFinite(minAmount) && draft.amount < minAmount) continue;
@@ -5854,10 +5906,26 @@ export async function handleTaxHubRequest({
         if (!amountMatched && !textMatched) continue;
       }
 
-      const delta = row.transfer_type === 'in' ? draft.amount : -draft.amount;
-      const projectedBalanceAfter = runningBalance + delta;
-      runningBalance = projectedBalanceAfter;
+      if (!matchesContentExpr(draft)) continue;
+
+      if (counterpartyQuery) {
+        const partyHay = normalizePlainVi(`${draft.recipientOrPayer || ''} ${draft.payerName || ''}`);
+        if (!partyHay.includes(counterpartyQuery)) continue;
+      }
+
+      if (invoiceFilter === 'has_invoice' && !draft.invoiceNumber) continue;
+      if (invoiceFilter === 'issued_without_cash' && !draft.issuedWithoutCash) continue;
+      if (invoiceFilter === 'no_invoice' && Boolean(draft.invoiceNumber)) continue;
+
+      if (sourceFilter === 'external_web' && draft.matchedBy !== 'external_web') continue;
+      if (sourceFilter === 'auto_rule' && draft.matchedBy !== 'auto_rule') continue;
+      if (sourceFilter === 'default' && draft.matchedBy && draft.matchedBy !== 'default') continue;
+
+      if (categoryFilter && String(draft.category || '').trim() !== categoryFilter) continue;
+
       const legal = validateBankCashItemLaw(row, draft, accountingCtx, { projectedBalanceAfter });
+      if (legalFilter === 'valid' && !legal.ok) continue;
+      if (legalFilter === 'invalid' && legal.ok) continue;
 
       filteredUnposted.push({
         ...draft,
@@ -5866,6 +5934,25 @@ export async function handleTaxHubRequest({
         projectedBalanceAfter,
         legalOk: legal.ok,
         legalErrors: legal.errors,
+      });
+    }
+
+    if (sortBy) {
+      filteredUnposted.sort((a, b) => {
+        switch (sortBy) {
+          case 'date_asc':
+            return String(a.date || '').localeCompare(String(b.date || '')) || String(a.bankTxId).localeCompare(String(b.bankTxId));
+          case 'date_desc':
+            return String(b.date || '').localeCompare(String(a.date || '')) || String(b.bankTxId).localeCompare(String(a.bankTxId));
+          case 'amount_desc':
+            return Number(b.amount || 0) - Number(a.amount || 0) || String(b.date || '').localeCompare(String(a.date || ''));
+          case 'amount_asc':
+            return Number(a.amount || 0) - Number(b.amount || 0) || String(b.date || '').localeCompare(String(a.date || ''));
+          case 'content_asc':
+            return normalizePlainVi(a.content || a.description).localeCompare(normalizePlainVi(b.content || b.description));
+          default:
+            return 0;
+        }
       });
     }
 
@@ -5898,7 +5985,10 @@ export async function handleTaxHubRequest({
     }
 
     const totalUnposted = filteredUnposted.length;
-    const items = filteredUnposted.slice(0, limit);
+    const totalPages = Math.max(1, Math.ceil(totalUnposted / limit));
+    const safePage = hasPageParam ? Math.min(page, totalPages) : 1;
+    const offset = hasPageParam ? (safePage - 1) * limit : 0;
+    const items = filteredUnposted.slice(offset, offset + limit);
 
     const matchedWebCount = filteredUnposted.filter((it) => it.matchedBy === 'external_web').length;
     const matchedRuleCount = filteredUnposted.filter((it) => it.matchedBy === 'auto_rule').length;
@@ -5928,6 +6018,14 @@ export async function handleTaxHubRequest({
       },
       gatewaySync,
       totalUnposted,
+      totalUnfiltered,
+      availableCategories: Array.from(categorySet),
+      pagination: {
+        page: safePage,
+        pageSize: limit,
+        total: totalUnposted,
+        totalPages,
+      },
       summary: {
         totalInCount,
         totalInVnd,

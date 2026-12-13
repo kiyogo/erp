@@ -815,7 +815,10 @@ export async function handleCashIntegrationsRequest({
       const reconcileStatus = String(url.searchParams.get('reconcileStatus') || '').trim();
       const direction = String(url.searchParams.get('direction') || '').trim();
       const q = normalizePlainVi(url.searchParams.get('q') || '');
-      const limit = Math.min(500, Math.max(1, Number(url.searchParams.get('limit') || 200)));
+      const hasPageParam = url.searchParams.has('page');
+      const page = Math.max(1, Math.floor(Number(url.searchParams.get('page') || 1)) || 1);
+      const defaultLimit = hasPageParam ? 20 : 200;
+      const limit = Math.min(500, Math.max(1, Math.floor(Number(url.searchParams.get('limit') || defaultLimit)) || defaultLimit));
 
       const where = [];
       const params = [];
@@ -847,9 +850,15 @@ export async function handleCashIntegrationsRequest({
         ? rows.filter((r) => normalizePlainVi(`${r.external_tx_id} ${r.order_code} ${r.customer_name} ${r.customer_contact} ${r.service_name} ${r.description} ${r.integration_code}`).includes(q))
         : rows;
 
+      const total = filtered.length;
+      const totalPages = Math.max(1, Math.ceil(total / limit));
+      const safePage = hasPageParam ? Math.min(page, totalPages) : 1;
+      const offset = hasPageParam ? (safePage - 1) * limit : 0;
+
       sendJson(response, 200, {
-        total: filtered.length,
-        items: filtered.slice(0, limit).map((r) => {
+        total,
+        pagination: { page: safePage, pageSize: limit, total, totalPages },
+        items: filtered.slice(offset, offset + limit).map((r) => {
           const integ = intMap.get(r.integration_id);
           const bank = r.bank_tx_id ? bankMap.get(r.bank_tx_id) : null;
           const cash = r.cash_transaction_id ? cashMap.get(r.cash_transaction_id) : null;
@@ -930,9 +939,41 @@ export async function handleCashIntegrationsRequest({
       return true;
     }
 
-    // 2.3 Bi-directional Bank Statement Reconciliation Alerts
+    // 2.3 Bi-directional Bank Statement Reconciliation Alerts (supports summaryOnly and per-section page/limit)
     if (method === 'GET' && resource === '/finance/cash/reconciliation-alerts') {
       const alerts = await computeCashBankReconciliationAlerts();
+      const summaryOnly = url.searchParams.get('summaryOnly') === '1' || url.searchParams.get('summaryOnly') === 'true';
+      if (summaryOnly) {
+        sendJson(response, 200, {
+          summary: alerts.summary,
+          cashWithoutBankStatement: [],
+          externalWithoutBankStatement: [],
+          amountMismatches: [],
+          bankMatchedPendingCash: [],
+        });
+        return true;
+      }
+      const section = String(url.searchParams.get('section') || '').trim();
+      if (section === 'cash' || section === 'external' || section === 'mismatch') {
+        const sourceList = section === 'cash'
+          ? (alerts.cashWithoutBankStatement || [])
+          : section === 'external'
+            ? (alerts.externalWithoutBankStatement || [])
+            : (alerts.amountMismatches || []);
+        const page = Math.max(1, Math.floor(Number(url.searchParams.get('page') || 1)) || 1);
+        const limit = Math.min(200, Math.max(1, Math.floor(Number(url.searchParams.get('limit') || 10)) || 10));
+        const total = sourceList.length;
+        const totalPages = Math.max(1, Math.ceil(total / limit));
+        const safePage = Math.min(page, totalPages);
+        const offset = (safePage - 1) * limit;
+        sendJson(response, 200, {
+          summary: alerts.summary,
+          section,
+          items: sourceList.slice(offset, offset + limit),
+          pagination: { page: safePage, pageSize: limit, total, totalPages },
+        });
+        return true;
+      }
       sendJson(response, 200, alerts);
       return true;
     }

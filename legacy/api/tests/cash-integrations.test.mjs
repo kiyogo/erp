@@ -474,3 +474,32 @@ test('5. Full voucherDefaults on rules, integrations and draft-defaults apply to
   assert.equal(vdRow.business, 'Nghiệp vụ đào tạo trực tuyến');
   assert.equal(vdRow.note, 'Thu phí khóa học Thu học phí đào tạo');
 });
+
+test('6. Server-side page-1 pagination on unposted-preview, reconciliation-alerts, and external-transactions returns only requested page slice', async () => {
+  const page1 = await req(`/tax-hub/bank-transactions/unposted-preview?bankAccountId=${encodeURIComponent(bankAccountId)}&page=1&limit=2&sortBy=amount_desc`, 'GET');
+  assert.equal(page1.items.length, 2);
+  assert.equal(page1.pagination.page, 1);
+  assert.equal(page1.pagination.pageSize, 2);
+  assert.ok(page1.pagination.total >= 3, `Expected >= 3 total unposted, got ${page1.pagination.total}`);
+  assert.ok(page1.items[0].amount >= page1.items[1].amount);
+
+  const page2 = await req(`/tax-hub/bank-transactions/unposted-preview?bankAccountId=${encodeURIComponent(bankAccountId)}&page=2&limit=2&sortBy=amount_desc`, 'GET');
+  assert.ok(page2.items.length >= 1 && page2.items.length <= 2);
+  assert.equal(page2.pagination.page, 2);
+  assert.notEqual(page2.items[0].bankTxId, page1.items[0].bankTxId);
+
+  const alertSummaryOnly = await req('/finance/cash/reconciliation-alerts?summaryOnly=1', 'GET');
+  assert.equal(alertSummaryOnly.cashWithoutBankStatement.length, 0);
+  assert.ok(alertSummaryOnly.summary.cashWithoutBankCount >= 1);
+
+  const alertPage = await req('/finance/cash/reconciliation-alerts?section=cash&page=1&limit=1', 'GET');
+  assert.equal(alertPage.items.length, 1);
+  assert.equal(alertPage.pagination.page, 1);
+  assert.equal(alertPage.pagination.pageSize, 1);
+
+  const extPage = await req(`/finance/cash/external-transactions?integrationId=${encodeURIComponent(integrationId)}&page=1&limit=1`, 'GET');
+  assert.equal(extPage.items.length, 1);
+  assert.equal(extPage.pagination.page, 1);
+  assert.equal(extPage.pagination.pageSize, 1);
+  assert.ok(extPage.pagination.total >= 2);
+});
