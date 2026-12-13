@@ -8236,11 +8236,11 @@ export async function handleTaxHubRequest({
     const onlyUninvoiced = url.searchParams.get('onlyUninvoiced') !== '0' && url.searchParams.get('onlyUninvoiced') !== 'false';
     const search = String(url.searchParams.get('search') || url.searchParams.get('q') || '').trim().toLowerCase();
     const page = Math.max(1, Number(url.searchParams.get('page') || 1));
-    const pageSize = Math.min(200, Math.max(1, Number(url.searchParams.get('pageSize') || 50)));
+    const pageSize = Math.min(1000, Math.max(1, Number(url.searchParams.get('pageSize') || 100)));
 
     const [ctx, einvoiceRows, eventRows] = await Promise.all([
       buildInvoiceBankCashContext(),
-      db.prepare("SELECT id, event_id, bank_tx_id, reference_code, external_id, invoice_number, cqt_code, status, total_amount FROM tax_hub_einvoices WHERE status NOT IN ('cancelled', 'voided_draft')").all(),
+      db.prepare("SELECT id, event_id, bank_tx_id, reference_code, external_id, invoice_number, cqt_code, status, total_amount FROM tax_hub_einvoices WHERE status NOT IN ('cancelled', 'voided_draft') ORDER BY CASE WHEN status IN ('issued', 'processing', 'adjusted', 'replaced') THEN 0 ELSE 1 END, created_at DESC").all(),
       db.prepare('SELECT id, bank_tx_id, einvoice_id FROM tax_hub_events').all(),
     ]);
 
@@ -8250,8 +8250,9 @@ export async function handleTaxHubRequest({
       if (ev.bank_tx_id) eventByBankTxId.set(ev.bank_tx_id, ev);
     }
     for (const inv of einvoiceRows) {
-      if (inv.bank_tx_id) einvoiceByBankTxId.set(inv.bank_tx_id, inv);
-      else {
+      if (inv.bank_tx_id) {
+        if (!einvoiceByBankTxId.has(inv.bank_tx_id)) einvoiceByBankTxId.set(inv.bank_tx_id, inv);
+      } else {
         const ev = inv.event_id ? eventRows.find((e) => e.id === inv.event_id) : null;
         const link = resolveInvoiceBankAndCashLink(inv, ev, ctx);
         if (link.bankTxId && !einvoiceByBankTxId.has(link.bankTxId)) {
@@ -8273,7 +8274,9 @@ export async function handleTaxHubRequest({
       if (onlySyncedToCash && !cashSynced) continue;
 
       const linkedInv = einvoiceByBankTxId.get(tx.id) || null;
-      if (onlyUninvoiced && linkedInv) continue;
+      const linkedStatus = String(linkedInv?.status || '').toLowerCase();
+      const isAlreadyIssued = Boolean(linkedInv && ['issued', 'processing', 'adjusted', 'replaced'].includes(linkedStatus));
+      if (onlyUninvoiced && isAlreadyIssued) continue;
 
       const extras = extractBankTxExtras(tx);
       const hay = [
@@ -8310,7 +8313,10 @@ export async function handleTaxHubRequest({
       });
     }
 
-    candidates.sort((a, b) => String(b.transactionDate || '').localeCompare(String(a.transactionDate || '')));
+    candidates.sort((a, b) => {
+      if (a.cashSynced !== b.cashSynced) return a.cashSynced ? -1 : 1;
+      return String(b.transactionDate || '').localeCompare(String(a.transactionDate || ''));
+    });
     const total = candidates.length;
     const totalPages = Math.max(1, Math.ceil(total / pageSize));
     const safePage = Math.min(page, totalPages);

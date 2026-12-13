@@ -851,7 +851,7 @@ export const EInvoiceModule: React.FC = () => {
         bankAccountId: targetBankId || undefined,
         onlyUninvoiced: '1',
         page: 1,
-        pageSize: 100,
+        pageSize: 500,
       });
       const banks = Array.isArray(res?.bankAccounts) ? res.bankAccounts : [];
       const list = Array.isArray(res?.data) ? res.data : [];
@@ -2184,7 +2184,9 @@ export const EInvoiceModule: React.FC = () => {
             </div>
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-              <span style={{ fontSize: 13, color: '#475569' }}>Giao dịch ngân hàng chưa xuất hóa đơn</span>
+              <span style={{ fontSize: 13, color: '#475569' }}>
+                {`Giao dịch ngân hàng chưa xuất hóa đơn${bankCandidates.length ? ` (${bankCandidates.length})` : ''}`}
+              </span>
               <Select
                 showSearch
                 value={selectedBankTxId || undefined}
@@ -2193,7 +2195,7 @@ export const EInvoiceModule: React.FC = () => {
                 onChange={(val: string) => setSelectedBankTxId(val || '')}
                 options={bankCandidates.map((c) => ({
                   value: c.bankTxId,
-                  label: `${c.transactionDate} · +${Number(c.amount || 0).toLocaleString('vi-VN')} ₫ · ${c.paymentCode || c.bankTxId.slice(0, 8)} · ${c.cashSynced ? `Đã thu chi: ${c.cashTransactionCode}` : 'Chưa thu chi'}`,
+                  label: `${c.transactionDate} · +${Number(c.amount || 0).toLocaleString('vi-VN')} ₫ · ${c.paymentCode || c.bankTxId.slice(0, 8)} · ${c.cashSynced ? `Đã thu chi (${c.cashTransactionCode})` : 'Chưa thu chi'}${c.invoiceStatus === 'draft' ? ' · Nháp chờ xuất' : ''}`,
                 }))}
               />
             </div>
