@@ -1654,6 +1654,34 @@ export const generalLedgerApi = {
     api.post<any>(`/finance/voucher-trash/${encodeURIComponent(trashId)}/restore`, { reason }),
   hardDeleteVoucherFromTrash: (trashId: string, reason: string) =>
     api.delete<any>(`/finance/voucher-trash/${encodeURIComponent(trashId)}`, { params: { reason } }),
+  listTransactionCodes: () =>
+    api.get<{ items: any[] }>('/finance/transaction-codes'),
+  createTransactionCode: (payload: Record<string, unknown>) =>
+    api.post<{ item: any; items: any[] }>('/finance/transaction-codes', payload),
+  updateTransactionCode: (code: string, payload: Record<string, unknown>) =>
+    api.put<{ item: any; items: any[] }>(`/finance/transaction-codes/${encodeURIComponent(code)}`, payload),
+  deleteTransactionCode: (code: string) =>
+    api.delete<{ deleted: boolean; items: any[] }>(`/finance/transaction-codes/${encodeURIComponent(code)}`),
+  listStatCodes: (dimension?: string) =>
+    api.get<{ dimensions: Array<{ key: string; label: string }>; items: any[] }>('/finance/stat-codes', { params: dimension ? { dimension } : undefined }),
+  createStatCode: (payload: Record<string, unknown>) =>
+    api.post<{ item: any; items: any[] }>('/finance/stat-codes', payload),
+  updateStatCode: (id: string, payload: Record<string, unknown>) =>
+    api.put<{ item: any; items: any[] }>(`/finance/stat-codes/${encodeURIComponent(id)}`, payload),
+  deleteStatCode: (id: string) =>
+    api.delete<{ deleted: boolean; items: any[] }>(`/finance/stat-codes/${encodeURIComponent(id)}`),
+  getStatCodeRules: () =>
+    api.get<{ rules: any[] }>('/finance/stat-code-rules'),
+  saveStatCodeRules: (rules: any[]) =>
+    api.put<{ rules: any[] }>('/finance/stat-code-rules', { rules }),
+  validateStatDimensions: (lines: any[]) =>
+    api.post<{ blocked: boolean; errors: any[]; warnings: any[] }>('/finance/stat-code-rules/validate', { lines }),
+  getDimensionProfitLoss: (params: { dimension: string; from?: string; to?: string }) =>
+    api.get<{ dimension: string; from: string; to: string; totals: { revenue: number; expense: number; profit: number }; rows: any[] }>('/finance/reports/dimension-pnl', { params }),
+  getEntrySettings: () =>
+    api.get<{ settings: any }>('/finance/entry-settings'),
+  saveEntrySettings: (settings: Record<string, unknown>) =>
+    api.put<{ settings: any }>('/finance/entry-settings', { settings }),
 };
 
 export const inputEInvoicesApi = {

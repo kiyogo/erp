@@ -23,6 +23,7 @@ import { OpeningBalancesTab, SubLedgerReconciliationTab } from './OpeningAndReco
 import { FinancialStatementsPanel } from './FinancialStatementsPanel';
 import { PeriodLockAndAuditPanel } from './PeriodLockAndAuditPanel';
 import { VoucherControlPanel } from './VoucherControlPanel';
+import { AccountingCodesAndDimensionsPanel } from './AccountingCodesAndDimensionsPanel';
 
 interface LedgerEntry {
   key: string;
@@ -155,6 +156,12 @@ export const GeneralLedgerModule: React.FC<{ subType?: string }> = () => {
     }).catch(() => {
       message.error('Không tải được hồ sơ kế toán doanh nghiệp.');
     });
+    void Promise.all([
+      generalLedgerApi.listTransactionCodes().then(({ data: r }) => setTxCodesCatalog(r.items || [])),
+      generalLedgerApi.listStatCodes().then(({ data: r }) => setStatCodesCatalog(r.items || [])),
+    ]).catch(() => {
+      // Optional quick-pick catalogs
+    });
   }, []);
 
   const [searchText, setSearchText] = useState('');
@@ -165,7 +172,11 @@ export const GeneralLedgerModule: React.FC<{ subType?: string }> = () => {
   const [reverseDate, setReverseDate] = useState('');
   const [reopenModalOpen, setReopenModalOpen] = useState(false);
   const [reopenReason, setReopenReason] = useState('');
-  const [closeSubTab, setCloseSubTab] = useState<'audit' | 'lock' | 'closing' | 'trash' | 'renumber' | 'numbering'>('audit');
+  const [closeSubTab, setCloseSubTab] = useState<'audit' | 'lock' | 'closing' | 'trash' | 'renumber' | 'numbering' | 'codes' | 'entrySettings'>('audit');
+  const [txCodesCatalog, setTxCodesCatalog] = useState<any[]>([]);
+  const [statCodesCatalog, setStatCodesCatalog] = useState<any[]>([]);
+  const [entryStatCodes, setEntryStatCodes] = useState<Record<string, string>>({});
+  const [selectedTxCode, setSelectedTxCode] = useState<string>('');
   const [periodWorking, setPeriodWorking] = useState(false);
   const [journalLines, setJournalLines] = useState<JournalLineDraft[]>(() => defaultJournalLines());
   const [form] = Form.useForm();
@@ -328,22 +339,32 @@ export const GeneralLedgerModule: React.FC<{ subType?: string }> = () => {
       return;
     }
     const author = user?.name || user?.email || 'Kế toán';
-    const newItem: LedgerEntry = {
+    const cleanedStatCodes = Object.fromEntries(Object.entries(entryStatCodes).filter(([, v]) => Boolean(String(v || '').trim())));
+    const newItem: any = {
       ...values,
       key: crypto.randomUUID(),
       amount: debitTotal,
       lines,
+      ...(selectedTxCode ? { transactionCode: selectedTxCode } : {}),
+      ...(Object.keys(cleanedStatCodes).length ? { statCodes: cleanedStatCodes } : {}),
       author,
       status: 'Đã ghi sổ cái',
     };
     try {
       setSaving(true);
-      await generalLedgerApi.createEntry(newItem);
+      const res: any = await generalLedgerApi.createEntry(newItem);
       await dataService.refreshGenericData('finance_general_ledger');
-      message.success(`Đã hạch toán chứng từ: ${values.voucherCode}`);
+      const warnList = res?.data?.statDimensionWarnings;
+      if (Array.isArray(warnList) && warnList.length > 0) {
+        message.warning(`Đã ghi sổ ${values.voucherCode} kèm lưu ý: ${warnList[0].message}`);
+      } else {
+        message.success(`Đã hạch toán chứng từ: ${values.voucherCode}`);
+      }
       setModalOpen(false);
       form.resetFields();
       setJournalLines(defaultJournalLines());
+      setSelectedTxCode('');
+      setEntryStatCodes({});
     } catch (error: any) {
       message.error(error?.response?.data?.message || 'Không thể lưu chứng từ vào Sổ Cái.');
     } finally {
@@ -585,8 +606,10 @@ export const GeneralLedgerModule: React.FC<{ subType?: string }> = () => {
               { value: 'lock', label: 'Khóa sổ kỳ kế toán' },
               { value: 'closing', label: 'Kết chuyển lãi lỗ' },
               { value: 'renumber', label: 'Đánh lại số CT' },
-              { value: 'trash', label: 'Thùng rác (1 năm)' },
+              { value: 'trash', label: 'Thùng rác 1 năm' },
               { value: 'numbering', label: 'Đánh số 30 loại CT' },
+              { value: 'codes', label: 'Mã giao dịch và Thống kê' },
+              { value: 'entrySettings', label: 'Cài đặt nhập liệu' },
             ]}
           />
 
@@ -595,6 +618,8 @@ export const GeneralLedgerModule: React.FC<{ subType?: string }> = () => {
           {closeSubTab === 'renumber' && <VoucherControlPanel mode="renumber" />}
           {closeSubTab === 'trash' && <VoucherControlPanel mode="trash" />}
           {closeSubTab === 'numbering' && <VoucherControlPanel mode="numbering" />}
+          {closeSubTab === 'codes' && <AccountingCodesAndDimensionsPanel mode="codes" />}
+          {closeSubTab === 'entrySettings' && <AccountingCodesAndDimensionsPanel mode="entrySettings" />}
 
           {closeSubTab === 'closing' && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 14, maxWidth: 840 }}>
@@ -910,14 +935,68 @@ export const GeneralLedgerModule: React.FC<{ subType?: string }> = () => {
       >
         {!activeChart.length && <div role="alert" style={{ color: '#92400E', marginTop: 14 }}>Chưa có danh mục tài khoản cho chế độ {accountingRegime || 'kế toán đang chọn'}. Hãy khai báo tài khoản trước khi ghi sổ.</div>}
         <Form form={form} layout="vertical" onFinish={handleCreate} style={{ marginTop: 14 }}>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 12 }}>
             <Form.Item name="voucherCode" label="Số chứng từ" rules={[{ required: true }]}>
               <Input />
             </Form.Item>
             <Form.Item name="entryDate" label="Ngày hạch toán" rules={[{ required: true }]}>
               <Input type="date" />
             </Form.Item>
+            <div style={{ display: 'flex', flexDirection: 'column' }}>
+              <div style={{ fontSize: 13, marginBottom: 4 }}>Mã giao dịch gợi ý</div>
+              <Select
+                allowClear
+                placeholder="Chọn nhanh định khoản mẫu"
+                value={selectedTxCode || undefined}
+                options={txCodesCatalog.filter((t) => t.active !== false).map((t) => ({ value: t.code, label: `${t.code} · ${t.name}` }))}
+                onChange={(val) => {
+                  const code = String(val || '');
+                  setSelectedTxCode(code);
+                  const found = txCodesCatalog.find((t) => t.code === code);
+                  if (found) {
+                    if (!form.getFieldValue('description')) {
+                      form.setFieldsValue({ description: found.description || found.name });
+                    }
+                    if (found.debitAccount || found.creditAccount) {
+                      setJournalLines((prev) => {
+                        const base = prev.length >= 2 ? [...prev] : defaultJournalLines();
+                        if (found.debitAccount) base[0] = { ...base[0], account: found.debitAccount };
+                        if (found.creditAccount) base[1] = { ...base[1], account: found.creditAccount };
+                        return base;
+                      });
+                    }
+                    if (found.costItemCode) {
+                      setEntryStatCodes((prev) => ({ ...prev, cost_item: found.costItemCode }));
+                    }
+                  }
+                }}
+              />
+            </div>
           </div>
+          {statCodesCatalog.length > 0 && (
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 10, marginBottom: 12 }}>
+              {[
+                { key: 'department', label: 'Bộ phận' },
+                { key: 'project', label: 'Công trình và dự án' },
+                { key: 'cost_item', label: 'Khoản mục chi phí' },
+              ].map((dim) => {
+                const opts = statCodesCatalog.filter((s) => s.dimension === dim.key && s.active !== false);
+                return (
+                  <div key={dim.key}>
+                    <div style={{ fontSize: 12.5, color: '#64748B', marginBottom: 4 }}>{dim.label}</div>
+                    <Select
+                      allowClear
+                      placeholder={`Chọn ${dim.label.toLowerCase()}`}
+                      value={entryStatCodes[dim.key] || undefined}
+                      options={opts.map((o) => ({ value: o.code, label: `${o.code} · ${o.name}` }))}
+                      onChange={(val) => setEntryStatCodes((prev) => ({ ...prev, [dim.key]: String(val || '') }))}
+                      style={{ width: '100%' }}
+                    />
+                  </div>
+                );
+              })}
+            </div>
+          )}
           <Form.Item name="description" label="Nội dung diễn giải" rules={[{ required: true, message: 'Nhập diễn giải' }]}>
             <Input.TextArea rows={2} placeholder="Ví dụ: Phân bổ chi phí thuê văn phòng tháng 8" />
           </Form.Item>

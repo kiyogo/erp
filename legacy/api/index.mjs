@@ -84,6 +84,14 @@ import {
   formatVoucherNumber,
   mergeVoucherNumberingRules,
 } from './voucherControlEngine.mjs';
+import {
+  STAT_DIMENSIONS,
+  DEFAULT_TRANSACTION_CODES,
+  DEFAULT_STAT_CODE_RULES,
+  mergeEntrySettings,
+  validateJournalStatDimensions,
+  computeDimensionProfitLossReport,
+} from './accountingDimensionsAndCodes.mjs';
 import { LEAVE_TYPES, MIN_REST_BETWEEN_SHIFTS_HOURS, addDaysIsoDate, annualLeaveEntitlement, carryOverDays, annualLeaveLabel, isMinor, leaveDaysProblem, normalizeLeaveType, nightHoursOfShift, overtimeMinMultiplier, restBetweenShiftsHours, shiftLegalProblems } from './attendanceRules.mjs';
 import { documentPaymentPlan, paymentJournalLines } from './paymentRules.mjs';
 import { disposalFigures, disposalFinalProblem, disposalJournal, disposalWarnings, isSaleDisposal } from './assetDisposalRules.mjs';
@@ -11308,9 +11316,24 @@ async function handleRequest(request, response) {
         }
       }
       if ((debit > 0) === (credit > 0)) throw new HttpError(422, `Dòng ${index + 1} chỉ được có số tiền bên Nợ hoặc bên Có.`);
-      return { account, debit, credit };
+      const lineStatCodes = line?.statCodes && typeof line.statCodes === 'object' && !Array.isArray(line.statCodes)
+        ? Object.fromEntries(Object.entries(line.statCodes).map(([k, v]) => [String(k).slice(0, 40), String(v || '').trim().slice(0, 80)]).filter(([, v]) => Boolean(v)))
+        : undefined;
+      return { account, debit, credit, ...(lineStatCodes && Object.keys(lineStatCodes).length ? { statCodes: lineStatCodes } : {}) };
     });
     await validateLedgerAccountLines(profile, journalLines);
+    const entryStatCodes = payload.statCodes && typeof payload.statCodes === 'object' && !Array.isArray(payload.statCodes)
+      ? Object.fromEntries(Object.entries(payload.statCodes).map(([k, v]) => [String(k).slice(0, 40), String(v || '').trim().slice(0, 80)]).filter(([, v]) => Boolean(v)))
+      : undefined;
+    const statRulesRow = await db.prepare('SELECT value_json FROM kv_store WHERE key = ? LIMIT 1').get('finance_stat_code_rules');
+    const activeStatRules = statRulesRow ? parseJsonArray(statRulesRow.value_json) : DEFAULT_STAT_CODE_RULES;
+    const statCheck = validateJournalStatDimensions(
+      journalLines.map((l) => ({ ...l, statCodes: { ...(entryStatCodes || {}), ...(l.statCodes || {}) } })),
+      activeStatRules.length ? activeStatRules : DEFAULT_STAT_CODE_RULES,
+    );
+    if (statCheck.blocked) {
+      throw new HttpError(422, statCheck.errors.map((e) => e.message).join(' '));
+    }
     const debitTotalCents = journalLines.reduce((sum, line) => sum + Math.round(line.debit * 100), 0);
     const creditTotalCents = journalLines.reduce((sum, line) => sum + Math.round(line.credit * 100), 0);
     if (!Number.isSafeInteger(debitTotalCents) || !Number.isSafeInteger(creditTotalCents) || debitTotalCents > 100_000_000_000_000_000 || debitTotalCents <= 0 || debitTotalCents !== creditTotalCents) {
@@ -11318,8 +11341,11 @@ async function handleRequest(request, response) {
     }
     const amount = debitTotalCents / 100;
     const key = requiredText(payload.key || randomUUID(), 'Khóa bút toán', 160);
+    const transactionCode = optionalText(payload.transactionCode, 'Mã giao dịch', 40);
     const record = {
       key, voucherCode, entryDate, description,
+      ...(transactionCode ? { transactionCode } : {}),
+      ...(entryStatCodes && Object.keys(entryStatCodes).length ? { statCodes: entryStatCodes } : {}),
       ...(payload.lines === undefined ? { debitAccount: journalLines[0].account, creditAccount: journalLines[1].account } : {}), amount,
       lines: journalLines,
       author: actor.name, authorId: actor.id, status: 'Đã ghi sổ cái',
@@ -11334,9 +11360,9 @@ async function handleRequest(request, response) {
       await requireOpenLedgerPeriod(entryDate, profile);
       await db.prepare(`INSERT INTO collection_records (id, scope, record_key, owner_id, payload_json, created_at, updated_at)
         VALUES (?, 'finance_general_ledger', ?, ?, ?, ?, ?)`).run(randomUUID(), key, actor.id, JSON.stringify(record), timestamp, timestamp);
-      await recordAuditEvent(actor.id, 'post_manual_journal', 'finance_general_ledger', key, { voucherCode, amount, journalLineCount: journalLines.length, accountingRegime: profile.accountingRegime });
+      await recordAuditEvent(actor.id, 'post_manual_journal', 'finance_general_ledger', key, { voucherCode, amount, journalLineCount: journalLines.length, accountingRegime: profile.accountingRegime, transactionCode });
     });
-    sendJson(response, 201, { record });
+    sendJson(response, 201, { record, statDimensionWarnings: statCheck.warnings });
     return;
   }
 
@@ -12808,6 +12834,273 @@ async function handleRequest(request, response) {
       await recordAuditEvent(actor.id, 'hard_delete_voucher_preserve_number', row.scope, row.record_key, { trashId, voucherCode, reason });
     });
     sendJson(response, 200, { purged: true, preservedVoucherCode: voucherCode });
+    return;
+  }
+
+  // Phase 9: Transaction Codes, 5-Dimension Stat Codes + Validation Rules, Dimension P&L, and Entry Settings
+  const TX_CODES_KV_KEY = 'finance_transaction_codes';
+  const STAT_CODES_KV_KEY = 'finance_stat_codes';
+  const STAT_RULES_KV_KEY = 'finance_stat_code_rules';
+  const ENTRY_SETTINGS_KV_KEY = 'finance_entry_settings';
+
+  const loadTransactionCodes = async () => {
+    const row = await db.prepare('SELECT value_json FROM kv_store WHERE key = ? LIMIT 1').get(TX_CODES_KV_KEY);
+    const saved = row ? parseJsonArray(row.value_json) : [];
+    return saved.length > 0 ? saved : DEFAULT_TRANSACTION_CODES;
+  };
+  const saveTransactionCodes = async (list) => {
+    await db.prepare(`INSERT INTO kv_store (key, value_json, updated_at) VALUES (?, ?, ?)
+      ON CONFLICT(key) DO UPDATE SET value_json = excluded.value_json, updated_at = excluded.updated_at`)
+      .run(TX_CODES_KV_KEY, JSON.stringify(list), now());
+  };
+
+  if (request.method === 'GET' && resource === '/finance/transaction-codes') {
+    await requireAuth(request);
+    const items = await loadTransactionCodes();
+    sendJson(response, 200, { items });
+    return;
+  }
+
+  if (request.method === 'POST' && resource === '/finance/transaction-codes') {
+    const actor = await requireAdmin(request);
+    const payload = await readJson(request, 16 * 1024);
+    const code = requiredText(payload.code, 'Mã giao dịch', 40).toUpperCase().replace(/\s+/g, '_');
+    const name = requiredText(payload.name, 'Tên nghiệp vụ', 200);
+    const debitAccount = optionalText(payload.debitAccount, 'Tài khoản Nợ mặc định', 24);
+    const creditAccount = optionalText(payload.creditAccount, 'Tài khoản Có mặc định', 24);
+    const items = await loadTransactionCodes();
+    if (items.some((x) => String(x.code).toUpperCase() === code)) {
+      throw new HttpError(409, `Mã giao dịch ${code} đã tồn tại.`);
+    }
+    const nextItem = {
+      code,
+      name,
+      voucherTypes: Array.isArray(payload.voucherTypes) && payload.voucherTypes.length
+        ? payload.voucherTypes.map((v) => String(v).toUpperCase().trim()).filter(Boolean)
+        : ['PT', 'PC', 'BC', 'BN', 'PK'],
+      debitAccount,
+      creditAccount,
+      costItemCode: optionalText(payload.costItemCode, 'Khoản mục chi phí', 40),
+      description: optionalText(payload.description, 'Diễn giải mẫu', 300) || name,
+      quickPick: payload.quickPick !== undefined ? Boolean(payload.quickPick) : true,
+      active: payload.active !== undefined ? Boolean(payload.active) : true,
+    };
+    const next = [...items, nextItem];
+    await saveTransactionCodes(next);
+    await recordAuditEvent(actor.id, 'create_transaction_code', 'finance_transaction_codes', code, nextItem);
+    sendJson(response, 201, { item: nextItem, items: next });
+    return;
+  }
+
+  const txCodeMatch = /^\/finance\/transaction-codes\/([^/]+)$/.exec(resource);
+  if (request.method === 'PUT' && txCodeMatch) {
+    const actor = await requireAdmin(request);
+    const code = decodeURIComponent(txCodeMatch[1]).toUpperCase().trim();
+    const payload = await readJson(request, 16 * 1024);
+    const items = await loadTransactionCodes();
+    const idx = items.findIndex((x) => String(x.code).toUpperCase() === code);
+    if (idx < 0) throw new HttpError(404, `Không tìm thấy mã giao dịch ${code}.`);
+    const cur = items[idx];
+    const updated = {
+      ...cur,
+      name: payload.name !== undefined ? requiredText(payload.name, 'Tên nghiệp vụ', 200) : cur.name,
+      voucherTypes: Array.isArray(payload.voucherTypes) ? payload.voucherTypes.map((v) => String(v).toUpperCase().trim()).filter(Boolean) : cur.voucherTypes,
+      debitAccount: payload.debitAccount !== undefined ? optionalText(payload.debitAccount, 'Tài khoản Nợ mặc định', 24) : cur.debitAccount,
+      creditAccount: payload.creditAccount !== undefined ? optionalText(payload.creditAccount, 'Tài khoản Có mặc định', 24) : cur.creditAccount,
+      costItemCode: payload.costItemCode !== undefined ? optionalText(payload.costItemCode, 'Khoản mục chi phí', 40) : cur.costItemCode,
+      description: payload.description !== undefined ? optionalText(payload.description, 'Diễn giải mẫu', 300) : cur.description,
+      quickPick: payload.quickPick !== undefined ? Boolean(payload.quickPick) : cur.quickPick,
+      active: payload.active !== undefined ? Boolean(payload.active) : cur.active,
+    };
+    const next = items.map((x, i) => (i === idx ? updated : x));
+    await saveTransactionCodes(next);
+    await recordAuditEvent(actor.id, 'update_transaction_code', 'finance_transaction_codes', code, updated);
+    sendJson(response, 200, { item: updated, items: next });
+    return;
+  }
+
+  if (request.method === 'DELETE' && txCodeMatch) {
+    const actor = await requireAdmin(request);
+    const code = decodeURIComponent(txCodeMatch[1]).toUpperCase().trim();
+    const items = await loadTransactionCodes();
+    const next = items.filter((x) => String(x.code).toUpperCase() !== code);
+    if (next.length === items.length) throw new HttpError(404, `Không tìm thấy mã giao dịch ${code}.`);
+    await saveTransactionCodes(next);
+    await recordAuditEvent(actor.id, 'delete_transaction_code', 'finance_transaction_codes', code, { code });
+    sendJson(response, 200, { deleted: true, code, items: next });
+    return;
+  }
+
+  const loadStatCodes = async () => {
+    const row = await db.prepare('SELECT value_json FROM kv_store WHERE key = ? LIMIT 1').get(STAT_CODES_KV_KEY);
+    return row ? parseJsonArray(row.value_json) : [];
+  };
+  const saveStatCodes = async (list) => {
+    await db.prepare(`INSERT INTO kv_store (key, value_json, updated_at) VALUES (?, ?, ?)
+      ON CONFLICT(key) DO UPDATE SET value_json = excluded.value_json, updated_at = excluded.updated_at`)
+      .run(STAT_CODES_KV_KEY, JSON.stringify(list), now());
+  };
+
+  if (request.method === 'GET' && resource === '/finance/stat-codes') {
+    await requireAuth(request);
+    const dim = String(url.searchParams.get('dimension') || '').trim();
+    const all = await loadStatCodes();
+    const items = dim ? all.filter((x) => x.dimension === dim) : all;
+    sendJson(response, 200, { dimensions: STAT_DIMENSIONS, items });
+    return;
+  }
+
+  if (request.method === 'POST' && resource === '/finance/stat-codes') {
+    const actor = await requireAdmin(request);
+    const payload = await readJson(request, 16 * 1024);
+    const dimension = oneOf(payload.dimension, 'Chiều thống kê', STAT_DIMENSIONS.map((d) => d.key));
+    const code = requiredText(payload.code, 'Mã thống kê', 40).toUpperCase().replace(/\s+/g, '_');
+    const name = requiredText(payload.name, 'Tên mã thống kê', 200);
+    const list = await loadStatCodes();
+    if (list.some((x) => x.dimension === dimension && String(x.code).toUpperCase() === code)) {
+      throw new HttpError(409, `Mã thống kê ${code} đã tồn tại trong chiều ${dimension}.`);
+    }
+    const item = {
+      id: randomUUID(),
+      dimension,
+      code,
+      name,
+      parentCode: optionalText(payload.parentCode, 'Mã cha', 40),
+      note: optionalText(payload.note, 'Ghi chú', 300),
+      active: payload.active !== undefined ? Boolean(payload.active) : true,
+      createdAt: now(),
+    };
+    const next = [...list, item];
+    await saveStatCodes(next);
+    await recordAuditEvent(actor.id, 'create_stat_code', 'finance_stat_codes', item.id, item);
+    sendJson(response, 201, { item, items: next });
+    return;
+  }
+
+  const statCodeMatch = /^\/finance\/stat-codes\/([^/]+)$/.exec(resource);
+  if (request.method === 'PUT' && statCodeMatch) {
+    const actor = await requireAdmin(request);
+    const id = decodeURIComponent(statCodeMatch[1]);
+    const payload = await readJson(request, 16 * 1024);
+    const list = await loadStatCodes();
+    const idx = list.findIndex((x) => x.id === id);
+    if (idx < 0) throw new HttpError(404, 'Không tìm thấy mã thống kê.');
+    const cur = list[idx];
+    const updated = {
+      ...cur,
+      name: payload.name !== undefined ? requiredText(payload.name, 'Tên mã thống kê', 200) : cur.name,
+      parentCode: payload.parentCode !== undefined ? optionalText(payload.parentCode, 'Mã cha', 40) : cur.parentCode,
+      note: payload.note !== undefined ? optionalText(payload.note, 'Ghi chú', 300) : cur.note,
+      active: payload.active !== undefined ? Boolean(payload.active) : cur.active,
+    };
+    const next = list.map((x, i) => (i === idx ? updated : x));
+    await saveStatCodes(next);
+    await recordAuditEvent(actor.id, 'update_stat_code', 'finance_stat_codes', id, updated);
+    sendJson(response, 200, { item: updated, items: next });
+    return;
+  }
+
+  if (request.method === 'DELETE' && statCodeMatch) {
+    const actor = await requireAdmin(request);
+    const id = decodeURIComponent(statCodeMatch[1]);
+    const list = await loadStatCodes();
+    const next = list.filter((x) => x.id !== id);
+    if (next.length === list.length) throw new HttpError(404, 'Không tìm thấy mã thống kê.');
+    await saveStatCodes(next);
+    await recordAuditEvent(actor.id, 'delete_stat_code', 'finance_stat_codes', id, { id });
+    sendJson(response, 200, { deleted: true, id, items: next });
+    return;
+  }
+
+  const loadStatRules = async () => {
+    const row = await db.prepare('SELECT value_json FROM kv_store WHERE key = ? LIMIT 1').get(STAT_RULES_KV_KEY);
+    const saved = row ? parseJsonArray(row.value_json) : [];
+    const byDim = new Map(saved.map((r) => [r.dimension, r]));
+    return DEFAULT_STAT_CODE_RULES.map((def) => {
+      const ov = byDim.get(def.dimension);
+      return ov ? {
+        ...def,
+        enabled: ov.enabled !== undefined ? Boolean(ov.enabled) : def.enabled,
+        requiredAccounts: Array.isArray(ov.requiredAccounts) ? ov.requiredAccounts.map((a) => String(a).trim()).filter(Boolean) : def.requiredAccounts,
+        onMissing: ['warn', 'block'].includes(ov.onMissing) ? ov.onMissing : def.onMissing,
+        note: ov.note !== undefined ? String(ov.note) : def.note,
+      } : def;
+    });
+  };
+
+  if (request.method === 'GET' && resource === '/finance/stat-code-rules') {
+    await requireAuth(request);
+    const rules = await loadStatRules();
+    sendJson(response, 200, { rules });
+    return;
+  }
+
+  if (request.method === 'PUT' && resource === '/finance/stat-code-rules') {
+    const actor = await requireAdmin(request);
+    const payload = await readJson(request, 32 * 1024);
+    const incoming = Array.isArray(payload.rules) ? payload.rules : [];
+    const byDim = new Map(incoming.map((r) => [r.dimension, r]));
+    const next = DEFAULT_STAT_CODE_RULES.map((def) => {
+      const ov = byDim.get(def.dimension);
+      if (!ov) return def;
+      const reqAccs = Array.isArray(ov.requiredAccounts)
+        ? ov.requiredAccounts.map((a) => String(a).trim()).filter(Boolean)
+        : String(ov.requiredAccounts || '').split(/[,;\s]+/).map((a) => a.trim()).filter(Boolean);
+      return {
+        ...def,
+        enabled: Boolean(ov.enabled),
+        requiredAccounts: reqAccs,
+        onMissing: ov.onMissing === 'block' ? 'block' : 'warn',
+        note: optionalText(ov.note, 'Ghi chú quy tắc', 300) || def.note,
+      };
+    });
+    await db.prepare(`INSERT INTO kv_store (key, value_json, updated_at) VALUES (?, ?, ?)
+      ON CONFLICT(key) DO UPDATE SET value_json = excluded.value_json, updated_at = excluded.updated_at`)
+      .run(STAT_RULES_KV_KEY, JSON.stringify(next), now());
+    await recordAuditEvent(actor.id, 'update_stat_code_rules', 'finance_stat_code_rules', 'all', { count: next.length });
+    sendJson(response, 200, { rules: next });
+    return;
+  }
+
+  if (request.method === 'POST' && resource === '/finance/stat-code-rules/validate') {
+    await requireAuth(request);
+    const payload = await readJson(request, 64 * 1024);
+    const rules = await loadStatRules();
+    const result = validateJournalStatDimensions(Array.isArray(payload.lines) ? payload.lines : [], rules);
+    sendJson(response, 200, result);
+    return;
+  }
+
+  if (request.method === 'GET' && resource === '/finance/reports/dimension-pnl') {
+    await requireAuth(request);
+    const dimension = oneOf(url.searchParams.get('dimension') || 'department', 'Chiều phân tích', STAT_DIMENSIONS.map((d) => d.key));
+    const from = String(url.searchParams.get('from') || '').slice(0, 10);
+    const to = String(url.searchParams.get('to') || '').slice(0, 10);
+    const glRows = await db.prepare("SELECT payload_json FROM collection_records WHERE scope = 'finance_general_ledger'").all();
+    const glEntries = glRows.map((r) => parseJsonObject(r.payload_json));
+    const statCodes = await loadStatCodes();
+    const report = computeDimensionProfitLossReport(glEntries, dimension, statCodes, { from, to });
+    sendJson(response, 200, report);
+    return;
+  }
+
+  if (request.method === 'GET' && resource === '/finance/entry-settings') {
+    await requireAuth(request);
+    const row = await db.prepare('SELECT value_json FROM kv_store WHERE key = ? LIMIT 1').get(ENTRY_SETTINGS_KV_KEY);
+    const settings = mergeEntrySettings(row ? parseJsonObject(row.value_json) : {});
+    sendJson(response, 200, { settings });
+    return;
+  }
+
+  if (request.method === 'PUT' && resource === '/finance/entry-settings') {
+    const actor = await requireAdmin(request);
+    const payload = await readJson(request, 32 * 1024);
+    const settings = mergeEntrySettings(payload.settings || payload);
+    await db.prepare(`INSERT INTO kv_store (key, value_json, updated_at) VALUES (?, ?, ?)
+      ON CONFLICT(key) DO UPDATE SET value_json = excluded.value_json, updated_at = excluded.updated_at`)
+      .run(ENTRY_SETTINGS_KV_KEY, JSON.stringify(settings), now());
+    await recordAuditEvent(actor.id, 'update_entry_settings', 'finance_entry_settings', 'global', settings);
+    sendJson(response, 200, { settings });
     return;
   }
 
