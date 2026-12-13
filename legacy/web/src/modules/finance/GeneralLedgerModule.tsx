@@ -10,8 +10,12 @@ import {
   FileSyncOutlined,
   FilePdfOutlined,
   EditOutlined,
+  PrinterOutlined,
+  SettingOutlined,
 } from '@ant-design/icons';
 import { KTable } from '../../components/KTable';
+import { ColumnConfigModal, useTableColumnConfig } from '../../components/common/ColumnConfigModal';
+import { PrintPreviewModal, type PrintPreviewDocument } from '../../components/common/PrintPreviewModal';
 import { Modal, Form, Input, Select, Button, message, Card, Tag, Segmented } from '../../custom-ui';
 import { chartOfAccountsApi, generalLedgerApi, systemApi } from '../../api/endpoints';
 import { useAuth } from '../../context/AuthContext';
@@ -177,6 +181,8 @@ export const GeneralLedgerModule: React.FC<{ subType?: string }> = () => {
   const [statCodesCatalog, setStatCodesCatalog] = useState<any[]>([]);
   const [entryStatCodes, setEntryStatCodes] = useState<Record<string, string>>({});
   const [selectedTxCode, setSelectedTxCode] = useState<string>('');
+  const [glColumnConfigOpen, setGlColumnConfigOpen] = useState(false);
+  const [glPrintDoc, setGlPrintDoc] = useState<PrintPreviewDocument | null>(null);
   const [periodWorking, setPeriodWorking] = useState(false);
   const [journalLines, setJournalLines] = useState<JournalLineDraft[]>(() => defaultJournalLines());
   const [form] = Form.useForm();
@@ -498,6 +504,97 @@ export const GeneralLedgerModule: React.FC<{ subType?: string }> = () => {
       getLines(item).some(line => line.account.toLowerCase().includes(searchText.toLowerCase()))
   );
 
+  const ledgerBaseColumns = React.useMemo(() => [
+    {
+      title: 'Số chứng từ',
+      dataIndex: 'voucherCode',
+      key: 'voucherCode',
+      render: (code: string) => (
+        <span style={{ color: '#009688', display: 'flex', alignItems: 'center', gap: 6 }}>
+          <BookOutlined /> {code}
+        </span>
+      ),
+    },
+    {
+      title: 'Ngày hạch toán',
+      dataIndex: 'entryDate',
+      key: 'entryDate',
+    },
+    {
+      title: 'Diễn giải nội dung nghiệp vụ',
+      dataIndex: 'description',
+      key: 'description',
+      render: (d: string) => <span style={{ color: '#1E293B' }}>{d}</span>,
+    },
+    {
+      title: 'Định khoản Nợ, Có',
+      key: 'acc',
+      render: (_: any, r: LedgerEntry) => (
+        <div style={{ fontSize: 12 }}>{getLines(r).map((line, index) => <div key={`${r.key}-${index}`}>{line.account} · Nợ {Number(line.debit).toLocaleString('vi-VN')} · Có {Number(line.credit).toLocaleString('vi-VN')}</div>)}</div>
+      ),
+    },
+    {
+      title: 'Số tiền phát sinh',
+      dataIndex: 'amount',
+      key: 'amount',
+      render: (v: number) => <span style={{ color: '#0F172A', fontSize: 13.5 }}>{v.toLocaleString('vi-VN')} ₫</span>,
+    },
+    {
+      title: 'Trạng thái ghi sổ',
+      dataIndex: 'status',
+      key: 'status',
+      render: (status: string, r: any) => (
+        <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+          <Tag color={status === 'Đã ghi sổ cái' ? 'success' : status === 'Đã mở khóa' ? 'default' : 'warning'}>{status}</Tag>
+          {r.reversed && <Tag color="default">Đã đảo</Tag>}
+          {r.reversesEntryKey && <Tag color="processing">Bút toán đảo</Tag>}
+        </div>
+      ),
+    },
+    {
+      title: 'Thao tác',
+      key: 'actions',
+      width: 140,
+      render: (_: any, r: any) => {
+        const canReverse = r.status === 'Đã ghi sổ cái' && !r.reversed && !r.reversesEntryKey && r.sourceModule !== 'general_ledger_close';
+        if (!canReverse) return <span style={{ color: '#94A3B8', fontSize: 12 }}>-</span>;
+        return (
+          <Button
+            onClick={() => {
+              setReverseTarget(r);
+              setReverseReason('');
+              setReverseDate(new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date()));
+            }}
+          >
+            Đảo bút toán
+          </Button>
+        );
+      },
+    },
+  ], []);
+
+  const { prefs: glColPrefs, savePrefs: saveGlColPrefs, resetPrefs: resetGlColPrefs, configuredColumns: configuredGlColumns } = useTableColumnConfig('finance_general_ledger', ledgerBaseColumns);
+
+  const openGlPrintPreview = () => {
+    const totalAmt = filteredData.reduce((s, r) => s + Number(r.amount || 0), 0);
+    setGlPrintDoc({
+      documentTitle: 'SỔ NHẬT KÝ CHUNG VÀ SỔ CÁI TỔNG HỢP',
+      subtitle: `Chế độ kế toán: ${accountingRegime || 'TT99'} · ${filteredData.length} bút toán`,
+      voucherDate: vietnamToday(),
+      columns: ['Số chứng từ', 'Ngày', 'Diễn giải', 'TK Nợ / Có', 'Số tiền'],
+      rows: filteredData.map((r) => ({
+        cells: [
+          r.voucherCode,
+          r.entryDate,
+          r.description,
+          getLines(r).map((l) => `${l.account} (${l.debit > 0 ? `Nợ ${l.debit.toLocaleString('vi-VN')}` : `Có ${l.credit.toLocaleString('vi-VN')}`})`).join('; '),
+          `${Number(r.amount || 0).toLocaleString('vi-VN')} ₫`,
+        ],
+      })),
+      totalSummary: `Tổng cộng phát sinh: ${totalAmt.toLocaleString('vi-VN')} ₫`,
+    });
+  };
+
   return (
     <div style={{ padding: '16px 10px', width: '100%', boxSizing: 'border-box' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 14 }}>
@@ -772,8 +869,10 @@ export const GeneralLedgerModule: React.FC<{ subType?: string }> = () => {
               style={{ width: 360, borderRadius: 6 }}
               allowClear
             />
-            <div style={{ display: 'flex', gap: 8 }}>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
               <Button icon={<BookOutlined />} onClick={() => setChartModalOpen(true)}>Danh mục tài khoản</Button>
+              <Button icon={<SettingOutlined />} onClick={() => setGlColumnConfigOpen(true)}>Cấu hình cột</Button>
+              <Button icon={<PrinterOutlined />} onClick={openGlPrintPreview}>Xem trước in</Button>
               <Button icon={<DownloadOutlined />} onClick={exportLedger}>
                 Xuất Sổ Cái
               </Button>
@@ -801,79 +900,28 @@ export const GeneralLedgerModule: React.FC<{ subType?: string }> = () => {
           <div className="transparent-table-card">
             <KTable
               dataSource={filteredData}
-              columns={[
-                {
-                  title: 'Số chứng từ',
-                  dataIndex: 'voucherCode',
-                  key: 'voucherCode',
-                  render: (code: string) => (
-                    <span style={{ color: '#009688', display: 'flex', alignItems: 'center', gap: 6 }}>
-                      <BookOutlined /> {code}
-                    </span>
-                  ),
-                },
-                {
-                  title: 'Ngày hạch toán',
-                  dataIndex: 'entryDate',
-                  key: 'entryDate',
-                },
-                {
-                  title: 'Diễn giải nội dung nghiệp vụ',
-                  dataIndex: 'description',
-                  key: 'description',
-                  render: (d: string) => <span style={{ color: '#1E293B' }}>{d}</span>,
-                },
-                {
-                  title: 'Định khoản Nợ, Có',
-                  key: 'acc',
-                  render: (_: any, r: LedgerEntry) => (
-                    <div style={{ fontSize: 12 }}>{getLines(r).map((line, index) => <div key={`${r.key}-${index}`}>{line.account} · Nợ {Number(line.debit).toLocaleString('vi-VN')} · Có {Number(line.credit).toLocaleString('vi-VN')}</div>)}</div>
-                  ),
-                },
-                {
-                  title: 'Số tiền phát sinh',
-                  dataIndex: 'amount',
-                  key: 'amount',
-                  render: (v: number) => <span style={{ color: '#0F172A', fontSize: 13.5 }}>{v.toLocaleString('vi-VN')} ₫</span>,
-                },
-                {
-                  title: 'Trạng thái ghi sổ',
-                  dataIndex: 'status',
-                  key: 'status',
-                  render: (status: string, r: any) => (
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                      <Tag color={status === 'Đã ghi sổ cái' ? 'success' : status === 'Đã mở khóa' ? 'default' : 'warning'}>{status}</Tag>
-                      {r.reversed && <Tag color="default">Đã đảo</Tag>}
-                      {r.reversesEntryKey && <Tag color="processing">Bút toán đảo</Tag>}
-                    </div>
-                  ),
-                },
-                {
-                  title: 'Thao tác',
-                  key: 'actions',
-                  width: 140,
-                  render: (_: any, r: any) => {
-                    const canReverse = r.status === 'Đã ghi sổ cái' && !r.reversed && !r.reversesEntryKey && r.sourceModule !== 'general_ledger_close';
-                    if (!canReverse) return <span style={{ color: '#94A3B8', fontSize: 12 }}>-</span>;
-                    return (
-                      <Button
-                        onClick={() => {
-                          setReverseTarget(r);
-                          setReverseReason('');
-                          setReverseDate(new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date()));
-                        }}
-                      >
-                        Đảo bút toán
-                      </Button>
-                    );
-                  },
-                },
-              ]}
+              columns={configuredGlColumns}
               pagination={{ pageSize: 10 }}
             />
           </div>
         </div>
       )}
+
+      <ColumnConfigModal
+        open={glColumnConfigOpen}
+        onClose={() => setGlColumnConfigOpen(false)}
+        title="Tùy chỉnh cột bảng Sổ Cái"
+        baseColumns={ledgerBaseColumns}
+        prefs={glColPrefs}
+        onSave={saveGlColPrefs}
+        onReset={resetGlColPrefs}
+      />
+
+      <PrintPreviewModal
+        open={Boolean(glPrintDoc)}
+        onClose={() => setGlPrintDoc(null)}
+        document={glPrintDoc}
+      />
 
       {/* Modal Reverse Journal Entry */}
       <Modal

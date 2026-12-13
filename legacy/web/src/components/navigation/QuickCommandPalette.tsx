@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { PlusOutlined, SearchOutlined } from '@ant-design/icons';
+import { PlusOutlined, QuestionCircleOutlined, SearchOutlined } from '@ant-design/icons';
 import { useNavigate } from 'react-router-dom';
 import { Button, Input, Modal, Tag } from '../../custom-ui';
 import type { MenuItem } from '../../types/menu';
@@ -71,13 +71,29 @@ export function flattenMenuEntries(items: MenuItem[], parents: string[] = []): F
   return out;
 }
 
+const ACCOUNTING_SHORTCUTS: Array<{ keys: string; label: string; scope: string }> = [
+  { keys: 'Ctrl + K', label: 'Mở bảng tìm nhanh chức năng toàn hệ thống', scope: 'Toàn hệ thống' },
+  { keys: 'Alt + N', label: 'Mở menu Lập nhanh 12 loại chứng từ kế toán', scope: 'Toàn hệ thống' },
+  { keys: 'Ctrl + /', label: 'Mở hoặc đóng bảng hướng dẫn phím tắt này', scope: 'Toàn hệ thống' },
+  { keys: 'Esc', label: 'Đóng hộp thoại hoặc bảng tìm nhanh đang mở', scope: 'Hộp thoại' },
+  { keys: '↑ / ↓ / Enter', label: 'Di chuyển và mở mục đang chọn trong bảng lệnh', scope: 'Bảng lệnh' },
+  { keys: 'Ctrl + D', label: 'Nhân bản nhanh dòng hàng hoặc điền xuống (Fill Down)', scope: 'Lưới chứng từ' },
+  { keys: 'Ctrl + Z', label: 'Hoàn tác thao tác vừa nhập trên lưới dòng hàng', scope: 'Lưới chứng từ' },
+  { keys: '15tr / 250k / 1.5ty', label: 'Gõ tắt số tiền VND trên ô Đơn giá, Chiết khấu', scope: 'Ô nhập số tiền' },
+  { keys: '100*1.1 / 15tr+250k', label: 'Tính toán cộng, trừ, nhân, chia ngay trong ô tiền', scope: 'Ô nhập số tiền' },
+  { keys: 'Enter', label: 'Áp dụng công thức gõ tắt hoặc xác nhận dòng đang nhập', scope: 'Biểu mẫu' },
+  { keys: 'Tab / Shift + Tab', label: 'Chuyển nhanh tới ô tiếp theo hoặc quay lại ô trước', scope: 'Biểu mẫu' },
+  { keys: 'Cấu hình cột', label: 'Bật tắt, sắp xếp và chỉnh độ rộng px từng cột bảng', scope: 'Bảng dữ liệu' },
+  { keys: 'Xem trước bản in', label: 'Chọn khổ A4/A5, in 1 đến 3 liên và sửa tên người ký', scope: 'Chứng từ và Sổ' },
+];
+
 export const QuickCommandPalette: React.FC<QuickCommandPaletteProps> = ({
   items,
   isDark = false,
   onNavigate,
 }) => {
   const navigate = useNavigate();
-  const [mode, setMode] = useState<'closed' | 'search' | 'quick-create'>('closed');
+  const [mode, setMode] = useState<'closed' | 'search' | 'quick-create' | 'shortcuts'>('closed');
   const [query, setQuery] = useState('');
   const [activeIndex, setActiveIndex] = useState(0);
 
@@ -121,10 +137,17 @@ export const QuickCommandPalette: React.FC<QuickCommandPaletteProps> = ({
         setMode((prev) => (prev === 'quick-create' ? 'closed' : 'quick-create'));
         return;
       }
+      if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && (keyLower === '/' || event.code === 'Slash')) {
+        event.preventDefault();
+        setMode((prev) => (prev === 'shortcuts' ? 'closed' : 'shortcuts'));
+        return;
+      }
       if (mode === 'closed') return;
       if (event.key === 'Escape') {
         event.preventDefault();
         setMode('closed');
+      } else if (mode === 'shortcuts') {
+        return;
       } else if (event.key === 'ArrowDown' && activeListLength > 0) {
         event.preventDefault();
         setActiveIndex((prev) => (prev + 1) % activeListLength);
@@ -176,15 +199,50 @@ export const QuickCommandPalette: React.FC<QuickCommandPaletteProps> = ({
             Tạo nhanh CT (Alt+N)
           </Button>
         )}
+        <Button
+          className="ant-btn-square-icon"
+          icon={<QuestionCircleOutlined />}
+          onClick={() => setMode('shortcuts')}
+          title="Phím tắt kế toán (Ctrl+/)"
+          aria-label="Phím tắt kế toán"
+        />
       </div>
 
       <Modal
-        title={mode === 'quick-create' ? 'Lập nhanh chứng từ kế toán' : 'Tìm nhanh chức năng toàn hệ thống'}
+        title={mode === 'shortcuts' ? 'Bảng phím tắt kế toán và cú pháp gõ tắt tiền' : mode === 'quick-create' ? 'Lập nhanh chứng từ kế toán' : 'Tìm nhanh chức năng toàn hệ thống'}
         open={mode !== 'closed'}
         onCancel={() => setMode('closed')}
         footer={null}
-        width={620}
+        width={mode === 'shortcuts' ? 680 : 620}
       >
+        {mode === 'shortcuts' ? (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginTop: 14 }}>
+            <div style={{ fontSize: 13, color: subText }}>
+              Dùng bàn phím để thao tác nhanh trên toàn hệ thống kế toán, lưới chứng từ và ô nhập số tiền.
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 6, maxHeight: 420, overflowY: 'auto' }}>
+              {ACCOUNTING_SHORTCUTS.map((sc) => (
+                <div
+                  key={sc.keys}
+                  style={{
+                    display: 'grid',
+                    gridTemplateColumns: '170px 1fr 120px',
+                    gap: 10,
+                    alignItems: 'center',
+                    padding: '6px 4px',
+                  }}
+                >
+                  <Tag color="processing">{sc.keys}</Tag>
+                  <span style={{ fontSize: 13, color: primaryText }}>{sc.label}</span>
+                  <span style={{ fontSize: 12, color: subText, textAlign: 'right' }}>{sc.scope}</span>
+                </div>
+              ))}
+            </div>
+            <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+              <Button onClick={() => setMode('closed')}>Đóng</Button>
+            </div>
+          </div>
+        ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14, marginTop: 14 }}>
           <Input
             autoFocus
@@ -272,6 +330,7 @@ export const QuickCommandPalette: React.FC<QuickCommandPaletteProps> = ({
             <span>{mode === 'quick-create' ? `${visibleQuickActions.length} lối tắt` : `${visibleSearchEntries.length} / ${flatEntries.length} chức năng`}</span>
           </div>
         </div>
+        )}
       </Modal>
     </>
   );

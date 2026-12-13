@@ -23,7 +23,7 @@ import { collectionsApi, financeBankAccountsApi, FinanceBankAccount, financeBank
 import { formatStandardCode } from '../../utils/systemCode';
 import { dataService } from '../../services/dataService';
 import { downloadFile, generateValidXlsxBlob } from '../../utils/fileExporter';
-import { bankStatementLineFingerprint, ImportedBankStatementLine, parseBankStatementFile } from './bankStatementImport';
+import { bankStatementLineFingerprint, ImportedBankStatementLine, parseBankStatementFileWithErrors, StatementImportErrorRow } from './bankStatementImport';
 import { BANK_STATEMENT_CLASSIFICATIONS, BankStatementClassification, BankStatementMatchEvent, getActiveBankStatementMatches, getBankStatementMatchCandidates, statementCounterAccounts, STATEMENT_POSTING_RULES, summarizeBankStatementReconciliation } from './bankStatementReconciliation';
 import { CoaAccountSelect } from './FinanceMasterSelects';
 
@@ -211,7 +211,7 @@ export const BankAccountsModule: React.FC = () => {
   const [deletingAccount, setDeletingAccount] = useState(false);
   const [transferModalOpen, setTransferModalOpen] = useState(false);
   const [statementPickerOpen, setStatementPickerOpen] = useState(false);
-  const [statementPreview, setStatementPreview] = useState<{ fileName: string; fileHash: string; lines: ImportedBankStatementLine[] } | null>(null);
+  const [statementPreview, setStatementPreview] = useState<{ fileName: string; fileHash: string; lines: ImportedBankStatementLine[]; errorRows?: StatementImportErrorRow[] } | null>(null);
   const [statementAccountId, setStatementAccountId] = useState('');
   const [statementCurrency, setStatementCurrency] = useState('VND');
   const [statementSyncCheck, setStatementSyncCheck] = useState<{
@@ -736,17 +736,65 @@ export const BankAccountsModule: React.FC = () => {
     const file = files[0];
     if (!file) return;
     try {
-      const parsed = await parseBankStatementFile(file);
+      const parsed = await parseBankStatementFileWithErrors(file);
       const effectiveAccountId = statementAccountId || data.find((account) => account.status === 'Đang hoạt động')?.key || '';
       if (!statementAccountId && effectiveAccountId) setStatementAccountId(effectiveAccountId);
       const lines = markStatementDuplicates(parsed.lines, effectiveAccountId, statementImports);
-      setStatementPreview({ fileName: file.name, fileHash: parsed.fileHash, lines });
+      setStatementPreview({ fileName: file.name, fileHash: parsed.fileHash, lines, errorRows: parsed.errorRows });
       setStatementCurrency('VND');
       setStatementOpeningBalance(parsed.openingBalance !== undefined ? String(parsed.openingBalance) : '');
       setStatementClosingBalance(parsed.closingBalance !== undefined ? String(parsed.closingBalance) : '');
-      await runStatementDryRunCheck(effectiveAccountId, lines, parsed.openingBalance, parsed.closingBalance);
+      if (parsed.errorRows.length > 0) {
+        message.warning(`Phát hiện ${parsed.errorRows.length} dòng sao kê bị lỗi định dạng. Bạn có thể sửa tại chỗ hoặc bỏ qua dòng lỗi.`);
+      }
+      if (lines.length > 0) {
+        await runStatementDryRunCheck(effectiveAccountId, lines, parsed.openingBalance, parsed.closingBalance);
+      }
     } catch (error: any) {
       message.error(error?.message || 'Không thể đọc tệp sao kê.');
+    }
+  };
+
+  const revalidateInlineErrorRows = async () => {
+    if (!statementPreview || !statementPreview.errorRows?.length) return;
+    const promoted: ImportedBankStatementLine[] = [];
+    const remaining: StatementImportErrorRow[] = [];
+    for (const row of statementPreview.errorRows) {
+      const cleanDate = String(row.transactionDate || '').trim();
+      const amt = Math.round(Number(String(row.amount || '').replace(/[^\d.-]/g, '')));
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(cleanDate)) {
+        remaining.push({ ...row, error: 'Ngày phải có dạng YYYY-MM-DD.' });
+        continue;
+      }
+      if (!Number.isFinite(amt) || amt <= 0) {
+        remaining.push({ ...row, error: 'Số tiền phải lớn hơn 0.' });
+        continue;
+      }
+      promoted.push({
+        key: `line-fixed-${row.rowNumber}`,
+        rowNumber: row.rowNumber,
+        transactionDate: cleanDate,
+        valueDate: '',
+        direction: row.direction === 'Chi' ? 'Chi' : 'Thu',
+        amount: amt,
+        description: String(row.description || '').trim(),
+        counterparty: String(row.counterparty || '').trim(),
+        counterpartyAccount: '',
+        reference: String(row.reference || '').trim(),
+        transactionId: '',
+        currency: statementCurrency || 'VND',
+        duplicate: false,
+      });
+    }
+    const mergedLines = markStatementDuplicates([...statementPreview.lines, ...promoted], statementAccountId, statementImports);
+    setStatementPreview({ ...statementPreview, lines: mergedLines, errorRows: remaining });
+    if (promoted.length > 0) {
+      message.success(`Đã sửa hợp lệ ${promoted.length} dòng và đưa vào danh sách đồng bộ.`);
+      const openNum = statementOpeningBalance.trim() === '' ? undefined : Number(statementOpeningBalance);
+      const closeNum = statementClosingBalance.trim() === '' ? undefined : Number(statementClosingBalance);
+      await runStatementDryRunCheck(statementAccountId, mergedLines, openNum, closeNum);
+    } else {
+      message.warning('Các dòng lỗi vẫn chưa hợp lệ, vui lòng kiểm tra lại ngày và số tiền.');
     }
   };
 
@@ -1261,9 +1309,99 @@ export const BankAccountsModule: React.FC = () => {
                 ]}
               />
             </div>
+            {(statementPreview.errorRows?.length || 0) > 0 && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                <Alert
+                  type="warning"
+                  showIcon
+                  message={`Có ${statementPreview.errorRows!.length} dòng lỗi cần sửa tại chỗ trước khi nhập`}
+                  description="Chỉnh trực tiếp ngày giao dịch, loại Thu/Chi, số tiền và nhấn Kiểm lại để đưa vào danh sách hợp lệ mà không cần tải lại tệp Excel."
+                />
+                <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, flexWrap: 'wrap' }}>
+                  <Button onClick={() => setStatementPreview((prev) => (prev ? { ...prev, errorRows: [] } : prev))}>
+                    Bỏ các dòng lỗi, chỉ nhập phần hợp lệ
+                  </Button>
+                  <Button type="primary" onClick={() => void revalidateInlineErrorRows()} style={{ backgroundColor: '#009688', borderColor: '#009688' }}>
+                    Kiểm lại các dòng đã sửa
+                  </Button>
+                </div>
+                <KTable
+                  rowKey="key"
+                  dataSource={statementPreview.errorRows || []}
+                  pagination={{ pageSize: 5, showSizeChanger: true }}
+                  disableCache
+                  columns={[
+                    { title: 'Dòng', dataIndex: 'rowNumber', key: 'rowNumber', width: 70 },
+                    { title: 'Lỗi phát hiện', dataIndex: 'error', key: 'error', width: 200, render: (v: string) => <Tag color="error">{v}</Tag> },
+                    {
+                      title: 'Ngày giao dịch',
+                      key: 'transactionDate',
+                      width: 155,
+                      render: (_: any, row: StatementImportErrorRow) => (
+                        <Input
+                          type="date"
+                          value={row.transactionDate}
+                          onChange={(e) => setStatementPreview((prev) => (prev ? {
+                            ...prev,
+                            errorRows: (prev.errorRows || []).map((r) => (r.key === row.key ? { ...r, transactionDate: e.target.value } : r)),
+                          } : prev))}
+                        />
+                      ),
+                    },
+                    {
+                      title: 'Loại',
+                      key: 'direction',
+                      width: 115,
+                      render: (_: any, row: StatementImportErrorRow) => (
+                        <Select
+                          value={row.direction}
+                          options={[{ value: 'Thu', label: 'Tiền vào' }, { value: 'Chi', label: 'Tiền ra' }]}
+                          onChange={(val) => setStatementPreview((prev) => (prev ? {
+                            ...prev,
+                            errorRows: (prev.errorRows || []).map((r) => (r.key === row.key ? { ...r, direction: val } : r)),
+                          } : prev))}
+                          style={{ width: '100%' }}
+                        />
+                      ),
+                    },
+                    {
+                      title: 'Số tiền',
+                      key: 'amount',
+                      width: 145,
+                      render: (_: any, row: StatementImportErrorRow) => (
+                        <Input
+                          type="number"
+                          min={0}
+                          value={row.amount}
+                          onChange={(e) => setStatementPreview((prev) => (prev ? {
+                            ...prev,
+                            errorRows: (prev.errorRows || []).map((r) => (r.key === row.key ? { ...r, amount: e.target.value } : r)),
+                          } : prev))}
+                        />
+                      ),
+                    },
+                    {
+                      title: 'Nội dung',
+                      key: 'description',
+                      render: (_: any, row: StatementImportErrorRow) => (
+                        <Input
+                          value={row.description}
+                          onChange={(e) => setStatementPreview((prev) => (prev ? {
+                            ...prev,
+                            errorRows: (prev.errorRows || []).map((r) => (r.key === row.key ? { ...r, description: e.target.value } : r)),
+                          } : prev))}
+                        />
+                      ),
+                    },
+                  ]}
+                />
+              </div>
+            )}
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
               <Button onClick={() => { setStatementPreview(null); setStatementSyncCheck(null); }}>Hủy</Button>
-              <Button type="primary" loading={savingStatement} onClick={() => void saveStatement()} style={{ backgroundColor: '#009688', borderColor: '#009688' }}>Đồng bộ & Lưu sao kê</Button>
+              <Button type="primary" loading={savingStatement} disabled={statementPreview.lines.length === 0} onClick={() => void saveStatement()} style={{ backgroundColor: '#009688', borderColor: '#009688' }}>
+                {(statementPreview.errorRows?.length || 0) > 0 ? `Bỏ dòng lỗi, lưu ${statementPreview.lines.length} dòng hợp lệ` : 'Đồng bộ và Lưu sao kê'}
+              </Button>
             </div>
           </div>
           );

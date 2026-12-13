@@ -22,6 +22,8 @@ import {
   ApiOutlined,
 } from '@ant-design/icons';
 import { KTable } from '../../components/KTable';
+import { ColumnConfigModal, useTableColumnConfig } from '../../components/common/ColumnConfigModal';
+import { PrintPreviewModal, type PrintPreviewDocument } from '../../components/common/PrintPreviewModal';
 import { Modal, Form, Input, Select, Button, message, Tag, Drawer, Alert, getDialogAutoCloseEnabled } from '../../custom-ui';
 import {
   collectionsApi,
@@ -878,6 +880,36 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
     },
   ];
 
+  const [columnConfigOpen, setColumnConfigOpen] = useState(false);
+  const [printPreviewDoc, setPrintPreviewDoc] = useState<PrintPreviewDocument | null>(null);
+  const { prefs: cashColPrefs, savePrefs: saveCashColPrefs, resetPrefs: resetCashColPrefs, configuredColumns: configuredCashColumns } = useTableColumnConfig('finance_cash_transactions', columns);
+
+  const openCashBookPrintPreview = () => {
+    const totalIn = filteredData.filter((r) => r.type === 'Thu' && r.status !== 'Đã hủy').reduce((s, r) => s + Number(r.amount || 0), 0);
+    const totalOut = filteredData.filter((r) => r.type === 'Chi' && r.status !== 'Đã hủy').reduce((s, r) => s + Number(r.amount || 0), 0);
+    setPrintPreviewDoc({
+      documentTitle: 'SỔ QUỸ VÀ NHẬT KÝ THU CHI TIỀN',
+      subtitle: dateFrom || dateTo ? `Kỳ từ ${dateFrom || '...'} đến ${dateTo || '...'}` : 'Toàn bộ phiếu theo bộ lọc hiện tại',
+      voucherDate: new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date()),
+      columns: ['Ngày', 'Số phiếu', 'Loại', 'Đối tượng', 'Diễn giải', 'TK Nợ / Có', 'Số tiền'],
+      rows: filteredData.map((r) => {
+        const jl = Array.isArray(r.journalLines) && r.journalLines.length > 0 ? r.journalLines[0] : null;
+        return {
+          cells: [
+            r.date || '',
+            r.code || '',
+            r.type === 'Thu' ? 'Phiếu Thu' : 'Phiếu Chi',
+            r.recipientOrPayer || '',
+            r.note || r.category || '',
+            jl ? `${jl.debitAccount || ''} / ${jl.creditAccount || ''}` : (r.account || ''),
+            `${r.type === 'Thu' ? '+' : '-'}${Number(r.amount || 0).toLocaleString('vi-VN')} ₫`,
+          ],
+        };
+      }),
+      totalSummary: `Tổng thu: ${totalIn.toLocaleString('vi-VN')} ₫ · Tổng chi: ${totalOut.toLocaleString('vi-VN')} ₫ · Chênh lệch: ${(totalIn - totalOut).toLocaleString('vi-VN')} ₫`,
+    });
+  };
+
   const totalUnpostedBankTx = bankSyncSummaries.reduce((sum, item) => sum + Number(item.unpostedCount || 0), 0);
   const selectedSyncBank = bankSyncSummaries.find((b) => b.id === selectedSyncBankId) || bankSyncSummaries[0] || null;
 
@@ -1438,6 +1470,22 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
 
           <Button
             icon={<SettingOutlined />}
+            onClick={() => setColumnConfigOpen(true)}
+            title="Tùy chỉnh cột hiển thị và độ rộng px"
+          >
+            Cột
+          </Button>
+
+          <Button
+            icon={<PrinterOutlined />}
+            onClick={openCashBookPrintPreview}
+            title="Xem trước bản in khổ A4, A5 và số liên"
+          >
+            Xem trước in
+          </Button>
+
+          <Button
+            icon={<SettingOutlined />}
             onClick={() => navigate('/admin/finance/cash/settings')}
           >
             Cài đặt
@@ -1513,7 +1561,7 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
 
       {/* Main Table */}
           <div className="transparent-table-card">
-        <KTable dataSource={filteredData} columns={columns} loading={loading} pagination={{
+        <KTable dataSource={filteredData} columns={configuredCashColumns} loading={loading} pagination={{
           current: currentPage,
           pageSize,
           total: totalRows,
@@ -1521,6 +1569,22 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
           onChange: (page, size) => { setCurrentPage(page); setPageSize(size); },
         }} />
       </div>
+
+      <ColumnConfigModal
+        open={columnConfigOpen}
+        onClose={() => setColumnConfigOpen(false)}
+        title="Tùy chỉnh cột bảng Thu chi tiền"
+        baseColumns={columns}
+        prefs={cashColPrefs}
+        onSave={saveCashColPrefs}
+        onReset={resetCashColPrefs}
+      />
+
+      <PrintPreviewModal
+        open={Boolean(printPreviewDoc)}
+        onClose={() => setPrintPreviewDoc(null)}
+        document={printPreviewDoc}
+      />
 
       {/* MODAL: Lập phiếu thu / chi */}
       <Modal

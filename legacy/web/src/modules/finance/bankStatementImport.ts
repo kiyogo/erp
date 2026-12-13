@@ -290,3 +290,141 @@ export async function parseBankStatementFile(file: File): Promise<{
   }
   throw lastError instanceof Error ? lastError : new Error('Không tìm thấy trang tính có dữ liệu sao kê hợp lệ.');
 }
+
+export interface StatementImportErrorRow {
+  key: string;
+  rowNumber: number;
+  error: string;
+  transactionDate: string;
+  direction: 'Thu' | 'Chi';
+  amount: string;
+  description: string;
+  counterparty: string;
+  reference: string;
+}
+
+export function parseBankStatementRowsResilient(rows: unknown[][]): {
+  lines: ImportedBankStatementLine[];
+  errorRows: StatementImportErrorRow[];
+} {
+  const headerIndex = rows.slice(0, 20).findIndex((row) => {
+    const columns = headerColumns(row);
+    return columns.transactionDate !== undefined && (columns.amount !== undefined || columns.debit !== undefined || columns.credit !== undefined);
+  });
+  if (headerIndex < 0) {
+    throw new Error('Không nhận diện được cột ngày và số tiền. Tệp cần có hàng tiêu đề ngày giao dịch cùng số tiền, tiền thu hoặc tiền chi.');
+  }
+  const columns = headerColumns(rows[headerIndex]);
+  const amountColumn = columns.amount;
+  const useSplitAmounts = columns.debit !== undefined || columns.credit !== undefined;
+  const lines: ImportedBankStatementLine[] = [];
+  const errorRows: StatementImportErrorRow[] = [];
+
+  for (let index = headerIndex + 1; index < rows.length; index += 1) {
+    const row = rows[index] || [];
+    if (!row.some((value) => String(value ?? '').trim())) continue;
+    const { date: transactionDate, dateTime: transactionDateTime } = parseStatementDateTime(row[columns.transactionDate]);
+    const description = columns.description === undefined ? '' : String(row[columns.description] ?? '').trim();
+    const reference = columns.reference === undefined ? '' : String(row[columns.reference] ?? '').trim();
+    const counterparty = columns.counterparty === undefined ? '' : String(row[columns.counterparty] ?? '').trim();
+    const transactionId = columns.transactionId === undefined ? '' : String(row[columns.transactionId] ?? '').trim();
+
+    if (!transactionDate) {
+      if (isSummaryOrFooterRow(row, rows, index, columns.transactionDate, lines.length > 0)) continue;
+      const rawAmt = useSplitAmounts
+        ? (parseAmount(row[columns.credit!]) || parseAmount(row[columns.debit!]))
+        : parseAmount(row[amountColumn!]);
+      errorRows.push({
+        key: `err-${index + 1}`,
+        rowNumber: index + 1,
+        error: 'Ngày giao dịch không đúng định dạng.',
+        transactionDate: String(row[columns.transactionDate] ?? '').trim(),
+        direction: rawAmt < 0 ? 'Chi' : 'Thu',
+        amount: rawAmt ? String(Math.abs(rawAmt)) : '',
+        description,
+        counterparty,
+        reference,
+      });
+      continue;
+    }
+
+    const debit = columns.debit === undefined ? 0 : parseAmount(row[columns.debit]);
+    const credit = columns.credit === undefined ? 0 : parseAmount(row[columns.credit]);
+    if (debit < 0 || credit < 0 || (debit > 0 && credit > 0)) {
+      errorRows.push({
+        key: `err-${index + 1}`,
+        rowNumber: index + 1,
+        error: 'Số tiền thu, chi không hợp lệ hoặc cùng có giá trị.',
+        transactionDate,
+        direction: credit >= debit ? 'Thu' : 'Chi',
+        amount: String(Math.max(Math.abs(credit), Math.abs(debit))),
+        description,
+        counterparty,
+        reference,
+      });
+      continue;
+    }
+
+    const rawAmount = useSplitAmounts ? (credit > 0 ? credit : debit) : parseAmount(row[amountColumn!]);
+    if (rawAmount === 0) continue;
+
+    const valueDate = columns.valueDate === undefined ? '' : isoDate(row[columns.valueDate]);
+    const direction = useSplitAmounts ? (credit > 0 ? 'Thu' : 'Chi') : (rawAmount < 0 ? 'Chi' : 'Thu');
+    lines.push({
+      key: `line-${index + 1}`,
+      rowNumber: index + 1,
+      transactionDate,
+      ...(transactionDateTime && transactionDateTime !== transactionDate ? { transactionDateTime } : {}),
+      valueDate,
+      direction,
+      amount: Math.abs(rawAmount),
+      balance: columns.balance === undefined || row[columns.balance] === '' ? undefined : parseAmount(row[columns.balance]),
+      description,
+      counterparty,
+      counterpartyAccount: columns.counterpartyAccount === undefined ? '' : String(row[columns.counterpartyAccount] ?? '').trim(),
+      reference,
+      transactionId,
+      currency: 'VND',
+      duplicate: false,
+    });
+    if (lines.length > 5000) throw new Error('Tệp vượt quá giới hạn 5.000 giao dịch cho mỗi lần nhập.');
+  }
+  if (!lines.length && !errorRows.length) throw new Error('Không tìm thấy dòng giao dịch hợp lệ trong tệp.');
+  return { lines, errorRows };
+}
+
+export async function parseBankStatementFileWithErrors(file: File): Promise<{
+  lines: ImportedBankStatementLine[];
+  errorRows: StatementImportErrorRow[];
+  fileHash: string;
+  openingBalance?: number;
+  closingBalance?: number;
+}> {
+  if (!/\.(csv|xlsx|xls)$/i.test(file.name)) throw new Error('Chỉ hỗ trợ tệp CSV, XLSX hoặc XLS.');
+  if (file.size > 5 * 1024 * 1024) throw new Error('Tệp sao kê vượt quá giới hạn 5 MB.');
+  const bytes = await file.arrayBuffer();
+  const digest = await crypto.subtle.digest('SHA-256', bytes);
+  const fileHash = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
+  let workbook;
+  if (/\.csv$/i.test(file.name)) {
+    const decoded = new TextDecoder('utf-8', { fatal: false }).decode(bytes).replace(/^\uFEFF/, '');
+    workbook = decoded.includes('\uFFFD')
+      ? read(bytes, { type: 'array', cellDates: true, raw: true })
+      : read(decoded, { type: 'string', cellDates: true, raw: true });
+  } else {
+    workbook = read(bytes, { type: 'array', cellDates: true, raw: true });
+  }
+  if (!workbook.SheetNames.length) throw new Error('Tệp không có trang tính dữ liệu.');
+  let lastError: unknown;
+  for (const sheetName of workbook.SheetNames) {
+    const rows = utils.sheet_to_json<unknown[]>(workbook.Sheets[sheetName], { header: 1, raw: true, defval: '' });
+    try {
+      const { lines, errorRows } = parseBankStatementRowsResilient(rows);
+      const summary = extractBankStatementSummary(rows, lines);
+      return { lines, errorRows, fileHash, ...summary };
+    } catch (error) {
+      lastError = error;
+    }
+  }
+  throw lastError instanceof Error ? lastError : new Error('Không tìm thấy trang tính có dữ liệu sao kê hợp lệ.');
+}
