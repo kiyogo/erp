@@ -143,7 +143,7 @@ type IntermediaryConfig = {
   apiUrl?: string;
 };
 
-const BANK_META_MARKER = '\n<!--KIYO_BANK_META:';
+const BANK_META_OPEN = '<!--KIYO_BANK_META:';
 const BANK_META_END = '-->';
 
 function parseBankAccountMeta(rawNotes?: string): {
@@ -154,25 +154,32 @@ function parseBankAccountMeta(rawNotes?: string): {
   provider: 'manual' | 'sepay' | 'pay2s';
 } {
   const text = String(rawNotes || '');
-  const idx = text.indexOf(BANK_META_MARKER);
-  if (idx === -1) return { plainNotes: text, owningUnit: '', managers: [], intermediaryConfig: {}, provider: 'manual' };
-  const plainNotes = text.slice(0, idx).trim();
-  const rest = text.slice(idx + BANK_META_MARKER.length);
-  const endIdx = rest.indexOf(BANK_META_END);
-  if (endIdx === -1) return { plainNotes: text, owningUnit: '', managers: [], intermediaryConfig: {}, provider: 'manual' };
-  try {
-    const parsed = JSON.parse(rest.slice(0, endIdx));
-    const prov = parsed?.provider === 'sepay' || parsed?.provider === 'pay2s' ? parsed.provider : 'manual';
-    return {
-      plainNotes,
-      owningUnit: String(parsed?.owningUnit || ''),
-      managers: Array.isArray(parsed?.managers) ? parsed.managers : [],
-      intermediaryConfig: parsed?.intermediaryConfig && typeof parsed.intermediaryConfig === 'object' ? parsed.intermediaryConfig : {},
-      provider: prov,
-    };
-  } catch {
-    return { plainNotes: text, owningUnit: '', managers: [], intermediaryConfig: {}, provider: 'manual' };
+  const metaBlocks = [...text.matchAll(/<!--KIYO_BANK_META:([\s\S]*?)-->/g)];
+  let parsed: any = null;
+  for (let i = metaBlocks.length - 1; i >= 0; i -= 1) {
+    try {
+      parsed = JSON.parse(metaBlocks[i][1]);
+      break;
+    } catch {
+      // Try earlier block if the last one was truncated
+    }
   }
+  const plainNotes = text
+    .replace(/<!--KIYO_BANK_META:[\s\S]*?(?:-->|$)/g, '')
+    .replace(/^[^<]*?"provider"\s*:\s*"(?:sepay|pay2s|manual)"\s*\}-->/i, '')
+    .replace(/^"?:\s*"(?:sepay|pay2s|manual)"\s*\}-->/i, '')
+    .trim();
+  if (!parsed || typeof parsed !== 'object') {
+    return { plainNotes, owningUnit: '', managers: [], intermediaryConfig: {}, provider: 'manual' };
+  }
+  const prov = parsed?.provider === 'sepay' || parsed?.provider === 'pay2s' ? parsed.provider : 'manual';
+  return {
+    plainNotes,
+    owningUnit: String(parsed?.owningUnit || ''),
+    managers: Array.isArray(parsed?.managers) ? parsed.managers : [],
+    intermediaryConfig: parsed?.intermediaryConfig && typeof parsed.intermediaryConfig === 'object' ? parsed.intermediaryConfig : {},
+    provider: prov,
+  };
 }
 
 function encodeBankAccountNotes(
@@ -182,7 +189,10 @@ function encodeBankAccountNotes(
   intermediaryConfig?: IntermediaryConfig,
   provider?: 'manual' | 'sepay' | 'pay2s',
 ): string {
-  const clean = String(plainNotes || '').trim();
+  const clean = String(plainNotes || '')
+    .replace(/<!--KIYO_BANK_META:[\s\S]*?(?:-->|$)/g, '')
+    .replace(/^"?:\s*"(?:sepay|pay2s|manual)"\s*\}-->/i, '')
+    .trim();
   const cleanConfig: IntermediaryConfig = {};
   if (intermediaryConfig) {
     if (intermediaryConfig.password) cleanConfig.password = intermediaryConfig.password;
@@ -201,7 +211,7 @@ function encodeBankAccountNotes(
     ...(hasProvider ? { provider } : {}),
     ...(hasConfig ? { intermediaryConfig: cleanConfig } : {}),
   });
-  return `${clean}${BANK_META_MARKER}${metaJson}${BANK_META_END}`;
+  return clean ? `${clean}\n${BANK_META_OPEN}${metaJson}${BANK_META_END}` : `${BANK_META_OPEN}${metaJson}${BANK_META_END}`;
 }
 
 const markStatementDuplicates = (
@@ -2031,8 +2041,8 @@ export const BankAccountsModule: React.FC = () => {
                   ? 'Bearer Token xác thực Webhook'
                   : 'Khóa hoặc Token xác thực Webhook';
             const apiSyncLabel = accountProvider === 'sepay'
-              ? 'API Token đồng bộ sao kê SePay'
-              : 'Secret Key đồng bộ sao kê Pay2S';
+              ? 'API Token SePay'
+              : 'Secret Key Pay2S';
             const apiSyncPreview = accountProvider === 'sepay'
               ? (bankGatewayConfigMeta?.bankApiTokenConfigured ? bankGatewayConfigMeta?.bankApiTokenPreview : '')
               : (bankGatewayConfigMeta?.secretKeyConfigured ? bankGatewayConfigMeta?.secretKeyPreview : '');
@@ -2068,20 +2078,18 @@ export const BankAccountsModule: React.FC = () => {
                 </Form.Item>
                 {bankWebhookAuthMode !== 'none' && (
                   <Form.Item name="webhookSecret" label={secretLabel}>
-                    <Input.Password
-                      autoComplete="new-password"
+                    <Input
+                      autoComplete="off"
                       placeholder={bankGatewayConfigMeta?.webhookSecretConfigured
-                        ? `Đã lưu: ${bankGatewayConfigMeta.webhookSecretPreview} (để trống nếu giữ khóa cũ)`
-                        : `Nhập ${secretLabel.toLowerCase()}`}
+                        ? bankGatewayConfigMeta.webhookSecretPreview
+                        : secretLabel}
                     />
                   </Form.Item>
                 )}
                 <Form.Item name="apiToken" label={apiSyncLabel}>
-                  <Input.Password
-                    autoComplete="new-password"
-                    placeholder={apiSyncPreview
-                      ? `Đã lưu: ${apiSyncPreview} (để trống nếu giữ token cũ)`
-                      : 'Chỉ nhập khi cần kéo lịch sử qua nút Đồng bộ từ API'}
+                  <Input
+                    autoComplete="off"
+                    placeholder={apiSyncPreview || apiSyncLabel}
                   />
                 </Form.Item>
               </>
