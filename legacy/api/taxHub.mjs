@@ -2093,20 +2093,84 @@ function matchDecryptedBankAccount(bankAccounts, accountNumberOrTx, preferredBan
   )) || null;
 }
 
+export function resolveBankAccountSelector(bankAccounts, selector) {
+  const raw = String(selector || '').trim();
+  if (!raw || !Array.isArray(bankAccounts) || bankAccounts.length === 0) return null;
+  const active = bankAccounts.filter((b) => b.status === 'Đang hoạt động');
+  const ordered = active.length ? [...active, ...bankAccounts.filter((b) => b.status !== 'Đang hoạt động')] : bankAccounts;
+
+  const byId = ordered.find((b) => b.id === raw);
+  if (byId) return byId;
+
+  const norm = normalizeBankAccountKey(raw);
+  const plain = normalizePlainVi(raw);
+  if (!norm && !plain) return null;
+
+  const byExactAcc = ordered.find((b) => (b.normalizedKey || normalizeBankAccountKey(b.accountNumber)) === norm);
+  if (byExactAcc) return byExactAcc;
+
+  const digits = raw.replace(/\D/g, '');
+  if (digits.length >= 6) {
+    const byDigits = ordered.find((b) => b.digits && (b.digits === digits || b.digits.endsWith(digits) || digits.endsWith(b.digits)));
+    if (byDigits) return byDigits;
+  }
+
+  const byExactName = ordered.find((b) => (
+    normalizePlainVi(b.bankName) === plain
+    || normalizePlainVi(b.displayName) === plain
+    || normalizeBankAccountKey(b.bankName) === norm
+  ));
+  if (byExactName) return byExactName;
+
+  const partialMatches = ordered.filter((b) => {
+    const hay = normalizePlainVi(`${b.bankName} ${b.accountNumber} ${b.accountHolder} ${b.displayName}`);
+    return hay.includes(plain) || normalizeBankAccountKey(b.bankName).includes(norm);
+  });
+  if (partialMatches.length === 1) return partialMatches[0];
+  if (partialMatches.length > 1) {
+    const activeMatches = partialMatches.filter((b) => b.status === 'Đang hoạt động');
+    if (activeMatches.length === 1) return activeMatches[0];
+  }
+  return null;
+}
+
+function parseSearchVndAmount(raw) {
+  const s = String(raw || '').trim();
+  if (!s) return null;
+  const cleaned = s.replace(/^[+-]\s*/, '').replace(/\s*(đ|d|vnd)$/i, '').trim();
+  if (!cleaned || /[-/]/.test(cleaned)) return null;
+  if (!/^\d{1,3}([.,\s]\d{3})+$/.test(cleaned) && !/^\d+$/.test(cleaned)) return null;
+  const digits = cleaned.replace(/[.,\s]/g, '');
+  if (!digits || digits.length > 15) return null;
+  const n = Number(digits);
+  return Number.isFinite(n) && n > 0 ? n : null;
+}
+
 const NON_REVENUE_CASH_IN_KEYWORDS = [
   'von gop',
+  'gop von',
   'chu so huu',
   'noi bo',
   'nop tam',
   'lai tien gui',
+  'lai ngan hang',
+  'tra lai',
   'hoan ung',
   'hoan thue',
   'vay von',
   'giai ngan',
   'rut tien',
+  'xac nhan lien ket',
+  'lien ket tai khoan',
+  'xac nhan ky hop dong',
+  'xac minh tai khoan',
+  'ky quy',
+  'ky cuoc',
+  'thu ho',
+  'giu ho',
 ];
 
-const NON_REVENUE_CREDIT_PREFIXES = ['411', '515', '341', '112', '111', '141', '333'];
+const NON_REVENUE_CREDIT_PREFIXES = ['411', '515', '341', '112', '111', '141', '333', '3388', '3386', '1388'];
 
 function normalizePlainVi(str) {
   return String(str || '')
@@ -2117,7 +2181,7 @@ function normalizePlainVi(str) {
     .trim();
 }
 
-function isNonRevenueBankCashVoucher(category, creditAccount = '', note = '') {
+export function isNonRevenueBankCashVoucher(category, creditAccount = '', note = '') {
   const credit = String(creditAccount || '').trim();
   if (credit && NON_REVENUE_CREDIT_PREFIXES.some((p) => credit.startsWith(p))) {
     return true;
@@ -2127,7 +2191,19 @@ function isNonRevenueBankCashVoucher(category, creditAccount = '', note = '') {
     return true;
   }
   const noteNorm = normalizePlainVi(note);
-  if (noteNorm && (noteNorm.includes('tra lai tien gui') || noteNorm.includes('von gop') || noteNorm.includes('chuyen khoan noi bo'))) {
+  if (
+    noteNorm
+    && (
+      noteNorm.includes('tra lai tien gui')
+      || noteNorm.includes('von gop')
+      || noteNorm.includes('gop von')
+      || noteNorm.includes('chuyen khoan noi bo')
+      || noteNorm.includes('xac nhan ky hop dong')
+      || noteNorm.includes('xac nhan lien ket')
+      || noteNorm.includes('nhap so tien vao')
+      || noteNorm.includes('dev test')
+    )
+  ) {
     return true;
   }
   return false;
@@ -2373,9 +2449,20 @@ async function syncEInvoiceDraftsFromBankCash({ dateFrom = '', dateTo = '', poli
 async function postBankTransactionToCashLedger(bankRow, actorId = '', options = {}) {
   if (!bankRow || Number(bankRow.amount || 0) <= 0) return { ok: false, reason: 'invalid_amount' };
   const sourceDoc = `bank-tx:${bankRow.id}`;
-  const existing = await db.prepare('SELECT id, code, status, source_account_id FROM finance_cash_transactions WHERE source_document = ?').get(sourceDoc);
+  const existing = await db.prepare('SELECT id, code, status, source_account_id, transaction_type, amount, transaction_date, category, counterparty FROM finance_cash_transactions WHERE source_document = ?').get(sourceDoc);
   if (existing && existing.status !== 'Đã hủy') {
-    return { ok: true, skipped: true, code: existing.code, id: existing.id };
+    return {
+      ok: true,
+      skipped: true,
+      code: existing.code,
+      id: existing.id,
+      txType: existing.transaction_type,
+      amount: Number(existing.amount || 0),
+      date: existing.transaction_date,
+      category: existing.category,
+      recipientOrPayer: existing.counterparty || '',
+      draftEInvoiceCreated: false,
+    };
   }
 
   let createdBy = String(actorId || '').trim();
@@ -2387,7 +2474,7 @@ async function postBankTransactionToCashLedger(bankRow, actorId = '', options = 
   if (!createdBy) return { ok: false, reason: 'no_actor' };
 
   const bankAccounts = Array.isArray(options.bankAccounts) ? options.bankAccounts : await getDecryptedBankAccounts();
-  const matchedBank = matchDecryptedBankAccount(bankAccounts, bankRow.account_number, options.preferredBankAccountId || '');
+  const matchedBank = matchDecryptedBankAccount(bankAccounts, bankRow, options.preferredBankAccountId || '');
   const accountName = matchedBank
     ? matchedBank.displayName
     : `${bankRow.bank_brand || 'Ngân hàng'} (${bankRow.account_number || 'Chưa rõ'})`;
@@ -2396,6 +2483,9 @@ async function postBankTransactionToCashLedger(bankRow, actorId = '', options = 
   const accountingCtx = options.accountingCtx || await loadCashPostingAccountingContext(options.policy || defaultTaxPolicy(), bankAccounts);
   const baseDraft = buildDefaultCashDraftFromBankTx(bankRow, matchedBank, accountingCtx);
   const mergedDraft = { ...baseDraft, ...(options.itemOverride || {}) };
+  const skipDraftForThisItem = options.autoCreateDraftEInvoice === false
+    || options.itemOverride?.skipAutoDraftEInvoice === true
+    || options.itemOverride?.createInvoiceDraft === false;
   const validation = validateBankCashItemLaw(bankRow, mergedDraft, accountingCtx, {
     projectedBalanceAfter: options.projectedBalanceAfter,
   });
@@ -2501,7 +2591,7 @@ async function postBankTransactionToCashLedger(bankRow, actorId = '', options = 
     }
 
     // Tự động tạo bản nháp Hóa đơn điện tử (Chờ phát hành) cho phiếu Thu doanh thu đã đi qua luồng Ngân hàng -> Sổ Thu chi
-    if (v.txType === 'Thu' && bankRow.transfer_type === 'in' && options.autoCreateDraftEInvoice !== false) {
+    if (v.txType === 'Thu' && bankRow.transfer_type === 'in' && !skipDraftForThisItem) {
       try {
         const draftRes = await ensureDraftEInvoiceFromBankCashVoucher(
           bankRow,
@@ -2528,6 +2618,11 @@ async function postBankTransactionToCashLedger(bankRow, actorId = '', options = 
             skipped: false,
             id,
             code,
+            txType: v.txType,
+            amount: v.amount,
+            date: v.date,
+            category: v.category,
+            recipientOrPayer: v.recipientOrPayer,
             sourceAccountId,
             accountName,
             status: v.status,
@@ -2544,7 +2639,23 @@ async function postBankTransactionToCashLedger(bankRow, actorId = '', options = 
     }
   }
 
-  return { ok: true, skipped: false, id, code, sourceAccountId, accountName, status: v.status, debitAccount: v.debitAccount, creditAccount: v.creditAccount, draftEInvoiceCreated: false };
+  return {
+    ok: true,
+    skipped: false,
+    id,
+    code,
+    txType: v.txType,
+    amount: v.amount,
+    date: v.date,
+    category: v.category,
+    recipientOrPayer: v.recipientOrPayer,
+    sourceAccountId,
+    accountName,
+    status: v.status,
+    debitAccount: v.debitAccount,
+    creditAccount: v.creditAccount,
+    draftEInvoiceCreated: false,
+  };
 }
 
 async function syncEInvoicesToGeneralLedger({
@@ -5543,7 +5654,7 @@ export async function handleTaxHubRequest({
     let selectedBank = null;
     if (requestedBankAccountId) {
       const bankAccounts = await getDecryptedBankAccounts();
-      selectedBank = bankAccounts.find((b) => b.id === requestedBankAccountId) || null;
+      selectedBank = resolveBankAccountSelector(bankAccounts, requestedBankAccountId);
       if (!selectedBank) {
         sendJson(response, 200, { data: [] });
         return true;
@@ -5686,18 +5797,28 @@ export async function handleTaxHubRequest({
     const dateFrom = String(url.searchParams.get('dateFrom') || '').trim();
     const dateTo = String(url.searchParams.get('dateTo') || '').trim();
     const transferType = String(url.searchParams.get('transferType') || 'all').trim();
-    const q = String(url.searchParams.get('q') || '').trim().toLowerCase();
+    const qRaw = String(url.searchParams.get('q') || '').trim();
+    const qNorm = normalizePlainVi(qRaw);
+    const qTokens = qNorm ? qNorm.split(/\s+/).filter(Boolean) : [];
+    const qAmount = parseSearchVndAmount(qRaw);
+    const exactAmountParam = url.searchParams.get('amount');
+    const exactAmount = exactAmountParam !== null && exactAmountParam !== '' ? Number(exactAmountParam) : null;
+    const minAmountParam = url.searchParams.get('minAmount');
+    const minAmount = minAmountParam !== null && minAmountParam !== '' ? Number(minAmountParam) : null;
+    const maxAmountParam = url.searchParams.get('maxAmount');
+    const maxAmount = maxAmountParam !== null && maxAmountParam !== '' ? Number(maxAmountParam) : null;
     const syncGatewayFirst = url.searchParams.get('syncGatewayFirst') === '1' || url.searchParams.get('syncGatewayFirst') === 'true';
     const limit = Math.min(10000, Math.max(1, Number(url.searchParams.get('limit') || 2000)));
 
     const bankAccounts = await getDecryptedBankAccounts();
     const activeBanks = bankAccounts.filter((b) => b.status === 'Đang hoạt động');
     const selectedBank = (bankAccountId
-      ? activeBanks.find((b) => b.id === bankAccountId) || bankAccounts.find((b) => b.id === bankAccountId)
+      ? resolveBankAccountSelector(bankAccounts, bankAccountId)
       : activeBanks[0] || bankAccounts[0]) || null;
 
     if (bankAccountId && !selectedBank) {
-      sendJson(response, 404, { message: 'Không tìm thấy tài khoản ngân hàng đã chọn.' });
+      const avail = bankAccounts.map((b) => `${b.displayName} [id=${b.id}]`).join(', ');
+      sendJson(response, 404, { message: `Không tìm thấy tài khoản ngân hàng "${bankAccountId}". Danh sách hiện có: ${avail || 'trống'}.` });
       return true;
     }
 
@@ -5743,9 +5864,15 @@ export async function handleTaxHubRequest({
       const matchedBank = selectedBank || matchDecryptedBankAccount(bankAccounts, row, '');
       const draft = buildDefaultCashDraftFromBankTx(row, matchedBank, accountingCtx, linkedEinvoice);
 
-      if (q) {
-        const hay = `${draft.paymentCode} ${draft.referenceCode} ${draft.recipientOrPayer} ${draft.content} ${draft.description} ${draft.invoiceNumber} ${draft.invoiceRef}`.toLowerCase();
-        if (!hay.includes(q)) continue;
+      if (exactAmount !== null && Number.isFinite(exactAmount) && draft.amount !== Math.round(Math.abs(exactAmount))) continue;
+      if (minAmount !== null && Number.isFinite(minAmount) && draft.amount < minAmount) continue;
+      if (maxAmount !== null && Number.isFinite(maxAmount) && draft.amount > maxAmount) continue;
+
+      if (qNorm) {
+        const amountMatched = qAmount !== null && draft.amount === qAmount;
+        const hay = normalizePlainVi(`${draft.paymentCode} ${draft.referenceCode} ${draft.recipientOrPayer} ${draft.content} ${draft.description} ${draft.category} ${draft.date} ${draft.amount} ${draft.invoiceNumber} ${draft.invoiceRef}`);
+        const textMatched = hay.includes(qNorm) || (qTokens.length > 0 && qTokens.every((t) => hay.includes(t)));
+        if (!amountMatched && !textMatched) continue;
       }
 
       const delta = row.transfer_type === 'in' ? draft.amount : -draft.amount;
@@ -5761,6 +5888,34 @@ export async function handleTaxHubRequest({
         legalOk: legal.ok,
         legalErrors: legal.errors,
       });
+    }
+
+    const byCatMap = new Map();
+    let totalInCount = 0;
+    let totalInVnd = 0;
+    let totalOutCount = 0;
+    let totalOutVnd = 0;
+    for (const it of filteredUnposted) {
+      if (it.transferType === 'in') {
+        totalInCount += 1;
+        totalInVnd += it.amount;
+      } else {
+        totalOutCount += 1;
+        totalOutVnd += it.amount;
+      }
+      const catKey = `${it.transferType}|${it.category}|${it.creditAccount}|${it.debitAccount}`;
+      const bucket = byCatMap.get(catKey) || {
+        transferType: it.transferType,
+        voucherType: it.voucherType,
+        category: it.category,
+        debitAccount: it.debitAccount,
+        creditAccount: it.creditAccount,
+        count: 0,
+        totalVnd: 0,
+      };
+      bucket.count += 1;
+      bucket.totalVnd += it.amount;
+      byCatMap.set(catKey, bucket);
     }
 
     const totalUnposted = filteredUnposted.length;
@@ -5784,6 +5939,13 @@ export async function handleTaxHubRequest({
       },
       gatewaySync,
       totalUnposted,
+      summary: {
+        totalInCount,
+        totalInVnd,
+        totalOutCount,
+        totalOutVnd,
+        byCategory: Array.from(byCatMap.values()).sort((a, b) => b.totalVnd - a.totalVnd),
+      },
       items,
     });
     return true;
@@ -5796,10 +5958,12 @@ export async function handleTaxHubRequest({
     const bankAccountId = String(body.bankAccountId || '').trim();
     const dateFrom = String(body.dateFrom || '').trim();
     const dateTo = String(body.dateTo || '').trim();
+    const skipAutoDraftGlobal = body.skipAutoDraftEInvoice === true || body.createInvoiceDraft === false;
     const bankAccounts = await getDecryptedBankAccounts();
-    const selectedBank = bankAccountId ? bankAccounts.find((b) => b.id === bankAccountId) || null : null;
+    const selectedBank = bankAccountId ? resolveBankAccountSelector(bankAccounts, bankAccountId) : null;
     if (bankAccountId && !selectedBank) {
-      sendJson(response, 404, { message: 'Không tìm thấy tài khoản ngân hàng đã chọn.' });
+      const avail = bankAccounts.map((b) => `${b.displayName} [id=${b.id}]`).join(', ');
+      sendJson(response, 404, { message: `Không tìm thấy tài khoản ngân hàng "${bankAccountId}". Danh sách hiện có: ${avail || 'trống'}.` });
       return true;
     }
 
@@ -5847,7 +6011,7 @@ export async function handleTaxHubRequest({
           orderedWork.push({ bankRow, override, alreadyExists: existingByBankTxId.get(bankRow.id) });
           continue;
         }
-        const matchedBank = matchDecryptedBankAccount(bankAccounts, bankRow.account_number, selectedBank?.id || '');
+        const matchedBank = matchDecryptedBankAccount(bankAccounts, bankRow, selectedBank?.id || '');
         const bankKey = matchedBank?.id || '__unmatched__';
         const baseDraft = buildDefaultCashDraftFromBankTx(bankRow, matchedBank, accountingCtx);
         const mergedDraft = {
@@ -5905,6 +6069,7 @@ export async function handleTaxHubRequest({
           projectedBalanceAfter: work.projectedBalanceAfter,
           actorName: actor.name || actor.email || 'Hệ thống Thu chi',
           policy,
+          autoCreateDraftEInvoice: skipAutoDraftGlobal ? false : undefined,
         });
         if (res.ok && !res.skipped) postedCount += 1;
         else if (res.skipped) skippedCount += 1;
@@ -5981,6 +6146,7 @@ export async function handleTaxHubRequest({
         projectedBalanceAfter,
         actorName: actor.name || actor.email || 'Hệ thống Thu chi',
         policy,
+        autoCreateDraftEInvoice: skipAutoDraftGlobal ? false : undefined,
         itemOverride: body.defaultStatus ? { status: body.defaultStatus } : undefined,
       });
       if (res.ok && !res.skipped) {
@@ -8356,17 +8522,27 @@ export async function handleTaxHubRequest({
       }
     }
 
+    const selectedBankForCand = bankAccountIdParam ? resolveBankAccountSelector(ctx.bankAccounts, bankAccountIdParam) : null;
+    const includeNonRevenue = url.searchParams.get('includeNonRevenue') === '1' || url.searchParams.get('includeNonRevenue') === 'true';
+
     const candidates = [];
     for (const tx of ctx.bankTxById.values()) {
       if (tx.transfer_type !== 'in') continue;
       const matchedBank = matchDecryptedBankAccount(ctx.bankAccounts, tx, '');
-      if (bankAccountIdParam && matchedBank?.id !== bankAccountIdParam) continue;
+      if (bankAccountIdParam && matchedBank?.id !== (selectedBankForCand?.id || bankAccountIdParam)) continue;
       const cashTx = ctx.cashByBankTxId.get(tx.id)
         || (tx.reference_code ? ctx.cashByRef.get(String(tx.reference_code).trim().toLowerCase()) : null)
         || (tx.payment_code ? ctx.cashByRef.get(String(tx.payment_code).trim().toLowerCase()) : null)
         || null;
       const cashSynced = Boolean(cashTx && cashTx.status === 'Đã hoàn thành');
       if (onlySyncedToCash && !cashSynced) continue;
+
+      if (onlyUninvoiced && !includeNonRevenue) {
+        const creditAcc = extractCreditAccountFromCashRow(cashTx);
+        if (tx.reconcile_status === 'intermediary_settlement' || isNonRevenueBankCashVoucher(cashTx?.category || '', creditAcc, cashTx?.note || tx.content)) {
+          continue;
+        }
+      }
 
       const linkedInv = einvoiceByBankTxId.get(tx.id) || null;
       const linkedStatus = String(linkedInv?.status || '').toLowerCase();

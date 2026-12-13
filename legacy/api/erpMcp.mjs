@@ -55,21 +55,119 @@ function matchesSearchTokens(haystack, search) {
   return tokens.length > 0 && tokens.every((tok) => normalizedHay.includes(tok));
 }
 
+function parseSearchVndAmount(raw) {
+  const s = String(raw || '').trim();
+  if (!s) return null;
+  const cleaned = s.replace(/^[+-]\s*/, '').replace(/\s*(đ|d|vnd)$/i, '').trim();
+  if (!cleaned || /[-/]/.test(cleaned)) return null;
+  if (!/^\d{1,3}([.,\s]\d{3})+$/.test(cleaned) && !/^\d+$/.test(cleaned)) return null;
+  const digits = cleaned.replace(/[.,\s]/g, '');
+  if (!digits || digits.length > 15) return null;
+  const n = Number(digits);
+  return Number.isFinite(n) && n > 0 ? n : null;
+}
+
+function normalizeBankKey(val) {
+  return String(val || '').trim().toLowerCase().replace(/[^a-z0-9]/g, '');
+}
+
+async function resolveBankAccountForMcp(selector) {
+  const raw = String(selector || '').trim();
+  if (!raw) return null;
+  const rows = await db.prepare('SELECT id, bank_name, account_number, account_holder, status FROM finance_bank_accounts ORDER BY updated_at DESC').all();
+  const accounts = rows.map((r) => {
+    const accountNumber = tryDecryptBankAccount(r.account_number);
+    return {
+      id: r.id,
+      bankName: r.bank_name || '',
+      accountNumber,
+      accountHolder: r.account_holder || '',
+      status: r.status || '',
+      normAcc: normalizeBankKey(accountNumber),
+      digits: accountNumber.replace(/\D/g, ''),
+      displayName: `${r.bank_name || 'Ngân hàng'} (${accountNumber || r.id})`,
+    };
+  });
+  const active = accounts.filter((a) => a.status === 'Đang hoạt động');
+  const ordered = active.length ? [...active, ...accounts.filter((a) => a.status !== 'Đang hoạt động')] : accounts;
+
+  const byId = ordered.find((a) => a.id === raw);
+  if (byId) return byId;
+
+  const norm = normalizeBankKey(raw);
+  const plain = normalizeText(raw);
+  const byAcc = ordered.find((a) => a.normAcc && a.normAcc === norm);
+  if (byAcc) return byAcc;
+
+  const digits = raw.replace(/\D/g, '');
+  if (digits.length >= 6) {
+    const byDigits = ordered.find((a) => a.digits && (a.digits === digits || a.digits.endsWith(digits) || digits.endsWith(a.digits)));
+    if (byDigits) return byDigits;
+  }
+
+  const byExactName = ordered.find((a) => (
+    normalizeText(a.bankName) === plain
+    || normalizeText(a.displayName) === plain
+    || normalizeBankKey(a.bankName) === norm
+  ));
+  if (byExactName) return byExactName;
+
+  const partial = ordered.filter((a) => normalizeText(`${a.bankName} ${a.accountNumber} ${a.accountHolder}`).includes(plain));
+  if (partial.length === 1) return partial[0];
+  return null;
+}
+
 const NON_REVENUE_CASH_IN_PATTERNS = [
   'von gop',
+  'gop von',
   'chu so huu',
   'noi bo',
   'nop tam',
   'lai tien gui',
+  'lai ngan hang',
+  'tra lai',
   'hoan ung',
   'hoan thue',
   'vay',
+  'rut tien',
+  'xac nhan lien ket',
+  'lien ket tai khoan',
+  'xac nhan ky hop dong',
+  'xac minh tai khoan',
+  'ky quy',
+  'ky cuoc',
+  'thu ho',
+  'giu ho',
 ];
 
-function isNonRevenueCashInCategory(category) {
+const NON_REVENUE_CREDIT_PREFIXES = ['411', '515', '341', '112', '111', '141', '333', '3388', '3386', '1388'];
+
+function isNonRevenueCashInCategory(category, creditAccount = '', note = '') {
+  const credit = String(creditAccount || '').trim();
+  if (credit && NON_REVENUE_CREDIT_PREFIXES.some((p) => credit.startsWith(p))) {
+    return true;
+  }
   const norm = normalizeText(category);
-  if (!norm) return false;
-  return NON_REVENUE_CASH_IN_PATTERNS.some((kw) => norm.includes(kw));
+  if (norm && NON_REVENUE_CASH_IN_PATTERNS.some((kw) => norm.includes(kw))) {
+    return true;
+  }
+  const noteNorm = normalizeText(note);
+  if (
+    noteNorm
+    && (
+      noteNorm.includes('tra lai tien gui')
+      || noteNorm.includes('von gop')
+      || noteNorm.includes('gop von')
+      || noteNorm.includes('chuyen khoan noi bo')
+      || noteNorm.includes('xac nhan ky hop dong')
+      || noteNorm.includes('xac nhan lien ket')
+      || noteNorm.includes('nhap so tien vao')
+      || noteNorm.includes('dev test')
+    )
+  ) {
+    return true;
+  }
+  return false;
 }
 
 async function computeBankBalancesSnapshot() {
@@ -222,7 +320,7 @@ async function computeEInvoiceReconciliationSummary() {
       ORDER BY issued_date DESC, created_at DESC
     `).all(),
     db.prepare(`
-      SELECT ct.id, ct.category, ct.amount, ct.transaction_date,
+      SELECT ct.id, ct.category, ct.amount, ct.transaction_date, ct.journal_lines_json, ct.note,
              CASE WHEN EXISTS (
                SELECT 1 FROM tax_hub_einvoices e
                WHERE e.cash_transaction_id = ct.id AND e.status = 'issued'
@@ -320,9 +418,12 @@ async function computeEInvoiceReconciliationSummary() {
 
   for (const ct of cashInRows) {
     const amt = Number(ct.amount || 0);
+    const lines = safeJsonParse(ct.journal_lines_json, []);
+    const firstLine = Array.isArray(lines) && lines[0] ? lines[0] : {};
+    const creditAcc = String(firstLine.creditAccount || firstLine.credit_account || '').trim();
     cashInTotalCount += 1;
     cashInTotalVnd += amt;
-    if (isNonRevenueCashInCategory(ct.category)) {
+    if (isNonRevenueCashInCategory(ct.category, creditAcc, ct.note)) {
       nonRevenueCashInCount += 1;
       nonRevenueCashInTotalVnd += amt;
     } else {
@@ -792,56 +893,101 @@ export const ERP_MCP_TOOLS = [
     name: 'finance_list_bank_transactions',
     label: 'Tra cứu sao kê ngân hàng',
     category: 'finance',
-    description: 'Tìm kiếm và lọc sao kê giao dịch ngân hàng theo nội dung chuyển tiền, loại Thu/Chi, khoảng ngày và số tiền.',
+    description: 'Tìm kiếm và lọc sao kê giao dịch ngân hàng theo tài khoản (UUID, tên ngân hàng hoặc số tài khoản), nội dung, đối tác, số tiền chính xác hoặc khoảng tiền, loại Thu/Chi, khoảng ngày và trạng thái đã/chưa ghi sổ.',
     inputSchema: {
       type: 'object',
       properties: {
-        search: { type: 'string' },
+        bankAccountId: { type: 'string', description: 'UUID, tên ngân hàng (VD: MBBank, TheSieuRe) hoặc số tài khoản' },
+        search: { type: 'string', description: 'Từ khóa nội dung, đối tác, mã GD, ngày hoặc số tiền (VD: 450000, 450.000, ZaloPay, góp vốn)' },
         transferType: { type: 'string', enum: ['all', 'in', 'out'] },
-        dateFrom: { type: 'string' },
-        dateTo: { type: 'string' },
-        limit: { type: 'number' },
+        amount: { type: 'number', description: 'Số tiền chính xác (VND), ví dụ 450000 hoặc 2038' },
+        minAmount: { type: 'number', description: 'Số tiền tối thiểu (VND)' },
+        maxAmount: { type: 'number', description: 'Số tiền tối đa (VND)' },
+        dateFrom: { type: 'string', description: 'Từ ngày YYYY-MM-DD' },
+        dateTo: { type: 'string', description: 'Đến ngày YYYY-MM-DD' },
+        unpostedOnly: { type: 'boolean', description: 'true để chỉ lấy các giao dịch chưa ghi Sổ Thu chi' },
+        limit: { type: 'number', description: 'Số dòng tối đa (mặc định 50, tối đa 200)' },
       },
     },
     handler: async (args) => {
-      const limit = Math.min(200, Math.max(1, Number(args.limit || 30)));
-      const needle = normalizeText(args.search || '');
+      const limit = Math.min(200, Math.max(1, Number(args.limit || 50)));
+      const searchRaw = String(args.search || '').trim();
+      const searchAmount = parseSearchVndAmount(searchRaw);
+      const exactAmount = args.amount !== undefined && args.amount !== null && args.amount !== '' ? Math.round(Math.abs(Number(args.amount))) : null;
+      const minAmount = args.minAmount !== undefined && args.minAmount !== null && args.minAmount !== '' ? Number(args.minAmount) : null;
+      const maxAmount = args.maxAmount !== undefined && args.maxAmount !== null && args.maxAmount !== '' ? Number(args.maxAmount) : null;
       const tType = args.transferType || 'all';
-      const rows = await db.prepare('SELECT * FROM tax_hub_bank_transactions ORDER BY transaction_date DESC, created_at DESC LIMIT 2000').all();
+      const resolvedBank = args.bankAccountId ? await resolveBankAccountForMcp(args.bankAccountId) : null;
+      if (args.bankAccountId && !resolvedBank) {
+        return { totalMatched: 0, totalInVnd: 0, totalOutVnd: 0, items: [], note: `Không tìm thấy tài khoản ngân hàng "${args.bankAccountId}".` };
+      }
+
+      const [rows, bankRows, cashRows] = await Promise.all([
+        db.prepare('SELECT * FROM tax_hub_bank_transactions ORDER BY transaction_date DESC, created_at DESC').all(),
+        db.prepare('SELECT id, bank_name, account_number FROM finance_bank_accounts').all(),
+        db.prepare("SELECT id, code, category, source_document FROM finance_cash_transactions WHERE source_document LIKE 'bank-tx:%' AND status <> 'Đã hủy'").all(),
+      ]);
+
+      const bankById = new Map(bankRows.map((b) => [b.id, { bankName: b.bank_name, accountNumber: tryDecryptBankAccount(b.account_number) }]));
+      const cashByBankTxId = new Map(cashRows.map((c) => [String(c.source_document || '').replace(/^bank-tx:/, ''), c]));
+
       const mapped = rows.map((r) => {
         const raw = safeJsonParse(r.raw_json, {});
-        const amount = Number(r.amount ?? raw.transferAmount ?? raw.amount ?? 0);
-        const balance = raw.accumulated ?? raw.balance ?? raw.runningBalance ?? null;
+        const amount = Math.round(Math.abs(Number(r.amount ?? raw.transferAmount ?? raw.amount ?? 0)));
+        const balance = raw._statementBalance ?? raw.accumulated ?? raw.balance ?? raw.runningBalance ?? null;
         const counterparty = String(raw.counterAccountName || raw.counterparty || raw.senderName || raw.receiverName || '').trim();
+        const bankInfo = bankById.get(r.bank_account_id) || null;
+        const postedCash = cashByBankTxId.get(r.id) || null;
         return {
           id: r.id,
+          bankAccountId: r.bank_account_id || '',
+          bankName: bankInfo?.bankName || r.bank_brand || '',
+          accountNumber: r.account_number || bankInfo?.accountNumber || '',
           date: r.transaction_date,
           transferType: r.transfer_type,
           type: r.transfer_type === 'in' ? 'Thu' : 'Chi',
           amount,
-          balance: balance !== null && balance !== '' ? Number(balance) : null,
+          balance: balance !== null && balance !== '' && Number.isFinite(Number(balance)) ? Number(balance) : null,
           content: r.content || '',
           paymentCode: r.payment_code || '',
           reference: r.reference_code || '',
           counterparty,
-          reconcileStatus: r.reconcile_status || '',
-          accountNumber: r.account_number || '',
+          provider: r.provider || '',
+          isPostedToCash: Boolean(postedCash),
+          cashVoucherCode: postedCash?.code || '',
+          cashCategory: postedCash?.category || '',
         };
       });
+
       const filtered = mapped.filter((r) => {
+        if (resolvedBank) {
+          const matchedBank = r.bankAccountId
+            ? r.bankAccountId === resolvedBank.id
+            : (Boolean(resolvedBank.normAcc) && normalizeBankKey(r.accountNumber) === resolvedBank.normAcc);
+          if (!matchedBank) return false;
+        }
         const d = String(r.date || '').slice(0, 10);
         if (args.dateFrom && d < args.dateFrom) return false;
         if (args.dateTo && d > args.dateTo) return false;
         if (tType === 'in' && r.transferType !== 'in') return false;
         if (tType === 'out' && r.transferType !== 'out') return false;
-        if (needle) {
-          const hay = normalizeText(`${r.content} ${r.paymentCode} ${r.reference} ${r.counterparty}`);
-          if (!hay.includes(needle)) return false;
+        if (args.unpostedOnly && r.isPostedToCash) return false;
+        if (exactAmount !== null && Number.isFinite(exactAmount) && r.amount !== exactAmount) return false;
+        if (minAmount !== null && Number.isFinite(minAmount) && r.amount < minAmount) return false;
+        if (maxAmount !== null && Number.isFinite(maxAmount) && r.amount > maxAmount) return false;
+        if (searchRaw) {
+          const amtHit = searchAmount !== null && r.amount === searchAmount;
+          const textHit = matchesSearchTokens(
+            `${r.content} ${r.paymentCode} ${r.reference} ${r.counterparty} ${r.accountNumber} ${r.bankName} ${r.date} ${r.amount} ${r.cashVoucherCode}`,
+            searchRaw,
+          );
+          if (!amtHit && !textHit) return false;
         }
         return true;
       });
       return {
         totalMatched: filtered.length,
+        unpostedMatchedCount: filtered.filter((r) => !r.isPostedToCash).length,
         totalInVnd: filtered.filter((r) => r.transferType === 'in').reduce((s, r) => s + r.amount, 0),
         totalOutVnd: filtered.filter((r) => r.transferType === 'out').reduce((s, r) => s + r.amount, 0),
         items: filtered.slice(0, limit),
@@ -868,72 +1014,157 @@ export const ERP_MCP_TOOLS = [
     name: 'finance_get_unposted_bank_preview',
     label: 'Kiểm tra giao dịch ngân hàng chưa ghi sổ',
     category: 'finance',
-    description: 'Lấy danh sách các giao dịch ngân hàng chưa ghi sang Sổ Thu chi, kèm kiểm tra luật kế toán và hóa đơn liên kết.',
+    description: 'Lấy danh sách và tóm tắt theo nhóm các giao dịch ngân hàng chưa ghi sang Sổ Thu chi (chấp nhận bankAccountId là UUID, tên ngân hàng như MBBank/TheSieuRe, hoặc số tài khoản; hỗ trợ lọc theo số tiền và từ khóa).',
     inputSchema: {
       type: 'object',
       properties: {
-        bankAccountId: { type: 'string' },
-        q: { type: 'string' },
+        bankAccountId: { type: 'string', description: 'UUID, tên ngân hàng (VD: MBBank, TheSieuRe) hoặc số tài khoản' },
+        q: { type: 'string', description: 'Từ khóa nội dung, đối tác, ngày hoặc số tiền (VD: 450000, góp vốn, iNET)' },
         transferType: { type: 'string', enum: ['all', 'in', 'out'] },
-        limit: { type: 'number' },
+        amount: { type: 'number', description: 'Lọc đúng số tiền (VND)' },
+        minAmount: { type: 'number', description: 'Số tiền tối thiểu (VND)' },
+        maxAmount: { type: 'number', description: 'Số tiền tối đa (VND)' },
+        dateFrom: { type: 'string', description: 'Từ ngày YYYY-MM-DD' },
+        dateTo: { type: 'string', description: 'Đến ngày YYYY-MM-DD' },
+        limit: { type: 'number', description: 'Số dòng tối đa trả về (mặc định 50, tối đa 200)' },
       },
     },
     handler: async (args, context) => {
+      const resolvedBank = args.bankAccountId ? await resolveBankAccountForMcp(args.bankAccountId) : null;
+      const effectiveLimit = Math.min(200, Math.max(1, Number(args.limit || 50)));
       const res = await callInternalErpApi(context, {
         method: 'GET',
         path: '/tax-hub/bank-transactions/unposted-preview',
-        query: { bankAccountId: args.bankAccountId, q: args.q, transferType: args.transferType || 'all', limit: Math.min(100, Number(args.limit || 30)) },
+        query: {
+          bankAccountId: resolvedBank?.id || args.bankAccountId,
+          q: args.q,
+          transferType: args.transferType || 'all',
+          amount: args.amount,
+          minAmount: args.minAmount,
+          maxAmount: args.maxAmount,
+          dateFrom: args.dateFrom,
+          dateTo: args.dateTo,
+          limit: effectiveLimit,
+        },
       });
-      return { bankAccount: res.bankAccount, totalUnposted: res.totalUnposted, items: (res.items || []).slice(0, 30) };
+      const compactItems = (res.items || []).slice(0, effectiveLimit).map((it) => ({
+        bankTxId: it.bankTxId,
+        date: it.date,
+        voucherType: it.voucherType,
+        amount: it.amount,
+        category: it.category,
+        recipientOrPayer: it.recipientOrPayer,
+        debitAccount: it.debitAccount,
+        creditAccount: it.creditAccount,
+        reference: it.reference || it.referenceCode || '',
+        content: String(it.content || '').slice(0, 180),
+        invoiceNumber: it.invoiceNumber || '',
+        legalOk: Boolean(it.legalOk),
+        ...(Array.isArray(it.legalErrors) && it.legalErrors.length ? { legalErrors: it.legalErrors } : {}),
+      }));
+      return {
+        bankAccount: res.bankAccount,
+        totalUnposted: res.totalUnposted,
+        summary: res.summary || null,
+        returnedCount: compactItems.length,
+        truncated: Number(res.totalUnposted || 0) > compactItems.length,
+        items: compactItems,
+      };
     },
   },
   {
     name: 'finance_post_bank_to_cash',
     label: 'Ghi giao dịch ngân hàng sang Sổ Thu chi',
     category: 'finance',
-    description: 'Ghi các giao dịch ngân hàng theo danh sách bankTxId sang Sổ Thu chi và Sổ Cái đúng luật kế toán.',
+    description: 'Ghi các giao dịch ngân hàng theo danh sách ids hoặc items tùy chỉnh sang Sổ Thu chi và Sổ Cái đúng luật kế toán. Đặt skipAutoDraftEInvoice=true nếu người dùng yêu cầu KHÔNG tạo nháp hóa đơn.',
     inputSchema: {
       type: 'object',
       properties: {
-        bankAccountId: { type: 'string' },
+        bankAccountId: { type: 'string', description: 'UUID, tên ngân hàng (VD: MBBank, TheSieuRe) hoặc số tài khoản' },
         ids: { type: 'array', items: { type: 'string' }, description: 'Danh sách ID giao dịch ngân hàng cần ghi sổ' },
+        items: {
+          type: 'array',
+          description: 'Tùy chọn: danh sách dòng có chỉnh tay { bankTxId, category, debitAccount, creditAccount, recipientOrPayer, description, status, skipAutoDraftEInvoice }',
+          items: { type: 'object' },
+        },
         defaultStatus: { type: 'string', enum: ['Đã hoàn thành', 'Chờ duyệt'] },
+        skipAutoDraftEInvoice: { type: 'boolean', description: 'true để KHÔNG tự tạo bản nháp hóa đơn cho các dòng này' },
       },
-      required: ['bankAccountId', 'ids'],
+      required: ['bankAccountId'],
     },
-    handler: async (args, context) => callInternalErpApi(context, {
-      method: 'POST',
-      path: '/tax-hub/bank-transactions/post-to-cash',
-      body: { bankAccountId: args.bankAccountId, ids: args.ids, defaultStatus: args.defaultStatus || 'Đã hoàn thành' },
-    }),
+    handler: async (args, context) => {
+      const resolvedBank = args.bankAccountId ? await resolveBankAccountForMcp(args.bankAccountId) : null;
+      return callInternalErpApi(context, {
+        method: 'POST',
+        path: '/tax-hub/bank-transactions/post-to-cash',
+        body: {
+          bankAccountId: resolvedBank?.id || args.bankAccountId,
+          ...(Array.isArray(args.ids) && args.ids.length ? { ids: args.ids } : {}),
+          ...(Array.isArray(args.items) && args.items.length ? { items: args.items } : {}),
+          defaultStatus: args.defaultStatus || 'Đã hoàn thành',
+          skipAutoDraftEInvoice: Boolean(args.skipAutoDraftEInvoice),
+        },
+      });
+    },
   },
   {
     name: 'finance_list_cash_transactions',
     label: 'Tra cứu Sổ Thu chi',
     category: 'finance',
-    description: 'Tra cứu các phiếu Thu và phiếu Chi trong Sổ Thu chi theo ngày, loại phiếu và từ khóa.',
+    description: 'Tra cứu các phiếu Thu và phiếu Chi trong Sổ Thu chi theo loại phiếu, tài khoản ngân hàng, số tiền, ngày, bankTxId hoặc từ khóa (hỗ trợ sắp xếp theo ngày giao dịch hoặc thời gian tạo mới nhất).',
     inputSchema: {
       type: 'object',
       properties: {
         type: { type: 'string', enum: ['all', 'Thu', 'Chi'] },
-        search: { type: 'string' },
-        dateFrom: { type: 'string' },
-        dateTo: { type: 'string' },
-        limit: { type: 'number' },
+        bankAccountId: { type: 'string', description: 'UUID, tên ngân hàng hoặc số tài khoản' },
+        bankTxId: { type: 'string', description: 'ID giao dịch ngân hàng nguồn (source_document = bank-tx:<id>)' },
+        search: { type: 'string', description: 'Mã phiếu, nội dung, đối tác, ngày hoặc số tiền (VD: 2038, 2.038, 1đ, ZaloPay, lãi)' },
+        amount: { type: 'number', description: 'Số tiền chính xác (VND)' },
+        minAmount: { type: 'number', description: 'Số tiền tối thiểu (VND)' },
+        maxAmount: { type: 'number', description: 'Số tiền tối đa (VND)' },
+        dateFrom: { type: 'string', description: 'Từ ngày YYYY-MM-DD' },
+        dateTo: { type: 'string', description: 'Đến ngày YYYY-MM-DD' },
+        sortBy: { type: 'string', enum: ['transaction_date', 'created_at'], description: 'Sắp xếp theo ngày giao dịch hoặc vừa mới tạo (created_at)' },
+        limit: { type: 'number', description: 'Số dòng tối đa (mặc định 50, tối đa 200)' },
       },
     },
     handler: async (args) => {
-      const limit = Math.min(200, Math.max(1, Number(args.limit || 30)));
-      const needle = normalizeText(args.search || '');
-      const rows = await db.prepare('SELECT * FROM finance_cash_transactions ORDER BY transaction_date DESC, created_at DESC LIMIT 2000').all();
+      const limit = Math.min(200, Math.max(1, Number(args.limit || 50)));
+      const searchRaw = String(args.search || '').trim();
+      const searchAmount = parseSearchVndAmount(searchRaw);
+      const exactAmount = args.amount !== undefined && args.amount !== null && args.amount !== '' ? Math.round(Math.abs(Number(args.amount))) : null;
+      const minAmount = args.minAmount !== undefined && args.minAmount !== null && args.minAmount !== '' ? Number(args.minAmount) : null;
+      const maxAmount = args.maxAmount !== undefined && args.maxAmount !== null && args.maxAmount !== '' ? Number(args.maxAmount) : null;
+      const resolvedBank = args.bankAccountId ? await resolveBankAccountForMcp(args.bankAccountId) : null;
+      const orderSql = args.sortBy === 'created_at'
+        ? 'ORDER BY created_at DESC, transaction_date DESC'
+        : 'ORDER BY transaction_date DESC, created_at DESC';
+      const rows = await db.prepare(`SELECT * FROM finance_cash_transactions ${orderSql}`).all();
+      const bankTxFilter = String(args.bankTxId || '').trim();
       const filtered = rows.filter((r) => {
         const d = String(r.transaction_date || '').slice(0, 10);
+        const amt = Math.round(Math.abs(Number(r.amount || 0)));
         if (args.type && args.type !== 'all' && r.transaction_type !== args.type) return false;
+        if (resolvedBank) {
+          const hit = (r.source_account_id && r.source_account_id === resolvedBank.id)
+            || (!r.source_account_id && normalizeText(r.account_name).includes(normalizeText(resolvedBank.bankName)));
+          if (!hit) return false;
+        }
+        if (bankTxFilter && String(r.source_document || '') !== `bank-tx:${bankTxFilter}` && String(r.source_document || '') !== bankTxFilter) {
+          return false;
+        }
         if (args.dateFrom && d < args.dateFrom) return false;
         if (args.dateTo && d > args.dateTo) return false;
-        if (needle) {
-          const hay = normalizeText(`${r.code || ''} ${r.category || ''} ${r.counterparty || ''} ${r.payer_name || ''} ${r.note || ''} ${r.reference || ''} ${r.account_name || ''}`);
-          if (!hay.includes(needle)) return false;
+        if (exactAmount !== null && Number.isFinite(exactAmount) && amt !== exactAmount) return false;
+        if (minAmount !== null && Number.isFinite(minAmount) && amt < minAmount) return false;
+        if (maxAmount !== null && Number.isFinite(maxAmount) && amt > maxAmount) return false;
+        if (searchRaw) {
+          const amtHit = searchAmount !== null && amt === searchAmount;
+          const textHit = matchesSearchTokens(
+            `${r.code || ''} ${r.category || ''} ${r.counterparty || ''} ${r.payer_name || ''} ${r.note || ''} ${r.reference || ''} ${r.account_name || ''} ${r.transaction_date || ''} ${r.source_document || ''} ${amt}`,
+            searchRaw,
+          );
+          if (!amtHit && !textHit) return false;
         }
         return true;
       });
@@ -960,6 +1191,7 @@ export const ERP_MCP_TOOLS = [
             status: r.status,
             reference: r.reference || '',
             sourceDocument: r.source_document || '',
+            createdAt: r.created_at || '',
           };
         }),
       };
@@ -1099,28 +1331,43 @@ export const ERP_MCP_TOOLS = [
     name: 'finance_list_einvoices',
     label: 'Tra cứu Hóa đơn điện tử',
     category: 'finance',
-    description: 'Liệt kê, kiểm tra chi tiết và tìm kiếm Hóa đơn điện tử (số HĐ, ký hiệu, mã CQT, người mua, tiền hàng, thuế suất GTGT, tiền thuế, tổng tiền, tình trạng liên kết thu chi, lỗi phát hành).',
+    description: 'Liệt kê, kiểm tra chi tiết và tìm kiếm Hóa đơn điện tử theo số HĐ, mã tham chiếu, tên/MST người mua, số tiền, ngày lập, bankTxId, cashTransactionId hoặc trạng thái.',
     inputSchema: {
       type: 'object',
       properties: {
-        search: { type: 'string', description: 'Số HĐ, mã tham chiếu, tên/MST người mua' },
+        search: { type: 'string', description: 'Số HĐ, mã tham chiếu, tên/MST người mua hoặc số tiền (VD: 2038, ZION)' },
         status: { type: 'string', description: 'draft, issued, adjusted, replaced, cancelled, failed...' },
         environment: { type: 'string', enum: ['all', 'production', 'sandbox'] },
         onlyMissingCash: { type: 'boolean', description: 'Chỉ xem hóa đơn đã xuất nhưng chưa có phiếu thu chi' },
+        amount: { type: 'number', description: 'Tổng tiền hóa đơn chính xác (VND)' },
+        minAmount: { type: 'number', description: 'Tổng tiền tối thiểu (VND)' },
+        maxAmount: { type: 'number', description: 'Tổng tiền tối đa (VND)' },
+        bankTxId: { type: 'string', description: 'Lọc theo ID giao dịch ngân hàng' },
+        cashTransactionId: { type: 'string', description: 'Lọc theo ID phiếu Thu chi' },
+        dateFrom: { type: 'string', description: 'Từ ngày YYYY-MM-DD' },
+        dateTo: { type: 'string', description: 'Đến ngày YYYY-MM-DD' },
+        sortBy: { type: 'string', enum: ['issued_date', 'created_at'], description: 'Sắp xếp theo ngày lập hoặc mới tạo nhất' },
         limit: { type: 'number', description: 'Số dòng tối đa (mặc định 50, tối đa 200)' },
       },
     },
     handler: async (args) => {
       const limit = Math.min(200, Math.max(1, Number(args.limit || 50)));
-      const needle = normalizeText(args.search || '');
-      const rows = await db.prepare('SELECT * FROM tax_hub_einvoices ORDER BY issued_date DESC, created_at DESC LIMIT 2000').all();
+      const searchRaw = String(args.search || '').trim();
+      const searchAmount = parseSearchVndAmount(searchRaw);
+      const exactAmount = args.amount !== undefined && args.amount !== null && args.amount !== '' ? Math.round(Math.abs(Number(args.amount))) : null;
+      const minAmount = args.minAmount !== undefined && args.minAmount !== null && args.minAmount !== '' ? Number(args.minAmount) : null;
+      const maxAmount = args.maxAmount !== undefined && args.maxAmount !== null && args.maxAmount !== '' ? Number(args.maxAmount) : null;
+      const orderSql = args.sortBy === 'created_at'
+        ? 'ORDER BY created_at DESC, issued_date DESC'
+        : 'ORDER BY issued_date DESC, created_at DESC';
+      const rows = await db.prepare(`SELECT * FROM tax_hub_einvoices ${orderSql}`).all();
       const mapped = rows.map((r) => {
         const buyer = safeJsonParse(r.buyer_json, {});
         const items = safeJsonParse(r.items_json, []);
         const subtotal = Number(r.subtotal_amount || 0);
         const vatRate = Number(r.vat_rate ?? 0);
         const vatAmount = Number(r.vat_amount || 0);
-        const totalAmount = Number(r.total_amount || 0);
+        const totalAmount = Math.round(Number(r.total_amount || 0));
         const mathDelta = Math.abs((subtotal + vatAmount) - totalAmount);
         return {
           id: r.id,
@@ -1142,17 +1389,31 @@ export const ERP_MCP_TOOLS = [
           status: r.status || '',
           lastError: r.last_error || '',
           hasCashVoucher: Boolean(r.cash_transaction_id),
+          cashTransactionId: r.cash_transaction_id || '',
           bankTxId: r.bank_tx_id || '',
+          createdAt: r.created_at || '',
           mathMismatch: mathDelta > 1,
         };
       });
       const filtered = mapped.filter((r) => {
+        const d = String(r.issuedDate || '').slice(0, 10);
         if (args.status && r.status !== args.status) return false;
         if (args.environment && args.environment !== 'all' && r.environment !== args.environment) return false;
         if (args.onlyMissingCash && r.hasCashVoucher) return false;
-        if (needle) {
-          const hay = normalizeText(`${r.invoiceNumber} ${r.invoiceSeries} ${r.referenceCode} ${r.cqtCode} ${r.buyerName} ${r.buyerTaxCode} ${r.appCode}`);
-          if (!hay.includes(needle)) return false;
+        if (args.bankTxId && r.bankTxId !== String(args.bankTxId).trim()) return false;
+        if (args.cashTransactionId && r.cashTransactionId !== String(args.cashTransactionId).trim()) return false;
+        if (args.dateFrom && d < args.dateFrom) return false;
+        if (args.dateTo && d > args.dateTo) return false;
+        if (exactAmount !== null && Number.isFinite(exactAmount) && r.totalAmount !== exactAmount) return false;
+        if (minAmount !== null && Number.isFinite(minAmount) && r.totalAmount < minAmount) return false;
+        if (maxAmount !== null && Number.isFinite(maxAmount) && r.totalAmount > maxAmount) return false;
+        if (searchRaw) {
+          const amtHit = searchAmount !== null && r.totalAmount === searchAmount;
+          const textHit = matchesSearchTokens(
+            `${r.invoiceNumber} ${r.invoiceSeries} ${r.referenceCode} ${r.cqtCode} ${r.buyerName} ${r.buyerTaxCode} ${r.appCode} ${r.issuedDate} ${r.totalAmount} ${r.bankTxId} ${r.cashTransactionId}`,
+            searchRaw,
+          );
+          if (!amtHit && !textHit) return false;
         }
         return true;
       });

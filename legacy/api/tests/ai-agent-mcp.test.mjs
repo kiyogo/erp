@@ -17,6 +17,10 @@ import {
   authenticateMcpBearerKey,
   revokeMcpApiKey,
 } from '../erpMcp.mjs';
+import {
+  isNonRevenueBankCashVoucher,
+  resolveBankAccountSelector,
+} from '../taxHub.mjs';
 
 test('AI_PROVIDER_CATALOG includes Codex (updated GPT-6 models), Claude, Antigravity, GitHub Copilot, OpenRouter, and OpenAI-compatible providers', () => {
   const ids = new Set(AI_PROVIDER_CATALOG.map((p) => p.id));
@@ -215,6 +219,98 @@ test('MCP hr_list_employees, finance_list_bank_accounts, finance_list_einvoices,
     await db.prepare('DELETE FROM finance_cash_transactions WHERE id = ?').run(cashId);
     await db.prepare('DELETE FROM finance_bank_accounts WHERE id IN (?, ?)').run(bankId, walletBankId);
     await db.prepare('DELETE FROM employee_profiles WHERE user_id = ?').run(uid);
+    await db.prepare('DELETE FROM users WHERE id = ?').run(uid);
+  }
+});
+
+test('Non-revenue classification, flexible bank selector, and exact amount/date/bankTxId MCP lookups prevent false drafts and missed vouchers', async () => {
+  await initDatabaseSchema();
+
+  // 1. Non-revenue bank cash vouchers must never auto-generate sales draft e-invoices
+  assert.equal(
+    isNonRevenueBankCashVoucher(
+      'Thu xác nhận liên kết tài khoản thanh toán',
+      '3388',
+      'O5CH7K9OKFLC-SOB NHAP SO TIEN VAO ... DE XAC NHAN KY HOP DONG VOI ZALO PAY',
+    ),
+    true,
+  );
+  assert.equal(isNonRevenueBankCashVoucher('Thu lãi tiền gửi ngân hàng', '515', 'Tra lai tien gui'), true);
+  assert.equal(isNonRevenueBankCashVoucher('Nhận vốn góp của chủ sở hữu', '41111', 'NGUYEN DUC DAI SON gop von cong ty'), true);
+  assert.equal(isNonRevenueBankCashVoucher('Rút tiền từ ví trung gian', '1388', 'Rut tien TheSieuRe'), true);
+  assert.equal(isNonRevenueBankCashVoucher('Thu tiền gửi ngân hàng', '131', 'KMCNAP123456'), false);
+
+  // 2. Flexible bank selector resolves UUID, bank name, and account number
+  const mockBanks = [
+    { id: 'bank-mb', bankName: 'MBBank', accountNumber: '6666662018', digits: '6666662018', normalizedKey: '6666662018', displayName: 'MBBank (6666662018)', accountHolder: 'KIYO GROUP', status: 'Đang hoạt động' },
+    { id: 'bank-tsr', bankName: 'TheSieuRe', accountNumber: 'kiyovn', digits: '', normalizedKey: 'kiyovn', displayName: 'TheSieuRe (kiyovn)', accountHolder: 'kiyovn', status: 'Đang hoạt động' },
+  ];
+  assert.equal(resolveBankAccountSelector(mockBanks, 'bank-mb')?.id, 'bank-mb');
+  assert.equal(resolveBankAccountSelector(mockBanks, 'MBBank')?.id, 'bank-mb');
+  assert.equal(resolveBankAccountSelector(mockBanks, '6666662018')?.id, 'bank-mb');
+  assert.equal(resolveBankAccountSelector(mockBanks, 'TheSieuRe')?.id, 'bank-tsr');
+  assert.equal(resolveBankAccountSelector(mockBanks, 'kiyovn')?.id, 'bank-tsr');
+
+  // 3. MCP amount/search/bankTxId/sortBy lookups find old-dated transactions reliably
+  const uid = `test-amt-user-${crypto.randomUUID()}`;
+  const bankId = `test-amt-bank-${crypto.randomUUID()}`;
+  const accNo = `7777${crypto.randomInt(100000, 999999)}`;
+  const btx450In = `test-450in-${crypto.randomUUID()}`;
+  const btx450Out = `test-450out-${crypto.randomUUID()}`;
+  const btx2038 = `test-2038-${crypto.randomUUID()}`;
+  const cash2038 = `test-cash-2038-${crypto.randomUUID()}`;
+  const ts = new Date().toISOString();
+
+  await db.prepare(`
+    INSERT INTO users (id, email, name, employee_code, role, password_hash, is_active, created_at, updated_at, role_code)
+    VALUES (?, ?, 'Tester', ?, 'USER', 'hash', 1, ?, ?, '')
+  `).run(uid, `${uid}@example.com`, `NV-${crypto.randomInt(10000, 99999)}`, ts, ts);
+  await db.prepare(`
+    INSERT INTO finance_bank_accounts (id, bank_name, account_number, account_holder, branch, opening_balance, status, created_by, created_at, updated_at, provider)
+    VALUES (?, 'TestBankAmt', ?, 'KIYO', '', 0, 'Đang hoạt động', ?, ?, ?, 'manual')
+  `).run(bankId, accNo, uid, ts, ts);
+  await db.prepare(`
+    INSERT INTO tax_hub_bank_transactions (id, bank_account_id, provider, provider_tx_id, bank_brand, account_number, transaction_date, transfer_type, amount, content, reconcile_status, raw_json, created_at, updated_at)
+    VALUES (?, ?, 'statement_import', ?, 'TestBankAmt', ?, '2026-09-24 21:00:43', 'in', 450000, 'NGUYEN DUC DAI SON gop von cong ty', 'unmatched', '{"counterAccountName":"NGUYEN DUC DAI SON"}', ?, ?)
+  `).run(btx450In, bankId, btx450In, accNo, ts, ts);
+  await db.prepare(`
+    INSERT INTO tax_hub_bank_transactions (id, bank_account_id, provider, provider_tx_id, bank_brand, account_number, transaction_date, transfer_type, amount, content, reconcile_status, raw_json, created_at, updated_at)
+    VALUES (?, ?, 'statement_import', ?, 'TestBankAmt', ?, '2026-09-24 21:08:08', 'out', 450000, 'MBCT NAP QUY KHACH HANG ID 698456', 'expense', '{"counterAccountName":"CTY TNHH PHAN MEM INET"}', ?, ?)
+  `).run(btx450Out, bankId, btx450Out, accNo, ts, ts);
+  await db.prepare(`
+    INSERT INTO tax_hub_bank_transactions (id, bank_account_id, provider, provider_tx_id, bank_brand, account_number, transaction_date, transfer_type, amount, content, reconcile_status, raw_json, created_at, updated_at)
+    VALUES (?, ?, 'statement_import', ?, 'TestBankAmt', ?, '2026-08-20 17:34:53', 'in', 2038, 'NHAP SO TIEN VAO DE XAC NHAN KY HOP DONG VOI ZALO PAY', 'unmatched', '{"counterAccountName":"CONG TY CO PHAN ZION"}', ?, ?)
+  `).run(btx2038, bankId, btx2038, accNo, ts, ts);
+  await db.prepare(`
+    INSERT INTO finance_cash_transactions (id, code, transaction_type, source, category, amount, transaction_date, counterparty, account_name, status, note, source_document, journal_lines_json, created_by, created_at, updated_at, source_account_id)
+    VALUES (?, 'PTNH-20260820-TEST', 'Thu', 'bank', 'Thu xác nhận liên kết tài khoản thanh toán', 2038, '2026-08-20', 'CONG TY CO PHAN ZION', 'TestBankAmt', 'Đã hoàn thành', 'ZALO PAY', ?, '[{"debitAccount":"112","creditAccount":"3388","amount":2038}]', ?, ?, ?, ?)
+  `).run(cash2038, `bank-tx:${btx2038}`, uid, ts, ts, bankId);
+
+  try {
+    // Bank tx lookup by bank name + formatted VND search finds BOTH 450.000đ in & out
+    const btxBySearch = await executeMcpTool('finance_list_bank_transactions', { bankAccountId: 'TestBankAmt', search: '450.000đ' }, {});
+    assert.equal(btxBySearch.ok, true);
+    assert.equal(btxBySearch.result.totalMatched, 2);
+    assert.ok(btxBySearch.result.items.some((it) => it.id === btx450In && it.type === 'Thu' && it.counterparty === 'NGUYEN DUC DAI SON'));
+    assert.ok(btxBySearch.result.items.some((it) => it.id === btx450Out && it.type === 'Chi' && it.counterparty === 'CTY TNHH PHAN MEM INET'));
+
+    // Cash tx lookup by exact amount, formatted search, bankTxId, and created_at sort finds old-dated 2026-08-20 voucher
+    const cashByAmt = await executeMcpTool('finance_list_cash_transactions', { amount: 2038, bankAccountId: 'TestBankAmt' }, {});
+    assert.equal(cashByAmt.ok, true);
+    assert.ok(cashByAmt.result.items.some((it) => it.id === cash2038 && it.creditAccount === '3388'));
+
+    const cashByText = await executeMcpTool('finance_list_cash_transactions', { search: '2.038đ', bankTxId: btx2038 }, {});
+    assert.equal(cashByText.ok, true);
+    assert.equal(cashByText.result.totalMatched, 1);
+    assert.equal(cashByText.result.items[0].code, 'PTNH-20260820-TEST');
+
+    const cashByCreated = await executeMcpTool('finance_list_cash_transactions', { sortBy: 'created_at', limit: 5 }, {});
+    assert.equal(cashByCreated.ok, true);
+    assert.ok(cashByCreated.result.items.some((it) => it.id === cash2038));
+  } finally {
+    await db.prepare('DELETE FROM finance_cash_transactions WHERE id = ?').run(cash2038);
+    await db.prepare('DELETE FROM tax_hub_bank_transactions WHERE id IN (?, ?, ?)').run(btx450In, btx450Out, btx2038);
+    await db.prepare('DELETE FROM finance_bank_accounts WHERE id = ?').run(bankId);
     await db.prepare('DELETE FROM users WHERE id = ?').run(uid);
   }
 });
