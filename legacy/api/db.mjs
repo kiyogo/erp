@@ -813,6 +813,71 @@ export async function initDatabaseSchema() {
       created_at TEXT NOT NULL,
       UNIQUE(document_id, user_id)
     );
+
+    CREATE TABLE IF NOT EXISTS ai_provider_connections (
+      id TEXT PRIMARY KEY,
+      owner_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      provider TEXT NOT NULL,
+      auth_type TEXT NOT NULL DEFAULT 'apikey',
+      name TEXT NOT NULL,
+      email TEXT NOT NULL DEFAULT '',
+      base_url TEXT NOT NULL DEFAULT '',
+      default_model TEXT NOT NULL DEFAULT '',
+      api_key_enc TEXT NOT NULL DEFAULT '',
+      access_token_enc TEXT NOT NULL DEFAULT '',
+      refresh_token_enc TEXT NOT NULL DEFAULT '',
+      id_token_enc TEXT NOT NULL DEFAULT '',
+      expires_at TEXT NOT NULL DEFAULT '',
+      provider_meta_json TEXT NOT NULL DEFAULT '{}',
+      status TEXT NOT NULL DEFAULT 'active',
+      priority INTEGER NOT NULL DEFAULT 100,
+      usage_count INTEGER NOT NULL DEFAULT 0,
+      last_used_at TEXT NOT NULL DEFAULT '',
+      last_error TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS ai_provider_connections_owner_idx ON ai_provider_connections(owner_id, priority ASC, updated_at DESC);
+    CREATE INDEX IF NOT EXISTS ai_provider_connections_provider_idx ON ai_provider_connections(provider, status);
+
+    CREATE TABLE IF NOT EXISTS ai_agent_sessions (
+      id TEXT PRIMARY KEY,
+      owner_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      title TEXT NOT NULL,
+      connection_id TEXT NOT NULL DEFAULT '',
+      model TEXT NOT NULL DEFAULT '',
+      auto_fallback INTEGER NOT NULL DEFAULT 1,
+      system_prompt TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS ai_agent_sessions_owner_idx ON ai_agent_sessions(owner_id, updated_at DESC);
+
+    CREATE TABLE IF NOT EXISTS ai_agent_messages (
+      id TEXT PRIMARY KEY,
+      session_id TEXT NOT NULL REFERENCES ai_agent_sessions(id) ON DELETE CASCADE,
+      role TEXT NOT NULL CHECK (role IN ('user', 'assistant', 'tool')),
+      content TEXT NOT NULL DEFAULT '',
+      tool_calls_json TEXT NOT NULL DEFAULT '[]',
+      provider TEXT NOT NULL DEFAULT '',
+      model TEXT NOT NULL DEFAULT '',
+      tokens_used INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS ai_agent_messages_session_idx ON ai_agent_messages(session_id, created_at ASC);
+
+    CREATE TABLE IF NOT EXISTS ai_mcp_api_keys (
+      id TEXT PRIMARY KEY,
+      owner_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      name TEXT NOT NULL,
+      key_prefix TEXT NOT NULL,
+      key_hash TEXT NOT NULL UNIQUE,
+      scopes_json TEXT NOT NULL DEFAULT '["*"]',
+      is_active INTEGER NOT NULL DEFAULT 1,
+      last_used_at TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS ai_mcp_api_keys_owner_idx ON ai_mcp_api_keys(owner_id, created_at DESC);
     CREATE INDEX IF NOT EXISTS document_members_doc_idx ON document_members(document_id);
     CREATE INDEX IF NOT EXISTS document_members_user_idx ON document_members(user_id);
 
