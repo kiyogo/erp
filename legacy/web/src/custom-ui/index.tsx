@@ -124,13 +124,61 @@ export const ConfigProvider: React.FC<{ locale?: any; renderEmpty?: () => React.
   );
 };
 
+export type DialogBusyMode = 'save' | 'load';
+
 export const ModalContext = createContext<{
-  setModalLoading: (loading: boolean) => void;
+  setModalLoading: (loading: boolean, mode?: DialogBusyMode) => void;
+  registerBusySource: (id: string, busy: boolean, mode?: DialogBusyMode) => void;
   isModalLoading: boolean;
+  isInDialog: boolean;
 }>({
   setModalLoading: () => {},
+  registerBusySource: () => {},
   isModalLoading: false,
+  isInDialog: false,
 });
+
+function useDialogBusyState(isOpen: boolean, confirmLoading?: boolean, loading?: boolean) {
+  const [internalMode, setInternalMode] = useState<DialogBusyMode | null>(null);
+  const sourcesRef = useRef<Map<string, DialogBusyMode>>(new Map());
+  const [busyCounts, setBusyCounts] = useState<{ save: number; load: number }>({ save: 0, load: 0 });
+
+  useEffect(() => {
+    if (!isOpen) {
+      sourcesRef.current.clear();
+      setInternalMode(null);
+      setBusyCounts((prev) => (prev.save === 0 && prev.load === 0 ? prev : { save: 0, load: 0 }));
+    }
+  }, [isOpen]);
+
+  const setModalLoading = useCallback((busy: boolean, mode: DialogBusyMode = 'save') => {
+    setInternalMode(busy ? mode : null);
+  }, []);
+
+  const registerBusySource = useCallback((id: string, busy: boolean, mode: DialogBusyMode = 'save') => {
+    if (busy) {
+      sourcesRef.current.set(id, mode);
+    } else {
+      sourcesRef.current.delete(id);
+    }
+    let save = 0;
+    let load = 0;
+    sourcesRef.current.forEach((m) => {
+      if (m === 'load') load += 1;
+      else save += 1;
+    });
+    setBusyCounts((prev) => (prev.save === save && prev.load === load ? prev : { save, load }));
+  }, []);
+
+  const isSaving = Boolean(confirmLoading || internalMode === 'save' || busyCounts.save > 0);
+  const isLoadingData = Boolean(loading || internalMode === 'load' || busyCounts.load > 0);
+  const isBusy = isSaving || isLoadingData;
+  const busyTip = isSaving
+    ? 'Đang lưu dữ liệu, vui lòng chờ...'
+    : 'Đang tải dữ liệu, vui lòng chờ...';
+
+  return { isBusy, isSaving, isLoadingData, busyTip, setModalLoading, registerBusySource };
+}
 
 // ==========================================
 // 2. Empty
@@ -816,9 +864,43 @@ export const Button: React.FC<ButtonProps> = ({
   ...rest
 }) => {
   const modalCtx = useContext(ModalContext);
+  const busyId = useId();
+  const isInternalModalOk = Boolean((rest as any)['data-modal-default-ok']);
   const isAutoLoading = htmlType === 'submit' && modalCtx?.isModalLoading;
   const isLoading = Boolean(loading || isAutoLoading);
   const isDisabled = Boolean(disabled || isLoading || modalCtx?.isModalLoading);
+
+  const labelText = useMemo(() => {
+    if (typeof children === 'string' || typeof children === 'number') return String(children);
+    if (Array.isArray(children)) {
+      return children.filter((c) => typeof c === 'string' || typeof c === 'number').join(' ');
+    }
+    return '';
+  }, [children]);
+  const inferredBusyMode: DialogBusyMode = /(tải|làm mới|kiểm tra|xem trước|lấy |tìm )/i.test(labelText) ? 'load' : 'save';
+
+  useEffect(() => {
+    if (!modalCtx.isInDialog || isInternalModalOk) return;
+    modalCtx.registerBusySource(busyId, Boolean(loading), inferredBusyMode);
+    return () => {
+      modalCtx.registerBusySource(busyId, false, inferredBusyMode);
+    };
+  }, [modalCtx, busyId, loading, inferredBusyMode, isInternalModalOk]);
+
+  const handleButtonClick = (e: any) => {
+    if (!onClick) return;
+    const res: any = onClick(e);
+    if (modalCtx.isInDialog && !isInternalModalOk && res && typeof res.then === 'function') {
+      const clickBusyId = `${busyId}-click`;
+      const timer = setTimeout(() => {
+        modalCtx.registerBusySource(clickBusyId, true, inferredBusyMode);
+      }, 150);
+      Promise.resolve(res).finally(() => {
+        clearTimeout(timer);
+        modalCtx.registerBusySource(clickBusyId, false, inferredBusyMode);
+      });
+    }
+  };
 
   const btnTypeClass = type ? `ant-btn-${type}` : '';
   const dangerClass = danger ? 'ant-btn-dangerous' : '';
@@ -835,7 +917,7 @@ export const Button: React.FC<ButtonProps> = ({
       type={htmlType}
       title={title}
       disabled={isDisabled}
-      onClick={onClick}
+      onClick={handleButtonClick}
       className={`ant-btn ${btnTypeClass} ${dangerClass} ${shapeClass} ${loadingClass} ${sizeClass} ${blockClass} ${isStandalonePlus ? 'ant-btn-square-icon' : ''} ${isStandaloneIcon ? 'ant-btn-icon-only' : ''} ${className}`}
       style={{
         display: block ? 'flex' : 'inline-flex',
@@ -2719,6 +2801,16 @@ export function Table<T = any>({
   const [tempSelectedFilters, setTempSelectedFilters] = useState<any[]>([]);
 
   const filterDropdownRef = useRef<HTMLDivElement>(null);
+  const modalCtx = useContext(ModalContext);
+  const tableBusyId = useId();
+
+  useEffect(() => {
+    if (!modalCtx.isInDialog) return;
+    modalCtx.registerBusySource(tableBusyId, Boolean(loading), 'load');
+    return () => {
+      modalCtx.registerBusySource(tableBusyId, false, 'load');
+    };
+  }, [modalCtx, tableBusyId, loading]);
 
   useEffect(() => {
     const handleOutsideClick = (e: MouseEvent) => {
@@ -3100,6 +3192,7 @@ export const Modal: ModalComponent = ({
   onCancel,
   confirmLoading,
   loading,
+  loadingTip,
   maskClosable = false,
   okText = 'OK',
   cancelText = 'Hủy',
@@ -3115,8 +3208,7 @@ export const Modal: ModalComponent = ({
   className = '',
 }) => {
   const isOpen = open !== undefined ? open : visible;
-  const [internalLoading, setInternalLoading] = useState(false);
-  const isBusy = Boolean(confirmLoading || loading || internalLoading);
+  const { isBusy, busyTip, setModalLoading, registerBusySource } = useDialogBusyState(Boolean(isOpen), confirmLoading, loading);
   const { shouldRender, animClass, overlayRef } = useOverlayAnimation(!!isOpen, 220);
 
   // 100% dialogs must strictly be closed by clicking the 'X' button or explicit action buttons.
@@ -3133,14 +3225,14 @@ export const Modal: ModalComponent = ({
   const handleOkClick = async (e: any) => {
     if (isBusy) return;
     if (onOk) {
-      setInternalLoading(true);
+      setModalLoading(true, 'save');
       try {
         const res = onOk(e);
         if (res instanceof Promise) {
           await res;
         }
       } finally {
-        setInternalLoading(false);
+        setModalLoading(false);
       }
     }
   };
@@ -3227,7 +3319,7 @@ export const Modal: ModalComponent = ({
                 pointerEvents: 'all',
               }}
             >
-              <Spin size="large" tip="Đang lưu dữ liệu, vui lòng chờ..." />
+              <Spin size="large" tip={loadingTip || busyTip} />
             </div>
           )}
 
@@ -3259,44 +3351,44 @@ export const Modal: ModalComponent = ({
             </div>
           )}
 
-          <div
-            className="ant-modal-body"
-            style={{
-              padding: 0,
-              overflowY: bodyStyle?.overflowY !== undefined ? bodyStyle.overflowY : 'auto',
-              overflowX: 'hidden',
-              flex: 1,
-              color: 'var(--antd-text)',
-              fontSize: 14,
-              minWidth: 0,
-              boxSizing: 'border-box',
-              pointerEvents: isBusy ? 'none' : 'auto',
-              border: 'none',
-              margin: 0,
-              display: 'flex',
-              flexDirection: 'column',
-              gap: 14,
-              ...bodyStyle,
-              ...(styles?.body || {}),
-            }}
-          >
-            <ModalContext.Provider value={{ setModalLoading: setInternalLoading, isModalLoading: isBusy }}>
+          <ModalContext.Provider value={{ setModalLoading, registerBusySource, isModalLoading: isBusy, isInDialog: true }}>
+            <div
+              className="ant-modal-body"
+              style={{
+                padding: 0,
+                overflowY: bodyStyle?.overflowY !== undefined ? bodyStyle.overflowY : 'auto',
+                overflowX: 'hidden',
+                flex: 1,
+                color: 'var(--antd-text)',
+                fontSize: 14,
+                minWidth: 0,
+                boxSizing: 'border-box',
+                pointerEvents: isBusy ? 'none' : 'auto',
+                border: 'none',
+                margin: 0,
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 14,
+                ...bodyStyle,
+                ...(styles?.body || {}),
+              }}
+            >
               {children}
-            </ModalContext.Provider>
-          </div>
-
-          {footer !== null && (
-            <div className="ant-modal-footer" style={{ padding: 0, textAlign: 'right', display: 'flex', justifyContent: 'flex-end', flexWrap: 'wrap', gap: 14, border: 'none', borderTop: 'none', margin: 0, ...(styles?.footer || {}) }}>
-              {footer !== undefined ? (
-                footer
-              ) : (
-                <>
-                  <Button disabled={isBusy} onClick={onCancel}>{cancelText}</Button>
-                  <Button type="primary" loading={isBusy} disabled={isBusy} onClick={handleOkClick}>{okText}</Button>
-                </>
-              )}
             </div>
-          )}
+
+            {footer !== null && (
+              <div className="ant-modal-footer" style={{ padding: 0, textAlign: 'right', display: 'flex', justifyContent: 'flex-end', flexWrap: 'wrap', gap: 14, border: 'none', borderTop: 'none', margin: 0, ...(styles?.footer || {}) }}>
+                {footer !== undefined ? (
+                  footer
+                ) : (
+                  <>
+                    <Button disabled={isBusy} onClick={onCancel}>{cancelText}</Button>
+                    <Button type="primary" data-modal-default-ok="true" loading={isBusy} disabled={isBusy} onClick={handleOkClick}>{okText}</Button>
+                  </>
+                )}
+              </div>
+            )}
+          </ModalContext.Provider>
         </div>
       </div>
     </div>,
@@ -3311,10 +3403,15 @@ Modal.confirm = (config: any) => {
   const ConfirmModalWrapper = () => {
     const [open, setOpen] = useState(true);
 
-    const handleClose = (isOk: boolean) => {
+    const handleClose = async (isOk: boolean) => {
+      if (isOk && config.onOk) {
+        const res = config.onOk();
+        if (res instanceof Promise) {
+          await res;
+        }
+      }
       setOpen(false);
       setTimeout(() => {
-        if (isOk && config.onOk) config.onOk();
         if (!isOk && config.onCancel) config.onCancel();
         if (container.parentNode) {
           container.parentNode.removeChild(container);
@@ -3327,7 +3424,7 @@ Modal.confirm = (config: any) => {
         open={open}
         title={config.title}
         onOk={() => handleClose(true)}
-        onCancel={() => handleClose(false)}
+        onCancel={() => { void handleClose(false); }}
         okText={config.okText || 'OK'}
         cancelText={config.cancelText || 'Cancel'}
         width={config.width || 420}
@@ -3457,8 +3554,9 @@ export const Tooltip: React.FC<any> = ({ title, children, placement = 'top', ove
 // ==========================================
 // 30. Drawer
 // ==========================================
-export const Drawer: React.FC<any> = ({ title, open, onClose, width = 378, children, footer, mask = false }) => {
+export const Drawer: React.FC<any> = ({ title, open, onClose, width = 378, children, footer, mask = false, loading, confirmLoading, loadingTip }) => {
   const { shouldRender, animClass, overlayRef } = useOverlayAnimation(!!open, 220);
+  const { isBusy, busyTip, setModalLoading, registerBusySource } = useDialogBusyState(Boolean(open), confirmLoading, loading);
 
   // 100% dialogs/drawers must strictly be closed by clicking the 'X' button or explicit action buttons.
 
@@ -3476,7 +3574,7 @@ export const Drawer: React.FC<any> = ({ title, open, onClose, width = 378, child
             zIndex: 10000,
             pointerEvents: 'auto',
           }}
-          onClick={onClose}
+          onClick={() => { if (!isBusy && onClose) onClose(); }}
         />
       )}
       <div
@@ -3499,28 +3597,52 @@ export const Drawer: React.FC<any> = ({ title, open, onClose, width = 378, child
           pointerEvents: 'auto',
         }}
       >
-        <div className="ant-drawer-header" style={{ padding: '16px 24px', border: 'none', borderBottom: 'none', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          <div className="ant-drawer-title" style={{ fontWeight: 600, fontSize: 16 }}>{title}</div>
-          <button
-            type="button"
-            className="ant-drawer-close custom-modal-close"
-            onClick={onClose}
-            aria-label="Close"
+        {isBusy && (
+          <div
+            style={{
+              position: 'absolute',
+              inset: 0,
+              background: 'rgba(255, 255, 255, 0.88)',
+              zIndex: 10020,
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: 12,
+              backdropFilter: 'blur(3px)',
+              cursor: 'wait',
+              pointerEvents: 'all',
+            }}
           >
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-              <line x1="18" y1="6" x2="6" y2="18" />
-              <line x1="6" y1="6" x2="18" y2="18" />
-            </svg>
-          </button>
-        </div>
-        <div className="ant-drawer-body" style={{ flex: 1, padding: '20px 24px 28px 24px', overflowY: 'auto', overflowX: 'hidden', minWidth: 0, border: 'none' }}>
-          {children}
-        </div>
-        {footer && (
-          <div className="ant-drawer-footer" style={{ padding: '14px 24px 20px 24px', border: 'none', borderTop: 'none', background: '#fff' }}>
-            {footer}
+            <Spin size="large" tip={loadingTip || busyTip} />
           </div>
         )}
+        <div className="ant-drawer-header" style={{ padding: '16px 24px', border: 'none', borderBottom: 'none', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          <div className="ant-drawer-title" style={{ fontSize: 16 }}>{title}</div>
+          {!isBusy && (
+            <button
+              type="button"
+              className="ant-drawer-close custom-modal-close"
+              onClick={onClose}
+              aria-label="Close"
+            >
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                <line x1="18" y1="6" x2="6" y2="18" />
+                <line x1="6" y1="6" x2="18" y2="18" />
+              </svg>
+            </button>
+          )}
+        </div>
+        <ModalContext.Provider value={{ setModalLoading, registerBusySource, isModalLoading: isBusy, isInDialog: true }}>
+          <div className="ant-drawer-body" style={{ flex: 1, padding: '20px 24px 28px 24px', overflowY: 'auto', overflowX: 'hidden', minWidth: 0, border: 'none', pointerEvents: isBusy ? 'none' : 'auto' }}>
+            {children}
+          </div>
+          {footer && (
+            <div className="ant-drawer-footer" style={{ padding: '14px 24px 20px 24px', border: 'none', borderTop: 'none', background: '#fff' }}>
+              {footer}
+            </div>
+          )}
+        </ModalContext.Provider>
       </div>
     </div>
   );

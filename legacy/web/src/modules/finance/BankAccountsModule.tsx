@@ -1051,6 +1051,8 @@ export const BankAccountsModule: React.FC = () => {
       <Modal
         title="Xem trước sao kê ngân hàng"
         open={Boolean(statementPreview)}
+        loading={statementSyncChecking}
+        confirmLoading={savingStatement}
         onCancel={() => { setStatementPreview(null); setStatementSyncCheck(null); }}
         footer={null}
         width={1180}
