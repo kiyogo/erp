@@ -1,0 +1,1399 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  RobotOutlined,
+  PlusOutlined,
+  SendOutlined,
+  DeleteOutlined,
+  ReloadOutlined,
+  CheckCircleOutlined,
+  CloseCircleOutlined,
+  LoadingOutlined,
+  KeyOutlined,
+  ApiOutlined,
+  LinkOutlined,
+  CopyOutlined,
+  PlayCircleOutlined,
+  DownOutlined,
+  RightOutlined,
+  StopOutlined,
+  EditOutlined,
+} from '@ant-design/icons';
+import { Modal, Input, Select, Button, Tag, Alert, message } from '../../custom-ui';
+import { KTable } from '../../components/KTable';
+import api from '../../api/axios';
+import {
+  aiAgentApi,
+  AiProviderSpec,
+  AiProviderConnection,
+  AiAgentSession,
+  AiAgentMessage,
+  AiToolCallRecord,
+  AiMcpToolDescriptor,
+  AiMcpApiKey,
+} from '../../api/endpoints';
+
+type ActiveTab = 'agent' | 'connections' | 'mcp';
+
+const ToolCallCard: React.FC<{ call: AiToolCallRecord }> = ({ call }) => {
+  const [expanded, setExpanded] = useState(call.status === 'error');
+  const isRunning = call.status === 'running';
+  const isSuccess = call.status === 'success';
+
+  return (
+    <div
+      style={{
+        border: '1px solid #E2E8F0',
+        borderRadius: 6,
+        background: '#FFFFFF',
+        overflow: 'hidden',
+      }}
+    >
+      <div
+        role="button"
+        tabIndex={0}
+        onClick={() => setExpanded((v) => !v)}
+        onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') setExpanded((v) => !v); }}
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: 8,
+          padding: '6px 10px',
+          cursor: 'pointer',
+          fontSize: 13,
+          color: '#0F172A',
+        }}
+      >
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
+          {expanded ? <DownOutlined style={{ fontSize: 11, color: '#64748B' }} /> : <RightOutlined style={{ fontSize: 11, color: '#64748B' }} />}
+          {isRunning ? (
+            <LoadingOutlined style={{ color: '#009688' }} />
+          ) : isSuccess ? (
+            <CheckCircleOutlined style={{ color: '#16A34A' }} />
+          ) : (
+            <CloseCircleOutlined style={{ color: '#DC2626' }} />
+          )}
+          <span style={{ color: '#0F172A', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+            {call.label || call.name}
+          </span>
+          <Tag color={isRunning ? 'processing' : isSuccess ? 'success' : 'error'}>
+            {call.name}
+          </Tag>
+        </div>
+        <span style={{ fontSize: 12, color: '#64748B', whiteSpace: 'nowrap' }}>
+          {isRunning ? 'Đang thực thi...' : `${Number(call.durationMs || 0)} ms`}
+        </span>
+      </div>
+      {expanded && (
+        <div style={{ padding: '8px 12px', display: 'flex', flexDirection: 'column', gap: 8, fontSize: 12, color: '#334155' }}>
+          <div>
+            <div style={{ color: '#64748B', marginBottom: 4 }}>Tham số đầu vào:</div>
+            <pre
+              style={{
+                margin: 0,
+                padding: 8,
+                borderRadius: 6,
+                border: '1px solid #E2E8F0',
+                background: '#FFFFFF',
+                overflowX: 'auto',
+                maxHeight: 180,
+                fontSize: 12,
+                fontFamily: 'monospace',
+              }}
+            >
+              {JSON.stringify(call.args || {}, null, 2)}
+            </pre>
+          </div>
+          {!isRunning && (
+            <div>
+              <div style={{ color: call.error ? '#DC2626' : '#64748B', marginBottom: 4 }}>
+                {call.error ? 'Lỗi thực thi:' : 'Kết quả trả về:'}
+              </div>
+              <pre
+                style={{
+                  margin: 0,
+                  padding: 8,
+                  borderRadius: 6,
+                  border: `1px solid ${call.error ? '#FECACA' : '#E2E8F0'}`,
+                  background: '#FFFFFF',
+                  overflowX: 'auto',
+                  maxHeight: 240,
+                  fontSize: 12,
+                  fontFamily: 'monospace',
+                  color: call.error ? '#B91C1C' : '#0F172A',
+                }}
+              >
+                {call.error ? call.error : JSON.stringify(call.result ?? {}, null, 2)}
+              </pre>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+};
+
+export const AiAgentModule: React.FC = () => {
+  const [activeTab, setActiveTab] = useState<ActiveTab>('agent');
+  const [loadingInit, setLoadingInit] = useState(false);
+
+  // Providers & Connections (9Router style)
+  const [providers, setProviders] = useState<AiProviderSpec[]>([]);
+  const [connections, setConnections] = useState<AiProviderConnection[]>([]);
+  const [connModalOpen, setConnModalOpen] = useState(false);
+  const [editingConn, setEditingConn] = useState<AiProviderConnection | null>(null);
+  const [connSubmitting, setConnSubmitting] = useState(false);
+
+  // Connection form fields
+  const [formProvider, setFormProvider] = useState('codex');
+  const [formAuthType, setFormAuthType] = useState<'oauth' | 'device_code' | 'apikey'>('oauth');
+  const [formName, setFormName] = useState('');
+  const [formBaseUrl, setFormBaseUrl] = useState('');
+  const [formModel, setFormModel] = useState('');
+  const [formApiKey, setFormApiKey] = useState('');
+  const [formPriority, setFormPriority] = useState('100');
+  const [formOAuthClientId, setFormOAuthClientId] = useState('');
+  const [formOAuthClientSecret, setFormOAuthClientSecret] = useState('');
+
+  // OAuth PKCE state
+  const [oauthStep, setOauthStep] = useState<{ sessionId: string; authUrl: string; redirectUri: string; instructions: string } | null>(null);
+  const [oauthCallbackInput, setOauthCallbackInput] = useState('');
+
+  // GitHub Device Code state
+  const [ghDevice, setGhDevice] = useState<{ sessionId: string; userCode: string; verificationUri: string } | null>(null);
+  const [ghPolling, setGhPolling] = useState(false);
+  const ghPollTimerRef = useRef<number | null>(null);
+
+  // Agent Sessions & Chat
+  const [sessions, setSessions] = useState<AiAgentSession[]>([]);
+  const [activeSessionId, setActiveSessionId] = useState('');
+  const [messages, setMessages] = useState<AiAgentMessage[]>([]);
+  const [selectedConnectionId, setSelectedConnectionId] = useState('');
+  const [selectedModel, setSelectedModel] = useState('');
+  const [autoFallback, setAutoFallback] = useState(true);
+  const [promptInput, setPromptInput] = useState('');
+  const [isStreaming, setIsStreaming] = useState(false);
+  const [liveStatus, setLiveStatus] = useState('');
+  const [liveToolCalls, setLiveToolCalls] = useState<AiToolCallRecord[]>([]);
+  const abortRef = useRef<AbortController | null>(null);
+  const chatBottomRef = useRef<HTMLDivElement>(null);
+
+  // MCP Server tab
+  const [mcpTools, setMcpTools] = useState<AiMcpToolDescriptor[]>([]);
+  const [mcpEndpointPath, setMcpEndpointPath] = useState('/api/v1/mcp');
+  const [mcpKeys, setMcpKeys] = useState<AiMcpApiKey[]>([]);
+  const [newKeyName, setNewKeyName] = useState('');
+  const [createdRawKey, setCreatedRawKey] = useState('');
+  const [testToolModal, setTestToolModal] = useState<AiMcpToolDescriptor | null>(null);
+  const [testToolArgsText, setTestToolArgsText] = useState('{}');
+  const [testToolResult, setTestToolResult] = useState<any>(null);
+  const [testToolRunning, setTestToolRunning] = useState(false);
+
+  const selectedProviderSpec = useMemo(
+    () => providers.find((p) => p.id === formProvider) || providers[0] || null,
+    [providers, formProvider],
+  );
+
+  const activeConnection = useMemo(
+    () => connections.find((c) => c.id === selectedConnectionId) || connections.find((c) => c.status === 'active') || null,
+    [connections, selectedConnectionId],
+  );
+
+  const fullMcpUrl = typeof window !== 'undefined'
+    ? `${window.location.origin}${mcpEndpointPath}`
+    : mcpEndpointPath;
+
+  const loadAll = async () => {
+    setLoadingInit(true);
+    try {
+      const [provRes, connRes, sessRes, toolsRes, keysRes] = await Promise.all([
+        aiAgentApi.getProviders(),
+        aiAgentApi.listConnections(),
+        aiAgentApi.listSessions(),
+        aiAgentApi.listMcpTools(),
+        aiAgentApi.listMcpKeys(),
+      ]);
+      const provList = provRes.data?.providers || [];
+      const connList = connRes.data?.connections || [];
+      const sessList = sessRes.data?.sessions || [];
+      setProviders(provList);
+      setConnections(connList);
+      setSessions(sessList);
+      setMcpTools(toolsRes.data?.tools || []);
+      if (toolsRes.data?.endpointPath) setMcpEndpointPath(toolsRes.data.endpointPath);
+      setMcpKeys(keysRes.data?.keys || []);
+
+      const firstActive = connList.find((c) => c.status === 'active') || connList[0];
+      if (firstActive && !selectedConnectionId) {
+        setSelectedConnectionId(firstActive.id);
+        setSelectedModel(firstActive.defaultModel);
+      }
+      if (sessList.length > 0 && !activeSessionId) {
+        setActiveSessionId(sessList[0].id);
+      }
+    } catch (err: any) {
+      message.error(err?.response?.data?.message || 'Không tải được dữ liệu AI Agent.');
+    } finally {
+      setLoadingInit(false);
+    }
+  };
+
+  useEffect(() => {
+    void loadAll();
+    return () => {
+      if (ghPollTimerRef.current) window.clearInterval(ghPollTimerRef.current);
+      abortRef.current?.abort();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!activeSessionId) {
+      setMessages([]);
+      return;
+    }
+    void aiAgentApi.listMessages(activeSessionId)
+      .then((res) => setMessages(res.data?.messages || []))
+      .catch(() => setMessages([]));
+  }, [activeSessionId]);
+
+  useEffect(() => {
+    chatBottomRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [messages, liveToolCalls, liveStatus]);
+
+  const stopGithubPolling = () => {
+    if (ghPollTimerRef.current) {
+      window.clearInterval(ghPollTimerRef.current);
+      ghPollTimerRef.current = null;
+    }
+    setGhPolling(false);
+  };
+
+  const openAddConnectionModal = (presetProviderId?: string) => {
+    stopGithubPolling();
+    const targetId = presetProviderId || 'codex';
+    const spec = providers.find((p) => p.id === targetId) || providers[0];
+    setEditingConn(null);
+    setFormProvider(spec?.id || 'codex');
+    setFormAuthType((spec?.authTypes?.[0] as any) || 'apikey');
+    setFormName('');
+    setFormBaseUrl(spec?.baseUrl || '');
+    setFormModel(spec?.defaultModel || '');
+    setFormApiKey('');
+    setFormPriority('100');
+    setFormOAuthClientId(spec?.oauth?.clientId || '');
+    setFormOAuthClientSecret('');
+    setOauthStep(null);
+    setOauthCallbackInput('');
+    setGhDevice(null);
+    setConnModalOpen(true);
+  };
+
+  const openEditConnectionModal = (conn: AiProviderConnection) => {
+    stopGithubPolling();
+    setEditingConn(conn);
+    setFormProvider(conn.provider);
+    setFormAuthType(conn.authType);
+    setFormName(conn.name);
+    setFormBaseUrl(conn.baseUrl);
+    setFormModel(conn.defaultModel);
+    setFormApiKey('');
+    setFormPriority(String(conn.priority || 100));
+    setOauthStep(null);
+    setOauthCallbackInput('');
+    setGhDevice(null);
+    setConnModalOpen(true);
+  };
+
+  const handleProviderChange = (providerId: string) => {
+    stopGithubPolling();
+    const spec = providers.find((p) => p.id === providerId);
+    setFormProvider(providerId);
+    setFormAuthType((spec?.authTypes?.[0] as any) || 'apikey');
+    setFormBaseUrl(spec?.baseUrl || '');
+    setFormModel(spec?.defaultModel || '');
+    setFormOAuthClientId(spec?.oauth?.clientId || '');
+    setFormOAuthClientSecret('');
+    setOauthStep(null);
+    setOauthCallbackInput('');
+    setGhDevice(null);
+  };
+
+  const handleStartOAuth = async () => {
+    setConnSubmitting(true);
+    try {
+      const { data } = await aiAgentApi.startOAuth({
+        provider: formProvider,
+        clientId: formOAuthClientId.trim() || undefined,
+        clientSecret: formOAuthClientSecret.trim() || undefined,
+      });
+      setOauthStep(data);
+      window.open(data.authUrl, '_blank', 'noopener,noreferrer');
+      message.success('Đã mở trang đăng nhập OAuth. Hãy hoàn tất đăng nhập và dán URL callback hoặc mã code vào bên dưới.');
+    } catch (err: any) {
+      message.error(err?.response?.data?.message || 'Không khởi tạo được liên kết đăng nhập OAuth.');
+    } finally {
+      setConnSubmitting(false);
+    }
+  };
+
+  const handleCompleteOAuth = async () => {
+    if (!oauthStep?.sessionId || !oauthCallbackInput.trim()) {
+      message.warning('Vui lòng dán đường dẫn callback hoặc mã xác thực (code).');
+      return;
+    }
+    setConnSubmitting(true);
+    try {
+      const { data } = await aiAgentApi.completeOAuth({
+        sessionId: oauthStep.sessionId,
+        callbackInput: oauthCallbackInput.trim(),
+        name: formName.trim() || undefined,
+        defaultModel: formModel.trim() || undefined,
+      });
+      message.success(`Đã đăng nhập thành công ${data.connection.name}.`);
+      setConnModalOpen(false);
+      await loadAll();
+      setSelectedConnectionId(data.connection.id);
+      setSelectedModel(data.connection.defaultModel);
+    } catch (err: any) {
+      message.error(err?.response?.data?.message || 'Đổi mã OAuth thất bại.');
+    } finally {
+      setConnSubmitting(false);
+    }
+  };
+
+  const handleStartGithubDevice = async () => {
+    setConnSubmitting(true);
+    try {
+      const { data } = await aiAgentApi.startGithubDevice();
+      setGhDevice({ sessionId: data.sessionId, userCode: data.userCode, verificationUri: data.verificationUri });
+      setGhPolling(true);
+      const intervalMs = Math.max(4000, Number(data.interval || 5) * 1000);
+      ghPollTimerRef.current = window.setInterval(async () => {
+        try {
+          const pollRes = await aiAgentApi.pollGithubDevice({
+            sessionId: data.sessionId,
+            name: formName.trim() || undefined,
+            defaultModel: formModel.trim() || undefined,
+          });
+          if (pollRes.data.status === 'connected' && pollRes.data.connection) {
+            stopGithubPolling();
+            message.success(`Đã đăng nhập GitHub Copilot: ${pollRes.data.connection.name}`);
+            setConnModalOpen(false);
+            await loadAll();
+            setSelectedConnectionId(pollRes.data.connection.id);
+            setSelectedModel(pollRes.data.connection.defaultModel);
+          }
+        } catch (pollErr: any) {
+          stopGithubPolling();
+          message.error(pollErr?.response?.data?.message || 'Xác thực GitHub Copilot thất bại.');
+        }
+      }, intervalMs);
+    } catch (err: any) {
+      message.error(err?.response?.data?.message || 'Không lấy được mã thiết bị GitHub.');
+    } finally {
+      setConnSubmitting(false);
+    }
+  };
+
+  const handleSaveConnection = async () => {
+    setConnSubmitting(true);
+    try {
+      if (editingConn) {
+        await aiAgentApi.updateConnection(editingConn.id, {
+          name: formName.trim() || editingConn.name,
+          baseUrl: formBaseUrl.trim(),
+          defaultModel: formModel.trim(),
+          priority: Number(formPriority || 100),
+          apiKey: formApiKey.trim() || undefined,
+        });
+        message.success('Đã cập nhật kết nối AI.');
+      } else {
+        const { data } = await aiAgentApi.createConnection({
+          provider: formProvider,
+          authType: formAuthType,
+          name: formName.trim() || selectedProviderSpec?.name || formProvider,
+          baseUrl: formBaseUrl.trim(),
+          defaultModel: formModel.trim(),
+          priority: Number(formPriority || 100),
+          apiKey: formApiKey.trim(),
+        });
+        message.success(`Đã thêm kết nối AI: ${data.connection.name}`);
+        setSelectedConnectionId(data.connection.id);
+        setSelectedModel(data.connection.defaultModel);
+      }
+      setConnModalOpen(false);
+      await loadAll();
+    } catch (err: any) {
+      message.error(err?.response?.data?.message || 'Không lưu được kết nối AI.');
+    } finally {
+      setConnSubmitting(false);
+    }
+  };
+
+  const handleTestConnection = async (conn: AiProviderConnection) => {
+    try {
+      const { data } = await aiAgentApi.testConnection(conn.id);
+      message.success(`Kết nối ${conn.name} hoạt động tốt (${data.latencyMs} ms, model ${data.model}).`);
+      await loadAll();
+    } catch (err: any) {
+      message.error(err?.response?.data?.message || `Kiểm tra kết nối ${conn.name} thất bại.`);
+    }
+  };
+
+  const handleToggleConnectionStatus = async (conn: AiProviderConnection) => {
+    const nextStatus = conn.status === 'disabled' ? 'active' : 'disabled';
+    try {
+      await aiAgentApi.updateConnection(conn.id, { status: nextStatus });
+      message.success(nextStatus === 'active' ? `Đã bật ${conn.name}.` : `Đã tạm tắt ${conn.name}.`);
+      await loadAll();
+    } catch (err: any) {
+      message.error(err?.response?.data?.message || 'Không đổi được trạng thái kết nối.');
+    }
+  };
+
+  const handleDeleteConnection = async (conn: AiProviderConnection) => {
+    try {
+      await aiAgentApi.deleteConnection(conn.id);
+      message.success(`Đã xóa kết nối ${conn.name}.`);
+      await loadAll();
+    } catch (err: any) {
+      message.error(err?.response?.data?.message || 'Không xóa được kết nối.');
+    }
+  };
+
+  const handleCreateSession = async () => {
+    try {
+      const { data } = await aiAgentApi.createSession({
+        title: 'Hội thoại AI Agent mới',
+        connectionId: selectedConnectionId || undefined,
+        model: selectedModel || undefined,
+        autoFallback,
+      });
+      setSessions((prev) => [data.session, ...prev]);
+      setActiveSessionId(data.session.id);
+      setMessages([]);
+    } catch (err: any) {
+      message.error(err?.response?.data?.message || 'Không tạo được hội thoại mới.');
+    }
+  };
+
+  const handleDeleteSession = async (id: string) => {
+    try {
+      await aiAgentApi.deleteSession(id);
+      setSessions((prev) => {
+        const next = prev.filter((s) => s.id !== id);
+        if (activeSessionId === id) {
+          setActiveSessionId(next[0]?.id || '');
+        }
+        return next;
+      });
+    } catch (err: any) {
+      message.error(err?.response?.data?.message || 'Không xóa được hội thoại.');
+    }
+  };
+
+  const handleSendAgentPrompt = async () => {
+    const text = promptInput.trim();
+    if (!text || isStreaming) return;
+
+    let sessionId = activeSessionId;
+    if (!sessionId) {
+      try {
+        const { data } = await aiAgentApi.createSession({
+          title: text.slice(0, 80),
+          connectionId: selectedConnectionId || undefined,
+          model: selectedModel || undefined,
+          autoFallback,
+        });
+        sessionId = data.session.id;
+        setSessions((prev) => [data.session, ...prev]);
+        setActiveSessionId(sessionId);
+      } catch (err: any) {
+        message.error(err?.response?.data?.message || 'Không tạo được phiên AI Agent.');
+        return;
+      }
+    }
+
+    const tempUserMsg: AiAgentMessage = {
+      id: crypto.randomUUID(),
+      sessionId,
+      role: 'user',
+      content: text,
+      toolCalls: [],
+      provider: '',
+      model: '',
+      tokensUsed: 0,
+      createdAt: new Date().toISOString(),
+    };
+    setMessages((prev) => [...prev, tempUserMsg]);
+    setPromptInput('');
+    setIsStreaming(true);
+    setLiveStatus('AI Agent đang khởi động...');
+    setLiveToolCalls([]);
+
+    const controller = new AbortController();
+    abortRef.current = controller;
+
+    try {
+      const baseURL = String(api.defaults.baseURL || '/api/v1').replace(/\/+$/, '');
+      const token = localStorage.getItem('minepanel_token');
+      const headers: Record<string, string> = { 'Content-Type': 'application/json', Accept: 'text/event-stream' };
+      if (token) headers.Authorization = `Bearer ${token}`;
+
+      const res = await fetch(`${baseURL}/ai/sessions/${encodeURIComponent(sessionId)}/chat`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          message: text,
+          connectionId: selectedConnectionId || undefined,
+          model: selectedModel || undefined,
+          autoFallback,
+        }),
+        signal: controller.signal,
+      });
+
+      if (!res.ok || !res.body) {
+        const errText = await res.text().catch(() => '');
+        throw new Error(errText || `HTTP ${res.status}`);
+      }
+
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder('utf-8');
+      let buffer = '';
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        const events = buffer.split('\n\n');
+        buffer = events.pop() || '';
+
+        for (const chunk of events) {
+          const lines = chunk.split('\n');
+          let eventName = 'message';
+          let dataStr = '';
+          for (const line of lines) {
+            if (line.startsWith('event:')) eventName = line.slice(6).trim();
+            else if (line.startsWith('data:')) dataStr += line.slice(5).trim();
+          }
+          if (!dataStr) continue;
+          let payload: any = null;
+          try {
+            payload = JSON.parse(dataStr);
+          } catch {
+            continue;
+          }
+
+          if (eventName === 'status') {
+            setLiveStatus(payload.message || 'Đang xử lý...');
+          } else if (eventName === 'tool_call_start') {
+            setLiveToolCalls((prev) => [...prev, payload]);
+          } else if (eventName === 'tool_call_result') {
+            setLiveToolCalls((prev) => prev.map((tc) => (tc.id === payload.id ? payload : tc)));
+          } else if (eventName === 'assistant_message') {
+            setMessages((prev) => [...prev, payload]);
+            setLiveToolCalls([]);
+            setLiveStatus('');
+            if (payload.sessionTitle) {
+              setSessions((prev) => prev.map((s) => (s.id === sessionId ? { ...s, title: payload.sessionTitle } : s)));
+            }
+          } else if (eventName === 'error') {
+            message.error(payload.message || 'AI Agent gặp lỗi.');
+            setMessages((prev) => [
+              ...prev,
+              {
+                id: crypto.randomUUID(),
+                sessionId,
+                role: 'assistant',
+                content: `Lỗi thực thi AI Agent: ${payload.message || 'Không xác định'}`,
+                toolCalls: Array.isArray(payload.toolCalls) ? payload.toolCalls : [],
+                provider: '',
+                model: '',
+                tokensUsed: 0,
+                createdAt: new Date().toISOString(),
+              },
+            ]);
+            setLiveToolCalls([]);
+            setLiveStatus('');
+          }
+        }
+      }
+    } catch (err: any) {
+      if (err?.name !== 'AbortError') {
+        message.error(err?.message || 'Không kết nối được tới AI Agent.');
+      }
+    } finally {
+      setIsStreaming(false);
+      setLiveStatus('');
+      abortRef.current = null;
+    }
+  };
+
+  const handleCreateMcpKey = async () => {
+    try {
+      const { data } = await aiAgentApi.createMcpKey(newKeyName.trim() || 'MCP Client Key');
+      setCreatedRawKey(data.key.apiKey);
+      setNewKeyName('');
+      message.success('Đã tạo khóa MCP API Key mới.');
+      await loadAll();
+    } catch (err: any) {
+      message.error(err?.response?.data?.message || 'Không tạo được khóa MCP.');
+    }
+  };
+
+  const handleRevokeMcpKey = async (id: string) => {
+    try {
+      await aiAgentApi.revokeMcpKey(id);
+      message.success('Đã thu hồi khóa MCP.');
+      await loadAll();
+    } catch (err: any) {
+      message.error(err?.response?.data?.message || 'Không thu hồi được khóa MCP.');
+    }
+  };
+
+  const handleRunTestTool = async () => {
+    if (!testToolModal) return;
+    let parsedArgs: Record<string, unknown> = {};
+    try {
+      parsedArgs = testToolArgsText.trim() ? JSON.parse(testToolArgsText) : {};
+    } catch {
+      message.error('Tham số JSON không hợp lệ.');
+      return;
+    }
+    setTestToolRunning(true);
+    try {
+      const { data } = await aiAgentApi.executeMcpTool(testToolModal.name, parsedArgs);
+      setTestToolResult(data);
+    } catch (err: any) {
+      setTestToolResult({ ok: false, error: err?.response?.data?.message || 'Chạy thử tool thất bại.' });
+    } finally {
+      setTestToolRunning(false);
+    }
+  };
+
+  const copyText = (txt: string, label: string) => {
+    void navigator.clipboard?.writeText(txt).then(() => message.success(`Đã sao chép ${label}.`));
+  };
+
+  const connectionColumns = [
+    {
+      title: 'Tên kết nối',
+      key: 'name',
+      render: (_: any, row: AiProviderConnection) => (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+          <span style={{ color: '#0F172A' }}>{row.name}</span>
+          {row.email ? <span style={{ fontSize: 12, color: '#64748B' }}>{row.email}</span> : null}
+        </div>
+      ),
+    },
+    {
+      title: 'Nhà cung cấp',
+      key: 'provider',
+      render: (_: any, row: AiProviderConnection) => (
+        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+          <span>{row.providerName}</span>
+          <Tag color={row.authType === 'apikey' ? 'default' : 'cyan'}>
+            {row.authType === 'oauth' ? 'OAuth' : row.authType === 'device_code' ? 'Device Code' : 'API Key'}
+          </Tag>
+        </div>
+      ),
+    },
+    {
+      title: 'Model mặc định',
+      dataIndex: 'defaultModel',
+      key: 'defaultModel',
+    },
+    {
+      title: 'Ưu tiên và Lượt dùng',
+      key: 'priority',
+      render: (_: any, row: AiProviderConnection) => (
+        <span style={{ color: '#475569' }}>{`#${row.priority} · ${row.usageCount} lượt`}</span>
+      ),
+    },
+    {
+      title: 'Trạng thái',
+      key: 'status',
+      render: (_: any, row: AiProviderConnection) => (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+          <Tag color={row.status === 'active' ? 'success' : row.status === 'expired' ? 'warning' : 'default'}>
+            {row.status === 'active' ? 'Đang hoạt động' : row.status === 'expired' ? 'Hết hạn token' : 'Đang tắt'}
+          </Tag>
+          {row.lastError ? (
+            <span title={row.lastError} style={{ fontSize: 12, color: '#DC2626', maxWidth: 220, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+              {row.lastError}
+            </span>
+          ) : null}
+        </div>
+      ),
+    },
+    {
+      title: 'Thao tác',
+      key: 'actions',
+      render: (_: any, row: AiProviderConnection) => (
+        <div style={{ display: 'flex', gap: 6, flexWrap: 'nowrap' }}>
+          <Button icon={<PlayCircleOutlined />} onClick={() => void handleTestConnection(row)}>Kiểm tra</Button>
+          <Button icon={<EditOutlined />} onClick={() => openEditConnectionModal(row)}>Sửa</Button>
+          <Button onClick={() => void handleToggleConnectionStatus(row)}>
+            {row.status === 'disabled' ? 'Bật' : 'Tắt'}
+          </Button>
+          <Button danger icon={<DeleteOutlined />} onClick={() => void handleDeleteConnection(row)} />
+        </div>
+      ),
+    },
+  ];
+
+  const mcpToolColumns = [
+    {
+      title: 'Công cụ MCP',
+      key: 'name',
+      render: (_: any, row: AiMcpToolDescriptor) => (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+          <span style={{ color: '#0F172A' }}>{row.label}</span>
+          <span style={{ fontSize: 12, color: '#64748B', fontFamily: 'monospace' }}>{row.name}</span>
+        </div>
+      ),
+    },
+    {
+      title: 'Phân hệ',
+      key: 'category',
+      width: 120,
+      render: (_: any, row: AiMcpToolDescriptor) => <Tag color="cyan">{row.category}</Tag>,
+    },
+    {
+      title: 'Mô tả chức năng',
+      dataIndex: 'description',
+      key: 'description',
+    },
+    {
+      title: 'Thao tác',
+      key: 'run',
+      width: 120,
+      render: (_: any, row: AiMcpToolDescriptor) => (
+        <Button
+          icon={<PlayCircleOutlined />}
+          onClick={() => {
+            setTestToolModal(row);
+            setTestToolArgsText('{}');
+            setTestToolResult(null);
+          }}
+        >
+          Chạy thử
+        </Button>
+      ),
+    },
+  ];
+
+  const mcpClientConfigSample = JSON.stringify(
+    {
+      mcpServers: {
+        'kiyovn-erp': {
+          url: fullMcpUrl,
+          headers: {
+            Authorization: `Bearer ${createdRawKey || 'YOUR_KIYO_MCP_API_KEY'}`,
+          },
+        },
+      },
+    },
+    null,
+    2,
+  );
+
+  return (
+    <div style={{ padding: '16px 14px', width: '100%', boxSizing: 'border-box', display: 'flex', flexDirection: 'column', gap: 14 }}>
+      {/* Header + Tabs */}
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+          <span style={{ fontSize: 18, color: '#0F172A' }}>AI</span>
+          <span style={{ fontSize: 13, color: '#64748B' }}>
+            AI Agent tự chủ toàn hệ thống ERP, đăng nhập đa nền tảng kiểu 9Router và MCP Server chuẩn
+          </span>
+        </div>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <Button
+            type={activeTab === 'agent' ? 'primary' : 'default'}
+            icon={<RobotOutlined />}
+            style={activeTab === 'agent' ? { backgroundColor: '#009688', borderColor: '#009688' } : undefined}
+            onClick={() => setActiveTab('agent')}
+          >
+            AI Agent
+          </Button>
+          <Button
+            type={activeTab === 'connections' ? 'primary' : 'default'}
+            icon={<LinkOutlined />}
+            style={activeTab === 'connections' ? { backgroundColor: '#009688', borderColor: '#009688' } : undefined}
+            onClick={() => setActiveTab('connections')}
+          >
+            {`Kết nối AI (${connections.filter((c) => c.status === 'active').length})`}
+          </Button>
+          <Button
+            type={activeTab === 'mcp' ? 'primary' : 'default'}
+            icon={<ApiOutlined />}
+            style={activeTab === 'mcp' ? { backgroundColor: '#009688', borderColor: '#009688' } : undefined}
+            onClick={() => setActiveTab('mcp')}
+          >
+            {`MCP Server (${mcpTools.length})`}
+          </Button>
+          <Button icon={<ReloadOutlined />} loading={loadingInit} onClick={() => void loadAll()}>
+            Làm mới
+          </Button>
+        </div>
+      </div>
+
+      {/* TAB 1: AI AGENT CHAT + LIVE TOOL CALLS / ACTIONS */}
+      {activeTab === 'agent' && (
+        <div style={{ display: 'grid', gridTemplateColumns: '280px minmax(0, 1fr)', gap: 14, minHeight: 'calc(100vh - 180px)' }}>
+          {/* Left sidebar: Sessions + Router Controls */}
+          <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 12, display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <Button
+              type="primary"
+              icon={<PlusOutlined />}
+              style={{ backgroundColor: '#009688', borderColor: '#009688', width: '100%' }}
+              onClick={() => void handleCreateSession()}
+            >
+              Hội thoại mới
+            </Button>
+
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+              <span style={{ fontSize: 12, color: '#64748B' }}>Tài khoản AI đang dùng</span>
+              <Select
+                showSearch
+                optionFilterProp="label"
+                placeholder="Chọn tài khoản AI"
+                value={selectedConnectionId || undefined}
+                onChange={(val: string) => {
+                  const id = String(val || '');
+                  setSelectedConnectionId(id);
+                  const found = connections.find((c) => c.id === id);
+                  if (found) setSelectedModel(found.defaultModel);
+                }}
+                options={connections
+                  .filter((c) => c.status !== 'disabled')
+                  .map((c) => ({ value: c.id, label: `${c.name} (${c.provider})` }))}
+              />
+              <span style={{ fontSize: 12, color: '#64748B' }}>Model</span>
+              <Input
+                placeholder="VD: gpt-5.3-codex, claude-sonnet-4-6"
+                value={selectedModel}
+                onChange={(e) => setSelectedModel(e.target.value)}
+              />
+              <Select
+                value={autoFallback ? 'on' : 'off'}
+                onChange={(v: string) => setAutoFallback(v === 'on')}
+                options={[
+                  { value: 'on', label: 'Tự động chuyển dự phòng (9Router)' },
+                  { value: 'off', label: 'Chỉ dùng tài khoản đang chọn' },
+                ]}
+              />
+            </div>
+
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 6, flex: 1, overflowY: 'auto', minHeight: 160 }}>
+              <span style={{ fontSize: 12, color: '#64748B' }}>Lịch sử hội thoại</span>
+              {sessions.length === 0 ? (
+                <span style={{ fontSize: 13, color: '#94A3B8' }}>Chưa có hội thoại nào.</span>
+              ) : (
+                sessions.map((s) => {
+                  const isAct = s.id === activeSessionId;
+                  return (
+                    <div
+                      key={s.id}
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: 6,
+                        padding: '6px 8px',
+                        borderRadius: 6,
+                        cursor: 'pointer',
+                        background: isAct ? '#E0F2F1' : 'transparent',
+                        color: isAct ? '#00695C' : '#334155',
+                      }}
+                      onClick={() => setActiveSessionId(s.id)}
+                    >
+                      <span style={{ fontSize: 13, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', flex: 1 }}>
+                        {s.title}
+                      </span>
+                      <Button
+                        danger
+                        icon={<DeleteOutlined />}
+                        onClick={(e: any) => {
+                          e.stopPropagation();
+                          void handleDeleteSession(s.id);
+                        }}
+                      />
+                    </div>
+                  );
+                })
+              )}
+            </div>
+          </div>
+
+          {/* Right pane: Chat stream + Tool Calls / Actions */}
+          <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 14, display: 'flex', flexDirection: 'column', gap: 12, minWidth: 0 }}>
+            {connections.filter((c) => c.status === 'active').length === 0 && (
+              <Alert
+                type="warning"
+                showIcon
+                message="Chưa có kết nối AI nào đang hoạt động"
+                description="Hãy chuyển sang tab Kết nối AI để đăng nhập Codex, Claude, Antigravity, GitHub Copilot hoặc nhập API Key trước khi trò chuyện."
+              />
+            )}
+
+            <div style={{ flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 12, minHeight: 360, maxHeight: 'calc(100vh - 340px)', paddingRight: 4 }}>
+              {messages.length === 0 && !isStreaming ? (
+                <div style={{ margin: 'auto', textAlign: 'center', maxWidth: 540, color: '#64748B', display: 'flex', flexDirection: 'column', gap: 8 }}>
+                  <RobotOutlined style={{ fontSize: 32, color: '#009688' }} />
+                  <span style={{ fontSize: 15, color: '#0F172A' }}>KIYOVN ERP AI Agent sẵn sàng</span>
+                  <span style={{ fontSize: 13 }}>
+                    Nhập bất kỳ yêu cầu nào (tra cứu doanh thu, sao kê ngân hàng, tạo phiếu thu chi, quản lý nhân sự, khách hàng, công việc...). Mọi lệnh Tool Calls và Actions sẽ hiển thị trực tiếp ngay trên khung chat.
+                  </span>
+                </div>
+              ) : (
+                messages.map((msg) => (
+                  <div
+                    key={msg.id}
+                    style={{
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: 8,
+                      alignSelf: msg.role === 'user' ? 'flex-end' : 'stretch',
+                      maxWidth: msg.role === 'user' ? '78%' : '100%',
+                    }}
+                  >
+                    {msg.role === 'assistant' && Array.isArray(msg.toolCalls) && msg.toolCalls.length > 0 && (
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                        <span style={{ fontSize: 12, color: '#64748B' }}>
+                          {`Tool Calls / Actions (${msg.toolCalls.length} bước)`}
+                        </span>
+                        {msg.toolCalls.map((tc) => (
+                          <ToolCallCard key={tc.id} call={tc} />
+                        ))}
+                      </div>
+                    )}
+                    <div
+                      style={{
+                        padding: '10px 14px',
+                        borderRadius: 8,
+                        background: msg.role === 'user' ? '#009688' : '#F8FAFC',
+                        color: msg.role === 'user' ? '#FFFFFF' : '#0F172A',
+                        border: msg.role === 'user' ? 'none' : '1px solid #E2E8F0',
+                        whiteSpace: 'pre-wrap',
+                        wordBreak: 'break-word',
+                        fontSize: 14,
+                        lineHeight: 1.55,
+                      }}
+                    >
+                      {msg.content}
+                    </div>
+                    {msg.role === 'assistant' && (msg.model || msg.provider) && (
+                      <span style={{ fontSize: 11.5, color: '#94A3B8' }}>
+                        {`${msg.provider}${msg.model ? ` · ${msg.model}` : ''}${msg.tokensUsed ? ` · ${msg.tokensUsed.toLocaleString('vi-VN')} tokens` : ''}`}
+                      </span>
+                    )}
+                  </div>
+                ))
+              )}
+
+              {/* Live streaming Tool Calls & status */}
+              {isStreaming && (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                  {liveToolCalls.length > 0 && (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                      <span style={{ fontSize: 12, color: '#009688' }}>
+                        {`Đang thực thi Tool Calls / Actions (${liveToolCalls.length})`}
+                      </span>
+                      {liveToolCalls.map((tc) => (
+                        <ToolCallCard key={tc.id} call={tc} />
+                      ))}
+                    </div>
+                  )}
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, color: '#009688' }}>
+                    <LoadingOutlined />
+                    <span>{liveStatus || 'AI Agent đang xử lý...'}</span>
+                  </div>
+                </div>
+              )}
+              <div ref={chatBottomRef} />
+            </div>
+
+            {/* Composer */}
+            <div style={{ display: 'flex', gap: 8, alignItems: 'flex-end' }}>
+              <Input.TextArea
+                rows={2}
+                placeholder={activeConnection ? `Ra lệnh cho AI Agent (${activeConnection.name})... Nhấn Enter để gửi` : 'Nhập yêu cầu cho AI Agent...'}
+                value={promptInput}
+                onChange={(e: any) => setPromptInput(e.target.value)}
+                onKeyDown={(e: any) => {
+                  if (e.key === 'Enter' && !e.shiftKey) {
+                    e.preventDefault();
+                    void handleSendAgentPrompt();
+                  }
+                }}
+                style={{ flex: 1 }}
+              />
+              {isStreaming ? (
+                <Button danger icon={<StopOutlined />} onClick={() => abortRef.current?.abort()}>
+                  Dừng
+                </Button>
+              ) : (
+                <Button
+                  type="primary"
+                  icon={<SendOutlined />}
+                  style={{ backgroundColor: '#009688', borderColor: '#009688' }}
+                  onClick={() => void handleSendAgentPrompt()}
+                >
+                  Gửi
+                </Button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* TAB 2: MULTI-AI CONNECTIONS (9ROUTER STYLE) */}
+      {activeTab === 'connections' && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              <Button type="primary" icon={<PlusOutlined />} style={{ backgroundColor: '#009688', borderColor: '#009688' }} onClick={() => openAddConnectionModal('codex')}>
+                Đăng nhập Codex / ChatGPT
+              </Button>
+              <Button icon={<PlusOutlined />} onClick={() => openAddConnectionModal('claude')}>
+                Đăng nhập Claude
+              </Button>
+              <Button icon={<PlusOutlined />} onClick={() => openAddConnectionModal('antigravity')}>
+                Đăng nhập Antigravity
+              </Button>
+              <Button icon={<PlusOutlined />} onClick={() => openAddConnectionModal('github')}>
+                Đăng nhập GitHub Copilot
+              </Button>
+              <Button icon={<PlusOutlined />} onClick={() => openAddConnectionModal('openai')}>
+                Thêm API Key / 9Router
+              </Button>
+            </div>
+          </div>
+
+          <KTable
+            rowKey="id"
+            loading={loadingInit}
+            dataSource={connections}
+            columns={connectionColumns}
+            locale={{ emptyText: 'Chưa có tài khoản AI nào. Hãy bấm nút phía trên để đăng nhập Codex, Claude, Antigravity, GitHub Copilot hoặc thêm API Key.' }}
+            disableCache
+          />
+        </div>
+      )}
+
+      {/* TAB 3: FULL-ERP MCP SERVER */}
+      {activeTab === 'mcp' && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+          <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 14, display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <span style={{ fontSize: 15, color: '#0F172A' }}>Thông tin kết nối MCP Server (JSON-RPC 2.0)</span>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+              <Input readOnly value={fullMcpUrl} style={{ maxWidth: 460 }} />
+              <Button icon={<CopyOutlined />} onClick={() => copyText(fullMcpUrl, 'MCP Endpoint')}>
+                Sao chép Endpoint
+              </Button>
+              <Input
+                placeholder="Tên khóa MCP (VD: Claude Desktop, Antigravity)"
+                value={newKeyName}
+                onChange={(e) => setNewKeyName(e.target.value)}
+                style={{ width: 280 }}
+              />
+              <Button type="primary" icon={<KeyOutlined />} style={{ backgroundColor: '#009688', borderColor: '#009688' }} onClick={() => void handleCreateMcpKey()}>
+                Tạo MCP API Key
+              </Button>
+            </div>
+
+            {createdRawKey && (
+              <Alert
+                type="success"
+                showIcon
+                message="Khóa MCP API Key mới (chỉ hiển thị 1 lần, hãy sao chép ngay)"
+                description={
+                  <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 6, flexWrap: 'wrap' }}>
+                    <code style={{ fontFamily: 'monospace', fontSize: 13 }}>{createdRawKey}</code>
+                    <Button icon={<CopyOutlined />} onClick={() => copyText(createdRawKey, 'MCP API Key')}>
+                      Sao chép Key
+                    </Button>
+                  </div>
+                }
+              />
+            )}
+
+            {mcpKeys.length > 0 && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                <span style={{ fontSize: 13, color: '#475569' }}>Danh sách khóa MCP đang hoạt động</span>
+                {mcpKeys.map((k) => (
+                  <div key={k.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '6px 10px', border: '1px solid #E2E8F0', borderRadius: 6 }}>
+                    <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
+                      <span>{k.name}</span>
+                      <code style={{ fontSize: 12, color: '#64748B' }}>{k.keyPrefix}</code>
+                    </div>
+                    <Button danger icon={<DeleteOutlined />} onClick={() => void handleRevokeMcpKey(k.id)}>
+                      Thu hồi
+                    </Button>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span style={{ fontSize: 13, color: '#475569' }}>Cấu hình mẫu cho Claude Desktop, Antigravity, Cursor, Codex CLI</span>
+                <Button icon={<CopyOutlined />} onClick={() => copyText(mcpClientConfigSample, 'cấu hình MCP JSON')}>
+                  Sao chép JSON
+                </Button>
+              </div>
+              <pre style={{ margin: 0, padding: 10, borderRadius: 6, border: '1px solid #E2E8F0', background: '#FFFFFF', fontSize: 12, fontFamily: 'monospace', overflowX: 'auto' }}>
+                {mcpClientConfigSample}
+              </pre>
+            </div>
+          </div>
+
+          <KTable
+            rowKey="name"
+            loading={loadingInit}
+            dataSource={mcpTools}
+            columns={mcpToolColumns}
+            disableCache
+          />
+        </div>
+      )}
+
+      {/* MODAL: ADD / EDIT AI CONNECTION (9ROUTER MULTI-PROVIDER) */}
+      <Modal
+        title={editingConn ? `Cập nhật kết nối AI · ${editingConn.name}` : 'Thêm kết nối AI (9Router)'}
+        open={connModalOpen}
+        confirmLoading={connSubmitting}
+        onCancel={() => { stopGithubPolling(); setConnModalOpen(false); }}
+        width={760}
+        footer={
+          formAuthType === 'oauth' && !editingConn ? (
+            <>
+              <Button onClick={() => { stopGithubPolling(); setConnModalOpen(false); }}>Đóng</Button>
+              {oauthStep && (
+                <Button
+                  type="primary"
+                  loading={connSubmitting}
+                  style={{ backgroundColor: '#009688', borderColor: '#009688' }}
+                  onClick={() => void handleCompleteOAuth()}
+                >
+                  Hoàn tất đăng nhập OAuth
+                </Button>
+              )}
+            </>
+          ) : formAuthType === 'device_code' && !editingConn ? (
+            <Button onClick={() => { stopGithubPolling(); setConnModalOpen(false); }}>Đóng</Button>
+          ) : (
+            <>
+              <Button onClick={() => setConnModalOpen(false)}>Hủy</Button>
+              <Button
+                type="primary"
+                loading={connSubmitting}
+                style={{ backgroundColor: '#009688', borderColor: '#009688' }}
+                onClick={() => void handleSaveConnection()}
+              >
+                {editingConn ? 'Lưu thay đổi' : 'Lưu kết nối AI'}
+              </Button>
+            </>
+          )
+        }
+      >
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(220px, 1fr))', gap: 14 }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+            <span style={{ fontSize: 13, color: '#334155' }}>Nhà cung cấp AI</span>
+            <Select
+              showSearch
+              optionFilterProp="label"
+              disabled={Boolean(editingConn)}
+              value={formProvider}
+              onChange={handleProviderChange}
+              options={providers.map((p) => ({ value: p.id, label: p.name }))}
+            />
+          </div>
+
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+            <span style={{ fontSize: 13, color: '#334155' }}>Phương thức đăng nhập</span>
+            <Select
+              disabled={Boolean(editingConn)}
+              value={formAuthType}
+              onChange={(v: any) => { setFormAuthType(v); setOauthStep(null); setGhDevice(null); stopGithubPolling(); }}
+              options={(selectedProviderSpec?.authTypes || ['apikey']).map((t) => ({
+                value: t,
+                label: t === 'oauth' ? 'Đăng nhập OAuth PKCE' : t === 'device_code' ? 'Đăng nhập mã thiết bị (Device Code)' : 'Dùng API Key',
+              }))}
+            />
+          </div>
+
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+            <span style={{ fontSize: 13, color: '#334155' }}>Tên hiển thị tài khoản</span>
+            <Input
+              placeholder={selectedProviderSpec?.name || 'Tên kết nối'}
+              value={formName}
+              onChange={(e) => setFormName(e.target.value)}
+            />
+          </div>
+
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+            <span style={{ fontSize: 13, color: '#334155' }}>Model mặc định</span>
+            <Input
+              placeholder={selectedProviderSpec?.defaultModel || 'gpt-5.3-codex'}
+              value={formModel}
+              onChange={(e) => setFormModel(e.target.value)}
+            />
+          </div>
+
+          {(formAuthType === 'apikey' || editingConn) && (
+            <>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                <span style={{ fontSize: 13, color: '#334155' }}>Base URL</span>
+                <Input
+                  placeholder={selectedProviderSpec?.baseUrl || 'https://api.openai.com/v1'}
+                  value={formBaseUrl}
+                  onChange={(e) => setFormBaseUrl(e.target.value)}
+                />
+              </div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                <span style={{ fontSize: 13, color: '#334155' }}>Độ ưu tiên dự phòng</span>
+                <Input
+                  placeholder="100"
+                  value={formPriority}
+                  onChange={(e) => setFormPriority(e.target.value)}
+                />
+              </div>
+              <div style={{ gridColumn: '1 / -1', display: 'flex', flexDirection: 'column', gap: 4 }}>
+                <span style={{ fontSize: 13, color: '#334155' }}>
+                  {editingConn ? 'API Key mới (để trống nếu giữ nguyên)' : 'API Key'}
+                </span>
+                <Input
+                  autoComplete="off"
+                  placeholder="Nhập API Key..."
+                  value={formApiKey}
+                  onChange={(e) => setFormApiKey(e.target.value)}
+                />
+              </div>
+            </>
+          )}
+
+          {formAuthType === 'oauth' && !editingConn && (
+            <div style={{ gridColumn: '1 / -1', display: 'flex', flexDirection: 'column', gap: 10 }}>
+              {formProvider === 'antigravity' && (
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                    <span style={{ fontSize: 13, color: '#334155' }}>Google OAuth Client ID</span>
+                    <Input autoComplete="off" placeholder="Nhập OAuth Client ID" value={formOAuthClientId} onChange={(e) => setFormOAuthClientId(e.target.value)} />
+                  </div>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                    <span style={{ fontSize: 13, color: '#334155' }}>Google OAuth Client Secret</span>
+                    <Input autoComplete="off" placeholder="Nhập OAuth Client Secret" value={formOAuthClientSecret} onChange={(e) => setFormOAuthClientSecret(e.target.value)} />
+                  </div>
+                </div>
+              )}
+              <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                <Button type="primary" style={{ backgroundColor: '#009688', borderColor: '#009688' }} onClick={() => void handleStartOAuth()}>
+                  Mở trang đăng nhập OAuth
+                </Button>
+                {oauthStep && (
+                  <Button icon={<CopyOutlined />} onClick={() => copyText(oauthStep.authUrl, 'liên kết đăng nhập OAuth')}>
+                    Sao chép liên kết đăng nhập
+                  </Button>
+                )}
+              </div>
+              {oauthStep && (
+                <>
+                  <Alert type="info" showIcon message={oauthStep.instructions} />
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                    <span style={{ fontSize: 13, color: '#334155' }}>Dán URL callback hoặc mã code xác thực</span>
+                    <Input
+                      autoComplete="off"
+                      placeholder="http://localhost:1455/auth/callback?code=... hoặc dán mã code"
+                      value={oauthCallbackInput}
+                      onChange={(e) => setOauthCallbackInput(e.target.value)}
+                    />
+                  </div>
+                </>
+              )}
+            </div>
+          )}
+
+          {formAuthType === 'device_code' && !editingConn && (
+            <div style={{ gridColumn: '1 / -1', display: 'flex', flexDirection: 'column', gap: 10 }}>
+              <Button type="primary" style={{ backgroundColor: '#009688', borderColor: '#009688', alignSelf: 'flex-start' }} onClick={() => void handleStartGithubDevice()}>
+                Lấy mã đăng nhập GitHub Copilot
+              </Button>
+              {ghDevice && (
+                <Alert
+                  type="info"
+                  showIcon
+                  message={`Mã xác nhận thiết bị: ${ghDevice.userCode}`}
+                  description={
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 6 }}>
+                      <span>Truy cập trang xác nhận GitHub, nhập mã trên và đồng ý cấp quyền. Hệ thống đang tự động kiểm tra...</span>
+                      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                        <Button icon={<CopyOutlined />} onClick={() => copyText(ghDevice.userCode, 'mã thiết bị')}>
+                          Sao chép mã {ghDevice.userCode}
+                        </Button>
+                        <Button onClick={() => window.open(ghDevice.verificationUri, '_blank', 'noopener,noreferrer')}>
+                          Mở {ghDevice.verificationUri}
+                        </Button>
+                        {ghPolling && <Tag color="processing">Đang chờ xác nhận từ GitHub...</Tag>}
+                      </div>
+                    </div>
+                  }
+                />
+              )}
+            </div>
+          )}
+        </div>
+      </Modal>
+
+      {/* MODAL: RUN MCP TOOL TEST */}
+      <Modal
+        title={testToolModal ? `Chạy thử MCP Tool · ${testToolModal.name}` : 'Chạy thử MCP Tool'}
+        open={Boolean(testToolModal)}
+        confirmLoading={testToolRunning}
+        onCancel={() => setTestToolModal(null)}
+        width={720}
+        footer={
+          <>
+            <Button onClick={() => setTestToolModal(null)}>Đóng</Button>
+            <Button
+              type="primary"
+              icon={<PlayCircleOutlined />}
+              loading={testToolRunning}
+              style={{ backgroundColor: '#009688', borderColor: '#009688' }}
+              onClick={() => void handleRunTestTool()}
+            >
+              Thực thi Tool
+            </Button>
+          </>
+        }
+      >
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+          <span style={{ fontSize: 13, color: '#475569' }}>{testToolModal?.description}</span>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+            <span style={{ fontSize: 13, color: '#334155' }}>Tham số JSON đầu vào</span>
+            <Input.TextArea
+              rows={4}
+              value={testToolArgsText}
+              onChange={(e: any) => setTestToolArgsText(e.target.value)}
+              style={{ fontFamily: 'monospace' }}
+            />
+          </div>
+          {testToolResult && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+              <span style={{ fontSize: 13, color: testToolResult.ok ? '#16A34A' : '#DC2626' }}>
+                {testToolResult.ok ? `Thành công (${testToolResult.durationMs} ms)` : 'Thực thi lỗi'}
+              </span>
+              <pre style={{ margin: 0, padding: 10, borderRadius: 6, border: '1px solid #E2E8F0', background: '#FFFFFF', maxHeight: 280, overflow: 'auto', fontSize: 12, fontFamily: 'monospace' }}>
+                {JSON.stringify(testToolResult, null, 2)}
+              </pre>
+            </div>
+          )}
+        </div>
+      </Modal>
+    </div>
+  );
+};
+
+export default AiAgentModule;

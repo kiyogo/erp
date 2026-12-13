@@ -20,6 +20,7 @@ import { createSystemCode } from '../../utils/systemCode';
 import { downloadFile, generateValidXlsxBlob } from '../../utils/fileExporter';
 
 // Import specialized domain modules
+import { AiAgentModule } from '../../modules/ai/AiAgentModule';
 import { OrgUnitsModule } from '../../modules/business/OrgUnitsModule';
 import { OrgChartModule } from '../../modules/business/OrgChartModule';
 import { BusinessTravelModule } from '../../modules/business/BusinessTravelModule';
@@ -510,6 +511,7 @@ export const GenericModulePage: React.FC = () => {
   if (p.startsWith('/services')) return <EnterpriseServicesModule />;
   if (p === '/chat/admin') return <ChatAdminModule />;
   if (p.startsWith('/chat')) return <Navigate to="/admin/chat/channels/@me" replace />;
+  if (p === '/ai' || p.startsWith('/ai/')) return <AiAgentModule />;
   if (p === '/reports') return <ReportsModule />;
   if (p === '/tickets/incidents') return <IncidentsModule />;
   if (p === '/tickets' || p === '/tickets/list') return <TicketsModule />;

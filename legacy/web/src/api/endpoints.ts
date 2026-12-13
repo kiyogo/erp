@@ -2240,3 +2240,127 @@ export const taxHubApi = {
   exportHtkkXml: (form: '01_GTGT' | '05_KK_TNCN' | '01_NTNN' | '01_CNKD_TMDT', params?: { from?: string; to?: string; period?: string; appCode?: string }) =>
     api.get<string>('/tax-hub/htkk-export', { params: { form, ...params }, responseType: 'text' }),
 };
+
+export interface AiProviderSpec {
+  id: string;
+  name: string;
+  category: 'oauth' | 'apikey' | 'proxy';
+  authTypes: Array<'oauth' | 'device_code' | 'apikey'>;
+  defaultModel: string;
+  baseUrl: string;
+  apiFormat: string;
+  models: Array<{ id: string; name: string }>;
+  description: string;
+  oauth?: {
+    flowType: string;
+    clientId?: string;
+    redirectUri?: string;
+  };
+}
+
+export interface AiProviderConnection {
+  id: string;
+  provider: string;
+  providerName: string;
+  apiFormat: string;
+  authType: 'oauth' | 'device_code' | 'apikey';
+  name: string;
+  email: string;
+  baseUrl: string;
+  defaultModel: string;
+  models: Array<{ id: string; name: string }>;
+  hasApiKey: boolean;
+  maskedKey: string;
+  hasAccessToken: boolean;
+  hasRefreshToken: boolean;
+  expiresAt: string;
+  status: 'active' | 'disabled' | 'expired';
+  priority: number;
+  usageCount: number;
+  lastUsedAt: string;
+  lastError: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AiToolCallRecord {
+  id: string;
+  name: string;
+  label?: string;
+  args: Record<string, any>;
+  status: 'running' | 'success' | 'error';
+  startedAt?: string;
+  finishedAt?: string;
+  durationMs?: number;
+  result?: any;
+  error?: string;
+}
+
+export interface AiAgentSession {
+  id: string;
+  title: string;
+  connectionId: string;
+  model: string;
+  autoFallback: boolean;
+  systemPrompt: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AiAgentMessage {
+  id: string;
+  sessionId: string;
+  role: 'user' | 'assistant' | 'tool';
+  content: string;
+  toolCalls: AiToolCallRecord[];
+  provider: string;
+  model: string;
+  tokensUsed: number;
+  createdAt: string;
+}
+
+export interface AiMcpToolDescriptor {
+  name: string;
+  label: string;
+  category: string;
+  description: string;
+  inputSchema: Record<string, any>;
+}
+
+export interface AiMcpApiKey {
+  id: string;
+  name: string;
+  keyPrefix: string;
+  scopes: string[];
+  isActive: boolean;
+  lastUsedAt: string;
+  createdAt: string;
+}
+
+export const aiAgentApi = {
+  getProviders: () => api.get<{ providers: AiProviderSpec[] }>('/ai/providers'),
+  listConnections: () => api.get<{ connections: AiProviderConnection[] }>('/ai/connections'),
+  createConnection: (payload: Record<string, unknown>) => api.post<{ connection: AiProviderConnection }>('/ai/connections', payload),
+  updateConnection: (id: string, payload: Record<string, unknown>) => api.put<{ connection: AiProviderConnection }>(`/ai/connections/${encodeURIComponent(id)}`, payload),
+  deleteConnection: (id: string) => api.delete<{ deleted: boolean }>(`/ai/connections/${encodeURIComponent(id)}`),
+  testConnection: (id: string) => api.post<{ ok: boolean; latencyMs: number; provider: string; model: string; reply: string }>(`/ai/connections/${encodeURIComponent(id)}/test`, {}, { timeout: 30000 }),
+  startOAuth: (payload: { provider: string; clientId?: string; clientSecret?: string; redirectUri?: string }) =>
+    api.post<{ sessionId: string; provider: string; authUrl: string; redirectUri: string; state: string; instructions: string }>('/ai/oauth/start', payload),
+  completeOAuth: (payload: { sessionId: string; callbackInput: string; name?: string; defaultModel?: string }) =>
+    api.post<{ connection: AiProviderConnection }>('/ai/oauth/complete', payload, { timeout: 30000 }),
+  startGithubDevice: () =>
+    api.post<{ sessionId: string; userCode: string; verificationUri: string; expiresIn: number; interval: number }>('/ai/oauth/github/start', {}),
+  pollGithubDevice: (payload: { sessionId: string; name?: string; defaultModel?: string }) =>
+    api.post<{ status: 'pending' | 'connected'; connection?: AiProviderConnection; error?: string }>('/ai/oauth/github/poll', payload),
+  listMcpTools: () => api.get<{ endpointPath: string; protocolVersion: string; tools: AiMcpToolDescriptor[] }>('/ai/mcp/tools'),
+  executeMcpTool: (name: string, args: Record<string, unknown>) =>
+    api.post<{ ok: boolean; name: string; label: string; result?: any; error?: string; durationMs: number }>('/ai/mcp/tools/execute', { name, arguments: args }, { timeout: 30000 }),
+  listMcpKeys: () => api.get<{ keys: AiMcpApiKey[] }>('/ai/mcp/keys'),
+  createMcpKey: (name: string) => api.post<{ key: AiMcpApiKey & { apiKey: string } }>('/ai/mcp/keys', { name }),
+  revokeMcpKey: (id: string) => api.delete<{ deleted: boolean }>(`/ai/mcp/keys/${encodeURIComponent(id)}`),
+  listSessions: () => api.get<{ sessions: AiAgentSession[] }>('/ai/sessions'),
+  createSession: (payload?: { title?: string; connectionId?: string; model?: string; autoFallback?: boolean }) =>
+    api.post<{ session: AiAgentSession }>('/ai/sessions', payload || {}),
+  deleteSession: (id: string) => api.delete<{ deleted: boolean }>(`/ai/sessions/${encodeURIComponent(id)}`),
+  listMessages: (sessionId: string) => api.get<{ messages: AiAgentMessage[] }>(`/ai/sessions/${encodeURIComponent(sessionId)}/messages`),
+};

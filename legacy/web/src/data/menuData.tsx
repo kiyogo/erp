@@ -3,6 +3,7 @@ import { MenuItem } from '../types/menu';
 import {
   DashboardOutlined,
   MessageOutlined,
+  RobotOutlined,
   BankOutlined,
   TeamOutlined,
   SafetyCertificateOutlined,
@@ -56,6 +57,12 @@ export const KIYOVN_MENU_ITEMS: MenuItem[] = [
         path: '/admin/chat/admin',
       },
     ],
+  },
+  {
+    id: 'ai',
+    title: 'AI',
+    icon: <RobotOutlined />,
+    path: '/admin/ai',
   },
   {
     id: 'business',
