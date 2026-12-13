@@ -226,8 +226,8 @@ const SystemSettingsUnifiedHub: React.FC = () => {
 const FinanceEInvoiceSettingsPage: React.FC = () => (
   <div style={{ padding: 20, display: 'flex', flexDirection: 'column', gap: 16 }}>
     <div>
-      <h2 style={{ margin: 0, color: '#0F172A' }}>Cài đặt Hóa đơn điện tử</h2>
-      <div style={{ color: '#64748B', fontSize: 13 }}>Cấu hình kết nối nhà cung cấp hóa đơn điện tử SePay eInvoice</div>
+      <h2 style={{ margin: 0, color: '#0F172A' }}>Cài đặt</h2>
+      <div style={{ color: '#64748B', fontSize: 13 }}>Cấu hình kết nối và thiết lập tài chính</div>
     </div>
     <SePayEInvoiceConfigPanel />
   </div>

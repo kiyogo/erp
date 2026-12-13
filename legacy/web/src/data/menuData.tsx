@@ -311,7 +311,7 @@ export const KIYOVN_MENU_ITEMS: MenuItem[] = [
         children: [
           { id: 'fin-set-coa', title: 'Hệ thống tài khoản và Số dư', path: '/admin/finance/general/ledger?tab=opening' },
           { id: 'fin-tax-types', title: 'Chính sách thuế và Loại thuế', path: '/admin/finance/tax/types' },
-          { id: 'fin-set-integrations', title: 'Cài đặt Hóa đơn điện tử', path: '/admin/finance/settings' },
+          { id: 'fin-set-integrations', title: 'Cài đặt', path: '/admin/finance/settings' },
           { id: 'fin-set-digisig', title: 'Chữ ký số', path: '/admin/finance/digital-signature' },
           { id: 'fin-inv-settings', title: 'Cấu hình kho', path: '/admin/finance/inventory/settings' },
         ],
