@@ -21,6 +21,7 @@ import {
   FileTextOutlined,
 } from '@ant-design/icons';
 import { KTable } from '../../components/KTable';
+import { DialogPaginationBar, useDialogPagination } from '../../components/DialogPaginationBar';
 import { Modal, Drawer, Form, Input, Select, Button, message, Card, Tag, Alert, Progress, Tooltip } from '../../custom-ui';
 import { exportRecordToPdf, exportRowsToXlsx } from '../../utils/fileExporter';
 
@@ -68,6 +69,7 @@ export const ConsumablesModule: React.FC = () => {
   const [detailItem, setDetailItem] = useState<ConsumableItem | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [stockActionType, setStockActionType] = useState<'import' | 'export'>('import');
+  const consumableHistoryPager = useDialogPagination(detailItem?.stockHistory, drawerOpen ? detailItem?.key : null, 10);
 
   const [form] = Form.useForm();
   const [stockForm] = Form.useForm();
@@ -636,10 +638,10 @@ export const ConsumablesModule: React.FC = () => {
                     </tr>
                   </thead>
                   <tbody>
-                    {detailItem.stockHistory && detailItem.stockHistory.length > 0 ? (
-                      detailItem.stockHistory.map((hist, idx) => (
-                        <tr key={idx} style={{ borderBottom: '1px solid #F1F5F9' }}>
-                          <td style={{ padding: '7px 10px', fontWeight: 600 }}>
+                    {consumableHistoryPager.pageItems.length > 0 ? (
+                      consumableHistoryPager.pageItems.map((hist, idx) => (
+                        <tr key={consumableHistoryPager.startIndex + idx} style={{ borderBottom: '1px solid #F1F5F9' }}>
+                          <td style={{ padding: '7px 10px' }}>
                             <div>{hist.ticketCode}</div>
                             <div style={{ fontSize: 11, color: '#64748B' }}>{hist.date}</div>
                           </td>
@@ -648,11 +650,11 @@ export const ConsumablesModule: React.FC = () => {
                               {hist.type === 'Nhập kho' ? <ArrowDownOutlined /> : <ArrowUpOutlined />} {hist.type}
                             </Tag>
                           </td>
-                          <td style={{ padding: '7px 10px', textAlign: 'right', fontWeight: 700, color: hist.type === 'Nhập kho' ? '#16A34A' : '#D97706' }}>
+                          <td style={{ padding: '7px 10px', textAlign: 'right', color: hist.type === 'Nhập kho' ? '#16A34A' : '#D97706' }}>
                             {hist.type === 'Nhập kho' ? `+${hist.qty}` : `-${hist.qty}`} {detailItem.unit}
                           </td>
                           <td style={{ padding: '7px 10px' }}>
-                            <div style={{ fontWeight: 500 }}>{hist.department}</div>
+                            <div>{hist.department}</div>
                             <div style={{ fontSize: 11, color: '#64748B' }}>{hist.reason}</div>
                           </td>
                           <td style={{ padding: '7px 10px', color: '#475569' }}>{hist.receiver}</td>
@@ -668,6 +670,13 @@ export const ConsumablesModule: React.FC = () => {
                   </tbody>
                 </table>
               </div>
+              <DialogPaginationBar
+                current={consumableHistoryPager.page}
+                pageSize={consumableHistoryPager.pageSize}
+                total={consumableHistoryPager.total}
+                unitLabel="chứng từ"
+                onChange={consumableHistoryPager.onChange}
+              />
             </div>
 
             {/* Action Buttons */}

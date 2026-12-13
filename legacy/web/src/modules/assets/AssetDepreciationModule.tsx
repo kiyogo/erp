@@ -19,6 +19,7 @@ import {
   CheckOutlined,
 } from '@ant-design/icons';
 import { KTable } from '../../components/KTable';
+import { DialogPaginationBar, useDialogPagination } from '../../components/DialogPaginationBar';
 import { Modal, Drawer, Form, Input, Select, Button, message, Card, Tag, Alert, Progress, Tooltip } from '../../custom-ui';
 import { downloadFile, generateValidPdfBlob, generateValidXlsxBlob } from '../../utils/fileExporter';
 import { buildDepreciationSchedule, type DepreciationMethod, type DepreciationScheduleRow } from './depreciationCalculations';
@@ -134,6 +135,7 @@ export const AssetDepreciationModule: React.FC = () => {
   const [runInProgress, setRunInProgress] = useState(false);
   const [selectedMethod, setSelectedMethod] = useState<DepreciationMethod>('Đường thẳng');
   const [selectedAssetForSetup, setSelectedAssetForSetup] = useState<any | null>(null);
+  const schedulePager = useDialogPagination(detailItem?.scheduleList, drawerOpen ? detailItem?.key : null, 10);
   const [form] = Form.useForm();
 
   const loadData = async () => {
@@ -872,12 +874,12 @@ export const AssetDepreciationModule: React.FC = () => {
                     </tr>
                   </thead>
                   <tbody>
-                    {detailItem.scheduleList?.map((row, idx) => (
-                      <tr key={idx} style={{ background: row.posted ? '#F0FDF4' : '#FFFFFF', borderBottom: '1px solid #F1F5F9' }}>
-                        <td style={{ padding: '7px 10px', fontWeight: 600 }}>{row.period} (T{row.monthNumber})</td>
+                    {schedulePager.pageItems.map((row, idx) => (
+                      <tr key={schedulePager.startIndex + idx} style={{ background: row.posted ? '#F0FDF4' : '#FFFFFF', borderBottom: '1px solid #F1F5F9' }}>
+                        <td style={{ padding: '7px 10px' }}>{row.period} (T{row.monthNumber})</td>
                         <td style={{ padding: '7px 10px', textAlign: 'right', color: '#B45309' }}>{row.monthlyAmount.toLocaleString('vi-VN')} ₫</td>
                         <td style={{ padding: '7px 10px', textAlign: 'right' }}>{row.accumulatedAmount.toLocaleString('vi-VN')} ₫</td>
-                        <td style={{ padding: '7px 10px', textAlign: 'right', fontWeight: 600, color: '#16A34A' }}>{row.remainingAmount.toLocaleString('vi-VN')} ₫</td>
+                        <td style={{ padding: '7px 10px', textAlign: 'right', color: '#16A34A' }}>{row.remainingAmount.toLocaleString('vi-VN')} ₫</td>
                         <td style={{ padding: '7px 10px', textAlign: 'center' }}>
                           {row.imported ? <Tag color="blue">Số dư đầu kỳ</Tag> : row.posted ? <Tag color="success">Đã ghi sổ</Tag> : <Tag color="default">Dự kiến</Tag>}
                         </td>
@@ -886,6 +888,13 @@ export const AssetDepreciationModule: React.FC = () => {
                   </tbody>
                 </table>
               </div>
+              <DialogPaginationBar
+                current={schedulePager.page}
+                pageSize={schedulePager.pageSize}
+                total={schedulePager.total}
+                unitLabel="kỳ"
+                onChange={schedulePager.onChange}
+              />
             </div>
 
             {/* Action Buttons */}

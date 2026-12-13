@@ -912,7 +912,7 @@ export const GeneralLedgerModule: React.FC<{ subType?: string }> = () => {
                   { title: 'Phát sinh Có', key: 'credit', render: (_: unknown, line: JournalLineDraft & { lineIndex: number }) => <Input aria-label={`Phát sinh Có dòng ${line.lineIndex + 1}`} type="number" min={0} step="0.01" value={line.credit || ''} onChange={event => setJournalLines(current => current.map((row) => row.rowId === line.rowId ? { ...row, credit: Number(event.target.value) || 0 } : row))} /> },
                   { title: '', key: 'action', width: 48, render: (_: unknown, line: JournalLineDraft & { lineIndex: number }) => <Button className="ant-btn-square-icon" aria-label={`Xóa dòng ${line.lineIndex + 1}`} icon={<DeleteOutlined />} disabled={journalLines.length <= 2} onClick={() => setJournalLines(current => current.filter((row) => row.rowId !== line.rowId))} /> },
                 ]}
-                pagination={{ pageSize: 100 }}
+                pagination={{ pageSize: 10, showSizeChanger: true }}
                 disableCache
               />
             </div>

@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { DeleteOutlined, PlusOutlined } from '@ant-design/icons';
 import { Button, Input, Modal } from '../../custom-ui';
+import { DialogPaginationBar, useDialogPagination } from '../../components/DialogPaginationBar';
 import { dataService } from '../../services/dataService';
 import type { FinanceDocument } from '../../api/endpoints';
 import { emptyLine, lineAmount, linesNet, type DocumentLine, type DocumentLineDraft } from './documentLines';
@@ -72,6 +73,7 @@ export const DocumentLinesEditor: React.FC<{ value: DocumentLineDraft[]; onChang
 /** Xem dòng hàng đã lưu của chứng từ. */
 export const DocumentLinesModal: React.FC<{ document: FinanceDocument | null; onClose: () => void }> = ({ document, onClose }) => {
   const lines: DocumentLine[] = document?.lines || [];
+  const linesPager = useDialogPagination(lines, document?.key || document?.code || null, 10);
   return (
     <Modal title={`Dòng hàng của chứng từ ${document?.code || ''}`} open={!!document} onCancel={onClose} footer={null} width={860}>
       <table style={{ width: '100%', borderCollapse: 'collapse', marginTop: 14, fontSize: 13 }}>
@@ -83,19 +85,23 @@ export const DocumentLinesModal: React.FC<{ document: FinanceDocument | null; on
           </tr>
         </thead>
         <tbody>
-          {lines.map((line, index) => (
-            <tr key={index} style={{ borderTop: '1px solid #E2E8F0' }}>
-              <td style={{ padding: 6 }}>{index + 1}</td>
-              <td style={{ padding: 6 }}>{line.sku ? `${line.sku} · ` : ''}{line.name}</td>
-              <td style={{ padding: 6 }}>{line.unit}</td>
-              <td style={{ padding: 6, textAlign: 'right' }}>{line.quantity.toLocaleString('vi-VN')}</td>
-              <td style={{ padding: 6, textAlign: 'right' }}>{money(line.unitPrice)}</td>
-              <td style={{ padding: 6, textAlign: 'right' }}>{line.discount ? money(line.discount) : '-'}</td>
-              <td style={{ padding: 6, textAlign: 'right' }}>{money(line.amount)}</td>
-            </tr>
-          ))}
+          {linesPager.pageItems.map((line, pageIdx) => {
+            const index = linesPager.startIndex + pageIdx;
+            return (
+              <tr key={index} style={{ borderTop: '1px solid #E2E8F0' }}>
+                <td style={{ padding: 6 }}>{index + 1}</td>
+                <td style={{ padding: 6 }}>{line.sku ? `${line.sku} · ` : ''}{line.name}</td>
+                <td style={{ padding: 6 }}>{line.unit}</td>
+                <td style={{ padding: 6, textAlign: 'right' }}>{line.quantity.toLocaleString('vi-VN')}</td>
+                <td style={{ padding: 6, textAlign: 'right' }}>{money(line.unitPrice)}</td>
+                <td style={{ padding: 6, textAlign: 'right' }}>{line.discount ? money(line.discount) : '-'}</td>
+                <td style={{ padding: 6, textAlign: 'right' }}>{money(line.amount)}</td>
+              </tr>
+            );
+          })}
         </tbody>
       </table>
+      <DialogPaginationBar current={linesPager.page} pageSize={linesPager.pageSize} total={linesPager.total} unitLabel="dòng hàng" onChange={linesPager.onChange} />
       {document && (
         <div style={{ marginTop: 12, textAlign: 'right', color: '#64748B' }}>
           Tiền hàng chưa thuế {money(document.amount - document.vatAmount)}, thuế GTGT {document.vatRate}% {money(document.vatAmount)}, tổng {money(document.amount)}

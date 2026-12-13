@@ -25,6 +25,7 @@ import {
   ReloadOutlined,
 } from '@ant-design/icons';
 import { KTable } from '../../components/KTable';
+import { DialogPaginationBar, useDialogPagination } from '../../components/DialogPaginationBar';
 import { ContactSelect } from '../crm/ContactSelect';
 import { EmployeeSelect } from '../hr/EmployeeSelect';
 import { resolveCanonicalEntityId } from '../../services/dataService';
@@ -108,6 +109,7 @@ export const LicensesModule: React.FC = () => {
   const [detailItem, setDetailItem] = useState<SoftwareLicense | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [showKey, setShowKey] = useState<boolean>(false);
+  const licenseUsersPager = useDialogPagination(detailItem?.allocatedUsers, drawerOpen ? detailItem?.key : null, 10);
 
   // Seat allocation modal state
   const [seatModalOpen, setSeatModalOpen] = useState(false);
@@ -678,10 +680,10 @@ export const LicensesModule: React.FC = () => {
                     </tr>
                   </thead>
                   <tbody>
-                    {detailItem.allocatedUsers && detailItem.allocatedUsers.length > 0 ? (
-                      detailItem.allocatedUsers.map((user, idx) => (
-                        <tr key={idx} style={{ borderBottom: '1px solid #F1F5F9' }}>
-                          <td style={{ padding: '7px 10px', fontWeight: 600 }}>
+                    {licenseUsersPager.pageItems.length > 0 ? (
+                      licenseUsersPager.pageItems.map((user, idx) => (
+                        <tr key={licenseUsersPager.startIndex + idx} style={{ borderBottom: '1px solid #F1F5F9' }}>
+                          <td style={{ padding: '7px 10px' }}>
                             <div>{user.name}</div>
                             <div style={{ fontSize: 11, color: '#64748B' }}>{user.email}</div>
                           </td>
@@ -704,6 +706,13 @@ export const LicensesModule: React.FC = () => {
                   </tbody>
                 </table>
               </div>
+              <DialogPaginationBar
+                current={licenseUsersPager.page}
+                pageSize={licenseUsersPager.pageSize}
+                total={licenseUsersPager.total}
+                unitLabel="ghế"
+                onChange={licenseUsersPager.onChange}
+              />
             </div>
 
             {/* Action Buttons */}

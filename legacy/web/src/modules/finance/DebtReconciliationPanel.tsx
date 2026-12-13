@@ -220,7 +220,8 @@ export const DebtReconciliationPanel: React.FC<{
             <KTable
               dataSource={detailRow.vouchers}
               rowKey="key"
-              pagination={{ pageSize: 8 }}
+              pagination={{ pageSize: 8, showSizeChanger: true }}
+              disableCache
               columns={[
                 { title: 'Số chứng từ', dataIndex: 'code', key: 'code', width: 130 },
                 { title: 'Ngày CT', dataIndex: 'documentDate', key: 'documentDate', width: 110 },

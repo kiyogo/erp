@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Alert, Button, Input, Modal, message } from '../../custom-ui';
+import { DialogPaginationBar, useDialogPagination } from '../../components/DialogPaginationBar';
 import { financeLedgerPostingApi, type LedgerPreviewLine, type LedgerSourceKind } from '../../api/endpoints';
 
 const formatMoney = (value: number) => (value ? value.toLocaleString('vi-VN') : '');
@@ -41,6 +42,7 @@ export const LedgerPostingModal: React.FC<Props> = ({ target, onClose, onPosted 
   const [meta, setMeta] = useState<{ voucherCode: string; entryDate: string; amount: number } | null>(null);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
+  const linesPager = useDialogPagination(lines, target ? `${target.kind}:${target.key}` : null, 10);
 
   useEffect(() => {
     if (!target) return;
@@ -84,18 +86,22 @@ export const LedgerPostingModal: React.FC<Props> = ({ target, onClose, onPosted 
         <table style={{ width: '100%', borderCollapse: 'collapse' }}>
           <thead><tr style={{ color: '#64748B', textAlign: 'left' }}><th style={{ width: 150 }}>Tài khoản</th><th style={{ textAlign: 'right' }}>Nợ</th><th style={{ textAlign: 'right' }}>Có</th><th style={{ paddingLeft: 12 }}>Nội dung</th></tr></thead>
           <tbody>
-            {lines.map((line, index) => (
-              <tr key={`${line.defaultAccount}-${index}`}>
-                <td style={{ padding: '4px 0' }}>
-                  <Input value={accounts[line.defaultAccount] ?? line.account} onChange={(event: React.ChangeEvent<HTMLInputElement>) => setAccounts((current) => ({ ...current, [line.defaultAccount]: event.target.value }))} placeholder={line.alternatives.slice(0, 3).join(', ')} />
-                </td>
-                <td style={{ textAlign: 'right' }}>{formatMoney(line.debit)}</td>
-                <td style={{ textAlign: 'right' }}>{formatMoney(line.credit)}</td>
-                <td style={{ paddingLeft: 12, color: '#64748B' }}>{line.note}</td>
-              </tr>
-            ))}
+            {linesPager.pageItems.map((line, pageIdx) => {
+              const index = linesPager.startIndex + pageIdx;
+              return (
+                <tr key={`${line.defaultAccount}-${index}`}>
+                  <td style={{ padding: '4px 0' }}>
+                    <Input value={accounts[line.defaultAccount] ?? line.account} onChange={(event: React.ChangeEvent<HTMLInputElement>) => setAccounts((current) => ({ ...current, [line.defaultAccount]: event.target.value }))} placeholder={line.alternatives.slice(0, 3).join(', ')} />
+                  </td>
+                  <td style={{ textAlign: 'right' }}>{formatMoney(line.debit)}</td>
+                  <td style={{ textAlign: 'right' }}>{formatMoney(line.credit)}</td>
+                  <td style={{ paddingLeft: 12, color: '#64748B' }}>{line.note}</td>
+                </tr>
+              );
+            })}
           </tbody>
         </table>
+        <DialogPaginationBar current={linesPager.page} pageSize={linesPager.pageSize} total={linesPager.total} unitLabel="dòng bút toán" onChange={linesPager.onChange} />
         {loading && <div style={{ color: '#64748B', marginTop: 12 }}>Đang dựng bút toán...</div>}
         <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 18 }}>
           <Button onClick={onClose}>Hủy</Button>

@@ -762,14 +762,14 @@ export const RecruitmentModule: React.FC = () => {
           <Select value={candidateStage} onChange={setCandidateStage} options={[{ value: 'all', label: 'Tất cả giai đoạn' }, ...recruitmentStages]} style={{ width: 170 }} />
           <Button type="primary" icon={<PlusOutlined />} disabled={currentJob?.status !== 'Đang tuyển dụng' || !!loadError} onClick={() => openCandidate()}>Tiếp nhận ứng viên</Button>
         </div>
-        <KTable dataSource={visibleCandidates} columns={candidateColumns} pagination={{ pageSize: 8 }} />
+        <KTable dataSource={visibleCandidates} columns={candidateColumns} pagination={{ pageSize: 8, showSizeChanger: true }} disableCache />
       </Modal>
 
       <Modal title={`Kho tiềm năng · ${talentPoolCandidates.length} ứng viên`} open={talentPoolOpen} onCancel={() => setTalentPoolOpen(false)} footer={null} width={900}>
         <div style={{ display: 'flex', gap: 8, margin: '14px 0', flexWrap: 'wrap' }}>
           <Input prefix={<SearchOutlined />} value={talentPoolSearch} onChange={event => setTalentPoolSearch(event.target.value)} placeholder="Tìm tên, email, địa điểm, tài khoản cá nhân, nguồn..." style={{ flex: 1, minWidth: 220 }} allowClear />
         </div>
-        <KTable dataSource={talentPoolCandidates} columns={candidateColumns} pagination={{ pageSize: 8 }} />
+        <KTable dataSource={talentPoolCandidates} columns={candidateColumns} pagination={{ pageSize: 8, showSizeChanger: true }} disableCache />
       </Modal>
 
       <Modal title="Lịch phỏng vấn" open={calendarOpen} onCancel={() => setCalendarOpen(false)} footer={null} width={1000}>

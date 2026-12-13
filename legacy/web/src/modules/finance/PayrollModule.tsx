@@ -10,7 +10,7 @@ import {
 import { KTable } from '../../components/KTable';
 import { Alert, Modal, Drawer, Select, Button, Input, message, Card, Tag } from '../../custom-ui';
 import { dataService, PayrollRecord, resolveCanonicalEntityId } from '../../services/dataService';
-import { employeesApi, EnterpriseEmployee, financeCashApi, financePaymentAccountsApi, FinancePaymentAccount, payrollCalculationApi, PayrollCalculationResult, payrollLedgerApi, systemApi } from '../../api/endpoints';
+import { collectionsApi, employeesApi, EnterpriseEmployee, financeCashApi, financePaymentAccountsApi, FinancePaymentAccount, payrollCalculationApi, PayrollCalculationResult, payrollLedgerApi, systemApi } from '../../api/endpoints';
 import { computeTimesheetSnapshotFingerprint, fetchAllCollectionRows } from '../attendance/TimesheetBoardDialog';
 import { downloadFile, generateValidPdfBlob, generateValidXlsxBlob } from '../../utils/fileExporter';
 import { filterPayrollForMonth, normalizePayrollMonth, payrollBankRows, payrollReportRows } from './payrollExports';
@@ -45,6 +45,12 @@ export const PayrollModule: React.FC = () => {
   const [sheetStartDate, setSheetStartDate] = useState(`${new Date().getFullYear()}-${String(new Date().getMonth() + 1).padStart(2, '0')}-01`);
   const [sheetEndDate, setSheetEndDate] = useState('');
   const [selectedUnits, setSelectedUnits] = useState<string[]>([]);
+  const [sheetOrgUnits, setSheetOrgUnits] = useState<any[]>([]);
+  const [sheetOrgUnitsTotal, setSheetOrgUnitsTotal] = useState(0);
+  const [sheetOrgUnitsPage, setSheetOrgUnitsPage] = useState(1);
+  const [sheetOrgUnitsPageSize, setSheetOrgUnitsPageSize] = useState(10);
+  const [sheetOrgUnitsLoading, setSheetOrgUnitsLoading] = useState(false);
+  const sheetOrgUnitsReqRef = React.useRef(0);
   const [paymentMethod, setPaymentMethod] = useState<'Tiền mặt' | 'Tiền gửi'>('Tiền mặt');
   const [paymentDate, setPaymentDate] = useState(() => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date()));
   const [paymentRows, setPaymentRows] = useState<PayrollRecord[]>([]);
@@ -75,6 +81,27 @@ export const PayrollModule: React.FC = () => {
   const [adjustReason, setAdjustReason] = useState('');
   const [adjustSnapshotId, setAdjustSnapshotId] = useState('');
   const [creatingAdjustment, setCreatingAdjustment] = useState(false);
+
+  useEffect(() => {
+    if (!sheetDialog) return;
+    const reqId = ++sheetOrgUnitsReqRef.current;
+    setSheetOrgUnitsLoading(true);
+    collectionsApi.get<any>('business_org_units', { page: sheetOrgUnitsPage, limit: sheetOrgUnitsPageSize }).then((res) => {
+      if (reqId !== sheetOrgUnitsReqRef.current) return;
+      const rows = Array.isArray(res.data?.data) ? res.data.data : [];
+      setSheetOrgUnits(rows.map((unit: any) => ({ ...unit, key: String(unit.key || unit.id || unit.departmentId || '') })));
+      setSheetOrgUnitsTotal(Number(res.data?.pagination?.total ?? rows.length));
+    }).catch(() => {
+      if (reqId !== sheetOrgUnitsReqRef.current) return;
+      const fallback = dataService.getOrgUnits();
+      const start = (sheetOrgUnitsPage - 1) * sheetOrgUnitsPageSize;
+      setSheetOrgUnits(fallback.slice(start, start + sheetOrgUnitsPageSize));
+      setSheetOrgUnitsTotal(fallback.length);
+    }).finally(() => {
+      if (reqId === sheetOrgUnitsReqRef.current) setSheetOrgUnitsLoading(false);
+    });
+    return () => { sheetOrgUnitsReqRef.current += 1; };
+  }, [sheetDialog, sheetOrgUnitsPage, sheetOrgUnitsPageSize]);
 
   const loadData = () => {
     setData(dataService.getPayroll());
@@ -495,7 +522,6 @@ export const PayrollModule: React.FC = () => {
       setCalcSaving(false);
     }
   };
-  const orgUnits = dataService.getOrgUnits();
   const payrollSheets = payrollSheetsList;
   const totalPayroll = periodData.reduce((sum, item) => sum + item.netSalary, 0);
   const grossPayroll = periodData.reduce((sum, item) => sum + item.baseSalary + item.allowance + item.bonus + (item.overtimePay || 0), 0);
@@ -765,7 +791,7 @@ export const PayrollModule: React.FC = () => {
   return (
     <div style={{ padding: '16px 10px', width: '100%', boxSizing: 'border-box' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 12 }}>
-        {!isAttendance && !isInsurance && !isDisburse && !isAccounting && <Button onClick={() => setSheetDialog(true)}>Thêm bảng lương</Button>}
+        {!isAttendance && !isInsurance && !isDisburse && !isAccounting && <Button onClick={() => { setSheetOrgUnitsPage(1); setSheetDialog(true); }}>Thêm bảng lương</Button>}
         {!isAttendance && !isInsurance && !isDisburse && !isAccounting && <Button type="primary" onClick={() => { setCalcResult(null); setCalcOpen(true); }}>Tính lương tự động</Button>}
         <span style={{ fontSize: 13, color: '#64748B' }}>Kỳ lương:</span>
         <Select value={selectedMonth} onChange={(month) => { setSelectedMonth(month); setEmployerCharge(''); setInsuranceBreakdown({ employerSocial: '', employerHealth: '', employerUnemployment: '', employeeSocial: '', employeeHealth: '', employeeUnemployment: '' }); setInsuranceLoaded(false); setInsuranceAllocations({ '3383': '', '3384': '', '3385': '', '3386': '' }); setInsurancePaymentReference(''); }} options={availableMonths} style={{ width: 160 }} />
@@ -789,8 +815,50 @@ export const PayrollModule: React.FC = () => {
           <label style={{ gridColumn: '1 / -1' }}>Tên bảng lương<Input value={sheetName} onChange={(e: any) => setSheetName(e.target.value)} /></label>
           <label style={{ gridColumn: '1 / -1' }}><input type="checkbox" checked={sheetBase} onChange={(e) => setSheetBase(e.target.checked)} /> Tạo bảng lương dựa trên bảng lương khác</label>
         </div>
-        <div style={{ display: 'flex', justifyContent: 'space-between', margin: '14px 0 6px' }}><span>Đơn vị áp dụng</span><Button onClick={() => setSelectedUnits(orgUnits.map((unit) => unit.key))}>Chọn tất cả</Button></div>
-        <div style={{ maxHeight: 210, overflow: 'auto' }}><table style={{ width: '100%', borderCollapse: 'collapse' }}><thead><tr><th></th><th>Mã đơn vị</th><th>Tên đơn vị</th><th>Cấp tổ chức</th></tr></thead><tbody>{orgUnits.map((unit) => <tr key={unit.key}><td><input type="checkbox" checked={selectedUnits.includes(unit.key)} onChange={(e) => setSelectedUnits((values) => e.target.checked ? [...values, unit.key] : values.filter((value) => value !== unit.key))} /></td><td>{unit.code}</td><td>{unit.name}</td><td>{unit.manager ? 'Phòng ban' : 'Tổng công ty/Công ty'}</td></tr>)}</tbody></table><div>Tổng số: {orgUnits.length} bản ghi</div></div>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', margin: '14px 0 6px' }}>
+          <span>Đơn vị áp dụng</span>
+          <div style={{ display: 'flex', gap: 6 }}>
+            {selectedUnits.length > 0 && <Button onClick={() => setSelectedUnits([])}>Bỏ chọn ({selectedUnits.length})</Button>}
+            <Button onClick={() => setSelectedUnits((prev) => Array.from(new Set([...prev, ...sheetOrgUnits.map((unit) => String(unit.key))]))) }>Chọn trang này</Button>
+          </div>
+        </div>
+        <KTable
+          dataSource={sheetOrgUnits}
+          loading={sheetOrgUnitsLoading}
+          rowKey="key"
+          disableCache
+          columns={[
+            {
+              title: '',
+              key: 'select',
+              width: 44,
+              render: (_: unknown, unit: any) => {
+                const unitKey = String(unit.key);
+                return (
+                  <input
+                    type="checkbox"
+                    checked={selectedUnits.includes(unitKey)}
+                    onChange={(e) => setSelectedUnits((values) => e.target.checked ? (values.includes(unitKey) ? values : [...values, unitKey]) : values.filter((value) => value !== unitKey))}
+                  />
+                );
+              },
+            },
+            { title: 'Mã đơn vị', dataIndex: 'code', key: 'code', width: 140 },
+            { title: 'Tên đơn vị', dataIndex: 'name', key: 'name' },
+            { title: 'Cấp tổ chức', key: 'level', width: 180, render: (_: unknown, unit: any) => (unit.manager ? 'Phòng ban' : 'Tổng công ty/Công ty') },
+          ]}
+          pagination={{
+            current: sheetOrgUnitsPage,
+            pageSize: sheetOrgUnitsPageSize,
+            total: sheetOrgUnitsTotal,
+            showSizeChanger: true,
+            onChange: (page: number, pageSize: number) => {
+              setSheetOrgUnitsPage(page);
+              setSheetOrgUnitsPageSize(pageSize);
+            },
+          }}
+        />
+        <div style={{ fontSize: 12, color: '#64748B', marginTop: 6 }}>Tổng số: {sheetOrgUnitsTotal} bản ghi · Đã chọn: {selectedUnits.length}</div>
       </Modal>
       <Modal title="Tính lương tự động" open={calcOpen} onCancel={() => !calcSaving && setCalcOpen(false)} onOk={saveCalculation} okText="Tạo phiếu lương" cancelText="Hủy" confirmLoading={calcSaving} okButtonProps={{ disabled: calcNewRows.length === 0 || isPeriodImmutable || (calcBasis === 'attendance' && !activeSnapshot) }} width="min(1100px, 95vw)">
         {isPeriodImmutable && (

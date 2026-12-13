@@ -1,5 +1,6 @@
 import { dataService } from '../../services/dataService';
-import React, { useEffect, useState } from 'react';
+import { collectionsApi } from '../../api/endpoints';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   DownloadOutlined,
   PrinterOutlined,
@@ -24,6 +25,11 @@ export const PlanReportsModule: React.FC = () => {
   const [progress, setProgress] = useState<ReportProgressSource[]>([]);
   const [budgets, setBudgets] = useState<ReportBudgetSource[]>([]);
   const [savedReports, setSavedReports] = useState<Array<PlanReportRow & { reportPeriod?: string; generatedAt?: string }>>([]);
+  const [savedReportsPage, setSavedReportsPage] = useState(1);
+  const [savedReportsPageSize, setSavedReportsPageSize] = useState(8);
+  const [savedReportsTotal, setSavedReportsTotal] = useState(0);
+  const [savedReportsLoading, setSavedReportsLoading] = useState(false);
+  const savedReportsReqRef = useRef(0);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
 
@@ -34,14 +40,12 @@ export const PlanReportsModule: React.FC = () => {
       setPlans(dataService.getGenericData('plan_items') || []);
       setProgress(dataService.getGenericData('plan_progress') || []);
       setBudgets(dataService.getGenericData('finance_budgets') || []);
-      setSavedReports(dataService.getGenericData('plan_reports') || []);
     };
     const unsub = dataService.subscribe(sync);
     void Promise.allSettled([
       dataService.refreshGenericData('plan_items'),
       dataService.refreshGenericData('plan_progress'),
       dataService.refreshGenericData('finance_budgets'),
-      dataService.refreshGenericData('plan_reports'),
     ]).then((results) => {
       if (!active) return;
       sync();
@@ -59,6 +63,28 @@ export const PlanReportsModule: React.FC = () => {
 
   const [modalOpen, setModalOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
+
+  useEffect(() => {
+    if (!historyOpen) return;
+    const reqId = ++savedReportsReqRef.current;
+    setSavedReportsLoading(true);
+    void collectionsApi.get<PlanReportRow & { reportPeriod?: string; generatedAt?: string }>('plan_reports', {
+      page: savedReportsPage,
+      limit: savedReportsPageSize,
+    }).then((res) => {
+      if (reqId !== savedReportsReqRef.current) return;
+      const rows = Array.isArray(res.data?.data) ? res.data.data : [];
+      setSavedReports(rows);
+      setSavedReportsTotal(Number(res.data?.pagination?.total ?? rows.length));
+    }).catch(() => {
+      if (reqId !== savedReportsReqRef.current) return;
+      setSavedReports([]);
+      setSavedReportsTotal(0);
+    }).finally(() => {
+      if (reqId === savedReportsReqRef.current) setSavedReportsLoading(false);
+    });
+    return () => { savedReportsReqRef.current += 1; };
+  }, [historyOpen, savedReportsPage, savedReportsPageSize]);
   const [form] = Form.useForm();
   const reportRows = buildPlanReportRows(plans, progress, budgets, period);
   const years = availablePlanReportYears(plans, budgets);
@@ -305,8 +331,8 @@ export const PlanReportsModule: React.FC = () => {
             Xuất Excel
           </Button>
 
-          <Button icon={<HistoryOutlined />} onClick={() => setHistoryOpen(true)}>
-            Báo cáo đã lưu ({savedReports.length})
+          <Button icon={<HistoryOutlined />} onClick={() => { setSavedReportsPage(1); setHistoryOpen(true); }}>
+            {savedReportsTotal > 0 ? `Báo cáo đã lưu (${savedReportsTotal})` : 'Báo cáo đã lưu'}
           </Button>
 
           <Button
@@ -478,9 +504,20 @@ export const PlanReportsModule: React.FC = () => {
 
       <Modal title="Báo cáo đã lưu" open={historyOpen} onCancel={() => setHistoryOpen(false)} footer={null} width={900}>
         <KTable
-          dataSource={[...savedReports].sort((a, b) => String(b.generatedAt || '').localeCompare(String(a.generatedAt || '')))}
+          loading={savedReportsLoading}
+          dataSource={savedReports}
           rowKey="key"
-          pagination={{ pageSize: 8 }}
+          pagination={{
+            current: savedReportsPage,
+            pageSize: savedReportsPageSize,
+            total: savedReportsTotal,
+            showSizeChanger: true,
+            onChange: (page, size) => {
+              setSavedReportsPage(size !== savedReportsPageSize ? 1 : page);
+              setSavedReportsPageSize(size);
+            },
+          }}
+          disableCache
           columns={[
             { title: 'Kỳ', dataIndex: 'reportPeriod', key: 'reportPeriod', render: (value: string) => value === 'all' ? 'Tất cả kỳ' : value },
             { title: 'Đơn vị', dataIndex: 'department', key: 'department' },

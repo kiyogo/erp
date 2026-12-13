@@ -20,6 +20,7 @@ import {
   LockOutlined,
 } from '@ant-design/icons';
 import { KTable } from '../../components/KTable';
+import { DialogPaginationBar, useDialogPagination } from '../../components/DialogPaginationBar';
 import { Modal, Drawer, Form, Input, Select, Button, message, Card, Tag, Alert, Checkbox } from '../../custom-ui';
 
 export interface DisposalItem {
@@ -133,6 +134,7 @@ export const AssetDisposalModule: React.FC = () => {
   const [ledgerTarget, setLedgerTarget] = useState<{ kind: 'asset-disposals'; key: string; title: string } | null>(null);
   const [finalVatRate, setFinalVatRate] = useState(10);
   const [finalInvoiceDate, setFinalInvoiceDate] = useState('');
+  const disposalJournalPager = useDialogPagination(detailItem?.journal, drawerOpen ? detailItem?.key : null, 10);
 
   const [form] = Form.useForm();
   const [finalizeForm] = Form.useForm();
@@ -679,19 +681,28 @@ export const AssetDisposalModule: React.FC = () => {
                 {detailItem.disposalMethod.startsWith('Bán') && <div style={{ marginTop: 4 }}>Thuế GTGT {Number(detailItem.vatAmount || 0).toLocaleString('vi-VN')} ₫ ({detailItem.vatRate}%), tổng thu {Number(detailItem.totalReceived || 0).toLocaleString('vi-VN')} ₫</div>}
                 {(detailItem.disposalWarnings || []).map((warning) => <div key={warning} style={{ marginTop: 4, color: '#D97706' }}>{warning}</div>)}
                 {(detailItem.journal || []).length > 0 && (
-                  <table style={{ width: '100%', borderCollapse: 'collapse', marginTop: 8 }}>
-                    <thead><tr style={{ color: '#64748B', textAlign: 'left' }}><th>TK</th><th>Nợ</th><th>Có</th><th>Nội dung</th></tr></thead>
-                    <tbody>
-                      {(detailItem.journal || []).map((line, index) => (
-                        <tr key={`${line.account}-${index}`}>
-                          <td>{line.account}</td>
-                          <td>{line.debit ? line.debit.toLocaleString('vi-VN') : ''}</td>
-                          <td>{line.credit ? line.credit.toLocaleString('vi-VN') : ''}</td>
-                          <td style={{ color: '#64748B' }}>{line.note}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
+                  <>
+                    <table style={{ width: '100%', borderCollapse: 'collapse', marginTop: 8 }}>
+                      <thead><tr style={{ color: '#64748B', textAlign: 'left' }}><th>TK</th><th>Nợ</th><th>Có</th><th>Nội dung</th></tr></thead>
+                      <tbody>
+                        {disposalJournalPager.pageItems.map((line, index) => (
+                          <tr key={`${line.account}-${disposalJournalPager.startIndex + index}`}>
+                            <td>{line.account}</td>
+                            <td>{line.debit ? line.debit.toLocaleString('vi-VN') : ''}</td>
+                            <td>{line.credit ? line.credit.toLocaleString('vi-VN') : ''}</td>
+                            <td style={{ color: '#64748B' }}>{line.note}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                    <DialogPaginationBar
+                      current={disposalJournalPager.page}
+                      pageSize={disposalJournalPager.pageSize}
+                      total={disposalJournalPager.total}
+                      unitLabel="dòng bút toán"
+                      onChange={disposalJournalPager.onChange}
+                    />
+                  </>
                 )}
                 <div style={{ fontSize: 11.5, color: '#64748B', marginTop: 6 }}>Bút toán dựng sẵn; đổi mã tài khoản chi tiết theo danh mục đang dùng khi ghi sổ.</div>
                 {(detailItem.journal || []).length > 0 && (ledgerPosted.has(ledgerReference('asset-disposals', detailItem.key))

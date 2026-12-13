@@ -18,7 +18,7 @@ import {
   UsergroupAddOutlined,
 } from '@ant-design/icons';
 import { KTable } from '../../components/KTable';
-import { Modal, Form, Input, Select, Button, message, Tag, Drawer, Card, Tooltip } from '../../custom-ui';
+import { Modal, Form, Input, Select, Button, message, Tag, Drawer, Card, Tooltip, Pagination } from '../../custom-ui';
 import { exportRowsToXlsx } from '../../utils/fileExporter';
 import { collectionsApi, employeesApi, EnterpriseEmployee } from '../../api/endpoints';
 import { dataService } from '../../services/dataService';
@@ -81,15 +81,24 @@ export const UniformsModule: React.FC = () => {
 
   // Khối Nhân viên tham gia
   const [participatingEmployees, setParticipatingEmployees] = useState<ParticipatingEmployee[]>([]);
+  const [participatingPage, setParticipatingPage] = useState(1);
+  const [participatingPageSize, setParticipatingPageSize] = useState(10);
 
   // Khối Tài liệu đính kèm
   const [attachments, setAttachments] = useState<AttachedDocument[]>([]);
 
-  // Modal chọn nhân viên tham gia
+  // Modal chọn nhân viên tham gia (phân trang phía máy chủ, chỉ tải trang 1 khi mở)
   const [employeePickerOpen, setEmployeePickerOpen] = useState(false);
   const [selectedPickerKeys, setSelectedPickerKeys] = useState<string[]>([]);
   const [pickerSearch, setPickerSearch] = useState('');
   const [pickerDept, setPickerDept] = useState('');
+  const [pickerRows, setPickerRows] = useState<EnterpriseEmployee[]>([]);
+  const [pickerPage, setPickerPage] = useState(1);
+  const [pickerPageSize, setPickerPageSize] = useState(10);
+  const [pickerTotal, setPickerTotal] = useState(0);
+  const [pickerLoading, setPickerLoading] = useState(false);
+  const pickerReqRef = React.useRef(0);
+  const selectedPickerMapRef = React.useRef<Map<string, EnterpriseEmployee>>(new Map());
 
   // Drawer xem chi tiết
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -118,6 +127,33 @@ export const UniformsModule: React.FC = () => {
     void loadData();
   }, []);
 
+  useEffect(() => {
+    if (!employeePickerOpen) return;
+    const reqId = ++pickerReqRef.current;
+    setPickerLoading(true);
+    const timer = setTimeout(() => {
+      void employeesApi.getPage({
+        page: pickerPage,
+        limit: pickerPageSize,
+        q: pickerSearch.trim() || undefined,
+        department: pickerDept || undefined,
+        activeOnly: '1',
+      }).then((res) => {
+        if (reqId !== pickerReqRef.current) return;
+        const rows = (res.data?.data || []).filter((e: any) => Boolean(e?.id || e?.userId));
+        setPickerRows(rows);
+        setPickerTotal(Number(res.data?.pagination?.total ?? rows.length));
+      }).catch(() => {
+        if (reqId !== pickerReqRef.current) return;
+        setPickerRows([]);
+        setPickerTotal(0);
+      }).finally(() => {
+        if (reqId === pickerReqRef.current) setPickerLoading(false);
+      });
+    }, pickerSearch ? 250 : 0);
+    return () => { clearTimeout(timer); pickerReqRef.current += 1; };
+  }, [employeePickerOpen, pickerPage, pickerPageSize, pickerSearch, pickerDept]);
+
   const totalQuantity = data.reduce((sum, item) => sum + (item.quantity || 0), 0);
   const deliveredCount = data.filter((d) => d.status === 'Đã bàn giao').length;
   const pendingCount = data.filter((d) => d.status === 'Chờ cấp phát' || d.status === 'Chưa thực hiện').length;
@@ -132,6 +168,7 @@ export const UniformsModule: React.FC = () => {
     setBatchYear(yearStr);
     setBatchStatus('Chưa thực hiện');
     setParticipatingEmployees([]);
+    setParticipatingPage(1);
     setAttachments([]);
     setModalOpen(true);
   };
@@ -278,11 +315,9 @@ export const UniformsModule: React.FC = () => {
   };
 
   const confirmSelectEmployees = () => {
-    const pool = employees.filter((e) => Boolean(e.id || e.userId));
-    const selected = pool.filter(e => {
-      const canonicalId = String(e.id || e.userId || '');
-      return Boolean(canonicalId) && selectedPickerKeys.includes(canonicalId);
-    });
+    const selected = selectedPickerKeys
+      .map((id) => selectedPickerMapRef.current.get(id) || pickerRows.find((e) => String(e.id || e.userId || '') === id) || employees.find((e) => String(e.id || e.userId || '') === id))
+      .filter((e): e is EnterpriseEmployee => Boolean(e));
 
     const existingIds = new Set(participatingEmployees.map(e => e.employeeId));
     const toAdd = selected.filter(e => !existingIds.has(String(e.id || e.userId || '')));
@@ -333,14 +368,6 @@ export const UniformsModule: React.FC = () => {
       (item.batchName || '').toLowerCase().includes(searchText.toLowerCase());
 
     return matchStatus && matchSearch;
-  });
-
-  const filteredPickerEmployees = employees.filter(e => {
-    const name = (e.name || (e as any).fullName || '').toLowerCase();
-    const code = (e.employeeCode || e.code || '').toLowerCase();
-    const matchSearch = !pickerSearch.trim() || name.includes(pickerSearch.toLowerCase()) || code.includes(pickerSearch.toLowerCase());
-    const matchDept = !pickerDept || (e.department || '').toLowerCase() === pickerDept.toLowerCase();
-    return matchSearch && matchDept;
   });
 
   const columns = [
@@ -662,6 +689,10 @@ export const UniformsModule: React.FC = () => {
                   icon={<PlusOutlined />}
                   onClick={() => {
                     setSelectedPickerKeys([]);
+                    selectedPickerMapRef.current.clear();
+                    setPickerSearch('');
+                    setPickerDept('');
+                    setPickerPage(1);
                     setEmployeePickerOpen(true);
                   }}
                   style={{ color: '#009688', borderColor: '#009688', height: 32 }}
@@ -687,77 +718,97 @@ export const UniformsModule: React.FC = () => {
                 <div style={{ fontSize: 13, color: '#64748B' }}>Chưa có dữ liệu</div>
               </div>
             ) : (
-              <div style={{ maxHeight: 260, overflowY: 'auto' }}>
-                <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
-                  <thead>
-                    <tr style={{ background: '#F8FAFC', borderBottom: '1px solid #E2E8F0', textAlign: 'left', color: '#475569' }}>
-                      <th style={{ padding: '8px 12px', width: 45, textAlign: 'center' }}>STT</th>
-                      <th style={{ padding: '8px 12px', width: 120 }}>Mã NV</th>
-                      <th style={{ padding: '8px 12px', width: 180 }}>Họ và tên</th>
-                      <th style={{ padding: '8px 12px' }}>Đơn vị</th>
-                      <th style={{ padding: '8px 12px', width: 100 }}>Kích cỡ</th>
-                      <th style={{ padding: '8px 12px', width: 90 }}>Số lượng</th>
-                      <th style={{ padding: '8px 12px', width: 48, textAlign: 'center' }}></th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {participatingEmployees.map((emp, idx) => (
-                      <tr key={emp.id} style={{ borderBottom: '1px solid #F1F5F9' }}>
-                        <td style={{ padding: '8px 12px', color: '#64748B', textAlign: 'center', verticalAlign: 'middle' }}>{idx + 1}</td>
-                        <td style={{ padding: '8px 12px', color: '#009688', verticalAlign: 'middle' }}>{emp.empCode}</td>
-                        <td style={{ padding: '8px 12px', color: '#0F172A', verticalAlign: 'middle' }}>{emp.name}</td>
-                        <td style={{ padding: '8px 12px', color: '#64748B', verticalAlign: 'middle' }}>{emp.department}</td>
-                        <td style={{ padding: '8px 12px', verticalAlign: 'middle' }}>
-                          <Select
-                            value={emp.size}
-                            onChange={val => updateEmployeeSize(emp.id, val)}
-                            options={[
-                              { label: 'S', value: 'S' },
-                              { label: 'M', value: 'M' },
-                              { label: 'L', value: 'L' },
-                              { label: 'XL', value: 'XL' },
-                              { label: 'XXL', value: 'XXL' },
-                            ]}
-                            style={{ width: 85, height: 32 }}
-                          />
-                        </td>
-                        <td style={{ padding: '8px 12px', verticalAlign: 'middle' }}>
-                          <Input
-                            type="number"
-                            min={1}
-                            max={10}
-                            value={emp.quantity}
-                            onChange={e => updateEmployeeQuantity(emp.id, Number(e.target.value) || 1)}
-                            style={{ width: 65, height: 32 }}
-                          />
-                        </td>
-                        <td style={{ padding: '8px 12px', textAlign: 'center', verticalAlign: 'middle' }}>
-                          <Button
-                            type="text"
-                            danger
-                            icon={<DeleteOutlined style={{ fontSize: 16, color: '#EF4444' }} />}
-                            onClick={() => removeParticipatingEmployee(emp.id)}
-                            title="Xóa nhân viên"
-                            aria-label="Xóa"
-                            style={{
-                              width: 32,
-                              height: 32,
-                              minWidth: 32,
-                              padding: 0,
-                              display: 'inline-flex',
-                              alignItems: 'center',
-                              justifyContent: 'center',
-                              border: 'none',
-                              background: 'transparent',
-                              color: '#EF4444',
-                              cursor: 'pointer',
-                            }}
-                          />
-                        </td>
+              <div>
+                <div style={{ maxHeight: 320, overflowY: 'auto' }}>
+                  <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
+                    <thead>
+                      <tr style={{ background: '#F8FAFC', borderBottom: '1px solid #E2E8F0', textAlign: 'left', color: '#475569' }}>
+                        <th style={{ padding: '8px 12px', width: 45, textAlign: 'center' }}>STT</th>
+                        <th style={{ padding: '8px 12px', width: 120 }}>Mã NV</th>
+                        <th style={{ padding: '8px 12px', width: 180 }}>Họ và tên</th>
+                        <th style={{ padding: '8px 12px' }}>Đơn vị</th>
+                        <th style={{ padding: '8px 12px', width: 100 }}>Kích cỡ</th>
+                        <th style={{ padding: '8px 12px', width: 90 }}>Số lượng</th>
+                        <th style={{ padding: '8px 12px', width: 48, textAlign: 'center' }}></th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
+                    </thead>
+                    <tbody>
+                      {(() => {
+                        const safeTotalPages = Math.max(1, Math.ceil(participatingEmployees.length / participatingPageSize));
+                        const safePage = Math.min(participatingPage, safeTotalPages);
+                        const startIdx = (safePage - 1) * participatingPageSize;
+                        return participatingEmployees.slice(startIdx, startIdx + participatingPageSize).map((emp, idx) => (
+                          <tr key={emp.id} style={{ borderBottom: '1px solid #F1F5F9' }}>
+                            <td style={{ padding: '8px 12px', color: '#64748B', textAlign: 'center', verticalAlign: 'middle' }}>{startIdx + idx + 1}</td>
+                            <td style={{ padding: '8px 12px', color: '#009688', verticalAlign: 'middle' }}>{emp.empCode}</td>
+                            <td style={{ padding: '8px 12px', color: '#0F172A', verticalAlign: 'middle' }}>{emp.name}</td>
+                            <td style={{ padding: '8px 12px', color: '#64748B', verticalAlign: 'middle' }}>{emp.department}</td>
+                            <td style={{ padding: '8px 12px', verticalAlign: 'middle' }}>
+                              <Select
+                                value={emp.size}
+                                onChange={val => updateEmployeeSize(emp.id, val)}
+                                options={[
+                                  { label: 'S', value: 'S' },
+                                  { label: 'M', value: 'M' },
+                                  { label: 'L', value: 'L' },
+                                  { label: 'XL', value: 'XL' },
+                                  { label: 'XXL', value: 'XXL' },
+                                ]}
+                                style={{ width: 85, height: 32 }}
+                              />
+                            </td>
+                            <td style={{ padding: '8px 12px', verticalAlign: 'middle' }}>
+                              <Input
+                                type="number"
+                                min={1}
+                                max={10}
+                                value={emp.quantity}
+                                onChange={e => updateEmployeeQuantity(emp.id, Number(e.target.value) || 1)}
+                                style={{ width: 65, height: 32 }}
+                              />
+                            </td>
+                            <td style={{ padding: '8px 12px', textAlign: 'center', verticalAlign: 'middle' }}>
+                              <Button
+                                type="text"
+                                danger
+                                icon={<DeleteOutlined style={{ fontSize: 16, color: '#EF4444' }} />}
+                                onClick={() => removeParticipatingEmployee(emp.id)}
+                                title="Xóa nhân viên"
+                                aria-label="Xóa"
+                                style={{
+                                  width: 32,
+                                  height: 32,
+                                  minWidth: 32,
+                                  padding: 0,
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  justifyContent: 'center',
+                                  border: 'none',
+                                  background: 'transparent',
+                                  color: '#EF4444',
+                                  cursor: 'pointer',
+                                }}
+                              />
+                            </td>
+                          </tr>
+                        ));
+                      })()}
+                    </tbody>
+                  </table>
+                </div>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 10 }}>
+                  <span style={{ fontSize: 12, color: '#64748B' }}>Tổng {participatingEmployees.length} nhân viên</span>
+                  <Pagination
+                    current={Math.min(participatingPage, Math.max(1, Math.ceil(participatingEmployees.length / participatingPageSize)))}
+                    pageSize={participatingPageSize}
+                    total={participatingEmployees.length}
+                    showSizeChanger
+                    onChange={(page, pageSize) => {
+                      setParticipatingPage(page);
+                      setParticipatingPageSize(pageSize);
+                    }}
+                  />
+                </div>
               </div>
             )}
           </div>
@@ -853,28 +904,45 @@ export const UniformsModule: React.FC = () => {
               prefix={<SearchOutlined style={{ color: '#94A3B8' }} />}
               placeholder="Tìm kiếm nhân viên..."
               value={pickerSearch}
-              onChange={e => setPickerSearch(e.target.value)}
+              onChange={e => { setPickerSearch(e.target.value); setPickerPage(1); }}
               style={{ flex: 1, minWidth: 200, height: 32 }}
               allowClear
             />
             <Select
               placeholder="Tất cả đơn vị"
               value={pickerDept || undefined}
-              onChange={val => setPickerDept(val || '')}
+              onChange={val => { setPickerDept(val || ''); setPickerPage(1); }}
               allowClear
               style={{ width: 200, height: 32 }}
               options={[{ label: 'Tất cả đơn vị', value: '' }, ...deptOptions]}
             />
           </div>
 
-          <div style={{ maxHeight: 300, overflowY: 'auto' }}>
+          <div>
             <KTable
-              dataSource={filteredPickerEmployees}
+              loading={pickerLoading}
+              dataSource={pickerRows}
               rowKey={(r: any) => String(r.id || r.userId || '')}
-              pagination={{ pageSize: 20 }}
+              pagination={{
+                current: pickerPage,
+                pageSize: pickerPageSize,
+                total: pickerTotal,
+                showSizeChanger: true,
+                onChange: (page, size) => {
+                  setPickerPage(size !== pickerPageSize ? 1 : page);
+                  setPickerPageSize(size);
+                },
+              }}
+              disableCache
               rowSelection={{
                 selectedRowKeys: selectedPickerKeys,
-                onChange: (keys: any) => setSelectedPickerKeys(keys),
+                onChange: (keys: any, rows: any[]) => {
+                  for (const r of rows || []) {
+                    const k = String(r.id || r.userId || '');
+                    if (k) selectedPickerMapRef.current.set(k, r);
+                  }
+                  setSelectedPickerKeys(keys);
+                },
                 columnWidth: 36,
               }}
               onRow={(record: any) => {
@@ -883,6 +951,7 @@ export const UniformsModule: React.FC = () => {
                   onClick: (e: React.MouseEvent) => {
                     if ((e.target as HTMLElement).closest('.ant-table-selection-column')) return;
                     if (!key) return;
+                    selectedPickerMapRef.current.set(key, record);
                     setSelectedPickerKeys(prev =>
                       prev.includes(key) ? prev.filter(k => k !== key) : [...prev, key]
                     );

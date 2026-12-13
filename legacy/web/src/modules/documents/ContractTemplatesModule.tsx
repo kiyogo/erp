@@ -12,6 +12,7 @@ import {
 } from '@ant-design/icons';
 import { Button, Checkbox, Input, Modal, Select, Switch, Tag, message } from '../../custom-ui';
 import { KTable } from '../../components/KTable';
+import { DialogPaginationBar, useDialogPagination } from '../../components/DialogPaginationBar';
 import {
   CONTRACT_TEMPLATE_CATEGORY_OPTIONS,
   ContractTemplate,
@@ -81,6 +82,7 @@ export const ContractTemplatesModule: React.FC = () => {
   const [draft, setDraft] = useState<ContractTemplate>(newDraft());
   const [newField, setNewField] = useState<ContractTemplateCustomField>(createCustomField());
   const contentTextareaRef = useRef<HTMLTextAreaElement>(null);
+  const customFieldsPager = useDialogPagination(draft.customFields, fieldManagerOpen ? (draft.id || 'draft') : null, 10);
 
   const handleInsertToken = (tokenKey: string) => {
     const tokenStr = `{{${tokenKey}}}`;
@@ -445,7 +447,7 @@ export const ContractTemplatesModule: React.FC = () => {
 
         {(draft.customFields || []).length === 0 ? (
           <div style={{ padding: '26px 18px', textAlign: 'center', color: '#64748B', border: '1px dashed #CBD5E1', borderRadius: 8 }}>Chưa có trường nào. Nhấn “Thêm trường” để bắt đầu.</div>
-        ) : <div style={{ overflowY: 'auto', overflowX: 'auto', borderTop: '1px solid #E2E8F0', borderBottom: '1px solid #E2E8F0' }}>
+        ) : <div><div style={{ overflowY: 'auto', overflowX: 'auto', borderTop: '1px solid #E2E8F0', borderBottom: '1px solid #E2E8F0' }}>
           <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
             <thead style={{ position: 'sticky', top: 0, zIndex: 2 }}>
               <tr style={{ background: '#F8FAFC', borderBottom: '1px solid #E2E8F0', textAlign: 'left', color: '#475569' }}>
@@ -458,12 +460,13 @@ export const ContractTemplatesModule: React.FC = () => {
               </tr>
             </thead>
             <tbody>
-              {(draft.customFields || []).map((field, index) => {
+              {customFieldsPager.pageItems.map((field, pageIdx) => {
+                const index = customFieldsPager.startIndex + pageIdx;
                 const tokenKey = normalizeFieldKey(field.key || field.label);
                 return (
                   <tr key={`${field.key}-${index}`} style={{ borderBottom: '1px solid #F1F5F9' }}>
-                    <td style={{ padding: '12px 16px', fontWeight: 700, color: '#0F172A' }}>{field.label}</td>
-                    <td style={{ padding: '12px 16px', fontFamily: 'monospace', color: '#009688', fontWeight: 700 }}>
+                    <td style={{ padding: '12px 16px', color: '#0F172A' }}>{field.label}</td>
+                    <td style={{ padding: '12px 16px', fontFamily: 'monospace', color: '#009688' }}>
                       {tokenKey}
                     </td>
                     <td style={{ padding: '12px 16px' }}><Tag color="cyan">{customFieldTypeOptions.find((option) => option.value === field.type)?.label || field.type}</Tag></td>
@@ -471,8 +474,8 @@ export const ContractTemplatesModule: React.FC = () => {
                     <td style={{ padding: '12px 16px' }}>{field.required ? <Tag color="success">Bắt buộc</Tag> : <Tag>Không</Tag>}</td>
                     <td style={{ padding: '12px 20px', textAlign: 'right' }}>
                       <div style={{ display: 'inline-flex', gap: 6 }}>
-                        <Button size="small" type="primary" icon={<EditOutlined />} onClick={() => openEditFieldDialog(index)} style={{ background: '#009688', borderColor: '#009688' }}>Sửa</Button>
-                        <Button size="small" danger icon={<DeleteOutlined />} onClick={() => removeCustomField(index)}>Xóa</Button>
+                        <Button type="primary" icon={<EditOutlined />} onClick={() => openEditFieldDialog(index)} style={{ background: '#009688', borderColor: '#009688' }}>Sửa</Button>
+                        <Button danger icon={<DeleteOutlined />} onClick={() => removeCustomField(index)}>Xóa</Button>
                       </div>
                     </td>
                   </tr>
@@ -480,6 +483,8 @@ export const ContractTemplatesModule: React.FC = () => {
               })}
             </tbody>
           </table>
+        </div>
+        <DialogPaginationBar current={customFieldsPager.page} pageSize={customFieldsPager.pageSize} total={customFieldsPager.total} unitLabel="trường" onChange={customFieldsPager.onChange} />
         </div>}
       </Modal>
 

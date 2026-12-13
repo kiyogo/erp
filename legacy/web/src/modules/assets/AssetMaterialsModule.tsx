@@ -19,6 +19,7 @@ import {
   ArrowDownOutlined,
 } from '@ant-design/icons';
 import { KTable } from '../../components/KTable';
+import { DialogPaginationBar, useDialogPagination } from '../../components/DialogPaginationBar';
 import { Modal, Drawer, Form, Input, Select, Button, message, Card, Tag, Alert, Progress, Tooltip } from '../../custom-ui';
 import { exportRecordToPdf, exportRowsToXlsx } from '../../utils/fileExporter';
 
@@ -71,6 +72,7 @@ export const AssetMaterialsModule: React.FC = () => {
   const [selectedItem, setSelectedItem] = useState<MaterialItem | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [detailItem, setDetailItem] = useState<MaterialItem | null>(null);
+  const materialHistoryPager = useDialogPagination(detailItem?.stockHistory, drawerOpen ? detailItem?.key : null, 10);
 
   const [form] = Form.useForm();
   const [stockForm] = Form.useForm();
@@ -651,9 +653,9 @@ export const AssetMaterialsModule: React.FC = () => {
                     </tr>
                   </thead>
                   <tbody>
-                    {detailItem.stockHistory?.map((row, idx) => (
-                      <tr key={idx} style={{ background: row.type === 'Nhập kho' ? '#F0FDF4' : '#FFFFFF', borderBottom: '1px solid #F1F5F9' }}>
-                        <td style={{ padding: '7px 10px', fontWeight: 600 }}>
+                    {materialHistoryPager.pageItems.map((row, idx) => (
+                      <tr key={row.id || (materialHistoryPager.startIndex + idx)} style={{ background: row.type === 'Nhập kho' ? '#F0FDF4' : '#FFFFFF', borderBottom: '1px solid #F1F5F9' }}>
+                        <td style={{ padding: '7px 10px' }}>
                           <div>{row.ticketCode}</div>
                           <div style={{ fontSize: 11, color: '#64748B' }}>{row.date}</div>
                         </td>
@@ -662,7 +664,7 @@ export const AssetMaterialsModule: React.FC = () => {
                             {row.type === 'Nhập kho' ? <ArrowDownOutlined /> : <ArrowUpOutlined />} {row.type}
                           </Tag>
                         </td>
-                        <td style={{ padding: '7px 10px', textAlign: 'right', fontWeight: 700, color: row.type === 'Nhập kho' ? '#16A34A' : '#D97706' }}>
+                        <td style={{ padding: '7px 10px', textAlign: 'right', color: row.type === 'Nhập kho' ? '#16A34A' : '#D97706' }}>
                           {row.type === 'Nhập kho' ? `+${row.qty}` : `-${row.qty}`} {detailItem.unit}
                         </td>
                         <td style={{ padding: '7px 10px' }}>
@@ -675,6 +677,13 @@ export const AssetMaterialsModule: React.FC = () => {
                   </tbody>
                 </table>
               </div>
+              <DialogPaginationBar
+                current={materialHistoryPager.page}
+                pageSize={materialHistoryPager.pageSize}
+                total={materialHistoryPager.total}
+                unitLabel="chứng từ"
+                onChange={materialHistoryPager.onChange}
+              />
             </div>
 
             {/* Action Buttons */}

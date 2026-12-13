@@ -10,6 +10,7 @@ import {
 } from '@ant-design/icons';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { KTable } from '../../components/KTable';
+import { DialogPaginationBar, useDialogPagination } from '../../components/DialogPaginationBar';
 import { filesApi, financeLoanEventsApi, financePaymentAccountsApi, systemApi, type FinanceLoanEvent, type FinanceLoanScheduleAdjustment, type FinancePaymentAccount } from '../../api/endpoints';
 import { dataService } from '../../services/dataService';
 import { downloadFile, generateValidXlsxBlob } from '../../utils/fileExporter';
@@ -144,6 +145,15 @@ export const LoansModule: React.FC<{ defaultType?: string }> = () => {
   const [accountingRegime, setAccountingRegime] = useState('');
   const [chartAccounts, setChartAccounts] = useState<Array<{ code: string; name: string; parentCode?: string; accountingRegime: string; status: string; accountType: string }>>([]);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const rateRowsPager = useDialogPagination(rateRows, modalOpen ? (editingLoan?.key || 'new') : null, 10);
+  const scheduleRowsPager = useDialogPagination(scheduleRows, modalOpen ? (editingLoan?.key || 'new') : null, 10);
+  const scheduleAdjustmentPager = useDialogPagination(scheduleAdjustmentRows, scheduleAdjustmentOpen ? (selectedLoan?.key || 'adj') : null, 10);
+  const drawerSchedulesPager = useDialogPagination(selectedLoan?.loanSchedules, drawerOpen ? selectedLoan?.key : null, 10);
+  const selectedLoanEvents = useMemo(
+    () => (selectedLoan ? loanEvents.filter(event => event.loanKey === selectedLoan.key).sort((left, right) => right.eventDate.localeCompare(left.eventDate)) : []),
+    [loanEvents, selectedLoan],
+  );
+  const drawerEventsPager = useDialogPagination(selectedLoanEvents, drawerOpen ? selectedLoan?.key : null, 10);
 
   useEffect(() => {
     let active = true;
@@ -611,16 +621,20 @@ export const LoansModule: React.FC<{ defaultType?: string }> = () => {
                 <table style={{ width: '100%', minWidth: 900, tableLayout: 'fixed', borderCollapse: 'collapse' }}>
                   <colgroup><col style={{ width: 34 }} /><col style={{ width: '25%' }} /><col style={{ width: '25%' }} /><col style={{ width: 150 }} /><col style={{ width: '25%' }} /><col style={{ width: 72 }} /></colgroup>
                   <thead><tr style={{ background: '#C5D9C2', textAlign: 'left' }}>{['#', 'Lãi suất (%)', 'Lãi suất quá hạn (%)', 'Hiệu lực từ', 'Ghi chú', ''].map((label, index) => <th key={index} scope="col" style={{ padding: '9px 8px', borderBottom: '1px solid #AFC9AC', fontWeight: 400 }}>{label}</th>)}</tr></thead>
-                  <tbody>{rateRows.map((row, index) => <tr key={index} style={{ background: '#FBF7E8', borderBottom: '1px solid #E7DFC7' }}>
-                    <td style={{ padding: 4, textAlign: 'center', borderRight: '1px dotted #D8CFB6' }}>{index + 1}</td>
-                    <td style={{ padding: 4, borderRight: '1px dotted #D8CFB6' }}><Input disabled={hasPostedLoanEvents} aria-label={`Lãi suất dòng ${index + 1}`} type="number" min={0} max={100} step="any" value={row.rate} onChange={event => setRateRows(current => current.map((item, rowIndex) => rowIndex === index ? { ...item, rate: event.target.value } : item))} style={{ width: '100%', boxSizing: 'border-box' }} /></td>
-                    <td style={{ padding: 4, borderRight: '1px dotted #D8CFB6' }}><Input disabled={hasPostedLoanEvents} aria-label={`Lãi suất quá hạn dòng ${index + 1}`} type="number" min={0} max={100} step="any" value={row.overdueRate} onChange={event => setRateRows(current => current.map((item, rowIndex) => rowIndex === index ? { ...item, overdueRate: event.target.value } : item))} style={{ width: '100%', boxSizing: 'border-box' }} /></td>
-                    <td style={{ padding: 4, borderRight: '1px dotted #D8CFB6' }}><Input disabled={hasPostedLoanEvents} aria-label={`Ngày hiệu lực dòng ${index + 1}`} type="date" value={row.effectiveFrom} onChange={event => setRateRows(current => current.map((item, rowIndex) => rowIndex === index ? { ...item, effectiveFrom: event.target.value } : item))} style={{ width: '100%', boxSizing: 'border-box' }} /></td>
-                    <td style={{ padding: 4, borderRight: '1px dotted #D8CFB6' }}><Input disabled={hasPostedLoanEvents} aria-label={`Ghi chú dòng ${index + 1}`} value={row.note} onChange={event => setRateRows(current => current.map((item, rowIndex) => rowIndex === index ? { ...item, note: event.target.value } : item))} style={{ width: '100%', boxSizing: 'border-box' }} /></td>
-                    <td style={{ padding: 4, textAlign: 'center' }}><Button disabled={hasPostedLoanEvents || rateRows.length === 1} aria-label={`Xóa lãi suất dòng ${index + 1}`} onClick={() => setRateRows(current => current.filter((_, rowIndex) => rowIndex !== index))}>Xóa</Button></td>
-                  </tr>)}</tbody>
+                  <tbody>{rateRowsPager.pageItems.map((row, pageIdx) => {
+                    const index = rateRowsPager.startIndex + pageIdx;
+                    return <tr key={index} style={{ background: '#FBF7E8', borderBottom: '1px solid #E7DFC7' }}>
+                      <td style={{ padding: 4, textAlign: 'center', borderRight: '1px dotted #D8CFB6' }}>{index + 1}</td>
+                      <td style={{ padding: 4, borderRight: '1px dotted #D8CFB6' }}><Input disabled={hasPostedLoanEvents} aria-label={`Lãi suất dòng ${index + 1}`} type="number" min={0} max={100} step="any" value={row.rate} onChange={event => setRateRows(current => current.map((item, rowIndex) => rowIndex === index ? { ...item, rate: event.target.value } : item))} style={{ width: '100%', boxSizing: 'border-box' }} /></td>
+                      <td style={{ padding: 4, borderRight: '1px dotted #D8CFB6' }}><Input disabled={hasPostedLoanEvents} aria-label={`Lãi suất quá hạn dòng ${index + 1}`} type="number" min={0} max={100} step="any" value={row.overdueRate} onChange={event => setRateRows(current => current.map((item, rowIndex) => rowIndex === index ? { ...item, overdueRate: event.target.value } : item))} style={{ width: '100%', boxSizing: 'border-box' }} /></td>
+                      <td style={{ padding: 4, borderRight: '1px dotted #D8CFB6' }}><Input disabled={hasPostedLoanEvents} aria-label={`Ngày hiệu lực dòng ${index + 1}`} type="date" value={row.effectiveFrom} onChange={event => setRateRows(current => current.map((item, rowIndex) => rowIndex === index ? { ...item, effectiveFrom: event.target.value } : item))} style={{ width: '100%', boxSizing: 'border-box' }} /></td>
+                      <td style={{ padding: 4, borderRight: '1px dotted #D8CFB6' }}><Input disabled={hasPostedLoanEvents} aria-label={`Ghi chú dòng ${index + 1}`} value={row.note} onChange={event => setRateRows(current => current.map((item, rowIndex) => rowIndex === index ? { ...item, note: event.target.value } : item))} style={{ width: '100%', boxSizing: 'border-box' }} /></td>
+                      <td style={{ padding: 4, textAlign: 'center' }}><Button disabled={hasPostedLoanEvents || rateRows.length === 1} aria-label={`Xóa lãi suất dòng ${index + 1}`} onClick={() => setRateRows(current => current.filter((_, rowIndex) => rowIndex !== index))}>Xóa</Button></td>
+                    </tr>;
+                  })}</tbody>
                 </table>
               </div>
+              <DialogPaginationBar current={rateRowsPager.page} pageSize={rateRowsPager.pageSize} total={rateRowsPager.total} unitLabel="dòng lãi suất" onChange={rateRowsPager.onChange} />
               <div style={{ display: 'flex', gap: 8 }}><Button disabled={hasPostedLoanEvents} icon={<PlusOutlined />} onClick={() => setRateRows(current => [...current, blankRate()])}>Thêm dòng</Button><Button disabled={hasPostedLoanEvents} onClick={() => setRateRows([blankRate()])}>Xóa hết dòng</Button></div>
             </div> },
             { key: 'repayment', label: isLend ? 'Hình thức thu nợ' : 'Hình thức trả nợ', children: <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(220px, 100%), 1fr))', gap: '3px 4px', alignContent: 'start' }}>
@@ -638,16 +652,20 @@ export const LoansModule: React.FC<{ defaultType?: string }> = () => {
                   <table style={{ width: '100%', minWidth: 720, tableLayout: 'fixed', borderCollapse: 'collapse' }}>
                     <colgroup><col style={{ width: 42 }} /><col style={{ width: 170 }} /><col style={{ width: 170 }} /><col style={{ width: 170 }} /><col /><col style={{ width: 72 }} /></colgroup>
                     <thead><tr style={{ background: '#C5D9C2', textAlign: 'left' }}>{['#', 'Ngày đến hạn', 'Tiền gốc', 'Tiền lãi', 'Ghi chú theo hợp đồng', ''].map((label, index) => <th key={index} scope="col" style={{ padding: '9px 8px', borderBottom: '1px solid #AFC9AC', fontWeight: 400 }}>{label}</th>)}</tr></thead>
-                    <tbody>{scheduleRows.map((row, index) => <tr key={row.key} style={{ background: '#FBF7E8', borderBottom: '1px solid #E7DFC7' }}>
-                      <td style={{ padding: 4, textAlign: 'center' }}>{index + 1}</td>
-                      <td style={{ padding: 4 }}><Input disabled={hasPostedLoanEvents} aria-label={`Ngày đến hạn kỳ ${index + 1}`} type="date" value={row.dueDate} onChange={event => setScheduleRows(current => current.map(item => item.key === row.key ? { ...item, dueDate: event.target.value } : item))} style={{ width: '100%' }} /></td>
-                      <td style={{ padding: 4 }}><Input disabled={hasPostedLoanEvents} aria-label={`Tiền gốc kỳ ${index + 1}`} type="number" min={0} step={1} value={row.principalAmount} onChange={event => setScheduleRows(current => current.map(item => item.key === row.key ? { ...item, principalAmount: event.target.value } : item))} style={{ width: '100%' }} /></td>
-                      <td style={{ padding: 4 }}><Input disabled={hasPostedLoanEvents} aria-label={`Tiền lãi kỳ ${index + 1}`} type="number" min={0} step={1} value={row.interestAmount} onChange={event => setScheduleRows(current => current.map(item => item.key === row.key ? { ...item, interestAmount: event.target.value } : item))} style={{ width: '100%' }} /></td>
-                      <td style={{ padding: 4 }}><Input disabled={hasPostedLoanEvents} aria-label={`Ghi chú kỳ ${index + 1}`} value={row.note} onChange={event => setScheduleRows(current => current.map(item => item.key === row.key ? { ...item, note: event.target.value } : item))} style={{ width: '100%' }} /></td>
-                      <td style={{ padding: 4, textAlign: 'center' }}><Button disabled={hasPostedLoanEvents} aria-label={`Xóa kỳ trả nợ ${index + 1}`} onClick={() => setScheduleRows(current => current.filter(item => item.key !== row.key))}>Xóa</Button></td>
-                    </tr>)}</tbody>
+                    <tbody>{scheduleRowsPager.pageItems.map((row, pageIdx) => {
+                      const index = scheduleRowsPager.startIndex + pageIdx;
+                      return <tr key={row.key} style={{ background: '#FBF7E8', borderBottom: '1px solid #E7DFC7' }}>
+                        <td style={{ padding: 4, textAlign: 'center' }}>{index + 1}</td>
+                        <td style={{ padding: 4 }}><Input disabled={hasPostedLoanEvents} aria-label={`Ngày đến hạn kỳ ${index + 1}`} type="date" value={row.dueDate} onChange={event => setScheduleRows(current => current.map(item => item.key === row.key ? { ...item, dueDate: event.target.value } : item))} style={{ width: '100%' }} /></td>
+                        <td style={{ padding: 4 }}><Input disabled={hasPostedLoanEvents} aria-label={`Tiền gốc kỳ ${index + 1}`} type="number" min={0} step={1} value={row.principalAmount} onChange={event => setScheduleRows(current => current.map(item => item.key === row.key ? { ...item, principalAmount: event.target.value } : item))} style={{ width: '100%' }} /></td>
+                        <td style={{ padding: 4 }}><Input disabled={hasPostedLoanEvents} aria-label={`Tiền lãi kỳ ${index + 1}`} type="number" min={0} step={1} value={row.interestAmount} onChange={event => setScheduleRows(current => current.map(item => item.key === row.key ? { ...item, interestAmount: event.target.value } : item))} style={{ width: '100%' }} /></td>
+                        <td style={{ padding: 4 }}><Input disabled={hasPostedLoanEvents} aria-label={`Ghi chú kỳ ${index + 1}`} value={row.note} onChange={event => setScheduleRows(current => current.map(item => item.key === row.key ? { ...item, note: event.target.value } : item))} style={{ width: '100%' }} /></td>
+                        <td style={{ padding: 4, textAlign: 'center' }}><Button disabled={hasPostedLoanEvents} aria-label={`Xóa kỳ trả nợ ${index + 1}`} onClick={() => setScheduleRows(current => current.filter(item => item.key !== row.key))}>Xóa</Button></td>
+                      </tr>;
+                    })}</tbody>
                   </table>
                 </div>
+                <DialogPaginationBar current={scheduleRowsPager.page} pageSize={scheduleRowsPager.pageSize} total={scheduleRowsPager.total} unitLabel="kỳ" onChange={scheduleRowsPager.onChange} />
                 <Button disabled={hasPostedLoanEvents || scheduleRows.length >= 100} icon={<PlusOutlined />} onClick={() => setScheduleRows(current => [...current, blankLoanSchedule(form.getFieldValue('firstPrincipalDate') || todayIso())])}>Thêm kỳ</Button>
               </div>
             </div> },
@@ -725,13 +743,14 @@ export const LoansModule: React.FC<{ defaultType?: string }> = () => {
           <div>TK nợ gốc: {selectedLoan.principalAccount || '-'} · TK lãi: {selectedLoan.interestAccount || '-'}</div>
           {selectedLoan.loanSchedules?.length ? <div style={{ display: 'grid', gap: 6 }}>
             <div>Lịch gốc và lãi theo hợp đồng</div>
-            {selectedLoan.loanSchedules.map(schedule => {
+            {drawerSchedulesPager.pageItems.map(schedule => {
               const remaining = loanScheduleRemaining(selectedLoan.key, schedule);
               return <div key={schedule.key} style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
                 <span>{schedule.dueDate} · {schedule.note || 'Theo lịch hợp đồng'}</span>
                 <span>Còn gốc {money(remaining.principalAmount)} · lãi {money(remaining.interestAmount)}</span>
               </div>;
             })}
+            <DialogPaginationBar current={drawerSchedulesPager.page} pageSize={drawerSchedulesPager.pageSize} total={drawerSchedulesPager.total} unitLabel="kỳ" onChange={drawerSchedulesPager.onChange} />
           </div> : <div>Lịch trả nợ: Chưa lập</div>}
           {selectedLoan.loanScheduleAdjustments?.length ? <div style={{ display: 'grid', gap: 6 }}>
             <div>Lịch sử điều chỉnh lịch trả nợ</div>
@@ -750,11 +769,12 @@ export const LoansModule: React.FC<{ defaultType?: string }> = () => {
             }))} onClick={() => openLoanEvent(selectedLoan, 'repayment')}>{loanDirectionOf(selectedLoan) === 'borrow' ? 'Ghi nhận trả nợ' : 'Ghi nhận thu nợ'}</Button>
             <Button onClick={() => openScheduleAdjustment(selectedLoan)}>{selectedLoan.loanSchedules?.length ? 'Điều chỉnh lịch trả nợ' : 'Lập lịch trả nợ'}</Button>
           </div>
-          <div style={{ color: '#475569' }}>Giao dịch khoản vay: {loanEvents.filter(event => event.loanKey === selectedLoan.key).length}</div>
-          {loanEvents.filter(event => event.loanKey === selectedLoan.key).sort((left, right) => right.eventDate.localeCompare(left.eventDate)).map(event => <div key={event.key} style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
+          <div style={{ color: '#475569' }}>Giao dịch khoản vay: {selectedLoanEvents.length}</div>
+          {drawerEventsPager.pageItems.map(event => <div key={event.key} style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
             <span>{event.eventDate} · {event.eventType === 'disbursement' ? 'Giải ngân' : 'Trả hoặc thu nợ'} · {event.reference} · {event.cashVoucherCode}</span>
             <span>{money(Number(event.principalAmount) + Number(event.interestAmount))}</span>
           </div>)}
+          <DialogPaginationBar current={drawerEventsPager.page} pageSize={drawerEventsPager.pageSize} total={drawerEventsPager.total} unitLabel="giao dịch" onChange={drawerEventsPager.onChange} />
           <Button icon={<EditOutlined />} onClick={() => { setDrawerOpen(false); openEdit(selectedLoan); }}>Sửa khế ước</Button>
         </div>}
       </Drawer>
@@ -776,17 +796,21 @@ export const LoansModule: React.FC<{ defaultType?: string }> = () => {
           <div style={{ overflowX: 'auto', marginTop: 14 }}>
             <table style={{ width: '100%', minWidth: 720, tableLayout: 'fixed', borderCollapse: 'collapse' }}>
               <colgroup><col style={{ width: 42 }} /><col style={{ width: 170 }} /><col style={{ width: 150 }} /><col style={{ width: 150 }} /><col /><col style={{ width: 72 }} /></colgroup>
-              <thead><tr style={{ background: '#C5D9C2', textAlign: 'left' }}>{['#', 'Ngày đến hạn', 'Tiền gốc', 'Tiền lãi', 'Ghi chú theo hợp đồng', ''].map((label, index) => <th key={index} scope="col" style={{ padding: '9px 8px', borderBottom: '1px solid #AFC9AC', fontWeight: 700 }}>{label}</th>)}</tr></thead>
-              <tbody>{scheduleAdjustmentRows.map((row, index) => <tr key={row.key} style={{ background: '#FBF7E8', borderBottom: '1px solid #E7DFC7' }}>
-                <td style={{ padding: 4, textAlign: 'center' }}>{index + 1}</td>
-                <td style={{ padding: 4 }}><Input aria-label={`Ngày đến hạn điều chỉnh kỳ ${index + 1}`} type="date" value={row.dueDate} onChange={event => setScheduleAdjustmentRows(current => current.map(item => item.key === row.key ? { ...item, dueDate: event.target.value } : item))} style={{ width: '100%' }} /></td>
-                <td style={{ padding: 4 }}><Input aria-label={`Tiền gốc điều chỉnh kỳ ${index + 1}`} type="number" min={0} step={1} value={row.principalAmount} onChange={event => setScheduleAdjustmentRows(current => current.map(item => item.key === row.key ? { ...item, principalAmount: event.target.value } : item))} style={{ width: '100%' }} /></td>
-                <td style={{ padding: 4 }}><Input aria-label={`Tiền lãi điều chỉnh kỳ ${index + 1}`} type="number" min={0} step={1} value={row.interestAmount} onChange={event => setScheduleAdjustmentRows(current => current.map(item => item.key === row.key ? { ...item, interestAmount: event.target.value } : item))} style={{ width: '100%' }} /></td>
-                <td style={{ padding: 4 }}><Input aria-label={`Ghi chú điều chỉnh kỳ ${index + 1}`} value={row.note} onChange={event => setScheduleAdjustmentRows(current => current.map(item => item.key === row.key ? { ...item, note: event.target.value } : item))} style={{ width: '100%' }} /></td>
-                <td style={{ padding: 4, textAlign: 'center' }}><Button aria-label={`Xóa kỳ điều chỉnh ${index + 1}`} onClick={() => setScheduleAdjustmentRows(current => current.filter(item => item.key !== row.key))}>Xóa</Button></td>
-              </tr>)}</tbody>
+              <thead><tr style={{ background: '#C5D9C2', textAlign: 'left' }}>{['#', 'Ngày đến hạn', 'Tiền gốc', 'Tiền lãi', 'Ghi chú theo hợp đồng', ''].map((label, index) => <th key={index} scope="col" style={{ padding: '9px 8px', borderBottom: '1px solid #AFC9AC', fontWeight: 400 }}>{label}</th>)}</tr></thead>
+              <tbody>{scheduleAdjustmentPager.pageItems.map((row, pageIdx) => {
+                const index = scheduleAdjustmentPager.startIndex + pageIdx;
+                return <tr key={row.key} style={{ background: '#FBF7E8', borderBottom: '1px solid #E7DFC7' }}>
+                  <td style={{ padding: 4, textAlign: 'center' }}>{index + 1}</td>
+                  <td style={{ padding: 4 }}><Input aria-label={`Ngày đến hạn điều chỉnh kỳ ${index + 1}`} type="date" value={row.dueDate} onChange={event => setScheduleAdjustmentRows(current => current.map(item => item.key === row.key ? { ...item, dueDate: event.target.value } : item))} style={{ width: '100%' }} /></td>
+                  <td style={{ padding: 4 }}><Input aria-label={`Tiền gốc điều chỉnh kỳ ${index + 1}`} type="number" min={0} step={1} value={row.principalAmount} onChange={event => setScheduleAdjustmentRows(current => current.map(item => item.key === row.key ? { ...item, principalAmount: event.target.value } : item))} style={{ width: '100%' }} /></td>
+                  <td style={{ padding: 4 }}><Input aria-label={`Tiền lãi điều chỉnh kỳ ${index + 1}`} type="number" min={0} step={1} value={row.interestAmount} onChange={event => setScheduleAdjustmentRows(current => current.map(item => item.key === row.key ? { ...item, interestAmount: event.target.value } : item))} style={{ width: '100%' }} /></td>
+                  <td style={{ padding: 4 }}><Input aria-label={`Ghi chú điều chỉnh kỳ ${index + 1}`} value={row.note} onChange={event => setScheduleAdjustmentRows(current => current.map(item => item.key === row.key ? { ...item, note: event.target.value } : item))} style={{ width: '100%' }} /></td>
+                  <td style={{ padding: 4, textAlign: 'center' }}><Button aria-label={`Xóa kỳ điều chỉnh ${index + 1}`} onClick={() => setScheduleAdjustmentRows(current => current.filter(item => item.key !== row.key))}>Xóa</Button></td>
+                </tr>;
+              })}</tbody>
             </table>
           </div>
+          <DialogPaginationBar current={scheduleAdjustmentPager.page} pageSize={scheduleAdjustmentPager.pageSize} total={scheduleAdjustmentPager.total} unitLabel="kỳ" onChange={scheduleAdjustmentPager.onChange} />
           <Button disabled={scheduleAdjustmentRows.length >= 100} icon={<PlusOutlined />} onClick={() => setScheduleAdjustmentRows(current => [...current, blankLoanSchedule(selectedLoan.disbursedDate || todayIso())])}>Thêm kỳ</Button>
         </Form>}
       </Modal>

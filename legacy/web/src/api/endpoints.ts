@@ -104,6 +104,8 @@ export type EmployeePayload = Partial<Omit<EnterpriseEmployee, 'key' | 'id' | 'u
 
 export const employeesApi = {
   getAll: () => api.get<{ data: EnterpriseEmployee[] }>('/employees'),
+  getPage: (params: { page: number; limit: number; q?: string; department?: string; activeOnly?: '1' | '0'; excludeIds?: string }) =>
+    api.get<{ data: EnterpriseEmployee[]; pagination: { page: number; pageSize: number; total: number; totalPages: number } }>('/employees', { params }),
   getOne: (id: string) => api.get<{ employee: EnterpriseEmployee }>(`/employees/${id}`),
   getMyProfile: () => api.get<{ employee: EnterpriseEmployee }>('/employees/me'),
   create: (data: EmployeePayload) => api.post<{ employee: EnterpriseEmployee; user: unknown; delivery: { status: string; message?: string }; expiresAt: string }>('/employees', data),

@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { DownloadOutlined, PlusOutlined, SearchOutlined } from '@ant-design/icons';
 import { KTable } from '../../components/KTable';
+import { DialogPaginationBar, useDialogPagination } from '../../components/DialogPaginationBar';
 import { inventoryApi, inventoryProvisionApi, inventoryReconciliationApi, type InventoryProvision } from '../../api/endpoints';
 import { LedgerPostingModal, ledgerPostingColumn, useLedgerPostings } from './LedgerPostingModal';
 import type { LedgerSourceKind } from '../../api/endpoints';
@@ -559,6 +560,8 @@ export const InventoryModule: React.FC = () => {
   }
 
   const stockedProducts = data.filter((item) => Number(item.stockQty) > 0);
+  const provisionPager = useDialogPagination(stockedProducts, provisionOpen, 10);
+  const returnLinesPager = useDialogPagination(returnShipment?.lines, returnShipment?.transactionCode || null, 10);
   const submitProvision = async () => {
     if (saving) return;
     const lines = stockedProducts.filter((item) => String(provisionNrv[item.key] ?? '').trim() !== '').map((item) => ({ productKey: item.key, nrvUnit: Number(provisionNrv[item.key]) }));
@@ -903,7 +906,8 @@ export const InventoryModule: React.FC = () => {
             <Field label="Ngày thực nhận"><input required type="date" style={fieldStyle} value={returnDate} onChange={(event) => setReturnDate(event.target.value)} /></Field>
           </div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-            {(returnShipment.lines || []).map((line, index) => {
+            {returnLinesPager.pageItems.map((line, pageIdx) => {
+              const index = returnLinesPager.startIndex + pageIdx;
               const returned = shipmentLineReturnedQty(returnShipment, index);
               const remaining = shipmentLineRemainingQty(returnShipment, index);
               return <div key={`${line.itemKey}-${index}`} style={{ display: 'grid', gridTemplateColumns: 'minmax(180px, 1fr) minmax(180px, 260px)', gap: 12, alignItems: 'center', padding: 10, border: '1px solid #E2E8F0', borderRadius: 8 }}>
@@ -911,6 +915,7 @@ export const InventoryModule: React.FC = () => {
                 <Field label={`SL nhận lại dùng được (tối đa ${remaining})`}><input type="number" min={0} max={remaining} step="0.001" disabled={remaining <= 0} style={fieldStyle} value={returnQuantities[index] ?? '0'} onChange={(event) => setReturnQuantities((current) => ({ ...current, [index]: event.target.value }))} /></Field>
               </div>;
             })}
+            <DialogPaginationBar current={returnLinesPager.page} pageSize={returnLinesPager.pageSize} total={returnLinesPager.total} unitLabel="mặt hàng" onChange={returnLinesPager.onChange} />
           </div>
           <Field label="Ghi chú hàng hỏng / thiếu hoặc đối chiếu"><textarea maxLength={2000} style={{ ...fieldStyle, minHeight: 64 }} value={returnNotes} onChange={(event) => setReturnNotes(event.target.value)} /></Field>
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}><Button disabled={saving} onClick={() => setReturnShipment(null)}>Hủy</Button><Button htmlType="submit" type="primary" loading={saving} style={{ backgroundColor: '#009688', borderColor: '#009688' }}>Ghi nhận hàng về kho</Button></div>
@@ -921,7 +926,7 @@ export const InventoryModule: React.FC = () => {
         <table style={{ width: '100%', borderCollapse: 'collapse' }}>
           <thead><tr style={{ color: '#64748B', textAlign: 'left' }}><th>Mặt hàng</th><th>Tồn</th><th>Giá gốc / đơn vị</th><th style={{ width: 170 }}>Giá thuần / đơn vị</th><th style={{ textAlign: 'right' }}>Dự phòng</th></tr></thead>
           <tbody>
-            {stockedProducts.map((item) => {
+            {provisionPager.pageItems.map((item) => {
               const nrvText = String(provisionNrv[item.key] ?? '').trim();
               const required = nrvText === '' ? 0 : Math.max(0, Math.round(Number(item.stockQty) * Number(item.unitPrice)) - Math.round(Number(item.stockQty) * Number(nrvText)));
               return <tr key={item.key}>
@@ -933,6 +938,7 @@ export const InventoryModule: React.FC = () => {
             {!stockedProducts.length && <tr><td colSpan={5} style={{ color: '#64748B', padding: 12 }}>Chưa có mặt hàng còn tồn.</td></tr>}
           </tbody>
         </table>
+        <DialogPaginationBar current={provisionPager.page} pageSize={provisionPager.pageSize} total={provisionPager.total} unitLabel="mặt hàng" onChange={provisionPager.onChange} />
         <Field label="Căn cứ giá trị thuần (báo giá, hợp đồng, bảng giá thị trường)"><input maxLength={1000} style={fieldStyle} value={provisionEvidence} onChange={(event) => setProvisionEvidence(event.target.value)} /></Field>
         <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 12 }}><Button disabled={saving} onClick={() => setProvisionOpen(false)}>Hủy</Button><Button type="primary" loading={saving} onClick={() => void submitProvision()}>Lưu kỳ dự phòng</Button></div>
       </Modal>

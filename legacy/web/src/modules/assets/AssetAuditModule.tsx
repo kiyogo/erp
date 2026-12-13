@@ -19,6 +19,7 @@ import {
   DollarOutlined,
 } from '@ant-design/icons';
 import { KTable } from '../../components/KTable';
+import { DialogPaginationBar, useDialogPagination } from '../../components/DialogPaginationBar';
 import { Modal, Drawer, Form, Input, Select, Button, message, Card, Tag, Alert, Progress } from '../../custom-ui';
 import { exportRecordToPdf, exportRowsToXlsx } from '../../utils/fileExporter';
 
@@ -91,6 +92,7 @@ export const AssetAuditModule: React.FC = () => {
   const [companyName, setCompanyName] = useState('');
   const [scanDamaged, setScanDamaged] = useState(false);
   const [createScope, setCreateScope] = useState(WHOLE_COMPANY_SCOPE);
+  const auditItemsPager = useDialogPagination(detailItem?.itemsList, drawerOpen ? detailItem?.key : null, 10);
 
   const [form] = Form.useForm();
 
@@ -736,14 +738,21 @@ export const AssetAuditModule: React.FC = () => {
             {/* Scanned Items Sample */}
             <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 10, fontSize: 13 }}>
               <div style={{ color: '#0F172A' }}>Nhật ký quét thực tế gần nhất ({detailItem.itemsList?.length || 0} mục):</div>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 4, marginTop: 6, maxHeight: 120, overflowY: 'auto' }}>
-                {detailItem.itemsList?.map((it, idx) => (
-                  <div key={it.assetId || it.code || idx} style={{ display: 'flex', justifyContent: 'space-between', border: '1px solid #F1F5F9', padding: '4px 8px', borderRadius: 4 }}>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 4, marginTop: 6, maxHeight: 260, overflowY: 'auto' }}>
+                {auditItemsPager.pageItems.map((it, idx) => (
+                  <div key={it.assetId || it.code || (auditItemsPager.startIndex + idx)} style={{ display: 'flex', justifyContent: 'space-between', border: '1px solid #F1F5F9', padding: '4px 8px', borderRadius: 4 }}>
                     <span>{it.code} - {it.name} ({it.holder})</span>
                     <Tag color={it.auditStatus === 'Khớp chuẩn' ? 'success' : 'error'}>{it.auditStatus}</Tag>
                   </div>
                 ))}
               </div>
+              <DialogPaginationBar
+                current={auditItemsPager.page}
+                pageSize={auditItemsPager.pageSize}
+                total={auditItemsPager.total}
+                unitLabel="mục"
+                onChange={auditItemsPager.onChange}
+              />
             </div>
 
             {/* Action Buttons */}

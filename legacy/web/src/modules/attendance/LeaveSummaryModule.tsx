@@ -442,7 +442,8 @@ export const LeaveSummaryModule: React.FC = () => {
           <KTable
             rowKey="employeeId"
             dataSource={carryRows}
-            pagination={{ pageSize: 8 }}
+            pagination={{ pageSize: 8, showSizeChanger: true }}
+            disableCache
             columns={[
               { title: 'Nhân viên', key: 'employee', render: (_: any, row: LeaveCarryOverRow) => `${row.employeeName} (${row.employeeCode})` },
               { title: 'Còn lại', dataIndex: 'remaining', key: 'remaining', width: 90, render: (value?: number) => value ?? '' },

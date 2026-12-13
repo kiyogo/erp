@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { EyeOutlined, LockOutlined, ReloadOutlined, SyncOutlined } from '@ant-design/icons';
 import { KTable } from '../../components/KTable';
+import { DialogPaginationBar, useDialogPagination } from '../../components/DialogPaginationBar';
 import { Alert, Button, Drawer, Input, Tag, message } from '../../custom-ui';
 import { dataService } from '../../services/dataService';
 import { computeTimesheetSnapshotFingerprint, fetchAllCollectionRows, TimesheetBoardDialog } from '../attendance/TimesheetBoardDialog';
@@ -94,6 +95,7 @@ const PayrollTimesheetView: React.FC<{
   const [loadError, setLoadError] = useState('');
   const [selectedSnapshot, setSelectedSnapshot] = useState<PayrollTimesheetSnapshot | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const snapshotRowsPager = useDialogPagination(selectedSnapshot?.snapshotRows, drawerOpen ? selectedSnapshot?.key : null, 10);
 
   const loadData = async () => {
     setLoading(true);
@@ -430,31 +432,40 @@ const PayrollTimesheetView: React.FC<{
             </div>
 
             {selectedSnapshot.snapshotRows && selectedSnapshot.snapshotRows.length > 0 ? (
-              <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, overflow: 'auto' }}>
-                <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
-                  <thead>
-                    <tr style={{ borderBottom: '1px solid #E2E8F0', textAlign: 'left', color: '#475569' }}>
-                      <th style={{ padding: '8px 10px' }}>Mã NV</th>
-                      <th style={{ padding: '8px 10px' }}>Họ tên</th>
-                      <th style={{ padding: '8px 10px' }}>Phòng ban</th>
-                      <th style={{ padding: '8px 10px', textAlign: 'right' }}>Thực tế</th>
-                      <th style={{ padding: '8px 10px', textAlign: 'right' }}>Phép</th>
-                      <th style={{ padding: '8px 10px', textAlign: 'right' }}>Công lương</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {selectedSnapshot.snapshotRows.map((row) => (
-                      <tr key={row.key || row.employeeId || row.employeeCode} style={{ borderBottom: '1px solid #F1F5F9' }}>
-                        <td style={{ padding: '8px 10px', color: '#009688' }}>{row.employeeCode}</td>
-                        <td style={{ padding: '8px 10px', color: '#0F172A' }}>{row.employeeName}</td>
-                        <td style={{ padding: '8px 10px', color: '#64748B' }}>{row.department}</td>
-                        <td style={{ padding: '8px 10px', textAlign: 'right' }}>{row.actualDays}</td>
-                        <td style={{ padding: '8px 10px', textAlign: 'right' }}>{row.paidLeaveDays}</td>
-                        <td style={{ padding: '8px 10px', textAlign: 'right', color: '#009688' }}>{row.totalPayDays}</td>
+              <div>
+                <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, overflow: 'auto' }}>
+                  <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
+                    <thead>
+                      <tr style={{ borderBottom: '1px solid #E2E8F0', textAlign: 'left', color: '#475569' }}>
+                        <th style={{ padding: '8px 10px' }}>Mã NV</th>
+                        <th style={{ padding: '8px 10px' }}>Họ tên</th>
+                        <th style={{ padding: '8px 10px' }}>Phòng ban</th>
+                        <th style={{ padding: '8px 10px', textAlign: 'right' }}>Thực tế</th>
+                        <th style={{ padding: '8px 10px', textAlign: 'right' }}>Phép</th>
+                        <th style={{ padding: '8px 10px', textAlign: 'right' }}>Công lương</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
+                    </thead>
+                    <tbody>
+                      {snapshotRowsPager.pageItems.map((row) => (
+                        <tr key={row.key || row.employeeId || row.employeeCode} style={{ borderBottom: '1px solid #F1F5F9' }}>
+                          <td style={{ padding: '8px 10px', color: '#009688' }}>{row.employeeCode}</td>
+                          <td style={{ padding: '8px 10px', color: '#0F172A' }}>{row.employeeName}</td>
+                          <td style={{ padding: '8px 10px', color: '#64748B' }}>{row.department}</td>
+                          <td style={{ padding: '8px 10px', textAlign: 'right' }}>{row.actualDays}</td>
+                          <td style={{ padding: '8px 10px', textAlign: 'right' }}>{row.paidLeaveDays}</td>
+                          <td style={{ padding: '8px 10px', textAlign: 'right', color: '#009688' }}>{row.totalPayDays}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                <DialogPaginationBar
+                  current={snapshotRowsPager.page}
+                  pageSize={snapshotRowsPager.pageSize}
+                  total={snapshotRowsPager.total}
+                  unitLabel="nhân sự"
+                  onChange={snapshotRowsPager.onChange}
+                />
               </div>
             ) : (
               <Alert

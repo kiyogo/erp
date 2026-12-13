@@ -1,5 +1,6 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Button, Input, Modal, Select, Tag, message } from '../../custom-ui';
+import { KTable } from '../../components/KTable';
 import { collectionsApi, EnterpriseEmployee, employeesApi } from '../../api/endpoints';
 import { dataService, resolveCanonicalEntityId } from '../../services/dataService';
 import { resolveEmployeeByValue } from '../hr/EmployeeSelect';
@@ -86,57 +87,76 @@ export const TimesheetBoardDialog: React.FC<TimesheetBoardDialogProps> = ({
   const [name, setName] = useState('');
   const [fromAnother, setFromAnother] = useState(false);
   const [selectedUnits, setSelectedUnits] = useState<string[]>([]);
-  const [orgUnits, setOrgUnits] = useState<any[]>(() => dataService.getOrgUnits().filter((unit) => unit.status !== 'Tạm ngưng'));
+  const [orgUnits, setOrgUnits] = useState<any[]>([]);
+  const [orgUnitsTotal, setOrgUnitsTotal] = useState(0);
+  const [orgUnitsPage, setOrgUnitsPage] = useState(1);
+  const [orgUnitsPageSize, setOrgUnitsPageSize] = useState(10);
+  const [orgUnitsLoading, setOrgUnitsLoading] = useState(false);
+  const orgUnitsReqRef = useRef(0);
+  const orgUnitByKeyRef = useRef<Map<string, any>>(new Map());
   const [sourceSummaries, setSourceSummaries] = useState<LockedSummarySourceRow[]>([]);
   const [activeEmployees, setActiveEmployees] = useState<EnterpriseEmployee[]>([]);
   const [existingSnapshots, setExistingSnapshots] = useState<any[]>([]);
 
   useEffect(() => {
     if (!open) return;
+    const reqId = ++orgUnitsReqRef.current;
+    setOrgUnitsLoading(true);
+    collectionsApi.get<any>('business_org_units', { page: orgUnitsPage, limit: orgUnitsPageSize }).then((res) => {
+      if (reqId !== orgUnitsReqRef.current) return;
+      const batch = Array.isArray(res.data?.data) ? res.data.data : [];
+      const activeUnits = batch.filter((unit: any) => unit.status !== 'Tạm ngưng');
+      activeUnits.forEach((unit: any) => {
+        const key = String(unit.departmentId || unit.key || '');
+        if (key) orgUnitByKeyRef.current.set(key, unit);
+      });
+      setOrgUnits(activeUnits);
+      setOrgUnitsTotal(Number(res.data?.pagination?.total ?? activeUnits.length));
+    }).catch(() => {
+      if (reqId !== orgUnitsReqRef.current) return;
+      const fallback = dataService.getOrgUnits().filter((unit) => unit.status !== 'Tạm ngưng');
+      fallback.forEach((unit: any) => {
+        const key = String(unit.departmentId || unit.key || '');
+        if (key) orgUnitByKeyRef.current.set(key, unit);
+      });
+      const start = (orgUnitsPage - 1) * orgUnitsPageSize;
+      setOrgUnits(fallback.slice(start, start + orgUnitsPageSize));
+      setOrgUnitsTotal(fallback.length);
+    }).finally(() => {
+      if (reqId === orgUnitsReqRef.current) setOrgUnitsLoading(false);
+    });
+    return () => { orgUnitsReqRef.current += 1; };
+  }, [open, orgUnitsPage, orgUnitsPageSize]);
+
+  useEffect(() => {
+    if (!open || !payroll) return;
     let active = true;
-    const targetScope = payroll
-      ? summary ? 'finance_payroll_timesheet_summaries' : 'finance_payroll_timesheet_boards'
-      : '';
+    const targetScope = summary ? 'finance_payroll_timesheet_summaries' : 'finance_payroll_timesheet_boards';
     const loadSources = async () => {
       setLoadingSource(true);
       try {
-        const [unitsRes, summaryRes, employeesRes, snapshotsRes] = await Promise.allSettled([
-          fetchAllCollectionRows<any>('business_org_units'),
-          payroll
-            ? fetchAllCollectionRows<LockedSummarySourceRow>('attendance_timesheet_summary')
-            : Promise.resolve([]),
-          payroll
-            ? employeesApi.getAll().then((res) => Array.isArray(res.data?.data) ? res.data.data : [])
-            : Promise.resolve([]),
-          payroll && targetScope
-            ? fetchAllCollectionRows<any>(targetScope)
-            : Promise.resolve([]),
+        const [summaryRes, employeesRes, snapshotsRes] = await Promise.allSettled([
+          fetchAllCollectionRows<LockedSummarySourceRow>('attendance_timesheet_summary'),
+          employeesApi.getAll().then((res) => Array.isArray(res.data?.data) ? res.data.data : []),
+          fetchAllCollectionRows<any>(targetScope),
         ]);
         if (!active) return;
 
-        if (unitsRes.status === 'fulfilled' && Array.isArray(unitsRes.value) && unitsRes.value.length > 0) {
-          setOrgUnits(unitsRes.value.filter((unit: any) => unit.status !== 'Tạm ngưng'));
+        if (summaryRes.status === 'fulfilled' && Array.isArray(summaryRes.value)) {
+          setSourceSummaries(summaryRes.value);
         } else {
-          setOrgUnits(dataService.getOrgUnits().filter((unit) => unit.status !== 'Tạm ngưng'));
+          const cached = dataService.getGenericData('attendance_timesheet_summary');
+          setSourceSummaries(Array.isArray(cached) ? cached : []);
         }
-
-        if (payroll) {
-          if (summaryRes.status === 'fulfilled' && Array.isArray(summaryRes.value)) {
-            setSourceSummaries(summaryRes.value);
-          } else {
-            const cached = dataService.getGenericData('attendance_timesheet_summary');
-            setSourceSummaries(Array.isArray(cached) ? cached : []);
-          }
-          if (employeesRes.status === 'fulfilled' && Array.isArray(employeesRes.value) && employeesRes.value.length > 0) {
-            setActiveEmployees(employeesRes.value.filter((emp) => emp.isActive !== false && String(emp.employeeCode || emp.code || '').toUpperCase() !== 'ADMIN-001'));
-          } else {
-            setActiveEmployees(dataService.getEmployeeDirectory().filter((emp) => emp.isActive !== false && String(emp.employeeCode || emp.code || '').toUpperCase() !== 'ADMIN-001'));
-          }
-          if (snapshotsRes.status === 'fulfilled' && Array.isArray(snapshotsRes.value)) {
-            setExistingSnapshots(snapshotsRes.value);
-          } else {
-            setExistingSnapshots([]);
-          }
+        if (employeesRes.status === 'fulfilled' && Array.isArray(employeesRes.value) && employeesRes.value.length > 0) {
+          setActiveEmployees(employeesRes.value.filter((emp) => emp.isActive !== false && String(emp.employeeCode || emp.code || '').toUpperCase() !== 'ADMIN-001'));
+        } else {
+          setActiveEmployees(dataService.getEmployeeDirectory().filter((emp) => emp.isActive !== false && String(emp.employeeCode || emp.code || '').toUpperCase() !== 'ADMIN-001'));
+        }
+        if (snapshotsRes.status === 'fulfilled' && Array.isArray(snapshotsRes.value)) {
+          setExistingSnapshots(snapshotsRes.value);
+        } else {
+          setExistingSnapshots([]);
         }
       } finally {
         if (active) setLoadingSource(false);
@@ -151,7 +171,7 @@ export const TimesheetBoardDialog: React.FC<TimesheetBoardDialogProps> = ({
   const selectedUnitNameSet = useMemo(() => {
     const names = new Set<string>();
     for (const unitKey of selectedUnits) {
-      const unit = orgUnits.find((u) => String(u.departmentId || u.key || '') === unitKey);
+      const unit = orgUnitByKeyRef.current.get(unitKey) || orgUnits.find((u) => String(u.departmentId || u.key || '') === unitKey);
       if (unit?.name) names.add(normalizeText(unit.name));
     }
     return names;
@@ -364,6 +384,7 @@ export const TimesheetBoardDialog: React.FC<TimesheetBoardDialogProps> = ({
           if (payroll && !name) {
             setName(`Bản chụp công lương kỳ ${String(month).padStart(2, '0')}/${year}`);
           }
+          setOrgUnitsPage(1);
           setOpen(true);
         }}
         style={payroll ? { backgroundColor: '#009688', borderColor: '#009688' } : undefined}
@@ -474,47 +495,66 @@ export const TimesheetBoardDialog: React.FC<TimesheetBoardDialogProps> = ({
               </span>
               <div style={{ display: 'flex', gap: 6 }}>
                 {selectedUnits.length > 0 && (
-                  <Button onClick={() => setSelectedUnits([])}>Bỏ chọn</Button>
+                  <Button onClick={() => setSelectedUnits([])}>Bỏ chọn ({selectedUnits.length})</Button>
                 )}
-                <Button onClick={() => setSelectedUnits(orgUnits.map((unit) => String(unit.departmentId || unit.key)))}>
-                  Chọn tất cả
+                <Button onClick={() => setSelectedUnits((prev) => Array.from(new Set([...prev, ...orgUnits.map((unit) => String(unit.departmentId || unit.key))])))}>
+                  Chọn trang này
                 </Button>
               </div>
             </div>
 
-            <div style={{ maxHeight: 200, overflow: 'auto', border: '1px solid #E2E8F0', borderRadius: 6 }}>
-              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
-                <thead>
-                  <tr style={{ borderBottom: '1px solid #E2E8F0', textAlign: 'left', color: '#475569' }}>
-                    <th style={{ padding: '8px 10px', width: 36 }}></th>
-                    <th style={{ padding: '8px 10px' }}>Mã đơn vị</th>
-                    <th style={{ padding: '8px 10px' }}>Tên đơn vị</th>
-                    <th style={{ padding: '8px 10px' }}>Cấp tổ chức</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {orgUnits.map((unit) => {
+            <KTable
+              dataSource={orgUnits}
+              loading={orgUnitsLoading}
+              rowKey={(unit: any) => String(unit.departmentId || unit.key)}
+              disableCache
+              columns={[
+                {
+                  title: '',
+                  key: 'select',
+                  width: 44,
+                  render: (_: any, unit: any) => {
                     const unitKey = String(unit.departmentId || unit.key);
                     return (
-                      <tr key={unitKey} style={{ borderBottom: '1px solid #F1F5F9' }}>
-                        <td style={{ padding: '8px 10px' }}>
-                          <input
-                            type="checkbox"
-                            checked={selectedUnits.includes(unitKey)}
-                            onChange={(event) => setSelectedUnits((current) => event.target.checked ? [...current, unitKey] : current.filter((key) => key !== unitKey))}
-                          />
-                        </td>
-                        <td style={{ padding: '8px 10px' }}>{unit.code || '-'}</td>
-                        <td style={{ padding: '8px 10px' }}>{unit.name}</td>
-                        <td style={{ padding: '8px 10px' }}>{unit.manager || unit.managerId ? 'Phòng ban' : 'Tổng công ty/Công ty'}</td>
-                      </tr>
+                      <input
+                        type="checkbox"
+                        checked={selectedUnits.includes(unitKey)}
+                        onChange={(event) => setSelectedUnits((current) => event.target.checked ? (current.includes(unitKey) ? current : [...current, unitKey]) : current.filter((key) => key !== unitKey))}
+                      />
                     );
-                  })}
-                </tbody>
-              </table>
-            </div>
+                  },
+                },
+                {
+                  title: 'Mã đơn vị',
+                  key: 'code',
+                  width: 140,
+                  render: (_: any, unit: any) => unit.code || '-',
+                },
+                {
+                  title: 'Tên đơn vị',
+                  dataIndex: 'name',
+                  key: 'name',
+                },
+                {
+                  title: 'Cấp tổ chức',
+                  key: 'level',
+                  width: 180,
+                  render: (_: any, unit: any) => (unit.manager || unit.managerId ? 'Phòng ban' : 'Tổng công ty/Công ty'),
+                },
+              ]}
+              pagination={{
+                current: orgUnitsPage,
+                pageSize: orgUnitsPageSize,
+                total: orgUnitsTotal,
+                showSizeChanger: true,
+                onChange: (page: number, pageSize: number) => {
+                  setOrgUnitsPage(page);
+                  setOrgUnitsPageSize(pageSize);
+                },
+              }}
+            />
             <div style={{ fontSize: 12, color: '#64748B', marginTop: 6, display: 'flex', justifyContent: 'space-between' }}>
-              <span>Tổng số: {orgUnits.length} đơn vị</span>
+              <span>Tổng số: {orgUnitsTotal} đơn vị · Đã chọn: {selectedUnits.length}</span>
               {payroll && (
                 <span>
                   Bản ghi đã khóa sẽ chốt: <Tag color={matchedLockedSummaries.length > 0 ? 'success' : 'warning'}>{matchedLockedSummaries.length} nhân sự</Tag>

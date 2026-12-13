@@ -128,10 +128,16 @@ export const OnboardingModule: React.FC = () => {
   const [searchText, setSearchText] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
 
-  // Dialog Thêm nhân viên hội nhập (Ảnh 1)
+  // Dialog Thêm nhân viên hội nhập (Ảnh 1) - phân trang phía máy chủ, chỉ tải trang 1 khi mở
   const [modalOpen, setModalOpen] = useState(false);
   const [candidateSearch, setCandidateSearch] = useState('');
   const [candidateDept, setCandidateDept] = useState('');
+  const [candidateRows, setCandidateRows] = useState<EnterpriseEmployee[]>([]);
+  const [candidatePage, setCandidatePage] = useState(1);
+  const [candidatePageSize, setCandidatePageSize] = useState(10);
+  const [candidateTotal, setCandidateTotal] = useState(0);
+  const [candidateLoading, setCandidateLoading] = useState(false);
+  const [selectedCandidateMap, setSelectedCandidateMap] = useState<Record<string, EnterpriseEmployee>>({});
   const [selectedEmpKeys, setSelectedEmpKeys] = useState<string[]>([]);
   const [editingTask, setEditingTask] = useState<EnterpriseOnboardingTask | null>(null);
   const [form] = Form.useForm();
@@ -273,6 +279,70 @@ export const OnboardingModule: React.FC = () => {
     };
   }, []);
 
+  useEffect(() => {
+    if (!modalOpen) return;
+    let cancelled = false;
+    setCandidateLoading(true);
+    const timer = setTimeout(() => {
+      const request = typeof employeesApi.getPage === 'function'
+        ? employeesApi.getPage({
+            page: candidatePage,
+            limit: candidatePageSize,
+            q: candidateSearch.trim() || undefined,
+            department: candidateDept || undefined,
+            activeOnly: '1',
+          })
+        : employeesApi.getAll().then((res) => {
+            const list = Array.isArray(res?.data?.data) ? res.data.data : [];
+            const start = (candidatePage - 1) * candidatePageSize;
+            return {
+              data: {
+                data: list.slice(start, start + candidatePageSize),
+                pagination: {
+                  page: candidatePage,
+                  pageSize: candidatePageSize,
+                  total: list.length,
+                  totalPages: Math.max(1, Math.ceil(list.length / candidatePageSize)),
+                },
+              },
+            };
+          });
+      void request.then((res) => {
+        if (cancelled) return;
+        const rows = (res.data?.data || [])
+          .filter((employee: any) =>
+            Boolean(employee?.id || employee?.userId) &&
+            employee?.role !== 'ADMIN' &&
+            employee?.role !== 'Super Admin' &&
+            employee?.code !== 'ADMIN-001' &&
+            employee?.employeeCode !== 'ADMIN-001',
+          )
+          .map((e: any) => {
+            const canonicalId = String(e.id || e.userId);
+            return {
+              ...e,
+              key: canonicalId,
+              id: canonicalId,
+              userId: String(e.userId || canonicalId),
+              employeeCode: e.employeeCode || e.code || '',
+              code: e.code || e.employeeCode || '',
+              name: e.name || e.fullName || '',
+              fullName: e.fullName || e.name || '',
+            } as EnterpriseEmployee;
+          });
+        setCandidateRows(rows);
+        setCandidateTotal(Number(res.data?.pagination?.total ?? rows.length));
+      }).catch(() => {
+        if (cancelled) return;
+        setCandidateRows([]);
+        setCandidateTotal(0);
+      }).finally(() => {
+        if (!cancelled) setCandidateLoading(false);
+      });
+    }, candidateSearch ? 250 : 0);
+    return () => { cancelled = true; clearTimeout(timer); };
+  }, [modalOpen, candidatePage, candidatePageSize, candidateSearch, candidateDept]);
+
   const ongoingCount = data.filter((d) => d.status === 'Đang hội nhập').length;
   const completedCount = data.filter((d) => d.status === 'Đã hoàn thành' && onboardingProgress(onboardingChecklist(d)) === 100).length;
 
@@ -319,11 +389,9 @@ export const OnboardingModule: React.FC = () => {
       message.warning('Vui lòng chọn ít nhất một nhân viên trong bảng.');
       return;
     }
-    const pool = employees;
-    const selectedEmps = pool.filter(emp => {
-      const canonicalId = emp.id || emp.userId || '';
-      return Boolean(canonicalId) && selectedEmpKeys.includes(canonicalId);
-    });
+    const selectedEmps = selectedEmpKeys
+      .map((id) => selectedCandidateMap[id] || candidateRows.find((e) => (e.id || e.userId) === id) || employees.find((e) => (e.id || e.userId) === id))
+      .filter((emp): emp is EnterpriseEmployee => Boolean(emp));
     if (selectedEmps.length === 0) {
       message.error('Không tìm thấy mã định danh hợp lệ cho nhân viên đã chọn.');
       return;
@@ -487,20 +555,6 @@ export const OnboardingModule: React.FC = () => {
       (item.mentor || '').toLowerCase().includes(searchText.toLowerCase());
 
     return matchStatus && matchSearch;
-  });
-
-  // Lọc danh sách nhân viên ứng viên trong Modal Ảnh 1
-  const poolEmployees = employees;
-  const candidateList = poolEmployees.filter(emp => {
-    const name = (emp.name || (emp as any).fullName || '').toLowerCase();
-    const code = (emp.employeeCode || emp.code || '').toLowerCase();
-    const dept = (emp.department || '').toLowerCase();
-    const pos = (emp.position || '').toLowerCase();
-    const query = candidateSearch.toLowerCase().trim();
-
-    const matchSearch = !query || name.includes(query) || code.includes(query) || dept.includes(query) || pos.includes(query);
-    const matchDept = !candidateDept || emp.department === candidateDept;
-    return matchSearch && matchDept;
   });
 
   // Cột cho bảng Modal Ảnh 1 (Thêm nhân viên hội nhập)
@@ -822,8 +876,10 @@ export const OnboardingModule: React.FC = () => {
             onClick={() => {
               setEditingTask(null);
               setSelectedEmpKeys([]);
+              setSelectedCandidateMap({});
               setCandidateSearch('');
               setCandidateDept('');
+              setCandidatePage(1);
               form.resetFields();
               setModalOpen(true);
             }}
@@ -856,14 +912,14 @@ export const OnboardingModule: React.FC = () => {
               prefix={<SearchOutlined style={{ color: '#94A3B8' }} />}
               placeholder="Tìm kiếm"
               value={candidateSearch}
-              onChange={e => setCandidateSearch(e.target.value)}
+              onChange={e => { setCandidateSearch(e.target.value); setCandidatePage(1); }}
               style={{ width: 200 }}
               allowClear
             />
             <Select
               placeholder="Tất cả đơn vị"
               value={candidateDept || undefined}
-              onChange={val => setCandidateDept(val || '')}
+              onChange={val => { setCandidateDept(val || ''); setCandidatePage(1); }}
               allowClear
               style={{ width: 190 }}
               options={[{ label: 'Tất cả đơn vị', value: '' }, ...deptOptions]}
@@ -871,16 +927,39 @@ export const OnboardingModule: React.FC = () => {
             <Button icon={<FilterOutlined />} style={{ color: '#64748B' }} />
           </div>
 
-          {/* Bảng dữ liệu nhân viên ứng viên theo đúng Ảnh 1 (không có border bao quanh, không có thanh thẳng kẻ chia) */}
+          {/* Bảng dữ liệu nhân viên ứng viên theo đúng Ảnh 1 (chỉ tải trang 1 khi mở) */}
           {modalOpen && (
             <KTable
-              dataSource={candidateList}
+              loading={candidateLoading}
+              dataSource={candidateRows}
               columns={candidateColumns}
               rowKey={(record: any) => record.id || record.userId}
-              pagination={{ pageSize: 10 }}
+              pagination={{
+                current: candidatePage,
+                pageSize: candidatePageSize,
+                total: candidateTotal,
+                showSizeChanger: true,
+                onChange: (page, size) => {
+                  setCandidatePage(size !== candidatePageSize ? 1 : page);
+                  setCandidatePageSize(size);
+                },
+              }}
+              disableCache
               rowSelection={{
                 selectedRowKeys: selectedEmpKeys,
-                onChange: (keys: any) => setSelectedEmpKeys(keys),
+                onChange: (keys: any, rows: any[]) => {
+                  if (Array.isArray(rows) && rows.length > 0) {
+                    setSelectedCandidateMap((prev) => {
+                      const next = { ...prev };
+                      for (const r of rows) {
+                        const k = String(r.id || r.userId || '');
+                        if (k) next[k] = r;
+                      }
+                      return next;
+                    });
+                  }
+                  setSelectedEmpKeys(keys);
+                },
                 columnWidth: 36,
               }}
               onRow={(record: any) => {
@@ -889,6 +968,7 @@ export const OnboardingModule: React.FC = () => {
                   onClick: (e: React.MouseEvent) => {
                     if ((e.target as HTMLElement).closest('.ant-table-selection-column')) return;
                     if (!key) return;
+                    setSelectedCandidateMap((prev) => ({ ...prev, [String(key)]: record }));
                     setSelectedEmpKeys(prev =>
                       prev.includes(key) ? prev.filter(k => k !== key) : [...prev, key]
                     );
@@ -907,7 +987,7 @@ export const OnboardingModule: React.FC = () => {
           {/* Chân Dialog */}
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingTop: 6, flexWrap: 'wrap', gap: 10 }}>
             <div style={{ fontSize: 14, color: '#475569' }}>
-              Tổng số: <span>{candidateList.length}</span>
+              Tổng số: <span>{candidateTotal}</span>
             </div>
 
             <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>

@@ -28,6 +28,7 @@ import {
   RightOutlined,
 } from '@ant-design/icons';
 import { KTable } from '../../components/KTable';
+import { DialogPaginationBar, useDialogPagination } from '../../components/DialogPaginationBar';
 import { Modal, Drawer, Form, Input, Select, Button, message, Card, Tag, Alert, Progress, Tooltip } from '../../custom-ui';
 import { downloadFile, generateValidPdfBlob, generateValidXlsxBlob } from '../../utils/fileExporter';
 
@@ -126,6 +127,7 @@ export const WorkflowsModule: React.FC = () => {
   const [workflowFormFields, setWorkflowFormFields] = useState<WorkflowFieldDef[]>(DEFAULT_WORKFLOW_FORM_FIELDS);
   const [detailItem, setDetailItem] = useState<WorkflowBlueprintItem | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const workflowFieldsPager = useDialogPagination(detailItem?.formFields, drawerOpen ? detailItem?.key : null, 10);
 
   const [form] = Form.useForm();
 
@@ -748,9 +750,9 @@ export const WorkflowsModule: React.FC = () => {
                   </tr>
                 </thead>
                 <tbody>
-                  {detailItem.formFields.map((f, idx) => (
-                    <tr key={idx} style={{ borderBottom: '1px solid #F1F5F9' }}>
-                      <td style={{ padding: '6px 8px', fontWeight: 600 }}>{f.label}</td>
+                  {workflowFieldsPager.pageItems.map((f, idx) => (
+                    <tr key={workflowFieldsPager.startIndex + idx} style={{ borderBottom: '1px solid #F1F5F9' }}>
+                      <td style={{ padding: '6px 8px' }}>{f.label}</td>
                       <td style={{ padding: '6px 8px', color: '#64748B' }}>{f.type}</td>
                       <td style={{ padding: '6px 8px', textAlign: 'center' }}>
                         {f.required ? <Tag color="error">Bắt buộc</Tag> : <Tag>Tùy chọn</Tag>}
@@ -759,6 +761,7 @@ export const WorkflowsModule: React.FC = () => {
                   ))}
                 </tbody>
               </table>
+              <DialogPaginationBar current={workflowFieldsPager.page} pageSize={workflowFieldsPager.pageSize} total={workflowFieldsPager.total} unitLabel="trường" onChange={workflowFieldsPager.onChange} />
             </div>
 
             {/* Action Buttons */}
