@@ -1571,6 +1571,69 @@ export const generalLedgerApi = {
     api.post<{ reopened: boolean; period: string; entries: number }>('/finance/general-ledger/reopen', { period, reason }),
   previewTT132ToTT58Transition: () =>
     api.get<{ preview: { openingDate: string; sourceEntryCount: number; totalDebitCents: number; totalCreditCents: number; balanced: boolean; accounts: Array<{ accountCode: string; debitBalanceCents: number; creditBalanceCents: number; targetBookCode: string | null; detailRequired: boolean; reconciliationNote: string }> } }>('/finance/accounting-transitions/tt132-to-tt58'),
+  listPeriodLocks: (year?: string) =>
+    api.get<{
+      year: string;
+      serverVietnamTime: string;
+      months: Array<{
+        month: string;
+        label: string;
+        level: 'open' | 'soft' | 'hard';
+        effectiveStatus: 'open' | 'soft_locked' | 'hard_locked' | 'temp_unlocked';
+        lockedAt: string;
+        lockedBy: string;
+        note: string;
+        tempUnlockActive: boolean;
+        tempUnlockUntil: string;
+        tempUnlockReason: string;
+        tempUnlockBy: string;
+        remainingMinutes: number;
+        historyCount: number;
+        lastHistory: Record<string, any> | null;
+      }>;
+    }>('/finance/period-locks', { params: year ? { year } : undefined }),
+  lockPeriod: (payload: { month: string; level: 'soft' | 'hard'; note?: string; lockUpTo?: boolean; skipPreCloseAudit?: boolean }) =>
+    api.post<any>('/finance/period-locks/lock', payload),
+  tempUnlockPeriod: (payload: { month: string; durationMinutes: number; reason: string }) =>
+    api.post<any>('/finance/period-locks/temp-unlock', payload),
+  unlockPeriod: (payload: { month: string; reason: string; unlockFrom?: boolean }) =>
+    api.post<any>('/finance/period-locks/unlock', payload),
+  runBooksAudit: (period: string) =>
+    api.get<{
+      period: string;
+      from: string;
+      to: string;
+      checkedAt: string;
+      summary: {
+        totalRules: number;
+        errorCount: number;
+        blockCount: number;
+        warnCount: number;
+        ignoredCount: number;
+        passedCount: number;
+        canLockPeriod: boolean;
+      };
+      rules: Array<{
+        code: string;
+        title: string;
+        category: string;
+        severity: 'error' | 'block' | 'warn';
+        effectiveStatus: 'error' | 'block' | 'warn' | 'ignored' | 'passed';
+        issueCount: number;
+        fingerprint: string;
+        ignored: boolean;
+        ignoreReason: string;
+        ignoredBy: string;
+        ignoredAt: string;
+        linkPath: string;
+        guidance: string;
+        samples: Array<{ ref: string; detail: string }>;
+      }>;
+    }>('/finance/books/audit-check', { params: { period } }),
+  ignoreBooksAuditRule: (payload: { period: string; ruleCode: string; fingerprint: string; reason: string }) =>
+    api.post<any>('/finance/books/audit-ignore', payload),
+  clearBooksAuditIgnore: (period: string, ruleCode: string) =>
+    api.delete<any>('/finance/books/audit-ignore', { params: { period, ruleCode } }),
 };
 
 export const chartOfAccountsApi = {

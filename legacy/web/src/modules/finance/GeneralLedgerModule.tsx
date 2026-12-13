@@ -21,6 +21,7 @@ import { getTT58RequiredBooks, tt58OptionalBooks } from './tt58AccountingBooks';
 import { AccountingProcessFlow, QuickAccountingButton } from './AccountingProcessFlow';
 import { OpeningBalancesTab, SubLedgerReconciliationTab } from './OpeningAndReconcilePanel';
 import { FinancialStatementsPanel } from './FinancialStatementsPanel';
+import { PeriodLockAndAuditPanel } from './PeriodLockAndAuditPanel';
 
 interface LedgerEntry {
   key: string;
@@ -163,6 +164,7 @@ export const GeneralLedgerModule: React.FC<{ subType?: string }> = () => {
   const [reverseDate, setReverseDate] = useState('');
   const [reopenModalOpen, setReopenModalOpen] = useState(false);
   const [reopenReason, setReopenReason] = useState('');
+  const [closeSubTab, setCloseSubTab] = useState<'audit' | 'lock' | 'closing'>('audit');
   const [periodWorking, setPeriodWorking] = useState(false);
   const [journalLines, setJournalLines] = useState<JournalLineDraft[]>(() => defaultJournalLines());
   const [form] = Form.useForm();
@@ -571,39 +573,56 @@ export const GeneralLedgerModule: React.FC<{ subType?: string }> = () => {
         </div>
       )}
 
-      {/* VIEW: PROFIT-LOSS */}
+      {/* VIEW: PROFIT-LOSS / PERIOD LOCK & AUDIT */}
       {isProfitLoss && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 14, maxWidth: 840 }}>
-          <Card title="Kết quả kinh doanh từ Sổ Cái" style={{ borderRadius: 8, border: '1px solid #E2E8F0' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12 }}>
-              <span style={{ fontSize: 13, color: '#64748B' }}>Kỳ kết chuyển:</span>
-              <Select value={selectedQuarter} onChange={setSelectedQuarter} options={quarterOptions} style={{ width: 170 }} />
-            </div>
-            <div style={{ fontSize: 12, color: '#64748B', marginBottom: 12 }}>Chỉ tính bút toán đã ghi sổ trong quý đã chọn.</div>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 12, marginBottom: 16 }}>
-              {[
-                { step: `Doanh thu tài khoản đầu 5 và 7`, amount: revenue },
-                { step: `Chi phí tài khoản đầu 6 và 8`, amount: expenses },
-                { step: `Kết quả sơ bộ quý ${quarterText}/${yearText}`, amount: netResult },
-              ].map((item, idx) => (
-                <div key={idx} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: '#F8FAFC', padding: '10px 14px', borderRadius: 6, border: '1px solid #E2E8F0' }}>
-                  <span style={{ fontSize: 13, color: '#0F172A' }}>{item.step}</span>
-                  <span style={{ color: '#009688', fontSize: 13.5 }}>{item.amount.toLocaleString('vi-VN')} ₫</span>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+          <Segmented
+            value={closeSubTab}
+            onChange={(val: any) => setCloseSubTab(val)}
+            options={[
+              { value: 'audit', label: 'Kiểm tra sổ sách' },
+              { value: 'lock', label: 'Khóa sổ kỳ kế toán' },
+              { value: 'closing', label: 'Kết chuyển lãi lỗ cuối kỳ' },
+            ]}
+          />
+
+          {closeSubTab === 'audit' && <PeriodLockAndAuditPanel mode="audit" />}
+          {closeSubTab === 'lock' && <PeriodLockAndAuditPanel mode="lock" />}
+
+          {closeSubTab === 'closing' && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 14, maxWidth: 840 }}>
+              <Card title="Kết quả kinh doanh từ Sổ Cái" style={{ borderRadius: 8, border: '1px solid #E2E8F0' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12 }}>
+                  <span style={{ fontSize: 13, color: '#64748B' }}>Kỳ kết chuyển:</span>
+                  <Select value={selectedQuarter} onChange={setSelectedQuarter} options={quarterOptions} style={{ width: 170 }} />
                 </div>
-              ))}
+                <div style={{ fontSize: 12, color: '#64748B', marginBottom: 12 }}>Chỉ tính bút toán đã ghi sổ trong quý đã chọn.</div>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 12, marginBottom: 16 }}>
+                  {[
+                    { step: `Doanh thu tài khoản đầu 5 và 7`, amount: revenue },
+                    { step: `Chi phí tài khoản đầu 6 và 8`, amount: expenses },
+                    { step: `Kết quả sơ bộ quý ${quarterText}/${yearText}`, amount: netResult },
+                  ].map((item, idx) => (
+                    <div key={idx} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: '#F8FAFC', padding: '10px 14px', borderRadius: 6, border: '1px solid #E2E8F0' }}>
+                      <span style={{ fontSize: 13, color: '#0F172A' }}>{item.step}</span>
+                      <span style={{ color: '#009688', fontSize: 13.5 }}>{item.amount.toLocaleString('vi-VN')} ₫</span>
+                    </div>
+                  ))}
+                </div>
+                <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+                  <Button onClick={() => message.info(`${quarterLedgerData.length} bút toán · Phát sinh Nợ ${quarterDebits.toLocaleString('vi-VN')} ₫ · Phát sinh Có ${quarterCredits.toLocaleString('vi-VN')} ₫`)}>Kiểm tra số dư</Button>
+                  {quarterClosed && (
+                    <Button onClick={() => { setReopenReason(''); setReopenModalOpen(true); }}>
+                      Mở khóa kỳ
+                    </Button>
+                  )}
+                  <Button type="primary" icon={<FileSyncOutlined />} onClick={closeQuarter} disabled={!fiscalYearStart.ready || quarterLedgerData.length === 0 || quarterClosed} style={{ backgroundColor: '#009688', borderColor: '#009688' }}>
+                    {quarterClosed ? 'Đã kết chuyển' : 'Chạy Kết Chuyển Tự Động'}
+                  </Button>
+                </div>
+              </Card>
             </div>
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
-              <Button onClick={() => message.info(`${quarterLedgerData.length} bút toán · Phát sinh Nợ ${quarterDebits.toLocaleString('vi-VN')} ₫ · Phát sinh Có ${quarterCredits.toLocaleString('vi-VN')} ₫`)}>Kiểm tra số dư</Button>
-              {quarterClosed && (
-                <Button onClick={() => { setReopenReason(''); setReopenModalOpen(true); }}>
-                  Mở khóa kỳ
-                </Button>
-              )}
-              <Button type="primary" icon={<FileSyncOutlined />} onClick={closeQuarter} disabled={!fiscalYearStart.ready || quarterLedgerData.length === 0 || quarterClosed} style={{ backgroundColor: '#009688', borderColor: '#009688' }}>
-                {quarterClosed ? 'Đã kết chuyển' : 'Chạy Kết Chuyển Tự Động'}
-              </Button>
-            </div>
-          </Card>
+          )}
         </div>
       )}
 

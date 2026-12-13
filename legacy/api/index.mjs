@@ -53,6 +53,17 @@ import { COUNTERPARTY_TYPES, loanRateProblem, loanWarnings, shareholderProblem, 
 import { dependentClaimConflict, identityProblems, normalizeFamilyMembers } from './employeeRules.mjs';
 import { ARCHIVE_SECURITY_LEVELS, ARCHIVE_URGENCY_LEVELS, archiveDateIssues, docNumberWarnings, secretDocumentWarnings } from './documentRules.mjs';
 import { auditActionLabel, auditScopeLabel } from './auditLabels.mjs';
+import {
+  evaluatePeriodLockStatus,
+  getAuditIgnoresMap,
+  getPeriodLocksMap,
+  isValidYearMonth,
+  listYearMonthsUpTo,
+  runAccountingBooksAudit,
+  saveAuditIgnoresMap,
+  savePeriodLocksMap,
+  serializePeriodLocksForYear,
+} from './accountingPeriodLockAndAudit.mjs';
 import { LEAVE_TYPES, MIN_REST_BETWEEN_SHIFTS_HOURS, addDaysIsoDate, annualLeaveEntitlement, carryOverDays, annualLeaveLabel, isMinor, leaveDaysProblem, normalizeLeaveType, nightHoursOfShift, overtimeMinMultiplier, restBetweenShiftsHours, shiftLegalProblems } from './attendanceRules.mjs';
 import { documentPaymentPlan, paymentJournalLines } from './paymentRules.mjs';
 import { disposalFigures, disposalFinalProblem, disposalJournal, disposalWarnings, isSaleDisposal } from './assetDisposalRules.mjs';
@@ -905,7 +916,18 @@ async function requireAccountingProfile() {
   return profile;
 }
 
-async function requireOpenLedgerPeriod(entryDate, profile) {
+async function requireOpenLedgerPeriod(entryDate, profile, actor = null) {
+  const locksMap = await getPeriodLocksMap(db);
+  const lockCheck = evaluatePeriodLockStatus(entryDate, locksMap, actor || { role: 'ADMIN' });
+  if (!lockCheck.allowed) {
+    throw new HttpError(409, lockCheck.message || 'Kỳ kế toán đã khóa sổ; không thể ghi nhận chứng từ.');
+  }
+  if (lockCheck.softLockOverride && actor?.id) {
+    await recordAuditEvent(actor.id, 'soft_lock_override', 'finance_period_locks', lockCheck.month, {
+      entryDate,
+      warning: lockCheck.warning,
+    });
+  }
   const closed = await db.prepare("SELECT payload_json FROM collection_records WHERE scope = 'finance_general_ledger' AND json_extract(payload_json, '$.sourceModule') = 'general_ledger_close'").all();
   for (const row of closed) {
     const entry = parseJsonObject(row.payload_json);
@@ -11412,6 +11434,222 @@ async function handleRequest(request, response) {
       });
     });
     sendJson(response, 200, { reopened: true, period, entries: reopenedCount });
+    return;
+  }
+
+  // 2-tier Monthly Period Locks (Soft / Hard / Temporary Unlock) & 25-Rule Pre-Close Audit
+  if (request.method === 'GET' && resource === '/finance/period-locks') {
+    await requireAdmin(request);
+    const year = url.searchParams.get('year') || todayInVietnam().slice(0, 4);
+    const locksMap = await getPeriodLocksMap(db);
+    sendJson(response, 200, serializePeriodLocksForYear(year, locksMap));
+    return;
+  }
+
+  if (request.method === 'POST' && resource === '/finance/period-locks/lock') {
+    const actor = await requireAdmin(request);
+    const payload = await readJson(request, 16 * 1024);
+    const month = requiredText(payload.month, 'Kỳ khóa sổ', 10);
+    if (!isValidYearMonth(month)) throw new HttpError(422, 'Kỳ khóa sổ phải đúng định dạng YYYY-MM.');
+    const level = payload.level === 'hard' ? 'hard' : 'soft';
+    const note = String(payload.note || '').trim().slice(0, 500);
+    const lockUpTo = Boolean(payload.lockUpTo);
+    const skipPreCloseAudit = Boolean(payload.skipPreCloseAudit);
+    const monthsToLock = lockUpTo ? listYearMonthsUpTo(month) : [month];
+
+    if (!skipPreCloseAudit) {
+      const audit = await runAccountingBooksAudit(db, { period: month });
+      if (!audit.summary.canLockPeriod) {
+        sendJson(response, 409, {
+          message: `Không thể khóa sổ kỳ ${month}: còn ${audit.summary.errorCount} lỗi đỏ và ${audit.summary.blockCount} mục chặn khóa sổ cần xử lý hoặc xác nhận bỏ qua có lý do.`,
+          audit,
+        });
+        return;
+      }
+    }
+
+    const locksMap = await getPeriodLocksMap(db);
+    const ts = now();
+    for (const ym of monthsToLock) {
+      const existing = locksMap[ym] || { month: ym, history: [] };
+      const history = Array.isArray(existing.history) ? existing.history : [];
+      history.unshift({
+        action: level === 'hard' ? 'hard_lock' : 'soft_lock',
+        actor: actor.name,
+        actorId: actor.id,
+        at: ts,
+        note,
+      });
+      locksMap[ym] = {
+        month: ym,
+        level,
+        lockedAt: ts,
+        lockedBy: actor.name,
+        lockedById: actor.id,
+        note,
+        tempUnlockUntil: null,
+        tempUnlockReason: '',
+        tempUnlockBy: '',
+        history: history.slice(0, 30),
+      };
+    }
+    await savePeriodLocksMap(db, locksMap, now);
+    await recordAuditEvent(actor.id, level === 'hard' ? 'hard_lock_period' : 'soft_lock_period', 'finance_period_locks', month, {
+      months: monthsToLock,
+      level,
+      note,
+    });
+    sendJson(response, 200, {
+      lockedMonths: monthsToLock,
+      level,
+      ...serializePeriodLocksForYear(month.slice(0, 4), locksMap),
+    });
+    return;
+  }
+
+  if (request.method === 'POST' && resource === '/finance/period-locks/temp-unlock') {
+    const actor = await requireAdmin(request);
+    const payload = await readJson(request, 16 * 1024);
+    const month = requiredText(payload.month, 'Kỳ mở khóa tạm', 10);
+    if (!isValidYearMonth(month)) throw new HttpError(422, 'Kỳ mở khóa tạm phải đúng định dạng YYYY-MM.');
+    const reason = requiredText(payload.reason, 'Lý do mở khóa tạm', 500);
+    if (reason.length < 8) throw new HttpError(422, 'Lý do mở khóa tạm cần ít nhất 8 ký tự.');
+    const durationMinutes = Math.min(1440, Math.max(5, Math.round(Number(payload.durationMinutes || 60))));
+    const locksMap = await getPeriodLocksMap(db);
+    const existing = locksMap[month];
+    if (!existing || (existing.level !== 'soft' && existing.level !== 'hard')) {
+      throw new HttpError(404, `Kỳ ${month} hiện đang mở, không cần mở khóa tạm.`);
+    }
+    const ts = now();
+    const untilIso = new Date(Date.now() + durationMinutes * 60_000).toISOString();
+    const history = Array.isArray(existing.history) ? existing.history : [];
+    history.unshift({
+      action: 'temp_unlock',
+      actor: actor.name,
+      actorId: actor.id,
+      at: ts,
+      durationMinutes,
+      until: untilIso,
+      note: reason,
+    });
+    locksMap[month] = {
+      ...existing,
+      tempUnlockUntil: untilIso,
+      tempUnlockReason: reason,
+      tempUnlockBy: actor.name,
+      history: history.slice(0, 30),
+    };
+    await savePeriodLocksMap(db, locksMap, now);
+    await recordAuditEvent(actor.id, 'temp_unlock_period', 'finance_period_locks', month, {
+      durationMinutes,
+      until: untilIso,
+      reason,
+    });
+    sendJson(response, 200, {
+      month,
+      tempUnlockUntil: untilIso,
+      durationMinutes,
+      ...serializePeriodLocksForYear(month.slice(0, 4), locksMap),
+    });
+    return;
+  }
+
+  if (request.method === 'POST' && resource === '/finance/period-locks/unlock') {
+    const actor = await requireAdmin(request);
+    const payload = await readJson(request, 16 * 1024);
+    const month = requiredText(payload.month, 'Kỳ mở khóa', 10);
+    if (!isValidYearMonth(month)) throw new HttpError(422, 'Kỳ mở khóa phải đúng định dạng YYYY-MM.');
+    const reason = requiredText(payload.reason, 'Lý do mở khóa', 500);
+    if (reason.length < 8) throw new HttpError(422, 'Lý do mở khóa kỳ cần ít nhất 8 ký tự.');
+    const unlockFrom = Boolean(payload.unlockFrom);
+    const locksMap = await getPeriodLocksMap(db);
+    const targetYear = month.slice(0, 4);
+    const monthsToUnlock = unlockFrom
+      ? Object.keys(locksMap).filter((ym) => ym.startsWith(`${targetYear}-`) && ym >= month).sort()
+      : [month];
+    const ts = now();
+    const unlocked = [];
+    for (const ym of monthsToUnlock) {
+      const existing = locksMap[ym];
+      if (!existing || (existing.level !== 'soft' && existing.level !== 'hard')) continue;
+      const history = Array.isArray(existing.history) ? existing.history : [];
+      history.unshift({
+        action: 'unlock',
+        actor: actor.name,
+        actorId: actor.id,
+        at: ts,
+        note: reason,
+      });
+      locksMap[ym] = {
+        ...existing,
+        level: 'open',
+        tempUnlockUntil: null,
+        tempUnlockReason: '',
+        tempUnlockBy: '',
+        history: history.slice(0, 30),
+      };
+      unlocked.push(ym);
+    }
+    if (!unlocked.length) throw new HttpError(404, `Kỳ ${month} hiện không ở trạng thái khóa sổ.`);
+    await savePeriodLocksMap(db, locksMap, now);
+    await recordAuditEvent(actor.id, 'unlock_period', 'finance_period_locks', month, {
+      months: unlocked,
+      reason,
+    });
+    sendJson(response, 200, {
+      unlockedMonths: unlocked,
+      ...serializePeriodLocksForYear(targetYear, locksMap),
+    });
+    return;
+  }
+
+  if (request.method === 'GET' && resource === '/finance/books/audit-check') {
+    await requireAdmin(request);
+    const period = url.searchParams.get('period') || todayInVietnam().slice(0, 7);
+    const audit = await runAccountingBooksAudit(db, { period });
+    sendJson(response, 200, audit);
+    return;
+  }
+
+  if (request.method === 'POST' && resource === '/finance/books/audit-ignore') {
+    const actor = await requireAdmin(request);
+    const payload = await readJson(request, 16 * 1024);
+    const period = requiredText(payload.period, 'Kỳ kiểm tra', 12);
+    const ruleCode = requiredText(payload.ruleCode, 'Mã quy tắc', 80);
+    const fingerprint = requiredText(payload.fingerprint, 'Dấu vân tay dữ liệu', 64);
+    const reason = requiredText(payload.reason, 'Lý do bỏ qua cảnh báo', 500);
+    if (reason.length < 6) throw new HttpError(422, 'Lý do bỏ qua cần ít nhất 6 ký tự.');
+    const ignoresMap = await getAuditIgnoresMap(db);
+    const ts = now();
+    ignoresMap[`${period}:${ruleCode}`] = {
+      period,
+      ruleCode,
+      fingerprint,
+      reason,
+      ignoredBy: actor.name,
+      ignoredById: actor.id,
+      ignoredAt: ts,
+    };
+    await saveAuditIgnoresMap(db, ignoresMap, now);
+    await recordAuditEvent(actor.id, 'ignore_books_audit_rule', 'finance_books_audit', `${period}:${ruleCode}`, {
+      fingerprint,
+      reason,
+    });
+    const audit = await runAccountingBooksAudit(db, { period });
+    sendJson(response, 200, audit);
+    return;
+  }
+
+  if (request.method === 'DELETE' && resource === '/finance/books/audit-ignore') {
+    const actor = await requireAdmin(request);
+    const period = requiredText(url.searchParams.get('period') || '', 'Kỳ kiểm tra', 12);
+    const ruleCode = requiredText(url.searchParams.get('ruleCode') || '', 'Mã quy tắc', 80);
+    const ignoresMap = await getAuditIgnoresMap(db);
+    delete ignoresMap[`${period}:${ruleCode}`];
+    await saveAuditIgnoresMap(db, ignoresMap, now);
+    await recordAuditEvent(actor.id, 'clear_books_audit_ignore', 'finance_books_audit', `${period}:${ruleCode}`, {});
+    const audit = await runAccountingBooksAudit(db, { period });
+    sendJson(response, 200, audit);
     return;
   }
 
