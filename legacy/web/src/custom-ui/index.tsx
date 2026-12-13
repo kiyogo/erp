@@ -1860,6 +1860,7 @@ export const Select: React.FC<SelectProps> = ({
               <input
                 ref={searchInputRef}
                 type="text"
+                size={1}
                 value={searchQuery}
                 placeholder={values.length === 0 ? effectivePlaceholder : ''}
                 onChange={(e) => {
@@ -1900,7 +1901,9 @@ export const Select: React.FC<SelectProps> = ({
                   boxShadow: 'none',
                   background: 'transparent',
                   flex: 1,
-                  minWidth: values.length === 0 ? '60px' : (searchQuery ? Math.max(searchQuery.length * 8 + 16, 50) : 4),
+                  width: values.length === 0 ? '100%' : (searchQuery ? Math.min(180, Math.max(searchQuery.length * 8 + 14, 36)) : 4),
+                  minWidth: values.length === 0 ? 40 : 4,
+                  maxWidth: '100%',
                   fontSize: size === 'small' ? '12px' : 'inherit',
                   fontFamily: 'inherit',
                   fontWeight: 400,
@@ -1923,70 +1926,102 @@ export const Select: React.FC<SelectProps> = ({
           (() => {
             const selectedOption = hasValue ? options.find(o => String(o.value) === String(value)) : undefined;
             const selectedLabel = selectedOption ? (selectedOption.label !== undefined ? selectedOption.label : String(selectedOption.value)) : null;
+            const displayContent = selectedLabel !== null ? selectedLabel : effectivePlaceholder;
+            const isPrimitiveDisplay = typeof displayContent === 'string' || typeof displayContent === 'number';
+            const isSearching = Boolean(effectiveShowSearch && open);
 
-            if (effectiveShowSearch && open) {
-              return (
-                <input
-                  ref={searchInputRef}
-                  type="text"
-                  value={searchQuery}
-                  placeholder={typeof selectedLabel === 'string' ? selectedLabel : (selectedLabel !== null ? String(selectedLabel) : effectivePlaceholder)}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Escape') {
-                      setOpen(false);
-                    } else if (e.key === 'Enter' && displayedOptions.length > 0) {
-                      e.preventDefault();
-                      handleSelect(displayedOptions[0].value);
-                    }
-                  }}
+            return (
+              <div
+                className="ant-select-selection-wrap"
+                style={{
+                  position: 'relative',
+                  flex: 1,
+                  minWidth: 0,
+                  height: `${triggerHeight - 2}px`,
+                  display: 'flex',
+                  alignItems: 'center',
+                  overflow: 'hidden',
+                }}
+              >
+                <span
+                  className={selectedOption ? 'ant-select-selection-item' : 'ant-select-selection-placeholder'}
                   style={{
-                    border: 'none',
-                    outline: 'none',
-                    boxShadow: 'none',
-                    background: 'transparent',
-                    width: '100%',
+                    overflow: 'hidden',
+                    textOverflow: 'ellipsis',
+                    whiteSpace: 'nowrap',
+                    flex: 1,
+                    minWidth: 0,
+                    maxWidth: '100%',
+                    display: 'flex',
+                    alignItems: 'center',
+                    lineHeight: `${triggerHeight - 2}px`,
+                    textAlign: 'left',
                     fontSize: size === 'small' ? '12px' : 'inherit',
                     fontFamily: 'inherit',
                     fontWeight: 400,
-                    lineHeight: `${triggerHeight - 2}px`,
-                    color: '#1E293B',
+                    color: isSearching ? '#94A3B8' : (selectedOption ? '#1E293B' : '#94A3B8'),
+                    visibility: isSearching && searchQuery.length > 0 ? 'hidden' : 'visible',
                     padding: 0,
                     margin: 0,
                     height: `${triggerHeight - 2}px`,
-                    display: 'block',
-                    boxSizing: 'border-box',
-                    flex: 1,
-                    minWidth: 0,
                   }}
-                  onClick={(e) => e.stopPropagation()}
-                />
-              );
-            }
-
-            return (
-              <span 
-                className={selectedOption ? "ant-select-selection-item" : "ant-select-selection-placeholder"}
-                style={{
-                  overflow: 'hidden',
-                  textOverflow: 'ellipsis',
-                  whiteSpace: 'nowrap',
-                  flex: 1,
-                  display: 'block',
-                  lineHeight: `${triggerHeight - 2}px`,
-                  textAlign: 'left',
-                  fontSize: size === 'small' ? '12px' : 'inherit',
-                  fontFamily: 'inherit',
-                  fontWeight: 400,
-                  color: selectedOption ? '#1E293B' : '#94A3B8',
-                  padding: 0,
-                  margin: 0,
-                  height: `${triggerHeight - 2}px`,
-                  minWidth: 0,
-                }}
-              >
-                {selectedLabel !== null ? selectedLabel : effectivePlaceholder}
-              </span>
+                >
+                  {isPrimitiveDisplay ? (
+                    <span
+                      className="ant-select-selection-text"
+                      style={{
+                        display: 'block',
+                        width: '100%',
+                        minWidth: 0,
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
+                        whiteSpace: 'nowrap',
+                      }}
+                    >
+                      {displayContent}
+                    </span>
+                  ) : displayContent}
+                </span>
+                {isSearching && (
+                  <input
+                    ref={searchInputRef}
+                    type="text"
+                    size={1}
+                    value={searchQuery}
+                    placeholder=""
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Escape') {
+                        setOpen(false);
+                      } else if (e.key === 'Enter' && displayedOptions.length > 0) {
+                        e.preventDefault();
+                        handleSelect(displayedOptions[0].value);
+                      }
+                    }}
+                    style={{
+                      position: 'absolute',
+                      inset: 0,
+                      width: '100%',
+                      height: '100%',
+                      minWidth: 0,
+                      border: 'none',
+                      outline: 'none',
+                      boxShadow: 'none',
+                      background: 'transparent',
+                      fontSize: size === 'small' ? '12px' : 'inherit',
+                      fontFamily: 'inherit',
+                      fontWeight: 400,
+                      lineHeight: `${triggerHeight - 2}px`,
+                      color: '#1E293B',
+                      padding: 0,
+                      margin: 0,
+                      display: 'block',
+                      boxSizing: 'border-box',
+                    }}
+                    onClick={(e) => e.stopPropagation()}
+                  />
+                )}
+              </div>
             );
           })()
         )}
@@ -2059,6 +2094,7 @@ export const Select: React.FC<SelectProps> = ({
               return (
                 <div
                   key={String(opt.value)}
+                  title={typeof opt.label === 'string' ? opt.label : undefined}
                   className={`ant-select-item ${isSelected ? 'ant-select-item-selected' : ''}`}
                   style={{
                     display: 'flex',
@@ -2076,7 +2112,7 @@ export const Select: React.FC<SelectProps> = ({
                     boxSizing: 'border-box',
                     cursor: 'pointer',
                     color: isSelected ? '#009688' : '#000000e0',
-                    fontWeight: isSelected ? 600 : 400,
+                    fontWeight: 400,
                     background: isSelected ? '#E0F2F1' : 'transparent',
                     overflow: 'hidden',
                     transition: 'background-color 0.15s ease',
@@ -2101,11 +2137,11 @@ export const Select: React.FC<SelectProps> = ({
                     handleSelect(opt.value);
                   }}
                 >
-                  <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', flex: 1, textAlign: 'left', fontWeight: isSelected ? 600 : 400, fontSize: size === 'small' ? '12px' : '14px' }}>
+                  <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', flex: 1, minWidth: 0, textAlign: 'left', fontWeight: 400, fontSize: size === 'small' ? '12px' : '14px' }}>
                     {opt.label !== undefined ? opt.label : String(opt.value)}
                   </span>
                   {isSelected && (
-                    <span style={{ color: '#009688', fontSize: 13, marginLeft: 8, flexShrink: 0, fontWeight: 'bold' }}>✓</span>
+                    <span style={{ color: '#009688', fontSize: 13, marginLeft: 8, flexShrink: 0, fontWeight: 400 }}>✓</span>
                   )}
                 </div>
               );
@@ -2287,6 +2323,7 @@ export const CompactSelect: React.FC<Omit<SelectProps, 'mode' | 'showSearch' | '
             return (
               <div
                 key={String(opt.value)}
+                title={typeof opt.label === 'string' ? opt.label : undefined}
                 className={`compact-select-item${isSelected ? ' compact-select-item-selected' : ''}`}
                 style={{
                   fontSize: size === 'small' ? 12 : 13,
@@ -2297,7 +2334,7 @@ export const CompactSelect: React.FC<Omit<SelectProps, 'mode' | 'showSearch' | '
                   borderBottomLeftRadius: isLast ? 5 : 0,
                   borderBottomRightRadius: isLast ? 5 : 0,
                   color: isSelected ? '#009688' : '#000000e0',
-                  fontWeight: isSelected ? 600 : 400,
+                  fontWeight: 400,
                   backgroundColor: isSelected ? '#E0F2F1' : 'transparent',
                   cursor: 'pointer',
                   display: 'flex',
