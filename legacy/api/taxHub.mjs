@@ -348,7 +348,13 @@ function extractInvoiceLookupTokens({ referenceCode = '', externalId = '', invoi
   const tokens = new Set();
   const push = (val) => {
     const s = String(val || '').trim();
-    if (s && s !== '0') tokens.add(s.toUpperCase());
+    if (!s || s === '0') return;
+    const up = s.toUpperCase();
+    tokens.add(up);
+    const stripped = up.replace(/-(TT|DC|ADJ|REP)\d*$/i, '').trim();
+    if (stripped && stripped !== up && stripped.length >= 6) {
+      tokens.add(stripped);
+    }
   };
   push(referenceCode);
   push(externalId);
@@ -2126,9 +2132,16 @@ async function ensureDraftEInvoiceFromBankCashVoucher(bankRow, cashRow, options 
       SELECT id, status, reference_code, bank_tx_id, cash_transaction_id
       FROM tax_hub_einvoices
       WHERE status <> 'cancelled'
-        AND (LOWER(external_id) = LOWER(?) OR LOWER(reference_code) = LOWER(?) OR LOWER(reference_code) = LOWER(?))
+        AND (
+          LOWER(external_id) = LOWER(?)
+          OR LOWER(external_id) LIKE LOWER(?)
+          OR LOWER(reference_code) = LOWER(?)
+          OR LOWER(reference_code) = LOWER(?)
+          OR LOWER(reference_code) LIKE LOWER(?)
+        )
+      ORDER BY CASE WHEN status = 'issued' THEN 0 ELSE 1 END, created_at DESC
       LIMIT 1
-    `).get(tok, tok, `KIYO-ERP-${tok}`);
+    `).get(tok, `${tok}-%`, tok, `KIYO-ERP-${tok}`, `%-${tok}-%`);
     if (matchedExisting) {
       if (!matchedExisting.bank_tx_id || !matchedExisting.cash_transaction_id) {
         await db.prepare(`
