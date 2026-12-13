@@ -6964,7 +6964,7 @@ function validateBankAccount(input) {
     openedAt,
     closedAt,
     manager: optionalText(input.manager, 'Người quản lý', 200),
-    notes: optionalText(input.notes, 'Ghi chú', 1000),
+    notes: optionalText(input.notes, 'Ghi chú', 8000),
     balance: optionalAmount(input.balance, 'Số dư ban đầu'),
     status: requiredText(input.status || 'Đang hoạt động', 'Trạng thái', 80),
   };
