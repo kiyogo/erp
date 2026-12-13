@@ -1292,7 +1292,7 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
     }
     const invalidChosen = chosenItems.filter((item) => !item.legalOk);
     if (invalidChosen.length > 0) {
-      message.error(`Có ${invalidChosen.length} dòng chưa đạt kiểm tra luật kế toán (${invalidChosen[0].legalErrors[0] || 'Kiểm tra lại TK Nợ/Có'}).`);
+      message.error(`Có ${invalidChosen.length} dòng thiếu hoặc sai thông tin hạch toán (${invalidChosen[0].legalErrors[0] || 'Kiểm tra lại TK Nợ/Có'}).`);
       return;
     }
 

@@ -256,7 +256,7 @@ export const LicensesModule: React.FC = () => {
         </div>
 
         <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 16 }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Mức độ tuân thủ</div>
+          <div style={{ fontSize: 12.5, color: '#64748B' }}>Tình trạng bản quyền</div>
           <div style={{ fontSize: 22, fontWeight: 800, color: '#16A34A', marginTop: 4 }}>
             {data.length} hồ sơ
           </div>
@@ -384,7 +384,7 @@ export const LicensesModule: React.FC = () => {
               ),
             },
             {
-              title: 'Hạn dùng & Tuân thủ',
+              title: 'Hạn dùng và tình trạng',
               key: 'exp',
               width: 170,
               render: (_: any, r: SoftwareLicense) => (

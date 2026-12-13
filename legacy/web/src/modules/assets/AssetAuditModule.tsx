@@ -424,7 +424,7 @@ export const AssetAuditModule: React.FC = () => {
               width: 140,
               render: (_: any, r: AuditItem) => {
                 if (r.discrepancy === 0) {
-                  return <Tag color="success">Khớp 100%</Tag>;
+                  return <Tag color="success">Khớp</Tag>;
                 }
                 return (
                   <div>
@@ -717,7 +717,9 @@ export const AssetAuditModule: React.FC = () => {
                     <td style={{ padding: '8px 6px', border: '1px solid #E2E8F0' }}>Phẩm chất: Đang dùng tốt</td>
                     <td style={{ padding: '8px 6px', border: '1px solid #E2E8F0', textAlign: 'center' }}>-</td>
                     <td style={{ padding: '8px 6px', border: '1px solid #E2E8F0', textAlign: 'center', color: '#16A34A' }}>{detailItem.matchedCount} thiết bị</td>
-                    <td style={{ padding: '8px 6px', border: '1px solid #E2E8F0', textAlign: 'center' }}>Đạt 100%</td>
+                    <td style={{ padding: '8px 6px', border: '1px solid #E2E8F0', textAlign: 'center' }}>
+                      {detailItem.bookCount > 0 ? `${Math.round((detailItem.matchedCount / detailItem.bookCount) * 100)}%` : '-'}
+                    </td>
                   </tr>
                   <tr>
                     <td style={{ padding: '8px 6px', border: '1px solid #E2E8F0' }}>Phẩm chất: Hỏng hóc</td>

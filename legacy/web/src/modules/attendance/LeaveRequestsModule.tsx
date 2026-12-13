@@ -230,7 +230,7 @@ export const LeaveRequestsModule: React.FC = () => {
           <div style={{ fontSize: 24, fontWeight: 800, color: '#D97706', marginTop: 4 }}>
             {pendingCount} Đơn chờ duyệt
           </div>
-          <div style={{ fontSize: 11.5, color: '#D97706', marginTop: 2 }}>Thời gian cam kết xử lý SLA &lt; 24h</div>
+          <div style={{ fontSize: 11.5, color: '#D97706', marginTop: 2 }}>Đơn đang chờ phê duyệt</div>
         </div>
 
         <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>

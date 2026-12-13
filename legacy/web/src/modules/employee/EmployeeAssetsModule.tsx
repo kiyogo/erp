@@ -196,35 +196,35 @@ export const EmployeeAssetsModule: React.FC = () => {
       {/* 4 KPI Metric Cards Top Header */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 14, marginBottom: 16 }}>
         <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Thiết bị được bàn giao</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#009688', marginTop: 4 }}>
+          <div style={{ fontSize: 12.5, color: '#64748B' }}>Thiết bị được bàn giao</div>
+          <div style={{ fontSize: 24, color: '#009688', marginTop: 4 }}>
             {totalCount} thiết bị
           </div>
-          <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>Được quản trị viên IT cấp phát chính thức</div>
+          <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>Theo biên bản cấp phát đã xác nhận</div>
         </div>
 
         <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Tình trạng hoạt động</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#16A34A', marginTop: 4 }}>
-            100% Hoàn hảo
+          <div style={{ fontSize: 12.5, color: '#64748B' }}>Đang sử dụng</div>
+          <div style={{ fontSize: 24, color: '#16A34A', marginTop: 4 }}>
+            {inUseCount} / {totalCount} thiết bị
           </div>
-          <div style={{ fontSize: 11.5, color: '#16A34A', marginTop: 2 }}>{inUseCount} thiết bị vận hành ổn định</div>
+          <div style={{ fontSize: 11.5, color: '#16A34A', marginTop: 2 }}>Trạng thái đang hoạt động</div>
         </div>
 
         <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Định danh tài sản QR Code</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#7C3AED', marginTop: 4 }}>
-            100% Đã dán tem
+          <div style={{ fontSize: 12.5, color: '#64748B' }}>Có mã serial quản lý</div>
+          <div style={{ fontSize: 24, color: '#7C3AED', marginTop: 4 }}>
+            {assets.filter((item) => Boolean(item.serial)).length} thiết bị
           </div>
-          <div style={{ fontSize: 11.5, color: '#7C3AED', marginTop: 2 }}>Đã kiểm kê định kỳ Q3/2026</div>
+          <div style={{ fontSize: 11.5, color: '#7C3AED', marginTop: 2 }}>Định danh theo hồ sơ tài sản</div>
         </div>
 
         <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Bảo hành &amp; Hỗ trợ IT</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#1E40AF', marginTop: 4 }}>
-            ProSupport Plus
+          <div style={{ fontSize: 12.5, color: '#64748B' }}>Bảo trì hoặc sửa chữa</div>
+          <div style={{ fontSize: 24, color: '#1E40AF', marginTop: 4 }}>
+            {assets.filter((item) => item.status && item.status !== 'Đang sử dụng').length} thiết bị
           </div>
-          <div style={{ fontSize: 11.5, color: '#1E40AF', marginTop: 2 }}>Bảo hành phần cứng tận nơi 24/7</div>
+          <div style={{ fontSize: 11.5, color: '#1E40AF', marginTop: 2 }}>Theo trạng thái thiết bị hiện tại</div>
         </div>
       </div>
 
@@ -354,26 +354,30 @@ export const EmployeeAssetsModule: React.FC = () => {
             </div>
 
             <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 14 }}>
-              <div style={{ fontSize: 13, fontWeight: 700, color: '#0F172A', marginBottom: 10 }}>
-                Thông Tin Quản Trị &amp; Bàn Giao:
+              <div style={{ fontSize: 13, color: '#0F172A', marginBottom: 10 }}>
+                Thông tin quản trị và bàn giao:
               </div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8, fontSize: 13 }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                  <span style={{ color: '#64748B' }}>Ngày bàn giao chính thức:</span>
-                  <span style={{ fontWeight: 600, color: '#0F172A' }}>{selectedAsset.handoverDate}</span>
+                  <span style={{ color: '#64748B' }}>Ngày bàn giao:</span>
+                  <span style={{ color: '#0F172A' }}>{selectedAsset.handoverDate || 'Chưa cập nhật'}</span>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                   <span style={{ color: '#64748B' }}>Tình trạng vật lý:</span>
-                  <span style={{ fontWeight: 600, color: '#16A34A' }}>{selectedAsset.condition || 'Hoạt động tốt'}</span>
+                  <span style={{ color: '#16A34A' }}>{selectedAsset.condition || 'Đang sử dụng'}</span>
                 </div>
-                <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                  <span style={{ color: '#64748B' }}>Gói bảo hành kỹ thuật:</span>
-                  <span style={{ fontWeight: 600, color: '#1E40AF' }}>Dell ProSupport 36 Tháng</span>
-                </div>
-                <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                  <span style={{ color: '#64748B' }}>Phần mềm bản quyền kèm theo:</span>
-                  <span style={{ fontWeight: 600, color: '#0F172A' }}>Windows 11 Pro + Microsoft 365 E5</span>
-                </div>
+                {selectedAsset.warranty ? (
+                  <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                    <span style={{ color: '#64748B' }}>Bảo hành:</span>
+                    <span style={{ color: '#1E40AF' }}>{selectedAsset.warranty}</span>
+                  </div>
+                ) : null}
+                {selectedAsset.department ? (
+                  <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                    <span style={{ color: '#64748B' }}>Đơn vị quản lý:</span>
+                    <span style={{ color: '#0F172A' }}>{selectedAsset.department}</span>
+                  </div>
+                ) : null}
               </div>
             </div>
 

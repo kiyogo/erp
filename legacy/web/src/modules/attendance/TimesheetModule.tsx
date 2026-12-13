@@ -90,7 +90,7 @@ export const TimesheetModule: React.FC = () => {
           <div style={{ fontSize: 24, fontWeight: 800, color: '#D97706', marginTop: 4 }}>
             {approvedLeaves.length} Lượt phép
           </div>
-          <div style={{ fontSize: 11.5, color: '#D97706', marginTop: 2 }}>100% có đơn xin nghỉ phê duyệt hợp lệ</div>
+          <div style={{ fontSize: 11.5, color: '#D97706', marginTop: 2 }}>Tổng số ngày nghỉ phép đã ghi nhận</div>
         </div>
 
         <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>

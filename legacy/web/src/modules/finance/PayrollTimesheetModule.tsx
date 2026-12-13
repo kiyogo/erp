@@ -424,7 +424,7 @@ const PayrollTimesheetView: React.FC<{
                 </Tag>
               </div>
               <div style={{ fontSize: 13, color: '#64748B', marginTop: 6 }}>
-                Kỳ công: {selectedSnapshot.period || `${selectedSnapshot.year}-${selectedSnapshot.month}`} · Nguồn: {selectedSnapshot.sourceScope === 'attendance_timesheet_summary' ? 'Bảng công đã khóa (attendance_timesheet_summary)' : 'Bản ghi lịch sử'}
+                Kỳ công: {selectedSnapshot.period || `${selectedSnapshot.year}-${selectedSnapshot.month}`} · Nguồn: {selectedSnapshot.sourceScope === 'attendance_timesheet_summary' ? 'Bảng công đã khóa' : 'Bản ghi lịch sử'}
               </div>
               <div style={{ fontSize: 13, color: '#009688', marginTop: 4 }}>
                 Tổng nhân sự: {selectedSnapshot.lockedEmployeeCount ?? selectedSnapshot.snapshotRows?.length ?? 0} · Tổng công tính lương: {selectedSnapshot.totalPayDays ?? 0} · Tổng giờ OT: {selectedSnapshot.totalOtHours ?? 0}

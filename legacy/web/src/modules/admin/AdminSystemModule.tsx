@@ -284,7 +284,7 @@ export const AdminSystemModule: React.FC = () => {
             >
               <Select
                 options={[
-                  { value: '100', label: 'Bắt buộc 100% Đăng nhập bằng Google OAuth' },
+                  { value: '100', label: 'Bắt buộc đăng nhập bằng Google OAuth' },
                   { value: 'optional', label: 'Cho phép đăng nhập linh hoạt' },
                 ]}
               />
@@ -316,7 +316,7 @@ export const AdminSystemModule: React.FC = () => {
 
       <div style={{ marginTop: 14, fontSize: 12.5, color: '#64748B', display: 'flex', gap: 8, alignItems: 'flex-start' }}>
         <CheckCircleOutlined style={{ color: '#009688', marginTop: 2 }} />
-        Mật khẩu SMTP và Chứng thư Google OAuth được bảo mật mã hóa AES-256 tập trung trên máy chủ hệ thống.
+        Mật khẩu SMTP và thông tin Google OAuth được mã hóa và lưu trữ trên máy chủ hệ thống.
       </div>
     </div>
   );

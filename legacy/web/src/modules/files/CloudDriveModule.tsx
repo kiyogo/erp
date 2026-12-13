@@ -222,37 +222,35 @@ export const CloudDriveModule: React.FC = () => {
       {/* 4 KPI Metric Cards Top Header */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 14, marginBottom: 16 }}>
         <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Dung lượng lưu trữ đám mây đã dùng</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#009688', marginTop: 4 }}>
-            1.42 TB / 5.0 TB
+          <div style={{ fontSize: 12.5, color: '#64748B' }}>Tổng số tệp tin lưu trữ</div>
+          <div style={{ fontSize: 24, color: '#009688', marginTop: 4 }}>
+            {data.length} tệp
           </div>
-          <div style={{ marginTop: 6 }}>
-            <Progress percent={28.4} strokeColor="#009688" size="small" />
-          </div>
+          <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>Dữ liệu đã tải lên kho tệp</div>
         </div>
 
         <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Tổng số tệp tin lưu trữ</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#1E40AF', marginTop: 4 }}>
-            {data.length} tệp dữ liệu
+          <div style={{ fontSize: 12.5, color: '#64748B' }}>Số thư mục đang dùng</div>
+          <div style={{ fontSize: 24, color: '#1E40AF', marginTop: 4 }}>
+            {new Set(data.map((item) => item.folder).filter(Boolean)).size} thư mục
           </div>
-          <div style={{ fontSize: 11.5, color: '#1E40AF', marginTop: 2 }}>Phân quyền bảo mật đa cấp chuẩn RBAC</div>
+          <div style={{ fontSize: 11.5, color: '#1E40AF', marginTop: 2 }}>Phân nhóm theo đơn vị và chủ đề</div>
         </div>
 
         <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Chuẩn mã hóa lưu trữ dữ liệu</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#16A34A', marginTop: 4 }}>
-            AES-256 GCM
+          <div style={{ fontSize: 12.5, color: '#64748B' }}>Tài liệu văn phòng</div>
+          <div style={{ fontSize: 24, color: '#16A34A', marginTop: 4 }}>
+            {data.filter((item) => ['PDF', 'Word', 'Excel'].includes(item.fileType)).length} tệp
           </div>
-          <div style={{ fontSize: 11.5, color: '#16A34A', marginTop: 2 }}>Mã hóa đầu cuối End-to-End Encryption</div>
+          <div style={{ fontSize: 11.5, color: '#16A34A', marginTop: 2 }}>Gồm PDF, Word và Excel</div>
         </div>
 
         <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Cơ chế sao lưu dự phòng</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#D97706', marginTop: 4 }}>
-            Snapshot 00:00
+          <div style={{ fontSize: 12.5, color: '#64748B' }}>Tệp nén và mã nguồn</div>
+          <div style={{ fontSize: 24, color: '#D97706', marginTop: 4 }}>
+            {data.filter((item) => item.fileType === 'ZIP/Code').length} tệp
           </div>
-          <div style={{ fontSize: 11.5, color: '#D97706', marginTop: 2 }}>Đồng bộ đa trung tâm dữ liệu IDC N+1</div>
+          <div style={{ fontSize: 11.5, color: '#D97706', marginTop: 2 }}>Lưu trữ trên máy chủ hệ thống</div>
         </div>
       </div>
 

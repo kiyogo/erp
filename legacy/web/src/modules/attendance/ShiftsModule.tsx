@@ -830,7 +830,7 @@ export const ShiftsModule: React.FC = () => {
 
       {/* AI CREATION MODAL */}
       <Modal
-        title="Tạo ca làm việc thông minh bằng AI"
+        title="Tạo ca làm việc bằng AI"
         open={aiModalOpen}
         onCancel={() => setAiModalOpen(false)}
         footer={[

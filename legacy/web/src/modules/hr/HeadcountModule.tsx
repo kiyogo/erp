@@ -227,35 +227,35 @@ export const HeadcountModule: React.FC = () => {
       {/* 4 KPI Metric Cards Top Header */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 14, marginBottom: 16 }}>
         <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Tổng định biên phê duyệt</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#009688', marginTop: 4 }}>
-            {totalQuota} Vị trí chỉ tiêu
+          <div style={{ fontSize: 12.5, color: '#64748B' }}>Tổng định biên phê duyệt</div>
+          <div style={{ fontSize: 24, color: '#009688', marginTop: 4 }}>
+            {totalQuota} vị trí
           </div>
-          <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>Phê duyệt bởi Hội đồng Quản trị 2026</div>
+          <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>Tổng chỉ tiêu các phòng ban</div>
         </div>
 
         <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Nhân sự hiện diện thực tế</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#2563EB', marginTop: 4 }}>
-            {totalActual} CBNV ({Math.round((totalActual / totalQuota) * 100)}%)
+          <div style={{ fontSize: 12.5, color: '#64748B' }}>Nhân sự thực tế</div>
+          <div style={{ fontSize: 24, color: '#2563EB', marginTop: 4 }}>
+            {totalActual} nhân sự ({totalQuota > 0 ? Math.round((totalActual / totalQuota) * 100) : 0}%)
           </div>
-          <div style={{ fontSize: 11.5, color: '#2563EB', marginTop: 2 }}>Tỷ lệ lấp đầy định biên đạt 90.5%</div>
+          <div style={{ fontSize: 11.5, color: '#2563EB', marginTop: 2 }}>So với tổng định biên hiện có</div>
         </div>
 
         <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Vị trí trống cần tuyển bổ sung</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#DC2626', marginTop: 4 }}>
-            +{totalVacancies} Nhân sự
+          <div style={{ fontSize: 12.5, color: '#64748B' }}>Vị trí trống cần bổ sung</div>
+          <div style={{ fontSize: 24, color: '#DC2626', marginTop: 4 }}>
+            {totalVacancies} vị trí
           </div>
-          <div style={{ fontSize: 11.5, color: '#DC2626', marginTop: 2 }}>Đang mở pipeline tuyển dụng tích cực</div>
+          <div style={{ fontSize: 11.5, color: '#DC2626', marginTop: 2 }}>Chênh lệch giữa định biên và thực tế</div>
         </div>
 
         <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Tổng quỹ lương định biên / tháng</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#16A34A', marginTop: 4 }}>
-            {(totalBudget / 1000000000).toFixed(2)} Tỷ VNĐ
+          <div style={{ fontSize: 12.5, color: '#64748B' }}>Tổng quỹ lương định biên / tháng</div>
+          <div style={{ fontSize: 24, color: '#16A34A', marginTop: 4 }}>
+            {(totalBudget / 1000000000).toFixed(2)} tỷ ₫
           </div>
-          <div style={{ fontSize: 11.5, color: '#16A34A', marginTop: 2 }}>Định mức ngân sách nhân sự tối đa</div>
+          <div style={{ fontSize: 11.5, color: '#16A34A', marginTop: 2 }}>Tổng định mức ngân sách đã lưu</div>
         </div>
       </div>
 

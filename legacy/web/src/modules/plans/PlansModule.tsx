@@ -175,35 +175,35 @@ export const PlansModule: React.FC = () => {
       {/* 4 KPI Metric Cards Top Header */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 14, marginBottom: 16 }}>
         <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Tổng kế hoạch chiến lược</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#009688', marginTop: 4 }}>
+          <div style={{ fontSize: 12.5, color: '#64748B' }}>Tổng số kế hoạch</div>
+          <div style={{ fontSize: 24, color: '#009688', marginTop: 4 }}>
             {data.length} kế hoạch
           </div>
-          <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>Mục tiêu OKRs trọng tâm năm 2026</div>
+          <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>Theo dữ liệu đang lưu</div>
         </div>
 
         <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Tiến độ bình quân toàn doanh nghiệp</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#16A34A', marginTop: 4 }}>
+          <div style={{ fontSize: 12.5, color: '#64748B' }}>Tiến độ bình quân</div>
+          <div style={{ fontSize: 24, color: '#16A34A', marginTop: 4 }}>
             {avgProgress}% hoàn thành
           </div>
-          <div style={{ fontSize: 11.5, color: '#16A34A', marginTop: 2 }}>{onTrackCount} kế hoạch bám sát tiến độ</div>
+          <div style={{ fontSize: 11.5, color: '#16A34A', marginTop: 2 }}>{onTrackCount} kế hoạch đúng tiến độ</div>
         </div>
 
         <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Kế hoạch đã về đích thành công</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#7C3AED', marginTop: 4 }}>
+          <div style={{ fontSize: 12.5, color: '#64748B' }}>Kế hoạch đã hoàn thành</div>
+          <div style={{ fontSize: 24, color: '#7C3AED', marginTop: 4 }}>
             {completedCount} kế hoạch
           </div>
-          <div style={{ fontSize: 11.5, color: '#7C3AED', marginTop: 2 }}>Đạt 100% nghiệm thu từ Ban Giám Đốc</div>
+          <div style={{ fontSize: 11.5, color: '#7C3AED', marginTop: 2 }}>Đã cập nhật trạng thái hoàn thành</div>
         </div>
 
         <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Tỷ lệ thực thi đúng hạn</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#1E40AF', marginTop: 4 }}>
-            94.8% cam kết
+          <div style={{ fontSize: 12.5, color: '#64748B' }}>Tỷ lệ đúng hạn</div>
+          <div style={{ fontSize: 24, color: '#1E40AF', marginTop: 4 }}>
+            {data.length > 0 ? `${Math.round(((onTrackCount + completedCount) / data.length) * 100)}%` : 'Chưa có dữ liệu'}
           </div>
-          <div style={{ fontSize: 11.5, color: '#1E40AF', marginTop: 2 }}>Không có rủi ro chậm trễ critical</div>
+          <div style={{ fontSize: 11.5, color: '#1E40AF', marginTop: 2 }}>Tính từ các kế hoạch hiện có</div>
         </div>
       </div>
 

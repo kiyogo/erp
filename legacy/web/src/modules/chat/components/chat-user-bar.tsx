@@ -16,8 +16,8 @@ export function ChatUserBar({ onOpenSettings, onOpenProfile }: ChatUserBarProps)
   const [isMuted, setIsMuted] = useState(false);
   const [isDeafened, setIsDeafened] = useState(false);
 
-  const displayName = user?.fullName || 'Nguyễn Huy Tùng';
-  const displayEmail = user?.email || 'tung.nh@kiyovn.enterprise';
+  const displayName = user?.fullName || 'Người dùng';
+  const displayEmail = user?.email || '';
 
   return (
     <div

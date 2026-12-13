@@ -164,7 +164,7 @@ export const ChatAdminModule: React.FC = () => {
         <div style={{ background: '#FFFFFF', border: '1px solid #E0E0E0', borderRadius: 8, padding: '14px 18px' }}>
           <div style={{ fontSize: 12.5, color: '#757575', fontWeight: 500 }}>Kênh bảo mật mã hóa đầu cuối E2EE</div>
           <div style={{ fontSize: 22, fontWeight: 800, color: '#2E7D32', marginTop: 4 }}>
-            {data.filter((d) => d.encryption.includes('E2EE')).length} kênh bảo mật cao
+            {data.filter((d) => d.encryption.includes('E2EE')).length} kênh mã hóa
           </div>
         </div>
         <div style={{ background: '#FFFFFF', border: '1px solid #E0E0E0', borderRadius: 8, padding: '14px 18px' }}>

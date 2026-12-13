@@ -331,7 +331,7 @@ export const AssetSystemModule: React.FC<{ subType?: string }> = ({ subType }) =
           <Alert
             type="info"
             showIcon
-            message="Nguồn dữ liệu duy nhất từ Cơ cấu tổ chức (business_org_units)"
+            message="Đồng bộ từ Cơ cấu tổ chức"
             description="Phân hệ Tài sản sử dụng trực tiếp danh mục đơn vị tổ chức chính thức để tránh trùng lặp và lệch mã phòng ban. Mọi thao tác thêm mới hoặc chỉnh sửa đơn vị thực hiện tại Cơ cấu tổ chức."
           />
           <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
@@ -366,8 +366,8 @@ export const AssetSystemModule: React.FC<{ subType?: string }> = ({ subType }) =
           <Alert
             type="info"
             showIcon
-            message="Nguồn dữ liệu duy nhất từ Danh bạ nhà cung cấp CRM (crm_contacts)"
-            description="Phân hệ Tài sản dùng chung danh bạ nhà cung cấp chính thức với CRM và Kế toán theo mã số thuế và định danh chuẩn. Các bản ghi nhà cung cấp cũ trong asset_systems (nếu còn) được giữ ở chế độ chỉ đọc để đối chiếu lịch sử."
+            message="Đồng bộ từ Danh bạ nhà cung cấp CRM"
+            description="Phân hệ Tài sản dùng chung danh bạ nhà cung cấp chính thức với CRM và Kế toán theo mã số thuế và định danh chuẩn. Các bản ghi nhà cung cấp cũ (nếu còn) được giữ ở chế độ chỉ đọc để đối chiếu lịch sử."
           />
           <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
             <Button type="primary" onClick={() => navigate('/admin/crm/suppliers')} style={{ backgroundColor: '#009688', borderColor: '#009688' }}>

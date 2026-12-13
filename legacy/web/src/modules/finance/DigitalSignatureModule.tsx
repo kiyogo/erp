@@ -183,7 +183,7 @@ export const DigitalSignatureModule: React.FC = () => {
                   size="large"
                   style={{ backgroundColor: '#009688', borderColor: '#009688', borderRadius: 6, minWidth: isEmployeeVerifyRoute ? 200 : 200, fontWeight: 600 }}
                 >
-                  {isEmployeeVerifyRoute ? 'Kiểm tra' : 'Kiểm tra toàn diện 100%'}
+                  Kiểm tra
                 </Button>
                 {verifyingFile && (
                   <Button

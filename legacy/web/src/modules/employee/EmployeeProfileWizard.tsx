@@ -2270,7 +2270,7 @@ export const EmployeeProfileWizard: React.FC<Props> = ({ onDone, storage, initia
                     Xác thực danh tính thành công
                   </div>
                   <div style={{ fontSize: 13, color: '#64748B', marginTop: 4 }}>
-                    Dữ liệu sinh trắc học và Căn cước công dân đã được xác thực an toàn 100%.
+                    Đã xác thực sinh trắc học và Căn cước công dân.
                   </div>
                 </div>
 

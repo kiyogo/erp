@@ -190,35 +190,35 @@ export const TrainingModule: React.FC = () => {
       {/* 4 KPI Metric Cards Top Header */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 14, marginBottom: 16 }}>
         <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Tổng chương trình đào tạo nội bộ</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#009688', marginTop: 4 }}>
-            {data.length} Khóa học
+          <div style={{ fontSize: 12.5, color: '#64748B' }}>Tổng chương trình đào tạo</div>
+          <div style={{ fontSize: 24, color: '#009688', marginTop: 4 }}>
+            {data.length} khóa học
           </div>
-          <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>{activeCourses} khóa đang giảng dạy trực tiếp</div>
+          <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>{activeCourses} khóa đang diễn ra</div>
         </div>
 
         <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Lượt cán bộ nhân viên tham dự</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#2563EB', marginTop: 4 }}>
-            {totalParticipants} Lượt học viên
+          <div style={{ fontSize: 12.5, color: '#64748B' }}>Lượt nhân sự tham dự</div>
+          <div style={{ fontSize: 24, color: '#2563EB', marginTop: 4 }}>
+            {totalParticipants} lượt học viên
           </div>
-          <div style={{ fontSize: 11.5, color: '#2563EB', marginTop: 2 }}>100% nhân sự tham gia tối thiểu 1 khóa/năm</div>
+          <div style={{ fontSize: 11.5, color: '#2563EB', marginTop: 2 }}>Tổng lượt đăng ký đã ghi nhận</div>
         </div>
 
         <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Tổng giờ đào tạo tích lũy</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#16A34A', marginTop: 4 }}>
-            {totalHours * 4} Giờ chuẩn hóa
+          <div style={{ fontSize: 12.5, color: '#64748B' }}>Tổng giờ đào tạo</div>
+          <div style={{ fontSize: 24, color: '#16A34A', marginTop: 4 }}>
+            {totalHours} giờ
           </div>
-          <div style={{ fontSize: 11.5, color: '#16A34A', marginTop: 2 }}>Được cấp chứng chỉ năng lực nội bộ</div>
+          <div style={{ fontSize: 11.5, color: '#16A34A', marginTop: 2 }}>Tổng thời lượng các khóa học</div>
         </div>
 
         <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Tỷ lệ đạt chuẩn bài thi kiểm tra</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#7C3AED', marginTop: 4 }}>
-            96.4% Đạt yêu cầu
+          <div style={{ fontSize: 12.5, color: '#64748B' }}>Tỷ lệ hoàn thành khóa học</div>
+          <div style={{ fontSize: 24, color: '#7C3AED', marginTop: 4 }}>
+            {data.length > 0 ? `${Math.round((data.filter((d) => d.status === 'Đã hoàn thành').length / data.length) * 100)}%` : 'Chưa có dữ liệu'}
           </div>
-          <div style={{ fontSize: 11.5, color: '#7C3AED', marginTop: 2 }}>Đánh giá sát hạch đầu ra nghiêm ngặt</div>
+          <div style={{ fontSize: 11.5, color: '#7C3AED', marginTop: 2 }}>Tính theo các khóa đã kết thúc</div>
         </div>
       </div>
 

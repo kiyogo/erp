@@ -194,35 +194,35 @@ export const CertificatesModule: React.FC = () => {
       {/* 4 KPI Metric Cards Top Header */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 14, marginBottom: 16 }}>
         <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Chứng chỉ quốc tế sở hữu</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#009688', marginTop: 4 }}>
-            {data.length} Chứng chỉ
+          <div style={{ fontSize: 12.5, color: '#64748B' }}>Tổng số chứng chỉ</div>
+          <div style={{ fontSize: 24, color: '#009688', marginTop: 4 }}>
+            {data.length} chứng chỉ
           </div>
-          <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>AWS, CNCF, PMI,², Microsoft Cloud</div>
+          <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>Theo hồ sơ đã ghi nhận</div>
         </div>
 
         <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Đang còn hiệu lực chuẩn</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#16A34A', marginTop: 4 }}>
-            {activeCount} / {data.length} Văn bằng
+          <div style={{ fontSize: 12.5, color: '#64748B' }}>Đang còn hiệu lực</div>
+          <div style={{ fontSize: 24, color: '#16A34A', marginTop: 4 }}>
+            {activeCount} / {data.length} văn bằng
           </div>
-          <div style={{ fontSize: 11.5, color: '#16A34A', marginTop: 2 }}>Được xác thực trên hệ sinh thái đối tác toàn cầu</div>
+          <div style={{ fontSize: 11.5, color: '#16A34A', marginTop: 2 }}>Tính theo thời hạn hiệu lực</div>
         </div>
 
         <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Sắp hết hạn trong 90 ngày</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#D97706', marginTop: 4 }}>
-            {expiringCount} Chứng chỉ
+          <div style={{ fontSize: 12.5, color: '#64748B' }}>Sắp hết hạn trong 90 ngày</div>
+          <div style={{ fontSize: 24, color: '#D97706', marginTop: 4 }}>
+            {expiringCount} chứng chỉ
           </div>
-          <div style={{ fontSize: 11.5, color: '#D97706', marginTop: 2 }}>Đã cấp ngân sách thi Recertification</div>
+          <div style={{ fontSize: 11.5, color: '#D97706', marginTop: 2 }}>Cần gia hạn hoặc thi lại</div>
         </div>
 
         <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Tổng ngân sách công ty tài trợ thi</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#2563EB', marginTop: 4 }}>
-            {(totalSponsorship / 1000000).toFixed(1)} Triệu ₫
+          <div style={{ fontSize: 12.5, color: '#64748B' }}>Tổng ngân sách tài trợ thi</div>
+          <div style={{ fontSize: 24, color: '#2563EB', marginTop: 4 }}>
+            {(totalSponsorship / 1000000).toFixed(1)} triệu ₫
           </div>
-          <div style={{ fontSize: 11.5, color: '#2563EB', marginTop: 2 }}>Tài trợ 100% lệ phí thi cho kỹ sư đỗ chứng chỉ</div>
+          <div style={{ fontSize: 11.5, color: '#2563EB', marginTop: 2 }}>Tổng mức tài trợ đã ghi nhận</div>
         </div>
       </div>
 

@@ -266,7 +266,7 @@ export const ShiftAssignmentModule: React.FC = () => {
           <div style={{ fontSize: 24, fontWeight: 800, color: '#D97706', marginTop: 4 }}>
             {pendingSwapCount} Yêu cầu
           </div>
-          <div style={{ fontSize: 11.5, color: '#D97706', marginTop: 2 }}>Cần Trưởng phòng kỹ thuật phê duyệt</div>
+          <div style={{ fontSize: 11.5, color: '#D97706', marginTop: 2 }}>Đang chờ quản lý phê duyệt</div>
         </div>
 
         <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>

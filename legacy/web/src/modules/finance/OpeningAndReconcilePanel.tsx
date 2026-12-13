@@ -104,7 +104,7 @@ export const OpeningBalancesTab: React.FC<{
       <Alert
         type="info"
         showIcon
-        message="Nhập số dư đầu kỳ chuẩn kế toán: Tổng Nợ đầu kỳ bắt buộc bằng Tổng Có đầu kỳ trước khi ghi vào Sổ Cái. Các chi tiết ngân hàng, công nợ và tồn kho mở trực tiếp tại các phân hệ liên kết bên dưới."
+        message="Nhập số dư đầu kỳ: Tổng Nợ đầu kỳ phải bằng Tổng Có đầu kỳ trước khi ghi vào Sổ Cái. Các chi tiết ngân hàng, công nợ và tồn kho mở trực tiếp tại các phân hệ liên kết bên dưới."
       />
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 12 }}>

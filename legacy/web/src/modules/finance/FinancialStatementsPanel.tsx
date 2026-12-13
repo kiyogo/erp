@@ -223,7 +223,7 @@ export const FinancialStatementsPanel: React.FC<{
               </div>
               <div style={{ fontSize: 11.5, color: '#64748B', marginTop: 4 }}>
                 {bundle.b01Summary.balanced
-                  ? 'Bảng cân đối kế toán khớp tuyệt đối.'
+                  ? 'Bảng cân đối kế toán cân bằng.'
                   : 'Kiểm tra lại bút toán số dư đầu kỳ hoặc các tài khoản ngoài danh mục chuẩn.'}
               </div>
             </div>

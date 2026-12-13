@@ -156,7 +156,7 @@ export const DocumentOverviewModule: React.FC = () => {
           <div>
             <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Tài liệu cộng tác</div>
             <div style={{ fontSize: 24, fontWeight: 800, color: '#2563EB', marginTop: 4 }}>{collaborativeDocs}</div>
-            <div style={{ fontSize: 11.5, color: '#2563EB', marginTop: 2 }}>Lấy từ bảng `documents`</div>
+            <div style={{ fontSize: 11.5, color: '#2563EB', marginTop: 2 }}>Tài liệu lưu trữ trong hệ thống</div>
           </div>
           <div style={{ width: 46, height: 46, borderRadius: 8, background: '#EFF6FF', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
             <InboxOutlined style={{ fontSize: 24, color: '#2563EB' }} />

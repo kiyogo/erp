@@ -388,7 +388,7 @@ export const DocumentsModule: React.FC = () => {
           <div style={{ fontSize: 24, fontWeight: 800, color: '#DC2626', marginTop: 4 }}>
             {totalConfidential} tài liệu
           </div>
-          <div style={{ fontSize: 11.5, color: '#DC2626', marginTop: 2 }}>Phân quyền bảo mật cao cấp</div>
+          <div style={{ fontSize: 11.5, color: '#DC2626', marginTop: 2 }}>Tài liệu giới hạn truy cập</div>
         </div>
         <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
           <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Đã ký số Token CA &amp; Mộc đỏ</div>

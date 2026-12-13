@@ -278,7 +278,7 @@ export const OvertimeModule: React.FC = () => {
           <div style={{ fontSize: 24, fontWeight: 800, color: '#009688', marginTop: 4 }}>
             {totalOTHours} Giờ làm việc
           </div>
-          <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>Phục vụ các đợt phát hành &amp; Bảo trì IDC</div>
+          <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>Tổng hợp từ đơn tăng ca đã lưu</div>
         </div>
 
         <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>

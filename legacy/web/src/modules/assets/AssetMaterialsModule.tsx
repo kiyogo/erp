@@ -252,7 +252,7 @@ export const AssetMaterialsModule: React.FC = () => {
           <div style={{ fontSize: 22, fontWeight: 800, color: '#16A34A', marginTop: 4 }}>
             {data.length ? `${Math.round(((data.length - outOfStockCount) / data.length) * 100)}% sẵn sàng` : 'Chưa có dữ liệu'}
           </div>
-          <div style={{ fontSize: 11.5, color: '#16A34A', marginTop: 2 }}>Ứng cứu sự cố phần cứng tức thì &lt; 2h</div>
+          <div style={{ fontSize: 11.5, color: '#16A34A', marginTop: 2 }}>Vật tư hiện có trong kho</div>
         </div>
 
         <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 16 }}>
