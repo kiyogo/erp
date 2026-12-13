@@ -31,14 +31,14 @@
 }
 
 .theme-dark {
-  --color-bg: #0B0F19;
-  --color-bg-sub: #111827;
+  --color-bg: #0D1117;
+  --color-bg-sub: #161B22;
   --color-accent: #009688;
-  --color-accent-hover: #26a69a;
-  --color-text: #F9FAFB;
-  --color-text-sub: #9CA3AF;
-  --color-border: #1F2937;
-  --color-white: #111827;
+  --color-accent-hover: #14B8A6;
+  --color-text: #E6EDF3;
+  --color-text-sub: #9BA7B4;
+  --color-border: #2B3442;
+  --color-white: #161B22;
 }
 
 .theme-dark .kiyovn-sidebar,

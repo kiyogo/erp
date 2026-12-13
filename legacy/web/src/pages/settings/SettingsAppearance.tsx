@@ -42,14 +42,14 @@ const SettingRow: React.FC<SettingRowProps> = ({ title, description, control, da
       gap: 16,
       flexWrap: 'wrap',
       padding: '14px 18px',
-      borderBottom: isLast ? 'none' : `1px solid ${dark ? '#334155' : '#F1F5F9'}`,
+      borderBottom: isLast ? 'none' : `1px solid ${dark ? '#232B38' : '#F1F5F9'}`,
     }}
   >
     <div style={{ flex: '1 1 320px', minWidth: 0 }}>
-      <div style={{ fontSize: 14, color: dark ? '#F8FAFC' : '#0F172A', fontWeight: 400, lineHeight: 1.45 }}>
+      <div style={{ fontSize: 14, color: dark ? '#E6EDF3' : '#0F172A', fontWeight: 400, lineHeight: 1.45 }}>
         {title}
       </div>
-      <div style={{ fontSize: 12.5, color: dark ? '#94A3B8' : '#64748B', fontWeight: 400, marginTop: 2, lineHeight: 1.5 }}>
+      <div style={{ fontSize: 12.5, color: dark ? '#9BA7B4' : '#64748B', fontWeight: 400, marginTop: 2, lineHeight: 1.5 }}>
         {description}
       </div>
     </div>
@@ -69,17 +69,17 @@ interface SettingSectionProps {
 const SettingSection: React.FC<SettingSectionProps> = ({ title, description, dark, children }) => (
   <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
     <div>
-      <div style={{ fontSize: 15, color: dark ? '#F8FAFC' : '#0F172A', fontWeight: 400 }}>
+      <div style={{ fontSize: 15, color: dark ? '#E6EDF3' : '#0F172A', fontWeight: 400 }}>
         {title}
       </div>
-      <div style={{ fontSize: 12.5, color: dark ? '#94A3B8' : '#64748B', marginTop: 2, fontWeight: 400 }}>
+      <div style={{ fontSize: 12.5, color: dark ? '#9BA7B4' : '#64748B', marginTop: 2, fontWeight: 400 }}>
         {description}
       </div>
     </div>
     <div
       style={{
-        background: dark ? '#1E293B' : '#FFFFFF',
-        border: `1px solid ${dark ? '#334155' : '#E2E8F0'}`,
+        background: dark ? '#161B22' : '#FFFFFF',
+        border: `1px solid ${dark ? '#2B3442' : '#E2E8F0'}`,
         borderRadius: 8,
         overflow: 'hidden',
       }}
@@ -120,7 +120,19 @@ export const SettingsAppearance: React.FC = () => {
     message.success('Đã khôi phục cấu hình giao diện mặc định.');
   };
 
-  const isDark = settings.theme === 'dark';
+  const [systemPrefersDark, setSystemPrefersDark] = useState(() =>
+    typeof window !== 'undefined' ? window.matchMedia('(prefers-color-scheme: dark)').matches : false,
+  );
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const mq = window.matchMedia('(prefers-color-scheme: dark)');
+    const onChange = (e: MediaQueryListEvent) => setSystemPrefersDark(e.matches);
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
+
+  const isDark = settings.theme === 'dark' || (settings.theme === 'system' && systemPrefersDark);
 
   return (
     <div

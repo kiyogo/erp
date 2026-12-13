@@ -2405,24 +2405,24 @@ export const Select: React.FC<SelectProps> = ({
                     borderBottomRightRadius: isLast ? 5 : 0,
                     boxSizing: 'border-box',
                     cursor: 'pointer',
-                    color: isSelected ? '#009688' : '#000000e0',
+                    color: isSelected ? 'var(--antd-primary, #009688)' : 'var(--antd-text, #000000e0)',
                     fontWeight: 400,
-                    background: isSelected ? '#E0F2F1' : 'transparent',
+                    background: isSelected ? 'var(--antd-primary-bg, #E0F2F1)' : 'transparent',
                     overflow: 'hidden',
                     transition: 'background-color 0.15s ease',
                   }}
                   onMouseEnter={(e) => {
                     if (!isSelected) {
-                      e.currentTarget.style.backgroundColor = '#F5F5F5';
+                      e.currentTarget.style.backgroundColor = 'var(--antd-bg-hover, #F5F5F5)';
                     } else {
-                      e.currentTarget.style.backgroundColor = '#E0F2F1';
+                      e.currentTarget.style.backgroundColor = 'var(--antd-primary-bg, #E0F2F1)';
                     }
                   }}
                   onMouseLeave={(e) => {
                     if (!isSelected) {
                       e.currentTarget.style.backgroundColor = 'transparent';
                     } else {
-                      e.currentTarget.style.backgroundColor = '#E0F2F1';
+                      e.currentTarget.style.backgroundColor = 'var(--antd-primary-bg, #E0F2F1)';
                     }
                   }}
                   onMouseDown={(e) => e.preventDefault()}
@@ -2627,9 +2627,9 @@ export const CompactSelect: React.FC<Omit<SelectProps, 'mode' | 'showSearch' | '
                   borderTopRightRadius: isFirst ? 5 : 0,
                   borderBottomLeftRadius: isLast ? 5 : 0,
                   borderBottomRightRadius: isLast ? 5 : 0,
-                  color: isSelected ? '#009688' : '#000000e0',
+                  color: isSelected ? 'var(--antd-primary, #009688)' : 'var(--antd-text, #000000e0)',
                   fontWeight: 400,
-                  backgroundColor: isSelected ? '#E0F2F1' : 'transparent',
+                  backgroundColor: isSelected ? 'var(--antd-primary-bg, #E0F2F1)' : 'transparent',
                   cursor: 'pointer',
                   display: 'flex',
                   alignItems: 'center',
@@ -2638,16 +2638,16 @@ export const CompactSelect: React.FC<Omit<SelectProps, 'mode' | 'showSearch' | '
                 }}
                 onMouseEnter={e => {
                   if (!isSelected) {
-                    e.currentTarget.style.backgroundColor = '#F5F5F5';
+                    e.currentTarget.style.backgroundColor = 'var(--antd-bg-hover, #F5F5F5)';
                   } else {
-                    e.currentTarget.style.backgroundColor = '#E0F2F1';
+                    e.currentTarget.style.backgroundColor = 'var(--antd-primary-bg, #E0F2F1)';
                   }
                 }}
                 onMouseLeave={e => {
                   if (!isSelected) {
                     e.currentTarget.style.backgroundColor = 'transparent';
                   } else {
-                    e.currentTarget.style.backgroundColor = '#E0F2F1';
+                    e.currentTarget.style.backgroundColor = 'var(--antd-primary-bg, #E0F2F1)';
                   }
                 }}
                 onMouseDown={e => e.preventDefault()}
@@ -3729,7 +3729,7 @@ export const Modal: ModalComponent = ({
               style={{
                 position: 'absolute',
                 inset: 0,
-                background: 'rgba(255, 255, 255, 0.88)',
+                background: 'var(--antd-busy-mask, rgba(255, 255, 255, 0.88))',
                 zIndex: 10020,
                 display: 'flex',
                 flexDirection: 'column',
@@ -4040,7 +4040,7 @@ export const Drawer: React.FC<any> = ({ title, open, onClose, width = 378, child
             style={{
               position: 'absolute',
               inset: 0,
-              background: 'rgba(255, 255, 255, 0.88)',
+              background: 'var(--antd-busy-mask, rgba(255, 255, 255, 0.88))',
               zIndex: 10020,
               display: 'flex',
               flexDirection: 'column',
@@ -4633,7 +4633,7 @@ export const AutoComplete: React.FC<any> = ({
                   alignItems: 'center',
                   gap: 8,
                 }}
-                onMouseEnter={(e) => (e.currentTarget.style.background = '#f5f5f5')}
+                onMouseEnter={(e) => (e.currentTarget.style.background = 'var(--antd-bg-hover, #f5f5f5)')}
                 onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
               >
                 <span>{optLabel}</span>
@@ -6212,7 +6212,7 @@ export const RadioButton: React.FC<{
         padding: '4px 12px',
         border: '1px solid var(--antd-border)',
         borderRadius: 6,
-        background: isChecked ? '#E0F2F1' : '#FFFFFF',
+        background: isChecked ? 'var(--antd-primary-bg, #E0F2F1)' : 'var(--antd-bg-container, #FFFFFF)',
         color: isChecked ? '#00796B' : '#475569',
         fontWeight: isChecked ? 700 : 500,
         cursor: disabled ? 'not-allowed' : 'pointer',

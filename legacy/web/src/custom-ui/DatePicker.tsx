@@ -373,7 +373,7 @@ export const DatePicker: React.FC<DatePickerProps> = ({
                   }}
                   onMouseEnter={e => {
                     e.currentTarget.style.color = '#009688';
-                    e.currentTarget.style.background = '#F1F5F9';
+                    e.currentTarget.style.background = 'var(--antd-bg-hover, #F1F5F9)';
                   }}
                   onMouseLeave={e => {
                     e.currentTarget.style.color = '#64748B';
@@ -404,7 +404,7 @@ export const DatePicker: React.FC<DatePickerProps> = ({
                     }}
                     onMouseEnter={e => {
                       e.currentTarget.style.color = '#009688';
-                      e.currentTarget.style.background = '#F1F5F9';
+                      e.currentTarget.style.background = 'var(--antd-bg-hover, #F1F5F9)';
                     }}
                     onMouseLeave={e => {
                       e.currentTarget.style.color = '#64748B';
@@ -506,7 +506,7 @@ export const DatePicker: React.FC<DatePickerProps> = ({
                     }}
                     onMouseEnter={e => {
                       e.currentTarget.style.color = '#009688';
-                      e.currentTarget.style.background = '#F1F5F9';
+                      e.currentTarget.style.background = 'var(--antd-bg-hover, #F1F5F9)';
                     }}
                     onMouseLeave={e => {
                       e.currentTarget.style.color = '#64748B';
@@ -536,7 +536,7 @@ export const DatePicker: React.FC<DatePickerProps> = ({
                   }}
                   onMouseEnter={e => {
                     e.currentTarget.style.color = '#009688';
-                    e.currentTarget.style.background = '#F1F5F9';
+                    e.currentTarget.style.background = 'var(--antd-bg-hover, #F1F5F9)';
                   }}
                   onMouseLeave={e => {
                     e.currentTarget.style.color = '#64748B';
@@ -574,7 +574,7 @@ export const DatePicker: React.FC<DatePickerProps> = ({
                       transition: 'all 0.1s',
                     }}
                     onMouseEnter={e => {
-                      if (viewMonth !== idx) e.currentTarget.style.background = '#F1F5F9';
+                      if (viewMonth !== idx) e.currentTarget.style.background = 'var(--antd-bg-hover, #F1F5F9)';
                     }}
                     onMouseLeave={e => {
                       if (viewMonth !== idx) e.currentTarget.style.background = '#FFFFFF';
@@ -612,7 +612,7 @@ export const DatePicker: React.FC<DatePickerProps> = ({
                         transition: 'all 0.1s',
                       }}
                       onMouseEnter={e => {
-                        if (!isSelected) e.currentTarget.style.background = '#F1F5F9';
+                        if (!isSelected) e.currentTarget.style.background = 'var(--antd-bg-hover, #F1F5F9)';
                       }}
                       onMouseLeave={e => {
                         if (!isSelected) e.currentTarget.style.background = '#FFFFFF';
@@ -699,7 +699,7 @@ export const DatePicker: React.FC<DatePickerProps> = ({
                         }}
                         onMouseEnter={e => {
                           if (!isSelected) {
-                            e.currentTarget.style.background = '#F1F5F9';
+                            e.currentTarget.style.background = 'var(--antd-bg-hover, #F1F5F9)';
                           }
                         }}
                         onMouseLeave={e => {

@@ -139,12 +139,13 @@ const AppLayout: React.FC = () => {
   const isEkycPage = location.pathname.toLowerCase().includes('/employee/identity/verification');
   const appliedTheme = settings.theme === 'system' ? (systemPrefersDark ? 'dark' : 'light') : settings.theme;
   const isDark = appliedTheme === 'dark';
-  const layoutBg = isDark ? '#0B0F19' : '#FDFDFD';
-  const sidebarBg = isDark ? '#111827' : '#F5F5F5';
-  const headerBg = isDark ? '#111827' : '#FFFFFF';
-  const borderColor = isDark ? '#1F2937' : '#E0E0E0';
-  const textColor = isDark ? '#F9FAFB' : '#212121';
-  const textSubColor = isDark ? '#9CA3AF' : '#757575';
+  const layoutBg = isDark ? '#0D1117' : '#FDFDFD';
+  const sidebarBg = isDark ? '#131922' : '#F5F5F5';
+  const headerBg = isDark ? '#161B22' : '#FFFFFF';
+  const borderColor = isDark ? '#2B3442' : '#E0E0E0';
+  const textColor = isDark ? '#E6EDF3' : '#212121';
+  const textSubColor = isDark ? '#9BA7B4' : '#757575';
+  const hoverBg = isDark ? '#1E2633' : '#F3F4F6';
 
   const isAdmin = isAdminUser(user);
   const canAccessEmployeePortal = Boolean(user);
@@ -708,11 +709,12 @@ const AppLayout: React.FC = () => {
                   } catch {}
                 }
               }}
+              className="kiyovn-header-icon-btn"
               style={{
                 border: 'none',
                 background: 'transparent',
                 cursor: 'pointer',
-                color: '#757575',
+                color: textSubColor,
                 fontSize: 16,
                 display: 'flex',
                 alignItems: 'center',
@@ -721,7 +723,7 @@ const AppLayout: React.FC = () => {
                 borderRadius: 4,
                 transition: 'background 0.12s ease',
               }}
-              onMouseEnter={(e) => (e.currentTarget.style.background = '#F3F4F6')}
+              onMouseEnter={(e) => (e.currentTarget.style.background = hoverBg)}
               onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
               title={isMobile ? 'Menu' : collapsed ? 'Mở rộng Sidebar' : 'Thu gọn Sidebar'}
             >
@@ -754,7 +756,7 @@ const AppLayout: React.FC = () => {
                 borderRadius: 4,
                 userSelect: 'none',
               }}
-              onMouseEnter={(e) => (e.currentTarget.style.background = '#F3F4F6')}
+              onMouseEnter={(e) => (e.currentTarget.style.background = hoverBg)}
               onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
             >
               <div
@@ -762,7 +764,7 @@ const AppLayout: React.FC = () => {
                   width: 28,
                   height: 28,
                   borderRadius: 4,
-                  background: '#18181B',
+                  background: isDark ? '#009688' : '#18181B',
                   color: '#FFFFFF',
                   display: 'flex',
                   alignItems: 'center',
@@ -772,7 +774,7 @@ const AppLayout: React.FC = () => {
               >
                 <UserOutlined />
               </div>
-              <span className="kiyovn-user-name" style={{ fontSize: 13, fontWeight: 500, color: '#111827' }}>
+              <span className="kiyovn-user-name" style={{ fontSize: 13, color: textColor }}>
                 {user?.name || (isAdmin ? 'Administrator' : 'Nhân viên')}
               </span>
             </div>
@@ -780,15 +782,16 @@ const AppLayout: React.FC = () => {
             {/* Dropdown Menu */}
             {userMenuOpen && (
               <div
+                className="kiyovn-user-dropdown"
                 style={{
                   position: 'absolute',
                   top: 42,
                   right: 0,
                   width: 210,
-                  background: '#FFFFFF',
-                  border: '1px solid #E0E0E0',
+                  background: isDark ? '#1C2330' : '#FFFFFF',
+                  border: `1px solid ${borderColor}`,
                   borderRadius: 6,
-                  boxShadow: '0 4px 12px rgba(0, 0, 0, 0.08)',
+                  boxShadow: isDark ? '0 12px 28px rgba(0, 0, 0, 0.55)' : '0 4px 12px rgba(0, 0, 0, 0.08)',
                   zIndex: 1000,
                   padding: 4,
                   display: 'flex',
@@ -799,6 +802,7 @@ const AppLayout: React.FC = () => {
                 {isAdmin ? (
                   <>
                     <div
+                      className="kiyovn-user-dropdown-item"
                       onClick={() => {
                         navigate('/admin/dashboard');
                         setUserMenuOpen(false);
@@ -810,19 +814,20 @@ const AppLayout: React.FC = () => {
                         padding: '8px 12px',
                         borderRadius: 4,
                         fontSize: 13,
-                        color: '#374151',
+                        color: textColor,
                         cursor: 'pointer',
                       }}
-                      onMouseEnter={(e) => (e.currentTarget.style.background = '#F3F4F6')}
+                      onMouseEnter={(e) => (e.currentTarget.style.background = hoverBg)}
                       onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
                     >
                       <DashboardOutlined style={{ color: '#009688' }} />
                       <span>Bảng điều khiển</span>
                     </div>
 
-                    <div style={{ height: 1, background: '#F0F0F0', margin: '4px 0' }} />
+                    <div style={{ height: 1, background: borderColor, margin: '4px 0' }} />
 
                     <div
+                      className="kiyovn-user-dropdown-item"
                       onClick={() => {
                         navigate('/admin/settings/appearance');
                         setUserMenuOpen(false);
@@ -834,10 +839,10 @@ const AppLayout: React.FC = () => {
                         padding: '8px 12px',
                         borderRadius: 4,
                         fontSize: 13,
-                        color: '#374151',
+                        color: textColor,
                         cursor: 'pointer',
                       }}
-                      onMouseEnter={(e) => (e.currentTarget.style.background = '#F3F4F6')}
+                      onMouseEnter={(e) => (e.currentTarget.style.background = hoverBg)}
                       onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
                     >
                       <SettingOutlined />
@@ -847,6 +852,7 @@ const AppLayout: React.FC = () => {
                 ) : (
                   <>
                     <div
+                      className="kiyovn-user-dropdown-item"
                       onClick={() => {
                         navigate('/employee/home');
                         setUserMenuOpen(false);
@@ -858,10 +864,10 @@ const AppLayout: React.FC = () => {
                         padding: '8px 12px',
                         borderRadius: 4,
                         fontSize: 13,
-                        color: '#374151',
+                        color: textColor,
                         cursor: 'pointer',
                       }}
-                      onMouseEnter={(e) => (e.currentTarget.style.background = '#F3F4F6')}
+                      onMouseEnter={(e) => (e.currentTarget.style.background = hoverBg)}
                       onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
                     >
                       <HomeOutlined style={{ color: '#009688' }} />
@@ -869,6 +875,7 @@ const AppLayout: React.FC = () => {
                     </div>
 
                     <div
+                      className="kiyovn-user-dropdown-item"
                       onClick={() => {
                         navigate('/employee/profile');
                         setUserMenuOpen(false);
@@ -880,10 +887,10 @@ const AppLayout: React.FC = () => {
                         padding: '8px 12px',
                         borderRadius: 4,
                         fontSize: 13,
-                        color: '#374151',
+                        color: textColor,
                         cursor: 'pointer',
                       }}
-                      onMouseEnter={(e) => (e.currentTarget.style.background = '#F3F4F6')}
+                      onMouseEnter={(e) => (e.currentTarget.style.background = hoverBg)}
                       onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
                     >
                       <UserOutlined style={{ color: '#009688' }} />
@@ -891,6 +898,7 @@ const AppLayout: React.FC = () => {
                     </div>
 
                     <div
+                      className="kiyovn-user-dropdown-item"
                       onClick={() => {
                         navigate('/employee/settings/security');
                         setUserMenuOpen(false);
@@ -902,19 +910,20 @@ const AppLayout: React.FC = () => {
                         padding: '8px 12px',
                         borderRadius: 4,
                         fontSize: 13,
-                        color: '#374151',
+                        color: textColor,
                         cursor: 'pointer',
                       }}
-                      onMouseEnter={(e) => (e.currentTarget.style.background = '#F3F4F6')}
+                      onMouseEnter={(e) => (e.currentTarget.style.background = hoverBg)}
                       onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
                     >
                       <SafetyCertificateOutlined style={{ color: '#009688' }} />
-                      <span>Bảo mật & Mã PIN</span>
+                      <span>Bảo mật và Mã PIN</span>
                     </div>
 
-                    <div style={{ height: 1, background: '#F0F0F0', margin: '4px 0' }} />
+                    <div style={{ height: 1, background: borderColor, margin: '4px 0' }} />
 
                     <div
+                      className="kiyovn-user-dropdown-item"
                       onClick={() => {
                         navigate('/employee/settings/appearance');
                         setUserMenuOpen(false);
@@ -926,10 +935,10 @@ const AppLayout: React.FC = () => {
                         padding: '8px 12px',
                         borderRadius: 4,
                         fontSize: 13,
-                        color: '#374151',
+                        color: textColor,
                         cursor: 'pointer',
                       }}
-                      onMouseEnter={(e) => (e.currentTarget.style.background = '#F3F4F6')}
+                      onMouseEnter={(e) => (e.currentTarget.style.background = hoverBg)}
                       onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
                     >
                       <SettingOutlined />
@@ -951,12 +960,12 @@ const AppLayout: React.FC = () => {
                     padding: '8px 12px',
                     borderRadius: 4,
                     fontSize: 13,
-                    color: '#EF4444',
+                    color: isDark ? '#F87171' : '#EF4444',
                     cursor: 'pointer',
-                    borderTop: '1px solid #F3F4F6',
+                    borderTop: `1px solid ${borderColor}`,
                     marginTop: 2,
                   }}
-                  onMouseEnter={(e) => (e.currentTarget.style.background = '#FEF2F2')}
+                  onMouseEnter={(e) => (e.currentTarget.style.background = isDark ? 'rgba(239, 68, 68, 0.14)' : '#FEF2F2')}
                   onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
                 >
                   <LogoutOutlined />

@@ -274,6 +274,7 @@ export const TimeRangePicker: React.FC<TimeRangePickerProps> = ({
             ref={popupRef}
             role="dialog"
             aria-label="Menu chọn khung giờ"
+            className="kiyovn-timerangepicker-popup"
             style={{
               position: 'fixed',
               top: pos.top,
@@ -307,7 +308,7 @@ export const TimeRangePicker: React.FC<TimeRangePickerProps> = ({
                   type="button"
                   onClick={() => setTab('presets')}
                   style={{
-                    background: tab === 'presets' ? '#E6F4F2' : 'transparent',
+                    background: tab === 'presets' ? 'var(--antd-primary-bg, #E6F4F2)' : 'transparent',
                     color: tab === 'presets' ? '#009688' : '#64748B',
                     border: 'none',
                     borderRadius: 4,
@@ -323,7 +324,7 @@ export const TimeRangePicker: React.FC<TimeRangePickerProps> = ({
                   type="button"
                   onClick={() => setTab('custom')}
                   style={{
-                    background: tab === 'custom' ? '#E6F4F2' : 'transparent',
+                    background: tab === 'custom' ? 'var(--antd-primary-bg, #E6F4F2)' : 'transparent',
                     color: tab === 'custom' ? '#009688' : '#64748B',
                     border: 'none',
                     borderRadius: 4,

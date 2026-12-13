@@ -18,8 +18,12 @@
   --antd-border: #d9d9d9;
   --antd-border-hover: #009688;
   --antd-bg-container: #ffffff;
+  --antd-bg-elevated: #ffffff;
+  --antd-bg-subtle: #f8fafc;
+  --antd-bg-hover: #f5f5f5;
   --antd-bg-layout: #f5f5f5;
   --antd-bg-spotlight: rgba(0, 0, 0, 0.85);
+  --antd-busy-mask: rgba(255, 255, 255, 0.88);
 
   --antd-radius-base: 6px;
   --antd-radius-sm: 4px;

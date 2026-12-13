@@ -98,25 +98,25 @@ export const NotificationDropdown: React.FC = () => {
           width: 32,
           height: 32,
           borderRadius: 4,
-          background: open ? '#F3F4F6' : 'transparent',
+          background: open ? 'var(--antd-bg-hover, #F3F4F6)' : 'transparent',
           border: 'none',
           cursor: 'pointer',
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'center',
           padding: 0,
-          color: open ? '#009688' : '#757575',
+          color: open ? '#009688' : 'var(--antd-text-secondary, #757575)',
           transition: 'background 0.12s ease, color 0.12s ease',
           outline: 'none',
         }}
         onMouseEnter={(e) => {
-          e.currentTarget.style.background = '#F3F4F6';
-          e.currentTarget.style.color = '#212121';
+          e.currentTarget.style.background = 'var(--antd-bg-hover, #F3F4F6)';
+          e.currentTarget.style.color = 'var(--antd-text, #212121)';
         }}
         onMouseLeave={(e) => {
           if (!open) {
             e.currentTarget.style.background = 'transparent';
-            e.currentTarget.style.color = '#757575';
+            e.currentTarget.style.color = 'var(--antd-text-secondary, #757575)';
           }
         }}
       >
@@ -200,14 +200,14 @@ export const NotificationDropdown: React.FC = () => {
                     padding: '10px 12px',
                     borderBottom: '1px solid #F0F0F0',
                     cursor: 'pointer',
-                    background: item.unread ? '#F7FDFD' : '#FFFFFF',
+                    background: item.unread ? 'var(--antd-primary-bg, #F7FDFD)' : 'var(--antd-bg-elevated, #FFFFFF)',
                     display: 'flex',
                     gap: 10,
                     alignItems: 'flex-start',
                     transition: 'background 0.1s',
                   }}
-                  onMouseEnter={(e) => (e.currentTarget.style.background = '#F5F5F5')}
-                  onMouseLeave={(e) => (e.currentTarget.style.background = item.unread ? '#F7FDFD' : '#FFFFFF')}
+                  onMouseEnter={(e) => (e.currentTarget.style.background = 'var(--antd-bg-hover, #F5F5F5)')}
+                  onMouseLeave={(e) => (e.currentTarget.style.background = item.unread ? 'var(--antd-primary-bg, #F7FDFD)' : 'var(--antd-bg-elevated, #FFFFFF)')}
                 >
                   {/* Left Icon Badge */}
                   <div

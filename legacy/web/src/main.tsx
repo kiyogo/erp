@@ -5,6 +5,7 @@ import { LanguageProvider } from './context/LanguageContext';
 import App from './App';
 import './custom-ui/theme.css';
 import './index.css';
+import './dark-mode.css';
 
 const ApplicationRoot: React.FC = () => {
   return (

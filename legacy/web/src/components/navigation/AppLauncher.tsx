@@ -19,10 +19,10 @@ interface AppLauncherProps {
   onNavigate?: () => void;
 }
 
-const panelBorder = (isDark: boolean) => isDark ? '#374151' : '#E2E8F0';
-const panelSurface = (isDark: boolean) => isDark ? '#111827' : '#FFFFFF';
-const panelText = (isDark: boolean) => isDark ? '#F9FAFB' : '#0F172A';
-const panelMuted = (isDark: boolean) => isDark ? '#9CA3AF' : '#64748B';
+const panelBorder = (isDark: boolean) => isDark ? '#2B3442' : '#E2E8F0';
+const panelSurface = (isDark: boolean) => isDark ? '#1C2330' : '#FFFFFF';
+const panelText = (isDark: boolean) => isDark ? '#E6EDF3' : '#0F172A';
+const panelMuted = (isDark: boolean) => isDark ? '#9BA7B4' : '#64748B';
 
 export const AppLauncher: React.FC<AppLauncherProps> = ({ items, userKey, isDark = false, onNavigate }) => {
   const navigate = useNavigate();
