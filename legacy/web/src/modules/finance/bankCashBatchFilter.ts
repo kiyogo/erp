@@ -53,6 +53,14 @@ export function parseNumericFilterInput(raw: string): number | null {
   return Number.isFinite(num) ? num : null;
 }
 
+export function formatVndFilterInput(raw: string): string {
+  const digits = String(raw || '').replace(/[^\d]/g, '');
+  if (!digits) return '';
+  const num = Number(digits);
+  if (!Number.isFinite(num)) return '';
+  return num.toLocaleString('vi-VN');
+}
+
 export function matchesTransferContentQuery(
   row: Pick<
     TaxHubUnpostedBankCashItem,

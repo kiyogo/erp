@@ -55,6 +55,7 @@ import {
   BankBatchSortBy,
   filterAndSortBankCashBatch,
   countActiveBatchFilters,
+  formatVndFilterInput,
 } from './bankCashBatchFilter';
 
 export type EnterpriseCashTransaction = FinanceCashTransaction;
@@ -1663,11 +1664,11 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
                 />
               ),
             },
-            { title: '#', key: 'idx', width: 52, render: (_: any, __: any, index: number) => currentPageStart + index + 1 },
+            { title: '#', key: 'idx', width: 44, render: (_: any, __: any, index: number) => currentPageStart + index + 1 },
             {
               title: 'Ngày và Chứng từ',
               key: 'dateRef',
-              width: 195,
+              width: 170,
               render: (_: any, row: TaxHubUnpostedBankCashItem) => (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
                   <Input
@@ -1691,9 +1692,20 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
               ),
             },
             {
+              title: 'Số tiền',
+              key: 'amount',
+              width: 125,
+              align: 'right' as const,
+              render: (_: any, row: TaxHubUnpostedBankCashItem) => (
+                <span style={{ color: row.voucherType === 'Thu' ? '#16A34A' : '#DC2626', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>
+                  {row.voucherType === 'Thu' ? '+' : '-'}{Number(row.amount || 0).toLocaleString('vi-VN')} ₫
+                </span>
+              ),
+            },
+            {
               title: 'Loại phiếu',
               key: 'category',
-              width: 210,
+              width: 185,
               render: (_: any, row: TaxHubUnpostedBankCashItem) => (
                 <Select
                   aria-label={`Loại phiếu dòng ${row.bankTxId}`}
@@ -1711,7 +1723,7 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
             {
               title: 'Đối tượng nộp nhận',
               key: 'recipientOrPayer',
-              width: 200,
+              width: 175,
               render: (_: any, row: TaxHubUnpostedBankCashItem) => (
                 <Input
                   aria-label={`Đối tượng dòng ${row.bankTxId}`}
@@ -1724,7 +1736,7 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
             {
               title: 'Diễn giải và Nội dung chuyển tiền',
               key: 'description',
-              width: 290,
+              width: 255,
               render: (_: any, row: TaxHubUnpostedBankCashItem) => (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
                   <Input
@@ -1756,7 +1768,7 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
             {
               title: 'TK Nợ',
               key: 'debitAccount',
-              width: 195,
+              width: 175,
               render: (_: any, row: TaxHubUnpostedBankCashItem) => (
                 <Select
                   aria-label={`TK Nợ dòng ${row.bankTxId}`}
@@ -1772,7 +1784,7 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
             {
               title: 'TK Có',
               key: 'creditAccount',
-              width: 195,
+              width: 175,
               render: (_: any, row: TaxHubUnpostedBankCashItem) => (
                 <Select
                   aria-label={`TK Có dòng ${row.bankTxId}`}
@@ -1786,19 +1798,9 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
               ),
             },
             {
-              title: 'Số tiền',
-              key: 'amount',
-              width: 130,
-              render: (_: any, row: TaxHubUnpostedBankCashItem) => (
-                <span style={{ color: row.voucherType === 'Thu' ? '#16A34A' : '#DC2626', whiteSpace: 'nowrap' }}>
-                  {row.voucherType === 'Thu' ? '+' : '-'}{Number(row.amount || 0).toLocaleString('vi-VN')} ₫
-                </span>
-              ),
-            },
-            {
               title: 'Nghiệp vụ và Luật',
               key: 'businessLaw',
-              width: 220,
+              width: 205,
               render: (_: any, row: TaxHubUnpostedBankCashItem) => (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
                   <Input
@@ -1967,23 +1969,25 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
                   />
                 </div>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                  <span style={{ fontSize: 13, color: '#334155' }}>Số tiền từ (VND)</span>
+                  <span style={{ fontSize: 13, color: '#334155' }}>Từ số tiền (đ)</span>
                   <Input
-                    aria-label="Lọc số tiền từ"
-                    placeholder="VD: 50000"
+                    aria-label="Lọc từ số tiền"
+                    inputMode="numeric"
+                    placeholder="50.000"
                     value={batchFilters.minAmount}
-                    onChange={(e) => updateBatchFilter('minAmount', e.target.value)}
+                    onChange={(e) => updateBatchFilter('minAmount', formatVndFilterInput(e.target.value))}
                     onPressEnter={handleApplyBatchSearch}
                     allowClear
                   />
                 </div>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                  <span style={{ fontSize: 13, color: '#334155' }}>Số tiền đến (VND)</span>
+                  <span style={{ fontSize: 13, color: '#334155' }}>Đến số tiền (đ)</span>
                   <Input
-                    aria-label="Lọc số tiền đến"
-                    placeholder="VD: 50000000"
+                    aria-label="Lọc đến số tiền"
+                    inputMode="numeric"
+                    placeholder="50.000.000"
                     value={batchFilters.maxAmount}
-                    onChange={(e) => updateBatchFilter('maxAmount', e.target.value)}
+                    onChange={(e) => updateBatchFilter('maxAmount', formatVndFilterInput(e.target.value))}
                     onPressEnter={handleApplyBatchSearch}
                     allowClear
                   />
@@ -2177,9 +2181,24 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
                   </Button>
                 </div>
                 <div style={{ display: 'flex', gap: 12, fontSize: 13, color: '#475569', flexWrap: 'wrap', whiteSpace: 'nowrap' }}>
-                  <span style={{ color: '#16A34A' }}>{`Thu: +${selectedInSum.toLocaleString('vi-VN')} ₫`}</span>
-                  <span style={{ color: '#DC2626' }}>{`Chi: -${selectedOutSum.toLocaleString('vi-VN')} ₫`}</span>
-                  <span style={{ color: '#0F172A' }}>{`Ròng: ${selectedNetSum >= 0 ? '+' : ''}${selectedNetSum.toLocaleString('vi-VN')} ₫`}</span>
+                  {(() => {
+                    const useSelected = selectedBatchKeys.length > 0;
+                    const displayIn = useSelected
+                      ? selectedInSum
+                      : filteredAutoSyncPreview.filter((r) => r.voucherType === 'Thu').reduce((s, r) => s + Number(r.amount || 0), 0);
+                    const displayOut = useSelected
+                      ? selectedOutSum
+                      : filteredAutoSyncPreview.filter((r) => r.voucherType === 'Chi').reduce((s, r) => s + Number(r.amount || 0), 0);
+                    const displayNet = displayIn - displayOut;
+                    return (
+                      <>
+                        <span style={{ color: '#64748B' }}>{useSelected ? `Đã chọn (${selectedBatchKeys.length}):` : `Đang lọc (${filteredAutoSyncPreview.length}):`}</span>
+                        <span style={{ color: '#16A34A' }}>{`Thu: +${displayIn.toLocaleString('vi-VN')} ₫`}</span>
+                        <span style={{ color: '#DC2626' }}>{`Chi: -${displayOut.toLocaleString('vi-VN')} ₫`}</span>
+                        <span style={{ color: '#0F172A' }}>{`Ròng: ${displayNet >= 0 ? '+' : ''}${displayNet.toLocaleString('vi-VN')} ₫`}</span>
+                      </>
+                    );
+                  })()}
                 </div>
               </div>
 
