@@ -174,7 +174,22 @@ test('MCP hr_list_employees, finance_list_bank_accounts, finance_list_einvoices,
     assert.ok(einvRes.result.globalSummary.issuedMissingCashCount >= 1);
     assert.ok(einvRes.result.globalSummary.reconciliation.cashRevenueUninvoicedCount >= 1);
 
-    // 4. MCP Bearer key authenticates against users.name without SQL error
+    // 4. Interactive ui_ask_user tool builds structured choice menu cleanly
+    const askRes = await executeMcpTool('ui_ask_user', {
+      summary: 'Tìm thấy 2 người tên Sơn.',
+      question: 'Bạn muốn xem hồ sơ ai?',
+      allowMultiple: false,
+      options: [
+        { label: 'Nguyễn Đức Đại Sơn', description: 'Phó Tổng Giám Đốc' },
+        { label: 'Nguyễn Thanh Sơn', description: 'Nhân Viên' },
+      ],
+    }, {});
+    assert.equal(askRes.ok, true);
+    assert.equal(askRes.result.__uiAskUser, true);
+    assert.equal(askRes.result.options.length, 2);
+    assert.equal(askRes.result.options[0].value, 'Nguyễn Đức Đại Sơn');
+
+    // 5. MCP Bearer key authenticates against users.name without SQL error
     createdKey = await createMcpApiKey(uid, 'Unit Test Key');
     const authUser = await authenticateMcpBearerKey(`Bearer ${createdKey.apiKey}`);
     assert.ok(authUser);

@@ -22,7 +22,7 @@ import {
   CloseOutlined,
 } from '@ant-design/icons';
 import * as XLSX from 'xlsx';
-import { Modal, Input, Select, Button, Tag, Alert, message } from '../../custom-ui';
+import { Modal, Input, Select, Button, Tag, Alert, Checkbox, message } from '../../custom-ui';
 import { KTable } from '../../components/KTable';
 import { AiMarkdown } from './AiMarkdown';
 import api from '../../api/axios';
@@ -33,12 +33,161 @@ import {
   AiAgentSession,
   AiAgentMessage,
   AiAgentAttachment,
+  AiQuestionPrompt,
   AiToolCallRecord,
   AiMcpToolDescriptor,
   AiMcpApiKey,
 } from '../../api/endpoints';
 
 type ActiveTab = 'agent' | 'connections' | 'mcp';
+
+function extractQuestionPrompt(msg: AiAgentMessage): AiQuestionPrompt | null {
+  if (msg.questionPrompt && msg.questionPrompt.question) return msg.questionPrompt;
+  const askTc = Array.isArray(msg.toolCalls)
+    ? msg.toolCalls.find((tc) => tc.name === 'ui_ask_user' && tc.status === 'success' && tc.result?.__uiAskUser)
+    : null;
+  if (!askTc?.result) return null;
+  return {
+    question: String(askTc.result.question || ''),
+    allowMultiple: Boolean(askTc.result.allowMultiple),
+    allowCustomInput: askTc.result.allowCustomInput !== false,
+    options: Array.isArray(askTc.result.options) ? askTc.result.options : [],
+  };
+}
+
+const QuestionMenuCard: React.FC<{
+  prompt: AiQuestionPrompt;
+  disabled: boolean;
+  answered: boolean;
+  onSelect: (answerText: string) => void;
+}> = ({ prompt, disabled, answered, onSelect }) => {
+  const [checkedValues, setCheckedValues] = useState<string[]>([]);
+  const [customText, setCustomText] = useState('');
+
+  const options = Array.isArray(prompt.options) ? prompt.options : [];
+  const isLocked = disabled || answered;
+
+  const toggleValue = (val: string) => {
+    setCheckedValues((prev) => (prev.includes(val) ? prev.filter((v) => v !== val) : [...prev, val]));
+  };
+
+  const handleSubmitMultiple = () => {
+    if (isLocked || checkedValues.length === 0) return;
+    onSelect(checkedValues.join(', '));
+  };
+
+  const handleSubmitCustom = () => {
+    const clean = customText.trim();
+    if (isLocked || !clean) return;
+    setCustomText('');
+    onSelect(clean);
+  };
+
+  return (
+    <div
+      style={{
+        border: '1px solid #CBD5E1',
+        borderRadius: 8,
+        background: '#FFFFFF',
+        padding: '12px 14px',
+        display: 'flex',
+        flexDirection: 'column',
+        gap: 10,
+      }}
+    >
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+        <span style={{ fontSize: 14, color: '#0F172A' }}>{prompt.question}</span>
+        {answered ? <Tag color="default">Đã chọn</Tag> : null}
+      </div>
+
+      {prompt.allowMultiple ? (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+          {options.map((opt, idx) => {
+            const val = opt.value || opt.label;
+            return (
+              <div key={opt.id || `${opt.label}-${idx}`} style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                <Checkbox
+                  checked={checkedValues.includes(val)}
+                  disabled={isLocked}
+                  onChange={() => toggleValue(val)}
+                >
+                  <span style={{ fontSize: 14, color: '#0F172A' }}>{opt.label}</span>
+                </Checkbox>
+                {opt.description ? (
+                  <span style={{ fontSize: 12.5, color: '#64748B' }}>{opt.description}</span>
+                ) : null}
+              </div>
+            );
+          })}
+          <div>
+            <Button
+              type="primary"
+              style={{ backgroundColor: '#009688', borderColor: '#009688' }}
+              disabled={isLocked || checkedValues.length === 0}
+              onClick={handleSubmitMultiple}
+            >
+              Gửi lựa chọn
+            </Button>
+          </div>
+        </div>
+      ) : (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+          {options.some((o) => Boolean(o.description)) ? (
+            options.map((opt, idx) => (
+              <div
+                key={opt.id || `${opt.label}-${idx}`}
+                style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}
+              >
+                <Button
+                  disabled={isLocked}
+                  style={isLocked ? undefined : { borderColor: '#009688', color: '#00695C' }}
+                  onClick={() => onSelect(opt.value || opt.label)}
+                >
+                  {opt.label}
+                </Button>
+                {opt.description ? (
+                  <span style={{ fontSize: 12.5, color: '#64748B' }}>{opt.description}</span>
+                ) : null}
+              </div>
+            ))
+          ) : (
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              {options.map((opt, idx) => (
+                <Button
+                  key={opt.id || `${opt.label}-${idx}`}
+                  disabled={isLocked}
+                  style={isLocked ? undefined : { borderColor: '#009688', color: '#00695C' }}
+                  onClick={() => onSelect(opt.value || opt.label)}
+                >
+                  {opt.label}
+                </Button>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {prompt.allowCustomInput !== false && !answered && (
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+          <Input
+            placeholder="Hoặc nhập ý khác..."
+            value={customText}
+            disabled={isLocked}
+            onChange={(e) => setCustomText(e.target.value)}
+            onPressEnter={handleSubmitCustom}
+            style={{ flex: 1 }}
+          />
+          <Button
+            disabled={isLocked || !customText.trim()}
+            onClick={handleSubmitCustom}
+          >
+            Gửi
+          </Button>
+        </div>
+      )}
+    </div>
+  );
+};
 
 const ToolCallCard: React.FC<{ call: AiToolCallRecord }> = ({ call }) => {
   const [expanded, setExpanded] = useState(call.status === 'error');
@@ -739,9 +888,10 @@ export const AiAgentModule: React.FC = () => {
     }
   };
 
-  const handleSendAgentPrompt = async () => {
-    const text = promptInput.trim();
-    const attachmentsToSend = [...pendingAttachments];
+  const handleSendAgentPrompt = async (overrideText?: string) => {
+    const isFromQuickOption = typeof overrideText === 'string';
+    const text = (isFromQuickOption ? overrideText : promptInput).trim();
+    const attachmentsToSend = isFromQuickOption ? [] : [...pendingAttachments];
     if ((!text && attachmentsToSend.length === 0) || isStreaming) return;
 
     const effectiveText = text || 'Hãy phân tích các tệp và ảnh đính kèm sau.';
@@ -781,8 +931,10 @@ export const AiAgentModule: React.FC = () => {
       createdAt: new Date().toISOString(),
     };
     setMessages((prev) => [...prev, tempUserMsg]);
-    setPromptInput('');
-    setPendingAttachments([]);
+    if (!isFromQuickOption) {
+      setPromptInput('');
+      setPendingAttachments([]);
+    }
     setIsStreaming(true);
     setLiveStatus('AI Agent đang khởi động...');
     setLiveToolCalls([]);
@@ -1316,7 +1468,14 @@ export const AiAgentModule: React.FC = () => {
                   </span>
                 </div>
               ) : (
-                messages.map((msg) => (
+                messages.map((msg, msgIdx) => {
+                  const visibleToolCalls = Array.isArray(msg.toolCalls)
+                    ? msg.toolCalls.filter((tc) => tc.name !== 'ui_ask_user')
+                    : [];
+                  const qPrompt = msg.role === 'assistant' ? extractQuestionPrompt(msg) : null;
+                  const hasFollowupReply = messages.slice(msgIdx + 1).some((m) => m.role === 'user');
+                  const hasTextOrFiles = Boolean(msg.content?.trim()) || (Array.isArray(msg.attachments) && msg.attachments.length > 0);
+                  return (
                   <div
                     key={msg.id}
                     style={{
@@ -1327,16 +1486,17 @@ export const AiAgentModule: React.FC = () => {
                       maxWidth: msg.role === 'user' ? '78%' : '100%',
                     }}
                   >
-                    {msg.role === 'assistant' && Array.isArray(msg.toolCalls) && msg.toolCalls.length > 0 && (
+                    {msg.role === 'assistant' && visibleToolCalls.length > 0 && (
                       <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                         <span style={{ fontSize: 12, color: '#64748B' }}>
-                          {`Tool Calls / Actions (${msg.toolCalls.length} bước)`}
+                          {`Tool Calls / Actions (${visibleToolCalls.length} bước)`}
                         </span>
-                        {msg.toolCalls.map((tc) => (
+                        {visibleToolCalls.map((tc) => (
                           <ToolCallCard key={tc.id} call={tc} />
                         ))}
                       </div>
                     )}
+                    {hasTextOrFiles && (
                     <div
                       style={{
                         padding: '10px 14px',
@@ -1392,13 +1552,23 @@ export const AiAgentModule: React.FC = () => {
                       )}
                       {msg.role === 'assistant' ? <AiMarkdown content={msg.content} /> : <div>{msg.content}</div>}
                     </div>
+                    )}
+                    {qPrompt && (
+                      <QuestionMenuCard
+                        prompt={qPrompt}
+                        disabled={isStreaming}
+                        answered={hasFollowupReply}
+                        onSelect={(answerText) => void handleSendAgentPrompt(answerText)}
+                      />
+                    )}
                     {msg.role === 'assistant' && (msg.model || msg.provider) && (
                       <span style={{ fontSize: 11.5, color: '#94A3B8' }}>
                         {`${msg.provider}${msg.model ? ` · ${msg.model}` : ''}${msg.tokensUsed ? ` · ${msg.tokensUsed.toLocaleString('vi-VN')} tokens` : ''}`}
                       </span>
                     )}
                   </div>
-                ))
+                  );
+                })
               )}
 
               {/* Live streaming Tool Calls & status */}

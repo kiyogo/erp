@@ -2316,12 +2316,27 @@ export interface AiAgentAttachment {
   textContent?: string;
 }
 
+export interface AiQuestionOption {
+  id?: string;
+  label: string;
+  description?: string;
+  value?: string;
+}
+
+export interface AiQuestionPrompt {
+  question: string;
+  allowMultiple?: boolean;
+  allowCustomInput?: boolean;
+  options: AiQuestionOption[];
+}
+
 export interface AiAgentMessage {
   id: string;
   sessionId: string;
   role: 'user' | 'assistant' | 'tool';
   content: string;
   toolCalls: AiToolCallRecord[];
+  questionPrompt?: AiQuestionPrompt | null;
   attachments?: AiAgentAttachment[];
   provider: string;
   model: string;

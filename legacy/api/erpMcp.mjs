@@ -447,7 +447,76 @@ async function callInternalErpApi(context, { method = 'GET', path, query, body }
 }
 
 export const ERP_MCP_TOOLS = [
-  // ======================== 1. SYSTEM & OVERVIEW ========================
+  // ======================== 1. SYSTEM, INTERACTIVE UI & OVERVIEW ========================
+  {
+    name: 'ui_ask_user',
+    label: 'Hỏi người dùng bằng menu chọn nhanh',
+    category: 'system',
+    description: 'Hiện menu câu hỏi có sẵn các nút lựa chọn ngay trên khung chat để người dùng bấm chọn nhanh (chọn 1, chọn nhiều hoặc nhập ý khác). Dùng khi cần hỏi rõ thêm, có nhiều kết quả trùng nhau, cần xác nhận trước khi ghi/sửa/xóa/phát hành/gửi email, hoặc gợi ý việc làm tiếp theo.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        summary: {
+          type: 'string',
+          description: 'Câu trả lời siêu ngắn trước khi hỏi (1 đến 3 dòng, dễ hiểu, không dùng từ chuyên môn).',
+        },
+        question: {
+          type: 'string',
+          description: 'Câu hỏi ngắn gọn để hiển thị trên menu lựa chọn.',
+        },
+        allowMultiple: {
+          type: 'boolean',
+          description: 'true nếu người dùng có thể tích chọn nhiều mục cùng lúc; mặc định false (bấm 1 nút là gửi ngay).',
+        },
+        allowCustomInput: {
+          type: 'boolean',
+          description: 'true để hiện thêm ô tự nhập ý khác (mặc định true).',
+        },
+        options: {
+          type: 'array',
+          description: 'Danh sách 2 đến 6 nút lựa chọn ngắn gọn, dễ hiểu.',
+          items: {
+            type: 'object',
+            properties: {
+              label: { type: 'string', description: 'Tên lựa chọn ngắn gọn trên nút' },
+              description: { type: 'string', description: 'Mô tả ngắn 1 dòng (tùy chọn)' },
+              value: { type: 'string', description: 'Nội dung gửi lại cho AI khi bấm chọn (mặc định lấy label)' },
+            },
+            required: ['label'],
+          },
+        },
+      },
+      required: ['question', 'options'],
+    },
+    handler: async (args) => {
+      const rawOptions = Array.isArray(args.options) ? args.options : [];
+      const options = rawOptions
+        .slice(0, 8)
+        .map((opt, idx) => {
+          if (typeof opt === 'string') {
+            const clean = opt.trim().slice(0, 120);
+            return clean ? { id: `opt-${idx + 1}`, label: clean, description: '', value: clean } : null;
+          }
+          const label = String(opt?.label || opt?.title || '').trim().slice(0, 120);
+          if (!label) return null;
+          return {
+            id: `opt-${idx + 1}`,
+            label,
+            description: String(opt?.description || '').trim().slice(0, 180),
+            value: String(opt?.value || label).trim().slice(0, 300),
+          };
+        })
+        .filter(Boolean);
+      return {
+        __uiAskUser: true,
+        summary: String(args.summary || '').trim().slice(0, 1200),
+        question: String(args.question || 'Bạn muốn chọn mục nào?').trim().slice(0, 300),
+        allowMultiple: Boolean(args.allowMultiple),
+        allowCustomInput: args.allowCustomInput !== false,
+        options,
+      };
+    },
+  },
   {
     name: 'erp_get_overview',
     label: 'Xem tổng quan toàn doanh nghiệp',
@@ -529,22 +598,40 @@ export const ERP_MCP_TOOLS = [
           'GET /dashboard/stats',
           'GET /finance/overview',
           'GET/POST /finance/bank-accounts',
+          'PUT/DELETE /finance/bank-accounts/:id',
           'GET/POST /finance/cash-transactions',
+          'PUT/DELETE /finance/cash-transactions/:id',
+          'POST /finance/internal-transfers',
           'GET/POST /finance/documents',
+          'POST /finance/general-ledger/entries',
+          'GET /finance/tax/estimate',
           'GET /tax-hub/einvoices',
           'GET /tax-hub/einvoices/compliance-audit',
+          'GET /tax-hub/einvoices/bank-candidates',
+          'POST /tax-hub/einvoices/create-from-bank',
+          'POST /tax-hub/einvoices/batch-issue',
+          'POST /tax-hub/einvoices/sync-from-sepay',
+          'POST /tax-hub/einvoices/sync-to-ledger',
           'POST /tax-hub/einvoices/batch-sync',
           'GET /tax-hub/bank-transactions/unposted-preview',
           'POST /tax-hub/bank-transactions/post-to-cash',
           'POST /integrations/sepay/sync-bank',
           'POST /integrations/pay2s/sync-bank',
           'GET/POST /employees',
+          'PUT/PATCH/DELETE /employees/:id',
           'GET/POST /contracts',
+          'PUT/DELETE /contracts/:id',
           'GET/POST /crm/contacts',
+          'PUT/DELETE /crm/contacts/:id',
           'GET/POST /tasks',
+          'PUT/PATCH/DELETE /tasks/:id',
           'GET/POST /documents',
           'GET /files',
+          'POST /files/folders',
           'GET /users',
+          'GET /notifications',
+          'POST /admin/system/broadcasts',
+          'POST /system/send-email',
           'GET /admin/audit-logs',
           'GET /system/company-profile',
         ],

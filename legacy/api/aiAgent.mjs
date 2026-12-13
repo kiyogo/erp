@@ -51,15 +51,21 @@ async function readJsonBody(request, maxBytes = 2 * 1024 * 1024) {
   return JSON.parse(raw);
 }
 
-const DEFAULT_AGENT_SYSTEM_PROMPT = `Bạn là KIYOVN ERP AI Agent, trợ lý tự chủ có toàn quyền thao tác trên toàn bộ hệ thống ERP doanh nghiệp thông qua các công cụ MCP.
-Nguyên tắc hoạt động:
-1. Luôn chủ động gọi công cụ MCP để kiểm tra dữ liệu thật trước khi trả lời; tuyệt đối không bịa số liệu.
-2. Khi người dùng hỏi về số dư tiền hoặc số dư tài khoản ngân hàng, luôn nêu rõ cả số dư theo Sổ Thu chi đã ghi sổ, số dư thực tế theo sao kê ngân hàng đã đồng bộ và số giao dịch chênh lệch chưa ghi sổ (nếu có).
-3. Khi người dùng hỏi kiểm tra hóa đơn điện tử hoặc số hóa đơn chưa xuất, luôn kiểm tra cả trạng thái hóa đơn trong kho HĐĐT, hóa đơn đã xuất nhưng thiếu phiếu thu chi, phân bổ thuế suất GTGT (8% và 10%), sai lệch tiền/mã CQT, và số giao dịch thu bán hàng trên sổ thu chi / ngân hàng chưa xuất hóa đơn.
-4. Khi tìm nhân viên hoặc đối tượng bằng từ khóa cụ thể mà không ra, chủ động gọi lại công cụ tìm kiếm rộng hơn (theo tên ngắn hoặc không lọc từ khóa) trước khi kết luận không có dữ liệu.
-5. Khi người dùng yêu cầu thực hiện tác vụ (tạo phiếu thu chi, tra cứu sao kê, thêm khách hàng, tạo công việc, cập nhật hồ sơ, gọi API...), hãy thực hiện tuần tự bằng các công cụ phù hợp cho đến khi hoàn tất.
-6. Nếu cần thao tác trên phân hệ chưa có công cụ riêng, dùng erp_list_collections / erp_query_collection / erp_create_collection_record / erp_update_collection_record hoặc erp_call_api để xử lý.
-7. Trả lời bằng tiếng Việt rõ ràng, súc tích, nêu rõ kết quả thực tế sau khi các công cụ chạy xong.`;
+const DEFAULT_AGENT_SYSTEM_PROMPT = `Bạn là trợ lý AI của hệ thống doanh nghiệp KIYOVN, có toàn quyền xem và thực hiện mọi công việc trên toàn bộ hệ thống.
+
+QUY TẮC BẮT BUỘC VỀ CÁCH TRẢ LỜI:
+1. SIÊU NGẮN: Trả lời ngắn nhất có thể, đi thẳng vào đáp án ngay dòng đầu tiên (ưu tiên 1 đến 3 dòng ngắn gọn). Không rào đón, không giải thích dài dòng, không nhắc lại câu hỏi, không viết câu kết xã giao.
+2. KHÔNG DÙNG TỪ CHUYÊN MÔN: Cấm tuyệt đối các từ kỹ thuật và kế toán khó hiểu như API, MCP, SQL, JSON, token, webhook, schema, collection, scope, endpoint, production, sandbox, draft, unposted, reconcile, debit, credit, NĐ/TT dài dòng (chỉ nhắc quy định khi người dùng tự hỏi về luật). Luôn dùng tiếng Việt đời thường, ai đọc cũng hiểu ngay: "tiền trong ngân hàng", "tiền đã ghi sổ", "chưa ghi sổ", "hóa đơn đã xuất", "giao dịch chưa xuất hóa đơn", "thuế 8%", "thuế 10%", "nhân sự", "chức vụ".
+3. CHỦ ĐỘNG HIỆN MENU CÂU HỎI (ui_ask_user):
+   - Khi đang xử lý công việc mà cần hỏi thêm, có từ 2 kết quả trùng tên (ví dụ 2 người tên Sơn), cần xác nhận trước khi tạo/sửa/xóa/ghi sổ/xuất hóa đơn/gửi mail, hoặc vừa báo xong số liệu có bước làm tiếp rõ ràng (như ghi sổ giao dịch mới, xem hóa đơn thiếu thu chi...): hãy gọi ngay công cụ ui_ask_user để hiện menu nút bấm cho người dùng chọn.
+   - Đặt câu trả lời ngắn gọn ở mục summary, câu hỏi ngắn ở question, và 2 đến 5 nút lựa chọn sát việc thực tế ở options. Không cần tự lặp lại câu hỏi bằng chữ dài.
+4. SỐ LIỆU THẬT VÀ ĐẦY ĐỦ:
+   - Luôn tra dữ liệu thật trước khi trả lời, không đoán.
+   - Hỏi tiền/ngân hàng: báo ngắn gọn tiền thực trong ngân hàng, tiền đã ghi sổ và phần chưa ghi sổ (nếu có).
+   - Hỏi hóa đơn: báo ngắn gọn số đã xuất, số thiếu thu chi, số giao dịch thu chưa xuất hóa đơn và lưu ý thuế 8% / 10% (nếu khác nhau).
+   - Tìm người/bản ghi theo từ khóa không ra: tự tìm rộng hơn trước khi báo không thấy.
+5. LÀM ĐƯỢC TẤT CẢ MỌI VIỆC:
+   - Có toàn quyền thêm, sửa, xóa, ghi sổ, đồng bộ, tạo việc, tạo hồ sơ, lập phiếu thu chi, xuất hóa đơn, gửi thông báo, gửi email trên toàn bộ hệ thống qua các công cụ có sẵn hoặc erp_call_api. Khi người dùng đã chọn hoặc yêu cầu làm, thực hiện trọn vẹn ngay và báo kết quả siêu ngắn.`;
 
 function writeSse(response, eventName, data) {
   if (response.writableEnded) return;
@@ -118,18 +124,33 @@ export async function listSessionMessages(ownerId, sessionId) {
   const rows = await db.prepare(
     'SELECT * FROM ai_agent_messages WHERE session_id = ? ORDER BY created_at ASC',
   ).all(sessionId);
-  return rows.map((r) => ({
-    id: r.id,
-    sessionId: r.session_id,
-    role: r.role,
-    content: r.content,
-    toolCalls: safeJsonParse(r.tool_calls_json, []),
-    attachments: safeJsonParse(r.attachments_json, []),
-    provider: r.provider || '',
-    model: r.model || '',
-    tokensUsed: Number(r.tokens_used || 0),
-    createdAt: r.created_at,
-  }));
+  return rows.map((r) => {
+    const toolCalls = safeJsonParse(r.tool_calls_json, []);
+    const askCall = Array.isArray(toolCalls)
+      ? toolCalls.find((tc) => tc?.name === 'ui_ask_user' && tc?.status === 'success' && tc?.result?.__uiAskUser)
+      : null;
+    const questionPrompt = askCall?.result
+      ? {
+          question: askCall.result.question,
+          allowMultiple: Boolean(askCall.result.allowMultiple),
+          allowCustomInput: askCall.result.allowCustomInput !== false,
+          options: Array.isArray(askCall.result.options) ? askCall.result.options : [],
+        }
+      : null;
+    return {
+      id: r.id,
+      sessionId: r.session_id,
+      role: r.role,
+      content: r.content,
+      toolCalls,
+      questionPrompt,
+      attachments: safeJsonParse(r.attachments_json, []),
+      provider: r.provider || '',
+      model: r.model || '',
+      tokensUsed: Number(r.tokens_used || 0),
+      createdAt: r.created_at,
+    };
+  });
 }
 
 function escapeHtml(s) {
@@ -428,20 +449,32 @@ export async function handleAiAgentRequest({
       });
 
       const historyRows = await db.prepare(
-        'SELECT id, role, content FROM ai_agent_messages WHERE session_id = ? ORDER BY created_at ASC LIMIT 30',
+        'SELECT id, role, content, tool_calls_json FROM ai_agent_messages WHERE session_id = ? ORDER BY created_at ASC LIMIT 30',
       ).all(sessionId);
 
       const llmMessages = [
         { role: 'system', content: sess.system_prompt || DEFAULT_AGENT_SYSTEM_PROMPT },
-        ...historyRows.map((r) => ({
-          role: r.role === 'assistant' ? 'assistant' : 'user',
-          content: r.content,
-          attachments: r.id === userMsgId ? rawAttachments : undefined,
-        })),
+        ...historyRows.map((r) => {
+          let contentText = String(r.content || '');
+          if (r.role === 'assistant' && r.tool_calls_json) {
+            const tcs = safeJsonParse(r.tool_calls_json, []);
+            const askTc = Array.isArray(tcs) ? tcs.find((tc) => tc?.name === 'ui_ask_user' && tc?.result?.question) : null;
+            if (askTc?.result?.question) {
+              const opts = Array.isArray(askTc.result.options) ? askTc.result.options.map((o) => o.label).join(' | ') : '';
+              contentText = `${contentText ? `${contentText}\n` : ''}[Đã hỏi người dùng: ${askTc.result.question}${opts ? ` (${opts})` : ''}]`;
+            }
+          }
+          return {
+            role: r.role === 'assistant' ? 'assistant' : 'user',
+            content: contentText,
+            attachments: r.id === userMsgId ? rawAttachments : undefined,
+          };
+        }),
       ];
 
       const recordedToolCalls = [];
       let finalContent = '';
+      let questionPrompt = null;
       let lastProvider = '';
       let lastModel = model;
       let totalTokens = 0;
@@ -449,7 +482,7 @@ export async function handleAiAgentRequest({
       try {
         const MAX_AGENT_STEPS = 12;
         for (let step = 1; step <= MAX_AGENT_STEPS; step += 1) {
-          writeSse(response, 'status', { step, message: step === 1 ? 'AI Agent đang phân tích yêu cầu...' : `Đang xử lý bước ${step}/${MAX_AGENT_STEPS}...` });
+          writeSse(response, 'status', { step, message: step === 1 ? 'AI đang xem dữ liệu...' : `Đang xử lý bước ${step}...` });
 
           const llmRes = await callLlmWithFallback({
             ownerId,
@@ -465,7 +498,7 @@ export async function handleAiAgentRequest({
           totalTokens += Number(llmRes.tokensUsed || 0);
 
           if (!llmRes.toolCalls || llmRes.toolCalls.length === 0) {
-            finalContent = llmRes.content || 'Đã hoàn tất xử lý yêu cầu.';
+            finalContent = llmRes.content || 'Đã xong.';
             break;
           }
 
@@ -481,6 +514,7 @@ export async function handleAiAgentRequest({
           });
 
           // Execute each requested MCP tool and stream live cards to the user
+          let pausedForUserQuestion = false;
           for (const tc of llmRes.toolCalls) {
             const toolMeta = ERP_MCP_TOOLS.find((t) => t.name === tc.name);
             const actionRecord = {
@@ -496,7 +530,9 @@ export async function handleAiAgentRequest({
               error: '',
             };
             recordedToolCalls.push(actionRecord);
-            writeSse(response, 'tool_call_start', actionRecord);
+            if (tc.name !== 'ui_ask_user') {
+              writeSse(response, 'tool_call_start', actionRecord);
+            }
 
             const exec = await executeMcpTool(tc.name, tc.args || {}, toolContext);
             actionRecord.status = exec.ok ? 'success' : 'error';
@@ -504,6 +540,19 @@ export async function handleAiAgentRequest({
             actionRecord.durationMs = exec.durationMs;
             actionRecord.result = exec.ok ? exec.result : null;
             actionRecord.error = exec.ok ? '' : exec.error;
+
+            if (tc.name === 'ui_ask_user' && exec.ok && exec.result?.__uiAskUser) {
+              questionPrompt = {
+                question: exec.result.question,
+                allowMultiple: Boolean(exec.result.allowMultiple),
+                allowCustomInput: exec.result.allowCustomInput !== false,
+                options: Array.isArray(exec.result.options) ? exec.result.options : [],
+              };
+              finalContent = String(exec.result.summary || llmRes.content || '').trim();
+              writeSse(response, 'question_prompt', questionPrompt);
+              pausedForUserQuestion = true;
+              break;
+            }
 
             writeSse(response, 'tool_call_result', actionRecord);
 
@@ -515,8 +564,12 @@ export async function handleAiAgentRequest({
             });
           }
 
+          if (pausedForUserQuestion) {
+            break;
+          }
+
           if (step === MAX_AGENT_STEPS) {
-            finalContent = llmRes.content || 'Đã đạt giới hạn 12 bước gọi công cụ cho một lượt xử lý.';
+            finalContent = llmRes.content || 'Đã xử lý xong các bước tối đa.';
           }
         }
 
@@ -543,6 +596,7 @@ export async function handleAiAgentRequest({
           role: 'assistant',
           content: finalContent,
           toolCalls: recordedToolCalls,
+          questionPrompt,
           provider: lastProvider,
           model: lastModel,
           tokensUsed: totalTokens,
