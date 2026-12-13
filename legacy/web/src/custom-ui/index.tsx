@@ -778,29 +778,19 @@ export const Dropdown: React.FC<{
 // 9. Spin
 // ==========================================
 export const Spin: React.FC<{ size?: 'small' | 'default' | 'large'; tip?: string; spinning?: boolean; children?: React.ReactNode; style?: React.CSSProperties }> = ({ size = 'default', tip, spinning = true, children, style }) => {
-  if (!spinning) return <>{children}</>;
-
-  return (
-    <div style={{ position: 'relative', display: children ? 'block' : 'inline-block', width: children ? '100%' : undefined, ...style }}>
-      {children && (
-        <div style={{ opacity: 0.45, pointerEvents: 'none', filter: 'blur(0.5px)', transition: 'all 0.2s ease-in-out', userSelect: 'none' }}>
-          {children}
-        </div>
-      )}
+  if (!children) {
+    if (!spinning) return null;
+    return (
       <div
         className={`ant-spin ant-spin-spinning ant-spin-${size}`}
         style={{
-          position: children ? 'absolute' : 'static',
-          top: '50%',
-          left: '50%',
-          transform: children ? 'translate(-50%, -50%)' : 'none',
-          zIndex: 10,
-          display: 'flex',
+          position: 'static',
+          display: 'inline-flex',
           flexDirection: 'column',
           alignItems: 'center',
           justifyContent: 'center',
           gap: 10,
-          pointerEvents: 'none',
+          ...style,
         }}
       >
         <span className="ant-spin-dot ant-spin-dot-spin">
@@ -809,8 +799,44 @@ export const Spin: React.FC<{ size?: 'small' | 'default' | 'large'; tip?: string
           <i className="ant-spin-dot-item"></i>
           <i className="ant-spin-dot-item"></i>
         </span>
-        {tip && <div style={{ color: 'var(--antd-primary, #009688)', fontSize: 13.5, fontWeight: 600, letterSpacing: '0.2px' }}>{tip}</div>}
+        {tip && <div style={{ color: 'var(--antd-primary, #009688)', fontSize: 13.5, letterSpacing: '0.2px' }}>{tip}</div>}
       </div>
+    );
+  }
+
+  return (
+    <div style={{ position: 'relative', display: 'block', width: '100%', ...style }}>
+      <div
+        style={spinning ? { opacity: 0.45, pointerEvents: 'none', filter: 'blur(0.5px)', transition: 'opacity 0.2s ease-in-out', userSelect: 'none' } : undefined}
+      >
+        {children}
+      </div>
+      {spinning && (
+        <div
+          className={`ant-spin ant-spin-spinning ant-spin-${size}`}
+          style={{
+            position: 'absolute',
+            top: '50%',
+            left: '50%',
+            transform: 'translate(-50%, -50%)',
+            zIndex: 10,
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: 10,
+            pointerEvents: 'none',
+          }}
+        >
+          <span className="ant-spin-dot ant-spin-dot-spin">
+            <i className="ant-spin-dot-item"></i>
+            <i className="ant-spin-dot-item"></i>
+            <i className="ant-spin-dot-item"></i>
+            <i className="ant-spin-dot-item"></i>
+          </span>
+          {tip && <div style={{ color: 'var(--antd-primary, #009688)', fontSize: 13.5, letterSpacing: '0.2px' }}>{tip}</div>}
+        </div>
+      )}
     </div>
   );
 };

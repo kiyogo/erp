@@ -661,11 +661,15 @@ export const CashSettingsModule: React.FC = () => {
   };
 
   const handleToggleAutoPostIntegration = async (item: CashWebIntegration, checked: boolean) => {
+    const prevValue = item.autoPostToCash;
+    setIntegrations((prev) => prev.map((row) => (row.id === item.id ? { ...row, autoPostToCash: checked } : row)));
     try {
-      await cashIntegrationsApi.updateIntegration(item.id, { autoPostToCash: checked });
-      message.success(checked ? `Đã bật tự động ghi Sổ Thu chi cho ${item.name}.` : `Đã tắt tự động ghi Sổ Thu chi cho ${item.name}.`);
-      await loadAll();
+      const res = await cashIntegrationsApi.updateIntegration(item.id, { autoPostToCash: checked });
+      if (res.data?.integration) {
+        setIntegrations((prev) => prev.map((row) => (row.id === item.id ? res.data.integration : row)));
+      }
     } catch (err: any) {
+      setIntegrations((prev) => prev.map((row) => (row.id === item.id ? { ...row, autoPostToCash: prevValue } : row)));
       message.error(err?.response?.data?.message || 'Không thể thay đổi chế độ tự động ghi.');
     }
   };
@@ -833,10 +837,15 @@ export const CashSettingsModule: React.FC = () => {
   };
 
   const handleToggleRuleField = async (rule: CashAutoRule, field: 'isActive' | 'autoPostToCash' | 'skipEinvoiceDraft', value: boolean) => {
+    const prevValue = rule[field];
+    setRules((prev) => prev.map((row) => (row.id === rule.id ? { ...row, [field]: value } : row)));
     try {
-      await cashIntegrationsApi.updateAutoRule(rule.id, { [field]: value });
-      await loadAll();
+      const res = await cashIntegrationsApi.updateAutoRule(rule.id, { [field]: value });
+      if (res.data?.rule) {
+        setRules((prev) => prev.map((row) => (row.id === rule.id ? res.data.rule : row)));
+      }
     } catch (err: any) {
+      setRules((prev) => prev.map((row) => (row.id === rule.id ? { ...row, [field]: prevValue } : row)));
       message.error(err?.response?.data?.message || 'Không thể cập nhật trạng thái quy tắc.');
     }
   };
