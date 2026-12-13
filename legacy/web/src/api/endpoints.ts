@@ -2304,11 +2304,11 @@ export const taxHubApi = {
   rotateAppKey: (id: string) => api.post<{ app: TaxHubApp; apiKey: string; webhookSecret: string }>(`/tax-hub/apps/${encodeURIComponent(id)}/rotate-key`, {}),
   getSePayConfig: () => api.get<{ config: any }>('/integrations/sepay/config'),
   saveSePayConfig: (payload: Record<string, unknown>) => api.put<{ config: any }>('/integrations/sepay/config', payload),
-  syncSePayBank: (payload?: Record<string, unknown>) => api.post<{ fetched: number; imported: number; duplicates: number; matched: number }>('/integrations/sepay/sync-bank', payload || {}),
-  testSePayEInvoice: () => api.post<{ ok: boolean; environment: string; providerAccounts: any[]; usage: any }>('/integrations/sepay/test-einvoice', {}),
+  syncSePayBank: (payload?: Record<string, unknown>) => api.post<{ fetched: number; imported: number; duplicates: number; matched: number }>('/integrations/sepay/sync-bank', payload || {}, { timeout: 180000 }),
+  testSePayEInvoice: () => api.post<{ ok: boolean; environment: string; providerAccounts: any[]; usage: any }>('/integrations/sepay/test-einvoice', {}, { timeout: 60000 }),
   getPay2SConfig: () => api.get<{ config: any }>('/integrations/pay2s/config'),
   savePay2SConfig: (payload: Record<string, unknown>) => api.put<{ config: any }>('/integrations/pay2s/config', payload),
-  syncPay2SBank: (payload?: Record<string, unknown>) => api.post<{ fetched: number; imported: number; duplicates: number; matched: number }>('/integrations/pay2s/sync-bank', payload || {}),
+  syncPay2SBank: (payload?: Record<string, unknown>) => api.post<{ fetched: number; imported: number; duplicates: number; matched: number }>('/integrations/pay2s/sync-bank', payload || {}, { timeout: 180000 }),
   exportHtkkXml: (form: '01_GTGT' | '05_KK_TNCN' | '01_NTNN' | '01_CNKD_TMDT', params?: { from?: string; to?: string; period?: string; appCode?: string }) =>
     api.get<string>('/tax-hub/htkk-export', { params: { form, ...params }, responseType: 'text' }),
 };
@@ -2342,6 +2342,7 @@ export interface AiProviderConnection {
   defaultModel: string;
   models: Array<{ id: string; name: string }>;
   hasApiKey: boolean;
+  apiKey?: string;
   maskedKey: string;
   hasAccessToken: boolean;
   hasRefreshToken: boolean;
@@ -2488,8 +2489,10 @@ export interface CashWebIntegration {
   code: string;
   name: string;
   websiteUrl: string;
+  apiKey?: string;
   apiKeyPrefix: string;
   pullUrl: string;
+  pullAuthHeader?: string;
   hasPullAuthHeader: boolean;
   paymentCodePrefixes: string[];
   defaultBankAccountId: string;

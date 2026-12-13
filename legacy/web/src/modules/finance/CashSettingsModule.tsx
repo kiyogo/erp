@@ -182,6 +182,7 @@ const emptyIntegrationForm = {
   name: '',
   code: '',
   websiteUrl: '',
+  apiKey: '',
   pullUrl: '',
   pullAuthHeader: '',
   clearPullAuthHeader: false,
@@ -555,8 +556,9 @@ export const CashSettingsModule: React.FC = () => {
       name: item.name,
       code: item.code,
       websiteUrl: item.websiteUrl || '',
+      apiKey: item.apiKey || '',
       pullUrl: item.pullUrl || '',
-      pullAuthHeader: '',
+      pullAuthHeader: item.pullAuthHeader || '',
       clearPullAuthHeader: false,
       paymentCodePrefixes: (item.paymentCodePrefixes || []).join(', '),
       defaultBankAccountId: item.defaultBankAccountId || '',
@@ -584,9 +586,10 @@ export const CashSettingsModule: React.FC = () => {
         name: intForm.name.trim(),
         code: intForm.code.trim() || undefined,
         websiteUrl: intForm.websiteUrl.trim(),
+        ...(intForm.apiKey.trim() ? { apiKey: intForm.apiKey.trim() } : {}),
         pullUrl: intForm.pullUrl.trim(),
-        pullAuthHeader: intForm.pullAuthHeader.trim() || undefined,
-        clearPullAuthHeader: intForm.clearPullAuthHeader,
+        pullAuthHeader: intForm.pullAuthHeader.trim(),
+        clearPullAuthHeader: !intForm.pullAuthHeader.trim(),
         paymentCodePrefixes: intForm.paymentCodePrefixes,
         defaultBankAccountId: intForm.defaultBankAccountId || '',
         defaultIncomeCategory: intForm.defaultIncomeCategory.trim() || 'Thu tiền gửi ngân hàng',
@@ -893,7 +896,7 @@ export const CashSettingsModule: React.FC = () => {
       width: 240,
       render: (_: any, row: CashWebIntegration) => (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 3, fontSize: 12 }}>
-          <span style={{ color: '#334155', fontFamily: 'monospace' }}>{row.apiKeyPrefix || '-'}</span>
+          <span style={{ color: '#334155', fontFamily: 'monospace', wordBreak: 'break-all' }}>{row.apiKey || row.apiKeyPrefix || '-'}</span>
           <span style={{ color: '#64748B' }}>
             Đọc API: {row.pullUrl ? row.pullUrl : 'Chỉ nhận đẩy từ web ngoài'}
           </span>
@@ -1790,7 +1793,8 @@ export const CashSettingsModule: React.FC = () => {
             <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
               <label style={{ fontSize: 13, color: '#334155' }}>Header xác thực khi ERP đọc API</label>
               <Input
-                placeholder={editingIntegration?.hasPullAuthHeader ? 'Đã lưu, nhập mới để thay đổi' : 'VD: Bearer token-cua-web-ngoai'}
+                autoComplete="off"
+                placeholder="VD: Bearer token-cua-web-ngoai"
                 value={intForm.pullAuthHeader}
                 onChange={(e) => setIntForm((prev) => ({ ...prev, pullAuthHeader: e.target.value, clearPullAuthHeader: false }))}
               />
@@ -1801,6 +1805,15 @@ export const CashSettingsModule: React.FC = () => {
                 placeholder="VD: DH, ORD, PAY"
                 value={intForm.paymentCodePrefixes}
                 onChange={(e) => setIntForm((prev) => ({ ...prev, paymentCodePrefixes: e.target.value }))}
+              />
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 4, gridColumn: '1 / -1' }}>
+              <label style={{ fontSize: 13, color: '#334155' }}>API Key tích hợp</label>
+              <Input
+                autoComplete="off"
+                placeholder={editingIntegration ? 'Nhập hoặc chỉnh sửa API Key tích hợp' : 'Để trống để hệ thống tự sinh API Key'}
+                value={intForm.apiKey}
+                onChange={(e) => setIntForm((prev) => ({ ...prev, apiKey: e.target.value }))}
               />
             </div>
           </div>

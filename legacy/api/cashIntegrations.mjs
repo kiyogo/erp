@@ -1,7 +1,7 @@
 // API Tich hop Web ngoai cho Tien va Ngan hang, Quy tac tu dong dien dien giai va Canh bao sao ke.
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import db from './db.mjs';
-import { encryptField, decryptSecretStrict } from './crypto.mjs';
+import { tryDecryptSecret } from './crypto.mjs';
 import {
   DEFAULT_STARTER_CASH_AUTO_RULES,
   ensureCashAutoRulesInitialized,
@@ -278,14 +278,17 @@ function serializeIntegration(row, bankMap = new Map(), statsMap = new Map()) {
     postedCashCount: 0,
     mismatchCount: 0,
   };
+  const pullAuthHeader = tryDecryptSecret(row.pull_auth_header_enc || '', 'finance').value || '';
   return {
     id: row.id,
     code: row.code,
     name: row.name,
     websiteUrl: row.website_url || '',
+    apiKey: row.api_key_plain || '',
     apiKeyPrefix: row.api_key_prefix || '',
     pullUrl: row.pull_url || '',
-    hasPullAuthHeader: Boolean(row.pull_auth_header_enc),
+    pullAuthHeader,
+    hasPullAuthHeader: Boolean(pullAuthHeader),
     paymentCodePrefixes: safeJsonParse(row.payment_code_prefixes_json, []),
     defaultBankAccountId: row.default_bank_account_id || '',
     defaultBankAccountName: bank?.displayName || '',
@@ -564,12 +567,10 @@ export async function handleCashIntegrationsRequest({
         return true;
       }
 
-      const rawApiKey = `kwb_live_${randomBytes(24).toString('hex')}`;
+      const rawApiKey = String(body.apiKey || '').trim() || `kwb_live_${randomBytes(24).toString('hex')}`;
       const apiKeyHash = sha256Hex(rawApiKey);
-      const apiKeyPrefix = `${rawApiKey.slice(0, 14)}...${rawApiKey.slice(-4)}`;
-      const pullAuthHeaderEnc = String(body.pullAuthHeader || '').trim()
-        ? encryptField(String(body.pullAuthHeader).trim(), 'finance')
-        : '';
+      const apiKeyPrefix = rawApiKey.length > 20 ? `${rawApiKey.slice(0, 14)}...${rawApiKey.slice(-4)}` : rawApiKey;
+      const pullAuthHeaderPlain = String(body.pullAuthHeader || '').trim();
 
       const id = randomUUID();
       const ts = nowIso();
@@ -577,12 +578,12 @@ export async function handleCashIntegrationsRequest({
       const voucherDefaultsJson = JSON.stringify(normalizeVoucherDefaults(body.voucherDefaults || {}));
       await db.prepare(`
         INSERT INTO finance_cash_web_integrations (
-          id, code, name, website_url, api_key_hash, api_key_prefix, webhook_secret_enc,
+          id, code, name, website_url, api_key_hash, api_key_prefix, api_key_plain, webhook_secret_enc,
           pull_url, pull_auth_header_enc, payment_code_prefixes_json, default_bank_account_id,
           default_income_category, default_expense_category, default_income_credit_account,
           default_expense_debit_account, description_template, voucher_defaults_json, auto_post_to_cash,
           skip_einvoice_draft, is_active, last_sync_at, last_error, created_by, created_at, updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, '', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, '', ?, ?, ?)
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, '', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, '', ?, ?, ?)
       `).run(
         id,
         code,
@@ -590,8 +591,9 @@ export async function handleCashIntegrationsRequest({
         String(body.websiteUrl || '').trim().slice(0, 300),
         apiKeyHash,
         apiKeyPrefix,
+        rawApiKey,
         pullCheck.url,
-        pullAuthHeaderEnc,
+        pullAuthHeaderPlain,
         JSON.stringify(prefixes),
         String(body.defaultBankAccountId || '').trim().slice(0, 120),
         String(body.defaultIncomeCategory || 'Thu tiền gửi ngân hàng').trim().slice(0, 200),
@@ -631,8 +633,8 @@ export async function handleCashIntegrationsRequest({
       const apiKeyHash = sha256Hex(rawApiKey);
       const apiKeyPrefix = `${rawApiKey.slice(0, 14)}...${rawApiKey.slice(-4)}`;
       const ts = nowIso();
-      await db.prepare('UPDATE finance_cash_web_integrations SET api_key_hash = ?, api_key_prefix = ?, updated_at = ? WHERE id = ?')
-        .run(apiKeyHash, apiKeyPrefix, ts, id);
+      await db.prepare('UPDATE finance_cash_web_integrations SET api_key_hash = ?, api_key_prefix = ?, api_key_plain = ?, updated_at = ? WHERE id = ?')
+        .run(apiKeyHash, apiKeyPrefix, rawApiKey, ts, id);
       await recordAuditEvent(actor.id, 'finance.cash_integration.rotate_key', 'finance_cash_web_integrations', id, { code: existing.code });
       sendJson(response, 200, { apiKey: rawApiKey, apiKeyPrefix });
       return true;
@@ -658,7 +660,7 @@ export async function handleCashIntegrationsRequest({
 
       const headers = { Accept: 'application/json' };
       if (integration.pull_auth_header_enc) {
-        const authRaw = decryptSecretStrict(integration.pull_auth_header_enc, 'finance');
+        const authRaw = tryDecryptSecret(integration.pull_auth_header_enc, 'finance').value || '';
         if (authRaw) {
           const colonIdx = authRaw.indexOf(':');
           if (colonIdx > 0 && /^[A-Za-z0-9-]+$/.test(authRaw.slice(0, colonIdx).trim())) {
@@ -747,11 +749,21 @@ export async function handleCashIntegrationsRequest({
         return true;
       }
 
-      let nextPullAuthEnc = existing.pull_auth_header_enc;
+      let nextPullAuthPlain = tryDecryptSecret(existing.pull_auth_header_enc || '', 'finance').value || '';
       if (body.clearPullAuthHeader === true) {
-        nextPullAuthEnc = '';
-      } else if (typeof body.pullAuthHeader === 'string' && body.pullAuthHeader.trim()) {
-        nextPullAuthEnc = encryptField(body.pullAuthHeader.trim(), 'finance');
+        nextPullAuthPlain = '';
+      } else if (body.pullAuthHeader !== undefined) {
+        nextPullAuthPlain = String(body.pullAuthHeader || '').trim();
+      }
+
+      let nextApiKeyHash = existing.api_key_hash;
+      let nextApiKeyPrefix = existing.api_key_prefix;
+      let nextApiKeyPlain = existing.api_key_plain || '';
+      if (body.apiKey !== undefined && String(body.apiKey || '').trim()) {
+        const customKey = String(body.apiKey).trim();
+        nextApiKeyPlain = customKey;
+        nextApiKeyHash = sha256Hex(customKey);
+        nextApiKeyPrefix = customKey.length > 20 ? `${customKey.slice(0, 14)}...${customKey.slice(-4)}` : customKey;
       }
 
       const ts = nowIso();
@@ -760,7 +772,8 @@ export async function handleCashIntegrationsRequest({
         : (existing.voucher_defaults_json || '{}');
       await db.prepare(`
         UPDATE finance_cash_web_integrations
-        SET name = ?, website_url = ?, pull_url = ?, pull_auth_header_enc = ?,
+        SET name = ?, website_url = ?, api_key_hash = ?, api_key_prefix = ?, api_key_plain = ?,
+            pull_url = ?, pull_auth_header_enc = ?,
             payment_code_prefixes_json = ?, default_bank_account_id = ?,
             default_income_category = ?, default_expense_category = ?,
             default_income_credit_account = ?, default_expense_debit_account = ?,
@@ -770,8 +783,11 @@ export async function handleCashIntegrationsRequest({
       `).run(
         body.name !== undefined ? String(body.name || '').trim().slice(0, 160) || existing.name : existing.name,
         body.websiteUrl !== undefined ? String(body.websiteUrl || '').trim().slice(0, 300) : existing.website_url,
+        nextApiKeyHash,
+        nextApiKeyPrefix,
+        nextApiKeyPlain,
         pullCheck.url,
-        nextPullAuthEnc,
+        nextPullAuthPlain,
         body.paymentCodePrefixes !== undefined ? JSON.stringify(sanitizePrefixes(body.paymentCodePrefixes)) : existing.payment_code_prefixes_json,
         body.defaultBankAccountId !== undefined ? String(body.defaultBankAccountId || '').trim().slice(0, 120) : existing.default_bank_account_id,
         body.defaultIncomeCategory !== undefined ? String(body.defaultIncomeCategory || '').trim().slice(0, 200) || existing.default_income_category : existing.default_income_category,

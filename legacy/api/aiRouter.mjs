@@ -325,6 +325,7 @@ export function serializeConnection(row) {
     defaultModel,
     models: cachedModels,
     hasApiKey: Boolean(apiKeyPlain),
+    apiKey: apiKeyPlain || '',
     maskedKey: apiKeyPlain ? maskSecretValue(apiKeyPlain) : (accessPlain ? maskSecretValue(accessPlain) : ''),
     hasAccessToken: Boolean(accessPlain),
     hasRefreshToken: Boolean(row.refresh_token_enc),
@@ -390,7 +391,7 @@ export async function createAiConnection(ownerId, payload) {
     email,
     baseUrl,
     defaultModel,
-    encryptAiSecret(apiKey),
+    apiKey,
     encryptAiSecret(accessToken),
     encryptAiSecret(refreshToken),
     encryptAiSecret(idToken),
@@ -422,9 +423,9 @@ export async function updateAiConnection(ownerId, id, payload) {
     ? Math.max(1, Math.min(999, Number(payload.priority)))
     : existing.priority;
   const status = payload.status && ['active', 'disabled', 'expired'].includes(payload.status) ? payload.status : existing.status;
-  const apiKeyEnc = payload.apiKey && String(payload.apiKey).trim()
-    ? encryptAiSecret(payload.apiKey)
-    : existing.api_key_enc;
+  const apiKeyEnc = payload.apiKey !== undefined
+    ? String(payload.apiKey || '').trim()
+    : (decryptAiSecret(existing.api_key_enc) || '');
   const accessTokenEnc = payload.accessToken && String(payload.accessToken).trim()
     ? encryptAiSecret(payload.accessToken)
     : existing.access_token_enc;

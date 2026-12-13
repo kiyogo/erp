@@ -124,7 +124,7 @@ export const SePayEInvoiceConfigPanel: React.FC<{ onConfigSaved?: (config: any) 
       form.setFieldsValue({
         einvoiceEnvironment: 'production',
         einvoiceClientId: c.einvoiceClientId || '',
-        einvoiceClientSecret: '',
+        einvoiceClientSecret: c.einvoiceClientSecret || '',
         einvoiceProviderAccountId: c.einvoiceProviderAccountId || '',
         einvoiceTemplateCode: c.einvoiceTemplateCode || '1',
         einvoiceSeries: c.einvoiceSeries || 'C26M',
@@ -156,16 +156,16 @@ export const SePayEInvoiceConfigPanel: React.FC<{ onConfigSaved?: (config: any) 
         einvoiceEnabled: true,
         einvoiceEnvironment: 'production',
         einvoiceClientId: values.einvoiceClientId || '',
+        einvoiceClientSecret: String(values.einvoiceClientSecret || '').trim(),
         einvoiceProviderAccountId: values.einvoiceProviderAccountId || '',
         einvoiceTemplateCode: values.einvoiceTemplateCode || '1',
         einvoiceSeries: values.einvoiceSeries || 'C26M',
       };
-      if (values.einvoiceClientSecret) payload.einvoiceClientSecret = values.einvoiceClientSecret;
       const { data } = await taxHubApi.saveSePayConfig(payload);
       const nextCfg = data.config || {};
       setCfg(nextCfg);
       onConfigSaved?.(nextCfg);
-      form.setFieldsValue({ einvoiceClientSecret: '' });
+      form.setFieldsValue({ einvoiceClientSecret: nextCfg.einvoiceClientSecret || '' });
       message.success('Đã lưu cấu hình SePay eInvoice.');
       if (nextCfg.einvoiceClientSecretConfigured && nextCfg.einvoiceClientId) {
         void handleSyncFromSePay({ quiet: true });
@@ -224,7 +224,7 @@ export const SePayEInvoiceConfigPanel: React.FC<{ onConfigSaved?: (config: any) 
             <Input placeholder="SePay eInvoice Client ID" />
           </Form.Item>
           <Form.Item name="einvoiceClientSecret" label="Client Secret">
-            <Input placeholder={cfg.einvoiceClientSecretConfigured ? cfg.einvoiceClientSecretPreview : 'Nhập secret'} />
+            <Input autoComplete="off" placeholder="Nhập Client Secret" />
           </Form.Item>
           <Form.Item name="einvoiceProviderAccountId" label="Mã TK nhà cung cấp">
             {providers.length > 0 ? (

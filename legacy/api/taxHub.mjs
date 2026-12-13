@@ -1055,11 +1055,14 @@ async function savePolicy(nextInput, actorName = 'admin', note = '') {
 
 async function getSePayConfigInternal({ strict = false } = {}) {
   const stored = safeJsonParse(await getSetting(SETTING_SEPAY), {});
-  const bankToken = tryDecryptSecret(stored.bankApiTokenEnc || '', 'finance');
-  const webhookSec = tryDecryptSecret(stored.webhookSecretEnc || '', 'finance');
-  const einvSec = tryDecryptSecret(stored.einvoiceClientSecretEnc || '', 'finance');
+  const rawBankToken = stored.bankApiToken !== undefined ? stored.bankApiToken : (stored.bankApiTokenEnc || '');
+  const rawWebhookSec = stored.webhookSecret !== undefined ? stored.webhookSecret : (stored.webhookSecretEnc || '');
+  const rawEinvSec = stored.einvoiceClientSecret !== undefined ? stored.einvoiceClientSecret : (stored.einvoiceClientSecretEnc || '');
+  const bankToken = tryDecryptSecret(rawBankToken, 'finance');
+  const webhookSec = tryDecryptSecret(rawWebhookSec, 'finance');
+  const einvSec = tryDecryptSecret(rawEinvSec, 'finance');
   if (strict && (bankToken.error || webhookSec.error || einvSec.error)) {
-    const err = new Error('Không thể giải mã bí mật tích hợp SePay; vui lòng kiểm tra khóa chủ KIYOVN_MASTER_KEY hoặc cấu hình lại.');
+    const err = new Error('Không thể đọc cấu hình SePay đã lưu; vui lòng kiểm tra và lưu lại API Token / Khóa bí mật.');
     err.status = 500;
     throw err;
   }
@@ -1094,20 +1097,23 @@ function sanitizeSePayConfig(cfg) {
     bankBaseUrl: cfg.bankBaseUrl,
     bankAccountId: cfg.bankAccountId,
     bankAccountNumber: cfg.bankAccountNumber,
+    bankApiToken: cfg.bankApiToken || '',
     bankApiTokenConfigured: Boolean(cfg.bankApiToken) && !cfg.bankApiTokenDecryptError,
     bankApiTokenDecryptError: Boolean(cfg.bankApiTokenDecryptError),
-    bankApiTokenPreview: maskSecret(cfg.bankApiToken),
+    bankApiTokenPreview: cfg.bankApiToken || '',
     webhookAuthMode: cfg.webhookAuthMode,
+    webhookSecret: cfg.webhookSecret || '',
     webhookSecretConfigured: Boolean(cfg.webhookSecret) && !cfg.webhookSecretDecryptError,
     webhookSecretDecryptError: Boolean(cfg.webhookSecretDecryptError),
-    webhookSecretPreview: maskSecret(cfg.webhookSecret),
+    webhookSecretPreview: cfg.webhookSecret || '',
     einvoiceEnabled: cfg.einvoiceEnabled,
     einvoiceEnvironment: cfg.einvoiceEnvironment,
     einvoiceBaseUrl: cfg.einvoiceBaseUrl,
     einvoiceClientId: cfg.einvoiceClientId,
+    einvoiceClientSecret: cfg.einvoiceClientSecret || '',
     einvoiceClientSecretConfigured: Boolean(cfg.einvoiceClientSecret) && !cfg.einvoiceClientSecretDecryptError,
     einvoiceClientSecretDecryptError: Boolean(cfg.einvoiceClientSecretDecryptError),
-    einvoiceClientSecretPreview: maskSecret(cfg.einvoiceClientSecret),
+    einvoiceClientSecretPreview: cfg.einvoiceClientSecret || '',
     einvoiceProviderAccountId: cfg.einvoiceProviderAccountId,
     einvoiceTemplateCode: cfg.einvoiceTemplateCode,
     einvoiceSeries: cfg.einvoiceSeries,
@@ -1119,34 +1125,27 @@ function sanitizeSePayConfig(cfg) {
 
 async function saveSePayConfig(patch) {
   const current = await getSePayConfigInternal();
-  if ((patch.bankApiToken === undefined && current.bankApiTokenDecryptError)
-    || (patch.webhookSecret === undefined && current.webhookSecretDecryptError)
-    || (patch.einvoiceClientSecret === undefined && current.einvoiceClientSecretDecryptError)) {
-    const err = new Error('Có khóa bí mật SePay không giải mã được. Vui lòng nhập lại khóa mới hoặc khôi phục KIYOVN_MASTER_KEY trước khi lưu.');
-    err.status = 409;
-    throw err;
-  }
   const next = {
     enabled: patch.enabled !== undefined ? Boolean(patch.enabled) : current.enabled,
     bankBaseUrl: patch.bankBaseUrl !== undefined ? String(patch.bankBaseUrl || '').trim() || 'https://userapi.sepay.vn/v2' : current.bankBaseUrl,
     bankAccountId: patch.bankAccountId !== undefined ? String(patch.bankAccountId || '').trim() : current.bankAccountId,
     bankAccountNumber: patch.bankAccountNumber !== undefined ? String(patch.bankAccountNumber || '').trim() : current.bankAccountNumber,
-    bankApiTokenEnc: patch.bankApiToken !== undefined
-      ? (String(patch.bankApiToken).trim() ? encryptField(String(patch.bankApiToken).trim(), 'finance') : '')
-      : (current.bankApiToken ? encryptField(current.bankApiToken, 'finance') : ''),
+    bankApiToken: patch.bankApiToken !== undefined
+      ? String(patch.bankApiToken || '').trim()
+      : (current.bankApiToken || ''),
     webhookAuthMode: ['auto', 'hmac', 'apikey', 'none'].includes(String(patch.webhookAuthMode || current.webhookAuthMode))
       ? String(patch.webhookAuthMode || current.webhookAuthMode)
       : 'auto',
-    webhookSecretEnc: patch.webhookSecret !== undefined
-      ? (String(patch.webhookSecret).trim() ? encryptField(String(patch.webhookSecret).trim(), 'finance') : '')
-      : (current.webhookSecret ? encryptField(current.webhookSecret, 'finance') : ''),
+    webhookSecret: patch.webhookSecret !== undefined
+      ? String(patch.webhookSecret || '').trim()
+      : (current.webhookSecret || ''),
     einvoiceEnabled: patch.einvoiceEnabled !== undefined ? Boolean(patch.einvoiceEnabled) : current.einvoiceEnabled,
     einvoiceEnvironment: 'production',
     einvoiceBaseUrl: patch.einvoiceBaseUrl !== undefined ? String(patch.einvoiceBaseUrl || '').trim() : current.einvoiceBaseUrl,
     einvoiceClientId: patch.einvoiceClientId !== undefined ? String(patch.einvoiceClientId || '').trim() : current.einvoiceClientId,
-    einvoiceClientSecretEnc: patch.einvoiceClientSecret !== undefined
-      ? (String(patch.einvoiceClientSecret).trim() ? encryptField(String(patch.einvoiceClientSecret).trim(), 'finance') : '')
-      : (current.einvoiceClientSecret ? encryptField(current.einvoiceClientSecret, 'finance') : ''),
+    einvoiceClientSecret: patch.einvoiceClientSecret !== undefined
+      ? String(patch.einvoiceClientSecret || '').trim()
+      : (current.einvoiceClientSecret || ''),
     einvoiceProviderAccountId: patch.einvoiceProviderAccountId !== undefined ? String(patch.einvoiceProviderAccountId || '').trim() : current.einvoiceProviderAccountId,
     einvoiceTemplateCode: patch.einvoiceTemplateCode !== undefined ? String(patch.einvoiceTemplateCode || '1').trim() : current.einvoiceTemplateCode,
     einvoiceSeries: patch.einvoiceSeries !== undefined ? String(patch.einvoiceSeries || 'C26TKN').trim() : current.einvoiceSeries,
@@ -1160,10 +1159,12 @@ async function saveSePayConfig(patch) {
 
 async function getPay2SConfigInternal({ strict = false } = {}) {
   const stored = safeJsonParse(await getSetting(SETTING_PAY2S), {});
-  const secretKey = tryDecryptSecret(stored.secretKeyEnc || '', 'finance');
-  const webhookSecret = tryDecryptSecret(stored.webhookSecretEnc || '', 'finance');
+  const rawSecretKey = stored.secretKey !== undefined ? stored.secretKey : (stored.secretKeyEnc || '');
+  const rawWebhookSecret = stored.webhookSecret !== undefined ? stored.webhookSecret : (stored.webhookSecretEnc || '');
+  const secretKey = tryDecryptSecret(rawSecretKey, 'finance');
+  const webhookSecret = tryDecryptSecret(rawWebhookSecret, 'finance');
   if (strict && (secretKey.error || webhookSecret.error)) {
-    const err = new Error('Không thể giải mã bí mật tích hợp Pay2S; vui lòng kiểm tra khóa chủ KIYOVN_MASTER_KEY hoặc cấu hình lại.');
+    const err = new Error('Không thể đọc cấu hình Pay2S đã lưu; vui lòng kiểm tra và lưu lại Secret Key / Khóa bí mật.');
     err.status = 500;
     throw err;
   }
@@ -1188,14 +1189,16 @@ function sanitizePay2SConfig(cfg) {
     enabled: cfg.enabled,
     baseUrl: cfg.baseUrl,
     bankAccounts: cfg.bankAccounts,
+    secretKey: cfg.secretKey || '',
     secretKeyConfigured: Boolean(cfg.secretKey) && !cfg.secretKeyDecryptError,
     secretKeyDecryptError: Boolean(cfg.secretKeyDecryptError),
-    secretKeyPreview: maskSecret(cfg.secretKey),
+    secretKeyPreview: cfg.secretKey || '',
     tokenIsBase64: cfg.tokenIsBase64,
     webhookAuthMode: cfg.webhookAuthMode,
+    webhookSecret: cfg.webhookSecret || '',
     webhookSecretConfigured: Boolean(cfg.webhookSecret) && !cfg.webhookSecretDecryptError,
     webhookSecretDecryptError: Boolean(cfg.webhookSecretDecryptError),
-    webhookSecretPreview: maskSecret(cfg.webhookSecret),
+    webhookSecretPreview: cfg.webhookSecret || '',
     autoPostCashTransactions: Boolean(cfg.autoPostCashTransactions),
     lastBankSyncAt: cfg.lastBankSyncAt,
     lastWebhookAt: cfg.lastWebhookAt,
@@ -1204,26 +1207,20 @@ function sanitizePay2SConfig(cfg) {
 
 async function savePay2SConfig(patch) {
   const current = await getPay2SConfigInternal();
-  if ((patch.secretKey === undefined && current.secretKeyDecryptError)
-    || (patch.webhookSecret === undefined && current.webhookSecretDecryptError)) {
-    const err = new Error('Có khóa bí mật Pay2S không giải mã được. Vui lòng nhập lại khóa mới hoặc khôi phục KIYOVN_MASTER_KEY trước khi lưu.');
-    err.status = 409;
-    throw err;
-  }
   const next = {
     enabled: patch.enabled !== undefined ? Boolean(patch.enabled) : current.enabled,
     baseUrl: patch.baseUrl !== undefined ? String(patch.baseUrl || '').trim() || 'https://api.pay2s.vn' : current.baseUrl,
     bankAccounts: patch.bankAccounts !== undefined ? String(patch.bankAccounts || '').trim() : current.bankAccounts,
-    secretKeyEnc: patch.secretKey !== undefined
-      ? (String(patch.secretKey).trim() ? encryptField(String(patch.secretKey).trim(), 'finance') : '')
-      : (current.secretKey ? encryptField(current.secretKey, 'finance') : ''),
+    secretKey: patch.secretKey !== undefined
+      ? String(patch.secretKey || '').trim()
+      : (current.secretKey || ''),
     tokenIsBase64: patch.tokenIsBase64 !== undefined ? Boolean(patch.tokenIsBase64) : current.tokenIsBase64,
     webhookAuthMode: ['auto', 'hmac', 'bearer', 'none'].includes(String(patch.webhookAuthMode || current.webhookAuthMode))
       ? String(patch.webhookAuthMode || current.webhookAuthMode)
       : 'auto',
-    webhookSecretEnc: patch.webhookSecret !== undefined
-      ? (String(patch.webhookSecret).trim() ? encryptField(String(patch.webhookSecret).trim(), 'finance') : '')
-      : (current.webhookSecret ? encryptField(current.webhookSecret, 'finance') : ''),
+    webhookSecret: patch.webhookSecret !== undefined
+      ? String(patch.webhookSecret || '').trim()
+      : (current.webhookSecret || ''),
     autoPostCashTransactions: patch.autoPostCashTransactions !== undefined ? Boolean(patch.autoPostCashTransactions) : Boolean(current.autoPostCashTransactions),
     lastBankSyncAt: patch.lastBankSyncAt !== undefined ? String(patch.lastBankSyncAt || '') : current.lastBankSyncAt,
     lastWebhookAt: patch.lastWebhookAt !== undefined ? String(patch.lastWebhookAt || '') : current.lastWebhookAt,
@@ -1233,6 +1230,7 @@ async function savePay2SConfig(patch) {
 }
 
 function serializeAppRow(row) {
+  const webhookSecretPlain = tryDecryptSecret(row.webhook_secret_enc || '', 'finance').value || '';
   return {
     id: row.id,
     appCode: row.app_code,
@@ -1240,7 +1238,8 @@ function serializeAppRow(row) {
     apiKeyPrefix: row.api_key_prefix,
     scopes: safeJsonParse(row.scopes_json, []),
     webhookUrl: row.webhook_url || '',
-    webhookSecretConfigured: Boolean(row.webhook_secret_enc),
+    webhookSecret: webhookSecretPlain,
+    webhookSecretConfigured: Boolean(webhookSecretPlain),
     defaultServiceCode: row.default_service_code || 'HOSTING_SERVER',
     isActive: Number(row.is_active) === 1,
     lastUsedAt: row.last_used_at || '',
@@ -5460,7 +5459,7 @@ export async function handleTaxHubRequest({
     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, NULL, ?, ?)`)
       .run(
         id, appCode, name, sha256Hex(rawKey), rawKey.slice(0, 16), JSON.stringify(scopes),
-        String(body.webhookUrl || '').trim(), encryptField(rawWebhookSecret, 'finance'),
+        String(body.webhookUrl || '').trim(), rawWebhookSecret,
         String(body.defaultServiceCode || 'HOSTING_SERVER').trim().toUpperCase(), ts, ts
       );
     const created = await db.prepare('SELECT * FROM tax_hub_apps WHERE id = ?').get(id);
@@ -5477,7 +5476,7 @@ export async function handleTaxHubRequest({
     const rawKey = `kyk_live_${randomBytes(24).toString('hex')}`;
     const rawWebhookSecret = `whsec_${randomBytes(20).toString('hex')}`;
     await db.prepare('UPDATE tax_hub_apps SET api_key_hash = ?, api_key_prefix = ?, webhook_secret_enc = ?, updated_at = ? WHERE id = ?')
-      .run(sha256Hex(rawKey), rawKey.slice(0, 16), encryptField(rawWebhookSecret, 'finance'), nowIso(), id);
+      .run(sha256Hex(rawKey), rawKey.slice(0, 16), rawWebhookSecret, nowIso(), id);
     const updated = await db.prepare('SELECT * FROM tax_hub_apps WHERE id = ?').get(id);
     await recordAuditEvent(actor.id, 'tax_hub.app.rotate_key', 'tax_hub_apps', id, { appCode: existing.app_code });
     sendJson(response, 200, { app: serializeAppRow(updated), apiKey: rawKey, webhookSecret: rawWebhookSecret });
@@ -5529,9 +5528,24 @@ export async function handleTaxHubRequest({
     return true;
   }
 
+  const loadKnownSePayTxKeys = async () => {
+    const existingRows = await db.prepare(
+      "SELECT provider, provider_tx_id, reference_code FROM tax_hub_bank_transactions WHERE provider = 'sepay' OR reference_code <> ''"
+    ).all();
+    const knownProviderTxIds = new Set();
+    const knownReferenceCodes = new Set();
+    for (const r of existingRows) {
+      if (r.provider === 'sepay' && r.provider_tx_id) knownProviderTxIds.add(String(r.provider_tx_id).trim());
+      if (r.reference_code) knownReferenceCodes.add(String(r.reference_code).trim().toUpperCase());
+    }
+    return { knownProviderTxIds, knownReferenceCodes };
+  };
+
   if (method === 'POST' && resource === '/integrations/sepay/sync-bank') {
     const body = parseJsonOrThrow(await readRawBody(request));
     const cfg = await getSePayConfigInternal({ strict: true });
+    const useIncrementalStop = !body.fullSync && !body.fromDate && !body.toDate;
+    const knownKeys = useIncrementalStop ? await loadKnownSePayTxKeys() : null;
     let rows;
     try {
       rows = await fetchSePayBankTransactions({
@@ -5542,6 +5556,9 @@ export async function handleTaxHubRequest({
         fromDate: body.fromDate || '',
         toDate: body.toDate || '',
         transferType: body.transferType || '',
+        knownProviderTxIds: knownKeys?.knownProviderTxIds || null,
+        knownReferenceCodes: knownKeys?.knownReferenceCodes || null,
+        stopWhenPageKnown: Boolean(useIncrementalStop),
       });
     } catch (syncErr) {
       sendJson(response, 400, { message: syncErr instanceof Error ? syncErr.message : 'Không thể đồng bộ giao dịch từ SePay.' });
@@ -5736,6 +5753,8 @@ export async function handleTaxHubRequest({
       if (selectedBank.provider === 'sepay') {
         const cfg = await getSePayConfigInternal({ strict: true });
         if (cfg.bankApiToken) {
+          const useIncrementalStop = !dateFrom && !dateTo;
+          const knownKeys = useIncrementalStop ? await loadKnownSePayTxKeys() : null;
           const gwRows = await fetchSePayBankTransactions({
             apiToken: cfg.bankApiToken,
             baseUrl: cfg.bankBaseUrl,
@@ -5743,6 +5762,9 @@ export async function handleTaxHubRequest({
             accountNumber: selectedBank.accountNumber || cfg.bankAccountNumber || '',
             fromDate: dateFrom,
             toDate: dateTo,
+            knownProviderTxIds: knownKeys?.knownProviderTxIds || null,
+            knownReferenceCodes: knownKeys?.knownReferenceCodes || null,
+            stopWhenPageKnown: Boolean(useIncrementalStop),
           });
           const stats = await upsertBankTransactions(gwRows, policy);
           await saveSePayConfig({ lastBankSyncAt: nowIso() });

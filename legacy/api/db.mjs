@@ -1300,6 +1300,7 @@ export async function initDatabaseSchema() {
       website_url TEXT NOT NULL DEFAULT '',
       api_key_hash TEXT NOT NULL,
       api_key_prefix TEXT NOT NULL DEFAULT '',
+      api_key_plain TEXT NOT NULL DEFAULT '',
       webhook_secret_enc TEXT NOT NULL DEFAULT '',
       pull_url TEXT NOT NULL DEFAULT '',
       pull_auth_header_enc TEXT NOT NULL DEFAULT '',
@@ -1611,6 +1612,13 @@ export async function initDatabaseSchema() {
         SELECT RAISE(ABORT, 'Không thể xóa tài khoản đang sở hữu dữ liệu thùng rác');
       END;
     `);
+  }
+
+  const cashWebIntColumns = new Set(isPg
+    ? (await queryAll("SELECT column_name FROM information_schema.columns WHERE table_name = 'finance_cash_web_integrations' AND table_schema = current_schema()")).map(row => row.column_name)
+    : (await queryAll('PRAGMA table_info(finance_cash_web_integrations)')).map(row => row.name));
+  if (!cashWebIntColumns.has('api_key_plain')) {
+    await exec(`ALTER TABLE finance_cash_web_integrations ADD COLUMN ${isPg ? 'IF NOT EXISTS ' : ''}api_key_plain TEXT NOT NULL DEFAULT ''`);
   }
 
 }

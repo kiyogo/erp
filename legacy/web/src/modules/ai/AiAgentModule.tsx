@@ -605,7 +605,7 @@ export const AiAgentModule: React.FC = () => {
     setFormName(conn.name);
     setFormBaseUrl(conn.baseUrl);
     setFormModel(conn.defaultModel);
-    setFormApiKey('');
+    setFormApiKey(conn.apiKey || '');
     setFormPriority(String(conn.priority || 100));
     setOauthWaiting(null);
     setDeviceAuth(null);
@@ -746,7 +746,7 @@ export const AiAgentModule: React.FC = () => {
           baseUrl: formBaseUrl.trim(),
           defaultModel: formModel.trim(),
           priority: Number(formPriority || 100),
-          apiKey: formApiKey.trim() || undefined,
+          ...(formAuthType === 'apikey' ? { apiKey: formApiKey.trim() } : {}),
         });
         message.success('Đã cập nhật kết nối AI.');
       } else {
@@ -1966,7 +1966,7 @@ export const AiAgentModule: React.FC = () => {
               </div>
               <div style={{ gridColumn: '1 / -1', display: 'flex', flexDirection: 'column', gap: 4 }}>
                 <span style={{ fontSize: 13, color: '#334155' }}>
-                  {editingConn ? 'API Key mới (để trống nếu giữ nguyên)' : 'API Key'}
+                  API Key
                 </span>
                 <Input
                   autoComplete="off"

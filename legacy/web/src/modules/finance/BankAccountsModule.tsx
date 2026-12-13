@@ -480,15 +480,24 @@ export const BankAccountsModule: React.FC = () => {
       return;
     }
     const defaultMode = provider === 'pay2s' ? 'bearer' : 'hmac';
+    setBankGatewayConfigMeta(null);
     try {
       const { data: res } = provider === 'pay2s'
         ? await taxHubApi.getPay2SConfig()
         : await taxHubApi.getSePayConfig();
       const cfg = res?.config || {};
       const resolvedMode = (cfg.webhookAuthMode || defaultMode) as 'auto' | 'hmac' | 'apikey' | 'bearer' | 'none';
+      const plainSecret = String(cfg.webhookSecret || '');
+      const plainToken = provider === 'pay2s'
+        ? String(cfg.secretKey || '')
+        : String(cfg.bankApiToken || '');
       setBankGatewayConfigMeta(cfg);
       setBankWebhookAuthMode(resolvedMode);
-      form.setFieldsValue({ webhookAuthMode: resolvedMode, webhookSecret: '', apiToken: '' });
+      form.setFieldsValue({
+        webhookAuthMode: resolvedMode,
+        webhookSecret: plainSecret,
+        apiToken: plainToken,
+      });
     } catch {
       setBankGatewayConfigMeta(null);
       setBankWebhookAuthMode(defaultMode);
@@ -553,44 +562,64 @@ export const BankAccountsModule: React.FC = () => {
           const authMode = (bankWebhookAuthMode || 'hmac') as string;
           const enteredSecret = String(values.webhookSecret || '').trim();
           const enteredToken = String(values.apiToken || '').trim();
-          await taxHubApi.saveSePayConfig({
+          const configLoaded = bankGatewayConfigMeta !== null;
+          const savePayload: Record<string, unknown> = {
             enabled: true,
             bankAccountNumber: values.accountNumber || '',
             webhookAuthMode: authMode,
-            ...(enteredSecret ? { webhookSecret: enteredSecret } : {}),
-            ...(enteredToken ? { bankApiToken: enteredToken } : {}),
-          });
-          const hasApiToken = Boolean(enteredToken || bankGatewayConfigMeta?.bankApiTokenConfigured);
+          };
+          if (authMode !== 'none' && (configLoaded || enteredSecret)) {
+            savePayload.webhookSecret = enteredSecret;
+          }
+          if (configLoaded || enteredToken) {
+            savePayload.bankApiToken = enteredToken;
+          }
+          const { data: savedSepay } = await taxHubApi.saveSePayConfig(savePayload);
+          const hasApiToken = Boolean(enteredToken || savedSepay?.config?.bankApiTokenConfigured);
           if (hasApiToken) {
             const { data: syncRes } = await taxHubApi.syncSePayBank({ accountNumber: values.accountNumber || '' });
-            message.success(`Đã lưu cấu hình Webhook SePay và đồng bộ ${syncRes.fetched} giao dịch từ API.`);
+            message.success(`Đã lưu cấu hình Webhook SePay và đồng bộ ${syncRes.fetched} giao dịch từ API (thêm mới ${syncRes.imported}).`);
           } else {
             message.success('Đã lưu tài khoản và cấu hình Webhook SePay.');
           }
         } catch (apiErr: any) {
-          message.warning(apiErr?.response?.data?.message || 'Đã lưu tài khoản nhưng chưa đồng bộ được SePay. Kiểm tra lại cấu hình Webhook hoặc API Token.');
+          const errMsg = apiErr?.response?.data?.message
+            || (apiErr?.code === 'ECONNABORTED'
+              ? 'Đã lưu tài khoản nhưng đồng bộ SePay quá thời gian chờ. Bạn có thể bấm Đồng bộ từ API trong trang Sao kê để thử lại.'
+              : 'Đã lưu tài khoản nhưng chưa đồng bộ được SePay. Kiểm tra lại cấu hình Webhook hoặc API Token.');
+          message.warning(errMsg);
         }
       } else if (accountCategory === 'bank' && accountProvider === 'pay2s') {
         try {
           const authMode = (bankWebhookAuthMode || 'bearer') as string;
           const enteredSecret = String(values.webhookSecret || '').trim();
           const enteredToken = String(values.apiToken || '').trim();
-          await taxHubApi.savePay2SConfig({
+          const configLoaded = bankGatewayConfigMeta !== null;
+          const savePayload: Record<string, unknown> = {
             enabled: true,
             bankAccounts: values.accountNumber || '',
             webhookAuthMode: authMode,
-            ...(enteredSecret ? { webhookSecret: enteredSecret } : {}),
-            ...(enteredToken ? { secretKey: enteredToken } : {}),
-          });
-          const hasApiToken = Boolean(enteredToken || bankGatewayConfigMeta?.secretKeyConfigured);
+          };
+          if (authMode !== 'none' && (configLoaded || enteredSecret)) {
+            savePayload.webhookSecret = enteredSecret;
+          }
+          if (configLoaded || enteredToken) {
+            savePayload.secretKey = enteredToken;
+          }
+          const { data: savedPay2s } = await taxHubApi.savePay2SConfig(savePayload);
+          const hasApiToken = Boolean(enteredToken || savedPay2s?.config?.secretKeyConfigured);
           if (hasApiToken) {
             const { data: syncRes } = await taxHubApi.syncPay2SBank({ bankAccounts: values.accountNumber || '' });
-            message.success(`Đã lưu cấu hình Webhook Pay2S và đồng bộ ${syncRes.fetched} giao dịch từ API.`);
+            message.success(`Đã lưu cấu hình Webhook Pay2S và đồng bộ ${syncRes.fetched} giao dịch từ API (thêm mới ${syncRes.imported}).`);
           } else {
             message.success('Đã lưu tài khoản và cấu hình Webhook Pay2S.');
           }
         } catch (apiErr: any) {
-          message.warning(apiErr?.response?.data?.message || 'Đã lưu tài khoản nhưng chưa đồng bộ được Pay2S. Kiểm tra lại cấu hình Webhook hoặc Secret Key.');
+          const errMsg = apiErr?.response?.data?.message
+            || (apiErr?.code === 'ECONNABORTED'
+              ? 'Đã lưu tài khoản nhưng đồng bộ Pay2S quá thời gian chờ. Bạn có thể bấm Đồng bộ từ API trong trang Sao kê để thử lại.'
+              : 'Đã lưu tài khoản nhưng chưa đồng bộ được Pay2S. Kiểm tra lại cấu hình Webhook hoặc Secret Key.');
+          message.warning(errMsg);
         }
       } else {
         message.success(editingAccount ? `Đã cập nhật tài khoản: ${values.bankName}` : `Đã thêm tài khoản: ${values.bankName}`);
@@ -1447,11 +1476,16 @@ export const BankAccountsModule: React.FC = () => {
                           const { data: syncRes } = provider === 'pay2s'
                             ? await taxHubApi.syncPay2SBank({})
                             : await taxHubApi.syncSePayBank({ accountNumber: targetStatementAccount.accountNumber });
-                          message.success(`Đã đồng bộ ${syncRes.fetched} giao dịch từ ${provider === 'pay2s' ? 'Pay2S' : 'SePay'}.`);
+                          message.success(`Đã đồng bộ ${syncRes.fetched} giao dịch từ ${provider === 'pay2s' ? 'Pay2S' : 'SePay'} (thêm mới ${syncRes.imported}).`);
                           await loadData();
                           await loadAccountGatewayTxs(targetStatementAccount.key, targetStatementAccount.accountNumber);
                         } catch (err: any) {
-                          message.error(err?.response?.data?.message || 'Chưa đồng bộ được từ API. Vui lòng kiểm tra API Key trong mục Sửa tài khoản.');
+                          message.error(
+                            err?.response?.data?.message
+                            || (err?.code === 'ECONNABORTED'
+                              ? 'Quá thời gian chờ phản hồi từ API ngân hàng. Vui lòng thử lại.'
+                              : 'Chưa đồng bộ được từ API. Vui lòng kiểm tra API Key trong mục Sửa tài khoản.'),
+                          );
                         } finally {
                           setSyncingApiStatement(false);
                         }
@@ -1891,7 +1925,7 @@ export const BankAccountsModule: React.FC = () => {
             : (accountModalStep === 1 ? 'Thêm tài khoản mới - Bước 1' : 'Thêm tài khoản mới - Thông tin chi tiết')
         }
         open={modalOpen}
-        onCancel={() => { setModalOpen(false); setEditingAccount(null); setAccountModalStep(1); }}
+        onCancel={() => { setModalOpen(false); setEditingAccount(null); setAccountModalStep(1); setBankGatewayConfigMeta(null); }}
         footer={null}
         width={accountModalStep === 1 ? 680 : 1080}
       >
@@ -2004,8 +2038,8 @@ export const BankAccountsModule: React.FC = () => {
                 name="intermediaryPassword"
                 label={/thesieure/i.test(step1BankName) ? 'Mật khẩu TheSieuRe' : 'Mật khẩu / API Secret'}
               >
-                <Input.Password
-                  autoComplete="new-password"
+                <Input
+                  autoComplete="off"
                   placeholder={/thesieure/i.test(step1BankName) ? 'Nhập mật khẩu đăng nhập TheSieuRe' : 'Nhập mật khẩu hoặc API Secret'}
                 />
               </Form.Item>
@@ -2013,8 +2047,8 @@ export const BankAccountsModule: React.FC = () => {
                 <Input placeholder={/thesieure/i.test(step1BankName) ? 'Partner ID trên TheSieuRe' : 'Partner ID / App ID'} />
               </Form.Item>
               <Form.Item name="intermediaryPartnerKey" label="Partner Key">
-                <Input.Password
-                  autoComplete="new-password"
+                <Input
+                  autoComplete="off"
                   placeholder={/thesieure/i.test(step1BankName) ? 'Partner Key / Secret Key TheSieuRe' : 'Partner Key / API Key'}
                 />
               </Form.Item>
@@ -2067,9 +2101,6 @@ export const BankAccountsModule: React.FC = () => {
             const apiSyncLabel = accountProvider === 'sepay'
               ? 'API Token SePay'
               : 'Secret Key Pay2S';
-            const apiSyncPreview = accountProvider === 'sepay'
-              ? (bankGatewayConfigMeta?.bankApiTokenConfigured ? bankGatewayConfigMeta?.bankApiTokenPreview : '')
-              : (bankGatewayConfigMeta?.secretKeyConfigured ? bankGatewayConfigMeta?.secretKeyPreview : '');
             return (
               <>
                 <Form.Item label={`Webhook URL ${accountProvider === 'sepay' ? 'SePay' : 'Pay2S'}`}>
@@ -2104,16 +2135,14 @@ export const BankAccountsModule: React.FC = () => {
                   <Form.Item name="webhookSecret" label={secretLabel}>
                     <Input
                       autoComplete="off"
-                      placeholder={bankGatewayConfigMeta?.webhookSecretConfigured
-                        ? bankGatewayConfigMeta.webhookSecretPreview
-                        : secretLabel}
+                      placeholder={`Nhập ${secretLabel}`}
                     />
                   </Form.Item>
                 )}
                 <Form.Item name="apiToken" label={apiSyncLabel}>
                   <Input
                     autoComplete="off"
-                    placeholder={apiSyncPreview || apiSyncLabel}
+                    placeholder={`Nhập ${apiSyncLabel}`}
                   />
                 </Form.Item>
               </>

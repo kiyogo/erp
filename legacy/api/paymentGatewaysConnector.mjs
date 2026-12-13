@@ -194,6 +194,9 @@ export async function fetchSePayBankTransactions({
   transferType = '',
   perPage = 100,
   maxPages = 200,
+  knownProviderTxIds = null,
+  knownReferenceCodes = null,
+  stopWhenPageKnown = false,
   fetchImpl = globalThis.fetch,
 }) {
   const token = String(apiToken || '').trim();
@@ -271,6 +274,24 @@ export async function fetchSePayBankTransactions({
     }
     const items = normalizeSePayTransactions(json);
     collected.push(...items);
+    if (
+      stopWhenPageKnown
+      && items.length > 0
+      && ((knownProviderTxIds && knownProviderTxIds.size > 0) || (knownReferenceCodes && knownReferenceCodes.size > 0))
+    ) {
+      let newOnPage = 0;
+      for (const item of items) {
+        const txId = String(item.providerTxId || '').trim();
+        const refCode = String(item.referenceCode || '').trim().toUpperCase();
+        const isKnown = (txId && knownProviderTxIds?.has(txId))
+          || (refCode && knownReferenceCodes?.has(refCode));
+        if (!isKnown) {
+          newOnPage += 1;
+          break;
+        }
+      }
+      if (newOnPage === 0) break;
+    }
     if (items.length < Math.min(100, Number(perPage) || 100)) break;
     page += 1;
   }
