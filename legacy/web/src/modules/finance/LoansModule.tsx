@@ -17,6 +17,7 @@ import { downloadFile, generateValidXlsxBlob } from '../../utils/fileExporter';
 import { Alert, Button, Drawer, Form, Input, message, Modal, Select, Tabs } from '../../custom-ui';
 import { COUNTERPARTY_TYPE_OPTIONS } from './loanEquityOptions';
 import { buildLoanDebtReport, buildLoanDueReport, hasUniqueLoanContractCode, isValidLoanDateRange, loanAccountsFor, loanDirectionOf, type LoanDirection } from './loanRules';
+import { LoanMaturityAndAccrualBar } from './TradeAndLoanDepthModals';
 
 type InterestRateRow = { rate: string; overdueRate: string; effectiveFrom: string; note: string };
 type LoanAttachment = { id: string; name: string; size: number; mimeType?: string };
@@ -574,6 +575,7 @@ export const LoansModule: React.FC<{ defaultType?: string }> = () => {
         <span>Dư nợ gốc đã giải ngân: <strong>{money(totalOutstanding)}</strong></span>
         <span>Gốc và lãi quá hạn theo lịch: <strong>{money(overdueAmount)}</strong></span>
       </div>
+      <LoanMaturityAndAccrualBar loans={data} />
       <div className="transparent-table-card">
         <KTable dataSource={visibleData} columns={columns} rowKey="key" pagination={{ pageSize: 10 }} locale={{ emptyText: 'Chưa có khế ước.' }} />
       </div>

@@ -92,6 +92,14 @@ import {
   validateJournalStatDimensions,
   computeDimensionProfitLossReport,
 } from './accountingDimensionsAndCodes.mjs';
+import {
+  allocateGrniAndLandedCostBigInt,
+  computeLoanMaturitySplit,
+  computeMultiOptionQuoteSummary,
+  evaluateCustomerCreditLimit,
+  evaluateLoanVoucher341Guard,
+  validateMigrationBundle,
+} from './tradeAndLoanDepthEngine.mjs';
 import { LEAVE_TYPES, MIN_REST_BETWEEN_SHIFTS_HOURS, addDaysIsoDate, annualLeaveEntitlement, carryOverDays, annualLeaveLabel, isMinor, leaveDaysProblem, normalizeLeaveType, nightHoursOfShift, overtimeMinMultiplier, restBetweenShiftsHours, shiftLegalProblems } from './attendanceRules.mjs';
 import { documentPaymentPlan, paymentJournalLines } from './paymentRules.mjs';
 import { disposalFigures, disposalFinalProblem, disposalJournal, disposalWarnings, isSaleDisposal } from './assetDisposalRules.mjs';
@@ -12778,11 +12786,11 @@ async function handleRequest(request, response) {
     return;
   }
 
-  const trashRestoreMatch = /^\/finance\/voucher-trash\/([^/]+)\/restore$/.exec(resource);
-  if (request.method === 'POST' && trashRestoreMatch) {
+  const voucherTrashRestoreMatch = /^\/finance\/voucher-trash\/([^/]+)\/restore$/.exec(resource);
+  if (request.method === 'POST' && voucherTrashRestoreMatch) {
     const actor = await requireAdmin(request);
     const profile = await requireAccountingProfile();
-    const trashId = decodeURIComponent(trashRestoreMatch[1]);
+    const trashId = decodeURIComponent(voucherTrashRestoreMatch[1]);
     const payload = await readJson(request, 16 * 1024);
     const reason = requiredText(payload.reason, 'Lý do khôi phục chứng từ', 400);
     const row = await db.prepare('SELECT * FROM trash_items WHERE id = ? LIMIT 1').get(trashId);
@@ -13101,6 +13109,430 @@ async function handleRequest(request, response) {
       .run(ENTRY_SETTINGS_KV_KEY, JSON.stringify(settings), now());
     await recordAuditEvent(actor.id, 'update_entry_settings', 'finance_entry_settings', 'global', settings);
     sendJson(response, 200, { settings });
+    return;
+  }
+
+  // Phase 11: Loans maturity split & interest accrual, Credit limits & Multi-option quotes, GRNI/Landed Cost 156/632, Migration Bundle + Batch Rollback
+  if (request.method === 'GET' && resource === '/finance/loans/maturity-split') {
+    await requireAuth(request);
+    const asOfDate = String(url.searchParams.get('asOfDate') || todayInVietnam()).slice(0, 10);
+    const [loanRows, eventRows, glRows] = await Promise.all([
+      db.prepare("SELECT payload_json FROM collection_records WHERE scope = 'finance_loans'").all(),
+      db.prepare("SELECT payload_json FROM collection_records WHERE scope = 'finance_loan_events'").all(),
+      db.prepare("SELECT payload_json FROM collection_records WHERE scope = 'finance_general_ledger'").all(),
+    ]);
+    const result = computeLoanMaturitySplit(
+      loanRows.map((r) => parseJsonObject(r.payload_json)),
+      eventRows.map((r) => parseJsonObject(r.payload_json)),
+      glRows.map((r) => parseJsonObject(r.payload_json)),
+      asOfDate,
+    );
+    sendJson(response, 200, result);
+    return;
+  }
+
+  if (request.method === 'POST' && resource === '/finance/loans/check-341-voucher') {
+    await requireAuth(request);
+    const payload = await readJson(request, 16 * 1024);
+    const [loanRows, eventRows] = await Promise.all([
+      db.prepare("SELECT payload_json FROM collection_records WHERE scope = 'finance_loans'").all(),
+      db.prepare("SELECT payload_json FROM collection_records WHERE scope = 'finance_loan_events'").all(),
+    ]);
+    const guard = evaluateLoanVoucher341Guard(
+      payload,
+      loanRows.map((r) => parseJsonObject(r.payload_json)),
+      eventRows.map((r) => parseJsonObject(r.payload_json)),
+    );
+    sendJson(response, 200, guard);
+    return;
+  }
+
+  const loanAccrueMatch = /^\/finance\/loans\/([^/]+)\/accrue-interest$/.exec(resource);
+  if (request.method === 'POST' && loanAccrueMatch) {
+    const actor = await requireAdmin(request);
+    const profile = await requireAccountingProfile();
+    const loanKey = decodeURIComponent(loanAccrueMatch[1]);
+    const payload = await readJson(request, 16 * 1024);
+    const period = requiredText(payload.period || todayInVietnam().slice(0, 7), 'Kỳ trích trước lãi vay', 10);
+    const entryDate = requiredIsoDate(payload.entryDate || todayInVietnam(), 'Ngày hạch toán trích trước');
+    const amount = requiredAmount(payload.amount, 'Số tiền lãi vay trích trước');
+    const loanRow = await db.prepare("SELECT payload_json FROM collection_records WHERE scope = 'finance_loans' AND record_key = ? LIMIT 1").get(loanKey);
+    if (!loanRow) throw new HttpError(404, 'Không tìm thấy khế ước vay.');
+    const loan = parseJsonObject(loanRow.payload_json);
+    const debitAcc = String(payload.debitAccount || loan.interestAccount || '635').trim();
+    const creditAcc = String(payload.creditAccount || '335').trim();
+    const sourceRef = `loan-accrue:${loanKey}:${period}`;
+    const voucherCode = `TL-${String(loan.contractCode || loanKey).slice(0, 20)}-${period.replace('-', '')}`;
+    const glKey = randomUUID();
+    const record = {
+      key: glKey,
+      voucherCode,
+      entryDate,
+      description: String(payload.description || `Trích trước chi phí lãi vay kỳ ${period} · ${loan.contractCode || loanKey}`).trim(),
+      amount,
+      lines: [
+        { account: debitAcc, debit: amount, credit: 0 },
+        { account: creditAcc, debit: 0, credit: amount },
+      ],
+      author: actor.name,
+      authorId: actor.id,
+      status: 'Đã ghi sổ cái',
+      sourceModule: 'loan_interest_accrual',
+      sourceReference: sourceRef,
+      loanKey,
+      accountingRegime: profile.accountingRegime,
+      createdAt: now(),
+    };
+    const ts = now();
+    await db.transaction(async () => {
+      await requireOpenLedgerPeriod(entryDate, profile, actor);
+      const dup = await db.prepare("SELECT id FROM collection_records WHERE scope = 'finance_general_ledger' AND json_extract(payload_json, '$.sourceReference') = ? LIMIT 1").get(sourceRef);
+      if (dup) throw new HttpError(409, `Đã hạch toán trích trước lãi vay kỳ ${period} cho khế ước ${loan.contractCode || loanKey}.`);
+      await db.prepare(`INSERT INTO collection_records (id, scope, record_key, owner_id, payload_json, created_at, updated_at)
+        VALUES (?, 'finance_general_ledger', ?, ?, ?, ?, ?)`).run(randomUUID(), glKey, actor.id, JSON.stringify(record), ts, ts);
+      await recordAuditEvent(actor.id, 'accrue_loan_interest', 'finance_loans', loanKey, { period, amount, voucherCode, debitAcc, creditAcc });
+    });
+    sendJson(response, 201, { record });
+    return;
+  }
+
+  const CREDIT_LIMITS_KV_KEY = 'finance_customer_credit_limits';
+  const loadCreditLimitsMap = async () => {
+    const row = await db.prepare('SELECT value_json FROM kv_store WHERE key = ? LIMIT 1').get(CREDIT_LIMITS_KV_KEY);
+    return row ? parseJsonObject(row.value_json) : {};
+  };
+
+  if (request.method === 'GET' && resource === '/finance/credit-limits') {
+    await requireAuth(request);
+    const [limitsMap, contactRows, docRows] = await Promise.all([
+      loadCreditLimitsMap(),
+      db.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'crm_contacts'").all(),
+      db.prepare("SELECT payload_json FROM collection_records WHERE scope = 'finance_documents'").all(),
+    ]);
+    const receivableByCustomer = new Map();
+    for (const r of docRows) {
+      const d = parseJsonObject(r.payload_json);
+      if (d.documentType !== 'sale' || d.status === 'Đã hủy') continue;
+      const rem = Math.max(0, Math.round(Number(d.amount || 0)) - Math.round(Number(d.paidAmount || 0)));
+      const cid = String(d.partnerKey || d.partnerName || '').trim();
+      if (!cid || rem <= 0) continue;
+      receivableByCustomer.set(cid, (receivableByCustomer.get(cid) || 0) + rem);
+    }
+    const items = contactRows
+      .map((r) => {
+        const c = parseJsonObject(r.payload_json);
+        const key = String(r.record_key || c.key || '');
+        const limitObj = limitsMap[key] || {};
+        const currentRec = (receivableByCustomer.get(key) || 0) + (c.name && receivableByCustomer.has(c.name) && key !== c.name ? receivableByCustomer.get(c.name) : 0);
+        const evalRes = evaluateCustomerCreditLimit({
+          customerKey: key,
+          customerName: String(c.name || ''),
+          creditLimitVnd: Number(limitObj.creditLimitVnd || 0),
+          currentReceivableVnd: currentRec,
+          pendingOrderAmountVnd: 0,
+        });
+        return {
+          ...evalRes,
+          customerCode: String(c.code || ''),
+          customerGroup: String(limitObj.customerGroup || c.group || c.type || ''),
+          blockOnExceed: Boolean(limitObj.blockOnExceed),
+          note: String(limitObj.note || ''),
+          updatedAt: limitObj.updatedAt || '',
+        };
+      });
+    sendJson(response, 200, { items, limitsMap });
+    return;
+  }
+
+  if (request.method === 'PUT' && resource === '/finance/credit-limits') {
+    const actor = await requireAdmin(request);
+    const payload = await readJson(request, 64 * 1024);
+    const limitsMap = await loadCreditLimitsMap();
+    const ts = now();
+    const entries = Array.isArray(payload.items)
+      ? payload.items
+      : payload.customerKey
+        ? [payload]
+        : Array.isArray(payload.customerKeys)
+          ? payload.customerKeys.map((k) => ({
+              customerKey: k,
+              creditLimitVnd: payload.creditLimitVnd,
+              blockOnExceed: payload.blockOnExceed,
+              customerGroup: payload.customerGroup,
+              note: payload.note,
+            }))
+          : [];
+    if (entries.length === 0) throw new HttpError(422, 'Cần chọn ít nhất một khách hàng để thiết lập hạn mức tín dụng.');
+    for (const item of entries) {
+      const k = requiredText(item.customerKey, 'Mã khách hàng', 160);
+      const limitVal = Math.max(0, Math.round(Number(item.creditLimitVnd || 0)));
+      limitsMap[k] = {
+        creditLimitVnd: limitVal,
+        blockOnExceed: Boolean(item.blockOnExceed),
+        customerGroup: optionalText(item.customerGroup, 'Nhóm khách hàng', 120),
+        note: optionalText(item.note, 'Ghi chú hạn mức', 300),
+        updatedAt: ts,
+        updatedBy: actor.name,
+      };
+    }
+    await db.prepare(`INSERT INTO kv_store (key, value_json, updated_at) VALUES (?, ?, ?)
+      ON CONFLICT(key) DO UPDATE SET value_json = excluded.value_json, updated_at = excluded.updated_at`)
+      .run(CREDIT_LIMITS_KV_KEY, JSON.stringify(limitsMap), ts);
+    await recordAuditEvent(actor.id, 'update_customer_credit_limits', 'finance_credit_limits', 'batch', { updatedCount: entries.length });
+    sendJson(response, 200, { updatedCount: entries.length, limitsMap });
+    return;
+  }
+
+  if (request.method === 'POST' && resource === '/finance/credit-limits/evaluate') {
+    await requireAuth(request);
+    const payload = await readJson(request, 16 * 1024);
+    const customerKey = String(payload.customerKey || '').trim();
+    const pendingOrderAmountVnd = Math.max(0, Math.round(Number(payload.pendingOrderAmountVnd || 0)));
+    const limitsMap = await loadCreditLimitsMap();
+    const limitObj = limitsMap[customerKey] || {};
+    const docRows = await db.prepare("SELECT payload_json FROM collection_records WHERE scope = 'finance_documents'").all();
+    let currentReceivableVnd = 0;
+    for (const r of docRows) {
+      const d = parseJsonObject(r.payload_json);
+      if (d.documentType !== 'sale' || d.status === 'Đã hủy') continue;
+      if (String(d.partnerKey || '') === customerKey || (payload.customerName && String(d.partnerName || '') === String(payload.customerName))) {
+        currentReceivableVnd += Math.max(0, Math.round(Number(d.amount || 0)) - Math.round(Number(d.paidAmount || 0)));
+      }
+    }
+    const evaluated = evaluateCustomerCreditLimit({
+      customerKey,
+      customerName: String(payload.customerName || ''),
+      creditLimitVnd: Number(limitObj.creditLimitVnd || 0),
+      currentReceivableVnd,
+      pendingOrderAmountVnd,
+    });
+    sendJson(response, 200, { ...evaluated, blockOnExceed: Boolean(limitObj.blockOnExceed) });
+    return;
+  }
+
+  const quoteOptionsMatch = /^\/finance\/quotes\/options\/([^/]+)$/.exec(resource);
+  const QUOTE_OPTIONS_KV_KEY = 'finance_multi_option_quotes';
+  if (request.method === 'GET' && quoteOptionsMatch) {
+    await requireAuth(request);
+    const docKey = decodeURIComponent(quoteOptionsMatch[1]);
+    const row = await db.prepare('SELECT value_json FROM kv_store WHERE key = ? LIMIT 1').get(QUOTE_OPTIONS_KV_KEY);
+    const map = row ? parseJsonObject(row.value_json) : {};
+    const options = Array.isArray(map[docKey]) ? map[docKey] : [];
+    sendJson(response, 200, { docKey, options, summary: computeMultiOptionQuoteSummary(options) });
+    return;
+  }
+
+  if (request.method === 'PUT' && quoteOptionsMatch) {
+    const actor = await requireAdmin(request);
+    const docKey = decodeURIComponent(quoteOptionsMatch[1]);
+    const payload = await readJson(request, 128 * 1024);
+    const options = Array.isArray(payload.options) ? payload.options : [];
+    const row = await db.prepare('SELECT value_json FROM kv_store WHERE key = ? LIMIT 1').get(QUOTE_OPTIONS_KV_KEY);
+    const map = row ? parseJsonObject(row.value_json) : {};
+    map[docKey] = options;
+    const ts = now();
+    await db.prepare(`INSERT INTO kv_store (key, value_json, updated_at) VALUES (?, ?, ?)
+      ON CONFLICT(key) DO UPDATE SET value_json = excluded.value_json, updated_at = excluded.updated_at`)
+      .run(QUOTE_OPTIONS_KV_KEY, JSON.stringify(map), ts);
+    await recordAuditEvent(actor.id, 'update_quote_options', 'finance_documents', docKey, { optionCount: options.length });
+    sendJson(response, 200, { docKey, options, summary: computeMultiOptionQuoteSummary(options) });
+    return;
+  }
+
+  if (request.method === 'POST' && resource === '/finance/purchases/landed-cost-allocate') {
+    const actor = await requireAdmin(request);
+    const payload = await readJson(request, 64 * 1024);
+    const method = oneOf(payload.method || 'value', 'Phương pháp phân bổ', ['value', 'quantity', 'manual']);
+    const totalExtraCost = Math.round(Number(payload.totalExtraCost || 0));
+    const result = allocateGrniAndLandedCostBigInt({
+      totalExtraCost,
+      method,
+      items: Array.isArray(payload.items) ? payload.items : [],
+    });
+    let postedEntry = null;
+    if (payload.postToLedger && result.totalExtraCost !== 0) {
+      const profile = await requireAccountingProfile();
+      const entryDate = requiredIsoDate(payload.entryDate || todayInVietnam(), 'Ngày hạch toán phân bổ chi phí mua hàng');
+      const creditAccount = String(payload.creditAccount || '331').trim();
+      const lines = [];
+      const abs156 = Math.abs(result.inventory156Total);
+      const abs632 = Math.abs(result.cogs632Total);
+      const absTotal = Math.abs(result.totalExtraCost);
+      if (result.totalExtraCost > 0) {
+        if (abs156 > 0) lines.push({ account: '1562', debit: abs156, credit: 0 });
+        if (abs632 > 0) lines.push({ account: '632', debit: abs632, credit: 0 });
+        lines.push({ account: creditAccount, debit: 0, credit: absTotal });
+      } else {
+        lines.push({ account: creditAccount, debit: absTotal, credit: 0 });
+        if (abs156 > 0) lines.push({ account: '1562', debit: 0, credit: abs156 });
+        if (abs632 > 0) lines.push({ account: '632', debit: 0, credit: abs632 });
+      }
+      const glKey = randomUUID();
+      const voucherCode = `CPMH-${entryDate.replace(/-/g, '')}-${glKey.slice(0, 4).toUpperCase()}`;
+      postedEntry = {
+        key: glKey,
+        voucherCode,
+        entryDate,
+        description: String(payload.description || `Phân bổ chi phí mua hàng và chênh lệch GRNI (${method})`).trim(),
+        amount: absTotal,
+        lines,
+        author: actor.name,
+        authorId: actor.id,
+        status: 'Đã ghi sổ cái',
+        sourceModule: 'purchase_landed_cost',
+        sourceReference: `landed-cost:${glKey}`,
+        accountingRegime: profile.accountingRegime,
+        createdAt: now(),
+      };
+      const ts = now();
+      await db.transaction(async () => {
+        await requireOpenLedgerPeriod(entryDate, profile, actor);
+        await db.prepare(`INSERT INTO collection_records (id, scope, record_key, owner_id, payload_json, created_at, updated_at)
+          VALUES (?, 'finance_general_ledger', ?, ?, ?, ?, ?)`).run(randomUUID(), glKey, actor.id, JSON.stringify(postedEntry), ts, ts);
+        await recordAuditEvent(actor.id, 'post_landed_cost_allocation', 'finance_general_ledger', glKey, { method, totalExtraCost: result.totalExtraCost, inventory156Total: result.inventory156Total, cogs632Total: result.cogs632Total });
+      });
+    }
+    sendJson(response, 200, { allocation: result, postedEntry });
+    return;
+  }
+
+  const MIGRATION_BATCHES_KV_KEY = 'finance_migration_batches';
+  const loadMigrationBatches = async () => {
+    const row = await db.prepare('SELECT value_json FROM kv_store WHERE key = ? LIMIT 1').get(MIGRATION_BATCHES_KV_KEY);
+    return row ? parseJsonArray(row.value_json) : [];
+  };
+  const saveMigrationBatches = async (list) => {
+    await db.prepare(`INSERT INTO kv_store (key, value_json, updated_at) VALUES (?, ?, ?)
+      ON CONFLICT(key) DO UPDATE SET value_json = excluded.value_json, updated_at = excluded.updated_at`)
+      .run(MIGRATION_BATCHES_KV_KEY, JSON.stringify(list.slice(0, 100)), now());
+  };
+
+  if (request.method === 'GET' && resource === '/finance/migration-bundle/history') {
+    await requireAuth(request);
+    const batches = await loadMigrationBatches();
+    sendJson(response, 200, { batches });
+    return;
+  }
+
+  if (request.method === 'POST' && resource === '/finance/migration-bundle/preview') {
+    await requireAdmin(request);
+    const payload = await readJson(request, 2 * 1024 * 1024);
+    const preview = validateMigrationBundle(payload);
+    sendJson(response, 200, preview);
+    return;
+  }
+
+  if (request.method === 'POST' && resource === '/finance/migration-bundle/commit') {
+    const actor = await requireAdmin(request);
+    const profile = await requireAccountingProfile();
+    const payload = await readJson(request, 2 * 1024 * 1024);
+    const preview = validateMigrationBundle(payload);
+    if (!preview.valid) {
+      throw new HttpError(422, preview.errors[0] || 'Gói dữ liệu chuyển đổi chưa hợp lệ.');
+    }
+    const batchId = `MIG-${randomUUID().slice(0, 8).toUpperCase()}`;
+    const entryDate = requiredIsoDate(payload.entryDate || `${todayInVietnam().slice(0, 4)}-01-01`, 'Ngày mở sổ chuyển đổi');
+    const ts = now();
+    const insertedIds = [];
+
+    await db.transaction(async () => {
+      await requireOpenLedgerPeriod(entryDate, profile, actor);
+      const insertStmt = db.prepare(`INSERT INTO collection_records (id, scope, record_key, owner_id, payload_json, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?)`);
+
+      for (const cat of Array.isArray(payload.catalogs) ? payload.catalogs : []) {
+        const recId = randomUUID();
+        const recKey = String(cat.code || cat.sku || `cat-${recId.slice(0, 8)}`);
+        const scope = String(cat.catalogType || 'inventory') === 'contact' ? 'crm_contacts' : 'finance_inventory';
+        await insertStmt.run(recId, scope, recKey, actor.id, JSON.stringify({ ...cat, key: recKey, migrationBatchId: batchId, createdAt: ts }), ts, ts);
+        insertedIds.push({ id: recId, scope, recordKey: recKey });
+      }
+
+      if (Array.isArray(payload.openingBalances) && payload.openingBalances.length > 0) {
+        const glId = randomUUID();
+        const glKey = `opening-${batchId}`;
+        const lines = payload.openingBalances.map((r) => ({
+          account: String(r.account || '').trim(),
+          debit: Math.max(0, Math.round(Number(r.debit || 0))),
+          credit: Math.max(0, Math.round(Number(r.credit || 0))),
+        }));
+        const glRecord = {
+          key: glKey,
+          voucherCode: `SDDK-${batchId}`,
+          entryDate,
+          description: `Chuyển đổi số dư đầu kỳ từ gói Excel (${batchId})`,
+          amount: preview.openingTotals.debitVnd,
+          lines,
+          author: actor.name,
+          authorId: actor.id,
+          status: 'Đã ghi sổ cái',
+          sourceModule: 'opening_balance',
+          sourceReference: `migration:${batchId}`,
+          migrationBatchId: batchId,
+          accountingRegime: profile.accountingRegime,
+          createdAt: ts,
+        };
+        await insertStmt.run(glId, 'finance_general_ledger', glKey, actor.id, JSON.stringify(glRecord), ts, ts);
+        insertedIds.push({ id: glId, scope: 'finance_general_ledger', recordKey: glKey });
+      }
+
+      for (const fa of Array.isArray(payload.fixedAssets) ? payload.fixedAssets : []) {
+        const faId = randomUUID();
+        const faKey = String(fa.code || `fa-${faId.slice(0, 8)}`);
+        await insertStmt.run(faId, 'asset_items', faKey, actor.id, JSON.stringify({ ...fa, key: faKey, migrationBatchId: batchId, createdAt: ts }), ts, ts);
+        insertedIds.push({ id: faId, scope: 'asset_items', recordKey: faKey });
+      }
+
+      for (const pp of Array.isArray(payload.prepaidExpenses) ? payload.prepaidExpenses : []) {
+        const ppId = randomUUID();
+        const ppKey = String(pp.code || `pp-${ppId.slice(0, 8)}`);
+        await insertStmt.run(ppId, 'finance_prepaid_expenses', ppKey, actor.id, JSON.stringify({ ...pp, key: ppKey, migrationBatchId: batchId, createdAt: ts }), ts, ts);
+        insertedIds.push({ id: ppId, scope: 'finance_prepaid_expenses', recordKey: ppKey });
+      }
+
+      const batches = await loadMigrationBatches();
+      batches.unshift({
+        batchId,
+        fileName: String(payload.fileName || 'Chuyen_doi_du_lieu.xlsx'),
+        entryDate,
+        counts: preview.counts,
+        insertedCount: insertedIds.length,
+        insertedIds,
+        status: 'committed',
+        createdAt: ts,
+        createdBy: actor.name,
+      });
+      await saveMigrationBatches(batches);
+      await recordAuditEvent(actor.id, 'commit_migration_bundle', 'finance_migration_batches', batchId, { insertedCount: insertedIds.length, counts: preview.counts });
+    });
+
+    sendJson(response, 201, { batchId, insertedCount: insertedIds.length, preview });
+    return;
+  }
+
+  const migrationRollbackMatch = /^\/finance\/migration-bundle\/([^/]+)\/rollback$/.exec(resource);
+  if (request.method === 'POST' && migrationRollbackMatch) {
+    const actor = await requireAdmin(request);
+    const batchId = decodeURIComponent(migrationRollbackMatch[1]);
+    const payload = await readJson(request, 16 * 1024);
+    const reason = requiredText(payload.reason || 'Hoàn tác đợt nhập chuyển đổi dữ liệu', 'Lý do hoàn tác', 400);
+    const batches = await loadMigrationBatches();
+    const idx = batches.findIndex((b) => b.batchId === batchId);
+    if (idx < 0) throw new HttpError(404, `Không tìm thấy đợt chuyển đổi ${batchId}.`);
+    const batch = batches[idx];
+    if (batch.status === 'rolled_back') throw new HttpError(409, `Đợt chuyển đổi ${batchId} đã được hoàn tác trước đó.`);
+    const ts = now();
+    let removedCount = 0;
+    await db.transaction(async () => {
+      for (const ref of Array.isArray(batch.insertedIds) ? batch.insertedIds : []) {
+        const res = await db.prepare('DELETE FROM collection_records WHERE id = ?').run(ref.id);
+        removedCount += Number(res?.changes || 0);
+      }
+      batches[idx] = { ...batch, status: 'rolled_back', rolledBackAt: ts, rolledBackBy: actor.name, rollbackReason: reason, removedCount };
+      await saveMigrationBatches(batches);
+      await recordAuditEvent(actor.id, 'rollback_migration_bundle', 'finance_migration_batches', batchId, { removedCount, reason });
+    });
+    sendJson(response, 200, { rolledBack: true, batchId, removedCount });
     return;
   }
 

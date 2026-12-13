@@ -1682,6 +1682,32 @@ export const generalLedgerApi = {
     api.get<{ settings: any }>('/finance/entry-settings'),
   saveEntrySettings: (settings: Record<string, unknown>) =>
     api.put<{ settings: any }>('/finance/entry-settings', { settings }),
+  getLoanMaturitySplit: (asOfDate?: string) =>
+    api.get<any>('/finance/loans/maturity-split', { params: asOfDate ? { asOfDate } : undefined }),
+  accrueLoanInterest: (loanKey: string, payload: { period: string; entryDate: string; amount: number; debitAccount?: string; creditAccount?: string; description?: string }) =>
+    api.post<{ record: any }>(`/finance/loans/${encodeURIComponent(loanKey)}/accrue-interest`, payload),
+  checkLoanVoucher341: (payload: { debitAccount?: string; creditAccount?: string; amount?: number; loanKey?: string }) =>
+    api.post<{ touches341: boolean; warnings: string[]; blocked: boolean }>('/finance/loans/check-341-voucher', payload),
+  listCustomerCreditLimits: () =>
+    api.get<{ items: any[]; limitsMap: Record<string, any> }>('/finance/credit-limits'),
+  saveCustomerCreditLimits: (payload: Record<string, unknown>) =>
+    api.put<{ updatedCount: number; limitsMap: Record<string, any> }>('/finance/credit-limits', payload),
+  evaluateCustomerCreditLimit: (payload: { customerKey: string; customerName?: string; pendingOrderAmountVnd: number }) =>
+    api.post<any>('/finance/credit-limits/evaluate', payload),
+  getQuoteOptions: (docKey: string) =>
+    api.get<{ docKey: string; options: any[]; summary: any[] }>(`/finance/quotes/options/${encodeURIComponent(docKey)}`),
+  saveQuoteOptions: (docKey: string, options: any[]) =>
+    api.put<{ docKey: string; options: any[]; summary: any[] }>(`/finance/quotes/options/${encodeURIComponent(docKey)}`, { options }),
+  allocatePurchaseLandedCost: (payload: { totalExtraCost: number; method: 'value' | 'quantity' | 'manual'; items: any[]; postToLedger?: boolean; entryDate?: string; creditAccount?: string; description?: string }) =>
+    api.post<{ allocation: any; postedEntry: any | null }>('/finance/purchases/landed-cost-allocate', payload),
+  listMigrationBatches: () =>
+    api.get<{ batches: any[] }>('/finance/migration-bundle/history'),
+  previewMigrationBundle: (payload: Record<string, unknown>) =>
+    api.post<any>('/finance/migration-bundle/preview', payload),
+  commitMigrationBundle: (payload: Record<string, unknown>) =>
+    api.post<{ batchId: string; insertedCount: number; preview: any }>('/finance/migration-bundle/commit', payload),
+  rollbackMigrationBundle: (batchId: string, reason: string) =>
+    api.post<{ rolledBack: boolean; batchId: string; removedCount: number }>(`/finance/migration-bundle/${encodeURIComponent(batchId)}/rollback`, { reason }),
 };
 
 export const inputEInvoicesApi = {

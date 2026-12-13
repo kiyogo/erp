@@ -20,6 +20,7 @@ import {
 import { ContactSelect } from '../crm/ContactSelect';
 import { TradeTermsFields } from './TradeTermsFields';
 import { TaxCodeLookupButton } from './TaxCodeLookupModal';
+import { GrniLandedCostModal } from './TradeAndLoanDepthModals';
 import { DocumentLinesEditor, DocumentLinesLink, DocumentLinesModal } from './DocumentLinesEditor';
 import { linesDraftProblem, linesNet, linesPayload, type DocumentLineDraft } from './documentLines';
 import { termsFromValues, vatOf } from './tradeTerms';
@@ -88,6 +89,7 @@ const PurchasingDocumentsModule: React.FC = () => {
   const [editingDoc, setEditingDoc] = useState<FinanceDocument | null>(null);
   const [cancelTarget, setCancelTarget] = useState<FinanceDocument | null>(null);
   const [cancelReason, setCancelReason] = useState('');
+  const [landedCostOpen, setLandedCostOpen] = useState(false);
 
   const isCharts = currentPath === '/finance/purchasing/charts';
   const isContracts = currentPath === '/finance/purchasing/contracts';
@@ -463,6 +465,7 @@ const PurchasingDocumentsModule: React.FC = () => {
           ]}
         />
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <Button onClick={() => setLandedCostOpen(true)}>Phân bổ CP mua và GRNI</Button>
           <Button onClick={() => navigate('/admin/finance/purchasing/requests')}>Đề nghị mua sắm</Button>
           <Button onClick={() => navigate('/admin/finance/purchasing/returns')}>Trả lại hàng mua</Button>
           <Button onClick={() => navigate('/admin/finance/purchasing/discounts')}>Giảm giá hàng mua</Button>
@@ -828,6 +831,7 @@ const PurchasingDocumentsModule: React.FC = () => {
         <div style={{ marginBottom: 10 }}>Chứng từ {cancelTarget?.code} ({cancelTarget?.partnerName}) sẽ chuyển sang trạng thái Đã hủy và lưu lịch sử kiểm toán.</div>
         <Input.TextArea rows={3} value={cancelReason} onChange={(e) => setCancelReason(e.target.value)} placeholder="Nhập lý do hủy chứng từ..." />
       </Modal>
+      <GrniLandedCostModal open={landedCostOpen} onClose={() => setLandedCostOpen(false)} onPosted={() => void loadData()} />
     </div>
   );
 };

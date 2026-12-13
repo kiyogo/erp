@@ -17,6 +17,7 @@ import {
   validateOpeningBalanceLines,
   type OpeningBalanceRow,
 } from './accountingVoucherRules.mts';
+import { ExcelMigrationBundleCard } from './TradeAndLoanDepthModals';
 
 interface OpeningDraftRow extends OpeningBalanceRow {
   rowId: string;
@@ -328,6 +329,8 @@ export const OpeningBalancesTab: React.FC<{
           />
         </div>
       </Card>
+
+      <ExcelMigrationBundleCard onCommitted={() => void onSaved()} />
 
       <Modal
         title="Thêm hoặc cập nhật năm tài chính"

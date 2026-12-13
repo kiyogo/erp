@@ -1,6 +1,10 @@
 import crypto from 'node:crypto';
 import db from './db.mjs';
 import { decryptSecretStrict } from './crypto.mjs';
+import { computeThreeWayVatReconciliation, computeVatClosingNetting } from './vatClosingAndReconcile.mjs';
+import { DEFAULT_VOUCHER_NUMBERING_RULES, mergeVoucherNumberingRules } from './voucherControlEngine.mjs';
+import { STAT_DIMENSIONS, DEFAULT_TRANSACTION_CODES, computeDimensionProfitLossReport } from './accountingDimensionsAndCodes.mjs';
+import { computeLoanMaturitySplit, evaluateCustomerCreditLimit } from './tradeAndLoanDepthEngine.mjs';
 
 function nowIso() {
   return new Date().toISOString();
@@ -2483,6 +2487,213 @@ export const ERP_MCP_TOOLS = [
       },
     },
     handler: async (args) => queryMultipleScopes(['digital_signatures', 'digital_certificates'], args.search, 30),
+  },
+  {
+    name: 'finance_vat_three_way_reconcile',
+    label: 'Đối chiếu thuế GTGT 3 chiều và dự tính khấu trừ cuối kỳ',
+    category: 'Tài chính',
+    description: 'Đối chiếu 3 chiều giữa HĐĐT (bán ra/mua vào), Tờ khai 01/GTGT và Sổ Cái TK 1331/33311, đồng thời xem trước bút toán khấu trừ GTGT cuối kỳ (Nợ 33311 / Có 1331).',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        from: { type: 'string', description: 'Ngày bắt đầu YYYY-MM-DD' },
+        to: { type: 'string', description: 'Ngày kết thúc YYYY-MM-DD' },
+      },
+    },
+    handler: async (args) => {
+      const year = new Date().getFullYear();
+      const from = String(args.from || `${year}-01-01`).slice(0, 10);
+      const to = String(args.to || `${year}-12-31`).slice(0, 10);
+      const [outRows, inRows, glRows] = await Promise.all([
+        db.prepare("SELECT * FROM tax_hub_einvoices WHERE status NOT IN ('cancelled', 'voided_draft')").all(),
+        db.prepare("SELECT payload_json FROM collection_records WHERE scope = 'finance_input_einvoices'").all(),
+        db.prepare("SELECT payload_json FROM collection_records WHERE scope = 'finance_general_ledger'").all(),
+      ]);
+      const inputInvoices = inRows.map((r) => safeJsonParse(r.payload_json, {}));
+      const glEntries = glRows.map((r) => safeJsonParse(r.payload_json, {}));
+      const threeWay = computeThreeWayVatReconciliation({
+        from,
+        to,
+        outputInvoices: outRows,
+        inputInvoices,
+        glEntries,
+      });
+      const closingPreview = computeVatClosingNetting({
+        period: `${from.slice(0, 7)}`,
+        from,
+        to,
+        deductibleInputVat: threeWay?.layers?.portal?.inputVat || 0,
+        outputVat: threeWay?.layers?.portal?.outputVat || 0,
+        glEntries,
+      });
+      return { from, to, threeWay, closingPreview };
+    },
+  },
+  {
+    name: 'finance_list_voucher_trash',
+    label: 'Xem Thùng rác chứng từ kế toán (lưu giữ 1 năm)',
+    category: 'Tài chính',
+    description: 'Tra cứu các chứng từ kế toán đã xóa mềm trong Thùng rác (lưu 365 ngày) và danh sách số chứng từ đã cấp được bảo toàn.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        limit: { type: 'number', description: 'Số lượng tối đa (mặc định 50)' },
+      },
+    },
+    handler: async (args) => {
+      const limit = Math.min(200, Math.max(1, Number(args.limit || 50)));
+      const rows = await db.prepare("SELECT id, scope, record_key, payload_json, deleted_at FROM trash_items WHERE scope LIKE 'finance_%' OR scope = 'payroll' ORDER BY deleted_at DESC LIMIT ?").all(limit);
+      const preservedRow = await db.prepare("SELECT value_json FROM kv_store WHERE key = 'finance_preserved_voucher_numbers' LIMIT 1").get();
+      const preserved = preservedRow ? safeJsonParse(preservedRow.value_json, []) : [];
+      return {
+        trashCount: rows.length,
+        preservedNumberCount: Array.isArray(preserved) ? preserved.length : 0,
+        items: rows.map((r) => {
+          const p = safeJsonParse(r.payload_json, {});
+          return {
+            id: r.id,
+            scope: r.scope,
+            voucherCode: p.voucherCode || p.code || r.record_key,
+            entryDate: p.entryDate || p.date || '',
+            amount: Number(p.amount || p.totalAmount || 0),
+            deletedAt: r.deleted_at,
+          };
+        }),
+      };
+    },
+  },
+  {
+    name: 'finance_list_voucher_numbering',
+    label: 'Xem quy tắc đánh số 30 loại chứng từ kế toán',
+    category: 'Tài chính',
+    description: 'Tra cứu quy tắc tiền tố, số chữ số, chu kỳ reset và số tiếp theo của 30 loại chứng từ (HDBR khóa theo HĐĐT).',
+    inputSchema: { type: 'object', properties: {} },
+    handler: async () => {
+      const row = await db.prepare("SELECT value_json FROM kv_store WHERE key = 'finance_voucher_numbering_rules' LIMIT 1").get();
+      const saved = row ? safeJsonParse(row.value_json, []) : [];
+      const rules = mergeVoucherNumberingRules(Array.isArray(saved) ? saved : DEFAULT_VOUCHER_NUMBERING_RULES);
+      return { totalTypes: rules.length, rules };
+    },
+  },
+  {
+    name: 'finance_list_transaction_codes',
+    label: 'Tra cứu Mã giao dịch và Mã thống kê 5 chiều',
+    category: 'Tài chính',
+    description: 'Xem danh sách Mã giao dịch định khoản sẵn (Nợ/Có mẫu) và Mã thống kê 5 chiều (Bộ phận, Công trình/Dự án, Hợp đồng, Lệnh sản xuất, Khoản mục chi phí).',
+    inputSchema: { type: 'object', properties: {} },
+    handler: async () => {
+      const [txRow, statRow] = await Promise.all([
+        db.prepare("SELECT value_json FROM kv_store WHERE key = 'finance_transaction_codes' LIMIT 1").get(),
+        db.prepare("SELECT value_json FROM kv_store WHERE key = 'finance_stat_codes' LIMIT 1").get(),
+      ]);
+      const txSaved = txRow ? safeJsonParse(txRow.value_json, []) : [];
+      const statSaved = statRow ? safeJsonParse(statRow.value_json, []) : [];
+      return {
+        transactionCodes: Array.isArray(txSaved) && txSaved.length ? txSaved : DEFAULT_TRANSACTION_CODES,
+        dimensions: STAT_DIMENSIONS,
+        statCodes: Array.isArray(statSaved) ? statSaved : [],
+      };
+    },
+  },
+  {
+    name: 'finance_dimension_profit_loss',
+    label: 'Báo cáo Lãi lỗ quản trị theo 5 chiều thống kê',
+    category: 'Tài chính',
+    description: 'Tổng hợp doanh thu, chi phí và lãi lỗ ròng bằng số nguyên lớn BigInt theo chiều Bộ phận, Dự án, Hợp đồng, Lệnh sản xuất hoặc Khoản mục chi phí.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        dimension: { type: 'string', description: 'department | project | contract | production_order | cost_item' },
+        from: { type: 'string', description: 'YYYY-MM-DD' },
+        to: { type: 'string', description: 'YYYY-MM-DD' },
+      },
+    },
+    handler: async (args) => {
+      const dimension = String(args.dimension || 'department');
+      const [glRows, statRow] = await Promise.all([
+        db.prepare("SELECT payload_json FROM collection_records WHERE scope = 'finance_general_ledger'").all(),
+        db.prepare("SELECT value_json FROM kv_store WHERE key = 'finance_stat_codes' LIMIT 1").get(),
+      ]);
+      return computeDimensionProfitLossReport(
+        glRows.map((r) => safeJsonParse(r.payload_json, {})),
+        dimension,
+        statRow ? safeJsonParse(statRow.value_json, []) : [],
+        { from: args.from || '', to: args.to || '' },
+      );
+    },
+  },
+  {
+    name: 'finance_loans_maturity_split',
+    label: 'Phân tách nợ vay ngắn hạn 3411 và dài hạn 3412',
+    category: 'Tài chính',
+    description: 'Tự động tách dư nợ vay theo kỳ hạn <=12 tháng (TK 3411) và >12 tháng (TK 3412), dự báo trả nợ 30 ngày / 6 tháng và đối chiếu Sổ cái TK 341.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        asOfDate: { type: 'string', description: 'Ngày báo cáo YYYY-MM-DD' },
+      },
+    },
+    handler: async (args) => {
+      const asOfDate = String(args.asOfDate || new Date().toISOString().slice(0, 10)).slice(0, 10);
+      const [loanRows, eventRows, glRows] = await Promise.all([
+        db.prepare("SELECT payload_json FROM collection_records WHERE scope = 'finance_loans'").all(),
+        db.prepare("SELECT payload_json FROM collection_records WHERE scope = 'finance_loan_events'").all(),
+        db.prepare("SELECT payload_json FROM collection_records WHERE scope = 'finance_general_ledger'").all(),
+      ]);
+      return computeLoanMaturitySplit(
+        loanRows.map((r) => safeJsonParse(r.payload_json, {})),
+        eventRows.map((r) => safeJsonParse(r.payload_json, {})),
+        glRows.map((r) => safeJsonParse(r.payload_json, {})),
+        asOfDate,
+      );
+    },
+  },
+  {
+    name: 'finance_customer_credit_limits',
+    label: 'Kiểm tra hạn mức tín dụng khách hàng',
+    category: 'Tài chính',
+    description: 'Xem hạn mức công nợ đã cấp, dư nợ phải thu hiện tại (TK 131) và cảnh báo khách hàng sắp vượt hoặc vượt hạn mức.',
+    inputSchema: { type: 'object', properties: {} },
+    handler: async () => {
+      const [limitsRow, contacts, docs] = await Promise.all([
+        db.prepare("SELECT value_json FROM kv_store WHERE key = 'finance_customer_credit_limits' LIMIT 1").get(),
+        db.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'crm_contacts'").all(),
+        db.prepare("SELECT payload_json FROM collection_records WHERE scope = 'finance_documents'").all(),
+      ]);
+      const limitsMap = limitsRow ? safeJsonParse(limitsRow.value_json, {}) : {};
+      const recMap = new Map();
+      for (const r of docs) {
+        const d = safeJsonParse(r.payload_json, {});
+        if (d.documentType !== 'sale' || d.status === 'Đã hủy') continue;
+        const rem = Math.max(0, Math.round(Number(d.amount || 0)) - Math.round(Number(d.paidAmount || 0)));
+        const k = String(d.partnerKey || d.partnerName || '').trim();
+        if (k && rem > 0) recMap.set(k, (recMap.get(k) || 0) + rem);
+      }
+      const items = contacts.map((r) => {
+        const c = safeJsonParse(r.payload_json, {});
+        const key = String(r.record_key || c.key || '');
+        const lim = limitsMap[key] || {};
+        return evaluateCustomerCreditLimit({
+          customerKey: key,
+          customerName: String(c.name || ''),
+          creditLimitVnd: Number(lim.creditLimitVnd || 0),
+          currentReceivableVnd: recMap.get(key) || 0,
+        });
+      }).filter((x) => x.creditLimitVnd > 0 || x.currentReceivableVnd > 0);
+      return { totalTracked: items.length, exceededCount: items.filter((i) => i.status === 'exceeded').length, items };
+    },
+  },
+  {
+    name: 'finance_migration_batches',
+    label: 'Lịch sử đợt chuyển đổi dữ liệu Excel',
+    category: 'Tài chính',
+    description: 'Xem danh sách các đợt chuyển đổi dữ liệu đầu kỳ từ tệp Excel 1 workbook, trạng thái đã nhập hoặc đã hoàn tác.',
+    inputSchema: { type: 'object', properties: {} },
+    handler: async () => {
+      const row = await db.prepare("SELECT value_json FROM kv_store WHERE key = 'finance_migration_batches' LIMIT 1").get();
+      const batches = row ? safeJsonParse(row.value_json, []) : [];
+      return { total: Array.isArray(batches) ? batches.length : 0, batches };
+    },
   },
 ];
 

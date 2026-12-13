@@ -1,0 +1,97 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  allocateGrniAndLandedCostBigInt,
+  computeLoanMaturitySplit,
+  computeMultiOptionQuoteSummary,
+  evaluateCustomerCreditLimit,
+  evaluateLoanVoucher341Guard,
+  validateMigrationBundle,
+} from '../tradeAndLoanDepthEngine.mjs';
+
+test('computeLoanMaturitySplit separates <=12m short-term vs >12m long-term, forecasts 30d/6m, and reconciles GL 341', () => {
+  const loans = [
+    {
+      key: 'loan-1',
+      contractCode: 'KU-2026-01',
+      direction: 'borrow',
+      counterpartyName: 'MBBank',
+      principalAmount: 1_000_000_000,
+      dueDate: '2028-12-31',
+      loanSchedules: [
+        { key: 's1', dueDate: '2026-12-25', principalAmount: 100_000_000, interestAmount: 8_000_000 },
+        { key: 's2', dueDate: '2027-04-01', principalAmount: 300_000_000, interestAmount: 20_000_000 },
+        { key: 's3', dueDate: '2028-06-01', principalAmount: 600_000_000, interestAmount: 30_000_000 },
+      ],
+    },
+  ];
+  const events = [
+    { loanKey: 'loan-1', eventType: 'disbursement', principalAmount: 1_000_000_000 },
+  ];
+  const gl = [
+    { status: 'Đã ghi sổ cái', lines: [{ account: '1121', debit: 1_000_000_000, credit: 0 }, { account: '3411', debit: 0, credit: 1_000_000_000 }] },
+  ];
+  const res = computeLoanMaturitySplit(loans, events, gl, '2026-12-13');
+  assert.equal(res.summary.totalBorrowShortTermVnd, 400_000_000);
+  assert.equal(res.summary.totalBorrowLongTermVnd, 600_000_000);
+  assert.equal(res.summary.reconciled, true);
+  assert.equal(res.summary.forecast30d.principalVnd, 100_000_000);
+  assert.equal(res.summary.forecast30d.interestVnd, 8_000_000);
+  assert.equal(res.summary.forecast6m.principalVnd, 400_000_000);
+});
+
+test('evaluateLoanVoucher341Guard warns missing loanKey and blocks principal overpayment', () => {
+  const noKey = evaluateLoanVoucher341Guard({ debitAccount: '3411', creditAccount: '1121', amount: 50_000_000 }, [], []);
+  assert.equal(noKey.touches341, true);
+  assert.equal(noKey.warnings.length, 1);
+
+  const loans = [{ key: 'L1', contractCode: 'KU-01' }];
+  const events = [{ loanKey: 'L1', eventType: 'disbursement', principalAmount: 100_000_000 }];
+  const overpay = evaluateLoanVoucher341Guard({ debitAccount: '3411', creditAccount: '1121', amount: 150_000_000, loanKey: 'L1' }, loans, events);
+  assert.equal(overpay.blocked, true);
+});
+
+test('allocateGrniAndLandedCostBigInt splits exact BigInt cost across TK 156 and TK 632 without drift', () => {
+  const result = allocateGrniAndLandedCostBigInt({
+    totalExtraCost: 1_000_000,
+    method: 'quantity',
+    items: [
+      { sku: 'A', name: 'Mặt hàng A', quantity: 10, soldQuantity: 4, unitValue: 500_000 },
+      { sku: 'B', name: 'Mặt hàng B', quantity: 20, soldQuantity: 0, unitValue: 500_000 },
+    ],
+  });
+  assert.equal(result.inventory156Total + result.cogs632Total, 1_000_000);
+  assert.equal(result.lines[0].allocatedCost, 333_333);
+  assert.equal(result.lines[1].allocatedCost, 666_667);
+  assert.equal(result.lines[0].toInventory156 + result.lines[0].toCogs632, 333_333);
+  assert.equal(result.lines[1].toCogs632, 0);
+});
+
+test('evaluateCustomerCreditLimit, computeMultiOptionQuoteSummary, and validateMigrationBundle work accurately', () => {
+  const cl = evaluateCustomerCreditLimit({
+    customerKey: 'c1',
+    customerName: 'ABC',
+    creditLimitVnd: 100_000_000,
+    currentReceivableVnd: 80_000_000,
+    pendingOrderAmountVnd: 30_000_000,
+  });
+  assert.equal(cl.status, 'exceeded');
+  assert.equal(cl.exceededByVnd, 10_000_000);
+
+  const quotes = computeMultiOptionQuoteSummary([
+    { optionId: 'P1', title: 'Phương án chuẩn', optionDiscountPct: 5, vatRate: 10, lines: [{ quantity: 2, unitPrice: 1_000_000 }] },
+  ]);
+  assert.equal(quotes[0].subTotalVnd, 2_000_000);
+  assert.equal(quotes[0].optionDiscountVnd, 100_000);
+  assert.equal(quotes[0].vatAmountVnd, 190_000);
+  assert.equal(quotes[0].grandTotalVnd, 2_090_000);
+
+  const badBundle = validateMigrationBundle({
+    openingBalances: [{ account: '1121', debit: 100, credit: 0 }, { account: '4111', debit: 0, credit: 90 }],
+  });
+  assert.equal(badBundle.valid, false);
+  const okBundle = validateMigrationBundle({
+    openingBalances: [{ account: '1121', debit: 100, credit: 0 }, { account: '4111', debit: 0, credit: 100 }],
+  });
+  assert.equal(okBundle.valid, true);
+});

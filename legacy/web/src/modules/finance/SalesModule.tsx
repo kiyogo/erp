@@ -15,6 +15,7 @@ import { EmployeeSelect } from '../hr/EmployeeSelect';
 import { TradeAdjustmentsModule } from './TradeAdjustmentsModule';
 import { TradeTermsFields } from './TradeTermsFields';
 import { TaxCodeLookupButton } from './TaxCodeLookupModal';
+import { CustomerCreditLimitsModal, MultiOptionQuoteAndHandoverModal } from './TradeAndLoanDepthModals';
 import { DocumentLinesEditor, DocumentLinesLink, DocumentLinesModal } from './DocumentLinesEditor';
 import { linesDraftProblem, linesNet, linesPayload, type DocumentLineDraft } from './documentLines';
 import { isAdjustment, netTradeTotals } from './tradeAdjustments';
@@ -33,6 +34,7 @@ import {
   financeDocumentsApi,
   financeLedgerPostingApi,
   financePaymentAccountsApi,
+  generalLedgerApi,
   inventoryApi,
   type CrmContact,
   type CrmPromotion,
@@ -99,6 +101,23 @@ const SalesDocumentsModule: React.FC = () => {
   const [cancelTarget, setCancelTarget] = useState<FinanceDocument | null>(null);
   const [cancelReason, setCancelReason] = useState('');
   const [inventoryItems, setInventoryItems] = useState<FinanceInventoryRecord[]>([]);
+  const [creditLimitsOpen, setCreditLimitsOpen] = useState(false);
+  const [quoteOptionsTarget, setQuoteOptionsTarget] = useState<FinanceDocument | null>(null);
+  const [creditCheckAlert, setCreditCheckAlert] = useState<any | null>(null);
+
+  useEffect(() => {
+    if (!modalOpen || !selectedCustomerId) {
+      setCreditCheckAlert(null);
+      return;
+    }
+    const netAmt = lines.length > 0 ? linesNet(lines) : Number(subTotal || 0);
+    const grossAmt = netAmt + vatOf(netAmt, vatRate);
+    void generalLedgerApi.evaluateCustomerCreditLimit({
+      customerKey: selectedCustomerId,
+      customerName: String(form.getFieldValue('partnerName') || ''),
+      pendingOrderAmountVnd: grossAmt,
+    }).then(({ data: res }) => setCreditCheckAlert(res)).catch(() => setCreditCheckAlert(null));
+  }, [modalOpen, selectedCustomerId, lines, subTotal, vatRate]);
 
   const isCharts = currentPath === '/finance/sales/charts';
   const isQuotes = currentPath === '/finance/sales/quotes';
@@ -485,11 +504,11 @@ const SalesDocumentsModule: React.FC = () => {
       width: 140,
       render: (_: unknown, record: FinanceDocument) => {
         const locked = record.status === 'Đã hủy' || record.paidAmount > 0 || isLedgerPosted(ledgerPosted, 'documents', record.key);
-        if (locked) return '-';
         return (
-          <div style={{ display: 'flex', gap: 6 }}>
-            <Button onClick={() => openEditModal(record)}>Sửa</Button>
-            <Button danger onClick={() => { setCancelReason(''); setCancelTarget(record); }}>Hủy</Button>
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+            <Button onClick={() => setQuoteOptionsTarget(record)}>Phương án và Bàn giao</Button>
+            {!locked && <Button onClick={() => openEditModal(record)}>Sửa</Button>}
+            {!locked && <Button danger onClick={() => { setCancelReason(''); setCancelTarget(record); }}>Hủy</Button>}
           </div>
         );
       },
@@ -602,6 +621,7 @@ const SalesDocumentsModule: React.FC = () => {
           ]}
         />
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <Button onClick={() => setCreditLimitsOpen(true)}>Hạn mức tín dụng</Button>
           <Button onClick={() => navigate('/admin/finance/e-invoice')}>Hóa đơn điện tử</Button>
           <Button onClick={() => navigate('/admin/finance/sales/returns')}>Trả lại hàng bán</Button>
           <Button onClick={() => navigate('/admin/finance/sales/discounts')}>Giảm giá hàng bán</Button>
@@ -780,6 +800,19 @@ const SalesDocumentsModule: React.FC = () => {
                 if (selected) form.setFieldsValue({ partnerName: selected.name, taxCode: selected.taxCode || '' });
               }} />
           </Form.Item>
+          {creditCheckAlert && (creditCheckAlert.status === 'exceeded' || creditCheckAlert.status === 'warning') && (
+            <div style={{ marginBottom: 12 }}>
+              <Alert
+                type={creditCheckAlert.status === 'exceeded' ? 'error' : 'warning'}
+                showIcon
+                message={
+                  creditCheckAlert.status === 'exceeded'
+                    ? `Vượt hạn mức tín dụng ${creditCheckAlert.exceededByVnd.toLocaleString('vi-VN')} ₫ (Công nợ dự kiến ${creditCheckAlert.projectedReceivableVnd.toLocaleString('vi-VN')} ₫ / Hạn mức ${creditCheckAlert.creditLimitVnd.toLocaleString('vi-VN')} ₫)`
+                    : `Cảnh báo hạn mức tín dụng: đã sử dụng ${creditCheckAlert.utilizationPct}% hạn mức (${creditCheckAlert.projectedReceivableVnd.toLocaleString('vi-VN')} ₫ / ${creditCheckAlert.creditLimitVnd.toLocaleString('vi-VN')} ₫)`
+                }
+              />
+            </div>
+          )}
           <Form.Item name="salespersonId" label="Nhân viên bán hàng">
             <EmployeeSelect valueKey="id" allowClear placeholder="Chọn nhân viên phụ trách chứng từ" />
           </Form.Item>
@@ -937,6 +970,8 @@ const SalesDocumentsModule: React.FC = () => {
         <div style={{ marginBottom: 10 }}>Chứng từ {cancelTarget?.code} ({cancelTarget?.partnerName}) sẽ chuyển sang trạng thái Đã hủy và lưu lịch sử kiểm toán.</div>
         <Input.TextArea rows={3} value={cancelReason} onChange={(e) => setCancelReason(e.target.value)} placeholder="Nhập lý do hủy chứng từ..." />
       </Modal>
+      <CustomerCreditLimitsModal open={creditLimitsOpen} onClose={() => setCreditLimitsOpen(false)} />
+      <MultiOptionQuoteAndHandoverModal document={quoteOptionsTarget} onClose={() => setQuoteOptionsTarget(null)} />
     </div>
   );
 };
