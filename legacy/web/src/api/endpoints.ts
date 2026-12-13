@@ -1665,6 +1665,47 @@ export const inputEInvoicesApi = {
     api.post<{ invoice: Record<string, any>; ledgerEntry: Record<string, any> }>(`/finance/input-einvoices/${encodeURIComponent(id)}/post-gl`, payload || {}),
 };
 
+export const debtOffsetApi = {
+  listCandidates: () =>
+    api.get<{
+      candidates: Array<{
+        partnerKey: string;
+        partnerName: string;
+        taxCode: string;
+        receivableTotal: number;
+        payableTotal: number;
+        maxOffsetAmount: number;
+        salesVouchers: Array<{ key: string; code: string; documentDate: string; dueDate: string; remainingAmount: number }>;
+        purchaseVouchers: Array<{ key: string; code: string; documentDate: string; dueDate: string; remainingAmount: number }>;
+      }>;
+      history: Array<Record<string, any>>;
+    }>('/finance/debt-offsets/candidates'),
+  createOffset: (payload: { partnerKey: string; offsetDate: string; amount: number; note?: string }) =>
+    api.post<{ offset: Record<string, any> }>('/finance/debt-offsets', payload),
+};
+
+export const fiscalYearsApi = {
+  list: () => api.get<{ data: Array<Record<string, any>> }>('/finance/fiscal-years'),
+  upsert: (payload: { year: string; accountingRegime: string; startDate?: string; endDate?: string; status?: string }) =>
+    api.post<{ fiscalYear: Record<string, any>; data: Array<Record<string, any>> }>('/finance/fiscal-years', payload),
+  previewRollover: (fromYear: number, toYear: number) =>
+    api.get<{
+      fromYear: string;
+      toYear: string;
+      cutoffDate: string;
+      openingDate: string;
+      sourceEntryCount: number;
+      retainedEarnings4211NetCredit: number;
+      totalDebit: number;
+      totalCredit: number;
+      balanced: boolean;
+      alreadyRolledOver: boolean;
+      lines: Array<{ account: string; debit: number; credit: number }>;
+    }>('/finance/fiscal-years/rollover-preview', { params: { fromYear, toYear } }),
+  executeRollover: (payload: { fromYear: number; toYear: number }) =>
+    api.post<{ rollover: Record<string, any>; ledgerEntry: Record<string, any> }>('/finance/fiscal-years/rollover', payload),
+};
+
 export const chartOfAccountsApi = {
   importTemplate: () => api.post<{ template: { name: string; source: string; sourceUrl: string }; createdCount: number; skippedCount: number }>('/finance/chart-of-accounts/templates/import', {}),
   create: (record: Record<string, unknown>) => api.post<{ record: Record<string, any> }>('/finance/chart-of-accounts', { record }),

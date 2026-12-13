@@ -1,8 +1,8 @@
 import React, { useMemo, useState } from 'react';
-import { DownloadOutlined, EyeOutlined, FilePdfOutlined, SearchOutlined } from '@ant-design/icons';
-import { Button, Checkbox, Input, Modal, Tag, message } from '../../custom-ui';
+import { DownloadOutlined, EyeOutlined, FilePdfOutlined, SearchOutlined, SwapOutlined } from '@ant-design/icons';
+import { Alert, Button, Checkbox, Input, Modal, Select, Tag, message } from '../../custom-ui';
 import { KTable } from '../../components/KTable';
-import type { FinanceDocument } from '../../api/endpoints';
+import { debtOffsetApi, type FinanceDocument } from '../../api/endpoints';
 import { downloadFile, generateValidPdfBlob, generateValidXlsxBlob } from '../../utils/fileExporter';
 import { computePartnerDebtAging, type PartnerDebtAgingRow } from './financialStatementsRules.mts';
 
@@ -32,6 +32,62 @@ export const DebtReconciliationPanel: React.FC<{
   const [onlyOpenDebt, setOnlyOpenDebt] = useState(true);
   const [onlyOverdue, setOnlyOverdue] = useState(false);
   const [detailRow, setDetailRow] = useState<PartnerDebtAgingRow | null>(null);
+  const [offsetModalOpen, setOffsetModalOpen] = useState(false);
+  const [offsetLoading, setOffsetLoading] = useState(false);
+  const [offsetSubmitting, setOffsetSubmitting] = useState(false);
+  const [offsetCandidates, setOffsetCandidates] = useState<any[]>([]);
+  const [offsetHistory, setOffsetHistory] = useState<any[]>([]);
+  const [selectedPartnerKey, setSelectedPartnerKey] = useState('');
+  const [offsetDate, setOffsetDate] = useState(vietnamToday);
+  const [offsetAmount, setOffsetAmount] = useState<number>(0);
+  const [offsetNote, setOffsetNote] = useState('');
+
+  const loadOffsetData = async () => {
+    setOffsetLoading(true);
+    try {
+      const { data } = await debtOffsetApi.listCandidates();
+      const cands = Array.isArray(data?.candidates) ? data.candidates : [];
+      setOffsetCandidates(cands);
+      setOffsetHistory(Array.isArray(data?.history) ? data.history : []);
+      if (cands.length > 0 && !cands.some((c) => c.partnerKey === selectedPartnerKey)) {
+        setSelectedPartnerKey(cands[0].partnerKey);
+        setOffsetAmount(Number(cands[0].maxOffsetAmount || 0));
+      }
+    } catch (err: any) {
+      message.error(err?.response?.data?.message || 'Không tải được dữ liệu bù trừ công nợ.');
+    } finally {
+      setOffsetLoading(false);
+    }
+  };
+
+  const selectedOffsetCandidate = useMemo(
+    () => offsetCandidates.find((c) => c.partnerKey === selectedPartnerKey) || null,
+    [offsetCandidates, selectedPartnerKey],
+  );
+
+  const handleSubmitOffset = async () => {
+    if (!selectedOffsetCandidate || offsetSubmitting) return;
+    if (offsetAmount <= 0 || offsetAmount > selectedOffsetCandidate.maxOffsetAmount) {
+      message.error(`Số tiền bù trừ phải từ 1 ₫ đến ${formatMoney(selectedOffsetCandidate.maxOffsetAmount)}.`);
+      return;
+    }
+    setOffsetSubmitting(true);
+    try {
+      const { data } = await debtOffsetApi.createOffset({
+        partnerKey: selectedOffsetCandidate.partnerKey,
+        offsetDate,
+        amount: offsetAmount,
+        note: offsetNote.trim(),
+      });
+      message.success(`Đã lập chứng từ bù trừ công nợ ${data?.offset?.voucherCode || ''} (${formatMoney(offsetAmount)}, Nợ 331 / Có 131).`);
+      setOffsetNote('');
+      await loadOffsetData();
+    } catch (err: any) {
+      message.error(err?.response?.data?.message || 'Không thực hiện được bù trừ công nợ.');
+    } finally {
+      setOffsetSubmitting(false);
+    }
+  };
 
   const isAr = side === 'receivable';
   const partnerTitle = isAr ? 'Khách hàng' : 'Nhà cung cấp';
@@ -150,7 +206,18 @@ export const DebtReconciliationPanel: React.FC<{
           <Checkbox checked={onlyOpenDebt} onChange={(e) => setOnlyOpenDebt(Boolean(e.target.checked))}>Chỉ hiện còn nợ</Checkbox>
           <Checkbox checked={onlyOverdue} onChange={(e) => setOnlyOverdue(Boolean(e.target.checked))}>Chỉ hiện quá hạn</Checkbox>
         </div>
-        <Button icon={<DownloadOutlined />} onClick={exportAgingExcel}>Xuất tuổi nợ Excel</Button>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <Button
+            icon={<SwapOutlined />}
+            onClick={() => {
+              setOffsetModalOpen(true);
+              void loadOffsetData();
+            }}
+          >
+            Bù trừ công nợ 131 và 331
+          </Button>
+          <Button icon={<DownloadOutlined />} onClick={exportAgingExcel}>Xuất tuổi nợ Excel</Button>
+        </div>
       </div>
 
       <div className="transparent-table-card">
@@ -247,6 +314,112 @@ export const DebtReconciliationPanel: React.FC<{
             />
           </div>
         )}
+      </Modal>
+
+      <Modal
+        title="Bù trừ công nợ Phải thu (TK 131) và Phải trả (TK 331)"
+        open={offsetModalOpen}
+        onCancel={() => !offsetSubmitting && setOffsetModalOpen(false)}
+        footer={null}
+        width={880}
+      >
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 14, marginTop: 14 }}>
+          <Alert
+            type="info"
+            showIcon
+            message="Hệ thống tự động phát hiện các đối tác vừa có công nợ Phải thu (131) vừa có công nợ Phải trả (331)"
+            description="Khi xác nhận, hệ thống tự động trừ đồng thời số dư chứng từ bán hàng và mua hàng liên quan, đồng thời ghi bút toán kép Nợ 331 / Có 131 vào Sổ Cái."
+          />
+
+          {offsetCandidates.length === 0 && !offsetLoading ? (
+            <div style={{ fontSize: 13, color: '#64748B', padding: '8px 0' }}>
+              Hiện chưa có đối tác nào phát sinh đồng thời công nợ Phải thu (131) và Phải trả (331) để bù trừ.
+            </div>
+          ) : (
+            <>
+              <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr 1fr', gap: 14 }}>
+                <div>
+                  <div style={{ fontSize: 13, marginBottom: 4 }}>Đối tác bù trừ</div>
+                  <Select
+                    value={selectedPartnerKey || undefined}
+                    placeholder="Chọn đối tác"
+                    style={{ width: '100%' }}
+                    onChange={(val: string) => {
+                      setSelectedPartnerKey(val);
+                      const hit = offsetCandidates.find((c) => c.partnerKey === val);
+                      if (hit) setOffsetAmount(Number(hit.maxOffsetAmount || 0));
+                    }}
+                    options={offsetCandidates.map((c) => ({
+                      value: c.partnerKey,
+                      label: `${c.partnerName}${c.taxCode ? ` (${c.taxCode})` : ''} · Tối đa ${formatMoney(c.maxOffsetAmount)}`,
+                    }))}
+                  />
+                </div>
+                <div>
+                  <div style={{ fontSize: 13, marginBottom: 4 }}>Ngày bù trừ</div>
+                  <Input type="date" value={offsetDate} onChange={(e: any) => setOffsetDate(e.target.value)} />
+                </div>
+                <div>
+                  <div style={{ fontSize: 13, marginBottom: 4 }}>Số tiền bù trừ (VND)</div>
+                  <Input
+                    type="number"
+                    min={0}
+                    max={selectedOffsetCandidate?.maxOffsetAmount || undefined}
+                    value={offsetAmount}
+                    onChange={(e: any) => setOffsetAmount(Math.max(0, Number(e.target.value) || 0))}
+                  />
+                </div>
+              </div>
+
+              {selectedOffsetCandidate && (
+                <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', fontSize: 13, color: '#334155' }}>
+                  <span>Phải thu 131: {formatMoney(selectedOffsetCandidate.receivableTotal)} ({selectedOffsetCandidate.salesVouchers.length} chứng từ)</span>
+                  <span>Phải trả 331: {formatMoney(selectedOffsetCandidate.payableTotal)} ({selectedOffsetCandidate.purchaseVouchers.length} chứng từ)</span>
+                  <span style={{ color: '#009688' }}>Bút toán: Nợ 331 / Có 131 = {formatMoney(offsetAmount)}</span>
+                </div>
+              )}
+
+              <div>
+                <div style={{ fontSize: 13, marginBottom: 4 }}>Diễn giải chứng từ bù trừ</div>
+                <Input value={offsetNote} onChange={(e: any) => setOffsetNote(e.target.value)} placeholder="Bù trừ công nợ theo biên bản đối chiếu hai bên" />
+              </div>
+
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+                <Button disabled={offsetSubmitting} onClick={() => setOffsetModalOpen(false)}>Đóng</Button>
+                <Button
+                  type="primary"
+                  icon={<SwapOutlined />}
+                  loading={offsetSubmitting}
+                  disabled={!selectedOffsetCandidate || offsetAmount <= 0}
+                  style={{ backgroundColor: '#009688', borderColor: '#009688' }}
+                  onClick={() => void handleSubmitOffset()}
+                >
+                  Thực hiện bù trừ và ghi Sổ Cái
+                </Button>
+              </div>
+            </>
+          )}
+
+          {offsetHistory.length > 0 && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              <div style={{ fontSize: 13.5 }}>Lịch sử chứng từ bù trừ công nợ đã lập</div>
+              <div className="transparent-table-card">
+                <KTable
+                  rowKey="key"
+                  pagination={{ pageSize: 5 }}
+                  dataSource={offsetHistory}
+                  columns={[
+                    { title: 'Số chứng từ', dataIndex: 'voucherCode', key: 'voucherCode', width: 155 },
+                    { title: 'Ngày', dataIndex: 'offsetDate', key: 'offsetDate', width: 110 },
+                    { title: 'Đối tác', dataIndex: 'partnerName', key: 'partnerName' },
+                    { title: 'Số tiền bù trừ', dataIndex: 'amount', key: 'amount', width: 150, render: (v: number) => <span style={{ color: '#009688' }}>{formatMoney(v)}</span> },
+                    { title: 'Người lập', dataIndex: 'createdBy', key: 'createdBy', width: 150 },
+                  ]}
+                />
+              </div>
+            </div>
+          )}
+        </div>
       </Modal>
     </div>
   );

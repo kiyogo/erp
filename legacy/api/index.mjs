@@ -71,6 +71,10 @@ import {
   parseVatRateValue,
   parseVietnameseEInvoiceXml,
 } from './inputEInvoiceRules.mjs';
+import {
+  computeDebtOffsetCandidates,
+  computeFiscalYearRollover,
+} from './debtOffsetAndFiscalYear.mjs';
 import { LEAVE_TYPES, MIN_REST_BETWEEN_SHIFTS_HOURS, addDaysIsoDate, annualLeaveEntitlement, carryOverDays, annualLeaveLabel, isMinor, leaveDaysProblem, normalizeLeaveType, nightHoursOfShift, overtimeMinMultiplier, restBetweenShiftsHours, shiftLegalProblems } from './attendanceRules.mjs';
 import { documentPaymentPlan, paymentJournalLines } from './paymentRules.mjs';
 import { disposalFigures, disposalFinalProblem, disposalJournal, disposalWarnings, isSaleDisposal } from './assetDisposalRules.mjs';
@@ -12056,6 +12060,254 @@ async function handleRequest(request, response) {
     });
     const updated = await db.prepare('SELECT * FROM finance_input_einvoices WHERE id = ?').get(id);
     sendJson(response, 201, { invoice: serializeInputEInvoice(updated), ledgerEntry: record });
+    return;
+  }
+
+  // Debt Offsetting (131 <-> 331) & Multi-Fiscal-Year Management / Opening Balance Rollover
+  if (request.method === 'GET' && resource === '/finance/debt-offsets/candidates') {
+    await requireAdmin(request);
+    const [salesRows, purchaseRows, historyRows] = await Promise.all([
+      db.prepare("SELECT id, record_key, payload_json FROM collection_records WHERE scope = 'finance_sales_documents'").all(),
+      db.prepare("SELECT id, record_key, payload_json FROM collection_records WHERE scope = 'finance_purchase_documents'").all(),
+      db.prepare("SELECT id, record_key, payload_json, created_at FROM collection_records WHERE scope = 'finance_debt_offsets' ORDER BY created_at DESC LIMIT 100").all(),
+    ]);
+    const salesDocs = salesRows.map((r) => ({ ...parseJsonObject(r.payload_json), key: r.record_key }));
+    const purchaseDocs = purchaseRows.map((r) => ({ ...parseJsonObject(r.payload_json), key: r.record_key }));
+    const candidates = computeDebtOffsetCandidates(salesDocs, purchaseDocs);
+    const history = historyRows.map((r) => ({ ...parseJsonObject(r.payload_json), key: r.record_key, createdAt: r.created_at }));
+    sendJson(response, 200, { candidates, history });
+    return;
+  }
+
+  if (request.method === 'POST' && resource === '/finance/debt-offsets') {
+    const actor = await requireAdmin(request);
+    const profile = await requireAccountingProfile();
+    const payload = await readJson(request, 32 * 1024);
+    const partnerKey = requiredText(payload.partnerKey, 'Đối tượng bù trừ', 200);
+    const offsetDate = requiredIsoDate(payload.offsetDate || todayInVietnam(), 'Ngày bù trừ công nợ');
+    const amount = Math.round(Number(payload.amount || 0));
+    const note = String(payload.note || '').trim().slice(0, 500);
+    if (!Number.isFinite(amount) || amount <= 0) {
+      throw new HttpError(422, 'Số tiền bù trừ công nợ phải lớn hơn 0.');
+    }
+
+    let createdOffset = null;
+    await db.transaction(async () => {
+      await requireOpenLedgerPeriod(offsetDate, profile, actor);
+      const salesRows = await db.prepare("SELECT id, record_key, payload_json FROM collection_records WHERE scope = 'finance_sales_documents'").all();
+      const purchaseRows = await db.prepare("SELECT id, record_key, payload_json FROM collection_records WHERE scope = 'finance_purchase_documents'").all();
+      const salesDocs = salesRows.map((r) => ({ ...parseJsonObject(r.payload_json), _id: r.id, key: r.record_key }));
+      const purchaseDocs = purchaseRows.map((r) => ({ ...parseJsonObject(r.payload_json), _id: r.id, key: r.record_key }));
+      const candidates = computeDebtOffsetCandidates(salesDocs, purchaseDocs);
+      const target = candidates.find((c) => c.partnerKey === partnerKey);
+      if (!target) throw new HttpError(404, 'Không tìm thấy đối tác có đồng thời công nợ Phải thu (131) và Phải trả (331).');
+      if (amount > target.maxOffsetAmount) {
+        throw new HttpError(422, `Số tiền bù trừ (${amount.toLocaleString('vi-VN')} ₫) vượt quá mức tối đa có thể bù trừ (${target.maxOffsetAmount.toLocaleString('vi-VN')} ₫).`);
+      }
+
+      const ts = now();
+      const allocateToDocs = async (docList, vouchers) => {
+        let remain = amount;
+        const applied = [];
+        for (const v of vouchers) {
+          if (remain <= 0) break;
+          const doc = docList.find((d) => d.key === v.key);
+          if (!doc) continue;
+          const currentRem = Math.max(0, Math.round(Number(doc.remainingAmount ?? ((Number(doc.finalAmount ?? doc.totalAmount ?? 0)) - Number(doc.paidAmount || 0)))));
+          const deduct = Math.min(currentRem, remain);
+          if (deduct <= 0) continue;
+          const nextPaid = Math.round(Number(doc.paidAmount || 0)) + deduct;
+          const nextRem = Math.max(0, currentRem - deduct);
+          const nextStatus = nextRem === 0 ? 'Đã thanh toán' : 'Thanh toán một phần';
+          const { _id, ...cleanDoc } = doc;
+          const updatedDoc = { ...cleanDoc, paidAmount: nextPaid, remainingAmount: nextRem, status: nextStatus, updatedAt: ts };
+          await db.prepare('UPDATE collection_records SET payload_json = ?, updated_at = ? WHERE id = ?')
+            .run(JSON.stringify(updatedDoc), ts, _id);
+          applied.push({ key: v.key, code: v.code, amount: deduct });
+          remain -= deduct;
+        }
+        return applied;
+      };
+
+      const appliedSales = await allocateToDocs(salesDocs, target.salesVouchers);
+      const appliedPurchases = await allocateToDocs(purchaseDocs, target.purchaseVouchers);
+
+      const offsetId = randomUUID();
+      const offsetKey = `debt-offset:${offsetId}`;
+      const voucherCode = `BTCN-${offsetDate.slice(0, 4)}-${offsetId.slice(0, 6).toUpperCase()}`;
+      const description = note || `Bù trừ công nợ Phải thu (131) và Phải trả (331) - ${target.partnerName}`;
+      const glRecord = {
+        key: offsetKey,
+        voucherCode,
+        entryDate: offsetDate,
+        description,
+        amount,
+        lines: [
+          { account: '331', debit: amount, credit: 0 },
+          { account: '131', debit: 0, credit: amount },
+        ],
+        partnerName: target.partnerName,
+        partnerTaxCode: target.taxCode,
+        author: actor.name,
+        authorId: actor.id,
+        status: 'Đã ghi sổ cái',
+        sourceModule: 'debt_offset',
+        sourceReference: offsetKey,
+        accountingRegime: profile.accountingRegime,
+        createdAt: ts,
+      };
+      await db.prepare(`INSERT INTO collection_records (id, scope, record_key, owner_id, payload_json, created_at, updated_at)
+        VALUES (?, 'finance_general_ledger', ?, ?, ?, ?, ?)`).run(randomUUID(), offsetKey, actor.id, JSON.stringify(glRecord), ts, ts);
+
+      createdOffset = {
+        key: offsetKey,
+        voucherCode,
+        offsetDate,
+        partnerKey: target.partnerKey,
+        partnerName: target.partnerName,
+        taxCode: target.taxCode,
+        amount,
+        note: description,
+        appliedSales,
+        appliedPurchases,
+        createdBy: actor.name,
+        createdAt: ts,
+      };
+      await db.prepare(`INSERT INTO collection_records (id, scope, record_key, owner_id, payload_json, created_at, updated_at)
+        VALUES (?, 'finance_debt_offsets', ?, ?, ?, ?, ?)`).run(offsetId, offsetKey, actor.id, JSON.stringify(createdOffset), ts, ts);
+      await recordAuditEvent(actor.id, 'create_debt_offset', 'finance_debt_offsets', offsetKey, {
+        voucherCode, partnerName: target.partnerName, amount,
+      });
+    });
+
+    sendJson(response, 201, { offset: createdOffset });
+    return;
+  }
+
+  const SETTING_FISCAL_YEARS = 'finance_fiscal_years_v1';
+  const loadFiscalYears = async () => {
+    const row = await db.prepare('SELECT setting_value FROM system_settings WHERE setting_key = ?').get(SETTING_FISCAL_YEARS);
+    const list = parseJsonObject(row?.setting_value, []);
+    if (Array.isArray(list) && list.length > 0) return list;
+    const curY = Number(todayInVietnam().slice(0, 4)) || 2026;
+    const profile = await getCompanyProfile();
+    return [{
+      year: String(curY),
+      accountingRegime: profile.accountingRegime || 'TT99',
+      startDate: `${curY}-01-01`,
+      endDate: `${curY}-12-31`,
+      status: 'active',
+      rolledOverTo: '',
+      openingVoucherCode: '',
+    }];
+  };
+  const saveFiscalYears = async (list) => {
+    const ts = now();
+    const payload = JSON.stringify(list);
+    const ex = await db.prepare('SELECT setting_key FROM system_settings WHERE setting_key = ?').get(SETTING_FISCAL_YEARS);
+    if (ex) await db.prepare('UPDATE system_settings SET setting_value = ?, updated_at = ? WHERE setting_key = ?').run(payload, ts, SETTING_FISCAL_YEARS);
+    else await db.prepare('INSERT INTO system_settings (setting_key, setting_value, updated_at) VALUES (?, ?, ?)').run(SETTING_FISCAL_YEARS, payload, ts);
+  };
+
+  if (request.method === 'GET' && resource === '/finance/fiscal-years') {
+    await requireAdmin(request);
+    const years = await loadFiscalYears();
+    sendJson(response, 200, { data: years.sort((a, b) => String(b.year).localeCompare(String(a.year))) });
+    return;
+  }
+
+  if (request.method === 'POST' && resource === '/finance/fiscal-years') {
+    const actor = await requireAdmin(request);
+    const payload = await readJson(request, 16 * 1024);
+    const yearStr = requiredText(String(payload.year || ''), 'Năm tài chính', 4);
+    if (!/^\d{4}$/.test(yearStr)) throw new HttpError(422, 'Năm tài chính phải gồm 4 chữ số (ví dụ: 2026).');
+    const accountingRegime = ['TT99', 'TT133', 'TT132', 'TT200'].includes(String(payload.accountingRegime || '').toUpperCase())
+      ? String(payload.accountingRegime).toUpperCase()
+      : 'TT99';
+    const years = await loadFiscalYears();
+    const idx = years.findIndex((y) => String(y.year) === yearStr);
+    const nextItem = {
+      year: yearStr,
+      accountingRegime,
+      startDate: requiredIsoDate(payload.startDate || `${yearStr}-01-01`, 'Ngày bắt đầu năm tài chính'),
+      endDate: requiredIsoDate(payload.endDate || `${yearStr}-12-31`, 'Ngày kết thúc năm tài chính'),
+      status: payload.status === 'closed' ? 'closed' : 'active',
+      rolledOverTo: idx >= 0 ? (years[idx].rolledOverTo || '') : '',
+      openingVoucherCode: idx >= 0 ? (years[idx].openingVoucherCode || '') : '',
+      updatedAt: now(),
+      updatedBy: actor.name,
+    };
+    if (idx >= 0) years[idx] = nextItem;
+    else years.push(nextItem);
+    await saveFiscalYears(years);
+    await recordAuditEvent(actor.id, 'upsert_fiscal_year', 'finance_fiscal_years', yearStr, { accountingRegime });
+    sendJson(response, 200, { fiscalYear: nextItem, data: years.sort((a, b) => String(b.year).localeCompare(String(a.year))) });
+    return;
+  }
+
+  if (request.method === 'GET' && resource === '/finance/fiscal-years/rollover-preview') {
+    await requireAdmin(request);
+    const fromYear = Number(url.searchParams.get('fromYear') || todayInVietnam().slice(0, 4));
+    const toYear = Number(url.searchParams.get('toYear') || (fromYear + 1));
+    const glRows = await db.prepare("SELECT payload_json FROM collection_records WHERE scope = 'finance_general_ledger'").all();
+    const glEntries = glRows.map((r) => parseJsonObject(r.payload_json));
+    const preview = computeFiscalYearRollover(glEntries, fromYear, toYear);
+    const existing = await db.prepare("SELECT record_key FROM collection_records WHERE scope = 'finance_general_ledger' AND record_key = ? LIMIT 1").get(`rollover:${fromYear}-to-${toYear}`);
+    sendJson(response, 200, { ...preview, alreadyRolledOver: Boolean(existing) });
+    return;
+  }
+
+  if (request.method === 'POST' && resource === '/finance/fiscal-years/rollover') {
+    const actor = await requireAdmin(request);
+    const profile = await requireAccountingProfile();
+    const payload = await readJson(request, 16 * 1024);
+    const fromYear = Number(payload.fromYear);
+    const toYear = Number(payload.toYear || (fromYear + 1));
+    const glRows = await db.prepare("SELECT payload_json FROM collection_records WHERE scope = 'finance_general_ledger'").all();
+    const glEntries = glRows.map((r) => parseJsonObject(r.payload_json));
+    const rollover = computeFiscalYearRollover(glEntries, fromYear, toYear);
+    if (!rollover.balanced || rollover.lines.length === 0) {
+      throw new HttpError(422, `Chưa có số dư cân đối cuối năm ${fromYear} để kết chuyển sang năm ${toYear}.`);
+    }
+    const rolloverKey = `rollover:${fromYear}-to-${toYear}`;
+    const voucherCode = `SDDK-${toYear}-KC`;
+    const ts = now();
+    let createdEntry = null;
+    await db.transaction(async () => {
+      await requireOpenLedgerPeriod(rollover.openingDate, profile, actor);
+      const dup = await db.prepare("SELECT record_key FROM collection_records WHERE scope = 'finance_general_ledger' AND record_key = ? LIMIT 1").get(rolloverKey);
+      if (dup) throw new HttpError(409, `Đã thực hiện kết chuyển số dư từ năm ${fromYear} sang năm ${toYear}.`);
+      createdEntry = {
+        key: rolloverKey,
+        voucherCode,
+        entryDate: rollover.openingDate,
+        description: `Kết chuyển số dư đầu năm ${toYear} từ cuối năm ${fromYear} (gồm chuyển 4212 sang 4211)`,
+        amount: rollover.totalDebit,
+        lines: rollover.lines,
+        author: actor.name,
+        authorId: actor.id,
+        status: 'Đã ghi sổ cái',
+        sourceModule: 'fiscal_year_rollover',
+        sourceReference: rolloverKey,
+        accountingRegime: profile.accountingRegime,
+        createdAt: ts,
+      };
+      await db.prepare(`INSERT INTO collection_records (id, scope, record_key, owner_id, payload_json, created_at, updated_at)
+        VALUES (?, 'finance_general_ledger', ?, ?, ?, ?, ?)`).run(randomUUID(), rolloverKey, actor.id, JSON.stringify(createdEntry), ts, ts);
+
+      const years = await loadFiscalYears();
+      const srcIdx = years.findIndex((y) => String(y.year) === String(fromYear));
+      if (srcIdx >= 0) years[srcIdx] = { ...years[srcIdx], rolledOverTo: String(toYear), status: 'closed' };
+      else years.push({ year: String(fromYear), accountingRegime: profile.accountingRegime || 'TT99', startDate: `${fromYear}-01-01`, endDate: `${fromYear}-12-31`, status: 'closed', rolledOverTo: String(toYear), openingVoucherCode: '' });
+      const dstIdx = years.findIndex((y) => String(y.year) === String(toYear));
+      if (dstIdx >= 0) years[dstIdx] = { ...years[dstIdx], openingVoucherCode: voucherCode };
+      else years.push({ year: String(toYear), accountingRegime: profile.accountingRegime || 'TT99', startDate: `${toYear}-01-01`, endDate: `${toYear}-12-31`, status: 'active', rolledOverTo: '', openingVoucherCode: voucherCode });
+      await saveFiscalYears(years);
+      await recordAuditEvent(actor.id, 'fiscal_year_rollover', 'finance_fiscal_years', rolloverKey, {
+        fromYear, toYear, lineCount: rollover.lines.length, totalDebit: rollover.totalDebit,
+      });
+    });
+    sendJson(response, 201, { rollover, ledgerEntry: createdEntry });
     return;
   }
 

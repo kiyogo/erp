@@ -1,11 +1,12 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { DeleteOutlined, PlusOutlined, ReloadOutlined, SaveOutlined } from '@ant-design/icons';
-import { Alert, Button, Card, Input, Select, Tag, message } from '../../custom-ui';
+import { DeleteOutlined, PlusOutlined, ReloadOutlined, SaveOutlined, SwapOutlined } from '@ant-design/icons';
+import { Alert, Button, Card, Input, Modal, Select, Tag, message } from '../../custom-ui';
 import { KTable } from '../../components/KTable';
 import {
   financeDocumentsApi,
   financePaymentAccountsApi,
+  fiscalYearsApi,
   generalLedgerApi,
   type FinanceDocument,
   type FinancePaymentAccount,
@@ -64,6 +65,75 @@ export const OpeningBalancesTab: React.FC<{
     createRow('4111', 0, 0),
   ]);
   const [saving, setSaving] = useState(false);
+  const [fiscalYears, setFiscalYears] = useState<any[]>([]);
+  const [fyModalOpen, setFyModalOpen] = useState(false);
+  const [newFyYear, setNewFyYear] = useState(String(currentYear + 1));
+  const [newFyRegime, setNewFyRegime] = useState('TT99');
+  const [rolloverOpen, setRolloverOpen] = useState(false);
+  const [rolloverFromYear, setRolloverFromYear] = useState(currentYear);
+  const [rolloverPreview, setRolloverPreview] = useState<any>(null);
+  const [rolloverLoading, setRolloverLoading] = useState(false);
+  const [rolloverExecuting, setRolloverExecuting] = useState(false);
+
+  const loadFiscalYears = async () => {
+    try {
+      const { data } = await fiscalYearsApi.list();
+      setFiscalYears(Array.isArray(data?.data) ? data.data : []);
+    } catch {
+      // ignore if user lacks permission
+    }
+  };
+
+  useEffect(() => {
+    void loadFiscalYears();
+  }, []);
+
+  const loadRolloverPreview = async (fromY: number) => {
+    setRolloverLoading(true);
+    try {
+      const { data } = await fiscalYearsApi.previewRollover(fromY, fromY + 1);
+      setRolloverPreview(data);
+    } catch (err: any) {
+      setRolloverPreview(null);
+      message.error(err?.response?.data?.message || 'Không tính được số dư kết chuyển năm.');
+    } finally {
+      setRolloverLoading(false);
+    }
+  };
+
+  const handleSaveFiscalYear = async () => {
+    if (!/^\d{4}$/.test(newFyYear.trim())) {
+      message.error('Năm tài chính phải gồm 4 chữ số.');
+      return;
+    }
+    setSaving(true);
+    try {
+      const { data } = await fiscalYearsApi.upsert({ year: newFyYear.trim(), accountingRegime: newFyRegime });
+      setFiscalYears(Array.isArray(data?.data) ? data.data : []);
+      setFyModalOpen(false);
+      message.success(`Đã lưu năm tài chính ${newFyYear.trim()} (${newFyRegime}).`);
+    } catch (err: any) {
+      message.error(err?.response?.data?.message || 'Không lưu được năm tài chính.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleExecuteRollover = async () => {
+    if (!rolloverPreview || rolloverExecuting) return;
+    setRolloverExecuting(true);
+    try {
+      await fiscalYearsApi.executeRollover({ fromYear: rolloverFromYear, toYear: rolloverFromYear + 1 });
+      message.success(`Đã kết chuyển số dư cuối năm ${rolloverFromYear} sang đầu năm ${rolloverFromYear + 1} vào Sổ Cái.`);
+      setRolloverOpen(false);
+      await loadFiscalYears();
+      await onSaved();
+    } catch (err: any) {
+      message.error(err?.response?.data?.message || 'Không thực hiện được chuyển số dư năm tài chính.');
+    } finally {
+      setRolloverExecuting(false);
+    }
+  };
 
   const accountOptions = useMemo(() => {
     const map = new Map<string, string>();
@@ -209,6 +279,159 @@ export const OpeningBalancesTab: React.FC<{
           <div style={{ marginTop: 12, fontSize: 12.5, color: '#D97706' }}>{check.error}</div>
         )}
       </Card>
+
+      <Card title="Quản lý nhiều năm tài chính và Chuyển số dư sang năm mới" style={{ borderRadius: 8 }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 12 }}>
+          <span style={{ fontSize: 13, color: '#64748B' }}>
+            Thiết lập chế độ kế toán theo từng năm (TT99, TT133, TT132) và tự động kết chuyển số dư cuối năm N sang đầu năm N+1 (kết chuyển lãi/lỗ 4212 sang 4211).
+          </span>
+          <div style={{ display: 'flex', gap: 8 }}>
+            <Button icon={<PlusOutlined />} onClick={() => setFyModalOpen(true)}>Thêm năm tài chính</Button>
+            <Button
+              type="primary"
+              icon={<SwapOutlined />}
+              style={{ backgroundColor: '#009688', borderColor: '#009688' }}
+              onClick={() => {
+                setRolloverFromYear(fiscalYear);
+                setRolloverOpen(true);
+                void loadRolloverPreview(fiscalYear);
+              }}
+            >
+              Chuyển số dư sang năm mới
+            </Button>
+          </div>
+        </div>
+
+        <div className="transparent-table-card">
+          <KTable
+            rowKey="year"
+            pagination={false}
+            dataSource={fiscalYears}
+            locale={{ emptyText: 'Chưa cấu hình danh sách năm tài chính.' }}
+            columns={[
+              { title: 'Năm tài chính', dataIndex: 'year', key: 'year', width: 130, render: (y: string) => `Năm ${y}` },
+              { title: 'Chế độ kế toán', dataIndex: 'accountingRegime', key: 'accountingRegime', width: 140, render: (r: string) => <Tag color="cyan">{r}</Tag> },
+              { title: 'Kỳ hoạt động', key: 'range', render: (_: unknown, r: any) => `${r.startDate} đến ${r.endDate}` },
+              {
+                title: 'Trạng thái',
+                dataIndex: 'status',
+                key: 'status',
+                width: 150,
+                render: (s: string, r: any) => (
+                  <Tag color={s === 'closed' ? 'default' : 'success'}>
+                    {r.rolledOverTo ? `Đã chuyển sang ${r.rolledOverTo}` : s === 'closed' ? 'Đã đóng' : 'Đang hoạt động'}
+                  </Tag>
+                ),
+              },
+              { title: 'Chứng từ mở sổ', dataIndex: 'openingVoucherCode', key: 'openingVoucherCode', width: 170, render: (v: string) => v || '-' },
+            ]}
+          />
+        </div>
+      </Card>
+
+      <Modal
+        title="Thêm hoặc cập nhật năm tài chính"
+        open={fyModalOpen}
+        onCancel={() => !saving && setFyModalOpen(false)}
+        footer={null}
+        width={480}
+      >
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 14, marginTop: 14 }}>
+          <div>
+            <div style={{ fontSize: 13, marginBottom: 4 }}>Năm tài chính</div>
+            <Input value={newFyYear} onChange={(e: any) => setNewFyYear(e.target.value)} placeholder="2027" />
+          </div>
+          <div>
+            <div style={{ fontSize: 13, marginBottom: 4 }}>Chế độ kế toán áp dụng</div>
+            <Select
+              value={newFyRegime}
+              style={{ width: '100%' }}
+              onChange={(val: string) => setNewFyRegime(val)}
+              options={[
+                { value: 'TT99', label: 'TT99/2025/TT-BTC (Doanh nghiệp từ 2026)' },
+                { value: 'TT133', label: 'TT133/2016/TT-BTC (Doanh nghiệp nhỏ và vừa)' },
+                { value: 'TT132', label: 'TT132/2018/TT-BTC (Doanh nghiệp siêu nhỏ)' },
+                { value: 'TT200', label: 'TT200/2014/TT-BTC (Đối chiếu kỳ trước 2026)' },
+              ]}
+            />
+          </div>
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+            <Button disabled={saving} onClick={() => setFyModalOpen(false)}>Hủy</Button>
+            <Button type="primary" style={{ backgroundColor: '#009688', borderColor: '#009688' }} loading={saving} onClick={() => void handleSaveFiscalYear()}>
+              Lưu năm tài chính
+            </Button>
+          </div>
+        </div>
+      </Modal>
+
+      <Modal
+        title={`Kết chuyển số dư từ năm ${rolloverFromYear} sang năm ${rolloverFromYear + 1}`}
+        open={rolloverOpen}
+        onCancel={() => !rolloverExecuting && setRolloverOpen(false)}
+        footer={null}
+        width={760}
+      >
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 14, marginTop: 14 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+            <span style={{ fontSize: 13 }}>Năm nguồn:</span>
+            <Select
+              value={rolloverFromYear}
+              style={{ width: 130 }}
+              onChange={(yr: number) => {
+                setRolloverFromYear(Number(yr));
+                void loadRolloverPreview(Number(yr));
+              }}
+              options={[currentYear - 1, currentYear, currentYear + 1].map((y) => ({ value: y, label: `Năm ${y}` }))}
+            />
+            <span style={{ fontSize: 13, color: '#64748B' }}>
+              Chuyển sang đầu năm {rolloverFromYear + 1} ({rolloverFromYear + 1}-01-01)
+            </span>
+          </div>
+
+          {rolloverPreview && (
+            <>
+              <Alert
+                type={rolloverPreview.alreadyRolledOver ? 'warning' : rolloverPreview.balanced ? 'success' : 'warning'}
+                showIcon
+                message={
+                  rolloverPreview.alreadyRolledOver
+                    ? `Đã kết chuyển số dư từ năm ${rolloverPreview.fromYear} sang năm ${rolloverPreview.toYear}.`
+                    : rolloverPreview.balanced
+                      ? `Số dư cân đối Nợ = Có (${formatMoney(rolloverPreview.totalDebit)}) từ ${rolloverPreview.sourceEntryCount} bút toán năm ${rolloverPreview.fromYear}.`
+                      : 'Chưa có số dư cân đối để chuyển sang năm mới.'
+                }
+                description={`Lợi nhuận chưa phân phối chuyển sang TK 4211 đầu năm ${rolloverPreview.toYear}: ${formatMoney(rolloverPreview.retainedEarnings4211NetCredit)}.`}
+              />
+              <div className="transparent-table-card">
+                <KTable
+                  rowKey="account"
+                  loading={rolloverLoading}
+                  pagination={{ pageSize: 10 }}
+                  dataSource={rolloverPreview.lines || []}
+                  columns={[
+                    { title: 'Tài khoản', dataIndex: 'account', key: 'account', width: 130, render: (a: string) => `TK ${a}` },
+                    { title: 'Dư Nợ đầu năm mới', dataIndex: 'debit', key: 'debit', render: (v: number) => v ? formatMoney(v) : '-' },
+                    { title: 'Dư Có đầu năm mới', dataIndex: 'credit', key: 'credit', render: (v: number) => v ? formatMoney(v) : '-' },
+                  ]}
+                />
+              </div>
+            </>
+          )}
+
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+            <Button disabled={rolloverExecuting} onClick={() => setRolloverOpen(false)}>Đóng</Button>
+            <Button
+              type="primary"
+              loading={rolloverExecuting}
+              disabled={!rolloverPreview?.balanced || rolloverPreview?.alreadyRolledOver}
+              style={{ backgroundColor: '#009688', borderColor: '#009688' }}
+              onClick={() => void handleExecuteRollover()}
+            >
+              Xác nhận chuyển số dư sang năm {rolloverFromYear + 1}
+            </Button>
+          </div>
+        </div>
+      </Modal>
     </div>
   );
 };
