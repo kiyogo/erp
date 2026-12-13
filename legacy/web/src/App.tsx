@@ -38,6 +38,7 @@ import { findItemByPath } from './utils/routeHelper';
 import { NotificationDropdown } from './components/notification/NotificationDropdown';
 import { MobileBottomNav } from './components/navigation/MobileBottomNav';
 import { AppLauncher } from './components/navigation/AppLauncher';
+import { QuickCommandPalette } from './components/navigation/QuickCommandPalette';
 import { getEmployeeOnboardingStorage, isEmployeeOnboardingComplete } from './modules/employee/onboardingStorage';
 import { EmployeeProfileWizard } from './modules/employee/EmployeeProfileWizard';
 import { EkycService } from './modules/ekyc/services/ekycService';
@@ -737,6 +738,15 @@ const AppLayout: React.FC = () => {
                 if (isMobile) setMobileDrawerOpen(false);
               }}
             />
+            {!isMobile && (
+              <QuickCommandPalette
+                items={currentMenuItems}
+                isDark={isDark}
+                onNavigate={() => {
+                  if (isMobile) setMobileDrawerOpen(false);
+                }}
+              />
+            )}
           </div>
 
           {/* Right: Notification Center & User Dropdown */}

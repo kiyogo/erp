@@ -250,6 +250,11 @@ export const EInvoiceModule: React.FC = () => {
   const [listSourceFilter, setListSourceFilter] = useState<'all' | 'synced' | 'internal'>('all');
   const [syncedReasonModal, setSyncedReasonModal] = useState<{ id: string; referenceCode: string; action: 'adjust' | 'replace' } | null>(null);
   const [syncedReason, setSyncedReason] = useState('');
+  const [syncedReasonItemName, setSyncedReasonItemName] = useState('');
+  const [syncedReasonUnit, setSyncedReasonUnit] = useState('');
+  const [syncedReasonVatRate, setSyncedReasonVatRate] = useState('');
+  const [editingSyncedDraft, setEditingSyncedDraft] = useState<TaxHubEInvoice | null>(null);
+  const [syncedDraftForm] = Form.useForm();
   const [syncedBusy, setSyncedBusy] = useState(false);
   const [liveJob, setLiveJob] = useState<{
     active: boolean;
@@ -894,12 +899,15 @@ export const EInvoiceModule: React.FC = () => {
 
   const openBankIssueModal = () => {
     bankIssueForm.resetFields();
+    const defaultVat = sepayCfg?.einvoiceDefaultVatRate !== null && sepayCfg?.einvoiceDefaultVatRate !== undefined
+      ? Number(sepayCfg.einvoiceDefaultVatRate)
+      : 10;
     bankIssueForm.setFieldsValue({
       buyerType: 'individual',
       buyerName: 'Bán cho người tiêu dùng',
-      itemName: 'Dịch vụ công nghệ thông tin',
-      unit: 'Lần',
-      vatRate: 10,
+      itemName: sepayCfg?.einvoiceDefaultItemName || 'Dịch vụ công nghệ thông tin',
+      unit: sepayCfg?.einvoiceDefaultUnit || 'Lần',
+      vatRate: defaultVat,
       templateCode: sepayCfg?.einvoiceTemplateCode || '1',
       invoiceSeries: sepayCfg?.einvoiceSeries || 'C26TKN',
     });
@@ -1100,6 +1108,56 @@ export const EInvoiceModule: React.FC = () => {
     }).finally(() => setSyncedBusy(false));
   };
 
+  const openSyncedDraftEditor = (inv: TaxHubEInvoice) => {
+    const firstItem: any = Array.isArray(inv.items) && inv.items.length > 0 ? inv.items[0] : {};
+    syncedDraftForm.resetFields();
+    syncedDraftForm.setFieldsValue({
+      buyerType: inv.buyer?.type === 'organization' ? 'organization' : 'individual',
+      buyerName: inv.buyer?.name || 'Bán cho người tiêu dùng',
+      buyerTaxCode: inv.buyer?.taxCode || '',
+      buyerAddress: inv.buyer?.address || '',
+      buyerEmail: inv.buyer?.email || '',
+      buyerPhone: inv.buyer?.phone || '',
+      itemCode: firstItem.item_code || firstItem.code || sepayCfg?.einvoiceDefaultItemCode || 'DV01',
+      itemName: firstItem.item_name || firstItem.name || sepayCfg?.einvoiceDefaultItemName || 'Dịch vụ công nghệ thông tin',
+      unit: firstItem.unit || sepayCfg?.einvoiceDefaultUnit || 'Lần',
+      vatRate: String(firstItem.tax_rate ?? inv.vatRate ?? 8),
+      templateCode: inv.templateCode || sepayCfg?.einvoiceTemplateCode || '1',
+      invoiceSeries: inv.invoiceSeries || sepayCfg?.einvoiceSeries || 'C26TKN',
+    });
+    setEditingSyncedDraft(inv);
+  };
+
+  const submitSyncedDraftEditor = async (values: any) => {
+    if (!editingSyncedDraft || syncedBusy) return;
+    setSyncedBusy(true);
+    try {
+      await taxHubApi.updateSyncedEInvoice(editingSyncedDraft.id, {
+        buyer: {
+          type: values.buyerType === 'organization' ? 'organization' : 'individual',
+          name: String(values.buyerName || 'Bán cho người tiêu dùng').trim(),
+          taxCode: String(values.buyerTaxCode || '').trim(),
+          address: String(values.buyerAddress || '').trim(),
+          email: String(values.buyerEmail || '').trim(),
+          phone: String(values.buyerPhone || '').trim(),
+        },
+        itemCode: String(values.itemCode || 'DV01').trim(),
+        itemName: String(values.itemName || 'Dịch vụ công nghệ thông tin').trim(),
+        unit: String(values.unit || 'Lần').trim(),
+        vatRate: Number(values.vatRate ?? 8),
+        templateCode: String(values.templateCode || '1').trim(),
+        invoiceSeries: String(values.invoiceSeries || 'C26TKN').trim(),
+      });
+      message.success(`Đã lưu thay đổi bản nháp ${editingSyncedDraft.referenceCode}.`);
+      setEditingSyncedDraft(null);
+      await loadSyncedData();
+    } catch (err: any) {
+      message.error(err?.response?.data?.message || 'Không lưu được bản nháp hóa đơn.');
+    } finally {
+      setSyncedBusy(false);
+    }
+  };
+
   const submitSyncedReason = async () => {
     if (!syncedReasonModal || syncedBusy) return;
     const clean = syncedReason.trim();
@@ -1109,11 +1167,19 @@ export const EInvoiceModule: React.FC = () => {
     }
     setSyncedBusy(true);
     try {
-      if (syncedReasonModal.action === 'adjust') await taxHubApi.adjustEInvoice(syncedReasonModal.id, clean);
-      else await taxHubApi.replaceEInvoice(syncedReasonModal.id, clean);
+      const extra = {
+        ...(syncedReasonItemName.trim() ? { itemName: syncedReasonItemName.trim() } : {}),
+        ...(syncedReasonUnit.trim() ? { unit: syncedReasonUnit.trim() } : {}),
+        ...(syncedReasonVatRate !== '' ? { targetVatRate: Number(syncedReasonVatRate) } : {}),
+      };
+      if (syncedReasonModal.action === 'adjust') await taxHubApi.adjustEInvoice(syncedReasonModal.id, clean, extra);
+      else await taxHubApi.replaceEInvoice(syncedReasonModal.id, clean, extra);
       message.success(syncedReasonModal.action === 'replace' ? 'Đã gửi yêu cầu thay thế hóa đơn qua nhà cung cấp.' : 'Đã gửi yêu cầu điều chỉnh hóa đơn qua nhà cung cấp.');
       setSyncedReasonModal(null);
       setSyncedReason('');
+      setSyncedReasonItemName('');
+      setSyncedReasonUnit('');
+      setSyncedReasonVatRate('');
       await loadSyncedData();
     } catch (err: any) {
       message.error(err?.response?.data?.message || 'Thao tác hóa đơn điện tử thất bại.');
@@ -2005,24 +2071,53 @@ export const EInvoiceModule: React.FC = () => {
                               </Button>
                             )}
                             {['draft', 'failed'].includes(inv.status) && (
-                              <Button
-                                type="primary"
-                                icon={<SendOutlined />}
-                                disabled={syncedBusy || blockedByCashGate}
-                                title={blockedByCashGate ? 'Chỉ được phát hành sau khi giao dịch ngân hàng đã đồng bộ và hoàn thành phiếu Thu chi.' : 'Phát hành hóa đơn lên SePay'}
-                                style={blockedByCashGate ? undefined : { backgroundColor: '#009688', borderColor: '#009688' }}
-                                onClick={() => handleSyncedAction(inv, 'issue')}
-                              >
-                                Phát hành
-                              </Button>
+                              <>
+                                <Button
+                                  icon={<EditOutlined />}
+                                  disabled={syncedBusy}
+                                  onClick={() => openSyncedDraftEditor(inv)}
+                                >
+                                  Sửa
+                                </Button>
+                                <Button
+                                  type="primary"
+                                  icon={<SendOutlined />}
+                                  disabled={syncedBusy || blockedByCashGate}
+                                  title={blockedByCashGate ? 'Chỉ được phát hành sau khi giao dịch ngân hàng đã đồng bộ và hoàn thành phiếu Thu chi.' : 'Phát hành hóa đơn lên SePay'}
+                                  style={blockedByCashGate ? undefined : { backgroundColor: '#009688', borderColor: '#009688' }}
+                                  onClick={() => handleSyncedAction(inv, 'issue')}
+                                >
+                                  Phát hành
+                                </Button>
+                              </>
                             )}
                             {inv.status === 'voided_draft' && <span style={{ fontSize: 12, color: '#64748B' }}>Không xuất HĐ</span>}
                             {inv.status === 'issued' && (
                               <>
-                                <Button disabled={syncedBusy} onClick={() => { setSyncedReason(''); setSyncedReasonModal({ id: inv.id, referenceCode: inv.referenceCode, action: 'adjust' }); }}>
+                                <Button
+                                  disabled={syncedBusy}
+                                  onClick={() => {
+                                    const first: any = Array.isArray(inv.items) && inv.items.length > 0 ? inv.items[0] : {};
+                                    setSyncedReason('');
+                                    setSyncedReasonItemName(String(first.item_name || first.name || ''));
+                                    setSyncedReasonUnit(String(first.unit || ''));
+                                    setSyncedReasonVatRate(String(first.tax_rate ?? inv.vatRate ?? ''));
+                                    setSyncedReasonModal({ id: inv.id, referenceCode: inv.referenceCode, action: 'adjust' });
+                                  }}
+                                >
                                   Điều chỉnh
                                 </Button>
-                                <Button disabled={syncedBusy} onClick={() => { setSyncedReason(''); setSyncedReasonModal({ id: inv.id, referenceCode: inv.referenceCode, action: 'replace' }); }}>
+                                <Button
+                                  disabled={syncedBusy}
+                                  onClick={() => {
+                                    const first: any = Array.isArray(inv.items) && inv.items.length > 0 ? inv.items[0] : {};
+                                    setSyncedReason('');
+                                    setSyncedReasonItemName(String(first.item_name || first.name || ''));
+                                    setSyncedReasonUnit(String(first.unit || ''));
+                                    setSyncedReasonVatRate(String(first.tax_rate ?? inv.vatRate ?? ''));
+                                    setSyncedReasonModal({ id: inv.id, referenceCode: inv.referenceCode, action: 'replace' });
+                                  }}
+                                >
                                   Thay thế
                                 </Button>
                               </>
@@ -2146,23 +2241,129 @@ export const EInvoiceModule: React.FC = () => {
       )}
 
       <Modal
+        title={editingSyncedDraft ? `Sửa bản nháp ${editingSyncedDraft.referenceCode}` : 'Sửa bản nháp hóa đơn'}
+        open={Boolean(editingSyncedDraft)}
+        onCancel={() => !syncedBusy && setEditingSyncedDraft(null)}
+        footer={null}
+        width={760}
+      >
+        <Form form={syncedDraftForm} layout="vertical" onFinish={submitSyncedDraftEditor} style={{ marginTop: 14 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 2fr 1fr', gap: 14 }}>
+            <Form.Item name="buyerType" label="Đối tượng mua" style={{ marginBottom: 0 }}>
+              <Select options={[{ value: 'individual', label: 'Cá nhân / Người tiêu dùng' }, { value: 'organization', label: 'Doanh nghiệp / Tổ chức' }]} />
+            </Form.Item>
+            <Form.Item name="buyerName" label="Tên người mua / đơn vị" rules={[{ required: true, message: 'Nhập tên người mua' }]} style={{ marginBottom: 0 }}>
+              <Input placeholder="Bán cho người tiêu dùng" />
+            </Form.Item>
+            <Form.Item name="buyerTaxCode" label="Mã số thuế" style={{ marginBottom: 0 }}>
+              <Input placeholder="Mã số thuế nếu có" />
+            </Form.Item>
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr 1fr', gap: 14, marginTop: 14 }}>
+            <Form.Item name="buyerAddress" label="Địa chỉ người mua" style={{ marginBottom: 0 }}>
+              <Input placeholder="Địa chỉ xuất hóa đơn" />
+            </Form.Item>
+            <Form.Item name="buyerEmail" label="Email nhận hóa đơn" style={{ marginBottom: 0 }}>
+              <Input placeholder="Email nhận hóa đơn" />
+            </Form.Item>
+            <Form.Item name="buyerPhone" label="Số điện thoại" style={{ marginBottom: 0 }}>
+              <Input placeholder="Số điện thoại" />
+            </Form.Item>
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr 1fr 1fr', gap: 14, marginTop: 14 }}>
+            <Form.Item name="itemName" label="Tên hàng hóa, dịch vụ" rules={[{ required: true, message: 'Nhập tên hàng hóa, dịch vụ' }]} style={{ marginBottom: 0 }}>
+              <Input placeholder="Dịch vụ công nghệ thông tin" />
+            </Form.Item>
+            <Form.Item name="itemCode" label="Mã hàng" style={{ marginBottom: 0 }}>
+              <Input placeholder="DV01" />
+            </Form.Item>
+            <Form.Item name="unit" label="Đơn vị tính" rules={[{ required: true, message: 'Nhập đơn vị tính' }]} style={{ marginBottom: 0 }}>
+              <Input placeholder="Lần" />
+            </Form.Item>
+            <Form.Item name="vatRate" label="Thuế suất GTGT" style={{ marginBottom: 0 }}>
+              <Select
+                options={[
+                  { value: '8', label: '8%' },
+                  { value: '10', label: '10%' },
+                  { value: '5', label: '5%' },
+                  { value: '0', label: '0%' },
+                  { value: '-2', label: 'Không chịu thuế' },
+                  { value: '-1', label: 'Không kê khai' },
+                ]}
+              />
+            </Form.Item>
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14, marginTop: 14 }}>
+            <Form.Item name="templateCode" label="Mẫu số hóa đơn" style={{ marginBottom: 0 }}>
+              <Input placeholder="1" />
+            </Form.Item>
+            <Form.Item name="invoiceSeries" label="Ký hiệu hóa đơn" style={{ marginBottom: 0 }}>
+              <Input placeholder="C26TKN" />
+            </Form.Item>
+          </div>
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 14 }}>
+            <Button disabled={syncedBusy} onClick={() => setEditingSyncedDraft(null)}>Hủy</Button>
+            <Button type="primary" htmlType="submit" loading={syncedBusy} style={{ backgroundColor: '#009688', borderColor: '#009688' }}>Lưu thay đổi</Button>
+          </div>
+        </Form>
+      </Modal>
+
+      <Modal
         title={syncedReasonModal?.action === 'replace' ? `Thay thế hóa đơn ${syncedReasonModal.referenceCode}` : `Điều chỉnh hóa đơn ${syncedReasonModal?.referenceCode || ''}`}
         open={Boolean(syncedReasonModal)}
         onCancel={() => !syncedBusy && setSyncedReasonModal(null)}
         footer={null}
-        width={480}
+        width={560}
       >
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 12, marginTop: 14 }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 14, marginTop: 14 }}>
           <div style={{ fontSize: 13, color: '#64748B' }}>
             {syncedReasonModal?.action === 'replace'
               ? 'Yêu cầu thay thế sẽ được gửi tới nhà cung cấp hóa đơn điện tử để lập hóa đơn thay thế theo quy định.'
               : 'Yêu cầu điều chỉnh sẽ được gửi tới nhà cung cấp hóa đơn điện tử để lập hóa đơn điều chỉnh theo quy định.'}
           </div>
-          <Input
-            value={syncedReason}
-            onChange={(e: any) => setSyncedReason(e.target.value)}
-            placeholder={syncedReasonModal?.action === 'replace' ? 'Nhập lý do thay thế hóa đơn' : 'Nhập lý do điều chỉnh hóa đơn'}
-          />
+          <div>
+            <div style={{ fontSize: 13, marginBottom: 4 }}>Lý do</div>
+            <Input
+              value={syncedReason}
+              onChange={(e: any) => setSyncedReason(e.target.value)}
+              placeholder={syncedReasonModal?.action === 'replace' ? 'Nhập lý do thay thế hóa đơn' : 'Nhập lý do điều chỉnh hóa đơn'}
+            />
+          </div>
+          <div>
+            <div style={{ fontSize: 13, marginBottom: 4 }}>Tên hàng hóa, dịch vụ mới</div>
+            <Input
+              value={syncedReasonItemName}
+              onChange={(e: any) => setSyncedReasonItemName(e.target.value)}
+              placeholder="Giữ nguyên hoặc nhập tên hàng hóa, dịch vụ mới"
+            />
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
+            <div>
+              <div style={{ fontSize: 13, marginBottom: 4 }}>Đơn vị tính</div>
+              <Input
+                value={syncedReasonUnit}
+                onChange={(e: any) => setSyncedReasonUnit(e.target.value)}
+                placeholder="Gói, Lần..."
+              />
+            </div>
+            <div>
+              <div style={{ fontSize: 13, marginBottom: 4 }}>Thuế suất GTGT</div>
+              <Select
+                value={syncedReasonVatRate || undefined}
+                placeholder="Giữ theo hóa đơn gốc"
+                style={{ width: '100%' }}
+                onChange={(val: string) => setSyncedReasonVatRate(val || '')}
+                options={[
+                  { value: '8', label: '8%' },
+                  { value: '10', label: '10%' },
+                  { value: '5', label: '5%' },
+                  { value: '0', label: '0%' },
+                  { value: '-2', label: 'Không chịu thuế' },
+                  { value: '-1', label: 'Không kê khai' },
+                ]}
+              />
+            </div>
+          </div>
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
             <Button disabled={syncedBusy} onClick={() => setSyncedReasonModal(null)}>Hủy</Button>
             <Button type="primary" loading={syncedBusy} style={{ backgroundColor: '#009688', borderColor: '#009688' }} onClick={() => void submitSyncedReason()}>Gửi nhà cung cấp</Button>

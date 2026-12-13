@@ -1925,6 +1925,7 @@ export interface TaxHubEInvoice {
   vatAmount: number;
   totalAmount: number;
   buyer: Record<string, any>;
+  items?: Array<Record<string, any>>;
   status: string;
   trackingCode: string;
   pdfUrl: string;
@@ -2294,8 +2295,30 @@ export const taxHubApi = {
     api.get<{ decree: string; draftsNeedingFixCount: number; issuedWithIssuesCount: number; productionIssuedWithIssuesCount: number; sandboxIssuedWithIssuesCount: number; draftsSample: any[]; issuedWithIssues: any[] }>('/tax-hub/einvoices/compliance-audit'),
   normalizeEInvoiceDrafts: (payload?: { dryRun?: boolean; appCode?: string; targetVatRate?: number | null }) =>
     api.post<{ dryRun: boolean; totalScanned: number; updatedCount: number; unchangedCount: number; vatRecalculatedCount?: number }>('/tax-hub/einvoices/normalize-drafts', payload || {}),
-  adjustEInvoice: (id: string, reason: string) => api.post<{ invoice: TaxHubEInvoice }>(`/tax-hub/einvoices/${encodeURIComponent(id)}/adjust`, { reason }),
-  replaceEInvoice: (id: string, reason: string) => api.post<{ invoice: TaxHubEInvoice }>(`/tax-hub/einvoices/${encodeURIComponent(id)}/replace`, { reason }),
+  updateSyncedEInvoice: (
+    id: string,
+    payload: {
+      buyer?: Record<string, unknown>;
+      items?: Array<Record<string, unknown>>;
+      itemCode?: string;
+      itemName?: string;
+      unit?: string;
+      vatRate?: number;
+      templateCode?: string;
+      invoiceSeries?: string;
+      issuedDate?: string;
+    },
+  ) => api.patch<{ invoice: TaxHubEInvoice }>(`/tax-hub/einvoices/${encodeURIComponent(id)}`, payload),
+  adjustEInvoice: (
+    id: string,
+    reason: string,
+    extra?: { itemName?: string; itemCode?: string; unit?: string; targetVatRate?: number | null; buyer?: Record<string, unknown> },
+  ) => api.post<{ invoice: TaxHubEInvoice }>(`/tax-hub/einvoices/${encodeURIComponent(id)}/adjust`, { reason, ...(extra || {}) }),
+  replaceEInvoice: (
+    id: string,
+    reason: string,
+    extra?: { itemName?: string; itemCode?: string; unit?: string; targetVatRate?: number | null; buyer?: Record<string, unknown> },
+  ) => api.post<{ invoice: TaxHubEInvoice }>(`/tax-hub/einvoices/${encodeURIComponent(id)}/replace`, { reason, ...(extra || {}) }),
   listApps: () => api.get<{ data: TaxHubApp[]; availableScopes: string[] }>('/tax-hub/apps'),
   createApp: (payload: { appCode: string; name: string; scopes: string[]; webhookUrl?: string; defaultServiceCode?: string }) =>
     api.post<{ app: TaxHubApp; apiKey: string; webhookSecret: string }>('/tax-hub/apps', payload),
