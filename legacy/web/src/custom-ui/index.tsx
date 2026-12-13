@@ -3689,103 +3689,54 @@ export const Popconfirm: React.FC<any> = ({
   okButtonProps,
 }) => {
   const [open, setOpen] = useState(false);
-  const [coords, setCoords] = useState({ top: 0, left: 0 });
-  const [arrowOffset, setArrowOffset] = useState(0);
-  const [placement, setPlacement] = useState<'top' | 'bottom' | 'left' | 'right'>('top');
+  const [coords, setCoords] = useState({ top: 0, left: 0, ready: false });
+  const [arrowPos, setArrowPos] = useState(140);
+  const [placement, setPlacement] = useState<'top' | 'bottom'>('top');
   const triggerRef = useRef<HTMLDivElement>(null);
   const popoverRef = useRef<HTMLDivElement>(null);
   const { shouldRender: shouldRenderPopconfirm, animClass: popconfirmAnimClass, overlayRef: popconfirmOverlayRef } = useOverlayAnimation(open, 140);
 
   const updateCoords = () => {
-    if (triggerRef.current) {
-      const rect = triggerRef.current.getBoundingClientRect();
-      const scrollX = window.pageXOffset || document.documentElement.scrollLeft;
-      const scrollY = window.pageYOffset || document.documentElement.scrollTop;
-      
-      const spaceTop = rect.top;
-      const spaceBottom = window.innerHeight - rect.bottom;
-      const spaceLeft = rect.left;
-      const spaceRight = window.innerWidth - rect.right;
-      
-      let computedPlacement: 'top' | 'bottom' | 'left' | 'right' = 'top';
-      
-      if (spaceTop < 140) {
-        if (spaceBottom >= 140) {
-          computedPlacement = 'bottom';
-        } else if (spaceLeft >= 280) {
-          computedPlacement = 'left';
-        } else if (spaceRight >= 280) {
-          computedPlacement = 'right';
-        } else {
-          computedPlacement = 'bottom';
-        }
-      } else if (spaceRight < 160) {
-        if (spaceLeft >= 280) {
-          computedPlacement = 'left';
-        } else if (spaceBottom >= 140) {
-          computedPlacement = 'bottom';
-        } else {
-          computedPlacement = 'top';
-        }
-      } else if (spaceLeft < 160) {
-        if (spaceRight >= 280) {
-          computedPlacement = 'right';
-        } else if (spaceBottom >= 140) {
-          computedPlacement = 'bottom';
-        } else {
-          computedPlacement = 'top';
-        }
-      }
-      
-      setPlacement(computedPlacement);
+    if (!triggerRef.current) return;
+    const rect = triggerRef.current.getBoundingClientRect();
+    const popWidth = popoverRef.current?.offsetWidth || 320;
+    const popHeight = popoverRef.current?.offsetHeight || 116;
+    const gap = 10;
+    const margin = 12;
 
-      const popWidth = 270;
-      const popHeight = popoverRef.current ? popoverRef.current.offsetHeight : 120;
+    const spaceTop = rect.top;
+    const spaceBottom = window.innerHeight - rect.bottom;
+    const computedPlacement: 'top' | 'bottom' = (spaceTop >= popHeight + gap + margin || spaceTop >= spaceBottom)
+      ? 'top'
+      : 'bottom';
 
-      let top = rect.top + scrollY;
-      let left = rect.left + scrollX;
-      let calculatedArrowOffset = 0;
+    const rawLeft = rect.left + rect.width / 2 - popWidth / 2;
+    const left = Math.max(margin, Math.min(window.innerWidth - popWidth - margin, rawLeft));
+    const top = computedPlacement === 'top'
+      ? Math.max(margin, rect.top - popHeight - gap)
+      : Math.min(window.innerHeight - popHeight - margin, rect.bottom + gap);
+    const arrowLeft = Math.max(16, Math.min(popWidth - 16, rect.left + rect.width / 2 - left));
 
-      if (computedPlacement === 'top' || computedPlacement === 'bottom') {
-        const rawLeft = rect.left + rect.width / 2;
-        const clampedLeft = Math.max(popWidth / 2 + 16, Math.min(window.innerWidth - popWidth / 2 - 16, rawLeft));
-        left = clampedLeft + scrollX;
-        calculatedArrowOffset = rawLeft - clampedLeft;
-
-        if (computedPlacement === 'top') {
-          top = rect.top + scrollY;
-        } else {
-          top = rect.bottom + scrollY;
-        }
-      } else if (computedPlacement === 'left' || computedPlacement === 'right') {
-        const rawTop = rect.top + rect.height / 2;
-        const clampedTop = Math.max(popHeight / 2 + 16, Math.min(window.innerHeight - popHeight / 2 - 16, rawTop));
-        top = clampedTop + scrollY;
-        calculatedArrowOffset = rawTop - clampedTop;
-
-        if (computedPlacement === 'left') {
-          left = rect.left + scrollX;
-        } else {
-          left = rect.right + scrollX;
-        }
-      }
-
-      setCoords({ top, left });
-      setArrowOffset(calculatedArrowOffset);
-    }
+    setPlacement(computedPlacement);
+    setCoords({ top, left, ready: true });
+    setArrowPos(arrowLeft);
   };
 
   useEffect(() => {
     if (open) {
       updateCoords();
-      const timer = setTimeout(updateCoords, 10);
+      const raf1 = requestAnimationFrame(updateCoords);
+      const timer = setTimeout(updateCoords, 30);
       window.addEventListener('scroll', updateCoords, true);
       window.addEventListener('resize', updateCoords);
       return () => {
+        cancelAnimationFrame(raf1);
         clearTimeout(timer);
         window.removeEventListener('scroll', updateCoords, true);
         window.removeEventListener('resize', updateCoords);
       };
+    } else {
+      setCoords((prev) => ({ ...prev, ready: false }));
     }
   }, [open]);
 
@@ -3804,93 +3755,79 @@ export const Popconfirm: React.FC<any> = ({
 
   const popoverElement = shouldRenderPopconfirm && createPortal(
     <div
-      ref={(node) => {
-        popoverRef.current = node;
-        popconfirmOverlayRef.current = node;
-      }}
-      className={`ant-popover ${popconfirmAnimClass === 'enter' ? 'k-pop-enter' : 'k-pop-exit'}`}
+      ref={popoverRef}
+      className="ant-popover"
       style={{
-        position: 'absolute',
+        position: 'fixed',
         top: coords.top,
         left: coords.left,
-        transform: 
-          placement === 'left' ? 'translate(calc(-100% - 8px), -50%)' : 
-          placement === 'right' ? 'translate(8px, -50%)' :
-          placement === 'bottom' ? 'translate(-50%, 8px)' :
-          'translate(-50%, calc(-100% - 8px))',
         zIndex: 9999,
-        width: 270,
+        minWidth: 280,
+        maxWidth: 'min(360px, calc(100vw - 24px))',
         boxSizing: 'border-box',
         pointerEvents: 'auto',
+        visibility: coords.ready ? 'visible' : 'hidden',
       }}
       onClick={(e) => e.stopPropagation()}
     >
       <div
-        className="ant-popover-content"
-        style={{
-          background: '#ffffff',
-          border: '1px solid var(--antd-border)',
-          borderRadius: 6,
-          boxShadow: '0 6px 16px rgba(0, 0, 0, 0.08)',
-          padding: 12,
-          position: 'relative',
-          zIndex: 2,
-        }}
+        ref={popconfirmOverlayRef}
+        className={popconfirmAnimClass === 'enter' ? 'k-pop-enter' : 'k-pop-exit'}
+        style={{ position: 'relative' }}
       >
-        <div className="ant-popover-inner-content">
-          <div style={{ display: 'flex', gap: 8, alignItems: 'start', fontSize: 14 }}>
-            <WarningFilled style={{ color: 'var(--antd-warning)', fontSize: 16, marginTop: 2, flexShrink: 0 }} />
-            <div style={{ color: 'var(--antd-text)', wordBreak: 'break-word', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden', lineHeight: '1.4' }}>{title}</div>
-          </div>
-          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 12 }}>
-            <Button size="small" onClick={() => { setOpen(false); onCancel && onCancel(); }}>
-              {cancelText}
-            </Button>
-            <Button type="primary" size="small" onClick={() => { setOpen(false); onConfirm && onConfirm(); }} {...okButtonProps}>
-              {okText}
-            </Button>
+        <div
+          className="ant-popover-content"
+          style={{
+            background: '#ffffff',
+            border: '1px solid var(--antd-border)',
+            borderRadius: 8,
+            boxShadow: '0 8px 24px rgba(15, 23, 42, 0.14)',
+            padding: 14,
+            position: 'relative',
+            zIndex: 2,
+          }}
+        >
+          <div className="ant-popover-inner-content">
+            <div style={{ display: 'flex', gap: 8, alignItems: 'flex-start', fontSize: 14 }}>
+              <WarningFilled style={{ color: 'var(--antd-warning)', fontSize: 16, marginTop: 2, flexShrink: 0 }} />
+              <div style={{ color: 'var(--antd-text)', wordBreak: 'break-word', whiteSpace: 'normal', lineHeight: 1.45 }}>
+                {title}
+              </div>
+            </div>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 12, flexWrap: 'wrap' }}>
+              <Button onClick={() => { setOpen(false); onCancel && onCancel(); }}>
+                {cancelText}
+              </Button>
+              <Button type="primary" onClick={() => { setOpen(false); onConfirm && onConfirm(); }} {...okButtonProps}>
+                {okText}
+              </Button>
+            </div>
           </div>
         </div>
+        <div
+          style={{
+            position: 'absolute',
+            width: 10,
+            height: 10,
+            background: '#ffffff',
+            transform: 'rotate(45deg)',
+            zIndex: 3,
+            boxSizing: 'border-box',
+            left: arrowPos - 5,
+            ...(placement === 'top'
+              ? {
+                  bottom: -5,
+                  borderRight: '1px solid var(--antd-border)',
+                  borderBottom: '1px solid var(--antd-border)',
+                }
+              : {
+                  top: -5,
+                  borderLeft: '1px solid var(--antd-border)',
+                  borderTop: '1px solid var(--antd-border)',
+                }),
+          }}
+        />
       </div>
-      {/* Dynamic Arrow Pointer */}
-      <div
-        style={{
-          position: 'absolute',
-          width: 8,
-          height: 8,
-          background: '#ffffff',
-          transform: 'rotate(45deg)',
-          zIndex: 3,
-          boxSizing: 'border-box',
-          ...(
-            placement === 'top' ? {
-              bottom: -4,
-              left: `calc(50% + ${arrowOffset}px)`,
-              marginLeft: -4,
-              borderRight: '1px solid var(--antd-border)',
-              borderBottom: '1px solid var(--antd-border)',
-            } : placement === 'bottom' ? {
-              top: -4,
-              left: `calc(50% + ${arrowOffset}px)`,
-              marginLeft: -4,
-              borderLeft: '1px solid var(--antd-border)',
-              borderTop: '1px solid var(--antd-border)',
-            } : placement === 'left' ? {
-              right: -4,
-              top: `calc(50% + ${arrowOffset}px)`,
-              marginTop: -4,
-              borderRight: '1px solid var(--antd-border)',
-              borderTop: '1px solid var(--antd-border)',
-            } : { // right
-              left: -4,
-              top: `calc(50% + ${arrowOffset}px)`,
-              marginTop: -4,
-              borderLeft: '1px solid var(--antd-border)',
-              borderBottom: '1px solid var(--antd-border)',
-            }
-          )
-        }}
-      />
     </div>,
     document.body
   );
@@ -6057,51 +5994,57 @@ export const Popover: React.FC<{
       </div>
       {shouldRenderPopover && (
         <div
-          ref={popoverOverlayRef}
-          className={`ant-popover ant-popover-placement-${placement} ${popoverAnimClass === 'enter' ? 'k-pop-enter' : 'k-pop-exit'}`}
           style={{
             position: 'absolute',
             ...(placement === 'top' ? { bottom: '100%', left: '50%', transform: 'translateX(-50%)', marginBottom: 12 } : {}),
             ...(placement === 'bottom' ? { top: '100%', left: '50%', transform: 'translateX(-50%)', marginTop: 12 } : {}),
-            background: '#ffffff',
-            border: 'none',
-            borderRadius: 8,
-            boxShadow: '0 6px 16px 0 rgba(0, 0, 0, 0.08), 0 3px 6px -4px rgba(0, 0, 0, 0.12)',
             zIndex: 1050,
-            minWidth: 180,
-            padding: 0,
-            color: 'rgba(0, 0, 0, 0.88)',
-            ...style,
           }}
         >
-          <div className="ant-popover-inner" style={{ padding: '12px 16px' }}>
-            {title && (
-              <div className="ant-popover-title" style={{ fontWeight: 600, fontSize: 14, marginBottom: 8, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <span>{title}</span>
-                {onClose && (
-                  <span onClick={(e) => { e.stopPropagation(); setIsOpen(false); onClose(); }} style={{ cursor: 'pointer', color: 'rgba(0,0,0,0.45)', fontWeight: 'normal', fontSize: 16 }}>×</span>
-                )}
+          <div
+            ref={popoverOverlayRef}
+            className={`ant-popover ant-popover-placement-${placement} ${popoverAnimClass === 'enter' ? 'k-pop-enter' : 'k-pop-exit'}`}
+            style={{
+              position: 'relative',
+              background: '#ffffff',
+              border: 'none',
+              borderRadius: 8,
+              boxShadow: '0 6px 16px 0 rgba(0, 0, 0, 0.08), 0 3px 6px -4px rgba(0, 0, 0, 0.12)',
+              minWidth: 180,
+              padding: 0,
+              color: 'rgba(0, 0, 0, 0.88)',
+              ...style,
+            }}
+          >
+            <div className="ant-popover-inner" style={{ padding: '12px 16px' }}>
+              {title && (
+                <div className="ant-popover-title" style={{ fontWeight: 400, fontSize: 14, marginBottom: 8, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <span>{title}</span>
+                  {onClose && (
+                    <span onClick={(e) => { e.stopPropagation(); setIsOpen(false); onClose(); }} style={{ cursor: 'pointer', color: 'rgba(0,0,0,0.45)', fontWeight: 'normal', fontSize: 16 }}>×</span>
+                  )}
+                </div>
+              )}
+              <div className="ant-popover-inner-content" style={{ fontSize: 14 }}>
+                {content}
               </div>
-            )}
-            <div className="ant-popover-inner-content" style={{ fontSize: 14 }}>
-              {content}
             </div>
+            {arrow && (
+              <div
+                className="ant-popover-arrow"
+                style={{
+                  position: 'absolute',
+                  width: 8,
+                  height: 8,
+                  background: '#ffffff',
+                  transform: 'rotate(45deg)',
+                  boxShadow: placement === 'top' ? '2px 2px 5px rgba(0,0,0,0.03)' : '-1px -1px 3px rgba(0,0,0,0.03)',
+                  ...(placement === 'top' ? { bottom: -4, left: 'calc(50% - 4px)', borderRight: '1px solid rgba(0,0,0,0.05)', borderBottom: '1px solid rgba(0,0,0,0.05)' } : {}),
+                  ...(placement === 'bottom' ? { top: -4, left: 'calc(50% - 4px)', borderLeft: '1px solid rgba(0,0,0,0.05)', borderTop: '1px solid rgba(0,0,0,0.05)' } : {}),
+                }}
+              />
+            )}
           </div>
-          {arrow && (
-            <div
-              className="ant-popover-arrow"
-              style={{
-                position: 'absolute',
-                width: 8,
-                height: 8,
-                background: '#ffffff',
-                transform: 'rotate(45deg)',
-                boxShadow: placement === 'top' ? '2px 2px 5px rgba(0,0,0,0.03)' : '-1px -1px 3px rgba(0,0,0,0.03)',
-                ...(placement === 'top' ? { bottom: -4, left: 'calc(50% - 4px)', borderRight: '1px solid rgba(0,0,0,0.05)', borderBottom: '1px solid rgba(0,0,0,0.05)' } : {}),
-                ...(placement === 'bottom' ? { top: -4, left: 'calc(50% - 4px)', borderLeft: '1px solid rgba(0,0,0,0.05)', borderTop: '1px solid rgba(0,0,0,0.05)' } : {}),
-              }}
-            />
-          )}
         </div>
       )}
     </div>
