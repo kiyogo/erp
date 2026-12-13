@@ -1293,6 +1293,48 @@ export async function initDatabaseSchema() {
     CREATE INDEX IF NOT EXISTS tax_hub_einvoices_app_ext_idx ON tax_hub_einvoices(app_code, external_id);
     CREATE INDEX IF NOT EXISTS tax_hub_einvoices_event_idx ON tax_hub_einvoices(event_id);
 
+    CREATE TABLE IF NOT EXISTS finance_input_einvoices (
+      id TEXT PRIMARY KEY,
+      dedup_key TEXT NOT NULL UNIQUE,
+      template_code TEXT NOT NULL DEFAULT '1',
+      invoice_series TEXT NOT NULL DEFAULT '',
+      invoice_number TEXT NOT NULL DEFAULT '',
+      invoice_date TEXT NOT NULL DEFAULT '',
+      cqt_code TEXT NOT NULL DEFAULT '',
+      lookup_code TEXT NOT NULL DEFAULT '',
+      seller_tax_code TEXT NOT NULL DEFAULT '',
+      seller_name TEXT NOT NULL DEFAULT '',
+      seller_address TEXT NOT NULL DEFAULT '',
+      buyer_tax_code TEXT NOT NULL DEFAULT '',
+      buyer_name TEXT NOT NULL DEFAULT '',
+      payment_method TEXT NOT NULL DEFAULT 'CK',
+      currency TEXT NOT NULL DEFAULT 'VND',
+      subtotal_amount BIGINT NOT NULL DEFAULT 0,
+      vat_rate INTEGER NOT NULL DEFAULT 10,
+      vat_amount BIGINT NOT NULL DEFAULT 0,
+      total_amount BIGINT NOT NULL DEFAULT 0,
+      items_json TEXT NOT NULL DEFAULT '[]',
+      source TEXT NOT NULL DEFAULT 'xml_upload',
+      has_digital_signature INTEGER NOT NULL DEFAULT 0 CHECK (has_digital_signature IN (0, 1)),
+      non_cash_required INTEGER NOT NULL DEFAULT 0 CHECK (non_cash_required IN (0, 1)),
+      non_cash_compliant INTEGER NOT NULL DEFAULT 1 CHECK (non_cash_compliant IN (0, 1)),
+      deductible_vat INTEGER NOT NULL DEFAULT 1 CHECK (deductible_vat IN (0, 1)),
+      compliance_note TEXT NOT NULL DEFAULT '',
+      status TEXT NOT NULL DEFAULT 'verified',
+      bank_tx_id TEXT NOT NULL DEFAULT '',
+      cash_transaction_id TEXT NOT NULL DEFAULT '',
+      gl_entry_key TEXT NOT NULL DEFAULT '',
+      expense_account TEXT NOT NULL DEFAULT '6427',
+      vat_account TEXT NOT NULL DEFAULT '1331',
+      payable_account TEXT NOT NULL DEFAULT '331',
+      notes TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS finance_input_einvoices_date_idx ON finance_input_einvoices(invoice_date DESC);
+    CREATE INDEX IF NOT EXISTS finance_input_einvoices_seller_idx ON finance_input_einvoices(seller_tax_code, invoice_date DESC);
+    CREATE INDEX IF NOT EXISTS finance_input_einvoices_status_idx ON finance_input_einvoices(status, invoice_date DESC);
+
     CREATE TABLE IF NOT EXISTS finance_cash_web_integrations (
       id TEXT PRIMARY KEY,
       code TEXT NOT NULL UNIQUE,

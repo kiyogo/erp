@@ -64,6 +64,13 @@ import {
   savePeriodLocksMap,
   serializePeriodLocksForYear,
 } from './accountingPeriodLockAndAudit.mjs';
+import {
+  buildInputEInvoiceDedupKey,
+  evaluateInputEInvoiceCompliance,
+  normalizeIsoDate as normalizeInputInvDate,
+  parseVatRateValue,
+  parseVietnameseEInvoiceXml,
+} from './inputEInvoiceRules.mjs';
 import { LEAVE_TYPES, MIN_REST_BETWEEN_SHIFTS_HOURS, addDaysIsoDate, annualLeaveEntitlement, carryOverDays, annualLeaveLabel, isMinor, leaveDaysProblem, normalizeLeaveType, nightHoursOfShift, overtimeMinMultiplier, restBetweenShiftsHours, shiftLegalProblems } from './attendanceRules.mjs';
 import { documentPaymentPlan, paymentJournalLines } from './paymentRules.mjs';
 import { disposalFigures, disposalFinalProblem, disposalJournal, disposalWarnings, isSaleDisposal } from './assetDisposalRules.mjs';
@@ -11650,6 +11657,405 @@ async function handleRequest(request, response) {
     await recordAuditEvent(actor.id, 'clear_books_audit_ignore', 'finance_books_audit', `${period}:${ruleCode}`, {});
     const audit = await runAccountingBooksAudit(db, { period });
     sendJson(response, 200, audit);
+    return;
+  }
+
+  // Input E-Invoices (TT78/ND123 XML import, GDT Excel import, 5M non-cash VAT compliance, auto bank matching & 1-click GL posting)
+  const serializeInputEInvoice = (row) => ({
+    id: row.id,
+    dedupKey: row.dedup_key,
+    templateCode: row.template_code,
+    invoiceSeries: row.invoice_series,
+    invoiceNumber: row.invoice_number,
+    invoiceDate: row.invoice_date,
+    cqtCode: row.cqt_code,
+    lookupCode: row.lookup_code,
+    sellerTaxCode: row.seller_tax_code,
+    sellerName: row.seller_name,
+    sellerAddress: row.seller_address,
+    buyerTaxCode: row.buyer_tax_code,
+    buyerName: row.buyer_name,
+    paymentMethod: row.payment_method,
+    currency: row.currency,
+    subtotalAmount: Number(row.subtotal_amount || 0),
+    vatRate: Number(row.vat_rate || 0),
+    vatAmount: Number(row.vat_amount || 0),
+    totalAmount: Number(row.total_amount || 0),
+    items: parseJsonObject(row.items_json, []),
+    source: row.source,
+    hasDigitalSignature: Boolean(row.has_digital_signature),
+    nonCashRequired: Boolean(row.non_cash_required),
+    nonCashCompliant: Boolean(row.non_cash_compliant),
+    deductibleVat: Boolean(row.deductible_vat),
+    complianceNote: row.compliance_note || '',
+    status: row.status,
+    bankTxId: row.bank_tx_id || '',
+    cashTransactionId: row.cash_transaction_id || '',
+    glEntryKey: row.gl_entry_key || '',
+    expenseAccount: row.expense_account || '6427',
+    vatAccount: row.vat_account || '1331',
+    payableAccount: row.payable_account || '331',
+    notes: row.notes || '',
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  });
+
+  const autoMatchBankOutForInputInvoice = async (invDate, totalAmount, sellerName, invoiceNumber) => {
+    const amt = Math.round(Number(totalAmount || 0));
+    if (amt <= 0) return { bankTxId: '', cashTransactionId: '' };
+    const bankRows = await db.prepare("SELECT id, transaction_date, amount, content, reference_code FROM tax_hub_bank_transactions WHERE transfer_type = 'out' AND ABS(amount - ?) <= 1000 ORDER BY transaction_date DESC LIMIT 30").all(amt);
+    const invMs = invDate ? Date.parse(`${invDate}T00:00:00Z`) : NaN;
+    const sellerTok = String(sellerName || '').toLowerCase().split(/\s+/).filter((w) => w.length >= 4)[0] || '';
+    const invNoTok = String(invoiceNumber || '').replace(/^0+(?=\d)/, '').toLowerCase();
+    let bestBank = null;
+    for (const b of bankRows) {
+      const bDate = String(b.transaction_date || '').slice(0, 10);
+      const bMs = bDate ? Date.parse(`${bDate}T00:00:00Z`) : NaN;
+      const dayDiff = Number.isFinite(invMs) && Number.isFinite(bMs) ? Math.abs(bMs - invMs) / 86_400_000 : 99;
+      const content = `${b.content || ''} ${b.reference_code || ''}`.toLowerCase();
+      if ((invNoTok && content.includes(invNoTok)) || (sellerTok && content.includes(sellerTok) && dayDiff <= 30) || dayDiff <= 7) {
+        bestBank = b;
+        break;
+      }
+    }
+    if (!bestBank) return { bankTxId: '', cashTransactionId: '' };
+    const cashRow = await db.prepare("SELECT id FROM cash_transactions WHERE bank_tx_id = ? AND status <> 'Đã hủy' LIMIT 1").get(bestBank.id);
+    return { bankTxId: bestBank.id, cashTransactionId: cashRow?.id || '' };
+  };
+
+  if (request.method === 'GET' && resource === '/finance/input-einvoices') {
+    await requireAdmin(request);
+    const from = String(url.searchParams.get('from') || '').trim();
+    const to = String(url.searchParams.get('to') || '').trim();
+    const search = String(url.searchParams.get('search') || '').trim().toLowerCase();
+    const compliance = String(url.searchParams.get('compliance') || 'all').trim();
+    const rows = await db.prepare('SELECT * FROM finance_input_einvoices ORDER BY invoice_date DESC, created_at DESC').all();
+    let list = rows.map(serializeInputEInvoice);
+    if (from) list = list.filter((r) => r.invoiceDate >= from);
+    if (to) list = list.filter((r) => r.invoiceDate <= to);
+    if (search) {
+      list = list.filter((r) =>
+        `${r.invoiceSeries} ${r.invoiceNumber} ${r.sellerName} ${r.sellerTaxCode} ${r.cqtCode} ${r.notes}`.toLowerCase().includes(search),
+      );
+    }
+    if (compliance === 'risk_non_cash') list = list.filter((r) => r.nonCashRequired && !r.nonCashCompliant);
+    else if (compliance === 'deductible') list = list.filter((r) => r.deductibleVat);
+    else if (compliance === 'unposted') list = list.filter((r) => !r.glEntryKey && r.status !== 'cancelled');
+
+    const bankOutCandidates = await db.prepare("SELECT id, transaction_date, amount, content, reference_code, account_number FROM tax_hub_bank_transactions WHERE transfer_type = 'out' ORDER BY transaction_date DESC LIMIT 200").all();
+    const summary = {
+      totalCount: list.length,
+      totalSubtotal: list.reduce((s, r) => s + r.subtotalAmount, 0),
+      totalVat: list.reduce((s, r) => s + r.vatAmount, 0),
+      deductibleVatTotal: list.filter((r) => r.deductibleVat).reduce((s, r) => s + r.vatAmount, 0),
+      totalAmount: list.reduce((s, r) => s + r.totalAmount, 0),
+      riskNonCashCount: list.filter((r) => r.nonCashRequired && !r.nonCashCompliant).length,
+      postedCount: list.filter((r) => Boolean(r.glEntryKey)).length,
+    };
+    sendJson(response, 200, {
+      data: list,
+      summary,
+      bankOutCandidates: bankOutCandidates.map((b) => ({
+        id: b.id,
+        date: String(b.transaction_date || '').slice(0, 10),
+        amount: Number(b.amount || 0),
+        content: b.content || '',
+        referenceCode: b.reference_code || '',
+        accountNumber: b.account_number || '',
+      })),
+    });
+    return;
+  }
+
+  const upsertNormalizedInputInvoice = async (inv, actorId) => {
+    const dedupKey = buildInputEInvoiceDedupKey(inv);
+    if (!dedupKey || dedupKey.endsWith('|')) {
+      throw new Error('Thiếu số hóa đơn đầu vào.');
+    }
+    const existing = await db.prepare('SELECT id FROM finance_input_einvoices WHERE dedup_key = ? LIMIT 1').get(dedupKey);
+    if (existing) return { created: false, skipped: true, id: existing.id };
+    const matched = await autoMatchBankOutForInputInvoice(inv.invoiceDate, inv.totalAmount, inv.sellerName, inv.invoiceNumber);
+    const hasBank = Boolean(matched.bankTxId || matched.cashTransactionId || inv.bankTxId);
+    const comp = evaluateInputEInvoiceCompliance(inv, { hasBankPayment: hasBank });
+    const ts = now();
+    const id = randomUUID();
+    await db.prepare(`INSERT INTO finance_input_einvoices (
+      id, dedup_key, template_code, invoice_series, invoice_number, invoice_date, cqt_code, lookup_code,
+      seller_tax_code, seller_name, seller_address, buyer_tax_code, buyer_name, payment_method, currency,
+      subtotal_amount, vat_rate, vat_amount, total_amount, items_json, source, has_digital_signature,
+      non_cash_required, non_cash_compliant, deductible_vat, compliance_note, status,
+      bank_tx_id, cash_transaction_id, gl_entry_key, expense_account, vat_account, payable_account, notes,
+      created_at, updated_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '', ?, '1331', ?, ?, ?, ?)`)
+      .run(
+        id,
+        dedupKey,
+        String(inv.templateCode || '1').trim(),
+        String(inv.invoiceSeries || '').trim(),
+        String(inv.invoiceNumber || '').trim(),
+        normalizeInputInvDate(inv.invoiceDate) || todayInVietnam(),
+        String(inv.cqtCode || '').trim(),
+        String(inv.lookupCode || '').trim(),
+        String(inv.sellerTaxCode || '').trim(),
+        String(inv.sellerName || '').trim(),
+        String(inv.sellerAddress || '').trim(),
+        String(inv.buyerTaxCode || '').trim(),
+        String(inv.buyerName || '').trim(),
+        String(inv.paymentMethod || 'TM/CK').trim(),
+        String(inv.currency || 'VND').trim(),
+        Math.round(Number(inv.subtotalAmount || 0)),
+        Number(inv.vatRate || 0),
+        Math.round(Number(inv.vatAmount || 0)),
+        Math.round(Number(inv.totalAmount || 0)),
+        JSON.stringify(Array.isArray(inv.items) ? inv.items : []),
+        String(inv.source || 'manual'),
+        inv.hasDigitalSignature ? 1 : 0,
+        comp.nonCashRequired ? 1 : 0,
+        comp.nonCashCompliant ? 1 : 0,
+        comp.deductibleVat ? 1 : 0,
+        comp.complianceNote,
+        comp.nonCashRequired && !comp.nonCashCompliant ? 'pending_payment' : 'verified',
+        inv.bankTxId || matched.bankTxId || '',
+        inv.cashTransactionId || matched.cashTransactionId || '',
+        String(inv.expenseAccount || '6427').trim(),
+        String(inv.payableAccount || (hasBank ? '1121' : '331')).trim(),
+        String(inv.notes || '').trim(),
+        ts,
+        ts,
+      );
+    await recordAuditEvent(actorId, 'create_input_einvoice', 'finance_input_einvoices', id, {
+      invoiceSeries: inv.invoiceSeries,
+      invoiceNumber: inv.invoiceNumber,
+      sellerTaxCode: inv.sellerTaxCode,
+      totalAmount: inv.totalAmount,
+      source: inv.source,
+    });
+    return { created: true, skipped: false, id, matchedBank: Boolean(matched.bankTxId) };
+  };
+
+  if (request.method === 'POST' && resource === '/finance/input-einvoices/import-xml') {
+    const actor = await requireAdmin(request);
+    const payload = await readJson(request, 12 * 1024 * 1024);
+    const files = Array.isArray(payload.files) ? payload.files.slice(0, 100) : [];
+    if (!files.length) throw new HttpError(422, 'Vui lòng chọn ít nhất 1 tệp XML hóa đơn điện tử đầu vào.');
+    let createdCount = 0;
+    let skippedCount = 0;
+    let matchedBankCount = 0;
+    const errors = [];
+    for (const file of files) {
+      const fileName = String(file?.fileName || 'invoice.xml');
+      try {
+        const parsed = parseVietnameseEInvoiceXml(String(file?.xmlText || ''));
+        const res = await upsertNormalizedInputInvoice(parsed, actor.id);
+        if (res.created) {
+          createdCount += 1;
+          if (res.matchedBank) matchedBankCount += 1;
+        } else {
+          skippedCount += 1;
+        }
+      } catch (err) {
+        errors.push({ fileName, error: err?.message || 'Lỗi đọc tệp XML.' });
+      }
+    }
+    sendJson(response, 200, { totalFiles: files.length, createdCount, skippedCount, matchedBankCount, errors });
+    return;
+  }
+
+  if (request.method === 'POST' && resource === '/finance/input-einvoices/import-rows') {
+    const actor = await requireAdmin(request);
+    const payload = await readJson(request, 8 * 1024 * 1024);
+    const rows = Array.isArray(payload.rows) ? payload.rows.slice(0, 1000) : [];
+    if (!rows.length) throw new HttpError(422, 'Không có dòng hóa đơn đầu vào nào để nhập.');
+    let createdCount = 0;
+    let skippedCount = 0;
+    let matchedBankCount = 0;
+    const errors = [];
+    for (let i = 0; i < rows.length; i += 1) {
+      const r = rows[i] || {};
+      try {
+        const subtotal = Math.round(Number(r.subtotalAmount || 0));
+        const vat = Math.round(Number(r.vatAmount || 0));
+        const total = Math.round(Number(r.totalAmount || (subtotal + vat)));
+        const res = await upsertNormalizedInputInvoice({
+          templateCode: r.templateCode || '1',
+          invoiceSeries: r.invoiceSeries || '',
+          invoiceNumber: r.invoiceNumber || '',
+          invoiceDate: normalizeInputInvDate(r.invoiceDate),
+          cqtCode: r.cqtCode || '',
+          sellerTaxCode: r.sellerTaxCode || '',
+          sellerName: r.sellerName || '',
+          sellerAddress: r.sellerAddress || '',
+          paymentMethod: r.paymentMethod || 'TM/CK',
+          subtotalAmount: subtotal || Math.max(0, total - vat),
+          vatRate: parseVatRateValue(r.vatRate ?? (subtotal > 0 && vat > 0 ? Math.round((vat / subtotal) * 100) : 0)),
+          vatAmount: vat,
+          totalAmount: total,
+          source: 'gdt_excel',
+          notes: r.notes || '',
+        }, actor.id);
+        if (res.created) {
+          createdCount += 1;
+          if (res.matchedBank) matchedBankCount += 1;
+        } else {
+          skippedCount += 1;
+        }
+      } catch (err) {
+        errors.push({ row: i + 1, error: err?.message || 'Dòng hóa đơn không hợp lệ.' });
+      }
+    }
+    sendJson(response, 200, { totalRows: rows.length, createdCount, skippedCount, matchedBankCount, errors });
+    return;
+  }
+
+  if (request.method === 'POST' && resource === '/finance/input-einvoices') {
+    const actor = await requireAdmin(request);
+    const payload = await readJson(request, 64 * 1024);
+    const invoiceNumber = requiredText(payload.invoiceNumber, 'Số hóa đơn', 60);
+    const sellerName = requiredText(payload.sellerName, 'Tên người bán', 255);
+    const subtotalAmount = Math.max(0, Math.round(Number(payload.subtotalAmount || 0)));
+    const vatRate = parseVatRateValue(payload.vatRate ?? 10);
+    const vatAmount = payload.vatAmount !== undefined ? Math.max(0, Math.round(Number(payload.vatAmount))) : (vatRate > 0 ? Math.round((subtotalAmount * vatRate) / 100) : 0);
+    const totalAmount = Math.max(0, Math.round(Number(payload.totalAmount ?? (subtotalAmount + vatAmount))));
+    const res = await upsertNormalizedInputInvoice({
+      templateCode: payload.templateCode || '1',
+      invoiceSeries: payload.invoiceSeries || '',
+      invoiceNumber,
+      invoiceDate: payload.invoiceDate || todayInVietnam(),
+      cqtCode: payload.cqtCode || '',
+      sellerTaxCode: payload.sellerTaxCode || '',
+      sellerName,
+      sellerAddress: payload.sellerAddress || '',
+      paymentMethod: payload.paymentMethod || 'TM/CK',
+      subtotalAmount,
+      vatRate,
+      vatAmount,
+      totalAmount,
+      expenseAccount: payload.expenseAccount || '6427',
+      payableAccount: payload.payableAccount || '331',
+      bankTxId: payload.bankTxId || '',
+      notes: payload.notes || '',
+      source: 'manual',
+    }, actor.id);
+    if (res.skipped) throw new HttpError(409, 'Hóa đơn đầu vào (cùng MST người bán, ký hiệu và số hóa đơn) đã tồn tại.');
+    const createdRow = await db.prepare('SELECT * FROM finance_input_einvoices WHERE id = ?').get(res.id);
+    sendJson(response, 201, { invoice: serializeInputEInvoice(createdRow) });
+    return;
+  }
+
+  const inputInvMatch = /^\/finance\/input-einvoices\/([^/]+)$/.exec(resource);
+  if (request.method === 'PATCH' && inputInvMatch) {
+    const actor = await requireAdmin(request);
+    const id = decodeURIComponent(inputInvMatch[1]);
+    const row = await db.prepare('SELECT * FROM finance_input_einvoices WHERE id = ?').get(id);
+    if (!row) throw new HttpError(404, 'Không tìm thấy hóa đơn đầu vào.');
+    const payload = await readJson(request, 32 * 1024);
+    const nextBankTxId = payload.bankTxId !== undefined ? String(payload.bankTxId || '').trim() : (row.bank_tx_id || '');
+    const nextCashTxId = payload.cashTransactionId !== undefined ? String(payload.cashTransactionId || '').trim() : (row.cash_transaction_id || '');
+    const nextPaymentMethod = payload.paymentMethod !== undefined ? String(payload.paymentMethod || '').trim() : (row.payment_method || 'TM/CK');
+    const nextExpenseAccount = payload.expenseAccount !== undefined ? String(payload.expenseAccount || '6427').trim() : (row.expense_account || '6427');
+    const nextPayableAccount = payload.payableAccount !== undefined ? String(payload.payableAccount || '331').trim() : (row.payable_account || '331');
+    const nextNotes = payload.notes !== undefined ? String(payload.notes || '').trim() : (row.notes || '');
+    const comp = evaluateInputEInvoiceCompliance(
+      {
+        invoiceDate: row.invoice_date,
+        totalAmount: row.total_amount,
+        vatAmount: row.vat_amount,
+        paymentMethod: nextPaymentMethod,
+        sellerTaxCode: row.seller_tax_code,
+      },
+      { hasBankPayment: Boolean(nextBankTxId || nextCashTxId) },
+    );
+    const nextStatus = row.gl_entry_key ? 'posted' : (comp.nonCashRequired && !comp.nonCashCompliant ? 'pending_payment' : 'verified');
+    const ts = now();
+    await db.prepare(`UPDATE finance_input_einvoices SET
+      payment_method = ?, bank_tx_id = ?, cash_transaction_id = ?,
+      expense_account = ?, payable_account = ?, notes = ?,
+      non_cash_required = ?, non_cash_compliant = ?, deductible_vat = ?, compliance_note = ?, status = ?, updated_at = ?
+      WHERE id = ?`)
+      .run(
+        nextPaymentMethod, nextBankTxId, nextCashTxId,
+        nextExpenseAccount, nextPayableAccount, nextNotes,
+        comp.nonCashRequired ? 1 : 0, comp.nonCashCompliant ? 1 : 0, comp.deductibleVat ? 1 : 0, comp.complianceNote,
+        nextStatus, ts, id,
+      );
+    const updated = await db.prepare('SELECT * FROM finance_input_einvoices WHERE id = ?').get(id);
+    await recordAuditEvent(actor.id, 'update_input_einvoice', 'finance_input_einvoices', id, { bankTxId: nextBankTxId, expenseAccount: nextExpenseAccount });
+    sendJson(response, 200, { invoice: serializeInputEInvoice(updated) });
+    return;
+  }
+
+  if (request.method === 'DELETE' && inputInvMatch) {
+    const actor = await requireAdmin(request);
+    const id = decodeURIComponent(inputInvMatch[1]);
+    const row = await db.prepare('SELECT * FROM finance_input_einvoices WHERE id = ?').get(id);
+    if (!row) throw new HttpError(404, 'Không tìm thấy hóa đơn đầu vào.');
+    if (row.gl_entry_key) throw new HttpError(409, 'Hóa đơn đầu vào đã hạch toán Sổ Cái; hãy đảo bút toán trước khi xóa.');
+    await db.prepare('DELETE FROM finance_input_einvoices WHERE id = ?').run(id);
+    await recordAuditEvent(actor.id, 'delete_input_einvoice', 'finance_input_einvoices', id, { invoiceNumber: row.invoice_number });
+    sendJson(response, 200, { deleted: true });
+    return;
+  }
+
+  const inputInvPostMatch = /^\/finance\/input-einvoices\/([^/]+)\/post-gl$/.exec(resource);
+  if (request.method === 'POST' && inputInvPostMatch) {
+    const actor = await requireAdmin(request);
+    const profile = await requireAccountingProfile();
+    const id = decodeURIComponent(inputInvPostMatch[1]);
+    const row = await db.prepare('SELECT * FROM finance_input_einvoices WHERE id = ?').get(id);
+    if (!row) throw new HttpError(404, 'Không tìm thấy hóa đơn đầu vào.');
+    if (row.gl_entry_key) throw new HttpError(409, 'Hóa đơn đầu vào này đã được hạch toán vào Sổ Cái.');
+    const payload = await readJson(request, 16 * 1024);
+    const entryDate = requiredIsoDate(payload.entryDate || row.invoice_date || todayInVietnam(), 'Ngày hạch toán');
+    const expenseAccount = String(payload.expenseAccount || row.expense_account || '6427').replace(/^TK\s*/i, '').trim();
+    const payableAccount = String(payload.payableAccount || row.payable_account || (row.bank_tx_id ? '1121' : '331')).replace(/^TK\s*/i, '').trim();
+    const vatAccount = String(payload.vatAccount || row.vat_account || '1331').replace(/^TK\s*/i, '').trim();
+    const subtotal = Math.round(Number(row.subtotal_amount || 0));
+    const vat = Math.round(Number(row.vat_amount || 0));
+    const total = Math.round(Number(row.total_amount || (subtotal + vat)));
+    if (total <= 0) throw new HttpError(422, 'Tổng tiền hóa đơn đầu vào phải lớn hơn 0.');
+
+    const deductible = Boolean(row.deductible_vat) && vat > 0;
+    const journalLines = deductible
+      ? [
+        { account: expenseAccount, debit: subtotal, credit: 0 },
+        { account: vatAccount, debit: vat, credit: 0 },
+        { account: payableAccount, debit: 0, credit: total },
+      ]
+      : [
+        { account: expenseAccount, debit: total, credit: 0 },
+        { account: payableAccount, debit: 0, credit: total },
+      ];
+    const glKey = `input-einv:${id}`;
+    const voucherCode = `HDMV-${String(row.invoice_series || '').replace(/[^A-Za-z0-9]/g, '')}-${String(row.invoice_number || id.slice(0, 6))}`;
+    const description = `HĐ đầu vào ${row.invoice_series || ''} số ${row.invoice_number || ''} - ${row.seller_name || ''}${deductible ? '' : ' (VAT không khấu trừ tính vào chi phí)'}`;
+    const ts = now();
+    const record = {
+      key: glKey,
+      voucherCode,
+      entryDate,
+      description,
+      amount: total,
+      lines: journalLines,
+      partnerName: row.seller_name || '',
+      partnerTaxCode: row.seller_tax_code || '',
+      author: actor.name,
+      authorId: actor.id,
+      status: 'Đã ghi sổ cái',
+      sourceModule: 'input_einvoice',
+      sourceReference: `input_einvoice:${id}`,
+      accountingRegime: profile.accountingRegime,
+      createdAt: ts,
+    };
+    await db.transaction(async () => {
+      await requireOpenLedgerPeriod(entryDate, profile, actor);
+      await db.prepare(`INSERT INTO collection_records (id, scope, record_key, owner_id, payload_json, created_at, updated_at)
+        VALUES (?, 'finance_general_ledger', ?, ?, ?, ?, ?)`).run(randomUUID(), glKey, actor.id, JSON.stringify(record), ts, ts);
+      await db.prepare('UPDATE finance_input_einvoices SET gl_entry_key = ?, expense_account = ?, vat_account = ?, payable_account = ?, status = ?, updated_at = ? WHERE id = ?')
+        .run(glKey, expenseAccount, vatAccount, payableAccount, 'posted', ts, id);
+      await recordAuditEvent(actor.id, 'post_input_einvoice_gl', 'finance_input_einvoices', id, { voucherCode, total, deductible });
+    });
+    const updated = await db.prepare('SELECT * FROM finance_input_einvoices WHERE id = ?').get(id);
+    sendJson(response, 201, { invoice: serializeInputEInvoice(updated), ledgerEntry: record });
     return;
   }
 

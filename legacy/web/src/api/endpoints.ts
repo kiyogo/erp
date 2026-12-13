@@ -1636,6 +1636,35 @@ export const generalLedgerApi = {
     api.delete<any>('/finance/books/audit-ignore', { params: { period, ruleCode } }),
 };
 
+export const inputEInvoicesApi = {
+  list: (params?: { from?: string; to?: string; search?: string; compliance?: string }) =>
+    api.get<{
+      data: Array<Record<string, any>>;
+      summary: {
+        totalCount: number;
+        totalSubtotal: number;
+        totalVat: number;
+        deductibleVatTotal: number;
+        totalAmount: number;
+        riskNonCashCount: number;
+        postedCount: number;
+      };
+      bankOutCandidates: Array<{ id: string; date: string; amount: number; content: string; referenceCode: string; accountNumber: string }>;
+    }>('/finance/input-einvoices', { params }),
+  importXml: (files: Array<{ fileName: string; xmlText: string }>) =>
+    api.post<{ totalFiles: number; createdCount: number; skippedCount: number; matchedBankCount: number; errors: Array<{ fileName: string; error: string }> }>('/finance/input-einvoices/import-xml', { files }, { timeout: 120000 }),
+  importRows: (rows: Array<Record<string, unknown>>) =>
+    api.post<{ totalRows: number; createdCount: number; skippedCount: number; matchedBankCount: number; errors: Array<{ row: number; error: string }> }>('/finance/input-einvoices/import-rows', { rows }, { timeout: 120000 }),
+  create: (payload: Record<string, unknown>) =>
+    api.post<{ invoice: Record<string, any> }>('/finance/input-einvoices', payload),
+  update: (id: string, payload: Record<string, unknown>) =>
+    api.patch<{ invoice: Record<string, any> }>(`/finance/input-einvoices/${encodeURIComponent(id)}`, payload),
+  remove: (id: string) =>
+    api.delete<{ deleted: boolean }>(`/finance/input-einvoices/${encodeURIComponent(id)}`),
+  postToGl: (id: string, payload?: { entryDate?: string; expenseAccount?: string; vatAccount?: string; payableAccount?: string }) =>
+    api.post<{ invoice: Record<string, any>; ledgerEntry: Record<string, any> }>(`/finance/input-einvoices/${encodeURIComponent(id)}/post-gl`, payload || {}),
+};
+
 export const chartOfAccountsApi = {
   importTemplate: () => api.post<{ template: { name: string; source: string; sourceUrl: string }; createdCount: number; skippedCount: number }>('/finance/chart-of-accounts/templates/import', {}),
   create: (record: Record<string, unknown>) => api.post<{ record: Record<string, any> }>('/finance/chart-of-accounts', { record }),

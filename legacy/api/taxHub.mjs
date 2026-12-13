@@ -3744,6 +3744,44 @@ export async function computeSummaryReport({ from = '', to = '', appCode = '' },
     };
   });
 
+  // Hop nhat hoa don dien tu dau vao tu bang finance_input_einvoices (nhap XML TT78 / Excel Cong TCT) vao bang ke khau tru GTGT 01/GTGT
+  try {
+    const inputEinvRows = await db.prepare("SELECT * FROM finance_input_einvoices WHERE status <> 'cancelled'").all();
+    const existingInvKeys = new Set(
+      enrichedPurchaseDocs.map((d) => `${String(d.partnerTaxCode || '').trim()}|${String(d.invoiceNumber || d.documentNumber || '').trim()}`.toLowerCase()),
+    );
+    for (const inv of inputEinvRows) {
+      const k = `${String(inv.seller_tax_code || '').trim()}|${String(inv.invoice_number || '').trim()}`.toLowerCase();
+      if (inv.invoice_number && existingInvKeys.has(k)) continue;
+      const pmLower = String(inv.payment_method || '').toLowerCase();
+      const hasBankProof = Boolean(inv.bank_tx_id || inv.cash_transaction_id || inv.non_cash_compliant);
+      const pm = inv.bank_tx_id || /ck|chuyển khoản|ngân hàng|unc/.test(pmLower)
+        ? 'bank_transfer'
+        : (/^tm$|^tiền mặt$/.test(pmLower.trim()) ? 'cash' : (hasBankProof ? 'bank_transfer' : 'unknown'));
+      enrichedPurchaseDocs.push({
+        id: `input_einv:${inv.id}`,
+        documentNumber: `${inv.invoice_series ? `${inv.invoice_series}-` : ''}${inv.invoice_number || inv.id.slice(0, 8)}`,
+        invoiceNumber: inv.invoice_number || '',
+        invoiceSeries: inv.invoice_series || '',
+        documentDate: String(inv.invoice_date || '').slice(0, 10),
+        partnerName: inv.seller_name || '',
+        partnerTaxCode: inv.seller_tax_code || '',
+        subtotalAmount: Math.round(Number(inv.subtotal_amount || 0)),
+        vatAmount: Math.round(Number(inv.vat_amount || 0)),
+        totalAmount: Math.round(Number(inv.total_amount || 0)),
+        finalAmount: Math.round(Number(inv.total_amount || 0)),
+        vatRate: Number(inv.vat_rate || 0),
+        status: inv.status === 'posted' ? 'Đã ghi sổ' : 'Đã duyệt',
+        paymentMethod: pm,
+        hasNonCashProof: hasBankProof,
+        nonCashProofRef: inv.bank_tx_id || inv.cash_transaction_id || '',
+        source: 'input_einvoice',
+      });
+    }
+  } catch {
+    // finance_input_einvoices table optional on legacy schemas
+  }
+
   // Tinh ty le phan bo doanh thu chiu thue / khong chiu thue (Luat GTGT 48/2024 Dieu 14 Khoan 1)
   let taxableSalesForRatio = 0;
   let exemptSalesForRatio = 0;

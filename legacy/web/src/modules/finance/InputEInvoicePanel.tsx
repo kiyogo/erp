@@ -1,0 +1,670 @@
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  CheckCircleOutlined,
+  DeleteOutlined,
+  DownloadOutlined,
+  FileExcelOutlined,
+  LinkOutlined,
+  PlusOutlined,
+  ReloadOutlined,
+  SearchOutlined,
+  UploadOutlined,
+} from '@ant-design/icons';
+import { read, utils } from 'xlsx';
+import { KTable } from '../../components/KTable';
+import {
+  Alert,
+  Button,
+  Form,
+  Input,
+  Modal,
+  Segmented,
+  Select,
+  Tag,
+  message,
+} from '../../custom-ui';
+import { inputEInvoicesApi } from '../../api/endpoints';
+import { downloadFile, generateValidXlsxBlob } from '../../utils/fileExporter';
+
+const PRIMARY_BTN: React.CSSProperties = { backgroundColor: '#009688', borderColor: '#009688' };
+const money = (v: number) => `${Math.round(Number(v) || 0).toLocaleString('vi-VN')} ₫`;
+
+function pickField(row: Record<string, any>, candidates: string[]): any {
+  const entries = Object.entries(row || {});
+  for (const cand of candidates) {
+    const cNorm = cand.toLowerCase().trim();
+    const hit = entries.find(([k]) => String(k || '').toLowerCase().trim() === cNorm || String(k || '').toLowerCase().includes(cNorm));
+    if (hit && hit[1] !== undefined && hit[1] !== null && String(hit[1]).trim() !== '') return hit[1];
+  }
+  return '';
+}
+
+function parseExcelMoney(raw: any): number {
+  if (typeof raw === 'number' && Number.isFinite(raw)) return Math.round(raw);
+  const s = String(raw ?? '').trim();
+  if (!s) return 0;
+  if (/^\d{1,3}(\.\d{3})+(,\d+)?$/.test(s)) return Math.round(Number(s.replace(/\./g, '').replace(',', '.')) || 0);
+  return Math.round(Number(s.replace(/[^\d.-]/g, '')) || 0);
+}
+
+export const InputEInvoicePanel: React.FC = () => {
+  const [rows, setRows] = useState<any[]>([]);
+  const [summary, setSummary] = useState({
+    totalCount: 0,
+    totalSubtotal: 0,
+    totalVat: 0,
+    deductibleVatTotal: 0,
+    totalAmount: 0,
+    riskNonCashCount: 0,
+    postedCount: 0,
+  });
+  const [bankOutCandidates, setBankOutCandidates] = useState<any[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [search, setSearch] = useState('');
+  const [complianceFilter, setComplianceFilter] = useState<'all' | 'risk_non_cash' | 'deductible' | 'unposted'>('all');
+
+  const [createOpen, setCreateOpen] = useState(false);
+  const [createForm] = Form.useForm();
+
+  const [linkTarget, setLinkTarget] = useState<any>(null);
+  const [selectedBankTxId, setSelectedBankTxId] = useState('');
+  const [selectedPaymentMethod, setSelectedPaymentMethod] = useState('CK');
+
+  const [postTarget, setPostTarget] = useState<any>(null);
+  const [postExpenseAccount, setPostExpenseAccount] = useState('6427');
+  const [postPayableAccount, setPostPayableAccount] = useState('331');
+
+  const xmlInputRef = useRef<HTMLInputElement>(null);
+  const excelInputRef = useRef<HTMLInputElement>(null);
+
+  const load = async (nextCompliance = complianceFilter, nextSearch = search) => {
+    setLoading(true);
+    try {
+      const { data } = await inputEInvoicesApi.list({
+        compliance: nextCompliance !== 'all' ? nextCompliance : undefined,
+        search: nextSearch.trim() || undefined,
+      });
+      setRows(Array.isArray(data?.data) ? data.data : []);
+      if (data?.summary) setSummary(data.summary);
+      setBankOutCandidates(Array.isArray(data?.bankOutCandidates) ? data.bankOutCandidates : []);
+    } catch (err: any) {
+      message.error(err?.response?.data?.message || 'Không tải được danh sách hóa đơn điện tử đầu vào.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    void load(complianceFilter, search);
+  }, [complianceFilter]);
+
+  const handleXmlUpload = async (fileList: FileList | null) => {
+    if (!fileList || fileList.length === 0) return;
+    setBusy(true);
+    try {
+      const files: Array<{ fileName: string; xmlText: string }> = [];
+      for (let i = 0; i < Math.min(fileList.length, 100); i += 1) {
+        const f = fileList[i];
+        const text = await f.text();
+        files.push({ fileName: f.name, xmlText: text });
+      }
+      const { data } = await inputEInvoicesApi.importXml(files);
+      const errNote = data.errors?.length ? ` · ${data.errors.length} tệp lỗi` : '';
+      message.success(`Đã nhập ${data.createdCount}/${data.totalFiles} hóa đơn XML (bỏ qua trùng ${data.skippedCount}, tự khớp ngân hàng ${data.matchedBankCount}${errNote}).`);
+      if (data.errors?.length) {
+        message.warning(data.errors.slice(0, 3).map((e) => `${e.fileName}: ${e.error}`).join(' | '));
+      }
+      await load();
+    } catch (err: any) {
+      message.error(err?.response?.data?.message || 'Nhập tệp XML hóa đơn đầu vào thất bại.');
+    } finally {
+      setBusy(false);
+      if (xmlInputRef.current) xmlInputRef.current.value = '';
+    }
+  };
+
+  const handleExcelUpload = async (fileList: FileList | null) => {
+    const file = fileList?.[0];
+    if (!file) return;
+    setBusy(true);
+    try {
+      const buf = await file.arrayBuffer();
+      const wb = read(buf, { type: 'array' });
+      const firstSheet = wb.Sheets[wb.SheetNames[0]];
+      const rawJson: Array<Record<string, any>> = utils.sheet_to_json(firstSheet, { defval: '' });
+      const normalized = rawJson
+        .map((r) => {
+          const invoiceNumber = String(pickField(r, ['Số hóa đơn', 'Số HĐ', 'SHDon', 'invoice_number'])).trim();
+          const sellerName = String(pickField(r, ['Tên người bán', 'Đơn vị bán', 'Nhà cung cấp', 'seller_name'])).trim();
+          const sellerTaxCode = String(pickField(r, ['MST người bán', 'Mã số thuế người bán', 'MST', 'seller_tax_code'])).trim();
+          const invoiceSeries = String(pickField(r, ['Ký hiệu hóa đơn', 'Ký hiệu', 'KHHDon', 'invoice_series'])).trim();
+          const templateCode = String(pickField(r, ['Ký hiệu mẫu số', 'Mẫu số', 'KHMSHDon', 'template_code']) || '1').trim();
+          const invoiceDate = String(pickField(r, ['Ngày lập', 'Ngày hóa đơn', 'NLap', 'invoice_date'])).trim();
+          const cqtCode = String(pickField(r, ['Mã CQT', 'Mã của cơ quan thuế', 'MCCQT', 'cqt_code'])).trim();
+          const paymentMethod = String(pickField(r, ['Hình thức thanh toán', 'HTTToan', 'payment_method']) || 'TM/CK').trim();
+          const subtotalAmount = parseExcelMoney(pickField(r, ['Tổng tiền chưa thuế', 'Tiền hàng', 'Thành tiền chưa thuế', 'TgTCThue', 'subtotal']));
+          const vatAmount = parseExcelMoney(pickField(r, ['Tổng tiền thuế', 'Tiền thuế GTGT', 'Thuế GTGT', 'TgTThue', 'vat']));
+          const totalAmount = parseExcelMoney(pickField(r, ['Tổng tiền thanh toán', 'Tổng cộng', 'TgTTTBSo', 'total'])) || (subtotalAmount + vatAmount);
+          const vatRate = pickField(r, ['Thuế suất', 'TSuat', 'vat_rate']);
+          return {
+            templateCode,
+            invoiceSeries,
+            invoiceNumber,
+            invoiceDate,
+            cqtCode,
+            sellerTaxCode,
+            sellerName,
+            paymentMethod,
+            subtotalAmount: subtotalAmount || Math.max(0, totalAmount - vatAmount),
+            vatAmount,
+            totalAmount,
+            vatRate,
+          };
+        })
+        .filter((r) => r.invoiceNumber && (r.totalAmount > 0 || r.sellerName));
+
+      if (!normalized.length) {
+        message.warning('Không nhận diện được dòng hóa đơn mua vào hợp lệ trong tệp Excel.');
+        return;
+      }
+      const { data } = await inputEInvoicesApi.importRows(normalized);
+      message.success(`Đã nhập ${data.createdCount}/${data.totalRows} hóa đơn từ bảng kê Excel (trùng ${data.skippedCount}, khớp ngân hàng ${data.matchedBankCount}).`);
+      await load();
+    } catch (err: any) {
+      message.error(err?.response?.data?.message || 'Không đọc được tệp bảng kê Excel Cổng TCT.');
+    } finally {
+      setBusy(false);
+      if (excelInputRef.current) excelInputRef.current.value = '';
+    }
+  };
+
+  const handleManualCreate = async (values: any) => {
+    setBusy(true);
+    try {
+      const subtotal = Math.round(Number(values.subtotalAmount || 0));
+      const rate = Number(values.vatRate ?? 10);
+      const vat = values.vatAmount !== undefined && values.vatAmount !== ''
+        ? Math.round(Number(values.vatAmount))
+        : (rate > 0 ? Math.round((subtotal * rate) / 100) : 0);
+      await inputEInvoicesApi.create({
+        templateCode: values.templateCode || '1',
+        invoiceSeries: values.invoiceSeries || '',
+        invoiceNumber: values.invoiceNumber,
+        invoiceDate: values.invoiceDate,
+        cqtCode: values.cqtCode || '',
+        sellerTaxCode: values.sellerTaxCode || '',
+        sellerName: values.sellerName,
+        paymentMethod: values.paymentMethod || 'CK',
+        subtotalAmount: subtotal,
+        vatRate: rate,
+        vatAmount: vat,
+        totalAmount: subtotal + vat,
+        expenseAccount: values.expenseAccount || '6427',
+        notes: values.notes || '',
+      });
+      message.success('Đã thêm hóa đơn đầu vào.');
+      setCreateOpen(false);
+      createForm.resetFields();
+      await load();
+    } catch (err: any) {
+      message.error(err?.response?.data?.message || 'Không thêm được hóa đơn đầu vào.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleSaveBankLink = async () => {
+    if (!linkTarget || busy) return;
+    setBusy(true);
+    try {
+      await inputEInvoicesApi.update(linkTarget.id, {
+        bankTxId: selectedBankTxId,
+        paymentMethod: selectedPaymentMethod,
+      });
+      message.success('Đã cập nhật chứng từ thanh toán ngân hàng và tính lại điều kiện khấu trừ GTGT.');
+      setLinkTarget(null);
+      await load();
+    } catch (err: any) {
+      message.error(err?.response?.data?.message || 'Không cập nhật được liên kết thanh toán.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handlePostGl = async () => {
+    if (!postTarget || busy) return;
+    setBusy(true);
+    try {
+      await inputEInvoicesApi.postToGl(postTarget.id, {
+        expenseAccount: postExpenseAccount,
+        payableAccount: postPayableAccount,
+      });
+      message.success(`Đã hạch toán hóa đơn đầu vào ${postTarget.invoiceNumber} vào Sổ Cái.`);
+      setPostTarget(null);
+      await load();
+    } catch (err: any) {
+      message.error(err?.response?.data?.message || 'Không hạch toán được hóa đơn đầu vào.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleDelete = (row: any) => {
+    Modal.confirm({
+      title: `Xóa hóa đơn đầu vào ${row.invoiceNumber}?`,
+      content: 'Thao tác này chỉ áp dụng với hóa đơn chưa hạch toán Sổ Cái.',
+      okText: 'Xóa',
+      cancelText: 'Hủy',
+      onOk: async () => {
+        try {
+          await inputEInvoicesApi.remove(row.id);
+          message.success('Đã xóa hóa đơn đầu vào.');
+          await load();
+        } catch (err: any) {
+          message.error(err?.response?.data?.message || 'Không xóa được hóa đơn đầu vào.');
+        }
+      },
+    });
+  };
+
+  const exportPurchaseRegisterExcel = () => {
+    const dataRows = [
+      ['Ký hiệu', 'Số hóa đơn', 'Ngày lập', 'MST người bán', 'Tên người bán', 'Tiền chưa thuế', 'Thuế suất', 'Thuế GTGT', 'Tổng thanh toán', 'Khấu trừ GTGT', 'Thanh toán không tiền mặt', 'Mã CQT', 'Trạng thái'],
+      ...rows.map((r) => [
+        r.invoiceSeries,
+        r.invoiceNumber,
+        r.invoiceDate,
+        r.sellerTaxCode,
+        r.sellerName,
+        r.subtotalAmount,
+        r.vatRate === -2 ? 'KCT' : r.vatRate === -1 ? 'KKKNT' : `${r.vatRate}%`,
+        r.vatAmount,
+        r.totalAmount,
+        r.deductibleVat ? 'Được khấu trừ' : 'Không khấu trừ',
+        r.nonCashRequired ? (r.nonCashCompliant ? 'Đạt (>=5tr có CK)' : 'Thiếu chứng từ NH') : 'Dưới ngưỡng',
+        r.cqtCode,
+        r.glEntryKey ? 'Đã hạch toán' : 'Chưa hạch toán',
+      ]),
+    ];
+    downloadFile('bang_ke_hoa_don_dau_vao_gtgt.xlsx', generateValidXlsxBlob(dataRows));
+    message.success('Đã xuất Bảng kê hóa đơn đầu vào Excel.');
+  };
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+      <input
+        ref={xmlInputRef}
+        type="file"
+        accept=".xml,application/xml,text/xml"
+        multiple
+        style={{ display: 'none' }}
+        onChange={(e) => void handleXmlUpload(e.target.files)}
+      />
+      <input
+        ref={excelInputRef}
+        type="file"
+        accept=".xlsx,.xls,.csv"
+        style={{ display: 'none' }}
+        onChange={(e) => void handleExcelUpload(e.target.files)}
+      />
+
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 12 }}>
+        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 14 }}>
+          <div style={{ fontSize: 12.5, color: '#64748B' }}>Tổng hóa đơn đầu vào</div>
+          <div style={{ fontSize: 20, marginTop: 4 }}>{summary.totalCount} HĐ · {money(summary.totalAmount)}</div>
+        </div>
+        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 14 }}>
+          <div style={{ fontSize: 12.5, color: '#64748B' }}>Thuế GTGT đủ điều kiện khấu trừ</div>
+          <div style={{ fontSize: 20, color: '#009688', marginTop: 4 }}>{money(summary.deductibleVatTotal)}</div>
+        </div>
+        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 14 }}>
+          <div style={{ fontSize: 12.5, color: '#64748B' }}>HĐ từ 5 triệu chờ chứng từ NH</div>
+          <div style={{ fontSize: 20, color: summary.riskNonCashCount > 0 ? '#DC2626' : '#16A34A', marginTop: 4 }}>{summary.riskNonCashCount} hóa đơn</div>
+        </div>
+        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 14 }}>
+          <div style={{ fontSize: 12.5, color: '#64748B' }}>Đã hạch toán Sổ Cái</div>
+          <div style={{ fontSize: 20, marginTop: 4 }}>{summary.postedCount} / {summary.totalCount}</div>
+        </div>
+      </div>
+
+      {summary.riskNonCashCount > 0 && (
+        <Alert
+          type="warning"
+          showIcon
+          message={`Có ${summary.riskNonCashCount} hóa đơn đầu vào từ 5.000.000 ₫ chưa gắn chứng từ thanh toán qua ngân hàng`}
+          description="Theo Luật Thuế GTGT 48/2024/QH15 và Nghị định 181/2025/NĐ-CP (hiệu lực từ 01/07/2025), hóa đơn mua vào từ 5 triệu đồng phải có chứng từ thanh toán không dùng tiền mặt để được khấu trừ thuế GTGT đầu vào."
+        />
+      )}
+
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+          <Input
+            prefix={<SearchOutlined style={{ color: '#94A3B8' }} />}
+            placeholder="Tìm số HĐ, ký hiệu, MST, tên nhà cung cấp..."
+            value={search}
+            onChange={(e: any) => setSearch(e.target.value)}
+            onPressEnter={() => void load(complianceFilter, search)}
+            style={{ width: 290 }}
+            allowClear
+          />
+          <Segmented
+            value={complianceFilter}
+            onChange={(v: any) => setComplianceFilter(v)}
+            options={[
+              { value: 'all', label: 'Tất cả' },
+              { value: 'risk_non_cash', label: `Cần chứng từ NH (${summary.riskNonCashCount})` },
+              { value: 'deductible', label: 'Khấu trừ GTGT' },
+              { value: 'unposted', label: 'Chưa hạch toán' },
+            ]}
+          />
+        </div>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <Button icon={<ReloadOutlined />} loading={loading} onClick={() => void load(complianceFilter, search)}>Làm mới</Button>
+          <Button icon={<DownloadOutlined />} onClick={exportPurchaseRegisterExcel} disabled={!rows.length}>Xuất bảng kê</Button>
+          <Button icon={<FileExcelOutlined />} loading={busy} onClick={() => excelInputRef.current?.click()}>Nhập Excel Cổng TCT</Button>
+          <Button icon={<UploadOutlined />} loading={busy} onClick={() => xmlInputRef.current?.click()}>Nhập tệp XML TT78</Button>
+          <Button
+            type="primary"
+            style={PRIMARY_BTN}
+            icon={<PlusOutlined />}
+            onClick={() => {
+              createForm.resetFields();
+              createForm.setFieldsValue({
+                templateCode: '1',
+                invoiceDate: new Date().toISOString().slice(0, 10),
+                paymentMethod: 'CK',
+                vatRate: 8,
+                expenseAccount: '6427',
+              });
+              setCreateOpen(true);
+            }}
+          >
+            Nhập tay HĐ đầu vào
+          </Button>
+        </div>
+      </div>
+
+      <div className="transparent-table-card">
+        <KTable
+          rowKey="id"
+          loading={loading}
+          dataSource={rows}
+          pagination={{ pageSize: 10 }}
+          locale={{ emptyText: 'Chưa có hóa đơn điện tử đầu vào. Hãy bấm Nhập tệp XML TT78 hoặc Nhập Excel Cổng TCT.' }}
+          columns={[
+            {
+              title: 'Hóa đơn',
+              key: 'inv',
+              width: 175,
+              render: (_: unknown, r: any) => (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+                  <span>{r.invoiceSeries ? `${r.invoiceSeries} · ` : ''}{r.invoiceNumber}</span>
+                  <span style={{ fontSize: 12, color: '#64748B' }}>{r.invoiceDate}{r.cqtCode ? ` · Có mã CQT` : ''}</span>
+                </div>
+              ),
+            },
+            {
+              title: 'Nhà cung cấp',
+              key: 'seller',
+              render: (_: unknown, r: any) => (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+                  <span>{r.sellerName || 'Chưa rõ người bán'}</span>
+                  <span style={{ fontSize: 12, color: '#64748B' }}>MST: {r.sellerTaxCode || 'Chưa có'}</span>
+                </div>
+              ),
+            },
+            {
+              title: 'Tiền hàng và Thuế',
+              key: 'amt',
+              width: 190,
+              render: (_: unknown, r: any) => (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+                  <span>Tổng: {money(r.totalAmount)}</span>
+                  <span style={{ fontSize: 12, color: '#64748B' }}>
+                    Chưa thuế {money(r.subtotalAmount)} · VAT {r.vatRate >= 0 ? `${r.vatRate}%` : 'KCT'} ({money(r.vatAmount)})
+                  </span>
+                </div>
+              ),
+            },
+            {
+              title: 'Khấu trừ GTGT và Sổ Cái',
+              key: 'status',
+              width: 220,
+              render: (_: unknown, r: any) => (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                  <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
+                    {r.nonCashRequired && !r.nonCashCompliant ? (
+                      <Tag color="error">Thiếu CK ngân hàng</Tag>
+                    ) : r.deductibleVat ? (
+                      <Tag color="success">Đủ ĐK khấu trừ</Tag>
+                    ) : (
+                      <Tag color="default">Không khấu trừ</Tag>
+                    )}
+                    {r.glEntryKey ? <Tag color="cyan">Đã hạch toán</Tag> : <Tag color="warning">Chưa hạch toán</Tag>}
+                  </div>
+                  {r.complianceNote && <span style={{ fontSize: 11.5, color: '#DC2626' }}>{r.complianceNote}</span>}
+                </div>
+              ),
+            },
+            {
+              title: 'Thao tác',
+              key: 'actions',
+              width: 270,
+              render: (_: unknown, r: any) => (
+                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                  <Button
+                    icon={<LinkOutlined />}
+                    onClick={() => {
+                      setSelectedBankTxId(r.bankTxId || '');
+                      setSelectedPaymentMethod(r.paymentMethod || 'CK');
+                      setLinkTarget(r);
+                    }}
+                  >
+                    {r.bankTxId ? 'Đã gắn NH' : 'Gắn NH'}
+                  </Button>
+                  {!r.glEntryKey && (
+                    <Button
+                      type="primary"
+                      style={PRIMARY_BTN}
+                      icon={<CheckCircleOutlined />}
+                      onClick={() => {
+                        setPostExpenseAccount(r.expenseAccount || '6427');
+                        setPostPayableAccount(r.bankTxId ? '1121' : (r.payableAccount || '331'));
+                        setPostTarget(r);
+                      }}
+                    >
+                      Hạch toán
+                    </Button>
+                  )}
+                  {!r.glEntryKey && (
+                    <Button danger icon={<DeleteOutlined />} onClick={() => handleDelete(r)} />
+                  )}
+                </div>
+              ),
+            },
+          ]}
+        />
+      </div>
+
+      <Modal
+        title="Nhập hóa đơn điện tử đầu vào"
+        open={createOpen}
+        onCancel={() => !busy && setCreateOpen(false)}
+        footer={null}
+        width={720}
+      >
+        <Form form={createForm} layout="vertical" onFinish={handleManualCreate} style={{ marginTop: 14 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr 1fr', gap: 14 }}>
+            <Form.Item name="templateCode" label="Mẫu số" style={{ marginBottom: 0 }}>
+              <Input placeholder="1" />
+            </Form.Item>
+            <Form.Item name="invoiceSeries" label="Ký hiệu" style={{ marginBottom: 0 }}>
+              <Input placeholder="C26TAA" />
+            </Form.Item>
+            <Form.Item name="invoiceNumber" label="Số hóa đơn" rules={[{ required: true, message: 'Nhập số hóa đơn' }]} style={{ marginBottom: 0 }}>
+              <Input placeholder="00001234" />
+            </Form.Item>
+            <Form.Item name="invoiceDate" label="Ngày lập" rules={[{ required: true, message: 'Chọn ngày lập' }]} style={{ marginBottom: 0 }}>
+              <Input type="date" />
+            </Form.Item>
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 2fr', gap: 14, marginTop: 14 }}>
+            <Form.Item name="sellerTaxCode" label="MST người bán" style={{ marginBottom: 0 }}>
+              <Input placeholder="0101234567" />
+            </Form.Item>
+            <Form.Item name="sellerName" label="Tên người bán" rules={[{ required: true, message: 'Nhập tên người bán' }]} style={{ marginBottom: 0 }}>
+              <Input placeholder="Công ty TNHH Nhà cung cấp" />
+            </Form.Item>
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr 1fr', gap: 14, marginTop: 14 }}>
+            <Form.Item name="subtotalAmount" label="Tiền chưa thuế (VND)" rules={[{ required: true, message: 'Nhập tiền hàng' }]} style={{ marginBottom: 0 }}>
+              <Input type="number" placeholder="1000000" />
+            </Form.Item>
+            <Form.Item name="vatRate" label="Thuế suất GTGT" style={{ marginBottom: 0 }}>
+              <Select
+                options={[
+                  { value: 8, label: '8%' },
+                  { value: 10, label: '10%' },
+                  { value: 5, label: '5%' },
+                  { value: 0, label: '0%' },
+                  { value: -2, label: 'Không chịu thuế' },
+                ]}
+              />
+            </Form.Item>
+            <Form.Item name="paymentMethod" label="Hình thức thanh toán" style={{ marginBottom: 0 }}>
+              <Select
+                options={[
+                  { value: 'CK', label: 'Chuyển khoản' },
+                  { value: 'TM/CK', label: 'Tiền mặt / Chuyển khoản' },
+                  { value: 'TM', label: 'Tiền mặt' },
+                ]}
+              />
+            </Form.Item>
+            <Form.Item name="expenseAccount" label="TK chi phí / kho" style={{ marginBottom: 0 }}>
+              <Select
+                options={[
+                  { value: '6427', label: '6427 · Chi phí dịch vụ mua ngoài' },
+                  { value: '6428', label: '6428 · Chi phí bằng tiền khác' },
+                  { value: '1561', label: '1561 · Giá mua hàng hóa' },
+                  { value: '153', label: '153 · Công cụ dụng cụ' },
+                  { value: '242', label: '242 · Chi phí trả trước' },
+                  { value: '211', label: '211 · Tài sản cố định' },
+                ]}
+              />
+            </Form.Item>
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 2fr', gap: 14, marginTop: 14 }}>
+            <Form.Item name="cqtCode" label="Mã CQT" style={{ marginBottom: 0 }}>
+              <Input placeholder="Mã cơ quan thuế nếu có" />
+            </Form.Item>
+            <Form.Item name="notes" label="Ghi chú" style={{ marginBottom: 0 }}>
+              <Input placeholder="Nội dung dịch vụ, hàng hóa mua vào" />
+            </Form.Item>
+          </div>
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 14 }}>
+            <Button disabled={busy} onClick={() => setCreateOpen(false)}>Hủy</Button>
+            <Button type="primary" htmlType="submit" style={PRIMARY_BTN} loading={busy}>Lưu hóa đơn đầu vào</Button>
+          </div>
+        </Form>
+      </Modal>
+
+      <Modal
+        title={linkTarget ? `Gắn chứng từ thanh toán cho HĐ ${linkTarget.invoiceNumber}` : 'Gắn chứng từ thanh toán'}
+        open={Boolean(linkTarget)}
+        onCancel={() => !busy && setLinkTarget(null)}
+        footer={null}
+        width={620}
+      >
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 14, marginTop: 14 }}>
+          <div>
+            <div style={{ fontSize: 13, marginBottom: 4 }}>Hình thức thanh toán</div>
+            <Select
+              value={selectedPaymentMethod}
+              style={{ width: '100%' }}
+              onChange={(val: string) => setSelectedPaymentMethod(val)}
+              options={[
+                { value: 'CK', label: 'Chuyển khoản ngân hàng (đủ ĐK không tiền mặt)' },
+                { value: 'TM/CK', label: 'Tiền mặt / Chuyển khoản' },
+                { value: 'TM', label: 'Tiền mặt' },
+              ]}
+            />
+          </div>
+          <div>
+            <div style={{ fontSize: 13, marginBottom: 4 }}>Giao dịch chi trên sao kê ngân hàng</div>
+            <Select
+              allowClear
+              showSearch
+              value={selectedBankTxId || undefined}
+              placeholder="Chọn giao dịch tiền ra trên sao kê ngân hàng"
+              style={{ width: '100%' }}
+              onChange={(val: string) => setSelectedBankTxId(val || '')}
+              options={bankOutCandidates.map((b) => ({
+                value: b.id,
+                label: `${b.date} · ${money(b.amount)} · ${String(b.content || b.referenceCode || '').slice(0, 65)}`,
+              }))}
+            />
+          </div>
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+            <Button disabled={busy} onClick={() => setLinkTarget(null)}>Hủy</Button>
+            <Button type="primary" style={PRIMARY_BTN} loading={busy} onClick={() => void handleSaveBankLink()}>Lưu liên kết</Button>
+          </div>
+        </div>
+      </Modal>
+
+      <Modal
+        title={postTarget ? `Hạch toán Sổ Cái HĐ đầu vào ${postTarget.invoiceNumber}` : 'Hạch toán Sổ Cái'}
+        open={Boolean(postTarget)}
+        onCancel={() => !busy && setPostTarget(null)}
+        footer={null}
+        width={540}
+      >
+        {postTarget && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 14, marginTop: 14 }}>
+            <div style={{ fontSize: 13, color: '#64748B' }}>
+              {postTarget.deductibleVat && postTarget.vatAmount > 0
+                ? `Hạch toán khấu trừ GTGT: Nợ ${postExpenseAccount} (${money(postTarget.subtotalAmount)}) + Nợ 1331 (${money(postTarget.vatAmount)}) / Có ${postPayableAccount} (${money(postTarget.totalAmount)}).`
+                : `VAT không đủ điều kiện khấu trừ sẽ tính vào chi phí: Nợ ${postExpenseAccount} (${money(postTarget.totalAmount)}) / Có ${postPayableAccount} (${money(postTarget.totalAmount)}).`}
+            </div>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
+              <div>
+                <div style={{ fontSize: 13, marginBottom: 4 }}>Tài khoản Nợ (Chi phí / Kho)</div>
+                <Select
+                  value={postExpenseAccount}
+                  style={{ width: '100%' }}
+                  onChange={(val: string) => setPostExpenseAccount(val)}
+                  options={[
+                    { value: '6427', label: '6427 · Dịch vụ mua ngoài' },
+                    { value: '6428', label: '6428 · Chi phí bằng tiền khác' },
+                    { value: '641', label: '641 · Chi phí bán hàng' },
+                    { value: '1561', label: '1561 · Hàng hóa' },
+                    { value: '153', label: '153 · Công cụ dụng cụ' },
+                    { value: '242', label: '242 · Chi phí trả trước' },
+                    { value: '211', label: '211 · Tài sản cố định' },
+                  ]}
+                />
+              </div>
+              <div>
+                <div style={{ fontSize: 13, marginBottom: 4 }}>Tài khoản Có (Thanh toán / Công nợ)</div>
+                <Select
+                  value={postPayableAccount}
+                  style={{ width: '100%' }}
+                  onChange={(val: string) => setPostPayableAccount(val)}
+                  options={[
+                    { value: '331', label: '331 · Phải trả người bán' },
+                    { value: '1121', label: '1121 · Tiền gửi ngân hàng' },
+                    { value: '1111', label: '1111 · Tiền mặt' },
+                  ]}
+                />
+              </div>
+            </div>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+              <Button disabled={busy} onClick={() => setPostTarget(null)}>Hủy</Button>
+              <Button type="primary" style={PRIMARY_BTN} loading={busy} onClick={() => void handlePostGl()}>Ghi Sổ Cái</Button>
+            </div>
+          </div>
+        )}
+      </Modal>
+    </div>
+  );
+};

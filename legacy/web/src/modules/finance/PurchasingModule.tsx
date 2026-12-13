@@ -33,6 +33,7 @@ import type { FinanceDocument as PayableDocument } from '../../api/endpoints';
 import type { LedgerSourceKind } from '../../api/endpoints';
 import { AccountingProcessFlow } from './AccountingProcessFlow';
 import { DebtReconciliationPanel } from './DebtReconciliationPanel';
+import { InputEInvoicePanel } from './InputEInvoicePanel';
 import {
   allocatePurchaseFreightCosts,
   evaluateNonCashVatRule,
@@ -544,6 +545,8 @@ const PurchasingDocumentsModule: React.FC = () => {
         />
       ) : viewMode === 'debt' ? (
         <DebtReconciliationPanel side="payable" documents={data} loading={loading} />
+      ) : isInputInvoices ? (
+        <InputEInvoicePanel />
       ) : isCharts ? (
         <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 16 }}>
           <h3 style={{ margin: '0 0 14px', fontSize: 16 }}>Cơ cấu chi phí mua hàng theo chứng từ đã lưu</h3>
