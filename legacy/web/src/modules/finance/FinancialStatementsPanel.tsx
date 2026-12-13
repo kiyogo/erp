@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
-import { CheckCircleOutlined, DownloadOutlined, FilePdfOutlined, WarningOutlined } from '@ant-design/icons';
-import { Alert, Button, Input, Segmented, Tag, message } from '../../custom-ui';
+import { CheckCircleOutlined, DownloadOutlined, EyeOutlined, FilePdfOutlined, WarningOutlined } from '@ant-design/icons';
+import { Alert, Button, Input, Modal, Segmented, Tag, message } from '../../custom-ui';
 import { KTable } from '../../components/KTable';
 import { downloadFile, generateValidPdfBlob, generateValidXlsxBlob } from '../../utils/fileExporter';
 import {
@@ -36,7 +36,19 @@ function currentMonthRange() {
   return { from: `${today.slice(0, 7)}-01`, to: today };
 }
 
-type StatementTab = 'b01' | 'b02' | 'b03' | 'trial';
+type StatementTab = 'b01' | 'b02' | 'b03' | 'b09' | 'trial';
+
+interface DrillDownTarget {
+  title: string;
+  code: string;
+  accountsSpec: string;
+  scopeMode: 'cumulative' | 'period';
+}
+
+function parseAccountPrefixes(spec: string): string[] {
+  const matches = String(spec || '').match(/\b\d{3,6}\b/g);
+  return matches ? Array.from(new Set(matches)) : [];
+}
 
 /**
  * Bộ Báo cáo Tài chính chuẩn chỉ tiêu Thông tư (TT 133/2016, TT 99/2025, TT 200):
@@ -53,6 +65,7 @@ export const FinancialStatementsPanel: React.FC<{
   const [fromDate, setFromDate] = useState(initialRange.from);
   const [toDate, setToDate] = useState(initialRange.to);
   const [activeTab, setActiveTab] = useState<StatementTab>('b01');
+  const [drillTarget, setDrillTarget] = useState<DrillDownTarget | null>(null);
 
   const regimeLabel = accountingRegime === 'TT99' || accountingRegime === 'TT99_2025'
     ? 'Thông tư 99/2025/TT-BTC'
@@ -64,6 +77,93 @@ export const FinancialStatementsPanel: React.FC<{
     () => buildVietnameseFinancialStatements({ glEntries: entries, fromDate, toDate }),
     [entries, fromDate, toDate],
   );
+
+  // Build statutory B09-DN Footnotes from live ledger bundle
+  const b09Sections = useMemo(() => {
+    const byAccPrefix = (prefixes: string[]) =>
+      bundle.trialBalance.filter((r) => prefixes.some((p) => String(r.account || '').startsWith(p)));
+    const mapAccounts = (rows: TrialBalanceRow[]) =>
+      rows.map((r) => ({
+        key: r.account,
+        item: `TK ${r.account}`,
+        opening: r.openingDebit - r.openingCredit,
+        periodDr: r.periodDebit,
+        periodCr: r.periodCredit,
+        closing: r.closingDebit - r.closingCredit,
+        accounts: r.account,
+      }));
+    return [
+      {
+        id: 'sec1',
+        title: 'I. Chính sách kế toán và kỳ lập báo cáo',
+        description: `Chế độ kế toán áp dụng: ${regimeLabel}. Kỳ báo cáo từ ${fromDate} đến ${toDate}. Đơn vị tiền tệ ghi sổ: Đồng Việt Nam (VND). Tổng số bút toán đã ghi sổ cái: ${bundle.postedEntryCount}.`,
+        rows: [],
+      },
+      {
+        id: 'sec2',
+        title: 'II. Tiền và các khoản tương đương tiền (TK 111, 112, 113)',
+        description: `Tổng tiền cuối kỳ: ${formatMoney(bundle.b03Summary.closingCash)} (đối chiếu B03-DN [70]: ${bundle.b03Summary.cashReconciled ? 'Khớp Sổ Cái' : 'Có chênh lệch'}).`,
+        rows: mapAccounts(byAccPrefix(['111', '112', '113'])),
+      },
+      {
+        id: 'sec3',
+        title: 'III. Phải thu khách hàng, Tồn kho, Trả trước và TSCĐ (TK 131, 133, 15x, 211, 214, 242)',
+        description: 'Chi tiết biến động tài sản ngắn hạn và dài hạn từ đầu kỳ đến cuối kỳ.',
+        rows: mapAccounts(byAccPrefix(['131', '133', '138', '141', '152', '153', '155', '156', '211', '213', '214', '241', '242'])),
+      },
+      {
+        id: 'sec4',
+        title: 'IV. Nợ phải trả, Thuế và Vốn chủ sở hữu (TK 331, 333, 334, 338, 341, 411, 421)',
+        description: 'Số dư âm thể hiện số dư Có (nguồn vốn / nợ phải trả).',
+        rows: mapAccounts(byAccPrefix(['331', '333', '334', '335', '338', '341', '411', '421'])),
+      },
+      {
+        id: 'sec5',
+        title: 'V. Chi tiết Doanh thu, Giá vốn và Chi phí (TK 511, 515, 632, 641, 642, 711, 811, 821)',
+        description: `Doanh thu thuần: ${formatMoney(bundle.b02Summary.netRevenue)} · Lợi nhuận trước thuế: ${formatMoney(bundle.b02Summary.profitBeforeTax)} · Lợi nhuận sau thuế: ${formatMoney(bundle.b02Summary.profitAfterTax)}.`,
+        rows: mapAccounts(byAccPrefix(['511', '515', '521', '632', '635', '641', '642', '711', '811', '821'])),
+      },
+    ];
+  }, [bundle, fromDate, toDate, regimeLabel]);
+
+  const drillRows = useMemo(() => {
+    if (!drillTarget) return [];
+    const prefixes = parseAccountPrefixes(drillTarget.accountsSpec);
+    if (!prefixes.length) return [];
+    const out: Array<{ key: string; entryDate: string; voucherCode: string; description: string; account: string; debit: number; credit: number }> = [];
+    let idx = 0;
+    for (const entry of entries || []) {
+      if (entry.status && entry.status !== 'Đã ghi sổ cái') continue;
+      const d = String(entry.entryDate || '').slice(0, 10);
+      if (!d) continue;
+      if (drillTarget.scopeMode === 'period') {
+        if (d < fromDate || d > toDate) continue;
+      } else if (d > toDate) {
+        continue;
+      }
+      const lines = Array.isArray(entry.lines) && entry.lines.length > 0
+        ? entry.lines
+        : [
+          ...(entry.debitAccount ? [{ account: entry.debitAccount, debit: Number(entry.amount || 0), credit: 0 }] : []),
+          ...(entry.creditAccount ? [{ account: entry.creditAccount, debit: 0, credit: Number(entry.amount || 0) }] : []),
+        ];
+      for (const l of lines) {
+        const acc = String(l.account || '').replace(/^TK\s*/i, '').trim();
+        if (!prefixes.some((p) => acc.startsWith(p))) continue;
+        idx += 1;
+        out.push({
+          key: `${entry.key || entry.voucherCode || 'gl'}-${idx}`,
+          entryDate: d,
+          voucherCode: String(entry.voucherCode || entry.key || ''),
+          description: String(entry.description || ''),
+          account: acc,
+          debit: Number(l.debit || 0),
+          credit: Number(l.credit || 0),
+        });
+      }
+    }
+    return out.sort((a, b) => b.entryDate.localeCompare(a.entryDate));
+  }, [drillTarget, entries, fromDate, toDate]);
 
   const applyPreset = (preset: 'month' | 'quarter' | 'year') => {
     const r = preset === 'month' ? currentMonthRange() : preset === 'quarter' ? currentQuarterRange() : currentYearRange();
@@ -91,6 +191,19 @@ export const FinancialStatementsPanel: React.FC<{
       const rows = bundle.b03.map((line) => [line.code, line.name, line.amount, line.priorAmount ?? 0]);
       downloadFile(`B03-DN-${fromDate}-${toDate}.xlsx`, generateValidXlsxBlob([headers, ...rows]));
       message.success('Đã xuất Báo cáo lưu chuyển tiền tệ B03-DN (Excel).');
+      return;
+    }
+    if (activeTab === 'b09') {
+      const headers = ['Mục thuyết minh', 'Tài khoản / Chỉ tiêu', 'Đầu kỳ (VNĐ)', 'Phát sinh Nợ (VNĐ)', 'Phát sinh Có (VNĐ)', 'Cuối kỳ (VNĐ)'];
+      const rows: any[][] = [];
+      for (const sec of b09Sections) {
+        rows.push([sec.title, sec.description, '', '', '', '']);
+        for (const r of sec.rows) {
+          rows.push(['', r.item, r.opening, r.periodDr, r.periodCr, r.closing]);
+        }
+      }
+      downloadFile(`B09-DN-Thuyet-minh-BCTC-${fromDate}-${toDate}.xlsx`, generateValidXlsxBlob([headers, ...rows]));
+      message.success('Đã xuất Thuyết minh Báo cáo tài chính B09-DN (Excel).');
       return;
     }
     const headers = ['Tài khoản', 'Đầu kỳ Nợ', 'Đầu kỳ Có', 'Phát sinh Nợ', 'Phát sinh Có', 'Cuối kỳ Nợ', 'Cuối kỳ Có'];
@@ -137,6 +250,20 @@ export const FinancialStatementsPanel: React.FC<{
       ];
       downloadFile(`B03-DN-${fromDate}-${toDate}.pdf`, generateValidPdfBlob('BAO CAO LUU CHUYEN TIEN TE TRUC TIEP (MAU B03-DN)', subtitle, lines));
       message.success('Đã xuất Báo cáo lưu chuyển tiền tệ B03-DN (PDF).');
+      return;
+    }
+    if (activeTab === 'b09') {
+      const lines: string[] = [];
+      for (const sec of b09Sections) {
+        lines.push(sec.title);
+        lines.push(sec.description);
+        for (const r of sec.rows) {
+          lines.push(`  - ${r.item}: Dau ky ${formatMoney(r.opening)} | PS No ${formatMoney(r.periodDr)} | PS Co ${formatMoney(r.periodCr)} | Cuoi ky ${formatMoney(r.closing)}`);
+        }
+        lines.push('---');
+      }
+      downloadFile(`B09-DN-${fromDate}-${toDate}.pdf`, generateValidPdfBlob('THUYET MINH BAO CAO TAI CHINH (MAU B09-DN)', subtitle, lines));
+      message.success('Đã xuất Thuyết minh BCTC B09-DN (PDF).');
       return;
     }
     const lines = [
@@ -191,6 +318,7 @@ export const FinancialStatementsPanel: React.FC<{
               { value: 'b01', label: 'B01-DN Cân đối kế toán' },
               { value: 'b02', label: 'B02-DN Kết quả kinh doanh' },
               { value: 'b03', label: 'B03-DN Lưu chuyển tiền tệ' },
+              { value: 'b09', label: 'B09-DN Thuyết minh' },
               { value: 'trial', label: 'Cân đối phát sinh TK' },
             ]}
           />
@@ -249,6 +377,19 @@ export const FinancialStatementsPanel: React.FC<{
                 { title: 'Tài khoản tổng hợp', dataIndex: 'accounts', key: 'accounts', width: 170, render: (v: string) => <span style={{ fontSize: 12, color: '#64748B' }}>{v || '-'}</span> },
                 { title: 'Số đầu kỳ', dataIndex: 'opening', key: 'opening', width: 165, render: (v: number) => <span>{formatMoney(v)}</span> },
                 { title: 'Số cuối kỳ', dataIndex: 'closing', key: 'closing', width: 165, render: (v: number, row: BalanceSheetLine) => <span style={{ color: row.isTotal ? '#009688' : '#0F172A' }}>{formatMoney(v)}</span> },
+                {
+                  title: 'Chi tiết',
+                  key: 'drill',
+                  width: 96,
+                  render: (_: unknown, row: BalanceSheetLine) => parseAccountPrefixes(row.accounts).length > 0 ? (
+                    <Button
+                      icon={<EyeOutlined />}
+                      onClick={() => setDrillTarget({ title: `[${row.code}] ${row.name}`, code: row.code, accountsSpec: row.accounts, scopeMode: 'cumulative' })}
+                    >
+                      Sổ
+                    </Button>
+                  ) : null,
+                },
               ]}
             />
           </div>
@@ -313,6 +454,19 @@ export const FinancialStatementsPanel: React.FC<{
                   key: 'priorAmount',
                   width: 165,
                   render: (v: number = 0) => <span style={{ color: '#64748B' }}>{formatMoney(v)}</span>,
+                },
+                {
+                  title: 'Chi tiết',
+                  key: 'drill',
+                  width: 96,
+                  render: (_: unknown, row: IncomeStatementLine) => parseAccountPrefixes(row.accounts).length > 0 ? (
+                    <Button
+                      icon={<EyeOutlined />}
+                      onClick={() => setDrillTarget({ title: `[${row.code}] ${row.name}`, code: row.code, accountsSpec: row.accounts, scopeMode: 'period' })}
+                    >
+                      Sổ
+                    </Button>
+                  ) : null,
                 },
               ]}
             />
@@ -386,9 +540,62 @@ export const FinancialStatementsPanel: React.FC<{
                   width: 165,
                   render: (v: number = 0) => <span style={{ color: '#64748B' }}>{formatMoney(v)}</span>,
                 },
+                {
+                  title: 'Chi tiết',
+                  key: 'drill',
+                  width: 96,
+                  render: (_: unknown, row: CashFlowLine) => (
+                    <Button
+                      icon={<EyeOutlined />}
+                      onClick={() => setDrillTarget({ title: `[${row.code}] ${row.name}`, code: row.code, accountsSpec: '111, 112, 113', scopeMode: 'period' })}
+                    >
+                      Sổ
+                    </Button>
+                  ),
+                },
               ]}
             />
           </div>
+        </div>
+      )}
+
+      {activeTab === 'b09' && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+          {b09Sections.map((sec) => (
+            <div key={sec.id} style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 14, display: 'flex', flexDirection: 'column', gap: 10 }}>
+              <div style={{ fontSize: 15, color: '#0F172A' }}>{sec.title}</div>
+              <div style={{ fontSize: 13, color: '#64748B' }}>{sec.description}</div>
+              {sec.rows.length > 0 && (
+                <div className="transparent-table-card">
+                  <KTable
+                    rowKey="key"
+                    pagination={false}
+                    dataSource={sec.rows}
+                    columns={[
+                      { title: 'Tài khoản', dataIndex: 'item', key: 'item', width: 140 },
+                      { title: 'Số đầu kỳ', dataIndex: 'opening', key: 'opening', render: (v: number) => formatMoney(v) },
+                      { title: 'Phát sinh Nợ', dataIndex: 'periodDr', key: 'periodDr', render: (v: number) => formatMoney(v) },
+                      { title: 'Phát sinh Có', dataIndex: 'periodCr', key: 'periodCr', render: (v: number) => formatMoney(v) },
+                      { title: 'Số cuối kỳ', dataIndex: 'closing', key: 'closing', render: (v: number) => <span style={{ color: '#009688' }}>{formatMoney(v)}</span> },
+                      {
+                        title: 'Chi tiết',
+                        key: 'drill',
+                        width: 96,
+                        render: (_: unknown, r: any) => (
+                          <Button
+                            icon={<EyeOutlined />}
+                            onClick={() => setDrillTarget({ title: `${sec.title} · ${r.item}`, code: r.accounts, accountsSpec: r.accounts, scopeMode: 'cumulative' })}
+                          >
+                            Sổ
+                          </Button>
+                        ),
+                      },
+                    ]}
+                  />
+                </div>
+              )}
+            </div>
+          ))}
         </div>
       )}
 
@@ -419,11 +626,64 @@ export const FinancialStatementsPanel: React.FC<{
                 { title: 'Phát sinh Có', dataIndex: 'periodCredit', key: 'periodCredit', render: (v: number) => formatMoney(v) },
                 { title: 'Cuối kỳ Nợ', dataIndex: 'closingDebit', key: 'closingDebit', render: (v: number, _r: TrialBalanceRow) => <span style={{ color: '#0F172A' }}>{formatMoney(v)}</span> },
                 { title: 'Cuối kỳ Có', dataIndex: 'closingCredit', key: 'closingCredit', render: (v: number, _r: TrialBalanceRow) => <span style={{ color: '#0F172A' }}>{formatMoney(v)}</span> },
+                {
+                  title: 'Chi tiết',
+                  key: 'drill',
+                  width: 96,
+                  render: (_: unknown, row: TrialBalanceRow) => (
+                    <Button
+                      icon={<EyeOutlined />}
+                      onClick={() => setDrillTarget({ title: `Sổ chi tiết TK ${row.account}`, code: row.account, accountsSpec: row.account, scopeMode: 'period' })}
+                    >
+                      Sổ
+                    </Button>
+                  ),
+                },
               ]}
             />
           </div>
         </div>
       )}
+
+      <Modal
+        title={drillTarget ? `Chi tiết bút toán: ${drillTarget.title}` : 'Chi tiết bút toán Sổ Cái'}
+        open={Boolean(drillTarget)}
+        onCancel={() => setDrillTarget(null)}
+        footer={null}
+        width={920}
+      >
+        {drillTarget && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 14, marginTop: 14 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, fontSize: 13, color: '#64748B' }}>
+              <span>
+                Tài khoản đối chiếu: {drillTarget.accountsSpec} · Phạm vi: {drillTarget.scopeMode === 'period' ? `${fromDate} đến ${toDate}` : `Lũy kế đến ${toDate}`}
+              </span>
+              <span>
+                {drillRows.length} dòng · Tổng Nợ {formatMoney(drillRows.reduce((s, r) => s + r.debit, 0))} · Tổng Có {formatMoney(drillRows.reduce((s, r) => s + r.credit, 0))}
+              </span>
+            </div>
+            <div className="transparent-table-card">
+              <KTable
+                rowKey="key"
+                dataSource={drillRows}
+                pagination={{ pageSize: 10 }}
+                locale={{ emptyText: 'Không có bút toán Sổ Cái phát sinh cho chỉ tiêu này trong kỳ.' }}
+                columns={[
+                  { title: 'Ngày', dataIndex: 'entryDate', key: 'entryDate', width: 110 },
+                  { title: 'Số chứng từ', dataIndex: 'voucherCode', key: 'voucherCode', width: 165 },
+                  { title: 'TK', dataIndex: 'account', key: 'account', width: 85 },
+                  { title: 'Diễn giải', dataIndex: 'description', key: 'description' },
+                  { title: 'Phát sinh Nợ', dataIndex: 'debit', key: 'debit', width: 135, render: (v: number) => v ? formatMoney(v) : '-' },
+                  { title: 'Phát sinh Có', dataIndex: 'credit', key: 'credit', width: 135, render: (v: number) => v ? formatMoney(v) : '-' },
+                ]}
+              />
+            </div>
+            <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+              <Button onClick={() => setDrillTarget(null)}>Đóng</Button>
+            </div>
+          </div>
+        )}
+      </Modal>
     </div>
   );
 };

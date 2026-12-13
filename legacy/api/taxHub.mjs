@@ -9495,6 +9495,87 @@ export async function handleTaxHubRequest({
       xmlPayload.residentPitWithheld = Math.round(residentPitWithheld);
       xmlPayload.nonResidentPitWithheld = Math.round(nonResidentPitWithheld);
       xmlPayload.totalPitWithheld = Math.round(residentPitWithheld + nonResidentPitWithheld);
+    } else if (formCode === '03_TNDN') {
+      const targetYear = Number((from || to || period || todayVietnamIso()).slice(0, 4));
+      const citReport = await computeCitFinalizationData(targetYear, policy);
+      xmlPayload = {
+        ...xmlPayload,
+        period: String(targetYear),
+        from: `${targetYear}-01-01`,
+        to: `${targetYear}-12-31`,
+        taxYear: targetYear,
+        ...citReport.xmlPayload,
+      };
+    } else if (formCode === '05_QTT_TNCN') {
+      const targetYear = Number((from || to || period || todayVietnamIso()).slice(0, 4));
+      const payrollRows = await db.prepare("SELECT payload_json FROM collection_records WHERE scope IN ('payroll', 'finance_payroll')").all();
+      const authRows = await db.prepare("SELECT payload_json FROM collection_records WHERE scope = 'finance_pit_authorizations'").all();
+      const authMap = new Map();
+      for (const ar of authRows) {
+        const a = safeJsonParse(ar.payload_json, {});
+        if (Number(a.year) === targetYear && a.employeeId) authMap.set(String(a.employeeId), Boolean(a.authorized));
+      }
+      const empAgg = new Map();
+      for (const pr of payrollRows) {
+        const p = safeJsonParse(pr.payload_json, {});
+        if (!p || p.status === 'Đã hủy') continue;
+        const ym = extractPayrollYearMonth(p);
+        if (!ym || !ym.startsWith(`${targetYear}-`)) continue;
+        const empId = String(p.employeeId || p.employeeCode || p.name || p.key || '').trim();
+        if (!empId) continue;
+        const cur = empAgg.get(empId) || {
+          employeeCode: p.employeeCode || empId,
+          employeeName: p.employeeName || p.name || empId,
+          taxCode: p.taxCode || '',
+          authorized: authMap.get(empId) || false,
+          totalIncome: 0,
+          personalDeduction: 0,
+          dependentDeduction: 0,
+          insurance: 0,
+          taxableIncome: 0,
+          annualTax: 0,
+          withheld: 0,
+        };
+        const gross = Math.max(0, Number(p.gross ?? p.taxableIncome) || ((Number(p.baseSalary) || 0) + (Number(p.allowance) || 0) + (Number(p.bonus) || 0) + (Number(p.overtimePay) || 0)));
+        const ins = Math.max(0, Number(p.insuranceDeduction ?? p.insurance ?? 0));
+        const pit = Math.max(0, Number(p.taxDeduction ?? p.tax ?? 0));
+        cur.totalIncome += gross;
+        cur.insurance += ins;
+        cur.withheld += pit;
+        empAgg.set(empId, cur);
+      }
+      const pitSet = [...(policy?.pit?.sets || [])].sort((a, b) => String(a.from).localeCompare(String(b.from)))
+        .reduce((acc, s) => (String(s.from) <= `${targetYear}-12` ? s : acc), policy?.pit?.sets?.[0]);
+      const annualPersonalDed = Math.round(Number(pitSet?.personalDeduction || 0) * 12);
+      const items = Array.from(empAgg.values()).map((e) => {
+        const personalDed = annualPersonalDed;
+        const taxable = Math.max(0, Math.round(e.totalIncome - e.insurance - personalDed - e.dependentDeduction));
+        // Annual progressive PIT from policy brackets
+        const brackets = Array.isArray(pitSet?.brackets) ? pitSet.brackets : [];
+        let annualTax = 0;
+        let prevCap = 0;
+        for (const b of brackets) {
+          const cap = b.upTo === null || b.upTo === undefined ? Infinity : Number(b.upTo) * 12;
+          const slice = Math.max(0, Math.min(taxable, cap) - prevCap);
+          annualTax += slice * Number(b.rate || 0);
+          prevCap = cap;
+          if (taxable <= cap) break;
+        }
+        return {
+          ...e,
+          personalDeduction: personalDed,
+          taxableIncome: taxable,
+          annualTax: Math.round(annualTax),
+        };
+      });
+      xmlPayload = {
+        ...xmlPayload,
+        period: String(targetYear),
+        from: `${targetYear}-01-01`,
+        to: `${targetYear}-12-31`,
+        year: targetYear,
+        items,
+      };
     }
 
     const xml = buildHtkkXml(formCode, xmlPayload, policy);
@@ -9511,6 +9592,207 @@ export async function handleTaxHubRequest({
       'Cache-Control': 'no-store',
     });
     response.end(xml);
+    return true;
+  }
+
+  // CIT 03/TNDN Annual Finalization helper & routes
+  async function computeCitFinalizationData(taxYear, activePol) {
+    const yearStr = /^\d{4}$/.test(String(taxYear)) ? String(taxYear) : todayVietnamIso().slice(0, 4);
+    const fromDate = `${yearStr}-01-01`;
+    const toDate = `${yearStr}-12-31`;
+    const storedAll = safeJsonParse(await getSetting('finance_cit_finalization_v1'), {});
+    const yearSaved = storedAll?.[yearStr] || {};
+    const nonDeductibleItems = Array.isArray(yearSaved.nonDeductibleItems) ? yearSaved.nonDeductibleItems : [];
+    const lossCarryforwardsRaw = Array.isArray(yearSaved.lossCarryforwards) ? yearSaved.lossCarryforwards : [];
+    const provisionalTaxPaid = Math.max(0, Math.round(Number(yearSaved.provisionalTaxPaid || 0)));
+    const totalDecreaseAdjustments = Math.max(0, Math.round(Number(yearSaved.totalDecreaseAdjustments || 0)));
+
+    const glRows = await db.prepare("SELECT payload_json FROM collection_records WHERE scope = 'finance_general_ledger'").all();
+    const glEntries = glRows
+      .map((r) => safeJsonParse(r.payload_json, {}))
+      .filter((e) => e && (!e.status || e.status === 'Đã ghi sổ cái') && e.sourceModule !== 'general_ledger_close')
+      .filter((e) => {
+        const d = String(e.entryDate || '').slice(0, 10);
+        return d >= fromDate && d <= toDate;
+      });
+
+    const sums = { rev511: 0, ded521: 0, fin515: 0, oth711: 0, cogs632: 0, fin635: 0, sell641: 0, admin642: 0, oth811: 0 };
+    for (const e of glEntries) {
+      const lines = Array.isArray(e.lines) && e.lines.length
+        ? e.lines
+        : [
+          ...(e.debitAccount ? [{ account: e.debitAccount, debit: Number(e.amount || 0), credit: 0 }] : []),
+          ...(e.creditAccount ? [{ account: e.creditAccount, debit: 0, credit: Number(e.amount || 0) }] : []),
+        ];
+      for (const l of lines) {
+        const code = String(l.account || '').replace(/^TK\s*/i, '').trim();
+        const dr = Number(l.debit || 0);
+        const cr = Number(l.credit || 0);
+        if (code.startsWith('511')) sums.rev511 += cr - dr;
+        else if (code.startsWith('521')) sums.ded521 += dr - cr;
+        else if (code.startsWith('515')) sums.fin515 += cr - dr;
+        else if (code.startsWith('711')) sums.oth711 += cr - dr;
+        else if (code.startsWith('632')) sums.cogs632 += dr - cr;
+        else if (code.startsWith('635')) sums.fin635 += dr - cr;
+        else if (code.startsWith('641')) sums.sell641 += dr - cr;
+        else if (code.startsWith('642')) sums.admin642 += dr - cr;
+        else if (code.startsWith('811')) sums.oth811 += dr - cr;
+      }
+    }
+
+    const salesRevenue = Math.max(0, Math.round(sums.rev511 - sums.ded521));
+    const financialRevenue = Math.max(0, Math.round(sums.fin515));
+    const otherIncome = Math.max(0, Math.round(sums.oth711));
+    const cogs = Math.max(0, Math.round(sums.cogs632));
+    const financialExpenses = Math.max(0, Math.round(sums.fin635));
+    const sellingExpenses = Math.max(0, Math.round(sums.sell641));
+    const adminExpenses = Math.max(0, Math.round(sums.admin642));
+    const otherExpenses = Math.max(0, Math.round(sums.oth811));
+    const accountingProfitBeforeTax = (salesRevenue + financialRevenue + otherIncome) - (cogs + financialExpenses + sellingExpenses + adminExpenses + otherExpenses);
+
+    const nonDeductibleExpenses = Math.round(nonDeductibleItems.reduce((s, it) => s + Math.max(0, Number(it.amount || 0)), 0));
+    const totalIncreaseAdjustments = nonDeductibleExpenses;
+    const taxableIncomeBeforeLoss = accountingProfitBeforeTax + totalIncreaseAdjustments - totalDecreaseAdjustments;
+    const positiveIncome = Math.max(0, taxableIncomeBeforeLoss);
+
+    let remainingProfitForLoss = positiveIncome;
+    let lossCarryforwardUsed = 0;
+    const lossCarryforwards = lossCarryforwardsRaw.map((l) => {
+      const lossAmount = Math.max(0, Math.round(Number(l.lossAmount || 0)));
+      const usedPrior = Math.max(0, Math.round(Number(l.usedPrior || 0)));
+      const available = Math.max(0, lossAmount - usedPrior);
+      const yrNum = Number(l.year || 0);
+      const within5Years = yrNum > 0 && (Number(yearStr) - yrNum) >= 1 && (Number(yearStr) - yrNum) <= 5;
+      const usedCurrent = within5Years ? Math.min(available, remainingProfitForLoss) : 0;
+      remainingProfitForLoss -= usedCurrent;
+      lossCarryforwardUsed += usedCurrent;
+      return {
+        year: String(l.year || ''),
+        lossAmount,
+        usedPrior,
+        usedCurrent,
+        remaining: Math.max(0, available - usedCurrent),
+        expired: !within5Years && yrNum > 0 && (Number(yearStr) - yrNum) > 5,
+      };
+    });
+
+    const prevRevInfo = await resolvePreviousYearRevenue(Number(yearStr), '', activePol);
+    const taxableBase = Math.max(0, positiveIncome - lossCarryforwardUsed);
+    const citCalc = calculateCitProjection({
+      taxYear: Number(yearStr),
+      previousYearRevenue: prevRevInfo.amount,
+      profitBeforeTax: taxableBase,
+    }, activePol);
+    const citRatePercent = Number((Number(citCalc.baseRate || 0) * 100).toFixed(2));
+    const citBeforeExemption = Math.max(0, Math.round(Number(citCalc.grossCit || 0)));
+    const citExemptAmount = Math.max(0, Math.round(Number(citCalc.exemptedCit || 0)));
+    const citPayable = Math.max(0, Math.round(Number(citCalc.payableCit || 0)));
+    const remainingTaxDue = citPayable - provisionalTaxPaid;
+
+    return {
+      year: yearStr,
+      fromDate,
+      toDate,
+      glEntryCount: glEntries.length,
+      appendix03_1A: {
+        salesRevenue,
+        financialRevenue,
+        otherIncome,
+        cogs,
+        financialExpenses,
+        sellingExpenses,
+        adminExpenses,
+        otherExpenses,
+        accountingProfitBeforeTax,
+      },
+      nonDeductibleItems,
+      lossCarryforwards,
+      summary: {
+        A1_accountingProfitBeforeTax: accountingProfitBeforeTax,
+        B1_totalIncreaseAdjustments: totalIncreaseAdjustments,
+        B4_nonDeductibleExpenses: nonDeductibleExpenses,
+        B8_totalDecreaseAdjustments: totalDecreaseAdjustments,
+        B12_taxableIncomeBeforeLoss: taxableIncomeBeforeLoss,
+        C1_taxableIncome: positiveIncome,
+        C3_lossCarryforwardUsed: lossCarryforwardUsed,
+        C4_assessableIncome: taxableBase,
+        C6_citRatePercent: citRatePercent,
+        C7_citBeforeExemption: citBeforeExemption,
+        C8_citExemptAmount: citExemptAmount,
+        C9_citPayable: citPayable,
+        E1_provisionalTaxPaid: provisionalTaxPaid,
+        G1_remainingTaxDue: remainingTaxDue,
+        smeExemptApplied: Boolean(citCalc.smeExempt),
+        citTierLabel: citCalc.tierLabel || '',
+      },
+      xmlPayload: {
+        accountingProfitBeforeTax,
+        nonDeductibleExpenses,
+        totalIncreaseAdjustments,
+        totalDecreaseAdjustments,
+        lossCarryforwardUsed,
+        citRatePercent,
+        citBeforeExemption,
+        citExemptAmount,
+        provisionalTaxPaid,
+        salesRevenue,
+        financialRevenue,
+        cogs,
+        sellingExpenses,
+        adminExpenses,
+        otherIncome,
+        otherExpenses,
+        lossCarryforwards,
+      },
+    };
+  }
+
+  if (method === 'GET' && resource === '/tax-hub/cit-finalization') {
+    const targetYear = url.searchParams.get('year') || todayVietnamIso().slice(0, 4);
+    const data = await computeCitFinalizationData(targetYear, policy);
+    sendJson(response, 200, data);
+    return true;
+  }
+
+  if (method === 'PUT' && resource === '/tax-hub/cit-finalization/adjustments') {
+    const body = parseJsonOrThrow(await readRawBody(request));
+    const targetYear = /^\d{4}$/.test(String(body.year || '')) ? String(body.year) : todayVietnamIso().slice(0, 4);
+    const storedAll = safeJsonParse(await getSetting('finance_cit_finalization_v1'), {});
+    const cleanNonDeductible = Array.isArray(body.nonDeductibleItems)
+      ? body.nonDeductibleItems
+        .map((it) => ({
+          id: String(it.id || randomUUID()),
+          description: String(it.description || '').trim(),
+          amount: Math.max(0, Math.round(Number(it.amount || 0))),
+          basis: String(it.basis || '').trim(),
+        }))
+        .filter((it) => it.description && it.amount > 0)
+      : [];
+    const cleanLosses = Array.isArray(body.lossCarryforwards)
+      ? body.lossCarryforwards
+        .map((l) => ({
+          year: String(l.year || '').trim(),
+          lossAmount: Math.max(0, Math.round(Number(l.lossAmount || 0))),
+          usedPrior: Math.max(0, Math.round(Number(l.usedPrior || 0))),
+        }))
+        .filter((l) => /^\d{4}$/.test(l.year) && l.lossAmount > 0)
+      : [];
+    storedAll[targetYear] = {
+      nonDeductibleItems: cleanNonDeductible,
+      lossCarryforwards: cleanLosses,
+      provisionalTaxPaid: Math.max(0, Math.round(Number(body.provisionalTaxPaid || 0))),
+      totalDecreaseAdjustments: Math.max(0, Math.round(Number(body.totalDecreaseAdjustments || 0))),
+      updatedAt: nowIso(),
+      updatedBy: actor.name,
+    };
+    await setSetting('finance_cit_finalization_v1', JSON.stringify(storedAll));
+    await recordAuditEvent(actor.id, 'tax_hub.cit_finalization.save', 'finance_cit_finalization', targetYear, {
+      nonDeductibleCount: cleanNonDeductible.length,
+      lossCount: cleanLosses.length,
+      provisionalTaxPaid: storedAll[targetYear].provisionalTaxPaid,
+    });
+    const data = await computeCitFinalizationData(targetYear, policy);
+    sendJson(response, 200, data);
     return true;
   }
 

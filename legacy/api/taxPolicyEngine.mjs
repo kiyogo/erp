@@ -2395,7 +2395,160 @@ export function buildHtkkXml(formCode, payload = {}, policy = activePolicy) {
 </HSoThueDTu>`;
   }
 
-  throw new Error('Mau to khai HTKK khong duoc ho tro. Chon 01_GTGT, 05_KK_TNCN, 01_NTNN hoac 01_CNKD_TMDT.');
+  if (formCode === '03_TNDN') {
+    const yearPeriod = /^\d{4}/.test(String(payload.period || payload.taxYear || fromDate))
+      ? String(payload.period || payload.taxYear || fromDate).slice(0, 4)
+      : todayVietnamIso().slice(0, 4);
+    const a1 = Math.round(Number(payload.accountingProfitBeforeTax ?? 0));
+    const b4 = Math.max(0, Math.round(Number(payload.nonDeductibleExpenses ?? 0)));
+    const b1 = Math.max(b4, Math.round(Number(payload.totalIncreaseAdjustments ?? b4)));
+    const b8 = Math.max(0, Math.round(Number(payload.totalDecreaseAdjustments ?? 0)));
+    const b12 = a1 + b1 - b8;
+    const c1 = Math.max(0, b12);
+    const c3 = Math.min(c1, Math.max(0, Math.round(Number(payload.lossCarryforwardUsed ?? 0))));
+    const c4 = Math.max(0, c1 - c3);
+    const ratePct = Math.round(Number(payload.citRatePercent ?? 20) * 100) / 100;
+    const c7 = Math.round(Number(payload.citBeforeExemption ?? Math.round((c4 * ratePct) / 100)));
+    const c8 = Math.min(c7, Math.max(0, Math.round(Number(payload.citExemptAmount ?? 0))));
+    const c9 = Math.max(0, c7 - c8);
+    const e1 = Math.max(0, Math.round(Number(payload.provisionalTaxPaid ?? 0)));
+    const g1 = c9 - e1;
+
+    const revSales = Math.max(0, Math.round(Number(payload.salesRevenue ?? 0)));
+    const revFin = Math.max(0, Math.round(Number(payload.financialRevenue ?? 0)));
+    const cogs = Math.max(0, Math.round(Number(payload.cogs ?? 0)));
+    const sellExp = Math.max(0, Math.round(Number(payload.sellingExpenses ?? 0)));
+    const adminExp = Math.max(0, Math.round(Number(payload.adminExpenses ?? 0)));
+    const otherIncome = Math.max(0, Math.round(Number(payload.otherIncome ?? 0)));
+    const otherExp = Math.max(0, Math.round(Number(payload.otherExpenses ?? 0)));
+
+    const lossRows = Array.isArray(payload.lossCarryforwards) ? payload.lossCarryforwards : [];
+    const lossXml = lossRows.map((l, idx) => `        <ChiTietChuyenLo id="${idx + 1}">
+          <namPhatSinhLo>${xmlEscape(String(l.year || ''))}</namPhatSinhLo>
+          <soLoPhatSinh>${Math.max(0, Math.round(Number(l.lossAmount || 0)))}</soLoPhatSinh>
+          <soLoDaChuyenKyTruoc>${Math.max(0, Math.round(Number(l.usedPrior || 0)))}</soLoDaChuyenKyTruoc>
+          <soLoChuyenKyNay>${Math.max(0, Math.round(Number(l.usedCurrent || 0)))}</soLoChuyenKyNay>
+          <soLoConDuocChuyen>${Math.max(0, Math.round(Number(l.remaining || 0)))}</soLoConDuocChuyen>
+        </ChiTietChuyenLo>`).join('\n');
+
+    return `<?xml version="1.0" encoding="UTF-8"?>
+<HSoThueDTu xmlns="http://kekhaithue.gdt.gov.vn/TKhaiThue">
+  <HSoKhaiThue>
+    <TTinChung>
+      <TTinDVu><maDVu>KIYO_ERP_TAX_HUB</maDVu><phienBan>2.0</phienBan><ngayLap>${xmlEscape(generatedAt)}</ngayLap><trangThaiKiemDinhHTKK>pending_windows_validation</trangThaiKiemDinhHTKK></TTinDVu>
+      <TTinTKhaiThue>
+        <TKhaiThue>
+          <maTKhai>03_TNDN</maTKhai>
+          <tenTKhai>To khai quyet toan thue TNDN mau 03/TNDN (TT 80/2021, Luat 67/2025/QH15)</tenTKhai>
+          <loaiTKhai>${loaiTKhai}</loaiTKhai>
+          <soLan>${soLan}</soLan>
+          <KyKKhaiThue><kyKKhai>${xmlEscape(yearPeriod)}</kyKKhai><kyKKhaiTuNgay>${fromDate}</kyKKhaiTuNgay><kyKKhaiDenNgay>${toDate}</kyKKhaiDenNgay></KyKKhaiThue>
+        </TKhaiThue>
+        <NNT><mst>${taxCode}</mst><tenNNT>${companyName}</tenNNT></NNT>
+      </TTinTKhaiThue>
+    </TTinChung>
+    <CTieuTKhaiChinh>
+      <A1>${a1}</A1>
+      <B1>${b1}</B1>
+      <B4>${b4}</B4>
+      <B8>${b8}</B8>
+      <B12>${b12}</B12>
+      <C1>${c1}</C1>
+      <C3>${c3}</C3>
+      <C4>${c4}</C4>
+      <C6>${ratePct}</C6>
+      <C7>${c7}</C7>
+      <C8>${c8}</C8>
+      <C9>${c9}</C9>
+      <E1>${e1}</E1>
+      <G1>${g1}</G1>
+    </CTieuTKhaiChinh>
+    <PLuc>
+      <PLuc_03_1A>
+        <ct01_DoanhThuBanHang>${revSales}</ct01_DoanhThuBanHang>
+        <ct04_DoanhThuTaiChinh>${revFin}</ct04_DoanhThuTaiChinh>
+        <ct06_GiaVonHangBan>${cogs}</ct06_GiaVonHangBan>
+        <ct08_ChiPhiBanHang>${sellExp}</ct08_ChiPhiBanHang>
+        <ct09_ChiPhiQuanLyDN>${adminExp}</ct09_ChiPhiQuanLyDN>
+        <ct16_ThuNhapKhac>${otherIncome}</ct16_ThuNhapKhac>
+        <ct17_ChiPhiKhac>${otherExp}</ct17_ChiPhiKhac>
+        <ct19_TongLoiNhuanTruocThue>${a1}</ct19_TongLoiNhuanTruocThue>
+      </PLuc_03_1A>
+      <PLuc_03_2>
+${lossXml}
+      </PLuc_03_2>
+    </PLuc>
+  </HSoKhaiThue>
+</HSoThueDTu>`;
+  }
+
+  if (formCode === '05_QTT_TNCN') {
+    const yearPeriod = /^\d{4}/.test(String(payload.period || payload.year || fromDate))
+      ? String(payload.period || payload.year || fromDate).slice(0, 4)
+      : todayVietnamIso().slice(0, 4);
+    const rows = Array.isArray(payload.items) ? payload.items : [];
+    const ct21 = Math.max(0, Math.round(Number(payload.employeeCount ?? rows.length)));
+    const ct22 = Math.max(0, Math.round(Number(payload.residentContractCount ?? ct21)));
+    const ct23 = Math.max(0, Math.round(Number(payload.authorizedCount ?? rows.filter((r) => r.authorized).length)));
+    const ct26 = Math.max(0, Math.round(Number(payload.totalIncome ?? rows.reduce((s, r) => s + Number(r.totalIncome || 0), 0))));
+    const ct29 = Math.max(0, Math.round(Number(payload.totalTaxableIncome ?? rows.reduce((s, r) => s + Number(r.taxableIncome || 0), 0))));
+    const ct32 = Math.max(0, Math.round(Number(payload.totalWithheld ?? rows.reduce((s, r) => s + Number(r.withheld || 0), 0))));
+    const ct35 = Math.max(0, Math.round(Number(payload.authorizedAnnualTax ?? rows.filter((r) => r.authorized).reduce((s, r) => s + Number(r.annualTax || 0), 0))));
+    const ct36 = Math.max(0, Math.round(Number(payload.authorizedWithheld ?? rows.filter((r) => r.authorized).reduce((s, r) => s + Number(r.withheld || 0), 0))));
+    const ct37 = Math.max(0, ct35 - ct36);
+    const ct38 = Math.max(0, ct36 - ct35);
+    const detailXml = rows.map((r, idx) => `        <ChiTietBK_05_1 id="${idx + 1}">
+          <maNV>${xmlEscape(String(r.employeeCode || ''))}</maNV>
+          <hoVaTen>${xmlEscape(String(r.employeeName || ''))}</hoVaTen>
+          <mstCaNhan>${xmlEscape(String(r.taxCode || ''))}</mstCaNhan>
+          <uyQuyenQT>${r.authorized ? '1' : '0'}</uyQuyenQT>
+          <tongTNCT>${Math.max(0, Math.round(Number(r.totalIncome || 0)))}</tongTNCT>
+          <giamTruBanThan>${Math.max(0, Math.round(Number(r.personalDeduction || 0)))}</giamTruBanThan>
+          <giamTruNPT>${Math.max(0, Math.round(Number(r.dependentDeduction || 0)))}</giamTruNPT>
+          <baoHiemBatBuoc>${Math.max(0, Math.round(Number(r.insurance || 0)))}</baoHiemBatBuoc>
+          <thuNhapTinhThue>${Math.max(0, Math.round(Number(r.taxableIncome || 0)))}</thuNhapTinhThue>
+          <thuePhaiNopCaNam>${Math.max(0, Math.round(Number(r.annualTax || 0)))}</thuePhaiNopCaNam>
+          <thueDaKhauTru>${Math.max(0, Math.round(Number(r.withheld || 0)))}</thueDaKhauTru>
+        </ChiTietBK_05_1>`).join('\n');
+
+    return `<?xml version="1.0" encoding="UTF-8"?>
+<HSoThueDTu xmlns="http://kekhaithue.gdt.gov.vn/TKhaiThue">
+  <HSoKhaiThue>
+    <TTinChung>
+      <TTinDVu><maDVu>KIYO_ERP_TAX_HUB</maDVu><phienBan>2.0</phienBan><ngayLap>${xmlEscape(generatedAt)}</ngayLap><trangThaiKiemDinhHTKK>pending_windows_validation</trangThaiKiemDinhHTKK></TTinDVu>
+      <TTinTKhaiThue>
+        <TKhaiThue>
+          <maTKhai>05_QTT_TNCN</maTKhai>
+          <tenTKhai>To khai quyet toan thue TNCN mau 05/QTT-TNCN (TT 80/2021, Luat 109/2025/QH15)</tenTKhai>
+          <loaiTKhai>${loaiTKhai}</loaiTKhai>
+          <soLan>${soLan}</soLan>
+          <KyKKhaiThue><kyKKhai>${xmlEscape(yearPeriod)}</kyKKhai><kyKKhaiTuNgay>${fromDate}</kyKKhaiTuNgay><kyKKhaiDenNgay>${toDate}</kyKKhaiDenNgay></KyKKhaiThue>
+        </TKhaiThue>
+        <NNT><mst>${taxCode}</mst><tenNNT>${companyName}</tenNNT></NNT>
+      </TTinTKhaiThue>
+    </TTinChung>
+    <CTieuTKhaiChinh>
+      <ct21>${ct21}</ct21>
+      <ct22>${ct22}</ct22>
+      <ct23>${ct23}</ct23>
+      <ct26>${ct26}</ct26>
+      <ct29>${ct29}</ct29>
+      <ct32>${ct32}</ct32>
+      <ct35>${ct35}</ct35>
+      <ct36>${ct36}</ct36>
+      <ct37>${ct37}</ct37>
+      <ct38>${ct38}</ct38>
+    </CTieuTKhaiChinh>
+    <PLuc>
+      <PLuc_05_1_BK_QTT>
+${detailXml}
+      </PLuc_05_1_BK_QTT>
+    </PLuc>
+  </HSoKhaiThue>
+</HSoThueDTu>`;
+  }
+
+  throw new Error('Mau to khai HTKK khong duoc ho tro. Chon 01_GTGT, 03_TNDN, 05_KK_TNCN, 05_QTT_TNCN, 01_NTNN hoac 01_CNKD_TMDT.');
 }
 
 function readXmlTagText(xml, tagName) {
@@ -2513,6 +2666,38 @@ export function validateHtkkXml(formCode, xml) {
       errors.push('Thiếu chỉ tiêu tổng hợp thuế sàn TMĐT trên mẫu 01/CNKD-TMĐT.');
     } else if (indicators.total !== indicators.vat + indicators.pit) {
       errors.push('Sai công thức 01/CNKD-TMĐT: TongThueNopThay phải bằng TongThueGTGTNopThay + TongThueTNCNNopThay.');
+    }
+  } else if (formCode === '03_TNDN') {
+    for (const tag of ['A1', 'B1', 'B4', 'B8', 'B12', 'C1', 'C3', 'C4', 'C6', 'C7', 'C8', 'C9', 'E1', 'G1']) {
+      indicators[tag] = readXmlTagNumber(text, tag);
+      if (indicators[tag] === null) errors.push(`Thiếu chỉ tiêu bắt buộc <${tag}> trên tờ khai 03/TNDN.`);
+    }
+    if (errors.length === 0) {
+      if (indicators.B12 !== indicators.A1 + indicators.B1 - indicators.B8) {
+        errors.push('Sai công thức 03/TNDN: B12 phải bằng A1 + B1 - B8.');
+      }
+      if (indicators.C4 !== Math.max(0, indicators.C1 - indicators.C3)) {
+        errors.push('Sai công thức 03/TNDN: C4 phải bằng max(0, C1 - C3).');
+      }
+      if (indicators.C9 !== Math.max(0, indicators.C7 - indicators.C8)) {
+        errors.push('Sai công thức 03/TNDN: C9 phải bằng max(0, C7 - C8).');
+      }
+      if (indicators.G1 !== indicators.C9 - indicators.E1) {
+        errors.push('Sai công thức 03/TNDN: G1 phải bằng C9 - E1.');
+      }
+    }
+  } else if (formCode === '05_QTT_TNCN') {
+    for (const tag of ['ct21', 'ct22', 'ct23', 'ct26', 'ct29', 'ct32', 'ct35', 'ct36', 'ct37', 'ct38']) {
+      indicators[tag] = readXmlTagNumber(text, tag);
+      if (indicators[tag] === null) errors.push(`Thiếu chỉ tiêu bắt buộc <${tag}> trên tờ khai 05/QTT-TNCN.`);
+    }
+    if (errors.length === 0) {
+      if (indicators.ct37 !== Math.max(0, indicators.ct35 - indicators.ct36)) {
+        errors.push('Sai công thức 05/QTT-TNCN: ct37 phải bằng max(0, ct35 - ct36).');
+      }
+      if (indicators.ct38 !== Math.max(0, indicators.ct36 - indicators.ct35)) {
+        errors.push('Sai công thức 05/QTT-TNCN: ct38 phải bằng max(0, ct36 - ct35).');
+      }
     }
   }
 

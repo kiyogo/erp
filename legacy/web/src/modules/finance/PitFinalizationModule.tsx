@@ -2,8 +2,8 @@ import React, { useEffect, useState } from 'react';
 import { DownloadOutlined, FileDoneOutlined } from '@ant-design/icons';
 import { KTable } from '../../components/KTable';
 import { Alert, Button, Checkbox, Input, Modal, Select, Tag, message } from '../../custom-ui';
-import { pitFinalizationApi, type PitFinalizationRow } from '../../api/endpoints';
-import { exportRowsToXlsx } from '../../utils/fileExporter';
+import { pitFinalizationApi, taxHubApi, type PitFinalizationRow } from '../../api/endpoints';
+import { downloadFile, exportRowsToXlsx } from '../../utils/fileExporter';
 
 const money = (value: number) => `${Math.round(value).toLocaleString('vi-VN')} ₫`;
 const currentYear = Number(new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh', year: 'numeric' }).format(new Date()));
@@ -119,6 +119,19 @@ export const PitFinalizationModule: React.FC = () => {
             ], rows.map((row) => ({ ...row, authorized: row.authorization?.authorized ? 'Có' : 'Không' })));
             message.success(`Đã xuất ${count} dòng quyết toán.`);
           }}>Xuất bảng kê</Button>
+          <Button
+            type="primary"
+            icon={<DownloadOutlined />}
+            style={{ backgroundColor: '#009688', borderColor: '#009688' }}
+            onClick={() => {
+              void taxHubApi.exportHtkkXml('05_QTT_TNCN', { period: String(year), from: `${year}-01-01`, to: `${year}-12-31` }).then(({ data: xml }) => {
+                downloadFile(`HTKK_05_QTT_TNCN_${year}.xml`, new Blob([xml], { type: 'application/xml;charset=utf-8' }));
+                message.success(`Đã xuất tệp XML HTKK 05/QTT-TNCN năm ${year}.`);
+              }).catch((err: any) => message.error(err?.response?.data?.message || 'Không xuất được tệp XML 05/QTT-TNCN.'));
+            }}
+          >
+            Xuất XML HTKK 05/QTT
+          </Button>
         </div>
       </div>
       <div className="transparent-table-card">
@@ -126,7 +139,7 @@ export const PitFinalizationModule: React.FC = () => {
       </div>
       <PitAuthorizationModal row={editing} employeeId={editing?.employeeId} onClose={() => setEditing(null)} onSaved={() => void load()} />
       <div style={{ fontSize: 12, color: '#64748B', marginTop: 10, display: 'flex', alignItems: 'center', gap: 6 }}>
-        <FileDoneOutlined /> Bảng kê dùng để lập tờ khai 05/QTT-TNCN và phụ lục 05-1/BK-QTT-TNCN, 05-3/BK-QTT-TNCN; hệ thống chưa tạo tệp tờ khai XML.
+        <FileDoneOutlined /> Bảng kê và tệp XML 05/QTT-TNCN (kèm phụ lục 05-1/BK-QTT-TNCN) dùng để nhập hỗ trợ vào phần mềm HTKK và đối chiếu trước khi ký nộp.
       </div>
     </div>
   );

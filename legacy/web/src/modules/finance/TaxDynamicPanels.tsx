@@ -604,7 +604,16 @@ export const TaxEcosystemDeclarationPanel: React.FC = () => {
   const [toDate, setToDate] = useState(todayIso());
   const [appFilter, setAppFilter] = useState<string>('all');
   const [appOptions, setAppOptions] = useState<Array<{ value: string; label: string }>>([]);
-  const [htkkForm, setHtkkForm] = useState<'01_GTGT' | '01_CNKD_TMDT' | '01_NTNN' | '05_KK_TNCN'>('01_GTGT');
+  const [htkkForm, setHtkkForm] = useState<'01_GTGT' | '03_TNDN' | '01_CNKD_TMDT' | '01_NTNN' | '05_KK_TNCN' | '05_QTT_TNCN'>('01_GTGT');
+  const [citModalOpen, setCitModalOpen] = useState(false);
+  const [citYear, setCitYear] = useState<string>(() => todayIso().slice(0, 4));
+  const [citData, setCitData] = useState<any>(null);
+  const [citLoading, setCitLoading] = useState(false);
+  const [citSaving, setCitSaving] = useState(false);
+  const [citNonDeduct, setCitNonDeduct] = useState<Array<{ id: string; description: string; amount: number; basis: string }>>([]);
+  const [citLosses, setCitLosses] = useState<Array<{ year: string; lossAmount: number; usedPrior: number }>>([]);
+  const [citProvisionalPaid, setCitProvisionalPaid] = useState<number>(0);
+  const [citDecreaseAdj, setCitDecreaseAdj] = useState<number>(0);
   const [summary, setSummary] = useState<any>(null);
   const [events, setEvents] = useState<TaxHubEvent[]>([]);
   const [showEvents, setShowEvents] = useState(false);
@@ -761,18 +770,37 @@ export const TaxEcosystemDeclarationPanel: React.FC = () => {
           <Button icon={<ReloadOutlined />} onClick={() => void load(fromDate, toDate, appFilter)}>Lọc</Button>
           <Button icon={<ApiOutlined />} onClick={() => { quoteForm.setFieldsValue({ serviceCode: 'WALLET_TOPUP', grossAmount: 200000, date: todayIso(), paymentChannel: 'sepay' }); setQuoteRes(null); setQuoteOpen(true); }}>Tính thử</Button>
           <Button icon={<SyncOutlined />} disabled={syncingLedger} onClick={() => void openLedgerSync()}>Đồng bộ sổ cái</Button>
+          <Button onClick={() => {
+            const yr = (toDate || todayIso()).slice(0, 4);
+            setCitYear(yr);
+            setCitModalOpen(true);
+            setCitLoading(true);
+            void taxHubApi.getCitFinalization(yr).then(({ data }) => {
+              setCitData(data);
+              setCitNonDeduct(Array.isArray(data?.nonDeductibleItems) ? data.nonDeductibleItems : []);
+              setCitLosses(Array.isArray(data?.lossCarryforwards) ? data.lossCarryforwards.map((l: any) => ({ year: l.year, lossAmount: l.lossAmount, usedPrior: l.usedPrior })) : []);
+              setCitProvisionalPaid(Number(data?.summary?.E1_provisionalTaxPaid || 0));
+              setCitDecreaseAdj(Number(data?.summary?.B8_totalDecreaseAdjustments || 0));
+            }).catch((err: any) => {
+              message.error(err?.response?.data?.message || 'Không tải được số liệu quyết toán 03/TNDN.');
+            }).finally(() => setCitLoading(false));
+          }}>
+            Quyết toán 03/TNDN
+          </Button>
           <Button onClick={() => setShowEvents((v) => !v)}>{showEvents ? 'Ẩn giao dịch' : `Giao dịch (${summary.totals?.eventCount || 0})`}</Button>
         </div>
         <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
           <Select
             value={htkkForm}
-            style={{ width: 155 }}
+            style={{ width: 170 }}
             onChange={(v: any) => setHtkkForm(v)}
             options={[
               { value: '01_GTGT', label: '01/GTGT' },
-              { value: '01_CNKD_TMDT', label: '01/CNKD-TMĐT' },
-              { value: '01_NTNN', label: '01/NTNN' },
+              { value: '03_TNDN', label: '03/TNDN (Năm)' },
               { value: '05_KK_TNCN', label: '05/KK-TNCN' },
+              { value: '05_QTT_TNCN', label: '05/QTT-TNCN (Năm)' },
+              { value: '01_NTNN', label: '01/NTNN' },
+              { value: '01_CNKD_TMDT', label: '01/CNKD-TMĐT' },
             ]}
           />
           <Button type="primary" icon={<DownloadOutlined />} style={PRIMARY_BTN} onClick={() => void exportXml()}>Xuất HTKK</Button>
@@ -982,6 +1010,144 @@ export const TaxEcosystemDeclarationPanel: React.FC = () => {
             <Button type="primary" htmlType="submit" style={PRIMARY_BTN}>Tính</Button>
           </div>
         </Form>
+      </Modal>
+
+      <Modal
+        title={`Quyết toán Thuế TNDN mẫu 03/TNDN · Năm ${citYear}`}
+        open={citModalOpen}
+        onCancel={() => !citSaving && setCitModalOpen(false)}
+        footer={null}
+        width={960}
+      >
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 14, marginTop: 14 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+            <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+              <span style={{ fontSize: 13 }}>Năm quyết toán:</span>
+              <Select
+                value={citYear}
+                style={{ width: 120 }}
+                onChange={(yr: string) => {
+                  setCitYear(yr);
+                  setCitLoading(true);
+                  void taxHubApi.getCitFinalization(yr).then(({ data }) => {
+                    setCitData(data);
+                    setCitNonDeduct(Array.isArray(data?.nonDeductibleItems) ? data.nonDeductibleItems : []);
+                    setCitLosses(Array.isArray(data?.lossCarryforwards) ? data.lossCarryforwards.map((l: any) => ({ year: l.year, lossAmount: l.lossAmount, usedPrior: l.usedPrior })) : []);
+                    setCitProvisionalPaid(Number(data?.summary?.E1_provisionalTaxPaid || 0));
+                    setCitDecreaseAdj(Number(data?.summary?.B8_totalDecreaseAdjustments || 0));
+                  }).finally(() => setCitLoading(false));
+                }}
+                options={[2024, 2025, 2026, 2027].map((y) => ({ value: String(y), label: `Năm ${y}` }))}
+              />
+              {citData?.summary?.smeExemptApplied && <Tag color="success">Miễn thuế SME NQ 198</Tag>}
+            </div>
+            <div style={{ display: 'flex', gap: 8 }}>
+              <Button
+                icon={<DownloadOutlined />}
+                disabled={citLoading}
+                onClick={() => {
+                  void taxHubApi.exportHtkkXml('03_TNDN', { period: citYear, from: `${citYear}-01-01`, to: `${citYear}-12-31` }).then(({ data: xml }) => {
+                    downloadFile(`HTKK_03_TNDN_${citYear}.xml`, new Blob([xml], { type: 'application/xml;charset=utf-8' }));
+                    message.success(`Đã xuất tệp XML HTKK 03/TNDN năm ${citYear}.`);
+                  }).catch((err: any) => message.error(err?.response?.data?.message || 'Không xuất được XML 03/TNDN.'));
+                }}
+              >
+                Xuất XML HTKK 03/TNDN
+              </Button>
+              <Button
+                type="primary"
+                style={PRIMARY_BTN}
+                loading={citSaving}
+                onClick={async () => {
+                  setCitSaving(true);
+                  try {
+                    const { data } = await taxHubApi.saveCitFinalizationAdjustments({
+                      year: citYear,
+                      nonDeductibleItems: citNonDeduct,
+                      lossCarryforwards: citLosses,
+                      provisionalTaxPaid: citProvisionalPaid,
+                      totalDecreaseAdjustments: citDecreaseAdj,
+                    });
+                    setCitData(data);
+                    message.success(`Đã lưu số liệu quyết toán 03/TNDN năm ${citYear}.`);
+                  } catch (err: any) {
+                    message.error(err?.response?.data?.message || 'Không lưu được điều chỉnh 03/TNDN.');
+                  } finally {
+                    setCitSaving(false);
+                  }
+                }}
+              >
+                Lưu điều chỉnh
+              </Button>
+            </div>
+          </div>
+
+          {citData?.summary && (
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 10 }}>
+              <div style={{ border: '1px solid #E2E8F0', borderRadius: 6, padding: 10 }}>
+                <div style={{ fontSize: 12, color: '#64748B' }}>[A1] LN kế toán trước thuế</div>
+                <div style={{ fontSize: 16, marginTop: 2 }}>{money(citData.summary.A1_accountingProfitBeforeTax)}</div>
+              </div>
+              <div style={{ border: '1px solid #E2E8F0', borderRadius: 6, padding: 10 }}>
+                <div style={{ fontSize: 12, color: '#64748B' }}>[B12] Thu nhập chịu thuế</div>
+                <div style={{ fontSize: 16, marginTop: 2 }}>{money(citData.summary.B12_taxableIncomeBeforeLoss)}</div>
+              </div>
+              <div style={{ border: '1px solid #E2E8F0', borderRadius: 6, padding: 10 }}>
+                <div style={{ fontSize: 12, color: '#64748B' }}>[C4] Thu nhập tính thuế ({citData.summary.C6_citRatePercent}%)</div>
+                <div style={{ fontSize: 16, color: '#009688', marginTop: 2 }}>{money(citData.summary.C4_assessableIncome)}</div>
+              </div>
+              <div style={{ border: '1px solid #E2E8F0', borderRadius: 6, padding: 10 }}>
+                <div style={{ fontSize: 12, color: '#64748B' }}>[C9] Thuế TNDN phải nộp</div>
+                <div style={{ fontSize: 16, color: '#009688', marginTop: 2 }}>{money(citData.summary.C9_citPayable)}</div>
+              </div>
+              <div style={{ border: '1px solid #E2E8F0', borderRadius: 6, padding: 10 }}>
+                <div style={{ fontSize: 12, color: '#64748B' }}>[G1] Còn phải nộp / Nộp thừa</div>
+                <div style={{ fontSize: 16, color: citData.summary.G1_remainingTaxDue > 0 ? '#DC2626' : '#16A34A', marginTop: 2 }}>{money(citData.summary.G1_remainingTaxDue)}</div>
+              </div>
+            </div>
+          )}
+
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
+            <div>
+              <div style={{ fontSize: 13, marginBottom: 4 }}>[E1] Thuế TNDN đã tạm nộp trong năm (VND)</div>
+              <Input type="number" min={0} value={citProvisionalPaid} onChange={(e: any) => setCitProvisionalPaid(Math.max(0, Number(e.target.value) || 0))} />
+            </div>
+            <div>
+              <div style={{ fontSize: 13, marginBottom: 4 }}>[B8] Các khoản điều chỉnh giảm thu nhập chịu thuế (VND)</div>
+              <Input type="number" min={0} value={citDecreaseAdj} onChange={(e: any) => setCitDecreaseAdj(Math.max(0, Number(e.target.value) || 0))} />
+            </div>
+          </div>
+
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <span style={{ fontSize: 13.5 }}>[B4] Chi phí không được trừ khi tính thuế TNDN</span>
+              <Button icon={<PlusOutlined />} onClick={() => setCitNonDeduct((cur) => [...cur, { id: `nd-${cur.length + 1}`, description: '', amount: 0, basis: '' }])}>Thêm khoản chi</Button>
+            </div>
+            {citNonDeduct.map((item, idx) => (
+              <div key={item.id || idx} style={{ display: 'grid', gridTemplateColumns: '2fr 1fr 1.2fr auto', gap: 8 }}>
+                <Input placeholder="Nội dung khoản chi không được trừ" value={item.description} onChange={(e: any) => setCitNonDeduct((cur) => cur.map((x, i) => i === idx ? { ...x, description: e.target.value } : x))} />
+                <Input type="number" min={0} placeholder="Số tiền" value={item.amount} onChange={(e: any) => setCitNonDeduct((cur) => cur.map((x, i) => i === idx ? { ...x, amount: Number(e.target.value) || 0 } : x))} />
+                <Input placeholder="Căn cứ / ghi chú" value={item.basis} onChange={(e: any) => setCitNonDeduct((cur) => cur.map((x, i) => i === idx ? { ...x, basis: e.target.value } : x))} />
+                <Button danger icon={<DeleteOutlined />} onClick={() => setCitNonDeduct((cur) => cur.filter((_, i) => i !== idx))} />
+              </div>
+            ))}
+          </div>
+
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <span style={{ fontSize: 13.5 }}>[03-2/TNDN] Chuyển lỗ từ các năm trước (tối đa 5 năm liên tục)</span>
+              <Button icon={<PlusOutlined />} onClick={() => setCitLosses((cur) => [...cur, { year: String(Number(citYear) - 1), lossAmount: 0, usedPrior: 0 }])}>Thêm năm lỗ</Button>
+            </div>
+            {citLosses.map((item, idx) => (
+              <div key={`${item.year}-${idx}`} style={{ display: 'grid', gridTemplateColumns: '1fr 1.5fr 1.5fr auto', gap: 8 }}>
+                <Input placeholder="Năm phát sinh lỗ" value={item.year} onChange={(e: any) => setCitLosses((cur) => cur.map((x, i) => i === idx ? { ...x, year: e.target.value } : x))} />
+                <Input type="number" min={0} placeholder="Số lỗ phát sinh" value={item.lossAmount} onChange={(e: any) => setCitLosses((cur) => cur.map((x, i) => i === idx ? { ...x, lossAmount: Number(e.target.value) || 0 } : x))} />
+                <Input type="number" min={0} placeholder="Đã chuyển kỳ trước" value={item.usedPrior} onChange={(e: any) => setCitLosses((cur) => cur.map((x, i) => i === idx ? { ...x, usedPrior: Number(e.target.value) || 0 } : x))} />
+                <Button danger icon={<DeleteOutlined />} onClick={() => setCitLosses((cur) => cur.filter((_, i) => i !== idx))} />
+              </div>
+            ))}
+          </div>
+        </div>
       </Modal>
     </div>
   );
