@@ -34,10 +34,39 @@ function normalizeText(s) {
     .trim();
 }
 
+async function queryCollectionScope(scope, search = '', limit = 30) {
+  const rows = await db.prepare(
+    'SELECT record_key, payload_json, updated_at FROM collection_records WHERE scope = ? ORDER BY updated_at DESC LIMIT 1000',
+  ).all(scope).catch(() => []);
+  const parsed = rows.map((r) => ({ key: r.record_key, ...safeJsonParse(r.payload_json, {}), updatedAt: r.updated_at }));
+  const needle = normalizeText(search);
+  const filtered = needle
+    ? parsed.filter((item) => normalizeText(JSON.stringify(item)).includes(needle))
+    : parsed;
+  return {
+    scope,
+    totalMatched: filtered.length,
+    items: filtered.slice(0, Math.min(200, Math.max(1, Number(limit || 30)))),
+  };
+}
+
+async function queryMultipleScopes(scopes, search = '', limit = 30) {
+  const results = {};
+  let totalMatched = 0;
+  for (const sc of scopes) {
+    const res = await queryCollectionScope(sc, search, limit);
+    if (res.totalMatched > 0 || scopes.length === 1) {
+      results[sc] = res;
+      totalMatched += res.totalMatched;
+    }
+  }
+  return { scopesChecked: scopes, totalMatched, results };
+}
+
 async function callInternalErpApi(context, { method = 'GET', path, query, body }) {
   const cleanPath = String(path || '').trim();
   if (!cleanPath.startsWith('/')) {
-    throw new Error('Đường dẫn API phải bắt đầu bằng dấu / (ví dụ: /finance/cash/transactions).');
+    throw new Error('Đường dẫn API phải bắt đầu bằng dấu / (ví dụ: /finance/cash-transactions).');
   }
   const normalizedPath = cleanPath.startsWith('/api/v1/')
     ? cleanPath
@@ -79,16 +108,18 @@ async function callInternalErpApi(context, { method = 'GET', path, query, body }
 }
 
 export const ERP_MCP_TOOLS = [
+  // ======================== 1. SYSTEM & OVERVIEW ========================
   {
     name: 'erp_get_overview',
-    label: 'Xem tổng quan doanh nghiệp',
+    label: 'Xem tổng quan toàn doanh nghiệp',
     category: 'system',
-    description: 'Lấy báo cáo tổng quan toàn bộ doanh nghiệp: số lượng nhân sự, khách hàng, tài khoản ngân hàng, tổng thu chi, hóa đơn điện tử, công việc, ticket và tài sản.',
+    description: 'Báo cáo tổng quan toàn bộ ERP: người dùng, nhân sự, hợp đồng, khách hàng, tài khoản ngân hàng, thu chi, hóa đơn điện tử, công việc, đề xuất, tài liệu, tệp tin và phân hệ.',
     inputSchema: { type: 'object', properties: {} },
     handler: async () => {
       const [
         usersRow,
         empRow,
+        contractRow,
         crmRow,
         bankAccRow,
         bankTxRow,
@@ -97,10 +128,13 @@ export const ERP_MCP_TOOLS = [
         einvoiceRow,
         tasksRow,
         proposalsRow,
+        docsRow,
+        filesRow,
         collectionsRows,
       ] = await Promise.all([
         db.prepare('SELECT COUNT(*) AS cnt FROM users').get().catch(() => ({ cnt: 0 })),
-        db.prepare('SELECT COUNT(*) AS cnt FROM employees').get().catch(() => ({ cnt: 0 })),
+        db.prepare('SELECT COUNT(*) AS cnt FROM employee_profiles').get().catch(() => ({ cnt: 0 })),
+        db.prepare('SELECT COUNT(*) AS cnt FROM contracts').get().catch(() => ({ cnt: 0 })),
         db.prepare('SELECT COUNT(*) AS cnt FROM crm_contacts').get().catch(() => ({ cnt: 0 })),
         db.prepare('SELECT COUNT(*) AS cnt FROM finance_bank_accounts').get().catch(() => ({ cnt: 0 })),
         db.prepare('SELECT COUNT(*) AS cnt FROM tax_hub_bank_transactions').get().catch(() => ({ cnt: 0 })),
@@ -109,11 +143,14 @@ export const ERP_MCP_TOOLS = [
         db.prepare('SELECT COUNT(*) AS cnt FROM tax_hub_einvoices').get().catch(() => ({ cnt: 0 })),
         db.prepare('SELECT COUNT(*) AS cnt FROM tasks').get().catch(() => ({ cnt: 0 })),
         db.prepare('SELECT COUNT(*) AS cnt FROM employee_proposals').get().catch(() => ({ cnt: 0 })),
-        db.prepare('SELECT scope, COUNT(*) AS cnt FROM collection_records GROUP BY scope ORDER BY cnt DESC LIMIT 30').all().catch(() => []),
+        db.prepare('SELECT COUNT(*) AS cnt FROM documents WHERE deleted_at IS NULL').get().catch(() => ({ cnt: 0 })),
+        db.prepare('SELECT COUNT(*) AS cnt FROM file_nodes WHERE deleted_at IS NULL').get().catch(() => ({ cnt: 0 })),
+        db.prepare('SELECT scope, COUNT(*) AS cnt FROM collection_records GROUP BY scope ORDER BY cnt DESC LIMIT 50').all().catch(() => []),
       ]);
       return {
         users: Number(usersRow?.cnt || 0),
         employees: Number(empRow?.cnt || 0),
+        contracts: Number(contractRow?.cnt || 0),
         crmContacts: Number(crmRow?.cnt || 0),
         bankAccounts: Number(bankAccRow?.cnt || 0),
         bankTransactions: Number(bankTxRow?.cnt || 0),
@@ -124,74 +161,58 @@ export const ERP_MCP_TOOLS = [
         einvoices: Number(einvoiceRow?.cnt || 0),
         tasks: Number(tasksRow?.cnt || 0),
         proposals: Number(proposalsRow?.cnt || 0),
-        topCollections: collectionsRows.map((r) => ({ scope: r.scope, count: Number(r.cnt || 0) })),
+        documents: Number(docsRow?.cnt || 0),
+        files: Number(filesRow?.cnt || 0),
+        collections: collectionsRows.map((r) => ({ scope: r.scope, count: Number(r.cnt || 0) })),
       };
     },
   },
   {
-    name: 'erp_list_collections',
-    label: 'Liệt kê phân hệ và kho dữ liệu',
+    name: 'erp_dashboard_stats',
+    label: 'Lấy thống kê Bảng điều khiển',
     category: 'system',
-    description: 'Liệt kê toàn bộ tên collection (scope) đang có dữ liệu trong ERP và các endpoint API chính để AI có thể đọc, thêm, sửa, xóa trên bất kỳ phân hệ nào.',
+    description: 'Lấy toàn bộ chỉ số KPI và thống kê thời gian thực của trang Bảng điều khiển.',
+    inputSchema: { type: 'object', properties: {} },
+    handler: async (_args, context) => callInternalErpApi(context, { method: 'GET', path: '/dashboard/stats' }),
+  },
+  {
+    name: 'erp_list_collections',
+    label: 'Liệt kê toàn bộ kho dữ liệu ERP',
+    category: 'system',
+    description: 'Liệt kê 100% tên collection (scope) đang có dữ liệu trong hệ thống ERP để AI tự khám phá và thao tác.',
     inputSchema: { type: 'object', properties: {} },
     handler: async () => {
       const scopes = await db.prepare('SELECT scope, COUNT(*) AS cnt FROM collection_records GROUP BY scope ORDER BY scope ASC').all();
-      return {
-        collections: scopes.map((r) => ({ scope: r.scope, count: Number(r.cnt || 0) })),
-        coreApiEndpoints: [
-          'GET/POST /finance/cash/transactions',
-          'GET/POST /finance/bank-accounts',
-          'GET /tax-hub/bank-transactions/unposted-preview',
-          'POST /tax-hub/bank-transactions/post-to-cash',
-          'GET /tax-hub/einvoices',
-          'GET/POST /crm/contacts',
-          'GET/POST /hr/employees',
-          'GET/POST /tasks',
-          'GET/POST /collections/:scope',
-        ],
-      };
+      return { totalScopes: scopes.length, collections: scopes.map((r) => ({ scope: r.scope, count: Number(r.cnt || 0) })) };
     },
   },
   {
     name: 'erp_query_collection',
     label: 'Tra cứu dữ liệu phân hệ bất kỳ',
     category: 'system',
-    description: 'Đọc và lọc danh sách bản ghi từ bất kỳ collection nào trong ERP (ví dụ: finance_general_ledger, hr_job_openings, hr_contracts, asset_items, tickets, meeting_rooms, plans...).',
-    inputSchema: {
-      type: 'object',
-      properties: {
-        scope: { type: 'string', description: 'Tên scope/collection cần tra cứu' },
-        search: { type: 'string', description: 'Từ khóa lọc không phân biệt dấu' },
-        limit: { type: 'number', description: 'Số bản ghi tối đa (mặc định 30, tối đa 200)' },
-      },
-      required: ['scope'],
-    },
-    handler: async (args) => {
-      const scope = String(args.scope || '').trim();
-      if (!scope) throw new Error('Thiếu tên scope.');
-      const limit = Math.min(200, Math.max(1, Number(args.limit || 30)));
-      const needle = normalizeText(args.search || '');
-      const rows = await db.prepare(
-        'SELECT record_key, payload_json, updated_at FROM collection_records WHERE scope = ? ORDER BY updated_at DESC LIMIT 1000',
-      ).all(scope);
-      const parsed = rows.map((r) => ({ key: r.record_key, ...safeJsonParse(r.payload_json, {}), updatedAt: r.updated_at }));
-      const filtered = needle
-        ? parsed.filter((item) => normalizeText(JSON.stringify(item)).includes(needle))
-        : parsed;
-      return { scope, totalMatched: filtered.length, items: filtered.slice(0, limit) };
-    },
-  },
-  {
-    name: 'erp_create_collection_record',
-    label: 'Tạo mới bản ghi phân hệ',
-    category: 'system',
-    description: 'Tạo mới một bản ghi trong bất kỳ collection nào của ERP (tài sản, kế hoạch, ticket, hợp đồng, phòng họp, tài liệu...).',
+    description: 'Đọc và lọc danh sách bản ghi từ bất kỳ collection nào trong ERP.',
     inputSchema: {
       type: 'object',
       properties: {
         scope: { type: 'string', description: 'Tên scope/collection' },
-        recordKey: { type: 'string', description: 'Mã khóa duy nhất (bỏ trống sẽ tự sinh UUID)' },
-        data: { type: 'object', description: 'Nội dung dữ liệu JSON của bản ghi' },
+        search: { type: 'string', description: 'Từ khóa tìm kiếm' },
+        limit: { type: 'number', description: 'Số bản ghi tối đa (1-200)' },
+      },
+      required: ['scope'],
+    },
+    handler: async (args) => queryCollectionScope(args.scope, args.search, args.limit),
+  },
+  {
+    name: 'erp_create_collection_record',
+    label: 'Tạo mới bản ghi phân hệ bất kỳ',
+    category: 'system',
+    description: 'Tạo mới một bản ghi JSON trong bất kỳ collection nào của ERP.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        scope: { type: 'string' },
+        recordKey: { type: 'string' },
+        data: { type: 'object' },
       },
       required: ['scope', 'data'],
     },
@@ -201,25 +222,24 @@ export const ERP_MCP_TOOLS = [
       const key = String(args.recordKey || `${scope}-${crypto.randomUUID().slice(0, 8)}`).trim();
       const payload = args.data && typeof args.data === 'object' ? { ...args.data, key, id: args.data.id || key } : { key };
       const ts = nowIso();
-      const ownerId = context?.user?.id || 'system';
       await db.prepare(`
         INSERT INTO collection_records (scope, record_key, owner_id, payload_json, created_at, updated_at)
         VALUES (?, ?, ?, ?, ?, ?)
-      `).run(scope, key, ownerId, JSON.stringify(payload), ts, ts);
+      `).run(scope, key, context?.user?.id || 'system', JSON.stringify(payload), ts, ts);
       return { ok: true, scope, recordKey: key, record: payload };
     },
   },
   {
     name: 'erp_update_collection_record',
-    label: 'Cập nhật bản ghi phân hệ',
+    label: 'Cập nhật bản ghi phân hệ bất kỳ',
     category: 'system',
-    description: 'Cập nhật trường dữ liệu của một bản ghi có sẵn trong collection bất kỳ.',
+    description: 'Cập nhật dữ liệu của một bản ghi có sẵn trong collection bất kỳ.',
     inputSchema: {
       type: 'object',
       properties: {
-        scope: { type: 'string', description: 'Tên scope/collection' },
-        recordKey: { type: 'string', description: 'record_key của bản ghi cần sửa' },
-        patch: { type: 'object', description: 'Các trường cần cập nhật' },
+        scope: { type: 'string' },
+        recordKey: { type: 'string' },
+        patch: { type: 'object' },
       },
       required: ['scope', 'recordKey', 'patch'],
     },
@@ -236,29 +256,61 @@ export const ERP_MCP_TOOLS = [
   },
   {
     name: 'erp_delete_collection_record',
-    label: 'Xóa bản ghi phân hệ',
+    label: 'Xóa bản ghi phân hệ bất kỳ',
     category: 'system',
-    description: 'Xóa một bản ghi theo scope và recordKey khỏi collection.',
+    description: 'Xóa bản ghi theo scope và recordKey khỏi collection.',
     inputSchema: {
       type: 'object',
       properties: {
-        scope: { type: 'string', description: 'Tên scope/collection' },
-        recordKey: { type: 'string', description: 'record_key của bản ghi cần xóa' },
+        scope: { type: 'string' },
+        recordKey: { type: 'string' },
       },
       required: ['scope', 'recordKey'],
     },
     handler: async (args) => {
-      const scope = String(args.scope || '').trim();
-      const key = String(args.recordKey || '').trim();
-      const res = await db.prepare('DELETE FROM collection_records WHERE scope = ? AND record_key = ?').run(scope, key);
-      return { ok: (res.changes || 0) > 0, deleted: Number(res.changes || 0), scope, recordKey: key };
+      const res = await db.prepare('DELETE FROM collection_records WHERE scope = ? AND record_key = ?')
+        .run(String(args.scope || '').trim(), String(args.recordKey || '').trim());
+      return { ok: (res.changes || 0) > 0, deleted: Number(res.changes || 0) };
     },
+  },
+  {
+    name: 'erp_call_api',
+    label: 'Gọi API ERP bất kỳ (Toàn quyền)',
+    category: 'universal',
+    description: 'Gọi trực tiếp bất kỳ endpoint API nào của hệ thống ERP (GET, POST, PUT, PATCH, DELETE tới /api/v1/...) bằng quyền của người dùng hiện tại để làm 100% mọi thao tác trên web.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        method: { type: 'string', enum: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'] },
+        path: { type: 'string', description: 'Đường dẫn API, ví dụ: /finance/overview, /employees, /tasks' },
+        query: { type: 'object' },
+        body: { type: 'object' },
+      },
+      required: ['method', 'path'],
+    },
+    handler: async (args, context) => callInternalErpApi(context, args),
+  },
+
+  // ======================== 2. FINANCE & ACCOUNTING ========================
+  {
+    name: 'finance_get_overview',
+    label: 'Xem tổng quan Tài chính',
+    category: 'finance',
+    description: 'Lấy báo cáo tổng quan tài chính: dòng tiền, doanh thu, chi phí, lợi nhuận, công nợ và tồn quỹ.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        from: { type: 'string', description: 'Từ ngày YYYY-MM-DD' },
+        to: { type: 'string', description: 'Đến ngày YYYY-MM-DD' },
+      },
+    },
+    handler: async (args, context) => callInternalErpApi(context, { method: 'GET', path: '/finance/overview', query: args }),
   },
   {
     name: 'finance_list_bank_accounts',
     label: 'Xem danh sách tài khoản ngân hàng',
     category: 'finance',
-    description: 'Liệt kê toàn bộ tài khoản ngân hàng của doanh nghiệp kèm số tài khoản, nhà cung cấp (SePay/Pay2S), số dư đầu kỳ và trạng thái.',
+    description: 'Liệt kê toàn bộ tài khoản ngân hàng kèm số tài khoản, nhà cung cấp (SePay/Pay2S), số dư đầu kỳ và trạng thái.',
     inputSchema: { type: 'object', properties: {} },
     handler: async () => {
       const rows = await db.prepare('SELECT * FROM finance_bank_accounts ORDER BY updated_at DESC').all();
@@ -282,15 +334,15 @@ export const ERP_MCP_TOOLS = [
     name: 'finance_list_bank_transactions',
     label: 'Tra cứu sao kê ngân hàng',
     category: 'finance',
-    description: 'Tìm kiếm và lọc các giao dịch sao kê ngân hàng theo nội dung chuyển tiền, loại Thu/Chi, khoảng ngày và số tiền.',
+    description: 'Tìm kiếm và lọc sao kê giao dịch ngân hàng theo nội dung chuyển tiền, loại Thu/Chi, khoảng ngày và số tiền.',
     inputSchema: {
       type: 'object',
       properties: {
-        search: { type: 'string', description: 'Từ khóa trong nội dung chuyển tiền hoặc mã giao dịch' },
-        transferType: { type: 'string', enum: ['all', 'in', 'out'], description: 'in = Tiền vào, out = Tiền ra' },
-        dateFrom: { type: 'string', description: 'Từ ngày YYYY-MM-DD' },
-        dateTo: { type: 'string', description: 'Đến ngày YYYY-MM-DD' },
-        limit: { type: 'number', description: 'Số dòng tối đa (mặc định 30, tối đa 200)' },
+        search: { type: 'string' },
+        transferType: { type: 'string', enum: ['all', 'in', 'out'] },
+        dateFrom: { type: 'string' },
+        dateTo: { type: 'string' },
+        limit: { type: 'number' },
       },
     },
     handler: async (args) => {
@@ -310,12 +362,10 @@ export const ERP_MCP_TOOLS = [
         }
         return true;
       });
-      const totalIn = filtered.filter((r) => r.transfer_type === 'in').reduce((s, r) => s + Number(r.transfer_amount || 0), 0);
-      const totalOut = filtered.filter((r) => r.transfer_type === 'out').reduce((s, r) => s + Number(r.transfer_amount || 0), 0);
       return {
         totalMatched: filtered.length,
-        totalInVnd: totalIn,
-        totalOutVnd: totalOut,
+        totalInVnd: filtered.filter((r) => r.transfer_type === 'in').reduce((s, r) => s + Number(r.transfer_amount || 0), 0),
+        totalOutVnd: filtered.filter((r) => r.transfer_type === 'out').reduce((s, r) => s + Number(r.transfer_amount || 0), 0),
         items: filtered.slice(0, limit).map((r) => ({
           id: r.id,
           date: r.transaction_date,
@@ -331,10 +381,69 @@ export const ERP_MCP_TOOLS = [
     },
   },
   {
+    name: 'finance_sync_bank_gateway',
+    label: 'Đồng bộ sao kê từ SePay / Pay2S',
+    category: 'finance',
+    description: 'Kéo giao dịch ngân hàng mới nhất từ cổng SePay hoặc Pay2S vào hệ thống.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        provider: { type: 'string', enum: ['sepay', 'pay2s'], description: 'Cổng ngân hàng (mặc định sepay)' },
+      },
+    },
+    handler: async (args, context) => {
+      const prov = args.provider === 'pay2s' ? 'pay2s' : 'sepay';
+      return callInternalErpApi(context, { method: 'POST', path: `/integrations/${prov}/sync-bank`, body: {} });
+    },
+  },
+  {
+    name: 'finance_get_unposted_bank_preview',
+    label: 'Kiểm tra giao dịch ngân hàng chưa ghi sổ',
+    category: 'finance',
+    description: 'Lấy danh sách các giao dịch ngân hàng chưa ghi sang Sổ Thu chi, kèm kiểm tra luật kế toán và hóa đơn liên kết.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        bankAccountId: { type: 'string' },
+        q: { type: 'string' },
+        transferType: { type: 'string', enum: ['all', 'in', 'out'] },
+        limit: { type: 'number' },
+      },
+    },
+    handler: async (args, context) => {
+      const res = await callInternalErpApi(context, {
+        method: 'GET',
+        path: '/tax-hub/bank-transactions/unposted-preview',
+        query: { bankAccountId: args.bankAccountId, q: args.q, transferType: args.transferType || 'all', limit: Math.min(100, Number(args.limit || 30)) },
+      });
+      return { bankAccount: res.bankAccount, totalUnposted: res.totalUnposted, items: (res.items || []).slice(0, 30) };
+    },
+  },
+  {
+    name: 'finance_post_bank_to_cash',
+    label: 'Ghi giao dịch ngân hàng sang Sổ Thu chi',
+    category: 'finance',
+    description: 'Ghi các giao dịch ngân hàng theo danh sách bankTxId sang Sổ Thu chi và Sổ Cái đúng luật kế toán.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        bankAccountId: { type: 'string' },
+        ids: { type: 'array', items: { type: 'string' }, description: 'Danh sách ID giao dịch ngân hàng cần ghi sổ' },
+        defaultStatus: { type: 'string', enum: ['Đã hoàn thành', 'Chờ duyệt'] },
+      },
+      required: ['bankAccountId', 'ids'],
+    },
+    handler: async (args, context) => callInternalErpApi(context, {
+      method: 'POST',
+      path: '/tax-hub/bank-transactions/post-to-cash',
+      body: { bankAccountId: args.bankAccountId, ids: args.ids, defaultStatus: args.defaultStatus || 'Đã hoàn thành' },
+    }),
+  },
+  {
     name: 'finance_list_cash_transactions',
     label: 'Tra cứu Sổ Thu chi',
     category: 'finance',
-    description: 'Tra cứu các phiếu Thu và phiếu Chi đã ghi trong Sổ Thu chi theo ngày, loại phiếu, trạng thái và từ khóa.',
+    description: 'Tra cứu các phiếu Thu và phiếu Chi trong Sổ Thu chi theo ngày, loại phiếu và từ khóa.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -389,76 +498,132 @@ export const ERP_MCP_TOOLS = [
       type: 'object',
       properties: {
         type: { type: 'string', enum: ['Thu', 'Chi'] },
-        date: { type: 'string', description: 'Ngày hạch toán YYYY-MM-DD' },
-        category: { type: 'string', description: 'Loại phiếu thu chi' },
-        recipientOrPayer: { type: 'string', description: 'Đối tượng nộp hoặc nhận tiền' },
-        description: { type: 'string', description: 'Diễn giải hạch toán' },
-        amount: { type: 'number', description: 'Số tiền VND (> 0)' },
-        debitAccount: { type: 'string', description: 'TK Nợ (VD: 1111, 1121, 642)' },
-        creditAccount: { type: 'string', description: 'TK Có (VD: 131, 5111, 1121)' },
-        accountName: { type: 'string', description: 'Tên quỹ hoặc tài khoản ngân hàng' },
+        date: { type: 'string', description: 'YYYY-MM-DD' },
+        category: { type: 'string' },
+        recipientOrPayer: { type: 'string' },
+        description: { type: 'string' },
+        amount: { type: 'number' },
+        debitAccount: { type: 'string' },
+        creditAccount: { type: 'string' },
+        accountName: { type: 'string' },
         status: { type: 'string', enum: ['Đã hoàn thành', 'Chờ duyệt'] },
       },
       required: ['type', 'date', 'category', 'recipientOrPayer', 'description', 'amount'],
     },
-    handler: async (args, context) => {
-      return callInternalErpApi(context, {
-        method: 'POST',
-        path: '/finance/cash/transactions',
-        body: {
-          type: args.type,
-          date: args.date,
-          voucherDate: args.date,
-          category: args.category,
-          recipientOrPayer: args.recipientOrPayer,
-          description: args.description,
-          amount: Number(args.amount),
-          debitAccount: args.debitAccount || (args.type === 'Thu' ? '1111' : '642'),
-          creditAccount: args.creditAccount || (args.type === 'Thu' ? '131' : '1111'),
-          accountName: args.accountName || 'Quỹ tiền mặt',
-          status: args.status || 'Đã hoàn thành',
-        },
-      });
-    },
+    handler: async (args, context) => callInternalErpApi(context, {
+      method: 'POST',
+      path: '/finance/cash-transactions',
+      body: {
+        type: args.type,
+        date: args.date,
+        voucherDate: args.date,
+        category: args.category,
+        recipientOrPayer: args.recipientOrPayer,
+        description: args.description,
+        amount: Number(args.amount),
+        debitAccount: args.debitAccount || (args.type === 'Thu' ? '1111' : '642'),
+        creditAccount: args.creditAccount || (args.type === 'Thu' ? '131' : '1111'),
+        accountName: args.accountName || 'Quỹ tiền mặt',
+        status: args.status || 'Đã hoàn thành',
+      },
+    }),
   },
   {
-    name: 'finance_get_unposted_bank_preview',
-    label: 'Kiểm tra giao dịch ngân hàng chưa ghi thu chi',
+    name: 'finance_internal_transfer',
+    label: 'Chuyển tiền nội bộ giữa các quỹ / ngân hàng',
     category: 'finance',
-    description: 'Lấy danh sách các giao dịch ngân hàng chưa ghi sang Sổ Thu chi, kèm kiểm tra luật kế toán và hóa đơn liên kết.',
+    description: 'Lập lệnh chuyển tiền nội bộ giữa tài khoản ngân hàng và quỹ tiền mặt.',
     inputSchema: {
       type: 'object',
       properties: {
-        bankAccountId: { type: 'string' },
-        q: { type: 'string', description: 'Từ khóa lọc nội dung chuyển tiền' },
-        transferType: { type: 'string', enum: ['all', 'in', 'out'] },
+        fromAccountId: { type: 'string' },
+        toAccountId: { type: 'string' },
+        amount: { type: 'number' },
+        date: { type: 'string' },
+        description: { type: 'string' },
+      },
+      required: ['fromAccountId', 'toAccountId', 'amount'],
+    },
+    handler: async (args, context) => callInternalErpApi(context, { method: 'POST', path: '/finance/internal-transfers', body: args }),
+  },
+  {
+    name: 'finance_list_documents',
+    label: 'Tra cứu Chứng từ Mua hàng / Bán hàng / Công nợ',
+    category: 'finance',
+    description: 'Liệt kê chứng từ bán hàng, mua hàng, hóa đơn thương mại và tình trạng thanh toán công nợ.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        documentType: { type: 'string', description: 'sale, purchase, hoặc bỏ trống để xem tất cả' },
+        search: { type: 'string' },
         limit: { type: 'number' },
       },
     },
-    handler: async (args, context) => {
-      const res = await callInternalErpApi(context, {
-        method: 'GET',
-        path: '/tax-hub/bank-transactions/unposted-preview',
-        query: {
-          bankAccountId: args.bankAccountId,
-          q: args.q,
-          transferType: args.transferType || 'all',
-          limit: Math.min(100, Number(args.limit || 30)),
-        },
+    handler: async (args) => {
+      const limit = Math.min(200, Math.max(1, Number(args.limit || 30)));
+      const needle = normalizeText(args.search || '');
+      const rows = await db.prepare('SELECT * FROM finance_documents ORDER BY document_date DESC, created_at DESC LIMIT 1000').all();
+      const filtered = rows.filter((r) => {
+        if (args.documentType && r.document_type !== args.documentType) return false;
+        if (needle && !normalizeText(`${r.code || ''} ${r.partner_name || ''} ${r.description || ''}`).includes(needle)) return false;
+        return true;
       });
-      return {
-        bankAccount: res.bankAccount,
-        totalUnposted: res.totalUnposted,
-        previewCount: Array.isArray(res.items) ? res.items.length : 0,
-        items: (res.items || []).slice(0, 30),
-      };
+      return { totalMatched: filtered.length, items: filtered.slice(0, limit) };
     },
+  },
+  {
+    name: 'finance_create_document',
+    label: 'Tạo Chứng từ Mua hàng / Bán hàng mới',
+    category: 'finance',
+    description: 'Tạo chứng từ bán hàng hoặc mua hàng mới kèm dòng hàng hóa và thuế GTGT.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        documentType: { type: 'string', enum: ['sale', 'purchase'] },
+        partnerName: { type: 'string' },
+        documentDate: { type: 'string' },
+        description: { type: 'string' },
+        lines: { type: 'array', items: { type: 'object' } },
+      },
+      required: ['documentType', 'partnerName'],
+    },
+    handler: async (args, context) => callInternalErpApi(context, { method: 'POST', path: '/finance/documents', body: args }),
+  },
+  {
+    name: 'finance_list_general_ledger',
+    label: 'Tra cứu Sổ Cái kế toán',
+    category: 'finance',
+    description: 'Tra cứu bút toán Sổ Cái theo số hiệu tài khoản, chứng từ hoặc từ khóa diễn giải.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        search: { type: 'string' },
+        limit: { type: 'number' },
+      },
+    },
+    handler: async (args) => queryCollectionScope('finance_general_ledger', args.search, args.limit),
+  },
+  {
+    name: 'finance_create_ledger_entry',
+    label: 'Ghi bút toán Sổ Cái tổng hợp',
+    category: 'finance',
+    description: 'Ghi nhận bút toán kế toán kép cân đối Nợ / Có trực tiếp vào Sổ Cái.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        date: { type: 'string' },
+        description: { type: 'string' },
+        lines: { type: 'array', items: { type: 'object' }, description: 'Mảng dòng bút toán { accountCode, debit, credit, description }' },
+      },
+      required: ['date', 'description', 'lines'],
+    },
+    handler: async (args, context) => callInternalErpApi(context, { method: 'POST', path: '/finance/general-ledger/entries', body: args }),
   },
   {
     name: 'finance_list_einvoices',
     label: 'Tra cứu Hóa đơn điện tử',
     category: 'finance',
-    description: 'Liệt kê và tìm kiếm Hóa đơn điện tử (đã phát hành, chờ phát hành, thiếu phiếu thu chi).',
+    description: 'Liệt kê và tìm kiếm Hóa đơn điện tử (đã phát hành, chờ phát hành, thiếu thu chi).',
     inputSchema: {
       type: 'object',
       properties: {
@@ -498,10 +663,74 @@ export const ERP_MCP_TOOLS = [
     },
   },
   {
+    name: 'finance_sync_einvoices',
+    label: 'Đồng bộ Hóa đơn điện tử từ SePay',
+    category: 'finance',
+    description: 'Đồng bộ trạng thái và mã cơ quan thuế cho các hóa đơn điện tử từ SePay.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        limit: { type: 'number' },
+      },
+    },
+    handler: async (args, context) => callInternalErpApi(context, { method: 'POST', path: '/tax-hub/einvoices/batch-sync', body: { limit: Number(args.limit || 50) } }),
+  },
+  {
+    name: 'finance_tax_estimate',
+    label: 'Ước tính và tra cứu nghĩa vụ Thuế',
+    category: 'finance',
+    description: 'Tính toán ước tính thuế GTGT, TNDN, TNCN và các kỳ khai thuế hiện hành.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        period: { type: 'string', description: 'Kỳ thuế YYYY-MM hoặc YYYY-Q1' },
+      },
+    },
+    handler: async (args, context) => callInternalErpApi(context, { method: 'GET', path: '/finance/tax/estimate', query: args }),
+  },
+  {
+    name: 'finance_payroll_periods',
+    label: 'Tra cứu Bảng lương và Kỳ lương',
+    category: 'finance',
+    description: 'Xem danh sách các kỳ lương đã chốt và dữ liệu bảng lương nhân viên.',
+    inputSchema: { type: 'object', properties: {} },
+    handler: async (_args, context) => callInternalErpApi(context, { method: 'GET', path: '/finance/payroll/posted-periods' }),
+  },
+  {
+    name: 'finance_inventory_list',
+    label: 'Tra cứu Kho hàng và Xuất nhập tồn',
+    category: 'finance',
+    description: 'Tra cứu danh mục hàng hóa, kho, giao dịch nhập xuất tồn và đối chiếu sổ cái kho.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        search: { type: 'string' },
+        limit: { type: 'number' },
+      },
+    },
+    handler: async (args) => queryMultipleScopes(['finance_inventory_items', 'finance_inventory_transactions', 'warehouse_locations'], args.search, args.limit),
+  },
+  {
+    name: 'finance_budgets_and_loans',
+    label: 'Tra cứu Ngân sách, Tạm ứng và Vay vốn',
+    category: 'finance',
+    description: 'Xem kế hoạch ngân sách, đề nghị tạm ứng và danh mục hợp đồng vay vốn.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        search: { type: 'string' },
+        limit: { type: 'number' },
+      },
+    },
+    handler: async (args) => queryMultipleScopes(['finance_budgets', 'finance_advances', 'finance_loans', 'finance_payment_requests'], args.search, args.limit),
+  },
+
+  // ======================== 3. HR & BUSINESS ========================
+  {
     name: 'hr_list_employees',
-    label: 'Tra cứu danh sách nhân viên',
+    label: 'Tra cứu danh sách Nhân viên',
     category: 'hr',
-    description: 'Tìm kiếm hồ sơ nhân viên theo tên, mã nhân viên, phòng ban, chức vụ hoặc trạng thái làm việc.',
+    description: 'Tìm kiếm hồ sơ nhân viên theo tên, mã nhân viên, email, phòng ban, chức vụ hoặc trạng thái.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -514,30 +743,168 @@ export const ERP_MCP_TOOLS = [
       const limit = Math.min(200, Math.max(1, Number(args.limit || 50)));
       const needle = normalizeText(args.search || '');
       const deptNeedle = normalizeText(args.department || '');
-      const rows = await db.prepare('SELECT * FROM employees ORDER BY updated_at DESC LIMIT 1000').all();
-      const filtered = rows.filter((r) => {
+      const rows = await db.prepare('SELECT * FROM employee_profiles ORDER BY updated_at DESC LIMIT 1000').all().catch(() => []);
+      const parsed = rows.map((r) => ({ id: r.id, employeeCode: r.employee_code, fullName: r.full_name, email: r.email, department: r.department, position: r.position, status: r.status, ...safeJsonParse(r.payload_json, {}) }));
+      const filtered = parsed.filter((r) => {
         if (deptNeedle && !normalizeText(r.department || '').includes(deptNeedle)) return false;
-        if (needle) {
-          const hay = normalizeText(`${r.employee_code || ''} ${r.full_name || ''} ${r.email || ''} ${r.phone || ''} ${r.position || ''} ${r.department || ''}`);
-          if (!hay.includes(needle)) return false;
-        }
+        if (needle && !normalizeText(`${r.employeeCode || ''} ${r.fullName || ''} ${r.email || ''} ${r.phone || ''} ${r.position || ''} ${r.department || ''}`).includes(needle)) return false;
         return true;
       });
-      return {
-        totalMatched: filtered.length,
-        employees: filtered.slice(0, limit).map((r) => ({
-          id: r.id,
-          employeeCode: r.employee_code,
-          fullName: r.full_name,
-          email: r.email,
-          phone: r.phone,
-          department: r.department,
-          position: r.position,
-          status: r.status,
-        })),
-      };
+      return { totalMatched: filtered.length, employees: filtered.slice(0, limit) };
     },
   },
+  {
+    name: 'hr_create_employee',
+    label: 'Thêm hồ sơ Nhân viên mới',
+    category: 'hr',
+    description: 'Tạo mới hồ sơ nhân viên trong phân hệ Nhân sự.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        fullName: { type: 'string' },
+        email: { type: 'string' },
+        phone: { type: 'string' },
+        department: { type: 'string' },
+        position: { type: 'string' },
+        startDate: { type: 'string' },
+      },
+      required: ['fullName'],
+    },
+    handler: async (args, context) => callInternalErpApi(context, { method: 'POST', path: '/employees', body: args }),
+  },
+  {
+    name: 'hr_list_contracts',
+    label: 'Tra cứu Hợp đồng lao động',
+    category: 'hr',
+    description: 'Xem danh sách hợp đồng lao động, ngày hiệu lực, mức lương và trạng thái.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        search: { type: 'string' },
+        limit: { type: 'number' },
+      },
+    },
+    handler: async (args) => {
+      const limit = Math.min(200, Math.max(1, Number(args.limit || 40)));
+      const needle = normalizeText(args.search || '');
+      const rows = await db.prepare('SELECT * FROM contracts ORDER BY updated_at DESC LIMIT 1000').all().catch(() => []);
+      const filtered = needle
+        ? rows.filter((r) => normalizeText(JSON.stringify(r)).includes(needle))
+        : rows;
+      return { totalMatched: filtered.length, contracts: filtered.slice(0, limit) };
+    },
+  },
+  {
+    name: 'hr_list_proposals',
+    label: 'Tra cứu Đề xuất nhân viên',
+    category: 'hr',
+    description: 'Xem danh sách các đề xuất của nhân viên (chờ duyệt, đã duyệt, từ chối).',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        status: { type: 'string', enum: ['all', 'Chờ duyệt', 'Đã duyệt', 'Từ chối'] },
+        search: { type: 'string' },
+      },
+    },
+    handler: async (args) => {
+      const needle = normalizeText(args.search || '');
+      const rows = await db.prepare('SELECT * FROM employee_proposals ORDER BY created_at DESC LIMIT 500').all().catch(() => []);
+      const filtered = rows.filter((r) => {
+        if (args.status && args.status !== 'all' && r.status !== args.status) return false;
+        if (needle && !normalizeText(`${r.code || ''} ${r.title || ''} ${r.content || ''}`).includes(needle)) return false;
+        return true;
+      });
+      return { totalMatched: filtered.length, proposals: filtered.slice(0, 50) };
+    },
+  },
+  {
+    name: 'business_list_org_and_travel',
+    label: 'Tra cứu Doanh nghiệp (Đơn vị, Sơ đồ, Công tác)',
+    category: 'business',
+    description: 'Xem danh sách đơn vị tổ chức, phòng ban, sơ đồ doanh nghiệp và hồ sơ công tác.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        search: { type: 'string' },
+        limit: { type: 'number' },
+      },
+    },
+    handler: async (args) => queryMultipleScopes(['business_org_units', 'org_units', 'business_travel', 'hr_departments'], args.search, args.limit),
+  },
+  {
+    name: 'hr_list_recruitment_training_rewards',
+    label: 'Tra cứu Tuyển dụng, Hội nhập, Đào tạo, Khen thưởng',
+    category: 'hr',
+    description: 'Tra cứu tin tuyển dụng, ứng viên, hội nhập nhân sự mới, đào tạo, đánh giá, khen thưởng và kỷ luật.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        search: { type: 'string' },
+        limit: { type: 'number' },
+      },
+    },
+    handler: async (args) => queryMultipleScopes([
+      'hr_job_openings',
+      'hr_candidates',
+      'hr_onboarding',
+      'hr_training',
+      'hr_performance_reviews',
+      'hr_rewards',
+      'hr_disciplines',
+    ], args.search, args.limit),
+  },
+
+  // ======================== 4. SOCIAL INSURANCE & ATTENDANCE ========================
+  {
+    name: 'social_insurance_list',
+    label: 'Tra cứu Bảo hiểm xã hội (BHXH)',
+    category: 'social_insurance',
+    description: 'Tra cứu danh sách tham gia BHXH, báo tăng/giảm, chế độ ốm đau/thai sản và đối chiếu cơ quan BHXH.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        search: { type: 'string' },
+        limit: { type: 'number' },
+      },
+    },
+    handler: async (args) => queryMultipleScopes(['social_insurance', 'bhxh_records', 'hr_social_insurance'], args.search, args.limit),
+  },
+  {
+    name: 'attendance_get_timesheet_and_shifts',
+    label: 'Tra cứu Chấm công, Ca làm việc và Ngày lễ',
+    category: 'attendance',
+    description: 'Xem dữ liệu chấm công, phân ca, danh sách ca làm việc và lịch nghỉ lễ.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        month: { type: 'string', description: 'Tháng YYYY-MM' },
+        search: { type: 'string' },
+      },
+    },
+    handler: async (args, context) => {
+      const [holidays, collections] = await Promise.all([
+        callInternalErpApi(context, { method: 'GET', path: '/attendance/holidays' }).catch(() => ({ data: [] })),
+        queryMultipleScopes(['attendance_shifts', 'attendance_schedules', 'attendance_logs', 'attendance_leave_requests', 'attendance_overtime'], args.search, 30),
+      ]);
+      return { holidays, ...collections };
+    },
+  },
+  {
+    name: 'attendance_leave_entitlement',
+    label: 'Tra cứu Quỹ phép năm nhân viên',
+    category: 'attendance',
+    description: 'Kiểm tra số ngày phép năm được hưởng, đã nghỉ và còn lại của nhân viên.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        employeeId: { type: 'string' },
+        year: { type: 'number' },
+      },
+    },
+    handler: async (args, context) => callInternalErpApi(context, { method: 'GET', path: '/attendance/leave-entitlement', query: args }),
+  },
+
+  // ======================== 5. CRM (CUSTOMERS & PARTNERS) ========================
   {
     name: 'crm_list_contacts',
     label: 'Tra cứu Khách hàng và Đối tác',
@@ -557,10 +924,7 @@ export const ERP_MCP_TOOLS = [
       const rows = await db.prepare('SELECT * FROM crm_contacts ORDER BY updated_at DESC LIMIT 1000').all();
       const filtered = rows.filter((r) => {
         if (args.contactType && args.contactType !== 'all' && r.contact_type !== args.contactType) return false;
-        if (needle) {
-          const hay = normalizeText(`${r.code || ''} ${r.name || ''} ${r.tax_code || ''} ${r.phone || ''} ${r.email || ''}`);
-          if (!hay.includes(needle)) return false;
-        }
+        if (needle && !normalizeText(`${r.code || ''} ${r.name || ''} ${r.tax_code || ''} ${r.phone || ''} ${r.email || ''}`).includes(needle)) return false;
         return true;
       });
       return {
@@ -582,7 +946,7 @@ export const ERP_MCP_TOOLS = [
     name: 'crm_create_contact',
     label: 'Thêm Khách hàng / Đối tác mới',
     category: 'crm',
-    description: 'Tạo mới hồ sơ khách hàng, nhà cung cấp hoặc đối tác trong hệ thống CRM.',
+    description: 'Tạo mới hồ sơ khách hàng, nhà cung cấp hoặc đối tác trong CRM.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -595,20 +959,154 @@ export const ERP_MCP_TOOLS = [
       },
       required: ['name'],
     },
-    handler: async (args, context) => {
-      return callInternalErpApi(context, {
-        method: 'POST',
-        path: '/crm/contacts',
-        body: {
-          name: args.name,
-          contactType: args.contactType || 'customer',
-          taxCode: args.taxCode || '',
-          phone: args.phone || '',
-          email: args.email || '',
-          contactPerson: args.contactPerson || '',
-        },
-      });
+    handler: async (args, context) => callInternalErpApi(context, { method: 'POST', path: '/crm/contacts', body: args }),
+  },
+  {
+    name: 'crm_loyalty_and_commissions',
+    label: 'Tra cứu Tích điểm, Khuyến mãi và Hoa hồng',
+    category: 'crm',
+    description: 'Xem sổ điểm khách hàng thân thiết, chương trình khuyến mãi và hoa hồng kinh doanh.',
+    inputSchema: { type: 'object', properties: {} },
+    handler: async (_args, context) => {
+      const [loyalty, commissions] = await Promise.all([
+        callInternalErpApi(context, { method: 'GET', path: '/crm/loyalty' }).catch(() => null),
+        callInternalErpApi(context, { method: 'GET', path: '/crm/commissions' }).catch(() => null),
+      ]);
+      return { loyalty, commissions };
     },
+  },
+
+  // ======================== 6. ASSETS ========================
+  {
+    name: 'assets_list_all',
+    label: 'Tra cứu Tài sản, Cấp phát, Sửa chữa, Khấu hao',
+    category: 'assets',
+    description: 'Xem danh mục tài sản, cấp phát thu hồi, bảo trì sửa chữa, điều chuyển, khấu hao và bản quyền phần mềm.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        section: { type: 'string', enum: ['all', 'allocations', 'repairs', 'transfers', 'depreciation', 'licenses'] },
+        search: { type: 'string' },
+      },
+    },
+    handler: async (args, context) => {
+      const sec = args.section || 'all';
+      if (sec === 'allocations') return callInternalErpApi(context, { method: 'GET', path: '/assets/allocations' });
+      if (sec === 'repairs') return callInternalErpApi(context, { method: 'GET', path: '/assets/repairs' });
+      if (sec === 'transfers') return callInternalErpApi(context, { method: 'GET', path: '/assets/transfers' });
+      if (sec === 'depreciation') return callInternalErpApi(context, { method: 'GET', path: '/assets/depreciation-runs' });
+      if (sec === 'licenses') return callInternalErpApi(context, { method: 'GET', path: '/assets/licenses' });
+      return queryMultipleScopes(['assets', 'asset_items', 'asset_consumables', 'asset_audits'], args.search, 30);
+    },
+  },
+
+  // ======================== 7. WORKFLOWS, MEETING ROOMS, SERVICES ========================
+  {
+    name: 'workflows_list',
+    label: 'Tra cứu Quy trình và Yêu cầu phê duyệt',
+    category: 'workflows',
+    description: 'Xem danh sách các quy trình mẫu và yêu cầu phê duyệt đang chạy trong doanh nghiệp.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        search: { type: 'string' },
+        limit: { type: 'number' },
+      },
+    },
+    handler: async (args) => queryMultipleScopes(['workflows', 'workflow_requests', 'workflow_blueprints'], args.search, args.limit),
+  },
+  {
+    name: 'meeting_rooms_list',
+    label: 'Tra cứu Phòng họp và Lịch đặt phòng',
+    category: 'services',
+    description: 'Xem danh sách phòng họp và lịch đặt phòng hiện tại.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        search: { type: 'string' },
+      },
+    },
+    handler: async (args) => queryMultipleScopes(['meeting_rooms', 'meeting_room_bookings'], args.search, 40),
+  },
+  {
+    name: 'services_list_sla',
+    label: 'Tra cứu Dịch vụ doanh nghiệp và SLA',
+    category: 'services',
+    description: 'Xem danh mục dịch vụ doanh nghiệp và cam kết SLA.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        search: { type: 'string' },
+      },
+    },
+    handler: async (args) => queryMultipleScopes(['enterprise_services', 'sla_agreements'], args.search, 40),
+  },
+
+  // ======================== 8. DOCUMENTS & FILES ========================
+  {
+    name: 'documents_list',
+    label: 'Tra cứu Tài liệu văn bản',
+    category: 'documents',
+    description: 'Liệt kê các tài liệu soạn thảo trong phân hệ Tài liệu.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        search: { type: 'string' },
+      },
+    },
+    handler: async (args, context) => callInternalErpApi(context, { method: 'GET', path: '/documents', query: args }),
+  },
+  {
+    name: 'documents_create',
+    label: 'Tạo Tài liệu văn bản mới',
+    category: 'documents',
+    description: 'Tạo một tài liệu mới trong phân hệ Tài liệu.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        title: { type: 'string' },
+        content: { type: 'string' },
+      },
+      required: ['title'],
+    },
+    handler: async (args, context) => callInternalErpApi(context, { method: 'POST', path: '/documents', body: args }),
+  },
+  {
+    name: 'files_list_and_create_folder',
+    label: 'Quản lý Thư mục và Tệp tin',
+    category: 'documents',
+    description: 'Liệt kê thư mục/tệp tin (action="list") hoặc tạo thư mục mới (action="create_folder").',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        action: { type: 'string', enum: ['list', 'create_folder'] },
+        parentId: { type: 'string' },
+        name: { type: 'string' },
+      },
+      required: ['action'],
+    },
+    handler: async (args, context) => {
+      if (args.action === 'create_folder') {
+        return callInternalErpApi(context, { method: 'POST', path: '/files/folders', body: { name: args.name || 'Thư mục mới', parentId: args.parentId || null } });
+      }
+      return callInternalErpApi(context, { method: 'GET', path: '/files', query: { parentId: args.parentId } });
+    },
+  },
+
+  // ======================== 9. TICKETS, TASKS, PLANS ========================
+  {
+    name: 'tickets_and_incidents_list',
+    label: 'Tra cứu Ticket hỗ trợ và Sự cố',
+    category: 'tickets',
+    description: 'Xem danh sách yêu cầu hỗ trợ (Ticket) và báo cáo sự cố trong doanh nghiệp.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        search: { type: 'string' },
+        limit: { type: 'number' },
+      },
+    },
+    handler: async (args) => queryMultipleScopes(['tickets', 'helpdesk_tickets', 'incidents'], args.search, args.limit),
   },
   {
     name: 'tasks_list_and_create',
@@ -649,23 +1147,129 @@ export const ERP_MCP_TOOLS = [
     },
   },
   {
-    name: 'erp_call_api',
-    label: 'Gọi API ERP bất kỳ (Toàn quyền)',
-    category: 'universal',
-    description: 'Công cụ vạn năng gọi trực tiếp bất kỳ API nào của hệ thống ERP (GET, POST, PUT, PATCH, DELETE tới /api/v1/...) bằng quyền của người dùng hiện tại để thực hiện mọi tác vụ trên toàn bộ web.',
+    name: 'plans_list_okr_roadmap',
+    label: 'Tra cứu Kế hoạch, OKR và Lộ trình chiến lược',
+    category: 'tasks',
+    description: 'Xem các kế hoạch, mục tiêu OKR, cột mốc và lộ trình chiến lược của công ty.',
     inputSchema: {
       type: 'object',
       properties: {
-        method: { type: 'string', enum: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'] },
-        path: { type: 'string', description: 'Đường dẫn API, ví dụ: /finance/bank-accounts hoặc /tax-hub/einvoices' },
-        query: { type: 'object', description: 'Tham số query string' },
-        body: { type: 'object', description: 'Dữ liệu JSON gửi lên (với POST/PUT/PATCH)' },
+        search: { type: 'string' },
       },
-      required: ['method', 'path'],
+    },
+    handler: async (args) => queryMultipleScopes(['plans', 'strategic_roadmap', 'okrs', 'plan_milestones'], args.search, 40),
+  },
+
+  // ======================== 10. NOTIFICATIONS, CHAT, ADMIN, SETTINGS ========================
+  {
+    name: 'notifications_list_and_broadcast',
+    label: 'Xem Thông báo và Phát thông báo toàn hệ thống',
+    category: 'notifications',
+    description: 'Xem danh sách thông báo (action="list") hoặc phát thông báo toàn công ty (action="broadcast").',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        action: { type: 'string', enum: ['list', 'broadcast'] },
+        title: { type: 'string' },
+        content: { type: 'string' },
+      },
+      required: ['action'],
     },
     handler: async (args, context) => {
-      return callInternalErpApi(context, args);
+      if (args.action === 'broadcast') {
+        return callInternalErpApi(context, {
+          method: 'POST',
+          path: '/admin/system/broadcasts',
+          body: { title: args.title || 'Thông báo từ AI Agent', content: args.content || '' },
+        });
+      }
+      return callInternalErpApi(context, { method: 'GET', path: '/notifications' });
     },
+  },
+  {
+    name: 'system_send_email',
+    label: 'Gửi Email qua cấu hình SMTP của ERP',
+    category: 'notifications',
+    description: 'Gửi email thực tế từ hệ thống ERP tới địa chỉ người nhận.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        to: { type: 'string' },
+        subject: { type: 'string' },
+        html: { type: 'string' },
+        text: { type: 'string' },
+      },
+      required: ['to', 'subject'],
+    },
+    handler: async (args, context) => callInternalErpApi(context, { method: 'POST', path: '/system/send-email', body: args }),
+  },
+  {
+    name: 'admin_list_users_and_roles',
+    label: 'Quản trị Người dùng và Vai trò phân quyền',
+    category: 'admin',
+    description: 'Xem danh sách tài khoản người dùng và tổng quan vai trò phân quyền trong hệ thống.',
+    inputSchema: { type: 'object', properties: {} },
+    handler: async (_args, context) => {
+      const [users, roles] = await Promise.all([
+        callInternalErpApi(context, { method: 'GET', path: '/users' }).catch(() => ({ users: [] })),
+        callInternalErpApi(context, { method: 'GET', path: '/admin/roles/overview' }).catch(() => null),
+      ]);
+      return { users, roles };
+    },
+  },
+  {
+    name: 'admin_list_audit_logs',
+    label: 'Tra cứu Nhật ký kiểm toán hệ thống',
+    category: 'admin',
+    description: 'Xem lịch sử thao tác, nhật ký bảo mật và kiểm toán trên toàn hệ thống ERP.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        limit: { type: 'number' },
+      },
+    },
+    handler: async (args, context) => callInternalErpApi(context, { method: 'GET', path: '/admin/audit-logs', query: { limit: Number(args.limit || 50) } }),
+  },
+  {
+    name: 'admin_backups_and_integrity',
+    label: 'Kiểm tra Sao lưu và Toàn vẹn dữ liệu',
+    category: 'admin',
+    description: 'Xem danh sách bản sao lưu và báo cáo kiểm tra toàn vẹn cơ sở dữ liệu.',
+    inputSchema: { type: 'object', properties: {} },
+    handler: async (_args, context) => {
+      const [backups, integrity] = await Promise.all([
+        callInternalErpApi(context, { method: 'GET', path: '/admin/backups' }).catch(() => null),
+        callInternalErpApi(context, { method: 'GET', path: '/admin/integrity' }).catch(() => null),
+      ]);
+      return { backups, integrity };
+    },
+  },
+  {
+    name: 'admin_company_and_settings',
+    label: 'Xem Thông tin Doanh nghiệp và Cài đặt hệ thống',
+    category: 'admin',
+    description: 'Đọc hồ sơ doanh nghiệp, mã số thuế, thông tin pháp nhân và cấu hình hệ thống.',
+    inputSchema: { type: 'object', properties: {} },
+    handler: async (_args, context) => {
+      const [profile, identity] = await Promise.all([
+        callInternalErpApi(context, { method: 'GET', path: '/system/company-profile' }).catch(() => null),
+        callInternalErpApi(context, { method: 'GET', path: '/system/company-identity' }).catch(() => null),
+      ]);
+      return { profile, identity };
+    },
+  },
+  {
+    name: 'digital_signature_list',
+    label: 'Tra cứu Chữ ký số và Chứng thư số',
+    category: 'admin',
+    description: 'Xem danh sách chứng thư số và lịch sử ký số trong doanh nghiệp.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        search: { type: 'string' },
+      },
+    },
+    handler: async (args) => queryMultipleScopes(['digital_signatures', 'digital_certificates'], args.search, 30),
   },
 ];
 
@@ -705,7 +1309,7 @@ export async function executeMcpTool(name, args, context) {
   }
 }
 
-// === MCP API Key management for external clients (Claude Desktop, Cursor, Antigravity, Codex) ===
+// === MCP API Key management for external clients ===
 
 export async function listMcpApiKeys(ownerId) {
   const rows = await db.prepare(
@@ -733,13 +1337,7 @@ export async function createMcpApiKey(ownerId, name) {
     INSERT INTO ai_mcp_api_keys (id, owner_id, name, key_prefix, key_hash, scopes_json, is_active, last_used_at, created_at)
     VALUES (?, ?, ?, ?, ?, '["*"]', 1, '', ?)
   `).run(id, ownerId, cleanName, keyPrefix, keyHash, ts);
-  return {
-    id,
-    name: cleanName,
-    keyPrefix,
-    apiKey: rawKey,
-    createdAt: ts,
-  };
+  return { id, name: cleanName, keyPrefix, apiKey: rawKey, createdAt: ts };
 }
 
 export async function revokeMcpApiKey(ownerId, id) {
@@ -772,7 +1370,7 @@ export async function handleMcpJsonRpc(rpcBody, context) {
       result: {
         protocolVersion: '2024-11-05',
         capabilities: { tools: { listChanged: false }, resources: { listChanged: false } },
-        serverInfo: { name: 'kiyovn-erp-mcp', version: '1.0.0' },
+        serverInfo: { name: 'kiyovn-erp-mcp', version: '2.0.0' },
       },
     };
   }
@@ -802,7 +1400,7 @@ export async function handleMcpJsonRpc(rpcBody, context) {
       result: {
         resources: [
           { uri: 'erp://overview', name: 'Tổng quan doanh nghiệp KIYOVN ERP', mimeType: 'application/json' },
-          { uri: 'erp://collections', name: 'Danh mục phân hệ & kho dữ liệu ERP', mimeType: 'application/json' },
+          { uri: 'erp://collections', name: 'Danh mục kho dữ liệu toàn bộ phân hệ ERP', mimeType: 'application/json' },
         ],
       },
     };

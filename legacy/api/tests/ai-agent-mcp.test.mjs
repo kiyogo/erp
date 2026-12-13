@@ -46,6 +46,11 @@ test('ERP MCP Server implements JSON-RPC 2.0 initialize, ping, tools/list, resou
 
   const listRes = await handleMcpJsonRpc({ jsonrpc: '2.0', id: 3, method: 'tools/list' }, {});
   assert.equal(listRes.result.tools.length, ERP_MCP_TOOLS.length);
+  assert.ok(ERP_MCP_TOOLS.length >= 40, `Expected full ERP MCP coverage (>=40 tools), got ${ERP_MCP_TOOLS.length}`);
+  const categories = new Set(ERP_MCP_TOOLS.map((t) => t.category));
+  for (const cat of ['system', 'universal', 'finance', 'hr', 'business', 'social_insurance', 'attendance', 'crm', 'assets', 'workflows', 'services', 'documents', 'tickets', 'tasks', 'notifications', 'admin']) {
+    assert.ok(categories.has(cat), `Missing MCP category: ${cat}`);
+  }
   assert.ok(listRes.result.tools.some((t) => t.name === 'erp_get_overview'));
   assert.ok(listRes.result.tools.some((t) => t.name === 'erp_call_api'));
   assert.ok(listRes.result.tools.some((t) => t.name === 'finance_create_cash_voucher'));

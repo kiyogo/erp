@@ -180,6 +180,8 @@ export const AiAgentModule: React.FC = () => {
 
   // MCP Server tab
   const [mcpTools, setMcpTools] = useState<AiMcpToolDescriptor[]>([]);
+  const [mcpToolSearch, setMcpToolSearch] = useState('');
+  const [mcpToolCategory, setMcpToolCategory] = useState('all');
   const [mcpEndpointPath, setMcpEndpointPath] = useState('/api/v1/mcp');
   const [mcpKeys, setMcpKeys] = useState<AiMcpApiKey[]>([]);
   const [newKeyName, setNewKeyName] = useState('');
@@ -749,10 +751,42 @@ export const AiAgentModule: React.FC = () => {
     },
   ];
 
+  const mcpCategoryLabels: Record<string, string> = {
+    system: 'Hệ thống',
+    universal: 'Toàn quyền API',
+    finance: 'Tài chính',
+    hr: 'Nhân sự',
+    business: 'Doanh nghiệp',
+    social_insurance: 'BHXH',
+    attendance: 'Chấm công',
+    crm: 'Khách hàng và Đối tác',
+    assets: 'Tài sản',
+    workflows: 'Quy trình',
+    services: 'Phòng họp và Dịch vụ',
+    documents: 'Tài liệu và Thư mục',
+    tickets: 'Ticket và Sự cố',
+    tasks: 'Công việc và Kế hoạch',
+    notifications: 'Thông báo và Email',
+    admin: 'Quản trị và Chữ ký số',
+  };
+
+  const filteredMcpTools = useMemo(() => {
+    const q = mcpToolSearch.trim().toLowerCase();
+    return mcpTools.filter((t) => {
+      if (mcpToolCategory !== 'all' && t.category !== mcpToolCategory) return false;
+      if (q) {
+        const hay = `${t.name} ${t.label} ${t.description} ${mcpCategoryLabels[t.category] || t.category}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [mcpTools, mcpToolSearch, mcpToolCategory]);
+
   const mcpToolColumns = [
     {
       title: 'Công cụ MCP',
       key: 'name',
+      width: 260,
       render: (_: any, row: AiMcpToolDescriptor) => (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
           <span style={{ color: '#0F172A' }}>{row.label}</span>
@@ -763,8 +797,8 @@ export const AiAgentModule: React.FC = () => {
     {
       title: 'Phân hệ',
       key: 'category',
-      width: 120,
-      render: (_: any, row: AiMcpToolDescriptor) => <Tag color="cyan">{row.category}</Tag>,
+      width: 170,
+      render: (_: any, row: AiMcpToolDescriptor) => <Tag color="cyan">{mcpCategoryLabels[row.category] || row.category}</Tag>,
     },
     {
       title: 'Mô tả chức năng',
@@ -774,7 +808,7 @@ export const AiAgentModule: React.FC = () => {
     {
       title: 'Thao tác',
       key: 'run',
-      width: 120,
+      width: 145,
       render: (_: any, row: AiMcpToolDescriptor) => (
         <Button
           icon={<PlayCircleOutlined />}
@@ -1157,10 +1191,39 @@ export const AiAgentModule: React.FC = () => {
             </div>
           </div>
 
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between' }}>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+              <Input
+                placeholder="Tìm công cụ MCP theo tên, phân hệ, mô tả..."
+                value={mcpToolSearch}
+                onChange={(e) => setMcpToolSearch(e.target.value)}
+                allowClear
+                style={{ width: 320 }}
+              />
+              <Select
+                showSearch
+                optionFilterProp="label"
+                value={mcpToolCategory}
+                onChange={(v: string) => setMcpToolCategory(String(v || 'all'))}
+                style={{ width: 230 }}
+                options={[
+                  { value: 'all', label: `Tất cả phân hệ (${mcpTools.length})` },
+                  ...Object.entries(mcpCategoryLabels).map(([k, label]) => ({
+                    value: k,
+                    label: `${label} (${mcpTools.filter((t) => t.category === k).length})`,
+                  })),
+                ]}
+              />
+            </div>
+            <span style={{ fontSize: 13, color: '#64748B' }}>
+              {`Đang hiển thị ${filteredMcpTools.length} / ${mcpTools.length} công cụ MCP`}
+            </span>
+          </div>
+
           <KTable
             rowKey="name"
             loading={loadingInit}
-            dataSource={mcpTools}
+            dataSource={filteredMcpTools}
             columns={mcpToolColumns}
             disableCache
           />
