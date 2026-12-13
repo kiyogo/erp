@@ -176,7 +176,7 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
   const [selectedSyncBankId, setSelectedSyncBankId] = useState<string>('');
   const [autoPostMode, setAutoPostMode] = useState<'auto' | 'manual'>('auto');
   const [batchFilters, setBatchFilters] = useState<BankCashBatchFilterState>(DEFAULT_BANK_CASH_BATCH_FILTER);
-  const [batchVoucherStatus, setBatchVoucherStatus] = useState<'Đã hoàn thành' | 'Chờ duyệt'>('Đã hoàn thành');
+  const [batchVoucherStatus, setBatchVoucherStatus] = useState<'auto' | 'Đã hoàn thành' | 'Chờ duyệt'>('auto');
   const [batchDepartment, setBatchDepartment] = useState('');
   const [batchStaffEmployeeId, setBatchStaffEmployeeId] = useState('');
   const [autoSyncPreview, setAutoSyncPreview] = useState<TaxHubUnpostedBankCashItem[]>([]);
@@ -1115,7 +1115,7 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
       ...item,
       department: batchDepartment || item.department || '',
       staffEmployeeCode: staffCode || item.staffEmployeeCode || '',
-      status: batchVoucherStatus,
+      status: batchVoucherStatus === 'auto' ? (item.status || 'Đã hoàn thành') : batchVoucherStatus,
     }));
 
     setAutoSyncSubmitting(true);
@@ -1129,7 +1129,7 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
         const { data: res } = await taxHubApi.postBankTransactionsToCash({
           bankAccountId: selectedSyncBankId,
           items: chunk,
-          defaultStatus: batchVoucherStatus,
+          defaultStatus: batchVoucherStatus === 'Chờ duyệt' ? 'Chờ duyệt' : 'Đã hoàn thành',
           autoPostCashTransactions: autoPostMode === 'auto',
         });
         totalPosted += Number(res.postedCount || 0);
@@ -2158,8 +2158,9 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
                   <span style={{ fontSize: 13, color: '#334155' }}>Trạng thái chứng từ khi ghi</span>
                   <Select
                     value={batchVoucherStatus}
-                    onChange={(v: string) => setBatchVoucherStatus(v === 'Chờ duyệt' ? 'Chờ duyệt' : 'Đã hoàn thành')}
+                    onChange={(v: string) => setBatchVoucherStatus(v === 'Chờ duyệt' ? 'Chờ duyệt' : v === 'Đã hoàn thành' ? 'Đã hoàn thành' : 'auto')}
                     options={[
+                      { value: 'auto', label: 'Theo cấu hình quy tắc và mặc định' },
                       { value: 'Đã hoàn thành', label: 'Đã hoàn thành và ghi Sổ Cái' },
                       { value: 'Chờ duyệt', label: 'Lưu Chờ duyệt trước khi ghi sổ' },
                     ]}

@@ -1999,6 +1999,11 @@ export interface TaxHubUnpostedBankCashItem {
   department?: string;
   staffEmployeeCode?: string;
   status?: 'Đã hoàn thành' | 'Chờ duyệt';
+  counterpartyType?: 'customer' | 'supplier' | 'partner' | 'employee' | 'other' | '';
+  counterpartyContactId?: string;
+  counterpartyAddress?: string;
+  currency?: string;
+  sourceDocumentNote?: string;
   skipAutoDraftEInvoice?: boolean;
   autoPostToCash?: boolean;
   matchedBy?: 'external_web' | 'auto_rule' | 'default';
@@ -2423,6 +2428,25 @@ export const aiAgentApi = {
 // =========================================================================
 // Cash & Bank External Web Integrations, Auto-Classification Rules & Alerts
 // =========================================================================
+export interface CashVoucherDefaults {
+  counterpartyType?: 'customer' | 'supplier' | 'partner' | 'employee' | 'other' | '';
+  counterpartyContactId?: string;
+  counterpartyName?: string;
+  payerNameTemplate?: string;
+  counterpartyAddress?: string;
+  staffEmployeeCode?: string;
+  department?: string;
+  defaultStatus?: 'Đã hoàn thành' | 'Chờ duyệt' | '';
+  attachmentCount?: number | null;
+  currency?: string;
+  referenceTemplate?: string;
+  sourceDocumentNote?: string;
+  noteTemplate?: string;
+  debitAccountCode?: string;
+  creditAccountCode?: string;
+  businessTemplate?: string;
+}
+
 export interface CashWebIntegration {
   id: string;
   code: string;
@@ -2439,6 +2463,7 @@ export interface CashWebIntegration {
   defaultIncomeCreditAccount: string;
   defaultExpenseDebitAccount: string;
   descriptionTemplate: string;
+  voucherDefaults?: CashVoucherDefaults;
   autoPostToCash: boolean;
   skipEinvoiceDraft: boolean;
   isActive: boolean;
@@ -2575,6 +2600,19 @@ export interface CashDraftDefaultSettings {
   intermediaryCreditAccount: string;
   intermediaryDescriptionTemplate: string;
   businessTemplate: string;
+  defaultStatus: 'Đã hoàn thành' | 'Chờ duyệt';
+  currency: string;
+  staffEmployeeCode: string;
+  department: string;
+  attachmentCount: number;
+  counterpartyAddress: string;
+  payerNameTemplate: string;
+  referenceTemplate: string;
+  sourceDocumentNote: string;
+  noteTemplate: string;
+  counterpartyType: 'customer' | 'supplier' | 'partner' | 'employee' | 'other' | '';
+  counterpartyContactId: string;
+  defaultBankAccountId: string;
 }
 
 export interface CashAutoRule {
@@ -2592,6 +2630,7 @@ export interface CashAutoRule {
   counterAccountCode: string;
   counterpartyTemplate: string;
   descriptionTemplate: string;
+  voucherDefaults?: CashVoucherDefaults;
   skipEinvoiceDraft: boolean;
   autoPostToCash: boolean;
   priority: number;

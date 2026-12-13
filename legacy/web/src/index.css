@@ -2436,3 +2436,106 @@ table input {
 .hr-onboarding-dialog .ant-modal-body {
   font-size: 13px;
 }
+
+/* ========================================================
+   CHUAN HOA THANH GAT SWITCH TOAN HE THONG (44px x 22px)
+   Chong ghi de min-width: 0 tu .kiyovn-main-content * / .ant-modal *
+   ======================================================== */
+button.ant-switch,
+.kiyovn-main-content button.ant-switch,
+.ant-modal button.ant-switch,
+.ant-drawer-root button.ant-switch {
+  width: auto !important;
+  min-width: 44px !important;
+  max-width: none !important;
+  height: 22px !important;
+  min-height: 22px !important;
+  max-height: 22px !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  border: 0 !important;
+  border-radius: 999px !important;
+  flex: 0 0 auto !important;
+  flex-shrink: 0 !important;
+  position: relative !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: flex-start !important;
+  vertical-align: middle !important;
+  box-sizing: border-box !important;
+  background-color: #CBD5E1 !important;
+  transition: background-color 0.2s ease !important;
+  cursor: pointer !important;
+}
+
+button.ant-switch:not(.ant-switch-checked):not(.ant-switch-disabled):hover,
+.kiyovn-main-content button.ant-switch:not(.ant-switch-checked):not(.ant-switch-disabled):hover,
+.ant-modal button.ant-switch:not(.ant-switch-checked):not(.ant-switch-disabled):hover {
+  background-color: #94A3B8 !important;
+}
+
+button.ant-switch.ant-switch-checked,
+.kiyovn-main-content button.ant-switch.ant-switch-checked,
+.ant-modal button.ant-switch.ant-switch-checked,
+.ant-drawer-root button.ant-switch.ant-switch-checked {
+  background-color: #009688 !important;
+}
+
+button.ant-switch.ant-switch-checked:not(.ant-switch-disabled):hover,
+.kiyovn-main-content button.ant-switch.ant-switch-checked:not(.ant-switch-disabled):hover,
+.ant-modal button.ant-switch.ant-switch-checked:not(.ant-switch-disabled):hover {
+  background-color: #00796B !important;
+}
+
+button.ant-switch .ant-switch-handle {
+  position: absolute !important;
+  top: 2px !important;
+  left: 2px !important;
+  width: 18px !important;
+  height: 18px !important;
+  min-width: 18px !important;
+  min-height: 18px !important;
+  border-radius: 999px !important;
+  transition: left 0.2s cubic-bezier(0.22, 1, 0.36, 1) !important;
+}
+
+button.ant-switch.ant-switch-checked .ant-switch-handle {
+  left: calc(100% - 20px) !important;
+}
+
+button.ant-switch:active:not(.ant-switch-disabled) .ant-switch-handle {
+  width: 18px !important;
+}
+
+button.ant-switch.ant-switch-checked:active:not(.ant-switch-disabled) .ant-switch-handle {
+  left: calc(100% - 20px) !important;
+}
+
+button.ant-switch .ant-switch-handle::before {
+  content: "" !important;
+  position: absolute !important;
+  inset: 0 !important;
+  background-color: #FFFFFF !important;
+  border-radius: 999px !important;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.22) !important;
+}
+
+button.ant-switch .ant-switch-inner:empty {
+  display: none !important;
+}
+
+button.ant-switch .ant-switch-inner:not(:empty) {
+  display: inline-flex !important;
+  align-items: center !important;
+  margin-left: 24px !important;
+  margin-right: 8px !important;
+  color: #FFFFFF !important;
+  font-size: 12px !important;
+  line-height: 1 !important;
+  white-space: nowrap !important;
+}
+
+button.ant-switch.ant-switch-checked .ant-switch-inner:not(:empty) {
+  margin-left: 8px !important;
+  margin-right: 24px !important;
+}
