@@ -112,6 +112,8 @@ test('MCP hr_list_employees, finance_list_bank_accounts, finance_list_einvoices,
   const uid = `test-user-${crypto.randomUUID()}`;
   const bankId = `test-bank-${crypto.randomUUID()}`;
   const bankAccNo = `9999${crypto.randomInt(100000, 999999)}`;
+  const walletBankId = `test-wallet-${crypto.randomUUID()}`;
+  const walletAccNo = `kiyovn${crypto.randomInt(100, 999)}`;
   const cashId = `test-cash-${crypto.randomUUID()}`;
   const bankTxId1 = `test-btx-${crypto.randomUUID()}`;
   const bankTxId2 = `test-btx-${crypto.randomUUID()}`;
@@ -131,17 +133,21 @@ test('MCP hr_list_employees, finance_list_bank_accounts, finance_list_einvoices,
     VALUES (?, 'MBBank', ?, 'KIYO GROUP', '', 100000, 'Đang hoạt động', ?, ?, ?, 'sepay')
   `).run(bankId, bankAccNo, uid, ts, ts);
   await db.prepare(`
+    INSERT INTO finance_bank_accounts (id, bank_name, account_number, account_holder, branch, opening_balance, status, created_by, created_at, updated_at, provider)
+    VALUES (?, 'TheSieuRe', ?, 'kiyovn', '', 0, 'Đang hoạt động', ?, ?, ?, 'manual')
+  `).run(walletBankId, walletAccNo, uid, ts, ts);
+  await db.prepare(`
     INSERT INTO finance_cash_transactions (id, code, transaction_type, source, category, amount, transaction_date, counterparty, account_name, status, note, created_by, created_at, updated_at, source_account_id)
     VALUES (?, 'PT-TEST-1', 'Thu', 'bank', 'Thu tiền gửi ngân hàng', 50000, '2026-12-10', 'KH Test', 'MBBank', 'Đã hoàn thành', 'Test thu', ?, ?, ?, ?)
   `).run(cashId, uid, ts, ts, bankId);
   await db.prepare(`
-    INSERT INTO tax_hub_bank_transactions (id, provider, provider_tx_id, bank_brand, account_number, transaction_date, transfer_type, amount, content, reconcile_status, raw_json, created_at, updated_at)
-    VALUES (?, 'sepay', ?, 'MBBank', ?, '2026-12-10 10:00:00', 'in', 50000, 'Test 1', 'matched', '{}', ?, ?)
-  `).run(bankTxId1, bankTxId1, bankAccNo, ts, ts);
+    INSERT INTO tax_hub_bank_transactions (id, bank_account_id, provider, provider_tx_id, bank_brand, account_number, transaction_date, transfer_type, amount, content, reconcile_status, raw_json, created_at, updated_at)
+    VALUES (?, ?, 'sepay', ?, 'MBBank', ?, '2026-12-10 10:00:00', 'in', 50000, 'Test 1', 'matched', '{}', ?, ?)
+  `).run(bankTxId1, bankId, bankTxId1, bankAccNo, ts, ts);
   await db.prepare(`
-    INSERT INTO tax_hub_bank_transactions (id, provider, provider_tx_id, bank_brand, account_number, transaction_date, transfer_type, amount, content, reconcile_status, raw_json, created_at, updated_at)
-    VALUES (?, 'sepay', ?, 'MBBank', ?, '2026-12-11 10:00:00', 'in', 25000, 'Test 2 unposted', 'unmatched', '{}', ?, ?)
-  `).run(bankTxId2, bankTxId2, bankAccNo, ts, ts);
+    INSERT INTO tax_hub_bank_transactions (id, bank_account_id, provider, provider_tx_id, bank_brand, account_number, transaction_date, transfer_type, amount, content, reconcile_status, raw_json, created_at, updated_at)
+    VALUES (?, ?, 'sepay', ?, 'MBBank', ?, '2026-12-11 10:00:00', 'in', 25000, 'Test 2 unposted', 'unmatched', '{}', ?, ?)
+  `).run(bankTxId2, bankId, bankTxId2, bankAccNo, ts, ts);
   await db.prepare(`
     INSERT INTO tax_hub_einvoices (id, app_code, external_id, reference_code, provider, environment, invoice_series, invoice_number, cqt_code, issued_date, currency, subtotal_amount, vat_rate, vat_amount, total_amount, buyer_json, items_json, status, bank_tx_id, cash_transaction_id, created_at, updated_at)
     VALUES (?, 'kiyomc', ?, ?, 'sepay', 'production', '1C26TYY', '999999', 'CQT-TEST', '2026-12-10', 'VND', 45455, 10, 4545, 50000, '{"name":"Khách lẻ"}', '[]', 'issued', '', '', ?, ?)
@@ -166,6 +172,13 @@ test('MCP hr_list_employees, finance_list_bank_accounts, finance_list_einvoices,
     assert.equal(acc.cashLedger.balanceVnd, 150000);
     assert.equal(acc.bankStatement.balanceVnd, 175000);
     assert.equal(acc.unpostedDifference.netVnd, 25000);
+
+    // 2b. Non-numeric intermediary wallet account (TheSieuRe) must remain strictly isolated (0 transactions, 0 balance)
+    const walletAcc = bankRes.result.accounts.find((a) => a.id === walletBankId);
+    assert.ok(walletAcc, 'Test wallet account must be present');
+    assert.equal(walletAcc.bankStatement.inCount, 0);
+    assert.equal(walletAcc.bankStatement.balanceVnd, 0);
+    assert.equal(walletAcc.cashLedger.balanceVnd, 0);
 
     // 3. E-invoice draft filter still surfaces globalSummary & uninvoiced reconciliation
     const einvRes = await executeMcpTool('finance_list_einvoices', { status: 'draft' }, {});
@@ -200,7 +213,7 @@ test('MCP hr_list_employees, finance_list_bank_accounts, finance_list_einvoices,
     await db.prepare('DELETE FROM tax_hub_einvoices WHERE id = ?').run(einvId);
     await db.prepare('DELETE FROM tax_hub_bank_transactions WHERE id IN (?, ?)').run(bankTxId1, bankTxId2);
     await db.prepare('DELETE FROM finance_cash_transactions WHERE id = ?').run(cashId);
-    await db.prepare('DELETE FROM finance_bank_accounts WHERE id = ?').run(bankId);
+    await db.prepare('DELETE FROM finance_bank_accounts WHERE id IN (?, ?)').run(bankId, walletBankId);
     await db.prepare('DELETE FROM employee_profiles WHERE user_id = ?').run(uid);
     await db.prepare('DELETE FROM users WHERE id = ?').run(uid);
   }

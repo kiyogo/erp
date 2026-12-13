@@ -83,11 +83,11 @@ async function computeBankBalancesSnapshot() {
       GROUP BY source, source_account_id, account_name, transaction_type
     `).all(),
     db.prepare(`
-      SELECT account_number, transfer_type,
+      SELECT bank_account_id, account_number, transfer_type,
              COUNT(*) AS cnt, COALESCE(SUM(amount), 0) AS total,
              MAX(transaction_date) AS latest_date
       FROM tax_hub_bank_transactions
-      GROUP BY account_number, transfer_type
+      GROUP BY bank_account_id, account_number, transfer_type
     `).all(),
   ]);
 
@@ -125,9 +125,13 @@ async function computeBankBalancesSnapshot() {
     let bankOutCount = 0;
     let bankOutTotalVnd = 0;
     let latestTxDate = '';
+    const normAcc = String(accountNumber || '').trim().toLowerCase().replace(/[^a-z0-9]/g, '');
     for (const bt of bankTxRows) {
-      const btAcc = String(bt.account_number || '').trim();
-      const matched = (accountNumber && btAcc === accountNumber) || (bankRows.length === 1 && !btAcc);
+      const btBankId = String(bt.bank_account_id || '').trim();
+      const btAccNorm = String(bt.account_number || '').trim().toLowerCase().replace(/[^a-z0-9]/g, '');
+      const matched = btBankId
+        ? btBankId === r.id
+        : (Boolean(normAcc) && btAccNorm === normAcc);
       if (!matched) continue;
       if (bt.latest_date && (!latestTxDate || String(bt.latest_date) > latestTxDate)) {
         latestTxDate = String(bt.latest_date);

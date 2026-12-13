@@ -1299,6 +1299,7 @@ function serializeEventRow(row) {
 function serializeBankTxRow(row) {
   return {
     id: row.id,
+    bankAccountId: row.bank_account_id || '',
     provider: row.provider,
     providerTxId: row.provider_tx_id,
     bankBrand: row.bank_brand,
@@ -1571,11 +1572,18 @@ async function upsertBankTransactions(normalizedRows, policy) {
   let matched = 0;
   let manualReview = 0;
   const ts = nowIso();
+  const knownBankAccounts = await getDecryptedBankAccounts().catch(() => []);
 
   for (const item of normalizedRows) {
-    const existing = await db.prepare('SELECT id FROM tax_hub_bank_transactions WHERE provider = ? AND provider_tx_id = ?')
+    const matchedBankForItem = matchDecryptedBankAccount(knownBankAccounts, item.accountNumber, item.bankAccountId || '');
+    const resolvedBankAccountId = String(item.bankAccountId || matchedBankForItem?.id || '').trim();
+    const existing = await db.prepare('SELECT id, bank_account_id FROM tax_hub_bank_transactions WHERE provider = ? AND provider_tx_id = ?')
       .get(item.provider, item.providerTxId);
     if (existing) {
+      if (!existing.bank_account_id && resolvedBankAccountId) {
+        await db.prepare('UPDATE tax_hub_bank_transactions SET bank_account_id = ?, updated_at = ? WHERE id = ?')
+          .run(resolvedBankAccountId, ts, existing.id);
+      }
       duplicates += 1;
       continue;
     }
@@ -1632,12 +1640,12 @@ async function upsertBankTransactions(normalizedRows, policy) {
         ? 'intermediary_settlement'
         : 'unmatched';
     await db.prepare(`INSERT INTO tax_hub_bank_transactions (
-      id, provider, provider_tx_id, bank_brand, account_number, transaction_date, transfer_type,
+      id, bank_account_id, provider, provider_tx_id, bank_brand, account_number, transaction_date, transfer_type,
       amount, reference_code, payment_code, content, probable_app, matched_event_id,
       reconcile_status, flags_json, raw_json, created_at, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?)`)
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?)`)
       .run(
-        id, item.provider, item.providerTxId, item.bankBrand, item.accountNumber, item.transactionDate, item.transferType,
+        id, resolvedBankAccountId, item.provider, item.providerTxId, item.bankBrand, item.accountNumber, item.transactionDate, item.transferType,
         item.amount, item.referenceCode, paymentCode, item.content, classification.probableApp,
         initialStatus, JSON.stringify(flags), JSON.stringify(item.raw || {}), ts, ts
       );
@@ -1758,15 +1766,17 @@ async function getDecryptedBankAccounts() {
   return rows.map((row) => {
     const accountNumber = safeDecryptBankAccountNumber(row.account_number);
     const digits = accountNumber.replace(/\D/g, '');
+    const normalizedKey = normalizeBankAccountKey(accountNumber);
     const provider = ['sepay', 'pay2s'].includes(String(row.provider || '')) ? String(row.provider) : 'manual';
     return {
       id: row.id,
       bankName: row.bank_name || '',
       accountNumber,
       digits,
+      normalizedKey,
       accountHolder: row.account_holder || '',
       currency: row.currency || 'VND',
-      ledgerAccountCode: row.ledger_account_code || '1121',
+      ledgerAccountCode: row.ledger_account_code || '112',
       openingBalance: Number(row.opening_balance || 0),
       status: row.status || 'Đang hoạt động',
       provider,
@@ -2036,15 +2046,50 @@ function validateBankCashItemLaw(bankRow, item, accountingCtx, options = {}) {
   };
 }
 
-function matchDecryptedBankAccount(bankAccounts, accountNumberOrDigits, preferredBankAccountId = '') {
+function normalizeBankAccountKey(val) {
+  return String(val || '').trim().toLowerCase().replace(/[^a-z0-9]/g, '');
+}
+
+function bankTxBelongsToAccount(tx, bank) {
+  if (!tx || !bank) return false;
+  const txBankId = String(tx.bank_account_id || tx.bankAccountId || '').trim();
+  if (txBankId) {
+    return txBankId === bank.id;
+  }
+  const txAccRaw = String(tx.account_number ?? tx.accountNumber ?? '').trim();
+  const txNorm = normalizeBankAccountKey(txAccRaw);
+  const bankNorm = bank.normalizedKey || normalizeBankAccountKey(bank.accountNumber);
+  if (!txNorm || !bankNorm) return false;
+  if (txNorm === bankNorm) return true;
+  const txDigits = txAccRaw.replace(/\D/g, '');
+  const bankDigits = bank.digits || String(bank.accountNumber || '').replace(/\D/g, '');
+  if (txDigits.length >= 6 && bankDigits.length >= 6) {
+    return bankDigits === txDigits || bankDigits.endsWith(txDigits) || txDigits.endsWith(bankDigits);
+  }
+  return false;
+}
+
+function matchDecryptedBankAccount(bankAccounts, accountNumberOrTx, preferredBankAccountId = '') {
   if (preferredBankAccountId) {
     const byId = bankAccounts.find((b) => b.id === preferredBankAccountId);
     if (byId) return byId;
   }
-  const accDigits = String(accountNumberOrDigits || '').replace(/\D/g, '');
-  if (!accDigits) return null;
+  if (accountNumberOrTx && typeof accountNumberOrTx === 'object') {
+    const txBankId = String(accountNumberOrTx.bank_account_id || accountNumberOrTx.bankAccountId || '').trim();
+    if (txBankId) {
+      return bankAccounts.find((b) => b.id === txBankId) || null;
+    }
+    return bankAccounts.find((b) => bankTxBelongsToAccount(accountNumberOrTx, b)) || null;
+  }
+  const accRaw = String(accountNumberOrTx || '').trim();
+  const accNorm = normalizeBankAccountKey(accRaw);
+  if (!accNorm) return null;
+  const exact = bankAccounts.find((b) => (b.normalizedKey || normalizeBankAccountKey(b.accountNumber)) === accNorm);
+  if (exact) return exact;
+  const accDigits = accRaw.replace(/\D/g, '');
+  if (accDigits.length < 6) return null;
   return bankAccounts.find((b) => (
-    b.digits && (b.digits === accDigits || b.digits.endsWith(accDigits) || accDigits.endsWith(b.digits))
+    b.digits && b.digits.length >= 6 && (b.digits === accDigits || b.digits.endsWith(accDigits) || accDigits.endsWith(b.digits))
   )) || null;
 }
 
@@ -5493,18 +5538,40 @@ export async function handleTaxHubRequest({
   if (method === 'GET' && resource === '/tax-hub/bank-transactions') {
     const where = [];
     const params = [];
+    const requestedBankAccountId = String(url.searchParams.get('bankAccountId') || '').trim();
+    const requestedAccountNumber = String(url.searchParams.get('accountNumber') || '').trim();
+    let selectedBank = null;
+    if (requestedBankAccountId) {
+      const bankAccounts = await getDecryptedBankAccounts();
+      selectedBank = bankAccounts.find((b) => b.id === requestedBankAccountId) || null;
+      if (!selectedBank) {
+        sendJson(response, 200, { data: [] });
+        return true;
+      }
+      where.push("(bank_account_id = ? OR bank_account_id = '')");
+      params.push(selectedBank.id);
+    } else if (requestedAccountNumber) {
+      const normReq = normalizeBankAccountKey(requestedAccountNumber);
+      const digits = requestedAccountNumber.replace(/\D/g, '');
+      if (digits.length >= 6 && digits === normReq) {
+        where.push('account_number LIKE ?');
+        params.push(`%${digits}%`);
+      } else {
+        where.push('LOWER(TRIM(account_number)) = LOWER(TRIM(?))');
+        params.push(requestedAccountNumber);
+      }
+    }
     if (url.searchParams.get('provider')) { where.push('provider = ?'); params.push(url.searchParams.get('provider')); }
     if (url.searchParams.get('transferType')) { where.push('transfer_type = ?'); params.push(url.searchParams.get('transferType')); }
     if (url.searchParams.get('reconcileStatus')) { where.push('reconcile_status = ?'); params.push(url.searchParams.get('reconcileStatus')); }
-    if (url.searchParams.get('accountNumber')) {
-      const digits = String(url.searchParams.get('accountNumber') || '').replace(/\D/g, '');
-      if (digits) { where.push('account_number LIKE ?'); params.push(`%${digits}%`); }
-    }
     if (url.searchParams.get('from')) { where.push('SUBSTR(transaction_date, 1, 10) >= ?'); params.push(url.searchParams.get('from')); }
     if (url.searchParams.get('to')) { where.push('SUBSTR(transaction_date, 1, 10) <= ?'); params.push(url.searchParams.get('to')); }
     const limit = Math.min(10000, Math.max(1, Number(url.searchParams.get('limit') || 150)));
     const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : '';
-    const rows = await db.prepare(`SELECT * FROM tax_hub_bank_transactions ${whereSql} ORDER BY transaction_date DESC LIMIT ?`).all(...params, limit);
+    const fetchedRows = await db.prepare(`SELECT * FROM tax_hub_bank_transactions ${whereSql} ORDER BY transaction_date DESC LIMIT ?`).all(...params, selectedBank ? 10000 : limit);
+    const rows = selectedBank
+      ? fetchedRows.filter((r) => bankTxBelongsToAccount(r, selectedBank)).slice(0, limit)
+      : fetchedRows;
     const postedRows = await db.prepare("SELECT source_document, code FROM finance_cash_transactions WHERE source_document LIKE 'bank-tx:%'").all();
     const postedByBankTxId = new Map(postedRows.map((p) => [String(p.source_document || '').replace(/^bank-tx:/, ''), p.code]));
     sendJson(response, 200, {
@@ -5521,7 +5588,7 @@ export async function handleTaxHubRequest({
     const requestedAccountId = String(url.searchParams.get('accountId') || '').trim();
     const [bankAccounts, bankRows, cashRows, sepayCfg, pay2sCfg] = await Promise.all([
       getDecryptedBankAccounts(),
-      db.prepare('SELECT id, account_number, transfer_type, amount, transaction_date FROM tax_hub_bank_transactions').all(),
+      db.prepare('SELECT id, bank_account_id, account_number, transfer_type, amount, transaction_date FROM tax_hub_bank_transactions').all(),
       db.prepare("SELECT id, code, status, source_account_id, source_document FROM finance_cash_transactions WHERE source_document LIKE 'bank-tx:%' AND status <> 'Đã hủy'").all(),
       getSePayConfigInternal(),
       getPay2SConfigInternal(),
@@ -5536,8 +5603,7 @@ export async function handleTaxHubRequest({
       let unpostedInCount = 0;
       let unpostedOutCount = 0;
       for (const tx of bankRows) {
-        const matched = matchDecryptedBankAccount([bank], tx.account_number, '');
-        if (!matched) continue;
+        if (!bankTxBelongsToAccount(tx, bank)) continue;
         totalBankTx += 1;
         if (postedByBankTxId.has(tx.id)) postedCount += 1;
         else {
@@ -5663,7 +5729,7 @@ export async function handleTaxHubRequest({
     const filteredUnposted = [];
 
     for (const row of allBankRows) {
-      if (selectedBank && !matchDecryptedBankAccount([selectedBank], row.account_number, '')) continue;
+      if (selectedBank && !bankTxBelongsToAccount(row, selectedBank)) continue;
       if (postedIds.has(row.id)) continue;
 
       const txDate = String(row.transaction_date || '').slice(0, 10);
@@ -5674,7 +5740,7 @@ export async function handleTaxHubRequest({
 
       const payTok = String(row.payment_code || '').trim().toUpperCase();
       const linkedEinvoice = invoiceByBankTxId.get(row.id) || (payTok ? invoiceByPayCode.get(payTok) : null) || null;
-      const matchedBank = selectedBank || matchDecryptedBankAccount(bankAccounts, row.account_number, '');
+      const matchedBank = selectedBank || matchDecryptedBankAccount(bankAccounts, row, '');
       const draft = buildDefaultCashDraftFromBankTx(row, matchedBank, accountingCtx, linkedEinvoice);
 
       if (q) {
@@ -5893,7 +5959,7 @@ export async function handleTaxHubRequest({
       const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : '';
       const fetchedRows = await db.prepare(`SELECT * FROM tax_hub_bank_transactions ${whereSql} ORDER BY transaction_date ASC, created_at ASC LIMIT ?`).all(...params, limit);
       rows = selectedBank
-        ? fetchedRows.filter((r) => Boolean(matchDecryptedBankAccount([selectedBank], r.account_number, '')))
+        ? fetchedRows.filter((r) => bankTxBelongsToAccount(r, selectedBank))
         : fetchedRows;
     }
 
@@ -5902,7 +5968,7 @@ export async function handleTaxHubRequest({
     const results = [];
     const simBalances = new Map(accountingCtx.runningBalances);
     for (const r of rows) {
-      const matchedBank = matchDecryptedBankAccount(bankAccounts, r.account_number, selectedBank?.id || '');
+      const matchedBank = matchDecryptedBankAccount(bankAccounts, r, selectedBank?.id || '');
       const bankKey = matchedBank?.id || '__unmatched__';
       const curBal = simBalances.has(bankKey) ? simBalances.get(bankKey) : null;
       const amt = Math.round(Math.abs(Number(r.amount || 0)));
@@ -5971,7 +6037,7 @@ export async function handleTaxHubRequest({
       db.prepare("SELECT id, code, transaction_type, amount, transaction_date, reference, source_document, source_account_id, note, status FROM finance_cash_transactions WHERE status <> 'Đã hủy'").all(),
     ]);
 
-    const accountBankTxs = allBankTxs.filter((r) => Boolean(matchDecryptedBankAccount([selectedBank], r.account_number, '')));
+    const accountBankTxs = allBankTxs.filter((r) => bankTxBelongsToAccount(r, selectedBank));
     const bankByRef = new Map();
     const bankByProvId = new Map();
     const bankByDateTypeAmt = new Map();
@@ -6311,12 +6377,13 @@ export async function handleTaxHubRequest({
       };
 
       await db.prepare(`INSERT INTO tax_hub_bank_transactions (
-        id, provider, provider_tx_id, bank_brand, account_number, transaction_date, transfer_type,
+        id, bank_account_id, provider, provider_tx_id, bank_brand, account_number, transaction_date, transfer_type,
         amount, reference_code, payment_code, content, probable_app, matched_event_id,
         reconcile_status, flags_json, raw_json, created_at, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?)`)
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?)`)
         .run(
           id,
+          selectedBank.id,
           'statement_import',
           deterministicProvId,
           selectedBank.bankName || 'Ngân hàng',
@@ -6374,9 +6441,9 @@ export async function handleTaxHubRequest({
         })
       : null;
 
-    const refreshedBankRows = await db.prepare('SELECT account_number, transfer_type, amount FROM tax_hub_bank_transactions').all();
+    const refreshedBankRows = await db.prepare('SELECT bank_account_id, account_number, transfer_type, amount FROM tax_hub_bank_transactions').all();
     const reconciledBankBalance = refreshedBankRows
-      .filter((r) => Boolean(matchDecryptedBankAccount([selectedBank], r.account_number, '')))
+      .filter((r) => bankTxBelongsToAccount(r, selectedBank))
       .reduce((sum, r) => sum + (r.transfer_type === 'in' ? Math.round(Number(r.amount || 0)) : -Math.round(Number(r.amount || 0))), 0);
 
     await recordAuditEvent(actor.id, 'tax_hub.bank_tx.import_statement', 'tax_hub_bank_transactions', selectedBank.id, {
@@ -8264,7 +8331,7 @@ export async function handleTaxHubRequest({
     const candidates = [];
     for (const tx of ctx.bankTxById.values()) {
       if (tx.transfer_type !== 'in') continue;
-      const matchedBank = matchDecryptedBankAccount(ctx.bankAccounts, tx.account_number, '');
+      const matchedBank = matchDecryptedBankAccount(ctx.bankAccounts, tx, '');
       if (bankAccountIdParam && matchedBank?.id !== bankAccountIdParam) continue;
       const cashTx = ctx.cashByBankTxId.get(tx.id)
         || (tx.reference_code ? ctx.cashByRef.get(String(tx.reference_code).trim().toLowerCase()) : null)

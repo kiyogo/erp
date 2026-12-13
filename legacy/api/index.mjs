@@ -1835,19 +1835,19 @@ async function populateTaskDetails(task, taskId) {
   const id = task.id || taskId || task.key;
   const code = task.code || task.taskCode || id;
   const subtasksRows = await db.prepare(`
-    SELECT id AS key, title, is_completed AS completed, sort_order AS sortOrder
+    SELECT id AS key, title, is_completed AS completed, sort_order AS "sortOrder"
     FROM task_checklist_items WHERE task_id = ? OR task_id = ? ORDER BY sort_order ASC, id ASC
   `).all(id, code);
   const subtasks = subtasksRows.map((item) => ({ ...item, completed: Boolean(item.completed) }));
 
   const comments = await db.prepare(`
-    SELECT c.id AS key, c.content, c.created_at AS createdAt, u.name AS author
+    SELECT c.id AS key, c.content, c.created_at AS "createdAt", u.name AS author
     FROM task_comments c JOIN users u ON u.id = c.author_id
     WHERE c.task_id = ? OR c.task_id = ? ORDER BY c.created_at DESC
   `).all(id, code);
 
   const activities = await db.prepare(`
-    SELECT a.id AS key, a.content, a.created_at AS createdAt, u.name AS actor
+    SELECT a.id AS key, a.content, a.created_at AS "createdAt", u.name AS actor
     FROM task_activities a JOIN users u ON u.id = a.actor_id
     WHERE a.task_id = ? OR a.task_id = ? ORDER BY a.created_at DESC
   `).all(id, code);
@@ -1870,8 +1870,8 @@ async function populateTaskDetails(task, taskId) {
   `).all(id);
 
   const reportsRows = await db.prepare(`
-    SELECT r.id AS key, r.content, r.attachments_json AS attachmentsJson, r.progress, r.status,
-      r.created_at AS createdAt, u.name AS author
+    SELECT r.id AS key, r.content, r.attachments_json AS "attachmentsJson", r.progress, r.status,
+      r.created_at AS "createdAt", u.name AS author
     FROM task_reports r JOIN users u ON u.id = r.author_id
     WHERE r.task_id = ? OR r.task_id = ? ORDER BY r.created_at DESC
   `).all(id, code);
@@ -10175,7 +10175,7 @@ async function handleRequest(request, response) {
     const period = oneOf(url.searchParams.get('period') || 'this_week', 'Khoảng thời gian', ['this_week', 'this_month', 'this_quarter', 'all_time']);
     const range = getUsagePeriodRange(period);
     const [users, sessions, activities] = await Promise.all([
-      db.prepare(`SELECT u.id, u.name, u.email, u.employee_code AS employeeCode, p.department
+      db.prepare(`SELECT u.id, u.name, u.email, u.employee_code AS "employeeCode", p.department
         FROM users u LEFT JOIN employee_profiles p ON p.user_id = u.id ORDER BY u.name, u.email`).all(),
       db.prepare(`SELECT owner_id, created_at, payload_json FROM collection_records
         WHERE scope = 'admin_sessions' AND created_at >= ? AND created_at < ?`).all(range.start, range.end),
@@ -13714,9 +13714,9 @@ async function handleRequest(request, response) {
     const payableSide = "(d.document_type = 'purchase' OR lower(d.subtype) LIKE '%đầu vào%') AND d.adjusts_document_id IS NULL";
     const documentBalances = await db.prepare(`SELECT
       COALESCE(SUM(CASE WHEN ${receivableSide} THEN ${remainingSql} ELSE 0 END), 0) AS receivable,
-      COALESCE(SUM(CASE WHEN ${receivableSide} AND d.due_date IS NOT NULL AND d.due_date <> '' AND d.due_date < ? THEN ${remainingSql} ELSE 0 END), 0) AS overdueReceivable,
+      COALESCE(SUM(CASE WHEN ${receivableSide} AND d.due_date IS NOT NULL AND d.due_date <> '' AND d.due_date < ? THEN ${remainingSql} ELSE 0 END), 0) AS "overdueReceivable",
       COALESCE(SUM(CASE WHEN ${payableSide} THEN ${remainingSql} ELSE 0 END), 0) AS payable,
-      COALESCE(SUM(CASE WHEN ${payableSide} AND d.due_date IS NOT NULL AND d.due_date <> '' AND d.due_date < ? THEN ${remainingSql} ELSE 0 END), 0) AS overduePayable
+      COALESCE(SUM(CASE WHEN ${payableSide} AND d.due_date IS NOT NULL AND d.due_date <> '' AND d.due_date < ? THEN ${remainingSql} ELSE 0 END), 0) AS "overduePayable"
       FROM finance_documents d WHERE d.status <> 'Đã hủy'`).get(today, today);
     const documentWhere = ["status <> 'Đã hủy'"];
     const documentParams = [];
@@ -15706,19 +15706,27 @@ async function handleRequest(request, response) {
     await requireAdmin(request);
     const rows = await db.prepare('SELECT * FROM finance_bank_accounts ORDER BY created_at DESC').all();
     const balances = new Map((await internalTransferAccounts()).map(account => [account.key, account.balance]));
-    const gwBalances = new Map();
+    const gwByAccountId = new Map();
+    const gwLegacyByKey = new Map();
+    const normalizeAccKey = (val) => String(val || '').trim().toLowerCase().replace(/[^a-z0-9]/g, '');
     try {
       const gwRows = await db.prepare(`
-        SELECT account_number,
+        SELECT bank_account_id, account_number,
                COUNT(*) AS tx_count,
                COALESCE(SUM(CASE WHEN transfer_type = 'in' THEN amount ELSE -amount END), 0) AS net_amount
         FROM tax_hub_bank_transactions
-        GROUP BY account_number
+        GROUP BY bank_account_id, account_number
       `).all();
       for (const g of gwRows) {
-        const digits = String(g.account_number || '').replace(/\D/g, '');
-        if (digits && Number(g.tx_count || 0) > 0) {
-          gwBalances.set(digits, Number(g.net_amount || 0));
+        const cnt = Number(g.tx_count || 0);
+        if (cnt <= 0) continue;
+        const net = Number(g.net_amount || 0);
+        const bid = String(g.bank_account_id || '').trim();
+        if (bid) {
+          gwByAccountId.set(bid, (gwByAccountId.get(bid) || 0) + net);
+        } else {
+          const normKey = normalizeAccKey(g.account_number);
+          if (normKey) gwLegacyByKey.set(normKey, (gwLegacyByKey.get(normKey) || 0) + net);
         }
       }
     } catch {
@@ -15727,9 +15735,12 @@ async function handleRequest(request, response) {
     sendJson(response, 200, {
       data: rows.map(row => {
         const pub = publicBankAccount(row);
-        const digits = String(pub.accountNumber || '').replace(/\D/g, '');
-        const hasGw = digits && gwBalances.has(digits);
-        const currentBalance = hasGw ? gwBalances.get(digits) : balances.get(row.id);
+        const normKey = normalizeAccKey(pub.accountNumber);
+        const hasGw = gwByAccountId.has(row.id) || (Boolean(normKey) && gwLegacyByKey.has(normKey));
+        const gwNet = (gwByAccountId.get(row.id) || 0) + (normKey ? (gwLegacyByKey.get(normKey) || 0) : 0);
+        const currentBalance = hasGw
+          ? (Number(pub.openingBalance || 0) + gwNet)
+          : (balances.get(row.id) ?? Number(pub.openingBalance || 0));
         return { ...pub, currentBalance };
       }),
     });
@@ -16107,7 +16118,7 @@ async function handleRequest(request, response) {
   if (request.method === 'GET' && resource === '/tasks/assignees') {
     await requireUser(request);
     const rows = await db.prepare(`
-      SELECT u.id, u.name, u.employee_code AS employeeCode, u.role,
+      SELECT u.id, u.name, u.employee_code AS "employeeCode", u.role,
         p.department, p.position
       FROM users u
       LEFT JOIN employee_profiles p ON p.user_id = u.id

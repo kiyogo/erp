@@ -605,6 +605,7 @@ export async function initDatabaseSchema() {
     );
     CREATE INDEX IF NOT EXISTS finance_cash_transactions_date_idx ON finance_cash_transactions(transaction_date DESC, created_at DESC);
     CREATE INDEX IF NOT EXISTS finance_cash_transactions_source_idx ON finance_cash_transactions(source, transaction_type, status);
+    CREATE INDEX IF NOT EXISTS finance_cash_transactions_source_doc_idx ON finance_cash_transactions(source_document);
     CREATE INDEX IF NOT EXISTS finance_cash_transactions_code_idx ON finance_cash_transactions(LOWER(code));
 
     CREATE TABLE IF NOT EXISTS finance_cash_categories (
@@ -1233,6 +1234,7 @@ export async function initDatabaseSchema() {
       id TEXT PRIMARY KEY,
       provider TEXT NOT NULL,
       provider_tx_id TEXT NOT NULL,
+      bank_account_id TEXT NOT NULL DEFAULT '',
       bank_brand TEXT NOT NULL DEFAULT '',
       account_number TEXT NOT NULL DEFAULT '',
       transaction_date TEXT NOT NULL,
@@ -1253,6 +1255,7 @@ export async function initDatabaseSchema() {
     CREATE INDEX IF NOT EXISTS tax_hub_bank_tx_date_idx ON tax_hub_bank_transactions(transaction_date DESC);
     CREATE INDEX IF NOT EXISTS tax_hub_bank_tx_code_idx ON tax_hub_bank_transactions(payment_code);
     CREATE INDEX IF NOT EXISTS tax_hub_bank_tx_reconcile_idx ON tax_hub_bank_transactions(reconcile_status, transaction_date DESC);
+    CREATE INDEX IF NOT EXISTS tax_hub_bank_tx_acc_num_idx ON tax_hub_bank_transactions(account_number, transaction_date DESC);
 
     CREATE TABLE IF NOT EXISTS tax_hub_einvoices (
       id TEXT PRIMARY KEY,
@@ -1290,6 +1293,14 @@ export async function initDatabaseSchema() {
     CREATE INDEX IF NOT EXISTS tax_hub_einvoices_app_ext_idx ON tax_hub_einvoices(app_code, external_id);
     CREATE INDEX IF NOT EXISTS tax_hub_einvoices_event_idx ON tax_hub_einvoices(event_id);
   `);
+
+  const bankTxColumnNames = new Set(isPg
+    ? (await queryAll("SELECT column_name FROM information_schema.columns WHERE table_name = 'tax_hub_bank_transactions' AND table_schema = current_schema()")).map(row => row.column_name)
+    : (await queryAll('PRAGMA table_info(tax_hub_bank_transactions)')).map(row => row.name));
+  if (!bankTxColumnNames.has('bank_account_id')) {
+    await exec(`ALTER TABLE tax_hub_bank_transactions ADD COLUMN ${isPg ? 'IF NOT EXISTS ' : ''}bank_account_id TEXT NOT NULL DEFAULT ''`);
+  }
+  await exec('CREATE INDEX IF NOT EXISTS tax_hub_bank_tx_bank_acc_idx ON tax_hub_bank_transactions(bank_account_id, transaction_date DESC)');
 
   const einvoiceColumnNames = new Set(isPg
     ? (await queryAll("SELECT column_name FROM information_schema.columns WHERE table_name = 'tax_hub_einvoices' AND table_schema = current_schema()")).map(row => row.column_name)

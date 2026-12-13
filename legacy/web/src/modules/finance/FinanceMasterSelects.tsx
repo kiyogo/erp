@@ -493,6 +493,7 @@ export const CoaAccountSelect: React.FC<CoaSelectProps> = ({
   );
   const [open, setOpen] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [importingTemplate, setImportingTemplate] = useState(false);
   const [form] = Form.useForm();
 
   const load = useCallback(async () => {
@@ -503,6 +504,19 @@ export const CoaAccountSelect: React.FC<CoaSelectProps> = ({
       // Keep cached data
     }
   }, []);
+
+  const handleImportStandardChart = async () => {
+    setImportingTemplate(true);
+    try {
+      const { data } = await chartOfAccountsApi.importTemplate();
+      await load();
+      message.success(`Đã nạp ${data.createdCount} tài khoản kế toán chuẩn (${data.template?.name || 'Hệ thống tài khoản'}).`);
+    } catch (error: any) {
+      message.error(error?.response?.data?.message || 'Không thể nạp danh mục tài khoản chuẩn.');
+    } finally {
+      setImportingTemplate(false);
+    }
+  };
 
   useEffect(() => {
     void load();
@@ -590,6 +604,19 @@ export const CoaAccountSelect: React.FC<CoaSelectProps> = ({
         confirmLoading={saving}
         destroyOnClose
       >
+        {accounts.length === 0 && (
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, marginBottom: 14 }}>
+            <span style={{ fontSize: 13, color: '#475569' }}>Danh mục tài khoản sổ cái hiện chưa được nạp.</span>
+            <Button
+              type="primary"
+              style={{ backgroundColor: '#009688', borderColor: '#009688' }}
+              loading={importingTemplate}
+              onClick={() => void handleImportStandardChart()}
+            >
+              Nạp danh mục chuẩn
+            </Button>
+          </div>
+        )}
         <Form form={form} layout="vertical">
           <Form.Item name="code" label="Số hiệu tài khoản" rules={[{ required: true, message: 'Nhập số hiệu tài khoản' }]}>
             <Input placeholder="Ví dụ: 64271, 1311" />

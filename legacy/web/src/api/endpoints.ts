@@ -2094,8 +2094,8 @@ export const taxHubApi = {
     api.post<any>('/tax-hub/ledger/sync', payload),
   migrateLegacy: (payload: { dryRun: boolean; intermediaryCsv?: string; provider?: string }) =>
     api.post<any>('/tax-hub/migration/reclassify-legacy', payload),
-  listBankTransactions: (params?: { provider?: string; transferType?: string; reconcileStatus?: string; accountNumber?: string; from?: string; to?: string; limit?: number }) =>
-    api.get<{ data: Array<TaxHubBankTx & { postedCashCode?: string; balanceAfter?: number | null; counterpartyName?: string; counterpartyAccount?: string; counterpartyBank?: string }> }>('/tax-hub/bank-transactions', { params }),
+  listBankTransactions: (params?: { bankAccountId?: string; provider?: string; transferType?: string; reconcileStatus?: string; accountNumber?: string; from?: string; to?: string; limit?: number }) =>
+    api.get<{ data: Array<TaxHubBankTx & { bankAccountId?: string; postedCashCode?: string; balanceAfter?: number | null; counterpartyName?: string; counterpartyAccount?: string; counterpartyBank?: string }> }>('/tax-hub/bank-transactions', { params }),
   getBankCashSyncSummary: (accountId?: string) =>
     api.get<{
       bankAccounts: TaxHubBankCashSummaryItem[];

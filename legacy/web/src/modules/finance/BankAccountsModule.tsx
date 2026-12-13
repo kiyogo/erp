@@ -321,10 +321,15 @@ export const BankAccountsModule: React.FC = () => {
     [data, statementTargetAccountId],
   );
 
-  const loadAccountGatewayTxs = async (accountNumber?: string) => {
+  const loadAccountGatewayTxs = async (bankAccountId?: string, accountNumber?: string) => {
     setGatewayStatementLoading(true);
     try {
+      if (!bankAccountId && !accountNumber) {
+        setGatewayStatementTxs([]);
+        return;
+      }
       const { data: res } = await taxHubApi.listBankTransactions({
+        bankAccountId: bankAccountId || undefined,
         accountNumber: accountNumber || undefined,
         limit: 5000,
       });
@@ -339,7 +344,10 @@ export const BankAccountsModule: React.FC = () => {
   useEffect(() => {
     if (isAccountStatement && targetStatementAccount) {
       setStatementAccountId(targetStatementAccount.key);
-      void loadAccountGatewayTxs(targetStatementAccount.accountNumber);
+      setGatewayStatementTxs([]);
+      void loadAccountGatewayTxs(targetStatementAccount.key, targetStatementAccount.accountNumber);
+    } else if (isAccountStatement) {
+      setGatewayStatementTxs([]);
     }
   }, [isAccountStatement, targetStatementAccount?.key, targetStatementAccount?.accountNumber]);
 
@@ -770,7 +778,7 @@ export const BankAccountsModule: React.FC = () => {
       setStatementSyncCheck(null);
       await loadData();
       const targetAcc = targetStatementAccount || data.find((a) => a.key === statementAccountId);
-      if (targetAcc?.accountNumber) await loadAccountGatewayTxs(targetAcc.accountNumber);
+      if (targetAcc?.key) await loadAccountGatewayTxs(targetAcc.key, targetAcc.accountNumber);
     } catch (error: any) {
       message.error(error?.response?.data?.message || error?.message || 'Không thể lưu sao kê.');
     } finally {
@@ -1362,7 +1370,7 @@ export const BankAccountsModule: React.FC = () => {
                             : await taxHubApi.syncSePayBank({ accountNumber: targetStatementAccount.accountNumber });
                           message.success(`Đã đồng bộ ${syncRes.fetched} giao dịch từ ${provider === 'pay2s' ? 'Pay2S' : 'SePay'}.`);
                           await loadData();
-                          await loadAccountGatewayTxs(targetStatementAccount.accountNumber);
+                          await loadAccountGatewayTxs(targetStatementAccount.key, targetStatementAccount.accountNumber);
                         } catch (err: any) {
                           message.error(err?.response?.data?.message || 'Chưa đồng bộ được từ API. Vui lòng kiểm tra API Key trong mục Sửa tài khoản.');
                         } finally {
@@ -1379,7 +1387,7 @@ export const BankAccountsModule: React.FC = () => {
                   loading={gatewayStatementLoading}
                   onClick={() => {
                     void loadData();
-                    if (targetStatementAccount) void loadAccountGatewayTxs(targetStatementAccount.accountNumber);
+                    if (targetStatementAccount) void loadAccountGatewayTxs(targetStatementAccount.key, targetStatementAccount.accountNumber);
                   }}
                 >
                   Làm mới
@@ -1408,7 +1416,7 @@ export const BankAccountsModule: React.FC = () => {
                         });
                         message.success(`Đã ghi ${res.postedCount} phiếu mới sang Sổ Thu, chi tiền.`);
                         await loadData();
-                        if (targetStatementAccount) await loadAccountGatewayTxs(targetStatementAccount.accountNumber);
+                        if (targetStatementAccount) await loadAccountGatewayTxs(targetStatementAccount.key, targetStatementAccount.accountNumber);
                       } catch (err: any) {
                         message.error(err?.response?.data?.message || 'Ghi sang Thu, chi tiền thất bại.');
                       } finally {
@@ -1614,7 +1622,7 @@ export const BankAccountsModule: React.FC = () => {
                                 const { data: res } = await taxHubApi.postBankTransactionsToCash({ ids: [r.rawGatewayTx.id] });
                                 message.success(res.postedCount > 0 ? 'Đã ghi sang Sổ Thu, chi tiền.' : 'Giao dịch đã được ghi trước đó.');
                                 await loadData();
-                                if (targetStatementAccount) await loadAccountGatewayTxs(targetStatementAccount.accountNumber);
+                                if (targetStatementAccount) await loadAccountGatewayTxs(targetStatementAccount.key, targetStatementAccount.accountNumber);
                               } catch (err: any) {
                                 message.error(err?.response?.data?.message || 'Không ghi được sang Thu, chi tiền.');
                               } finally {
@@ -1889,7 +1897,9 @@ export const BankAccountsModule: React.FC = () => {
                     return;
                   }
                   if (!form.getFieldValue('ledgerAccountCode')) {
-                    form.setFieldsValue({ ledgerAccountCode: accountCategory === 'intermediary' ? '1388' : '1121' });
+                    const cachedCoa = (dataService.getGenericData('finance_chart_of_accounts') as Array<{ code?: string }>) || [];
+                    const defaultBankCode = cachedCoa.some((a) => a.code === '1121') ? '1121' : '112';
+                    form.setFieldsValue({ ledgerAccountCode: accountCategory === 'intermediary' ? '1388' : defaultBankCode });
                   }
                   if (accountCategory === 'intermediary' && /thesieure/i.test(chosen) && !form.getFieldValue('intermediaryApiUrl')) {
                     form.setFieldsValue({ intermediaryApiUrl: 'https://thesieure.com' });
@@ -2089,7 +2099,7 @@ export const BankAccountsModule: React.FC = () => {
             </Form.Item>
           )}
           <Form.Item name="ledgerAccountCode" label="Mã tài khoản sổ cái">
-            <CoaAccountSelect leafOnly={false} placeholder="Chọn tài khoản sổ cái (VD: 1121)" />
+            <CoaAccountSelect leafOnly={false} placeholder="Chọn tài khoản sổ cái (VD: 112, 1121, 1388)" />
           </Form.Item>
           <Form.Item label="Người quản lý">
             <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
