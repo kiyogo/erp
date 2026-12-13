@@ -162,7 +162,7 @@ const DEFAULT_DRAFT_SETTINGS_FORM: CashDraftDefaultSettings = {
   intermediaryCategory: 'Rút tiền từ ví trung gian',
   intermediaryCreditAccount: '1388',
   intermediaryDescriptionTemplate: '{{category}} - {{counterparty}}',
-  businessTemplate: 'Đồng bộ ngân hàng ({{provider}})',
+  businessTemplate: '{{category}}',
   defaultStatus: 'Đã hoàn thành',
   currency: 'VND',
   staffEmployeeCode: '',
@@ -1566,7 +1566,7 @@ export const CashSettingsModule: React.FC = () => {
                 <Input
                   value={draftDefaults.businessTemplate}
                   onChange={(e) => setDraftDefaults((prev) => ({ ...prev, businessTemplate: e.target.value }))}
-                  placeholder="Đồng bộ ngân hàng ({{provider}})"
+                  placeholder="Ví dụ: {{category}} hoặc Thu tiền dịch vụ"
                 />
               </div>
 
@@ -2481,7 +2481,7 @@ export const CashSettingsModule: React.FC = () => {
                     </td>
                     <td style={{ padding: '8px 10px' }}>
                       <Input
-                        placeholder="Đồng bộ ngân hàng ({{provider}})"
+                        placeholder="Ví dụ: {{category}}"
                         value={ruleForm.voucherDefaults.businessTemplate || ''}
                         onChange={(e) => setRuleForm((prev) => ({ ...prev, voucherDefaults: { ...prev.voucherDefaults, businessTemplate: e.target.value } }))}
                       />

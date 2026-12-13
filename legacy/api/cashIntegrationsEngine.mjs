@@ -66,6 +66,17 @@ function pickValidCode(validCodeSet, candidates, fallback) {
   return fallback;
 }
 
+export function formatBankProviderLabel(raw) {
+  const key = String(raw || '').trim().toLowerCase();
+  if (!key || key === 'bank') return 'Ngân hàng';
+  if (key === 'statement_import' || key === 'excel' || key === 'import' || key === 'file_import') return 'Sao kê nhập tệp';
+  if (key === 'sepay') return 'SePay';
+  if (key === 'pay2s') return 'Pay2S';
+  if (key === 'webhook') return 'Webhook ngân hàng';
+  if (key === 'manual') return 'Nhập thủ công';
+  return String(raw).trim();
+}
+
 export const DEFAULT_CASH_DRAFT_SETTINGS = Object.freeze({
   incomeCategory: 'Thu tiền gửi ngân hàng',
   incomeCreditAccount: '131',
@@ -78,7 +89,7 @@ export const DEFAULT_CASH_DRAFT_SETTINGS = Object.freeze({
   intermediaryCategory: 'Rút tiền từ ví trung gian',
   intermediaryCreditAccount: '1388',
   intermediaryDescriptionTemplate: '{{category}} - {{counterparty}}',
-  businessTemplate: 'Đồng bộ ngân hàng ({{provider}})',
+  businessTemplate: '{{category}}',
   defaultStatus: 'Đã hoàn thành',
   currency: 'VND',
   staffEmployeeCode: '',
@@ -150,7 +161,10 @@ export function normalizeCashDraftSettings(raw = {}) {
     intermediaryCategory: str('intermediaryCategory', 200),
     intermediaryCreditAccount: str('intermediaryCreditAccount', 20),
     intermediaryDescriptionTemplate: str('intermediaryDescriptionTemplate', 300),
-    businessTemplate: str('businessTemplate', 240),
+    businessTemplate: (() => {
+      const val = str('businessTemplate', 240);
+      return /^đồng bộ ngân hàng \(\{\{provider\}\}\)$/i.test(val) ? DEFAULT_CASH_DRAFT_SETTINGS.businessTemplate : val;
+    })(),
     defaultStatus,
     currency: (optStr('currency', 12) || 'VND').toUpperCase(),
     staffEmployeeCode: optStr('staffEmployeeCode', 64).toUpperCase(),
@@ -616,16 +630,18 @@ export function applyCashAutomationToDraft(baseDraft, bankRow, matchedBank, acco
   const bankLedgerCode = isIn ? baseDraft.debitAccount : baseDraft.creditAccount;
   const defaults = automationCtx?.draftDefaults || DEFAULT_CASH_DRAFT_SETTINGS;
   const bankName = String(matchedBank?.bankName || bankRow.bank_brand || 'Ngân hàng thanh toán').trim();
-  const providerName = String(bankRow.provider || 'bank').trim();
+  const providerName = formatBankProviderLabel(bankRow.provider);
 
   const resolvedBaseCounterparty = String(baseDraft.detectedCounterparty || '').trim()
     || (isIn ? defaults.incomeCounterparty : defaults.expenseCounterparty);
-  const defaultBusiness = renderCashDescriptionTemplate(defaults.businessTemplate, {
+  const buildDefaultBusiness = (category, vars = {}) => renderCashDescriptionTemplate(defaults.businessTemplate, {
+    category,
     bankName,
     provider: providerName,
     date: baseDraft.date,
     amount: baseDraft.amount,
-  });
+    ...vars,
+  }) || category;
 
   const extMatch = automationCtx ? matchExternalTxForBankRow(bankRow, automationCtx) : null;
   const matchedIntegrationId = extMatch?.integration?.id || '';
@@ -815,7 +831,7 @@ export function applyCashAutomationToDraft(baseDraft, bankRow, matchedBank, acco
       recipientOrPayer: resolvedBaseCounterparty,
       payerName: resolvedBaseCounterparty,
       description: renderedDesc,
-      business: defaultBusiness,
+      business: buildDefaultBusiness(category, tplVars),
       debitAccount: bankLedgerCode,
       creditAccount: counterCode,
       skipAutoDraftEInvoice: true,
@@ -871,7 +887,7 @@ export function applyCashAutomationToDraft(baseDraft, bankRow, matchedBank, acco
       recipientOrPayer: counterparty,
       payerName: counterparty,
       description: renderedDesc,
-      business: defaultBusiness,
+      business: buildDefaultBusiness(category, tplVars),
       debitAccount: isIn ? bankLedgerCode : counterCode,
       creditAccount: isIn ? counterCode : bankLedgerCode,
       skipAutoDraftEInvoice: Number(matchedRule.skip_einvoice_draft) === 1,
@@ -914,7 +930,7 @@ export function applyCashAutomationToDraft(baseDraft, bankRow, matchedBank, acco
     recipientOrPayer: resolvedBaseCounterparty,
     payerName: resolvedBaseCounterparty,
     description: fallbackDesc,
-    business: defaultBusiness,
+    business: buildDefaultBusiness(fallbackCategory, fallbackVars),
     debitAccount: isIn ? bankLedgerCode : fallbackCounter,
     creditAccount: isIn ? fallbackCounter : bankLedgerCode,
     skipAutoDraftEInvoice: false,

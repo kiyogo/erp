@@ -2016,7 +2016,13 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
                   showSearch
                   value={row.category || undefined}
                   placeholder="Chọn loại phiếu"
-                  onChange={(val: string) => updateBatchPreviewRow(row.bankTxId, { category: String(val || '') })}
+                  onChange={(val: string) => {
+                    const nextCategory = String(val || '');
+                    updateBatchPreviewRow(row.bankTxId, {
+                      category: nextCategory,
+                      ...(!row.business || row.business === row.category ? { business: nextCategory } : {}),
+                    });
+                  }}
                   options={Array.from(new Set([
                     ...(cashCategories[row.voucherType] || []),
                     ...(row.category ? [row.category] : []),
