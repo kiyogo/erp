@@ -97,21 +97,40 @@ export function KTable<T extends object>({
   const sourceRows = dataSource || [];
 
   // ================= 1. PAGINATION & MOBILE =================
-  const initialPageSize = typeof pagination === 'object' && pagination.pageSize ? pagination.pageSize : 10;
-  const initialPage = typeof pagination === 'object' && pagination.current ? pagination.current : 1;
+  const paginationConfig = typeof pagination === 'object' && pagination !== null ? pagination : null;
+  const controlledCurrent = paginationConfig?.current;
+  const propPageSize = paginationConfig?.pageSize;
+  const hasExternalPaginationChange = typeof paginationConfig?.onChange === 'function';
+  const explicitTotal = typeof paginationConfig?.total === 'number' ? paginationConfig.total : undefined;
 
-  const [currentPage, setCurrentPage] = useState(initialPage);
-  const [pageSize, setPageSize] = useState(initialPageSize);
+  const [currentPage, setCurrentPage] = useState(controlledCurrent ?? paginationConfig?.defaultCurrent ?? 1);
+  const [pageSize, setPageSize] = useState(propPageSize ?? paginationConfig?.defaultPageSize ?? 10);
+  const prevPropPageSizeRef = useRef<number | undefined>(propPageSize);
   const [isMobileTable, setIsMobileTable] = useState(() => typeof window !== 'undefined' && window.innerWidth <= 992);
   const [mobileVisibleCount, setMobileVisibleCount] = useState(10);
   const mobilePageSize = 10;
 
   useEffect(() => {
-    if (typeof pagination === 'object') {
-      if (pagination.current !== undefined) setCurrentPage(pagination.current);
-      if (pagination.pageSize !== undefined) setPageSize(pagination.pageSize);
+    if (controlledCurrent !== undefined) {
+      setCurrentPage(controlledCurrent);
     }
-  }, [pagination]);
+  }, [controlledCurrent]);
+
+  useEffect(() => {
+    if (propPageSize !== undefined && (hasExternalPaginationChange || propPageSize !== prevPropPageSizeRef.current)) {
+      setPageSize(propPageSize);
+    }
+    prevPropPageSizeRef.current = propPageSize;
+  }, [propPageSize, hasExternalPaginationChange]);
+
+  useEffect(() => {
+    if (pagination === false || controlledCurrent !== undefined) return;
+    if (explicitTotal !== undefined && explicitTotal > sourceRows.length) return;
+    const maxPage = Math.max(1, Math.ceil(sourceRows.length / Math.max(1, pageSize)));
+    if (currentPage > maxPage) {
+      setCurrentPage(maxPage);
+    }
+  }, [pagination, controlledCurrent, explicitTotal, sourceRows.length, pageSize, currentPage]);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -418,17 +437,17 @@ export function KTable<T extends object>({
 
   // ================= 7. PAGINATION MERGE =================
   const mergedPagination = pagination === false ? false : {
-    ...(typeof pagination === 'object' ? pagination : {}),
-    current: currentPage,
-    pageSize: pageSize,
-    total: typeof pagination === 'object' && typeof pagination.total === 'number' ? pagination.total : sourceRows.length,
+    ...(paginationConfig || {}),
+    current: controlledCurrent !== undefined ? controlledCurrent : currentPage,
+    pageSize,
+    ...(explicitTotal !== undefined ? { total: explicitTotal } : {}),
     onChange: (page: number, size: number) => {
       React.startTransition(() => {
         setCurrentPage(page);
         setPageSize(size);
       });
-      if (typeof pagination === 'object' && pagination.onChange) {
-        pagination.onChange(page, size);
+      if (paginationConfig?.onChange) {
+        paginationConfig.onChange(page, size);
       }
     },
   };

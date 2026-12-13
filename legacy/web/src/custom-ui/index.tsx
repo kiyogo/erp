@@ -16,7 +16,8 @@ import { createSystemCode, isSystemGeneratedCodeField } from '../utils/systemCod
 import { filesApi } from '../api/endpoints';
 import { formatFileSize } from '../utils/fileStorage';
 import { TimeRangePicker, TimeRangePickerProps } from './TimeRangePicker';
-export { DatePicker, TimeRangePicker };
+import { computeTablePaginationView } from './tablePagination';
+export { DatePicker, TimeRangePicker, computeTablePaginationView };
 export type { DatePickerProps, TimeRangePickerProps };
 import './theme.css';
 
@@ -2840,9 +2841,11 @@ export function Table<T = any>({
   };
 
   const isPaginationEnabled = pagination !== false;
-  const pageSize = pagination?.pageSize || 10;
-  const current = pagination?.current || 1;
-  const startIdx = isPaginationEnabled ? (current - 1) * pageSize : 0;
+  const paginationObj = pagination && typeof pagination === 'object' ? pagination : null;
+  const [innerCurrent, setInnerCurrent] = useState<number>(paginationObj?.defaultCurrent || paginationObj?.current || 1);
+  const [innerPageSize, setInnerPageSize] = useState<number>(paginationObj?.defaultPageSize || paginationObj?.pageSize || 10);
+  const requestedCurrent = paginationObj?.current !== undefined ? paginationObj.current : innerCurrent;
+  const pageSize = paginationObj?.pageSize !== undefined ? paginationObj.pageSize : innerPageSize;
 
   const handleSelectAll = (e: React.ChangeEvent<HTMLInputElement>, pageItems: Array<{ record: any; originalIndex: number }>) => {
     if (!rowSelection) return;
@@ -2930,8 +2933,22 @@ export function Table<T = any>({
     }
   }
 
-  const total = pagination?.total || processedEntries.length;
-  const pageEntries = isPaginationEnabled ? processedEntries.slice(startIdx, startIdx + pageSize) : processedEntries;
+  const hasActiveColumnFilters = Object.values(activeFilters).some((vals) => Array.isArray(vals) && vals.length > 0);
+  const pageView = computeTablePaginationView({
+    isPaginationEnabled,
+    rawDataLength: dataSource.length,
+    filteredDataLength: processedEntries.length,
+    current: requestedCurrent,
+    pageSize,
+    explicitTotal: paginationObj && typeof paginationObj.total === 'number' ? paginationObj.total : undefined,
+    hasActiveColumnFilters,
+  });
+  const total = pageView.total;
+  const current = pageView.effectiveCurrent;
+  const startIdx = pageView.startIdx;
+  const pageEntries = isPaginationEnabled
+    ? processedEntries.slice(pageView.sliceStart, pageView.sliceEnd)
+    : processedEntries;
 
   const isAllSelected = rowSelection && pageEntries.length > 0 &&
     pageEntries.every(({ record, originalIndex }) => (rowSelection.selectedRowKeys || []).includes(getRowKey(record, originalIndex)));
@@ -3124,7 +3141,7 @@ export function Table<T = any>({
                       {pageEntries.length === 0 && (
                         <tr className="ant-table-placeholder" style={{ background: 'transparent' }}>
                           <td colSpan={columns.length + (rowSelection ? 1 : 0)} style={{ textAlign: 'center', padding: 24, borderBottom: 'none', background: 'transparent' }}>
-                            <Empty />
+                            {locale?.emptyText ?? <Empty />}
                           </td>
                         </tr>
                       )}
@@ -3152,17 +3169,28 @@ export function Table<T = any>({
                   boxSizing: 'border-box',
                 }}
               >
-                {pagination?.showTotal && (
+                {paginationObj?.showTotal && (
                   <div className="ant-pagination-total-text" style={{ fontSize: 13, color: '#64748B' }}>
-                    {pagination.showTotal(total, [startIdx + 1, Math.min(startIdx + pageSize, total)])}
+                    {paginationObj.showTotal(total, [pageView.rangeStart, pageView.rangeEnd])}
                   </div>
                 )}
                 <Pagination
                   current={current}
-                  pageSize={pageSize}
+                  pageSize={pageView.pageSize}
                   total={total}
-                  showSizeChanger={pagination?.showSizeChanger !== false}
-                  onChange={(page, pSize) => pagination.onChange && pagination.onChange(page, pSize)}
+                  showSizeChanger={paginationObj?.showSizeChanger !== false}
+                  onChange={(page, pSize) => {
+                    setInnerCurrent(page);
+                    setInnerPageSize(pSize);
+                    if (paginationObj) {
+                      if (pSize !== pageView.pageSize && typeof paginationObj.onShowSizeChange === 'function') {
+                        paginationObj.onShowSizeChange(page, pSize);
+                      }
+                      if (typeof paginationObj.onChange === 'function') {
+                        paginationObj.onChange(page, pSize);
+                      }
+                    }
+                  }}
                 />
               </div>
             )}
