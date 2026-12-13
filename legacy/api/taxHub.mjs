@@ -480,7 +480,7 @@ function resolveInvoiceBankAndCashLink(invRow, evRow, ctx) {
   }
 
   const statusVal = String(invRow.status || '').toLowerCase();
-  const isIssuedLegal = ['issued', 'processing', 'adjusted', 'replaced'].includes(statusVal);
+  const isIssuedLegal = ['issued', 'processing', 'adjusted'].includes(statusVal);
   const issuedWithoutCash = isIssuedLegal && cashSyncStatus !== 'synced';
   const readyToIssue = Boolean(bankTx && cashTx && cashTx.status === 'Đã hoàn thành');
 
@@ -2221,6 +2221,35 @@ async function ensureDraftEInvoiceFromBankCashVoucher(bankRow, cashRow, options 
     );
 
   return { created: true, skipped: false, einvoiceId: rowId, referenceCode, status: 'draft' };
+}
+
+let lastAutoDraftSyncWatermark = '';
+let autoDraftSyncInFlight = null;
+
+async function ensureAutoDraftsFromBankCashIfNeeded(policy = null) {
+  try {
+    const row = await db.prepare(`
+      SELECT COUNT(*) AS cnt, COALESCE(MAX(updated_at), '') AS max_updated
+      FROM finance_cash_transactions
+      WHERE source = 'bank' AND transaction_type = 'Thu' AND status = 'Đã hoàn thành' AND source_document LIKE 'bank-tx:%'
+    `).get();
+    const watermark = `${Number(row?.cnt || 0)}:${String(row?.max_updated || '')}`;
+    if (watermark === lastAutoDraftSyncWatermark) return;
+    if (autoDraftSyncInFlight) {
+      await autoDraftSyncInFlight;
+      return;
+    }
+    autoDraftSyncInFlight = syncEInvoiceDraftsFromBankCash({ policy })
+      .then(() => {
+        lastAutoDraftSyncWatermark = watermark;
+      })
+      .finally(() => {
+        autoDraftSyncInFlight = null;
+      });
+    await autoDraftSyncInFlight;
+  } catch (err) {
+    console.warn('Auto draft einvoice sync skipped:', err instanceof Error ? err.message : String(err));
+  }
 }
 
 async function syncEInvoiceDraftsFromBankCash({ dateFrom = '', dateTo = '', policy = null } = {}) {
@@ -6735,6 +6764,10 @@ export async function handleTaxHubRequest({
     const page = Math.max(1, Number(url.searchParams.get('page') || 1));
     const requestedPageSize = Number(url.searchParams.get('pageSize') || url.searchParams.get('limit') || (isUnifiedEndpoint ? 25 : 100));
     const pageSize = Math.min(500, Math.max(1, Number.isFinite(requestedPageSize) ? requestedPageSize : 25));
+
+    if (isUnifiedEndpoint) {
+      await ensureAutoDraftsFromBankCashIfNeeded(policy);
+    }
 
     const [thRows, eventRows, bankCashCtx, internalRows, crmRows, docRows] = await Promise.all([
       db.prepare('SELECT * FROM tax_hub_einvoices ORDER BY created_at DESC').all(),
