@@ -1,5 +1,9 @@
-// Dong co quy tac tu dong dien dien giai, doi chieu giao dich web tich hop va canh bao sao ke ngan hang.
+// Dong co quy tac tu dong dien dien giai, thiet lap mac dinh thu chi, doi chieu web tich hop va canh bao sao ke ngan hang.
+import { randomUUID } from 'node:crypto';
 import db from './db.mjs';
+
+const SETTING_DRAFT_DEFAULTS = 'finance_cash_draft_defaults_v1';
+const SETTING_RULES_INITIALIZED = 'finance_cash_auto_rules_initialized_v1';
 
 function nowIso() {
   return new Date().toISOString();
@@ -51,7 +55,6 @@ function pickValidCode(validCodeSet, candidates, fallback) {
       const code = String(c || '').trim();
       if (!code) continue;
       if (validCodeSet.has(code)) return code;
-      // Check parent or sibling leaf matching the same 3-digit account group before falling back
       const prefix = code.slice(0, 3);
       if (prefix.length === 3) {
         if (validCodeSet.has(prefix)) return prefix;
@@ -63,6 +66,72 @@ function pickValidCode(validCodeSet, candidates, fallback) {
   return fallback;
 }
 
+export const DEFAULT_CASH_DRAFT_SETTINGS = Object.freeze({
+  incomeCategory: 'Thu tiền gửi ngân hàng',
+  incomeCreditAccount: '131',
+  incomeCounterparty: 'Khách hàng chuyển khoản',
+  incomeDescriptionTemplate: '{{category}} - {{counterparty}}',
+  expenseCategory: 'Chi tiền gửi ngân hàng',
+  expenseDebitAccount: '331',
+  expenseCounterparty: 'Đối tác nhận tiền',
+  expenseDescriptionTemplate: '{{category}} - {{counterparty}}',
+  intermediaryCategory: 'Rút tiền từ ví trung gian',
+  intermediaryCreditAccount: '1388',
+  intermediaryDescriptionTemplate: '{{category}} - {{counterparty}}',
+  businessTemplate: 'Đồng bộ ngân hàng ({{provider}})',
+});
+
+export function normalizeCashDraftSettings(raw = {}) {
+  const src = raw && typeof raw === 'object' ? raw : {};
+  const str = (key, maxLen = 240) => {
+    const val = String(src[key] ?? '').trim();
+    return (val || DEFAULT_CASH_DRAFT_SETTINGS[key]).slice(0, maxLen);
+  };
+  return {
+    incomeCategory: str('incomeCategory', 200),
+    incomeCreditAccount: str('incomeCreditAccount', 20),
+    incomeCounterparty: str('incomeCounterparty', 160),
+    incomeDescriptionTemplate: str('incomeDescriptionTemplate', 300),
+    expenseCategory: str('expenseCategory', 200),
+    expenseDebitAccount: str('expenseDebitAccount', 20),
+    expenseCounterparty: str('expenseCounterparty', 160),
+    expenseDescriptionTemplate: str('expenseDescriptionTemplate', 300),
+    intermediaryCategory: str('intermediaryCategory', 200),
+    intermediaryCreditAccount: str('intermediaryCreditAccount', 20),
+    intermediaryDescriptionTemplate: str('intermediaryDescriptionTemplate', 300),
+    businessTemplate: str('businessTemplate', 240),
+  };
+}
+
+export async function getCashDraftDefaultSettings() {
+  const row = await db.prepare('SELECT setting_value FROM system_settings WHERE setting_key = ?')
+    .get(SETTING_DRAFT_DEFAULTS)
+    .catch(() => null);
+  const parsed = safeJsonParse(row?.setting_value, {});
+  return normalizeCashDraftSettings(parsed);
+}
+
+export async function saveCashDraftDefaultSettings(patch = {}) {
+  const current = await getCashDraftDefaultSettings();
+  const next = normalizeCashDraftSettings({ ...current, ...(patch && typeof patch === 'object' ? patch : {}) });
+  await db.prepare(`
+    INSERT INTO system_settings (setting_key, setting_value, updated_at)
+    VALUES (?, ?, ?)
+    ON CONFLICT(setting_key) DO UPDATE SET setting_value = excluded.setting_value, updated_at = excluded.updated_at
+  `).run(SETTING_DRAFT_DEFAULTS, JSON.stringify(next), nowIso());
+  return next;
+}
+
+export async function resetCashDraftDefaultSettings() {
+  const next = normalizeCashDraftSettings(DEFAULT_CASH_DRAFT_SETTINGS);
+  await db.prepare(`
+    INSERT INTO system_settings (setting_key, setting_value, updated_at)
+    VALUES (?, ?, ?)
+    ON CONFLICT(setting_key) DO UPDATE SET setting_value = excluded.setting_value, updated_at = excluded.updated_at
+  `).run(SETTING_DRAFT_DEFAULTS, JSON.stringify(next), nowIso());
+  return next;
+}
+
 export const DEFAULT_STARTER_CASH_AUTO_RULES = Object.freeze([
   {
     name: 'Nhận vốn góp của chủ sở hữu',
@@ -72,6 +141,7 @@ export const DEFAULT_STARTER_CASH_AUTO_RULES = Object.freeze([
     keywords: 'gop von, von gop',
     category: 'Nhận vốn góp của chủ sở hữu',
     counterAccountCode: '4111',
+    counterpartyTemplate: '',
     descriptionTemplate: '{{category}} - {{counterparty}}',
     skipEinvoiceDraft: true,
     autoPostToCash: false,
@@ -85,10 +155,25 @@ export const DEFAULT_STARTER_CASH_AUTO_RULES = Object.freeze([
     keywords: 'lai tien gui, tra lai, tien lai, interest',
     category: 'Thu lãi tiền gửi ngân hàng',
     counterAccountCode: '515',
+    counterpartyTemplate: '{{bankName}}',
     descriptionTemplate: '{{category}} - {{counterparty}}',
     skipEinvoiceDraft: true,
     autoPostToCash: false,
     priority: 20,
+  },
+  {
+    name: 'Thu lãi tiền gửi theo mã tham chiếu ngân hàng',
+    transferType: 'in',
+    matchField: 'reference',
+    matchMode: 'regex',
+    keywords: '^\\d{6,14}-\\d{8}$',
+    category: 'Thu lãi tiền gửi ngân hàng',
+    counterAccountCode: '515',
+    counterpartyTemplate: '{{bankName}}',
+    descriptionTemplate: '{{category}} - {{counterparty}}',
+    skipEinvoiceDraft: true,
+    autoPostToCash: false,
+    priority: 25,
   },
   {
     name: 'Thu xác nhận liên kết ví hoặc tài khoản thanh toán',
@@ -98,6 +183,7 @@ export const DEFAULT_STARTER_CASH_AUTO_RULES = Object.freeze([
     keywords: 'xac nhan ky hop dong, xac nhan lien ket, nhap so tien vao',
     category: 'Thu xác nhận liên kết tài khoản thanh toán',
     counterAccountCode: '3388',
+    counterpartyTemplate: '',
     descriptionTemplate: '{{category}} - {{counterparty}}',
     skipEinvoiceDraft: true,
     autoPostToCash: false,
@@ -111,6 +197,7 @@ export const DEFAULT_STARTER_CASH_AUTO_RULES = Object.freeze([
     keywords: 'chuyen khoan noi bo, nop tam, dev test',
     category: 'Thu chuyển khoản nội bộ hoặc chủ sở hữu nộp tạm',
     counterAccountCode: '3388',
+    counterpartyTemplate: '',
     descriptionTemplate: '{{category}} - {{counterparty}}',
     skipEinvoiceDraft: true,
     autoPostToCash: false,
@@ -124,6 +211,7 @@ export const DEFAULT_STARTER_CASH_AUTO_RULES = Object.freeze([
     keywords: 'chu ky so, chung thu so',
     category: 'Chi mua chữ ký số phân bổ nhiều kỳ',
     counterAccountCode: '242',
+    counterpartyTemplate: '',
     descriptionTemplate: '{{category}} - {{counterparty}}',
     skipEinvoiceDraft: false,
     autoPostToCash: false,
@@ -137,6 +225,7 @@ export const DEFAULT_STARTER_CASH_AUTO_RULES = Object.freeze([
     keywords: 'sepay, nangcap, mang fpt, internet, fpt, vnpt, viettel, cloud, hosting, vps, inet',
     category: 'Chi phí dịch vụ phần mềm và viễn thông',
     counterAccountCode: '6427',
+    counterpartyTemplate: '',
     descriptionTemplate: '{{category}} - {{counterparty}}',
     skipEinvoiceDraft: false,
     autoPostToCash: false,
@@ -150,12 +239,67 @@ export const DEFAULT_STARTER_CASH_AUTO_RULES = Object.freeze([
     keywords: 'linh kien, thiet bi, shopee, tiki, lazada',
     category: 'Chi mua công cụ dụng cụ và linh kiện',
     counterAccountCode: '153',
+    counterpartyTemplate: '',
     descriptionTemplate: '{{category}} - {{counterparty}}',
     skipEinvoiceDraft: false,
     autoPostToCash: false,
     priority: 70,
   },
 ]);
+
+let rulesInitPromise = null;
+
+export async function ensureCashAutoRulesInitialized(actorId = '') {
+  if (rulesInitPromise) {
+    await rulesInitPromise;
+    return;
+  }
+  rulesInitPromise = (async () => {
+    const flagRow = await db.prepare('SELECT setting_value FROM system_settings WHERE setting_key = ?')
+      .get(SETTING_RULES_INITIALIZED)
+      .catch(() => null);
+    if (flagRow?.setting_value === '1') return;
+
+    const countRow = await db.prepare('SELECT COUNT(*) AS cnt FROM finance_cash_auto_rules').get().catch(() => ({ cnt: 0 }));
+    const ts = nowIso();
+    if (Number(countRow?.cnt || 0) === 0) {
+      for (const tpl of DEFAULT_STARTER_CASH_AUTO_RULES) {
+        await db.prepare(`
+          INSERT INTO finance_cash_auto_rules (
+            id, name, transfer_type, bank_account_id, integration_id, match_field, match_mode,
+            keywords, category, counter_account_code, counterparty_template, description_template,
+            skip_einvoice_draft, auto_post_to_cash, priority, is_active, created_by, created_at, updated_at
+          ) VALUES (?, ?, ?, '', '', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?)
+        `).run(
+          randomUUID(),
+          tpl.name,
+          tpl.transferType,
+          tpl.matchField,
+          tpl.matchMode,
+          tpl.keywords,
+          tpl.category,
+          tpl.counterAccountCode,
+          tpl.counterpartyTemplate || '',
+          tpl.descriptionTemplate,
+          tpl.skipEinvoiceDraft ? 1 : 0,
+          tpl.autoPostToCash ? 1 : 0,
+          tpl.priority,
+          actorId || null,
+          ts,
+          ts,
+        );
+      }
+    }
+    await db.prepare(`
+      INSERT INTO system_settings (setting_key, setting_value, updated_at)
+      VALUES (?, '1', ?)
+      ON CONFLICT(setting_key) DO UPDATE SET setting_value = '1', updated_at = excluded.updated_at
+    `).run(SETTING_RULES_INITIALIZED, ts);
+  })().finally(() => {
+    rulesInitPromise = null;
+  });
+  await rulesInitPromise;
+}
 
 export function renderCashDescriptionTemplate(template, vars = {}) {
   const rawTpl = String(template || '').trim() || '{{category}} - {{counterparty}}';
@@ -166,6 +310,8 @@ export function renderCashDescriptionTemplate(template, vars = {}) {
     orderCode: String(vars.orderCode || '').trim(),
     serviceName: String(vars.serviceName || '').trim(),
     integrationName: String(vars.integrationName || '').trim(),
+    bankName: String(vars.bankName || '').trim(),
+    provider: String(vars.provider || '').trim(),
     description: String(vars.description || '').trim(),
     content: String(vars.content || '').trim(),
     amount: vars.amount != null ? Number(vars.amount).toLocaleString('vi-VN') : '',
@@ -220,10 +366,12 @@ export function extractBankSearchTokens(bankRow, extraPrefixes = []) {
 }
 
 export async function loadCashAutomationContext() {
-  const [rulesRows, integrationsRows, extTxRows] = await Promise.all([
+  await ensureCashAutoRulesInitialized();
+  const [rulesRows, integrationsRows, extTxRows, draftDefaults] = await Promise.all([
     db.prepare('SELECT * FROM finance_cash_auto_rules ORDER BY priority ASC, created_at ASC').all().catch(() => []),
     db.prepare('SELECT * FROM finance_cash_web_integrations ORDER BY created_at ASC').all().catch(() => []),
     db.prepare("SELECT * FROM finance_cash_external_transactions WHERE status <> 'cancelled' ORDER BY occurred_at DESC, created_at DESC").all().catch(() => []),
+    getCashDraftDefaultSettings(),
   ]);
 
   const activeRules = rulesRows.filter((r) => Number(r.is_active) === 1);
@@ -271,6 +419,7 @@ export async function loadCashAutomationContext() {
     extTxRows,
     extByBankTxId,
     extByToken,
+    draftDefaults,
   };
 }
 
@@ -325,7 +474,7 @@ export function matchExternalTxForBankRow(bankRow, automationCtx) {
   };
 }
 
-export function testSingleCashAutoRule(rule, { transferType, bankAccountId, integrationId, content, counterparty }) {
+export function testSingleCashAutoRule(rule, { transferType, bankAccountId, integrationId, content, counterparty, reference }) {
   if (!rule || Number(rule.is_active) !== 1) return false;
   const rType = String(rule.transfer_type || 'all');
   if (rType !== 'all' && rType !== transferType) return false;
@@ -340,9 +489,11 @@ export function testSingleCashAutoRule(rule, { transferType, bankAccountId, inte
   const field = String(rule.match_field || 'content');
   const rawTarget = field === 'counterparty'
     ? String(counterparty || '')
-    : field === 'any'
-      ? `${String(content || '')} ${String(counterparty || '')}`
-      : String(content || '');
+    : field === 'reference'
+      ? String(reference || '')
+      : field === 'any'
+        ? `${String(content || '')} ${String(counterparty || '')} ${String(reference || '')}`
+        : String(content || '');
   const normTarget = normalizePlainVi(rawTarget);
   const mode = String(rule.match_mode || 'contains');
 
@@ -375,6 +526,7 @@ export function matchCashAutoRule(bankRow, counterparty, matchedBank, matchedInt
   const transferType = bankRow?.transfer_type === 'out' ? 'out' : 'in';
   const bankAccountId = String(matchedBank?.id || bankRow?.bank_account_id || '').trim();
   const content = String(bankRow?.content || '').trim();
+  const reference = String(bankRow?.reference_code || bankRow?.provider_tx_id || '').trim();
 
   for (const rule of activeRules) {
     if (testSingleCashAutoRule(rule, {
@@ -383,6 +535,7 @@ export function matchCashAutoRule(bankRow, counterparty, matchedBank, matchedInt
       integrationId: matchedIntegrationId || '',
       content,
       counterparty,
+      reference,
     })) {
       return rule;
     }
@@ -395,29 +548,51 @@ export function applyCashAutomationToDraft(baseDraft, bankRow, matchedBank, acco
   const isIn = bankRow.transfer_type === 'in';
   const validSet = accountingCtx?.validCodeSet;
   const bankLedgerCode = isIn ? baseDraft.debitAccount : baseDraft.creditAccount;
+  const defaults = automationCtx?.draftDefaults || DEFAULT_CASH_DRAFT_SETTINGS;
+  const bankName = String(matchedBank?.bankName || bankRow.bank_brand || 'Ngân hàng thanh toán').trim();
+  const providerName = String(bankRow.provider || 'bank').trim();
+
+  const resolvedBaseCounterparty = String(baseDraft.detectedCounterparty || '').trim()
+    || (isIn ? defaults.incomeCounterparty : defaults.expenseCounterparty);
+  const defaultBusiness = renderCashDescriptionTemplate(defaults.businessTemplate, {
+    bankName,
+    provider: providerName,
+    date: baseDraft.date,
+    amount: baseDraft.amount,
+  });
 
   const extMatch = automationCtx ? matchExternalTxForBankRow(bankRow, automationCtx) : null;
   const matchedIntegrationId = extMatch?.integration?.id || '';
-  const matchedRule = automationCtx
-    ? matchCashAutoRule(bankRow, baseDraft.recipientOrPayer, matchedBank, matchedIntegrationId, automationCtx.activeRules)
+  // Skip keyword auto-rules when an issued e-invoice is already linked (so revenue invoices keep standard customer accounting)
+  const canMatchKeywordRules = !linkedEinvoice || Boolean(extMatch?.extTx);
+  const matchedRule = automationCtx && canMatchKeywordRules
+    ? matchCashAutoRule(bankRow, resolvedBaseCounterparty, matchedBank, matchedIntegrationId, automationCtx.activeRules)
     : null;
 
   // Priority 1: Matched external web transaction (and optionally refined by rule)
   if (extMatch?.extTx) {
     const ext = extMatch.extTx;
     const integration = extMatch.integration;
-    const customerName = String(ext.customer_name || '').trim() || baseDraft.recipientOrPayer;
+    let customerName = String(ext.customer_name || '').trim() || resolvedBaseCounterparty;
+    if (matchedRule?.counterparty_template) {
+      customerName = renderCashDescriptionTemplate(matchedRule.counterparty_template, {
+        counterparty: customerName,
+        customerName,
+        bankName,
+        integrationName: integration?.name || ext.integration_code || '',
+      });
+    }
     const category = String(
       matchedRule?.category
       || ext.suggested_category
       || (isIn ? integration?.default_income_category : integration?.default_expense_category)
-      || baseDraft.category,
+      || (isIn ? defaults.incomeCategory : defaults.expenseCategory),
     ).trim();
 
     const defaultCounter = isIn
-      ? (matchedRule?.counter_account_code || integration?.default_income_credit_account || '131')
-      : (matchedRule?.counter_account_code || integration?.default_expense_debit_account || '331');
-    const counterCode = pickValidCode(validSet, [defaultCounter, isIn ? '131' : '331'], isIn ? '131' : '331');
+      ? (matchedRule?.counter_account_code || integration?.default_income_credit_account || defaults.incomeCreditAccount)
+      : (matchedRule?.counter_account_code || integration?.default_expense_debit_account || defaults.expenseDebitAccount);
+    const counterCode = pickValidCode(validSet, [defaultCounter, isIn ? defaults.incomeCreditAccount : defaults.expenseDebitAccount, isIn ? '131' : '331'], isIn ? '131' : '331');
 
     const tpl = matchedRule?.description_template
       || integration?.description_template
@@ -431,6 +606,8 @@ export function applyCashAutomationToDraft(baseDraft, bankRow, matchedBank, acco
         orderCode: ext.order_code || ext.external_tx_id || baseDraft.paymentCode || '',
         serviceName: ext.service_name || '',
         integrationName: integration?.name || ext.integration_code || '',
+        bankName,
+        provider: providerName,
         description: ext.description || '',
         content: bankRow.content || '',
         amount: baseDraft.amount,
@@ -472,19 +649,69 @@ export function applyCashAutomationToDraft(baseDraft, bankRow, matchedBank, acco
     };
   }
 
-  // Priority 2: User-configured auto-rule in finance_cash_auto_rules
+  // Priority 2: Intermediary settlement (configurable category & counter account in defaults)
+  if (isIn && bankRow.reconcile_status === 'intermediary_settlement') {
+    const category = defaults.intermediaryCategory;
+    const counterCode = pickValidCode(validSet, [defaults.intermediaryCreditAccount, '1388', '131'], '1388');
+    const renderedDesc = renderCashDescriptionTemplate(defaults.intermediaryDescriptionTemplate, {
+      category,
+      counterparty: resolvedBaseCounterparty,
+      customerName: resolvedBaseCounterparty,
+      orderCode: baseDraft.paymentCode || baseDraft.referenceCode || '',
+      bankName,
+      provider: providerName,
+      content: bankRow.content || '',
+      amount: baseDraft.amount,
+      date: baseDraft.date,
+    });
+    return {
+      ...baseDraft,
+      category,
+      recipientOrPayer: resolvedBaseCounterparty,
+      payerName: resolvedBaseCounterparty,
+      description: renderedDesc,
+      business: defaultBusiness,
+      debitAccount: bankLedgerCode,
+      creditAccount: counterCode,
+      skipAutoDraftEInvoice: true,
+      autoPostToCash: false,
+      matchedBy: 'default',
+      matchedRuleId: '',
+      matchedRuleName: '',
+      externalTxId: '',
+      externalOrderCode: '',
+      externalIntegrationId: '',
+      externalIntegrationName: '',
+      externalServiceName: '',
+      externalCustomerName: '',
+      externalAmountMismatch: false,
+    };
+  }
+
+  // Priority 3: User-configured auto-rule in finance_cash_auto_rules
   if (matchedRule) {
-    const category = String(matchedRule.category || baseDraft.category).trim();
+    const category = String(matchedRule.category || (isIn ? defaults.incomeCategory : defaults.expenseCategory)).trim();
+    const counterparty = matchedRule.counterparty_template
+      ? renderCashDescriptionTemplate(matchedRule.counterparty_template, {
+        category,
+        counterparty: resolvedBaseCounterparty,
+        customerName: resolvedBaseCounterparty,
+        bankName,
+        provider: providerName,
+      })
+      : resolvedBaseCounterparty;
     const counterCode = matchedRule.counter_account_code
-      ? pickValidCode(validSet, [matchedRule.counter_account_code, isIn ? '131' : '331'], isIn ? '131' : '331')
-      : (isIn ? baseDraft.creditAccount : baseDraft.debitAccount);
+      ? pickValidCode(validSet, [matchedRule.counter_account_code, isIn ? defaults.incomeCreditAccount : defaults.expenseDebitAccount, isIn ? '131' : '331'], isIn ? '131' : '331')
+      : pickValidCode(validSet, [isIn ? defaults.incomeCreditAccount : defaults.expenseDebitAccount, isIn ? '131' : '331'], isIn ? '131' : '331');
     const renderedDesc = renderCashDescriptionTemplate(matchedRule.description_template || '{{category}} - {{counterparty}}', {
       category,
-      counterparty: baseDraft.recipientOrPayer,
-      customerName: baseDraft.recipientOrPayer,
+      counterparty,
+      customerName: counterparty,
       orderCode: baseDraft.paymentCode || baseDraft.referenceCode || '',
       serviceName: '',
       integrationName: '',
+      bankName,
+      provider: providerName,
       description: baseDraft.description || '',
       content: bankRow.content || '',
       amount: baseDraft.amount,
@@ -494,7 +721,10 @@ export function applyCashAutomationToDraft(baseDraft, bankRow, matchedBank, acco
     return {
       ...baseDraft,
       category,
+      recipientOrPayer: counterparty,
+      payerName: counterparty,
       description: renderedDesc,
+      business: defaultBusiness,
       debitAccount: isIn ? bankLedgerCode : counterCode,
       creditAccount: isIn ? counterCode : bankLedgerCode,
       skipAutoDraftEInvoice: Number(matchedRule.skip_einvoice_draft) === 1,
@@ -512,37 +742,33 @@ export function applyCashAutomationToDraft(baseDraft, bankRow, matchedBank, acco
     };
   }
 
-  // Priority 3: If user has created custom rules (totalRulesCount > 0) and NONE matched,
-  // use clean neutral default instead of hidden built-in regex guesses, so user edits take full effect.
-  if (automationCtx && automationCtx.totalRulesCount > 0 && bankRow.reconcile_status !== 'intermediary_settlement') {
-    const neutralCategory = isIn ? 'Thu tiền gửi ngân hàng' : 'Chi tiền gửi ngân hàng';
-    const neutralCounter = isIn
-      ? pickValidCode(validSet, ['131', '1311', '511', '91111'], '131')
-      : pickValidCode(validSet, ['331', '6427', '6422', '3318'], '331');
-    return {
-      ...baseDraft,
-      category: neutralCategory,
-      description: `${neutralCategory} - ${baseDraft.recipientOrPayer}`,
-      debitAccount: isIn ? bankLedgerCode : neutralCounter,
-      creditAccount: isIn ? neutralCounter : bankLedgerCode,
-      skipAutoDraftEInvoice: false,
-      autoPostToCash: false,
-      matchedBy: 'default',
-      matchedRuleId: '',
-      matchedRuleName: '',
-      externalTxId: '',
-      externalOrderCode: '',
-      externalIntegrationId: '',
-      externalIntegrationName: '',
-      externalServiceName: '',
-      externalCustomerName: '',
-      externalAmountMismatch: false,
-    };
-  }
+  // Priority 4: User-configurable default fallback settings (zero hidden hardcoded keyword guesses)
+  const fallbackCategory = isIn ? defaults.incomeCategory : defaults.expenseCategory;
+  const fallbackCounter = isIn
+    ? pickValidCode(validSet, [defaults.incomeCreditAccount, '131', '1311', '511', '91111'], '131')
+    : pickValidCode(validSet, [defaults.expenseDebitAccount, '331', '6427', '6422', '3318'], '331');
+  const fallbackTpl = isIn ? defaults.incomeDescriptionTemplate : defaults.expenseDescriptionTemplate;
+  const fallbackDesc = renderCashDescriptionTemplate(fallbackTpl, {
+    category: fallbackCategory,
+    counterparty: resolvedBaseCounterparty,
+    customerName: resolvedBaseCounterparty,
+    orderCode: baseDraft.paymentCode || baseDraft.referenceCode || '',
+    bankName,
+    provider: providerName,
+    content: bankRow.content || '',
+    amount: baseDraft.amount,
+    date: baseDraft.date,
+  });
 
-  // Built-in safe fallback (only when user has not configured custom rules yet)
   return {
     ...baseDraft,
+    category: fallbackCategory,
+    recipientOrPayer: resolvedBaseCounterparty,
+    payerName: resolvedBaseCounterparty,
+    description: fallbackDesc,
+    business: defaultBusiness,
+    debitAccount: isIn ? bankLedgerCode : fallbackCounter,
+    creditAccount: isIn ? fallbackCounter : bankLedgerCode,
     skipAutoDraftEInvoice: false,
     autoPostToCash: false,
     matchedBy: 'default',
@@ -590,7 +816,6 @@ export async function reconcileExternalTransactions({
   const postedCashRows = await db.prepare("SELECT id, code, source_document FROM finance_cash_transactions WHERE source_document LIKE 'bank-tx:%' AND status <> 'Đã hủy'").all();
   const cashByBankTxId = new Map(postedCashRows.map((c) => [String(c.source_document || '').replace(/^bank-tx:/, ''), c]));
 
-  // Build token -> bank rows lookup for fast exact matching
   const allPrefixes = [];
   for (const integ of integrationMap.values()) {
     if (Array.isArray(integ.paymentCodePrefixes)) allPrefixes.push(...integ.paymentCodePrefixes);
@@ -769,7 +994,6 @@ export async function computeCashBankReconciliationAlerts() {
   const bankById = new Map(bankTxRows.map((b) => [b.id, b]));
   const usedBankIds = new Set();
 
-  // Pass 1: link all bank-tx:<id> cash vouchers to existing bank statements
   const nonLinkedCash = [];
   const cashWithoutBankStatement = [];
 
@@ -781,7 +1005,6 @@ export async function computeCashBankReconciliationAlerts() {
         usedBankIds.add(bankTxId);
         continue;
       }
-      // source_document points to a bank transaction that no longer exists in bank statements
       cashWithoutBankStatement.push({
         id: cash.id,
         code: cash.code,
@@ -802,7 +1025,6 @@ export async function computeCashBankReconciliationAlerts() {
     nonLinkedCash.push(cash);
   }
 
-  // Pass 2: for manually created bank cash vouchers, try matching against remaining bank statement rows
   const availableBankRows = bankTxRows.filter((b) => !usedBankIds.has(b.id));
   const consumedFallbackBankIds = new Set();
 
@@ -858,7 +1080,6 @@ export async function computeCashBankReconciliationAlerts() {
     });
   }
 
-  // Pass 3: external web transactions paid but not on bank statement / amount mismatch / pending cash
   const externalWithoutBankStatement = [];
   const amountMismatches = [];
   const bankMatchedPendingCash = [];

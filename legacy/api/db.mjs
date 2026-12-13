@@ -1360,11 +1360,12 @@ export async function initDatabaseSchema() {
       transfer_type TEXT NOT NULL DEFAULT 'in' CHECK (transfer_type IN ('in', 'out', 'all')),
       bank_account_id TEXT NOT NULL DEFAULT '',
       integration_id TEXT NOT NULL DEFAULT '',
-      match_field TEXT NOT NULL DEFAULT 'content' CHECK (match_field IN ('content', 'counterparty', 'any')),
+      match_field TEXT NOT NULL DEFAULT 'content' CHECK (match_field IN ('content', 'counterparty', 'reference', 'any')),
       match_mode TEXT NOT NULL DEFAULT 'contains' CHECK (match_mode IN ('contains', 'starts_with', 'exact', 'regex')),
       keywords TEXT NOT NULL DEFAULT '',
       category TEXT NOT NULL,
       counter_account_code TEXT NOT NULL DEFAULT '',
+      counterparty_template TEXT NOT NULL DEFAULT '',
       description_template TEXT NOT NULL DEFAULT '{{category}} - {{counterparty}}',
       skip_einvoice_draft INTEGER NOT NULL DEFAULT 0 CHECK (skip_einvoice_draft IN (0, 1)),
       auto_post_to_cash INTEGER NOT NULL DEFAULT 0 CHECK (auto_post_to_cash IN (0, 1)),
@@ -1388,6 +1389,32 @@ export async function initDatabaseSchema() {
   const einvoiceColumnNames = new Set(isPg
     ? (await queryAll("SELECT column_name FROM information_schema.columns WHERE table_name = 'tax_hub_einvoices' AND table_schema = current_schema()")).map(row => row.column_name)
     : (await queryAll('PRAGMA table_info(tax_hub_einvoices)')).map(row => row.name));
+
+  const cashAutoRuleCols = new Set(isPg
+    ? (await queryAll("SELECT column_name FROM information_schema.columns WHERE table_name = 'finance_cash_auto_rules' AND table_schema = current_schema()")).map(row => row.column_name)
+    : (await queryAll('PRAGMA table_info(finance_cash_auto_rules)')).map(row => row.name));
+  if (!cashAutoRuleCols.has('counterparty_template')) {
+    await exec(`ALTER TABLE finance_cash_auto_rules ADD COLUMN ${isPg ? 'IF NOT EXISTS ' : ''}counterparty_template TEXT NOT NULL DEFAULT ''`);
+  }
+  if (isPg) {
+    // Allow match_field = 'reference' on existing PostgreSQL tables created earlier
+    const mfCheck = await queryOne(`
+      SELECT tc.constraint_name
+      FROM information_schema.table_constraints tc
+      JOIN information_schema.check_constraints cc
+        ON tc.constraint_name = cc.constraint_name AND tc.constraint_schema = cc.constraint_schema
+      WHERE tc.table_schema = current_schema()
+        AND tc.table_name = 'finance_cash_auto_rules'
+        AND tc.constraint_type = 'CHECK'
+        AND cc.check_clause LIKE '%match_field%'
+        AND cc.check_clause NOT LIKE '%reference%'
+      LIMIT 1
+    `).catch(() => null);
+    if (mfCheck?.constraint_name) {
+      await exec(`ALTER TABLE finance_cash_auto_rules DROP CONSTRAINT "${mfCheck.constraint_name}"`);
+      await exec("ALTER TABLE finance_cash_auto_rules ADD CONSTRAINT finance_cash_auto_rules_match_field_check CHECK (match_field IN ('content', 'counterparty', 'reference', 'any'))");
+    }
+  }
 
   const aiMsgColumnNames = new Set(isPg
     ? (await queryAll("SELECT column_name FROM information_schema.columns WHERE table_name = 'ai_agent_messages' AND table_schema = current_schema()")).map(row => row.column_name)

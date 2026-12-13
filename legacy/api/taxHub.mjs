@@ -1895,69 +1895,17 @@ function buildDefaultCashDraftFromBankTx(bankRow, matchedBank, accountingCtx, li
       ? '1121'
       : ([...(validSet || [])].find((c) => c.startsWith(expectedCashPrefix)) || (accountingCtx?.regime === 'TT132' ? '1112' : '112')));
 
-  const contentText = String(bankRow.content || '').trim();
-  const refTextRaw = String(bankRow.reference_code || bankRow.provider_tx_id || '').trim();
-
-  let counterCode;
-  let counterparty = extras.counterpartyName
-    || extras.counterpartyAccount
-    || (isIn ? 'Khách hàng chuyển khoản' : 'Đối tác nhận tiền');
-  let category;
-
-  if (isIn) {
-    if (bankRow.reconcile_status === 'intermediary_settlement') {
-      counterCode = pickValidLedgerCode(validSet, ['1388', '131', '1318'], '1388');
-      category = 'Rút tiền từ ví trung gian';
-    } else if (
-      !linkedEinvoice
-      && !bankRow.payment_code
-      && (/(lãi\s*tiền\s*gửi|trả\s*lãi|tra\s*lai|tien\s*lai|interest)/i.test(contentText)
-        || (contentText === '' && /^\d{6,14}-\d{8}$/.test(refTextRaw)))
-    ) {
-      counterCode = pickValidLedgerCode(validSet, ['515', '91118'], '515');
-      category = 'Thu lãi tiền gửi ngân hàng';
-      counterparty = matchedBank?.bankName || bankRow.bank_brand || 'Ngân hàng thanh toán';
-    } else if (!linkedEinvoice && /g[oó]p\s*v[oố]n/i.test(contentText)) {
-      counterCode = pickValidLedgerCode(validSet, ['41111', '4111', '411'], '4111');
-      category = 'Nhận vốn góp của chủ sở hữu';
-    } else if (
-      !linkedEinvoice
-      && !bankRow.payment_code
-      && /(x[aá]c\s*nh[aậ]n\s*k[yý]\s*h[oợ]p\s*[đd][oồ]ng|xac\s*nhan\s*lien\s*ket|nhap\s*so\s*tien\s*vao)/i.test(contentText)
-    ) {
-      counterCode = pickValidLedgerCode(validSet, ['3388', '711', '3318'], '3388');
-      category = 'Thu xác nhận liên kết tài khoản thanh toán';
-    } else if (
-      !linkedEinvoice
-      && !bankRow.payment_code
-      && (/dev\s*test/i.test(contentText) || /chuyen\s*khoan\s*noi\s*bo|nop\s*tam/i.test(contentText))
-    ) {
-      counterCode = pickValidLedgerCode(validSet, ['3388', '3318'], '3388');
-      category = 'Thu chuyển khoản nội bộ hoặc chủ sở hữu nộp tạm';
-    } else {
-      counterCode = pickValidLedgerCode(validSet, ['131', '1311', '511', '91111'], '131');
-      category = 'Thu tiền gửi ngân hàng';
-    }
-  } else {
-    if (/chu\s*ky\s*so|chữ\s*ký\s*số|chung\s*thu\s*so/i.test(contentText)) {
-      counterCode = pickValidLedgerCode(validSet, ['242', '6427', '6422', '642'], '242');
-      category = 'Chi mua chữ ký số phân bổ nhiều kỳ';
-    } else if (/(^|\b)sep\d+|sepay|nangcap|mang\s*fpt|internet|fpt|vnpt|viettel|cloud|hosting|vps/i.test(contentText)) {
-      counterCode = pickValidLedgerCode(validSet, ['6427', '6422', '642', '91122'], '6427');
-      category = 'Chi phí dịch vụ phần mềm và viễn thông';
-    } else if (/linh\s*kien|thiet\s*bi|shopee|tiki|lazada/i.test(contentText)) {
-      counterCode = pickValidLedgerCode(validSet, ['153', '6423', '6422', '1521'], '153');
-      category = 'Chi mua công cụ dụng cụ và linh kiện';
-    } else {
-      counterCode = pickValidLedgerCode(validSet, ['331', '6427', '6422', '3318'], '331');
-      category = 'Chi tiền gửi ngân hàng';
-    }
-  }
+  const detectedCounterparty = String(extras.counterpartyName || extras.counterpartyAccount || '').trim();
+  const fallbackCounterparty = detectedCounterparty || (isIn ? 'Khách hàng chuyển khoản' : 'Đối tác nhận tiền');
+  const fallbackCategory = isIn ? 'Thu tiền gửi ngân hàng' : 'Chi tiền gửi ngân hàng';
+  const fallbackCounterCode = isIn
+    ? pickValidLedgerCode(validSet, ['131', '1311', '511', '91111'], '131')
+    : pickValidLedgerCode(validSet, ['331', '6427', '6422', '3318'], '331');
 
   const txDate = String(bankRow.transaction_date || todayVietnamIso()).slice(0, 10);
-  const debitAccount = isIn ? bankLedgerCode : counterCode;
-  const creditAccount = isIn ? counterCode : bankLedgerCode;
-  const description = `${category} - ${counterparty}`;
+  const debitAccount = isIn ? bankLedgerCode : fallbackCounterCode;
+  const creditAccount = isIn ? fallbackCounterCode : bankLedgerCode;
+  const description = `${fallbackCategory} - ${fallbackCounterparty}`;
   const refText = String(bankRow.payment_code || bankRow.reference_code || bankRow.provider_tx_id || '').trim();
 
   const baseDraft = {
@@ -1967,9 +1915,10 @@ function buildDefaultCashDraftFromBankTx(bankRow, matchedBank, accountingCtx, li
     amount,
     date: txDate,
     voucherDate: txDate,
-    category,
-    recipientOrPayer: counterparty,
-    payerName: counterparty,
+    category: fallbackCategory,
+    detectedCounterparty,
+    recipientOrPayer: fallbackCounterparty,
+    payerName: fallbackCounterparty,
     description,
     debitAccount,
     creditAccount,

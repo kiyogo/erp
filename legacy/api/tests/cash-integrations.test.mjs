@@ -249,10 +249,20 @@ test('2. External web pushes transactions and missing bank statement alerts flag
   assert.equal(alerts.cashWithoutBankStatement[0].reference, 'MANUAL-NO-STMT-01');
 });
 
-test('3. Unposted preview enriches description from matched web tx and custom user auto-rules', async () => {
-  // Seed starter rules and create a custom rule for commission income
-  const seeded = await req('/finance/cash/auto-rules/seed-defaults', 'POST', {});
-  assert.ok(seeded.createdCount >= 5);
+test('3. Auto-rules auto-initialize, editable draft-defaults work live, and unposted preview uses both', async () => {
+  // Auto-rules auto-initialize with all 8 standard rules without needing manual seed
+  const initialRules = await req('/finance/cash/auto-rules', 'GET');
+  assert.ok(initialRules.items.length >= 8, `Expected >= 8 auto-initialized rules, got ${initialRules.items.length}`);
+  assert.equal(initialRules.usingBuiltInFallback, false);
+  assert.equal(initialRules.defaults.incomeCategory, 'Thu tiền gửi ngân hàng');
+
+  // Update editable draft defaults and confirm persistence
+  const updatedDefaults = await req('/finance/cash/draft-defaults', 'PUT', {
+    incomeCategory: 'Thu chuyển khoản khách hàng',
+    incomeCounterparty: 'Khách hàng vãng lai',
+    incomeDescriptionTemplate: '{{category}} - {{counterparty}} [Mặc định]',
+  });
+  assert.equal(updatedDefaults.defaults.incomeCategory, 'Thu chuyển khoản khách hàng');
 
   const customRule = await req('/finance/cash/auto-rules', 'POST', {
     name: 'Thu hoa hồng đại lý',
@@ -294,15 +304,32 @@ test('3. Unposted preview enriches description from matched web tx and custom us
         reference: 'FT2612100002',
         description: 'CTY X TRA HOA HONG THANG 12',
       },
+      {
+        key: 'stmt-2b',
+        rowNumber: 3,
+        transactionDate: '2026-12-10',
+        transactionDateTime: '2026-12-10 11:30:00',
+        direction: 'Thu',
+        amount: 55000,
+        reference: 'FT2612100003',
+        description: 'CHUYEN TIEN BINH THUONG KHONG KHOP QUY TAC',
+      },
     ],
   });
-  assert.equal(imp.insertedBankCount, 2);
+  assert.equal(imp.insertedBankCount, 3);
 
   const preview = await req(`/tax-hub/bank-transactions/unposted-preview?bankAccountId=${encodeURIComponent(bankAccountId)}`, 'GET');
-  assert.equal(preview.totalUnposted, 2);
+  assert.equal(preview.totalUnposted, 3);
   assert.equal(preview.automationSummary.usingBuiltInFallback, false);
   assert.equal(preview.automationSummary.matchedWebCount, 1);
   assert.equal(preview.automationSummary.matchedRuleCount, 1);
+
+  const defaultRow = preview.items.find((it) => it.amount === 55000);
+  assert.ok(defaultRow);
+  assert.equal(defaultRow.matchedBy, 'default');
+  assert.equal(defaultRow.category, 'Thu chuyển khoản khách hàng');
+  assert.equal(defaultRow.recipientOrPayer, 'Khách hàng vãng lai');
+  assert.equal(defaultRow.description, 'Thu chuyển khoản khách hàng - Khách hàng vãng lai [Mặc định]');
 
   const webRow = preview.items.find((it) => it.amount === 250000);
   assert.ok(webRow);

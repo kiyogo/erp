@@ -4,6 +4,10 @@ import db from './db.mjs';
 import { encryptField, decryptSecretStrict } from './crypto.mjs';
 import {
   DEFAULT_STARTER_CASH_AUTO_RULES,
+  ensureCashAutoRulesInitialized,
+  getCashDraftDefaultSettings,
+  saveCashDraftDefaultSettings,
+  resetCashDraftDefaultSettings,
   normalizePlainVi,
   reconcileExternalTransactions,
   computeCashBankReconciliationAlerts,
@@ -316,6 +320,7 @@ function serializeAutoRule(row, bankMap = new Map(), integrationMap = new Map())
     keywords: row.keywords || '',
     category: row.category || '',
     counterAccountCode: row.counter_account_code || '',
+    counterpartyTemplate: row.counterparty_template || '',
     descriptionTemplate: row.description_template || '{{category}} - {{counterparty}}',
     skipEinvoiceDraft: Number(row.skip_einvoice_draft) === 1,
     autoPostToCash: Number(row.auto_post_to_cash) === 1,
@@ -340,7 +345,8 @@ export async function handleCashIntegrationsRequest({
   const isAdminRoute = resource.startsWith('/finance/cash/integrations')
     || resource.startsWith('/finance/cash/external-transactions')
     || resource === '/finance/cash/reconciliation-alerts'
-    || resource.startsWith('/finance/cash/auto-rules');
+    || resource.startsWith('/finance/cash/auto-rules')
+    || resource.startsWith('/finance/cash/draft-defaults');
 
   if (!isExternalRoute && !isAdminRoute) {
     return false;
@@ -922,18 +928,43 @@ export async function handleCashIntegrationsRequest({
       return true;
     }
 
-    // 2.4 Auto-Classification Rules CRUD
+    // 2.4 Editable Default Fallback Settings for Bank-to-Cash Auto-Fill
+    if (method === 'GET' && resource === '/finance/cash/draft-defaults') {
+      const defaults = await getCashDraftDefaultSettings();
+      sendJson(response, 200, { defaults });
+      return true;
+    }
+
+    if (method === 'PUT' && resource === '/finance/cash/draft-defaults') {
+      const body = parseJsonOrThrow(await readRawBody(request));
+      const defaults = await saveCashDraftDefaultSettings(body);
+      await recordAuditEvent(actor.id, 'finance.cash_draft_defaults.update', 'system_settings', 'finance_cash_draft_defaults_v1', defaults);
+      sendJson(response, 200, { defaults });
+      return true;
+    }
+
+    if (method === 'POST' && resource === '/finance/cash/draft-defaults/reset') {
+      const defaults = await resetCashDraftDefaultSettings();
+      await recordAuditEvent(actor.id, 'finance.cash_draft_defaults.reset', 'system_settings', 'finance_cash_draft_defaults_v1', defaults);
+      sendJson(response, 200, { defaults });
+      return true;
+    }
+
+    // 2.5 Auto-Classification Rules CRUD
     if (method === 'GET' && resource === '/finance/cash/auto-rules') {
-      const [rows, bankAccounts, integrations] = await Promise.all([
+      await ensureCashAutoRulesInitialized(actor.id);
+      const [rows, bankAccounts, integrations, defaults] = await Promise.all([
         db.prepare('SELECT * FROM finance_cash_auto_rules ORDER BY priority ASC, created_at ASC').all(),
         getDecryptedBankAccounts().catch(() => []),
         db.prepare('SELECT id, name FROM finance_cash_web_integrations').all().catch(() => []),
+        getCashDraftDefaultSettings(),
       ]);
       const bankMap = new Map(bankAccounts.map((b) => [b.id, b]));
       const intMap = new Map(integrations.map((i) => [i.id, i]));
       sendJson(response, 200, {
-        usingBuiltInFallback: rows.length === 0,
+        usingBuiltInFallback: false,
         starterTemplatesCount: DEFAULT_STARTER_CASH_AUTO_RULES.length,
+        defaults,
         items: rows.map((r) => serializeAutoRule(r, bankMap, intMap)),
       });
       return true;
@@ -949,9 +980,9 @@ export async function handleCashIntegrationsRequest({
         await db.prepare(`
           INSERT INTO finance_cash_auto_rules (
             id, name, transfer_type, bank_account_id, integration_id, match_field, match_mode,
-            keywords, category, counter_account_code, description_template,
+            keywords, category, counter_account_code, counterparty_template, description_template,
             skip_einvoice_draft, auto_post_to_cash, priority, is_active, created_by, created_at, updated_at
-          ) VALUES (?, ?, ?, '', '', ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?)
+          ) VALUES (?, ?, ?, '', '', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?)
         `).run(
           randomUUID(),
           tpl.name,
@@ -961,6 +992,7 @@ export async function handleCashIntegrationsRequest({
           tpl.keywords,
           tpl.category,
           tpl.counterAccountCode,
+          tpl.counterpartyTemplate || '',
           tpl.descriptionTemplate,
           tpl.skipEinvoiceDraft ? 1 : 0,
           tpl.autoPostToCash ? 1 : 0,
@@ -985,12 +1017,11 @@ export async function handleCashIntegrationsRequest({
         return true;
       }
       const transferType = ['in', 'out', 'all'].includes(body.transferType) ? body.transferType : 'in';
-      const matchField = ['content', 'counterparty', 'any'].includes(body.matchField) ? body.matchField : 'content';
+      const matchField = ['content', 'counterparty', 'reference', 'any'].includes(body.matchField) ? body.matchField : 'content';
       const matchMode = ['contains', 'starts_with', 'exact', 'regex'].includes(body.matchMode) ? body.matchMode : 'contains';
       const keywords = String(body.keywords || '').trim().slice(0, 1000);
       if (matchMode === 'regex' && keywords) {
         try {
-          // Validate regex syntax before saving
           new RegExp(keywords, 'i');
         } catch {
           sendJson(response, 400, { message: 'Biểu thức chính quy (Regex) không hợp lệ.' });
@@ -1003,9 +1034,9 @@ export async function handleCashIntegrationsRequest({
       await db.prepare(`
         INSERT INTO finance_cash_auto_rules (
           id, name, transfer_type, bank_account_id, integration_id, match_field, match_mode,
-          keywords, category, counter_account_code, description_template,
+          keywords, category, counter_account_code, counterparty_template, description_template,
           skip_einvoice_draft, auto_post_to_cash, priority, is_active, created_by, created_at, updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `).run(
         id,
         name,
@@ -1017,6 +1048,7 @@ export async function handleCashIntegrationsRequest({
         keywords,
         category,
         String(body.counterAccountCode || '').trim().slice(0, 20),
+        String(body.counterpartyTemplate || '').trim().slice(0, 200),
         String(body.descriptionTemplate || '{{category}} - {{counterparty}}').trim().slice(0, 300),
         body.skipEinvoiceDraft ? 1 : 0,
         body.autoPostToCash ? 1 : 0,
@@ -1059,7 +1091,7 @@ export async function handleCashIntegrationsRequest({
         UPDATE finance_cash_auto_rules
         SET name = ?, transfer_type = ?, bank_account_id = ?, integration_id = ?,
             match_field = ?, match_mode = ?, keywords = ?, category = ?,
-            counter_account_code = ?, description_template = ?,
+            counter_account_code = ?, counterparty_template = ?, description_template = ?,
             skip_einvoice_draft = ?, auto_post_to_cash = ?, priority = ?, is_active = ?, updated_at = ?
         WHERE id = ?
       `).run(
@@ -1067,11 +1099,12 @@ export async function handleCashIntegrationsRequest({
         body.transferType !== undefined && ['in', 'out', 'all'].includes(body.transferType) ? body.transferType : existing.transfer_type,
         body.bankAccountId !== undefined ? String(body.bankAccountId || '').trim().slice(0, 120) : existing.bank_account_id,
         body.integrationId !== undefined ? String(body.integrationId || '').trim().slice(0, 120) : existing.integration_id,
-        body.matchField !== undefined && ['content', 'counterparty', 'any'].includes(body.matchField) ? body.matchField : existing.match_field,
+        body.matchField !== undefined && ['content', 'counterparty', 'reference', 'any'].includes(body.matchField) ? body.matchField : existing.match_field,
         nextMode,
         nextKeywords,
         body.category !== undefined ? String(body.category || '').trim().slice(0, 200) || existing.category : existing.category,
         body.counterAccountCode !== undefined ? String(body.counterAccountCode || '').trim().slice(0, 20) : existing.counter_account_code,
+        body.counterpartyTemplate !== undefined ? String(body.counterpartyTemplate || '').trim().slice(0, 200) : (existing.counterparty_template || ''),
         body.descriptionTemplate !== undefined ? String(body.descriptionTemplate || '').trim().slice(0, 300) || existing.description_template : existing.description_template,
         body.skipEinvoiceDraft !== undefined ? (body.skipEinvoiceDraft ? 1 : 0) : existing.skip_einvoice_draft,
         body.autoPostToCash !== undefined ? (body.autoPostToCash ? 1 : 0) : existing.auto_post_to_cash,
