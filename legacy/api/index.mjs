@@ -15739,8 +15739,8 @@ async function handleRequest(request, response) {
         const hasGw = gwByAccountId.has(row.id) || (Boolean(normKey) && gwLegacyByKey.has(normKey));
         const gwNet = (gwByAccountId.get(row.id) || 0) + (normKey ? (gwLegacyByKey.get(normKey) || 0) : 0);
         const currentBalance = hasGw
-          ? (Number(pub.openingBalance || 0) + gwNet)
-          : (balances.get(row.id) ?? Number(pub.openingBalance || 0));
+          ? (Number(pub.balance || 0) + gwNet)
+          : (balances.get(row.id) ?? Number(pub.balance || 0));
         return { ...pub, currentBalance };
       }),
     });

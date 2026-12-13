@@ -6226,24 +6226,48 @@ export async function handleTaxHubRequest({
 
     // Build chronological running balance map over all known bank txs + new statement lines
     const newChronItems = parsedWork.filter((w) => w.kind === 'new_bank');
+    const existingBankLineKeyByTxId = new Map();
+    for (const w of parsedWork) {
+      if (w.kind === 'existing_bank' && w.matchedBank?.id && !existingBankLineKeyByTxId.has(w.matchedBank.id)) {
+        existingBankLineKeyByTxId.set(w.matchedBank.id, w.lineKey);
+      }
+    }
     const combinedChron = [
       ...accountBankTxs.map((r) => ({
         sortKey: String(r.transaction_date || ''),
         delta: r.transfer_type === 'in' ? Math.round(Number(r.amount || 0)) : -Math.round(Number(r.amount || 0)),
-        refKey: '',
+        explicitBalance: (() => {
+          const ex = extractBankTxExtras(r);
+          return ex.balanceAfter !== null && Number.isFinite(ex.balanceAfter) ? Math.round(ex.balanceAfter) : null;
+        })(),
+        refKey: existingBankLineKeyByTxId.get(r.id) || '',
       })),
       ...newChronItems.map((w) => ({
         sortKey: w.txDateTime,
         delta: w.transferType === 'in' ? w.amount : -w.amount,
+        explicitBalance: w.lineBalance !== null && Number.isFinite(w.lineBalance) ? Math.round(w.lineBalance) : null,
         refKey: w.lineKey,
       })),
     ].sort((a, b) => a.sortKey.localeCompare(b.sortKey));
 
-    let runningChron = Math.round(Number(body.openingBalance ?? selectedBank.openingBalance ?? 0));
+    const openingBalanceBase = Math.round(Number(body.openingBalance ?? selectedBank.openingBalance ?? 0));
+    let runningChron = openingBalanceBase;
     const projectedBalanceByLineKey = new Map();
     for (const c of combinedChron) {
-      runningChron += c.delta;
+      if (c.explicitBalance !== null) {
+        runningChron = c.explicitBalance;
+      } else {
+        runningChron += c.delta;
+      }
       if (c.refKey) projectedBalanceByLineKey.set(c.refKey, runningChron);
+    }
+    for (const w of parsedWork) {
+      if (lineStatuses[w.lineKey]) {
+        const bal = w.lineBalance !== null && Number.isFinite(w.lineBalance)
+          ? Math.round(w.lineBalance)
+          : (projectedBalanceByLineKey.get(w.lineKey) ?? null);
+        lineStatuses[w.lineKey].projectedBalance = bal;
+      }
     }
 
     if (dryRun) {
@@ -6261,6 +6285,7 @@ export async function handleTaxHubRequest({
         skippedAlreadySyncedCount,
         alreadyInCashCount,
         willPostToCashCount,
+        openingBalanceBase,
         estimatedNewBalance: runningChron,
         statementClosingBalance: body.closingBalance ?? null,
         lineStatuses,
@@ -6368,10 +6393,13 @@ export async function handleTaxHubRequest({
         : isIntermediarySettlement
           ? 'intermediary_settlement'
           : 'unmatched';
+      const effectiveLineBalance = work.lineBalance !== null
+        ? work.lineBalance
+        : (projectedBalanceByLineKey.get(work.lineKey) ?? null);
       const rawJsonObj = {
         source: 'statement_import',
         rowNumber: work.rowNumber,
-        ...(work.lineBalance !== null ? { balance: work.lineBalance, _statementBalance: work.lineBalance } : {}),
+        ...(effectiveLineBalance !== null ? { balance: effectiveLineBalance, _statementBalance: effectiveLineBalance } : {}),
         ...(work.counterpartyText ? { counterAccountName: work.counterpartyText } : {}),
         ...(work.counterpartyAccText ? { counterAccountNumber: work.counterpartyAccText } : {}),
       };
@@ -6442,7 +6470,7 @@ export async function handleTaxHubRequest({
       : null;
 
     const refreshedBankRows = await db.prepare('SELECT bank_account_id, account_number, transfer_type, amount FROM tax_hub_bank_transactions').all();
-    const reconciledBankBalance = refreshedBankRows
+    const reconciledBankBalance = Math.round(Number(selectedBank.openingBalance || 0)) + refreshedBankRows
       .filter((r) => bankTxBelongsToAccount(r, selectedBank))
       .reduce((sum, r) => sum + (r.transfer_type === 'in' ? Math.round(Number(r.amount || 0)) : -Math.round(Number(r.amount || 0))), 0);
 

@@ -219,7 +219,7 @@ export const BankAccountsModule: React.FC = () => {
     skippedAlreadySyncedCount: number;
     alreadyInCashCount: number;
     estimatedNewBalance?: number;
-    lineStatuses: Record<string, { status: string; alreadySynced: boolean; alreadyPostedCash: boolean; matchedCashCode?: string; matchedRef?: string }>;
+    lineStatuses: Record<string, { status: string; alreadySynced: boolean; alreadyPostedCash: boolean; matchedCashCode?: string; matchedRef?: string; projectedBalance?: number | null }>;
   } | null>(null);
   const [statementSyncChecking, setStatementSyncChecking] = useState(false);
   const [statementOpeningBalance, setStatementOpeningBalance] = useState('');
@@ -441,8 +441,8 @@ export const BankAccountsModule: React.FC = () => {
     }
 
     rows.sort((a, b) => String(b.transactionDate || '').localeCompare(String(a.transactionDate || '')));
-    // Compute chronological running balance (oldest -> newest) for rows where bank API did not return accumulated balance
-    let running = 0;
+    // Compute chronological running balance (oldest -> newest) starting from account opening balance
+    let running = Number(targetStatementAccount?.balance || 0);
     for (let i = rows.length - 1; i >= 0; i -= 1) {
       const r = rows[i];
       if (r.balance !== null && Number.isFinite(r.balance)) {
@@ -453,7 +453,7 @@ export const BankAccountsModule: React.FC = () => {
       }
     }
     return rows;
-  }, [isAccountStatement, gatewayStatementTxs, statementImports, statementTargetAccountId, activeStatementMatchState]);
+  }, [isAccountStatement, targetStatementAccount?.balance, gatewayStatementTxs, statementImports, statementTargetAccountId, activeStatementMatchState]);
 
   const completedBankTransactions = transactions.filter((item) => item.status === 'Đã hoàn thành');
   const ledgerBalance = completedBankTransactions.reduce((sum, item) => sum + (item.type === 'Thu' ? item.amount : -item.amount), 0);
@@ -1066,7 +1066,53 @@ export const BankAccountsModule: React.FC = () => {
         width={1180}
         style={{ top: 50, maxWidth: '96vw' }}
       >
-        {statementPreview && (
+        {statementPreview && (() => {
+          const selectedAccForPreview = data.find((a) => a.key === statementAccountId) || null;
+          const hasExplicitOpening = statementOpeningBalance.trim() !== '' && Number.isFinite(Number(statementOpeningBalance));
+          const openingBase = hasExplicitOpening
+            ? Math.round(Number(statementOpeningBalance))
+            : Math.round(Number(selectedAccForPreview?.balance || 0));
+
+          // Compute exact chronological running balance for every preview line when file has no explicit balance column
+          const chronIndexed = statementPreview.lines.map((line, idx) => ({
+            line,
+            idx,
+            sortKey: line.transactionDateTime || `${line.transactionDate} 00:00:00`,
+          }));
+          const chronSorted = [...chronIndexed].sort((a, b) => a.sortKey.localeCompare(b.sortKey) || b.idx - a.idx);
+          const clientComputedBalByKey = new Map<string, number>();
+          let clientRunning = openingBase;
+          for (const item of chronSorted) {
+            const st = statementSyncCheck?.lineStatuses?.[item.line.key];
+            if (item.line.balance !== undefined && item.line.balance !== null && Number.isFinite(item.line.balance)) {
+              clientRunning = Math.round(item.line.balance);
+            } else if (!hasExplicitOpening && st?.projectedBalance !== undefined && st?.projectedBalance !== null && Number.isFinite(Number(st.projectedBalance))) {
+              clientRunning = Math.round(Number(st.projectedBalance));
+            } else if (st?.status !== 'duplicate_in_file') {
+              clientRunning += item.line.direction === 'Thu' ? Math.round(Number(item.line.amount || 0)) : -Math.round(Number(item.line.amount || 0));
+            }
+            clientComputedBalByKey.set(item.line.key, clientRunning);
+          }
+
+          const previewRowsWithBalance = statementPreview.lines.map((line, index) => {
+            const st = statementSyncCheck?.lineStatuses?.[line.key];
+            const resolvedBal = line.balance !== undefined && line.balance !== null
+              ? line.balance
+              : (!hasExplicitOpening && st?.projectedBalance !== undefined && st?.projectedBalance !== null
+                  ? Number(st.projectedBalance)
+                  : (clientComputedBalByKey.get(line.key) ?? null));
+            return {
+              ...line,
+              computedBalance: resolvedBal,
+              rowKeyId: line.key || `${index}`,
+            };
+          });
+
+          const estimatedFinalBalance = hasExplicitOpening
+            ? clientRunning
+            : (statementSyncCheck?.estimatedNewBalance !== undefined ? statementSyncCheck.estimatedNewBalance : clientRunning);
+
+          return (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
             <Alert
               type="info"
@@ -1103,11 +1149,21 @@ export const BankAccountsModule: React.FC = () => {
               </div>
               <div>
                 <div style={{ marginBottom: 6 }}>Số dư đầu kỳ</div>
-                <Input type="number" value={statementOpeningBalance} onChange={(event) => setStatementOpeningBalance(event.target.value)} placeholder="Không bắt buộc" />
+                <Input
+                  type="number"
+                  value={statementOpeningBalance}
+                  onChange={(event) => setStatementOpeningBalance(event.target.value)}
+                  placeholder={`${openingBase.toLocaleString('vi-VN')} ₫`}
+                />
               </div>
               <div>
                 <div style={{ marginBottom: 6 }}>Số dư cuối kỳ</div>
-                <Input type="number" value={statementClosingBalance} onChange={(event) => setStatementClosingBalance(event.target.value)} placeholder="Không bắt buộc" />
+                <Input
+                  type="number"
+                  value={statementClosingBalance}
+                  onChange={(event) => setStatementClosingBalance(event.target.value)}
+                  placeholder={`${estimatedFinalBalance.toLocaleString('vi-VN')} ₫`}
+                />
               </div>
             </div>
             <div style={{ color: '#64748B' }}>
@@ -1115,19 +1171,39 @@ export const BankAccountsModule: React.FC = () => {
               {statementSyncCheck
                 ? ` · ${statementSyncCheck.skippedAlreadySyncedCount.toLocaleString('vi-VN')} dòng trùng / đã đồng bộ · ${statementSyncCheck.newBankCount.toLocaleString('vi-VN')} dòng mới`
                 : ` · ${statementPreview.lines.filter((line) => line.duplicate).length.toLocaleString('vi-VN')} dòng trùng`}
-              {statementSyncCheck?.estimatedNewBalance !== undefined ? ` · Số dư dự kiến sau đồng bộ: ${statementSyncCheck.estimatedNewBalance.toLocaleString('vi-VN')} ₫` : ''}
+              {` · Số dư dự kiến sau đồng bộ: ${estimatedFinalBalance.toLocaleString('vi-VN')} ₫`}
             </div>
             <div className="transparent-table-card">
               <KTable
-                dataSource={statementPreview.lines.map((line, index) => ({ ...line, rowKeyId: line.key || `${index}` }))}
+                dataSource={previewRowsWithBalance}
                 rowKey="rowKeyId"
                 pagination={{ pageSize: 10 }}
                 scroll={{ x: 1200 }}
                 columns={[
                   { title: 'Ngày giao dịch', dataIndex: 'transactionDateTime', key: 'transactionDate', render: (_: unknown, record: ImportedBankStatementLine) => record.transactionDateTime || record.transactionDate },
                   { title: 'Loại', dataIndex: 'direction', key: 'direction', render: (value: string) => value === 'Thu' ? 'Tiền vào' : 'Tiền ra' },
-                  { title: 'Số tiền', dataIndex: 'amount', key: 'amount', render: (value: number) => value.toLocaleString('vi-VN') },
-                  { title: 'Số dư', dataIndex: 'balance', key: 'balance', render: (value?: number) => value == null ? '-' : value.toLocaleString('vi-VN') },
+                  {
+                    title: 'Số tiền',
+                    dataIndex: 'amount',
+                    key: 'amount',
+                    align: 'right' as const,
+                    render: (value: number, record: ImportedBankStatementLine) => (
+                      <span style={{ color: record.direction === 'Thu' ? '#16A34A' : '#DC2626', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>
+                        {record.direction === 'Thu' ? '+' : '-'}{Number(value || 0).toLocaleString('vi-VN')} ₫
+                      </span>
+                    ),
+                  },
+                  {
+                    title: 'Số dư',
+                    dataIndex: 'computedBalance',
+                    key: 'balance',
+                    align: 'right' as const,
+                    render: (value?: number | null) => (
+                      <span style={{ color: '#0F172A', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>
+                        {value == null ? '-' : `${Number(value).toLocaleString('vi-VN')} ₫`}
+                      </span>
+                    ),
+                  },
                   { title: 'Nội dung', dataIndex: 'description', key: 'description' },
                   { title: 'Đối tác', dataIndex: 'counterparty', key: 'counterparty' },
                   { title: 'Mã tham chiếu', dataIndex: 'reference', key: 'reference' },
@@ -1160,7 +1236,8 @@ export const BankAccountsModule: React.FC = () => {
               <Button type="primary" loading={savingStatement} onClick={() => void saveStatement()} style={{ backgroundColor: '#009688', borderColor: '#009688' }}>Đồng bộ & Lưu sao kê</Button>
             </div>
           </div>
-        )}
+          );
+        })()}
       </Modal>
       <Modal
         title="Đối soát sao kê ngân hàng"
@@ -1473,8 +1550,8 @@ export const BankAccountsModule: React.FC = () => {
                     if (rowWithBalance && rowWithBalance.balance !== null) {
                       return `${Number(rowWithBalance.balance).toLocaleString('vi-VN')} ₫`;
                     }
-                    const net = totalIn - totalOut;
-                    return `${net >= 0 ? '+' : ''}${net.toLocaleString('vi-VN')} ₫`;
+                    const net = Number(targetStatementAccount?.balance || 0) + totalIn - totalOut;
+                    return `${net.toLocaleString('vi-VN')} ₫`;
                   })()}
                 </div>
               </div>

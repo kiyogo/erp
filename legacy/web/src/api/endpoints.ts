@@ -2172,6 +2172,7 @@ export const taxHubApi = {
       skippedCashCount?: number;
       failedCashCount?: number;
       matchedEventCount?: number;
+      openingBalanceBase?: number;
       estimatedNewBalance?: number;
       reconciledBankBalance?: number;
       statementClosingBalance?: number | null;
@@ -2179,6 +2180,7 @@ export const taxHubApi = {
         status: string;
         alreadySynced: boolean;
         alreadyPostedCash: boolean;
+        projectedBalance?: number | null;
         matchedBankTxId?: string;
         matchedCashCode?: string;
         matchedRef?: string;
