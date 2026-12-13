@@ -1015,7 +1015,7 @@ export async function fetchLiveModelsForConnectionRow(connRow) {
       const data = await res.json();
       const rawList = Array.isArray(data.data) ? data.data : [];
       const models = rawList
-        .slice(0, 80)
+        .slice(0, 300)
         .filter((m) => m && m.id)
         .map((m) => ({ id: String(m.id), name: String(m.name || m.id) }));
       if (models.length > 0) return models;

@@ -200,6 +200,109 @@ export const AiAgentModule: React.FC = () => {
     [connections, selectedConnectionId],
   );
 
+  // Danh sách toàn bộ model khả dụng trên tất cả tài khoản AI đang kết nối (kèm tìm kiếm)
+  const allAvailableModelOptions = useMemo(() => {
+    const activeConns = connections.filter((c) => c.status !== 'disabled');
+    const seen = new Set<string>();
+    const list: Array<{ value: string; label: string }> = [];
+
+    for (const conn of activeConns) {
+      const spec = providers.find((p) => p.id === conn.provider);
+      const mergedModels = new Map<string, string>();
+      for (const m of conn.models || []) {
+        if (m?.id) mergedModels.set(m.id, m.name || m.id);
+      }
+      if (conn.defaultModel && !mergedModels.has(conn.defaultModel)) {
+        mergedModels.set(conn.defaultModel, conn.defaultModel);
+      }
+      for (const m of spec?.models || []) {
+        if (m?.id && !mergedModels.has(m.id)) mergedModels.set(m.id, m.name || m.id);
+      }
+      mergedModels.forEach((mName, mId) => {
+        const key = `${conn.id}::${mId}`;
+        if (seen.has(key)) return;
+        seen.add(key);
+        const displayModel = mName === mId ? mId : `${mName} (${mId})`;
+        list.push({
+          value: key,
+          label: activeConns.length > 1 ? `${displayModel} · ${conn.name}` : displayModel,
+        });
+      });
+    }
+
+    if (list.length === 0) {
+      for (const spec of providers) {
+        for (const m of spec.models || []) {
+          const key = `catalog::${m.id}`;
+          if (seen.has(key)) continue;
+          seen.add(key);
+          list.push({
+            value: key,
+            label: `${m.name} (${m.id}) · ${spec.name}`,
+          });
+        }
+      }
+    }
+    return list;
+  }, [connections, providers]);
+
+  const selectedUnifiedModelValue = useMemo(() => {
+    if (activeConnection && selectedModel) {
+      const exact = `${activeConnection.id}::${selectedModel}`;
+      if (allAvailableModelOptions.some((o) => o.value === exact)) return exact;
+    }
+    return allAvailableModelOptions[0]?.value || undefined;
+  }, [activeConnection, selectedModel, allAvailableModelOptions]);
+
+  const handleSelectUnifiedModel = (compositeVal: string) => {
+    const raw = String(compositeVal || '');
+    const sep = raw.indexOf('::');
+    if (sep <= 0) return;
+    const connId = raw.slice(0, sep);
+    const modelId = raw.slice(sep + 2);
+    if (connId !== 'catalog') {
+      setSelectedConnectionId(connId);
+    }
+    setSelectedModel(modelId);
+  };
+
+  const handleInlineConnectionModelChange = async (conn: AiProviderConnection, nextModel: string) => {
+    const cleanModel = String(nextModel || '').trim();
+    if (!cleanModel || cleanModel === conn.defaultModel) return;
+    try {
+      await aiAgentApi.updateConnection(conn.id, { defaultModel: cleanModel });
+      setConnections((prev) => prev.map((c) => (c.id === conn.id ? { ...c, defaultModel: cleanModel } : c)));
+      if (selectedConnectionId === conn.id) setSelectedModel(cleanModel);
+      message.success(`Đã đổi model mặc định của ${conn.name} sang ${cleanModel}.`);
+    } catch (err: any) {
+      message.error(err?.response?.data?.message || 'Không đổi được model mặc định.');
+    }
+  };
+
+  const handleRefreshAllModels = async () => {
+    const activeConns = connections.filter((c) => c.status !== 'disabled');
+    if (!activeConns.length) {
+      message.warning('Chưa có tài khoản AI nào đang hoạt động để tải danh sách model.');
+      return;
+    }
+    setLoadingInit(true);
+    try {
+      let total = 0;
+      for (const conn of activeConns) {
+        try {
+          const { data } = await aiAgentApi.discoverModels(conn.id);
+          total += data.models.length;
+        } catch {
+          // Ignore individual provider failures when refreshing all
+        }
+      }
+      await loadAll();
+      message.success(`Đã đồng bộ danh sách ${total} model khả dụng từ các tài khoản AI.`);
+    } finally {
+      setLoadingInit(false);
+    }
+  };
+
   const fullMcpUrl = typeof window !== 'undefined'
     ? `${window.location.origin}${mcpEndpointPath}`
     : mcpEndpointPath;
@@ -727,8 +830,31 @@ export const AiAgentModule: React.FC = () => {
     },
     {
       title: 'Model mặc định',
-      dataIndex: 'defaultModel',
       key: 'defaultModel',
+      width: 280,
+      render: (_: any, row: AiProviderConnection) => {
+        const spec = providers.find((p) => p.id === row.provider);
+        const merged = Array.from(
+          new Map(
+            [
+              ...(row.models || []),
+              ...(spec?.models || []),
+              ...(row.defaultModel ? [{ id: row.defaultModel, name: row.defaultModel }] : []),
+            ].map((m) => [m.id, { value: m.id, label: m.name === m.id ? m.id : `${m.name} (${m.id})` }]),
+          ).values(),
+        );
+        return (
+          <Select
+            showSearch
+            optionFilterProp="label"
+            style={{ width: 260 }}
+            value={row.defaultModel || undefined}
+            placeholder="Chọn model"
+            onChange={(val: string) => void handleInlineConnectionModelChange(row, String(val || ''))}
+            options={merged}
+          />
+        );
+      },
     },
     {
       title: 'Ưu tiên và Lượt dùng',
@@ -930,22 +1056,24 @@ export const AiAgentModule: React.FC = () => {
                   .filter((c) => c.status !== 'disabled')
                   .map((c) => ({ value: c.id, label: `${c.name} (${c.provider})` }))}
               />
-              <span style={{ fontSize: 12, color: '#64748B' }}>Model đang dùng</span>
-              <Select
-                showSearch
-                optionFilterProp="label"
-                placeholder="Chọn model AI"
-                value={selectedModel || undefined}
-                onChange={(val: string) => setSelectedModel(String(val || ''))}
-                options={Array.from(
-                  new Map(
-                    [
-                      ...(activeConnection?.models || []),
-                      ...(selectedModel ? [{ id: selectedModel, name: selectedModel }] : []),
-                    ].map((m) => [m.id, { value: m.id, label: m.name === m.id ? m.id : `${m.name} (${m.id})` }]),
-                  ).values(),
-                )}
-              />
+              <span style={{ fontSize: 12, color: '#64748B' }}>Chọn Model AI (tất cả model có)</span>
+              <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                <Select
+                  showSearch
+                  optionFilterProp="label"
+                  placeholder="Chọn model AI..."
+                  style={{ flex: 1, minWidth: 0 }}
+                  value={selectedUnifiedModelValue}
+                  onChange={handleSelectUnifiedModel}
+                  options={allAvailableModelOptions}
+                />
+                <Button
+                  title="Tải lại toàn bộ danh sách model thật"
+                  icon={<ReloadOutlined />}
+                  loading={loadingInit}
+                  onClick={() => void handleRefreshAllModels()}
+                />
+              </div>
               <Select
                 value={autoFallback ? 'on' : 'off'}
                 onChange={(v: string) => setAutoFallback(v === 'on')}
@@ -999,6 +1127,29 @@ export const AiAgentModule: React.FC = () => {
 
           {/* Right pane: Chat stream + Tool Calls / Actions */}
           <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 14, display: 'flex', flexDirection: 'column', gap: 12, minWidth: 0 }}>
+            {/* Top model selector bar directly above chat */}
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', flex: 1 }}>
+                <span style={{ fontSize: 13, color: '#475569' }}>Model AI:</span>
+                <Select
+                  aria-label="Menu chọn tất cả model AI"
+                  showSearch
+                  optionFilterProp="label"
+                  placeholder="Chọn model AI..."
+                  style={{ minWidth: 320, maxWidth: 460 }}
+                  value={selectedUnifiedModelValue}
+                  onChange={handleSelectUnifiedModel}
+                  options={allAvailableModelOptions}
+                />
+                <Button icon={<ReloadOutlined />} loading={loadingInit} onClick={() => void handleRefreshAllModels()}>
+                  Tải danh sách model
+                </Button>
+              </div>
+              <span style={{ fontSize: 12, color: '#64748B' }}>
+                {`${allAvailableModelOptions.length} model khả dụng`}
+              </span>
+            </div>
+
             {connections.filter((c) => c.status === 'active').length === 0 && (
               <Alert
                 type="warning"
@@ -1325,30 +1476,23 @@ export const AiAgentModule: React.FC = () => {
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
             <span style={{ fontSize: 13, color: '#334155' }}>Model mặc định</span>
-            {((editingConn?.models?.length || 0) > 0 || (selectedProviderSpec?.models?.length || 0) > 0) ? (
-              <Select
-                showSearch
-                optionFilterProp="label"
-                placeholder={selectedProviderSpec?.defaultModel || 'Chọn model'}
-                value={formModel || undefined}
-                onChange={(v: string) => setFormModel(String(v || ''))}
-                options={Array.from(
-                  new Map(
-                    [
-                      ...(editingConn?.models || []),
-                      ...(selectedProviderSpec?.models || []),
-                      ...(formModel ? [{ id: formModel, name: formModel }] : []),
-                    ].map((m) => [m.id, { value: m.id, label: m.name === m.id ? m.id : `${m.name} (${m.id})` }]),
-                  ).values(),
-                )}
-              />
-            ) : (
-              <Input
-                placeholder={selectedProviderSpec?.defaultModel || 'Nhập mã model'}
-                value={formModel}
-                onChange={(e) => setFormModel(e.target.value)}
-              />
-            )}
+            <Select
+              showSearch
+              optionFilterProp="label"
+              placeholder={selectedProviderSpec?.defaultModel || 'Chọn model'}
+              value={formModel || undefined}
+              onChange={(v: string) => setFormModel(String(v || ''))}
+              options={Array.from(
+                new Map(
+                  [
+                    ...(editingConn?.models || []),
+                    ...(selectedProviderSpec?.models || []),
+                    ...(formProvider === 'custom' ? providers.flatMap((p) => p.models || []) : []),
+                    ...(formModel ? [{ id: formModel, name: formModel }] : []),
+                  ].map((m) => [m.id, { value: m.id, label: m.name === m.id ? m.id : `${m.name} (${m.id})` }]),
+                ).values(),
+              )}
+            />
           </div>
 
           {(formAuthType === 'apikey' || editingConn) && (
