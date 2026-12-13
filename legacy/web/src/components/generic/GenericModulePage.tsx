@@ -87,6 +87,7 @@ import { SalesModule } from '../../modules/finance/SalesModule';
 import { InventoryModule } from '../../modules/finance/InventoryModule';
 import { InternalTransferModule } from '../../modules/finance/InternalTransferModule';
 import { SePayEInvoiceConfigPanel } from '../../modules/finance/SePayEInvoicePanel';
+import { CashSettingsModule } from '../../modules/finance/CashSettingsModule';
 
 // CRM submodules
 import { CRMModule, CRMOverviewModule } from '../../modules/crm/CRMModule';
@@ -377,6 +378,8 @@ export const GenericModulePage: React.FC = () => {
   if (p === '/finance/overview') return <FinanceOverviewModule />;
   if (p === '/finance/analysis') return <FinanceAnalysisModule />;
   if (p === '/finance/cash/flow') return <CashFlowModule />;
+  if (p === '/finance/cash/settings') return <CashSettingsModule />;
+  if (p === '/finance/cash/settings-group') return <Navigate to={`/admin/finance/cash/settings${searchHash}`} replace />;
   if (p === '/finance/cash/audit') return <CashCountModule />;
   if (p === '/finance/cash/petty') return <Navigate to="/admin/finance/cash/flow" replace />;
   if (p.startsWith('/finance/cash/loans')) return <LoansModule />;

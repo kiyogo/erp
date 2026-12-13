@@ -1999,6 +1999,19 @@ export interface TaxHubUnpostedBankCashItem {
   department?: string;
   staffEmployeeCode?: string;
   status?: 'Đã hoàn thành' | 'Chờ duyệt';
+  skipAutoDraftEInvoice?: boolean;
+  autoPostToCash?: boolean;
+  matchedBy?: 'external_web' | 'auto_rule' | 'default';
+  matchedRuleId?: string;
+  matchedRuleName?: string;
+  externalTxId?: string;
+  externalRefTxId?: string;
+  externalOrderCode?: string;
+  externalIntegrationId?: string;
+  externalIntegrationName?: string;
+  externalServiceName?: string;
+  externalCustomerName?: string;
+  externalAmountMismatch?: boolean;
 }
 
 export interface TaxHubUnpostedBankPreviewResponse {
@@ -2016,6 +2029,13 @@ export interface TaxHubUnpostedBankPreviewResponse {
     regimeName: string;
     chartSource: string;
     validPostingOptions: Array<{ code: string; name: string }>;
+  };
+  automationSummary?: {
+    usingBuiltInFallback: boolean;
+    activeRulesCount: number;
+    activeIntegrationsCount: number;
+    matchedWebCount: number;
+    matchedRuleCount: number;
   };
   gatewaySync?: any;
   totalUnposted: number;
@@ -2398,4 +2418,200 @@ export const aiAgentApi = {
     api.post<{ session: AiAgentSession }>('/ai/sessions', payload || {}),
   deleteSession: (id: string) => api.delete<{ deleted: boolean }>(`/ai/sessions/${encodeURIComponent(id)}`),
   listMessages: (sessionId: string) => api.get<{ messages: AiAgentMessage[] }>(`/ai/sessions/${encodeURIComponent(sessionId)}/messages`),
+};
+
+// =========================================================================
+// Cash & Bank External Web Integrations, Auto-Classification Rules & Alerts
+// =========================================================================
+export interface CashWebIntegration {
+  id: string;
+  code: string;
+  name: string;
+  websiteUrl: string;
+  apiKeyPrefix: string;
+  pullUrl: string;
+  hasPullAuthHeader: boolean;
+  paymentCodePrefixes: string[];
+  defaultBankAccountId: string;
+  defaultBankAccountName: string;
+  defaultIncomeCategory: string;
+  defaultExpenseCategory: string;
+  defaultIncomeCreditAccount: string;
+  defaultExpenseDebitAccount: string;
+  descriptionTemplate: string;
+  autoPostToCash: boolean;
+  skipEinvoiceDraft: boolean;
+  isActive: boolean;
+  lastSyncAt: string | null;
+  lastError: string;
+  stats: {
+    totalTxCount: number;
+    unmatchedCount: number;
+    matchedBankCount: number;
+    postedCashCount: number;
+    mismatchCount: number;
+  };
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CashExternalTransaction {
+  id: string;
+  integrationId: string;
+  integrationCode: string;
+  integrationName: string;
+  externalTxId: string;
+  orderCode: string;
+  direction: 'in' | 'out';
+  amount: number;
+  feeAmount: number;
+  netAmount: number;
+  currency: string;
+  occurredAt: string;
+  customerName: string;
+  customerContact: string;
+  serviceName: string;
+  description: string;
+  suggestedCategory: string;
+  bankAccountNumber: string;
+  status: string;
+  reconcileStatus: 'unmatched' | 'matched_bank' | 'amount_mismatch' | 'posted_cash';
+  bankTxId: string | null;
+  bankSummary?: {
+    id: string;
+    bankBrand: string;
+    accountNumber: string;
+    transactionDate: string;
+    amount: number;
+    referenceCode: string;
+    content: string;
+  } | null;
+  cashTransactionId: string | null;
+  cashSummary?: {
+    id: string;
+    code: string;
+    transactionDate: string;
+    status: string;
+    amount: number;
+  } | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CashBankReconciliationAlerts {
+  summary: {
+    totalAlerts: number;
+    cashWithoutBankCount: number;
+    cashWithoutBankTotalVnd: number;
+    externalWithoutBankCount: number;
+    externalWithoutBankTotalVnd: number;
+    amountMismatchCount: number;
+    bankMatchedPendingCashCount: number;
+  };
+  cashWithoutBankStatement: Array<{
+    id: string;
+    code: string;
+    transactionType: string;
+    category: string;
+    amount: number;
+    transactionDate: string;
+    counterparty: string;
+    accountName: string;
+    sourceAccountId: string;
+    status: string;
+    reference: string;
+    sourceDocument: string;
+    reason: string;
+  }>;
+  externalWithoutBankStatement: Array<{
+    id: string;
+    integrationId: string;
+    integrationCode: string;
+    integrationName: string;
+    externalTxId: string;
+    orderCode: string;
+    direction: 'in' | 'out';
+    amount: number;
+    netAmount: number;
+    occurredAt: string;
+    customerName: string;
+    serviceName: string;
+    description: string;
+    bankAccountNumber: string;
+    reconcileStatus: string;
+    reason: string;
+  }>;
+  amountMismatches: Array<{
+    id: string;
+    integrationName: string;
+    orderCode: string;
+    amount: number;
+    bankAmount: number | null;
+    bankDate: string;
+    customerName: string;
+    reason: string;
+  }>;
+  bankMatchedPendingCash: Array<{
+    id: string;
+    integrationName: string;
+    orderCode: string;
+    amount: number;
+    bankDate: string;
+    customerName: string;
+    serviceName: string;
+  }>;
+}
+
+export interface CashAutoRule {
+  id: string;
+  name: string;
+  transferType: 'in' | 'out' | 'all';
+  bankAccountId: string;
+  bankAccountName: string;
+  integrationId: string;
+  integrationName: string;
+  matchField: 'content' | 'counterparty' | 'any';
+  matchMode: 'contains' | 'starts_with' | 'exact' | 'regex';
+  keywords: string;
+  category: string;
+  counterAccountCode: string;
+  descriptionTemplate: string;
+  skipEinvoiceDraft: boolean;
+  autoPostToCash: boolean;
+  priority: number;
+  isActive: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export const cashIntegrationsApi = {
+  listIntegrations: () => api.get<{ items: CashWebIntegration[] }>('/finance/cash/integrations'),
+  createIntegration: (payload: Record<string, unknown>) =>
+    api.post<{ integration: CashWebIntegration; apiKey: string }>('/finance/cash/integrations', payload),
+  updateIntegration: (id: string, payload: Record<string, unknown>) =>
+    api.put<{ integration: CashWebIntegration }>(`/finance/cash/integrations/${encodeURIComponent(id)}`, payload),
+  deleteIntegration: (id: string) =>
+    api.delete<{ ok: boolean; id: string }>(`/finance/cash/integrations/${encodeURIComponent(id)}`),
+  rotateIntegrationKey: (id: string) =>
+    api.post<{ apiKey: string; apiKeyPrefix: string }>(`/finance/cash/integrations/${encodeURIComponent(id)}/rotate-key`, {}),
+  pullIntegration: (id: string) =>
+    api.post<{ ok: boolean; fetchedCount: number; imported: number; updated: number; skippedInvalid: number; reconciliation: any }>(`/finance/cash/integrations/${encodeURIComponent(id)}/pull`, {}, { timeout: 30000 }),
+  listExternalTransactions: (params?: { integrationId?: string; reconcileStatus?: string; direction?: string; q?: string; limit?: number }) =>
+    api.get<{ total: number; items: CashExternalTransaction[] }>('/finance/cash/external-transactions', { params }),
+  reconcileExternalTransactions: (payload?: { integrationId?: string; autoPostToCash?: boolean }) =>
+    api.post<{ ok: boolean; scanned: number; matchedBank: number; amountMismatch: number; postedCash: number; alreadyPosted: number; unmatched: number }>('/finance/cash/external-transactions/reconcile', payload || {}, { timeout: 60000 }),
+  deleteExternalTransaction: (id: string) =>
+    api.delete<{ ok: boolean; id: string }>(`/finance/cash/external-transactions/${encodeURIComponent(id)}`),
+  getReconciliationAlerts: () =>
+    api.get<CashBankReconciliationAlerts>('/finance/cash/reconciliation-alerts'),
+  listAutoRules: () =>
+    api.get<{ usingBuiltInFallback: boolean; starterTemplatesCount: number; items: CashAutoRule[] }>('/finance/cash/auto-rules'),
+  createAutoRule: (payload: Record<string, unknown>) =>
+    api.post<{ rule: CashAutoRule }>('/finance/cash/auto-rules', payload),
+  updateAutoRule: (id: string, payload: Record<string, unknown>) =>
+    api.put<{ rule: CashAutoRule }>(`/finance/cash/auto-rules/${encodeURIComponent(id)}`, payload),
+  deleteAutoRule: (id: string) =>
+    api.delete<{ ok: boolean; id: string }>(`/finance/cash/auto-rules/${encodeURIComponent(id)}`),
+  seedDefaultAutoRules: () =>
+    api.post<{ ok: boolean; createdCount: number }>('/finance/cash/auto-rules/seed-defaults', {}),
 };

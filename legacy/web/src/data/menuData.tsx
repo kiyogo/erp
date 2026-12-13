@@ -215,6 +215,14 @@ export const KIYOVN_MENU_ITEMS: MenuItem[] = [
           { id: 'fin-cash-transfer', title: 'Chuyển tiền nội bộ', path: '/admin/finance/cash/transfer' },
           { id: 'fin-cash-audit', title: 'Kiểm kê quỹ', path: '/admin/finance/cash/audit' },
           { id: 'fin-cash-loans', title: 'Khoản vay', path: '/admin/finance/cash/loans' },
+          {
+            id: 'fin-cash-settings-group',
+            title: 'Thiết lập',
+            path: '/admin/finance/cash/settings-group',
+            children: [
+              { id: 'fin-cash-settings', title: 'Cài đặt', path: '/admin/finance/cash/settings' },
+            ],
+          },
         ],
       },
       {

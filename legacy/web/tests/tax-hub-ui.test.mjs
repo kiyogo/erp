@@ -11,6 +11,7 @@ const panels = [
   'src/modules/finance/SePayEInvoicePanel.tsx',
   'src/modules/finance/EInvoiceModule.tsx',
   'src/modules/finance/CashTransactionsModule.tsx',
+  'src/modules/finance/CashSettingsModule.tsx',
   'src/modules/finance/TaxDynamicPanels.tsx',
   'src/modules/admin/OpenApiConnectorsPanel.tsx',
   'src/modules/finance/FinanceMasterSelects.tsx',
@@ -90,6 +91,36 @@ test('Features are placed inside existing ERP pages with zero duplicate menus or
   assert.match(cash, /getUnpostedBankPreview/);
   assert.match(cash, /Xuất nhanh file Excel/);
   assert.match(cash, /postBankTransactionsToCash/);
+  assert.match(cash, /getReconciliationAlerts/);
+  assert.match(cash, /reconcileExternalTransactions/);
+  assert.match(cash, /\/admin\/finance\/cash\/settings/);
+
+  // 8. Cash & Bank Settings (Thiết lập -> Cài đặt) and zero legacy kiyomc references
+  assert.match(menu, /fin-cash-settings-group/);
+  assert.match(menu, /\/admin\/finance\/cash\/settings/);
+  assert.match(read('src/components/generic/GenericModulePage.tsx'), /CashSettingsModule/);
+  const cashSettings = read('src/modules/finance/CashSettingsModule.tsx');
+  assert.match(cashSettings, /cash-integrations\/external\/transactions/);
+  assert.match(cashSettings, /Cảnh báo thiếu sao kê/);
+  assert.match(cashSettings, /Quy tắc tự động điền Diễn giải/);
+});
+
+test('Zero legacy kiyomc.com / KMCNAP hardcoded references in legacy/web/src', () => {
+  const hits = [];
+  const walk = (dir) => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) walk(full);
+      else if (/\.(ts|tsx|js|jsx|mjs|css)$/.test(entry.name)) {
+        const content = readFileSync(full, 'utf8');
+        if (/kiyomc|kmcnap/i.test(content)) {
+          hits.push(path.relative(webRoot, full));
+        }
+      }
+    }
+  };
+  walk(path.join(webRoot, 'src'));
+  assert.deepEqual(hits, [], `Legacy kiyomc/kmcnap references found in src: ${hits.join(', ')}`);
 });
 
 test('Zero em-dash (U+2014) characters anywhere in legacy/web/src', () => {

@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   PlusOutlined,
   SearchOutlined,
@@ -17,6 +18,8 @@ import {
   DownloadOutlined,
   UndoOutlined,
   CloseOutlined,
+  SettingOutlined,
+  ApiOutlined,
 } from '@ant-design/icons';
 import { KTable } from '../../components/KTable';
 import { Modal, Form, Input, Select, Button, message, Tag, Drawer, Alert } from '../../custom-ui';
@@ -39,6 +42,8 @@ import {
   TaxHubBankCashSummaryItem,
   TaxHubUnpostedBankCashItem,
   TaxHubUnpostedBankPreviewResponse,
+  cashIntegrationsApi,
+  CashBankReconciliationAlerts,
 } from '../../api/endpoints';
 import { dataService } from '../../services/dataService';
 import { EmployeeSelect } from '../hr/EmployeeSelect';
@@ -52,10 +57,12 @@ import {
   BankBatchContentMode,
   BankBatchInvoiceFilter,
   BankBatchLegalFilter,
+  BankBatchSourceFilter,
   BankBatchSortBy,
   filterAndSortBankCashBatch,
   countActiveBatchFilters,
   formatVndFilterInput,
+  renderQuickDescriptionTemplate,
 } from './bankCashBatchFilter';
 
 export type EnterpriseCashTransaction = FinanceCashTransaction;
@@ -107,6 +114,7 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
   typeFilterDefault = 'all',
 }) => {
   const [data, setData] = useState<EnterpriseCashTransaction[]>([]);
+  const navigate = useNavigate();
   const [loading, setLoading] = useState(false);
   const [searchText, setSearchText] = useState('');
   const [typeFilter, setTypeFilter] = useState<'all' | 'Thu' | 'Chi' | 'pending'>(typeFilterDefault);
@@ -175,6 +183,9 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
   const autoSyncInitialMapRef = useRef<Map<string, TaxHubUnpostedBankCashItem>>(new Map());
   const [autoSyncAccountingCtx, setAutoSyncAccountingCtx] = useState<TaxHubUnpostedBankPreviewResponse['accountingContext'] | null>(null);
   const [autoSyncBankInfo, setAutoSyncBankInfo] = useState<TaxHubUnpostedBankPreviewResponse['bankAccount'] | null>(null);
+  const [autoSyncAutomationSummary, setAutoSyncAutomationSummary] = useState<TaxHubUnpostedBankPreviewResponse['automationSummary'] | null>(null);
+  const [reconciliationAlerts, setReconciliationAlerts] = useState<CashBankReconciliationAlerts | null>(null);
+  const [reconcilingWebInModal, setReconcilingWebInModal] = useState(false);
   const batchTableSectionRef = useRef<HTMLDivElement>(null);
   const [selectedBatchKeys, setSelectedBatchKeys] = useState<string[]>([]);
   const [batchPage, setBatchPage] = useState(1);
@@ -281,9 +292,19 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
     }
   };
 
+  const loadReconciliationAlerts = async () => {
+    try {
+      const { data: res } = await cashIntegrationsApi.getReconciliationAlerts();
+      setReconciliationAlerts(res || null);
+    } catch {
+      setReconciliationAlerts(null);
+    }
+  };
+
   useEffect(() => {
     void loadCategories();
     void loadBankSyncSummary();
+    void loadReconciliationAlerts();
     void financePaymentAccountsApi.getAccounts().then(response => {
       if (!Array.isArray(response.data?.accounts)) throw new Error('Dữ liệu tài khoản không hợp lệ.');
       setCashAccounts(response.data.accounts);
@@ -895,6 +916,7 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
       autoSyncInitialMapRef.current = new Map(rows.map((r) => [r.bankTxId, { ...r }]));
       setAutoSyncBankInfo(res.bankAccount || null);
       setAutoSyncAccountingCtx(res.accountingContext || null);
+      setAutoSyncAutomationSummary(res.automationSummary || null);
       setAutoSyncPreview(rows);
       // Tuyệt đối không tự động tích chọn giao dịch để kế toán chủ động lọc và tích chọn thủ công
       setSelectedBatchKeys([]);
@@ -955,7 +977,9 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
         next.recipientOrPayer = bulkRecipient.trim();
         next.payerName = bulkRecipient.trim();
       }
-      if (bulkDescription.trim()) next.description = bulkDescription.trim();
+      if (bulkDescription.trim()) {
+        next.description = renderQuickDescriptionTemplate(bulkDescription, next);
+      }
       if (bulkBusiness.trim()) next.business = bulkBusiness.trim();
       if (bulkCounterAccount.trim()) {
         const cleanAcc = bulkCounterAccount.trim().toUpperCase();
@@ -1117,6 +1141,7 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
       await Promise.all([
         loadData(),
         loadBankSyncSummary(selectedSyncBankId),
+        loadReconciliationAlerts(),
         financePaymentAccountsApi.getAccounts().then(response => {
           if (Array.isArray(response.data?.accounts)) setCashAccounts(response.data.accounts);
         }).catch(() => {}),
@@ -1204,7 +1229,7 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
             allowClear
           />
 
-          <Button icon={<ReloadOutlined />} loading={loading} onClick={() => void loadData()}>
+          <Button icon={<ReloadOutlined />} loading={loading} onClick={() => { void loadData(); void loadReconciliationAlerts(); }}>
             Làm mới
           </Button>
 
@@ -1213,6 +1238,13 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
             onClick={() => void openAutoSyncDialog()}
           >
             {totalUnpostedBankTx > 0 ? `Thu chi tự động (${totalUnpostedBankTx.toLocaleString('vi-VN')})` : 'Thu chi tự động'}
+          </Button>
+
+          <Button
+            icon={<SettingOutlined />}
+            onClick={() => navigate('/admin/finance/cash/settings')}
+          >
+            Cài đặt
           </Button>
 
           <Button
@@ -1225,6 +1257,34 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
           </Button>
         </div>
       </div>
+
+      {reconciliationAlerts && reconciliationAlerts.summary.totalAlerts > 0 && (
+        <div style={{ marginBottom: 12 }}>
+          <Alert
+            type="warning"
+            showIcon
+            message={`Cảnh báo đối chiếu sao kê ngân hàng: ${reconciliationAlerts.summary.totalAlerts} mục cần kiểm tra`}
+            description={
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                <span>
+                  {reconciliationAlerts.summary.cashWithoutBankCount > 0
+                    ? `Có ${reconciliationAlerts.summary.cashWithoutBankCount} phiếu Thu chi ngân hàng (${reconciliationAlerts.summary.cashWithoutBankTotalVnd.toLocaleString('vi-VN')} ₫) chưa có bản ghi sao kê ngân hàng. `
+                    : ''}
+                  {reconciliationAlerts.summary.externalWithoutBankCount > 0
+                    ? `Có ${reconciliationAlerts.summary.externalWithoutBankCount} giao dịch từ web tích hợp (${reconciliationAlerts.summary.externalWithoutBankTotalVnd.toLocaleString('vi-VN')} ₫) chưa thấy sao kê ngân hàng. `
+                    : ''}
+                  {reconciliationAlerts.summary.amountMismatchCount > 0
+                    ? `Có ${reconciliationAlerts.summary.amountMismatchCount} giao dịch web lệch số tiền với sao kê.`
+                    : ''}
+                </span>
+                <Button onClick={() => navigate('/admin/finance/cash/settings?tab=alerts')}>
+                  Xem chi tiết cảnh báo
+                </Button>
+              </div>
+            }
+          />
+        </div>
+      )}
 
       <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, marginBottom: 12 }}>
         <Input aria-label="Từ ngày" type="date" value={dateFrom} onChange={event => { setDateFrom(event.target.value); setCurrentPage(1); }} style={{ width: 160 }} />
@@ -1745,6 +1805,23 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
                     onChange={(e) => updateBatchPreviewRow(row.bankTxId, { description: e.target.value })}
                     maxLength={500}
                   />
+                  {row.matchedBy === 'external_web' ? (
+                    <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', alignItems: 'center' }}>
+                      <Tag color={row.externalAmountMismatch ? 'error' : 'cyan'}>
+                        {`Web: ${row.externalIntegrationName || 'Web tích hợp'}${row.externalOrderCode ? ` · ${row.externalOrderCode}` : ''}`}
+                      </Tag>
+                      {row.externalServiceName ? (
+                        <span style={{ fontSize: 11.5, color: '#0F766E' }}>{row.externalServiceName}</span>
+                      ) : null}
+                      {row.externalAmountMismatch ? (
+                        <Tag color="error">Lệch số tiền web</Tag>
+                      ) : null}
+                    </div>
+                  ) : row.matchedBy === 'auto_rule' && row.matchedRuleName ? (
+                    <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', alignItems: 'center' }}>
+                      <Tag color="blue">{`Quy tắc: ${row.matchedRuleName}`}</Tag>
+                    </div>
+                  ) : null}
                   {row.content ? (
                     <span
                       title={row.content}
@@ -1866,6 +1943,37 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
                   </Button>
                 </div>
                 <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                  <Button
+                    icon={<ApiOutlined />}
+                    loading={reconcilingWebInModal}
+                    onClick={async () => {
+                      setReconcilingWebInModal(true);
+                      try {
+                        const res = await cashIntegrationsApi.reconcileExternalTransactions();
+                        const d = res.data;
+                        message.success(`Đã đối chiếu web tích hợp: khớp ${d.matchedBank} sao kê, tự ghi ${d.postedCash} phiếu mới.`);
+                        await Promise.all([
+                          loadAutoSyncPreview({ bankId: selectedSyncBankId }),
+                          loadReconciliationAlerts(),
+                        ]);
+                      } catch (err: any) {
+                        message.error(err?.response?.data?.message || 'Không thể đối chiếu dữ liệu web tích hợp.');
+                      } finally {
+                        setReconcilingWebInModal(false);
+                      }
+                    }}
+                  >
+                    Đối chiếu Web tích hợp
+                  </Button>
+                  <Button
+                    icon={<SettingOutlined />}
+                    onClick={() => {
+                      setAutoSyncOpen(false);
+                      navigate('/admin/finance/cash/settings');
+                    }}
+                  >
+                    Cài đặt Web và Quy tắc
+                  </Button>
                   <Button loading={autoSyncLoading} icon={<ReloadOutlined />} onClick={() => void loadAutoSyncPreview()}>
                     Tải lại bảng
                   </Button>
@@ -1879,6 +1987,22 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
                   </Button>
                 </div>
               </div>
+
+              {autoSyncAutomationSummary && (autoSyncAutomationSummary.matchedWebCount > 0 || autoSyncAutomationSummary.matchedRuleCount > 0 || autoSyncAutomationSummary.activeIntegrationsCount > 0) && (
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, fontSize: 12.5, color: '#334155' }}>
+                  <span>
+                    {`Tự động nhận diện nội dung: ${autoSyncAutomationSummary.matchedWebCount} dòng khớp Web tích hợp, ${autoSyncAutomationSummary.matchedRuleCount} dòng khớp Quy tắc tự động (${autoSyncAutomationSummary.usingBuiltInFallback ? 'đang dùng bộ mặc định hệ thống' : `${autoSyncAutomationSummary.activeRulesCount} quy tắc đang bật`}).`}
+                  </span>
+                  <Button
+                    onClick={() => {
+                      setAutoSyncOpen(false);
+                      navigate('/admin/finance/cash/settings?tab=rules');
+                    }}
+                  >
+                    Tùy chỉnh quy tắc diễn giải
+                  </Button>
+                </div>
+              )}
 
               {/* Filter & metadata 4-column grid */}
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
@@ -2080,6 +2204,20 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
                     value={`${autoSyncAccountingCtx?.regime || 'TT99'} · Số dư ${Number(autoSyncBankInfo?.currentBalance || 0).toLocaleString('vi-VN')} ₫`}
                   />
                 </div>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                  <span style={{ fontSize: 13, color: '#334155' }}>Nguồn tự động điền nội dung</span>
+                  <Select
+                    aria-label="Lọc theo nguồn tự động điền"
+                    value={batchFilters.sourceFilter || 'all'}
+                    onChange={(val: string) => updateBatchFilter('sourceFilter', (val || 'all') as BankBatchSourceFilter)}
+                    options={[
+                      { value: 'all', label: 'Tất cả nguồn nhận diện' },
+                      { value: 'external_web', label: 'Đã khớp Web tích hợp' },
+                      { value: 'auto_rule', label: 'Đã khớp Quy tắc tự động' },
+                      { value: 'default', label: 'Mặc định chưa khớp quy tắc' },
+                    ]}
+                  />
+                </div>
               </div>
 
               {/* Bulk row mapper for selected rows */}
@@ -2115,8 +2253,8 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
                     allowClear
                   />
                   <Input
-                    style={{ width: 215 }}
-                    placeholder="Gán nhanh diễn giải"
+                    style={{ width: 255 }}
+                    placeholder="Gán nhanh diễn giải hoặc mẫu {{category}} - {{counterparty}}"
                     value={bulkDescription}
                     onChange={(e) => setBulkDescription(e.target.value)}
                     allowClear
@@ -2137,6 +2275,22 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
                   >
                     Khôi phục mặc định
                   </Button>
+                </div>
+                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', fontSize: 12, color: '#64748B' }}>
+                  <span>Mẫu diễn giải nhanh:</span>
+                  {[
+                    '{{category}} - {{counterparty}}',
+                    '{{category}} - {{customerName}} ({{orderCode}})',
+                    '{{category}} - {{serviceName}} - {{customerName}}',
+                  ].map((tpl) => (
+                    <Tag
+                      key={tpl}
+                      style={{ cursor: 'pointer' }}
+                      onClick={() => setBulkDescription(tpl)}
+                    >
+                      {tpl}
+                    </Tag>
+                  ))}
                 </div>
               </div>
 
