@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { ReloadOutlined } from '@ant-design/icons';
+import { ExportMenuButton } from '../../components/common/ExportMenuButton';
 import { KTable } from '../../components/KTable';
 import { Button, DatePicker, Select, Tag, message } from '../../custom-ui';
 import { crmContactsApi, CrmContact, financeOverviewApi, FinanceOverviewSummary } from '../../api/endpoints';
@@ -93,7 +94,29 @@ export const CashFlowModule: React.FC = () => {
           <h1 style={{ margin: 0, color: '#0F172A', fontSize: 20, fontWeight: 400 }}>Tổng quan dòng tiền</h1>
           <div style={{ marginTop: 4, color: '#64748B', fontSize: 13 }}>Tổng hợp từ các phiếu thu, phiếu chi đã hoàn thành. Số liệu hiện hỗ trợ VND.</div>
         </div>
-        <Button icon={<ReloadOutlined />} loading={loading} onClick={() => void loadData()}>Làm mới</Button>
+        <div style={{ display: 'flex', gap: 8 }}>
+          <ExportMenuButton
+            label="Xuất"
+            fileName={`Bao_cao_dong_tien_${period}`}
+            title="Báo cáo Tổng quan dòng tiền"
+            getMatrix={() => ({
+              headers: ['Nguồn', 'Tài khoản', 'Nội dung thu chi', 'Số phiếu', 'Thu (VND)', 'Chi (VND)', 'Thuần (VND)'],
+              rows: [
+                ...rows.map((r) => [
+                  r.source === 'bank' ? 'Ngân hàng' : 'Quỹ tiền mặt',
+                  r.accountName || '',
+                  r.category || '',
+                  r.voucherCount || 0,
+                  r.income || 0,
+                  r.expense || 0,
+                  r.net || 0,
+                ]),
+                ['TONG', 'Tổng cộng kỳ', '', '', totals.receipts, totals.disbursements, totals.net],
+              ],
+            })}
+          />
+          <Button icon={<ReloadOutlined />} loading={loading} onClick={() => void loadData()}>Làm mới</Button>
+        </div>
       </div>
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(190px, 100%), 1fr))', gap: 10, marginBottom: 14 }}>

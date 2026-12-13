@@ -9,6 +9,7 @@ import {
   SyncOutlined,
 } from '@ant-design/icons';
 import { KTable } from '../../components/KTable';
+import { ExportMenuButton } from '../../components/common/ExportMenuButton';
 import {
   Alert,
   Button,
@@ -615,6 +616,29 @@ export const SyncedEInvoiceQueue: React.FC<{
             {selectedSyncableIds.length > 0 ? `Cập nhật CQT đã chọn (${selectedSyncableIds.length})` : 'Đồng bộ từ SePay và cập nhật CQT'}
           </Button>
         )}
+        <ExportMenuButton
+          label="Xuất"
+          fileName={draftsOnly ? 'Hoa_don_dien_tu_cho_phat_hanh' : 'Danh_sach_hoa_don_dien_tu'}
+          title={draftsOnly ? 'Hóa đơn điện tử chờ phát hành' : 'Danh sách Hóa đơn điện tử'}
+          disabled={rows.length === 0}
+          getMatrix={() => ({
+            headers: ['Mã tham chiếu', 'Ký hiệu', 'Số HĐ', 'Ngày phát hành', 'Người mua', 'MST', 'Email', 'Tiền hàng', 'Thuế GTGT', 'Tổng tiền', 'Mã CQT', 'Trạng thái'],
+            rows: rows.map((r: any) => [
+              r.referenceCode || '',
+              r.invoiceSeries || '',
+              r.invoiceNumber || '',
+              r.issuedDate || '',
+              r.buyerName || '',
+              r.buyerTaxCode || '',
+              r.buyerEmail || '',
+              Number(r.subtotalAmount || 0),
+              Number(r.vatAmount || 0),
+              Number(r.totalAmount || 0),
+              r.cqtCode || '',
+              r.status || '',
+            ]),
+          })}
+        />
       </div>
       <div className="transparent-table-card">
         <KTable

@@ -6,6 +6,7 @@ import { SmartTableFooterAggregations } from './smart-table/SmartTableFooterAggr
 import { SmartTableCellEditor } from './smart-table/SmartTableCellEditor';
 import { exportTableToCsv } from './smart-table/utils';
 import { AggregateOperation, BulkActionItem } from './smart-table/types';
+import { ExportMenuButton, exportMatrixToExcel, extractTableExportMatrix } from './smart-table/exportBridge';
 
 export interface KTableProps<T extends object = any> extends TableProps<T> {
   viewKeyPrefix?: string;
@@ -30,6 +31,8 @@ export interface KTableProps<T extends object = any> extends TableProps<T> {
 
   // Export
   exportFileName?: string;
+  exportTitle?: string;
+  enableExport?: boolean;
 }
 
 export function resolveTableRowKey<T extends object = any>(
@@ -90,6 +93,8 @@ export function KTable<T extends object>({
   enableKeyboardNavigation = false,
   onCellChange,
   exportFileName,
+  exportTitle,
+  enableExport = true,
 
   ...rest
 }: KTableProps<T>) {
@@ -480,12 +485,46 @@ export function KTable<T extends object>({
 
   const selectedCount = rowSelection?.selectedRowKeys?.length || 0;
 
+  const autoExportName = useMemo(() => {
+    if (exportFileName) return exportFileName.replace(/\.(xlsx|csv|pdf|json)$/i, '');
+    if (viewKeyPrefix && viewKeyPrefix !== 'table') return viewKeyPrefix;
+    if (typeof window !== 'undefined' && window.location?.pathname) {
+      const slug = window.location.pathname.replace(/^\/admin\/?/, '').replace(/[^a-zA-Z0-9]+/g, '_').replace(/^_|_$/g, '');
+      if (slug) return `kiyovn_${slug}`;
+    }
+    return 'kiyovn_du_lieu';
+  }, [exportFileName, viewKeyPrefix]);
+
+  const canAutoExport = useMemo(() => {
+    if (!enableExport || sourceRows.length === 0) return false;
+    const sample = extractTableExportMatrix(rawColumns, sourceRows.slice(0, 1));
+    return sample.headers.length >= 2;
+  }, [enableExport, rawColumns, sourceRows]);
+
   return (
     <div
       ref={containerRef}
       className={`kiyovn-data-table-shell ${mobileInfiniteMode ? 'kiyovn-data-table-mobile-infinite' : ''}`}
       style={{ width: '100%', maxWidth: '100%', boxSizing: 'border-box', position: 'relative' }}
     >
+      {canAutoExport && (
+        <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', marginBottom: 8 }}>
+          <ExportMenuButton
+            label={selectedCount > 0 ? `Xuất (${selectedCount} dòng)` : 'Xuất'}
+            fileName={autoExportName}
+            title={exportTitle || autoExportName}
+            getMatrix={() => extractTableExportMatrix(rawColumns, selectedCount > 0 ? selectedRows : sourceRows)}
+            extraActions={selectedCount > 0 ? [
+              {
+                key: 'export-all-xlsx',
+                label: `Xuất toàn bộ (${sourceRows.length} dòng · Excel)`,
+                onClick: () => exportMatrixToExcel(autoExportName, extractTableExportMatrix(rawColumns, sourceRows)),
+              },
+            ] : undefined}
+          />
+        </div>
+      )}
+
       {/* Table chuẩn 100% Native Ant Design / Kiyovn Custom UI */}
       <Table<T>
         scroll={rest.scroll || { x: 'max-content' }}

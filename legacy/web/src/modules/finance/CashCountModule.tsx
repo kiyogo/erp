@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { EditOutlined, PaperClipOutlined, PlusOutlined, SearchOutlined } from '@ant-design/icons';
 import { KTable } from '../../components/KTable';
+import { ExportMenuButton } from '../../components/common/ExportMenuButton';
 import { filesApi, financeCashApi, financeCashCountsApi, financePaymentAccountsApi, FinanceCashTransaction, FinancePaymentAccount } from '../../api/endpoints';
 import { dataService } from '../../services/dataService';
 import { Button, DatePicker, Input, message, Modal, Select, Tag } from '../../custom-ui';
@@ -311,7 +312,29 @@ export const CashCountModule: React.FC = () => {
     <div style={{ padding: '16px 10px', width: '100%', boxSizing: 'border-box' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap', marginBottom: 14 }}>
         <div><h1 style={{ margin: 0, color: '#0F172A', fontSize: 20 }}>Kiểm kê quỹ</h1><div style={{ marginTop: 4, color: '#64748B', fontSize: 13 }}>Danh sách phiếu kiểm kê tiền mặt tại quỹ.</div></div>
-        <Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>Thêm</Button>
+        <div style={{ display: 'flex', gap: 8 }}>
+          <ExportMenuButton
+            label="Xuất"
+            fileName="So_kiem_ke_quy"
+            title="Danh sách phiếu kiểm kê tiền mặt tại quỹ"
+            disabled={sortedRecords.length === 0}
+            getMatrix={() => ({
+              headers: ['Số phiếu', 'Ngày kiểm kê', 'Giờ', 'Quỹ tiền mặt', 'Số dư sổ', 'Kiểm kê thực tế', 'Chênh lệch', 'Người kiểm kê', 'Trạng thái'],
+              rows: sortedRecords.map((r) => [
+                r.code,
+                r.countDate,
+                r.time,
+                r.cashAccountName,
+                r.bookBalance,
+                r.actualBalance,
+                r.difference,
+                r.counterName,
+                r.status,
+              ]),
+            })}
+          />
+          <Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>Thêm</Button>
+        </div>
       </div>
 
       <KTable dataSource={sortedRecords} columns={columns} loading={loading} rowKey="key" pagination={{ pageSize: 10 }} locale={{ emptyText: 'Chưa có phiếu kiểm kê quỹ.' }} />

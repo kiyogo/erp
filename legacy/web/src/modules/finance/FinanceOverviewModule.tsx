@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { ArrowDownOutlined, ArrowUpOutlined, ReloadOutlined } from '@ant-design/icons';
+import { ExportMenuButton } from '../../components/common/ExportMenuButton';
 import { useNavigate } from 'react-router-dom';
 import { Button, Input, Progress, Select, message } from '../../custom-ui';
 import { financeOverviewApi, FinanceOverviewSummary, financePaymentAccountsApi, FinancePaymentAccount } from '../../api/endpoints';
@@ -120,6 +121,25 @@ export const FinanceOverviewModule: React.FC = () => {
           ]} />
           <Input aria-label="Từ ngày tổng quan" type="date" disabled={period !== 'custom'} value={dateRange.dateFrom} onChange={event => { setPeriod('custom'); setDateRange(current => ({ ...current, dateFrom: event.target.value })); }} style={{ width: 160 }} />
           <Input aria-label="Đến ngày tổng quan" type="date" disabled={period !== 'custom'} value={dateRange.dateTo} onChange={event => { setPeriod('custom'); setDateRange(current => ({ ...current, dateTo: event.target.value })); }} style={{ width: 160 }} />
+          <ExportMenuButton
+            label="Xuất"
+            fileName={`Tong_quan_tai_chinh_${period}`}
+            title="Tổng quan tài chính doanh nghiệp"
+            getMatrix={() => ({
+              headers: ['Chỉ tiêu tài chính', 'Giá trị (VND)', 'Ghi chú'],
+              rows: [
+                ['Thực thu trong khoảng chọn', income, `${dateRange.dateFrom || ''} đến ${dateRange.dateTo || ''}`],
+                ['Thực chi trong khoảng chọn', expense, `${dateRange.dateFrom || ''} đến ${dateRange.dateTo || ''}`],
+                ['Dòng tiền thuần', income - expense, ''],
+                ['Chứng từ chờ duyệt', pending, 'Phiếu thu chi chưa hoàn thành'],
+                ['Tiền mặt tại quỹ', cashBalance, `${paymentAccounts.filter((a) => a.source === 'petty').length} quỹ hoạt động`],
+                ['Tiền gửi ngân hàng', bankBalance, `${paymentAccounts.filter((a) => a.source === 'bank').length} tài khoản hoạt động`],
+                ['Phải thu còn lại (TK 131)', outstandingReceivable, `Quá hạn: ${overdueReceivable.toLocaleString('vi-VN')} đ`],
+                ['Phải trả còn lại (TK 331)', outstandingPayable, `Quá hạn: ${overduePayable.toLocaleString('vi-VN')} đ`],
+                ['Tổng giá trị tồn kho', inventoryValue, `${inventoryRows.length} mặt hàng`],
+              ],
+            })}
+          />
           <Button icon={<ReloadOutlined />} loading={loading} onClick={() => void loadData()}>Làm mới</Button>
         </div>
       </div>

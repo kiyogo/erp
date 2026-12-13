@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { ReloadOutlined } from '@ant-design/icons';
+import { ExportMenuButton } from '../../components/common/ExportMenuButton';
 import { Button, Select, message } from '../../custom-ui';
 import { financeCashApi, financeDocumentsApi, systemApi, type FinanceCashTransaction, type FinanceDocument } from '../../api/endpoints';
 import { dataService } from '../../services/dataService';
@@ -86,6 +87,27 @@ export const FinanceAnalysisModule: React.FC = () => {
         </div>
         <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
           <Select value={selectedQuarter} options={quarters.map(value => ({ value, label: `Quý ${value.slice(-1)} · ${value.slice(0, 4)}` }))} onChange={setSelectedQuarter} style={{ width: 190 }} />
+          <ExportMenuButton
+            label="Xuất"
+            fileName={`Phan_tich_tai_chinh_${selectedQuarter}`}
+            title={`Báo cáo Phân tích tài chính ${selectedQuarter}`}
+            getMatrix={() => ({
+              headers: ['Nhóm chỉ tiêu', 'Chỉ tiêu', 'Kỳ này', 'Kỳ trước'],
+              rows: [
+                ['Kết quả kế toán', 'Doanh thu ghi sổ', current?.revenue ?? 0, prior?.revenue ?? 0],
+                ['Kết quả kế toán', 'Chi phí ghi sổ', current?.expenses ?? 0, prior?.expenses ?? 0],
+                ['Kết quả kế toán', 'Kết quả kế toán (Lãi/Lỗ)', current?.profit ?? 0, prior?.profit ?? 0],
+                ['Kết quả kế toán', 'Biên lợi nhuận (%)', current?.netMargin ?? 0, prior?.netMargin ?? 0],
+                ['Dòng tiền', 'Thực thu', current?.cashIn ?? 0, prior?.cashIn ?? 0],
+                ['Dòng tiền', 'Thực chi', current?.cashOut ?? 0, prior?.cashOut ?? 0],
+                ['Dòng tiền', 'Dòng tiền thuần', current?.netCash ?? 0, prior?.netCash ?? 0],
+                ['Ngân sách', 'Ngân sách phân bổ', budget?.allocated ?? 0, ''],
+                ['Ngân sách', 'Thực chi ghi nhận', budget?.actualSpent ?? 0, ''],
+                ['Công nợ', 'Phải thu còn lại (TK 131)', outstanding?.receivable ?? 0, `Quá hạn: ${outstanding?.overdueReceivable ?? 0}`],
+                ['Công nợ', 'Phải trả còn lại (TK 331)', outstanding?.payable ?? 0, `Quá hạn: ${outstanding?.overduePayable ?? 0}`],
+              ],
+            })}
+          />
           <Button icon={<ReloadOutlined />} loading={loading} onClick={() => void loadData()}>Làm mới</Button>
         </div>
       </div>

@@ -9,6 +9,7 @@ import {
   DollarOutlined,
 } from '@ant-design/icons';
 import { KTable } from '../../components/KTable';
+import { ExportMenuButton } from '../../components/common/ExportMenuButton';
 import { Modal, Form, Input, Select, Button, message, Tag, Progress, Segmented, Checkbox, Switch, Alert } from '../../custom-ui';
 import { ContactSelect } from '../crm/ContactSelect';
 import { EmployeeSelect } from '../hr/EmployeeSelect';
@@ -621,6 +622,19 @@ const SalesDocumentsModule: React.FC = () => {
           ]}
         />
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <ExportMenuButton
+            label="Xuất"
+            fileName="Danh_sach_chung_tu_ban_hang"
+            title="Danh sách chứng từ bán hàng"
+            disabled={filteredData.length === 0}
+            getMatrix={() => ({
+              headers: ['Số CT', 'Phân loại', 'Ngày CT', 'Khách hàng', 'MST', 'Nội dung', 'Thuế suất (%)', 'Tiền thuế', 'Tổng cộng', 'Đã thu', 'Trạng thái'],
+              rows: filteredData.map((d) => [
+                d.code, d.subtype, d.documentDate, d.partnerName, d.taxCode || '', d.description || '',
+                d.vatRate || 0, d.vatAmount || 0, d.amount || 0, d.paidAmount || 0, d.status,
+              ]),
+            })}
+          />
           <Button onClick={() => setCreditLimitsOpen(true)}>Hạn mức tín dụng</Button>
           <Button onClick={() => navigate('/admin/finance/e-invoice')}>Hóa đơn điện tử</Button>
           <Button onClick={() => navigate('/admin/finance/sales/returns')}>Trả lại hàng bán</Button>

@@ -8,6 +8,7 @@ import {
   SafetyCertificateOutlined,
 } from '@ant-design/icons';
 import { KTable } from '../../components/KTable';
+import { ExportMenuButton } from '../../components/common/ExportMenuButton';
 import { Modal, Form, Input, Select, Button, message, Tag, Progress, Segmented, Checkbox, Switch, Alert } from '../../custom-ui';
 import {
   financeDocumentsApi,
@@ -465,6 +466,19 @@ const PurchasingDocumentsModule: React.FC = () => {
           ]}
         />
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <ExportMenuButton
+            label="Xuất"
+            fileName="Danh_sach_chung_tu_mua_hang"
+            title="Danh sách chứng từ mua hàng"
+            disabled={filteredData.length === 0}
+            getMatrix={() => ({
+              headers: ['Số CT', 'Phân loại', 'Ngày CT', 'Nhà cung cấp', 'MST', 'Nội dung', 'Thuế suất (%)', 'Tiền thuế', 'Tổng cộng', 'Đã chi', 'Trạng thái'],
+              rows: filteredData.map((d) => [
+                d.code, d.subtype, d.documentDate, d.partnerName, d.taxCode || '', d.description || '',
+                d.vatRate || 0, d.vatAmount || 0, d.amount || 0, d.paidAmount || 0, d.status,
+              ]),
+            })}
+          />
           <Button onClick={() => setLandedCostOpen(true)}>Phân bổ CP mua và GRNI</Button>
           <Button onClick={() => navigate('/admin/finance/purchasing/requests')}>Đề nghị mua sắm</Button>
           <Button onClick={() => navigate('/admin/finance/purchasing/returns')}>Trả lại hàng mua</Button>
