@@ -17146,7 +17146,45 @@ async function handleRequest(request, response) {
       FROM users u LEFT JOIN employee_profiles p ON p.user_id = u.id
       WHERE u.role != 'ADMIN'
       ORDER BY u.created_at DESC`).all();
-    sendJson(response, 200, { data: rows.map((r) => serializeEmployeeSummary(r, r, actor)) });
+    const mapped = rows.map((r) => serializeEmployeeSummary(r, r, actor));
+    const hasPageParam = url.searchParams.has('page');
+    if (!hasPageParam) {
+      sendJson(response, 200, { data: mapped });
+      return;
+    }
+
+    const normText = (v) => String(v || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[đĐ]/g, 'd').toLowerCase().trim();
+    const page = Math.max(1, Math.floor(Number(url.searchParams.get('page') || 1)) || 1);
+    const limit = Math.min(200, Math.max(1, Math.floor(Number(url.searchParams.get('limit') || 10)) || 10));
+    const q = normText(url.searchParams.get('q') || '');
+    const department = normText(url.searchParams.get('department') || '');
+    const activeOnly = url.searchParams.get('activeOnly') === '1' || url.searchParams.get('activeOnly') === 'true';
+    const excludeRaw = String(url.searchParams.get('excludeIds') || '').trim();
+    const excludeSet = new Set(excludeRaw ? excludeRaw.split(',').map((s) => s.trim().toLowerCase()).filter(Boolean) : []);
+
+    const filtered = mapped.filter((emp) => {
+      if (activeOnly && emp.isActive === false) return false;
+      if (excludeSet.size > 0) {
+        const idNorm = String(emp.id || '').trim().toLowerCase();
+        const codeNorm = String(emp.employeeCode || emp.code || '').trim().toLowerCase();
+        if ((idNorm && excludeSet.has(idNorm)) || (codeNorm && excludeSet.has(codeNorm))) return false;
+      }
+      if (department && normText(emp.department) !== department) return false;
+      if (q) {
+        const hay = normText(`${emp.name || ''} ${emp.fullName || ''} ${emp.employeeCode || ''} ${emp.code || ''} ${emp.email || ''} ${emp.phone || ''} ${emp.department || ''} ${emp.position || ''}`);
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+
+    const total = filtered.length;
+    const totalPages = Math.max(1, Math.ceil(total / limit));
+    const safePage = Math.min(page, totalPages);
+    const offset = (safePage - 1) * limit;
+    sendJson(response, 200, {
+      data: filtered.slice(offset, offset + limit),
+      pagination: { page: safePage, pageSize: limit, total, totalPages },
+    });
     return;
   }
 
