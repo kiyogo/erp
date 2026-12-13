@@ -22,6 +22,7 @@ import { AccountingProcessFlow, QuickAccountingButton } from './AccountingProces
 import { OpeningBalancesTab, SubLedgerReconciliationTab } from './OpeningAndReconcilePanel';
 import { FinancialStatementsPanel } from './FinancialStatementsPanel';
 import { PeriodLockAndAuditPanel } from './PeriodLockAndAuditPanel';
+import { VoucherControlPanel } from './VoucherControlPanel';
 
 interface LedgerEntry {
   key: string;
@@ -164,7 +165,7 @@ export const GeneralLedgerModule: React.FC<{ subType?: string }> = () => {
   const [reverseDate, setReverseDate] = useState('');
   const [reopenModalOpen, setReopenModalOpen] = useState(false);
   const [reopenReason, setReopenReason] = useState('');
-  const [closeSubTab, setCloseSubTab] = useState<'audit' | 'lock' | 'closing'>('audit');
+  const [closeSubTab, setCloseSubTab] = useState<'audit' | 'lock' | 'closing' | 'trash' | 'renumber' | 'numbering'>('audit');
   const [periodWorking, setPeriodWorking] = useState(false);
   const [journalLines, setJournalLines] = useState<JournalLineDraft[]>(() => defaultJournalLines());
   const [form] = Form.useForm();
@@ -582,12 +583,18 @@ export const GeneralLedgerModule: React.FC<{ subType?: string }> = () => {
             options={[
               { value: 'audit', label: 'Kiểm tra sổ sách' },
               { value: 'lock', label: 'Khóa sổ kỳ kế toán' },
-              { value: 'closing', label: 'Kết chuyển lãi lỗ cuối kỳ' },
+              { value: 'closing', label: 'Kết chuyển lãi lỗ' },
+              { value: 'renumber', label: 'Đánh lại số CT' },
+              { value: 'trash', label: 'Thùng rác (1 năm)' },
+              { value: 'numbering', label: 'Đánh số 30 loại CT' },
             ]}
           />
 
           {closeSubTab === 'audit' && <PeriodLockAndAuditPanel mode="audit" />}
           {closeSubTab === 'lock' && <PeriodLockAndAuditPanel mode="lock" />}
+          {closeSubTab === 'renumber' && <VoucherControlPanel mode="renumber" />}
+          {closeSubTab === 'trash' && <VoucherControlPanel mode="trash" />}
+          {closeSubTab === 'numbering' && <VoucherControlPanel mode="numbering" />}
 
           {closeSubTab === 'closing' && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 14, maxWidth: 840 }}>

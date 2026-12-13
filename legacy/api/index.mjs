@@ -75,6 +75,15 @@ import {
   computeDebtOffsetCandidates,
   computeFiscalYearRollover,
 } from './debtOffsetAndFiscalYear.mjs';
+import {
+  DEFAULT_VOUCHER_NUMBERING_RULES,
+  RENUMBERABLE_TYPES,
+  RequestKeyIdempotencyGuard,
+  buildBatchRenumberPreview,
+  computeTrashPurgeAfterIso,
+  formatVoucherNumber,
+  mergeVoucherNumberingRules,
+} from './voucherControlEngine.mjs';
 import { LEAVE_TYPES, MIN_REST_BETWEEN_SHIFTS_HOURS, addDaysIsoDate, annualLeaveEntitlement, carryOverDays, annualLeaveLabel, isMinor, leaveDaysProblem, normalizeLeaveType, nightHoursOfShift, overtimeMinMultiplier, restBetweenShiftsHours, shiftLegalProblems } from './attendanceRules.mjs';
 import { documentPaymentPlan, paymentJournalLines } from './paymentRules.mjs';
 import { disposalFigures, disposalFinalProblem, disposalJournal, disposalWarnings, isSaleDisposal } from './assetDisposalRules.mjs';
@@ -8841,12 +8850,18 @@ function allowOrigin(request, response) {
   if (/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(origin) || configuredOrigins.includes(origin)) {
     response.setHeader('Access-Control-Allow-Origin', origin);
     response.setHeader('Vary', 'Origin');
-    response.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type, X-File-Name, X-Parent-Id, X-Origin-Module, X-Security-Pin, X-Workflow-Otp, X-Passkey-Proof, X-Kiyo-App-Id, Idempotency-Key');
+    response.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type, X-File-Name, X-Parent-Id, X-Origin-Module, X-Security-Pin, X-Workflow-Otp, X-Passkey-Proof, X-Kiyo-App-Id, Idempotency-Key, X-Request-Key');
     response.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
   }
 }
 
+const requestKeyGuard = new RequestKeyIdempotencyGuard();
+
 function sendJson(response, status, payload) {
+  if (response.__idempotencyKey) {
+    requestKeyGuard.complete(response.__idempotencyKey, status, payload);
+    response.__idempotencyDone = true;
+  }
   response.writeHead(status, {
     'Content-Type': 'application/json; charset=utf-8',
     'Cache-Control': 'no-store',
@@ -9412,6 +9427,27 @@ async function handleRequest(request, response) {
   }
   if (resource.length > 1 && resource.endsWith('/')) {
     resource = resource.slice(0, -1);
+  }
+  if (['POST', 'PUT', 'PATCH'].includes(request.method)) {
+    const rawReqKey = String(request.headers['x-request-key'] || request.headers['idempotency-key'] || '').trim();
+    if (rawReqKey.length >= 8 && rawReqKey.length <= 128) {
+      const authScope = String(request.headers.authorization || '').slice(-24) || 'anon';
+      const compositeKey = `${authScope}:${request.method}:${resource}:${rawReqKey}`;
+      const decision = requestKeyGuard.check(compositeKey);
+      if (decision.state === 'in_flight') {
+        sendJson(response, 409, { message: 'Yêu cầu này đang được xử lý, vui lòng không bấm lặp lại.' });
+        return;
+      }
+      if (decision.state === 'replay') {
+        response.setHeader('X-Idempotent-Replay', 'true');
+        sendJson(response, decision.statusCode, decision.payload);
+        return;
+      }
+      response.__idempotencyKey = compositeKey;
+      response.once('close', () => {
+        if (!response.__idempotencyDone) requestKeyGuard.release(compositeKey);
+      });
+    }
   }
   const taxHubHandled = await handleTaxHubRequest({
     request,
@@ -12451,6 +12487,327 @@ async function handleRequest(request, response) {
       externalError,
       internalMatches,
     });
+    return;
+  }
+
+  // ===== Phase 8: 30-Type Voucher Numbering, Batch Renumbering & 1-Year Voucher Trash =====
+  const VOUCHER_NUMBERING_SETTING_KEY = 'finance_voucher_numbering_v1';
+  const VOUCHER_TRASH_META_KEY = 'finance_voucher_trash_meta_v1';
+  const PRESERVED_VOUCHER_NUMBERS_KEY = 'finance_preserved_voucher_numbers_v1';
+
+  const loadVoucherNumbering = async () => {
+    const row = await db.prepare('SELECT value_json FROM kv_store WHERE key = ? LIMIT 1').get(VOUCHER_NUMBERING_SETTING_KEY);
+    const saved = row ? parseJsonArray(row.value_json) : [];
+    return mergeVoucherNumberingRules(saved);
+  };
+  const saveVoucherNumbering = async (rules) => {
+    await db.prepare(`INSERT INTO kv_store (key, value_json, updated_at) VALUES (?, ?, ?)
+      ON CONFLICT(key) DO UPDATE SET value_json = excluded.value_json, updated_at = excluded.updated_at`)
+      .run(VOUCHER_NUMBERING_SETTING_KEY, JSON.stringify(rules), now());
+  };
+
+  if (request.method === 'GET' && resource === '/finance/voucher-numbering') {
+    await requireAuth(request);
+    const rules = await loadVoucherNumbering();
+    const curYear = todayInVietnam().slice(0, 4);
+    const curMonth = todayInVietnam().slice(5, 7);
+    const enriched = rules.map((r) => ({
+      ...r,
+      previewNext: formatVoucherNumber(r, r.nextNumber, { year: curYear, month: curMonth }),
+    }));
+    sendJson(response, 200, { rules: enriched, renumerableTypes: RENUMBERABLE_TYPES });
+    return;
+  }
+
+  const numberingCodeMatch = /^\/finance\/voucher-numbering\/([^/]+)$/.exec(resource);
+  if (request.method === 'PUT' && numberingCodeMatch) {
+    const actor = await requireAdmin(request);
+    const code = decodeURIComponent(numberingCodeMatch[1]).toUpperCase().trim();
+    const payload = await readJson(request, 16 * 1024);
+    const rules = await loadVoucherNumbering();
+    const idx = rules.findIndex((r) => r.code === code);
+    if (idx < 0) throw new HttpError(404, `Không tìm thấy loại chứng từ ${code}.`);
+    if (rules[idx].lockedToEInvoice) {
+      throw new HttpError(422, 'Hóa đơn bán ra (HDBR) cấp số theo ký hiệu HĐĐT của cơ quan thuế, không thể sửa quy tắc đánh số thủ công.');
+    }
+    const nextRules = rules.map((r, i) => (i === idx ? {
+      ...r,
+      prefix: String(payload.prefix ?? r.prefix).trim().slice(0, 12) || r.prefix,
+      digits: Math.min(8, Math.max(3, Math.round(Number(payload.digits ?? r.digits) || r.digits))),
+      includeYear: payload.includeYear !== undefined ? Boolean(payload.includeYear) : r.includeYear,
+      includeBranch: payload.includeBranch !== undefined ? Boolean(payload.includeBranch) : r.includeBranch,
+      resetCycle: ['yearly', 'monthly', 'never'].includes(payload.resetCycle) ? payload.resetCycle : r.resetCycle,
+      nextNumber: Math.max(1, Math.round(Number(payload.nextNumber ?? r.nextNumber) || 1)),
+    } : r));
+    await saveVoucherNumbering(nextRules);
+    await recordAuditEvent(actor.id, 'update_voucher_numbering', 'finance_voucher_numbering', code, nextRules[idx]);
+    const curYear = todayInVietnam().slice(0, 4);
+    const curMonth = todayInVietnam().slice(5, 7);
+    sendJson(response, 200, {
+      rule: { ...nextRules[idx], previewNext: formatVoucherNumber(nextRules[idx], nextRules[idx].nextNumber, { year: curYear, month: curMonth }) },
+    });
+    return;
+  }
+
+  const loadRenumberCandidateRecords = async (voucherType) => {
+    const code = String(voucherType || '').toUpperCase().trim();
+    if (!RENUMBERABLE_TYPES.includes(code)) {
+      throw new HttpError(422, `Loại chứng từ ${code} không thuộc nhóm được phép đánh lại số hàng loạt (${RENUMBERABLE_TYPES.join(', ')}).`);
+    }
+    if (['PT', 'PC', 'BC', 'BN'].includes(code)) {
+      const rows = await db.prepare("SELECT id, record_key, payload_json, created_at FROM collection_records WHERE scope = 'finance_cash_transactions'").all();
+      return rows
+        .map((r) => {
+          const p = parseJsonObject(r.payload_json);
+          const isBank = String(p.source || '').toLowerCase() === 'bank' || Boolean(p.bankAccountId);
+          const isIn = String(p.type || '').toLowerCase() === 'thu';
+          const inferred = isBank ? (isIn ? 'BC' : 'BN') : (isIn ? 'PT' : 'PC');
+          return {
+            id: r.id,
+            key: r.record_key,
+            scope: 'finance_cash_transactions',
+            inferredType: inferred,
+            date: p.date || p.accountingDate || '',
+            voucherCode: p.voucherCode || p.code || r.record_key,
+            description: p.description || p.reason || '',
+            amount: Number(p.amount || 0),
+            status: p.status || '',
+            createdAt: r.created_at,
+          };
+        })
+        .filter((x) => x.inferredType === code);
+    }
+    const scopeMap = { CT: 'finance_internal_transfers', KK: 'finance_cash_counts', PK: 'finance_general_ledger' };
+    const scope = scopeMap[code];
+    const rows = await db.prepare('SELECT id, record_key, payload_json, created_at FROM collection_records WHERE scope = ?').all(scope);
+    return rows
+      .map((r) => {
+        const p = parseJsonObject(r.payload_json);
+        return {
+          id: r.id,
+          key: r.record_key,
+          scope,
+          sourceModule: p.sourceModule || '',
+          date: p.entryDate || p.date || p.countDate || '',
+          voucherCode: p.voucherCode || p.code || r.record_key,
+          description: p.description || '',
+          amount: Number(p.amount || p.actualTotal || 0),
+          status: p.status || '',
+          createdAt: r.created_at,
+        };
+      })
+      .filter((x) => code !== 'PK' || !x.sourceModule || x.sourceModule === 'general_ledger' || x.sourceModule === 'manual');
+  };
+
+  if (request.method === 'POST' && resource === '/finance/voucher-renumber/preview') {
+    await requireAdmin(request);
+    const payload = await readJson(request, 16 * 1024);
+    const voucherType = requiredText(payload.voucherType, 'Loại chứng từ', 12).toUpperCase();
+    const fromDate = requiredIsoDate(payload.fromDate, 'Từ ngày');
+    const toDate = requiredIsoDate(payload.toDate, 'Đến ngày');
+    if (fromDate > toDate) throw new HttpError(422, 'Từ ngày không được lớn hơn Đến ngày.');
+    const rules = await loadVoucherNumbering();
+    const rule = rules.find((r) => r.code === voucherType);
+    if (!rule) throw new HttpError(404, 'Không tìm thấy quy tắc đánh số.');
+    const records = await loadRenumberCandidateRecords(voucherType);
+    const preview = buildBatchRenumberPreview({
+      records,
+      rule,
+      fromDate,
+      toDate,
+      startNumber: Number(payload.startNumber || 1),
+      sortOrder: payload.sortOrder === 'desc' ? 'desc' : 'asc',
+      branchCode: String(payload.branchCode || '').trim(),
+    });
+    sendJson(response, 200, preview);
+    return;
+  }
+
+  if (request.method === 'POST' && resource === '/finance/voucher-renumber/apply') {
+    const actor = await requireAdmin(request);
+    const profile = await requireAccountingProfile();
+    const payload = await readJson(request, 32 * 1024);
+    const voucherType = requiredText(payload.voucherType, 'Loại chứng từ', 12).toUpperCase();
+    const fromDate = requiredIsoDate(payload.fromDate, 'Từ ngày');
+    const toDate = requiredIsoDate(payload.toDate, 'Đến ngày');
+    const reason = requiredText(payload.reason, 'Lý do đánh lại số chứng từ', 400);
+    if (fromDate > toDate) throw new HttpError(422, 'Từ ngày không được lớn hơn Đến ngày.');
+    const rules = await loadVoucherNumbering();
+    const rule = rules.find((r) => r.code === voucherType);
+    if (!rule) throw new HttpError(404, 'Không tìm thấy quy tắc đánh số.');
+    const records = await loadRenumberCandidateRecords(voucherType);
+    const preview = buildBatchRenumberPreview({
+      records,
+      rule,
+      fromDate,
+      toDate,
+      startNumber: Number(payload.startNumber || 1),
+      sortOrder: payload.sortOrder === 'desc' ? 'desc' : 'asc',
+      branchCode: String(payload.branchCode || '').trim(),
+    });
+    if (preview.items.length === 0) {
+      throw new HttpError(422, 'Không có chứng từ hợp lệ nào trong khoảng ngày đã chọn để đánh lại số.');
+    }
+    const ts = now();
+    let updatedCount = 0;
+    await db.transaction(async () => {
+      for (const item of preview.items) {
+        if (!item.changed) continue;
+        await requireOpenLedgerPeriod(item.entryDate, profile, actor);
+        const row = await db.prepare('SELECT id, payload_json FROM collection_records WHERE id = ? LIMIT 1').get(item.id);
+        if (!row) continue;
+        const parsed = parseJsonObject(row.payload_json);
+        const nextPayload = { ...parsed, voucherCode: item.newNumber, code: item.newNumber, renumberedAt: ts, renumberedBy: actor.name };
+        await db.prepare('UPDATE collection_records SET payload_json = ?, updated_at = ? WHERE id = ?')
+          .run(JSON.stringify(nextPayload), ts, row.id);
+        updatedCount += 1;
+        // Also synchronize matching GL voucherCode if linked via sourceReference
+        if (item.scope !== 'finance_general_ledger' && item.key) {
+          const glRows = await db.prepare("SELECT id, payload_json FROM collection_records WHERE scope = 'finance_general_ledger'").all();
+          for (const g of glRows) {
+            const gp = parseJsonObject(g.payload_json);
+            if (gp.sourceReference === item.key || (item.oldNumber && gp.voucherCode === item.oldNumber && gp.entryDate === item.entryDate)) {
+              gp.voucherCode = item.newNumber;
+              await db.prepare('UPDATE collection_records SET payload_json = ?, updated_at = ? WHERE id = ?')
+                .run(JSON.stringify(gp), ts, g.id);
+            }
+          }
+        }
+      }
+      const nextRules = rules.map((r) => (r.code === voucherType ? { ...r, nextNumber: Math.max(r.nextNumber, preview.nextSequenceAfter) } : r));
+      await saveVoucherNumbering(nextRules);
+      await recordAuditEvent(actor.id, 'batch_renumber_vouchers', 'finance_voucher_numbering', voucherType, {
+        fromDate, toDate, reason, updatedCount, totalScanned: preview.totalCount,
+      });
+    });
+    sendJson(response, 200, { ok: true, updatedCount, preview });
+    return;
+  }
+
+  // 1-Year Accounting Voucher Trash (soft-deleted finance_* records preserving issued numbers)
+  const inferTrashVoucherType = (scope, p) => {
+    const s = String(scope || '');
+    if (s === 'finance_cash_transactions') {
+      const isBank = String(p.source || '').toLowerCase() === 'bank' || Boolean(p.bankAccountId);
+      const isIn = String(p.type || '').toLowerCase() === 'thu';
+      return isBank ? (isIn ? 'BC' : 'BN') : (isIn ? 'PT' : 'PC');
+    }
+    if (s === 'finance_internal_transfers') return 'CT';
+    if (s === 'finance_cash_counts') return 'KK';
+    if (s === 'finance_general_ledger') return 'PK';
+    if (s === 'finance_sales_documents') return 'BH';
+    if (s === 'finance_purchase_documents') return 'MH';
+    if (s === 'finance_inventory_vouchers') return String(p.type || '').includes('Xuất') ? 'PX' : 'PN';
+    if (s === 'finance_debt_offsets') return 'BT';
+    if (s === 'finance_prepaid_expenses') return 'PB';
+    if (s === 'finance_loans') return 'LV';
+    if (s === 'finance_payroll' || s === 'payroll') return 'LG';
+    return 'KHAC';
+  };
+
+  if (request.method === 'GET' && resource === '/finance/voucher-trash') {
+    await requireAdmin(request);
+    const typeFilter = String(url.searchParams.get('type') || '').toUpperCase().trim();
+    const search = String(url.searchParams.get('search') || '').toLowerCase().trim();
+    const rows = await db.prepare("SELECT * FROM trash_items WHERE scope LIKE 'finance_%' OR scope = 'payroll' ORDER BY deleted_at DESC LIMIT 300").all();
+    const metaRow = await db.prepare('SELECT value_json FROM kv_store WHERE key = ? LIMIT 1').get(VOUCHER_TRASH_META_KEY);
+    const metaMap = metaRow ? parseJsonObject(metaRow.value_json) : {};
+    const preservedRow = await db.prepare('SELECT value_json FROM kv_store WHERE key = ? LIMIT 1').get(PRESERVED_VOUCHER_NUMBERS_KEY);
+    const preservedNumbers = preservedRow ? parseJsonArray(preservedRow.value_json) : [];
+    const usersRows = await db.prepare('SELECT id, name FROM users').all();
+    const userNames = new Map(usersRows.map((u) => [String(u.id), String(u.name || '')]));
+
+    const items = rows
+      .map((r) => {
+        const p = parseJsonObject(r.payload_json);
+        const vType = inferTrashVoucherType(r.scope, p);
+        const voucherCode = String(p.voucherCode || p.code || r.record_key || '');
+        const meta = metaMap[r.id] || {};
+        return {
+          id: r.id,
+          originalId: r.original_id,
+          scope: r.scope,
+          recordKey: r.record_key,
+          voucherType: vType,
+          voucherCode,
+          entryDate: String(p.entryDate || p.date || p.documentDate || '').slice(0, 10),
+          description: String(p.description || p.reason || p.partnerName || p.name || ''),
+          amount: Math.round(Number(p.amount || p.totalAmount || p.total || 0)),
+          deletedBy: userNames.get(String(r.deleted_by_id || '')) || String(r.deleted_by_id || ''),
+          deletedAt: r.deleted_at,
+          purgeAfter: meta.purgeAfter || computeTrashPurgeAfterIso(r.deleted_at),
+          reason: String(meta.reason || p.deleteReason || 'Xóa chứng từ'),
+          canRestore: true,
+        };
+      })
+      .filter((item) => {
+        if (typeFilter && typeFilter !== 'ALL' && item.voucherType !== typeFilter) return false;
+        if (search) {
+          const hay = `${item.voucherCode} ${item.description} ${item.deletedBy} ${item.reason} ${item.voucherType}`.toLowerCase();
+          if (!hay.includes(search)) return false;
+        }
+        return true;
+      });
+    sendJson(response, 200, { items, total: items.length, preservedCount: preservedNumbers.length, preservedNumbers: preservedNumbers.slice(0, 50) });
+    return;
+  }
+
+  const trashRestoreMatch = /^\/finance\/voucher-trash\/([^/]+)\/restore$/.exec(resource);
+  if (request.method === 'POST' && trashRestoreMatch) {
+    const actor = await requireAdmin(request);
+    const profile = await requireAccountingProfile();
+    const trashId = decodeURIComponent(trashRestoreMatch[1]);
+    const payload = await readJson(request, 16 * 1024);
+    const reason = requiredText(payload.reason, 'Lý do khôi phục chứng từ', 400);
+    const row = await db.prepare('SELECT * FROM trash_items WHERE id = ? LIMIT 1').get(trashId);
+    if (!row) throw new HttpError(404, 'Không tìm thấy chứng từ trong Thùng rác.');
+    const parsed = parseJsonObject(row.payload_json);
+    const entryDate = String(parsed.entryDate || parsed.date || parsed.documentDate || '').slice(0, 10);
+    const ts = now();
+    await db.transaction(async () => {
+      if (entryDate) await requireOpenLedgerPeriod(entryDate, profile, actor);
+      const dup = await db.prepare('SELECT id FROM collection_records WHERE scope = ? AND record_key = ? LIMIT 1').get(row.scope, row.record_key);
+      if (dup) throw new HttpError(409, 'Chứng từ cùng mã khóa đã tồn tại trong sổ, không thể khôi phục đè.');
+      const restoredPayload = { ...parsed, restoredAt: ts, restoredBy: actor.name, restoreReason: reason };
+      await db.prepare(`INSERT INTO collection_records (id, scope, record_key, owner_id, payload_json, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?)`).run(row.original_id || randomUUID(), row.scope, row.record_key, row.owner_id, JSON.stringify(restoredPayload), row.created_at, ts);
+      await db.prepare('DELETE FROM trash_items WHERE id = ?').run(row.id);
+      await recordAuditEvent(actor.id, 'restore_voucher_from_trash', row.scope, row.record_key, { trashId, reason, voucherCode: parsed.voucherCode || row.record_key });
+    });
+    sendJson(response, 200, { restored: true, trashId, scope: row.scope, recordKey: row.record_key });
+    return;
+  }
+
+  const trashPurgeMatch = /^\/finance\/voucher-trash\/([^/]+)$/.exec(resource);
+  if (request.method === 'DELETE' && trashPurgeMatch) {
+    const actor = await requireAdmin(request);
+    const trashId = decodeURIComponent(trashPurgeMatch[1]);
+    const reason = requiredText(url.searchParams.get('reason') || '', 'Lý do xóa hẳn chứng từ', 400);
+    const row = await db.prepare('SELECT * FROM trash_items WHERE id = ? LIMIT 1').get(trashId);
+    if (!row) throw new HttpError(404, 'Không tìm thấy chứng từ trong Thùng rác.');
+    const parsed = parseJsonObject(row.payload_json);
+    const voucherCode = String(parsed.voucherCode || parsed.code || row.record_key || '');
+    const ts = now();
+    await db.transaction(async () => {
+      const preservedRow = await db.prepare('SELECT value_json FROM kv_store WHERE key = ? LIMIT 1').get(PRESERVED_VOUCHER_NUMBERS_KEY);
+      const preserved = preservedRow ? parseJsonArray(preservedRow.value_json) : [];
+      preserved.unshift({
+        voucherCode,
+        voucherType: inferTrashVoucherType(row.scope, parsed),
+        scope: row.scope,
+        entryDate: String(parsed.entryDate || parsed.date || '').slice(0, 10),
+        amount: Math.round(Number(parsed.amount || parsed.totalAmount || 0)),
+        hardDeletedAt: ts,
+        hardDeletedBy: actor.name,
+        reason,
+      });
+      await db.prepare(`INSERT INTO kv_store (key, value_json, updated_at) VALUES (?, ?, ?)
+        ON CONFLICT(key) DO UPDATE SET value_json = excluded.value_json, updated_at = excluded.updated_at`)
+        .run(PRESERVED_VOUCHER_NUMBERS_KEY, JSON.stringify(preserved.slice(0, 5000)), ts);
+      await db.prepare('DELETE FROM trash_items WHERE id = ?').run(row.id);
+      await recordAuditEvent(actor.id, 'hard_delete_voucher_preserve_number', row.scope, row.record_key, { trashId, voucherCode, reason });
+    });
+    sendJson(response, 200, { purged: true, preservedVoucherCode: voucherCode });
     return;
   }
 

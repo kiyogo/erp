@@ -90,11 +90,18 @@ export const requestPasskeyProof = (): Promise<string> => {
   return passkeyProofPending;
 };
 
-// ===== Request interceptor – tự gắn JWT =====
+// ===== Request interceptor – tự gắn JWT và X-Request-Key chống ghi trùng =====
 api.interceptors.request.use((config) => {
   const token = localStorage.getItem('minepanel_token');
   if (token) config.headers.Authorization = `Bearer ${token}`;
   if (passkeyProof && passkeyProof.expiresAt > Date.now() && !config.headers['X-Passkey-Proof']) config.headers['X-Passkey-Proof'] = passkeyProof.token;
+  const method = String(config.method || 'get').toUpperCase();
+  if (['POST', 'PUT', 'PATCH'].includes(method) && !config.headers['X-Request-Key'] && !config.headers['Idempotency-Key']) {
+    const reqKey = typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+      ? crypto.randomUUID()
+      : Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('');
+    config.headers['X-Request-Key'] = reqKey;
+  }
   return config;
 });
 

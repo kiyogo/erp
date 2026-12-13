@@ -1640,6 +1640,20 @@ export const generalLedgerApi = {
     api.put<{ year: string; version: number; fields: Record<string, string>; updatedAt: string; updatedBy: string }>('/finance/b09-notes', payload),
   lookupTaxCode: (mst: string, refresh = false) =>
     api.get<{ mst: string; found: boolean; source: string; name: string; shortName: string; address: string; status: string; externalError?: string; internalMatches: any[] }>('/finance/tax-code-lookup', { params: { mst, ...(refresh ? { refresh: '1' } : {}) } }),
+  listVoucherNumbering: () =>
+    api.get<{ rules: any[]; renumerableTypes: string[] }>('/finance/voucher-numbering'),
+  updateVoucherNumbering: (code: string, payload: Record<string, unknown>) =>
+    api.put<{ rule: any }>(`/finance/voucher-numbering/${encodeURIComponent(code)}`, payload),
+  previewBatchRenumber: (payload: { voucherType: string; fromDate: string; toDate: string; startNumber?: number; sortOrder?: 'asc' | 'desc'; branchCode?: string }) =>
+    api.post<any>('/finance/voucher-renumber/preview', payload),
+  applyBatchRenumber: (payload: { voucherType: string; fromDate: string; toDate: string; startNumber?: number; sortOrder?: 'asc' | 'desc'; branchCode?: string; reason: string }) =>
+    api.post<any>('/finance/voucher-renumber/apply', payload),
+  listVoucherTrash: (params?: { type?: string; search?: string }) =>
+    api.get<{ items: any[]; total: number; preservedCount: number; preservedNumbers: any[] }>('/finance/voucher-trash', { params }),
+  restoreVoucherFromTrash: (trashId: string, reason: string) =>
+    api.post<any>(`/finance/voucher-trash/${encodeURIComponent(trashId)}/restore`, { reason }),
+  hardDeleteVoucherFromTrash: (trashId: string, reason: string) =>
+    api.delete<any>(`/finance/voucher-trash/${encodeURIComponent(trashId)}`, { params: { reason } }),
 };
 
 export const inputEInvoicesApi = {
