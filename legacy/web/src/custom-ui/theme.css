@@ -1914,7 +1914,8 @@ textarea.ant-input {
    Dialog & Modal System: 100% Divider Line Removal & Uniform 16px Spacing
    ============================================================ */
 .ant-modal {
-  padding: 20px 22px !important;
+  --modal-pad-x: 22px;
+  padding: 20px var(--modal-pad-x) !important;
   gap: 16px !important;
   display: flex !important;
   flex-direction: column !important;
@@ -1962,8 +1963,8 @@ textarea.ant-input {
 .ant-modal .ant-modal-body {
   min-height: 0;
   max-width: none !important;
-  margin-right: -12px !important;
-  padding-right: 12px !important;
+  margin-right: calc(var(--modal-pad-x, 22px) * -1) !important;
+  padding-right: var(--modal-pad-x, 22px) !important;
 }
 
 .ant-modal .ant-modal-body > form,
@@ -2088,19 +2089,22 @@ textarea.ant-input {
 }
 
 .ant-modal-body::-webkit-scrollbar,
+.ant-drawer-body::-webkit-scrollbar,
 .ant-modal-wrap::-webkit-scrollbar {
-  width: 5px !important;
-  height: 5px !important;
+  width: 6px !important;
+  height: 6px !important;
 }
 
 .ant-modal-body::-webkit-scrollbar-track,
+.ant-drawer-body::-webkit-scrollbar-track,
 .ant-modal-wrap::-webkit-scrollbar-track {
   background: transparent !important;
 }
 
 .ant-modal-body::-webkit-scrollbar-thumb,
+.ant-drawer-body::-webkit-scrollbar-thumb,
 .ant-modal-wrap::-webkit-scrollbar-thumb {
-  background: rgba(148, 163, 184, 0.3) !important;
+  background: rgba(148, 163, 184, 0.35) !important;
   border-radius: 4px !important;
 }
 

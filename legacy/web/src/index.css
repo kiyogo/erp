@@ -1979,6 +1979,7 @@ td.ant-table-column-sort {
   }
 
   .ant-modal {
+    --modal-pad-x: 14px;
     padding: 14px !important;
     gap: 14px !important;
   }
@@ -1989,10 +1990,12 @@ td.ant-table-column-sort {
     border-bottom: none !important;
   }
 
+  .ant-modal .ant-modal-body,
   .ant-modal-body {
-    padding: 0 !important;
+    padding: 0 var(--modal-pad-x, 14px) 0 0 !important;
+    margin-right: calc(var(--modal-pad-x, 14px) * -1) !important;
     border: none !important;
-    max-width: 100% !important;
+    max-width: none !important;
     overflow-x: hidden !important;
   }
 

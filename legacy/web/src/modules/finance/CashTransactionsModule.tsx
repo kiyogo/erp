@@ -1263,7 +1263,7 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
           {!editingTransaction && <Button type="primary" onClick={() => { saveAndAddRef.current = true; void form.submit(); }}>Lưu và thêm</Button>}
         </>}
         width="min(1600px, calc(100vw - 32px))"
-        bodyStyle={{ minHeight: 0, marginRight: -14, paddingRight: 14, overflowX: 'auto' }}
+        bodyStyle={{ minHeight: 0, overflowX: 'auto' }}
       >
         <Form form={form} layout="vertical" onFinish={handleSave} style={{ minWidth: 0 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 4, marginBottom: 14 }}>
@@ -1575,7 +1575,7 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
           </>
         }
         width="min(1600px, calc(100vw - 32px))"
-        bodyStyle={{ minHeight: 0, marginRight: -14, paddingRight: 14, overflowX: 'auto' }}
+        bodyStyle={{ minHeight: 0, overflowX: 'auto' }}
       >
         {(() => {
           const validOptions = (autoSyncAccountingCtx?.validPostingOptions?.length
