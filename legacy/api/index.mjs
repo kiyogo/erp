@@ -60,6 +60,7 @@ import { TAX_FILING_TYPES, citRate, ledgerProfit, taxFilingDeadline, vatSummary 
 import { OVERTIME_HOUR_FIELDS, REGIONS, calculatePayslip, countActiveDependents, normalizePeriod, payrollParameters, workdayPay } from './payrollRules.mjs';
 import { getStoredPolicy, handleTaxHubRequest, loadTaxHubPolicyOnBoot } from './taxHub.mjs';
 import { handleAiAgentRequest } from './aiAgent.mjs';
+import { handleCashIntegrationsRequest } from './cashIntegrations.mjs';
 import {
   maskPhone,
   maskEmail,
@@ -9399,6 +9400,16 @@ async function handleRequest(request, response) {
     recordAuditEvent,
   });
   if (aiAgentHandled) return;
+  const cashIntHandled = await handleCashIntegrationsRequest({
+    request,
+    response,
+    resource,
+    url,
+    sendJson,
+    requireAdmin,
+    recordAuditEvent,
+  });
+  if (cashIntHandled) return;
   if (request.method === 'GET' && resource === '/public/recruitment/jobs') {
     const today = usageDateKey(new Date());
     const rows = await db.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'hr_job_openings' ORDER BY updated_at DESC, record_key ASC").all();

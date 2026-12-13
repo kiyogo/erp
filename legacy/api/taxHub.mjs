@@ -42,6 +42,11 @@ import {
   dispatchOutboundWebhook,
 } from './paymentGatewaysConnector.mjs';
 import { normalizeSePayImportPayload } from './taxHubSePayImport.mjs';
+import {
+  loadCashAutomationContext,
+  applyCashAutomationToDraft,
+  reconcileExternalTransactions,
+} from './cashIntegrationsEngine.mjs';
 
 export const TAX_HUB_SCOPES = [
   'commerce:write',
@@ -1658,14 +1663,35 @@ async function upsertBankTransactions(normalizedRows, policy) {
     }
     if (inserted) {
       try {
+        await reconcileExternalTransactions({
+          bankTxIds: [inserted.id],
+          postBankTxFn: postBankTransactionToCashLedger,
+          actorName: 'Tự động tích hợp Web',
+        });
+      } catch (extErr) {
+        console.warn('External web reconciliation skipped:', extErr instanceof Error ? extErr.message : String(extErr));
+      }
+      try {
         const providerCfg = item.provider === 'pay2s'
           ? await getPay2SConfigInternal()
           : await getSePayConfigInternal();
-        if (providerCfg?.autoPostCashTransactions) {
-          await postBankTransactionToCashLedger(inserted);
+        const autoCtx = await loadCashAutomationContext();
+        const draftCheck = buildDefaultCashDraftFromBankTx(
+          inserted,
+          matchedBankForItem,
+          await loadCashPostingAccountingContext(policy, knownBankAccounts),
+          null,
+          autoCtx,
+        );
+        if (providerCfg?.autoPostCashTransactions || draftCheck?.autoPostToCash) {
+          await postBankTransactionToCashLedger(inserted, '', {
+            bankAccounts: knownBankAccounts,
+            automationCtx: autoCtx,
+            policy,
+          });
         }
-      } catch {
-        // Never fail bank ingestion if auto-posting fails
+      } catch (autoPostErr) {
+        console.warn('Auto-post cash transaction skipped:', autoPostErr instanceof Error ? autoPostErr.message : String(autoPostErr));
       }
     }
   }
@@ -1752,7 +1778,7 @@ function safeDecryptBankAccountNumber(rawValue) {
   return dec.value || '';
 }
 
-async function getDecryptedBankAccounts() {
+export async function getDecryptedBankAccounts() {
   let rows = [];
   try {
     rows = await db.prepare('SELECT id, bank_name, account_number, account_holder, currency, ledger_account_code, opening_balance, status, provider FROM finance_bank_accounts ORDER BY bank_name, id').all();
@@ -1789,7 +1815,7 @@ function normalizeLedgerAccountCode(rawCode) {
   return String(rawCode || '').replace(/^TK\s*/i, '').split(' (')[0].replace(/\s+/g, '').trim().toUpperCase();
 }
 
-async function loadCashPostingAccountingContext(policy, bankAccounts = null) {
+export async function loadCashPostingAccountingContext(policy, bankAccounts = null) {
   const settingsRow = await db.prepare("SELECT setting_value FROM system_settings WHERE setting_key = 'company_profile'").get().catch(() => null);
   const company = safeJsonParse(settingsRow?.setting_value, {});
   const regime = String(company?.accountingRegime || policy?.companyTaxProfile?.accountingRegime || 'TT99').trim() || 'TT99';
@@ -1855,7 +1881,7 @@ function pickValidLedgerCode(validCodeSet, candidates, fallback) {
   return fallback;
 }
 
-function buildDefaultCashDraftFromBankTx(bankRow, matchedBank, accountingCtx, linkedEinvoice = null) {
+function buildDefaultCashDraftFromBankTx(bankRow, matchedBank, accountingCtx, linkedEinvoice = null, automationCtx = null) {
   const isIn = bankRow.transfer_type === 'in';
   const txType = isIn ? 'Thu' : 'Chi';
   const amount = Math.round(Math.abs(Number(bankRow.amount || 0)));
@@ -1934,7 +1960,7 @@ function buildDefaultCashDraftFromBankTx(bankRow, matchedBank, accountingCtx, li
   const description = `${category} - ${counterparty}`;
   const refText = String(bankRow.payment_code || bankRow.reference_code || bankRow.provider_tx_id || '').trim();
 
-  return {
+  const baseDraft = {
     bankTxId: bankRow.id,
     transferType: bankRow.transfer_type === 'in' ? 'in' : 'out',
     voucherType: txType,
@@ -1960,6 +1986,7 @@ function buildDefaultCashDraftFromBankTx(bankRow, matchedBank, accountingCtx, li
     invoiceRef: linkedEinvoice?.reference_code || '',
     issuedWithoutCash: Boolean(linkedEinvoice && linkedEinvoice.status === 'issued' && !linkedEinvoice.cash_transaction_id),
   };
+  return applyCashAutomationToDraft(baseDraft, bankRow, matchedBank, accountingCtx, automationCtx, linkedEinvoice);
 }
 
 function validateBankCashItemLaw(bankRow, item, accountingCtx, options = {}) {
@@ -2050,7 +2077,7 @@ function normalizeBankAccountKey(val) {
   return String(val || '').trim().toLowerCase().replace(/[^a-z0-9]/g, '');
 }
 
-function bankTxBelongsToAccount(tx, bank) {
+export function bankTxBelongsToAccount(tx, bank) {
   if (!tx || !bank) return false;
   const txBankId = String(tx.bank_account_id || tx.bankAccountId || '').trim();
   if (txBankId) {
@@ -2069,7 +2096,7 @@ function bankTxBelongsToAccount(tx, bank) {
   return false;
 }
 
-function matchDecryptedBankAccount(bankAccounts, accountNumberOrTx, preferredBankAccountId = '') {
+export function matchDecryptedBankAccount(bankAccounts, accountNumberOrTx, preferredBankAccountId = '') {
   if (preferredBankAccountId) {
     const byId = bankAccounts.find((b) => b.id === preferredBankAccountId);
     if (byId) return byId;
@@ -2447,7 +2474,7 @@ async function syncEInvoiceDraftsFromBankCash({ dateFrom = '', dateTo = '', poli
   };
 }
 
-async function postBankTransactionToCashLedger(bankRow, actorId = '', options = {}) {
+export async function postBankTransactionToCashLedger(bankRow, actorId = '', options = {}) {
   if (!bankRow || Number(bankRow.amount || 0) <= 0) return { ok: false, reason: 'invalid_amount' };
   const sourceDoc = `bank-tx:${bankRow.id}`;
   const existing = await db.prepare('SELECT id, code, status, source_account_id, transaction_type, amount, transaction_date, category, counterparty FROM finance_cash_transactions WHERE source_document = ?').get(sourceDoc);
@@ -2482,9 +2509,11 @@ async function postBankTransactionToCashLedger(bankRow, actorId = '', options = 
   const sourceAccountId = matchedBank?.id || null;
 
   const accountingCtx = options.accountingCtx || await loadCashPostingAccountingContext(options.policy || defaultTaxPolicy(), bankAccounts);
-  const baseDraft = buildDefaultCashDraftFromBankTx(bankRow, matchedBank, accountingCtx);
+  const automationCtx = options.automationCtx || await loadCashAutomationContext();
+  const baseDraft = buildDefaultCashDraftFromBankTx(bankRow, matchedBank, accountingCtx, null, automationCtx);
   const mergedDraft = { ...baseDraft, ...(options.itemOverride || {}) };
   const skipDraftForThisItem = options.autoCreateDraftEInvoice === false
+    || mergedDraft.skipAutoDraftEInvoice === true
     || options.itemOverride?.skipAutoDraftEInvoice === true
     || options.itemOverride?.createInvoiceDraft === false;
   const validation = validateBankCashItemLaw(bankRow, mergedDraft, accountingCtx, {
@@ -2589,6 +2618,13 @@ async function postBankTransactionToCashLedger(bankRow, actorId = '', options = 
         .run(id, ts, bankRow.id);
     } catch (linkErr) {
       console.warn('Back-link cash transaction to einvoice skipped:', linkErr instanceof Error ? linkErr.message : String(linkErr));
+    }
+
+    try {
+      await db.prepare("UPDATE finance_cash_external_transactions SET cash_transaction_id = ?, reconcile_status = 'posted_cash', updated_at = ? WHERE bank_tx_id = ?")
+        .run(id, ts, bankRow.id);
+    } catch (extLinkErr) {
+      console.warn('Back-link cash transaction to external web tx skipped:', extLinkErr instanceof Error ? extLinkErr.message : String(extLinkErr));
     }
 
     // Tự động tạo bản nháp Hóa đơn điện tử (Chờ phát hành) cho phiếu Thu doanh thu đã đi qua luồng Ngân hàng -> Sổ Thu chi
@@ -5819,10 +5855,11 @@ export async function handleTaxHubRequest({
       : null;
 
     const accountingCtx = await loadCashPostingAccountingContext(policy, bankAccounts);
-    const [allBankRows, postedCashRows, allInvoices] = await Promise.all([
+    const [allBankRows, postedCashRows, allInvoices, automationCtx] = await Promise.all([
       db.prepare('SELECT * FROM tax_hub_bank_transactions ORDER BY transaction_date ASC, created_at ASC').all(),
       db.prepare("SELECT source_document FROM finance_cash_transactions WHERE source_document LIKE 'bank-tx:%' AND status <> 'Đã hủy'").all(),
       db.prepare('SELECT id, reference_code, invoice_number, cqt_code, status, bank_tx_id, cash_transaction_id FROM tax_hub_einvoices').all().catch(() => []),
+      loadCashAutomationContext(),
     ]);
 
     const postedIds = new Set(postedCashRows.map((c) => String(c.source_document || '').replace(/^bank-tx:/, '')));
@@ -5854,7 +5891,7 @@ export async function handleTaxHubRequest({
       const payTok = String(row.payment_code || '').trim().toUpperCase();
       const linkedEinvoice = invoiceByBankTxId.get(row.id) || (payTok ? invoiceByPayCode.get(payTok) : null) || null;
       const matchedBank = selectedBank || matchDecryptedBankAccount(bankAccounts, row, '');
-      const draft = buildDefaultCashDraftFromBankTx(row, matchedBank, accountingCtx, linkedEinvoice);
+      const draft = buildDefaultCashDraftFromBankTx(row, matchedBank, accountingCtx, linkedEinvoice, automationCtx);
 
       if (exactAmount !== null && Number.isFinite(exactAmount) && draft.amount !== Math.round(Math.abs(exactAmount))) continue;
       if (minAmount !== null && Number.isFinite(minAmount) && draft.amount < minAmount) continue;
@@ -5862,7 +5899,7 @@ export async function handleTaxHubRequest({
 
       if (qNorm) {
         const amountMatched = qAmount !== null && draft.amount === qAmount;
-        const hay = normalizePlainVi(`${draft.paymentCode} ${draft.referenceCode} ${draft.recipientOrPayer} ${draft.content} ${draft.description} ${draft.category} ${draft.date} ${draft.amount} ${draft.invoiceNumber} ${draft.invoiceRef}`);
+        const hay = normalizePlainVi(`${draft.paymentCode} ${draft.referenceCode} ${draft.recipientOrPayer} ${draft.content} ${draft.description} ${draft.category} ${draft.date} ${draft.amount} ${draft.invoiceNumber} ${draft.invoiceRef} ${draft.externalIntegrationName || ''} ${draft.externalOrderCode || ''} ${draft.matchedRuleName || ''}`);
         const textMatched = hay.includes(qNorm) || (qTokens.length > 0 && qTokens.every((t) => hay.includes(t)));
         if (!amountMatched && !textMatched) continue;
       }
@@ -5913,6 +5950,9 @@ export async function handleTaxHubRequest({
     const totalUnposted = filteredUnposted.length;
     const items = filteredUnposted.slice(0, limit);
 
+    const matchedWebCount = filteredUnposted.filter((it) => it.matchedBy === 'external_web').length;
+    const matchedRuleCount = filteredUnposted.filter((it) => it.matchedBy === 'auto_rule').length;
+
     sendJson(response, 200, {
       bankAccount: selectedBank ? {
         id: selectedBank.id,
@@ -5928,6 +5968,13 @@ export async function handleTaxHubRequest({
         regimeName: accountingCtx.regimeName,
         chartSource: accountingCtx.chartSource,
         validPostingOptions: accountingCtx.validPostingOptions,
+      },
+      automationSummary: {
+        usingBuiltInFallback: automationCtx.totalRulesCount === 0,
+        activeRulesCount: automationCtx.activeRules.length,
+        activeIntegrationsCount: [...automationCtx.integrationById.values()].filter((i) => Number(i.is_active) === 1).length,
+        matchedWebCount,
+        matchedRuleCount,
       },
       gatewaySync,
       totalUnposted,
@@ -5978,6 +6025,7 @@ export async function handleTaxHubRequest({
       : null;
 
     const accountingCtx = await loadCashPostingAccountingContext(policy, bankAccounts);
+    const automationCtx = await loadCashAutomationContext();
 
     if (customItems && customItems.length > 0) {
       const targetIds = [...new Set(customItems.map((it) => String(it?.bankTxId || '').trim()).filter(Boolean))];
@@ -6005,7 +6053,7 @@ export async function handleTaxHubRequest({
         }
         const matchedBank = matchDecryptedBankAccount(bankAccounts, bankRow, selectedBank?.id || '');
         const bankKey = matchedBank?.id || '__unmatched__';
-        const baseDraft = buildDefaultCashDraftFromBankTx(bankRow, matchedBank, accountingCtx);
+        const baseDraft = buildDefaultCashDraftFromBankTx(bankRow, matchedBank, accountingCtx, null, automationCtx);
         const mergedDraft = {
           ...baseDraft,
           ...override,
@@ -6057,6 +6105,7 @@ export async function handleTaxHubRequest({
           bankAccounts,
           preferredBankAccountId: selectedBank?.id || '',
           accountingCtx,
+          automationCtx,
           itemOverride: work.override,
           projectedBalanceAfter: work.projectedBalanceAfter,
           actorName: actor.name || actor.email || 'Hệ thống Thu chi',
@@ -6135,6 +6184,7 @@ export async function handleTaxHubRequest({
         bankAccounts,
         preferredBankAccountId: selectedBank?.id || '',
         accountingCtx,
+        automationCtx,
         projectedBalanceAfter,
         actorName: actor.name || actor.email || 'Hệ thống Thu chi',
         policy,
@@ -6455,6 +6505,7 @@ export async function handleTaxHubRequest({
       ? await loadCashPostingAccountingContext(policy, bankAccounts)
       : null;
     let insertedBankCount = 0;
+    const insertedBankIds = [];
     let skippedAlreadySyncedCount = 0;
     let postedCashCount = 0;
     let skippedCashCount = 0;
@@ -6588,6 +6639,7 @@ export async function handleTaxHubRequest({
           ts,
         );
       insertedBankCount += 1;
+      insertedBankIds.push(id);
 
       const insertedRow = await db.prepare('SELECT * FROM tax_hub_bank_transactions WHERE id = ?').get(id);
       if (insertedRow && initialStatus === 'unmatched') {
@@ -6615,6 +6667,23 @@ export async function handleTaxHubRequest({
         }
       } else if (work.matchedCash) {
         skippedCashCount += 1;
+      }
+    }
+
+    let externalWebReconcile = null;
+    if (insertedBankIds.length > 0) {
+      try {
+        externalWebReconcile = await reconcileExternalTransactions({
+          bankTxIds: insertedBankIds,
+          postBankTxFn: postBankTransactionToCashLedger,
+          actorId: actor.id,
+          actorName: actor.name || actor.email || 'Tự động tích hợp Web',
+        });
+        if (externalWebReconcile?.postedCash) {
+          postedCashCount += Number(externalWebReconcile.postedCash || 0);
+        }
+      } catch (extRecErr) {
+        console.warn('Statement import external web reconciliation skipped:', extRecErr instanceof Error ? extRecErr.message : String(extRecErr));
       }
     }
 

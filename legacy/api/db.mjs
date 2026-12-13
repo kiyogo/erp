@@ -1292,6 +1292,89 @@ export async function initDatabaseSchema() {
     CREATE INDEX IF NOT EXISTS tax_hub_einvoices_status_idx ON tax_hub_einvoices(status, created_at DESC);
     CREATE INDEX IF NOT EXISTS tax_hub_einvoices_app_ext_idx ON tax_hub_einvoices(app_code, external_id);
     CREATE INDEX IF NOT EXISTS tax_hub_einvoices_event_idx ON tax_hub_einvoices(event_id);
+
+    CREATE TABLE IF NOT EXISTS finance_cash_web_integrations (
+      id TEXT PRIMARY KEY,
+      code TEXT NOT NULL UNIQUE,
+      name TEXT NOT NULL,
+      website_url TEXT NOT NULL DEFAULT '',
+      api_key_hash TEXT NOT NULL,
+      api_key_prefix TEXT NOT NULL DEFAULT '',
+      webhook_secret_enc TEXT NOT NULL DEFAULT '',
+      pull_url TEXT NOT NULL DEFAULT '',
+      pull_auth_header_enc TEXT NOT NULL DEFAULT '',
+      payment_code_prefixes_json TEXT NOT NULL DEFAULT '[]',
+      default_bank_account_id TEXT NOT NULL DEFAULT '',
+      default_income_category TEXT NOT NULL DEFAULT 'Thu tiền gửi ngân hàng',
+      default_expense_category TEXT NOT NULL DEFAULT 'Chi tiền gửi ngân hàng',
+      default_income_credit_account TEXT NOT NULL DEFAULT '131',
+      default_expense_debit_account TEXT NOT NULL DEFAULT '331',
+      description_template TEXT NOT NULL DEFAULT '{{category}} - {{customerName}} ({{orderCode}})',
+      auto_post_to_cash INTEGER NOT NULL DEFAULT 0 CHECK (auto_post_to_cash IN (0, 1)),
+      skip_einvoice_draft INTEGER NOT NULL DEFAULT 0 CHECK (skip_einvoice_draft IN (0, 1)),
+      is_active INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0, 1)),
+      last_sync_at TEXT,
+      last_error TEXT NOT NULL DEFAULT '',
+      created_by TEXT,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS finance_cash_web_int_code_idx ON finance_cash_web_integrations(LOWER(code));
+    CREATE INDEX IF NOT EXISTS finance_cash_web_int_active_idx ON finance_cash_web_integrations(is_active, updated_at DESC);
+
+    CREATE TABLE IF NOT EXISTS finance_cash_external_transactions (
+      id TEXT PRIMARY KEY,
+      integration_id TEXT NOT NULL REFERENCES finance_cash_web_integrations(id) ON DELETE CASCADE,
+      integration_code TEXT NOT NULL DEFAULT '',
+      external_tx_id TEXT NOT NULL,
+      order_code TEXT NOT NULL DEFAULT '',
+      direction TEXT NOT NULL DEFAULT 'in' CHECK (direction IN ('in', 'out')),
+      amount BIGINT NOT NULL DEFAULT 0,
+      fee_amount BIGINT NOT NULL DEFAULT 0,
+      net_amount BIGINT NOT NULL DEFAULT 0,
+      currency TEXT NOT NULL DEFAULT 'VND',
+      occurred_at TEXT NOT NULL DEFAULT '',
+      customer_name TEXT NOT NULL DEFAULT '',
+      customer_contact TEXT NOT NULL DEFAULT '',
+      service_name TEXT NOT NULL DEFAULT '',
+      description TEXT NOT NULL DEFAULT '',
+      suggested_category TEXT NOT NULL DEFAULT '',
+      bank_account_number TEXT NOT NULL DEFAULT '',
+      status TEXT NOT NULL DEFAULT 'paid',
+      reconcile_status TEXT NOT NULL DEFAULT 'unmatched',
+      bank_tx_id TEXT,
+      cash_transaction_id TEXT,
+      raw_json TEXT NOT NULL DEFAULT '{}',
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL,
+      UNIQUE(integration_id, external_tx_id)
+    );
+    CREATE INDEX IF NOT EXISTS finance_cash_ext_tx_int_idx ON finance_cash_external_transactions(integration_id, occurred_at DESC);
+    CREATE INDEX IF NOT EXISTS finance_cash_ext_tx_order_idx ON finance_cash_external_transactions(order_code);
+    CREATE INDEX IF NOT EXISTS finance_cash_ext_tx_reconcile_idx ON finance_cash_external_transactions(reconcile_status, occurred_at DESC);
+    CREATE INDEX IF NOT EXISTS finance_cash_ext_tx_bank_idx ON finance_cash_external_transactions(bank_tx_id);
+
+    CREATE TABLE IF NOT EXISTS finance_cash_auto_rules (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      transfer_type TEXT NOT NULL DEFAULT 'in' CHECK (transfer_type IN ('in', 'out', 'all')),
+      bank_account_id TEXT NOT NULL DEFAULT '',
+      integration_id TEXT NOT NULL DEFAULT '',
+      match_field TEXT NOT NULL DEFAULT 'content' CHECK (match_field IN ('content', 'counterparty', 'any')),
+      match_mode TEXT NOT NULL DEFAULT 'contains' CHECK (match_mode IN ('contains', 'starts_with', 'exact', 'regex')),
+      keywords TEXT NOT NULL DEFAULT '',
+      category TEXT NOT NULL,
+      counter_account_code TEXT NOT NULL DEFAULT '',
+      description_template TEXT NOT NULL DEFAULT '{{category}} - {{counterparty}}',
+      skip_einvoice_draft INTEGER NOT NULL DEFAULT 0 CHECK (skip_einvoice_draft IN (0, 1)),
+      auto_post_to_cash INTEGER NOT NULL DEFAULT 0 CHECK (auto_post_to_cash IN (0, 1)),
+      priority INTEGER NOT NULL DEFAULT 100,
+      is_active INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0, 1)),
+      created_by TEXT,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS finance_cash_auto_rules_pri_idx ON finance_cash_auto_rules(is_active, priority ASC, created_at ASC);
   `);
 
   const bankTxColumnNames = new Set(isPg
