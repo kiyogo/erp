@@ -18,9 +18,10 @@ function getHeader(headers, name) {
 }
 
 export function verifySePayWebhook({ headers, rawBody, secret, authMode = 'auto', maxSkewSeconds = 300 }) {
+  const mode = String(authMode || 'auto').toLowerCase();
+  if (mode === 'none') return { ok: true, mode: 'none' };
   const cleanSecret = String(secret || '').trim();
   if (!cleanSecret) return { ok: false, reason: 'Chưa cấu hình khóa xác thực webhook SePay.' };
-  const mode = String(authMode || 'auto').toLowerCase();
   const sigHeader = getHeader(headers, 'x-sepay-signature').trim();
   const tsHeader = getHeader(headers, 'x-sepay-timestamp').trim();
   const authHeader = getHeader(headers, 'authorization').trim();
@@ -55,9 +56,10 @@ export function verifySePayWebhook({ headers, rawBody, secret, authMode = 'auto'
 }
 
 export function verifyPay2SWebhook({ headers, rawBody, secret, authMode = 'auto', maxSkewSeconds = 300 }) {
+  const mode = String(authMode || 'auto').toLowerCase();
+  if (mode === 'none') return { ok: true, mode: 'none' };
   const cleanSecret = String(secret || '').trim();
   if (!cleanSecret) return { ok: false, reason: 'Chưa cấu hình token hoặc secret webhook Pay2S.' };
-  const mode = String(authMode || 'auto').toLowerCase();
   const sigHeader = getHeader(headers, 'x-pay2s-signature').trim();
   const tsHeader = getHeader(headers, 'x-pay2s-timestamp').trim();
   const authHeader = getHeader(headers, 'authorization').trim();

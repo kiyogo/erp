@@ -1560,4 +1560,16 @@ test('Bank statement import deduplicates already-synced gateway and cash rows, e
   assert.equal(reimp.insertedBankCount, 0);
   assert.equal(reimp.skippedAlreadySyncedCount, 5);
   assert.equal(reimp.postedCashCount, 0);
+
+  // Supports explicit webhookAuthMode: 'none' only when enabled
+  await req('/integrations/sepay/config', 'PUT', { enabled: true, webhookAuthMode: 'none' });
+  const noneRes = await fetch(`${base}/integrations/sepay/webhook`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      id: 999881, gateway: 'MBBank', transactionDate: '2026-12-13 05:00:00', accountNumber: '6666662018',
+      content: 'TEST NONE AUTH', transferType: 'in', transferAmount: 1000, referenceCode: 'FT26348999881',
+    }),
+  });
+  assert.equal(noneRes.status, 200);
 });

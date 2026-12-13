@@ -1123,7 +1123,7 @@ async function saveSePayConfig(patch) {
     bankApiTokenEnc: patch.bankApiToken !== undefined
       ? (String(patch.bankApiToken).trim() ? encryptField(String(patch.bankApiToken).trim(), 'finance') : '')
       : (current.bankApiToken ? encryptField(current.bankApiToken, 'finance') : ''),
-    webhookAuthMode: ['auto', 'hmac', 'apikey'].includes(String(patch.webhookAuthMode || current.webhookAuthMode))
+    webhookAuthMode: ['auto', 'hmac', 'apikey', 'none'].includes(String(patch.webhookAuthMode || current.webhookAuthMode))
       ? String(patch.webhookAuthMode || current.webhookAuthMode)
       : 'auto',
     webhookSecretEnc: patch.webhookSecret !== undefined
@@ -1207,7 +1207,7 @@ async function savePay2SConfig(patch) {
       ? (String(patch.secretKey).trim() ? encryptField(String(patch.secretKey).trim(), 'finance') : '')
       : (current.secretKey ? encryptField(current.secretKey, 'finance') : ''),
     tokenIsBase64: patch.tokenIsBase64 !== undefined ? Boolean(patch.tokenIsBase64) : current.tokenIsBase64,
-    webhookAuthMode: ['auto', 'hmac', 'bearer'].includes(String(patch.webhookAuthMode || current.webhookAuthMode))
+    webhookAuthMode: ['auto', 'hmac', 'bearer', 'none'].includes(String(patch.webhookAuthMode || current.webhookAuthMode))
       ? String(patch.webhookAuthMode || current.webhookAuthMode)
       : 'auto',
     webhookSecretEnc: patch.webhookSecret !== undefined
@@ -4422,6 +4422,10 @@ export async function handleTaxHubRequest({
   if (method === 'POST' && resource === '/integrations/sepay/webhook') {
     const rawBody = await readRawBody(request, 2 * 1024 * 1024);
     const cfg = await getSePayConfigInternal({ strict: true });
+    if (cfg.webhookAuthMode === 'none' && !cfg.enabled) {
+      sendJson(response, 401, { success: false, message: 'Tích hợp SePay chưa được bật.' });
+      return true;
+    }
     const verification = verifySePayWebhook({
       headers: request.headers,
       rawBody,
@@ -4444,6 +4448,10 @@ export async function handleTaxHubRequest({
   if (method === 'POST' && resource === '/integrations/pay2s/webhook') {
     const rawBody = await readRawBody(request, 2 * 1024 * 1024);
     const cfg = await getPay2SConfigInternal({ strict: true });
+    if (cfg.webhookAuthMode === 'none' && !cfg.enabled) {
+      sendJson(response, 401, { success: false, message: 'Tích hợp Pay2S chưa được bật.' });
+      return true;
+    }
     const verification = verifyPay2SWebhook({
       headers: request.headers,
       rawBody,
