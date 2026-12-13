@@ -9,7 +9,6 @@ import {
   SyncOutlined,
   KeyOutlined,
   ApiOutlined,
-  WarningOutlined,
   CheckCircleOutlined,
   CodeOutlined,
   CloudDownloadOutlined,
@@ -34,13 +33,12 @@ import {
   taxHubApi,
   CashWebIntegration,
   CashExternalTransaction,
-  CashBankReconciliationAlerts,
   CashAutoRule,
   CashDraftDefaultSettings,
   TaxHubBankCashSummaryItem,
 } from '../../api/endpoints';
 
-type SettingsTabKey = 'integrations' | 'transactions' | 'alerts' | 'rules';
+type SettingsTabKey = 'integrations' | 'transactions' | 'rules';
 
 const formatVnd = (value: number | null | undefined) =>
   `${Math.round(Number(value || 0)).toLocaleString('vi-VN')} đ`;
@@ -157,7 +155,7 @@ export const CashSettingsModule: React.FC = () => {
 
   const parseTabFromSearch = (search: string): SettingsTabKey => {
     const t = new URLSearchParams(search).get('tab');
-    if (t === 'transactions' || t === 'alerts' || t === 'rules' || t === 'integrations') {
+    if (t === 'transactions' || t === 'rules' || t === 'integrations') {
       return t;
     }
     return 'integrations';
@@ -172,7 +170,6 @@ export const CashSettingsModule: React.FC = () => {
   const [bankAccounts, setBankAccounts] = useState<TaxHubBankCashSummaryItem[]>([]);
   const [integrations, setIntegrations] = useState<CashWebIntegration[]>([]);
   const [externalTxs, setExternalTxs] = useState<CashExternalTransaction[]>([]);
-  const [alerts, setAlerts] = useState<CashBankReconciliationAlerts | null>(null);
   const [rules, setRules] = useState<CashAutoRule[]>([]);
   const [draftDefaults, setDraftDefaults] = useState<CashDraftDefaultSettings>(DEFAULT_DRAFT_SETTINGS_FORM);
   const [savingDefaults, setSavingDefaults] = useState(false);
@@ -213,7 +210,7 @@ export const CashSettingsModule: React.FC = () => {
   const loadAll = useCallback(async () => {
     setLoading(true);
     try {
-      const [banksRes, intRes, txRes, alertsRes, rulesRes] = await Promise.all([
+      const [banksRes, intRes, txRes, rulesRes] = await Promise.all([
         taxHubApi.getBankCashSyncSummary().catch(() => ({ data: { bankAccounts: [] } } as any)),
         cashIntegrationsApi.listIntegrations(),
         cashIntegrationsApi.listExternalTransactions({
@@ -222,14 +219,12 @@ export const CashSettingsModule: React.FC = () => {
           q: txSearch.trim() || undefined,
           limit: 300,
         }),
-        cashIntegrationsApi.getReconciliationAlerts(),
         cashIntegrationsApi.listAutoRules(),
       ]);
       const rawBanks = (banksRes as any)?.data?.bankAccounts || [];
       setBankAccounts(Array.isArray(rawBanks) ? rawBanks : []);
       setIntegrations(intRes.data?.items || []);
       setExternalTxs(txRes.data?.items || []);
-      setAlerts(alertsRes.data || null);
       setRules(rulesRes.data?.items || []);
       if (rulesRes.data?.defaults) {
         setDraftDefaults(rulesRes.data.defaults);
@@ -546,16 +541,6 @@ export const CashSettingsModule: React.FC = () => {
     }))
   ), [integrations]);
 
-  const alertSummary = alerts?.summary || {
-    totalAlerts: 0,
-    cashWithoutBankCount: 0,
-    cashWithoutBankTotalVnd: 0,
-    externalWithoutBankCount: 0,
-    externalWithoutBankTotalVnd: 0,
-    amountMismatchCount: 0,
-    bankMatchedPendingCashCount: 0,
-  };
-
   // =========================================================================
   // Table columns
   // =========================================================================
@@ -862,102 +847,6 @@ export const CashSettingsModule: React.FC = () => {
     },
   ];
 
-  const cashWithoutBankColumns = [
-    {
-      title: 'Mã phiếu và Ngày',
-      key: 'code',
-      width: 190,
-      render: (_: any, row: any) => (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-          <span style={{ color: '#0F172A' }}>{row.code}</span>
-          <span style={{ fontSize: 12, color: '#64748B' }}>{row.transactionDate}</span>
-        </div>
-      ),
-    },
-    {
-      title: 'Loại và Tài khoản',
-      key: 'type',
-      width: 210,
-      render: (_: any, row: any) => (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-          <Tag color={row.transactionType === 'Thu' ? 'green' : 'red'}>{row.transactionType} - {row.category}</Tag>
-          <span style={{ fontSize: 12, color: '#64748B' }}>{row.accountName || '-'}</span>
-        </div>
-      ),
-    },
-    {
-      title: 'Đối tượng và Tham chiếu',
-      key: 'cp',
-      width: 210,
-      render: (_: any, row: any) => (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-          <span>{row.counterparty || '-'}</span>
-          {row.reference ? <span style={{ fontSize: 12, color: '#64748B' }}>Mã TC: {row.reference}</span> : null}
-        </div>
-      ),
-    },
-    {
-      title: 'Số tiền',
-      key: 'amount',
-      width: 130,
-      render: (_: any, row: any) => (
-        <span style={{ color: row.transactionType === 'Thu' ? '#15803D' : '#DC2626' }}>
-          {formatVnd(row.amount)}
-        </span>
-      ),
-    },
-    {
-      title: 'Cảnh báo đối chiếu',
-      dataIndex: 'reason',
-      key: 'reason',
-      width: 280,
-      render: (val: string) => <span style={{ color: '#C2410C', fontSize: 12 }}>{val}</span>,
-    },
-  ];
-
-  const extWithoutBankColumns = [
-    {
-      title: 'Website và Mã đơn',
-      key: 'order',
-      width: 200,
-      render: (_: any, row: any) => (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-          <span style={{ color: '#0F172A' }}>{row.orderCode}</span>
-          <span style={{ fontSize: 12, color: '#64748B' }}>{row.integrationName}</span>
-          <span style={{ fontSize: 12, color: '#64748B' }}>{formatDateTime(row.occurredAt)}</span>
-        </div>
-      ),
-    },
-    {
-      title: 'Khách hàng và Dịch vụ',
-      key: 'cust',
-      width: 220,
-      render: (_: any, row: any) => (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-          <span>{row.customerName || '-'}</span>
-          {row.serviceName ? <span style={{ fontSize: 12, color: '#64748B' }}>{row.serviceName}</span> : null}
-        </div>
-      ),
-    },
-    {
-      title: 'Số tiền',
-      key: 'amt',
-      width: 130,
-      render: (_: any, row: any) => (
-        <span style={{ color: row.direction === 'in' ? '#15803D' : '#DC2626' }}>
-          {formatVnd(row.amount)}
-        </span>
-      ),
-    },
-    {
-      title: 'Cảnh báo',
-      dataIndex: 'reason',
-      key: 'reason',
-      width: 300,
-      render: (val: string) => <span style={{ color: '#C2410C', fontSize: 12 }}>{val}</span>,
-    },
-  ];
-
   const samplePushCurl = guideIntegration ? `curl -X POST "${originUrl}/api/v1/cash-integrations/external/transactions" \\
   -H "Authorization: Bearer <API_KEY_CUA_${guideIntegration.code.toUpperCase().replace(/[^A-Z0-9]/g, '_')}>" \\
   -H "Content-Type: application/json" \\
@@ -1004,7 +893,7 @@ export const CashSettingsModule: React.FC = () => {
             Cài đặt Tiền và Ngân hàng
           </h2>
           <div style={{ fontSize: 13, color: '#64748B', marginTop: 2 }}>
-            API tích hợp website ngoài, đọc giao dịch đồng bộ sang Thu chi, quy tắc tự động điền diễn giải và cảnh báo thiếu sao kê ngân hàng
+            API tích hợp website ngoài, đọc giao dịch đồng bộ sang Thu chi và bộ quy tắc tự động điền diễn giải
           </div>
         </div>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
@@ -1016,30 +905,6 @@ export const CashSettingsModule: React.FC = () => {
           </Button>
         </div>
       </div>
-
-      {/* Alert banner if any missing bank statement warnings exist */}
-      {alertSummary.totalAlerts > 0 ? (
-        <Alert
-          type="warning"
-          showIcon
-          message={`Phát hiện ${alertSummary.totalAlerts} cảnh báo thiếu sao kê hoặc lệch đối chiếu ngân hàng`}
-          description={
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-              <span>
-                Phiếu Thu chi ngân hàng chưa có sao kê: {alertSummary.cashWithoutBankCount} phiếu ({formatVnd(alertSummary.cashWithoutBankTotalVnd)})
-                {' | '}
-                Giao dịch web chưa thấy sao kê ngân hàng: {alertSummary.externalWithoutBankCount} giao dịch ({formatVnd(alertSummary.externalWithoutBankTotalVnd)})
-                {alertSummary.amountMismatchCount > 0 ? ` | Lệch số tiền: ${alertSummary.amountMismatchCount}` : ''}
-              </span>
-              {activeTab !== 'alerts' ? (
-                <Button onClick={() => switchTab('alerts')}>
-                  Xem danh sách cảnh báo
-                </Button>
-              ) : null}
-            </div>
-          }
-        />
-      ) : null}
 
       {/* Tab selector bar (flat 32px buttons matching ERP style) */}
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
@@ -1058,14 +923,6 @@ export const CashSettingsModule: React.FC = () => {
           style={activeTab === 'transactions' ? { backgroundColor: '#009688', borderColor: '#009688' } : undefined}
         >
           Giao dịch từ Web tích hợp ({externalTxs.length})
-        </Button>
-        <Button
-          type={activeTab === 'alerts' ? 'primary' : 'default'}
-          icon={<WarningOutlined />}
-          onClick={() => switchTab('alerts')}
-          style={activeTab === 'alerts' ? { backgroundColor: '#009688', borderColor: '#009688' } : undefined}
-        >
-          Cảnh báo thiếu sao kê ({alertSummary.totalAlerts})
         </Button>
         <Button
           type={activeTab === 'rules' ? 'primary' : 'default'}
@@ -1169,80 +1026,7 @@ export const CashSettingsModule: React.FC = () => {
         </div>
       ) : null}
 
-      {/* TAB 3: RECONCILIATION ALERTS */}
-      {activeTab === 'alerts' ? (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
-          {/* Summary cards */}
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 12 }}>
-            <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 14, background: '#FFFFFF' }}>
-              <div style={{ fontSize: 12, color: '#64748B' }}>Phiếu Thu chi ngân hàng chưa có sao kê</div>
-              <div style={{ fontSize: 22, color: alertSummary.cashWithoutBankCount > 0 ? '#C2410C' : '#15803D', marginTop: 4 }}>
-                {alertSummary.cashWithoutBankCount} phiếu
-              </div>
-              <div style={{ fontSize: 12, color: '#64748B', marginTop: 2 }}>
-                Tổng tiền: {formatVnd(alertSummary.cashWithoutBankTotalVnd)}
-              </div>
-            </div>
-            <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 14, background: '#FFFFFF' }}>
-              <div style={{ fontSize: 12, color: '#64748B' }}>Giao dịch web chưa thấy sao kê ngân hàng</div>
-              <div style={{ fontSize: 22, color: alertSummary.externalWithoutBankCount > 0 ? '#C2410C' : '#15803D', marginTop: 4 }}>
-                {alertSummary.externalWithoutBankCount} giao dịch
-              </div>
-              <div style={{ fontSize: 12, color: '#64748B', marginTop: 2 }}>
-                Tổng tiền: {formatVnd(alertSummary.externalWithoutBankTotalVnd)}
-              </div>
-            </div>
-            <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 14, background: '#FFFFFF' }}>
-              <div style={{ fontSize: 12, color: '#64748B' }}>Giao dịch web lệch số tiền với sao kê</div>
-              <div style={{ fontSize: 22, color: alertSummary.amountMismatchCount > 0 ? '#DC2626' : '#15803D', marginTop: 4 }}>
-                {alertSummary.amountMismatchCount} giao dịch
-              </div>
-              <div style={{ fontSize: 12, color: '#64748B', marginTop: 2 }}>
-                Khớp mã đơn nhưng khác số tiền thực nhận
-              </div>
-            </div>
-            <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 14, background: '#FFFFFF' }}>
-              <div style={{ fontSize: 12, color: '#64748B' }}>Khớp sao kê, chờ ghi Sổ Thu chi</div>
-              <div style={{ fontSize: 22, color: '#0369A1', marginTop: 4 }}>
-                {alertSummary.bankMatchedPendingCashCount} giao dịch
-              </div>
-              <div style={{ fontSize: 12, color: '#64748B', marginTop: 2 }}>
-                Sẵn sàng ghi sổ tại Thu, chi tiền
-              </div>
-            </div>
-          </div>
-
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-            <div style={{ fontSize: 15, color: '#0F172A' }}>
-              1. Phiếu Thu chi ngân hàng đã lập nhưng chưa có trên sao kê ngân hàng ({alerts?.cashWithoutBankStatement.length || 0})
-            </div>
-            <KTable
-              rowKey="id"
-              loading={loading}
-              dataSource={alerts?.cashWithoutBankStatement || []}
-              columns={cashWithoutBankColumns}
-              scroll={{ x: 980 }}
-              pagination={{ pageSize: 10 }}
-            />
-          </div>
-
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-            <div style={{ fontSize: 15, color: '#0F172A' }}>
-              2. Giao dịch từ web tích hợp đã báo thành công nhưng chưa có sao kê ngân hàng ({alerts?.externalWithoutBankStatement.length || 0})
-            </div>
-            <KTable
-              rowKey="id"
-              loading={loading}
-              dataSource={alerts?.externalWithoutBankStatement || []}
-              columns={extWithoutBankColumns}
-              scroll={{ x: 860 }}
-              pagination={{ pageSize: 10 }}
-            />
-          </div>
-        </div>
-      ) : null}
-
-      {/* TAB 4: AUTO-CLASSIFICATION RULES & EDITABLE DEFAULTS */}
+      {/* TAB 3: AUTO-CLASSIFICATION RULES & EDITABLE DEFAULTS */}
       {activeTab === 'rules' ? (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
           {/* Section 1: Editable Default Settings when no web or keyword rule matches */}

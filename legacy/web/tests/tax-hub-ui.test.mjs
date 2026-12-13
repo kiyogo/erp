@@ -101,8 +101,9 @@ test('Features are placed inside existing ERP pages with zero duplicate menus or
   assert.match(read('src/components/generic/GenericModulePage.tsx'), /CashSettingsModule/);
   const cashSettings = read('src/modules/finance/CashSettingsModule.tsx');
   assert.match(cashSettings, /cash-integrations\/external\/transactions/);
-  assert.match(cashSettings, /Cảnh báo thiếu sao kê/);
   assert.match(cashSettings, /Quy tắc tự động điền Diễn giải/);
+  assert.doesNotMatch(cashSettings, /Cảnh báo thiếu sao kê/);
+  assert.match(cash, /Xem danh sách thiếu sao kê/);
 });
 
 test('Zero legacy kiyomc.com / KMCNAP hardcoded references in legacy/web/src', () => {
