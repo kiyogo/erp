@@ -34,14 +34,341 @@ function normalizeText(s) {
     .trim();
 }
 
+function matchesSearchTokens(haystack, search) {
+  const needle = normalizeText(search);
+  if (!needle) return true;
+  const normalizedHay = normalizeText(haystack);
+  if (normalizedHay.includes(needle)) return true;
+  const tokens = needle.split(/\s+/).filter(Boolean);
+  return tokens.length > 0 && tokens.every((tok) => normalizedHay.includes(tok));
+}
+
+const NON_REVENUE_CASH_IN_PATTERNS = [
+  'von gop',
+  'chu so huu',
+  'noi bo',
+  'nop tam',
+  'lai tien gui',
+  'hoan ung',
+  'hoan thue',
+  'vay',
+];
+
+function isNonRevenueCashInCategory(category) {
+  const norm = normalizeText(category);
+  if (!norm) return false;
+  return NON_REVENUE_CASH_IN_PATTERNS.some((kw) => norm.includes(kw));
+}
+
+async function computeBankBalancesSnapshot() {
+  const [bankRows, cashRows, bankTxRows] = await Promise.all([
+    db.prepare('SELECT * FROM finance_bank_accounts ORDER BY updated_at DESC').all(),
+    db.prepare(`
+      SELECT source, source_account_id, account_name, transaction_type,
+             COUNT(*) AS cnt, COALESCE(SUM(amount), 0) AS total
+      FROM finance_cash_transactions
+      WHERE status = 'Đã hoàn thành'
+      GROUP BY source, source_account_id, account_name, transaction_type
+    `).all(),
+    db.prepare(`
+      SELECT account_number, transfer_type,
+             COUNT(*) AS cnt, COALESCE(SUM(amount), 0) AS total,
+             MAX(transaction_date) AS latest_date
+      FROM tax_hub_bank_transactions
+      GROUP BY account_number, transfer_type
+    `).all(),
+  ]);
+
+  const accounts = bankRows.map((r) => {
+    const accountNumber = tryDecryptBankAccount(r.account_number);
+    const openingBalance = Number(r.opening_balance || 0);
+    const aliases = new Set([
+      r.id,
+      accountNumber,
+      `${r.bank_name} (${accountNumber})`,
+      `${r.bank_name} - ${accountNumber} (VND)`,
+      r.bank_name,
+    ].filter(Boolean));
+
+    let cashInCount = 0;
+    let cashInTotalVnd = 0;
+    let cashOutCount = 0;
+    let cashOutTotalVnd = 0;
+    for (const c of cashRows) {
+      if (c.source !== 'bank') continue;
+      const matched = (c.source_account_id && c.source_account_id === r.id)
+        || (!c.source_account_id && aliases.has(c.account_name));
+      if (!matched) continue;
+      if (c.transaction_type === 'Thu') {
+        cashInCount += Number(c.cnt || 0);
+        cashInTotalVnd += Number(c.total || 0);
+      } else if (c.transaction_type === 'Chi') {
+        cashOutCount += Number(c.cnt || 0);
+        cashOutTotalVnd += Number(c.total || 0);
+      }
+    }
+
+    let bankInCount = 0;
+    let bankInTotalVnd = 0;
+    let bankOutCount = 0;
+    let bankOutTotalVnd = 0;
+    let latestTxDate = '';
+    for (const bt of bankTxRows) {
+      const btAcc = String(bt.account_number || '').trim();
+      const matched = (accountNumber && btAcc === accountNumber) || (bankRows.length === 1 && !btAcc);
+      if (!matched) continue;
+      if (bt.latest_date && (!latestTxDate || String(bt.latest_date) > latestTxDate)) {
+        latestTxDate = String(bt.latest_date);
+      }
+      if (bt.transfer_type === 'in') {
+        bankInCount += Number(bt.cnt || 0);
+        bankInTotalVnd += Number(bt.total || 0);
+      } else if (bt.transfer_type === 'out') {
+        bankOutCount += Number(bt.cnt || 0);
+        bankOutTotalVnd += Number(bt.total || 0);
+      }
+    }
+
+    const cashLedgerBalanceVnd = openingBalance + cashInTotalVnd - cashOutTotalVnd;
+    const bankStatementBalanceVnd = openingBalance + bankInTotalVnd - bankOutTotalVnd;
+    const unpostedInCount = Math.max(0, bankInCount - cashInCount);
+    const unpostedInTotalVnd = bankInTotalVnd - cashInTotalVnd;
+    const unpostedOutCount = Math.max(0, bankOutCount - cashOutCount);
+    const unpostedOutTotalVnd = bankOutTotalVnd - cashOutTotalVnd;
+
+    return {
+      id: r.id,
+      bankName: r.bank_name,
+      accountNumber,
+      accountHolder: r.account_holder,
+      provider: r.provider || 'manual',
+      ledgerAccountCode: r.ledger_account_code,
+      openingBalance,
+      cashLedger: {
+        inCount: cashInCount,
+        inTotalVnd: cashInTotalVnd,
+        outCount: cashOutCount,
+        outTotalVnd: cashOutTotalVnd,
+        balanceVnd: cashLedgerBalanceVnd,
+      },
+      bankStatement: {
+        inCount: bankInCount,
+        inTotalVnd: bankInTotalVnd,
+        outCount: bankOutCount,
+        outTotalVnd: bankOutTotalVnd,
+        balanceVnd: bankStatementBalanceVnd,
+        latestTransactionDate: latestTxDate,
+      },
+      unpostedDifference: {
+        inCount: unpostedInCount,
+        inTotalVnd: unpostedInTotalVnd,
+        outCount: unpostedOutCount,
+        outTotalVnd: unpostedOutTotalVnd,
+        netVnd: bankStatementBalanceVnd - cashLedgerBalanceVnd,
+      },
+      status: r.status,
+      owningUnit: r.owning_unit || '',
+    };
+  });
+
+  let pettyIn = 0;
+  let pettyOut = 0;
+  for (const c of cashRows) {
+    if (c.source !== 'petty') continue;
+    if (c.transaction_type === 'Thu') pettyIn += Number(c.total || 0);
+    else if (c.transaction_type === 'Chi') pettyOut += Number(c.total || 0);
+  }
+  const pettyCashBalanceVnd = pettyIn - pettyOut;
+
+  return {
+    total: accounts.length,
+    accounts,
+    pettyCash: {
+      inTotalVnd: pettyIn,
+      outTotalVnd: pettyOut,
+      balanceVnd: pettyCashBalanceVnd,
+    },
+    totals: {
+      cashLedgerTotalVnd: accounts.reduce((s, a) => s + a.cashLedger.balanceVnd, 0) + pettyCashBalanceVnd,
+      bankStatementTotalVnd: accounts.reduce((s, a) => s + a.bankStatement.balanceVnd, 0) + pettyCashBalanceVnd,
+      unpostedNetDiffVnd: accounts.reduce((s, a) => s + a.unpostedDifference.netVnd, 0),
+    },
+  };
+}
+
+async function computeEInvoiceReconciliationSummary() {
+  const [einvoiceRows, cashInRows, bankInRow] = await Promise.all([
+    db.prepare(`
+      SELECT id, environment, app_code, invoice_series, invoice_number, reference_code,
+             cqt_code, issued_date, subtotal_amount, vat_rate, vat_amount, total_amount,
+             status, last_error, bank_tx_id, cash_transaction_id, buyer_json
+      FROM tax_hub_einvoices
+      ORDER BY issued_date DESC, created_at DESC
+    `).all(),
+    db.prepare(`
+      SELECT ct.id, ct.category, ct.amount, ct.transaction_date,
+             CASE WHEN EXISTS (
+               SELECT 1 FROM tax_hub_einvoices e
+               WHERE e.cash_transaction_id = ct.id AND e.status = 'issued'
+             ) THEN 1 ELSE 0 END AS has_issued_einvoice
+      FROM finance_cash_transactions ct
+      WHERE ct.transaction_type = 'Thu' AND ct.status <> 'Đã hủy'
+    `).all(),
+    db.prepare(`
+      SELECT COUNT(*) AS total_cnt,
+             COALESCE(SUM(bt.amount), 0) AS total_amount,
+             SUM(CASE WHEN EXISTS (
+               SELECT 1 FROM tax_hub_einvoices e
+               WHERE e.bank_tx_id = bt.id AND e.status = 'issued'
+             ) THEN 1 ELSE 0 END) AS invoiced_cnt
+      FROM tax_hub_bank_transactions bt
+      WHERE bt.transfer_type = 'in'
+    `).get(),
+  ]);
+
+  const statusCounts = {};
+  const vatRateBreakdownMap = new Map();
+  let issuedCount = 0;
+  let issuedTotalVnd = 0;
+  let draftCount = 0;
+  let failedCount = 0;
+  let mathMismatchCount = 0;
+  let missingCqtCount = 0;
+  let missingInvoiceNumberCount = 0;
+  const issuedMissingCash = [];
+  const mathMismatchSample = [];
+
+  for (const r of einvoiceRows) {
+    const st = String(r.status || 'unknown');
+    statusCounts[st] = (statusCounts[st] || 0) + 1;
+    const subtotal = Number(r.subtotal_amount || 0);
+    const vatRate = Number(r.vat_rate ?? 0);
+    const vatAmount = Number(r.vat_amount || 0);
+    const totalAmount = Number(r.total_amount || 0);
+    const mathDelta = Math.abs((subtotal + vatAmount) - totalAmount);
+    if (st === 'draft') draftCount += 1;
+    if (st === 'failed') failedCount += 1;
+    if (st === 'issued') {
+      issuedCount += 1;
+      issuedTotalVnd += totalAmount;
+      const rateKey = `${vatRate}%`;
+      const bucket = vatRateBreakdownMap.get(rateKey) || { vatRate, count: 0, subtotalVnd: 0, vatVnd: 0, totalVnd: 0 };
+      bucket.count += 1;
+      bucket.subtotalVnd += subtotal;
+      bucket.vatVnd += vatAmount;
+      bucket.totalVnd += totalAmount;
+      vatRateBreakdownMap.set(rateKey, bucket);
+
+      if (!r.cqt_code) missingCqtCount += 1;
+      if (!r.invoice_number) missingInvoiceNumberCount += 1;
+      if (mathDelta > 1) {
+        mathMismatchCount += 1;
+        if (mathMismatchSample.length < 15) {
+          mathMismatchSample.push({
+            id: r.id,
+            invoiceNumber: r.invoice_number,
+            issuedDate: r.issued_date,
+            subtotal,
+            vatRate,
+            vatAmount,
+            totalAmount,
+            mathDelta,
+          });
+        }
+      }
+      if (!r.cash_transaction_id) {
+        const buyer = safeJsonParse(r.buyer_json, {});
+        issuedMissingCash.push({
+          id: r.id,
+          invoiceNumber: r.invoice_number,
+          issuedDate: r.issued_date,
+          totalAmount,
+          vatRate,
+          cqtCode: r.cqt_code || '',
+          buyerName: String(buyer.name || buyer.buyerName || '').trim(),
+          buyerEmail: String(buyer.email || '').trim(),
+        });
+      }
+    }
+  }
+
+  let cashInTotalCount = 0;
+  let cashInTotalVnd = 0;
+  let cashRevenueCount = 0;
+  let cashRevenueTotalVnd = 0;
+  let cashRevenueInvoicedCount = 0;
+  let cashRevenueUninvoicedCount = 0;
+  let cashRevenueUninvoicedTotalVnd = 0;
+  let nonRevenueCashInCount = 0;
+  let nonRevenueCashInTotalVnd = 0;
+
+  for (const ct of cashInRows) {
+    const amt = Number(ct.amount || 0);
+    cashInTotalCount += 1;
+    cashInTotalVnd += amt;
+    if (isNonRevenueCashInCategory(ct.category)) {
+      nonRevenueCashInCount += 1;
+      nonRevenueCashInTotalVnd += amt;
+    } else {
+      cashRevenueCount += 1;
+      cashRevenueTotalVnd += amt;
+      if (Number(ct.has_issued_einvoice || 0) === 1) {
+        cashRevenueInvoicedCount += 1;
+      } else {
+        cashRevenueUninvoicedCount += 1;
+        cashRevenueUninvoicedTotalVnd += amt;
+      }
+    }
+  }
+
+  const bankInTotalCount = Number(bankInRow?.total_cnt || 0);
+  const bankInTotalVnd = Number(bankInRow?.total_amount || 0);
+  const bankInInvoicedCount = Number(bankInRow?.invoiced_cnt || 0);
+  const bankInUninvoicedCount = Math.max(0, bankInTotalCount - bankInInvoicedCount);
+  const unpostedBankInCount = Math.max(0, bankInTotalCount - cashInTotalCount);
+
+  return {
+    totalEinvoices: einvoiceRows.length,
+    statusCounts,
+    draftCount,
+    failedCount,
+    issuedCount,
+    issuedTotalVnd,
+    vatRateBreakdown: Array.from(vatRateBreakdownMap.values()).sort((a, b) => a.vatRate - b.vatRate),
+    missingCqtCount,
+    missingInvoiceNumberCount,
+    mathMismatchCount,
+    mathMismatchSample,
+    issuedMissingCashCount: issuedMissingCash.length,
+    issuedMissingCashSample: issuedMissingCash.slice(0, 15),
+    reconciliation: {
+      cashInTotalCount,
+      cashInTotalVnd,
+      cashRevenueCount,
+      cashRevenueTotalVnd,
+      cashRevenueInvoicedCount,
+      cashRevenueUninvoicedCount,
+      cashRevenueUninvoicedTotalVnd,
+      nonRevenueCashInCount,
+      nonRevenueCashInTotalVnd,
+      bankInTotalCount,
+      bankInTotalVnd,
+      bankInInvoicedCount,
+      bankInUninvoicedCount,
+      unpostedBankInCount,
+      estimatedRevenueUninvoicedCount: cashRevenueUninvoicedCount + unpostedBankInCount,
+      revenueVsIssuedDiffVnd: cashRevenueTotalVnd - issuedTotalVnd,
+    },
+  };
+}
+
 async function queryCollectionScope(scope, search = '', limit = 30) {
   const rows = await db.prepare(
     'SELECT record_key, payload_json, updated_at FROM collection_records WHERE scope = ? ORDER BY updated_at DESC LIMIT 1000',
-  ).all(scope).catch(() => []);
+  ).all(scope);
   const parsed = rows.map((r) => ({ key: r.record_key, ...safeJsonParse(r.payload_json, {}), updatedAt: r.updated_at }));
-  const needle = normalizeText(search);
-  const filtered = needle
-    ? parsed.filter((item) => normalizeText(JSON.stringify(item)).includes(needle))
+  const filtered = search
+    ? parsed.filter((item) => matchesSearchTokens(JSON.stringify(item), search))
     : parsed;
   return {
     scope,
@@ -322,39 +649,40 @@ export const ERP_MCP_TOOLS = [
     name: 'finance_get_overview',
     label: 'Xem tổng quan Tài chính',
     category: 'finance',
-    description: 'Lấy báo cáo tổng quan tài chính: dòng tiền, doanh thu, chi phí, lợi nhuận, công nợ và tồn quỹ.',
+    description: 'Lấy báo cáo tổng quan tài chính: dòng tiền, doanh thu, chi phí, lợi nhuận, công nợ, tồn quỹ Sổ Thu chi và số dư thực tế theo sao kê ngân hàng.',
     inputSchema: {
       type: 'object',
       properties: {
-        from: { type: 'string', description: 'Từ ngày YYYY-MM-DD' },
-        to: { type: 'string', description: 'Đến ngày YYYY-MM-DD' },
+        dateFrom: { type: 'string', description: 'Từ ngày YYYY-MM-DD' },
+        dateTo: { type: 'string', description: 'Đến ngày YYYY-MM-DD' },
+        from: { type: 'string', description: 'Alias của dateFrom (YYYY-MM-DD)' },
+        to: { type: 'string', description: 'Alias của dateTo (YYYY-MM-DD)' },
       },
     },
-    handler: async (args, context) => callInternalErpApi(context, { method: 'GET', path: '/finance/overview', query: args }),
+    handler: async (args, context) => {
+      const dateFrom = args.dateFrom || args.from || '';
+      const dateTo = args.dateTo || args.to || '';
+      const [overview, bankSnapshot] = await Promise.all([
+        callInternalErpApi(context, {
+          method: 'GET',
+          path: '/finance/overview',
+          query: { ...(dateFrom ? { dateFrom } : {}), ...(dateTo ? { dateTo } : {}) },
+        }),
+        computeBankBalancesSnapshot(),
+      ]);
+      return {
+        ...overview,
+        bankBalancesSnapshot: bankSnapshot,
+      };
+    },
   },
   {
     name: 'finance_list_bank_accounts',
-    label: 'Xem danh sách tài khoản ngân hàng',
+    label: 'Xem danh sách tài khoản ngân hàng và số dư',
     category: 'finance',
-    description: 'Liệt kê toàn bộ tài khoản ngân hàng kèm số tài khoản, nhà cung cấp (SePay/Pay2S), số dư đầu kỳ và trạng thái.',
+    description: 'Liệt kê toàn bộ tài khoản ngân hàng kèm số dư đầu kỳ, tổng thu/chi và số dư theo Sổ Thu chi đã ghi sổ, tổng thu/chi và số dư thực tế theo sao kê ngân hàng đã đồng bộ, cùng chênh lệch giao dịch chưa ghi sổ.',
     inputSchema: { type: 'object', properties: {} },
-    handler: async () => {
-      const rows = await db.prepare('SELECT * FROM finance_bank_accounts ORDER BY updated_at DESC').all();
-      return {
-        total: rows.length,
-        accounts: rows.map((r) => ({
-          id: r.id,
-          bankName: r.bank_name,
-          accountNumber: tryDecryptBankAccount(r.account_number),
-          accountHolder: r.account_holder,
-          provider: r.provider || 'manual',
-          ledgerAccountCode: r.ledger_account_code,
-          openingBalance: Number(r.opening_balance || 0),
-          status: r.status,
-          owningUnit: r.owning_unit || '',
-        })),
-      };
-    },
+    handler: async () => computeBankBalancesSnapshot(),
   },
   {
     name: 'finance_list_bank_transactions',
@@ -728,23 +1056,84 @@ export const ERP_MCP_TOOLS = [
       for (const r of filtered) {
         statusCounts[r.status || 'unknown'] = (statusCounts[r.status || 'unknown'] || 0) + 1;
       }
+      const globalSummary = await computeEInvoiceReconciliationSummary();
       return {
         totalMatched: filtered.length,
         statusCounts,
         totalAmountVnd: filtered.reduce((s, r) => s + r.totalAmount, 0),
         missingCashCount: filtered.filter((r) => !r.hasCashVoucher && Boolean(r.invoiceNumber)).length,
         mathMismatchCount: filtered.filter((r) => r.mathMismatch).length,
+        globalSummary: {
+          totalEinvoices: globalSummary.totalEinvoices,
+          allStatusCounts: globalSummary.statusCounts,
+          draftCount: globalSummary.draftCount,
+          failedCount: globalSummary.failedCount,
+          issuedCount: globalSummary.issuedCount,
+          issuedTotalVnd: globalSummary.issuedTotalVnd,
+          vatRateBreakdown: globalSummary.vatRateBreakdown,
+          issuedMissingCashCount: globalSummary.issuedMissingCashCount,
+          reconciliation: globalSummary.reconciliation,
+        },
         items: filtered.slice(0, limit),
       };
     },
   },
   {
     name: 'finance_audit_einvoices',
-    label: 'Kiểm toán tuân thủ pháp lý Hóa đơn điện tử',
+    label: 'Kiểm toán tuân thủ pháp lý và đối chiếu Hóa đơn điện tử',
     category: 'finance',
-    description: 'Chạy kiểm toán tuân thủ Nghị định 123 và Nghị định 70 trên toàn bộ Hóa đơn điện tử (kiểm tra sai thuế suất, lệch tiền, thiếu mã CQT, sai bản nháp, thiếu thu chi).',
+    description: 'Chạy kiểm toán đầy đủ Hóa đơn điện tử: kiểm tra chuẩn thông tin người mua (NĐ 123/70/254), phân bổ thuế suất GTGT (8% vs 10%), lệch cộng tiền, thiếu mã CQT, hóa đơn đã xuất nhưng chưa có phiếu Thu chi, và số giao dịch thu bán hàng chưa xuất hóa đơn.',
     inputSchema: { type: 'object', properties: {} },
-    handler: async (_args, context) => callInternalErpApi(context, { method: 'GET', path: '/tax-hub/einvoices/compliance-audit' }),
+    handler: async (_args, context) => {
+      const [buyerCompliance, fullAudit] = await Promise.all([
+        callInternalErpApi(context, { method: 'GET', path: '/tax-hub/einvoices/compliance-audit' }),
+        computeEInvoiceReconciliationSummary(),
+      ]);
+      const warnings = [];
+      if (Number(buyerCompliance?.draftsNeedingFixCount || 0) > 0) {
+        warnings.push(`Có ${buyerCompliance.draftsNeedingFixCount} hóa đơn nháp chưa chuẩn hóa tên người mua.`);
+      }
+      if (Number(buyerCompliance?.productionIssuedWithIssuesCount || 0) > 0) {
+        warnings.push(`Có ${buyerCompliance.productionIssuedWithIssuesCount} hóa đơn production đã phát hành có lỗi thông tin người mua.`);
+      }
+      if (fullAudit.issuedMissingCashCount > 0) {
+        warnings.push(`Có ${fullAudit.issuedMissingCashCount} hóa đơn đã phát hành (issued) nhưng chưa liên kết phiếu Thu chi hoặc giao dịch ngân hàng.`);
+      }
+      if (fullAudit.vatRateBreakdown.length > 1) {
+        const ratesDesc = fullAudit.vatRateBreakdown.map((v) => `${v.vatRate}% (${v.count} HĐ, ${v.totalVnd} đ)`).join('; ');
+        warnings.push(`Các hóa đơn đã xuất đang dùng nhiều mức thuế suất GTGT khác nhau: ${ratesDesc}. Cần kiểm tra xem dịch vụ/hàng hóa có đúng đối tượng giảm thuế 8% hay bắt buộc 10%.`);
+      }
+      if (fullAudit.mathMismatchCount > 0) {
+        warnings.push(`Có ${fullAudit.mathMismatchCount} hóa đơn bị lệch cộng tiền (Tiền hàng + VAT khác Tổng tiền).`);
+      }
+      if (fullAudit.missingCqtCount > 0) {
+        warnings.push(`Có ${fullAudit.missingCqtCount} hóa đơn đã phát hành nhưng thiếu mã cơ quan thuế (CQT).`);
+      }
+      if (fullAudit.reconciliation.cashRevenueUninvoicedCount > 0) {
+        warnings.push(`Có ${fullAudit.reconciliation.cashRevenueUninvoicedCount} phiếu Thu doanh thu đã ghi sổ (${fullAudit.reconciliation.cashRevenueUninvoicedTotalVnd} đ) chưa liên kết hóa đơn điện tử.`);
+      }
+      if (fullAudit.reconciliation.unpostedBankInCount > 0) {
+        warnings.push(`Còn ${fullAudit.reconciliation.unpostedBankInCount} giao dịch Thu trên sao kê ngân hàng chưa ghi Sổ Thu chi và chưa xuất hóa đơn.`);
+      }
+      return {
+        buyerCompliance,
+        summary: {
+          totalEinvoices: fullAudit.totalEinvoices,
+          statusCounts: fullAudit.statusCounts,
+          issuedCount: fullAudit.issuedCount,
+          issuedTotalVnd: fullAudit.issuedTotalVnd,
+          vatRateBreakdown: fullAudit.vatRateBreakdown,
+          missingCqtCount: fullAudit.missingCqtCount,
+          missingInvoiceNumberCount: fullAudit.missingInvoiceNumberCount,
+          mathMismatchCount: fullAudit.mathMismatchCount,
+          issuedMissingCashCount: fullAudit.issuedMissingCashCount,
+        },
+        reconciliation: fullAudit.reconciliation,
+        warnings,
+        issuedMissingCashSample: fullAudit.issuedMissingCashSample,
+        mathMismatchSample: fullAudit.mathMismatchSample,
+      };
+    },
   },
   {
     name: 'finance_sync_einvoices',
@@ -825,35 +1214,47 @@ export const ERP_MCP_TOOLS = [
     },
     handler: async (args) => {
       const limit = Math.min(200, Math.max(1, Number(args.limit || 50)));
-      const needle = normalizeText(args.search || '');
-      const deptNeedle = normalizeText(args.department || '');
+      const searchStr = String(args.search || '').trim();
+      const deptStr = String(args.department || '').trim();
       const rows = await db.prepare(`
-        SELECT u.id, u.email, u.full_name, u.employee_code, u.role, u.status AS account_status,
-               ep.phone, ep.department, ep.position, ep.employment_status, ep.join_date, ep.salary_base, ep.details_json, ep.updated_at
+        SELECT u.id, u.email, u.name, u.employee_code, u.role, u.role_code, u.is_active, u.updated_at AS user_updated_at,
+               ep.phone, ep.department, ep.position, ep.employment_status, ep.join_date, ep.salary_base, ep.details_json, ep.updated_at AS profile_updated_at
         FROM users u
         LEFT JOIN employee_profiles ep ON ep.user_id = u.id
         ORDER BY COALESCE(ep.updated_at, u.updated_at) DESC
         LIMIT 1000
-      `).all().catch(() => []);
-      const parsed = rows.map((r) => ({
-        id: r.id,
-        employeeCode: r.employee_code || '',
-        fullName: r.full_name || '',
-        email: r.email || '',
-        phone: r.phone || '',
-        department: r.department || '',
-        position: r.position || '',
-        status: r.employment_status || r.account_status || '',
-        joinDate: r.join_date || '',
-        salaryBase: Number(r.salary_base || 0),
-        details: safeJsonParse(r.details_json, {}),
-      }));
+      `).all();
+      const parsed = rows.map((r) => {
+        const details = safeJsonParse(r.details_json, {});
+        const fullName = String(r.name || details.fullName || details.name || '').trim();
+        const employeeCode = String(r.employee_code || details.employeeCode || '').trim();
+        return {
+          id: r.id,
+          employeeCode,
+          fullName,
+          email: r.email || '',
+          phone: r.phone || details.phone || '',
+          department: r.department || details.department || '',
+          position: r.position || details.position || '',
+          role: r.role || '',
+          roleCode: r.role_code || '',
+          isActive: Boolean(r.is_active),
+          accountStatus: r.is_active ? 'Đang hoạt động' : 'Chưa kích hoạt',
+          status: r.employment_status || (r.is_active ? 'Đang hoạt động' : 'Chưa kích hoạt'),
+          joinDate: r.join_date || '',
+          salaryBase: Number(r.salary_base || 0),
+        };
+      });
       const filtered = parsed.filter((r) => {
-        if (deptNeedle && !normalizeText(r.department).includes(deptNeedle)) return false;
-        if (needle && !normalizeText(`${r.employeeCode} ${r.fullName} ${r.email} ${r.phone} ${r.position} ${r.department}`).includes(needle)) return false;
+        if (deptStr && !matchesSearchTokens(r.department, deptStr)) return false;
+        if (searchStr && !matchesSearchTokens(`${r.employeeCode} ${r.fullName} ${r.email} ${r.phone} ${r.position} ${r.department} ${r.role}`, searchStr)) return false;
         return true;
       });
-      return { totalMatched: filtered.length, employees: filtered.slice(0, limit) };
+      return {
+        totalInSystem: parsed.length,
+        totalMatched: filtered.length,
+        employees: filtered.slice(0, limit),
+      };
     },
   },
   {
@@ -889,10 +1290,10 @@ export const ERP_MCP_TOOLS = [
     },
     handler: async (args) => {
       const limit = Math.min(200, Math.max(1, Number(args.limit || 40)));
-      const needle = normalizeText(args.search || '');
-      const rows = await db.prepare('SELECT * FROM contracts ORDER BY updated_at DESC LIMIT 1000').all().catch(() => []);
-      const filtered = needle
-        ? rows.filter((r) => normalizeText(JSON.stringify(r)).includes(needle))
+      const searchStr = String(args.search || '').trim();
+      const rows = await db.prepare('SELECT * FROM contracts ORDER BY updated_at DESC LIMIT 1000').all();
+      const filtered = searchStr
+        ? rows.filter((r) => matchesSearchTokens(JSON.stringify(r), searchStr))
         : rows;
       return { totalMatched: filtered.length, contracts: filtered.slice(0, limit) };
     },
@@ -910,11 +1311,11 @@ export const ERP_MCP_TOOLS = [
       },
     },
     handler: async (args) => {
-      const needle = normalizeText(args.search || '');
-      const rows = await db.prepare('SELECT * FROM employee_proposals ORDER BY created_at DESC LIMIT 500').all().catch(() => []);
+      const searchStr = String(args.search || '').trim();
+      const rows = await db.prepare('SELECT * FROM employee_proposals ORDER BY created_at DESC LIMIT 500').all();
       const filtered = rows.filter((r) => {
         if (args.status && args.status !== 'all' && r.status !== args.status) return false;
-        if (needle && !normalizeText(`${r.code || ''} ${r.title || ''} ${r.content || ''}`).includes(needle)) return false;
+        if (searchStr && !matchesSearchTokens(`${r.code || ''} ${r.title || ''} ${r.content || ''}`, searchStr)) return false;
         return true;
       });
       return { totalMatched: filtered.length, proposals: filtered.slice(0, 50) };
@@ -1241,10 +1642,10 @@ export const ERP_MCP_TOOLS = [
           },
         });
       }
-      const needle = normalizeText(args.search || '');
-      const rows = await db.prepare('SELECT * FROM tasks ORDER BY updated_at DESC LIMIT 200').all().catch(() => []);
-      const filtered = needle
-        ? rows.filter((r) => normalizeText(`${r.title || ''} ${r.description || ''} ${r.status || ''}`).includes(needle))
+      const searchStr = String(args.search || '').trim();
+      const rows = await db.prepare('SELECT * FROM tasks ORDER BY updated_at DESC LIMIT 200').all();
+      const filtered = searchStr
+        ? rows.filter((r) => matchesSearchTokens(`${r.code || ''} ${r.title || ''} ${r.description || ''} ${r.status || ''}`, searchStr))
         : rows;
       return { totalMatched: filtered.length, tasks: filtered.slice(0, 40) };
     },
@@ -1455,8 +1856,8 @@ export async function authenticateMcpBearerKey(authHeader) {
   const row = await db.prepare('SELECT * FROM ai_mcp_api_keys WHERE key_hash = ? AND is_active = 1').get(keyHash);
   if (!row) return null;
   await db.prepare('UPDATE ai_mcp_api_keys SET last_used_at = ? WHERE id = ?').run(nowIso(), row.id);
-  const user = await db.prepare('SELECT id, email, full_name, role FROM users WHERE id = ?').get(row.owner_id);
-  return user || null;
+  const user = await db.prepare('SELECT id, email, name, role FROM users WHERE id = ?').get(row.owner_id);
+  return user ? { ...user, full_name: user.name } : null;
 }
 
 // === Standard MCP JSON-RPC 2.0 Handler (POST /api/v1/mcp) ===

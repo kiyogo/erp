@@ -13673,10 +13673,10 @@ async function handleRequest(request, response) {
     const completedClause = `WHERE ${completedWhere.join(' AND ')}`;
     const cashCategories = await db.prepare(`SELECT transaction_type AS type, category, COALESCE(SUM(amount), 0) AS amount
       FROM finance_cash_transactions ${completedClause} GROUP BY transaction_type, category`).all(...cashParams);
-    const accountFlows = await db.prepare(`SELECT source, source_account_id AS accountId, account_name AS accountName, category,
+    const accountFlows = await db.prepare(`SELECT source, source_account_id AS "accountId", account_name AS "accountName", category,
       COALESCE(SUM(CASE WHEN transaction_type = 'Thu' THEN amount ELSE 0 END), 0) AS income,
       COALESCE(SUM(CASE WHEN transaction_type = 'Chi' THEN amount ELSE 0 END), 0) AS expense,
-      COUNT(*) AS voucherCount
+      COUNT(*) AS "voucherCount"
       FROM finance_cash_transactions ${completedClause} GROUP BY source, source_account_id, account_name, category`).all(...cashParams);
     const monthlyCash = await db.prepare(`SELECT substr(transaction_date, 1, 7) AS month,
       COALESCE(SUM(CASE WHEN transaction_type = 'Thu' THEN amount ELSE 0 END), 0) AS income,
@@ -13687,18 +13687,23 @@ async function handleRequest(request, response) {
       const aliases = aliasesByAccount.get(account.key) || [];
       const accountClause = `(source_account_id = ? OR (source_account_id IS NULL AND account_name IN (${aliases.map(() => '?').join(', ')})))`;
       const sums = await db.prepare(`SELECT
-        COALESCE(SUM(CASE WHEN transaction_type = 'Thu' THEN amount ELSE -amount END), 0) AS allNet,
-        COALESCE(SUM(CASE WHEN ? <> '' AND transaction_date < ? THEN CASE WHEN transaction_type = 'Thu' THEN amount ELSE -amount END ELSE 0 END), 0) AS beforeNet,
-        COALESCE(SUM(CASE WHEN ? = '' OR transaction_date <= ? THEN CASE WHEN transaction_type = 'Thu' THEN amount ELSE -amount END ELSE 0 END), 0) AS closingNet,
-        COALESCE(SUM(CASE WHEN (? = '' OR transaction_date >= ?) AND (? = '' OR transaction_date <= ?) AND transaction_type = 'Thu' THEN amount ELSE 0 END), 0) AS periodIncome,
-        COALESCE(SUM(CASE WHEN (? = '' OR transaction_date >= ?) AND (? = '' OR transaction_date <= ?) AND transaction_type = 'Chi' THEN amount ELSE 0 END), 0) AS periodExpense
+        COALESCE(SUM(CASE WHEN transaction_type = 'Thu' THEN amount ELSE -amount END), 0) AS "allNet",
+        COALESCE(SUM(CASE WHEN ? <> '' AND transaction_date < ? THEN CASE WHEN transaction_type = 'Thu' THEN amount ELSE -amount END ELSE 0 END), 0) AS "beforeNet",
+        COALESCE(SUM(CASE WHEN ? = '' OR transaction_date <= ? THEN CASE WHEN transaction_type = 'Thu' THEN amount ELSE -amount END ELSE 0 END), 0) AS "closingNet",
+        COALESCE(SUM(CASE WHEN (? = '' OR transaction_date >= ?) AND (? = '' OR transaction_date <= ?) AND transaction_type = 'Thu' THEN amount ELSE 0 END), 0) AS "periodIncome",
+        COALESCE(SUM(CASE WHEN (? = '' OR transaction_date >= ?) AND (? = '' OR transaction_date <= ?) AND transaction_type = 'Chi' THEN amount ELSE 0 END), 0) AS "periodExpense"
         FROM finance_cash_transactions WHERE status = 'Đã hoàn thành' AND source = ? AND ${accountClause}`)
         .get(dateFrom, dateFrom, dateTo, dateTo, dateFrom, dateFrom, dateTo, dateTo, dateFrom, dateFrom, dateTo, dateTo, account.source, account.key, ...aliases);
-      const openingBalance = (Number(account.balance) || 0) - (Number(sums?.allNet) || 0) + (Number(sums?.beforeNet) || 0);
-      const closingBalance = (Number(account.balance) || 0) - (Number(sums?.allNet) || 0) + (Number(sums?.closingNet) || 0);
+      const allNet = Number(sums?.allNet ?? sums?.allnet ?? 0);
+      const beforeNet = Number(sums?.beforeNet ?? sums?.beforenet ?? 0);
+      const closingNet = Number(sums?.closingNet ?? sums?.closingnet ?? 0);
+      const periodIncome = Number(sums?.periodIncome ?? sums?.periodincome ?? 0);
+      const periodExpense = Number(sums?.periodExpense ?? sums?.periodexpense ?? 0);
+      const openingBalance = (Number(account.balance) || 0) - allNet + beforeNet;
+      const closingBalance = (Number(account.balance) || 0) - allNet + closingNet;
       accountBalances.push({
         key: account.key, name: account.name, source: account.source, status: account.status,
-        openingBalance, income: Number(sums?.periodIncome) || 0, expense: Number(sums?.periodExpense) || 0, closingBalance,
+        openingBalance, income: periodIncome, expense: periodExpense, closingBalance,
       });
     }
     const today = now().slice(0, 10);

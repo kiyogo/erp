@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { initDatabaseSchema } from '../db.mjs';
+import crypto from 'node:crypto';
+import db, { initDatabaseSchema } from '../db.mjs';
 import {
   AI_PROVIDER_CATALOG,
   encryptAiSecret,
@@ -8,7 +9,14 @@ import {
   maskSecretValue,
   startDomainOAuthFlow,
 } from '../aiRouter.mjs';
-import { ERP_MCP_TOOLS, executeMcpTool, handleMcpJsonRpc } from '../erpMcp.mjs';
+import {
+  ERP_MCP_TOOLS,
+  executeMcpTool,
+  handleMcpJsonRpc,
+  createMcpApiKey,
+  authenticateMcpBearerKey,
+  revokeMcpApiKey,
+} from '../erpMcp.mjs';
 
 test('AI_PROVIDER_CATALOG includes Codex (updated GPT-6 models), Claude, Antigravity, GitHub Copilot, OpenRouter, and OpenAI-compatible providers', () => {
   const ids = new Set(AI_PROVIDER_CATALOG.map((p) => p.id));
@@ -96,5 +104,89 @@ test('Every DB-backed ERP MCP tool executes cleanly without SQL column or schema
   for (const [name, args] of dbToolsToVerify) {
     const res = await executeMcpTool(name, args, { user: { id: 'test' } });
     assert.equal(res.ok, true, `MCP tool ${name} failed: ${res.error || 'unknown error'}`);
+  }
+});
+
+test('MCP hr_list_employees, finance_list_bank_accounts, finance_list_einvoices, and MCP API key auth return accurate reconciled data', async () => {
+  await initDatabaseSchema();
+  const uid = `test-user-${crypto.randomUUID()}`;
+  const bankId = `test-bank-${crypto.randomUUID()}`;
+  const bankAccNo = `9999${crypto.randomInt(100000, 999999)}`;
+  const cashId = `test-cash-${crypto.randomUUID()}`;
+  const bankTxId1 = `test-btx-${crypto.randomUUID()}`;
+  const bankTxId2 = `test-btx-${crypto.randomUUID()}`;
+  const einvId = `test-einv-${crypto.randomUUID()}`;
+  const ts = new Date().toISOString();
+
+  await db.prepare(`
+    INSERT INTO users (id, email, name, employee_code, role, password_hash, is_active, created_at, updated_at, role_code)
+    VALUES (?, ?, ?, ?, 'USER', 'hash', 1, ?, ?, '')
+  `).run(uid, `${uid}@example.com`, 'Nguyễn Đức Đại Sơn', 'NV-22147-TEST', ts, ts);
+  await db.prepare(`
+    INSERT INTO employee_profiles (user_id, phone, department, position, employment_status, join_date, salary_base, avatar_url, details_json, created_at, updated_at)
+    VALUES (?, '0987654321', 'Ban Điều hành', 'Phó Tổng Giám Đốc', 'Chính thức', '2026-01-01', 0, '', '{}', ?, ?)
+  `).run(uid, ts, ts);
+  await db.prepare(`
+    INSERT INTO finance_bank_accounts (id, bank_name, account_number, account_holder, branch, opening_balance, status, created_by, created_at, updated_at, provider)
+    VALUES (?, 'MBBank', ?, 'KIYO GROUP', '', 100000, 'Đang hoạt động', ?, ?, ?, 'sepay')
+  `).run(bankId, bankAccNo, uid, ts, ts);
+  await db.prepare(`
+    INSERT INTO finance_cash_transactions (id, code, transaction_type, source, category, amount, transaction_date, counterparty, account_name, status, note, created_by, created_at, updated_at, source_account_id)
+    VALUES (?, 'PT-TEST-1', 'Thu', 'bank', 'Thu tiền gửi ngân hàng', 50000, '2026-12-10', 'KH Test', 'MBBank', 'Đã hoàn thành', 'Test thu', ?, ?, ?, ?)
+  `).run(cashId, uid, ts, ts, bankId);
+  await db.prepare(`
+    INSERT INTO tax_hub_bank_transactions (id, provider, provider_tx_id, bank_brand, account_number, transaction_date, transfer_type, amount, content, reconcile_status, raw_json, created_at, updated_at)
+    VALUES (?, 'sepay', ?, 'MBBank', ?, '2026-12-10 10:00:00', 'in', 50000, 'Test 1', 'matched', '{}', ?, ?)
+  `).run(bankTxId1, bankTxId1, bankAccNo, ts, ts);
+  await db.prepare(`
+    INSERT INTO tax_hub_bank_transactions (id, provider, provider_tx_id, bank_brand, account_number, transaction_date, transfer_type, amount, content, reconcile_status, raw_json, created_at, updated_at)
+    VALUES (?, 'sepay', ?, 'MBBank', ?, '2026-12-11 10:00:00', 'in', 25000, 'Test 2 unposted', 'unmatched', '{}', ?, ?)
+  `).run(bankTxId2, bankTxId2, bankAccNo, ts, ts);
+  await db.prepare(`
+    INSERT INTO tax_hub_einvoices (id, app_code, external_id, reference_code, provider, environment, invoice_series, invoice_number, cqt_code, issued_date, currency, subtotal_amount, vat_rate, vat_amount, total_amount, buyer_json, items_json, status, bank_tx_id, cash_transaction_id, created_at, updated_at)
+    VALUES (?, 'kiyomc', ?, ?, 'sepay', 'production', '1C26TYY', '999999', 'CQT-TEST', '2026-12-10', 'VND', 45455, 10, 4545, 50000, '{"name":"Khách lẻ"}', '[]', 'issued', '', '', ?, ?)
+  `).run(einvId, einvId, einvId, ts, ts);
+
+  let createdKey = null;
+  try {
+    // 1. Token-based fuzzy Vietnamese search ("nguyên sơn" matches "Nguyễn Đức Đại Sơn")
+    const empByFuzzy = await executeMcpTool('hr_list_employees', { search: 'nguyên sơn' }, {});
+    assert.equal(empByFuzzy.ok, true);
+    assert.ok(empByFuzzy.result.employees.some((e) => e.employeeCode === 'NV-22147-TEST' && e.position === 'Phó Tổng Giám Đốc'));
+
+    const empByCode = await executeMcpTool('hr_list_employees', { search: 'NV-22147-TEST' }, {});
+    assert.equal(empByCode.ok, true);
+    assert.equal(empByCode.result.employees[0].fullName, 'Nguyễn Đức Đại Sơn');
+
+    // 2. Bank account real balances (cash ledger vs bank statement vs unposted diff)
+    const bankRes = await executeMcpTool('finance_list_bank_accounts', {}, {});
+    assert.equal(bankRes.ok, true);
+    const acc = bankRes.result.accounts.find((a) => a.id === bankId);
+    assert.ok(acc, 'Test bank account must be present');
+    assert.equal(acc.cashLedger.balanceVnd, 150000);
+    assert.equal(acc.bankStatement.balanceVnd, 175000);
+    assert.equal(acc.unpostedDifference.netVnd, 25000);
+
+    // 3. E-invoice draft filter still surfaces globalSummary & uninvoiced reconciliation
+    const einvRes = await executeMcpTool('finance_list_einvoices', { status: 'draft' }, {});
+    assert.equal(einvRes.ok, true);
+    assert.ok(einvRes.result.globalSummary.issuedCount >= 1);
+    assert.ok(einvRes.result.globalSummary.issuedMissingCashCount >= 1);
+    assert.ok(einvRes.result.globalSummary.reconciliation.cashRevenueUninvoicedCount >= 1);
+
+    // 4. MCP Bearer key authenticates against users.name without SQL error
+    createdKey = await createMcpApiKey(uid, 'Unit Test Key');
+    const authUser = await authenticateMcpBearerKey(`Bearer ${createdKey.apiKey}`);
+    assert.ok(authUser);
+    assert.equal(authUser.id, uid);
+    assert.equal(authUser.name, 'Nguyễn Đức Đại Sơn');
+  } finally {
+    if (createdKey?.id) await revokeMcpApiKey(uid, createdKey.id);
+    await db.prepare('DELETE FROM tax_hub_einvoices WHERE id = ?').run(einvId);
+    await db.prepare('DELETE FROM tax_hub_bank_transactions WHERE id IN (?, ?)').run(bankTxId1, bankTxId2);
+    await db.prepare('DELETE FROM finance_cash_transactions WHERE id = ?').run(cashId);
+    await db.prepare('DELETE FROM finance_bank_accounts WHERE id = ?').run(bankId);
+    await db.prepare('DELETE FROM employee_profiles WHERE user_id = ?').run(uid);
+    await db.prepare('DELETE FROM users WHERE id = ?').run(uid);
   }
 });
