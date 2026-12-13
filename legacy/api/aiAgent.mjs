@@ -121,6 +121,7 @@ export async function listSessionMessages(ownerId, sessionId) {
     role: r.role,
     content: r.content,
     toolCalls: safeJsonParse(r.tool_calls_json, []),
+    attachments: safeJsonParse(r.attachments_json, []),
     provider: r.provider || '',
     model: r.model || '',
     tokensUsed: Number(r.tokens_used || 0),
@@ -381,12 +382,20 @@ export async function handleAiAgentRequest({
         return true;
       }
 
-      const body = await readJsonBody(request);
-      const userText = String(body.message || '').trim();
-      if (!userText) {
-        sendJson(response, 400, { message: 'Nội dung tin nhắn không được để trống.' });
+      const body = await readJsonBody(request, 25 * 1024 * 1024);
+      const rawAttachments = Array.isArray(body.attachments) ? body.attachments.slice(0, 10) : [];
+      const userText = String(body.message || '').trim() || (rawAttachments.length > 0 ? 'Hãy phân tích các tệp và ảnh đính kèm sau.' : '');
+      if (!userText && rawAttachments.length === 0) {
+        sendJson(response, 400, { message: 'Vui lòng nhập nội dung hoặc đính kèm ảnh/tệp.' });
         return true;
       }
+
+      const persistedAttachments = rawAttachments.map((a) => ({
+        name: String(a?.name || 'file').slice(0, 200),
+        mimeType: String(a?.mimeType || 'application/octet-stream').slice(0, 120),
+        size: Number(a?.size || 0),
+        previewUrl: String(a?.mimeType || '').startsWith('image/') && typeof a?.dataUrl === 'string' && a.dataUrl.length <= 2_500_000 ? a.dataUrl : '',
+      }));
 
       const connectionId = String(body.connectionId || sess.connection_id || '').trim();
       const model = String(body.model || sess.model || '').trim();
@@ -396,9 +405,9 @@ export async function handleAiAgentRequest({
       const userMsgId = crypto.randomUUID();
       const ts = nowIso();
       await db.prepare(`
-        INSERT INTO ai_agent_messages (id, session_id, role, content, tool_calls_json, provider, model, tokens_used, created_at)
-        VALUES (?, ?, 'user', ?, '[]', '', '', 0, ?)
-      `).run(userMsgId, sessionId, userText, ts);
+        INSERT INTO ai_agent_messages (id, session_id, role, content, tool_calls_json, attachments_json, provider, model, tokens_used, created_at)
+        VALUES (?, ?, 'user', ?, '[]', ?, '', '', 0, ?)
+      `).run(userMsgId, sessionId, userText, JSON.stringify(persistedAttachments), ts);
 
       const nextTitle = sess.title === 'Hội thoại AI Agent mới' ? userText.slice(0, 80) : sess.title;
       await db.prepare(`
@@ -416,12 +425,16 @@ export async function handleAiAgentRequest({
       });
 
       const historyRows = await db.prepare(
-        'SELECT role, content FROM ai_agent_messages WHERE session_id = ? ORDER BY created_at ASC LIMIT 30',
+        'SELECT id, role, content FROM ai_agent_messages WHERE session_id = ? ORDER BY created_at ASC LIMIT 30',
       ).all(sessionId);
 
       const llmMessages = [
         { role: 'system', content: sess.system_prompt || DEFAULT_AGENT_SYSTEM_PROMPT },
-        ...historyRows.map((r) => ({ role: r.role === 'assistant' ? 'assistant' : 'user', content: r.content })),
+        ...historyRows.map((r) => ({
+          role: r.role === 'assistant' ? 'assistant' : 'user',
+          content: r.content,
+          attachments: r.id === userMsgId ? rawAttachments : undefined,
+        })),
       ];
 
       const recordedToolCalls = [];

@@ -17,7 +17,11 @@ import {
   RightOutlined,
   StopOutlined,
   EditOutlined,
+  PaperClipOutlined,
+  FileTextOutlined,
+  CloseOutlined,
 } from '@ant-design/icons';
+import * as XLSX from 'xlsx';
 import { Modal, Input, Select, Button, Tag, Alert, message } from '../../custom-ui';
 import { KTable } from '../../components/KTable';
 import { AiMarkdown } from './AiMarkdown';
@@ -28,6 +32,7 @@ import {
   AiProviderConnection,
   AiAgentSession,
   AiAgentMessage,
+  AiAgentAttachment,
   AiToolCallRecord,
   AiMcpToolDescriptor,
   AiMcpApiKey,
@@ -199,6 +204,9 @@ export const AiAgentModule: React.FC = () => {
   const [selectedModel, setSelectedModel] = useState('');
   const [autoFallback, setAutoFallback] = useState(true);
   const [promptInput, setPromptInput] = useState('');
+  const [pendingAttachments, setPendingAttachments] = useState<AiAgentAttachment[]>([]);
+  const [isDraggingFile, setIsDraggingFile] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const [isStreaming, setIsStreaming] = useState(false);
   const [liveStatus, setLiveStatus] = useState('');
   const [liveToolCalls, setLiveToolCalls] = useState<AiToolCallRecord[]>([]);
@@ -513,7 +521,7 @@ export const AiAgentModule: React.FC = () => {
       } else {
         window.open(targetUrl, '_blank', 'noopener,noreferrer');
       }
-      message.success('Đã mở cửa sổ đăng nhập và điền sẵn mã xác nhận. Anh/chị chỉ cần bấm Tiếp tục để hoàn tất.');
+      message.success(`Đã mở cửa sổ đăng nhập. Nhập mã ${data.userCode} để hoàn tất.`);
       setDevicePolling(true);
       const intervalMs = Math.max(3000, Number(data.interval || 4) * 1000);
       devicePollTimerRef.current = window.setInterval(async () => {
@@ -656,15 +664,92 @@ export const AiAgentModule: React.FC = () => {
     }
   };
 
+  const formatFileSize = (bytes: number) => {
+    if (bytes < 1024) return `${bytes} B`;
+    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  };
+
+  const readFileAsDataUrl = (file: File): Promise<string> =>
+    new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result || ''));
+      reader.onerror = () => reject(new Error('Không đọc được tệp.'));
+      reader.readAsDataURL(file);
+    });
+
+  const handleAttachFiles = async (fileList: FileList | File[]) => {
+    const files = Array.from(fileList || []);
+    if (!files.length) return;
+    const maxFiles = 10;
+    const remainingSlots = Math.max(0, maxFiles - pendingAttachments.length);
+    if (remainingSlots <= 0) {
+      message.warning(`Tối đa ${maxFiles} tệp đính kèm cho mỗi lượt gửi.`);
+      return;
+    }
+
+    const nextItems: AiAgentAttachment[] = [];
+    for (const file of files.slice(0, remainingSlots)) {
+      if (file.size > 20 * 1024 * 1024) {
+        message.warning(`Tệp ${file.name} vượt quá 20 MB, đã bỏ qua.`);
+        continue;
+      }
+      const lowerName = file.name.toLowerCase();
+      const mimeType = file.type || (lowerName.endsWith('.pdf') ? 'application/pdf' : 'application/octet-stream');
+
+      try {
+        if (mimeType.startsWith('image/')) {
+          const dataUrl = await readFileAsDataUrl(file);
+          nextItems.push({ name: file.name, mimeType, size: file.size, dataUrl, previewUrl: dataUrl });
+        } else if (/\.(xlsx|xls)$/i.test(lowerName)) {
+          const buf = await file.arrayBuffer();
+          const wb = XLSX.read(buf, { type: 'array' });
+          const sheetTexts = wb.SheetNames.map((sheetName) => {
+            const ws = wb.Sheets[sheetName];
+            const csv = XLSX.utils.sheet_to_csv(ws);
+            return `=== Sheet: ${sheetName} ===\n${csv}`;
+          });
+          nextItems.push({
+            name: file.name,
+            mimeType: mimeType || 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            size: file.size,
+            textContent: sheetTexts.join('\n\n').slice(0, 40000),
+          });
+        } else if (
+          mimeType.startsWith('text/')
+          || /\.(csv|json|xml|md|txt|log|html|htm|css|js|jsx|ts|tsx|mjs|cjs|py|sql|yml|yaml|env|ini|sh|conf)$/i.test(lowerName)
+        ) {
+          const textContent = (await file.text()).slice(0, 40000);
+          nextItems.push({ name: file.name, mimeType, size: file.size, textContent });
+        } else if (mimeType === 'application/pdf' || lowerName.endsWith('.pdf')) {
+          const dataUrl = await readFileAsDataUrl(file);
+          nextItems.push({ name: file.name, mimeType: 'application/pdf', size: file.size, dataUrl });
+        } else {
+          // Bất kỳ định dạng tệp nào khác (docx, zip, audio, video, binary...)
+          const dataUrl = await readFileAsDataUrl(file);
+          nextItems.push({ name: file.name, mimeType, size: file.size, dataUrl });
+        }
+      } catch {
+        message.error(`Không đọc được tệp ${file.name}.`);
+      }
+    }
+
+    if (nextItems.length > 0) {
+      setPendingAttachments((prev) => [...prev, ...nextItems]);
+    }
+  };
+
   const handleSendAgentPrompt = async () => {
     const text = promptInput.trim();
-    if (!text || isStreaming) return;
+    const attachmentsToSend = [...pendingAttachments];
+    if ((!text && attachmentsToSend.length === 0) || isStreaming) return;
 
+    const effectiveText = text || 'Hãy phân tích các tệp và ảnh đính kèm sau.';
     let sessionId = activeSessionId;
     if (!sessionId) {
       try {
         const { data } = await aiAgentApi.createSession({
-          title: text.slice(0, 80),
+          title: (text || attachmentsToSend[0]?.name || 'Phân tích tệp đính kèm').slice(0, 80),
           connectionId: selectedConnectionId || undefined,
           model: selectedModel || undefined,
           autoFallback,
@@ -682,8 +767,14 @@ export const AiAgentModule: React.FC = () => {
       id: crypto.randomUUID(),
       sessionId,
       role: 'user',
-      content: text,
+      content: effectiveText,
       toolCalls: [],
+      attachments: attachmentsToSend.map((a) => ({
+        name: a.name,
+        mimeType: a.mimeType,
+        size: a.size,
+        previewUrl: a.previewUrl,
+      })),
       provider: '',
       model: '',
       tokensUsed: 0,
@@ -691,6 +782,7 @@ export const AiAgentModule: React.FC = () => {
     };
     setMessages((prev) => [...prev, tempUserMsg]);
     setPromptInput('');
+    setPendingAttachments([]);
     setIsStreaming(true);
     setLiveStatus('AI Agent đang khởi động...');
     setLiveToolCalls([]);
@@ -708,7 +800,8 @@ export const AiAgentModule: React.FC = () => {
         method: 'POST',
         headers,
         body: JSON.stringify({
-          message: text,
+          message: effectiveText,
+          attachments: attachmentsToSend,
           connectionId: selectedConnectionId || undefined,
           model: selectedModel || undefined,
           autoFallback,
@@ -1160,7 +1253,27 @@ export const AiAgentModule: React.FC = () => {
           </div>
 
           {/* Right pane: Chat stream + Tool Calls / Actions */}
-          <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 14, display: 'flex', flexDirection: 'column', gap: 12, minWidth: 0 }}>
+          <div
+            onDragOver={(e) => { e.preventDefault(); setIsDraggingFile(true); }}
+            onDragLeave={() => setIsDraggingFile(false)}
+            onDrop={(e) => {
+              e.preventDefault();
+              setIsDraggingFile(false);
+              if (e.dataTransfer?.files?.length) {
+                void handleAttachFiles(e.dataTransfer.files);
+              }
+            }}
+            style={{
+              background: '#FFFFFF',
+              border: isDraggingFile ? '2px dashed #009688' : '1px solid #E2E8F0',
+              borderRadius: 8,
+              padding: 14,
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 12,
+              minWidth: 0,
+            }}
+          >
             {/* Top model selector bar directly above chat */}
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', flex: 1 }}>
@@ -1235,9 +1348,49 @@ export const AiAgentModule: React.FC = () => {
                         wordBreak: 'break-word',
                         fontSize: 14,
                         lineHeight: 1.55,
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: 8,
                       }}
                     >
-                      {msg.role === 'assistant' ? <AiMarkdown content={msg.content} /> : msg.content}
+                      {Array.isArray(msg.attachments) && msg.attachments.length > 0 && (
+                        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                          {msg.attachments.map((att, aIdx) =>
+                            att.previewUrl ? (
+                              <img
+                                key={`${att.name}-${aIdx}`}
+                                src={att.previewUrl}
+                                alt={att.name}
+                                style={{
+                                  maxWidth: 180,
+                                  maxHeight: 140,
+                                  borderRadius: 6,
+                                  objectFit: 'cover',
+                                  border: '1px solid rgba(255,255,255,0.35)',
+                                }}
+                              />
+                            ) : (
+                              <span
+                                key={`${att.name}-${aIdx}`}
+                                style={{
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  gap: 6,
+                                  padding: '4px 8px',
+                                  borderRadius: 6,
+                                  background: msg.role === 'user' ? 'rgba(255,255,255,0.18)' : '#FFFFFF',
+                                  border: msg.role === 'user' ? '1px solid rgba(255,255,255,0.3)' : '1px solid #E2E8F0',
+                                  fontSize: 12,
+                                }}
+                              >
+                                <FileTextOutlined />
+                                <span>{`${att.name} (${formatFileSize(att.size)})`}</span>
+                              </span>
+                            ),
+                          )}
+                        </div>
+                      )}
+                      {msg.role === 'assistant' ? <AiMarkdown content={msg.content} /> : <div>{msg.content}</div>}
                     </div>
                     {msg.role === 'assistant' && (msg.model || msg.provider) && (
                       <span style={{ fontSize: 11.5, color: '#94A3B8' }}>
@@ -1270,13 +1423,86 @@ export const AiAgentModule: React.FC = () => {
               <div ref={chatBottomRef} />
             </div>
 
+            {/* Pending attachments preview strip */}
+            {pendingAttachments.length > 0 && (
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+                {pendingAttachments.map((att, idx) => (
+                  <div
+                    key={`${att.name}-${idx}`}
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 6,
+                      padding: '4px 8px',
+                      borderRadius: 6,
+                      border: '1px solid #E2E8F0',
+                      background: '#FFFFFF',
+                      fontSize: 12,
+                      color: '#334155',
+                    }}
+                  >
+                    {att.previewUrl ? (
+                      <img
+                        src={att.previewUrl}
+                        alt={att.name}
+                        style={{ width: 24, height: 24, borderRadius: 4, objectFit: 'cover' }}
+                      />
+                    ) : (
+                      <FileTextOutlined style={{ color: '#009688' }} />
+                    )}
+                    <span style={{ maxWidth: 180, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                      {att.name}
+                    </span>
+                    <span style={{ color: '#94A3B8' }}>{formatFileSize(att.size)}</span>
+                    <CloseOutlined
+                      style={{ cursor: 'pointer', color: '#64748B', fontSize: 11 }}
+                      onClick={() => setPendingAttachments((prev) => prev.filter((_, i) => i !== idx))}
+                    />
+                  </div>
+                ))}
+              </div>
+            )}
+
             {/* Composer */}
             <div style={{ display: 'flex', gap: 8, alignItems: 'flex-end' }}>
+              <input
+                ref={fileInputRef}
+                type="file"
+                multiple
+                accept="*"
+                style={{ display: 'none' }}
+                onChange={(e) => {
+                  if (e.target.files?.length) {
+                    void handleAttachFiles(e.target.files);
+                  }
+                  e.target.value = '';
+                }}
+              />
+              <Button
+                aria-label="Đính kèm ảnh hoặc tệp bất kỳ"
+                title="Tải ảnh, Excel, PDF hoặc tệp bất kỳ (hoặc kéo thả / dán ảnh Ctrl+V)"
+                icon={<PaperClipOutlined />}
+                disabled={isStreaming}
+                onClick={() => fileInputRef.current?.click()}
+              />
               <Input.TextArea
                 rows={2}
-                placeholder={activeConnection ? `Ra lệnh cho AI Agent (${activeConnection.name})... Nhấn Enter để gửi` : 'Nhập yêu cầu cho AI Agent...'}
+                placeholder={activeConnection ? `Ra lệnh cho AI Agent (${activeConnection.name}), kéo thả hoặc dán ảnh/tệp... Nhấn Enter để gửi` : 'Nhập yêu cầu, kéo thả hoặc dán ảnh/tệp cho AI Agent...'}
                 value={promptInput}
                 onChange={(e: any) => setPromptInput(e.target.value)}
+                onPaste={(e: any) => {
+                  const items = Array.from(e.clipboardData?.items || []) as DataTransferItem[];
+                  const files: File[] = [];
+                  for (const item of items) {
+                    if (item.kind === 'file') {
+                      const f = item.getAsFile();
+                      if (f) files.push(f);
+                    }
+                  }
+                  if (files.length > 0) {
+                    void handleAttachFiles(files);
+                  }
+                }}
                 onKeyDown={(e: any) => {
                   if (e.key === 'Enter' && !e.shiftKey) {
                     e.preventDefault();
@@ -1603,10 +1829,10 @@ export const AiAgentModule: React.FC = () => {
                 <Alert
                   type="info"
                   showIcon
-                  message="Đang chờ bạn bấm Tiếp tục trên cửa sổ đăng nhập"
+                  message={`Mã xác nhận đăng nhập: ${deviceAuth.userCode}`}
                   description={
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 6 }}>
-                      <span>Hệ thống đã tự động điền sẵn mã xác nhận vào cửa sổ đăng nhập. Bấm Tiếp tục để tự động đăng nhập và đóng cửa sổ.</span>
+                      <span>Nhập mã xác nhận trên vào cửa sổ đăng nhập vừa mở và bấm Tiếp tục. Hệ thống sẽ tự động kết nối và đóng cửa sổ.</span>
                       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
                         <Button
                           onClick={() => {
@@ -1616,10 +1842,7 @@ export const AiAgentModule: React.FC = () => {
                         >
                           Mở lại cửa sổ đăng nhập
                         </Button>
-                        <Button icon={<CopyOutlined />} onClick={() => copyText(deviceAuth.userCode, 'mã dự phòng')}>
-                          {`Sao chép mã dự phòng (${deviceAuth.userCode})`}
-                        </Button>
-                        {devicePolling && <Tag color="processing">Đang tự động kiểm tra trạng thái đăng nhập...</Tag>}
+                        {devicePolling && <Tag color="processing">Đang chờ bạn xác nhận đăng nhập...</Tag>}
                       </div>
                     </div>
                   }

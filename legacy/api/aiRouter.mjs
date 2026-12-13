@@ -1053,7 +1053,28 @@ export async function discoverConnectionModels(ownerId, id) {
   return { models, defaultModel: nextDefaultModel };
 }
 
-// === 4. Unified Tool-Calling LLM Adapters ===
+// === 4. Unified Multimodal Tool-Calling LLM Adapters ===
+
+function splitDataUrl(dataUrl) {
+  const m = /^data:([^;,]+);base64,(.+)$/i.exec(String(dataUrl || '').trim());
+  if (!m) return null;
+  return { mimeType: m[1], base64: m[2] };
+}
+
+function buildTextFromAttachments(attachments) {
+  if (!Array.isArray(attachments) || !attachments.length) return '';
+  const sections = [];
+  for (const att of attachments) {
+    if (!att) continue;
+    const header = `[Tệp đính kèm: ${att.name || 'file'} | ${att.mimeType || 'application/octet-stream'} | ${Number(att.size || 0).toLocaleString('vi-VN')} bytes]`;
+    if (att.textContent) {
+      sections.push(`${header}\n${String(att.textContent).slice(0, 40000)}`);
+    } else if (!String(att.mimeType || '').startsWith('image/') && att.mimeType !== 'application/pdf') {
+      sections.push(`${header}\n(Tệp nhị phân đính kèm)`);
+    }
+  }
+  return sections.join('\n\n');
+}
 
 async function callOpenAiCompatible({ baseUrl, token, model, messages, tools, extraHeaders = {} }) {
   const endpoint = baseUrl.endsWith('/chat/completions')
@@ -1066,7 +1087,26 @@ async function callOpenAiCompatible({ baseUrl, token, model, messages, tools, ex
   };
   if (token) headers.Authorization = `Bearer ${token}`;
 
-  const body = { model, messages, temperature: 0.2 };
+  const formattedMessages = messages.map((m) => {
+    if (m.role !== 'user' || !Array.isArray(m.attachments) || !m.attachments.length) {
+      const { attachments: _a, ...rest } = m;
+      return rest;
+    }
+    const extraText = buildTextFromAttachments(m.attachments);
+    const fullText = [String(m.content || ''), extraText].filter(Boolean).join('\n\n');
+    const imageAtts = m.attachments.filter((a) => String(a?.mimeType || '').startsWith('image/') && a?.dataUrl);
+    if (!imageAtts.length) {
+      return { role: 'user', content: fullText };
+    }
+    const parts = [];
+    if (fullText) parts.push({ type: 'text', text: fullText });
+    for (const img of imageAtts) {
+      parts.push({ type: 'image_url', image_url: { url: img.dataUrl } });
+    }
+    return { role: 'user', content: parts };
+  });
+
+  const body = { model, messages: formattedMessages, temperature: 0.2 };
   if (Array.isArray(tools) && tools.length > 0) {
     body.tools = tools.map((t) => ({
       type: 'function',
@@ -1106,7 +1146,19 @@ async function sendCodexResponsesRequest({ baseUrl, token, model, messages, tool
   for (const m of messages) {
     if (m.role === 'system') continue;
     if (m.role === 'user') {
-      input.push({ role: 'user', content: [{ type: 'input_text', text: String(m.content || '') }] });
+      const atts = Array.isArray(m.attachments) ? m.attachments : [];
+      const extraText = buildTextFromAttachments(atts);
+      const fullText = [String(m.content || ''), extraText].filter(Boolean).join('\n\n');
+      const contentParts = [];
+      if (fullText) contentParts.push({ type: 'input_text', text: fullText });
+      for (const att of atts) {
+        if (String(att?.mimeType || '').startsWith('image/') && att?.dataUrl) {
+          contentParts.push({ type: 'input_image', image_url: att.dataUrl });
+        } else if (att?.mimeType === 'application/pdf' && att?.dataUrl) {
+          contentParts.push({ type: 'input_file', filename: att.name || 'document.pdf', file_data: att.dataUrl });
+        }
+      }
+      input.push({ role: 'user', content: contentParts.length ? contentParts : [{ type: 'input_text', text: '' }] });
     } else if (m.role === 'assistant') {
       if (m.content) {
         input.push({ role: 'assistant', content: [{ type: 'output_text', text: String(m.content) }] });
@@ -1204,7 +1256,21 @@ async function callAnthropicMessages({ baseUrl, token, authType, model, messages
   for (const m of messages) {
     if (m.role === 'system') continue;
     if (m.role === 'user') {
-      anthropicMessages.push({ role: 'user', content: String(m.content || '') });
+      const atts = Array.isArray(m.attachments) ? m.attachments : [];
+      const extraText = buildTextFromAttachments(atts);
+      const fullText = [String(m.content || ''), extraText].filter(Boolean).join('\n\n');
+      const blocks = [];
+      for (const att of atts) {
+        const parsed = splitDataUrl(att?.dataUrl);
+        if (!parsed) continue;
+        if (parsed.mimeType.startsWith('image/')) {
+          blocks.push({ type: 'image', source: { type: 'base64', media_type: parsed.mimeType, data: parsed.base64 } });
+        } else if (parsed.mimeType === 'application/pdf') {
+          blocks.push({ type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: parsed.base64 } });
+        }
+      }
+      if (fullText) blocks.push({ type: 'text', text: fullText });
+      anthropicMessages.push({ role: 'user', content: blocks.length ? blocks : String(m.content || '') });
     } else if (m.role === 'assistant') {
       const blocks = [];
       if (m.content) blocks.push({ type: 'text', text: String(m.content) });
@@ -1280,7 +1346,19 @@ async function callGeminiGenerate({ baseUrl, token, authType, model, messages, t
   for (const m of messages) {
     if (m.role === 'system') continue;
     if (m.role === 'user') {
-      contents.push({ role: 'user', parts: [{ text: String(m.content || '') }] });
+      const atts = Array.isArray(m.attachments) ? m.attachments : [];
+      const extraText = buildTextFromAttachments(atts);
+      const fullText = [String(m.content || ''), extraText].filter(Boolean).join('\n\n');
+      const parts = [];
+      if (fullText) parts.push({ text: fullText });
+      for (const att of atts) {
+        const parsed = splitDataUrl(att?.dataUrl);
+        if (!parsed) continue;
+        if (parsed.mimeType.startsWith('image/') || parsed.mimeType === 'application/pdf') {
+          parts.push({ inlineData: { mimeType: parsed.mimeType, data: parsed.base64 } });
+        }
+      }
+      contents.push({ role: 'user', parts: parts.length ? parts : [{ text: '' }] });
     } else if (m.role === 'assistant') {
       const parts = [];
       if (m.content) parts.push({ text: String(m.content) });

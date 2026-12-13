@@ -2307,12 +2307,22 @@ export interface AiAgentSession {
   updatedAt: string;
 }
 
+export interface AiAgentAttachment {
+  name: string;
+  mimeType: string;
+  size: number;
+  previewUrl?: string;
+  dataUrl?: string;
+  textContent?: string;
+}
+
 export interface AiAgentMessage {
   id: string;
   sessionId: string;
   role: 'user' | 'assistant' | 'tool';
   content: string;
   toolCalls: AiToolCallRecord[];
+  attachments?: AiAgentAttachment[];
   provider: string;
   model: string;
   tokensUsed: number;

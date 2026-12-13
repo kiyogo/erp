@@ -859,6 +859,7 @@ export async function initDatabaseSchema() {
       role TEXT NOT NULL CHECK (role IN ('user', 'assistant', 'tool')),
       content TEXT NOT NULL DEFAULT '',
       tool_calls_json TEXT NOT NULL DEFAULT '[]',
+      attachments_json TEXT NOT NULL DEFAULT '[]',
       provider TEXT NOT NULL DEFAULT '',
       model TEXT NOT NULL DEFAULT '',
       tokens_used INTEGER NOT NULL DEFAULT 0,
@@ -1293,6 +1294,13 @@ export async function initDatabaseSchema() {
   const einvoiceColumnNames = new Set(isPg
     ? (await queryAll("SELECT column_name FROM information_schema.columns WHERE table_name = 'tax_hub_einvoices' AND table_schema = current_schema()")).map(row => row.column_name)
     : (await queryAll('PRAGMA table_info(tax_hub_einvoices)')).map(row => row.name));
+
+  const aiMsgColumnNames = new Set(isPg
+    ? (await queryAll("SELECT column_name FROM information_schema.columns WHERE table_name = 'ai_agent_messages' AND table_schema = current_schema()")).map(row => row.column_name)
+    : (await queryAll('PRAGMA table_info(ai_agent_messages)')).map(row => row.name));
+  if (!aiMsgColumnNames.has('attachments_json')) {
+    await exec("ALTER TABLE ai_agent_messages ADD COLUMN attachments_json TEXT NOT NULL DEFAULT '[]'");
+  }
   for (const [name, definition] of [
     ['bank_tx_id', "TEXT NOT NULL DEFAULT ''"],
     ['cash_transaction_id', "TEXT NOT NULL DEFAULT ''"],
