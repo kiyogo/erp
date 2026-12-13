@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import {
   PlusOutlined,
   SearchOutlined,
@@ -15,6 +15,8 @@ import {
   PrinterOutlined,
   SyncOutlined,
   DownloadOutlined,
+  UndoOutlined,
+  CloseOutlined,
 } from '@ant-design/icons';
 import { KTable } from '../../components/KTable';
 import { Modal, Form, Input, Select, Button, message, Tag, Drawer, Alert } from '../../custom-ui';
@@ -44,6 +46,17 @@ import { DepartmentSelect } from './FinanceMasterSelects';
 import { CRMContactsModule } from '../crm/CRMContactsModule';
 import { printCashVoucher } from './cashVoucherPrint';
 import { downloadFile, generateValidXlsxBlob } from '../../utils/fileExporter';
+import {
+  DEFAULT_BANK_CASH_BATCH_FILTER,
+  BankCashBatchFilterState,
+  BankBatchContentMode,
+  BankBatchInvoiceFilter,
+  BankBatchLegalFilter,
+  BankBatchSortBy,
+  filterAndSortBankCashBatch,
+  extractQuickContentTags,
+  countActiveBatchFilters,
+} from './bankCashBatchFilter';
 
 export type EnterpriseCashTransaction = FinanceCashTransaction;
 type FinanceReferenceRow = {
@@ -154,14 +167,12 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
   const [bankSyncSummaries, setBankSyncSummaries] = useState<TaxHubBankCashSummaryItem[]>([]);
   const [selectedSyncBankId, setSelectedSyncBankId] = useState<string>('');
   const [autoPostMode, setAutoPostMode] = useState<'auto' | 'manual'>('auto');
-  const [syncDateFrom, setSyncDateFrom] = useState('');
-  const [syncDateTo, setSyncDateTo] = useState('');
-  const [batchTransferFilter, setBatchTransferFilter] = useState<'all' | 'in' | 'out'>('all');
-  const [batchSearchText, setBatchSearchText] = useState('');
+  const [batchFilters, setBatchFilters] = useState<BankCashBatchFilterState>(DEFAULT_BANK_CASH_BATCH_FILTER);
   const [batchVoucherStatus, setBatchVoucherStatus] = useState<'Đã hoàn thành' | 'Chờ duyệt'>('Đã hoàn thành');
   const [batchDepartment, setBatchDepartment] = useState('');
   const [batchStaffEmployeeId, setBatchStaffEmployeeId] = useState('');
   const [autoSyncPreview, setAutoSyncPreview] = useState<TaxHubUnpostedBankCashItem[]>([]);
+  const autoSyncInitialMapRef = useRef<Map<string, TaxHubUnpostedBankCashItem>>(new Map());
   const [autoSyncAccountingCtx, setAutoSyncAccountingCtx] = useState<TaxHubUnpostedBankPreviewResponse['accountingContext'] | null>(null);
   const [autoSyncBankInfo, setAutoSyncBankInfo] = useState<TaxHubUnpostedBankPreviewResponse['bankAccount'] | null>(null);
   const [selectedBatchKeys, setSelectedBatchKeys] = useState<string[]>([]);
@@ -169,6 +180,8 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
   const [batchPageSize, setBatchPageSize] = useState(20);
   const [bulkCategory, setBulkCategory] = useState('');
   const [bulkCounterAccount, setBulkCounterAccount] = useState('');
+  const [bulkRecipient, setBulkRecipient] = useState('');
+  const [bulkDescription, setBulkDescription] = useState('');
   const [bulkBusiness, setBulkBusiness] = useState('');
 
   useEffect(() => {
@@ -829,27 +842,45 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
     return { ok: errors.length === 0, errors };
   };
 
+  const updateBatchFilter = <K extends keyof BankCashBatchFilterState>(
+    key: K,
+    value: BankCashBatchFilterState[K],
+  ) => {
+    setBatchFilters((prev) => ({ ...prev, [key]: value }));
+    setBatchPage(1);
+  };
+
+  const resetAllBatchFilters = () => {
+    setBatchFilters(DEFAULT_BANK_CASH_BATCH_FILTER);
+    setBatchPage(1);
+  };
+
+  const selectedBatchKeySet = useMemo(() => new Set(selectedBatchKeys), [selectedBatchKeys]);
+
+  const filteredAutoSyncPreview = useMemo(
+    () => filterAndSortBankCashBatch(autoSyncPreview, batchFilters, selectedBatchKeySet),
+    [autoSyncPreview, batchFilters, selectedBatchKeySet],
+  );
+
+  const quickContentTags = useMemo(
+    () => extractQuickContentTags(autoSyncPreview),
+    [autoSyncPreview],
+  );
+
+  const activeBatchFilterCount = useMemo(
+    () => countActiveBatchFilters(batchFilters),
+    [batchFilters],
+  );
+
   const loadAutoSyncPreview = async (options?: {
     bankId?: string;
     syncGatewayFirst?: boolean;
-    transferType?: 'all' | 'in' | 'out';
-    dateFrom?: string;
-    dateTo?: string;
-    q?: string;
   }) => {
     setAutoSyncLoading(true);
     try {
       const targetBankId = options?.bankId !== undefined ? options.bankId : selectedSyncBankId;
-      const targetTransfer = options?.transferType !== undefined ? options.transferType : batchTransferFilter;
-      const targetFrom = options?.dateFrom !== undefined ? options.dateFrom : syncDateFrom;
-      const targetTo = options?.dateTo !== undefined ? options.dateTo : syncDateTo;
-      const targetQ = options?.q !== undefined ? options.q : batchSearchText;
       const { data: res } = await taxHubApi.getUnpostedBankPreview({
         bankAccountId: targetBankId || undefined,
-        dateFrom: targetFrom || undefined,
-        dateTo: targetTo || undefined,
-        transferType: targetTransfer,
-        q: targetQ.trim() || undefined,
         syncGatewayFirst: Boolean(options?.syncGatewayFirst),
         limit: 5000,
       });
@@ -859,15 +890,20 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
         message.success(`Đã lấy ${res.gatewaySync.fetched || 0} giao dịch từ ngân hàng (thêm mới ${res.gatewaySync.imported || 0}).`);
       }
       const rows = Array.isArray(res.items) ? res.items : [];
+      autoSyncInitialMapRef.current = new Map(rows.map((r) => [r.bankTxId, { ...r }]));
       setAutoSyncBankInfo(res.bankAccount || null);
       setAutoSyncAccountingCtx(res.accountingContext || null);
       setAutoSyncPreview(rows);
-      setSelectedBatchKeys(rows.filter((r) => r.legalOk).map((r) => r.bankTxId));
+      // Tuyệt đối không tự động tích chọn giao dịch để kế toán chủ động lọc và tích chọn thủ công
+      setSelectedBatchKeys([]);
       setBatchPage(1);
+      return rows.length;
     } catch (error: any) {
+      autoSyncInitialMapRef.current = new Map();
       setAutoSyncPreview([]);
       setSelectedBatchKeys([]);
       message.error(error?.response?.data?.message || 'Không tải được bảng kê thu chi ngân hàng.');
+      return 0;
     } finally {
       setAutoSyncLoading(false);
     }
@@ -875,6 +911,8 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
 
   const openAutoSyncDialog = async () => {
     setAutoSyncOpen(true);
+    setBatchFilters(DEFAULT_BANK_CASH_BATCH_FILTER);
+    setSelectedBatchKeys([]);
     setBatchPage(1);
     await loadBankSyncSummary();
     await loadAutoSyncPreview({ bankId: selectedSyncBankId || bankSyncSummaries[0]?.id || undefined });
@@ -892,7 +930,17 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
   const applyBulkMappingToSelected = () => {
     const keySet = new Set(selectedBatchKeys);
     if (!keySet.size) {
-      message.warning('Hãy chọn ít nhất 1 dòng trong bảng để gán nhanh.');
+      message.warning('Hãy tích chọn ít nhất 1 dòng trong bảng để gán nhanh.');
+      return;
+    }
+    if (
+      !bulkCategory.trim()
+      && !bulkCounterAccount.trim()
+      && !bulkRecipient.trim()
+      && !bulkDescription.trim()
+      && !bulkBusiness.trim()
+    ) {
+      message.warning('Hãy nhập hoặc chọn ít nhất 1 thông tin cần gán nhanh.');
       return;
     }
     const regime = autoSyncAccountingCtx?.regime || 'TT99';
@@ -901,6 +949,11 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
       if (!keySet.has(row.bankTxId)) return row;
       const next = { ...row };
       if (bulkCategory.trim()) next.category = bulkCategory.trim();
+      if (bulkRecipient.trim()) {
+        next.recipientOrPayer = bulkRecipient.trim();
+        next.payerName = bulkRecipient.trim();
+      }
+      if (bulkDescription.trim()) next.description = bulkDescription.trim();
       if (bulkBusiness.trim()) next.business = bulkBusiness.trim();
       if (bulkCounterAccount.trim()) {
         const cleanAcc = bulkCounterAccount.trim().toUpperCase();
@@ -919,11 +972,26 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
     message.success(`Đã áp dụng gán nhanh cho ${keySet.size.toLocaleString('vi-VN')} dòng đã chọn.`);
   };
 
+  const resetSelectedBatchRowsToDefault = () => {
+    const keySet = new Set(selectedBatchKeys);
+    if (!keySet.size) {
+      message.warning('Hãy tích chọn ít nhất 1 dòng cần khôi phục mặc định.');
+      return;
+    }
+    const initialMap = autoSyncInitialMapRef.current;
+    setAutoSyncPreview((prev) => prev.map((row) => {
+      if (!keySet.has(row.bankTxId)) return row;
+      const original = initialMap.get(row.bankTxId);
+      return original ? { ...original } : row;
+    }));
+    message.success(`Đã khôi phục gợi ý hạch toán mặc định cho ${keySet.size.toLocaleString('vi-VN')} dòng.`);
+  };
+
   const handleExportBatchExcel = () => {
     const selectedSet = new Set(selectedBatchKeys);
     const targetRows = selectedSet.size > 0
       ? autoSyncPreview.filter((r) => selectedSet.has(r.bankTxId))
-      : autoSyncPreview;
+      : filteredAutoSyncPreview;
     if (!targetRows.length) {
       message.warning('Không có dòng thu chi ngân hàng nào để xuất tệp.');
       return;
@@ -939,6 +1007,7 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
       'Đối tượng nộp nhận',
       'Loại phiếu thu chi',
       'Diễn giải hạch toán',
+      'Nội dung chuyển tiền gốc',
       'TK Nợ',
       'TK Có',
       'Số tiền (VND)',
@@ -958,6 +1027,7 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
       item.recipientOrPayer,
       item.category,
       item.description,
+      item.content || '',
       item.debitAccount,
       item.creditAccount,
       Number(item.amount || 0),
@@ -1045,7 +1115,10 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
         }).catch(() => {}),
         dataService.refreshGenericData('finance_general_ledger').catch(() => {}),
       ]);
-      setAutoSyncOpen(false);
+      const remaining = await loadAutoSyncPreview({ bankId: selectedSyncBankId });
+      if (remaining === 0) {
+        setAutoSyncOpen(false);
+      }
     } catch (error: any) {
       message.error(error?.response?.data?.message || 'Đồng bộ thu chi từ ngân hàng thất bại.');
     } finally {
@@ -1477,19 +1550,23 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
         title={`Lập và đồng bộ thu chi từ ngân hàng${autoSyncBankInfo ? ` · ${autoSyncBankInfo.displayName}` : ''}`}
         className="cash-voucher-dialog"
         open={autoSyncOpen}
+        loading={autoSyncLoading}
+        confirmLoading={autoSyncSubmitting}
         onCancel={() => !autoSyncSubmitting && setAutoSyncOpen(false)}
         footer={
           <>
             <Button disabled={autoSyncSubmitting} onClick={() => setAutoSyncOpen(false)}>Đóng</Button>
             <Button disabled={autoSyncSubmitting} onClick={() => void handleSaveAutoPostPreference()}>Lưu chế độ tự động</Button>
-            <Button icon={<DownloadOutlined />} disabled={!autoSyncPreview.length || autoSyncLoading} onClick={handleExportBatchExcel}>
-              Xuất nhanh file Excel
+            <Button icon={<DownloadOutlined />} disabled={!filteredAutoSyncPreview.length && !selectedBatchKeys.length} onClick={handleExportBatchExcel}>
+              {selectedBatchKeys.length > 0
+                ? `Xuất nhanh file Excel (${selectedBatchKeys.length.toLocaleString('vi-VN')} chọn)`
+                : 'Xuất nhanh file Excel'}
             </Button>
             <Button
               type="primary"
               icon={<SyncOutlined />}
               loading={autoSyncSubmitting}
-              disabled={!selectedSyncBankId || !selectedBatchKeys.length || autoSyncPreview.some((r) => selectedBatchKeys.includes(r.bankTxId) && !r.legalOk)}
+              disabled={!selectedSyncBankId || !selectedBatchKeys.length || autoSyncPreview.some((r) => selectedBatchKeySet.has(r.bankTxId) && !r.legalOk)}
               style={{ backgroundColor: '#009688', borderColor: '#009688' }}
               onClick={() => void handleSyncBankToCashNow()}
             >
@@ -1511,23 +1588,67 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
           const debitOptionsForRow = (row: TaxHubUnpostedBankCashItem) => row.voucherType === 'Thu' && cashAccountOptions.length ? cashAccountOptions : validOptions;
           const creditOptionsForRow = (row: TaxHubUnpostedBankCashItem) => row.voucherType === 'Chi' && cashAccountOptions.length ? cashAccountOptions : validOptions;
 
-          const selectedSet = new Set(selectedBatchKeys);
+          const selectedSet = selectedBatchKeySet;
           const selectedItems = autoSyncPreview.filter((r) => selectedSet.has(r.bankTxId));
           const selectedInSum = selectedItems.filter((r) => r.voucherType === 'Thu').reduce((s, r) => s + Number(r.amount || 0), 0);
           const selectedOutSum = selectedItems.filter((r) => r.voucherType === 'Chi').reduce((s, r) => s + Number(r.amount || 0), 0);
+          const selectedNetSum = selectedInSum - selectedOutSum;
           const invalidSelectedCount = selectedItems.filter((r) => !r.legalOk).length;
-          const allFilteredSelected = autoSyncPreview.length > 0 && autoSyncPreview.every((r) => selectedSet.has(r.bankTxId));
+
+          const filteredIds = filteredAutoSyncPreview.map((r) => r.bankTxId);
+          const filteredSelectedCount = filteredAutoSyncPreview.filter((r) => selectedSet.has(r.bankTxId)).length;
+          const allFilteredSelected = filteredAutoSyncPreview.length > 0 && filteredSelectedCount === filteredAutoSyncPreview.length;
+          const someFilteredSelected = filteredSelectedCount > 0 && !allFilteredSelected;
+
+          const currentPageStart = (batchPage - 1) * batchPageSize;
+          const currentPageIds = filteredAutoSyncPreview
+            .slice(currentPageStart, currentPageStart + batchPageSize)
+            .map((r) => r.bankTxId);
+
+          const availableBatchCategories = Array.from(new Set([
+            ...(cashCategories.Thu || []),
+            ...(cashCategories.Chi || []),
+            ...autoSyncPreview.map((r) => String(r.category || '').trim()).filter(Boolean),
+          ]));
+
+          const selectFilteredRows = () => {
+            if (!filteredIds.length) return;
+            setSelectedBatchKeys((prev) => Array.from(new Set([...prev, ...filteredIds])));
+          };
+
+          const deselectFilteredRows = () => {
+            if (!filteredIds.length) return;
+            const removeSet = new Set(filteredIds);
+            setSelectedBatchKeys((prev) => prev.filter((id) => !removeSet.has(id)));
+          };
+
+          const selectCurrentPageRows = () => {
+            if (!currentPageIds.length) return;
+            setSelectedBatchKeys((prev) => Array.from(new Set([...prev, ...currentPageIds])));
+          };
+
+          const toggleQuickContentTag = (keyword: string) => {
+            const current = batchFilters.contentQuery.trim();
+            if (current.toLowerCase() === keyword.toLowerCase()) {
+              updateBatchFilter('contentQuery', '');
+            } else {
+              updateBatchFilter('contentQuery', keyword);
+            }
+          };
 
           const previewColumns = [
             {
               title: (
                 <input
                   type="checkbox"
-                  aria-label="Chọn tất cả giao dịch thu chi ngân hàng"
+                  aria-label="Chọn tất cả giao dịch đang lọc"
                   checked={allFilteredSelected}
+                  ref={(el) => {
+                    if (el) el.indeterminate = someFilteredSelected;
+                  }}
                   onChange={(e) => {
-                    if (e.target.checked) setSelectedBatchKeys(autoSyncPreview.map((r) => r.bankTxId));
-                    else setSelectedBatchKeys([]);
+                    if (e.target.checked) selectFilteredRows();
+                    else deselectFilteredRows();
                   }}
                 />
               ),
@@ -1545,7 +1666,7 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
                 />
               ),
             },
-            { title: '#', key: 'idx', width: 52, render: (_: any, __: any, index: number) => (batchPage - 1) * batchPageSize + index + 1 },
+            { title: '#', key: 'idx', width: 52, render: (_: any, __: any, index: number) => currentPageStart + index + 1 },
             {
               title: 'Ngày và Chứng từ',
               key: 'dateRef',
@@ -1604,16 +1725,35 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
               ),
             },
             {
-              title: 'Diễn giải hạch toán',
+              title: 'Diễn giải và Nội dung chuyển tiền',
               key: 'description',
-              width: 250,
+              width: 290,
               render: (_: any, row: TaxHubUnpostedBankCashItem) => (
-                <Input
-                  aria-label={`Diễn giải dòng ${row.bankTxId}`}
-                  value={row.description}
-                  onChange={(e) => updateBatchPreviewRow(row.bankTxId, { description: e.target.value })}
-                  maxLength={500}
-                />
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                  <Input
+                    aria-label={`Diễn giải dòng ${row.bankTxId}`}
+                    value={row.description}
+                    onChange={(e) => updateBatchPreviewRow(row.bankTxId, { description: e.target.value })}
+                    maxLength={500}
+                  />
+                  {row.content ? (
+                    <span
+                      title={row.content}
+                      style={{
+                        fontSize: 12,
+                        color: '#64748B',
+                        lineHeight: 1.35,
+                        display: '-webkit-box',
+                        WebkitLineClamp: 2,
+                        WebkitBoxOrient: 'vertical',
+                        overflow: 'hidden',
+                        wordBreak: 'break-word',
+                      }}
+                    >
+                      {`ND gốc: ${row.content}`}
+                    </span>
+                  ) : null}
+                </div>
               ),
             },
             {
@@ -1706,11 +1846,10 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
                   <Select
                     aria-label="Lọc loại thu chi ngân hàng"
                     style={{ width: 200 }}
-                    value={batchTransferFilter}
+                    value={batchFilters.transferType}
                     onChange={(v: any) => {
                       const nextType = (v === 'in' || v === 'out') ? v : 'all';
-                      setBatchTransferFilter(nextType);
-                      void loadAutoSyncPreview({ transferType: nextType });
+                      updateBatchFilter('transferType', nextType);
                     }}
                     options={[
                       { value: 'all', label: 'Thu và Chi ngân hàng' },
@@ -1742,30 +1881,121 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
                 </div>
               </div>
 
-              {/* Metadata grid matching Lập phiếu thu / chi 4-column layout */}
+              {/* Filter & metadata 4-column grid */}
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(190px, 1fr))', columnGap: 14, rowGap: 10 }}>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                  <span style={{ fontSize: 13, color: '#334155' }}>Lọc nội dung chuyển tiền</span>
+                  <Input
+                    aria-label="Lọc theo nội dung chuyển tiền"
+                    prefix={<SearchOutlined style={{ color: '#94A3B8' }} />}
+                    placeholder="VD: KMCNAP, MOMO hoặc KMCNAP -hoan"
+                    value={batchFilters.contentQuery}
+                    onChange={(e) => updateBatchFilter('contentQuery', e.target.value)}
+                    allowClear
+                  />
+                </div>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                  <span style={{ fontSize: 13, color: '#334155' }}>Điều kiện nội dung</span>
+                  <Select
+                    aria-label="Điều kiện khớp nội dung chuyển tiền"
+                    value={batchFilters.contentMode}
+                    onChange={(val: string) => updateBatchFilter('contentMode', (val === 'exclude' ? 'exclude' : 'include') as BankBatchContentMode)}
+                    options={[
+                      { value: 'include', label: 'Chứa từ khóa nội dung' },
+                      { value: 'exclude', label: 'Không chứa từ khóa nội dung' },
+                    ]}
+                  />
+                </div>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                  <span style={{ fontSize: 13, color: '#334155' }}>Lọc đối tượng chuyển nhận</span>
+                  <Input
+                    aria-label="Lọc theo đối tượng chuyển nhận"
+                    placeholder="Tên khách hàng, ngân hàng, đơn vị..."
+                    value={batchFilters.counterpartyQuery}
+                    onChange={(e) => updateBatchFilter('counterpartyQuery', e.target.value)}
+                    allowClear
+                  />
+                </div>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                  <span style={{ fontSize: 13, color: '#334155' }}>Sắp xếp giao dịch</span>
+                  <Select
+                    aria-label="Sắp xếp danh sách giao dịch"
+                    value={batchFilters.sortBy}
+                    onChange={(val: string) => updateBatchFilter('sortBy', val as BankBatchSortBy)}
+                    options={[
+                      { value: 'date_desc', label: 'Ngày mới nhất trước' },
+                      { value: 'date_asc', label: 'Ngày cũ nhất trước' },
+                      { value: 'amount_desc', label: 'Số tiền lớn nhất trước' },
+                      { value: 'amount_asc', label: 'Số tiền nhỏ nhất trước' },
+                      { value: 'content_asc', label: 'Nội dung chuyển tiền A đến Z' },
+                    ]}
+                  />
+                </div>
+
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
                   <span style={{ fontSize: 13, color: '#334155' }}>Từ ngày</span>
                   <Input
+                    aria-label="Lọc từ ngày"
                     type="date"
-                    value={syncDateFrom}
-                    onChange={(e) => {
-                      const nextFrom = e.target.value;
-                      setSyncDateFrom(nextFrom);
-                      void loadAutoSyncPreview({ dateFrom: nextFrom });
-                    }}
+                    value={batchFilters.dateFrom}
+                    onChange={(e) => updateBatchFilter('dateFrom', e.target.value)}
                   />
                 </div>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
                   <span style={{ fontSize: 13, color: '#334155' }}>Đến ngày</span>
                   <Input
+                    aria-label="Lọc đến ngày"
                     type="date"
-                    value={syncDateTo}
-                    onChange={(e) => {
-                      const nextTo = e.target.value;
-                      setSyncDateTo(nextTo);
-                      void loadAutoSyncPreview({ dateTo: nextTo });
-                    }}
+                    value={batchFilters.dateTo}
+                    onChange={(e) => updateBatchFilter('dateTo', e.target.value)}
+                  />
+                </div>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                  <span style={{ fontSize: 13, color: '#334155' }}>Số tiền từ (VND)</span>
+                  <Input
+                    aria-label="Lọc số tiền từ"
+                    placeholder="VD: 50000"
+                    value={batchFilters.minAmount}
+                    onChange={(e) => updateBatchFilter('minAmount', e.target.value)}
+                    allowClear
+                  />
+                </div>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                  <span style={{ fontSize: 13, color: '#334155' }}>Số tiền đến (VND)</span>
+                  <Input
+                    aria-label="Lọc số tiền đến"
+                    placeholder="VD: 50000000"
+                    value={batchFilters.maxAmount}
+                    onChange={(e) => updateBatchFilter('maxAmount', e.target.value)}
+                    allowClear
+                  />
+                </div>
+
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                  <span style={{ fontSize: 13, color: '#334155' }}>Trạng thái hóa đơn</span>
+                  <Select
+                    aria-label="Lọc theo trạng thái hóa đơn"
+                    value={batchFilters.invoiceFilter}
+                    onChange={(val: string) => updateBatchFilter('invoiceFilter', val as BankBatchInvoiceFilter)}
+                    options={[
+                      { value: 'all', label: 'Tất cả trạng thái hóa đơn' },
+                      { value: 'issued_without_cash', label: 'Đã xuất hóa đơn chưa thu chi' },
+                      { value: 'has_invoice', label: 'Có hóa đơn liên kết' },
+                      { value: 'no_invoice', label: 'Chưa có hóa đơn liên kết' },
+                    ]}
+                  />
+                </div>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                  <span style={{ fontSize: 13, color: '#334155' }}>Kiểm tra luật kế toán</span>
+                  <Select
+                    aria-label="Lọc theo tình trạng luật kế toán"
+                    value={batchFilters.legalFilter}
+                    onChange={(val: string) => updateBatchFilter('legalFilter', val as BankBatchLegalFilter)}
+                    options={[
+                      { value: 'all', label: 'Tất cả trạng thái kiểm tra' },
+                      { value: 'valid', label: 'Đúng luật, sẵn sàng ghi sổ' },
+                      { value: 'invalid', label: 'Cần kiểm tra lỗi luật' },
+                    ]}
                   />
                 </div>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
@@ -1791,15 +2021,17 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
                     ]}
                   />
                 </div>
+
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                  <span style={{ fontSize: 13, color: '#334155' }}>Tìm mã GD, đối tượng, hóa đơn</span>
-                  <Input
-                    prefix={<SearchOutlined style={{ color: '#94A3B8' }} />}
-                    placeholder="Tìm nội dung, KMCNAP, tên..."
-                    value={batchSearchText}
-                    onChange={(e) => setBatchSearchText(e.target.value)}
-                    onPressEnter={() => void loadAutoSyncPreview()}
+                  <span style={{ fontSize: 13, color: '#334155' }}>Lọc theo loại phiếu</span>
+                  <Select
+                    aria-label="Lọc theo loại phiếu thu chi"
+                    showSearch
                     allowClear
+                    placeholder="Tất cả loại phiếu"
+                    value={batchFilters.categoryFilter || undefined}
+                    onChange={(val: string) => updateBatchFilter('categoryFilter', String(val || ''))}
+                    options={availableBatchCategories.map((name) => ({ label: name, value: name }))}
                   />
                 </div>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
@@ -1828,35 +2060,92 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
                 </div>
               </div>
 
-              {/* Bulk row mapper matching inline batch entry */}
+              {/* Quick transfer content tags detected from real transactions */}
+              {(quickContentTags.length > 0 || activeBatchFilterCount > 0 || selectedBatchKeys.length > 0) && (
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                  {quickContentTags.length > 0 && (
+                    <span style={{ fontSize: 13, color: '#475569' }}>Lọc nhanh nội dung:</span>
+                  )}
+                  {quickContentTags.map((tag) => {
+                    const isActive = batchFilters.contentQuery.trim().toLowerCase() === tag.keyword.toLowerCase();
+                    return (
+                      <Button
+                        key={tag.keyword}
+                        type={isActive ? 'primary' : 'default'}
+                        style={isActive ? { backgroundColor: '#009688', borderColor: '#009688' } : undefined}
+                        onClick={() => toggleQuickContentTag(tag.keyword)}
+                      >
+                        {`${tag.label} (${tag.count.toLocaleString('vi-VN')})`}
+                      </Button>
+                    );
+                  })}
+                  <Button
+                    type={batchFilters.onlySelected ? 'primary' : 'default'}
+                    style={batchFilters.onlySelected ? { backgroundColor: '#009688', borderColor: '#009688' } : undefined}
+                    disabled={selectedBatchKeys.length === 0 && !batchFilters.onlySelected}
+                    onClick={() => updateBatchFilter('onlySelected', !batchFilters.onlySelected)}
+                  >
+                    {`Chỉ xem đã chọn (${selectedBatchKeys.length.toLocaleString('vi-VN')})`}
+                  </Button>
+                  {activeBatchFilterCount > 0 && (
+                    <Button icon={<CloseOutlined />} onClick={resetAllBatchFilters}>
+                      {`Xóa bộ lọc (${activeBatchFilterCount})`}
+                    </Button>
+                  )}
+                </div>
+              )}
+
+              {/* Bulk row mapper for selected rows */}
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
                 <Select
                   showSearch
                   allowClear
-                  style={{ width: 230 }}
+                  style={{ width: 210 }}
                   placeholder="Gán nhanh loại phiếu"
                   value={bulkCategory || undefined}
                   onChange={(v: string) => setBulkCategory(String(v || ''))}
-                  options={Array.from(new Set([...(cashCategories.Thu || []), ...(cashCategories.Chi || [])])).map((n) => ({ value: n, label: n }))}
+                  options={availableBatchCategories.map((n) => ({ value: n, label: n }))}
                 />
                 <Select
                   showSearch
                   allowClear
                   optionFilterProp="label"
-                  style={{ width: 250 }}
+                  style={{ width: 225 }}
                   placeholder="Gán nhanh TK đối ứng"
                   value={bulkCounterAccount || undefined}
                   onChange={(v: string) => setBulkCounterAccount(String(v || ''))}
                   options={validOptions}
                 />
                 <Input
-                  style={{ width: 220 }}
+                  style={{ width: 195 }}
+                  placeholder="Gán nhanh đối tượng"
+                  value={bulkRecipient}
+                  onChange={(e) => setBulkRecipient(e.target.value)}
+                  allowClear
+                />
+                <Input
+                  style={{ width: 215 }}
+                  placeholder="Gán nhanh diễn giải"
+                  value={bulkDescription}
+                  onChange={(e) => setBulkDescription(e.target.value)}
+                  allowClear
+                />
+                <Input
+                  style={{ width: 185 }}
                   placeholder="Gán nhanh nghiệp vụ"
                   value={bulkBusiness}
                   onChange={(e) => setBulkBusiness(e.target.value)}
+                  allowClear
                 />
-                <Button onClick={applyBulkMappingToSelected}>
+                <Button disabled={!selectedBatchKeys.length} onClick={applyBulkMappingToSelected}>
                   {`Áp dụng cho ${selectedBatchKeys.length.toLocaleString('vi-VN')} dòng chọn`}
+                </Button>
+                <Button
+                  icon={<UndoOutlined />}
+                  disabled={!selectedBatchKeys.length}
+                  onClick={resetSelectedBatchRowsToDefault}
+                >
+                  Khôi phục mặc định
                 </Button>
               </div>
 
@@ -1869,15 +2158,34 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
                 />
               )}
 
-              {/* Hạch toán 1-line-per-voucher table matching Lập phiếu thu / chi */}
+              {/* Selection toolbar and live summary */}
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
-                <span style={{ color: '#0F172A' }}>
-                  {`Hạch toán chi tiết từng giao dịch ngân hàng (${autoSyncPreview.length.toLocaleString('vi-VN')} dòng chưa ghi)`}
-                </span>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                  <span style={{ color: '#0F172A' }}>
+                    {`Hạch toán chi tiết (${filteredAutoSyncPreview.length.toLocaleString('vi-VN')} / ${autoSyncPreview.length.toLocaleString('vi-VN')} dòng chưa ghi)`}
+                  </span>
+                  <Button disabled={!currentPageIds.length} onClick={selectCurrentPageRows}>
+                    {`Chọn trang này (${currentPageIds.length})`}
+                  </Button>
+                  <Button disabled={!filteredIds.length || allFilteredSelected} onClick={selectFilteredRows}>
+                    {`Chọn đang lọc (${filteredIds.length.toLocaleString('vi-VN')})`}
+                  </Button>
+                  {filteredSelectedCount > 0 && (
+                    <Button onClick={deselectFilteredRows}>
+                      {`Bỏ chọn đang lọc (${filteredSelectedCount.toLocaleString('vi-VN')})`}
+                    </Button>
+                  )}
+                  {selectedBatchKeys.length > 0 && (
+                    <Button onClick={() => setSelectedBatchKeys([])}>
+                      Bỏ chọn tất cả
+                    </Button>
+                  )}
+                </div>
                 <div style={{ display: 'flex', gap: 12, fontSize: 13, color: '#475569', flexWrap: 'wrap' }}>
                   <span>{`Đã chọn: ${selectedItems.length.toLocaleString('vi-VN')} dòng`}</span>
                   <span style={{ color: '#16A34A' }}>{`Tổng Thu: +${selectedInSum.toLocaleString('vi-VN')} ₫`}</span>
                   <span style={{ color: '#DC2626' }}>{`Tổng Chi: -${selectedOutSum.toLocaleString('vi-VN')} ₫`}</span>
+                  <span style={{ color: '#0F172A' }}>{`Ròng: ${selectedNetSum >= 0 ? '+' : ''}${selectedNetSum.toLocaleString('vi-VN')} ₫`}</span>
                 </div>
               </div>
 
@@ -1885,13 +2193,17 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
                 <KTable
                   rowKey="bankTxId"
                   loading={autoSyncLoading}
-                  dataSource={autoSyncPreview}
-                  locale={{ emptyText: 'Tất cả giao dịch của tài khoản ngân hàng này đã được ghi sang Sổ Thu chi.' }}
+                  dataSource={filteredAutoSyncPreview}
+                  locale={{
+                    emptyText: autoSyncPreview.length > 0
+                      ? 'Không có giao dịch nào khớp bộ lọc hiện tại.'
+                      : 'Tất cả giao dịch của tài khoản ngân hàng này đã được ghi sang Sổ Thu chi.',
+                  }}
                   columns={previewColumns}
                   pagination={{
                     current: batchPage,
                     pageSize: batchPageSize,
-                    total: autoSyncPreview.length,
+                    total: filteredAutoSyncPreview.length,
                     showSizeChanger: true,
                     onChange: (page, size) => { setBatchPage(page); setBatchPageSize(size); },
                   }}
