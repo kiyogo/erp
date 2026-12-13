@@ -1634,6 +1634,12 @@ export const generalLedgerApi = {
     api.post<any>('/finance/books/audit-ignore', payload),
   clearBooksAuditIgnore: (period: string, ruleCode: string) =>
     api.delete<any>('/finance/books/audit-ignore', { params: { period, ruleCode } }),
+  getB09Notes: (year: string) =>
+    api.get<{ year: string; version: number; fields: Record<string, string>; updatedAt: string | null; updatedBy: string }>('/finance/b09-notes', { params: { year } }),
+  saveB09Notes: (payload: { year: string; version?: number; fields: Record<string, string> }) =>
+    api.put<{ year: string; version: number; fields: Record<string, string>; updatedAt: string; updatedBy: string }>('/finance/b09-notes', payload),
+  lookupTaxCode: (mst: string, refresh = false) =>
+    api.get<{ mst: string; found: boolean; source: string; name: string; shortName: string; address: string; status: string; externalError?: string; internalMatches: any[] }>('/finance/tax-code-lookup', { params: { mst, ...(refresh ? { refresh: '1' } : {}) } }),
 };
 
 export const inputEInvoicesApi = {

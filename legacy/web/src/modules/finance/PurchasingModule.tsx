@@ -19,6 +19,7 @@ import {
 } from '../../api/endpoints';
 import { ContactSelect } from '../crm/ContactSelect';
 import { TradeTermsFields } from './TradeTermsFields';
+import { TaxCodeLookupButton } from './TaxCodeLookupModal';
 import { DocumentLinesEditor, DocumentLinesLink, DocumentLinesModal } from './DocumentLinesEditor';
 import { linesDraftProblem, linesNet, linesPayload, type DocumentLineDraft } from './documentLines';
 import { termsFromValues, vatOf } from './tradeTerms';
@@ -693,9 +694,22 @@ const PurchasingDocumentsModule: React.FC = () => {
             <Form.Item name="partnerName" label="Tên nhà cung cấp" rules={[{ required: true, whitespace: true }]}>
               <Input disabled={!!supplierId} />
             </Form.Item>
-            <Form.Item name="taxCode" label="Mã số thuế nhà cung cấp">
-              <Input placeholder="10 số, 13 số hoặc số định danh 12 số" />
-            </Form.Item>
+            <div style={{ display: 'flex', gap: 6, alignItems: 'flex-end' }}>
+              <Form.Item name="taxCode" label="Mã số thuế nhà cung cấp" style={{ flex: 1 }}>
+                <Input placeholder="10 số, 13 số hoặc số định danh 12 số" />
+              </Form.Item>
+              <div style={{ marginBottom: 14 }}>
+                <TaxCodeLookupButton
+                  getTaxCode={() => String(form.getFieldValue('taxCode') || '')}
+                  onApply={(found) => {
+                    form.setFieldsValue({
+                      taxCode: found.mst,
+                      ...(found.name && !supplierId ? { partnerName: found.name } : {}),
+                    });
+                  }}
+                />
+              </div>
+            </div>
           </div>
           <Form.Item name="description" label="Nội dung hàng hóa, dịch vụ">
             <Input.TextArea rows={2} />

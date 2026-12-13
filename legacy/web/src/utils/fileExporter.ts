@@ -914,27 +914,52 @@ export function generateValidDocxBlob(html: string, title = 'Van_Ban'): Blob {
 /**
  * Tải file thật về máy tính người dùng
  */
-export function generateValidXlsxBlob(rows: Array<Array<string | number | boolean | null>>): Blob {
+export function generateMultiSheetXlsxBlob(
+  sheets: Array<{ name: string; rows: Array<Array<string | number | boolean | null>> }>,
+): Blob {
   const enc = new TextEncoder();
+  const safeSheets = (sheets && sheets.length > 0 ? sheets : [{ name: 'Data', rows: [] }]).map((s, idx) => ({
+    name: String(s.name || `Sheet${idx + 1}`).replace(/[:\\/?*[\]]/g, ' ').trim().slice(0, 31) || `Sheet${idx + 1}`,
+    rows: Array.isArray(s.rows) ? s.rows : [],
+  }));
   const column = (index: number): string => {
     let result = '';
     for (index++; index > 0; index = Math.floor((index - 1) / 26)) result = String.fromCharCode(65 + (index - 1) % 26) + result;
     return result;
   };
-  const sheet = rows.map((row, r) => `<row r="${r + 1}">${row.map((value, c) => {
-    const ref = `${column(c)}${r + 1}`;
-    if (typeof value === 'number' && Number.isFinite(value)) return `<c r="${ref}"><v>${value}</v></c>`;
-    if (typeof value === 'boolean') return `<c r="${ref}" t="b"><v>${Number(value)}</v></c>`;
-    return `<c r="${ref}" t="inlineStr"><is><t xml:space="preserve">${sanitizeXml(value == null ? '' : String(value))}</t></is></c>`;
-  }).join('')}</row>`).join('');
-  const entries = [
-    ['[Content_Types].xml', '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>'],
+  const buildSheetXml = (rows: Array<Array<string | number | boolean | null>>) => {
+    const body = rows.map((row, r) => `<row r="${r + 1}">${row.map((value, c) => {
+      const ref = `${column(c)}${r + 1}`;
+      if (typeof value === 'number' && Number.isFinite(value)) return `<c r="${ref}"><v>${value}</v></c>`;
+      if (typeof value === 'boolean') return `<c r="${ref}" t="b"><v>${Number(value)}</v></c>`;
+      return `<c r="${ref}" t="inlineStr"><is><t xml:space="preserve">${sanitizeXml(value == null ? '' : String(value))}</t></is></c>`;
+    }).join('')}</row>`).join('');
+    return `<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>${body}</sheetData></worksheet>`;
+  };
+
+  const overrides = safeSheets
+    .map((_, i) => `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`)
+    .join('');
+  const sheetTags = safeSheets
+    .map((s, i) => `<sheet name="${sanitizeXml(s.name)}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`)
+    .join('');
+  const relTags = safeSheets
+    .map((_, i) => `<Relationship Id="rId${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`)
+    .join('');
+
+  const xmlEntries: Array<[string, string]> = [
+    ['[Content_Types].xml', `<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>${overrides}</Types>`],
     ['_rels/.rels', '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>'],
-    ['xl/workbook.xml', '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Data" sheetId="1" r:id="rId1"/></sheets></workbook>'],
-    ['xl/_rels/workbook.xml.rels', '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>'],
-    ['xl/worksheets/sheet1.xml', `<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>${sheet}</sheetData></worksheet>`],
-  ].map(([name, xml]) => ({ name, data: enc.encode(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>${xml}`) }));
+    ['xl/workbook.xml', `<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>${sheetTags}</sheets></workbook>`],
+    ['xl/_rels/workbook.xml.rels', `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${relTags}</Relationships>`],
+    ...safeSheets.map((s, i): [string, string] => [`xl/worksheets/sheet${i + 1}.xml`, buildSheetXml(s.rows)]),
+  ];
+  const entries = xmlEntries.map(([name, xml]) => ({ name, data: enc.encode(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>${xml}`) }));
   return new Blob([buildZipArchive(entries).buffer as ArrayBuffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+}
+
+export function generateValidXlsxBlob(rows: Array<Array<string | number | boolean | null>>): Blob {
+  return generateMultiSheetXlsxBlob([{ name: 'Data', rows }]);
 }
 
 export function downloadFile(filename: string, customContent?: string | Blob): void {

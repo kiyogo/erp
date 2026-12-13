@@ -1,8 +1,9 @@
-import React, { useMemo, useState } from 'react';
-import { CheckCircleOutlined, DownloadOutlined, EyeOutlined, FilePdfOutlined, WarningOutlined } from '@ant-design/icons';
+import React, { useEffect, useMemo, useState } from 'react';
+import { CheckCircleOutlined, DownloadOutlined, EyeOutlined, FilePdfOutlined, SaveOutlined, WarningOutlined } from '@ant-design/icons';
 import { Alert, Button, Input, Modal, Segmented, Tag, message } from '../../custom-ui';
 import { KTable } from '../../components/KTable';
-import { downloadFile, generateValidPdfBlob, generateValidXlsxBlob } from '../../utils/fileExporter';
+import { downloadFile, generateMultiSheetXlsxBlob, generateValidPdfBlob, generateValidXlsxBlob } from '../../utils/fileExporter';
+import { generalLedgerApi } from '../../api/endpoints';
 import {
   buildVietnameseFinancialStatements,
   type BalanceSheetLine,
@@ -66,6 +67,68 @@ export const FinancialStatementsPanel: React.FC<{
   const [toDate, setToDate] = useState(initialRange.to);
   const [activeTab, setActiveTab] = useState<StatementTab>('b01');
   const [drillTarget, setDrillTarget] = useState<DrillDownTarget | null>(null);
+  const [b09Notes, setB09Notes] = useState<Record<string, string>>({});
+  const [b09SavedNotes, setB09SavedNotes] = useState<Record<string, string>>({});
+  const [b09Version, setB09Version] = useState<number>(0);
+  const [b09Saving, setB09Saving] = useState(false);
+
+  const reportYear = (toDate || fromDate || vietnamToday()).slice(0, 4);
+
+  const B09_QUALITATIVE_FIELDS = useMemo(() => [
+    { key: 'I_01_ownership', label: 'I.1 Hình thức sở hữu vốn và lĩnh vực kinh doanh chính', placeholder: 'Công ty cổ phần / TNHH, lĩnh vực cung cấp dịch vụ công nghệ, phần mềm...' },
+    { key: 'II_01_period', label: 'II.1 Kỳ kế toán và đơn vị tiền tệ sử dụng trong kế toán', placeholder: 'Năm tài chính bắt đầu từ 01/01 đến 31/12; đơn vị tiền tệ là Đồng Việt Nam (VND).' },
+    { key: 'III_01_policy', label: 'III.1 Chuẩn mực và chế độ kế toán áp dụng, nguyên tắc ghi nhận doanh thu và chi phí', placeholder: 'Áp dụng chế độ kế toán doanh nghiệp Việt Nam; khấu hao đường thẳng; tồn kho bình quân gia quyền.' },
+    { key: 'VI_01_contingent', label: 'VI.1 Nợ tiềm tàng, khoản cam kết và nghĩa vụ bảo hành', placeholder: 'Ghi rõ nếu không phát sinh nợ tiềm tàng trọng yếu tại ngày kết thúc kỳ báo cáo.' },
+    { key: 'VII_01_subsequent', label: 'VII.1 Sự kiện phát sinh sau ngày kết thúc kỳ kế toán năm', placeholder: 'Ghi rõ các sự kiện trọng yếu phát sinh sau ngày khóa sổ (hoặc xác nhận không có).' },
+    { key: 'VIII_01_related', label: 'VIII.1 Giao dịch với các bên liên quan và thông tin bổ sung khác', placeholder: 'Thuyết minh giao dịch với cổ đông sáng lập, người quản lý chủ chốt hoặc công ty liên kết.' },
+  ], []);
+
+  useEffect(() => {
+    let active = true;
+    generalLedgerApi.getB09Notes(reportYear)
+      .then(({ data }) => {
+        if (!active) return;
+        const loaded = data?.fields || {};
+        setB09Notes(loaded);
+        setB09SavedNotes(loaded);
+        setB09Version(Number(data?.version || 0));
+      })
+      .catch(() => {
+        if (!active) return;
+        setB09Notes({});
+        setB09SavedNotes({});
+        setB09Version(0);
+      });
+    return () => { active = false; };
+  }, [reportYear]);
+
+  const b09Dirty = useMemo(
+    () => B09_QUALITATIVE_FIELDS.some((f) => String(b09Notes[f.key] || '').trim() !== String(b09SavedNotes[f.key] || '').trim()),
+    [b09Notes, b09SavedNotes, B09_QUALITATIVE_FIELDS],
+  );
+
+  const b09MissingCount = useMemo(
+    () => B09_QUALITATIVE_FIELDS.filter((f) => !String(b09Notes[f.key] || '').trim()).length,
+    [b09Notes, B09_QUALITATIVE_FIELDS],
+  );
+
+  const saveB09QualitativeNotes = async () => {
+    setB09Saving(true);
+    try {
+      const { data } = await generalLedgerApi.saveB09Notes({
+        year: reportYear,
+        version: b09Version,
+        fields: b09Notes,
+      });
+      setB09Version(Number(data.version || 0));
+      setB09SavedNotes(data.fields || b09Notes);
+      message.success(`Đã lưu Thuyết minh B09-DN năm ${reportYear}.`);
+    } catch (err: any) {
+      message.error(err?.response?.data?.message || 'Không lưu được Thuyết minh B09-DN.');
+    } finally {
+      setB09Saving(false);
+    }
+  };
 
   const regimeLabel = accountingRegime === 'TT99' || accountingRegime === 'TT99_2025'
     ? 'Thông tư 99/2025/TT-BTC'
@@ -278,6 +341,95 @@ export const FinancialStatementsPanel: React.FC<{
     message.success('Đã xuất Bảng cân đối phát sinh tài khoản (PDF).');
   };
 
+  const b09CrossChecks = useMemo(() => {
+    const checks = [
+      { label: 'B01 Tài sản [270] = Nguồn vốn [440]', matched: bundle.b01Summary.balanced },
+      { label: 'B03 Tiền cuối kỳ [70] = Sổ Cái 111+112', matched: bundle.b03Summary.cashReconciled },
+      { label: 'Cân đối phát sinh Nợ = Có', matched: bundle.trialTotals.balanced },
+    ];
+    return {
+      total: checks.length,
+      matchedCount: checks.filter((c) => c.matched).length,
+      mismatchCount: checks.filter((c) => !c.matched).length,
+      checks,
+    };
+  }, [bundle]);
+
+  const exportFullBundleExcel = () => {
+    const b09Rows: Array<Array<string | number | boolean | null>> = [
+      ['Mục thuyết minh', 'Tài khoản / Nội dung', 'Đầu kỳ (VNĐ)', 'Phát sinh Nợ (VNĐ)', 'Phát sinh Có (VNĐ)', 'Cuối kỳ (VNĐ)'],
+    ];
+    for (const f of B09_QUALITATIVE_FIELDS) {
+      b09Rows.push([f.label, b09Notes[f.key] || '(Chưa điền)', '', '', '', '']);
+    }
+    for (const sec of b09Sections) {
+      b09Rows.push([sec.title, sec.description, '', '', '', '']);
+      for (const r of sec.rows) {
+        b09Rows.push(['', r.item, r.opening, r.periodDr, r.periodCr, r.closing]);
+      }
+    }
+    const blob = generateMultiSheetXlsxBlob([
+      {
+        name: 'B01-DN Can doi KT',
+        rows: [
+          ['Mã số', 'Chỉ tiêu', 'Tài khoản', 'Số cuối kỳ (VNĐ)', 'Số đầu năm (VNĐ)'],
+          ...bundle.b01.map((l) => [l.code, l.name, l.accounts || '', l.closing, l.opening]),
+        ],
+      },
+      {
+        name: 'B02-DN Ket qua KD',
+        rows: [
+          ['Mã số', 'Chỉ tiêu', 'Tài khoản', 'Kỳ này (VNĐ)', 'Kỳ trước (VNĐ)'],
+          ...bundle.b02.map((l) => [l.code, l.name, l.accounts || '', l.amount, l.priorAmount ?? 0]),
+        ],
+      },
+      {
+        name: 'B03-DN Luu chuyen TT',
+        rows: [
+          ['Mã số', 'Chỉ tiêu', 'Kỳ báo cáo (VNĐ)', 'Kỳ trước (VNĐ)'],
+          ...bundle.b03.map((l) => [l.code, l.name, l.amount, l.priorAmount ?? 0]),
+        ],
+      },
+      {
+        name: 'B09-DN Thuyet minh',
+        rows: b09Rows,
+      },
+      {
+        name: 'F01-DN Can doi PS',
+        rows: [
+          ['Tài khoản', 'Đầu kỳ Nợ', 'Đầu kỳ Có', 'Phát sinh Nợ', 'Phát sinh Có', 'Cuối kỳ Nợ', 'Cuối kỳ Có'],
+          ...bundle.trialBalance.map((r) => [r.account, r.openingDebit, r.openingCredit, r.periodDebit, r.periodCredit, r.closingDebit, r.closingCredit]),
+        ],
+      },
+    ]);
+    downloadFile(`Bo-BCTC-Day-Du-${fromDate}-${toDate}.xlsx`, blob);
+    message.success('Đã xuất trọn bộ Báo cáo Tài chính (5 sheet Excel: B01, B02, B03, B09, F01).');
+  };
+
+  const exportFullBundlePdf = () => {
+    const subtitle = `Che do ke toan: ${regimeLabel} | Ky bao cao: ${fromDate} den ${toDate} | So but toan: ${bundle.postedEntryCount}`;
+    const lines: string[] = [
+      'PHAN 1: BANG CAN DOI KE TOAN (MAU B01-DN)',
+      `Tai san [270] = ${formatMoney(bundle.b01Summary.totalAssetsClosing)} | Nguon von [440] = ${formatMoney(bundle.b01Summary.totalEquityAndLiabilitiesClosing)} (${bundle.b01Summary.balanced ? 'CAN DOI' : 'LECH'})`,
+      ...bundle.b01.map((l) => `[${l.code}] ${l.name} | Dau ky: ${formatMoney(l.opening)} | Cuoi ky: ${formatMoney(l.closing)}`),
+      '---',
+      'PHAN 2: BAO CAO KET QUA HOAT DONG KINH DOANH (MAU B02-DN)',
+      ...bundle.b02.map((l) => `[${l.code}] ${l.name} | Ky bao cao: ${formatMoney(l.amount)}`),
+      '---',
+      'PHAN 3: BAO CAO LUU CHUYEN TIEN TE TRUC TIEP (MAU B03-DN)',
+      ...bundle.b03.map((l) => `[${l.code}] ${l.name} | So tien: ${formatMoney(l.amount)}`),
+      '---',
+      'PHAN 4: THUYET MINH BAO CAO TAI CHINH (MAU B09-DN)',
+      ...B09_QUALITATIVE_FIELDS.map((f) => `${f.label}: ${b09Notes[f.key] || 'Chua dien'}`),
+      ...b09Sections.flatMap((sec) => [sec.title, sec.description]),
+      '---',
+      'PHAN 5: BANG CAN DOI PHAT SINH TAI KHOAN (MAU F01-DN)',
+      ...bundle.trialBalance.map((r) => `TK ${r.account} | PS No ${formatMoney(r.periodDebit)} Co ${formatMoney(r.periodCredit)} | CK No ${formatMoney(r.closingDebit)} Co ${formatMoney(r.closingCredit)}`),
+    ];
+    downloadFile(`Bo-BCTC-Day-Du-${fromDate}-${toDate}.pdf`, generateValidPdfBlob('BO BAO CAO TAI CHINH DAY DU (B01 - B02 - B03 - B09 - F01)', subtitle, lines));
+    message.success('Đã xuất trọn bộ Báo cáo Tài chính (PDF gộp 5 báo cáo).');
+  };
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
       <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 14, display: 'flex', flexDirection: 'column', gap: 12 }}>
@@ -289,14 +441,16 @@ export const FinancialStatementsPanel: React.FC<{
             </div>
           </div>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-            <Button icon={<DownloadOutlined />} onClick={exportCurrentExcel}>Xuất Excel</Button>
+            <Button icon={<DownloadOutlined />} onClick={exportCurrentExcel}>Xuất Excel tab này</Button>
+            <Button icon={<FilePdfOutlined />} onClick={exportCurrentPdf}>Xuất PDF tab này</Button>
+            <Button icon={<DownloadOutlined />} onClick={exportFullBundleExcel}>Bộ BCTC Excel</Button>
             <Button
               type="primary"
               icon={<FilePdfOutlined />}
               style={{ backgroundColor: '#009688', borderColor: '#009688' }}
-              onClick={exportCurrentPdf}
+              onClick={exportFullBundlePdf}
             >
-              Xuất PDF chuẩn
+              Bộ BCTC PDF
             </Button>
           </div>
         </div>
@@ -561,6 +715,42 @@ export const FinancialStatementsPanel: React.FC<{
 
       {activeTab === 'b09' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+          <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 14, display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                <span style={{ fontSize: 15, color: '#0F172A' }}>Thuyết minh định tính B09-DN năm {reportYear}</span>
+                <Tag color="success">Khớp chéo {b09CrossChecks.matchedCount}/{b09CrossChecks.total}</Tag>
+                <Tag color={b09CrossChecks.mismatchCount === 0 ? 'default' : 'error'}>Lệch {b09CrossChecks.mismatchCount}</Tag>
+                <Tag color={b09MissingCount === 0 ? 'success' : 'warning'}>
+                  {b09MissingCount === 0 ? 'Đã điền đủ mục bắt buộc' : `Còn ${b09MissingCount} mục thuyết minh chưa điền`}
+                </Tag>
+                {b09Dirty && <Tag color="processing">Có thay đổi chưa lưu</Tag>}
+              </div>
+              <Button
+                type="primary"
+                icon={<SaveOutlined />}
+                style={{ backgroundColor: '#009688', borderColor: '#009688' }}
+                loading={b09Saving}
+                onClick={() => void saveB09QualitativeNotes()}
+              >
+                Lưu thuyết minh B09-DN
+              </Button>
+            </div>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(360px, 1fr))', gap: 12 }}>
+              {B09_QUALITATIVE_FIELDS.map((field) => (
+                <div key={field.key} style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                  <span style={{ fontSize: 13, color: '#334155' }}>{field.label}</span>
+                  <Input.TextArea
+                    rows={2}
+                    value={b09Notes[field.key] || ''}
+                    placeholder={field.placeholder}
+                    onChange={(e: any) => setB09Notes((prev) => ({ ...prev, [field.key]: e.target.value }))}
+                  />
+                </div>
+              ))}
+            </div>
+          </div>
+
           {b09Sections.map((sec) => (
             <div key={sec.id} style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 14, display: 'flex', flexDirection: 'column', gap: 10 }}>
               <div style={{ fontSize: 15, color: '#0F172A' }}>{sec.title}</div>

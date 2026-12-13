@@ -374,7 +374,7 @@ export const PeriodLockAndAuditPanel: React.FC<{
                     {r.linkPath && r.issueCount > 0 && (
                       <Button onClick={() => navigate(r.linkPath)}>Mở sổ xử lý</Button>
                     )}
-                    {r.issueCount > 0 && !r.ignored && r.severity !== 'error' && (
+                    {r.issueCount > 0 && !r.ignored && r.severity !== 'error' && !/^B01\b/i.test(String(r.code || '')) && (
                       <Button onClick={() => { setIgnoreReason(''); setIgnoreModal({ code: r.code, title: r.title, fingerprint: r.fingerprint }); }}>
                         Bỏ qua
                       </Button>

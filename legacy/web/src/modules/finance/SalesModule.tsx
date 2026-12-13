@@ -14,6 +14,7 @@ import { ContactSelect } from '../crm/ContactSelect';
 import { EmployeeSelect } from '../hr/EmployeeSelect';
 import { TradeAdjustmentsModule } from './TradeAdjustmentsModule';
 import { TradeTermsFields } from './TradeTermsFields';
+import { TaxCodeLookupButton } from './TaxCodeLookupModal';
 import { DocumentLinesEditor, DocumentLinesLink, DocumentLinesModal } from './DocumentLinesEditor';
 import { linesDraftProblem, linesNet, linesPayload, type DocumentLineDraft } from './documentLines';
 import { isAdjustment, netTradeTotals } from './tradeAdjustments';
@@ -786,9 +787,22 @@ const SalesDocumentsModule: React.FC = () => {
             <Form.Item name="partnerName" label="Tên khách hàng" rules={[{ required: true, whitespace: true }]}>
               <Input disabled={!!selectedCustomerId} />
             </Form.Item>
-            <Form.Item name="taxCode" label="Mã số thuế khách hàng">
-              <Input placeholder="10 số, 13 số hoặc số định danh 12 số" />
-            </Form.Item>
+            <div style={{ display: 'flex', gap: 6, alignItems: 'flex-end' }}>
+              <Form.Item name="taxCode" label="Mã số thuế khách hàng" style={{ flex: 1 }}>
+                <Input placeholder="10 số, 13 số hoặc số định danh 12 số" />
+              </Form.Item>
+              <div style={{ marginBottom: 14 }}>
+                <TaxCodeLookupButton
+                  getTaxCode={() => String(form.getFieldValue('taxCode') || '')}
+                  onApply={(found) => {
+                    form.setFieldsValue({
+                      taxCode: found.mst,
+                      ...(found.name && !selectedCustomerId ? { partnerName: found.name } : {}),
+                    });
+                  }}
+                />
+              </div>
+            </div>
           </div>
           <Form.Item name="description" label="Nội dung hàng hóa / dịch vụ">
             <Input.TextArea rows={2} />

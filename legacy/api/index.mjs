@@ -11627,6 +11627,9 @@ async function handleRequest(request, response) {
     const payload = await readJson(request, 16 * 1024);
     const period = requiredText(payload.period, 'Kỳ kiểm tra', 12);
     const ruleCode = requiredText(payload.ruleCode, 'Mã quy tắc', 80);
+    if (/^B01\b/i.test(ruleCode)) {
+      throw new HttpError(422, 'Quy tắc B01 (Tiền âm) là lỗi chặn cứng khóa sổ, không được phép bỏ qua.');
+    }
     const fingerprint = requiredText(payload.fingerprint, 'Dấu vân tay dữ liệu', 64);
     const reason = requiredText(payload.reason, 'Lý do bỏ qua cảnh báo', 500);
     if (reason.length < 6) throw new HttpError(422, 'Lý do bỏ qua cần ít nhất 6 ký tự.');
@@ -12308,6 +12311,146 @@ async function handleRequest(request, response) {
       });
     });
     sendJson(response, 201, { rollover, ledgerEntry: createdEntry });
+    return;
+  }
+
+  // Interactive B09-DN Qualitative Notes (Thuyet minh BCTC luu theo nam tai chinh)
+  const B09_NOTES_SETTING_KEY = 'finance_b09_notes_v1';
+  if (request.method === 'GET' && resource === '/finance/b09-notes') {
+    await requireAuth(request);
+    const year = /^\d{4}$/.test(String(url.searchParams.get('year') || ''))
+      ? String(url.searchParams.get('year'))
+      : todayInVietnam().slice(0, 4);
+    const row = await db.prepare('SELECT value_json FROM kv_store WHERE key = ? LIMIT 1').get(B09_NOTES_SETTING_KEY);
+    const allNotes = row ? parseJsonObject(row.value_json) : {};
+    const entry = allNotes[year] || { year, version: 0, fields: {}, updatedAt: null, updatedBy: '' };
+    sendJson(response, 200, entry);
+    return;
+  }
+
+  if (request.method === 'PUT' && resource === '/finance/b09-notes') {
+    const actor = await requireAdmin(request);
+    const payload = await readJson(request, 64 * 1024);
+    const year = /^\d{4}$/.test(String(payload.year || ''))
+      ? String(payload.year)
+      : todayInVietnam().slice(0, 4);
+    const rawFields = payload.fields && typeof payload.fields === 'object' ? payload.fields : {};
+    const cleanFields = {};
+    for (const [k, v] of Object.entries(rawFields)) {
+      const cleanKey = String(k || '').trim().slice(0, 80);
+      if (!cleanKey) continue;
+      cleanFields[cleanKey] = String(v ?? '').trim().slice(0, 4000);
+    }
+    const row = await db.prepare('SELECT value_json FROM kv_store WHERE key = ? LIMIT 1').get(B09_NOTES_SETTING_KEY);
+    const allNotes = row ? parseJsonObject(row.value_json) : {};
+    const prev = allNotes[year] || { version: 0, fields: {} };
+    const expectedVersion = payload.version !== undefined ? Number(payload.version) : null;
+    if (expectedVersion !== null && Number.isFinite(expectedVersion) && expectedVersion !== Number(prev.version || 0)) {
+      throw new HttpError(409, 'Thuyết minh B09-DN đã được người khác cập nhật. Vui lòng tải lại trước khi lưu.');
+    }
+    const ts = now();
+    const nextEntry = {
+      year,
+      version: Number(prev.version || 0) + 1,
+      fields: { ...(prev.fields || {}), ...cleanFields },
+      updatedAt: ts,
+      updatedBy: actor.name,
+    };
+    allNotes[year] = nextEntry;
+    await db.prepare(`INSERT INTO kv_store (key, value_json, updated_at) VALUES (?, ?, ?)
+      ON CONFLICT(key) DO UPDATE SET value_json = excluded.value_json, updated_at = excluded.updated_at`)
+      .run(B09_NOTES_SETTING_KEY, JSON.stringify(allNotes), ts);
+    await recordAuditEvent(actor.id, 'save_b09_notes', 'finance_b09_notes', year, {
+      version: nextEntry.version,
+      filledCount: Object.values(nextEntry.fields).filter((x) => Boolean(String(x || '').trim())).length,
+    });
+    sendJson(response, 200, nextEntry);
+    return;
+  }
+
+  // Vietnamese Tax Code (MST) Lookup: checks internal ERP DB + VietQR Business public registry
+  if (request.method === 'GET' && resource === '/finance/tax-code-lookup') {
+    await requireAuth(request);
+    const mstRaw = String(url.searchParams.get('mst') || '').replace(/[^0-9-]/g, '').trim();
+    if (!/^\d{10}(?:-\d{3})?$/.test(mstRaw)) {
+      throw new HttpError(422, 'Mã số thuế không hợp lệ (cần đúng 10 chữ số hoặc 13 chữ số dạng 0101234567-001).');
+    }
+    const internalMatches = [];
+    const crmRows = await db.prepare('SELECT id, name, tax_code, address, phone, email, contact_type FROM crm_contacts WHERE tax_code = ? LIMIT 5').all(mstRaw);
+    for (const r of crmRows) {
+      internalMatches.push({
+        source: 'crm',
+        name: String(r.name || ''),
+        address: String(r.address || ''),
+        phone: String(r.phone || ''),
+        email: String(r.email || ''),
+        type: String(r.contact_type || ''),
+      });
+    }
+    try {
+      const inRows = await db.prepare('SELECT seller_name, seller_address, seller_tax_code FROM finance_input_einvoices WHERE seller_tax_code = ? ORDER BY updated_at DESC LIMIT 3').all(mstRaw);
+      for (const r of inRows) {
+        if (r.seller_name) {
+          internalMatches.push({
+            source: 'input_einvoice',
+            name: String(r.seller_name || ''),
+            address: String(r.seller_address || ''),
+          });
+        }
+      }
+    } catch {
+      // ignore if table absent in minimal test DB
+    }
+
+    let external = null;
+    let externalError = '';
+    const forceRefresh = url.searchParams.get('refresh') === '1';
+    if (forceRefresh || internalMatches.length === 0) {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 4500);
+      try {
+        const res = await fetch(`https://api.vietqr.io/v2/business/${encodeURIComponent(mstRaw)}`, {
+          headers: { Accept: 'application/json' },
+          signal: controller.signal,
+        });
+        if (res.ok) {
+          const json = await res.json();
+          if (json && json.data && (json.data.name || json.data.internationalName)) {
+            external = {
+              source: 'vietqr_business',
+              mst: String(json.data.id || mstRaw),
+              name: String(json.data.name || ''),
+              shortName: String(json.data.shortName || ''),
+              internationalName: String(json.data.internationalName || ''),
+              address: String(json.data.address || ''),
+              status: 'Đang hoạt động',
+            };
+          } else {
+            externalError = String(json?.desc || 'Không tìm thấy mã số thuế trên cổng tra cứu.');
+          }
+        } else {
+          externalError = `Cổng tra cứu trả HTTP ${res.status}.`;
+        }
+      } catch {
+        externalError = 'Không kết nối được cổng tra cứu MST bên ngoài.';
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+
+    const primary = external || internalMatches[0] || null;
+    sendJson(response, 200, {
+      mst: mstRaw,
+      found: Boolean(primary),
+      source: primary?.source || '',
+      name: primary?.name || '',
+      shortName: primary?.shortName || '',
+      address: primary?.address || '',
+      status: primary?.status || (primary ? 'Có dữ liệu trong ERP' : 'Chưa tìm thấy'),
+      external,
+      externalError,
+      internalMatches,
+    });
     return;
   }
 
