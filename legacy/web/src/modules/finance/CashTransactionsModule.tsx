@@ -2140,47 +2140,40 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
                 />
               )}
 
-              {/* Selection toolbar and live summary */}
+              {/* Selection toolbar and live summary (fixed button slots so ticking never shifts layout) */}
               <div ref={batchTableSectionRef} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                  <span style={{ color: '#0F172A' }}>
-                    {`Hạch toán chi tiết (${filteredAutoSyncPreview.length.toLocaleString('vi-VN')} / ${autoSyncPreview.length.toLocaleString('vi-VN')} dòng chưa ghi)`}
+                  <span style={{ color: '#0F172A', whiteSpace: 'nowrap' }}>
+                    {`Hạch toán chi tiết (${filteredAutoSyncPreview.length.toLocaleString('vi-VN')} / ${autoSyncPreview.length.toLocaleString('vi-VN')})`}
                   </span>
                   <Button disabled={!currentPageIds.length} onClick={selectCurrentPageRows}>
                     {`Chọn trang này (${currentPageIds.length})`}
                   </Button>
-                  <Button disabled={!filteredIds.length || allFilteredSelected} onClick={selectFilteredRows}>
-                    {`Chọn đang lọc (${filteredIds.length.toLocaleString('vi-VN')})`}
+                  <Button
+                    disabled={!filteredIds.length && !selectedBatchKeys.length}
+                    onClick={() => {
+                      if (allFilteredSelected || (filteredSelectedCount > 0 && filteredSelectedCount === filteredIds.length)) {
+                        deselectFilteredRows();
+                      } else {
+                        selectFilteredRows();
+                      }
+                    }}
+                  >
+                    {allFilteredSelected
+                      ? `Bỏ chọn (${filteredIds.length.toLocaleString('vi-VN')})`
+                      : `Chọn đang lọc (${filteredIds.length.toLocaleString('vi-VN')})`}
                   </Button>
-                  {filteredSelectedCount > 0 && (
-                    <Button onClick={deselectFilteredRows}>
-                      {`Bỏ chọn đang lọc (${filteredSelectedCount.toLocaleString('vi-VN')})`}
-                    </Button>
-                  )}
-                  {selectedBatchKeys.length > 0 && (
-                    <Button onClick={() => setSelectedBatchKeys([])}>
-                      Bỏ chọn tất cả
-                    </Button>
-                  )}
-                  {(selectedBatchKeys.length > 0 || batchFilters.onlySelected) && (
-                    <Button
-                      type={batchFilters.onlySelected ? 'primary' : 'default'}
-                      style={batchFilters.onlySelected ? { backgroundColor: '#009688', borderColor: '#009688' } : undefined}
-                      onClick={() => updateBatchFilter('onlySelected', !batchFilters.onlySelected)}
-                    >
-                      {`Chỉ xem đã chọn (${selectedBatchKeys.length.toLocaleString('vi-VN')})`}
-                    </Button>
-                  )}
-                  {activeBatchFilterCount > 0 && (
-                    <Button icon={<CloseOutlined />} onClick={resetAllBatchFilters}>
-                      {`Xóa bộ lọc (${activeBatchFilterCount})`}
-                    </Button>
-                  )}
+                  <Button
+                    type={batchFilters.onlySelected ? 'primary' : 'default'}
+                    style={batchFilters.onlySelected ? { backgroundColor: '#009688', borderColor: '#009688' } : undefined}
+                    onClick={() => updateBatchFilter('onlySelected', !batchFilters.onlySelected)}
+                  >
+                    {`Đã chọn (${selectedBatchKeys.length.toLocaleString('vi-VN')})`}
+                  </Button>
                 </div>
-                <div style={{ display: 'flex', gap: 12, fontSize: 13, color: '#475569', flexWrap: 'wrap' }}>
-                  <span>{`Đã chọn: ${selectedItems.length.toLocaleString('vi-VN')} dòng`}</span>
-                  <span style={{ color: '#16A34A' }}>{`Tổng Thu: +${selectedInSum.toLocaleString('vi-VN')} ₫`}</span>
-                  <span style={{ color: '#DC2626' }}>{`Tổng Chi: -${selectedOutSum.toLocaleString('vi-VN')} ₫`}</span>
+                <div style={{ display: 'flex', gap: 12, fontSize: 13, color: '#475569', flexWrap: 'wrap', whiteSpace: 'nowrap' }}>
+                  <span style={{ color: '#16A34A' }}>{`Thu: +${selectedInSum.toLocaleString('vi-VN')} ₫`}</span>
+                  <span style={{ color: '#DC2626' }}>{`Chi: -${selectedOutSum.toLocaleString('vi-VN')} ₫`}</span>
                   <span style={{ color: '#0F172A' }}>{`Ròng: ${selectedNetSum >= 0 ? '+' : ''}${selectedNetSum.toLocaleString('vi-VN')} ₫`}</span>
                 </div>
               </div>
