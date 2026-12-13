@@ -1,0 +1,378 @@
+// VAT period-end netting (No 33311 / Co 1331), 3-way VAT reconciliation (Portal <-> Register <-> GL)
+// and structured HTKK pre-export validation with deep-link fixes.
+
+function toBigIntVnd(value) {
+  const n = Number(value || 0);
+  if (!Number.isFinite(n)) return 0n;
+  return BigInt(Math.round(n));
+}
+
+function toNum(big) {
+  return Number(big);
+}
+
+function cleanDate(raw) {
+  const s = String(raw || '').trim().slice(0, 10);
+  return /^\d{4}-\d{2}-\d{2}$/.test(s) ? s : '';
+}
+
+export function computeVatClosingNetting({
+  period,
+  from,
+  to,
+  priorCarriedVat = 0,
+  deductibleInputVat = 0,
+  outputVat = 0,
+  glEntries = [],
+}) {
+  const ct22 = toBigIntVnd(Math.max(0, Number(priorCarriedVat || 0)));
+  const ct25 = toBigIntVnd(Math.max(0, Number(deductibleInputVat || 0)));
+  const ct35 = toBigIntVnd(Math.max(0, Number(outputVat || 0)));
+  const totalCreditAvailable = ct22 + ct25;
+  const nettingAmount = totalCreditAvailable < ct35 ? totalCreditAvailable : ct35;
+  const ct40Payable = ct35 > totalCreditAvailable ? ct35 - totalCreditAvailable : 0n;
+  const ct43CarryForward = totalCreditAvailable > ct35 ? totalCreditAvailable - ct35 : 0n;
+
+  const periodKey = String(period || (from ? from.slice(0, 7) : '')).trim();
+  const existingClosing = (Array.isArray(glEntries) ? glEntries : []).find((e) => {
+    if (!e || e.status === 'Đã hủy') return false;
+    if (e.sourceModule === 'vat_netting_close') {
+      if (e.sourceReference === `vat_netting:${periodKey}`) return true;
+      const d = cleanDate(e.entryDate);
+      if (from && to && d >= from && d <= to) return true;
+    }
+    return false;
+  }) || null;
+
+  const entryDate = cleanDate(to) || cleanDate(from) || '';
+  const voucherCode = `KCTGT-${periodKey.replace(/[^0-9A-Za-z]/g, '') || 'KY'}`;
+
+  return {
+    period: periodKey,
+    from: cleanDate(from),
+    to: cleanDate(to),
+    indicators: {
+      ct22_priorCarriedVat: toNum(ct22),
+      ct25_deductibleInputVat: toNum(ct25),
+      ct35_outputVat: toNum(ct35),
+      totalCreditAvailable: toNum(totalCreditAvailable),
+      nettingAmount: toNum(nettingAmount),
+      ct40_vatPayable: toNum(ct40Payable),
+      ct43_vatCarryForward: toNum(ct43CarryForward),
+    },
+    proposedEntry: nettingAmount > 0n
+      ? {
+          voucherCode,
+          entryDate,
+          debitAccount: '33311',
+          creditAccount: '1331',
+          amount: toNum(nettingAmount),
+          description: `Kết chuyển khấu trừ thuế GTGT kỳ ${periodKey} (CT22: ${toNum(ct22).toLocaleString('vi-VN')} + CT25: ${toNum(ct25).toLocaleString('vi-VN')} đối trừ CT35: ${toNum(ct35).toLocaleString('vi-VN')})`,
+          basis: `01/GTGT kỳ ${periodKey}`,
+        }
+      : null,
+    alreadyPosted: Boolean(existingClosing),
+    existingVoucher: existingClosing
+      ? {
+          key: existingClosing.key || existingClosing.id || '',
+          voucherCode: existingClosing.voucherCode || '',
+          entryDate: cleanDate(existingClosing.entryDate),
+          amount: Math.round(Number(existingClosing.amount || 0)),
+          debitAccount: existingClosing.debitAccount || '33311',
+          creditAccount: existingClosing.creditAccount || '1331',
+        }
+      : null,
+  };
+}
+
+export function computeThreeWayVatReconciliation({
+  from,
+  to,
+  outputInvoices = [],
+  inputInvoices = [],
+  summaryTotals = {},
+  glEntries = [],
+}) {
+  const fromDate = cleanDate(from);
+  const toDate = cleanDate(to);
+  const inRange = (d) => {
+    const c = cleanDate(d);
+    if (!c) return !fromDate && !toDate;
+    if (fromDate && c < fromDate) return false;
+    if (toDate && c > toDate) return false;
+    return true;
+  };
+
+  // Layer 1A: Output E-Invoices (issued)
+  const scopedOutput = (Array.isArray(outputInvoices) ? outputInvoices : []).filter((inv) => {
+    const st = String(inv.status || '').toLowerCase();
+    if (st !== 'issued' && st !== 'adjusted' && st !== 'replaced') return false;
+    if (st === 'replaced') return false;
+    return inRange(inv.issued_date || inv.issuedDate || inv.created_at || inv.createdAt);
+  });
+
+  let portalOutBase = 0n;
+  let portalOutVat = 0n;
+  const portalOutByRef = new Map();
+  for (const inv of scopedOutput) {
+    const sub = toBigIntVnd(inv.subtotal_amount ?? inv.subtotalAmount ?? 0);
+    const vat = toBigIntVnd(inv.vat_amount ?? inv.vatAmount ?? 0);
+    portalOutBase += sub;
+    portalOutVat += vat;
+    const ref = String(inv.invoice_number || inv.invoiceNumber || inv.reference_code || inv.id || '').trim();
+    if (ref) {
+      portalOutByRef.set(ref, {
+        id: String(inv.id || ref),
+        invoiceNumber: String(inv.invoice_number || inv.invoiceNumber || ''),
+        issuedDate: cleanDate(inv.issued_date || inv.issuedDate || inv.created_at),
+        buyerName: String(inv.buyer_name || inv.buyerName || ''),
+        subtotal: toNum(sub),
+        vatAmount: toNum(vat),
+      });
+    }
+  }
+
+  // Layer 1B: Input E-Invoices (XML / GDT Excel)
+  const scopedInput = (Array.isArray(inputInvoices) ? inputInvoices : []).filter((inv) => {
+    const st = String(inv.status || '').toLowerCase();
+    if (st === 'cancelled' || st === 'deleted') return false;
+    return inRange(inv.invoice_date || inv.invoiceDate || inv.created_at);
+  });
+
+  let portalInBase = 0n;
+  let portalInVat = 0n;
+  let portalInEligibleVat = 0n;
+  const inputIneligibleItems = [];
+  const inputUnpostedItems = [];
+  for (const inv of scopedInput) {
+    const sub = toBigIntVnd(inv.subtotal_amount ?? inv.subtotalAmount ?? 0);
+    const vat = toBigIntVnd(inv.vat_amount ?? inv.vatAmount ?? 0);
+    portalInBase += sub;
+    portalInVat += vat;
+    const nonCashOk = inv.non_cash_eligible !== undefined ? Boolean(inv.non_cash_eligible) : (inv.nonCashEligible !== false);
+    if (nonCashOk) {
+      portalInEligibleVat += vat;
+    } else {
+      inputIneligibleItems.push({
+        id: String(inv.id || ''),
+        invoiceNumber: String(inv.invoice_number || inv.invoiceNumber || ''),
+        invoiceDate: cleanDate(inv.invoice_date || inv.invoiceDate),
+        sellerName: String(inv.seller_name || inv.sellerName || ''),
+        sellerTaxCode: String(inv.seller_tax_code || inv.sellerTaxCode || ''),
+        vatAmount: toNum(vat),
+        reason: 'Hóa đơn từ 5 triệu đồng chưa có chứng từ thanh toán không dùng tiền mặt',
+      });
+    }
+    if (!inv.gl_posted && !inv.glPosted && !inv.gl_voucher_code && !inv.glVoucherCode) {
+      inputUnpostedItems.push({
+        id: String(inv.id || ''),
+        invoiceNumber: String(inv.invoice_number || inv.invoiceNumber || ''),
+        invoiceDate: cleanDate(inv.invoice_date || inv.invoiceDate),
+        sellerName: String(inv.seller_name || inv.sellerName || ''),
+        vatAmount: toNum(vat),
+      });
+    }
+  }
+
+  // Layer 2: Tax Register (01/GTGT summary)
+  const regOutBase = toBigIntVnd(summaryTotals.taxableRevenue ?? 0);
+  const regOutVat = toBigIntVnd(summaryTotals.outputVat ?? 0);
+  const regInBase = toBigIntVnd(summaryTotals.totalPurchaseBase ?? 0);
+  const regInVat = toBigIntVnd(summaryTotals.eligibleDeductibleInputVat ?? summaryTotals.deductibleInputVat ?? 0);
+
+  // Layer 3: General Ledger (TK 33311 credit for output VAT, TK 1331 debit for input VAT)
+  const scopedGl = (Array.isArray(glEntries) ? glEntries : []).filter((e) => {
+    if (!e || (e.status && e.status !== 'Đã ghi sổ cái')) return false;
+    if (e.sourceModule === 'vat_netting_close' || e.sourceModule === 'general_ledger_close') return false;
+    return inRange(e.entryDate);
+  });
+
+  let glOutVat = 0n;
+  let glInVat = 0n;
+  let glOutCount = 0;
+  let glInCount = 0;
+  const glOutVoucherRefs = new Set();
+  const glOnlyOutItems = [];
+  const glOnlyInItems = [];
+
+  for (const e of scopedGl) {
+    const debit = String(e.debitAccount || '').trim();
+    const credit = String(e.creditAccount || '').trim();
+    const amt = toBigIntVnd(e.amount || 0);
+    if (credit.startsWith('33311')) {
+      glOutVat += amt;
+      glOutCount += 1;
+      const vref = String(e.voucherCode || '').trim();
+      const sref = String(e.sourceReference || '').trim();
+      if (vref) glOutVoucherRefs.add(vref);
+      if (sref) glOutVoucherRefs.add(sref);
+      if (!e.sourceReference && e.sourceModule !== 'einvoice_output_vat') {
+        glOnlyOutItems.push({
+          voucherCode: vref,
+          entryDate: cleanDate(e.entryDate),
+          description: String(e.description || ''),
+          amount: toNum(amt),
+        });
+      }
+    }
+    if (debit.startsWith('1331')) {
+      glInVat += amt;
+      glInCount += 1;
+      if (!e.sourceReference && e.sourceModule !== 'input_einvoice') {
+        glOnlyInItems.push({
+          voucherCode: String(e.voucherCode || ''),
+          entryDate: cleanDate(e.entryDate),
+          description: String(e.description || ''),
+          amount: toNum(amt),
+        });
+      }
+    }
+  }
+
+  const outputUnpostedItems = [];
+  for (const [ref, item] of portalOutByRef.entries()) {
+    const matched = glOutVoucherRefs.has(ref)
+      || (item.invoiceNumber && glOutVoucherRefs.has(item.invoiceNumber))
+      || glOutVoucherRefs.has(`einvoice:${item.id}`);
+    if (!matched && item.vatAmount > 0) {
+      outputUnpostedItems.push(item);
+    }
+  }
+
+  const diffOutPortalVsReg = portalOutVat - regOutVat;
+  const diffOutRegVsGl = regOutVat - glOutVat;
+  const diffOutPortalVsGl = portalOutVat - glOutVat;
+
+  const diffInPortalVsReg = portalInEligibleVat - regInVat;
+  const diffInRegVsGl = regInVat - glInVat;
+  const diffInPortalVsGl = portalInEligibleVat - glInVat;
+
+  const outputStatus = diffOutPortalVsReg === 0n && diffOutRegVsGl === 0n ? 'matched' : 'mismatch';
+  const inputStatus = diffInPortalVsReg === 0n && diffInRegVsGl === 0n && inputIneligibleItems.length === 0 ? 'matched' : 'mismatch';
+
+  return {
+    from: fromDate,
+    to: toDate,
+    overallStatus: outputStatus === 'matched' && inputStatus === 'matched' ? 'matched' : 'mismatch',
+    output: {
+      status: outputStatus,
+      portal: { count: scopedOutput.length, baseAmount: toNum(portalOutBase), vatAmount: toNum(portalOutVat) },
+      register: { baseAmount: toNum(regOutBase), vatAmount: toNum(regOutVat) },
+      ledger: { count: glOutCount, accountCode: '33311', vatAmount: toNum(glOutVat) },
+      diffs: {
+        portalVsRegister: toNum(diffOutPortalVsReg),
+        registerVsLedger: toNum(diffOutRegVsGl),
+        portalVsLedger: toNum(diffOutPortalVsGl),
+      },
+      unpostedCount: outputUnpostedItems.length,
+      unpostedSample: outputUnpostedItems.slice(0, 25),
+      glOnlyCount: glOnlyOutItems.length,
+      glOnlySample: glOnlyOutItems.slice(0, 15),
+    },
+    input: {
+      status: inputStatus,
+      portal: {
+        count: scopedInput.length,
+        baseAmount: toNum(portalInBase),
+        totalVatAmount: toNum(portalInVat),
+        eligibleVatAmount: toNum(portalInEligibleVat),
+      },
+      register: { baseAmount: toNum(regInBase), vatAmount: toNum(regInVat) },
+      ledger: { count: glInCount, accountCode: '1331', vatAmount: toNum(glInVat) },
+      diffs: {
+        portalVsRegister: toNum(diffInPortalVsReg),
+        registerVsLedger: toNum(diffInRegVsGl),
+        portalVsLedger: toNum(diffInPortalVsGl),
+      },
+      ineligibleCount: inputIneligibleItems.length,
+      ineligibleSample: inputIneligibleItems.slice(0, 25),
+      unpostedCount: inputUnpostedItems.length,
+      unpostedSample: inputUnpostedItems.slice(0, 25),
+      glOnlyCount: glOnlyInItems.length,
+      glOnlySample: glOnlyInItems.slice(0, 15),
+    },
+  };
+}
+
+export function validateTaxReturnBeforeExport({
+  formCode,
+  period,
+  from,
+  to,
+  policy,
+  validation,
+  lockRecord = null,
+}) {
+  const problems = [];
+  const profile = policy?.companyTaxProfile || {};
+  const mst = String(profile.taxCode || '').replace(/\s+/g, '');
+  const companyName = String(profile.companyName || '').trim();
+  const address = String(profile.address || '').trim();
+
+  if (!/^\d{10}(?:-?\d{3})?$/.test(mst)) {
+    problems.push({
+      code: 'COMPANY_MST_INVALID',
+      severity: 'error',
+      text: 'Mã số thuế doanh nghiệp chưa hợp lệ (phải gồm 10 hoặc 13 chữ số).',
+      linkLabel: 'Mở Cài đặt thuế',
+      route: '/admin/finance/tax/policy',
+    });
+  }
+  if (!companyName) {
+    problems.push({
+      code: 'COMPANY_NAME_MISSING',
+      severity: 'error',
+      text: 'Chưa khai báo Tên người nộp thuế trên hồ sơ doanh nghiệp.',
+      linkLabel: 'Mở Hồ sơ doanh nghiệp',
+      route: '/admin/finance/tax/policy',
+    });
+  }
+  if (!address) {
+    problems.push({
+      code: 'COMPANY_ADDRESS_MISSING',
+      severity: 'warning',
+      text: 'Chưa khai báo Địa chỉ trụ sở doanh nghiệp trên hồ sơ thuế.',
+      linkLabel: 'Cập nhật địa chỉ',
+      route: '/admin/finance/tax/policy',
+    });
+  }
+  if (from && to && from > to) {
+    problems.push({
+      code: 'INVALID_PERIOD_RANGE',
+      severity: 'error',
+      text: 'Ngày bắt đầu kỳ khai thuế đang lớn hơn ngày kết thúc.',
+      linkLabel: 'Chọn lại kỳ khai thuế',
+      route: '/admin/finance/tax/declaration',
+    });
+  }
+
+  const structErrors = Array.isArray(validation?.errors) ? validation.errors : [];
+  for (const err of structErrors) {
+    problems.push({
+      code: 'HTKK_XML_STRUCTURAL',
+      severity: 'error',
+      text: String(err),
+      linkLabel: 'Kiểm tra số liệu kê khai',
+      route: '/admin/finance/tax/declaration',
+    });
+  }
+
+  const blockingErrors = problems.filter((p) => p.severity === 'error');
+  return {
+    formCode,
+    period,
+    from,
+    to,
+    canExport: blockingErrors.length === 0,
+    locked: Boolean(lockRecord && lockRecord.locked),
+    lockInfo: lockRecord || null,
+    errorCount: blockingErrors.length,
+    warningCount: problems.filter((p) => p.severity === 'warning').length,
+    problems,
+    stepsAfterDownload: [
+      'Mở phần mềm HTKK (Tổng cục Thuế) và chọn đúng tờ khai cùng kỳ kê khai.',
+      'Chọn Nhập từ XML và nạp tệp vừa tải về để đối chiếu lại toàn bộ chỉ tiêu.',
+      'Ký số bằng chữ ký số hợp lệ và nộp trên Cổng Thuế điện tử thuedientu.gdt.gov.vn.',
+    ],
+  };
+}

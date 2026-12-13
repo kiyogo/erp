@@ -625,6 +625,19 @@ export const TaxEcosystemDeclarationPanel: React.FC = () => {
   const [syncingLedger, setSyncingLedger] = useState(false);
   const [reclassTarget, setReclassTarget] = useState<TaxHubEvent | null>(null);
   const [reclassPreview, setReclassPreview] = useState<any>(null);
+  const [vatReconcileOpen, setVatReconcileOpen] = useState(false);
+  const [vatReconcileData, setVatReconcileData] = useState<any>(null);
+  const [vatReconcileLoading, setVatReconcileLoading] = useState(false);
+  const [vatClosingOpen, setVatClosingOpen] = useState(false);
+  const [vatClosingData, setVatClosingData] = useState<any>(null);
+  const [vatClosingLoading, setVatClosingLoading] = useState(false);
+  const [vatClosingPosting, setVatClosingPosting] = useState(false);
+  const [vatClosingDate, setVatClosingDate] = useState(todayIso());
+  const [returnLocks, setReturnLocks] = useState<any[]>([]);
+  const [unlockModalOpen, setUnlockModalOpen] = useState(false);
+  const [unlockReason, setUnlockReason] = useState('');
+  const [htkkCheckResult, setHtkkCheckResult] = useState<any>(null);
+  const [htkkCheckOpen, setHtkkCheckOpen] = useState(false);
   const [quoteForm] = Form.useForm();
   const [reclassForm] = Form.useForm();
 
@@ -635,16 +648,18 @@ export const TaxEcosystemDeclarationPanel: React.FC = () => {
     }
     try {
       const scopedApp = targetApp && targetApp !== 'all' ? targetApp : undefined;
-      const [sumRes, evRes, polRes, appsRes] = await Promise.all([
+      const [sumRes, evRes, polRes, appsRes, locksRes] = await Promise.all([
         taxHubApi.getSummary({ from, to, appCode: scopedApp }),
         taxHubApi.listEvents({ from, to, appCode: scopedApp, limit: 150 }),
         taxHubApi.getPolicy(),
         taxHubApi.listApps().catch(() => ({ data: { data: [] } })),
+        taxHubApi.listTaxReturnLocks().catch(() => ({ data: { locks: [] } })),
       ]);
       setSummary(sumRes.data);
       const evList = evRes.data.data || [];
       setEvents(evList);
       setPolicy(polRes.data.policy || null);
+      setReturnLocks(Array.isArray(locksRes.data?.locks) ? locksRes.data.locks : []);
       const registeredApps = Array.isArray(appsRes.data?.data) ? appsRes.data.data : [];
       const seenCodes = new Map<string, string>();
       for (const a of registeredApps) {
@@ -674,6 +689,92 @@ export const TaxEcosystemDeclarationPanel: React.FC = () => {
   if (!summary) return null;
 
   const activeAppParam = appFilter !== 'all' ? appFilter : undefined;
+  const currentPeriodKey = htkkForm === '03_TNDN' || htkkForm === '05_QTT_TNCN' ? (fromDate || todayIso()).slice(0, 4) : (fromDate || todayIso()).slice(0, 7);
+  const activeReturnLock = returnLocks.find((l) => l.formCode === htkkForm && l.period === currentPeriodKey && l.locked) || null;
+
+  const openVatThreeWayReconcile = async () => {
+    setVatReconcileOpen(true);
+    setVatReconcileLoading(true);
+    try {
+      const { data } = await taxHubApi.getVatThreeWayReconcile({ from: fromDate, to: toDate, appCode: activeAppParam });
+      setVatReconcileData(data);
+    } catch (err: any) {
+      message.error(err?.response?.data?.message || 'Không tải được dữ liệu đối chiếu 3 chiều GTGT.');
+    } finally {
+      setVatReconcileLoading(false);
+    }
+  };
+
+  const openVatClosingModal = async () => {
+    setVatClosingOpen(true);
+    setVatClosingLoading(true);
+    setVatClosingDate(toDate || todayIso());
+    try {
+      const { data } = await taxHubApi.getVatClosingPreview({ from: fromDate, to: toDate, period: fromDate.slice(0, 7), appCode: activeAppParam });
+      setVatClosingData(data);
+    } catch (err: any) {
+      message.error(err?.response?.data?.message || 'Không tính được bút toán kết chuyển GTGT.');
+    } finally {
+      setVatClosingLoading(false);
+    }
+  };
+
+  const postVatClosing = async (forceRecreate = false) => {
+    setVatClosingPosting(true);
+    try {
+      const { data } = await taxHubApi.postVatClosingEntry({
+        from: fromDate,
+        to: toDate,
+        period: fromDate.slice(0, 7),
+        entryDate: vatClosingDate,
+        appCode: activeAppParam,
+        forceRecreate,
+      });
+      message.success(`Đã ghi bút toán kết chuyển GTGT ${data?.entry?.voucherCode || ''} vào Sổ Cái.`);
+      setVatClosingOpen(false);
+      await load(fromDate, toDate, appFilter);
+    } catch (err: any) {
+      message.error(err?.response?.data?.message || 'Không ghi được bút toán kết chuyển GTGT.');
+    } finally {
+      setVatClosingPosting(false);
+    }
+  };
+
+  const handleLockCurrentReturn = async () => {
+    try {
+      await taxHubApi.lockTaxReturn({
+        formCode: htkkForm,
+        period: currentPeriodKey,
+        from: fromDate,
+        to: toDate,
+        snapshot: summary?.totals || null,
+      });
+      message.success(`Đã chốt tờ khai ${htkkForm} kỳ ${currentPeriodKey}.`);
+      await load(fromDate, toDate, appFilter);
+    } catch (err: any) {
+      message.error(err?.response?.data?.message || 'Không chốt được tờ khai.');
+    }
+  };
+
+  const handleUnlockCurrentReturn = async () => {
+    if (!unlockReason.trim()) {
+      message.error('Vui lòng nhập lý do mở khóa tờ khai.');
+      return;
+    }
+    try {
+      await taxHubApi.unlockTaxReturn({
+        formCode: htkkForm,
+        period: currentPeriodKey,
+        reason: unlockReason.trim(),
+      });
+      message.success(`Đã mở khóa tờ khai ${htkkForm} kỳ ${currentPeriodKey}.`);
+      setUnlockModalOpen(false);
+      setUnlockReason('');
+      await load(fromDate, toDate, appFilter);
+    } catch (err: any) {
+      message.error(err?.response?.data?.message || 'Không mở khóa được tờ khai.');
+    }
+  };
 
   const exportXml = async () => {
     if (!fromDate || !toDate || fromDate > toDate) {
@@ -681,14 +782,28 @@ export const TaxEcosystemDeclarationPanel: React.FC = () => {
       return;
     }
     try {
+      const checkRes = await taxHubApi.validateHtkkBeforeExport(htkkForm, {
+        from: fromDate,
+        to: toDate,
+        period: currentPeriodKey,
+        appCode: activeAppParam,
+      });
+      const check = checkRes.data;
+      if (!check?.canExport) {
+        setHtkkCheckResult(check);
+        setHtkkCheckOpen(true);
+        return;
+      }
       const { data } = await taxHubApi.exportHtkkXml(htkkForm, {
         from: fromDate,
         to: toDate,
-        period: fromDate.slice(0, 7),
+        period: currentPeriodKey,
         appCode: activeAppParam,
       });
       downloadFile(`HTKK_${htkkForm}_${activeAppParam ? `${activeAppParam}_` : ''}${fromDate}_${toDate}.xml`, new Blob([data], { type: 'application/xml;charset=utf-8' }));
-      message.success(`Đã xuất ${htkkForm}.xml cho kỳ ${fromDate} đến ${toDate}. Hãy kiểm tra lại trên phần mềm HTKK chính thức trước khi nộp.`);
+      setHtkkCheckResult({ ...check, downloaded: true });
+      setHtkkCheckOpen(true);
+      message.success(`Đã xuất ${htkkForm}.xml cho kỳ ${fromDate} đến ${toDate}.`);
     } catch (err: any) {
       message.error(err?.response?.data?.message || 'Không xuất được XML.');
     }
@@ -770,6 +885,8 @@ export const TaxEcosystemDeclarationPanel: React.FC = () => {
           <Button icon={<ReloadOutlined />} onClick={() => void load(fromDate, toDate, appFilter)}>Lọc</Button>
           <Button icon={<ApiOutlined />} onClick={() => { quoteForm.setFieldsValue({ serviceCode: 'WALLET_TOPUP', grossAmount: 200000, date: todayIso(), paymentChannel: 'sepay' }); setQuoteRes(null); setQuoteOpen(true); }}>Tính thử</Button>
           <Button icon={<SyncOutlined />} disabled={syncingLedger} onClick={() => void openLedgerSync()}>Đồng bộ sổ cái</Button>
+          <Button onClick={() => void openVatThreeWayReconcile()}>Đối chiếu 3 chiều GTGT</Button>
+          <Button onClick={() => void openVatClosingModal()}>Kết chuyển GTGT cuối kỳ</Button>
           <Button onClick={() => {
             const yr = (toDate || todayIso()).slice(0, 4);
             setCitYear(yr);
@@ -803,6 +920,11 @@ export const TaxEcosystemDeclarationPanel: React.FC = () => {
               { value: '01_CNKD_TMDT', label: '01/CNKD-TMĐT' },
             ]}
           />
+          {activeReturnLock ? (
+            <Button onClick={() => { setUnlockReason(''); setUnlockModalOpen(true); }}>Đã chốt kỳ {currentPeriodKey} · Mở khóa</Button>
+          ) : (
+            <Button onClick={() => void handleLockCurrentReturn()}>Chốt tờ khai</Button>
+          )}
           <Button type="primary" icon={<DownloadOutlined />} style={PRIMARY_BTN} onClick={() => void exportXml()}>Xuất HTKK</Button>
         </div>
       </div>
@@ -1147,6 +1269,254 @@ export const TaxEcosystemDeclarationPanel: React.FC = () => {
               </div>
             ))}
           </div>
+        </div>
+      </Modal>
+
+      <Modal
+        title={`Đối chiếu 3 chiều thuế GTGT kỳ ${fromDate} đến ${toDate}`}
+        open={vatReconcileOpen}
+        onCancel={() => setVatReconcileOpen(false)}
+        footer={<div style={{ display: 'flex', justifyContent: 'flex-end' }}><Button onClick={() => setVatReconcileOpen(false)}>Đóng</Button></div>}
+        width={940}
+      >
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 14, marginTop: 14 }}>
+          {vatReconcileLoading && <div style={{ color: '#64748B' }}>Đang tổng hợp dữ liệu đối chiếu Cổng HĐĐT, Bảng kê và Sổ Cái...</div>}
+          {!vatReconcileLoading && vatReconcileData && (
+            <>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <Tag color={vatReconcileData.overallStatus === 'matched' ? 'success' : 'warning'}>
+                  {vatReconcileData.overallStatus === 'matched' ? 'Khớp hoàn toàn 3 lớp' : 'Phát hiện chênh lệch cần rà soát'}
+                </Tag>
+                <span style={{ fontSize: 13, color: '#64748B' }}>
+                  So sánh lớp Cổng HĐĐT hoặc XML gốc, Bảng kê tờ khai 01/GTGT và Sổ Cái TK 1331, 33311
+                </span>
+              </div>
+
+              <KTable
+                rowKey="rowKey"
+                pagination={false}
+                disableCache
+                dataSource={[
+                  {
+                    rowKey: 'out',
+                    side: 'GTGT đầu ra (TK 33311)',
+                    portal: vatReconcileData.output?.portal?.vatAmount || 0,
+                    register: vatReconcileData.output?.register?.vatAmount || 0,
+                    ledger: vatReconcileData.output?.ledger?.vatAmount || 0,
+                    diffRegGl: vatReconcileData.output?.diffs?.registerVsLedger || 0,
+                    note: `HĐ chưa ghi Sổ cái: ${vatReconcileData.output?.unpostedCount || 0} · Bút toán chỉ có ở Sổ cái: ${vatReconcileData.output?.glOnlyCount || 0}`,
+                  },
+                  {
+                    rowKey: 'in',
+                    side: 'GTGT đầu vào đủ ĐK khấu trừ (TK 1331)',
+                    portal: vatReconcileData.input?.portal?.eligibleVatAmount || 0,
+                    register: vatReconcileData.input?.register?.vatAmount || 0,
+                    ledger: vatReconcileData.input?.ledger?.vatAmount || 0,
+                    diffRegGl: vatReconcileData.input?.diffs?.registerVsLedger || 0,
+                    note: `HĐ chưa đủ ĐK 5 triệu: ${vatReconcileData.input?.ineligibleCount || 0} · HĐ XML chưa ghi sổ: ${vatReconcileData.input?.unpostedCount || 0}`,
+                  },
+                ]}
+                columns={[
+                  { title: 'Chiều đối chiếu', dataIndex: 'side', key: 'side' },
+                  { title: 'Cổng HĐĐT / XML', dataIndex: 'portal', key: 'portal', align: 'right', render: (v: number) => money(v) },
+                  { title: 'Bảng kê 01/GTGT', dataIndex: 'register', key: 'register', align: 'right', render: (v: number) => money(v) },
+                  { title: 'Sổ Cái 1331 / 33311', dataIndex: 'ledger', key: 'ledger', align: 'right', render: (v: number) => money(v) },
+                  {
+                    title: 'Lệch Bảng kê - Sổ Cái',
+                    dataIndex: 'diffRegGl',
+                    key: 'diffRegGl',
+                    align: 'right',
+                    render: (v: number) => <span style={{ color: v === 0 ? '#16A34A' : '#DC2626' }}>{money(v)}</span>,
+                  },
+                  { title: 'Chi tiết rà soát', dataIndex: 'note', key: 'note' },
+                ]}
+              />
+
+              {(vatReconcileData.output?.unpostedSample?.length || 0) > 0 && (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                  <div style={{ fontSize: 13.5, color: '#0F172A' }}>Hóa đơn bán ra đã phát hành chưa ghi nhận TK 33311 trên Sổ Cái</div>
+                  <KTable
+                    rowKey="id"
+                    pagination={{ pageSize: 5 }}
+                    disableCache
+                    dataSource={vatReconcileData.output.unpostedSample}
+                    columns={[
+                      { title: 'Số HĐ', dataIndex: 'invoiceNumber', key: 'invoiceNumber', width: 100 },
+                      { title: 'Ngày phát hành', dataIndex: 'issuedDate', key: 'issuedDate', width: 120 },
+                      { title: 'Người mua', dataIndex: 'buyerName', key: 'buyerName' },
+                      { title: 'Tiền hàng', dataIndex: 'subtotal', key: 'subtotal', align: 'right', render: (v: number) => money(v) },
+                      { title: 'Thuế GTGT', dataIndex: 'vatAmount', key: 'vatAmount', align: 'right', render: (v: number) => money(v) },
+                    ]}
+                  />
+                </div>
+              )}
+
+              {(vatReconcileData.input?.ineligibleSample?.length || 0) > 0 && (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                  <div style={{ fontSize: 13.5, color: '#DC2626' }}>Hóa đơn mua vào chưa đủ điều kiện khấu trừ (thiếu thanh toán không dùng tiền mặt)</div>
+                  <KTable
+                    rowKey="id"
+                    pagination={{ pageSize: 5 }}
+                    disableCache
+                    dataSource={vatReconcileData.input.ineligibleSample}
+                    columns={[
+                      { title: 'Số HĐ', dataIndex: 'invoiceNumber', key: 'invoiceNumber', width: 100 },
+                      { title: 'Ngày HĐ', dataIndex: 'invoiceDate', key: 'invoiceDate', width: 120 },
+                      { title: 'Nhà cung cấp', dataIndex: 'sellerName', key: 'sellerName' },
+                      { title: 'Thuế GTGT', dataIndex: 'vatAmount', key: 'vatAmount', align: 'right', render: (v: number) => money(v) },
+                      { title: 'Lý do', dataIndex: 'reason', key: 'reason' },
+                    ]}
+                  />
+                </div>
+              )}
+            </>
+          )}
+        </div>
+      </Modal>
+
+      <Modal
+        title="Bút toán kết chuyển khấu trừ thuế GTGT cuối kỳ"
+        open={vatClosingOpen}
+        onCancel={() => setVatClosingOpen(false)}
+        footer={
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+            <Button onClick={() => setVatClosingOpen(false)}>Đóng</Button>
+            {vatClosingData?.proposedEntry && (
+              <Button
+                type="primary"
+                style={PRIMARY_BTN}
+                loading={vatClosingPosting}
+                onClick={() => void postVatClosing(Boolean(vatClosingData?.alreadyPosted))}
+              >
+                {vatClosingData?.alreadyPosted ? 'Cập nhật lại bút toán kết chuyển' : 'Ghi bút toán vào Sổ Cái'}
+              </Button>
+            )}
+          </div>
+        }
+        width={760}
+      >
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 14, marginTop: 14 }}>
+          {vatClosingLoading && <div style={{ color: '#64748B' }}>Đang tính toán chỉ tiêu 01/GTGT...</div>}
+          {!vatClosingLoading && vatClosingData && (
+            <>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 12 }}>
+                <div>
+                  <div style={{ fontSize: 12, color: '#64748B' }}>[22] Khấu trừ kỳ trước chuyển sang</div>
+                  <div style={{ fontSize: 15, color: '#0F172A', marginTop: 2 }}>{money(vatClosingData.indicators?.ct22_priorCarriedVat || 0)}</div>
+                </div>
+                <div>
+                  <div style={{ fontSize: 12, color: '#64748B' }}>[25] GTGT đầu vào được khấu trừ</div>
+                  <div style={{ fontSize: 15, color: '#16A34A', marginTop: 2 }}>{money(vatClosingData.indicators?.ct25_deductibleInputVat || 0)}</div>
+                </div>
+                <div>
+                  <div style={{ fontSize: 12, color: '#64748B' }}>[35] GTGT đầu ra kỳ này</div>
+                  <div style={{ fontSize: 15, color: '#009688', marginTop: 2 }}>{money(vatClosingData.indicators?.ct35_outputVat || 0)}</div>
+                </div>
+                <div>
+                  <div style={{ fontSize: 12, color: '#64748B' }}>Số tiền kết chuyển (Nợ 33311 / Có 1331)</div>
+                  <div style={{ fontSize: 15, color: '#0F172A', marginTop: 2 }}>{money(vatClosingData.indicators?.nettingAmount || 0)}</div>
+                </div>
+                <div>
+                  <div style={{ fontSize: 12, color: '#64748B' }}>[40] Thuế GTGT phải nộp kỳ này</div>
+                  <div style={{ fontSize: 15, color: '#DC2626', marginTop: 2 }}>{money(vatClosingData.indicators?.ct40_vatPayable || 0)}</div>
+                </div>
+                <div>
+                  <div style={{ fontSize: 12, color: '#64748B' }}>[43] Còn được khấu trừ chuyển kỳ sau</div>
+                  <div style={{ fontSize: 15, color: '#0284C7', marginTop: 2 }}>{money(vatClosingData.indicators?.ct43_vatCarryForward || 0)}</div>
+                </div>
+              </div>
+
+              {vatClosingData.alreadyPosted && (
+                <Tag color="success">
+                  Kỳ này đã ghi bút toán {vatClosingData.existingVoucher?.voucherCode} ngày {vatClosingData.existingVoucher?.entryDate} ({money(vatClosingData.existingVoucher?.amount || 0)}).
+                </Tag>
+              )}
+
+              <div style={{ display: 'grid', gridTemplateColumns: '180px 1fr', gap: 12, alignItems: 'center' }}>
+                <span style={{ fontSize: 13, color: '#334155' }}>Ngày hạch toán</span>
+                <Input type="date" value={vatClosingDate} onChange={(e: any) => setVatClosingDate(e.target.value)} style={{ width: 180 }} />
+              </div>
+
+              {vatClosingData.proposedEntry ? (
+                <KTable
+                  rowKey="voucherCode"
+                  pagination={false}
+                  disableCache
+                  dataSource={[vatClosingData.proposedEntry]}
+                  columns={[
+                    { title: 'Số CT', dataIndex: 'voucherCode', key: 'voucherCode', width: 130 },
+                    { title: 'TK Nợ', dataIndex: 'debitAccount', key: 'debitAccount', width: 85 },
+                    { title: 'TK Có', dataIndex: 'creditAccount', key: 'creditAccount', width: 85 },
+                    { title: 'Số tiền', dataIndex: 'amount', key: 'amount', align: 'right', width: 130, render: (v: number) => money(v) },
+                    { title: 'Diễn giải', dataIndex: 'description', key: 'description' },
+                  ]}
+                />
+              ) : (
+                <div style={{ color: '#64748B', fontSize: 13 }}>
+                  Không phát sinh số thuế GTGT khấu trừ cần kết chuyển trong kỳ này (số kết chuyển bằng 0).
+                </div>
+              )}
+            </>
+          )}
+        </div>
+      </Modal>
+
+      <Modal
+        title={`Mở khóa tờ khai ${htkkForm} kỳ ${currentPeriodKey}`}
+        open={unlockModalOpen}
+        onCancel={() => setUnlockModalOpen(false)}
+        footer={
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+            <Button onClick={() => setUnlockModalOpen(false)}>Hủy</Button>
+            <Button type="primary" style={PRIMARY_BTN} onClick={() => void handleUnlockCurrentReturn()}>Xác nhận mở khóa</Button>
+          </div>
+        }
+        width={480}
+      >
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginTop: 14 }}>
+          <span style={{ fontSize: 13, color: '#334155' }}>Lý do mở khóa tờ khai</span>
+          <Input
+            value={unlockReason}
+            placeholder="Nhập lý do điều chỉnh hoặc kê khai bổ sung"
+            onChange={(e: any) => setUnlockReason(e.target.value)}
+          />
+        </div>
+      </Modal>
+
+      <Modal
+        title={`Kiểm định tờ khai HTKK ${htkkForm}`}
+        open={htkkCheckOpen}
+        onCancel={() => setHtkkCheckOpen(false)}
+        footer={<div style={{ display: 'flex', justifyContent: 'flex-end' }}><Button onClick={() => setHtkkCheckOpen(false)}>Đóng</Button></div>}
+        width={620}
+      >
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 14, marginTop: 14 }}>
+          {htkkCheckResult?.canExport ? (
+            <>
+              <Tag color="success">Tệp XML {htkkForm} đạt kiểm tra cấu trúc và đã được tải về</Tag>
+              <ol style={{ margin: 0, paddingLeft: 20, display: 'flex', flexDirection: 'column', gap: 6, fontSize: 13.5, color: '#334155' }}>
+                {(htkkCheckResult.stepsAfterDownload || []).map((step: string, idx: number) => (
+                  <li key={idx}>{step}</li>
+                ))}
+              </ol>
+            </>
+          ) : (
+            <>
+              <Tag color="error">Phát hiện {htkkCheckResult?.errorCount || 0} lỗi cần sửa trước khi xuất XML HTKK</Tag>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                {(htkkCheckResult?.problems || []).map((p: any, idx: number) => (
+                  <div key={`${p.code}-${idx}`} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
+                    <span style={{ fontSize: 13.5, color: p.severity === 'error' ? '#DC2626' : '#D97706' }}>{p.text}</span>
+                    {p.route && (
+                      <Button onClick={() => { setHtkkCheckOpen(false); window.location.assign(p.route); }}>
+                        {p.linkLabel || 'Mở chỗ sửa'}
+                      </Button>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </>
+          )}
         </div>
       </Modal>
     </div>

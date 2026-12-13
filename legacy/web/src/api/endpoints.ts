@@ -2476,6 +2476,19 @@ export const taxHubApi = {
     provisionalTaxPaid: number;
     totalDecreaseAdjustments?: number;
   }) => api.put<any>('/tax-hub/cit-finalization/adjustments', payload),
+  getVatThreeWayReconcile: (params?: { from?: string; to?: string; appCode?: string }) =>
+    api.get<any>('/tax-hub/vat-three-way-reconcile', { params }),
+  getVatClosingPreview: (params?: { from?: string; to?: string; period?: string; appCode?: string }) =>
+    api.get<any>('/tax-hub/vat-closing-preview', { params }),
+  postVatClosingEntry: (payload: { from?: string; to?: string; period?: string; entryDate?: string; description?: string; appCode?: string; forceRecreate?: boolean }) =>
+    api.post<any>('/tax-hub/vat-closing-post', payload),
+  listTaxReturnLocks: () => api.get<{ locks: any[] }>('/tax-hub/return-locks'),
+  lockTaxReturn: (payload: { formCode: string; period: string; from?: string; to?: string; note?: string; snapshot?: unknown }) =>
+    api.post<any>('/tax-hub/return-locks/lock', payload),
+  unlockTaxReturn: (payload: { formCode: string; period: string; reason: string }) =>
+    api.post<any>('/tax-hub/return-locks/unlock', payload),
+  validateHtkkBeforeExport: (form: '01_GTGT' | '03_TNDN' | '05_KK_TNCN' | '05_QTT_TNCN' | '01_NTNN' | '01_CNKD_TMDT', params?: { from?: string; to?: string; period?: string; appCode?: string }) =>
+    api.get<any>('/tax-hub/htkk-validate', { params: { form, ...params } }),
 };
 
 export interface AiProviderSpec {

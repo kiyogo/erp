@@ -43,6 +43,15 @@ import {
 } from './paymentGatewaysConnector.mjs';
 import { normalizeSePayImportPayload } from './taxHubSePayImport.mjs';
 import {
+  computeThreeWayVatReconciliation,
+  computeVatClosingNetting,
+  validateTaxReturnBeforeExport,
+} from './vatClosingAndReconcile.mjs';
+import {
+  evaluatePeriodLockStatus,
+  getPeriodLocksMap,
+} from './accountingPeriodLockAndAudit.mjs';
+import {
   loadCashAutomationContext,
   applyCashAutomationToDraft,
   reconcileExternalTransactions,
@@ -9793,6 +9802,241 @@ export async function handleTaxHubRequest({
     });
     const data = await computeCitFinalizationData(targetYear, policy);
     sendJson(response, 200, data);
+    return true;
+  }
+
+  // VAT 3-Way Reconciliation (Portal / XML <-> 01/GTGT Register <-> GL 1331 / 33311)
+  if (method === 'GET' && resource === '/tax-hub/vat-three-way-reconcile') {
+    const from = String(url.searchParams.get('from') || '').trim();
+    const to = String(url.searchParams.get('to') || '').trim();
+    const appCode = String(url.searchParams.get('appCode') || '').trim();
+    const summary = await computeSummaryReport({ from, to, appCode: appCode && appCode !== 'all' ? appCode : '' }, policy);
+    const outputInvoices = await db.prepare('SELECT * FROM tax_hub_einvoices').all();
+    let inputInvoices = [];
+    try {
+      inputInvoices = await db.prepare('SELECT * FROM finance_input_einvoices').all();
+    } catch {
+      inputInvoices = [];
+    }
+    const glRows = await db.prepare("SELECT payload_json FROM collection_records WHERE scope = 'finance_general_ledger'").all();
+    const glEntries = glRows.map((r) => safeJsonParse(r.payload_json, {})).filter(Boolean);
+    const result = computeThreeWayVatReconciliation({
+      from,
+      to,
+      outputInvoices,
+      inputInvoices,
+      summaryTotals: summary.totals || {},
+      glEntries,
+    });
+    sendJson(response, 200, result);
+    return true;
+  }
+
+  // VAT Period-End Netting Preview (No 33311 / Co 1331)
+  if (method === 'GET' && resource === '/tax-hub/vat-closing-preview') {
+    const from = String(url.searchParams.get('from') || '').trim();
+    const to = String(url.searchParams.get('to') || '').trim();
+    const period = String(url.searchParams.get('period') || (from ? from.slice(0, 7) : todayVietnamIso().slice(0, 7))).trim();
+    const appCode = String(url.searchParams.get('appCode') || '').trim();
+    const summary = await computeSummaryReport({ from, to, appCode: appCode && appCode !== 'all' ? appCode : '' }, policy);
+    const glRows = await db.prepare("SELECT payload_json FROM collection_records WHERE scope = 'finance_general_ledger'").all();
+    const glEntries = glRows.map((r) => safeJsonParse(r.payload_json, {})).filter(Boolean);
+    const preview = computeVatClosingNetting({
+      period,
+      from,
+      to,
+      priorCarriedVat: summary.totals?.priorPeriodCarriedVat || 0,
+      deductibleInputVat: summary.totals?.eligibleDeductibleInputVat ?? summary.totals?.deductibleInputVat ?? 0,
+      outputVat: summary.totals?.outputVat || 0,
+      glEntries,
+    });
+    sendJson(response, 200, preview);
+    return true;
+  }
+
+  // Post VAT Period-End Netting Journal Entry into General Ledger
+  if (method === 'POST' && resource === '/tax-hub/vat-closing-post') {
+    const body = parseJsonOrThrow(await readRawBody(request));
+    const from = String(body.from || '').trim();
+    const to = String(body.to || '').trim();
+    const period = String(body.period || (from ? from.slice(0, 7) : todayVietnamIso().slice(0, 7))).trim();
+    const entryDate = /^\d{4}-\d{2}-\d{2}$/.test(String(body.entryDate || ''))
+      ? String(body.entryDate)
+      : (/^\d{4}-\d{2}-\d{2}$/.test(to) ? to : todayVietnamIso());
+
+    const locksMap = await getPeriodLocksMap(db);
+    const lockEval = evaluatePeriodLockStatus(entryDate, locksMap, actor);
+    if (lockEval.blocked) {
+      sendJson(response, 423, { message: lockEval.message || `Kỳ ${entryDate.slice(0, 7)} đang khóa sổ, không thể ghi bút toán kết chuyển GTGT.` });
+      return true;
+    }
+
+    const summary = await computeSummaryReport({ from, to, appCode: body.appCode && body.appCode !== 'all' ? String(body.appCode) : '' }, policy);
+    const glRows = await db.prepare("SELECT payload_json FROM collection_records WHERE scope = 'finance_general_ledger'").all();
+    const glEntries = glRows.map((r) => safeJsonParse(r.payload_json, {})).filter(Boolean);
+    const preview = computeVatClosingNetting({
+      period,
+      from,
+      to,
+      priorCarriedVat: summary.totals?.priorPeriodCarriedVat || 0,
+      deductibleInputVat: summary.totals?.eligibleDeductibleInputVat ?? summary.totals?.deductibleInputVat ?? 0,
+      outputVat: summary.totals?.outputVat || 0,
+      glEntries,
+    });
+
+    if (preview.alreadyPosted && !body.forceRecreate) {
+      sendJson(response, 409, {
+        message: `Kỳ ${period} đã ghi bút toán kết chuyển khấu trừ GTGT (${preview.existingVoucher?.voucherCode || ''}).`,
+        existingVoucher: preview.existingVoucher,
+      });
+      return true;
+    }
+    if (!preview.proposedEntry || preview.proposedEntry.amount <= 0) {
+      sendJson(response, 422, { message: 'Số thuế GTGT cần kết chuyển khấu trừ bằng 0, không phát sinh bút toán Nợ 33311 / Có 1331.' });
+      return true;
+    }
+
+    const ts = nowIso();
+    const recordKey = `vat_netting:${period}`;
+    const entry = {
+      key: recordKey,
+      voucherCode: preview.proposedEntry.voucherCode,
+      entryDate,
+      description: String(body.description || preview.proposedEntry.description).trim(),
+      business: 'Kết chuyển khấu trừ thuế GTGT cuối kỳ',
+      debitAccount: '33311',
+      creditAccount: '1331',
+      amount: preview.proposedEntry.amount,
+      author: actor.name,
+      authorId: actor.id,
+      status: 'Đã ghi sổ cái',
+      sourceModule: 'vat_netting_close',
+      sourceReference: recordKey,
+      createdAt: ts,
+    };
+
+    const existingRow = await db.prepare("SELECT id FROM collection_records WHERE scope = 'finance_general_ledger' AND record_key = ?").get(recordKey);
+    if (existingRow) {
+      await db.prepare('UPDATE collection_records SET payload_json = ?, updated_at = ? WHERE id = ?')
+        .run(JSON.stringify(entry), ts, existingRow.id);
+    } else {
+      await db.prepare("INSERT INTO collection_records (id, scope, record_key, owner_id, payload_json, created_at, updated_at) VALUES (?, 'finance_general_ledger', ?, ?, ?, ?, ?)")
+        .run(randomUUID(), recordKey, actor.id, JSON.stringify(entry), ts, ts);
+    }
+    await recordAuditEvent(actor.id, 'tax_hub.vat_closing.post', 'finance_general_ledger', recordKey, {
+      period,
+      entryDate,
+      amount: entry.amount,
+      voucherCode: entry.voucherCode,
+    });
+    sendJson(response, 200, { ok: true, entry, indicators: preview.indicators });
+    return true;
+  }
+
+  // Tax Return Locks (Chot to khai truoc khi xuat XML HTKK)
+  const loadReturnLocks = async () => safeJsonParse(await getSetting('finance_tax_return_locks_v1'), {});
+
+  if (method === 'GET' && resource === '/tax-hub/return-locks') {
+    const locks = await loadReturnLocks();
+    sendJson(response, 200, { locks: Object.values(locks) });
+    return true;
+  }
+
+  if (method === 'POST' && resource === '/tax-hub/return-locks/lock') {
+    const body = parseJsonOrThrow(await readRawBody(request));
+    const formCode = String(body.formCode || '01_GTGT').toUpperCase().trim();
+    const period = String(body.period || '').trim();
+    const from = String(body.from || '').trim();
+    const to = String(body.to || '').trim();
+    if (!period) {
+      sendJson(response, 422, { message: 'Thiếu kỳ kê khai thuế cần chốt.' });
+      return true;
+    }
+    const lockKey = `${formCode}:${period}`;
+    const locks = await loadReturnLocks();
+    const ts = nowIso();
+    locks[lockKey] = {
+      key: lockKey,
+      formCode,
+      period,
+      from,
+      to,
+      locked: true,
+      lockedAt: ts,
+      lockedBy: actor.name,
+      note: String(body.note || '').trim(),
+      snapshot: body.snapshot || null,
+    };
+    await setSetting('finance_tax_return_locks_v1', JSON.stringify(locks));
+    await recordAuditEvent(actor.id, 'tax_hub.return_lock.lock', 'finance_tax_return_locks', lockKey, { formCode, period, from, to });
+    sendJson(response, 200, { ok: true, lock: locks[lockKey] });
+    return true;
+  }
+
+  if (method === 'POST' && resource === '/tax-hub/return-locks/unlock') {
+    const body = parseJsonOrThrow(await readRawBody(request));
+    const formCode = String(body.formCode || '01_GTGT').toUpperCase().trim();
+    const period = String(body.period || '').trim();
+    const reason = String(body.reason || '').trim();
+    if (!period || !reason) {
+      sendJson(response, 422, { message: 'Vui lòng nhập đầy đủ kỳ kê khai và lý do mở khóa tờ khai.' });
+      return true;
+    }
+    const lockKey = `${formCode}:${period}`;
+    const locks = await loadReturnLocks();
+    const ts = nowIso();
+    locks[lockKey] = {
+      ...(locks[lockKey] || { key: lockKey, formCode, period }),
+      locked: false,
+      unlockedAt: ts,
+      unlockedBy: actor.name,
+      unlockReason: reason,
+    };
+    await setSetting('finance_tax_return_locks_v1', JSON.stringify(locks));
+    await recordAuditEvent(actor.id, 'tax_hub.return_lock.unlock', 'finance_tax_return_locks', lockKey, { formCode, period, reason });
+    sendJson(response, 200, { ok: true, lock: locks[lockKey] });
+    return true;
+  }
+
+  // Pre-export HTKK Validation Checklist (returns structured problems with direct fix routes)
+  if (method === 'GET' && resource === '/tax-hub/htkk-validate') {
+    const formCode = String(url.searchParams.get('form') || '01_GTGT').toUpperCase();
+    const from = String(url.searchParams.get('from') || '').trim();
+    const to = String(url.searchParams.get('to') || '').trim();
+    const period = String(url.searchParams.get('period') || (from ? from.slice(0, 7) : todayVietnamIso().slice(0, 7))).trim();
+    const appCode = String(url.searchParams.get('appCode') || '').trim();
+    let xmlPayload = { from, to, period };
+    if (formCode === '01_GTGT') {
+      const summary = await computeSummaryReport({ from, to, appCode: appCode && appCode !== 'all' ? appCode : '' }, policy);
+      xmlPayload = {
+        ...xmlPayload,
+        totalSalesBase: summary.totals.taxableRevenue,
+        totalOutputVat: summary.totals.outputVat,
+        totalPurchaseBase: summary.totals.totalPurchaseBase,
+        estimatedInputVat: summary.totals.estimatedInputVat,
+        priorPeriodCarriedVat: summary.totals.priorPeriodCarriedVat,
+        deductibleInputVat: summary.totals.deductibleInputVat,
+        outputByRate: summary.outputByRate,
+      };
+    } else if (formCode === '03_TNDN') {
+      const targetYear = Number((from || to || period || todayVietnamIso()).slice(0, 4));
+      const citReport = await computeCitFinalizationData(targetYear, policy);
+      xmlPayload = { ...xmlPayload, period: String(targetYear), taxYear: targetYear, ...citReport.xmlPayload };
+    }
+    const xml = buildHtkkXml(formCode, xmlPayload, policy);
+    const validation = validateHtkkXml(formCode, xml);
+    const locks = await loadReturnLocks();
+    const lockRecord = locks[`${formCode}:${period}`] || null;
+    const report = validateTaxReturnBeforeExport({
+      formCode,
+      period,
+      from,
+      to,
+      policy,
+      validation,
+      lockRecord,
+    });
+    sendJson(response, 200, report);
     return true;
   }
 
