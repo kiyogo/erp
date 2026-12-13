@@ -319,6 +319,8 @@ export const AiAgentModule: React.FC = () => {
   };
 
   const handleStartOAuth = async () => {
+    // Mở tab trình duyệt mới đồng bộ ngay trong sự kiện click để không bao giờ bị trình duyệt chặn popup
+    const authTab = window.open('about:blank', '_blank');
     setConnSubmitting(true);
     try {
       const { data } = await aiAgentApi.startOAuth({
@@ -327,9 +329,14 @@ export const AiAgentModule: React.FC = () => {
         clientSecret: formOAuthClientSecret.trim() || undefined,
       });
       setOauthStep(data);
-      window.open(data.authUrl, '_blank', 'noopener,noreferrer');
-      message.success('Đã mở trang đăng nhập OAuth. Hãy hoàn tất đăng nhập và dán URL callback hoặc mã code vào bên dưới.');
+      if (authTab && !authTab.closed) {
+        authTab.location.href = data.authUrl;
+      } else {
+        window.open(data.authUrl, '_blank', 'noopener,noreferrer');
+      }
+      message.success('Đã mở trang đăng nhập ở tab mới. Sau khi đăng nhập xong, hãy copy toàn bộ đường dẫn trên thanh địa chỉ tab đó dán vào bên dưới.');
     } catch (err: any) {
+      if (authTab && !authTab.closed) authTab.close();
       message.error(err?.response?.data?.message || 'Không khởi tạo được liên kết đăng nhập OAuth.');
     } finally {
       setConnSubmitting(false);
@@ -1301,7 +1308,12 @@ export const AiAgentModule: React.FC = () => {
               </div>
               {oauthStep && (
                 <>
-                  <Alert type="info" showIcon message={oauthStep.instructions} />
+                  <Alert
+                    type="info"
+                    showIcon
+                    message="Hướng dẫn hoàn tất đăng nhập OAuth (3 bước)"
+                    description="Bước 1: Đăng nhập tài khoản ở tab mới vừa mở. Bước 2: Sau khi đăng nhập, trình duyệt chuyển về localhost:1455 hoặc trang callback (nếu báo Không thể truy cập trang web này là hoàn toàn bình thường vì mã code đã nằm sẵn trên thanh địa chỉ). Bước 3: Copy toàn bộ đường dẫn trên thanh địa chỉ tab đó, dán vào ô dưới đây rồi bấm Hoàn tất đăng nhập OAuth."
+                  />
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
                     <span style={{ fontSize: 13, color: '#334155' }}>Dán URL callback hoặc mã code xác thực</span>
                     <Input
@@ -1309,6 +1321,7 @@ export const AiAgentModule: React.FC = () => {
                       placeholder="http://localhost:1455/auth/callback?code=... hoặc dán mã code"
                       value={oauthCallbackInput}
                       onChange={(e) => setOauthCallbackInput(e.target.value)}
+                      onPressEnter={() => void handleCompleteOAuth()}
                     />
                   </div>
                 </>
