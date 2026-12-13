@@ -851,6 +851,25 @@ export type FinanceBankAccount = {
   openedAt?: string;
   closedAt?: string;
   manager?: string;
+  owningUnit?: string;
+  provider?: 'manual' | 'sepay' | 'pay2s';
+  managers?: Array<{
+    key: string;
+    employeeName: string;
+    role: string;
+    managedFrom: string;
+    effectiveTo: string;
+    scopes: string[];
+    limitAmount: string;
+  }>;
+  intermediaryConfig?: {
+    password?: string;
+    partnerId?: string;
+    partnerKey?: string;
+    cookie?: string;
+    contact?: string;
+    apiUrl?: string;
+  };
   notes?: string;
   balance: number;
   currentBalance?: number;

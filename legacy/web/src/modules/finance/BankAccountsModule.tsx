@@ -143,77 +143,6 @@ type IntermediaryConfig = {
   apiUrl?: string;
 };
 
-const BANK_META_OPEN = '<!--KIYO_BANK_META:';
-const BANK_META_END = '-->';
-
-function parseBankAccountMeta(rawNotes?: string): {
-  plainNotes: string;
-  owningUnit: string;
-  managers: BankManagerAssignment[];
-  intermediaryConfig: IntermediaryConfig;
-  provider: 'manual' | 'sepay' | 'pay2s';
-} {
-  const text = String(rawNotes || '');
-  const metaBlocks = [...text.matchAll(/<!--KIYO_BANK_META:([\s\S]*?)-->/g)];
-  let parsed: any = null;
-  for (let i = metaBlocks.length - 1; i >= 0; i -= 1) {
-    try {
-      parsed = JSON.parse(metaBlocks[i][1]);
-      break;
-    } catch {
-      // Try earlier block if the last one was truncated
-    }
-  }
-  const plainNotes = text
-    .replace(/<!--KIYO_BANK_META:[\s\S]*?(?:-->|$)/g, '')
-    .replace(/^[^<]*?"provider"\s*:\s*"(?:sepay|pay2s|manual)"\s*\}-->/i, '')
-    .replace(/^"?:\s*"(?:sepay|pay2s|manual)"\s*\}-->/i, '')
-    .trim();
-  if (!parsed || typeof parsed !== 'object') {
-    return { plainNotes, owningUnit: '', managers: [], intermediaryConfig: {}, provider: 'manual' };
-  }
-  const prov = parsed?.provider === 'sepay' || parsed?.provider === 'pay2s' ? parsed.provider : 'manual';
-  return {
-    plainNotes,
-    owningUnit: String(parsed?.owningUnit || ''),
-    managers: Array.isArray(parsed?.managers) ? parsed.managers : [],
-    intermediaryConfig: parsed?.intermediaryConfig && typeof parsed.intermediaryConfig === 'object' ? parsed.intermediaryConfig : {},
-    provider: prov,
-  };
-}
-
-function encodeBankAccountNotes(
-  plainNotes: string,
-  owningUnit: string,
-  managers: BankManagerAssignment[],
-  intermediaryConfig?: IntermediaryConfig,
-  provider?: 'manual' | 'sepay' | 'pay2s',
-): string {
-  const clean = String(plainNotes || '')
-    .replace(/<!--KIYO_BANK_META:[\s\S]*?(?:-->|$)/g, '')
-    .replace(/^"?:\s*"(?:sepay|pay2s|manual)"\s*\}-->/i, '')
-    .trim();
-  const cleanConfig: IntermediaryConfig = {};
-  if (intermediaryConfig) {
-    if (intermediaryConfig.password) cleanConfig.password = intermediaryConfig.password;
-    if (intermediaryConfig.partnerId) cleanConfig.partnerId = intermediaryConfig.partnerId;
-    if (intermediaryConfig.partnerKey) cleanConfig.partnerKey = intermediaryConfig.partnerKey;
-    if (intermediaryConfig.cookie) cleanConfig.cookie = intermediaryConfig.cookie;
-    if (intermediaryConfig.contact) cleanConfig.contact = intermediaryConfig.contact;
-    if (intermediaryConfig.apiUrl) cleanConfig.apiUrl = intermediaryConfig.apiUrl;
-  }
-  const hasConfig = Object.keys(cleanConfig).length > 0;
-  const hasProvider = Boolean(provider && provider !== 'manual');
-  if (!owningUnit && managers.length === 0 && !hasConfig && !hasProvider) return clean;
-  const metaJson = JSON.stringify({
-    owningUnit,
-    managers,
-    ...(hasProvider ? { provider } : {}),
-    ...(hasConfig ? { intermediaryConfig: cleanConfig } : {}),
-  });
-  return clean ? `${clean}\n${BANK_META_OPEN}${metaJson}${BANK_META_END}` : `${BANK_META_OPEN}${metaJson}${BANK_META_END}`;
-}
-
 const markStatementDuplicates = (
   lines: ImportedBankStatementLine[],
   accountId: string,
@@ -575,13 +504,8 @@ export const BankAccountsModule: React.FC = () => {
       contact: String(values.intermediaryContact || '').trim(),
       apiUrl: String(values.intermediaryApiUrl || '').trim(),
     } : {};
-    const encodedNotes = encodeBankAccountNotes(
-      String(values.notes || ''),
-      owningUnitVal,
-      managerAssignments,
-      intermediaryConfig,
-      accountCategory === 'bank' ? accountProvider : 'manual',
-    );
+    const cleanNotes = String(values.notes || '').trim();
+    const resolvedProvider: 'manual' | 'sepay' | 'pay2s' = accountCategory === 'bank' ? accountProvider : 'manual';
     try {
       if (editingAccount) {
         await financeBankAccountsApi.update(editingAccount.key, {
@@ -594,16 +518,24 @@ export const BankAccountsModule: React.FC = () => {
           branch: values.branch || '',
           ledgerAccountCode: values.ledgerAccountCode || '',
           manager: managerText,
+          owningUnit: owningUnitVal,
+          provider: resolvedProvider,
+          managers: managerAssignments,
+          intermediaryConfig,
           openedAt: values.openedAt || '',
           closedAt: values.closedAt || '',
-          notes: encodedNotes,
+          notes: cleanNotes,
           status: values.status || editingAccount.status || 'Đang hoạt động',
         });
       } else {
         await financeBankAccountsApi.create({
           ...values,
           manager: managerText,
-          notes: encodedNotes,
+          owningUnit: owningUnitVal,
+          provider: resolvedProvider,
+          managers: managerAssignments,
+          intermediaryConfig,
+          notes: cleanNotes,
           balance: 0,
           status: 'Đang hoạt động',
         });
@@ -1071,14 +1003,15 @@ export const BankAccountsModule: React.FC = () => {
               setAccountCategory(/thesieure|gachthe|momo|zalopay|vnpay|trung gian/i.test(String(record.bankName || '')) ? 'intermediary' : 'bank');
               setAccountModalStep(2);
               setStep1BankName(String(record.bankName || ''));
-              const parsed = parseBankAccountMeta(record.notes);
-              const nextProvider = parsed.provider || 'manual';
+              const nextProvider = record.provider || 'manual';
               setAccountProvider(nextProvider);
               void loadBankGatewayConfigForProvider(nextProvider);
               const existingManagers = String(record.manager || '').split(',').map((s) => s.trim()).filter(Boolean);
+              const storedManagers = Array.isArray(record.managers) ? record.managers : [];
+              const storedIntermediary = record.intermediaryConfig || {};
               const todayStr = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date());
-              const byName = new Map(parsed.managers.map((item) => [item.employeeName, item]));
-              const mergedNames = [...new Set([...parsed.managers.map((m) => m.employeeName).filter(Boolean), ...existingManagers])];
+              const byName = new Map(storedManagers.map((item) => [item.employeeName, item]));
+              const mergedNames = [...new Set([...storedManagers.map((m) => m.employeeName).filter(Boolean), ...existingManagers])];
               const syncedAssignments: BankManagerAssignment[] = mergedNames.map((n) => byName.get(n) || {
                 key: crypto.randomUUID(),
                 employeeName: n,
@@ -1091,15 +1024,15 @@ export const BankAccountsModule: React.FC = () => {
               setManagerAssignments(syncedAssignments);
               form.setFieldsValue({
                 ...record,
-                notes: parsed.plainNotes,
-                owningUnit: parsed.owningUnit || undefined,
+                notes: record.notes || '',
+                owningUnit: record.owningUnit || undefined,
                 managers: mergedNames,
-                intermediaryPassword: parsed.intermediaryConfig.password || '',
-                intermediaryPartnerId: parsed.intermediaryConfig.partnerId || '',
-                intermediaryPartnerKey: parsed.intermediaryConfig.partnerKey || '',
-                intermediaryCookie: parsed.intermediaryConfig.cookie || '',
-                intermediaryContact: parsed.intermediaryConfig.contact || '',
-                intermediaryApiUrl: parsed.intermediaryConfig.apiUrl || '',
+                intermediaryPassword: storedIntermediary.password || '',
+                intermediaryPartnerId: storedIntermediary.partnerId || '',
+                intermediaryPartnerKey: storedIntermediary.partnerKey || '',
+                intermediaryCookie: storedIntermediary.cookie || '',
+                intermediaryContact: storedIntermediary.contact || '',
+                intermediaryApiUrl: storedIntermediary.apiUrl || '',
               });
               setModalOpen(true);
             }}
@@ -1410,10 +1343,10 @@ export const BankAccountsModule: React.FC = () => {
               </div>
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                 {(() => {
-                  const meta = targetStatementAccount ? parseBankAccountMeta(targetStatementAccount.notes) : null;
-                  const isApiConnected = Boolean(meta && (meta.provider === 'sepay' || meta.provider === 'pay2s'));
+                  const accProv = targetStatementAccount?.provider || 'manual';
+                  const isApiConnected = accProv === 'sepay' || accProv === 'pay2s';
                   if (!isApiConnected) return null;
-                  const provider = meta!.provider === 'pay2s' ? 'pay2s' : 'sepay';
+                  const provider = accProv === 'pay2s' ? 'pay2s' : 'sepay';
                   return (
                     <Button
                       icon={<SyncOutlined />}
