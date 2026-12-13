@@ -20,6 +20,7 @@ import {
 } from '@ant-design/icons';
 import { Modal, Input, Select, Button, Tag, Alert, message } from '../../custom-ui';
 import { KTable } from '../../components/KTable';
+import { AiMarkdown } from './AiMarkdown';
 import api from '../../api/axios';
 import {
   aiAgentApi,
@@ -1230,13 +1231,13 @@ export const AiAgentModule: React.FC = () => {
                         background: msg.role === 'user' ? '#009688' : '#F8FAFC',
                         color: msg.role === 'user' ? '#FFFFFF' : '#0F172A',
                         border: msg.role === 'user' ? 'none' : '1px solid #E2E8F0',
-                        whiteSpace: 'pre-wrap',
+                        whiteSpace: msg.role === 'user' ? 'pre-wrap' : 'normal',
                         wordBreak: 'break-word',
                         fontSize: 14,
                         lineHeight: 1.55,
                       }}
                     >
-                      {msg.content}
+                      {msg.role === 'assistant' ? <AiMarkdown content={msg.content} /> : msg.content}
                     </div>
                     {msg.role === 'assistant' && (msg.model || msg.provider) && (
                       <span style={{ fontSize: 11.5, color: '#94A3B8' }}>

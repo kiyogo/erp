@@ -138,8 +138,8 @@ export const ERP_MCP_TOOLS = [
         db.prepare('SELECT COUNT(*) AS cnt FROM crm_contacts').get().catch(() => ({ cnt: 0 })),
         db.prepare('SELECT COUNT(*) AS cnt FROM finance_bank_accounts').get().catch(() => ({ cnt: 0 })),
         db.prepare('SELECT COUNT(*) AS cnt FROM tax_hub_bank_transactions').get().catch(() => ({ cnt: 0 })),
-        db.prepare("SELECT COUNT(*) AS cnt, COALESCE(SUM(amount), 0) AS total FROM finance_cash_transactions WHERE type = 'Thu' AND status <> 'Đã hủy'").get().catch(() => ({ cnt: 0, total: 0 })),
-        db.prepare("SELECT COUNT(*) AS cnt, COALESCE(SUM(amount), 0) AS total FROM finance_cash_transactions WHERE type = 'Chi' AND status <> 'Đã hủy'").get().catch(() => ({ cnt: 0, total: 0 })),
+        db.prepare("SELECT COUNT(*) AS cnt, COALESCE(SUM(amount), 0) AS total FROM finance_cash_transactions WHERE transaction_type = 'Thu' AND status <> 'Đã hủy'").get().catch(() => ({ cnt: 0, total: 0 })),
+        db.prepare("SELECT COUNT(*) AS cnt, COALESCE(SUM(amount), 0) AS total FROM finance_cash_transactions WHERE transaction_type = 'Chi' AND status <> 'Đã hủy'").get().catch(() => ({ cnt: 0, total: 0 })),
         db.prepare('SELECT COUNT(*) AS cnt FROM tax_hub_einvoices').get().catch(() => ({ cnt: 0 })),
         db.prepare('SELECT COUNT(*) AS cnt FROM tasks').get().catch(() => ({ cnt: 0 })),
         db.prepare('SELECT COUNT(*) AS cnt FROM employee_proposals').get().catch(() => ({ cnt: 0 })),
@@ -177,13 +177,39 @@ export const ERP_MCP_TOOLS = [
   },
   {
     name: 'erp_list_collections',
-    label: 'Liệt kê toàn bộ kho dữ liệu ERP',
+    label: 'Liệt kê toàn bộ kho dữ liệu và API ERP',
     category: 'system',
-    description: 'Liệt kê 100% tên collection (scope) đang có dữ liệu trong hệ thống ERP để AI tự khám phá và thao tác.',
+    description: 'Liệt kê 100% tên collection (scope) đang có dữ liệu trong hệ thống ERP cùng danh sách endpoint API chuẩn để AI gọi chính xác.',
     inputSchema: { type: 'object', properties: {} },
     handler: async () => {
       const scopes = await db.prepare('SELECT scope, COUNT(*) AS cnt FROM collection_records GROUP BY scope ORDER BY scope ASC').all();
-      return { totalScopes: scopes.length, collections: scopes.map((r) => ({ scope: r.scope, count: Number(r.cnt || 0) })) };
+      return {
+        totalScopes: scopes.length,
+        collections: scopes.map((r) => ({ scope: r.scope, count: Number(r.cnt || 0) })),
+        verifiedApiRoutes: [
+          'GET /dashboard/stats',
+          'GET /finance/overview',
+          'GET/POST /finance/bank-accounts',
+          'GET/POST /finance/cash-transactions',
+          'GET/POST /finance/documents',
+          'GET /tax-hub/einvoices',
+          'GET /tax-hub/einvoices/compliance-audit',
+          'POST /tax-hub/einvoices/batch-sync',
+          'GET /tax-hub/bank-transactions/unposted-preview',
+          'POST /tax-hub/bank-transactions/post-to-cash',
+          'POST /integrations/sepay/sync-bank',
+          'POST /integrations/pay2s/sync-bank',
+          'GET/POST /employees',
+          'GET/POST /contracts',
+          'GET/POST /crm/contacts',
+          'GET/POST /tasks',
+          'GET/POST /documents',
+          'GET /files',
+          'GET /users',
+          'GET /admin/audit-logs',
+          'GET /system/company-profile',
+        ],
+      };
     },
   },
   {
@@ -350,33 +376,43 @@ export const ERP_MCP_TOOLS = [
       const needle = normalizeText(args.search || '');
       const tType = args.transferType || 'all';
       const rows = await db.prepare('SELECT * FROM tax_hub_bank_transactions ORDER BY transaction_date DESC, created_at DESC LIMIT 2000').all();
-      const filtered = rows.filter((r) => {
-        const d = String(r.transaction_date || '').slice(0, 10);
+      const mapped = rows.map((r) => {
+        const raw = safeJsonParse(r.raw_json, {});
+        const amount = Number(r.amount ?? raw.transferAmount ?? raw.amount ?? 0);
+        const balance = raw.accumulated ?? raw.balance ?? raw.runningBalance ?? null;
+        const counterparty = String(raw.counterAccountName || raw.counterparty || raw.senderName || raw.receiverName || '').trim();
+        return {
+          id: r.id,
+          date: r.transaction_date,
+          transferType: r.transfer_type,
+          type: r.transfer_type === 'in' ? 'Thu' : 'Chi',
+          amount,
+          balance: balance !== null && balance !== '' ? Number(balance) : null,
+          content: r.content || '',
+          paymentCode: r.payment_code || '',
+          reference: r.reference_code || '',
+          counterparty,
+          reconcileStatus: r.reconcile_status || '',
+          accountNumber: r.account_number || '',
+        };
+      });
+      const filtered = mapped.filter((r) => {
+        const d = String(r.date || '').slice(0, 10);
         if (args.dateFrom && d < args.dateFrom) return false;
         if (args.dateTo && d > args.dateTo) return false;
-        if (tType === 'in' && r.transfer_type !== 'in') return false;
-        if (tType === 'out' && r.transfer_type !== 'out') return false;
+        if (tType === 'in' && r.transferType !== 'in') return false;
+        if (tType === 'out' && r.transferType !== 'out') return false;
         if (needle) {
-          const hay = normalizeText(`${r.content || ''} ${r.payment_code || ''} ${r.reference_code || ''} ${r.counter_account_name || ''}`);
+          const hay = normalizeText(`${r.content} ${r.paymentCode} ${r.reference} ${r.counterparty}`);
           if (!hay.includes(needle)) return false;
         }
         return true;
       });
       return {
         totalMatched: filtered.length,
-        totalInVnd: filtered.filter((r) => r.transfer_type === 'in').reduce((s, r) => s + Number(r.transfer_amount || 0), 0),
-        totalOutVnd: filtered.filter((r) => r.transfer_type === 'out').reduce((s, r) => s + Number(r.transfer_amount || 0), 0),
-        items: filtered.slice(0, limit).map((r) => ({
-          id: r.id,
-          date: r.transaction_date,
-          type: r.transfer_type === 'in' ? 'Thu' : 'Chi',
-          amount: Number(r.transfer_amount || 0),
-          balance: r.accumulated_balance !== null ? Number(r.accumulated_balance) : null,
-          content: r.content,
-          paymentCode: r.payment_code,
-          reference: r.reference_code,
-          counterparty: r.counter_account_name,
-        })),
+        totalInVnd: filtered.filter((r) => r.transferType === 'in').reduce((s, r) => s + r.amount, 0),
+        totalOutVnd: filtered.filter((r) => r.transferType === 'out').reduce((s, r) => s + r.amount, 0),
+        items: filtered.slice(0, limit),
       };
     },
   },
@@ -460,32 +496,40 @@ export const ERP_MCP_TOOLS = [
       const rows = await db.prepare('SELECT * FROM finance_cash_transactions ORDER BY transaction_date DESC, created_at DESC LIMIT 2000').all();
       const filtered = rows.filter((r) => {
         const d = String(r.transaction_date || '').slice(0, 10);
-        if (args.type && args.type !== 'all' && r.type !== args.type) return false;
+        if (args.type && args.type !== 'all' && r.transaction_type !== args.type) return false;
         if (args.dateFrom && d < args.dateFrom) return false;
         if (args.dateTo && d > args.dateTo) return false;
         if (needle) {
-          const hay = normalizeText(`${r.code || ''} ${r.category || ''} ${r.recipient_or_payer || ''} ${r.description || ''} ${r.reference || ''}`);
+          const hay = normalizeText(`${r.code || ''} ${r.category || ''} ${r.counterparty || ''} ${r.payer_name || ''} ${r.note || ''} ${r.reference || ''} ${r.account_name || ''}`);
           if (!hay.includes(needle)) return false;
         }
         return true;
       });
       return {
         totalMatched: filtered.length,
-        totalAmountVnd: filtered.reduce((s, r) => s + Number(r.amount || 0), 0),
-        items: filtered.slice(0, limit).map((r) => ({
-          id: r.id,
-          code: r.code,
-          type: r.type,
-          date: r.transaction_date,
-          category: r.category,
-          recipientOrPayer: r.recipient_or_payer,
-          description: r.description,
-          amount: Number(r.amount || 0),
-          debitAccount: r.debit_account,
-          creditAccount: r.credit_account,
-          status: r.status,
-          reference: r.reference,
-        })),
+        totalInVnd: filtered.filter((r) => r.transaction_type === 'Thu' && r.status !== 'Đã hủy').reduce((s, r) => s + Number(r.amount || 0), 0),
+        totalOutVnd: filtered.filter((r) => r.transaction_type === 'Chi' && r.status !== 'Đã hủy').reduce((s, r) => s + Number(r.amount || 0), 0),
+        items: filtered.slice(0, limit).map((r) => {
+          const lines = safeJsonParse(r.journal_lines_json, []);
+          const firstLine = Array.isArray(lines) && lines[0] ? lines[0] : {};
+          return {
+            id: r.id,
+            code: r.code,
+            type: r.transaction_type,
+            source: r.source,
+            date: r.transaction_date,
+            category: r.category,
+            recipientOrPayer: r.counterparty || r.payer_name || '',
+            description: r.note || '',
+            amount: Number(r.amount || 0),
+            accountName: r.account_name || '',
+            debitAccount: firstLine.debitAccount || firstLine.debit_account || '',
+            creditAccount: firstLine.creditAccount || firstLine.credit_account || '',
+            status: r.status,
+            reference: r.reference || '',
+            sourceDocument: r.source_document || '',
+          };
+        }),
       };
     },
   },
@@ -623,44 +667,84 @@ export const ERP_MCP_TOOLS = [
     name: 'finance_list_einvoices',
     label: 'Tra cứu Hóa đơn điện tử',
     category: 'finance',
-    description: 'Liệt kê và tìm kiếm Hóa đơn điện tử (đã phát hành, chờ phát hành, thiếu thu chi).',
+    description: 'Liệt kê, kiểm tra chi tiết và tìm kiếm Hóa đơn điện tử (số HĐ, ký hiệu, mã CQT, người mua, tiền hàng, thuế suất GTGT, tiền thuế, tổng tiền, tình trạng liên kết thu chi, lỗi phát hành).',
     inputSchema: {
       type: 'object',
       properties: {
-        search: { type: 'string' },
-        status: { type: 'string' },
-        limit: { type: 'number' },
+        search: { type: 'string', description: 'Số HĐ, mã tham chiếu, tên/MST người mua' },
+        status: { type: 'string', description: 'draft, issued, adjusted, replaced, cancelled, failed...' },
+        environment: { type: 'string', enum: ['all', 'production', 'sandbox'] },
+        onlyMissingCash: { type: 'boolean', description: 'Chỉ xem hóa đơn đã xuất nhưng chưa có phiếu thu chi' },
+        limit: { type: 'number', description: 'Số dòng tối đa (mặc định 50, tối đa 200)' },
       },
     },
     handler: async (args) => {
-      const limit = Math.min(200, Math.max(1, Number(args.limit || 30)));
+      const limit = Math.min(200, Math.max(1, Number(args.limit || 50)));
       const needle = normalizeText(args.search || '');
-      const rows = await db.prepare('SELECT * FROM tax_hub_einvoices ORDER BY issued_at DESC, created_at DESC LIMIT 1500').all();
-      const filtered = rows.filter((r) => {
-        if (args.status && String(r.status || '') !== args.status) return false;
+      const rows = await db.prepare('SELECT * FROM tax_hub_einvoices ORDER BY issued_date DESC, created_at DESC LIMIT 2000').all();
+      const mapped = rows.map((r) => {
+        const buyer = safeJsonParse(r.buyer_json, {});
+        const items = safeJsonParse(r.items_json, []);
+        const subtotal = Number(r.subtotal_amount || 0);
+        const vatRate = Number(r.vat_rate ?? 0);
+        const vatAmount = Number(r.vat_amount || 0);
+        const totalAmount = Number(r.total_amount || 0);
+        const mathDelta = Math.abs((subtotal + vatAmount) - totalAmount);
+        return {
+          id: r.id,
+          environment: r.environment || '',
+          appCode: r.app_code || '',
+          templateCode: r.template_code || '',
+          invoiceSeries: r.invoice_series || '',
+          invoiceNumber: r.invoice_number || '',
+          referenceCode: r.reference_code || '',
+          cqtCode: r.cqt_code || '',
+          issuedDate: r.issued_date || '',
+          buyerName: String(buyer.name || buyer.buyerName || buyer.legalName || '').trim(),
+          buyerTaxCode: String(buyer.taxCode || buyer.tax_code || buyer.mst || '').trim(),
+          subtotalAmount: subtotal,
+          vatRate,
+          vatAmount,
+          totalAmount,
+          itemCount: Array.isArray(items) ? items.length : 0,
+          status: r.status || '',
+          lastError: r.last_error || '',
+          hasCashVoucher: Boolean(r.cash_transaction_id),
+          bankTxId: r.bank_tx_id || '',
+          mathMismatch: mathDelta > 1,
+        };
+      });
+      const filtered = mapped.filter((r) => {
+        if (args.status && r.status !== args.status) return false;
+        if (args.environment && args.environment !== 'all' && r.environment !== args.environment) return false;
+        if (args.onlyMissingCash && r.hasCashVoucher) return false;
         if (needle) {
-          const hay = normalizeText(`${r.invoice_number || ''} ${r.reference_code || ''} ${r.buyer_name || ''} ${r.buyer_tax_code || ''}`);
+          const hay = normalizeText(`${r.invoiceNumber} ${r.invoiceSeries} ${r.referenceCode} ${r.cqtCode} ${r.buyerName} ${r.buyerTaxCode} ${r.appCode}`);
           if (!hay.includes(needle)) return false;
         }
         return true;
       });
+      const statusCounts = {};
+      for (const r of filtered) {
+        statusCounts[r.status || 'unknown'] = (statusCounts[r.status || 'unknown'] || 0) + 1;
+      }
       return {
         totalMatched: filtered.length,
-        totalAmountVnd: filtered.reduce((s, r) => s + Number(r.total_amount || 0), 0),
-        items: filtered.slice(0, limit).map((r) => ({
-          id: r.id,
-          invoiceNumber: r.invoice_number,
-          referenceCode: r.reference_code,
-          buyerName: r.buyer_name,
-          buyerTaxCode: r.buyer_tax_code,
-          totalAmount: Number(r.total_amount || 0),
-          status: r.status,
-          cqtCode: r.cqt_code,
-          issuedAt: r.issued_at,
-          hasCashVoucher: Boolean(r.cash_transaction_id),
-        })),
+        statusCounts,
+        totalAmountVnd: filtered.reduce((s, r) => s + r.totalAmount, 0),
+        missingCashCount: filtered.filter((r) => !r.hasCashVoucher && Boolean(r.invoiceNumber)).length,
+        mathMismatchCount: filtered.filter((r) => r.mathMismatch).length,
+        items: filtered.slice(0, limit),
       };
     },
+  },
+  {
+    name: 'finance_audit_einvoices',
+    label: 'Kiểm toán tuân thủ pháp lý Hóa đơn điện tử',
+    category: 'finance',
+    description: 'Chạy kiểm toán tuân thủ Nghị định 123 và Nghị định 70 trên toàn bộ Hóa đơn điện tử (kiểm tra sai thuế suất, lệch tiền, thiếu mã CQT, sai bản nháp, thiếu thu chi).',
+    inputSchema: { type: 'object', properties: {} },
+    handler: async (_args, context) => callInternalErpApi(context, { method: 'GET', path: '/tax-hub/einvoices/compliance-audit' }),
   },
   {
     name: 'finance_sync_einvoices',
@@ -743,11 +827,30 @@ export const ERP_MCP_TOOLS = [
       const limit = Math.min(200, Math.max(1, Number(args.limit || 50)));
       const needle = normalizeText(args.search || '');
       const deptNeedle = normalizeText(args.department || '');
-      const rows = await db.prepare('SELECT * FROM employee_profiles ORDER BY updated_at DESC LIMIT 1000').all().catch(() => []);
-      const parsed = rows.map((r) => ({ id: r.id, employeeCode: r.employee_code, fullName: r.full_name, email: r.email, department: r.department, position: r.position, status: r.status, ...safeJsonParse(r.payload_json, {}) }));
+      const rows = await db.prepare(`
+        SELECT u.id, u.email, u.full_name, u.employee_code, u.role, u.status AS account_status,
+               ep.phone, ep.department, ep.position, ep.employment_status, ep.join_date, ep.salary_base, ep.details_json, ep.updated_at
+        FROM users u
+        LEFT JOIN employee_profiles ep ON ep.user_id = u.id
+        ORDER BY COALESCE(ep.updated_at, u.updated_at) DESC
+        LIMIT 1000
+      `).all().catch(() => []);
+      const parsed = rows.map((r) => ({
+        id: r.id,
+        employeeCode: r.employee_code || '',
+        fullName: r.full_name || '',
+        email: r.email || '',
+        phone: r.phone || '',
+        department: r.department || '',
+        position: r.position || '',
+        status: r.employment_status || r.account_status || '',
+        joinDate: r.join_date || '',
+        salaryBase: Number(r.salary_base || 0),
+        details: safeJsonParse(r.details_json, {}),
+      }));
       const filtered = parsed.filter((r) => {
-        if (deptNeedle && !normalizeText(r.department || '').includes(deptNeedle)) return false;
-        if (needle && !normalizeText(`${r.employeeCode || ''} ${r.fullName || ''} ${r.email || ''} ${r.phone || ''} ${r.position || ''} ${r.department || ''}`).includes(needle)) return false;
+        if (deptNeedle && !normalizeText(r.department).includes(deptNeedle)) return false;
+        if (needle && !normalizeText(`${r.employeeCode} ${r.fullName} ${r.email} ${r.phone} ${r.position} ${r.department}`).includes(needle)) return false;
         return true;
       });
       return { totalMatched: filtered.length, employees: filtered.slice(0, limit) };

@@ -452,8 +452,8 @@ export async function deleteAiConnection(ownerId, id) {
 
 async function getConfiguredGoogleClientCredentials() {
   try {
-    const row = await db.prepare("SELECT value FROM system_settings WHERE key = 'google_oauth_config'").get();
-    const parsed = safeJsonParse(row?.value, {});
+    const row = await db.prepare("SELECT setting_value FROM system_settings WHERE setting_key = 'google_oauth_config'").get();
+    const parsed = safeJsonParse(row?.setting_value, {});
     return {
       clientId: String(parsed.clientId || process.env.GOOGLE_CLIENT_ID || '').trim(),
       clientSecret: String(parsed.clientSecret || process.env.GOOGLE_CLIENT_SECRET || '').trim(),

@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { initDatabaseSchema } from '../db.mjs';
 import {
   AI_PROVIDER_CATALOG,
   encryptAiSecret,
@@ -7,7 +8,7 @@ import {
   maskSecretValue,
   startDomainOAuthFlow,
 } from '../aiRouter.mjs';
-import { ERP_MCP_TOOLS, handleMcpJsonRpc } from '../erpMcp.mjs';
+import { ERP_MCP_TOOLS, executeMcpTool, handleMcpJsonRpc } from '../erpMcp.mjs';
 
 test('AI_PROVIDER_CATALOG includes Codex (updated GPT-6 models), Claude, Antigravity, GitHub Copilot, OpenRouter, and OpenAI-compatible providers', () => {
   const ids = new Set(AI_PROVIDER_CATALOG.map((p) => p.id));
@@ -60,4 +61,40 @@ test('ERP MCP Server implements JSON-RPC 2.0 initialize, ping, tools/list, resou
 
   const unknownRes = await handleMcpJsonRpc({ jsonrpc: '2.0', id: 4, method: 'unknown/method' }, {});
   assert.equal(unknownRes.error.code, -32601);
+});
+
+test('Every DB-backed ERP MCP tool executes cleanly without SQL column or schema errors', async () => {
+  await initDatabaseSchema();
+  const dbToolsToVerify = [
+    ['erp_get_overview', {}],
+    ['erp_list_collections', {}],
+    ['erp_query_collection', { scope: 'finance_general_ledger', limit: 5 }],
+    ['finance_list_bank_accounts', {}],
+    ['finance_list_bank_transactions', { limit: 10 }],
+    ['finance_list_cash_transactions', { limit: 10 }],
+    ['finance_list_documents', { limit: 10 }],
+    ['finance_list_general_ledger', { limit: 10 }],
+    ['finance_list_einvoices', { limit: 10 }],
+    ['finance_inventory_list', { limit: 10 }],
+    ['finance_budgets_and_loans', { limit: 10 }],
+    ['hr_list_employees', { limit: 10 }],
+    ['hr_list_contracts', { limit: 10 }],
+    ['hr_list_proposals', {}],
+    ['business_list_org_and_travel', { limit: 10 }],
+    ['hr_list_recruitment_training_rewards', { limit: 10 }],
+    ['social_insurance_list', { limit: 10 }],
+    ['crm_list_contacts', { limit: 10 }],
+    ['workflows_list', { limit: 10 }],
+    ['meeting_rooms_list', {}],
+    ['services_list_sla', {}],
+    ['tickets_and_incidents_list', { limit: 10 }],
+    ['tasks_list_and_create', { action: 'list' }],
+    ['plans_list_okr_roadmap', {}],
+    ['digital_signature_list', {}],
+  ];
+
+  for (const [name, args] of dbToolsToVerify) {
+    const res = await executeMcpTool(name, args, { user: { id: 'test' } });
+    assert.equal(res.ok, true, `MCP tool ${name} failed: ${res.error || 'unknown error'}`);
+  }
 });
