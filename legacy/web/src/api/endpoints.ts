@@ -2348,7 +2348,7 @@ export const aiAgentApi = {
   startOAuth: (payload: { provider: string; origin?: string; clientId?: string; clientSecret?: string; name?: string; defaultModel?: string }) =>
     api.post<{ state: string; provider: string; authUrl: string; callbackUrl: string }>('/ai/oauth/start', payload),
   startDeviceAuth: (provider: string) =>
-    api.post<{ sessionId: string; provider: string; userCode: string; verificationUri: string; expiresIn: number; interval: number }>('/ai/device/start', { provider }),
+    api.post<{ sessionId: string; provider: string; userCode: string; verificationUri: string; verificationUriComplete?: string; expiresIn: number; interval: number }>('/ai/device/start', { provider }),
   pollDeviceAuth: (payload: { sessionId: string; name?: string; defaultModel?: string }) =>
     api.post<{ status: 'pending' | 'connected'; connection?: AiProviderConnection; error?: string }>('/ai/device/poll', payload),
   listMcpTools: () => api.get<{ endpointPath: string; protocolVersion: string; tools: AiMcpToolDescriptor[] }>('/ai/mcp/tools'),

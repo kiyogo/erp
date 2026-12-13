@@ -159,9 +159,36 @@ export const AiAgentModule: React.FC = () => {
   const [oauthWaiting, setOauthWaiting] = useState<{ authUrl: string; callbackUrl: string } | null>(null);
 
   // Device Code state (OpenAI Codex & GitHub Copilot - zero localhost, zero paste, auto-polls)
-  const [deviceAuth, setDeviceAuth] = useState<{ sessionId: string; provider: string; userCode: string; verificationUri: string } | null>(null);
+  const [deviceAuth, setDeviceAuth] = useState<{ sessionId: string; provider: string; userCode: string; verificationUri: string; verificationUriComplete: string } | null>(null);
   const [devicePolling, setDevicePolling] = useState(false);
   const devicePollTimerRef = useRef<number | null>(null);
+  const authPopupRef = useRef<Window | null>(null);
+
+  const openCenteredAuthPopup = () => {
+    const width = 540;
+    const height = 720;
+    const left = Math.max(0, Math.round(window.screenX + (window.outerWidth - width) / 2));
+    const top = Math.max(0, Math.round(window.screenY + (window.outerHeight - height) / 2));
+    const popup = window.open(
+      'about:blank',
+      'kiyo_ai_auth_popup',
+      `width=${width},height=${height},left=${left},top=${top},resizable=yes,scrollbars=yes,status=no,toolbar=no,menubar=no`,
+    );
+    authPopupRef.current = popup;
+    popup?.focus();
+    return popup;
+  };
+
+  const closeAuthPopup = () => {
+    try {
+      if (authPopupRef.current && !authPopupRef.current.closed) {
+        authPopupRef.current.close();
+      }
+    } catch {
+      // Ignore cross-origin close errors
+    }
+    authPopupRef.current = null;
+  };
 
   // Agent Sessions & Chat
   const [sessions, setSessions] = useState<AiAgentSession[]>([]);
@@ -348,6 +375,7 @@ export const AiAgentModule: React.FC = () => {
       if (event.data?.type !== 'KIYO_AI_OAUTH_CALLBACK') return;
       const payload = event.data.payload || {};
       setOauthWaiting(null);
+      closeAuthPopup();
       if (payload.ok && payload.connection) {
         message.success(`Đã đăng nhập thành công: ${payload.connection.name}`);
         setConnModalOpen(false);
@@ -437,7 +465,7 @@ export const AiAgentModule: React.FC = () => {
   };
 
   const handleStartDomainOAuth = async () => {
-    const authTab = window.open('about:blank', '_blank');
+    const authTab = openCenteredAuthPopup();
     setConnSubmitting(true);
     try {
       const { data } = await aiAgentApi.startOAuth({
@@ -451,12 +479,13 @@ export const AiAgentModule: React.FC = () => {
       setOauthWaiting({ authUrl: data.authUrl, callbackUrl: data.callbackUrl });
       if (authTab && !authTab.closed) {
         authTab.location.href = data.authUrl;
+        authTab.focus();
       } else {
         window.open(data.authUrl, '_blank');
       }
-      message.success('Đã mở trang đăng nhập ở tab mới. Sau khi xác nhận, tab sẽ tự đóng và đăng nhập ngay vào hệ thống.');
+      message.success('Đã mở cửa sổ đăng nhập. Bấm xác nhận để tự động đăng nhập vào hệ thống.');
     } catch (err: any) {
-      if (authTab && !authTab.closed) authTab.close();
+      closeAuthPopup();
       message.error(err?.response?.data?.message || 'Không khởi tạo được liên kết đăng nhập.');
     } finally {
       setConnSubmitting(false);
@@ -465,25 +494,27 @@ export const AiAgentModule: React.FC = () => {
 
   const handleStartDeviceLogin = async () => {
     stopDevicePolling();
-    const authTab = window.open('about:blank', '_blank');
+    const authTab = openCenteredAuthPopup();
     setConnSubmitting(true);
     try {
       const { data } = await aiAgentApi.startDeviceAuth(formProvider);
+      const targetUrl = data.verificationUriComplete || `${data.verificationUri}?user_code=${encodeURIComponent(data.userCode)}`;
       setDeviceAuth({
         sessionId: data.sessionId,
         provider: data.provider,
         userCode: data.userCode,
         verificationUri: data.verificationUri,
+        verificationUriComplete: targetUrl,
       });
       if (authTab && !authTab.closed) {
-        authTab.location.href = data.verificationUri;
+        authTab.location.href = targetUrl;
+        authTab.focus();
       } else {
-        window.open(data.verificationUri, '_blank', 'noopener,noreferrer');
+        window.open(targetUrl, '_blank', 'noopener,noreferrer');
       }
-      void navigator.clipboard?.writeText(data.userCode).catch(() => {});
-      message.success(`Đã mở trang đăng nhập ở tab mới và sao chép sẵn mã ${data.userCode}. Nhập mã để tự động đăng nhập.`);
+      message.success('Đã mở cửa sổ đăng nhập và điền sẵn mã xác nhận. Anh/chị chỉ cần bấm Tiếp tục để hoàn tất.');
       setDevicePolling(true);
-      const intervalMs = Math.max(4000, Number(data.interval || 5) * 1000);
+      const intervalMs = Math.max(3000, Number(data.interval || 4) * 1000);
       devicePollTimerRef.current = window.setInterval(async () => {
         try {
           const pollRes = await aiAgentApi.pollDeviceAuth({
@@ -493,6 +524,7 @@ export const AiAgentModule: React.FC = () => {
           });
           if (pollRes.data.status === 'connected' && pollRes.data.connection) {
             stopDevicePolling();
+            closeAuthPopup();
             message.success(`Đã đăng nhập thành công: ${pollRes.data.connection.name}`);
             setConnModalOpen(false);
             await loadAll();
@@ -501,12 +533,13 @@ export const AiAgentModule: React.FC = () => {
           }
         } catch (pollErr: any) {
           stopDevicePolling();
+          closeAuthPopup();
           message.error(pollErr?.response?.data?.message || 'Xác thực thiết bị thất bại.');
         }
       }, intervalMs);
     } catch (err: any) {
-      if (authTab && !authTab.closed) authTab.close();
-      message.error(err?.response?.data?.message || 'Không lấy được mã đăng nhập thiết bị.');
+      closeAuthPopup();
+      message.error(err?.response?.data?.message || 'Không khởi tạo được phiên đăng nhập.');
     } finally {
       setConnSubmitting(false);
     }
@@ -1569,18 +1602,23 @@ export const AiAgentModule: React.FC = () => {
                 <Alert
                   type="info"
                   showIcon
-                  message={`Mã xác nhận thiết bị: ${deviceAuth.userCode}`}
+                  message="Đang chờ bạn bấm Tiếp tục trên cửa sổ đăng nhập"
                   description={
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 6 }}>
-                      <span>Nhập mã trên vào tab trình duyệt vừa mở và bấm xác nhận. Hệ thống sẽ tự động đăng nhập và đóng hộp thoại (không cần dán URL).</span>
+                      <span>Hệ thống đã tự động điền sẵn mã xác nhận vào cửa sổ đăng nhập. Bấm Tiếp tục để tự động đăng nhập và đóng cửa sổ.</span>
                       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-                        <Button icon={<CopyOutlined />} onClick={() => copyText(deviceAuth.userCode, 'mã thiết bị')}>
-                          Sao chép mã {deviceAuth.userCode}
+                        <Button
+                          onClick={() => {
+                            const p = openCenteredAuthPopup();
+                            if (p) p.location.href = deviceAuth.verificationUriComplete;
+                          }}
+                        >
+                          Mở lại cửa sổ đăng nhập
                         </Button>
-                        <Button onClick={() => window.open(deviceAuth.verificationUri, '_blank', 'noopener,noreferrer')}>
-                          Mở lại trang xác nhận
+                        <Button icon={<CopyOutlined />} onClick={() => copyText(deviceAuth.userCode, 'mã dự phòng')}>
+                          {`Sao chép mã dự phòng (${deviceAuth.userCode})`}
                         </Button>
-                        {devicePolling && <Tag color="processing">Đang chờ bạn xác nhận ở tab mới...</Tag>}
+                        {devicePolling && <Tag color="processing">Đang tự động kiểm tra trạng thái đăng nhập...</Tag>}
                       </div>
                     </div>
                   }

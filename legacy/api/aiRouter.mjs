@@ -661,11 +661,15 @@ export async function startDeviceAuthFlow(ownerId, providerId) {
       interval,
       createdAt: Date.now(),
     });
+    const baseVerifyUri = spec.oauth.verificationUrl;
+    const verificationUriComplete = data.verification_uri_complete
+      || `${baseVerifyUri}?user_code=${encodeURIComponent(userCode)}`;
     return {
       sessionId,
       provider: 'codex',
       userCode,
-      verificationUri: spec.oauth.verificationUrl,
+      verificationUri: baseVerifyUri,
+      verificationUriComplete,
       interval,
       expiresIn: 900,
     };
@@ -693,11 +697,15 @@ export async function startDeviceAuthFlow(ownerId, providerId) {
       interval: Math.max(4, Number(data.interval || 5)),
       createdAt: Date.now(),
     });
+    const baseVerifyUri = data.verification_uri || 'https://github.com/login/device';
+    const verificationUriComplete = data.verification_uri_complete
+      || `${baseVerifyUri}?user_code=${encodeURIComponent(data.user_code || '')}`;
     return {
       sessionId,
       provider: 'github',
       userCode: data.user_code,
-      verificationUri: data.verification_uri || 'https://github.com/login/device',
+      verificationUri: baseVerifyUri,
+      verificationUriComplete,
       interval: Math.max(4, Number(data.interval || 5)),
       expiresIn: Number(data.expires_in || 900),
     };
