@@ -25,6 +25,18 @@ function tryDecryptBankAccount(val) {
   }
 }
 
+function tryDecryptProfileField(val) {
+  const s = String(val || '');
+  if (!s) return '';
+  if (!s.startsWith('ENC:')) return s;
+  for (const domain of ['profile', 'employee']) {
+    try {
+      return decryptSecretStrict(s, domain);
+    } catch {}
+  }
+  return '';
+}
+
 function normalizeText(s) {
   return String(s || '')
     .normalize('NFD')
@@ -1233,7 +1245,7 @@ export const ERP_MCP_TOOLS = [
           employeeCode,
           fullName,
           email: r.email || '',
-          phone: r.phone || details.phone || '',
+          phone: tryDecryptProfileField(r.phone || details.phone || ''),
           department: r.department || details.department || '',
           position: r.position || details.position || '',
           role: r.role || '',
