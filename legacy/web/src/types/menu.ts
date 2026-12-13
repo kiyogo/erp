@@ -7,6 +7,7 @@ export type FormDisplayMode = 'crud-modal' | 'popup-form';
 export type HoverMode = 'off' | 'on';
 export type InlineAccordionMode = 'off' | 'current-group';
 export type WorkspaceTabMode = 'off' | 'on';
+export type DialogAutoCloseMode = 'on' | 'off';
 
 export interface MenuItem {
   id: string;
@@ -28,6 +29,7 @@ export interface AppearanceSettings {
   hoverMode: HoverMode;
   inlineAccordionMode: InlineAccordionMode;
   workspaceTabMode: WorkspaceTabMode;
+  dialogAutoCloseMode: DialogAutoCloseMode;
 }
 
 export interface WorkspaceTab {

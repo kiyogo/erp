@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useMemo, useCallback, useId, createContext, useContext } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useRef, useMemo, useCallback, useId, createContext, useContext } from 'react';
 import { createPortal } from 'react-dom';
 import { createRoot } from 'react-dom/client';
 import { Link } from 'react-router-dom';
@@ -17,7 +17,14 @@ import { filesApi } from '../api/endpoints';
 import { formatFileSize } from '../utils/fileStorage';
 import { TimeRangePicker, TimeRangePickerProps } from './TimeRangePicker';
 import { computeTablePaginationView } from './tablePagination';
-export { DatePicker, TimeRangePicker, computeTablePaginationView };
+import { getDialogAutoCloseEnabled } from '../hooks/useAppearanceSettings';
+import {
+  classifyDialogButtonAction,
+  shouldInterceptDialogClose,
+  shouldTriggerDialogAutoClose,
+  type DialogCommitKind,
+} from './dialogAutoClose';
+export { DatePicker, TimeRangePicker, computeTablePaginationView, getDialogAutoCloseEnabled };
 export type { DatePickerProps, TimeRangePickerProps };
 import './theme.css';
 
@@ -127,17 +134,262 @@ export const ConfigProvider: React.FC<{ locale?: any; renderEmpty?: () => React.
 
 export type DialogBusyMode = 'save' | 'load';
 
+export interface DialogCommitToken {
+  id: number;
+  kind: DialogCommitKind;
+  errSeqAtStart: number;
+  successSeqAtStart: number;
+}
+
+let globalMessageSuccessSeq = 0;
+let globalMessageErrorSeq = 0;
+let nextDialogCommitId = 1;
+
+function hasRenderableChildren(node: React.ReactNode): boolean {
+  if (node === null || node === undefined || typeof node === 'boolean') return false;
+  if (Array.isArray(node)) return node.some(hasRenderableChildren);
+  if (React.isValidElement(node) && node.type === React.Fragment) {
+    return hasRenderableChildren((node.props as any)?.children);
+  }
+  return true;
+}
+
 export const ModalContext = createContext<{
   setModalLoading: (loading: boolean, mode?: DialogBusyMode) => void;
   registerBusySource: (id: string, busy: boolean, mode?: DialogBusyMode) => void;
+  notifyCommitStarted: (kind?: DialogCommitKind, options?: { asyncReturn?: boolean }) => DialogCommitToken;
+  upgradeCommitToAsync: (tokenId: number) => void;
+  notifyCommitFinished: (token: DialogCommitToken, threw?: boolean) => void;
+  notifyExplicitClose: () => void;
   isModalLoading: boolean;
   isInDialog: boolean;
 }>({
   setModalLoading: () => {},
   registerBusySource: () => {},
+  notifyCommitStarted: (kind = 'commit') => ({
+    id: 0,
+    kind,
+    errSeqAtStart: globalMessageErrorSeq,
+    successSeqAtStart: globalMessageSuccessSeq,
+  }),
+  upgradeCommitToAsync: () => {},
+  notifyCommitFinished: () => {},
+  notifyExplicitClose: () => {},
   isModalLoading: false,
   isInDialog: false,
 });
+
+function useDialogAutoCloseController(params: {
+  parentOpen: boolean;
+  isSaving: boolean;
+  children: React.ReactNode;
+  onRequestClose?: () => void;
+  autoCloseAfterSubmit?: boolean;
+}) {
+  const { parentOpen, isSaving, children, onRequestClose, autoCloseAfterSubmit } = params;
+  const disableAutoCloseControl = autoCloseAfterSubmit !== undefined;
+  const [keptOpenAfterSave, setKeptOpenAfterSave] = useState(false);
+  const prevParentOpenRef = useRef(parentOpen);
+  const prevIsSavingRef = useRef(isSaving);
+  const explicitCloseRef = useRef(false);
+  const activeCommitRef = useRef<{
+    id: number;
+    kind: DialogCommitKind;
+    inFlight: boolean;
+    waitingForSavingCycle: boolean;
+    sawSavingStart: boolean;
+    handledFinish: boolean;
+    finishedAt: number;
+    errSeqAtStart: number;
+    successSeqAtStart: number;
+  } | null>(null);
+  const fallbackTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const parentOpenRef = useRef(parentOpen);
+  parentOpenRef.current = parentOpen;
+  const onRequestCloseRef = useRef(onRequestClose);
+  onRequestCloseRef.current = onRequestClose;
+
+  const finalizeCommit = useCallback((token: DialogCommitToken, threw = false) => {
+    const current = activeCommitRef.current;
+    if (current && current.id === token.id) {
+      if (current.handledFinish) return;
+      current.handledFinish = true;
+      current.inFlight = false;
+      current.waitingForSavingCycle = false;
+      current.finishedAt = Date.now();
+    }
+    if (fallbackTimerRef.current) {
+      clearTimeout(fallbackTimerRef.current);
+      fallbackTimerRef.current = null;
+    }
+    const autoCloseEnabled = autoCloseAfterSubmit !== undefined
+      ? Boolean(autoCloseAfterSubmit)
+      : getDialogAutoCloseEnabled();
+    const shouldClose = shouldTriggerDialogAutoClose({
+      commitKind: token.kind,
+      threw,
+      hadErrorOrWarning: globalMessageErrorSeq > token.errSeqAtStart,
+      hadSuccess: globalMessageSuccessSeq > token.successSeqAtStart,
+      autoCloseEnabled,
+      disableAutoCloseControl: false,
+    });
+    if (shouldClose) {
+      setTimeout(() => {
+        if (parentOpenRef.current && onRequestCloseRef.current) {
+          explicitCloseRef.current = true;
+          onRequestCloseRef.current();
+        }
+      }, 0);
+    }
+  }, [autoCloseAfterSubmit]);
+
+  // Watch isSaving cycle for handlers that use `onClick={() => void handleSave()}`
+  useEffect(() => {
+    const wasSaving = prevIsSavingRef.current;
+    prevIsSavingRef.current = isSaving;
+    const commit = activeCommitRef.current;
+    if (!commit || !commit.waitingForSavingCycle || commit.handledFinish) return;
+    if (!wasSaving && isSaving) {
+      commit.sawSavingStart = true;
+      commit.inFlight = true;
+      if (fallbackTimerRef.current) {
+        clearTimeout(fallbackTimerRef.current);
+        fallbackTimerRef.current = null;
+      }
+    } else if (wasSaving && !isSaving && commit.sawSavingStart) {
+      finalizeCommit(
+        {
+          id: commit.id,
+          kind: commit.kind,
+          errSeqAtStart: commit.errSeqAtStart,
+          successSeqAtStart: commit.successSeqAtStart,
+        },
+        false,
+      );
+    }
+  }, [isSaving, finalizeCommit]);
+
+  const commitNow = activeCommitRef.current;
+  const hasRecentCommit = Boolean(
+    commitNow
+    && commitNow.kind === 'commit'
+    && (commitNow.inFlight || (commitNow.finishedAt > 0 && (Date.now() - commitNow.finishedAt) <= 1500)),
+  );
+  const renderable = hasRenderableChildren(children);
+  const interceptCloseThisRender = shouldInterceptDialogClose({
+    wasOpen: prevParentOpenRef.current,
+    parentOpen,
+    explicitClose: explicitCloseRef.current,
+    hasRecentCommit,
+    autoCloseEnabled: getDialogAutoCloseEnabled(),
+    hasChildren: renderable,
+    disableAutoCloseControl,
+  });
+
+  useLayoutEffect(() => {
+    const wasOpen = prevParentOpenRef.current;
+    prevParentOpenRef.current = parentOpen;
+    if (parentOpen) {
+      explicitCloseRef.current = false;
+      setKeptOpenAfterSave(false);
+      return;
+    }
+    if (wasOpen && !parentOpen) {
+      if (interceptCloseThisRender) {
+        setKeptOpenAfterSave(true);
+      } else {
+        setKeptOpenAfterSave(false);
+      }
+      explicitCloseRef.current = false;
+    }
+  }, [parentOpen, interceptCloseThisRender]);
+
+  useEffect(() => {
+    if (keptOpenAfterSave && !renderable) {
+      setKeptOpenAfterSave(false);
+    }
+  }, [keptOpenAfterSave, renderable]);
+
+  useEffect(() => {
+    if (!keptOpenAfterSave || typeof window === 'undefined') return;
+    const handleSettingsSync = () => {
+      if (getDialogAutoCloseEnabled()) setKeptOpenAfterSave(false);
+    };
+    window.addEventListener('kiyovn-settings-updated', handleSettingsSync);
+    return () => window.removeEventListener('kiyovn-settings-updated', handleSettingsSync);
+  }, [keptOpenAfterSave]);
+
+  useEffect(() => () => {
+    if (fallbackTimerRef.current) clearTimeout(fallbackTimerRef.current);
+  }, []);
+
+  const notifyExplicitClose = useCallback(() => {
+    explicitCloseRef.current = true;
+    setKeptOpenAfterSave(false);
+  }, []);
+
+  const notifyCommitStarted = useCallback((kind: DialogCommitKind = 'commit', options?: { asyncReturn?: boolean }): DialogCommitToken => {
+    explicitCloseRef.current = false;
+    if (fallbackTimerRef.current) {
+      clearTimeout(fallbackTimerRef.current);
+      fallbackTimerRef.current = null;
+    }
+    const token: DialogCommitToken = {
+      id: nextDialogCommitId++,
+      kind,
+      errSeqAtStart: globalMessageErrorSeq,
+      successSeqAtStart: globalMessageSuccessSeq,
+    };
+    const waitingForSavingCycle = options?.asyncReturn === false;
+    activeCommitRef.current = {
+      ...token,
+      inFlight: true,
+      waitingForSavingCycle,
+      sawSavingStart: false,
+      handledFinish: false,
+      finishedAt: 0,
+    };
+    if (waitingForSavingCycle) {
+      fallbackTimerRef.current = setTimeout(() => {
+        const cur = activeCommitRef.current;
+        if (cur && cur.id === token.id && !cur.sawSavingStart && !cur.handledFinish) {
+          finalizeCommit(token, false);
+        }
+      }, 150);
+    }
+    return token;
+  }, [finalizeCommit]);
+
+  const upgradeCommitToAsync = useCallback((tokenId: number) => {
+    const cur = activeCommitRef.current;
+    if (cur && cur.id === tokenId) {
+      cur.waitingForSavingCycle = false;
+      cur.inFlight = true;
+      if (fallbackTimerRef.current) {
+        clearTimeout(fallbackTimerRef.current);
+        fallbackTimerRef.current = null;
+      }
+    }
+  }, []);
+
+  const notifyCommitFinished = useCallback((token: DialogCommitToken, threw = false) => {
+    finalizeCommit(token, threw);
+  }, [finalizeCommit]);
+
+  const handleExplicitClose = useCallback(() => {
+    notifyExplicitClose();
+    onRequestCloseRef.current?.();
+  }, [notifyExplicitClose]);
+
+  return {
+    effectiveOpen: Boolean(parentOpen || keptOpenAfterSave || interceptCloseThisRender),
+    notifyExplicitClose,
+    notifyCommitStarted,
+    upgradeCommitToAsync,
+    notifyCommitFinished,
+    handleExplicitClose,
+  };
+}
 
 function useDialogBusyState(isOpen: boolean, confirmLoading?: boolean, loading?: boolean) {
   const [internalMode, setInternalMode] = useState<DialogBusyMode | null>(null);
@@ -914,15 +1166,57 @@ export const Button: React.FC<ButtonProps> = ({
     };
   }, [modalCtx, busyId, loading, inferredBusyMode, isInternalModalOk]);
 
+  const actionKind = useMemo(
+    () => classifyDialogButtonAction({ label: labelText, type, htmlType, danger, isInternalModalOk }),
+    [labelText, type, htmlType, danger, isInternalModalOk],
+  );
+
   const handleButtonClick = (e: any) => {
-    if (!onClick) return;
-    const res: any = onClick(e);
+    if (modalCtx.isInDialog && !isInternalModalOk && actionKind === 'explicit_close') {
+      modalCtx.notifyExplicitClose();
+    }
+    if (!onClick) {
+      // If this button submits a parent <Form> (htmlType="submit"), mark explicit keep-open when labeled "Lưu và thêm"
+      if (modalCtx.isInDialog && htmlType === 'submit' && actionKind === 'keep_open_commit') {
+        modalCtx.notifyCommitStarted('keep_open_commit', { asyncReturn: true });
+      }
+      return;
+    }
+    const isCommitBtn = modalCtx.isInDialog && !isInternalModalOk && (
+      actionKind === 'commit' || actionKind === 'keep_open_commit' || actionKind === 'delete_commit'
+    );
+    const commitKind: DialogCommitKind = actionKind === 'keep_open_commit'
+      ? 'keep_open_commit'
+      : actionKind === 'delete_commit'
+        ? 'delete_commit'
+        : 'commit';
+    let commitToken: DialogCommitToken | null = null;
+    if (isCommitBtn && htmlType !== 'submit') {
+      commitToken = modalCtx.notifyCommitStarted(commitKind, { asyncReturn: false });
+    }
+    let res: any;
+    try {
+      res = onClick(e);
+    } catch (err) {
+      if (commitToken) modalCtx.notifyCommitFinished(commitToken, true);
+      throw err;
+    }
     if (modalCtx.isInDialog && !isInternalModalOk && res && typeof res.then === 'function') {
+      if (commitToken) {
+        modalCtx.upgradeCommitToAsync(commitToken.id);
+      }
       const clickBusyId = `${busyId}-click`;
       const timer = setTimeout(() => {
         modalCtx.registerBusySource(clickBusyId, true, inferredBusyMode);
       }, 150);
-      Promise.resolve(res).finally(() => {
+      Promise.resolve(res).then(
+        () => {
+          if (commitToken) modalCtx.notifyCommitFinished(commitToken, false);
+        },
+        () => {
+          if (commitToken) modalCtx.notifyCommitFinished(commitToken, true);
+        },
+      ).finally(() => {
         clearTimeout(timer);
         modalCtx.registerBusySource(clickBusyId, false, inferredBusyMode);
       });
@@ -2620,6 +2914,19 @@ export const Form: React.FC<any> & { Item: React.FC<any>; useForm: typeof useFor
     e?.preventDefault();
     e?.stopPropagation();
     if (isSubmitting || modalCtx?.isModalLoading) return;
+    const submitterLabel = String(((e as any)?.nativeEvent?.submitter as HTMLElement | null)?.textContent || '').trim();
+    const submitterAction = submitterLabel
+      ? classifyDialogButtonAction({ label: submitterLabel, htmlType: 'submit' })
+      : 'commit';
+    const commitKind: DialogCommitKind = submitterAction === 'keep_open_commit'
+      ? 'keep_open_commit'
+      : submitterAction === 'delete_commit'
+        ? 'delete_commit'
+        : 'commit';
+    const commitToken = modalCtx?.isInDialog
+      ? modalCtx.notifyCommitStarted(commitKind, { asyncReturn: true })
+      : null;
+    let threw = false;
     setIsSubmitting(true);
     if (modalCtx?.setModalLoading) modalCtx.setModalLoading(true);
     try {
@@ -2631,11 +2938,13 @@ export const Form: React.FC<any> & { Item: React.FC<any>; useForm: typeof useFor
         }
       }
     } catch (error: any) {
+      threw = true;
       if (error?.errorFields) onFinishFailed?.(error);
       else message.error(error?.message || 'Không thể gửi biểu mẫu.');
     } finally {
       setIsSubmitting(false);
       if (modalCtx?.setModalLoading) modalCtx.setModalLoading(false);
+      if (commitToken) modalCtx.notifyCommitFinished(commitToken, threw);
     }
   };
   useEffect(() => form.setSubmitHandler(() => handleSubmit()), [form, handleSubmit]);
@@ -3297,10 +3606,25 @@ export const Modal: ModalComponent = ({
   styles,
   centered,
   className = '',
+  autoCloseAfterSubmit,
 }) => {
   const isOpen = open !== undefined ? open : visible;
-  const { isBusy, busyTip, setModalLoading, registerBusySource } = useDialogBusyState(Boolean(isOpen), confirmLoading, loading);
-  const { shouldRender, animClass, overlayRef } = useOverlayAnimation(!!isOpen, 220);
+  const { isBusy, isSaving, busyTip, setModalLoading, registerBusySource } = useDialogBusyState(Boolean(isOpen), confirmLoading, loading);
+  const {
+    effectiveOpen,
+    notifyExplicitClose,
+    notifyCommitStarted,
+    upgradeCommitToAsync,
+    notifyCommitFinished,
+    handleExplicitClose,
+  } = useDialogAutoCloseController({
+    parentOpen: Boolean(isOpen),
+    isSaving,
+    children,
+    onRequestClose: onCancel,
+    autoCloseAfterSubmit,
+  });
+  const { shouldRender, animClass, overlayRef } = useOverlayAnimation(effectiveOpen, 220);
 
   // 100% dialogs must strictly be closed by clicking the 'X' button or explicit action buttons.
   // Escape key and backdrop clicks are disabled.
@@ -3316,14 +3640,22 @@ export const Modal: ModalComponent = ({
   const handleOkClick = async (e: any) => {
     if (isBusy) return;
     if (onOk) {
+      const okAction = classifyDialogButtonAction({ label: String(okText || 'OK'), isInternalModalOk: true });
+      const commitKind: DialogCommitKind = okAction === 'delete_commit' ? 'delete_commit' : 'commit';
+      const token = notifyCommitStarted(commitKind, { asyncReturn: true });
+      let threw = false;
       setModalLoading(true, 'save');
       try {
         const res = onOk(e);
         if (res instanceof Promise) {
           await res;
         }
+      } catch (err) {
+        threw = true;
+        throw err;
       } finally {
         setModalLoading(false);
+        notifyCommitFinished(token, threw);
       }
     }
   };
@@ -3420,7 +3752,7 @@ export const Modal: ModalComponent = ({
               className="ant-modal-close custom-modal-close"
               onClick={(e) => {
                 e.stopPropagation();
-                onCancel && onCancel();
+                handleExplicitClose();
               }}
               aria-label="Close"
               style={{ position: 'absolute', top: -11, right: -11 }}
@@ -3442,7 +3774,7 @@ export const Modal: ModalComponent = ({
             </div>
           )}
 
-          <ModalContext.Provider value={{ setModalLoading, registerBusySource, isModalLoading: isBusy, isInDialog: true }}>
+          <ModalContext.Provider value={{ setModalLoading, registerBusySource, notifyCommitStarted, upgradeCommitToAsync, notifyCommitFinished, notifyExplicitClose, isModalLoading: isBusy, isInDialog: true }}>
             <div
               className="ant-modal-body"
               style={{
@@ -3473,7 +3805,7 @@ export const Modal: ModalComponent = ({
                   footer
                 ) : (
                   <>
-                    <Button disabled={isBusy} onClick={onCancel}>{cancelText}</Button>
+                    <Button disabled={isBusy} onClick={handleExplicitClose}>{cancelText}</Button>
                     <Button type="primary" data-modal-default-ok="true" loading={isBusy} disabled={isBusy} onClick={handleOkClick}>{okText}</Button>
                   </>
                 )}
@@ -3519,6 +3851,7 @@ Modal.confirm = (config: any) => {
         okText={config.okText || 'OK'}
         cancelText={config.cancelText || 'Cancel'}
         width={config.width || 420}
+        autoCloseAfterSubmit={true}
       >
         {config.content}
       </Modal>
@@ -3645,9 +3978,23 @@ export const Tooltip: React.FC<any> = ({ title, children, placement = 'top', ove
 // ==========================================
 // 30. Drawer
 // ==========================================
-export const Drawer: React.FC<any> = ({ title, open, onClose, width = 378, children, footer, mask = false, loading, confirmLoading, loadingTip }) => {
-  const { shouldRender, animClass, overlayRef } = useOverlayAnimation(!!open, 220);
-  const { isBusy, busyTip, setModalLoading, registerBusySource } = useDialogBusyState(Boolean(open), confirmLoading, loading);
+export const Drawer: React.FC<any> = ({ title, open, onClose, width = 378, children, footer, mask = false, loading, confirmLoading, loadingTip, autoCloseAfterSubmit }) => {
+  const { isBusy, isSaving, busyTip, setModalLoading, registerBusySource } = useDialogBusyState(Boolean(open), confirmLoading, loading);
+  const {
+    effectiveOpen,
+    notifyExplicitClose,
+    notifyCommitStarted,
+    upgradeCommitToAsync,
+    notifyCommitFinished,
+    handleExplicitClose,
+  } = useDialogAutoCloseController({
+    parentOpen: Boolean(open),
+    isSaving,
+    children,
+    onRequestClose: onClose,
+    autoCloseAfterSubmit,
+  });
+  const { shouldRender, animClass, overlayRef } = useOverlayAnimation(effectiveOpen, 220);
 
   // 100% dialogs/drawers must strictly be closed by clicking the 'X' button or explicit action buttons.
 
@@ -3665,7 +4012,7 @@ export const Drawer: React.FC<any> = ({ title, open, onClose, width = 378, child
             zIndex: 10000,
             pointerEvents: 'auto',
           }}
-          onClick={() => { if (!isBusy && onClose) onClose(); }}
+          onClick={() => { if (!isBusy) handleExplicitClose(); }}
         />
       )}
       <div
@@ -3714,7 +4061,7 @@ export const Drawer: React.FC<any> = ({ title, open, onClose, width = 378, child
             <button
               type="button"
               className="ant-drawer-close custom-modal-close"
-              onClick={onClose}
+              onClick={handleExplicitClose}
               aria-label="Close"
             >
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
@@ -3724,7 +4071,7 @@ export const Drawer: React.FC<any> = ({ title, open, onClose, width = 378, child
             </button>
           )}
         </div>
-        <ModalContext.Provider value={{ setModalLoading, registerBusySource, isModalLoading: isBusy, isInDialog: true }}>
+        <ModalContext.Provider value={{ setModalLoading, registerBusySource, notifyCommitStarted, upgradeCommitToAsync, notifyCommitFinished, notifyExplicitClose, isModalLoading: isBusy, isInDialog: true }}>
           <div className="ant-drawer-body" style={{ flex: 1, padding: '20px 24px 28px 24px', overflowY: 'auto', overflowX: 'hidden', minWidth: 0, border: 'none', pointerEvents: isBusy ? 'none' : 'auto' }}>
             {children}
           </div>
@@ -5479,6 +5826,9 @@ const createMessage = (
   type: 'success' | 'error' | 'warning' | 'info' | 'loading',
   explicitDuration?: number,
 ): Promise<void> => {
+  if (type === 'success') globalMessageSuccessSeq += 1;
+  else if (type === 'error' || type === 'warning') globalMessageErrorSeq += 1;
+
   let contentText = '';
   let msgKey: string | number | undefined = undefined;
   let duration = explicitDuration ?? 3;

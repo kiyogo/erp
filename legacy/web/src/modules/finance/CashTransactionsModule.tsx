@@ -22,7 +22,7 @@ import {
   ApiOutlined,
 } from '@ant-design/icons';
 import { KTable } from '../../components/KTable';
-import { Modal, Form, Input, Select, Button, message, Tag, Drawer, Alert } from '../../custom-ui';
+import { Modal, Form, Input, Select, Button, message, Tag, Drawer, Alert, getDialogAutoCloseEnabled } from '../../custom-ui';
 import {
   collectionsApi,
   crmContactsApi,
@@ -603,10 +603,13 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
       }
       const addAnother = saveAndAddRef.current;
       saveAndAddRef.current = false;
-      closeForm();
       if (selectedTransaction?.key === editingTransaction?.key) setSelectedTransaction(null);
       await Promise.all([loadData(), loadReconciliationAlerts()]);
-      if (addAnother) openCreateForm();
+      if (addAnother || !getDialogAutoCloseEnabled()) {
+        openCreateForm();
+      } else {
+        closeForm();
+      }
     } catch (error: any) {
       await Promise.all(uploadedAttachments.map(file => filesApi.remove(file.id).catch((cleanupErr) => { console.warn('Không thể dọn tệp đính kèm sau lỗi lưu phiếu:', cleanupErr); })));
       message.error(error?.response?.data?.message || 'Không thể lưu phiếu thu chi. Vui lòng kiểm tra lại dữ liệu.');
@@ -1271,6 +1274,9 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
       }
       message.success(autoVal ? 'Đã bật tự động ghi thu chi khi ngân hàng có giao dịch mới.' : 'Đã chuyển sang chế độ ghi thu chi thủ công.');
       await loadBankSyncSummary(selectedSyncBankId);
+      if (getDialogAutoCloseEnabled()) {
+        setAutoSyncOpen(false);
+      }
     } catch (error: any) {
       message.error(error?.response?.data?.message || 'Không lưu được cấu hình thu chi tự động.');
     } finally {
@@ -1336,9 +1342,10 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
         }).catch(() => {}),
         dataService.refreshGenericData('finance_general_ledger').catch(() => {}),
       ]);
-      const remaining = await loadAutoSyncPreview({ bankId: selectedSyncBankId, page: 1, pageSize: batchPageSize, resetSelection: true });
-      if (remaining === 0) {
+      if (getDialogAutoCloseEnabled()) {
         setAutoSyncOpen(false);
+      } else {
+        await loadAutoSyncPreview({ bankId: selectedSyncBankId, page: 1, pageSize: batchPageSize, resetSelection: true });
       }
     } catch (error: any) {
       message.error(error?.response?.data?.message || 'Đồng bộ thu chi từ ngân hàng thất bại.');
