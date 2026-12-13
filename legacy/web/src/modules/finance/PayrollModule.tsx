@@ -846,7 +846,8 @@ export const PayrollModule: React.FC = () => {
           </div>
           <KTable
             dataSource={calcResult.rows.map((row) => ({ ...row, key: row.employeeCode }))}
-            pagination={false}
+            pagination={{ pageSize: 10, showSizeChanger: true }}
+            disableCache
             columns={[
               { title: 'Mã', dataIndex: 'employeeCode', key: 'employeeCode' },
               { title: 'Họ tên', dataIndex: 'employeeName', key: 'employeeName' },

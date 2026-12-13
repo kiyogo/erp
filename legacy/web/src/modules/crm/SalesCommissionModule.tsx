@@ -232,7 +232,7 @@ export const SalesCommissionModule: React.FC = () => {
 
       <Drawer title={detail ? `Hoa hồng của ${detail.salespersonName}` : ''} open={!!detail} onClose={() => setDetail(null)} width={620}>
         {detail && (
-          <KTable rowKey="key" dataSource={detail.documents} pagination={false} columns={[
+          <KTable rowKey="key" dataSource={detail.documents} pagination={{ pageSize: 10, showSizeChanger: true }} disableCache columns={[
             { title: 'Chứng từ', dataIndex: 'code', key: 'code' },
             { title: 'Ngày', dataIndex: 'documentDate', key: 'documentDate', width: 110 },
             { title: 'Doanh số chưa thuế', dataIndex: 'revenue', key: 'revenue', width: 150, render: (value: number) => money(value) },

@@ -1068,7 +1068,8 @@ export const ForeignVendorFctPanel: React.FC = () => {
           </div>
           <KTable
             rowKey="id"
-            pagination={false}
+            pagination={{ pageSize: 10, showSizeChanger: true }}
+            disableCache
             dataSource={policy.fct.foreignVendors}
             columns={[
               { title: 'Nhà cung cấp', dataIndex: 'name', key: 'name' },
@@ -1078,8 +1079,8 @@ export const ForeignVendorFctPanel: React.FC = () => {
                 title: 'Tự nộp VAT',
                 key: 'selfVat',
                 width: 105,
-                render: (_: unknown, r: any, idx: number) => (
-                  <Switch checked={Boolean(r.selfDeclaresVnVat)} onChange={(v) => { const next = structuredClone(policy); next.fct.foreignVendors[idx].selfDeclaresVnVat = v; void saveVendors(next); }} />
+                render: (_: unknown, r: any) => (
+                  <Switch checked={Boolean(r.selfDeclaresVnVat)} onChange={(v) => { const next = structuredClone(policy); const hit = next.fct.foreignVendors.find((item: any) => item.id === r.id); if (hit) hit.selfDeclaresVnVat = v; void saveVendors(next); }} />
                 ),
               },
               {

@@ -1177,7 +1177,8 @@ export const BankAccountsModule: React.FC = () => {
               <KTable
                 dataSource={previewRowsWithBalance}
                 rowKey="rowKeyId"
-                pagination={{ pageSize: 10 }}
+                pagination={{ pageSize: 10, showSizeChanger: true }}
+                disableCache
                 scroll={{ x: 1200 }}
                 columns={[
                   { title: 'Ngày giao dịch', dataIndex: 'transactionDateTime', key: 'transactionDate', render: (_: unknown, record: ImportedBankStatementLine) => record.transactionDateTime || record.transactionDate },
@@ -1272,7 +1273,8 @@ export const BankAccountsModule: React.FC = () => {
               <div className="transparent-table-card">
                 <KTable
                   dataSource={statement.lines}
-                  pagination={{ pageSize: 10 }}
+                  pagination={{ pageSize: 10, showSizeChanger: true }}
+                  disableCache
                   scroll={{ x: 1500 }}
                   columns={[
                     { title: 'Ngày', dataIndex: 'transactionDate', key: 'transactionDate' },

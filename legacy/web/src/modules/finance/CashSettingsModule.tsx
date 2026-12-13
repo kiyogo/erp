@@ -267,10 +267,13 @@ export const CashSettingsModule: React.FC = () => {
   const [savingCategory, setSavingCategory] = useState(false);
   const [contactCreateTarget, setContactCreateTarget] = useState<ContactCreateTarget>(null);
 
-  // Filters for external transactions tab
+  // Filters & server pagination for external transactions tab
   const [txIntegrationFilter, setTxIntegrationFilter] = useState<string>('');
   const [txStatusFilter, setTxStatusFilter] = useState<string>('all');
   const [txSearch, setTxSearch] = useState<string>('');
+  const [txPage, setTxPage] = useState<number>(1);
+  const [txPageSize, setTxPageSize] = useState<number>(20);
+  const [txTotal, setTxTotal] = useState<number>(0);
   const [reconciling, setReconciling] = useState(false);
   const [pullingId, setPullingId] = useState<string>('');
 
@@ -355,7 +358,8 @@ export const CashSettingsModule: React.FC = () => {
           integrationId: txIntegrationFilter || undefined,
           reconcileStatus: txStatusFilter !== 'all' ? txStatusFilter : undefined,
           q: txSearch.trim() || undefined,
-          limit: 300,
+          page: txPage,
+          limit: txPageSize,
         }),
         cashIntegrationsApi.listAutoRules(),
       ]);
@@ -363,6 +367,7 @@ export const CashSettingsModule: React.FC = () => {
       setBankAccounts(Array.isArray(rawBanks) ? rawBanks : []);
       setIntegrations(intRes.data?.items || []);
       setExternalTxs(txRes.data?.items || []);
+      setTxTotal(Number(txRes.data?.pagination?.total ?? txRes.data?.total ?? 0));
       setRules(rulesRes.data?.items || []);
       if (rulesRes.data?.defaults) {
         setDraftDefaults({ ...DEFAULT_DRAFT_SETTINGS_FORM, ...rulesRes.data.defaults });
@@ -372,7 +377,7 @@ export const CashSettingsModule: React.FC = () => {
     } finally {
       setLoading(false);
     }
-  }, [txIntegrationFilter, txStatusFilter, txSearch]);
+  }, [txIntegrationFilter, txStatusFilter, txSearch, txPage, txPageSize]);
 
   useEffect(() => {
     void loadAll();
@@ -1269,7 +1274,7 @@ export const CashSettingsModule: React.FC = () => {
           onClick={() => switchTab('transactions')}
           style={activeTab === 'transactions' ? { backgroundColor: '#009688', borderColor: '#009688' } : undefined}
         >
-          Giao dịch từ Web tích hợp ({externalTxs.length})
+          Giao dịch từ Web tích hợp ({txTotal})
         </Button>
         <Button
           type={activeTab === 'rules' ? 'primary' : 'default'}
@@ -1317,13 +1322,13 @@ export const CashSettingsModule: React.FC = () => {
               <Select
                 style={{ width: 220 }}
                 value={txIntegrationFilter}
-                onChange={(val) => setTxIntegrationFilter(val || '')}
+                onChange={(val) => { setTxIntegrationFilter(val || ''); setTxPage(1); }}
                 options={[{ value: '', label: 'Tất cả website tích hợp' }, ...integrationSelectOptions]}
               />
               <Select
                 style={{ width: 220 }}
                 value={txStatusFilter}
-                onChange={(val) => setTxStatusFilter(val || 'all')}
+                onChange={(val) => { setTxStatusFilter(val || 'all'); setTxPage(1); }}
                 options={[
                   { value: 'all', label: 'Tất cả trạng thái đối chiếu' },
                   { value: 'unmatched', label: 'Chưa thấy sao kê ngân hàng' },
@@ -1336,7 +1341,7 @@ export const CashSettingsModule: React.FC = () => {
                 style={{ width: 260 }}
                 placeholder="Tìm mã đơn, tên khách hàng, nội dung..."
                 value={txSearch}
-                onChange={(e) => setTxSearch(e.target.value)}
+                onChange={(e) => { setTxSearch(e.target.value); setTxPage(1); }}
                 allowClear
               />
             </div>
@@ -1368,7 +1373,17 @@ export const CashSettingsModule: React.FC = () => {
             dataSource={externalTxs}
             columns={externalTxColumns}
             scroll={{ x: 980 }}
-            pagination={{ pageSize: 20 }}
+            pagination={{
+              current: txPage,
+              pageSize: txPageSize,
+              total: txTotal,
+              showSizeChanger: true,
+              onChange: (page, size) => {
+                setTxPage(size !== txPageSize ? 1 : page);
+                setTxPageSize(size);
+              },
+            }}
+            disableCache
           />
         </div>
       ) : null}

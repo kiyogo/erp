@@ -2044,6 +2044,29 @@ export interface TaxHubUnpostedBankPreviewResponse {
   };
   gatewaySync?: any;
   totalUnposted: number;
+  totalUnfiltered?: number;
+  availableCategories?: string[];
+  pagination?: {
+    page: number;
+    pageSize: number;
+    total: number;
+    totalPages: number;
+  };
+  summary?: {
+    totalInCount: number;
+    totalInVnd: number;
+    totalOutCount: number;
+    totalOutVnd: number;
+    byCategory?: Array<{
+      transferType: string;
+      voucherType: string;
+      category: string;
+      debitAccount: string;
+      creditAccount: string;
+      count: number;
+      totalVnd: number;
+    }>;
+  };
   items: TaxHubUnpostedBankCashItem[];
 }
 
@@ -2135,7 +2158,18 @@ export const taxHubApi = {
     dateTo?: string;
     transferType?: 'all' | 'in' | 'out';
     q?: string;
+    contentQuery?: string;
+    contentMode?: 'include' | 'exclude';
+    counterpartyQuery?: string;
+    minAmount?: number;
+    maxAmount?: number;
+    invoiceFilter?: string;
+    legalFilter?: string;
+    sourceFilter?: string;
+    categoryFilter?: string;
+    sortBy?: string;
     syncGatewayFirst?: boolean;
+    page?: number;
     limit?: number;
   }) =>
     api.get<TaxHubUnpostedBankPreviewResponse>('/tax-hub/bank-transactions/unposted-preview', {
@@ -2651,14 +2685,14 @@ export const cashIntegrationsApi = {
     api.post<{ apiKey: string; apiKeyPrefix: string }>(`/finance/cash/integrations/${encodeURIComponent(id)}/rotate-key`, {}),
   pullIntegration: (id: string) =>
     api.post<{ ok: boolean; fetchedCount: number; imported: number; updated: number; skippedInvalid: number; reconciliation: any }>(`/finance/cash/integrations/${encodeURIComponent(id)}/pull`, {}, { timeout: 30000 }),
-  listExternalTransactions: (params?: { integrationId?: string; reconcileStatus?: string; direction?: string; q?: string; limit?: number }) =>
-    api.get<{ total: number; items: CashExternalTransaction[] }>('/finance/cash/external-transactions', { params }),
+  listExternalTransactions: (params?: { integrationId?: string; reconcileStatus?: string; direction?: string; q?: string; page?: number; limit?: number }) =>
+    api.get<{ total: number; pagination?: { page: number; pageSize: number; total: number; totalPages: number }; items: CashExternalTransaction[] }>('/finance/cash/external-transactions', { params }),
   reconcileExternalTransactions: (payload?: { integrationId?: string; autoPostToCash?: boolean }) =>
     api.post<{ ok: boolean; scanned: number; matchedBank: number; amountMismatch: number; postedCash: number; alreadyPosted: number; unmatched: number }>('/finance/cash/external-transactions/reconcile', payload || {}, { timeout: 60000 }),
   deleteExternalTransaction: (id: string) =>
     api.delete<{ ok: boolean; id: string }>(`/finance/cash/external-transactions/${encodeURIComponent(id)}`),
-  getReconciliationAlerts: () =>
-    api.get<CashBankReconciliationAlerts>('/finance/cash/reconciliation-alerts'),
+  getReconciliationAlerts: (params?: { summaryOnly?: '1' | '0'; section?: 'cash' | 'external' | 'mismatch'; page?: number; limit?: number }) =>
+    api.get<CashBankReconciliationAlerts & { section?: string; items?: any[]; pagination?: { page: number; pageSize: number; total: number; totalPages: number } }>('/finance/cash/reconciliation-alerts', params ? { params } : undefined),
   getDraftDefaults: () =>
     api.get<{ defaults: CashDraftDefaultSettings }>('/finance/cash/draft-defaults'),
   updateDraftDefaults: (payload: Partial<CashDraftDefaultSettings>) =>

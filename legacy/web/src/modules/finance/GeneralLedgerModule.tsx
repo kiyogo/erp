@@ -963,7 +963,8 @@ export const GeneralLedgerModule: React.FC<{ subType?: string }> = () => {
                     { title: 'Sổ đích', key: 'targetBookCode', render: (_: unknown, account: TT58TransitionPreview['accounts'][number]) => account.targetBookCode || 'Cần đối chiếu' },
                     { title: 'Theo dõi chi tiết', key: 'reconciliationNote', render: (_: unknown, account: TT58TransitionPreview['accounts'][number]) => account.detailRequired ? account.reconciliationNote : 'Không yêu cầu' },
                   ]}
-                  pagination={false}
+                  pagination={{ pageSize: 10, showSizeChanger: true }}
+                  disableCache
                 />}
               </div>}
             </div> : <div style={{ marginTop: 8 }}>Hãy khai báo phương pháp GTGT và TNDN phù hợp trong Hồ sơ kế toán để xác định danh mục sổ TT58.</div>}
@@ -1008,7 +1009,8 @@ export const GeneralLedgerModule: React.FC<{ subType?: string }> = () => {
             { title: 'Trạng thái', dataIndex: 'status', key: 'status' },
             { title: 'Thao tác', key: 'actions', render: (_: unknown, item: ChartAccount) => <div style={{ display: 'flex', gap: 4 }}><Button className="ant-btn-square-icon" aria-label={`Sửa tài khoản ${item.code}`} icon={<EditOutlined />} onClick={() => { setEditingAccount(item); chartForm.setFieldsValue(item); }} /><Button className="ant-btn-square-icon" aria-label={`Xóa tài khoản ${item.code}`} icon={<DeleteOutlined />} onClick={() => deleteChartAccount(item)} /></div> },
           ]}
-          pagination={{ pageSize: 12 }}
+          pagination={{ pageSize: 12, showSizeChanger: true }}
+          disableCache
         />
         {!activeChart.length && <div style={{ color: '#64748B', padding: '8px 0' }}>Chưa có tài khoản cho chế độ kế toán này. Thêm danh mục đã được doanh nghiệp phê duyệt trước khi ghi sổ.</div>}
       </Modal>

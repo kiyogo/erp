@@ -387,7 +387,8 @@ export const SLAModule: React.FC = () => {
                   <KTable
                     dataSource={[...selectedSla.measurements].reverse()}
                     rowKey="period"
-                    pagination={false}
+                    pagination={{ pageSize: 10, showSizeChanger: true }}
+                    disableCache
                     columns={[
                       { title: 'Kỳ đo', dataIndex: 'period', key: 'period', width: 90 },
                       { title: 'Uptime', key: 'uptime', width: 100, render: (_: any, entry: SlaMeasurement) => <span style={{ color: entry.uptime >= selectedSla.uptimeTarget ? '#16A34A' : '#DC2626' }}>{entry.uptime}%</span> },

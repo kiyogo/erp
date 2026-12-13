@@ -53,6 +53,7 @@ export const CashCountModule: React.FC = () => {
   const [referenceTo, setReferenceTo] = useState('');
   const [transactions, setTransactions] = useState<FinanceCashTransaction[]>([]);
   const [referencePage, setReferencePage] = useState(1);
+  const [referencePageSize, setReferencePageSize] = useState(20);
   const [referenceTotal, setReferenceTotal] = useState(0);
   const [bookBalanceLoading, setBookBalanceLoading] = useState(false);
   const [bookBalanceReady, setBookBalanceReady] = useState(false);
@@ -226,17 +227,18 @@ export const CashCountModule: React.FC = () => {
     } finally { setSaving(false); }
   };
 
-  const loadReferencePage = async (page = 1, query = referenceSearch, searchBy = referenceSearchBy, dateFrom = referenceFrom, dateTo = referenceTo) => {
+  const loadReferencePage = async (page = 1, query = referenceSearch, searchBy = referenceSearchBy, dateFrom = referenceFrom, dateTo = referenceTo, pageSize = referencePageSize) => {
     const requestId = ++referenceRequest.current;
     setReferenceLoading(true);
     try {
       const response = await financeCashApi.getPage({
-        page, limit: 20, q: query.trim() || undefined, searchBy: searchBy as 'code' | 'description' | 'party',
+        page, limit: pageSize, q: query.trim() || undefined, searchBy: searchBy as 'code' | 'description' | 'party',
         dateFrom: dateFrom || undefined, dateTo: dateTo || undefined,
       });
       if (requestId === referenceRequest.current) {
         setTransactions(response.data.data);
         setReferencePage(response.data.pagination.page);
+        setReferencePageSize(pageSize);
         setReferenceTotal(response.data.pagination.total);
       }
     } catch (error: any) {
@@ -253,7 +255,7 @@ export const CashCountModule: React.FC = () => {
     setReferenceTo('');
     setReferencePage(1);
     setReferenceOpen(true);
-    await loadReferencePage(1, '', 'code', '', '');
+    await loadReferencePage(1, '', 'code', '', '', referencePageSize);
   };
 
   const approve = async (record: CashCount) => {
@@ -370,7 +372,7 @@ export const CashCountModule: React.FC = () => {
 
       <Modal title="Chọn chứng từ tham chiếu" open={referenceOpen} onCancel={() => setReferenceOpen(false)} footer={null} width="min(1200px, calc(100vw - 32px))">
           <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'end', gap: 10, margin: '14px 0' }}><label style={{ ...labelStyle, width: 160, flex: '0 0 160px' }}>Tìm theo<Select value={referenceSearchBy} onChange={setReferenceSearchBy} options={[{ label: 'Số chứng từ', value: 'code' }, { label: 'Diễn giải', value: 'description' }, { label: 'Đối tượng', value: 'party' }]} /></label><label style={labelStyle}>Giá trị<Input prefix={<SearchOutlined />} value={referenceSearch} onChange={event => setReferenceSearch(event.target.value)} /></label><label style={labelStyle}>Từ<DatePicker aria-label="Từ ngày" value={referenceFrom || undefined} onChange={setReferenceFrom} /></label><label style={labelStyle}>Đến<DatePicker aria-label="Đến ngày" value={referenceTo || undefined} onChange={setReferenceTo} /></label><Button loading={referenceLoading} onClick={() => { void loadReferencePage(1); }}>Lấy dữ liệu</Button></div>
-        <KTable dataSource={referenceRows} columns={refColumns} rowKey="key" loading={referenceLoading} pagination={{ current: referencePage, pageSize: 20, total: referenceTotal, onChange: page => { void loadReferencePage(page); } }} locale={{ emptyText: 'Không có chứng từ thu chi.' }} />
+        <KTable dataSource={referenceRows} columns={refColumns} rowKey="key" loading={referenceLoading} pagination={{ current: referencePage, pageSize: referencePageSize, total: referenceTotal, showSizeChanger: true, onChange: (page, size) => { const nextPage = size !== referencePageSize ? 1 : page; void loadReferencePage(nextPage, referenceSearch, referenceSearchBy, referenceFrom, referenceTo, size); } }} locale={{ emptyText: 'Không có chứng từ thu chi.' }} disableCache />
       </Modal>
     </div>
   );

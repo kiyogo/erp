@@ -463,7 +463,13 @@ export const EInvoiceModule: React.FC = () => {
   const [bankAccountsForIssue, setBankAccountsForIssue] = useState<Array<{ id: string; bankName: string; accountNumber: string; displayName: string; provider: string }>>([]);
   const [selectedIssueBankId, setSelectedIssueBankId] = useState<string>('');
   const [bankCandidates, setBankCandidates] = useState<TaxHubEInvoiceBankCandidate[]>([]);
+  const [bankCandidatesPage, setBankCandidatesPage] = useState(1);
+  const [bankCandidatesPageSize, setBankCandidatesPageSize] = useState(20);
+  const [bankCandidatesTotal, setBankCandidatesTotal] = useState(0);
+  const [bankCandidatesTotalPages, setBankCandidatesTotalPages] = useState(1);
+  const [bankCandidatesSearch, setBankCandidatesSearch] = useState('');
   const [selectedBankTxId, setSelectedBankTxId] = useState<string>('');
+  const [selectedBankCandidateCache, setSelectedBankCandidateCache] = useState<TaxHubEInvoiceBankCandidate | null>(null);
 
   const updateInvoiceLine = (key: string, patch: Partial<EInvoiceLineDraft>) => {
     setInvoiceLines(current => current.map(line => line.key === key ? { ...line, ...patch } : line));
@@ -843,28 +849,43 @@ export const EInvoiceModule: React.FC = () => {
     internal: inv.internal,
   }));
 
-  const loadBankCandidates = async (bankAccountId?: string) => {
+  const loadBankCandidates = async (
+    bankAccountId?: string,
+    opts?: { page?: number; pageSize?: number; search?: string },
+  ) => {
     setBankCandidatesLoading(true);
     try {
       const targetBankId = bankAccountId !== undefined ? bankAccountId : selectedIssueBankId;
+      const targetPage = opts?.page ?? bankCandidatesPage;
+      const targetSize = opts?.pageSize ?? bankCandidatesPageSize;
+      const targetSearch = opts?.search !== undefined ? opts.search : bankCandidatesSearch;
       const { data: res } = await taxHubApi.listEInvoiceBankCandidates({
         bankAccountId: targetBankId || undefined,
         onlyUninvoiced: '1',
-        page: 1,
-        pageSize: 500,
+        page: targetPage,
+        pageSize: targetSize,
+        search: targetSearch.trim() || undefined,
       });
       const banks = Array.isArray(res?.bankAccounts) ? res.bankAccounts : [];
       const list = Array.isArray(res?.data) ? res.data : [];
+      const pg = (res as any)?.pagination || {};
       setBankAccountsForIssue(banks);
       if (!targetBankId && banks.length === 1) {
         setSelectedIssueBankId(banks[0].id);
       }
       setBankCandidates(list);
-      if (selectedBankTxId && !list.some((item) => item.bankTxId === selectedBankTxId)) {
-        setSelectedBankTxId('');
+      setBankCandidatesPage(Number(pg.page || targetPage));
+      setBankCandidatesPageSize(Number(pg.pageSize || targetSize));
+      setBankCandidatesTotal(Number(pg.total ?? list.length));
+      setBankCandidatesTotalPages(Math.max(1, Number(pg.totalPages || 1)));
+      if (selectedBankTxId) {
+        const refreshed = list.find((item) => item.bankTxId === selectedBankTxId);
+        if (refreshed) setSelectedBankCandidateCache(refreshed);
       }
     } catch (err: any) {
       setBankCandidates([]);
+      setBankCandidatesTotal(0);
+      setBankCandidatesTotalPages(1);
       message.error(err?.response?.data?.message || 'Không tải được giao dịch ngân hàng để lập hóa đơn.');
     } finally {
       setBankCandidatesLoading(false);
@@ -883,8 +904,11 @@ export const EInvoiceModule: React.FC = () => {
       invoiceSeries: sepayCfg?.einvoiceSeries || 'C26TKN',
     });
     setSelectedBankTxId('');
+    setSelectedBankCandidateCache(null);
+    setBankCandidatesSearch('');
+    setBankCandidatesPage(1);
     setBankIssueModalOpen(true);
-    void loadBankCandidates();
+    void loadBankCandidates(undefined, { page: 1, pageSize: bankCandidatesPageSize, search: '' });
   };
 
   const handleSyncFromSePay = async () => {
@@ -981,7 +1005,8 @@ export const EInvoiceModule: React.FC = () => {
     }
   };
 
-  const selectedBankCandidate = bankCandidates.find((c) => c.bankTxId === selectedBankTxId) || null;
+  const selectedBankCandidate = bankCandidates.find((c) => c.bankTxId === selectedBankTxId)
+    || (selectedBankCandidateCache?.bankTxId === selectedBankTxId ? selectedBankCandidateCache : null);
 
   const handleCreateFromBankSubmit = async (issueNow: boolean) => {
     if (!selectedBankCandidate) {
@@ -2171,7 +2196,10 @@ export const EInvoiceModule: React.FC = () => {
                 onChange={(val: string) => {
                   const nextId = val || '';
                   setSelectedIssueBankId(nextId);
-                  void loadBankCandidates(nextId);
+                  setSelectedBankTxId('');
+                  setSelectedBankCandidateCache(null);
+                  setBankCandidatesPage(1);
+                  void loadBankCandidates(nextId, { page: 1, pageSize: bankCandidatesPageSize, search: bankCandidatesSearch });
                 }}
                 options={[
                   { value: '', label: 'Tất cả tài khoản ngân hàng' },
@@ -2185,19 +2213,81 @@ export const EInvoiceModule: React.FC = () => {
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
               <span style={{ fontSize: 13, color: '#475569' }}>
-                {`Giao dịch ngân hàng chưa xuất hóa đơn${bankCandidates.length ? ` (${bankCandidates.length})` : ''}`}
+                {`Giao dịch ngân hàng chưa xuất hóa đơn (Trang ${bankCandidatesPage}/${bankCandidatesTotalPages} · Tổng ${bankCandidatesTotal.toLocaleString('vi-VN')})`}
               </span>
               <Select
                 showSearch
+                optionFilterProp="label"
                 value={selectedBankTxId || undefined}
-                placeholder={bankCandidatesLoading ? 'Đang tải giao dịch...' : bankCandidates.length ? 'Chọn giao dịch tiền vào từ ngân hàng' : 'Không có giao dịch ngân hàng phù hợp'}
+                placeholder={bankCandidatesLoading ? 'Đang tải giao dịch trang 1...' : bankCandidates.length ? 'Chọn giao dịch tiền vào từ ngân hàng' : 'Không có giao dịch ngân hàng phù hợp'}
                 style={{ width: '100%' }}
-                onChange={(val: string) => setSelectedBankTxId(val || '')}
-                options={bankCandidates.map((c) => ({
+                onChange={(val: string) => {
+                  const id = val || '';
+                  setSelectedBankTxId(id);
+                  const found = bankCandidates.find((item) => item.bankTxId === id) || null;
+                  if (found) setSelectedBankCandidateCache(found);
+                }}
+                options={[
+                  ...(selectedBankCandidateCache && selectedBankCandidateCache.bankTxId === selectedBankTxId && !bankCandidates.some((c) => c.bankTxId === selectedBankTxId)
+                    ? [selectedBankCandidateCache]
+                    : []),
+                  ...bankCandidates,
+                ].map((c) => ({
                   value: c.bankTxId,
                   label: `${c.transactionDate} · +${Number(c.amount || 0).toLocaleString('vi-VN')} ₫ · ${c.paymentCode || c.bankTxId.slice(0, 8)} · ${c.cashSynced ? `Đã thu chi (${c.cashTransactionCode})` : 'Chưa thu chi'}${c.invoiceStatus === 'draft' ? ' · Nháp chờ xuất' : ''}`,
                 }))}
               />
+            </div>
+          </div>
+
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6, flex: 1, minWidth: 220 }}>
+              <Input
+                placeholder="Tìm mã thanh toán, nội dung chuyển khoản..."
+                value={bankCandidatesSearch}
+                onChange={(e) => setBankCandidatesSearch(e.target.value)}
+                onPressEnter={() => void loadBankCandidates(selectedIssueBankId, { page: 1, pageSize: bankCandidatesPageSize, search: bankCandidatesSearch })}
+                allowClear
+              />
+              <Button
+                loading={bankCandidatesLoading}
+                onClick={() => void loadBankCandidates(selectedIssueBankId, { page: 1, pageSize: bankCandidatesPageSize, search: bankCandidatesSearch })}
+              >
+                Tìm
+              </Button>
+            </div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+              <Select
+                style={{ width: 120 }}
+                value={bankCandidatesPageSize}
+                onChange={(size: number) => {
+                  const nextSize = Number(size || 20);
+                  setBankCandidatesPage(1);
+                  setBankCandidatesPageSize(nextSize);
+                  void loadBankCandidates(selectedIssueBankId, { page: 1, pageSize: nextSize, search: bankCandidatesSearch });
+                }}
+                options={[
+                  { value: 10, label: '10 dòng/trang' },
+                  { value: 20, label: '20 dòng/trang' },
+                  { value: 50, label: '50 dòng/trang' },
+                  { value: 100, label: '100 dòng/trang' },
+                ]}
+              />
+              <Button
+                disabled={bankCandidatesLoading || bankCandidatesPage <= 1}
+                onClick={() => void loadBankCandidates(selectedIssueBankId, { page: bankCandidatesPage - 1, pageSize: bankCandidatesPageSize, search: bankCandidatesSearch })}
+              >
+                Trang trước
+              </Button>
+              <span style={{ fontSize: 12.5, color: '#475569', whiteSpace: 'nowrap' }}>
+                {`${bankCandidatesPage} / ${bankCandidatesTotalPages}`}
+              </span>
+              <Button
+                disabled={bankCandidatesLoading || bankCandidatesPage >= bankCandidatesTotalPages}
+                onClick={() => void loadBankCandidates(selectedIssueBankId, { page: bankCandidatesPage + 1, pageSize: bankCandidatesPageSize, search: bankCandidatesSearch })}
+              >
+                Trang sau
+              </Button>
             </div>
           </div>
 
@@ -2490,9 +2580,10 @@ export const EInvoiceModule: React.FC = () => {
                 <Tag>Tổng giá trị: {sepayImportPreview.totalAmountSum.toLocaleString('vi-VN')} ₫</Tag>
               </div>
               <KTable
-                dataSource={sepayImportPreview.invoices.slice(0, 8)}
+                dataSource={sepayImportPreview.invoices}
                 rowKey="referenceCode"
-                pagination={false}
+                pagination={{ pageSize: 10, showSizeChanger: true }}
+                disableCache
                 columns={[
                   { title: 'Ký hiệu và số', key: 'num', render: (_: unknown, r: any) => `${r.invoiceSeries}${r.invoiceNumber || ''}` },
                   { title: 'Hóa đơn gốc', dataIndex: 'originalInvoiceRaw', key: 'orig', render: (v: string) => v || 'Không có' },
@@ -2504,11 +2595,6 @@ export const EInvoiceModule: React.FC = () => {
                   { title: 'Mã CQT', dataIndex: 'cqtCode', key: 'cqt', render: (v: string) => (v ? `${v.slice(0, 12)}...` : 'Chờ CQT') },
                 ]}
               />
-              {sepayImportPreview.invoices.length > 8 && (
-                <div style={{ color: '#64748B', fontSize: 12 }}>
-                  Đang xem trước 8 trên tổng số {sepayImportPreview.invoices.length} hóa đơn tìm thấy trong tệp.
-                </div>
-              )}
             </div>
           )}
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
