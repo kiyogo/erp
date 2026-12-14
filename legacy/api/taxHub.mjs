@@ -1654,7 +1654,7 @@ async function upsertBankTransactions(normalizedRows, policy) {
     // Neu giao dich co ma thanh toan khop voi su kien khach hang, tuyet doi khong phan loai nham la intermediary_settlement.
     let isIntermediarySettlement = classification.isIntermediarySettlement && !paymentCode;
     let flags = [...classification.flags];
-    if (isIntermediarySettlement && item.transferType === 'in') {
+    if (!paymentCode && item.transferType === 'in') {
       const upperContent = String(item.content || '').toUpperCase();
       const tokens = upperContent.match(/\b[A-Z0-9]{6,24}\b/g) || [];
       for (const token of tokens.slice(0, 8)) {

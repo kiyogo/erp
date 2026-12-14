@@ -1473,7 +1473,7 @@ export async function initDatabaseSchema() {
     await exec(`ALTER TABLE finance_cash_web_integrations ADD COLUMN ${isPg ? 'IF NOT EXISTS ' : ''}voucher_defaults_json TEXT NOT NULL DEFAULT '{}'`);
   }
   if (isPg) {
-    // Allow match_field = 'reference' on existing PostgreSQL tables created earlier
+    // Allow match_field = 'reference' on existing PostgreSQL tables created earlier (ignore PG17+ NOT NULL check constraints)
     const mfCheck = await queryOne(`
       SELECT tc.constraint_name
       FROM information_schema.table_constraints tc
@@ -1483,11 +1483,13 @@ export async function initDatabaseSchema() {
         AND tc.table_name = 'finance_cash_auto_rules'
         AND tc.constraint_type = 'CHECK'
         AND cc.check_clause LIKE '%match_field%'
+        AND cc.check_clause LIKE '%content%'
         AND cc.check_clause NOT LIKE '%reference%'
       LIMIT 1
     `).catch(() => null);
     if (mfCheck?.constraint_name) {
-      await exec(`ALTER TABLE finance_cash_auto_rules DROP CONSTRAINT "${mfCheck.constraint_name}"`);
+      await exec(`ALTER TABLE finance_cash_auto_rules DROP CONSTRAINT IF EXISTS "${mfCheck.constraint_name}"`);
+      await exec('ALTER TABLE finance_cash_auto_rules DROP CONSTRAINT IF EXISTS finance_cash_auto_rules_match_field_check');
       await exec("ALTER TABLE finance_cash_auto_rules ADD CONSTRAINT finance_cash_auto_rules_match_field_check CHECK (match_field IN ('content', 'counterparty', 'reference', 'any'))");
     }
   }

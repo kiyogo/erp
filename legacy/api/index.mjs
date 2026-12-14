@@ -18971,6 +18971,10 @@ async function handleRequest(request, response) {
             debitAccount: `TK ${dstAcc}`,
             creditAccount: `TK ${srcAcc}`,
             amount,
+            lines: [
+              { account: `TK ${dstAcc}`, debit: amount, credit: 0, note: `Nhận điều chuyển vào ${destination.name}`, bankAccountId: destination.key },
+              { account: `TK ${srcAcc}`, debit: 0, credit: amount, note: `Chuyển điều chuyển từ ${source.name}`, bankAccountId: source.key },
+            ],
             sourceModule: 'internal_transfer',
             sourceReference: `internal-transfer:${id}`,
           },
@@ -18982,6 +18986,10 @@ async function handleRequest(request, response) {
             debitAccount: `TK ${feeAcc}`,
             creditAccount: `TK ${srcAcc}`,
             amount: fee,
+            lines: [
+              { account: `TK ${feeAcc}`, debit: fee, credit: 0, note: `Phí điều chuyển nội bộ (${source.name})` },
+              { account: `TK ${srcAcc}`, debit: 0, credit: fee, note: `Trích phí từ ${source.name}`, bankAccountId: source.key },
+            ],
             sourceModule: 'internal_transfer',
             sourceReference: `internal-transfer:${id}`,
           }] : []),
@@ -19045,6 +19053,9 @@ async function handleRequest(request, response) {
           const orig = parseJsonObject(glRow.payload_json);
           if (orig.status === 'Đã ghi sổ cái' && !orig.reversedByEntryKey) {
             const contraKey = `reverse:${ledgerKey}:${randomUUID().slice(0, 8)}`;
+            const contraLines = Array.isArray(orig.lines) && orig.lines.length
+              ? orig.lines.map(line => ({ ...line, debit: Number(line.credit || 0), credit: Number(line.debit || 0) }))
+              : undefined;
             const contra = {
               key: contraKey,
               voucherCode: `DAO-${String(orig.voucherCode || ledgerKey).slice(0, 48)}`,
@@ -19053,6 +19064,7 @@ async function handleRequest(request, response) {
               debitAccount: orig.creditAccount,
               creditAccount: orig.debitAccount,
               amount: orig.amount,
+              ...(contraLines ? { lines: contraLines } : {}),
               author: actor.name,
               authorId: actor.id,
               status: 'Đã ghi sổ cái',

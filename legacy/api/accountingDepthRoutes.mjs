@@ -94,6 +94,17 @@ export async function handleAccountingDepthRoutes(request, response, resource, u
     }
     const profile = await requireAccountingProfile();
     await requireOpenLedgerPeriod(entryDate, profile);
+    if (sourceModule && sourceReference) {
+      const existingGlRows = await listScope('finance_general_ledger', 1000);
+      const duplicate = existingGlRows.find((row) =>
+        String(row.sourceModule || '') === String(sourceModule)
+        && String(row.sourceReference || '') === String(sourceReference)
+        && !/hủy|đảo|nháp/i.test(String(row.status || '')),
+      );
+      if (duplicate) {
+        throw new HttpError(409, `Chứng từ nguồn ${sourceModule}:${sourceReference} đã được ghi Sổ Cái (${duplicate.voucherCode || duplicate.key}), chặn hạch toán trùng.`);
+      }
+    }
     const glKey = randomUUID();
     const ts = now();
     const firstDebit = glLines.find((l) => Number(l.debit || 0) > 0)?.account || '';
