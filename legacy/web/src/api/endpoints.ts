@@ -1711,8 +1711,16 @@ export const generalLedgerApi = {
     api.get<{ docKey: string; options: any[]; summary: any[] }>(`/finance/quotes/options/${encodeURIComponent(docKey)}`),
   saveQuoteOptions: (docKey: string, options: any[]) =>
     api.put<{ docKey: string; options: any[]; summary: any[] }>(`/finance/quotes/options/${encodeURIComponent(docKey)}`, { options }),
-  allocatePurchaseLandedCost: (payload: { totalExtraCost: number; method: 'value' | 'quantity' | 'manual'; items: any[]; postToLedger?: boolean; entryDate?: string; creditAccount?: string; description?: string }) =>
-    api.post<{ allocation: any; postedEntry: any | null }>('/finance/purchases/landed-cost-allocate', payload),
+  allocatePurchaseLandedCost: (payload: { totalExtraCost: number; method: 'value' | 'quantity' | 'manual'; items: any[]; postToLedger?: boolean; entryDate?: string; creditAccount?: string; feeInvoiceRef?: string; description?: string }) =>
+    api.post<{ allocation: any; postedEntry: any | null; item?: any | null }>('/finance/purchases/landed-cost-allocate', payload),
+  reversePurchaseLandedCost: (key: string, payload: { reason: string; reverseDate?: string }) =>
+    api.post<{ item: any; reversalGl: any }>(`/finance/purchases/landed-cost-allocate/${encodeURIComponent(key)}/reverse`, payload),
+  listGrniAccruals: () =>
+    api.get<{ items: any[] }>('/finance/purchases/grni-accruals'),
+  createGrniAccrual: (payload: { receiptDate: string; supplierId?: string; supplierName: string; itemId?: string; itemName: string; quantity: number; provisionalAmountVnd: number; inventoryAccount?: string; code?: string }) =>
+    api.post<{ item: any; glRecord: any }>('/finance/purchases/grni-accruals', payload),
+  matchGrniInvoice: (key: string, payload: { invoiceNumber: string; invoiceDate: string; invoicedAmountVnd: number; invoiceVatVnd?: number; soldQuantity?: number }) =>
+    api.post<{ item: any; glRecord: any | null }>(`/finance/purchases/grni-accruals/${encodeURIComponent(key)}/match-invoice`, payload),
   listMigrationBatches: () =>
     api.get<{ batches: any[] }>('/finance/migration-bundle/history'),
   previewMigrationBundle: (payload: Record<string, unknown>) =>
@@ -1767,6 +1775,8 @@ export const generalLedgerApi = {
     api.post<{ item: any }>('/finance/deferred-revenue', payload),
   recognizeDeferredRevenue: (key: string, payload: { period: string; entryDate: string; recognizeAllRemaining?: boolean }) =>
     api.post<{ item: any; glRecord: any }>(`/finance/deferred-revenue/${encodeURIComponent(key)}/recognize`, payload),
+  cancelDeferredRevenue: (key: string, payload: { cancelDate: string; refundAccount?: string; reason: string }) =>
+    api.post<{ item: any; glRecord: any | null }>(`/finance/deferred-revenue/${encodeURIComponent(key)}/cancel`, payload),
   getRiskySupplierExposure: () =>
     api.get<{ riskyCount: number; matchedCount: number; totalExposureVnd: number; totalVatAtRiskVnd: number; matches: any[] }>('/finance/tax/risky-exposure'),
   listTreasuryPayments: () =>
@@ -1856,7 +1866,23 @@ export const generalLedgerApi = {
   saveEcommerceChannels: (channels: any[]) =>
     api.put<{ channels: any[] }>('/finance/ecommerce/channels', { channels }),
   reconcileAndPostEcommerce: (payload: Record<string, unknown>) =>
-    api.post<{ item: any; glRecord: any | null }>('/finance/ecommerce/reconcile-and-post', payload),
+    api.post<{ item: any; glRecord: any | null; replayed?: boolean }>('/finance/ecommerce/reconcile-and-post', payload),
+  checkVatDeduction: (payload: Record<string, unknown>) =>
+    api.post<{ result: any }>('/finance/tax/vat-deduction-check', payload),
+  listVatDeclarations: () =>
+    api.get<{ items: any[] }>('/finance/tax/vat-declarations'),
+  createVatDeclaration: (payload: Record<string, unknown>) =>
+    api.post<{ item: any; glRecord: any | null }>('/finance/tax/vat-declarations', payload),
+  listCitProvisionals: () =>
+    api.get<{ items: any[] }>('/finance/tax/cit-provisionals'),
+  createCitProvisional: (payload: Record<string, unknown>) =>
+    api.post<{ item: any; glRecord: any | null }>('/finance/tax/cit-provisionals', payload),
+  listFinanceLeases: () =>
+    api.get<{ items: any[] }>('/finance/assets/finance-leases'),
+  createFinanceLease: (payload: Record<string, unknown>) =>
+    api.post<{ item: any; asset: any; glRecord: any }>('/finance/assets/finance-leases', payload),
+  payFinanceLease: (key: string, payload: { paymentDate: string; principalPaidVnd: number; interestPaidVnd?: number; earlyFeeVnd?: number; cashAccount?: string; isEarlySettlement?: boolean }) =>
+    api.post<{ item: any; glRecord: any }>(`/finance/assets/finance-leases/${encodeURIComponent(key)}/pay`, payload),
 };
 
 export const inputEInvoicesApi = {

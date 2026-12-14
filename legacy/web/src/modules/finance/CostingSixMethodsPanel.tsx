@@ -36,6 +36,8 @@ export const CostingSixMethodsPanel: React.FC = () => {
   const [directLaborVnd, setDirectLaborVnd] = useState(0);
   const [overheadVnd, setOverheadVnd] = useState(0);
   const [closingWipVnd, setClosingWipVnd] = useState(0);
+  const [scrapRecoveryVnd, setScrapRecoveryVnd] = useState(0);
+  const [abnormalWasteVnd, setAbnormalWasteVnd] = useState(0);
   const [postToLedger, setPostToLedger] = useState(true);
   const [outputs, setOutputs] = useState<OutputRow[]>([
     { id: crypto.randomUUID(), code: 'TP-001', name: 'Thành phẩm hoàn thành', completedQty: 1, weightOrRatio: 1 },
@@ -69,6 +71,8 @@ export const CostingSixMethodsPanel: React.FC = () => {
     directLaborVnd: Number(directLaborVnd || 0),
     overheadVnd: Number(overheadVnd || 0),
     closingWipVnd: Number(closingWipVnd || 0),
+    scrapRecoveryVnd: Number(scrapRecoveryVnd || 0),
+    abnormalWasteVnd: Number(abnormalWasteVnd || 0),
     postToLedger,
     outputs: outputs.map((o) => ({
       code: o.code,
@@ -167,6 +171,14 @@ export const CostingSixMethodsPanel: React.FC = () => {
         <div>
           <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', marginBottom: 4 }}>Dở dang cuối kỳ TK 154 (VND)</div>
           <Input type="number" min={0} value={closingWipVnd} onChange={(e: any) => setClosingWipVnd(Number(e.target.value) || 0)} />
+        </div>
+        <div>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', marginBottom: 4 }}>Phế liệu thu hồi TK 152 (VND)</div>
+          <Input type="number" min={0} value={scrapRecoveryVnd} onChange={(e: any) => setScrapRecoveryVnd(Number(e.target.value) || 0)} />
+        </div>
+        <div>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', marginBottom: 4 }}>Tổn thất bất thường TK 632 (VND)</div>
+          <Input type="number" min={0} value={abnormalWasteVnd} onChange={(e: any) => setAbnormalWasteVnd(Number(e.target.value) || 0)} />
         </div>
       </div>
 

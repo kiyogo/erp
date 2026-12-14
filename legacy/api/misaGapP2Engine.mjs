@@ -253,7 +253,7 @@ export function computeFxOutflowRealizedGainLoss({
 
   for (const m of Array.isArray(movements) ? movements : []) {
     const fc = BigInt(Math.round(Number(m.foreignAmount || 0) * 100));
-    const rate = Number(m.rate || 0);
+    const rate = Number(m.rate ?? m.actualRate ?? 0);
     const txVnd = (fc * BigInt(Math.round(rate * 100)) + 5000n) / 10000n;
     if (m.type === 'in') {
       balForeignCents += fc;
