@@ -69,6 +69,18 @@ export function computeFourMethodInventoryValuation({
     String(a.date || '').localeCompare(String(b.date || '')),
   );
 
+  let available = Number(openingQty);
+  if (!Number.isFinite(available) || available < 0) throw new RangeError('Tồn đầu không hợp lệ.');
+  for (const m of ordered) {
+    const qty = Number(m.quantity);
+    if (!Number.isFinite(qty) || qty < 0) throw new RangeError('Số lượng không hợp lệ.');
+    if (m.type === 'in') available += qty;
+    if (m.type === 'out') {
+      if (qty > available + 1e-9) throw new RangeError('Không đủ tồn kho để tính giá xuất. Kiểm tra ngày và số lượng nhập xuất.');
+      available = Math.max(0, available - qty);
+    }
+  }
+
   if (method === 'weighted_period') {
     let totalInQty = Math.max(0, Number(openingQty || 0));
     let totalInVal = toBigIntVnd(openingValueVnd);
@@ -160,6 +172,7 @@ export function computeFourMethodInventoryValuation({
         lot.qty -= take;
         need -= take;
       }
+      if (need > 1e-9) throw new RangeError('Không đủ tồn kho của lô đã chọn.');
       totalCogs += issueCost;
       issues.push({
         ref: m.ref || '',

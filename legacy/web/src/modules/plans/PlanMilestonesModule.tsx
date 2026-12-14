@@ -1,3 +1,4 @@
+import { EmployeeNameField } from '../hr/EmployeeNameField';
 import { dataService } from '../../services/dataService';
 import React, { useEffect, useState } from 'react';
 import {
@@ -344,7 +345,7 @@ export const PlanMilestonesModule: React.FC = () => {
 
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
             <Form.Item name="owner" label="Người phụ trách" rules={[{ required: true, whitespace: true }]}>
-              <Input />
+              <EmployeeNameField placeholder="Chọn nhân sự" />
             </Form.Item>
             <Form.Item name="deadline" label="Hạn chót hoàn thành" rules={[{ required: true }]}>
               <Input type="date" />

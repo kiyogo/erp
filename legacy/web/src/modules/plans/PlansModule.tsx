@@ -1,3 +1,4 @@
+import { EmployeeNameField } from '../hr/EmployeeNameField';
 import React, { useState, useEffect } from 'react';
 import {
   PlusOutlined,
@@ -285,7 +286,7 @@ export const PlansModule: React.FC = () => {
           </Form.Item>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
             <Form.Item name="manager" label="Người phụ trách" rules={[{ required: true, message: 'Nhập người quản lý' }]}>
-              <Input placeholder="Ví dụ: Trần Tuấn Anh" />
+              <EmployeeNameField placeholder="Chọn nhân sự" />
             </Form.Item>
             <Form.Item name="department" label="Phòng ban chủ trì" rules={[{ required: true, message: 'Vui lòng chọn phòng ban' }]}>
               <Select

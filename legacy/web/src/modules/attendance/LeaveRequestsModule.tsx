@@ -1,3 +1,4 @@
+import { EmployeeNameField } from '../hr/EmployeeNameField';
 import React, { useState, useEffect } from 'react';
 import {
   PlusOutlined,
@@ -357,7 +358,7 @@ export const LeaveRequestsModule: React.FC = () => {
 
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
             <Form.Item name="handoverPerson" label="Người nhận bàn giao công việc">
-              <Input placeholder="Ví dụ: Nguyễn Văn Minh" />
+              <EmployeeNameField placeholder="Chọn nhân sự" />
             </Form.Item>
             <Form.Item name="contactPhone" label="Số điện thoại liên hệ khẩn cấp">
               <Input placeholder="0988.xxx.xxx" />

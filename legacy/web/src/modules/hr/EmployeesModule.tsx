@@ -24,9 +24,9 @@ import {
   KeyOutlined,
   FileTextOutlined,
 } from '@ant-design/icons';
-import { formatStandardCode } from '../../utils/systemCode';
+
 import { KTable } from '../../components/KTable';
-import { EmployeeQuickFormFields } from './EmployeeQuickCreateDialog';
+import { EmployeeQuickCreateDialog, EmployeeQuickFormFields } from './EmployeeQuickCreateDialog';
 import { Modal, Drawer, Form, Input, Select, Button, message, Tag, Progress, Card, Tooltip, Dropdown } from '../../custom-ui';
 import { exportRowsToXlsx } from '../../utils/fileExporter';
 import { EnterpriseEmployee, employeesApi, systemApi, collectionsApi } from '../../api/endpoints';
@@ -125,6 +125,7 @@ export const EmployeesModule: React.FC = () => {
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const [deptFilter, setDeptFilter] = useState<string>('all');
 
+  const [createOpen, setCreateOpen] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -300,16 +301,6 @@ export const EmployeesModule: React.FC = () => {
 
         await employeesApi.update(editingEmp.id, formattedValues);
         message.success(`Đã đồng bộ hồ sơ, tài khoản và thư mục cho ${values.name}.`);
-      } else {
-        const response = await employeesApi.create(formattedValues);
-        const delivery = response.data?.delivery;
-        if (delivery?.status === 'sent') {
-          message.success(`Đã tạo tài khoản, hồ sơ và thư mục /Nhân Sự; email kích hoạt đã gửi tới ${values.email}.`);
-        } else if (delivery?.status === 'failed') {
-          message.warning(`Đã tạo tài khoản chờ kích hoạt. Gửi email thất bại: ${delivery.message || 'Lỗi SMTP'}`);
-        } else {
-          message.warning(`Đã tạo tài khoản chờ kích hoạt và thư mục /Nhân Sự. ${delivery?.message || 'Cần cấu hình cổng email để gửi liên kết.'}`);
-        }
       }
       setModalOpen(false);
       setEditingEmp(null);
@@ -769,17 +760,8 @@ export const EmployeesModule: React.FC = () => {
             type="primary"
             icon={<PlusOutlined />}
             onClick={async () => {
-              setEditingEmp(null);
-              form.resetFields();
               await refreshOrgUnitOptions();
-              form.setFieldsValue({
-                code: formatStandardCode('NV'),
-                department: [],
-                position: [],
-                status: 'Chính thức',
-                joinDate: new Date().toISOString().substring(0, 10),
-              });
-              setModalOpen(true);
+              setCreateOpen(true);
             }}
             style={{ backgroundColor: '#009688', borderColor: '#009688' }}
           >
@@ -793,7 +775,10 @@ export const EmployeesModule: React.FC = () => {
         <KTable loading={loading} dataSource={filteredData} columns={columns} pagination={{ pageSize: 8 }} />
       </div>
 
-      {/* MODAL: Tạo / Sửa Nhanh Nhân Sự */}
+      <EmployeeQuickCreateDialog open={createOpen} onClose={() => setCreateOpen(false)}
+        onCreated={() => { void loadData(false); }} existingEmployees={data}
+        orgUnitOptions={orgUnitOptions} positionOptions={positionOptions} workStatusOptions={workStatusOptions} />
+
       <Modal
         title={editingEmp ? `Chỉnh sửa nhân sự: ${editingEmp.name}` : 'Thêm mới nhân sự'}
         open={modalOpen}

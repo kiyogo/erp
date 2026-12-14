@@ -1,9 +1,10 @@
+import { formatStandardCode } from '../../utils/systemCode';
 import React, { useEffect, useState } from 'react';
 import { Form, Input, Select, Button, Modal, message } from '../../custom-ui';
 import { EmployeePayload, EnterpriseEmployee, employeesApi } from '../../api/endpoints';
 import {
   dataService,
-  generateShortCode,
+
   isTempClientKey,
   resolveCanonicalEntityId,
 } from '../../services/dataService';
@@ -42,13 +43,16 @@ export const EmployeeQuickFormFields: React.FC<Pick<Props, 'orgUnitOptions' | 'p
 
 export const EmployeeQuickCreateDialog: React.FC<Props> = ({ open, onClose, onCreated, existingEmployees = [], orgUnitOptions, positionOptions, workStatusOptions }) => {
   const [form] = Form.useForm();
+  const initialized = React.useRef(false);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open) { initialized.current = false; return; }
+    if (initialized.current) return;
+    initialized.current = true;
     form.resetFields();
     form.setFieldsValue({
-      code: `NV-${generateShortCode(5)}`,
+      code: formatStandardCode('NV'),
       department: [],
       position: [],
       status: workStatusOptions.find(item => item.value === 'Chính thức')?.value || workStatusOptions[0]?.value,
@@ -87,7 +91,9 @@ export const EmployeeQuickCreateDialog: React.FC<Props> = ({ open, onClose, onCr
         key: canonicalId,
       };
       dataService.cacheEmployee(normalized);
-      message.success('Đã thêm nhân viên.');
+      const delivery = response.data?.delivery;
+      if (delivery?.status === 'sent') message.success('Đã tạo nhân viên và gửi email kích hoạt.');
+      else message.warning(delivery?.message || 'Đã thêm nhân viên. Kiểm tra trạng thái gửi email kích hoạt.');
       onClose();
       onCreated(normalized);
     } catch (error: any) {

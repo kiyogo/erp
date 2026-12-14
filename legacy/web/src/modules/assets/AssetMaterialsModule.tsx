@@ -1,3 +1,4 @@
+import { EmployeeNameField } from '../hr/EmployeeNameField';
 import React, { useState } from 'react';
 import {
   PlusOutlined,
@@ -555,7 +556,7 @@ export const AssetMaterialsModule: React.FC = () => {
 
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
             <Form.Item name="handler" label="Người thực hiện / Thủ kho" rules={[{ required: true }]}>
-              <Input placeholder="Ví dụ: Nguyễn Văn Hải" />
+              <EmployeeNameField placeholder="Chọn nhân sự" />
             </Form.Item>
             <Form.Item name="reason" label="Lý do nhập/xuất">
               <Input placeholder="Ví dụ: Thay thế ổ hỏng, bảo dưỡng định kỳ..." />

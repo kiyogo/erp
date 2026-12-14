@@ -384,6 +384,7 @@ test('HTKK XML exports strictly filter by from/to period across all 4 forms and 
     residency: 'resident',
     amount: 3_000_000,
     paymentDate: '2026-12-03',
+    requestedWithholding: true,
     commitment: false,
   }, 201);
 

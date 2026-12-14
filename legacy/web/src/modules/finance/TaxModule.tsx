@@ -1,3 +1,5 @@
+import { CoaAccountSelect } from './FinanceMasterSelects';
+import { EmployeeNameField } from '../hr/EmployeeNameField';
 import { dataService } from '../../services/dataService';
 import React, { useEffect, useRef, useState } from 'react';
 import {
@@ -882,7 +884,7 @@ export const TaxModule: React.FC = () => {
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
             <Form.Item name="businessUnit" label="Đơn vị hoặc chi nhánh"><Input maxLength={180} /></Form.Item>
-            <Form.Item name="assignee" label="Người phụ trách"><Input maxLength={180} /></Form.Item>
+            <Form.Item name="assignee" label="Người phụ trách"><EmployeeNameField placeholder="Chọn nhân sự" /></Form.Item>
           </div>
           <Form.Item name="notes" label="Ghi chú nội bộ"><Input maxLength={1000} /></Form.Item>
           <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 4 }}>
@@ -920,8 +922,8 @@ export const TaxModule: React.FC = () => {
             <Form.Item name="legalBasis" label="Văn bản áp dụng" rules={[{ required: true, whitespace: true }]}><Input placeholder="Số hiệu văn bản và điều khoản cần đối chiếu" /></Form.Item>
             <Form.Item name="effectiveFrom" label="Ngày hiệu lực" rules={[{ required: true, message: 'Chọn ngày hiệu lực.' }]}><DatePicker style={{ width: '100%' }} placeholder="Chọn ngày" /></Form.Item>
             <Form.Item name="effectiveTo" label="Ngày hết hiệu lực"><DatePicker allowClear style={{ width: '100%' }} placeholder="Chọn ngày nếu đã xác định" /></Form.Item>
-            <Form.Item name="debitAccount" label="Tài khoản Nợ tham chiếu"><Input placeholder="Mã tài khoản theo chế độ áp dụng" /></Form.Item>
-            <Form.Item name="creditAccount" label="Tài khoản Có tham chiếu"><Input placeholder="Mã tài khoản theo chế độ áp dụng" /></Form.Item>
+            <Form.Item name="debitAccount" label="Tài khoản Nợ tham chiếu"><CoaAccountSelect /></Form.Item>
+            <Form.Item name="creditAccount" label="Tài khoản Có tham chiếu"><CoaAccountSelect /></Form.Item>
           </div>
           <Form.Item name="conditions" label="Điều kiện áp dụng"><Input.TextArea rows={2} maxLength={1000} /></Form.Item>
           <Form.Item name="exceptions" label="Ngoại lệ"><Input.TextArea rows={2} maxLength={1000} /></Form.Item>
@@ -949,7 +951,7 @@ export const TaxModule: React.FC = () => {
               { value: 'Thông tin', label: 'Thông tin' }, { value: 'Thấp', label: 'Thấp' }, { value: 'Trung bình', label: 'Trung bình' }, { value: 'Cao', label: 'Cao' },
             ]} /></Form.Item>
             <Form.Item name="invoiceReference" label="Mã hóa đơn liên quan"><Input maxLength={160} placeholder="Mã hóa đơn nếu có" /></Form.Item>
-            <Form.Item name="assignee" label="Người xử lý"><Input maxLength={180} /></Form.Item>
+            <Form.Item name="assignee" label="Người xử lý"><EmployeeNameField placeholder="Chọn nhân sự" /></Form.Item>
           </div>
           <Form.Item name="riskIndicators" label="Dấu hiệu cần rà soát"><Input.TextArea rows={2} maxLength={1000} placeholder="Ghi nội dung quan sát được từ nguồn, không ghi kết luận suy đoán" /></Form.Item>
           <Form.Item name="reviewOutcome" label="Kết quả rà soát"><Input.TextArea rows={2} maxLength={1000} /></Form.Item>
@@ -980,7 +982,7 @@ export const TaxModule: React.FC = () => {
             <Input type="number" min={1} max={selectedTax ? Math.max(0, selectedTax.amountPayable - selectedTax.amountPaid) : undefined} step={1} />
           </Form.Item>
           <Form.Item name="debitAccount" label="Tài khoản Nợ phải trả thuế" rules={[{ required: true, whitespace: true, message: 'Nhập tài khoản Nợ theo hệ thống tài khoản doanh nghiệp.' }]}>
-            <Input maxLength={24} placeholder="Nhập mã tài khoản thuế phải trả" />
+            <CoaAccountSelect />
           </Form.Item>
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 14 }}>
             <Button onClick={() => { setPaymentModalOpen(false); paymentForm.resetFields(); setSelectedTax(null); }}>Hủy</Button>

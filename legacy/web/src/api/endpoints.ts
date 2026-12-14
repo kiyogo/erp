@@ -2099,6 +2099,7 @@ export interface TaxHubPolicy {
     companyName: string;
     taxCode: string;
     registrationDate: string;
+    revenueExemptionReviewedYear?: number | null;
     firstTimeSme: boolean;
     vatMethod: 'deduction' | 'direct';
     filingCycle: 'quarterly' | 'monthly';

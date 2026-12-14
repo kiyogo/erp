@@ -1,3 +1,4 @@
+import { CoaAccountSelect } from './FinanceMasterSelects';
 import React, { useCallback, useEffect, useState } from 'react';
 import { BankOutlined, PlusOutlined, ReloadOutlined, SafetyCertificateOutlined } from '@ant-design/icons';
 import { Alert, Button, Input, Modal, Select, Tag, message } from '../../custom-ui';
@@ -153,7 +154,7 @@ export const TaxRiskyAndTreasuryPanel: React.FC<{ mode: 'treasury' | 'riskyScan'
               </div>
               <div>
                 <div style={{ fontSize: 13, marginBottom: 4 }}>TK Nợ thuế</div>
-                <Input value={draft.taxAccount} onChange={(e: any) => setDraft((p) => ({ ...p, taxAccount: e.target.value }))} />
+                <CoaAccountSelect value={draft.taxAccount} onChange={(taxAccount) => setDraft((p) => ({ ...p, taxAccount }))} />
               </div>
               <div>
                 <div style={{ fontSize: 13, marginBottom: 4 }}>TK Có nguồn tiền</div>

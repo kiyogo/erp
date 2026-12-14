@@ -133,7 +133,7 @@ export function defaultTaxPolicy() {
         },
       ],
       casualWithholdingRate: 0.10,
-      casualThreshold: 2_000_000,
+      casualThreshold: 5_000_000,
       nonResidentRate: 0.20,
       baseSalarySets: [
         { from: '2024-07', amount: 2_340_000, basis: 'ND 73/2024/ND-CP' },
@@ -762,9 +762,18 @@ export function calculateCitProjection({
     }
   }
 
+  // Only use a reviewed, annualized prior-year amount for an existing company.
+  // A missing revenue figure or an unverified group relationship is not approval.
+  const profile = effective.companyTaxProfile;
+  const smallCandidate = Number(taxYear) >= 2026 && prevRev !== null && prevRev <= 1_000_000_000;
+  const revenueExempt = smallCandidate && Number(profile.revenueExemptionReviewedYear) === Number(taxYear)
+    && profile.previousYearRevenue != null && String(profile.previousYearRevenue).trim() !== ''
+    && Number(profile.previousYearRevenue) === prevRev
+    && ISO_DATE_RE.test(regDate) && Number(regDate.slice(0, 4)) < Number(taxYear);
+  if (revenueExempt) reductionPercent = 100;
   const taxableProfit = Math.max(0, profit);
   const grossCit = Math.round(taxableProfit * baseRate);
-  const exemptedCit = smeExempt ? Math.round(grossCit * reductionPercent / 100) : 0;
+  const exemptedCit = (smeExempt || revenueExempt) ? Math.round(grossCit * reductionPercent / 100) : 0;
   const payableCit = Math.max(0, grossCit - exemptedCit);
   const warning = prevRev === null
     ? 'Chưa có dữ liệu doanh thu năm trước (cấu hình hoặc sổ năm trước); tạm áp dụng mức thuế suất phổ thông.'
@@ -784,8 +793,11 @@ export function calculateCitProjection({
     grossCit,
     exemptedCit,
     payableCit,
-    warning,
-    basis: smeExempt ? effective.cit.smeExemption.basis : 'Luat TNDN 67/2025/QH15 Dieu 10',
+    revenueExempt,
+    warning: smallCandidate && !revenueExempt && !smeExempt
+      ? 'Kiểm tra miễn thuế theo NĐ 141/2026: xác nhận doanh thu quy đổi, thời gian hoạt động và quan hệ liên kết trước khi sử dụng số dự tính.'
+      : warning,
+    basis: revenueExempt ? 'NĐ 141/2026/NĐ-CP, khoản 15 Điều 4 NĐ 320/2025/NĐ-CP' : smeExempt ? effective.cit.smeExemption.basis : 'Luat TNDN 67/2025/QH15 Dieu 10',
   };
 }
 

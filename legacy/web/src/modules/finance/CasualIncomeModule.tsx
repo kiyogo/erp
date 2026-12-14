@@ -16,6 +16,7 @@ export const CasualIncomeModule: React.FC = () => {
   const [months, setMonths] = useState<Array<{ month: string; payments: number; amount: number; tax: number }>>([]);
   const [warnings, setWarnings] = useState<string[]>([]);
   const [open, setOpen] = useState(false);
+  const [requestedWithholding, setRequestedWithholding] = useState(false);
   const [commitment, setCommitment] = useState(false);
   const [preview, setPreview] = useState<CasualIncomeRecord | null>(null);
   const [saving, setSaving] = useState(false);
@@ -34,7 +35,7 @@ export const CasualIncomeModule: React.FC = () => {
   };
   useEffect(() => { void load(); }, [year]);
 
-  const inputOf = (values: any) => ({ ...values, amount: Number(values.amount), commitment });
+  const inputOf = (values: any) => ({ ...values, amount: Number(values.amount), requestedWithholding, commitment });
 
   const runPreview = async () => {
     try {
@@ -83,7 +84,7 @@ export const CasualIncomeModule: React.FC = () => {
         ))}
       </div>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, marginBottom: 12, flexWrap: 'wrap' }}>
-        <Alert type="info" showIcon message="Cá nhân cư trú: khấu trừ 10% mỗi lần trả từ 2.000.000 đồng, trừ người có cam kết 08/CK-TNCN và mã số thuế; cá nhân không cư trú: 20%. Số thuế tổng hợp theo tháng để kê khai tờ khai 05/KK-TNCN." />
+        <Alert type="info" showIcon message="Cá nhân cư trú không ký hợp đồng hoặc hợp đồng dưới 3 tháng: ngưỡng khấu trừ 10% là 2 triệu đồng/lần trước 01/07/2026 và 5 triệu từ ngày này, trừ cam kết hợp lệ. Cá nhân không cư trú áp dụng 20%." />
         <div style={{ display: 'flex', gap: 8 }}>
           <Select value={year} options={PIT_YEAR_OPTIONS} onChange={(value) => setYear(Number(value))} style={{ width: 140 }} />
           <Button icon={<DownloadOutlined />} disabled={!data.length} onClick={() => {
@@ -93,7 +94,7 @@ export const CasualIncomeModule: React.FC = () => {
             ], data);
             message.success(`Đã xuất ${count} dòng.`);
           }}>Xuất sổ</Button>
-          <Button type="primary" icon={<PlusOutlined />} onClick={() => { form.resetFields(); form.setFieldsValue({ residency: 'resident', contractType: 'none', paymentDate: today() }); setCommitment(false); setPreview(null); setOpen(true); }} style={{ backgroundColor: '#009688', borderColor: '#009688' }}>Thêm lần chi trả</Button>
+          <Button type="primary" icon={<PlusOutlined />} onClick={() => { form.resetFields(); form.setFieldsValue({ residency: 'resident', contractType: 'none', paymentDate: today() }); setRequestedWithholding(false); setCommitment(false); setPreview(null); setOpen(true); }} style={{ backgroundColor: '#009688', borderColor: '#009688' }}>Thêm lần chi trả</Button>
         </div>
       </div>
       <div className="transparent-table-card">
@@ -117,7 +118,10 @@ export const CasualIncomeModule: React.FC = () => {
             <Form.Item name="amount" label="Số tiền trả" rules={[{ required: true }]}><Input type="number" min={1} step={1} placeholder="VNĐ" /></Form.Item>
             <Form.Item name="paymentDate" label="Ngày chi trả" rules={[{ required: true }]}><Input type="date" /></Form.Item>
           </div>
-          <Checkbox checked={commitment} onChange={(event) => setCommitment(event.target.checked)}>
+          <Checkbox checked={requestedWithholding} disabled={commitment} onChange={(event) => { setRequestedWithholding(event.target.checked); setPreview(null); }}>
+            Cá nhân cư trú yêu cầu khấu trừ 10% khi nhận dưới 5 triệu đồng/lần từ 01/07/2026
+          </Checkbox>
+          <Checkbox disabled={requestedWithholding} checked={commitment} onChange={(event) => setCommitment(event.target.checked)}>
             Người nhận đã nộp cam kết 08/CK-TNCN (chỉ có một nguồn thu nhập, ước tính cả năm chưa đến mức phải nộp thuế, đã có mã số thuế)
           </Checkbox>
           {preview && (

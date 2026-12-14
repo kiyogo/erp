@@ -3073,8 +3073,8 @@ test('foreign contractor tax records compute VAT and CIT on the server, gross up
   await request('/collections/finance_contractor_taxes', 'POST', { record: { key: 'forged' } }, 409);
 });
 
-test('casual income payments withhold 10% from 2 million, honour 08/CK-TNCN commitments and summarise by month', async () => {
-  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+test('casual income before July 2026: 2 million threshold, commitments and monthly summary', async () => {
+  const today = '2026-06-25';
   const base = { payeeName: 'Cộng tác viên A', identityNumber: '001203004567', description: 'Dịch bài viết', contractType: 'none', paymentDate: today, residency: 'resident', amount: 3_000_000, tax: 0 };
   assert.equal((await request('/finance/casual-income', 'POST', { ...base, preview: true })).result.tax, 300_000);
   await request('/finance/casual-income', 'POST', { ...base, contractType: 'labor' }, 422);

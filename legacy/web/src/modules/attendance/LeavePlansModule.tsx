@@ -1,3 +1,4 @@
+import { EmployeeNameField } from '../hr/EmployeeNameField';
 import { dataService } from '../../services/dataService';
 import { collectionsApi } from '../../api/endpoints';
 import { downloadFile, generateValidXlsxBlob } from '../../utils/fileExporter';
@@ -357,7 +358,7 @@ export const LeavePlansModule: React.FC = () => {
 
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
             <Form.Item name="handoverPerson" label="Nhân sự tiếp nhận bàn giao" rules={[{ required: true }]}>
-              <Input placeholder="Ví dụ: Đặng Đình Long" />
+              <EmployeeNameField placeholder="Chọn nhân sự" />
             </Form.Item>
             <Form.Item name="approverId" label="Cán bộ phê duyệt dự kiến">
               <EmployeeSelect

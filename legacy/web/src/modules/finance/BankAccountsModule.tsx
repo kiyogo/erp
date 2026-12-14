@@ -1,3 +1,4 @@
+import { EmployeeNameField } from '../hr/EmployeeNameField';
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import {
   useLocation,
@@ -183,7 +184,7 @@ export const BankAccountsModule: React.FC = () => {
   const [hrEmployees, setHrEmployees] = useState<Array<{ id: string; name: string; employeeCode: string; department: string }>>([]);
   const [legalEntityOptions, setLegalEntityOptions] = useState<string[]>([]);
   const [owningUnitOptions, setOwningUnitOptions] = useState<string[]>([]);
-  const [quickAddTarget, setQuickAddTarget] = useState<'legalEntity' | 'owningUnit' | 'manager' | null>(null);
+  const [quickAddTarget, setQuickAddTarget] = useState<'legalEntity' | 'owningUnit' | null>(null);
   const [quickAddSaving, setQuickAddSaving] = useState(false);
   const [quickAddForm] = Form.useForm();
   const [managerAssignments, setManagerAssignments] = useState<BankManagerAssignment[]>([]);
@@ -2379,16 +2380,13 @@ export const BankAccountsModule: React.FC = () => {
             <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
               <div style={{ flex: 1, minWidth: 0 }}>
                 <Form.Item name="managers" style={{ margin: 0 }}>
-                  <Select
-                    mode="multiple"
-                    showSearch
-                    placeholder="Chọn nhiều nhân sự quản lý"
-                    options={hrEmployees.map((emp) => ({
-                      value: emp.name,
-                      label: emp.employeeCode ? `${emp.name} (${emp.employeeCode})` : emp.name,
-                    }))}
-                    onChange={(selectedList: any) => {
-                      const names: string[] = [...new Set((Array.isArray(selectedList) ? selectedList.map((v: any) => String(v || '').trim()) : []).filter(Boolean))];
+                  <EmployeeNameField multiple placeholder="Chọn nhiều nhân sự quản lý"
+                    onCreated={(emp) => setHrEmployees((prev) => [
+                      ...prev.filter((item) => item.id !== emp.id),
+                      { id: String(emp.id), name: String(emp.name || emp.fullName || ''), employeeCode: String(emp.employeeCode || emp.code || ''), department: String(emp.department || '') },
+                    ])}
+                    onSelectEmployees={(employees) => {
+                      const names = Array.from(new Set(employees.map((emp) => String(emp.name || emp.fullName || '').trim()).filter(Boolean)));
                       setManagerAssignments((prev) => {
                         const byName = new Map(prev.filter((item) => item.employeeName).map((item) => [item.employeeName, item]));
                         const todayStr = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date());
@@ -2406,16 +2404,6 @@ export const BankAccountsModule: React.FC = () => {
                   />
                 </Form.Item>
               </div>
-              <Button
-                icon={<PlusOutlined />}
-                title="Thêm nhân sự mới"
-                style={{ height: 32, width: 32, padding: 0, flexShrink: 0 }}
-                onClick={() => {
-                  quickAddForm.resetFields();
-                  quickAddForm.setFieldsValue({ employeeCode: formatStandardCode('NV'), role: 'USER' });
-                  setQuickAddTarget('manager');
-                }}
-              />
             </div>
           </Form.Item>
           <Form.Item name="openedAt" label="Ngày mở tài khoản">
@@ -2553,9 +2541,7 @@ export const BankAccountsModule: React.FC = () => {
       {/* Dialog thêm mới đúng nghiệp vụ cho từng nút + (Thêm nhân sự / Thêm đơn vị / Thêm pháp nhân) */}
       <Modal
         title={
-          quickAddTarget === 'manager'
-            ? 'Thêm nhân sự mới'
-            : quickAddTarget === 'owningUnit'
+          quickAddTarget === 'owningUnit'
               ? 'Thêm đơn vị sở hữu mới'
               : 'Thêm pháp nhân sở hữu mới'
         }
@@ -2570,33 +2556,7 @@ export const BankAccountsModule: React.FC = () => {
           onFinish={async (vals: any) => {
             setQuickAddSaving(true);
             try {
-              if (quickAddTarget === 'manager') {
-                const res = await usersApi.create({
-                  name: vals.name,
-                  email: vals.email,
-                  password: vals.password,
-                  employeeCode: vals.employeeCode || formatStandardCode('NV'),
-                  department: vals.department || '',
-                  position: vals.position || '',
-                  phone: vals.phone || '',
-                  role: vals.role || 'USER',
-                });
-                const created = res?.data?.user || {};
-                const empName = String(created.name || vals.name).trim();
-                const empCode = String(created.employeeCode || vals.employeeCode || '').trim();
-                setHrEmployees((prev) => [
-                  ...prev,
-                  { id: String(created.id || crypto.randomUUID()), name: empName, employeeCode: empCode, department: String(vals.department || '') },
-                ]);
-                const cur: string[] = Array.isArray(form.getFieldValue('managers')) ? form.getFieldValue('managers') : [];
-                form.setFieldsValue({ managers: [...new Set([...cur, empName])] });
-                const todayStr = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date());
-                updateManagerAssignments((prev) => [
-                  ...prev,
-                  { key: crypto.randomUUID(), employeeName: empName, role: 'Theo dõi & Đối soát', managedFrom: todayStr, effectiveTo: '', scopes: ['Xem sao kê'], limitAmount: '' },
-                ]);
-                message.success(`Đã thêm nhân sự ${empName}.`);
-              } else if (quickAddTarget === 'owningUnit') {
+              if (quickAddTarget === 'owningUnit') {
                 const unitName = String(vals.name || '').trim();
                 await collectionsApi.create('business_org_units', {
                   key: `unit-${crypto.randomUUID()}`,
@@ -2635,34 +2595,6 @@ export const BankAccountsModule: React.FC = () => {
             }
           }}
         >
-          {quickAddTarget === 'manager' && (
-            <>
-              <Form.Item name="employeeCode" label="Mã nhân viên" rules={[{ required: true, message: 'Nhập mã nhân viên' }]}>
-                <Input />
-              </Form.Item>
-              <Form.Item name="name" label="Họ và tên" rules={[{ required: true, whitespace: true, message: 'Nhập họ và tên nhân sự' }]}>
-                <Input placeholder="Nguyễn Văn A" />
-              </Form.Item>
-              <Form.Item name="email" label="Email đăng nhập" rules={[{ required: true, message: 'Nhập email nhân sự' }]}>
-                <Input type="email" placeholder="nhanvien@congty.vn" />
-              </Form.Item>
-              <Form.Item name="password" label="Mật khẩu khởi tạo" rules={[{ required: true, message: 'Nhập mật khẩu tối thiểu 8 ký tự' }]}>
-                <Input type="password" placeholder="Tối thiểu 8 ký tự" />
-              </Form.Item>
-              <Form.Item name="department" label="Phòng ban">
-                <Select allowClear showSearch placeholder="Chọn phòng ban" options={owningUnitOptions.map((v) => ({ value: v, label: v }))} />
-              </Form.Item>
-              <Form.Item name="position" label="Chức vụ">
-                <Input placeholder="Ví dụ Kế toán viên" />
-              </Form.Item>
-              <Form.Item name="phone" label="Số điện thoại">
-                <Input placeholder="09xxxxxxxx" />
-              </Form.Item>
-              <Form.Item name="role" label="Vai trò hệ thống" initialValue="USER">
-                <Select options={[{ value: 'USER', label: 'Nhân viên' }, { value: 'ADMIN', label: 'Quản trị viên' }]} />
-              </Form.Item>
-            </>
-          )}
           {quickAddTarget === 'owningUnit' && (
             <>
               <Form.Item name="code" label="Mã đơn vị">

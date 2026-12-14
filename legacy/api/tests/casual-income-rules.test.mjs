@@ -18,7 +18,7 @@ test('cam kết 08/CK-TNCN cần mã số thuế; không cư trú 20% và không
   assert.throws(() => calculateCasualIncomeTax({ amount: 1_000_000, paymentDate: '2026-03-01', residency: 'non_resident', commitment: true }), /không cư trú/);
 });
 
-test('kỳ từ 01/7/2026 kèm cảnh báo ngưỡng chưa đối chiếu; cam kết vượt mức giảm trừ năm', () => {
-  assert.equal(calculateCasualIncomeTax({ amount: 3_000_000, paymentDate: '2026-07-01', residency: 'resident' }).warnings.length, 1);
+test('kỳ từ 01/7/2026 áp dụng ngưỡng 5 triệu; cam kết vượt mức giảm trừ năm', () => {
+  assert.equal(calculateCasualIncomeTax({ amount: 3_000_000, paymentDate: '2026-07-01', residency: 'resident' }).tax, 0);
   assert.equal(commitmentOverLimit(190_000_000, 186_000_000), true);
 });

@@ -9526,7 +9526,11 @@ async function handleRequest(request, response) {
       }
       if (decision.state === 'replay') {
         response.setHeader('X-Idempotent-Replay', 'true');
-        sendJson(response, decision.statusCode, decision.payload);
+        if (resource === '/tax-hub/events' && decision.statusCode === 201 && decision.payload?.event) {
+          sendJson(response, 200, { event: decision.payload.event, idempotent: true });
+        } else {
+          sendJson(response, decision.statusCode, decision.payload);
+        }
         return;
       }
       response.__idempotencyKey = compositeKey;
@@ -15240,12 +15244,18 @@ async function handleRequest(request, response) {
         }
       }
     }
-    const result = computeFourMethodInventoryValuation({
-      method,
-      openingQty: Number(payload.openingQty || 0),
-      openingValueVnd: Number(payload.openingValueVnd || 0),
-      movements,
-    });
+    let result;
+    try {
+      result = computeFourMethodInventoryValuation({
+        method,
+        openingQty: Number(payload.openingQty || 0),
+        openingValueVnd: Number(payload.openingValueVnd || 0),
+        movements,
+      });
+    } catch (error) {
+      if (error instanceof RangeError) throw new HttpError(422, error.message);
+      throw error;
+    }
     sendJson(response, 200, result);
     return;
   }
@@ -21872,7 +21882,7 @@ async function handleRequest(request, response) {
     const payload = await readJson(request, 16 * 1024);
     let result;
     try {
-      result = calculateCasualIncomeTax({ amount: Number(payload.amount), paymentDate: String(payload.paymentDate || ''), residency: payload.residency, commitment: payload.commitment === true, taxCode: payload.taxCode });
+      result = calculateCasualIncomeTax({ requestedWithholding: payload.requestedWithholding === true, amount: Number(payload.amount), paymentDate: String(payload.paymentDate || ''), residency: payload.residency, commitment: payload.commitment === true, taxCode: payload.taxCode });
     } catch (error) { throw new HttpError(422, error.message); }
     if (payload.preview === true) {
       sendJson(response, 200, { result });

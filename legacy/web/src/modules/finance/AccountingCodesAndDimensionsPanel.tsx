@@ -1,3 +1,4 @@
+import { CoaAccountSelect } from './FinanceMasterSelects';
 import React, { useEffect, useState } from 'react';
 import { DeleteOutlined, DownloadOutlined, EditOutlined, PlusOutlined, ReloadOutlined, SaveOutlined } from '@ant-design/icons';
 import { KTable } from '../../components/KTable';
@@ -763,10 +764,10 @@ export const AccountingCodesAndDimensionsPanel: React.FC<AccountingCodesAndDimen
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 12 }}>
             <Form.Item name="debitAccount" label="TK Nợ mặc định">
-              <Input placeholder="VD: 6427" />
+              <CoaAccountSelect />
             </Form.Item>
             <Form.Item name="creditAccount" label="TK Có mặc định">
-              <Input placeholder="VD: 1121" />
+              <CoaAccountSelect />
             </Form.Item>
             <Form.Item name="costItemCode" label="Khoản mục chi phí">
               <Input placeholder="VD: KM_QLDN" />

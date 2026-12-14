@@ -1,3 +1,4 @@
+import { EmployeeNameField } from '../hr/EmployeeNameField';
 import React, { useState } from 'react';
 import {
   PlusOutlined,
@@ -79,7 +80,7 @@ export const CertificatesModule: React.FC = () => {
     const newCert: EnterpriseCertificateItem = {
       ...values,
       key: id,
-      empCode: values.empCode || '',
+      empCode: form.getFieldValue('empCode') || '',
       companySponsored: true,
       examFee: Number(values.examFee) || 8000000,
       verificationUrl: values.verificationUrl || `https://credly.com/badges/${values.credentialId}`,
@@ -319,7 +320,7 @@ export const CertificatesModule: React.FC = () => {
 
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
             <Form.Item name="employeeName" label="Nhân sự sở hữu" rules={[{ required: true }]}>
-              <Input placeholder="Ví dụ: Hoàng Quốc Dũng" />
+              <EmployeeNameField placeholder="Chọn nhân sự" onSelectEmployee={(e) => form.setFieldsValue({ empCode: e?.employeeCode || e?.code || "", department: e?.department || "" })} />
             </Form.Item>
             <Form.Item name="department" label="Phòng ban trực thuộc" rules={[{ required: true }]}>
               <Select

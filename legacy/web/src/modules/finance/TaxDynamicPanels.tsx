@@ -1,3 +1,4 @@
+import { CoaAccountSelect } from './FinanceMasterSelects';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   ApiOutlined,
@@ -213,7 +214,26 @@ export const TaxPolicyEditorPanel: React.FC = () => {
                 value={policy.companyTaxProfile.previousYearRevenue ?? ''}
                 onChange={(e: any) => patchPolicy((d) => {
                   const raw = String(e.target.value ?? '').trim();
+                  d.companyTaxProfile.revenueExemptionReviewedYear = null;
                   d.companyTaxProfile.previousYearRevenue = raw === '' ? null : Math.max(0, Number(raw) || 0);
+                  return d;
+                })}
+              />
+            </div>
+            <div>
+              <div
+                style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginBottom: 4 }}
+                title="Chỉ nhập sau khi kiểm tra doanh nghiệp Việt Nam đang hoạt động, doanh thu năm trước quy đổi đủ 12 tháng không quá 1 tỷ và các trường hợp loại trừ do liên kết. Cần điền doanh thu và ngày đăng ký."
+              >
+                Năm xác nhận miễn TNDN theo NĐ 141/2026
+              </div>
+              <Input
+                type="number"
+                min={2026}
+                placeholder="Để trống nếu chưa xác nhận"
+                value={policy.companyTaxProfile.revenueExemptionReviewedYear ?? ''}
+                onChange={(e: any) => patchPolicy((d) => {
+                  d.companyTaxProfile.revenueExemptionReviewedYear = e.target.value ? Number(e.target.value) : null;
                   return d;
                 })}
               />
@@ -462,7 +482,7 @@ export const TaxPolicyEditorPanel: React.FC = () => {
             </div>
             <div>
               <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginBottom: 4 }}>Ngưỡng khấu trừ vãng lai</div>
-              <Input type="number" placeholder="VNĐ" value={policy.pit.casualThreshold} onChange={(e: any) => patchPolicy((d) => { d.pit.casualThreshold = Number(e.target.value) || 0; return d; })} />
+              <span>2 triệu trước 01/07/2026, 5 triệu từ 01/07/2026 (tự chọn theo ngày chi trả)</span>
             </div>
           </div>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -524,7 +544,7 @@ export const TaxPolicyEditorPanel: React.FC = () => {
             <Form.Item name="name" label="Tên dịch vụ" rules={[{ required: true }]}><Input placeholder="Dịch vụ máy chủ" /></Form.Item>
             <Form.Item name="vatMode" label="Chế độ GTGT"><Select options={[{ value: 'reduced_eligible', label: 'Giảm 8% / 10%' }, { value: 'fixed', label: 'Cố định' }]} /></Form.Item>
             <Form.Item name="fixedVatRate" label="Mức thuế"><Select options={[{ value: 10, label: '10%' }, { value: 8, label: '8%' }, { value: 5, label: '5%' }, { value: 0, label: '0%' }, { value: -2, label: 'Không chịu thuế' }, { value: -1, label: 'Không kê khai' }]} /></Form.Item>
-            <Form.Item name="revenueAccount" label="TK doanh thu"><Input placeholder="5113" /></Form.Item>
+            <Form.Item name="revenueAccount" label="TK doanh thu"><CoaAccountSelect /></Form.Item>
             <Form.Item name="unit" label="Đơn vị"><Input placeholder="Gói" /></Form.Item>
           </div>
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
@@ -562,7 +582,7 @@ export const TaxPolicyEditorPanel: React.FC = () => {
             <Form.Item name="channelType" label="Loại kênh">
               <Select options={[{ value: 'bank', label: 'Ngân hàng' }, { value: 'intermediary', label: 'Trung gian thu hộ' }, { value: 'internal', label: 'Nội bộ' }]} />
             </Form.Item>
-            <Form.Item name="ledgerAccount" label="Tài khoản"><Input placeholder="1388" /></Form.Item>
+            <Form.Item name="ledgerAccount" label="Tài khoản"><CoaAccountSelect /></Form.Item>
             <Form.Item name="feePercent" label="Tỷ lệ phí dịch vụ"><Input type="number" step="0.1" placeholder="%" /></Form.Item>
             <Form.Item name="memoPrefixesText" label="Tiền tố mã GD"><Input placeholder="DH, ORD, INV" /></Form.Item>
           </div>

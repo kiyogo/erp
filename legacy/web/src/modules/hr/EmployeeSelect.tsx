@@ -290,6 +290,11 @@ export const EmployeeSelect: React.FC<Props> = ({
               ...current.filter((item) => resolveCanonicalEntityId(item) !== canonicalId),
             ]);
             dataService.cacheEmployee(normalized);
+            if (normalized.isActive === false || (filter && !filter(normalized))) {
+              onCreated?.(normalized);
+              void reload().catch(() => {});
+              return;
+            }
             const pickedValue = pickEmployeeValue(normalized, valueKey);
             const nextSelected = multiple
               ? Array.from(new Set([...selected, pickedValue]))
