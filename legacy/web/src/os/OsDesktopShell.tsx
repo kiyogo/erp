@@ -44,6 +44,7 @@ import {
   notifyDesktopFilesChanged,
   type OfficeNewFileKind,
 } from './osDesktopFiles';
+import { dispatchOfficeOpenFile } from './office/officeFormats';
 import { getWallpaperPreset } from './osWallpapers';
 import { OsWindow } from './OsWindow';
 import { OsStartMenu } from './OsStartMenu';
@@ -253,6 +254,12 @@ export const OsDesktopShell: React.FC<OsDesktopShellProps> = ({
       }
 
       if (isOfficeEditableFile(node.name) && officeApp) {
+        dispatchOfficeOpenFile({
+          fileId: node.id,
+          fileName: node.name,
+          folderId: desktopCtx?.desktopFolderId || null,
+          folderPath: desktopCtx?.desktopPath || 'System/Desktop',
+        });
         openApp(
           officeApp,
           `${officeApp.defaultPath}?fileId=${encodeURIComponent(node.id)}&fileName=${encodeURIComponent(node.name)}`,
@@ -517,6 +524,13 @@ export const OsDesktopShell: React.FC<OsDesktopShellProps> = ({
         const uploaded = await filesApi.upload(blob, finalName, desktopCtx.desktopFolderId, 'desktop');
         message.success(`Đã tạo tệp "${finalName}" tại ${desktopCtx.desktopPath}.`);
         if (uploaded?.data?.file && officeApp && isOfficeEditableFile(finalName)) {
+          dispatchOfficeOpenFile({
+            fileId: uploaded.data.file.id,
+            fileName: finalName,
+            folderId: desktopCtx.desktopFolderId,
+            folderPath: desktopCtx.desktopPath,
+            blob,
+          });
           openApp(
             officeApp,
             `${officeApp.defaultPath}?fileId=${encodeURIComponent(uploaded.data.file.id)}&fileName=${encodeURIComponent(finalName)}`,

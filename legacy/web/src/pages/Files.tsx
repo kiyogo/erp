@@ -52,6 +52,10 @@ import { downloadFile, generateValidPdfBlob } from '../utils/fileExporter';
 import { storeFileBlob, getFileBlob, deleteFileBlob, formatFileSize, generateFileHash } from '../utils/fileStorage';
 import { extractReadableTextFromDoc, generateWordViewerHtml } from '../utils/documentViewer';
 import { OsFileIcon, inferOsFileIconKind } from '../os/osIcons';
+import { isOfficeEditableFile } from '../os/osDesktopFiles';
+import { dispatchOfficeOpenFile } from '../os/office/officeFormats';
+import { ADMIN_OS_APPS, EMPLOYEE_OS_APPS } from '../os/osApps';
+import { useOsStore } from '../os/osStore';
 
 const { Title, Text } = Typography;
 const HIDDEN_FILES_PREFERENCE_KEY = 'minepanel_files_show_hidden';
@@ -931,6 +935,27 @@ const Files: React.FC<FilesProps> = ({ initialFolder }) => {
 
   const handlePreview = async (file: FileItem) => {
     if (file.type === 'dir') return;
+
+    if (isOfficeEditableFile(file.name) && useOsStore.getState().preferences.shellMode === 'os') {
+      const targetOfficeApp = isEmployeeFilesRoute
+        ? EMPLOYEE_OS_APPS.find((a) => a.id === 'emp-office')
+        : ADMIN_OS_APPS.find((a) => a.id === 'office');
+      if (targetOfficeApp) {
+        dispatchOfficeOpenFile({
+          fileId: file.key,
+          fileName: file.name,
+          folderId: file.parentId || null,
+          folderPath: path.join('/').replace(/^\/\//, '/') || '/',
+        });
+        useOsStore
+          .getState()
+          .openApp(
+            targetOfficeApp,
+            `${targetOfficeApp.defaultPath}?fileId=${encodeURIComponent(file.key)}&fileName=${encodeURIComponent(file.name)}`,
+          );
+        return;
+      }
+    }
 
     if (file.name.match(/\.docx?$/i)) {
       await handleOpenDocxEditor(file);

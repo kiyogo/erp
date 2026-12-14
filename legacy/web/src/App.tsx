@@ -27,6 +27,7 @@ import { GenericModulePage, EmployeePortalEntry } from './components/generic/Gen
 import { IdentityVerificationPage } from './modules/employee/IdentityVerificationPage';
 import { IdentityVerificationSuccessPage } from './modules/employee/IdentityVerificationSuccessPage';
 import { OsChatApp } from './os/apps/OsChatApp';
+import { OsOfficeApp } from './os/office/OsOfficeApp';
 import FileSharePage from './pages/FileSharePage';
 import Login from './pages/Login';
 import ActivateAccount from './pages/ActivateAccount';
@@ -1024,6 +1025,9 @@ const AppLayout: React.FC = () => {
               <Route path="/admin/files" element={isAdmin ? <OsFilesApp /> : <Navigate to="/employee/files" replace />} />
               <Route path="/chat/*" element={<OsChatApp />} />
               <Route path="/admin/chat/*" element={<OsChatApp />} />
+              <Route path="/office" element={<OsOfficeApp />} />
+              <Route path="/admin/office" element={<OsOfficeApp />} />
+              <Route path="/employee/office" element={<OsOfficeApp />} />
               <Route path="/settings" element={isAdmin ? <Navigate to="/admin/settings/appearance" replace /> : <Navigate to="/employee/settings/appearance" replace />} />
               <Route path="/settings/appearance" element={isAdmin ? <Navigate to="/admin/settings/appearance" replace /> : <Navigate to="/employee/settings/appearance" replace />} />
               <Route path="/settings/security" element={isAdmin ? <Navigate to="/admin/settings/security" replace /> : <Navigate to="/employee/settings/security" replace />} />

@@ -962,6 +962,30 @@ export function generateValidXlsxBlob(rows: Array<Array<string | number | boolea
   return generateMultiSheetXlsxBlob([{ name: 'Data', rows }]);
 }
 
+export type ExportInterceptor = (payload: { filename: string; blob: Blob }) => boolean;
+
+let activeExportInterceptor: ExportInterceptor | null = null;
+
+/**
+ * Đăng ký bộ chặn xuất tệp toàn hệ thống (dùng cho luồng Xuất -> Chọn thư mục -> Mở KIYOVN Office -> Tải về máy).
+ * Nếu bộ chặn trả về true, downloadFile sẽ nhường quyền xử lý cho hộp thoại lưu/mở Office.
+ */
+export function registerExportInterceptor(interceptor: ExportInterceptor | null): void {
+  activeExportInterceptor = interceptor;
+}
+
+/** Tải trực tiếp Blob về máy người dùng (dùng từ nút Tải về máy trong KIYOVN Office hoặc lựa chọn tải trực tiếp). */
+export function saveBlobDirectlyToDevice(filename: string, blob: Blob): void {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
 export function downloadFile(filename: string, customContent?: string | Blob): void {
   const lower = filename.toLowerCase();
 
@@ -987,14 +1011,11 @@ export function downloadFile(filename: string, customContent?: string | Blob): v
     blob = new Blob([customContent], { type: 'text/plain;charset=utf-8' });
   }
 
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = filename;
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  if (activeExportInterceptor && activeExportInterceptor({ filename, blob })) {
+    return;
+  }
+
+  saveBlobDirectlyToDevice(filename, blob);
 }
 
 type ExportColumn = { title?: unknown; dataIndex?: unknown; key?: unknown };

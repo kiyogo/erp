@@ -15,6 +15,7 @@ import { DashboardPage } from '../pages/dashboard/DashboardPage';
 import { OsChatApp } from './apps/OsChatApp';
 import { OsFilesApp } from './apps/OsFilesApp';
 import { OsSettingsApp } from './apps/OsSettingsApp';
+import { OsOfficeApp } from './office/OsOfficeApp';
 import type { OsAppDefinition } from './osApps';
 import { findOsAppForPath } from './osApps';
 import { useOsStore } from './osStore';
@@ -172,6 +173,10 @@ const WindowLocationBridge: React.FC<BridgeProps> = ({
 
   if (app.id === 'chat' || app.customChrome === 'chat') {
     return <OsChatApp />;
+  }
+
+  if (app.customChrome === 'office') {
+    return <OsOfficeApp />;
   }
 
   if (!isAdmin && location.pathname.startsWith('/admin')) {
