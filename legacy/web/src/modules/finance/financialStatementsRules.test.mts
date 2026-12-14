@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { buildVietnameseFinancialStatements, computePartnerDebtAging } from './financialStatementsRules.mts';
 
-test('computePartnerDebtAging accurately classifies 5 MISA aging buckets and ignores cancelled/quote docs', () => {
+test('computePartnerDebtAging accurately classifies 5 aging buckets and ignores cancelled/quote docs', () => {
   const report = computePartnerDebtAging(
     [
       { key: 'd1', code: 'BH-01', documentDate: '2026-12-01', dueDate: '2026-12-20', partnerName: 'Công ty A', customerId: 'cust-1', amount: 10_000_000, paidAmount: 2_000_000, status: 'Đã bàn giao' },

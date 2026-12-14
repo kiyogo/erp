@@ -1,6 +1,6 @@
 /**
  * Pure Vietnam Accounting Engine for:
- * 1. Partner Debt Aging & Reconciliation (AR TK 131 & AP TK 331 — 5 MISA-standard aging buckets)
+ * 1. Partner Debt Aging & Reconciliation (AR TK 131 & AP TK 331 - 5 KIYOVN ERP aging buckets)
  * 2. Statutory Financial Statements under TT 133/2016 / TT 99/2025 / TT 200:
  *    - B01-DN: Bảng cân đối kế toán (Balance Sheet, indicators 100..440)
  *    - B02-DN: Báo cáo kết quả hoạt động kinh doanh (Income Statement, indicators 01..60)

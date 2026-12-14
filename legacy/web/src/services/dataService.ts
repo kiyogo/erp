@@ -874,6 +874,7 @@ class DataService {
       const syncEpoch = this.sessionEpoch;
       if (!syncNamespace) return;
 
+      const isAdminUser = String((user as any)?.role || '').trim().toUpperCase() === 'ADMIN';
       const [
         empRes,
         contractsRes,
@@ -885,8 +886,8 @@ class DataService {
         employeesApi.getAll(),
         contractsApi.getAll(),
         employeeProposalsApi.getAll(),
-        financeCashApi.getAll(),
-        financeBankAccountsApi.getAll(),
+        isAdminUser ? financeCashApi.getAll() : Promise.resolve({ data: { data: [] } } as any),
+        isAdminUser ? financeBankAccountsApi.getAll() : Promise.resolve({ data: { data: [] } } as any),
         notificationsApi.getAll(),
       ]);
 

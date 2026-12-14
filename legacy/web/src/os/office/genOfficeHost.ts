@@ -49,6 +49,16 @@ async function fetchActiveErpAiConnections(): Promise<AiProviderConnection[]> {
     return cachedAiCatalog.connections;
   }
   try {
+    if (typeof window !== 'undefined') {
+      const raw = window.localStorage.getItem('user') || window.sessionStorage.getItem('user');
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (String(parsed?.role || '').trim().toUpperCase() !== 'ADMIN') {
+          cachedAiCatalog = { fetchedAt: now, connections: [] };
+          return [];
+        }
+      }
+    }
     const res = await aiAgentApi.listConnections();
     const list = Array.isArray(res?.data?.connections) ? res.data.connections : [];
     const active = list
