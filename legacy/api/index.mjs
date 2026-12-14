@@ -53,6 +53,7 @@ import { COUNTERPARTY_TYPES, loanRateProblem, loanWarnings, shareholderProblem, 
 import { dependentClaimConflict, identityProblems, normalizeFamilyMembers } from './employeeRules.mjs';
 import { ARCHIVE_SECURITY_LEVELS, ARCHIVE_URGENCY_LEVELS, archiveDateIssues, docNumberWarnings, secretDocumentWarnings } from './documentRules.mjs';
 import { auditActionLabel, auditScopeLabel } from './auditLabels.mjs';
+import { handleAccountingDepthRoutes } from './accountingDepthRoutes.mjs';
 import {
   evaluatePeriodLockStatus,
   getAuditIgnoresMap,
@@ -15959,6 +15960,25 @@ async function handleRequest(request, response) {
     await db.prepare('INSERT INTO collection_records (id, scope, record_key, owner_id, payload_json, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
       .run(randomUUID(), 'finance_interbranch_eliminations', key, actor.id, JSON.stringify(record), ts, ts);
     sendJson(response, 201, { item: record });
+    return;
+  }
+
+  // Extended 133 Accounting Operations Depth Routes (TK 151, 2293, 1281, 221/222/2281, 244/344, 241, 3521/2292, RPT/Consolidation, VAS 17/29, Compliance/Archive)
+  if (
+    await handleAccountingDepthRoutes(request, response, resource, url, {
+      db,
+      now,
+      todayInVietnam,
+      readJson,
+      sendJson,
+      HttpError,
+      requireUser,
+      requireAdmin,
+      requireAccountingProfile,
+      requireOpenLedgerPeriod,
+      writeAudit,
+    })
+  ) {
     return;
   }
 
