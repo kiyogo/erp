@@ -11,6 +11,9 @@ import {
   runWorkspaceReview,
   findAssetCandidatesFromFinance,
   verifyWalletOrBankBalance,
+  getReviewPage,
+  getReviewFindingDetail,
+  compareReviewSnapshots,
   VICO_REVIEW_GROUPS,
 } from './vicoReview.mjs';
 import {
@@ -1331,7 +1334,9 @@ export const ERP_MCP_TOOLS = [
         dateFrom: { type: 'string', description: 'Từ ngày YYYY-MM-DD (giờ Việt Nam GMT+7)' },
         dateTo: { type: 'string', description: 'Đến ngày YYYY-MM-DD (giờ Việt Nam GMT+7)' },
         companyId: { type: 'string' },
+        branchId: { type: 'string' },
         limitPerGroup: { type: 'number', description: 'Số phát hiện tối đa mỗi nhóm (mặc định 15)' },
+        pageSize: { type: 'number', description: 'Số việc ưu tiên hiển thị ở trang đầu (mặc định 5)' },
       },
     },
     handler: async (args, context) => runWorkspaceReview(db, {
@@ -1342,8 +1347,86 @@ export const ERP_MCP_TOOLS = [
       dateTo: args.dateTo || '',
       periodPreset: args.periodPreset || '',
       companyId: args.companyId || '',
+      branchId: args.branchId || '',
       limitPerGroup: args.limitPerGroup || 15,
+      pageSize: args.pageSize || 5,
     }),
+  },
+  {
+    name: 'erp_review_page',
+    label: 'Xem trang tiếp theo của kết quả rà soát KIYOVN ERP',
+    category: 'system',
+    description: 'Phân trang chỉ đọc kết quả rà soát từ reviewId gần nhất mà không trùng lặp, có kiểm tra lại quyền truy cập và pháp nhân phía máy chủ.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        reviewId: { type: 'string', description: 'Mã lượt rà soát (reviewId) từ erp_review_workspace' },
+        group: { type: 'string', description: 'Lọc theo mã nhóm phân hệ (tùy chọn)' },
+        severity: { type: 'string', enum: ['', 'urgent', 'missing', 'suspect'] },
+        offset: { type: 'number', description: 'Vị trí bắt đầu (mặc định 0)' },
+        limit: { type: 'number', description: 'Số phát hiện mỗi trang (mặc định 5, tối đa 100)' },
+        companyId: { type: 'string' },
+      },
+      required: ['reviewId'],
+    },
+    handler: async (args, context) => {
+      const res = getReviewPage(args.reviewId, {
+        actor: context?.user || null,
+        companyId: args.companyId || '',
+        group: args.group || '',
+        severity: args.severity || '',
+        offset: args.offset ?? 0,
+        limit: args.limit ?? 5,
+      });
+      if (!res.ok) throw new Error(res.message || 'Không thể đọc trang rà soát.');
+      return res;
+    },
+  },
+  {
+    name: 'erp_review_finding_detail',
+    label: 'Xem bằng chứng chi tiết của một phát hiện rà soát',
+    category: 'system',
+    description: 'Tra cứu chỉ đọc dòng thời gian chứng từ, số kỳ vọng, số thực tế, công thức chênh lệch và liên kết nguồn cho 1 phát hiện theo ID hoặc số thứ tự (ví dụ "2" cho "vì sao số 2").',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        reviewId: { type: 'string', description: 'Mã lượt rà soát (reviewId)' },
+        findingRef: { type: 'string', description: 'Mã phát hiện (id), mã chứng từ (refCode) hoặc số thứ tự (ví dụ "2")' },
+        companyId: { type: 'string' },
+      },
+      required: ['reviewId', 'findingRef'],
+    },
+    handler: async (args, context) => {
+      const res = getReviewFindingDetail(args.reviewId, args.findingRef, {
+        actor: context?.user || null,
+        companyId: args.companyId || '',
+      });
+      if (!res.ok) throw new Error(res.message || 'Không tìm thấy chi tiết phát hiện.');
+      return res;
+    },
+  },
+  {
+    name: 'erp_review_compare',
+    label: 'So sánh hai lượt rà soát KIYOVN ERP',
+    category: 'system',
+    description: 'So sánh chỉ đọc giữa hai lần quét (prevReviewId và currentReviewId) để xác định mục đã xử lý hết, mục mới phát sinh và mục chưa thể khẳng định vì nguồn lỗi.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        prevReviewId: { type: 'string', description: 'Mã lượt rà soát trước' },
+        currentReviewId: { type: 'string', description: 'Mã lượt rà soát hiện tại' },
+        companyId: { type: 'string' },
+      },
+      required: ['prevReviewId', 'currentReviewId'],
+    },
+    handler: async (args, context) => {
+      const res = compareReviewSnapshots(args.prevReviewId, args.currentReviewId, {
+        actor: context?.user || null,
+        companyId: args.companyId || '',
+      });
+      if (!res.ok) throw new Error(res.message || 'Không thể so sánh hai lượt rà soát.');
+      return res;
+    },
   },
   {
     name: 'finance_verify_wallet_balance',
@@ -1360,7 +1443,12 @@ export const ERP_MCP_TOOLS = [
         dateTo: { type: 'string' },
       },
     },
-    handler: async (args) => verifyWalletOrBankBalance(db, args || {}),
+    handler: async (args, context) => {
+      if (context?.user && String(context.user.role || '').trim().toUpperCase() !== 'ADMIN') {
+        throw new Error('Không đủ quyền: chỉ quản trị viên/kế toán được phép đối chiếu số dư ngân hàng và ví.');
+      }
+      return verifyWalletOrBankBalance(db, args || {});
+    },
   },
   {
     name: 'erp_call_api',
@@ -2785,12 +2873,18 @@ export const ERP_MCP_TOOLS = [
         dateTo: { type: 'string' },
       },
     },
-    handler: async (args) => findAssetCandidatesFromFinance(db, {
-      includeAllOutflows: args?.includeAllOutflows !== false,
-      periodPreset: args?.periodPreset || '',
-      dateFrom: args?.dateFrom || '',
-      dateTo: args?.dateTo || '',
-    }),
+    handler: async (args, context) => {
+      if (context?.user && String(context.user.role || '').trim().toUpperCase() !== 'ADMIN') {
+        throw new Error('Không đủ quyền: chỉ quản trị viên/kế toán được phép quét khoản chi tài chính tìm ứng viên tài sản.');
+      }
+      return findAssetCandidatesFromFinance(db, {
+        includeAllOutflows: args?.includeAllOutflows !== false,
+        periodPreset: args?.periodPreset || '',
+        dateFrom: args?.dateFrom || '',
+        dateTo: args?.dateTo || '',
+        companyId: args?.companyId || '',
+      });
+    },
   },
   {
     name: 'assets_create_item',
