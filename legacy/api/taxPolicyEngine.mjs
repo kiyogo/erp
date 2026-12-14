@@ -869,7 +869,11 @@ export function evaluateInputVatEligibility(doc = {}, options = {}, policy = act
 
   const docDate = String(doc.documentDate || doc.document_date || '').slice(0, 10);
   const dueDate = String(doc.dueDate || doc.due_date || '').slice(0, 10);
-  const amount = Math.max(0, Math.round(Number(doc.amount || 0)));
+  const amount = Math.max(0, Math.round(Number(doc.amount ?? doc.totalAmount ?? 0)));
+  const sameDaySameSupplierTotal = Math.max(
+    amount,
+    Math.round(Number(options.sameDaySameSupplierTotal ?? doc.sameDaySameSupplierTotal ?? 0)),
+  );
   const vatAmount = Math.max(0, Math.round(Number(doc.vatAmount ?? doc.vat_amount ?? 0)));
   const paidAmount = Math.max(0, Math.round(Number(doc.paidAmount ?? doc.paid_amount ?? 0)));
   const purchaseBase = Math.max(0, amount - vatAmount);
@@ -879,10 +883,14 @@ export function evaluateInputVatEligibility(doc = {}, options = {}, policy = act
   const subtype = String(doc.subtype || '').trim();
   const docAppCode = String(doc.appCode || doc.app_code || '').trim().toLowerCase();
   const invoiceVerificationStatus = String(doc.invoiceVerificationStatus || doc.verificationStatus || 'unverified').toLowerCase();
-  const paymentMethod = normalizePaymentMethod(doc.paymentMethod || doc.payment_method);
+  const rawPaymentMethod = String(doc.paymentMethod || doc.payment_method || '').trim().toLowerCase();
+  const isOffsetPayment = /bù trừ|bu tru|offset/.test(rawPaymentMethod);
+  const paymentMethod = isOffsetPayment ? 'offset' : normalizePaymentMethod(doc.paymentMethod || doc.payment_method);
   const hasNonCashProof = Boolean(
     doc.hasNonCashProof
+    || doc.hasNonCashEvidence
     || doc.nonCashProofRef
+    || (isOffsetPayment && (doc.hasOffsetAgreement || doc.nonCashProofRef))
     || (paymentMethod === 'bank_transfer' && (doc.bankProofVerified === true || paidAmount > 0))
   );
 
@@ -962,7 +970,7 @@ export function evaluateInputVatEligibility(doc = {}, options = {}, policy = act
     });
   }
 
-  if (amount >= threshold) {
+  if (sameDaySameSupplierTotal >= threshold) {
     if (paymentMethod === 'cash_deposit_to_bank') {
       reasons.push({
         code: 'CASH_DEPOSIT_NOT_NON_CASH',
@@ -970,9 +978,12 @@ export function evaluateInputVatEligibility(doc = {}, options = {}, policy = act
         legalBasis: `${thresholdInfo.basis}; NĐ 181/2025/NĐ-CP Điều 26`,
       });
     } else if (paymentMethod === 'cash') {
+      const isAggregateTrigger = amount < threshold && sameDaySameSupplierTotal >= threshold;
       reasons.push({
-        code: 'CASH_PAYMENT_OVER_THRESHOLD',
-        message: `Hóa đơn giá trị ${amount.toLocaleString('vi-VN')} ₫ (>= ${threshold.toLocaleString('vi-VN')} ₫) thanh toán tiền mặt không đủ điều kiện khấu trừ thuế GTGT đầu vào.`,
+        code: isAggregateTrigger ? 'SAME_DAY_SUPPLIER_AGGREGATE_OVER_THRESHOLD' : 'CASH_PAYMENT_OVER_THRESHOLD',
+        message: isAggregateTrigger
+          ? `Tổng các hóa đơn mua cùng ngày từ cùng một nhà cung cấp đạt ${sameDaySameSupplierTotal.toLocaleString('vi-VN')} ₫ (>= ${threshold.toLocaleString('vi-VN')} ₫) nhưng thanh toán tiền mặt nên không đủ điều kiện khấu trừ thuế GTGT đầu vào.`
+          : `Hóa đơn giá trị ${amount.toLocaleString('vi-VN')} ₫ (>= ${threshold.toLocaleString('vi-VN')} ₫) thanh toán tiền mặt không đủ điều kiện khấu trừ thuế GTGT đầu vào.`,
         legalBasis: `${thresholdInfo.basis}; NĐ 181/2025/NĐ-CP Điều 26`,
       });
     } else if (!hasNonCashProof) {

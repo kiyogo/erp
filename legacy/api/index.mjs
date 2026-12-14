@@ -11785,12 +11785,17 @@ async function handleRequest(request, response) {
     const payload = await readJson(request, 16 * 1024);
     const period = requiredText(payload.period, 'Kỳ kiểm tra', 12);
     const ruleCode = requiredText(payload.ruleCode, 'Mã quy tắc', 80);
-    if (/^B01\b/i.test(ruleCode)) {
-      throw new HttpError(422, 'Quy tắc B01 (Tiền âm) là lỗi chặn cứng khóa sổ, không được phép bỏ qua.');
+    if (/^(B01|B02|G01|GL_UNBALANCED|UNBALANCED)\b/i.test(ruleCode) || /mất\s*cân\s*đối/i.test(ruleCode)) {
+      throw new HttpError(422, 'Quy tắc chặn cứng (Tiền âm hoặc Mất cân đối Nợ/Có Sổ Cái) không được phép bỏ qua.');
     }
     const fingerprint = requiredText(payload.fingerprint, 'Dấu vân tay dữ liệu', 64);
     const reason = requiredText(payload.reason, 'Lý do bỏ qua cảnh báo', 500);
     if (reason.length < 6) throw new HttpError(422, 'Lý do bỏ qua cần ít nhất 6 ký tự.');
+    const defaultExpiry = new Date(Date.now() + 30 * 86400 * 1000).toISOString().slice(0, 10);
+    const expiresAt = requiredIsoDate(payload.expiresAt || defaultExpiry, 'Thời hạn bỏ qua cảnh báo');
+    if (expiresAt < todayInVietnam()) {
+      throw new HttpError(422, 'Thời hạn bỏ qua cảnh báo không thể ở quá khứ.');
+    }
     const ignoresMap = await getAuditIgnoresMap(db);
     const ts = now();
     ignoresMap[`${period}:${ruleCode}`] = {
@@ -11798,6 +11803,7 @@ async function handleRequest(request, response) {
       ruleCode,
       fingerprint,
       reason,
+      expiresAt,
       ignoredBy: actor.name,
       ignoredById: actor.id,
       ignoredAt: ts,
@@ -11806,6 +11812,7 @@ async function handleRequest(request, response) {
     await recordAuditEvent(actor.id, 'ignore_books_audit_rule', 'finance_books_audit', `${period}:${ruleCode}`, {
       fingerprint,
       reason,
+      expiresAt,
     });
     const audit = await runAccountingBooksAudit(db, { period });
     sendJson(response, 200, audit);
@@ -13432,12 +13439,20 @@ async function handleRequest(request, response) {
     const payload = await readJson(request, 64 * 1024);
     const method = oneOf(payload.method || 'value', 'Phương pháp phân bổ', ['value', 'quantity', 'manual']);
     const totalExtraCost = Math.round(Number(payload.totalExtraCost || 0));
-    const result = allocateGrniAndLandedCostBigInt({
-      totalExtraCost,
-      method,
-      items: Array.isArray(payload.items) ? payload.items : [],
-    });
+    const feeInvoiceRef = optionalText(payload.feeInvoiceRef, 'Số hóa đơn phí mua hàng', 120);
+    let result;
+    try {
+      result = allocateGrniAndLandedCostBigInt({
+        totalExtraCost,
+        method,
+        items: Array.isArray(payload.items) ? payload.items : [],
+      });
+    } catch (error) {
+      if (error instanceof RangeError) throw new HttpError(422, error.message);
+      throw error;
+    }
     let postedEntry = null;
+    let allocationRecord = null;
     if (payload.postToLedger && result.totalExtraCost !== 0) {
       const profile = await requireAccountingProfile();
       const entryDate = requiredIsoDate(payload.entryDate || todayInVietnam(), 'Ngày hạch toán phân bổ chi phí mua hàng');
@@ -13456,7 +13471,9 @@ async function handleRequest(request, response) {
         if (abs632 > 0) lines.push({ account: '632', debit: 0, credit: abs632 });
       }
       const glKey = randomUUID();
+      const allocKey = randomUUID();
       const voucherCode = `CPMH-${entryDate.replace(/-/g, '')}-${glKey.slice(0, 4).toUpperCase()}`;
+      const ts = now();
       postedEntry = {
         key: glKey,
         voucherCode,
@@ -13468,19 +13485,92 @@ async function handleRequest(request, response) {
         authorId: actor.id,
         status: 'Đã ghi sổ cái',
         sourceModule: 'purchase_landed_cost',
-        sourceReference: `landed-cost:${glKey}`,
+        sourceReference: `landed-cost:${allocKey}`,
         accountingRegime: profile.accountingRegime,
-        createdAt: now(),
+        createdAt: ts,
       };
-      const ts = now();
+      allocationRecord = {
+        key: allocKey,
+        voucherCode,
+        entryDate,
+        method,
+        feeInvoiceRef,
+        creditAccount,
+        ...result,
+        glKey,
+        status: 'Đã phân bổ',
+        createdBy: actor.name,
+        createdAt: ts,
+      };
       await db.transaction(async () => {
         await requireOpenLedgerPeriod(entryDate, profile, actor);
+        if (feeInvoiceRef) {
+          const prevRows = await db.prepare("SELECT payload_json FROM collection_records WHERE scope = 'finance_landed_cost_allocations'").all();
+          const dup = prevRows.map((r) => parseJsonObject(r.payload_json)).find(
+            (x) => x.status !== 'Đã hủy' && String(x.feeInvoiceRef || '').trim().toLowerCase() === feeInvoiceRef.toLowerCase(),
+          );
+          if (dup) throw new HttpError(409, `Hóa đơn phí mua hàng ${feeInvoiceRef} đã được phân bổ ở chứng từ ${dup.voucherCode}.`);
+        }
         await db.prepare(`INSERT INTO collection_records (id, scope, record_key, owner_id, payload_json, created_at, updated_at)
           VALUES (?, 'finance_general_ledger', ?, ?, ?, ?, ?)`).run(randomUUID(), glKey, actor.id, JSON.stringify(postedEntry), ts, ts);
-        await recordAuditEvent(actor.id, 'post_landed_cost_allocation', 'finance_general_ledger', glKey, { method, totalExtraCost: result.totalExtraCost, inventory156Total: result.inventory156Total, cogs632Total: result.cogs632Total });
+        await db.prepare(`INSERT INTO collection_records (id, scope, record_key, owner_id, payload_json, created_at, updated_at)
+          VALUES (?, 'finance_landed_cost_allocations', ?, ?, ?, ?, ?)`).run(randomUUID(), allocKey, actor.id, JSON.stringify(allocationRecord), ts, ts);
+        await recordAuditEvent(actor.id, 'post_landed_cost_allocation', 'finance_general_ledger', glKey, { method, feeInvoiceRef, totalExtraCost: result.totalExtraCost, inventory156Total: result.inventory156Total, cogs632Total: result.cogs632Total });
       });
     }
-    sendJson(response, 200, { allocation: result, postedEntry });
+    sendJson(response, 200, { allocation: result, postedEntry, item: allocationRecord });
+    return;
+  }
+
+  const landedReverseMatch = /^\/finance\/purchases\/landed-cost-allocate\/([^/]+)\/reverse$/.exec(resource);
+  if (request.method === 'POST' && landedReverseMatch) {
+    const actor = await requireAdmin(request);
+    const profile = await requireAccountingProfile();
+    const allocKey = decodeURIComponent(landedReverseMatch[1]);
+    const payload = await readJson(request, 16 * 1024);
+    const reason = requiredText(payload.reason || 'Hủy phân bổ phí mua hàng', 'Lý do hủy phân bổ', 300);
+    const reverseDate = requiredIsoDate(payload.reverseDate || todayInVietnam(), 'Ngày đảo bút toán');
+    const row = await db.prepare("SELECT id, payload_json FROM collection_records WHERE scope = 'finance_landed_cost_allocations' AND record_key = ? LIMIT 1").get(allocKey);
+    if (!row) throw new HttpError(404, 'Không tìm thấy chứng từ phân bổ phí mua hàng.');
+    const cur = parseJsonObject(row.payload_json);
+    if (cur.status === 'Đã hủy') throw new HttpError(422, 'Chứng từ phân bổ phí mua hàng này đã bị hủy trước đó.');
+    const origGlRow = cur.glKey
+      ? await db.prepare("SELECT payload_json FROM collection_records WHERE scope = 'finance_general_ledger' AND record_key = ? LIMIT 1").get(cur.glKey)
+      : null;
+    const origGl = origGlRow ? parseJsonObject(origGlRow.payload_json) : null;
+    const revLines = (Array.isArray(origGl?.lines) ? origGl.lines : []).map((l) => ({
+      account: l.account,
+      debit: Number(l.credit || 0),
+      credit: Number(l.debit || 0),
+    }));
+    const revGlKey = randomUUID();
+    const ts = now();
+    const revGl = {
+      key: revGlKey,
+      voucherCode: `REV-${cur.voucherCode || allocKey.slice(0, 6)}`,
+      entryDate: reverseDate,
+      description: `Đảo phân bổ phí mua hàng ${cur.voucherCode}: ${reason}`,
+      amount: Number(origGl?.amount || Math.abs(Number(cur.totalExtraCost || 0))),
+      lines: revLines,
+      author: actor.name,
+      authorId: actor.id,
+      status: 'Đã ghi sổ cái',
+      sourceModule: 'purchase_landed_cost_reversal',
+      sourceReference: `landed-cost-rev:${allocKey}`,
+      accountingRegime: profile.accountingRegime,
+      createdAt: ts,
+    };
+    const updated = { ...cur, status: 'Đã hủy', reversedAt: ts, reversalGlVoucherCode: revGl.voucherCode, reversalReason: reason };
+    await db.transaction(async () => {
+      await requireOpenLedgerPeriod(reverseDate, profile, actor);
+      if (revLines.length >= 2) {
+        await db.prepare(`INSERT INTO collection_records (id, scope, record_key, owner_id, payload_json, created_at, updated_at)
+          VALUES (?, 'finance_general_ledger', ?, ?, ?, ?, ?)`).run(randomUUID(), revGlKey, actor.id, JSON.stringify(revGl), ts, ts);
+      }
+      await db.prepare('UPDATE collection_records SET payload_json = ?, updated_at = ? WHERE id = ?').run(JSON.stringify(updated), ts, row.id);
+      await recordAuditEvent(actor.id, 'reverse_landed_cost_allocation', 'finance_landed_cost_allocations', allocKey, { reason, reversalGlVoucherCode: revGl.voucherCode });
+    });
+    sendJson(response, 200, { item: updated, reversalGl: revGl });
     return;
   }
 
@@ -14712,7 +14802,15 @@ async function handleRequest(request, response) {
     const row = await db.prepare("SELECT id, payload_json FROM collection_records WHERE scope = 'finance_deferred_revenue' AND record_key = ? LIMIT 1").get(recordKey);
     if (!row) throw new HttpError(404, 'Không tìm thấy khoản doanh thu nhận trước TK 3387.');
     const cur = parseJsonObject(row.payload_json);
-    const calc = computeDeferredRevenueRecognition({ item: cur, period, recognizeAllRemaining });
+    if (cur.status === 'Đã hủy dịch vụ') {
+      throw new HttpError(422, 'Khoản doanh thu nhận trước này đã hủy dịch vụ, không thể tiếp tục phân bổ.');
+    }
+    let calc;
+    try {
+      calc = computeDeferredRevenueRecognition({ item: cur, period, recognizeAllRemaining });
+    } catch (error) {
+      throw new HttpError(409, error.message);
+    }
     const ts = now();
     const glKey = randomUUID();
     const voucherCode = `PB3387-${period.replace('-', '')}-${glKey.slice(0, 4).toUpperCase()}`;
@@ -14747,6 +14845,67 @@ async function handleRequest(request, response) {
       await db.prepare('UPDATE collection_records SET payload_json = ?, updated_at = ? WHERE id = ?')
         .run(JSON.stringify(updated), ts, row.id);
       await recordAuditEvent(actor.id, 'recognize_deferred_revenue', 'finance_deferred_revenue', recordKey, { period, amount: calc.amount, voucherCode });
+    });
+    sendJson(response, 200, { item: updated, glRecord });
+    return;
+  }
+
+  const deferredCancelMatch = /^\/finance\/deferred-revenue\/([^/]+)\/cancel$/.exec(resource);
+  if (request.method === 'POST' && deferredCancelMatch) {
+    const actor = await requireAdmin(request);
+    const profile = await requireAccountingProfile();
+    const recordKey = decodeURIComponent(deferredCancelMatch[1]);
+    const payload = await readJson(request, 16 * 1024);
+    const cancelDate = requiredIsoDate(payload.cancelDate || todayInVietnam(), 'Ngày hủy dịch vụ');
+    const refundAccount = optionalText(payload.refundAccount, 'TK hoàn tiền', 24) || '1121';
+    const reason = requiredText(payload.reason || 'Hủy hợp đồng dịch vụ trước hạn', 'Lý do hủy dịch vụ', 300);
+    const row = await db.prepare("SELECT id, payload_json FROM collection_records WHERE scope = 'finance_deferred_revenue' AND record_key = ? LIMIT 1").get(recordKey);
+    if (!row) throw new HttpError(404, 'Không tìm thấy khoản doanh thu nhận trước TK 3387.');
+    const cur = parseJsonObject(row.payload_json);
+    if (cur.status === 'Đã hủy dịch vụ') throw new HttpError(422, 'Khoản doanh thu nhận trước này đã hủy trước đó.');
+    const remaining = Math.max(0, Math.round(Number(cur.remainingAmount ?? (Number(cur.totalAmount || 0) - Number(cur.recognizedAmount || 0)))));
+    const ts = now();
+    let glRecord = null;
+    if (remaining > 0) {
+      const glKey = randomUUID();
+      const voucherCode = `HUY3387-${cancelDate.replace(/-/g, '')}-${glKey.slice(0, 4).toUpperCase()}`;
+      glRecord = {
+        key: glKey,
+        voucherCode,
+        entryDate: cancelDate,
+        description: `Hủy dịch vụ và hoàn trả doanh thu nhận trước chưa thực hiện (${cur.code || recordKey}): ${reason}`,
+        amount: remaining,
+        lines: [
+          { account: String(cur.deferredAccount || '3387'), debit: remaining, credit: 0 },
+          { account: refundAccount, debit: 0, credit: remaining },
+        ],
+        author: actor.name,
+        authorId: actor.id,
+        status: 'Đã ghi sổ cái',
+        sourceModule: 'deferred_revenue_3387_cancel',
+        sourceReference: `deferred-3387-cancel:${recordKey}`,
+        accountingRegime: profile.accountingRegime,
+        createdAt: ts,
+      };
+    }
+    const updated = {
+      ...cur,
+      remainingAmount: 0,
+      refundedAmount: remaining,
+      status: 'Đã hủy dịch vụ',
+      cancelDate,
+      cancelReason: reason,
+      cancelGlVoucherCode: glRecord?.voucherCode || '',
+      updatedAt: ts,
+    };
+    await db.transaction(async () => {
+      await requireOpenLedgerPeriod(cancelDate, profile, actor);
+      if (glRecord) {
+        await db.prepare(`INSERT INTO collection_records (id, scope, record_key, owner_id, payload_json, created_at, updated_at)
+          VALUES (?, 'finance_general_ledger', ?, ?, ?, ?, ?)`).run(randomUUID(), glRecord.key, actor.id, JSON.stringify(glRecord), ts, ts);
+      }
+      await db.prepare('UPDATE collection_records SET payload_json = ?, updated_at = ? WHERE id = ?').run(JSON.stringify(updated), ts, row.id);
+      await recordAuditEvent(actor.id, 'cancel_deferred_revenue', 'finance_deferred_revenue', recordKey, { remaining, reason, voucherCode: glRecord?.voucherCode || '' });
     });
     sendJson(response, 200, { item: updated, glRecord });
     return;
@@ -15074,21 +15233,21 @@ async function handleRequest(request, response) {
 
   // 11-Group Comprehensive Automated Audit Check (KIYOVN ERP)
   if (request.method === 'GET' && resource === '/finance/books/eleven-point-audit') {
-    await requireUser(request);
+    await requireAdmin(request);
     const from = String(url.searchParams.get('from') || `${todayInVietnam().slice(0, 4)}-01-01`).slice(0, 10);
     const to = String(url.searchParams.get('to') || `${todayInVietnam().slice(0, 4)}-12-31`).slice(0, 10);
     const [glRows, cashRows, bankRows, docRows, invRows, invTxRows, assetRows, prepRows, defRows, outInvRows, inInvRows, costRows] = await Promise.all([
       db.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'finance_general_ledger'").all(),
       db.prepare('SELECT id, code, transaction_type AS type, source, amount, status, transaction_date FROM finance_cash_transactions').all(),
       db.prepare('SELECT id, bank_name FROM finance_bank_accounts').all(),
-      db.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'finance_documents'").all(),
+      db.prepare('SELECT id, code, document_type, subtype, partner_name, tax_code, document_date, due_date, amount, vat_amount, paid_amount, status FROM finance_documents').all(),
       db.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'finance_inventory'").all(),
       db.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'finance_inventory_transactions'").all(),
       db.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'asset_items'").all(),
       db.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'finance_prepaid'").all(),
       db.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'finance_deferred_revenue'").all(),
       db.prepare("SELECT id, invoice_series, invoice_number, issued_date, vat_amount, total_amount, status FROM tax_hub_einvoices WHERE status NOT IN ('cancelled', 'voided_draft')").all(),
-      db.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'finance_input_einvoices'").all(),
+      db.prepare('SELECT id, invoice_series, invoice_number, invoice_date, seller_name, seller_tax_code, subtotal_amount, vat_amount, total_amount, status FROM finance_input_einvoices').all(),
       db.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'finance_costing'").all(),
     ]);
     const report = computeElevenPointAuditReport({
@@ -15097,14 +15256,38 @@ async function handleRequest(request, response) {
       glEntries: glRows.map((r) => ({ ...parseJsonObject(r.payload_json), key: r.record_key })),
       cashVouchers: cashRows,
       bankAccounts: bankRows,
-      documents: docRows.map((r) => ({ ...parseJsonObject(r.payload_json), key: r.record_key })),
+      documents: docRows.map((d) => ({
+        key: d.id,
+        code: d.code,
+        documentType: d.document_type,
+        subtype: d.subtype,
+        partnerName: d.partner_name,
+        taxCode: d.tax_code,
+        documentDate: d.document_date,
+        dueDate: d.due_date,
+        amount: Number(d.amount || 0),
+        vatAmount: Number(d.vat_amount || 0),
+        paidAmount: Number(d.paid_amount || 0),
+        status: d.status,
+      })),
       inventoryItems: invRows.map((r) => ({ ...parseJsonObject(r.payload_json), key: r.record_key })),
       inventoryVouchers: invTxRows.map((r) => ({ ...parseJsonObject(r.payload_json), key: r.record_key })),
       assets: assetRows.map((r) => ({ ...parseJsonObject(r.payload_json), key: r.record_key })),
       prepaids: prepRows.map((r) => ({ ...parseJsonObject(r.payload_json), key: r.record_key })),
       deferredRevenues: defRows.map((r) => ({ ...parseJsonObject(r.payload_json), key: r.record_key })),
       outputEInvoices: outInvRows,
-      inputEInvoices: inInvRows.map((r) => ({ ...parseJsonObject(r.payload_json), key: r.record_key })),
+      inputEInvoices: inInvRows.map((inv) => ({
+        key: inv.id,
+        invoiceSeries: inv.invoice_series,
+        invoiceNumber: inv.invoice_number,
+        invoiceDate: inv.invoice_date,
+        sellerName: inv.seller_name,
+        sellerTaxCode: inv.seller_tax_code,
+        subtotalAmount: Number(inv.subtotal_amount || 0),
+        vatAmount: Number(inv.vat_amount || 0),
+        totalAmount: Number(inv.total_amount || 0),
+        status: inv.status,
+      })),
       costingRecords: costRows.map((r) => ({ ...parseJsonObject(r.payload_json), key: r.record_key })),
     });
     sendJson(response, 200, report);
@@ -15176,6 +15359,8 @@ async function handleRequest(request, response) {
       quantity: Number(payload.quantity || 1),
       asOfDate: String(payload.asOfDate || todayInVietnam()),
       fallbackUnitPrice: Number(payload.fallbackUnitPrice || 0),
+      alreadyNetted: Boolean(payload.alreadyNetted),
+      paymentDiscountPct: Number(payload.paymentDiscountPct || 0),
     });
     sendJson(response, 200, evaluated);
     return;
@@ -15620,6 +15805,8 @@ async function handleRequest(request, response) {
       directLaborVnd: Number(payload.directLaborVnd || 0),
       overheadVnd: Number(payload.overheadVnd || 0),
       closingWipVnd: Number(payload.closingWipVnd || 0),
+      scrapRecoveryVnd: Number(payload.scrapRecoveryVnd || 0),
+      abnormalWasteVnd: Number(payload.abnormalWasteVnd || 0),
       outputs: Array.isArray(payload.outputs) ? payload.outputs : [],
     });
     sendJson(response, 200, calc);
@@ -15639,6 +15826,8 @@ async function handleRequest(request, response) {
       directLaborVnd: Number(payload.directLaborVnd || 0),
       overheadVnd: Number(payload.overheadVnd || 0),
       closingWipVnd: Number(payload.closingWipVnd || 0),
+      scrapRecoveryVnd: Number(payload.scrapRecoveryVnd || 0),
+      abnormalWasteVnd: Number(payload.abnormalWasteVnd || 0),
       outputs: Array.isArray(payload.outputs) ? payload.outputs : [],
     });
     const methodMeta = COSTING_SIX_METHODS.find((m) => m.key === method);
@@ -15713,6 +15902,16 @@ async function handleRequest(request, response) {
     const direction = oneOf(payload.direction || 'import', 'Loại hình tờ khai', ['import', 'export', 'resource']);
     const voucherDate = requiredIsoDate(payload.voucherDate || todayInVietnam(), 'Ngày tờ khai');
     const declarationNo = requiredText(payload.declarationNo, 'Số tờ khai hải quan hoặc chứng từ', 80);
+    const isAdjustment = Boolean(payload.isAdjustment);
+    if (!isAdjustment) {
+      const existingCustoms = await db.prepare("SELECT payload_json FROM collection_records WHERE scope = 'finance_customs_vouchers'").all();
+      const dupCustoms = existingCustoms
+        .map((r) => parseJsonObject(r.payload_json))
+        .find((c) => !c.isAdjustment && String(c.declarationNo || '').trim().toLowerCase() === declarationNo.toLowerCase());
+      if (dupCustoms) {
+        throw new HttpError(409, `Số tờ khai hải quan ${declarationNo} đã tồn tại trong hệ thống (cần đánh dấu điều chỉnh sau thông quan nếu bổ sung).`);
+      }
+    }
     const partnerName = requiredText(payload.partnerName || (direction === 'resource' ? 'Khai thác tài nguyên nội bộ' : 'Đối tác Xuất Nhập Khẩu'), 'Đối tác', 200);
     const calc = computeImportExportCustomsTaxes({ ...payload, direction });
     const key = randomUUID();
@@ -16030,45 +16229,77 @@ async function handleRequest(request, response) {
     const settlementDate = requiredIsoDate(payload.settlementDate || todayInVietnam(), 'Ngày đối soát sàn');
     const orders = Array.isArray(payload.orders) ? payload.orders : [];
     if (orders.length === 0) throw new HttpError(422, 'Vui lòng nhập ít nhất 1 đơn hàng để đối soát sàn TMĐT.');
+    const requestId = optionalText(payload.requestId, 'Mã chống lặp yêu cầu', 120);
     const calc = reconcileEcommerceSettlement({ channel, orders });
-    const key = randomUUID();
-    const code = `EC-${channel.replace(/\s+/g, '').toUpperCase().slice(0, 6)}-${settlementDate.replace(/-/g, '')}-${key.slice(0, 4).toUpperCase()}`;
-    const ts = now();
+    const normalizedOrdersForHash = [...calc.items]
+      .map((it) => `${it.orderCode}|${it.grossAmount}|${it.sellerDiscount}|${it.refundAmount}|${it.totalFees}|${it.taxWithheld}`)
+      .sort()
+      .join(';');
+    const contentFingerprint = createHash('sha256').update(`${channel}|${settlementDate}|${normalizedOrdersForHash}`).digest('hex');
+
+    let record = null;
     let glRecord = null;
-    if (payload.postToLedger === true && calc.journalLines.length >= 2 && calc.summary.grossTotalVnd > 0) {
-      const profile = await requireAccountingProfile();
-      await requireOpenLedgerPeriod(settlementDate, profile);
-      const glKey = randomUUID();
-      glRecord = {
-        key: glKey,
-        voucherCode: code,
-        entryDate: settlementDate,
-        description: `Đối soát doanh thu và phí sàn ${channel} (${calc.orderCount} đơn · Thực nhận ${calc.summary.netPayoutTotalVnd.toLocaleString('vi-VN')} VND)`,
-        debitAccount: '1388',
-        creditAccount: '5111',
-        amount: calc.summary.grossTotalVnd,
-        lines: calc.journalLines,
-        author: actor.name,
-        status: 'Đã ghi sổ cái',
-        sourceModule: 'ecommerce_settlement',
-        sourceReference: key,
+    let replayed = false;
+    await db.transaction(async () => {
+      if (db.pool) await db.query("SELECT pg_advisory_xact_lock(hashtext('finance_ecommerce_settlements'))");
+      const existingRows = await db.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'finance_ecommerce_settlements'").all();
+      const existingItems = existingRows.map((r) => ({ ...parseJsonObject(r.payload_json), key: r.record_key }));
+      if (requestId) {
+        const sameReq = existingItems.find((it) => String(it.requestId || '') === requestId);
+        if (sameReq) {
+          if (sameReq.contentFingerprint === contentFingerprint) {
+            record = sameReq;
+            replayed = true;
+            return;
+          }
+          throw new HttpError(409, `Mã yêu cầu đối soát ${requestId} đã được dùng cho dữ liệu khác.`);
+        }
+      }
+      const sameContent = existingItems.find((it) => String(it.contentFingerprint || '') === contentFingerprint);
+      if (sameContent) {
+        throw new HttpError(409, `Dữ liệu đối soát sàn ${channel} trùng nội dung với đợt ${sameContent.code} (chống nhập lặp file đổi tên).`);
+      }
+
+      const key = randomUUID();
+      const code = `EC-${channel.replace(/\s+/g, '').toUpperCase().slice(0, 6)}-${settlementDate.replace(/-/g, '')}-${key.slice(0, 4).toUpperCase()}`;
+      const ts = now();
+      if (payload.postToLedger === true && calc.journalLines.length >= 2 && calc.summary.grossTotalVnd > 0) {
+        const profile = await requireAccountingProfile();
+        await requireOpenLedgerPeriod(settlementDate, profile, actor);
+        const glKey = randomUUID();
+        glRecord = {
+          key: glKey,
+          voucherCode: code,
+          entryDate: settlementDate,
+          description: `Đối soát doanh thu và phí sàn ${channel} (${calc.orderCount} đơn · Thực nhận ${calc.summary.netPayoutTotalVnd.toLocaleString('vi-VN')} VND)`,
+          debitAccount: '1388',
+          creditAccount: '5111',
+          amount: calc.summary.grossTotalVnd,
+          lines: calc.journalLines,
+          author: actor.name,
+          status: 'Đã ghi sổ cái',
+          sourceModule: 'ecommerce_settlement',
+          sourceReference: key,
+        };
+        await db.prepare('INSERT INTO collection_records (id, scope, record_key, owner_id, payload_json, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
+          .run(randomUUID(), 'finance_general_ledger', glKey, actor.id, JSON.stringify(glRecord), ts, ts);
+      }
+      record = {
+        key,
+        code,
+        settlementDate,
+        requestId,
+        contentFingerprint,
+        ...calc,
+        glVoucherCode: glRecord?.voucherCode || '',
+        createdBy: actor.name,
+        createdAt: ts,
       };
       await db.prepare('INSERT INTO collection_records (id, scope, record_key, owner_id, payload_json, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
-        .run(randomUUID(), 'finance_general_ledger', glKey, actor.id, JSON.stringify(glRecord), ts, ts);
-    }
-    const record = {
-      key,
-      code,
-      settlementDate,
-      ...calc,
-      glVoucherCode: glRecord?.voucherCode || '',
-      createdBy: actor.name,
-      createdAt: ts,
-    };
-    await db.prepare('INSERT INTO collection_records (id, scope, record_key, owner_id, payload_json, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
-      .run(randomUUID(), 'finance_ecommerce_settlements', key, actor.id, JSON.stringify(record), ts, ts);
-    await writeAudit(actor, 'finance.ecommerce.reconcile', code, `${channel} · ${calc.orderCount} đơn · Gộp ${calc.summary.grossTotalVnd} VND`);
-    sendJson(response, 201, { item: record, glRecord });
+        .run(randomUUID(), 'finance_ecommerce_settlements', key, actor.id, JSON.stringify(record), ts, ts);
+      await writeAudit(actor, 'finance.ecommerce.reconcile', code, `${channel} · ${calc.orderCount} đơn · Gộp ${calc.summary.grossTotalVnd} VND`);
+    });
+    sendJson(response, replayed ? 200 : 201, { item: record, glRecord, replayed });
     return;
   }
 

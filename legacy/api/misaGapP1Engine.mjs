@@ -163,6 +163,9 @@ export function computeDeferredRevenueRecognition({ item, period, recognizeAllRe
     }
   } else {
     const targetPeriod = String(period || '').trim();
+    if (targetPeriod && schedule.some((s) => s.period === targetPeriod && s.status === 'Đã phân bổ')) {
+      throw new Error(`Kỳ ${targetPeriod} đã được phân bổ doanh thu trước đó, không thể chạy lại gây trùng bút toán.`);
+    }
     const hit = schedule.find((s) => s.period === targetPeriod && s.status !== 'Đã phân bổ');
     if (hit) {
       const planned = toBigIntVnd(hit.plannedAmount);
@@ -173,6 +176,14 @@ export function computeDeferredRevenueRecognition({ item, period, recognizeAllRe
       const monthly = toBigIntVnd(item.monthlyAmount || Math.floor(Number(total) / Math.max(1, Number(item.months || 1))));
       amountToRecognize = monthly > remaining ? remaining : monthly;
       if (amountToRecognize <= 0n) amountToRecognize = remaining;
+      if (targetPeriod) {
+        schedule.push({
+          period: targetPeriod,
+          plannedAmount: Number(amountToRecognize),
+          recognizedAmount: Number(amountToRecognize),
+          status: 'Đã phân bổ',
+        });
+      }
     }
   }
   const nextRecognized = already + amountToRecognize;

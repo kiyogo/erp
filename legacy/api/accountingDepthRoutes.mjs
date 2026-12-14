@@ -35,6 +35,7 @@ import {
   computeThreeWayVatReconciliation,
   computeVatClosingNetting,
 } from './vatClosingAndReconcile.mjs';
+import { allocateBigInt } from './tradeAndLoanDepthEngine.mjs';
 
 const parseJsonObject = (raw) => {
   try {
@@ -1578,23 +1579,42 @@ export async function handleAccountingDepthRoutes(request, response, resource, u
     const invoiceNumber = String(body.invoiceNumber || '').trim();
     const invoicedAmountVnd = Math.round(Number(body.invoicedAmountVnd || 0));
     const invoiceVatVnd = Math.max(0, Math.round(Number(body.invoiceVatVnd || 0)));
+    const totalQty = Math.max(0.0001, Number(existing.quantity || 1));
+    const soldQuantityRaw = Math.max(0, Number(body.soldQuantity || 0));
+    if (soldQuantityRaw > totalQty + 1e-6) {
+      throw new HttpError(422, `Số lượng đã bán (${soldQuantityRaw}) không thể lớn hơn số lượng tạm nhập (${totalQty}).`);
+    }
     if (!invoiceNumber || invoicedAmountVnd <= 0) {
       throw new HttpError(422, 'Cần nhập số hóa đơn và giá trị hóa đơn > 0 để khớp GRNI.');
     }
+    const existingGrniList = await listScope('finance_grni_accruals', 1000);
+    const dupInv = existingGrniList.find(
+      (g) => g.key !== key && String(g.invoiceNumber || '').trim().toLowerCase() === invoiceNumber.toLowerCase(),
+    );
+    if (dupInv) {
+      throw new HttpError(409, `Số hóa đơn ${invoiceNumber} đã được khớp cho phiếu GRNI ${dupInv.code}.`);
+    }
     const varianceVnd = invoicedAmountVnd - Number(existing.provisionalAmountVnd || 0);
     const invAcc = String(existing.inventoryAccount || '1561');
+    const remainMilli = BigInt(Math.max(0, Math.round((totalQty - soldQuantityRaw) * 1000)));
+    const soldMilli = BigInt(Math.max(0, Math.round(soldQuantityRaw * 1000)));
+    let varianceTo156 = varianceVnd;
+    let varianceTo632 = 0;
+    if (varianceVnd !== 0 && soldMilli > 0n) {
+      const [part156, part632] = allocateBigInt(BigInt(varianceVnd), [remainMilli, soldMilli]);
+      varianceTo156 = Number(part156);
+      varianceTo632 = Number(part632);
+    }
     const glLines = [];
     if (varianceVnd > 0) {
-      glLines.push(
-        { account: invAcc, debit: varianceVnd, credit: 0, note: `Điều chỉnh tăng giá nhập kho theo HĐ ${invoiceNumber}` },
-        { account: '3311', debit: 0, credit: varianceVnd, note: `Điều chỉnh tăng phải trả NCC theo HĐ ${invoiceNumber}` },
-      );
+      if (varianceTo156 > 0) glLines.push({ account: invAcc, debit: varianceTo156, credit: 0, note: `Điều chỉnh tăng giá trị tồn kho theo HĐ ${invoiceNumber}` });
+      if (varianceTo632 > 0) glLines.push({ account: '632', debit: varianceTo632, credit: 0, note: `Điều chỉnh tăng giá vốn phần hàng đã bán theo HĐ ${invoiceNumber}` });
+      glLines.push({ account: '3311', debit: 0, credit: varianceVnd, note: `Điều chỉnh tăng phải trả NCC theo HĐ ${invoiceNumber}` });
     } else if (varianceVnd < 0) {
       const absDiff = Math.abs(varianceVnd);
-      glLines.push(
-        { account: '3311', debit: absDiff, credit: 0, note: `Điều chỉnh giảm phải trả NCC theo HĐ ${invoiceNumber}` },
-        { account: invAcc, debit: 0, credit: absDiff, note: `Điều chỉnh giảm giá nhập kho theo HĐ ${invoiceNumber}` },
-      );
+      glLines.push({ account: '3311', debit: absDiff, credit: 0, note: `Điều chỉnh giảm phải trả NCC theo HĐ ${invoiceNumber}` });
+      if (varianceTo156 < 0) glLines.push({ account: invAcc, debit: 0, credit: Math.abs(varianceTo156), note: `Điều chỉnh giảm giá trị tồn kho theo HĐ ${invoiceNumber}` });
+      if (varianceTo632 < 0) glLines.push({ account: '632', debit: 0, credit: Math.abs(varianceTo632), note: `Điều chỉnh giảm giá vốn phần hàng đã bán theo HĐ ${invoiceNumber}` });
     }
     if (invoiceVatVnd > 0) {
       glLines.push(
@@ -1607,7 +1627,7 @@ export async function handleAccountingDepthRoutes(request, response, resource, u
         actor,
         entryDate: invoiceDate,
         voucherCode: `GRNI-ADJ-${key.slice(0, 6).toUpperCase()}`,
-        description: `Khớp hóa đơn ${invoiceNumber} cho phiếu GRNI ${existing.code} (chênh lệch ${varianceVnd}đ)`,
+        description: `Khớp hóa đơn ${invoiceNumber} cho phiếu GRNI ${existing.code} (chênh lệch ${varianceVnd}đ: kho ${varianceTo156}đ, giá vốn ${varianceTo632}đ)`,
         glLines,
         sourceModule: 'purchase_grni_match',
         sourceReference: `${key}:${invoiceNumber}`,
@@ -1619,7 +1639,11 @@ export async function handleAccountingDepthRoutes(request, response, resource, u
       invoiceDate,
       invoicedAmountVnd,
       invoiceVatVnd,
+      soldQuantity: soldQuantityRaw,
+      remainingQuantity: totalQty - soldQuantityRaw,
       varianceVnd,
+      varianceToInventory156Vnd: varianceTo156,
+      varianceToCogs632Vnd: varianceTo632,
       status: 'Đã khớp hóa đơn',
       adjustmentGlVoucherCode: glRecord?.voucherCode || '',
     };
@@ -1638,16 +1662,32 @@ export async function handleAccountingDepthRoutes(request, response, resource, u
     const policy = defaultTaxPolicy();
     const result = evaluateInputVatEligibility(
       {
-        totalAmount: Number(body.totalAmount || 0),
+        code: body.code || 'HD-CHECK',
+        taxCode: body.taxCode || '0012345672',
+        amount: Number(body.amount ?? body.totalAmount ?? 0),
+        totalAmount: Number(body.totalAmount ?? body.amount ?? 0),
         vatAmount: Number(body.vatAmount || 0),
+        paidAmount: Number(body.paidAmount || 0),
         paymentMethod: String(body.paymentMethod || 'Chuyển khoản'),
         documentDate: String(body.documentDate || todayInVietnam()).slice(0, 10),
-        hasNonCashEvidence: body.hasNonCashEvidence,
+        dueDate: body.dueDate ? String(body.dueDate).slice(0, 10) : '',
+        hasNonCashProof: body.hasNonCashProof ?? body.hasNonCashEvidence,
+        hasOffsetAgreement: Boolean(body.hasOffsetAgreement),
+        nonCashProofRef: String(body.nonCashProofRef || ''),
+        sameDaySameSupplierTotal: Number(body.sameDaySameSupplierTotal || 0),
       },
-      body.extra || {},
+      {
+        ...(body.extra || {}),
+        asOfDate: body.asOfDate ? String(body.asOfDate).slice(0, 10) : undefined,
+        sameDaySameSupplierTotal: Number(body.sameDaySameSupplierTotal || 0),
+      },
       policy,
     );
-    sendJson(response, 200, { result });
+    const warnings = [];
+    if (body.supplierRiskWarning) {
+      warnings.push('Nhà cung cấp có cảnh báo rủi ro thuế: cần bổ sung hồ sơ chứng minh giao dịch thực tế, không tự động loại bỏ khấu trừ khi chưa có kết luận cơ quan thuế.');
+    }
+    sendJson(response, 200, { result: { ...result, warnings } });
     return true;
   }
 
@@ -1811,9 +1851,21 @@ export async function handleAccountingDepthRoutes(request, response, resource, u
     const principalVnd = Math.round(Number(body.principalVnd || 0));
     const inputVatVnd = Math.max(0, Math.round(Number(body.inputVatVnd || 0)));
     const leaseMonths = Math.max(1, Math.round(Number(body.leaseMonths || 36)));
+    const assetUsefulLifeMonths = Math.max(1, Math.round(Number(body.assetUsefulLifeMonths || leaseMonths)));
+    const transfersOwnership = body.transfersOwnership !== false;
+    const bargainPurchaseOption = Boolean(body.bargainPurchaseOption);
+    const leaseTermRatio = leaseMonths / assetUsefulLifeMonths;
+    const qualifiesFinanceLease = transfersOwnership || bargainPurchaseOption || leaseTermRatio >= 0.75;
+    if (!qualifiesFinanceLease && body.forceFinanceLease !== true) {
+      throw new HttpError(
+        422,
+        'Hợp đồng chưa đáp ứng tiêu chí thuê tài chính theo VAS 06 (không chuyển giao quyền sở hữu, không có quyền mua giá ưu đãi và thời hạn thuê < 75% đời hữu ích); cần phân loại sang Thuê hoạt động (TK 242/642).',
+      );
+    }
     if (!assetName || !lessorName || principalVnd <= 0) {
       throw new HttpError(422, 'Cần nhập tên tài sản thuê tài chính, bên cho thuê và nguyên giá > 0.');
     }
+    const schedule = Array.isArray(body.schedule) ? body.schedule : [];
     const key = randomUUID();
     const code = String(body.code || `TTC212-${leaseStartDate.replace(/-/g, '')}-${key.slice(0, 4).toUpperCase()}`);
     const glLines = [
@@ -1863,14 +1915,68 @@ export async function handleAccountingDepthRoutes(request, response, resource, u
       lessorName,
       leaseStartDate,
       leaseMonths,
+      assetUsefulLifeMonths,
+      transfersOwnership,
+      bargainPurchaseOption,
       principalVnd,
+      remainingPrincipalVnd: principalVnd,
       inputVatVnd,
+      schedule,
+      payments: [],
       glVoucherCode: glRecord?.voucherCode || '',
       status: 'Đang thuê tài chính',
     };
     await insertScope('finance_asset_leases', key, actor.id, leaseRecord, ts);
     await writeAudit(actor, 'finance.asset_finance_lease.create', code, `${assetName} ${principalVnd} VND`);
     sendJson(response, 201, { item: leaseRecord, asset: assetRecord, glRecord });
+    return true;
+  }
+
+  const leasePayMatch = /^\/finance\/assets\/finance-leases\/([^/]+)\/pay$/.exec(resource);
+  if (request.method === 'POST' && leasePayMatch) {
+    const actor = await requireAdmin(request);
+    const key = decodeURIComponent(leasePayMatch[1]);
+    const existing = await getScopeOne('finance_asset_leases', key);
+    if (!existing) throw new HttpError(404, 'Không tìm thấy hợp đồng thuê tài chính.');
+    if (existing.status === 'Đã tất toán') throw new HttpError(422, 'Hợp đồng thuê tài chính này đã tất toán.');
+    const body = await readJson(request, 32 * 1024);
+    const paymentDate = String(body.paymentDate || todayInVietnam()).slice(0, 10);
+    const principalPaidVnd = Math.max(0, Math.round(Number(body.principalPaidVnd || 0)));
+    const interestPaidVnd = Math.max(0, Math.round(Number(body.interestPaidVnd || 0)));
+    const earlyFeeVnd = Math.max(0, Math.round(Number(body.earlyFeeVnd || 0)));
+    const cashAccount = String(body.cashAccount || '1121').trim() || '1121';
+    const remainingBefore = Math.max(0, Math.round(Number(existing.remainingPrincipalVnd ?? existing.principalVnd ?? 0)));
+    if (principalPaidVnd > remainingBefore) {
+      throw new HttpError(422, `Số gốc trả (${principalPaidVnd.toLocaleString('vi-VN')}đ) vượt dư nợ gốc còn lại (${remainingBefore.toLocaleString('vi-VN')}đ).`);
+    }
+    const totalOut = principalPaidVnd + interestPaidVnd + earlyFeeVnd;
+    if (totalOut <= 0) throw new HttpError(422, 'Số tiền thanh toán thuê tài chính phải > 0.');
+    const glLines = [];
+    if (principalPaidVnd > 0) glLines.push({ account: '3412', debit: principalPaidVnd, credit: 0, note: `Trả gốc thuê tài chính ${existing.code}` });
+    if (interestPaidVnd + earlyFeeVnd > 0) glLines.push({ account: '635', debit: interestPaidVnd + earlyFeeVnd, credit: 0, note: `Lãi và phí thuê tài chính ${existing.code}` });
+    glLines.push({ account: cashAccount, debit: 0, credit: totalOut, note: `Chi tiền thanh toán thuê tài chính ${existing.code}` });
+    const glRecord = await postGlEntry({
+      actor,
+      entryDate: paymentDate,
+      voucherCode: `TT212-${paymentDate.replace(/-/g, '')}-${randomUUID().slice(0, 4).toUpperCase()}`,
+      description: `${body.isEarlySettlement ? 'Tất toán sớm' : 'Thanh toán kỳ'} thuê tài chính ${existing.code}`,
+      glLines,
+      sourceModule: 'asset_finance_lease_payment',
+      sourceReference: `${key}:${paymentDate}`,
+    });
+    const nextRemaining = remainingBefore - principalPaidVnd;
+    const updated = {
+      ...existing,
+      remainingPrincipalVnd: nextRemaining,
+      status: nextRemaining === 0 ? 'Đã tất toán' : 'Đang thuê tài chính',
+      payments: [
+        ...(Array.isArray(existing.payments) ? existing.payments : []),
+        { paymentDate, principalPaidVnd, interestPaidVnd, earlyFeeVnd, isEarlySettlement: Boolean(body.isEarlySettlement), glVoucherCode: glRecord?.voucherCode || '' },
+      ],
+    };
+    await updateScope('finance_asset_leases', key, updated, now());
+    await writeAudit(actor, 'finance.asset_finance_lease.pay', existing.code, `principal=${principalPaidVnd} interest=${interestPaidVnd}`);
+    sendJson(response, 200, { item: updated, glRecord });
     return true;
   }
 

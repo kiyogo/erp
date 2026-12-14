@@ -258,6 +258,10 @@ export function allocateGrniAndLandedCostBigInt({ totalExtraCost = 0, method = '
     allocatedCosts = cleanItems.map((it) => BigInt(Math.round(Number(it.manualCost || 0))));
   } else if (method === 'quantity') {
     const weights = cleanItems.map((it) => BigInt(Math.max(0, Math.round(Number(it.quantity || 0) * 1000))));
+    const sumW = weights.reduce((a, b) => a + b, 0n);
+    if (totalCostBig !== 0n && sumW === 0n) {
+      throw new RangeError('Cơ sở phân bổ (số lượng) bằng 0, không thể phân bổ chi phí mua hàng.');
+    }
     allocatedCosts = allocateBigInt(totalCostBig, weights);
   } else {
     const weights = cleanItems.map((it) => {
@@ -265,6 +269,10 @@ export function allocateGrniAndLandedCostBigInt({ totalExtraCost = 0, method = '
       const unitVal = BigInt(Math.max(0, Math.round(Number(it.unitValue || it.amount || 0))));
       return it.lineValue !== undefined ? BigInt(Math.max(0, Math.round(Number(it.lineValue || 0)))) : (qtyMilli * unitVal) / 1000n;
     });
+    const sumW = weights.reduce((a, b) => a + b, 0n);
+    if (totalCostBig !== 0n && sumW === 0n) {
+      throw new RangeError('Cơ sở phân bổ (giá trị) bằng 0, không thể phân bổ chi phí mua hàng.');
+    }
     allocatedCosts = allocateBigInt(totalCostBig, weights);
   }
 

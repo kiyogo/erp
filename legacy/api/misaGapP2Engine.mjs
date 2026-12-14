@@ -7,40 +7,74 @@
 
 const toBigIntVnd = (n) => BigInt(Math.round(Number(n || 0)));
 
-export function evaluateSalesPricePolicy({ policies = [], sku = '', customerGroup = '', quantity = 1, asOfDate = '', fallbackUnitPrice = 0 }) {
+export function evaluateSalesPricePolicy({ policies = [], sku = '', customerGroup = '', quantity = 1, asOfDate = '', fallbackUnitPrice = 0, alreadyNetted = false, paymentDiscountPct = 0 }) {
   const qty = Math.max(0, Number(quantity || 0));
+  const fallback = Math.round(Number(fallbackUnitPrice || 0));
+  if (alreadyNetted) {
+    return {
+      matched: false,
+      alreadyNetted: true,
+      policyCode: '',
+      policyName: '',
+      unitPrice: fallback,
+      discountPct: 0,
+      tradeDiscountVnd: 0,
+      paymentDiscountPct: Math.min(100, Math.max(0, Number(paymentDiscountPct || 0))),
+      paymentDiscountVnd: Math.round((fallback * Math.min(100, Math.max(0, Number(paymentDiscountPct || 0)))) / 100),
+      netUnitPrice: fallback,
+      skippedReason: 'Dòng hàng đã áp dụng giá ròng, không tự động giảm giá lần hai.',
+    };
+  }
   const dateStr = String(asOfDate || '').slice(0, 10);
   const matching = (Array.isArray(policies) ? policies : []).filter((p) => {
     if (p.active === false) return false;
     if (p.sku && p.sku !== '*' && String(p.sku).toLowerCase() !== String(sku || '').toLowerCase()) return false;
     if (p.customerGroup && p.customerGroup !== 'all' && String(p.customerGroup).toLowerCase() !== String(customerGroup || '').toLowerCase()) return false;
     if (Number(p.minQty || 0) > qty) return false;
-    if (dateStr && p.effectiveFrom && dateStr < String(p.effectiveFrom).slice(0, 10)) return false;
-    if (dateStr && p.effectiveTo && dateStr > String(p.effectiveTo).slice(0, 10)) return false;
+    const fromDate = String(p.effectiveFrom || p.validFrom || '').slice(0, 10);
+    const toDate = String(p.effectiveTo || p.validTo || '').slice(0, 10);
+    if (dateStr && fromDate && dateStr < fromDate) return false;
+    if (dateStr && toDate && dateStr > toDate) return false;
     return true;
   });
 
   matching.sort((a, b) => Number(b.priority || 0) - Number(a.priority || 0) || Number(b.minQty || 0) - Number(a.minQty || 0));
   const best = matching[0] || null;
   if (!best) {
+    const payDiscPct = Math.min(100, Math.max(0, Number(paymentDiscountPct || 0)));
     return {
       matched: false,
+      alreadyNetted: false,
       policyCode: '',
       policyName: '',
-      unitPrice: Math.round(Number(fallbackUnitPrice || 0)),
+      unitPrice: fallback,
       discountPct: 0,
-      netUnitPrice: Math.round(Number(fallbackUnitPrice || 0)),
+      tradeDiscountVnd: 0,
+      paymentDiscountPct: payDiscPct,
+      paymentDiscountVnd: Math.round((fallback * payDiscPct) / 100),
+      netUnitPrice: fallback,
     };
   }
-  const basePrice = best.fixedUnitPrice > 0 ? Math.round(Number(best.fixedUnitPrice)) : Math.round(Number(fallbackUnitPrice || 0));
+  const basePrice = Number(best.fixedUnitPrice || 0) > 0
+    ? Math.round(Number(best.fixedUnitPrice))
+    : Number(best.unitPrice || 0) > 0
+      ? Math.round(Number(best.unitPrice))
+      : fallback;
   const discountPct = Math.min(100, Math.max(0, Number(best.discountPct || 0)));
-  const netUnitPrice = Math.round((basePrice * (100 - discountPct)) / 100);
+  const tradeDiscountVnd = Math.round((basePrice * discountPct) / 100);
+  const netUnitPrice = basePrice - tradeDiscountVnd;
+  const payDiscPct = Math.min(100, Math.max(0, Number(paymentDiscountPct || 0)));
+  const paymentDiscountVnd = Math.round((netUnitPrice * payDiscPct) / 100);
   return {
     matched: true,
+    alreadyNetted: false,
     policyCode: String(best.code || best.key || ''),
     policyName: String(best.name || ''),
     unitPrice: basePrice,
     discountPct,
+    tradeDiscountVnd,
+    paymentDiscountPct: payDiscPct,
+    paymentDiscountVnd,
     netUnitPrice,
   };
 }
@@ -163,7 +197,11 @@ export function computeFourMethodInventoryValuation({
     } else if (m.type === 'out') {
       let need = q;
       let issueCost = 0n;
-      const targetLot = method === 'specific' && m.lotCode ? String(m.lotCode) : null;
+      const isSpecific = method === 'specific' || method === 'specific_identification';
+      if (isSpecific && !String(m.lotCode || '').trim()) {
+        throw new RangeError('Phương pháp đích danh bắt buộc chỉ định mã lô hoặc serial cho dòng xuất kho.');
+      }
+      const targetLot = isSpecific ? String(m.lotCode).trim() : null;
       const pool = targetLot ? lots.filter((l) => l.lotCode === targetLot && l.qty > 0) : lots.filter((l) => l.qty > 0);
       for (const lot of pool) {
         if (need <= 0) break;

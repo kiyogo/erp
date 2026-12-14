@@ -35,6 +35,8 @@ export function computeSixMethodCosting({
   directLaborVnd = 0,
   overheadVnd = 0,
   closingWipVnd = 0,
+  scrapRecoveryVnd = 0,
+  abnormalWasteVnd = 0,
   outputs = [],
 }) {
   const open = toBigIntVnd(openingWipVnd);
@@ -42,24 +44,35 @@ export function computeSixMethodCosting({
   const lab = toBigIntVnd(directLaborVnd);
   const ovh = toBigIntVnd(overheadVnd);
   const close = toBigIntVnd(closingWipVnd);
+  const scrap = toBigIntVnd(Math.max(0, Number(scrapRecoveryVnd || 0)));
+  const abnormal = toBigIntVnd(Math.max(0, Number(abnormalWasteVnd || 0)));
   const totalIncurred = mat + lab + ovh;
-  const totalFinishedCost = open + totalIncurred > close ? open + totalIncurred - close : 0n;
+  const grossDeduct = close + scrap + abnormal;
+  const totalFinishedCost = open + totalIncurred > grossDeduct ? open + totalIncurred - grossDeduct : 0n;
 
   const cleanOutputs = (Array.isArray(outputs) ? outputs : []).filter((o) => Number(o.completedQty || 0) > 0);
   if (cleanOutputs.length === 0) {
+    const fallbackJournal = [];
+    if (scrap > 0n) fallbackJournal.push({ account: '152', debit: Number(scrap), credit: 0 });
+    if (abnormal > 0n) fallbackJournal.push({ account: '632', debit: Number(abnormal), credit: 0 });
+    if (scrap + abnormal > 0n) fallbackJournal.push({ account: '154', debit: 0, credit: Number(scrap + abnormal) });
     return {
       method,
       totalIncurredVnd: Number(totalIncurred),
-      totalFinishedCostVnd: Number(totalFinishedCost),
-      closingWipVnd: Number(close),
+      totalFinishedCostVnd: 0,
+      closingWipVnd: Number(open + totalIncurred > scrap + abnormal ? open + totalIncurred - scrap - abnormal : 0n),
+      scrapRecoveryVnd: Number(scrap),
+      abnormalWasteVnd: Number(abnormal),
       allocations: [],
-      journalLines: [],
+      journalLines: fallbackJournal,
     };
   }
 
   const weights = cleanOutputs.map((o) => {
     const qty = Math.max(0.0001, Number(o.completedQty || 1));
-    const ratio = method === 'ratio' || method === 'process_stage' ? Math.max(0.0001, Number(o.weightOrRatio || 1)) : 1;
+    const ratio = method === 'ratio' || method === 'process_stage'
+      ? Math.max(0.0001, Number(o.weightOrRatio ?? o.coefficient ?? 1))
+      : 1;
     return BigInt(Math.max(1, Math.round(qty * ratio * 1000)));
   });
   const totalWeight = weights.reduce((s, w) => s + w, 0n);
@@ -73,25 +86,35 @@ export function computeSixMethodCosting({
       code: String(o.code || `TP-${idx + 1}`),
       name: String(o.name || `Thành phẩm ${idx + 1}`),
       completedQty: qty,
-      weightOrRatio: Number(o.weightOrRatio || 1),
+      weightOrRatio: Number(o.weightOrRatio ?? o.coefficient ?? 1),
       allocatedCostVnd: Number(cost),
       unitCostVnd: Math.round(Number(cost) / qty),
     };
   });
 
   const targetDebitAccount = ['project', 'order', 'contract'].includes(method) ? '632' : '155';
-  const journalLines = totalFinishedCost > 0n
-    ? [
-        { account: targetDebitAccount, debit: Number(totalFinishedCost), credit: 0 },
-        { account: '154', debit: 0, credit: Number(totalFinishedCost) },
-      ]
-    : [];
+  const totalCredit154 = totalFinishedCost + scrap + abnormal;
+  const journalLines = [];
+  if (totalFinishedCost > 0n) {
+    journalLines.push({ account: targetDebitAccount, debit: Number(totalFinishedCost), credit: 0 });
+  }
+  if (scrap > 0n) {
+    journalLines.push({ account: '152', debit: Number(scrap), credit: 0 });
+  }
+  if (abnormal > 0n) {
+    journalLines.push({ account: '632', debit: Number(abnormal), credit: 0 });
+  }
+  if (totalCredit154 > 0n) {
+    journalLines.push({ account: '154', debit: 0, credit: Number(totalCredit154) });
+  }
 
   return {
     method,
     totalIncurredVnd: Number(totalIncurred),
     totalFinishedCostVnd: Number(totalFinishedCost),
     closingWipVnd: Number(close),
+    scrapRecoveryVnd: Number(scrap),
+    abnormalWasteVnd: Number(abnormal),
     targetDebitAccount,
     allocations,
     journalLines,
@@ -109,19 +132,29 @@ export function computeSixMethodCosting({
  */
 export function computeImportExportCustomsTaxes({
   direction = 'import',
+  incoterm = 'FOB',
+  freightIncludedInCif = false,
   fobForeign = 0,
   freightForeign = 0,
   insuranceForeign = 0,
   exchangeRate = 25400,
   preCustomsLocalCostVnd = 0,
   quantity = 1,
-  importOrExportTaxRate = 0,
-  exciseTaxRate = 0,
+  importOrExportTaxRate,
+  importExportTaxRatePct,
+  exciseTaxRate,
+  exciseTaxRatePct,
   envTaxPerUnitVnd = 0,
-  vatRate = 10,
+  vatRate,
+  vatRatePct,
+  exportEvidenceVerified = true,
+  hasCertificateOfOrigin = true,
   resourceTaxablePriceVnd = 0,
   resourceTaxRate = 0,
 }) {
+  const effectiveCustomsRate = importOrExportTaxRate ?? importExportTaxRatePct ?? 0;
+  const effectiveExciseRate = exciseTaxRate ?? exciseTaxRatePct ?? 0;
+  const effectiveVatRate = vatRate ?? vatRatePct ?? 10;
   if (direction === 'resource') {
     const qtyScaled = BigInt(Math.round(Math.max(0, Number(quantity || 0)) * 100));
     const price = toBigIntVnd(resourceTaxablePriceVnd);
@@ -147,16 +180,27 @@ export function computeImportExportCustomsTaxes({
     };
   }
 
+  const normalizedIncoterm = String(incoterm || 'FOB').trim().toUpperCase();
+  const skipExtraFreightInsurance = Boolean(freightIncludedInCif) || normalizedIncoterm === 'CIF' || normalizedIncoterm === 'CIP';
   const totalForeignCents = BigInt(
-    Math.round((Math.max(0, Number(fobForeign || 0)) + Math.max(0, Number(freightForeign || 0)) + Math.max(0, Number(insuranceForeign || 0))) * 100),
+    Math.round(
+      (
+        Math.max(0, Number(fobForeign || 0))
+        + (skipExtraFreightInsurance ? 0 : Math.max(0, Number(freightForeign || 0)) + Math.max(0, Number(insuranceForeign || 0)))
+      ) * 100,
+    ),
   );
   const rateScaled = BigInt(Math.round(Math.max(0, Number(exchangeRate || 1)) * 100));
   const cifVnd = (totalForeignCents * rateScaled + 5000n) / 10000n;
 
-  const customBps = BigInt(Math.round(Math.max(0, Number(importOrExportTaxRate || 0)) * 100));
+  const customBps = BigInt(Math.round(Math.max(0, Number(effectiveCustomsRate || 0)) * 100));
   const importOrExportTax = (cifVnd * customBps + 5000n) / 10000n;
 
   if (direction === 'export') {
+    const warnings = [];
+    if (!exportEvidenceVerified) {
+      warnings.push('Thiếu hồ sơ chứng minh xuất khẩu (tờ khai thông quan, vận đơn, chứng từ thanh toán không dùng tiền mặt): chưa đủ căn cứ áp thuế suất GTGT 0%.');
+    }
     const journalLines = importOrExportTax > 0n
       ? [
           { account: '511', debit: Number(importOrExportTax), credit: 0 },
@@ -165,29 +209,36 @@ export function computeImportExportCustomsTaxes({
       : [];
     return {
       direction: 'export',
+      incoterm: normalizedIncoterm,
       cifVnd: Number(cifVnd),
       importOrExportTaxVnd: Number(importOrExportTax),
       exciseTaxVnd: 0,
       envTaxVnd: 0,
       vatImportVnd: 0,
+      exportZeroVatEligible: Boolean(exportEvidenceVerified),
       resourceTaxVnd: 0,
       inventoryValueVnd: Number(cifVnd),
       totalTaxesVnd: Number(importOrExportTax),
+      warnings,
       journalLines,
     };
   }
 
   const exciseBase = cifVnd + importOrExportTax;
-  const exciseBps = BigInt(Math.round(Math.max(0, Number(exciseTaxRate || 0)) * 100));
+  const exciseBps = BigInt(Math.round(Math.max(0, Number(effectiveExciseRate || 0)) * 100));
   const exciseTax = (exciseBase * exciseBps + 5000n) / 10000n;
 
   const envTax = toBigIntVnd(Math.max(0, Number(quantity || 0)) * Math.max(0, Number(envTaxPerUnitVnd || 0)));
   const vatBase = cifVnd + importOrExportTax + exciseTax + envTax;
-  const vatBps = BigInt(Math.round(Math.max(0, Number(vatRate || 0)) * 100));
+  const vatBps = BigInt(Math.round(Math.max(0, Number(effectiveVatRate || 0)) * 100));
   const vatImport = (vatBase * vatBps + 5000n) / 10000n;
 
   const localCost = toBigIntVnd(preCustomsLocalCostVnd);
   const inventoryValue = cifVnd + importOrExportTax + exciseTax + envTax + localCost;
+  const warnings = [];
+  if (!hasCertificateOfOrigin) {
+    warnings.push('Chưa có chứng nhận xuất xứ (C/O): áp thuế suất nhập khẩu thông thường/MFN, chưa được áp thuế ưu đãi đặc biệt.');
+  }
 
   const journalLines = [];
   if (inventoryValue > 0n) {
@@ -204,6 +255,9 @@ export function computeImportExportCustomsTaxes({
 
   return {
     direction: 'import',
+    incoterm: normalizedIncoterm,
+    freightIncludedInCif: skipExtraFreightInsurance,
+    hasCertificateOfOrigin: Boolean(hasCertificateOfOrigin),
     cifVnd: Number(cifVnd),
     importOrExportTaxVnd: Number(importOrExportTax),
     exciseTaxVnd: Number(exciseTax),
@@ -212,6 +266,7 @@ export function computeImportExportCustomsTaxes({
     resourceTaxVnd: 0,
     inventoryValueVnd: Number(inventoryValue),
     totalTaxesVnd: Number(importOrExportTax + exciseTax + envTax + vatImport),
+    warnings,
     journalLines,
   };
 }
@@ -240,6 +295,11 @@ export function allocateSharedCostToBranches({ totalAmountVnd, branches = [] }) 
 export function reconcileEcommerceSettlement({ channel = 'Shopee', orders = [] }) {
   let grossTotal = 0n;
   let discountTotal = 0n;
+  let platformVoucherTotal = 0n;
+  let refundTotal = 0n;
+  let platformFeeTotal = 0n;
+  let paymentFeeTotal = 0n;
+  let shippingFeeTotal = 0n;
   let feeTotal = 0n;
   let taxWithheldTotal = 0n;
   let netPayoutTotal = 0n;
@@ -247,20 +307,38 @@ export function reconcileEcommerceSettlement({ channel = 'Shopee', orders = [] }
   const items = (Array.isArray(orders) ? orders : []).map((o, idx) => {
     const gross = toBigIntVnd(o.grossAmount);
     const disc = toBigIntVnd(o.sellerDiscount);
-    const fee = toBigIntVnd(o.platformFee) + toBigIntVnd(o.paymentFee) + toBigIntVnd(o.shippingFee);
+    const platVoucher = toBigIntVnd(o.platformVoucher);
+    const refund = toBigIntVnd(o.refundAmount);
+    const pFee = toBigIntVnd(o.platformFee);
+    const payFee = toBigIntVnd(o.paymentFee);
+    const shipFee = toBigIntVnd(o.shippingFee);
+    const fee = pFee + payFee + shipFee;
     const taxW = toBigIntVnd(o.taxWithheld);
-    const net = gross - disc - fee - taxW;
+    // Platform-funded voucher is reimbursed by platform (does not reduce seller's receivable);
+    // sellerDiscount and partial refund reduce seller's net payout.
+    const net = gross - disc - refund - fee - taxW;
     grossTotal += gross;
     discountTotal += disc;
+    platformVoucherTotal += platVoucher;
+    refundTotal += refund;
+    platformFeeTotal += pFee;
+    paymentFeeTotal += payFee;
+    shippingFeeTotal += shipFee;
     feeTotal += fee;
     taxWithheldTotal += taxW;
     netPayoutTotal += net;
     return {
       orderCode: String(o.orderCode || `${channel.toUpperCase()}-${idx + 1}`),
+      trackingCode: String(o.trackingCode || ''),
       orderDate: String(o.orderDate || '').slice(0, 10),
       buyerName: String(o.buyerName || 'Khách sàn TMĐT'),
       grossAmount: Number(gross),
       sellerDiscount: Number(disc),
+      platformVoucher: Number(platVoucher),
+      refundAmount: Number(refund),
+      platformFee: Number(pFee),
+      paymentFee: Number(payFee),
+      shippingFee: Number(shipFee),
       totalFees: Number(fee),
       taxWithheld: Number(taxW),
       netPayout: Number(net),
@@ -269,8 +347,10 @@ export function reconcileEcommerceSettlement({ channel = 'Shopee', orders = [] }
 
   const journalLines = [];
   if (netPayoutTotal > 0n) journalLines.push({ account: '1388', debit: Number(netPayoutTotal), credit: 0 });
+  else if (netPayoutTotal < 0n) journalLines.push({ account: '3388', debit: 0, credit: Number(-netPayoutTotal) });
   if (feeTotal > 0n) journalLines.push({ account: '641', debit: Number(feeTotal), credit: 0 });
-  if (discountTotal > 0n) journalLines.push({ account: '521', debit: Number(discountTotal), credit: 0 });
+  if (discountTotal > 0n) journalLines.push({ account: '5211', debit: Number(discountTotal), credit: 0 });
+  if (refundTotal > 0n) journalLines.push({ account: '5212', debit: Number(refundTotal), credit: 0 });
   if (taxWithheldTotal > 0n) journalLines.push({ account: '33311', debit: Number(taxWithheldTotal), credit: 0 });
   if (grossTotal > 0n) journalLines.push({ account: '5111', debit: 0, credit: Number(grossTotal) });
 
@@ -280,6 +360,11 @@ export function reconcileEcommerceSettlement({ channel = 'Shopee', orders = [] }
     summary: {
       grossTotalVnd: Number(grossTotal),
       discountTotalVnd: Number(discountTotal),
+      platformVoucherTotalVnd: Number(platformVoucherTotal),
+      refundTotalVnd: Number(refundTotal),
+      platformFeeTotalVnd: Number(platformFeeTotal),
+      paymentFeeTotalVnd: Number(paymentFeeTotal),
+      shippingFeeTotalVnd: Number(shippingFeeTotal),
       feeTotalVnd: Number(feeTotal),
       taxWithheldTotalVnd: Number(taxWithheldTotal),
       netPayoutTotalVnd: Number(netPayoutTotal),
