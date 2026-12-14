@@ -29,7 +29,8 @@ import {
   BulbOutlined,
 } from '@ant-design/icons';
 import * as XLSX from 'xlsx';
-import { Modal, Input, Select, Button, Tag, Alert, Checkbox, message } from '../../custom-ui';
+import { Modal, Input, Select, DatePicker, Button, Tag, Alert, Checkbox, message } from '../../custom-ui';
+import { useAuth } from '../../context/AuthContext';
 import { BrandLogoBadge } from '../../components/BrandLogo';
 import { KTable } from '../../components/KTable';
 import { EmployeeSelect } from '../hr/EmployeeSelect';
@@ -253,7 +254,8 @@ const REVIEW_STATUS_META: Record<string, { color: string; label: string }> = {
 const WorkspaceReviewCard: React.FC<{
   review: any;
   onOpenRoute: (route: string) => void;
-}> = ({ review, onOpenRoute }) => {
+  canCreateAsset?: boolean;
+}> = ({ review, onOpenRoute, canCreateAsset = false }) => {
   const [groupOverrides, setGroupOverrides] = useState<Record<string, any>>({});
   const [retryingKey, setRetryingKey] = useState<string | null>(null);
   const [selectedGroupFilter, setSelectedGroupFilter] = useState<string>('');
@@ -268,16 +270,32 @@ const WorkspaceReviewCard: React.FC<{
   const [nextOffset, setNextOffset] = useState<number>(Number(review?.summary?.nextOffset ?? pagedItems.length));
   const [evidenceFinding, setEvidenceFinding] = useState<any | null>(null);
   const [draftFinding, setDraftFinding] = useState<any | null>(null);
+  const [draftDiscardConfirmOpen, setDraftDiscardConfirmOpen] = useState(false);
   const [draftName, setDraftName] = useState('');
   const [draftClass, setDraftClass] = useState('');
   const [draftDate, setDraftDate] = useState('');
   const [draftPrice, setDraftPrice] = useState('');
   const [draftSerial, setDraftSerial] = useState('');
   const [draftVoucherCode, setDraftVoucherCode] = useState('');
+  const [draftSourceDocumentId, setDraftSourceDocumentId] = useState('');
+  const [draftSupplierName, setDraftSupplierName] = useState('');
   const [draftDepartment, setDraftDepartment] = useState('');
+  const [draftDepartmentId, setDraftDepartmentId] = useState('');
   const [draftEmployeeId, setDraftEmployeeId] = useState('');
   const [draftEmployeeName, setDraftEmployeeName] = useState('');
   const [draftSubmitting, setDraftSubmitting] = useState(false);
+  const draftSubmitLockRef = useRef(false);
+  const draftIdempotencyKeyRef = useRef('');
+  const draftInitialRef = useRef({
+    name: '',
+    assetClass: '',
+    date: '',
+    price: '',
+    serial: '',
+    voucherCode: '',
+    department: '',
+    employeeId: '',
+  });
 
   if (!review || !Array.isArray(review.groups)) return null;
   const groups: any[] = review.groups.map((g: any) => groupOverrides[g.key] || g);
@@ -291,23 +309,84 @@ const WorkspaceReviewCard: React.FC<{
     ? Math.max(0, Number(groups.find((g) => g.key === selectedGroupFilter)?.findingCount || 0) - visibleFindings.length)
     : Math.max(0, totalFindingsCount - visibleFindings.length);
 
+  const normalizeCanonicalAssetClass = (raw: string): string => {
+    const v = String(raw || '').trim();
+    if (v === 'TSCĐ hữu hình' || v === 'Tài sản cố định hữu hình') return 'Tài sản cố định hữu hình';
+    if (v === 'TSCĐ vô hình' || v === 'Tài sản cố định vô hình') return 'Tài sản cố định vô hình';
+    if (v === 'Công cụ dụng cụ' || v === 'CCDC') return 'Công cụ dụng cụ';
+    return '';
+  };
+
   const openDraftModal = (f: any) => {
+    if (!canCreateAsset) return;
     const prefill = f?.draftAction?.prefill || {};
-    setDraftFinding(f);
-    setDraftName(String(prefill.name || f.title || '').trim());
+    const initName = String(prefill.name || f.title || '').trim();
     // Do NOT auto-force ambiguous asset class or employee; let user confirm explicitly
-    setDraftClass(f.confidence === 'high' ? String(prefill.assetClass || '') : '');
-    setDraftDate(String(prefill.purchaseDate || f.date || '').slice(0, 10));
-    setDraftPrice(prefill.originalPrice !== undefined ? String(prefill.originalPrice) : (f.amountVnd ? String(f.amountVnd) : ''));
+    const initClass = f.confidence === 'high' ? normalizeCanonicalAssetClass(String(prefill.assetClass || '')) : '';
+    const initDate = String(prefill.purchaseDate || f.date || '').slice(0, 10);
+    const initPrice = prefill.originalPrice !== undefined ? String(prefill.originalPrice) : (f.amountVnd ? String(f.amountVnd) : '');
+    const initVoucher = String(prefill.purchaseVoucherCode || f.refCode || '');
+    const sourceIds = Array.isArray(prefill.sourceIds) ? prefill.sourceIds : [];
+    const initSourceDocId = String(prefill.sourceDocumentId || sourceIds[0] || '');
+    const initSupplier = String(prefill.supplierName || '');
+    draftInitialRef.current = {
+      name: initName,
+      assetClass: initClass,
+      date: initDate,
+      price: initPrice,
+      serial: '',
+      voucherCode: initVoucher,
+      department: '',
+      employeeId: '',
+    };
+    draftIdempotencyKeyRef.current = typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+      ? `vico-asset-draft-${crypto.randomUUID()}`
+      : `vico-asset-draft-${Date.now()}-${initVoucher}`;
+    draftSubmitLockRef.current = false;
+    setDraftDiscardConfirmOpen(false);
+    setDraftFinding(f);
+    setDraftName(initName);
+    setDraftClass(initClass);
+    setDraftDate(initDate);
+    setDraftPrice(initPrice);
     setDraftSerial('');
-    setDraftVoucherCode(String(prefill.purchaseVoucherCode || f.refCode || ''));
+    setDraftVoucherCode(initVoucher);
+    setDraftSourceDocumentId(initSourceDocId);
+    setDraftSupplierName(initSupplier);
     setDraftDepartment('');
+    setDraftDepartmentId('');
     setDraftEmployeeId('');
     setDraftEmployeeName('');
   };
 
+  const isDraftDirty = Boolean(draftFinding) && (
+    draftName !== draftInitialRef.current.name
+    || draftClass !== draftInitialRef.current.assetClass
+    || draftDate !== draftInitialRef.current.date
+    || draftPrice !== draftInitialRef.current.price
+    || draftSerial !== draftInitialRef.current.serial
+    || draftVoucherCode !== draftInitialRef.current.voucherCode
+    || draftDepartment !== draftInitialRef.current.department
+    || draftEmployeeId !== draftInitialRef.current.employeeId
+  );
+
+  const requestCloseDraftModal = () => {
+    if (draftSubmitting || draftSubmitLockRef.current) return;
+    if (isDraftDirty) {
+      setDraftDiscardConfirmOpen(true);
+      return;
+    }
+    setDraftDiscardConfirmOpen(false);
+    setDraftFinding(null);
+  };
+
+  const confirmDiscardDraftModal = () => {
+    setDraftDiscardConfirmOpen(false);
+    setDraftFinding(null);
+  };
+
   const handleConfirmSaveAssetDraft = async () => {
-    if (draftSubmitting) return;
+    if (draftSubmitting || draftSubmitLockRef.current) return;
     const cleanName = draftName.trim();
     const numericPrice = Math.round(Number(draftPrice || 0));
     if (!cleanName) {
@@ -318,30 +397,50 @@ const WorkspaceReviewCard: React.FC<{
       message.warning('Vui lòng xác nhận phân loại tài sản (TSCĐ hoặc CCDC) trước khi lưu.');
       return;
     }
+    if (!Number.isFinite(numericPrice) || numericPrice <= 0) {
+      message.warning('Vui lòng nhập nguyên giá hợp lệ lớn hơn 0.');
+      return;
+    }
+    if (draftDate && !/^\d{4}-\d{2}-\d{2}$/.test(draftDate)) {
+      message.warning('Ngày mua không đúng định dạng YYYY-MM-DD.');
+      return;
+    }
+    draftSubmitLockRef.current = true;
     setDraftSubmitting(true);
     try {
       const voucherRef = draftVoucherCode.trim();
+      const canonicalClass = normalizeCanonicalAssetClass(draftClass);
+      const idempotencyKey = draftIdempotencyKeyRef.current || undefined;
       const res = await api.post('/collections/asset_items', {
         record: {
           name: cleanName,
-          category: draftClass,
+          category: canonicalClass,
+          assetClass: canonicalClass,
           purchaseDate: draftDate || new Date().toISOString().slice(0, 10),
           originalPrice: numericPrice,
           serialNumber: draftSerial.trim(),
+          invoiceNumber: voucherRef,
           purchaseVoucherCode: voucherRef,
+          sourceDocumentId: draftSourceDocumentId || undefined,
+          supplierName: draftSupplierName || undefined,
+          companyId: review?.companyId || undefined,
+          idempotencyKey,
           department: draftDepartment,
+          departmentId: draftDepartmentId || undefined,
           assignedToId: draftEmployeeId || undefined,
-          assignedToName: draftEmployeeName || undefined,
+          assignedToName: draftEmployeeId ? (draftEmployeeName || undefined) : undefined,
           status: 'Đang sử dụng',
           notes: `Lập từ đề xuất đối chiếu Vico (${draftFinding?.id || ''})`,
         },
-      });
+      }, idempotencyKey ? { headers: { 'Idempotency-Key': idempotencyKey } } : undefined);
       const createdCode = res.data?.record?.code || res.data?.record?.key || cleanName;
       message.success(`Đã lưu thẻ tài sản ${createdCode} sau khi xác nhận.`);
+      setDraftDiscardConfirmOpen(false);
       setDraftFinding(null);
     } catch (err: any) {
       message.error(err?.response?.data?.message || 'Không thể lưu thẻ tài sản nháp.');
     } finally {
+      draftSubmitLockRef.current = false;
       setDraftSubmitting(false);
     }
   };
@@ -459,7 +558,7 @@ const WorkspaceReviewCard: React.FC<{
             value={selectedGroupFilter}
             onChange={(val) => setSelectedGroupFilter(String(val || ''))}
             options={groupFilterOptions}
-            style={{ minWidth: 210 }}
+            style={{ minWidth: 0, width: 'min(220px, 100%)', maxWidth: '100%' }}
           />
           {uncheckedGroups.length > 0 && (
             <Button onClick={() => setShowUnchecked((v) => !v)}>
@@ -562,7 +661,7 @@ const WorkspaceReviewCard: React.FC<{
                 fontSize: 13,
               }}
             >
-              <div style={{ minWidth: 220, flex: 1 }}>
+              <div style={{ minWidth: 0, flex: '1 1 200px' }}>
                 <div style={{ color: 'var(--text-primary, #0F172A)' }}>
                   <Tag color={f.severity === 'urgent' ? 'error' : f.severity === 'missing' ? 'warning' : 'processing'}>
                     {f.severity === 'urgent' ? 'Khẩn cấp' : f.severity === 'missing' ? 'Còn thiếu' : 'Xác minh'}
@@ -584,8 +683,14 @@ const WorkspaceReviewCard: React.FC<{
                 <Button onClick={() => setEvidenceFinding(f)}>
                   Xem bằng chứng
                 </Button>
-                {f.draftAction && (
-                  <Button type="primary" onClick={() => openDraftModal(f)}>
+                {canCreateAsset && f.draftAction && (
+                  <Button
+                    type="primary"
+                    data-testid="vico-create-draft-asset-btn"
+                    data-finding-id={f.id || ''}
+                    data-ref-code={f.refCode || ''}
+                    onClick={() => openDraftModal(f)}
+                  >
                     Tạo nháp
                   </Button>
                 )}
@@ -673,11 +778,11 @@ const WorkspaceReviewCard: React.FC<{
         open={Boolean(draftFinding)}
         title="Tạo nháp thẻ tài sản từ chứng từ đối chiếu"
         width={680}
-        onCancel={() => setDraftFinding(null)}
+        onCancel={requestCloseDraftModal}
         footer={
-          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
-            <Button onClick={() => setDraftFinding(null)}>Hủy</Button>
-            <Button type="primary" loading={draftSubmitting} onClick={() => void handleConfirmSaveAssetDraft()}>
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, flexWrap: 'wrap' }}>
+            <Button onClick={requestCloseDraftModal}>Hủy</Button>
+            <Button type="primary" loading={draftSubmitting} disabled={draftSubmitting} onClick={() => void handleConfirmSaveAssetDraft()}>
               Xác nhận tạo thẻ tài sản
             </Button>
           </div>
@@ -687,7 +792,7 @@ const WorkspaceReviewCard: React.FC<{
           <div style={{ fontSize: 13, color: 'var(--text-secondary, #475569)' }}>
             Biểu mẫu nháp điền sẵn từ chứng từ nguồn ({draftVoucherCode || 'đối chiếu Vico'}). Dữ liệu chưa được ghi vào hệ thống cho đến khi bạn bấm xác nhận.
           </div>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
+          <div className="kiyovn-modal-form-grid" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
               <label>Tên thiết bị / tài sản</label>
               <Input value={draftName} onChange={(e) => setDraftName(e.target.value)} placeholder="Nhập tên tài sản" />
@@ -699,15 +804,20 @@ const WorkspaceReviewCard: React.FC<{
                 onChange={(v) => setDraftClass(String(v || ''))}
                 placeholder="Chọn phân loại sau khi xác nhận"
                 options={[
-                  { label: 'Tài sản cố định hữu hình (TK 211)', value: 'TSCĐ hữu hình' },
-                  { label: 'Tài sản cố định vô hình (TK 213)', value: 'TSCĐ vô hình' },
+                  { label: 'Tài sản cố định hữu hình (TK 211)', value: 'Tài sản cố định hữu hình' },
+                  { label: 'Tài sản cố định vô hình (TK 213)', value: 'Tài sản cố định vô hình' },
                   { label: 'Công cụ dụng cụ (TK 153/242)', value: 'Công cụ dụng cụ' },
                 ]}
               />
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
               <label>Ngày mua</label>
-              <Input value={draftDate} onChange={(e) => setDraftDate(e.target.value)} placeholder="YYYY-MM-DD" />
+              <DatePicker
+                value={draftDate || undefined}
+                onChange={(_d: any, dateString?: string) => setDraftDate(String(dateString || _d || '').slice(0, 10))}
+                placeholder="Chọn ngày mua"
+                style={{ width: '100%' }}
+              />
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
               <label>Nguyên giá đề xuất (VND)</label>
@@ -725,7 +835,15 @@ const WorkspaceReviewCard: React.FC<{
               <label>Bộ phận sử dụng</label>
               <DepartmentSelect
                 value={draftDepartment}
-                onChange={(v) => setDraftDepartment(String(v || ''))}
+                onChange={(v) => {
+                  const val = String(v || '');
+                  setDraftDepartment(val);
+                  if (!val) setDraftDepartmentId('');
+                }}
+                onSelectDepartment={(dept: any) => {
+                  setDraftDepartment(dept?.name || '');
+                  setDraftDepartmentId(dept?.key || dept?.id || '');
+                }}
                 placeholder="Chọn bộ phận"
               />
             </div>
@@ -734,7 +852,11 @@ const WorkspaceReviewCard: React.FC<{
               <EmployeeSelect
                 value={draftEmployeeId}
                 valueKey="id"
-                onChange={(val) => setDraftEmployeeId(String(val || ''))}
+                onChange={(val) => {
+                  const nextId = String(val || '');
+                  setDraftEmployeeId(nextId);
+                  if (!nextId) setDraftEmployeeName('');
+                }}
                 onSelectEmployee={(emp) => {
                   setDraftEmployeeId(emp?.id || '');
                   setDraftEmployeeName(emp?.name || emp?.fullName || '');
@@ -743,6 +865,25 @@ const WorkspaceReviewCard: React.FC<{
               />
             </div>
           </div>
+        </div>
+      </Modal>
+
+      <Modal
+        open={draftDiscardConfirmOpen}
+        title="Bỏ thay đổi nháp thẻ tài sản"
+        width={460}
+        onCancel={() => setDraftDiscardConfirmOpen(false)}
+        footer={
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, flexWrap: 'wrap' }}>
+            <Button onClick={() => setDraftDiscardConfirmOpen(false)}>Tiếp tục chỉnh sửa</Button>
+            <Button type="primary" danger onClick={confirmDiscardDraftModal}>
+              Bỏ thay đổi
+            </Button>
+          </div>
+        }
+      >
+        <div style={{ fontSize: 14, color: 'var(--text-primary, #0F172A)', lineHeight: 1.5 }}>
+          Biểu mẫu nháp thẻ tài sản có thay đổi chưa lưu. Nếu đóng ngay bây giờ, các nội dung vừa chỉnh sửa sẽ không được lưu vào hệ thống.
         </div>
       </Modal>
     </div>
@@ -843,6 +984,7 @@ const ToolCallCard: React.FC<{ call: AiToolCallRecord }> = ({ call }) => {
 
 export const AiAgentModule: React.FC = () => {
   const navigate = useNavigate();
+  const { user } = useAuth();
   const [activeTab, setActiveTab] = useState<ActiveTab>('agent');
   const [loadingInit, setLoadingInit] = useState(false);
 
@@ -2484,6 +2626,7 @@ export const AiAgentModule: React.FC = () => {
                                 <WorkspaceReviewCard
                                   key={`review-${tc.id}`}
                                   review={tc.result}
+                                  canCreateAsset={user?.role === 'ADMIN'}
                                   onOpenRoute={(route) => navigate(route)}
                                 />
                               ))}
@@ -2699,7 +2842,7 @@ export const AiAgentModule: React.FC = () => {
               value={newMemoryContent}
               onChange={(e) => setNewMemoryContent(e.target.value)}
               onPressEnter={() => void handleCreateMemory()}
-              style={{ flex: 1, minWidth: 280 }}
+              style={{ flex: '1 1 200px', minWidth: 0, maxWidth: '100%' }}
             />
             <Button
               type="primary"
@@ -2846,7 +2989,7 @@ export const AiAgentModule: React.FC = () => {
                 value={mcpToolSearch}
                 onChange={(e) => setMcpToolSearch(e.target.value)}
                 allowClear
-                style={{ width: 320 }}
+                style={{ width: 'min(320px, 100%)', maxWidth: '100%' }}
               />
               <Select
                 showSearch

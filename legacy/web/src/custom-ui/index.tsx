@@ -3656,6 +3656,7 @@ export const Modal: ModalComponent = ({
   children,
   footer,
   closable = true,
+  keyboard = true,
   closeIcon,
   bodyStyle,
   style,
@@ -3681,9 +3682,56 @@ export const Modal: ModalComponent = ({
     autoCloseAfterSubmit,
   });
   const { shouldRender, animClass, overlayRef } = useOverlayAnimation(effectiveOpen, 220);
+  const previousFocusRef = useRef<HTMLElement | null>(null);
+  const modalRootRef = useRef<HTMLDivElement | null>(null);
 
-  // 100% dialogs must strictly be closed by clicking the 'X' button or explicit action buttons.
-  // Escape key and backdrop clicks are disabled.
+  useEffect(() => {
+    if (effectiveOpen && shouldRender) {
+      if (typeof document !== 'undefined' && document.activeElement instanceof HTMLElement && !overlayRef.current?.contains(document.activeElement)) {
+        previousFocusRef.current = document.activeElement;
+      }
+      const raf = typeof window !== 'undefined' ? window.requestAnimationFrame(() => {
+        const container = overlayRef.current;
+        if (!container) return;
+        const firstFocusable = container.querySelector<HTMLElement>(
+          'input:not([disabled]):not([type="hidden"]), textarea:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"]):not([disabled])',
+        );
+        if (firstFocusable && typeof firstFocusable.focus === 'function') {
+          firstFocusable.focus({ preventScroll: true });
+        } else if (typeof container.focus === 'function') {
+          container.focus({ preventScroll: true });
+        }
+      }) : 0;
+      return () => {
+        if (raf && typeof window !== 'undefined') window.cancelAnimationFrame(raf);
+      };
+    }
+    if (!effectiveOpen) {
+      const prev = previousFocusRef.current;
+      previousFocusRef.current = null;
+      if (prev && prev.isConnected && typeof prev.focus === 'function') {
+        window.requestAnimationFrame(() => {
+          if (prev.isConnected) prev.focus({ preventScroll: true });
+        });
+      }
+    }
+    return undefined;
+  }, [effectiveOpen, shouldRender, overlayRef]);
+
+  useEffect(() => {
+    if (!effectiveOpen || !keyboard || isBusy || closable === false || !onCancel) return undefined;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      const roots = Array.from(document.querySelectorAll('.ant-modal-root'));
+      const topRoot = roots[roots.length - 1];
+      if (!topRoot || topRoot !== modalRootRef.current) return;
+      event.preventDefault();
+      event.stopPropagation();
+      handleExplicitClose();
+    };
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => window.removeEventListener('keydown', onKeyDown, true);
+  }, [effectiveOpen, keyboard, isBusy, closable, onCancel, handleExplicitClose]);
 
   if (!shouldRender) return null;
 
@@ -3722,6 +3770,7 @@ export const Modal: ModalComponent = ({
 
   return createPortal(
     <div
+      ref={modalRootRef}
       className="ant-modal-root"
       style={{
         position: isScopedModal ? 'absolute' : 'fixed',
@@ -3757,6 +3806,9 @@ export const Modal: ModalComponent = ({
       >
         <div
           ref={overlayRef}
+          role="dialog"
+          aria-modal="true"
+          tabIndex={-1}
           className={`ant-modal ${animClass === 'enter' ? 'k-modal-enter' : 'k-modal-exit'} ${className}`}
           style={{
             width: resolvedWidth,

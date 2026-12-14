@@ -4,6 +4,15 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import db from './db.mjs';
+import logger from './logger.mjs';
+import {
+  resolveEInvoiceTransition,
+  processInboundEInvoiceEvent,
+  reconcilePendingEInvoiceEvents,
+  normalizeEInvoiceStatus,
+  maskSensitivePayload,
+  verifyEInvoiceWebhookAuth,
+} from './einvoiceWebhookEngine.mjs';
 import { encryptField, decryptField, decryptSecretStrict, tryDecryptSecret } from './crypto.mjs';
 import { getFiscalQuarterDates } from '../shared/finance-periods.mjs';
 import { getChartOfAccountsTemplate } from './chartOfAccountsTemplates.mjs';
@@ -727,9 +736,11 @@ async function pullAndUpsertSePayEInvoices({
 
           const providerRespJson = JSON.stringify(detail ? { data: detail } : item);
           if (existing) {
-            const nextStatus = existing.status === 'replaced' && status !== 'cancelled'
-              ? 'replaced'
-              : (existing.status === 'adjusted' && status !== 'cancelled' ? 'adjusted' : status);
+            const transition = resolveEInvoiceTransition(
+              { status: existing.status, cqt_code: existing.cqt_code, invoice_number: existing.invoice_number, pdf_url: existing.pdf_url, xml_url: existing.xml_url },
+              { status, cqtCode, invoiceNumber: invNumber, pdfUrl, xmlUrl },
+            );
+            const nextStatus = transition.action === 'ignore' ? existing.status : transition.nextStatus;
             await db.prepare(`UPDATE tax_hub_einvoices SET
               event_id = COALESCE(NULLIF(event_id, ''), ?),
               bank_tx_id = COALESCE(NULLIF(bank_tx_id, ''), ?),
@@ -915,7 +926,9 @@ export async function runCqtAutoSyncCycle({ limit = 300 } = {}) {
             cqtCode = await fetchCqtCodeFromSignedXml(xmlUrl);
           }
           const invNumber = String(data.invoice_number || row.invoice_number || '').trim();
-          const nextStatus = data.status === 'issued' || invNumber ? 'issued' : (data.status || row.status);
+          const rawIncomingStatus = normalizeEInvoiceStatus(data.status) || (invNumber && !['failed', 'error', 'rejected', 'cancelled', 'replaced', 'adjusted'].includes(String(row.status || '').toLowerCase()) ? 'issued' : row.status);
+          const transition = resolveEInvoiceTransition(row, { status: rawIncomingStatus, invoiceNumber: invNumber, cqtCode, pdfUrl, xmlUrl });
+          const nextStatus = transition.action === 'ignore' ? row.status : transition.nextStatus;
           const realEnv = inferRealEInvoiceEnvironment(row.environment, cfg.einvoiceEnvironment, pdfUrl, xmlUrl);
           await db.prepare(
             'UPDATE tax_hub_einvoices SET status = ?, environment = ?, invoice_number = ?, cqt_code = ?, pdf_url = ?, xml_url = ?, provider_response_json = ?, updated_at = ? WHERE id = ?'
@@ -4932,7 +4945,8 @@ export async function handleTaxHubRequest({
   if (
     !resource.startsWith('/tax-hub') &&
     !resource.startsWith('/integrations/sepay') &&
-    !resource.startsWith('/integrations/pay2s')
+    !resource.startsWith('/integrations/pay2s') &&
+    !resource.startsWith('/integrations/einvoice')
   ) {
     return false;
   }
@@ -4997,6 +5011,40 @@ export async function handleTaxHubRequest({
     const stats = await upsertBankTransactions(normalized, policy);
     await savePay2SConfig({ lastWebhookAt: nowIso() });
     sendJson(response, 200, { success: true, provider: 'pay2s', ...stats });
+    return true;
+  }
+
+  // 3B. Public Inbound E-Invoice Provider Webhook (strict auth, idempotent, monotonic state machine, conflict quarantine)
+  if (method === 'POST' && resource === '/integrations/einvoice/webhook') {
+    const rawBody = await readRawBody(request, 2 * 1024 * 1024);
+    const cfg = await getSePayConfigInternal({ strict: true });
+    const webhookSecret = String(cfg.einvoiceWebhookSecret || cfg.webhookSecret || process.env.EINVOICE_WEBHOOK_SECRET || '').trim();
+    const authCheck = verifyEInvoiceWebhookAuth(request.headers, rawBody, webhookSecret);
+    if (!authCheck.ok) {
+      logger.warn('einvoice_webhook_auth_rejected', maskSensitivePayload({ status: authCheck.status, headers: request.headers }));
+      sendJson(response, authCheck.status, { ok: false, code: 'AUTH_FAILED', message: authCheck.message });
+      return true;
+    }
+    let parsedBody = null;
+    try {
+      parsedBody = JSON.parse(rawBody || '{}');
+    } catch {
+      logger.warn('einvoice_webhook_malformed_json', maskSensitivePayload({ headers: request.headers }));
+      sendJson(response, 400, { ok: false, code: 'MALFORMED_JSON', message: 'Nội dung JSON webhook hóa đơn điện tử không hợp lệ.' });
+      return true;
+    }
+    const expectedTaxCode = String(policy?.companyTaxProfile?.taxCode || policy?.taxCode || '').trim();
+    const result = await processInboundEInvoiceEvent(db, {
+      headers: request.headers,
+      rawBody,
+      payload: parsedBody,
+      expectedSecret: webhookSecret,
+      expectedCompanyId: String(cfg.companyId || '').trim(),
+      expectedSellerTaxCode: expectedTaxCode,
+      skipAuthCheck: true,
+      nowFn: nowIso,
+    });
+    sendJson(response, result.httpStatus || (result.ok ? 200 : 400), result);
     return true;
   }
 
@@ -7874,7 +7922,9 @@ export async function handleTaxHubRequest({
       cqtCode = await fetchCqtCodeFromSignedXml(xmlUrl);
     }
     const invNumber = String(data.invoice_number || row.invoice_number || '').trim();
-    const nextStatus = data.status === 'issued' || invNumber ? 'issued' : (data.status || row.status);
+    const rawIncomingStatus = normalizeEInvoiceStatus(data.status) || (invNumber && !['failed', 'error', 'rejected', 'cancelled', 'replaced', 'adjusted'].includes(String(row.status || '').toLowerCase()) ? 'issued' : row.status);
+    const transition = resolveEInvoiceTransition(row, { status: rawIncomingStatus, invoiceNumber: invNumber, cqtCode, pdfUrl, xmlUrl });
+    const nextStatus = transition.action === 'ignore' ? row.status : transition.nextStatus;
     const realEnv = inferRealEInvoiceEnvironment(row.environment, cfg?.einvoiceEnvironment, pdfUrl, xmlUrl);
     await db.prepare('UPDATE tax_hub_einvoices SET status = ?, environment = ?, invoice_number = ?, cqt_code = ?, pdf_url = ?, xml_url = ?, provider_response_json = ?, updated_at = ? WHERE id = ?')
       .run(
@@ -8528,9 +8578,10 @@ export async function handleTaxHubRequest({
         }
       }
 
-      const nextStatus = existing?.status === 'replaced' && item.status !== 'cancelled'
-        ? 'replaced'
-        : (existing?.status === 'adjusted' && item.status !== 'cancelled' ? 'adjusted' : item.status);
+      const transition = existing
+        ? resolveEInvoiceTransition(existing, { status: item.status, invoiceNumber: invNum, cqtCode: item.cqtCode })
+        : { action: 'apply', nextStatus: item.status };
+      const nextStatus = transition.action === 'ignore' ? existing.status : transition.nextStatus;
 
       const linkRes = resolveInvoiceBankAndCashLink(
         {
@@ -9194,7 +9245,17 @@ export async function handleTaxHubRequest({
     return true;
   }
 
-  const einvActionMatch = /^\/tax-hub\/einvoices\/([^/]+)\/(issue|sync|adjust|replace)$/.exec(resource);
+  if (method === 'POST' && resource === '/tax-hub/einvoices/reconcile-pending-events') {
+    const body = parseJsonOrThrow(await readRawBody(request));
+    const reconciled = await reconcilePendingEInvoiceEvents(db, {
+      referenceCode: String(body.referenceCode || '').trim(),
+      nowFn: nowIso,
+    });
+    sendJson(response, 200, { ok: true, ...reconciled });
+    return true;
+  }
+
+  const einvActionMatch = /^\/tax-hub\/einvoices\/([^/]+)\/(issue|sync|adjust|replace|cancel|void)$/.exec(resource);
   if (method === 'POST' && einvActionMatch) {
     const id = decodeURIComponent(einvActionMatch[1]);
     const action = einvActionMatch[2];
@@ -9285,6 +9346,10 @@ export async function handleTaxHubRequest({
     }
 
     if (action === 'adjust') {
+      if (!['issued', 'adjusted'].includes(String(row.status || '').toLowerCase())) {
+        sendJson(response, 409, { message: `Chỉ được điều chỉnh hóa đơn đã phát hành (trạng thái hiện tại: ${row.status}).` });
+        return true;
+      }
       const reason = String(body.reason || 'Điều chỉnh hóa đơn').trim();
       const childRef = `${row.reference_code}-ADJ-${randomUUID().slice(0, 6).toUpperCase()}`;
       const curItems = safeJsonParse(row.items_json, []);
@@ -9319,6 +9384,29 @@ export async function handleTaxHubRequest({
       const updated = await db.prepare('SELECT * FROM tax_hub_einvoices WHERE id = ?').get(id);
       await notifyOwningApp(row.app_code, 'invoice.adjusted', { ...serializeEInvoiceRow(updated), action, reason });
       sendJson(response, 200, { invoice: serializeEInvoiceRow(updated), providerResponse: res });
+      return true;
+    }
+
+    if (action === 'cancel' || action === 'void') {
+      if (!['issued', 'adjusted'].includes(String(row.status || '').toLowerCase())) {
+        sendJson(response, 409, { message: `Chỉ được hủy hóa đơn đã phát hành (trạng thái hiện tại: ${row.status}).` });
+        return true;
+      }
+      const reason = String(body.reason || 'Hủy hóa đơn điện tử theo thỏa thuận').trim();
+      const evtRes = await processInboundEInvoiceEvent(db, {
+        payload: {
+          eventId: `local-cancel-${row.id}-${ts}`,
+          referenceCode: row.reference_code,
+          status: 'cancelled',
+          reason,
+          eventTimestamp: ts,
+        },
+        skipAuthCheck: true,
+        nowFn: () => ts,
+      });
+      const updated = await db.prepare('SELECT * FROM tax_hub_einvoices WHERE id = ?').get(id);
+      await notifyOwningApp(row.app_code, 'invoice.cancelled', { ...serializeEInvoiceRow(updated), action, reason });
+      sendJson(response, 200, { invoice: serializeEInvoiceRow(updated), transition: evtRes });
       return true;
     }
   }

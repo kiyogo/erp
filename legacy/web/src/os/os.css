@@ -700,10 +700,13 @@ html.theme-dark .kiyovn-os-window.is-focused {
 
 .kiyovn-vico-tab-group {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 4px;
   padding: 3px;
   border-radius: 9px;
+  max-width: 100%;
+  box-sizing: border-box;
   background: var(--bg-subtle, #F1F5F9);
 }
 
@@ -1635,11 +1638,15 @@ html.theme-dark .kiyovn-os-mobile-drawer {
     width: min(268px, 82vw);
     box-shadow: 8px 0 28px rgba(15, 23, 42, 0.18);
     transform: translateX(-104%);
-    transition: transform 0.18s ease;
+    visibility: hidden;
+    pointer-events: none;
+    transition: transform 0.18s ease, visibility 0.18s ease;
   }
 
   .kiyovn-vico-sidebar.is-mobile-open {
     transform: translateX(0);
+    visibility: visible;
+    pointer-events: auto;
   }
 }
 
@@ -2340,6 +2347,16 @@ html.theme-dark .kiyovn-os-mobile-drawer {
   display: flex;
   flex-direction: column;
   min-height: 0;
+}
+
+@media (max-width: 992px) {
+  .kiyovn-office-ai-panel {
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+    border-left: none;
+    border-top: 1px solid var(--border-color, #E2E8F0);
+  }
 }
 
 .kiyovn-office-ai-header {

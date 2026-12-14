@@ -85,6 +85,7 @@ const AUTH_GUARD_FUNCTIONS = new Set([
   'authenticateOpenApi',
   'verifySePayWebhook',
   'verifyPay2SWebhook',
+  'verifyEInvoiceWebhookAuth',
   'verifyWebhookSignature',
   'requireDocumentAccess',
   'requireFileAccess',

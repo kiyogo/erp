@@ -2298,8 +2298,28 @@ export async function runWorkspaceReview(db, {
       track(outRes); track(inRes);
 
       const drafts = outRes.rows.filter((e) => inDateRange(e.issued_date, range) && (e.status === 'draft' || e.status === 'pending'));
-      const errored = outRes.rows.filter((e) => inDateRange(e.issued_date, range) && (e.status === 'error' || e.status === 'failed' || e.last_error));
+      const conflicts = outRes.rows.filter((e) => inDateRange(e.issued_date, range) && e.status === 'needs_reconciliation');
+      const errored = outRes.rows.filter((e) => inDateRange(e.issued_date, range) && e.status !== 'needs_reconciliation' && (e.status === 'error' || e.status === 'failed' || e.last_error));
       const issuedNoCqt = outRes.rows.filter((e) => inDateRange(e.issued_date, range) && e.status === 'issued' && !String(e.cqt_code || '').trim());
+
+      if (conflicts.length > 0) {
+        findings.push(makeFinding({
+          id: 'einv-conflicts',
+          ruleId: 'EINV_CONFLICT_NEEDS_RECONCILIATION',
+          group: meta.key,
+          severity: 'urgent',
+          title: `${conflicts.length} hóa đơn điện tử có phản hồi trạng thái mâu thuẫn cần đối soát`,
+          refCode: conflicts.slice(0, 3).map((e) => e.invoice_number || e.reference_code).join(', '),
+          relatedCodes: conflicts.slice(0, 10).map((e) => e.invoice_number || e.reference_code),
+          documentCount: conflicts.length,
+          date: conflicts[0]?.issued_date,
+          amountVnd: conflicts.reduce((s, e) => s + Number(e.total_amount || 0), 0),
+          source: 'tax_hub_einvoices',
+          reason: sanitizeUntrustedText(conflicts[0]?.last_error || 'Nhận hai kết quả cuối mâu thuẫn, không tự đoán thành công.', 160),
+          action: 'Mở danh sách Hóa đơn điện tử và đối soát trực tiếp với lịch sử phản hồi nhà cung cấp.',
+          route: '/admin/finance/e-invoice/list',
+        }));
+      }
 
       if (errored.length > 0) {
         findings.push(makeFinding({
