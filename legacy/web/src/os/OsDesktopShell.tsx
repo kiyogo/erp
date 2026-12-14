@@ -5,7 +5,6 @@ import {
   LayoutOutlined,
   LogoutOutlined,
   ReloadOutlined,
-  RightOutlined,
   SettingOutlined,
 } from '@ant-design/icons';
 import { useAuth } from '../context/AuthContext';
@@ -39,13 +38,6 @@ interface OsDesktopShellProps {
 
 const MOBILE_BREAKPOINT = 992;
 
-function getGreetingVi(date: Date): string {
-  const h = date.getHours();
-  if (h < 12) return 'Chào buổi sáng';
-  if (h < 18) return 'Chào buổi chiều';
-  return 'Chào buổi tối';
-}
-
 export const OsDesktopShell: React.FC<OsDesktopShellProps> = ({
   isEmployeePortal,
   isAdmin,
@@ -76,13 +68,7 @@ export const OsDesktopShell: React.FC<OsDesktopShellProps> = ({
   const [mobileOpenApp, setMobileOpenApp] = useState<{ app: OsAppDefinition; path: string } | null>(null);
   const [contextMenu, setContextMenu] = useState<{ x: number; y: number } | null>(null);
   const [sortAlphabetical, setSortAlphabetical] = useState(false);
-  const [now, setNow] = useState(() => new Date());
   const initializedRef = useRef(false);
-
-  useEffect(() => {
-    const t = window.setInterval(() => setNow(new Date()), 15000);
-    return () => window.clearInterval(t);
-  }, []);
 
   const availableApps = useMemo(
     () => getAvailableOsApps(isEmployeePortal, delegatedPermissions),
@@ -158,7 +144,7 @@ export const OsDesktopShell: React.FC<OsDesktopShellProps> = ({
         backgroundImage: `url("${preferences.customWallpaperUrl.replace(/"/g, '\\"')}")`,
         backgroundSize: preferences.wallpaperFit === 'center' ? 'auto' : preferences.wallpaperFit,
         backgroundPosition: 'center',
-        backgroundColor: isSystemDark ? '#0D1117' : '#E2E8F0',
+        backgroundColor: isSystemDark ? '#0D1117' : '#DCE8F5',
         filter: blurFilter,
         transform: preferences.wallpaperBlur > 0 ? 'scale(1.04)' : undefined,
       };
@@ -174,23 +160,11 @@ export const OsDesktopShell: React.FC<OsDesktopShellProps> = ({
   }, [preferences.customWallpaperUrl, preferences.wallpaperFit, preferences.wallpaperBlur, effectivePreset, isSystemDark]);
 
   const iconGlyphSize =
-    preferences.desktopIconSize === 'small' ? 36 : preferences.desktopIconSize === 'large' ? 50 : 44;
+    preferences.desktopIconSize === 'small' ? 32 : preferences.desktopIconSize === 'large' ? 48 : 40;
 
   const settingsApp = availableApps.find((a) => a.customChrome === 'settings');
-  const quickWidgetApps = useMemo(() => {
-    const ids = isEmployeePortal
-      ? ['emp-files', 'emp-tasks', 'emp-attendance', 'emp-settings']
-      : ['files', 'finance', 'ai', 'settings'];
-    return ids
-      .map((id) => availableApps.find((a) => a.id === id))
-      .filter((a): a is OsAppDefinition => Boolean(a));
-  }, [availableApps, isEmployeePortal]);
-
   const userName = user?.name || user?.email || (isAdmin ? 'Quản trị viên' : 'Nhân viên');
   const userRoleLabel = isAdmin ? 'Quản trị hệ thống' : 'Cổng nhân viên';
-  const clockHm = now.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', hour12: false });
-  const dateFull = now.toLocaleDateString('vi-VN', { weekday: 'long', day: '2-digit', month: '2-digit', year: 'numeric' });
-  const anyVisibleWindow = windows.some((w) => w.state !== 'minimized');
 
   if (isMobile) {
     return (
@@ -218,7 +192,7 @@ export const OsDesktopShell: React.FC<OsDesktopShellProps> = ({
                   style={{
                     height: 32,
                     padding: '0 10px',
-                    borderRadius: 8,
+                    borderRadius: 6,
                     border: '1px solid var(--border-color, #E2E8F0)',
                     background: 'var(--bg-surface, #FFFFFF)',
                     color: 'var(--text-primary, #0F172A)',
@@ -255,18 +229,15 @@ export const OsDesktopShell: React.FC<OsDesktopShellProps> = ({
             <>
               <div
                 style={{
-                  padding: '16px 16px 8px 16px',
+                  padding: '14px 16px 8px 16px',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'space-between',
                 }}
               >
-                <div style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
-                  <OsAppIcon iconId="kiyovn" size={28} />
-                  <div>
-                    <div style={{ fontSize: 15, color: isDarkWallpaper ? '#F8FAFC' : '#0F172A' }}>KIYOVN OS</div>
-                    <div style={{ fontSize: 11.5, color: isDarkWallpaper ? 'rgba(248,250,252,0.75)' : '#475569' }}>{dateFull}</div>
-                  </div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <OsAppIcon iconId="kiyovn" size={24} />
+                  <span style={{ fontSize: 15, color: isDarkWallpaper ? '#FFFFFF' : '#111827' }}>KIYOVN</span>
                 </div>
                 <div style={{ display: 'flex', gap: 6 }}>
                   <button
@@ -275,11 +246,11 @@ export const OsDesktopShell: React.FC<OsDesktopShellProps> = ({
                     style={{
                       height: 32,
                       padding: '0 10px',
-                      borderRadius: 8,
+                      borderRadius: 6,
                       border: '1px solid var(--os-glass-border)',
                       background: 'var(--os-acrylic-bg)',
                       backdropFilter: 'blur(16px)',
-                      color: 'var(--text-primary, #0F172A)',
+                      color: 'var(--text-primary, #111827)',
                       fontSize: 12,
                       cursor: 'pointer',
                     }}
@@ -293,11 +264,11 @@ export const OsDesktopShell: React.FC<OsDesktopShellProps> = ({
                     style={{
                       height: 32,
                       width: 32,
-                      borderRadius: 8,
+                      borderRadius: 6,
                       border: '1px solid var(--os-glass-border)',
                       background: 'var(--os-acrylic-bg)',
                       backdropFilter: 'blur(16px)',
-                      color: '#DC2626',
+                      color: '#C42B1C',
                       display: 'inline-flex',
                       alignItems: 'center',
                       justifyContent: 'center',
@@ -317,7 +288,7 @@ export const OsDesktopShell: React.FC<OsDesktopShellProps> = ({
                     className={`kiyovn-os-desktop-icon ${isDarkWallpaper ? 'is-dark-wallpaper' : ''}`}
                     onClick={() => setMobileOpenApp({ app, path: app.defaultPath })}
                   >
-                    <OsAppIcon iconId={app.iconId} size={46} />
+                    <OsAppIcon iconId={app.iconId} size={42} />
                     <span className="kiyovn-os-desktop-label">{app.title}</span>
                   </button>
                 ))}
@@ -337,18 +308,11 @@ export const OsDesktopShell: React.FC<OsDesktopShellProps> = ({
         setContextMenu(null);
       }}
     >
-      {/* HD Vector / Custom Photo Wallpaper */}
+      {/* Authentic Windows 11 Full-Bleed Wallpaper */}
       <div className="kiyovn-os-wallpaper" style={wallpaperStyle} />
-      <div
-        className="kiyovn-os-wallpaper-scrim"
-        style={{
-          background: preferences.customWallpaperUrl
-            ? 'linear-gradient(180deg, rgba(15, 23, 42, 0.22) 0%, rgba(15, 23, 42, 0.1) 50%, rgba(15, 23, 42, 0.28) 100%)'
-            : 'transparent',
-        }}
-      />
+      <div className="kiyovn-os-wallpaper-scrim" />
 
-      {/* Desktop Icon Workspace + Floating Glass Widgets */}
+      {/* Pure Windows 11 Desktop Icon Grid */}
       <main
         className="kiyovn-os-desktop"
         onClick={(e) => {
@@ -360,12 +324,12 @@ export const OsDesktopShell: React.FC<OsDesktopShellProps> = ({
           if ((e.target as HTMLElement).closest('.kiyovn-os-window')) return;
           e.preventDefault();
           closeAllFlyouts();
-          const clampedX = Math.min(e.clientX, window.innerWidth - 252);
-          const clampedY = Math.min(e.clientY, window.innerHeight - 300);
+          const clampedX = Math.min(e.clientX, window.innerWidth - 245);
+          const clampedY = Math.min(e.clientY, window.innerHeight - 290);
           setContextMenu({ x: clampedX, y: clampedY });
         }}
       >
-        {preferences.showDesktopIcons ? (
+        {preferences.showDesktopIcons && (
           <div className={`kiyovn-os-icon-grid is-${preferences.desktopIconSize}`}>
             {desktopApps.map((app) => {
               const isSelected = selectedDesktopIconId === app.id;
@@ -380,7 +344,7 @@ export const OsDesktopShell: React.FC<OsDesktopShellProps> = ({
                   ]
                     .filter(Boolean)
                     .join(' ')}
-                  title={`${app.title} · Nhấn đúp để mở`}
+                  title={`${app.title} · Nhấp đúp để mở`}
                   onClick={(e) => {
                     e.stopPropagation();
                     setSelectedDesktopIconId(app.id);
@@ -403,54 +367,6 @@ export const OsDesktopShell: React.FC<OsDesktopShellProps> = ({
               );
             })}
           </div>
-        ) : (
-          <div />
-        )}
-
-        {/* Right Floating Studio Widgets (subtle glass clock + quick open) */}
-        {!anyVisibleWindow && (
-          <aside className="kiyovn-os-desktop-widgets" onClick={(e) => e.stopPropagation()}>
-            <div className="kiyovn-os-widget-card">
-              <div style={{ fontSize: 38, lineHeight: 1.05, letterSpacing: '-0.02em', color: 'var(--text-primary, #0F172A)' }}>
-                {clockHm}
-              </div>
-              <div style={{ fontSize: 13, color: 'var(--text-secondary, #475569)', marginTop: 4, textTransform: 'capitalize' }}>
-                {dateFull}
-              </div>
-              <div style={{ height: 1, background: 'var(--os-glass-border)', margin: '12px 0' }} />
-              <div style={{ fontSize: 13.5, color: 'var(--text-primary, #0F172A)' }}>
-                {getGreetingVi(now)}, {userName}
-              </div>
-              <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>
-                {userRoleLabel} · Nhấp đúp biểu tượng để mở cửa sổ
-              </div>
-            </div>
-
-            <div className="kiyovn-os-widget-card" style={{ padding: '12px 12px' }}>
-              <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', padding: '2px 10px 8px 10px' }}>
-                Mở nhanh không gian làm việc
-              </div>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-                {quickWidgetApps.map((app) => (
-                  <button
-                    key={app.id}
-                    type="button"
-                    className="kiyovn-os-widget-quick-btn"
-                    onClick={() => openApp(app)}
-                  >
-                    <OsAppIcon iconId={app.iconId} size={28} />
-                    <div style={{ flex: 1, minWidth: 0 }}>
-                      <div style={{ fontSize: 13, color: 'var(--text-primary, #0F172A)' }}>{app.title}</div>
-                      <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                        {app.subtitle}
-                      </div>
-                    </div>
-                    <RightOutlined style={{ fontSize: 11, color: 'var(--text-muted, #94A3B8)' }} />
-                  </button>
-                ))}
-              </div>
-            </div>
-          </aside>
         )}
       </main>
 
@@ -460,15 +376,15 @@ export const OsDesktopShell: React.FC<OsDesktopShellProps> = ({
           className="kiyovn-os-snap-preview"
           style={
             snapPreview === 'left'
-              ? { left: 10, top: 10, width: 'calc(50vw - 14px)', height: 'calc(100vh - 70px)' }
+              ? { left: 8, top: 8, width: 'calc(50vw - 12px)', height: 'calc(100vh - 64px)' }
               : snapPreview === 'right'
-                ? { left: 'calc(50vw + 4px)', top: 10, width: 'calc(50vw - 14px)', height: 'calc(100vh - 70px)' }
-                : { left: 10, top: 10, width: 'calc(100vw - 20px)', height: 'calc(100vh - 70px)' }
+                ? { left: 'calc(50vw + 4px)', top: 8, width: 'calc(50vw - 12px)', height: 'calc(100vh - 64px)' }
+                : { left: 8, top: 8, width: 'calc(100vw - 16px)', height: 'calc(100vh - 64px)' }
           }
         />
       )}
 
-      {/* Open Floating Application Windows */}
+      {/* Open Windows 11 Application Windows */}
       {windows.map((win) => {
         const app = availableApps.find((a) => a.id === win.appId);
         if (!app) return null;
@@ -488,7 +404,7 @@ export const OsDesktopShell: React.FC<OsDesktopShellProps> = ({
         );
       })}
 
-      {/* Desktop Right-Click Context Menu */}
+      {/* Windows 11 Right-Click Context Menu */}
       {contextMenu && (
         <div
           className="kiyovn-os-context-menu"
@@ -499,33 +415,23 @@ export const OsDesktopShell: React.FC<OsDesktopShellProps> = ({
             type="button"
             className="kiyovn-os-context-item"
             onClick={() => {
-              setSortAlphabetical((prev) => !prev);
-              setContextMenu(null);
-            }}
-          >
-            <span>{sortAlphabetical ? 'Sắp xếp biểu tượng mặc định' : 'Sắp xếp biểu tượng theo tên'}</span>
-          </button>
-          <button
-            type="button"
-            className="kiyovn-os-context-item"
-            onClick={() => {
               const order = ['small', 'medium', 'large'] as const;
               const nextIdx = (order.indexOf(preferences.desktopIconSize) + 1) % order.length;
               updatePreferences({ desktopIconSize: order[nextIdx] });
               setContextMenu(null);
             }}
           >
-            <span>Kích thước biểu tượng ({preferences.desktopIconSize === 'small' ? 'Nhỏ' : preferences.desktopIconSize === 'large' ? 'Lớn' : 'Vừa'})</span>
+            <span>Chế độ xem ({preferences.desktopIconSize === 'small' ? 'Biểu tượng nhỏ' : preferences.desktopIconSize === 'large' ? 'Biểu tượng lớn' : 'Biểu tượng vừa'})</span>
           </button>
           <button
             type="button"
             className="kiyovn-os-context-item"
             onClick={() => {
-              updatePreferences({ showDesktopIcons: !preferences.showDesktopIcons });
+              setSortAlphabetical((prev) => !prev);
               setContextMenu(null);
             }}
           >
-            <span>{preferences.showDesktopIcons ? 'Ẩn biểu tượng Desktop' : 'Hiện biểu tượng Desktop'}</span>
+            <span>{sortAlphabetical ? 'Sắp xếp mặc định' : 'Sắp xếp theo tên'}</span>
           </button>
           <button
             type="button"
@@ -535,8 +441,18 @@ export const OsDesktopShell: React.FC<OsDesktopShellProps> = ({
               window.location.reload();
             }}
           >
-            <span>Tải lại màn hình</span>
+            <span>Làm mới</span>
             <ReloadOutlined style={{ fontSize: 12, opacity: 0.7 }} />
+          </button>
+          <button
+            type="button"
+            className="kiyovn-os-context-item"
+            onClick={() => {
+              updatePreferences({ showDesktopIcons: !preferences.showDesktopIcons });
+              setContextMenu(null);
+            }}
+          >
+            <span>{preferences.showDesktopIcons ? 'Ẩn biểu tượng màn hình' : 'Hiện biểu tượng màn hình'}</span>
           </button>
           <div style={{ height: 1, background: 'var(--os-glass-border)', margin: '3px 6px' }} />
           {settingsApp && (
@@ -548,7 +464,7 @@ export const OsDesktopShell: React.FC<OsDesktopShellProps> = ({
                 openApp(settingsApp, `${settingsApp.defaultPath}?section=personalization`);
               }}
             >
-              <span>Cá nhân hóa và Đổi hình nền</span>
+              <span>Cá nhân hóa (Đổi hình nền)</span>
               <BgColorsOutlined style={{ fontSize: 12, opacity: 0.7 }} />
             </button>
           )}
@@ -561,7 +477,7 @@ export const OsDesktopShell: React.FC<OsDesktopShellProps> = ({
                 openApp(settingsApp);
               }}
             >
-              <span>Cài đặt hệ thống</span>
+              <span>Cài đặt hiển thị</span>
               <SettingOutlined style={{ fontSize: 12, opacity: 0.7 }} />
             </button>
           )}
@@ -579,7 +495,7 @@ export const OsDesktopShell: React.FC<OsDesktopShellProps> = ({
         </div>
       )}
 
-      {/* Start Menu */}
+      {/* Windows 11 Start Menu */}
       <OsStartMenu
         apps={availableApps}
         isEmployeePortal={isEmployeePortal}
@@ -589,7 +505,7 @@ export const OsDesktopShell: React.FC<OsDesktopShellProps> = ({
         onLogout={onLogout}
       />
 
-      {/* Floating Acrylic Taskbar */}
+      {/* Exact Windows 11 48px Edge-to-Edge Taskbar */}
       <OsTaskbar apps={availableApps} isEmployeePortal={isEmployeePortal} />
     </div>
   );

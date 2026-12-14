@@ -2,7 +2,6 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   BellOutlined,
   BgColorsOutlined,
-  ControlOutlined,
   DesktopOutlined,
   LayoutOutlined,
   MoonOutlined,
@@ -19,6 +18,32 @@ interface OsTaskbarProps {
   apps: OsAppDefinition[];
   isEmployeePortal: boolean;
 }
+
+/** Authentic thin-stroke Windows 11 system tray glyphs */
+const Win11WifiSvg = () => (
+  <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+    <path d="M1.5 5.8C5.1 2.7 10.9 2.7 14.5 5.8" stroke="currentColor" strokeWidth="1.25" strokeLinecap="round" />
+    <path d="M3.8 8.4C6.2 6.4 9.8 6.4 12.2 8.4" stroke="currentColor" strokeWidth="1.25" strokeLinecap="round" />
+    <path d="M6.1 10.9C7.2 10 8.8 10 9.9 10.9" stroke="currentColor" strokeWidth="1.25" strokeLinecap="round" />
+    <circle cx="8" cy="13" r="1.1" fill="currentColor" />
+  </svg>
+);
+
+const Win11SpeakerSvg = () => (
+  <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+    <path d="M2.5 6.2H5L8.5 3.3V12.7L5 9.8H2.5V6.2Z" stroke="currentColor" strokeWidth="1.2" strokeLinejoin="round" />
+    <path d="M11 5.8C11.9 6.8 11.9 9.2 11 10.2" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" />
+    <path d="M12.8 4.2C14.3 6.2 14.3 9.8 12.8 11.8" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" />
+  </svg>
+);
+
+const Win11BatterySvg = () => (
+  <svg width="18" height="14" viewBox="0 0 18 14" fill="none" aria-hidden="true">
+    <rect x="1" y="3" width="14" height="8" rx="1.6" stroke="currentColor" strokeWidth="1.2" />
+    <rect x="3" y="5" width="9.5" height="4" rx="0.8" fill="currentColor" />
+    <path d="M16.5 5.5V8.5" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
+  </svg>
+);
 
 export const OsTaskbar: React.FC<OsTaskbarProps> = ({ apps }) => {
   const windows = useOsStore((s) => s.windows);
@@ -92,36 +117,29 @@ export const OsTaskbar: React.FC<OsTaskbarProps> = ({ apps }) => {
 
   const renderDock = () => (
     <div className="kiyovn-os-taskbar-dock">
+      {/* Authentic Windows 11 Start Button */}
       <button
         type="button"
         className={`kiyovn-os-taskbar-btn ${startMenuOpen ? 'is-active' : ''}`}
         aria-label="Start"
         onClick={toggleStartMenu}
       >
-        <OsAppIcon iconId="kiyovn" size={25} />
-        <span className="kiyovn-os-taskbar-tooltip">Start · Danh sách ứng dụng</span>
+        <OsAppIcon iconId="kiyovn" size={24} />
+        <span className="kiyovn-os-taskbar-tooltip">Start</span>
       </button>
 
+      {/* Authentic Windows 11 Search Pill */}
       <button
         type="button"
-        className="kiyovn-os-taskbar-btn"
+        className="kiyovn-os-taskbar-search"
         aria-label="Tìm kiếm"
-        onClick={() => toggleStartMenu()}
-        style={{
-          height: 34,
-          padding: '0 12px',
-          borderRadius: 99,
-          background: 'var(--bg-subtle, rgba(241, 245, 249, 0.72))',
-          border: '1px solid var(--os-glass-border)',
-          marginRight: 2,
-        }}
+        onClick={toggleStartMenu}
       >
-        <SearchOutlined style={{ fontSize: 13, color: 'var(--text-muted, #64748B)' }} />
-        <span style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>Tìm kiếm</span>
+        <SearchOutlined style={{ fontSize: 13 }} />
+        <span>Tìm kiếm</span>
       </button>
 
-      <div style={{ width: 1, height: 22, background: 'var(--os-glass-border)', margin: '0 4px' }} />
-
+      {/* Pinned & Running App Icons */}
       {dockItems.map((app) => {
         const win = windows.find((w) => w.appId === app.id);
         const isOpen = Boolean(win);
@@ -134,7 +152,7 @@ export const OsTaskbar: React.FC<OsTaskbarProps> = ({ apps }) => {
             aria-label={app.title}
             onClick={() => handleDockClick(app)}
           >
-            <OsAppIcon iconId={app.iconId} size={27} />
+            <OsAppIcon iconId={app.iconId} size={26} />
             <span className="kiyovn-os-taskbar-tooltip">{app.title}</span>
             {isOpen && <span className="kiyovn-os-taskbar-indicator" />}
           </button>
@@ -145,31 +163,26 @@ export const OsTaskbar: React.FC<OsTaskbarProps> = ({ apps }) => {
 
   return (
     <>
-      {/* Quick Settings Acrylic Flyout */}
+      {/* Windows 11 Quick Settings Flyout */}
       {quickSettingsOpen && (
         <div
           className="kiyovn-os-quick-flyout"
           onPointerDown={(e) => e.stopPropagation()}
         >
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-            <span style={{ fontSize: 14.5, color: 'var(--text-primary, #0F172A)' }}>Điều khiển nhanh</span>
-            <span style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)' }}>KIYOVN OS</span>
-          </div>
-
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 8 }}>
             <button
               type="button"
               onClick={() => setTheme(settings.theme === 'dark' ? 'light' : 'dark')}
               style={{
-                height: 46,
+                height: 48,
                 padding: '0 12px',
-                borderRadius: 10,
+                borderRadius: 6,
                 border: '1px solid var(--os-glass-border)',
-                background: settings.theme === 'dark' ? 'var(--os-glass-active)' : 'var(--bg-surface, #FFFFFF)',
-                color: settings.theme === 'dark' ? 'var(--os-accent, #009688)' : 'var(--text-primary, #0F172A)',
+                background: settings.theme === 'dark' ? 'var(--os-accent, #009688)' : 'var(--bg-surface, #FFFFFF)',
+                color: settings.theme === 'dark' ? '#FFFFFF' : 'var(--text-primary, #111827)',
                 display: 'flex',
                 alignItems: 'center',
-                gap: 9,
+                gap: 8,
                 cursor: 'pointer',
                 fontSize: 13,
               }}
@@ -186,15 +199,15 @@ export const OsTaskbar: React.FC<OsTaskbarProps> = ({ apps }) => {
                 })
               }
               style={{
-                height: 46,
+                height: 48,
                 padding: '0 12px',
-                borderRadius: 10,
+                borderRadius: 6,
                 border: '1px solid var(--os-glass-border)',
                 background: 'var(--bg-surface, #FFFFFF)',
-                color: 'var(--text-primary, #0F172A)',
+                color: 'var(--text-primary, #111827)',
                 display: 'flex',
                 alignItems: 'center',
-                gap: 9,
+                gap: 8,
                 cursor: 'pointer',
                 fontSize: 13,
               }}
@@ -210,15 +223,15 @@ export const OsTaskbar: React.FC<OsTaskbarProps> = ({ apps }) => {
                 if (settingsApp) openApp(settingsApp, `${settingsApp.defaultPath}?section=personalization`);
               }}
               style={{
-                height: 46,
+                height: 48,
                 padding: '0 12px',
-                borderRadius: 10,
+                borderRadius: 6,
                 border: '1px solid var(--os-glass-border)',
                 background: 'var(--bg-surface, #FFFFFF)',
-                color: 'var(--text-primary, #0F172A)',
+                color: 'var(--text-primary, #111827)',
                 display: 'flex',
                 alignItems: 'center',
-                gap: 9,
+                gap: 8,
                 cursor: 'pointer',
                 fontSize: 13,
               }}
@@ -234,15 +247,15 @@ export const OsTaskbar: React.FC<OsTaskbarProps> = ({ apps }) => {
                 updatePreferences({ shellMode: 'classic' });
               }}
               style={{
-                height: 46,
+                height: 48,
                 padding: '0 12px',
-                borderRadius: 10,
+                borderRadius: 6,
                 border: '1px solid var(--os-glass-border)',
                 background: 'var(--bg-surface, #FFFFFF)',
-                color: 'var(--text-primary, #0F172A)',
+                color: 'var(--text-primary, #111827)',
                 display: 'flex',
                 alignItems: 'center',
-                gap: 9,
+                gap: 8,
                 cursor: 'pointer',
                 fontSize: 13,
               }}
@@ -254,15 +267,15 @@ export const OsTaskbar: React.FC<OsTaskbarProps> = ({ apps }) => {
         </div>
       )}
 
-      {/* Notification Center Acrylic Flyout */}
+      {/* Windows 11 Notification Center Flyout */}
       {notificationsOpen && (
         <div
           className="kiyovn-os-quick-flyout"
-          style={{ maxHeight: 470 }}
+          style={{ maxHeight: 460 }}
           onPointerDown={(e) => e.stopPropagation()}
         >
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-            <span style={{ fontSize: 14.5, color: 'var(--text-primary, #0F172A)' }}>
+            <span style={{ fontSize: 14, color: 'var(--text-primary, #111827)' }}>
               Thông báo {unreadCount > 0 ? `(${unreadCount})` : ''}
             </span>
             {notificationsApp && (
@@ -280,12 +293,12 @@ export const OsTaskbar: React.FC<OsTaskbarProps> = ({ apps }) => {
                   fontSize: 12.5,
                 }}
               >
-                Mở toàn bộ
+                Xem tất cả
               </button>
             )}
           </div>
 
-          <div style={{ overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 6, maxHeight: 376 }}>
+          <div style={{ overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 6, maxHeight: 370 }}>
             {notifications.length === 0 ? (
               <div style={{ padding: '28px 8px', textAlign: 'center', color: 'var(--text-muted, #64748B)', fontSize: 13 }}>
                 Không có thông báo mới.
@@ -307,8 +320,8 @@ export const OsTaskbar: React.FC<OsTaskbarProps> = ({ apps }) => {
                   style={{
                     width: '100%',
                     border: '1px solid var(--os-glass-border)',
-                    borderRadius: 10,
-                    padding: '10px 12px',
+                    borderRadius: 6,
+                    padding: '9px 11px',
                     background: item.unread ? 'var(--os-glass-active)' : 'var(--bg-surface, #FFFFFF)',
                     textAlign: 'left',
                     cursor: 'pointer',
@@ -317,7 +330,7 @@ export const OsTaskbar: React.FC<OsTaskbarProps> = ({ apps }) => {
                     gap: 3,
                   }}
                 >
-                  <div style={{ fontSize: 13, color: 'var(--text-primary, #0F172A)' }}>{item.title}</div>
+                  <div style={{ fontSize: 13, color: 'var(--text-primary, #111827)' }}>{item.title}</div>
                   {item.message && (
                     <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', lineHeight: 1.4 }}>
                       {item.message}
@@ -330,97 +343,79 @@ export const OsTaskbar: React.FC<OsTaskbarProps> = ({ apps }) => {
         </div>
       )}
 
-      {/* Floating Acrylic Taskbar */}
+      {/* Exact Windows 11 Edge-to-Edge 48px Taskbar */}
       <footer
-        className="kiyovn-os-taskbar-wrap"
+        className={`kiyovn-os-taskbar ${preferences.taskbarAlign === 'left' ? 'is-left' : ''}`}
         onPointerDown={(e) => e.stopPropagation()}
       >
-        <div className={`kiyovn-os-taskbar-bar ${preferences.taskbarAlign === 'left' ? 'is-left' : ''}`}>
-          {preferences.taskbarAlign === 'center' ? (
-            <>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 6, paddingLeft: 4 }}>
-                <span
-                  style={{
-                    width: 8,
-                    height: 8,
-                    borderRadius: '50%',
-                    background: 'var(--os-accent, #009688)',
-                  }}
-                />
-                <span style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>
-                  {windows.length > 0 ? `${windows.length} cửa sổ đang mở` : 'KIYOVN OS'}
-                </span>
-              </div>
-              {renderDock()}
-            </>
-          ) : (
-            <>
-              {renderDock()}
-              <div />
-            </>
-          )}
+        {preferences.taskbarAlign === 'center' ? (
+          <>
+            <div />
+            {renderDock()}
+          </>
+        ) : (
+          <>
+            {renderDock()}
+            <div />
+          </>
+        )}
 
-          {/* Right System Tray */}
-          <div className="kiyovn-os-tray">
-            <button
-              type="button"
-              className={`kiyovn-os-tray-btn ${quickSettingsOpen ? 'is-active' : ''}`}
-              title="Điều khiển nhanh"
-              onClick={toggleQuickSettings}
-            >
-              <ControlOutlined style={{ fontSize: 14 }} />
-              {settings.theme === 'dark' ? <MoonOutlined style={{ fontSize: 13 }} /> : <SunOutlined style={{ fontSize: 13 }} />}
-            </button>
+        {/* Authentic Windows 11 System Tray */}
+        <div className="kiyovn-os-tray">
+          <button
+            type="button"
+            className={`kiyovn-os-tray-btn ${quickSettingsOpen ? 'is-active' : ''}`}
+            title="Cài đặt nhanh"
+            onClick={toggleQuickSettings}
+          >
+            <Win11WifiSvg />
+            <Win11SpeakerSvg />
+            <Win11BatterySvg />
+          </button>
 
-            <button
-              type="button"
-              className={`kiyovn-os-tray-btn ${notificationsOpen ? 'is-active' : ''}`}
-              title="Trung tâm thông báo"
-              onClick={toggleNotifications}
-              style={{ position: 'relative' }}
-            >
-              <BellOutlined style={{ fontSize: 15 }} />
+          <button
+            type="button"
+            className={`kiyovn-os-tray-btn ${notificationsOpen ? 'is-active' : ''}`}
+            title={`${timeText} · ${dateText}`}
+            onClick={toggleNotifications}
+            style={{ gap: 8, padding: '0 8px' }}
+          >
+            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', lineHeight: 1.25 }}>
+              <span style={{ fontSize: 12, color: 'var(--text-primary, #111827)' }}>{timeText}</span>
+              <span style={{ fontSize: 11.5, color: 'var(--text-primary, #111827)', opacity: 0.85 }}>{dateText}</span>
+            </div>
+            <span style={{ position: 'relative', display: 'inline-flex', alignItems: 'center' }}>
+              <BellOutlined style={{ fontSize: 14 }} />
               {unreadCount > 0 && (
                 <span
                   style={{
                     position: 'absolute',
-                    top: 4,
-                    right: 3,
-                    minWidth: 15,
-                    height: 15,
-                    padding: '0 4px',
+                    top: -6,
+                    right: -6,
+                    minWidth: 14,
+                    height: 14,
+                    padding: '0 3px',
                     borderRadius: 99,
-                    background: '#E11D48',
+                    background: '#C42B1C',
                     color: '#FFFFFF',
-                    fontSize: 10,
-                    lineHeight: '15px',
+                    fontSize: 9.5,
+                    lineHeight: '14px',
                     textAlign: 'center',
                   }}
                 >
                   {unreadCount > 99 ? '99+' : unreadCount}
                 </span>
               )}
-            </button>
+            </span>
+          </button>
 
-            <button
-              type="button"
-              className="kiyovn-os-tray-btn"
-              title={`${timeText} · ${dateText}`}
-              onClick={toggleNotifications}
-              style={{ flexDirection: 'column', gap: 0, lineHeight: 1.2, alignItems: 'flex-end', padding: '0 8px' }}
-            >
-              <span style={{ fontSize: 12.5, color: 'var(--text-primary, #0F172A)' }}>{timeText}</span>
-              <span style={{ fontSize: 11, color: 'var(--text-muted, #64748B)' }}>{dateText}</span>
-            </button>
-
-            <button
-              type="button"
-              className="kiyovn-os-show-desktop"
-              title="Hiện màn hình Desktop"
-              aria-label="Hiện Desktop"
-              onClick={minimizeAllWindows}
-            />
-          </div>
+          <button
+            type="button"
+            className="kiyovn-os-show-desktop"
+            title="Hiện màn hình nền"
+            aria-label="Hiện màn hình nền"
+            onClick={minimizeAllWindows}
+          />
         </div>
       </footer>
     </>

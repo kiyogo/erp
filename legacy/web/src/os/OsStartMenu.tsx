@@ -285,7 +285,7 @@ export const OsStartMenu: React.FC<OsStartMenuProps> = ({
                     <button
                       key={sc.label}
                       type="button"
-                      className="kiyovn-os-widget-quick-btn"
+                      className="kiyovn-os-start-rec-btn"
                       onClick={() => {
                         openApp(target, sc.path);
                         setStartMenuOpen(false);
@@ -339,7 +339,7 @@ export const OsStartMenu: React.FC<OsStartMenuProps> = ({
                   <button
                     key={app.id}
                     type="button"
-                    className="kiyovn-os-widget-quick-btn"
+                    className="kiyovn-os-start-rec-btn"
                     onClick={() => {
                       openApp(app);
                       setStartMenuOpen(false);

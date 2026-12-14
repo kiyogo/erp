@@ -26,7 +26,7 @@ interface OsWindowProps {
   settingsRenderer?: React.ReactNode;
 }
 
-const TASKBAR_OFFSET = 54;
+const TASKBAR_OFFSET = 48;
 
 /** Crisp thin-stroke Fluent 2 caption SVGs */
 const CaptionMinimizeIcon = () => (
