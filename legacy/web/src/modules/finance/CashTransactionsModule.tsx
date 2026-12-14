@@ -1395,7 +1395,6 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
           <div style={{ fontSize: 24, color: '#16A34A', marginTop: 4 }}>
             +{totalIncome.toLocaleString('vi-VN')} ₫
           </div>
-          <div style={{ fontSize: 11.5, color: '#16A34A', marginTop: 2 }}>Tính từ các chứng từ đã hoàn thành</div>
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
@@ -1403,7 +1402,6 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
           <div style={{ fontSize: 24, color: '#DC2626', marginTop: 4 }}>
             -{totalExpense.toLocaleString('vi-VN')} ₫
           </div>
-          <div style={{ fontSize: 11.5, color: '#DC2626', marginTop: 2 }}>Tính từ các chứng từ đã hoàn thành</div>
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
@@ -1411,7 +1409,6 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
           <div style={{ fontSize: 24, color: netCashFlow >= 0 ? '#009688' : '#DC2626', marginTop: 4 }}>
             {netCashFlow >= 0 ? '+' : ''}{netCashFlow.toLocaleString('vi-VN')} ₫
           </div>
-          <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>Thu trừ chi của các chứng từ đã hoàn thành</div>
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
@@ -1419,7 +1416,6 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
           <div style={{ fontSize: 24, color: '#D97706', marginTop: 4 }}>
             {pendingCount} Chứng từ
           </div>
-          <div style={{ fontSize: 11.5, color: '#D97706', marginTop: 2 }}>Chưa được tính vào dòng tiền thực tế</div>
         </div>
       </div>
 

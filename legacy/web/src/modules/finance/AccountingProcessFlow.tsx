@@ -36,7 +36,6 @@ export const AccountingProcessFlow: React.FC<{
       <Card style={{ borderRadius: 8 }}>
         <div style={{ marginBottom: 14 }}>
           <div style={{ fontSize: 15, color: 'var(--text-primary, #0F172A)' }}>{title}</div>
-          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>{subtitle}</div>
         </div>
 
         <div style={{ display: 'flex', alignItems: 'stretch', flexWrap: 'wrap', gap: 10 }}>

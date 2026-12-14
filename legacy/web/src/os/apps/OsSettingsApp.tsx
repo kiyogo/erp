@@ -242,20 +242,15 @@ export const OsSettingsApp: React.FC = () => {
               onClick={() => setSection(item.id)}
               className={`kiyovn-os-app-sidebar-item ${active ? 'is-active' : ''}`}
               style={{
-                padding: '9px 12px',
+                padding: '8px 12px',
                 justifyContent: 'flex-start',
-                gap: 11,
+                gap: 10,
               }}
             >
-              <span style={{ fontSize: 15, flexShrink: 0 }}>{item.icon}</span>
-              <div style={{ minWidth: 0, flex: 1 }}>
-                <div style={{ fontSize: 13.5, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                  {item.label}
-                </div>
-                <div style={{ fontSize: 11, color: 'var(--text-muted, #64748B)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                  {item.desc}
-                </div>
-              </div>
+              <span style={{ fontSize: 15, flexShrink: 0, display: 'inline-flex', alignItems: 'center' }}>{item.icon}</span>
+              <span style={{ fontSize: 13.5, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', flex: 1 }}>
+                {item.label}
+              </span>
             </button>
           );
         })}
@@ -270,9 +265,6 @@ export const OsSettingsApp: React.FC = () => {
                 <h2 style={{ margin: 0, fontSize: 20, color: 'var(--text-primary, #0F172A)' }}>
                   Cá nhân hóa và Hình nền
                 </h2>
-                <div style={{ fontSize: 13, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>
-                  Thay đổi hình nền màn hình chính, chủ đề Sáng/Tối và màu nhấn đồng bộ toàn hệ thống
-                </div>
               </div>
               <Button
                 icon={<UndoOutlined />}

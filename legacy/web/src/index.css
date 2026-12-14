@@ -2611,7 +2611,18 @@ button.ant-switch.ant-switch-checked .ant-switch-inner {
   line-height: 1.3;
 }
 
-.kiyovn-overview-subtitle {
+.kiyovn-overview-subtitle,
+.kiyovn-kpi-sub,
+.kiyovn-main-content h1 + p,
+.kiyovn-main-content h2 + p,
+.kiyovn-main-content h1 + div[style*="font-size: 13px"],
+.kiyovn-main-content h2 + div[style*="font-size: 13px"],
+.kiyovn-main-content h1 + div[style*="font-size: 12.5px"],
+.kiyovn-main-content h2 + div[style*="font-size: 12.5px"] {
+  display: none !important;
+}
+
+.kiyovn-overview-subtitle-legacy-unused {
   margin-top: 4px;
   font-size: 13px;
   color: var(--text-muted);
