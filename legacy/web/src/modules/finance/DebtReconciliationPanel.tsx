@@ -6,6 +6,7 @@ import { ExportMenuButton } from '../../components/common/ExportMenuButton';
 import { debtOffsetApi, generalLedgerApi, type FinanceDocument } from '../../api/endpoints';
 import { downloadFile, generateValidPdfBlob, generateValidXlsxBlob } from '../../utils/fileExporter';
 import { computePartnerDebtAging, type PartnerDebtAgingRow } from './financialStatementsRules.mts';
+import { DeferredRevenueAndClearingPanel } from './DeferredRevenueAndClearingPanel';
 
 const formatMoney = (value: number) => `${Math.round(Number(value) || 0).toLocaleString('vi-VN')} ₫`;
 const vietnamToday = () =>
@@ -28,6 +29,7 @@ export const DebtReconciliationPanel: React.FC<{
   documents: FinanceDocument[];
   loading?: boolean;
 }> = ({ side, documents, loading = false }) => {
+  const [debtSubTab, setDebtSubTab] = useState<'aging' | 'clearing' | 'reminder'>('aging');
   const [asOfDate, setAsOfDate] = useState(vietnamToday);
   const [searchText, setSearchText] = useState('');
   const [onlyOpenDebt, setOnlyOpenDebt] = useState(true);
@@ -196,6 +198,22 @@ export const DebtReconciliationPanel: React.FC<{
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+      <Segmented
+        value={debtSubTab}
+        onChange={(val: any) => setDebtSubTab(val)}
+        options={[
+          { value: 'aging', label: `Tuổi nợ và Đối chiếu (${accountLabel})` },
+          { value: 'clearing', label: 'Đối trừ theo từng hóa đơn' },
+          ...(isAr ? [{ value: 'reminder', label: 'Email nhắc nợ tự động' }] : []),
+        ]}
+      />
+
+      {debtSubTab === 'clearing' ? (
+        <DeferredRevenueAndClearingPanel mode="clearing" defaultSide={side} />
+      ) : debtSubTab === 'reminder' ? (
+        <DeferredRevenueAndClearingPanel mode="reminder" />
+      ) : (
+        <>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: 12 }}>
         <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 14 }}>
           <div style={{ fontSize: 12, color: '#64748B' }}>Tổng công nợ cuối kỳ ({accountLabel})</div>
@@ -559,6 +577,8 @@ export const DebtReconciliationPanel: React.FC<{
           )}
         </div>
       </Modal>
+        </>
+      )}
     </div>
   );
 };

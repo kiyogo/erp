@@ -29,6 +29,7 @@ import { PeriodLockAndAuditPanel } from './PeriodLockAndAuditPanel';
 import { VoucherControlPanel } from './VoucherControlPanel';
 import { AccountingCodesAndDimensionsPanel } from './AccountingCodesAndDimensionsPanel';
 import { FxRevaluationAndCatalogCodesPanel } from './FxRevaluationAndCatalogCodesPanel';
+import { MisaUtilitiesAndElevenAuditPanel } from './MisaUtilitiesAndElevenAuditPanel';
 
 interface LedgerEntry {
   key: string;
@@ -177,7 +178,7 @@ export const GeneralLedgerModule: React.FC<{ subType?: string }> = () => {
   const [reverseDate, setReverseDate] = useState('');
   const [reopenModalOpen, setReopenModalOpen] = useState(false);
   const [reopenReason, setReopenReason] = useState('');
-  const [closeSubTab, setCloseSubTab] = useState<'audit' | 'lock' | 'closing' | 'trash' | 'renumber' | 'numbering' | 'codes' | 'entrySettings' | 'fx' | 'catalogCodes'>('audit');
+  const [closeSubTab, setCloseSubTab] = useState<'audit' | 'elevenAudit' | 'lock' | 'closing' | 'trash' | 'renumber' | 'numbering' | 'codes' | 'entrySettings' | 'fx' | 'catalogCodes' | 'batchAndMerge'>('audit');
   const [txCodesCatalog, setTxCodesCatalog] = useState<any[]>([]);
   const [statCodesCatalog, setStatCodesCatalog] = useState<any[]>([]);
   const [entryStatCodes, setEntryStatCodes] = useState<Record<string, string>>({});
@@ -701,8 +702,10 @@ export const GeneralLedgerModule: React.FC<{ subType?: string }> = () => {
             onChange={(val: any) => setCloseSubTab(val)}
             options={[
               { value: 'audit', label: 'Kiểm tra sổ sách' },
+              { value: 'elevenAudit', label: 'Kiểm tra đối chiếu 11 nhóm' },
               { value: 'lock', label: 'Khóa sổ kỳ kế toán' },
               { value: 'closing', label: 'Kết chuyển lãi lỗ' },
+              { value: 'batchAndMerge', label: 'Ghi sổ lô và Gộp mã trùng' },
               { value: 'renumber', label: 'Đánh lại số CT' },
               { value: 'trash', label: 'Thùng rác 1 năm' },
               { value: 'numbering', label: 'Đánh số 30 loại CT' },
@@ -714,7 +717,9 @@ export const GeneralLedgerModule: React.FC<{ subType?: string }> = () => {
           />
 
           {closeSubTab === 'audit' && <PeriodLockAndAuditPanel mode="audit" />}
+          {closeSubTab === 'elevenAudit' && <MisaUtilitiesAndElevenAuditPanel mode="elevenAudit" />}
           {closeSubTab === 'lock' && <PeriodLockAndAuditPanel mode="lock" />}
+          {closeSubTab === 'batchAndMerge' && <MisaUtilitiesAndElevenAuditPanel mode="batchAndMerge" />}
           {closeSubTab === 'renumber' && <VoucherControlPanel mode="renumber" />}
           {closeSubTab === 'trash' && <VoucherControlPanel mode="trash" />}
           {closeSubTab === 'numbering' && <VoucherControlPanel mode="numbering" />}

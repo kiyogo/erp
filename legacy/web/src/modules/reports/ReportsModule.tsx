@@ -18,6 +18,7 @@ import {
 import { Button, Select, Input, Modal, Form, message, Tag, Drawer, Segmented } from '../../custom-ui';
 import { KTable } from '../../components/KTable';
 import { AccountingReportCenterPanel } from './AccountingReportCenterPanel';
+import { ReportSchedulesPanel } from './ReportSchedulesPanel';
 import { crmContactsApi, employeesApi, filesApi } from '../../api/endpoints';
 import { useAuth } from '../../context/AuthContext';
 import { downloadFile, generateValidPdfBlob, generateValidXlsxBlob } from '../../utils/fileExporter';
@@ -61,7 +62,7 @@ const INITIAL_REPORTS: EnterpriseReportItem[] = [];
 
 export const ReportsModule: React.FC = () => {
   const { user } = useAuth();
-  const [reportHubTab, setReportHubTab] = useState<'accounting_center' | 'saved_executive'>('accounting_center');
+  const [reportHubTab, setReportHubTab] = useState<'accounting_center' | 'schedules' | 'saved_executive'>('accounting_center');
   const [data, setData] = useState<EnterpriseReportItem[]>(INITIAL_REPORTS);
   const [loading, setLoading] = useState(false);
 
@@ -341,7 +342,8 @@ export const ReportsModule: React.FC = () => {
           value={reportHubTab}
           onChange={(val: any) => setReportHubTab(val)}
           options={[
-            { value: 'accounting_center', label: 'Trung tâm Báo cáo Kế toán (9 chủ đề)' },
+            { value: 'accounting_center', label: 'Trung tâm Báo cáo Kế toán' },
+            { value: 'schedules', label: 'Lịch gửi báo cáo định kỳ' },
             { value: 'saved_executive', label: `Báo cáo Quản trị đã lưu (${data.length})` },
           ]}
         />
@@ -349,6 +351,8 @@ export const ReportsModule: React.FC = () => {
 
       {reportHubTab === 'accounting_center' ? (
         <AccountingReportCenterPanel />
+      ) : reportHubTab === 'schedules' ? (
+        <ReportSchedulesPanel />
       ) : (
         <>
       {/* 4 KPI Metric Cards Top Header */}

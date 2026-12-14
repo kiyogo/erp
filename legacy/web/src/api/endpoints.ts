@@ -1744,6 +1744,40 @@ export const generalLedgerApi = {
     api.post<{ ticket: any }>('/finance/rma/tickets', payload),
   runRmaAction: (ticketKey: string, payload: { action: 'assign' | 'reschedule' | 'verify_serial' | 'request_parts' | 'claim_1388' | 'quote_out' | 'complete' | 'cancel'; technicianName?: string; dueDate?: string; serialNumber?: string; invoiceNumber?: string; partsCostVnd?: number; manufacturerClaim1388Vnd?: number; customerQuoteVnd?: number; note?: string }) =>
     api.post<{ ticket: any }>(`/finance/rma/tickets/${encodeURIComponent(ticketKey)}/action`, payload),
+  getInvoiceClearingCandidates: (side: 'receivable' | 'payable' = 'receivable') =>
+    api.get<{ side: string; unpaidInvoices: any[]; availableVouchers: any[]; history: any[] }>('/finance/debt-clearing/candidates', { params: { side } }),
+  applyInvoiceClearing: (payload: { side: 'receivable' | 'payable'; cashVoucherId: string; clearingDate: string; note?: string; allocations: Array<{ documentKey: string; amount: number }> }) =>
+    api.post<{ clearings: any[]; totalCleared: number }>('/finance/debt-clearing/apply', payload),
+  listDeferredRevenue: () =>
+    api.get<{ items: any[] }>('/finance/deferred-revenue'),
+  createDeferredRevenue: (payload: Record<string, unknown>) =>
+    api.post<{ item: any }>('/finance/deferred-revenue', payload),
+  recognizeDeferredRevenue: (key: string, payload: { period: string; entryDate: string; recognizeAllRemaining?: boolean }) =>
+    api.post<{ item: any; glRecord: any }>(`/finance/deferred-revenue/${encodeURIComponent(key)}/recognize`, payload),
+  getRiskySupplierExposure: () =>
+    api.get<{ riskyCount: number; matchedCount: number; totalExposureVnd: number; totalVatAtRiskVnd: number; matches: any[] }>('/finance/tax/risky-exposure'),
+  listTreasuryPayments: () =>
+    api.get<{ subItemsCatalog: Array<{ subItem: string; chapter: string; label: string; account: string }>; items: any[] }>('/finance/tax/treasury-payments'),
+  createTreasuryPayment: (payload: Record<string, unknown>) =>
+    api.post<{ item: any; glRecord: any }>('/finance/tax/treasury-payments', payload),
+  mergeDuplicateCatalog: (payload: { entityType: 'contact' | 'inventory'; sourceKey: string; targetKey: string; reason: string }) =>
+    api.post<{ merged: boolean; updatedReferences: number }>('/finance/catalogs/merge-duplicates', payload),
+  batchPostOrUnpostGl: (payload: { mode: 'post' | 'unpost'; keys: string[]; reason?: string }) =>
+    api.post<{ mode: string; updatedCount: number; skipped: any[] }>('/finance/general-ledger/batch-post-unpost', payload),
+  listDebtReminders: () =>
+    api.get<{ items: any[] }>('/finance/debt/reminder-history'),
+  sendDebtReminderEmail: (payload: { partnerName: string; recipientEmail: string; amountDue: number; subject: string; bodyText: string }) =>
+    api.post<{ reminder: any }>('/finance/debt/send-reminder-email', payload),
+  listReportSchedules: () =>
+    api.get<{ items: any[] }>('/finance/reports/schedules'),
+  createReportSchedule: (payload: Record<string, unknown>) =>
+    api.post<{ item: any }>('/finance/reports/schedules', payload),
+  toggleReportSchedule: (key: string, active: boolean) =>
+    api.patch<{ item: any }>(`/finance/reports/schedules/${encodeURIComponent(key)}`, { active }),
+  deleteReportSchedule: (key: string) =>
+    api.delete<{ deleted: boolean }>(`/finance/reports/schedules/${encodeURIComponent(key)}`),
+  getElevenPointAudit: (params?: { from?: string; to?: string }) =>
+    api.get<{ from: string; to: string; totals: { totalGroups: number; passedGroups: number; warnGroups: number; errorGroups: number }; groups: any[] }>('/finance/books/eleven-point-audit', { params }),
 };
 
 export const inputEInvoicesApi = {

@@ -26,6 +26,7 @@ import { hasOpenTaxPayment, isValidTaxPaymentAmount, validateTaxFiling } from '.
 import { useAuth } from '../../context/AuthContext';
 import { downloadFile, exportRowsToXlsx } from '../../utils/fileExporter';
 import { TaxEcosystemDeclarationPanel, TaxPolicyEditorPanel } from './TaxDynamicPanels';
+import { TaxRiskyAndTreasuryPanel } from './TaxRiskyAndTreasuryPanel';
 
 interface TaxFiling {
   key: string;
@@ -637,7 +638,8 @@ export const TaxModule: React.FC = () => {
 
       {/* VIEW: ORDERS (Giấy nộp tiền NSNN Mẫu C1-02/NS) */}
       {isOrders && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+          <TaxRiskyAndTreasuryPanel mode="treasury" />
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
             <h3 style={{ margin: 0, fontSize: 16 }}>Đề nghị nộp thuế qua quy trình thanh toán</h3>
           </div>
@@ -667,6 +669,7 @@ export const TaxModule: React.FC = () => {
       {/* VIEW: RISKY (Doanh nghiệp rủi ro về thuế CQT) */}
       {isRisky && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+          <TaxRiskyAndTreasuryPanel mode="riskyScan" />
           <Alert
             message="Sổ rà soát nội bộ, không phải danh sách kết luận vi phạm"
             description="Mỗi hồ sơ phải ghi rõ nguồn và ngày rà soát. Trạng thái, mức độ và dấu hiệu chỉ phản ánh việc theo dõi nội bộ; hệ thống không kết nối dữ liệu cơ quan thuế và không tự khẳng định nhà cung cấp vi phạm."
