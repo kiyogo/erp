@@ -687,8 +687,13 @@ html.theme-dark .kiyovn-os-window.is-focused {
   overflow: hidden !important;
 }
 
+.kiyovn-main-content > .kiyovn-vico-shell,
+.kiyovn-os-app-content > .kiyovn-vico-shell,
 .kiyovn-vico-shell {
-  width: 100%;
+  padding: 0 !important;
+  padding-inline: 0 !important;
+  margin: 0 !important;
+  width: 100% !important;
   height: calc(100vh - 64px);
   min-height: 520px;
   display: flex;
