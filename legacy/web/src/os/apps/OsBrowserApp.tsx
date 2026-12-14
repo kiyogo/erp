@@ -35,11 +35,13 @@ const BOOKMARKS_KEY = 'kiyovn_os_browser_bookmarks_v1';
 
 const DEFAULT_BOOKMARKS: BrowserBookmark[] = [
   { id: 'bm_chat', title: 'KIYO Chat', url: 'https://chat.kiyo.vn' },
-  { id: 'bm_wiki', title: 'Wikipedia VN', url: 'https://vi.wikipedia.org' },
-  { id: 'bm_bing', title: 'Bing Tìm kiếm', url: 'https://www.bing.com' },
+  { id: 'bm_google', title: 'Google', url: 'https://www.google.com' },
+  { id: 'bm_gmail', title: 'Gmail', url: 'https://mail.google.com' },
   { id: 'bm_tax', title: 'Thuế điện tử', url: 'https://thuedientu.gdt.gov.vn' },
   { id: 'bm_sepay', title: 'SePay', url: 'https://sepay.vn' },
   { id: 'bm_github', title: 'GitHub', url: 'https://github.com' },
+  { id: 'bm_wiki', title: 'Wikipedia VN', url: 'https://vi.wikipedia.org' },
+  { id: 'bm_zalo', title: 'Zalo Web', url: 'https://chat.zalo.me' },
 ];
 
 let browserTabSeq = 0;

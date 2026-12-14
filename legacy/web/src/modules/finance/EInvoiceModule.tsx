@@ -20,6 +20,7 @@ import {
   CheckCircleOutlined,
   UploadOutlined,
 } from '@ant-design/icons';
+import { AutoBrandBadge } from '../../components/BrandLogo';
 import { KTable } from '../../components/KTable';
 import { Modal, Form, Input, Select, Button, message, Card, Tag, Alert, DatePicker, Segmented } from '../../custom-ui';
 import api from '../../api/axios';
@@ -1363,7 +1364,17 @@ export const EInvoiceModule: React.FC = () => {
               pagination={{ pageSize: 20 }}
               columns={[
                 { title: 'STT', dataIndex: 'number', key: 'number', width: 64 },
-                { title: 'Tổ chức cung cấp', dataIndex: 'name', key: 'name' },
+                {
+                  title: 'Tổ chức cung cấp',
+                  dataIndex: 'name',
+                  key: 'name',
+                  render: (name: string) => (
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+                      <AutoBrandBadge text={name} size={20} />
+                      <span>{name}</span>
+                    </span>
+                  ),
+                },
                 { title: 'Mã số thuế', dataIndex: 'taxId', key: 'taxId', width: 150 },
                 {
                   title: 'Nguồn trạng thái', key: 'sourceStatus', width: 260,
@@ -1503,9 +1514,12 @@ export const EInvoiceModule: React.FC = () => {
                   dataIndex: 'providerName',
                   key: 'providerName',
                   render: (name: string, row: any) => (
-                    <div>
-                      <div>{name}</div>
-                      {row.taxCode && <div style={{ color: 'var(--text-muted, #64748B)', fontSize: 12 }}>MST: {row.taxCode}</div>}
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                      <AutoBrandBadge text={name} size={20} />
+                      <div>
+                        <div>{name}</div>
+                        {row.taxCode && <div style={{ color: 'var(--text-muted, #64748B)', fontSize: 12 }}>MST: {row.taxCode}</div>}
+                      </div>
                     </div>
                   ),
                 },
@@ -1527,7 +1541,20 @@ export const EInvoiceModule: React.FC = () => {
               <div className="transparent-table-card">
                 <KTable dataSource={templates} rowKey="key" columns={[
                   { title: 'Tên hồ sơ', dataIndex: 'templateName', key: 'templateName' },
-                  { title: 'Nhà cung cấp', dataIndex: 'providerName', key: 'providerName', render: (_: string, row: EInvoiceTemplate) => <div>{row.providerName}<div style={{ color: 'var(--text-muted, #64748B)', fontSize: 12 }}>MST: {row.providerTaxId}</div></div> },
+                  {
+                    title: 'Nhà cung cấp',
+                    dataIndex: 'providerName',
+                    key: 'providerName',
+                    render: (_: string, row: EInvoiceTemplate) => (
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                        <AutoBrandBadge text={row.providerName} size={20} />
+                        <div>
+                          <div>{row.providerName}</div>
+                          <div style={{ color: 'var(--text-muted, #64748B)', fontSize: 12 }}>MST: {row.providerTaxId}</div>
+                        </div>
+                      </div>
+                    ),
+                  },
                   { title: 'Loại và phiên bản', key: 'type', render: (_: any, row: EInvoiceTemplate) => `${row.templateType} · ${row.version}` },
                   { title: 'Mẫu số / Ký hiệu', key: 'code', render: (_: any, row: EInvoiceTemplate) => `${row.templateCode} / ${row.symbol}` },
                   { title: 'Trạng thái', dataIndex: 'status', key: 'status', render: () => <Tag color="warning">Mẫu nội bộ</Tag> },

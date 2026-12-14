@@ -24,6 +24,7 @@ import {
   CloseCircleOutlined,
   ReloadOutlined,
 } from '@ant-design/icons';
+import { AutoBrandBadge } from '../../components/BrandLogo';
 import { KTable } from '../../components/KTable';
 import { DialogPaginationBar, useDialogPagination } from '../../components/DialogPaginationBar';
 import { ContactSelect } from '../crm/ContactSelect';
@@ -335,13 +336,18 @@ export const LicensesModule: React.FC = () => {
               title: 'Tên phần mềm và Nhà phát triển',
               key: 'name',
               render: (_: any, r: SoftwareLicense) => (
-                <div>
-                  <span style={{ color: 'var(--text-primary, #0F172A)', fontSize: 13.5 }}>{r.softwareName}</span>
-                  <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>
-                    Hãng: <span style={{ color: '#009688' }}>{r.vendor}</span> · Loại: <span>{r.licenseType}</span>
+                <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8 }}>
+                  <div style={{ marginTop: 2 }}>
+                    <AutoBrandBadge text={`${r.softwareName} ${r.vendor || ''}`} size={20} />
                   </div>
-                  <div style={{ fontSize: 11.5, color: 'var(--text-secondary, #475569)', marginTop: 2 }}>
-                    Phòng ban: <span>{r.assignedDepartment}</span> · Quản trị: <em>{r.assignedAdmin}</em>
+                  <div>
+                    <span style={{ color: 'var(--text-primary, #0F172A)', fontSize: 13.5 }}>{r.softwareName}</span>
+                    <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>
+                      Hãng: <span style={{ color: '#009688' }}>{r.vendor}</span> · Loại: <span>{r.licenseType}</span>
+                    </div>
+                    <div style={{ fontSize: 11.5, color: 'var(--text-secondary, #475569)', marginTop: 2 }}>
+                      Phòng ban: <span>{r.assignedDepartment}</span> · Quản trị: <em>{r.assignedAdmin}</em>
+                    </div>
                   </div>
                 </div>
               ),

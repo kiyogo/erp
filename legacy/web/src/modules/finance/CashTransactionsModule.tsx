@@ -21,6 +21,7 @@ import {
   SettingOutlined,
   ApiOutlined,
 } from '@ant-design/icons';
+import { BankLogoBadge, getBankLogoUrl } from '../../components/BrandLogo';
 import { KTable } from '../../components/KTable';
 import { ColumnConfigModal, useTableColumnConfig } from '../../components/common/ColumnConfigModal';
 import { PrintPreviewModal, type PrintPreviewDocument } from '../../components/common/PrintPreviewModal';
@@ -826,8 +827,9 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
       key: 'account',
       width: 190,
       render: (acc: string) => (
-        <span style={{ color: '#009688', fontSize: 12, display: 'flex', alignItems: 'center', gap: 4 }}>
-          <BankOutlined /> {acc}
+        <span style={{ color: '#009688', fontSize: 12, display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+          {getBankLogoUrl(acc) ? <BankLogoBadge name={acc} width={28} height={18} /> : <BankOutlined />}
+          <span>{acc}</span>
         </span>
       ),
     },

@@ -1,5 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import QRCode from 'qrcode';
+import { BrandLogoBadge } from '../../components/BrandLogo';
 import {
   KeyOutlined,
   MobileOutlined,
@@ -832,7 +833,8 @@ export const TwoStepVerificationModule: React.FC = () => {
                     {otpError}
                   </div>
                 )}
-                <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', textAlign: 'center', marginTop: 12, background: '#F0FDFA', border: '1px solid #CCFBF1', borderRadius: 6, padding: '6px 12px' }}>
+                <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', textAlign: 'center', marginTop: 12, background: '#F0FDFA', border: '1px solid #CCFBF1', borderRadius: 6, padding: '6px 12px', display: 'inline-flex', alignItems: 'center', gap: 8, width: '100%', justifyContent: 'center', boxSizing: 'border-box' }}>
+                  <BrandLogoBadge brand="google authenticator" size={20} />
                   <span>Quét mã bằng ứng dụng xác thực như Google Authenticator hoặc Authy. Mã OTP chỉ được máy chủ xác minh.</span>
                 </div>
               </div>

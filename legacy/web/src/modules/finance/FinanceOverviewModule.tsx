@@ -223,8 +223,7 @@ export const FinanceOverviewModule: React.FC = () => {
         </div>
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 20 }}>
           <div style={{ color: 'var(--text-primary, #0F172A)', marginBottom: 8 }}>Hàng hóa tồn kho</div>
-          <div style={{ fontSize: 20, color: 'var(--text-primary, #0F172A)' }}>{formatMoney(inventoryValue)}</div>
-          <div style={{ color: 'var(--text-muted, #64748B)', fontSize: 12, marginBottom: 12 }}>Giá trị theo tồn kho × đơn giá vốn bình quân trên danh mục</div>
+          <div style={{ fontSize: 20, color: 'var(--text-primary, #0F172A)', marginBottom: 12 }}>{formatMoney(inventoryValue)}</div>
           {inventoryRows.slice(0, 5).map(item => <div key={item.key} style={{ display: 'flex', justifyContent: 'space-between', gap: 12, padding: '7px 0', borderBottom: '1px solid var(--border-color, #E2E8F0)', fontSize: 12 }}><span>{item.name}</span><span>{Number(item.stockQty).toLocaleString('vi-VN')} · {formatMoney(item.value)}</span></div>)}
           {!inventoryRows.length && <div style={{ color: 'var(--text-muted, #64748B)', fontSize: 13 }}>Chưa có hàng tồn kho.</div>}
           <Button type="link" onClick={() => navigate('/admin/finance/inventory')} style={{ paddingLeft: 0, marginTop: 8 }}>Mở kho hàng</Button>

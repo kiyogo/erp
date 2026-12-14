@@ -109,6 +109,36 @@ const BRAND_LOGO_MAP: Array<[RegExp, string]> = [
   [/facebook/i, '/brand-logos/brands/facebook.png'],
   [/zalo/i, '/brand-logos/brands/zalo.svg'],
   [/telegram/i, '/brand-logos/brands/telegram.svg'],
+  [/apple|macbook|iphone|ipad|imac/i, '/brand-logos/brands/apple.png'],
+  [/\bdell\b|latitude|optiplex|poweredge/i, '/brand-logos/brands/dell.png'],
+  [/\bhp\b|probook|elitebook|laserjet/i, '/brand-logos/brands/hp.png'],
+  [/lenovo|thinkpad|ideapad/i, '/brand-logos/brands/lenovo.png'],
+  [/asus|zenbook|rog/i, '/brand-logos/brands/asus.png'],
+  [/acer|aspire|nitro/i, '/brand-logos/brands/acer.png'],
+  [/samsung|galaxy/i, '/brand-logos/brands/samsung.png'],
+  [/\blg\b/i, '/brand-logos/brands/lg.png'],
+  [/microsoft|windows|office\s*365|azure|teams/i, '/brand-logos/brands/microsoft.png'],
+  [/outlook|hotmail|office365/i, '/brand-logos/brands/outlook.png'],
+  [/adobe|photoshop|illustrator|acrobat/i, '/brand-logos/brands/adobe.png'],
+  [/figma/i, '/brand-logos/brands/figma.png'],
+  [/slack/i, '/brand-logos/brands/slack.png'],
+  [/zoom/i, '/brand-logos/brands/zoom.png'],
+  [/notion/i, '/brand-logos/brands/notion.png'],
+  [/cloudflare/i, '/brand-logos/brands/cloudflare.png'],
+  [/\baws\b|amazon/i, '/brand-logos/brands/aws.png'],
+  [/cisco/i, '/brand-logos/brands/cisco.png'],
+  [/canon/i, '/brand-logos/brands/canon.png'],
+  [/jetbrains|intellij|webstorm|pycharm/i, '/brand-logos/brands/jetbrains.png'],
+  [/shopee/i, '/brand-logos/brands/shopee.png'],
+  [/tiktok/i, '/brand-logos/brands/tiktok.png'],
+  [/lazada/i, '/brand-logos/brands/lazada.png'],
+  [/\bfpt\b/i, '/brand-logos/brands/fpt.png'],
+  [/thuế|thuedientu|gdt|cơ quan thuế|tổng cục thuế/i, '/brand-logos/brands/gdt.png'],
+  [/zoho/i, '/brand-logos/brands/zoho.png'],
+  [/sendgrid/i, '/brand-logos/brands/sendgrid.png'],
+  [/vnpost|bưu điện/i, '/brand-logos/brands/vnpost.png'],
+  [/\bghn\b|giao hàng nhanh/i, '/brand-logos/brands/ghn.png'],
+  [/\bghtk\b|giao hàng tiết kiệm/i, '/brand-logos/brands/ghtk.png'],
 ];
 
 export function getBankLogoUrl(nameOrCode?: string | null): string | null {
@@ -206,6 +236,50 @@ export const BrandLogoBadge: React.FC<{
         style={{
           width: '100%',
           height: '100%',
+          objectFit: 'contain',
+          display: 'block',
+        }}
+      />
+    </span>
+  );
+};
+
+export function getAnyLogoUrl(text?: string | null): string | null {
+  return getBankLogoUrl(text) || getBrandLogoUrl(text);
+}
+
+/** Auto-detects ANY bank, payment gateway, e-invoice/CA, AI, tech/SaaS, or social logo from text */
+export const AutoBrandBadge: React.FC<{
+  text?: string | null;
+  size?: number;
+}> = ({ text, size = 18 }) => {
+  const [failed, setFailed] = useState(false);
+  const bankUrl = getBankLogoUrl(text);
+  const brandUrl = bankUrl ? null : getBrandLogoUrl(text);
+  const url = bankUrl || brandUrl;
+  if (!url || failed) return null;
+  return (
+    <span
+      style={{
+        display: 'inline-flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        width: bankUrl ? Math.round(size * 1.45) : size,
+        height: size,
+        flexShrink: 0,
+        overflow: 'hidden',
+      }}
+    >
+      <img
+        src={url}
+        alt=""
+        loading="lazy"
+        onError={() => setFailed(true)}
+        style={{
+          maxWidth: '100%',
+          maxHeight: '100%',
+          width: 'auto',
+          height: 'auto',
           objectFit: 'contain',
           display: 'block',
         }}

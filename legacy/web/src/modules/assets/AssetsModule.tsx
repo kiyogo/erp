@@ -19,6 +19,7 @@ import {
   SlidersOutlined,
   FilePdfOutlined,
 } from '@ant-design/icons';
+import { AutoBrandBadge } from '../../components/BrandLogo';
 import { KTable } from '../../components/KTable';
 import { companyHeading, useCompanyIdentity } from '../../services/companyIdentity';
 import { Modal, Drawer, Form, Input, Select, Button, message, Card, Tag, Table, Progress, Checkbox } from '../../custom-ui';
@@ -507,9 +508,12 @@ export const AssetsModule: React.FC = () => {
                   title: 'Tên tài sản và Model',
                   key: 'name',
                   render: (_: any, r: ComprehensiveAsset) => (
-                    <div>
-                      <span style={{ color: 'var(--text-primary, #0F172A)', fontSize: 14 }}>{r.name}</span>
-                      <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>{r.model}</div>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                      <AutoBrandBadge text={`${r.name} ${r.model || ''}`} size={20} />
+                      <div>
+                        <span style={{ color: 'var(--text-primary, #0F172A)', fontSize: 14 }}>{r.name}</span>
+                        <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>{r.model}</div>
+                      </div>
                     </div>
                   ),
                 },

@@ -13,6 +13,7 @@ import {
   DollarOutlined,
   ClockCircleOutlined,
 } from '@ant-design/icons';
+import { BankLogoBadge, getBankLogoUrl } from '../../components/BrandLogo';
 import { KTable } from '../../components/KTable';
 import { Modal, Form, Input, Select, Button, message, Tag, Drawer, Card, Tooltip } from '../../custom-ui';
 import { financeTransfersApi, type FinanceInternalTransfer, type FinanceTransferAccount } from '../../api/endpoints';
@@ -176,10 +177,13 @@ export const InternalTransferModule: React.FC = () => {
       render: (_: any, record: EnterpriseInternalTransferRecord) => (
         <div>
           <div style={{ color: '#DC2626', display: 'flex', alignItems: 'center', gap: 6, fontSize: 12.5 }}>
-            <BankOutlined /> {record.sourceAccount}
+            {getBankLogoUrl(record.sourceAccount) ? <BankLogoBadge name={record.sourceAccount} width={26} height={17} /> : <BankOutlined />}
+            <span>{record.sourceAccount}</span>
           </div>
           <div style={{ color: '#16A34A', display: 'flex', alignItems: 'center', gap: 6, fontSize: 12.5, marginTop: 4 }}>
-            <ArrowRightOutlined style={{ color: 'var(--text-muted, #64748B)', fontSize: 11 }} /> {record.destinationAccount}
+            <ArrowRightOutlined style={{ color: 'var(--text-muted, #64748B)', fontSize: 11 }} />
+            {getBankLogoUrl(record.destinationAccount) && <BankLogoBadge name={record.destinationAccount} width={26} height={17} />}
+            <span>{record.destinationAccount}</span>
           </div>
         </div>
       ),
