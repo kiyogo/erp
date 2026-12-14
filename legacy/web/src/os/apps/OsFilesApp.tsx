@@ -284,7 +284,7 @@ export const OsFilesApp: React.FC = () => {
                 {/* Libraries & Folders */}
                 <section style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                   <div style={{ fontSize: 13, color: 'var(--text-secondary, #475569)' }}>
-                    Thư mục và Nhóm tệp ({stats.folders.length + 3})
+                    Thư mục và Nhóm tệp
                   </div>
                   <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: 10 }}>
                     {desktopCtx?.desktopFolderId && (
@@ -350,7 +350,7 @@ export const OsFilesApp: React.FC = () => {
             {/* Recent Files */}
             <section style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
               <div style={{ fontSize: 13, color: 'var(--text-secondary, #475569)' }}>
-                Tệp gần đây ({stats.recentFiles.length})
+                Tệp gần đây
               </div>
               {stats.recentFiles.length === 0 ? (
                 <div

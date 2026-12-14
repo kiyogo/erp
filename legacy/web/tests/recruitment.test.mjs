@@ -175,7 +175,7 @@ test('recruitment saves real candidate records, preserves logical keys, exports 
     nodes(candidateActions).find(node => node.type === 'Button' && text(node).includes('Thêm vào kho tiềm năng')).props.onClick();
     await tick(); render();
     assert.equal(writes.at(-1).record.talentPool, true, 'Adding an existing candidate to the pool persists the membership.');
-    button('Kho tiềm năng (1)').props.onClick(); render();
+    button('Kho tiềm năng').props.onClick(); render();
     let talentPoolTable = nodes().filter(node => node.type === 'KTable').at(-1);
     assert.equal(talentPoolTable.props.dataSource.length, 1);
     assert.equal(talentPoolTable.props.dataSource[0].key, writes[0].record.key);

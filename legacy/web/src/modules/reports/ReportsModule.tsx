@@ -360,7 +360,7 @@ export const ReportsModule: React.FC = () => {
           options={[
             { value: 'accounting_center', label: 'Trung tâm Báo cáo Kế toán' },
             { value: 'schedules', label: 'Lịch gửi báo cáo định kỳ' },
-            { value: 'saved_executive', label: `Báo cáo Quản trị đã lưu (${data.length})` },
+            { value: 'saved_executive', label: 'Báo cáo Quản trị đã lưu' },
           ]}
         />
       </div>

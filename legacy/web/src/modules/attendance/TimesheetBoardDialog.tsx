@@ -495,7 +495,7 @@ export const TimesheetBoardDialog: React.FC<TimesheetBoardDialogProps> = ({
               </span>
               <div style={{ display: 'flex', gap: 6 }}>
                 {selectedUnits.length > 0 && (
-                  <Button onClick={() => setSelectedUnits([])}>Bỏ chọn ({selectedUnits.length})</Button>
+                  <Button onClick={() => setSelectedUnits([])}>Bỏ chọn</Button>
                 )}
                 <Button onClick={() => setSelectedUnits((prev) => Array.from(new Set([...prev, ...orgUnits.map((unit) => String(unit.departmentId || unit.key))])))}>
                   Chọn trang này

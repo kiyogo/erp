@@ -571,7 +571,7 @@ export const RecruitmentModule: React.FC = () => {
           </Button>
 
           <Button icon={<UsergroupAddOutlined />} onClick={() => setTalentPoolOpen(true)} disabled={loading || !!loadError}>
-            Kho tiềm năng ({candidates.filter(candidate => candidate.talentPool).length})
+            Kho tiềm năng
           </Button>
 
           <Button icon={<DownloadOutlined />} onClick={exportReport} disabled={loading || !!loadError}>

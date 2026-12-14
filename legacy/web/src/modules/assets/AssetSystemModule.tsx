@@ -268,8 +268,8 @@ export const AssetSystemModule: React.FC<{ subType?: string }> = ({ subType }) =
       <div style={{ display: 'flex', gap: 8, marginBottom: 14, flexWrap: 'wrap' }}>
         {[
           { key: 'all', label: 'Tất cả thiết lập' },
-          { key: 'Đơn vị tổ chức', label: `Đơn vị tổ chức chính thức (${officialOrgUnits.length})` },
-          { key: 'Nhà cung cấp', label: `Nhà cung cấp CRM (${officialSuppliers.length})`, icon: <BankOutlined style={{ color: '#6366F1' }} /> },
+          { key: 'Đơn vị tổ chức', label: 'Đơn vị tổ chức chính thức' },
+          { key: 'Nhà cung cấp', label: 'Nhà cung cấp CRM', icon: <BankOutlined style={{ color: '#6366F1' }} /> },
           { key: 'Vị trí & Tủ Rack', label: 'Vị trí và Tủ Rack IDC' },
           { key: 'Định mức cấp phát chức danh', label: 'Định mức theo chức danh', icon: <AuditOutlined style={{ color: 'var(--text-muted, #64748B)' }} /> },
           { key: 'Quy tắc sinh mã tự động', label: 'Quy tắc sinh mã tự động' },

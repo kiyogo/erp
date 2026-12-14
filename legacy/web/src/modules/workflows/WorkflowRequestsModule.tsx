@@ -495,8 +495,8 @@ export const WorkflowRequestsModule: React.FC = () => {
         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
           {[
             { key: 'all', label: 'Tất cả hồ sơ' },
-            { key: 'pending_my', label: `${isAdmin ? 'Chờ bạn ký duyệt' : 'Đang chờ xử lý'} (${pendingMyCount})` },
-            { key: 'urgent_p1', label: `Khẩn cấp P1 (${urgentCount})` },
+            { key: 'pending_my', label: isAdmin ? 'Chờ bạn ký duyệt' : 'Đang chờ xử lý' },
+            { key: 'urgent_p1', label: 'Khẩn cấp P1' },
             { key: 'approved', label: 'Đã phê duyệt' },
             { key: 'rejected', label: 'Từ chối / Bổ sung' },
           ].map((tab) => (
@@ -1034,7 +1034,7 @@ export const WorkflowRequestsModule: React.FC = () => {
             {/* Attachments Section */}
             <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14 }}>
               <div style={{ fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginBottom: 10, display: 'flex', alignItems: 'center', gap: 6 }}>
-                <PaperClipOutlined style={{ color: '#009688' }} /> Danh Sách Chứng Từ &amp; Tệp Đính Kèm ({(detailItem.attachments || []).length}):
+                <PaperClipOutlined style={{ color: '#009688' }} /> Danh Sách Chứng Từ và Tệp Đính Kèm:
               </div>
 
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>

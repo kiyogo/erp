@@ -150,7 +150,7 @@ export const AccountingReportCenterPanel: React.FC = () => {
             onChange={(val: string) => setSelectedThemeKey(val)}
             options={[
               { value: 'all', label: `Tất cả ${themes.length || 10} chủ đề (${totalReportCount} báo cáo)` },
-              ...themes.map((t) => ({ value: t.key, label: `${t.label} (${t.reports.length})` })),
+              ...themes.map((t) => ({ value: t.key, label: t.label })),
             ]}
           />
           <Input

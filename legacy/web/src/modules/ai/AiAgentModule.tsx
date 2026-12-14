@@ -1985,10 +1985,10 @@ export const AiAgentModule: React.FC = () => {
                 onChange={(v: string) => setMcpToolCategory(String(v || 'all'))}
                 style={{ width: 230 }}
                 options={[
-                  { value: 'all', label: `Tất cả phân hệ (${mcpTools.length})` },
+                  { value: 'all', label: 'Tất cả phân hệ' },
                   ...Object.entries(mcpCategoryLabels).map(([k, label]) => ({
                     value: k,
-                    label: `${label} (${mcpTools.filter((t) => t.category === k).length})`,
+                    label: label,
                   })),
                 ]}
               />

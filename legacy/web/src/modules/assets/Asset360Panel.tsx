@@ -336,7 +336,7 @@ export const Asset360Panel: React.FC<{ asset: Asset360Target }> = ({ asset }) =>
           <div key={bucket.title} style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 6, padding: 12, background: 'var(--bg-surface, #FFFFFF)' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
               <span style={{ fontSize: 13, color: 'var(--text-primary, #0F172A)' }}>
-                {bucket.title} ({bucket.items.length})
+                {bucket.title}
               </span>
               <Button icon={<LinkOutlined />} onClick={() => navigate(bucket.route)}>
                 Mở phân hệ

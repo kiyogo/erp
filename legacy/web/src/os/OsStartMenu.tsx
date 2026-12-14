@@ -153,7 +153,7 @@ export const OsStartMenu: React.FC<OsStartMenuProps> = ({
         {query.trim() ? (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
             <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginBottom: 6 }}>
-              Kết quả tìm kiếm ({searchResults.length})
+              Kết quả tìm kiếm
             </div>
             {searchResults.length === 0 ? (
               <div style={{ padding: '28px 0', textAlign: 'center', color: 'var(--text-muted, #64748B)', fontSize: 13 }}>

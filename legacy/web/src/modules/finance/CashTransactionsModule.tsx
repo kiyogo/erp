@@ -1481,7 +1481,7 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
             icon={<SyncOutlined />}
             onClick={() => void openAutoSyncDialog()}
           >
-            {totalUnpostedBankTx > 0 ? `Thu chi tự động (${totalUnpostedBankTx.toLocaleString('vi-VN')})` : 'Thu chi tự động'}
+            Thu chi tự động
           </Button>
 
           <Button
@@ -2353,7 +2353,7 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
                     Áp dụng tìm kiếm
                   </Button>
                   <Button icon={<CloseOutlined />} onClick={resetAllBatchFilters}>
-                    {activeBatchFilterCount > 0 ? `Xóa bộ lọc (${activeBatchFilterCount})` : 'Xóa bộ lọc'}
+                    Xóa bộ lọc
                   </Button>
                 </div>
               </div>
@@ -2654,8 +2654,8 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
                     }}
                   >
                     {allCurrentPageSelected
-                      ? `Bỏ chọn trang này (${currentPageIds.length})`
-                      : `Chọn trang này (${currentPageIds.length})`}
+                      ? 'Bỏ chọn trang này'
+                      : 'Chọn trang này'}
                   </Button>
                   <Button
                     disabled={!effectiveTotalRows && !selectedBatchKeys.length}
@@ -2668,15 +2668,15 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
                     }}
                   >
                     {selectedBatchKeys.length > 0 && selectedBatchKeys.length >= effectiveTotalRows
-                      ? `Bỏ chọn (${selectedBatchKeys.length.toLocaleString('vi-VN')})`
-                      : `Chọn đang lọc (${effectiveTotalRows.toLocaleString('vi-VN')})`}
+                      ? 'Bỏ chọn'
+                      : 'Chọn đang lọc'}
                   </Button>
                   <Button
                     type={batchFilters.onlySelected ? 'primary' : 'default'}
                     style={batchFilters.onlySelected ? { backgroundColor: '#009688', borderColor: '#009688' } : undefined}
                     onClick={() => updateBatchFilter('onlySelected', !batchFilters.onlySelected)}
                   >
-                    {`Đã chọn (${selectedBatchKeys.length.toLocaleString('vi-VN')})`}
+                    Đã chọn
                   </Button>
                 </div>
                 <div style={{ display: 'flex', gap: 12, fontSize: 13, color: 'var(--text-secondary, #475569)', flexWrap: 'wrap', whiteSpace: 'nowrap' }}>
@@ -2687,7 +2687,7 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
                     const displayNet = displayIn - displayOut;
                     return (
                       <>
-                        <span style={{ color: 'var(--text-muted, #64748B)' }}>{useSelected ? `Đã chọn (${selectedBatchKeys.length}):` : `Đang lọc (${effectiveTotalRows.toLocaleString('vi-VN')}):`}</span>
+                        <span style={{ color: 'var(--text-muted, #64748B)' }}>{useSelected ? 'Đã chọn:' : 'Đang lọc:'}</span>
                         <span style={{ color: '#16A34A' }}>{`Thu: +${displayIn.toLocaleString('vi-VN')} ₫`}</span>
                         <span style={{ color: '#DC2626' }}>{`Chi: -${displayOut.toLocaleString('vi-VN')} ₫`}</span>
                         <span style={{ color: 'var(--text-primary, #0F172A)' }}>{`Ròng: ${displayNet >= 0 ? '+' : ''}${displayNet.toLocaleString('vi-VN')} ₫`}</span>
@@ -2754,7 +2754,7 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
           {((reconciliationAlerts?.summary?.cashWithoutBankCount || 0) > 0 || alertCashState.total > 0) && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
               <span style={{ fontSize: 14, color: 'var(--text-primary, #0F172A)' }}>
-                {`Phiếu Thu chi ngân hàng chưa có sao kê (${alertCashState.total || reconciliationAlerts?.summary?.cashWithoutBankCount || 0})`}
+                Phiếu Thu chi ngân hàng chưa có sao kê
               </span>
               <KTable
                 rowKey="id"
@@ -2830,7 +2830,7 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
           {((reconciliationAlerts?.summary?.externalWithoutBankCount || 0) > 0 || alertExtState.total > 0) && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
               <span style={{ fontSize: 14, color: 'var(--text-primary, #0F172A)' }}>
-                {`Giao dịch web tích hợp chưa có sao kê ngân hàng (${alertExtState.total || reconciliationAlerts?.summary?.externalWithoutBankCount || 0})`}
+                Giao dịch web tích hợp chưa có sao kê ngân hàng
               </span>
               <KTable
                 rowKey="id"
@@ -2895,7 +2895,7 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
           {((reconciliationAlerts?.summary?.amountMismatchCount || 0) > 0 || alertMismatchState.total > 0) && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
               <span style={{ fontSize: 14, color: 'var(--text-primary, #0F172A)' }}>
-                {`Giao dịch web lệch số tiền với sao kê (${alertMismatchState.total || reconciliationAlerts?.summary?.amountMismatchCount || 0})`}
+                Giao dịch web lệch số tiền với sao kê
               </span>
               <KTable
                 rowKey="id"

@@ -330,7 +330,7 @@ export const PlanReportsModule: React.FC = () => {
           </Button>
 
           <Button icon={<HistoryOutlined />} onClick={() => { setSavedReportsPage(1); setHistoryOpen(true); }}>
-            {savedReportsTotal > 0 ? `Báo cáo đã lưu (${savedReportsTotal})` : 'Báo cáo đã lưu'}
+            Báo cáo đã lưu
           </Button>
 
           <Button
@@ -425,7 +425,7 @@ export const PlanReportsModule: React.FC = () => {
             {/* Sub-projects list */}
             <div>
               <div style={{ fontSize: 13.5, fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginBottom: 10, display: 'flex', alignItems: 'center', gap: 6 }}>
-                <ProjectOutlined style={{ color: '#009688' }} /> Danh Mục Dự Án Chiến Lược ({selectedItem.projects.length})
+                <ProjectOutlined style={{ color: '#009688' }} /> Danh Mục Dự Án Chiến Lược
               </div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                 {selectedItem.projects.map((prj, i) => (

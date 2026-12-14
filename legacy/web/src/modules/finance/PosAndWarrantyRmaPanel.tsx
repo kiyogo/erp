@@ -618,8 +618,8 @@ export const PosAndWarrantyRmaPanel: React.FC<{ mode: 'pos' | 'rma' }> = ({ mode
           value={posHistoryTab}
           onChange={(val: any) => setPosHistoryTab(val)}
           options={[
-            { value: 'orders', label: `Đơn bán lẻ POS (${orders.length})` },
-            { value: 'shifts', label: `Lịch sử ca bán hàng (${shifts.length})` },
+            { value: 'orders', label: 'Đơn bán lẻ POS' },
+            { value: 'shifts', label: 'Lịch sử ca bán hàng' },
           ]}
         />
 

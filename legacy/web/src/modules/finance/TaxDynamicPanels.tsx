@@ -904,7 +904,7 @@ export const TaxEcosystemDeclarationPanel: React.FC = () => {
           }}>
             Quyết toán 03/TNDN
           </Button>
-          <Button onClick={() => setShowEvents((v) => !v)}>{showEvents ? 'Ẩn giao dịch' : `Giao dịch (${summary.totals?.eventCount || 0})`}</Button>
+          <Button onClick={() => setShowEvents((v) => !v)}>{showEvents ? 'Ẩn giao dịch' : 'Giao dịch'}</Button>
         </div>
         <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
           <Select
@@ -1587,7 +1587,7 @@ export const ForeignVendorFctPanel: React.FC = () => {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginBottom: 12 }}>
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-        <Button onClick={() => setVendorModal(true)}>NCC nước ngoài ({policy.fct.foreignVendors.length})</Button>
+        <Button onClick={() => setVendorModal(true)}>NCC nước ngoài</Button>
         <Input aria-label="Từ ngày kỳ 01/NTNN" type="date" value={fromDate} onChange={(e: any) => setFromDate(e.target.value)} style={{ width: 145 }} />
         <Input aria-label="Đến ngày kỳ 01/NTNN" type="date" value={toDate} onChange={(e: any) => setToDate(e.target.value)} style={{ width: 145 }} />
         <Button icon={<DownloadOutlined />} onClick={() => void exportNtnnXml()}>Xuất XML 01/NTNN</Button>

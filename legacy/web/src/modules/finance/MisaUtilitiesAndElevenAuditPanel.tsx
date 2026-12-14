@@ -199,7 +199,7 @@ export const MisaUtilitiesAndElevenAuditPanel: React.FC<{ mode: 'elevenAudit' | 
                 }
               }}
             >
-              Bỏ ghi lô ({selectedGlKeys.length})
+              Bỏ ghi lô
             </Button>
             <Button
               type="primary"
@@ -221,7 +221,7 @@ export const MisaUtilitiesAndElevenAuditPanel: React.FC<{ mode: 'elevenAudit' | 
                 }
               }}
             >
-              Ghi sổ lô ({selectedGlKeys.length})
+              Ghi sổ lô
             </Button>
             <Button icon={<ReloadOutlined />} onClick={() => void loadBatchAndMerge()}>
               Tải lại

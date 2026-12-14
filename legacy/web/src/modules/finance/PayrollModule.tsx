@@ -818,7 +818,7 @@ export const PayrollModule: React.FC = () => {
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', margin: '14px 0 6px' }}>
           <span>Đơn vị áp dụng</span>
           <div style={{ display: 'flex', gap: 6 }}>
-            {selectedUnits.length > 0 && <Button onClick={() => setSelectedUnits([])}>Bỏ chọn ({selectedUnits.length})</Button>}
+            {selectedUnits.length > 0 && <Button onClick={() => setSelectedUnits([])}>Bỏ chọn</Button>}
             <Button onClick={() => setSelectedUnits((prev) => Array.from(new Set([...prev, ...sheetOrgUnits.map((unit) => String(unit.key))]))) }>Chọn trang này</Button>
           </div>
         </div>

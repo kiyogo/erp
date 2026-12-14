@@ -290,12 +290,12 @@ export const PeriodLockAndAuditPanel: React.FC<{
               value={auditFilter}
               onChange={(v: any) => setAuditFilter(v)}
               options={[
-                { value: 'issues', label: `Cần xem (${summary.errorCount + summary.blockCount + summary.warnCount + summary.ignoredCount})` },
-                { value: 'error', label: `Lỗi đỏ (${summary.errorCount})` },
-                { value: 'block', label: `Chặn khóa (${summary.blockCount})` },
-                { value: 'warn', label: `Nhắc nhở (${summary.warnCount})` },
-                { value: 'passed', label: `Đạt (${summary.passedCount})` },
-                { value: 'all', label: `Tất cả (${summary.totalRules})` },
+                { value: 'issues', label: 'Cần xem' },
+                { value: 'error', label: 'Lỗi đỏ' },
+                { value: 'block', label: 'Chặn khóa' },
+                { value: 'warn', label: 'Nhắc nhở' },
+                { value: 'passed', label: 'Đạt' },
+                { value: 'all', label: 'Tất cả' },
               ]}
             />
           </div>

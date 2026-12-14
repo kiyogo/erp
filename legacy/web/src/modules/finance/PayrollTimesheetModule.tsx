@@ -190,7 +190,7 @@ const PayrollTimesheetView: React.FC<{
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <div style={{ fontSize: 15, color: 'var(--text-primary, #0F172A)', display: 'flex', alignItems: 'center', gap: 6 }}>
             <LockOutlined style={{ color: '#009688' }} />
-            <span>Bản chụp bảng công cố định phục vụ tính lương ({boards.length})</span>
+            <span>Bản chụp bảng công cố định phục vụ tính lương</span>
           </div>
           <Tag color="success">Chỉ đọc sau khi chốt</Tag>
         </div>

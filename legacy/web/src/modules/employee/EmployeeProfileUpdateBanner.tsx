@@ -199,7 +199,7 @@ export const EmployeeProfileUpdateBanner: React.FC = () => {
           {/* Danh sách các mục cần cập nhật / thiết lập lại */}
           <div>
             <div style={{ fontSize: 13, fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginBottom: 8 }}>
-              Danh sách các mục thông tin cần hoàn thiện ({activeReq.sections.length}):
+              Danh sách các mục thông tin cần hoàn thiện:
             </div>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: 8, maxHeight: 200, overflowY: 'auto' }}>
               {activeReq.sections.map((sec, idx) => (

@@ -973,10 +973,10 @@ export const FxRevaluationAndCatalogCodesPanel: React.FC<{ mode: 'fx' | 'catalog
             style={{ width: 210 }}
             onChange={(val: any) => setIssueFilter(val)}
             options={[
-              { value: 'all', label: `Tất cả lỗi mã (${issues.length})` },
-              { value: 'missing', label: `Thiếu mã (${issues.filter((i) => i.issueType === 'missing').length})` },
-              { value: 'duplicate', label: `Trùng mã (${issues.filter((i) => i.issueType === 'duplicate').length})` },
-              { value: 'invalid_chars', label: `Ký tự không hợp lệ (${issues.filter((i) => i.issueType === 'invalid_chars').length})` },
+              { value: 'all', label: 'Tất cả lỗi mã' },
+              { value: 'missing', label: 'Thiếu mã' },
+              { value: 'duplicate', label: 'Trùng mã' },
+              { value: 'invalid_chars', label: 'Ký tự không hợp lệ' },
             ]}
           />
           <Button icon={<ScanOutlined />} loading={scanning} onClick={() => void handleRescanCodes()}>

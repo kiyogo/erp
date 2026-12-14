@@ -179,7 +179,7 @@ export const DashboardPage: React.FC = () => {
               onClick={() => navigate('/admin/workflows/requests')}
               style={{ backgroundColor: '#10B981', borderColor: '#10B981' }}
             >
-              Duyệt hồ sơ ({pendingList.length})
+              Duyệt hồ sơ
             </Button>
           </div>
         </div>
@@ -265,7 +265,7 @@ export const DashboardPage: React.FC = () => {
               <ClockCircleOutlined style={{ color: '#D97706' }} /> Hàng chờ xử lý
             </h2>
             <span style={{ fontSize: 12, color: '#009688', cursor: 'pointer' }} onClick={() => navigate('/admin/workflows/requests')}>
-              Xem tất cả ({pendingList.length}) →
+              Xem tất cả →
             </span>
           </div>
 

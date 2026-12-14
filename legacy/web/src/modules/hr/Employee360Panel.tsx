@@ -408,7 +408,7 @@ export const Employee360Panel: React.FC<{ target: Employee360Target }> = ({ targ
           <div key={section.title} style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 6, padding: 12, background: 'var(--bg-subtle, #F8FAFC)', display: 'flex', flexDirection: 'column', gap: 8 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
               <span style={{ fontSize: 13, color: 'var(--text-primary, #0F172A)' }}>
-                {section.title} ({section.items.length})
+                {section.title}
               </span>
               <Button icon={<LinkOutlined />} onClick={() => navigate(section.route)}>
                 Xem nguồn

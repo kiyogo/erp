@@ -248,7 +248,7 @@ export const WorkflowSettingsModule: React.FC = () => {
               fontWeight: 400,
             }}
           >
-            Ma Trận Hạn Mức Ngân Sách ({tiers.length})
+            Ma Trận Hạn Mức Ngân Sách
           </Button>
           <Button
             type={activeTab === 'delegation' ? 'primary' : 'default'}
@@ -260,7 +260,7 @@ export const WorkflowSettingsModule: React.FC = () => {
               fontWeight: 400,
             }}
           >
-            Ủy Quyền Phê Duyệt ({delegations.length})
+            Ủy Quyền Phê Duyệt
           </Button>
           <Button
             type={activeTab === 'security' ? 'primary' : 'default'}

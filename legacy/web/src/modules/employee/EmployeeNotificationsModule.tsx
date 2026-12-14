@@ -151,7 +151,7 @@ export const EmployeeNotificationsModule: React.FC = () => {
               onClick={handleMarkAllAsRead}
               style={{ backgroundColor: '#009688', borderColor: '#009688', borderRadius: 6 }}
             >
-              Đánh dấu tất cả đã đọc ({unreadCount})
+              Đánh dấu tất cả đã đọc
             </Button>
           )}
         </div>

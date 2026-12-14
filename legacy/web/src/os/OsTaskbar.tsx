@@ -419,7 +419,7 @@ export const OsTaskbar: React.FC<OsTaskbarProps> = ({ apps }) => {
       >
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
           <span style={{ fontSize: 14, color: 'var(--text-primary, #111827)' }}>
-            Thông báo {unreadCount > 0 ? `(${unreadCount})` : ''}
+            Thông báo
           </span>
           {notificationsApp && (
             <button

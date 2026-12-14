@@ -667,11 +667,11 @@ export const CRMContactsModule: React.FC<{ type?: ContactFilter; createDialogOpe
                 },
                 {
                   key: 'documents',
-                  label: `Chứng từ và HĐĐT (${contact360.documents.length + contact360.einvoices.length})`,
+                  label: 'Chứng từ và HĐĐT',
                   children: (
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 10, fontSize: 12.5 }}>
                       {contact360Loading && <div style={{ color: 'var(--text-muted, #64748B)' }}>Đang tải dữ liệu liên kết...</div>}
-                      <div style={{ color: 'var(--text-primary, #0F172A)' }}>Chứng từ mua bán và hóa đơn tài chính ({contact360.documents.length})</div>
+                      <div style={{ color: 'var(--text-primary, #0F172A)' }}>Chứng từ mua bán và hóa đơn tài chính</div>
                       {contact360.documents.length === 0 ? (
                         <div style={{ color: 'var(--text-muted, #64748B)' }}>Chưa có chứng từ tài chính liên kết.</div>
                       ) : contact360.documents.slice(0, 12).map((doc: any) => (
@@ -686,7 +686,7 @@ export const CRMContactsModule: React.FC<{ type?: ContactFilter; createDialogOpe
                           </div>
                         </div>
                       ))}
-                      <div style={{ color: 'var(--text-primary, #0F172A)', marginTop: 6 }}>Hóa đơn điện tử hợp nhất ({contact360.einvoices.length})</div>
+                      <div style={{ color: 'var(--text-primary, #0F172A)', marginTop: 6 }}>Hóa đơn điện tử hợp nhất</div>
                       {contact360.einvoices.length === 0 ? (
                         <div style={{ color: 'var(--text-muted, #64748B)' }}>Chưa có hóa đơn điện tử liên kết.</div>
                       ) : contact360.einvoices.slice(0, 10).map((inv: any) => (
@@ -703,7 +703,7 @@ export const CRMContactsModule: React.FC<{ type?: ContactFilter; createDialogOpe
                 },
                 {
                   key: 'cash',
-                  label: `Thu chi (${contact360.cashTxs.length})`,
+                  label: 'Thu chi',
                   children: (
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 8, fontSize: 12.5 }}>
                       {contact360Loading && <div style={{ color: 'var(--text-muted, #64748B)' }}>Đang tải phiếu thu chi...</div>}
@@ -725,10 +725,10 @@ export const CRMContactsModule: React.FC<{ type?: ContactFilter; createDialogOpe
                 },
                 {
                   key: 'contracts_tickets',
-                  label: `Hợp đồng và Hỗ trợ (${contact360.contracts.length + contact360.tickets.length})`,
+                  label: 'Hợp đồng và Hỗ trợ',
                   children: (
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 10, fontSize: 12.5 }}>
-                      <div style={{ color: 'var(--text-primary, #0F172A)' }}>Hợp đồng ({contact360.contracts.length})</div>
+                      <div style={{ color: 'var(--text-primary, #0F172A)' }}>Hợp đồng</div>
                       {contact360.contracts.length === 0 ? (
                         <div style={{ color: 'var(--text-muted, #64748B)' }}>Chưa có hợp đồng liên kết.</div>
                       ) : contact360.contracts.slice(0, 10).map((c: any) => (
@@ -737,7 +737,7 @@ export const CRMContactsModule: React.FC<{ type?: ContactFilter; createDialogOpe
                           <div style={{ color: 'var(--text-muted, #64748B)' }}>{c.status} · Giá trị: {formatMoney(Number(c.value || c.totalValue || 0))}</div>
                         </div>
                       ))}
-                      <div style={{ color: 'var(--text-primary, #0F172A)', marginTop: 6 }}>Yêu cầu hỗ trợ / SLA ({contact360.tickets.length})</div>
+                      <div style={{ color: 'var(--text-primary, #0F172A)', marginTop: 6 }}>Yêu cầu hỗ trợ / SLA</div>
                       {contact360.tickets.length === 0 ? (
                         <div style={{ color: 'var(--text-muted, #64748B)' }}>Chưa có phiếu hỗ trợ liên kết.</div>
                       ) : contact360.tickets.slice(0, 10).map((t: any) => (

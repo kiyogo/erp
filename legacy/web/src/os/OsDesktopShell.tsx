@@ -1072,7 +1072,7 @@ export const OsDesktopShell: React.FC<OsDesktopShellProps> = ({
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', maxWidth: 1200, width: '100%', margin: '0 auto' }}>
             <div>
               <div style={{ fontSize: 18, color: '#FFFFFF' }}>
-                Cửa sổ đang mở ({windows.filter((w) => w.animPhase !== 'closing').length})
+                Cửa sổ đang mở
               </div>
               <div style={{ fontSize: 12.5, color: 'rgba(255, 255, 255, 0.78)', marginTop: 2 }}>
                 Chọn cửa sổ để chuyển nhanh hoặc nhấn Esc để quay lại màn hình chính

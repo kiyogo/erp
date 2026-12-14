@@ -1269,7 +1269,7 @@ export const CashSettingsModule: React.FC = () => {
           onClick={() => switchTab('integrations')}
           style={activeTab === 'integrations' ? { backgroundColor: '#009688', borderColor: '#009688' } : undefined}
         >
-          API tích hợp Web ngoài ({integrations.length})
+          API tích hợp Web ngoài
         </Button>
         <Button
           type={activeTab === 'transactions' ? 'primary' : 'default'}
@@ -1277,7 +1277,7 @@ export const CashSettingsModule: React.FC = () => {
           onClick={() => switchTab('transactions')}
           style={activeTab === 'transactions' ? { backgroundColor: '#009688', borderColor: '#009688' } : undefined}
         >
-          Giao dịch từ Web tích hợp ({txTotal})
+          Giao dịch từ Web tích hợp
         </Button>
         <Button
           type={activeTab === 'rules' ? 'primary' : 'default'}
@@ -1285,7 +1285,7 @@ export const CashSettingsModule: React.FC = () => {
           onClick={() => switchTab('rules')}
           style={activeTab === 'rules' ? { backgroundColor: '#009688', borderColor: '#009688' } : undefined}
         >
-          Quy tắc tự động điền Diễn giải ({rules.length})
+          Quy tắc tự động điền Diễn giải
         </Button>
       </div>
 
@@ -1698,7 +1698,7 @@ export const CashSettingsModule: React.FC = () => {
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
               <div>
                 <div style={{ fontSize: 15, color: 'var(--text-primary, #0F172A)' }}>
-                  2. Danh sách nhiều mẫu thiết lập Phiếu thu chi và Quy tắc nhận diện ({rules.length})
+                  2. Danh sách nhiều mẫu thiết lập Phiếu thu chi và Quy tắc nhận diện
                 </div>
                 <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>
                   Bạn có thể thêm không giới hạn số lượng mẫu cấu hình phiếu thu chi cho từng loại giao dịch khác nhau (góp vốn, bán hàng, lãi ngân hàng, chi phần mềm, chi nhà cung cấp...). Mỗi mẫu cấu hình đầy đủ toàn bộ trường giống mẫu Phiếu thu chi.
