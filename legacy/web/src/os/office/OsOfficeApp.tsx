@@ -8,7 +8,6 @@ import {
   HomeOutlined,
   PlusOutlined,
   ReloadOutlined,
-  SaveOutlined,
   UploadOutlined,
 } from '@ant-design/icons';
 import { Button, Input, Modal, message } from '../../custom-ui';
@@ -664,7 +663,7 @@ export const OsOfficeApp: React.FC<OsOfficeAppProps> = ({ initialPayload }) => {
         onChange={(e) => void handleLocalFilePick(e)}
       />
 
-      {/* Unified Multi-Tab Strip */}
+      {/* Unified Single-Row Tab Strip (no redundant second docbar; all Save/File controls live in GenOffice Ribbon below) */}
       <div className="kiyovn-office-tabbar">
         <button
           type="button"
@@ -682,7 +681,7 @@ export const OsOfficeApp: React.FC<OsOfficeAppProps> = ({ initialPayload }) => {
             onClick={() => setActiveTabId(tab.id)}
           >
             <OsFileIcon kind={inferOsFileIconKind(tab.fileName, 'file')} size={15} />
-            <span className="kiyovn-office-tab-name" title={tab.fileName}>
+            <span className="kiyovn-office-tab-name" title={`${tab.fileName} (${tab.folderPath})`}>
               {tab.fileName}
               {tab.dirty ? ' *' : ''}
             </span>
@@ -708,49 +707,31 @@ export const OsOfficeApp: React.FC<OsOfficeAppProps> = ({ initialPayload }) => {
         >
           <PlusOutlined style={{ fontSize: 12 }} />
         </button>
-      </div>
 
-      {/* Document Top ERP Bar (always stays inside window bounds) */}
-      {activeTab && (
-        <div className="kiyovn-office-docbar">
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0, flex: '1 1 240px' }}>
-            <OsFileIcon kind={inferOsFileIconKind(activeTab.fileName, 'file')} size={20} />
-            <Input
-              value={activeTab.fileName}
-              onChange={(e) =>
-                updateTab(activeTab.id, (t) => ({ ...t, fileName: e.target.value, dirty: true }))
-              }
-              style={{ width: 220, maxWidth: '100%' }}
-            />
-            <span className="kiyovn-office-path-pill" title={activeTab.folderPath}>
-              {activeTab.folderPath}
-            </span>
-          </div>
-
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', flexShrink: 0 }}>
-            {activeTab.kind !== 'pdf' && (
-              <Button
-                icon={<SaveOutlined />}
-                loading={saving}
-                onClick={() => void handleSaveActiveTab()}
-              >
-                Lưu
-              </Button>
-            )}
-            <Button icon={<FolderOpenOutlined />} onClick={() => void handleOpenSaveAsClick()}>
-              Lưu vào thư mục
-            </Button>
-            <Button
-              type="primary"
-              icon={<DownloadOutlined />}
-              loading={saving}
+        {activeTab && (
+          <div className="kiyovn-office-tabbar-actions">
+            <button
+              type="button"
+              className="kiyovn-office-tab-action"
+              title={`Lưu vào thư mục ERP (${activeTab.folderPath})`}
+              onClick={() => void handleOpenSaveAsClick()}
+            >
+              <FolderOpenOutlined style={{ fontSize: 13 }} />
+              <span>{activeTab.folderPath}</span>
+            </button>
+            <button
+              type="button"
+              className="kiyovn-office-tab-action is-accent"
+              title="Tải tệp hiện tại về máy tính"
+              disabled={saving}
               onClick={() => void handleDownloadActiveToDevice()}
             >
-              Tải về máy
-            </Button>
+              <DownloadOutlined style={{ fontSize: 13 }} />
+              <span>Tải về máy</span>
+            </button>
           </div>
-        </div>
-      )}
+        )}
+      </div>
 
       {/* Main Workspace Area: Home Hub + Persistently Mounted GenOffice Tabs */}
       <div className="kiyovn-office-body">

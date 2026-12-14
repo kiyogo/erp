@@ -1334,11 +1334,67 @@ html.theme-dark .kiyovn-os-taskbar-search:hover {
   display: flex;
   align-items: center;
   gap: 4px;
-  padding: 6px 10px 0 10px;
-  background: var(--bg-subtle, #F1F5F9);
+  padding: 5px 10px 0 10px;
+  background: var(--bg-subtle, #F8FAFC);
   border-bottom: 1px solid var(--border-color, #E2E8F0);
   overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
   flex-shrink: 0;
+}
+
+.kiyovn-office-tabbar::-webkit-scrollbar {
+  display: none;
+}
+
+.kiyovn-office-tabbar-actions {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding-bottom: 5px;
+  flex-shrink: 0;
+}
+
+.kiyovn-office-tab-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 32px;
+  padding: 0 10px;
+  border-radius: 6px;
+  border: 1px solid var(--border-color, #E2E8F0);
+  background: var(--bg-surface, #FFFFFF);
+  color: var(--text-secondary, #475569);
+  font-size: 12.5px;
+  cursor: pointer;
+  white-space: nowrap;
+  max-width: 190px;
+  box-sizing: border-box;
+  transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+.kiyovn-office-tab-action span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.kiyovn-office-tab-action:hover {
+  border-color: #009688;
+  color: #00796B;
+  background: rgba(0, 150, 136, 0.08);
+}
+
+.kiyovn-office-tab-action.is-accent {
+  border-color: transparent;
+  background: rgba(0, 150, 136, 0.1);
+  color: #00796B;
+}
+
+.kiyovn-office-tab-action.is-accent:hover {
+  background: #009688;
+  color: #FFFFFF;
 }
 
 .kiyovn-office-tab {

@@ -768,10 +768,20 @@ export async function createGenOfficeHost(
             if (!dataStr) continue;
             try {
               const payload = JSON.parse(dataStr);
-              if (eventName === 'delta' && typeof payload?.text === 'string') {
+              if (eventName === 'delta' && typeof payload?.text === 'string' && payload.text) {
                 emitChunk({ requestId, type: 'delta', text: payload.text });
-              } else if (eventName === 'message' && typeof payload?.content === 'string') {
+              } else if (
+                (eventName === 'assistant_message' || eventName === 'message') &&
+                typeof payload?.content === 'string' &&
+                payload.content.trim()
+              ) {
                 emitChunk({ requestId, type: 'delta', text: payload.content });
+              } else if (
+                eventName === 'question_prompt' &&
+                typeof payload?.summary === 'string' &&
+                payload.summary.trim()
+              ) {
+                emitChunk({ requestId, type: 'delta', text: payload.summary });
               } else if (eventName === 'error') {
                 emitChunk({ requestId, type: 'error', error: payload?.message || 'Lỗi AI Agent.' });
                 return;
