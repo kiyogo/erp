@@ -6,10 +6,11 @@ import {
   RightOutlined,
 } from '@ant-design/icons';
 import { Button, message } from '../../custom-ui';
-import { filesApi, type StoredFileNode } from '../../api/endpoints';
+import { filesApi, type DesktopContextResponse, type StoredFileNode } from '../../api/endpoints';
 import { formatFileSize } from '../../utils/fileStorage';
 import Files from '../../pages/Files';
 import { OsFileIcon, inferOsFileIconKind } from '../osIcons';
+import { DESKTOP_FILES_CHANGED_EVENT } from '../osDesktopFiles';
 
 type ExplorerViewMode = 'this-pc' | 'drive' | 'recent';
 
@@ -20,12 +21,32 @@ export const OsFilesApp: React.FC = () => {
   const [view, setView] = useState<ExplorerViewMode>('this-pc');
   const [selectedRootFolder, setSelectedRootFolder] = useState<{ id: string; name: string } | null>(null);
   const [rootNodes, setRootNodes] = useState<StoredFileNode[]>([]);
+  const [desktopCtx, setDesktopCtx] = useState<DesktopContextResponse | null>(null);
   const [quota, setQuota] = useState<{ quotaGB: number | null; usedBytes: number; limited: boolean } | null>(null);
   const [loading, setLoading] = useState(true);
   const [rootLabel, setRootLabel] = useState('');
 
+  useEffect(() => {
+    const params = new URLSearchParams(location.search);
+    const folderId = params.get('folderId');
+    const folderName = params.get('folderName') || 'Thư mục';
+    if (folderId) {
+      setSelectedRootFolder({ id: folderId, name: folderName });
+      setView('drive');
+    }
+  }, [location.search]);
+
   const openDriveRoot = () => {
     setSelectedRootFolder(null);
+    setView('drive');
+  };
+
+  const openDesktopFolder = () => {
+    if (!desktopCtx?.desktopFolderId) {
+      openDriveRoot();
+      return;
+    }
+    setSelectedRootFolder({ id: desktopCtx.desktopFolderId, name: 'Desktop' });
     setView('drive');
   };
 
@@ -37,9 +58,10 @@ export const OsFilesApp: React.FC = () => {
   const loadSummary = useCallback(async () => {
     setLoading(true);
     try {
-      const [listRes, quotaRes] = await Promise.allSettled([
+      const [listRes, quotaRes, desktopRes] = await Promise.allSettled([
         filesApi.list(null, false, isEmployee),
         filesApi.getStorageQuota('me'),
+        filesApi.getDesktopContext(),
       ]);
       if (listRes.status === 'fulfilled') {
         const list = Array.isArray(listRes.value?.data?.data) ? listRes.value.data.data : [];
@@ -48,6 +70,9 @@ export const OsFilesApp: React.FC = () => {
       }
       if (quotaRes.status === 'fulfilled' && quotaRes.value?.data) {
         setQuota(quotaRes.value.data);
+      }
+      if (desktopRes.status === 'fulfilled' && desktopRes.value?.data) {
+        setDesktopCtx(desktopRes.value.data);
       }
     } catch {
       message.error('Không tải được thông tin ổ lưu trữ.');
@@ -58,6 +83,9 @@ export const OsFilesApp: React.FC = () => {
 
   useEffect(() => {
     void loadSummary();
+    const onDesktopChanged = () => void loadSummary();
+    window.addEventListener(DESKTOP_FILES_CHANGED_EVENT, onDesktopChanged);
+    return () => window.removeEventListener(DESKTOP_FILES_CHANGED_EVENT, onDesktopChanged);
   }, [loadSummary]);
 
   const stats = useMemo(() => {
@@ -107,6 +135,18 @@ export const OsFilesApp: React.FC = () => {
           <OsFileIcon kind="this-pc" size={18} />
           <span>This PC</span>
         </button>
+
+        {desktopCtx?.desktopFolderId && (
+          <button
+            type="button"
+            className={`kiyovn-thispc-nav-item ${view === 'drive' && selectedRootFolder?.id === desktopCtx.desktopFolderId ? 'is-active' : ''}`}
+            onClick={openDesktopFolder}
+            title={desktopCtx.desktopPath}
+          >
+            <OsFileIcon kind="folder-desktop" size={18} />
+            <span>Desktop</span>
+          </button>
+        )}
 
         <button
           type="button"
@@ -247,6 +287,18 @@ export const OsFilesApp: React.FC = () => {
                     Thư mục và Nhóm tệp ({stats.folders.length + 3})
                   </div>
                   <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: 10 }}>
+                    {desktopCtx?.desktopFolderId && (
+                      <button type="button" className="kiyovn-thispc-folder-card" onClick={openDesktopFolder} title={desktopCtx.desktopPath}>
+                        <OsFileIcon kind="folder-desktop" size={38} />
+                        <div style={{ minWidth: 0, flex: 1 }}>
+                          <div style={{ fontSize: 13.5, color: 'var(--text-primary, #0F172A)' }}>Desktop</div>
+                          <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                            {desktopCtx.items.length} mục · {desktopCtx.desktopPath}
+                          </div>
+                        </div>
+                      </button>
+                    )}
+
                     <button type="button" className="kiyovn-thispc-folder-card" onClick={openDriveRoot}>
                       <OsFileIcon kind="folder-docs" size={38} />
                       <div style={{ minWidth: 0 }}>

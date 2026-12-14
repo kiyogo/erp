@@ -1512,7 +1512,22 @@ async function ensureEmployeeWorkspace(user) {
 
   await cleanupDefaultSystemFilesForEmployee(system);
 
-  return { root: employeeRoot, system };
+  let desktop = await db.prepare(`
+    SELECT * FROM file_nodes
+    WHERE parent_id = ? AND name = 'Desktop' AND node_type = 'dir' AND deleted_at IS NULL
+    LIMIT 1
+  `).get(system.id);
+  if (!desktop) {
+    const desktopId = randomUUID();
+    await db.prepare(`INSERT INTO file_nodes (
+      id, parent_id, employee_id, owner_id, name, node_type, mime_type, size, storage_key,
+      origin_module, is_hidden, is_system, is_protected, created_at, updated_at
+    ) VALUES (?, ?, ?, ?, 'Desktop', 'dir', '', 0, NULL, 'desktop', 0, 1, 1, ?, ?)`)
+      .run(desktopId, system.id, user.id, user.id, timestamp, timestamp);
+    desktop = await db.prepare('SELECT * FROM file_nodes WHERE id = ?').get(desktopId);
+  }
+
+  return { root: employeeRoot, system, desktop };
 }
 
 async function cleanupDefaultSystemFilesForEmployee(systemFolder) {
@@ -17016,6 +17031,30 @@ async function handleRequest(request, response) {
     await db.prepare('UPDATE file_nodes SET storage_key = ?, size = ?, mime_type = ?, updated_at = ? WHERE id = ?')
       .run(storageKey, content.length, optionalText(request.headers['content-type'], 'Loại tệp', 200) || node.mime_type, timestamp, node.id);
     sendJson(response, 200, { file: publicFileNode(await fileNodeById(node.id)) });
+    return;
+  }
+
+  if (request.method === 'GET' && resource === '/files/desktop-context') {
+    const actor = await requireUser(request);
+    const workspace = await ensureEmployeeWorkspace(actor);
+    if (!workspace?.desktop) {
+      throw new HttpError(404, 'Không thể khởi tạo thư mục Desktop cho tài khoản hiện tại.');
+    }
+    const rows = await db.prepare(`
+      SELECT f.*, owner.employee_code AS owner_code
+      FROM file_nodes f
+      LEFT JOIN users owner ON owner.id = f.owner_id
+      WHERE f.parent_id = ? AND f.deleted_at IS NULL AND f.is_hidden = 0
+      ORDER BY CASE f.node_type WHEN 'dir' THEN 0 ELSE 1 END, f.name COLLATE NOCASE
+    `).all(workspace.desktop.id);
+    sendJson(response, 200, {
+      desktopFolderId: workspace.desktop.id,
+      desktopPath: `/${workspace.root.name}/System/Desktop`,
+      systemFolderId: workspace.system.id,
+      rootFolderId: workspace.root.id,
+      rootLabel: workspace.root.name,
+      items: rows.map(publicFileNode),
+    });
     return;
   }
 

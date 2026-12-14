@@ -1,16 +1,31 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeftOutlined,
   BgColorsOutlined,
   CloseOutlined,
+  CopyOutlined,
+  DeleteOutlined,
+  DownloadOutlined,
+  EditOutlined,
+  FileAddOutlined,
+  FolderAddOutlined,
+  FolderOpenOutlined,
+  InfoCircleOutlined,
   LayoutOutlined,
   LogoutOutlined,
   ReloadOutlined,
+  RightOutlined,
+  ScissorOutlined,
   SettingOutlined,
+  SnippetsOutlined,
+  UploadOutlined,
 } from '@ant-design/icons';
+import { Button, Input, Modal, message } from '../custom-ui';
+import { filesApi, type DesktopContextResponse, type StoredFileNode } from '../api/endpoints';
 import { useAuth } from '../context/AuthContext';
 import { useAppearanceSettings } from '../hooks/useAppearanceSettings';
-import { OsAppIcon } from './osIcons';
+import { formatFileSize } from '../utils/fileStorage';
+import { OsAppIcon, OsFileIcon, inferOsFileIconKind } from './osIcons';
 import {
   findOsAppForPath,
   getAvailableOsApps,
@@ -21,6 +36,14 @@ import {
   useOsStore,
   type OsSnapZone,
 } from './osStore';
+import {
+  DESKTOP_FILES_CHANGED_EVENT,
+  createStarterOfficeBlob,
+  isOfficeEditableFile,
+  normalizeNewFileName,
+  notifyDesktopFilesChanged,
+  type OfficeNewFileKind,
+} from './osDesktopFiles';
 import { getWallpaperPreset } from './osWallpapers';
 import { OsWindow } from './OsWindow';
 import { OsStartMenu } from './OsStartMenu';
@@ -39,6 +62,20 @@ interface OsDesktopShellProps {
 }
 
 const MOBILE_BREAKPOINT = 992;
+
+type DesktopContextState =
+  | { kind: 'desktop'; x: number; y: number }
+  | { kind: 'node'; x: number; y: number; node: StoredFileNode }
+  | { kind: 'app'; x: number; y: number; app: OsAppDefinition };
+
+type DesktopClipboard = {
+  mode: 'copy' | 'cut';
+  nodes: StoredFileNode[];
+};
+
+type CreateDialogState =
+  | { kind: 'folder'; title: string; defaultName: string }
+  | { kind: OfficeNewFileKind; title: string; defaultName: string };
 
 function getSnapPreviewBox(snap: OsSnapZone): React.CSSProperties {
   const halfH = 'calc((100vh - 64px) / 2 - 4px)';
@@ -99,11 +136,34 @@ export const OsDesktopShell: React.FC<OsDesktopShellProps> = ({
     () => typeof window !== 'undefined' && window.innerWidth <= MOBILE_BREAKPOINT,
   );
   const [mobileOpenApp, setMobileOpenApp] = useState<{ app: OsAppDefinition; path: string } | null>(null);
-  const [contextMenu, setContextMenu] = useState<{ x: number; y: number } | null>(null);
-  const [sortAlphabetical, setSortAlphabetical] = useState(false);
+  const [contextMenu, setContextMenu] = useState<DesktopContextState | null>(null);
+  const [newSubmenuOpen, setNewSubmenuOpen] = useState(false);
+  const [sortMode, setSortMode] = useState<'default' | 'name' | 'type'>('default');
   const [marquee, setMarquee] = useState<{ left: number; top: number; width: number; height: number } | null>(null);
-  const [marqueeSelectedIds, setMarqueeSelectedIds] = useState<string[]>([]);
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+
+  // Real persistent System/Desktop storage state
+  const [desktopCtx, setDesktopCtx] = useState<DesktopContextResponse | null>(null);
+  const [clipboard, setClipboard] = useState<DesktopClipboard | null>(null);
+  const [draggingExternalFiles, setDraggingExternalFiles] = useState(false);
+  const [dragHoverFolderId, setDragHoverFolderId] = useState<string | null>(null);
+
+  // Dialogs: Create, Rename, Properties, Delete Confirm
+  const [createDialog, setCreateDialog] = useState<CreateDialogState | null>(null);
+  const [createInputValue, setCreateInputValue] = useState('');
+  const [createBusy, setCreateBusy] = useState(false);
+
+  const [renameNode, setRenameNode] = useState<StoredFileNode | null>(null);
+  const [renameInputValue, setRenameInputValue] = useState('');
+  const [renameBusy, setRenameBusy] = useState(false);
+
+  const [propertiesNode, setPropertiesNode] = useState<StoredFileNode | null>(null);
+  const [deleteNodes, setDeleteNodes] = useState<StoredFileNode[] | null>(null);
+  const [deleteBusy, setDeleteBusy] = useState(false);
+
+  const uploadInputRef = useRef<HTMLInputElement>(null);
   const iconButtonRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+  const dragDepthRef = useRef(0);
   const initializedRef = useRef(false);
 
   const availableApps = useMemo(
@@ -111,11 +171,54 @@ export const OsDesktopShell: React.FC<OsDesktopShellProps> = ({
     [isEmployeePortal, delegatedPermissions],
   );
 
+  const filesApp = useMemo(() => availableApps.find((a) => a.customChrome === 'files'), [availableApps]);
+  const officeApp = useMemo(() => availableApps.find((a) => a.id === 'office' || a.id === 'emp-office'), [availableApps]);
+  const settingsApp = useMemo(() => availableApps.find((a) => a.customChrome === 'settings'), [availableApps]);
+
+  const loadDesktopFiles = useCallback(async () => {
+    try {
+      const res = await filesApi.getDesktopContext();
+      if (res?.data) {
+        setDesktopCtx(res.data);
+      }
+    } catch {
+      // Desktop files remain empty if API is temporarily unavailable
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadDesktopFiles();
+    const onRefresh = () => void loadDesktopFiles();
+    window.addEventListener(DESKTOP_FILES_CHANGED_EVENT, onRefresh);
+    return () => window.removeEventListener(DESKTOP_FILES_CHANGED_EVENT, onRefresh);
+  }, [loadDesktopFiles]);
+
   const desktopApps = useMemo(() => {
     const visible = availableApps.filter((a) => a.showOnDesktop);
-    if (!sortAlphabetical) return visible;
-    return [...visible].sort((a, b) => a.title.localeCompare(b.title, 'vi'));
-  }, [availableApps, sortAlphabetical]);
+    if (sortMode === 'name') {
+      return [...visible].sort((a, b) => a.title.localeCompare(b.title, 'vi'));
+    }
+    return visible;
+  }, [availableApps, sortMode]);
+
+  const desktopNodes = useMemo(() => {
+    const items = desktopCtx?.items ? [...desktopCtx.items] : [];
+    if (sortMode === 'name') {
+      return items.sort((a, b) => a.name.localeCompare(b.name, 'vi'));
+    }
+    if (sortMode === 'type') {
+      return items.sort((a, b) => {
+        if (a.type !== b.type) return a.type === 'dir' ? -1 : 1;
+        const extA = a.name.split('.').pop()?.toLowerCase() || '';
+        const extB = b.name.split('.').pop()?.toLowerCase() || '';
+        return extA.localeCompare(extB) || a.name.localeCompare(b.name, 'vi');
+      });
+    }
+    return items.sort((a, b) => {
+      if (a.type !== b.type) return a.type === 'dir' ? -1 : 1;
+      return a.name.localeCompare(b.name, 'vi');
+    });
+  }, [desktopCtx, sortMode]);
 
   useEffect(() => {
     applyOsAccentToDocument(preferences.accentColor);
@@ -137,20 +240,183 @@ export const OsDesktopShell: React.FC<OsDesktopShellProps> = ({
     return () => window.removeEventListener('resize', handleResize);
   }, []);
 
-  // Windows 11 Keyboard Shortcuts (Escape closes overlays, Alt+W toggles Task View)
+  const openDesktopNode = useCallback(
+    async (node: StoredFileNode) => {
+      if (node.type === 'dir') {
+        if (filesApp) {
+          openApp(
+            filesApp,
+            `${filesApp.defaultPath}?folderId=${encodeURIComponent(node.id)}&folderName=${encodeURIComponent(node.name)}`,
+          );
+        }
+        return;
+      }
+
+      if (isOfficeEditableFile(node.name) && officeApp) {
+        openApp(
+          officeApp,
+          `${officeApp.defaultPath}?fileId=${encodeURIComponent(node.id)}&fileName=${encodeURIComponent(node.name)}`,
+        );
+        return;
+      }
+
+      if (filesApp && desktopCtx?.desktopFolderId) {
+        openApp(
+          filesApp,
+          `${filesApp.defaultPath}?folderId=${encodeURIComponent(desktopCtx.desktopFolderId)}&folderName=${encodeURIComponent('Desktop')}`,
+        );
+      }
+    },
+    [desktopCtx, filesApp, officeApp, openApp],
+  );
+
+  const handleDownloadNode = useCallback(async (node: StoredFileNode) => {
+    if (node.type === 'dir') {
+      message.info('Vui lòng mở thư mục để tải từng tệp bên trong.');
+      return;
+    }
+    try {
+      const res = await filesApi.download(node.id);
+      const blob = res.data instanceof Blob ? res.data : new Blob([res.data as any]);
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = node.name;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch {
+      message.error(`Không tải xuống được tệp ${node.name}.`);
+    }
+  }, []);
+
+  const handlePasteClipboard = useCallback(async () => {
+    if (!clipboard || !clipboard.nodes.length || !desktopCtx?.desktopFolderId) return;
+    try {
+      for (const node of clipboard.nodes) {
+        if (clipboard.mode === 'cut') {
+          await filesApi.move(node.id, desktopCtx.desktopFolderId);
+        } else {
+          await filesApi.copy(node.id, desktopCtx.desktopFolderId);
+        }
+      }
+      if (clipboard.mode === 'cut') setClipboard(null);
+      message.success(
+        clipboard.mode === 'cut'
+          ? `Đã di chuyển ${clipboard.nodes.length} mục lên Desktop.`
+          : `Đã sao chép ${clipboard.nodes.length} mục lên Desktop.`,
+      );
+      notifyDesktopFilesChanged();
+    } catch (err: any) {
+      message.error(err?.response?.data?.message || 'Không thể dán mục đã chọn.');
+    }
+  }, [clipboard, desktopCtx]);
+
+  const handleUploadFilesToDesktop = useCallback(
+    async (fileList: FileList | File[]) => {
+      if (!desktopCtx?.desktopFolderId) {
+        message.error('Chưa khởi tạo thư mục Desktop.');
+        return;
+      }
+      const files = Array.from(fileList);
+      if (!files.length) return;
+      let okCount = 0;
+      for (const file of files) {
+        try {
+          await filesApi.upload(file, file.name, desktopCtx.desktopFolderId, 'desktop');
+          okCount += 1;
+        } catch (err: any) {
+          message.error(`Lỗi tải tệp ${file.name}: ${err?.response?.data?.message || 'Thất bại'}`);
+        }
+      }
+      if (okCount > 0) {
+        message.success(`Đã lưu ${okCount} tệp vào ${desktopCtx.desktopPath}.`);
+        notifyDesktopFilesChanged();
+      }
+    },
+    [desktopCtx],
+  );
+
+  // Full Windows 11 Desktop & Shell Keyboard Shortcuts
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const inEditable =
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.isContentEditable ||
+          Boolean(target.closest('.kiyovn-os-window')) ||
+          Boolean(target.closest('.ant-modal')));
+
       if (e.key === 'Escape') {
         closeAllFlyouts();
         setContextMenu(null);
-      } else if (e.altKey && (e.key === 'w' || e.key === 'W')) {
+        setNewSubmenuOpen(false);
+        return;
+      }
+      if (e.altKey && (e.key === 'w' || e.key === 'W')) {
         e.preventDefault();
         toggleTaskView();
+        return;
+      }
+      if (inEditable) return;
+
+      const selectedFileNodes = desktopNodes.filter((n) => selectedIds.includes(`node:${n.id}`));
+
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a') {
+        e.preventDefault();
+        setSelectedIds([
+          ...desktopApps.map((a) => `app:${a.id}`),
+          ...desktopNodes.map((n) => `node:${n.id}`),
+        ]);
+        return;
+      }
+
+      if (e.key === 'F2' && selectedFileNodes.length === 1) {
+        e.preventDefault();
+        setRenameNode(selectedFileNodes[0]);
+        setRenameInputValue(selectedFileNodes[0].name);
+        return;
+      }
+
+      if (e.key === 'Delete' && selectedFileNodes.length > 0) {
+        e.preventDefault();
+        setDeleteNodes(selectedFileNodes);
+        return;
+      }
+
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'c' && selectedFileNodes.length > 0) {
+        e.preventDefault();
+        setClipboard({ mode: 'copy', nodes: selectedFileNodes });
+        message.success(`Đã sao chép ${selectedFileNodes.length} mục.`);
+        return;
+      }
+
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'x' && selectedFileNodes.length > 0) {
+        e.preventDefault();
+        setClipboard({ mode: 'cut', nodes: selectedFileNodes });
+        message.success(`Đã cắt ${selectedFileNodes.length} mục.`);
+        return;
+      }
+
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'v' && clipboard) {
+        e.preventDefault();
+        void handlePasteClipboard();
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [closeAllFlyouts, toggleTaskView]);
+  }, [
+    clipboard,
+    closeAllFlyouts,
+    desktopApps,
+    desktopNodes,
+    handlePasteClipboard,
+    selectedIds,
+    toggleTaskView,
+  ]);
 
   useEffect(() => {
     if (initializedRef.current) return;
@@ -211,18 +477,107 @@ export const OsDesktopShell: React.FC<OsDesktopShellProps> = ({
   const iconGlyphSize =
     preferences.desktopIconSize === 'small' ? 32 : preferences.desktopIconSize === 'large' ? 48 : 40;
 
-  const settingsApp = availableApps.find((a) => a.customChrome === 'settings');
   const userName = user?.name || user?.email || (isAdmin ? 'Quản trị viên' : 'Nhân viên');
   const userRoleLabel = isAdmin ? 'Quản trị hệ thống' : 'Cổng nhân viên';
 
-  // Windows 11 Desktop Rubber-Band Selection
+  const openCreateDialog = (kind: 'folder' | OfficeNewFileKind) => {
+    setContextMenu(null);
+    setNewSubmenuOpen(false);
+    if (kind === 'folder') {
+      setCreateDialog({ kind: 'folder', title: 'Tạo thư mục mới trên Desktop', defaultName: 'Thư mục mới' });
+      setCreateInputValue('Thư mục mới');
+      return;
+    }
+    const labels: Record<OfficeNewFileKind, { title: string; defaultName: string }> = {
+      docx: { title: 'Tạo tài liệu Word mới (.docx)', defaultName: 'Tai_lieu_moi.docx' },
+      xlsx: { title: 'Tạo bảng tính Excel mới (.xlsx)', defaultName: 'Bang_tinh_moi.xlsx' },
+      pptx: { title: 'Tạo bản trình chiếu mới (.pptx)', defaultName: 'Trinh_chieu_moi.pptx' },
+      md: { title: 'Tạo tài liệu Markdown mới (.md)', defaultName: 'Ghi_chu.md' },
+      txt: { title: 'Tạo tệp văn bản mới (.txt)', defaultName: 'Van_ban_moi.txt' },
+    };
+    setCreateDialog({ kind, ...labels[kind] });
+    setCreateInputValue(labels[kind].defaultName);
+  };
+
+  const handleConfirmCreate = async () => {
+    if (!createDialog || !desktopCtx?.desktopFolderId) return;
+    const rawName = createInputValue.trim();
+    if (!rawName) {
+      message.warning('Vui lòng nhập tên hợp lệ.');
+      return;
+    }
+    setCreateBusy(true);
+    try {
+      if (createDialog.kind === 'folder') {
+        await filesApi.createFolder(rawName, desktopCtx.desktopFolderId, 'desktop');
+        message.success(`Đã tạo thư mục "${rawName}" tại ${desktopCtx.desktopPath}.`);
+      } else {
+        const { blob, extension } = createStarterOfficeBlob(createDialog.kind, rawName.replace(/\.[^.]+$/, ''));
+        const finalName = normalizeNewFileName(rawName, extension);
+        const uploaded = await filesApi.upload(blob, finalName, desktopCtx.desktopFolderId, 'desktop');
+        message.success(`Đã tạo tệp "${finalName}" tại ${desktopCtx.desktopPath}.`);
+        if (uploaded?.data?.file && officeApp && isOfficeEditableFile(finalName)) {
+          openApp(
+            officeApp,
+            `${officeApp.defaultPath}?fileId=${encodeURIComponent(uploaded.data.file.id)}&fileName=${encodeURIComponent(finalName)}`,
+          );
+        }
+      }
+      setCreateDialog(null);
+      notifyDesktopFilesChanged();
+    } catch (err: any) {
+      message.error(err?.response?.data?.message || 'Không thể tạo mục mới trên Desktop.');
+    } finally {
+      setCreateBusy(false);
+    }
+  };
+
+  const handleConfirmRename = async () => {
+    if (!renameNode) return;
+    const nextName = renameInputValue.trim();
+    if (!nextName || nextName === renameNode.name) {
+      setRenameNode(null);
+      return;
+    }
+    setRenameBusy(true);
+    try {
+      await filesApi.update(renameNode.id, nextName);
+      message.success(`Đã đổi tên thành "${nextName}".`);
+      setRenameNode(null);
+      notifyDesktopFilesChanged();
+    } catch (err: any) {
+      message.error(err?.response?.data?.message || 'Không đổi được tên.');
+    } finally {
+      setRenameBusy(false);
+    }
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!deleteNodes || !deleteNodes.length) return;
+    setDeleteBusy(true);
+    try {
+      for (const n of deleteNodes) {
+        await filesApi.remove(n.id);
+      }
+      message.success(`Đã xóa ${deleteNodes.length} mục khỏi Desktop.`);
+      setDeleteNodes(null);
+      setSelectedIds([]);
+      notifyDesktopFilesChanged();
+    } catch (err: any) {
+      message.error(err?.response?.data?.message || 'Không xóa được mục đã chọn.');
+    } finally {
+      setDeleteBusy(false);
+    }
+  };
+
+  // Windows 11 Desktop Rubber-Band Selection across ALL apps + real Desktop files/folders
   const handleDesktopPointerDown = (e: React.PointerEvent<HTMLElement>) => {
     if (e.button !== 0) return;
     const target = e.target as HTMLElement;
     if (target.closest('.kiyovn-os-desktop-icon') || target.closest('.kiyovn-os-window')) return;
 
     setSelectedDesktopIconId(null);
-    setMarqueeSelectedIds([]);
+    setSelectedIds([]);
     const startX = e.clientX;
     const startY = e.clientY;
     let active = false;
@@ -240,15 +595,14 @@ export const OsDesktopShell: React.FC<OsDesktopShellProps> = ({
       setMarquee({ left, top, width, height });
 
       const hitIds: string[] = [];
-      for (const app of desktopApps) {
-        const el = iconButtonRefs.current[app.id];
+      for (const [key, el] of Object.entries(iconButtonRefs.current)) {
         if (!el) continue;
         const r = el.getBoundingClientRect();
         if (r.right >= left && r.left <= left + width && r.bottom >= top && r.top <= top + height) {
-          hitIds.push(app.id);
+          hitIds.push(key);
         }
       }
-      setMarqueeSelectedIds(hitIds);
+      setSelectedIds(hitIds);
     };
 
     const onUp = () => {
@@ -407,47 +761,139 @@ export const OsDesktopShell: React.FC<OsDesktopShellProps> = ({
       onPointerDown={() => {
         closeAllFlyouts();
         setContextMenu(null);
+        setNewSubmenuOpen(false);
       }}
     >
+      {/* Hidden upload input for Desktop file upload */}
+      <input
+        ref={uploadInputRef}
+        type="file"
+        multiple
+        style={{ display: 'none' }}
+        onChange={(e) => {
+          if (e.target.files?.length) {
+            void handleUploadFilesToDesktop(e.target.files);
+          }
+          e.target.value = '';
+        }}
+      />
+
       {/* Authentic Windows 11 Full-Bleed Wallpaper */}
       <div className="kiyovn-os-wallpaper" style={wallpaperStyle} />
       <div className="kiyovn-os-wallpaper-scrim" />
 
-      {/* Pure Windows 11 Desktop Icon Grid + Rubber-Band Selection */}
+      {/* Full Windows 11 Desktop (Apps + Real Persistent System/Desktop Folders & Files + Drag-Drop) */}
       <main
         className="kiyovn-os-desktop"
         onPointerDown={handleDesktopPointerDown}
+        onDragEnter={(e) => {
+          if (e.dataTransfer.types.includes('Files')) {
+            e.preventDefault();
+            dragDepthRef.current += 1;
+            setDraggingExternalFiles(true);
+          }
+        }}
+        onDragOver={(e) => {
+          if (e.dataTransfer.types.includes('Files')) {
+            e.preventDefault();
+          }
+        }}
+        onDragLeave={(e) => {
+          if (e.dataTransfer.types.includes('Files')) {
+            e.preventDefault();
+            dragDepthRef.current = Math.max(0, dragDepthRef.current - 1);
+            if (dragDepthRef.current === 0) setDraggingExternalFiles(false);
+          }
+        }}
+        onDrop={(e) => {
+          if (e.dataTransfer.files?.length) {
+            e.preventDefault();
+            dragDepthRef.current = 0;
+            setDraggingExternalFiles(false);
+            void handleUploadFilesToDesktop(e.dataTransfer.files);
+          }
+        }}
         onContextMenu={(e) => {
           if ((e.target as HTMLElement).closest('.kiyovn-os-window')) return;
+          if ((e.target as HTMLElement).closest('.kiyovn-os-desktop-icon')) return;
           e.preventDefault();
           closeAllFlyouts();
-          const clampedX = Math.min(e.clientX, window.innerWidth - 250);
-          const clampedY = Math.min(e.clientY, window.innerHeight - 300);
-          setContextMenu({ x: clampedX, y: clampedY });
+          setNewSubmenuOpen(false);
+          const clampedX = Math.min(e.clientX, window.innerWidth - 260);
+          const clampedY = Math.min(e.clientY, window.innerHeight - 380);
+          setContextMenu({ kind: 'desktop', x: Math.max(8, clampedX), y: Math.max(8, clampedY) });
         }}
       >
+        {draggingExternalFiles && (
+          <div
+            style={{
+              position: 'absolute',
+              inset: 16,
+              zIndex: 80,
+              borderRadius: 12,
+              border: '2px dashed rgba(255, 255, 255, 0.85)',
+              background: 'rgba(0, 150, 136, 0.28)',
+              backdropFilter: 'blur(12px)',
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: 10,
+              pointerEvents: 'none',
+              color: '#FFFFFF',
+            }}
+          >
+            <UploadOutlined style={{ fontSize: 38 }} />
+            <div style={{ fontSize: 16 }}>Thả tệp vào đây để lưu lên Desktop</div>
+            <div style={{ fontSize: 12.5, opacity: 0.9 }}>
+              {desktopCtx?.desktopPath || '/System/Desktop'}
+            </div>
+          </div>
+        )}
+
         {preferences.showDesktopIcons && (
           <div className={`kiyovn-os-icon-grid is-${preferences.desktopIconSize}`}>
+            {/* Built-in OS Apps */}
             {desktopApps.map((app) => {
-              const isSelected = selectedDesktopIconId === app.id || marqueeSelectedIds.includes(app.id);
+              const key = `app:${app.id}`;
+              const isSelected = selectedDesktopIconId === app.id || selectedIds.includes(key);
               return (
                 <button
-                  key={app.id}
+                  key={key}
                   ref={(el) => {
-                    iconButtonRefs.current[app.id] = el;
+                    iconButtonRefs.current[key] = el;
                   }}
                   type="button"
                   className={`kiyovn-os-desktop-icon ${isSelected ? 'is-selected' : ''}`}
                   title={`${app.title} · Nhấp đúp để mở`}
                   onClick={(e) => {
                     e.stopPropagation();
-                    setSelectedDesktopIconId(app.id);
-                    setMarqueeSelectedIds([]);
                     setContextMenu(null);
+                    if (e.ctrlKey || e.metaKey) {
+                      setSelectedIds((prev) =>
+                        prev.includes(key) ? prev.filter((id) => id !== key) : [...prev, key],
+                      );
+                    } else {
+                      setSelectedDesktopIconId(app.id);
+                      setSelectedIds([key]);
+                    }
                   }}
                   onDoubleClick={(e) => {
                     e.stopPropagation();
                     openApp(app);
+                  }}
+                  onContextMenu={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    closeAllFlyouts();
+                    setSelectedDesktopIconId(app.id);
+                    setSelectedIds([key]);
+                    setContextMenu({
+                      kind: 'app',
+                      app,
+                      x: Math.min(e.clientX, window.innerWidth - 240),
+                      y: Math.min(e.clientY, window.innerHeight - 160),
+                    });
                   }}
                   onKeyDown={(e) => {
                     if (e.key === 'Enter') {
@@ -458,6 +904,101 @@ export const OsDesktopShell: React.FC<OsDesktopShellProps> = ({
                 >
                   <OsAppIcon iconId={app.iconId} size={iconGlyphSize} />
                   <span className="kiyovn-os-desktop-label">{app.title}</span>
+                </button>
+              );
+            })}
+
+            {/* Real Persistent System/Desktop Folders & Files */}
+            {desktopNodes.map((node) => {
+              const key = `node:${node.id}`;
+              const isSelected = selectedIds.includes(key);
+              const isCut = clipboard?.mode === 'cut' && clipboard.nodes.some((n) => n.id === node.id);
+              const isDropTarget = dragHoverFolderId === node.id;
+
+              return (
+                <button
+                  key={key}
+                  ref={(el) => {
+                    iconButtonRefs.current[key] = el;
+                  }}
+                  type="button"
+                  draggable
+                  className={`kiyovn-os-desktop-icon ${isSelected ? 'is-selected' : ''}`}
+                  style={{
+                    opacity: isCut ? 0.52 : 1,
+                    outline: isDropTarget ? '1px dashed rgba(255,255,255,0.9)' : undefined,
+                    background: isDropTarget ? 'rgba(0, 150, 136, 0.35)' : undefined,
+                  }}
+                  title={`${node.name} · ${desktopCtx?.desktopPath || '/System/Desktop'}`}
+                  onDragStart={(e) => {
+                    e.dataTransfer.setData('application/x-kiyovn-desktop-node', node.id);
+                    e.dataTransfer.effectAllowed = 'move';
+                  }}
+                  onDragOver={(e) => {
+                    if (node.type === 'dir' && e.dataTransfer.types.includes('application/x-kiyovn-desktop-node')) {
+                      e.preventDefault();
+                      setDragHoverFolderId(node.id);
+                    }
+                  }}
+                  onDragLeave={() => {
+                    if (dragHoverFolderId === node.id) setDragHoverFolderId(null);
+                  }}
+                  onDrop={(e) => {
+                    const sourceId = e.dataTransfer.getData('application/x-kiyovn-desktop-node');
+                    setDragHoverFolderId(null);
+                    if (node.type === 'dir' && sourceId && sourceId !== node.id) {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      void filesApi
+                        .move(sourceId, node.id)
+                        .then(() => {
+                          message.success(`Đã di chuyển vào thư mục "${node.name}".`);
+                          notifyDesktopFilesChanged();
+                        })
+                        .catch((err: any) => {
+                          message.error(err?.response?.data?.message || 'Không di chuyển được tệp.');
+                        });
+                    }
+                  }}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setContextMenu(null);
+                    setSelectedDesktopIconId(null);
+                    if (e.ctrlKey || e.metaKey) {
+                      setSelectedIds((prev) =>
+                        prev.includes(key) ? prev.filter((id) => id !== key) : [...prev, key],
+                      );
+                    } else {
+                      setSelectedIds([key]);
+                    }
+                  }}
+                  onDoubleClick={(e) => {
+                    e.stopPropagation();
+                    void openDesktopNode(node);
+                  }}
+                  onContextMenu={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    closeAllFlyouts();
+                    if (!selectedIds.includes(key)) {
+                      setSelectedIds([key]);
+                    }
+                    setContextMenu({
+                      kind: 'node',
+                      node,
+                      x: Math.min(e.clientX, window.innerWidth - 245),
+                      y: Math.min(e.clientY, window.innerHeight - 310),
+                    });
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      void openDesktopNode(node);
+                    }
+                  }}
+                >
+                  <OsFileIcon kind={inferOsFileIconKind(node.name, node.type, node.isSystem)} size={iconGlyphSize} />
+                  <span className="kiyovn-os-desktop-label">{node.name}</span>
                 </button>
               );
             })}
@@ -505,7 +1046,7 @@ export const OsDesktopShell: React.FC<OsDesktopShellProps> = ({
         );
       })}
 
-      {/* Windows 11 Task View Overview Overlay (Alt + W or Taskbar Task View Button) */}
+      {/* Windows 11 Task View Overview Overlay */}
       {taskViewOpen && (
         <div
           className="kiyovn-os-taskview-backdrop"
@@ -630,8 +1171,8 @@ export const OsDesktopShell: React.FC<OsDesktopShellProps> = ({
         </div>
       )}
 
-      {/* Windows 11 Right-Click Context Menu */}
-      {contextMenu && (
+      {/* Windows 11 Context Menu: Empty Desktop */}
+      {contextMenu?.kind === 'desktop' && (
         <div
           className="kiyovn-os-context-menu"
           style={{ left: contextMenu.x, top: contextMenu.y }}
@@ -647,29 +1188,142 @@ export const OsDesktopShell: React.FC<OsDesktopShellProps> = ({
               setContextMenu(null);
             }}
           >
-            <span>Chế độ xem ({preferences.desktopIconSize === 'small' ? 'Biểu tượng nhỏ' : preferences.desktopIconSize === 'large' ? 'Biểu tượng lớn' : 'Biểu tượng vừa'})</span>
+            <span>Chế độ xem ({preferences.desktopIconSize === 'small' ? 'Nhỏ' : preferences.desktopIconSize === 'large' ? 'Lớn' : 'Vừa'})</span>
           </button>
+
           <button
             type="button"
             className="kiyovn-os-context-item"
             onClick={() => {
-              setSortAlphabetical((prev) => !prev);
+              const modes: Array<'default' | 'name' | 'type'> = ['default', 'name', 'type'];
+              setSortMode(modes[(modes.indexOf(sortMode) + 1) % modes.length]);
               setContextMenu(null);
             }}
           >
-            <span>{sortAlphabetical ? 'Sắp xếp mặc định' : 'Sắp xếp theo tên'}</span>
+            <span>Sắp xếp ({sortMode === 'name' ? 'Theo tên' : sortMode === 'type' ? 'Theo loại' : 'Mặc định'})</span>
           </button>
+
           <button
             type="button"
             className="kiyovn-os-context-item"
             onClick={() => {
               setContextMenu(null);
-              window.location.reload();
+              void loadDesktopFiles();
+              message.success('Đã làm mới màn hình Desktop.');
             }}
           >
             <span>Làm mới</span>
             <ReloadOutlined style={{ fontSize: 12, opacity: 0.7 }} />
           </button>
+
+          <div style={{ height: 1, background: 'var(--os-glass-border)', margin: '3px 6px' }} />
+
+          {/* Windows 11 "New" Submenu */}
+          <div style={{ position: 'relative' }}>
+            <button
+              type="button"
+              className="kiyovn-os-context-item"
+              onClick={() => setNewSubmenuOpen((v) => !v)}
+              onMouseEnter={() => setNewSubmenuOpen(true)}
+            >
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+                <FileAddOutlined style={{ fontSize: 13 }} />
+                <span>Mới (Tạo thư mục và tệp)</span>
+              </span>
+              <RightOutlined style={{ fontSize: 10, opacity: 0.65 }} />
+            </button>
+
+            {newSubmenuOpen && (
+              <div
+                className="kiyovn-os-context-menu"
+                style={{
+                  position: 'absolute',
+                  top: -4,
+                  left: contextMenu.x + 480 > window.innerWidth ? -236 : 'calc(100% + 4px)',
+                  minWidth: 230,
+                }}
+              >
+                <button type="button" className="kiyovn-os-context-item" onClick={() => openCreateDialog('folder')}>
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+                    <OsFileIcon kind="folder" size={16} />
+                    <span>Thư mục mới</span>
+                  </span>
+                  <FolderAddOutlined style={{ fontSize: 12, opacity: 0.6 }} />
+                </button>
+                <div style={{ height: 1, background: 'var(--os-glass-border)', margin: '3px 6px' }} />
+                <button type="button" className="kiyovn-os-context-item" onClick={() => openCreateDialog('docx')}>
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+                    <OsAppIcon iconId="word" size={16} />
+                    <span>Tài liệu Word (.docx)</span>
+                  </span>
+                </button>
+                <button type="button" className="kiyovn-os-context-item" onClick={() => openCreateDialog('xlsx')}>
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+                    <OsAppIcon iconId="excel" size={16} />
+                    <span>Bảng tính Excel (.xlsx)</span>
+                  </span>
+                </button>
+                <button type="button" className="kiyovn-os-context-item" onClick={() => openCreateDialog('pptx')}>
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+                    <OsAppIcon iconId="slides" size={16} />
+                    <span>Bản trình chiếu (.pptx)</span>
+                  </span>
+                </button>
+                <button type="button" className="kiyovn-os-context-item" onClick={() => openCreateDialog('txt')}>
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+                    <OsFileIcon kind="file" size={16} />
+                    <span>Tệp văn bản (.txt)</span>
+                  </span>
+                </button>
+              </div>
+            )}
+          </div>
+
+          {clipboard && (
+            <button
+              type="button"
+              className="kiyovn-os-context-item"
+              onClick={() => {
+                setContextMenu(null);
+                void handlePasteClipboard();
+              }}
+            >
+              <span>Dán ({clipboard.nodes.length} mục)</span>
+              <SnippetsOutlined style={{ fontSize: 12, opacity: 0.7 }} />
+            </button>
+          )}
+
+          <button
+            type="button"
+            className="kiyovn-os-context-item"
+            onClick={() => {
+              setContextMenu(null);
+              uploadInputRef.current?.click();
+            }}
+          >
+            <span>Tải tệp từ máy lên Desktop</span>
+            <UploadOutlined style={{ fontSize: 12, opacity: 0.7 }} />
+          </button>
+
+          {filesApp && desktopCtx?.desktopFolderId && (
+            <button
+              type="button"
+              className="kiyovn-os-context-item"
+              onClick={() => {
+                setContextMenu(null);
+                openApp(
+                  filesApp,
+                  `${filesApp.defaultPath}?folderId=${encodeURIComponent(desktopCtx.desktopFolderId)}&folderName=${encodeURIComponent('Desktop')}`,
+                );
+              }}
+            >
+              <span>Mở thư mục Desktop trong This PC</span>
+              <FolderOpenOutlined style={{ fontSize: 12, opacity: 0.7 }} />
+            </button>
+          )}
+
+          <div style={{ height: 1, background: 'var(--os-glass-border)', margin: '3px 6px' }} />
+
           <button
             type="button"
             className="kiyovn-os-context-item"
@@ -680,7 +1334,7 @@ export const OsDesktopShell: React.FC<OsDesktopShellProps> = ({
           >
             <span>{preferences.showDesktopIcons ? 'Ẩn biểu tượng màn hình' : 'Hiện biểu tượng màn hình'}</span>
           </button>
-          <div style={{ height: 1, background: 'var(--os-glass-border)', margin: '3px 6px' }} />
+
           {settingsApp && (
             <button
               type="button"
@@ -720,6 +1374,272 @@ export const OsDesktopShell: React.FC<OsDesktopShellProps> = ({
           </button>
         </div>
       )}
+
+      {/* Windows 11 Context Menu: Desktop App Icon */}
+      {contextMenu?.kind === 'app' && (
+        <div
+          className="kiyovn-os-context-menu"
+          style={{ left: contextMenu.x, top: contextMenu.y }}
+          onPointerDown={(e) => e.stopPropagation()}
+        >
+          <button
+            type="button"
+            className="kiyovn-os-context-item"
+            onClick={() => {
+              openApp(contextMenu.app);
+              setContextMenu(null);
+            }}
+          >
+            <span>Mở {contextMenu.app.title}</span>
+            <FolderOpenOutlined style={{ fontSize: 12, opacity: 0.7 }} />
+          </button>
+          <button
+            type="button"
+            className="kiyovn-os-context-item"
+            onClick={() => {
+              openApp(contextMenu.app, undefined, { maximize: true });
+              setContextMenu(null);
+            }}
+          >
+            <span>Mở toàn màn hình</span>
+          </button>
+        </div>
+      )}
+
+      {/* Windows 11 Context Menu: Real Desktop File / Folder */}
+      {contextMenu?.kind === 'node' && (
+        <div
+          className="kiyovn-os-context-menu"
+          style={{ left: contextMenu.x, top: contextMenu.y }}
+          onPointerDown={(e) => e.stopPropagation()}
+        >
+          <button
+            type="button"
+            className="kiyovn-os-context-item"
+            onClick={() => {
+              const target = contextMenu.node;
+              setContextMenu(null);
+              void openDesktopNode(target);
+            }}
+          >
+            <span>{contextMenu.node.type === 'dir' ? 'Mở thư mục' : isOfficeEditableFile(contextMenu.node.name) ? 'Mở bằng KIYOVN Office' : 'Mở tệp'}</span>
+            <FolderOpenOutlined style={{ fontSize: 12, opacity: 0.7 }} />
+          </button>
+
+          <button
+            type="button"
+            className="kiyovn-os-context-item"
+            onClick={() => {
+              setRenameNode(contextMenu.node);
+              setRenameInputValue(contextMenu.node.name);
+              setContextMenu(null);
+            }}
+          >
+            <span>Đổi tên (F2)</span>
+            <EditOutlined style={{ fontSize: 12, opacity: 0.7 }} />
+          </button>
+
+          <div style={{ height: 1, background: 'var(--os-glass-border)', margin: '3px 6px' }} />
+
+          <button
+            type="button"
+            className="kiyovn-os-context-item"
+            onClick={() => {
+              setClipboard({ mode: 'cut', nodes: [contextMenu.node] });
+              setContextMenu(null);
+              message.success(`Đã cắt "${contextMenu.node.name}".`);
+            }}
+          >
+            <span>Cắt (Ctrl+X)</span>
+            <ScissorOutlined style={{ fontSize: 12, opacity: 0.7 }} />
+          </button>
+
+          <button
+            type="button"
+            className="kiyovn-os-context-item"
+            onClick={() => {
+              setClipboard({ mode: 'copy', nodes: [contextMenu.node] });
+              setContextMenu(null);
+              message.success(`Đã sao chép "${contextMenu.node.name}".`);
+            }}
+          >
+            <span>Sao chép (Ctrl+C)</span>
+            <CopyOutlined style={{ fontSize: 12, opacity: 0.7 }} />
+          </button>
+
+          {contextMenu.node.type === 'file' && (
+            <button
+              type="button"
+              className="kiyovn-os-context-item"
+              onClick={() => {
+                const target = contextMenu.node;
+                setContextMenu(null);
+                void handleDownloadNode(target);
+              }}
+            >
+              <span>Tải xuống máy</span>
+              <DownloadOutlined style={{ fontSize: 12, opacity: 0.7 }} />
+            </button>
+          )}
+
+          <div style={{ height: 1, background: 'var(--os-glass-border)', margin: '3px 6px' }} />
+
+          <button
+            type="button"
+            className="kiyovn-os-context-item"
+            style={{ color: '#DC2626' }}
+            onClick={() => {
+              setDeleteNodes([contextMenu.node]);
+              setContextMenu(null);
+            }}
+          >
+            <span>Xóa (Delete)</span>
+            <DeleteOutlined style={{ fontSize: 12 }} />
+          </button>
+
+          <button
+            type="button"
+            className="kiyovn-os-context-item"
+            onClick={() => {
+              setPropertiesNode(contextMenu.node);
+              setContextMenu(null);
+            }}
+          >
+            <span>Thuộc tính</span>
+            <InfoCircleOutlined style={{ fontSize: 12, opacity: 0.7 }} />
+          </button>
+        </div>
+      )}
+
+      {/* Modal: Create New Desktop Folder / Office File */}
+      <Modal
+        open={Boolean(createDialog)}
+        title={createDialog?.title || 'Tạo mới'}
+        onCancel={() => setCreateDialog(null)}
+        footer={null}
+        width={460}
+      >
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+          <div style={{ fontSize: 13, color: 'var(--text-secondary, #475569)' }}>
+            Vị trí lưu: {desktopCtx?.desktopPath || '/System/Desktop'}
+          </div>
+          <Input
+            autoFocus
+            value={createInputValue}
+            onChange={(e) => setCreateInputValue(e.target.value)}
+            placeholder="Nhập tên thư mục hoặc tên tệp..."
+            onPressEnter={() => void handleConfirmCreate()}
+          />
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+            <Button onClick={() => setCreateDialog(null)}>Hủy</Button>
+            <Button
+              type="primary"
+              loading={createBusy}
+              style={{ backgroundColor: 'var(--os-accent, #009688)', borderColor: 'var(--os-accent, #009688)', color: '#FFFFFF' }}
+              onClick={() => void handleConfirmCreate()}
+            >
+              Tạo mới
+            </Button>
+          </div>
+        </div>
+      </Modal>
+
+      {/* Modal: Rename Desktop Item */}
+      <Modal
+        open={Boolean(renameNode)}
+        title="Đổi tên mục trên Desktop"
+        onCancel={() => setRenameNode(null)}
+        footer={null}
+        width={440}
+      >
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+          <Input
+            autoFocus
+            value={renameInputValue}
+            onChange={(e) => setRenameInputValue(e.target.value)}
+            placeholder="Nhập tên mới..."
+            onPressEnter={() => void handleConfirmRename()}
+          />
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+            <Button onClick={() => setRenameNode(null)}>Hủy</Button>
+            <Button
+              type="primary"
+              loading={renameBusy}
+              style={{ backgroundColor: 'var(--os-accent, #009688)', borderColor: 'var(--os-accent, #009688)', color: '#FFFFFF' }}
+              onClick={() => void handleConfirmRename()}
+            >
+              Lưu tên mới
+            </Button>
+          </div>
+        </div>
+      </Modal>
+
+      {/* Modal: Confirm Delete Desktop Items */}
+      <Modal
+        open={Boolean(deleteNodes && deleteNodes.length > 0)}
+        title="Xác nhận xóa mục trên Desktop"
+        onCancel={() => setDeleteNodes(null)}
+        footer={null}
+        width={440}
+      >
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+          <div style={{ fontSize: 13.5, color: 'var(--text-primary, #0F172A)' }}>
+            Bạn có chắc chắn muốn xóa{' '}
+            {deleteNodes?.length === 1 ? `"${deleteNodes[0].name}"` : `${deleteNodes?.length || 0} mục đã chọn`}{' '}
+            khỏi {desktopCtx?.desktopPath || '/System/Desktop'}?
+          </div>
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+            <Button onClick={() => setDeleteNodes(null)}>Hủy</Button>
+            <Button danger type="primary" loading={deleteBusy} onClick={() => void handleConfirmDelete()}>
+              Xóa
+            </Button>
+          </div>
+        </div>
+      </Modal>
+
+      {/* Modal: Windows 11 Item Properties */}
+      <Modal
+        open={Boolean(propertiesNode)}
+        title={`Thuộc tính: ${propertiesNode?.name || ''}`}
+        onCancel={() => setPropertiesNode(null)}
+        footer={null}
+        width={480}
+      >
+        {propertiesNode && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+              <OsFileIcon kind={inferOsFileIconKind(propertiesNode.name, propertiesNode.type, propertiesNode.isSystem)} size={42} />
+              <div style={{ minWidth: 0 }}>
+                <div style={{ fontSize: 15, color: 'var(--text-primary, #0F172A)', wordBreak: 'break-word' }}>
+                  {propertiesNode.name}
+                </div>
+                <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>
+                  {propertiesNode.type === 'dir' ? 'Thư mục tệp' : propertiesNode.mime || 'Tệp tin hệ thống'}
+                </div>
+              </div>
+            </div>
+
+            <div style={{ display: 'grid', gridTemplateColumns: '120px 1fr', gap: '8px 12px', fontSize: 13 }}>
+              <span style={{ color: 'var(--text-muted, #64748B)' }}>Đường dẫn</span>
+              <span style={{ color: 'var(--text-primary, #0F172A)', wordBreak: 'break-all' }}>
+                {desktopCtx?.desktopPath || '/System/Desktop'}/{propertiesNode.name}
+              </span>
+              <span style={{ color: 'var(--text-muted, #64748B)' }}>Kích thước</span>
+              <span style={{ color: 'var(--text-primary, #0F172A)' }}>
+                {propertiesNode.type === 'dir' ? 'Thư mục' : formatFileSize(propertiesNode.sizeBytes)}
+              </span>
+              <span style={{ color: 'var(--text-muted, #64748B)' }}>Cập nhật</span>
+              <span style={{ color: 'var(--text-primary, #0F172A)' }}>{propertiesNode.modified || '-'}</span>
+              <span style={{ color: 'var(--text-muted, #64748B)' }}>Người sở hữu</span>
+              <span style={{ color: 'var(--text-primary, #0F172A)' }}>{propertiesNode.owner || userName}</span>
+            </div>
+
+            <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+              <Button onClick={() => setPropertiesNode(null)}>Đóng</Button>
+            </div>
+          </div>
+        )}
+      </Modal>
 
       {/* Windows 11 Start Menu */}
       <OsStartMenu

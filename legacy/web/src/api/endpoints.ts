@@ -271,7 +271,17 @@ export type FileSharePayload = {
   file?: StoredFileNode;
 };
 
+export type DesktopContextResponse = {
+  desktopFolderId: string;
+  desktopPath: string;
+  systemFolderId: string;
+  rootFolderId: string;
+  rootLabel: string;
+  items: StoredFileNode[];
+};
+
 export const filesApi = {
+  getDesktopContext: () => api.get<DesktopContextResponse>('/files/desktop-context'),
   list: (parentId?: string | null, includeHidden = false, employeeScope = false) => api.get<{ data: StoredFileNode[]; context: { parentId: string; isVirtualEmployeeRoot: boolean; rootLabel: string; canShowHidden: boolean } }>('/files', {
     params: { ...(parentId ? { parentId } : {}), ...(includeHidden ? { includeHidden: 'true' } : {}), ...(employeeScope ? { scope: 'employee' } : {}) },
   }),
