@@ -27,40 +27,56 @@ export const FinanceOverviewModule: React.FC = () => {
   const [summary, setSummary] = useState<FinanceOverviewSummary>(emptySummary);
   const [paymentAccounts, setPaymentAccounts] = useState<FinancePaymentAccount[]>([]);
   const [inventory, setInventory] = useState<Array<{ key: string; name: string; stockQty: number; unitPrice: number }>>([]);
-  const [loading, setLoading] = useState(false);
+  const requestId = React.useRef(0);
+  const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [inventoryFailed, setInventoryFailed] = useState(false);
+  const [updatedAt, setUpdatedAt] = useState('');
   const [period, setPeriod] = useState<FinanceOverviewPeriod>('month');
   const [dateRange, setDateRange] = useState(() => getFinanceOverviewDateRange('month', todayInVietnam()));
 
   const loadData = async () => {
+    const id = ++requestId.current;
     setLoading(true);
+    setLoadFailed(false);
+    setInventoryFailed(false);
     try {
       const [summaryResponse, accountResponse] = await Promise.all([
         financeOverviewApi.getSummary({ dateFrom: dateRange.dateFrom || undefined, dateTo: dateRange.dateTo || undefined }),
         financePaymentAccountsApi.getAccounts(),
       ]);
+      if (id !== requestId.current) return;
+      const docs = summaryResponse.data?.documents;
+      if (!docs || [docs.receivable, docs.payable, docs.overdueReceivable, docs.overduePayable, docs.sales, docs.purchases,
+        summaryResponse.data?.cash?.income, summaryResponse.data?.cash?.expense, summaryResponse.data?.cash?.pending]
+        .some(value => value == null || !Number.isFinite(Number(value)))) throw new Error('Thiếu số liệu tài chính.');
       if (!Array.isArray(summaryResponse.data?.cash?.categories) || !Array.isArray(summaryResponse.data?.cash?.monthly) || !Array.isArray(accountResponse.data?.accounts)) {
         throw new Error('Dữ liệu tổng quan tài chính không hợp lệ.');
       }
       setSummary(summaryResponse.data);
+      setUpdatedAt(new Date().toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' }));
       setPaymentAccounts(accountResponse.data.accounts);
       try {
         await dataService.refreshGenericData('finance_inventory');
+        if (id !== requestId.current) return;
         setInventory(dataService.getGenericData('finance_inventory') as Array<{ key: string; name: string; stockQty: number; unitPrice: number }>);
       } catch {
-        setInventory(dataService.getGenericData('finance_inventory') as Array<{ key: string; name: string; stockQty: number; unitPrice: number }>);
+        if (id !== requestId.current) return;
+        setInventoryFailed(true);
+        setInventory([]);
       }
     } catch (error: any) {
-      setSummary(emptySummary);
-      setPaymentAccounts([]);
-      setInventory([]);
+      if (id !== requestId.current) return;
+      setLoadFailed(true);
       message.error(error?.response?.data?.message || 'Không tải được tổng quan tài chính. Vui lòng thử lại.');
     } finally {
-      setLoading(false);
+      if (id === requestId.current) setLoading(false);
     }
   };
 
   useEffect(() => {
     void loadData();
+    return () => { requestId.current += 1; };
   }, [dateRange.dateFrom, dateRange.dateTo]);
 
   const income = Number(summary.cash.income) || 0;
@@ -120,7 +136,7 @@ export const FinanceOverviewModule: React.FC = () => {
           ]} />
           <Input aria-label="Từ ngày tổng quan" type="date" disabled={period !== 'custom'} value={dateRange.dateFrom} onChange={event => { setPeriod('custom'); setDateRange(current => ({ ...current, dateFrom: event.target.value })); }} style={{ width: 160 }} />
           <Input aria-label="Đến ngày tổng quan" type="date" disabled={period !== 'custom'} value={dateRange.dateTo} onChange={event => { setPeriod('custom'); setDateRange(current => ({ ...current, dateTo: event.target.value })); }} style={{ width: 160 }} />
-          <ExportMenuButton
+          {!loading && !loadFailed && <ExportMenuButton
             label="Xuất"
             fileName={`Tong_quan_tai_chinh_${period}`}
             title="Tổng quan tài chính doanh nghiệp"
@@ -135,12 +151,30 @@ export const FinanceOverviewModule: React.FC = () => {
                 ['Tiền gửi ngân hàng', bankBalance, `${paymentAccounts.filter((a) => a.source === 'bank').length} tài khoản hoạt động`],
                 ['Phải thu còn lại (TK 131)', outstandingReceivable, `Quá hạn: ${(Number(overdueReceivable) || 0).toLocaleString('vi-VN')} đ`],
                 ['Phải trả còn lại (TK 331)', outstandingPayable, `Quá hạn: ${(Number(overduePayable) || 0).toLocaleString('vi-VN')} đ`],
-                ['Tổng giá trị tồn kho', inventoryValue, `${inventoryRows.length} mặt hàng`],
+                ['Tổng giá trị tồn kho', inventoryFailed ? 'Chưa tải được' : inventoryValue, inventoryFailed ? 'Không có dữ liệu mới' : `${inventoryRows.length} mặt hàng`],
               ],
             })}
-          />
+          />}
           <Button icon={<ReloadOutlined />} loading={loading} onClick={() => void loadData()}>Làm mới</Button>
         </div>
+      </div>
+      {loading ? <div role="status">Đang cập nhật dữ liệu tài chính…</div> : loadFailed ?
+        <div role="alert">Không tải được số liệu. Kiểm tra lại kỳ đã chọn hoặc bấm Làm mới.</div> : <>
+      <div style={{ marginBottom: 12, fontSize: 13, color: 'var(--text-secondary, #475569)' }}>
+        Cập nhật lúc {updatedAt} · Thu chi theo kỳ đã chọn · Công nợ và tồn kho hiện tại
+      </div>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 230px), 1fr))', gap: 12, marginBottom: 18 }}>
+        {[
+          { label: 'Phải thu quá hạn', total: outstandingReceivable, late: overdueReceivable, route: '/admin/finance/sales/debt' },
+          { label: 'Phải trả quá hạn', total: outstandingPayable, late: overduePayable, route: '/admin/finance/purchasing/debt' },
+        ].map(({label, total, late, route}) => (
+          <button type="button" key={route} onClick={() => navigate(route)}
+            style={{ textAlign: 'left', cursor: 'pointer', font: 'inherit', color: 'var(--text-primary, #0F172A)', padding: 16, borderRadius: 8, background: 'var(--bg-surface, #FFF)', border: '1px solid var(--border-color, #E2E8F0)' }}>
+            <span>{label}</span>
+            <strong style={{ display: 'block', fontSize: 20, margin: '6px 0', color: late > 0 ? '#B45309' : 'inherit' }}>{formatMoney(late)}</strong>
+            <span>{total > 0 ? (late / total).toLocaleString('vi-VN', { style: 'percent', maximumFractionDigits: 2 }) + ' số dư' : 'Không có dư nợ'} · Xem đối chiếu</span>
+          </button>
+        ))}
       </div>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 14, marginBottom: 18 }}>
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '16px 18px' }}>
@@ -175,12 +209,12 @@ export const FinanceOverviewModule: React.FC = () => {
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '16px 18px' }}>
           <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>Phải thu còn lại</div>
           <div style={{ fontSize: 21, color: 'var(--text-primary, #0F172A)', marginTop: 4 }}>{formatMoney(outstandingReceivable)}</div>
-          <Button type="link" onClick={() => navigate('/admin/finance/invoices')} style={{ paddingLeft: 0, marginTop: 4 }}>Mở chứng từ phải thu</Button>
+          <Button type="link" onClick={() => navigate('/admin/finance/sales/debt')} style={{ paddingLeft: 0, marginTop: 4 }}>Mở chứng từ phải thu</Button>
         </div>
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '16px 18px' }}>
           <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>Phải trả còn lại</div>
           <div style={{ fontSize: 21, color: 'var(--text-primary, #0F172A)', marginTop: 4 }}>{formatMoney(outstandingPayable)}</div>
-          <Button type="link" onClick={() => navigate('/admin/finance/invoices')} style={{ paddingLeft: 0, marginTop: 4 }}>Mở chứng từ phải trả</Button>
+          <Button type="link" onClick={() => navigate('/admin/finance/purchasing/debt')} style={{ paddingLeft: 0, marginTop: 4 }}>Mở chứng từ phải trả</Button>
         </div>
       </div>
 
@@ -223,9 +257,9 @@ export const FinanceOverviewModule: React.FC = () => {
         </div>
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 20 }}>
           <div style={{ color: 'var(--text-primary, #0F172A)', marginBottom: 8 }}>Hàng hóa tồn kho</div>
-          <div style={{ fontSize: 20, color: 'var(--text-primary, #0F172A)', marginBottom: 12 }}>{formatMoney(inventoryValue)}</div>
+          <div style={{ fontSize: 20, color: 'var(--text-primary, #0F172A)', marginBottom: 12 }}>{inventoryFailed ? 'Chưa tải được tồn kho' : formatMoney(inventoryValue)}</div>
           {inventoryRows.slice(0, 5).map(item => <div key={item.key} style={{ display: 'flex', justifyContent: 'space-between', gap: 12, padding: '7px 0', borderBottom: '1px solid var(--border-color, #E2E8F0)', fontSize: 12 }}><span>{item.name}</span><span>{Number(item.stockQty).toLocaleString('vi-VN')} · {formatMoney(item.value)}</span></div>)}
-          {!inventoryRows.length && <div style={{ color: 'var(--text-muted, #64748B)', fontSize: 13 }}>Chưa có hàng tồn kho.</div>}
+          {!inventoryFailed && !inventoryRows.length && <div style={{ color: 'var(--text-muted, #64748B)', fontSize: 13 }}>Chưa có hàng tồn kho.</div>}
           <Button type="link" onClick={() => navigate('/admin/finance/inventory')} style={{ paddingLeft: 0, marginTop: 8 }}>Mở kho hàng</Button>
         </div>
       </div>
@@ -245,6 +279,7 @@ export const FinanceOverviewModule: React.FC = () => {
           <Button onClick={() => navigate('/admin/finance/tax/declaration')}>Khai thuế và HTKK</Button>
         </div>
       </div>
+      </>}
     </div>
   );
 };
