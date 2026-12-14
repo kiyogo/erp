@@ -908,7 +908,7 @@ export const OsOfficeApp: React.FC<OsOfficeAppProps> = ({ initialPayload }) => {
                     className="kiyovn-genoffice-frame"
                     style={{ opacity: iframeReadyMap[tab.id] ? 1 : 0, transition: 'opacity 180ms ease' }}
                     title={`KIYOVN Office ${tab.fileName}`}
-                    src={`/genoffice/${tab.genOfficeApp}/index.html?tabId=${encodeURIComponent(tab.id)}`}
+                    src={`${String((import.meta as any).env?.BASE_URL || '/').replace(/\/+$/, '')}/genoffice/${tab.genOfficeApp}/index.html?tabId=${encodeURIComponent(tab.id)}`}
                     allow="clipboard-read; clipboard-write"
                     onLoad={() => {
                       window.setTimeout(() => {

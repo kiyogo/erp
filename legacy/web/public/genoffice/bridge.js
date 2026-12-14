@@ -11,6 +11,11 @@
   var tabId = params.get('tabId') || '';
   var scriptEl = document.currentScript;
   var appName = (scriptEl && scriptEl.getAttribute('data-genoffice-app')) || params.get('app') || 'docs';
+  var appBasePath = (function () {
+    var pathname = window.location.pathname || '';
+    var idx = pathname.indexOf('/genoffice/');
+    return idx > 0 ? pathname.slice(0, idx) : '';
+  })();
 
   // Prevent dark flash while GenOffice iframe initializes on light theme
   try {
@@ -287,7 +292,7 @@
         {
           id: 'kiyovn-erp',
           name: 'KIYOVN AI',
-          baseUrl: '/api/v1/ai',
+          baseUrl: appBasePath + '/api/v1/ai',
           apiKey: 'kiyovn-erp',
           model: 'KIYOVN AI',
           models: ['KIYOVN AI'],
@@ -1097,7 +1102,7 @@
           return Promise.resolve('');
         },
         getPreviewInfo: function () {
-          return Promise.resolve({ url: '/genoffice/html-preview.html' });
+          return Promise.resolve({ url: appBasePath + '/genoffice/html-preview.html' });
         },
         updatePreview: function (html) {
           latestHtmlPreview = typeof html === 'string' ? html : '';
@@ -1268,7 +1273,7 @@
   // 7. Slides Bridge (window.slidesApi + window.desktop attachment subset)
   // -------------------------------------------------------------------------
   if (appName === 'slides') {
-    var slidesRpcMapPromise = fetch('/genoffice/slides-rpc-map.json')
+    var slidesRpcMapPromise = fetch(appBasePath + '/genoffice/slides-rpc-map.json')
       .then(function (r) {
         return r.ok ? r.json() : {};
       })

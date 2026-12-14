@@ -1,6 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { authApi } from '../api/endpoints';
-import { clearPasskeyProof, purgeStoredSessionCaches } from '../api/axios';
+import api, { clearPasskeyProof, isDemoModeEnabled, purgeStoredSessionCaches } from '../api/axios';
 import { dataService } from '../services/dataService';
 import { normalizeRolePermissions, type RolePermissions } from '../modules/admin/delegatedAccess';
 
@@ -137,6 +137,18 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (!initialSession) {
         purgeStoredSessionCaches();
         dataService.clearAllCaches();
+        if (isDemoModeEnabled()) {
+          let skippedAutoLogin = false;
+          try { skippedAutoLogin = sessionStorage.getItem('kiyovn_demo_logged_out') === '1'; } catch {}
+          if (!skippedAutoLogin) {
+            try {
+              const demoRes = await api.post('/demo/auto-login', { role: 'ADMIN' });
+              if (active) readLoginResult(demoRes.data);
+            } catch {
+              // Cho phép đăng nhập thủ công nếu máy chủ demo tạm không khả dụng.
+            }
+          }
+        }
         if (active) setLoading(false);
         return;
       }
@@ -220,6 +232,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, []);
 
   const logout = useCallback(() => {
+    if (isDemoModeEnabled()) {
+      try { sessionStorage.setItem('kiyovn_demo_logged_out', '1'); } catch {}
+    }
     if (token) void authApi.logout(token).catch(() => {
       // An offline logout still clears this browser; the server session expires at its existing deadline.
     });

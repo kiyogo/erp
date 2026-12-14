@@ -11,10 +11,42 @@ type WorkflowOtpRetryConfig = NonNullable<Parameters<typeof axios.request>[0]> &
   __workflowOtpPromptCount?: number;
 };
 
+const rawBaseUrl = String((import.meta as any).env?.BASE_URL || '/');
+export const getAppBasePath = (): string => rawBaseUrl.replace(/\/+$/, '');
+export const isDemoModeEnabled = (): boolean => String((import.meta as any).env?.VITE_DEMO_MODE || '').toLowerCase() === 'true';
+
+const DEMO_BROWSER_ID_KEY = 'kiyovn_demo_browser_id';
+
+export const getOrCreateDemoBrowserId = (): string => {
+  if (typeof window === 'undefined' || !isDemoModeEnabled()) return '';
+  try {
+    let sid = window.localStorage.getItem(DEMO_BROWSER_ID_KEY) || '';
+    if (!/^[a-zA-Z0-9_-]{12,64}$/.test(sid)) {
+      sid = typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+        ? crypto.randomUUID()
+        : Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('');
+      window.localStorage.setItem(DEMO_BROWSER_ID_KEY, sid);
+    }
+    const cookiePath = getAppBasePath() || '/';
+    document.cookie = `kiyovn_demo_sid=${encodeURIComponent(sid)}; path=${cookiePath}; SameSite=Lax`;
+    return sid;
+  } catch {
+    return '';
+  }
+};
+
+export const rotateDemoBrowserId = (): string => {
+  if (typeof window === 'undefined' || !isDemoModeEnabled()) return '';
+  try {
+    window.localStorage.removeItem(DEMO_BROWSER_ID_KEY);
+  } catch {}
+  return getOrCreateDemoBrowserId();
+};
+
 // ===== Axios instance =====
 const api = axios.create({
-  baseURL: (import.meta as any).env.VITE_API_URL ?? '/api/v1',
-  timeout: 10000,
+  baseURL: (import.meta as any).env.VITE_API_URL ?? `${getAppBasePath()}/api/v1`,
+  timeout: 15000,
 });
 
 // ===== Bằng chứng passkey =====
@@ -90,10 +122,14 @@ export const requestPasskeyProof = (): Promise<string> => {
   return passkeyProofPending;
 };
 
-// ===== Request interceptor – tự gắn JWT và X-Request-Key chống ghi trùng =====
+// ===== Request interceptor – tự gắn JWT, X-Demo-Browser-Id (chỉ khi demo) và X-Request-Key chống ghi trùng =====
 api.interceptors.request.use((config) => {
   const token = localStorage.getItem('minepanel_token');
   if (token) config.headers.Authorization = `Bearer ${token}`;
+  if (isDemoModeEnabled()) {
+    const demoSid = getOrCreateDemoBrowserId();
+    if (demoSid) config.headers['X-Demo-Browser-Id'] = demoSid;
+  }
   if (passkeyProof && passkeyProof.expiresAt > Date.now() && !config.headers['X-Passkey-Proof']) config.headers['X-Passkey-Proof'] = passkeyProof.token;
   const method = String(config.method || 'get').toUpperCase();
   if (['POST', 'PUT', 'PATCH'].includes(method) && !config.headers['X-Request-Key'] && !config.headers['Idempotency-Key']) {
@@ -106,7 +142,11 @@ api.interceptors.request.use((config) => {
 });
 
 const isPublicPath = (pathname: string) => {
-  const path = (pathname || '').toLowerCase();
+  const base = getAppBasePath().toLowerCase();
+  let path = (pathname || '').toLowerCase();
+  if (base && path.startsWith(base)) {
+    path = path.slice(base.length) || '/';
+  }
   return (
     path === '/login' ||
     path.startsWith('/login') ||
@@ -183,7 +223,7 @@ api.interceptors.response.use(
         try {
           window.dispatchEvent(new Event('kiyovn:session-cleared'));
         } catch {}
-        window.location.href = '/login';
+        window.location.href = `${getAppBasePath()}/login`;
       }
     }
     return Promise.reject(err);
