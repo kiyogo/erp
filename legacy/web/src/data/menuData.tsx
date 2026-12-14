@@ -46,7 +46,7 @@ export const KIYOVN_MENU_ITEMS: MenuItem[] = [
   },
   {
     id: 'ai',
-    title: 'AI',
+    title: 'Vico',
     icon: <RobotOutlined />,
     path: '/admin/ai',
   },

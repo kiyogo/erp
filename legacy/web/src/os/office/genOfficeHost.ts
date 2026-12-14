@@ -588,12 +588,12 @@ export async function createGenOfficeHost(
           pushModel(typeof item === 'string' ? item : item?.id);
         }
       }
-      if (modelIds.length === 0) pushModel('KIYOVN AI');
+      if (modelIds.length === 0) pushModel('Vico');
       const label = conn.name
         ? conn.email && !conn.name.includes(conn.email)
           ? `${conn.name} (${conn.email})`
           : conn.name
-        : conn.providerName || conn.provider || 'KIYOVN AI';
+        : conn.providerName || conn.provider || 'Vico';
       customEndpoints.push({
         id: conn.id,
         name: label,
@@ -607,11 +607,11 @@ export async function createGenOfficeHost(
     if (customEndpoints.length === 0) {
       customEndpoints.push({
         id: 'kiyovn-ai-default',
-        name: 'KIYOVN AI',
+        name: 'Vico',
         baseUrl: '/api/v1/ai',
         apiKey: 'kiyovn-erp',
-        model: 'KIYOVN AI',
-        models: ['KIYOVN AI'],
+        model: 'Vico',
+        models: ['Vico'],
       });
     }
 
@@ -628,7 +628,7 @@ export async function createGenOfficeHost(
     }
 
     selectedConnectionId = activeEp.id === 'kiyovn-ai-default' ? '' : activeEp.id;
-    selectedModel = activeEp.model === 'KIYOVN AI' ? '' : activeEp.model;
+    selectedModel = activeEp.model === 'Vico' ? '' : activeEp.model;
 
     return {
       provider: 'custom',
@@ -666,7 +666,7 @@ export async function createGenOfficeHost(
       const nextConnId = matched?.id && matched.id !== 'kiyovn-ai-default' ? String(matched.id) : '';
       if (nextConnId !== selectedConnectionId || nextModel !== selectedModel) {
         selectedConnectionId = nextConnId;
-        selectedModel = nextModel === 'KIYOVN AI' ? '' : nextModel;
+        selectedModel = nextModel === 'Vico' ? '' : nextModel;
         aiSessionId = null;
         aiSessionKey = '';
         if (nextConnId && selectedModel) {

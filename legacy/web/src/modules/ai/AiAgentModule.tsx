@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   RobotOutlined,
   PlusOutlined,
@@ -348,9 +348,20 @@ export const AiAgentModule: React.FC = () => {
   };
 
   // Agent Sessions & Chat
+  const INITIAL_VISIBLE_MESSAGES = 14;
+  const LOAD_MORE_MESSAGES_STEP = 15;
   const [sessions, setSessions] = useState<AiAgentSession[]>([]);
   const [activeSessionId, setActiveSessionId] = useState('');
   const [messages, setMessages] = useState<AiAgentMessage[]>([]);
+  const [visibleMsgCount, setVisibleMsgCount] = useState<number>(INITIAL_VISIBLE_MESSAGES);
+  const [loadingMessages, setLoadingMessages] = useState(false);
+  const chatScrollRef = useRef<HTMLDivElement | null>(null);
+  const prependScrollRef = useRef<{ active: boolean; prevHeight: number; prevTop: number }>({
+    active: false,
+    prevHeight: 0,
+    prevTop: 0,
+  });
+  const stickToBottomRef = useRef<boolean>(true);
   const [selectedConnectionId, setSelectedConnectionId] = useState('');
   const [selectedModel, setSelectedModel] = useState('');
   const [autoFallback, setAutoFallback] = useState(true);
@@ -523,7 +534,7 @@ export const AiAgentModule: React.FC = () => {
         setActiveSessionId(sessList[0].id);
       }
     } catch (err: any) {
-      message.error(err?.response?.data?.message || 'Không tải được dữ liệu AI Agent.');
+      message.error(err?.response?.data?.message || 'Không tải được dữ liệu Vico.');
     } finally {
       setLoadingInit(false);
     }
@@ -557,18 +568,74 @@ export const AiAgentModule: React.FC = () => {
   }, []);
 
   useEffect(() => {
+    setVisibleMsgCount(INITIAL_VISIBLE_MESSAGES);
+    stickToBottomRef.current = true;
+    prependScrollRef.current.active = false;
     if (!activeSessionId) {
       setMessages([]);
+      setLoadingMessages(false);
       return;
     }
+    let cancelled = false;
+    setLoadingMessages(true);
     void aiAgentApi.listMessages(activeSessionId)
-      .then((res) => setMessages(res.data?.messages || []))
-      .catch(() => setMessages([]));
+      .then((res) => {
+        if (!cancelled) {
+          setMessages(res.data?.messages || []);
+          stickToBottomRef.current = true;
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setMessages([]);
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingMessages(false);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [activeSessionId]);
 
-  useEffect(() => {
-    chatBottomRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages, liveToolCalls, liveStatus]);
+  const visibleMessages = useMemo(
+    () => (messages.length > visibleMsgCount ? messages.slice(-visibleMsgCount) : messages),
+    [messages, visibleMsgCount],
+  );
+  const hiddenOlderCount = Math.max(0, messages.length - visibleMessages.length);
+
+  const handleLoadOlderMessages = () => {
+    const el = chatScrollRef.current;
+    if (!el || hiddenOlderCount <= 0 || prependScrollRef.current.active) return;
+    prependScrollRef.current = {
+      active: true,
+      prevHeight: el.scrollHeight,
+      prevTop: el.scrollTop,
+    };
+    setVisibleMsgCount((prev) => prev + LOAD_MORE_MESSAGES_STEP);
+  };
+
+  const handleChatScroll = () => {
+    const el = chatScrollRef.current;
+    if (!el) return;
+    const distanceFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
+    stickToBottomRef.current = distanceFromBottom < 80;
+    if (el.scrollTop <= 48 && hiddenOlderCount > 0 && !prependScrollRef.current.active) {
+      handleLoadOlderMessages();
+    }
+  };
+
+  useLayoutEffect(() => {
+    const el = chatScrollRef.current;
+    if (!el) return;
+    if (prependScrollRef.current.active) {
+      const delta = el.scrollHeight - prependScrollRef.current.prevHeight;
+      el.scrollTop = prependScrollRef.current.prevTop + delta;
+      prependScrollRef.current.active = false;
+      return;
+    }
+    if (stickToBottomRef.current) {
+      el.scrollTop = el.scrollHeight;
+    }
+  }, [visibleMessages, activeSessionId, isStreaming, liveToolCalls, liveStatus]);
 
   const stopDevicePolling = () => {
     devicePollActiveRef.current = false;
@@ -807,7 +874,7 @@ export const AiAgentModule: React.FC = () => {
   const handleCreateSession = async () => {
     try {
       const { data } = await aiAgentApi.createSession({
-        title: 'Hội thoại AI Agent mới',
+        title: 'Hội thoại Vico mới',
         connectionId: selectedConnectionId || undefined,
         model: selectedModel || undefined,
         autoFallback,
@@ -930,7 +997,7 @@ export const AiAgentModule: React.FC = () => {
         setSessions((prev) => [data.session, ...prev]);
         setActiveSessionId(sessionId);
       } catch (err: any) {
-        message.error(err?.response?.data?.message || 'Không tạo được phiên AI Agent.');
+        message.error(err?.response?.data?.message || 'Không tạo được phiên Vico.');
         return;
       }
     }
@@ -952,13 +1019,14 @@ export const AiAgentModule: React.FC = () => {
       tokensUsed: 0,
       createdAt: new Date().toISOString(),
     };
+    stickToBottomRef.current = true;
     setMessages((prev) => [...prev, tempUserMsg]);
     if (!isFromQuickOption) {
       setPromptInput('');
       setPendingAttachments([]);
     }
     setIsStreaming(true);
-    setLiveStatus('AI Agent đang khởi động...');
+    setLiveStatus('Vico đang khởi động...');
     setLiveToolCalls([]);
 
     const controller = new AbortController();
@@ -1029,14 +1097,14 @@ export const AiAgentModule: React.FC = () => {
               setSessions((prev) => prev.map((s) => (s.id === sessionId ? { ...s, title: payload.sessionTitle } : s)));
             }
           } else if (eventName === 'error') {
-            message.error(payload.message || 'AI Agent gặp lỗi.');
+            message.error(payload.message || 'Vico gặp lỗi.');
             setMessages((prev) => [
               ...prev,
               {
                 id: crypto.randomUUID(),
                 sessionId,
                 role: 'assistant',
-                content: `Lỗi thực thi AI Agent: ${payload.message || 'Không xác định'}`,
+                content: `Lỗi thực thi Vico: ${payload.message || 'Không xác định'}`,
                 toolCalls: Array.isArray(payload.toolCalls) ? payload.toolCalls : [],
                 provider: '',
                 model: '',
@@ -1051,7 +1119,7 @@ export const AiAgentModule: React.FC = () => {
       }
     } catch (err: any) {
       if (err?.name !== 'AbortError') {
-        message.error(err?.message || 'Không kết nối được tới AI Agent.');
+        message.error(err?.message || 'Không kết nối được tới Vico.');
       }
     } finally {
       setIsStreaming(false);
@@ -1286,24 +1354,29 @@ export const AiAgentModule: React.FC = () => {
     2,
   );
 
+  const vicoStarterPrompts = [
+    'Kiểm tra dòng tiền và số dư ngân hàng hôm nay',
+    'Đối chiếu hóa đơn điện tử và giao dịch chưa ghi sổ',
+    'Tổng hợp danh sách nhân sự và hợp đồng sắp hết hạn',
+    'Báo cáo doanh thu và chi phí tháng này',
+  ];
+
   return (
-    <div style={{ padding: '16px 14px', width: '100%', boxSizing: 'border-box', display: 'flex', flexDirection: 'column', gap: 14 }}>
-      {/* Header + Tabs */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-          <span style={{ fontSize: 18, color: 'var(--text-primary, #0F172A)' }}>AI</span>
-          <span style={{ fontSize: 13, color: 'var(--text-muted, #64748B)' }}>
-            AI Agent tự chủ toàn hệ thống ERP, đăng nhập đa nhà cung cấp AI và MCP Server chuẩn
-          </span>
+    <div className="kiyovn-vico-shell">
+      {/* Slim Codex-style Top Header */}
+      <div className="kiyovn-vico-topbar">
+        <div style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
+          <img src="/os-icons/kiyo-ai.svg" alt="Vico" style={{ width: 22, height: 22, objectFit: 'contain' }} />
+          <span style={{ fontSize: 16, color: 'var(--text-primary, #0F172A)' }}>Vico</span>
         </div>
-        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
           <Button
             type={activeTab === 'agent' ? 'primary' : 'default'}
             icon={<RobotOutlined />}
             style={activeTab === 'agent' ? { backgroundColor: '#009688', borderColor: '#009688' } : undefined}
             onClick={() => setActiveTab('agent')}
           >
-            AI Agent
+            Vico
           </Button>
           <Button
             type={activeTab === 'connections' ? 'primary' : 'default'}
@@ -1311,7 +1384,7 @@ export const AiAgentModule: React.FC = () => {
             style={activeTab === 'connections' ? { backgroundColor: '#009688', borderColor: '#009688' } : undefined}
             onClick={() => setActiveTab('connections')}
           >
-            {`Kết nối AI (${connections.filter((c) => c.status === 'active').length})`}
+            Kết nối
           </Button>
           <Button
             type={activeTab === 'mcp' ? 'primary' : 'default'}
@@ -1319,7 +1392,7 @@ export const AiAgentModule: React.FC = () => {
             style={activeTab === 'mcp' ? { backgroundColor: '#009688', borderColor: '#009688' } : undefined}
             onClick={() => setActiveTab('mcp')}
           >
-            {`MCP Server (${mcpTools.length})`}
+            MCP Server
           </Button>
           <Button icon={<ReloadOutlined />} loading={loadingInit} onClick={() => void loadAll()}>
             Làm mới
@@ -1327,99 +1400,56 @@ export const AiAgentModule: React.FC = () => {
         </div>
       </div>
 
-      {/* TAB 1: AI AGENT CHAT + LIVE TOOL CALLS / ACTIONS */}
+      {/* TAB 1: VICO CODEX / CHAT WORKSPACE */}
       {activeTab === 'agent' && (
-        <div className="kiyovn-ai-workspace-grid" style={{ display: 'grid', gridTemplateColumns: '280px minmax(0, 1fr)', gap: 14, minHeight: 'calc(100vh - 180px)' }}>
-          {/* Left sidebar: Sessions + Router Controls */}
-          <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 12, display: 'flex', flexDirection: 'column', gap: 12 }}>
-            <Button
-              type="primary"
-              icon={<PlusOutlined />}
-              style={{ backgroundColor: '#009688', borderColor: '#009688', width: '100%' }}
-              onClick={() => void handleCreateSession()}
-            >
-              Hội thoại mới
-            </Button>
-
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-              <span style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>Tài khoản AI đang dùng</span>
-              <Select
-                showSearch
-                optionFilterProp="label"
-                placeholder="Chọn tài khoản AI"
-                value={selectedConnectionId || undefined}
-                onChange={(val: string) => {
-                  const id = String(val || '');
-                  setSelectedConnectionId(id);
-                  const found = connections.find((c) => c.id === id);
-                  if (found) setSelectedModel(found.defaultModel);
-                }}
-                options={connections
-                  .filter((c) => c.status !== 'disabled')
-                  .map((c) => ({ value: c.id, label: `${c.name} (${c.provider})` }))}
-              />
-              <span style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>Chọn Model AI (tất cả model có)</span>
-              <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-                <Select
-                  showSearch
-                  optionFilterProp="label"
-                  placeholder="Chọn model AI..."
-                  style={{ flex: 1, minWidth: 0 }}
-                  value={selectedUnifiedModelValue}
-                  onChange={handleSelectUnifiedModel}
-                  options={allAvailableModelOptions}
-                />
-                <Button
-                  title="Tải lại toàn bộ danh sách model thật"
-                  icon={<ReloadOutlined />}
-                  loading={loadingInit}
-                  onClick={() => void handleRefreshAllModels()}
-                />
-              </div>
-              <Select
-                value={autoFallback ? 'on' : 'off'}
-                onChange={(v: string) => setAutoFallback(v === 'on')}
-                options={[
-                  { value: 'on', label: 'Tự động chuyển dự phòng khi lỗi' },
-                  { value: 'off', label: 'Chỉ dùng tài khoản đang chọn' },
-                ]}
-              />
+        <div style={{ flex: 1, minHeight: 0, display: 'flex', overflow: 'hidden' }}>
+          {/* Clean Codex-style Left Sidebar */}
+          <div className="kiyovn-vico-sidebar">
+            <div style={{ padding: '12px 10px 8px' }}>
+              <Button
+                type="primary"
+                icon={<PlusOutlined />}
+                style={{ backgroundColor: '#009688', borderColor: '#009688', width: '100%' }}
+                onClick={() => void handleCreateSession()}
+              >
+                Hội thoại mới
+              </Button>
             </div>
 
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 6, flex: 1, overflowY: 'auto', minHeight: 160 }}>
-              <span style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>Lịch sử hội thoại</span>
+            <div style={{ padding: '4px 12px 6px', fontSize: 12, color: 'var(--text-muted, #64748B)' }}>
+              Gần đây
+            </div>
+
+            <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: '0 8px 12px', display: 'flex', flexDirection: 'column', gap: 2 }}>
               {sessions.length === 0 ? (
-                <span style={{ fontSize: 13, color: '#94A3B8' }}>Chưa có hội thoại nào.</span>
+                <span style={{ fontSize: 13, color: 'var(--text-muted, #94A3B8)', padding: '6px 8px' }}>
+                  Chưa có hội thoại nào.
+                </span>
               ) : (
                 sessions.map((s) => {
                   const isAct = s.id === activeSessionId;
                   return (
                     <div
                       key={s.id}
-                      style={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'space-between',
-                        gap: 6,
-                        padding: '6px 8px',
-                        borderRadius: 6,
-                        cursor: 'pointer',
-                        background: isAct ? '#E0F2F1' : 'transparent',
-                        color: isAct ? '#00695C' : '#334155',
-                      }}
+                      className={`kiyovn-vico-session-item${isAct ? ' is-active' : ''}`}
                       onClick={() => setActiveSessionId(s.id)}
+                      title={s.title}
                     >
                       <span style={{ fontSize: 13, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', flex: 1 }}>
                         {s.title}
                       </span>
-                      <Button
-                        danger
-                        icon={<DeleteOutlined />}
-                        onClick={(e: any) => {
+                      <button
+                        type="button"
+                        aria-label="Xóa hội thoại"
+                        title="Xóa hội thoại"
+                        className="kiyovn-vico-session-del"
+                        onClick={(e) => {
                           e.stopPropagation();
                           void handleDeleteSession(s.id);
                         }}
-                      />
+                      >
+                        <DeleteOutlined style={{ fontSize: 13 }} />
+                      </button>
                     </div>
                   );
                 })
@@ -1427,7 +1457,7 @@ export const AiAgentModule: React.FC = () => {
             </div>
           </div>
 
-          {/* Right pane: Chat stream + Tool Calls / Actions */}
+          {/* Right Pane: Centered Codex/Chat Stream + Floating Bottom Composer */}
           <div
             onDragOver={(e) => { e.preventDefault(); setIsDraggingFile(true); }}
             onDragLeave={() => setIsDraggingFile(false)}
@@ -1439,285 +1469,385 @@ export const AiAgentModule: React.FC = () => {
               }
             }}
             style={{
-              background: 'var(--bg-surface, #FFFFFF)',
-              border: isDraggingFile ? '2px dashed #009688' : '1px solid #E2E8F0',
-              borderRadius: 8,
-              padding: 14,
+              flex: 1,
+              minWidth: 0,
+              minHeight: 0,
               display: 'flex',
               flexDirection: 'column',
-              gap: 12,
-              minWidth: 0,
+              background: 'var(--bg-surface, #FFFFFF)',
+              outline: isDraggingFile ? '2px dashed #009688' : 'none',
+              outlineOffset: -6,
             }}
           >
-            {/* Top model selector bar directly above chat */}
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', flex: 1 }}>
-                <span style={{ fontSize: 13, color: 'var(--text-secondary, #475569)' }}>Model AI:</span>
-                <Select
-                  aria-label="Menu chọn tất cả model AI"
-                  showSearch
-                  optionFilterProp="label"
-                  placeholder="Chọn model AI..."
-                  style={{ minWidth: 320, maxWidth: 460 }}
-                  value={selectedUnifiedModelValue}
-                  onChange={handleSelectUnifiedModel}
-                  options={allAvailableModelOptions}
-                />
-                <Button icon={<ReloadOutlined />} loading={loadingInit} onClick={() => void handleRefreshAllModels()}>
-                  Tải danh sách model
-                </Button>
-              </div>
-              <span style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>
-                {`${allAvailableModelOptions.length} model khả dụng`}
-              </span>
-            </div>
-
             {connections.filter((c) => c.status === 'active').length === 0 && (
-              <Alert
-                type="warning"
-                showIcon
-                message="Chưa có kết nối AI nào đang hoạt động"
-                description="Hãy chuyển sang tab Kết nối AI để đăng nhập Codex, Claude, Antigravity, GitHub Copilot hoặc nhập API Key trước khi trò chuyện."
-              />
+              <div style={{ padding: '12px 16px 0', maxWidth: 780, width: '100%', margin: '0 auto', boxSizing: 'border-box' }}>
+                <Alert
+                  type="warning"
+                  showIcon
+                  message="Chưa có kết nối nào đang hoạt động"
+                  description="Chuyển sang thẻ Kết nối để đăng nhập Codex, Claude, Google Gemini, GitHub Copilot hoặc nhập API Key."
+                />
+              </div>
             )}
 
-            <div className="kiyovn-ai-chat-scroll" style={{ flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 12, minHeight: 360, maxHeight: 'calc(100vh - 340px)', paddingRight: 4 }}>
-              {messages.length === 0 && !isStreaming ? (
-                <div style={{ margin: 'auto', textAlign: 'center', maxWidth: 540, color: 'var(--text-muted, #64748B)', display: 'flex', flexDirection: 'column', gap: 8 }}>
-                  <RobotOutlined style={{ fontSize: 32, color: '#009688' }} />
-                  <span style={{ fontSize: 15, color: 'var(--text-primary, #0F172A)' }}>KIYOVN ERP AI Agent sẵn sàng</span>
-                  <span style={{ fontSize: 13 }}>
-                    Nhập bất kỳ yêu cầu nào (tra cứu doanh thu, sao kê ngân hàng, tạo phiếu thu chi, quản lý nhân sự, khách hàng, công việc...). Mọi lệnh Tool Calls và Actions sẽ hiển thị trực tiếp ngay trên khung chat.
-                  </span>
-                </div>
-              ) : (
-                messages.map((msg, msgIdx) => {
-                  const visibleToolCalls = Array.isArray(msg.toolCalls)
-                    ? msg.toolCalls.filter((tc) => tc.name !== 'ui_ask_user')
-                    : [];
-                  const qPrompt = msg.role === 'assistant' ? extractQuestionPrompt(msg) : null;
-                  const hasFollowupReply = messages.slice(msgIdx + 1).some((m) => m.role === 'user');
-                  const hasTextOrFiles = Boolean(msg.content?.trim()) || (Array.isArray(msg.attachments) && msg.attachments.length > 0);
-                  return (
-                  <div
-                    key={msg.id}
-                    style={{
-                      display: 'flex',
-                      flexDirection: 'column',
-                      gap: 8,
-                      alignSelf: msg.role === 'user' ? 'flex-end' : 'stretch',
-                      maxWidth: msg.role === 'user' ? '78%' : '100%',
-                    }}
-                  >
-                    {msg.role === 'assistant' && visibleToolCalls.length > 0 && (
-                      <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                        <span style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>
-                          {`Tool Calls / Actions (${visibleToolCalls.length} bước)`}
-                        </span>
-                        {visibleToolCalls.map((tc) => (
-                          <ToolCallCard key={tc.id} call={tc} />
-                        ))}
+            {/* Scrollable Messages Viewport (Newest-First Bottom-Pinned + Lazy Older Prepend) */}
+            <div
+              ref={chatScrollRef}
+              onScroll={handleChatScroll}
+              className="kiyovn-ai-chat-scroll"
+              style={{
+                flex: 1,
+                minHeight: 0,
+                overflowY: 'auto',
+                padding: '18px 16px 12px',
+              }}
+            >
+              <div
+                style={{
+                  maxWidth: 780,
+                  width: '100%',
+                  margin: '0 auto',
+                  minHeight: '100%',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  justifyContent: messages.length === 0 && !isStreaming ? 'center' : 'flex-end',
+                  gap: 18,
+                }}
+              >
+                {loadingMessages && messages.length === 0 ? (
+                  <div style={{ margin: 'auto', display: 'flex', alignItems: 'center', gap: 8, color: 'var(--text-muted, #64748B)', fontSize: 13 }}>
+                    <LoadingOutlined style={{ color: '#009688' }} />
+                    <span>Đang tải hội thoại...</span>
+                  </div>
+                ) : messages.length === 0 && !isStreaming ? (
+                  <div style={{ margin: 'auto', width: '100%', maxWidth: 620, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 18, padding: '12px 0' }}>
+                    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 10 }}>
+                      <img src="/os-icons/kiyo-ai.svg" alt="Vico" style={{ width: 48, height: 48, objectFit: 'contain' }} />
+                      <span style={{ fontSize: 20, color: 'var(--text-primary, #0F172A)' }}>Vico sẵn sàng</span>
+                    </div>
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 10, width: '100%' }}>
+                      {vicoStarterPrompts.map((promptText) => (
+                        <button
+                          key={promptText}
+                          type="button"
+                          className="kiyovn-vico-starter-chip"
+                          onClick={() => void handleSendAgentPrompt(promptText)}
+                        >
+                          {promptText}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                ) : (
+                  <>
+                    {hiddenOlderCount > 0 && (
+                      <div style={{ display: 'flex', justifyContent: 'center', paddingBottom: 4 }}>
+                        <Button onClick={handleLoadOlderMessages}>
+                          Tải thêm tin nhắn cũ hơn
+                        </Button>
                       </div>
                     )}
-                    {hasTextOrFiles && (
-                    <div
-                      style={{
-                        padding: '10px 14px',
-                        borderRadius: 8,
-                        background: msg.role === 'user' ? '#009688' : '#F8FAFC',
-                        color: msg.role === 'user' ? '#FFFFFF' : '#0F172A',
-                        border: msg.role === 'user' ? 'none' : '1px solid #E2E8F0',
-                        whiteSpace: msg.role === 'user' ? 'pre-wrap' : 'normal',
-                        wordBreak: 'break-word',
-                        fontSize: 14,
-                        lineHeight: 1.55,
-                        display: 'flex',
-                        flexDirection: 'column',
-                        gap: 8,
-                      }}
-                    >
-                      {Array.isArray(msg.attachments) && msg.attachments.length > 0 && (
-                        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                          {msg.attachments.map((att, aIdx) =>
-                            att.previewUrl ? (
-                              <img
-                                key={`${att.name}-${aIdx}`}
-                                src={att.previewUrl}
-                                alt={att.name}
+                    {visibleMessages.map((msg, visIdx) => {
+                      const originalIdx = messages.length - visibleMessages.length + visIdx;
+                      const visibleToolCalls = Array.isArray(msg.toolCalls)
+                        ? msg.toolCalls.filter((tc) => tc.name !== 'ui_ask_user')
+                        : [];
+                      const qPrompt = msg.role === 'assistant' ? extractQuestionPrompt(msg) : null;
+                      const hasFollowupReply = messages.slice(originalIdx + 1).some((m) => m.role === 'user');
+                      const hasTextOrFiles = Boolean(msg.content?.trim()) || (Array.isArray(msg.attachments) && msg.attachments.length > 0);
+
+                      if (msg.role === 'user') {
+                        return (
+                          <div
+                            key={msg.id}
+                            style={{
+                              display: 'flex',
+                              justifyContent: 'flex-end',
+                            }}
+                          >
+                            <div
+                              style={{
+                                padding: '10px 15px',
+                                borderRadius: '16px 16px 4px 16px',
+                                background: '#009688',
+                                color: '#FFFFFF',
+                                maxWidth: '78%',
+                                whiteSpace: 'pre-wrap',
+                                wordBreak: 'break-word',
+                                fontSize: 14,
+                                lineHeight: 1.55,
+                                display: 'flex',
+                                flexDirection: 'column',
+                                gap: 8,
+                              }}
+                            >
+                              {Array.isArray(msg.attachments) && msg.attachments.length > 0 && (
+                                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                                  {msg.attachments.map((att, aIdx) =>
+                                    att.previewUrl ? (
+                                      <img
+                                        key={`${att.name}-${aIdx}`}
+                                        src={att.previewUrl}
+                                        alt={att.name}
+                                        style={{
+                                          maxWidth: 180,
+                                          maxHeight: 140,
+                                          borderRadius: 8,
+                                          objectFit: 'cover',
+                                        }}
+                                      />
+                                    ) : (
+                                      <span
+                                        key={`${att.name}-${aIdx}`}
+                                        style={{
+                                          display: 'inline-flex',
+                                          alignItems: 'center',
+                                          gap: 6,
+                                          padding: '4px 8px',
+                                          borderRadius: 6,
+                                          background: 'rgba(255,255,255,0.18)',
+                                          fontSize: 12,
+                                        }}
+                                      >
+                                        <FileTextOutlined />
+                                        <span>{att.name}</span>
+                                      </span>
+                                    ),
+                                  )}
+                                </div>
+                              )}
+                              <div>{msg.content}</div>
+                            </div>
+                          </div>
+                        );
+                      }
+
+                      return (
+                        <div
+                          key={msg.id}
+                          style={{
+                            display: 'flex',
+                            alignItems: 'flex-start',
+                            gap: 12,
+                            width: '100%',
+                          }}
+                        >
+                          <img
+                            src="/os-icons/kiyo-ai.svg"
+                            alt="Vico"
+                            style={{ width: 26, height: 26, objectFit: 'contain', flexShrink: 0, marginTop: 2 }}
+                          />
+                          <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 10 }}>
+                            {visibleToolCalls.length > 0 && (
+                              <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                                <span style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>
+                                  Tool Calls / Actions
+                                </span>
+                                {visibleToolCalls.map((tc) => (
+                                  <ToolCallCard key={tc.id} call={tc} />
+                                ))}
+                              </div>
+                            )}
+                            {hasTextOrFiles && (
+                              <div
                                 style={{
-                                  maxWidth: 180,
-                                  maxHeight: 140,
-                                  borderRadius: 6,
-                                  objectFit: 'cover',
-                                  border: '1px solid rgba(255,255,255,0.35)',
-                                }}
-                              />
-                            ) : (
-                              <span
-                                key={`${att.name}-${aIdx}`}
-                                style={{
-                                  display: 'inline-flex',
-                                  alignItems: 'center',
-                                  gap: 6,
-                                  padding: '4px 8px',
-                                  borderRadius: 6,
-                                  background: msg.role === 'user' ? 'rgba(255,255,255,0.18)' : '#FFFFFF',
-                                  border: msg.role === 'user' ? '1px solid rgba(255,255,255,0.3)' : '1px solid #E2E8F0',
-                                  fontSize: 12,
+                                  color: 'var(--text-primary, #0F172A)',
+                                  wordBreak: 'break-word',
+                                  fontSize: 14,
+                                  lineHeight: 1.6,
+                                  display: 'flex',
+                                  flexDirection: 'column',
+                                  gap: 8,
                                 }}
                               >
-                                <FileTextOutlined />
-                                <span>{`${att.name} (${formatFileSize(att.size)})`}</span>
+                                <AiMarkdown content={msg.content} />
+                              </div>
+                            )}
+                            {qPrompt && (
+                              <QuestionMenuCard
+                                prompt={qPrompt}
+                                disabled={isStreaming}
+                                answered={hasFollowupReply}
+                                onSelect={(answerText) => void handleSendAgentPrompt(answerText)}
+                              />
+                            )}
+                            {(msg.model || msg.provider) && (
+                              <span style={{ fontSize: 11.5, color: 'var(--text-muted, #94A3B8)' }}>
+                                {`${msg.provider}${msg.model ? ` · ${msg.model}` : ''}${msg.tokensUsed ? ` · ${msg.tokensUsed.toLocaleString('vi-VN')} tokens` : ''}`}
                               </span>
-                            ),
-                          )}
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </>
+                )}
+
+                {/* Live streaming Tool Calls & status */}
+                {isStreaming && (
+                  <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12, width: '100%' }}>
+                    <img
+                      src="/os-icons/kiyo-ai.svg"
+                      alt="Vico"
+                      style={{ width: 26, height: 26, objectFit: 'contain', flexShrink: 0, marginTop: 2 }}
+                    />
+                    <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 8 }}>
+                      {liveToolCalls.length > 0 && (
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                          <span style={{ fontSize: 12, color: '#009688' }}>
+                            Đang thực thi Tool Calls / Actions
+                          </span>
+                          {liveToolCalls.map((tc) => (
+                            <ToolCallCard key={tc.id} call={tc} />
+                          ))}
                         </div>
                       )}
-                      {msg.role === 'assistant' ? <AiMarkdown content={msg.content} /> : <div>{msg.content}</div>}
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, color: '#009688' }}>
+                        <LoadingOutlined />
+                        <span>{liveStatus || 'Vico đang xử lý...'}</span>
+                      </div>
                     </div>
-                    )}
-                    {qPrompt && (
-                      <QuestionMenuCard
-                        prompt={qPrompt}
-                        disabled={isStreaming}
-                        answered={hasFollowupReply}
-                        onSelect={(answerText) => void handleSendAgentPrompt(answerText)}
-                      />
-                    )}
-                    {msg.role === 'assistant' && (msg.model || msg.provider) && (
-                      <span style={{ fontSize: 11.5, color: '#94A3B8' }}>
-                        {`${msg.provider}${msg.model ? ` · ${msg.model}` : ''}${msg.tokensUsed ? ` · ${msg.tokensUsed.toLocaleString('vi-VN')} tokens` : ''}`}
-                      </span>
-                    )}
                   </div>
-                  );
-                })
-              )}
+                )}
+                <div ref={chatBottomRef} />
+              </div>
+            </div>
 
-              {/* Live streaming Tool Calls & status */}
-              {isStreaming && (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                  {liveToolCalls.length > 0 && (
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                      <span style={{ fontSize: 12, color: '#009688' }}>
-                        {`Đang thực thi Tool Calls / Actions (${liveToolCalls.length})`}
-                      </span>
-                      {liveToolCalls.map((tc) => (
-                        <ToolCallCard key={tc.id} call={tc} />
+            {/* Unified Floating Codex / ChatGPT Composer Card */}
+            <div style={{ padding: '8px 16px 14px', flexShrink: 0 }}>
+              <div style={{ maxWidth: 780, width: '100%', margin: '0 auto' }}>
+                <div className="kiyovn-vico-composer">
+                  {pendingAttachments.length > 0 && (
+                    <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+                      {pendingAttachments.map((att, idx) => (
+                        <div
+                          key={`${att.name}-${idx}`}
+                          style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: 6,
+                            padding: '4px 8px',
+                            borderRadius: 6,
+                            border: '1px solid var(--border-color, #E2E8F0)',
+                            background: 'var(--bg-subtle, #F8FAFC)',
+                            fontSize: 12,
+                            color: 'var(--text-secondary, #475569)',
+                          }}
+                        >
+                          {att.previewUrl ? (
+                            <img
+                              src={att.previewUrl}
+                              alt={att.name}
+                              style={{ width: 22, height: 22, borderRadius: 4, objectFit: 'cover' }}
+                            />
+                          ) : (
+                            <FileTextOutlined style={{ color: '#009688' }} />
+                          )}
+                          <span style={{ maxWidth: 160, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                            {att.name}
+                          </span>
+                          <span style={{ color: '#94A3B8' }}>{formatFileSize(att.size)}</span>
+                          <CloseOutlined
+                            style={{ cursor: 'pointer', color: 'var(--text-muted, #64748B)', fontSize: 11 }}
+                            onClick={() => setPendingAttachments((prev) => prev.filter((_, i) => i !== idx))}
+                          />
+                        </div>
                       ))}
                     </div>
                   )}
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, color: '#009688' }}>
-                    <LoadingOutlined />
-                    <span>{liveStatus || 'AI Agent đang xử lý...'}</span>
+
+                  <Input.TextArea
+                    rows={2}
+                    placeholder={activeConnection ? `Hỏi Vico (${activeConnection.name}), kéo thả hoặc dán ảnh/tệp...` : 'Hỏi Vico bất kỳ điều gì, kéo thả hoặc dán ảnh/tệp...'}
+                    value={promptInput}
+                    onChange={(e: any) => setPromptInput(e.target.value)}
+                    onPaste={(e: any) => {
+                      const items = Array.from(e.clipboardData?.items || []) as DataTransferItem[];
+                      const files: File[] = [];
+                      for (const item of items) {
+                        if (item.kind === 'file') {
+                          const f = item.getAsFile();
+                          if (f) files.push(f);
+                        }
+                      }
+                      if (files.length > 0) {
+                        void handleAttachFiles(files);
+                      }
+                    }}
+                    onKeyDown={(e: any) => {
+                      if (e.key === 'Enter' && !e.shiftKey) {
+                        e.preventDefault();
+                        void handleSendAgentPrompt();
+                      }
+                    }}
+                  />
+
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', flex: 1, minWidth: 0 }}>
+                      <input
+                        ref={fileInputRef}
+                        type="file"
+                        multiple
+                        accept="*"
+                        style={{ display: 'none' }}
+                        onChange={(e) => {
+                          if (e.target.files?.length) {
+                            void handleAttachFiles(e.target.files);
+                          }
+                          e.target.value = '';
+                        }}
+                      />
+                      <Button
+                        aria-label="Đính kèm ảnh hoặc tệp bất kỳ"
+                        title="Tải ảnh, Excel, PDF hoặc tệp bất kỳ"
+                        icon={<PaperClipOutlined />}
+                        disabled={isStreaming}
+                        onClick={() => fileInputRef.current?.click()}
+                      />
+                      <Select
+                        aria-label="Menu chọn tất cả model Vico"
+                        showSearch
+                        optionFilterProp="label"
+                        placeholder="Chọn model..."
+                        style={{ width: 250, maxWidth: '100%' }}
+                        value={selectedUnifiedModelValue}
+                        onChange={handleSelectUnifiedModel}
+                        options={allAvailableModelOptions}
+                      />
+                      <Button
+                        title="Tải lại danh sách model"
+                        icon={<ReloadOutlined />}
+                        loading={loadingInit}
+                        onClick={() => void handleRefreshAllModels()}
+                      />
+                      <Select
+                        style={{ width: 175 }}
+                        value={autoFallback ? 'on' : 'off'}
+                        onChange={(v: string) => setAutoFallback(v === 'on')}
+                        options={[
+                          { value: 'on', label: 'Tự động dự phòng' },
+                          { value: 'off', label: 'Chỉ tài khoản chọn' },
+                        ]}
+                      />
+                    </div>
+
+                    {isStreaming ? (
+                      <Button danger icon={<StopOutlined />} onClick={() => abortRef.current?.abort()}>
+                        Dừng
+                      </Button>
+                    ) : (
+                      <Button
+                        type="primary"
+                        icon={<SendOutlined />}
+                        style={{ backgroundColor: '#009688', borderColor: '#009688' }}
+                        onClick={() => void handleSendAgentPrompt()}
+                      >
+                        Gửi
+                      </Button>
+                    )}
                   </div>
                 </div>
-              )}
-              <div ref={chatBottomRef} />
-            </div>
-
-            {/* Pending attachments preview strip */}
-            {pendingAttachments.length > 0 && (
-              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-                {pendingAttachments.map((att, idx) => (
-                  <div
-                    key={`${att.name}-${idx}`}
-                    style={{
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: 6,
-                      padding: '4px 8px',
-                      borderRadius: 6,
-                      border: '1px solid var(--border-color, #E2E8F0)',
-                      background: 'var(--bg-surface, #FFFFFF)',
-                      fontSize: 12,
-                      color: 'var(--text-secondary, #475569)',
-                    }}
-                  >
-                    {att.previewUrl ? (
-                      <img
-                        src={att.previewUrl}
-                        alt={att.name}
-                        style={{ width: 24, height: 24, borderRadius: 4, objectFit: 'cover' }}
-                      />
-                    ) : (
-                      <FileTextOutlined style={{ color: '#009688' }} />
-                    )}
-                    <span style={{ maxWidth: 180, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                      {att.name}
-                    </span>
-                    <span style={{ color: '#94A3B8' }}>{formatFileSize(att.size)}</span>
-                    <CloseOutlined
-                      style={{ cursor: 'pointer', color: 'var(--text-muted, #64748B)', fontSize: 11 }}
-                      onClick={() => setPendingAttachments((prev) => prev.filter((_, i) => i !== idx))}
-                    />
-                  </div>
-                ))}
               </div>
-            )}
-
-            {/* Composer */}
-            <div style={{ display: 'flex', gap: 8, alignItems: 'flex-end' }}>
-              <input
-                ref={fileInputRef}
-                type="file"
-                multiple
-                accept="*"
-                style={{ display: 'none' }}
-                onChange={(e) => {
-                  if (e.target.files?.length) {
-                    void handleAttachFiles(e.target.files);
-                  }
-                  e.target.value = '';
-                }}
-              />
-              <Button
-                aria-label="Đính kèm ảnh hoặc tệp bất kỳ"
-                title="Tải ảnh, Excel, PDF hoặc tệp bất kỳ (hoặc kéo thả / dán ảnh Ctrl+V)"
-                icon={<PaperClipOutlined />}
-                disabled={isStreaming}
-                onClick={() => fileInputRef.current?.click()}
-              />
-              <Input.TextArea
-                rows={2}
-                placeholder={activeConnection ? `Ra lệnh cho AI Agent (${activeConnection.name}), kéo thả hoặc dán ảnh/tệp... Nhấn Enter để gửi` : 'Nhập yêu cầu, kéo thả hoặc dán ảnh/tệp cho AI Agent...'}
-                value={promptInput}
-                onChange={(e: any) => setPromptInput(e.target.value)}
-                onPaste={(e: any) => {
-                  const items = Array.from(e.clipboardData?.items || []) as DataTransferItem[];
-                  const files: File[] = [];
-                  for (const item of items) {
-                    if (item.kind === 'file') {
-                      const f = item.getAsFile();
-                      if (f) files.push(f);
-                    }
-                  }
-                  if (files.length > 0) {
-                    void handleAttachFiles(files);
-                  }
-                }}
-                onKeyDown={(e: any) => {
-                  if (e.key === 'Enter' && !e.shiftKey) {
-                    e.preventDefault();
-                    void handleSendAgentPrompt();
-                  }
-                }}
-                style={{ flex: 1 }}
-              />
-              {isStreaming ? (
-                <Button danger icon={<StopOutlined />} onClick={() => abortRef.current?.abort()}>
-                  Dừng
-                </Button>
-              ) : (
-                <Button
-                  type="primary"
-                  icon={<SendOutlined />}
-                  style={{ backgroundColor: '#009688', borderColor: '#009688' }}
-                  onClick={() => void handleSendAgentPrompt()}
-                >
-                  Gửi
-                </Button>
-              )}
             </div>
           </div>
         </div>
@@ -1725,7 +1855,7 @@ export const AiAgentModule: React.FC = () => {
 
       {/* TAB 2: MULTI-AI CONNECTIONS */}
       {activeTab === 'connections' && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+        <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: '16px 20px', display: 'flex', flexDirection: 'column', gap: 14 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
               <Button type="primary" style={{ backgroundColor: '#009688', borderColor: '#009688' }} onClick={() => openAddConnectionModal('codex')}>
@@ -1774,7 +1904,7 @@ export const AiAgentModule: React.FC = () => {
 
       {/* TAB 3: FULL-ERP MCP SERVER */}
       {activeTab === 'mcp' && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+        <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: '16px 20px', display: 'flex', flexDirection: 'column', gap: 16 }}>
           <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14, display: 'flex', flexDirection: 'column', gap: 12 }}>
             <span style={{ fontSize: 15, color: 'var(--text-primary, #0F172A)' }}>Thông tin kết nối MCP Server (JSON-RPC 2.0)</span>
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>

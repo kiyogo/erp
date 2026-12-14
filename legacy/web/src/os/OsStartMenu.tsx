@@ -87,7 +87,7 @@ export const OsStartMenu: React.FC<OsStartMenuProps> = ({
       { label: 'KIYOVN Office', sub: 'Word, Excel, PowerPoint, AI', appId: 'office', path: '/admin/office' },
       { label: 'Trình duyệt Chrome', sub: 'Duyệt web đa thẻ trên OS', appId: 'browser', path: '/admin/browser' },
       { label: 'This PC · Tệp tin', sub: 'Desktop và kho lưu trữ ERP', appId: 'files', path: '/admin/files' },
-      { label: 'Trợ lý AI Agent', sub: 'Hỏi đáp và thao tác ERP', appId: 'ai', path: '/admin/ai' },
+      { label: 'Vico', sub: 'Hỏi đáp và thao tác ERP', appId: 'ai', path: '/admin/ai' },
     ];
   }, [isEmployeePortal]);
 

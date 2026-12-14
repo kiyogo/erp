@@ -294,8 +294,8 @@ export const ADMIN_OS_APPS: OsAppDefinition[] = [
   },
   {
     id: 'ai',
-    title: 'AI',
-    subtitle: 'Trợ lý AI Agent thao tác trực tiếp trên toàn bộ ERP',
+    title: 'Vico',
+    subtitle: 'Trợ lý Vico thao tác trực tiếp trên toàn bộ ERP',
     iconId: 'ai',
     category: 'Công việc hằng ngày',
     defaultPath: '/admin/ai',
