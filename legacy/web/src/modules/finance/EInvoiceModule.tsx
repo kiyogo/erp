@@ -24,6 +24,7 @@ import { AutoBrandBadge } from '../../components/BrandLogo';
 import { KTable } from '../../components/KTable';
 import { Modal, Form, Input, Select, Button, message, Card, Tag, Alert, DatePicker, Segmented } from '../../custom-ui';
 import api from '../../api/axios';
+import { ContactSelect } from '../crm/ContactSelect';
 import { collectionsApi, crmContactsApi, taxHubApi, type CrmContact, type TaxHubEInvoice, type TaxHubEInvoiceBankCandidate, type TaxHubEInvoiceSyncSchedule } from '../../api/endpoints';
 import { parseSePayExportFile, type ParsedSePayImportSummary } from './eInvoiceSepayImport';
 import { useAuth } from '../../context/AuthContext';
@@ -547,13 +548,23 @@ export const EInvoiceModule: React.FC = () => {
   };
 
   const renderBuyerCustomerField = (targetForm: any) => (
-    <Form.Item label="Khách hàng trong danh bạ">
-      <div style={{ display: 'flex', gap: 4 }}>
-        <Form.Item name="buyerCustomerKey" style={{ flex: 1, marginBottom: 0 }}>
-          <Select allowClear showSearch placeholder="Chọn khách hàng để điền thông tin" options={customers.filter(item => !item.status.toLocaleLowerCase().includes('tạm')).map(item => ({ value: item.key, label: `${item.code} · ${item.name}` }))} onChange={value => applyBuyerContact(targetForm, value)} />
-        </Form.Item>
-        {user?.role === 'ADMIN' && <Button aria-label="Tạo nhanh khách hàng" title="Tạo nhanh khách hàng" icon={<PlusOutlined />} onClick={() => { quickCustomerForm.resetFields(); setQuickCustomerTargetForm(targetForm); setQuickCustomerOpen(true); }} />}
-      </div>
+    <Form.Item name="buyerCustomerKey" label="Khách hàng trong danh bạ">
+      <ContactSelect
+        type="customer"
+        allowClear
+        placeholder="Chọn khách hàng để điền thông tin"
+        onChange={(value, contact) => {
+          if (contact) {
+            setCustomers((prev) => [...prev.filter((item) => item.key !== contact.key), contact]);
+          }
+          applyBuyerContact(targetForm, value);
+        }}
+        onCreated={(customer) => {
+          setCustomers((prev) => [...prev.filter((item) => item.key !== customer.key), customer]);
+          targetForm.setFieldsValue({ buyerCustomerKey: customer.key });
+          applyBuyerContact(targetForm, customer.key);
+        }}
+      />
     </Form.Item>
   );
 

@@ -24,6 +24,8 @@ import {
 } from '@ant-design/icons';
 import { useNavigate } from 'react-router-dom';
 import { KTable } from '../../components/KTable';
+import { EmployeeSelect } from '../hr/EmployeeSelect';
+import { DepartmentSelect } from '../finance/FinanceMasterSelects';
 import { Modal, Form, Input, Select, Button, message, Tag, Progress, Card, Tooltip } from '../../custom-ui';
 import { ActivationEmailTemplate, collectionsApi, employeesApi, systemApi, systemBroadcastsApi, type SystemBroadcastInput, type SystemBroadcastRecord } from '../../api/endpoints';
 
@@ -723,24 +725,24 @@ export const AdminSystemNotificationsModule: React.FC = () => {
 
           {targetType === 'employee' && (
             <Form.Item label="Chọn danh sách nhân sự nhận thông báo" required style={{ marginTop: -4 }}>
-              <Select
-                mode="multiple"
+              <EmployeeSelect
+                multiple
+                valueKey="id"
                 placeholder="Chọn một hoặc nhiều nhân sự..."
                 value={selectedEmployees}
-                onChange={setSelectedEmployees}
-                options={employeeOptions}
+                onChange={(vals) => setSelectedEmployees(Array.isArray(vals) ? vals : [])}
               />
             </Form.Item>
           )}
 
           {targetType === 'unit' && (
             <Form.Item label="Chọn danh sách đơn vị nhận thông báo" required style={{ marginTop: -4 }}>
-              <Select
-                mode="multiple"
+              <DepartmentSelect
+                multiple
+                valueKey="name"
                 placeholder="Chọn một hoặc nhiều đơn vị..."
                 value={selectedUnits}
-                onChange={setSelectedUnits}
-                options={unitOptions}
+                onChange={(vals) => setSelectedUnits(Array.isArray(vals) ? vals : [])}
               />
             </Form.Item>
           )}

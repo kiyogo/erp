@@ -73,11 +73,22 @@ export interface CoaAccountRecord {
 
 export interface AssetItemRecord {
   key: string;
+  id?: string;
   code?: string;
+  assetCode?: string;
   name?: string;
+  assetName?: string;
+  serialNo?: string;
+  serialNumber?: string;
   category?: string;
   department?: string;
+  location?: string;
+  currentLocation?: string;
+  assignedTo?: string;
+  assignedToId?: string;
   originalPrice?: number;
+  accumulatedDepreciation?: number;
+  depreciationMonths?: number;
   status?: string;
 }
 
@@ -1053,6 +1064,8 @@ type AssetSelectProps = {
   value?: string;
   onChange?: (value: string) => void;
   onSelectAsset?: (asset?: AssetItemRecord) => void;
+  onCreated?: (asset: AssetItemRecord) => void;
+  filter?: (asset: AssetItemRecord) => boolean;
   valueKey?: 'key' | 'code' | 'name';
   allowClear?: boolean;
   disabled?: boolean;
@@ -1065,6 +1078,8 @@ export const AssetSelect: React.FC<AssetSelectProps> = ({
   value,
   onChange,
   onSelectAsset,
+  onCreated,
+  filter,
   valueKey = 'code',
   allowClear = true,
   disabled = false,
@@ -1108,7 +1123,8 @@ export const AssetSelect: React.FC<AssetSelectProps> = ({
   }, [valueKey]);
 
   const options = useMemo(() => {
-    const base = assets.map((a) => ({
+    const visible = filter ? assets.filter((a) => filter(a) || pickVal(a) === value) : assets;
+    const base = visible.map((a) => ({
       value: pickVal(a),
       label: `${a.code ? `${a.code} · ` : ''}${a.name || a.key}${a.department ? ` (${a.department})` : ''}`,
     }));
@@ -1116,7 +1132,7 @@ export const AssetSelect: React.FC<AssetSelectProps> = ({
       base.unshift({ value, label: value });
     }
     return base;
-  }, [assets, pickVal, value]);
+  }, [assets, filter, pickVal, value]);
 
   const handleQuickCreate = async (vals: Record<string, any>) => {
     setSaving(true);
@@ -1141,6 +1157,7 @@ export const AssetSelect: React.FC<AssetSelectProps> = ({
       await load();
       onChange?.(pickVal(payload));
       onSelectAsset?.(payload);
+      onCreated?.(payload);
       message.success(`Đã thêm tài sản ${name}.`);
       form.resetFields();
       setOpen(false);

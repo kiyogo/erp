@@ -14,6 +14,7 @@ import {
   BellOutlined,
 } from '@ant-design/icons';
 import { KTable } from '../../components/KTable';
+import { DepartmentSelect } from '../finance/FinanceMasterSelects';
 import { Modal, Form, Input, Select, Button, message, Tag, Progress, Drawer } from '../../custom-ui';
 import { useAuth } from '../../context/AuthContext';
 import { downloadFile, generateValidPdfBlob, generateValidXlsxBlob } from '../../utils/fileExporter';
@@ -519,7 +520,7 @@ export const DocumentNotesModule: React.FC = () => {
 
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 14 }}>
             <Form.Item name="assignedToDept" label="Đơn vị thực thi" rules={[{ required: true, message: 'Vui lòng chọn đơn vị thực thi.' }]}>
-              <Select options={departmentOptions} />
+              <DepartmentSelect placeholder="Chọn đơn vị thực thi" />
             </Form.Item>
             <Form.Item name="deadline" label="Hạn chót hoàn thành" rules={[{ required: true, message: 'Vui lòng chọn hạn chót.' }]}>
               <Input type="date" />

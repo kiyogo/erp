@@ -30,7 +30,7 @@ import {
 } from '../../custom-ui';
 import { KTable } from '../../components/KTable';
 import { EmployeeSelect, resolveEmployeeByValue } from '../hr/EmployeeSelect';
-import { DepartmentSelect } from './FinanceMasterSelects';
+import { BankAccountSelect, CoaAccountSelect, DepartmentSelect } from './FinanceMasterSelects';
 import { CRMContactsModule } from '../crm/CRMContactsModule';
 import { dataService } from '../../services/dataService';
 import {
@@ -1964,14 +1964,11 @@ export const CashSettingsModule: React.FC = () => {
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
               <label style={{ fontSize: 13, color: 'var(--text-secondary, #475569)' }}>Tài khoản ngân hàng mặc định</label>
-              <Select
-                showSearch
-                optionFilterProp="label"
+              <BankAccountSelect
                 allowClear
                 placeholder="Chọn tài khoản ngân hàng"
                 value={intForm.defaultBankAccountId || undefined}
                 onChange={(val) => setIntForm((prev) => ({ ...prev, defaultBankAccountId: String(val || '') }))}
-                options={bankSelectOptions}
               />
             </div>
 
@@ -2454,10 +2451,9 @@ export const CashSettingsModule: React.FC = () => {
                       />
                     </td>
                     <td style={{ padding: '8px 10px' }}>
-                      <Select
-                        showSearch
+                      <CoaAccountSelect
                         allowClear
-                        optionFilterProp="label"
+                        leafOnly={false}
                         placeholder={ruleForm.transferType === 'in' ? 'TK ngân hàng (tự động)' : 'Chọn TK Nợ'}
                         value={ruleForm.voucherDefaults.debitAccountCode || undefined}
                         onChange={(val) => {
@@ -2468,14 +2464,12 @@ export const CashSettingsModule: React.FC = () => {
                             voucherDefaults: { ...prev.voucherDefaults, debitAccountCode: code },
                           }));
                         }}
-                        options={buildAccountOptions(ruleForm.voucherDefaults.debitAccountCode, ruleForm.transferType === 'in')}
                       />
                     </td>
                     <td style={{ padding: '8px 10px' }}>
-                      <Select
-                        showSearch
+                      <CoaAccountSelect
                         allowClear
-                        optionFilterProp="label"
+                        leafOnly={false}
                         placeholder={ruleForm.transferType === 'out' ? 'TK ngân hàng (tự động)' : 'Chọn TK Có'}
                         value={ruleForm.voucherDefaults.creditAccountCode || undefined}
                         onChange={(val) => {
@@ -2486,7 +2480,6 @@ export const CashSettingsModule: React.FC = () => {
                             voucherDefaults: { ...prev.voucherDefaults, creditAccountCode: code },
                           }));
                         }}
-                        options={buildAccountOptions(ruleForm.voucherDefaults.creditAccountCode, ruleForm.transferType === 'out')}
                       />
                     </td>
                     <td style={{ padding: '8px 10px' }}>

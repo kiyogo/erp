@@ -20,6 +20,7 @@ import {
   UserOutlined,
 } from '@ant-design/icons';
 import { KTable } from '../../components/KTable';
+import { DepartmentSelect } from '../finance/FinanceMasterSelects';
 import { Button, Form, Input, Modal, Progress, Select, Spin, Tag, Upload, message } from '../../custom-ui';
 import { EnterpriseTask, TaskAssignee, TaskPriority, TaskReportAttachment, tasksApi, filesApi, collectionsApi, employeesApi } from '../../api/endpoints';
 import { useAuth } from '../../context/AuthContext';
@@ -1197,15 +1198,11 @@ export const TasksModule: React.FC<{ mode?: 'admin' | 'employee' }> = ({ mode = 
           <Form.Item name="taskTitle" label="Tên nhiệm vụ" rules={[{ required: true }]}><Input placeholder="Ví dụ: Hoàn thiện báo cáo doanh thu tháng" /></Form.Item>
           {availableUnits.length > 0 && (
             <Form.Item name="unitName" label="Đơn vị">
-              <Select
-                showSearch
+              <DepartmentSelect
+                valueKey="name"
                 allowClear
                 placeholder="Không chọn đơn vị"
-                onChange={handleUnitChange}
-                options={availableUnits.map((unit) => ({ value: unit.name, label: unit.name }))}
-                filterOption={(input, option) =>
-                  (option?.label ?? '').toString().toLowerCase().includes(input.toLowerCase())
-                }
+                onChange={(v) => handleUnitChange(String(v || ''))}
               />
             </Form.Item>
           )}

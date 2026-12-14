@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { PartnerNameField } from '../finance/FinanceMasterSelects';
+import { DepartmentSelect, PartnerNameField } from '../finance/FinanceMasterSelects';
+import { EmployeeSelect } from '../hr/EmployeeSelect';
 import {
   PlusOutlined,
   SearchOutlined,
@@ -529,17 +530,16 @@ export const ConsumablesModule: React.FC = () => {
               <Input type="number" min={1} max={stockActionType === 'export' ? detailItem?.stockQty : 9999} />
             </Form.Item>
             <Form.Item name="department" label="Phòng ban tiếp nhận / Nguồn nhập" rules={[{ required: true }]}>
-              <Select
-                options={deptOptions.length > 0 ? deptOptions : [
-                  { label: 'Ban Giám Đốc', value: 'Ban Giám Đốc' },
-                ]}
-                placeholder="Chọn phòng ban..."
-              />
+              <DepartmentSelect placeholder="Chọn phòng ban..." />
             </Form.Item>
           </div>
 
-          <Form.Item name="receiver" label="Người giao / Cán bộ nhận cấp phát" rules={[{ required: true }]}>
-            <Input placeholder="Ví dụ: Nguyễn Văn Hải" />
+          <Form.Item name="receiverId" label="Người giao / Cán bộ nhận cấp phát" rules={[{ required: true }]}>
+            <EmployeeSelect
+              valueKey="id"
+              placeholder="Chọn nhân sự giao nhận"
+              onSelectEmployee={(emp) => stockForm.setFieldsValue({ receiver: emp ? String(emp.name || emp.fullName || '').trim() : '' })}
+            />
           </Form.Item>
 
           <Form.Item name="reason" label="Lý do &amp; Mục đích sử dụng">

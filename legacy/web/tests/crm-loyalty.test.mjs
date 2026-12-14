@@ -9,6 +9,7 @@ const imports = {
   react: 'globalThis.__loyaltyTest.react', '@ant-design/icons': 'globalThis.__loyaltyTest.icons',
   '../../components/KTable': 'globalThis.__loyaltyTest.ui', '../../custom-ui': 'globalThis.__loyaltyTest.ui',
   '../../api/endpoints': 'globalThis.__loyaltyTest.api', '../../utils/fileExporter': 'globalThis.__loyaltyTest.exporter',
+  './ContactSelect': 'globalThis.__loyaltyTest.ui',
 };
 const executable = outputText.replace(/import\s+([^;]+?)\s+from\s+['"]([^'"]+)['"];?/g, (_, names, path) => {
   assert.ok(imports[path], `Unmocked import: ${path}`);
@@ -36,7 +37,7 @@ test('loyalty UI preserves a request after failure and refreshes actual balances
     useMemo: callback => callback(),
     useEffect: (callback, deps) => { const index = effectCursor++; if (!dependencies[index] || deps.some((value, i) => value !== dependencies[index][i])) { dependencies[index] = deps; effects.push(callback); } },
   };
-  const ui = Object.fromEntries(['KTable', 'Modal', 'Select', 'Button', 'Tag'].map(name => [name, name]));
+  const ui = Object.fromEntries(['KTable', 'Modal', 'Select', 'Button', 'Tag', 'ContactSelect'].map(name => [name, name]));
   ui.Input = Object.assign(function Input() {}, { TextArea: 'TextArea' });
   ui.Form = Object.assign(function Form() {}, { Item: 'FormItem', useForm: () => { const index = formCursor++; forms[index] ||= { values: {}, resetFields() { this.values = {}; }, setFieldsValue(values) { this.values = { ...this.values, ...values }; } }; return [forms[index]]; } });
   ui.message = Object.fromEntries(['success', 'error'].map(level => [level, text => messages.push({ level, text })]));

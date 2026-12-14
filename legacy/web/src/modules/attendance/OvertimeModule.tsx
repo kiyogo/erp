@@ -23,6 +23,7 @@ import {
 import { KTable } from '../../components/KTable';
 import { Modal, Form, Input, Select, Button, message, Tag, Drawer, Card, Tooltip } from '../../custom-ui';
 import { EmployeeSelect } from '../hr/EmployeeSelect';
+import { DepartmentSelect, PositionSelect } from '../finance/FinanceMasterSelects';
 
 export interface EnterpriseOvertimeRecord {
   key: string;
@@ -378,11 +379,8 @@ export const OvertimeModule: React.FC = () => {
             <Form.Item name="code" label="Mã phiếu OT" rules={[{ required: true }]}>
               <Input />
             </Form.Item>
-            <Form.Item name="department" label="Phòng ban" >
-              <Select
-                placeholder="Chọn phòng ban..."
-                options={Array.from(new Set([...departmentOptions.map((item) => item.value), ...employees.map((item) => item.department)].filter(Boolean))).map((value) => ({ label: value, value }))}
-              />
+            <Form.Item name="department" label="Phòng ban">
+              <DepartmentSelect placeholder="Chọn phòng ban..." />
             </Form.Item>
           </div>
 
@@ -391,7 +389,7 @@ export const OvertimeModule: React.FC = () => {
               <EmployeeSelect valueKey="id" onCreated={() => setEmployees(dataService.getEmployees())} onSelectEmployee={(employee) => { if (employee) form.setFieldsValue({ department: employee.department, position: employee.position }); }} />
             </Form.Item>
             <Form.Item name="position" label="Chức danh">
-              <Input />
+              <PositionSelect placeholder="Chọn chức danh..." />
             </Form.Item>
           </div>
 

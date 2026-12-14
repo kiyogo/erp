@@ -28,6 +28,7 @@ import {
   Radio,
   RadioGroup,
 } from '../../custom-ui';
+import { DepartmentSelect } from '../finance/FinanceMasterSelects';
 import { EmployeeSelect, resolveEmployeeByValue } from '../hr/EmployeeSelect';
 import { collectionsApi, EnterpriseEmployee } from '../../api/endpoints';
 import { dataService, resolveCanonicalEntityId } from '../../services/dataService';
@@ -700,10 +701,7 @@ export const ShiftDetailModule: React.FC = () => {
                     rules={[{ required: true, message: 'Vui lòng chọn đơn vị áp dụng' }]}
                     style={{ margin: 0 }}
                   >
-                    <Select
-                      style={{ height: 32, width: '100%' }}
-                      options={orgUnits.map((u) => ({ label: u, value: u }))}
-                    />
+                    <DepartmentSelect valueKey="name" placeholder="Chọn đơn vị áp dụng" />
                   </Form.Item>
                 </div>
 
@@ -884,11 +882,10 @@ export const ShiftDetailModule: React.FC = () => {
                     {targetType === 'departments' && (
                       <div style={{ marginLeft: 24, marginTop: 6 }}>
                         <Form.Item name="selectedDepartments" style={{ margin: 0 }}>
-                          <Select
-                            mode="multiple"
+                          <DepartmentSelect
+                            multiple
+                            valueKey="name"
                             placeholder="Chọn phòng ban áp dụng..."
-                            style={{ width: '100%', height: 32 }}
-                            options={orgUnits.map((u) => ({ label: u, value: u }))}
                           />
                         </Form.Item>
                       </div>

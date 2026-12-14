@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { DownloadOutlined, PlusOutlined, ReloadOutlined, SearchOutlined } from '@ant-design/icons';
+import { ContactSelect } from './ContactSelect';
 import { crmLoyaltyApi, type CrmLoyaltyCustomer, type CrmLoyaltyEntry, type CrmLoyaltySale } from '../../api/endpoints';
 import { KTable } from '../../components/KTable';
 import { Button, Form, Input, Modal, Select, Tag, message } from '../../custom-ui';
@@ -174,11 +175,17 @@ export const LoyaltyModule: React.FC = () => {
 
     <Modal title={entryType === 'earn' ? 'Ghi nhận tích điểm' : 'Đổi điểm lấy thưởng'} open={!!entryType} onCancel={() => setEntryType(null)} footer={null} width={620}>
       <Form form={entryForm} layout="vertical" onFinish={saveEntry} style={{ marginTop: 14 }}>
-        <Form.Item name="customerId" label="Khách hàng" rules={[{ required: true }]}><Select showSearch options={customers.filter((item) => !item.status.toLocaleLowerCase().includes('tạm')).map((item) => ({ value: item.key, label: `${item.code} · ${item.name} · ${item.balance.toLocaleString('vi-VN')} điểm` }))} onChange={(value) => {
-          setSelectedCustomerId(String(value || ''));
-          setSelectedSaleId('');
-          entryForm.setFieldsValue({ saleId: '', reference: '' });
-        }} /></Form.Item>
+        <Form.Item name="customerId" label="Khách hàng" rules={[{ required: true }]}>
+          <ContactSelect
+            type="customer"
+            placeholder="Chọn hoặc thêm khách hàng"
+            onChange={(value) => {
+              setSelectedCustomerId(String(value || ''));
+              setSelectedSaleId('');
+              entryForm.setFieldsValue({ saleId: '', reference: '' });
+            }}
+          />
+        </Form.Item>
         {entryType === 'earn' && <Form.Item name="saleId" label="Chứng từ bán hàng">
           <Select allowClear showSearch placeholder="Chọn chứng từ đã bàn giao" options={sales.filter((sale) => sale.customerId === selectedCustomerId && !entries.some((item) => item.type === 'earn' && item.saleId === sale.key && item.status !== 'Đã hủy')).map((sale) => ({ value: sale.key, label: `${sale.code} · ${sale.documentDate} · ${Number(sale.amount).toLocaleString('vi-VN')} ₫` }))} onChange={(value) => {
             const id = String(value || '');

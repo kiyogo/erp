@@ -19,6 +19,7 @@ import { KTable } from '../../components/KTable';
 import { Modal, Form, Input, Select, Button, message, Tag, Drawer, Card, Tooltip, Alert } from '../../custom-ui';
 import { advancesApi, collectionsApi, financePaymentAccountsApi, systemApi, type FinancePaymentAccount } from '../../api/endpoints';
 import { EmployeeSelect } from '../hr/EmployeeSelect';
+import { BankAccountSelect, CoaAccountSelect, DepartmentSelect } from './FinanceMasterSelects';
 import { downloadFile, generateValidPdfBlob, generateValidXlsxBlob } from '../../utils/fileExporter';
 import { advanceExpenseAccounts, advanceStatus, calculateAdvanceSettlement } from './advanceCalculations';
 
@@ -451,10 +452,7 @@ export const AdvancesModule: React.FC = () => {
               <EmployeeSelect valueKey="id" onSelectEmployee={(employee) => { if (employee?.department) form.setFieldsValue({ department: employee.department }); }} />
             </Form.Item>
             <Form.Item name="department" label="Phòng ban" rules={[{ required: true, message: 'Vui lòng chọn phòng ban' }]}>
-              <Select
-                placeholder="Chọn phòng ban..."
-                options={departmentOptions}
-              />
+              <DepartmentSelect placeholder="Chọn phòng ban..." />
             </Form.Item>
           </div>
 
@@ -609,7 +607,7 @@ export const AdvancesModule: React.FC = () => {
         <Form form={issueForm} layout="vertical" onFinish={handleRecordDisbursement} style={{ marginTop: 14 }}>
           <Alert message="Hệ thống lập phiếu chi Nợ 141 Có tiền đã ghi sổ cái và trừ số dư tài khoản được chọn. Chỉ lưu khi tiền đã giao hoặc chuyển thực tế." type="info" showIcon />
           <Form.Item name="sourceAccountId" label="Chi từ tài khoản tiền" rules={[{ required: true, message: 'Chọn tài khoản ngân hàng hoặc quỹ tiền mặt' }]} style={{ marginTop: 12 }}>
-            <Select options={cashOptions} placeholder="Chọn tài khoản ngân hàng hoặc quỹ" />
+            <BankAccountSelect includePettyCash placeholder="Chọn tài khoản ngân hàng hoặc quỹ" />
           </Form.Item>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
             <Form.Item name="issuedAmount" label="Số tiền cấp (VNĐ)" rules={[{ required: true }]}><Input type="number" min={1} max={selectedAdvance?.advancedAmount} step={1} /></Form.Item>
@@ -631,7 +629,7 @@ export const AdvancesModule: React.FC = () => {
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
             <Form.Item name="expenseAccount" label="Tài khoản ghi Nợ" rules={[{ required: Number(settleSpent) > 0, message: 'Chọn tài khoản chi phí, vật tư hoặc hàng hóa' }]}>
-              <Select showSearch options={expenseAccounts.map((account) => ({ value: account.code, label: `${account.code} · ${account.name}` }))} placeholder="Chọn tài khoản chi tiết" />
+              <CoaAccountSelect placeholder="Chọn tài khoản chi tiết" />
             </Form.Item>
             <Form.Item name="date" label="Ngày quyết toán" rules={[{ required: true }]}><Input type="date" /></Form.Item>
           </div>
@@ -645,7 +643,7 @@ export const AdvancesModule: React.FC = () => {
               <>
                 <Alert type="warning" showIcon message={balance > 0 ? `Nhân viên nộp lại ${balance.toLocaleString('vi-VN')} ₫: hệ thống lập phiếu thu Nợ tiền Có 141.` : `Công ty chi bù ${Math.abs(balance).toLocaleString('vi-VN')} ₫: hệ thống lập phiếu chi Nợ 141 Có tiền.`} />
                 <Form.Item name="sourceAccountId" label={balance > 0 ? 'Thu vào tài khoản tiền' : 'Chi từ tài khoản tiền'} rules={[{ required: true, message: 'Chọn tài khoản ngân hàng hoặc quỹ tiền mặt' }]} style={{ marginTop: 12 }}>
-                  <Select options={cashOptions} placeholder="Chọn tài khoản ngân hàng hoặc quỹ" />
+                  <BankAccountSelect includePettyCash placeholder="Chọn tài khoản ngân hàng hoặc quỹ" />
                 </Form.Item>
                 <Form.Item name="reference" label="Số chứng từ ngân hàng hoặc tham chiếu"><Input /></Form.Item>
               </>

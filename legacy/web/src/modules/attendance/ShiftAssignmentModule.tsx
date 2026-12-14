@@ -21,6 +21,7 @@ import {
 import { KTable } from '../../components/KTable';
 import { Modal, Form, Input, Select, Button, message, Tag, Drawer, Card, Tooltip } from '../../custom-ui';
 import { EmployeeSelect } from '../hr/EmployeeSelect';
+import { DepartmentSelect, PositionSelect } from '../finance/FinanceMasterSelects';
 
 export interface EnterpriseShiftAssignment {
   key: string;
@@ -358,16 +359,13 @@ export const ShiftAssignmentModule: React.FC = () => {
               <EmployeeSelect valueKey="id" onCreated={() => setEmployees(dataService.getEmployees())} onSelectEmployee={(employee) => { if (employee) form.setFieldsValue({ department: employee.department, position: employee.position }); }} />
             </Form.Item>
             <Form.Item name="position" label="Chức danh đảm nhiệm">
-              <Input placeholder="Ví dụ: Senior DevOps Engineer" />
+              <PositionSelect placeholder="Chọn chức danh..." />
             </Form.Item>
           </div>
 
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-            <Form.Item name="department" label="Phòng ban trực thuộc" >
-              <Select
-                placeholder="Chọn phòng ban trực thuộc..."
-                options={Array.from(new Set([...departmentOptions.map((item) => item.value), ...employees.map((item) => item.department)].filter(Boolean))).map((value) => ({ label: value, value }))}
-              />
+            <Form.Item name="department" label="Phòng ban trực thuộc">
+              <DepartmentSelect placeholder="Chọn phòng ban trực thuộc..." />
             </Form.Item>
             <Form.Item name="workHours" label="Khung giờ ca" rules={[{ required: true }]}>
               <Input placeholder="08:00 - 17:30" />

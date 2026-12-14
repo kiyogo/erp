@@ -1,5 +1,5 @@
 import { EmployeeSelect } from '../hr/EmployeeSelect';
-import { DepartmentSelect } from '../finance/FinanceMasterSelects';
+import { AssetSelect, DepartmentSelect } from '../finance/FinanceMasterSelects';
 import { dataService } from '../../services/dataService';
 import React, { useEffect, useState } from 'react';
 import {
@@ -432,17 +432,12 @@ export const AssetTransferModule: React.FC = () => {
               <Input placeholder="Ví dụ: DC-2026-008" />
             </Form.Item>
             <Form.Item name="assetId" label="Tài sản trong danh mục" rules={[{ required: true, message: 'Chọn tài sản' }]}>
-              <Select
-                showSearch
+              <AssetSelect
+                valueKey="key"
                 placeholder="Chọn tài sản"
-                options={assets
-                  .filter((item) => item.status !== 'Đã thanh lý' && Boolean(item.id || item.key))
-                  .map((item) => ({
-                    value: String(item.id || item.key),
-                    label: `${item.code || item.assetCode || item.key} - ${item.name || item.assetName || ''}`,
-                  }))}
-                onChange={(assetId: string) => {
-                  const asset = assets.find((item) => String(item.id || item.key || '') === assetId);
+                filter={(item) => item.status !== 'Đã thanh lý'}
+                onCreated={(created) => setAssets((prev) => [...prev.filter((item) => String(item.id || item.key) !== created.key), created])}
+                onSelectAsset={(asset) => {
                   setOriginLocation(String(asset?.location || ''));
                   form.setFieldsValue({
                     assetCode: asset?.code || asset?.assetCode || '',
@@ -450,6 +445,7 @@ export const AssetTransferModule: React.FC = () => {
                     serialNo: asset?.serialNo || asset?.serialNumber || '',
                     fromLocation: asset?.location || '',
                     fromDepartment: asset?.department || '',
+                    fromCustodianId: asset?.assignedToId || (asset?.assignedTo && asset.assignedTo !== 'Chưa cấp phát' ? asset.assignedTo : undefined),
                     fromCustodian: asset?.assignedTo || '',
                   });
                 }}

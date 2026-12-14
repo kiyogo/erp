@@ -15,6 +15,7 @@ import {
 import { KTable } from '../../components/KTable';
 import { Modal, Form, Input, Select, Button, message, Tag, Progress, Drawer } from '../../custom-ui';
 import { exportRecordToPdf, exportRowsToXlsx } from '../../utils/fileExporter';
+import { EmployeeSelect } from '../hr/EmployeeSelect';
 import { collectionsApi, employeesApi, type EnterpriseEmployee } from '../../api/endpoints';
 import { dataService } from '../../services/dataService';
 
@@ -713,15 +714,12 @@ export const OrgUnitsModule: React.FC = () => {
 
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
             <Form.Item name="managerIds" label="Trưởng đơn vị">
-              <Select
-                mode="multiple"
-                showSearch
+              <EmployeeSelect
+                multiple
+                valueKey="id"
                 allowClear
                 placeholder="Chọn nhân sự trưởng đơn vị"
-                options={employeeOptions}
-                filterOption={(input, option) =>
-                  (option?.label ?? '').toString().toLowerCase().includes(input.toLowerCase())
-                }
+                onCreated={(emp) => setEmployeesList((prev) => [...prev.filter((item) => item.id !== emp.id), emp])}
               />
             </Form.Item>
             <Form.Item name="managerPhone" label="Số điện thoại"><Input placeholder="090x xxx xxx" /></Form.Item>

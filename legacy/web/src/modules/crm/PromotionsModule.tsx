@@ -3,6 +3,8 @@ import {
   DownloadOutlined, EditOutlined, EyeOutlined, PauseCircleOutlined,
   PlayCircleOutlined, PlusOutlined, ReloadOutlined, SearchOutlined,
 } from '@ant-design/icons';
+import { EmployeeSelect } from '../hr/EmployeeSelect';
+import { DepartmentSelect } from '../finance/FinanceMasterSelects';
 import { collectionsApi, crmContactsApi, crmPromotionsApi, employeesApi, type CrmContact, type EnterpriseEmployee } from '../../api/endpoints';
 import { KTable } from '../../components/KTable';
 import { Button, Drawer, Form, Input, Modal, Select, Switch, Tag, message } from '../../custom-ui';
@@ -231,8 +233,8 @@ export const PromotionsModule: React.FC = () => {
           <Form.Item name="amountBasis" label="Căn cứ khuyến mại" rules={[{ required: true }]}><Select options={['Thành tiền trước thuế', 'Thành tiền sau thuế'].map((value) => ({ value, label: value }))} /></Form.Item>
         </div>
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
-          <Form.Item name="orgUnitKeys" label="Cơ cấu tổ chức"><Select mode="multiple" options={orgOptions} placeholder="Chọn đơn vị áp dụng" /></Form.Item>
-          <Form.Item name="employeeIds" label="Nhân viên áp dụng"><Select mode="multiple" options={employeeOptions} placeholder="Chọn nhân viên" /></Form.Item>
+          <Form.Item name="orgUnitKeys" label="Cơ cấu tổ chức"><DepartmentSelect multiple valueKey="id" placeholder="Chọn đơn vị áp dụng" /></Form.Item>
+          <Form.Item name="employeeIds" label="Nhân viên áp dụng"><EmployeeSelect multiple valueKey="id" placeholder="Chọn nhân viên" /></Form.Item>
         </div>
         <Form.Item name="eligibleItemCodes" label="Bộ quà hoặc hàng hóa áp dụng"><Select mode="tags" options={[]} placeholder="Nhập mã hàng hóa rồi nhấn Enter" /></Form.Item>
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>

@@ -16,7 +16,7 @@ import { dataService } from '../../services/dataService';
 import { downloadFile, generateValidXlsxBlob } from '../../utils/fileExporter';
 import { Alert, Button, Drawer, Form, Input, message, Modal, Select, Tabs } from '../../custom-ui';
 import { COUNTERPARTY_TYPE_OPTIONS } from './loanEquityOptions';
-import { PartnerNameField, ProjectSelect } from './FinanceMasterSelects';
+import { BankAccountSelect, CoaAccountSelect, PartnerNameField, ProjectSelect } from './FinanceMasterSelects';
 import { buildLoanDebtReport, buildLoanDueReport, hasUniqueLoanContractCode, isValidLoanDateRange, loanAccountsFor, loanDirectionOf, type LoanDirection } from './loanRules';
 import { LoanMaturityAndAccrualBar } from './TradeAndLoanDepthModals';
 
@@ -662,8 +662,8 @@ export const LoansModule: React.FC<{ defaultType?: string }> = () => {
             <Form.Item name="counterpartyType" label={isLend ? 'Bên vay là' : 'Bên cho vay là'} rules={[{ required: true }]}><Select options={COUNTERPARTY_TYPE_OPTIONS} /></Form.Item>
             <Form.Item name="creditContract" label="Hợp đồng tín dụng"><Input /></Form.Item>
             <Form.Item name="purpose" label="Mục đích vay"><Input /></Form.Item>
-            <Form.Item name="principalAccount" label="Tài khoản hạch toán nợ gốc" rules={[{ required: true, whitespace: true }]}><Select disabled={hasPostedLoanEvents} showSearch options={loanAccountsFor(chartAccounts, accountingRegime, isLend ? 'Tài sản' : 'Nợ phải trả').map(account => ({ value: account.code, label: `${account.code} · ${account.name}` }))} placeholder="Chọn tài khoản chi tiết" /></Form.Item>
-            <Form.Item name="interestAccount" label="Tài khoản hạch toán lãi" rules={[{ required: true, whitespace: true }]}><Select disabled={hasPostedLoanEvents} showSearch options={loanAccountsFor(chartAccounts, accountingRegime, isLend ? 'Doanh thu' : 'Chi phí').map(account => ({ value: account.code, label: `${account.code} · ${account.name}` }))} placeholder="Chọn tài khoản chi tiết" /></Form.Item>
+            <Form.Item name="principalAccount" label="Tài khoản hạch toán nợ gốc" rules={[{ required: true, whitespace: true }]}><CoaAccountSelect disabled={hasPostedLoanEvents} placeholder="Chọn tài khoản chi tiết" /></Form.Item>
+            <Form.Item name="interestAccount" label="Tài khoản hạch toán lãi" rules={[{ required: true, whitespace: true }]}><CoaAccountSelect disabled={hasPostedLoanEvents} placeholder="Chọn tài khoản chi tiết" /></Form.Item>
             <Form.Item name="currency" label="Loại tiền" rules={[{ required: true }]}><Select disabled={hasPostedLoanEvents} options={[{ label: 'VND', value: 'VND' }]} /></Form.Item>
             <Form.Item name="principalAmount" label="Giá trị khoản vay" rules={[{ required: true }]}><Input disabled={hasPostedLoanEvents} type="number" min={1} step={1} /></Form.Item>
             <Form.Item name="termMonths" label="Thời hạn vay (tháng)" rules={[{ required: true }]}><Input disabled={hasPostedLoanEvents} type="number" min={1} step={1} /></Form.Item>
@@ -785,7 +785,7 @@ export const LoansModule: React.FC<{ defaultType?: string }> = () => {
               }} />
             </Form.Item>}
             <Form.Item name="sourceAccountId" label={eventType === 'disbursement' ? 'Tài khoản nhận tiền' : 'Tài khoản chi hoặc nhận tiền'} rules={[{ required: true }]}>
-              <Select options={cashAccounts.map(account => ({ value: account.key, label: `${account.name} · ${account.source === 'bank' ? 'Ngân hàng' : 'Tiền mặt'} · ${money(account.balance)}` }))} placeholder="Chọn tài khoản tiền" />
+              <BankAccountSelect includePettyCash placeholder="Chọn tài khoản tiền" />
             </Form.Item>
             <Form.Item name="principalAmount" label={eventType === 'disbursement' ? 'Tiền gốc giải ngân' : 'Tiền gốc trả hoặc thu'} rules={[{ required: true }]}><Input type="number" min={0} step={1} /></Form.Item>
             {eventType === 'repayment' && <Form.Item name="interestAmount" label={loanDirectionOf(eventLoan) === 'borrow' ? 'Tiền lãi đã trả' : 'Tiền lãi đã thu'} rules={[{ required: true }]}><Input type="number" min={0} step={1} /></Form.Item>}

@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { DepartmentSelect } from '../finance/FinanceMasterSelects';
 import {
   PlusOutlined,
   SearchOutlined,
@@ -567,10 +568,7 @@ export const ShiftRegistrationModule: React.FC = () => {
             rules={[{ required: true, message: 'Vui lòng chọn đơn vị áp dụng' }]}
             style={{ margin: 0 }}
           >
-            <Select
-              style={{ height: 32 }}
-              options={orgUnits.map((u) => ({ label: u, value: u }))}
-            />
+            <DepartmentSelect valueKey="name" placeholder="Chọn đơn vị áp dụng" />
           </Form.Item>
 
           {/* Thời gian */}

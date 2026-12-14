@@ -2,6 +2,7 @@ import React, { useState, useEffect, useLayoutEffect, useMemo, useRef } from 're
 import { createPortal } from 'react-dom';
 import { useNavigate, useParams, useLocation } from 'react-router-dom';
 import { Employee360Panel } from './Employee360Panel';
+import { EmployeeSelect } from './EmployeeSelect';
 import {
   ArrowLeftOutlined,
   UserOutlined,
@@ -4317,21 +4318,15 @@ export const EmployeeFullEditModule: React.FC = () => {
                 </div>
                 <div>
                   <label style={{ display: 'block', fontSize: 12.5, color: 'var(--text-secondary, #475569)', marginBottom: 4 }}>Quản lý trực tiếp</label>
-                  <Select
-                    showSearch
+                  <EmployeeSelect
+                    valueKey="id"
                     allowClear
                     placeholder="Chọn người quản lý trực tiếp"
-                    value={formData.directManager}
-                    onChange={val => handleChange('directManager', val)}
-                    onDropdownVisibleChange={(open) => { if (open) void loadManagerOptions(); }}
-                    loading={isLoadingManagers}
-                    options={
-                      managerOptions.length > 0
-                        ? managerOptions
-                        : formData.directManager
-                          ? [{ label: formData.directManager, value: formData.directManager }]
-                          : []
-                    }
+                    value={(formData as any).directManagerId || formData.directManager || undefined}
+                    onSelectEmployee={(emp) => {
+                      handleChange('directManagerId', emp ? String(emp.id || emp.key || '') : '');
+                      handleChange('directManager', emp ? String(emp.name || emp.fullName || '').trim() : '');
+                    }}
                   />
                 </div>
 
@@ -4345,21 +4340,15 @@ export const EmployeeFullEditModule: React.FC = () => {
                 </div>
                 <div>
                   <label style={{ display: 'block', fontSize: 12.5, color: 'var(--text-secondary, #475569)', marginBottom: 4 }}>Quản lý gián tiếp</label>
-                  <Select
-                    showSearch
+                  <EmployeeSelect
+                    valueKey="id"
                     allowClear
                     placeholder="Chọn người quản lý gián tiếp"
-                    value={formData.indirectManager}
-                    onChange={val => handleChange('indirectManager', val)}
-                    onDropdownVisibleChange={(open) => { if (open) void loadManagerOptions(); }}
-                    loading={isLoadingManagers}
-                    options={
-                      managerOptions.length > 0
-                        ? managerOptions
-                        : formData.indirectManager
-                          ? [{ label: formData.indirectManager, value: formData.indirectManager }]
-                          : []
-                    }
+                    value={(formData as any).indirectManagerId || formData.indirectManager || undefined}
+                    onSelectEmployee={(emp) => {
+                      handleChange('indirectManagerId', emp ? String(emp.id || emp.key || '') : '');
+                      handleChange('indirectManager', emp ? String(emp.name || emp.fullName || '').trim() : '');
+                    }}
                   />
                 </div>
                 <div>

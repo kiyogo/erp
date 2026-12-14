@@ -10,6 +10,8 @@ const imports = {
   '../../components/KTable': 'globalThis.__adminUsersTest.ui', '../../custom-ui': 'globalThis.__adminUsersTest.ui',
   '../../api/endpoints': 'globalThis.__adminUsersTest.api', '../../services/dataService': 'globalThis.__adminUsersTest.services',
   '../../utils/fileExporter': 'globalThis.__adminUsersTest.exporter',
+  '../hr/EmployeeSelect': 'globalThis.__adminUsersTest.ui',
+  '../finance/FinanceMasterSelects': 'globalThis.__adminUsersTest.ui',
 };
 const executable = outputText.replace(/import\s+([^;]+?)\s+from\s+['"]([^'"]+)['"];?/g, (_, names, path) => {
   assert.ok(imports[path], `Unmocked import: ${path}`);
@@ -74,7 +76,7 @@ test('users load all pages, persist CRUD before success, reset actual passwords 
     useRef: initial => { const index = refCursor++; refs[index] ||= { current: initial }; return refs[index]; },
     useEffect: (callback, deps) => { const index = effectCursor++; if (!dependencies[index] || deps.some((value, i) => value !== dependencies[index][i])) { dependencies[index] = deps; effects.push(callback); } },
   };
-  const ui = Object.fromEntries(['KTable', 'Button', 'Select', 'Tag', 'Drawer', 'Card', 'Tooltip', 'Progress'].map(name => [name, name]));
+  const ui = Object.fromEntries(['KTable', 'Button', 'Select', 'Tag', 'Drawer', 'Card', 'Tooltip', 'Progress', 'EmployeeSelect', 'DepartmentSelect', 'PositionSelect'].map(name => [name, name]));
   ui.Input = Object.assign(function Input() {}, { Password: 'Password', TextArea: 'TextArea' });
   ui.Modal = Object.assign(function Modal() {}, { confirm: options => { confirm = options; } });
   ui.Form = Object.assign(function Form() {}, { Item: 'FormItem', useForm: () => { const index = formCursor++; forms[index] ||= { values: {}, resetFields() { this.values = {}; }, setFieldsValue(values) { this.values = { ...this.values, ...values }; } }; return [forms[index]]; } });

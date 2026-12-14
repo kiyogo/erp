@@ -19,6 +19,8 @@ import {
 } from '@ant-design/icons';
 import { KTable } from '../../components/KTable';
 import { Modal, Form, Input, Select, Button, message, Tag, Drawer, Card, Tooltip, Progress } from '../../custom-ui';
+import { EmployeeSelect } from '../hr/EmployeeSelect';
+import { DepartmentSelect, PositionSelect } from '../finance/FinanceMasterSelects';
 import { adminRolesApi, adminSessionsApi, AdminRoleRecord, employeesApi, usersApi } from '../../api/endpoints';
 import { dataService } from '../../services/dataService';
 import { downloadFile, generateValidXlsxBlob } from '../../utils/fileExporter';
@@ -631,16 +633,16 @@ export const AdminUsersModule: React.FC = () => {
               <div style={{ fontSize: 13, fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginBottom: 10 }}>Công việc và liên hệ</div>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
                 <Form.Item name="department" label="Đơn vị công tác">
-                  <Select options={departmentOptions} allowClear placeholder={departmentOptions.length ? 'Chọn đơn vị công tác' : 'Chưa có danh mục đơn vị'} />
+                  <DepartmentSelect allowClear placeholder="Chọn đơn vị công tác" />
                 </Form.Item>
                 <Form.Item name="position" label="Vị trí công việc">
-                  <Input placeholder="Nhập vị trí công việc" />
+                  <PositionSelect allowClear placeholder="Chọn vị trí công việc" />
                 </Form.Item>
                 <Form.Item name="managerId" label="Quản lý trực tiếp">
-                  <Select options={managerOptions} allowClear showSearch placeholder="Chọn quản lý trực tiếp" />
+                  <EmployeeSelect valueKey="id" allowClear placeholder="Chọn quản lý trực tiếp" />
                 </Form.Item>
                 <Form.Item name="jobTitle" label="Chức danh">
-                  <Input placeholder="Nhập chức danh" />
+                  <PositionSelect allowClear placeholder="Chọn chức danh" />
                 </Form.Item>
                 <Form.Item name="status" label="Trạng thái lao động">
                   <Select options={[{ label: 'Chính thức', value: 'Chính thức' }, { label: 'Thử việc', value: 'Thử việc' }, { label: 'Đã nghỉ việc', value: 'Đã nghỉ việc' }]} />

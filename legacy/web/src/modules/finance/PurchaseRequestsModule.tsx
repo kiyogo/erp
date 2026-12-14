@@ -8,7 +8,7 @@ import {
   TeamOutlined,
 } from '@ant-design/icons';
 import { KTable } from '../../components/KTable';
-import { InventoryItemSelect } from './FinanceMasterSelects';
+import { DepartmentSelect, InventoryItemSelect } from './FinanceMasterSelects';
 import {
   Button,
   Form,
@@ -326,7 +326,11 @@ export const PurchaseRequestsModule: React.FC = () => {
         <Form form={form} layout="vertical" onFinish={handleCreate} style={{ marginTop: 14 }}>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', columnGap: 14 }}>
             <Form.Item name="departmentKey" label="Đơn vị yêu cầu" rules={[{ required: true, message: 'Vui lòng chọn đơn vị yêu cầu.' }]}>
-              <Select placeholder="Chọn đơn vị" options={departments.map((item) => ({ label: item.name, value: item.key }))} />
+              <DepartmentSelect
+                valueKey="id"
+                placeholder="Chọn đơn vị"
+                onCreated={(u) => setDepartments((prev) => [...prev.filter((d) => d.key !== u.key), { key: u.key, name: String(u.name || u.unitName || u.key) }])}
+              />
             </Form.Item>
             <Form.Item name="deliveryDeadline" label="Hạn giao hàng" rules={[{ required: true, message: 'Vui lòng chọn hạn giao hàng.' }]}>
               <Input type="date" />

@@ -69,6 +69,7 @@ import { useEffect } from 'react';
 import { collectionsApi, employeesApi, systemApi, type EnterpriseEmployee } from '../../api/endpoints';
 import { dataService } from '../../services/dataService';
 import { EmployeeSelect } from '../hr/EmployeeSelect';
+import { DepartmentSelect } from '../finance/FinanceMasterSelects';
 import { WHOLE_COMPANY_SCOPE, applyAuditScan, auditBook, auditSummary, missingAssets, type AuditAsset } from './assetAuditRules';
 
 export const AssetAuditModule: React.FC = () => {
@@ -533,10 +534,7 @@ export const AssetAuditModule: React.FC = () => {
               <Input placeholder="Ví dụ: Trụ sở chính, tầng 3" />
             </Form.Item>
             <Form.Item name="department" label="Phòng ban chịu trách nhiệm">
-              <Select
-                options={deptOptions}
-                placeholder="Chọn phòng ban..."
-              />
+              <DepartmentSelect placeholder="Chọn phòng ban..." />
             </Form.Item>
           </div>
 

@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { Alert, Button, Form, Input, Modal, Select, message } from '../../custom-ui';
+import { Alert, Button, Form, Input, Modal, message } from '../../custom-ui';
+import { BankAccountSelect } from './FinanceMasterSelects';
 import { financeDocumentsApi, financePaymentAccountsApi, type FinanceDocument, type FinancePaymentAccount } from '../../api/endpoints';
 import { documentPaymentInfo } from './tradeAdjustments';
 
@@ -54,7 +55,7 @@ export const DocumentPaymentModal: React.FC<{ target: FinanceDocument | null; on
         <Form form={form} layout="vertical" onFinish={submit} style={{ marginTop: 14 }}>
           <Alert type="info" showIcon message={`${target.partnerName}: còn ${formatMoney(info.remaining)} (đã trừ hàng trả lại, giảm giá)`} description={`Hệ thống lập ${info.type === 'Thu' ? 'phiếu thu' : 'phiếu chi'} đã ghi sổ cái, đổi số dư tài khoản tiền được chọn và cộng vào số đã thanh toán của chứng từ.`} />
           <Form.Item name="sourceAccountId" label="Tài khoản tiền" rules={[{ required: true, message: 'Chọn tài khoản ngân hàng hoặc quỹ tiền mặt' }]} style={{ marginTop: 12 }}>
-            <Select options={accounts.map((account) => ({ value: account.key, label: `${account.name} · số dư ${formatMoney(account.balance)}` }))} placeholder="Chọn tài khoản ngân hàng hoặc quỹ" />
+            <BankAccountSelect includePettyCash placeholder="Chọn tài khoản ngân hàng hoặc quỹ" />
           </Form.Item>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
             <Form.Item name="amount" label="Số tiền" rules={[{ required: true }]}><Input type="number" min={1} max={info.remaining} /></Form.Item>

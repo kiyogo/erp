@@ -986,12 +986,15 @@ const SalesDocumentsModule: React.FC = () => {
         <Form form={linkForm} layout="vertical" onFinish={linkCustomer} style={{ marginTop: 14 }}>
           <div style={{ marginBottom: 14 }}>{linkTarget?.code} · {linkTarget?.partnerName}</div>
           <Form.Item name="customerId" label="Khách hàng trong danh bạ" rules={[{ required: true }]}>
-            <Select showSearch options={linkOptions.map((item) => ({ value: item.key, label: `${item.code} · ${item.name}` }))} />
+            <ContactSelect
+              type="customer"
+              placeholder="Chọn hoặc thêm khách hàng trong danh bạ"
+              onCreated={(c) => setCustomers((prev) => [...prev.filter((item) => item.key !== c.key), c])}
+            />
           </Form.Item>
-          {!linkOptions.length && <div style={{ color: 'var(--text-muted, #64748B)', marginBottom: 14 }}>Không có khách hàng hoạt động có tên khớp chứng từ.</div>}
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 14 }}>
             <Button onClick={() => setLinkTarget(null)}>Hủy</Button>
-            <Button type="primary" htmlType="submit" disabled={!linkOptions.length} loading={saving} style={{ backgroundColor: '#009688', borderColor: '#009688' }}>Lưu liên kết</Button>
+            <Button type="primary" htmlType="submit" loading={saving} style={{ backgroundColor: '#009688', borderColor: '#009688' }}>Lưu liên kết</Button>
           </div>
         </Form>
       </Modal>

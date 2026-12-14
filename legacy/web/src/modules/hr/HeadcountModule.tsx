@@ -19,6 +19,7 @@ import { KTable } from '../../components/KTable';
 import { Modal, Form, Input, Select, Button, message, Tag, Progress, Drawer, Card, Tooltip } from '../../custom-ui';
 import { exportRecordToPdf, exportRowsToXlsx } from '../../utils/fileExporter';
 import { useEffect } from 'react';
+import { DepartmentSelect, PositionSelect } from '../finance/FinanceMasterSelects';
 import { collectionsApi } from '../../api/endpoints';
 import { dataService } from '../../services/dataService';
 
@@ -330,12 +331,7 @@ export const HeadcountModule: React.FC = () => {
         <Form form={form} layout="vertical" onFinish={handleCreate} style={{ marginTop: 14 }}>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
             <Form.Item name="department" label="Phòng ban trực thuộc" rules={[{ required: true }]}>
-              <Select
-                options={deptOptions.length > 0 ? deptOptions : [
-                  { label: 'Ban Giám Đốc', value: 'Ban Giám Đốc' },
-                ]}
-                placeholder="Chọn phòng ban..."
-              />
+              <DepartmentSelect placeholder="Chọn phòng ban..." />
             </Form.Item>
             <Form.Item name="positionCode" label="Mã vị trí định biên" rules={[{ required: true }]}>
               <Input />
@@ -343,11 +339,7 @@ export const HeadcountModule: React.FC = () => {
           </div>
 
           <Form.Item name="position" label="Tên vị trí / Chức danh công việc" rules={[{ required: true }]}>
-            {posOptions.length > 0 ? (
-              <Select options={posOptions} placeholder="Chọn chức danh công việc..." />
-            ) : (
-              <Input placeholder="Ví dụ: Kỹ sư Trí tuệ Nhân tạo & Xử lý Dữ liệu lớn" />
-            )}
+            <PositionSelect placeholder="Chọn chức danh công việc..." />
           </Form.Item>
 
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 12 }}>

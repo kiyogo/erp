@@ -14,7 +14,7 @@ import {
 import { KTable } from '../../components/KTable';
 import { Modal, Drawer, Form, Input, Select, Button, message, Tag, Alert, Progress, Checkbox } from '../../custom-ui';
 import { EmployeeSelect } from '../hr/EmployeeSelect';
-import { PartnerNameField } from '../finance/FinanceMasterSelects';
+import { AssetSelect, PartnerNameField } from '../finance/FinanceMasterSelects';
 import { collectionsApi, employeesApi, type EnterpriseEmployee } from '../../api/endpoints';
 import { dataService } from '../../services/dataService';
 import { downloadFile, generateValidPdfBlob, generateValidXlsxBlob } from '../../utils/fileExporter';
@@ -364,10 +364,17 @@ export const AssetMaintenanceModule: React.FC = () => {
             ]} /></Form.Item>
           </div>
           <Form.Item name="assetId" label="Tài sản trong danh mục" rules={[{ required: true, message: 'Chọn tài sản thật trong danh mục.' }]}>
-            <Select showSearch placeholder="Chọn tài sản" options={eligibleAssets.map((asset) => ({ value: String(asset.id || asset.key), label: `${asset.code || asset.assetCode || asset.key} · ${asset.name || asset.assetName || 'Tài sản'} · ${asset.status}` }))} onChange={(assetId) => {
-              const asset = eligibleAssets.find((entry) => String(entry.id || entry.key) === assetId);
-              if (asset && !form.getFieldValue('location')) form.setFieldsValue({ location: asset.location || asset.currentLocation || asset.department || '' });
-            }} />
+            <AssetSelect
+              valueKey="key"
+              placeholder="Chọn tài sản"
+              filter={(asset) => asset.status !== 'Đã thanh lý' && asset.status !== 'Đã mất'}
+              onCreated={(created) => setAssets((prev) => [...prev.filter((item) => String(item.id || item.key) !== created.key), created])}
+              onSelectAsset={(asset) => {
+                if (asset && !form.getFieldValue('location')) {
+                  form.setFieldsValue({ location: asset.location || asset.currentLocation || asset.department || '' });
+                }
+              }}
+            />
           </Form.Item>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
             <Form.Item name="maintenanceType" label="Loại hình bảo dưỡng" rules={[{ required: true }]}><Select options={[

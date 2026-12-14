@@ -22,6 +22,7 @@ import {
 import { KTable } from '../../components/KTable';
 import { Modal, Form, Input, Select, Button, message, Tag, Drawer, Card, Tooltip } from '../../custom-ui';
 import { EmployeeSelect } from '../hr/EmployeeSelect';
+import { DepartmentSelect } from '../finance/FinanceMasterSelects';
 
 export interface EnterpriseAlertItem {
   key: string;
@@ -397,11 +398,8 @@ export const AttendanceAlertsModule: React.FC = () => {
             <Form.Item name="employeeName" label="Nhân viên vi phạm" rules={[{ required: true }]}>
               <EmployeeSelect valueKey="id" onCreated={() => setEmployees(dataService.getEmployees())} onSelectEmployee={(employee) => { if (employee) form.setFieldsValue({ department: employee.department }); }} />
             </Form.Item>
-            <Form.Item name="department" label="Phòng ban trực thuộc" >
-              <Select
-                placeholder="Chọn phòng ban trực thuộc..."
-                options={Array.from(new Set([...departmentOptions.map((item) => item.value), ...employees.map((item) => item.department)].filter(Boolean))).map((value) => ({ label: value, value }))}
-              />
+            <Form.Item name="department" label="Phòng ban trực thuộc">
+              <DepartmentSelect placeholder="Chọn phòng ban trực thuộc..." />
             </Form.Item>
           </div>
 

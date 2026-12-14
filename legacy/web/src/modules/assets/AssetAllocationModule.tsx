@@ -20,6 +20,7 @@ import {
 import { KTable } from '../../components/KTable';
 import { Modal, Drawer, Form, Input, Select, Button, message, Card, Tag, Alert } from '../../custom-ui';
 import { EmployeeSelect } from '../hr/EmployeeSelect';
+import { AssetSelect, DepartmentSelect, PositionSelect } from '../finance/FinanceMasterSelects';
 
 export interface AllocationItem {
   key: string;
@@ -478,21 +479,13 @@ export const AssetAllocationModule: React.FC = () => {
 
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1.2fr 1fr', gap: 14 }}>
             <Form.Item name="assetId" label="Tài sản trong danh mục" rules={[{ required: true, message: 'Chọn tài sản trong danh mục' }]}>
-              <Select
-                showSearch
+              <AssetSelect
+                valueKey="key"
                 placeholder="Chọn tài sản..."
-                options={assets
-                  .filter((asset) => Boolean(asset.id || asset.key))
-                  .map((asset) => {
-                    const assetId = String(asset.id || asset.key);
-                    return {
-                      label: `${asset.code || asset.assetCode} - ${asset.name || asset.assetName} (${asset.status || 'Chưa rõ trạng thái'})`,
-                      value: assetId,
-                    };
-                  })}
-                onChange={(assetId: string) => {
-                  const asset = assets.find((item) => String(item.id || item.key || '') === String(assetId));
-                  setQuotaAssetId(String(assetId || ''));
+                onCreated={(created) => setAssets((prev) => [...prev.filter((item) => String(item.id || item.key) !== created.key), created])}
+                onSelectAsset={(asset) => {
+                  const assetId = String(asset?.id || asset?.key || '');
+                  setQuotaAssetId(assetId);
                   form.setFieldsValue({
                     assetCode: asset?.code || asset?.assetCode || '',
                     assetName: asset?.name || asset?.assetName || '',
@@ -527,17 +520,10 @@ export const AssetAllocationModule: React.FC = () => {
               />
             </Form.Item>
             <Form.Item name="position" label="Chức vụ">
-              {posOptions.length > 0 ? (
-                <Select options={posOptions} placeholder="Chọn chức vụ..." />
-              ) : (
-                <Input placeholder="Ví dụ: Senior DevOps" />
-              )}
+              <PositionSelect placeholder="Chọn chức vụ..." />
             </Form.Item>
             <Form.Item name="department" label="Phòng ban" rules={[{ required: true }]}>
-              <Select
-                options={deptOptions}
-                placeholder="Chọn phòng ban..."
-              />
+              <DepartmentSelect placeholder="Chọn phòng ban..." />
             </Form.Item>
           </div>
 

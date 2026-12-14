@@ -20,6 +20,7 @@ import {
 import { KTable } from '../../components/KTable';
 import { Modal, Form, Input, Select, Button, message, Tag, Drawer, Card, Tooltip, Progress } from '../../custom-ui';
 import { EmployeeSelect } from '../hr/EmployeeSelect';
+import { DepartmentSelect, PositionSelect } from '../finance/FinanceMasterSelects';
 
 export interface EnterpriseLeaveSummaryItem {
   key: string;
@@ -369,11 +370,8 @@ export const LeaveSummaryModule: React.FC = () => {
             <Form.Item name="employeeCode" label="Mã nhân viên" rules={[{ required: true }]}>
               <Input readOnly />
             </Form.Item>
-            <Form.Item name="department" label="Phòng ban trực thuộc" >
-              <Select
-                placeholder="Chọn phòng ban trực thuộc..."
-                options={Array.from(new Set([...departmentOptions.map((item) => item.value), ...employees.map((item) => item.department)].filter(Boolean))).map((value) => ({ label: value, value }))}
-              />
+            <Form.Item name="department" label="Phòng ban trực thuộc">
+              <DepartmentSelect placeholder="Chọn phòng ban trực thuộc..." />
             </Form.Item>
           </div>
 
@@ -382,7 +380,7 @@ export const LeaveSummaryModule: React.FC = () => {
               <EmployeeSelect valueKey="id" onCreated={() => setEmployees(dataService.getEmployees())} onSelectEmployee={(employee) => { if (employee) { const existing = data.find((item) => item.employeeCode === employee.code && (item.year || new Date().getFullYear()) === Number(form.getFieldValue('year'))); form.setFieldsValue({ ...(existing || {}), employeeName: employee.key, employeeCode: employee.code, department: employee.department, position: employee.position, seniorityQuota: (existing as any)?.seniorityQuota ?? seniorityDays(employee.joinDate, Number(form.getFieldValue('year'))), usedLeaves: (existing as any)?.openingUsedLeaves ?? existing?.usedLeaves ?? 0 }); } }} />
             </Form.Item>
             <Form.Item name="position" label="Chức danh">
-              <Input placeholder="Ví dụ: Senior DevOps" />
+              <PositionSelect placeholder="Chọn chức danh..." />
             </Form.Item>
           </div>
 

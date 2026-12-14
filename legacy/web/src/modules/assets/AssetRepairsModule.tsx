@@ -18,7 +18,7 @@ import {
 } from '@ant-design/icons';
 import { KTable } from '../../components/KTable';
 import { Modal, Drawer, Form, Input, Select, Button, message, Card, Tag, Alert, Progress } from '../../custom-ui';
-import { DepartmentSelect, PartnerNameField } from '../finance/FinanceMasterSelects';
+import { AssetSelect, DepartmentSelect, PartnerNameField } from '../finance/FinanceMasterSelects';
 import { EmployeeSelect } from '../hr/EmployeeSelect';
 
 export interface RepairItem {
@@ -546,17 +546,11 @@ export const AssetRepairsModule: React.FC = () => {
 
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1.2fr 1fr', gap: 14 }}>
             <Form.Item name="assetId" label="Tài sản trong danh mục" rules={[{ required: true, message: 'Chọn tài sản trong danh mục' }]}>
-              <Select
-                showSearch
+              <AssetSelect
+                valueKey="key"
                 placeholder="Chọn tài sản..."
-                options={assets
-                  .filter((asset) => Boolean(asset.id || asset.key))
-                  .map((asset) => ({
-                    label: `${asset.code || asset.assetCode} - ${asset.name || asset.assetName} (${asset.status || 'Chưa rõ trạng thái'})`,
-                    value: String(asset.id || asset.key),
-                  }))}
-                onChange={(assetId: string) => {
-                  const asset = assets.find((item) => String(item.id || item.key || '') === String(assetId));
+                onCreated={(created) => setAssets((prev) => [...prev.filter((item) => String(item.id || item.key) !== created.key), created])}
+                onSelectAsset={(asset) => {
                   form.setFieldsValue({
                     assetCode: asset?.code || asset?.assetCode || '',
                     assetName: asset?.name || asset?.assetName || '',

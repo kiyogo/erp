@@ -1692,8 +1692,13 @@ export const EmployeeHistoryModule: React.FC<{ defaultType?: HistoryRecord['type
             <Form.Item name="decisionNumber" label="Số Quyết định">
               <Input placeholder="Số quyết định thực tế" maxLength={160} />
             </Form.Item>
-            <Form.Item name="signer" label="Người ký">
-              <Input placeholder="Người ký quyết định thực tế" maxLength={200} />
+            <Form.Item name="signerId" label="Người ký">
+              <EmployeeSelect
+                valueKey="id"
+                allowClear
+                placeholder="Chọn người ký quyết định"
+                onSelectEmployee={(emp) => form.setFieldsValue({ signer: emp ? String(emp.name || emp.fullName || '').trim() : '' })}
+              />
             </Form.Item>
           </div>
 
