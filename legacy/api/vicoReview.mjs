@@ -2102,7 +2102,7 @@ export async function runWorkspaceReview(db, {
           {
             maxRows: 60000,
             deadlineMs,
-            keysetBaseSql: "SELECT id, code, transaction_type, source, source_account_id, source_document, amount, transaction_date, status, note FROM finance_cash_transactions WHERE status <> 'Đã hủy'",
+            keysetBaseSql: "SELECT id, code, transaction_type, source, source_account_id, source_document, category, amount, transaction_date, status, note FROM finance_cash_transactions WHERE status <> 'Đã hủy'",
             keysetIdColumn: 'id',
             countSql: "SELECT COUNT(*) AS cnt FROM finance_cash_transactions WHERE status <> 'Đã hủy'",
           },
@@ -2137,6 +2137,19 @@ export async function runWorkspaceReview(db, {
           source: 'tax_hub_bank_transactions vs finance_cash_transactions',
           reason: `Tiền vào chưa ghi: ${totalIn.toLocaleString('vi-VN')} đ; Tiền ra chưa ghi: ${totalOut.toLocaleString('vi-VN')} đ.`,
           action: 'Rà soát tính chất từng khoản (bán hàng, góp vốn, lãi, chi phí) rồi đối soát ghi sổ.',
+          route: '/admin/finance/cash/transactions',
+        }));
+      }
+
+      for (const entry of cashRes.rows) {
+        if (!inDateRange(entry.transaction_date, range) || !needsPartsReview(entry)) continue;
+        findings.push(makeFinding({
+          id: 'parts-source-' + entry.id, ruleId: 'PARTS_SOURCE_REVIEW', group: meta.key,
+          severity: 'suspect', refCode: entry.code, date: entry.transaction_date,
+          title: 'Kiểm tra mục đích mua linh kiện và chứng từ gốc',
+          source: 'finance_cash_transactions', amountVnd: Number(entry.amount || 0),
+          reason: 'Phiếu chi mua linh kiện chưa ghi chứng từ gốc. Có thể đã có hồ sơ ở phân hệ khác.',
+          action: 'Tìm chứng từ mua trước. Phân biệt nhập kho bán lại, sửa chữa, dùng nội bộ và ứng trước.',
           route: '/admin/finance/cash/transactions',
         }));
       }
@@ -3161,9 +3174,19 @@ export async function runWorkspaceReview(db, {
 // 4. SEMANTIC INTENT CLASSIFIER FOR SERVER-SIDE PROACTIVE ORCHESTRATION
 // =========================================================================
 
+export function needsPartsReview(entry) {
+  return entry.transaction_type === 'Chi' && entry.status === 'Đã hoàn thành'
+    && !String(entry.source_document || '').trim()
+    && /\blinh kien\b/.test(normalizeVnText(entry.category || ''));
+}
+
 export function classifyVicoIntent(userText = '', sessionState = null) {
   const norm = normalizeVnText(userText);
   if (!norm) return { kind: 'general', runProactiveReview: false };
+
+  if (/^(?:check|kiem tra|ra soat|viec gi can lam(?: nua)?|con viec gi(?: nua)?)(?: giup(?: toi)?| nha| nhe)?[?!. ]*$/.test(norm)) {
+    return { kind: 'broad_review', runProactiveReview: true, groups: null, periodPreset: '' };
+  }
 
   // Greetings & short acknowledgments MUST NOT trigger a workspace scan!
   if (/^(chao|xin chao|hi|hello|hey|alo|cam on|thanks|thank you|ok|oke|okay|duoc roi|tot roi|da hieu)(?:\s+(?:vico|ban|nha|nhe|em|anh|chi))?[!.\s]*$/.test(norm)) {
