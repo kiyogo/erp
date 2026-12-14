@@ -287,7 +287,16 @@ export function computeElevenPointAuditReport({
   for (const e of postedGl) {
     let eDr = 0n;
     let eCr = 0n;
-    for (const l of Array.isArray(e.lines) ? e.lines : []) {
+    const entryLines =
+      Array.isArray(e.lines) && e.lines.length > 0
+        ? e.lines
+        : (e.debitAccount || e.creditAccount) && toBigIntVnd(e.amount) > 0n
+          ? [
+              ...(e.debitAccount ? [{ account: e.debitAccount, debit: e.amount, credit: 0 }] : []),
+              ...(e.creditAccount ? [{ account: e.creditAccount, debit: 0, credit: e.amount }] : []),
+            ]
+          : [];
+    for (const l of entryLines) {
       const dr = toBigIntVnd(l.debit);
       const cr = toBigIntVnd(l.credit);
       eDr += dr;
@@ -309,7 +318,9 @@ export function computeElevenPointAuditReport({
 
   // Group 2: Tiền mặt & Tiền gửi (âm quỹ, phiếu nháp/chưa hoàn tất)
   const periodCash = (Array.isArray(cashVouchers) ? cashVouchers : []).filter((c) => inRange(c.transaction_date || c.date));
-  const pendingCash = periodCash.filter((c) => c.status && !['Hoàn thành', 'Đã duyệt', 'Đã ghi sổ'].includes(c.status));
+  const pendingCash = periodCash.filter(
+    (c) => c.status && !['Đã hoàn thành', 'Hoàn thành', 'Đã duyệt', 'Đã ghi sổ', 'Đã hủy'].includes(c.status),
+  );
   let pettyNet = 0n;
   for (const c of periodCash) {
     if (c.source === 'petty' || c.source === 'cash') {
