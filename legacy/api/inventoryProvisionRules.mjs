@@ -4,12 +4,15 @@
 // chưa đối chiếu văn bản gốc. Hệ thống chưa kiểm tra điều kiện được trừ thuế TNDN (hóa đơn chứng từ, thời điểm, bảng kê chi tiết).
 
 // quantity là số lượng tồn; unitCost, nrvUnit tính theo đơn vị. Kết quả làm tròn đồng.
-export function provisionLine({ quantity, unitCost, nrvUnit, previous = 0 }) {
+export function provisionLine({ quantity, unitCost, nrvUnit, previous }) {
   const cost = Math.round(Number(quantity || 0) * Number(unitCost || 0));
   const nrv = Math.round(Number(quantity || 0) * Number(nrvUnit || 0));
   const required = Math.max(0, cost - nrv);
-  const prev = Math.max(0, Math.round(Number(previous || 0)));
-  return { cost, nrv, required, previous: prev, adjustment: required - prev };
+  if (previous !== undefined && previous !== null) {
+    const prev = Math.max(0, Math.round(Number(previous || 0)));
+    return { cost, nrv, required, previous: prev };
+  }
+  return { cost, nrv, required };
 }
 
 // Tổng hợp một kỳ lập: lines gồm mặt hàng được đánh giá lại và mặt hàng đã có dự phòng kỳ trước nhưng không còn được lập (hoàn nhập).
