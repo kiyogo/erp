@@ -60,7 +60,7 @@ export const AccountingReportCenterPanel: React.FC = () => {
         setActiveReport(first);
       }
     } catch (err: any) {
-      message.error(err?.response?.data?.message || 'Không tải được danh mục 9 chủ đề báo cáo kế toán.');
+      message.error(err?.response?.data?.message || 'Không tải được danh mục chủ đề báo cáo kế toán.');
     } finally {
       setCatalogLoading(false);
     }
@@ -149,7 +149,7 @@ export const AccountingReportCenterPanel: React.FC = () => {
             style={{ width: 280 }}
             onChange={(val: string) => setSelectedThemeKey(val)}
             options={[
-              { value: 'all', label: `Tất cả 9 chủ đề (${totalReportCount} báo cáo)` },
+              { value: 'all', label: `Tất cả ${themes.length || 10} chủ đề (${totalReportCount} báo cáo)` },
               ...themes.map((t) => ({ value: t.key, label: `${t.label} (${t.reports.length})` })),
             ]}
           />

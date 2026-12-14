@@ -31,6 +31,7 @@ import { AccountingCodesAndDimensionsPanel } from './AccountingCodesAndDimension
 import { FxRevaluationAndCatalogCodesPanel } from './FxRevaluationAndCatalogCodesPanel';
 import { MisaUtilitiesAndElevenAuditPanel } from './MisaUtilitiesAndElevenAuditPanel';
 import { RecurringAndAiVoucherPanel } from './RecurringAndAiVoucherPanel';
+import { DualBookBranchConsolidationPanel } from './DualBookBranchConsolidationPanel';
 
 interface LedgerEntry {
   key: string;
@@ -179,7 +180,7 @@ export const GeneralLedgerModule: React.FC<{ subType?: string }> = () => {
   const [reverseDate, setReverseDate] = useState('');
   const [reopenModalOpen, setReopenModalOpen] = useState(false);
   const [reopenReason, setReopenReason] = useState('');
-  const [closeSubTab, setCloseSubTab] = useState<'audit' | 'elevenAudit' | 'lock' | 'closing' | 'trash' | 'renumber' | 'numbering' | 'codes' | 'entrySettings' | 'fx' | 'catalogCodes' | 'batchAndMerge' | 'recurringAndAi' | 'assetDepth'>('audit');
+  const [closeSubTab, setCloseSubTab] = useState<'audit' | 'elevenAudit' | 'lock' | 'closing' | 'trash' | 'renumber' | 'numbering' | 'codes' | 'entrySettings' | 'fx' | 'catalogCodes' | 'batchAndMerge' | 'recurringAndAi' | 'assetDepth' | 'dualBookAndBranch'>('audit');
   const [txCodesCatalog, setTxCodesCatalog] = useState<any[]>([]);
   const [statCodesCatalog, setStatCodesCatalog] = useState<any[]>([]);
   const [entryStatCodes, setEntryStatCodes] = useState<Record<string, string>>({});
@@ -715,6 +716,7 @@ export const GeneralLedgerModule: React.FC<{ subType?: string }> = () => {
               { value: 'fx', label: 'Tỷ giá và Đánh giá 4131' },
               { value: 'recurringAndAi', label: 'Bút toán định kỳ và AI' },
               { value: 'assetDepth', label: 'TSCĐ 412, 212 và Kiểm kê' },
+              { value: 'dualBookAndBranch', label: '2 Sổ, Trường mở rộng và Hợp nhất' },
               { value: 'catalogCodes', label: 'Mã tự động và Kiểm mã' },
             ]}
           />
@@ -731,6 +733,7 @@ export const GeneralLedgerModule: React.FC<{ subType?: string }> = () => {
           {closeSubTab === 'fx' && <FxRevaluationAndCatalogCodesPanel mode="fx" />}
           {closeSubTab === 'recurringAndAi' && <RecurringAndAiVoucherPanel mode="recurringAndAi" />}
           {closeSubTab === 'assetDepth' && <RecurringAndAiVoucherPanel mode="assetDepth" />}
+          {closeSubTab === 'dualBookAndBranch' && <DualBookBranchConsolidationPanel />}
           {closeSubTab === 'catalogCodes' && <FxRevaluationAndCatalogCodesPanel mode="catalogCodes" />}
 
           {closeSubTab === 'closing' && (

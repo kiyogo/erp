@@ -47,18 +47,24 @@ export const REPORT_CENTER_THEMES = [
   },
   {
     key: 'trade',
-    label: '3. Mua hàng và Bán hàng',
+    label: '3. Mua hàng, Bán hàng, POS và TMĐT',
     reports: [
       { id: 'sales_register', code: 'BH-01', title: 'Bảng kê Chứng từ bán hàng và Doanh thu', description: 'Chi tiết doanh thu, chiết khấu, thuế GTGT đầu ra và tình trạng thu.' },
       { id: 'purchase_register', code: 'MH-01', title: 'Bảng kê Chứng từ mua hàng và Chi phí', description: 'Chi tiết giá trị mua, thuế GTGT đầu vào và công nợ NCC.' },
+      { id: 'price_policies', code: 'CSG-01', title: 'Bảng tổng hợp Chính sách giá bán theo nhóm KH và bậc số lượng', description: 'Toàn bộ biểu giá, chiết khấu theo bậc số lượng và hiệu lực.' },
+      { id: 'pos_shifts_orders', code: 'POS-01', title: 'Báo cáo doanh thu Bán lẻ tại quầy POS và Chốt ca', description: 'Doanh thu tiền mặt, chuyển khoản VietQR và chênh lệch két theo ca.' },
+      { id: 'rma_tickets', code: 'RMA-01', title: 'Báo cáo Bảo hành RMA, Đòi hãng 1388 và Dự phòng 3521', description: 'Theo dõi phiếu tiếp nhận bảo hành, chi phí linh kiện và khoản đòi hãng.' },
+      { id: 'customs_vouchers', code: 'XNK-01', title: 'Bảng kê Tờ khai Xuất Nhập Khẩu, Thuế NK, TTĐB và BVMT', description: 'Chi tiết trị giá CIF/FOB, thuế NK 3333, TTĐB 3332, BVMT 33381 và VAT NK 33312.' },
+      { id: 'ecommerce_orders', code: 'EC-01', title: 'Báo cáo Đối soát Sàn TMĐT Shopee và TikTok Shop', description: 'Tổng doanh thu gộp, chiết khấu shop, phí sàn 641 và tiền thực nhận 1388.' },
     ],
   },
   {
     key: 'inventory',
-    label: '4. Hàng tồn kho',
+    label: '4. Hàng tồn kho và Đa ĐVT',
     reports: [
       { id: 'inventory_stock', code: 'S07-DN', title: 'Tổng hợp Nhập Xuất Tồn kho hàng hóa', description: 'Số lượng tồn, đơn giá và tổng giá trị tồn kho theo mã hàng.' },
       { id: 'inventory_vouchers', code: 'BK-KHO', title: 'Bảng kê Phiếu nhập kho, xuất kho và chuyển kho', description: 'Toàn bộ chứng từ luân chuyển kho theo kỳ.' },
+      { id: 'uom_conversions', code: 'DVT-01', title: 'Bảng quy đổi Đa đơn vị tính và Mã quy cách kho', description: 'Hệ số quy đổi đơn vị chính, đơn vị phụ và quy cách kỹ thuật hàng hóa.' },
     ],
   },
   {
@@ -71,11 +77,13 @@ export const REPORT_CENTER_THEMES = [
   },
   {
     key: 'tax',
-    label: '6. Thuế GTGT, TNDN và TNCN',
+    label: '6. Thuế GTGT, TNDN, TNCN và KBNN',
     reports: [
       { id: 'vat_output_register', code: '01-1/GTGT', title: 'Bảng kê Hóa đơn điện tử bán ra (Đầu ra)', description: 'Tổng hợp HĐĐT đã phát hành, mã CQT và tiền thuế đầu ra.' },
       { id: 'vat_input_register', code: '01-2/GTGT', title: 'Bảng kê Hóa đơn điện tử mua vào (Đầu vào)', description: 'Hóa đơn XML đầu vào và kiểm tra điều kiện khấu trừ 5 triệu.' },
       { id: 'vat_three_way', code: 'DC-GTGT', title: 'Báo cáo Đối chiếu 3 chiều thuế GTGT', description: 'So khớp Cổng HĐĐT, Tờ khai 01/GTGT và Sổ Cái 1331/33311.' },
+      { id: 'treasury_c102', code: 'C1-02/NS', title: 'Bảng kê Giấy nộp tiền Ngân sách Nhà nước (C1-02/NS)', description: 'Theo dõi nghĩa vụ nộp thuế theo Chương, Tiểu mục KBNN và trạng thái hạch toán.' },
+      { id: 'risky_suppliers', code: 'RR-MST', title: 'Báo cáo Rà soát Nhà cung cấp rủi ro về thuế và hóa đơn', description: 'Danh sách MST rủi ro và cảnh báo mức độ phơi nhiễm hóa đơn đầu vào.' },
     ],
   },
   {
@@ -83,16 +91,20 @@ export const REPORT_CENTER_THEMES = [
     label: '7. Tài sản cố định, CCDC và Tiền vay',
     reports: [
       { id: 'fixed_assets', code: 'S09-DN', title: 'Sổ Tài sản cố định và Hao mòn lũy kế', description: 'Nguyên giá, khấu hao lũy kế và giá trị còn lại TSCĐ.' },
+      { id: 'asset_stocktakes', code: 'KK-TSCD', title: 'Bảng tổng hợp Biên bản kiểm kê Tài sản cố định', description: 'Đối chiếu số lượng, hiện trạng sổ sách với thực tế kiểm kê tại phòng ban.' },
       { id: 'prepaid_242', code: 'PB-242', title: 'Bảng phân bổ CCDC và Chi phí trả trước (TK 242)', description: 'Theo dõi tổng giá trị, mức phân bổ tháng và giá trị còn lại.' },
       { id: 'loans_maturity', code: 'S11-DN', title: 'Báo cáo Tiền vay ngắn hạn 3411 và dài hạn 3412', description: 'Tách kỳ hạn <=12 tháng / >12 tháng và dự báo trả nợ 30 ngày / 6 tháng.' },
     ],
   },
   {
     key: 'gl_bctc',
-    label: '8. Sổ sách kế toán và Báo cáo tài chính',
+    label: '8. Sổ sách kế toán, Giá thành và BCTC',
     reports: [
       { id: 'general_ledger', code: 'S03a-DN', title: 'Sổ Nhật ký chung và Sổ Cái tổng hợp', description: 'Toàn bộ bút toán Nợ/Có đã ghi Sổ Cái theo ngày hạch toán.' },
       { id: 'trial_balance', code: 'F01-CDPS', title: 'Bảng Cân đối phát sinh các tài khoản', description: 'Tổng phát sinh Nợ, phát sinh Có và số dư cuối kỳ từng tài khoản.' },
+      { id: 'deferred_3387', code: 'DT-3387', title: 'Bảng theo dõi và Phân bổ Doanh thu nhận trước (TK 3387)', description: 'Tổng giá trị hợp đồng nhận trước, đã ghi nhận TK 511 và số dư chờ phân bổ.' },
+      { id: 'recurring_entries', code: 'BT-DK', title: 'Danh mục Bút toán phân bổ định kỳ tự động', description: 'Các mẫu bút toán lặp hàng tháng/quý và lịch sử chạy gần nhất.' },
+      { id: 'costing_six_runs', code: 'GT-6PP', title: 'Tổng hợp Kỳ tính Giá thành 6 phương pháp (TK 154 -> 155/632)', description: 'Chi phí dở dang, tập hợp 621/622/627 và giá thành đơn vị thành phẩm.' },
       { id: 'voucher_trash', code: 'TRASH-1Y', title: 'Nhật ký Thùng rác chứng từ và Số chứng từ bảo toàn', description: 'Danh sách chứng từ đã xóa mềm lưu 1 năm và số hiệu đã cấp.' },
     ],
   },
@@ -103,6 +115,22 @@ export const REPORT_CENTER_THEMES = [
       { id: 'pnl_department', code: 'QT-BP', title: 'Báo cáo Lãi lỗ theo Bộ phận', description: 'Tổng hợp Doanh thu, Chi phí và Lãi lỗ ròng theo phòng ban.' },
       { id: 'pnl_project', code: 'QT-DA', title: 'Báo cáo Lãi lỗ theo Công trình và Dự án', description: 'Hiệu quả kinh doanh theo từng dự án đầu tư hoặc hợp đồng.' },
       { id: 'pnl_cost_item', code: 'QT-KMCP', title: 'Cơ cấu Chi phí theo Khoản mục chi phí', description: 'Phân tích chi tiết các nhóm khoản mục chi phí vận hành.' },
+    ],
+  },
+  {
+    key: 'misa_cross_checks',
+    label: '10. Đối chiếu chéo 11 nhóm và Hợp nhất chi nhánh',
+    reports: [
+      { id: 'eleven_point_audit', code: 'KT-11N', title: 'Báo cáo Tổng hợp Kiểm tra Đối chiếu 11 nhóm nghiệp vụ', description: 'Quét tự động toàn bộ 11 nhóm kiểm tra sổ sách trước khi lập BCTC.' },
+      { id: 'reconcile_cash_gl', code: 'DC-111', title: 'Đối chiếu Sổ Quỹ Tiền mặt với Sổ Cái TK 111', description: 'So khớp tổng thu chi thực tế quỹ tiền mặt với số liệu hạch toán TK 111.' },
+      { id: 'reconcile_bank_gl', code: 'DC-112', title: 'Đối chiếu Sao kê Ngân hàng với Sổ Cái TK 112', description: 'So khớp phát sinh tài khoản ngân hàng với số dư Sổ Cái TK 112.' },
+      { id: 'reconcile_ar_gl', code: 'DC-131', title: 'Đối chiếu Công nợ Phải thu khách hàng với Sổ Cái TK 131', description: 'Phát hiện chênh lệch giữa chứng từ bán hàng và chi tiết công nợ 131.' },
+      { id: 'reconcile_ap_gl', code: 'DC-331', title: 'Đối chiếu Công nợ Phải trả NCC với Sổ Cái TK 331', description: 'Phát hiện chênh lệch giữa chứng từ mua hàng và chi tiết công nợ 331.' },
+      { id: 'reconcile_inv_gl', code: 'DC-156', title: 'Đối chiếu Giá trị Kho với Sổ Cái TK 152, 155, 156', description: 'So khớp giá trị tồn kho chi tiết với số dư tài khoản hàng tồn kho.' },
+      { id: 'reconcile_fa_gl', code: 'DC-211', title: 'Đối chiếu Sổ Tài sản cố định với Sổ Cái TK 211, 214', description: 'Kiểm tra khớp nguyên giá và hao mòn lũy kế TSCĐ với Sổ Cái.' },
+      { id: 'reconcile_242_gl', code: 'DC-242', title: 'Đối chiếu CCDC và Chi phí trả trước với Sổ Cái TK 242', description: 'So khớp giá trị còn lại chờ phân bổ của TK 242 giữa sổ theo dõi và Sổ Cái.' },
+      { id: 'reconcile_vat_einvoice', code: 'DC-HD', title: 'Đối chiếu Hóa đơn điện tử đã xuất với Thuế đầu ra TK 33311', description: 'Phát hiện chênh lệch tiền thuế GTGT trên HĐĐT và bút toán Sổ Cái.' },
+      { id: 'branch_consolidation', code: 'HN-CN', title: 'Báo cáo Kết quả kinh doanh Hợp nhất đa chi nhánh', description: 'Tổng hợp doanh thu, chi phí theo từng chi nhánh và loại trừ nội bộ.' },
     ],
   },
 ];

@@ -1816,6 +1816,34 @@ export const generalLedgerApi = {
     api.delete<{ deleted: boolean }>(`/finance/recurring-entries/${encodeURIComponent(key)}`),
   extractAiVoucherDraft: (rawText: string) =>
     api.post<{ draft: any }>('/finance/ai/extract-voucher-draft', { rawText }),
+  listSixMethodCosting: () =>
+    api.get<{ methods: Array<{ key: string; label: string }>; runs: any[] }>('/finance/costing/six-methods'),
+  calculateSixMethodCosting: (payload: Record<string, unknown>) =>
+    api.post<any>('/finance/costing/six-methods/calculate', payload),
+  saveAndPostSixMethodCosting: (payload: Record<string, unknown>) =>
+    api.post<{ item: any; glRecord: any | null }>('/finance/costing/six-methods/save-and-post', payload),
+  listCustomsVouchers: () =>
+    api.get<{ items: any[] }>('/finance/trade/customs-vouchers'),
+  previewCustomsTaxes: (payload: Record<string, unknown>) =>
+    api.post<any>('/finance/trade/customs-preview', payload),
+  createCustomsVoucher: (payload: Record<string, unknown>) =>
+    api.post<{ item: any; glRecord: any | null }>('/finance/trade/customs-vouchers', payload),
+  getDualBookAndCustomFields: () =>
+    api.get<{ activeBook: 'financial' | 'management'; managementBookEnabled: boolean; defaultEntryTargetBook: 'both' | 'financial' | 'management'; customFields: Array<{ index: number; key: string; label: string; type: string; enabled: boolean }>; updatedAt?: string; updatedBy?: string }>('/finance/books/dual-book-and-custom-fields'),
+  saveDualBookAndCustomFields: (payload: Record<string, unknown>) =>
+    api.put<any>('/finance/books/dual-book-and-custom-fields', payload),
+  getBranchConsolidationReport: (params?: { from?: string; to?: string }) =>
+    api.get<any>('/finance/consolidation/branch-report', { params }),
+  createBranchAllocation: (payload: Record<string, unknown>) =>
+    api.post<{ item: any; glRecord: any | null }>('/finance/consolidation/branch-allocation', payload),
+  createInterbranchElimination: (payload: Record<string, unknown>) =>
+    api.post<{ item: any }>('/finance/consolidation/eliminations', payload),
+  getEcommerceChannelsAndSettlements: () =>
+    api.get<{ channels: any[]; settlements: any[] }>('/finance/ecommerce/channels'),
+  saveEcommerceChannels: (channels: any[]) =>
+    api.put<{ channels: any[] }>('/finance/ecommerce/channels', { channels }),
+  reconcileAndPostEcommerce: (payload: Record<string, unknown>) =>
+    api.post<{ item: any; glRecord: any | null }>('/finance/ecommerce/reconcile-and-post', payload),
 };
 
 export const inputEInvoicesApi = {

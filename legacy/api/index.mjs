@@ -123,6 +123,14 @@ import {
   convertUomQuantity,
   evaluateSalesPricePolicy,
 } from './misaGapP2Engine.mjs';
+import {
+  COSTING_SIX_METHODS,
+  DEFAULT_CUSTOM_FIELDS_CONFIG,
+  allocateSharedCostToBranches,
+  computeImportExportCustomsTaxes,
+  computeSixMethodCosting,
+  reconcileEcommerceSettlement,
+} from './misaGapP3Engine.mjs';
 import { computeThreeWayVatReconciliation } from './vatClosingAndReconcile.mjs';
 import { LEAVE_TYPES, MIN_REST_BETWEEN_SHIFTS_HOURS, addDaysIsoDate, annualLeaveEntitlement, carryOverDays, annualLeaveLabel, isMinor, leaveDaysProblem, normalizeLeaveType, nightHoursOfShift, overtimeMinMultiplier, restBetweenShiftsHours, shiftLegalProblems } from './attendanceRules.mjs';
 import { documentPaymentPlan, paymentJournalLines } from './paymentRules.mjs';
@@ -13996,6 +14004,205 @@ async function handleRequest(request, response) {
         { from, to },
       );
       rows = pnl.rows.map((r) => [r.code, r.name, r.revenue, r.expense, r.profit, r.entryCount]);
+    } else if (reportId === 'price_policies') {
+      title = 'Bảng tổng hợp Chính sách giá bán theo nhóm KH và bậc số lượng';
+      headers = ['Mã CSG', 'Tên chính sách', 'SKU áp dụng', 'Nhóm KH', 'SL tối thiểu', 'Giá áp dụng (VND)', 'Chiết khấu (%)', 'Hiệu lực từ', 'Hiệu lực đến', 'Ưu tiên'];
+      const list = await db.prepare("SELECT payload_json FROM collection_records WHERE scope = 'finance_sales_price_policies' ORDER BY created_at DESC").all();
+      rows = list.map((r) => parseJsonObject(r.payload_json)).map((p) => [
+        p.code || '', p.name || '', p.sku || '*', p.customerGroup || 'all', Number(p.minQty || 1),
+        Number(p.unitPrice || 0), Number(p.discountPct || 0), p.validFrom || '', p.validTo || '', Number(p.priority || 10),
+      ]);
+    } else if (reportId === 'pos_shifts_orders') {
+      title = 'Báo cáo doanh thu Bán lẻ tại quầy POS và Chốt ca';
+      headers = ['Mã ca', 'Ngày mở', 'Thu ngân', 'Đầu ca (VND)', 'Tiền mặt thu', 'Chuyển khoản VietQR', 'Số đơn', 'Thực kiểm két', 'Chênh lệch', 'Trạng thái'];
+      const list = await db.prepare("SELECT payload_json FROM collection_records WHERE scope = 'finance_pos_shifts' ORDER BY created_at DESC").all();
+      rows = list.map((r) => parseJsonObject(r.payload_json)).filter((p) => inDate(p.openedAt)).map((p) => [
+        p.code || '', String(p.openedAt || '').slice(0, 10), p.cashierName || '', Number(p.openingCash || 0),
+        Number(p.cashSalesVnd || 0), Number(p.transferSalesVnd || 0), Number(p.orderCount || 0),
+        Number(p.closingCashActual || 0), Number(p.cashDifference || 0), p.status || '',
+      ]);
+    } else if (reportId === 'rma_tickets') {
+      title = 'Báo cáo Bảo hành RMA, Đòi hãng 1388 và Dự phòng 3521';
+      headers = ['Mã RMA', 'Ngày nhận', 'Khách hàng', 'Sản phẩm', 'Serial/IMEI', 'Đòi hãng TK 1388', 'Phí ngoài BH', 'Dự phòng 3521', 'Trạng thái'];
+      const list = await db.prepare("SELECT payload_json FROM collection_records WHERE scope = 'finance_rma_tickets' ORDER BY created_at DESC").all();
+      rows = list.map((r) => parseJsonObject(r.payload_json)).filter((p) => inDate(p.receivedDate)).map((p) => [
+        p.code || '', p.receivedDate || '', p.customerName || '', p.productName || '', p.serialNumber || '',
+        Number(p.manufacturerClaim1388Vnd || 0), Number(p.outOfWarrantyFeeVnd || 0), Number(p.provision3521Vnd || 0), p.status || '',
+      ]);
+    } else if (reportId === 'customs_vouchers') {
+      title = 'Bảng kê Tờ khai Xuất Nhập Khẩu, Thuế NK, TTĐB, BVMT và Tài nguyên';
+      headers = ['Số tờ khai', 'Loại hình', 'Ngày tờ khai', 'Đối tác', 'Trị giá CIF/T.Thuế', 'Thuế NK/XK (3333)', 'Thuế TTĐB (3332)', 'Thuế BVMT (33381)', 'VAT NK (33312)', 'Thuế TN (3336)', 'Giá trị kho'];
+      const list = await db.prepare("SELECT payload_json FROM collection_records WHERE scope = 'finance_customs_vouchers' ORDER BY created_at DESC").all();
+      rows = list.map((r) => parseJsonObject(r.payload_json)).filter((p) => inDate(p.voucherDate)).map((p) => [
+        p.declarationNo || '', p.direction === 'export' ? 'Xuất khẩu' : p.direction === 'resource' ? 'Thuế Tài nguyên' : 'Nhập khẩu',
+        p.voucherDate || '', p.partnerName || '', Number(p.cifVnd || 0), Number(p.importOrExportTaxVnd || 0),
+        Number(p.exciseTaxVnd || 0), Number(p.envTaxVnd || 0), Number(p.vatImportVnd || 0), Number(p.resourceTaxVnd || 0), Number(p.inventoryValueVnd || 0),
+      ]);
+    } else if (reportId === 'ecommerce_orders') {
+      title = 'Báo cáo Đối soát Sàn TMĐT Shopee và TikTok Shop';
+      headers = ['Mã đợt đối soát', 'Sàn TMĐT', 'Ngày đối soát', 'Số đơn', 'Doanh thu gộp (5111)', 'Chiết khấu (521)', 'Phí sàn (641)', 'Thuế sàn khấu trừ', 'Tiền thực nhận (1388)', 'Chứng từ GL'];
+      const list = await db.prepare("SELECT payload_json FROM collection_records WHERE scope = 'finance_ecommerce_settlements' ORDER BY created_at DESC").all();
+      rows = list.map((r) => parseJsonObject(r.payload_json)).filter((p) => inDate(p.settlementDate)).map((p) => [
+        p.code || '', p.channel || '', p.settlementDate || '', Number(p.orderCount || 0),
+        Number(p.summary?.grossTotalVnd || 0), Number(p.summary?.discountTotalVnd || 0), Number(p.summary?.feeTotalVnd || 0),
+        Number(p.summary?.taxWithheldTotalVnd || 0), Number(p.summary?.netPayoutTotalVnd || 0), p.glVoucherCode || '',
+      ]);
+    } else if (reportId === 'uom_conversions') {
+      title = 'Bảng quy đổi Đa đơn vị tính và Mã quy cách kho';
+      headers = ['Mã hàng (SKU)', 'Tên hàng hóa', 'ĐVT chính', 'ĐVT phụ', 'Hệ số quy đổi', 'Mã quy cách', 'Ghi chú'];
+      const list = await db.prepare("SELECT payload_json FROM collection_records WHERE scope = 'finance_inventory_uom_conversions' ORDER BY created_at DESC").all();
+      rows = list.map((r) => parseJsonObject(r.payload_json)).map((p) => [
+        p.sku || '', p.itemName || '', p.baseUnit || '', p.secondaryUnit || '', Number(p.conversionRate || 1), p.specCode || '', p.note || '',
+      ]);
+    } else if (reportId === 'treasury_c102') {
+      title = 'Bảng kê Giấy nộp tiền Ngân sách Nhà nước (C1-02/NS)';
+      headers = ['Số giấy nộp tiền', 'Ngày nộp', 'Chương', 'Tiểu mục', 'Tên sắc thuế', 'Kỳ thuế', 'Số tiền (VND)', 'TK Nợ', 'Chứng từ GL'];
+      const list = await db.prepare("SELECT payload_json FROM collection_records WHERE scope = 'finance_treasury_payments' ORDER BY created_at DESC").all();
+      rows = list.map((r) => parseJsonObject(r.payload_json)).filter((p) => inDate(p.paymentDate)).map((p) => [
+        p.voucherNo || '', p.paymentDate || '', p.chapterCode || '', p.subItemCode || '', p.subItemName || '', p.taxPeriod || '',
+        Number(p.amountVnd || 0), p.taxAccount || '', p.glVoucherCode || '',
+      ]);
+    } else if (reportId === 'risky_suppliers') {
+      title = 'Báo cáo Rà soát Nhà cung cấp rủi ro về thuế và hóa đơn';
+      headers = ['Mã số thuế', 'Tên đơn vị rủi ro', 'Nguồn cảnh báo', 'Mức độ', 'Số HĐ đầu vào khớp', 'Tổng tiền phơi nhiễm (VND)', 'Ghi chú'];
+      const [riskRow, inRows, docRows] = await Promise.all([
+        db.prepare("SELECT value_json FROM kv_store WHERE key = 'finance_risky_tax_codes' LIMIT 1").get(),
+        db.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'finance_input_einvoices'").all(),
+        db.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'finance_documents'").all(),
+      ]);
+      const watchlist = riskRow ? parseJsonArray(riskRow.value_json) : [];
+      const scan = scanRiskySupplierExposure({
+        watchlist,
+        inputInvoices: inRows.map((r) => parseJsonObject(r.payload_json)),
+        purchaseDocs: docRows.map((r) => parseJsonObject(r.payload_json)).filter((d) => d.documentType === 'purchase'),
+      });
+      const hitByMst = new Map((scan.hits || []).map((h) => [String(h.taxCode || '').trim(), h]));
+      rows = watchlist.map((w) => {
+        const hit = hitByMst.get(String(w.taxCode || '').trim());
+        return [
+          w.taxCode || '', w.companyName || '', w.source || 'Cảnh báo Cơ quan Thuế', w.severity || 'Cao',
+          Number(hit?.matchedCount || 0), Number(hit?.totalExposureVnd || 0), w.note || '',
+        ];
+      });
+    } else if (reportId === 'asset_stocktakes') {
+      title = 'Bảng tổng hợp Biên bản kiểm kê Tài sản cố định';
+      headers = ['Mã biên bản', 'Ngày kiểm kê', 'Phòng ban', 'Trưởng ban', 'Tổng TS sổ sách', 'Thực tế kiểm kê', 'Chênh lệch', 'Kết luận'];
+      const list = await db.prepare("SELECT payload_json FROM collection_records WHERE scope = 'finance_asset_stocktakes' ORDER BY created_at DESC").all();
+      rows = list.map((r) => parseJsonObject(r.payload_json)).filter((p) => inDate(p.stocktakeDate)).map((p) => [
+        p.code || '', p.stocktakeDate || '', p.department || 'Toàn doanh nghiệp', p.committeeLead || '',
+        Number(p.bookCount || 0), Number(p.actualCount || 0), Number(p.actualCount || 0) - Number(p.bookCount || 0), p.conclusion || '',
+      ]);
+    } else if (reportId === 'deferred_3387') {
+      title = 'Bảng theo dõi và Phân bổ Doanh thu nhận trước (TK 3387)';
+      headers = ['Mã hồ sơ', 'Khách hàng', 'Nội dung', 'Ngày bắt đầu', 'Số kỳ', 'Tổng nhận trước (3387)', 'Đã ghi nhận 511', 'Còn lại 3387', 'Trạng thái'];
+      const list = await db.prepare("SELECT payload_json FROM collection_records WHERE scope = 'finance_deferred_revenue' ORDER BY created_at DESC").all();
+      rows = list.map((r) => parseJsonObject(r.payload_json)).map((p) => [
+        p.code || '', p.customerName || '', p.name || '', p.startDate || '', Number(p.months || 0),
+        Number(p.totalAmountVnd || 0), Number(p.recognizedAmountVnd || 0), Number(p.remainingAmountVnd || 0), p.status || '',
+      ]);
+    } else if (reportId === 'recurring_entries') {
+      title = 'Danh mục Bút toán phân bổ định kỳ tự động';
+      headers = ['Mã mẫu', 'Tên bút toán', 'Chu kỳ', 'TK Nợ', 'TK Có', 'Số tiền (VND)', 'Số lần chạy', 'Lần chạy gần nhất'];
+      const list = await db.prepare("SELECT payload_json FROM collection_records WHERE scope = 'finance_recurring_entries' ORDER BY created_at DESC").all();
+      rows = list.map((r) => parseJsonObject(r.payload_json)).map((p) => [
+        p.code || '', p.name || '', p.frequency || 'monthly', p.debitAccount || '', p.creditAccount || '',
+        Number(p.amount || 0), Number(p.runCount || 0), p.lastRunDate || '',
+      ]);
+    } else if (reportId === 'costing_six_runs') {
+      title = 'Tổng hợp Kỳ tính Giá thành 6 phương pháp (TK 154 -> 155/632)';
+      headers = ['Mã kỳ GT', 'Ngày tính', 'Phương pháp', 'DD Đầu kỳ', 'Chi phí phát sinh', 'DD Cuối kỳ', 'Tổng giá thành TP', 'TK kết chuyển', 'Chứng từ GL'];
+      const list = await db.prepare("SELECT payload_json FROM collection_records WHERE scope = 'finance_costing_six_runs' ORDER BY created_at DESC").all();
+      rows = list.map((r) => parseJsonObject(r.payload_json)).filter((p) => inDate(p.periodDate)).map((p) => [
+        p.code || '', p.periodDate || '', p.methodLabel || p.method || '', Number(p.openingWipVnd || 0),
+        Number(p.totalIncurredVnd || 0), Number(p.closingWipVnd || 0), Number(p.totalFinishedCostVnd || 0),
+        p.targetDebitAccount || '155', p.glVoucherCode || '',
+      ]);
+    } else if (
+      reportId === 'eleven_point_audit'
+      || reportId.startsWith('reconcile_')
+    ) {
+      const effFrom = from || `${todayInVietnam().slice(0, 4)}-01-01`;
+      const effTo = to || `${todayInVietnam().slice(0, 4)}-12-31`;
+      const [glRows, cashRows, bankRows, docRows, invRows, invTxRows, assetRows, prepRows, defRows, outInvRows, inInvRows, costRows] = await Promise.all([
+        db.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'finance_general_ledger'").all(),
+        db.prepare('SELECT id, code, type, source, amount, status, transaction_date FROM finance_cash_transactions').all(),
+        db.prepare('SELECT id, bank_name FROM finance_bank_accounts').all(),
+        db.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'finance_documents'").all(),
+        db.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'finance_inventory'").all(),
+        db.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'finance_inventory_transactions'").all(),
+        db.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'asset_items'").all(),
+        db.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'finance_prepaid'").all(),
+        db.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'finance_deferred_revenue'").all(),
+        db.prepare("SELECT id, invoice_series, invoice_number, issued_date, vat_amount, total_amount, status FROM tax_hub_einvoices WHERE status NOT IN ('cancelled', 'voided_draft')").all(),
+        db.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'finance_input_einvoices'").all(),
+        db.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'finance_costing'").all(),
+      ]);
+      const auditReport = computeElevenPointAuditReport({
+        from: effFrom,
+        to: effTo,
+        glEntries: glRows.map((r) => ({ ...parseJsonObject(r.payload_json), key: r.record_key })),
+        cashVouchers: cashRows,
+        bankAccounts: bankRows,
+        documents: docRows.map((r) => ({ ...parseJsonObject(r.payload_json), key: r.record_key })),
+        inventoryItems: invRows.map((r) => ({ ...parseJsonObject(r.payload_json), key: r.record_key })),
+        inventoryVouchers: invTxRows.map((r) => ({ ...parseJsonObject(r.payload_json), key: r.record_key })),
+        assets: assetRows.map((r) => ({ ...parseJsonObject(r.payload_json), key: r.record_key })),
+        prepaids: prepRows.map((r) => ({ ...parseJsonObject(r.payload_json), key: r.record_key })),
+        deferredRevenues: defRows.map((r) => ({ ...parseJsonObject(r.payload_json), key: r.record_key })),
+        outputEInvoices: outInvRows,
+        inputEInvoices: inInvRows.map((r) => ({ ...parseJsonObject(r.payload_json), key: r.record_key })),
+        costingRecords: costRows.map((r) => ({ ...parseJsonObject(r.payload_json), key: r.record_key })),
+      });
+      const filterMap = {
+        reconcile_cash_gl: [1],
+        reconcile_bank_gl: [2],
+        reconcile_ar_gl: [3],
+        reconcile_ap_gl: [4],
+        reconcile_inv_gl: [5],
+        reconcile_fa_gl: [6],
+        reconcile_242_gl: [7],
+        reconcile_vat_einvoice: [8, 9],
+      };
+      const wantedGroups = filterMap[reportId];
+      const matched = wantedGroups
+        ? (auditReport.groups || []).filter((g) => wantedGroups.includes(Number(g.groupNo)))
+        : (auditReport.groups || []);
+      title = wantedGroups ? `Báo cáo Đối chiếu chi tiết (${reportId})` : 'Báo cáo Tổng hợp Kiểm tra Đối chiếu 11 nhóm nghiệp vụ';
+      headers = ['Nhóm', 'Tên nhóm kiểm tra', 'Trạng thái', 'Số cảnh báo', 'Số liệu sổ chi tiết (VND)', 'Số liệu Sổ Cái (VND)', 'Chênh lệch (VND)', 'Chi tiết kiểm tra'];
+      rows = matched.map((g) => [
+        g.groupNo, g.title, g.status === 'pass' ? 'Khớp đúng' : g.status === 'warn' ? 'Cảnh báo' : 'Lệch cần xử lý',
+        Number(g.issueCount || 0), Number(g.subLedgerVnd || 0), Number(g.generalLedgerVnd || 0),
+        Number(g.differenceVnd || 0), (g.details || []).slice(0, 3).join('; '),
+      ]);
+    } else if (reportId === 'branch_consolidation') {
+      title = 'Báo cáo Kết quả kinh doanh Hợp nhất đa chi nhánh';
+      headers = ['Đơn vị / Chi nhánh', 'Doanh thu (VND)', 'Chi phí (VND)', 'Lợi nhuận trước loại trừ', 'Số bút toán GL'];
+      const [glRows, elimRows] = await Promise.all([
+        db.prepare("SELECT payload_json FROM collection_records WHERE scope = 'finance_general_ledger'").all(),
+        db.prepare("SELECT payload_json FROM collection_records WHERE scope = 'finance_interbranch_eliminations'").all(),
+      ]);
+      const byBranch = new Map();
+      for (const r of glRows) {
+        const e = parseJsonObject(r.payload_json);
+        if (!inDate(e.entryDate) || (e.status && e.status !== 'Đã ghi sổ cái')) continue;
+        const branch = String(e.branchName || e.department || e.statCodes?.department || 'Trụ sở chính').trim() || 'Trụ sở chính';
+        if (!byBranch.has(branch)) byBranch.set(branch, { rev: 0, exp: 0, count: 0 });
+        const slot = byBranch.get(branch);
+        slot.count += 1;
+        for (const l of Array.isArray(e.lines) ? e.lines : []) {
+          const acc = String(l.account || '').trim();
+          if (/^(511|515|711)/.test(acc)) slot.rev += Number(l.credit || 0) - Number(l.debit || 0);
+          if (/^(632|635|641|642|811|821)/.test(acc)) slot.exp += Number(l.debit || 0) - Number(l.credit || 0);
+        }
+      }
+      rows = Array.from(byBranch.entries()).map(([b, s]) => [b, Math.round(s.rev), Math.round(s.exp), Math.round(s.rev - s.exp), s.count]);
+      const elimTotal = elimRows
+        .map((r) => parseJsonObject(r.payload_json))
+        .filter((e) => inDate(e.entryDate))
+        .reduce((s, e) => s + Number(e.amountVnd || 0), 0);
+      if (elimTotal > 0) {
+        rows.push(['Loại trừ giao dịch nội bộ giữa các chi nhánh', -Math.round(elimTotal), -Math.round(elimTotal), 0, elimRows.length]);
+      }
     } else {
       throw new HttpError(404, `Không tìm thấy mẫu báo cáo ${reportId}.`);
     }
@@ -15311,6 +15518,467 @@ async function handleRequest(request, response) {
         description: rawText.replace(/\s+/g, ' ').trim().slice(0, 220),
       },
     });
+    return;
+  }
+
+  // =========================================================================
+  // Phase 18 (P3 - MISA Gap Closure):
+  // 1. 6-Method Manufacturing & Project Costing (Gian don, He so/Ty le, Phan buoc, Cong trinh, Don hang, Hop dong).
+  // 2. Import / Export / Resource Customs Taxes (CIF, 3333, 3332 TTDB, 33381 BVMT, 33312 VAT NK, 3336 Tai nguyen).
+  // 3. Dual Books (Financial vs Management) & 10 Custom Fields config.
+  // 4. Multi-Branch Expense Allocation & Inter-Branch Consolidated Report.
+  // 5. E-Commerce Marketplace Channels & Settlement Reconciliation (Shopee & TikTok Shop).
+  // =========================================================================
+  if (request.method === 'GET' && resource === '/finance/costing/six-methods') {
+    await requireAuth(request);
+    const rows = await db.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'finance_costing_six_runs' ORDER BY created_at DESC LIMIT 300").all();
+    sendJson(response, 200, {
+      methods: COSTING_SIX_METHODS,
+      runs: rows.map((r) => ({ ...parseJsonObject(r.payload_json), key: r.record_key })),
+    });
+    return;
+  }
+
+  if (request.method === 'POST' && resource === '/finance/costing/six-methods/calculate') {
+    await requireAuth(request);
+    const payload = await readJson(request, 64 * 1024);
+    const calc = computeSixMethodCosting({
+      method: oneOf(payload.method || 'simple', 'Phương pháp tính giá thành', COSTING_SIX_METHODS.map((m) => m.key)),
+      openingWipVnd: Number(payload.openingWipVnd || 0),
+      directMaterialVnd: Number(payload.directMaterialVnd || 0),
+      directLaborVnd: Number(payload.directLaborVnd || 0),
+      overheadVnd: Number(payload.overheadVnd || 0),
+      closingWipVnd: Number(payload.closingWipVnd || 0),
+      outputs: Array.isArray(payload.outputs) ? payload.outputs : [],
+    });
+    sendJson(response, 200, calc);
+    return;
+  }
+
+  if (request.method === 'POST' && resource === '/finance/costing/six-methods/save-and-post') {
+    const actor = await requireAdmin(request);
+    const payload = await readJson(request, 64 * 1024);
+    const method = oneOf(payload.method || 'simple', 'Phương pháp tính giá thành', COSTING_SIX_METHODS.map((m) => m.key));
+    const periodDate = requiredIsoDate(payload.periodDate || todayInVietnam(), 'Ngày kỳ tính giá thành');
+    const periodName = requiredText(payload.periodName || `Kỳ tính giá thành ${periodDate}`, 'Tên kỳ tính giá thành', 200);
+    const calc = computeSixMethodCosting({
+      method,
+      openingWipVnd: Number(payload.openingWipVnd || 0),
+      directMaterialVnd: Number(payload.directMaterialVnd || 0),
+      directLaborVnd: Number(payload.directLaborVnd || 0),
+      overheadVnd: Number(payload.overheadVnd || 0),
+      closingWipVnd: Number(payload.closingWipVnd || 0),
+      outputs: Array.isArray(payload.outputs) ? payload.outputs : [],
+    });
+    const methodMeta = COSTING_SIX_METHODS.find((m) => m.key === method);
+    const key = randomUUID();
+    const code = `GT6-${periodDate.replace(/-/g, '')}-${key.slice(0, 4).toUpperCase()}`;
+    const ts = now();
+    let glRecord = null;
+    if (payload.postToLedger === true && calc.journalLines.length >= 2 && calc.totalFinishedCostVnd > 0) {
+      const profile = await requireAccountingProfile();
+      await requireOpenLedgerPeriod(periodDate, profile);
+      const glKey = randomUUID();
+      glRecord = {
+        key: glKey,
+        voucherCode: code,
+        entryDate: periodDate,
+        description: `Kết chuyển giá thành (${methodMeta?.label || method}) - ${periodName}`,
+        debitAccount: calc.targetDebitAccount,
+        creditAccount: '154',
+        amount: calc.totalFinishedCostVnd,
+        lines: calc.journalLines,
+        author: actor.name,
+        status: 'Đã ghi sổ cái',
+        sourceModule: 'costing_six_methods',
+        sourceReference: key,
+      };
+      await db.prepare('INSERT INTO collection_records (id, scope, record_key, payload_json, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)')
+        .run(randomUUID(), 'finance_general_ledger', glKey, JSON.stringify(glRecord), ts, ts);
+    }
+    const record = {
+      key,
+      code,
+      periodDate,
+      periodName,
+      method,
+      methodLabel: methodMeta?.label || method,
+      openingWipVnd: Number(payload.openingWipVnd || 0),
+      directMaterialVnd: Number(payload.directMaterialVnd || 0),
+      directLaborVnd: Number(payload.directLaborVnd || 0),
+      overheadVnd: Number(payload.overheadVnd || 0),
+      ...calc,
+      glVoucherCode: glRecord?.voucherCode || '',
+      createdBy: actor.name,
+      createdAt: ts,
+    };
+    await db.prepare('INSERT INTO collection_records (id, scope, record_key, payload_json, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)')
+      .run(randomUUID(), 'finance_costing_six_runs', key, JSON.stringify(record), ts, ts);
+    await writeAudit(actor, 'finance.costing.six_methods.save', code, `${methodMeta?.label || method} · ${calc.totalFinishedCostVnd} VND`);
+    sendJson(response, 201, { item: record, glRecord });
+    return;
+  }
+
+  // Import / Export / Resource Customs Vouchers (NK 3333, TTDB 3332, BVMT 33381, VAT NK 33312, Tai nguyen 3336)
+  if (request.method === 'GET' && resource === '/finance/trade/customs-vouchers') {
+    await requireAuth(request);
+    const rows = await db.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'finance_customs_vouchers' ORDER BY created_at DESC LIMIT 400").all();
+    sendJson(response, 200, { items: rows.map((r) => ({ ...parseJsonObject(r.payload_json), key: r.record_key })) });
+    return;
+  }
+
+  if (request.method === 'POST' && resource === '/finance/trade/customs-preview') {
+    await requireAuth(request);
+    const payload = await readJson(request, 32 * 1024);
+    const direction = oneOf(payload.direction || 'import', 'Loại hình tờ khai', ['import', 'export', 'resource']);
+    const calc = computeImportExportCustomsTaxes({ ...payload, direction });
+    sendJson(response, 200, calc);
+    return;
+  }
+
+  if (request.method === 'POST' && resource === '/finance/trade/customs-vouchers') {
+    const actor = await requireAdmin(request);
+    const payload = await readJson(request, 32 * 1024);
+    const direction = oneOf(payload.direction || 'import', 'Loại hình tờ khai', ['import', 'export', 'resource']);
+    const voucherDate = requiredIsoDate(payload.voucherDate || todayInVietnam(), 'Ngày tờ khai');
+    const declarationNo = requiredText(payload.declarationNo, 'Số tờ khai hải quan hoặc chứng từ', 80);
+    const partnerName = requiredText(payload.partnerName || (direction === 'resource' ? 'Khai thác tài nguyên nội bộ' : 'Đối tác Xuất Nhập Khẩu'), 'Đối tác', 200);
+    const calc = computeImportExportCustomsTaxes({ ...payload, direction });
+    const key = randomUUID();
+    const ts = now();
+    let glRecord = null;
+    if (payload.postToLedger === true && calc.journalLines.length >= 2) {
+      const profile = await requireAccountingProfile();
+      await requireOpenLedgerPeriod(voucherDate, profile);
+      const glKey = randomUUID();
+      const totalDebit = calc.journalLines.reduce((s, l) => s + Number(l.debit || 0), 0);
+      glRecord = {
+        key: glKey,
+        voucherCode: `XNK-${declarationNo.replace(/[^A-Za-z0-9]/g, '').slice(0, 12)}-${glKey.slice(0, 4).toUpperCase()}`,
+        entryDate: voucherDate,
+        description: `Hạch toán tờ khai ${direction === 'export' ? 'Xuất khẩu' : direction === 'resource' ? 'Thuế Tài nguyên' : 'Nhập khẩu'} ${declarationNo} - ${partnerName}`,
+        debitAccount: calc.journalLines[0]?.account || '1561',
+        creditAccount: calc.journalLines.find((l) => Number(l.credit) > 0)?.account || '331',
+        amount: totalDebit,
+        lines: calc.journalLines,
+        author: actor.name,
+        status: 'Đã ghi sổ cái',
+        sourceModule: 'customs_vouchers',
+        sourceReference: key,
+      };
+      await db.prepare('INSERT INTO collection_records (id, scope, record_key, payload_json, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)')
+        .run(randomUUID(), 'finance_general_ledger', glKey, JSON.stringify(glRecord), ts, ts);
+    }
+    const record = {
+      key,
+      declarationNo,
+      voucherDate,
+      partnerName,
+      currency: String(payload.currency || 'USD').toUpperCase(),
+      itemDescription: optionalText(payload.itemDescription, 'Mô tả hàng hóa / tài nguyên', 300),
+      fobForeign: Number(payload.fobForeign || 0),
+      freightForeign: Number(payload.freightForeign || 0),
+      insuranceForeign: Number(payload.insuranceForeign || 0),
+      exchangeRate: Number(payload.exchangeRate || 25400),
+      preCustomsLocalCostVnd: Number(payload.preCustomsLocalCostVnd || 0),
+      quantity: Number(payload.quantity || 1),
+      importOrExportTaxRate: Number(payload.importOrExportTaxRate || 0),
+      exciseTaxRate: Number(payload.exciseTaxRate || 0),
+      envTaxPerUnitVnd: Number(payload.envTaxPerUnitVnd || 0),
+      vatRate: Number(payload.vatRate || 10),
+      resourceTaxablePriceVnd: Number(payload.resourceTaxablePriceVnd || 0),
+      resourceTaxRate: Number(payload.resourceTaxRate || 0),
+      ...calc,
+      glVoucherCode: glRecord?.voucherCode || '',
+      createdBy: actor.name,
+      createdAt: ts,
+    };
+    await db.prepare('INSERT INTO collection_records (id, scope, record_key, payload_json, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)')
+      .run(randomUUID(), 'finance_customs_vouchers', key, JSON.stringify(record), ts, ts);
+    await writeAudit(actor, 'finance.trade.customs.create', declarationNo, `${direction} · Tổng thuế ${calc.totalTaxesVnd} VND`);
+    sendJson(response, 201, { item: record, glRecord });
+    return;
+  }
+
+  // Dual Books (Sổ Tài chính vs Sổ Quản trị) & 10 Custom Fields Configuration
+  if (request.method === 'GET' && resource === '/finance/books/dual-book-and-custom-fields') {
+    await requireAuth(request);
+    const row = await db.prepare("SELECT value_json FROM kv_store WHERE key = 'finance_dual_book_custom_fields' LIMIT 1").get();
+    const saved = row ? parseJsonObject(row.value_json) : {};
+    sendJson(response, 200, {
+      activeBook: saved.activeBook || 'financial',
+      managementBookEnabled: saved.managementBookEnabled !== false,
+      defaultEntryTargetBook: saved.defaultEntryTargetBook || 'both',
+      customFields: Array.isArray(saved.customFields) && saved.customFields.length === 10
+        ? saved.customFields
+        : DEFAULT_CUSTOM_FIELDS_CONFIG,
+      updatedAt: saved.updatedAt || '',
+      updatedBy: saved.updatedBy || '',
+    });
+    return;
+  }
+
+  if (request.method === 'PUT' && resource === '/finance/books/dual-book-and-custom-fields') {
+    const actor = await requireAdmin(request);
+    const payload = await readJson(request, 32 * 1024);
+    const activeBook = oneOf(payload.activeBook || 'financial', 'Sổ kế toán đang làm việc', ['financial', 'management']);
+    const defaultEntryTargetBook = oneOf(payload.defaultEntryTargetBook || 'both', 'Phạm vi ghi sổ mặc định', ['both', 'financial', 'management']);
+    const incomingFields = Array.isArray(payload.customFields) ? payload.customFields : DEFAULT_CUSTOM_FIELDS_CONFIG;
+    const customFields = DEFAULT_CUSTOM_FIELDS_CONFIG.map((def, idx) => {
+      const ov = incomingFields[idx] || {};
+      return {
+        index: def.index,
+        key: def.key,
+        type: def.type,
+        label: String(ov.label || def.label).trim().slice(0, 80) || def.label,
+        enabled: Boolean(ov.enabled),
+      };
+    });
+    const config = {
+      activeBook,
+      managementBookEnabled: payload.managementBookEnabled !== false,
+      defaultEntryTargetBook,
+      customFields,
+      updatedAt: now(),
+      updatedBy: actor.name,
+    };
+    await db.prepare('INSERT INTO kv_store (key, value_json) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value_json = excluded.value_json')
+      .run('finance_dual_book_custom_fields', JSON.stringify(config));
+    await writeAudit(actor, 'finance.books.dual_custom_fields.update', activeBook, `Sổ mặc định: ${defaultEntryTargetBook}`);
+    sendJson(response, 200, config);
+    return;
+  }
+
+  // Multi-Branch Shared-Cost Allocation & Inter-Branch Consolidation Report
+  if (request.method === 'GET' && resource === '/finance/consolidation/branch-report') {
+    await requireAuth(request);
+    const from = String(url.searchParams.get('from') || `${todayInVietnam().slice(0, 4)}-01-01`).slice(0, 10);
+    const to = String(url.searchParams.get('to') || `${todayInVietnam().slice(0, 4)}-12-31`).slice(0, 10);
+    const inRange = (d) => {
+      const c = String(d || '').slice(0, 10);
+      return !c || (c >= from && c <= to);
+    };
+    const [orgRows, glRows, allocRows, elimRows] = await Promise.all([
+      db.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'business_org_units'").all(),
+      db.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'finance_general_ledger'").all(),
+      db.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'finance_branch_allocations' ORDER BY created_at DESC LIMIT 200").all(),
+      db.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'finance_interbranch_eliminations' ORDER BY created_at DESC LIMIT 200").all(),
+    ]);
+    const branchMap = new Map();
+    for (const o of orgRows) {
+      const u = parseJsonObject(o.payload_json);
+      const name = String(u.name || u.title || '').trim();
+      if (name) branchMap.set(name, { branchCode: u.code || o.record_key.slice(0, 8), branchName: name, revenueVnd: 0, expenseVnd: 0, profitVnd: 0, entryCount: 0 });
+    }
+    for (const r of glRows) {
+      const e = parseJsonObject(r.payload_json);
+      if (!inRange(e.entryDate) || (e.status && e.status !== 'Đã ghi sổ cái')) continue;
+      const bName = String(e.branchName || e.department || e.statCodes?.department || 'Trụ sở chính').trim() || 'Trụ sở chính';
+      if (!branchMap.has(bName)) branchMap.set(bName, { branchCode: bName === 'Trụ sở chính' ? 'HQ' : 'CN', branchName: bName, revenueVnd: 0, expenseVnd: 0, profitVnd: 0, entryCount: 0 });
+      const slot = branchMap.get(bName);
+      slot.entryCount += 1;
+      for (const l of Array.isArray(e.lines) ? e.lines : []) {
+        const acc = String(l.account || '').trim();
+        if (/^(511|515|711)/.test(acc)) slot.revenueVnd += Number(l.credit || 0) - Number(l.debit || 0);
+        if (/^(632|635|641|642|811|821)/.test(acc)) slot.expenseVnd += Number(l.debit || 0) - Number(l.credit || 0);
+      }
+    }
+    const branches = Array.from(branchMap.values()).map((b) => ({
+      ...b,
+      revenueVnd: Math.round(b.revenueVnd),
+      expenseVnd: Math.round(b.expenseVnd),
+      profitVnd: Math.round(b.revenueVnd - b.expenseVnd),
+    }));
+    const eliminations = elimRows.map((r) => ({ ...parseJsonObject(r.payload_json), key: r.record_key })).filter((e) => inRange(e.entryDate));
+    const totalEliminationVnd = eliminations.reduce((s, e) => s + Number(e.amountVnd || 0), 0);
+    const grossRevenueVnd = branches.reduce((s, b) => s + b.revenueVnd, 0);
+    const grossExpenseVnd = branches.reduce((s, b) => s + b.expenseVnd, 0);
+    sendJson(response, 200, {
+      from,
+      to,
+      summary: {
+        branchCount: branches.length,
+        grossRevenueVnd,
+        grossExpenseVnd,
+        totalEliminationVnd,
+        consolidatedRevenueVnd: Math.max(0, grossRevenueVnd - totalEliminationVnd),
+        consolidatedExpenseVnd: Math.max(0, grossExpenseVnd - totalEliminationVnd),
+        consolidatedProfitVnd: grossRevenueVnd - grossExpenseVnd,
+      },
+      branches,
+      allocations: allocRows.map((r) => ({ ...parseJsonObject(r.payload_json), key: r.record_key })),
+      eliminations,
+    });
+    return;
+  }
+
+  if (request.method === 'POST' && resource === '/finance/consolidation/branch-allocation') {
+    const actor = await requireAdmin(request);
+    const payload = await readJson(request, 32 * 1024);
+    const entryDate = requiredIsoDate(payload.entryDate || todayInVietnam(), 'Ngày phân bổ');
+    const description = requiredText(payload.description || 'Phân bổ chi phí dùng chung đa chi nhánh', 'Diễn giải phân bổ', 300);
+    const totalAmountVnd = Math.round(Number(payload.totalAmountVnd || 0));
+    if (totalAmountVnd <= 0) throw new HttpError(422, 'Tổng chi phí cần phân bổ phải lớn hơn 0.');
+    const calc = allocateSharedCostToBranches({ totalAmountVnd, branches: payload.branches || [] });
+    if (calc.items.length === 0) throw new HttpError(422, 'Cần tối thiểu 1 chi nhánh có trọng số lớn hơn 0.');
+    const key = randomUUID();
+    const code = `PBCN-${entryDate.replace(/-/g, '')}-${key.slice(0, 4).toUpperCase()}`;
+    const ts = now();
+    let glRecord = null;
+    if (payload.postToLedger === true) {
+      const profile = await requireAccountingProfile();
+      await requireOpenLedgerPeriod(entryDate, profile);
+      const sourceAccount = String(payload.sourceAccount || '6428').trim();
+      const targetAccount = String(payload.targetAccount || '6427').trim();
+      const glKey = randomUUID();
+      glRecord = {
+        key: glKey,
+        voucherCode: code,
+        entryDate,
+        description: `${description} (${calc.items.map((i) => `${i.branchName}: ${i.ratioPct}%`).join(', ')})`,
+        debitAccount: targetAccount,
+        creditAccount: sourceAccount,
+        amount: calc.totalAmountVnd,
+        lines: [
+          { account: targetAccount, debit: calc.totalAmountVnd, credit: 0 },
+          { account: sourceAccount, debit: 0, credit: calc.totalAmountVnd },
+        ],
+        author: actor.name,
+        status: 'Đã ghi sổ cái',
+        sourceModule: 'branch_allocation',
+        sourceReference: key,
+      };
+      await db.prepare('INSERT INTO collection_records (id, scope, record_key, payload_json, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)')
+        .run(randomUUID(), 'finance_general_ledger', glKey, JSON.stringify(glRecord), ts, ts);
+    }
+    const record = {
+      key,
+      code,
+      entryDate,
+      description,
+      sourceAccount: String(payload.sourceAccount || '6428'),
+      targetAccount: String(payload.targetAccount || '6427'),
+      ...calc,
+      glVoucherCode: glRecord?.voucherCode || '',
+      createdBy: actor.name,
+      createdAt: ts,
+    };
+    await db.prepare('INSERT INTO collection_records (id, scope, record_key, payload_json, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)')
+      .run(randomUUID(), 'finance_branch_allocations', key, JSON.stringify(record), ts, ts);
+    sendJson(response, 201, { item: record, glRecord });
+    return;
+  }
+
+  if (request.method === 'POST' && resource === '/finance/consolidation/eliminations') {
+    const actor = await requireAdmin(request);
+    const payload = await readJson(request, 16 * 1024);
+    const entryDate = requiredIsoDate(payload.entryDate || todayInVietnam(), 'Ngày bút toán loại trừ');
+    const fromBranch = requiredText(payload.fromBranch, 'Chi nhánh bán nội bộ', 160);
+    const toBranch = requiredText(payload.toBranch, 'Chi nhánh mua nội bộ', 160);
+    const amountVnd = Math.round(Number(payload.amountVnd || 0));
+    if (amountVnd <= 0) throw new HttpError(422, 'Giá trị loại trừ nội bộ phải lớn hơn 0.');
+    const key = randomUUID();
+    const ts = now();
+    const record = {
+      key,
+      code: `LTNB-${entryDate.replace(/-/g, '')}-${key.slice(0, 4).toUpperCase()}`,
+      entryDate,
+      fromBranch,
+      toBranch,
+      amountVnd,
+      reason: optionalText(payload.reason, 'Nội dung giao dịch nội bộ cần loại trừ', 400) || 'Loại trừ doanh thu và giá vốn luân chuyển nội bộ khi hợp nhất BCTC',
+      createdBy: actor.name,
+      createdAt: ts,
+    };
+    await db.prepare('INSERT INTO collection_records (id, scope, record_key, payload_json, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)')
+      .run(randomUUID(), 'finance_interbranch_eliminations', key, JSON.stringify(record), ts, ts);
+    sendJson(response, 201, { item: record });
+    return;
+  }
+
+  // E-Commerce Marketplace Channels & Settlement Reconciliation (Shopee & TikTok Shop)
+  if (request.method === 'GET' && resource === '/finance/ecommerce/channels') {
+    await requireAuth(request);
+    const [chRow, settleRows] = await Promise.all([
+      db.prepare("SELECT value_json FROM kv_store WHERE key = 'finance_ecommerce_channels' LIMIT 1").get(),
+      db.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'finance_ecommerce_settlements' ORDER BY created_at DESC LIMIT 300").all(),
+    ]);
+    sendJson(response, 200, {
+      channels: chRow ? parseJsonArray(chRow.value_json) : [],
+      settlements: settleRows.map((r) => ({ ...parseJsonObject(r.payload_json), key: r.record_key })),
+    });
+    return;
+  }
+
+  if (request.method === 'PUT' && resource === '/finance/ecommerce/channels') {
+    const actor = await requireAdmin(request);
+    const payload = await readJson(request, 32 * 1024);
+    const incoming = Array.isArray(payload.channels) ? payload.channels : [];
+    const channels = incoming.map((ch) => ({
+      id: String(ch.id || randomUUID()),
+      platform: oneOf(ch.platform || 'Shopee', 'Sàn TMĐT', ['Shopee', 'TikTok Shop', 'Lazada']),
+      shopName: requiredText(ch.shopName, 'Tên gian hàng', 160),
+      shopId: optionalText(ch.shopId, 'Mã Shop ID', 80),
+      defaultFeePct: Math.max(0, Math.min(100, Number(ch.defaultFeePct || 0))),
+      revenueAccount: optionalText(ch.revenueAccount, 'TK Doanh thu', 20) || '5111',
+      feeAccount: optionalText(ch.feeAccount, 'TK Phí sàn', 20) || '641',
+      receivableAccount: optionalText(ch.receivableAccount, 'TK Phải thu sàn', 20) || '1388',
+      active: ch.active !== false,
+      updatedAt: now(),
+    }));
+    await db.prepare('INSERT INTO kv_store (key, value_json) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value_json = excluded.value_json')
+      .run('finance_ecommerce_channels', JSON.stringify(channels));
+    await writeAudit(actor, 'finance.ecommerce.channels.save', String(channels.length), `Cập nhật ${channels.length} gian hàng TMĐT`);
+    sendJson(response, 200, { channels });
+    return;
+  }
+
+  if (request.method === 'POST' && resource === '/finance/ecommerce/reconcile-and-post') {
+    const actor = await requireAdmin(request);
+    const payload = await readJson(request, 64 * 1024);
+    const channel = oneOf(payload.channel || 'Shopee', 'Sàn TMĐT', ['Shopee', 'TikTok Shop', 'Lazada']);
+    const settlementDate = requiredIsoDate(payload.settlementDate || todayInVietnam(), 'Ngày đối soát sàn');
+    const orders = Array.isArray(payload.orders) ? payload.orders : [];
+    if (orders.length === 0) throw new HttpError(422, 'Vui lòng nhập ít nhất 1 đơn hàng để đối soát sàn TMĐT.');
+    const calc = reconcileEcommerceSettlement({ channel, orders });
+    const key = randomUUID();
+    const code = `EC-${channel.replace(/\s+/g, '').toUpperCase().slice(0, 6)}-${settlementDate.replace(/-/g, '')}-${key.slice(0, 4).toUpperCase()}`;
+    const ts = now();
+    let glRecord = null;
+    if (payload.postToLedger === true && calc.journalLines.length >= 2 && calc.summary.grossTotalVnd > 0) {
+      const profile = await requireAccountingProfile();
+      await requireOpenLedgerPeriod(settlementDate, profile);
+      const glKey = randomUUID();
+      glRecord = {
+        key: glKey,
+        voucherCode: code,
+        entryDate: settlementDate,
+        description: `Đối soát doanh thu và phí sàn ${channel} (${calc.orderCount} đơn · Thực nhận ${calc.summary.netPayoutTotalVnd.toLocaleString('vi-VN')} VND)`,
+        debitAccount: '1388',
+        creditAccount: '5111',
+        amount: calc.summary.grossTotalVnd,
+        lines: calc.journalLines,
+        author: actor.name,
+        status: 'Đã ghi sổ cái',
+        sourceModule: 'ecommerce_settlement',
+        sourceReference: key,
+      };
+      await db.prepare('INSERT INTO collection_records (id, scope, record_key, payload_json, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)')
+        .run(randomUUID(), 'finance_general_ledger', glKey, JSON.stringify(glRecord), ts, ts);
+    }
+    const record = {
+      key,
+      code,
+      settlementDate,
+      ...calc,
+      glVoucherCode: glRecord?.voucherCode || '',
+      createdBy: actor.name,
+      createdAt: ts,
+    };
+    await db.prepare('INSERT INTO collection_records (id, scope, record_key, payload_json, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)')
+      .run(randomUUID(), 'finance_ecommerce_settlements', key, JSON.stringify(record), ts, ts);
+    await writeAudit(actor, 'finance.ecommerce.reconcile', code, `${channel} · ${calc.orderCount} đơn · Gộp ${calc.summary.grossTotalVnd} VND`);
+    sendJson(response, 201, { item: record, glRecord });
     return;
   }
 

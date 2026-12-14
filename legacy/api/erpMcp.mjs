@@ -6,6 +6,7 @@ import { DEFAULT_VOUCHER_NUMBERING_RULES, mergeVoucherNumberingRules } from './v
 import { STAT_DIMENSIONS, DEFAULT_TRANSACTION_CODES, computeDimensionProfitLossReport } from './accountingDimensionsAndCodes.mjs';
 import { computeLoanMaturitySplit, evaluateCustomerCreditLimit } from './tradeAndLoanDepthEngine.mjs';
 import { mergeFxRates, scanCatalogCodeIssues } from './fxAndCatalogCodeEngine.mjs';
+import { computeElevenPointAuditReport, scanRiskySupplierExposure } from './misaGapP1Engine.mjs';
 
 function nowIso() {
   return new Date().toISOString();
@@ -2763,6 +2764,126 @@ export const ERP_MCP_TOOLS = [
         totalTickets: tickets.length,
         totalClaim1388Vnd: tickets.reduce((s, t) => s + Number(t.manufacturerClaim1388Vnd || 0), 0),
         tickets,
+      };
+    },
+  },
+  {
+    name: 'finance_eleven_point_audit',
+    label: 'Chạy Kiểm tra đối chiếu 11 nhóm sổ sách chuẩn MISA',
+    category: 'Tài chính',
+    description: 'Quét tự động toàn bộ 11 nhóm nghiệp vụ kế toán (Quỹ 111, Ngân hàng 112, Công nợ 131/331, Kho 15x, TSCĐ 211/214, CPTT 242, Thuế GTGT, HĐĐT, Doanh thu 3387, Giá thành 154) để phát hiện sai lệch trước khi lập BCTC.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        from: { type: 'string', description: 'Từ ngày YYYY-MM-DD' },
+        to: { type: 'string', description: 'Đến ngày YYYY-MM-DD' },
+      },
+    },
+    handler: async (args) => {
+      const year = nowIso().slice(0, 4);
+      const from = String(args.from || `${year}-01-01`).slice(0, 10);
+      const to = String(args.to || `${year}-12-31`).slice(0, 10);
+      const [glRows, cashRows, bankRows, docRows, invRows, invTxRows, assetRows, prepRows, defRows, outInvRows, inInvRows, costRows] = await Promise.all([
+        db.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'finance_general_ledger'").all(),
+        db.prepare('SELECT id, code, type, source, amount, status, transaction_date FROM finance_cash_transactions').all(),
+        db.prepare('SELECT id, bank_name FROM finance_bank_accounts').all(),
+        db.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'finance_documents'").all(),
+        db.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'finance_inventory'").all(),
+        db.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'finance_inventory_transactions'").all(),
+        db.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'asset_items'").all(),
+        db.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'finance_prepaid'").all(),
+        db.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'finance_deferred_revenue'").all(),
+        db.prepare("SELECT id, invoice_series, invoice_number, issued_date, vat_amount, total_amount, status FROM tax_hub_einvoices WHERE status NOT IN ('cancelled', 'voided_draft')").all(),
+        db.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'finance_input_einvoices'").all(),
+        db.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'finance_costing'").all(),
+      ]);
+      return computeElevenPointAuditReport({
+        from,
+        to,
+        glEntries: glRows.map((r) => ({ ...safeJsonParse(r.payload_json, {}), key: r.record_key })),
+        cashVouchers: cashRows,
+        bankAccounts: bankRows,
+        documents: docRows.map((r) => ({ ...safeJsonParse(r.payload_json, {}), key: r.record_key })),
+        inventoryItems: invRows.map((r) => ({ ...safeJsonParse(r.payload_json, {}), key: r.record_key })),
+        inventoryVouchers: invTxRows.map((r) => ({ ...safeJsonParse(r.payload_json, {}), key: r.record_key })),
+        assets: assetRows.map((r) => ({ ...safeJsonParse(r.payload_json, {}), key: r.record_key })),
+        prepaids: prepRows.map((r) => ({ ...safeJsonParse(r.payload_json, {}), key: r.record_key })),
+        deferredRevenues: defRows.map((r) => ({ ...safeJsonParse(r.payload_json, {}), key: r.record_key })),
+        outputEInvoices: outInvRows,
+        inputEInvoices: inInvRows.map((r) => ({ ...safeJsonParse(r.payload_json, {}), key: r.record_key })),
+        costingRecords: costRows.map((r) => ({ ...safeJsonParse(r.payload_json, {}), key: r.record_key })),
+      });
+    },
+  },
+  {
+    name: 'finance_deferred_revenue_3387',
+    label: 'Tra cứu Doanh thu nhận trước (TK 3387) và tiến độ phân bổ',
+    category: 'Tài chính',
+    description: 'Xem danh sách khoản doanh thu nhận trước TK 3387, số tiền đã ghi nhận sang TK 511 và số dư còn lại chờ phân bổ.',
+    inputSchema: { type: 'object', properties: {} },
+    handler: async () => {
+      const rows = await db.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'finance_deferred_revenue' ORDER BY created_at DESC LIMIT 100").all();
+      const items = rows.map((r) => ({ ...safeJsonParse(r.payload_json, {}), key: r.record_key }));
+      return {
+        totalRecords: items.length,
+        totalOriginalVnd: items.reduce((s, i) => s + Number(i.totalAmountVnd || 0), 0),
+        totalRecognizedVnd: items.reduce((s, i) => s + Number(i.recognizedAmountVnd || 0), 0),
+        totalRemaining3387Vnd: items.reduce((s, i) => s + Number(i.remainingAmountVnd || 0), 0),
+        items,
+      };
+    },
+  },
+  {
+    name: 'finance_risky_supplier_exposure',
+    label: 'Rà soát Nhà cung cấp rủi ro về thuế và Giấy nộp thuế C1-02/NS',
+    category: 'Tài chính',
+    description: 'Đối chiếu danh sách MST rủi ro với toàn bộ hóa đơn đầu vào và chứng từ mua hàng, đồng thời tổng hợp Giấy nộp tiền NSNN C1-02/NS.',
+    inputSchema: { type: 'object', properties: {} },
+    handler: async () => {
+      const [riskRow, inRows, docRows, c102Rows] = await Promise.all([
+        db.prepare("SELECT value_json FROM kv_store WHERE key = 'finance_risky_tax_codes' LIMIT 1").get(),
+        db.prepare("SELECT payload_json FROM collection_records WHERE scope = 'finance_input_einvoices'").all(),
+        db.prepare("SELECT payload_json FROM collection_records WHERE scope = 'finance_documents'").all(),
+        db.prepare("SELECT payload_json FROM collection_records WHERE scope = 'finance_treasury_payments' ORDER BY created_at DESC LIMIT 50").all(),
+      ]);
+      const watchlist = riskRow ? safeJsonParse(riskRow.value_json, []) : [];
+      const scan = scanRiskySupplierExposure({
+        watchlist,
+        inputInvoices: inRows.map((r) => safeJsonParse(r.payload_json, {})),
+        purchaseDocs: docRows.map((r) => safeJsonParse(r.payload_json, {})).filter((d) => d.documentType === 'purchase'),
+      });
+      const treasuryPayments = c102Rows.map((r) => safeJsonParse(r.payload_json, {}));
+      return {
+        watchlistCount: watchlist.length,
+        exposure: scan,
+        treasuryPaymentCount: treasuryPayments.length,
+        treasuryTotalVnd: treasuryPayments.reduce((s, p) => s + Number(p.amountVnd || 0), 0),
+      };
+    },
+  },
+  {
+    name: 'finance_ecommerce_and_customs_summary',
+    label: 'Tổng hợp Sàn TMĐT Shopee/TikTok, Tờ khai XNK và Giá thành 6 PP',
+    category: 'Tài chính',
+    description: 'Tra cứu tổng hợp đối soát sàn thương mại điện tử Shopee/TikTok Shop, tờ khai Xuất Nhập Khẩu (thuế NK, TTĐB, BVMT, Tài nguyên) và kỳ tính giá thành 6 phương pháp.',
+    inputSchema: { type: 'object', properties: {} },
+    handler: async () => {
+      const [ecRows, customsRows, costRows] = await Promise.all([
+        db.prepare("SELECT payload_json FROM collection_records WHERE scope = 'finance_ecommerce_settlements' ORDER BY created_at DESC LIMIT 50").all(),
+        db.prepare("SELECT payload_json FROM collection_records WHERE scope = 'finance_customs_vouchers' ORDER BY created_at DESC LIMIT 50").all(),
+        db.prepare("SELECT payload_json FROM collection_records WHERE scope = 'finance_costing_six_runs' ORDER BY created_at DESC LIMIT 50").all(),
+      ]);
+      const ec = ecRows.map((r) => safeJsonParse(r.payload_json, {}));
+      const customs = customsRows.map((r) => safeJsonParse(r.payload_json, {}));
+      const costings = costRows.map((r) => safeJsonParse(r.payload_json, {}));
+      return {
+        ecommerceSettlementCount: ec.length,
+        ecommerceGrossVnd: ec.reduce((s, i) => s + Number(i.summary?.grossTotalVnd || 0), 0),
+        ecommerceNetPayoutVnd: ec.reduce((s, i) => s + Number(i.summary?.netPayoutTotalVnd || 0), 0),
+        customsVoucherCount: customs.length,
+        customsTotalTaxesVnd: customs.reduce((s, i) => s + Number(i.totalTaxesVnd || 0), 0),
+        costingRunCount: costings.length,
+        costingTotalFinishedVnd: costings.reduce((s, i) => s + Number(i.totalFinishedCostVnd || 0), 0),
       };
     },
   },

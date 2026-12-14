@@ -7,6 +7,7 @@ import { KTable } from '../../components/KTable';
 import { Modal, Form, Input, Select, Button, message, Tag, Segmented } from '../../custom-ui';
 import { downloadFile, generateValidXlsxBlob } from '../../utils/fileExporter';
 import { CostingRunsModule } from './CostingRunsModule';
+import { CostingSixMethodsPanel } from './CostingSixMethodsPanel';
 import { COSTING_CATEGORIES, COSTING_STATUSES, costingExportRows, costingMetrics, createCostingRecord, type CostingRecord } from './costingRules';
 
 const CATEGORY_BY_PATH: Record<string, typeof COSTING_CATEGORIES[number]> = {
@@ -256,17 +257,20 @@ export const CostingModule: React.FC = () => {
   const location = useLocation();
   const navigate = useNavigate();
   const currentPath = location.pathname.replace(/^\/admin/, '');
-  const activeTab = currentPath === '/finance/costing/simple'
-    ? 'simple'
-    : currentPath === '/finance/costing/coefficient'
-      ? 'coefficient'
-      : currentPath === '/finance/costing/construction'
-        ? 'construction'
-        : currentPath === '/finance/costing/orders'
-          ? 'orders'
-          : currentPath === '/finance/costing/contracts'
-            ? 'contracts'
-            : 'simple';
+  const [sixMethodsView, setSixMethodsView] = useState(false);
+  const activeTab = sixMethodsView
+    ? 'sixMethods'
+    : currentPath === '/finance/costing/simple'
+      ? 'simple'
+      : currentPath === '/finance/costing/coefficient'
+        ? 'coefficient'
+        : currentPath === '/finance/costing/construction'
+          ? 'construction'
+          : currentPath === '/finance/costing/orders'
+            ? 'orders'
+            : currentPath === '/finance/costing/contracts'
+              ? 'contracts'
+              : 'simple';
 
   return (
     <div>
@@ -275,6 +279,11 @@ export const CostingModule: React.FC = () => {
           value={activeTab}
           onChange={(val) => {
             const v = String(val);
+            if (v === 'sixMethods') {
+              setSixMethodsView(true);
+              return;
+            }
+            setSixMethodsView(false);
             if (v === 'simple') navigate('/admin/finance/costing/simple');
             else if (v === 'coefficient') navigate('/admin/finance/costing/coefficient');
             else if (v === 'construction') navigate('/admin/finance/costing/construction');
@@ -284,15 +293,18 @@ export const CostingModule: React.FC = () => {
           options={[
             { label: 'Sản xuất giản đơn', value: 'simple' },
             { label: 'Hệ số và tỷ lệ', value: 'coefficient' },
+            { label: 'Giá thành 6 phương pháp', value: 'sixMethods' },
             { label: 'Công trình', value: 'construction' },
             { label: 'Đơn đặt hàng', value: 'orders' },
             { label: 'Hợp đồng B2B', value: 'contracts' },
           ]}
         />
       </div>
-      {(activeTab === 'simple' || activeTab === 'coefficient')
-        ? <CostingRunsModule method={activeTab} />
-        : <CostingRecordsModule />}
+      {activeTab === 'sixMethods'
+        ? <CostingSixMethodsPanel />
+        : (activeTab === 'simple' || activeTab === 'coefficient')
+          ? <CostingRunsModule method={activeTab} />
+          : <CostingRecordsModule />}
     </div>
   );
 };

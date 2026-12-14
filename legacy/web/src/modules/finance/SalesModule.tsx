@@ -20,6 +20,7 @@ import { CustomerCreditLimitsModal, MultiOptionQuoteAndHandoverModal } from './T
 import { PosAndWarrantyRmaPanel } from './PosAndWarrantyRmaPanel';
 import { DeferredRevenueAndClearingPanel } from './DeferredRevenueAndClearingPanel';
 import { SalesPricePolicyPanel } from './SalesPricePolicyPanel';
+import { EcommerceChannelsPanel } from './EcommerceChannelsPanel';
 import { DocumentLinesEditor, DocumentLinesLink, DocumentLinesModal } from './DocumentLinesEditor';
 import { linesDraftProblem, linesNet, linesPayload, type DocumentLineDraft } from './documentLines';
 import { isAdjustment, netTradeTotals } from './tradeAdjustments';
@@ -68,7 +69,7 @@ const SalesDocumentsModule: React.FC = () => {
   const location = useLocation();
   const navigate = useNavigate();
   const currentPath = location.pathname.replace(/^\/admin/, '');
-  const [viewMode, setViewMode] = useState<'list' | 'process' | 'debt' | 'pos' | 'rma' | 'deferred3387' | 'pricePolicies'>('list');
+  const [viewMode, setViewMode] = useState<'list' | 'process' | 'debt' | 'pos' | 'rma' | 'deferred3387' | 'pricePolicies' | 'ecommerce'>('list');
 
   const [data, setData] = useState<FinanceDocument[]>([]);
   const [loading, setLoading] = useState(false);
@@ -604,7 +605,7 @@ const SalesDocumentsModule: React.FC = () => {
     <div style={{ padding: '16px 10px', width: '100%', boxSizing: 'border-box' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 14 }}>
         <Segmented
-          value={viewMode === 'process' ? 'process' : viewMode === 'debt' ? 'debt' : viewMode === 'pos' ? 'pos' : viewMode === 'rma' ? 'rma' : viewMode === 'deferred3387' ? 'deferred3387' : viewMode === 'pricePolicies' ? 'pricePolicies' : isQuotes ? 'quotes' : isContracts ? 'contracts' : isCharts ? 'charts' : 'orders'}
+          value={viewMode === 'process' ? 'process' : viewMode === 'debt' ? 'debt' : viewMode === 'pos' ? 'pos' : viewMode === 'rma' ? 'rma' : viewMode === 'deferred3387' ? 'deferred3387' : viewMode === 'pricePolicies' ? 'pricePolicies' : viewMode === 'ecommerce' ? 'ecommerce' : isQuotes ? 'quotes' : isContracts ? 'contracts' : isCharts ? 'charts' : 'orders'}
           onChange={(val) => {
             const v = String(val);
             if (v === 'process') { setViewMode('process'); return; }
@@ -613,6 +614,7 @@ const SalesDocumentsModule: React.FC = () => {
             if (v === 'rma') { setViewMode('rma'); return; }
             if (v === 'deferred3387') { setViewMode('deferred3387'); return; }
             if (v === 'pricePolicies') { setViewMode('pricePolicies'); return; }
+            if (v === 'ecommerce') { setViewMode('ecommerce'); return; }
             setViewMode('list');
             if (v === 'quotes') navigate('/admin/finance/sales/quotes');
             else if (v === 'contracts') navigate('/admin/finance/sales/contracts');
@@ -627,6 +629,7 @@ const SalesDocumentsModule: React.FC = () => {
             { value: 'pricePolicies', label: 'Chính sách giá' },
             { value: 'deferred3387', label: 'Doanh thu nhận trước 3387' },
             { value: 'pos', label: 'Bán quầy POS' },
+            { value: 'ecommerce', label: 'Sàn TMĐT' },
             { value: 'rma', label: 'Bảo hành RMA' },
             { value: 'debt', label: 'Đối chiếu công nợ' },
             { value: 'charts', label: 'Biểu đồ' },
@@ -732,6 +735,8 @@ const SalesDocumentsModule: React.FC = () => {
         <SalesPricePolicyPanel />
       ) : viewMode === 'deferred3387' ? (
         <DeferredRevenueAndClearingPanel mode="deferred3387" />
+      ) : viewMode === 'ecommerce' ? (
+        <EcommerceChannelsPanel />
       ) : viewMode === 'pos' ? (
         <PosAndWarrantyRmaPanel mode="pos" />
       ) : viewMode === 'rma' ? (
