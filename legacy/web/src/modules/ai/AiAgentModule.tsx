@@ -24,6 +24,7 @@ import {
   BankOutlined,
   TeamOutlined,
   BarChartOutlined,
+  BulbOutlined,
 } from '@ant-design/icons';
 import * as XLSX from 'xlsx';
 import { Modal, Input, Select, Button, Tag, Alert, Checkbox, message } from '../../custom-ui';
@@ -42,9 +43,10 @@ import {
   AiToolCallRecord,
   AiMcpToolDescriptor,
   AiMcpApiKey,
+  AiAgentMemory,
 } from '../../api/endpoints';
 
-type ActiveTab = 'agent' | 'connections' | 'mcp';
+type ActiveTab = 'agent' | 'memory' | 'connections' | 'mcp';
 
 function extractQuestionPrompt(msg: AiAgentMessage): AiQuestionPrompt | null {
   if (msg.questionPrompt && msg.questionPrompt.question) return msg.questionPrompt;
@@ -91,7 +93,8 @@ const QuestionMenuCard: React.FC<{
   return (
     <div
       style={{
-        border: '1px solid #CBD5E1',
+        border: '1px solid var(--border-color, #CBD5E1)',
+        borderLeft: '3px solid #009688',
         borderRadius: 8,
         background: 'var(--bg-surface, #FFFFFF)',
         padding: '12px 14px',
@@ -109,15 +112,35 @@ const QuestionMenuCard: React.FC<{
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
           {options.map((opt, idx) => {
             const val = opt.value || opt.label;
+            const isChecked = checkedValues.includes(val);
             return (
-              <div key={opt.id || `${opt.label}-${idx}`} style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                <Checkbox
-                  checked={checkedValues.includes(val)}
-                  disabled={isLocked}
-                  onChange={() => toggleValue(val)}
-                >
-                  <span style={{ fontSize: 14, color: 'var(--text-primary, #0F172A)' }}>{opt.label}</span>
-                </Checkbox>
+              <div
+                key={opt.id || `${opt.label}-${idx}`}
+                role="button"
+                tabIndex={isLocked ? -1 : 0}
+                onClick={() => { if (!isLocked) toggleValue(val); }}
+                onKeyDown={(e) => { if (!isLocked && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); toggleValue(val); } }}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 10,
+                  flexWrap: 'wrap',
+                  padding: '8px 10px',
+                  borderRadius: 6,
+                  border: `1px solid ${isChecked ? '#009688' : 'var(--border-color, #E2E8F0)'}`,
+                  background: isChecked ? 'rgba(0, 150, 136, 0.06)' : 'transparent',
+                  cursor: isLocked ? 'default' : 'pointer',
+                }}
+              >
+                <span onClick={(e) => e.stopPropagation()} style={{ display: 'inline-flex', alignItems: 'center' }}>
+                  <Checkbox
+                    checked={isChecked}
+                    disabled={isLocked}
+                    onChange={() => toggleValue(val)}
+                  >
+                    <span style={{ fontSize: 14, color: 'var(--text-primary, #0F172A)' }}>{opt.label}</span>
+                  </Checkbox>
+                </span>
                 {opt.description ? (
                   <span style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>{opt.description}</span>
                 ) : null}
@@ -380,6 +403,12 @@ export const AiAgentModule: React.FC = () => {
   const abortRef = useRef<AbortController | null>(null);
   const chatBottomRef = useRef<HTMLDivElement>(null);
 
+  // Long-Term Memories tab
+  const [memories, setMemories] = useState<AiAgentMemory[]>([]);
+  const [newMemoryCategory, setNewMemoryCategory] = useState('business_rule');
+  const [newMemoryContent, setNewMemoryContent] = useState('');
+  const [memorySubmitting, setMemorySubmitting] = useState(false);
+
   // MCP Server tab
   const [mcpTools, setMcpTools] = useState<AiMcpToolDescriptor[]>([]);
   const [mcpToolSearch, setMcpToolSearch] = useState('');
@@ -513,12 +542,13 @@ export const AiAgentModule: React.FC = () => {
   const loadAll = async () => {
     setLoadingInit(true);
     try {
-      const [provRes, connRes, sessRes, toolsRes, keysRes] = await Promise.all([
+      const [provRes, connRes, sessRes, toolsRes, keysRes, memRes] = await Promise.all([
         aiAgentApi.getProviders(),
         aiAgentApi.listConnections(),
         aiAgentApi.listSessions(),
         aiAgentApi.listMcpTools(),
         aiAgentApi.listMcpKeys(),
+        aiAgentApi.listMemories().catch(() => ({ data: { memories: [] } })),
       ]);
       const provList = provRes.data?.providers || [];
       const connList = connRes.data?.connections || [];
@@ -529,6 +559,7 @@ export const AiAgentModule: React.FC = () => {
       setMcpTools(toolsRes.data?.tools || []);
       if (toolsRes.data?.endpointPath) setMcpEndpointPath(toolsRes.data.endpointPath);
       setMcpKeys(keysRes.data?.keys || []);
+      setMemories(memRes.data?.memories || []);
 
       const firstActive = connList.find((c) => c.status === 'active') || connList[0];
       if (firstActive && !selectedConnectionId) {
@@ -1101,6 +1132,8 @@ export const AiAgentModule: React.FC = () => {
             if (payload.sessionTitle) {
               setSessions((prev) => prev.map((s) => (s.id === sessionId ? { ...s, title: payload.sessionTitle } : s)));
             }
+            // Refresh learned memories quietly after each turn
+            void aiAgentApi.listMemories().then((r) => setMemories(r.data?.memories || [])).catch(() => {});
           } else if (eventName === 'error') {
             message.error(payload.message || 'Vico gặp lỗi.');
             setMessages((prev) => [
@@ -1132,6 +1165,88 @@ export const AiAgentModule: React.FC = () => {
       abortRef.current = null;
     }
   };
+
+  const handleCreateMemory = async () => {
+    const clean = newMemoryContent.trim();
+    if (!clean) {
+      message.warning('Nhập nội dung cần Vico ghi nhớ.');
+      return;
+    }
+    setMemorySubmitting(true);
+    try {
+      await aiAgentApi.createMemory({ category: newMemoryCategory, content: clean });
+      setNewMemoryContent('');
+      const r = await aiAgentApi.listMemories();
+      setMemories(r.data?.memories || []);
+      message.success('Đã lưu vào trí nhớ dài hạn của Vico.');
+    } catch (err: any) {
+      message.error(err?.response?.data?.message || 'Không lưu được trí nhớ.');
+    } finally {
+      setMemorySubmitting(false);
+    }
+  };
+
+  const handleDeleteMemory = async (id: string) => {
+    try {
+      await aiAgentApi.deleteMemory(id);
+      setMemories((prev) => prev.filter((m) => m.id !== id));
+      message.success('Đã xóa mục trí nhớ.');
+    } catch (err: any) {
+      message.error(err?.response?.data?.message || 'Không xóa được mục trí nhớ.');
+    }
+  };
+
+  const memoryCategoryLabels: Record<string, string> = {
+    preference: 'Sở thích làm việc',
+    business_rule: 'Quy tắc nghiệp vụ',
+    entity_fact: 'Thông tin đối tượng',
+    workflow: 'Quy trình',
+    correction: 'Bài học đã sửa',
+  };
+
+  const memoryColumns = [
+    {
+      title: 'Phân loại',
+      key: 'category',
+      width: 170,
+      render: (_: any, row: AiAgentMemory) => (
+        <Tag color={row.category === 'correction' ? 'warning' : row.category === 'preference' ? 'blue' : 'cyan'}>
+          {memoryCategoryLabels[row.category] || row.category}
+        </Tag>
+      ),
+    },
+    {
+      title: 'Nội dung Vico đã ghi nhớ',
+      dataIndex: 'content',
+      key: 'content',
+    },
+    {
+      title: 'Số lần áp dụng',
+      key: 'useCount',
+      width: 130,
+      render: (_: any, row: AiAgentMemory) => (
+        <span style={{ color: 'var(--text-secondary, #475569)' }}>{`${row.useCount || 0} lượt`}</span>
+      ),
+    },
+    {
+      title: 'Cập nhật',
+      key: 'updatedAt',
+      width: 150,
+      render: (_: any, row: AiAgentMemory) => (
+        <span style={{ color: 'var(--text-muted, #64748B)', fontSize: 12.5 }}>
+          {row.updatedAt ? String(row.updatedAt).slice(0, 10) : ''}
+        </span>
+      ),
+    },
+    {
+      title: 'Thao tác',
+      key: 'actions',
+      width: 90,
+      render: (_: any, row: AiAgentMemory) => (
+        <Button danger icon={<DeleteOutlined />} onClick={() => void handleDeleteMemory(row.id)} />
+      ),
+    },
+  ];
 
   const handleCreateMcpKey = async () => {
     try {
@@ -1402,6 +1517,16 @@ export const AiAgentModule: React.FC = () => {
           >
             <MessageOutlined style={{ fontSize: 15 }} />
             <span>Trò chuyện</span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'memory'}
+            className={`kiyovn-vico-tab-btn ${activeTab === 'memory' ? 'is-active' : ''}`}
+            onClick={() => setActiveTab('memory')}
+          >
+            <BulbOutlined style={{ fontSize: 15 }} />
+            <span>Trí nhớ</span>
           </button>
           <button
             type="button"
@@ -1882,7 +2007,52 @@ export const AiAgentModule: React.FC = () => {
         </div>
       )}
 
-      {/* TAB 2: MULTI-AI CONNECTIONS */}
+      {/* TAB 2: LONG-TERM SELF-LEARNING MEMORY */}
+      {activeTab === 'memory' && (
+        <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: '16px 20px', display: 'flex', flexDirection: 'column', gap: 14 }}>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+            <Select
+              value={newMemoryCategory}
+              onChange={(v: string) => setNewMemoryCategory(String(v || 'business_rule'))}
+              style={{ width: 200 }}
+              options={[
+                { value: 'business_rule', label: 'Quy tắc nghiệp vụ' },
+                { value: 'preference', label: 'Sở thích làm việc' },
+                { value: 'entity_fact', label: 'Thông tin đối tượng' },
+                { value: 'workflow', label: 'Quy trình ưu tiên' },
+                { value: 'correction', label: 'Bài học đã sửa' },
+              ]}
+            />
+            <Input
+              placeholder="Dạy Vico quy tắc mới (VD: Các khoản mua linh kiện X99 là máy chủ phòng IT, luôn hỏi chọn trước khi thêm)..."
+              value={newMemoryContent}
+              onChange={(e) => setNewMemoryContent(e.target.value)}
+              onPressEnter={() => void handleCreateMemory()}
+              style={{ flex: 1, minWidth: 280 }}
+            />
+            <Button
+              type="primary"
+              icon={<PlusOutlined />}
+              loading={memorySubmitting}
+              style={{ backgroundColor: '#009688', borderColor: '#009688' }}
+              onClick={() => void handleCreateMemory()}
+            >
+              Thêm trí nhớ
+            </Button>
+          </div>
+
+          <KTable
+            rowKey="id"
+            loading={loadingInit}
+            dataSource={memories}
+            columns={memoryColumns}
+            locale={{ emptyText: 'Vico chưa lưu mục trí nhớ nào. Càng trò chuyện hoặc dặn quy tắc, Vico sẽ tự động học và ghi nhớ tại đây.' }}
+            disableCache
+          />
+        </div>
+      )}
+
+      {/* TAB 3: MULTI-AI CONNECTIONS */}
       {activeTab === 'connections' && (
         <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: '16px 20px', display: 'flex', flexDirection: 'column', gap: 14 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>

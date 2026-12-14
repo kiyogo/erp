@@ -2833,6 +2833,19 @@ export interface AiMcpApiKey {
   createdAt: string;
 }
 
+export interface AiAgentMemory {
+  id: string;
+  category: 'preference' | 'business_rule' | 'entity_fact' | 'workflow' | 'correction' | string;
+  memoryKey: string;
+  content: string;
+  confidence: number;
+  sourceSessionId: string;
+  useCount: number;
+  lastUsedAt: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export const aiAgentApi = {
   getProviders: () => api.get<{ providers: AiProviderSpec[] }>('/ai/providers'),
   listConnections: () => api.get<{ connections: AiProviderConnection[] }>('/ai/connections'),
@@ -2853,6 +2866,10 @@ export const aiAgentApi = {
   listMcpKeys: () => api.get<{ keys: AiMcpApiKey[] }>('/ai/mcp/keys'),
   createMcpKey: (name: string) => api.post<{ key: AiMcpApiKey & { apiKey: string } }>('/ai/mcp/keys', { name }),
   revokeMcpKey: (id: string) => api.delete<{ deleted: boolean }>(`/ai/mcp/keys/${encodeURIComponent(id)}`),
+  listMemories: () => api.get<{ memories: AiAgentMemory[] }>('/ai/memories'),
+  createMemory: (payload: { category?: string; memoryKey?: string; content: string; confidence?: number }) =>
+    api.post<{ memory: AiAgentMemory }>('/ai/memories', payload),
+  deleteMemory: (id: string) => api.delete<{ deleted: boolean }>(`/ai/memories/${encodeURIComponent(id)}`),
   listSessions: () => api.get<{ sessions: AiAgentSession[] }>('/ai/sessions'),
   createSession: (payload?: { title?: string; connectionId?: string; model?: string; autoFallback?: boolean }) =>
     api.post<{ session: AiAgentSession }>('/ai/sessions', payload || {}),
