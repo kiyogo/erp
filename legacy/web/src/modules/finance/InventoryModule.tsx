@@ -9,6 +9,7 @@ import type { LedgerSourceKind } from '../../api/endpoints';
 import { dataService } from '../../services/dataService';
 import { Button, Card, Modal, Progress, Tag, message } from '../../custom-ui';
 import { buildWarehouseLayout, type WarehouseLocation } from './warehouseLayoutRules';
+import { InventoryUomAndFourMethodsPanel } from './InventoryUomAndFourMethodsPanel';
 
 type InventoryLot = {
   lotCode: string;
@@ -796,6 +797,9 @@ export const InventoryModule: React.FC = () => {
             <div style={{ fontSize: 12, color: '#64748B' }}>Sổ cái chỉ có hàng mua đã ghi sổ từ chứng từ mua và giá vốn đã ghi sổ từ phiếu xuất; chưa có số dư đầu kỳ, kiểm kê, điều chuyển nên chênh lệch có thể khác 0.</div>
           </div> : <div style={{ color: '#64748B' }}>Chưa tải được số liệu đối chiếu.</div>}
         </Card>
+        <div style={{ gridColumn: '1 / -1' }}>
+          <InventoryUomAndFourMethodsPanel products={data} />
+        </div>
       </div>}
 
       {isCharts && <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 12 }}>

@@ -62,7 +62,9 @@ export const PrepaidExpensesModule: React.FC = () => {
   const [amortizeTarget, setAmortizeTarget] = useState<EnterprisePrepaidExpense | null>(null);
   const [amortizing, setAmortizing] = useState(false);
   const [amortizeForm] = Form.useForm();
-  const [actionTarget, setActionTarget] = useState<{ item: EnterprisePrepaidExpense; mode: 'transfer' | 'dispose' } | null>(null);
+  const [actionTarget, setActionTarget] = useState<{ item: EnterprisePrepaidExpense; mode: 'transfer' | 'dispose' | 'adjust' } | null>(null);
+  const [adjustNewTotalAmount, setAdjustNewTotalAmount] = useState<number>(0);
+  const [adjustNewMonths, setAdjustNewMonths] = useState<number>(12);
   const [actionDate, setActionDate] = useState(() =>
     new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date()),
   );
@@ -221,6 +223,16 @@ export const PrepaidExpensesModule: React.FC = () => {
                 }}
               >
                 Phân bổ kỳ
+              </Button>
+              <Button
+                onClick={() => {
+                  setActionTarget({ item: record, mode: 'adjust' });
+                  setAdjustNewTotalAmount(Number(record.totalAmount || 0));
+                  setAdjustNewMonths(Number(record.allocationMonths || 12));
+                  setActionReason('');
+                }}
+              >
+                Điều chỉnh
               </Button>
               <Button
                 onClick={() => {
@@ -453,7 +465,9 @@ export const PrepaidExpensesModule: React.FC = () => {
         title={
           actionTarget?.mode === 'transfer'
             ? `Điều chuyển bộ phận sử dụng CCDC và CPTT · ${actionTarget.item.code}`
-            : `Ghi giảm CCDC và Chi phí trả trước · ${actionTarget?.item.code || ''}`
+            : actionTarget?.mode === 'adjust'
+              ? `Điều chỉnh giá trị và số kỳ phân bổ TK 242 · ${actionTarget.item.code}`
+              : `Ghi giảm CCDC và Chi phí trả trước · ${actionTarget?.item.code || ''}`
         }
         open={Boolean(actionTarget)}
         onCancel={() => !actionSubmitting && setActionTarget(null)}
@@ -465,46 +479,71 @@ export const PrepaidExpensesModule: React.FC = () => {
             <div style={{ fontSize: 13, color: '#475569' }}>
               Khoản mục: {actionTarget.item.name} · Bộ phận hiện tại: {actionTarget.item.department} · Giá trị còn lại: {actionTarget.item.remainingAmount.toLocaleString('vi-VN')} ₫
             </div>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-              <div>
-                <div style={{ fontSize: 13, marginBottom: 4 }}>Ngày hiệu lực</div>
-                <Input type="date" value={actionDate} onChange={(e: any) => setActionDate(e.target.value)} />
+            {actionTarget.mode === 'adjust' ? (
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 12 }}>
+                <div>
+                  <div style={{ fontSize: 13, marginBottom: 4 }}>Ngày điều chỉnh</div>
+                  <Input type="date" value={actionDate} onChange={(e: any) => setActionDate(e.target.value)} />
+                </div>
+                <div>
+                  <div style={{ fontSize: 13, marginBottom: 4 }}>Tổng chi phí mới (VND)</div>
+                  <Input type="number" min={0} value={adjustNewTotalAmount} onChange={(e: any) => setAdjustNewTotalAmount(Number(e.target.value) || 0)} />
+                </div>
+                <div>
+                  <div style={{ fontSize: 13, marginBottom: 4 }}>Số kỳ phân bổ mới (tháng)</div>
+                  <Input type="number" min={1} max={120} value={adjustNewMonths} onChange={(e: any) => setAdjustNewMonths(Math.max(1, Number(e.target.value) || 1))} />
+                </div>
               </div>
-              {actionTarget.mode === 'transfer' ? (
-                <div>
-                  <div style={{ fontSize: 13, marginBottom: 4 }}>Bộ phận tiếp nhận mới</div>
-                  <DepartmentSelect value={actionDepartment} onChange={(val: string) => setActionDepartment(val)} />
+            ) : (
+              <>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+                  <div>
+                    <div style={{ fontSize: 13, marginBottom: 4 }}>Ngày hiệu lực</div>
+                    <Input type="date" value={actionDate} onChange={(e: any) => setActionDate(e.target.value)} />
+                  </div>
+                  {actionTarget.mode === 'transfer' ? (
+                    <div>
+                      <div style={{ fontSize: 13, marginBottom: 4 }}>Bộ phận tiếp nhận mới</div>
+                      <DepartmentSelect value={actionDepartment} onChange={(val: string) => setActionDepartment(val)} />
+                    </div>
+                  ) : (
+                    <div>
+                      <div style={{ fontSize: 13, marginBottom: 4 }}>Nguyên nhân ghi giảm</div>
+                      <Select
+                        value={actionDisposeType}
+                        style={{ width: '100%' }}
+                        onChange={(val: any) => setActionDisposeType(val)}
+                        options={[
+                          { value: 'Hỏng', label: 'Hỏng không tiếp tục sử dụng' },
+                          { value: 'Mất', label: 'Mất mát, thiếu hụt' },
+                          { value: 'Thanh lý', label: 'Thanh lý, nhượng bán' },
+                        ]}
+                      />
+                    </div>
+                  )}
                 </div>
-              ) : (
                 <div>
-                  <div style={{ fontSize: 13, marginBottom: 4 }}>Nguyên nhân ghi giảm</div>
-                  <Select
-                    value={actionDisposeType}
-                    style={{ width: '100%' }}
-                    onChange={(val: any) => setActionDisposeType(val)}
-                    options={[
-                      { value: 'Hỏng', label: 'Hỏng không tiếp tục sử dụng' },
-                      { value: 'Mất', label: 'Mất mát, thiếu hụt' },
-                      { value: 'Thanh lý', label: 'Thanh lý, nhượng bán' },
-                    ]}
-                  />
+                  <div style={{ fontSize: 13, marginBottom: 4 }}>Tài khoản chi phí hạch toán</div>
+                  <CoaAccountSelect value={actionExpenseAccount} onChange={(val: string) => setActionExpenseAccount(val)} />
                 </div>
-              )}
-            </div>
-            <div>
-              <div style={{ fontSize: 13, marginBottom: 4 }}>Tài khoản chi phí hạch toán</div>
-              <CoaAccountSelect value={actionExpenseAccount} onChange={(val: string) => setActionExpenseAccount(val)} />
-            </div>
-            {actionTarget.mode === 'dispose' && (
-              <Checkbox checked={actionAllocateNow} onChange={(e: any) => setActionAllocateNow(Boolean(e.target.checked))}>
-                Phân bổ nốt toàn bộ giá trị còn lại ({actionTarget.item.remainingAmount.toLocaleString('vi-VN')} ₫) vào chi phí ngay (Nợ {actionExpenseAccount || '6422'} / Có {actionTarget.item.accountCode || '242'})
-              </Checkbox>
+                {actionTarget.mode === 'dispose' && (
+                  <Checkbox checked={actionAllocateNow} onChange={(e: any) => setActionAllocateNow(Boolean(e.target.checked))}>
+                    Phân bổ nốt toàn bộ giá trị còn lại ({actionTarget.item.remainingAmount.toLocaleString('vi-VN')} ₫) vào chi phí ngay (Nợ {actionExpenseAccount || '6422'} / Có {actionTarget.item.accountCode || '242'})
+                  </Checkbox>
+                )}
+              </>
             )}
             <div>
               <div style={{ fontSize: 13, marginBottom: 4 }}>Lý do và diễn giải chứng từ</div>
               <Input
                 value={actionReason}
-                placeholder={actionTarget.mode === 'transfer' ? 'Điều chuyển công cụ sang phòng ban khác' : 'Biên bản báo hỏng hoặc thanh lý CCDC'}
+                placeholder={
+                  actionTarget.mode === 'transfer'
+                    ? 'Điều chuyển công cụ sang phòng ban khác'
+                    : actionTarget.mode === 'adjust'
+                      ? 'Điều chỉnh giá trị hoặc gia hạn thời gian phân bổ CCDC, CPTT'
+                      : 'Biên bản báo hỏng hoặc thanh lý CCDC'
+                }
                 onChange={(e: any) => setActionReason(e.target.value)}
               />
             </div>
@@ -514,7 +553,7 @@ export const PrepaidExpensesModule: React.FC = () => {
                 type="primary"
                 danger={actionTarget.mode === 'dispose'}
                 loading={actionSubmitting}
-                style={actionTarget.mode === 'transfer' ? { backgroundColor: '#009688', borderColor: '#009688' } : undefined}
+                style={actionTarget.mode !== 'dispose' ? { backgroundColor: '#009688', borderColor: '#009688' } : undefined}
                 onClick={async () => {
                   if (!actionReason.trim()) {
                     message.error('Vui lòng nhập lý do thực hiện.');
@@ -526,6 +565,17 @@ export const PrepaidExpensesModule: React.FC = () => {
                   }
                   setActionSubmitting(true);
                   try {
+                    if (actionTarget.mode === 'adjust') {
+                      await generalLedgerApi.adjustPrepaid242(actionTarget.item.key, {
+                        newTotalAmount: adjustNewTotalAmount,
+                        newAllocationMonths: adjustNewMonths,
+                        reason: actionReason.trim(),
+                      });
+                      await dataService.refreshGenericData('finance_prepaid');
+                      message.success(`Đã điều chỉnh khoản chi phí trả trước ${actionTarget.item.code}.`);
+                      setActionTarget(null);
+                      return;
+                    }
                     const { data: res } = await generalLedgerApi.transferOrDisposePrepaid(actionTarget.item.key, {
                       actionType: actionTarget.mode,
                       effectiveDate: actionDate,
@@ -548,7 +598,7 @@ export const PrepaidExpensesModule: React.FC = () => {
                   }
                 }}
               >
-                {actionTarget.mode === 'transfer' ? 'Xác nhận điều chuyển' : 'Xác nhận ghi giảm 242'}
+                {actionTarget.mode === 'transfer' ? 'Xác nhận điều chuyển' : actionTarget.mode === 'adjust' ? 'Lưu điều chỉnh TK 242' : 'Xác nhận ghi giảm 242'}
               </Button>
             </div>
           </div>

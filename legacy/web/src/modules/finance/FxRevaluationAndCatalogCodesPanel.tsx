@@ -76,6 +76,13 @@ export const FxRevaluationAndCatalogCodesPanel: React.FC<{ mode: 'fx' | 'catalog
   const [preview, setPreview] = useState<any | null>(null);
   const [previewLoading, setPreviewLoading] = useState(false);
   const [postingFx, setPostingFx] = useState(false);
+  const [outflowAccount, setOutflowAccount] = useState('1122');
+  const [outflowCurrency, setOutflowCurrency] = useState('USD');
+  const [outflowOpeningForeign, setOutflowOpeningForeign] = useState(0);
+  const [outflowOpeningVnd, setOutflowOpeningVnd] = useState(0);
+  const [outflowRows, setOutflowRows] = useState<Array<{ id: string; date: string; direction: 'in' | 'out'; foreignAmount: number; exchangeRate: number; vndAmount: number; counterAccount: string; description: string }>>([]);
+  const [outflowResult, setOutflowResult] = useState<any | null>(null);
+  const [outflowBusy, setOutflowBusy] = useState(false);
 
   const [rules, setRules] = useState<CatalogCodeRule[]>([]);
   const [loadingRules, setLoadingRules] = useState(false);
@@ -188,6 +195,52 @@ export const FxRevaluationAndCatalogCodesPanel: React.FC<{ mode: 'fx' | 'catalog
       message.error(err?.response?.data?.message || 'Không ghi được bút toán đánh giá tỷ giá.');
     } finally {
       setPostingFx(false);
+    }
+  };
+
+  const handleCalcFxOutflow = async (postToGl: boolean) => {
+    if (!outflowRows.length) {
+      message.warning('Vui lòng thêm ít nhất 1 dòng thu hoặc chi ngoại tệ.');
+      return;
+    }
+    setOutflowBusy(true);
+    try {
+      const payload = {
+        account: outflowAccount,
+        currency: outflowCurrency,
+        openingForeign: Number(outflowOpeningForeign || 0),
+        openingVnd: Number(outflowOpeningVnd || 0),
+        asOfDate,
+        movements: outflowRows.map((r) => ({
+          date: r.date,
+          direction: r.direction,
+          foreignAmount: Number(r.foreignAmount || 0),
+          exchangeRate: Number(r.exchangeRate || 0),
+          vndAmount: Number(r.vndAmount || 0),
+          counterAccount: r.counterAccount || '331',
+          description: r.description,
+        })),
+      };
+      if (postToGl) {
+        const { data } = await generalLedgerApi.postFxOutflowRate({
+          entryDate: asOfDate,
+          account: outflowAccount,
+          currency: outflowCurrency,
+          openingForeign: Number(outflowOpeningForeign || 0),
+          openingVnd: Number(outflowOpeningVnd || 0),
+          movements: payload.movements,
+        });
+        setOutflowResult(data.calc || data);
+        message.success(`Đã ghi Sổ Cái chênh lệch tỷ giá xuất quỹ ${data.record?.voucherCode || ''} (TK 515 và 635).`);
+      } else {
+        const { data } = await generalLedgerApi.calcFxOutflowRate(payload);
+        setOutflowResult(data);
+        message.success('Đã tính tỷ giá bình quân xuất quỹ ngoại tệ.');
+      }
+    } catch (err: any) {
+      message.error(err?.response?.data?.message || 'Không tính được tỷ giá xuất quỹ ngoại tệ.');
+    } finally {
+      setOutflowBusy(false);
     }
   };
 
@@ -572,6 +625,211 @@ export const FxRevaluationAndCatalogCodesPanel: React.FC<{ mode: 'fx' | 'catalog
                     render: (v: number) => <span style={{ color: v > 0 ? '#16A34A' : v < 0 ? '#DC2626' : '#64748B' }}>{fmtVnd(v)}</span>,
                   },
                   { title: 'Chiều hạch toán', dataIndex: 'direction', key: 'direction', width: 170 },
+                ]}
+              />
+            </div>
+          </div>
+        )}
+
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginTop: 10 }}>
+          <div style={{ fontSize: 15, color: 'var(--text-primary, #0F172A)' }}>3. Tính tỷ giá xuất quỹ ngoại tệ bình quân gia quyền tức thời (TK 1112, 1122 sang TK 515, 635)</div>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <Button
+              icon={<PlusOutlined />}
+              onClick={() =>
+                setOutflowRows((prev) => [
+                  ...prev,
+                  {
+                    id: crypto.randomUUID(),
+                    date: asOfDate,
+                    direction: 'out',
+                    foreignAmount: 0,
+                    exchangeRate: Number(rates.find((r) => r.currency === outflowCurrency)?.sellRate || 25400),
+                    vndAmount: 0,
+                    counterAccount: '331',
+                    description: '',
+                  },
+                ])
+              }
+            >
+              Thêm phát sinh NT
+            </Button>
+            <Button icon={<CalculatorOutlined />} loading={outflowBusy} onClick={() => void handleCalcFxOutflow(false)}>
+              Tính chênh lệch 515, 635
+            </Button>
+            <Button
+              type="primary"
+              icon={<CheckCircleOutlined />}
+              loading={outflowBusy}
+              disabled={!outflowRows.length}
+              style={{ backgroundColor: '#009688', borderColor: '#009688' }}
+              onClick={() => void handleCalcFxOutflow(true)}
+            >
+              Ghi Sổ Cái 515, 635
+            </Button>
+            <ExportMenuButton
+              fileName={`Ty_gia_xuat_quy_ngoai_te_${outflowCurrency}_${asOfDate}`}
+              title={`Bảng tính tỷ giá xuất quỹ ngoại tệ ${outflowCurrency}`}
+              disabled={!outflowResult?.lines?.length}
+              getMatrix={() => ({
+                headers: ['Ngày', 'Chiều', 'Nguyên tệ', 'Tỷ giá xuất quỹ', 'Tỷ giá giao dịch', 'Giá trị ghi sổ (VND)', 'Giá trị giao dịch (VND)', 'Lãi tỷ giá 515 (VND)', 'Lỗ tỷ giá 635 (VND)', 'Số dư NT sau GD'],
+                rows: (outflowResult?.lines || []).map((l: any) => [
+                  l.date,
+                  l.direction === 'in' ? 'Thu ngoại tệ' : 'Chi ngoại tệ',
+                  l.foreignAmount,
+                  l.bookRateAfterOrUsed,
+                  l.txRate,
+                  l.bookVnd,
+                  l.txVnd,
+                  l.gain515Vnd,
+                  l.loss635Vnd,
+                  l.runningForeign,
+                ]),
+              })}
+            />
+          </div>
+        </div>
+
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 10 }}>
+          <div>
+            <div style={{ fontSize: 12, color: '#64748B', marginBottom: 4 }}>Tài khoản tiền ngoại tệ</div>
+            <Select
+              value={outflowAccount}
+              style={{ width: '100%' }}
+              onChange={(v: any) => setOutflowAccount(String(v))}
+              options={[
+                { value: '1122', label: '1122 - Tiền gửi ngân hàng ngoại tệ' },
+                { value: '1112', label: '1112 - Tiền mặt ngoại tệ' },
+              ]}
+            />
+          </div>
+          <div>
+            <div style={{ fontSize: 12, color: '#64748B', marginBottom: 4 }}>Loại ngoại tệ</div>
+            <Select
+              value={outflowCurrency}
+              style={{ width: '100%' }}
+              onChange={(v: any) => setOutflowCurrency(String(v))}
+              options={currencyOptions.length ? currencyOptions : [{ value: 'USD', label: 'USD - Đô la Mỹ' }]}
+            />
+          </div>
+          <div>
+            <div style={{ fontSize: 12, color: '#64748B', marginBottom: 4 }}>Số dư đầu kỳ nguyên tệ</div>
+            <Input type="number" min={0} value={outflowOpeningForeign} onChange={(e: any) => setOutflowOpeningForeign(Number(e.target.value) || 0)} />
+          </div>
+          <div>
+            <div style={{ fontSize: 12, color: '#64748B', marginBottom: 4 }}>Giá trị đầu kỳ (VND)</div>
+            <Input type="number" min={0} value={outflowOpeningVnd} onChange={(e: any) => setOutflowOpeningVnd(Number(e.target.value) || 0)} />
+          </div>
+        </div>
+
+        <div className="transparent-table-card">
+          <KTable
+            enableExport={false}
+            rowKey="id"
+            dataSource={outflowRows}
+            pagination={false}
+            locale={{ emptyText: 'Chưa có phát sinh thu chi ngoại tệ. Bấm Thêm phát sinh NT để tính tỷ giá xuất quỹ tức thời.' }}
+            columns={[
+              {
+                title: 'Ngày',
+                key: 'date',
+                width: 145,
+                render: (_: unknown, row: any) => (
+                  <Input type="date" value={row.date} onChange={(e: any) => setOutflowRows((p) => p.map((it) => (it.id === row.id ? { ...it, date: e.target.value } : it)))} />
+                ),
+              },
+              {
+                title: 'Chiều GD',
+                key: 'direction',
+                width: 135,
+                render: (_: unknown, row: any) => (
+                  <Select
+                    value={row.direction}
+                    style={{ width: '100%' }}
+                    onChange={(v: any) => setOutflowRows((p) => p.map((it) => (it.id === row.id ? { ...it, direction: v } : it)))}
+                    options={[
+                      { value: 'in', label: 'Thu ngoại tệ' },
+                      { value: 'out', label: 'Chi ngoại tệ' },
+                    ]}
+                  />
+                ),
+              },
+              {
+                title: 'Số nguyên tệ',
+                key: 'foreignAmount',
+                width: 130,
+                render: (_: unknown, row: any) => (
+                  <Input type="number" min={0} value={row.foreignAmount} onChange={(e: any) => setOutflowRows((p) => p.map((it) => (it.id === row.id ? { ...it, foreignAmount: Number(e.target.value) || 0 } : it)))} />
+                ),
+              },
+              {
+                title: 'Tỷ giá giao dịch (VND)',
+                key: 'exchangeRate',
+                width: 155,
+                render: (_: unknown, row: any) => (
+                  <Input type="number" min={0} value={row.exchangeRate} onChange={(e: any) => setOutflowRows((p) => p.map((it) => (it.id === row.id ? { ...it, exchangeRate: Number(e.target.value) || 0 } : it)))} />
+                ),
+              },
+              {
+                title: 'TK đối ứng',
+                key: 'counterAccount',
+                width: 105,
+                render: (_: unknown, row: any) => (
+                  <Input value={row.counterAccount} placeholder="331" onChange={(e: any) => setOutflowRows((p) => p.map((it) => (it.id === row.id ? { ...it, counterAccount: e.target.value } : it)))} />
+                ),
+              },
+              {
+                title: 'Diễn giải',
+                key: 'description',
+                render: (_: unknown, row: any) => (
+                  <Input value={row.description} placeholder="Thanh toán nhà cung cấp ngoại tệ" onChange={(e: any) => setOutflowRows((p) => p.map((it) => (it.id === row.id ? { ...it, description: e.target.value } : it)))} />
+                ),
+              },
+              {
+                title: '',
+                key: 'del',
+                width: 54,
+                render: (_: unknown, row: any) => (
+                  <Button danger icon={<DeleteOutlined />} onClick={() => setOutflowRows((p) => p.filter((it) => it.id !== row.id))} />
+                ),
+              },
+            ]}
+          />
+        </div>
+
+        {outflowResult && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 12 }}>
+              <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 12 }}>
+                <div style={{ fontSize: 12, color: '#64748B' }}>Lãi tỷ giá đã thực hiện (Có TK 515)</div>
+                <div style={{ fontSize: 20, color: '#16A34A', marginTop: 4 }}>{fmtVnd(outflowResult.summary?.totalGain515Vnd || 0)}</div>
+              </div>
+              <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 12 }}>
+                <div style={{ fontSize: 12, color: '#64748B' }}>Lỗ tỷ giá đã thực hiện (Nợ TK 635)</div>
+                <div style={{ fontSize: 20, color: '#DC2626', marginTop: 4 }}>{fmtVnd(outflowResult.summary?.totalLoss635Vnd || 0)}</div>
+              </div>
+              <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 12 }}>
+                <div style={{ fontSize: 12, color: '#64748B' }}>Tồn cuối kỳ ngoại tệ và Tỷ giá BQ</div>
+                <div style={{ fontSize: 18, color: '#009688', marginTop: 4 }}>
+                  {Number(outflowResult.summary?.closingForeign || 0).toLocaleString('vi-VN')} {outflowCurrency} · {fmtVnd(outflowResult.summary?.closingVnd || 0)}
+                </div>
+              </div>
+            </div>
+            <div className="transparent-table-card">
+              <KTable
+                rowKey={(r: any, i?: number) => `${r.date}-${i ?? 0}`}
+                dataSource={outflowResult.lines || []}
+                pagination={false}
+                exportFileName={`Chi_tiet_ty_gia_xuat_quy_${outflowCurrency}_${asOfDate}`}
+                columns={[
+                  { title: 'Ngày', dataIndex: 'date', key: 'date', width: 110 },
+                  { title: 'Chiều', dataIndex: 'direction', key: 'direction', width: 110, render: (v: string) => <Tag color={v === 'in' ? 'success' : 'processing'}>{v === 'in' ? 'Thu NT' : 'Chi NT'}</Tag> },
+                  { title: 'Nguyên tệ', dataIndex: 'foreignAmount', key: 'foreignAmount', width: 105, render: (v: number) => Number(v || 0).toLocaleString('vi-VN') },
+                  { title: 'Tỷ giá ghi sổ', dataIndex: 'bookRateAfterOrUsed', key: 'bookRateAfterOrUsed', width: 125, render: (v: number) => Number(v || 0).toLocaleString('vi-VN') },
+                  { title: 'Tỷ giá giao dịch', dataIndex: 'txRate', key: 'txRate', width: 125, render: (v: number) => Number(v || 0).toLocaleString('vi-VN') },
+                  { title: 'Lãi 515', dataIndex: 'gain515Vnd', key: 'gain515Vnd', width: 120, render: (v: number) => <span style={{ color: v > 0 ? '#16A34A' : '#64748B' }}>{fmtVnd(v)}</span> },
+                  { title: 'Lỗ 635', dataIndex: 'loss635Vnd', key: 'loss635Vnd', width: 120, render: (v: number) => <span style={{ color: v > 0 ? '#DC2626' : '#64748B' }}>{fmtVnd(v)}</span> },
+                  { title: 'Tồn NT sau GD', dataIndex: 'runningForeign', key: 'runningForeign', width: 120, render: (v: number) => Number(v || 0).toLocaleString('vi-VN') },
                 ]}
               />
             </div>

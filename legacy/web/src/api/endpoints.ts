@@ -1778,6 +1778,44 @@ export const generalLedgerApi = {
     api.delete<{ deleted: boolean }>(`/finance/reports/schedules/${encodeURIComponent(key)}`),
   getElevenPointAudit: (params?: { from?: string; to?: string }) =>
     api.get<{ from: string; to: string; totals: { totalGroups: number; passedGroups: number; warnGroups: number; errorGroups: number }; groups: any[] }>('/finance/books/eleven-point-audit', { params }),
+  listSalesPricePolicies: () =>
+    api.get<{ items: any[] }>('/finance/sales/price-policies'),
+  createSalesPricePolicy: (payload: Record<string, unknown>) =>
+    api.post<{ item: any }>('/finance/sales/price-policies', payload),
+  deleteSalesPricePolicy: (key: string) =>
+    api.delete<{ deleted: boolean }>(`/finance/sales/price-policies/${encodeURIComponent(key)}`),
+  evaluateSalesPricePolicy: (payload: { sku: string; customerGroup?: string; quantity: number; asOfDate?: string; fallbackUnitPrice?: number }) =>
+    api.post<any>('/finance/sales/price-policies/evaluate', payload),
+  listUomConversions: () =>
+    api.get<{ items: any[] }>('/finance/inventory/uom-conversions'),
+  createUomConversion: (payload: Record<string, unknown>) =>
+    api.post<{ item: any }>('/finance/inventory/uom-conversions', payload),
+  deleteUomConversion: (key: string) =>
+    api.delete<{ deleted: boolean }>(`/finance/inventory/uom-conversions/${encodeURIComponent(key)}`),
+  previewFourMethodCosting: (payload: { method: 'weighted_period' | 'moving_average' | 'fifo' | 'specific'; itemKey?: string; openingQty?: number; openingValueVnd?: number; movements?: any[] }) =>
+    api.post<any>('/finance/inventory/costing-preview', payload),
+  calcFxOutflowRate: (payload: { account: string; currency: string; openingForeign: number; openingVnd: number; movements: any[] }) =>
+    api.post<any>('/finance/fx/outflow-rate-calc', payload),
+  postFxOutflowRate: (payload: { entryDate: string; account: string; currency: string; openingForeign: number; openingVnd: number; movements: any[] }) =>
+    api.post<{ record: any; calc: any }>('/finance/fx/outflow-rate-post', payload),
+  revalueOrTransferAsset: (payload: { actionType: 'revalue' | 'lease_to_owned'; assetKey: string; effectiveDate: string; reason: string; newCost?: number; newDepr?: number }) =>
+    api.post<{ asset: any; glRecord: any | null }>('/finance/assets/revalue-or-lease-transfer', payload),
+  listAssetStocktakes: () =>
+    api.get<{ items: any[] }>('/finance/assets/stocktakes'),
+  createAssetStocktake: (payload: Record<string, unknown>) =>
+    api.post<{ item: any }>('/finance/assets/stocktakes', payload),
+  adjustPrepaid242: (key: string, payload: { newTotalAmount?: number; newAllocationMonths?: number; reason: string }) =>
+    api.post<{ record: any }>(`/finance/prepaid/${encodeURIComponent(key)}/adjust`, payload),
+  listRecurringEntries: () =>
+    api.get<{ items: any[] }>('/finance/recurring-entries'),
+  createRecurringEntry: (payload: Record<string, unknown>) =>
+    api.post<{ item: any }>('/finance/recurring-entries', payload),
+  runRecurringEntry: (key: string, payload: { entryDate: string }) =>
+    api.post<{ item: any; glRecord: any }>(`/finance/recurring-entries/${encodeURIComponent(key)}/run`, payload),
+  deleteRecurringEntry: (key: string) =>
+    api.delete<{ deleted: boolean }>(`/finance/recurring-entries/${encodeURIComponent(key)}`),
+  extractAiVoucherDraft: (rawText: string) =>
+    api.post<{ draft: any }>('/finance/ai/extract-voucher-draft', { rawText }),
 };
 
 export const inputEInvoicesApi = {

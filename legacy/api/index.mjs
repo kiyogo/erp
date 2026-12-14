@@ -116,6 +116,13 @@ import {
   computeInvoiceClearingCandidates,
   scanRiskySupplierExposure,
 } from './misaGapP1Engine.mjs';
+import {
+  computeAssetRevaluationOrLeaseEntry,
+  computeFourMethodInventoryValuation,
+  computeFxOutflowRealizedGainLoss,
+  convertUomQuantity,
+  evaluateSalesPricePolicy,
+} from './misaGapP2Engine.mjs';
 import { computeThreeWayVatReconciliation } from './vatClosingAndReconcile.mjs';
 import { LEAVE_TYPES, MIN_REST_BETWEEN_SHIFTS_HOURS, addDaysIsoDate, annualLeaveEntitlement, carryOverDays, annualLeaveLabel, isMinor, leaveDaysProblem, normalizeLeaveType, nightHoursOfShift, overtimeMinMultiplier, restBetweenShiftsHours, shiftLegalProblems } from './attendanceRules.mjs';
 import { documentPaymentPlan, paymentJournalLines } from './paymentRules.mjs';
@@ -14829,6 +14836,481 @@ async function handleRequest(request, response) {
       costingRecords: costRows.map((r) => ({ ...parseJsonObject(r.payload_json), key: r.record_key })),
     });
     sendJson(response, 200, report);
+    return;
+  }
+
+  // =========================================================================
+  // Phase 17 (P2 - MISA Gap Closure):
+  // Sales Price Policies, Multi-UOM & 4-Method Inventory Valuation,
+  // Realized FX Outflow Rate, Asset Revaluation/Lease 212->211/Stocktake,
+  // Prepaid 242 Adjustment, Recurring Entries, & AI Voucher Draft Extractor.
+  // =========================================================================
+  if (request.method === 'GET' && resource === '/finance/sales/price-policies') {
+    await requireAuth(request);
+    const rows = await db.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'finance_sales_price_policies' ORDER BY created_at DESC LIMIT 500").all();
+    sendJson(response, 200, { items: rows.map((r) => ({ ...parseJsonObject(r.payload_json), key: r.record_key })) });
+    return;
+  }
+
+  if (request.method === 'POST' && resource === '/finance/sales/price-policies') {
+    const actor = await requireAdmin(request);
+    const payload = await readJson(request, 16 * 1024);
+    const name = requiredText(payload.name, 'Tên chính sách giá', 200);
+    const key = randomUUID();
+    const code = optionalText(payload.code, 'Mã chính sách giá', 60) || `CSG-${key.slice(0, 6).toUpperCase()}`;
+    const ts = now();
+    const record = {
+      key,
+      code,
+      name,
+      sku: optionalText(payload.sku, 'Mã SKU áp dụng', 80) || '*',
+      customerGroup: optionalText(payload.customerGroup, 'Nhóm khách hàng', 100) || 'all',
+      minQty: Math.max(0, Number(payload.minQty || 1)),
+      fixedUnitPrice: Math.max(0, Math.round(Number(payload.fixedUnitPrice || 0))),
+      discountPct: Math.min(100, Math.max(0, Number(payload.discountPct || 0))),
+      effectiveFrom: optionalText(payload.effectiveFrom, 'Hiệu lực từ', 10),
+      effectiveTo: optionalText(payload.effectiveTo, 'Hiệu lực đến', 10),
+      priority: Math.round(Number(payload.priority || 1)),
+      active: payload.active !== false,
+      createdBy: actor.name,
+      createdAt: ts,
+    };
+    await db.prepare(`INSERT INTO collection_records (id, scope, record_key, owner_id, payload_json, created_at, updated_at)
+      VALUES (?, 'finance_sales_price_policies', ?, ?, ?, ?, ?)`).run(randomUUID(), key, actor.id, JSON.stringify(record), ts, ts);
+    await recordAuditEvent(actor.id, 'create_sales_price_policy', 'finance_sales_price_policies', key, { code, name });
+    sendJson(response, 201, { item: record });
+    return;
+  }
+
+  const pricePolicyDeleteMatch = /^\/finance\/sales\/price-policies\/([^/]+)$/.exec(resource);
+  if (request.method === 'DELETE' && pricePolicyDeleteMatch) {
+    const actor = await requireAdmin(request);
+    const key = decodeURIComponent(pricePolicyDeleteMatch[1]);
+    await db.prepare("DELETE FROM collection_records WHERE scope = 'finance_sales_price_policies' AND record_key = ?").run(key);
+    await recordAuditEvent(actor.id, 'delete_sales_price_policy', 'finance_sales_price_policies', key, {});
+    sendJson(response, 200, { deleted: true, key });
+    return;
+  }
+
+  if (request.method === 'POST' && resource === '/finance/sales/price-policies/evaluate') {
+    await requireAuth(request);
+    const payload = await readJson(request, 16 * 1024);
+    const rows = await db.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'finance_sales_price_policies'").all();
+    const policies = rows.map((r) => ({ ...parseJsonObject(r.payload_json), key: r.record_key }));
+    const evaluated = evaluateSalesPricePolicy({
+      policies,
+      sku: String(payload.sku || ''),
+      customerGroup: String(payload.customerGroup || ''),
+      quantity: Number(payload.quantity || 1),
+      asOfDate: String(payload.asOfDate || todayInVietnam()),
+      fallbackUnitPrice: Number(payload.fallbackUnitPrice || 0),
+    });
+    sendJson(response, 200, evaluated);
+    return;
+  }
+
+  // Multi-UOM Conversions & 4-Method Inventory Costing Preview
+  if (request.method === 'GET' && resource === '/finance/inventory/uom-conversions') {
+    await requireAuth(request);
+    const rows = await db.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'finance_uom_conversions' ORDER BY created_at DESC LIMIT 500").all();
+    sendJson(response, 200, { items: rows.map((r) => ({ ...parseJsonObject(r.payload_json), key: r.record_key })) });
+    return;
+  }
+
+  if (request.method === 'POST' && resource === '/finance/inventory/uom-conversions') {
+    const actor = await requireAdmin(request);
+    const payload = await readJson(request, 16 * 1024);
+    const sku = requiredText(payload.sku, 'Mã hàng hóa', 80);
+    const baseUnit = requiredText(payload.baseUnit, 'Đơn vị tính chính', 40);
+    const altUnit = requiredText(payload.altUnit, 'Đơn vị tính quy đổi', 40);
+    const conversionRate = Math.max(0.0001, Number(payload.conversionRate || 1));
+    const key = randomUUID();
+    const ts = now();
+    const record = {
+      key,
+      sku,
+      itemName: optionalText(payload.itemName, 'Tên mặt hàng', 200),
+      baseUnit,
+      altUnit,
+      conversionRate,
+      variantSpec: optionalText(payload.variantSpec, 'Mã quy cách (Màu/Size/Serial)', 200),
+      createdBy: actor.name,
+      createdAt: ts,
+    };
+    await db.prepare(`INSERT INTO collection_records (id, scope, record_key, owner_id, payload_json, created_at, updated_at)
+      VALUES (?, 'finance_uom_conversions', ?, ?, ?, ?, ?)`).run(randomUUID(), key, actor.id, JSON.stringify(record), ts, ts);
+    sendJson(response, 201, { item: record });
+    return;
+  }
+
+  const uomDeleteMatch = /^\/finance\/inventory\/uom-conversions\/([^/]+)$/.exec(resource);
+  if (request.method === 'DELETE' && uomDeleteMatch) {
+    await requireAdmin(request);
+    const key = decodeURIComponent(uomDeleteMatch[1]);
+    await db.prepare("DELETE FROM collection_records WHERE scope = 'finance_uom_conversions' AND record_key = ?").run(key);
+    sendJson(response, 200, { deleted: true, key });
+    return;
+  }
+
+  if (request.method === 'POST' && resource === '/finance/inventory/costing-preview') {
+    await requireAuth(request);
+    const payload = await readJson(request, 64 * 1024);
+    const method = oneOf(payload.method || 'moving_average', 'Phương pháp tính giá xuất kho', ['weighted_period', 'moving_average', 'fifo', 'specific']);
+    let movements = Array.isArray(payload.movements) ? payload.movements : [];
+    if (movements.length === 0 && payload.itemKey) {
+      const txRows = await db.prepare("SELECT payload_json FROM collection_records WHERE scope = 'finance_inventory_transactions'").all();
+      for (const r of txRows) {
+        const tx = parseJsonObject(r.payload_json);
+        for (const l of Array.isArray(tx.lines) ? tx.lines : []) {
+          if (l.itemKey === payload.itemKey || l.productKey === payload.itemKey || l.sku === payload.itemKey) {
+            const isOut = ['Xuất kho', 'Giao hàng'].includes(tx.type);
+            movements.push({
+              date: String(tx.transactionDate || '').slice(0, 10),
+              ref: String(tx.transactionCode || ''),
+              type: isOut ? 'out' : 'in',
+              lotCode: String(l.lotCode || ''),
+              quantity: Number(l.quantity || 0),
+              unitCost: Number(l.unitCost || 0),
+              amount: l.amount != null ? Number(l.amount) : undefined,
+            });
+          }
+        }
+      }
+    }
+    const result = computeFourMethodInventoryValuation({
+      method,
+      openingQty: Number(payload.openingQty || 0),
+      openingValueVnd: Number(payload.openingValueVnd || 0),
+      movements,
+    });
+    sendJson(response, 200, result);
+    return;
+  }
+
+  // Realized FX Outflow Rate Calculation & GL Posting (TK 1112/1122 -> 515/635)
+  if (request.method === 'POST' && resource === '/finance/fx/outflow-rate-calc') {
+    await requireAuth(request);
+    const payload = await readJson(request, 64 * 1024);
+    const calc = computeFxOutflowRealizedGainLoss({
+      account: String(payload.account || '1122'),
+      currency: String(payload.currency || 'USD').toUpperCase(),
+      openingForeign: Number(payload.openingForeign || 0),
+      openingVnd: Number(payload.openingVnd || 0),
+      movements: Array.isArray(payload.movements) ? payload.movements : [],
+    });
+    sendJson(response, 200, calc);
+    return;
+  }
+
+  if (request.method === 'POST' && resource === '/finance/fx/outflow-rate-post') {
+    const actor = await requireAdmin(request);
+    const profile = await requireAccountingProfile();
+    const payload = await readJson(request, 64 * 1024);
+    const entryDate = requiredIsoDate(payload.entryDate || todayInVietnam(), 'Ngày hạch toán tỷ giá xuất quỹ');
+    const calc = computeFxOutflowRealizedGainLoss({
+      account: String(payload.account || '1122'),
+      currency: String(payload.currency || 'USD').toUpperCase(),
+      openingForeign: Number(payload.openingForeign || 0),
+      openingVnd: Number(payload.openingVnd || 0),
+      movements: Array.isArray(payload.movements) ? payload.movements : [],
+    });
+    if (calc.journalLines.length === 0) throw new HttpError(422, 'Không phát sinh chênh lệch tỷ giá xuất quỹ để ghi Sổ Cái.');
+    const totalDebit = calc.journalLines.reduce((s, l) => s + Number(l.debit || 0), 0);
+    const glKey = randomUUID();
+    const voucherCode = `TGXQ-${entryDate.replace(/-/g, '')}-${glKey.slice(0, 4).toUpperCase()}`;
+    const ts = now();
+    const record = {
+      key: glKey,
+      voucherCode,
+      entryDate,
+      description: `Hạch toán chênh lệch tỷ giá xuất quỹ ngoại tệ ${calc.currency} (${calc.account})`,
+      amount: totalDebit,
+      lines: calc.journalLines,
+      author: actor.name,
+      authorId: actor.id,
+      status: 'Đã ghi sổ cái',
+      sourceModule: 'fx_outflow_rate',
+      sourceReference: `fx-outflow:${entryDate}:${glKey}`,
+      accountingRegime: profile.accountingRegime,
+      createdAt: ts,
+    };
+    await db.transaction(async () => {
+      await requireOpenLedgerPeriod(entryDate, profile, actor);
+      await db.prepare(`INSERT INTO collection_records (id, scope, record_key, owner_id, payload_json, created_at, updated_at)
+        VALUES (?, 'finance_general_ledger', ?, ?, ?, ?, ?)`).run(randomUUID(), glKey, actor.id, JSON.stringify(record), ts, ts);
+      await recordAuditEvent(actor.id, 'post_fx_outflow_rate', 'finance_general_ledger', glKey, { voucherCode, totalDebit });
+    });
+    sendJson(response, 201, { record, calc });
+    return;
+  }
+
+  // Fixed Asset Revaluation (412) & Financial Lease Transfer (212 -> 211) + Stocktakes
+  if (request.method === 'POST' && resource === '/finance/assets/revalue-or-lease-transfer') {
+    const actor = await requireAdmin(request);
+    const profile = await requireAccountingProfile();
+    const payload = await readJson(request, 32 * 1024);
+    const actionType = oneOf(payload.actionType, 'Nghiệp vụ TSCĐ', ['revalue', 'lease_to_owned']);
+    const assetKey = requiredText(payload.assetKey, 'Mã tài sản cố định', 120);
+    const effectiveDate = requiredIsoDate(payload.effectiveDate || todayInVietnam(), 'Ngày hiệu lực');
+    const reason = requiredText(payload.reason, 'Lý do thực hiện', 400);
+    const row = await db.prepare("SELECT id, payload_json FROM collection_records WHERE scope = 'asset_items' AND record_key = ? LIMIT 1").get(assetKey);
+    if (!row) throw new HttpError(404, 'Không tìm thấy tài sản cố định.');
+    const cur = parseJsonObject(row.payload_json);
+    const currentCost = Number(cur.originalCost || cur.purchasePrice || cur.value || 0);
+    const currentDepr = Number(cur.accumulatedDepreciation || 0);
+    const calc = computeAssetRevaluationOrLeaseEntry({
+      actionType,
+      currentCost,
+      currentDepr,
+      newCost: payload.newCost != null ? Number(payload.newCost) : currentCost,
+      newDepr: payload.newDepr != null ? Number(payload.newDepr) : currentDepr,
+    });
+    const ts = now();
+    let glRecord = null;
+    const updated = {
+      ...cur,
+      originalCost: calc.newCost,
+      purchasePrice: calc.newCost,
+      accumulatedDepreciation: calc.newDepr,
+      ownershipType: actionType === 'lease_to_owned' ? 'Tài sản sở hữu (TK 211)' : cur.ownershipType,
+      revaluationHistory: [
+        ...(Array.isArray(cur.revaluationHistory) ? cur.revaluationHistory : []),
+        { date: effectiveDate, actionType, oldCost: currentCost, newCost: calc.newCost, oldDepr: currentDepr, newDepr: calc.newDepr, reason, actor: actor.name, at: ts },
+      ],
+      updatedAt: ts,
+    };
+    await db.transaction(async () => {
+      await requireOpenLedgerPeriod(effectiveDate, profile, actor);
+      if (calc.lines.length > 0) {
+        const glKey = randomUUID();
+        const voucherCode = `${actionType === 'lease_to_owned' ? 'TS212' : 'DGTS'}-${effectiveDate.replace(/-/g, '')}-${glKey.slice(0, 4).toUpperCase()}`;
+        const totalDr = calc.lines.reduce((s, l) => s + Number(l.debit || 0), 0);
+        glRecord = {
+          key: glKey,
+          voucherCode,
+          entryDate: effectiveDate,
+          description: `${actionType === 'lease_to_owned' ? 'Chuyển TSCĐ thuê tài chính (212) thành sở hữu (211)' : 'Đánh giá lại Tài sản cố định (TK 412)'} · ${cur.code || assetKey} · ${reason}`,
+          amount: totalDr,
+          lines: calc.lines,
+          author: actor.name,
+          authorId: actor.id,
+          status: 'Đã ghi sổ cái',
+          sourceModule: actionType === 'lease_to_owned' ? 'asset_lease_transfer' : 'asset_revaluation',
+          sourceReference: `asset-action:${assetKey}`,
+          accountingRegime: profile.accountingRegime,
+          createdAt: ts,
+        };
+        await db.prepare(`INSERT INTO collection_records (id, scope, record_key, owner_id, payload_json, created_at, updated_at)
+          VALUES (?, 'finance_general_ledger', ?, ?, ?, ?, ?)`).run(randomUUID(), glKey, actor.id, JSON.stringify(glRecord), ts, ts);
+      }
+      await db.prepare('UPDATE collection_records SET payload_json = ?, updated_at = ? WHERE id = ?')
+        .run(JSON.stringify(updated), ts, row.id);
+      await recordAuditEvent(actor.id, `asset_${actionType}`, 'asset_items', assetKey, { effectiveDate, reason });
+    });
+    sendJson(response, 200, { asset: updated, glRecord });
+    return;
+  }
+
+  if (request.method === 'GET' && resource === '/finance/assets/stocktakes') {
+    await requireAuth(request);
+    const rows = await db.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'finance_asset_stocktakes' ORDER BY created_at DESC LIMIT 300").all();
+    sendJson(response, 200, { items: rows.map((r) => ({ ...parseJsonObject(r.payload_json), key: r.record_key })) });
+    return;
+  }
+
+  if (request.method === 'POST' && resource === '/finance/assets/stocktakes') {
+    const actor = await requireAdmin(request);
+    const payload = await readJson(request, 32 * 1024);
+    const scopeType = oneOf(payload.scopeType || 'asset', 'Loại kiểm kê', ['asset', 'ccdc_242']);
+    const stocktakeDate = requiredIsoDate(payload.stocktakeDate || todayInVietnam(), 'Ngày kiểm kê');
+    const department = optionalText(payload.department, 'Bộ phận kiểm kê', 160) || 'Toàn doanh nghiệp';
+    const bookCount = Math.max(0, Math.round(Number(payload.bookCount || 0)));
+    const actualCount = Math.max(0, Math.round(Number(payload.actualCount || 0)));
+    const diffCount = actualCount - bookCount;
+    const key = `KKTS-${stocktakeDate.replace(/-/g, '')}-${randomUUID().slice(0, 4).toUpperCase()}`;
+    const ts = now();
+    const record = {
+      key,
+      code: key,
+      scopeType,
+      stocktakeDate,
+      department,
+      bookCount,
+      actualCount,
+      diffCount,
+      committee: optionalText(payload.committee, 'Ban kiểm kê', 240) || actor.name,
+      conclusion: optionalText(payload.conclusion, 'Kết luận kiểm kê', 500) || (diffCount === 0 ? 'Khớp sổ sách' : `Chênh lệch ${diffCount}`),
+      createdBy: actor.name,
+      createdAt: ts,
+    };
+    await db.prepare(`INSERT INTO collection_records (id, scope, record_key, owner_id, payload_json, created_at, updated_at)
+      VALUES (?, 'finance_asset_stocktakes', ?, ?, ?, ?, ?)`).run(randomUUID(), key, actor.id, JSON.stringify(record), ts, ts);
+    sendJson(response, 201, { item: record });
+    return;
+  }
+
+  // Prepaid 242 Adjustment (adjust total value or allocation months)
+  const prepaidAdjustMatch = /^\/finance\/prepaid\/([^/]+)\/adjust$/.exec(resource);
+  if (request.method === 'POST' && prepaidAdjustMatch) {
+    const actor = await requireAdmin(request);
+    const recordKey = decodeURIComponent(prepaidAdjustMatch[1]);
+    const payload = await readJson(request, 16 * 1024);
+    const reason = requiredText(payload.reason, 'Lý do điều chỉnh CCDC 242', 400);
+    const row = await db.prepare("SELECT id, payload_json FROM collection_records WHERE scope = 'finance_prepaid' AND record_key = ? LIMIT 1").get(recordKey);
+    if (!row) throw new HttpError(404, 'Không tìm thấy khoản CCDC hoặc CPTT 242.');
+    const cur = parseJsonObject(row.payload_json);
+    const nextTotal = payload.newTotalAmount != null ? Math.max(Number(cur.allocatedAmount || 0), Math.round(Number(payload.newTotalAmount))) : Number(cur.totalAmount || 0);
+    const nextMonths = payload.newAllocationMonths != null ? Math.max(1, Math.min(120, Math.round(Number(payload.newAllocationMonths)))) : Number(cur.allocationMonths || 1);
+    const nextRemaining = Math.max(0, nextTotal - Math.round(Number(cur.allocatedAmount || 0)));
+    const nextMonthly = Math.round(nextTotal / nextMonths);
+    const ts = now();
+    const updated = {
+      ...cur,
+      totalAmount: nextTotal,
+      allocationMonths: nextMonths,
+      remainingAmount: nextRemaining,
+      monthlyAmount: nextMonthly,
+      status: nextRemaining === 0 ? 'Đã phân bổ hết' : 'Đang phân bổ',
+      adjustmentHistory: [
+        ...(Array.isArray(cur.adjustmentHistory) ? cur.adjustmentHistory : []),
+        { date: todayInVietnam(), oldTotal: cur.totalAmount, newTotal: nextTotal, oldMonths: cur.allocationMonths, newMonths: nextMonths, reason, actor: actor.name, at: ts },
+      ],
+      updatedAt: ts,
+    };
+    await db.prepare('UPDATE collection_records SET payload_json = ?, updated_at = ? WHERE id = ?')
+      .run(JSON.stringify(updated), ts, row.id);
+    await recordAuditEvent(actor.id, 'adjust_prepaid_242', 'finance_prepaid', recordKey, { nextTotal, nextMonths, reason });
+    sendJson(response, 200, { record: updated });
+    return;
+  }
+
+  // Recurring Journal Entries (Bút toán định kỳ tự động)
+  if (request.method === 'GET' && resource === '/finance/recurring-entries') {
+    await requireAuth(request);
+    const rows = await db.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'finance_recurring_entries' ORDER BY created_at DESC LIMIT 300").all();
+    sendJson(response, 200, { items: rows.map((r) => ({ ...parseJsonObject(r.payload_json), key: r.record_key })) });
+    return;
+  }
+
+  if (request.method === 'POST' && resource === '/finance/recurring-entries') {
+    const actor = await requireAdmin(request);
+    const payload = await readJson(request, 16 * 1024);
+    const name = requiredText(payload.name, 'Tên mẫu bút toán định kỳ', 200);
+    const debitAccount = requiredText(payload.debitAccount, 'TK Nợ', 24);
+    const creditAccount = requiredText(payload.creditAccount, 'TK Có', 24);
+    const amount = requiredAmount(payload.amount, 'Số tiền định kỳ');
+    const frequency = oneOf(payload.frequency || 'monthly', 'Chu kỳ lặp', ['monthly', 'quarterly', 'yearly']);
+    const key = randomUUID();
+    const ts = now();
+    const record = {
+      key,
+      name,
+      debitAccount,
+      creditAccount,
+      amount,
+      frequency,
+      dayOfMonth: Math.min(28, Math.max(1, Math.round(Number(payload.dayOfMonth || 28)))),
+      description: optionalText(payload.description, 'Diễn giải mẫu', 400) || name,
+      active: payload.active !== false,
+      runCount: 0,
+      lastRunAt: '',
+      createdBy: actor.name,
+      createdAt: ts,
+    };
+    await db.prepare(`INSERT INTO collection_records (id, scope, record_key, owner_id, payload_json, created_at, updated_at)
+      VALUES (?, 'finance_recurring_entries', ?, ?, ?, ?, ?)`).run(randomUUID(), key, actor.id, JSON.stringify(record), ts, ts);
+    sendJson(response, 201, { item: record });
+    return;
+  }
+
+  const recurringRunMatch = /^\/finance\/recurring-entries\/([^/]+)\/run$/.exec(resource);
+  if (request.method === 'POST' && recurringRunMatch) {
+    const actor = await requireAdmin(request);
+    const profile = await requireAccountingProfile();
+    const key = decodeURIComponent(recurringRunMatch[1]);
+    const payload = await readJson(request, 16 * 1024);
+    const entryDate = requiredIsoDate(payload.entryDate || todayInVietnam(), 'Ngày hạch toán');
+    const row = await db.prepare("SELECT id, payload_json FROM collection_records WHERE scope = 'finance_recurring_entries' AND record_key = ? LIMIT 1").get(key);
+    if (!row) throw new HttpError(404, 'Không tìm thấy mẫu bút toán định kỳ.');
+    const cur = parseJsonObject(row.payload_json);
+    const ts = now();
+    const glKey = randomUUID();
+    const voucherCode = `BTDK-${entryDate.replace(/-/g, '')}-${glKey.slice(0, 4).toUpperCase()}`;
+    const glRecord = {
+      key: glKey,
+      voucherCode,
+      entryDate,
+      description: `${cur.description || cur.name} (Kỳ ${entryDate.slice(0, 7)})`,
+      amount: Number(cur.amount),
+      lines: [
+        { account: cur.debitAccount, debit: Number(cur.amount), credit: 0 },
+        { account: cur.creditAccount, debit: 0, credit: Number(cur.amount) },
+      ],
+      author: actor.name,
+      authorId: actor.id,
+      status: 'Đã ghi sổ cái',
+      sourceModule: 'recurring_entry',
+      sourceReference: `recurring:${key}:${entryDate}`,
+      accountingRegime: profile.accountingRegime,
+      createdAt: ts,
+    };
+    const updated = { ...cur, runCount: Number(cur.runCount || 0) + 1, lastRunAt: ts, lastVoucherCode: voucherCode };
+    await db.transaction(async () => {
+      await requireOpenLedgerPeriod(entryDate, profile, actor);
+      await db.prepare(`INSERT INTO collection_records (id, scope, record_key, owner_id, payload_json, created_at, updated_at)
+        VALUES (?, 'finance_general_ledger', ?, ?, ?, ?, ?)`).run(randomUUID(), glKey, actor.id, JSON.stringify(glRecord), ts, ts);
+      await db.prepare('UPDATE collection_records SET payload_json = ?, updated_at = ? WHERE id = ?')
+        .run(JSON.stringify(updated), ts, row.id);
+      await recordAuditEvent(actor.id, 'run_recurring_entry', 'finance_general_ledger', glKey, { recurringKey: key, voucherCode });
+    });
+    sendJson(response, 201, { item: updated, glRecord });
+    return;
+  }
+
+  const recurringDelMatch = /^\/finance\/recurring-entries\/([^/]+)$/.exec(resource);
+  if (request.method === 'DELETE' && recurringDelMatch) {
+    await requireAdmin(request);
+    const key = decodeURIComponent(recurringDelMatch[1]);
+    await db.prepare("DELETE FROM collection_records WHERE scope = 'finance_recurring_entries' AND record_key = ?").run(key);
+    sendJson(response, 200, { deleted: true, key });
+    return;
+  }
+
+  // AI Voucher Draft Extractor (Đọc nội dung hóa đơn / chứng từ sang nháp bút toán)
+  if (request.method === 'POST' && resource === '/finance/ai/extract-voucher-draft') {
+    await requireAuth(request);
+    const payload = await readJson(request, 128 * 1024);
+    const rawText = requiredText(payload.rawText, 'Nội dung chứng từ cần trích xuất', 20000);
+    const mstMatch = rawText.match(/(?:MST|Mã số thuế)[^0-9]{0,10}(\d{10}(?:-\d{3})?)/i);
+    const invNoMatch = rawText.match(/(?:Số hóa đơn|Số HĐ|HĐ số|Invoice No)[^0-9]{0,10}(\d{1,8})/i);
+    const dateIsoMatch = rawText.match(/(\d{4}-\d{2}-\d{2})/) || rawText.match(/(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})/);
+    const extractedDate = dateIsoMatch
+      ? dateIsoMatch.length === 4
+        ? `${dateIsoMatch[3]}-${String(dateIsoMatch[2]).padStart(2, '0')}-${String(dateIsoMatch[1]).padStart(2, '0')}`
+        : dateIsoMatch[1]
+      : todayInVietnam();
+    const moneyMatches = [...rawText.matchAll(/(?:Tổng(?:\s+tiền|\s+cộng|\s+thanh\s+toán)?|Số\s+tiền|Thành\s+tiền)[^0-9]{0,20}([\d.,]{4,18})/gi)]
+      .map((m) => Number(String(m[1]).replace(/[.,](?=\d{3}(\D|$))/g, '').replace(',', '.')))
+      .filter((n) => Number.isFinite(n) && n > 0);
+    const amount = moneyMatches.length > 0 ? Math.round(Math.max(...moneyMatches)) : 0;
+    const vatMatch = rawText.match(/(?:Thuế suất|GTGT|VAT)[^0-9]{0,12}(0|5|8|10)\s*%/i);
+    const vatRate = vatMatch ? Number(vatMatch[1]) : 8;
+    const isIncome = /(?:thu tiền|khách hàng chuyển|doanh thu|bán hàng|báo có)/i.test(rawText);
+    const partnerLine = rawText.match(/(?:Đơn vị|Công ty|Người bán|Khách hàng|Đối tượng)[^:\n]{0,15}:\s*([^\n]{3,140})/i);
+    sendJson(response, 200, {
+      draft: {
+        voucherKind: isIncome ? 'Thu' : 'Chi',
+        entryDate: extractedDate,
+        partnerName: partnerLine ? partnerLine[1].trim() : '',
+        taxCode: mstMatch ? mstMatch[1] : '',
+        invoiceNumber: invNoMatch ? invNoMatch[1] : '',
+        amount,
+        vatRate,
+        debitAccount: isIncome ? '1121' : '6427',
+        creditAccount: isIncome ? '5113' : '1121',
+        description: rawText.replace(/\s+/g, ' ').trim().slice(0, 220),
+      },
+    });
     return;
   }
 

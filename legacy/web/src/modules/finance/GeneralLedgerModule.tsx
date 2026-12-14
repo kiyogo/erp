@@ -30,6 +30,7 @@ import { VoucherControlPanel } from './VoucherControlPanel';
 import { AccountingCodesAndDimensionsPanel } from './AccountingCodesAndDimensionsPanel';
 import { FxRevaluationAndCatalogCodesPanel } from './FxRevaluationAndCatalogCodesPanel';
 import { MisaUtilitiesAndElevenAuditPanel } from './MisaUtilitiesAndElevenAuditPanel';
+import { RecurringAndAiVoucherPanel } from './RecurringAndAiVoucherPanel';
 
 interface LedgerEntry {
   key: string;
@@ -178,7 +179,7 @@ export const GeneralLedgerModule: React.FC<{ subType?: string }> = () => {
   const [reverseDate, setReverseDate] = useState('');
   const [reopenModalOpen, setReopenModalOpen] = useState(false);
   const [reopenReason, setReopenReason] = useState('');
-  const [closeSubTab, setCloseSubTab] = useState<'audit' | 'elevenAudit' | 'lock' | 'closing' | 'trash' | 'renumber' | 'numbering' | 'codes' | 'entrySettings' | 'fx' | 'catalogCodes' | 'batchAndMerge'>('audit');
+  const [closeSubTab, setCloseSubTab] = useState<'audit' | 'elevenAudit' | 'lock' | 'closing' | 'trash' | 'renumber' | 'numbering' | 'codes' | 'entrySettings' | 'fx' | 'catalogCodes' | 'batchAndMerge' | 'recurringAndAi' | 'assetDepth'>('audit');
   const [txCodesCatalog, setTxCodesCatalog] = useState<any[]>([]);
   const [statCodesCatalog, setStatCodesCatalog] = useState<any[]>([]);
   const [entryStatCodes, setEntryStatCodes] = useState<Record<string, string>>({});
@@ -712,6 +713,8 @@ export const GeneralLedgerModule: React.FC<{ subType?: string }> = () => {
               { value: 'codes', label: 'Mã giao dịch và Thống kê' },
               { value: 'entrySettings', label: 'Cài đặt nhập liệu' },
               { value: 'fx', label: 'Tỷ giá và Đánh giá 4131' },
+              { value: 'recurringAndAi', label: 'Bút toán định kỳ và AI' },
+              { value: 'assetDepth', label: 'TSCĐ 412, 212 và Kiểm kê' },
               { value: 'catalogCodes', label: 'Mã tự động và Kiểm mã' },
             ]}
           />
@@ -726,6 +729,8 @@ export const GeneralLedgerModule: React.FC<{ subType?: string }> = () => {
           {closeSubTab === 'codes' && <AccountingCodesAndDimensionsPanel mode="codes" />}
           {closeSubTab === 'entrySettings' && <AccountingCodesAndDimensionsPanel mode="entrySettings" />}
           {closeSubTab === 'fx' && <FxRevaluationAndCatalogCodesPanel mode="fx" />}
+          {closeSubTab === 'recurringAndAi' && <RecurringAndAiVoucherPanel mode="recurringAndAi" />}
+          {closeSubTab === 'assetDepth' && <RecurringAndAiVoucherPanel mode="assetDepth" />}
           {closeSubTab === 'catalogCodes' && <FxRevaluationAndCatalogCodesPanel mode="catalogCodes" />}
 
           {closeSubTab === 'closing' && (
