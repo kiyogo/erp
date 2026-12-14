@@ -1390,32 +1390,52 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
     <div style={{ padding: '16px 10px', width: '100%', boxSizing: 'border-box' }}>
       {/* 4 KPI Metric Cards Top Header */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 14, marginBottom: 16 }}>
-        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>Tổng tiền thực thu</div>
-          <div style={{ fontSize: 24, color: '#16A34A', marginTop: 4 }}>
-            +{totalIncome.toLocaleString('vi-VN')} ₫
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
+          <div>
+            <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>Tổng tiền thực thu</div>
+            <div style={{ fontSize: 24, color: '#16A34A', marginTop: 4 }}>
+              +{totalIncome.toLocaleString('vi-VN')} ₫
+            </div>
           </div>
+          <span style={{ width: 38, height: 38, borderRadius: 10, background: 'rgba(22, 163, 74, 0.1)', color: '#16A34A', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, fontSize: 18 }}>
+            <ArrowDownOutlined />
+          </span>
         </div>
 
-        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>Tổng tiền thực chi</div>
-          <div style={{ fontSize: 24, color: '#DC2626', marginTop: 4 }}>
-            -{totalExpense.toLocaleString('vi-VN')} ₫
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
+          <div>
+            <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>Tổng tiền thực chi</div>
+            <div style={{ fontSize: 24, color: '#DC2626', marginTop: 4 }}>
+              -{totalExpense.toLocaleString('vi-VN')} ₫
+            </div>
           </div>
+          <span style={{ width: 38, height: 38, borderRadius: 10, background: 'rgba(220, 38, 38, 0.1)', color: '#DC2626', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, fontSize: 18 }}>
+            <ArrowUpOutlined />
+          </span>
         </div>
 
-        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>Chênh lệch dòng tiền thuần</div>
-          <div style={{ fontSize: 24, color: netCashFlow >= 0 ? '#009688' : '#DC2626', marginTop: 4 }}>
-            {netCashFlow >= 0 ? '+' : ''}{netCashFlow.toLocaleString('vi-VN')} ₫
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
+          <div>
+            <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>Chênh lệch dòng tiền thuần</div>
+            <div style={{ fontSize: 24, color: netCashFlow >= 0 ? '#009688' : '#DC2626', marginTop: 4 }}>
+              {netCashFlow >= 0 ? '+' : ''}{netCashFlow.toLocaleString('vi-VN')} ₫
+            </div>
           </div>
+          <span style={{ width: 38, height: 38, borderRadius: 10, background: 'rgba(0, 150, 136, 0.1)', color: '#009688', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, fontSize: 18 }}>
+            <BankOutlined />
+          </span>
         </div>
 
-        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>Chứng từ thu chi chờ duyệt</div>
-          <div style={{ fontSize: 24, color: '#D97706', marginTop: 4 }}>
-            {pendingCount} Chứng từ
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
+          <div>
+            <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>Chứng từ thu chi chờ duyệt</div>
+            <div style={{ fontSize: 24, color: '#D97706', marginTop: 4 }}>
+              {pendingCount} Chứng từ
+            </div>
           </div>
+          <span style={{ width: 38, height: 38, borderRadius: 10, background: 'rgba(217, 119, 6, 0.1)', color: '#D97706', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, fontSize: 18 }}>
+            <ClockCircleOutlined />
+          </span>
         </div>
       </div>
 

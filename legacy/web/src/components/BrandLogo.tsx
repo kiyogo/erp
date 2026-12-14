@@ -1,6 +1,7 @@
-import React from 'react';
+import React, { useState } from 'react';
 
 const BANK_LOGO_MAP: Array<[RegExp, string]> = [
+  // Vietnam major & commercial banks (100% verified VietQR & official web logos)
   [/\bmb\b|mbbank|quan doi/i, '/brand-logos/banks/mb.png'],
   [/vietcombank|\bvcb\b|ngoai thuong/i, '/brand-logos/banks/vcb.png'],
   [/vietinbank|\bicb\b|cong thuong/i, '/brand-logos/banks/icb.png'],
@@ -15,8 +16,10 @@ const BANK_LOGO_MAP: Array<[RegExp, string]> = [
   [/sacombank|\bstb\b|sai gon thuong tin/i, '/brand-logos/banks/stb.png'],
   [/hdbank|\bhdb\b/i, '/brand-logos/banks/hdb.png'],
   [/\bvib\b|quoc te/i, '/brand-logos/banks/vib.png'],
-  [/\bmsb\b|hang hai|tnex/i, '/brand-logos/banks/msb.png'],
-  [/\bocb\b|phuong dong|liobank/i, '/brand-logos/banks/ocb.png'],
+  [/tnex/i, '/brand-logos/banks/tnex.png'],
+  [/\bmsb\b|hang hai/i, '/brand-logos/banks/msb.png'],
+  [/liobank/i, '/brand-logos/banks/liobank.png'],
+  [/\bocb\b|phuong dong/i, '/brand-logos/banks/ocb.png'],
   [/\bshb\b|sai gon ha noi/i, '/brand-logos/banks/shb.png'],
   [/seabank|\bseab\b|dong nam a/i, '/brand-logos/banks/seab.png'],
   [/eximbank|\beib\b|xuat nhap khau/i, '/brand-logos/banks/eib.png'],
@@ -28,23 +31,51 @@ const BANK_LOGO_MAP: Array<[RegExp, string]> = [
   [/\bncb\b|quoc dan/i, '/brand-logos/banks/ncb.png'],
   [/kienlong|\bklb\b/i, '/brand-logos/banks/klb.png'],
   [/vietabank|\bvab\b|viet a/i, '/brand-logos/banks/vab.png'],
-  [/vietbank|\bvbb\b/i, '/brand-logos/banks/vbb.png'],
+  [/vietbank|\bvbb\b/i, '/brand-logos/banks/vietbank.png'],
   [/timo/i, '/brand-logos/banks/timo.png'],
   [/bvbank|ban viet|\bvccb\b/i, '/brand-logos/banks/vccb.png'],
   [/baoviet|\bbvb\b/i, '/brand-logos/banks/bvb.png'],
   [/pgbank|\bpgb\b|petrolimex/i, '/brand-logos/banks/pgb.png'],
-  [/saigonbank|\bsgb\b/i, '/brand-logos/banks/sgb.png'],
+  [/saigonbank|\bsgb\b|\bsgicb\b/i, '/brand-logos/banks/sgicb.png'],
   [/\bscb\b/i, '/brand-logos/banks/scb.png'],
+  [/vikki|dong a|đông á/i, '/brand-logos/banks/vikki.png'],
+  [/mbv|oceanbank/i, '/brand-logos/banks/mbv.png'],
   [/gpbank|\bgpb\b/i, '/brand-logos/banks/gpb.png'],
   [/cbbank|vcbneo|\bcbb\b/i, '/brand-logos/banks/cbb.png'],
+  [/co-opbank|coopbank/i, '/brand-logos/banks/coopbank.png'],
+  [/vbsp|chinh sach|chính sách/i, '/brand-logos/banks/vbsp.png'],
+  // Foreign & JV banks in Vietnam
   [/shinhan|\bshbvn\b/i, '/brand-logos/banks/shbvn.png'],
+  [/hsbc/i, '/brand-logos/banks/hsbc.png'],
+  [/standard chartered/i, '/brand-logos/banks/scvn.png'],
+  [/woori/i, '/brand-logos/banks/wvn.png'],
+  [/\buob\b/i, '/brand-logos/banks/uob.png'],
   [/public bank|\bpbvn\b/i, '/brand-logos/banks/pbvn.png'],
   [/cimb/i, '/brand-logos/banks/cimb.png'],
+  [/hong leong|hlbvn/i, '/brand-logos/banks/hlbvn.png'],
+  [/\banz\b/i, '/brand-logos/banks/anz.png'],
+  [/citibank/i, '/brand-logos/banks/citibank.jpg'],
+  [/indovina|\bivb\b/i, '/brand-logos/banks/ivb.png'],
+  [/\bvrb\b|viet.*nga|việt.*nga/i, '/brand-logos/banks/vrb.png'],
+  [/kbank|kasikorn/i, '/brand-logos/banks/kbank.png'],
+  [/\bdbs\b/i, '/brand-logos/banks/dbs.png'],
+  [/nonghyup/i, '/brand-logos/banks/nhbhn.png'],
+  [/\bibk\b|industrial bank of korea/i, '/brand-logos/banks/ibkhn.png'],
+  [/kookmin/i, '/brand-logos/banks/kbhn.png'],
+  [/keb\s*hana|hana\s*bank/i, '/brand-logos/banks/kebhanahn.png'],
+  // Payment intermediaries & e-wallets
+  [/thesieure/i, '/brand-logos/banks/thesieure.png'],
+  [/gachthe1s/i, '/brand-logos/banks/gachthe1s.png'],
+  [/momo/i, '/brand-logos/banks/momo.png'],
+  [/zalopay/i, '/brand-logos/banks/zalopay.png'],
+  [/vnpay/i, '/brand-logos/brands/vnpay.ico'],
   [/viettel\s*money|vtlmoney/i, '/brand-logos/banks/vtlmoney.png'],
   [/vnpt\s*money|vnptmoney/i, '/brand-logos/banks/vnptmoney.png'],
-  [/momo/i, '/brand-logos/brands/momo.svg'],
-  [/zalopay/i, '/brand-logos/brands/zalopay.ico'],
-  [/vnpay/i, '/brand-logos/brands/vnpay.ico'],
+  [/shopeepay/i, '/brand-logos/banks/shopeepay.png'],
+  [/payoo/i, '/brand-logos/banks/payoo.png'],
+  [/baokim/i, '/brand-logos/banks/baokim.png'],
+  [/onepay/i, '/brand-logos/banks/onepay.png'],
+  [/nganluong/i, '/brand-logos/banks/nganluong.jpg'],
   [/sepay/i, '/brand-logos/brands/sepay.ico'],
 ];
 
@@ -59,14 +90,17 @@ const BRAND_LOGO_MAP: Array<[RegExp, string]> = [
   [/github/i, '/brand-logos/brands/github.svg'],
   [/claude/i, '/brand-logos/brands/claude.svg'],
   [/anthropic/i, '/brand-logos/brands/anthropic.svg'],
-  [/openai|codex|chatgpt|gpt/i, '/brand-logos/brands/openai.svg'],
+  [/openai|codex|chatgpt|gpt/i, '/brand-logos/brands/openai.png'],
   [/deepseek/i, '/brand-logos/brands/deepseek.svg'],
   [/mistral/i, '/brand-logos/brands/mistral.svg'],
   [/openrouter/i, '/brand-logos/brands/openrouter.svg'],
   [/ollama/i, '/brand-logos/brands/ollama.svg'],
   [/sepay/i, '/brand-logos/brands/sepay.ico'],
   [/misa/i, '/brand-logos/brands/misa.ico'],
-  [/viettel/i, '/brand-logos/brands/viettel.ico'],
+  [/viettel/i, '/brand-logos/brands/viettel.png'],
+  [/vnpt/i, '/brand-logos/brands/vnpt.png'],
+  [/bkav/i, '/brand-logos/brands/bkav.png'],
+  [/easyinvoice/i, '/brand-logos/brands/easyinvoice.png'],
   [/zalo/i, '/brand-logos/brands/zalo.svg'],
   [/telegram/i, '/brand-logos/brands/telegram.svg'],
 ];
@@ -89,13 +123,15 @@ export function getBrandLogoUrl(brandKey?: string | null): string | null {
   return null;
 }
 
+/** Borderless, clean bank/wallet logo image with automatic error guard (never shows broken img icon) */
 export const BankLogoBadge: React.FC<{
   name?: string | null;
   width?: number;
   height?: number;
-}> = ({ name, width = 36, height = 22 }) => {
+}> = ({ name, width = 34, height = 22 }) => {
+  const [failed, setFailed] = useState(false);
   const url = getBankLogoUrl(name);
-  if (!url) return null;
+  if (!url || failed) return null;
   return (
     <span
       style={{
@@ -104,19 +140,15 @@ export const BankLogoBadge: React.FC<{
         justifyContent: 'center',
         width,
         height,
-        borderRadius: 4,
-        background: '#FFFFFF',
-        border: '1px solid rgba(15, 23, 42, 0.08)',
-        padding: '2px 4px',
-        boxSizing: 'border-box',
         flexShrink: 0,
         overflow: 'hidden',
       }}
     >
       <img
         src={url}
-        alt={name || ''}
+        alt=""
         loading="lazy"
+        onError={() => setFailed(true)}
         style={{
           maxWidth: '100%',
           maxHeight: '100%',
@@ -140,12 +172,14 @@ export const BankOptionLabel: React.FC<{ name: string; extra?: string }> = ({ na
   </span>
 );
 
+/** Borderless, clean brand logo image with automatic error guard */
 export const BrandLogoBadge: React.FC<{
   brand?: string | null;
   size?: number;
-}> = ({ brand, size = 20 }) => {
+}> = ({ brand, size = 18 }) => {
+  const [failed, setFailed] = useState(false);
   const url = getBrandLogoUrl(brand);
-  if (!url) return null;
+  if (!url || failed) return null;
   return (
     <span
       style={{
@@ -154,19 +188,15 @@ export const BrandLogoBadge: React.FC<{
         justifyContent: 'center',
         width: size,
         height: size,
-        borderRadius: 4,
-        background: '#FFFFFF',
-        border: '1px solid rgba(15, 23, 42, 0.08)',
-        padding: 2,
-        boxSizing: 'border-box',
         flexShrink: 0,
         overflow: 'hidden',
       }}
     >
       <img
         src={url}
-        alt={brand || ''}
+        alt=""
         loading="lazy"
+        onError={() => setFailed(true)}
         style={{
           width: '100%',
           height: '100%',

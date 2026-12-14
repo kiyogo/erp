@@ -134,17 +134,17 @@ export const OsSettingsApp: React.FC = () => {
   }, [location.pathname, location.search]);
 
   const navItems = useMemo(() => {
-    const base: Array<{ id: SettingsSectionId; label: string; desc: string; icon: React.ReactNode }> = [
-      { id: 'personalization', label: 'Cá nhân hóa và Hình nền', desc: 'Ảnh nền, chủ đề, màu nhấn', icon: <BgColorsOutlined /> },
-      { id: 'desktop', label: 'Màn hình và Thanh tác vụ', desc: 'Chế độ OS, Taskbar, biểu tượng', icon: <DesktopOutlined /> },
-      { id: 'appearance', label: 'Hộp thoại và Ngôn ngữ', desc: 'Đóng hộp thoại, biểu mẫu, ngôn ngữ', icon: <ControlOutlined /> },
-      { id: 'account', label: 'Tài khoản', desc: 'Thông tin hồ sơ cá nhân', icon: <UserOutlined /> },
-      { id: 'security', label: 'Bảo mật', desc: 'Mật khẩu, phiên đăng nhập, PIN', icon: <LockOutlined /> },
-      { id: 'twosv', label: 'Xác minh 2 bước', desc: 'Google Authenticator, Passkey', icon: <SafetyCertificateOutlined /> },
-      { id: 'logs', label: 'Nhật ký hoạt động', desc: 'Lịch sử thao tác tài khoản', icon: <FileSearchOutlined /> },
+    const base: Array<{ id: SettingsSectionId; label: string; desc: string; color: string; icon: React.ReactNode }> = [
+      { id: 'personalization', label: 'Cá nhân hóa và Hình nền', desc: '', color: '#EC4899', icon: <BgColorsOutlined /> },
+      { id: 'desktop', label: 'Màn hình và Thanh tác vụ', desc: '', color: '#0EA5E9', icon: <DesktopOutlined /> },
+      { id: 'appearance', label: 'Hộp thoại và Ngôn ngữ', desc: '', color: '#8B5CF6', icon: <ControlOutlined /> },
+      { id: 'account', label: 'Tài khoản', desc: '', color: '#3B82F6', icon: <UserOutlined /> },
+      { id: 'security', label: 'Bảo mật', desc: '', color: '#10B981', icon: <LockOutlined /> },
+      { id: 'twosv', label: 'Xác minh 2 bước', desc: '', color: '#009688', icon: <SafetyCertificateOutlined /> },
+      { id: 'logs', label: 'Nhật ký hoạt động', desc: '', color: '#F59E0B', icon: <FileSearchOutlined /> },
     ];
     if (isAdmin) {
-      base.push({ id: 'system', label: 'Hệ thống doanh nghiệp', desc: 'Thông tin công ty, SMTP, API', icon: <SettingOutlined /> });
+      base.push({ id: 'system', label: 'Hệ thống doanh nghiệp', desc: '', color: '#6366F1', icon: <SettingOutlined /> });
     }
     return base;
   }, [isAdmin]);
@@ -247,7 +247,7 @@ export const OsSettingsApp: React.FC = () => {
                 gap: 10,
               }}
             >
-              <span style={{ fontSize: 15, flexShrink: 0, display: 'inline-flex', alignItems: 'center' }}>{item.icon}</span>
+              <span style={{ fontSize: 16, flexShrink: 0, display: 'inline-flex', alignItems: 'center', color: item.color }}>{item.icon}</span>
               <span style={{ fontSize: 13.5, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', flex: 1 }}>
                 {item.label}
               </span>
