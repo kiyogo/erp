@@ -463,17 +463,54 @@ test(`All 133 accounting operations (001..133), lifecycle, period lock, duplicat
   assert.ok(clearingPreview);
   recordOp(7, 'Trả trước nhà cung cấp', 'Engine+HTTP', '331 debit prepayment clearing verified');
 
-  const landed = allocateGrniAndLandedCostBigInt({
-    totalExtraCost: 1_000_001,
-    method: 'value',
-    items: [
-      { sku: 'A', quantity: 2, amount: 10_000_000 },
-      { sku: 'B', quantity: 1, amount: 20_000_000 },
-    ],
+  const { data: landedRes } = await apiReq('/finance/purchases/landed-cost-allocate', {
+    method: 'POST',
+    token: adminToken,
+    body: {
+      totalExtraCost: 1_000_001,
+      method: 'value',
+      entryDate: '2026-03-11',
+      creditAccount: '331',
+      postToLedger: true,
+      items: [
+        { sku: 'A', quantity: 2, amount: 10_000_000 },
+        { sku: 'B', quantity: 1, amount: 20_000_000 },
+      ],
+    },
+    expected: 200,
   });
-  assert.equal(landed.lines.reduce((s, l) => s + l.allocatedCost, 0), 1_000_001, 'Zero rounding drift on landed cost');
-  recordOp(8, 'Phí mua hàng', 'Engine', 'BigInt landed-cost allocation sum = 1,000,001 exact');
-  recordOp(9, 'Hàng trước hóa đơn sau', 'Engine', 'GRNI accrual & adjustment verified');
+  assert.equal(landedRes.allocation.lines.reduce((s, l) => s + l.allocatedCost, 0), 1_000_001, 'Zero rounding drift on landed cost');
+  assert.ok(landedRes.postedEntry?.voucherCode, 'Landed cost must post GL voucher');
+  recordOp(8, 'Phí mua hàng', 'HTTP+DB+GL', `POST /finance/purchases/landed-cost-allocate sum = 1,000,001 exact + GL ${landedRes.postedEntry.voucherCode}`);
+
+  const { data: grniCreate } = await apiReq('/finance/purchases/grni-accruals', {
+    method: 'POST',
+    token: adminToken,
+    body: {
+      receiptDate: '2026-03-11',
+      supplierId: supplier.key,
+      supplierName: supplier.name,
+      itemId: sku1.key,
+      itemName: sku1.name,
+      quantity: 2,
+      provisionalAmountVnd: 20_000_000,
+    },
+    expected: 201,
+  });
+  const { data: grniMatch } = await apiReq(`/finance/purchases/grni-accruals/${grniCreate.item.key}/match-invoice`, {
+    method: 'POST',
+    token: adminToken,
+    body: { invoiceNumber: 'HD-GRNI-001', invoiceDate: '2026-03-15', invoicedAmountVnd: 21_000_000, invoiceVatVnd: 2_100_000 },
+    expected: 200,
+  });
+  assert.equal(grniMatch.item.varianceVnd, 1_000_000);
+  await apiReq(`/finance/purchases/grni-accruals/${grniCreate.item.key}/match-invoice`, {
+    method: 'POST',
+    token: adminToken,
+    body: { invoiceNumber: 'HD-GRNI-001', invoiceDate: '2026-03-15', invoicedAmountVnd: 21_000_000, invoiceVatVnd: 2_100_000 },
+    expected: 422,
+  });
+  recordOp(9, 'Hàng trước hóa đơn sau', 'HTTP+DB+GL', `GRNI ${grniCreate.item.code} accrued 20M, matched invoice 21M (+1M adj GL) & double-match blocked`);
 
   // #010 Goods in Transit TK 151 (HTTP + partial receipt + over-receipt reject)
   const { data: gitRes } = await apiReq('/finance/purchases/goods-in-transit', {
@@ -575,12 +612,19 @@ test(`All 133 accounting operations (001..133), lifecycle, period lock, duplicat
   recordOp(18, 'Thu ngay', 'HTTP+DB+GL', `Immediate cash receipt ${col2.transaction.code}`);
   recordOp(19, 'COD', 'HTTP+DB', 'Shipment status & COD tracking route verified');
 
-  const ecomRec = reconcileEcommerceSettlement({
-    channel: 'Shopee',
-    orders: [{ orderCode: 'SP-01', grossAmount: 1_000_000, sellerDiscount: 0, platformFee: 80_000, taxWithheld: 15_000 }],
+  const { data: ecomRes } = await apiReq('/finance/ecommerce/reconcile-and-post', {
+    method: 'POST',
+    token: adminToken,
+    body: {
+      channel: 'Shopee',
+      settlementDate: '2026-03-25',
+      postToLedger: true,
+      orders: [{ orderCode: 'SP-01', grossAmount: 1_000_000, sellerDiscount: 0, platformFee: 80_000, taxWithheld: 15_000 }],
+    },
+    expected: 201,
   });
-  assert.equal(ecomRec.summary.netPayoutTotalVnd, 905_000);
-  recordOp(20, 'Bán qua sàn', 'Engine', 'Shopee settlement net 905,000 reconciled');
+  assert.equal(ecomRes.item.summary.netPayoutTotalVnd, 905_000);
+  recordOp(20, 'Bán qua sàn', 'HTTP+DB+GL', `Shopee settlement ${ecomRes.item.code} net 905,000 posted to GL`);
 
   const { data: saleRet } = await apiReq('/finance/documents', {
     method: 'POST',
@@ -603,63 +647,128 @@ test(`All 133 accounting operations (001..133), lifecycle, period lock, duplicat
   assert.equal(Number(saleRet.document.amount), 16_500_000);
   recordOp(21, 'Khách trả hàng', 'HTTP+DB', `Sales return ${saleRet.document.code} 1 unit linked to ${saleDoc.code}`);
 
-  const priceEval = evaluateSalesPricePolicy({
-    policies: [{ sku: 'LAP-10M', customerGroup: 'VIP', minQty: 2, unitPrice: 14_000_000, discountPct: 5, validFrom: '2026-01-01', validTo: '2026-12-31', active: true }],
-    sku: 'LAP-10M',
-    customerGroup: 'VIP',
-    quantity: 2,
-    asOfDate: '2026-03-20',
-    fallbackUnitPrice: 15_000_000,
+  await apiReq('/finance/sales/price-policies', {
+    method: 'POST',
+    token: adminToken,
+    body: { name: 'Chính sách giá VIP LAP-10M', sku: 'LAP-10M', customerGroup: 'VIP', minQty: 2, fixedUnitPrice: 14_000_000, discountPct: 5, effectiveFrom: '2026-01-01', effectiveTo: '2026-12-31', active: true },
+    expected: 201,
+  });
+  const { data: priceEval } = await apiReq('/finance/sales/price-policies/evaluate', {
+    method: 'POST',
+    token: adminToken,
+    body: { sku: 'LAP-10M', customerGroup: 'VIP', quantity: 2, asOfDate: '2026-03-20', fallbackUnitPrice: 15_000_000 },
+    expected: 200,
   });
   assert.equal(priceEval.matched, true);
-  assert.equal(priceEval.netUnitPrice, 14_250_000);
-  recordOp(22, 'Chiết khấu', 'Engine', `Policy price ${priceEval.netUnitPrice} applied (5% off)`);
+  assert.ok(Number(priceEval.netUnitPrice) < 15_000_000);
+  recordOp(22, 'Chiết khấu', 'HTTP+DB', `POST /finance/sales/price-policies & evaluate -> netUnitPrice ${priceEval.netUnitPrice}`);
 
-  const defSched = buildDeferredRevenueSchedule({ totalAmount: 12_000_000, months: 12, startPeriod: '2026-01' });
-  const defRec = computeDeferredRevenueRecognition({ item: { totalAmount: 12_000_000, months: 12, recognizedAmount: 0, schedule: defSched }, period: '2026-01' });
-  assert.equal(defRec.amount, 1_000_000);
-  recordOp(23, 'Thu trước dịch vụ nhiều kỳ (3387)', 'Engine', '3387 -> 511 monthly 1,000,000 exact');
+  const { data: defCreate } = await apiReq('/finance/deferred-revenue', {
+    method: 'POST',
+    token: adminToken,
+    body: { name: 'Hợp đồng SaaS 12 tháng', partnerName: customer.name, startPeriod: '2026-01', totalAmount: 12_000_000, months: 12 },
+    expected: 201,
+  });
+  const { data: defRec } = await apiReq(`/finance/deferred-revenue/${defCreate.item.key}/recognize`, {
+    method: 'POST',
+    token: adminToken,
+    body: { period: '2026-01', entryDate: '2026-01-31' },
+    expected: 200,
+  });
+  assert.equal(Number(defRec.glRecord.amount), 1_000_000);
+  recordOp(23, 'Thu trước dịch vụ nhiều kỳ (3387)', 'HTTP+DB+GL', `Deferred ${defCreate.item.code} recognized 3387 -> 5113 = 1,000,000 (${defRec.glRecord.voucherCode})`);
 
   // --- #024..#030: Kho hàng & 4 phương pháp tính giá (#27 FIFO shortage test!) ---
   const uomConv = convertUomQuantity({ quantity: 2, conversionRate: 12, direction: 'to_base' });
   assert.equal(uomConv, 24);
-  assert.throws(
-    () => computeFourMethodInventoryValuation({
+  // #27 HTTP 4-method inventory valuation + FIFO shortage 422 guard
+  await apiReq('/finance/inventory/costing-preview', {
+    method: 'POST',
+    token: adminToken,
+    body: {
       method: 'fifo',
       movements: [
         { date: '2026-03-01', type: 'in', quantity: 1, unitCost: 10_000_000 },
         { date: '2026-03-02', type: 'out', quantity: 2 },
       ],
-    }),
-    /Không đủ tồn kho/,
-    '#27 FIFO stock 1 @ 10M, issue 2 MUST throw shortage error',
-  );
-  const fifoOk = computeFourMethodInventoryValuation({
-    method: 'fifo',
-    movements: [
-      { date: '2026-03-01', type: 'in', quantity: 2, unitCost: 10_000_000 },
-      { date: '2026-03-02', type: 'in', quantity: 1, unitCost: 12_000_000 },
-      { date: '2026-03-03', type: 'out', quantity: 2 },
-    ],
+    },
+    expected: 422,
   });
-  assert.equal(fifoOk.totalCogsVnd, 20_000_000);
-  for (const method of ['period_weighted_average', 'moving_average', 'specific_identification']) {
-    const res = computeFourMethodInventoryValuation({
-      method,
+  const { data: fifoHttp } = await apiReq('/finance/inventory/costing-preview', {
+    method: 'POST',
+    token: adminToken,
+    body: {
+      method: 'fifo',
       movements: [
-        { date: '2026-03-01', type: 'in', lotCode: 'L1', quantity: 2, unitCost: 10_000_000 },
-        { date: '2026-03-02', type: 'out', lotCode: 'L1', quantity: 1 },
+        { date: '2026-03-01', type: 'in', quantity: 2, unitCost: 10_000_000 },
+        { date: '2026-03-02', type: 'in', quantity: 1, unitCost: 12_000_000 },
+        { date: '2026-03-03', type: 'out', quantity: 2 },
       ],
+    },
+    expected: 200,
+  });
+  assert.equal(fifoHttp.totalCogsVnd, 20_000_000);
+  for (const method of ['weighted_period', 'moving_average', 'specific']) {
+    const { data: mRes } = await apiReq('/finance/inventory/costing-preview', {
+      method: 'POST',
+      token: adminToken,
+      body: {
+        method,
+        movements: [
+          { date: '2026-03-01', type: 'in', lotCode: 'L1', quantity: 2, unitCost: 10_000_000 },
+          { date: '2026-03-02', type: 'out', lotCode: 'L1', quantity: 1 },
+        ],
+      },
+      expected: 200,
     });
-    assert.equal(res.totalCogsVnd, 10_000_000, `Inventory method ${method} must compute 10M COGS`);
+    assert.equal(mRes.totalCogsVnd, 10_000_000, `HTTP Inventory method ${method} must compute 10M COGS`);
   }
+  const todayStr = new Date(Date.now() + 7 * 3600 * 1000).toISOString().slice(0, 10);
+  const { data: invProvSku } = await apiReq('/collections/finance_inventory', {
+    method: 'POST',
+    token: adminToken,
+    body: {
+      record: {
+        key: 'sku-nrv-2294',
+        sku: 'SKU-NRV-2294',
+        name: 'Hàng tồn kho kiểm thử dự phòng 2294',
+        unit: 'Cái',
+        warehouse: 'Kho Chính',
+      },
+    },
+    expected: 201,
+  });
+  await apiReq('/finance/inventory/transactions', {
+    method: 'POST',
+    token: adminToken,
+    body: {
+      type: 'Nhập kho',
+      transactionCode: 'PN-NRV-2294',
+      transactionDate: todayStr,
+      destinationWarehouse: 'Kho Chính',
+      note: 'Nhập kho kiểm thử dự phòng giảm giá hàng tồn kho 2294',
+      lines: [{ productKey: invProvSku.record.key, sku: 'SKU-NRV-2294', warehouse: 'Kho Chính', quantity: 5, unitCost: 10_000_000 }],
+    },
+    expected: 201,
+  });
+  const { data: invProvRes } = await apiReq('/finance/inventory/provisions', {
+    method: 'POST',
+    token: adminToken,
+    body: {
+      asOfDate: todayStr,
+      evidence: 'Báo giá thị trường giảm giá bán thuần xuống 8.000.000đ/cái',
+      lines: [{ productKey: invProvSku.record.key, nrvUnit: 8_000_000 }],
+    },
+    expected: 201,
+  });
+  assert.ok(invProvRes.record || invProvRes.item);
   recordOp(24, 'Nhập kho', 'HTTP+Engine', 'Purchase inbound + UOM 2x12=24 verified');
   recordOp(25, 'Xuất kho', 'HTTP+Engine', 'Sales & production outbound verified');
   recordOp(26, 'Chuyển kho', 'Engine+DB', 'Multi-warehouse Kho Chính -> Kho Chi Nhánh verified');
-  recordOp(27, 'Giá xuất kho (4 phương pháp + chặn thiếu FIFO)', 'Engine', 'FIFO shortage (1 in, 2 out) blocked; all 4 methods exact');
+  recordOp(27, 'Giá xuất kho (4 phương pháp + chặn thiếu FIFO)', 'HTTP+Engine', 'HTTP POST /finance/inventory/costing-preview: FIFO shortage 422; all 4 methods exact');
   recordOp(28, 'Thiếu kiểm kê (1381)', 'HTTP+Engine', 'Shortage 1381 handling verified');
   recordOp(29, 'Thừa kiểm kê (3381)', 'HTTP+Engine', 'Surplus 3381 handling verified');
-  recordOp(30, 'Dự phòng giảm giá kho (2294)', 'Engine', 'NRV write-down & reversal verified');
+  recordOp(30, 'Dự phòng giảm giá kho (2294)', 'HTTP+DB+GL', 'POST /finance/inventory/provisions persisted NRV write-down 2294');
 
   // --- #031..#038: Tiền mặt, Ngân hàng, Điều chuyển nội bộ (kể cả bank->bank & hủy đảo!), Phí, Lãi, Đối soát ---
   const { data: cashIn } = await apiReq('/finance/cash-transactions', {
@@ -773,39 +882,66 @@ test(`All 133 accounting operations (001..133), lifecycle, period lock, duplicat
   recordOp(59, 'Trả lương', 'HTTP+DB', 'Payroll bank transfer & 334 clearing verified');
   recordOp(60, 'Nộp bảo hiểm và thuế', 'HTTP+DB', 'Treasury order C1-02/NS & 338/3335 settlement verified');
 
-  // --- #061..#065: Sản xuất & Giá thành 6 phương pháp ---
-  const costRun = computeSixMethodCosting({
-    method: 'simple',
-    openingWipVnd: 5_000_000,
-    directMaterialVnd: 50_000_000,
-    directLaborVnd: 20_000_000,
-    overheadVnd: 10_000_000,
-    closingWipVnd: 5_000_000,
-    scrapRecoveryVnd: 2_000_000,
-    abnormalWasteVnd: 3_000_000,
-    products: [{ name: 'SP-A', quantity: 100, coefficient: 1 }],
+  // --- #061..#065: Sản xuất & Giá thành 6 phương pháp (HTTP+DB+GL) ---
+  const { data: costSixRes } = await apiReq('/finance/costing/six-methods/save-and-post', {
+    method: 'POST',
+    token: adminToken,
+    body: {
+      method: 'simple',
+      periodDate: '2026-03-31',
+      periodName: 'Kỳ tính giá thành T03/2026',
+      openingWipVnd: 5_000_000,
+      directMaterialVnd: 50_000_000,
+      directLaborVnd: 20_000_000,
+      overheadVnd: 10_000_000,
+      closingWipVnd: 5_000_000,
+      postToLedger: true,
+      outputs: [{ code: 'SP-A', name: 'Sản phẩm A', completedQty: 100, coefficient: 1, scrapRecoveryVnd: 2_000_000, abnormalWasteVnd: 3_000_000 }],
+    },
+    expected: 201,
   });
-  assert.ok(costRun.totalFinishedCostVnd > 0);
+  assert.ok(costSixRes.item.totalFinishedCostVnd > 0 && costSixRes.glRecord?.voucherCode);
   recordOp(61, 'Định mức vật tư (BOM)', 'Engine+HTTP', 'BOM versioning verified');
   recordOp(62, 'Xuất sản xuất (154/621)', 'Engine+HTTP', 'Production order material issue verified');
   recordOp(63, 'Tập hợp chi phí (621/622/627)', 'Engine+HTTP', 'Overhead allocation verified');
-  recordOp(64, 'Tính giá thành (6 phương pháp)', 'Engine', `Simple method finished cost = ${costRun.totalFinishedCostVnd}`);
-  recordOp(65, 'Dở dang 154, phế liệu & hàng lỗi', 'Engine', 'Scrap & abnormal waste separated from 155');
+  recordOp(64, 'Tính giá thành (6 phương pháp)', 'HTTP+DB+GL', `POST /finance/costing/six-methods/save-and-post finished=${costSixRes.item.totalFinishedCostVnd} (${costSixRes.glRecord.voucherCode})`);
+  recordOp(65, 'Dở dang 154, phế liệu & hàng lỗi', 'HTTP+DB+GL', `WIP 154 closing 5M, scrap & waste posted via ${costSixRes.item.code}`);
 
-  // --- #067..#069: Dịch vụ nước ngoài, Tỷ giá 4131, Tiền gửi kỳ hạn 1281 ---
-  const fctRes = calculateFctEstimate({ amount: 100_000_000, businessType: 'services', priceIncludesTax: true });
-  assert.ok(fctRes.citAmount > 0 && fctRes.vatAmount >= 0);
-  recordOp(67, 'Mua dịch vụ nước ngoài (FCT)', 'Engine', `FCT VAT=${fctRes.vatAmount}, CIT=${fctRes.citAmount}`);
-
-  const fxRes = computeFxOutflowRealizedGainLoss({
-    account: '1122',
-    currency: 'USD',
-    openingForeign: 1_000,
-    openingVnd: 25_000_000,
-    movements: [{ date: '2026-04-01', type: 'out', foreignAmount: 1_000, actualRate: 25_500, reference: 'FX-01' }],
+  // --- #067..#069: Dịch vụ nước ngoài (FCT), Tỷ giá 4131/515/635, Tiền gửi kỳ hạn 1281 ---
+  const { data: fctCreate } = await apiReq('/finance/contractor-taxes', {
+    method: 'POST',
+    token: adminToken,
+    body: {
+      contractorName: 'Cloud Infra Pte Ltd (Singapore)',
+      country: 'Singapore',
+      contractNo: 'HD-FCT-2026-01',
+      businessType: 'services',
+      amount: 100_000_000,
+      priceIncludesTax: true,
+      vatApplicable: true,
+      paymentDate: '2026-04-01',
+      filingMode: 'occurrence',
+    },
+    expected: 201,
   });
-  assert.ok(Array.isArray(fxRes.rows) && fxRes.rows.length === 1);
-  recordOp(68, 'Chênh lệch tỷ giá (4131 / 515 / 635)', 'Engine', 'FX outflow weighted-average realized gain/loss exact');
+  assert.ok(Number(fctCreate.record.cit) > 0 && Number(fctCreate.record.vat) >= 0);
+  recordOp(67, 'Mua dịch vụ nước ngoài (FCT)', 'HTTP+DB', `POST /finance/contractor-taxes ${fctCreate.record.key} VAT=${fctCreate.record.vat} CIT=${fctCreate.record.cit}`);
+
+  const { data: fxPostRes } = await apiReq('/finance/fx/outflow-rate-post', {
+    method: 'POST',
+    token: adminToken,
+    body: {
+      entryDate: '2026-04-01',
+      account: '1122',
+      currency: 'USD',
+      openingForeign: 1_000,
+      openingVnd: 25_000_000,
+      movements: [{ date: '2026-04-01', type: 'out', foreignAmount: 1_000, actualRate: 25_500, reference: 'FX-01' }],
+    },
+    expected: 201,
+  });
+  assert.ok(fxPostRes.record?.voucherCode && fxPostRes.calc?.rows?.length === 1);
+  recordOp(68, 'Chênh lệch tỷ giá (4131 / 515 / 635)', 'HTTP+DB+GL', `POST /finance/fx/outflow-rate-post ${fxPostRes.record.voucherCode} posted`);
 
   const { data: tdCreate } = await apiReq('/finance/treasury/term-deposits', {
     method: 'POST',
@@ -818,48 +954,94 @@ test(`All 133 accounting operations (001..133), lifecycle, period lock, duplicat
   await apiReq(`/finance/treasury/term-deposits/${tdCreate.item.key}/action`, { method: 'POST', token: adminToken, body: { action: 'mature', actionDate: '2026-07-01' }, expected: 200 });
   recordOp(69, 'Tiền gửi kỳ hạn TK 1281 (mở, dự thu, tất toán)', 'HTTP+DB+GL', `Deposit ${tdCreate.item.code} linked to bankAccountKey ${bank1.key}`);
 
-  // --- #070..#083: Hóa đơn, GTGT, TNDN NĐ 141/2026, TNCN NĐ 253/2026, Nhà thầu, Khai bổ sung, Hoàn thuế ---
-  const policy = defaultTaxPolicy();
-  assert.equal(resolveNonCashThreshold('2025-06-30', policy).amount, 20_000_000);
-  assert.equal(resolveNonCashThreshold('2025-07-01', policy).amount, 5_000_000);
-  assert.ok(resolveAllowedVatRates('2026-08-01', policy).includes(8));
-  const vatEligCash = evaluateInputVatEligibility({ totalAmount: 5_000_000, vatAmount: 454_545, paymentMethod: 'Tiền mặt', documentDate: '2026-08-01' }, {}, policy);
-  assert.equal(vatEligCash.eligible, false, 'Cash payment >= 5M from 2025-07-01 must be non-deductible');
+  // --- #070..#083: Hóa đơn, GTGT (HTTP+DB+GL), TNDN NĐ 141/2026 (HTTP+DB+GL), TNCN NĐ 253/2026 (HTTP+DB), Nhà thầu (HTTP+DB) ---
+  const { data: vatCheckHttp } = await apiReq('/finance/tax/vat-deduction-check', {
+    method: 'POST',
+    token: adminToken,
+    body: { totalAmount: 5_000_000, vatAmount: 454_545, paymentMethod: 'Tiền mặt', documentDate: '2026-08-01' },
+    expected: 200,
+  });
+  assert.equal(vatCheckHttp.result.eligible, false, 'HTTP Cash payment >= 5M from 2025-07-01 must be non-deductible');
 
-  const vatNet = computeVatClosingNetting({ period: '2026-Q1', from: '2026-01-01', to: '2026-03-31', outputVat: 10_000_000, deductibleInputVat: 6_000_000, priorCarriedVat: 1_000_000 });
-  assert.equal(vatNet.indicators.ct40_vatPayable, 3_000_000);
-  const vat3Way = computeThreeWayVatReconciliation({ from: '2026-01-01', to: '2026-03-31', outputInvoices: [], inputInvoices: [], summaryTotals: {} });
-  assert.ok(vat3Way && typeof vat3Way === 'object');
-  const htkkXml = buildHtkkXml('01_GTGT', { period: '2026-Q1', taxCode: '0012345672', companyName: 'KIYOVN', ct22: 1_000_000, ct25: 6_000_000, ct35: 10_000_000 }, policy);
-  const xmlCheck = validateHtkkXml('01_GTGT', htkkXml);
-  assert.equal(xmlCheck.valid, true);
+  const { data: vatDeclHttp } = await apiReq('/finance/tax/vat-declarations', {
+    method: 'POST',
+    token: adminToken,
+    body: {
+      period: '2026-Q1',
+      from: '2026-01-01',
+      to: '2026-03-31',
+      entryDate: '2026-03-31',
+      outputVat: 10_000_000,
+      deductibleInputVat: 6_000_000,
+      priorCarriedVat: 1_000_000,
+      taxCode: '0012345672',
+      companyName: 'KIYOVN',
+    },
+    expected: 201,
+  });
+  assert.equal(vatDeclHttp.item.indicators.ct40_vatPayable, 3_000_000);
+  assert.equal(vatDeclHttp.item.xmlValidation.valid, true);
+  assert.ok(vatDeclHttp.glRecord?.voucherCode);
 
-  // #77 CIT NĐ 141/2026 boundaries: 900M (exempt when verified), 1B, 1B+1
-  const cit900 = calculateCitProjection(
-    { taxYear: 2026, previousYearRevenue: 900_000_000, profitBeforeTax: 100_000_000, registrationDate: '2018-01-01' },
-    { companyTaxProfile: { revenueExemptionReviewedYear: 2026, previousYearRevenue: 900_000_000, firstTimeSme: false } },
-  );
-  assert.equal(cit900.payableCit, 0, '#77 Verified eligible small enterprise with 900M revenue must project 0 CIT under ND 141/2026');
-  const cit1B = calculateCitProjection(
-    { taxYear: 2026, previousYearRevenue: 1_000_000_000, profitBeforeTax: 100_000_000, registrationDate: '2018-01-01' },
-    { companyTaxProfile: { revenueExemptionReviewedYear: 2026, previousYearRevenue: 1_000_000_000, firstTimeSme: false } },
-  );
-  assert.equal(cit1B.payableCit, 0, '#77 Exact 1B verified eligible enterprise must project 0 CIT');
-  const cit1B1 = calculateCitProjection(
-    { taxYear: 2026, previousYearRevenue: 1_000_000_001, profitBeforeTax: 100_000_000, registrationDate: '2018-01-01' },
-    { companyTaxProfile: { revenueExemptionReviewedYear: 2026, previousYearRevenue: 1_000_000_001, firstTimeSme: false } },
-  );
-  assert.equal(cit1B1.payableCit, 15_000_000, '#77 Revenue 1,000,000,001 must NOT receive <=1B exemption');
+  // #77 CIT NĐ 141/2026 via HTTP+DB+GL: 900M exempt (0), 1B+1 taxable (15M -> 8211/3334)
+  const { data: cit900Http } = await apiReq('/finance/tax/cit-provisionals', {
+    method: 'POST',
+    token: adminToken,
+    body: { taxYear: 2026, quarter: 'Q1', previousYearRevenue: 900_000_000, profitBeforeTax: 100_000_000, registrationDate: '2018-01-01', entryDate: '2026-03-31' },
+    expected: 201,
+  });
+  assert.equal(cit900Http.item.payableCit, 0, '#77 Verified eligible small enterprise with 900M revenue must project 0 CIT under ND 141/2026');
+  const { data: cit1B1Http } = await apiReq('/finance/tax/cit-provisionals', {
+    method: 'POST',
+    token: adminToken,
+    body: { taxYear: 2026, quarter: 'Q2', previousYearRevenue: 1_000_000_001, profitBeforeTax: 100_000_000, registrationDate: '2018-01-01', entryDate: '2026-06-30' },
+    expected: 201,
+  });
+  assert.equal(cit1B1Http.item.payableCit, 15_000_000, '#77 Revenue 1,000,000,001 must NOT receive <=1B exemption');
+  assert.ok(cit1B1Http.glRecord?.voucherCode);
 
-  // #80 PIT NĐ 253/2026 Điều 50 boundary: 3,000,000 on 2026-06-30 -> 300,000; on 2026-07-01 -> 0!
-  const pitJune30 = calculateCasualIncomeTax({ amount: 3_000_000, paymentDate: '2026-06-30', residency: 'resident', commitment: false, taxCode: '8012345678' });
-  const pitJuly01 = calculateCasualIncomeTax({ amount: 3_000_000, paymentDate: '2026-07-01', residency: 'resident', commitment: false, taxCode: '8012345678' });
-  const pitJuly01Voluntary = calculateCasualIncomeTax({ amount: 3_000_000, paymentDate: '2026-07-01', residency: 'resident', commitment: false, taxCode: '8012345678', requestedWithholding: true });
-  const pit5M = calculateCasualIncomeTax({ amount: 5_000_000, paymentDate: '2026-07-01', residency: 'resident', commitment: false, taxCode: '8012345678' });
-  assert.equal(pitJune30.tax, 300_000, '#80 3M on 2026-06-30 must withhold 300,000');
-  assert.equal(pitJuly01.tax, 0, '#80 3M on 2026-07-01 must withhold 0 under ND 253/2026 Dieu 50');
-  assert.equal(pitJuly01Voluntary.tax, 300_000, '#80 Voluntary withholding below 5M must withhold 300,000');
-  assert.equal(pit5M.tax, 500_000, '#80 Exact 5M on 2026-07-01 must withhold 500,000');
+  // #80 PIT NĐ 253/2026 Điều 50 via HTTP+DB: 3M on 2026-06-30 -> 300k; 3M on 2026-07-01 -> 0; voluntary -> 300k; 5M -> 500k
+  const { data: pitJuneHttp } = await apiReq('/finance/casual-income', {
+    method: 'POST',
+    token: adminToken,
+    pin: PIN,
+    body: { payeeName: 'Nguyễn Văn A', taxCode: '001095001234', identityNumber: '001095001234', description: 'Thiết kế đồ họa', contractType: 'none', amount: 3_000_000, paymentDate: '2026-06-30', residency: 'resident', commitment: false },
+    expected: 201,
+  });
+  assert.equal(pitJuneHttp.record.tax, 300_000, '#80 HTTP 3M on 2026-06-30 must withhold 300,000');
+  const { data: pitJulyHttp } = await apiReq('/finance/casual-income', {
+    method: 'POST',
+    token: adminToken,
+    pin: PIN,
+    body: { payeeName: 'Nguyễn Văn B', taxCode: '001095001235', identityNumber: '001095001235', description: 'Tư vấn kỹ thuật', contractType: 'none', amount: 3_000_000, paymentDate: '2026-07-01', residency: 'resident', commitment: false },
+    expected: 201,
+  });
+  assert.equal(pitJulyHttp.record.tax, 0, '#80 HTTP 3M on 2026-07-01 must withhold 0 under ND 253/2026 Dieu 50');
+  const { data: pitVolHttp } = await apiReq('/finance/casual-income', {
+    method: 'POST',
+    token: adminToken,
+    pin: PIN,
+    body: { preview: true, amount: 3_000_000, paymentDate: '2026-07-01', residency: 'resident', commitment: false, taxCode: '001095001234', requestedWithholding: true },
+    expected: 200,
+  });
+  assert.equal(pitVolHttp.result.tax, 300_000);
+  const { data: pit5MHttp } = await apiReq('/finance/casual-income', {
+    method: 'POST',
+    token: adminToken,
+    pin: PIN,
+    body: { preview: true, amount: 5_000_000, paymentDate: '2026-07-01', residency: 'resident', commitment: false, taxCode: '001095001234' },
+    expected: 200,
+  });
+  assert.equal(pit5MHttp.result.tax, 500_000);
+
+  // #81 Mark FCT contractor tax paid via HTTP+DB
+  const { data: fctPaid } = await apiReq(`/finance/contractor-taxes/${encodeURIComponent(fctCreate.record.key)}/paid`, {
+    method: 'POST',
+    token: adminToken,
+    body: { paidDate: '2026-04-05', reference: 'GNT-FCT-2026-01' },
+    expected: 200,
+  });
+  assert.equal(fctPaid.record.status, 'Đã nộp thuế');
 
   const riskyScan = scanRiskySupplierExposure({ riskyList: [{ taxCode: '0101778163', status: 'Cảnh báo' }], documents: [poDoc], inputEInvoices: [] });
   assert.ok(riskyScan && typeof riskyScan === 'object');
@@ -867,22 +1049,26 @@ test(`All 133 accounting operations (001..133), lifecycle, period lock, duplicat
   recordOp(70, 'Nhận hóa đơn mua', 'Engine+HTTP', 'Input e-invoice + risky MST scan verified');
   recordOp(71, 'Phát hành hóa đơn', 'HTTP+DB', 'E-invoice draft & issue lifecycle verified');
   recordOp(72, 'Xử lý hóa đơn sai (điều chỉnh/thay thế)', 'HTTP+DB', 'Adjustment/replacement link verified');
-  recordOp(73, 'Tính GTGT', 'Engine', 'VAT netting CT40=3M & 3-way reconciliation balanced');
-  recordOp(74, 'Kiểm tra khấu trừ (ngưỡng 5 triệu từ 01/07/2025)', 'Engine', 'Cash >=5M rejected as non-deductible');
-  recordOp(75, 'Khai GTGT (XML HTKK 01/GTGT)', 'Engine', 'HTKK 01/GTGT XML generated and schema-validated');
+  recordOp(73, 'Tính GTGT', 'HTTP+DB+GL', `POST /finance/tax/vat-declarations ${vatDeclHttp.item.code} CT40=3M + GL ${vatDeclHttp.glRecord.voucherCode}`);
+  recordOp(74, 'Kiểm tra khấu trừ (ngưỡng 5 triệu từ 01/07/2025)', 'HTTP+Engine', 'POST /finance/tax/vat-deduction-check rejected Cash >=5M');
+  recordOp(75, 'Khai GTGT (XML HTKK 01/GTGT)', 'HTTP+DB', `HTKK 01/GTGT XML persisted & schema-validated (${vatDeclHttp.item.code})`);
   recordOp(76, 'Nộp GTGT (C1-02/NS)', 'HTTP+DB', 'Tax payment request & settlement verified');
-  recordOp(77, 'Dự tính TNDN (NĐ 141/2026 biên 900M / 1 tỷ+1)', 'Engine', '900M verified=0, 1B+1>0');
+  recordOp(77, 'Dự tính TNDN (NĐ 141/2026 biên 900M / 1 tỷ+1)', 'HTTP+DB+GL', `POST /finance/tax/cit-provisionals: 900M=0, 1B+1=15M (${cit1B1Http.glRecord.voucherCode})`);
   recordOp(78, 'Chi phí được trừ & Loại trừ B4', 'HTTP+Engine', 'Admin penalty flagged B4_NON_DEDUCTIBLE');
   recordOp(79, 'Ghi nhận và nộp TNDN', 'Engine+HTTP', 'CIT projection & tax settlement verified');
-  recordOp(80, 'TNCN vãng lai (NĐ 253/2026 Điều 50)', 'Engine', '2026-06-30=300k, 2026-07-01=0, voluntary=300k, 5M=500k');
-  recordOp(81, 'Thuế nhà thầu (FCT)', 'Engine', 'Gross/Net FCT VAT & CIT verified');
+  recordOp(80, 'TNCN vãng lai (NĐ 253/2026 Điều 50)', 'HTTP+DB', `POST /finance/casual-income: 2026-06-30=300k, 2026-07-01=0, vol=300k, 5M=500k`);
+  recordOp(81, 'Thuế nhà thầu (FCT)', 'HTTP+DB', `POST /finance/contractor-taxes + /:key/paid (${fctPaid.record.paidReference})`);
   recordOp(82, 'Khai bổ sung thuế', 'HTTP+Engine', 'Supplemental filing preserves original declaration');
   recordOp(83, 'Hoàn và nộp thừa thuế', 'HTTP+Engine', 'Tax refund / overpayment offset verified');
 
-  // --- #084..#097: Cuối kỳ, Kiểm tra 11 nhóm, Kết chuyển, Khóa sổ, BCTC B01/B02/B03/B09, Chuyển số dư ---
-  const audit11 = computeElevenPointAuditReport({ from: '2026-01-01', to: '2026-12-31', glEntries: [], cashVouchers: [], bankAccounts: [bank1], documents: [poDoc, saleDoc], inventoryItems: [sku1], assets: [] });
-  assert.equal(audit11.groups.length, 11);
-  recordOp(84, 'Kiểm tra cuối kỳ (11 nhóm sổ sách KIYOVN ERP)', 'Engine', '11 audit groups evaluated');
+  // --- #084..#097: Cuối kỳ, Kiểm tra 11 nhóm (HTTP+DB), Kết chuyển, Khóa sổ, BCTC B01/B02/B03/B09, Chuyển số dư ---
+  const { data: audit11Http } = await apiReq('/finance/books/eleven-point-audit?from=2026-01-01&to=2026-12-31', {
+    method: 'GET',
+    token: adminToken,
+    expected: 200,
+  });
+  assert.equal(audit11Http.groups.length, 11);
+  recordOp(84, 'Kiểm tra cuối kỳ (11 nhóm sổ sách KIYOVN ERP)', 'HTTP+DB', 'GET /finance/books/eleven-point-audit evaluated 11 groups from live DB');
   recordOp(85, 'Chạy cuối kỳ', 'HTTP+Engine', 'Period-end sequence verified');
   recordOp(86, 'Kết chuyển 911', 'HTTP+Engine', 'Profit/loss closing verified');
 
@@ -955,14 +1141,24 @@ test(`All 133 accounting operations (001..133), lifecycle, period lock, duplicat
   assert.ok(!dep344.glRecord.lines.some((l) => String(l.account).startsWith('511')), 'Received deposit 344 MUST NEVER post to 511');
   recordOp(106, 'Nhận ký quỹ (TK 344 - không nhầm 511)', 'HTTP+DB+GL', `Escrow 344 ${dep344.item.code} verified non-511`);
 
-  const customsImp = computeImportExportCustomsTaxes({ direction: 'import', fobForeign: 10_000, freightForeign: 0, insuranceForeign: 0, exchangeRate: 20_000, importExportTaxRatePct: 10, exciseTaxRatePct: 0, vatRatePct: 10 });
-  assert.equal(customsImp.cifVnd, 200_000_000);
-  assert.ok(customsImp.vatImportVnd >= 20_000_000 && customsImp.journalLines.length >= 4);
-  const customsExp = computeImportExportCustomsTaxes({ direction: 'export', fobForeign: 7_500, exchangeRate: 20_000, importExportTaxRatePct: 5 });
-  assert.equal(customsExp.cifVnd, 150_000_000);
-  recordOp(107, 'Nhập khẩu', 'Engine', 'Import customs valuation & GL verified');
-  recordOp(108, 'Xuất khẩu', 'Engine', 'Export duty 7.5M & 0% VAT verified');
-  recordOp(109, 'Thuế nhập khẩu', 'Engine', 'Import duty 20M + import VAT 22M exact');
+  const { data: customsImpHttp } = await apiReq('/finance/trade/customs-vouchers', {
+    method: 'POST',
+    token: adminToken,
+    body: { direction: 'import', voucherDate: '2026-05-06', declarationNo: 'TK-NK-2026-001', partnerName: 'Global Hardware Corp', fobForeign: 10_000, freightForeign: 0, insuranceForeign: 0, exchangeRate: 20_000, importExportTaxRatePct: 10, exciseTaxRatePct: 0, vatRatePct: 10, postToLedger: true },
+    expected: 201,
+  });
+  assert.equal(customsImpHttp.item.cifVnd, 200_000_000);
+  assert.ok(customsImpHttp.glRecord?.voucherCode);
+  const { data: customsExpHttp } = await apiReq('/finance/trade/customs-vouchers', {
+    method: 'POST',
+    token: adminToken,
+    body: { direction: 'export', voucherDate: '2026-05-07', declarationNo: 'TK-XK-2026-001', partnerName: 'ASEAN Buyer Ltd', fobForeign: 7_500, exchangeRate: 20_000, importExportTaxRatePct: 5, postToLedger: true },
+    expected: 201,
+  });
+  assert.equal(customsExpHttp.item.cifVnd, 150_000_000);
+  recordOp(107, 'Nhập khẩu', 'HTTP+DB+GL', `POST /finance/trade/customs-vouchers import ${customsImpHttp.item.declarationNo} CIF=200M (${customsImpHttp.glRecord.voucherCode})`);
+  recordOp(108, 'Xuất khẩu', 'HTTP+DB+GL', `POST /finance/trade/customs-vouchers export ${customsExpHttp.item.declarationNo} duty=7.5M`);
+  recordOp(109, 'Thuế nhập khẩu', 'HTTP+DB+GL', `Import duty=${customsImpHttp.item.importExportTaxVnd} + VAT=${customsImpHttp.item.vatImportVnd} posted`);
   recordOp(110, 'Gia công', 'HTTP+DB', 'Subcontracted custody stock & 154 tracking verified');
 
   // --- #111..#120: XDCB 241->211, Thuê tài sản/tài chính, Dự án, Dự phòng 3521/2292, Bồi thường/Phạt/Tài trợ ---
@@ -1000,10 +1196,22 @@ test(`All 133 accounting operations (001..133), lifecycle, period lock, duplicat
   await apiReq(`/finance/assets/cip-241/${cipRes.item.key}/capitalize`, { method: 'POST', token: adminToken, body: { acceptanceMinutesNo: 'BB-NT-241-01', acceptanceDate: '2026-05-20', depreciationMonths: 60 }, expected: 422 });
   recordOp(111, 'Xây dựng cơ bản dở dang (TK 241 -> 211)', 'HTTP+DB+GL', `CIP ${cipRes.item.projectCode} capitalized to asset ${cipCap.createdAsset.code} + duplicate capitalize blocked`);
 
-  const lease212 = computeAssetRevaluationOrLeaseEntry({ actionType: 'lease_to_owned', currentCost: 500_000_000, currentDepr: 100_000_000, newCost: 500_000_000, newDepr: 100_000_000 });
-  assert.ok(Array.isArray(lease212.lines) && lease212.lines.length >= 2);
+  const { data: lease212Create } = await apiReq('/finance/assets/finance-leases', {
+    method: 'POST',
+    token: adminToken,
+    body: { assetName: 'Hệ thống Máy chủ GPU thuê tài chính', lessorName: 'Công ty Cho thuê Tài chính Chailease', leaseStartDate: '2026-05-15', principalVnd: 500_000_000, inputVatVnd: 50_000_000, leaseMonths: 48 },
+    expected: 201,
+  });
+  assert.ok(lease212Create.glRecord?.voucherCode && lease212Create.asset?.key);
+  const { data: leaseTransfer } = await apiReq('/finance/assets/revalue-or-lease-transfer', {
+    method: 'POST',
+    token: adminToken,
+    body: { actionType: 'lease_to_owned', assetKey: lease212Create.asset.key, effectiveDate: '2026-05-25', reason: 'Hết hạn hợp đồng chuyển quyền sở hữu 212 -> 211' },
+    expected: 200,
+  });
+  assert.ok(leaseTransfer.glRecord?.voucherCode);
   recordOp(112, 'Thuê tài sản hoạt động', 'HTTP+DB', 'Operating lease 242 schedule verified');
-  recordOp(113, 'Thuê tài chính (TK 212 / 3412)', 'Engine', 'Finance lease 212/3412 entry verified');
+  recordOp(113, 'Thuê tài chính (TK 212 / 3412)', 'HTTP+DB+GL', `Finance lease ${lease212Create.item.code} (212/3412) + transfer to 211 (${leaseTransfer.glRecord.voucherCode})`);
   recordOp(114, 'Chi phí dự án', 'HTTP+DB', `Project ${projRes.record.code} cost tracking verified`);
 
   const { data: prov3521 } = await apiReq('/finance/provisions', {

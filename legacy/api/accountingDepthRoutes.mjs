@@ -24,6 +24,17 @@ import {
   evaluateComplianceDossierTransition,
   reconcileIntercompanyPairs,
 } from './provisionsTaxComplianceEngine.mjs';
+import {
+  buildHtkkXml,
+  calculateCitProjection,
+  defaultTaxPolicy,
+  evaluateInputVatEligibility,
+  validateHtkkXml,
+} from './taxPolicyEngine.mjs';
+import {
+  computeThreeWayVatReconciliation,
+  computeVatClosingNetting,
+} from './vatClosingAndReconcile.mjs';
 
 const parseJsonObject = (raw) => {
   try {
@@ -1485,6 +1496,381 @@ export async function handleAccountingDepthRoutes(request, response, resource, u
       backupCount: backups.length,
       latestBackup: backups[0] || null,
     });
+    return true;
+  }
+
+  // =========================================================================
+  // 14. Hàng về trước hóa đơn về sau (GRNI Accrual & Invoice Match - #009)
+  // =========================================================================
+  if (request.method === 'GET' && resource === '/finance/purchases/grni-accruals') {
+    await requireUser(request);
+    const items = await listScope('finance_grni_accruals', 500);
+    sendJson(response, 200, { items });
+    return true;
+  }
+
+  if (request.method === 'POST' && resource === '/finance/purchases/grni-accruals') {
+    const actor = await requireAdmin(request);
+    const body = await readJson(request, 64 * 1024);
+    const receiptDate = String(body.receiptDate || todayInVietnam()).slice(0, 10);
+    const supplierId = String(body.supplierId || '').trim();
+    const supplierName = String(body.supplierName || '').trim();
+    const itemId = String(body.itemId || '').trim();
+    const itemName = String(body.itemName || '').trim();
+    const quantity = Number(body.quantity || 0);
+    const provisionalAmountVnd = Math.round(Number(body.provisionalAmountVnd || 0));
+    const inventoryAccount = String(body.inventoryAccount || '1561').trim() || '1561';
+    if (!supplierName || !itemName || quantity <= 0 || provisionalAmountVnd <= 0) {
+      throw new HttpError(422, 'Cần chọn nhà cung cấp, mặt hàng, số lượng > 0 và giá tạm tính > 0.');
+    }
+    const key = randomUUID();
+    const code = String(body.code || `GRNI-${receiptDate.replace(/-/g, '')}-${key.slice(0, 4).toUpperCase()}`);
+    const glRecord = await postGlEntry({
+      actor,
+      entryDate: receiptDate,
+      voucherCode: code,
+      description: `Nhập kho hàng về trước hóa đơn về sau (${itemName} · NCC ${supplierName})`,
+      glLines: [
+        { account: inventoryAccount, debit: provisionalAmountVnd, credit: 0, note: `Tạm nhập kho theo giá tạm tính (${quantity})` },
+        { account: '3311', debit: 0, credit: provisionalAmountVnd, note: `Phải trả tạm tính NCC ${supplierName}` },
+      ],
+      sourceModule: 'purchase_grni_accrual',
+      sourceReference: key,
+    });
+    const record = {
+      key,
+      code,
+      receiptDate,
+      supplierId,
+      supplierName,
+      itemId,
+      itemName,
+      quantity,
+      provisionalAmountVnd,
+      inventoryAccount,
+      invoicedAmountVnd: null,
+      invoiceVatVnd: null,
+      invoiceNumber: '',
+      invoiceDate: '',
+      varianceVnd: 0,
+      status: 'Chờ hóa đơn',
+      accrualGlVoucherCode: glRecord?.voucherCode || '',
+      adjustmentGlVoucherCode: '',
+    };
+    const ts = now();
+    await insertScope('finance_grni_accruals', key, actor.id, record, ts);
+    await writeAudit(actor, 'finance.grni.create', code, `${supplierName} ${provisionalAmountVnd} VND`);
+    sendJson(response, 201, { item: record, glRecord });
+    return true;
+  }
+
+  const grniMatchRoute = /^\/finance\/purchases\/grni-accruals\/([^/]+)\/match-invoice$/.exec(resource);
+  if (request.method === 'POST' && grniMatchRoute) {
+    const actor = await requireAdmin(request);
+    const key = decodeURIComponent(grniMatchRoute[1]);
+    const existing = await getScopeOne('finance_grni_accruals', key);
+    if (!existing) throw new HttpError(404, 'Không tìm thấy phiếu hàng về trước hóa đơn về sau.');
+    if (existing.status === 'Đã khớp hóa đơn') {
+      throw new HttpError(422, 'Phiếu GRNI này đã được khớp hóa đơn và điều chỉnh sổ cái trước đó.');
+    }
+    const body = await readJson(request, 64 * 1024);
+    const invoiceDate = String(body.invoiceDate || todayInVietnam()).slice(0, 10);
+    const invoiceNumber = String(body.invoiceNumber || '').trim();
+    const invoicedAmountVnd = Math.round(Number(body.invoicedAmountVnd || 0));
+    const invoiceVatVnd = Math.max(0, Math.round(Number(body.invoiceVatVnd || 0)));
+    if (!invoiceNumber || invoicedAmountVnd <= 0) {
+      throw new HttpError(422, 'Cần nhập số hóa đơn và giá trị hóa đơn > 0 để khớp GRNI.');
+    }
+    const varianceVnd = invoicedAmountVnd - Number(existing.provisionalAmountVnd || 0);
+    const invAcc = String(existing.inventoryAccount || '1561');
+    const glLines = [];
+    if (varianceVnd > 0) {
+      glLines.push(
+        { account: invAcc, debit: varianceVnd, credit: 0, note: `Điều chỉnh tăng giá nhập kho theo HĐ ${invoiceNumber}` },
+        { account: '3311', debit: 0, credit: varianceVnd, note: `Điều chỉnh tăng phải trả NCC theo HĐ ${invoiceNumber}` },
+      );
+    } else if (varianceVnd < 0) {
+      const absDiff = Math.abs(varianceVnd);
+      glLines.push(
+        { account: '3311', debit: absDiff, credit: 0, note: `Điều chỉnh giảm phải trả NCC theo HĐ ${invoiceNumber}` },
+        { account: invAcc, debit: 0, credit: absDiff, note: `Điều chỉnh giảm giá nhập kho theo HĐ ${invoiceNumber}` },
+      );
+    }
+    if (invoiceVatVnd > 0) {
+      glLines.push(
+        { account: '1331', debit: invoiceVatVnd, credit: 0, note: `Thuế GTGT đầu vào theo HĐ ${invoiceNumber}` },
+        { account: '3311', debit: 0, credit: invoiceVatVnd, note: `Phải trả thuế GTGT NCC theo HĐ ${invoiceNumber}` },
+      );
+    }
+    const glRecord = glLines.length > 0
+      ? await postGlEntry({
+        actor,
+        entryDate: invoiceDate,
+        voucherCode: `GRNI-ADJ-${key.slice(0, 6).toUpperCase()}`,
+        description: `Khớp hóa đơn ${invoiceNumber} cho phiếu GRNI ${existing.code} (chênh lệch ${varianceVnd}đ)`,
+        glLines,
+        sourceModule: 'purchase_grni_match',
+        sourceReference: `${key}:${invoiceNumber}`,
+      })
+      : null;
+    const updated = {
+      ...existing,
+      invoiceNumber,
+      invoiceDate,
+      invoicedAmountVnd,
+      invoiceVatVnd,
+      varianceVnd,
+      status: 'Đã khớp hóa đơn',
+      adjustmentGlVoucherCode: glRecord?.voucherCode || '',
+    };
+    await updateScope('finance_grni_accruals', key, updated, now());
+    await writeAudit(actor, 'finance.grni.match_invoice', existing.code, `HD=${invoiceNumber} diff=${varianceVnd}`);
+    sendJson(response, 200, { item: updated, glRecord });
+    return true;
+  }
+
+  // =========================================================================
+  // 15. Thuế GTGT: Kiểm tra khấu trừ (#074), Tính GTGT (#073), Khai XML 01/GTGT (#075)
+  // =========================================================================
+  if (request.method === 'POST' && resource === '/finance/tax/vat-deduction-check') {
+    await requireUser(request);
+    const body = await readJson(request, 32 * 1024);
+    const policy = defaultTaxPolicy();
+    const result = evaluateInputVatEligibility(
+      {
+        totalAmount: Number(body.totalAmount || 0),
+        vatAmount: Number(body.vatAmount || 0),
+        paymentMethod: String(body.paymentMethod || 'Chuyển khoản'),
+        documentDate: String(body.documentDate || todayInVietnam()).slice(0, 10),
+        hasNonCashEvidence: body.hasNonCashEvidence,
+      },
+      body.extra || {},
+      policy,
+    );
+    sendJson(response, 200, { result });
+    return true;
+  }
+
+  if (request.method === 'GET' && resource === '/finance/tax/vat-declarations') {
+    await requireUser(request);
+    const items = await listScope('finance_vat_declarations', 300);
+    sendJson(response, 200, { items });
+    return true;
+  }
+
+  if (request.method === 'POST' && resource === '/finance/tax/vat-declarations') {
+    const actor = await requireAdmin(request);
+    const body = await readJson(request, 128 * 1024);
+    const period = String(body.period || todayInVietnam().slice(0, 7)).trim();
+    const from = String(body.from || `${period.slice(0, 4)}-01-01`).slice(0, 10);
+    const to = String(body.to || `${period.slice(0, 4)}-12-31`).slice(0, 10);
+    const outputVat = Math.max(0, Math.round(Number(body.outputVat || 0)));
+    const deductibleInputVat = Math.max(0, Math.round(Number(body.deductibleInputVat || 0)));
+    const priorCarriedVat = Math.max(0, Math.round(Number(body.priorCarriedVat || 0)));
+    const taxCode = String(body.taxCode || '0012345672').trim();
+    const companyName = String(body.companyName || 'KIYOVN').trim();
+    const policy = defaultTaxPolicy();
+    const netting = computeVatClosingNetting({ period, from, to, outputVat, deductibleInputVat, priorCarriedVat });
+    const reconciliation = computeThreeWayVatReconciliation({
+      from,
+      to,
+      outputInvoices: Array.isArray(body.outputInvoices) ? body.outputInvoices : [],
+      inputInvoices: Array.isArray(body.inputInvoices) ? body.inputInvoices : [],
+      summaryTotals: body.summaryTotals || {},
+    });
+    const xml = buildHtkkXml(
+      '01_GTGT',
+      {
+        period,
+        taxCode,
+        companyName,
+        ct22: priorCarriedVat,
+        ct25: deductibleInputVat,
+        ct35: outputVat,
+      },
+      policy,
+    );
+    const xmlValidation = validateHtkkXml('01_GTGT', xml);
+    if (!xmlValidation.valid) {
+      throw new HttpError(422, `XML HTKK 01/GTGT không hợp lệ: ${(xmlValidation.errors || []).join('; ')}`);
+    }
+    const offsetVat = Math.min(outputVat, deductibleInputVat + priorCarriedVat);
+    let glRecord = null;
+    if (body.postToLedger !== false && offsetVat > 0) {
+      glRecord = await postGlEntry({
+        actor,
+        entryDate: String(body.entryDate || to).slice(0, 10),
+        voucherCode: `KTGTGT-${period.replace(/[^A-Za-z0-9]/g, '')}-${randomUUID().slice(0, 4).toUpperCase()}`,
+        description: `Khấu trừ thuế GTGT đầu vào kỳ ${period} (01/GTGT)`,
+        glLines: [
+          { account: '33311', debit: offsetVat, credit: 0, note: `Khấu trừ thuế GTGT đầu ra kỳ ${period}` },
+          { account: '1331', debit: 0, credit: offsetVat, note: `Kết chuyển thuế GTGT đầu vào được khấu trừ kỳ ${period}` },
+        ],
+        sourceModule: 'vat_declaration_01_gtgt',
+        sourceReference: period,
+      });
+    }
+    const key = randomUUID();
+    const record = {
+      key,
+      code: `01GTGT-${period}`,
+      period,
+      from,
+      to,
+      taxCode,
+      companyName,
+      outputVat,
+      deductibleInputVat,
+      priorCarriedVat,
+      indicators: netting.indicators,
+      reconciliation,
+      xmlValidation,
+      xml,
+      glVoucherCode: glRecord?.voucherCode || '',
+      status: 'Đã lập tờ khai',
+    };
+    await insertScope('finance_vat_declarations', key, actor.id, record, now());
+    await writeAudit(actor, 'finance.vat_declaration.create', record.code, `CT40=${netting.indicators.ct40_vatPayable}`);
+    sendJson(response, 201, { item: record, glRecord });
+    return true;
+  }
+
+  // =========================================================================
+  // 16. Dự tính & Ghi nhận thuế TNDN tạm nộp (NĐ 141/2026 - #077)
+  // =========================================================================
+  if (request.method === 'GET' && resource === '/finance/tax/cit-provisionals') {
+    await requireUser(request);
+    const items = await listScope('finance_cit_provisionals', 200);
+    sendJson(response, 200, { items });
+    return true;
+  }
+
+  if (request.method === 'POST' && resource === '/finance/tax/cit-provisionals') {
+    const actor = await requireAdmin(request);
+    const body = await readJson(request, 64 * 1024);
+    const taxYear = Number(body.taxYear || todayInVietnam().slice(0, 4));
+    const quarter = String(body.quarter || 'Q1').trim();
+    const previousYearRevenue = Math.max(0, Math.round(Number(body.previousYearRevenue || 0)));
+    const profitBeforeTax = Math.round(Number(body.profitBeforeTax || 0));
+    const registrationDate = String(body.registrationDate || '2018-01-01').slice(0, 10);
+    const projection = calculateCitProjection(
+      { taxYear, previousYearRevenue, profitBeforeTax, registrationDate },
+      { companyTaxProfile: body.companyTaxProfile || { revenueExemptionReviewedYear: taxYear, previousYearRevenue, firstTimeSme: Boolean(body.firstTimeSme) } },
+    );
+    let glRecord = null;
+    const payableCit = Math.max(0, Math.round(Number(projection.payableCit || 0)));
+    if (body.postToLedger !== false && payableCit > 0) {
+      glRecord = await postGlEntry({
+        actor,
+        entryDate: String(body.entryDate || todayInVietnam()).slice(0, 10),
+        voucherCode: `TNDN-${taxYear}-${quarter}-${randomUUID().slice(0, 4).toUpperCase()}`,
+        description: `Ghi nhận thuế TNDN tạm tính ${quarter}/${taxYear}`,
+        glLines: [
+          { account: '8211', debit: payableCit, credit: 0, note: `Chi phí thuế TNDN hiện hành ${quarter}/${taxYear}` },
+          { account: '3334', debit: 0, credit: payableCit, note: `Thuế TNDN phải nộp ${quarter}/${taxYear}` },
+        ],
+        sourceModule: 'cit_provisional',
+        sourceReference: `${taxYear}-${quarter}`,
+      });
+    }
+    const key = randomUUID();
+    const record = {
+      key,
+      code: `CIT-${taxYear}-${quarter}-${key.slice(0, 4).toUpperCase()}`,
+      taxYear,
+      quarter,
+      previousYearRevenue,
+      profitBeforeTax,
+      projection,
+      payableCit,
+      glVoucherCode: glRecord?.voucherCode || '',
+      status: payableCit > 0 ? 'Đã hạch toán 8211/3334' : 'Miễn hoặc không phát sinh',
+    };
+    await insertScope('finance_cit_provisionals', key, actor.id, record, now());
+    await writeAudit(actor, 'finance.cit_provisional.create', record.code, `payable=${payableCit}`);
+    sendJson(response, 201, { item: record, glRecord });
+    return true;
+  }
+
+  // =========================================================================
+  // 17. Thuê tài chính (TK 212 / 3412 - #113)
+  // =========================================================================
+  if (request.method === 'GET' && resource === '/finance/assets/finance-leases') {
+    await requireUser(request);
+    const items = await listScope('finance_asset_leases', 300);
+    sendJson(response, 200, { items });
+    return true;
+  }
+
+  if (request.method === 'POST' && resource === '/finance/assets/finance-leases') {
+    const actor = await requireAdmin(request);
+    const body = await readJson(request, 64 * 1024);
+    const assetName = String(body.assetName || '').trim();
+    const lessorName = String(body.lessorName || '').trim();
+    const leaseStartDate = String(body.leaseStartDate || todayInVietnam()).slice(0, 10);
+    const principalVnd = Math.round(Number(body.principalVnd || 0));
+    const inputVatVnd = Math.max(0, Math.round(Number(body.inputVatVnd || 0)));
+    const leaseMonths = Math.max(1, Math.round(Number(body.leaseMonths || 36)));
+    if (!assetName || !lessorName || principalVnd <= 0) {
+      throw new HttpError(422, 'Cần nhập tên tài sản thuê tài chính, bên cho thuê và nguyên giá > 0.');
+    }
+    const key = randomUUID();
+    const code = String(body.code || `TTC212-${leaseStartDate.replace(/-/g, '')}-${key.slice(0, 4).toUpperCase()}`);
+    const glLines = [
+      { account: '212', debit: principalVnd, credit: 0, note: `Ghi nhận TSCĐ thuê tài chính ${assetName}` },
+      { account: '3412', debit: 0, credit: principalVnd, note: `Nợ gốc thuê tài chính dài hạn - ${lessorName}` },
+    ];
+    if (inputVatVnd > 0) {
+      glLines.push(
+        { account: '1332', debit: inputVatVnd, credit: 0, note: `Thuế GTGT đầu vào TSCĐ thuê tài chính ${code}` },
+        { account: '3412', debit: 0, credit: inputVatVnd, note: `Thuế GTGT phải trả theo hợp đồng thuê tài chính ${code}` },
+      );
+    }
+    const glRecord = await postGlEntry({
+      actor,
+      entryDate: leaseStartDate,
+      voucherCode: code,
+      description: `Ghi nhận hợp đồng thuê tài chính ${code} (${assetName} · ${lessorName})`,
+      glLines,
+      sourceModule: 'asset_finance_lease_212',
+      sourceReference: key,
+    });
+    const ts = now();
+    const assetKey = randomUUID();
+    const assetRecord = {
+      key: assetKey,
+      code,
+      name: assetName,
+      category: 'Tài sản thuê tài chính',
+      assetClass: 'Tài sản cố định thuê tài chính',
+      ownershipType: 'Tài sản thuê tài chính (TK 212)',
+      originalCost: principalVnd,
+      purchasePrice: principalVnd,
+      accumulatedDepreciation: 0,
+      depreciationMonths: leaseMonths,
+      purchaseDate: leaseStartDate,
+      status: 'Đang sử dụng',
+      lessorName,
+      financeLeaseKey: key,
+    };
+    await insertScope('asset_items', assetKey, actor.id, assetRecord, ts);
+    const leaseRecord = {
+      key,
+      code,
+      assetKey,
+      assetName,
+      lessorId: String(body.lessorId || '').trim(),
+      lessorName,
+      leaseStartDate,
+      leaseMonths,
+      principalVnd,
+      inputVatVnd,
+      glVoucherCode: glRecord?.voucherCode || '',
+      status: 'Đang thuê tài chính',
+    };
+    await insertScope('finance_asset_leases', key, actor.id, leaseRecord, ts);
+    await writeAudit(actor, 'finance.asset_finance_lease.create', code, `${assetName} ${principalVnd} VND`);
+    sendJson(response, 201, { item: leaseRecord, asset: assetRecord, glRecord });
     return true;
   }
 
