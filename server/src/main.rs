@@ -46,7 +46,6 @@ mod asset_repairs;
 mod asset_transfers;
 mod attendance_shift_assignments;
 mod audit;
-mod chat;
 mod contracts;
 mod crm;
 mod documents;
@@ -1219,29 +1218,6 @@ fn router(state: AppState, cors: CorsLayer) -> Router {
         .route(
             &format!("{API_PREFIX}/tasks/{{task_id}}/checklists/{{checklist_id}}"),
             patch(tasks::update_task_checklist),
-        )
-        .route(
-            &format!("{API_PREFIX}/chat/channels"),
-            get(chat::list_channels),
-        )
-        .route(&format!("{API_PREFIX}/chat/users"), get(chat::list_users))
-        .route(
-            &format!("{API_PREFIX}/chat/dms"),
-            post(chat::create_direct_message).layer(DefaultBodyLimit::max(64 * 1024)),
-        )
-        .route(
-            &format!("{API_PREFIX}/chat/channels/{{channel_id}}/messages"),
-            get(chat::list_messages)
-                .post(chat::send_message)
-                .layer(DefaultBodyLimit::max(256 * 1024)),
-        )
-        .route(
-            &format!("{API_PREFIX}/chat/channels/{{channel_id}}/read"),
-            post(chat::mark_read),
-        )
-        .route(
-            &format!("{API_PREFIX}/chat/messages/{{message_id}}/reactions"),
-            post(chat::toggle_reaction).layer(DefaultBodyLimit::max(64 * 1024)),
         )
         .route(
             &format!("{API_PREFIX}/finance/cash-transactions"),
@@ -7017,7 +6993,13 @@ fn init_database(db: &Connection) -> Result<()> {
     audit::install_schema(db)?;
     attendance_shift_assignments::install_schema(db)?;
     documents::install_schema(db)?;
-    chat::install_schema(db)?;
+    db.execute_batch(
+        "DROP TABLE IF EXISTS chat_channel_read_states;
+         DROP TABLE IF EXISTS chat_reactions;
+         DROP TABLE IF EXISTS chat_messages;
+         DROP TABLE IF EXISTS chat_channel_members;
+         DROP TABLE IF EXISTS chat_channels;",
+    )?;
     finance::install_schema(db)?;
     finance_import::install_schema(db)?;
     contracts::install_schema(db)?;

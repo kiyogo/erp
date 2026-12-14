@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { OS_WALLPAPER_PRESETS, OS_ACCENT_PRESETS, getWallpaperPreset } from '../src/os/osWallpapers.ts';
@@ -175,6 +175,11 @@ test('All Web OS source files strictly follow KIYOVN UI guardrails and integrate
 
   assert.match(appSrc, /OsDesktopShell/);
   assert.match(appSrc, /OsFilesApp/);
+  assert.match(appSrc, /OsChatApp/);
+  assert.doesNotMatch(appSrc, /modules\/chat/);
+  assert.equal(existsSync(path.join(webRoot, 'src/modules/chat')), false, 'Old chat module directory must stay deleted');
+  const chatAppSrc = readFileSync(path.join(webRoot, 'src/os/apps/OsChatApp.tsx'), 'utf8');
+  assert.match(chatAppSrc, /https:\/\/chat\.kiyo\.vn/);
   assert.match(mainSrc, /\.\/os\/os\.css/);
   assert.match(menuSrc, /title:\s*'Tệp tin'/);
 

@@ -2435,7 +2435,7 @@ function oneOf(value, field, allowed) {
   return value;
 }
 
-const USER_COLLECTION_PREFIXES = ['employee.', 'employee_', 'employee-', 'settings.', 'settings_', 'chat.', 'user.', 'user_', 'business_', 'dropdown_', 'hr_', 'asset_', 'finance_'];
+const USER_COLLECTION_PREFIXES = ['employee.', 'employee_', 'employee-', 'settings.', 'settings_', 'user.', 'user_', 'business_', 'dropdown_', 'hr_', 'asset_', 'finance_'];
 const USER_COLLECTION_SCOPES = new Set([
   'employee_my_profile',
   'attendance.leave-requests',

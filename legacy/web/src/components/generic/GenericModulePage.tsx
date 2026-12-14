@@ -142,7 +142,7 @@ import { WorkflowSettingsModule } from '../../modules/workflows/WorkflowSettings
 import { MeetingRoomsModule } from '../../modules/meetingRooms/MeetingRoomsModule';
 import { EnterpriseServicesModule } from '../../modules/services/EnterpriseServicesModule';
 import { SLAModule } from '../../modules/services/SLAModule';
-import { ChatAdminModule } from '../../modules/chat/ChatAdminModule';
+import { OsChatApp } from '../../os/apps/OsChatApp';
 import { TicketsModule } from '../../modules/tickets/TicketsModule';
 import { IncidentsModule } from '../../modules/tickets/IncidentsModule';
 import { ReportsModule } from '../../modules/reports/ReportsModule';
@@ -513,8 +513,7 @@ export const GenericModulePage: React.FC = () => {
   if (p.startsWith('/meeting-rooms')) return <MeetingRoomsModule />;
   if (p === '/services/sla' || p.startsWith('/contracts/sla')) return <SLAModule />;
   if (p.startsWith('/services')) return <EnterpriseServicesModule />;
-  if (p === '/chat/admin') return <ChatAdminModule />;
-  if (p.startsWith('/chat')) return <Navigate to="/admin/chat/channels/@me" replace />;
+  if (p === '/chat' || p.startsWith('/chat/')) return <OsChatApp />;
   if (p === '/ai' || p.startsWith('/ai/')) return <AiAgentModule />;
   if (p === '/reports' || p.startsWith('/reports/')) return <ReportsModule />;
   if (p === '/tickets/incidents') return <IncidentsModule />;

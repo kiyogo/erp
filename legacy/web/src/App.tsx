@@ -26,7 +26,7 @@ import { AppearanceSettingsModule } from './modules/settings/AppearanceSettingsM
 import { GenericModulePage, EmployeePortalEntry } from './components/generic/GenericModulePage';
 import { IdentityVerificationPage } from './modules/employee/IdentityVerificationPage';
 import { IdentityVerificationSuccessPage } from './modules/employee/IdentityVerificationSuccessPage';
-import { ChatPage } from './modules/chat';
+import { OsChatApp } from './os/apps/OsChatApp';
 import FileSharePage from './pages/FileSharePage';
 import Login from './pages/Login';
 import ActivateAccount from './pages/ActivateAccount';
@@ -387,60 +387,6 @@ const AppLayout: React.FC = () => {
       >
         <ErrorBoundary>
           <IdentityVerificationPage />
-        </ErrorBoundary>
-      </div>
-    );
-  }
-
-  const isStandaloneChat =
-    location.pathname === '/chat' ||
-    location.pathname.startsWith('/chat/') ||
-    location.pathname === '/admin/chat' ||
-    (location.pathname.startsWith('/admin/chat/') && !location.pathname.startsWith('/admin/chat/admin')) ||
-    location.pathname === '/admin/channels' ||
-    location.pathname.startsWith('/admin/channels/') ||
-    location.pathname === '/channels' ||
-    location.pathname.startsWith('/channels/');
-
-  if (isStandaloneChat && osShellMode !== 'os') {
-    return (
-      <div style={{ width: '100vw', height: '100vh', margin: 0, padding: 0, overflow: 'hidden', background: '#313338' }}>
-        <ErrorBoundary>
-          <Routes>
-            {/* Admin chat routes */}
-            <Route path="/admin/chat" element={<ChatPage slug="@me" />} />
-            <Route path="/admin/chat/channels/@me" element={<ChatPage slug="@me" />} />
-            <Route path="/admin/chat/channels/@me/:channelId" element={<ChatPage slug="@me" />} />
-            <Route path="/admin/chat/channels/:slug/:channelId" element={<ChatPage />} />
-            <Route path="/admin/chat/channels/:slug" element={<ChatPage />} />
-            <Route path="/admin/chat/*" element={<ChatPage />} />
-
-            {/* Admin channels routes */}
-            <Route path="/admin/channels" element={<Navigate to="/admin/channels/@me" replace />} />
-            <Route path="/admin/channels/@me" element={<ChatPage slug="@me" />} />
-            <Route path="/admin/channels/@me/:channelId" element={<ChatPage slug="@me" />} />
-            <Route path="/admin/channels/:slug/:channelId" element={<ChatPage />} />
-            <Route path="/admin/channels/:slug" element={<ChatPage />} />
-            <Route path="/admin/channels/*" element={<ChatPage />} />
-
-            {/* Chat routes */}
-            <Route path="/chat" element={<Navigate to="/channels/@me" replace />} />
-            <Route path="/chat/channels/@me" element={<ChatPage slug="@me" />} />
-            <Route path="/chat/channels/@me/:channelId" element={<ChatPage slug="@me" />} />
-            <Route path="/chat/channels/:slug/:channelId" element={<ChatPage />} />
-            <Route path="/chat/channels/:slug" element={<ChatPage />} />
-            <Route path="/chat/*" element={<ChatPage />} />
-
-            {/* Channels standalone routes */}
-            <Route path="/channels" element={<Navigate to="/channels/@me" replace />} />
-            <Route path="/channels/@me" element={<ChatPage slug="@me" />} />
-            <Route path="/channels/@me/:channelId" element={<ChatPage slug="@me" />} />
-            <Route path="/channels/:slug/:channelId" element={<ChatPage />} />
-            <Route path="/channels/:slug" element={<ChatPage />} />
-            <Route path="/channels/*" element={<ChatPage />} />
-
-            <Route path="*" element={<Navigate to="/channels/@me" replace />} />
-          </Routes>
         </ErrorBoundary>
       </div>
     );
@@ -1076,6 +1022,8 @@ const AppLayout: React.FC = () => {
               <Route path="/files/share" element={<FileSharePage />} />
               <Route path="/files" element={isAdmin ? <OsFilesApp /> : <Navigate to="/employee/files" replace />} />
               <Route path="/admin/files" element={isAdmin ? <OsFilesApp /> : <Navigate to="/employee/files" replace />} />
+              <Route path="/chat/*" element={<OsChatApp />} />
+              <Route path="/admin/chat/*" element={<OsChatApp />} />
               <Route path="/settings" element={isAdmin ? <Navigate to="/admin/settings/appearance" replace /> : <Navigate to="/employee/settings/appearance" replace />} />
               <Route path="/settings/appearance" element={isAdmin ? <Navigate to="/admin/settings/appearance" replace /> : <Navigate to="/employee/settings/appearance" replace />} />
               <Route path="/settings/security" element={isAdmin ? <Navigate to="/admin/settings/security" replace /> : <Navigate to="/employee/settings/security" replace />} />

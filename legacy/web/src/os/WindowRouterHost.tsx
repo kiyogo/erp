@@ -12,8 +12,7 @@ import {
 import { GenericModulePage } from '../components/generic/GenericModulePage';
 import { ElevatedAuthScope, useAuth } from '../context/AuthContext';
 import { DashboardPage } from '../pages/dashboard/DashboardPage';
-import { ChatPage } from '../modules/chat';
-import { ChatAdminModule } from '../modules/chat/ChatAdminModule';
+import { OsChatApp } from './apps/OsChatApp';
 import { OsFilesApp } from './apps/OsFilesApp';
 import { OsSettingsApp } from './apps/OsSettingsApp';
 import type { OsAppDefinition } from './osApps';
@@ -171,22 +170,8 @@ const WindowLocationBridge: React.FC<BridgeProps> = ({
     return <DashboardPage />;
   }
 
-  if (app.id === 'chat') {
-    if (location.pathname.startsWith('/admin/chat/admin')) {
-      return <ChatAdminModule />;
-    }
-    return (
-      <div className="kiyovn-os-chat-host" style={{ width: '100%', height: '100%', minHeight: 0, overflow: 'hidden', position: 'relative' }}>
-        <Routes>
-          <Route path="/admin/chat" element={<ChatPage slug="@me" />} />
-          <Route path="/admin/chat/channels/@me" element={<ChatPage slug="@me" />} />
-          <Route path="/admin/chat/channels/@me/:channelId" element={<ChatPage slug="@me" />} />
-          <Route path="/admin/chat/channels/:slug/:channelId" element={<ChatPage />} />
-          <Route path="/admin/chat/channels/:slug" element={<ChatPage />} />
-          <Route path="*" element={<ChatPage slug="@me" />} />
-        </Routes>
-      </div>
-    );
+  if (app.id === 'chat' || app.customChrome === 'chat') {
+    return <OsChatApp />;
   }
 
   if (!isAdmin && location.pathname.startsWith('/admin')) {

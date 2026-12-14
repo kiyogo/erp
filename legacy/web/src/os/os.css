@@ -615,20 +615,10 @@ html.theme-dark .kiyovn-os-window.is-focused {
   padding: 0 !important;
 }
 
-/* Fix Chat app viewport-fixed overflow when running inside an OS Window */
-.kiyovn-os-chat-host .chat-theme-root,
-.kiyovn-os-chat-host .chat-theme-root .chat-layout-wrapper {
-  position: relative !important;
-  top: auto !important;
-  left: auto !important;
-  right: auto !important;
-  bottom: auto !important;
-  inset: auto !important;
-  width: 100% !important;
+/* Embedded chat.kiyo.vn fills Classic Web main area seamlessly */
+.kiyovn-main-content > .kiyovn-chat-webview-shell {
+  padding-inline: 0 !important;
   height: 100% !important;
-  max-width: 100% !important;
-  max-height: 100% !important;
-  z-index: 1 !important;
 }
 
 /* Fix AI Agent viewport-calc overflow when running inside an OS Window */

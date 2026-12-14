@@ -362,29 +362,8 @@ pub const ADMIN_NAV_TREE: &[NavNode] = &[
         &[],
     ),
     node(
-        item("chat", "Chat", "/admin/chat", "💬", NavGroup::Chat),
-        &[
-            node(
-                item(
-                    "chat-internal",
-                    "Chat nội bộ",
-                    "/admin/chat",
-                    "💬",
-                    NavGroup::Chat,
-                ),
-                &[],
-            ),
-            node(
-                item(
-                    "chat-admin",
-                    "Quản trị chat",
-                    "/admin/chat/admin",
-                    "🛠",
-                    NavGroup::Chat,
-                ),
-                &[],
-            ),
-        ],
+        item("chat", "Chat", "/admin/chat", "Chat", NavGroup::Chat),
+        &[],
     ),
     node(
         item(

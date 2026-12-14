@@ -1669,6 +1669,19 @@ export async function initDatabaseSchema() {
     await exec(`ALTER TABLE finance_cash_web_integrations ADD COLUMN ${isPg ? 'IF NOT EXISTS ' : ''}api_key_plain TEXT NOT NULL DEFAULT ''`);
   }
 
+  // Go bo hoan toan cac bang va du lieu tinh nang Chat cu (chuyen sang chat.kiyo.vn).
+  for (const legacyChatTable of [
+    'chat_channel_read_states',
+    'chat_reactions',
+    'chat_messages',
+    'chat_channel_members',
+    'chat_channels',
+  ]) {
+    await exec(`DROP TABLE IF EXISTS ${legacyChatTable}`);
+  }
+  await query("DELETE FROM collection_records WHERE lower(scope) LIKE '%chat%' OR lower(scope) LIKE '%discord%'");
+  await query("DELETE FROM kv_store WHERE lower(key) LIKE '%chat%' OR lower(key) LIKE '%discord%'");
+
 }
 
 /**

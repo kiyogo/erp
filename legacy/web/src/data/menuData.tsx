@@ -43,20 +43,6 @@ export const KIYOVN_MENU_ITEMS: MenuItem[] = [
     title: 'Chat',
     icon: <MessageOutlined />,
     path: '/admin/chat',
-    children: [
-      {
-        id: 'chat-internal',
-        title: 'Chat nội bộ',
-        lockedName: true,
-        path: '/admin/chat/channels/@me',
-      },
-      {
-        id: 'chat-admin',
-        title: 'Quản trị chat',
-        lockedName: true,
-        path: '/admin/chat/admin',
-      },
-    ],
   },
   {
     id: 'ai',
