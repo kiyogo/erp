@@ -1877,7 +1877,8 @@ export const Select: React.FC<SelectProps> = ({
   const [open, setOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [dropdownCoords, setDropdownCoords] = useState<{
-    top: number;
+    top?: number;
+    bottom?: number;
     left: number;
     width: number;
     placement: 'bottom' | 'top';
@@ -1933,28 +1934,32 @@ export const Select: React.FC<SelectProps> = ({
       return;
     }
 
+    const bounds = portalContainer
+      ? portalContainer.getBoundingClientRect()
+      : { top: 0, left: 0, right: window.innerWidth, bottom: window.innerHeight, width: window.innerWidth, height: window.innerHeight };
+
     const count = displayedOptions.length;
     const naturalHeight = count > 0 ? count * itemHeight + 8 : 45;
-    const spaceBelow = window.innerHeight - rect.bottom - 12;
-    const spaceAbove = rect.top - 12;
+    const spaceBelow = bounds.bottom - rect.bottom - 10;
+    const spaceAbove = rect.top - bounds.top - 10;
 
     let computedPlacement: 'bottom' | 'top' = 'bottom';
     let computedMaxHeight = Math.min(dropdownMaxHeight, Math.max(spaceBelow, 60));
-    let top = rect.bottom + 4;
+    let top: number | undefined = rect.bottom - bounds.top + 4;
+    let bottom: number | undefined = undefined;
 
-    // Lật lên trên nếu không gian bên dưới không đủ và phía trên rộng hơn
+    // Lật lên trên nếu không gian bên dưới không đủ và phía trên rộng hơn (neo chính xác bằng bottom cách trigger 4px)
     if (spaceBelow < Math.min(dropdownMaxHeight, naturalHeight) && spaceAbove > spaceBelow) {
       computedPlacement = 'top';
       computedMaxHeight = Math.min(dropdownMaxHeight, Math.max(spaceAbove, 60));
-      const actualHeight = dropdownRef.current
-        ? Math.min(dropdownRef.current.scrollHeight || dropdownRef.current.offsetHeight, computedMaxHeight)
-        : Math.min(naturalHeight, computedMaxHeight);
-      top = Math.max(8, rect.top - actualHeight - 4);
+      top = undefined;
+      bottom = Math.max(6, bounds.bottom - rect.top + 4);
     }
 
     setDropdownCoords({
       top,
-      left: Math.max(8, Math.min(rect.left, window.innerWidth - rect.width - 8)),
+      bottom,
+      left: Math.max(6, Math.min(rect.left - bounds.left, bounds.width - rect.width - 6)),
       width: rect.width,
       placement: computedPlacement,
       maxHeight: computedMaxHeight,
@@ -2368,14 +2373,7 @@ export const Select: React.FC<SelectProps> = ({
         </span>
       </div>
 
-      {shouldRenderSelect && !disabled && (() => {
-        const scopedSelectPos = toScopedPortalPosition(
-          portalContainer,
-          { top: dropdownCoords.top, left: dropdownCoords.left },
-          dropdownCoords.width,
-          dropdownCoords.maxHeight || dropdownMaxHeight,
-        );
-        return createPortal(
+      {shouldRenderSelect && !disabled && createPortal(
         <div
           ref={(node) => {
             dropdownRef.current = node;
@@ -2383,9 +2381,10 @@ export const Select: React.FC<SelectProps> = ({
           }}
           className={`ant-select-dropdown ${size === 'small' ? 'ant-select-dropdown-small' : ''} ${selectAnimClass === 'enter' ? 'k-select-enter' : 'k-select-exit'}`}
           style={{
-            position: scopedSelectPos.position,
-            top: scopedSelectPos.top,
-            left: scopedSelectPos.left,
+            position: portalContainer ? 'absolute' : 'fixed',
+            top: dropdownCoords.top,
+            bottom: dropdownCoords.bottom,
+            left: dropdownCoords.left,
             width: dropdownCoords.width,
             minWidth: dropdownCoords.width,
             maxWidth: portalContainer ? `min(${dropdownCoords.width}px, calc(100% - 12px))` : dropdownCoords.width,
@@ -2472,8 +2471,7 @@ export const Select: React.FC<SelectProps> = ({
           )}
         </div>,
         portalContainer || document.body
-      );
-      })()}
+      )}
     </div>
   );
 };
@@ -2495,7 +2493,7 @@ export const CompactSelect: React.FC<Omit<SelectProps, 'mode' | 'showSearch' | '
 }) => {
   const portalContainer = usePortalContainer();
   const [open, setOpen] = useState(false);
-  const [dropdownCoords, setDropdownCoords] = useState<{ top: number; left: number; width: number }>({
+  const [dropdownCoords, setDropdownCoords] = useState<{ top?: number; bottom?: number; left: number; width: number; maxHeight?: number }>({
     top: 0,
     left: 0,
     width: 0,
@@ -2511,22 +2509,31 @@ export const CompactSelect: React.FC<Omit<SelectProps, 'mode' | 'showSearch' | '
       setOpen(false);
       return;
     }
+    const bounds = portalContainer
+      ? portalContainer.getBoundingClientRect()
+      : { top: 0, left: 0, right: window.innerWidth, bottom: window.innerHeight, width: window.innerWidth, height: window.innerHeight };
+
     const estimatedHeight = Math.min(220, options.length * 28 + 8);
-    const spaceBelow = window.innerHeight - rect.bottom - 8;
-    const spaceAbove = rect.top - 8;
+    const spaceBelow = bounds.bottom - rect.bottom - 8;
+    const spaceAbove = rect.top - bounds.top - 8;
 
     let computedMaxHeight = Math.min(220, Math.max(spaceBelow, 60));
-    let top = rect.bottom + 2;
+    let top: number | undefined = rect.bottom - bounds.top + 3;
+    let bottom: number | undefined = undefined;
 
     if (spaceBelow < estimatedHeight && spaceAbove > spaceBelow) {
       computedMaxHeight = Math.min(220, Math.max(spaceAbove, 60));
-      top = Math.max(8, rect.top - Math.min(estimatedHeight, computedMaxHeight) - 2);
+      top = undefined;
+      bottom = Math.max(6, bounds.bottom - rect.top + 3);
     }
 
+    const menuWidth = Math.max(rect.width, 90);
     setDropdownCoords({
       top,
-      left: Math.max(8, Math.min(rect.left, window.innerWidth - Math.max(rect.width, 90) - 8)),
-      width: Math.max(rect.width, 90),
+      bottom,
+      left: Math.max(6, Math.min(rect.left - bounds.left, bounds.width - menuWidth - 6)),
+      width: menuWidth,
+      maxHeight: computedMaxHeight,
     });
   };
 
@@ -2618,14 +2625,7 @@ export const CompactSelect: React.FC<Omit<SelectProps, 'mode' | 'showSearch' | '
         <DownOutlined />
       </div>
 
-      {shouldRenderCompact && !disabled && (() => {
-        const scopedCompactPos = toScopedPortalPosition(
-          portalContainer,
-          { top: dropdownCoords.top, left: dropdownCoords.left },
-          dropdownCoords.width,
-          220,
-        );
-        return createPortal(
+      {shouldRenderCompact && !disabled && createPortal(
         <div
           ref={(node) => {
             dropdownRef.current = node;
@@ -2633,9 +2633,10 @@ export const CompactSelect: React.FC<Omit<SelectProps, 'mode' | 'showSearch' | '
           }}
           className={`compact-select-dropdown ${compactAnimClass === 'enter' ? 'k-select-enter' : 'k-select-exit'}`}
           style={{
-            position: scopedCompactPos.position,
-            top: scopedCompactPos.top,
-            left: scopedCompactPos.left,
+            position: portalContainer ? 'absolute' : 'fixed',
+            top: dropdownCoords.top,
+            bottom: dropdownCoords.bottom,
+            left: dropdownCoords.left,
             width: dropdownCoords.width,
             zIndex: 100050,
             background: '#FFFFFF',
@@ -2643,7 +2644,7 @@ export const CompactSelect: React.FC<Omit<SelectProps, 'mode' | 'showSearch' | '
             borderRadius: 8,
             boxShadow: '0 6px 16px 0 rgba(0, 0, 0, 0.08), 0 3px 6px -4px rgba(0, 0, 0, 0.12), 0 9px 28px 8px rgba(0, 0, 0, 0.05)',
             padding: 0,
-            maxHeight: 220,
+            maxHeight: dropdownCoords.maxHeight || 220,
             overflowY: 'auto',
             pointerEvents: 'auto',
           }}
@@ -2699,8 +2700,7 @@ export const CompactSelect: React.FC<Omit<SelectProps, 'mode' | 'showSearch' | '
           })}
         </div>,
         portalContainer || document.body
-      );
-      })()}
+      )}
     </div>
   );
 };
