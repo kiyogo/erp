@@ -233,6 +233,8 @@ export const KIYOVN_MENU_ITEMS: MenuItem[] = [
           { id: 'fin-pur-requests', title: 'Đề nghị mua sắm', path: '/admin/finance/purchasing/requests' },
           { id: 'fin-pur-orders', title: 'Chứng từ mua hàng', path: '/admin/finance/purchasing/orders' },
           { id: 'fin-pur-input', title: 'Hóa đơn đầu vào', path: '/admin/finance/purchasing/input-invoices' },
+          { id: 'fin-pur-customs', title: 'Xuất Nhập Khẩu và Thuế TTĐB', path: '/admin/finance/purchasing/customs' },
+          { id: 'fin-pur-debt', title: 'Đối trừ công nợ 331', path: '/admin/finance/purchasing/debt' },
         ],
       },
       {
@@ -242,6 +244,12 @@ export const KIYOVN_MENU_ITEMS: MenuItem[] = [
         children: [
           { id: 'fin-sale-orders', title: 'Chứng từ bán hàng', path: '/admin/finance/sales/orders' },
           { id: 'fin-sale-out', title: 'Hóa đơn đầu ra', path: '/admin/finance/sales/output-invoices' },
+          { id: 'fin-sale-price', title: 'Chính sách giá bán', path: '/admin/finance/sales/price-policies' },
+          { id: 'fin-sale-3387', title: 'Doanh thu nhận trước 3387', path: '/admin/finance/sales/deferred-revenue' },
+          { id: 'fin-sale-pos', title: 'Bán quầy POS', path: '/admin/finance/sales/pos' },
+          { id: 'fin-sale-ecom', title: 'Sàn TMĐT Shopee và TikTok', path: '/admin/finance/sales/ecommerce' },
+          { id: 'fin-sale-rma', title: 'Bảo hành RMA và 1388', path: '/admin/finance/sales/rma' },
+          { id: 'fin-sale-debt', title: 'Đối trừ công nợ 131 và Nhắc nợ', path: '/admin/finance/sales/debt' },
         ],
       },
       {
@@ -262,7 +270,7 @@ export const KIYOVN_MENU_ITEMS: MenuItem[] = [
         children: [
           { id: 'fin-inv-catalog', title: 'Danh mục hàng hóa', path: '/admin/finance/inventory/catalog' },
           { id: 'fin-inv-in', title: 'Nhập, Xuất và Chuyển kho', path: '/admin/finance/inventory/import' },
-          { id: 'fin-inv-audit', title: 'Kiểm kê và Tính giá xuất kho', path: '/admin/finance/inventory/costing' },
+          { id: 'fin-inv-audit', title: 'Tính giá xuất kho 4 phương pháp và Đa ĐVT', path: '/admin/finance/inventory/costing' },
           { id: 'fin-inv-map', title: 'Sơ đồ kho và Giao hàng', path: '/admin/finance/inventory/map' },
         ],
       },
@@ -280,10 +288,12 @@ export const KIYOVN_MENU_ITEMS: MenuItem[] = [
         title: 'Tài sản và Chi phí',
         path: '/admin/finance/assets-costs',
         children: [
-          { id: 'fin-prepaid', title: 'Chi phí trả trước', path: '/admin/finance/prepaid-expenses' },
+          { id: 'fin-prepaid', title: 'Chi phí trả trước 242', path: '/admin/finance/prepaid-expenses' },
           { id: 'fin-advances', title: 'Tạm ứng', path: '/admin/finance/advances' },
-          { id: 'fin-costing', title: 'Giá thành', path: '/admin/finance/costing' },
+          { id: 'fin-costing', title: 'Giá thành giản đơn và Hệ số', path: '/admin/finance/costing' },
+          { id: 'fin-costing-six', title: 'Giá thành 6 phương pháp', path: '/admin/finance/costing/six-methods' },
           { id: 'fin-fixed-deprec', title: 'Khấu hao tài sản cố định', path: '/admin/finance/depreciation' },
+          { id: 'fin-asset-depth', title: 'Đánh giá lại TSCĐ 412, 212 và Kiểm kê', path: '/admin/finance/general/asset-depth' },
         ],
       },
       {
@@ -292,7 +302,8 @@ export const KIYOVN_MENU_ITEMS: MenuItem[] = [
         path: '/admin/finance/tax',
         children: [
           { id: 'fin-tax-decl', title: 'Khai thuế và HTKK', path: '/admin/finance/tax/declaration' },
-          { id: 'fin-tax-orders', title: 'Nghĩa vụ và Giấy nộp tiền', path: '/admin/finance/tax/orders' },
+          { id: 'fin-tax-orders', title: 'Giấy nộp tiền NSNN C1-02/NS', path: '/admin/finance/tax/orders' },
+          { id: 'fin-tax-risky', title: 'NCC rủi ro về thuế', path: '/admin/finance/tax/risky' },
           { id: 'fin-tax-pit-declaration', title: 'Quyết toán và Chứng từ TNCN', path: '/admin/finance/tax/pit-declaration' },
           { id: 'fin-tax-contractor', title: 'Thuế nhà thầu và Vãng lai', path: '/admin/finance/tax/contractor' },
         ],
@@ -304,6 +315,14 @@ export const KIYOVN_MENU_ITEMS: MenuItem[] = [
         children: [
           { id: 'fin-gen-other', title: 'Sổ Cái và Chứng từ khác', path: '/admin/finance/general/other' },
           { id: 'fin-gen-pl', title: 'Kết chuyển và Khóa sổ kỳ', path: '/admin/finance/general/profit-loss' },
+          { id: 'fin-gen-11audit', title: 'Kiểm tra đối chiếu 11 nhóm', path: '/admin/finance/general/eleven-audit' },
+          { id: 'fin-gen-batch-merge', title: 'Ghi sổ lô và Gộp mã trùng', path: '/admin/finance/general/batch-merge' },
+          { id: 'fin-gen-fx', title: 'Tỷ giá 4131 và Xuất quỹ ngoại tệ', path: '/admin/finance/general/fx-revaluation' },
+          { id: 'fin-gen-rec-ai', title: 'Bút toán định kỳ và AI bóc tách', path: '/admin/finance/general/recurring-ai' },
+          { id: 'fin-gen-dual', title: '2 Sổ, Trường mở rộng và Hợp nhất', path: '/admin/finance/general/dual-book-branch' },
+          { id: 'fin-gen-vctrl', title: 'Đánh lại số, 30 loại CT và Thùng rác', path: '/admin/finance/general/voucher-control' },
+          { id: 'fin-gen-codes', title: 'Mã giao dịch, Thống kê và Nhập liệu', path: '/admin/finance/general/accounting-codes' },
+          { id: 'fin-gen-catcodes', title: 'Mã tự động 9 danh mục và Kiểm mã', path: '/admin/finance/general/catalog-codes' },
           { id: 'fin-equity', title: 'Vốn góp cổ đông', path: '/admin/finance/equity' },
         ],
       },
@@ -312,6 +331,8 @@ export const KIYOVN_MENU_ITEMS: MenuItem[] = [
         title: 'Báo cáo',
         path: '/admin/finance/reports',
         children: [
+          { id: 'fin-rep-center', title: 'Trung tâm 46 Báo cáo Kế toán', path: '/admin/finance/reports/center' },
+          { id: 'fin-rep-schedules', title: 'Lịch gửi báo cáo tự động', path: '/admin/finance/reports/schedules' },
           { id: 'fin-gen-fs', title: 'Báo cáo tài chính', path: '/admin/finance/general/statements' },
           { id: 'fin-analysis', title: 'Phân tích tài chính', path: '/admin/finance/analysis' },
           { id: 'fin-cash-forecast', title: 'Dự báo dòng tiền', path: '/admin/finance/cash/forecast' },

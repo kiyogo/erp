@@ -69,7 +69,22 @@ const SalesDocumentsModule: React.FC = () => {
   const location = useLocation();
   const navigate = useNavigate();
   const currentPath = location.pathname.replace(/^\/admin/, '');
-  const [viewMode, setViewMode] = useState<'list' | 'process' | 'debt' | 'pos' | 'rma' | 'deferred3387' | 'pricePolicies' | 'ecommerce'>('list');
+  const resolveSalesViewMode = (path: string): 'list' | 'process' | 'debt' | 'pos' | 'rma' | 'deferred3387' | 'pricePolicies' | 'ecommerce' => {
+    if (path === '/finance/sales/process') return 'process';
+    if (path === '/finance/sales/debt') return 'debt';
+    if (path === '/finance/sales/pos') return 'pos';
+    if (path === '/finance/sales/rma') return 'rma';
+    if (path === '/finance/sales/deferred-revenue') return 'deferred3387';
+    if (path === '/finance/sales/price-policies') return 'pricePolicies';
+    if (path === '/finance/sales/ecommerce') return 'ecommerce';
+    return 'list';
+  };
+  const [viewMode, setViewMode] = useState<'list' | 'process' | 'debt' | 'pos' | 'rma' | 'deferred3387' | 'pricePolicies' | 'ecommerce'>(() =>
+    resolveSalesViewMode(currentPath),
+  );
+  useEffect(() => {
+    setViewMode(resolveSalesViewMode(currentPath));
+  }, [currentPath]);
 
   const [data, setData] = useState<FinanceDocument[]>([]);
   const [loading, setLoading] = useState(false);
@@ -608,13 +623,13 @@ const SalesDocumentsModule: React.FC = () => {
           value={viewMode === 'process' ? 'process' : viewMode === 'debt' ? 'debt' : viewMode === 'pos' ? 'pos' : viewMode === 'rma' ? 'rma' : viewMode === 'deferred3387' ? 'deferred3387' : viewMode === 'pricePolicies' ? 'pricePolicies' : viewMode === 'ecommerce' ? 'ecommerce' : isQuotes ? 'quotes' : isContracts ? 'contracts' : isCharts ? 'charts' : 'orders'}
           onChange={(val) => {
             const v = String(val);
-            if (v === 'process') { setViewMode('process'); return; }
-            if (v === 'debt') { setViewMode('debt'); return; }
-            if (v === 'pos') { setViewMode('pos'); return; }
-            if (v === 'rma') { setViewMode('rma'); return; }
-            if (v === 'deferred3387') { setViewMode('deferred3387'); return; }
-            if (v === 'pricePolicies') { setViewMode('pricePolicies'); return; }
-            if (v === 'ecommerce') { setViewMode('ecommerce'); return; }
+            if (v === 'process') { setViewMode('process'); navigate('/admin/finance/sales/process'); return; }
+            if (v === 'debt') { setViewMode('debt'); navigate('/admin/finance/sales/debt'); return; }
+            if (v === 'pos') { setViewMode('pos'); navigate('/admin/finance/sales/pos'); return; }
+            if (v === 'rma') { setViewMode('rma'); navigate('/admin/finance/sales/rma'); return; }
+            if (v === 'deferred3387') { setViewMode('deferred3387'); navigate('/admin/finance/sales/deferred-revenue'); return; }
+            if (v === 'pricePolicies') { setViewMode('pricePolicies'); navigate('/admin/finance/sales/price-policies'); return; }
+            if (v === 'ecommerce') { setViewMode('ecommerce'); navigate('/admin/finance/sales/ecommerce'); return; }
             setViewMode('list');
             if (v === 'quotes') navigate('/admin/finance/sales/quotes');
             else if (v === 'contracts') navigate('/admin/finance/sales/contracts');

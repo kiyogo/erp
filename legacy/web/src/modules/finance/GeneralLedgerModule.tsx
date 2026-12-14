@@ -99,8 +99,20 @@ export const GeneralLedgerModule: React.FC<{ subType?: string }> = () => {
   const navigate = useNavigate();
   const currentPath = location.pathname.replace(/^\/admin/, '');
 
+  const closeSubTabByPath: Record<string, 'audit' | 'elevenAudit' | 'lock' | 'closing' | 'trash' | 'renumber' | 'numbering' | 'codes' | 'entrySettings' | 'fx' | 'catalogCodes' | 'batchAndMerge' | 'recurringAndAi' | 'assetDepth' | 'dualBookAndBranch'> = {
+    '/finance/general/profit-loss': 'audit',
+    '/finance/general/eleven-audit': 'elevenAudit',
+    '/finance/general/batch-merge': 'batchAndMerge',
+    '/finance/general/fx-revaluation': 'fx',
+    '/finance/general/recurring-ai': 'recurringAndAi',
+    '/finance/general/asset-depth': 'assetDepth',
+    '/finance/general/dual-book-branch': 'dualBookAndBranch',
+    '/finance/general/voucher-control': 'renumber',
+    '/finance/general/accounting-codes': 'codes',
+    '/finance/general/catalog-codes': 'catalogCodes',
+  };
   const isStatements = currentPath === '/finance/general/statements';
-  const isProfitLoss = currentPath === '/finance/general/profit-loss';
+  const isProfitLoss = Boolean(closeSubTabByPath[currentPath]);
   const isAdvance = currentPath === '/finance/general/advance';
   const urlTab = new URLSearchParams(location.search).get('tab');
   const [glTab, setGlTab] = useState<'ledger' | 'process' | 'opening' | 'reconcile'>(() =>
@@ -180,7 +192,13 @@ export const GeneralLedgerModule: React.FC<{ subType?: string }> = () => {
   const [reverseDate, setReverseDate] = useState('');
   const [reopenModalOpen, setReopenModalOpen] = useState(false);
   const [reopenReason, setReopenReason] = useState('');
-  const [closeSubTab, setCloseSubTab] = useState<'audit' | 'elevenAudit' | 'lock' | 'closing' | 'trash' | 'renumber' | 'numbering' | 'codes' | 'entrySettings' | 'fx' | 'catalogCodes' | 'batchAndMerge' | 'recurringAndAi' | 'assetDepth' | 'dualBookAndBranch'>('audit');
+  const [closeSubTab, setCloseSubTab] = useState<'audit' | 'elevenAudit' | 'lock' | 'closing' | 'trash' | 'renumber' | 'numbering' | 'codes' | 'entrySettings' | 'fx' | 'catalogCodes' | 'batchAndMerge' | 'recurringAndAi' | 'assetDepth' | 'dualBookAndBranch'>(() =>
+    closeSubTabByPath[currentPath] || 'audit',
+  );
+  useEffect(() => {
+    const mapped = closeSubTabByPath[currentPath];
+    if (mapped) setCloseSubTab(mapped);
+  }, [currentPath]);
   const [txCodesCatalog, setTxCodesCatalog] = useState<any[]>([]);
   const [statCodesCatalog, setStatCodesCatalog] = useState<any[]>([]);
   const [entryStatCodes, setEntryStatCodes] = useState<Record<string, string>>({});
@@ -701,7 +719,23 @@ export const GeneralLedgerModule: React.FC<{ subType?: string }> = () => {
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
           <Segmented
             value={closeSubTab}
-            onChange={(val: any) => setCloseSubTab(val)}
+            onChange={(val: any) => {
+              setCloseSubTab(val);
+              const pathBySubTab: Record<string, string> = {
+                audit: '/admin/finance/general/profit-loss',
+                elevenAudit: '/admin/finance/general/eleven-audit',
+                batchAndMerge: '/admin/finance/general/batch-merge',
+                fx: '/admin/finance/general/fx-revaluation',
+                recurringAndAi: '/admin/finance/general/recurring-ai',
+                assetDepth: '/admin/finance/general/asset-depth',
+                dualBookAndBranch: '/admin/finance/general/dual-book-branch',
+                renumber: '/admin/finance/general/voucher-control',
+                codes: '/admin/finance/general/accounting-codes',
+                catalogCodes: '/admin/finance/general/catalog-codes',
+              };
+              const target = pathBySubTab[String(val)];
+              if (target && location.pathname !== target) navigate(target);
+            }}
             options={[
               { value: 'audit', label: 'Kiểm tra sổ sách' },
               { value: 'elevenAudit', label: 'Kiểm tra đối chiếu 11 nhóm' },

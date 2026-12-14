@@ -61,7 +61,16 @@ const PurchasingDocumentsModule: React.FC = () => {
   const location = useLocation();
   const navigate = useNavigate();
   const currentPath = location.pathname.replace(/^\/admin/, '');
-  const [viewMode, setViewMode] = useState<'list' | 'process' | 'debt' | 'customs'>('list');
+  const resolvePurchaseViewMode = (path: string): 'list' | 'process' | 'debt' | 'customs' => {
+    if (path === '/finance/purchasing/process') return 'process';
+    if (path === '/finance/purchasing/debt') return 'debt';
+    if (path === '/finance/purchasing/customs') return 'customs';
+    return 'list';
+  };
+  const [viewMode, setViewMode] = useState<'list' | 'process' | 'debt' | 'customs'>(() => resolvePurchaseViewMode(currentPath));
+  useEffect(() => {
+    setViewMode(resolvePurchaseViewMode(currentPath));
+  }, [currentPath]);
 
   const [data, setData] = useState<FinanceDocument[]>([]);
   const [loading, setLoading] = useState(false);
@@ -449,9 +458,9 @@ const PurchasingDocumentsModule: React.FC = () => {
           value={viewMode === 'process' ? 'process' : viewMode === 'debt' ? 'debt' : viewMode === 'customs' ? 'customs' : isContracts ? 'contracts' : isInputInvoices ? 'invoices' : isCharts ? 'charts' : 'orders'}
           onChange={(val) => {
             const v = String(val);
-            if (v === 'process') { setViewMode('process'); return; }
-            if (v === 'debt') { setViewMode('debt'); return; }
-            if (v === 'customs') { setViewMode('customs'); return; }
+            if (v === 'process') { setViewMode('process'); navigate('/admin/finance/purchasing/process'); return; }
+            if (v === 'debt') { setViewMode('debt'); navigate('/admin/finance/purchasing/debt'); return; }
+            if (v === 'customs') { setViewMode('customs'); navigate('/admin/finance/purchasing/customs'); return; }
             setViewMode('list');
             if (v === 'contracts') navigate('/admin/finance/purchasing/contracts');
             else if (v === 'invoices') navigate('/admin/finance/purchasing/input-invoices');

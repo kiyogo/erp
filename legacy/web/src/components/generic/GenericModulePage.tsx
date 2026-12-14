@@ -424,6 +424,7 @@ export const GenericModulePage: React.FC = () => {
   if (p === '/finance/prepaid') return <Navigate to={`/admin/finance/prepaid-expenses${searchHash}`} replace />;
   if (p.startsWith('/finance/prepaid-expenses')) return <PrepaidExpensesModule />;
   if (p === '/finance/assets-costs') return <Navigate to={`/admin/finance/prepaid-expenses${searchHash}`} replace />;
+  if (p === '/finance/reports/center' || p === '/finance/reports/schedules') return <ReportsModule />;
   if (p === '/finance/reports') return <Navigate to={`/admin/finance/general/statements${searchHash}`} replace />;
   if (p === '/finance/settings') return <FinanceEInvoiceSettingsPage />;
   if (p.startsWith('/finance/equity')) return <EquityModule />;
@@ -515,7 +516,7 @@ export const GenericModulePage: React.FC = () => {
   if (p === '/chat/admin') return <ChatAdminModule />;
   if (p.startsWith('/chat')) return <Navigate to="/admin/chat/channels/@me" replace />;
   if (p === '/ai' || p.startsWith('/ai/')) return <AiAgentModule />;
-  if (p === '/reports') return <ReportsModule />;
+  if (p === '/reports' || p.startsWith('/reports/')) return <ReportsModule />;
   if (p === '/tickets/incidents') return <IncidentsModule />;
   if (p === '/tickets' || p === '/tickets/list') return <TicketsModule />;
   if (p === '/notifications/system' || p === '/notifications/broadcast') return <Navigate to={`/admin/system/notifications${searchHash}`} replace />;

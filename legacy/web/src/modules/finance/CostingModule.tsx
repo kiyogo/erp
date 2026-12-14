@@ -257,8 +257,7 @@ export const CostingModule: React.FC = () => {
   const location = useLocation();
   const navigate = useNavigate();
   const currentPath = location.pathname.replace(/^\/admin/, '');
-  const [sixMethodsView, setSixMethodsView] = useState(false);
-  const activeTab = sixMethodsView
+  const activeTab = currentPath === '/finance/costing/six-methods'
     ? 'sixMethods'
     : currentPath === '/finance/costing/simple'
       ? 'simple'
@@ -279,12 +278,8 @@ export const CostingModule: React.FC = () => {
           value={activeTab}
           onChange={(val) => {
             const v = String(val);
-            if (v === 'sixMethods') {
-              setSixMethodsView(true);
-              return;
-            }
-            setSixMethodsView(false);
-            if (v === 'simple') navigate('/admin/finance/costing/simple');
+            if (v === 'sixMethods') navigate('/admin/finance/costing/six-methods');
+            else if (v === 'simple') navigate('/admin/finance/costing/simple');
             else if (v === 'coefficient') navigate('/admin/finance/costing/coefficient');
             else if (v === 'construction') navigate('/admin/finance/costing/construction');
             else if (v === 'orders') navigate('/admin/finance/costing/orders');

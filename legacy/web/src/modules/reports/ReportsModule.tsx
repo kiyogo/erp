@@ -1,5 +1,6 @@
 import { dataService } from '../../services/dataService';
 import React, { useEffect, useState } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import {
   DownloadOutlined,
   FilePdfOutlined,
@@ -62,7 +63,19 @@ const INITIAL_REPORTS: EnterpriseReportItem[] = [];
 
 export const ReportsModule: React.FC = () => {
   const { user } = useAuth();
-  const [reportHubTab, setReportHubTab] = useState<'accounting_center' | 'schedules' | 'saved_executive'>('accounting_center');
+  const location = useLocation();
+  const navigate = useNavigate();
+  const resolveReportTab = (pathname: string): 'accounting_center' | 'schedules' | 'saved_executive' => {
+    if (pathname.endsWith('/schedules')) return 'schedules';
+    if (pathname.endsWith('/saved')) return 'saved_executive';
+    return 'accounting_center';
+  };
+  const [reportHubTab, setReportHubTab] = useState<'accounting_center' | 'schedules' | 'saved_executive'>(() =>
+    resolveReportTab(location.pathname),
+  );
+  useEffect(() => {
+    setReportHubTab(resolveReportTab(location.pathname));
+  }, [location.pathname]);
   const [data, setData] = useState<EnterpriseReportItem[]>(INITIAL_REPORTS);
   const [loading, setLoading] = useState(false);
 
@@ -340,7 +353,13 @@ export const ReportsModule: React.FC = () => {
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14, flexWrap: 'wrap', gap: 10 }}>
         <Segmented
           value={reportHubTab}
-          onChange={(val: any) => setReportHubTab(val)}
+          onChange={(val: any) => {
+            setReportHubTab(val);
+            if (location.pathname.startsWith('/admin/finance/reports')) {
+              if (val === 'schedules') navigate('/admin/finance/reports/schedules');
+              else if (val === 'accounting_center') navigate('/admin/finance/reports/center');
+            }
+          }}
           options={[
             { value: 'accounting_center', label: 'Trung tâm Báo cáo Kế toán' },
             { value: 'schedules', label: 'Lịch gửi báo cáo định kỳ' },
