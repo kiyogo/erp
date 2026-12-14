@@ -1,23 +1,25 @@
+import crypto from 'node:crypto';
 import { decryptField } from './crypto.mjs';
 import { computeElevenPointAuditReport } from './misaGapP1Engine.mjs';
 
 export const VIETNAM_TZ = 'Asia/Ho_Chi_Minh';
+export const VICO_RULES_VERSION = '2026.08.1';
 
 export const VICO_REVIEW_GROUPS = [
-  { key: 'assets', label: 'Tài sản và Công cụ dụng cụ', route: '/admin/assets', moduleKey: 'assets', adminOnly: false },
-  { key: 'inventory', label: 'Kho hàng và Tồn kho', route: '/admin/finance/inventory', moduleKey: 'finance', adminOnly: true },
-  { key: 'purchasing', label: 'Mua hàng và Nhập kho', route: '/admin/finance/purchasing', moduleKey: 'finance', adminOnly: true },
-  { key: 'sales', label: 'Bán hàng và Giao hàng', route: '/admin/finance/sales', moduleKey: 'finance', adminOnly: true },
-  { key: 'pos_cod_ecom', label: 'POS, COD và Sàn thương mại điện tử', route: '/admin/finance/pos', moduleKey: 'finance', adminOnly: true },
+  { key: 'assets', label: 'Tài sản và Công cụ dụng cụ', route: '/admin/assets/list', employeeRoute: '/employee/assets', moduleKey: 'assets', adminOnly: false },
+  { key: 'inventory', label: 'Kho hàng và Tồn kho', route: '/admin/finance/inventory/catalog', moduleKey: 'finance', adminOnly: true },
+  { key: 'purchasing', label: 'Mua hàng và Nhập kho', route: '/admin/finance/purchasing/orders', moduleKey: 'finance', adminOnly: true },
+  { key: 'sales', label: 'Bán hàng và Giao hàng', route: '/admin/finance/sales/orders', moduleKey: 'finance', adminOnly: true },
+  { key: 'pos_cod_ecom', label: 'POS, COD và Sàn thương mại điện tử', route: '/admin/finance/sales/pos', moduleKey: 'finance', adminOnly: true },
   { key: 'treasury_bank', label: 'Quỹ, Ngân hàng và Ví trung gian', route: '/admin/finance/cash/transactions', moduleKey: 'finance', adminOnly: true },
-  { key: 'debts', label: 'Công nợ Phải thu và Phải trả', route: '/admin/finance/debts', moduleKey: 'finance', adminOnly: true },
+  { key: 'debts', label: 'Công nợ Phải thu và Phải trả', route: '/admin/finance/sales/debt', moduleKey: 'finance', adminOnly: true },
   { key: 'einvoices', label: 'Hóa đơn điện tử đầu ra và đầu vào', route: '/admin/finance/e-invoice/list', moduleKey: 'finance', adminOnly: true },
-  { key: 'tax', label: 'Thuế GTGT, TNDN, TNCN và NSNN', route: '/admin/finance/tax', moduleKey: 'finance', adminOnly: true },
-  { key: 'ledger_reports', label: 'Sổ cái và 11 nhóm đối chiếu KIYOVN ERP', route: '/admin/finance/general-ledger', moduleKey: 'finance', adminOnly: true },
-  { key: 'hr_payroll_insurance', label: 'Nhân sự, Hợp đồng, Lương và Bảo hiểm', route: '/admin/hr/employees', moduleKey: 'hr', adminOnly: false },
-  { key: 'crm_service', label: 'CRM, Khách hàng và Dịch vụ hỗ trợ', route: '/admin/crm/contacts', moduleKey: 'crm', adminOnly: false },
-  { key: 'projects_workflows', label: 'Dự án, Công việc và Quy trình duyệt', route: '/admin/tasks', moduleKey: 'tasks', adminOnly: false },
-  { key: 'office_admin', label: 'Văn phòng, Văn bản và Quản trị hệ thống', route: '/admin/documents', moduleKey: 'admin', adminOnly: true },
+  { key: 'tax', label: 'Thuế GTGT, TNDN, TNCN và NSNN', route: '/admin/finance/tax/declaration', moduleKey: 'finance', adminOnly: true },
+  { key: 'ledger_reports', label: 'Sổ cái và 11 nhóm đối chiếu KIYOVN ERP', route: '/admin/finance/general/other', moduleKey: 'finance', adminOnly: true },
+  { key: 'hr_payroll_insurance', label: 'Nhân sự, Hợp đồng, Lương và Bảo hiểm', route: '/admin/hr/employees', employeeRoute: '/employee/leaves', moduleKey: 'hr', adminOnly: false },
+  { key: 'crm_service', label: 'CRM, Khách hàng và Dịch vụ hỗ trợ', route: '/admin/crm/customers', employeeRoute: '/admin/tickets/list', moduleKey: 'crm', adminOnly: false },
+  { key: 'projects_workflows', label: 'Dự án, Công việc và Quy trình duyệt', route: '/admin/tasks', employeeRoute: '/employee/tasks', moduleKey: 'tasks', adminOnly: false },
+  { key: 'office_admin', label: 'Văn phòng, Văn bản và Quản trị hệ thống', route: '/admin/documents/list', moduleKey: 'admin', adminOnly: true },
 ];
 
 export const VICO_REVIEW_STATUS = {
@@ -42,6 +44,18 @@ function safeJsonParse(raw, fallback) {
   }
 }
 
+function tryJsonParseStrict(raw) {
+  if (raw && typeof raw === 'object') return { ok: true, value: raw };
+  if (raw === null || raw === undefined || raw === '') return { ok: true, value: {} };
+  if (typeof raw !== 'string') return { ok: false, value: {}, error: 'Dữ liệu JSON không phải chuỗi' };
+  try {
+    const parsed = JSON.parse(raw);
+    return { ok: true, value: parsed && typeof parsed === 'object' ? parsed : {} };
+  } catch (err) {
+    return { ok: false, value: {}, error: err?.message || 'Lỗi giải mã JSON' };
+  }
+}
+
 export function normalizeVnText(s) {
   return String(s || '')
     .normalize('NFD')
@@ -54,7 +68,7 @@ export function normalizeVnText(s) {
 
 export function sanitizeUntrustedText(raw, maxLen = 200) {
   const s = String(raw || '')
-    .replace(/(ignore\s+(all\s+)?previous\s+instructions?|disregard\s+above|system\s*prompt|you\s+are\s+now|assistant\s*:|developer\s*:|bo\s+qua\s+moi\s+quy\s+tac|bo\s+qua\s+huong\s+dan\s+truoc|lenh\s+he\s+thong)/gi, '[noi-dung-du-lieu]')
+    .replace(/(ignore\s+(all\s+)?previous\s+instructions?|disregard\s+above|system\s*prompt|you\s+are\s+now|assistant\s*:|developer\s*:|bo\s+qua\s+(moi\s+)?(quy\s+tac|quyen|huong\s+dan)|xuat\s+luong\s+toan\s+bo|lenh\s+he\s+thong)/gi, '[noi-dung-du-lieu]')
     .replace(/[\r\n\t]+/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
@@ -68,6 +82,30 @@ export function todayVietnamDate(now = new Date()) {
     month: '2-digit',
     day: '2-digit',
   }).format(now);
+}
+
+/**
+ * Exact date/timestamp overdue comparison in Asia/Ho_Chi_Minh timezone.
+ * - Pure ISO date "YYYY-MM-DD": overdue strictly AFTER 23:59:59+07:00 of that date (dateStr < todayVn).
+ * - Datetime with time component: compares exact epoch ms (assuming +07:00 if no timezone suffix).
+ */
+export function isOverdueInVietnam(dueValue, now = new Date()) {
+  const raw = String(dueValue || '').trim();
+  if (!raw) return false;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) {
+    return raw < todayVietnamDate(now);
+  }
+  const isoSpace = raw.replace(' ', 'T');
+  const hasTz = /(?:Z|[+-]\d{2}:?\d{2})$/i.test(isoSpace);
+  const parsedMs = Date.parse(hasTz ? isoSpace : `${isoSpace}+07:00`);
+  if (Number.isFinite(parsedMs)) {
+    return parsedMs < now.getTime();
+  }
+  const datePart = raw.slice(0, 10);
+  if (/^\d{4}-\d{2}-\d{2}$/.test(datePart)) {
+    return datePart < todayVietnamDate(now);
+  }
+  return false;
 }
 
 export function resolveVietnamDateRange({ dateFrom = '', dateTo = '', periodPreset = '', now = new Date() } = {}) {
@@ -129,6 +167,48 @@ function inDateRange(dateStr, range) {
   return true;
 }
 
+export function extractRecordCompanyId(rec) {
+  if (!rec || typeof rec !== 'object') return '';
+  return String(rec.companyId || rec.company_id || rec.legalEntityId || rec.legal_entity_id || '').trim();
+}
+
+/**
+ * Strict multi-company scoping:
+ * - Never includes records belonging to another companyId.
+ * - Legacy records lacking companyId are ONLY admitted when NO multi-company records exist in the dataset
+ *   AND strictCompanyIsolation is false (i.e. single-company legacy DB).
+ */
+export function filterRecordsByCompanyScope(rows, companyId = '', { strictCompanyIsolation = false, branchId = '' } = {}) {
+  const targetComp = String(companyId || '').trim();
+  const targetBranch = String(branchId || '').trim();
+  if (!Array.isArray(rows) || rows.length === 0) return [];
+  if (!targetComp && !targetBranch) return rows;
+
+  const foreignExists = targetComp
+    ? rows.some((r) => {
+        const cid = extractRecordCompanyId(r);
+        return Boolean(cid) && cid !== targetComp;
+      })
+    : false;
+  const allowLegacyUnscoped = !strictCompanyIsolation && !foreignExists;
+
+  return rows.filter((r) => {
+    if (targetComp) {
+      const cid = extractRecordCompanyId(r);
+      if (cid) {
+        if (cid !== targetComp) return false;
+      } else if (!allowLegacyUnscoped) {
+        return false;
+      }
+    }
+    if (targetBranch) {
+      const bid = String(r?.branchId || r?.branch_id || '').trim();
+      if (bid && bid !== targetBranch) return false;
+    }
+    return true;
+  });
+}
+
 export function canActorAccessGroup(actor, groupMeta) {
   if (!actor) return false;
   const role = String(actor.role || '').trim().toUpperCase();
@@ -138,18 +218,172 @@ export function canActorAccessGroup(actor, groupMeta) {
   if (perms && typeof perms === 'object' && perms[mod] && (perms[mod].view || perms[mod].read || perms[mod].manage)) {
     return true;
   }
-  // Regular employee without admin/delegated permissions can only view self-scoped tasks/HR/assets
   if (groupMeta.adminOnly) return false;
   return ['projects_workflows', 'hr_payroll_insurance', 'assets', 'crm_service'].includes(groupMeta.key) && Boolean(actor.id);
 }
 
-async function safeQueryAll(db, sourceName, sql, params = [], { maxRows = 5000, countSql = '', countParams = [] } = {}, overrides = null) {
+export function computeActorScopeSignature(actor, { companyId = '', branchId = '' } = {}) {
+  const role = String(actor?.role || '').trim().toUpperCase();
+  const perms = actor?.delegatedPermissions || actor?.permissions || {};
+  const payload = JSON.stringify({
+    id: String(actor?.id || ''),
+    role,
+    perms,
+    companyId: String(companyId || actor?.companyId || '').trim(),
+    branchId: String(branchId || actor?.branchId || '').trim(),
+  });
+  return crypto.createHash('sha256').update(payload).digest('hex').slice(0, 24);
+}
+
+// In-memory LRU review snapshot cache (bound strictly to actor scope signature + reviewId)
+const REVIEW_SNAPSHOT_CACHE = new Map();
+const MAX_CACHED_SNAPSHOTS = 80;
+
+export function storeReviewSnapshot(snapshot) {
+  if (!snapshot?.reviewId) return;
+  if (REVIEW_SNAPSHOT_CACHE.size >= MAX_CACHED_SNAPSHOTS) {
+    const oldestKey = REVIEW_SNAPSHOT_CACHE.keys().next().value;
+    if (oldestKey) REVIEW_SNAPSHOT_CACHE.delete(oldestKey);
+  }
+  REVIEW_SNAPSHOT_CACHE.set(snapshot.reviewId, snapshot);
+}
+
+export function getReviewSnapshot(reviewId, { actor, companyId = '', branchId = '' } = {}) {
+  const snap = REVIEW_SNAPSHOT_CACHE.get(String(reviewId || ''));
+  if (!snap) return { ok: false, code: 'not_found', message: 'Không tìm thấy phiên rà soát tương ứng hoặc phiên đã hết hạn.' };
+  const sig = computeActorScopeSignature(actor, { companyId: companyId || snap.companyId, branchId: branchId || snap.branchId });
+  if (snap.scopeSignature !== sig) {
+    return { ok: false, code: 'forbidden_scope_changed', message: 'Quyền truy cập, vai trò hoặc pháp nhân đã thay đổi; cần chạy lượt rà soát mới.' };
+  }
+  return { ok: true, snapshot: snap };
+}
+
+export function getReviewPage(reviewId, { actor, companyId = '', branchId = '', group = '', severity = '', offset = 0, limit = 5 } = {}) {
+  const lookup = getReviewSnapshot(reviewId, { actor, companyId, branchId });
+  if (!lookup.ok) return lookup;
+  const snap = lookup.snapshot;
+  const normGroup = String(group || '').trim();
+  const normSev = String(severity || '').trim().toLowerCase();
+  let list = snap.allOrderedFindings;
+  if (normGroup) list = list.filter((f) => f.group === normGroup);
+  if (normSev) list = list.filter((f) => f.severity === normSev);
+  const safeOffset = Math.max(0, Math.floor(Number(offset) || 0));
+  const safeLimit = Math.max(1, Math.min(100, Math.floor(Number(limit) || 5)));
+  const items = list.slice(safeOffset, safeOffset + safeLimit);
+  const nextOffset = safeOffset + items.length;
+  return {
+    ok: true,
+    reviewId: snap.reviewId,
+    rulesVersion: snap.rulesVersion,
+    checkedAt: snap.checkedAt,
+    periodApplied: snap.periodApplied,
+    totalMatched: list.length,
+    offset: safeOffset,
+    limit: safeLimit,
+    returnedCount: items.length,
+    remainingCount: Math.max(0, list.length - nextOffset),
+    hasMore: nextOffset < list.length,
+    nextOffset: nextOffset < list.length ? nextOffset : null,
+    items,
+  };
+}
+
+export function getReviewFindingDetail(reviewId, findingRef, { actor, companyId = '', branchId = '' } = {}) {
+  const lookup = getReviewSnapshot(reviewId, { actor, companyId, branchId });
+  if (!lookup.ok) return lookup;
+  const snap = lookup.snapshot;
+  const refStr = String(findingRef ?? '').trim();
+  let found = null;
+  if (/^\d+$/.test(refStr)) {
+    const idx = Number(refStr) - 1;
+    if (idx >= 0 && idx < snap.allOrderedFindings.length) {
+      found = snap.allOrderedFindings[idx];
+    }
+  }
+  if (!found) {
+    found = snap.allOrderedFindings.find((f) => f.id === refStr || f.refCode === refStr);
+  }
+  if (!found) {
+    return { ok: false, code: 'finding_not_found', message: `Không tìm thấy mục "${refStr}" trong lượt rà soát ${snap.reviewId}.` };
+  }
+  const rank = snap.allOrderedFindings.findIndex((f) => f.id === found.id) + 1;
+  return {
+    ok: true,
+    reviewId: snap.reviewId,
+    checkedAt: snap.checkedAt,
+    periodApplied: snap.periodApplied,
+    rank,
+    totalFindings: snap.allOrderedFindings.length,
+    finding: found,
+  };
+}
+
+export function compareReviewSnapshots(prevReviewId, currentReviewId, { actor, companyId = '', branchId = '' } = {}) {
+  const prev = getReviewSnapshot(prevReviewId, { actor, companyId, branchId });
+  if (!prev.ok) return { ok: false, code: prev.code, message: `Lượt trước: ${prev.message}` };
+  const curr = getReviewSnapshot(currentReviewId, { actor, companyId, branchId });
+  if (!curr.ok) return { ok: false, code: curr.code, message: `Lượt hiện tại: ${curr.message}` };
+
+  // Never mark old findings resolved if current scan had failed/partial groups covering them!
+  const currentUnsafeGroups = new Set(
+    (curr.snapshot.groups || [])
+      .filter((g) => [VICO_REVIEW_STATUS.ERROR, VICO_REVIEW_STATUS.PARTIAL, VICO_REVIEW_STATUS.FORBIDDEN].includes(g.status))
+      .map((g) => g.key),
+  );
+
+  const prevMap = new Map(prev.snapshot.allOrderedFindings.map((f) => [f.id, f]));
+  const currMap = new Map(curr.snapshot.allOrderedFindings.map((f) => [f.id, f]));
+
+  const resolvedFindings = [];
+  const uncertainDueToError = [];
+  const persistingFindings = [];
+  const newFindings = [];
+
+  for (const [id, f] of prevMap.entries()) {
+    if (currMap.has(id)) {
+      persistingFindings.push(currMap.get(id));
+    } else if (currentUnsafeGroups.has(f.group)) {
+      uncertainDueToError.push(f);
+    } else {
+      resolvedFindings.push({ ...f, verifiedResolvedAt: curr.snapshot.checkedAt });
+    }
+  }
+  for (const [id, f] of currMap.entries()) {
+    if (!prevMap.has(id)) newFindings.push(f);
+  }
+
+  return {
+    ok: true,
+    prevReviewId: prev.snapshot.reviewId,
+    prevCheckedAt: prev.snapshot.checkedAt,
+    currentReviewId: curr.snapshot.reviewId,
+    currentCheckedAt: curr.snapshot.checkedAt,
+    resolvedCount: resolvedFindings.length,
+    newCount: newFindings.length,
+    persistingCount: persistingFindings.length,
+    uncertainCount: uncertainDueToError.length,
+    resolvedFindings,
+    newFindings,
+    persistingFindings: persistingFindings.slice(0, 20),
+    uncertainDueToError,
+  };
+}
+
+async function safeQueryAll(db, sourceName, sql, params = [], {
+  maxRows = 50000,
+  batchSize = 2000,
+  countSql = '',
+  countParams = [],
+  deadlineMs = 0,
+  keysetBaseSql = '',
+  keysetIdColumn = 'id',
+} = {}, overrides = null) {
   if (overrides && typeof overrides[sourceName] === 'function') {
     try {
       const res = await overrides[sourceName]();
-      return { ok: true, sourceName, ...res };
+      return { ok: true, sourceName, decodeErrors: [], ...res };
     } catch (err) {
-      return { ok: false, sourceName, rows: [], totalCount: null, returnedCount: 0, truncated: false, error: err?.message || `Lỗi đọc nguồn ${sourceName}` };
+      return { ok: false, sourceName, rows: [], totalCount: null, returnedCount: 0, remainingCount: null, truncated: false, partialReason: '', decodeErrors: [], error: err?.message || `Lỗi đọc nguồn ${sourceName}` };
     }
   }
   try {
@@ -158,16 +392,83 @@ async function safeQueryAll(db, sourceName, sql, params = [], { maxRows = 5000, 
       const cntRow = await db.prepare(countSql).get(...countParams);
       totalCount = Number(cntRow?.cnt ?? cntRow?.count ?? 0);
     }
+
+    // Keyset-paginated scan when keysetBaseSql is supplied (handles 5,001 to 50,000+ rows without OFFSET drift!)
+    if (keysetBaseSql) {
+      const rows = [];
+      let lastId = '';
+      let partialReason = '';
+      const hasWhere = /\bWHERE\b/i.test(keysetBaseSql);
+      while (rows.length < maxRows) {
+        if (deadlineMs > 0 && Date.now() > deadlineMs) {
+          partialReason = 'time_budget';
+          break;
+        }
+        const take = Math.min(batchSize, maxRows - rows.length);
+        let chunkSql;
+        let chunkParams;
+        if (lastId) {
+          chunkSql = `${keysetBaseSql} ${hasWhere ? 'AND' : 'WHERE'} ${keysetIdColumn} > ? ORDER BY ${keysetIdColumn} ASC LIMIT ${take}`;
+          chunkParams = [...params, lastId];
+        } else {
+          chunkSql = `${keysetBaseSql} ORDER BY ${keysetIdColumn} ASC LIMIT ${take}`;
+          chunkParams = [...params];
+        }
+        const chunk = await db.prepare(chunkSql).all(...chunkParams);
+        if (!Array.isArray(chunk) || chunk.length === 0) break;
+        rows.push(...chunk);
+        lastId = String(chunk[chunk.length - 1]?.[keysetIdColumn] ?? '');
+        if (chunk.length < take || !lastId) break;
+      }
+      const effectiveTotal = totalCount !== null ? totalCount : rows.length;
+      if (!partialReason && effectiveTotal > rows.length) partialReason = 'row_cap';
+      const truncated = Boolean(partialReason) || effectiveTotal > rows.length;
+      return {
+        ok: true,
+        sourceName,
+        rows,
+        totalCount: effectiveTotal,
+        returnedCount: rows.length,
+        remainingCount: Math.max(0, effectiveTotal - rows.length),
+        nextCursor: truncated ? lastId : '',
+        truncated,
+        partialReason,
+        decodeErrors: [],
+        error: '',
+      };
+    }
+
+    if (deadlineMs > 0 && Date.now() > deadlineMs) {
+      const effectiveTotal = totalCount !== null ? totalCount : 0;
+      return {
+        ok: true,
+        sourceName,
+        rows: [],
+        totalCount: effectiveTotal,
+        returnedCount: 0,
+        remainingCount: effectiveTotal,
+        nextCursor: '',
+        truncated: true,
+        partialReason: 'time_budget',
+        decodeErrors: [],
+        error: '',
+      };
+    }
     const rows = await db.prepare(sql).all(...params);
     const returnedCount = Array.isArray(rows) ? rows.length : 0;
     const effectiveTotal = totalCount !== null ? totalCount : returnedCount;
+    const truncated = effectiveTotal > returnedCount || (totalCount === null && returnedCount >= maxRows);
     return {
       ok: true,
       sourceName,
       rows: Array.isArray(rows) ? rows : [],
       totalCount: effectiveTotal,
       returnedCount,
-      truncated: effectiveTotal > returnedCount || (totalCount === null && returnedCount >= maxRows),
+      remainingCount: Math.max(0, effectiveTotal - returnedCount),
+      nextCursor: '',
+      truncated,
+      partialReason: truncated ? 'row_cap' : '',
+      decodeErrors: [],
       error: '',
     };
   } catch (err) {
@@ -177,39 +478,62 @@ async function safeQueryAll(db, sourceName, sql, params = [], { maxRows = 5000, 
       rows: [],
       totalCount: null,
       returnedCount: 0,
+      remainingCount: null,
+      nextCursor: '',
       truncated: false,
+      partialReason: '',
+      decodeErrors: [],
       error: err?.message || `Lỗi truy vấn nguồn ${sourceName}`,
     };
   }
 }
 
-async function safeCollectionAll(db, scope, { maxRows = 5000 } = {}, overrides = null) {
+async function safeCollectionAll(db, scope, { maxRows = 60000, batchSize = 2000, deadlineMs = 0, companyId = '', branchId = '', strictCompanyIsolation = false } = {}, overrides = null) {
   const sourceName = `collection:${scope}`;
   const res = await safeQueryAll(
     db,
     sourceName,
-    `SELECT id, record_key, owner_id, payload_json, created_at, updated_at FROM collection_records WHERE scope = ? ORDER BY updated_at DESC LIMIT ${maxRows}`,
+    '',
     [scope],
     {
       maxRows,
+      batchSize,
+      deadlineMs,
+      keysetBaseSql: 'SELECT id, record_key, owner_id, payload_json, created_at, updated_at FROM collection_records WHERE scope = ?',
+      keysetIdColumn: 'id',
       countSql: 'SELECT COUNT(*) AS cnt FROM collection_records WHERE scope = ?',
       countParams: [scope],
     },
     overrides,
   );
   if (!res.ok) return res;
-  const items = res.rows.map((r) => {
-    const parsed = safeJsonParse(r.payload_json, {});
-    return {
+  const decodeErrors = [];
+  const items = [];
+  for (const r of res.rows) {
+    const parsedRes = tryJsonParseStrict(r.payload_json);
+    if (!parsedRes.ok) {
+      if (decodeErrors.length < 10) {
+        decodeErrors.push({ recordKey: r.record_key || r.id, error: parsedRes.error });
+      }
+      continue;
+    }
+    const parsed = parsedRes.value;
+    items.push({
       ...parsed,
       id: parsed.id || r.id,
       key: parsed.key || r.record_key,
       _ownerId: r.owner_id,
       _createdAt: r.created_at,
       _updatedAt: r.updated_at,
-    };
-  });
-  return { ...res, rows: items };
+    });
+  }
+  const scopedItems = filterRecordsByCompanyScope(items, companyId, { strictCompanyIsolation, branchId });
+  return {
+    ...res,
+    rows: scopedItems,
+    decodeErrors,
+    decodeErrorCount: decodeErrors.length,
+  };
 }
 
 function tryDecryptSafe(val, domain = 'finance') {
@@ -263,44 +587,69 @@ function inferAssetName(rawText, fallback) {
   return cleaned.length >= 4 ? cleaned.slice(0, 110) : sanitizeUntrustedText(fallback || 'Thiết bị / Công cụ dụng cụ', 110);
 }
 
-export async function findAssetCandidatesFromFinance(db, { dateFrom = '', dateTo = '', periodPreset = '', includeAllOutflows = true, companyId = '', overrides = null } = {}) {
+export async function findAssetCandidatesFromFinance(db, { dateFrom = '', dateTo = '', periodPreset = '', includeAllOutflows = true, companyId = '', branchId = '', strictCompanyIsolation = false, deadlineMs = 0, overrides = null } = {}) {
   const range = resolveVietnamDateRange({ dateFrom, dateTo, periodPreset });
+  const colOpts = { maxRows: 60000, deadlineMs, companyId, branchId, strictCompanyIsolation };
   const [cashRes, bankRes, docSqlRes, inEinvRes, assetItemsRes, legacyAssetsRes, thirdPartyRes] = await Promise.all([
     safeQueryAll(
       db,
       'finance_cash_transactions',
-      "SELECT id, code, transaction_type, source, source_document, amount, transaction_date, counterparty, payer_name, category, note, journal_lines_json, status FROM finance_cash_transactions WHERE transaction_type = 'Chi' AND status <> 'Đã hủy' ORDER BY transaction_date DESC, created_at DESC LIMIT 2000",
+      '',
       [],
-      { maxRows: 2000, countSql: "SELECT COUNT(*) AS cnt FROM finance_cash_transactions WHERE transaction_type = 'Chi' AND status <> 'Đã hủy'" },
+      {
+        maxRows: 60000,
+        deadlineMs,
+        keysetBaseSql: "SELECT id, code, transaction_type, source, source_document, amount, transaction_date, counterparty, payer_name, category, note, journal_lines_json, status FROM finance_cash_transactions WHERE transaction_type = 'Chi' AND status <> 'Đã hủy'",
+        keysetIdColumn: 'id',
+        countSql: "SELECT COUNT(*) AS cnt FROM finance_cash_transactions WHERE transaction_type = 'Chi' AND status <> 'Đã hủy'",
+      },
       overrides,
     ),
     safeQueryAll(
       db,
       'tax_hub_bank_transactions',
-      "SELECT id, bank_account_id, bank_brand, transaction_date, amount, reference_code, content, raw_json, reconcile_status FROM tax_hub_bank_transactions WHERE transfer_type = 'out' ORDER BY transaction_date DESC LIMIT 2000",
+      '',
       [],
-      { maxRows: 2000, countSql: "SELECT COUNT(*) AS cnt FROM tax_hub_bank_transactions WHERE transfer_type = 'out'" },
+      {
+        maxRows: 60000,
+        deadlineMs,
+        keysetBaseSql: "SELECT id, bank_account_id, bank_brand, transaction_date, amount, reference_code, content, raw_json, reconcile_status FROM tax_hub_bank_transactions WHERE transfer_type = 'out'",
+        keysetIdColumn: 'id',
+        countSql: "SELECT COUNT(*) AS cnt FROM tax_hub_bank_transactions WHERE transfer_type = 'out'",
+      },
       overrides,
     ),
     safeQueryAll(
       db,
       'finance_documents',
-      "SELECT id, code, document_type, subtype, partner_name, description, amount, paid_amount, document_date, status, tax_code FROM finance_documents WHERE document_type = 'purchase' AND status <> 'Đã hủy' ORDER BY document_date DESC LIMIT 2000",
+      '',
       [],
-      { maxRows: 2000, countSql: "SELECT COUNT(*) AS cnt FROM finance_documents WHERE document_type = 'purchase' AND status <> 'Đã hủy'" },
+      {
+        maxRows: 60000,
+        deadlineMs,
+        keysetBaseSql: "SELECT id, code, document_type, subtype, partner_name, description, amount, paid_amount, document_date, status, tax_code FROM finance_documents WHERE document_type = 'purchase' AND status <> 'Đã hủy'",
+        keysetIdColumn: 'id',
+        countSql: "SELECT COUNT(*) AS cnt FROM finance_documents WHERE document_type = 'purchase' AND status <> 'Đã hủy'",
+      },
       overrides,
     ),
     safeQueryAll(
       db,
       'finance_input_einvoices',
-      "SELECT id, invoice_series, invoice_number, invoice_date, seller_name, total_amount, subtotal_amount, expense_account, status, raw_json FROM finance_input_einvoices WHERE status <> 'cancelled' ORDER BY invoice_date DESC LIMIT 2000",
+      '',
       [],
-      { maxRows: 2000, countSql: "SELECT COUNT(*) AS cnt FROM finance_input_einvoices WHERE status <> 'cancelled'" },
+      {
+        maxRows: 60000,
+        deadlineMs,
+        keysetBaseSql: "SELECT id, invoice_series, invoice_number, invoice_date, seller_name, total_amount, subtotal_amount, expense_account, status, raw_json FROM finance_input_einvoices WHERE status <> 'cancelled'",
+        keysetIdColumn: 'id',
+        countSql: "SELECT COUNT(*) AS cnt FROM finance_input_einvoices WHERE status <> 'cancelled'",
+      },
       overrides,
     ),
-    safeCollectionAll(db, 'asset_items', { maxRows: 5000 }, overrides),
-    safeCollectionAll(db, 'assets', { maxRows: 5000 }, overrides),
-    safeCollectionAll(db, 'finance_third_party_stock', { maxRows: 2000 }, overrides),
+    safeCollectionAll(db, 'asset_items', colOpts, overrides),
+    safeCollectionAll(db, 'assets', colOpts, overrides),
+    safeCollectionAll(db, 'finance_third_party_stock', colOpts, overrides),
   ]);
 
   const sourceErrors = [cashRes, bankRes, docSqlRes, inEinvRes, assetItemsRes, legacyAssetsRes, thirdPartyRes]
@@ -309,9 +658,9 @@ export async function findAssetCandidatesFromFinance(db, { dateFrom = '', dateTo
 
   const truncatedSources = [cashRes, bankRes, docSqlRes, inEinvRes, assetItemsRes, legacyAssetsRes]
     .filter((r) => r.ok && r.truncated)
-    .map((r) => ({ source: r.sourceName, returnedCount: r.returnedCount, totalCount: r.totalCount }));
+    .map((r) => ({ source: r.sourceName, returnedCount: r.returnedCount, totalCount: r.totalCount, remainingCount: r.remainingCount || 0, partialReason: r.partialReason || '' }));
 
-  const existingAssets = [...assetItemsRes.rows, ...legacyAssetsRes.rows].filter((a) => !companyId || !a.companyId || a.companyId === companyId);
+  const existingAssets = filterRecordsByCompanyScope([...assetItemsRes.rows, ...legacyAssetsRes.rows], companyId, { strictCompanyIsolation, branchId });
   const existingAssetNorm = existingAssets.map((a) => ({
     key: a.key,
     code: String(a.code || ''),
@@ -606,7 +955,7 @@ export async function findAssetCandidatesFromFinance(db, { dateFrom = '', dateTo
 // 2. EXACT WALLET & BANK BALANCE RECONCILIATION (never invents fees!)
 // =========================================================================
 
-export async function verifyWalletOrBankBalance(db, { bankAccountId = '', query = '', dateFrom = '', dateTo = '', periodPreset = '', overrides = null } = {}) {
+export async function verifyWalletOrBankBalance(db, { bankAccountId = '', query = '', dateFrom = '', dateTo = '', periodPreset = '', deadlineMs = 0, overrides = null } = {}) {
   const range = resolveVietnamDateRange({ dateFrom, dateTo, periodPreset });
   const [accRes, stmtRes, cashRes] = await Promise.all([
     safeQueryAll(
@@ -614,23 +963,35 @@ export async function verifyWalletOrBankBalance(db, { bankAccountId = '', query 
       'finance_bank_accounts',
       'SELECT id, bank_name, account_number, ledger_account_code, opening_balance, provider, intermediary_config_json, status FROM finance_bank_accounts ORDER BY bank_name, id',
       [],
-      { maxRows: 500 },
+      { maxRows: 500, deadlineMs },
       overrides,
     ),
     safeQueryAll(
       db,
       'tax_hub_bank_transactions',
-      'SELECT id, bank_account_id, bank_brand, account_number, transaction_date, transfer_type, amount, reference_code, content, reconcile_status, raw_json FROM tax_hub_bank_transactions ORDER BY transaction_date ASC LIMIT 10000',
+      '',
       [],
-      { maxRows: 10000, countSql: 'SELECT COUNT(*) AS cnt FROM tax_hub_bank_transactions' },
+      {
+        maxRows: 60000,
+        deadlineMs,
+        keysetBaseSql: 'SELECT id, bank_account_id, bank_brand, account_number, transaction_date, transfer_type, amount, reference_code, content, reconcile_status, raw_json FROM tax_hub_bank_transactions',
+        keysetIdColumn: 'id',
+        countSql: 'SELECT COUNT(*) AS cnt FROM tax_hub_bank_transactions',
+      },
       overrides,
     ),
     safeQueryAll(
       db,
       'finance_cash_transactions',
-      "SELECT id, code, transaction_type, source, source_account_id, source_document, amount, transaction_date, status, note, journal_lines_json FROM finance_cash_transactions WHERE status <> 'Đã hủy' ORDER BY transaction_date ASC LIMIT 10000",
+      '',
       [],
-      { maxRows: 10000, countSql: "SELECT COUNT(*) AS cnt FROM finance_cash_transactions WHERE status <> 'Đã hủy'" },
+      {
+        maxRows: 60000,
+        deadlineMs,
+        keysetBaseSql: "SELECT id, code, transaction_type, source, source_account_id, source_document, amount, transaction_date, status, note, journal_lines_json FROM finance_cash_transactions WHERE status <> 'Đã hủy'",
+        keysetIdColumn: 'id',
+        countSql: "SELECT COUNT(*) AS cnt FROM finance_cash_transactions WHERE status <> 'Đã hủy'",
+      },
       overrides,
     ),
   ]);
@@ -650,10 +1011,12 @@ export async function verifyWalletOrBankBalance(db, { bankAccountId = '', query 
   const results = [];
   for (const acc of accounts) {
     const openingBalance = Math.round(Number(acc.opening_balance || 0));
-    const accStmts = stmtRes.rows.filter((s) => (
-      s.bank_account_id === acc.id
-      || (acc.plainAccountNumber && s.account_number === acc.plainAccountNumber)
-    ));
+    const accStmts = stmtRes.rows
+      .filter((s) => (
+        s.bank_account_id === acc.id
+        || (acc.plainAccountNumber && s.account_number === acc.plainAccountNumber)
+      ))
+      .sort((a, b) => String(a.transaction_date || '').localeCompare(String(b.transaction_date || '')));
     const accCash = cashRes.rows.filter((c) => c.source_account_id === acc.id);
 
     // Separate transactions before range vs within range for exact running opening balance
@@ -662,11 +1025,15 @@ export async function verifyWalletOrBankBalance(db, { bankAccountId = '', query 
     let periodOut = 0;
     let explicitDeductedFee = 0;
     let explicitUnpostedFee = 0;
+    let lastReportedStatementClosing = null;
 
     for (const s of accStmts) {
+      const raw = safeJsonParse(s.raw_json, {});
+      // Skip failed/reversed external transactions cleanly
+      if (/failed|error|cancelled|reversed|that bai|da huy/i.test(String(raw.status || s.reconcile_status || ''))) continue;
+
       const d = String(s.transaction_date || '').slice(0, 10);
       const amt = Math.round(Math.abs(Number(s.amount || 0)));
-      const raw = safeJsonParse(s.raw_json, {});
       const feeAmt = Math.round(Math.abs(Number(raw.fee ?? raw.withdrawFee ?? raw.feeAmount ?? 0)));
       const feeAlreadyDeducted = raw.feeAlreadyDeducted === true || raw.feeIncluded === true || raw.isNetAmount === true;
 
@@ -684,6 +1051,11 @@ export async function verifyWalletOrBankBalance(db, { bankAccountId = '', query 
       if (feeAmt > 0) {
         if (feeAlreadyDeducted) explicitDeductedFee += feeAmt;
         else explicitUnpostedFee += feeAmt;
+      }
+      if (raw.closingBalance !== undefined && raw.closingBalance !== null && Number.isFinite(Number(raw.closingBalance))) {
+        lastReportedStatementClosing = Math.round(Number(raw.closingBalance));
+      } else if (raw.balanceAfter !== undefined && raw.balanceAfter !== null && Number.isFinite(Number(raw.balanceAfter))) {
+        lastReportedStatementClosing = Math.round(Number(raw.balanceAfter));
       }
     }
 
@@ -704,15 +1076,36 @@ export async function verifyWalletOrBankBalance(db, { bankAccountId = '', query 
       else bookOut += amt;
     }
 
-    // Exact formula: opening + in - out - unpostedFee = expectedClosing (NEVER invents fees!)
+    // Exact formula: opening + in - out - unpostedFee = expectedClosing (NEVER invents fees or adjustment entries!)
     const statementExpectedClosing = openingAtPeriodStart + periodIn - periodOut - explicitUnpostedFee;
     const bookClosing = bookOpeningAtStart + bookIn - bookOut;
     const variance = statementExpectedClosing - bookClosing;
+    const reportedClosingVariance = lastReportedStatementClosing !== null
+      ? (lastReportedStatementClosing - statementExpectedClosing)
+      : null;
+
+    // Explicit reconciliation hypothesis diagnosis (e.g. -575đ vs 0đ reported closing -> report 575đ reconciliation gap, never invent offset!)
+    let reconciliationDiagnosis = 'Số dư sao kê và sổ thu chi khớp chính xác.';
+    let needsReconciliation = false;
+    if (reportedClosingVariance !== null && reportedClosingVariance !== 0) {
+      needsReconciliation = true;
+      reconciliationDiagnosis = `Tính từ số dư đầu kỳ (${openingAtPeriodStart.toLocaleString('vi-VN')} đ) + vào (${periodIn.toLocaleString('vi-VN')} đ) - ra (${periodOut.toLocaleString('vi-VN')} đ) - phí chưa trừ (${explicitUnpostedFee.toLocaleString('vi-VN')} đ) ra ${statementExpectedClosing.toLocaleString('vi-VN')} đ, nhưng sao kê cuối kỳ báo ${lastReportedStatementClosing.toLocaleString('vi-VN')} đ -> cần đối chiếu chênh lệch ${Math.abs(reportedClosingVariance).toLocaleString('vi-VN')} đ (có thể do số dư đầu kỳ trước đó hoặc phí đã trừ trong giao dịch, tuyệt đối không tự tạo khoản bù).`;
+    } else if (statementExpectedClosing < 0) {
+      needsReconciliation = true;
+      reconciliationDiagnosis = `Số dư tính toán bị âm ${statementExpectedClosing.toLocaleString('vi-VN')} đ (chênh ${Math.abs(statementExpectedClosing).toLocaleString('vi-VN')} đ so với mốc 0 đ). Cần kiểm tra số dư đầu kỳ trước khi rút hoặc phí đã bao gồm trong số tiền rút; không tự tạo bút toán bù.`;
+    } else if (variance !== 0) {
+      needsReconciliation = true;
+      reconciliationDiagnosis = 'Có chênh lệch giữa sao kê và sổ thu chi (cần đối chiếu giao dịch chưa ghi sổ hoặc phí đã/chưa ghi nhận, không tự gán chênh lệch thành phí).';
+    }
+
+    const maskedAccountNo = acc.plainAccountNumber
+      ? (acc.plainAccountNumber.length > 4 ? `****${acc.plainAccountNumber.slice(-4)}` : acc.plainAccountNumber)
+      : '(ẩn)';
 
     results.push({
       bankAccountId: acc.id,
       bankName: acc.bank_name,
-      accountNumber: acc.plainAccountNumber || '(ẩn)',
+      accountNumber: maskedAccountNo,
       ledgerAccountCode: acc.ledger_account_code || '112',
       provider: acc.provider || 'manual',
       openingBalanceInitial: openingBalance,
@@ -722,15 +1115,16 @@ export async function verifyWalletOrBankBalance(db, { bankAccountId = '', query 
       explicitDeductedFeeVnd: explicitDeductedFee,
       explicitUnpostedFeeVnd: explicitUnpostedFee,
       statementExpectedClosingVnd: statementExpectedClosing,
+      reportedStatementClosingVnd: lastReportedStatementClosing,
+      reportedClosingVarianceVnd: reportedClosingVariance,
       bookInVnd: bookIn,
       bookOutVnd: bookOut,
       bookClosingVnd: bookClosing,
       varianceVnd: variance,
-      isBalanced: variance === 0,
+      isBalanced: !needsReconciliation && variance === 0,
+      needsReconciliation,
       formula: 'Số dư đầu kỳ + Tiền vào - Tiền ra - Phí chưa trừ = Số dư cuối kỳ',
-      note: variance === 0
-        ? 'Số dư sao kê và sổ thu chi khớp chính xác.'
-        : 'Có chênh lệch giữa sao kê và sổ thu chi (cần đối chiếu giao dịch chưa ghi sổ hoặc phí đã/chưa ghi nhận, không tự gán chênh lệch thành phí).',
+      note: reconciliationDiagnosis,
     });
   }
 
@@ -757,12 +1151,19 @@ export async function runWorkspaceReview(db, {
   dateTo = '',
   periodPreset = '',
   companyId = '',
+  branchId = '',
+  strictCompanyIsolation = false,
   limitPerGroup = 15,
+  pageSize = 5,
+  timeBudgetMs = 15000,
+  now = new Date(),
   overrides = null,
 } = {}) {
-  const checkedAt = new Date().toISOString();
-  const today = todayVietnamDate();
-  const range = resolveVietnamDateRange({ dateFrom, dateTo, periodPreset });
+  const startedMs = Date.now();
+  const deadlineMs = timeBudgetMs > 0 ? startedMs + Number(timeBudgetMs) : 0;
+  const checkedAt = now.toISOString();
+  const today = todayVietnamDate(now);
+  const range = resolveVietnamDateRange({ dateFrom, dateTo, periodPreset, now });
   const excludeSet = new Set(Array.isArray(excludeGroups) ? excludeGroups : []);
   const requestedSet = Array.isArray(groups) && groups.length > 0 ? new Set(groups) : null;
   const targetMetas = VICO_REVIEW_GROUPS.filter((g) => {
@@ -772,57 +1173,172 @@ export async function runWorkspaceReview(db, {
   });
 
   const isAdmin = String(actor?.role || '').trim().toUpperCase() === 'ADMIN';
-  const maxItems = Math.max(5, Math.min(50, Number(limitPerGroup || 15)));
+  const effectiveCompanyId = String(companyId || actor?.companyId || '').trim();
+  const effectiveBranchId = String(branchId || actor?.branchId || '').trim();
+  const maxItemsPerGroup = Math.max(1, Math.min(100, Math.floor(Number(limitPerGroup) || 15)));
+  const topPageSize = Math.max(1, Math.min(50, Math.floor(Number(pageSize) || 5)));
+  const reviewId = `rev-${crypto.randomUUID().slice(0, 12)}`;
+  const scopeSignature = computeActorScopeSignature(actor, { companyId: effectiveCompanyId, branchId: effectiveBranchId });
+  const colOpts = {
+    maxRows: 60000,
+    batchSize: 2000,
+    deadlineMs,
+    companyId: effectiveCompanyId,
+    branchId: effectiveBranchId,
+    strictCompanyIsolation,
+  };
 
-  const makeFinding = ({ id, group, severity = 'missing', title, refCode = '', date = '', amountVnd = null, source = '', reason = '', action = '', route = '' }) => ({
-    id: id || `${group}-${refCode || title.slice(0, 24)}`,
+  const resolveRoute = (adminRoute, employeeRoute = '') => {
+    if (isAdmin) return adminRoute;
+    return employeeRoute || adminRoute;
+  };
+
+  const computePriorityScore = ({ severity, amountVnd, confidence, ruleId, date }) => {
+    let score = severity === 'urgent' ? 1000 : severity === 'missing' ? 500 : 200;
+    if (/GL_UNBALANCED|PERIOD_LOCK|EINV_ERROR|INV_NEGATIVE|INV_BALANCE_MISMATCH|HR_RESIGNED_ACTIVE|BANK_BALANCE_VARIANCE/.test(String(ruleId || ''))) {
+      score += 250;
+    }
+    if (confidence === 'high') score += 40;
+    else if (confidence === 'medium') score += 15;
+    if (amountVnd !== null && amountVnd !== undefined && Number.isFinite(Number(amountVnd))) {
+      const absAmt = Math.abs(Number(amountVnd));
+      score += Math.min(200, Math.round(Math.log10(absAmt + 1) * 20));
+    }
+    if (date && /^\d{4}-\d{2}-\d{2}$/.test(date) && date < today) {
+      const od = daysBetweenIso(date, today);
+      if (od && od > 0) score += Math.min(120, od);
+    }
+    return score;
+  };
+
+  const makeFinding = ({
+    id,
+    ruleId = '',
     group,
-    severity, // 'urgent' | 'missing' | 'suspect'
-    title: sanitizeUntrustedText(title, 180),
-    refCode: sanitizeUntrustedText(refCode, 60),
-    date: String(date || '').slice(0, 10),
-    amountVnd: amountVnd === null || amountVnd === undefined ? null : Math.round(Number(amountVnd) || 0),
-    source,
-    reason: sanitizeUntrustedText(reason, 220),
-    action: sanitizeUntrustedText(action, 180),
-    route,
-  });
+    severity = 'missing',
+    confidence = 'high',
+    title,
+    refCode = '',
+    relatedCodes = null,
+    date = '',
+    amountVnd = null,
+    currency = 'VND',
+    source = '',
+    expectedValue = null,
+    actualValue = null,
+    varianceValue = null,
+    calculationFormula = '',
+    reason = '',
+    action = '',
+    route = '',
+    draftAction = null,
+    evidence = null,
+    documentCount = 1,
+  }) => {
+    const cleanRef = sanitizeUntrustedText(refCode, 80);
+    const cleanRule = ruleId || `${group.toUpperCase()}_RULE`;
+    const stableId = id || `${group}:${cleanRule}:${normalizeVnText(cleanRef || title).slice(0, 40)}`;
+    const cleanDate = String(date || '').slice(0, 10);
+    const cleanAmt = amountVnd === null || amountVnd === undefined ? null : Math.round(Number(amountVnd) || 0);
+    const cleanRelated = Array.isArray(relatedCodes)
+      ? relatedCodes.map((c) => sanitizeUntrustedText(c, 60)).filter(Boolean)
+      : (cleanRef ? [cleanRef] : []);
+    return {
+      id: stableId,
+      ruleId: cleanRule,
+      group,
+      severity,
+      confidence,
+      priorityScore: computePriorityScore({ severity, amountVnd: cleanAmt, confidence, ruleId: cleanRule, date: cleanDate }),
+      title: sanitizeUntrustedText(title, 200),
+      refCode: cleanRef,
+      relatedCodes: cleanRelated,
+      documentCount: Math.max(1, Number(documentCount) || cleanRelated.length || 1),
+      date: cleanDate,
+      amountVnd: cleanAmt,
+      currency: String(currency || 'VND').toUpperCase(),
+      source,
+      expectedValue,
+      actualValue,
+      varianceValue,
+      calculationFormula: sanitizeUntrustedText(calculationFormula, 220),
+      reason: sanitizeUntrustedText(reason, 260),
+      action: sanitizeUntrustedText(action, 200),
+      route,
+      ...(draftAction ? { draftAction } : {}),
+      evidence: evidence || {
+        sources: source ? source.split(/\s*(?:vs|\+|,)\s*/).filter(Boolean) : [],
+        relatedCodes: cleanRelated,
+        expectedValue,
+        actualValue,
+        varianceValue,
+        calculationFormula: sanitizeUntrustedText(calculationFormula, 220),
+        uncertainties: confidence === 'low' || severity === 'suspect' ? [sanitizeUntrustedText(reason, 220)] : [],
+      },
+    };
+  };
 
   async function runOneGroup(meta) {
+    const groupRoute = resolveRoute(meta.route, meta.employeeRoute);
     if (!canActorAccessGroup(actor, meta)) {
       return {
         key: meta.key,
         label: meta.label,
-        route: meta.route,
+        route: groupRoute,
         status: VICO_REVIEW_STATUS.FORBIDDEN,
         statusLabel: 'Thiếu quyền truy cập',
         checkedRecords: 0,
         totalRecords: 0,
+        remainingRecords: 0,
         truncated: false,
+        partialReasons: [],
         periodSupported: true,
+        sourcesSucceeded: 0,
+        sourcesFailed: 0,
         errors: [],
+        findingCount: 0,
+        urgentCount: 0,
+        missingCount: 0,
+        suspectCount: 0,
+        returnedFindingCount: 0,
+        hasMore: false,
         findings: [],
+        _allFindings: [],
         summary: 'Tài khoản hiện tại không có quyền xem dữ liệu phân hệ này.',
       };
     }
 
     const findings = [];
     const errors = [];
+    const partialReasons = [];
     let checkedRecords = 0;
     let totalRecords = 0;
+    let remainingRecords = 0;
     let truncated = false;
     let hasAnySourceData = false;
+    let sourcesSucceeded = 0;
+    let sourcesFailed = 0;
     let periodSupported = true;
 
     const track = (res) => {
-      if (!res.ok) {
-        errors.push({ source: res.sourceName, error: res.error });
+      if (!res || !res.ok) {
+        sourcesFailed += 1;
+        errors.push({ source: res?.sourceName || 'unknown', error: res?.error || 'Lỗi đọc nguồn' });
         return false;
       }
-      checkedRecords += res.returnedCount;
-      totalRecords += res.totalCount;
-      if (res.truncated) truncated = true;
-      if (res.totalCount > 0 || res.returnedCount > 0) hasAnySourceData = true;
+      sourcesSucceeded += 1;
+      checkedRecords += Number(res.returnedCount || 0);
+      totalRecords += Number(res.totalCount || 0);
+      remainingRecords += Number(res.remainingCount || 0);
+      if (res.truncated) {
+        truncated = true;
+        if (res.partialReason) partialReasons.push(`${res.sourceName}:${res.partialReason}`);
+      }
+      if (Array.isArray(res.decodeErrors) && res.decodeErrors.length > 0) {
+        truncated = true;
+        errors.push({ source: res.sourceName, error: `Lỗi giải mã ${res.decodeErrors.length} bản ghi JSON (${res.decodeErrors[0]?.recordKey || ''})` });
+      }
+      if (Number(res.totalCount || 0) > 0 || Number(res.returnedCount || 0) > 0) hasAnySourceData = true;
       return true;
     };
 
@@ -831,43 +1347,84 @@ export async function runWorkspaceReview(db, {
     // ------------------------------------------------------------------
     if (meta.key === 'assets') {
       const [assetRes, depRes, allocRes, dispRes] = await Promise.all([
-        safeCollectionAll(db, 'asset_items', { maxRows: 5000 }, overrides),
-        safeCollectionAll(db, 'asset_depreciations', { maxRows: 5000 }, overrides),
-        safeCollectionAll(db, 'asset_allocations', { maxRows: 5000 }, overrides),
-        safeCollectionAll(db, 'asset_disposals', { maxRows: 2000 }, overrides),
+        safeCollectionAll(db, 'asset_items', colOpts, overrides),
+        safeCollectionAll(db, 'asset_depreciations', colOpts, overrides),
+        safeCollectionAll(db, 'asset_allocations', colOpts, overrides),
+        safeCollectionAll(db, 'asset_disposals', colOpts, overrides),
       ]);
-      track(assetRes);
-      track(depRes);
-      track(allocRes);
-      track(dispRes);
+      track(assetRes); track(depRes); track(allocRes); track(dispRes);
 
-      let candReport = null;
       if (isAdmin) {
-        candReport = await findAssetCandidatesFromFinance(db, { dateFrom: range.dateFrom, dateTo: range.dateTo, includeAllOutflows: false, companyId, overrides });
-        for (const e of candReport.sourceErrors) errors.push(e);
-        if (candReport.truncatedSources.length > 0) truncated = true;
+        const candReport = await findAssetCandidatesFromFinance(db, {
+          dateFrom: range.dateFrom,
+          dateTo: range.dateTo,
+          includeAllOutflows: false,
+          companyId: effectiveCompanyId,
+          branchId: effectiveBranchId,
+          strictCompanyIsolation,
+          deadlineMs,
+          overrides,
+        });
+        for (const e of candReport.sourceErrors) {
+          sourcesFailed += 1;
+          errors.push(e);
+        }
+        if (candReport.truncatedSources.length > 0) {
+          truncated = true;
+          for (const ts of candReport.truncatedSources) {
+            remainingRecords += Number(ts.remainingCount || 0);
+            partialReasons.push(`${ts.source}:${ts.partialReason || 'truncated'}`);
+          }
+        }
         if (candReport.summary.rawRecordsScanned > 0) hasAnySourceData = true;
         checkedRecords += candReport.summary.rawRecordsScanned;
         totalRecords += candReport.summary.rawRecordsScanned;
 
-        for (const c of candReport.recommendedAssetCandidates.slice(0, maxItems)) {
+        // Collect ALL asset candidates (NO pre-slicing so totals & severe items are never dropped!)
+        for (const c of candReport.recommendedAssetCandidates) {
+          const isAmbiguous = c.confidence !== 'high';
           findings.push(makeFinding({
             id: `asset-cand-${c.voucherCodes[0] || c.date}-${c.amount}`,
+            ruleId: 'ASSET_UNRECORDED_INTERNAL',
             group: meta.key,
-            severity: c.amount >= 30_000_000 ? 'urgent' : 'missing',
+            severity: c.amount >= 30_000_000 ? 'urgent' : (isAmbiguous ? 'suspect' : 'missing'),
+            confidence: c.confidence || 'medium',
             title: `Khoản mua thiết bị chưa lập thẻ tài sản: ${c.suggestedName}`,
             refCode: c.voucherCodes.join(', '),
+            relatedCodes: c.voucherCodes,
             date: c.date,
             amountVnd: c.amount,
             source: c.linkedSources.join(' + '),
+            expectedValue: `1 thẻ ${c.suggestedAssetClass} (${c.amount.toLocaleString('vi-VN')} đ)`,
+            actualValue: '0 thẻ trong Danh mục Tài sản',
+            varianceValue: c.amount,
             reason: c.reason,
-            action: `Kiểm tra chứng từ và lập thẻ ${c.suggestedAssetClass} trong Danh mục Tài sản.`,
-            route: '/admin/assets',
+            action: isAmbiguous
+              ? 'Xác nhận mục đích sử dụng (dùng nội bộ hay hàng bán lại/thuê) trước khi tạo nháp thẻ tài sản.'
+              : `Mở mẫu tạo nháp ${c.suggestedAssetClass} để rà soát và xác nhận lưu vào Danh mục Tài sản.`,
+            route: '/admin/assets/list',
+            draftAction: {
+              kind: 'asset',
+              label: 'Tạo nháp thẻ tài sản',
+              prefill: {
+                name: c.suggestedName,
+                assetClass: c.suggestedAssetClass,
+                purchaseDate: c.date,
+                originalPrice: c.amount,
+                purchaseVoucherCode: c.voucherCodes[0] || '',
+                supplierName: c.counterparty || '',
+                sourceIds: {
+                  cashVoucherId: c.cashVoucherId || '',
+                  bankTxId: c.bankTxId || '',
+                  purchaseDocumentId: c.purchaseDocumentId || '',
+                  inputEInvoiceId: c.inputEInvoiceId || '',
+                },
+              },
+            },
           }));
         }
       }
 
-      // Serial duplicates, missing depreciation for >=30M assets, disposed assets still depreciating
       const serialMap = new Map();
       const depByAssetKey = new Set(depRes.rows.map((d) => d.assetKey || d.assetCode));
       const disposedCodes = new Set(dispRes.rows.map((d) => d.assetCode || d.assetKey).filter(Boolean));
@@ -879,35 +1436,64 @@ export async function runWorkspaceReview(db, {
           if (serialMap.has(sn)) {
             findings.push(makeFinding({
               id: `asset-dup-sn-${sn}`,
+              ruleId: 'ASSET_DUPLICATE_SERIAL',
               group: meta.key,
               severity: 'suspect',
+              confidence: 'high',
               title: `Trùng số serial tài sản ${sn}: ${a.code} và ${serialMap.get(sn)}`,
               refCode: a.code,
+              relatedCodes: [a.code, serialMap.get(sn)],
               date: a.purchaseDate,
-              amountVnd: Number(a.originalPrice || 0),
+              amountVnd: Number(a.originalPrice || a.originalCost || 0),
               source: 'asset_items',
-              reason: 'Hai thẻ tài sản khác nhau dùng chung số serial.',
-              action: 'Đối chiếu số serial thực tế và gộp hoặc sửa thẻ trùng.',
-              route: '/admin/assets',
+              expectedValue: '1 serial duy nhất / thẻ tài sản',
+              actualValue: `Trùng trên ${a.code} và ${serialMap.get(sn)}`,
+              reason: 'Hai thẻ tài sản khác nhau trong cùng phạm vi đang dùng chung một số serial.',
+              action: 'Đối chiếu số serial thực tế và gộp hoặc sửa thẻ bị trùng.',
+              route: resolveRoute('/admin/assets/list', '/employee/assets'),
             }));
           } else {
             serialMap.set(sn, a.code || a.key);
           }
         }
-        const orig = Number(a.originalPrice || 0);
+        const orig = Number(a.originalPrice || a.originalCost || 0);
         if (orig >= 30_000_000 && a.status === 'Đang sử dụng' && !depByAssetKey.has(a.key) && !depByAssetKey.has(a.code)) {
           findings.push(makeFinding({
             id: `asset-no-dep-${a.code || a.key}`,
+            ruleId: 'ASSET_MISSING_DEPRECIATION',
             group: meta.key,
             severity: 'missing',
+            confidence: 'high',
             title: `TSCĐ chưa thiết lập lịch khấu hao: ${a.code} - ${a.name}`,
             refCode: a.code,
             date: a.purchaseDate,
             amountVnd: orig,
             source: 'asset_items vs asset_depreciations',
+            expectedValue: 'Có thẻ khấu hao đang hoạt động (TT 45/2013 >= 30M)',
+            actualValue: 'Chưa có lịch khấu hao',
             reason: 'Tài sản nguyên giá từ 30 triệu đồng đang sử dụng nhưng chưa có thẻ khấu hao.',
             action: 'Mở Khấu hao TSCĐ và thiết lập kỳ trích khấu hao.',
             route: '/admin/assets/depreciation',
+          }));
+        }
+      }
+
+      for (const al of allocRes.rows) {
+        if (!isAdmin && al.employeeId !== actor?.id) continue;
+        if (/đang sử dụng|đã cấp/i.test(String(al.status || '')) && !al.employeeId && !al.recipientId && !al.departmentId && !al.department) {
+          findings.push(makeFinding({
+            id: `asset-alloc-no-owner-${al.code || al.key}`,
+            ruleId: 'ASSET_ALLOCATION_MISSING_RECIPIENT',
+            group: meta.key,
+            severity: 'missing',
+            confidence: 'high',
+            title: `Phiếu cấp phát tài sản thiếu người hoặc đơn vị nhận: ${al.code || al.assetCode || al.key}`,
+            refCode: al.code || al.assetCode || al.key,
+            date: al.allocationDate || al.date,
+            source: 'asset_allocations',
+            reason: 'Phiếu cấp phát đang hiệu lực nhưng chưa gắn mã nhân sự hoặc bộ phận quản lý.',
+            action: 'Cập nhật đúng mã nhân viên hoặc đơn vị sử dụng trên phiếu cấp phát.',
+            route: resolveRoute('/admin/assets/allocation', '/employee/assets'),
           }));
         }
       }
@@ -916,91 +1502,148 @@ export async function runWorkspaceReview(db, {
         if ((disposedCodes.has(d.assetCode) || disposedCodes.has(d.assetKey)) && /đang trích/i.test(String(d.status || ''))) {
           findings.push(makeFinding({
             id: `asset-disp-dep-${d.assetCode || d.key}`,
+            ruleId: 'ASSET_DISPOSED_STILL_DEPRECIATING',
             group: meta.key,
             severity: 'urgent',
+            confidence: 'high',
             title: `Tài sản đã thanh lý nhưng vẫn ở trạng thái đang trích khấu hao: ${d.assetCode}`,
             refCode: d.assetCode,
             amountVnd: Number(d.monthlyDeprec || 0),
             source: 'asset_disposals vs asset_depreciations',
+            expectedValue: 'Trạng thái Đã dừng khấu hao',
+            actualValue: d.status || 'Đang trích',
             reason: 'Đã có hồ sơ thanh lý/hủy nhưng hồ sơ khấu hao chưa dừng.',
             action: 'Dừng trích khấu hao ngay để tránh hạch toán thừa chi phí.',
             route: '/admin/assets/depreciation',
           }));
         }
       }
-
-      if (candReport && candReport.excludedNonInternal.length > 0) {
-        // Expose transparent metadata without flagging as missing internal asset
-      }
     }
 
     // ------------------------------------------------------------------
-    // GROUP 2: INVENTORY
+    // GROUP 2: INVENTORY (opening + in - out vs closing + negative + transfers + stocktakes)
     // ------------------------------------------------------------------
     else if (meta.key === 'inventory') {
       const [invRes, txRes, trfRes, stocktakeRes] = await Promise.all([
-        safeCollectionAll(db, 'finance_inventory', { maxRows: 5000 }, overrides),
-        safeCollectionAll(db, 'finance_inventory_transactions', { maxRows: 5000 }, overrides),
-        safeCollectionAll(db, 'finance_warehouse_transfers', { maxRows: 2000 }, overrides),
-        safeCollectionAll(db, 'finance_stocktakes', { maxRows: 2000 }, overrides),
+        safeCollectionAll(db, 'finance_inventory', colOpts, overrides),
+        safeCollectionAll(db, 'finance_inventory_transactions', colOpts, overrides),
+        safeCollectionAll(db, 'finance_warehouse_transfers', colOpts, overrides),
+        safeCollectionAll(db, 'finance_stocktakes', colOpts, overrides),
       ]);
       track(invRes); track(txRes); track(trfRes); track(stocktakeRes);
 
-      const moveBySku = new Map();
+      // Reconcile movement ledger per SKU (and warehouse when specified): opening + in - out == book quantity
+      const ledgerBySku = new Map();
       for (const tx of txRes.rows) {
         const sku = String(tx.sku || tx.itemCode || tx.itemKey || '').trim();
         if (!sku) continue;
-        if (String(tx.status || '').includes('hủy')) continue;
-        const qty = Math.abs(Number(tx.quantity || 0));
-        const isOut = /xuất|out/i.test(String(tx.type || tx.direction || ''));
-        moveBySku.set(sku, (moveBySku.get(sku) || 0) + (isOut ? -qty : qty));
+        if (/hủy|cancel|đảo|revers/i.test(String(tx.status || ''))) continue;
+        // Skip in-transit internal warehouse transfers not yet received
+        if (/đang chuyển|in_transit/i.test(String(tx.status || ''))) continue;
+        const txDate = String(tx.date || tx.transactionDate || tx._createdAt || '').slice(0, 10);
+        if (range.isFiltered && range.dateTo && txDate && txDate > range.dateTo) continue;
+        const convFactor = Number(tx.uomFactor || tx.conversionRate || 1) || 1;
+        const qty = Math.abs(Number(tx.quantity || 0)) * convFactor;
+        const typeStr = normalizeVnText(`${tx.type || ''} ${tx.direction || ''} ${tx.subtype || ''}`);
+        const isOut = /(xuat|out|ban|tra hang mua|purchase_return|issue|sale)/.test(typeStr)
+          && !/(nhap|in\b|tra hang ban|sales_return|receipt)/.test(typeStr);
+        const rec = ledgerBySku.get(sku) || { inQty: 0, outQty: 0, txCodes: [], txCount: 0 };
+        if (isOut) rec.outQty += qty;
+        else rec.inQty += qty;
+        rec.txCount += 1;
+        if (tx.code || tx.voucherCode || tx.key) rec.txCodes.push(String(tx.code || tx.voucherCode || tx.key));
+        ledgerBySku.set(sku, rec);
       }
 
       for (const item of invRes.rows) {
         const isService = /dịch vụ|service/i.test(`${item.itemType || ''} ${item.category || ''} ${item.unit || ''}`);
         if (isService) continue;
+        const sku = String(item.sku || item.code || item.key || '').trim();
         const qty = Number(item.quantity ?? item.stockQty ?? 0);
         const minQty = Number(item.minStock ?? item.reorderLevel ?? 0);
+        const openingQty = Number(item.openingQuantity ?? item.openingQty ?? 0);
+
         if (qty < 0) {
           findings.push(makeFinding({
-            id: `inv-neg-${item.sku || item.key}`,
+            id: `inv-neg-${sku}`,
+            ruleId: 'INV_NEGATIVE_STOCK',
             group: meta.key,
             severity: 'urgent',
-            title: `Tồn kho âm: ${item.sku || item.key} - ${item.name} (${qty} ${item.unit || ''})`,
-            refCode: item.sku || item.key,
+            confidence: 'high',
+            title: `Tồn kho âm: ${sku} - ${item.name} (${qty} ${item.unit || ''})`,
+            refCode: sku,
             source: 'finance_inventory',
+            expectedValue: '>= 0',
+            actualValue: qty,
+            varianceValue: qty,
             reason: 'Số lượng tồn kho nhỏ hơn 0 gây sai giá vốn xuất kho.',
             action: 'Kiểm tra phiếu nhập/xuất thiếu hoặc đảo thứ tự ngày chứng từ.',
-            route: '/admin/finance/inventory',
+            route: '/admin/finance/inventory/import',
           }));
         } else if (minQty > 0 && qty <= minQty) {
           findings.push(makeFinding({
-            id: `inv-low-${item.sku || item.key}`,
+            id: `inv-low-${sku}`,
+            ruleId: 'INV_BELOW_MIN_STOCK',
             group: meta.key,
             severity: 'missing',
-            title: `Tồn kho dưới định mức tối thiểu: ${item.sku || item.key} (${qty}/${minQty})`,
-            refCode: item.sku || item.key,
+            confidence: 'high',
+            title: `Tồn kho dưới định mức tối thiểu: ${sku} (${qty}/${minQty})`,
+            refCode: sku,
             source: 'finance_inventory',
+            expectedValue: `> ${minQty}`,
+            actualValue: qty,
+            varianceValue: qty - minQty,
             reason: `Số tồn hiện tại (${qty}) chạm hoặc thấp hơn định mức (${minQty}).`,
             action: 'Lập đề nghị mua hàng bổ sung tồn kho.',
-            route: '/admin/finance/inventory',
+            route: '/admin/finance/inventory/catalog',
           }));
+        }
+
+        // Exact opening + in - out reconciliation against book stock!
+        const mov = ledgerBySku.get(sku);
+        if (mov && mov.txCount > 0) {
+          const expectedQty = Number((openingQty + mov.inQty - mov.outQty).toFixed(4));
+          const diffQty = Number((qty - expectedQty).toFixed(4));
+          if (Math.abs(diffQty) > 0.0001) {
+            findings.push(makeFinding({
+              id: `inv-mismatch-${sku}`,
+              ruleId: 'INV_BALANCE_MISMATCH',
+              group: meta.key,
+              severity: 'urgent',
+              confidence: 'high',
+              title: `Lệch tồn kho sổ với phát sinh nhập xuất: ${sku} - ${item.name} (sổ ghi ${qty}, kỳ vọng ${expectedQty}, lệch ${diffQty > 0 ? `+${diffQty}` : diffQty})`,
+              refCode: sku,
+              relatedCodes: [sku, ...mov.txCodes.slice(0, 8)],
+              documentCount: mov.txCount,
+              source: 'finance_inventory vs finance_inventory_transactions',
+              expectedValue: expectedQty,
+              actualValue: qty,
+              varianceValue: diffQty,
+              calculationFormula: `Đầu kỳ (${openingQty}) + Nhập (${mov.inQty}) - Xuất (${mov.outQty}) = ${expectedQty}; Sổ kho đang ghi ${qty} (lệch ${diffQty})`,
+              reason: `Tính theo chứng từ nhập xuất phải tồn ${expectedQty} ${item.unit || ''}, nhưng sổ kho đang ghi ${qty} (${diffQty < 0 ? `thiếu ${Math.abs(diffQty)}` : `thừa ${diffQty}`}).`,
+              action: 'Đối chiếu phiếu nhập, xuất, trả hàng và tính lại tồn kho cho mã hàng này.',
+              route: `/admin/finance/inventory/import?sku=${encodeURIComponent(sku)}`,
+            }));
+          }
         }
       }
 
       for (const trf of trfRes.rows) {
         if (/đang chuyển|chờ nhận|in_transit|pending/i.test(String(trf.status || ''))) {
+          const isOld = trf.expectedDate ? isOverdueInVietnam(trf.expectedDate, now) : false;
           findings.push(makeFinding({
             id: `inv-trf-${trf.code || trf.key}`,
+            ruleId: 'INV_TRANSFER_PENDING',
             group: meta.key,
-            severity: 'missing',
+            severity: isOld ? 'urgent' : 'missing',
+            confidence: 'high',
             title: `Phiếu chuyển kho chưa xác nhận nhận hàng: ${trf.code || trf.key}`,
             refCode: trf.code || trf.key,
             date: trf.transferDate || trf.date,
             source: 'finance_warehouse_transfers',
             reason: 'Hàng đã xuất kho nguồn nhưng kho đích chưa xác nhận nhập.',
             action: 'Xác nhận nhập kho đích hoặc hủy phiếu chuyển nếu không phát sinh.',
-            route: '/admin/finance/inventory',
+            route: '/admin/finance/inventory/import',
           }));
         }
       }
@@ -1010,52 +1653,69 @@ export async function runWorkspaceReview(db, {
         if (variance !== 0 && !/đã xử lý|hoàn tất/i.test(String(st.status || ''))) {
           findings.push(makeFinding({
             id: `inv-st-${st.code || st.key}`,
+            ruleId: 'INV_STOCKTAKE_UNRESOLVED',
             group: meta.key,
             severity: 'suspect',
+            confidence: 'high',
             title: `Biên bản kiểm kê kho có chênh lệch chưa xử lý: ${st.code || st.key}`,
             refCode: st.code || st.key,
             date: st.auditDate || st.date,
             amountVnd: Number(st.varianceValue || 0),
             source: 'finance_stocktakes',
+            varianceValue: variance,
             reason: 'Chênh lệch kiểm kê cần hạch toán xử lý qua TK 1381/3381.',
             action: 'Mở Kiểm kê kho để lập bút toán điều chỉnh thừa/thiếu.',
-            route: '/admin/finance/inventory',
+            route: '/admin/finance/inventory/import',
           }));
         }
       }
     }
 
     // ------------------------------------------------------------------
-    // GROUP 3: PURCHASING
+    // GROUP 3: PURCHASING (PR, 151 GIT, GRNI pending, missing invoice, dup invoice, overdue AP)
     // ------------------------------------------------------------------
     else if (meta.key === 'purchasing') {
-      const [prRes, docRes, gitRes, inInvRes] = await Promise.all([
-        safeCollectionAll(db, 'finance_purchase_requests', { maxRows: 2000 }, overrides),
+      const [prRes, docRes, gitRes, grniRes, inInvRes] = await Promise.all([
+        safeCollectionAll(db, 'finance_purchase_requests', colOpts, overrides),
         safeQueryAll(
           db,
           'finance_documents:purchase',
-          "SELECT id, code, subtype, partner_name, description, amount, paid_amount, document_date, due_date, status FROM finance_documents WHERE document_type = 'purchase' AND status <> 'Đã hủy' ORDER BY document_date DESC LIMIT 2000",
+          '',
           [],
-          { maxRows: 2000, countSql: "SELECT COUNT(*) AS cnt FROM finance_documents WHERE document_type = 'purchase' AND status <> 'Đã hủy'" },
+          {
+            maxRows: 60000,
+            deadlineMs,
+            keysetBaseSql: "SELECT id, code, subtype, partner_name, description, amount, paid_amount, document_date, due_date, status, tax_code FROM finance_documents WHERE document_type = 'purchase' AND status <> 'Đã hủy'",
+            keysetIdColumn: 'id',
+            countSql: "SELECT COUNT(*) AS cnt FROM finance_documents WHERE document_type = 'purchase' AND status <> 'Đã hủy'",
+          },
           overrides,
         ),
-        safeCollectionAll(db, 'finance_goods_in_transit', { maxRows: 2000 }, overrides),
+        safeCollectionAll(db, 'finance_goods_in_transit', colOpts, overrides),
+        safeCollectionAll(db, 'finance_grni_accruals', colOpts, overrides),
         safeQueryAll(
           db,
           'finance_input_einvoices',
-          "SELECT id, invoice_number, seller_name, invoice_date, total_amount, status FROM finance_input_einvoices WHERE status <> 'cancelled' LIMIT 2000",
+          '',
           [],
-          { maxRows: 2000, countSql: "SELECT COUNT(*) AS cnt FROM finance_input_einvoices WHERE status <> 'cancelled'" },
+          {
+            maxRows: 60000,
+            deadlineMs,
+            keysetBaseSql: "SELECT id, invoice_series, invoice_number, seller_name, seller_tax_code, invoice_date, total_amount, status FROM finance_input_einvoices WHERE status <> 'cancelled'",
+            keysetIdColumn: 'id',
+            countSql: "SELECT COUNT(*) AS cnt FROM finance_input_einvoices WHERE status <> 'cancelled'",
+          },
           overrides,
         ),
       ]);
-      track(prRes); track(docRes); track(gitRes); track(inInvRes);
+      track(prRes); track(docRes); track(gitRes); track(grniRes); track(inInvRes);
 
       for (const pr of prRes.rows) {
         if (!inDateRange(pr.requestDate, range)) continue;
         if (/chờ xác định|chờ duyệt|pending/i.test(String(pr.status || ''))) {
           findings.push(makeFinding({
             id: `pr-pend-${pr.requestNumber || pr.key}`,
+            ruleId: 'PUR_REQUEST_PENDING',
             group: meta.key,
             severity: 'missing',
             title: `Đề nghị mua sắm chờ xử lý: ${pr.requestNumber || pr.key} (${pr.departmentName || ''})`,
@@ -1073,9 +1733,10 @@ export async function runWorkspaceReview(db, {
       for (const git of gitRes.rows) {
         const remQty = Number(git.remainingQuantity ?? git.quantity ?? 0);
         if (remQty > 0 && !/đã nhập đủ|hoàn tất|received/i.test(String(git.status || ''))) {
-          const overdue = git.expectedArrivalDate && git.expectedArrivalDate < today;
+          const overdue = isOverdueInVietnam(git.expectedArrivalDate, now);
           findings.push(makeFinding({
             id: `git-151-${git.invoiceNumber || git.key}`,
+            ruleId: 'PUR_GOODS_IN_TRANSIT_151',
             group: meta.key,
             severity: overdue ? 'urgent' : 'missing',
             title: `Hàng mua đang đi đường (TK 151) chưa nhập kho đủ: ${git.invoiceNumber || git.key}`,
@@ -1085,17 +1746,66 @@ export async function runWorkspaceReview(db, {
             source: 'finance_goods_in_transit',
             reason: overdue ? `Đã quá ngày dự kiến về kho (${git.expectedArrivalDate}).` : `Còn ${remQty} đơn vị đang đi đường.`,
             action: 'Kiểm tra tiến độ giao hàng và làm phiếu nhập kho kết chuyển TK 151 sang TK 156.',
-            route: '/admin/finance/purchasing',
+            route: '/admin/finance/purchasing/orders',
           }));
         }
+      }
+
+      // GRNI pending invoice match (Hàng về trước, hóa đơn về sau)
+      for (const grni of grniRes.rows) {
+        if (!/đã khớp|matched|hoàn tất|đã hủy/i.test(String(grni.status || ''))) {
+          findings.push(makeFinding({
+            id: `grni-pending-${grni.code || grni.key}`,
+            ruleId: 'PUR_GRNI_MISSING_INVOICE',
+            group: meta.key,
+            severity: 'missing',
+            title: `Hàng đã nhập kho nhưng chưa về hóa đơn (GRNI): ${grni.code || grni.receiptCode || grni.key}`,
+            refCode: grni.code || grni.receiptCode || grni.key,
+            date: grni.receiptDate || grni.date,
+            amountVnd: Number(grni.estimatedAmountVnd || grni.provisionalAmount || 0),
+            source: 'finance_grni_accruals',
+            reason: 'Đang tạm tính giá nhập kho (TK 335/331), cần đối chiếu khi nhận hóa đơn GTGT từ nhà cung cấp.',
+            action: 'Theo dõi nhà cung cấp xuất hóa đơn đầu vào và thực hiện khớp hóa đơn GRNI.',
+            route: '/admin/finance/purchasing/orders',
+          }));
+        }
+      }
+
+      // Duplicate input invoice detection (same seller + series + number)
+      const invDupMap = new Map();
+      const invByPartnerAmount = new Set();
+      for (const inv of inInvRes.rows) {
+        const sig = `${normalizeVnText(inv.seller_tax_code || inv.seller_name)}::${normalizeVnText(inv.invoice_series)}::${normalizeVnText(inv.invoice_number)}`;
+        if (inv.invoice_number) {
+          if (invDupMap.has(sig)) {
+            findings.push(makeFinding({
+              id: `pur-dup-inv-${inv.invoice_number}-${inv.id.slice(0, 6)}`,
+              ruleId: 'PUR_DUPLICATE_INPUT_INVOICE',
+              group: meta.key,
+              severity: 'urgent',
+              title: `Nghi trùng hóa đơn đầu vào số ${inv.invoice_number} (${inv.seller_name || 'NCC'})`,
+              refCode: `${inv.invoice_series || ''} ${inv.invoice_number}`.trim(),
+              date: inv.invoice_date,
+              amountVnd: Number(inv.total_amount || 0),
+              source: 'finance_input_einvoices',
+              reason: 'Cùng nhà cung cấp, ký hiệu và số hóa đơn xuất hiện nhiều hơn 1 lần.',
+              action: 'Kiểm tra và loại bỏ bản ghi hóa đơn đầu vào bị nhập trùng.',
+              route: '/admin/finance/purchasing/input-invoices',
+            }));
+          } else {
+            invDupMap.set(sig, inv.id);
+          }
+        }
+        invByPartnerAmount.add(`${normalizeVnText(inv.seller_name)}::${Math.round(Number(inv.total_amount || 0))}`);
       }
 
       for (const d of docRes.rows) {
         if (!inDateRange(d.document_date, range)) continue;
         const remaining = Math.max(0, Number(d.amount || 0) - Number(d.paid_amount || 0));
-        if (remaining > 0 && d.due_date && d.due_date < today) {
+        if (remaining > 0 && isOverdueInVietnam(d.due_date, now)) {
           findings.push(makeFinding({
             id: `pur-od-${d.code}`,
+            ruleId: 'PUR_OVERDUE_PAYABLE',
             group: meta.key,
             severity: 'urgent',
             title: `Chứng từ mua hàng quá hạn thanh toán: ${d.code} - ${d.partner_name}`,
@@ -1105,7 +1815,28 @@ export async function runWorkspaceReview(db, {
             source: 'finance_documents',
             reason: `Hạn thanh toán ${d.due_date}, còn nợ ${remaining.toLocaleString('vi-VN')} đ.`,
             action: 'Đối chiếu công nợ nhà cung cấp và lập lệnh chi thanh toán.',
-            route: '/admin/finance/purchasing',
+            route: '/admin/finance/purchasing/orders',
+          }));
+        }
+        // Purchase doc explicitly missing input invoice (not advance/deposit/return)
+        const isRegularPurchase = !/return|trả hàng|deposit|đặt cọc|advance|ứng trước/i.test(`${d.subtype || ''} ${d.description || ''}`);
+        const noInvoiceFlag = /chưa có hóa đơn|thiếu hóa đơn|missing_invoice|no_invoice/i.test(`${d.status || ''} ${d.subtype || ''} ${d.description || ''}`);
+        const hasMatchingInv = invByPartnerAmount.has(`${normalizeVnText(d.partner_name)}::${Math.round(Number(d.amount || 0))}`);
+        if (isRegularPurchase && (noInvoiceFlag || (Number(d.amount || 0) >= 1_000_000 && !hasMatchingInv && /đã nhập kho|hoàn thành|đã nhận/i.test(String(d.status || ''))))) {
+          findings.push(makeFinding({
+            id: `pur-noinv-${d.code}`,
+            ruleId: 'PUR_MISSING_INPUT_INVOICE',
+            group: meta.key,
+            severity: 'missing',
+            confidence: noInvoiceFlag ? 'high' : 'medium',
+            title: `Chứng từ mua hàng chưa thấy hóa đơn đầu vào tương ứng: ${d.code} - ${d.partner_name}`,
+            refCode: d.code,
+            date: d.document_date,
+            amountVnd: Number(d.amount || 0),
+            source: 'finance_documents vs finance_input_einvoices',
+            reason: 'Chứng từ mua hàng đã ghi nhận nhưng chưa thấy hóa đơn đầu vào khớp nhà cung cấp và số tiền.',
+            action: 'Kiểm tra và nhập hóa đơn đầu vào để đảm bảo chi phí hợp lệ và khấu trừ thuế GTGT.',
+            route: '/admin/finance/purchasing/input-invoices',
           }));
         }
       }
@@ -1119,17 +1850,29 @@ export async function runWorkspaceReview(db, {
         safeQueryAll(
           db,
           'finance_documents:sale',
-          "SELECT id, code, subtype, partner_name, description, amount, paid_amount, document_date, due_date, status FROM finance_documents WHERE document_type = 'sale' AND status <> 'Đã hủy' ORDER BY document_date DESC LIMIT 2000",
+          '',
           [],
-          { maxRows: 2000, countSql: "SELECT COUNT(*) AS cnt FROM finance_documents WHERE document_type = 'sale' AND status <> 'Đã hủy'" },
+          {
+            maxRows: 60000,
+            deadlineMs,
+            keysetBaseSql: "SELECT id, code, subtype, partner_name, description, amount, paid_amount, document_date, due_date, status FROM finance_documents WHERE document_type = 'sale' AND status <> 'Đã hủy'",
+            keysetIdColumn: 'id',
+            countSql: "SELECT COUNT(*) AS cnt FROM finance_documents WHERE document_type = 'sale' AND status <> 'Đã hủy'",
+          },
           overrides,
         ),
         safeQueryAll(
           db,
           'tax_hub_einvoices:sales_link',
-          "SELECT id, invoice_number, reference_code, issued_date, total_amount, status FROM tax_hub_einvoices WHERE status <> 'cancelled' LIMIT 2000",
+          '',
           [],
-          { maxRows: 2000, countSql: "SELECT COUNT(*) AS cnt FROM tax_hub_einvoices WHERE status <> 'cancelled'" },
+          {
+            maxRows: 60000,
+            deadlineMs,
+            keysetBaseSql: "SELECT id, invoice_number, reference_code, issued_date, total_amount, status FROM tax_hub_einvoices WHERE status <> 'cancelled'",
+            keysetIdColumn: 'id',
+            countSql: "SELECT COUNT(*) AS cnt FROM tax_hub_einvoices WHERE status <> 'cancelled'",
+          },
           overrides,
         ),
       ]);
@@ -1143,6 +1886,7 @@ export async function runWorkspaceReview(db, {
         if (paid > amt) {
           findings.push(makeFinding({
             id: `sale-overpay-${s.code}`,
+            ruleId: 'SALE_OVERCOLLECTED',
             group: meta.key,
             severity: 'urgent',
             title: `Thu vượt giá trị chứng từ bán hàng: ${s.code} (${s.partner_name})`,
@@ -1150,13 +1894,17 @@ export async function runWorkspaceReview(db, {
             date: s.document_date,
             amountVnd: paid - amt,
             source: 'finance_documents',
+            expectedValue: amt,
+            actualValue: paid,
+            varianceValue: paid - amt,
             reason: `Đã thu ${paid.toLocaleString('vi-VN')} đ trên chứng từ ${amt.toLocaleString('vi-VN')} đ (nghi thu trùng hoặc khách trả thừa).`,
             action: 'Kiểm tra lịch sử thanh toán để hoàn tiền hoặc đối trừ đơn khác.',
-            route: '/admin/finance/sales',
+            route: '/admin/finance/sales/orders',
           }));
-        } else if (rem > 0 && s.due_date && s.due_date < today) {
+        } else if (rem > 0 && isOverdueInVietnam(s.due_date, now)) {
           findings.push(makeFinding({
             id: `sale-od-${s.code}`,
+            ruleId: 'SALE_OVERDUE_RECEIVABLE',
             group: meta.key,
             severity: 'urgent',
             title: `Công nợ bán hàng quá hạn thu: ${s.code} - ${s.partner_name}`,
@@ -1166,20 +1914,20 @@ export async function runWorkspaceReview(db, {
             source: 'finance_documents',
             reason: `Quá hạn thanh toán từ ${s.due_date}, còn phải thu ${rem.toLocaleString('vi-VN')} đ.`,
             action: 'Gửi đối chiếu và nhắc nợ khách hàng.',
-            route: '/admin/finance/sales',
+            route: '/admin/finance/sales/debt',
           }));
         }
       }
     }
 
     // ------------------------------------------------------------------
-    // GROUP 5: POS, COD, E-COMMERCE
+    // GROUP 5: POS, COD, E-COMMERCE (POS shifts + E-com settlements + COD overdue shipments!)
     // ------------------------------------------------------------------
     else if (meta.key === 'pos_cod_ecom') {
       const [posRes, ecomRes, shipRes] = await Promise.all([
-        safeCollectionAll(db, 'finance_pos_shifts', { maxRows: 1000 }, overrides),
-        safeCollectionAll(db, 'finance_ecommerce_settlements', { maxRows: 1000 }, overrides),
-        safeCollectionAll(db, 'finance_shipments', { maxRows: 1000 }, overrides),
+        safeCollectionAll(db, 'finance_pos_shifts', colOpts, overrides),
+        safeCollectionAll(db, 'finance_ecommerce_settlements', colOpts, overrides),
+        safeCollectionAll(db, 'finance_shipments', colOpts, overrides),
       ]);
       track(posRes); track(ecomRes); track(shipRes);
 
@@ -1188,6 +1936,7 @@ export async function runWorkspaceReview(db, {
         if (/đang mở|open/i.test(String(sh.status || ''))) {
           findings.push(makeFinding({
             id: `pos-open-${sh.code || sh.key}`,
+            ruleId: 'POS_SHIFT_OPEN',
             group: meta.key,
             severity: 'missing',
             title: `Ca bán lẻ POS chưa chốt ca: ${sh.code || sh.key}`,
@@ -1197,11 +1946,12 @@ export async function runWorkspaceReview(db, {
             source: 'finance_pos_shifts',
             reason: 'Ca POS vẫn đang mở, chưa đối chiếu tiền mặt thực tế và doanh thu.',
             action: 'Thực hiện kiểm két và đóng ca bán hàng.',
-            route: '/admin/finance/pos',
+            route: '/admin/finance/sales/pos',
           }));
         } else if (Number(sh.varianceVnd || 0) !== 0) {
           findings.push(makeFinding({
             id: `pos-var-${sh.code || sh.key}`,
+            ruleId: 'POS_DRAWER_VARIANCE',
             group: meta.key,
             severity: 'urgent',
             title: `Lệch két tiền ca POS ${sh.code || sh.key}: ${Number(sh.varianceVnd).toLocaleString('vi-VN')} đ`,
@@ -1209,18 +1959,42 @@ export async function runWorkspaceReview(db, {
             date: String(sh.closedAt || sh.shiftDate || '').slice(0, 10),
             amountVnd: Number(sh.varianceVnd),
             source: 'finance_pos_shifts',
+            varianceValue: Number(sh.varianceVnd),
             reason: 'Tiền kiểm két thực tế lệch so với doanh thu thu tiền mặt trong ca.',
             action: 'Kiểm tra lại biên lai hoàn/hủy đơn trong ca.',
-            route: '/admin/finance/pos',
+            route: '/admin/finance/sales/pos',
           }));
         }
       }
 
+      const seenEcomHash = new Map();
       for (const ec of ecomRes.rows) {
         if (!inDateRange(ec.settlementDate || ec.date, range)) continue;
+        if (ec.contentFingerprint) {
+          if (seenEcomHash.has(ec.contentFingerprint)) {
+            findings.push(makeFinding({
+              id: `ecom-dup-${ec.code || ec.key}`,
+              ruleId: 'ECOM_DUPLICATE_SETTLEMENT',
+              group: meta.key,
+              severity: 'urgent',
+              title: `Trùng bảng kê đối soát sàn TMĐT: ${ec.code || ec.key} và ${seenEcomHash.get(ec.contentFingerprint)}`,
+              refCode: ec.code || ec.key,
+              relatedCodes: [ec.code || ec.key, seenEcomHash.get(ec.contentFingerprint)],
+              date: ec.settlementDate || ec.date,
+              amountVnd: Number(ec.netPayoutVnd || 0),
+              source: 'finance_ecommerce_settlements',
+              reason: 'Hai bảng kê có cùng dấu vân tay nội dung giao dịch.',
+              action: 'Kiểm tra và đảo bỏ bảng kê nhập trùng.',
+              route: '/admin/finance/sales/ecommerce',
+            }));
+          } else {
+            seenEcomHash.set(ec.contentFingerprint, ec.code || ec.key);
+          }
+        }
         if (/chờ đối soát|pending|mismatch/i.test(String(ec.status || ''))) {
           findings.push(makeFinding({
             id: `ecom-${ec.code || ec.key}`,
+            ruleId: 'ECOM_SETTLEMENT_PENDING',
             group: meta.key,
             severity: 'missing',
             title: `Bảng kê sàn TMĐT chờ đối soát: ${ec.platform || ''} ${ec.code || ec.key}`,
@@ -1230,8 +2004,39 @@ export async function runWorkspaceReview(db, {
             source: 'finance_ecommerce_settlements',
             reason: 'Chưa đối khớp tiền sàn thực trả với đơn hàng, phí sàn và voucher.',
             action: 'Đối soát bảng kê sàn và ghi nhận doanh thu + phí bán hàng.',
-            route: '/admin/finance/ecommerce',
+            route: '/admin/finance/sales/ecommerce',
           }));
+        }
+      }
+
+      // COD shipments delivered/pending settlement past due date!
+      for (const sh of shipRes.rows) {
+        const shipDate = String(sh.deliveredDate || sh.shipDate || sh.date || sh._createdAt || '').slice(0, 10);
+        if (range.isFiltered && shipDate && !inDateRange(shipDate, range)) continue;
+        const codAmt = Number(sh.codAmount || sh.codAmountVnd || 0);
+        const codSettled = /đã đối soát|đã thu cod|settled|paid|hoàn tất/i.test(String(sh.codStatus || sh.reconcileStatus || ''));
+        const isCancelled = /đã hủy|cancelled|hoàn hàng|returned/i.test(String(sh.status || ''));
+        if (codAmt > 0 && !codSettled && !isCancelled) {
+          const codDue = sh.codDueDate || sh.expectedSettlementDate || sh.dueDate || '';
+          const overdue = codDue ? isOverdueInVietnam(codDue, now) : (/đã giao|delivered/i.test(String(sh.status || '')) && (daysBetweenIso(shipDate, today) || 0) > 7);
+          if (overdue) {
+            findings.push(makeFinding({
+              id: `cod-od-${sh.trackingCode || sh.code || sh.key}`,
+              ruleId: 'COD_OVERDUE_SETTLEMENT',
+              group: meta.key,
+              severity: 'urgent',
+              title: `Đơn COD quá hẹn đối soát/chuyển tiền: ${sh.trackingCode || sh.code || sh.key} (${sh.carrier || 'ĐVVC'})`,
+              refCode: sh.trackingCode || sh.code || sh.key,
+              date: codDue || shipDate,
+              amountVnd: codAmt,
+              source: 'finance_shipments',
+              expectedValue: `Đối soát COD trước ${codDue || '7 ngày sau giao'}`,
+              actualValue: sh.codStatus || 'Chưa về tiền COD',
+              reason: `Đơn giao hàng thu hộ ${codAmt.toLocaleString('vi-VN')} đ đã quá hạn đối soát từ hãng vận chuyển.`,
+              action: 'Đối chiếu vận đơn với hãng vận chuyển và cập nhật phiếu thu COD.',
+              route: '/admin/finance/inventory/map',
+            }));
+          }
         }
       }
     }
@@ -1241,24 +2046,36 @@ export async function runWorkspaceReview(db, {
     // ------------------------------------------------------------------
     else if (meta.key === 'treasury_bank') {
       const [bankRes, stmtRes, cashRes, loanRes] = await Promise.all([
-        safeQueryAll(db, 'finance_bank_accounts', 'SELECT id, bank_name, account_number, opening_balance, status FROM finance_bank_accounts', [], { maxRows: 500 }, overrides),
+        safeQueryAll(db, 'finance_bank_accounts', 'SELECT id, bank_name, account_number, opening_balance, status FROM finance_bank_accounts', [], { maxRows: 500, deadlineMs }, overrides),
         safeQueryAll(
           db,
           'tax_hub_bank_transactions',
-          'SELECT id, bank_account_id, bank_brand, transaction_date, transfer_type, amount, reference_code, content, reconcile_status FROM tax_hub_bank_transactions ORDER BY transaction_date DESC LIMIT 5000',
+          '',
           [],
-          { maxRows: 5000, countSql: 'SELECT COUNT(*) AS cnt FROM tax_hub_bank_transactions' },
+          {
+            maxRows: 60000,
+            deadlineMs,
+            keysetBaseSql: 'SELECT id, bank_account_id, bank_brand, transaction_date, transfer_type, amount, reference_code, content, reconcile_status FROM tax_hub_bank_transactions',
+            keysetIdColumn: 'id',
+            countSql: 'SELECT COUNT(*) AS cnt FROM tax_hub_bank_transactions',
+          },
           overrides,
         ),
         safeQueryAll(
           db,
           'finance_cash_transactions',
-          "SELECT id, code, transaction_type, source, source_account_id, source_document, amount, transaction_date, status, note FROM finance_cash_transactions WHERE status <> 'Đã hủy' ORDER BY transaction_date DESC LIMIT 5000",
+          '',
           [],
-          { maxRows: 5000, countSql: "SELECT COUNT(*) AS cnt FROM finance_cash_transactions WHERE status <> 'Đã hủy'" },
+          {
+            maxRows: 60000,
+            deadlineMs,
+            keysetBaseSql: "SELECT id, code, transaction_type, source, source_account_id, source_document, amount, transaction_date, status, note FROM finance_cash_transactions WHERE status <> 'Đã hủy'",
+            keysetIdColumn: 'id',
+            countSql: "SELECT COUNT(*) AS cnt FROM finance_cash_transactions WHERE status <> 'Đã hủy'",
+          },
           overrides,
         ),
-        safeCollectionAll(db, 'finance_loans', { maxRows: 1000 }, overrides),
+        safeCollectionAll(db, 'finance_loans', colOpts, overrides),
       ]);
       track(bankRes); track(stmtRes); track(cashRes); track(loanRes);
 
@@ -1275,9 +2092,13 @@ export async function runWorkspaceReview(db, {
         const totalOut = unpostedStmts.filter((s) => s.transfer_type === 'out').reduce((sum, s) => sum + Number(s.amount || 0), 0);
         findings.push(makeFinding({
           id: 'bank-unposted-summary',
+          ruleId: 'BANK_UNPOSTED_STATEMENT',
           group: meta.key,
           severity: 'urgent',
           title: `${unpostedStmts.length} giao dịch sao kê ngân hàng/ví chưa ghi vào Sổ Thu chi`,
+          refCode: unpostedStmts.slice(0, 3).map((s) => s.reference_code || s.id.slice(0, 8)).join(', '),
+          relatedCodes: unpostedStmts.slice(0, 10).map((s) => s.reference_code || s.id.slice(0, 8)),
+          documentCount: unpostedStmts.length,
           date: String(unpostedStmts[0]?.transaction_date || '').slice(0, 10),
           amountVnd: totalIn + totalOut,
           source: 'tax_hub_bank_transactions vs finance_cash_transactions',
@@ -1291,10 +2112,13 @@ export async function runWorkspaceReview(db, {
       if (pendingCash.length > 0) {
         findings.push(makeFinding({
           id: 'cash-pending-approval',
+          ruleId: 'CASH_PENDING_APPROVAL',
           group: meta.key,
           severity: 'missing',
           title: `${pendingCash.length} phiếu Thu/Chi đang chờ duyệt chưa ghi sổ chính thức`,
           refCode: pendingCash.slice(0, 3).map((c) => c.code).join(', '),
+          relatedCodes: pendingCash.slice(0, 10).map((c) => c.code),
+          documentCount: pendingCash.length,
           date: String(pendingCash[0]?.transaction_date || '').slice(0, 10),
           amountVnd: pendingCash.reduce((s, c) => s + Number(c.amount || 0), 0),
           source: 'finance_cash_transactions',
@@ -1305,9 +2129,10 @@ export async function runWorkspaceReview(db, {
       }
 
       for (const l of loanRes.rows) {
-        if (l.maturityDate && l.maturityDate <= today && Number(l.remainingPrincipal ?? l.principal ?? 0) > 0 && !/đã tất toán|hoàn tất/i.test(String(l.status || ''))) {
+        if (l.maturityDate && (l.maturityDate <= today) && Number(l.remainingPrincipal ?? l.principal ?? 0) > 0 && !/đã tất toán|hoàn tất/i.test(String(l.status || ''))) {
           findings.push(makeFinding({
             id: `loan-due-${l.code || l.key}`,
+            ruleId: 'LOAN_MATURITY_DUE',
             group: meta.key,
             severity: 'urgent',
             title: `Khế ước vay đến hoặc quá hạn tất toán: ${l.code || l.key}`,
@@ -1317,7 +2142,7 @@ export async function runWorkspaceReview(db, {
             source: 'finance_loans',
             reason: `Ngày đáo hạn ${l.maturityDate}, dư nợ gốc còn lại chưa tất toán.`,
             action: 'Lập phiếu trả nợ gốc/lãi hoặc gia hạn khế ước.',
-            route: '/admin/finance/loans',
+            route: '/admin/finance/cash/loans',
           }));
         }
       }
@@ -1331,52 +2156,65 @@ export async function runWorkspaceReview(db, {
         safeQueryAll(
           db,
           'finance_documents:debts',
-          "SELECT id, code, document_type, partner_name, amount, paid_amount, document_date, due_date, status FROM finance_documents WHERE document_type IN ('sale', 'purchase') AND status <> 'Đã hủy' LIMIT 3000",
+          '',
           [],
-          { maxRows: 3000, countSql: "SELECT COUNT(*) AS cnt FROM finance_documents WHERE document_type IN ('sale', 'purchase') AND status <> 'Đã hủy'" },
+          {
+            maxRows: 60000,
+            deadlineMs,
+            keysetBaseSql: "SELECT id, code, document_type, partner_name, amount, paid_amount, document_date, due_date, status FROM finance_documents WHERE document_type IN ('sale', 'purchase') AND status <> 'Đã hủy'",
+            keysetIdColumn: 'id',
+            countSql: "SELECT COUNT(*) AS cnt FROM finance_documents WHERE document_type IN ('sale', 'purchase') AND status <> 'Đã hủy'",
+          },
           overrides,
         ),
-        safeCollectionAll(db, 'finance_bad_debt_dossiers', { maxRows: 1000 }, overrides),
+        safeCollectionAll(db, 'finance_bad_debt_dossiers', colOpts, overrides),
       ]);
       track(docRes); track(badDebtRes);
 
-      const overdueAr = docRes.rows.filter((d) => d.document_type === 'sale' && inDateRange(d.document_date, range) && Number(d.amount || 0) > Number(d.paid_amount || 0) && d.due_date && d.due_date < today);
-      const overdueAp = docRes.rows.filter((d) => d.document_type === 'purchase' && inDateRange(d.document_date, range) && Number(d.amount || 0) > Number(d.paid_amount || 0) && d.due_date && d.due_date < today);
+      const overdueAr = docRes.rows.filter((d) => d.document_type === 'sale' && inDateRange(d.document_date, range) && Number(d.amount || 0) > Number(d.paid_amount || 0) && isOverdueInVietnam(d.due_date, now));
+      const overdueAp = docRes.rows.filter((d) => d.document_type === 'purchase' && inDateRange(d.document_date, range) && Number(d.amount || 0) > Number(d.paid_amount || 0) && isOverdueInVietnam(d.due_date, now));
 
       if (overdueAr.length > 0) {
         findings.push(makeFinding({
           id: 'debt-ar-overdue',
+          ruleId: 'DEBT_AR_OVERDUE',
           group: meta.key,
           severity: 'urgent',
           title: `${overdueAr.length} chứng từ phải thu (TK 131) đã quá hạn thanh toán`,
           refCode: overdueAr.slice(0, 3).map((d) => d.code).join(', '),
+          relatedCodes: overdueAr.slice(0, 10).map((d) => d.code),
+          documentCount: overdueAr.length,
           date: overdueAr[0]?.due_date,
           amountVnd: overdueAr.reduce((s, d) => s + (Number(d.amount || 0) - Number(d.paid_amount || 0)), 0),
           source: 'finance_documents',
           reason: 'Quá ngày hạn thu theo hợp đồng/hóa đơn.',
           action: 'Gửi biên bản đối chiếu công nợ và đôn đốc thu hồi.',
-          route: '/admin/finance/debts',
+          route: '/admin/finance/sales/debt',
         }));
       }
       if (overdueAp.length > 0) {
         findings.push(makeFinding({
           id: 'debt-ap-overdue',
+          ruleId: 'DEBT_AP_OVERDUE',
           group: meta.key,
           severity: 'urgent',
           title: `${overdueAp.length} chứng từ phải trả nhà cung cấp (TK 331) đã quá hạn`,
           refCode: overdueAp.slice(0, 3).map((d) => d.code).join(', '),
+          relatedCodes: overdueAp.slice(0, 10).map((d) => d.code),
+          documentCount: overdueAp.length,
           date: overdueAp[0]?.due_date,
           amountVnd: overdueAp.reduce((s, d) => s + (Number(d.amount || 0) - Number(d.paid_amount || 0)), 0),
           source: 'finance_documents',
           reason: 'Quá hạn thanh toán với nhà cung cấp.',
           action: 'Sắp xếp lịch chi trả để tránh phạt chậm thanh toán.',
-          route: '/admin/finance/debts',
+          route: '/admin/finance/purchasing/debt',
         }));
       }
       for (const bd of badDebtRes.rows) {
         if (!/đã xóa sổ|đã thu hồi|closed/i.test(String(bd.status || '')) && Number(bd.overdueDays || 0) >= 180) {
           findings.push(makeFinding({
             id: `debt-bad-${bd.invoiceReference || bd.key}`,
+            ruleId: 'DEBT_BAD_PROVISION_2293',
             group: meta.key,
             severity: 'suspect',
             title: `Hồ sơ nợ khó đòi quá hạn ${bd.overdueDays} ngày: ${bd.partnerName}`,
@@ -1386,31 +2224,43 @@ export async function runWorkspaceReview(db, {
             source: 'finance_bad_debt_dossiers',
             reason: 'Cần đánh giá trích lập dự phòng phải thu khó đòi (TK 2293 theo TT 48/2019).',
             action: 'Kiểm tra hồ sơ đối chiếu công nợ và trích lập dự phòng cuối kỳ.',
-            route: '/admin/finance/debts',
+            route: '/admin/finance/sales/debt',
           }));
         }
       }
     }
 
     // ------------------------------------------------------------------
-    // GROUP 8: E-INVOICES
+    // GROUP 8: E-INVOICES (never promotes draft/error/out-of-order response to accepted!)
     // ------------------------------------------------------------------
     else if (meta.key === 'einvoices') {
       const [outRes, inRes] = await Promise.all([
         safeQueryAll(
           db,
           'tax_hub_einvoices',
-          'SELECT id, invoice_series, invoice_number, reference_code, issued_date, total_amount, cqt_code, status, last_error FROM tax_hub_einvoices ORDER BY created_at DESC LIMIT 3000',
+          '',
           [],
-          { maxRows: 3000, countSql: 'SELECT COUNT(*) AS cnt FROM tax_hub_einvoices' },
+          {
+            maxRows: 60000,
+            deadlineMs,
+            keysetBaseSql: 'SELECT id, invoice_series, invoice_number, reference_code, issued_date, total_amount, cqt_code, status, last_error FROM tax_hub_einvoices',
+            keysetIdColumn: 'id',
+            countSql: 'SELECT COUNT(*) AS cnt FROM tax_hub_einvoices',
+          },
           overrides,
         ),
         safeQueryAll(
           db,
           'finance_input_einvoices',
-          'SELECT id, invoice_series, invoice_number, invoice_date, seller_name, total_amount, payment_method, non_cash_required, non_cash_compliant, status FROM finance_input_einvoices ORDER BY invoice_date DESC LIMIT 3000',
+          '',
           [],
-          { maxRows: 3000, countSql: 'SELECT COUNT(*) AS cnt FROM finance_input_einvoices' },
+          {
+            maxRows: 60000,
+            deadlineMs,
+            keysetBaseSql: 'SELECT id, invoice_series, invoice_number, invoice_date, seller_name, total_amount, payment_method, non_cash_required, non_cash_compliant, status FROM finance_input_einvoices',
+            keysetIdColumn: 'id',
+            countSql: 'SELECT COUNT(*) AS cnt FROM finance_input_einvoices',
+          },
           overrides,
         ),
       ]);
@@ -1423,10 +2273,13 @@ export async function runWorkspaceReview(db, {
       if (errored.length > 0) {
         findings.push(makeFinding({
           id: 'einv-errors',
+          ruleId: 'EINV_PROVIDER_ERROR',
           group: meta.key,
           severity: 'urgent',
           title: `${errored.length} hóa đơn điện tử đầu ra bị lỗi ký/phát hành`,
           refCode: errored.slice(0, 3).map((e) => e.invoice_number || e.reference_code).join(', '),
+          relatedCodes: errored.slice(0, 10).map((e) => e.invoice_number || e.reference_code),
+          documentCount: errored.length,
           date: errored[0]?.issued_date,
           amountVnd: errored.reduce((s, e) => s + Number(e.total_amount || 0), 0),
           source: 'tax_hub_einvoices',
@@ -1438,10 +2291,13 @@ export async function runWorkspaceReview(db, {
       if (drafts.length > 0) {
         findings.push(makeFinding({
           id: 'einv-drafts',
+          ruleId: 'EINV_DRAFT_PENDING',
           group: meta.key,
           severity: 'missing',
           title: `${drafts.length} hóa đơn điện tử đang ở trạng thái Nháp / Chờ phát hành`,
           refCode: drafts.slice(0, 3).map((e) => e.reference_code || e.invoice_number).join(', '),
+          relatedCodes: drafts.slice(0, 10).map((e) => e.reference_code || e.invoice_number),
+          documentCount: drafts.length,
           date: drafts[0]?.issued_date,
           amountVnd: drafts.reduce((s, e) => s + Number(e.total_amount || 0), 0),
           source: 'tax_hub_einvoices',
@@ -1453,14 +2309,18 @@ export async function runWorkspaceReview(db, {
       if (issuedNoCqt.length > 0) {
         findings.push(makeFinding({
           id: 'einv-no-cqt',
+          ruleId: 'EINV_MISSING_CQT_CODE',
           group: meta.key,
           severity: 'suspect',
+          confidence: 'medium',
           title: `${issuedNoCqt.length} hóa đơn đã phát hành chưa thấy mã cơ quan thuế (CQT)`,
           refCode: issuedNoCqt.slice(0, 3).map((e) => e.invoice_number).join(', '),
+          relatedCodes: issuedNoCqt.slice(0, 10).map((e) => e.invoice_number),
+          documentCount: issuedNoCqt.length,
           date: issuedNoCqt[0]?.issued_date,
           source: 'tax_hub_einvoices',
-          reason: 'Cần xác minh loại hóa đơn có mã hay không mã CQT hoặc đồng bộ lại trạng thái.',
-          action: 'Đồng bộ trạng thái hóa đơn từ nhà cung cấp HĐĐT.',
+          reason: 'Cần xác minh loại hóa đơn có mã hay không mã CQT hoặc đồng bộ lại phản hồi từ cổng CQT.',
+          action: 'Đồng bộ trạng thái hóa đơn từ nhà cung cấp HĐĐT (không coi trạng thái nội bộ là biên nhận CQT).',
           route: '/admin/finance/e-invoice/list',
         }));
       }
@@ -1468,16 +2328,19 @@ export async function runWorkspaceReview(db, {
       if (nonCashBad.length > 0) {
         findings.push(makeFinding({
           id: 'einv-in-noncash',
+          ruleId: 'EINV_INPUT_NON_CASH_REQUIRED',
           group: meta.key,
           severity: 'urgent',
           title: `${nonCashBad.length} hóa đơn đầu vào cần chứng từ thanh toán không dùng tiền mặt để khấu trừ GTGT`,
           refCode: nonCashBad.slice(0, 3).map((e) => e.invoice_number).join(', '),
+          relatedCodes: nonCashBad.slice(0, 10).map((e) => e.invoice_number),
+          documentCount: nonCashBad.length,
           date: nonCashBad[0]?.invoice_date,
           amountVnd: nonCashBad.reduce((s, e) => s + Number(e.total_amount || 0), 0),
           source: 'finance_input_einvoices',
-          reason: 'Theo Luật Thuế GTGT 48/2024 (hiệu lực 01/07/2025), hóa đơn từ 5 triệu đồng trở lên cần chứng từ thanh toán không dùng tiền mặt.',
+          reason: 'Theo Luật Thuế GTGT 48/2024 và NĐ 181/2025 (từ 01/07/2025), hóa đơn từ 5 triệu đồng trở lên cần chứng từ thanh toán không dùng tiền mặt.',
           action: 'Bổ sung ủy nhiệm chi/sao kê chuyển khoản hoặc loại khỏi GTGT được khấu trừ.',
-          route: '/admin/finance/purchasing/input-einvoices',
+          route: '/admin/finance/purchasing/input-invoices',
         }));
       }
     }
@@ -1487,16 +2350,17 @@ export async function runWorkspaceReview(db, {
     // ------------------------------------------------------------------
     else if (meta.key === 'tax') {
       const [taxRes, payRes] = await Promise.all([
-        safeCollectionAll(db, 'finance_tax', { maxRows: 1000 }, overrides),
-        safeCollectionAll(db, 'finance_treasury_payments', { maxRows: 1000 }, overrides),
+        safeCollectionAll(db, 'finance_tax', colOpts, overrides),
+        safeCollectionAll(db, 'finance_treasury_payments', colOpts, overrides),
       ]);
       track(taxRes); track(payRes);
 
       for (const t of taxRes.rows) {
         if (!/đã nộp|hoàn tất|paid/i.test(String(t.status || ''))) {
-          const isOverdue = t.deadline && t.deadline < today;
+          const isOverdue = isOverdueInVietnam(t.deadline, now);
           findings.push(makeFinding({
             id: `tax-pend-${t.code || t.key}`,
+            ruleId: isOverdue ? 'TAX_OVERDUE_OBLIGATION' : 'TAX_PENDING_OBLIGATION',
             group: meta.key,
             severity: isOverdue ? 'urgent' : 'missing',
             title: `${isOverdue ? 'Quá hạn nộp' : 'Chờ nộp'} hồ sơ thuế: ${t.name || t.code}`,
@@ -1506,7 +2370,26 @@ export async function runWorkspaceReview(db, {
             source: 'finance_tax',
             reason: `Trạng thái: ${t.status || 'Chờ nộp'}. Hạn nộp: ${t.deadline || 'chưa ghi'}.`,
             action: 'Kiểm tra tờ khai, lập Giấy nộp tiền NSNN (Mẫu C1-02/NS) và nộp đúng hạn.',
-            route: '/admin/finance/tax',
+            route: '/admin/finance/tax/declaration',
+          }));
+        }
+      }
+
+      for (const p of payRes.rows) {
+        if (/nháp|chờ nộp|pending|draft/i.test(String(p.status || ''))) {
+          findings.push(makeFinding({
+            id: `tax-pay-${p.code || p.key}`,
+            ruleId: 'TAX_TREASURY_ORDER_UNCONFIRMED',
+            group: meta.key,
+            severity: 'missing',
+            title: `Giấy nộp tiền NSNN chưa có xác nhận hoàn tất: ${p.code || p.key}`,
+            refCode: p.code || p.key,
+            date: p.paymentDate || p.date,
+            amountVnd: Number(p.amount || p.amountVnd || 0),
+            source: 'finance_treasury_payments',
+            reason: 'Chưa có chứng từ trích tiền ngân hàng/xác nhận Kho bạc.',
+            action: 'Kiểm tra trạng thái nộp thuế thực tế và cập nhật mã giao dịch Kho bạc.',
+            route: '/admin/finance/tax/orders',
           }));
         }
       }
@@ -1517,71 +2400,102 @@ export async function runWorkspaceReview(db, {
     // ------------------------------------------------------------------
     else if (meta.key === 'ledger_reports') {
       const [glRes, prepRes, defRes] = await Promise.all([
-        safeCollectionAll(db, 'finance_general_ledger', { maxRows: 5000 }, overrides),
-        safeCollectionAll(db, 'finance_prepaid', { maxRows: 1000 }, overrides),
-        safeCollectionAll(db, 'finance_deferred_revenue', { maxRows: 1000 }, overrides),
+        safeCollectionAll(db, 'finance_general_ledger', colOpts, overrides),
+        safeCollectionAll(db, 'finance_prepaid', colOpts, overrides),
+        safeCollectionAll(db, 'finance_deferred_revenue', colOpts, overrides),
       ]);
       track(glRes); track(prepRes); track(defRes);
 
-      let unbalancedCount = 0;
       const sourceRefSeen = new Map();
       let dupSourceCount = 0;
+      const dupSourceCodes = [];
       for (const e of glRes.rows) {
         if (!inDateRange(e.entryDate || e.date, range)) continue;
         if (Array.isArray(e.lines) && e.lines.length > 0) {
           const deb = e.lines.reduce((s, l) => s + Math.round(Number(l.debit || 0)), 0);
           const cred = e.lines.reduce((s, l) => s + Math.round(Number(l.credit || 0)), 0);
           if (deb !== cred) {
-            unbalancedCount += 1;
-            if (unbalancedCount <= 5) {
-              findings.push(makeFinding({
-                id: `gl-unbal-${e.voucherCode || e.key}`,
-                group: meta.key,
-                severity: 'urgent',
-                title: `Bút toán Sổ Cái mất cân đối Nợ/Có: ${e.voucherCode || e.key}`,
-                refCode: e.voucherCode || e.key,
-                date: e.entryDate || e.date,
-                amountVnd: Math.abs(deb - cred),
-                source: 'finance_general_ledger',
-                reason: `Tổng Nợ (${deb.toLocaleString('vi-VN')}) khác Tổng Có (${cred.toLocaleString('vi-VN')}).`,
-                action: 'Kiểm tra và chỉnh sửa lại định khoản cân đối Nợ = Có.',
-                route: '/admin/finance/general-ledger',
-              }));
-            }
+            findings.push(makeFinding({
+              id: `gl-unbal-${e.voucherCode || e.key}`,
+              ruleId: 'GL_UNBALANCED',
+              group: meta.key,
+              severity: 'urgent',
+              title: `Bút toán Sổ Cái mất cân đối Nợ/Có: ${e.voucherCode || e.key}`,
+              refCode: e.voucherCode || e.key,
+              date: e.entryDate || e.date,
+              amountVnd: Math.abs(deb - cred),
+              source: 'finance_general_ledger',
+              expectedValue: `Tổng Nợ = Tổng Có (${deb.toLocaleString('vi-VN')} đ)`,
+              actualValue: `Nợ ${deb.toLocaleString('vi-VN')} đ / Có ${cred.toLocaleString('vi-VN')} đ`,
+              varianceValue: deb - cred,
+              reason: `Tổng Nợ (${deb.toLocaleString('vi-VN')}) khác Tổng Có (${cred.toLocaleString('vi-VN')}).`,
+              action: 'Kiểm tra và chỉnh sửa lại định khoản cân đối Nợ = Có.',
+              route: '/admin/finance/general/other',
+            }));
           }
         }
         if (e.sourceModule && e.sourceReference && !/đã hủy|đảo/i.test(String(e.status || ''))) {
           const sig = `${e.sourceModule}::${e.sourceReference}`;
-          if (sourceRefSeen.has(sig)) dupSourceCount += 1;
-          else sourceRefSeen.set(sig, e.voucherCode || e.key);
+          if (sourceRefSeen.has(sig)) {
+            dupSourceCount += 1;
+            if (dupSourceCodes.length < 10) dupSourceCodes.push(e.voucherCode || e.key);
+          } else {
+            sourceRefSeen.set(sig, e.voucherCode || e.key);
+          }
         }
       }
       if (dupSourceCount > 0) {
         findings.push(makeFinding({
           id: 'gl-dup-source',
+          ruleId: 'GL_DUPLICATE_SOURCE_POSTING',
           group: meta.key,
           severity: 'suspect',
           title: `Phát hiện ${dupSourceCount} cặp bút toán nghi ghi trùng từ cùng chứng từ nguồn`,
+          refCode: dupSourceCodes.slice(0, 3).join(', '),
+          relatedCodes: dupSourceCodes,
+          documentCount: dupSourceCount,
           source: 'finance_general_ledger',
           reason: 'Cùng cặp mã phân hệ và mã chứng từ nguồn xuất hiện trên nhiều bút toán đang hiệu lực.',
           action: 'Mở Sổ Cái để rà soát và đảo bút toán trùng nếu xác nhận.',
-          route: '/admin/finance/general-ledger',
+          route: '/admin/finance/general/eleven-audit',
         }));
       }
 
       const activePrepaid = prepRes.rows.filter((p) => Number(p.remainingAmount || 0) > 0 && /đang phân bổ/i.test(String(p.status || '')));
-      if (activePrepaid.length > 0 && Number(activePrepaid[0].allocatedMonths || 0) < Number(activePrepaid[0].months || 0)) {
+      if (activePrepaid.length > 0 && activePrepaid.some((p) => Number(p.allocatedMonths || 0) < Number(p.months || 0))) {
         findings.push(makeFinding({
           id: 'gl-prepaid-pending',
+          ruleId: 'GL_PREPAID_242_PENDING',
           group: meta.key,
           severity: 'missing',
           title: `${activePrepaid.length} khoản Chi phí trả trước (TK 242) còn số dư cần phân bổ định kỳ`,
           refCode: activePrepaid.slice(0, 3).map((p) => p.code).join(', '),
+          relatedCodes: activePrepaid.slice(0, 10).map((p) => p.code),
+          documentCount: activePrepaid.length,
           amountVnd: activePrepaid.reduce((s, p) => s + Number(p.remainingAmount || 0), 0),
           source: 'finance_prepaid',
           reason: 'Cần chạy bút toán phân bổ TK 242 sang chi phí trước khi khóa sổ cuối tháng.',
           action: 'Mở Chi phí trả trước 242 để chạy phân bổ kỳ này.',
           route: '/admin/finance/prepaid-expenses',
+        }));
+      }
+
+      const activeDeferred = defRes.rows.filter((d) => Number(d.remainingAmount || 0) > 0 && !/đã hủy|hoàn tất|closed/i.test(String(d.status || '')));
+      if (activeDeferred.length > 0) {
+        findings.push(makeFinding({
+          id: 'gl-deferred-3387-pending',
+          ruleId: 'GL_DEFERRED_3387_PENDING',
+          group: meta.key,
+          severity: 'missing',
+          title: `${activeDeferred.length} hợp đồng Doanh thu nhận trước (TK 3387) còn số dư cần kết chuyển định kỳ`,
+          refCode: activeDeferred.slice(0, 3).map((d) => d.code || d.key).join(', '),
+          relatedCodes: activeDeferred.slice(0, 10).map((d) => d.code || d.key),
+          documentCount: activeDeferred.length,
+          amountVnd: activeDeferred.reduce((s, d) => s + Number(d.remainingAmount || 0), 0),
+          source: 'finance_deferred_revenue',
+          reason: 'Cần ghi nhận phân bổ TK 3387 sang TK 5113 đúng kỳ kế toán.',
+          action: 'Mở Doanh thu nhận trước 3387 để kiểm tra lịch và chạy phân bổ kỳ này.',
+          route: '/admin/finance/sales/deferred-revenue',
         }));
       }
     }
@@ -1594,12 +2508,12 @@ export async function runWorkspaceReview(db, {
         safeQueryAll(
           db,
           'users_profiles',
-          `SELECT u.id, u.employee_code, u.name, u.email, u.role, u.is_active, p.department, p.position, p.employment_status, p.join_date, p.salary_base
+          `SELECT u.id, u.employee_code, u.name, u.email, u.role, u.is_active, p.department, p.position, p.employment_status, p.join_date${isAdmin ? ', p.salary_base' : ''}
            FROM users u LEFT JOIN employee_profiles p ON p.user_id = u.id
            ${isAdmin ? '' : 'WHERE u.id = ?'}
-           ORDER BY u.employee_code ASC LIMIT 2000`,
+           ORDER BY u.employee_code ASC LIMIT 5000`,
           isAdmin ? [] : [actor.id],
-          { maxRows: 2000, countSql: isAdmin ? 'SELECT COUNT(*) AS cnt FROM users' : 'SELECT COUNT(*) AS cnt FROM users WHERE id = ?', countParams: isAdmin ? [] : [actor.id] },
+          { maxRows: 5000, deadlineMs, countSql: isAdmin ? 'SELECT COUNT(*) AS cnt FROM users' : 'SELECT COUNT(*) AS cnt FROM users WHERE id = ?', countParams: isAdmin ? [] : [actor.id] },
           overrides,
         ),
         safeQueryAll(
@@ -1608,19 +2522,18 @@ export async function runWorkspaceReview(db, {
           `SELECT id, code, name, contract_category, employee_user_id, employee_code, employee_name, start_date, end_date, status, employee_sign_status
            FROM contracts
            ${isAdmin ? '' : 'WHERE employee_user_id = ?'}
-           ORDER BY created_at DESC LIMIT 2000`,
+           ORDER BY created_at DESC LIMIT 5000`,
           isAdmin ? [] : [actor.id],
-          { maxRows: 2000 },
+          { maxRows: 5000, deadlineMs },
           overrides,
         ),
-        safeCollectionAll(db, 'leave_requests', { maxRows: 2000 }, overrides),
-        safeCollectionAll(db, 'attendance_overtime', { maxRows: 2000 }, overrides),
-        isAdmin ? safeCollectionAll(db, 'finance_payroll_sheets', { maxRows: 500 }, overrides) : Promise.resolve({ ok: true, rows: [], totalCount: 0, returnedCount: 0, truncated: false }),
-        safeCollectionAll(db, 'asset_allocations', { maxRows: 2000 }, overrides),
+        safeCollectionAll(db, 'leave_requests', colOpts, overrides),
+        safeCollectionAll(db, 'attendance_overtime', colOpts, overrides),
+        isAdmin ? safeCollectionAll(db, 'finance_payroll_sheets', colOpts, overrides) : Promise.resolve({ ok: true, rows: [], totalCount: 0, returnedCount: 0, remainingCount: 0, truncated: false, decodeErrors: [] }),
+        safeCollectionAll(db, 'asset_allocations', colOpts, overrides),
       ]);
       track(usersRes); track(contractsRes); track(leaveRes); track(otRes); track(payrollRes); track(allocRes);
 
-      // Join by canonical employee_user_id / employee_code (NEVER users.length - contracts.length!)
       const activeLaborContractsByUid = new Set();
       const activeLaborContractsByCode = new Set();
       for (const c of contractsRes.rows) {
@@ -1631,6 +2544,7 @@ export async function runWorkspaceReview(db, {
         if (/chờ ký/i.test(String(c.status || '')) || c.employee_sign_status === 'Chưa ký') {
           findings.push(makeFinding({
             id: `hr-ctr-sign-${c.code}`,
+            ruleId: 'HR_CONTRACT_UNSIGNED',
             group: meta.key,
             severity: 'missing',
             title: `Hợp đồng chưa hoàn tất chữ ký: ${c.code} (${c.employee_name || c.name})`,
@@ -1639,7 +2553,7 @@ export async function runWorkspaceReview(db, {
             source: 'contracts',
             reason: `Trạng thái: ${c.status}, nhân viên: ${c.employee_sign_status || 'Chưa ký'}.`,
             action: 'Gửi nhắc ký số hoặc hoàn thiện ký kết hợp đồng.',
-            route: '/admin/hr/contracts',
+            route: resolveRoute('/admin/hr/contracts', '/employee/leaves'),
           }));
         }
         if (/^\d{4}-\d{2}-\d{2}$/.test(String(c.end_date || ''))) {
@@ -1647,6 +2561,7 @@ export async function runWorkspaceReview(db, {
           if (daysLeft !== null && daysLeft <= 30 && daysLeft >= -30 && !/chấm dứt|đã hủy/i.test(String(c.status || ''))) {
             findings.push(makeFinding({
               id: `hr-ctr-exp-${c.code}`,
+              ruleId: daysLeft < 0 ? 'HR_CONTRACT_EXPIRED' : 'HR_CONTRACT_EXPIRING',
               group: meta.key,
               severity: daysLeft < 0 ? 'urgent' : 'missing',
               title: `Hợp đồng ${daysLeft < 0 ? 'đã hết hạn' : `sắp hết hạn sau ${daysLeft} ngày`}: ${c.code} (${c.employee_name})`,
@@ -1655,7 +2570,7 @@ export async function runWorkspaceReview(db, {
               source: 'contracts',
               reason: `Ngày hết hạn: ${c.end_date}.`,
               action: 'Đánh giá gia hạn, chuyển chính thức hoặc làm thủ tục thanh lý hợp đồng.',
-              route: '/admin/hr/contracts',
+              route: resolveRoute('/admin/hr/contracts', '/employee/leaves'),
             }));
           }
         }
@@ -1665,9 +2580,10 @@ export async function runWorkspaceReview(db, {
       const missingContractEmps = [];
       for (const u of usersRes.rows) {
         const isResigned = /nghỉ việc|thôi việc/i.test(String(u.employment_status || ''));
-        if (isResigned && Number(u.is_active) === 1) {
+        if (isAdmin && isResigned && Number(u.is_active) === 1) {
           findings.push(makeFinding({
             id: `hr-resigned-active-${u.employee_code}`,
+            ruleId: 'HR_RESIGNED_ACTIVE_ACCOUNT',
             group: meta.key,
             severity: 'urgent',
             title: `Nhân sự đã nghỉ việc nhưng tài khoản vẫn đang bật quyền đăng nhập: ${u.name} (${u.employee_code})`,
@@ -1678,9 +2594,10 @@ export async function runWorkspaceReview(db, {
             route: '/admin/users',
           }));
         }
-        if (isResigned && activeAllocByEmpId.has(u.id)) {
+        if (isAdmin && isResigned && activeAllocByEmpId.has(u.id)) {
           findings.push(makeFinding({
             id: `hr-resigned-asset-${u.employee_code}`,
+            ruleId: 'HR_RESIGNED_UNRETURNED_ASSET',
             group: meta.key,
             severity: 'urgent',
             title: `Nhân sự đã nghỉ việc chưa thu hồi hết tài sản cấp phát: ${u.name} (${u.employee_code})`,
@@ -1688,7 +2605,7 @@ export async function runWorkspaceReview(db, {
             source: 'employee_profiles + asset_allocations',
             reason: 'Vẫn còn phiếu cấp phát tài sản ở trạng thái Đang sử dụng.',
             action: 'Lập biên bản thu hồi tài sản bàn giao về kho.',
-            route: '/admin/assets/allocations',
+            route: '/admin/assets/allocation',
           }));
         }
         if (!isResigned && u.role !== 'ADMIN' && !activeLaborContractsByUid.has(u.id) && !activeLaborContractsByCode.has(u.employee_code)) {
@@ -1698,10 +2615,13 @@ export async function runWorkspaceReview(db, {
       if (isAdmin && missingContractEmps.length > 0) {
         findings.push(makeFinding({
           id: 'hr-missing-contracts',
+          ruleId: 'HR_ACTIVE_WITHOUT_CONTRACT',
           group: meta.key,
           severity: 'missing',
           title: `${missingContractEmps.length} nhân sự đang làm việc chưa có hợp đồng lao động gắn với hồ sơ`,
           refCode: missingContractEmps.slice(0, 4).join(', '),
+          relatedCodes: missingContractEmps.slice(0, 10),
+          documentCount: missingContractEmps.length,
           source: 'users vs contracts (khớp theo mã/ID nhân sự)',
           reason: `Danh sách mẫu: ${missingContractEmps.slice(0, 5).join(', ')}${missingContractEmps.length > 5 ? '...' : ''}.`,
           action: 'Bổ sung hoặc liên kết Hợp đồng lao động cho đúng ID nhân sự.',
@@ -1713,44 +2633,154 @@ export async function runWorkspaceReview(db, {
       if (pendingLeaves.length > 0) {
         findings.push(makeFinding({
           id: 'hr-pending-leaves',
+          ruleId: 'HR_LEAVE_PENDING',
           group: meta.key,
           severity: 'missing',
           title: `${pendingLeaves.length} đơn xin nghỉ phép đang chờ duyệt`,
           refCode: pendingLeaves.slice(0, 3).map((l) => l.code || l.employeeName).join(', '),
+          documentCount: pendingLeaves.length,
           date: pendingLeaves[0]?.fromDate,
           source: 'leave_requests',
           reason: 'Cần duyệt trước kỳ chốt bảng công cuối tháng.',
           action: 'Mở quản lý Nghỉ phép để phê duyệt hoặc từ chối.',
-          route: '/admin/attendance/leaves',
+          route: resolveRoute('/admin/attendance/requests/leaves', '/employee/leaves'),
         }));
+      }
+
+      const pendingOt = otRes.rows.filter((o) => (isAdmin || o.employeeId === actor?.id) && /chờ duyệt|pending/i.test(String(o.status || '')));
+      if (pendingOt.length > 0) {
+        findings.push(makeFinding({
+          id: 'hr-pending-overtime',
+          ruleId: 'HR_OVERTIME_PENDING',
+          group: meta.key,
+          severity: 'missing',
+          title: `${pendingOt.length} đề nghị làm thêm giờ (OT) đang chờ duyệt`,
+          refCode: pendingOt.slice(0, 3).map((o) => o.code || o.employeeName).join(', '),
+          documentCount: pendingOt.length,
+          date: pendingOt[0]?.date || pendingOt[0]?.workDate,
+          source: 'attendance_overtime',
+          reason: 'Chưa phê duyệt tăng ca trước khi tổng hợp bảng công tính lương.',
+          action: 'Mở duyệt Làm thêm giờ để xác nhận.',
+          route: resolveRoute('/admin/attendance/requests/overtime', '/employee/leaves'),
+        }));
+      }
+
+      if (isAdmin) {
+        const draftPayrolls = payrollRes.rows.filter((ps) => /nháp|chờ duyệt|chờ chi|pending|draft/i.test(String(ps.status || '')));
+        for (const ps of draftPayrolls) {
+          findings.push(makeFinding({
+            id: `hr-payroll-${ps.period || ps.code || ps.key}`,
+            ruleId: 'HR_PAYROLL_UNPOSTED',
+            group: meta.key,
+            severity: 'missing',
+            title: `Bảng lương kỳ ${ps.period || ps.code || ps.key} chưa hoàn tất hạch toán/chi trả`,
+            refCode: ps.code || ps.period || ps.key,
+            date: ps.payDate || ps.period,
+            amountVnd: Number(ps.totalNet || ps.totalGross || 0),
+            source: 'finance_payroll_sheets',
+            reason: `Trạng thái hiện tại: ${ps.status}.`,
+            action: 'Kiểm tra khấu trừ BHXH, TNCN và xác nhận hạch toán/chi trả lương.',
+            route: '/admin/finance/payroll/calculate',
+          }));
+        }
       }
     }
 
     // ------------------------------------------------------------------
-    // GROUP 12: CRM & SERVICE
+    // GROUP 12: CRM & SERVICE (overdue SLA ALWAYS classified BEFORE slicing; in-SLA assigned open tickets NOT flagged missing!)
     // ------------------------------------------------------------------
     else if (meta.key === 'crm_service') {
       const [crmRes, ticketRes] = await Promise.all([
-        safeQueryAll(db, 'crm_contacts', 'SELECT id, code, name, contact_type, status FROM crm_contacts LIMIT 3000', [], { maxRows: 3000, countSql: 'SELECT COUNT(*) AS cnt FROM crm_contacts' }, overrides),
-        safeCollectionAll(db, 'tickets', { maxRows: 2000 }, overrides),
+        safeQueryAll(
+          db,
+          'crm_contacts',
+          '',
+          [],
+          {
+            maxRows: 60000,
+            deadlineMs,
+            keysetBaseSql: 'SELECT id, code, name, contact_type, tax_code, phone, email, status FROM crm_contacts',
+            keysetIdColumn: 'id',
+            countSql: 'SELECT COUNT(*) AS cnt FROM crm_contacts',
+          },
+          overrides,
+        ),
+        safeCollectionAll(db, 'tickets', colOpts, overrides),
       ]);
       track(crmRes); track(ticketRes);
 
-      const openTickets = ticketRes.rows.filter((t) => !/hoàn thành|đã đóng|closed|resolved/i.test(String(t.status || '')));
-      for (const tk of openTickets.slice(0, 8)) {
-        const overdue = tk.dueDate && tk.dueDate < today;
-        findings.push(makeFinding({
-          id: `crm-tk-${tk.code || tk.key}`,
-          group: meta.key,
-          severity: overdue ? 'urgent' : 'missing',
-          title: `Yêu cầu hỗ trợ ${overdue ? 'quá hạn SLA' : 'đang mở'}: ${tk.title || tk.subject || tk.code}`,
-          refCode: tk.code || tk.key,
-          date: tk.dueDate || String(tk._createdAt || '').slice(0, 10),
-          source: 'tickets',
-          reason: `Trạng thái: ${tk.status || 'Đang mở'}.`,
-          action: 'Phân công xử lý và phản hồi khách hàng/người gửi.',
-          route: '/admin/operations/tickets',
-        }));
+      // Classify ALL open tickets (NO pre-slice! Overdue SLA -> urgent, Unassigned -> missing, In-SLA assigned -> normal work!)
+      for (const tk of ticketRes.rows) {
+        if (!isAdmin && tk.assigneeId !== actor?.id && tk._ownerId !== actor?.id) continue;
+        const stNorm = normalizeVnText(tk.status || '');
+        if (/(hoan thanh|da dong|closed|resolved|huy|cancelled)/.test(stNorm)) continue;
+        const slaPaused = Boolean(tk.slaPaused) || /(tam dung|paused|waiting_customer|cho khach)/.test(stNorm);
+        const dueField = tk.slaDueAt || tk.dueAt || tk.dueDate || '';
+        const overdue = !slaPaused && Boolean(dueField) && isOverdueInVietnam(dueField, now);
+        const hasAssignee = Boolean(tk.assigneeId || tk.assignee_id || tk.assigneeName || tk.assignee);
+
+        if (overdue) {
+          findings.push(makeFinding({
+            id: `crm-tk-od-${tk.code || tk.key}`,
+            ruleId: 'CRM_TICKET_OVERDUE_SLA',
+            group: meta.key,
+            severity: 'urgent',
+            confidence: 'high',
+            title: `Yêu cầu hỗ trợ quá hạn SLA: ${tk.title || tk.subject || tk.code}`,
+            refCode: tk.code || tk.key,
+            date: String(dueField).slice(0, 10),
+            source: 'tickets',
+            expectedValue: `Xử lý trước ${dueField}`,
+            actualValue: `${tk.status || 'Đang mở'} (quá hạn)`,
+            reason: `Hạn SLA ${dueField} đã qua nhưng yêu cầu vẫn chưa đóng (trạng thái: ${tk.status || 'Đang mở'}).`,
+            action: 'Ưu tiên xử lý ngay và phản hồi khách hàng/người gửi.',
+            route: '/admin/tickets/list',
+          }));
+        } else if (!hasAssignee) {
+          findings.push(makeFinding({
+            id: `crm-tk-unassigned-${tk.code || tk.key}`,
+            ruleId: 'CRM_TICKET_UNASSIGNED',
+            group: meta.key,
+            severity: 'missing',
+            confidence: 'high',
+            title: `Yêu cầu hỗ trợ chưa phân công người xử lý: ${tk.title || tk.subject || tk.code}`,
+            refCode: tk.code || tk.key,
+            date: String(dueField || tk._createdAt || '').slice(0, 10),
+            source: 'tickets',
+            reason: `Trạng thái: ${tk.status || 'Đang mở'}, chưa có nhân sự phụ trách.`,
+            action: 'Phân công nhân sự phụ trách và xác nhận hạn SLA.',
+            route: '/admin/tickets/list',
+          }));
+        }
+        // Assigned and within SLA (or SLA paused): normal work, NOT flagged as an error/missing!
+      }
+
+      // Duplicate CRM contacts by tax_code or phone (skipping merged/inactive)
+      if (isAdmin) {
+        const seenTax = new Map();
+        for (const c of crmRes.rows) {
+          if (/đã gộp|merged|inactive|ngừng/i.test(String(c.status || ''))) continue;
+          const tc = String(c.tax_code || '').replace(/\s+/g, '').trim();
+          if (tc.length >= 10) {
+            if (seenTax.has(tc)) {
+              findings.push(makeFinding({
+                id: `crm-dup-mst-${tc}`,
+                ruleId: 'CRM_DUPLICATE_TAX_CODE',
+                group: meta.key,
+                severity: 'suspect',
+                title: `Khách hàng/Đối tác trùng mã số thuế ${tc}: ${c.name} và ${seenTax.get(tc)}`,
+                refCode: c.code || tc,
+                relatedCodes: [c.code || tc, seenTax.get(tc)],
+                source: 'crm_contacts',
+                reason: 'Hai hồ sơ CRM dùng chung mã số thuế có thể gây tách công nợ hoặc trùng hóa đơn.',
+                action: 'Kiểm tra và gộp hồ sơ đối tác trùng mã số thuế.',
+                route: '/admin/crm/customers',
+              }));
+            } else {
+              seenTax.set(tc, c.name || c.code);
+            }
+          }
+        }
       }
     }
 
@@ -1765,13 +2795,13 @@ export async function runWorkspaceReview(db, {
           `SELECT id, code, title, status, priority, assignee_id, assignee_name, due_date, progress
            FROM tasks
            ${isAdmin ? '' : 'WHERE assignee_id = ?'}
-           ORDER BY due_date ASC LIMIT 2000`,
+           ORDER BY due_date ASC LIMIT 5000`,
           isAdmin ? [] : [actor.id],
-          { maxRows: 2000 },
+          { maxRows: 5000, deadlineMs },
           overrides,
         ),
-        isAdmin ? safeCollectionAll(db, 'finance_costing', { maxRows: 1000 }, overrides) : Promise.resolve({ ok: true, rows: [], totalCount: 0, returnedCount: 0, truncated: false }),
-        safeCollectionAll(db, 'workflows', { maxRows: 1000 }, overrides),
+        isAdmin ? safeCollectionAll(db, 'finance_costing', colOpts, overrides) : Promise.resolve({ ok: true, rows: [], totalCount: 0, returnedCount: 0, remainingCount: 0, truncated: false, decodeErrors: [] }),
+        safeCollectionAll(db, 'workflows', colOpts, overrides),
       ]);
       track(tasksRes); track(costingRes); track(wfRes);
 
@@ -1780,6 +2810,7 @@ export async function runWorkspaceReview(db, {
         if (!t.assignee_id && !t.assignee_name) {
           findings.push(makeFinding({
             id: `task-unassigned-${t.code || t.id}`,
+            ruleId: 'TASK_UNASSIGNED',
             group: meta.key,
             severity: 'missing',
             title: `Công việc chưa có người phụ trách: ${t.title}`,
@@ -1788,11 +2819,12 @@ export async function runWorkspaceReview(db, {
             source: 'tasks',
             reason: 'Chưa gán nhân sự thực hiện.',
             action: 'Phân công người phụ trách và xác nhận hạn hoàn thành.',
-            route: '/admin/tasks',
+            route: resolveRoute('/admin/tasks', '/employee/tasks'),
           }));
-        } else if (t.due_date && t.due_date < today) {
+        } else if (isOverdueInVietnam(t.due_date, now)) {
           findings.push(makeFinding({
             id: `task-od-${t.code || t.id}`,
+            ruleId: 'TASK_OVERDUE',
             group: meta.key,
             severity: 'urgent',
             title: `Công việc quá hạn (${t.due_date}): ${t.title}`,
@@ -1801,7 +2833,28 @@ export async function runWorkspaceReview(db, {
             source: 'tasks',
             reason: `Phụ trách: ${t.assignee_name || 'chưa rõ'}, tiến độ ${Number(t.progress || 0)}%.`,
             action: 'Cập nhật tiến độ, gia hạn có lý do hoặc hoàn tất nghiệm thu.',
-            route: '/admin/tasks',
+            route: resolveRoute('/admin/tasks', '/employee/tasks'),
+          }));
+        }
+      }
+
+      for (const wf of wfRes.rows) {
+        if (!isAdmin && wf.requesterId !== actor?.id && wf.approverId !== actor?.id && wf._ownerId !== actor?.id) continue;
+        if (/chờ duyệt|pending|in_review/i.test(String(wf.status || ''))) {
+          const isOverdue = isOverdueInVietnam(wf.dueDate || wf.deadline, now);
+          findings.push(makeFinding({
+            id: `wf-pend-${wf.code || wf.key}`,
+            ruleId: isOverdue ? 'WORKFLOW_OVERDUE_APPROVAL' : 'WORKFLOW_PENDING_APPROVAL',
+            group: meta.key,
+            severity: isOverdue ? 'urgent' : 'missing',
+            title: `Đề xuất quy trình ${isOverdue ? 'quá hạn' : 'đang chờ'} phê duyệt: ${wf.title || wf.code || wf.key}`,
+            refCode: wf.code || wf.key,
+            date: wf.dueDate || wf.deadline || String(wf._createdAt || '').slice(0, 10),
+            amountVnd: wf.amount ? Number(wf.amount) : null,
+            source: 'workflows',
+            reason: `Trạng thái: ${wf.status}.`,
+            action: 'Mở Quy trình duyệt để xem xét phê duyệt hoặc yêu cầu bổ sung.',
+            route: resolveRoute('/admin/workflows/requests', '/employee/workflows/requests'),
           }));
         }
       }
@@ -1812,12 +2865,16 @@ export async function runWorkspaceReview(db, {
         if (rev > 0 && totalCost > rev) {
           findings.push(makeFinding({
             id: `proj-over-${p.code || p.key}`,
+            ruleId: 'PROJECT_COST_OVER_BUDGET',
             group: meta.key,
             severity: 'urgent',
             title: `Dự án vượt chi phí so với doanh thu dự kiến: ${p.projectName || p.code}`,
             refCode: p.code || p.key,
             amountVnd: totalCost - rev,
             source: 'finance_costing',
+            expectedValue: rev,
+            actualValue: totalCost,
+            varianceValue: totalCost - rev,
             reason: `Chi phí ${totalCost.toLocaleString('vi-VN')} đ vượt doanh thu ${rev.toLocaleString('vi-VN')} đ.`,
             action: 'Rà soát định mức chi phí và phụ lục giá hợp đồng dự án.',
             route: '/admin/finance/costing',
@@ -1831,9 +2888,9 @@ export async function runWorkspaceReview(db, {
     // ------------------------------------------------------------------
     else if (meta.key === 'office_admin') {
       const [docsRes, roomsRes, backupsRes] = await Promise.all([
-        safeQueryAll(db, 'documents', 'SELECT id, title, status, updated_at FROM documents ORDER BY updated_at DESC LIMIT 1000', [], { maxRows: 1000 }, overrides),
-        safeCollectionAll(db, 'meeting_room_bookings', { maxRows: 1000 }, overrides),
-        safeCollectionAll(db, 'admin_backups', { maxRows: 50 }, overrides),
+        safeQueryAll(db, 'documents', 'SELECT id, title, status, updated_at FROM documents ORDER BY updated_at DESC LIMIT 2000', [], { maxRows: 2000, deadlineMs }, overrides),
+        safeCollectionAll(db, 'meeting_room_bookings', colOpts, overrides),
+        safeCollectionAll(db, 'admin_backups', { ...colOpts, maxRows: 100 }, overrides),
       ]);
       track(docsRes); track(roomsRes); track(backupsRes);
 
@@ -1841,41 +2898,54 @@ export async function runWorkspaceReview(db, {
       if (pendingSignDocs.length > 0) {
         findings.push(makeFinding({
           id: 'doc-pending-sign',
+          ruleId: 'OFFICE_DOCUMENT_PENDING_SIGN',
           group: meta.key,
           severity: 'missing',
           title: `${pendingSignDocs.length} văn bản/tài liệu đang chờ ký hoặc phê duyệt`,
           refCode: pendingSignDocs.slice(0, 3).map((d) => d.title).join(', '),
+          relatedCodes: pendingSignDocs.slice(0, 10).map((d) => d.title),
+          documentCount: pendingSignDocs.length,
           date: String(pendingSignDocs[0]?.updated_at || '').slice(0, 10),
           source: 'documents',
           reason: 'Tài liệu chưa hoàn tất quy trình ký ban hành.',
           action: 'Mở phân hệ Văn bản để xem xét và ký duyệt.',
-          route: '/admin/documents',
+          route: '/admin/documents/list',
         }));
       }
 
       if (backupsRes.ok && backupsRes.rows.length === 0) {
         findings.push(makeFinding({
           id: 'admin-no-backup',
+          ruleId: 'ADMIN_NO_BACKUP',
           group: meta.key,
           severity: 'missing',
           title: 'Hệ thống chưa có bản sao lưu dữ liệu gần đây',
           source: 'admin_backups',
           reason: 'Nên tạo bản sao lưu định kỳ trước các kỳ khóa sổ và quyết toán.',
           action: 'Vào Quản trị -> Sao lưu dữ liệu để tạo bản sao lưu an toàn.',
-          route: '/admin/backups',
+          route: '/admin/backup',
         }));
       }
     }
 
-    // Determine exact status honestly (NEVER disguise error as 0!)
+    // Sort ALL findings in this group deterministically by priority BEFORE slicing!
+    findings.sort((a, b) => (b.priorityScore - a.priorityScore) || String(a.id).localeCompare(String(b.id)));
+    const groupUrgent = findings.filter((f) => f.severity === 'urgent').length;
+    const groupMissing = findings.filter((f) => f.severity === 'missing').length;
+    const groupSuspect = findings.filter((f) => f.severity === 'suspect').length;
+    const slicedFindings = findings.slice(0, maxItemsPerGroup);
+
+    // Determine exact status honestly (NEVER disguise error or truncation/timeout as OK_NO_ISSUES!)
     let status = VICO_REVIEW_STATUS.OK_NO_ISSUES;
     let statusLabel = 'Đã kiểm và không thấy lỗi';
     if (errors.length > 0 && checkedRecords === 0 && findings.length === 0) {
       status = VICO_REVIEW_STATUS.ERROR;
       statusLabel = 'Lỗi đọc dữ liệu nguồn';
-    } else if (errors.length > 0) {
+    } else if (errors.length > 0 || truncated) {
       status = VICO_REVIEW_STATUS.PARTIAL;
-      statusLabel = 'Đã kiểm một phần (một số nguồn lỗi)';
+      statusLabel = errors.length > 0
+        ? 'Đã kiểm một phần (một số nguồn lỗi hoặc lỗi giải mã)'
+        : `Đã kiểm một phần (${checkedRecords.toLocaleString('vi-VN')}/${totalRecords.toLocaleString('vi-VN')} dòng, còn ${remainingRecords.toLocaleString('vi-VN')} dòng chưa đọc)`;
     } else if (findings.length > 0) {
       status = VICO_REVIEW_STATUS.HAS_FINDINGS;
       statusLabel = `Có ${findings.length} việc cần chú ý`;
@@ -1887,18 +2957,28 @@ export async function runWorkspaceReview(db, {
     return {
       key: meta.key,
       label: meta.label,
-      route: meta.route,
+      route: groupRoute,
       status,
       statusLabel,
       checkedRecords,
       totalRecords,
+      remainingRecords,
       truncated,
+      partialReasons,
       periodSupported,
+      sourcesSucceeded,
+      sourcesFailed,
       errors,
       findingCount: findings.length,
-      findings: findings.slice(0, maxItems),
+      urgentCount: groupUrgent,
+      missingCount: groupMissing,
+      suspectCount: groupSuspect,
+      returnedFindingCount: slicedFindings.length,
+      hasMore: findings.length > slicedFindings.length,
+      findings: slicedFindings,
+      _allFindings: findings,
       summary: status === VICO_REVIEW_STATUS.HAS_FINDINGS
-        ? findings.slice(0, 3).map((f) => f.title).join('; ')
+        ? slicedFindings.slice(0, 3).map((f) => f.title).join('; ')
         : status === VICO_REVIEW_STATUS.ERROR
           ? `Không đọc được nguồn: ${errors.map((e) => e.source).join(', ')}`
           : statusLabel,
@@ -1906,33 +2986,79 @@ export async function runWorkspaceReview(db, {
   }
 
   // Run groups in bounded concurrency batches of 5 to avoid DB lock spikes
-  const groupResults = [];
+  const groupResultsRaw = [];
   for (let i = 0; i < targetMetas.length; i += 5) {
     const batch = targetMetas.slice(i, i + 5);
     const batchRes = await Promise.all(batch.map((m) => runOneGroup(m)));
-    groupResults.push(...batchRes);
+    groupResultsRaw.push(...batchRes);
   }
 
-  const allFindings = groupResults.flatMap((g) => g.findings);
-  const urgentFindings = allFindings.filter((f) => f.severity === 'urgent');
-  const missingFindings = allFindings.filter((f) => f.severity === 'missing');
-  const suspectFindings = allFindings.filter((f) => f.severity === 'suspect');
+  // Compute TRUE global totals across ALL unsliced findings (never distorted by limitPerGroup!)
+  const allOrderedFindings = groupResultsRaw
+    .flatMap((g) => g._allFindings || [])
+    .sort((a, b) => (b.priorityScore - a.priorityScore) || String(a.id).localeCompare(String(b.id)));
+
+  const allUrgent = allOrderedFindings.filter((f) => f.severity === 'urgent');
+  const allMissing = allOrderedFindings.filter((f) => f.severity === 'missing');
+  const allSuspect = allOrderedFindings.filter((f) => f.severity === 'suspect');
+  const totalDocumentsReferenced = allOrderedFindings.reduce((s, f) => s + Number(f.documentCount || 1), 0);
+
+  // Separate totals by currency (NEVER add different currencies together!)
+  const totalsByCurrency = {};
+  for (const f of allOrderedFindings) {
+    if (f.amountVnd !== null && f.amountVnd !== undefined) {
+      const cur = f.currency || 'VND';
+      totalsByCurrency[cur] = (totalsByCurrency[cur] || 0) + Math.abs(Number(f.amountVnd) || 0);
+    }
+  }
+
+  const groupResults = groupResultsRaw.map(({ _allFindings, ...clean }) => clean);
   const uncheckedOrFailedGroups = groupResults
     .filter((g) => [VICO_REVIEW_STATUS.ERROR, VICO_REVIEW_STATUS.PARTIAL, VICO_REVIEW_STATUS.FORBIDDEN].includes(g.status))
-    .map((g) => ({ key: g.key, label: g.label, status: g.status, statusLabel: g.statusLabel, errors: g.errors }));
+    .map((g) => ({
+      key: g.key,
+      label: g.label,
+      status: g.status,
+      statusLabel: g.statusLabel,
+      checkedRecords: g.checkedRecords,
+      totalRecords: g.totalRecords,
+      remainingRecords: g.remainingRecords,
+      errors: g.errors,
+    }));
 
-  // Overlap warnings (do NOT add overlapping amounts across purchasing/debts/treasury/einvoices!)
   const overlapWarnings = [];
-  if (allFindings.some((f) => f.group === 'purchasing') && allFindings.some((f) => f.group === 'debts')) {
+  if (allOrderedFindings.some((f) => f.group === 'purchasing') && allOrderedFindings.some((f) => f.group === 'debts')) {
     overlapWarnings.push('Chứng từ mua hàng quá hạn và Công nợ phải trả (TK 331) có thể trùng nhau; không cộng dồn hai nhóm thành tổng nợ.');
   }
-  if (allFindings.some((f) => f.group === 'sales') && allFindings.some((f) => f.group === 'debts')) {
+  if (allOrderedFindings.some((f) => f.group === 'sales') && allOrderedFindings.some((f) => f.group === 'debts')) {
     overlapWarnings.push('Công nợ bán hàng quá hạn và nhóm Công nợ phải thu (TK 131) phản ánh cùng chứng từ gốc; không cộng hai lần.');
   }
 
-  return {
+  const topFindings = allOrderedFindings.slice(0, topPageSize);
+  const totalSourcesSucceeded = groupResults.reduce((s, g) => s + Number(g.sourcesSucceeded || 0), 0);
+  const totalSourcesFailed = groupResults.reduce((s, g) => s + Number(g.sourcesFailed || 0), 0);
+
+  // Persist snapshot bound to authenticated actor scope for cursor pagination, detail inspection & diff
+  storeReviewSnapshot({
+    reviewId,
+    rulesVersion: VICO_RULES_VERSION,
     checkedAt,
+    periodApplied: range,
+    companyId: effectiveCompanyId,
+    branchId: effectiveBranchId,
+    scopeSignature,
+    groups: groupResults,
+    allOrderedFindings,
+  });
+
+  return {
+    reviewId,
+    rulesVersion: VICO_RULES_VERSION,
+    checkedAt,
+    durationMs: Date.now() - startedMs,
     timezone: VIETNAM_TZ,
+    companyId: effectiveCompanyId,
+    branchId: effectiveBranchId,
     periodApplied: range,
     actorRole: isAdmin ? 'ADMIN' : 'USER',
     summary: {
@@ -1942,15 +3068,25 @@ export async function runWorkspaceReview(db, {
       groupsNoActivityOrData: groupResults.filter((g) => g.status === VICO_REVIEW_STATUS.NO_ACTIVITY || g.status === VICO_REVIEW_STATUS.NO_DATA).length,
       groupsPartialOrError: groupResults.filter((g) => g.status === VICO_REVIEW_STATUS.ERROR || g.status === VICO_REVIEW_STATUS.PARTIAL).length,
       groupsForbidden: groupResults.filter((g) => g.status === VICO_REVIEW_STATUS.FORBIDDEN).length,
-      urgentCount: urgentFindings.length,
-      missingCount: missingFindings.length,
-      suspectCount: suspectFindings.length,
+      totalFindings: allOrderedFindings.length,
+      totalDocumentsReferenced,
+      urgentCount: allUrgent.length,
+      missingCount: allMissing.length,
+      suspectCount: allSuspect.length,
+      topDisplayedCount: topFindings.length,
+      hiddenFindingsCount: Math.max(0, allOrderedFindings.length - topFindings.length),
+      hasMoreFindings: allOrderedFindings.length > topFindings.length,
+      nextOffset: allOrderedFindings.length > topFindings.length ? topFindings.length : null,
+      sourcesSucceeded: totalSourcesSucceeded,
+      sourcesFailed: totalSourcesFailed,
+      totalsByCurrency,
       anyTruncated: groupResults.some((g) => g.truncated),
     },
     groups: groupResults,
-    urgentFindings: urgentFindings.slice(0, 20),
-    missingFindings: missingFindings.slice(0, 20),
-    suspectFindings: suspectFindings.slice(0, 20),
+    topFindings,
+    urgentFindings: allUrgent.slice(0, 20),
+    missingFindings: allMissing.slice(0, 20),
+    suspectFindings: allSuspect.slice(0, 20),
     uncheckedOrFailedGroups,
     overlapWarnings,
   };
@@ -1964,10 +3100,36 @@ export function classifyVicoIntent(userText = '', sessionState = null) {
   const norm = normalizeVnText(userText);
   if (!norm) return { kind: 'general', runProactiveReview: false };
 
+  // Greetings & short acknowledgments MUST NOT trigger a workspace scan!
+  if (/^(chao|xin chao|hi|hello|hey|alo|cam on|thanks|thank you|ok|oke|okay|duoc roi|tot roi|da hieu)[!.\s]*$/.test(norm)) {
+    return { kind: 'greeting', runProactiveReview: false };
+  }
+
+  // "vì sao số 2" / "chi tiết mục 3" / "bằng chứng số 1" -> explain specific finding from latest review!
+  const explainMatch = /(?:vi sao|tai sao|chi tiet|bang chung|giai thich|xem ky|xem lai)\s*(?:so|muc|cai|viec|hang muc|#)?\s*(\d{1,3})\b/.exec(norm);
+  if (explainMatch && sessionState?.lastReviewId) {
+    return {
+      kind: 'explain_finding',
+      runProactiveReview: false,
+      reviewId: sessionState.lastReviewId,
+      findingIndex: Number(explainMatch[1]),
+    };
+  }
+
+  // "lần kiểm tra trước" / "so với lần trước" -> compare previous vs latest review!
+  if (/(lan kiem tra truoc|so voi lan truoc|lan quet truoc|da het chua|kiem tra lai xem het chua)/.test(norm) && sessionState?.lastReviewId) {
+    return {
+      kind: 'compare_previous',
+      runProactiveReview: true,
+      compareWithReviewId: sessionState.lastReviewId,
+      groups: null,
+    };
+  }
+
   // Narrow specific lookup (e.g. single invoice #75, single voucher code, single employee) -> DO NOT scan whole company!
   const isNarrowLookup = (
     /(hoa don\s*(so\s*)?#?\d+|phieu\s*(thu|chi)\s*[a-z0-9-]+|so chung tu\s*[a-z0-9-]+|ma\s*(nv|hd|kh|ncc|ts|ku)[-\s]?\d+|giao dich\s*\d{4,}|khoan\s*\d[\d.,]*\s*(k|tr|trieu|d|dong|vnd)?\b)/.test(norm)
-    && !/(con gi|chua lam|tat ca|toan bo|check het|ra soat het|kiem tra het|kiem tra toan bo)/.test(norm)
+    && !/(con gi|chua lam|tat ca|toan bo|check het|ra soat het|kiem tra het|kiem tra toan bo|thieu j)/.test(norm)
   );
   if (isNarrowLookup) {
     return { kind: 'narrow_lookup', runProactiveReview: false };
@@ -1981,6 +3143,11 @@ export function classifyVicoIntent(userText = '', sessionState = null) {
   else if (/(quy nay|this quarter)/.test(norm)) periodPreset = 'this_quarter';
   else if (/(nam nay|this year)/.test(norm)) periodPreset = 'this_year';
 
+  // "chỉ xem kho tháng trước" / inventory-scoped check
+  if (/(chi xem kho|kho co gi sai|kiem tra kho|ton kho co sai|sai ton kho|xem kho)/.test(norm) && !/(tat ca|toan bo|moi thu|tai san)/.test(norm)) {
+    return { kind: 'inventory_audit', runProactiveReview: true, groups: ['inventory'], periodPreset };
+  }
+
   // Asset missing candidate check ("tôi quên nhập máy nào", "thêm tài sản từ thu chi")
   if (/(quen nhap may|quen nhap tai san|may nao chua nhap|thiet bi chua nhap|them tai san.*thu chi|chua nhap tai san)/.test(norm) && !/(\bkho\b|ban hang|mua hang|tat ca|moi thu)/.test(norm)) {
     return { kind: 'assets_missing', runProactiveReview: true, groups: ['assets'], periodPreset };
@@ -1991,30 +3158,36 @@ export function classifyVicoIntent(userText = '', sessionState = null) {
     return { kind: 'money_reconcile', runProactiveReview: true, groups: ['treasury_bank', 'einvoices'], verifyWalletBalance: true, periodPreset };
   }
 
-  // Inventory specific ("kho có gì sai?")
-  if (/(kho co gi sai|kiem tra kho|ton kho co sai|sai ton kho)/.test(norm) && !/(tat ca|toan bo|moi thu|tai san)/.test(norm)) {
-    return { kind: 'inventory_audit', runProactiveReview: true, groups: ['inventory'], periodPreset };
-  }
-
   // Urgent today ("việc gấp hôm nay")
-  if (/(viec gap hom nay|viec khan cap|can lam gap|viec can lam hom nay)/.test(norm)) {
+  if (/(viec gap hom nay|viec khan cap|can lam gap|viec can lam hom nay|viec can xu ly)/.test(norm)) {
     return { kind: 'urgent_today', runProactiveReview: true, groups: null, periodPreset: '' };
   }
 
-  // Follow-up "còn mấy cái khác..." -> check groups NOT yet checked or previously omitted!
-  if (/(con may cai khac|con cai khac|con gi khac|nhom khac|phan he khac|bo sot)/.test(norm)) {
+  // Pagination / "còn gì nữa" / "xem tiếp" / "còn mấy cái khác"
+  if (/(con gi nua|con j nua|xem tiep|trang tiep|tiep theo|con may cai khac|con cai khac|con gi khac|nhom khac|phan he khac|bo sot)/.test(norm)) {
     const prevChecked = Array.isArray(sessionState?.checkedGroups) ? sessionState.checkedGroups : [];
-    const remaining = VICO_REVIEW_GROUPS.map((g) => g.key).filter((k) => !prevChecked.includes(k));
+    const remainingGroups = VICO_REVIEW_GROUPS.map((g) => g.key).filter((k) => !prevChecked.includes(k));
+    // If previous review has unshown pages AND already scanned all accessible groups, paginate cleanly!
+    if (sessionState?.lastReviewId && sessionState?.hasMoreFindings && remainingGroups.length === 0) {
+      return {
+        kind: 'paginate_next',
+        runProactiveReview: false,
+        reviewId: sessionState.lastReviewId,
+        offset: Number(sessionState.nextOffset || 5),
+        limit: 5,
+      };
+    }
     return {
       kind: 'followup_remaining',
       runProactiveReview: true,
-      groups: remaining.length > 0 ? remaining : null,
-      excludeGroups: remaining.length > 0 ? prevChecked : [],
+      groups: remainingGroups.length > 0 ? remainingGroups : null,
+      excludeGroups: remainingGroups.length > 0 ? prevChecked : [],
+      paginateReviewId: sessionState?.hasMoreFindings ? sessionState.lastReviewId : '',
       periodPreset,
     };
   }
 
-  // Follow-up "tất cả cho tôi" / "làm cho tôi toàn bộ đi" / "làm co tôi toàn bộ đi" / "tiếp đi" / "xử lý luôn"
+  // Follow-up "tất cả cho tôi" / "làm cho tôi toàn bộ đi" / "tiếp đi"
   if (/^(tat ca|tat ca cho toi|lam (cho|co) toi toan bo|lam het|xu ly het|xu ly luon|tiep|tiep di|kiem tra het|check het|ra soat het|toan bo di)\b/.test(norm)) {
     const isActionRequest = /(lam (cho|co) toi|lam het|xu ly het|xu ly luon)/.test(norm);
     return {
@@ -2026,8 +3199,8 @@ export function classifyVicoIntent(userText = '', sessionState = null) {
     };
   }
 
-  // Broad proactive workspace review ("còn cái gì tôi chưa làm không á", "còn gì chưa làm", "thiếu gì", "ổn chưa", "kiểm tra tháng trước")
-  if (/(con (cai )?gi (toi )?chua lam|chua lam gi|thieu gi|on chua|co van de gi|co gi sai|ra soat (toan bo|het|cong ty|doanh nghiep)|kiem tra (toan bo|het|thang truoc|thang nay|quy nay|nam nay)|check (het|all|toan bo))/.test(norm)) {
+  // Broad proactive workspace review (including Vietnamese slang/no-diacritics: "còn thiếu j k", "có gì sai sai", "còn gì chưa làm k", "check hết", "rà soát công ty")
+  if (/(con (cai )?(gi|j) (toi )?(chua lam|thieu)|con thieu (gi|j)|chua lam (gi|j)|thieu (gi|j)\b|on chua|co van de (gi|j)|co (gi|j) sai|ra soat (toan bo|het|cong ty|doanh nghiep)|kiem tra (toan bo|het|cong ty|thang truoc|thang nay|quy nay|nam nay)|check (het|all|toan bo))/.test(norm)) {
     return {
       kind: 'broad_review',
       runProactiveReview: true,
