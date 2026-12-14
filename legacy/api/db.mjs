@@ -950,6 +950,12 @@ export async function initDatabaseSchema() {
       updated_at TEXT NOT NULL
     );
 
+    CREATE TABLE IF NOT EXISTS kv_store (
+      key TEXT PRIMARY KEY,
+      value_json TEXT NOT NULL DEFAULT '{}',
+      updated_at TEXT NOT NULL DEFAULT ''
+    );
+
     CREATE TABLE IF NOT EXISTS outbound_mail_log (
       id TEXT PRIMARY KEY,
       category TEXT NOT NULL,

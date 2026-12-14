@@ -2720,7 +2720,7 @@ export const ERP_MCP_TOOLS = [
         db.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'finance_inventory'").all(),
         db.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'asset_items'").all(),
         db.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'finance_loans'").all(),
-        db.prepare('SELECT id, employee_code, full_name FROM employees').all(),
+        db.prepare('SELECT id, employee_code, name AS full_name FROM users').all(),
       ]);
       const parsedContacts = contacts.map((r) => ({ ...safeJsonParse(r.payload_json, {}), key: r.record_key }));
       return scanCatalogCodeIssues({
@@ -2785,7 +2785,7 @@ export const ERP_MCP_TOOLS = [
       const to = String(args.to || `${year}-12-31`).slice(0, 10);
       const [glRows, cashRows, bankRows, docRows, invRows, invTxRows, assetRows, prepRows, defRows, outInvRows, inInvRows, costRows] = await Promise.all([
         db.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'finance_general_ledger'").all(),
-        db.prepare('SELECT id, code, type, source, amount, status, transaction_date FROM finance_cash_transactions').all(),
+        db.prepare('SELECT id, code, transaction_type AS type, source, amount, status, transaction_date FROM finance_cash_transactions').all(),
         db.prepare('SELECT id, bank_name FROM finance_bank_accounts').all(),
         db.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'finance_documents'").all(),
         db.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'finance_inventory'").all(),
