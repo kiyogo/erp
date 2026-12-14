@@ -12,6 +12,15 @@
   var scriptEl = document.currentScript;
   var appName = (scriptEl && scriptEl.getAttribute('data-genoffice-app')) || params.get('app') || 'docs';
 
+  // Prevent dark flash while GenOffice iframe initializes on light theme
+  try {
+    var parentDark = Boolean(window.parent && window.parent.document && window.parent.document.documentElement.classList.contains('theme-dark'));
+    document.documentElement.setAttribute('data-theme', parentDark ? 'dark' : 'light');
+    document.documentElement.style.backgroundColor = parentDark ? '#181a1f' : '#ffffff';
+  } catch (_bgErr) {
+    document.documentElement.style.backgroundColor = '#ffffff';
+  }
+
   // Never auto-open the AI side panel on fresh document open across all 7 apps.
   // Users can still open KIYOVN AI anytime by clicking the AI button on the Ribbon.
   var AI_SHOW_STORAGE_KEYS = [

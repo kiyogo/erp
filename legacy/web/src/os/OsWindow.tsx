@@ -10,6 +10,7 @@ import {
 import type { MenuItem } from '../types/menu';
 import { findItemByPath } from '../utils/routeHelper';
 import { OsAppIcon } from './osIcons';
+import { OsSidebarSvgIcon } from './osSidebarIcons';
 import { getAppSidebarMenuItems, type OsAppDefinition } from './osApps';
 import {
   isDockedWindowState,
@@ -119,6 +120,17 @@ const SidebarNavTree: React.FC<SidebarNavTreeProps> = ({
                 }
               }}
             >
+              <span
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  color: isActive ? '#009688' : 'var(--text-muted, #64748B)',
+                  flexShrink: 0,
+                }}
+              >
+                <OsSidebarSvgIcon id={item.id} path={item.path} title={item.title} size={depth === 0 ? 15 : 14} />
+              </span>
               <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', flex: 1 }}>
                 {item.title}
               </span>

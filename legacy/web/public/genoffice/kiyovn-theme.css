@@ -273,6 +273,13 @@ html[data-theme='dark'] body svg[viewBox='0 0 130 130.025'] path {
   fill: #14b8a6 !important;
 }
 
+/* Crisp KIYOVN Light/Dark page canvas background (zero black flash) */
+html,
+body,
+#root {
+  background-color: var(--color-bg-page, #ffffff) !important;
+}
+
 /* Crisp KIYOVN thin native scrollbars */
 *::-webkit-scrollbar {
   width: 7px;

@@ -98,6 +98,7 @@ export const OsOfficeApp: React.FC<OsOfficeAppProps> = ({ initialPayload }) => {
   const [tabs, setTabs] = useState<OfficeTab[]>([]);
   const [activeTabId, setActiveTabId] = useState<string>('hub');
   const [saving, setSaving] = useState(false);
+  const [iframeReadyMap, setIframeReadyMap] = useState<Record<string, boolean>>({});
 
   // ERP Storage context for Hub recent files and Save-As picker
   const [desktopCtx, setDesktopCtx] = useState<DesktopContextResponse | null>(null);
@@ -439,6 +440,12 @@ export const OsOfficeApp: React.FC<OsOfficeAppProps> = ({ initialPayload }) => {
     iframeRefs.current.delete(tabId);
     latestBlobsRef.current.delete(tabId);
     pendingIntentRef.current.delete(tabId);
+    setIframeReadyMap((prev) => {
+      if (!(tabId in prev)) return prev;
+      const next = { ...prev };
+      delete next[tabId];
+      return next;
+    });
 
     setTabs((prev) => {
       const remaining = prev.filter((t) => t.id !== tabId);
@@ -747,9 +754,6 @@ export const OsOfficeApp: React.FC<OsOfficeAppProps> = ({ initialPayload }) => {
                 <div style={{ fontSize: 20, color: 'var(--text-primary, #0F172A)' }}>
                   KIYOVN Office
                 </div>
-                <div style={{ fontSize: 13, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>
-                  Bộ ứng dụng văn phòng toàn diện: Word, Excel, PowerPoint, PDF, Markdown, HTML và Bảng trắng
-                </div>
               </div>
             </div>
             <div style={{ display: 'flex', gap: 8 }}>
@@ -770,7 +774,6 @@ export const OsOfficeApp: React.FC<OsOfficeAppProps> = ({ initialPayload }) => {
               <OsAppIcon iconId="word" size={38} />
               <div style={{ textAlign: 'left' }}>
                 <div style={{ fontSize: 14, color: 'var(--text-primary, #0F172A)' }}>Tài liệu Word</div>
-                <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>Soạn thảo văn bản chuẩn DOCX (.docx)</div>
               </div>
             </button>
 
@@ -778,7 +781,6 @@ export const OsOfficeApp: React.FC<OsOfficeAppProps> = ({ initialPayload }) => {
               <OsAppIcon iconId="excel" size={38} />
               <div style={{ textAlign: 'left' }}>
                 <div style={{ fontSize: 14, color: 'var(--text-primary, #0F172A)' }}>Bảng tính Excel</div>
-                <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>Bảng tính đầy đủ công thức (.xlsx)</div>
               </div>
             </button>
 
@@ -786,7 +788,6 @@ export const OsOfficeApp: React.FC<OsOfficeAppProps> = ({ initialPayload }) => {
               <OsAppIcon iconId="slides" size={38} />
               <div style={{ textAlign: 'left' }}>
                 <div style={{ fontSize: 14, color: 'var(--text-primary, #0F172A)' }}>Trình chiếu PowerPoint</div>
-                <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>Thiết kế và trình chiếu 16:9 (.pptx)</div>
               </div>
             </button>
 
@@ -794,7 +795,6 @@ export const OsOfficeApp: React.FC<OsOfficeAppProps> = ({ initialPayload }) => {
               <OsFileIcon kind="code" size={38} />
               <div style={{ textAlign: 'left' }}>
                 <div style={{ fontSize: 14, color: 'var(--text-primary, #0F172A)' }}>Tài liệu Markdown</div>
-                <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>Soạn tài liệu kỹ thuật, KaTeX, Mermaid (.md)</div>
               </div>
             </button>
 
@@ -802,7 +802,6 @@ export const OsOfficeApp: React.FC<OsOfficeAppProps> = ({ initialPayload }) => {
               <OsAppIcon iconId="browser" size={38} />
               <div style={{ textAlign: 'left' }}>
                 <div style={{ fontSize: 14, color: 'var(--text-primary, #0F172A)' }}>Trang web HTML</div>
-                <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>Soạn thảo mã HTML xem trước trực tiếp (.html)</div>
               </div>
             </button>
 
@@ -810,7 +809,6 @@ export const OsOfficeApp: React.FC<OsOfficeAppProps> = ({ initialPayload }) => {
               <OsAppIcon iconId="workflows" size={38} />
               <div style={{ textAlign: 'left' }}>
                 <div style={{ fontSize: 14, color: 'var(--text-primary, #0F172A)' }}>Bảng trắng</div>
-                <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>Vẽ sơ đồ quy trình, ghi chú không giới hạn (.gwb)</div>
               </div>
             </button>
           </div>
@@ -886,30 +884,37 @@ export const OsOfficeApp: React.FC<OsOfficeAppProps> = ({ initialPayload }) => {
                 overflow: 'hidden',
               }}
             >
-              <div style={{ flex: 1, minWidth: 0, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
-                {tab.loading || !tab.hostReady ? (
-                  <div
-                    style={{
-                      flex: 1,
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      color: 'var(--text-muted, #64748B)',
-                      fontSize: 14,
-                    }}
-                  >
-                    Đang khởi động trình soạn thảo cho "{tab.fileName}"...
+              <div style={{ flex: 1, minWidth: 0, minHeight: 0, display: 'flex', flexDirection: 'column', position: 'relative', background: 'var(--bg-surface, #FFFFFF)' }}>
+                {(!tab.hostReady || tab.loading || !iframeReadyMap[tab.id]) && (
+                  <div className="kiyovn-office-loader">
+                    <div className="kiyovn-office-loader-badge">
+                      <span className="kiyovn-office-loader-ring" />
+                      <OsFileIcon kind={inferOsFileIconKind(tab.fileName, 'file')} size={44} />
+                    </div>
+                    <div style={{ fontSize: 14, color: 'var(--text-primary, #0F172A)' }}>
+                      {tab.fileName}
+                    </div>
+                    <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>
+                      Đang mở tài liệu...
+                    </div>
                   </div>
-                ) : (
+                )}
+                {!tab.loading && tab.hostReady && (
                   <iframe
                     ref={(el) => {
                       if (el) iframeRefs.current.set(tab.id, el);
                       else iframeRefs.current.delete(tab.id);
                     }}
                     className="kiyovn-genoffice-frame"
+                    style={{ opacity: iframeReadyMap[tab.id] ? 1 : 0, transition: 'opacity 180ms ease' }}
                     title={`KIYOVN Office ${tab.fileName}`}
                     src={`/genoffice/${tab.genOfficeApp}/index.html?tabId=${encodeURIComponent(tab.id)}`}
                     allow="clipboard-read; clipboard-write"
+                    onLoad={() => {
+                      window.setTimeout(() => {
+                        setIframeReadyMap((prev) => (prev[tab.id] ? prev : { ...prev, [tab.id]: true }));
+                      }, 160);
+                    }}
                   />
                 )}
               </div>
