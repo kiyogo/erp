@@ -16,6 +16,7 @@ import {
   DeleteOutlined,
   CopyOutlined,
 } from '@ant-design/icons';
+import { BankLogoBadge, BankOptionLabel, getBankLogoUrl } from '../../components/BrandLogo';
 import { KTable } from '../../components/KTable';
 import { FileUploadDialog } from '../../components/FileUploadDialog';
 import { Modal, Form, Input, Select, Button, message, Card, Tag, Alert } from '../../custom-ui';
@@ -1015,9 +1016,9 @@ export const BankAccountsModule: React.FC = () => {
       dataIndex: 'bankName',
       key: 'bankName',
       render: (name: string) => (
-        <span style={{ color: 'var(--text-primary, #0F172A)', display: 'flex', alignItems: 'center', gap: 6 }}>
-          <BankOutlined style={{ color: '#009688' }} />
-          {name}
+        <span style={{ color: 'var(--text-primary, #0F172A)', display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+          {getBankLogoUrl(name) ? <BankLogoBadge name={name} /> : <BankOutlined style={{ color: '#009688' }} />}
+          <span>{name}</span>
         </span>
       ),
     },
@@ -1216,7 +1217,10 @@ export const BankAccountsModule: React.FC = () => {
                     void runStatementDryRunCheck(accountId, nextLines, openNum, closeNum);
                   }}
                   placeholder="Chọn tài khoản"
-                  options={data.filter((account) => account.status === 'Đang hoạt động').map((account) => ({ label: `${account.bankName} · ${account.accountNumber}`, value: account.key }))}
+                  options={data.filter((account) => account.status === 'Đang hoạt động').map((account) => ({
+                    label: <BankOptionLabel name={account.bankName} extra={`· ${account.accountNumber}`} />,
+                    value: account.key,
+                  }))}
                   style={{ width: '100%' }}
                 />
               </div>
@@ -2126,8 +2130,8 @@ export const BankAccountsModule: React.FC = () => {
                     'Hong Leong Bank Việt Nam', 'ANZ Việt Nam', 'Citibank Việt Nam', 'Indovina Bank (IVB)', 'VRB (Việt - Nga)',
                     'CAKE by VPBank', 'Ubank by VPBank', 'Timo by BVBank', 'Liobank by OCB', 'TNEX by MSB',
                     'KBank Việt Nam', 'DBS Bank Việt Nam', 'Nonghyup Bank', 'IBK (Industrial Bank of Korea)', 'Kookmin Bank', 'KEB Hana Bank',
-                  ].map((n) => ({ value: n, label: n }))
-                  : ['TheSieuRe', 'Gachthe1s', 'MoMo', 'ZaloPay', 'VNPay', 'Viettel Money', 'ShopeePay', 'Payoo', '9Pay', 'BaoKim', 'OnePay', 'NganLuong'].map((n) => ({ value: n, label: n }))
+                  ].map((n) => ({ value: n, label: <BankOptionLabel name={n} /> }))
+                  : ['TheSieuRe', 'Gachthe1s', 'MoMo', 'ZaloPay', 'VNPay', 'Viettel Money', 'ShopeePay', 'Payoo', '9Pay', 'BaoKim', 'OnePay', 'NganLuong'].map((n) => ({ value: n, label: <BankOptionLabel name={n} /> }))
               }
             />
           </Form.Item>

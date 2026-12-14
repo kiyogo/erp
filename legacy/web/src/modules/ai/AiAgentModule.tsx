@@ -23,6 +23,7 @@ import {
 } from '@ant-design/icons';
 import * as XLSX from 'xlsx';
 import { Modal, Input, Select, Button, Tag, Alert, Checkbox, message } from '../../custom-ui';
+import { BrandLogoBadge } from '../../components/BrandLogo';
 import { KTable } from '../../components/KTable';
 import { AiMarkdown } from './AiMarkdown';
 import api from '../../api/axios';
@@ -1121,6 +1122,7 @@ export const AiAgentModule: React.FC = () => {
       key: 'provider',
       render: (_: any, row: AiProviderConnection) => (
         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+          <BrandLogoBadge brand={row.provider || row.providerName} size={20} />
           <span>{row.providerName}</span>
           <Tag color={row.authType === 'apikey' ? 'default' : 'cyan'}>
             {row.authType === 'oauth' ? 'OAuth' : row.authType === 'device_code' ? 'Device Code' : 'API Key'}
@@ -1726,20 +1728,35 @@ export const AiAgentModule: React.FC = () => {
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-              <Button type="primary" icon={<PlusOutlined />} style={{ backgroundColor: '#009688', borderColor: '#009688' }} onClick={() => openAddConnectionModal('codex')}>
-                Đăng nhập Codex / ChatGPT
+              <Button type="primary" style={{ backgroundColor: '#009688', borderColor: '#009688' }} onClick={() => openAddConnectionModal('codex')}>
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7 }}>
+                  <BrandLogoBadge brand="openai" size={18} />
+                  <span>Đăng nhập Codex / ChatGPT</span>
+                </span>
               </Button>
-              <Button icon={<PlusOutlined />} onClick={() => openAddConnectionModal('github')}>
-                Đăng nhập GitHub Copilot
+              <Button onClick={() => openAddConnectionModal('github')}>
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7 }}>
+                  <BrandLogoBadge brand="copilot" size={18} />
+                  <span>Đăng nhập GitHub Copilot</span>
+                </span>
               </Button>
-              <Button icon={<PlusOutlined />} onClick={() => openAddConnectionModal('openrouter')}>
-                Đăng nhập OpenRouter
+              <Button onClick={() => openAddConnectionModal('openrouter')}>
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7 }}>
+                  <BrandLogoBadge brand="openrouter" size={18} />
+                  <span>Đăng nhập OpenRouter</span>
+                </span>
               </Button>
-              <Button icon={<PlusOutlined />} onClick={() => openAddConnectionModal('antigravity')}>
-                Đăng nhập Google Gemini
+              <Button onClick={() => openAddConnectionModal('antigravity')}>
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7 }}>
+                  <BrandLogoBadge brand="google" size={18} />
+                  <span>Đăng nhập Google Gemini</span>
+                </span>
               </Button>
-              <Button icon={<PlusOutlined />} onClick={() => openAddConnectionModal('claude')}>
-                Kết nối Claude / API Key
+              <Button onClick={() => openAddConnectionModal('claude')}>
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7 }}>
+                  <BrandLogoBadge brand="claude" size={18} />
+                  <span>Kết nối Claude / API Key</span>
+                </span>
               </Button>
             </div>
           </div>
