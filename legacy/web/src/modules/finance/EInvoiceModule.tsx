@@ -1624,7 +1624,7 @@ export const EInvoiceModule: React.FC = () => {
         </div>
       )}
 
-      {/* VIEW: DEFAULT (Một danh sách hóa đơn điện tử thống nhất theo chuẩn MISA) */}
+      {/* VIEW: DEFAULT (Một danh sách hóa đơn điện tử thống nhất của KIYOVN ERP) */}
       {isList && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
           {unifiedTotals.issuedWithoutCashCount > 0 && (

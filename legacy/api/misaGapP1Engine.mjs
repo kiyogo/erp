@@ -1,8 +1,8 @@
-// Phase 16 (P1) pure accounting engine inspired by MISA AMIS Ke toan & ERPNext:
+// KIYOVN ERP P1 pure accounting engine:
 // 1. Invoice-by-invoice payment clearing (ClearingDebtByInvoice / multi-object) in exact BigInt.
 // 2. Deferred revenue allocation schedule (TK 3387 -> TK 511) in exact BigInt.
 // 3. Risky supplier MST cross-exposure scanner & Vietnam State Budget Treasury payment codes (C1-02/NS).
-// 4. 11-group comprehensive automated ledger & sub-ledger audit check (GLUReconcileData).
+// 4. 11-group comprehensive automated ledger & sub-ledger audit check (KIYOVN ERP).
 
 export const VN_TREASURY_SUB_ITEMS = [
   { subItem: '1701', chapter: '754', label: 'Thuế GTGT hàng sản xuất, kinh doanh trong nước', account: '33311' },
@@ -249,7 +249,7 @@ export function scanRiskySupplierExposure({ riskyList = [], documents = [], inpu
 }
 
 /**
- * 11-Group Comprehensive Automated Audit Check (matching MISA AMIS GLUReconcileData 1..11).
+ * 11-Group Comprehensive Automated Audit Check (KIYOVN ERP 1..11).
  */
 export function computeElevenPointAuditReport({
   from = '',

@@ -221,6 +221,23 @@ const QuestionMenuCard: React.FC<{
   );
 };
 
+const STABLE_TOOL_LABEL_OVERRIDES: Record<string, string> = {
+  finance_eleven_point_audit: 'Đối chiếu 11 nhóm sổ sách của KIYOVN ERP',
+  erp_review_workspace: 'Rà soát toàn diện các phân hệ KIYOVN ERP',
+};
+
+const resolveToolDisplayLabel = (call: { name?: string; label?: string }) => {
+  if (call.name && STABLE_TOOL_LABEL_OVERRIDES[call.name]) {
+    return STABLE_TOOL_LABEL_OVERRIDES[call.name];
+  }
+  const raw = String(call.label || call.name || '');
+  return raw
+    .replace(/chuẩn\s*MISA/gi, 'của KIYOVN ERP')
+    .replace(/theo\s*MISA/gi, 'theo KIYOVN ERP')
+    .replace(/giống\s*MISA/gi, 'của KIYOVN ERP')
+    .replace(/MISA\s*AMIS/gi, 'KIYOVN ERP');
+};
+
 const ToolCallCard: React.FC<{ call: AiToolCallRecord }> = ({ call }) => {
   const [expanded, setExpanded] = useState(call.status === 'error');
   const isRunning = call.status === 'running';
@@ -260,7 +277,7 @@ const ToolCallCard: React.FC<{ call: AiToolCallRecord }> = ({ call }) => {
             <CloseCircleOutlined style={{ color: '#DC2626', fontSize: 15 }} />
           )}
           <span style={{ color: 'var(--text-primary, #0F172A)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-            {call.label || call.name}
+            {resolveToolDisplayLabel(call)}
           </span>
         </div>
       </div>

@@ -3447,7 +3447,7 @@ export const ERP_MCP_TOOLS = [
   },
   {
     name: 'finance_eleven_point_audit',
-    label: 'Chạy Kiểm tra đối chiếu 11 nhóm sổ sách chuẩn MISA',
+    label: 'Đối chiếu 11 nhóm sổ sách của KIYOVN ERP',
     category: 'Tài chính',
     description: 'Quét tự động toàn bộ 11 nhóm nghiệp vụ kế toán (Quỹ 111, Ngân hàng 112, Công nợ 131/331, Kho 15x, TSCĐ 211/214, CPTT 242, Thuế GTGT, HĐĐT, Doanh thu 3387, Giá thành 154) để phát hiện sai lệch trước khi lập BCTC.',
     inputSchema: {

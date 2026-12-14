@@ -14563,7 +14563,7 @@ async function handleRequest(request, response) {
   }
 
   // =========================================================================
-  // Phase 16 (P1 - MISA Gap Closure):
+  // Phase 16 (P1 - KIYOVN ERP Accounting Depth):
   // Invoice-level debt clearing, Deferred Revenue 3387, Risky Supplier Scan,
   // Tax Treasury C1-02/NS, Master Catalog Merge, Batch Post/Unpost,
   // Debt Reminder Email, Recurring Report Schedules, 11-Group Audit Check.
@@ -15072,7 +15072,7 @@ async function handleRequest(request, response) {
     return;
   }
 
-  // 11-Group Comprehensive Automated Audit Check (MISA GLUReconcileData)
+  // 11-Group Comprehensive Automated Audit Check (KIYOVN ERP)
   if (request.method === 'GET' && resource === '/finance/books/eleven-point-audit') {
     await requireUser(request);
     const from = String(url.searchParams.get('from') || `${todayInVietnam().slice(0, 4)}-01-01`).slice(0, 10);
@@ -15112,7 +15112,7 @@ async function handleRequest(request, response) {
   }
 
   // =========================================================================
-  // Phase 17 (P2 - MISA Gap Closure):
+  // Phase 17 (P2 - KIYOVN ERP Accounting Depth):
   // Sales Price Policies, Multi-UOM & 4-Method Inventory Valuation,
   // Realized FX Outflow Rate, Asset Revaluation/Lease 212->211/Stocktake,
   // Prepaid 242 Adjustment, Recurring Entries, & AI Voucher Draft Extractor.
@@ -15593,7 +15593,7 @@ async function handleRequest(request, response) {
   }
 
   // =========================================================================
-  // Phase 18 (P3 - MISA Gap Closure):
+  // Phase 18 (P3 - KIYOVN ERP Accounting Depth):
   // 1. 6-Method Manufacturing & Project Costing (Gian don, He so/Ty le, Phan buoc, Cong trinh, Don hang, Hop dong).
   // 2. Import / Export / Resource Customs Taxes (CIF, 3333, 3332 TTDB, 33381 BVMT, 33312 VAT NK, 3336 Tai nguyen).
   // 3. Dual Books (Financial vs Management) & 10 Custom Fields config.

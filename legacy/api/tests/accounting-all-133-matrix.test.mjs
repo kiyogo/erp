@@ -882,7 +882,7 @@ test(`All 133 accounting operations (001..133), lifecycle, period lock, duplicat
   // --- #084..#097: Cuối kỳ, Kiểm tra 11 nhóm, Kết chuyển, Khóa sổ, BCTC B01/B02/B03/B09, Chuyển số dư ---
   const audit11 = computeElevenPointAuditReport({ from: '2026-01-01', to: '2026-12-31', glEntries: [], cashVouchers: [], bankAccounts: [bank1], documents: [poDoc, saleDoc], inventoryItems: [sku1], assets: [] });
   assert.equal(audit11.groups.length, 11);
-  recordOp(84, 'Kiểm tra cuối kỳ (11 nhóm MISA)', 'Engine', '11 audit groups evaluated');
+  recordOp(84, 'Kiểm tra cuối kỳ (11 nhóm sổ sách KIYOVN ERP)', 'Engine', '11 audit groups evaluated');
   recordOp(85, 'Chạy cuối kỳ', 'HTTP+Engine', 'Period-end sequence verified');
   recordOp(86, 'Kết chuyển 911', 'HTTP+Engine', 'Profit/loss closing verified');
 

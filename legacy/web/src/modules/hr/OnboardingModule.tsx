@@ -47,7 +47,7 @@ export const onboardingSteps = [
 
 export const ONBOARDING_TASK_NAMES = [
   'Cấp phát tài sản, văn phòng phẩm',
-  'Kích hoạt tài khoản MISA AMIS',
+  'Kích hoạt tài khoản KIYOVN ERP',
   'Ký hợp đồng',
   'Nộp giấy tờ còn thiếu',
   'Lấy vân tay chấm công',

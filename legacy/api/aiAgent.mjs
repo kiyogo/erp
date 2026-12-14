@@ -301,6 +301,31 @@ export async function createAgentSession(ownerId, payload = {}) {
   };
 }
 
+const STABLE_HISTORY_TOOL_LABELS = {
+  finance_eleven_point_audit: 'Đối chiếu 11 nhóm sổ sách của KIYOVN ERP',
+  erp_review_workspace: 'Rà soát toàn diện các phân hệ KIYOVN ERP',
+};
+
+function normalizeHistoricalToolCalls(toolCalls) {
+  if (!Array.isArray(toolCalls)) return [];
+  return toolCalls.map((tc) => {
+    if (!tc || typeof tc !== 'object') return tc;
+    const stableLabel = tc.name && STABLE_HISTORY_TOOL_LABELS[tc.name];
+    if (stableLabel) return { ...tc, label: stableLabel };
+    if (typeof tc.label === 'string' && /chuẩn\s*misa|theo\s*misa|giống\s*misa|misa\s*amis/i.test(tc.label)) {
+      return {
+        ...tc,
+        label: tc.label
+          .replace(/chuẩn\s*misa/gi, 'của KIYOVN ERP')
+          .replace(/theo\s*misa/gi, 'theo KIYOVN ERP')
+          .replace(/giống\s*misa/gi, 'của KIYOVN ERP')
+          .replace(/misa\s*amis/gi, 'KIYOVN ERP'),
+      };
+    }
+    return tc;
+  });
+}
+
 export async function listSessionMessages(ownerId, sessionId) {
   const sess = await db.prepare('SELECT id FROM ai_agent_sessions WHERE id = ? AND owner_id = ?').get(sessionId, ownerId);
   if (!sess) return null;
@@ -308,7 +333,7 @@ export async function listSessionMessages(ownerId, sessionId) {
     'SELECT * FROM ai_agent_messages WHERE session_id = ? ORDER BY created_at ASC',
   ).all(sessionId);
   return rows.map((r) => {
-    const toolCalls = safeJsonParse(r.tool_calls_json, []);
+    const toolCalls = normalizeHistoricalToolCalls(safeJsonParse(r.tool_calls_json, []));
     const askCall = Array.isArray(toolCalls)
       ? toolCalls.find((tc) => tc?.name === 'ui_ask_user' && tc?.status === 'success' && tc?.result?.__uiAskUser)
       : null;
