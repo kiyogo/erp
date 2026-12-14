@@ -1520,14 +1520,14 @@ td.ant-table-column-sort {
 }
 .ant-tabs-tab-active .ant-tabs-tab-btn,
 .ant-tabs-tab-active .anticon {
-  color: #1677ff !important;
+  color: var(--accent-primary, #009688) !important;
 }
 .ant-tabs-tab:hover .ant-tabs-tab-btn,
 .ant-tabs-tab:hover .anticon {
-  color: #1677ff !important;
+  color: var(--accent-primary, #009688) !important;
 }
 .ant-tabs-ink-bar {
-  background: #1677ff !important;
+  background: var(--accent-primary, #009688) !important;
 }
 
 .ant-pagination {

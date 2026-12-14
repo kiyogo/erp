@@ -25,6 +25,7 @@ import {
   Drawer,
   Form,
   Input,
+  DatePicker,
   Select,
   Button,
   message,
@@ -607,7 +608,7 @@ export const ShiftRegistrationModule: React.FC = () => {
                 initialValue={monthRangeDMY().start}
                 style={{ margin: 0 }}
               >
-                <Input placeholder="dd/mm/yyyy" style={{ height: 32 }} />
+                <DatePicker format="DD/MM/YYYY" placeholder="dd/mm/yyyy" style={{ height: 32, width: '100%' }} />
               </Form.Item>
 
               <Form.Item
@@ -615,7 +616,7 @@ export const ShiftRegistrationModule: React.FC = () => {
                 initialValue={monthRangeDMY().end}
                 style={{ margin: 0 }}
               >
-                <Input placeholder="dd/mm/yyyy" style={{ height: 32 }} />
+                <DatePicker format="DD/MM/YYYY" placeholder="dd/mm/yyyy" style={{ height: 32, width: '100%' }} />
               </Form.Item>
             </div>
           </div>
@@ -634,7 +635,7 @@ export const ShiftRegistrationModule: React.FC = () => {
                 rules={[{ required: true, message: 'Vui lòng nhập ngày hết hạn' }]}
                 style={{ margin: 0 }}
               >
-                <Input placeholder="dd/mm/yyyy" style={{ height: 32 }} />
+                <DatePicker format="DD/MM/YYYY" placeholder="dd/mm/yyyy" style={{ height: 32, width: '100%' }} />
               </Form.Item>
 
               <Form.Item
@@ -644,7 +645,7 @@ export const ShiftRegistrationModule: React.FC = () => {
                 rules={[{ required: true, message: 'Vui lòng nhập giờ hết hạn' }]}
                 style={{ margin: 0 }}
               >
-                <Input placeholder="23:59" style={{ height: 32 }} />
+                <Input type="time" style={{ height: 32 }} />
               </Form.Item>
             </div>
           </div>

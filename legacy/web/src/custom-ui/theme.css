@@ -1055,9 +1055,11 @@ textarea.ant-input {
 }
 
 .crm-contact-dialog .crm-bank-header {
-  padding: 7px;
-  font-weight: 700;
-  background: #C5D9C2;
+  padding: 8px 10px;
+  font-weight: 400;
+  color: var(--text-secondary, #475569);
+  background: var(--bg-subtle, #F8FAFC);
+  border-bottom: 1px solid var(--border-color, #E2E8F0);
   border-radius: 6px 6px 0 0;
 }
 

@@ -447,8 +447,8 @@ export const PrepaidExpensesModule: React.FC = () => {
         confirmLoading={amortizing}
       >
         <Form form={amortizeForm} layout="vertical">
-          <Form.Item name="period" label="Kỳ phân bổ (YYYY-MM)" rules={[{ required: true, pattern: /^\d{4}-\d{2}$/, message: 'Nhập kỳ dạng YYYY-MM' }]}>
-            <Input placeholder="2026-12" />
+          <Form.Item name="period" label="Kỳ phân bổ" rules={[{ required: true, pattern: /^\d{4}-\d{2}$/, message: 'Chọn kỳ phân bổ hợp lệ' }]}>
+            <Input type="month" />
           </Form.Item>
           <Form.Item name="targetAccount" label="Tài khoản chi phí nhận phân bổ (để trống mặc định theo chế độ KT)">
             <CoaAccountSelect />

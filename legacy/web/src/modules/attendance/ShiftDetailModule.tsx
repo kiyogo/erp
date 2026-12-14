@@ -19,6 +19,7 @@ import {
   Drawer,
   Form,
   Input,
+  DatePicker,
   Select,
   Button,
   message,
@@ -743,7 +744,7 @@ export const ShiftDetailModule: React.FC = () => {
                     rules={[{ required: true, message: 'Vui lòng nhập ngày bắt đầu' }]}
                     style={{ margin: 0 }}
                   >
-                    <Input placeholder="dd/mm/yyyy" style={{ height: 32, width: '100%' }} />
+                    <DatePicker format="DD/MM/YYYY" placeholder="dd/mm/yyyy" style={{ height: 32, width: '100%' }} />
                   </Form.Item>
 
                   <Form.Item
@@ -752,7 +753,7 @@ export const ShiftDetailModule: React.FC = () => {
                     initialValue={formatDMY(new Date())}
                     style={{ margin: 0 }}
                   >
-                    <Input placeholder="dd/mm/yyyy" style={{ height: 32, width: '100%' }} />
+                    <DatePicker format="DD/MM/YYYY" placeholder="dd/mm/yyyy" style={{ height: 32, width: '100%' }} />
                   </Form.Item>
 
                   <Form.Item

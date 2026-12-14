@@ -150,7 +150,22 @@ export const TaxRiskyAndTreasuryPanel: React.FC<{ mode: 'treasury' | 'riskyScan'
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr 1fr', gap: 12 }}>
               <div>
                 <div style={{ fontSize: 13, marginBottom: 4 }}>Mã chương</div>
-                <Input value={draft.chapter} onChange={(e: any) => setDraft((p) => ({ ...p, chapter: e.target.value }))} />
+                <Select
+                  showSearch
+                  value={draft.chapter}
+                  style={{ width: '100%' }}
+                  placeholder="Chọn mã chương"
+                  onChange={(val: string) => setDraft((p) => ({ ...p, chapter: val }))}
+                  options={[
+                    { value: '754', label: '754 - Kinh tế ngoài QD (Chi cục Thuế)' },
+                    { value: '554', label: '554 - Kinh tế ngoài QD (Cục Thuế)' },
+                    { value: '755', label: '755 - Hộ kinh doanh, cá nhân' },
+                    { value: '555', label: '555 - Hợp tác xã' },
+                    { value: '154', label: '154 - Doanh nghiệp FDI' },
+                    { value: '155', label: '155 - Doanh nghiệp nhà nước TW' },
+                    { value: '014', label: '014 - Cơ quan hành chính sự nghiệp' },
+                  ]}
+                />
               </div>
               <div>
                 <div style={{ fontSize: 13, marginBottom: 4 }}>TK Nợ thuế</div>
@@ -170,7 +185,7 @@ export const TaxRiskyAndTreasuryPanel: React.FC<{ mode: 'treasury' | 'riskyScan'
               </div>
               <div>
                 <div style={{ fontSize: 13, marginBottom: 4 }}>Kỳ tính thuế</div>
-                <Input value={draft.taxPeriod} placeholder="2026-12" onChange={(e: any) => setDraft((p) => ({ ...p, taxPeriod: e.target.value }))} />
+                <Input type="month" value={draft.taxPeriod} onChange={(e: any) => setDraft((p) => ({ ...p, taxPeriod: e.target.value }))} />
               </div>
             </div>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
@@ -184,11 +199,41 @@ export const TaxRiskyAndTreasuryPanel: React.FC<{ mode: 'treasury' | 'riskyScan'
               </div>
               <div>
                 <div style={{ fontSize: 13, marginBottom: 4 }}>Kho bạc Nhà nước tiếp nhận</div>
-                <Input value={draft.treasuryName} onChange={(e: any) => setDraft((p) => ({ ...p, treasuryName: e.target.value }))} />
+                <Select
+                  showSearch
+                  value={draft.treasuryName}
+                  style={{ width: '100%' }}
+                  placeholder="Chọn Kho bạc Nhà nước"
+                  onChange={(val: string) => setDraft((p) => ({ ...p, treasuryName: val }))}
+                  options={[
+                    { value: 'Kho bạc Nhà nước khu vực', label: 'Kho bạc Nhà nước khu vực' },
+                    { value: 'Kho bạc Nhà nước Khu vực I (Hà Nội)', label: 'Kho bạc Nhà nước Khu vực I (Hà Nội)' },
+                    { value: 'Kho bạc Nhà nước Khu vực II (TP. Hồ Chí Minh)', label: 'Kho bạc Nhà nước Khu vực II (TP. Hồ Chí Minh)' },
+                    { value: 'Kho bạc Nhà nước Khu vực III (Hải Phòng - Quảng Ninh)', label: 'Kho bạc Nhà nước Khu vực III (Hải Phòng - Quảng Ninh)' },
+                    { value: 'Kho bạc Nhà nước Khu vực XII (Đà Nẵng - Quảng Nam)', label: 'Kho bạc Nhà nước Khu vực XII (Đà Nẵng - Quảng Nam)' },
+                    { value: 'Kho bạc Nhà nước Khu vực XV (Bình Dương - Đồng Nai)', label: 'Kho bạc Nhà nước Khu vực XV (Bình Dương - Đồng Nai)' },
+                    { value: 'Kho bạc Nhà nước Khu vực XIX (Cần Thơ)', label: 'Kho bạc Nhà nước Khu vực XIX (Cần Thơ)' },
+                  ]}
+                />
               </div>
               <div>
                 <div style={{ fontSize: 13, marginBottom: 4 }}>Cơ quan thuế quản lý thu</div>
-                <Input value={draft.taxAuthority} placeholder="Chi cục Thuế / Cục Thuế quản lý" onChange={(e: any) => setDraft((p) => ({ ...p, taxAuthority: e.target.value }))} />
+                <Select
+                  showSearch
+                  allowClear
+                  value={draft.taxAuthority || undefined}
+                  style={{ width: '100%' }}
+                  placeholder="Chọn Chi cục Thuế / Cục Thuế quản lý"
+                  onChange={(val: string) => setDraft((p) => ({ ...p, taxAuthority: val || '' }))}
+                  options={[
+                    { value: 'Chi cục Thuế Khu vực I (Hà Nội)', label: 'Chi cục Thuế Khu vực I (Hà Nội)' },
+                    { value: 'Chi cục Thuế Khu vực II (TP. Hồ Chí Minh)', label: 'Chi cục Thuế Khu vực II (TP. Hồ Chí Minh)' },
+                    { value: 'Chi cục Thuế Khu vực III (Hải Phòng - Quảng Ninh)', label: 'Chi cục Thuế Khu vực III (Hải Phòng - Quảng Ninh)' },
+                    { value: 'Chi cục Thuế Khu vực XII (Đà Nẵng - Huế - Quảng Nam)', label: 'Chi cục Thuế Khu vực XII (Đà Nẵng - Huế - Quảng Nam)' },
+                    { value: 'Chi cục Thuế Khu vực XV (Đồng Nai - Bình Dương)', label: 'Chi cục Thuế Khu vực XV (Đồng Nai - Bình Dương)' },
+                    { value: 'Chi cục Thuế Doanh nghiệp lớn', label: 'Chi cục Thuế Doanh nghiệp lớn' },
+                  ]}
+                />
               </div>
             </div>
             <div>

@@ -454,7 +454,7 @@ export const DeferredRevenueAndClearingPanel: React.FC<{
               </div>
               <div>
                 <div style={{ fontSize: 13, marginBottom: 4 }}>Kỳ bắt đầu phân bổ</div>
-                <Input value={draft3387.startPeriod} placeholder="2026-12" onChange={(e: any) => setDraft3387((p) => ({ ...p, startPeriod: e.target.value }))} />
+                <Input type="month" value={draft3387.startPeriod} onChange={(e: any) => setDraft3387((p) => ({ ...p, startPeriod: e.target.value }))} />
               </div>
               <div>
                 <div style={{ fontSize: 13, marginBottom: 4 }}>TK doanh thu đích</div>
@@ -506,7 +506,7 @@ export const DeferredRevenueAndClearingPanel: React.FC<{
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
                 <div>
                   <div style={{ fontSize: 13, marginBottom: 4 }}>Kỳ phân bổ</div>
-                  <Input value={recognizePeriod} placeholder="2026-12" onChange={(e: any) => setRecognizePeriod(e.target.value)} />
+                  <Input type="month" value={recognizePeriod} onChange={(e: any) => setRecognizePeriod(e.target.value)} />
                 </div>
                 <div>
                   <div style={{ fontSize: 13, marginBottom: 4 }}>Ngày hạch toán Sổ Cái</div>
