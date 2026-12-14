@@ -868,6 +868,22 @@ export async function initDatabaseSchema() {
     );
     CREATE INDEX IF NOT EXISTS ai_agent_messages_session_idx ON ai_agent_messages(session_id, created_at ASC);
 
+    CREATE TABLE IF NOT EXISTS ai_agent_memories (
+      id TEXT PRIMARY KEY,
+      owner_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      category TEXT NOT NULL DEFAULT 'business_rule',
+      memory_key TEXT NOT NULL DEFAULT '',
+      content TEXT NOT NULL,
+      confidence INTEGER NOT NULL DEFAULT 85,
+      source_session_id TEXT NOT NULL DEFAULT '',
+      use_count INTEGER NOT NULL DEFAULT 0,
+      last_used_at TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS ai_agent_memories_owner_idx ON ai_agent_memories(owner_id, updated_at DESC);
+    CREATE INDEX IF NOT EXISTS ai_agent_memories_key_idx ON ai_agent_memories(owner_id, memory_key);
+
     CREATE TABLE IF NOT EXISTS ai_mcp_api_keys (
       id TEXT PRIMARY KEY,
       owner_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,

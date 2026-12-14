@@ -328,3 +328,154 @@ test('Non-revenue classification, flexible bank selector, and exact amount/date/
     await db.prepare('DELETE FROM users WHERE id = ?').run(uid);
   }
 });
+
+test('Zero-default numeric filters (amount=0/minAmount=0/maxAmount=0), asset candidate discovery, asset creation, global search, and persistent Vico memory work end-to-end', async () => {
+  await initDatabaseSchema();
+  const uid = `test-vico-smart-${crypto.randomUUID()}`;
+  const bankId = `test-vico-bank-${crypto.randomUUID()}`;
+  const accNo = `8888${crypto.randomInt(100000, 999999)}`;
+  const btxOutId = `test-vico-btx-${crypto.randomUUID()}`;
+  const cashOutId = `test-vico-cash-${crypto.randomUUID()}`;
+  const einvId = `test-vico-einv-${crypto.randomUUID()}`;
+  const ts = new Date().toISOString();
+  const createdAssetKeys = [];
+
+  await db.prepare(`
+    INSERT INTO users (id, email, name, employee_code, role, password_hash, is_active, created_at, updated_at, role_code)
+    VALUES (?, ?, 'Vico Smart Tester', ?, 'ADMIN', 'hash', 1, ?, ?, '')
+  `).run(uid, `${uid}@example.com`, `NV-${crypto.randomInt(10000, 99999)}`, ts, ts);
+  await db.prepare(`
+    INSERT INTO finance_bank_accounts (id, bank_name, account_number, account_holder, branch, opening_balance, status, created_by, created_at, updated_at, provider)
+    VALUES (?, 'TestSmartBank', ?, 'KIYOVN', '', 0, 'Đang hoạt động', ?, ?, ?, 'sepay')
+  `).run(bankId, accNo, uid, ts, ts);
+  await db.prepare(`
+    INSERT INTO tax_hub_bank_transactions (id, bank_account_id, provider, provider_tx_id, bank_brand, account_number, transaction_date, transfer_type, amount, content, reconcile_status, raw_json, created_at, updated_at)
+    VALUES (?, ?, 'sepay', ?, 'TestSmartBank', ?, '2026-12-13 18:08:00', 'out', 2300000, 'THANH TOAN LINH KIEN MAY TINH X99 JGINYUE E5 2696v3 x2 NGUON HYPER 750', 'matched', '{}', ?, ?)
+  `).run(btxOutId, bankId, btxOutId, accNo, ts, ts);
+  await db.prepare(`
+    INSERT INTO finance_cash_transactions (id, code, transaction_type, source, category, amount, transaction_date, counterparty, account_name, status, note, source_document, journal_lines_json, created_by, created_at, updated_at, source_account_id)
+    VALUES (?, 'PCNH-SMART-X99', 'Chi', 'bank', 'Chi mua công cụ dụng cụ và linh kiện', 2300000, '2026-12-13', 'Shopee Linh Kiện', 'TestSmartBank', 'Đã hoàn thành', 'THANH TOAN LINH KIEN MAY TINH X99 JGINYUE E5 2696v3 x2 NGUON HYPER 750', ?, '[{"debitAccount":"153","creditAccount":"112","amount":2300000}]', ?, ?, ?, ?)
+  `).run(cashOutId, `bank-tx:${btxOutId}`, uid, ts, ts, bankId);
+  await db.prepare(`
+    INSERT INTO tax_hub_einvoices (id, app_code, external_id, reference_code, provider, environment, invoice_series, invoice_number, cqt_code, issued_date, currency, subtotal_amount, vat_rate, vat_amount, total_amount, buyer_json, items_json, status, bank_tx_id, cash_transaction_id, created_at, updated_at)
+    VALUES (?, 'kiyovn', ?, ?, 'sepay', 'production', '1C26TYY', '888123', 'CQT-SMART', '2026-12-13', 'VND', 100000, 10, 10000, 110000, '{"name":"Khách Smart"}', '[]', 'issued', '', '', ?, ?)
+  `).run(einvId, einvId, einvId, ts, ts);
+
+  const ctx = { user: { id: uid, name: 'Vico Smart Tester', role: 'ADMIN' }, sessionId: 'sess-smart-1' };
+
+  try {
+    // 1. Exact Codex zero-default arguments MUST NOT filter out valid transactions!
+    const bankOutZero = await executeMcpTool('finance_list_bank_transactions', {
+      bankAccountId: 'TestSmartBank',
+      search: '',
+      transferType: 'out',
+      amount: 0,
+      minAmount: 0,
+      maxAmount: 0,
+      dateFrom: '',
+      dateTo: '',
+      unpostedOnly: false,
+      limit: 200,
+    }, ctx);
+    assert.equal(bankOutZero.ok, true);
+    assert.ok(bankOutZero.result.totalMatched >= 1, 'Bank out with amount=0/maxAmount=0 must still return outflows');
+    assert.ok(bankOutZero.result.items.some((x) => x.id === btxOutId && x.amount === 2300000));
+
+    const cashOutZero = await executeMcpTool('finance_list_cash_transactions', {
+      type: 'Chi',
+      bankAccountId: 'TestSmartBank',
+      bankTxId: '',
+      search: '',
+      amount: 0,
+      minAmount: 0,
+      maxAmount: 0,
+      dateFrom: '',
+      dateTo: '',
+      sortBy: 'created_at',
+      limit: 200,
+    }, ctx);
+    assert.equal(cashOutZero.ok, true);
+    assert.ok(cashOutZero.result.totalMatched >= 1, 'Cash Chi with amount=0/maxAmount=0 must still return vouchers');
+    assert.ok(cashOutZero.result.items.some((x) => x.code === 'PCNH-SMART-X99'));
+
+    const einvZero = await executeMcpTool('finance_list_einvoices', {
+      search: '888123',
+      status: '',
+      environment: 'all',
+      amount: 0,
+      minAmount: 0,
+      maxAmount: 0,
+      dateFrom: '',
+      dateTo: '',
+      limit: 50,
+    }, ctx);
+    assert.equal(einvZero.ok, true);
+    assert.ok(einvZero.result.totalMatched >= 1, 'E-invoice with amount=0/maxAmount=0 must still return invoices');
+
+    // 2. Asset candidate discovery automatically spots X99 computer hardware purchase
+    const candRes = await executeMcpTool('assets_find_candidates_from_finance', { includeAllOutflows: true }, ctx);
+    assert.equal(candRes.ok, true);
+    const x99Cand = candRes.result.recommendedAssetCandidates.find((c) => c.voucherCode === 'PCNH-SMART-X99');
+    assert.ok(x99Cand, 'Must detect PCNH-SMART-X99 hardware purchase as an asset candidate');
+    assert.equal(x99Cand.suggestedAssetClass, 'Công cụ dụng cụ');
+    assert.equal(x99Cand.suggestedAssetCategory, 'Máy chủ & Hạ tầng IDC');
+
+    // 3. Dedicated assets_create_item creates law-compliant asset and prevents <30M TSCĐ mistake
+    const createAssetRes = await executeMcpTool('assets_create_item', {
+      name: 'Linh kiện máy tính X99 JGINYUE E5 2696v3 x2 + Nguồn Hyper 750',
+      originalPrice: 2300000,
+      purchaseDate: '2026-12-13',
+      category: 'Máy chủ & Hạ tầng IDC',
+      assetClass: 'Tài sản cố định hữu hình', // Intentionally wrong for <30M; tool auto-corrects to CCDC!
+      supplier: 'Shopee Linh Kiện',
+      ownershipProof: 'PCNH-SMART-X99',
+    }, ctx);
+    assert.equal(createAssetRes.ok, true, `assets_create_item failed: ${createAssetRes.error}`);
+    assert.equal(createAssetRes.result.createdCount, 1);
+    assert.equal(createAssetRes.result.items[0].assetClass, 'Công cụ dụng cụ');
+    createdAssetKeys.push(createAssetRes.result.items[0].key);
+
+    // 4. Global search finds X99 across bank, cash, and newly created assets in 1 call
+    const globalRes = await executeMcpTool('erp_global_search', { query: 'X99 JGINYUE' }, ctx);
+    assert.equal(globalRes.ok, true);
+    assert.ok(globalRes.result.counts.bankTransactions >= 1);
+    assert.ok(globalRes.result.counts.cashTransactions >= 1);
+    assert.ok(globalRes.result.counts.assets >= 1);
+
+    // 5. Persistent long-term Vico memory save, upsert dedupe, list, and delete
+    const mem1 = await executeMcpTool('vico_memory_save', {
+      category: 'business_rule',
+      memoryKey: 'x99_server_rule',
+      content: 'Các khoản mua linh kiện X99 là máy chủ của Phòng Công nghệ thông tin.',
+    }, ctx);
+    assert.equal(mem1.ok, true);
+    assert.equal(mem1.result.updated, false);
+
+    const mem1Update = await executeMcpTool('vico_memory_save', {
+      category: 'business_rule',
+      memoryKey: 'x99_server_rule',
+      content: 'Các khoản mua linh kiện X99 gộp thành máy chủ IDC của Phòng Công nghệ thông tin.',
+    }, ctx);
+    assert.equal(mem1Update.ok, true);
+    assert.equal(mem1Update.result.updated, true);
+
+    const memList = await executeMcpTool('vico_memory_list', {}, ctx);
+    assert.equal(memList.ok, true);
+    assert.equal(memList.result.total, 1);
+    assert.match(memList.result.memories[0].content, /máy chủ IDC/);
+
+    const memDel = await executeMcpTool('vico_memory_delete', { id: mem1.result.id }, ctx);
+    assert.equal(memDel.ok, true);
+    assert.equal(memDel.result.deleted, true);
+  } finally {
+    for (const k of createdAssetKeys) {
+      await db.prepare("DELETE FROM collection_records WHERE scope = 'asset_items' AND record_key = ?").run(k);
+    }
+    await db.prepare('DELETE FROM ai_agent_memories WHERE owner_id = ?').run(uid);
+    await db.prepare('DELETE FROM tax_hub_einvoices WHERE id = ?').run(einvId);
+    await db.prepare('DELETE FROM finance_cash_transactions WHERE id = ?').run(cashOutId);
+    await db.prepare('DELETE FROM tax_hub_bank_transactions WHERE id = ?').run(btxOutId);
+    await db.prepare('DELETE FROM finance_bank_accounts WHERE id = ?').run(bankId);
+    await db.prepare('DELETE FROM users WHERE id = ?').run(uid);
+  }
+});

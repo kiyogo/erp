@@ -5886,12 +5886,14 @@ export async function handleTaxHubRequest({
     const sourceFilter = String(url.searchParams.get('sourceFilter') || 'all').trim();
     const categoryFilter = String(url.searchParams.get('categoryFilter') || '').trim();
     const sortBy = String(url.searchParams.get('sortBy') || '').trim();
-    const exactAmountParam = url.searchParams.get('amount');
-    const exactAmount = exactAmountParam !== null && exactAmountParam !== '' ? Number(exactAmountParam) : null;
-    const minAmountParam = url.searchParams.get('minAmount');
-    const minAmount = minAmountParam !== null && minAmountParam !== '' ? Number(minAmountParam) : null;
-    const maxAmountParam = url.searchParams.get('maxAmount');
-    const maxAmount = maxAmountParam !== null && maxAmountParam !== '' ? Number(maxAmountParam) : null;
+    const parsePositiveAmountParam = (rawVal) => {
+      if (rawVal === null || rawVal === undefined || String(rawVal).trim() === '') return null;
+      const n = Number(rawVal);
+      return Number.isFinite(n) && n > 0 ? n : null;
+    };
+    const exactAmount = parsePositiveAmountParam(url.searchParams.get('amount'));
+    const minAmount = parsePositiveAmountParam(url.searchParams.get('minAmount'));
+    const maxAmount = parsePositiveAmountParam(url.searchParams.get('maxAmount'));
     const syncGatewayFirst = url.searchParams.get('syncGatewayFirst') === '1' || url.searchParams.get('syncGatewayFirst') === 'true';
     const hasPageParam = url.searchParams.has('page');
     const page = Math.max(1, Math.floor(Number(url.searchParams.get('page') || 1)) || 1);
