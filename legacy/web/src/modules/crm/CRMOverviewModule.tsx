@@ -9,6 +9,7 @@ import {
   RiseOutlined,
 } from '@ant-design/icons';
 import { Button, Input, Modal, Select, message } from '../../custom-ui';
+import { ExportMenuButton } from '../../components/common/ExportMenuButton';
 import { collectionsApi, financeDocumentsApi, crmContactsApi, systemApi, FinanceDocument, type CrmContact } from '../../api/endpoints';
 import { useAuth } from '../../context/AuthContext';
 import { NO_DEPARTMENT, activitySummary, monthlySales, overdueReceivables, revenueDocs, saleNet, salesByCustomerKind, salesByDepartment, salesByItem, salesBySalesperson, targetPeriodsForFilter, targetProgress, topCustomers } from './crmOverviewRules';
@@ -63,42 +64,44 @@ const MetricCard: React.FC<MetricCardProps> = ({ title, value, badge, bgColor, t
   return (
     <div
       style={{
-        backgroundColor: bgColor,
+        backgroundColor: 'var(--bg-surface, #FFFFFF)',
+        border: '1px solid var(--border-color, #E2E8F0)',
         borderRadius: 8,
-        padding: '16px 20px',
-        color: '#FFFFFF',
+        padding: '16px 18px',
+        color: 'var(--text-primary, #0F172A)',
         display: 'flex',
         flexDirection: 'column',
         justifyContent: 'space-between',
-        minHeight: 104,
-        boxShadow: '0 1px 3px rgba(0, 0, 0, 0.1)',
+        minHeight: 102,
         position: 'relative',
-        transition: 'transform 0.15s ease, box-shadow 0.15s ease',
+        transition: 'border-color 0.15s ease',
       }}
     >
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-        <span style={{ fontSize: 14, color: 'rgba(255, 255, 255, 0.95)' }}>{title}</span>
-        <span title={tooltipText} style={{ cursor: 'pointer', opacity: 0.85, fontSize: 13 }}>
+        <span style={{ fontSize: 13, color: 'var(--text-muted, #64748B)' }}>{title}</span>
+        <span title={tooltipText} style={{ cursor: 'pointer', color: 'var(--text-muted, #64748B)', fontSize: 13 }}>
           <InfoCircleOutlined />
         </span>
       </div>
-      <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', marginTop: 10 }}>
-        <span style={{ fontSize: 32, lineHeight: 1 }}>{value}</span>
-        {badge && <div
-          style={{
-            backgroundColor: 'rgba(255, 255, 255, 0.22)',
-            borderRadius: 4,
-            padding: '2px 8px',
-            fontSize: 12,
-            display: 'flex',
-            alignItems: 'center',
-            gap: 4,
-            color: '#FFFFFF',
-          }}
-        >
-          <RiseOutlined style={{ fontSize: 10 }} />
-          <span>{badge}</span>
-        </div>}
+      <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 8, marginTop: 10 }}>
+        <span style={{ fontSize: 26, lineHeight: 1.15, color: bgColor }}>{value}</span>
+        {badge && (
+          <div
+            style={{
+              backgroundColor: 'var(--color-accent-soft, #E0F2F1)',
+              borderRadius: 4,
+              padding: '2px 8px',
+              fontSize: 12,
+              display: 'flex',
+              alignItems: 'center',
+              gap: 4,
+              color: '#009688',
+            }}
+          >
+            <RiseOutlined style={{ fontSize: 10 }} />
+            <span>{badge}</span>
+          </div>
+        )}
       </div>
     </div>
   );
@@ -130,14 +133,14 @@ const MonthBars: React.FC<{ values: number[]; targets?: number[] }> = ({ values,
         {values.map((value, index) => (
           <div key={index} title={`Tháng ${index + 1}: ${value.toLocaleString('vi-VN')} ₫${targets ? ` / mục tiêu ${targets[index].toLocaleString('vi-VN')} ₫` : ''}`} style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4, height: '100%', justifyContent: 'flex-end' }}>
             <div style={{ width: '100%', display: 'flex', alignItems: 'flex-end', gap: 2 }}>
-              {targets && bar(targets[index], '#CBD5E1')}
-              {bar(value, '#2563EB')}
+              {targets && bar(targets[index], 'var(--border-color, #CBD5E1)')}
+              {bar(value, '#009688')}
             </div>
-            <span style={{ fontSize: 10.5, color: '#64748B' }}>T{index + 1}</span>
+            <span style={{ fontSize: 10.5, color: 'var(--text-muted, #64748B)' }}>T{index + 1}</span>
           </div>
         ))}
       </div>
-      {targets && <div style={{ display: 'flex', gap: 12, fontSize: 11.5, color: '#64748B', marginTop: 6 }}><span><span style={{ display: 'inline-block', width: 10, height: 10, background: '#CBD5E1', borderRadius: 2, marginRight: 4 }} />Mục tiêu</span><span><span style={{ display: 'inline-block', width: 10, height: 10, background: '#2563EB', borderRadius: 2, marginRight: 4 }} />Thực hiện</span></div>}
+      {targets && <div style={{ display: 'flex', gap: 12, fontSize: 11.5, color: 'var(--text-muted, #64748B)', marginTop: 6 }}><span><span style={{ display: 'inline-block', width: 10, height: 10, background: 'var(--border-color, #CBD5E1)', borderRadius: 2, marginRight: 4 }} />Mục tiêu</span><span><span style={{ display: 'inline-block', width: 10, height: 10, background: '#009688', borderRadius: 2, marginRight: 4 }} />Thực hiện</span></div>}
     </div>
   );
 };
@@ -148,12 +151,12 @@ const BarList: React.FC<{ rows: Array<{ label: string; value: number; note: stri
     <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
       {rows.map((row) => (
         <div key={row.label}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, fontSize: 12.5, color: '#334155', marginBottom: 4 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, fontSize: 12.5, color: 'var(--text-secondary, #334155)', marginBottom: 4 }}>
             <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{row.label}</span>
-            <span style={{ color: '#64748B', whiteSpace: 'nowrap' }}>{row.note}</span>
+            <span style={{ color: 'var(--text-muted, #64748B)', whiteSpace: 'nowrap' }}>{row.note}</span>
           </div>
-          <div style={{ height: 8, background: '#F1F5F9', borderRadius: 4 }}>
-            <div style={{ width: `${Math.round(row.value / max * 100)}%`, height: '100%', background: '#2563EB', borderRadius: 4 }} />
+          <div style={{ height: 8, background: 'var(--bg-subtle, #F1F5F9)', borderRadius: 4 }}>
+            <div style={{ width: `${Math.round(row.value / max * 100)}%`, height: '100%', background: '#009688', borderRadius: 4 }} />
           </div>
         </div>
       ))}
@@ -189,32 +192,31 @@ const ChartCard: React.FC<ChartCardProps> = ({
   return (
     <div
       style={{
-        backgroundColor: '#FFFFFF',
+        backgroundColor: 'var(--bg-surface, #FFFFFF)',
         borderRadius: 8,
-        border: '1px solid #E2E8F0',
+        border: '1px solid var(--border-color, #E2E8F0)',
         padding: '16px 20px',
         display: 'flex',
         flexDirection: 'column',
         justifyContent: 'space-between',
-        minHeight: 280,
-        boxShadow: '0 1px 2px rgba(0, 0, 0, 0.04)',
+        minHeight: 270,
       }}
     >
       <div>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginBottom: 8 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <h3 style={{ fontSize: 14, color: '#1E293B', margin: 0 }}>{title}</h3>
+            <h3 style={{ fontSize: 14, color: 'var(--text-primary, #0F172A)', margin: 0 }}>{title}</h3>
             {extraHeader}
           </div>
           {subtitle && (
-            <span style={{ fontSize: 12, color: '#64748B', backgroundColor: '#F1F5F9', padding: '2px 8px', borderRadius: 4 }}>
+            <span style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', backgroundColor: 'var(--bg-subtle, #F1F5F9)', padding: '2px 8px', borderRadius: 4 }}>
               {subtitle}
             </span>
           )}
         </div>
 
         {topMetric !== undefined && (
-          <div style={{ fontSize: 28, color: '#1E293B', marginBottom: 12 }}>
+          <div style={{ fontSize: 24, color: 'var(--text-primary, #0F172A)', marginBottom: 12 }}>
             {topMetric}
           </div>
         )}
@@ -222,32 +224,23 @@ const ChartCard: React.FC<ChartCardProps> = ({
         {children ? (
           children
         ) : (
-          <div
-            style={{
-              height: 160,
-              display: 'flex',
-              flexDirection: 'column',
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: 8,
-            }}
-          >
+          <div className="kiyovn-empty-box">
             {renderEmptySvg()}
-            <span style={{ fontSize: 13, color: '#94A3B8' }}>{emptyText}</span>
+            <span style={{ fontSize: 13, color: 'var(--text-muted, #64748B)' }}>{emptyText}</span>
           </div>
         )}
       </div>
 
       <div
         style={{
-          borderTop: '1px solid #F1F5F9',
+          borderTop: '1px solid var(--border-color, #F1F5F9)',
           paddingTop: 10,
           marginTop: 12,
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
           fontSize: 12,
-          color: '#94A3B8',
+          color: 'var(--text-muted, #64748B)',
         }}
       >
         <span>Số liệu tính đến: {timestamp}</span>
@@ -256,7 +249,7 @@ const ChartCard: React.FC<ChartCardProps> = ({
           style={{
             background: 'none',
             border: 'none',
-            color: '#2563EB',
+            color: '#009688',
             cursor: 'pointer',
             fontSize: 12,
             padding: 0,
@@ -442,30 +435,19 @@ export const CRMOverviewModule: React.FC = () => {
       >
         {/* Title dropdown */}
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-          <h2 style={{ fontSize: 18, color: '#0F172A', margin: 0, display: 'flex', alignItems: 'center', gap: 6 }}>
-            <span>Tình hình kinh doanh</span>
+          <h2 style={{ fontSize: 20, color: 'var(--text-primary, #0F172A)', margin: 0, display: 'flex', alignItems: 'center', gap: 6 }}>
+            <span>Tổng quan kinh doanh</span>
           </h2>
-          <button
+          <Button
+            className="ant-btn-square-icon"
+            icon={<ReloadOutlined spin={loading} />}
             onClick={() => void loadDashboardData()}
             title="Làm mới toàn bộ dữ liệu"
-            style={{
-              background: 'none',
-              border: 'none',
-              cursor: 'pointer',
-              color: '#64748B',
-              fontSize: 14,
-              padding: 4,
-              display: 'flex',
-              alignItems: 'center',
-            }}
-          >
-            <ReloadOutlined spin={loading} />
-          </button>
+          />
         </div>
 
         {/* Right filter controls */}
         <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
-          {/* Lọc theo phòng ban của nhân viên bán hàng ghi trên chứng từ; chứng từ chưa gán nhân viên chỉ tính khi chọn toàn doanh nghiệp. */}
           <Select
             value={orgUnit}
             onChange={(val) => setOrgUnit(String(val))}
@@ -478,19 +460,20 @@ export const CRMOverviewModule: React.FC = () => {
               display: 'flex',
               alignItems: 'center',
               gap: 6,
-              backgroundColor: '#FFFFFF',
-              border: '1px solid #CBD5E1',
+              height: 32,
+              backgroundColor: 'var(--bg-surface, #FFFFFF)',
+              border: '1px solid var(--border-color, #CBD5E1)',
               borderRadius: 6,
-              padding: '5px 12px',
+              padding: '0 12px',
               fontSize: 13,
-              color: '#334155',
+              color: 'var(--text-secondary, #334155)',
             }}
           >
-            <ShopOutlined style={{ color: '#2563EB' }} />
+            <ShopOutlined style={{ color: '#009688' }} />
             <span style={{ maxWidth: 220, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
               {companyName}
             </span>
-            <ApartmentOutlined style={{ color: '#64748B', fontSize: 12 }} />
+            <ApartmentOutlined style={{ color: 'var(--text-muted, #64748B)', fontSize: 12 }} />
           </div>
 
           <Select
@@ -507,34 +490,39 @@ export const CRMOverviewModule: React.FC = () => {
             ]}
           />
 
+          <ExportMenuButton
+            label="Xuất"
+            fileName={`Tong_quan_kinh_doanh_${timeFilter}`}
+            title="Tổng quan tình hình kinh doanh"
+            getMatrix={() => ({
+              headers: ['Chỉ tiêu kinh doanh', 'Giá trị', 'Ghi chú'],
+              rows: [
+                ['Số lượng đơn hàng', stats.orderCount, `${activity.quotes.count} báo giá`],
+                ['Giá trị đơn hàng (VND)', stats.orderValue, ''],
+                ['Thực thu đơn hàng (VND)', stats.collectedValue, ''],
+                ['Còn phải thu đơn hàng (VND)', stats.remainingValue, `${overdue.count} chứng từ quá hạn`],
+                ['Khách hàng trong danh bạ', customers.length, ''],
+              ],
+            })}
+          />
+
           <Button
+            icon={<FileTextOutlined />}
             onClick={() => setAiModalVisible(true)}
             style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: 6,
-              borderRadius: 6,
-              borderColor: '#93C5FD',
-              color: '#1D4ED8',
-              backgroundColor: '#EFF6FF',
+              borderColor: '#009688',
+              color: '#009688',
+              backgroundColor: 'var(--color-accent-soft, #E0F2F1)',
             }}
           >
-            <FileTextOutlined />
-            <span>Tóm tắt kinh doanh</span>
+            Tóm tắt kinh doanh
           </Button>
 
           <Button
+            icon={<EditOutlined />}
             onClick={() => { setDraftHidden(hiddenWidgets); setEditModalVisible(true); }}
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: 6,
-              borderRadius: 6,
-              color: '#334155',
-            }}
           >
-            <EditOutlined />
-            <span>Sửa</span>
+            Tùy chỉnh
           </Button>
 
         </div>
@@ -549,15 +537,15 @@ export const CRMOverviewModule: React.FC = () => {
           marginBottom: 12,
         }}
       >
-        <span style={{ fontSize: 15, color: '#0F172A' }}>Tổng quan</span>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12, color: '#64748B' }}>
+        <span style={{ fontSize: 15, color: 'var(--text-primary, #0F172A)' }}>Chỉ tiêu tổng quan</span>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12, color: 'var(--text-muted, #64748B)' }}>
           <span>Số liệu tính đến: {timestamp}</span>
           <button
             onClick={() => void loadDashboardData()}
             style={{
               background: 'none',
               border: 'none',
-              color: '#2563EB',
+              color: '#009688',
               cursor: 'pointer',
               padding: 0,
             }}
@@ -567,41 +555,41 @@ export const CRMOverviewModule: React.FC = () => {
         </div>
       </div>
 
-      {/* 4 Colored KPI Cards (Row 1) */}
+      {/* 4 Unified KIYOVN KPI Cards (Row 1) */}
       <div
         style={{
           display: 'grid',
           gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
-          gap: 16,
-          marginBottom: 20,
+          gap: 14,
+          marginBottom: 16,
         }}
       >
         <MetricCard
           title="Số lượng đơn hàng"
           value={stats.orderCount}
           badge={activity.quotes.count ? `${activity.quotes.count} báo giá` : ''}
-          bgColor="#5E48E8"
+          bgColor="#009688"
           tooltipText="Số đơn bán, hợp đồng bán trong kỳ (không tính báo giá, chứng từ đã hủy)"
         />
         <MetricCard
           title="Giá trị đơn hàng"
           value={stats.orderValue.toLocaleString('vi-VN')}
           badge=""
-          bgColor="#2563EB"
+          bgColor="var(--text-primary, #0F172A)"
           tooltipText="Giá trị đơn bán, hợp đồng bán trong kỳ, đã trừ hàng trả lại và giảm giá"
         />
         <MetricCard
           title="Thực thu đơn hàng"
           value={stats.collectedValue.toLocaleString('vi-VN')}
           badge={stats.orderValue ? `${Math.round(stats.collectedValue / stats.orderValue * 100)}%` : ''}
-          bgColor="#0EA5E9"
+          bgColor="#16A34A"
           tooltipText="Số tiền khách hàng đã thanh toán thực tế"
         />
         <MetricCard
           title="Còn phải thu đơn hàng"
           value={stats.remainingValue.toLocaleString('vi-VN')}
           badge={overdue.count ? `${overdue.count} quá hạn` : ''}
-          bgColor="#F97316"
+          bgColor="#D97706"
           tooltipText="Công nợ còn phải thu của các đơn hàng"
         />
       </div>
@@ -628,22 +616,22 @@ export const CRMOverviewModule: React.FC = () => {
               ['Đơn, hợp đồng đang triển khai', activity.inProgress],
               ['Đơn, hợp đồng đã bàn giao', activity.delivered],
             ].map(([label, item]: any) => (
-              <div key={label} style={{ display: 'flex', justifyContent: 'space-between', padding: '8px 10px', background: '#F8FAFC', borderRadius: 6 }}>
-                <span style={{ color: '#475569' }}>{label}</span>
-                <span style={{ color: '#0F172A' }}>{item.count} chứng từ · {money(item.value)}</span>
+              <div key={label} style={{ display: 'flex', justifyContent: 'space-between', padding: '8px 0', borderBottom: '1px solid var(--border-color, #F1F5F9)' }}>
+                <span style={{ color: 'var(--text-secondary, #475569)' }}>{label}</span>
+                <span style={{ color: 'var(--text-primary, #0F172A)' }}>{item.count} chứng từ · {money(item.value)}</span>
               </div>
             ))}
-            <div style={{ display: 'flex', justifyContent: 'space-between', padding: '8px 10px', background: overdue.count ? '#FEF2F2' : '#F8FAFC', borderRadius: 6 }}>
-              <span style={{ color: '#475569' }}>Công nợ quá hạn (tất cả kỳ)</span>
-              <span style={{ color: overdue.count ? '#DC2626' : '#0F172A' }}>{overdue.count} chứng từ · {money(overdue.value)}</span>
+            <div style={{ display: 'flex', justifyContent: 'space-between', padding: '8px 0', borderBottom: '1px solid var(--border-color, #F1F5F9)' }}>
+              <span style={{ color: 'var(--text-secondary, #475569)' }}>Công nợ quá hạn</span>
+              <span style={{ color: overdue.count ? '#DC2626' : 'var(--text-primary, #0F172A)' }}>{overdue.count} chứng từ · {money(overdue.value)}</span>
             </div>
-            <div style={{ display: 'flex', justifyContent: 'space-between', padding: '8px 10px', background: '#F8FAFC', borderRadius: 6 }}>
-              <span style={{ color: '#475569' }}>Khách hàng trong danh bạ</span>
-              <span style={{ color: '#0F172A' }}>{customers.length}</span>
+            <div style={{ display: 'flex', justifyContent: 'space-between', padding: '8px 0', borderBottom: '1px solid var(--border-color, #F1F5F9)' }}>
+              <span style={{ color: 'var(--text-secondary, #475569)' }}>Khách hàng trong danh bạ</span>
+              <span style={{ color: 'var(--text-primary, #0F172A)' }}>{customers.length}</span>
             </div>
-            <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, padding: '8px 10px', background: '#F8FAFC', borderRadius: 6 }}>
-              <span style={{ color: '#475569' }}>Mục tiêu kỳ đang lọc</span>
-              <span style={{ color: '#0F172A', textAlign: 'right' }}>{periodTargetText}</span>
+            <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, padding: '8px 0' }}>
+              <span style={{ color: 'var(--text-secondary, #475569)' }}>Mục tiêu kỳ đang lọc</span>
+              <span style={{ color: 'var(--text-primary, #0F172A)', textAlign: 'right' }}>{periodTargetText}</span>
             </div>
           </div>
         </ChartCard>)}

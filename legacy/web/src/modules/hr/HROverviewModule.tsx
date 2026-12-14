@@ -10,6 +10,7 @@ import {
   TeamOutlined,
 } from '@ant-design/icons';
 import { Button, message } from '../../custom-ui';
+import { ExportMenuButton } from '../../components/common/ExportMenuButton';
 import { contractsApi, employeesApi, type ContractPayload, type EnterpriseEmployee } from '../../api/endpoints';
 
 type DepartmentSummary = {
@@ -19,7 +20,7 @@ type DepartmentSummary = {
   color: string;
 };
 
-const DEPARTMENT_COLORS = ['#009688', '#2563EB', '#D97706', '#7C3AED', '#16A34A', '#DC2626', '#0EA5E9', '#F59E0B'];
+const DEPARTMENT_COLORS = ['#009688', '#0F766E', '#14B8A6', '#D97706', '#16A34A', '#DC2626', '#0EA5E9', '#64748B'];
 
 const formatCurrencyCompact = (amount: number) => {
   if (amount >= 1_000_000_000) return `${(amount / 1_000_000_000).toFixed(2)} Tỷ VNĐ`;
@@ -68,7 +69,7 @@ export const HROverviewModule: React.FC = () => {
     void loadDashboard();
   }, []);
 
-  const today = useMemo(() => new Date('2026-08-29T00:00:00'), []);
+  const today = useMemo(() => new Date(), []);
 
   const stats = useMemo(() => {
     const activeEmployees = employees.filter((employee) => employee.status !== 'Đã nghỉ việc');
@@ -138,67 +139,90 @@ export const HROverviewModule: React.FC = () => {
   }, [contracts, employees, today]);
 
   return (
-    <div className="k-page-container">
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 14, marginBottom: 18 }}>
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '16px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Tổng nhân sự đang hoạt động</div>
-          <div style={{ fontSize: 26, fontWeight: 800, color: '#009688', marginTop: 4 }}>
+    <div className="kiyovn-overview-page">
+      <div className="kiyovn-overview-header">
+        <div>
+          <h1 className="kiyovn-overview-title">Tổng quan nhân sự</h1>
+          <div className="kiyovn-overview-subtitle">Thống kê quy mô nhân sự, quỹ lương cơ bản và tình trạng hợp đồng lao động.</div>
+        </div>
+        <ExportMenuButton
+          label="Xuất"
+          fileName="Tong_quan_nhan_su"
+          title="Tổng quan nhân sự doanh nghiệp"
+          getMatrix={() => ({
+            headers: ['Chỉ tiêu nhân sự', 'Giá trị', 'Ghi chú'],
+            rows: [
+              ['Tổng nhân sự đang hoạt động', stats.totalEmployees, `${stats.newThisMonth} nhân sự mới trong tháng`],
+              ['Nhân sự chính thức', stats.officialEmployees, `${stats.officialRate.toFixed(1)}% chính thức`],
+              ['Nhân sự thử việc', stats.probationEmployees, ''],
+              ['Quỹ lương cơ bản tháng (VND)', stats.monthlyPayroll, ''],
+              ['Hợp đồng sắp hết hạn (30 ngày)', stats.soonExpiringContracts, ''],
+              ['Hợp đồng chờ ký', stats.pendingSignContracts, ''],
+            ],
+          })}
+        />
+      </div>
+
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 14 }}>
+        <div className="kiyovn-kpi-card">
+          <div style={{ fontSize: 13, color: 'var(--text-muted, #64748B)' }}>Tổng nhân sự đang hoạt động</div>
+          <div style={{ fontSize: 26, color: '#009688', marginTop: 2 }}>
             {stats.totalEmployees} nhân sự
           </div>
-          <div style={{ fontSize: 11.5, color: '#16A34A', marginTop: 4, display: 'flex', alignItems: 'center', gap: 4 }}>
+          <div style={{ fontSize: 12, color: '#16A34A', display: 'flex', alignItems: 'center', gap: 4 }}>
             <RiseOutlined /> {stats.newThisMonth} nhân sự vào làm trong tháng này
           </div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '16px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Cơ cấu trạng thái nhân sự</div>
-          <div style={{ fontSize: 26, fontWeight: 800, color: '#2563EB', marginTop: 4 }}>
+        <div className="kiyovn-kpi-card">
+          <div style={{ fontSize: 13, color: 'var(--text-muted, #64748B)' }}>Cơ cấu trạng thái nhân sự</div>
+          <div style={{ fontSize: 26, color: 'var(--text-primary, #0F172A)', marginTop: 2 }}>
             {stats.officialEmployees} / {stats.totalEmployees}
           </div>
-          <div style={{ fontSize: 11.5, color: '#2563EB', marginTop: 4 }}>
+          <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>
             {stats.officialRate.toFixed(1)}% chính thức · {stats.probationEmployees} thử việc
           </div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '16px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Quỹ lương cơ bản / tháng</div>
-          <div style={{ fontSize: 26, fontWeight: 800, color: '#16A34A', marginTop: 4 }}>
+        <div className="kiyovn-kpi-card">
+          <div style={{ fontSize: 13, color: 'var(--text-muted, #64748B)' }}>Quỹ lương cơ bản / tháng</div>
+          <div style={{ fontSize: 26, color: '#16A34A', marginTop: 2 }}>
             {formatCurrencyCompact(stats.monthlyPayroll)}
           </div>
-          <div style={{ fontSize: 11.5, color: '#16A34A', marginTop: 4, display: 'flex', alignItems: 'center', gap: 4 }}>
+          <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', display: 'flex', alignItems: 'center', gap: 4 }}>
             <DollarOutlined /> Tính từ hồ sơ nhân sự đang hoạt động
           </div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '16px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Tình trạng hợp đồng cần lưu ý</div>
-          <div style={{ fontSize: 26, fontWeight: 800, color: '#7C3AED', marginTop: 4 }}>
+        <div className="kiyovn-kpi-card">
+          <div style={{ fontSize: 13, color: 'var(--text-muted, #64748B)' }}>Tình trạng hợp đồng cần lưu ý</div>
+          <div style={{ fontSize: 26, color: '#D97706', marginTop: 2 }}>
             {stats.soonExpiringContracts + stats.pendingSignContracts}
           </div>
-          <div style={{ fontSize: 11.5, color: '#7C3AED', marginTop: 4 }}>
+          <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>
             {stats.soonExpiringContracts} sắp hết hạn · {stats.pendingSignContracts} chờ ký
           </div>
         </div>
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(400px, 1fr))', gap: 16, marginBottom: 18 }}>
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 20 }}>
-          <div style={{ fontSize: 15, fontWeight: 700, color: '#0F172A', display: 'flex', alignItems: 'center', gap: 6, marginBottom: 14 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))', gap: 16 }}>
+        <div className="kiyovn-panel-card">
+          <div style={{ fontSize: 15, color: 'var(--text-primary, #0F172A)', display: 'flex', alignItems: 'center', gap: 6 }}>
             <PieChartOutlined style={{ color: '#009688' }} />
-            Phân Bổ Nhân Sự Theo Phòng Ban
+            Phân bổ nhân sự theo phòng ban
           </div>
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
             {stats.deptDistribution.length === 0 ? (
-              <div style={{ fontSize: 13, color: '#64748B' }}>Chưa có dữ liệu nhân sự để tổng hợp.</div>
+              <div style={{ fontSize: 13, color: 'var(--text-muted, #64748B)' }}>Chưa có dữ liệu nhân sự để tổng hợp.</div>
             ) : (
               stats.deptDistribution.map((item) => (
                 <div key={item.name}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, marginBottom: 4, gap: 12 }}>
-                    <span style={{ fontWeight: 600, color: '#1E293B' }}>{item.name}</span>
-                    <span style={{ fontWeight: 700, color: item.color, whiteSpace: 'nowrap' }}>{item.count} người ({item.percentage}%)</span>
+                    <span style={{ color: 'var(--text-primary, #0F172A)' }}>{item.name}</span>
+                    <span style={{ color: item.color, whiteSpace: 'nowrap' }}>{item.count} người ({item.percentage}%)</span>
                   </div>
-                  <div style={{ background: '#F1F5F9', height: 8, borderRadius: 4, overflow: 'hidden' }}>
+                  <div style={{ background: 'var(--bg-subtle, #F1F5F9)', height: 8, borderRadius: 4, overflow: 'hidden' }}>
                     <div style={{ width: `${item.percentage}%`, background: item.color, height: '100%', borderRadius: 4 }} />
                   </div>
                 </div>
@@ -207,29 +231,29 @@ export const HROverviewModule: React.FC = () => {
           </div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 20 }}>
-          <div style={{ fontSize: 15, fontWeight: 700, color: '#0F172A', display: 'flex', alignItems: 'center', gap: 6, marginBottom: 14 }}>
-            <BarChartOutlined style={{ color: '#2563EB' }} />
-            Chỉ Số Vận Hành Nhân Sự
+        <div className="kiyovn-panel-card">
+          <div style={{ fontSize: 15, color: 'var(--text-primary, #0F172A)', display: 'flex', alignItems: 'center', gap: 6 }}>
+            <BarChartOutlined style={{ color: '#009688' }} />
+            Chỉ số vận hành nhân sự
           </div>
 
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 18, marginTop: 10 }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
             <div>
               <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, marginBottom: 6, gap: 12 }}>
-                <span style={{ fontWeight: 600, color: '#1E293B' }}>Nhân sự chính thức</span>
-                <span style={{ color: '#64748B', fontWeight: 600 }}>{stats.officialEmployees}/{stats.totalEmployees || 0}</span>
+                <span style={{ color: 'var(--text-primary, #0F172A)' }}>Nhân sự chính thức</span>
+                <span style={{ color: 'var(--text-muted, #64748B)' }}>{stats.officialEmployees}/{stats.totalEmployees || 0}</span>
               </div>
-              <div style={{ display: 'flex', height: 10, borderRadius: 5, overflow: 'hidden', background: '#E2E8F0' }}>
-                <div style={{ width: `${stats.officialRate}%`, background: '#2563EB' }} title={`Chính thức: ${stats.officialRate.toFixed(1)}%`} />
+              <div style={{ display: 'flex', height: 8, borderRadius: 4, overflow: 'hidden', background: 'var(--bg-subtle, #F1F5F9)' }}>
+                <div style={{ width: `${stats.officialRate}%`, background: '#009688' }} title={`Chính thức: ${stats.officialRate.toFixed(1)}%`} />
               </div>
             </div>
 
             <div>
               <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, marginBottom: 6, gap: 12 }}>
-                <span style={{ fontWeight: 600, color: '#1E293B' }}>Nhân sự đã nghỉ việc</span>
-                <span style={{ fontWeight: 700, color: '#DC2626' }}>{stats.inactiveEmployees} hồ sơ</span>
+                <span style={{ color: 'var(--text-primary, #0F172A)' }}>Nhân sự đã nghỉ việc</span>
+                <span style={{ color: '#DC2626' }}>{stats.inactiveEmployees} hồ sơ</span>
               </div>
-              <div style={{ display: 'flex', height: 10, borderRadius: 5, overflow: 'hidden', background: '#E2E8F0' }}>
+              <div style={{ display: 'flex', height: 8, borderRadius: 4, overflow: 'hidden', background: 'var(--bg-subtle, #F1F5F9)' }}>
                 <div
                   style={{
                     width: `${employees.length > 0 ? (stats.inactiveEmployees / employees.length) * 100 : 0}%`,
@@ -240,17 +264,17 @@ export const HROverviewModule: React.FC = () => {
               </div>
             </div>
 
-            <div style={{ background: '#F8FAFC', border: '1px solid #E2E8F0', borderRadius: 8, padding: '12px 16px' }}>
-              <div style={{ fontSize: 13, fontWeight: 700, color: '#0F172A', display: 'flex', alignItems: 'center', gap: 6, marginBottom: 6 }}>
+            <div style={{ borderTop: '1px solid var(--border-color, #E2E8F0)', paddingTop: 12 }}>
+              <div style={{ fontSize: 13, color: 'var(--text-primary, #0F172A)', display: 'flex', alignItems: 'center', gap: 6, marginBottom: 6 }}>
                 <BellOutlined style={{ color: '#D97706' }} />
                 Cảnh báo nhân sự cần xử lý
               </div>
               {stats.alerts.length === 0 ? (
-                <div style={{ fontSize: 12.5, color: '#475569', lineHeight: 1.6 }}>
+                <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', lineHeight: 1.6 }}>
                   Chưa phát hiện cảnh báo vận hành từ dữ liệu nhân sự và hợp đồng hiện có.
                 </div>
               ) : (
-                <ul style={{ margin: 0, paddingLeft: 18, fontSize: 12.5, color: '#475569', lineHeight: 1.6 }}>
+                <ul style={{ margin: 0, paddingLeft: 18, fontSize: 12.5, color: 'var(--text-secondary, #475569)', lineHeight: 1.6 }}>
                   {stats.alerts.map((item) => (
                     <li key={item}>{item}</li>
                   ))}
@@ -259,19 +283,19 @@ export const HROverviewModule: React.FC = () => {
             </div>
 
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 12 }}>
-              <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 12, background: '#FCFCFD' }}>
-                <div style={{ fontSize: 12, color: '#64748B', marginBottom: 6, display: 'flex', alignItems: 'center', gap: 6 }}>
-                  <FileProtectOutlined style={{ color: '#7C3AED' }} />
+              <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 12 }}>
+                <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginBottom: 4, display: 'flex', alignItems: 'center', gap: 6 }}>
+                  <FileProtectOutlined style={{ color: '#D97706' }} />
                   Hợp đồng quá hạn
                 </div>
-                <div style={{ fontSize: 22, fontWeight: 800, color: '#7C3AED' }}>{stats.expiredContracts}</div>
+                <div style={{ fontSize: 22, color: '#D97706' }}>{stats.expiredContracts}</div>
               </div>
-              <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 12, background: '#FCFCFD' }}>
-                <div style={{ fontSize: 12, color: '#64748B', marginBottom: 6, display: 'flex', alignItems: 'center', gap: 6 }}>
+              <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 12 }}>
+                <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginBottom: 4, display: 'flex', alignItems: 'center', gap: 6 }}>
                   <TeamOutlined style={{ color: '#009688' }} />
                   Hợp đồng chờ ký
                 </div>
-                <div style={{ fontSize: 22, fontWeight: 800, color: '#009688' }}>{stats.pendingSignContracts}</div>
+                <div style={{ fontSize: 22, color: '#009688' }}>{stats.pendingSignContracts}</div>
               </div>
             </div>
           </div>
@@ -279,7 +303,7 @@ export const HROverviewModule: React.FC = () => {
       </div>
 
       {loading && (
-        <div style={{ fontSize: 12.5, color: '#64748B' }}>
+        <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>
           Đang đồng bộ dữ liệu tổng quan nhân sự...
         </div>
       )}

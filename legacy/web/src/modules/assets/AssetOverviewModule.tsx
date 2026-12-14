@@ -6,12 +6,12 @@ import {
   PieChartOutlined,
   ToolOutlined,
 } from '@ant-design/icons';
-import { Button, Progress, Tag, message } from '../../custom-ui';
-import { exportRowsToXlsx } from '../../utils/fileExporter';
+import { Progress, Segmented, Tag } from '../../custom-ui';
+import { ExportMenuButton } from '../../components/common/ExportMenuButton';
 import { auditLogsApi, type AuditLogEntry } from '../../api/endpoints';
 import { dataService, type AssetRecord } from '../../services/dataService';
 
-const TODAY = new Date('2026-08-29T00:00:00');
+const TODAY = new Date();
 
 const formatMoney = (amount: number) => `${amount.toLocaleString('vi-VN')} ₫`;
 
@@ -61,7 +61,7 @@ export const AssetOverviewModule: React.FC = () => {
         count: value.count,
         value: value.value,
         pct: totalOriginalValue > 0 ? Math.round((value.value / totalOriginalValue) * 100) : 0,
-        color: ['#009688', '#1565C0', '#F59E0B', '#7C3AED', '#16A34A'][index % 5],
+        color: ['#009688', '#0F766E', '#D97706', '#16A34A', '#64748B'][index % 5],
       }));
   }, [assets, totalOriginalValue]);
 
@@ -84,109 +84,104 @@ export const AssetOverviewModule: React.FC = () => {
   ), [logs]);
 
   return (
-    <div style={{ padding: '16px 10px', width: '100%', boxSizing: 'border-box' }}>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 14, marginBottom: 16 }}>
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Tổng nguyên giá tài sản</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#009688', marginTop: 4 }}>
+    <div className="kiyovn-overview-page">
+      <div className="kiyovn-overview-header">
+        <div>
+          <h1 className="kiyovn-overview-title">Tổng quan tài sản</h1>
+          <div className="kiyovn-overview-subtitle">Theo dõi nguyên giá, hiện trạng khai thác, vòng đời và nhật ký biến động tài sản.</div>
+        </div>
+        <ExportMenuButton
+          label="Xuất báo cáo"
+          fileName="Bao_cao_tai_san"
+          title="Tổng quan danh mục tài sản"
+          disabled={assets.length === 0}
+          getMatrix={() => ({
+            headers: ['Mã tài sản', 'Tên tài sản', 'Nhóm', 'Người sử dụng', 'Bộ phận', 'Ngày mua', 'Giá trị (VND)', 'Trạng thái'],
+            rows: assets.map((a) => [a.code || '', a.name || '', a.category || '', a.assignedTo || '', a.department || '', a.purchaseDate || '', Number(a.value || 0), a.status || '']),
+          })}
+        />
+      </div>
+
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 14 }}>
+        <div className="kiyovn-kpi-card">
+          <div style={{ fontSize: 13, color: 'var(--text-muted, #64748B)' }}>Tổng nguyên giá tài sản</div>
+          <div style={{ fontSize: 24, color: '#009688' }}>
             {formatMoney(totalOriginalValue)}
           </div>
-          <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>{assets.length} tài sản đang được quản trị</div>
+          <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>{assets.length} tài sản đang được quản trị</div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Tài sản đang khai thác</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#1E40AF', marginTop: 4 }}>
+        <div className="kiyovn-kpi-card">
+          <div style={{ fontSize: 13, color: 'var(--text-muted, #64748B)' }}>Tài sản đang khai thác</div>
+          <div style={{ fontSize: 24, color: 'var(--text-primary, #0F172A)' }}>
             {inUseCount} / {assets.length || 0}
           </div>
-          <div style={{ fontSize: 11.5, color: '#1E40AF', marginTop: 2 }}>{inStockCount} tài sản đang ở kho</div>
+          <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>{inStockCount} tài sản đang ở kho</div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Tài sản cần xử lý</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#D97706', marginTop: 4 }}>
+        <div className="kiyovn-kpi-card">
+          <div style={{ fontSize: 13, color: 'var(--text-muted, #64748B)' }}>Tài sản cần xử lý</div>
+          <div style={{ fontSize: 24, color: '#D97706' }}>
             {issueCount}
           </div>
-          <div style={{ fontSize: 11.5, color: '#D97706', marginTop: 2 }}>Đang sửa chữa, bảo trì, kiểm kê hoặc chờ thanh lý</div>
+          <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>Đang sửa chữa, bảo trì, kiểm kê hoặc chờ thanh lý</div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Vòng đời tài sản</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#2563EB', marginTop: 4 }}>
+        <div className="kiyovn-kpi-card">
+          <div style={{ fontSize: 13, color: 'var(--text-muted, #64748B)' }}>Vòng đời tài sản</div>
+          <div style={{ fontSize: 24, color: '#16A34A' }}>
             {lifecycleStats.recentAssets} mới
           </div>
-          <div style={{ fontSize: 11.5, color: '#2563EB', marginTop: 2 }}>{lifecycleStats.agedAssets} tài sản đã trên 3 năm</div>
+          <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>{lifecycleStats.agedAssets} tài sản đã trên 3 năm</div>
         </div>
       </div>
 
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16, flexWrap: 'wrap', gap: 10 }}>
-        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-          {[
-            { key: 'category', label: 'Cơ cấu nhóm tài sản' },
-            { key: 'lifecycle', label: 'Vòng đời' },
-            { key: 'maintenance', label: 'Hoạt động gần đây' },
-          ].map((tab) => (
-            <Button
-              key={tab.key}
-              size="small"
-              onClick={() => setActiveTab(tab.key as typeof activeTab)}
-              style={{
-                backgroundColor: activeTab === tab.key ? '#E0F2F1' : '#FFFFFF',
-                borderColor: activeTab === tab.key ? '#009688' : '#CBD5E1',
-                color: activeTab === tab.key ? '#00796B' : '#475569',
-                fontWeight: activeTab === tab.key ? 700 : 500,
-              }}
-            >
-              {tab.label}
-            </Button>
-          ))}
-        </div>
-
-        <div style={{ display: 'flex', gap: 8 }}>
-          <Button
-            icon={<DownloadOutlined />}
-            onClick={() => { if (!assets.length) { message.warning('Chưa có tài sản để xuất.'); return; } const count = exportRowsToXlsx('Bao_cao_tai_san', [{ title: 'Mã tài sản', dataIndex: 'code' }, { title: 'Tên tài sản', dataIndex: 'name' }, { title: 'Nhóm', dataIndex: 'category' }, { title: 'Người sử dụng', dataIndex: 'assignedTo' }, { title: 'Bộ phận', dataIndex: 'department' }, { title: 'Ngày mua', dataIndex: 'purchaseDate' }, { title: 'Giá trị', dataIndex: 'value' }, { title: 'Trạng thái', dataIndex: 'status' }], assets); message.success(`Đã xuất ${count} tài sản ra tệp Excel.`); }}
-            style={{ backgroundColor: '#009688', borderColor: '#009688', color: '#FFFFFF' }}
-          >
-            Xuất báo cáo
-          </Button>
-        </div>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+        <Segmented
+          value={activeTab}
+          onChange={(val: any) => setActiveTab(val)}
+          options={[
+            { value: 'category', label: 'Cơ cấu nhóm tài sản' },
+            { value: 'lifecycle', label: 'Vòng đời' },
+            { value: 'maintenance', label: 'Hoạt động gần đây' },
+          ]}
+        />
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(400px, 1fr))', gap: 16 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))', gap: 16 }}>
         {(activeTab === 'category' || activeTab === 'lifecycle') && (
-          <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '18px 20px' }}>
-            <h2 style={{ fontSize: 15, fontWeight: 700, margin: '0 0 16px 0', color: '#0F172A', display: 'flex', alignItems: 'center', gap: 8 }}>
-              {activeTab === 'category' ? <PieChartOutlined style={{ color: '#009688' }} /> : <ClockCircleOutlined style={{ color: '#F59E0B' }} />}
+          <div className="kiyovn-panel-card">
+            <h2 style={{ fontSize: 15, margin: 0, color: 'var(--text-primary, #0F172A)', display: 'flex', alignItems: 'center', gap: 8 }}>
+              {activeTab === 'category' ? <PieChartOutlined style={{ color: '#009688' }} /> : <ClockCircleOutlined style={{ color: '#D97706' }} />}
               {activeTab === 'category' ? 'Cơ cấu tài sản theo nhóm' : 'Phân tầng vòng đời tài sản'}
             </h2>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
               {activeTab === 'category' ? (
                 categoryBreakdown.length === 0 ? (
-                  <div style={{ fontSize: 13, color: '#64748B' }}>Chưa có tài sản để tổng hợp.</div>
+                  <div style={{ fontSize: 13, color: 'var(--text-muted, #64748B)' }}>Chưa có tài sản để tổng hợp.</div>
                 ) : categoryBreakdown.map((cat) => (
                   <div key={cat.name}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, marginBottom: 4, gap: 12 }}>
-                      <span style={{ fontWeight: 600, color: '#0F172A' }}>{cat.name} ({cat.count} cái)</span>
-                      <span style={{ fontWeight: 700, color: cat.color }}>{formatMoney(cat.value)} ({cat.pct}%)</span>
+                      <span style={{ color: 'var(--text-primary, #0F172A)' }}>{cat.name} ({cat.count} cái)</span>
+                      <span style={{ color: cat.color }}>{formatMoney(cat.value)} ({cat.pct}%)</span>
                     </div>
-                    <div style={{ background: '#F1F5F9', height: 8, borderRadius: 4, overflow: 'hidden' }}>
+                    <div style={{ background: 'var(--bg-subtle, #F1F5F9)', height: 8, borderRadius: 4, overflow: 'hidden' }}>
                       <div style={{ width: `${cat.pct}%`, background: cat.color, height: '100%', borderRadius: 4 }} />
                     </div>
                   </div>
                 ))
               ) : (
                 <>
-                  <div style={{ padding: '12px 14px', background: '#F8FAFC', borderRadius: 6, border: '1px solid #E2E8F0' }}>
-                    <div style={{ fontSize: 13, fontWeight: 700, color: '#0F172A' }}>Tài sản mua trong 12 tháng gần nhất</div>
-                    <div style={{ fontSize: 24, fontWeight: 800, color: '#16A34A', marginTop: 6 }}>{lifecycleStats.recentAssets}</div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', padding: '10px 0', borderBottom: '1px solid var(--border-color, #E2E8F0)' }}>
+                    <span style={{ fontSize: 13, color: 'var(--text-secondary, #475569)' }}>Tài sản mua trong 12 tháng gần nhất</span>
+                    <span style={{ fontSize: 18, color: '#16A34A' }}>{lifecycleStats.recentAssets}</span>
                   </div>
-                  <div style={{ padding: '12px 14px', background: '#F8FAFC', borderRadius: 6, border: '1px solid #E2E8F0' }}>
-                    <div style={{ fontSize: 13, fontWeight: 700, color: '#0F172A' }}>Tài sản đã trên 3 năm sử dụng</div>
-                    <div style={{ fontSize: 24, fontWeight: 800, color: '#D97706', marginTop: 6 }}>{lifecycleStats.agedAssets}</div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', padding: '10px 0', borderBottom: '1px solid var(--border-color, #E2E8F0)' }}>
+                    <span style={{ fontSize: 13, color: 'var(--text-secondary, #475569)' }}>Tài sản đã trên 3 năm sử dụng</span>
+                    <span style={{ fontSize: 18, color: '#D97706' }}>{lifecycleStats.agedAssets}</span>
                   </div>
-                  <div style={{ padding: '12px 14px', background: '#F8FAFC', borderRadius: 6, border: '1px solid #E2E8F0' }}>
-                    <div style={{ fontSize: 13, fontWeight: 700, color: '#0F172A' }}>Tỷ lệ tài sản đang khai thác</div>
+                  <div style={{ paddingTop: 6 }}>
+                    <div style={{ fontSize: 13, color: 'var(--text-primary, #0F172A)', marginBottom: 6 }}>Tỷ lệ tài sản đang khai thác</div>
                     <Progress percent={assets.length > 0 ? Math.round((inUseCount / assets.length) * 100) : 0} strokeColor="#009688" showInfo />
                   </div>
                 </>
@@ -196,23 +191,23 @@ export const AssetOverviewModule: React.FC = () => {
         )}
 
         {(activeTab === 'maintenance' || activeTab === 'category') && (
-          <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '18px 20px' }}>
-            <h2 style={{ fontSize: 15, fontWeight: 700, margin: '0 0 16px 0', color: '#0F172A', display: 'flex', alignItems: 'center', gap: 8 }}>
-              {activeTab === 'maintenance' ? <ToolOutlined style={{ color: '#1E40AF' }} /> : <BarChartOutlined style={{ color: '#1E40AF' }} />}
+          <div className="kiyovn-panel-card">
+            <h2 style={{ fontSize: 15, margin: 0, color: 'var(--text-primary, #0F172A)', display: 'flex', alignItems: 'center', gap: 8 }}>
+              {activeTab === 'maintenance' ? <ToolOutlined style={{ color: '#009688' }} /> : <BarChartOutlined style={{ color: '#009688' }} />}
               Nhật ký tài sản gần đây
             </h2>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
               {recentActivities.length === 0 ? (
-                <div style={{ fontSize: 13, color: '#64748B' }}>Chưa có nhật ký tài sản trong audit log.</div>
+                <div style={{ fontSize: 13, color: 'var(--text-muted, #64748B)' }}>Chưa có nhật ký tài sản trong audit log.</div>
               ) : recentActivities.map((act) => (
-                <div key={act.key} style={{ display: 'flex', alignItems: 'flex-start', gap: 12, paddingBottom: 10, borderBottom: '1px solid #F1F5F9' }}>
+                <div key={act.key} style={{ display: 'flex', alignItems: 'flex-start', gap: 12, paddingBottom: 10, borderBottom: '1px solid var(--border-color, #F1F5F9)' }}>
                   <Tag color={/xóa/i.test(act.action) ? 'error' : /cập nhật/i.test(act.action) ? 'warning' : 'green'}>
                     {act.module || 'Tài sản'}
                   </Tag>
                   <div style={{ flex: 1 }}>
-                    <div style={{ fontSize: 13, fontWeight: 600, color: '#0F172A' }}>{act.action}</div>
-                    <div style={{ fontSize: 11.5, color: '#64748B', marginTop: 2 }}>{act.user} · {act.timestamp}</div>
-                    {act.detail ? <div style={{ fontSize: 11.5, color: '#475569', marginTop: 2 }}>{act.detail}</div> : null}
+                    <div style={{ fontSize: 13, color: 'var(--text-primary, #0F172A)' }}>{act.action}</div>
+                    <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>{act.user} · {act.timestamp}</div>
+                    {act.detail ? <div style={{ fontSize: 11.5, color: 'var(--text-secondary, #475569)', marginTop: 2 }}>{act.detail}</div> : null}
                   </div>
                 </div>
               ))}

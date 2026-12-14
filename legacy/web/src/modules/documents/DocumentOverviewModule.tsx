@@ -35,7 +35,8 @@ type OverviewDocumentItem = {
   source: 'document' | 'contract';
 };
 
-const TODAY = new Date('2026-08-29T00:00:00');
+const TODAY = new Date();
+const TODAY_ISO = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh', year: 'numeric', month: '2-digit', day: '2-digit' }).format(TODAY);
 
 const formatSize = (sizeBytes: number) => {
   if (sizeBytes >= 1024 * 1024 * 1024) return `${(sizeBytes / (1024 * 1024 * 1024)).toFixed(2)} GB`;
@@ -46,8 +47,8 @@ const formatSize = (sizeBytes: number) => {
 
 const keywordType = (title: string) => {
   const value = title.toLowerCase();
-  if (value.includes('quyết định') || value.includes('quy che')) return 'Quy chế & quyết định';
-  if (value.includes('hợp đồng') || value.includes('nda')) return 'Hợp đồng & pháp lý';
+  if (value.includes('quyết định') || value.includes('quy che')) return 'Quy chế và quyết định';
+  if (value.includes('hợp đồng') || value.includes('nda')) return 'Hợp đồng và pháp lý';
   if (value.includes('thông báo')) return 'Thông báo';
   return 'Tài liệu cộng tác';
 };
@@ -75,7 +76,7 @@ const normalizeContract = (item: ContractPayload): OverviewDocumentItem => ({
   key: `contract-${item.id || item.key || item.code}`,
   docNumber: item.code || item.id || 'HD',
   title: item.name,
-  docType: 'Hợp đồng & pháp lý',
+  docType: 'Hợp đồng và pháp lý',
   issuingDept: item.department || item.contractCategory || 'Chưa phân loại',
   signer: item.signerName || item.employeeName || item.partyBName || 'Chưa có người ký',
   signerRole: item.signerPosition || 'Đại diện ký',
@@ -141,7 +142,7 @@ export const DocumentOverviewModule: React.FC = () => {
   return (
     <div style={{ padding: '16px 10px', width: '100%', boxSizing: 'border-box' }}>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 14, marginBottom: 16 }}>
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '16px 18px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '16px 18px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <div>
             <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Tổng hồ sơ tài liệu</div>
             <div style={{ fontSize: 24, fontWeight: 800, color: '#0F172A', marginTop: 4 }}>{data.length}</div>
@@ -152,7 +153,7 @@ export const DocumentOverviewModule: React.FC = () => {
           </div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '16px 18px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '16px 18px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <div>
             <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Tài liệu cộng tác</div>
             <div style={{ fontSize: 24, fontWeight: 800, color: '#2563EB', marginTop: 4 }}>{collaborativeDocs}</div>
@@ -163,7 +164,7 @@ export const DocumentOverviewModule: React.FC = () => {
           </div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '16px 18px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '16px 18px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <div>
             <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Hồ sơ chờ ký hoặc chờ duyệt</div>
             <div style={{ fontSize: 24, fontWeight: 800, color: '#D97706', marginTop: 4 }}>{pendingDocuments}</div>
@@ -174,7 +175,7 @@ export const DocumentOverviewModule: React.FC = () => {
           </div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '16px 18px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '16px 18px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <div>
             <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Dung lượng tệp đang thấy ở kho gốc</div>
             <div style={{ fontSize: 24, fontWeight: 800, color: '#16A34A', marginTop: 4 }}>{formatSize(totalStorageBytes)}</div>
@@ -186,14 +187,14 @@ export const DocumentOverviewModule: React.FC = () => {
         </div>
       </div>
 
-      <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px', marginBottom: 16, display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
+      <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px', marginBottom: 16, display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
           <div style={{ width: 38, height: 38, borderRadius: '50%', background: '#E0F2F1', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
             <CloudServerOutlined style={{ fontSize: 20, color: '#009688' }} />
           </div>
           <div>
-            <div style={{ fontSize: 13.5, fontWeight: 700, color: '#0F172A' }}>
-              Tình trạng lưu trữ tài liệu tính đến ngày 2026-08-29
+            <div style={{ fontSize: 13.5, color: 'var(--text-primary, #0F172A)' }}>
+              Tình trạng lưu trữ tài liệu tính đến ngày {TODAY_ISO}
             </div>
             <div style={{ fontSize: 12, color: '#64748B' }}>
               {signedContracts} hợp đồng đã có ít nhất một lượt ký số hoặc xác nhận lưu dấu.
@@ -216,7 +217,7 @@ export const DocumentOverviewModule: React.FC = () => {
       </div>
 
       <div style={{ display: 'grid', gridTemplateColumns: '1.4fr 1fr', gap: 16, marginBottom: 16 }}>
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 18 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 18 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14, flexWrap: 'wrap', gap: 8 }}>
             <h3 style={{ fontSize: 15, fontWeight: 700, margin: 0, color: '#0F172A', display: 'flex', alignItems: 'center', gap: 8 }}>
               <AuditOutlined style={{ color: '#009688' }} /> Hồ Sơ Gần Đây
@@ -276,7 +277,6 @@ export const DocumentOverviewModule: React.FC = () => {
                     {item.status}
                   </Tag>
                   <Button
-                    size="small"
                     icon={<EyeOutlined />}
                     onClick={() => {
                       setDetailItem(item);
@@ -291,7 +291,7 @@ export const DocumentOverviewModule: React.FC = () => {
           </div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 18, display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 18, display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
           <div>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
               <h3 style={{ fontSize: 15, fontWeight: 700, margin: 0, color: '#0F172A', display: 'flex', alignItems: 'center', gap: 8 }}>

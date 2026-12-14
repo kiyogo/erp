@@ -292,121 +292,156 @@ export const InsuranceModule: React.FC = () => {
 
   return (
     <div style={{ padding: '16px 10px', width: '100%', boxSizing: 'border-box' }}>
-      {/* /admin/insurance/overview: dashboard only */}
-      {activePage === 'overview' && (
-        <>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 14, marginBottom: 16 }}>
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 16 }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Lao động tham gia BHXH bắt buộc</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#009688', marginTop: 4 }}>
-            {totalHeadcount} nhân sự
-          </div>
-          <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>{activeInsuranceContracts} hợp đồng còn hiệu lực có khai báo loại bảo hiểm</div>
-        </div>
-
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 16 }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Kỳ đóng BHXH hiện tại</div>
-          <div style={{ fontSize: 22, fontWeight: 800, color: '#2563EB', marginTop: 4 }}>
-            {currentMonthPayable.toLocaleString('vi-VN')} ₫
-          </div>
-          <div style={{ fontSize: 11.5, color: '#2563EB', marginTop: 2 }}>
-            {hasContributionData ? `${currentContribution?.period} · tỷ lệ cấu hình 32%, trong đó DN 21.5% và NLĐ 10.5%` : 'Chưa có dữ liệu payroll để tính kỳ đóng bảo hiểm'}
-          </div>
-        </div>
-
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 16 }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Hồ sơ hưởng chế độ đang xử lý</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#D97706', marginTop: 4 }}>
-            {pendingClaimsCount} hồ sơ
-          </div>
-          <div style={{ fontSize: 11.5, color: '#D97706', marginTop: 2 }}>Các hồ sơ chế độ đang có trong dữ liệu hiện tại</div>
-        </div>
-
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 16 }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Đối soát Thông báo Mẫu C12-TS</div>
-          <div style={{ fontSize: 22, fontWeight: 800, color: '#16A34A', marginTop: 4 }}>
-            {currentContribution?.c12Status || 'Chưa có dữ liệu'}
-          </div>
-          <div style={{ fontSize: 11.5, color: '#16A34A', marginTop: 2 }}>{employeesMissingInsurance} nhân sự chưa có mức lương đóng hoặc dữ liệu chưa đủ để chốt đối soát</div>
-        </div>
-          </div>
-        </>
-      )}
-
       {/* /admin/insurance/overview */}
       {activePage === 'overview' && (
-        <div style={{ display: 'grid', gridTemplateColumns: '1.4fr 1fr', gap: 16 }}>
-          <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 18 }}>
-            <h3 style={{ fontSize: 15, fontWeight: 700, margin: '0 0 14px 0', color: '#0F172A', display: 'flex', alignItems: 'center', gap: 8 }}>
-              <SafetyCertificateOutlined style={{ color: '#009688' }} /> Cơ Cấu Tỷ Lệ Đóng BHXH - BHYT - BHTN Năm 2026
-            </h3>
-
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-              <div style={{ padding: 12, background: '#F8FAFC', borderRadius: 6, border: '1px solid #E2E8F0' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, marginBottom: 4 }}>
-                  <span style={{ fontWeight: 700, color: '#0F172A' }}>1. Bảo Hiểm Xã Hội</span>
-                  <span style={{ fontWeight: 800, color: '#009688' }}>25.5%</span>
-                </div>
-                <Progress percent={79.6} strokeColor="#009688" size="small" showInfo={false} />
-              </div>
-
-              <div style={{ padding: 12, background: '#F8FAFC', borderRadius: 6, border: '1px solid #E2E8F0' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, marginBottom: 4 }}>
-                  <span style={{ fontWeight: 700, color: '#0F172A' }}>2. Bảo Hiểm Y Tế</span>
-                  <span style={{ fontWeight: 800, color: '#2563EB' }}>4.5%</span>
-                </div>
-                <Progress percent={14.0} strokeColor="#2563EB" size="small" showInfo={false} />
-              </div>
-
-              <div style={{ padding: 12, background: '#F8FAFC', borderRadius: 6, border: '1px solid #E2E8F0' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, marginBottom: 4 }}>
-                  <span style={{ fontWeight: 700, color: '#0F172A' }}>3. Bảo Hiểm Thất Nghiệp (BHTN)</span>
-                  <span style={{ fontWeight: 800, color: '#7C3AED' }}>2.0%</span>
-                </div>
-                <Progress percent={6.4} strokeColor="#7C3AED" size="small" showInfo={false} />
+        <div className="kiyovn-overview-page" style={{ padding: 0 }}>
+          <div className="kiyovn-overview-header">
+            <div>
+              <h1 className="kiyovn-overview-title">Tổng quan bảo hiểm xã hội</h1>
+              <div className="kiyovn-overview-subtitle">
+                Theo dõi lao động tham gia BHXH, BHYT, BHTN và đối soát thông báo C12-TS kỳ {currentContribution?.period || 'hiện tại'}
               </div>
             </div>
-
-            <div style={{ marginTop: 16, padding: 12, background: '#EFF6FF', borderRadius: 6, border: '1px solid #BFDBFE', fontSize: 12.5, color: '#1E40AF' }}>
-              {hasInsuranceData
-                ? 'Tổng quan đang phản ánh dữ liệu hiện có từ hồ sơ nhân sự, hợp đồng và payroll đã phát sinh.'
-                : 'Chưa có dữ liệu bảo hiểm để hiển thị tổng quan. Khi phát sinh hồ sơ nhân sự, hợp đồng và payroll, hệ thống sẽ tự tổng hợp tại đây.'}
+            <div className="kiyovn-overview-actions">
+              <Button
+                icon={<DownloadOutlined />}
+                onClick={() => {
+                  if (!contributions.length) {
+                    message.warning('Không có kỳ đóng để xuất.');
+                    return;
+                  }
+                  const count = exportRowsToXlsx(
+                    'Tong_hop_dong_BHXH',
+                    [
+                      { title: 'Kỳ', dataIndex: 'period' },
+                      { title: 'Số lao động', dataIndex: 'headcount' },
+                      { title: 'Quỹ lương đóng', dataIndex: 'totalSalaryFund' },
+                      { title: 'BHXH', dataIndex: 'socialInsAmt' },
+                      { title: 'BHYT', dataIndex: 'healthInsAmt' },
+                      { title: 'BHTN', dataIndex: 'unempInsAmt' },
+                      { title: 'Tổng phải nộp', dataIndex: 'totalPayable' },
+                      { title: 'Đã nộp', dataIndex: 'paidAmount' },
+                      { title: 'Còn nợ', dataIndex: 'balanceOwed' },
+                      { title: 'Đối soát', dataIndex: 'c12Status' },
+                    ],
+                    contributions
+                  );
+                  message.success(`Đã xuất ${count} kỳ đóng ra tệp Excel.`);
+                }}
+                disabled={!hasContributionData}
+              >
+                Xuất báo cáo C12
+              </Button>
             </div>
           </div>
 
-          <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 18, display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
-            <div>
-              <h3 style={{ fontSize: 15, fontWeight: 700, margin: '0 0 14px 0', color: '#0F172A', display: 'flex', alignItems: 'center', gap: 8 }}>
-                <AuditOutlined style={{ color: '#2563EB' }} /> Lịch Trình Đối Soát &amp; Nộp BHXH
-              </h3>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 14 }}>
+            <div className="kiyovn-kpi-card">
+              <div className="kiyovn-kpi-label">Lao động tham gia BHXH bắt buộc</div>
+              <div className="kiyovn-kpi-value" style={{ color: '#009688' }}>
+                {totalHeadcount} nhân sự
+              </div>
+              <div className="kiyovn-kpi-sub">{activeInsuranceContracts} hợp đồng còn hiệu lực có khai báo loại bảo hiểm</div>
+            </div>
 
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                <div style={{ padding: '10px 12px', background: '#F8FAFC', borderRadius: 6, border: '1px solid #E2E8F0', fontSize: 12.5 }}>
-                  <div style={{ fontWeight: 700, color: '#0F172A' }}>Kỳ đang theo dõi:</div>
-                  <div style={{ color: '#DC2626', fontWeight: 700, marginTop: 2 }}>{currentContribution?.period || 'Chưa xác định kỳ'} tính đến ngày {TODAY}</div>
-                </div>
-
-                <div style={{ padding: '10px 12px', background: '#F8FAFC', borderRadius: 6, border: '1px solid #E2E8F0', fontSize: 12.5 }}>
-                  <div style={{ fontWeight: 700, color: '#0F172A' }}>Hồ sơ tăng giảm đang có:</div>
-                  <div style={{ color: '#2563EB', fontWeight: 700, marginTop: 2 }}>{adjustments.length} bản ghi điều chỉnh</div>
-                </div>
-
-                <div style={{ padding: '10px 12px', background: '#F8FAFC', borderRadius: 6, border: '1px solid #E2E8F0', fontSize: 12.5 }}>
-                  <div style={{ fontWeight: 700, color: '#0F172A' }}>Chi phí BHXH còn chờ đối soát:</div>
-                  <div style={{ color: '#16A34A', fontWeight: 700, marginTop: 2 }}>{(currentContribution?.balanceOwed || 0).toLocaleString('vi-VN')} ₫</div>
-                </div>
+            <div className="kiyovn-kpi-card">
+              <div className="kiyovn-kpi-label">Kỳ đóng BHXH hiện tại</div>
+              <div className="kiyovn-kpi-value" style={{ color: 'var(--text-primary, #0F172A)' }}>
+                {currentMonthPayable.toLocaleString('vi-VN')} ₫
+              </div>
+              <div className="kiyovn-kpi-sub">
+                {hasContributionData
+                  ? `${currentContribution?.period} · tỷ lệ cấu hình 32%, trong đó DN 21.5% và NLĐ 10.5%`
+                  : 'Chưa có dữ liệu bảng lương để tính kỳ đóng bảo hiểm'}
               </div>
             </div>
 
-            <Button
-              type="primary"
-              icon={<DownloadOutlined />}
-              onClick={() => { if (!contributions.length) { message.warning('Không có kỳ đóng để xuất.'); return; } const count = exportRowsToXlsx('Tong_hop_dong_BHXH', [{ title: 'Kỳ', dataIndex: 'period' }, { title: 'Số lao động', dataIndex: 'headcount' }, { title: 'Quỹ lương đóng', dataIndex: 'totalSalaryFund' }, { title: 'BHXH', dataIndex: 'socialInsAmt' }, { title: 'BHYT', dataIndex: 'healthInsAmt' }, { title: 'BHTN', dataIndex: 'unempInsAmt' }, { title: 'Tổng phải nộp', dataIndex: 'totalPayable' }, { title: 'Đã nộp', dataIndex: 'paidAmount' }, { title: 'Còn nợ', dataIndex: 'balanceOwed' }, { title: 'Đối soát', dataIndex: 'c12Status' }], contributions); message.success(`Đã xuất ${count} kỳ đóng ra tệp Excel.`); }}
-              style={{ backgroundColor: '#009688', borderColor: '#009688', marginTop: 14 }}
-              disabled={!hasContributionData}
-            >
-              Xuất Báo Cáo Đối Soát C12
-            </Button>
+            <div className="kiyovn-kpi-card">
+              <div className="kiyovn-kpi-label">Hồ sơ hưởng chế độ đang xử lý</div>
+              <div className="kiyovn-kpi-value" style={{ color: '#D97706' }}>
+                {pendingClaimsCount} hồ sơ
+              </div>
+              <div className="kiyovn-kpi-sub">Các hồ sơ chế độ đang có trong dữ liệu hiện tại</div>
+            </div>
+
+            <div className="kiyovn-kpi-card">
+              <div className="kiyovn-kpi-label">Đối soát Thông báo Mẫu C12-TS</div>
+              <div className="kiyovn-kpi-value" style={{ color: '#16A34A' }}>
+                {currentContribution?.c12Status || 'Chưa có dữ liệu'}
+              </div>
+              <div className="kiyovn-kpi-sub">{employeesMissingInsurance} nhân sự chưa có mức lương đóng hoặc dữ liệu chưa đủ để chốt đối soát</div>
+            </div>
+          </div>
+
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(360px, 1fr))', gap: 14 }}>
+            <div className="kiyovn-panel-card">
+              <div className="kiyovn-panel-header">
+                <h3 className="kiyovn-panel-title" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <SafetyCertificateOutlined style={{ color: '#009688' }} />
+                  <span>Cơ cấu tỷ lệ đóng BHXH, BHYT, BHTN</span>
+                </h3>
+              </div>
+
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                <div style={{ padding: 12, background: 'var(--bg-subtle, #F8FAFC)', borderRadius: 6, border: '1px solid var(--border-color, #E2E8F0)' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, marginBottom: 6 }}>
+                    <span style={{ color: 'var(--text-primary, #0F172A)' }}>1. Bảo hiểm xã hội</span>
+                    <span style={{ color: '#009688' }}>25.5%</span>
+                  </div>
+                  <Progress percent={79.6} strokeColor="#009688" size="small" showInfo={false} />
+                </div>
+
+                <div style={{ padding: 12, background: 'var(--bg-subtle, #F8FAFC)', borderRadius: 6, border: '1px solid var(--border-color, #E2E8F0)' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, marginBottom: 6 }}>
+                    <span style={{ color: 'var(--text-primary, #0F172A)' }}>2. Bảo hiểm y tế</span>
+                    <span style={{ color: '#0D9488' }}>4.5%</span>
+                  </div>
+                  <Progress percent={14.0} strokeColor="#0D9488" size="small" showInfo={false} />
+                </div>
+
+                <div style={{ padding: 12, background: 'var(--bg-subtle, #F8FAFC)', borderRadius: 6, border: '1px solid var(--border-color, #E2E8F0)' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, marginBottom: 6 }}>
+                    <span style={{ color: 'var(--text-primary, #0F172A)' }}>3. Bảo hiểm thất nghiệp</span>
+                    <span style={{ color: '#14B8A6' }}>2.0%</span>
+                  </div>
+                  <Progress percent={6.4} strokeColor="#14B8A6" size="small" showInfo={false} />
+                </div>
+              </div>
+
+              <div style={{ marginTop: 14, padding: 12, background: 'var(--color-accent-soft, #E0F2F1)', borderRadius: 6, border: '1px solid var(--border-color, #E2E8F0)', fontSize: 13, color: 'var(--text-primary, #0F172A)' }}>
+                {hasInsuranceData
+                  ? 'Tổng quan đang phản ánh dữ liệu hiện có từ hồ sơ nhân sự, hợp đồng và bảng lương đã phát sinh.'
+                  : 'Chưa có dữ liệu bảo hiểm để hiển thị tổng quan. Khi phát sinh hồ sơ nhân sự, hợp đồng và bảng lương, hệ thống sẽ tự tổng hợp tại đây.'}
+              </div>
+            </div>
+
+            <div className="kiyovn-panel-card" style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
+              <div>
+                <div className="kiyovn-panel-header">
+                  <h3 className="kiyovn-panel-title" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <AuditOutlined style={{ color: '#009688' }} />
+                    <span>Lịch trình đối soát và nộp BHXH</span>
+                  </h3>
+                </div>
+
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                  <div style={{ padding: '10px 12px', background: 'var(--bg-subtle, #F8FAFC)', borderRadius: 6, border: '1px solid var(--border-color, #E2E8F0)', fontSize: 13 }}>
+                    <div style={{ color: 'var(--text-secondary, #475569)' }}>Kỳ đang theo dõi</div>
+                    <div style={{ color: '#DC2626', marginTop: 4 }}>{currentContribution?.period || 'Chưa xác định kỳ'} tính đến ngày {TODAY}</div>
+                  </div>
+
+                  <div style={{ padding: '10px 12px', background: 'var(--bg-subtle, #F8FAFC)', borderRadius: 6, border: '1px solid var(--border-color, #E2E8F0)', fontSize: 13 }}>
+                    <div style={{ color: 'var(--text-secondary, #475569)' }}>Hồ sơ tăng giảm đang có</div>
+                    <div style={{ color: '#009688', marginTop: 4 }}>{adjustments.length} bản ghi điều chỉnh</div>
+                  </div>
+
+                  <div style={{ padding: '10px 12px', background: 'var(--bg-subtle, #F8FAFC)', borderRadius: 6, border: '1px solid var(--border-color, #E2E8F0)', fontSize: 13 }}>
+                    <div style={{ color: 'var(--text-secondary, #475569)' }}>Chi phí BHXH còn chờ đối soát</div>
+                    <div style={{ color: '#16A34A', marginTop: 4 }}>{(currentContribution?.balanceOwed || 0).toLocaleString('vi-VN')} ₫</div>
+                  </div>
+                </div>
+              </div>
+            </div>
           </div>
         </div>
       )}

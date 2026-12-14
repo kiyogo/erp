@@ -362,7 +362,7 @@ export const WorkflowOverviewModule: React.FC = () => {
   return (
     <div style={{ padding: '16px 10px', width: '100%', boxSizing: 'border-box' }}>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 14, marginBottom: 16 }}>
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '16px 18px' }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '16px 18px' }}>
           <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Hồ sơ đang chờ xử lý</div>
           <div style={{ fontSize: 24, fontWeight: 800, color: pendingCount > 0 ? '#DC2626' : '#16A34A', marginTop: 4 }}>
             {pendingCount} hồ sơ
@@ -372,7 +372,7 @@ export const WorkflowOverviewModule: React.FC = () => {
           </div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '16px 18px' }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '16px 18px' }}>
           <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Sắp chạm SLA</div>
           <div style={{ fontSize: 24, fontWeight: 800, color: overdueCount > 0 ? '#D97706' : '#009688', marginTop: 4 }}>
             {overdueCount} hồ sơ
@@ -382,17 +382,17 @@ export const WorkflowOverviewModule: React.FC = () => {
           </div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '16px 18px' }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '16px 18px' }}>
           <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Ngân sách đang chờ phê duyệt</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#2563EB', marginTop: 4 }}>
+          <div style={{ fontSize: 24, color: '#009688', marginTop: 4 }}>
             {pendingBudget.toLocaleString('vi-VN')} ₫
           </div>
-          <div style={{ fontSize: 11.5, color: '#2563EB', marginTop: 2 }}>
+          <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>
             Chỉ tính hồ sơ có giá trị tiền từ dữ liệu thật
           </div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '16px 18px' }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '16px 18px' }}>
           <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Đã hoàn tất</div>
           <div style={{ fontSize: 24, fontWeight: 800, color: '#16A34A', marginTop: 4 }}>
             {completedCount} hồ sơ
@@ -404,7 +404,7 @@ export const WorkflowOverviewModule: React.FC = () => {
       </div>
 
       <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 1fr', gap: 14, marginBottom: 16 }}>
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 18 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 18 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
             <h3 style={{ fontSize: 14, fontWeight: 700, margin: 0, color: '#0F172A' }}>
               <BranchesOutlined style={{ color: '#009688' }} /> Phân Bổ Hồ Sơ Theo Nguồn Nghiệp Vụ
@@ -427,36 +427,36 @@ export const WorkflowOverviewModule: React.FC = () => {
           </div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 18 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 18 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
-            <h3 style={{ fontSize: 14, fontWeight: 700, margin: 0, color: '#0F172A' }}>
-              <ClockCircleOutlined style={{ color: '#2563EB' }} /> Tín Hiệu Vận Hành
+            <h3 style={{ fontSize: 14, margin: 0, color: 'var(--text-primary, #0F172A)' }}>
+              <ClockCircleOutlined style={{ color: '#009688' }} /> Tín hiệu vận hành
             </h3>
-            <Tag color="blue">Tổng hợp</Tag>
+            <Tag color="cyan">Tổng hợp</Tag>
           </div>
 
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 10, fontSize: 12.5 }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '8px 10px', background: '#F8FAFC', borderRadius: 6 }}>
-              <span><ThunderboltOutlined style={{ color: '#3B82F6', marginRight: 6 }} /><strong>Đang xử lý</strong></span>
-              <Tag color={pendingCount > 0 ? 'processing' : 'success'} style={{ margin: 0, fontWeight: 700 }}>{pendingCount}</Tag>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 12.5 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '8px 0', borderBottom: '1px solid var(--border-color, #F1F5F9)' }}>
+              <span><ThunderboltOutlined style={{ color: '#009688', marginRight: 6 }} />Đang xử lý</span>
+              <Tag color={pendingCount > 0 ? 'processing' : 'success'} style={{ margin: 0 }}>{pendingCount}</Tag>
             </div>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '8px 10px', background: '#F8FAFC', borderRadius: 6 }}>
-              <span><WarningOutlined style={{ color: '#F59E0B', marginRight: 6 }} /><strong>Sắp chạm SLA</strong></span>
-              <Tag color={overdueCount > 0 ? 'warning' : 'success'} style={{ margin: 0, fontWeight: 700 }}>{overdueCount}</Tag>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '8px 0', borderBottom: '1px solid var(--border-color, #F1F5F9)' }}>
+              <span><WarningOutlined style={{ color: '#D97706', marginRight: 6 }} />Sắp chạm SLA</span>
+              <Tag color={overdueCount > 0 ? 'warning' : 'success'} style={{ margin: 0 }}>{overdueCount}</Tag>
             </div>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '8px 10px', background: '#F8FAFC', borderRadius: 6 }}>
-              <span><DollarOutlined style={{ color: '#10B981', marginRight: 6 }} /><strong>Ngân sách chờ duyệt</strong></span>
-              <Tag color="success" style={{ margin: 0, fontWeight: 700 }}>{pendingBudget.toLocaleString('vi-VN')} ₫</Tag>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '8px 0', borderBottom: '1px solid var(--border-color, #F1F5F9)' }}>
+              <span><DollarOutlined style={{ color: '#16A34A', marginRight: 6 }} />Ngân sách chờ duyệt</span>
+              <Tag color="success" style={{ margin: 0 }}>{pendingBudget.toLocaleString('vi-VN')} ₫</Tag>
             </div>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '8px 10px', background: '#F8FAFC', borderRadius: 6 }}>
-              <span><BellOutlined style={{ color: '#6366F1', marginRight: 6 }} /><strong>Đã hoàn thành</strong></span>
-              <Tag color="success" style={{ margin: 0, fontWeight: 700 }}>{completedCount}</Tag>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '8px 0' }}>
+              <span><BellOutlined style={{ color: '#009688', marginRight: 6 }} />Đã hoàn thành</span>
+              <Tag color="success" style={{ margin: 0 }}>{completedCount}</Tag>
             </div>
           </div>
         </div>
       </div>
 
-      <div className="transparent-table-card" style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 18, marginBottom: 16 }}>
+      <div className="transparent-table-card" style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 18, marginBottom: 16 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14, flexWrap: 'wrap', gap: 10 }}>
           <div>
             <h3 style={{ fontSize: 15, fontWeight: 700, margin: 0, color: '#0F172A', display: 'flex', alignItems: 'center', gap: 8 }}>
@@ -492,7 +492,7 @@ export const WorkflowOverviewModule: React.FC = () => {
               ),
             },
             {
-              title: 'Tiêu đề & nguồn',
+              title: 'Tiêu đề và nguồn',
               key: 'title',
               render: (_: any, r: LiveRequestItem) => (
                 <div>
@@ -579,7 +579,7 @@ export const WorkflowOverviewModule: React.FC = () => {
         />
       </div>
 
-      <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 18 }}>
+      <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 18 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
           <h3 style={{ fontSize: 15, fontWeight: 700, margin: 0, color: '#0F172A', display: 'flex', alignItems: 'center', gap: 8 }}>
             <AppstoreOutlined style={{ color: '#2563EB' }} /> Nhóm Quy Trình Đang Có Dữ Liệu

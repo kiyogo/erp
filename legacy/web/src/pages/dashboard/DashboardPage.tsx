@@ -109,9 +109,9 @@ export const DashboardPage: React.FC = () => {
 
   const quickActions = [
     { label: 'Thêm nhân viên mới', path: '/admin/hr/employees' },
-    { label: 'Tạo đơn mua hàng (PO)', path: '/admin/finance/purchasing/orders' },
-    { label: 'Lập đơn đặt hàng bán (SO)', path: '/admin/finance/sales/orders' },
-    { label: 'Lập hóa đơn điện tử VAT', path: '/admin/finance/e-invoice/create' },
+    { label: 'Tạo đơn mua hàng', path: '/admin/finance/purchasing/orders' },
+    { label: 'Lập chứng từ bán hàng', path: '/admin/finance/sales/orders' },
+    { label: 'Lập hóa đơn điện tử', path: '/admin/finance/e-invoice/list' },
     { label: 'Đặt phòng họp hội nghị', path: '/admin/meeting-rooms/calendar' },
     { label: 'Đám mây Cloud Drive', path: '/admin/files' },
     { label: 'Tùy biến giao diện', path: '/admin/settings/appearance' },
@@ -153,7 +153,7 @@ export const DashboardPage: React.FC = () => {
         <div style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0, flex: '1 1 240px' }}>
           <CloudServerOutlined style={{ fontSize: 24, color: '#A7F3D0', flexShrink: 0 }} />
           <div style={{ minWidth: 0, flex: 1 }}>
-            <div style={{ fontWeight: 700, fontSize: 14, whiteSpace: 'normal', wordBreak: 'break-word' }}>
+            <div style={{ fontSize: 14, whiteSpace: 'normal', wordBreak: 'break-word' }}>
               Tổng quan vận hành ngày {new Date().toISOString().slice(0, 10)}
             </div>
             <div style={{ fontSize: 12, color: '#E0F2F1', whiteSpace: 'normal', wordBreak: 'break-word', marginTop: 2 }}>
@@ -165,10 +165,9 @@ export const DashboardPage: React.FC = () => {
           <span style={{ fontSize: 12, display: 'flex', alignItems: 'center', gap: 4, color: '#E0F2F1' }}>
             <SafetyCertificateOutlined style={{ color: '#A7F3D0' }} /> Dữ liệu lấy từ backend hiện tại
           </span>
-          <div className="kiyovn-dashboard-banner-actions" style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+          <div className="kiyovn-dashboard-banner-actions" style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
             <Button
               icon={<CalendarOutlined />}
-              size="small"
               onClick={() => navigate('/admin/meeting-rooms/calendar')}
               style={{ background: 'rgba(255,255,255,0.15)', borderColor: 'rgba(255,255,255,0.3)', color: '#FFFFFF' }}
             >
@@ -176,7 +175,6 @@ export const DashboardPage: React.FC = () => {
             </Button>
             <Button
               type="primary"
-              size="small"
               onClick={() => navigate('/admin/workflows/requests')}
               style={{ backgroundColor: '#10B981', borderColor: '#10B981' }}
             >
@@ -206,8 +204,8 @@ export const DashboardPage: React.FC = () => {
             key={i}
             onClick={() => navigate(st.link)}
             style={{
-              background: '#FFFFFF',
-              border: '1px solid #E0E0E0',
+              background: 'var(--bg-surface, #FFFFFF)',
+              border: '1px solid var(--border-color, #E2E8F0)',
               borderRadius: 8,
               padding: '18px 20px',
               cursor: 'pointer',
@@ -225,11 +223,11 @@ export const DashboardPage: React.FC = () => {
               e.currentTarget.style.borderColor = '#009688';
             }}
             onMouseLeave={(e) => {
-              e.currentTarget.style.borderColor = '#E0E0E0';
+              e.currentTarget.style.borderColor = 'var(--border-color, #E2E8F0)';
             }}
           >
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12, width: '100%', minWidth: 0 }}>
-              <span style={{ fontSize: 13, color: '#757575', fontWeight: 500, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' }}>
+              <span style={{ fontSize: 13, color: 'var(--text-muted, #64748B)', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' }}>
                 {st.title}
               </span>
               <div
@@ -237,7 +235,7 @@ export const DashboardPage: React.FC = () => {
                   width: 36,
                   height: 36,
                   borderRadius: 8,
-                  background: st.bg,
+                  background: 'var(--color-accent-soft, #E0F2F1)',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
@@ -250,10 +248,10 @@ export const DashboardPage: React.FC = () => {
             </div>
 
             <div>
-              <div style={{ fontSize: 24, fontWeight: 700, color: '#212121', marginBottom: 4 }}>
+              <div style={{ fontSize: 24, color: 'var(--text-primary, #0F172A)', marginBottom: 4 }}>
                 {st.value}
               </div>
-              <div style={{ fontSize: 12, color: '#10B981', display: 'flex', alignItems: 'center', gap: 4 }}>
+              <div style={{ fontSize: 12, color: '#009688', display: 'flex', alignItems: 'center', gap: 4 }}>
                 <ArrowUpOutlined style={{ fontSize: 10 }} />
                 <span>{st.change}</span>
               </div>
@@ -264,12 +262,12 @@ export const DashboardPage: React.FC = () => {
 
       {/* Quick Approval Feed Widget */}
       {pendingList.length > 0 && (
-        <div className="kiyovn-dashboard-card" style={{ background: '#FFFFFF', border: '1px solid #E0E0E0', borderRadius: 8, padding: '18px 20px', marginBottom: 20, width: '100%', boxSizing: 'border-box' }}>
+        <div className="kiyovn-dashboard-card" style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '18px 20px', marginBottom: 20, width: '100%', boxSizing: 'border-box' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
-            <h2 style={{ fontSize: 15, fontWeight: 700, color: '#212121', margin: 0, display: 'flex', alignItems: 'center', gap: 8 }}>
-              <ClockCircleOutlined style={{ color: '#F59E0B' }} /> Hàng chờ xử lý
+            <h2 style={{ fontSize: 15, color: 'var(--text-primary, #0F172A)', margin: 0, display: 'flex', alignItems: 'center', gap: 8 }}>
+              <ClockCircleOutlined style={{ color: '#D97706' }} /> Hàng chờ xử lý
             </h2>
-            <span style={{ fontSize: 12, color: '#009688', cursor: 'pointer', fontWeight: 600 }} onClick={() => navigate('/admin/workflows/requests')}>
+            <span style={{ fontSize: 12, color: '#009688', cursor: 'pointer' }} onClick={() => navigate('/admin/workflows/requests')}>
               Xem tất cả ({pendingList.length}) →
             </span>
           </div>
@@ -282,10 +280,8 @@ export const DashboardPage: React.FC = () => {
                   display: 'flex',
                   justifyContent: 'space-between',
                   alignItems: 'center',
-                  padding: '10px 14px',
-                  background: '#FAFAFA',
-                  borderRadius: 6,
-                  border: '1px solid #EEEEEE',
+                  padding: '10px 0',
+                  borderBottom: '1px solid var(--border-color, #F1F5F9)',
                   flexWrap: 'wrap',
                   gap: 8,
                   width: '100%',
@@ -293,14 +289,14 @@ export const DashboardPage: React.FC = () => {
                 }}
               >
                 <div>
-                  <div style={{ fontWeight: 600, color: '#212121', fontSize: 13 }}>{wf.title} ({wf.code || 'HS'})</div>
-                  <div style={{ fontSize: 11.5, color: '#757575' }}>Người lập: {wf.requester || 'Nhân sự'} · {wf.department || 'Doanh nghiệp'}</div>
+                  <div style={{ color: 'var(--text-primary, #0F172A)', fontSize: 13 }}>{wf.title} ({wf.code || 'HS'})</div>
+                  <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)' }}>Người lập: {wf.requester || 'Nhân sự'} · {wf.department || 'Doanh nghiệp'}</div>
                 </div>
-                <div style={{ display: 'flex', gap: 6 }}>
-                  <Button size="small" type="primary" onClick={() => openWorkflowQueue(wf)} style={{ backgroundColor: '#2E7D32', borderColor: '#2E7D32' }}>
+                <div style={{ display: 'flex', gap: 8 }}>
+                  <Button type="primary" onClick={() => openWorkflowQueue(wf)} style={{ backgroundColor: '#009688', borderColor: '#009688' }}>
                     Mở hồ sơ
                   </Button>
-                  <Button size="small" onClick={() => navigate('/admin/workflows/overview')}>
+                  <Button onClick={() => navigate('/admin/workflows/overview')}>
                     Tổng quan
                   </Button>
                 </div>
@@ -316,14 +312,14 @@ export const DashboardPage: React.FC = () => {
         <div
           className="kiyovn-dashboard-card"
           style={{
-            background: '#FFFFFF',
-            border: '1px solid #E0E0E0',
+            background: 'var(--bg-surface, #FFFFFF)',
+            border: '1px solid var(--border-color, #E2E8F0)',
             borderRadius: 8,
             padding: 20,
             boxShadow: 'none',
           }}
         >
-          <h2 style={{ fontSize: 15, fontWeight: 600, color: '#212121', margin: '0 0 16px 0' }}>
+          <h2 style={{ fontSize: 15, color: 'var(--text-primary, #0F172A)', margin: '0 0 16px 0' }}>
             Lối tắt hành động nhanh
           </h2>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
@@ -337,23 +333,22 @@ export const DashboardPage: React.FC = () => {
                   justifyContent: 'space-between',
                   padding: '10px 14px',
                   borderRadius: 6,
-                  border: '1px solid #E0E0E0',
-                  background: '#FFFFFF',
+                  border: '1px solid var(--border-color, #E2E8F0)',
+                  background: 'var(--bg-surface, #FFFFFF)',
                   cursor: 'pointer',
                   fontSize: 13,
-                  fontWeight: 500,
-                  color: '#374151',
+                  color: 'var(--text-primary, #0F172A)',
                   transition: 'all 0.12s ease',
                 }}
                 onMouseEnter={(e) => {
-                  e.currentTarget.style.background = '#F5F5F5';
+                  e.currentTarget.style.background = 'var(--bg-subtle, #F1F5F9)';
                 }}
                 onMouseLeave={(e) => {
-                  e.currentTarget.style.background = '#FFFFFF';
+                  e.currentTarget.style.background = 'var(--bg-surface, #FFFFFF)';
                 }}
               >
                 <span>{qa.label}</span>
-                <span style={{ fontSize: 12, color: '#009688', fontWeight: 600 }}>Truy cập →</span>
+                <span style={{ fontSize: 12, color: '#009688' }}>Truy cập →</span>
               </div>
             ))}
           </div>
@@ -363,19 +358,19 @@ export const DashboardPage: React.FC = () => {
         <div
           className="kiyovn-dashboard-card"
           style={{
-            background: '#FFFFFF',
-            border: '1px solid #E0E0E0',
+            background: 'var(--bg-surface, #FFFFFF)',
+            border: '1px solid var(--border-color, #E2E8F0)',
             borderRadius: 8,
             padding: 20,
             boxShadow: 'none',
           }}
         >
-          <h2 style={{ fontSize: 15, fontWeight: 600, color: '#212121', margin: '0 0 16px 0' }}>
+          <h2 style={{ fontSize: 15, color: 'var(--text-primary, #0F172A)', margin: '0 0 16px 0' }}>
             Hoạt động hệ thống gần đây
           </h2>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 12, maxHeight: 260, overflowY: 'auto', paddingRight: 4 }}>
             {recentLogs.length === 0 ? (
-              <div style={{ textAlign: 'center', padding: '24px 0', color: '#9CA3AF', fontSize: 13 }}>
+              <div style={{ textAlign: 'center', padding: '24px 0', color: 'var(--text-muted, #64748B)', fontSize: 13 }}>
                 Chưa có nhật ký hoạt động gần đây
               </div>
             ) : (
@@ -387,23 +382,23 @@ export const DashboardPage: React.FC = () => {
                     alignItems: 'flex-start',
                     justifyContent: 'space-between',
                     paddingBottom: 12,
-                    borderBottom: idx === recentLogs.length - 1 ? 'none' : '1px solid #F0F0F0',
+                    borderBottom: idx === recentLogs.length - 1 ? 'none' : '1px solid var(--border-color, #F1F5F9)',
                     gap: 12,
                   }}
                 >
                   <div>
-                    <div style={{ fontSize: 13, fontWeight: 500, color: '#212121', marginBottom: 2 }}>
+                    <div style={{ fontSize: 13, color: 'var(--text-primary, #0F172A)', marginBottom: 2 }}>
                       {log.action}
                     </div>
-                    <div style={{ fontSize: 11.5, color: '#757575' }}>
-                      Bởi <span style={{ color: '#212121', fontWeight: 500 }}>{log.user}</span> · Phân hệ {log.type}
+                    <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)' }}>
+                      Bởi <span style={{ color: 'var(--text-primary, #0F172A)' }}>{log.user}</span> · Phân hệ {log.type}
                     </div>
                   </div>
                   <span
                     style={{
                       fontSize: 11,
-                      color: '#757575',
-                      background: '#F5F5F5',
+                      color: 'var(--text-muted, #64748B)',
+                      background: 'var(--bg-subtle, #F1F5F9)',
                       padding: '2px 8px',
                       borderRadius: 4,
                       flexShrink: 0,
