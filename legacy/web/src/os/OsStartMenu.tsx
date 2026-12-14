@@ -91,13 +91,12 @@ export const OsStartMenu: React.FC<OsStartMenuProps> = ({
     ];
   }, [isEmployeePortal]);
 
-  if (!startMenuOpen) return null;
-
   const settingsApp = apps.find((a) => a.customChrome === 'settings');
 
   return (
     <div
-      className={`kiyovn-os-start-menu ${taskbarAlign === 'left' ? 'is-left' : ''}`}
+      aria-hidden={!startMenuOpen}
+      className={`kiyovn-os-start-menu ${taskbarAlign === 'left' ? 'is-left' : ''} ${startMenuOpen ? '' : 'is-hidden'}`}
       onPointerDown={(e) => e.stopPropagation()}
     >
       {/* Fluent Search Pill */}

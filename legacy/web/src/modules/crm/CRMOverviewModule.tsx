@@ -421,7 +421,7 @@ export const CRMOverviewModule: React.FC = () => {
   };
 
   return (
-    <div style={{ backgroundColor: 'var(--bg-subtle, #F8FAFC)', minHeight: '100vh', padding: '16px 20px 40px' }}>
+    <div style={{ backgroundColor: 'var(--bg-subtle, #F8FAFC)', minHeight: '100%', padding: '16px 20px 32px' }}>
       {/* Main Header with Filters and Actions (Matching Image 2 directly) */}
       <div
         style={{

@@ -106,6 +106,29 @@ test('Window manager supports open, single-instance focus, drag rect, snap, maxi
   assert.equal(win1.state, 'normal');
   assert.deepEqual(win1.rect, { x: 120, y: 80, width: 900, height: 600 });
 
+  // Minimize maximized window and restore via focusWindow preserves maximized state
+  store.getState().snapWindow(w1, 'full');
+  store.getState().minimizeWindow(w1);
+  win1 = store.getState().windows.find((w) => w.id === w1);
+  assert.equal(win1.state, 'minimized');
+  store.getState().focusWindow(w1);
+  win1 = store.getState().windows.find((w) => w.id === w1);
+  assert.equal(win1.state, 'maximized');
+
+  // Quadrant & asymmetric Windows 11 Snap Layouts
+  store.getState().snapWindow(w1, 'left-wide');
+  assert.equal(store.getState().windows.find((w) => w.id === w1).state, 'snapped-left-wide');
+  store.getState().snapWindow(w1, 'top-right');
+  assert.equal(store.getState().windows.find((w) => w.id === w1).state, 'snapped-tr');
+  store.getState().toggleMaximizeWindow(w1);
+  assert.equal(store.getState().windows.find((w) => w.id === w1).state, 'normal');
+
+  // Task View toggle & closeAllFlyouts
+  store.getState().toggleTaskView();
+  assert.equal(store.getState().taskViewOpen, true);
+  store.getState().closeAllFlyouts();
+  assert.equal(store.getState().taskViewOpen, false);
+
   // Minimize all -> Show desktop -> Restore all
   store.getState().minimizeAllWindows();
   assert.equal(store.getState().activeWindowId, null);
@@ -147,9 +170,23 @@ test('All Web OS source files strictly follow KIYOVN UI guardrails and integrate
   const appSrc = readFileSync(path.join(webRoot, 'src/App.tsx'), 'utf8');
   const mainSrc = readFileSync(path.join(webRoot, 'src/main.tsx'), 'utf8');
   const menuSrc = readFileSync(path.join(webRoot, 'src/data/menuData.tsx'), 'utf8');
+  const iconsSrc = readFileSync(path.join(webRoot, 'src/os/osIcons.tsx'), 'utf8');
+  const wpSrc = readFileSync(path.join(webRoot, 'src/os/osWallpapers.ts'), 'utf8');
 
   assert.match(appSrc, /OsDesktopShell/);
   assert.match(appSrc, /OsFilesApp/);
   assert.match(mainSrc, /\.\/os\/os\.css/);
   assert.match(menuSrc, /title:\s*'Tệp tin'/);
+
+  // Every static asset referenced by osIcons & osWallpapers must exist in public/
+  const publicDir = path.join(webRoot, 'public');
+  const assetMatches = [
+    ...[...iconsSrc.matchAll(/\/os-icons\/[a-z0-9._-]+\.(png|svg)/gi)].map((m) => m[0]),
+    ...[...wpSrc.matchAll(/\/os-wallpapers\/[a-z0-9._-]+\.(jpg|png|webp)/gi)].map((m) => m[0]),
+  ];
+  assert.ok(assetMatches.length >= 40);
+  for (const rel of new Set(assetMatches)) {
+    const buf = readFileSync(path.join(publicDir, rel.replace(/^\//, '')));
+    assert.ok(buf.length > 100, `Missing or empty OS asset: ${rel}`);
+  }
 });

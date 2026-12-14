@@ -1327,7 +1327,7 @@ export const AiAgentModule: React.FC = () => {
 
       {/* TAB 1: AI AGENT CHAT + LIVE TOOL CALLS / ACTIONS */}
       {activeTab === 'agent' && (
-        <div style={{ display: 'grid', gridTemplateColumns: '280px minmax(0, 1fr)', gap: 14, minHeight: 'calc(100vh - 180px)' }}>
+        <div className="kiyovn-ai-workspace-grid" style={{ display: 'grid', gridTemplateColumns: '280px minmax(0, 1fr)', gap: 14, minHeight: 'calc(100vh - 180px)' }}>
           {/* Left sidebar: Sessions + Router Controls */}
           <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 12, display: 'flex', flexDirection: 'column', gap: 12 }}>
             <Button
@@ -1479,7 +1479,7 @@ export const AiAgentModule: React.FC = () => {
               />
             )}
 
-            <div style={{ flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 12, minHeight: 360, maxHeight: 'calc(100vh - 340px)', paddingRight: 4 }}>
+            <div className="kiyovn-ai-chat-scroll" style={{ flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 12, minHeight: 360, maxHeight: 'calc(100vh - 340px)', paddingRight: 4 }}>
               {messages.length === 0 && !isStreaming ? (
                 <div style={{ margin: 'auto', textAlign: 'center', maxWidth: 540, color: 'var(--text-muted, #64748B)', display: 'flex', flexDirection: 'column', gap: 8 }}>
                   <RobotOutlined style={{ fontSize: 32, color: '#009688' }} />

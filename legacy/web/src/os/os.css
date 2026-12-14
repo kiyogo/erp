@@ -1,5 +1,5 @@
 /* ============================================================================
-   KIYOVN Web OS - Authentic Windows 11 Shell CSS (based on Windows 11 / win11React spec)
+   KIYOVN Web OS - Authentic Windows 11 Shell & Fluent Motion CSS
    Harmonized with KIYOVN Light/Dark tokens (#009688 accent, normal 400 weight, 32px controls)
    ============================================================================ */
 
@@ -10,25 +10,31 @@
   --os-acrylic-bg: rgba(243, 243, 243, 0.85);
   --os-acrylic-strong: rgba(242, 242, 242, 0.94);
   --os-mica-sidebar: #F3F3F3;
+  --os-mica-titlebar: #F3F3F3;
+  --os-mica-titlebar-inactive: #ECEEEF;
   --os-glass-border: rgba(0, 0, 0, 0.08);
-  --os-glass-hover: rgba(255, 255, 255, 0.65);
+  --os-glass-hover: rgba(255, 255, 255, 0.68);
   --os-glass-hover-subtle: rgba(0, 0, 0, 0.05);
   --os-glass-active: rgba(0, 150, 136, 0.12);
-  --os-window-shadow: 0 24px 60px rgba(0, 0, 0, 0.26), 0 4px 14px rgba(0, 0, 0, 0.1);
-  --os-window-shadow-inactive: 0 10px 28px rgba(0, 0, 0, 0.14);
+  --os-window-shadow: 0 24px 64px rgba(0, 0, 0, 0.28), 0 4px 16px rgba(0, 0, 0, 0.12);
+  --os-window-shadow-inactive: 0 10px 28px rgba(0, 0, 0, 0.14), 0 2px 6px rgba(0, 0, 0, 0.06);
+  --os-ease-fluent: cubic-bezier(0.16, 1, 0.3, 1);
+  --os-ease-exit: cubic-bezier(0.4, 0, 1, 1);
 }
 
 html.theme-dark,
 .theme-dark {
   --os-acrylic-bg: rgba(32, 32, 32, 0.82);
-  --os-acrylic-strong: rgba(36, 36, 36, 0.92);
+  --os-acrylic-strong: rgba(34, 34, 34, 0.93);
   --os-mica-sidebar: #202020;
+  --os-mica-titlebar: #202020;
+  --os-mica-titlebar-inactive: #1A1C1E;
   --os-glass-border: rgba(255, 255, 255, 0.09);
   --os-glass-hover: rgba(255, 255, 255, 0.09);
   --os-glass-hover-subtle: rgba(255, 255, 255, 0.07);
   --os-glass-active: rgba(45, 212, 191, 0.18);
-  --os-window-shadow: 0 28px 68px rgba(0, 0, 0, 0.65), 0 6px 18px rgba(0, 0, 0, 0.42);
-  --os-window-shadow-inactive: 0 12px 32px rgba(0, 0, 0, 0.4);
+  --os-window-shadow: 0 28px 70px rgba(0, 0, 0, 0.68), 0 6px 20px rgba(0, 0, 0, 0.44);
+  --os-window-shadow-inactive: 0 12px 32px rgba(0, 0, 0, 0.42);
 }
 
 /* Full-screen OS root */
@@ -51,7 +57,7 @@ html.theme-dark,
   background-position: center;
   background-repeat: no-repeat;
   background-size: cover;
-  transition: filter 0.25s ease;
+  transition: filter 0.3s var(--os-ease-fluent), transform 0.3s var(--os-ease-fluent);
 }
 
 .kiyovn-os-wallpaper-scrim {
@@ -59,6 +65,8 @@ html.theme-dark,
   inset: 0;
   z-index: 1;
   pointer-events: none;
+  /* Ultra-subtle top-left contrast lift matching Windows 11 desktop readability */
+  background: radial-gradient(ellipse at 0% 0%, rgba(15, 23, 42, 0.08) 0%, transparent 52%);
 }
 
 /* Clean Windows 11 Desktop Area (above 48px Taskbar) */
@@ -73,27 +81,38 @@ html.theme-dark,
   overflow: hidden;
 }
 
+/* Windows 11 Rubber-Band Marquee Selection Box */
+.kiyovn-os-marquee {
+  position: fixed;
+  z-index: 50;
+  pointer-events: none;
+  background: rgba(0, 120, 212, 0.22);
+  border: 1px solid rgba(0, 120, 212, 0.85);
+  border-radius: 2px;
+}
+
 /* Exact Windows 11 Column-First Desktop Icon Grid */
 .kiyovn-os-icon-grid {
   display: grid;
   grid-auto-flow: column;
-  grid-template-rows: repeat(auto-fill, 94px);
-  grid-auto-columns: 84px;
+  grid-template-rows: repeat(auto-fill, 92px);
+  grid-auto-columns: 82px;
   gap: 4px 6px;
   height: 100%;
   width: fit-content;
   max-width: 100%;
   align-content: start;
+  align-items: start;
 }
 
 .kiyovn-os-icon-grid.is-small {
-  grid-template-rows: repeat(auto-fill, 82px);
-  grid-auto-columns: 76px;
+  grid-template-rows: repeat(auto-fill, 80px);
+  grid-auto-columns: 74px;
 }
 
 .kiyovn-os-icon-grid.is-large {
   grid-template-rows: repeat(auto-fill, 108px);
-  grid-auto-columns: 96px;
+  grid-auto-columns: 94px;
 }
 
 .kiyovn-os-desktop-icon {
@@ -101,38 +120,50 @@ html.theme-dark,
   flex-direction: column;
   align-items: center;
   justify-content: flex-start;
+  align-self: start;
+  width: 100%;
+  height: auto;
+  min-height: 74px;
   gap: 5px;
-  padding: 6px 4px;
+  padding: 6px 4px 5px 4px;
   border-radius: 4px;
   border: 1px solid transparent;
   background: transparent;
   cursor: default;
   outline: none;
   text-align: center;
-  transition: background-color 0.1s ease, border-color 0.1s ease;
+  transition: background-color 0.14s ease, border-color 0.14s ease, transform 0.12s var(--os-ease-fluent);
+}
+
+.kiyovn-os-desktop-icon img {
+  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.24));
+  transition: transform 0.14s var(--os-ease-fluent);
 }
 
 .kiyovn-os-desktop-icon:hover {
-  background: rgba(255, 255, 255, 0.22);
-  border-color: rgba(255, 255, 255, 0.35);
-}
-
-.kiyovn-os-desktop-icon.is-dark-wallpaper:hover {
   background: rgba(255, 255, 255, 0.12);
   border-color: rgba(255, 255, 255, 0.22);
 }
 
+.kiyovn-os-desktop-icon:active img {
+  transform: scale(0.9);
+}
+
 .kiyovn-os-desktop-icon.is-selected {
-  background: rgba(255, 255, 255, 0.34);
-  border-color: rgba(255, 255, 255, 0.56);
+  background: rgba(255, 255, 255, 0.22);
+  border-color: rgba(255, 255, 255, 0.44);
 }
 
-.kiyovn-os-desktop-icon.is-dark-wallpaper.is-selected {
-  background: rgba(255, 255, 255, 0.2);
-  border-color: rgba(255, 255, 255, 0.36);
+.kiyovn-os-desktop-icon.is-selected:hover {
+  background: rgba(255, 255, 255, 0.27);
+  border-color: rgba(255, 255, 255, 0.52);
 }
 
-/* Transparent Windows 11 Desktop Label (zero box, never clipped) */
+.kiyovn-os-desktop-icon:focus-visible {
+  border-color: rgba(255, 255, 255, 0.65);
+}
+
+/* Authentic Windows 11 Desktop Label: crisp pure white with subtle tight dark drop shadow (zero white halo) */
 .kiyovn-os-desktop-label {
   font-size: 12px;
   line-height: 1.28;
@@ -142,29 +173,47 @@ html.theme-dark,
   -webkit-box-orient: vertical;
   overflow: hidden;
   word-break: break-word;
-  color: #111827;
-  text-shadow: 0 1px 4px rgba(255, 255, 255, 0.95), 0 0 8px rgba(255, 255, 255, 0.85);
-}
-
-.kiyovn-os-desktop-icon.is-dark-wallpaper .kiyovn-os-desktop-label {
   color: #FFFFFF;
-  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.92), 0 0 6px rgba(0, 0, 0, 0.68);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.78), 0 0 3px rgba(0, 0, 0, 0.46);
+  background: transparent;
 }
 
-/* Snap Preview Overlay (Authentic Windows 11 Glass) */
+/* ============================================================================
+   SNAP PREVIEW OVERLAY (Authentic Windows 11 Glass Bloom)
+   ============================================================================ */
 .kiyovn-os-snap-preview {
   position: fixed;
-  z-index: 950;
+  z-index: 850;
   pointer-events: none;
   background: rgba(255, 255, 255, 0.24);
   border: 1px solid rgba(255, 255, 255, 0.55);
   border-radius: 8px;
-  backdrop-filter: blur(12px);
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.16);
-  transition: all 0.12s ease;
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.18);
+  animation: kiyovnOsSnapBloom 0.18s var(--os-ease-fluent);
+  transition: left 0.16s var(--os-ease-fluent), top 0.16s var(--os-ease-fluent), width 0.16s var(--os-ease-fluent), height 0.16s var(--os-ease-fluent);
 }
 
-/* Windows 11 Floating Window */
+html.theme-dark .kiyovn-os-snap-preview {
+  background: rgba(255, 255, 255, 0.12);
+  border-color: rgba(255, 255, 255, 0.32);
+}
+
+@keyframes kiyovnOsSnapBloom {
+  from {
+    opacity: 0;
+    transform: scale(0.95);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+/* ============================================================================
+   WINDOWS 11 FLOATING WINDOW + FULL FLUENT MOTION
+   ============================================================================ */
 .kiyovn-os-window {
   position: fixed;
   display: flex;
@@ -175,7 +224,7 @@ html.theme-dark,
   box-shadow: var(--os-window-shadow-inactive);
   overflow: hidden;
   user-select: text;
-  will-change: transform;
+  transform-origin: center center;
 }
 
 html.theme-dark .kiyovn-os-window {
@@ -184,10 +233,27 @@ html.theme-dark .kiyovn-os-window {
 
 .kiyovn-os-window.is-focused {
   box-shadow: var(--os-window-shadow);
+  border-color: rgba(0, 0, 0, 0.16);
 }
 
-.kiyovn-os-window.is-animated {
-  animation: kiyovnOsWindowIn 0.16s cubic-bezier(0.16, 1, 0.3, 1);
+html.theme-dark .kiyovn-os-window.is-focused {
+  border-color: rgba(255, 255, 255, 0.18);
+}
+
+/* Smooth Windows 11 geometry morph when maximizing / snapping / restoring (disabled while dragging/resizing) */
+.kiyovn-os-window.is-animated:not(.is-interacting) {
+  transition:
+    left 220ms var(--os-ease-fluent),
+    top 220ms var(--os-ease-fluent),
+    width 220ms var(--os-ease-fluent),
+    height 220ms var(--os-ease-fluent),
+    border-radius 180ms ease,
+    box-shadow 180ms ease;
+}
+
+.kiyovn-os-window.is-interacting {
+  transition: none !important;
+  will-change: transform;
 }
 
 .kiyovn-os-window.is-maximized {
@@ -195,22 +261,81 @@ html.theme-dark .kiyovn-os-window {
   border: none;
 }
 
+.kiyovn-os-window.is-snapped {
+  border-radius: 0;
+}
+
 .kiyovn-os-window.is-minimized {
   display: none;
 }
 
-@keyframes kiyovnOsWindowIn {
-  from {
+/* Window Launch Animation */
+.kiyovn-os-window.is-animated.is-opening {
+  animation: kiyovnOsWindowOpen 240ms var(--os-ease-fluent) both;
+}
+
+/* Window Restore from Taskbar Animation */
+.kiyovn-os-window.is-animated.is-restoring {
+  animation: kiyovnOsWindowRestore 230ms var(--os-ease-fluent) both;
+}
+
+/* Window Minimize to Taskbar Animation */
+.kiyovn-os-window.is-animated.is-minimizing {
+  pointer-events: none;
+  animation: kiyovnOsWindowMinimize 185ms var(--os-ease-exit) both;
+}
+
+/* Window Close Animation */
+.kiyovn-os-window.is-animated.is-closing {
+  pointer-events: none;
+  animation: kiyovnOsWindowClose 165ms var(--os-ease-exit) both;
+}
+
+@keyframes kiyovnOsWindowOpen {
+  0% {
     opacity: 0;
-    transform: scale(0.97) translateY(6px);
+    transform: scale(0.92) translateY(18px);
   }
-  to {
+  100% {
     opacity: 1;
     transform: scale(1) translateY(0);
   }
 }
 
-/* Exact Windows 11 Title Bar (36px height, flush top-right caption buttons) */
+@keyframes kiyovnOsWindowRestore {
+  0% {
+    opacity: 0;
+    transform: scale(0.84) translateY(48px);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes kiyovnOsWindowMinimize {
+  0% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(0.76) translateY(62px);
+  }
+}
+
+@keyframes kiyovnOsWindowClose {
+  0% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(0.93) translateY(10px);
+  }
+}
+
+/* Exact Windows 11 Title Bar (36px height, flush top-right 46x36 caption buttons) */
 .kiyovn-os-titlebar {
   height: var(--os-titlebar-h);
   flex-shrink: 0;
@@ -219,10 +344,19 @@ html.theme-dark .kiyovn-os-window {
   justify-content: space-between;
   padding: 0 0 0 10px;
   gap: 8px;
-  background: var(--os-mica-sidebar);
+  background: var(--os-mica-titlebar);
   border-bottom: 1px solid var(--os-glass-border);
   user-select: none;
   cursor: default;
+  transition: background-color 0.16s ease;
+}
+
+.kiyovn-os-window:not(.is-focused) .kiyovn-os-titlebar {
+  background: var(--os-mica-titlebar-inactive);
+}
+
+.kiyovn-os-window:not(.is-focused) .kiyovn-os-titlebar-left {
+  opacity: 0.72;
 }
 
 .kiyovn-os-titlebar-left {
@@ -231,6 +365,7 @@ html.theme-dark .kiyovn-os-window {
   gap: 8px;
   min-width: 0;
   flex: 1;
+  transition: opacity 0.16s ease;
 }
 
 .kiyovn-os-titlebar-nav {
@@ -251,12 +386,16 @@ html.theme-dark .kiyovn-os-window {
   justify-content: center;
   cursor: pointer;
   padding: 0;
-  transition: background-color 0.1s ease;
+  transition: background-color 0.12s ease, transform 0.1s ease;
 }
 
 .kiyovn-os-titlebar-nav-btn:hover:not(:disabled) {
   background: var(--os-glass-hover-subtle);
   color: var(--text-primary, #0F172A);
+}
+
+.kiyovn-os-titlebar-nav-btn:active:not(:disabled) {
+  transform: scale(0.92);
 }
 
 .kiyovn-os-titlebar-nav-btn:disabled {
@@ -313,7 +452,70 @@ html.theme-dark .kiyovn-os-window {
   color: #FFFFFF;
 }
 
-/* Window Body & Mica In-App Sidebar */
+.kiyovn-os-caption-btn.is-close:active {
+  background: #B12518;
+  color: #FFFFFF;
+}
+
+/* Authentic Windows 11 Snap Layouts Flyout (4 presets on Maximize hover) */
+.kiyovn-os-snap-flyout {
+  position: absolute;
+  top: 38px;
+  right: 36px;
+  z-index: 60;
+  width: 244px;
+  padding: 10px;
+  border-radius: 8px;
+  background: var(--os-acrylic-strong);
+  -webkit-backdrop-filter: saturate(2.5) blur(26px);
+  backdrop-filter: saturate(2.5) blur(26px);
+  border: 1px solid var(--os-glass-border);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.24);
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+  transform-origin: top right;
+  animation: kiyovnOsSnapFlyoutIn 0.16s var(--os-ease-fluent);
+}
+
+@keyframes kiyovnOsSnapFlyoutIn {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.94);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.kiyovn-os-snap-preset {
+  height: 46px;
+  padding: 4px;
+  border-radius: 5px;
+  border: 1px solid var(--os-glass-border);
+  background: rgba(148, 163, 184, 0.08);
+  display: grid;
+  gap: 3px;
+}
+
+.kiyovn-os-snap-zone {
+  border: 1px solid rgba(100, 116, 139, 0.35);
+  border-radius: 3px;
+  background: rgba(148, 163, 184, 0.26);
+  cursor: pointer;
+  padding: 0;
+  transition: background-color 0.12s ease, border-color 0.12s ease;
+}
+
+.kiyovn-os-snap-zone:hover {
+  background: var(--os-accent, #009688);
+  border-color: var(--os-accent, #009688);
+}
+
+/* ============================================================================
+   WINDOW BODY, MICA SIDEBAR & IN-APP COMPATIBILITY FIXES
+   ============================================================================ */
 .kiyovn-os-window-body {
   flex: 1;
   min-height: 0;
@@ -323,7 +525,7 @@ html.theme-dark .kiyovn-os-window {
 }
 
 .kiyovn-os-app-sidebar {
-  width: 236px;
+  width: 232px;
   flex-shrink: 0;
   background: var(--os-mica-sidebar);
   border-right: 1px solid var(--os-glass-border);
@@ -349,7 +551,7 @@ html.theme-dark .kiyovn-os-window {
   gap: 8px;
   cursor: pointer;
   text-align: left;
-  transition: background-color 0.1s ease;
+  transition: background-color 0.12s ease, color 0.12s ease;
 }
 
 .kiyovn-os-app-sidebar-item:hover {
@@ -383,10 +585,102 @@ html.theme-dark .kiyovn-os-window {
   position: relative;
 }
 
+/* Restore visible sleek scrollbar inside OS windows (overrides global .kiyovn-main-content hidden bar) */
+.kiyovn-os-app-content.kiyovn-main-content {
+  scrollbar-width: thin !important;
+  scrollbar-color: rgba(148, 163, 184, 0.55) transparent !important;
+  padding-top: 8px;
+  padding-bottom: 14px;
+}
+
+.kiyovn-os-app-content.kiyovn-main-content::-webkit-scrollbar {
+  display: block !important;
+  width: 6px !important;
+  height: 6px !important;
+}
+
+.kiyovn-os-app-content.kiyovn-main-content::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.5) !important;
+  border-radius: 99px;
+}
+
+.kiyovn-os-app-content.kiyovn-main-content::-webkit-scrollbar-thumb:hover {
+  background: rgba(100, 116, 139, 0.72) !important;
+}
+
 .kiyovn-os-app-content.is-fullbleed {
-  overflow: hidden;
+  overflow: hidden !important;
   display: flex;
   flex-direction: column;
+  padding: 0 !important;
+}
+
+/* Fix Chat app viewport-fixed overflow when running inside an OS Window */
+.kiyovn-os-chat-host .chat-theme-root,
+.kiyovn-os-chat-host .chat-theme-root .chat-layout-wrapper {
+  position: relative !important;
+  top: auto !important;
+  left: auto !important;
+  right: auto !important;
+  bottom: auto !important;
+  inset: auto !important;
+  width: 100% !important;
+  height: 100% !important;
+  max-width: 100% !important;
+  max-height: 100% !important;
+  z-index: 1 !important;
+}
+
+/* Fix AI Agent viewport-calc overflow when running inside an OS Window */
+.kiyovn-os-window .kiyovn-ai-workspace-grid {
+  min-height: 520px !important;
+}
+
+.kiyovn-os-window .kiyovn-ai-chat-scroll {
+  min-height: 280px !important;
+  max-height: 520px !important;
+}
+
+/* Dark theme harmony for Files Explorer (.win11-frame) inside OS & Classic */
+html.theme-dark .win11-frame,
+html.theme-dark .win11-main {
+  background: var(--bg-surface, #161B22) !important;
+  color: var(--text-primary, #E2E8F0) !important;
+}
+
+html.theme-dark .win11-cmd-bar,
+html.theme-dark .win11-address-bar {
+  background: var(--bg-surface, #161B22);
+  border-color: var(--border-color, #2D3748) !important;
+}
+
+html.theme-dark .win11-cmd-group {
+  border-color: var(--border-color, #2D3748) !important;
+}
+
+html.theme-dark .win11-cmd-btn,
+html.theme-dark .win11-nav-btn,
+html.theme-dark .win11-breadcrumb-item,
+html.theme-dark .win11-grid-item-name {
+  color: var(--text-primary, #E2E8F0) !important;
+}
+
+html.theme-dark .win11-cmd-btn:hover,
+html.theme-dark .win11-nav-btn:hover,
+html.theme-dark .win11-grid-item:hover {
+  background: rgba(255, 255, 255, 0.08) !important;
+}
+
+html.theme-dark .win11-path-container,
+html.theme-dark .win11-search-input {
+  background: var(--bg-subtle, #0F172A) !important;
+  border-color: var(--border-color, #334155) !important;
+  color: var(--text-primary, #E2E8F0) !important;
+}
+
+html.theme-dark .win11-grid-item.selected {
+  background: rgba(0, 150, 136, 0.24) !important;
+  border-color: rgba(45, 212, 191, 0.55) !important;
 }
 
 /* 8-Direction Resize Handles */
@@ -404,7 +698,7 @@ html.theme-dark .kiyovn-os-window {
 .kiyovn-os-resize-sw { bottom: -4px; left: -4px; width: 12px; height: 12px; cursor: nesw-resize; }
 
 /* ============================================================================
-   EXACT WINDOWS 11 EDGE-TO-EDGE 48px TASKBAR
+   EXACT WINDOWS 11 EDGE-TO-EDGE 48px TASKBAR + FLUENT ANIMATIONS
    ============================================================================ */
 .kiyovn-os-taskbar {
   position: fixed;
@@ -412,7 +706,7 @@ html.theme-dark .kiyovn-os-window {
   right: 0;
   bottom: 0;
   height: var(--os-taskbar-h);
-  z-index: 1200;
+  z-index: 900;
   background: var(--os-acrylic-bg);
   -webkit-backdrop-filter: saturate(3) blur(20px);
   backdrop-filter: saturate(3) blur(20px);
@@ -434,6 +728,13 @@ html.theme-dark .kiyovn-os-window {
   height: 100%;
 }
 
+.kiyovn-os-taskbar-item-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  height: 100%;
+}
+
 .kiyovn-os-taskbar-btn {
   position: relative;
   height: 40px;
@@ -446,9 +747,21 @@ html.theme-dark .kiyovn-os-window {
   justify-content: center;
   cursor: default;
   color: var(--text-primary, #111827);
-  transition: background-color 0.12s ease, transform 0.1s ease;
+  transition: background-color 0.14s ease, border-color 0.14s ease;
   padding: 0;
   flex-shrink: 0;
+}
+
+.kiyovn-os-taskbar-btn.is-popin {
+  animation: kiyovnOsTaskPopIn 0.42s var(--os-ease-fluent);
+}
+
+.kiyovn-os-taskbar-btn.is-bouncing img {
+  animation: kiyovnOsTaskBounce 0.34s var(--os-ease-fluent);
+}
+
+.kiyovn-os-taskbar-btn img {
+  transition: transform 0.14s var(--os-ease-fluent);
 }
 
 .kiyovn-os-taskbar-btn:hover {
@@ -461,29 +774,57 @@ html.theme-dark .kiyovn-os-window {
 }
 
 .kiyovn-os-taskbar-btn:active img {
-  transform: scale(0.86);
+  transform: scale(0.78);
   transition: transform 0.08s ease;
+}
+
+@keyframes kiyovnOsTaskPopIn {
+  0% {
+    opacity: 0;
+    transform: scale(0.4) translateY(10px);
+  }
+  55% {
+    opacity: 1;
+    transform: scale(1.08) translateY(-2px);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes kiyovnOsTaskBounce {
+  0% {
+    transform: scale(0.82) translateY(0);
+  }
+  45% {
+    transform: scale(1.06) translateY(-5px);
+  }
+  100% {
+    transform: scale(1) translateY(0);
+  }
 }
 
 .kiyovn-os-taskbar-search {
   height: 32px;
-  width: 210px;
+  width: 204px;
   padding: 0 12px;
-  margin: 0 4px;
+  margin: 0 3px;
   border-radius: 999px;
   border: 1px solid rgba(0, 0, 0, 0.08);
-  background: rgba(255, 255, 255, 0.84);
+  background: rgba(255, 255, 255, 0.86);
   display: inline-flex;
   align-items: center;
   gap: 8px;
   cursor: text;
   color: #4B5563;
   font-size: 13px;
-  transition: background-color 0.12s ease, border-color 0.12s ease;
+  transition: background-color 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease;
 }
 
 .kiyovn-os-taskbar-search:hover {
   background: #FFFFFF;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.06);
 }
 
 html.theme-dark .kiyovn-os-taskbar-search {
@@ -501,25 +842,55 @@ html.theme-dark .kiyovn-os-taskbar-search:hover {
   position: absolute;
   bottom: calc(100% + 10px);
   left: 50%;
-  transform: translateX(-50%) translateY(3px);
+  transform: translateX(-50%) translateY(4px);
   padding: 5px 10px;
   border-radius: 6px;
   background: var(--os-acrylic-strong);
-  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(18px);
+  backdrop-filter: blur(18px);
   border: 1px solid var(--os-glass-border);
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.16);
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.16);
   color: var(--text-primary, #111827);
   font-size: 12px;
   white-space: nowrap;
   pointer-events: none;
   opacity: 0;
-  transition: opacity 0.12s ease, transform 0.12s ease;
-  z-index: 1400;
+  transition: opacity 0.14s ease, transform 0.16s var(--os-ease-fluent);
+  z-index: 960;
 }
 
 .kiyovn-os-taskbar-btn:hover .kiyovn-os-taskbar-tooltip {
   opacity: 1;
   transform: translateX(-50%) translateY(0);
+}
+
+/* Windows 11 Taskbar Live Window Preview Card on Hover */
+.kiyovn-os-taskbar-preview {
+  position: absolute;
+  bottom: calc(100% + 10px);
+  left: 50%;
+  transform: translateX(-50%) translateY(6px);
+  width: 214px;
+  padding: 8px;
+  border-radius: 8px;
+  background: var(--os-acrylic-strong);
+  -webkit-backdrop-filter: saturate(2.5) blur(26px);
+  backdrop-filter: saturate(2.5) blur(26px);
+  border: 1px solid var(--os-glass-border);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.24);
+  z-index: 965;
+  animation: kiyovnOsPreviewIn 0.15s var(--os-ease-fluent) forwards;
+}
+
+@keyframes kiyovnOsPreviewIn {
+  from {
+    opacity: 0;
+    transform: translateX(-50%) translateY(8px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0) scale(1);
+  }
 }
 
 .kiyovn-os-taskbar-indicator {
@@ -531,7 +902,7 @@ html.theme-dark .kiyovn-os-taskbar-search:hover {
   width: 6px;
   border-radius: 99px;
   background: #6B7280;
-  transition: width 0.18s ease, background-color 0.18s ease;
+  transition: width 0.22s var(--os-ease-fluent), background-color 0.2s ease;
 }
 
 .kiyovn-os-taskbar-btn.is-active .kiyovn-os-taskbar-indicator {
@@ -561,7 +932,7 @@ html.theme-dark .kiyovn-os-taskbar-search:hover {
   gap: 8px;
   cursor: default;
   font-size: 12px;
-  transition: background-color 0.12s ease;
+  transition: background-color 0.14s ease;
 }
 
 .kiyovn-os-tray-btn:hover,
@@ -570,7 +941,7 @@ html.theme-dark .kiyovn-os-taskbar-search:hover {
 }
 
 .kiyovn-os-show-desktop {
-  width: 7px;
+  width: 8px;
   height: 48px;
   border: none;
   border-left: 1px solid var(--os-glass-border);
@@ -578,6 +949,7 @@ html.theme-dark .kiyovn-os-taskbar-search:hover {
   cursor: default;
   margin-left: 4px;
   padding: 0;
+  transition: background-color 0.14s ease;
 }
 
 .kiyovn-os-show-desktop:hover {
@@ -585,16 +957,15 @@ html.theme-dark .kiyovn-os-taskbar-search:hover {
 }
 
 /* ============================================================================
-   EXACT WINDOWS 11 START MENU (640px, 8px radius, Acrylic)
+   WINDOWS 11 START MENU (Smooth Slide-Up Open AND Slide-Down Close)
    ============================================================================ */
 .kiyovn-os-start-menu {
   position: fixed;
   bottom: 60px;
   left: 50%;
-  transform: translateX(-50%);
   width: min(640px, calc(100vw - 24px));
   max-height: min(660px, calc(100vh - 80px));
-  z-index: 1300;
+  z-index: 950;
   background: var(--os-acrylic-strong);
   -webkit-backdrop-filter: saturate(2.5) blur(30px);
   backdrop-filter: saturate(2.5) blur(30px);
@@ -604,35 +975,26 @@ html.theme-dark .kiyovn-os-taskbar-search:hover {
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  animation: kiyovnOsStartIn 0.16s cubic-bezier(0.16, 1, 0.3, 1);
+  transform: translateX(-50%) translateY(0) scale(1);
+  opacity: 1;
+  transition:
+    transform 230ms var(--os-ease-fluent),
+    opacity 190ms ease;
+}
+
+.kiyovn-os-start-menu.is-hidden {
+  transform: translateX(-50%) translateY(34px) scale(0.985);
+  opacity: 0;
+  pointer-events: none;
 }
 
 .kiyovn-os-start-menu.is-left {
   left: 12px;
-  transform: none;
-  animation-name: kiyovnOsStartInLeft;
+  transform: translateY(0) scale(1);
 }
 
-@keyframes kiyovnOsStartIn {
-  from {
-    opacity: 0;
-    transform: translate(-50%, 16px);
-  }
-  to {
-    opacity: 1;
-    transform: translate(-50%, 0);
-  }
-}
-
-@keyframes kiyovnOsStartInLeft {
-  from {
-    opacity: 0;
-    transform: translateY(16px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
+.kiyovn-os-start-menu.is-left.is-hidden {
+  transform: translateY(34px) scale(0.985);
 }
 
 .kiyovn-os-start-tile {
@@ -646,11 +1008,15 @@ html.theme-dark .kiyovn-os-taskbar-search:hover {
   gap: 6px;
   cursor: pointer;
   color: var(--text-primary, #111827);
-  transition: background-color 0.1s ease;
+  transition: background-color 0.12s ease, transform 0.12s var(--os-ease-fluent);
 }
 
 .kiyovn-os-start-tile:hover {
   background: var(--os-glass-hover);
+}
+
+.kiyovn-os-start-tile:active {
+  transform: scale(0.94);
 }
 
 .kiyovn-os-start-rec-btn {
@@ -665,19 +1031,24 @@ html.theme-dark .kiyovn-os-taskbar-search:hover {
   cursor: pointer;
   text-align: left;
   width: 100%;
-  transition: background-color 0.1s ease;
+  transition: background-color 0.12s ease, transform 0.12s var(--os-ease-fluent);
 }
 
 .kiyovn-os-start-rec-btn:hover {
   background: var(--os-glass-hover);
 }
 
+.kiyovn-os-start-rec-btn:active {
+  transform: scale(0.98);
+}
+
+/* Windows 11 Quick Settings & Notification Center Flyouts (Smooth Open & Close) */
 .kiyovn-os-quick-flyout {
   position: fixed;
   bottom: 60px;
   right: 12px;
   width: min(360px, calc(100vw - 24px));
-  z-index: 1300;
+  z-index: 950;
   background: var(--os-acrylic-strong);
   -webkit-backdrop-filter: saturate(2.5) blur(28px);
   backdrop-filter: saturate(2.5) blur(28px);
@@ -688,16 +1059,75 @@ html.theme-dark .kiyovn-os-taskbar-search:hover {
   display: flex;
   flex-direction: column;
   gap: 12px;
-  animation: kiyovnOsStartInLeft 0.15s cubic-bezier(0.16, 1, 0.3, 1);
+  transform: translateY(0) scale(1);
+  opacity: 1;
+  transition:
+    transform 210ms var(--os-ease-fluent),
+    opacity 170ms ease;
+}
+
+.kiyovn-os-quick-flyout.is-hidden {
+  transform: translateY(28px) scale(0.98);
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* Windows 11 Task View Overview (Win+Tab / Task View button) */
+.kiyovn-os-taskview-backdrop {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: var(--os-taskbar-h);
+  z-index: 940;
+  background: rgba(15, 23, 42, 0.42);
+  -webkit-backdrop-filter: blur(22px) saturate(1.8);
+  backdrop-filter: blur(22px) saturate(1.8);
+  padding: 28px 36px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  animation: kiyovnOsTaskViewIn 0.2s var(--os-ease-fluent);
+}
+
+@keyframes kiyovnOsTaskViewIn {
+  from {
+    opacity: 0;
+    transform: scale(1.03);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.kiyovn-os-taskview-card {
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: var(--os-acrylic-strong);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  cursor: pointer;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.26);
+  transition: transform 0.18s var(--os-ease-fluent), border-color 0.16s ease, box-shadow 0.18s ease;
+}
+
+.kiyovn-os-taskview-card:hover {
+  transform: translateY(-4px) scale(1.015);
+  border-color: var(--os-accent, #009688);
+  box-shadow: 0 22px 48px rgba(0, 0, 0, 0.34);
 }
 
 /* Windows 11 Right-Click Context Menu */
 .kiyovn-os-context-menu {
   position: fixed;
-  z-index: 1500;
-  min-width: 228px;
+  z-index: 980;
+  min-width: 236px;
   background: var(--os-acrylic-strong);
-  backdrop-filter: blur(24px);
+  -webkit-backdrop-filter: saturate(2.4) blur(26px);
+  backdrop-filter: saturate(2.4) blur(26px);
   border: 1px solid var(--os-glass-border);
   border-radius: 8px;
   box-shadow: 0 14px 40px rgba(0, 0, 0, 0.22);
@@ -705,6 +1135,19 @@ html.theme-dark .kiyovn-os-taskbar-search:hover {
   display: flex;
   flex-direction: column;
   gap: 2px;
+  transform-origin: top left;
+  animation: kiyovnOsContextIn 0.14s var(--os-ease-fluent);
+}
+
+@keyframes kiyovnOsContextIn {
+  from {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
 }
 
 .kiyovn-os-context-item {
@@ -721,6 +1164,7 @@ html.theme-dark .kiyovn-os-taskbar-search:hover {
   justify-content: space-between;
   gap: 10px;
   cursor: pointer;
+  transition: background-color 0.1s ease;
 }
 
 .kiyovn-os-context-item:hover {
@@ -737,7 +1181,7 @@ html.theme-dark .kiyovn-os-taskbar-search:hover {
 }
 
 .kiyovn-thispc-sidebar {
-  width: 220px;
+  width: 224px;
   flex-shrink: 0;
   border-right: 1px solid var(--os-glass-border);
   background: var(--os-mica-sidebar);
@@ -762,6 +1206,7 @@ html.theme-dark .kiyovn-os-taskbar-search:hover {
   gap: 9px;
   cursor: pointer;
   text-align: left;
+  transition: background-color 0.12s ease;
 }
 
 .kiyovn-thispc-nav-item:hover {
@@ -794,7 +1239,7 @@ html.theme-dark .kiyovn-os-taskbar-search:hover {
   background: var(--bg-surface, #FFFFFF);
   cursor: pointer;
   text-align: left;
-  transition: background-color 0.12s ease, border-color 0.12s ease;
+  transition: background-color 0.14s ease, border-color 0.14s ease, transform 0.14s var(--os-ease-fluent);
 }
 
 .kiyovn-thispc-drive-card:hover {
@@ -806,13 +1251,13 @@ html.theme-dark .kiyovn-os-taskbar-search:hover {
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 11px 13px;
+  padding: 12px 14px;
   border-radius: 6px;
   border: 1px solid var(--border-color, #E2E8F0);
   background: var(--bg-surface, #FFFFFF);
   cursor: pointer;
   text-align: left;
-  transition: background-color 0.12s ease, border-color 0.12s ease;
+  transition: background-color 0.14s ease, border-color 0.14s ease;
 }
 
 .kiyovn-thispc-folder-card:hover {
@@ -820,14 +1265,15 @@ html.theme-dark .kiyovn-os-taskbar-search:hover {
   background: var(--bg-subtle, #F8FAFC);
 }
 
-/* Mobile Responsive OS Shell */
+/* Mobile Web OS Grid Mode (<= 992px) */
 .kiyovn-os-mobile-shell {
-  position: fixed;
-  inset: 0;
+  position: relative;
+  z-index: 2;
   display: flex;
   flex-direction: column;
+  width: 100%;
+  height: 100%;
   overflow: hidden;
-  z-index: 2;
 }
 
 .kiyovn-os-mobile-grid {
@@ -835,7 +1281,19 @@ html.theme-dark .kiyovn-os-taskbar-search:hover {
   overflow-y: auto;
   padding: 16px;
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(92px, 1fr));
   gap: 14px 10px;
   align-content: start;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .kiyovn-os-window,
+  .kiyovn-os-start-menu,
+  .kiyovn-os-quick-flyout,
+  .kiyovn-os-context-menu,
+  .kiyovn-os-taskbar-btn,
+  .kiyovn-os-taskview-backdrop {
+    animation: none !important;
+    transition: none !important;
+  }
 }

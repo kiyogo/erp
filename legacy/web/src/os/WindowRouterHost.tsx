@@ -176,7 +176,7 @@ const WindowLocationBridge: React.FC<BridgeProps> = ({
       return <ChatAdminModule />;
     }
     return (
-      <div style={{ width: '100%', height: '100%', minHeight: 0, overflow: 'hidden' }}>
+      <div className="kiyovn-os-chat-host" style={{ width: '100%', height: '100%', minHeight: 0, overflow: 'hidden', position: 'relative' }}>
         <Routes>
           <Route path="/admin/chat" element={<ChatPage slug="@me" />} />
           <Route path="/admin/chat/channels/@me" element={<ChatPage slug="@me" />} />

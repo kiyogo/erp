@@ -2,7 +2,32 @@ import { create } from 'zustand';
 import type { OsAppDefinition } from './osApps';
 import type { OsAppIconId } from './osIcons';
 
-export type OsWindowState = 'normal' | 'minimized' | 'maximized' | 'snapped-left' | 'snapped-right';
+export type OsWindowState =
+  | 'normal'
+  | 'minimized'
+  | 'maximized'
+  | 'snapped-left'
+  | 'snapped-right'
+  | 'snapped-left-wide'
+  | 'snapped-right-narrow'
+  | 'snapped-tl'
+  | 'snapped-tr'
+  | 'snapped-bl'
+  | 'snapped-br';
+
+export type OsSnapZone =
+  | 'left'
+  | 'right'
+  | 'full'
+  | 'left-wide'
+  | 'right-narrow'
+  | 'top-left'
+  | 'top-right'
+  | 'bottom-left'
+  | 'bottom-right';
+
+export type OsWindowAnimPhase = 'opening' | 'restoring' | 'minimizing' | 'closing' | 'idle';
+
 export type OsShellMode = 'os' | 'classic';
 export type OsTaskbarAlign = 'center' | 'left';
 export type OsDesktopIconSize = 'small' | 'medium' | 'large';
@@ -25,7 +50,9 @@ export interface OsWindowInstance {
   historyIndex: number;
   rect: OsWindowRect;
   prevRect: OsWindowRect | null;
+  preMinimizeState?: Exclude<OsWindowState, 'minimized'> | null;
   state: OsWindowState;
+  animPhase?: OsWindowAnimPhase;
   zIndex: number;
   minWidth: number;
   minHeight: number;
@@ -104,6 +131,47 @@ export function applyOsAccentToDocument(accentColor: string): void {
 
 const TASKBAR_HEIGHT = 48;
 
+export function isDockedWindowState(state: OsWindowState): boolean {
+  return state !== 'normal' && state !== 'minimized';
+}
+
+function mapSnapToState(snap: OsSnapZone): Exclude<OsWindowState, 'normal' | 'minimized'> {
+  switch (snap) {
+    case 'left':
+      return 'snapped-left';
+    case 'right':
+      return 'snapped-right';
+    case 'left-wide':
+      return 'snapped-left-wide';
+    case 'right-narrow':
+      return 'snapped-right-narrow';
+    case 'top-left':
+      return 'snapped-tl';
+    case 'top-right':
+      return 'snapped-tr';
+    case 'bottom-left':
+      return 'snapped-bl';
+    case 'bottom-right':
+      return 'snapped-br';
+    case 'full':
+    default:
+      return 'maximized';
+  }
+}
+
+function allocateNextZ(windows: OsWindowInstance[], topZ: number): { windows: OsWindowInstance[]; nextZ: number } {
+  if (topZ < 650) {
+    return { windows, nextZ: topZ + 1 };
+  }
+  const sorted = [...windows].sort((a, b) => a.zIndex - b.zIndex);
+  const zMap = new Map<string, number>();
+  sorted.forEach((w, idx) => zMap.set(w.id, 100 + idx));
+  return {
+    windows: windows.map((w) => ({ ...w, zIndex: zMap.get(w.id) ?? 100 })),
+    nextZ: 100 + sorted.length + 1,
+  };
+}
+
 export function computeInitialWindowRect(
   defaultSize: { width: number; height: number },
   openCount: number,
@@ -131,16 +199,20 @@ interface OsStoreState {
   startMenuOpen: boolean;
   quickSettingsOpen: boolean;
   notificationsOpen: boolean;
+  taskViewOpen: boolean;
   selectedDesktopIconId: string | null;
-  snapPreview: 'left' | 'right' | 'full' | null;
+  snapPreview: OsSnapZone | null;
   preferences: OsPreferences;
 
   openApp: (app: OsAppDefinition, path?: string, options?: { maximize?: boolean; forceNew?: boolean }) => string;
   closeWindow: (id: string) => void;
+  requestCloseWindow: (id: string) => void;
   focusWindow: (id: string) => void;
   minimizeWindow: (id: string) => void;
+  requestMinimizeWindow: (id: string) => void;
+  clearWindowAnim: (id: string) => void;
   toggleMaximizeWindow: (id: string) => void;
-  snapWindow: (id: string, snap: 'left' | 'right' | 'full') => void;
+  snapWindow: (id: string, snap: OsSnapZone) => void;
   restoreWindow: (id: string) => void;
   updateWindowRect: (id: string, rect: OsWindowRect) => void;
   navigateWindow: (id: string, nextPath: string, titleOverride?: string) => void;
@@ -155,13 +227,26 @@ interface OsStoreState {
   toggleQuickSettings: () => void;
   setNotificationsOpen: (open: boolean) => void;
   toggleNotifications: () => void;
+  setTaskViewOpen: (open: boolean) => void;
+  toggleTaskView: () => void;
   closeAllFlyouts: () => void;
   setSelectedDesktopIconId: (id: string | null) => void;
-  setSnapPreview: (snap: 'left' | 'right' | 'full' | null) => void;
+  setSnapPreview: (snap: OsSnapZone | null) => void;
 
   updatePreferences: (partial: Partial<OsPreferences>) => void;
   resetPreferences: () => void;
   syncPreferencesFromStorage: () => void;
+}
+
+const pendingWindowTimers = new Map<string, ReturnType<typeof setTimeout>>();
+let windowSequenceCounter = 0;
+
+function clearTimerFor(id: string): void {
+  const existing = pendingWindowTimers.get(id);
+  if (existing) {
+    clearTimeout(existing);
+    pendingWindowTimers.delete(id);
+  }
 }
 
 export const useOsStore = create<OsStoreState>((set, get) => ({
@@ -171,6 +256,7 @@ export const useOsStore = create<OsStoreState>((set, get) => ({
   startMenuOpen: false,
   quickSettingsOpen: false,
   notificationsOpen: false,
+  taskViewOpen: false,
   selectedDesktopIconId: null,
   snapPreview: null,
   preferences: readStoredOsPreferences(),
@@ -179,16 +265,21 @@ export const useOsStore = create<OsStoreState>((set, get) => ({
     const state = get();
     const targetPath = path || app.defaultPath;
     const existing = !options?.forceNew
-      ? state.windows.find((w) => w.appId === app.id)
+      ? state.windows.find((w) => w.appId === app.id && w.animPhase !== 'closing')
       : undefined;
 
     if (existing) {
-      const nextZ = state.topZ + 1;
+      clearTimerFor(existing.id);
+      const { windows: normWins, nextZ } = allocateNextZ(state.windows, state.topZ);
       const shouldPushPath = Boolean(path && path !== existing.currentPath);
       const nextHistory = shouldPushPath
         ? [...existing.history.slice(0, existing.historyIndex + 1), targetPath]
         : existing.history;
       const nextIndex = shouldPushPath ? nextHistory.length - 1 : existing.historyIndex;
+      const wasMinimized = existing.state === 'minimized' || existing.animPhase === 'minimizing';
+      const restoredState: OsWindowState = wasMinimized
+        ? existing.preMinimizeState || (existing.prevRect ? 'maximized' : 'normal')
+        : existing.state;
 
       set({
         topZ: nextZ,
@@ -196,11 +287,14 @@ export const useOsStore = create<OsStoreState>((set, get) => ({
         startMenuOpen: false,
         quickSettingsOpen: false,
         notificationsOpen: false,
-        windows: state.windows.map((w) =>
+        taskViewOpen: false,
+        windows: normWins.map((w) =>
           w.id === existing.id
             ? {
                 ...w,
-                state: w.state === 'minimized' ? (w.prevRect ? 'maximized' : 'normal') : w.state,
+                state: restoredState,
+                preMinimizeState: null,
+                animPhase: wasMinimized && state.preferences.windowAnimation ? 'restoring' : 'idle',
                 zIndex: nextZ,
                 currentPath: shouldPushPath ? targetPath : w.currentPath,
                 history: nextHistory,
@@ -212,9 +306,10 @@ export const useOsStore = create<OsStoreState>((set, get) => ({
       return existing.id;
     }
 
-    const nextZ = state.topZ + 1;
-    const id = `win_${app.id}_${nextZ}`;
-    const rect = computeInitialWindowRect(app.defaultSize, state.windows.length);
+    const { windows: normWins, nextZ } = allocateNextZ(state.windows, state.topZ);
+    windowSequenceCounter += 1;
+    const id = `win_${app.id}_${windowSequenceCounter}`;
+    const rect = computeInitialWindowRect(app.defaultSize, normWins.length);
     const shouldMax = Boolean(options?.maximize) || (typeof window !== 'undefined' && window.innerWidth <= 1080);
 
     const newWin: OsWindowInstance = {
@@ -227,65 +322,117 @@ export const useOsStore = create<OsStoreState>((set, get) => ({
       historyIndex: 0,
       rect,
       prevRect: shouldMax ? rect : null,
+      preMinimizeState: null,
       state: shouldMax ? 'maximized' : 'normal',
+      animPhase: state.preferences.windowAnimation ? 'opening' : 'idle',
       zIndex: nextZ,
       minWidth: app.minSize.width,
       minHeight: app.minSize.height,
     };
 
     set({
-      windows: [...state.windows, newWin],
+      windows: [...normWins, newWin],
       activeWindowId: id,
       topZ: nextZ,
       startMenuOpen: false,
       quickSettingsOpen: false,
       notificationsOpen: false,
+      taskViewOpen: false,
     });
     return id;
   },
 
-  closeWindow: (id) =>
+  closeWindow: (id) => {
+    clearTimerFor(id);
     set((state) => {
       const remaining = state.windows.filter((w) => w.id !== id);
       let nextActive = state.activeWindowId === id ? null : state.activeWindowId;
       if (state.activeWindowId === id) {
-        const visible = remaining.filter((w) => w.state !== 'minimized');
+        const visible = remaining.filter((w) => w.state !== 'minimized' && w.animPhase !== 'closing');
         if (visible.length > 0) {
           nextActive = visible.reduce((top, w) => (w.zIndex > top.zIndex ? w : top), visible[0]).id;
         }
       }
       return { windows: remaining, activeWindowId: nextActive };
-    }),
+    });
+  },
 
-  focusWindow: (id) =>
+  requestCloseWindow: (id) => {
+    const state = get();
+    if (!state.preferences.windowAnimation || typeof window === 'undefined') {
+      state.closeWindow(id);
+      return;
+    }
+    const target = state.windows.find((w) => w.id === id);
+    if (!target || target.animPhase === 'closing') return;
+
+    clearTimerFor(id);
+    set((s) => {
+      const updated = s.windows.map((w) => (w.id === id ? { ...w, animPhase: 'closing' as const } : w));
+      let nextActive = s.activeWindowId === id ? null : s.activeWindowId;
+      if (s.activeWindowId === id) {
+        const visible = updated.filter((w) => w.id !== id && w.state !== 'minimized' && w.animPhase !== 'closing');
+        if (visible.length > 0) {
+          nextActive = visible.reduce((top, w) => (w.zIndex > top.zIndex ? w : top), visible[0]).id;
+        }
+      }
+      return { windows: updated, activeWindowId: nextActive };
+    });
+
+    const timer = setTimeout(() => {
+      pendingWindowTimers.delete(id);
+      get().closeWindow(id);
+    }, 170);
+    pendingWindowTimers.set(id, timer);
+  },
+
+  focusWindow: (id) => {
+    clearTimerFor(id);
     set((state) => {
       const target = state.windows.find((w) => w.id === id);
-      if (!target) return state;
-      const nextZ = state.topZ + 1;
+      if (!target || target.animPhase === 'closing') return state;
+      const { windows: normWins, nextZ } = allocateNextZ(state.windows, state.topZ);
+      const wasMinimized = target.state === 'minimized' || target.animPhase === 'minimizing';
+      const restoredState: OsWindowState = wasMinimized
+        ? target.preMinimizeState || 'normal'
+        : target.state;
+
       return {
         topZ: nextZ,
         activeWindowId: id,
         startMenuOpen: false,
         quickSettingsOpen: false,
         notificationsOpen: false,
-        windows: state.windows.map((w) =>
+        taskViewOpen: false,
+        windows: normWins.map((w) =>
           w.id === id
             ? {
                 ...w,
                 zIndex: nextZ,
-                state: w.state === 'minimized' ? 'normal' : w.state,
+                state: restoredState,
+                preMinimizeState: null,
+                animPhase: wasMinimized && state.preferences.windowAnimation ? 'restoring' : w.animPhase === 'minimizing' ? 'idle' : w.animPhase,
               }
             : w,
         ),
       };
-    }),
+    });
+  },
 
-  minimizeWindow: (id) =>
+  minimizeWindow: (id) => {
+    clearTimerFor(id);
     set((state) => {
-      const updated = state.windows.map((w) =>
-        w.id === id ? { ...w, state: 'minimized' as const } : w,
-      );
-      const visible = updated.filter((w) => w.state !== 'minimized');
+      const updated = state.windows.map((w) => {
+        if (w.id !== id) return w;
+        const savedState = w.state === 'minimized' ? w.preMinimizeState || 'normal' : w.state;
+        return {
+          ...w,
+          preMinimizeState: savedState,
+          state: 'minimized' as const,
+          animPhase: 'idle' as const,
+        };
+      });
+      const visible = updated.filter((w) => w.state !== 'minimized' && w.animPhase !== 'closing');
       const nextActive =
         state.activeWindowId === id
           ? visible.length > 0
@@ -293,17 +440,66 @@ export const useOsStore = create<OsStoreState>((set, get) => ({
             : null
           : state.activeWindowId;
       return { windows: updated, activeWindowId: nextActive };
-    }),
+    });
+  },
+
+  requestMinimizeWindow: (id) => {
+    const state = get();
+    if (!state.preferences.windowAnimation || typeof window === 'undefined') {
+      state.minimizeWindow(id);
+      return;
+    }
+    const target = state.windows.find((w) => w.id === id);
+    if (!target || target.state === 'minimized' || target.animPhase === 'minimizing') return;
+
+    clearTimerFor(id);
+    set((s) => {
+      const updated = s.windows.map((w) =>
+        w.id === id
+          ? {
+              ...w,
+              preMinimizeState: w.state === 'minimized' ? w.preMinimizeState || 'normal' : w.state,
+              animPhase: 'minimizing' as const,
+            }
+          : w,
+      );
+      const visible = updated.filter(
+        (w) => w.id !== id && w.state !== 'minimized' && w.animPhase !== 'minimizing' && w.animPhase !== 'closing',
+      );
+      const nextActive =
+        s.activeWindowId === id
+          ? visible.length > 0
+            ? visible.reduce((top, w) => (w.zIndex > top.zIndex ? w : top), visible[0]).id
+            : null
+          : s.activeWindowId;
+      return { windows: updated, activeWindowId: nextActive };
+    });
+
+    const timer = setTimeout(() => {
+      pendingWindowTimers.delete(id);
+      get().minimizeWindow(id);
+    }, 185);
+    pendingWindowTimers.set(id, timer);
+  },
+
+  clearWindowAnim: (id) =>
+    set((state) => ({
+      windows: state.windows.map((w) =>
+        w.id === id && (w.animPhase === 'opening' || w.animPhase === 'restoring')
+          ? { ...w, animPhase: 'idle' as const }
+          : w,
+      ),
+    })),
 
   toggleMaximizeWindow: (id) =>
     set((state) => {
-      const nextZ = state.topZ + 1;
+      const { windows: normWins, nextZ } = allocateNextZ(state.windows, state.topZ);
       return {
         topZ: nextZ,
         activeWindowId: id,
-        windows: state.windows.map((w) => {
+        windows: normWins.map((w) => {
           if (w.id !== id) return w;
-          if (w.state === 'maximized' || w.state === 'snapped-left' || w.state === 'snapped-right') {
+          if (isDockedWindowState(w.state)) {
             return {
               ...w,
               state: 'normal',
@@ -324,14 +520,13 @@ export const useOsStore = create<OsStoreState>((set, get) => ({
 
   snapWindow: (id, snap) =>
     set((state) => {
-      const nextZ = state.topZ + 1;
-      const nextState: OsWindowState =
-        snap === 'left' ? 'snapped-left' : snap === 'right' ? 'snapped-right' : 'maximized';
+      const { windows: normWins, nextZ } = allocateNextZ(state.windows, state.topZ);
+      const nextState = mapSnapToState(snap);
       return {
         topZ: nextZ,
         activeWindowId: id,
         snapPreview: null,
-        windows: state.windows.map((w) =>
+        windows: normWins.map((w) =>
           w.id === id
             ? {
                 ...w,
@@ -346,11 +541,11 @@ export const useOsStore = create<OsStoreState>((set, get) => ({
 
   restoreWindow: (id) =>
     set((state) => {
-      const nextZ = state.topZ + 1;
+      const { windows: normWins, nextZ } = allocateNextZ(state.windows, state.topZ);
       return {
         topZ: nextZ,
         activeWindowId: id,
-        windows: state.windows.map((w) =>
+        windows: normWins.map((w) =>
           w.id === id
             ? {
                 ...w,
@@ -412,37 +607,57 @@ export const useOsStore = create<OsStoreState>((set, get) => ({
       const anyVisible = state.windows.some((w) => w.state !== 'minimized');
       if (anyVisible) {
         return {
-          windows: state.windows.map((w) => ({ ...w, state: 'minimized' as const })),
+          windows: state.windows.map((w) => ({
+            ...w,
+            preMinimizeState: w.state === 'minimized' ? w.preMinimizeState || 'normal' : w.state,
+            state: 'minimized' as const,
+            animPhase: 'idle' as const,
+          })),
           activeWindowId: null,
           startMenuOpen: false,
           quickSettingsOpen: false,
           notificationsOpen: false,
+          taskViewOpen: false,
         };
       }
-      const nextZ = state.topZ + 1;
+      const { windows: normWins, nextZ } = allocateNextZ(state.windows, state.topZ);
       return {
-        topZ: nextZ,
-        windows: state.windows.map((w, idx) => ({ ...w, state: 'normal' as const, zIndex: nextZ + idx })),
-        activeWindowId: state.windows.length ? state.windows[state.windows.length - 1].id : null,
+        topZ: nextZ + normWins.length,
+        windows: normWins.map((w, idx) => ({
+          ...w,
+          state: w.preMinimizeState || 'normal',
+          preMinimizeState: null,
+          animPhase: state.preferences.windowAnimation ? ('restoring' as const) : ('idle' as const),
+          zIndex: nextZ + idx,
+        })),
+        activeWindowId: normWins.length ? normWins[normWins.length - 1].id : null,
       };
     }),
 
-  closeAllWindows: () => set({ windows: [], activeWindowId: null }),
+  closeAllWindows: () => {
+    pendingWindowTimers.forEach((timer) => clearTimeout(timer));
+    pendingWindowTimers.clear();
+    set({ windows: [], activeWindowId: null, taskViewOpen: false });
+  },
 
   setStartMenuOpen: (open) =>
-    set({ startMenuOpen: open, quickSettingsOpen: false, notificationsOpen: false }),
+    set({ startMenuOpen: open, quickSettingsOpen: false, notificationsOpen: false, taskViewOpen: false }),
   toggleStartMenu: () =>
-    set((s) => ({ startMenuOpen: !s.startMenuOpen, quickSettingsOpen: false, notificationsOpen: false })),
+    set((s) => ({ startMenuOpen: !s.startMenuOpen, quickSettingsOpen: false, notificationsOpen: false, taskViewOpen: false })),
   setQuickSettingsOpen: (open) =>
-    set({ quickSettingsOpen: open, startMenuOpen: false, notificationsOpen: false }),
+    set({ quickSettingsOpen: open, startMenuOpen: false, notificationsOpen: false, taskViewOpen: false }),
   toggleQuickSettings: () =>
-    set((s) => ({ quickSettingsOpen: !s.quickSettingsOpen, startMenuOpen: false, notificationsOpen: false })),
+    set((s) => ({ quickSettingsOpen: !s.quickSettingsOpen, startMenuOpen: false, notificationsOpen: false, taskViewOpen: false })),
   setNotificationsOpen: (open) =>
-    set({ notificationsOpen: open, startMenuOpen: false, quickSettingsOpen: false }),
+    set({ notificationsOpen: open, startMenuOpen: false, quickSettingsOpen: false, taskViewOpen: false }),
   toggleNotifications: () =>
-    set((s) => ({ notificationsOpen: !s.notificationsOpen, startMenuOpen: false, quickSettingsOpen: false })),
+    set((s) => ({ notificationsOpen: !s.notificationsOpen, startMenuOpen: false, quickSettingsOpen: false, taskViewOpen: false })),
+  setTaskViewOpen: (open) =>
+    set({ taskViewOpen: open, startMenuOpen: false, quickSettingsOpen: false, notificationsOpen: false }),
+  toggleTaskView: () =>
+    set((s) => ({ taskViewOpen: !s.taskViewOpen, startMenuOpen: false, quickSettingsOpen: false, notificationsOpen: false })),
   closeAllFlyouts: () =>
-    set({ startMenuOpen: false, quickSettingsOpen: false, notificationsOpen: false }),
+    set({ startMenuOpen: false, quickSettingsOpen: false, notificationsOpen: false, taskViewOpen: false }),
   setSelectedDesktopIconId: (id) => set({ selectedDesktopIconId: id }),
   setSnapPreview: (snap) => set({ snapPreview: snap }),
 

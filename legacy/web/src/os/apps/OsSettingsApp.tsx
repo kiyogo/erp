@@ -262,7 +262,7 @@ export const OsSettingsApp: React.FC = () => {
       </aside>
 
       {/* Main Content Area */}
-      <div style={{ flex: 1, minWidth: 0, overflowY: 'auto' }}>
+      <div className="kiyovn-main-content" style={{ flex: 1, minWidth: 0, overflowY: 'auto' }}>
         {section === 'personalization' && (
           <div style={{ padding: '20px 24px', display: 'flex', flexDirection: 'column', gap: 18 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
@@ -294,7 +294,7 @@ export const OsSettingsApp: React.FC = () => {
                 background: 'var(--bg-surface, #FFFFFF)',
                 padding: 16,
                 display: 'grid',
-                gridTemplateColumns: 'minmax(260px, 380px) 1fr',
+                gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))',
                 gap: 18,
                 alignItems: 'center',
               }}

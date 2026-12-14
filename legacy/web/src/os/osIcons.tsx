@@ -53,61 +53,60 @@ export type OsFileIconKind =
   | 'file';
 
 /**
- * 100% Authentic Windows 11 SVG Icons (Win11-icon-theme) +
- * Official Microsoft Fluent UI System Color SVGs (@iconify-json/fluent-color, MIT)
+ * 100% Authentic Windows 11 Official Fluent App Icons (win11React + Win11-icon-theme)
  */
 const APP_ICON_PATHS: Record<string, string> = {
-  kiyovn: '/os-icons/win11-start.svg',
-  dashboard: '/os-icons/app-dashboard.svg',
-  files: '/os-icons/win11-explorer.svg',
-  finance: '/os-icons/app-finance.svg',
-  hr: '/os-icons/app-hr.svg',
-  insurance: '/os-icons/app-insurance.svg',
-  attendance: '/os-icons/app-attendance.svg',
-  crm: '/os-icons/app-crm.svg',
-  assets: '/os-icons/app-assets.svg',
-  plans: '/os-icons/app-plans.svg',
-  workflows: '/os-icons/app-workflows.svg',
-  operations: '/os-icons/app-operations.svg',
-  documents: '/os-icons/app-documents.svg',
-  business: '/os-icons/app-business.svg',
-  digisig: '/os-icons/app-digisig.svg',
-  chat: '/os-icons/app-chat.svg',
-  ai: '/os-icons/app-ai.svg',
-  reports: '/os-icons/app-reports.svg',
-  admin: '/os-icons/app-admin.svg',
-  notifications: '/os-icons/app-notifications.svg',
-  settings: '/os-icons/win11-settings.svg',
-  'meeting-rooms': '/os-icons/app-operations.svg',
-  services: '/os-icons/app-operations.svg',
-  tickets: '/os-icons/app-operations.svg',
-  'emp-home': '/os-icons/app-emp-home.svg',
-  'emp-profile': '/os-icons/app-emp-profile.svg',
-  'emp-payslip': '/os-icons/app-emp-payslip.svg',
-  'emp-contracts': '/os-icons/app-emp-contracts.svg',
-  'emp-leaves': '/os-icons/app-attendance.svg',
-  'emp-overtime': '/os-icons/app-attendance.svg',
-  'emp-proposals': '/os-icons/app-workflows.svg',
+  kiyovn: '/os-icons/win11-start.png',
+  dashboard: '/os-icons/win11-widgets.png',
+  files: '/os-icons/win11-explorer.png',
+  finance: '/os-icons/win11-finance.png',
+  hr: '/os-icons/win11-people.png',
+  insurance: '/os-icons/win11-shield.png',
+  attendance: '/os-icons/win11-clock.png',
+  crm: '/os-icons/win11-crm.png',
+  assets: '/os-icons/win11-thispc.png',
+  plans: '/os-icons/win11-calendar.png',
+  workflows: '/os-icons/win11-workflows.png',
+  operations: '/os-icons/win11-operations.png',
+  documents: '/os-icons/win11-documents.png',
+  business: '/os-icons/win11-business.png',
+  digisig: '/os-icons/win11-shield.png',
+  chat: '/os-icons/win11-chat.png',
+  ai: '/os-icons/win11-copilot.svg',
+  reports: '/os-icons/win11-reports.png',
+  admin: '/os-icons/win11-admin.png',
+  notifications: '/os-icons/win11-notifications.png',
+  settings: '/os-icons/win11-settings.png',
+  'meeting-rooms': '/os-icons/win11-operations.png',
+  services: '/os-icons/win11-operations.png',
+  tickets: '/os-icons/win11-operations.png',
+  'emp-home': '/os-icons/win11-emp-home.png',
+  'emp-profile': '/os-icons/win11-emp-profile.png',
+  'emp-payslip': '/os-icons/win11-finance.png',
+  'emp-contracts': '/os-icons/win11-folder-docs.png',
+  'emp-leaves': '/os-icons/win11-clock.png',
+  'emp-overtime': '/os-icons/win11-clock.png',
+  'emp-proposals': '/os-icons/win11-todo.png',
 };
 
 const FILE_ICON_PATHS: Record<OsFileIconKind, string> = {
-  'this-pc': '/os-icons/win11-this-pc.svg',
-  'quick-access': '/os-icons/app-quick-access.svg',
-  drive: '/os-icons/win11-drive.svg',
-  'drive-shared': '/os-icons/win11-folder-cloud.svg',
-  folder: '/os-icons/win11-folder.svg',
-  'folder-system': '/os-icons/win11-folder-blue.svg',
-  'folder-docs': '/os-icons/win11-folder-docs.svg',
-  'folder-media': '/os-icons/win11-folder-media.svg',
-  'folder-sheets': '/os-icons/win11-folder-sheets.svg',
+  'this-pc': '/os-icons/win11-thispc.png',
+  'quick-access': '/os-icons/win11-quick-access.png',
+  drive: '/os-icons/win11-drive.png',
+  'drive-shared': '/os-icons/win11-drive-cloud.png',
+  folder: '/os-icons/win11-folder.png',
+  'folder-system': '/os-icons/win11-folder-system.png',
+  'folder-docs': '/os-icons/win11-folder-docs.png',
+  'folder-media': '/os-icons/win11-folder-media.png',
+  'folder-sheets': '/os-icons/win11-folder-sheets.png',
   pdf: '/os-icons/win11-pdf.svg',
-  word: '/os-icons/win11-word.svg',
-  excel: '/os-icons/win11-excel.svg',
-  image: '/os-icons/win11-image.svg',
-  video: '/os-icons/win11-video.svg',
+  word: '/os-icons/win11-word.png',
+  excel: '/os-icons/win11-excel.png',
+  image: '/os-icons/win11-image.png',
+  video: '/os-icons/win11-video.png',
   zip: '/os-icons/win11-zip.svg',
   code: '/os-icons/win11-code.svg',
-  file: '/os-icons/win11-file.svg',
+  file: '/os-icons/win11-file.png',
 };
 
 interface AppIconProps {
@@ -118,7 +117,7 @@ interface AppIconProps {
 }
 
 export const OsAppIcon: React.FC<AppIconProps> = ({ iconId, size = 40, className, style }) => {
-  const src = APP_ICON_PATHS[iconId] || '/os-icons/app-settings.svg';
+  const src = APP_ICON_PATHS[iconId] || '/os-icons/win11-settings.png';
   return (
     <img
       src={src}

@@ -154,7 +154,7 @@ export const OsFilesApp: React.FC = () => {
       {/* Main Content Area (clean, zero redundant stacked toolbars) */}
       <div style={{ flex: 1, minWidth: 0, minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden', background: 'var(--bg-surface, #FFFFFF)' }}>
         {view === 'drive' ? (
-          <div style={{ flex: 1, minHeight: 0, overflow: 'auto' }}>
+          <div style={{ flex: 1, minHeight: 0, overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
             <Files initialFolder={selectedRootFolder} />
           </div>
         ) : (

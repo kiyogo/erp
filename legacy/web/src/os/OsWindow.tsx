@@ -11,7 +11,12 @@ import type { MenuItem } from '../types/menu';
 import { findItemByPath } from '../utils/routeHelper';
 import { OsAppIcon } from './osIcons';
 import { getAppSidebarMenuItems, type OsAppDefinition } from './osApps';
-import { useOsStore, type OsWindowInstance } from './osStore';
+import {
+  isDockedWindowState,
+  useOsStore,
+  type OsSnapZone,
+  type OsWindowInstance,
+} from './osStore';
 import { WindowRouterHost } from './WindowRouterHost';
 
 interface OsWindowProps {
@@ -28,7 +33,6 @@ interface OsWindowProps {
 
 const TASKBAR_OFFSET = 48;
 
-/** Crisp thin-stroke Fluent 2 caption SVGs */
 const CaptionMinimizeIcon = () => (
   <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true">
     <path d="M2 6H10" stroke="currentColor" strokeWidth="1.25" strokeLinecap="round" />
@@ -150,8 +154,9 @@ export const OsWindow: React.FC<OsWindowProps> = ({
   settingsRenderer,
 }) => {
   const focusWindow = useOsStore((s) => s.focusWindow);
-  const closeWindow = useOsStore((s) => s.closeWindow);
-  const minimizeWindow = useOsStore((s) => s.minimizeWindow);
+  const requestCloseWindow = useOsStore((s) => s.requestCloseWindow);
+  const requestMinimizeWindow = useOsStore((s) => s.requestMinimizeWindow);
+  const clearWindowAnim = useOsStore((s) => s.clearWindowAnim);
   const toggleMaximizeWindow = useOsStore((s) => s.toggleMaximizeWindow);
   const snapWindow = useOsStore((s) => s.snapWindow);
   const updateWindowRect = useOsStore((s) => s.updateWindowRect);
@@ -164,6 +169,7 @@ export const OsWindow: React.FC<OsWindowProps> = ({
   const windowRef = useRef<HTMLDivElement>(null);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [snapMenuOpen, setSnapMenuOpen] = useState(false);
+  const [isInteracting, setIsInteracting] = useState(false);
   const snapHoverTimer = useRef<number | null>(null);
 
   const sidebarItems = useMemo(
@@ -171,6 +177,7 @@ export const OsWindow: React.FC<OsWindowProps> = ({
     [app, isEmployeePortal, delegatedPermissions],
   );
   const hasSidebar = sidebarItems.length > 0 && !app.customChrome;
+  const isFullbleedChrome = Boolean(app.customChrome);
 
   const activeSubTitle = useMemo(() => {
     if (!sidebarItems.length) return '';
@@ -180,40 +187,37 @@ export const OsWindow: React.FC<OsWindowProps> = ({
   }, [sidebarItems, win.currentPath, app.title]);
 
   const computedBoxStyle = useMemo((): React.CSSProperties => {
-    if (win.state === 'maximized') {
-      return {
-        left: 0,
-        top: 0,
-        width: '100vw',
-        height: `calc(100vh - ${TASKBAR_OFFSET}px)`,
-        zIndex: win.zIndex,
-      };
+    const halfH = `calc((100vh - ${TASKBAR_OFFSET}px) / 2)`;
+    const fullH = `calc(100vh - ${TASKBAR_OFFSET}px)`;
+
+    switch (win.state) {
+      case 'maximized':
+        return { left: 0, top: 0, width: '100vw', height: fullH, zIndex: win.zIndex };
+      case 'snapped-left':
+        return { left: 0, top: 0, width: '50vw', height: fullH, zIndex: win.zIndex };
+      case 'snapped-right':
+        return { left: '50vw', top: 0, width: '50vw', height: fullH, zIndex: win.zIndex };
+      case 'snapped-left-wide':
+        return { left: 0, top: 0, width: '66vw', height: fullH, zIndex: win.zIndex };
+      case 'snapped-right-narrow':
+        return { left: '66vw', top: 0, width: '34vw', height: fullH, zIndex: win.zIndex };
+      case 'snapped-tl':
+        return { left: 0, top: 0, width: '50vw', height: halfH, zIndex: win.zIndex };
+      case 'snapped-tr':
+        return { left: '50vw', top: 0, width: '50vw', height: halfH, zIndex: win.zIndex };
+      case 'snapped-bl':
+        return { left: 0, top: halfH, width: '50vw', height: halfH, zIndex: win.zIndex };
+      case 'snapped-br':
+        return { left: '50vw', top: halfH, width: '50vw', height: halfH, zIndex: win.zIndex };
+      default:
+        return {
+          left: win.rect.x,
+          top: win.rect.y,
+          width: win.rect.width,
+          height: win.rect.height,
+          zIndex: win.zIndex,
+        };
     }
-    if (win.state === 'snapped-left') {
-      return {
-        left: 0,
-        top: 0,
-        width: '50vw',
-        height: `calc(100vh - ${TASKBAR_OFFSET}px)`,
-        zIndex: win.zIndex,
-      };
-    }
-    if (win.state === 'snapped-right') {
-      return {
-        left: '50vw',
-        top: 0,
-        width: '50vw',
-        height: `calc(100vh - ${TASKBAR_OFFSET}px)`,
-        zIndex: win.zIndex,
-      };
-    }
-    return {
-      left: win.rect.x,
-      top: win.rect.y,
-      width: win.rect.width,
-      height: win.rect.height,
-      zIndex: win.zIndex,
-    };
   }, [win.state, win.rect, win.zIndex]);
 
   const handleTitlebarPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -234,20 +238,20 @@ export const OsWindow: React.FC<OsWindowProps> = ({
     let originY = win.rect.y;
     let currentWidth = win.rect.width;
     let currentHeight = win.rect.height;
-    const wasDocked = win.state !== 'normal';
+    const wasDocked = isDockedWindowState(win.state);
 
     if (wasDocked) {
       const restored = win.prevRect || win.rect;
       currentWidth = restored.width;
       currentHeight = restored.height;
       originX = Math.max(0, Math.min(vw - currentWidth, startClientX - Math.round(currentWidth / 2)));
-      originY = Math.max(0, startClientY - 20);
+      originY = Math.max(0, startClientY - 18);
     }
 
     let moved = false;
     let lastDx = 0;
     let lastDy = 0;
-    let pendingSnap: 'left' | 'right' | 'full' | null = null;
+    let pendingSnap: OsSnapZone | null = null;
 
     e.currentTarget.setPointerCapture(e.pointerId);
 
@@ -255,24 +259,37 @@ export const OsWindow: React.FC<OsWindowProps> = ({
       const dx = moveEvt.clientX - startClientX;
       const dy = moveEvt.clientY - startClientY;
       if (!moved && Math.hypot(dx, dy) < 4) return;
-      moved = true;
+      if (!moved) {
+        moved = true;
+        setIsInteracting(true);
+        setSnapMenuOpen(false);
+      }
 
       if (wasDocked) {
         el.style.left = `${originX}px`;
         el.style.top = `${originY}px`;
         el.style.width = `${currentWidth}px`;
         el.style.height = `${currentHeight}px`;
-        el.style.borderRadius = '12px';
+        el.style.borderRadius = '8px';
       }
 
       lastDx = dx;
       lastDy = Math.max(-originY, Math.min(vh - 46 - originY, dy));
       el.style.transform = `translate3d(${lastDx}px, ${lastDy}px, 0)`;
 
-      let nextSnap: 'left' | 'right' | 'full' | null = null;
-      if (moveEvt.clientY <= 10) nextSnap = 'full';
-      else if (moveEvt.clientX <= 14) nextSnap = 'left';
-      else if (moveEvt.clientX >= vw - 14) nextSnap = 'right';
+      let nextSnap: OsSnapZone | null = null;
+      const nearTop = moveEvt.clientY <= 12;
+      const nearBottom = moveEvt.clientY >= vh - 36;
+      const nearLeft = moveEvt.clientX <= 16;
+      const nearRight = moveEvt.clientX >= vw - 16;
+
+      if (nearLeft && nearTop) nextSnap = 'top-left';
+      else if (nearRight && nearTop) nextSnap = 'top-right';
+      else if (nearLeft && nearBottom) nextSnap = 'bottom-left';
+      else if (nearRight && nearBottom) nextSnap = 'bottom-right';
+      else if (nearTop) nextSnap = 'full';
+      else if (nearLeft) nextSnap = 'left';
+      else if (nearRight) nextSnap = 'right';
 
       if (nextSnap !== pendingSnap) {
         pendingSnap = nextSnap;
@@ -289,6 +306,8 @@ export const OsWindow: React.FC<OsWindowProps> = ({
     const onPointerUp = () => {
       cleanup();
       el.style.transform = '';
+      el.style.borderRadius = '';
+      setIsInteracting(false);
       setSnapPreview(null);
       if (!moved) return;
 
@@ -327,6 +346,7 @@ export const OsWindow: React.FC<OsWindowProps> = ({
     const maxH = window.innerHeight - TASKBAR_OFFSET;
     let liveRect = { ...startRect };
 
+    setIsInteracting(true);
     e.currentTarget.setPointerCapture(e.pointerId);
 
     const onMove = (ev: PointerEvent) => {
@@ -363,6 +383,7 @@ export const OsWindow: React.FC<OsWindowProps> = ({
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
       window.removeEventListener('pointercancel', onUp);
+      setIsInteracting(false);
       updateWindowRect(win.id, liveRect);
     };
 
@@ -371,7 +392,22 @@ export const OsWindow: React.FC<OsWindowProps> = ({
     window.addEventListener('pointercancel', onUp);
   };
 
-  const isDocked = win.state === 'maximized' || win.state === 'snapped-left' || win.state === 'snapped-right';
+  const isDocked = isDockedWindowState(win.state);
+  const animClass =
+    win.animPhase === 'opening'
+      ? 'is-opening'
+      : win.animPhase === 'restoring'
+        ? 'is-restoring'
+        : win.animPhase === 'minimizing'
+          ? 'is-minimizing'
+          : win.animPhase === 'closing'
+            ? 'is-closing'
+            : '';
+
+  const applySnap = (zone: OsSnapZone) => {
+    snapWindow(win.id, zone);
+    setSnapMenuOpen(false);
+  };
 
   return (
     <div
@@ -381,18 +417,26 @@ export const OsWindow: React.FC<OsWindowProps> = ({
       className={[
         'kiyovn-os-window',
         isFocused ? 'is-focused' : '',
-        isDocked ? 'is-maximized' : '',
+        win.state === 'maximized' ? 'is-maximized' : '',
+        isDocked && win.state !== 'maximized' ? 'is-snapped' : '',
         win.state === 'minimized' ? 'is-minimized' : '',
         windowAnimation ? 'is-animated' : '',
+        isInteracting ? 'is-interacting' : '',
+        animClass,
       ]
         .filter(Boolean)
         .join(' ')}
       style={computedBoxStyle}
+      onAnimationEnd={(e) => {
+        if (e.target === e.currentTarget && (win.animPhase === 'opening' || win.animPhase === 'restoring')) {
+          clearWindowAnim(win.id);
+        }
+      }}
       onPointerDownCapture={() => {
-        if (!isFocused) focusWindow(win.id);
+        if (!isFocused && win.animPhase !== 'closing') focusWindow(win.id);
       }}
     >
-      {/* Fluent 2 Title Bar */}
+      {/* Windows 11 Mica Title Bar */}
       <div
         className="kiyovn-os-titlebar"
         onPointerDown={handleTitlebarPointerDown}
@@ -402,7 +446,7 @@ export const OsWindow: React.FC<OsWindowProps> = ({
         }}
       >
         <div className="kiyovn-os-titlebar-left">
-          <OsAppIcon iconId={win.iconId} size={22} />
+          <OsAppIcon iconId={win.iconId} size={20} />
 
           <div className="kiyovn-os-titlebar-nav">
             <button
@@ -436,10 +480,12 @@ export const OsWindow: React.FC<OsWindowProps> = ({
           </div>
 
           <span className="kiyovn-os-window-title">{win.title}</span>
-          {activeSubTitle && <span className="kiyovn-os-window-subpath">{activeSubTitle}</span>}
+          {activeSubTitle && (
+            <span className="kiyovn-os-window-subpath">· {activeSubTitle}</span>
+          )}
         </div>
 
-        {/* Crisp Fluent Caption Controls */}
+        {/* Flush 46x36 Windows 11 Caption Controls + Snap Layouts */}
         <div
           className="kiyovn-os-caption-controls"
           onMouseLeave={() => {
@@ -452,7 +498,7 @@ export const OsWindow: React.FC<OsWindowProps> = ({
             className="kiyovn-os-caption-btn"
             title="Thu nhỏ"
             aria-label="Thu nhỏ"
-            onClick={() => minimizeWindow(win.id)}
+            onClick={() => requestMinimizeWindow(win.id)}
           >
             <CaptionMinimizeIcon />
           </button>
@@ -472,86 +518,31 @@ export const OsWindow: React.FC<OsWindowProps> = ({
           </button>
 
           {snapMenuOpen && (
-            <div
-              style={{
-                position: 'absolute',
-                top: 36,
-                right: 36,
-                zIndex: 50,
-                background: 'var(--os-acrylic-strong)',
-                backdropFilter: 'blur(24px)',
-                border: '1px solid var(--os-glass-border)',
-                borderRadius: 10,
-                padding: 8,
-                boxShadow: 'var(--os-window-shadow)',
-                display: 'flex',
-                gap: 6,
-              }}
-            >
-              <button
-                type="button"
-                title="Neo nửa trái màn hình"
-                onClick={() => {
-                  snapWindow(win.id, 'left');
-                  setSnapMenuOpen(false);
-                }}
-                style={{
-                  width: 48,
-                  height: 32,
-                  borderRadius: 6,
-                  border: '1px solid var(--border-color, #CBD5E1)',
-                  background: 'var(--bg-subtle, #F8FAFC)',
-                  padding: 3,
-                  display: 'flex',
-                  gap: 3,
-                  cursor: 'pointer',
-                }}
-              >
-                <span style={{ flex: 1, background: 'var(--os-accent, #009688)', borderRadius: 3 }} />
-                <span style={{ flex: 1, background: 'var(--border-color, #CBD5E1)', borderRadius: 3 }} />
-              </button>
-              <button
-                type="button"
-                title="Neo nửa phải màn hình"
-                onClick={() => {
-                  snapWindow(win.id, 'right');
-                  setSnapMenuOpen(false);
-                }}
-                style={{
-                  width: 48,
-                  height: 32,
-                  borderRadius: 6,
-                  border: '1px solid var(--border-color, #CBD5E1)',
-                  background: 'var(--bg-subtle, #F8FAFC)',
-                  padding: 3,
-                  display: 'flex',
-                  gap: 3,
-                  cursor: 'pointer',
-                }}
-              >
-                <span style={{ flex: 1, background: 'var(--border-color, #CBD5E1)', borderRadius: 3 }} />
-                <span style={{ flex: 1, background: 'var(--os-accent, #009688)', borderRadius: 3 }} />
-              </button>
-              <button
-                type="button"
-                title="Phóng to toàn màn hình"
-                onClick={() => {
-                  snapWindow(win.id, 'full');
-                  setSnapMenuOpen(false);
-                }}
-                style={{
-                  width: 48,
-                  height: 32,
-                  borderRadius: 6,
-                  border: '1px solid var(--border-color, #CBD5E1)',
-                  background: 'var(--bg-subtle, #F8FAFC)',
-                  padding: 3,
-                  display: 'flex',
-                  cursor: 'pointer',
-                }}
-              >
-                <span style={{ flex: 1, background: 'var(--os-accent, #009688)', borderRadius: 3 }} />
-              </button>
+            <div className="kiyovn-os-snap-flyout" onPointerDown={(e) => e.stopPropagation()}>
+              {/* Preset 1: 50 / 50 */}
+              <div className="kiyovn-os-snap-preset" style={{ gridTemplateColumns: '1fr 1fr' }}>
+                <button type="button" className="kiyovn-os-snap-zone" title="Chia đôi trái (50%)" onClick={() => applySnap('left')} />
+                <button type="button" className="kiyovn-os-snap-zone" title="Chia đôi phải (50%)" onClick={() => applySnap('right')} />
+              </div>
+
+              {/* Preset 2: 66 / 34 */}
+              <div className="kiyovn-os-snap-preset" style={{ gridTemplateColumns: '2fr 1fr' }}>
+                <button type="button" className="kiyovn-os-snap-zone" title="Cột lớn bên trái (66%)" onClick={() => applySnap('left-wide')} />
+                <button type="button" className="kiyovn-os-snap-zone" title="Cột nhỏ bên phải (34%)" onClick={() => applySnap('right-narrow')} />
+              </div>
+
+              {/* Preset 3: 4 Quadrants */}
+              <div className="kiyovn-os-snap-preset" style={{ gridTemplateColumns: '1fr 1fr', gridTemplateRows: '1fr 1fr' }}>
+                <button type="button" className="kiyovn-os-snap-zone" title="Góc trên trái" onClick={() => applySnap('top-left')} />
+                <button type="button" className="kiyovn-os-snap-zone" title="Góc trên phải" onClick={() => applySnap('top-right')} />
+                <button type="button" className="kiyovn-os-snap-zone" title="Góc dưới trái" onClick={() => applySnap('bottom-left')} />
+                <button type="button" className="kiyovn-os-snap-zone" title="Góc dưới phải" onClick={() => applySnap('bottom-right')} />
+              </div>
+
+              {/* Preset 4: Fullscreen */}
+              <div className="kiyovn-os-snap-preset" style={{ gridTemplateColumns: '1fr' }}>
+                <button type="button" className="kiyovn-os-snap-zone" title="Phóng to toàn màn hình" onClick={() => applySnap('full')} />
+              </div>
             </div>
           )}
 
@@ -560,14 +551,14 @@ export const OsWindow: React.FC<OsWindowProps> = ({
             className="kiyovn-os-caption-btn is-close"
             title="Đóng"
             aria-label="Đóng"
-            onClick={() => closeWindow(win.id)}
+            onClick={() => requestCloseWindow(win.id)}
           >
             <CaptionCloseIcon />
           </button>
         </div>
       </div>
 
-      {/* Body */}
+      {/* Window Body */}
       <div className="kiyovn-os-window-body">
         {hasSidebar && !sidebarCollapsed && (
           <aside className="kiyovn-os-app-sidebar">
@@ -582,7 +573,12 @@ export const OsWindow: React.FC<OsWindowProps> = ({
           </aside>
         )}
 
-        <div className={`kiyovn-os-app-content ${app.customChrome ? 'is-fullbleed' : ''}`}>
+        <div
+          className={[
+            'kiyovn-os-app-content',
+            isFullbleedChrome ? 'is-fullbleed' : 'kiyovn-main-content',
+          ].join(' ')}
+        >
           <WindowRouterHost
             windowId={win.id}
             app={app}

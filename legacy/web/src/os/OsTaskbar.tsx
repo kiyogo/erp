@@ -1,7 +1,8 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   BellOutlined,
   BgColorsOutlined,
+  CloseOutlined,
   DesktopOutlined,
   LayoutOutlined,
   MoonOutlined,
@@ -19,7 +20,14 @@ interface OsTaskbarProps {
   isEmployeePortal: boolean;
 }
 
-/** Authentic thin-stroke Windows 11 system tray glyphs */
+/** Authentic thin-stroke Windows 11 system tray & task view glyphs */
+const Win11TaskViewSvg = () => (
+  <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true">
+    <rect x="2" y="3.5" width="9.5" height="8" rx="1.6" fill="currentColor" opacity="0.22" stroke="currentColor" strokeWidth="1.25" />
+    <rect x="6.5" y="6.5" width="9.5" height="8" rx="1.6" fill="var(--bg-surface, #FFFFFF)" stroke="currentColor" strokeWidth="1.25" />
+  </svg>
+);
+
 const Win11WifiSvg = () => (
   <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
     <path d="M1.5 5.8C5.1 2.7 10.9 2.7 14.5 5.8" stroke="currentColor" strokeWidth="1.25" strokeLinecap="round" />
@@ -51,15 +59,18 @@ export const OsTaskbar: React.FC<OsTaskbarProps> = ({ apps }) => {
   const startMenuOpen = useOsStore((s) => s.startMenuOpen);
   const quickSettingsOpen = useOsStore((s) => s.quickSettingsOpen);
   const notificationsOpen = useOsStore((s) => s.notificationsOpen);
+  const taskViewOpen = useOsStore((s) => s.taskViewOpen);
   const preferences = useOsStore((s) => s.preferences);
 
   const openApp = useOsStore((s) => s.openApp);
   const focusWindow = useOsStore((s) => s.focusWindow);
-  const minimizeWindow = useOsStore((s) => s.minimizeWindow);
+  const requestMinimizeWindow = useOsStore((s) => s.requestMinimizeWindow);
+  const requestCloseWindow = useOsStore((s) => s.requestCloseWindow);
   const minimizeAllWindows = useOsStore((s) => s.minimizeAllWindows);
   const toggleStartMenu = useOsStore((s) => s.toggleStartMenu);
   const toggleQuickSettings = useOsStore((s) => s.toggleQuickSettings);
   const toggleNotifications = useOsStore((s) => s.toggleNotifications);
+  const toggleTaskView = useOsStore((s) => s.toggleTaskView);
   const closeAllFlyouts = useOsStore((s) => s.closeAllFlyouts);
   const updatePreferences = useOsStore((s) => s.updatePreferences);
 
@@ -67,6 +78,9 @@ export const OsTaskbar: React.FC<OsTaskbarProps> = ({ apps }) => {
 
   const [now, setNow] = useState(() => new Date());
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
+  const [bouncingAppId, setBouncingAppId] = useState<string | null>(null);
+  const [hoveredAppId, setHoveredAppId] = useState<string | null>(null);
+  const hoverCloseTimer = useRef<number | null>(null);
 
   useEffect(() => {
     const timer = window.setInterval(() => setNow(new Date()), 1000);
@@ -86,6 +100,7 @@ export const OsTaskbar: React.FC<OsTaskbarProps> = ({ apps }) => {
     const pinned = apps.filter((a) => a.pinToTaskbar);
     const pinnedIds = new Set(pinned.map((a) => a.id));
     const extraOpenApps = windows
+      .filter((w) => w.animPhase !== 'closing')
       .map((w) => apps.find((a) => a.id === w.appId))
       .filter((a): a is OsAppDefinition => Boolean(a && !pinnedIds.has(a.id)));
 
@@ -102,17 +117,38 @@ export const OsTaskbar: React.FC<OsTaskbarProps> = ({ apps }) => {
   const settingsApp = apps.find((a) => a.customChrome === 'settings');
   const notificationsApp = apps.find((a) => a.id === 'notifications' || a.id === 'emp-notifications');
 
+  const triggerBounce = (appId: string) => {
+    if (!preferences.windowAnimation) return;
+    setBouncingAppId(appId);
+    window.setTimeout(() => {
+      setBouncingAppId((curr) => (curr === appId ? null : curr));
+    }, 360);
+  };
+
   const handleDockClick = (app: OsAppDefinition) => {
-    const openWin = windows.find((w) => w.appId === app.id);
+    setHoveredAppId(null);
+    const openWin = windows.find((w) => w.appId === app.id && w.animPhase !== 'closing');
     if (!openWin) {
+      triggerBounce(app.id);
       openApp(app);
       return;
     }
-    if (openWin.id === activeWindowId && openWin.state !== 'minimized') {
-      minimizeWindow(openWin.id);
+    if (openWin.id === activeWindowId && openWin.state !== 'minimized' && openWin.animPhase !== 'minimizing') {
+      requestMinimizeWindow(openWin.id);
     } else {
+      triggerBounce(app.id);
       focusWindow(openWin.id);
     }
+  };
+
+  const handlePreviewEnter = (appId: string) => {
+    if (hoverCloseTimer.current) window.clearTimeout(hoverCloseTimer.current);
+    setHoveredAppId(appId);
+  };
+
+  const handlePreviewLeave = () => {
+    if (hoverCloseTimer.current) window.clearTimeout(hoverCloseTimer.current);
+    hoverCloseTimer.current = window.setTimeout(() => setHoveredAppId(null), 160);
   };
 
   const renderDock = () => (
@@ -139,23 +175,131 @@ export const OsTaskbar: React.FC<OsTaskbarProps> = ({ apps }) => {
         <span>Tìm kiếm</span>
       </button>
 
-      {/* Pinned & Running App Icons */}
+      {/* Authentic Windows 11 Task View Button */}
+      <button
+        type="button"
+        className={`kiyovn-os-taskbar-btn ${taskViewOpen ? 'is-active' : ''}`}
+        aria-label="Chế độ xem tác vụ"
+        onClick={toggleTaskView}
+      >
+        <Win11TaskViewSvg />
+        <span className="kiyovn-os-taskbar-tooltip">Xem cửa sổ (Alt + W)</span>
+      </button>
+
+      {/* Pinned & Running App Icons + Live Window Preview */}
       {dockItems.map((app) => {
-        const win = windows.find((w) => w.appId === app.id);
+        const win = windows.find((w) => w.appId === app.id && w.animPhase !== 'closing');
         const isOpen = Boolean(win);
-        const isActive = Boolean(win && win.id === activeWindowId && win.state !== 'minimized');
+        const isActive = Boolean(win && win.id === activeWindowId && win.state !== 'minimized' && win.animPhase !== 'minimizing');
+        const isPopIn = !app.pinToTaskbar && isOpen;
+        const showPreview = isOpen && hoveredAppId === app.id && !startMenuOpen && !taskViewOpen;
+
         return (
-          <button
+          <div
             key={app.id}
-            type="button"
-            className={`kiyovn-os-taskbar-btn ${isActive ? 'is-active' : ''}`}
-            aria-label={app.title}
-            onClick={() => handleDockClick(app)}
+            className="kiyovn-os-taskbar-item-wrap"
+            onMouseEnter={() => {
+              if (isOpen) handlePreviewEnter(app.id);
+            }}
+            onMouseLeave={handlePreviewLeave}
           >
-            <OsAppIcon iconId={app.iconId} size={26} />
-            <span className="kiyovn-os-taskbar-tooltip">{app.title}</span>
-            {isOpen && <span className="kiyovn-os-taskbar-indicator" />}
-          </button>
+            <button
+              type="button"
+              className={[
+                'kiyovn-os-taskbar-btn',
+                isActive ? 'is-active' : '',
+                isPopIn ? 'is-popin' : '',
+                bouncingAppId === app.id ? 'is-bouncing' : '',
+              ]
+                .filter(Boolean)
+                .join(' ')}
+              aria-label={app.title}
+              onClick={() => handleDockClick(app)}
+            >
+              <OsAppIcon iconId={app.iconId} size={26} />
+              {!isOpen && <span className="kiyovn-os-taskbar-tooltip">{app.title}</span>}
+              {isOpen && <span className="kiyovn-os-taskbar-indicator" />}
+            </button>
+
+            {showPreview && win && (
+              <div
+                className="kiyovn-os-taskbar-preview"
+                onMouseEnter={() => handlePreviewEnter(app.id)}
+                onMouseLeave={handlePreviewLeave}
+                onPointerDown={(e) => e.stopPropagation()}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, marginBottom: 6 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
+                    <OsAppIcon iconId={app.iconId} size={16} />
+                    <span style={{ fontSize: 12, color: 'var(--text-primary, #111827)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                      {win.title}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    aria-label={`Đóng ${win.title}`}
+                    title="Đóng cửa sổ"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setHoveredAppId(null);
+                      requestCloseWindow(win.id);
+                    }}
+                    style={{
+                      width: 22,
+                      height: 22,
+                      borderRadius: 4,
+                      border: 'none',
+                      background: 'transparent',
+                      color: 'var(--text-secondary, #475569)',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      cursor: 'pointer',
+                      flexShrink: 0,
+                    }}
+                    onMouseEnter={(e) => {
+                      e.currentTarget.style.background = '#C42B1C';
+                      e.currentTarget.style.color = '#FFFFFF';
+                    }}
+                    onMouseLeave={(e) => {
+                      e.currentTarget.style.background = 'transparent';
+                      e.currentTarget.style.color = 'var(--text-secondary, #475569)';
+                    }}
+                  >
+                    <CloseOutlined style={{ fontSize: 10 }} />
+                  </button>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setHoveredAppId(null);
+                    focusWindow(win.id);
+                  }}
+                  style={{
+                    width: '100%',
+                    height: 92,
+                    borderRadius: 5,
+                    border: `1px solid ${isActive ? 'var(--os-accent, #009688)' : 'var(--border-color, #CBD5E1)'}`,
+                    background: 'var(--bg-surface, #FFFFFF)',
+                    padding: 10,
+                    cursor: 'pointer',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: 6,
+                    textAlign: 'center',
+                  }}
+                >
+                  <OsAppIcon iconId={app.iconId} size={34} />
+                  <span style={{ fontSize: 11, color: 'var(--text-muted, #64748B)', maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                    {win.state === 'minimized' ? 'Đang thu nhỏ · Bấm để mở' : win.currentPath}
+                  </span>
+                </button>
+              </div>
+            )}
+          </div>
         );
       })}
     </div>
@@ -163,185 +307,183 @@ export const OsTaskbar: React.FC<OsTaskbarProps> = ({ apps }) => {
 
   return (
     <>
-      {/* Windows 11 Quick Settings Flyout */}
-      {quickSettingsOpen && (
-        <div
-          className="kiyovn-os-quick-flyout"
-          onPointerDown={(e) => e.stopPropagation()}
-        >
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 8 }}>
-            <button
-              type="button"
-              onClick={() => setTheme(settings.theme === 'dark' ? 'light' : 'dark')}
-              style={{
-                height: 48,
-                padding: '0 12px',
-                borderRadius: 6,
-                border: '1px solid var(--os-glass-border)',
-                background: settings.theme === 'dark' ? 'var(--os-accent, #009688)' : 'var(--bg-surface, #FFFFFF)',
-                color: settings.theme === 'dark' ? '#FFFFFF' : 'var(--text-primary, #111827)',
-                display: 'flex',
-                alignItems: 'center',
-                gap: 8,
-                cursor: 'pointer',
-                fontSize: 13,
-              }}
-            >
-              {settings.theme === 'dark' ? <MoonOutlined /> : <SunOutlined />}
-              <span>{settings.theme === 'dark' ? 'Chế độ Tối' : 'Chế độ Sáng'}</span>
-            </button>
+      {/* Windows 11 Quick Settings Flyout (Smooth Open & Close) */}
+      <div
+        aria-hidden={!quickSettingsOpen}
+        className={`kiyovn-os-quick-flyout ${quickSettingsOpen ? '' : 'is-hidden'}`}
+        onPointerDown={(e) => e.stopPropagation()}
+      >
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 8 }}>
+          <button
+            type="button"
+            onClick={() => setTheme(settings.theme === 'dark' ? 'light' : 'dark')}
+            style={{
+              height: 48,
+              padding: '0 12px',
+              borderRadius: 6,
+              border: '1px solid var(--os-glass-border)',
+              background: settings.theme === 'dark' ? 'var(--os-accent, #009688)' : 'var(--bg-surface, #FFFFFF)',
+              color: settings.theme === 'dark' ? '#FFFFFF' : 'var(--text-primary, #111827)',
+              display: 'flex',
+              alignItems: 'center',
+              gap: 8,
+              cursor: 'pointer',
+              fontSize: 13,
+            }}
+          >
+            {settings.theme === 'dark' ? <MoonOutlined /> : <SunOutlined />}
+            <span>{settings.theme === 'dark' ? 'Chế độ Tối' : 'Chế độ Sáng'}</span>
+          </button>
 
-            <button
-              type="button"
-              onClick={() =>
-                updatePreferences({
-                  taskbarAlign: preferences.taskbarAlign === 'center' ? 'left' : 'center',
-                })
-              }
-              style={{
-                height: 48,
-                padding: '0 12px',
-                borderRadius: 6,
-                border: '1px solid var(--os-glass-border)',
-                background: 'var(--bg-surface, #FFFFFF)',
-                color: 'var(--text-primary, #111827)',
-                display: 'flex',
-                alignItems: 'center',
-                gap: 8,
-                cursor: 'pointer',
-                fontSize: 13,
-              }}
-            >
-              <DesktopOutlined />
-              <span>{preferences.taskbarAlign === 'center' ? 'Taskbar: Giữa' : 'Taskbar: Trái'}</span>
-            </button>
+          <button
+            type="button"
+            onClick={() =>
+              updatePreferences({
+                taskbarAlign: preferences.taskbarAlign === 'center' ? 'left' : 'center',
+              })
+            }
+            style={{
+              height: 48,
+              padding: '0 12px',
+              borderRadius: 6,
+              border: '1px solid var(--os-glass-border)',
+              background: 'var(--bg-surface, #FFFFFF)',
+              color: 'var(--text-primary, #111827)',
+              display: 'flex',
+              alignItems: 'center',
+              gap: 8,
+              cursor: 'pointer',
+              fontSize: 13,
+            }}
+          >
+            <DesktopOutlined />
+            <span>{preferences.taskbarAlign === 'center' ? 'Taskbar: Giữa' : 'Taskbar: Trái'}</span>
+          </button>
 
-            <button
-              type="button"
-              onClick={() => {
-                closeAllFlyouts();
-                if (settingsApp) openApp(settingsApp, `${settingsApp.defaultPath}?section=personalization`);
-              }}
-              style={{
-                height: 48,
-                padding: '0 12px',
-                borderRadius: 6,
-                border: '1px solid var(--os-glass-border)',
-                background: 'var(--bg-surface, #FFFFFF)',
-                color: 'var(--text-primary, #111827)',
-                display: 'flex',
-                alignItems: 'center',
-                gap: 8,
-                cursor: 'pointer',
-                fontSize: 13,
-              }}
-            >
-              <BgColorsOutlined />
-              <span>Đổi hình nền</span>
-            </button>
+          <button
+            type="button"
+            onClick={() => {
+              closeAllFlyouts();
+              if (settingsApp) openApp(settingsApp, `${settingsApp.defaultPath}?section=personalization`);
+            }}
+            style={{
+              height: 48,
+              padding: '0 12px',
+              borderRadius: 6,
+              border: '1px solid var(--os-glass-border)',
+              background: 'var(--bg-surface, #FFFFFF)',
+              color: 'var(--text-primary, #111827)',
+              display: 'flex',
+              alignItems: 'center',
+              gap: 8,
+              cursor: 'pointer',
+              fontSize: 13,
+            }}
+          >
+            <BgColorsOutlined />
+            <span>Đổi hình nền</span>
+          </button>
 
-            <button
-              type="button"
-              onClick={() => {
-                closeAllFlyouts();
-                updatePreferences({ shellMode: 'classic' });
-              }}
-              style={{
-                height: 48,
-                padding: '0 12px',
-                borderRadius: 6,
-                border: '1px solid var(--os-glass-border)',
-                background: 'var(--bg-surface, #FFFFFF)',
-                color: 'var(--text-primary, #111827)',
-                display: 'flex',
-                alignItems: 'center',
-                gap: 8,
-                cursor: 'pointer',
-                fontSize: 13,
-              }}
-            >
-              <LayoutOutlined />
-              <span>Web cổ điển</span>
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={() => {
+              closeAllFlyouts();
+              updatePreferences({ shellMode: 'classic' });
+            }}
+            style={{
+              height: 48,
+              padding: '0 12px',
+              borderRadius: 6,
+              border: '1px solid var(--os-glass-border)',
+              background: 'var(--bg-surface, #FFFFFF)',
+              color: 'var(--text-primary, #111827)',
+              display: 'flex',
+              alignItems: 'center',
+              gap: 8,
+              cursor: 'pointer',
+              fontSize: 13,
+            }}
+          >
+            <LayoutOutlined />
+            <span>Web cổ điển</span>
+          </button>
         </div>
-      )}
+      </div>
 
-      {/* Windows 11 Notification Center Flyout */}
-      {notificationsOpen && (
-        <div
-          className="kiyovn-os-quick-flyout"
-          style={{ maxHeight: 460 }}
-          onPointerDown={(e) => e.stopPropagation()}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-            <span style={{ fontSize: 14, color: 'var(--text-primary, #111827)' }}>
-              Thông báo {unreadCount > 0 ? `(${unreadCount})` : ''}
-            </span>
-            {notificationsApp && (
+      {/* Windows 11 Notification Center Flyout (Smooth Open & Close) */}
+      <div
+        aria-hidden={!notificationsOpen}
+        className={`kiyovn-os-quick-flyout ${notificationsOpen ? '' : 'is-hidden'}`}
+        style={{ maxHeight: 460 }}
+        onPointerDown={(e) => e.stopPropagation()}
+      >
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+          <span style={{ fontSize: 14, color: 'var(--text-primary, #111827)' }}>
+            Thông báo {unreadCount > 0 ? `(${unreadCount})` : ''}
+          </span>
+          {notificationsApp && (
+            <button
+              type="button"
+              onClick={() => {
+                closeAllFlyouts();
+                openApp(notificationsApp);
+              }}
+              style={{
+                border: 'none',
+                background: 'transparent',
+                color: 'var(--os-accent, #009688)',
+                cursor: 'pointer',
+                fontSize: 12.5,
+              }}
+            >
+              Xem tất cả
+            </button>
+          )}
+        </div>
+
+        <div style={{ overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 6, maxHeight: 370 }}>
+          {notifications.length === 0 ? (
+            <div style={{ padding: '28px 8px', textAlign: 'center', color: 'var(--text-muted, #64748B)', fontSize: 13 }}>
+              Không có thông báo mới.
+            </div>
+          ) : (
+            notifications.slice(0, 12).map((item) => (
               <button
+                key={item.id || item.key}
                 type="button"
                 onClick={() => {
+                  dataService.markNotificationAsRead(item.id || item.key || '');
+                  setNotifications(dataService.getNotifications());
                   closeAllFlyouts();
-                  openApp(notificationsApp);
+                  if (item.link) {
+                    const target = findOsAppForPath(item.link, apps);
+                    if (target) openApp(target, item.link);
+                  }
                 }}
                 style={{
-                  border: 'none',
-                  background: 'transparent',
-                  color: 'var(--os-accent, #009688)',
+                  width: '100%',
+                  border: '1px solid var(--os-glass-border)',
+                  borderRadius: 6,
+                  padding: '9px 11px',
+                  background: item.unread ? 'var(--os-glass-active)' : 'var(--bg-surface, #FFFFFF)',
+                  textAlign: 'left',
                   cursor: 'pointer',
-                  fontSize: 12.5,
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 3,
                 }}
               >
-                Xem tất cả
+                <div style={{ fontSize: 13, color: 'var(--text-primary, #111827)' }}>{item.title}</div>
+                {item.message && (
+                  <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', lineHeight: 1.4 }}>
+                    {item.message}
+                  </div>
+                )}
               </button>
-            )}
-          </div>
-
-          <div style={{ overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 6, maxHeight: 370 }}>
-            {notifications.length === 0 ? (
-              <div style={{ padding: '28px 8px', textAlign: 'center', color: 'var(--text-muted, #64748B)', fontSize: 13 }}>
-                Không có thông báo mới.
-              </div>
-            ) : (
-              notifications.slice(0, 12).map((item) => (
-                <button
-                  key={item.id || item.key}
-                  type="button"
-                  onClick={() => {
-                    dataService.markNotificationAsRead(item.id || item.key || '');
-                    setNotifications(dataService.getNotifications());
-                    closeAllFlyouts();
-                    if (item.link) {
-                      const target = findOsAppForPath(item.link, apps);
-                      if (target) openApp(target, item.link);
-                    }
-                  }}
-                  style={{
-                    width: '100%',
-                    border: '1px solid var(--os-glass-border)',
-                    borderRadius: 6,
-                    padding: '9px 11px',
-                    background: item.unread ? 'var(--os-glass-active)' : 'var(--bg-surface, #FFFFFF)',
-                    textAlign: 'left',
-                    cursor: 'pointer',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    gap: 3,
-                  }}
-                >
-                  <div style={{ fontSize: 13, color: 'var(--text-primary, #111827)' }}>{item.title}</div>
-                  {item.message && (
-                    <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', lineHeight: 1.4 }}>
-                      {item.message}
-                    </div>
-                  )}
-                </button>
-              ))
-            )}
-          </div>
+            ))
+          )}
         </div>
-      )}
+      </div>
 
       {/* Exact Windows 11 Edge-to-Edge 48px Taskbar */}
       <footer
@@ -399,21 +541,23 @@ export const OsTaskbar: React.FC<OsTaskbarProps> = ({ apps }) => {
                     background: '#C42B1C',
                     color: '#FFFFFF',
                     fontSize: 9.5,
-                    lineHeight: '14px',
-                    textAlign: 'center',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
                   }}
                 >
-                  {unreadCount > 99 ? '99+' : unreadCount}
+                  {unreadCount > 9 ? '9+' : unreadCount}
                 </span>
               )}
             </span>
           </button>
 
+          {/* Show Desktop Sliver */}
           <button
             type="button"
             className="kiyovn-os-show-desktop"
-            title="Hiện màn hình nền"
-            aria-label="Hiện màn hình nền"
+            title="Hiện màn hình chính (Thu nhỏ tất cả)"
+            aria-label="Hiện màn hình chính"
             onClick={minimizeAllWindows}
           />
         </div>

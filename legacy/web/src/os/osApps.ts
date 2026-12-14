@@ -21,7 +21,7 @@ export interface OsAppDefinition {
   /** KIYOVN_MENU_ITEMS ids whose children are mounted as this app's in-window left navigation */
   menuIds: string[];
   /** Custom standalone OS chrome (no generic ERP sidebar inside window) */
-  customChrome?: 'files' | 'settings' | 'fullbleed';
+  customChrome?: 'files' | 'settings' | 'chat';
   showOnDesktop: boolean;
   pinToTaskbar: boolean;
   defaultSize: { width: number; height: number };
@@ -39,7 +39,6 @@ export const ADMIN_OS_APPS: OsAppDefinition[] = [
     defaultPath: '/admin/dashboard',
     matchPrefixes: ['/admin/dashboard', '/dashboard'],
     menuIds: [],
-    customChrome: 'fullbleed',
     showOnDesktop: true,
     pinToTaskbar: true,
     defaultSize: { width: 1180, height: 740 },
@@ -206,7 +205,7 @@ export const ADMIN_OS_APPS: OsAppDefinition[] = [
     defaultPath: '/admin/chat/channels/@me',
     matchPrefixes: ['/admin/chat', '/chat', '/channels'],
     menuIds: ['chat'],
-    customChrome: 'fullbleed',
+    customChrome: 'chat',
     showOnDesktop: true,
     pinToTaskbar: true,
     defaultSize: { width: 1140, height: 720 },
@@ -222,7 +221,6 @@ export const ADMIN_OS_APPS: OsAppDefinition[] = [
     defaultPath: '/admin/ai',
     matchPrefixes: ['/admin/ai'],
     menuIds: [],
-    customChrome: 'fullbleed',
     showOnDesktop: true,
     pinToTaskbar: true,
     defaultSize: { width: 1120, height: 730 },
@@ -238,7 +236,6 @@ export const ADMIN_OS_APPS: OsAppDefinition[] = [
     defaultPath: '/admin/reports',
     matchPrefixes: ['/admin/reports'],
     menuIds: [],
-    customChrome: 'fullbleed',
     showOnDesktop: true,
     pinToTaskbar: false,
     defaultSize: { width: 1200, height: 750 },
@@ -303,7 +300,6 @@ export const EMPLOYEE_OS_APPS: OsAppDefinition[] = [
     defaultPath: '/employee/home',
     matchPrefixes: ['/employee/home', '/employee/profile'],
     menuIds: [],
-    customChrome: 'fullbleed',
     showOnDesktop: true,
     pinToTaskbar: true,
     defaultSize: { width: 1120, height: 720 },
@@ -335,7 +331,6 @@ export const EMPLOYEE_OS_APPS: OsAppDefinition[] = [
     defaultPath: '/employee/tasks',
     matchPrefixes: ['/employee/tasks'],
     menuIds: [],
-    customChrome: 'fullbleed',
     showOnDesktop: true,
     pinToTaskbar: true,
     defaultSize: { width: 1120, height: 700 },
@@ -411,7 +406,6 @@ export const EMPLOYEE_OS_APPS: OsAppDefinition[] = [
     defaultPath: '/employee/digital-signature',
     matchPrefixes: ['/employee/digital-signature'],
     menuIds: [],
-    customChrome: 'fullbleed',
     showOnDesktop: true,
     pinToTaskbar: false,
     defaultSize: { width: 1040, height: 680 },
@@ -427,7 +421,6 @@ export const EMPLOYEE_OS_APPS: OsAppDefinition[] = [
     defaultPath: '/employee/notifications',
     matchPrefixes: ['/employee/notifications'],
     menuIds: [],
-    customChrome: 'fullbleed',
     showOnDesktop: false,
     pinToTaskbar: false,
     defaultSize: { width: 960, height: 640 },
