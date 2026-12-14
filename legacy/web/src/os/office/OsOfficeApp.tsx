@@ -12,8 +12,9 @@ import {
   UploadOutlined,
 } from '@ant-design/icons';
 import { Button, Input, Modal, message } from '../../custom-ui';
+import { useAuth } from '../../context/AuthContext';
 import { filesApi, type DesktopContextResponse, type StoredFileNode } from '../../api/endpoints';
-import { saveBlobDirectlyToDevice } from '../../utils/fileExporter';
+import { generateValidDocxBlob, saveBlobDirectlyToDevice } from '../../utils/fileExporter';
 import { formatFileSize } from '../../utils/fileStorage';
 import { OsAppIcon, OsFileIcon, inferOsFileIconKind } from '../osIcons';
 import { isOfficeEditableFile, notifyDesktopFilesChanged } from '../osDesktopFiles';
@@ -22,25 +23,18 @@ import {
   consumePendingOfficeFile,
   inferOfficeDocKind,
   nextSlideId,
-  padSheetGrid,
   parsePptxBlobToSlides,
-  parseSpreadsheetBlob,
-  parseWordBlobToHtml,
-  readBlobAsUtf8,
-  serializeSheetToCsvBlob,
-  serializeSheetsToXlsxBlob,
   serializeSlidesToPptxBlob,
-  serializeTextBlob,
-  serializeWordHtmlToDocxBlob,
   type OfficeDocKind,
   type OfficeOpenFilePayload,
-  type OfficeSheetData,
   type OfficeSlideItem,
 } from './officeFormats';
-import { OfficeWordEditor } from './OfficeWordEditor';
-import { OfficeSheetEditor } from './OfficeSheetEditor';
+import {
+  createGenOfficeHost,
+  type GenOfficeAppType,
+  type GenOfficeHostController,
+} from './genOfficeHost';
 import { OfficeSlidesEditor } from './OfficeSlidesEditor';
-import { OfficePdfViewer, OfficeTextEditor } from './OfficePdfAndTextEditor';
 import { OfficeAiSidePanel } from './OfficeAiSidePanel';
 
 interface OfficeTab {
@@ -50,14 +44,21 @@ interface OfficeTab {
   folderPath: string;
   fileName: string;
   kind: OfficeDocKind;
+  genOfficeApp: GenOfficeAppType | null;
+  hostReady: boolean;
   dirty: boolean;
   loading: boolean;
-  wordHtml: string;
-  sheets: OfficeSheetData[];
   slides: OfficeSlideItem[];
-  pdfBlob: Blob | null;
-  textContent: string;
-  insertSignal: { seq: number; text: string } | null;
+}
+
+interface PendingSaveIntent {
+  kind: 'save' | 'save-as' | 'download';
+  resolve: (blob: Blob | null) => void;
+}
+
+interface GenOfficeClientBridge {
+  triggerSave?: (saveAs?: boolean) => void;
+  pushTheme?: (theme: 'light' | 'dark') => void;
 }
 
 let officeTabSeq = 0;
@@ -66,7 +67,34 @@ function nextTabId(): string {
   return `office_tab_${officeTabSeq}`;
 }
 
-let insertSignalSeq = 0;
+function mapDocKindToGenOfficeApp(kind: OfficeDocKind): GenOfficeAppType | null {
+  switch (kind) {
+    case 'word':
+      return 'docs';
+    case 'excel':
+      return 'sheets';
+    case 'pdf':
+      return 'pdf';
+    case 'markdown':
+    case 'text':
+      return 'markdown';
+    case 'html':
+      return 'html';
+    case 'whiteboard':
+      return 'whiteboard';
+    case 'slides':
+      return null;
+    default:
+      return 'markdown';
+  }
+}
+
+function getCurrentUiTheme(): 'light' | 'dark' {
+  if (typeof document !== 'undefined' && document.documentElement.classList.contains('theme-dark')) {
+    return 'dark';
+  }
+  return 'light';
+}
 
 interface OsOfficeAppProps {
   initialPayload?: OfficeOpenFilePayload | null;
@@ -74,18 +102,20 @@ interface OsOfficeAppProps {
 
 export const OsOfficeApp: React.FC<OsOfficeAppProps> = ({ initialPayload }) => {
   const location = useLocation();
+  const { user } = useAuth();
   const [tabs, setTabs] = useState<OfficeTab[]>([]);
   const [activeTabId, setActiveTabId] = useState<string>('hub');
   const [aiPanelOpen, setAiPanelOpen] = useState(false);
   const [saving, setSaving] = useState(false);
 
-  // ERP Storage context for Hub recent files & Save-As picker
+  // ERP Storage context for Hub recent files and Save-As picker
   const [desktopCtx, setDesktopCtx] = useState<DesktopContextResponse | null>(null);
   const [recentFiles, setRecentFiles] = useState<StoredFileNode[]>([]);
   const [hubLoading, setHubLoading] = useState(false);
 
   // Save-As Folder Picker modal state
   const [saveAsOpen, setSaveAsOpen] = useState(false);
+  const [saveAsTargetTabId, setSaveAsTargetTabId] = useState<string | null>(null);
   const [saveAsName, setSaveAsName] = useState('');
   const [saveAsTrail, setSaveAsTrail] = useState<Array<{ id: string | null; name: string }>>([]);
   const [saveAsFolders, setSaveAsFolders] = useState<StoredFileNode[]>([]);
@@ -95,7 +125,21 @@ export const OsOfficeApp: React.FC<OsOfficeAppProps> = ({ initialPayload }) => {
 
   const localUploadRef = useRef<HTMLInputElement>(null);
   const handledUrlSearchRef = useRef<string>('');
+  const tabsRef = useRef<OfficeTab[]>([]);
+  tabsRef.current = tabs;
+
+  const hostsRef = useRef<Map<string, GenOfficeHostController>>(new Map());
+  const iframeRefs = useRef<Map<string, HTMLIFrameElement>>(new Map());
+  const latestBlobsRef = useRef<Map<string, Blob>>(new Map());
+  const pendingIntentRef = useRef<Map<string, PendingSaveIntent>>(new Map());
+  const authorNameRef = useRef<string>('KIYOVN');
+  authorNameRef.current = user?.name || user?.email || 'KIYOVN';
+
   const activeTab = useMemo(() => tabs.find((t) => t.id === activeTabId) || null, [tabs, activeTabId]);
+
+  const updateTab = useCallback((tabId: string, updater: (t: OfficeTab) => OfficeTab) => {
+    setTabs((prev) => prev.map((t) => (t.id === tabId ? updater(t) : t)));
+  }, []);
 
   const loadHubFiles = useCallback(async () => {
     setHubLoading(true);
@@ -125,65 +169,141 @@ export const OsOfficeApp: React.FC<OsOfficeAppProps> = ({ initialPayload }) => {
     void loadHubFiles();
   }, [loadHubFiles]);
 
+  // Sync KIYOVN Light/Dark theme changes into all open GenOffice iframes
+  useEffect(() => {
+    if (typeof document === 'undefined' || typeof MutationObserver === 'undefined') return;
+    const observer = new MutationObserver(() => {
+      const theme = getCurrentUiTheme();
+      iframeRefs.current.forEach((frame) => {
+        const client = (frame.contentWindow as { __KIYOVN_GENOFFICE_CLIENT__?: GenOfficeClientBridge } | null)
+          ?.__KIYOVN_GENOFFICE_CLIENT__;
+        client?.pushTheme?.(theme);
+      });
+    });
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
+    return () => observer.disconnect();
+  }, []);
+
+  // Cleanup all GenOffice hosts on unmount
+  useEffect(() => {
+    return () => {
+      hostsRef.current.forEach((host, id) => {
+        host.dispose();
+        if (window.__KIYOVN_GENOFFICE_HOSTS__) {
+          delete window.__KIYOVN_GENOFFICE_HOSTS__[id];
+        }
+      });
+      hostsRef.current.clear();
+      latestBlobsRef.current.clear();
+      pendingIntentRef.current.clear();
+    };
+  }, []);
+
+  const loadSaveAsFolders = useCallback(async (parentId: string | null) => {
+    setSaveAsLoadingFolders(true);
+    try {
+      const res = await filesApi.list(parentId, false, false);
+      const dirs = (res?.data?.data || []).filter((n) => n.type === 'dir');
+      setSaveAsFolders(dirs);
+    } catch {
+      setSaveAsFolders([]);
+    } finally {
+      setSaveAsLoadingFolders(false);
+    }
+  }, []);
+
+  const openSaveAsModal = useCallback(
+    (tab: OfficeTab, suggestedName?: string) => {
+      setSaveAsTargetTabId(tab.id);
+      setSaveAsName((suggestedName || tab.fileName || '').trim() || tab.fileName);
+      if (desktopCtx?.desktopFolderId) {
+        setSaveAsTrail([
+          { id: null, name: 'This PC' },
+          { id: desktopCtx.desktopFolderId, name: desktopCtx.desktopPath || 'System/Desktop' },
+        ]);
+        void loadSaveAsFolders(desktopCtx.desktopFolderId);
+      } else {
+        setSaveAsTrail([{ id: null, name: 'This PC' }]);
+        void loadSaveAsFolders(null);
+      }
+      setSaveAsOpen(true);
+    },
+    [desktopCtx, loadSaveAsFolders],
+  );
+
+  const registerGenOfficeHostForTab = useCallback(
+    async (tabId: string, appType: GenOfficeAppType, initialBlob: Blob | null, hasFileId: boolean) => {
+      if (initialBlob) {
+        latestBlobsRef.current.set(tabId, initialBlob);
+      }
+      const host = await createGenOfficeHost(tabId, appType, initialBlob, hasFileId, {
+        getFileName: () => tabsRef.current.find((t) => t.id === tabId)?.fileName || 'Tai_lieu',
+        getAuthorName: () => authorNameRef.current,
+        getTheme: getCurrentUiTheme,
+        onDirtyChange: (dirty) => {
+          updateTab(tabId, (t) => (t.dirty === dirty ? t : { ...t, dirty }));
+        },
+        onBlobUpdated: (blob) => {
+          latestBlobsRef.current.set(tabId, blob);
+        },
+        onBlobSaved: async (blob, ctx) => {
+          latestBlobsRef.current.set(tabId, blob);
+          const tab = tabsRef.current.find((t) => t.id === tabId);
+          if (!tab) return { ok: false, error: 'Tab đã đóng.' };
+
+          // Check if triggered programmatically by KIYOVN top bar (Download / Save As / Save)
+          const pending = pendingIntentRef.current.get(tabId);
+          if (pending) {
+            pendingIntentRef.current.delete(tabId);
+            pending.resolve(blob);
+            if (pending.kind === 'download' || pending.kind === 'save-as') {
+              return { ok: true, path: tab.fileName };
+            }
+          }
+
+          if (ctx.isSaveAs || !tab.fileId) {
+            if (!ctx.isAuto) {
+              openSaveAsModal(tab, ctx.suggestedName);
+            }
+            return { ok: true, path: ctx.suggestedName || tab.fileName };
+          }
+
+          try {
+            await filesApi.updateContent(tab.fileId, blob);
+            updateTab(tabId, (t) => ({ ...t, dirty: false }));
+            notifyDesktopFilesChanged();
+            if (!ctx.isAuto) {
+              message.success(`Đã lưu "${tab.fileName}" vào kho lưu trữ ERP.`);
+            }
+            return { ok: true, path: tab.fileName };
+          } catch (err: any) {
+            const errMsg = err?.response?.data?.message || 'Không lưu được tệp lên ERP.';
+            if (!ctx.isAuto) message.error(errMsg);
+            return { ok: false, error: errMsg };
+          }
+        },
+      });
+
+      if (!window.__KIYOVN_GENOFFICE_HOSTS__) {
+        window.__KIYOVN_GENOFFICE_HOSTS__ = {};
+      }
+      window.__KIYOVN_GENOFFICE_HOSTS__[tabId] = host;
+      hostsRef.current.set(tabId, host);
+
+      if (appType === 'sheets' && host.sheets) {
+        latestBlobsRef.current.set(tabId, host.sheets.getCurrentBlob());
+      }
+
+      updateTab(tabId, (t) => ({ ...t, hostReady: true, loading: false }));
+    },
+    [openSaveAsModal, updateTab],
+  );
+
   const createBlankTab = useCallback(
-    (kind: OfficeDocKind) => {
+    async (kind: OfficeDocKind) => {
       const id = nextTabId();
       const folderId = desktopCtx?.desktopFolderId || null;
       const folderPath = desktopCtx?.desktopPath || 'System/Desktop';
-
-      if (kind === 'word') {
-        const tab: OfficeTab = {
-          id,
-          fileId: null,
-          folderId,
-          folderPath,
-          fileName: 'Tai_lieu_moi.docx',
-          kind: 'word',
-          dirty: true,
-          loading: false,
-          wordHtml: '<h1>Tài liệu mới</h1><p>Bắt đầu soạn thảo nội dung văn bản tại đây...</p>',
-          sheets: [],
-          slides: [],
-          pdfBlob: null,
-          textContent: '',
-          insertSignal: null,
-        };
-        setTabs((prev) => [...prev, tab]);
-        setActiveTabId(id);
-        return;
-      }
-
-      if (kind === 'excel') {
-        const tab: OfficeTab = {
-          id,
-          fileId: null,
-          folderId,
-          folderPath,
-          fileName: 'Bang_tinh_moi.xlsx',
-          kind: 'excel',
-          dirty: true,
-          loading: false,
-          wordHtml: '',
-          sheets: [
-            {
-              name: 'Sheet1',
-              rows: padSheetGrid([
-                ['STT', 'Hạng mục', 'Số lượng', 'Đơn giá', 'Thành tiền'],
-                ['1', 'Hạng mục 1', '1', '100000', '=C2*D2'],
-                ['2', 'Hạng mục 2', '2', '250000', '=C3*D3'],
-                ['', 'Tổng cộng', '', '', '=SUM(E2:E3)'],
-              ]),
-            },
-          ],
-          slides: [],
-          pdfBlob: null,
-          textContent: '',
-          insertSignal: null,
-        };
-        setTabs((prev) => [...prev, tab]);
-        setActiveTabId(id);
-        return;
-      }
 
       if (kind === 'slides') {
         const tab: OfficeTab = {
@@ -193,10 +313,10 @@ export const OsOfficeApp: React.FC<OsOfficeAppProps> = ({ initialPayload }) => {
           folderPath,
           fileName: 'Trinh_chieu_moi.pptx',
           kind: 'slides',
+          genOfficeApp: null,
+          hostReady: true,
           dirty: true,
           loading: false,
-          wordHtml: '',
-          sheets: [],
           slides: [
             {
               id: nextSlideId(),
@@ -215,36 +335,44 @@ export const OsOfficeApp: React.FC<OsOfficeAppProps> = ({ initialPayload }) => {
               layout: 'content',
             },
           ],
-          pdfBlob: null,
-          textContent: '',
-          insertSignal: null,
         };
         setTabs((prev) => [...prev, tab]);
         setActiveTabId(id);
         return;
       }
 
-      const isMd = kind === 'markdown';
+      const defaultNameMap: Record<Exclude<OfficeDocKind, 'slides'>, string> = {
+        word: 'Tai_lieu_moi.docx',
+        excel: 'Bang_tinh_moi.xlsx',
+        pdf: 'Tai_lieu.pdf',
+        markdown: 'Ghi_chu.md',
+        html: 'Trang_web.html',
+        whiteboard: 'Bang_trang.gwb',
+        text: 'Van_ban_moi.txt',
+      };
+
+      const genOfficeApp = mapDocKindToGenOfficeApp(kind);
       const tab: OfficeTab = {
         id,
         fileId: null,
         folderId,
         folderPath,
-        fileName: isMd ? 'Ghi_chu.md' : 'Van_ban_moi.txt',
-        kind: isMd ? 'markdown' : 'text',
-        dirty: true,
-        loading: false,
-        wordHtml: '',
-        sheets: [],
+        fileName: defaultNameMap[kind] || 'Tai_lieu_moi.docx',
+        kind,
+        genOfficeApp,
+        hostReady: false,
+        dirty: false,
+        loading: true,
         slides: [],
-        pdfBlob: null,
-        textContent: isMd ? '# Ghi chú mới\n\n- Mục 1\n- Mục 2\n' : '',
-        insertSignal: null,
       };
       setTabs((prev) => [...prev, tab]);
       setActiveTabId(id);
+
+      if (genOfficeApp) {
+        await registerGenOfficeHostForTab(id, genOfficeApp, null, false);
+      }
     },
-    [desktopCtx],
+    [desktopCtx, registerGenOfficeHostForTab],
   );
 
   const openPayloadInTab = useCallback(
@@ -253,7 +381,7 @@ export const OsOfficeApp: React.FC<OsOfficeAppProps> = ({ initialPayload }) => {
         if (payload.mode === 'hub') {
           setActiveTabId('hub');
         } else {
-          createBlankTab(payload.mode);
+          await createBlankTab(payload.mode);
         }
         return;
       }
@@ -261,21 +389,17 @@ export const OsOfficeApp: React.FC<OsOfficeAppProps> = ({ initialPayload }) => {
       const fileName = payload.fileName || 'Tai_lieu.docx';
       const kind = inferOfficeDocKind(fileName);
 
-      // Focus existing tab if same fileId is already open
+      // Focus existing tab if same ERP fileId is already open
       if (payload.fileId) {
-        let matchedId: string | null = null;
-        setTabs((prev) => {
-          const found = prev.find((t) => t.fileId && t.fileId === payload.fileId);
-          if (found) matchedId = found.id;
-          return prev;
-        });
-        if (matchedId) {
-          setActiveTabId(matchedId);
+        const existing = tabsRef.current.find((t) => t.fileId && t.fileId === payload.fileId);
+        if (existing) {
+          setActiveTabId(existing.id);
           return;
         }
       }
 
       const tabId = nextTabId();
+      const genOfficeApp = mapDocKindToGenOfficeApp(kind);
       const skeleton: OfficeTab = {
         id: tabId,
         fileId: payload.fileId || null,
@@ -283,14 +407,11 @@ export const OsOfficeApp: React.FC<OsOfficeAppProps> = ({ initialPayload }) => {
         folderPath: payload.folderPath || desktopCtx?.desktopPath || 'Kho lưu trữ ERP',
         fileName,
         kind,
+        genOfficeApp,
+        hostReady: false,
         dirty: false,
         loading: true,
-        wordHtml: '',
-        sheets: [],
         slides: [],
-        pdfBlob: null,
-        textContent: '',
-        insertSignal: null,
       };
 
       setTabs((prev) => [...prev, skeleton]);
@@ -302,42 +423,24 @@ export const OsOfficeApp: React.FC<OsOfficeAppProps> = ({ initialPayload }) => {
           const res = await filesApi.download(payload.fileId);
           blob = res.data instanceof Blob ? res.data : new Blob([res.data as any]);
         }
-        if (!blob) {
-          setTabs((prev) => prev.map((t) => (t.id === tabId ? { ...t, loading: false } : t)));
+
+        if (kind === 'slides') {
+          const slides = blob ? await parsePptxBlobToSlides(blob, fileName) : [];
+          updateTab(tabId, (t) => ({ ...t, slides, hostReady: true, loading: false }));
           return;
         }
 
-        if (kind === 'word') {
-          const html = await parseWordBlobToHtml(blob, fileName);
-          setTabs((prev) =>
-            prev.map((t) => (t.id === tabId ? { ...t, wordHtml: html, loading: false } : t)),
-          );
-        } else if (kind === 'excel') {
-          const sheets = await parseSpreadsheetBlob(blob, fileName);
-          setTabs((prev) =>
-            prev.map((t) => (t.id === tabId ? { ...t, sheets, loading: false } : t)),
-          );
-        } else if (kind === 'slides') {
-          const slides = await parsePptxBlobToSlides(blob, fileName);
-          setTabs((prev) =>
-            prev.map((t) => (t.id === tabId ? { ...t, slides, loading: false } : t)),
-          );
-        } else if (kind === 'pdf') {
-          setTabs((prev) =>
-            prev.map((t) => (t.id === tabId ? { ...t, pdfBlob: blob || null, loading: false } : t)),
-          );
+        if (genOfficeApp) {
+          await registerGenOfficeHostForTab(tabId, genOfficeApp, blob || null, Boolean(payload.fileId));
         } else {
-          const text = await readBlobAsUtf8(blob);
-          setTabs((prev) =>
-            prev.map((t) => (t.id === tabId ? { ...t, textContent: text, loading: false } : t)),
-          );
+          updateTab(tabId, (t) => ({ ...t, hostReady: true, loading: false }));
         }
       } catch (err: any) {
         message.error(err?.response?.data?.message || `Không mở được tệp "${fileName}".`);
-        setTabs((prev) => prev.map((t) => (t.id === tabId ? { ...t, loading: false } : t)));
+        updateTab(tabId, (t) => ({ ...t, loading: false }));
       }
     },
-    [createBlankTab, desktopCtx],
+    [createBlankTab, desktopCtx, registerGenOfficeHostForTab, updateTab],
   );
 
   // Consume initial payload or buffered event payload on mount
@@ -352,7 +455,7 @@ export const OsOfficeApp: React.FC<OsOfficeAppProps> = ({ initialPayload }) => {
     }
   }, [initialPayload, openPayloadInTab]);
 
-  // Listen to live OFFICE_OPEN_FILE_EVENT dispatches
+  // Listen to live OFFICE_OPEN_FILE_EVENT dispatches (from Desktop, Files, Export pipeline)
   useEffect(() => {
     const handler = (ev: Event) => {
       const detail = (ev as CustomEvent<OfficeOpenFilePayload>).detail;
@@ -365,7 +468,7 @@ export const OsOfficeApp: React.FC<OsOfficeAppProps> = ({ initialPayload }) => {
     return () => window.removeEventListener(OFFICE_OPEN_FILE_EVENT, handler);
   }, [openPayloadInTab]);
 
-  // Read URL query params (?fileId=...&fileName=... or ?mode=word|excel|slides)
+  // Read URL query params (?fileId=...&fileName=... or ?mode=word|excel|slides|markdown|html|whiteboard)
   useEffect(() => {
     const search = location.search || '';
     if (!search || search === handledUrlSearchRef.current) return;
@@ -377,83 +480,121 @@ export const OsOfficeApp: React.FC<OsOfficeAppProps> = ({ initialPayload }) => {
 
     if (fileId) {
       void openPayloadInTab({ fileId, fileName: fileName || 'Tai_lieu.docx' });
-    } else if (mode && ['word', 'excel', 'slides', 'markdown', 'text'].includes(mode)) {
-      createBlankTab(mode as OfficeDocKind);
+    } else if (mode && ['word', 'excel', 'slides', 'markdown', 'html', 'whiteboard', 'text'].includes(mode)) {
+      void createBlankTab(mode as OfficeDocKind);
     }
   }, [location.search, openPayloadInTab, createBlankTab]);
 
-  const buildBlobFromTab = useCallback((tab: OfficeTab): Blob => {
-    if (tab.kind === 'word') {
-      return serializeWordHtmlToDocxBlob(tab.wordHtml, tab.fileName);
-    }
-    if (tab.kind === 'excel') {
-      if (tab.fileName.toLowerCase().endsWith('.csv')) {
-        return serializeSheetToCsvBlob(tab.sheets[0] || { name: 'Sheet1', rows: [] });
-      }
-      return serializeSheetsToXlsxBlob(tab.sheets);
-    }
-    if (tab.kind === 'slides') {
-      return serializeSlidesToPptxBlob(tab.slides);
-    }
-    if (tab.kind === 'pdf' && tab.pdfBlob) {
-      return tab.pdfBlob;
-    }
-    return serializeTextBlob(tab.textContent, tab.fileName);
-  }, []);
-
-  const updateTab = useCallback((tabId: string, updater: (t: OfficeTab) => OfficeTab) => {
-    setTabs((prev) => prev.map((t) => (t.id === tabId ? updater(t) : t)));
-  }, []);
-
   const closeTab = useCallback((tabId: string) => {
+    const host = hostsRef.current.get(tabId);
+    if (host) {
+      host.dispose();
+      hostsRef.current.delete(tabId);
+    }
+    if (window.__KIYOVN_GENOFFICE_HOSTS__) {
+      delete window.__KIYOVN_GENOFFICE_HOSTS__[tabId];
+    }
+    iframeRefs.current.delete(tabId);
+    latestBlobsRef.current.delete(tabId);
+    pendingIntentRef.current.delete(tabId);
+
     setTabs((prev) => {
       const remaining = prev.filter((t) => t.id !== tabId);
-      setActiveTabId((curr) => (curr === tabId ? (remaining[remaining.length - 1]?.id || 'hub') : curr));
+      setActiveTabId((curr) => (curr === tabId ? remaining[remaining.length - 1]?.id || 'hub' : curr));
       return remaining;
     });
   }, []);
 
-  const loadSaveAsFolders = useCallback(async (parentId: string | null) => {
-    setSaveAsLoadingFolders(true);
-    try {
-      const res = await filesApi.list(parentId, false, false);
-      const dirs = (res?.data?.data || []).filter((n) => n.type === 'dir');
-      setSaveAsFolders(dirs);
-    } catch {
-      setSaveAsFolders([]);
-    } finally {
-      setSaveAsLoadingFolders(false);
+  const getFallbackBlobForTab = useCallback((tab: OfficeTab): Blob => {
+    const cached = latestBlobsRef.current.get(tab.id);
+    if (cached && cached.size > 0) return cached;
+    const host = hostsRef.current.get(tab.id);
+    if (tab.genOfficeApp === 'sheets' && host?.sheets) {
+      return host.sheets.getCurrentBlob();
     }
+    if (tab.kind === 'slides') {
+      return serializeSlidesToPptxBlob(tab.slides);
+    }
+    if (tab.kind === 'word') {
+      return generateValidDocxBlob('<p></p>', tab.fileName);
+    }
+    if (tab.kind === 'html') {
+      return new Blob(['<!doctype html><html><body></body></html>'], { type: 'text/html;charset=utf-8' });
+    }
+    if (tab.kind === 'whiteboard') {
+      return new Blob(
+        [JSON.stringify({ format: 'genoffice-whiteboard', version: 1, title: tab.fileName, shapes: [] })],
+        { type: 'application/json;charset=utf-8' },
+      );
+    }
+    return new Blob([''], { type: 'text/plain;charset=utf-8' });
   }, []);
 
-  const openSaveAsModal = useCallback(
-    (tab: OfficeTab) => {
-      setSaveAsName(tab.fileName);
-      if (desktopCtx?.desktopFolderId) {
-        setSaveAsTrail([
-          { id: null, name: 'This PC' },
-          { id: desktopCtx.desktopFolderId, name: desktopCtx.desktopPath || 'System/Desktop' },
-        ]);
-        void loadSaveAsFolders(desktopCtx.desktopFolderId);
-      } else {
-        setSaveAsTrail([{ id: null, name: 'This PC' }]);
-        void loadSaveAsFolders(null);
+  /** Ask the active GenOffice iframe to serialize its live document bytes via bridge */
+  const captureLiveBlob = useCallback(
+    async (tab: OfficeTab, intent: 'save' | 'save-as' | 'download'): Promise<Blob> => {
+      if (!tab.genOfficeApp || tab.genOfficeApp === 'pdf') {
+        return getFallbackBlobForTab(tab);
       }
-      setSaveAsOpen(true);
+      const frame = iframeRefs.current.get(tab.id);
+      const client = (frame?.contentWindow as { __KIYOVN_GENOFFICE_CLIENT__?: GenOfficeClientBridge } | null)
+        ?.__KIYOVN_GENOFFICE_CLIENT__;
+
+      if (!client?.triggerSave) {
+        return getFallbackBlobForTab(tab);
+      }
+
+      return new Promise<Blob>((resolve) => {
+        const timer = window.setTimeout(() => {
+          if (pendingIntentRef.current.has(tab.id)) {
+            pendingIntentRef.current.delete(tab.id);
+            resolve(getFallbackBlobForTab(tab));
+          }
+        }, 1200);
+
+        pendingIntentRef.current.set(tab.id, {
+          kind: intent,
+          resolve: (freshBlob) => {
+            window.clearTimeout(timer);
+            resolve(freshBlob || getFallbackBlobForTab(tab));
+          },
+        });
+
+        try {
+          client.triggerSave?.(false);
+        } catch (_err) {
+          window.clearTimeout(timer);
+          pendingIntentRef.current.delete(tab.id);
+          resolve(getFallbackBlobForTab(tab));
+        }
+      });
     },
-    [desktopCtx, loadSaveAsFolders],
+    [getFallbackBlobForTab],
   );
 
   const handleSaveActiveTab = useCallback(async () => {
     if (!activeTab) return;
     if (!activeTab.fileId) {
-      openSaveAsModal(activeTab);
+      setSaving(true);
+      try {
+        const blob = await captureLiveBlob(activeTab, 'save-as');
+        latestBlobsRef.current.set(activeTab.id, blob);
+        openSaveAsModal(activeTab);
+      } finally {
+        setSaving(false);
+      }
       return;
     }
+
     setSaving(true);
     try {
-      const blob = buildBlobFromTab(activeTab);
-      await filesApi.updateContent(activeTab.fileId, blob);
+      if (activeTab.genOfficeApp && activeTab.genOfficeApp !== 'pdf') {
+        const blob = await captureLiveBlob(activeTab, 'save');
+        await filesApi.updateContent(activeTab.fileId, blob);
+      } else {
+        const blob = getFallbackBlobForTab(activeTab);
+        await filesApi.updateContent(activeTab.fileId, blob);
+      }
       updateTab(activeTab.id, (t) => ({ ...t, dirty: false }));
       notifyDesktopFilesChanged();
       message.success(`Đã lưu "${activeTab.fileName}" vào kho lưu trữ ERP.`);
@@ -462,10 +603,23 @@ export const OsOfficeApp: React.FC<OsOfficeAppProps> = ({ initialPayload }) => {
     } finally {
       setSaving(false);
     }
-  }, [activeTab, buildBlobFromTab, openSaveAsModal, updateTab]);
+  }, [activeTab, captureLiveBlob, getFallbackBlobForTab, openSaveAsModal, updateTab]);
+
+  const handleOpenSaveAsClick = useCallback(async () => {
+    if (!activeTab) return;
+    setSaving(true);
+    try {
+      const blob = await captureLiveBlob(activeTab, 'save-as');
+      latestBlobsRef.current.set(activeTab.id, blob);
+      openSaveAsModal(activeTab);
+    } finally {
+      setSaving(false);
+    }
+  }, [activeTab, captureLiveBlob, openSaveAsModal]);
 
   const handleConfirmSaveAs = async () => {
-    if (!activeTab) return;
+    const targetTab = tabsRef.current.find((t) => t.id === (saveAsTargetTabId || activeTab?.id));
+    if (!targetTab) return;
     const targetName = saveAsName.trim();
     if (!targetName) {
       message.warning('Vui lòng nhập tên tệp.');
@@ -475,10 +629,10 @@ export const OsOfficeApp: React.FC<OsOfficeAppProps> = ({ initialPayload }) => {
     const targetParentId = targetFolder?.id || desktopCtx?.desktopFolderId || null;
     setSaving(true);
     try {
-      const blob = buildBlobFromTab({ ...activeTab, fileName: targetName });
+      const blob = getFallbackBlobForTab(targetTab);
       const uploaded = await filesApi.upload(blob, targetName, targetParentId, 'office');
       const savedNode = uploaded?.data?.file;
-      updateTab(activeTab.id, (t) => ({
+      updateTab(targetTab.id, (t) => ({
         ...t,
         fileId: savedNode?.id || t.fileId,
         fileName: savedNode?.name || targetName,
@@ -515,14 +669,19 @@ export const OsOfficeApp: React.FC<OsOfficeAppProps> = ({ initialPayload }) => {
     }
   };
 
-  const handleDownloadActiveToDevice = () => {
+  const handleDownloadActiveToDevice = async () => {
     if (!activeTab) return;
-    const blob = buildBlobFromTab(activeTab);
-    saveBlobDirectlyToDevice(activeTab.fileName, blob);
-    message.success(`Đang tải tệp "${activeTab.fileName}" về máy tính.`);
+    setSaving(true);
+    try {
+      const blob = await captureLiveBlob(activeTab, 'download');
+      saveBlobDirectlyToDevice(activeTab.fileName, blob);
+      message.success(`Đang tải tệp "${activeTab.fileName}" về máy tính.`);
+    } finally {
+      setSaving(false);
+    }
   };
 
-  // Ctrl+S shortcut
+  // Global Ctrl+S when focus is on outer shell
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's' && activeTab) {
@@ -536,47 +695,13 @@ export const OsOfficeApp: React.FC<OsOfficeAppProps> = ({ initialPayload }) => {
 
   const getActiveDocumentExcerpt = useCallback((): string => {
     if (!activeTab) return '';
-    if (activeTab.kind === 'word') {
-      return activeTab.wordHtml.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
-    }
-    if (activeTab.kind === 'excel') {
-      return activeTab.sheets
-        .map(
-          (s) =>
-            `[Sheet: ${s.name}]\n` +
-            s.rows
-              .slice(0, 60)
-              .filter((r) => r.some((c) => c.trim()))
-              .map((r) => r.join(' | '))
-              .join('\n'),
-        )
-        .join('\n\n');
-    }
     if (activeTab.kind === 'slides') {
       return activeTab.slides
         .map((s, idx) => `Slide ${idx + 1}: ${s.title}\n${s.subtitle}\n${s.body}`)
         .join('\n\n');
     }
-    return activeTab.textContent;
+    return `Tệp đang mở trong GenOffice: ${activeTab.fileName} (${activeTab.folderPath})`;
   }, [activeTab]);
-
-  const handleInsertAiText = (text: string) => {
-    if (!activeTab) return;
-    if (activeTab.kind === 'word') {
-      insertSignalSeq += 1;
-      updateTab(activeTab.id, (t) => ({
-        ...t,
-        dirty: true,
-        insertSignal: { seq: insertSignalSeq, text },
-      }));
-    } else if (activeTab.kind === 'markdown' || activeTab.kind === 'text') {
-      updateTab(activeTab.id, (t) => ({
-        ...t,
-        dirty: true,
-        textContent: `${t.textContent}\n\n${text}`.trim(),
-      }));
-    }
-  };
 
   const handleLocalFilePick = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -595,12 +720,12 @@ export const OsOfficeApp: React.FC<OsOfficeAppProps> = ({ initialPayload }) => {
       <input
         ref={localUploadRef}
         type="file"
-        accept=".docx,.doc,.xlsx,.xls,.csv,.pptx,.ppt,.pdf,.md,.txt,.json,.xml,.html"
+        accept=".docx,.doc,.xlsx,.xls,.csv,.pptx,.ppt,.pdf,.md,.markdown,.txt,.json,.xml,.html,.htm,.gwb,.whiteboard"
         style={{ display: 'none' }}
         onChange={(e) => void handleLocalFilePick(e)}
       />
 
-      {/* GenOffice Unified Multi-Tab Strip */}
+      {/* Unified Multi-Tab Strip */}
       <div className="kiyovn-office-tabbar">
         <button
           type="button"
@@ -646,24 +771,24 @@ export const OsOfficeApp: React.FC<OsOfficeAppProps> = ({ initialPayload }) => {
         </button>
       </div>
 
-      {/* Document Top Action Bar (only when editing/viewing a file tab) */}
+      {/* Document Top ERP Bar (always stays inside window bounds) */}
       {activeTab && (
         <div className="kiyovn-office-docbar">
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0, flex: '1 1 240px' }}>
             <OsFileIcon kind={inferOsFileIconKind(activeTab.fileName, 'file')} size={20} />
             <Input
               value={activeTab.fileName}
               onChange={(e) =>
                 updateTab(activeTab.id, (t) => ({ ...t, fileName: e.target.value, dirty: true }))
               }
-              style={{ width: 240 }}
+              style={{ width: 220, maxWidth: '100%' }}
             />
             <span className="kiyovn-office-path-pill" title={activeTab.folderPath}>
               {activeTab.folderPath}
             </span>
           </div>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginLeft: 'auto', flexWrap: 'wrap' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', flexShrink: 0 }}>
             {activeTab.kind !== 'pdf' && (
               <Button
                 icon={<SaveOutlined />}
@@ -673,19 +798,22 @@ export const OsOfficeApp: React.FC<OsOfficeAppProps> = ({ initialPayload }) => {
                 Lưu
               </Button>
             )}
-            <Button icon={<FolderOpenOutlined />} onClick={() => openSaveAsModal(activeTab)}>
+            <Button icon={<FolderOpenOutlined />} onClick={() => void handleOpenSaveAsClick()}>
               Lưu vào thư mục
             </Button>
-            <Button
-              type={aiPanelOpen ? 'primary' : 'default'}
-              onClick={() => setAiPanelOpen((v) => !v)}
-            >
-              Trợ lý AI
-            </Button>
+            {activeTab.kind === 'slides' && (
+              <Button
+                type={aiPanelOpen ? 'primary' : 'default'}
+                onClick={() => setAiPanelOpen((v) => !v)}
+              >
+                Trợ lý AI
+              </Button>
+            )}
             <Button
               type="primary"
               icon={<DownloadOutlined />}
-              onClick={handleDownloadActiveToDevice}
+              loading={saving}
+              onClick={() => void handleDownloadActiveToDevice()}
             >
               Tải về máy
             </Button>
@@ -693,173 +821,205 @@ export const OsOfficeApp: React.FC<OsOfficeAppProps> = ({ initialPayload }) => {
         </div>
       )}
 
-      {/* Main Body Area: Hub OR Active Editor + Optional AI Side Panel */}
+      {/* Main Workspace Area: Home Hub + Persistently Mounted GenOffice Tabs */}
       <div className="kiyovn-office-body">
-        {!activeTab ? (
-          <div className="kiyovn-office-hub">
-            <div className="kiyovn-office-hub-hero">
-              <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                <OsAppIcon iconId="office" size={38} />
-                <div>
-                  <div style={{ fontSize: 20, color: 'var(--text-primary, #0F172A)' }}>
-                    KIYOVN Office
-                  </div>
-                  <div style={{ fontSize: 13, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>
-                    Soạn thảo Word, Bảng tính Excel, Trình chiếu PowerPoint, xem PDF và trợ lý AI tài liệu trực tiếp trên ERP
-                  </div>
+        {/* Home Hub */}
+        <div
+          className="kiyovn-office-hub"
+          style={{ display: activeTabId === 'hub' ? 'block' : 'none' }}
+        >
+          <div className="kiyovn-office-hub-hero">
+            <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+              <OsAppIcon iconId="office" size={38} />
+              <div>
+                <div style={{ fontSize: 20, color: 'var(--text-primary, #0F172A)' }}>
+                  GenOffice (KIYOVN Office)
+                </div>
+                <div style={{ fontSize: 13, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>
+                  Bộ ứng dụng văn phòng GenOffice đầy đủ: Word, Excel (Univer Sheets), PDF, Markdown, HTML, Bảng trắng và Trình chiếu
                 </div>
               </div>
-              <div style={{ display: 'flex', gap: 8 }}>
-                <Button icon={<UploadOutlined />} onClick={() => localUploadRef.current?.click()}>
-                  Mở tệp từ máy tính
-                </Button>
-                <Button icon={<ReloadOutlined />} loading={hubLoading} onClick={() => void loadHubFiles()}>
-                  Làm mới
-                </Button>
-              </div>
             </div>
-
-            {/* Create New App Cards */}
-            <div style={{ fontSize: 13, color: 'var(--text-secondary, #475569)', marginTop: 18, marginBottom: 10 }}>
-              Tạo tài liệu mới
+            <div style={{ display: 'flex', gap: 8 }}>
+              <Button icon={<UploadOutlined />} onClick={() => localUploadRef.current?.click()}>
+                Mở tệp từ máy tính
+              </Button>
+              <Button icon={<ReloadOutlined />} loading={hubLoading} onClick={() => void loadHubFiles()}>
+                Làm mới
+              </Button>
             </div>
-            <div className="kiyovn-office-hub-cards">
-              <button type="button" className="kiyovn-office-hub-card" onClick={() => createBlankTab('word')}>
-                <OsAppIcon iconId="word" size={38} />
-                <div style={{ textAlign: 'left' }}>
-                  <div style={{ fontSize: 14, color: 'var(--text-primary, #0F172A)' }}>Tài liệu Word</div>
-                  <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>Soạn công văn, hợp đồng (.docx)</div>
-                </div>
-              </button>
-
-              <button type="button" className="kiyovn-office-hub-card" onClick={() => createBlankTab('excel')}>
-                <OsAppIcon iconId="excel" size={38} />
-                <div style={{ textAlign: 'left' }}>
-                  <div style={{ fontSize: 14, color: 'var(--text-primary, #0F172A)' }}>Bảng tính Excel</div>
-                  <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>Tính toán công thức, nhiều trang (.xlsx)</div>
-                </div>
-              </button>
-
-              <button type="button" className="kiyovn-office-hub-card" onClick={() => createBlankTab('slides')}>
-                <OsAppIcon iconId="slides" size={38} />
-                <div style={{ textAlign: 'left' }}>
-                  <div style={{ fontSize: 14, color: 'var(--text-primary, #0F172A)' }}>Trình chiếu PowerPoint</div>
-                  <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>Thiết kế và trình chiếu 16:9 (.pptx)</div>
-                </div>
-              </button>
-
-              <button type="button" className="kiyovn-office-hub-card" onClick={() => createBlankTab('markdown')}>
-                <OsFileIcon kind="code" size={38} />
-                <div style={{ textAlign: 'left' }}>
-                  <div style={{ fontSize: 14, color: 'var(--text-primary, #0F172A)' }}>Tài liệu Markdown</div>
-                  <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>Ghi chú kỹ thuật xem trước song song (.md)</div>
-                </div>
-              </button>
-            </div>
-
-            {/* Recent Real Files from Desktop & ERP Storage */}
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 24, marginBottom: 10 }}>
-              <span style={{ fontSize: 13, color: 'var(--text-secondary, #475569)' }}>
-                Tệp trên Desktop và Kho lưu trữ ERP ({desktopCtx?.desktopPath || 'System/Desktop'})
-              </span>
-            </div>
-
-            {recentFiles.length === 0 ? (
-              <div className="kiyovn-office-hub-empty">
-                <div style={{ fontSize: 14, color: 'var(--text-secondary, #475569)' }}>
-                  Chưa có tệp văn phòng nào trên Desktop hoặc thư mục gốc.
-                </div>
-                <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', marginTop: 4 }}>
-                  Tạo tài liệu mới ở trên, mở tệp từ máy tính, hoặc bấm nút Xuất tại bất kỳ danh sách nào trong ERP.
-                </div>
-              </div>
-            ) : (
-              <div className="kiyovn-office-recent-grid">
-                {recentFiles.map((file) => (
-                  <button
-                    key={file.id}
-                    type="button"
-                    className="kiyovn-office-recent-item"
-                    onClick={() =>
-                      void openPayloadInTab({
-                        fileId: file.id,
-                        fileName: file.name,
-                        folderId: file.parentId || null,
-                        folderPath:
-                          file.parentId === desktopCtx?.desktopFolderId
-                            ? desktopCtx.desktopPath
-                            : 'Kho lưu trữ ERP',
-                      })
-                    }
-                  >
-                    <OsFileIcon kind={inferOsFileIconKind(file.name, 'file')} size={28} />
-                    <div style={{ minWidth: 0, flex: 1, textAlign: 'left' }}>
-                      <div style={{ fontSize: 13.5, color: 'var(--text-primary, #0F172A)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                        {file.name}
-                      </div>
-                      <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>
-                        {formatFileSize(file.sizeBytes || 0)} · {file.modified || ''}
-                      </div>
-                    </div>
-                  </button>
-                ))}
-              </div>
-            )}
           </div>
-        ) : (
-          <div style={{ display: 'flex', flex: 1, minHeight: 0, minWidth: 0, overflow: 'hidden' }}>
-            <div style={{ flex: 1, minWidth: 0, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
-              {activeTab.loading ? (
-                <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--text-muted, #64748B)', fontSize: 14 }}>
-                  Đang mở tệp {activeTab.fileName}...
-                </div>
-              ) : activeTab.kind === 'word' ? (
-                <OfficeWordEditor
-                  html={activeTab.wordHtml}
-                  insertSignal={activeTab.insertSignal}
-                  onChangeHtml={(nextHtml) =>
-                    updateTab(activeTab.id, (t) => ({ ...t, wordHtml: nextHtml, dirty: true }))
+
+          <div style={{ fontSize: 13, color: 'var(--text-secondary, #475569)', marginTop: 18, marginBottom: 10 }}>
+            Tạo tài liệu mới bằng GenOffice
+          </div>
+          <div className="kiyovn-office-hub-cards">
+            <button type="button" className="kiyovn-office-hub-card" onClick={() => void createBlankTab('word')}>
+              <OsAppIcon iconId="word" size={38} />
+              <div style={{ textAlign: 'left' }}>
+                <div style={{ fontSize: 14, color: 'var(--text-primary, #0F172A)' }}>GenOffice Word</div>
+                <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>Soạn thảo văn bản chuẩn DOCX (.docx)</div>
+              </div>
+            </button>
+
+            <button type="button" className="kiyovn-office-hub-card" onClick={() => void createBlankTab('excel')}>
+              <OsAppIcon iconId="excel" size={38} />
+              <div style={{ textAlign: 'left' }}>
+                <div style={{ fontSize: 14, color: 'var(--text-primary, #0F172A)' }}>GenOffice Sheets</div>
+                <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>Bảng tính Excel đầy đủ công thức (.xlsx)</div>
+              </div>
+            </button>
+
+            <button type="button" className="kiyovn-office-hub-card" onClick={() => void createBlankTab('slides')}>
+              <OsAppIcon iconId="slides" size={38} />
+              <div style={{ textAlign: 'left' }}>
+                <div style={{ fontSize: 14, color: 'var(--text-primary, #0F172A)' }}>Trình chiếu PowerPoint</div>
+                <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>Thiết kế và trình chiếu 16:9 (.pptx)</div>
+              </div>
+            </button>
+
+            <button type="button" className="kiyovn-office-hub-card" onClick={() => void createBlankTab('markdown')}>
+              <OsFileIcon kind="code" size={38} />
+              <div style={{ textAlign: 'left' }}>
+                <div style={{ fontSize: 14, color: 'var(--text-primary, #0F172A)' }}>GenOffice Markdown</div>
+                <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>Soạn tài liệu kỹ thuật, KaTeX, Mermaid (.md)</div>
+              </div>
+            </button>
+
+            <button type="button" className="kiyovn-office-hub-card" onClick={() => void createBlankTab('html')}>
+              <OsAppIcon iconId="browser" size={38} />
+              <div style={{ textAlign: 'left' }}>
+                <div style={{ fontSize: 14, color: 'var(--text-primary, #0F172A)' }}>GenOffice HTML</div>
+                <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>Soạn thảo mã HTML xem trước trực tiếp (.html)</div>
+              </div>
+            </button>
+
+            <button type="button" className="kiyovn-office-hub-card" onClick={() => void createBlankTab('whiteboard')}>
+              <OsAppIcon iconId="workflows" size={38} />
+              <div style={{ textAlign: 'left' }}>
+                <div style={{ fontSize: 14, color: 'var(--text-primary, #0F172A)' }}>GenOffice Bảng trắng</div>
+                <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>Vẽ sơ đồ quy trình, ghi chú không giới hạn (.gwb)</div>
+              </div>
+            </button>
+          </div>
+
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 24, marginBottom: 10 }}>
+            <span style={{ fontSize: 13, color: 'var(--text-secondary, #475569)' }}>
+              Tệp trên Desktop và Kho lưu trữ ERP ({desktopCtx?.desktopPath || 'System/Desktop'})
+            </span>
+          </div>
+
+          {recentFiles.length === 0 ? (
+            <div className="kiyovn-office-hub-empty">
+              <div style={{ fontSize: 14, color: 'var(--text-secondary, #475569)' }}>
+                Chưa có tệp văn phòng nào trên Desktop hoặc thư mục gốc.
+              </div>
+              <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', marginTop: 4 }}>
+                Tạo tài liệu mới ở trên, mở tệp từ máy tính, hoặc bấm nút Xuất tại bất kỳ danh sách nào trong ERP.
+              </div>
+            </div>
+          ) : (
+            <div className="kiyovn-office-recent-grid">
+              {recentFiles.map((file) => (
+                <button
+                  key={file.id}
+                  type="button"
+                  className="kiyovn-office-recent-item"
+                  onClick={() =>
+                    void openPayloadInTab({
+                      fileId: file.id,
+                      fileName: file.name,
+                      folderId: file.parentId || null,
+                      folderPath:
+                        file.parentId === desktopCtx?.desktopFolderId
+                          ? desktopCtx.desktopPath
+                          : 'Kho lưu trữ ERP',
+                    })
                   }
-                />
-              ) : activeTab.kind === 'excel' ? (
-                <OfficeSheetEditor
-                  sheets={activeTab.sheets}
-                  onChangeSheets={(nextSheets) =>
-                    updateTab(activeTab.id, (t) => ({ ...t, sheets: nextSheets, dirty: true }))
-                  }
-                />
-              ) : activeTab.kind === 'slides' ? (
-                <OfficeSlidesEditor
-                  slides={activeTab.slides}
-                  onChangeSlides={(nextSlides) =>
-                    updateTab(activeTab.id, (t) => ({ ...t, slides: nextSlides, dirty: true }))
-                  }
-                />
-              ) : activeTab.kind === 'pdf' ? (
-                <OfficePdfViewer blob={activeTab.pdfBlob} fileName={activeTab.fileName} />
-              ) : (
-                <OfficeTextEditor
-                  text={activeTab.textContent}
-                  isMarkdown={activeTab.kind === 'markdown'}
-                  fileName={activeTab.fileName}
-                  onChangeText={(nextText) =>
-                    updateTab(activeTab.id, (t) => ({ ...t, textContent: nextText, dirty: true }))
-                  }
+                >
+                  <OsFileIcon kind={inferOsFileIconKind(file.name, 'file')} size={28} />
+                  <div style={{ minWidth: 0, flex: 1, textAlign: 'left' }}>
+                    <div
+                      style={{
+                        fontSize: 13.5,
+                        color: 'var(--text-primary, #0F172A)',
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
+                        whiteSpace: 'nowrap',
+                      }}
+                    >
+                      {file.name}
+                    </div>
+                    <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>
+                      {formatFileSize(file.sizeBytes || 0)} · {file.modified || ''}
+                    </div>
+                  </div>
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {/* Open Document Tabs (kept mounted for instant tab switching without losing state) */}
+        {tabs.map((tab) => {
+          const isVisible = activeTabId === tab.id;
+          return (
+            <div
+              key={tab.id}
+              style={{
+                display: isVisible ? 'flex' : 'none',
+                flex: 1,
+                minHeight: 0,
+                minWidth: 0,
+                overflow: 'hidden',
+              }}
+            >
+              <div style={{ flex: 1, minWidth: 0, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
+                {tab.loading || !tab.hostReady ? (
+                  <div
+                    style={{
+                      flex: 1,
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      color: 'var(--text-muted, #64748B)',
+                      fontSize: 14,
+                    }}
+                  >
+                    Đang khởi động GenOffice cho "{tab.fileName}"...
+                  </div>
+                ) : tab.genOfficeApp ? (
+                  <iframe
+                    ref={(el) => {
+                      if (el) iframeRefs.current.set(tab.id, el);
+                      else iframeRefs.current.delete(tab.id);
+                    }}
+                    className="kiyovn-genoffice-frame"
+                    title={`GenOffice ${tab.fileName}`}
+                    src={`/genoffice/${tab.genOfficeApp}/index.html?tabId=${encodeURIComponent(tab.id)}`}
+                    allow="clipboard-read; clipboard-write"
+                  />
+                ) : (
+                  <OfficeSlidesEditor
+                    slides={tab.slides}
+                    onChangeSlides={(nextSlides) =>
+                      updateTab(tab.id, (t) => ({ ...t, slides: nextSlides, dirty: true }))
+                    }
+                  />
+                )}
+              </div>
+
+              {isVisible && tab.kind === 'slides' && aiPanelOpen && (
+                <OfficeAiSidePanel
+                  fileName={tab.fileName}
+                  getDocumentExcerpt={getActiveDocumentExcerpt}
+                  canInsertText={false}
+                  onClose={() => setAiPanelOpen(false)}
                 />
               )}
             </div>
-
-            {aiPanelOpen && (
-              <OfficeAiSidePanel
-                fileName={activeTab.fileName}
-                getDocumentExcerpt={getActiveDocumentExcerpt}
-                canInsertText={activeTab.kind === 'word' || activeTab.kind === 'markdown' || activeTab.kind === 'text'}
-                onInsertText={handleInsertAiText}
-                onClose={() => setAiPanelOpen(false)}
-              />
-            )}
-          </div>
-        )}
+          );
+        })}
       </div>
 
       {/* Save-As ERP Folder Picker Modal */}

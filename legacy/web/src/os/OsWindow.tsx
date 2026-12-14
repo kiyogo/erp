@@ -188,28 +188,28 @@ export const OsWindow: React.FC<OsWindowProps> = ({
   }, [sidebarItems, win.currentPath, app.title]);
 
   const computedBoxStyle = useMemo((): React.CSSProperties => {
-    const halfH = `calc((100vh - ${TASKBAR_OFFSET}px) / 2)`;
-    const fullH = `calc(100vh - ${TASKBAR_OFFSET}px)`;
+    const halfH = `calc((100% - ${TASKBAR_OFFSET}px) / 2)`;
+    const fullH = `calc(100% - ${TASKBAR_OFFSET}px)`;
 
     switch (win.state) {
       case 'maximized':
-        return { left: 0, top: 0, width: '100vw', height: fullH, zIndex: win.zIndex };
+        return { left: 0, top: 0, right: 0, width: '100%', maxWidth: '100%', height: fullH, zIndex: win.zIndex };
       case 'snapped-left':
-        return { left: 0, top: 0, width: '50vw', height: fullH, zIndex: win.zIndex };
+        return { left: 0, top: 0, width: '50%', height: fullH, zIndex: win.zIndex };
       case 'snapped-right':
-        return { left: '50vw', top: 0, width: '50vw', height: fullH, zIndex: win.zIndex };
+        return { left: '50%', top: 0, width: '50%', height: fullH, zIndex: win.zIndex };
       case 'snapped-left-wide':
-        return { left: 0, top: 0, width: '66vw', height: fullH, zIndex: win.zIndex };
+        return { left: 0, top: 0, width: '66%', height: fullH, zIndex: win.zIndex };
       case 'snapped-right-narrow':
-        return { left: '66vw', top: 0, width: '34vw', height: fullH, zIndex: win.zIndex };
+        return { left: '66%', top: 0, width: '34%', height: fullH, zIndex: win.zIndex };
       case 'snapped-tl':
-        return { left: 0, top: 0, width: '50vw', height: halfH, zIndex: win.zIndex };
+        return { left: 0, top: 0, width: '50%', height: halfH, zIndex: win.zIndex };
       case 'snapped-tr':
-        return { left: '50vw', top: 0, width: '50vw', height: halfH, zIndex: win.zIndex };
+        return { left: '50%', top: 0, width: '50%', height: halfH, zIndex: win.zIndex };
       case 'snapped-bl':
-        return { left: 0, top: halfH, width: '50vw', height: halfH, zIndex: win.zIndex };
+        return { left: 0, top: halfH, width: '50%', height: halfH, zIndex: win.zIndex };
       case 'snapped-br':
-        return { left: '50vw', top: halfH, width: '50vw', height: halfH, zIndex: win.zIndex };
+        return { left: '50%', top: halfH, width: '50%', height: halfH, zIndex: win.zIndex };
       default:
         return {
           left: win.rect.x,

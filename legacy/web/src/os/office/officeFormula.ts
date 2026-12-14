@@ -1,4 +1,4 @@
-export type OfficeDocKind = 'word' | 'excel' | 'slides' | 'pdf' | 'markdown' | 'text';
+export type OfficeDocKind = 'word' | 'excel' | 'slides' | 'pdf' | 'markdown' | 'html' | 'whiteboard' | 'text';
 
 export function inferOfficeDocKind(fileName: string): OfficeDocKind {
   const ext = (fileName || '').split('.').pop()?.toLowerCase() || '';
@@ -7,6 +7,8 @@ export function inferOfficeDocKind(fileName: string): OfficeDocKind {
   if (ext === 'pptx' || ext === 'ppt') return 'slides';
   if (ext === 'pdf') return 'pdf';
   if (ext === 'md' || ext === 'markdown') return 'markdown';
+  if (ext === 'html' || ext === 'htm') return 'html';
+  if (ext === 'gwb' || ext === 'whiteboard' || fileName.toLowerCase().endsWith('.board.json')) return 'whiteboard';
   return 'text';
 }
 

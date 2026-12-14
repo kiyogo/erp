@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>GenOffice HTML Preview</title>
+  </head>
+  <body>
+    <script>
+      (function () {
+        window.addEventListener('message', function (ev) {
+          if (!ev.data || ev.data.type !== 'kiyovn-html-preview-render') return;
+          var html = typeof ev.data.html === 'string' ? ev.data.html : '';
+          document.open();
+          document.write(html);
+          document.close();
+        });
+        try {
+          window.parent.postMessage({ type: 'kiyovn-html-preview-request' }, '*');
+        } catch (_e) {
+          // ignore
+        }
+      })();
+    </script>
+  </body>
+</html>

@@ -12,7 +12,25 @@ export type OfficeNewFileKind = 'docx' | 'xlsx' | 'pptx' | 'txt' | 'md';
 
 export function isOfficeEditableFile(filename: string): boolean {
   const ext = (filename || '').split('.').pop()?.toLowerCase() || '';
-  return ['docx', 'doc', 'xlsx', 'xls', 'csv', 'pptx', 'ppt', 'pdf', 'md', 'txt', 'html', 'htm', 'json', 'xml'].includes(ext);
+  return [
+    'docx',
+    'doc',
+    'xlsx',
+    'xls',
+    'csv',
+    'pptx',
+    'ppt',
+    'pdf',
+    'md',
+    'markdown',
+    'txt',
+    'html',
+    'htm',
+    'json',
+    'xml',
+    'gwb',
+    'whiteboard',
+  ].includes(ext);
 }
 
 /** Generate a minimal valid OpenXML .pptx presentation archive */
