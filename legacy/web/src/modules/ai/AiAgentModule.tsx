@@ -20,6 +20,10 @@ import {
   PaperClipOutlined,
   FileTextOutlined,
   CloseOutlined,
+  MessageOutlined,
+  BankOutlined,
+  TeamOutlined,
+  BarChartOutlined,
 } from '@ant-design/icons';
 import * as XLSX from 'xlsx';
 import { Modal, Input, Select, Button, Tag, Alert, Checkbox, message } from '../../custom-ui';
@@ -1363,48 +1367,77 @@ export const AiAgentModule: React.FC = () => {
   );
 
   const vicoStarterPrompts = [
-    'Kiểm tra dòng tiền và số dư ngân hàng hôm nay',
-    'Đối chiếu hóa đơn điện tử và giao dịch chưa ghi sổ',
-    'Tổng hợp danh sách nhân sự và hợp đồng sắp hết hạn',
-    'Báo cáo doanh thu và chi phí tháng này',
+    {
+      text: 'Kiểm tra dòng tiền và số dư ngân hàng hôm nay',
+      icon: <BankOutlined style={{ fontSize: 18, color: '#009688' }} />,
+      bg: '#E0F2F1',
+    },
+    {
+      text: 'Đối chiếu hóa đơn điện tử và giao dịch chưa ghi sổ',
+      icon: <FileTextOutlined style={{ fontSize: 18, color: '#2563EB' }} />,
+      bg: '#EFF6FF',
+    },
+    {
+      text: 'Tổng hợp danh sách nhân sự và hợp đồng sắp hết hạn',
+      icon: <TeamOutlined style={{ fontSize: 18, color: '#7C3AED' }} />,
+      bg: '#F5F3FF',
+    },
+    {
+      text: 'Báo cáo doanh thu và chi phí tháng này',
+      icon: <BarChartOutlined style={{ fontSize: 18, color: '#D97706' }} />,
+      bg: '#FFFBEB',
+    },
   ];
+
+  const formatSessionTitle = (rawTitle?: string) => {
+    const clean = String(rawTitle || '').trim();
+    if (!clean || clean === 'Hội thoại AI Agent mới') return 'Hội thoại Vico mới';
+    return clean;
+  };
+
+  const activeSession = sessions.find((s) => s.id === activeSessionId);
 
   return (
     <div className="kiyovn-vico-shell">
       {/* Slim Codex-style Top Header */}
       <div className="kiyovn-vico-topbar">
-        <div style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
-          <img src="/os-icons/kiyo-ai.svg" alt="Vico" style={{ width: 22, height: 22, objectFit: 'contain' }} />
-          <span style={{ fontSize: 16, color: 'var(--text-primary, #0F172A)' }}>Vico</span>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 9, minWidth: 0 }}>
+          <img src="/os-icons/kiyo-ai.svg" alt="Vico" style={{ width: 24, height: 24, objectFit: 'contain', flexShrink: 0 }} />
+          <span style={{ fontSize: 14.5, color: 'var(--text-primary, #0F172A)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+            {activeTab === 'agent' && activeSession ? formatSessionTitle(activeSession.title) : 'Vico'}
+          </span>
         </div>
-        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-          <Button
-            type={activeTab === 'agent' ? 'primary' : 'default'}
-            icon={<RobotOutlined />}
-            style={activeTab === 'agent' ? { backgroundColor: '#009688', borderColor: '#009688' } : undefined}
+        <div className="kiyovn-vico-tab-group" role="tablist">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'agent'}
+            className={`kiyovn-vico-tab-btn ${activeTab === 'agent' ? 'is-active' : ''}`}
             onClick={() => setActiveTab('agent')}
           >
-            Vico
-          </Button>
-          <Button
-            type={activeTab === 'connections' ? 'primary' : 'default'}
-            icon={<LinkOutlined />}
-            style={activeTab === 'connections' ? { backgroundColor: '#009688', borderColor: '#009688' } : undefined}
+            <MessageOutlined style={{ fontSize: 15 }} />
+            <span>Trò chuyện</span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'connections'}
+            className={`kiyovn-vico-tab-btn ${activeTab === 'connections' ? 'is-active' : ''}`}
             onClick={() => setActiveTab('connections')}
           >
-            Kết nối
-          </Button>
-          <Button
-            type={activeTab === 'mcp' ? 'primary' : 'default'}
-            icon={<ApiOutlined />}
-            style={activeTab === 'mcp' ? { backgroundColor: '#009688', borderColor: '#009688' } : undefined}
+            <LinkOutlined style={{ fontSize: 15 }} />
+            <span>Kết nối</span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'mcp'}
+            className={`kiyovn-vico-tab-btn ${activeTab === 'mcp' ? 'is-active' : ''}`}
             onClick={() => setActiveTab('mcp')}
           >
-            MCP Server
-          </Button>
-          <Button icon={<ReloadOutlined />} loading={loadingInit} onClick={() => void loadAll()}>
-            Làm mới
-          </Button>
+            <ApiOutlined style={{ fontSize: 15 }} />
+            <span>MCP Server</span>
+          </button>
         </div>
       </div>
 
@@ -1416,9 +1449,12 @@ export const AiAgentModule: React.FC = () => {
             <div style={{ padding: '12px 10px 8px' }}>
               <Button
                 type="primary"
-                icon={<PlusOutlined />}
+                icon={<PlusOutlined style={{ fontSize: 15 }} />}
                 style={{ backgroundColor: '#009688', borderColor: '#009688', width: '100%' }}
-                onClick={() => void handleCreateSession()}
+                onClick={() => {
+                  setMobileVicoSidebarOpen(false);
+                  void handleCreateSession();
+                }}
               >
                 Hội thoại mới
               </Button>
@@ -1436,6 +1472,7 @@ export const AiAgentModule: React.FC = () => {
               ) : (
                 sessions.map((s) => {
                   const isAct = s.id === activeSessionId;
+                  const displayTitle = formatSessionTitle(s.title);
                   return (
                     <div
                       key={s.id}
@@ -1444,10 +1481,11 @@ export const AiAgentModule: React.FC = () => {
                         setActiveSessionId(s.id);
                         setMobileVicoSidebarOpen(false);
                       }}
-                      title={s.title}
+                      title={displayTitle}
                     >
+                      <MessageOutlined style={{ fontSize: 14, opacity: isAct ? 1 : 0.55, flexShrink: 0 }} />
                       <span style={{ fontSize: 13, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', flex: 1 }}>
-                        {s.title}
+                        {displayTitle}
                       </span>
                       <button
                         type="button"
@@ -1459,7 +1497,7 @@ export const AiAgentModule: React.FC = () => {
                           void handleDeleteSession(s.id);
                         }}
                       >
-                        <DeleteOutlined style={{ fontSize: 13 }} />
+                        <DeleteOutlined style={{ fontSize: 15 }} />
                       </button>
                     </div>
                   );
@@ -1532,19 +1570,33 @@ export const AiAgentModule: React.FC = () => {
                   </div>
                 ) : messages.length === 0 && !isStreaming ? (
                   <div style={{ margin: 'auto', width: '100%', maxWidth: 620, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 18, padding: '12px 0' }}>
-                    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 10 }}>
-                      <img src="/os-icons/kiyo-ai.svg" alt="Vico" style={{ width: 48, height: 48, objectFit: 'contain' }} />
-                      <span style={{ fontSize: 20, color: 'var(--text-primary, #0F172A)' }}>Vico sẵn sàng</span>
+                    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 12 }}>
+                      <img src="/os-icons/kiyo-ai.svg" alt="Vico" style={{ width: 56, height: 56, objectFit: 'contain' }} />
+                      <span style={{ fontSize: 22, color: 'var(--text-primary, #0F172A)' }}>Vico sẵn sàng</span>
                     </div>
-                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 10, width: '100%' }}>
-                      {vicoStarterPrompts.map((promptText) => (
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(250px, 1fr))', gap: 10, width: '100%' }}>
+                      {vicoStarterPrompts.map((item) => (
                         <button
-                          key={promptText}
+                          key={item.text}
                           type="button"
                           className="kiyovn-vico-starter-chip"
-                          onClick={() => void handleSendAgentPrompt(promptText)}
+                          onClick={() => void handleSendAgentPrompt(item.text)}
                         >
-                          {promptText}
+                          <span
+                            style={{
+                              width: 34,
+                              height: 34,
+                              borderRadius: 9,
+                              background: item.bg,
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              flexShrink: 0,
+                            }}
+                          >
+                            {item.icon}
+                          </span>
+                          <span style={{ flex: 1 }}>{item.text}</span>
                         </button>
                       ))}
                     </div>
@@ -1769,7 +1821,7 @@ export const AiAgentModule: React.FC = () => {
 
                   <Input.TextArea
                     rows={2}
-                    placeholder={activeConnection ? `Hỏi Vico (${activeConnection.name}), kéo thả hoặc dán ảnh/tệp...` : 'Hỏi Vico bất kỳ điều gì, kéo thả hoặc dán ảnh/tệp...'}
+                    placeholder="Hỏi Vico bất kỳ điều gì, kéo thả hoặc dán ảnh/tệp..."
                     value={promptInput}
                     onChange={(e: any) => setPromptInput(e.target.value)}
                     onPaste={(e: any) => {
@@ -1811,7 +1863,7 @@ export const AiAgentModule: React.FC = () => {
                       <Button
                         aria-label="Đính kèm ảnh hoặc tệp bất kỳ"
                         title="Tải ảnh, Excel, PDF hoặc tệp bất kỳ"
-                        icon={<PaperClipOutlined />}
+                        icon={<PaperClipOutlined style={{ fontSize: 17 }} />}
                         disabled={isStreaming}
                         onClick={() => fileInputRef.current?.click()}
                       />
@@ -1820,16 +1872,10 @@ export const AiAgentModule: React.FC = () => {
                         showSearch
                         optionFilterProp="label"
                         placeholder="Chọn model..."
-                        style={{ width: 250, maxWidth: '100%' }}
+                        style={{ width: 260, maxWidth: '100%' }}
                         value={selectedUnifiedModelValue}
                         onChange={handleSelectUnifiedModel}
                         options={allAvailableModelOptions}
-                      />
-                      <Button
-                        title="Tải lại danh sách model"
-                        icon={<ReloadOutlined />}
-                        loading={loadingInit}
-                        onClick={() => void handleRefreshAllModels()}
                       />
                       <Select
                         style={{ width: 175 }}
@@ -1843,13 +1889,13 @@ export const AiAgentModule: React.FC = () => {
                     </div>
 
                     {isStreaming ? (
-                      <Button danger icon={<StopOutlined />} onClick={() => abortRef.current?.abort()}>
+                      <Button danger icon={<StopOutlined style={{ fontSize: 16 }} />} onClick={() => abortRef.current?.abort()}>
                         Dừng
                       </Button>
                     ) : (
                       <Button
                         type="primary"
-                        icon={<SendOutlined />}
+                        icon={<SendOutlined style={{ fontSize: 16 }} />}
                         style={{ backgroundColor: '#009688', borderColor: '#009688' }}
                         onClick={() => void handleSendAgentPrompt()}
                       >

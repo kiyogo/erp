@@ -679,7 +679,13 @@ html.theme-dark .kiyovn-os-window.is-focused {
   height: 100% !important;
 }
 
-/* Vico App (Codex / ChatGPT-style) fills OS Window & Classic Web cleanly */
+/* Vico App (Codex / ChatGPT-style) fills OS Window & Classic Web edge-to-edge */
+.kiyovn-os-app-content:has(.kiyovn-vico-shell),
+.kiyovn-main-content:has(.kiyovn-vico-shell) {
+  padding: 0 !important;
+  overflow: hidden !important;
+}
+
 .kiyovn-vico-shell {
   width: 100%;
   height: calc(100vh - 64px);
@@ -696,9 +702,16 @@ html.theme-dark .kiyovn-os-window.is-focused {
   min-height: 0 !important;
 }
 
+/* Larger, crisper icons across all buttons (no tiny 10px icons) */
+.ant-btn .anticon,
+.ant-btn-square-icon .anticon,
+.kiyovn-vico-shell .anticon {
+  font-size: 16px;
+}
+
 .kiyovn-vico-topbar {
-  height: 48px;
-  min-height: 48px;
+  height: 46px;
+  min-height: 46px;
   padding: 0 16px;
   display: flex;
   align-items: center;
@@ -709,10 +722,44 @@ html.theme-dark .kiyovn-os-window.is-focused {
   flex-shrink: 0;
 }
 
+.kiyovn-vico-tab-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px;
+  border-radius: 9px;
+  background: var(--bg-subtle, #F1F5F9);
+}
+
+.kiyovn-vico-tab-btn {
+  height: 30px;
+  padding: 0 12px;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text-secondary, #475569);
+  font-size: 13px;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  cursor: pointer;
+  transition: background-color 0.14s ease, color 0.14s ease, box-shadow 0.14s ease;
+}
+
+.kiyovn-vico-tab-btn:hover {
+  color: var(--text-primary, #0F172A);
+}
+
+.kiyovn-vico-tab-btn.is-active {
+  background: var(--bg-surface, #FFFFFF);
+  color: #009688;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
+}
+
 .kiyovn-vico-sidebar {
-  width: 256px;
-  min-width: 220px;
-  max-width: 280px;
+  width: 264px;
+  min-width: 230px;
+  max-width: 284px;
   background: var(--bg-subtle, #F8FAFC);
   border-right: 1px solid var(--border-color, #E2E8F0);
   display: flex;
@@ -725,8 +772,8 @@ html.theme-dark .kiyovn-os-window.is-focused {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 6px;
-  padding: 7px 10px;
+  gap: 8px;
+  padding: 8px 10px;
   border-radius: 8px;
   cursor: pointer;
   color: var(--text-secondary, #334155);
@@ -738,14 +785,14 @@ html.theme-dark .kiyovn-os-window.is-focused {
 }
 
 .kiyovn-vico-session-item.is-active {
-  background: rgba(0, 150, 136, 0.12);
+  background: rgba(0, 150, 136, 0.11);
   color: #00796B;
 }
 
 .kiyovn-vico-session-del {
   opacity: 0;
-  width: 24px;
-  height: 24px;
+  width: 28px;
+  height: 28px;
   border: none;
   border-radius: 6px;
   background: transparent;
@@ -771,45 +818,62 @@ html.theme-dark .kiyovn-os-window.is-focused {
 
 .kiyovn-vico-starter-chip {
   text-align: left;
-  padding: 11px 14px;
-  border-radius: 10px;
+  padding: 13px 14px;
+  border-radius: 12px;
   border: 1px solid var(--border-color, #E2E8F0);
   background: var(--bg-surface, #FFFFFF);
   color: var(--text-primary, #1E293B);
-  font-size: 13px;
+  font-size: 13.5px;
   line-height: 1.45;
   cursor: pointer;
-  transition: border-color 0.15s ease, background-color 0.15s ease;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  transition: border-color 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease;
 }
 
 .kiyovn-vico-starter-chip:hover {
   border-color: #009688;
-  background: rgba(0, 150, 136, 0.05);
+  background: rgba(0, 150, 136, 0.04);
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.05);
 }
 
 .kiyovn-vico-composer {
   border: 1px solid var(--border-color, #CBD5E1);
-  border-radius: 14px;
+  border-radius: 16px;
   background: var(--bg-surface, #FFFFFF);
-  padding: 10px 12px;
+  padding: 12px 14px 10px;
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.04);
+  gap: 10px;
+  box-shadow: 0 4px 18px rgba(15, 23, 42, 0.06);
   transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
 
 .kiyovn-vico-composer:focus-within {
   border-color: #009688;
-  box-shadow: 0 0 0 2px rgba(0, 150, 136, 0.12);
+  box-shadow: 0 4px 20px rgba(0, 150, 136, 0.12);
 }
 
-.kiyovn-vico-composer .ant-input {
+.kiyovn-vico-composer .ant-input,
+.kiyovn-vico-composer textarea {
   border: none !important;
   box-shadow: none !important;
   background: transparent !important;
-  padding: 4px 2px !important;
+  padding: 2px 2px !important;
   resize: none !important;
+  font-family: inherit !important;
+  font-size: 14px !important;
+  line-height: 1.55 !important;
+}
+
+html.theme-dark .kiyovn-vico-tab-group {
+  background: rgba(255, 255, 255, 0.06);
+}
+
+html.theme-dark .kiyovn-vico-tab-btn.is-active {
+  background: var(--bg-surface, #1E293B);
+  color: #5EEAD4;
 }
 
 html.theme-dark .kiyovn-vico-sidebar {
