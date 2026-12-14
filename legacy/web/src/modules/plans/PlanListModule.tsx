@@ -1,6 +1,6 @@
 import { dataService } from '../../services/dataService';
 import { DepartmentSelect } from '../finance/FinanceMasterSelects';
-import { EmployeeNameField } from '../hr/EmployeeNameField';
+import { EmployeeSelect } from '../hr/EmployeeSelect';
 import React, { useEffect, useState } from 'react';
 import {
   PlusOutlined,
@@ -290,8 +290,12 @@ export const PlanListModule: React.FC = () => {
             <Form.Item name="department" label="Khối phụ trách" rules={[{ required: true, whitespace: true }]}>
               <DepartmentSelect placeholder="Chọn khối hoặc phòng ban" />
             </Form.Item>
-            <Form.Item name="manager" label="Chủ nhiệm kế hoạch" rules={[{ required: true, whitespace: true }]}>
-              <EmployeeNameField placeholder="Chọn chủ nhiệm kế hoạch" />
+            <Form.Item name="managerId" label="Chủ nhiệm kế hoạch" rules={[{ required: true, whitespace: true }]}>
+              <EmployeeSelect
+                valueKey="id"
+                placeholder="Chọn chủ nhiệm kế hoạch"
+                onSelectEmployee={(emp) => form.setFieldsValue({ manager: emp ? String(emp.name || emp.fullName || '').trim() : '' })}
+              />
             </Form.Item>
           </div>
 

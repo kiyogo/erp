@@ -5,7 +5,7 @@ import { KTable } from '../../components/KTable';
 import { ExportMenuButton } from '../../components/common/ExportMenuButton';
 import { accountingDepthApi } from '../../api/endpoints';
 import { useAuth } from '../../context/AuthContext';
-import { CoaAccountSelect, PartnerNameField } from './FinanceMasterSelects';
+import { CoaAccountSelect, DepartmentSelect, InventoryItemSelect, PartnerNameField } from './FinanceMasterSelects';
 
 const fmtVnd = (n: unknown) => `${Math.round(Number(n) || 0).toLocaleString('vi-VN')} ₫`;
 const todayIso = () =>
@@ -27,6 +27,7 @@ export const ProvisionsAndSpecialVouchersPanel: React.FC = () => {
   const [provOpen, setProvOpen] = useState(false);
   const [provDraft, setProvDraft] = useState({
     provisionType: 'warranty_3521',
+    targetId: '',
     targetName: '',
     estimatedWarrantyLiabilityVnd: 0,
     openingBalance3521Vnd: 0,
@@ -179,8 +180,24 @@ export const ProvisionsAndSpecialVouchersPanel: React.FC = () => {
               />
             </div>
             <div>
-              <div style={{ fontSize: 13, marginBottom: 4 }}>Tên sản phẩm / Đơn vị đầu tư</div>
-              <Input value={provDraft.targetName} onChange={(e: any) => setProvDraft((p) => ({ ...p, targetName: e.target.value }))} />
+              <div style={{ fontSize: 13, marginBottom: 4 }}>{provDraft.provisionType === 'warranty_3521' ? 'Sản phẩm bảo hành' : 'Đơn vị nhận đầu tư'}</div>
+              {provDraft.provisionType === 'warranty_3521' ? (
+                <InventoryItemSelect
+                  valueKey="key"
+                  value={provDraft.targetId || provDraft.targetName}
+                  placeholder="Chọn sản phẩm, hàng hóa"
+                  onChange={(val) => setProvDraft((p) => ({ ...p, targetId: val }))}
+                  onSelectItem={(it) => setProvDraft((p) => ({ ...p, targetId: it?.key || '', targetName: it?.name || '' }))}
+                />
+              ) : (
+                <PartnerNameField
+                  type="partner"
+                  allowWalkIn
+                  value={provDraft.targetName}
+                  placeholder="Chọn đơn vị nhận đầu tư"
+                  onChange={(name, c) => setProvDraft((p) => ({ ...p, targetName: name, targetId: c ? String(c.id || c.key || '') : '' }))}
+                />
+              )}
             </div>
             {provDraft.provisionType === 'warranty_3521' ? (
               <>
@@ -259,7 +276,7 @@ export const ProvisionsAndSpecialVouchersPanel: React.FC = () => {
             </div>
             <div>
               <div style={{ fontSize: 13, marginBottom: 4 }}>Đối tượng / Cơ quan</div>
-              <PartnerNameField type="partner" allowWalkIn value={svDraft.partnerName} onChange={(name) => setSvDraft((p) => ({ ...p, partnerName: name }))} />
+              <PartnerNameField type="partner" allowWalkIn value={svDraft.partnerName} onChange={(name, c) => setSvDraft((p) => ({ ...p, partnerName: name, partnerId: c ? String(c.id || c.key || '') : '' }))} />
             </div>
             <div>
               <div style={{ fontSize: 13, marginBottom: 4 }}>Số tiền (VND)</div>
@@ -427,8 +444,8 @@ export const RelatedPartyAndConsolidationDepthPanel: React.FC = () => {
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
           {icPairs.map((pair, idx) => (
             <div key={pair.id} style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 130px 150px 150px', gap: 8 }}>
-              <Input value={pair.sellerEntity} placeholder="Đơn vị bán" onChange={(e: any) => setIcPairs((p) => p.map((r, i) => (i === idx ? { ...r, sellerEntity: e.target.value } : r)))} />
-              <Input value={pair.buyerEntity} placeholder="Đơn vị mua" onChange={(e: any) => setIcPairs((p) => p.map((r, i) => (i === idx ? { ...r, buyerEntity: e.target.value } : r)))} />
+              <DepartmentSelect valueKey="name" value={pair.sellerEntity} placeholder="Đơn vị bán" onChange={(val) => setIcPairs((p) => p.map((r, i) => (i === idx ? { ...r, sellerEntity: String(val || '') } : r)))} />
+              <DepartmentSelect valueKey="name" value={pair.buyerEntity} placeholder="Đơn vị mua" onChange={(val) => setIcPairs((p) => p.map((r, i) => (i === idx ? { ...r, buyerEntity: String(val || '') } : r)))} />
               <Input value={pair.reference} placeholder="Mã chứng từ" onChange={(e: any) => setIcPairs((p) => p.map((r, i) => (i === idx ? { ...r, reference: e.target.value } : r)))} />
               <Input type="number" value={pair.sellerBookedVnd} placeholder="Bên bán ghi" onChange={(e: any) => setIcPairs((p) => p.map((r, i) => (i === idx ? { ...r, sellerBookedVnd: Number(e.target.value) || 0 } : r)))} />
               <Input type="number" value={pair.buyerBookedVnd} placeholder="Bên mua ghi" onChange={(e: any) => setIcPairs((p) => p.map((r, i) => (i === idx ? { ...r, buyerBookedVnd: Number(e.target.value) || 0 } : r)))} />
@@ -481,7 +498,7 @@ export const RelatedPartyAndConsolidationDepthPanel: React.FC = () => {
       <Modal title="Thêm bên có quan hệ liên kết (NĐ 132/2020)" open={partyOpen} onCancel={() => setPartyOpen(false)} footer={null} width={560}>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14, marginTop: 14 }}>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
-            <div><div style={{ fontSize: 13, marginBottom: 4 }}>Tên bên liên kết</div><PartnerNameField type="partner" allowWalkIn value={partyDraft.name} onChange={(name, c) => setPartyDraft((p) => ({ ...p, name, taxCode: c?.taxCode || p.taxCode }))} /></div>
+            <div><div style={{ fontSize: 13, marginBottom: 4 }}>Tên bên liên kết</div><PartnerNameField type="partner" allowWalkIn value={partyDraft.name} onChange={(name, c) => setPartyDraft((p) => ({ ...p, name, partnerId: c ? String(c.id || c.key || '') : '', taxCode: c?.taxCode || p.taxCode }))} /></div>
             <div><div style={{ fontSize: 13, marginBottom: 4 }}>Mã số thuế</div><Input value={partyDraft.taxCode} onChange={(e: any) => setPartyDraft((p) => ({ ...p, taxCode: e.target.value }))} /></div>
             <div><div style={{ fontSize: 13, marginBottom: 4 }}>Tỷ lệ sở hữu (%)</div><Input type="number" value={partyDraft.ownershipPct} onChange={(e: any) => setPartyDraft((p) => ({ ...p, ownershipPct: Number(e.target.value) || 0 }))} /></div>
             <div><div style={{ fontSize: 13, marginBottom: 4 }}>Tổng giá trị GDLK trong năm (VND)</div><Input type="number" value={partyDraft.transactionValueVnd} onChange={(e: any) => setPartyDraft((p) => ({ ...p, transactionValueVnd: Number(e.target.value) || 0 }))} /></div>

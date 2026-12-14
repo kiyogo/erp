@@ -1746,6 +1746,9 @@ function publicBankAccount(row, actor = null) {
     } catch { intermediaryConfig = {}; }
   }
   const provider = ['sepay', 'pay2s'].includes(String(row.provider || '')) ? String(row.provider) : 'manual';
+  const managerIds = managers
+    .map((m) => String(m?.employeeId || m?.userId || '').trim())
+    .filter(Boolean);
   return {
     key: row.id,
     bankName: row.bank_name,
@@ -1759,6 +1762,7 @@ function publicBankAccount(row, actor = null) {
     openedAt: row.opened_at || '',
     closedAt: row.closed_at || '',
     manager: row.manager || '',
+    managerIds,
     owningUnit: row.owning_unit || '',
     provider,
     managers,

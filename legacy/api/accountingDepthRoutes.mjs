@@ -535,6 +535,7 @@ export async function handleAccountingDepthRoutes(request, response, resource, u
     const record = {
       key,
       code,
+      investeeId: String(body.investeeId || '').trim(),
       investeeName,
       taxCode: String(body.taxCode || '').trim(),
       votingPct,
@@ -710,7 +711,9 @@ export async function handleAccountingDepthRoutes(request, response, resource, u
       key,
       code,
       bucketType,
+      partnerId: String(body.partnerId || '').trim(),
       partnerName,
+      itemId: String(body.itemId || '').trim(),
       itemName,
       sku: String(body.sku || '').trim(),
       serialOrLot: String(body.serialOrLot || '').trim(),
@@ -876,6 +879,7 @@ export async function handleAccountingDepthRoutes(request, response, resource, u
       code,
       direction,
       escrowAccount: calc.escrowAccount,
+      partnerId: String(body.partnerId || '').trim(),
       partnerName,
       contractNo: String(body.contractNo || '').trim(),
       depositDate: entryDate,
@@ -951,9 +955,12 @@ export async function handleAccountingDepthRoutes(request, response, resource, u
     const code = String(body.projectCode || `XDCB241-${startDate.replace(/-/g, '')}-${key.slice(0, 4).toUpperCase()}`).trim();
     const record = {
       key,
+      projectKey: String(body.projectKey || '').trim(),
       projectCode: code,
       projectName,
+      departmentKey: String(body.departmentKey || '').trim(),
       department: String(body.department || '').trim(),
+      contractorId: String(body.contractorId || '').trim(),
       contractorName: String(body.contractorName || '').trim(),
       budgetVnd: Math.max(0, Math.round(Number(body.budgetVnd || 0))),
       accumulatedCostVnd: 0,

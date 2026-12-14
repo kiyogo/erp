@@ -1,4 +1,3 @@
-import { EmployeeNameField } from '../hr/EmployeeNameField';
 import React, { useState } from 'react';
 import {
   PlusOutlined,
@@ -553,8 +552,12 @@ export const AssetAllocationModule: React.FC = () => {
           )}
 
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 14 }}>
-            <Form.Item name="handoverPerson" label="Cán bộ bàn giao" rules={[{ required: true }]}>
-              <EmployeeNameField placeholder="Chọn nhân sự" />
+            <Form.Item name="handoverPersonId" label="Cán bộ bàn giao" rules={[{ required: true }]}>
+              <EmployeeSelect
+                valueKey="id"
+                placeholder="Chọn nhân sự"
+                onSelectEmployee={(emp) => form.setFieldsValue({ handoverPerson: emp ? String(emp.name || emp.fullName || '').trim() : '' })}
+              />
             </Form.Item>
             <Form.Item name="allocatedDate" label="Ngày bàn giao / thu hồi" rules={[{ required: true }]}>
               <Input type="date" />

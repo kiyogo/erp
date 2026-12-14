@@ -5,7 +5,7 @@ import { downloadFile, generateValidPdfBlob, generateValidXlsxBlob } from '../..
 import { vatRateOptions } from '../finance/vatRateRules';
 import { LedgerPostingModal, ledgerReference, useLedgerPostings } from '../finance/LedgerPostingModal';
 import { PartnerNameField } from '../finance/FinanceMasterSelects';
-import { EmployeeNameField } from '../hr/EmployeeNameField';
+import { EmployeeSelect } from '../hr/EmployeeSelect';
 import { PAYMENT_METHOD_OPTIONS, vatOf } from '../finance/tradeTerms';
 import { assetDisposalMethodLabel, assetDisposalOutcome, assetDisposalSnapshot, disposalMoney, disposalNeedsDataWipe } from './assetDisposalRules';
 import {
@@ -221,7 +221,7 @@ export const AssetDisposalModule: React.FC = () => {
     setFinalPrice(0);
     setFinalVatRate(10);
     setFinalInvoiceDate(localDate());
-    finalizeForm.setFieldsValue({ actualDisposalPrice: '0', disposalCost: '0', buyerName: '', buyerPhone: '', disposalDate: localDate(), dataWipeOfficer: '', vatRate: 10, invoiceDate: localDate() });
+    finalizeForm.setFieldsValue({ actualDisposalPrice: '0', disposalCost: '0', buyerName: '', buyerPhone: '', disposalDate: localDate(), dataWipeOfficerId: '', dataWipeOfficer: '', vatRate: 10, invoiceDate: localDate() });
     setFinalizeModalOpen(true);
   };
 
@@ -236,6 +236,7 @@ export const AssetDisposalModule: React.FC = () => {
       if (finalizeTarget.disposalMethod.startsWith('Bán') && actualDisposalPrice <= 0) throw new Error('Giá bán thực tế phải lớn hơn 0.');
       const wipeRequired = disposalNeedsDataWipe(finalizeTarget.category, finalizeTarget.disposalMethod);
       if (wipeRequired && !finalizeWipeChecked) throw new Error('Cần xác nhận đã thực hiện xóa dữ liệu để hoàn tất xử lý tài sản này.');
+      const dataWipeOfficerId = finalizeWipeChecked ? String(values.dataWipeOfficerId || '').trim() : '';
       const dataWipeOfficer = finalizeWipeChecked ? String(values.dataWipeOfficer || '').trim() : '';
       if (finalizeWipeChecked && !dataWipeOfficer) throw new Error('Nhập người ghi nhận thao tác xóa dữ liệu.');
       const status = assetDisposalOutcome(finalizeTarget.disposalMethod);
@@ -248,6 +249,7 @@ export const AssetDisposalModule: React.FC = () => {
         buyerName,
         buyerPhone: String(values.buyerPhone || '').trim(),
         securityDataWipeCertified: finalizeWipeChecked,
+        dataWipeOfficerId,
         dataWipeOfficer,
         councilDecisionNo: String(values.councilDecisionNo || '').trim(),
         councilDecisionDate: values.councilDecisionDate || '',
@@ -825,8 +827,12 @@ export const AssetDisposalModule: React.FC = () => {
                 </Form.Item>
               </>)}
               {(disposalNeedsDataWipe(finalizeTarget.category, finalizeTarget.disposalMethod) || finalizeWipeChecked) && (
-                <Form.Item name="dataWipeOfficer" label="Người ghi nhận thao tác xóa dữ liệu" rules={[{ required: finalizeWipeChecked, message: 'Nhập người ghi nhận thao tác.' }]}>
-                  <EmployeeNameField placeholder="Chọn người ghi nhận thao tác" />
+                <Form.Item name="dataWipeOfficerId" label="Người ghi nhận thao tác xóa dữ liệu" rules={[{ required: finalizeWipeChecked, message: 'Nhập người ghi nhận thao tác.' }]}>
+                  <EmployeeSelect
+                    valueKey="id"
+                    placeholder="Chọn người ghi nhận thao tác"
+                    onSelectEmployee={(emp) => finalizeForm.setFieldsValue({ dataWipeOfficer: emp ? String(emp.name || emp.fullName || '').trim() : '' })}
+                  />
                 </Form.Item>
               )}
             </div>

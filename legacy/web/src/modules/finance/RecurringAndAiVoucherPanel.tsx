@@ -14,7 +14,7 @@ import { ExportMenuButton } from '../../components/common/ExportMenuButton';
 import { generalLedgerApi } from '../../api/endpoints';
 import { dataService } from '../../services/dataService';
 import { CoaAccountSelect, DepartmentSelect, PartnerNameField } from './FinanceMasterSelects';
-import { EmployeeNameField } from '../hr/EmployeeNameField';
+import { EmployeeSelect } from '../hr/EmployeeSelect';
 import { Cip241Panel } from './AccountingDepthPanels';
 
 const fmtVnd = (n: number) => `${Math.round(Number(n) || 0).toLocaleString('vi-VN')} ₫`;
@@ -44,7 +44,7 @@ export const RecurringAndAiVoucherPanel: React.FC<{ mode: 'recurringAndAi' | 'as
   const [assetNewDepr, setAssetNewDepr] = useState(0);
   const [assetReason, setAssetReason] = useState('');
   const [stocktakeModal, setStocktakeModal] = useState(false);
-  const [stDraft, setStDraft] = useState({ scopeType: 'asset' as 'asset' | 'ccdc_242', stocktakeDate: todayIso(), department: 'Toàn doanh nghiệp', bookCount: 0, actualCount: 0, committee: '', conclusion: '' });
+  const [stDraft, setStDraft] = useState({ scopeType: 'asset' as 'asset' | 'ccdc_242', stocktakeDate: todayIso(), department: 'Toàn doanh nghiệp', bookCount: 0, actualCount: 0, committeeIds: [] as string[], committee: '', conclusion: '' });
 
   const loadRecurring = useCallback(async () => {
     setLoadingRec(true);
@@ -531,10 +531,16 @@ export const RecurringAndAiVoucherPanel: React.FC<{ mode: 'recurringAndAi' | 'as
             </div>
             <div>
               <div style={{ fontSize: 13, marginBottom: 4 }}>Thành phần Ban kiểm kê</div>
-              <EmployeeNameField
+              <EmployeeSelect
                 multiple
-                value={stDraft.committee ? stDraft.committee.split(',').map((s) => s.trim()).filter(Boolean) : []}
-                onChange={(names) => setStDraft((p) => ({ ...p, committee: Array.isArray(names) ? names.join(', ') : String(names || '') }))}
+                valueKey="id"
+                value={stDraft.committeeIds}
+                onChange={(ids) => setStDraft((p) => ({ ...p, committeeIds: Array.isArray(ids) ? ids : [] }))}
+                onSelectEmployees={(emps) => setStDraft((p) => ({
+                  ...p,
+                  committeeIds: emps.map((e) => String(e.id || e.key || '')).filter(Boolean),
+                  committee: emps.map((e) => String(e.name || e.fullName || '').trim()).filter(Boolean).join(', '),
+                }))}
                 placeholder="Chọn thành viên ban kiểm kê"
               />
             </div>

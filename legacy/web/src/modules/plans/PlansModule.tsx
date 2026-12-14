@@ -1,4 +1,5 @@
-import { EmployeeNameField } from '../hr/EmployeeNameField';
+import { EmployeeSelect } from '../hr/EmployeeSelect';
+import { DepartmentSelect } from '../finance/FinanceMasterSelects';
 import React, { useState, useEffect } from 'react';
 import {
   PlusOutlined,
@@ -285,14 +286,15 @@ export const PlansModule: React.FC = () => {
             <Input placeholder="Ví dụ: Nâng cấp hệ thống bảo mật đám mây Q4" />
           </Form.Item>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-            <Form.Item name="manager" label="Người phụ trách" rules={[{ required: true, message: 'Nhập người quản lý' }]}>
-              <EmployeeNameField placeholder="Chọn nhân sự" />
+            <Form.Item name="managerId" label="Người phụ trách" rules={[{ required: true, message: 'Chọn người quản lý' }]}>
+              <EmployeeSelect
+                valueKey="id"
+                placeholder="Chọn nhân sự"
+                onSelectEmployee={(emp) => form.setFieldsValue({ manager: emp ? String(emp.name || emp.fullName || '').trim() : '' })}
+              />
             </Form.Item>
             <Form.Item name="department" label="Phòng ban chủ trì" rules={[{ required: true, message: 'Vui lòng chọn phòng ban' }]}>
-              <Select
-                placeholder="Chọn phòng ban chủ trì..."
-                options={departmentOptions}
-              />
+              <DepartmentSelect placeholder="Chọn phòng ban chủ trì..." />
             </Form.Item>
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>

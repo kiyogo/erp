@@ -1,5 +1,6 @@
-import { CoaAccountSelect, DepartmentSelect } from './FinanceMasterSelects';
-import { EmployeeNameField } from '../hr/EmployeeNameField';
+import { BankAccountSelect, CoaAccountSelect, DepartmentSelect } from './FinanceMasterSelects';
+import { ContactSelect } from '../crm/ContactSelect';
+import { EmployeeSelect } from '../hr/EmployeeSelect';
 import { dataService } from '../../services/dataService';
 import React, { useEffect, useRef, useState } from 'react';
 import {
@@ -884,7 +885,14 @@ export const TaxModule: React.FC = () => {
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
             <Form.Item name="businessUnit" label="Đơn vị hoặc chi nhánh"><DepartmentSelect placeholder="Chọn đơn vị hoặc chi nhánh" /></Form.Item>
-            <Form.Item name="assignee" label="Người phụ trách"><EmployeeNameField placeholder="Chọn nhân sự" /></Form.Item>
+            <Form.Item name="assigneeId" label="Người phụ trách">
+              <EmployeeSelect
+                valueKey="id"
+                allowClear
+                placeholder="Chọn nhân sự"
+                onSelectEmployee={(emp) => form.setFieldsValue({ assignee: emp ? String(emp.name || emp.fullName || '').trim() : '' })}
+              />
+            </Form.Item>
           </div>
           <Form.Item name="notes" label="Ghi chú nội bộ"><Input maxLength={1000} /></Form.Item>
           <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 4 }}>
@@ -938,7 +946,12 @@ export const TaxModule: React.FC = () => {
         <Form form={reviewForm} layout="vertical" onFinish={saveSupplierReview} style={{ marginTop: 14 }}>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', columnGap: 14, rowGap: 3 }}>
             <Form.Item name="supplierKey" label="Nhà cung cấp trong danh bạ CRM" rules={[{ required: true, message: 'Chọn nhà cung cấp.' }]}>
-              <Select showSearch disabled={Boolean(editingReview)} placeholder="Tìm nhà cung cấp theo tên hoặc mã" options={suppliers.map(supplier => ({ value: supplier.key, label: `${supplier.name} · MST ${supplier.taxCode || 'chưa khai báo'}` }))} />
+              <ContactSelect
+                type="supplier"
+                disabled={Boolean(editingReview)}
+                placeholder="Tìm nhà cung cấp theo tên hoặc mã"
+                onCreated={(c) => setSuppliers((prev) => [...prev.filter((s) => s.key !== c.key), c])}
+              />
             </Form.Item>
             <Form.Item name="sourceCode" label="Mã nguồn thông tin" rules={[{ required: true, whitespace: true }]}><Input maxLength={120} placeholder="Mã thông báo, hồ sơ hoặc tham chiếu nguồn" /></Form.Item>
             <Form.Item name="sourceName" label="Nguồn dữ liệu" rules={[{ required: true, whitespace: true }]}><Input maxLength={300} placeholder="Tên cơ quan hoặc nguồn cung cấp thông tin" /></Form.Item>
@@ -951,7 +964,14 @@ export const TaxModule: React.FC = () => {
               { value: 'Thông tin', label: 'Thông tin' }, { value: 'Thấp', label: 'Thấp' }, { value: 'Trung bình', label: 'Trung bình' }, { value: 'Cao', label: 'Cao' },
             ]} /></Form.Item>
             <Form.Item name="invoiceReference" label="Mã hóa đơn liên quan"><Input maxLength={160} placeholder="Mã hóa đơn nếu có" /></Form.Item>
-            <Form.Item name="assignee" label="Người xử lý"><EmployeeNameField placeholder="Chọn nhân sự" /></Form.Item>
+            <Form.Item name="assigneeId" label="Người xử lý">
+              <EmployeeSelect
+                valueKey="id"
+                allowClear
+                placeholder="Chọn nhân sự"
+                onSelectEmployee={(emp) => reviewForm.setFieldsValue({ assignee: emp ? String(emp.name || emp.fullName || '').trim() : '' })}
+              />
+            </Form.Item>
           </div>
           <Form.Item name="riskIndicators" label="Dấu hiệu cần rà soát"><Input.TextArea rows={2} maxLength={1000} placeholder="Ghi nội dung quan sát được từ nguồn, không ghi kết luận suy đoán" /></Form.Item>
           <Form.Item name="reviewOutcome" label="Kết quả rà soát"><Input.TextArea rows={2} maxLength={1000} /></Form.Item>
@@ -1000,7 +1020,7 @@ export const TaxModule: React.FC = () => {
         <Form form={settlementForm} layout="vertical" onFinish={submitTaxSettlement}>
           <Alert message="Chỉ ghi nhận sau khi giao dịch thực tế đã được thực hiện." description="Nhập mã tham chiếu ngân hàng. Thao tác cập nhật số đã thanh toán trong dữ liệu nội bộ, không xác nhận trạng thái từ eTax hoặc Kho bạc." type="warning" showIcon style={{ marginBottom: 14 }} />
           <Form.Item name="sourceAccountId" label="Tài khoản ngân hàng trích tiền" rules={[{ required: true, message: 'Chọn tài khoản ngân hàng.' }]}>
-            <Select placeholder="Chọn tài khoản" options={paymentAccounts.filter(account => account.source === 'bank' && account.status === 'Đang hoạt động').map(account => ({ value: account.key, label: `${account.name} · ${Number(account.balance).toLocaleString('vi-VN')} ₫` }))} />
+            <BankAccountSelect placeholder="Chọn tài khoản ngân hàng" />
           </Form.Item>
           <Form.Item name="settlementReference" label="Mã giao dịch ngân hàng" rules={[{ required: true, min: 3, whitespace: true, message: 'Nhập mã giao dịch ngân hàng, tối thiểu 3 ký tự.' }]}>
             <Input maxLength={120} placeholder="Mã giao dịch trên chứng từ ngân hàng" />

@@ -19,7 +19,7 @@ import {
 import { KTable } from '../../components/KTable';
 import { Modal, Drawer, Form, Input, Select, Button, message, Card, Tag, Alert, Progress } from '../../custom-ui';
 import { DepartmentSelect, PartnerNameField } from '../finance/FinanceMasterSelects';
-import { EmployeeNameField } from '../hr/EmployeeNameField';
+import { EmployeeSelect } from '../hr/EmployeeSelect';
 
 export interface RepairItem {
   key: string;
@@ -618,8 +618,12 @@ export const AssetRepairsModule: React.FC = () => {
           </div>
 
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 14 }}>
-            <Form.Item name="requester" label="Người báo hỏng" rules={[{ required: true }]}>
-              <EmployeeNameField placeholder="Chọn người báo hỏng" />
+            <Form.Item name="requesterId" label="Người báo hỏng" rules={[{ required: true }]}>
+              <EmployeeSelect
+                valueKey="id"
+                placeholder="Chọn người báo hỏng"
+                onSelectEmployee={(emp) => form.setFieldsValue({ requester: emp ? String(emp.name || emp.fullName || '').trim() : '' })}
+              />
             </Form.Item>
             <Form.Item name="department" label="Phòng ban" rules={[{ required: true }]}>
               <DepartmentSelect placeholder="Chọn phòng ban..." />

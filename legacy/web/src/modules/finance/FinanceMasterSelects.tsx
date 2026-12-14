@@ -472,6 +472,7 @@ export const InventoryItemSelect: React.FC<InventorySelectProps> = ({
 type DepartmentSelectProps = {
   value?: string | string[];
   onChange?: (value: any) => void;
+  onSelectDepartment?: (unit?: OrgUnitRecord) => void;
   onCreated?: (unit: OrgUnitRecord) => void;
   valueKey?: 'id' | 'name';
   multiple?: boolean;
@@ -485,6 +486,7 @@ type DepartmentSelectProps = {
 export const DepartmentSelect: React.FC<DepartmentSelectProps> = ({
   value,
   onChange,
+  onSelectDepartment,
   onCreated,
   valueKey = 'name',
   multiple = false,
@@ -564,6 +566,7 @@ export const DepartmentSelect: React.FC<DepartmentSelectProps> = ({
         onChange?.(Array.from(new Set([...selectedValues, pickedVal])));
       } else {
         onChange?.(pickedVal);
+        onSelectDepartment?.(record);
       }
       onCreated?.(record);
       message.success(`Đã thêm đơn vị ${name}.`);
@@ -590,7 +593,10 @@ export const DepartmentSelect: React.FC<DepartmentSelectProps> = ({
           if (multiple) {
             onChange?.(Array.isArray(v) ? v : []);
           } else {
-            onChange?.(safeTrim(v));
+            const clean = safeTrim(v);
+            onChange?.(clean);
+            const matched = units.find((u) => (valueKey === 'id' ? safeTrim(u.key) : safeTrim(u.name || u.unitName)) === clean || safeTrim(u.key) === clean);
+            onSelectDepartment?.(matched);
           }
         }}
         options={options}

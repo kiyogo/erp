@@ -5,7 +5,7 @@ import { KTable } from '../../components/KTable';
 import { ExportMenuButton } from '../../components/common/ExportMenuButton';
 import { accountingDepthApi } from '../../api/endpoints';
 import { useAuth } from '../../context/AuthContext';
-import { CoaAccountSelect, DepartmentSelect, InventoryItemSelect, PartnerNameField } from './FinanceMasterSelects';
+import { BankAccountSelect, CoaAccountSelect, DepartmentSelect, InventoryItemSelect, PartnerNameField, ProjectSelect } from './FinanceMasterSelects';
 
 const fmtVnd = (n: unknown) => `${Math.round(Number(n) || 0).toLocaleString('vi-VN')} ₫`;
 const todayIso = () =>
@@ -30,7 +30,9 @@ export const GoodsInTransit151Panel: React.FC = () => {
   const [draft, setDraft] = useState({
     invoiceNo: '',
     invoiceDate: todayIso(),
+    supplierId: '',
     supplierName: '',
+    itemId: '',
     itemName: '',
     unit: 'Cái',
     quantity: 1,
@@ -168,15 +170,25 @@ export const GoodsInTransit151Panel: React.FC = () => {
             </div>
             <div>
               <div style={{ fontSize: 13, marginBottom: 4 }}>Nhà cung cấp</div>
-              <PartnerNameField type="supplier" allowWalkIn value={draft.supplierName} onChange={(name) => setDraft((p) => ({ ...p, supplierName: name }))} />
+              <PartnerNameField
+                type="supplier"
+                allowWalkIn
+                value={draft.supplierName}
+                onChange={(name, c) => setDraft((p) => ({ ...p, supplierName: name, supplierId: c ? String(c.id || c.key || '') : '' }))}
+              />
             </div>
             <div>
               <div style={{ fontSize: 13, marginBottom: 4 }}>Hàng hóa</div>
               <InventoryItemSelect
-                valueKey="name"
-                value={draft.itemName}
-                onChange={(name) => setDraft((p) => ({ ...p, itemName: name }))}
-                onSelectItem={(inv) => inv?.unit && setDraft((p) => ({ ...p, unit: inv.unit || p.unit }))}
+                valueKey="key"
+                value={draft.itemId || draft.itemName}
+                onChange={(val) => setDraft((p) => ({ ...p, itemId: val }))}
+                onSelectItem={(inv) => setDraft((p) => ({
+                  ...p,
+                  itemId: inv?.key || '',
+                  itemName: inv?.name || '',
+                  unit: inv?.unit || p.unit,
+                }))}
               />
             </div>
             <div>
@@ -585,6 +597,7 @@ export const TermDeposits1281Panel: React.FC = () => {
   const [open, setOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [draft, setDraft] = useState({
+    bankAccountKey: '',
     bankName: '',
     contractNo: '',
     principalVnd: 0,
@@ -688,7 +701,16 @@ export const TermDeposits1281Panel: React.FC = () => {
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
             <div>
               <div style={{ fontSize: 13, marginBottom: 4 }}>Ngân hàng nhận gửi</div>
-              <Input value={draft.bankName} onChange={(e: any) => setDraft((p) => ({ ...p, bankName: e.target.value }))} placeholder="VD: Vietcombank, MBBank" />
+              <BankAccountSelect
+                value={draft.bankAccountKey}
+                placeholder="Chọn tài khoản ngân hàng nhận gửi"
+                onChange={(k) => setDraft((p) => ({ ...p, bankAccountKey: k }))}
+                onSelectAccount={(acc) => setDraft((p) => ({
+                  ...p,
+                  bankAccountKey: acc?.key || '',
+                  bankName: acc ? `${acc.bankName}${acc.accountNumber ? ` (${acc.accountNumber})` : ''}` : '',
+                }))}
+              />
             </div>
             <div>
               <div style={{ fontSize: 13, marginBottom: 4 }}>Số hợp đồng tiền gửi</div>
@@ -739,7 +761,9 @@ export const EquityInvestmentsAndActionsPanel: React.FC = () => {
     eventType: 'shareholder_transfer',
     companyType: 'JSC',
     eventDate: todayIso(),
+    fromHolderId: '',
     fromHolder: '',
+    toHolderId: '',
     toHolder: '',
     amountVnd: 0,
     parValueVnd: 0,
@@ -747,6 +771,7 @@ export const EquityInvestmentsAndActionsPanel: React.FC = () => {
     description: '',
   });
   const [invDraft, setInvDraft] = useState({
+    investeeId: '',
     investeeName: '',
     taxCode: '',
     votingPct: 25,
@@ -889,11 +914,23 @@ export const EquityInvestmentsAndActionsPanel: React.FC = () => {
             </div>
             <div>
               <div style={{ fontSize: 13, marginBottom: 4 }}>Bên chuyển / Cổ đông</div>
-              <Input value={actDraft.fromHolder} onChange={(e: any) => setActDraft((p) => ({ ...p, fromHolder: e.target.value }))} />
+              <PartnerNameField
+                type="partner"
+                allowWalkIn
+                value={actDraft.fromHolder}
+                placeholder="Chọn cổ đông hoặc đối tác"
+                onChange={(name, c) => setActDraft((p) => ({ ...p, fromHolder: name, fromHolderId: c ? String(c.id || c.key || '') : '' }))}
+              />
             </div>
             <div>
               <div style={{ fontSize: 13, marginBottom: 4 }}>Bên nhận chuyển nhượng</div>
-              <Input value={actDraft.toHolder} onChange={(e: any) => setActDraft((p) => ({ ...p, toHolder: e.target.value }))} />
+              <PartnerNameField
+                type="partner"
+                allowWalkIn
+                value={actDraft.toHolder}
+                placeholder="Chọn bên nhận chuyển nhượng"
+                onChange={(name, c) => setActDraft((p) => ({ ...p, toHolder: name, toHolderId: c ? String(c.id || c.key || '') : '' }))}
+              />
             </div>
             <div>
               <div style={{ fontSize: 13, marginBottom: 4 }}>Giá trị giao dịch (VND)</div>
@@ -920,7 +957,7 @@ export const EquityInvestmentsAndActionsPanel: React.FC = () => {
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
             <div>
               <div style={{ fontSize: 13, marginBottom: 4 }}>Đơn vị nhận đầu tư</div>
-              <PartnerNameField type="partner" allowWalkIn value={invDraft.investeeName} onChange={(name, c) => setInvDraft((p) => ({ ...p, investeeName: name, taxCode: c?.taxCode || p.taxCode }))} />
+              <PartnerNameField type="partner" allowWalkIn value={invDraft.investeeName} onChange={(name, c) => setInvDraft((p) => ({ ...p, investeeName: name, investeeId: c ? String(c.id || c.key || '') : '', taxCode: c?.taxCode || p.taxCode }))} />
             </div>
             <div>
               <div style={{ fontSize: 13, marginBottom: 4 }}>Mã số thuế</div>
@@ -957,7 +994,9 @@ export const ThirdPartyStockPanel: React.FC = () => {
   const [saving, setSaving] = useState(false);
   const [draft, setDraft] = useState({
     bucketType: 'consignment_out',
+    partnerId: '',
     partnerName: '',
+    itemId: '',
     itemName: '',
     sku: '',
     unit: 'Cái',
@@ -1052,15 +1091,21 @@ export const ThirdPartyStockPanel: React.FC = () => {
             </div>
             <div>
               <div style={{ fontSize: 13, marginBottom: 4 }}>Đối tác / Chủ hàng</div>
-              <PartnerNameField type="partner" allowWalkIn value={draft.partnerName} onChange={(name) => setDraft((p) => ({ ...p, partnerName: name }))} />
+              <PartnerNameField type="partner" allowWalkIn value={draft.partnerName} onChange={(name, c) => setDraft((p) => ({ ...p, partnerName: name, partnerId: c ? String(c.id || c.key || '') : '' }))} />
             </div>
             <div>
               <div style={{ fontSize: 13, marginBottom: 4 }}>Hàng hóa</div>
               <InventoryItemSelect
-                valueKey="name"
-                value={draft.itemName}
-                onChange={(name) => setDraft((p) => ({ ...p, itemName: name }))}
-                onSelectItem={(inv) => inv && setDraft((p) => ({ ...p, sku: inv.sku || p.sku, unit: inv.unit || p.unit }))}
+                valueKey="key"
+                value={draft.itemId || draft.itemName}
+                onChange={(val) => setDraft((p) => ({ ...p, itemId: val }))}
+                onSelectItem={(inv) => setDraft((p) => ({
+                  ...p,
+                  itemId: inv?.key || '',
+                  itemName: inv?.name || '',
+                  sku: inv?.sku || p.sku,
+                  unit: inv?.unit || p.unit,
+                }))}
               />
             </div>
             <div>
@@ -1099,7 +1144,7 @@ export const Cip241Panel: React.FC = () => {
   const [costTarget, setCostTarget] = useState<any | null>(null);
   const [capTarget, setCapTarget] = useState<any | null>(null);
 
-  const [draft, setDraft] = useState({ projectName: '', department: '', contractorName: '', budgetVnd: 0 });
+  const [draft, setDraft] = useState({ projectKey: '', projectCode: '', projectName: '', departmentKey: '', department: '', contractorId: '', contractorName: '', budgetVnd: 0 });
   const [costDraft, setCostDraft] = useState({ amountVnd: 0, creditAccount: '331', isInterestCapitalization: false, description: '' });
   const [capDraft, setCapDraft] = useState({ acceptanceMinutesNo: '', acceptanceDate: todayIso(), depreciationMonths: 60 });
 
@@ -1207,17 +1252,37 @@ export const Cip241Panel: React.FC = () => {
       <Modal title="Mở hồ sơ Xây dựng cơ bản dở dang (TK 241)" open={createOpen} onCancel={() => setCreateOpen(false)} footer={null} width={600}>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14, marginTop: 14 }}>
           <div>
-            <div style={{ fontSize: 13, marginBottom: 4 }}>Tên công trình / dự án đầu tư TSCĐ</div>
-            <Input value={draft.projectName} onChange={(e: any) => setDraft((p) => ({ ...p, projectName: e.target.value }))} placeholder="VD: Xây dựng phòng máy chủ IDC mới" />
+            <div style={{ fontSize: 13, marginBottom: 4 }}>Công trình / dự án đầu tư TSCĐ</div>
+            <ProjectSelect
+              valueKey="key"
+              value={draft.projectKey}
+              placeholder="Chọn dự án hoặc công trình (bấm + để thêm mới)"
+              onChange={(k) => setDraft((p) => ({ ...p, projectKey: k }))}
+              onSelectProject={(proj) => setDraft((p) => ({
+                ...p,
+                projectKey: proj?.key || '',
+                projectCode: proj?.code || '',
+                projectName: proj?.name || '',
+              }))}
+            />
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
             <div>
               <div style={{ fontSize: 13, marginBottom: 4 }}>Phòng ban phụ trách</div>
-              <DepartmentSelect value={draft.department} onChange={(v) => setDraft((p) => ({ ...p, department: String(v || '') }))} />
+              <DepartmentSelect
+                value={draft.department}
+                onChange={(v) => setDraft((p) => ({ ...p, department: String(v || '') }))}
+                onSelectDepartment={(unit) => setDraft((p) => ({ ...p, departmentKey: unit?.key || '', department: unit?.name || unit?.unitName || p.department }))}
+              />
             </div>
             <div>
               <div style={{ fontSize: 13, marginBottom: 4 }}>Nhà thầu chính</div>
-              <PartnerNameField type="supplier" allowWalkIn value={draft.contractorName} onChange={(name) => setDraft((p) => ({ ...p, contractorName: name }))} />
+              <PartnerNameField
+                type="supplier"
+                allowWalkIn
+                value={draft.contractorName}
+                onChange={(name, c) => setDraft((p) => ({ ...p, contractorName: name, contractorId: c ? String(c.id || c.key || '') : '' }))}
+              />
             </div>
           </div>
           <div>

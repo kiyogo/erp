@@ -21,7 +21,7 @@ import {
 } from '@ant-design/icons';
 import { AutoBrandBadge } from '../../components/BrandLogo';
 import { DepartmentSelect, PartnerNameField } from '../finance/FinanceMasterSelects';
-import { EmployeeNameField } from '../hr/EmployeeNameField';
+import { EmployeeSelect } from '../hr/EmployeeSelect';
 import { KTable } from '../../components/KTable';
 import { companyHeading, useCompanyIdentity } from '../../services/companyIdentity';
 import { Modal, Drawer, Form, Input, Select, Button, message, Card, Tag, Table, Progress, Checkbox } from '../../custom-ui';
@@ -207,6 +207,7 @@ export const AssetsModule: React.FC = () => {
       depreciationMonths: undefined,
       category: undefined,
       department: '',
+      assignedToId: '',
       assignedTo: 'Chưa cấp phát',
       location: '',
       status: 'Trong kho',
@@ -220,7 +221,10 @@ export const AssetsModule: React.FC = () => {
     setEditingItem(item);
     autoCodeRef.current = '';
     autoDepreciationRef.current = undefined;
-    form.setFieldsValue(item);
+    form.setFieldsValue({
+      ...item,
+      assignedToId: (item as any).assignedToId || (item.assignedTo && item.assignedTo !== 'Chưa cấp phát' ? item.assignedTo : undefined),
+    });
     setModalOpen(true);
   };
 
@@ -692,8 +696,13 @@ export const AssetsModule: React.FC = () => {
             <Form.Item name="department" label="Phòng ban / Khối quản lý" rules={[{ required: true }]}>
               <DepartmentSelect placeholder="Chọn phòng ban..." />
             </Form.Item>
-            <Form.Item name="assignedTo" label="Cán bộ trực tiếp sử dụng" initialValue="Chưa cấp phát">
-              <EmployeeNameField placeholder="Chọn nhân viên sử dụng" />
+            <Form.Item name="assignedToId" label="Cán bộ trực tiếp sử dụng">
+              <EmployeeSelect
+                valueKey="id"
+                allowClear
+                placeholder="Chọn nhân viên sử dụng"
+                onSelectEmployee={(emp) => form.setFieldsValue({ assignedTo: emp ? String(emp.name || emp.fullName || '').trim() : 'Chưa cấp phát' })}
+              />
             </Form.Item>
           </div>
 

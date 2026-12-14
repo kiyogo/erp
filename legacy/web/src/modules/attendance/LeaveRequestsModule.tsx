@@ -1,4 +1,4 @@
-import { EmployeeNameField } from '../hr/EmployeeNameField';
+import { DepartmentSelect } from '../finance/FinanceMasterSelects';
 import React, { useState, useEffect } from 'react';
 import {
   PlusOutlined,
@@ -336,11 +336,8 @@ export const LeaveRequestsModule: React.FC = () => {
             <Form.Item name="employeeName" label="Người làm đơn" rules={[{ required: true }]}>
               <EmployeeSelect valueKey="id" onCreated={() => setEmployees(dataService.getEmployees())} onSelectEmployee={(employee) => { if (employee) form.setFieldsValue({ department: employee.department }); }} />
             </Form.Item>
-            <Form.Item name="department" label="Phòng ban trực thuộc" >
-              <Select
-                placeholder="Chọn phòng ban trực thuộc..."
-                options={Array.from(new Set([...departmentOptions.map((item) => item.value), ...employees.map((item) => item.department)].filter(Boolean))).map((value) => ({ label: value, value }))}
-              />
+            <Form.Item name="department" label="Phòng ban trực thuộc">
+              <DepartmentSelect placeholder="Chọn phòng ban trực thuộc..." />
             </Form.Item>
           </div>
 
@@ -357,8 +354,14 @@ export const LeaveRequestsModule: React.FC = () => {
           </div>
 
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-            <Form.Item name="handoverPerson" label="Người nhận bàn giao công việc">
-              <EmployeeNameField placeholder="Chọn nhân sự" />
+            <Form.Item name="handoverPersonId" label="Người nhận bàn giao công việc">
+              <EmployeeSelect
+                valueKey="id"
+                allowClear
+                placeholder="Chọn nhân sự"
+                onCreated={() => setEmployees(dataService.getEmployees())}
+                onSelectEmployee={(emp) => form.setFieldsValue({ handoverPerson: emp ? String(emp.name || emp.fullName || '').trim() : '' })}
+              />
             </Form.Item>
             <Form.Item name="contactPhone" label="Số điện thoại liên hệ khẩn cấp">
               <Input placeholder="0988.xxx.xxx" />

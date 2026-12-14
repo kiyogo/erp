@@ -1,4 +1,4 @@
-import { EmployeeNameField } from '../hr/EmployeeNameField';
+import { EmployeeSelect } from '../hr/EmployeeSelect';
 import { DepartmentSelect } from '../finance/FinanceMasterSelects';
 import { dataService } from '../../services/dataService';
 import React, { useEffect, useState } from 'react';
@@ -473,8 +473,12 @@ export const AssetTransferModule: React.FC = () => {
               <Form.Item name="fromDepartment" label="Phòng ban gửi" rules={[{ required: true }]}>
                 <DepartmentSelect placeholder="Chọn phòng ban gửi" />
               </Form.Item>
-              <Form.Item name="fromCustodian" label="Người bàn giao gửi đi" rules={[{ required: true }]}>
-                <EmployeeNameField placeholder="Chọn nhân sự" />
+              <Form.Item name="fromCustodianId" label="Người bàn giao gửi đi" rules={[{ required: true }]}>
+                <EmployeeSelect
+                  valueKey="id"
+                  placeholder="Chọn nhân sự"
+                  onSelectEmployee={(emp) => form.setFieldsValue({ fromCustodian: emp ? String(emp.name || emp.fullName || '').trim() : '' })}
+                />
               </Form.Item>
             </div>
 
@@ -486,8 +490,12 @@ export const AssetTransferModule: React.FC = () => {
               <Form.Item name="toDepartment" label="Phòng ban nhận" rules={[{ required: true }]}>
                 <DepartmentSelect placeholder="Chọn phòng ban nhận" />
               </Form.Item>
-              <Form.Item name="toCustodian" label="Người phụ trách tiếp nhận" rules={[{ required: true }]}>
-                <EmployeeNameField placeholder="Chọn nhân sự" />
+              <Form.Item name="toCustodianId" label="Người phụ trách tiếp nhận" rules={[{ required: true }]}>
+                <EmployeeSelect
+                  valueKey="id"
+                  placeholder="Chọn nhân sự"
+                  onSelectEmployee={(emp) => form.setFieldsValue({ toCustodian: emp ? String(emp.name || emp.fullName || '').trim() : '' })}
+                />
               </Form.Item>
             </div>
           </div>

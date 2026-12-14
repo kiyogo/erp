@@ -1,4 +1,4 @@
-import { EmployeeNameField } from '../hr/EmployeeNameField';
+import { EmployeeSelect } from '../hr/EmployeeSelect';
 import { AssetSelect, PartnerNameField } from '../finance/FinanceMasterSelects';
 import React, { useState } from 'react';
 import {
@@ -33,6 +33,7 @@ export interface StockHistoryItem {
   qty: number;
   unitPrice: number;
   targetAsset: string;
+  handlerId?: string;
   handler: string;
   reason: string;
 }
@@ -191,6 +192,7 @@ export const AssetMaterialsModule: React.FC = () => {
       qty: changeQty,
       unitPrice: Number(values.unitPrice) || selectedItem.unitPrice,
       targetAsset: values.targetAsset || 'Kho chung',
+      handlerId: values.handlerId || '',
       handler: values.handler || 'Cán bộ thủ kho',
       reason: values.reason || '',
     };
@@ -556,8 +558,12 @@ export const AssetMaterialsModule: React.FC = () => {
           </Form.Item>
 
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-            <Form.Item name="handler" label="Người thực hiện / Thủ kho" rules={[{ required: true }]}>
-              <EmployeeNameField placeholder="Chọn nhân sự" />
+            <Form.Item name="handlerId" label="Người thực hiện / Thủ kho" rules={[{ required: true }]}>
+              <EmployeeSelect
+                valueKey="id"
+                placeholder="Chọn nhân sự"
+                onSelectEmployee={(emp) => stockForm.setFieldsValue({ handler: emp ? String(emp.name || emp.fullName || '').trim() : '' })}
+              />
             </Form.Item>
             <Form.Item name="reason" label="Lý do nhập/xuất">
               <Input placeholder="Ví dụ: Thay thế ổ hỏng, bảo dưỡng định kỳ..." />

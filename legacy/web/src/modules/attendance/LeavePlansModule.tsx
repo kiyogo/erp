@@ -1,4 +1,4 @@
-import { EmployeeNameField } from '../hr/EmployeeNameField';
+import { DepartmentSelect } from '../finance/FinanceMasterSelects';
 import { dataService } from '../../services/dataService';
 import { collectionsApi } from '../../api/endpoints';
 import { downloadFile, generateValidXlsxBlob } from '../../utils/fileExporter';
@@ -336,11 +336,8 @@ export const LeavePlansModule: React.FC = () => {
             <Form.Item name="employeeName" label="Họ tên nhân sự" rules={[{ required: true }]}>
               <EmployeeSelect valueKey="id" onCreated={() => setEmployees(dataService.getEmployees())} onSelectEmployee={(employee) => { if (employee) form.setFieldsValue({ department: employee.department }); }} />
             </Form.Item>
-            <Form.Item name="department" label="Phòng ban trực thuộc" >
-              <Select
-                placeholder="Chọn phòng ban trực thuộc..."
-                options={Array.from(new Set([...departmentOptions.map((item) => item.value), ...employees.map((item) => item.department)].filter(Boolean))).map((value) => ({ label: value, value }))}
-              />
+            <Form.Item name="department" label="Phòng ban trực thuộc">
+              <DepartmentSelect placeholder="Chọn phòng ban trực thuộc..." />
             </Form.Item>
           </div>
 
@@ -357,8 +354,13 @@ export const LeavePlansModule: React.FC = () => {
           </div>
 
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-            <Form.Item name="handoverPerson" label="Nhân sự tiếp nhận bàn giao" rules={[{ required: true }]}>
-              <EmployeeNameField placeholder="Chọn nhân sự" />
+            <Form.Item name="handoverPersonId" label="Nhân sự tiếp nhận bàn giao" rules={[{ required: true }]}>
+              <EmployeeSelect
+                valueKey="id"
+                placeholder="Chọn nhân sự"
+                onCreated={() => setEmployees(dataService.getEmployees())}
+                onSelectEmployee={(emp) => form.setFieldsValue({ handoverPerson: emp ? String(emp.name || emp.fullName || '').trim() : '' })}
+              />
             </Form.Item>
             <Form.Item name="approverId" label="Cán bộ phê duyệt dự kiến">
               <EmployeeSelect

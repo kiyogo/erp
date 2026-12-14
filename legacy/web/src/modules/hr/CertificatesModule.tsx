@@ -1,4 +1,5 @@
-import { EmployeeNameField } from '../hr/EmployeeNameField';
+import { EmployeeSelect } from './EmployeeSelect';
+import { DepartmentSelect } from '../finance/FinanceMasterSelects';
 import React, { useState } from 'react';
 import {
   PlusOutlined,
@@ -319,16 +320,19 @@ export const CertificatesModule: React.FC = () => {
           </Form.Item>
 
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-            <Form.Item name="employeeName" label="Nhân sự sở hữu" rules={[{ required: true }]}>
-              <EmployeeNameField placeholder="Chọn nhân sự" onSelectEmployee={(e) => form.setFieldsValue({ empCode: e?.employeeCode || e?.code || "", department: e?.department || "" })} />
+            <Form.Item name="employeeId" label="Nhân sự sở hữu" rules={[{ required: true }]}>
+              <EmployeeSelect
+                valueKey="id"
+                placeholder="Chọn nhân sự"
+                onSelectEmployee={(e) => form.setFieldsValue({
+                  employeeName: e ? String(e.name || e.fullName || '').trim() : '',
+                  empCode: e?.employeeCode || e?.code || '',
+                  department: e?.department || '',
+                })}
+              />
             </Form.Item>
             <Form.Item name="department" label="Phòng ban trực thuộc" rules={[{ required: true }]}>
-              <Select
-                options={deptOptions.length > 0 ? deptOptions : [
-                  { label: 'Ban Giám Đốc', value: 'Ban Giám Đốc' },
-                ]}
-                placeholder="Chọn phòng ban..."
-              />
+              <DepartmentSelect placeholder="Chọn phòng ban..." />
             </Form.Item>
           </div>
 

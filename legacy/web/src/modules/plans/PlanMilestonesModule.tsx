@@ -1,4 +1,4 @@
-import { EmployeeNameField } from '../hr/EmployeeNameField';
+import { EmployeeSelect } from '../hr/EmployeeSelect';
 import { dataService } from '../../services/dataService';
 import React, { useEffect, useState } from 'react';
 import {
@@ -344,8 +344,12 @@ export const PlanMilestonesModule: React.FC = () => {
           </Form.Item>
 
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-            <Form.Item name="owner" label="Người phụ trách" rules={[{ required: true, whitespace: true }]}>
-              <EmployeeNameField placeholder="Chọn nhân sự" />
+            <Form.Item name="ownerId" label="Người phụ trách" rules={[{ required: true, whitespace: true }]}>
+              <EmployeeSelect
+                valueKey="id"
+                placeholder="Chọn nhân sự"
+                onSelectEmployee={(emp) => form.setFieldsValue({ owner: emp ? String(emp.name || emp.fullName || '').trim() : '' })}
+              />
             </Form.Item>
             <Form.Item name="deadline" label="Hạn chót hoàn thành" rules={[{ required: true }]}>
               <Input type="date" />

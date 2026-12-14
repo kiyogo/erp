@@ -863,10 +863,13 @@ export type FinanceBankAccount = {
   openedAt?: string;
   closedAt?: string;
   manager?: string;
+  managerIds?: string[];
   owningUnit?: string;
   provider?: 'manual' | 'sepay' | 'pay2s';
   managers?: Array<{
     key: string;
+    employeeId?: string;
+    employeeCode?: string;
     employeeName: string;
     role: string;
     managedFrom: string;
