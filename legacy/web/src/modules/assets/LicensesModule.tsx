@@ -1,4 +1,5 @@
 import { softwareLicensesApi } from '../../api/endpoints';
+import { DepartmentSelect } from '../finance/FinanceMasterSelects';
 import { downloadFile, generateValidPdfBlob, generateValidXlsxBlob } from '../../utils/fileExporter';
 import React, { useEffect, useState } from 'react';
 import {
@@ -510,7 +511,7 @@ export const LicensesModule: React.FC = () => {
               <Input type="date" />
             </Form.Item>
             <Form.Item name="assignedDepartment" label="Phòng ban thụ hưởng" rules={[{ required: true }]}>
-              <Input placeholder="Ví dụ: Khối Kỹ Thuật" />
+              <DepartmentSelect placeholder="Chọn phòng ban thụ hưởng" />
             </Form.Item>
           </div>
 

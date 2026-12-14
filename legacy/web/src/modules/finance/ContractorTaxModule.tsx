@@ -5,6 +5,7 @@ import { Alert, Button, Form, Input, Modal, Select, Tag, message } from '../../c
 import { contractorTaxApi, type ContractorTaxRecord, type ContractorTaxResult } from '../../api/endpoints';
 import { exportRowsToXlsx } from '../../utils/fileExporter';
 import { ForeignVendorFctPanel } from './TaxDynamicPanels';
+import { PartnerNameField } from './FinanceMasterSelects';
 
 const money = (value: number) => `${Math.round(value).toLocaleString('vi-VN')} ₫`;
 const percent = (value: number) => `${(value * 100).toLocaleString('vi-VN')}%`;
@@ -117,7 +118,16 @@ export const ContractorTaxModule: React.FC = () => {
       <Modal title="Thanh toán cho nhà thầu nước ngoài" open={open} onCancel={() => setOpen(false)} footer={null} width={680}>
         <Form form={form} layout="vertical" onFinish={save} style={{ marginTop: 14 }}>
           <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr', gap: 12 }}>
-            <Form.Item name="contractorName" label="Tên nhà thầu nước ngoài" rules={[{ required: true }]}><Input /></Form.Item>
+            <Form.Item name="contractorName" label="Tên nhà thầu nước ngoài" rules={[{ required: true }]}>
+              <PartnerNameField
+                type="supplier"
+                allowWalkIn
+                placeholder="Chọn nhà thầu từ danh bạ"
+                onSelectContact={(contact) => {
+                  if (contact?.taxCode) form.setFieldsValue({ taxIdentification: contact.taxCode });
+                }}
+              />
+            </Form.Item>
             <Form.Item name="country" label="Quốc gia" rules={[{ required: true }]}><Input /></Form.Item>
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>

@@ -12,6 +12,7 @@ import {
 } from '@ant-design/icons';
 import { read, utils } from 'xlsx';
 import { KTable } from '../../components/KTable';
+import { PartnerNameField } from './FinanceMasterSelects';
 import {
   Alert,
   Button,
@@ -514,7 +515,14 @@ export const InputEInvoicePanel: React.FC = () => {
               <Input placeholder="0101234567" />
             </Form.Item>
             <Form.Item name="sellerName" label="Tên người bán" rules={[{ required: true, message: 'Nhập tên người bán' }]} style={{ marginBottom: 0 }}>
-              <Input placeholder="Công ty TNHH Nhà cung cấp" />
+              <PartnerNameField
+                type="supplier"
+                allowWalkIn
+                placeholder="Chọn nhà cung cấp"
+                onSelectContact={(contact) => {
+                  if (contact?.taxCode) createForm.setFieldsValue({ sellerTaxCode: contact.taxCode });
+                }}
+              />
             </Form.Item>
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr 1fr', gap: 14, marginTop: 14 }}>

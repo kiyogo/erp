@@ -1,4 +1,5 @@
 import { CoaAccountSelect } from './FinanceMasterSelects';
+import { EmployeeNameField } from '../hr/EmployeeNameField';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   ApiOutlined,
@@ -390,11 +391,11 @@ export const TaxPolicyEditorPanel: React.FC = () => {
             </div>
             <div>
               <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginBottom: 4 }}>Kế toán phê duyệt</div>
-              <Input
+              <EmployeeNameField
                 value={policy.invoiceTimingPolicy?.approvedBy || ''}
-                placeholder="Họ tên kế toán"
-                onChange={(e: any) => patchPolicy((d) => {
-                  if (d.invoiceTimingPolicy) d.invoiceTimingPolicy.approvedBy = e.target.value;
+                placeholder="Chọn kế toán phê duyệt"
+                onChange={(name) => patchPolicy((d) => {
+                  if (d.invoiceTimingPolicy) d.invoiceTimingPolicy.approvedBy = String(name || '');
                   return d;
                 })}
               />

@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useLocation } from 'react-router-dom';
+import { EmployeeSelect } from '../hr/EmployeeSelect';
 import {
   PlusOutlined,
   DesktopOutlined,
@@ -693,6 +694,19 @@ export const MeetingRoomsModule: React.FC = () => {
           </Form.Item>
           <Form.Item name="meetingTitle" label="Tiêu đề cuộc họp" rules={[{ required: true, message: 'Nhập tiêu đề' }]}>
             <Input placeholder="Ví dụ: Họp bàn chiến lược kinh doanh Q3" />
+          </Form.Item>
+          <Form.Item name="attendeeIds" label="Người tham dự">
+            <EmployeeSelect
+              multiple
+              valueKey="id"
+              placeholder="Chọn thành viên tham dự cuộc họp"
+              onChange={(ids) => {
+                if (Array.isArray(ids) && ids.length > 0) {
+                  const current = Number(form.getFieldValue('participantsCount') || 0);
+                  if (current < ids.length) form.setFieldsValue({ participantsCount: ids.length });
+                }
+              }}
+            />
           </Form.Item>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
             <div style={{ paddingTop: 5, color: 'var(--text-muted, #64748B)', fontSize: 13 }}>Người đặt: {user?.name || 'Tài khoản hiện tại'}</div>

@@ -16,6 +16,7 @@ import { dataService } from '../../services/dataService';
 import { downloadFile, generateValidXlsxBlob } from '../../utils/fileExporter';
 import { Alert, Button, Drawer, Form, Input, message, Modal, Select, Tabs } from '../../custom-ui';
 import { COUNTERPARTY_TYPE_OPTIONS } from './loanEquityOptions';
+import { PartnerNameField, ProjectSelect } from './FinanceMasterSelects';
 import { buildLoanDebtReport, buildLoanDueReport, hasUniqueLoanContractCode, isValidLoanDateRange, loanAccountsFor, loanDirectionOf, type LoanDirection } from './loanRules';
 import { LoanMaturityAndAccrualBar } from './TradeAndLoanDepthModals';
 
@@ -655,7 +656,9 @@ export const LoansModule: React.FC<{ defaultType?: string }> = () => {
           <span>Thông tin giải ngân</span>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(220px, 100%), 1fr))', gap: '3px 4px' }}>
             <Form.Item name="contractCode" label="Số khế ước" rules={[{ required: true, whitespace: true }]}><Input disabled={hasPostedLoanEvents} maxLength={80} /></Form.Item>
-            <Form.Item name="counterpartyName" label={isLend ? 'Đối tượng vay' : 'Đối tượng cho vay'} rules={[{ required: true, whitespace: true }]}><Input disabled={hasPostedLoanEvents} /></Form.Item>
+            <Form.Item name="counterpartyName" label={isLend ? 'Đối tượng vay' : 'Đối tượng cho vay'} rules={[{ required: true, whitespace: true }]}>
+              <PartnerNameField type={isLend ? 'customer' : 'partner'} allowWalkIn disabled={hasPostedLoanEvents} placeholder={isLend ? 'Chọn đối tượng vay' : 'Chọn đối tượng cho vay'} />
+            </Form.Item>
             <Form.Item name="counterpartyType" label={isLend ? 'Bên vay là' : 'Bên cho vay là'} rules={[{ required: true }]}><Select options={COUNTERPARTY_TYPE_OPTIONS} /></Form.Item>
             <Form.Item name="creditContract" label="Hợp đồng tín dụng"><Input /></Form.Item>
             <Form.Item name="purpose" label="Mục đích vay"><Input /></Form.Item>
@@ -731,7 +734,7 @@ export const LoansModule: React.FC<{ defaultType?: string }> = () => {
               </div>
             </div> },
             { key: 'statistics', label: 'Thống kê khác', children: <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(220px, 100%), 1fr))', gap: '3px 4px', alignContent: 'start' }}>
-              <Form.Item name="project" label="Công trình"><Input /></Form.Item>
+              <Form.Item name="project" label="Công trình"><ProjectSelect valueKey="name" placeholder="Chọn công trình hoặc dự án" /></Form.Item>
               <Form.Item name={isLend ? 'salesOrder' : 'purchaseOrder'} label={isLend ? 'Đơn đặt hàng' : 'Đơn mua hàng'}><Input /></Form.Item>
               <Form.Item name={isLend ? 'salesContract' : 'purchaseContract'} label={isLend ? 'Hợp đồng bán' : 'Hợp đồng mua'}><Input /></Form.Item>
               <Form.Item name="expenseItem" label="Khoản mục chi phí"><Input /></Form.Item>

@@ -2,6 +2,7 @@ import { dataService } from '../../services/dataService';
 import { collectionsApi } from '../../api/endpoints';
 import { downloadFile, generateValidXlsxBlob } from '../../utils/fileExporter';
 import { attendanceDate, attendanceNumber, dateRangeDays, employeeAttendanceFields, timeRangeDetails } from './attendanceRules';
+import { ProjectSelect } from '../finance/FinanceMasterSelects';
 import React, { useEffect, useState } from 'react';
 import {
   PlusOutlined,
@@ -419,7 +420,7 @@ export const OvertimeModule: React.FC = () => {
           </div>
 
           <Form.Item name="project" label="Phục vụ dự án / Khách hàng" rules={[{ required: true }]}>
-            <Input />
+            <ProjectSelect valueKey="name" placeholder="Chọn dự án hoặc công trình" />
           </Form.Item>
 
           <Form.Item name="baseHourlyRate" label="Lương cơ sở theo giờ (VNĐ)" rules={[{ required: true }]}>

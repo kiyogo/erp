@@ -13,6 +13,8 @@ import { KTable } from '../../components/KTable';
 import { ExportMenuButton } from '../../components/common/ExportMenuButton';
 import { generalLedgerApi } from '../../api/endpoints';
 import { dataService } from '../../services/dataService';
+import { CoaAccountSelect, DepartmentSelect, PartnerNameField } from './FinanceMasterSelects';
+import { EmployeeNameField } from '../hr/EmployeeNameField';
 
 const fmtVnd = (n: number) => `${Math.round(Number(n) || 0).toLocaleString('vi-VN')} ₫`;
 const todayIso = () =>
@@ -121,7 +123,15 @@ export const RecurringAndAiVoucherPanel: React.FC<{ mode: 'recurringAndAi' | 'as
                 </div>
                 <div>
                   <div style={{ fontSize: 12.5, marginBottom: 4 }}>Đối tượng / Đơn vị</div>
-                  <Input value={extracted.partnerName} onChange={(e: any) => setExtracted((p: any) => ({ ...p, partnerName: e.target.value }))} />
+                  <PartnerNameField
+                    type="supplier"
+                    allowWalkIn
+                    value={extracted.partnerName}
+                    onChange={(name, contact) =>
+                      setExtracted((p: any) => ({ ...p, partnerName: name, taxCode: contact?.taxCode || p.taxCode }))
+                    }
+                    placeholder="Chọn đối tượng"
+                  />
                 </div>
                 <div>
                   <div style={{ fontSize: 12.5, marginBottom: 4 }}>Mã số thuế</div>
@@ -133,11 +143,11 @@ export const RecurringAndAiVoucherPanel: React.FC<{ mode: 'recurringAndAi' | 'as
                 </div>
                 <div>
                   <div style={{ fontSize: 12.5, marginBottom: 4 }}>TK Nợ</div>
-                  <Input value={extracted.debitAccount} onChange={(e: any) => setExtracted((p: any) => ({ ...p, debitAccount: e.target.value }))} />
+                  <CoaAccountSelect value={extracted.debitAccount} onChange={(val) => setExtracted((p: any) => ({ ...p, debitAccount: val }))} />
                 </div>
                 <div>
                   <div style={{ fontSize: 12.5, marginBottom: 4 }}>TK Có</div>
-                  <Input value={extracted.creditAccount} onChange={(e: any) => setExtracted((p: any) => ({ ...p, creditAccount: e.target.value }))} />
+                  <CoaAccountSelect value={extracted.creditAccount} onChange={(val) => setExtracted((p: any) => ({ ...p, creditAccount: val }))} />
                 </div>
               </div>
               <div>
@@ -263,11 +273,11 @@ export const RecurringAndAiVoucherPanel: React.FC<{ mode: 'recurringAndAi' | 'as
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 12 }}>
               <div>
                 <div style={{ fontSize: 13, marginBottom: 4 }}>TK Nợ</div>
-                <Input value={recDraft.debitAccount} onChange={(e: any) => setRecDraft((p) => ({ ...p, debitAccount: e.target.value }))} />
+                <CoaAccountSelect value={recDraft.debitAccount} onChange={(val) => setRecDraft((p) => ({ ...p, debitAccount: val }))} />
               </div>
               <div>
                 <div style={{ fontSize: 13, marginBottom: 4 }}>TK Có</div>
-                <Input value={recDraft.creditAccount} onChange={(e: any) => setRecDraft((p) => ({ ...p, creditAccount: e.target.value }))} />
+                <CoaAccountSelect value={recDraft.creditAccount} onChange={(val) => setRecDraft((p) => ({ ...p, creditAccount: val }))} />
               </div>
               <div>
                 <div style={{ fontSize: 13, marginBottom: 4 }}>Số tiền (VND)</div>
@@ -516,11 +526,16 @@ export const RecurringAndAiVoucherPanel: React.FC<{ mode: 'recurringAndAi' | 'as
             </div>
             <div>
               <div style={{ fontSize: 13, marginBottom: 4 }}>Bộ phận kiểm kê</div>
-              <Input value={stDraft.department} onChange={(e: any) => setStDraft((p) => ({ ...p, department: e.target.value }))} />
+              <DepartmentSelect value={stDraft.department} onChange={(val) => setStDraft((p) => ({ ...p, department: String(val || '') }))} />
             </div>
             <div>
               <div style={{ fontSize: 13, marginBottom: 4 }}>Thành phần Ban kiểm kê</div>
-              <Input value={stDraft.committee} onChange={(e: any) => setStDraft((p) => ({ ...p, committee: e.target.value }))} placeholder="Kế toán trưởng, Thủ kho..." />
+              <EmployeeNameField
+                multiple
+                value={stDraft.committee ? stDraft.committee.split(',').map((s) => s.trim()).filter(Boolean) : []}
+                onChange={(names) => setStDraft((p) => ({ ...p, committee: Array.isArray(names) ? names.join(', ') : String(names || '') }))}
+                placeholder="Chọn thành viên ban kiểm kê"
+              />
             </div>
             <div>
               <div style={{ fontSize: 13, marginBottom: 4 }}>Số lượng theo sổ sách</div>

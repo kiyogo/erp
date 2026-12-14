@@ -7,6 +7,7 @@ import { debtOffsetApi, generalLedgerApi, type FinanceDocument } from '../../api
 import { downloadFile, generateValidPdfBlob, generateValidXlsxBlob } from '../../utils/fileExporter';
 import { computePartnerDebtAging, type PartnerDebtAgingRow } from './financialStatementsRules.mts';
 import { DeferredRevenueAndClearingPanel } from './DeferredRevenueAndClearingPanel';
+import { PartnerNameField } from './FinanceMasterSelects';
 
 const formatMoney = (value: number) => `${Math.round(Number(value) || 0).toLocaleString('vi-VN')} ₫`;
 const vietnamToday = () =>
@@ -428,10 +429,12 @@ export const DebtReconciliationPanel: React.FC<{
               <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr 1fr', gap: 14 }}>
                 <div>
                   <div style={{ fontSize: 13, marginBottom: 4 }}>Tên hãng hoặc Nhà cung cấp</div>
-                  <Input
+                  <PartnerNameField
+                    type="supplier"
+                    allowWalkIn
                     value={warrantyPartnerName}
-                    placeholder="Nhập tên hãng hoặc NCC cấn trừ"
-                    onChange={(e: any) => setWarrantyPartnerName(e.target.value)}
+                    placeholder="Chọn hãng hoặc nhà cung cấp"
+                    onChange={(name) => setWarrantyPartnerName(name)}
                   />
                 </div>
                 <div>

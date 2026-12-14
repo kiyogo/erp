@@ -4,6 +4,7 @@ import { downloadFile, generateValidXlsxBlob } from '../../utils/fileExporter';
 import { attendanceDate, attendanceNumber, employeeAttendanceFields, monthDayCount } from './attendanceRules';
 import React, { useEffect, useState } from 'react';
 import { TimesheetBoardDialog } from './TimesheetBoardDialog';
+import { DepartmentSelect, PositionSelect } from '../finance/FinanceMasterSelects';
 import {
   PlusOutlined,
   SearchOutlined,
@@ -369,13 +370,10 @@ export const TimesheetSummaryModule: React.FC = () => {
         <Form form={form} layout="vertical" onFinish={handleCreate} style={{ marginTop: 14 }}>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
             <Form.Item name="employeeCode" label="Mã nhân viên" rules={[{ required: true }]}>
-              <Input />
+              <Input disabled placeholder="Tự điền theo nhân viên đã chọn" />
             </Form.Item>
             <Form.Item name="department" label="Phòng ban trực thuộc" >
-              <Select
-                placeholder="Chọn phòng ban trực thuộc..."
-                options={Array.from(new Set([...departmentOptions.map((item) => item.value), ...employees.map((item) => item.department)].filter(Boolean))).map((value) => ({ label: value, value }))}
-              />
+              <DepartmentSelect placeholder="Chọn phòng ban trực thuộc..." />
             </Form.Item>
           </div>
 
@@ -384,7 +382,7 @@ export const TimesheetSummaryModule: React.FC = () => {
               <EmployeeSelect valueKey="id" onCreated={() => setEmployees(dataService.getEmployees())} onSelectEmployee={(employee) => { if (employee) form.setFieldsValue({ employeeCode: employee.code, department: employee.department, position: employee.position }); }} />
             </Form.Item>
             <Form.Item name="position" label="Vị trí / Chức vụ">
-              <Input placeholder="Ví dụ: Senior Security Engineer" />
+              <PositionSelect placeholder="Chọn chức danh..." />
             </Form.Item>
           </div>
 

@@ -12,6 +12,7 @@ import { Alert, Button, Input, Select, Switch, Tag, message } from '../../custom
 import { KTable } from '../../components/KTable';
 import { ExportMenuButton } from '../../components/common/ExportMenuButton';
 import { generalLedgerApi } from '../../api/endpoints';
+import { CoaAccountSelect, PartnerNameField } from './FinanceMasterSelects';
 
 interface FxRateRow {
   currency: string;
@@ -469,15 +470,15 @@ export const FxRevaluationAndCatalogCodesPanel: React.FC<{ mode: 'fx' | 'catalog
               {
                 title: 'Tài khoản',
                 key: 'account',
-                width: 115,
+                width: 190,
                 render: (_: unknown, row: FxPositionRow) => (
-                  <Input
+                  <CoaAccountSelect
                     value={row.account}
                     placeholder="1122"
-                    onChange={(e: any) => {
-                      const val = e.target.value.trim();
-                      const autoNature: 'asset' | 'liability' = /^(331|341|338)/.test(val) ? 'liability' : 'asset';
-                      setPositions((prev) => prev.map((it) => (it.id === row.id ? { ...it, account: val, nature: autoNature } : it)));
+                    onChange={(val) => {
+                      const clean = String(val || '').trim();
+                      const autoNature: 'asset' | 'liability' = /^(331|341|338)/.test(clean) ? 'liability' : 'asset';
+                      setPositions((prev) => prev.map((it) => (it.id === row.id ? { ...it, account: clean, nature: autoNature } : it)));
                     }}
                   />
                 ),
@@ -486,11 +487,13 @@ export const FxRevaluationAndCatalogCodesPanel: React.FC<{ mode: 'fx' | 'catalog
                 title: 'Đối tượng hoặc Ngân hàng',
                 key: 'partnerName',
                 render: (_: unknown, row: FxPositionRow) => (
-                  <Input
+                  <PartnerNameField
+                    type="partner"
+                    allowWalkIn
                     value={row.partnerName}
-                    placeholder="Tên tài khoản ngoại tệ hoặc đối tác"
-                    onChange={(e: any) =>
-                      setPositions((prev) => prev.map((it) => (it.id === row.id ? { ...it, partnerName: e.target.value } : it)))
+                    placeholder="Chọn đối tác hoặc nhập tên tài khoản"
+                    onChange={(name) =>
+                      setPositions((prev) => prev.map((it) => (it.id === row.id ? { ...it, partnerName: name } : it)))
                     }
                   />
                 ),
@@ -766,9 +769,9 @@ export const FxRevaluationAndCatalogCodesPanel: React.FC<{ mode: 'fx' | 'catalog
               {
                 title: 'TK đối ứng',
                 key: 'counterAccount',
-                width: 105,
+                width: 190,
                 render: (_: unknown, row: any) => (
-                  <Input value={row.counterAccount} placeholder="331" onChange={(e: any) => setOutflowRows((p) => p.map((it) => (it.id === row.id ? { ...it, counterAccount: e.target.value } : it)))} />
+                  <CoaAccountSelect value={row.counterAccount} placeholder="331" onChange={(val) => setOutflowRows((p) => p.map((it) => (it.id === row.id ? { ...it, counterAccount: val } : it)))} />
                 ),
               },
               {

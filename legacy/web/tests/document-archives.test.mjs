@@ -5,7 +5,7 @@ import ts from 'typescript';
 
 const source = readFileSync(new URL('../src/modules/documents/DocumentArchivesModule.tsx', import.meta.url), 'utf8');
 const { outputText } = ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ES2022, jsx: ts.JsxEmit.React } });
-const imports = { react: 'react', '@ant-design/icons': 'icons', '../../components/KTable': 'ui', '../../custom-ui': 'ui', '../../api/endpoints': 'api', '../../services/dataService': 'services', '../../utils/fileExporter': 'exporter', '../../utils/fileStorage': 'storage' };
+const imports = { react: 'react', '@ant-design/icons': 'icons', '../../components/KTable': 'ui', '../../custom-ui': 'ui', '../finance/FinanceMasterSelects': 'ui', '../../api/endpoints': 'api', '../../services/dataService': 'services', '../../utils/fileExporter': 'exporter', '../../utils/fileStorage': 'storage' };
 const executable = outputText.replace(/import\s+([^;]+?)\s+from\s+['"]([^'"]+)['"];?/g, (_, names, path) => {
   assert.ok(imports[path], `Unexpected import ${path}`);
   const target = `globalThis.__archiveTest.${imports[path]}`;
@@ -23,7 +23,7 @@ test('archive form preserves uploaded scans after record errors, downloads origi
     useState: initial => { const index = cursor++; if (!(index in states)) states[index] = typeof initial === 'function' ? initial() : initial; return [states[index], value => { states[index] = typeof value === 'function' ? value(states[index]) : value; }]; },
     useEffect: (fn, dependencies) => { const index = effectCursor++; if (!effectDependencies[index] || dependencies.some((value, i) => value !== effectDependencies[index][i])) { effectDependencies[index] = dependencies; effects.push(fn); } },
   };
-  const ui = Object.fromEntries(['KTable', 'Select', 'Button', 'Tag', 'Drawer', 'Card', 'Tooltip'].map(name => [name, name]));
+  const ui = Object.fromEntries(['KTable', 'Select', 'Button', 'Tag', 'Drawer', 'Card', 'Tooltip', 'DepartmentSelect', 'PartnerNameField'].map(name => [name, name]));
   ui.Input = Object.assign(function Input() {}, { TextArea: 'TextArea' });
   ui.Radio = {};
   ui.Modal = Object.assign(function Modal() {}, { confirm: options => { confirms.push(options); return options.onOk(); } });

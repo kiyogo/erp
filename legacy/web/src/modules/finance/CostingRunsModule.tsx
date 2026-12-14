@@ -3,6 +3,7 @@ import { PlusOutlined, DeleteOutlined } from '@ant-design/icons';
 import { KTable } from '../../components/KTable';
 import { Alert, Button, Form, Input, Modal, Tag, message } from '../../custom-ui';
 import { costingRunApi, type CostingRun, type CostingRunResult } from '../../api/endpoints';
+import { InventoryItemSelect } from './FinanceMasterSelects';
 
 const money = (value: number) => `${Math.round(value).toLocaleString('vi-VN')} ₫`;
 type ProductRow = { name: string; quantity: string; coefficient: string };
@@ -169,7 +170,15 @@ export const CostingRunsModule: React.FC<{ method: 'simple' | 'coefficient' }> =
             </Button>
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginTop: 12 }}>
-            <Form.Item name="productName" label="Tên sản phẩm hoặc nhóm sản phẩm" rules={[{ required: true, whitespace: true }]}><Input /></Form.Item>
+            <Form.Item name="productName" label="Tên sản phẩm hoặc nhóm sản phẩm" rules={[{ required: true, whitespace: true }]}>
+              <InventoryItemSelect
+                valueKey="name"
+                placeholder="Chọn sản phẩm từ danh mục"
+                onSelectItem={(item) => {
+                  if (item?.unit) form.setFieldsValue({ unit: item.unit });
+                }}
+              />
+            </Form.Item>
             <Form.Item name="unit" label="Đơn vị tính"><Input /></Form.Item>
             <Form.Item name="periodStart" label="Từ ngày" rules={[{ required: true }]}><Input type="date" /></Form.Item>
             <Form.Item name="periodEnd" label="Đến ngày" rules={[{ required: true }]}><Input type="date" /></Form.Item>

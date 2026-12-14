@@ -1,4 +1,5 @@
 import { EmployeeNameField } from '../hr/EmployeeNameField';
+import { DepartmentSelect } from '../finance/FinanceMasterSelects';
 import { dataService } from '../../services/dataService';
 import React, { useEffect, useState } from 'react';
 import {
@@ -470,7 +471,7 @@ export const AssetTransferModule: React.FC = () => {
                 <Input placeholder="Vị trí hiện tại của tài sản" />
               </Form.Item>
               <Form.Item name="fromDepartment" label="Phòng ban gửi" rules={[{ required: true }]}>
-                <Input placeholder="Ví dụ: Khối Vận Hành và Hạ Tầng" />
+                <DepartmentSelect placeholder="Chọn phòng ban gửi" />
               </Form.Item>
               <Form.Item name="fromCustodian" label="Người bàn giao gửi đi" rules={[{ required: true }]}>
                 <EmployeeNameField placeholder="Chọn nhân sự" />
@@ -483,7 +484,7 @@ export const AssetTransferModule: React.FC = () => {
                 <Input placeholder="Ví dụ: Chi nhánh, kho, phòng nhận tài sản" />
               </Form.Item>
               <Form.Item name="toDepartment" label="Phòng ban nhận" rules={[{ required: true }]}>
-                <Input placeholder="Ví dụ: Khối Kinh Doanh TP.HCM" />
+                <DepartmentSelect placeholder="Chọn phòng ban nhận" />
               </Form.Item>
               <Form.Item name="toCustodian" label="Người phụ trách tiếp nhận" rules={[{ required: true }]}>
                 <EmployeeNameField placeholder="Chọn nhân sự" />

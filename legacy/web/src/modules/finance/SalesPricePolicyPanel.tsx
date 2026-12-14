@@ -4,6 +4,7 @@ import { Alert, Button, Input, Modal, Tag, message } from '../../custom-ui';
 import { KTable } from '../../components/KTable';
 import { ExportMenuButton } from '../../components/common/ExportMenuButton';
 import { generalLedgerApi } from '../../api/endpoints';
+import { InventoryItemSelect } from './FinanceMasterSelects';
 
 const fmtVnd = (n: number) => `${Math.round(Number(n) || 0).toLocaleString('vi-VN')} ₫`;
 const todayIso = () =>
@@ -151,8 +152,14 @@ export const SalesPricePolicyPanel: React.FC = () => {
               <Input value={draft.name} onChange={(e: any) => setDraft((p) => ({ ...p, name: e.target.value }))} placeholder="Giá sỉ đại lý từ 10 sản phẩm" />
             </div>
             <div>
-              <div style={{ fontSize: 13, marginBottom: 4 }}>Mã SKU áp dụng (* là tất cả)</div>
-              <Input value={draft.sku} onChange={(e: any) => setDraft((p) => ({ ...p, sku: e.target.value }))} placeholder="*" />
+              <div style={{ fontSize: 13, marginBottom: 4 }}>Mã hàng hóa áp dụng</div>
+              <InventoryItemSelect
+                valueKey="sku"
+                allowWildcard
+                value={draft.sku}
+                onChange={(sku) => setDraft((p) => ({ ...p, sku: sku || '*' }))}
+                placeholder="Chọn mặt hàng hoặc tất cả (*)"
+              />
             </div>
             <div>
               <div style={{ fontSize: 13, marginBottom: 4 }}>Nhóm khách hàng (all là tất cả)</div>

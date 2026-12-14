@@ -4,6 +4,7 @@ import { Alert, Button, Checkbox, Input, Select, Tag, message } from '../../cust
 import { KTable } from '../../components/KTable';
 import { ExportMenuButton } from '../../components/common/ExportMenuButton';
 import { generalLedgerApi } from '../../api/endpoints';
+import { PartnerNameField } from './FinanceMasterSelects';
 
 const todayIso = () =>
   new Intl.DateTimeFormat('en-CA', {
@@ -144,7 +145,13 @@ export const CustomsImportExportPanel: React.FC = () => {
         </div>
         <div>
           <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', marginBottom: 4 }}>Đối tác hoặc Đơn vị khai thác</div>
-          <Input value={partnerName} placeholder="Tên đối tác nước ngoài hoặc đơn vị" onChange={(e: any) => setPartnerName(e.target.value)} />
+          <PartnerNameField
+            type="partner"
+            allowWalkIn
+            value={partnerName}
+            placeholder="Chọn đối tác hoặc đơn vị"
+            onChange={(name) => setPartnerName(name)}
+          />
         </div>
         <div>
           <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', marginBottom: 4 }}>Mô tả hàng hóa</div>

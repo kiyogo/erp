@@ -8,6 +8,7 @@ import {
   TeamOutlined,
 } from '@ant-design/icons';
 import { KTable } from '../../components/KTable';
+import { InventoryItemSelect } from './FinanceMasterSelects';
 import {
   Button,
   Form,
@@ -340,8 +341,28 @@ export const PurchaseRequestsModule: React.FC = () => {
           </div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginBottom: 14 }}>
             {items.map((item, index) => (
-              <div key={index} style={{ display: 'grid', gridTemplateColumns: 'minmax(180px, 2.2fr) minmax(80px, .8fr) minmax(82px, .8fr) minmax(130px, 1.2fr) 32px', gap: 4, alignItems: 'center' }}>
-                <Input aria-label={`Tên hàng hóa ${index + 1}`} placeholder="Tên hàng hóa / dịch vụ" value={item.itemName} onChange={(event) => changeItem(index, 'itemName', event.target.value)} />
+              <div key={index} style={{ display: 'grid', gridTemplateColumns: 'minmax(200px, 2.4fr) minmax(80px, .8fr) minmax(82px, .8fr) minmax(130px, 1.2fr) 32px', gap: 4, alignItems: 'center' }}>
+                <InventoryItemSelect
+                  valueKey="name"
+                  value={item.itemName}
+                  placeholder="Chọn hàng hóa, dịch vụ"
+                  onChange={(name) => changeItem(index, 'itemName', name)}
+                  onSelectItem={(inv) => {
+                    if (!inv) return;
+                    setItems((current) =>
+                      current.map((entry, idx) =>
+                        idx === index
+                          ? {
+                              ...entry,
+                              itemName: inv.name || entry.itemName,
+                              unit: inv.unit || entry.unit,
+                              estimatedUnitPrice: inv.costPrice || inv.unitPrice ? String(inv.costPrice || inv.unitPrice) : entry.estimatedUnitPrice,
+                            }
+                          : entry
+                      )
+                    );
+                  }}
+                />
                 <Input aria-label={`Đơn vị tính ${index + 1}`} placeholder="Đơn vị" value={item.unit} onChange={(event) => changeItem(index, 'unit', event.target.value)} />
                 <Input aria-label={`Số lượng ${index + 1}`} type="number" min={1} step={1} placeholder="Số lượng" value={item.quantity} onChange={(event) => changeItem(index, 'quantity', event.target.value)} />
                 <Input aria-label={`Đơn giá dự kiến ${index + 1}`} type="number" min={0} step={1} placeholder="Đơn giá dự kiến" value={item.estimatedUnitPrice} onChange={(event) => changeItem(index, 'estimatedUnitPrice', event.target.value)} />

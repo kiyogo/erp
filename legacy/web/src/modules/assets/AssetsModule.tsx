@@ -20,6 +20,8 @@ import {
   FilePdfOutlined,
 } from '@ant-design/icons';
 import { AutoBrandBadge } from '../../components/BrandLogo';
+import { DepartmentSelect, PartnerNameField } from '../finance/FinanceMasterSelects';
+import { EmployeeNameField } from '../hr/EmployeeNameField';
 import { KTable } from '../../components/KTable';
 import { companyHeading, useCompanyIdentity } from '../../services/companyIdentity';
 import { Modal, Drawer, Form, Input, Select, Button, message, Card, Tag, Table, Progress, Checkbox } from '../../custom-ui';
@@ -656,9 +658,8 @@ export const AssetsModule: React.FC = () => {
 
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 12 }}>
             <Form.Item name="supplier" label="Nhà cung cấp / Đơn vị bán">
-              <Input placeholder="Tên đơn vị bán hàng" list="asset-supplier-options" />
+              <PartnerNameField type="supplier" allowWalkIn placeholder="Chọn nhà cung cấp hoặc đơn vị bán" />
             </Form.Item>
-            <datalist id="asset-supplier-options">{supplierOptions.map((name) => <option key={name} value={name} />)}</datalist>
             <Form.Item name="purchaseDate" label="Ngày mua / Bắt đầu dùng" rules={[{ required: true }]}>
               <Input type="date" />
             </Form.Item>
@@ -689,15 +690,10 @@ export const AssetsModule: React.FC = () => {
 
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
             <Form.Item name="department" label="Phòng ban / Khối quản lý" rules={[{ required: true }]}>
-              <Select
-                options={deptOptions.length > 0 ? deptOptions : [
-                  { label: 'Ban Giám Đốc', value: 'Ban Giám Đốc' },
-                ]}
-                placeholder="Chọn phòng ban..."
-              />
+              <DepartmentSelect placeholder="Chọn phòng ban..." />
             </Form.Item>
             <Form.Item name="assignedTo" label="Cán bộ trực tiếp sử dụng" initialValue="Chưa cấp phát">
-              <Input placeholder="Tên nhân viên hoặc ghi 'Dùng chung' / 'Chưa cấp phát'" />
+              <EmployeeNameField placeholder="Chọn nhân viên sử dụng" />
             </Form.Item>
           </div>
 

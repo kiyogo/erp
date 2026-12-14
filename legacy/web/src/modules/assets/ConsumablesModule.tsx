@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { PartnerNameField } from '../finance/FinanceMasterSelects';
 import {
   PlusOutlined,
   SearchOutlined,
@@ -478,7 +479,7 @@ export const ConsumablesModule: React.FC = () => {
               <Input placeholder="Ví dụ: Kho Tầng 4 - Tủ B3" />
             </Form.Item>
             <Form.Item name="supplier" label="Nhà cung cấp / Đối tác" rules={[{ required: true }]}>
-              <Input placeholder="Ví dụ: Cty Văn Phòng Phẩm Hồng Hà" />
+              <PartnerNameField type="supplier" allowWalkIn placeholder="Chọn nhà cung cấp hoặc đối tác" />
             </Form.Item>
             <Form.Item name="monthlyUsageAvg" label="Tiêu hao TB/tháng">
               <Input type="number" min={0} placeholder="Ví dụ: 5" />

@@ -14,6 +14,7 @@ import {
 import { KTable } from '../../components/KTable';
 import { Modal, Drawer, Form, Input, Select, Button, message, Tag, Alert, Progress, Checkbox } from '../../custom-ui';
 import { EmployeeSelect } from '../hr/EmployeeSelect';
+import { PartnerNameField } from '../finance/FinanceMasterSelects';
 import { collectionsApi, employeesApi, type EnterpriseEmployee } from '../../api/endpoints';
 import { dataService } from '../../services/dataService';
 import { downloadFile, generateValidPdfBlob, generateValidXlsxBlob } from '../../utils/fileExporter';
@@ -376,7 +377,7 @@ export const AssetMaintenanceModule: React.FC = () => {
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
             <Form.Item name="responsibleEngineerId" label="Kỹ sư phụ trách" rules={[{ required: true, message: 'Chọn nhân viên đang hoạt động.' }]}><EmployeeSelect valueKey="id" onCreated={(created) => setEmployees((prev) => [...prev.filter((item) => item.id !== created.id), created])} /></Form.Item>
-            <Form.Item name="vendorPartner" label="Đối tác kỹ thuật" rules={[{ max: 255 }]}><Input maxLength={255} placeholder="Khai báo đối tác (để trống nếu không có)" /></Form.Item>
+            <Form.Item name="vendorPartner" label="Đối tác kỹ thuật" rules={[{ max: 255 }]}><PartnerNameField type="partner" allowWalkIn placeholder="Chọn đối tác kỹ thuật" /></Form.Item>
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 12 }}>
             <Form.Item name="lastDate" label="Ngày bảo dưỡng gần nhất"><Input type="date" /></Form.Item>

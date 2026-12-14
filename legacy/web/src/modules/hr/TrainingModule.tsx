@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { EmployeeNameField } from './EmployeeNameField';
 import {
   PlusOutlined,
   SearchOutlined,
@@ -315,7 +316,7 @@ export const TrainingModule: React.FC = () => {
 
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
             <Form.Item name="instructor" label="Giảng viên / Chuyên gia đào tạo" rules={[{ required: true }]}>
-              <Input placeholder="Ví dụ: Trần Tuấn Anh (CTO)" />
+              <EmployeeNameField placeholder="Chọn giảng viên nội bộ" />
             </Form.Item>
             <Form.Item name="location" label="Địa điểm / Hình thức học">
               <Input placeholder="Ví dụ: Hội trường Tầng 3 / Google Meet" />

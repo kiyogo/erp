@@ -15,6 +15,7 @@ import { KTable } from '../../components/KTable';
 import { ExportMenuButton } from '../../components/common/ExportMenuButton';
 import { financeBankAccountsApi, generalLedgerApi, type FinanceBankAccount } from '../../api/endpoints';
 import { dataService } from '../../services/dataService';
+import { InventoryItemSelect, PartnerNameField } from './FinanceMasterSelects';
 
 interface PosCartLine {
   id: string;
@@ -457,11 +458,13 @@ export const PosAndWarrantyRmaPanel: React.FC<{ mode: 'pos' | 'rma' }> = ({ mode
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
               <div style={{ fontSize: 15, color: 'var(--text-primary, #0F172A)' }}>Bán hàng nhanh tại quầy ({activeShift.shiftCode})</div>
               <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-                <Input
+                <PartnerNameField
+                  type="customer"
+                  allowWalkIn
                   value={customerName}
-                  onChange={(e: any) => setCustomerName(e.target.value)}
-                  placeholder="Tên khách hàng"
-                  style={{ width: 220 }}
+                  onChange={(name) => setCustomerName(name)}
+                  placeholder="Chọn khách hàng"
+                  style={{ width: 260 }}
                 />
                 <Segmented
                   value={paymentMethod}
@@ -884,7 +887,19 @@ export const PosAndWarrantyRmaPanel: React.FC<{ mode: 'pos' | 'rma' }> = ({ mode
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
             <div>
               <div style={{ fontSize: 13, marginBottom: 4 }}>Tên khách hàng</div>
-              <Input value={newRma.customerName} onChange={(e: any) => setNewRma((p) => ({ ...p, customerName: e.target.value }))} placeholder="Nhập tên khách hàng" />
+              <PartnerNameField
+                type="customer"
+                allowWalkIn
+                value={newRma.customerName}
+                onChange={(name, contact) =>
+                  setNewRma((p) => ({
+                    ...p,
+                    customerName: name,
+                    customerPhone: contact?.phone || p.customerPhone,
+                  }))
+                }
+                placeholder="Chọn khách hàng"
+              />
             </div>
             <div>
               <div style={{ fontSize: 13, marginBottom: 4 }}>Số điện thoại</div>
@@ -892,7 +907,12 @@ export const PosAndWarrantyRmaPanel: React.FC<{ mode: 'pos' | 'rma' }> = ({ mode
             </div>
             <div>
               <div style={{ fontSize: 13, marginBottom: 4 }}>Tên thiết bị bảo hành</div>
-              <Input value={newRma.productName} onChange={(e: any) => setNewRma((p) => ({ ...p, productName: e.target.value }))} placeholder="Tên máy, linh kiện hoặc sản phẩm" />
+              <InventoryItemSelect
+                valueKey="name"
+                value={newRma.productName}
+                onChange={(name) => setNewRma((p) => ({ ...p, productName: name }))}
+                placeholder="Chọn sản phẩm hoặc thiết bị"
+              />
             </div>
             <div>
               <div style={{ fontSize: 13, marginBottom: 4 }}>Số Serial hoặc IMEI</div>

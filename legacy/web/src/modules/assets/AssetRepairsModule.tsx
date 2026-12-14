@@ -18,6 +18,8 @@ import {
 } from '@ant-design/icons';
 import { KTable } from '../../components/KTable';
 import { Modal, Drawer, Form, Input, Select, Button, message, Card, Tag, Alert, Progress } from '../../custom-ui';
+import { DepartmentSelect, PartnerNameField } from '../finance/FinanceMasterSelects';
+import { EmployeeNameField } from '../hr/EmployeeNameField';
 
 export interface RepairItem {
   key: string;
@@ -586,7 +588,7 @@ export const AssetRepairsModule: React.FC = () => {
 
           <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 1fr 1fr', gap: 14 }}>
             <Form.Item name="vendor" label="Đơn vị / Trung tâm sửa chữa" rules={[{ required: true }]}>
-              <Input placeholder="Ví dụ: Dell Care Service Center" />
+              <PartnerNameField type="supplier" allowWalkIn placeholder="Chọn đơn vị sửa chữa" />
             </Form.Item>
             <Form.Item name="vendorContact" label="Hotline / Người phụ trách">
               <Input placeholder="Ví dụ: 0988.123.456" />
@@ -617,13 +619,10 @@ export const AssetRepairsModule: React.FC = () => {
 
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 14 }}>
             <Form.Item name="requester" label="Người báo hỏng" rules={[{ required: true }]}>
-              <Input placeholder="Nhập tên người báo hỏng" />
+              <EmployeeNameField placeholder="Chọn người báo hỏng" />
             </Form.Item>
             <Form.Item name="department" label="Phòng ban" rules={[{ required: true }]}>
-              <Select
-                options={deptOptions}
-                placeholder="Chọn phòng ban..."
-              />
+              <DepartmentSelect placeholder="Chọn phòng ban..." />
             </Form.Item>
             <Form.Item name="approver" label="Người phê duyệt">
               <Input disabled placeholder="Ghi nhận tài khoản khi duyệt báo giá" />

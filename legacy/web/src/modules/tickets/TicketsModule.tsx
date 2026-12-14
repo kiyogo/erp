@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { DepartmentSelect } from '../finance/FinanceMasterSelects';
 import {
   PlusOutlined,
   SearchOutlined,
@@ -378,7 +379,7 @@ export const TicketsModule: React.FC = () => {
               </div>
             </Form.Item>
             <Form.Item name="department" label="Phòng ban" rules={[{ required: true, message: 'Vui lòng chọn phòng ban.' }]}>
-              <Select placeholder="Chọn phòng ban" options={departmentOptions} />
+              <DepartmentSelect placeholder="Chọn phòng ban" />
             </Form.Item>
           </div>
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 14 }}>

@@ -1,4 +1,5 @@
 import { EmployeeNameField } from '../hr/EmployeeNameField';
+import { AssetSelect, PartnerNameField } from '../finance/FinanceMasterSelects';
 import React, { useState } from 'react';
 import {
   PlusOutlined,
@@ -475,7 +476,7 @@ export const AssetMaterialsModule: React.FC = () => {
 
           <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 1fr', gap: 12 }}>
             <Form.Item name="supplier" label="Nhà cung cấp / Hãng sản xuất" rules={[{ required: true }]}>
-              <Input placeholder="Ví dụ: Dell Technologies / NPP FPT Synnex" />
+              <PartnerNameField type="supplier" allowWalkIn placeholder="Chọn nhà cung cấp hoặc hãng" />
             </Form.Item>
             <Form.Item name="warehouseLocation" label="Vị trí ngăn tủ kho" rules={[{ required: true }]}>
               <Input placeholder="Ví dụ: Tủ Linh Kiện IDC Viettel Duy Tân - Ngăn A2-01" />
@@ -551,7 +552,7 @@ export const AssetMaterialsModule: React.FC = () => {
           </div>
 
           <Form.Item name="targetAsset" label="Tài sản nhận / Mục đích xuất dùng" rules={[{ required: true }]}>
-            <Input placeholder="Ví dụ: Thay thế cho Cụm Server Dell TS-SRV-001..." />
+            <AssetSelect valueKey="code" placeholder="Chọn tài sản nhận" />
           </Form.Item>
 
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>

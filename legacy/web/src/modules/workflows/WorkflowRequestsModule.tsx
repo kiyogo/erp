@@ -1,4 +1,5 @@
 import { dataService } from '../../services/dataService';
+import { DepartmentSelect } from '../finance/FinanceMasterSelects';
 import { collectionsApi, filesApi } from '../../api/endpoints';
 import React, { useEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
@@ -959,7 +960,7 @@ export const WorkflowRequestsModule: React.FC = () => {
 
           <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 1fr 1fr', gap: 12 }}>
             <Form.Item name="department" label="Đơn vị / Phòng ban" rules={[{ required: true }]}>
-              <Input disabled={Boolean(resubmittingItem)} />
+              <DepartmentSelect disabled={Boolean(resubmittingItem)} placeholder="Chọn phòng ban" />
             </Form.Item>
             <Form.Item name="budgetAmount" label="Dự toán kinh phí (VNĐ)">
               <Input type="number" min={0} step={10000000} />

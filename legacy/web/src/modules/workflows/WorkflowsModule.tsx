@@ -1,4 +1,5 @@
 import { dataService } from '../../services/dataService';
+import { DepartmentSelect } from '../finance/FinanceMasterSelects';
 import { collectionsApi, usersApi } from '../../api/endpoints';
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -528,7 +529,7 @@ export const WorkflowsModule: React.FC = () => {
 
           <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 1fr 1fr', gap: 12 }}>
             <Form.Item name="scope" label="Phạm vi phòng ban áp dụng" rules={[{ required: true }]}>
-              <Input placeholder="Ví dụ: Toàn công ty / Khối Kỹ Thuật" />
+              <DepartmentSelect placeholder="Chọn phòng ban áp dụng" />
             </Form.Item>
             <Form.Item name="slaTargetHours" label="Cam kết SLA toàn quy trình" rules={[{ required: true }]}>
               <Input type="number" min={1} max={72} />

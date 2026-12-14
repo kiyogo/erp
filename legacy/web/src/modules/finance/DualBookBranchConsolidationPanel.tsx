@@ -4,6 +4,7 @@ import { Alert, Button, Checkbox, Input, Modal, Select, Switch, Tag, message } f
 import { KTable } from '../../components/KTable';
 import { ExportMenuButton } from '../../components/common/ExportMenuButton';
 import { generalLedgerApi } from '../../api/endpoints';
+import { DepartmentSelect } from './FinanceMasterSelects';
 
 const todayIso = () =>
   new Intl.DateTimeFormat('en-CA', {
@@ -352,9 +353,9 @@ export const DualBookBranchConsolidationPanel: React.FC = () => {
             </Button>
           </div>
           {allocBranches.map((b) => (
-            <div key={b.id} style={{ display: 'grid', gridTemplateColumns: '110px 1fr 120px 36px', gap: 8 }}>
+            <div key={b.id} style={{ display: 'grid', gridTemplateColumns: '110px 1fr 120px 36px', gap: 8, alignItems: 'center' }}>
               <Input value={b.branchCode} placeholder="CN-01" onChange={(e: any) => setAllocBranches((p) => p.map((it) => (it.id === b.id ? { ...it, branchCode: e.target.value } : it)))} />
-              <Input value={b.branchName} placeholder="Tên chi nhánh" onChange={(e: any) => setAllocBranches((p) => p.map((it) => (it.id === b.id ? { ...it, branchName: e.target.value } : it)))} />
+              <DepartmentSelect value={b.branchName} placeholder="Chọn chi nhánh hoặc đơn vị" onChange={(val) => setAllocBranches((p) => p.map((it) => (it.id === b.id ? { ...it, branchName: String(val || '') } : it)))} />
               <Input type="number" min={0} value={b.weight} onChange={(e: any) => setAllocBranches((p) => p.map((it) => (it.id === b.id ? { ...it, weight: Number(e.target.value) || 0 } : it)))} />
               <Button danger icon={<DeleteOutlined />} disabled={allocBranches.length <= 1} onClick={() => setAllocBranches((p) => p.filter((it) => it.id !== b.id))} />
             </div>

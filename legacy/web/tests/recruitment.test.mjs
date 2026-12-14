@@ -10,6 +10,7 @@ const imports = {
   '@ant-design/icons': 'globalThis.__recruitmentTest.icons',
   '../../components/KTable': 'globalThis.__recruitmentTest.ui',
   '../../custom-ui': 'globalThis.__recruitmentTest.ui',
+  '../finance/FinanceMasterSelects': 'globalThis.__recruitmentTest.ui',
   'react-router-dom': 'globalThis.__recruitmentTest.router',
   '../../api/endpoints': 'globalThis.__recruitmentTest.api',
   '../../services/dataService': 'globalThis.__recruitmentTest.services',
@@ -72,7 +73,7 @@ test('recruitment saves real candidate records, preserves logical keys, exports 
       }
     },
   };
-  const ui = Object.fromEntries(['KTable', 'Modal', 'Input', 'Select', 'Button', 'Tag', 'Progress', 'Drawer'].map(name => [name, name]));
+  const ui = Object.fromEntries(['DepartmentSelect', 'KTable', 'Modal', 'Input', 'Select', 'Button', 'Tag', 'Progress', 'Drawer'].map(name => [name, name]));
   ui.Form = Object.assign(function Form() {}, {
     Item: 'FormItem',
     useForm: () => {

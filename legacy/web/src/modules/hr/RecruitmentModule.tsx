@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { DepartmentSelect } from '../finance/FinanceMasterSelects';
 import {
   PlusOutlined,
   SearchOutlined,
@@ -614,7 +615,7 @@ export const RecruitmentModule: React.FC = () => {
               <Input />
             </Form.Item>
             <Form.Item name="department" label="Phòng ban tiếp nhận" rules={[{ required: true }]}>
-              {deptOptions.length ? <Select options={deptOptions} placeholder="Chọn phòng ban..." /> : <Input placeholder="Nhập phòng ban tiếp nhận" />}
+              <DepartmentSelect placeholder="Chọn phòng ban..." />
             </Form.Item>
             <Form.Item name="level" label="Cấp bậc vị trí">
               <Select

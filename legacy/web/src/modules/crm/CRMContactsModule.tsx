@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { CoaAccountSelect } from '../finance/FinanceMasterSelects';
 import {
   ApartmentOutlined,
   BuildOutlined,
@@ -593,7 +594,7 @@ export const CRMContactsModule: React.FC<{ type?: ContactFilter; createDialogOpe
               <Form.Item label="Điều khoản thanh toán"><div style={{ display: 'flex', gap: 4 }}><Form.Item name={['details', 'paymentTerm']} style={{ flex: 1, marginBottom: 0 }}><Select showSearch placeholder="Chọn điều khoản" options={paymentTerms.map(term => ({ value: term.code, label: `${term.code} · ${term.name}` }))} onChange={(value: string) => { const term = paymentTerms.find(item => item.code === value); if (term) form.setFieldsValue({ details: { ...form.getFieldValue('details'), creditDays: term.creditDays } }); }} /></Form.Item><Button aria-label="Thêm điều khoản thanh toán" icon={<PlusOutlined />} onClick={() => { paymentTermForm.resetFields(); setPaymentTermOpen(true); }} /></div></Form.Item>
               <Form.Item name={['details', 'creditDays']} label="Số ngày được nợ"><Input type="number" min={0} /></Form.Item>
               <Form.Item name={['details', 'maxDebt']} label="Số nợ tối đa"><Input type="number" min={0} /></Form.Item>
-              <Form.Item name={['details', 'receivableAccount']} label="Tài khoản công nợ phải thu"><Input placeholder="131" /></Form.Item>
+              <Form.Item name={['details', 'receivableAccount']} label="Tài khoản công nợ phải thu"><CoaAccountSelect placeholder="131" /></Form.Item>
               <Form.Item name={['details', 'memberType']} label="Loại thành viên"><Select options={['Thành viên chính thức', 'Thành viên liên kết góp vốn', 'Thành viên liên kết không góp vốn'].map(value => ({ label: value, value }))} /></Form.Item>
               <Form.Item name={['details', 'memberGroup']} label="Đội, tổ"><Input /></Form.Item>
             </div> },

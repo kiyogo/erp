@@ -2,6 +2,8 @@ import { dataService } from '../../services/dataService';
 import React, { useEffect, useState } from 'react';
 import { employeesApi, type EnterpriseEmployee } from '../../api/endpoints';
 import { useAuth } from '../../context/AuthContext';
+import { EmployeeSelect } from '../hr/EmployeeSelect';
+import { AssetSelect, DepartmentSelect } from '../finance/FinanceMasterSelects';
 import { downloadFile, generateValidPdfBlob, generateValidXlsxBlob } from '../../utils/fileExporter';
 import { deriveTaskSlaStatus, todoChecklistComplete, validateTodoCompletion } from './assetTodoRules';
 import {
@@ -622,16 +624,16 @@ export const AssetTodoModule: React.FC<{ mode?: 'admin' | 'employee' }> = ({ mod
 
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 12 }}>
             <Form.Item name="relatedAssetCode" label="Mã tài sản liên quan">
-              <Input placeholder="Ví dụ: TS-PAC-01, TS-SRV-002" />
+              <AssetSelect valueKey="code" placeholder="Chọn tài sản liên quan" />
             </Form.Item>
             <Form.Item name="requester" label="Bộ phận yêu cầu" rules={[{ required: true }]}>
-              <Input placeholder="Nhập bộ phận gửi yêu cầu" />
+              <DepartmentSelect placeholder="Chọn bộ phận gửi yêu cầu" />
             </Form.Item>
             <Form.Item name="assignedStaffId" label="Cán bộ phụ trách thực hiện" rules={[{ required: true, message: 'Chọn nhân viên đang hoạt động.' }]}>
-              <Select
+              <EmployeeSelect
+                valueKey="id"
                 placeholder={staffLoading ? 'Đang tải danh sách nhân viên' : 'Chọn nhân viên phụ trách'}
-                disabled={staffLoading || !staffOptions.length}
-                options={staffOptions.map((employee) => ({ value: employee.id, label: `${employee.name} · ${employee.employeeCode || employee.code}${employee.department ? ` · ${employee.department}` : ''}` }))}
+                onCreated={(created) => setStaffOptions((prev) => [...prev.filter((item) => item.id !== created.id), created])}
               />
             </Form.Item>
           </div>

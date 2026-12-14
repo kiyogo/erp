@@ -11,6 +11,7 @@ import { KTable } from '../../components/KTable';
 import { ExportMenuButton } from '../../components/common/ExportMenuButton';
 import { generalLedgerApi } from '../../api/endpoints';
 import { useAutoSaveDraft } from '../../hooks/useAutoSaveDraft';
+import { CoaAccountSelect, PartnerNameField } from './FinanceMasterSelects';
 
 const fmtVnd = (n: number) => `${Math.round(Number(n) || 0).toLocaleString('vi-VN')} ₫`;
 const todayIso = () =>
@@ -435,7 +436,13 @@ export const DeferredRevenueAndClearingPanel: React.FC<{
               </div>
               <div>
                 <div style={{ fontSize: 13, marginBottom: 4 }}>Khách hàng</div>
-                <Input value={draft3387.partnerName} onChange={(e: any) => setDraft3387((p) => ({ ...p, partnerName: e.target.value }))} placeholder="Tên khách hàng" />
+                <PartnerNameField
+                  type="customer"
+                  allowWalkIn
+                  value={draft3387.partnerName}
+                  onChange={(name) => setDraft3387((p) => ({ ...p, partnerName: name }))}
+                  placeholder="Chọn khách hàng"
+                />
               </div>
               <div>
                 <div style={{ fontSize: 13, marginBottom: 4 }}>Tổng giá trị nhận trước (VND)</div>
@@ -451,7 +458,11 @@ export const DeferredRevenueAndClearingPanel: React.FC<{
               </div>
               <div>
                 <div style={{ fontSize: 13, marginBottom: 4 }}>TK doanh thu đích</div>
-                <Input value={draft3387.revenueAccount} placeholder="5113" onChange={(e: any) => setDraft3387((p) => ({ ...p, revenueAccount: e.target.value }))} />
+                <CoaAccountSelect
+                  value={draft3387.revenueAccount}
+                  placeholder="5113"
+                  onChange={(val) => setDraft3387((p) => ({ ...p, revenueAccount: val }))}
+                />
               </div>
             </div>
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
@@ -607,7 +618,19 @@ export const DeferredRevenueAndClearingPanel: React.FC<{
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
             <div>
               <div style={{ fontSize: 13, marginBottom: 4 }}>Tên khách hàng</div>
-              <Input value={reminderDraft.partnerName} onChange={(e: any) => setReminderDraft((p) => ({ ...p, partnerName: e.target.value }))} placeholder="Tên khách hàng hoặc công ty" />
+              <PartnerNameField
+                type="customer"
+                allowWalkIn
+                value={reminderDraft.partnerName}
+                onChange={(name, contact) =>
+                  setReminderDraft((p) => ({
+                    ...p,
+                    partnerName: name,
+                    recipientEmail: contact?.email || p.recipientEmail,
+                  }))
+                }
+                placeholder="Chọn khách hàng"
+              />
             </div>
             <div>
               <div style={{ fontSize: 13, marginBottom: 4 }}>Email nhận thông báo</div>

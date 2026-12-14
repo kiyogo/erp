@@ -28,6 +28,7 @@ import { formatFileSize, getFileBlob } from '../../utils/fileStorage';
 import { buildEisenhowerMatrix, vietnamCalendarDate, type EisenhowerQuadrantKey } from './taskEisenhowerRules';
 import { buildTaskReport, TASK_REPORT_OPTIONS, taskReportExportRows, type TaskReportKind } from './taskReportRules';
 import { downloadFile, generateValidXlsxBlob } from '../../utils/fileExporter';
+import { EmployeeSelect } from '../hr/EmployeeSelect';
 
 const priorityColor = (priority: TaskPriority) => (
   priority === 'Khẩn cấp' ? 'error' : priority === 'Cao' ? 'warning' : priority === 'Trung bình' ? 'processing' : 'default'
@@ -1209,30 +1210,45 @@ export const TasksModule: React.FC<{ mode?: 'admin' | 'employee' }> = ({ mode = 
             </Form.Item>
           )}
           <Form.Item name="assigneeIds" label="Người thực hiện" rules={[{ required: true, message: 'Vui lòng chọn người thực hiện.' }]}>
-            <Select
-              mode="multiple"
-              showSearch
+            <EmployeeSelect
+              multiple
+              valueKey="id"
               allowClear
               placeholder={selectedUnit && unitAssignees.length === 0 ? 'Đơn vị này chưa phân công Trưởng đơn vị' : 'Có thể chọn người thực hiện'}
-              options={unitAssignees.filter((person) => person && person.id && person.name).map((person) => ({
-                value: person.id,
-                label: person.employeeCode ? `${person.name} (${person.employeeCode})` : person.name,
-              }))}
-              filterOption={(input, option) =>
-                (option?.label ?? '').toString().toLowerCase().includes(input.toLowerCase())
-              }
+              filter={(emp) => {
+                if (!selectedUnit && !isEmployee) return true;
+                const empId = String(emp.id || emp.key || '');
+                return unitAssignees.some((person) => person && person.id === empId);
+              }}
+              onCreated={(created) => {
+                const cid = String(created.id || created.key || '');
+                if (!cid) return;
+                setAssignees((prev) => [
+                  { id: cid, name: String(created.name || created.fullName || ''), employeeCode: String(created.employeeCode || created.code || ''), department: String(created.department || ''), position: String(created.position || '') } as any,
+                  ...prev.filter((p) => p.id !== cid),
+                ]);
+              }}
             />
           </Form.Item>
           <Form.Item name="collaboratorIds" label="Người liên quan">
-            <Select
-              mode="multiple"
-              showSearch
+            <EmployeeSelect
+              multiple
+              valueKey="id"
               allowClear
               placeholder="Chọn người cùng phối hợp"
-              options={(isEmployee ? allowedAssignees : assignees)
-                .filter(person => person && person.id && person.name)
-                .map(person => ({ value: person.id, label: person.employeeCode ? `${person.name} (${person.employeeCode})` : person.name }))}
-              filterOption={(input, option) => (option?.label ?? '').toString().toLowerCase().includes(input.toLowerCase())}
+              filter={(emp) => {
+                if (!isEmployee) return true;
+                const empId = String(emp.id || emp.key || '');
+                return allowedAssignees.some((person) => person && person.id === empId);
+              }}
+              onCreated={(created) => {
+                const cid = String(created.id || created.key || '');
+                if (!cid) return;
+                setAssignees((prev) => [
+                  { id: cid, name: String(created.name || created.fullName || ''), employeeCode: String(created.employeeCode || created.code || ''), department: String(created.department || ''), position: String(created.position || '') } as any,
+                  ...prev.filter((p) => p.id !== cid),
+                ]);
+              }}
             />
           </Form.Item>
           <Form.Item name="dueDate" label="Hạn hoàn thành" rules={[{ required: true }]}><Input type="date" /></Form.Item>

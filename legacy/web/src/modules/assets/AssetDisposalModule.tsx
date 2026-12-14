@@ -4,6 +4,8 @@ import { useAuth } from '../../context/AuthContext';
 import { downloadFile, generateValidPdfBlob, generateValidXlsxBlob } from '../../utils/fileExporter';
 import { vatRateOptions } from '../finance/vatRateRules';
 import { LedgerPostingModal, ledgerReference, useLedgerPostings } from '../finance/LedgerPostingModal';
+import { PartnerNameField } from '../finance/FinanceMasterSelects';
+import { EmployeeNameField } from '../hr/EmployeeNameField';
 import { PAYMENT_METHOD_OPTIONS, vatOf } from '../finance/tradeTerms';
 import { assetDisposalMethodLabel, assetDisposalOutcome, assetDisposalSnapshot, disposalMoney, disposalNeedsDataWipe } from './assetDisposalRules';
 import {
@@ -792,7 +794,18 @@ export const AssetDisposalModule: React.FC = () => {
                 <Input type="date" />
               </Form.Item>
               <Form.Item name="buyerName" label="Bên mua / đơn vị tiếp nhận" rules={[{ required: ['Bán đấu giá nội bộ CBNV', 'Bán thanh lý cho đơn vị thu mua ngoài', 'Tặng / Quyên góp từ thiện'].includes(finalizeTarget.disposalMethod), message: 'Nhập bên mua hoặc đơn vị tiếp nhận.' }]}>
-                <Input />
+                <PartnerNameField
+                  type="customer"
+                  allowWalkIn
+                  placeholder="Chọn bên mua hoặc đơn vị tiếp nhận"
+                  onSelectContact={(contact) => {
+                    if (!contact) return;
+                    finalizeForm.setFieldsValue({
+                      ...(contact.phone ? { buyerPhone: contact.phone } : {}),
+                      ...(contact.taxCode ? { buyerTaxCode: contact.taxCode } : {}),
+                    });
+                  }}
+                />
               </Form.Item>
               <Form.Item name="buyerPhone" label="Số điện thoại liên hệ">
                 <Input />
@@ -813,7 +826,7 @@ export const AssetDisposalModule: React.FC = () => {
               </>)}
               {(disposalNeedsDataWipe(finalizeTarget.category, finalizeTarget.disposalMethod) || finalizeWipeChecked) && (
                 <Form.Item name="dataWipeOfficer" label="Người ghi nhận thao tác xóa dữ liệu" rules={[{ required: finalizeWipeChecked, message: 'Nhập người ghi nhận thao tác.' }]}>
-                  <Input />
+                  <EmployeeNameField placeholder="Chọn người ghi nhận thao tác" />
                 </Form.Item>
               )}
             </div>

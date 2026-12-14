@@ -1,5 +1,6 @@
 import { dataService } from '../../services/dataService';
 import { collectionsApi, filesApi, type StoredFileNode } from '../../api/endpoints';
+import { DepartmentSelect, PartnerNameField } from '../finance/FinanceMasterSelects';
 import React, { useEffect, useState } from 'react';
 import {
   PlusOutlined,
@@ -451,7 +452,7 @@ export const DocumentArchivesModule: React.FC = () => {
           </div>
 
           <Form.Item name="partner" label="Cơ quan ban hành gửi đến / Nơi nhận" rules={[{ required: true, message: 'Nhập cơ quan đối tác' }]}>
-            <Input placeholder="Ví dụ: Cục Thuế TP. Hà Nội hoặc VNPT Telecom" />
+            <PartnerNameField type="partner" allowWalkIn placeholder="Chọn cơ quan, đối tác hoặc nhập mới" />
           </Form.Item>
 
           <Form.Item name="subject" label="Trích yếu nội dung văn bản" rules={[{ required: true, message: 'Nhập trích yếu' }]}>
@@ -469,7 +470,7 @@ export const DocumentArchivesModule: React.FC = () => {
 
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
             <Form.Item name="receiverOrAuthor" label="Cán bộ / Phòng ban chủ trì xử lý" rules={[{ required: true }]}>
-              <Input placeholder="Ví dụ: Phòng Tài Chính Kế Toán" />
+              <DepartmentSelect placeholder="Chọn phòng ban chủ trì" />
             </Form.Item>
             <Form.Item name="pageCount" label="Số trang văn bản">
               <Input type="number" min={1} />
@@ -526,7 +527,7 @@ export const DocumentArchivesModule: React.FC = () => {
 
       <Modal title="Chuyển xử lý hồ sơ văn thư" open={forwardOpen} onCancel={() => setForwardOpen(false)} footer={null} width={540}>
         <Form form={forwardForm} layout="vertical" onFinish={(values) => selectedRecord && handleUpdate(selectedRecord, { receiverOrAuthor: values.receiverOrAuthor, forwardNote: values.forwardNote, status: 'Đang xử lý đúng hạn' })}>
-          <Form.Item name="receiverOrAuthor" label="Cán bộ / Phòng ban tiếp nhận" rules={[{ required: true }]}><Input /></Form.Item>
+          <Form.Item name="receiverOrAuthor" label="Cán bộ / Phòng ban tiếp nhận" rules={[{ required: true }]}><DepartmentSelect placeholder="Chọn phòng ban tiếp nhận" /></Form.Item>
           <Form.Item name="forwardNote" label="Nội dung giao xử lý" rules={[{ required: true }]}><Input.TextArea rows={3} /></Form.Item>
           <Button type="primary" htmlType="submit" loading={saving}>Lưu chuyển xử lý</Button>
         </Form>

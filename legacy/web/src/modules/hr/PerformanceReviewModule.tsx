@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { DepartmentSelect, PositionSelect } from '../finance/FinanceMasterSelects';
 import {
   PlusOutlined,
   SearchOutlined,
@@ -385,10 +386,7 @@ export const PerformanceReviewModule: React.FC = () => {
               <Input placeholder="Ví dụ: Quý 4 / 2026" />
             </Form.Item>
             <Form.Item name="department" label="Phòng ban" rules={[{ required: true }]}>
-              {deptOptions.length ? <Select
-                options={deptOptions}
-                placeholder="Chọn phòng ban..."
-              /> : <Input placeholder="Nhập phòng ban tại kỳ đánh giá" />}
+              <DepartmentSelect placeholder="Chọn phòng ban..." />
             </Form.Item>
           </div>
 
@@ -397,11 +395,7 @@ export const PerformanceReviewModule: React.FC = () => {
               <EmployeeSelect valueKey="id" onSelectEmployee={(employee) => { if (employee) form.setFieldsValue({ department: employee.department, position: employee.position }); }} />
             </Form.Item>
             <Form.Item name="position" label="Chức danh đảm nhiệm">
-              {posOptions.length > 0 ? (
-                <Select options={posOptions} placeholder="Chọn chức danh..." />
-              ) : (
-                <Input placeholder="Ví dụ: Kỹ sư Lead" />
-              )}
+              <PositionSelect placeholder="Chọn chức danh..." />
             </Form.Item>
           </div>
 

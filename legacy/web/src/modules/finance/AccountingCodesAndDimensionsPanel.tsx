@@ -640,14 +640,15 @@ export const AccountingCodesAndDimensionsPanel: React.FC<AccountingCodesAndDimen
                 {
                   title: 'Đầu tài khoản yêu cầu gắn mã',
                   key: 'requiredAccounts',
-                  width: 260,
+                  width: 280,
                   render: (_: any, row: any, idx: number) => (
-                    <Input
-                      value={Array.isArray(row.requiredAccounts) ? row.requiredAccounts.join(', ') : String(row.requiredAccounts || '')}
-                      placeholder="VD: 641, 642, 154"
-                      onChange={(e) => {
-                        const list = e.target.value.split(',').map((s) => s.trim()).filter(Boolean);
-                        setStatRules((prev) => prev.map((r, i) => (i === idx ? { ...r, requiredAccounts: list } : r)));
+                    <CoaAccountSelect
+                      multiple
+                      leafOnly={false}
+                      value={Array.isArray(row.requiredAccounts) ? row.requiredAccounts : String(row.requiredAccounts || '').split(',').map((s) => s.trim()).filter(Boolean)}
+                      placeholder="Chọn tài khoản (VD: 641, 642, 154)"
+                      onChange={(list) => {
+                        setStatRules((prev) => prev.map((r, i) => (i === idx ? { ...r, requiredAccounts: Array.isArray(list) ? list : [] } : r)));
                       }}
                     />
                   ),

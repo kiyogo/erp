@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
+import { DepartmentSelect, PartnerNameField, PositionSelect } from '../finance/FinanceMasterSelects';
 import {
   PlusOutlined,
   SearchOutlined,
@@ -1617,7 +1618,22 @@ export const ContractsModule: React.FC<ContractsModuleProps> = ({ scope = 'docum
                   label="Tên công ty hoặc tổ chức đối tác"
                   rules={[{ required: true, message: 'Vui lòng nhập tên đối tác' }]}
                 >
-                  <Input disabled={isEditingSigned} placeholder="Nhập tên công ty hoặc tổ chức đối tác" />
+                  <PartnerNameField
+                    type="partner"
+                    allowWalkIn
+                    disabled={isEditingSigned}
+                    placeholder="Chọn công ty hoặc tổ chức đối tác"
+                    onSelectContact={(contact) => {
+                      if (!contact) return;
+                      form.setFieldsValue({
+                        ...(contact.taxCode ? { partyBTaxCode: contact.taxCode } : {}),
+                        ...(contact.contactPerson ? { partyBRepresentative: contact.contactPerson } : {}),
+                        ...(contact.phone ? { partyBPhone: contact.phone } : {}),
+                        ...(contact.email ? { partyBEmail: contact.email } : {}),
+                        ...(contact.address ? { partyBAddress: contact.address } : {}),
+                      });
+                    }}
+                  />
                 </Form.Item>
 
                 <Form.Item
@@ -1824,19 +1840,11 @@ export const ContractsModule: React.FC<ContractsModuleProps> = ({ scope = 'docum
               </Form.Item>
 
               {visibleContractField('department') && <Form.Item name="department" label="Phòng ban hoặc đơn vị phụ trách" rules={[{ required: true, message: 'Vui lòng chọn phòng ban phụ trách' }]}>
-                {orgUnitOptions.length > 0 ? (
-                  <Select disabled={isEditingSigned} options={orgUnitOptions} placeholder="Chọn phòng ban hoặc đơn vị" />
-                ) : (
-                  <Input disabled={isEditingSigned} placeholder="Nhập tên phòng ban hoặc đơn vị" />
-                )}
+                <DepartmentSelect disabled={isEditingSigned} placeholder="Chọn phòng ban hoặc đơn vị" />
               </Form.Item>}
 
               {visibleContractField('position') && <Form.Item name="position" label="Vị trí hoặc vai trò hợp tác" rules={[{ required: true, message: 'Vui lòng chọn vị trí công tác' }]}>
-                {positionOptions.length > 0 ? (
-                  <Select disabled={isEditingSigned} options={positionOptions} placeholder="Chọn vị trí hoặc vai trò" />
-                ) : (
-                  <Input disabled={isEditingSigned} placeholder="Nhập vị trí hoặc vai trò" />
-                )}
+                <PositionSelect disabled={isEditingSigned} placeholder="Chọn vị trí hoặc vai trò" />
               </Form.Item>}
 
               {visibleContractField('contractValue') && <Form.Item name="contractValue" label="Tổng giá trị hợp đồng">

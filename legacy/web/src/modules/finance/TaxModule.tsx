@@ -1,4 +1,4 @@
-import { CoaAccountSelect } from './FinanceMasterSelects';
+import { CoaAccountSelect, DepartmentSelect } from './FinanceMasterSelects';
 import { EmployeeNameField } from '../hr/EmployeeNameField';
 import { dataService } from '../../services/dataService';
 import React, { useEffect, useRef, useState } from 'react';
@@ -883,7 +883,7 @@ export const TaxModule: React.FC = () => {
             </Form.Item>
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-            <Form.Item name="businessUnit" label="Đơn vị hoặc chi nhánh"><Input maxLength={180} /></Form.Item>
+            <Form.Item name="businessUnit" label="Đơn vị hoặc chi nhánh"><DepartmentSelect placeholder="Chọn đơn vị hoặc chi nhánh" /></Form.Item>
             <Form.Item name="assignee" label="Người phụ trách"><EmployeeNameField placeholder="Chọn nhân sự" /></Form.Item>
           </div>
           <Form.Item name="notes" label="Ghi chú nội bộ"><Input maxLength={1000} /></Form.Item>

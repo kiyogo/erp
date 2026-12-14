@@ -4,6 +4,7 @@ import { Alert, Button, Input, Modal, Select, Tag, message } from '../../custom-
 import { KTable } from '../../components/KTable';
 import { ExportMenuButton } from '../../components/common/ExportMenuButton';
 import { generalLedgerApi } from '../../api/endpoints';
+import { InventoryItemSelect } from './FinanceMasterSelects';
 
 const fmtVnd = (n: number) => `${Math.round(Number(n) || 0).toLocaleString('vi-VN')} ₫`;
 const todayIso = () =>
@@ -210,8 +211,22 @@ export const InventoryUomAndFourMethodsPanel: React.FC<{ products: Array<{ key: 
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14, marginTop: 14 }}>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
             <div>
-              <div style={{ fontSize: 13, marginBottom: 4 }}>Mã SKU</div>
-              <Input value={uomDraft.sku} onChange={(e: any) => setUomDraft((p) => ({ ...p, sku: e.target.value }))} placeholder="SP-001" />
+              <div style={{ fontSize: 13, marginBottom: 4 }}>Mã hàng hóa</div>
+              <InventoryItemSelect
+                valueKey="sku"
+                value={uomDraft.sku}
+                onChange={(sku) => setUomDraft((p) => ({ ...p, sku }))}
+                onSelectItem={(item) => {
+                  if (!item) return;
+                  setUomDraft((p) => ({
+                    ...p,
+                    sku: item.sku || item.key || p.sku,
+                    itemName: item.name || p.itemName,
+                    baseUnit: item.unit || p.baseUnit,
+                  }));
+                }}
+                placeholder="Chọn hàng hóa từ kho"
+              />
             </div>
             <div>
               <div style={{ fontSize: 13, marginBottom: 4 }}>Tên mặt hàng</div>

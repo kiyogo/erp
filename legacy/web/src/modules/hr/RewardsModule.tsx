@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { DepartmentSelect } from '../finance/FinanceMasterSelects';
 import {
   PlusOutlined,
   SearchOutlined,
@@ -429,7 +430,7 @@ export const RewardsModule: React.FC = () => {
               <EmployeeSelect valueKey="id" placeholder="Chọn nhân sự trong hệ thống" onSelectEmployee={(employee) => { if (employee) form.setFieldsValue({ department: employee.department }); }} />
             </Form.Item>
             <Form.Item name="department" label="Phòng ban trực thuộc" rules={[{ required: true }]}>
-              {deptOptions.length ? <Select options={deptOptions} placeholder="Chọn phòng ban..." /> : <Input placeholder="Nhập phòng ban" />}
+              <DepartmentSelect placeholder="Chọn phòng ban..." />
             </Form.Item>
           </div>
 

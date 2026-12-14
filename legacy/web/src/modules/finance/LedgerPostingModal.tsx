@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Alert, Button, Input, Modal, message } from '../../custom-ui';
+import { Alert, Button, Modal, message } from '../../custom-ui';
 import { DialogPaginationBar, useDialogPagination } from '../../components/DialogPaginationBar';
 import { financeLedgerPostingApi, type LedgerPreviewLine, type LedgerSourceKind } from '../../api/endpoints';
+import { CoaAccountSelect } from './FinanceMasterSelects';
 
 const formatMoney = (value: number) => (value ? value.toLocaleString('vi-VN') : '');
 
@@ -84,14 +85,18 @@ export const LedgerPostingModal: React.FC<Props> = ({ target, onClose, onPosted 
         <Alert type="info" showIcon message="Bút toán dựng từ chứng từ; đổi mã tài khoản chi tiết nếu danh mục của bạn khác. Đã ghi sổ thì không ghi lại. Không ghi sổ cả đơn bán và hóa đơn đầu ra của cùng một giao dịch vì doanh thu sẽ bị ghi hai lần." />
         {meta && <div style={{ margin: '12px 0', color: 'var(--text-muted, #64748B)' }}>Số chứng từ {meta.voucherCode}, ngày hạch toán {meta.entryDate}, tổng {formatMoney(meta.amount)} ₫</div>}
         <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-          <thead><tr style={{ color: 'var(--text-muted, #64748B)', textAlign: 'left' }}><th style={{ width: 150 }}>Tài khoản</th><th style={{ textAlign: 'right' }}>Nợ</th><th style={{ textAlign: 'right' }}>Có</th><th style={{ paddingLeft: 12 }}>Nội dung</th></tr></thead>
+          <thead><tr style={{ color: 'var(--text-muted, #64748B)', textAlign: 'left' }}><th style={{ width: 220 }}>Tài khoản</th><th style={{ textAlign: 'right' }}>Nợ</th><th style={{ textAlign: 'right' }}>Có</th><th style={{ paddingLeft: 12 }}>Nội dung</th></tr></thead>
           <tbody>
             {linesPager.pageItems.map((line, pageIdx) => {
               const index = linesPager.startIndex + pageIdx;
               return (
                 <tr key={`${line.defaultAccount}-${index}`}>
                   <td style={{ padding: '4px 0' }}>
-                    <Input value={accounts[line.defaultAccount] ?? line.account} onChange={(event: React.ChangeEvent<HTMLInputElement>) => setAccounts((current) => ({ ...current, [line.defaultAccount]: event.target.value }))} placeholder={line.alternatives.slice(0, 3).join(', ')} />
+                    <CoaAccountSelect
+                      value={accounts[line.defaultAccount] ?? line.account}
+                      onChange={(nextVal) => setAccounts((current) => ({ ...current, [line.defaultAccount]: nextVal }))}
+                      placeholder={line.alternatives.slice(0, 3).join(', ') || 'Chọn tài khoản'}
+                    />
                   </td>
                   <td style={{ textAlign: 'right' }}>{formatMoney(line.debit)}</td>
                   <td style={{ textAlign: 'right' }}>{formatMoney(line.credit)}</td>
