@@ -1,4 +1,5 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   RobotOutlined,
   PlusOutlined,
@@ -31,6 +32,8 @@ import { Modal, Input, Select, Button, Tag, Alert, Checkbox, message } from '../
 import { BrandLogoBadge } from '../../components/BrandLogo';
 import { KTable } from '../../components/KTable';
 import { AiMarkdown } from './AiMarkdown';
+import { useOsStore } from '../../os/osStore';
+import { ADMIN_OS_APPS, findOsAppForPath } from '../../os/osApps';
 import api from '../../api/axios';
 import {
   aiAgentApi,
@@ -310,6 +313,7 @@ const ToolCallCard: React.FC<{ call: AiToolCallRecord }> = ({ call }) => {
 };
 
 export const AiAgentModule: React.FC = () => {
+  const navigate = useNavigate();
   const [activeTab, setActiveTab] = useState<ActiveTab>('agent');
   const [loadingInit, setLoadingInit] = useState(false);
 
@@ -1013,6 +1017,57 @@ export const AiAgentModule: React.FC = () => {
     }
   };
 
+  const applyVicoUiAction = (action: any) => {
+    if (!action || typeof action !== 'object') return;
+    if (action.type === 'update_settings') {
+      const osPatch = action.osPatch && typeof action.osPatch === 'object' ? action.osPatch : {};
+      const appearancePatch = action.appearancePatch && typeof action.appearancePatch === 'object' ? action.appearancePatch : {};
+      if (Object.keys(osPatch).length > 0) {
+        useOsStore.getState().updatePreferences(osPatch);
+      }
+      if (Object.keys(appearancePatch).length > 0) {
+        const keyMap: Record<string, string> = {
+          theme: 'kiyovn_theme',
+          language: 'kiyovn_language',
+          formDisplayMode: 'kiyovn_form_display_mode',
+          sidebarMenuMode: 'kiyovn_sidebar_menu_mode',
+          hoverMode: 'kiyovn_sidebar_hover_mode',
+          inlineAccordionMode: 'kiyovn_inline_accordion_mode',
+          workspaceTabMode: 'kiyovn_workspace_tab_mode',
+          dialogAutoCloseMode: 'kiyovn_dialog_auto_close_mode',
+        };
+        try {
+          for (const [k, v] of Object.entries(appearancePatch)) {
+            const storageKey = keyMap[k];
+            if (storageKey && v !== undefined && v !== null) {
+              localStorage.setItem(storageKey, String(v));
+            }
+          }
+          window.dispatchEvent(new Event('kiyovn-settings-updated'));
+        } catch {
+          // Ignore storage quota errors
+        }
+      }
+      message.success('Vico đã áp dụng cài đặt giao diện mới.');
+      return;
+    }
+    if (action.type === 'navigate') {
+      const targetPath = String(action.path || '/admin/dashboard').trim();
+      const targetAppId = String(action.appId || '').trim();
+      const store = useOsStore.getState();
+      if (store.preferences.shellMode === 'os') {
+        const app = (targetAppId ? ADMIN_OS_APPS.find((a) => a.id === targetAppId) : null)
+          || findOsAppForPath(targetPath, ADMIN_OS_APPS)
+          || ADMIN_OS_APPS[0];
+        if (app) {
+          store.openApp(app, targetPath);
+          return;
+        }
+      }
+      navigate(targetPath);
+    }
+  };
+
   const handleSendAgentPrompt = async (overrideText?: string) => {
     const isFromQuickOption = typeof overrideText === 'string';
     const text = (isFromQuickOption ? overrideText : promptInput).trim();
@@ -1121,6 +1176,8 @@ export const AiAgentModule: React.FC = () => {
 
           if (eventName === 'status') {
             setLiveStatus(payload.message || 'Đang xử lý...');
+          } else if (eventName === 'ui_action') {
+            applyVicoUiAction(payload);
           } else if (eventName === 'tool_call_start') {
             setLiveToolCalls((prev) => [...prev, payload]);
           } else if (eventName === 'tool_call_result') {
@@ -1388,8 +1445,10 @@ export const AiAgentModule: React.FC = () => {
 
   const mcpCategoryLabels: Record<string, string> = {
     system: 'Hệ thống',
+    ui_settings: 'Giao diện Web và OS',
     universal: 'Toàn quyền API',
     finance: 'Tài chính',
+    'Tài chính': 'Tài chính nâng cao',
     hr: 'Nhân sự',
     business: 'Doanh nghiệp',
     social_insurance: 'BHXH',
