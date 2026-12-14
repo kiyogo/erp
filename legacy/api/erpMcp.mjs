@@ -8,6 +8,12 @@ import { computeLoanMaturitySplit, evaluateCustomerCreditLimit } from './tradeAn
 import { mergeFxRates, scanCatalogCodeIssues } from './fxAndCatalogCodeEngine.mjs';
 import { computeElevenPointAuditReport, scanRiskySupplierExposure } from './misaGapP1Engine.mjs';
 import {
+  runWorkspaceReview,
+  findAssetCandidatesFromFinance,
+  verifyWalletOrBankBalance,
+  VICO_REVIEW_GROUPS,
+} from './vicoReview.mjs';
+import {
   createExtendedMcpTools,
   selectMcpToolsForPrompt,
   compactToolForLlm,
@@ -1277,21 +1283,83 @@ export const ERP_MCP_TOOLS = [
     },
   },
   {
-    name: 'erp_call_api',
-    label: 'Gọi API ERP bất kỳ (Toàn quyền)',
-    category: 'universal',
-    description: 'Gọi trực tiếp bất kỳ endpoint API nào của hệ thống ERP (GET, POST, PUT, PATCH, DELETE tới /api/v1/...) bằng quyền của người dùng hiện tại để làm 100% mọi thao tác trên web.',
+    name: 'erp_review_workspace',
+    label: 'Rà soát toàn diện các phân hệ KIYOVN ERP',
+    category: 'system',
+    description: 'Chủ động rà soát chéo toàn bộ 14 nhóm phân hệ được phép truy cập (Tài sản/CCDC, Kho, Mua hàng, Bán hàng, POS/COD/Sàn, Quỹ/Ngân hàng/Ví, Công nợ 131/331, Hóa đơn điện tử, Thuế, Sổ Cái 11 nhóm, Nhân sự/Lương/Bảo hiểm, CRM/Dịch vụ, Dự án/Công việc/Quy trình, Văn phòng/Quản trị). Dùng NGAY khi người dùng hỏi "còn gì chưa làm", "check hết", "thiếu gì", "ổn chưa", "còn mấy cái khác" hoặc "kiểm tra tháng trước".',
     inputSchema: {
       type: 'object',
       properties: {
-        method: { type: 'string', enum: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'] },
-        path: { type: 'string', description: 'Đường dẫn API, ví dụ: /finance/overview, /employees, /tasks' },
+        groups: {
+          type: 'array',
+          items: { type: 'string' },
+          description: `Danh sách nhóm cần kiểm (để trống để kiểm toàn bộ 14 nhóm): ${VICO_REVIEW_GROUPS.map((g) => g.key).join(', ')}`,
+        },
+        excludeGroups: { type: 'array', items: { type: 'string' }, description: 'Các nhóm đã kiểm ở lượt trước muốn bỏ qua' },
+        periodPreset: { type: 'string', enum: ['', 'today', 'this_month', 'last_month', 'this_quarter', 'this_year', 'all'] },
+        dateFrom: { type: 'string', description: 'Từ ngày YYYY-MM-DD (giờ Việt Nam GMT+7)' },
+        dateTo: { type: 'string', description: 'Đến ngày YYYY-MM-DD (giờ Việt Nam GMT+7)' },
+        companyId: { type: 'string' },
+        limitPerGroup: { type: 'number', description: 'Số phát hiện tối đa mỗi nhóm (mặc định 15)' },
+      },
+    },
+    handler: async (args, context) => runWorkspaceReview(db, {
+      actor: context?.user || null,
+      groups: Array.isArray(args.groups) ? args.groups : null,
+      excludeGroups: Array.isArray(args.excludeGroups) ? args.excludeGroups : [],
+      dateFrom: args.dateFrom || '',
+      dateTo: args.dateTo || '',
+      periodPreset: args.periodPreset || '',
+      companyId: args.companyId || '',
+      limitPerGroup: args.limitPerGroup || 15,
+    }),
+  },
+  {
+    name: 'finance_verify_wallet_balance',
+    label: 'Đối chiếu số dư thực tế Ngân hàng và Ví trung gian',
+    category: 'finance',
+    description: 'Kiểm chứng chính xác công thức Số dư đầu kỳ + Tiền vào - Tiền ra - Phí chưa trừ = Số dư cuối kỳ cho từng tài khoản ngân hàng/ví trung gian (MBBank, Vietcombank, TheSieuRe...), tách riêng phí đã trừ và phí chưa trừ, không tự suy diễn chênh lệch thành phí.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        bankAccountId: { type: 'string', description: 'ID tài khoản ngân hàng/ví (để trống để kiểm toàn bộ)' },
+        query: { type: 'string', description: 'Tên ngân hàng/ví hoặc số tài khoản cần lọc' },
+        periodPreset: { type: 'string', enum: ['', 'today', 'this_month', 'last_month', 'this_quarter', 'this_year', 'all'] },
+        dateFrom: { type: 'string' },
+        dateTo: { type: 'string' },
+      },
+    },
+    handler: async (args) => verifyWalletOrBankBalance(db, args || {}),
+  },
+  {
+    name: 'erp_call_api',
+    label: 'Tra cứu đọc API ERP (Chỉ đọc an toàn)',
+    category: 'universal',
+    description: 'Chỉ hỗ trợ đọc GET các đường dẫn tra cứu an toàn trong phạm vi quyền người dùng hiện tại. Mọi thao tác ghi phải dùng công cụ nghiệp vụ có kiểm tra riêng.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        method: { type: 'string', enum: ['GET'] },
+        path: { type: 'string', description: 'Đường dẫn API GET hợp lệ, ví dụ: /finance/overview, /employees, /tasks' },
         query: { type: 'object' },
-        body: { type: 'object' },
       },
       required: ['method', 'path'],
     },
-    handler: async (args, context) => callInternalErpApi(context, args),
+    handler: async (args, context) => {
+      const m = String(args?.method || 'GET').toUpperCase();
+      if (m !== 'GET') {
+        throw new Error('Không cho phép gọi HTTP ghi tùy ý qua erp_call_api. Hãy dùng công cụ nghiệp vụ chuyên biệt.');
+      }
+      const p = String(args?.path || '').trim();
+      if (!p.startsWith('/') || /\.\.|\/\/|@|http:/i.test(p)) {
+        throw new Error('Đường dẫn tra cứu không hợp lệ.');
+      }
+      const allowedPrefixes = ['/finance/', '/tax-hub/', '/employees', '/users', '/contracts', '/tasks', '/crm/', '/assets', '/documents', '/workflows', '/tickets', '/admin/integrity', '/system/company-profile', '/collections/'];
+      if (!allowedPrefixes.some((pref) => p.startsWith(pref))) {
+        throw new Error(`Đường dẫn ${p} không nằm trong danh sách tra cứu được phép.`);
+      }
+      return callInternalErpApi(context, { method: 'GET', path: p, query: args?.query });
+    },
   },
   {
     name: 'erp_global_search',
@@ -2527,12 +2595,14 @@ export const ERP_MCP_TOOLS = [
     name: 'assets_list_all',
     label: 'Tra cứu Tài sản, Cấp phát, Sửa chữa, Khấu hao',
     category: 'assets',
-    description: 'Xem danh mục tài sản, cấp phát thu hồi, bảo trì sửa chữa, điều chuyển, khấu hao và bản quyền phần mềm.',
+    description: 'Xem danh mục tài sản có phân trang đầy đủ (không cắt ngầm khi vượt 500 dòng), cấp phát thu hồi, bảo trì sửa chữa, điều chuyển, khấu hao và bản quyền phần mềm.',
     inputSchema: {
       type: 'object',
       properties: {
         section: { type: 'string', enum: ['all', 'allocations', 'repairs', 'transfers', 'depreciation', 'licenses'] },
         search: { type: 'string', description: 'Từ khóa tìm theo tên/mã tài sản (để trống để xem toàn bộ danh mục)' },
+        limit: { type: 'number', description: 'Số dòng mỗi trang (mặc định 100, tối đa 500)' },
+        offset: { type: 'number', description: 'Vị trí bắt đầu trang tiếp theo (mặc định 0)' },
       },
     },
     handler: async (args, context) => {
@@ -2546,13 +2616,29 @@ export const ERP_MCP_TOOLS = [
       const normSearch = normalizeText(rawSearch);
       const genericIgnore = new Set(['tai san', 'thu chi', 'sao ke', 'all', 'tat ca', 'danh muc']);
       const effectiveSearch = genericIgnore.has(normSearch) ? '' : rawSearch;
-      const [allAssetItems, multi] = await Promise.all([
-        queryCollectionScope('asset_items', '', 200),
-        queryMultipleScopes(['asset_items', 'assets', 'asset_consumables', 'asset_audits'], effectiveSearch, 50),
-      ]);
+      const limit = Math.max(10, Math.min(500, Number(args.limit || 100)));
+      const offset = Math.max(0, Number(args.offset || 0));
+
+      const allRows = await db.prepare(
+        "SELECT record_key, payload_json, updated_at FROM collection_records WHERE scope IN ('asset_items', 'assets') ORDER BY updated_at DESC, record_key ASC",
+      ).all();
+      const parsedAll = allRows.map((r) => ({ key: r.record_key, ...safeJsonParse(r.payload_json, {}) }));
+      const filtered = effectiveSearch
+        ? parsedAll.filter((a) => normalizeText(`${a.code || ''} ${a.name || ''} ${a.serialNumber || ''} ${a.department || ''} ${a.assignedTo || ''}`).includes(normalizeText(effectiveSearch)))
+        : parsedAll;
+      const pageItems = filtered.slice(offset, offset + limit);
+      const remainingCount = Math.max(0, filtered.length - (offset + pageItems.length));
+
       return {
-        totalAssetsInSystem: allAssetItems.totalMatched,
-        ...multi,
+        checkedAt: nowIso(),
+        totalAssetsInSystem: parsedAll.length,
+        totalMatched: filtered.length,
+        returnedCount: pageItems.length,
+        remainingCount,
+        truncated: remainingCount > 0,
+        nextOffset: remainingCount > 0 ? offset + pageItems.length : null,
+        filters: { search: effectiveSearch, limit, offset },
+        items: pageItems,
       };
     },
   },
@@ -2560,193 +2646,22 @@ export const ERP_MCP_TOOLS = [
     name: 'assets_find_candidates_from_finance',
     label: 'Tìm khoản mua tài sản từ Sổ Thu chi, Sao kê và Chứng từ mua hàng',
     category: 'assets',
-    description: 'Quét 100% các khoản tiền ra trong Sổ Thu chi (phiếu Chi), Sao kê ngân hàng (tiền ra), Chứng từ mua hàng và Sổ Cái (TK 153/211/242) để tìm toàn bộ khoản mua thiết bị, linh kiện máy tính, máy chủ, công cụ dụng cụ, phần mềm/chữ ký số chưa được thêm vào Danh mục tài sản. LUÔN gọi công cụ này ĐẦU TIÊN khi người dùng nhờ thêm tài sản từ thu chi hoặc sao kê ngân hàng.',
+    description: 'Quét và gộp chống trùng các khoản mua thiết bị từ Chứng từ mua hàng, Hóa đơn đầu vào, Sổ Thu chi và Sao kê ngân hàng, tự tách hàng mua để bán/giữ hộ/đi thuê khỏi thiết bị nội bộ chưa lập thẻ tài sản.',
     inputSchema: {
       type: 'object',
       properties: {
-        includeAllOutflows: { type: 'boolean', description: 'true để trả thêm toàn bộ khoản chi còn lại (mặc định true)' },
+        includeAllOutflows: { type: 'boolean', description: 'true để trả thêm các khoản chi còn lại (mặc định true)' },
+        periodPreset: { type: 'string', enum: ['', 'today', 'this_month', 'last_month', 'this_quarter', 'this_year', 'all'] },
+        dateFrom: { type: 'string' },
+        dateTo: { type: 'string' },
       },
     },
-    handler: async (args) => {
-      const includeAll = args.includeAllOutflows !== false;
-      const [cashOutRows, bankOutRows, purchaseDocs, existingAssetRows] = await Promise.all([
-        db.prepare("SELECT * FROM finance_cash_transactions WHERE transaction_type = 'Chi' AND status <> 'Đã hủy' ORDER BY transaction_date DESC, created_at DESC LIMIT 500").all().catch(() => []),
-        db.prepare("SELECT * FROM tax_hub_bank_transactions WHERE transfer_type = 'out' ORDER BY transaction_date DESC, created_at DESC LIMIT 500").all().catch(() => []),
-        db.prepare("SELECT * FROM finance_documents WHERE document_type = 'purchase' AND status <> 'Đã hủy' ORDER BY document_date DESC LIMIT 200").all().catch(() => []),
-        db.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope IN ('asset_items', 'assets') ORDER BY updated_at DESC LIMIT 500").all().catch(() => []),
-      ]);
-
-      const existingAssets = existingAssetRows.map((r) => ({ key: r.record_key, ...safeJsonParse(r.payload_json, {}) }));
-      const existingTextIndex = existingAssets.map((a) => normalizeText(`${a.code || ''} ${a.name || ''} ${a.notes || ''} ${a.ownershipProof || ''} ${a.originalPrice || ''}`));
-
-      const linkedBankTxIds = new Set(
-        cashOutRows
-          .map((c) => String(c.source_document || ''))
-          .filter((s) => s.startsWith('bank-tx:'))
-          .map((s) => s.replace(/^bank-tx:/, '')),
-      );
-
-      const classifyCandidate = ({ text, category, amount }) => {
-        const hay = normalizeText(`${category || ''} ${text || ''}`);
-        const amt = Math.round(Math.abs(Number(amount || 0)));
-        const isAssetOrTool = /(linh kien|may tinh|main\b|x99|cpu|xeon|e5\b|ram\b|ssd|nvme|hdd|nguon\b|psu|gpu|vga|card man hinh|man hinh|laptop|macbook|pc\b|may chu|server|switch|router|wifi|camera|may in|may chieu|ban ghe|tu ho so|dieu hoa|may lanh|thiet bi|cong cu dung cu|ccdc|tai san|tscd|o to|xe may|dien thoai|ipad|tablet|shopee.*linh kien|chu ky so|usb token|ban quyen)/.test(hay);
-        const isDigitalOrIntangible = /(chu ky so|usb token|ban quyen|phan mem)/.test(hay);
-        const isServerOrIt = /(x99|xeon|e5|server|may chu|rack|idc|switch)/.test(hay);
-        const isItDevice = /(linh kien|may tinh|main|cpu|ram|ssd|nguon|laptop|macbook|pc|man hinh|may in|thiet bi|camera|router|wifi|dien thoai)/.test(hay);
-        const isFurniture = /(ban ghe|tu ho so|noi that|dieu hoa|may lanh)/.test(hay);
-        const isVehicle = /(o to|xe may|phuong tien|van tai)/.test(hay);
-
-        let suggestedCategory = 'Thiết bị IT';
-        if (isServerOrIt) suggestedCategory = 'Máy chủ & Hạ tầng IDC';
-        else if (isItDevice || isDigitalOrIntangible) suggestedCategory = 'Thiết bị IT';
-        else if (isFurniture) suggestedCategory = 'Nội thất văn phòng';
-        else if (isVehicle) suggestedCategory = 'Phương tiện & Vận chuyển';
-
-        const suggestedAssetClass = amt >= 30_000_000
-          ? (isDigitalOrIntangible ? 'Tài sản cố định vô hình' : 'Tài sản cố định hữu hình')
-          : 'Công cụ dụng cụ';
-        const suggestedDepreciationMonths = amt >= 30_000_000 ? 36 : 12;
-
-        return {
-          isAssetOrTool,
-          suggestedCategory,
-          suggestedAssetClass,
-          suggestedDepreciationMonths,
-        };
-      };
-
-      const inferCleanAssetName = (rawText, category) => {
-        const cleaned = String(rawText || '')
-          .replace(/\bMBCT\b/gi, '')
-          .replace(/\bTHANH TOAN\b/gi, '')
-          .replace(/\b[A-Z0-9]{6,}\/\d{4,}\b/g, '')
-          .replace(/\s+/g, ' ')
-          .trim();
-        if (cleaned.length >= 4) return cleaned.slice(0, 120);
-        return String(category || 'Thiết bị / Công cụ dụng cụ').trim();
-      };
-
-      const isAlreadyRecorded = (code, amount, text) => {
-        const normCode = normalizeText(code);
-        const amtStr = String(Math.round(Math.abs(Number(amount || 0))));
-        const normTxt = normalizeText(text).slice(0, 32);
-        return existingTextIndex.some((idx) => (
-          (normCode && idx.includes(normCode))
-          || (amtStr && idx.includes(amtStr) && normTxt && idx.includes(normTxt.slice(0, 16)))
-        ));
-      };
-
-      const unifiedOutflows = [];
-      for (const c of cashOutRows) {
-        const lines = safeJsonParse(c.journal_lines_json, []);
-        const firstLine = Array.isArray(lines) && lines[0] ? lines[0] : {};
-        const amount = Math.round(Math.abs(Number(c.amount || 0)));
-        const memo = String(c.note || '').trim();
-        const bankTxId = String(c.source_document || '').startsWith('bank-tx:')
-          ? String(c.source_document).replace(/^bank-tx:/, '')
-          : '';
-        const cls = classifyCandidate({ text: memo, category: c.category, amount });
-        const debitAcc = String(firstLine.debitAccount || firstLine.debit_account || '');
-        const isAssetAccount = /^(153|211|213|242)/.test(debitAcc);
-        unifiedOutflows.push({
-          source: 'cash_voucher',
-          cashVoucherId: c.id,
-          voucherCode: c.code,
-          bankTxId,
-          date: String(c.transaction_date || '').slice(0, 10),
-          amount,
-          counterparty: c.counterparty || c.payer_name || '',
-          category: c.category || '',
-          debitAccount: debitAcc,
-          creditAccount: String(firstLine.creditAccount || firstLine.credit_account || ''),
-          content: memo.slice(0, 220),
-          isAssetCandidate: cls.isAssetOrTool || isAssetAccount,
-          suggestedName: inferCleanAssetName(memo, c.category),
-          suggestedAssetCategory: cls.suggestedCategory,
-          suggestedAssetClass: cls.suggestedAssetClass,
-          suggestedDepreciationMonths: cls.suggestedDepreciationMonths,
-          alreadyRecordedAsAsset: isAlreadyRecorded(c.code, amount, memo),
-        });
-      }
-
-      // Include any bank outflows NOT yet posted to Sổ Thu chi
-      for (const b of bankOutRows) {
-        if (linkedBankTxIds.has(b.id)) continue;
-        const raw = safeJsonParse(b.raw_json, {});
-        const amount = Math.round(Math.abs(Number(b.amount ?? raw.transferAmount ?? 0)));
-        const memo = String(b.content || '').trim();
-        const cp = String(raw.counterAccountName || raw.counterparty || raw.receiverName || '').trim();
-        const cls = classifyCandidate({ text: memo, category: '', amount });
-        unifiedOutflows.push({
-          source: 'bank_statement_unposted',
-          cashVoucherId: '',
-          voucherCode: b.reference_code || '',
-          bankTxId: b.id,
-          date: String(b.transaction_date || '').slice(0, 10),
-          amount,
-          counterparty: cp,
-          category: 'Sao kê ngân hàng (chưa ghi Sổ Thu chi)',
-          debitAccount: '',
-          creditAccount: '112',
-          content: memo.slice(0, 220),
-          isAssetCandidate: cls.isAssetOrTool,
-          suggestedName: inferCleanAssetName(memo, 'Thiết bị mua qua ngân hàng'),
-          suggestedAssetCategory: cls.suggestedCategory,
-          suggestedAssetClass: cls.suggestedAssetClass,
-          suggestedDepreciationMonths: cls.suggestedDepreciationMonths,
-          alreadyRecordedAsAsset: isAlreadyRecorded(b.reference_code || b.id, amount, memo),
-        });
-      }
-
-      for (const d of purchaseDocs) {
-        const amount = Math.round(Math.abs(Number(d.total_amount || 0)));
-        const memo = String(d.description || '').trim();
-        const cls = classifyCandidate({ text: memo, category: 'Chứng từ mua hàng', amount });
-        unifiedOutflows.push({
-          source: 'purchase_document',
-          cashVoucherId: '',
-          voucherCode: d.code || '',
-          bankTxId: '',
-          date: String(d.document_date || '').slice(0, 10),
-          amount,
-          counterparty: d.partner_name || '',
-          category: 'Chứng từ mua hàng',
-          debitAccount: '',
-          creditAccount: '',
-          content: memo.slice(0, 220),
-          isAssetCandidate: cls.isAssetOrTool,
-          suggestedName: inferCleanAssetName(memo, d.partner_name),
-          suggestedAssetCategory: cls.suggestedCategory,
-          suggestedAssetClass: cls.suggestedAssetClass,
-          suggestedDepreciationMonths: cls.suggestedDepreciationMonths,
-          alreadyRecordedAsAsset: isAlreadyRecorded(d.code, amount, memo),
-        });
-      }
-
-      const recommendedAssetCandidates = unifiedOutflows.filter((x) => x.isAssetCandidate && !x.alreadyRecordedAsAsset);
-      const otherOutflows = includeAll ? unifiedOutflows.filter((x) => !x.isAssetCandidate || x.alreadyRecordedAsAsset) : [];
-
-      return {
-        existingAssetsCount: existingAssets.length,
-        existingAssets: existingAssets.slice(0, 20).map((a) => ({
-          key: a.key,
-          code: a.code || '',
-          name: a.name || '',
-          originalPrice: Number(a.originalPrice || 0),
-          purchaseDate: a.purchaseDate || '',
-          status: a.status || '',
-        })),
-        summary: {
-          totalOutflowsChecked: unifiedOutflows.length,
-          recommendedCandidatesCount: recommendedAssetCandidates.length,
-          recommendedCandidatesTotalVnd: recommendedAssetCandidates.reduce((s, x) => s + x.amount, 0),
-          otherOutflowsCount: otherOutflows.length,
-          legalNote: 'Theo Thông tư 45/2013/TT-BTC: tài sản có nguyên giá dưới 30.000.000 đ được phân loại là Công cụ dụng cụ (CCDC); từ 30.000.000 đ trở lên phân loại là Tài sản cố định (TSCĐ).',
-        },
-        recommendedAssetCandidates,
-        otherOutflows: otherOutflows.slice(0, 50),
-      };
-    },
+    handler: async (args) => findAssetCandidatesFromFinance(db, {
+      includeAllOutflows: args?.includeAllOutflows !== false,
+      periodPreset: args?.periodPreset || '',
+      dateFrom: args?.dateFrom || '',
+      dateTo: args?.dateTo || '',
+    }),
   },
   {
     name: 'assets_create_item',
@@ -3461,18 +3376,18 @@ export const ERP_MCP_TOOLS = [
       const year = nowIso().slice(0, 4);
       const from = String(args.from || `${year}-01-01`).slice(0, 10);
       const to = String(args.to || `${year}-12-31`).slice(0, 10);
-      const [glRows, cashRows, bankRows, docRows, invRows, invTxRows, assetRows, prepRows, defRows, outInvRows, inInvRows, costRows] = await Promise.all([
+      const [glRows, cashRows, bankRows, docSqlRows, invRows, invTxRows, assetRows, prepRows, defRows, outInvRows, inInvSqlRows, costRows] = await Promise.all([
         db.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'finance_general_ledger'").all(),
         db.prepare('SELECT id, code, transaction_type AS type, source, amount, status, transaction_date FROM finance_cash_transactions').all(),
         db.prepare('SELECT id, bank_name FROM finance_bank_accounts').all(),
-        db.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'finance_documents'").all(),
+        db.prepare('SELECT id AS key, code, document_type AS documentType, subtype, partner_name AS partnerName, amount, paid_amount AS paidAmount, document_date AS documentDate, due_date AS dueDate, status FROM finance_documents').all(),
         db.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'finance_inventory'").all(),
         db.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'finance_inventory_transactions'").all(),
         db.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'asset_items'").all(),
         db.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'finance_prepaid'").all(),
         db.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'finance_deferred_revenue'").all(),
         db.prepare("SELECT id, invoice_series, invoice_number, issued_date, vat_amount, total_amount, status FROM tax_hub_einvoices WHERE status NOT IN ('cancelled', 'voided_draft')").all(),
-        db.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'finance_input_einvoices'").all(),
+        db.prepare("SELECT id AS key, invoice_series, invoice_number, invoice_date, seller_name, total_amount, vat_amount, payment_method, non_cash_required, non_cash_compliant, status FROM finance_input_einvoices WHERE status <> 'cancelled'").all(),
         db.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'finance_costing'").all(),
       ]);
       return computeElevenPointAuditReport({
@@ -3481,14 +3396,14 @@ export const ERP_MCP_TOOLS = [
         glEntries: glRows.map((r) => ({ ...safeJsonParse(r.payload_json, {}), key: r.record_key })),
         cashVouchers: cashRows,
         bankAccounts: bankRows,
-        documents: docRows.map((r) => ({ ...safeJsonParse(r.payload_json, {}), key: r.record_key })),
+        documents: docSqlRows,
         inventoryItems: invRows.map((r) => ({ ...safeJsonParse(r.payload_json, {}), key: r.record_key })),
         inventoryVouchers: invTxRows.map((r) => ({ ...safeJsonParse(r.payload_json, {}), key: r.record_key })),
         assets: assetRows.map((r) => ({ ...safeJsonParse(r.payload_json, {}), key: r.record_key })),
         prepaids: prepRows.map((r) => ({ ...safeJsonParse(r.payload_json, {}), key: r.record_key })),
         deferredRevenues: defRows.map((r) => ({ ...safeJsonParse(r.payload_json, {}), key: r.record_key })),
         outputEInvoices: outInvRows,
-        inputEInvoices: inInvRows.map((r) => ({ ...safeJsonParse(r.payload_json, {}), key: r.record_key })),
+        inputEInvoices: inInvSqlRows,
         costingRecords: costRows.map((r) => ({ ...safeJsonParse(r.payload_json, {}), key: r.record_key })),
       });
     },
@@ -3587,14 +3502,39 @@ export function getPublicToolDescriptors() {
   }));
 }
 
+const ADMIN_ONLY_TOOL_PREFIXES = ['finance_', 'admin_', 'system_send_email', 'erp_create_collection_record', 'erp_update_collection_record', 'erp_delete_collection_record', 'erp_call_api', 'assets_find_candidates_from_finance', 'assets_create_item'];
+
+function canUserRunMcpTool(tool, user) {
+  if (!user) return false;
+  const role = String(user.role || '').trim().toUpperCase();
+  if (role === 'ADMIN') return true;
+  if (ADMIN_ONLY_TOOL_PREFIXES.some((p) => tool.name.startsWith(p))) return false;
+  if (tool.category === 'finance' || tool.category === 'Tài chính' || tool.category === 'admin') return false;
+  return true;
+}
+
 export async function executeMcpTool(name, args, context) {
   const tool = ERP_MCP_TOOLS.find((t) => t.name === name);
   if (!tool) {
     throw new Error(`Không tìm thấy MCP tool: ${name}`);
   }
   const startedAt = Date.now();
+  if (context?.user && !canUserRunMcpTool(tool, context.user)) {
+    return {
+      ok: false,
+      code: 'FORBIDDEN',
+      name: tool.name,
+      label: tool.label,
+      error: 'Tài khoản hiện tại không có quyền thực thi công cụ này.',
+      durationMs: Date.now() - startedAt,
+    };
+  }
+  const timeoutMs = Number(context?.timeoutMs || 25000);
   try {
-    const result = await tool.handler(args && typeof args === 'object' ? args : {}, context);
+    const result = await Promise.race([
+      tool.handler(args && typeof args === 'object' ? args : {}, context),
+      new Promise((_, reject) => setTimeout(() => reject(new Error(`Công cụ ${tool.name} quá thời gian chờ (${timeoutMs}ms).`)), timeoutMs)),
+    ]);
     return {
       ok: true,
       name: tool.name,
@@ -3605,6 +3545,7 @@ export async function executeMcpTool(name, args, context) {
   } catch (err) {
     return {
       ok: false,
+      code: 'EXECUTION_ERROR',
       name: tool.name,
       label: tool.label,
       error: String(err?.message || err || 'Tool execution error'),

@@ -110,7 +110,7 @@ test('Every DB-backed ERP MCP tool executes cleanly without SQL column or schema
   ];
 
   for (const [name, args] of dbToolsToVerify) {
-    const res = await executeMcpTool(name, args, { user: { id: 'test' } });
+    const res = await executeMcpTool(name, args, { user: { id: 'test', role: 'ADMIN' } });
     assert.equal(res.ok, true, `MCP tool ${name} failed: ${res.error || 'unknown error'}`);
   }
 });

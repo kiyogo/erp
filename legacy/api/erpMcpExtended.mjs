@@ -34,11 +34,12 @@ export const CORE_ALWAYS_ON_TOOL_NAMES = new Set([
   'ui_ask_user',
   'ui_update_settings',
   'ui_navigate_or_open_app',
+  'erp_review_workspace',
+  'finance_verify_wallet_balance',
   'erp_load_tools',
   'erp_global_search',
   'erp_get_overview',
   'vico_memory_save',
-  'erp_call_api',
 ]);
 
 const DOMAIN_ROUTING_RULES = [
@@ -145,11 +146,13 @@ export function selectMcpToolsForPrompt(allTools, { userText = '', recentUserTex
   if (matchedCategories.has('assets')) {
     matchedCategories.add('finance');
   }
-  // Only fall back to general enterprise trio when NO specific domain matched at all
+  // Only fall back to general enterprise review + core domains when NO specific domain matched at all
   if (matchedCategories.size === 0) {
     matchedCategories.add('finance');
     matchedCategories.add('hr');
     matchedCategories.add('assets');
+    matchedCategories.add('crm');
+    matchedCategories.add('tasks');
     matchedCategories.add('ui_settings');
   }
 
