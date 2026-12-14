@@ -1,15 +1,1 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48" fill="none">
-<defs>
-
-  <linearGradient id="ai1" x1="7" y1="7" x2="41" y2="41" gradientUnits="userSpaceOnUse"><stop stop-color="#F472B6"/><stop offset="0.38" stop-color="#8B5CF6"/><stop offset="0.72" stop-color="#06B6D4"/><stop offset="1" stop-color="#10B981"/></linearGradient>
-  <linearGradient id="ai2" x1="12" y1="12" x2="36" y2="36" gradientUnits="userSpaceOnUse"><stop stop-color="#FFFFFF" stop-opacity="0.95"/><stop offset="1" stop-color="#E0F2FE" stop-opacity="0.55"/></linearGradient>
-  <linearGradient id="ai3" x1="31" y1="7" x2="42" y2="18" gradientUnits="userSpaceOnUse"><stop stop-color="#FDE047"/><stop offset="1" stop-color="#F97316"/></linearGradient>
-
-</defs>
-
-  <rect x="7" y="7" width="34" height="34" rx="11" fill="url(#ai1)"/>
-  <rect x="7.8" y="7.8" width="32.4" height="32.4" rx="10.2" stroke="#FFFFFF" stroke-opacity="0.38" stroke-width="1"/>
-  <path d="M24 12.2C25.5 18.4 29.6 22.5 35.8 24C29.6 25.5 25.5 29.6 24 35.8C22.5 29.6 18.4 25.5 12.2 24C18.4 22.5 22.5 18.4 24 12.2Z" fill="url(#ai2)"/>
-  <circle cx="35.5" cy="12.5" r="3.4" fill="url(#ai3)"/>
-
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="48" height="48"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#8E74FF"/><stop offset=".55" stop-color="#5B3FE8"/><stop offset="1" stop-color="#4232C9"/></linearGradient></defs><rect width="32" height="32" rx="7" fill="url(#g)"/><path d="M23.5 11.5 16 25" stroke="#fff" stroke-opacity=".7" stroke-width="5.6" stroke-linecap="round" fill="none"/><path d="M8.5 11.5 16 25" stroke="#fff" stroke-width="5.6" stroke-linecap="round" fill="none"/><path d="M16 3Q16.6 7.6 20.2 8.2Q16.6 8.8 16 13.4Q15.4 8.8 11.8 8.2Q15.4 7.6 16 3Z" fill="#fff"/></svg>

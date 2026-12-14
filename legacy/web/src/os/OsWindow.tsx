@@ -143,7 +143,7 @@ const SidebarNavTree: React.FC<SidebarNavTreeProps> = ({
   );
 };
 
-export const OsWindow: React.FC<OsWindowProps> = ({
+const OsWindowInner: React.FC<OsWindowProps> = ({
   win,
   app,
   isFocused,
@@ -306,25 +306,38 @@ export const OsWindow: React.FC<OsWindowProps> = ({
 
     const onPointerUp = () => {
       cleanup();
-      el.style.transform = '';
-      el.style.borderRadius = '';
-      setIsInteracting(false);
       setSnapPreview(null);
-      if (!moved) return;
+      if (!moved) {
+        el.style.transform = '';
+        el.style.borderRadius = '';
+        setIsInteracting(false);
+        return;
+      }
 
       if (pendingSnap) {
+        el.style.transform = '';
+        el.style.borderRadius = '';
+        setIsInteracting(false);
         snapWindow(win.id, pendingSnap);
         return;
       }
 
       const finalX = Math.max(-currentWidth + 140, Math.min(vw - 140, Math.round(originX + lastDx)));
       const finalY = Math.max(0, Math.min(vh - 46, Math.round(originY + lastDy)));
+      // Commit final coordinates directly to DOM before clearing transform so zero jump/slide-back occurs
+      el.style.left = `${finalX}px`;
+      el.style.top = `${finalY}px`;
+      el.style.width = `${currentWidth}px`;
+      el.style.height = `${currentHeight}px`;
+      el.style.transform = '';
+      el.style.borderRadius = '';
       updateWindowRect(win.id, {
         x: finalX,
         y: finalY,
         width: currentWidth,
         height: currentHeight,
       });
+      requestAnimationFrame(() => setIsInteracting(false));
     };
 
     window.addEventListener('pointermove', onPointerMove);
@@ -384,8 +397,8 @@ export const OsWindow: React.FC<OsWindowProps> = ({
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
       window.removeEventListener('pointercancel', onUp);
-      setIsInteracting(false);
       updateWindowRect(win.id, liveRect);
+      requestAnimationFrame(() => setIsInteracting(false));
     };
 
     window.addEventListener('pointermove', onMove);
@@ -608,3 +621,5 @@ export const OsWindow: React.FC<OsWindowProps> = ({
     </div>
   );
 };
+
+export const OsWindow = React.memo(OsWindowInner);

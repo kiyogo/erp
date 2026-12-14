@@ -771,7 +771,7 @@ export const OsDesktopShell: React.FC<OsDesktopShellProps> = ({
 
   return (
     <div
-      className="kiyovn-os-root"
+      className={`kiyovn-os-root ${effectivePreset.tone === 'dark' || isSystemDark ? 'is-dark-wallpaper' : ''}`}
       onPointerDown={() => {
         closeAllFlyouts();
         setContextMenu(null);
