@@ -708,16 +708,29 @@ html.theme-dark .kiyovn-os-window.is-focused {
   min-height: 0 !important;
 }
 
-/* Larger, crisper icons across all buttons (no tiny 10px icons) */
+/* Larger, crisper icons across all buttons (never flex-shrink into a tiny dot when window narrows) */
 .ant-btn .anticon,
-.ant-btn .anticon svg,
 .ant-btn-square-icon .anticon,
-.ant-btn-square-icon .anticon svg,
-.kiyovn-vico-shell .anticon,
-.kiyovn-vico-shell .anticon svg {
+.kiyovn-vico-shell .anticon {
   font-size: 16px !important;
   width: 16px !important;
   height: 16px !important;
+  min-width: 16px !important;
+  min-height: 16px !important;
+  flex-shrink: 0 !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+}
+
+.ant-btn .anticon svg,
+.ant-btn-square-icon .anticon svg,
+.kiyovn-vico-shell .anticon svg {
+  width: 16px !important;
+  height: 16px !important;
+  min-width: 16px !important;
+  min-height: 16px !important;
+  flex-shrink: 0 !important;
 }
 
 /* Markdown **bold** inside Vico responses: crisp bold text, zero teal highlight */
