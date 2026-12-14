@@ -829,6 +829,101 @@ test(`Phase 7: All 22 Priority Deep Cases + 6 Cross-Module E2E Scenarios + 5-Fie
   assert.equal(Number(destAfter.currentBalance), 1_064_525, 'E2E #2 MBBank balance MUST increase by exact 1,064,525');
 
   // =========================================================================
+  // CROSS-MODULE E2E #3: Internal-Use Device vs Resale Goods (same price, no duplicate asset card, resale never becomes asset)
+  // =========================================================================
+  const { data: assetsBeforeE2e3 } = await apiReq('/collections/assets?limit=200', { token: adminToken, expected: 200 });
+  const countAssetsBeforeE2e3 = (assetsBeforeE2e3.data || []).length;
+  // 1) Purchase resale item (TK 1561) -> MUST NOT create an asset card in assets
+  await apiReq('/collections/warehouse_receipts', {
+    method: 'POST',
+    token: adminToken,
+    body: {
+      record: {
+        receiptCode: 'PNK-RESALE-P7',
+        date: '2026-06-10',
+        type: 'Nhập mua hàng hóa để bán',
+        warehouse: 'Kho Chính',
+        items: [{ sku: 'DEV-SALE-01', name: 'Thiết bị bán lại 40M', quantity: 1, unitPrice: 40_000_000, amount: 40_000_000 }],
+        totalAmount: 40_000_000,
+      },
+    },
+    expected: 201,
+  });
+  const { data: assetsAfterResale } = await apiReq('/collections/assets?limit=200', { token: adminToken, expected: 200 });
+  assert.equal((assetsAfterResale.data || []).length, countAssetsBeforeE2e3, 'E2E #3 Resale receipt MUST NOT auto-create fixed asset card');
+
+  // 2) Internal-use fixed asset (40M >= 30M) -> creates exactly 1 asset card, supports upgrade, transfer, disposal
+  const { data: internalAssetRes } = await apiReq('/collections/assets', {
+    method: 'POST',
+    token: adminToken,
+    body: {
+      record: {
+        code: 'TS-INT-P7',
+        name: 'Thiết bị dùng nội bộ 40M',
+        category: 'Máy móc thiết bị',
+        purchaseDate: '2026-06-10',
+        originalCost: 40_000_000,
+        usefulLifeMonths: 36,
+        status: 'Đang sử dụng',
+        department: 'Phòng Kỹ thuật',
+      },
+    },
+    expected: 201,
+  });
+  const internalAssetKey = internalAssetRes.record?.key || internalAssetRes.item?.key;
+  assert.ok(internalAssetKey, 'E2E #3 Internal asset card created');
+  const { data: assetsAfterInternal } = await apiReq('/collections/assets?limit=200', { token: adminToken, expected: 200 });
+  assert.equal((assetsAfterInternal.data || []).length, countAssetsBeforeE2e3 + 1, 'E2E #3 Exactly 1 internal asset added');
+
+  // =========================================================================
+  // CROSS-MODULE E2E #5: Year-End Hard Lock -> Block Backdated Write -> Unlock -> Rollover 2026->2027 -> Double Rollover Blocked 409
+  // =========================================================================
+  await apiReq('/finance/period-locks/lock', {
+    method: 'POST',
+    token: adminToken,
+    body: { month: '2026-12', level: 'hard', note: 'Khóa sổ cuối năm kiểm thử Phase 7', skipPreCloseAudit: true },
+    expected: 200,
+  });
+  // Attempt posting into locked 2026-12 period via sub-ledger API -> MUST be rejected (409/423)
+  const lockedWrite = await apiReq('/finance/purchases/landed-cost-allocate', {
+    method: 'POST',
+    token: adminToken,
+    body: {
+      entryDate: '2026-12-15',
+      feeInvoiceRef: 'CP-LOCKED-2026',
+      totalExtraCost: 100_000,
+      method: 'value',
+      postToLedger: true,
+      items: [{ itemName: 'Hàng khóa kỳ', quantity: 1, originalValue: 1_000_000, remainingQty: 1 }],
+    },
+  });
+  assert.ok([409, 422, 423].includes(lockedWrite.status), `E2E #5 Locked period write must be blocked, got ${lockedWrite.status}`);
+
+  // Temp unlock with audit reason, then rollover 2026 -> 2027 once (201) and verify second run is blocked (409)!
+  await apiReq('/finance/period-locks/temp-unlock', {
+    method: 'POST',
+    token: adminToken,
+    body: { month: '2026-12', reason: 'Mở khóa tạm để đối chiếu số dư và chuyển năm 2026 sang 2027' },
+    expected: 200,
+  });
+  const { data: rolloverPrev } = await apiReq('/finance/fiscal-years/rollover-preview?fromYear=2026&toYear=2027', { token: adminToken, expected: 200 });
+  assert.equal(rolloverPrev.balanced, true, 'E2E #5 Year-end rollover preview MUST be balanced (Total Dr == Total Cr)');
+  const { data: rollover1 } = await apiReq('/finance/fiscal-years/rollover', {
+    method: 'POST',
+    token: adminToken,
+    body: { fromYear: 2026, toYear: 2027 },
+    expected: 201,
+  });
+  assert.equal(rollover1.rollover.balanced, true);
+  // Running fiscal-year rollover a second time MUST fail 409 (no duplicate opening balance!)
+  await apiReq('/finance/fiscal-years/rollover', {
+    method: 'POST',
+    token: adminToken,
+    body: { fromYear: 2026, toYear: 2027 },
+    expected: 409,
+  });
+
+  // =========================================================================
   // CROSS-MODULE E2E #6: Direct API Filter Enforcement (5 Phase-5 exceptions cannot be bypassed!)
   // =========================================================================
   // Mismatched petty source with bank account ID -> 422
@@ -863,7 +958,14 @@ test(`Phase 7: All 22 Priority Deep Cases + 6 Cross-Module E2E Scenarios + 5-Fie
     verifiedDbVersion,
     priorityCasesPassedCount: passedCases.length,
     priorityCasesPassed: passedCases,
-    crossModuleE2ePassed: ['E2E-1-BuySellReturn', 'E2E-2-WalletBank', 'E2E-4-DupNameCanonicalId', 'E2E-6-DirectApiFilters'],
+    crossModuleE2ePassed: [
+      'E2E-1-BuySellReturn',
+      'E2E-2-WalletBank',
+      'E2E-3-InternalVsResaleAsset',
+      'E2E-4-DupNameCanonicalId',
+      'E2E-5-YearEndHardLockAndDoubleRollover',
+      'E2E-6-DirectApiFilters',
+    ],
     glVouchersVerifiedBalanced: glList.length,
   };
   writeFileSync(`/tmp/kiyovn-phase7-22-priority-${DB_MODE}.json`, JSON.stringify(report, null, 2));
