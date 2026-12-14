@@ -625,19 +625,21 @@ const OsWindowInner: React.FC<OsWindowProps> = ({
               isFullbleedChrome ? 'is-fullbleed' : 'kiyovn-main-content',
             ].join(' ')}
           >
-            <WindowRouterHost
-              windowId={win.id}
-              app={app}
-              currentPath={win.currentPath}
-              availableApps={availableApps}
-              onOuterNavigate={onOuterNavigate}
-              filesRenderer={filesRenderer}
-              settingsRenderer={settingsRenderer}
-            />
-          </div>
+          <WindowRouterHost
+            windowId={win.id}
+            app={app}
+            currentPath={win.currentPath}
+            availableApps={availableApps}
+            onOuterNavigate={onOuterNavigate}
+            filesRenderer={filesRenderer}
+            settingsRenderer={settingsRenderer}
+          />
+        </div>
         </PortalContainerContext.Provider>
-        <div ref={setPortalEl} className="kiyovn-os-window-portal-layer" />
       </div>
+
+      {/* Full-window overlay portal layer (covers titlebar + body seamlessly inside this app window) */}
+      <div ref={setPortalEl} className="kiyovn-os-window-portal-layer" />
 
       {/* 8-direction resize handles */}
       {win.state === 'normal' && (

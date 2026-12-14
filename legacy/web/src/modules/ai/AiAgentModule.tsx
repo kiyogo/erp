@@ -225,24 +225,17 @@ const ToolCallCard: React.FC<{ call: AiToolCallRecord }> = ({ call }) => {
         }}
       >
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
-          {expanded ? <DownOutlined style={{ fontSize: 11, color: 'var(--text-muted, #64748B)' }} /> : <RightOutlined style={{ fontSize: 11, color: 'var(--text-muted, #64748B)' }} />}
           {isRunning ? (
-            <LoadingOutlined style={{ color: '#009688' }} />
+            <LoadingOutlined style={{ color: '#009688', fontSize: 15 }} />
           ) : isSuccess ? (
-            <CheckCircleOutlined style={{ color: '#16A34A' }} />
+            <CheckCircleOutlined style={{ color: '#16A34A', fontSize: 15 }} />
           ) : (
-            <CloseCircleOutlined style={{ color: '#DC2626' }} />
+            <CloseCircleOutlined style={{ color: '#DC2626', fontSize: 15 }} />
           )}
           <span style={{ color: 'var(--text-primary, #0F172A)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
             {call.label || call.name}
           </span>
-          <Tag color={isRunning ? 'processing' : isSuccess ? 'success' : 'error'}>
-            {call.name}
-          </Tag>
         </div>
-        <span style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', whiteSpace: 'nowrap' }}>
-          {isRunning ? 'Đang thực thi...' : `${Number(call.durationMs || 0)} ms`}
-        </span>
       </div>
       {expanded && (
         <div style={{ padding: '8px 12px', display: 'flex', flexDirection: 'column', gap: 8, fontSize: 12, color: 'var(--text-secondary, #475569)' }}>
@@ -432,7 +425,7 @@ export const AiAgentModule: React.FC = () => {
         const key = `${conn.id}::${mId}`;
         if (seen.has(key)) return;
         seen.add(key);
-        const displayModel = mName === mId ? mId : `${mName} (${mId})`;
+        const displayModel = mName || mId;
         list.push({
           value: key,
           label: activeConns.length > 1 ? `${displayModel} · ${conn.name}` : displayModel,
@@ -448,7 +441,7 @@ export const AiAgentModule: React.FC = () => {
           seen.add(key);
           list.push({
             value: key,
-            label: `${m.name} (${m.id}) · ${spec.name}`,
+            label: m.name || m.id,
           });
         }
       }
@@ -1395,18 +1388,10 @@ export const AiAgentModule: React.FC = () => {
     return clean;
   };
 
-  const activeSession = sessions.find((s) => s.id === activeSessionId);
-
   return (
     <div className="kiyovn-vico-shell">
-      {/* Slim Codex-style Top Header */}
-      <div className="kiyovn-vico-topbar">
-        <div style={{ display: 'flex', alignItems: 'center', gap: 9, minWidth: 0 }}>
-          <img src="/os-icons/kiyo-ai.svg" alt="Vico" style={{ width: 24, height: 24, objectFit: 'contain', flexShrink: 0 }} />
-          <span style={{ fontSize: 14.5, color: 'var(--text-primary, #0F172A)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-            {activeTab === 'agent' && activeSession ? formatSessionTitle(activeSession.title) : 'Vico'}
-          </span>
-        </div>
+      {/* Slim Left-Aligned Tab Bar (zero duplicate Vico logo) */}
+      <div className="kiyovn-vico-topbar" style={{ justifyContent: 'flex-start' }}>
         <div className="kiyovn-vico-tab-group" role="tablist">
           <button
             type="button"
@@ -1529,7 +1514,7 @@ export const AiAgentModule: React.FC = () => {
             }}
           >
             {connections.filter((c) => c.status === 'active').length === 0 && (
-              <div style={{ padding: '12px 16px 0', maxWidth: 780, width: '100%', margin: '0 auto', boxSizing: 'border-box' }}>
+              <div style={{ padding: '10px 12px 0', width: '100%', boxSizing: 'border-box' }}>
                 <Alert
                   type="warning"
                   showIcon
@@ -1539,7 +1524,7 @@ export const AiAgentModule: React.FC = () => {
               </div>
             )}
 
-            {/* Scrollable Messages Viewport (Newest-First Bottom-Pinned + Lazy Older Prepend) */}
+            {/* Scrollable Messages Viewport (Full Width Edge-to-Edge, Newest-First Bottom-Pinned) */}
             <div
               ref={chatScrollRef}
               onScroll={handleChatScroll}
@@ -1548,19 +1533,17 @@ export const AiAgentModule: React.FC = () => {
                 flex: 1,
                 minHeight: 0,
                 overflowY: 'auto',
-                padding: '18px 16px 12px',
+                padding: '14px 12px 10px',
               }}
             >
               <div
                 style={{
-                  maxWidth: 780,
                   width: '100%',
-                  margin: '0 auto',
                   minHeight: '100%',
                   display: 'flex',
                   flexDirection: 'column',
                   justifyContent: messages.length === 0 && !isStreaming ? 'center' : 'flex-end',
-                  gap: 18,
+                  gap: 16,
                 }}
               >
                 {loadingMessages && messages.length === 0 ? (
@@ -1703,9 +1686,6 @@ export const AiAgentModule: React.FC = () => {
                           <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 10 }}>
                             {visibleToolCalls.length > 0 && (
                               <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                                <span style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>
-                                  Tool Calls / Actions
-                                </span>
                                 {visibleToolCalls.map((tc) => (
                                   <ToolCallCard key={tc.id} call={tc} />
                                 ))}
@@ -1734,11 +1714,6 @@ export const AiAgentModule: React.FC = () => {
                                 onSelect={(answerText) => void handleSendAgentPrompt(answerText)}
                               />
                             )}
-                            {(msg.model || msg.provider) && (
-                              <span style={{ fontSize: 11.5, color: 'var(--text-muted, #94A3B8)' }}>
-                                {`${msg.provider}${msg.model ? ` · ${msg.model}` : ''}${msg.tokensUsed ? ` · ${msg.tokensUsed.toLocaleString('vi-VN')} tokens` : ''}`}
-                              </span>
-                            )}
                           </div>
                         </div>
                       );
@@ -1757,9 +1732,6 @@ export const AiAgentModule: React.FC = () => {
                     <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 8 }}>
                       {liveToolCalls.length > 0 && (
                         <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                          <span style={{ fontSize: 12, color: '#009688' }}>
-                            Đang thực thi Tool Calls / Actions
-                          </span>
                           {liveToolCalls.map((tc) => (
                             <ToolCallCard key={tc.id} call={tc} />
                           ))}
@@ -1776,9 +1748,9 @@ export const AiAgentModule: React.FC = () => {
               </div>
             </div>
 
-            {/* Unified Floating Codex / ChatGPT Composer Card */}
-            <div style={{ padding: '8px 16px 14px', flexShrink: 0 }}>
-              <div style={{ maxWidth: 780, width: '100%', margin: '0 auto' }}>
+            {/* Unified Full-Width Floating Composer Card */}
+            <div style={{ padding: '6px 12px 12px', flexShrink: 0 }}>
+              <div style={{ width: '100%' }}>
                 <div className="kiyovn-vico-composer">
                   {pendingAttachments.length > 0 && (
                     <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>

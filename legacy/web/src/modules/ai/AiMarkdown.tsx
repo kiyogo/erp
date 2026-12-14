@@ -52,15 +52,7 @@ function renderInlineMarkdown(text: string, keyPrefix: string): React.ReactNode[
       }
     } else if ((token.startsWith('**') && token.endsWith('**')) || (token.startsWith('__') && token.endsWith('__'))) {
       nodes.push(
-        <span
-          key={key}
-          style={{
-            color: '#020617',
-            background: 'rgba(0, 150, 136, 0.08)',
-            padding: '0 4px',
-            borderRadius: 3,
-          }}
-        >
+        <span key={key} className="kiyovn-md-bold">
           {token.slice(2, -2)}
         </span>,
       );

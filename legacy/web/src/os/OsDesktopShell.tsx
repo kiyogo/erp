@@ -813,7 +813,7 @@ export const OsDesktopShell: React.FC<OsDesktopShellProps> = ({
                     />
                   </PortalContainerContext.Provider>
                 </div>
-                <div ref={setMobilePortalEl} className="kiyovn-os-window-portal-layer" style={{ top: 44 }} />
+                <div ref={setMobilePortalEl} className="kiyovn-os-window-portal-layer" />
 
                 {/* Slide-over Left Sidebar Drawer for Mobile App */}
                 {mobileSidebarOpen && mobileSidebarItems.length > 0 && (

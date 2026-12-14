@@ -3756,7 +3756,7 @@ export const Modal: ModalComponent = ({
             overflow: 'visible',
             padding: '20px 22px',
             gap: 16,
-            border: '1px solid rgba(0, 0, 0, 0.16)',
+            border: 'none',
             ...style,
             top: undefined,
           }}

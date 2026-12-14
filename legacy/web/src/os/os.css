@@ -233,7 +233,7 @@ html.theme-dark .kiyovn-os-snap-preview {
   display: flex;
   flex-direction: column;
   background: var(--os-mica-sidebar);
-  border: 1px solid rgba(117, 130, 148, 0.2);
+  border: none !important;
   border-radius: 10px;
   box-shadow: var(--os-window-shadow-inactive);
   overflow: hidden;
@@ -243,16 +243,16 @@ html.theme-dark .kiyovn-os-snap-preview {
 }
 
 html.theme-dark .kiyovn-os-window {
-  border-color: rgba(255, 255, 255, 0.11);
+  border: none !important;
 }
 
 .kiyovn-os-window.is-focused {
   box-shadow: var(--os-window-shadow);
-  border-color: rgba(117, 130, 148, 0.28);
+  border: none !important;
 }
 
 html.theme-dark .kiyovn-os-window.is-focused {
-  border-color: rgba(255, 255, 255, 0.16);
+  border: none !important;
 }
 
 /* Smooth GPU-friendly geometry morph ONLY for maximize/snap/restore (never on drag drop) */
@@ -559,11 +559,12 @@ html.theme-dark .kiyovn-os-window.is-focused {
   position: relative;
 }
 
-/* Scoped per-app overlay host so Modal, Drawer, Select, Dropdown, DatePicker stay inside the App Window */
+/* Scoped per-app overlay host covers full app window (including titlebar) */
 .kiyovn-os-window-portal-layer {
   position: absolute;
   inset: 0;
-  z-index: 40;
+  border-radius: inherit;
+  z-index: 45;
   pointer-events: none;
   overflow: hidden;
 }
@@ -704,9 +705,22 @@ html.theme-dark .kiyovn-os-window.is-focused {
 
 /* Larger, crisper icons across all buttons (no tiny 10px icons) */
 .ant-btn .anticon,
+.ant-btn .anticon svg,
 .ant-btn-square-icon .anticon,
-.kiyovn-vico-shell .anticon {
-  font-size: 16px;
+.ant-btn-square-icon .anticon svg,
+.kiyovn-vico-shell .anticon,
+.kiyovn-vico-shell .anticon svg {
+  font-size: 16px !important;
+  width: 16px !important;
+  height: 16px !important;
+}
+
+/* Markdown **bold** inside Vico responses: crisp bold text, zero teal highlight */
+.kiyovn-md-bold {
+  font-weight: 700 !important;
+  color: inherit;
+  background: transparent;
+  padding: 0;
 }
 
 .kiyovn-vico-topbar {
