@@ -12,7 +12,7 @@ import {
 } from '@ant-design/icons';
 import { read, utils } from 'xlsx';
 import { KTable } from '../../components/KTable';
-import { PartnerNameField } from './FinanceMasterSelects';
+import { CoaAccountSelect, PartnerNameField } from './FinanceMasterSelects';
 import {
   Alert,
   Button,
@@ -550,16 +550,7 @@ export const InputEInvoicePanel: React.FC = () => {
               />
             </Form.Item>
             <Form.Item name="expenseAccount" label="TK chi phí / kho" style={{ marginBottom: 0 }}>
-              <Select
-                options={[
-                  { value: '6427', label: '6427 · Chi phí dịch vụ mua ngoài' },
-                  { value: '6428', label: '6428 · Chi phí bằng tiền khác' },
-                  { value: '1561', label: '1561 · Giá mua hàng hóa' },
-                  { value: '153', label: '153 · Công cụ dụng cụ' },
-                  { value: '242', label: '242 · Chi phí trả trước' },
-                  { value: '211', label: '211 · Tài sản cố định' },
-                ]}
-              />
+              <CoaAccountSelect placeholder="Chọn TK chi phí hoặc kho (VD: 6427, 1561, 153, 242, 211)" />
             </Form.Item>
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 2fr', gap: 14, marginTop: 14 }}>

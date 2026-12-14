@@ -1262,7 +1262,7 @@ export const Cip241Panel: React.FC = () => {
                 ...p,
                 projectKey: proj?.key || '',
                 projectCode: proj?.code || '',
-                projectName: proj?.name || '',
+                projectName: proj?.projectName || proj?.name || '',
               }))}
             />
           </div>

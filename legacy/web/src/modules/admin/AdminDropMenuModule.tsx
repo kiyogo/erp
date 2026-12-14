@@ -16,6 +16,7 @@ import {
   AppstoreOutlined,
   BgColorsOutlined,
 } from '@ant-design/icons';
+import { DepartmentSelect } from '../finance/FinanceMasterSelects';
 import {
   Modal,
   Form,
@@ -525,8 +526,8 @@ export const AdminDropMenuModule: React.FC<AdminDropMenuModuleProps> = ({ positi
           {isPositionsGroup && (
             <>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
-                <Form.Item name="department" label="Đơn vị công tác" rules={[{ required: true, message: 'Vui lòng nhập đơn vị công tác.' }]}>
-                  <Input placeholder="Nhập đơn vị công tác..." />
+                <Form.Item name="department" label="Đơn vị công tác" rules={[{ required: true, message: 'Vui lòng chọn đơn vị công tác.' }]}>
+                  <DepartmentSelect placeholder="Chọn đơn vị công tác..." />
                 </Form.Item>
                 <Form.Item name="positionGroup" label="Nhóm vị trí" rules={[{ required: true, message: 'Vui lòng nhập nhóm vị trí.' }]}>
                   <Input placeholder="Nhập nhóm vị trí..." />

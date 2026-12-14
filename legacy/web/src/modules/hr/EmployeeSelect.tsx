@@ -37,13 +37,20 @@ export function pickEmployeeValue(employee: EnterpriseEmployee, key: EmployeeSel
   return String(employee.employeeCode || employee.code || '').trim();
 }
 
+const isEmployeeResigned = (employee: EnterpriseEmployee): boolean => {
+  const hrStatus = String(employee.status || '').trim().toLowerCase();
+  if (/nghỉ việc|thôi việc|đã nghỉ|chấm dứt|terminated|resigned/.test(hrStatus)) return true;
+  if (hrStatus) return false;
+  return employee.isActive === false;
+};
+
 export function formatEmployeeLabel(employee: EnterpriseEmployee): string {
   const name = String(employee.name || employee.fullName || '').trim();
   const code = String(employee.employeeCode || employee.code || '').trim();
   const dept = String(employee.department || '').trim();
   const parts = [code, name, dept].filter(Boolean);
   const base = parts.length > 0 ? parts.join(' - ') : resolveCanonicalEntityId(employee);
-  return employee.isActive === false ? `${base} - Đã nghỉ việc` : base;
+  return isEmployeeResigned(employee) ? `${base} - Đã nghỉ việc` : base;
 }
 
 const stripSearchAccents = (text: unknown): string =>
@@ -203,7 +210,7 @@ export const EmployeeSelect: React.FC<Props> = ({
   }, [canCreate]);
 
   const activeEmployees = useMemo(
-    () => allEmployees.filter((employee) => employee.isActive !== false && (!filter || filter(employee))),
+    () => allEmployees.filter((employee) => !isEmployeeResigned(employee) && (!filter || filter(employee))),
     [allEmployees, filter]
   );
 
@@ -370,7 +377,7 @@ export const EmployeeSelect: React.FC<Props> = ({
               ...current.filter((item) => resolveCanonicalEntityId(item) !== canonicalId),
             ]);
             dataService.cacheEmployee(normalized);
-            if (normalized.isActive === false || (filter && !filter(normalized))) {
+            if (isEmployeeResigned(normalized) || (filter && !filter(normalized))) {
               onCreated?.(normalized);
               void reload(true).catch(() => {});
               return;

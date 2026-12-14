@@ -95,8 +95,11 @@ export interface AssetItemRecord {
 export interface CostingProjectRecord {
   key: string;
   code?: string;
+  projectName?: string;
   name?: string;
+  category?: string;
   type?: string;
+  constructionSite?: string;
   customer?: string;
   status?: string;
 }
@@ -372,10 +375,9 @@ export const InventoryItemSelect: React.FC<InventorySelectProps> = ({
         name: safeTrim(vals.name),
         unit: safeTrim(vals.unit) || 'Cái',
         unitPrice: Math.max(0, Math.round(Number(vals.unitPrice || 0))),
-        costPrice: Math.max(0, Math.round(Number(vals.costPrice ?? vals.unitPrice ?? 0))),
         stockQty: 0,
         category: safeTrim(vals.category) || 'Hàng hóa',
-        status: 'Còn hàng',
+        warehouse: safeTrim(vals.warehouse) || 'Kho chính',
       };
       const created = (await dataService.createGenericRecord('finance_inventory', payload)) as FinanceInventoryRecord | undefined;
       await load();
@@ -422,7 +424,7 @@ export const InventoryItemSelect: React.FC<InventorySelectProps> = ({
             e.preventDefault();
             e.stopPropagation();
             form.resetFields();
-            form.setFieldsValue({ unit: 'Cái', category: 'Hàng hóa', unitPrice: 0, costPrice: 0 });
+            form.setFieldsValue({ unit: 'Cái', category: 'Hàng hóa', unitPrice: 0, warehouse: 'Kho chính' });
             setOpen(true);
           }}
         />
@@ -461,11 +463,11 @@ export const InventoryItemSelect: React.FC<InventorySelectProps> = ({
                     ]}
                   />
                 </Form.Item>
-                <Form.Item name="unitPrice" label="Đơn giá bán tham chiếu (VND)">
+                <Form.Item name="unitPrice" label="Đơn giá vốn tham chiếu (VND)">
                   <Input type="number" min={0} step="1000" />
                 </Form.Item>
-                <Form.Item name="costPrice" label="Đơn giá vốn tham chiếu (VND)">
-                  <Input type="number" min={0} step="1000" />
+                <Form.Item name="warehouse" label="Kho mặc định">
+                  <Input placeholder="Kho chính" />
                 </Form.Item>
               </div>
               <div style={MODAL_FOOTER_STYLE}>
@@ -1153,11 +1155,12 @@ export const AssetSelect: React.FC<AssetSelectProps> = ({
         netBookValue: originalPrice,
         status: 'Trong kho',
       };
-      await collectionsApi.create('asset_items', payload);
+      const createdRes = await collectionsApi.create('asset_items', payload);
       await load();
-      onChange?.(pickVal(payload));
-      onSelectAsset?.(payload);
-      onCreated?.(payload);
+      const createdAsset = (createdRes.data?.record as AssetItemRecord | undefined) || payload;
+      onChange?.(pickVal(createdAsset));
+      onSelectAsset?.(createdAsset);
+      onCreated?.(createdAsset);
       message.success(`Đã thêm tài sản ${name}.`);
       form.resetFields();
       setOpen(false);
@@ -1303,14 +1306,14 @@ export const ProjectSelect: React.FC<ProjectSelectProps> = ({
 
   const pickVal = useCallback((proj: CostingProjectRecord) => {
     if (valueKey === 'key') return safeTrim(proj.key);
-    if (valueKey === 'name') return safeTrim(proj.name || proj.code || proj.key);
+    if (valueKey === 'name') return safeTrim(proj.projectName || proj.name || proj.code || proj.key);
     return safeTrim(proj.code || proj.key);
   }, [valueKey]);
 
   const options = useMemo(() => {
     const base = projects.map((p) => ({
       value: pickVal(p),
-      label: `${p.code ? `${p.code} · ` : ''}${p.name || p.key}`,
+      label: `${p.code ? `${p.code} · ` : ''}${p.projectName || p.name || p.key}`,
     }));
     if (value && !base.some((o) => o.value === value)) {
       base.unshift({ value, label: value });
@@ -1323,21 +1326,25 @@ export const ProjectSelect: React.FC<ProjectSelectProps> = ({
     try {
       const code = safeTrim(vals.code).toUpperCase() || createSystemCode('DA');
       const name = safeTrim(vals.name);
-      const idKey = generateEntityUuid();
+      const category = safeTrim(vals.category) || 'Công trình thi công';
+      const constructionSite = safeTrim(vals.constructionSite) || (category === 'Công trình thi công' ? 'Trụ sở chính' : '');
       const payload = {
-        key: idKey,
+        key: code,
         code,
-        name,
-        type: safeTrim(vals.type) || 'Dự án',
+        projectName: name,
+        category,
+        ...(constructionSite ? { constructionSite } : {}),
         status: 'Đang thực hiện',
         revenue: 0,
         materialCost: 0,
-        laborCost: 0,
+        directLabor: 0,
+        infrastructureCost: 0,
+        softwareLicense: 0,
         overheadCost: 0,
       };
       const created = (await dataService.createGenericRecord('finance_costing', payload)) as CostingProjectRecord | undefined;
       await load();
-      const record = created || payload;
+      const record: CostingProjectRecord = { ...(created || payload), name: (created?.projectName || name) };
       onChange?.(pickVal(record));
       onSelectProject?.(record);
       message.success(`Đã thêm dự án ${name}.`);
@@ -1380,7 +1387,7 @@ export const ProjectSelect: React.FC<ProjectSelectProps> = ({
             e.preventDefault();
             e.stopPropagation();
             form.resetFields();
-            form.setFieldsValue({ code: createSystemCode('DA'), type: 'Dự án' });
+            form.setFieldsValue({ code: createSystemCode('DA'), category: 'Công trình thi công', constructionSite: 'Trụ sở chính' });
             setOpen(true);
           }}
         />
@@ -1405,16 +1412,21 @@ export const ProjectSelect: React.FC<ProjectSelectProps> = ({
                   <Input placeholder="Ví dụ: Triển khai hạ tầng hệ thống" />
                 </Form.Item>
               </div>
-              <Form.Item name="type" label="Phân loại">
-                <Select
-                  options={[
-                    { value: 'Dự án', label: 'Dự án' },
-                    { value: 'Công trình', label: 'Công trình' },
-                    { value: 'Hợp đồng', label: 'Hợp đồng' },
-                    { value: 'Đơn hàng sản xuất', label: 'Đơn hàng sản xuất' },
-                  ]}
-                />
-              </Form.Item>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
+                <Form.Item name="category" label="Phân loại" rules={[{ required: true, message: 'Chọn phân loại' }]}>
+                  <Select
+                    options={[
+                      { value: 'Công trình thi công', label: 'Công trình thi công' },
+                      { value: 'Hợp đồng kinh tế B2B', label: 'Hợp đồng kinh tế B2B' },
+                      { value: 'Đơn đặt hàng (Job-Order)', label: 'Đơn đặt hàng (Job-Order)' },
+                      { value: 'Dịch vụ duy trì SLA', label: 'Dịch vụ duy trì SLA' },
+                    ]}
+                  />
+                </Form.Item>
+                <Form.Item name="constructionSite" label="Địa điểm công trình">
+                  <Input placeholder="Ví dụ: Trụ sở chính, Khu CNC Hòa Lạc" />
+                </Form.Item>
+              </div>
               <div style={MODAL_FOOTER_STYLE}>
                 <Button htmlType="button" disabled={saving} onClick={(e: React.MouseEvent) => { e.stopPropagation(); setOpen(false); }}>Hủy</Button>
                 <Button type="primary" htmlType="submit" loading={saving} disabled={saving} style={{ backgroundColor: '#009688', borderColor: '#009688' }}>Lưu và chọn</Button>

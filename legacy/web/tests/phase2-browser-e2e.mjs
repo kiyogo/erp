@@ -799,7 +799,7 @@ try {
     }
 
     // Also verify backend RBAC rejects regular Employee calling admin-only API endpoints
-    for (const probe of ['/users', '/audit-events', '/collections/finance_payroll_sheets']) {
+    for (const probe of ['/users', '/admin/audit-logs', '/collections/finance_payroll_sheets']) {
       const res = await stack.apiCall(userASession.token, probe, 'GET');
       const pass = res.status === 403 || res.status === 401;
       report.crawl.rbacChecks.push({ check: `api_employee_blocked_${probe}`, status: res.status, pass });
