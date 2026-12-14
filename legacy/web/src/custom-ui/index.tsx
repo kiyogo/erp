@@ -1846,6 +1846,7 @@ interface SelectProps {
   placeholder?: string;
   style?: React.CSSProperties;
   disabled?: boolean;
+  loading?: boolean;
   mode?: 'multiple' | 'tags';
   maxTagCount?: number | 'responsive';
   allowClear?: boolean;
@@ -1858,6 +1859,14 @@ interface SelectProps {
   size?: 'small' | 'middle' | 'large';
 }
 
+const normalizeVietnameseSearch = (input: unknown): string =>
+  String(input ?? '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[đĐ]/g, 'd')
+    .toLowerCase()
+    .trim();
+
 export const Select: React.FC<SelectProps> = ({
   value,
   onChange,
@@ -1865,6 +1874,7 @@ export const Select: React.FC<SelectProps> = ({
   placeholder = 'Select...',
   style,
   disabled,
+  loading,
   mode,
   maxTagCount,
   showSearch,
@@ -1893,9 +1903,11 @@ export const Select: React.FC<SelectProps> = ({
   const containerRef = useRef<HTMLDivElement>(null);
   const dropdownRef = useRef<HTMLDivElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
-  const effectivePlaceholder = typeof placeholder === 'string'
-    ? placeholder.replace(/\s*\([tT][ùuỳ][yY]\s*[cC]họn\)/gi, '')
-    : placeholder;
+  const effectivePlaceholder = loading
+    ? 'Đang tải danh mục...'
+    : (typeof placeholder === 'string'
+        ? placeholder.replace(/\s*\([tT][ùuỳ][yY]\s*[cC]họn\)/gi, '')
+        : placeholder);
 
   const isMultiple = mode === 'multiple' || mode === 'tags';
   const effectiveShowSearch = showSearch !== undefined ? showSearch : (isMultiple ? true : false);
@@ -1910,13 +1922,20 @@ export const Select: React.FC<SelectProps> = ({
 
   const displayedOptions = React.useMemo(() => {
     if (!effectiveShowSearch || !searchQuery.trim()) return options;
-    const q = searchQuery.toLowerCase().trim();
+    const qRaw = searchQuery.toLowerCase().trim();
+    const qNorm = normalizeVietnameseSearch(searchQuery);
     return options.filter((opt) => {
       if (filterOption && typeof filterOption === 'function') {
         return filterOption(searchQuery, opt);
       }
       const labelStr = typeof opt.label === 'string' ? opt.label : String(opt.label ?? opt.value ?? '');
-      return labelStr.toLowerCase().includes(q) || String(opt.value ?? '').toLowerCase().includes(q);
+      const valueStr = String(opt.value ?? '');
+      return (
+        labelStr.toLowerCase().includes(qRaw)
+        || valueStr.toLowerCase().includes(qRaw)
+        || normalizeVietnameseSearch(labelStr).includes(qNorm)
+        || normalizeVietnameseSearch(valueStr).includes(qNorm)
+      );
     });
   }, [options, effectiveShowSearch, searchQuery, filterOption]);
 

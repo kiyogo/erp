@@ -3,13 +3,35 @@ import { PlusOutlined } from '@ant-design/icons';
 import { Button, Form, Input, Modal, Select, message } from '../../custom-ui';
 import {
   chartOfAccountsApi,
+  collectionsApi,
+  CrmContact,
+  CrmContactType,
   financeBankAccountsApi,
   FinanceBankAccount,
 } from '../../api/endpoints';
-import { dataService, generateEntityUuid } from '../../services/dataService';
+import { useAuth } from '../../context/AuthContext';
+import { dataService, generateEntityUuid, resolveCanonicalEntityId } from '../../services/dataService';
 import { createSystemCode } from '../../utils/systemCode';
+import { ContactSelect } from '../crm/ContactSelect';
 
 const safeTrim = (v: unknown) => String(v ?? '').trim();
+
+const normalizeSearchText = (value: unknown): string =>
+  String(value ?? '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[đĐ]/g, 'd')
+    .toLowerCase()
+    .trim();
+
+const matchOptionSearch = (input: string, option?: { label?: unknown; value?: unknown }) => {
+  const q = normalizeSearchText(input);
+  if (!q) return true;
+  return (
+    normalizeSearchText(option?.label).includes(q)
+    || normalizeSearchText(option?.value).includes(q)
+  );
+};
 
 export interface FinanceInventoryRecord {
   key: string;
@@ -32,6 +54,13 @@ export interface OrgUnitRecord {
   status?: string;
 }
 
+export interface PositionRecord {
+  key: string;
+  code?: string;
+  name: string;
+  isActive?: boolean;
+}
+
 export interface CoaAccountRecord {
   key: string;
   code: string;
@@ -41,6 +70,39 @@ export interface CoaAccountRecord {
   isGroup?: boolean;
   status?: string;
 }
+
+export interface AssetItemRecord {
+  key: string;
+  code?: string;
+  name?: string;
+  category?: string;
+  department?: string;
+  originalPrice?: number;
+  status?: string;
+}
+
+export interface CostingProjectRecord {
+  key: string;
+  code?: string;
+  name?: string;
+  type?: string;
+  customer?: string;
+  status?: string;
+}
+
+const MODAL_FOOTER_STYLE: React.CSSProperties = {
+  display: 'flex',
+  justifyContent: 'flex-end',
+  gap: 14,
+  marginTop: 14,
+};
+
+const SQUARE_PLUS_STYLE: React.CSSProperties = {
+  width: 32,
+  height: 32,
+  padding: 0,
+  flexShrink: 0,
+};
 
 type BankSelectProps = {
   value?: string;
@@ -53,7 +115,7 @@ type BankSelectProps = {
   style?: React.CSSProperties;
 };
 
-/** Chọn tài khoản ngân hàng (hoặc quỹ tiền mặt) dùng chung toàn ERP, kèm nút + thêm nhanh tại chỗ. */
+/** Chọn tài khoản ngân hàng (hoặc quỹ tiền mặt) dùng chung toàn ERP, kèm nút + thêm nhanh theo quyền quản trị. */
 export const BankAccountSelect: React.FC<BankSelectProps> = ({
   value,
   onChange,
@@ -64,17 +126,23 @@ export const BankAccountSelect: React.FC<BankSelectProps> = ({
   placeholder = 'Chọn tài khoản ngân hàng',
   style,
 }) => {
+  const { user } = useAuth();
+  const canCreate = user?.role === 'ADMIN';
   const [accounts, setAccounts] = useState<FinanceBankAccount[]>([]);
+  const [loading, setLoading] = useState(false);
   const [open, setOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [form] = Form.useForm();
 
   const load = useCallback(async () => {
+    setLoading(true);
     try {
       const res = await financeBankAccountsApi.getAll();
       setAccounts(Array.isArray(res.data?.data) ? res.data.data : []);
     } catch {
-      // Keep existing state on transient error
+      // Giữ trạng thái hiện có khi tạm lỗi kết nối
+    } finally {
+      setLoading(false);
     }
   }, []);
 
@@ -89,6 +157,9 @@ export const BankAccountSelect: React.FC<BankSelectProps> = ({
         value: a.key,
         label: `${a.bankName} · ${a.accountNumber}${a.accountHolder ? ` (${a.accountHolder})` : ''}`,
       }));
+    if (value && !base.some((o) => o.value === value) && !(includePettyCash && value === 'petty:Quỹ tiền mặt')) {
+      base.unshift({ value, label: value });
+    }
     if (includePettyCash) {
       return [
         { value: 'petty:Quỹ tiền mặt', label: 'Quỹ tiền mặt (TK 1111)' },
@@ -104,11 +175,10 @@ export const BankAccountSelect: React.FC<BankSelectProps> = ({
     onSelectAccount?.(accounts.find((a) => a.key === clean));
   };
 
-  const handleQuickCreate = async () => {
+  const handleQuickCreate = async (vals: Record<string, any>) => {
+    const balance = Math.max(0, Math.round(Number(vals.balance || 0)));
+    setSaving(true);
     try {
-      const vals = await form.validateFields();
-      const balance = Math.max(0, Math.round(Number(vals.balance || 0)));
-      setSaving(true);
       const res = await financeBankAccountsApi.create({
         bankName: safeTrim(vals.bankName),
         accountNumber: safeTrim(vals.accountNumber),
@@ -129,7 +199,6 @@ export const BankAccountSelect: React.FC<BankSelectProps> = ({
       form.resetFields();
       setOpen(false);
     } catch (error: any) {
-      if (error?.errorFields) return;
       message.error(error?.response?.data?.message || 'Không thể thêm nhanh tài khoản ngân hàng.');
     } finally {
       setSaving(false);
@@ -137,9 +206,10 @@ export const BankAccountSelect: React.FC<BankSelectProps> = ({
   };
 
   return (
-    <div style={{ display: 'flex', alignItems: 'center', gap: 6, width: '100%', ...style }}>
+    <div style={{ display: 'flex', alignItems: 'center', gap: 4, width: '100%', ...style }}>
       <Select
         showSearch
+        loading={loading && accounts.length === 0}
         allowClear={allowClear}
         disabled={disabled}
         value={value || undefined}
@@ -147,47 +217,62 @@ export const BankAccountSelect: React.FC<BankSelectProps> = ({
         onChange={(v) => handleSelect(v || '')}
         options={options}
         style={{ flex: 1, minWidth: 0 }}
-        filterOption={(input, option) =>
-          String(option?.label || '').toLowerCase().includes(input.toLowerCase())
-        }
+        filterOption={matchOptionSearch}
       />
-      <Button
-        icon={<PlusOutlined />}
-        disabled={disabled}
-        aria-label="Thêm nhanh tài khoản ngân hàng"
-        title="Thêm nhanh tài khoản ngân hàng"
-        onClick={() => {
-          form.setFieldsValue({ currency: 'VND', balance: 0, branch: 'Hội sở' });
-          setOpen(true);
-        }}
-      />
-      <Modal
-        open={open}
-        title="Thêm nhanh tài khoản ngân hàng"
-        onCancel={() => !saving && setOpen(false)}
-        onOk={() => void handleQuickCreate()}
-        okText="Lưu và chọn"
-        confirmLoading={saving}
-        destroyOnClose
-      >
-        <Form form={form} layout="vertical">
-          <Form.Item name="bankName" label="Tên ngân hàng" rules={[{ required: true, message: 'Nhập tên ngân hàng' }]}>
-            <Input placeholder="Ví dụ: Vietcombank, MBBank, ACB" />
-          </Form.Item>
-          <Form.Item name="accountNumber" label="Số tài khoản" rules={[{ required: true, message: 'Nhập số tài khoản' }]}>
-            <Input placeholder="Ví dụ: 001100999888" />
-          </Form.Item>
-          <Form.Item name="accountHolder" label="Chủ tài khoản" rules={[{ required: true, message: 'Nhập chủ tài khoản' }]}>
-            <Input placeholder="Tên công ty hoặc chủ tài khoản" />
-          </Form.Item>
-          <Form.Item name="branch" label="Chi nhánh">
-            <Input placeholder="Chi nhánh mở tài khoản" />
-          </Form.Item>
-          <Form.Item name="balance" label="Số dư đầu kỳ (VND)" rules={[{ required: true, message: 'Nhập số dư ban đầu (có thể nhập 0)' }]}>
-            <Input type="number" min={0} step="1000" />
-          </Form.Item>
-        </Form>
-      </Modal>
+      {canCreate && !disabled && (
+        <Button
+          htmlType="button"
+          className="ant-btn-square-icon"
+          icon={<PlusOutlined />}
+          aria-label="Thêm tài khoản ngân hàng"
+          title="Thêm tài khoản ngân hàng"
+          style={SQUARE_PLUS_STYLE}
+          onClick={(e: React.MouseEvent) => {
+            e.preventDefault();
+            e.stopPropagation();
+            form.resetFields();
+            form.setFieldsValue({ currency: 'VND', balance: 0, branch: 'Hội sở' });
+            setOpen(true);
+          }}
+        />
+      )}
+      {canCreate && (
+        <Modal
+          open={open}
+          title="Thêm tài khoản ngân hàng"
+          onCancel={() => !saving && setOpen(false)}
+          footer={null}
+          confirmLoading={saving}
+          maskClosable={!saving}
+          destroyOnClose
+        >
+          <div onSubmit={(e) => e.stopPropagation()}>
+            <Form form={form} layout="vertical" onFinish={handleQuickCreate}>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
+                <Form.Item name="bankName" label="Tên ngân hàng" rules={[{ required: true, message: 'Nhập tên ngân hàng' }]}>
+                  <Input placeholder="Ví dụ: Vietcombank, MBBank, ACB" />
+                </Form.Item>
+                <Form.Item name="accountNumber" label="Số tài khoản" rules={[{ required: true, message: 'Nhập số tài khoản' }]}>
+                  <Input placeholder="Ví dụ: 001100999888" />
+                </Form.Item>
+                <Form.Item name="accountHolder" label="Chủ tài khoản" rules={[{ required: true, message: 'Nhập chủ tài khoản' }]}>
+                  <Input placeholder="Tên công ty hoặc chủ tài khoản" />
+                </Form.Item>
+                <Form.Item name="branch" label="Chi nhánh">
+                  <Input placeholder="Chi nhánh mở tài khoản" />
+                </Form.Item>
+              </div>
+              <Form.Item name="balance" label="Số dư đầu kỳ (VND)" rules={[{ required: true, message: 'Nhập số dư ban đầu' }]}>
+                <Input type="number" min={0} step="1000" />
+              </Form.Item>
+              <div style={MODAL_FOOTER_STYLE}>
+                <Button htmlType="button" disabled={saving} onClick={(e: React.MouseEvent) => { e.stopPropagation(); setOpen(false); }}>Hủy</Button>
+                <Button type="primary" htmlType="submit" loading={saving} disabled={saving} style={{ backgroundColor: '#009688', borderColor: '#009688' }}>Lưu và chọn</Button>
+              </div>
+            </Form>
+          </div>
+        </Modal>
+      )}
     </div>
   );
 };
@@ -196,55 +281,79 @@ type InventorySelectProps = {
   value?: string;
   onChange?: (value: string) => void;
   onSelectItem?: (item?: FinanceInventoryRecord) => void;
+  valueKey?: 'key' | 'sku' | 'name';
+  allowWildcard?: boolean;
   allowClear?: boolean;
   disabled?: boolean;
   placeholder?: string;
   style?: React.CSSProperties;
 };
 
-/** Chọn hàng hóa hoặc dịch vụ dùng chung từ Kho hàng, kèm nút + thêm nhanh không làm mất chứng từ đang nhập. */
+/** Chọn hàng hóa hoặc dịch vụ dùng chung từ Kho hàng, kèm nút + thêm nhanh theo quyền quản trị. */
 export const InventoryItemSelect: React.FC<InventorySelectProps> = ({
   value,
   onChange,
   onSelectItem,
+  valueKey = 'key',
+  allowWildcard = false,
   allowClear = true,
   disabled = false,
   placeholder = 'Chọn hàng hóa, dịch vụ',
   style,
 }) => {
+  const { user } = useAuth();
+  const canCreate = user?.role === 'ADMIN';
   const [items, setItems] = useState<FinanceInventoryRecord[]>(() =>
     (dataService.getGenericData('finance_inventory') as FinanceInventoryRecord[]) || [],
   );
+  const [loading, setLoading] = useState(false);
   const [open, setOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [form] = Form.useForm();
 
   const load = useCallback(async () => {
+    setLoading(true);
     try {
       const rows = await dataService.refreshGenericData('finance_inventory');
       if (Array.isArray(rows)) setItems(rows as FinanceInventoryRecord[]);
     } catch {
-      // Keep cached items on transient failure
+      // Giữ cache hiện có
+    } finally {
+      setLoading(false);
     }
   }, []);
 
   useEffect(() => {
     void load();
+    return dataService.subscribe(() => {
+      const cached = dataService.getGenericData('finance_inventory');
+      if (Array.isArray(cached)) setItems(cached as FinanceInventoryRecord[]);
+    });
   }, [load]);
 
-  const options = useMemo(
-    () =>
-      items.map((item) => ({
-        value: item.key,
-        label: `${item.sku ? `${item.sku} · ` : ''}${item.name}${item.unit ? ` (${item.unit})` : ''}`,
-      })),
-    [items],
-  );
+  const pickVal = useCallback((item: FinanceInventoryRecord) => {
+    if (valueKey === 'sku') return safeTrim(item.sku || item.key);
+    if (valueKey === 'name') return safeTrim(item.name || item.key);
+    return safeTrim(item.key);
+  }, [valueKey]);
 
-  const handleQuickCreate = async () => {
+  const options = useMemo(() => {
+    const base = items.map((item) => ({
+      value: pickVal(item),
+      label: `${item.sku ? `${item.sku} · ` : ''}${item.name}${item.unit ? ` (${item.unit})` : ''}`,
+    }));
+    if (allowWildcard) {
+      base.unshift({ value: '*', label: '* · Toàn bộ hàng hóa, dịch vụ' });
+    }
+    if (value && !base.some((o) => o.value === value)) {
+      base.unshift({ value, label: value });
+    }
+    return base;
+  }, [items, pickVal, allowWildcard, value]);
+
+  const handleQuickCreate = async (vals: Record<string, any>) => {
+    setSaving(true);
     try {
-      const vals = await form.validateFields();
-      setSaving(true);
       const sku = safeTrim(vals.sku).toUpperCase() || createSystemCode('HH');
       const payload = {
         key: generateEntityUuid(),
@@ -260,13 +369,12 @@ export const InventoryItemSelect: React.FC<InventorySelectProps> = ({
       const created = (await dataService.createGenericRecord('finance_inventory', payload)) as FinanceInventoryRecord | undefined;
       await load();
       const picked = created || (payload as FinanceInventoryRecord);
-      onChange?.(picked.key);
+      onChange?.(pickVal(picked));
       onSelectItem?.(picked);
-      message.success(`Đã thêm nhanh mặt hàng ${picked.name}.`);
+      message.success(`Đã thêm mặt hàng ${picked.name}.`);
       form.resetFields();
       setOpen(false);
     } catch (error: any) {
-      if (error?.errorFields) return;
       message.error(error?.response?.data?.message || 'Không thể thêm nhanh hàng hóa.');
     } finally {
       setSaving(false);
@@ -274,133 +382,172 @@ export const InventoryItemSelect: React.FC<InventorySelectProps> = ({
   };
 
   return (
-    <div style={{ display: 'flex', alignItems: 'center', gap: 6, width: '100%', ...style }}>
+    <div style={{ display: 'flex', alignItems: 'center', gap: 4, width: '100%', ...style }}>
       <Select
         showSearch
+        loading={loading && items.length === 0}
         allowClear={allowClear}
         disabled={disabled}
         value={value || undefined}
         placeholder={placeholder}
-        onChange={(key) => {
-          const clean = safeTrim(key);
+        onChange={(next) => {
+          const clean = safeTrim(next);
           onChange?.(clean);
-          onSelectItem?.(items.find((i) => i.key === clean));
+          onSelectItem?.(items.find((i) => pickVal(i) === clean || i.key === clean));
         }}
         options={options}
         style={{ flex: 1, minWidth: 0 }}
-        filterOption={(input, option) =>
-          String(option?.label || '').toLowerCase().includes(input.toLowerCase())
-        }
+        filterOption={matchOptionSearch}
       />
-      <Button
-        icon={<PlusOutlined />}
-        disabled={disabled}
-        aria-label="Thêm nhanh hàng hóa hoặc dịch vụ"
-        title="Thêm nhanh hàng hóa hoặc dịch vụ"
-        onClick={() => {
-          form.setFieldsValue({ unit: 'Cái', category: 'Hàng hóa', unitPrice: 0, costPrice: 0 });
-          setOpen(true);
-        }}
-      />
-      <Modal
-        open={open}
-        title="Thêm nhanh hàng hóa hoặc dịch vụ"
-        onCancel={() => !saving && setOpen(false)}
-        onOk={() => void handleQuickCreate()}
-        okText="Lưu và chọn"
-        confirmLoading={saving}
-        destroyOnClose
-      >
-        <Form form={form} layout="vertical">
-          <Form.Item name="sku" label="Mã hàng hóa (SKU)">
-            <Input placeholder="Để trống hệ thống tự sinh mã" />
-          </Form.Item>
-          <Form.Item name="name" label="Tên hàng hóa hoặc dịch vụ" rules={[{ required: true, message: 'Nhập tên hàng hóa hoặc dịch vụ' }]}>
-            <Input placeholder="Ví dụ: Máy chủ VPS, Dịch vụ bảo trì" />
-          </Form.Item>
-          <Form.Item name="unit" label="Đơn vị tính" rules={[{ required: true, message: 'Nhập đơn vị tính' }]}>
-            <Input placeholder="Cái, Gói, Tháng, Kg" />
-          </Form.Item>
-          <Form.Item name="category" label="Nhóm">
-            <Select
-              options={[
-                { value: 'Hàng hóa', label: 'Hàng hóa tồn kho' },
-                { value: 'Dịch vụ', label: 'Dịch vụ' },
-                { value: 'Nguyên vật liệu', label: 'Nguyên vật liệu' },
-              ]}
-            />
-          </Form.Item>
-          <Form.Item name="unitPrice" label="Đơn giá bán tham chiếu (VND)">
-            <Input type="number" min={0} step="1000" />
-          </Form.Item>
-          <Form.Item name="costPrice" label="Đơn giá vốn tham chiếu (VND)">
-            <Input type="number" min={0} step="1000" />
-          </Form.Item>
-        </Form>
-      </Modal>
+      {canCreate && !disabled && (
+        <Button
+          htmlType="button"
+          className="ant-btn-square-icon"
+          icon={<PlusOutlined />}
+          aria-label="Thêm hàng hóa hoặc dịch vụ"
+          title="Thêm hàng hóa hoặc dịch vụ"
+          style={SQUARE_PLUS_STYLE}
+          onClick={(e: React.MouseEvent) => {
+            e.preventDefault();
+            e.stopPropagation();
+            form.resetFields();
+            form.setFieldsValue({ unit: 'Cái', category: 'Hàng hóa', unitPrice: 0, costPrice: 0 });
+            setOpen(true);
+          }}
+        />
+      )}
+      {canCreate && (
+        <Modal
+          open={open}
+          title="Thêm hàng hóa hoặc dịch vụ"
+          onCancel={() => !saving && setOpen(false)}
+          footer={null}
+          confirmLoading={saving}
+          maskClosable={!saving}
+          destroyOnClose
+        >
+          <div onSubmit={(e) => e.stopPropagation()}>
+            <Form form={form} layout="vertical" onFinish={handleQuickCreate}>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 2fr', gap: 14 }}>
+                <Form.Item name="sku" label="Mã hàng hóa">
+                  <Input placeholder="Để trống hệ thống tự sinh mã" />
+                </Form.Item>
+                <Form.Item name="name" label="Tên hàng hóa hoặc dịch vụ" rules={[{ required: true, message: 'Nhập tên hàng hóa hoặc dịch vụ' }]}>
+                  <Input placeholder="Ví dụ: Máy chủ VPS, Dịch vụ bảo trì" />
+                </Form.Item>
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
+                <Form.Item name="unit" label="Đơn vị tính" rules={[{ required: true, message: 'Nhập đơn vị tính' }]}>
+                  <Input placeholder="Cái, Gói, Tháng, Kg" />
+                </Form.Item>
+                <Form.Item name="category" label="Nhóm">
+                  <Select
+                    options={[
+                      { value: 'Hàng hóa', label: 'Hàng hóa tồn kho' },
+                      { value: 'Dịch vụ', label: 'Dịch vụ' },
+                      { value: 'Nguyên vật liệu', label: 'Nguyên vật liệu' },
+                      { value: 'Công cụ dụng cụ', label: 'Công cụ dụng cụ' },
+                    ]}
+                  />
+                </Form.Item>
+                <Form.Item name="unitPrice" label="Đơn giá bán tham chiếu (VND)">
+                  <Input type="number" min={0} step="1000" />
+                </Form.Item>
+                <Form.Item name="costPrice" label="Đơn giá vốn tham chiếu (VND)">
+                  <Input type="number" min={0} step="1000" />
+                </Form.Item>
+              </div>
+              <div style={MODAL_FOOTER_STYLE}>
+                <Button htmlType="button" disabled={saving} onClick={(e: React.MouseEvent) => { e.stopPropagation(); setOpen(false); }}>Hủy</Button>
+                <Button type="primary" htmlType="submit" loading={saving} disabled={saving} style={{ backgroundColor: '#009688', borderColor: '#009688' }}>Lưu và chọn</Button>
+              </div>
+            </Form>
+          </div>
+        </Modal>
+      )}
     </div>
   );
 };
 
 type DepartmentSelectProps = {
-  value?: string;
-  onChange?: (value: string) => void;
+  value?: string | string[];
+  onChange?: (value: any) => void;
+  onCreated?: (unit: OrgUnitRecord) => void;
   valueKey?: 'id' | 'name';
+  multiple?: boolean;
   allowClear?: boolean;
   disabled?: boolean;
   placeholder?: string;
   style?: React.CSSProperties;
 };
 
-/** Chọn phòng ban hoặc bộ phận từ Quản trị doanh nghiệp (business_org_units), kèm nút + thêm nhanh. */
+/** Chọn phòng ban hoặc bộ phận từ Quản trị doanh nghiệp (business_org_units), kèm nút + thêm nhanh theo quyền quản trị. */
 export const DepartmentSelect: React.FC<DepartmentSelectProps> = ({
   value,
   onChange,
+  onCreated,
   valueKey = 'name',
+  multiple = false,
   allowClear = true,
   disabled = false,
   placeholder = 'Chọn phòng ban, bộ phận',
   style,
 }) => {
+  const { user } = useAuth();
+  const canCreate = user?.role === 'ADMIN';
   const [units, setUnits] = useState<OrgUnitRecord[]>(() =>
     (dataService.getGenericData('business_org_units') as OrgUnitRecord[]) || [],
   );
+  const [loading, setLoading] = useState(false);
   const [open, setOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [form] = Form.useForm();
 
   const load = useCallback(async () => {
+    setLoading(true);
     try {
       const rows = await dataService.refreshGenericData('business_org_units');
       if (Array.isArray(rows)) setUnits(rows as OrgUnitRecord[]);
     } catch {
-      // Keep cached data
+      // Giữ cache hiện có
+    } finally {
+      setLoading(false);
     }
   }, []);
 
   useEffect(() => {
     void load();
+    return dataService.subscribe(() => {
+      const cached = dataService.getGenericData('business_org_units');
+      if (Array.isArray(cached)) setUnits(cached as OrgUnitRecord[]);
+    });
   }, [load]);
 
-  const options = useMemo(
-    () =>
-      units
-        .filter((u) => safeTrim(u.name || u.unitName || u.code || u.key))
-        .map((u) => {
-          const title = safeTrim(u.name || u.unitName || u.code || u.key);
-          const optVal = valueKey === 'id' ? u.key : title;
-          return {
-            value: optVal,
-            label: u.code ? `${u.code} · ${title}` : title,
-          };
-        }),
-    [units, valueKey],
+  const selectedValues = useMemo(
+    () => (multiple ? (Array.isArray(value) ? value.filter(Boolean) : (typeof value === 'string' && value ? value.split(',').map((s) => s.trim()).filter(Boolean) : [])) : (typeof value === 'string' && value ? [value] : [])),
+    [multiple, value],
   );
 
-  const handleQuickCreate = async () => {
+  const options = useMemo(() => {
+    const base = units
+      .filter((u) => safeTrim(u.name || u.unitName || u.code || u.key))
+      .map((u) => {
+        const title = safeTrim(u.name || u.unitName || u.code || u.key);
+        const optVal = valueKey === 'id' ? u.key : title;
+        return {
+          value: optVal,
+          label: u.code ? `${u.code} · ${title}` : title,
+        };
+      });
+    for (const v of selectedValues) {
+      if (!base.some((o) => o.value === v)) base.unshift({ value: v, label: v });
+    }
+    return base;
+  }, [units, valueKey, selectedValues]);
+
+  const handleQuickCreate = async (vals: Record<string, any>) => {
+    setSaving(true);
     try {
-      const vals = await form.validateFields();
-      setSaving(true);
       const name = safeTrim(vals.name);
       const code = safeTrim(vals.code).toUpperCase() || createSystemCode('PB');
       const idKey = generateEntityUuid();
@@ -411,13 +558,18 @@ export const DepartmentSelect: React.FC<DepartmentSelectProps> = ({
         status: 'Đang hoạt động',
       })) as OrgUnitRecord | undefined;
       await load();
-      const pickedVal = valueKey === 'id' ? (created?.key || idKey) : (created?.name || name);
-      onChange?.(pickedVal);
-      message.success(`Đã thêm nhanh đơn vị ${name}.`);
+      const record: OrgUnitRecord = created || { key: idKey, code, name, status: 'Đang hoạt động' };
+      const pickedVal = valueKey === 'id' ? record.key : (record.name || name);
+      if (multiple) {
+        onChange?.(Array.from(new Set([...selectedValues, pickedVal])));
+      } else {
+        onChange?.(pickedVal);
+      }
+      onCreated?.(record);
+      message.success(`Đã thêm đơn vị ${name}.`);
       form.resetFields();
       setOpen(false);
     } catch (error: any) {
-      if (error?.errorFields) return;
       message.error(error?.response?.data?.message || 'Không thể thêm nhanh phòng ban.');
     } finally {
       setSaving(false);
@@ -425,83 +577,279 @@ export const DepartmentSelect: React.FC<DepartmentSelectProps> = ({
   };
 
   return (
-    <div style={{ display: 'flex', alignItems: 'center', gap: 6, width: '100%', ...style }}>
+    <div style={{ display: 'flex', alignItems: 'center', gap: 4, width: '100%', ...style }}>
       <Select
         showSearch
+        loading={loading && units.length === 0}
+        mode={multiple ? 'multiple' : undefined}
         allowClear={allowClear}
         disabled={disabled}
-        value={value || undefined}
+        value={multiple ? selectedValues : (selectedValues[0] || undefined)}
         placeholder={placeholder}
-        onChange={(v) => onChange?.(safeTrim(v))}
+        onChange={(v) => {
+          if (multiple) {
+            onChange?.(Array.isArray(v) ? v : []);
+          } else {
+            onChange?.(safeTrim(v));
+          }
+        }}
         options={options}
         style={{ flex: 1, minWidth: 0 }}
-        filterOption={(input, option) =>
-          String(option?.label || '').toLowerCase().includes(input.toLowerCase())
-        }
+        filterOption={matchOptionSearch}
       />
-      <Button
-        icon={<PlusOutlined />}
-        disabled={disabled}
-        aria-label="Thêm nhanh phòng ban"
-        title="Thêm nhanh phòng ban"
-        onClick={() => setOpen(true)}
-      />
-      <Modal
-        open={open}
-        title="Thêm nhanh phòng ban hoặc bộ phận"
-        onCancel={() => !saving && setOpen(false)}
-        onOk={() => void handleQuickCreate()}
-        okText="Lưu và chọn"
-        confirmLoading={saving}
-        destroyOnClose
-      >
-        <Form form={form} layout="vertical">
-          <Form.Item name="code" label="Mã đơn vị">
-            <Input placeholder="Ví dụ: KT, KD, KHO" />
-          </Form.Item>
-          <Form.Item name="name" label="Tên phòng ban" rules={[{ required: true, message: 'Nhập tên phòng ban' }]}>
-            <Input placeholder="Ví dụ: Phòng Tài chính Kế toán" />
-          </Form.Item>
-        </Form>
-      </Modal>
+      {canCreate && !disabled && (
+        <Button
+          htmlType="button"
+          className="ant-btn-square-icon"
+          icon={<PlusOutlined />}
+          aria-label="Thêm phòng ban"
+          title="Thêm phòng ban"
+          style={SQUARE_PLUS_STYLE}
+          onClick={(e: React.MouseEvent) => {
+            e.preventDefault();
+            e.stopPropagation();
+            form.resetFields();
+            setOpen(true);
+          }}
+        />
+      )}
+      {canCreate && (
+        <Modal
+          open={open}
+          title="Thêm phòng ban hoặc bộ phận"
+          onCancel={() => !saving && setOpen(false)}
+          footer={null}
+          confirmLoading={saving}
+          maskClosable={!saving}
+          destroyOnClose
+        >
+          <div onSubmit={(e) => e.stopPropagation()}>
+            <Form form={form} layout="vertical" onFinish={handleQuickCreate}>
+              <Form.Item name="code" label="Mã đơn vị">
+                <Input placeholder="Ví dụ: KT, KD, KHO" />
+              </Form.Item>
+              <Form.Item name="name" label="Tên phòng ban" rules={[{ required: true, message: 'Nhập tên phòng ban' }]}>
+                <Input placeholder="Ví dụ: Phòng Tài chính Kế toán" />
+              </Form.Item>
+              <div style={MODAL_FOOTER_STYLE}>
+                <Button htmlType="button" disabled={saving} onClick={(e: React.MouseEvent) => { e.stopPropagation(); setOpen(false); }}>Hủy</Button>
+                <Button type="primary" htmlType="submit" loading={saving} disabled={saving} style={{ backgroundColor: '#009688', borderColor: '#009688' }}>Lưu và chọn</Button>
+              </div>
+            </Form>
+          </div>
+        </Modal>
+      )}
     </div>
   );
 };
 
-type CoaSelectProps = {
-  value?: string;
-  onChange?: (value: string) => void;
-  leafOnly?: boolean;
+type PositionSelectProps = {
+  value?: string | string[];
+  onChange?: (value: any) => void;
+  onCreated?: (position: PositionRecord) => void;
+  multiple?: boolean;
   allowClear?: boolean;
   disabled?: boolean;
   placeholder?: string;
   style?: React.CSSProperties;
 };
 
-/** Chọn tài khoản kế toán chuẩn từ Hệ thống tài khoản hiện hành, kèm nút + thêm nhanh tài khoản chi tiết. */
+/** Chọn chức danh dùng chung từ danh mục dropdown_positions, kèm nút + thêm nhanh theo quyền quản trị. */
+export const PositionSelect: React.FC<PositionSelectProps> = ({
+  value,
+  onChange,
+  onCreated,
+  multiple = false,
+  allowClear = true,
+  disabled = false,
+  placeholder = 'Chọn chức danh',
+  style,
+}) => {
+  const { user } = useAuth();
+  const canCreate = user?.role === 'ADMIN';
+  const [positions, setPositions] = useState<PositionRecord[]>(() =>
+    (dataService.getGenericData('dropdown_positions') as PositionRecord[]) || [],
+  );
+  const [loading, setLoading] = useState(false);
+  const [open, setOpen] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [form] = Form.useForm();
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    try {
+      const rows = await dataService.refreshGenericData('dropdown_positions');
+      if (Array.isArray(rows)) setPositions(rows as PositionRecord[]);
+    } catch {
+      // Giữ cache hiện có
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void load();
+    return dataService.subscribe(() => {
+      const cached = dataService.getGenericData('dropdown_positions');
+      if (Array.isArray(cached)) setPositions(cached as PositionRecord[]);
+    });
+  }, [load]);
+
+  const selectedValues = useMemo(
+    () => (multiple ? (Array.isArray(value) ? value.filter(Boolean) : (typeof value === 'string' && value ? value.split(',').map((s) => s.trim()).filter(Boolean) : [])) : (typeof value === 'string' && value ? [value] : [])),
+    [multiple, value],
+  );
+
+  const options = useMemo(() => {
+    const base = positions
+      .filter((p) => p.isActive !== false && safeTrim(p.name))
+      .map((p) => ({
+        value: safeTrim(p.name),
+        label: p.code ? `${p.code} · ${safeTrim(p.name)}` : safeTrim(p.name),
+      }));
+    for (const v of selectedValues) {
+      if (!base.some((o) => o.value === v)) base.unshift({ value: v, label: v });
+    }
+    return base;
+  }, [positions, selectedValues]);
+
+  const handleQuickCreate = async (vals: Record<string, any>) => {
+    setSaving(true);
+    try {
+      const name = safeTrim(vals.name);
+      const code = safeTrim(vals.code).toUpperCase() || createSystemCode('CD');
+      const idKey = generateEntityUuid();
+      const created = (await dataService.createGenericRecord('dropdown_positions', {
+        key: idKey,
+        code,
+        name,
+        isActive: true,
+      })) as PositionRecord | undefined;
+      await load();
+      const record: PositionRecord = created || { key: idKey, code, name, isActive: true };
+      const pickedVal = safeTrim(record.name || name);
+      if (multiple) {
+        onChange?.(Array.from(new Set([...selectedValues, pickedVal])));
+      } else {
+        onChange?.(pickedVal);
+      }
+      onCreated?.(record);
+      message.success(`Đã thêm chức danh ${name}.`);
+      form.resetFields();
+      setOpen(false);
+    } catch (error: any) {
+      message.error(error?.response?.data?.message || 'Không thể thêm chức danh.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div style={{ display: 'flex', alignItems: 'center', gap: 4, width: '100%', ...style }}>
+      <Select
+        showSearch
+        loading={loading && positions.length === 0}
+        mode={multiple ? 'multiple' : undefined}
+        allowClear={allowClear}
+        disabled={disabled}
+        value={multiple ? selectedValues : (selectedValues[0] || undefined)}
+        placeholder={placeholder}
+        onChange={(v) => {
+          if (multiple) onChange?.(Array.isArray(v) ? v : []);
+          else onChange?.(safeTrim(v));
+        }}
+        options={options}
+        style={{ flex: 1, minWidth: 0 }}
+        filterOption={matchOptionSearch}
+      />
+      {canCreate && !disabled && (
+        <Button
+          htmlType="button"
+          className="ant-btn-square-icon"
+          icon={<PlusOutlined />}
+          aria-label="Thêm chức danh"
+          title="Thêm chức danh"
+          style={SQUARE_PLUS_STYLE}
+          onClick={(e: React.MouseEvent) => {
+            e.preventDefault();
+            e.stopPropagation();
+            form.resetFields();
+            setOpen(true);
+          }}
+        />
+      )}
+      {canCreate && (
+        <Modal
+          open={open}
+          title="Thêm chức danh"
+          onCancel={() => !saving && setOpen(false)}
+          footer={null}
+          confirmLoading={saving}
+          maskClosable={!saving}
+          destroyOnClose
+        >
+          <div onSubmit={(e) => e.stopPropagation()}>
+            <Form form={form} layout="vertical" onFinish={handleQuickCreate}>
+              <Form.Item name="code" label="Mã chức danh">
+                <Input placeholder="Ví dụ: KTT, NVKD" />
+              </Form.Item>
+              <Form.Item name="name" label="Tên chức danh" rules={[{ required: true, message: 'Nhập tên chức danh' }]}>
+                <Input placeholder="Ví dụ: Kế toán trưởng" />
+              </Form.Item>
+              <div style={MODAL_FOOTER_STYLE}>
+                <Button htmlType="button" disabled={saving} onClick={(e: React.MouseEvent) => { e.stopPropagation(); setOpen(false); }}>Hủy</Button>
+                <Button type="primary" htmlType="submit" loading={saving} disabled={saving} style={{ backgroundColor: '#009688', borderColor: '#009688' }}>Lưu và chọn</Button>
+              </div>
+            </Form>
+          </div>
+        </Modal>
+      )}
+    </div>
+  );
+};
+
+type CoaSelectProps = {
+  value?: string | string[];
+  onChange?: (value: any) => void;
+  leafOnly?: boolean;
+  multiple?: boolean;
+  allowClear?: boolean;
+  disabled?: boolean;
+  placeholder?: string;
+  style?: React.CSSProperties;
+};
+
+/** Chọn tài khoản kế toán chuẩn từ Hệ thống tài khoản hiện hành, kèm nút + thêm nhanh tài khoản chi tiết theo quyền quản trị. */
 export const CoaAccountSelect: React.FC<CoaSelectProps> = ({
   value,
   onChange,
   leafOnly = true,
+  multiple = false,
   allowClear = true,
   disabled = false,
   placeholder = 'Chọn tài khoản kế toán',
   style,
 }) => {
+  const { user } = useAuth();
+  const canCreate = user?.role === 'ADMIN';
   const [accounts, setAccounts] = useState<CoaAccountRecord[]>(() =>
     (dataService.getGenericData('finance_chart_of_accounts') as CoaAccountRecord[]) || [],
   );
+  const [loading, setLoading] = useState(false);
   const [open, setOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [importingTemplate, setImportingTemplate] = useState(false);
   const [form] = Form.useForm();
 
   const load = useCallback(async () => {
+    setLoading(true);
     try {
       const rows = await dataService.refreshGenericData('finance_chart_of_accounts');
       if (Array.isArray(rows)) setAccounts(rows as CoaAccountRecord[]);
     } catch {
-      // Keep cached data
+      // Giữ cache hiện có
+    } finally {
+      setLoading(false);
     }
   }, []);
 
@@ -520,7 +868,16 @@ export const CoaAccountSelect: React.FC<CoaSelectProps> = ({
 
   useEffect(() => {
     void load();
+    return dataService.subscribe(() => {
+      const cached = dataService.getGenericData('finance_chart_of_accounts');
+      if (Array.isArray(cached)) setAccounts(cached as CoaAccountRecord[]);
+    });
   }, [load]);
+
+  const selectedValues = useMemo(
+    () => (multiple ? (Array.isArray(value) ? value.filter(Boolean) : (typeof value === 'string' && value ? value.split(',').map((s) => s.trim()).filter(Boolean) : [])) : (typeof value === 'string' && value ? [value] : [])),
+    [multiple, value],
+  );
 
   const parentCodes = useMemo(() => {
     const set = new Set<string>();
@@ -531,23 +888,33 @@ export const CoaAccountSelect: React.FC<CoaSelectProps> = ({
     return set;
   }, [accounts]);
 
-  const options = useMemo(
+  const allParentOptions = useMemo(
     () =>
       accounts
-        .filter((a) => !/ngừng|khóa/i.test(String(a.status || '')) || a.code === value)
-        .filter((a) => !leafOnly || (!a.isGroup && !parentCodes.has(a.code)) || a.code === value)
+        .filter((a) => !/ngừng|khóa/i.test(String(a.status || '')))
         .sort((a, b) => String(a.code).localeCompare(String(b.code)))
-        .map((a) => ({
-          value: a.code,
-          label: `${a.code} - ${a.name}`,
-        })),
-    [accounts, leafOnly, parentCodes, value],
+        .map((a) => ({ value: a.code, label: `${a.code} - ${a.name}` })),
+    [accounts],
   );
 
-  const handleQuickCreate = async () => {
+  const options = useMemo(() => {
+    const base = accounts
+      .filter((a) => !/ngừng|khóa/i.test(String(a.status || '')) || selectedValues.includes(a.code))
+      .filter((a) => !leafOnly || (!a.isGroup && !parentCodes.has(a.code)) || selectedValues.includes(a.code))
+      .sort((a, b) => String(a.code).localeCompare(String(b.code)))
+      .map((a) => ({
+        value: a.code,
+        label: `${a.code} - ${a.name}`,
+      }));
+    for (const v of selectedValues) {
+      if (!base.some((o) => o.value === v)) base.unshift({ value: v, label: v });
+    }
+    return base;
+  }, [accounts, leafOnly, parentCodes, selectedValues]);
+
+  const handleQuickCreate = async (vals: Record<string, any>) => {
+    setSaving(true);
     try {
-      const vals = await form.validateFields();
-      setSaving(true);
       const code = safeTrim(vals.code);
       await chartOfAccountsApi.create({
         key: code,
@@ -558,12 +925,15 @@ export const CoaAccountSelect: React.FC<CoaSelectProps> = ({
         status: 'Đang sử dụng',
       });
       await load();
-      onChange?.(code);
-      message.success(`Đã thêm nhanh tài khoản ${code}.`);
+      if (multiple) {
+        onChange?.(Array.from(new Set([...selectedValues, code])));
+      } else {
+        onChange?.(code);
+      }
+      message.success(`Đã thêm tài khoản ${code}.`);
       form.resetFields();
       setOpen(false);
     } catch (error: any) {
-      if (error?.errorFields) return;
       message.error(error?.response?.data?.message || 'Không thể thêm tài khoản kế toán.');
     } finally {
       setSaving(false);
@@ -571,75 +941,568 @@ export const CoaAccountSelect: React.FC<CoaSelectProps> = ({
   };
 
   return (
-    <div style={{ display: 'flex', alignItems: 'center', gap: 6, width: '100%', ...style }}>
+    <div style={{ display: 'flex', alignItems: 'center', gap: 4, width: '100%', ...style }}>
       <Select
         showSearch
+        loading={loading && accounts.length === 0}
+        mode={multiple ? 'multiple' : undefined}
+        allowClear={allowClear}
+        disabled={disabled}
+        value={multiple ? selectedValues : (selectedValues[0] || undefined)}
+        placeholder={placeholder}
+        onChange={(v) => {
+          if (multiple) onChange?.(Array.isArray(v) ? v : []);
+          else onChange?.(safeTrim(v));
+        }}
+        options={options}
+        style={{ flex: 1, minWidth: 0 }}
+        filterOption={matchOptionSearch}
+      />
+      {canCreate && !disabled && (
+        <Button
+          htmlType="button"
+          className="ant-btn-square-icon"
+          icon={<PlusOutlined />}
+          aria-label="Thêm tài khoản kế toán"
+          title="Thêm tài khoản chi tiết"
+          style={SQUARE_PLUS_STYLE}
+          onClick={(e: React.MouseEvent) => {
+            e.preventDefault();
+            e.stopPropagation();
+            form.resetFields();
+            form.setFieldsValue({ accountType: 'Chi phí' });
+            setOpen(true);
+          }}
+        />
+      )}
+      {canCreate && (
+        <Modal
+          open={open}
+          title="Thêm tài khoản kế toán chi tiết"
+          onCancel={() => !saving && setOpen(false)}
+          footer={null}
+          confirmLoading={saving}
+          maskClosable={!saving}
+          destroyOnClose
+        >
+          <div onSubmit={(e) => e.stopPropagation()}>
+            {accounts.length === 0 && (
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, marginBottom: 14 }}>
+                <span style={{ fontSize: 13, color: 'var(--text-secondary, #475569)' }}>Danh mục tài khoản sổ cái hiện chưa được nạp.</span>
+                <Button
+                  htmlType="button"
+                  type="primary"
+                  style={{ backgroundColor: '#009688', borderColor: '#009688' }}
+                  loading={importingTemplate}
+                  onClick={() => void handleImportStandardChart()}
+                >
+                  Nạp danh mục chuẩn
+                </Button>
+              </div>
+            )}
+            <Form form={form} layout="vertical" onFinish={handleQuickCreate}>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 2fr', gap: 14 }}>
+                <Form.Item name="code" label="Số hiệu tài khoản" rules={[{ required: true, message: 'Nhập số hiệu tài khoản' }]}>
+                  <Input placeholder="Ví dụ: 64271, 1311" />
+                </Form.Item>
+                <Form.Item name="name" label="Tên tài khoản" rules={[{ required: true, message: 'Nhập tên tài khoản' }]}>
+                  <Input placeholder="Ví dụ: Chi phí thuê máy chủ" />
+                </Form.Item>
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
+                <Form.Item name="parentCode" label="Tài khoản cấp trên">
+                  <Select
+                    showSearch
+                    allowClear
+                    placeholder="Chọn tài khoản cấp trên"
+                    options={allParentOptions}
+                    filterOption={matchOptionSearch}
+                  />
+                </Form.Item>
+                <Form.Item name="accountType" label="Loại tài khoản">
+                  <Select
+                    options={[
+                      { value: 'Tài sản', label: 'Tài sản' },
+                      { value: 'Nợ phải trả', label: 'Nợ phải trả' },
+                      { value: 'Vốn chủ sở hữu', label: 'Vốn chủ sở hữu' },
+                      { value: 'Doanh thu', label: 'Doanh thu' },
+                      { value: 'Chi phí', label: 'Chi phí' },
+                    ]}
+                  />
+                </Form.Item>
+              </div>
+              <div style={MODAL_FOOTER_STYLE}>
+                <Button htmlType="button" disabled={saving} onClick={(e: React.MouseEvent) => { e.stopPropagation(); setOpen(false); }}>Hủy</Button>
+                <Button type="primary" htmlType="submit" loading={saving} disabled={saving} style={{ backgroundColor: '#009688', borderColor: '#009688' }}>Lưu và chọn</Button>
+              </div>
+            </Form>
+          </div>
+        </Modal>
+      )}
+    </div>
+  );
+};
+
+type AssetSelectProps = {
+  value?: string;
+  onChange?: (value: string) => void;
+  onSelectAsset?: (asset?: AssetItemRecord) => void;
+  valueKey?: 'key' | 'code' | 'name';
+  allowClear?: boolean;
+  disabled?: boolean;
+  placeholder?: string;
+  style?: React.CSSProperties;
+};
+
+/** Chọn tài sản từ danh mục asset_items, kèm nút + thêm nhanh tài sản theo quyền quản trị. */
+export const AssetSelect: React.FC<AssetSelectProps> = ({
+  value,
+  onChange,
+  onSelectAsset,
+  valueKey = 'code',
+  allowClear = true,
+  disabled = false,
+  placeholder = 'Chọn tài sản',
+  style,
+}) => {
+  const { user } = useAuth();
+  const canCreate = user?.role === 'ADMIN';
+  const [assets, setAssets] = useState<AssetItemRecord[]>(() =>
+    (dataService.getGenericData('asset_items') as AssetItemRecord[]) || [],
+  );
+  const [loading, setLoading] = useState(false);
+  const [open, setOpen] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [form] = Form.useForm();
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    try {
+      const rows = await dataService.refreshGenericData('asset_items');
+      if (Array.isArray(rows)) setAssets(rows as AssetItemRecord[]);
+    } catch {
+      // Giữ cache hiện có
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void load();
+    return dataService.subscribe(() => {
+      const cached = dataService.getGenericData('asset_items');
+      if (Array.isArray(cached)) setAssets(cached as AssetItemRecord[]);
+    });
+  }, [load]);
+
+  const pickVal = useCallback((asset: AssetItemRecord) => {
+    if (valueKey === 'key') return safeTrim(asset.key);
+    if (valueKey === 'name') return safeTrim(asset.name || asset.code || asset.key);
+    return safeTrim(asset.code || asset.key);
+  }, [valueKey]);
+
+  const options = useMemo(() => {
+    const base = assets.map((a) => ({
+      value: pickVal(a),
+      label: `${a.code ? `${a.code} · ` : ''}${a.name || a.key}${a.department ? ` (${a.department})` : ''}`,
+    }));
+    if (value && !base.some((o) => o.value === value)) {
+      base.unshift({ value, label: value });
+    }
+    return base;
+  }, [assets, pickVal, value]);
+
+  const handleQuickCreate = async (vals: Record<string, any>) => {
+    setSaving(true);
+    try {
+      const code = safeTrim(vals.code).toUpperCase() || createSystemCode('TS');
+      const name = safeTrim(vals.name);
+      const originalPrice = Math.max(0, Math.round(Number(vals.originalPrice || 0)));
+      const depMonths = Math.max(1, Math.round(Number(vals.depreciationMonths || 36)));
+      const payload = {
+        key: generateEntityUuid(),
+        code,
+        name,
+        category: safeTrim(vals.category) || 'Thiết bị văn phòng',
+        department: safeTrim(vals.department),
+        originalPrice,
+        depreciationMonths: depMonths,
+        accumulatedDepreciation: 0,
+        netBookValue: originalPrice,
+        status: 'Trong kho',
+      };
+      await collectionsApi.create('asset_items', payload);
+      await load();
+      onChange?.(pickVal(payload));
+      onSelectAsset?.(payload);
+      message.success(`Đã thêm tài sản ${name}.`);
+      form.resetFields();
+      setOpen(false);
+    } catch (error: any) {
+      message.error(error?.response?.data?.message || 'Không thể thêm nhanh tài sản.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div style={{ display: 'flex', alignItems: 'center', gap: 4, width: '100%', ...style }}>
+      <Select
+        showSearch
+        loading={loading && assets.length === 0}
         allowClear={allowClear}
         disabled={disabled}
         value={value || undefined}
         placeholder={placeholder}
-        onChange={(v) => onChange?.(safeTrim(v))}
+        onChange={(next) => {
+          const clean = safeTrim(next);
+          onChange?.(clean);
+          onSelectAsset?.(assets.find((a) => pickVal(a) === clean || a.key === clean));
+        }}
         options={options}
         style={{ flex: 1, minWidth: 0 }}
-        filterOption={(input, option) =>
-          String(option?.label || '').toLowerCase().includes(input.toLowerCase())
-        }
+        filterOption={matchOptionSearch}
       />
-      <Button
-        icon={<PlusOutlined />}
-        disabled={disabled}
-        aria-label="Thêm nhanh tài khoản kế toán"
-        title="Thêm nhanh tài khoản chi tiết"
-        onClick={() => {
-          form.setFieldsValue({ accountType: 'Chi phí' });
-          setOpen(true);
-        }}
-      />
-      <Modal
-        open={open}
-        title="Thêm nhanh tài khoản kế toán chi tiết"
-        onCancel={() => !saving && setOpen(false)}
-        onOk={() => void handleQuickCreate()}
-        okText="Lưu và chọn"
-        confirmLoading={saving}
-        destroyOnClose
-      >
-        {accounts.length === 0 && (
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, marginBottom: 14 }}>
-            <span style={{ fontSize: 13, color: 'var(--text-secondary, #475569)' }}>Danh mục tài khoản sổ cái hiện chưa được nạp.</span>
-            <Button
-              type="primary"
-              style={{ backgroundColor: '#009688', borderColor: '#009688' }}
-              loading={importingTemplate}
-              onClick={() => void handleImportStandardChart()}
-            >
-              Nạp danh mục chuẩn
-            </Button>
+      {canCreate && !disabled && (
+        <Button
+          htmlType="button"
+          className="ant-btn-square-icon"
+          icon={<PlusOutlined />}
+          aria-label="Thêm tài sản"
+          title="Thêm tài sản"
+          style={SQUARE_PLUS_STYLE}
+          onClick={(e: React.MouseEvent) => {
+            e.preventDefault();
+            e.stopPropagation();
+            form.resetFields();
+            form.setFieldsValue({ code: createSystemCode('TS'), depreciationMonths: 36, originalPrice: 0 });
+            setOpen(true);
+          }}
+        />
+      )}
+      {canCreate && (
+        <Modal
+          open={open}
+          title="Thêm tài sản"
+          onCancel={() => !saving && setOpen(false)}
+          footer={null}
+          confirmLoading={saving}
+          maskClosable={!saving}
+          destroyOnClose
+        >
+          <div onSubmit={(e) => e.stopPropagation()}>
+            <Form form={form} layout="vertical" onFinish={handleQuickCreate}>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 2fr', gap: 14 }}>
+                <Form.Item name="code" label="Mã tài sản" rules={[{ required: true, message: 'Nhập mã tài sản' }]}>
+                  <Input placeholder="Ví dụ: TS-2026-001" />
+                </Form.Item>
+                <Form.Item name="name" label="Tên tài sản" rules={[{ required: true, message: 'Nhập tên tài sản' }]}>
+                  <Input placeholder="Ví dụ: Máy tính xách tay, Máy chủ" />
+                </Form.Item>
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
+                <Form.Item name="category" label="Nhóm tài sản">
+                  <Input placeholder="Thiết bị văn phòng, Máy móc" />
+                </Form.Item>
+                <Form.Item name="department" label="Phòng ban quản lý">
+                  <DepartmentSelect placeholder="Chọn phòng ban" />
+                </Form.Item>
+                <Form.Item name="originalPrice" label="Nguyên giá (VND)">
+                  <Input type="number" min={0} step="1000" />
+                </Form.Item>
+                <Form.Item name="depreciationMonths" label="Số tháng khấu hao">
+                  <Input type="number" min={1} />
+                </Form.Item>
+              </div>
+              <div style={MODAL_FOOTER_STYLE}>
+                <Button htmlType="button" disabled={saving} onClick={(e: React.MouseEvent) => { e.stopPropagation(); setOpen(false); }}>Hủy</Button>
+                <Button type="primary" htmlType="submit" loading={saving} disabled={saving} style={{ backgroundColor: '#009688', borderColor: '#009688' }}>Lưu và chọn</Button>
+              </div>
+            </Form>
           </div>
+        </Modal>
+      )}
+    </div>
+  );
+};
+
+type ProjectSelectProps = {
+  value?: string;
+  onChange?: (value: string) => void;
+  onSelectProject?: (project?: CostingProjectRecord) => void;
+  valueKey?: 'key' | 'code' | 'name';
+  allowClear?: boolean;
+  disabled?: boolean;
+  placeholder?: string;
+  style?: React.CSSProperties;
+};
+
+/** Chọn công trình, dự án hoặc đối tượng tập hợp chi phí từ finance_costing, kèm nút + thêm nhanh theo quyền quản trị. */
+export const ProjectSelect: React.FC<ProjectSelectProps> = ({
+  value,
+  onChange,
+  onSelectProject,
+  valueKey = 'code',
+  allowClear = true,
+  disabled = false,
+  placeholder = 'Chọn dự án hoặc công trình',
+  style,
+}) => {
+  const { user } = useAuth();
+  const canCreate = user?.role === 'ADMIN';
+  const [projects, setProjects] = useState<CostingProjectRecord[]>(() =>
+    (dataService.getGenericData('finance_costing') as CostingProjectRecord[]) || [],
+  );
+  const [loading, setLoading] = useState(false);
+  const [open, setOpen] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [form] = Form.useForm();
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    try {
+      const rows = await dataService.refreshGenericData('finance_costing');
+      if (Array.isArray(rows)) setProjects(rows as CostingProjectRecord[]);
+    } catch {
+      // Giữ cache hiện có
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void load();
+    return dataService.subscribe(() => {
+      const cached = dataService.getGenericData('finance_costing');
+      if (Array.isArray(cached)) setProjects(cached as CostingProjectRecord[]);
+    });
+  }, [load]);
+
+  const pickVal = useCallback((proj: CostingProjectRecord) => {
+    if (valueKey === 'key') return safeTrim(proj.key);
+    if (valueKey === 'name') return safeTrim(proj.name || proj.code || proj.key);
+    return safeTrim(proj.code || proj.key);
+  }, [valueKey]);
+
+  const options = useMemo(() => {
+    const base = projects.map((p) => ({
+      value: pickVal(p),
+      label: `${p.code ? `${p.code} · ` : ''}${p.name || p.key}`,
+    }));
+    if (value && !base.some((o) => o.value === value)) {
+      base.unshift({ value, label: value });
+    }
+    return base;
+  }, [projects, pickVal, value]);
+
+  const handleQuickCreate = async (vals: Record<string, any>) => {
+    setSaving(true);
+    try {
+      const code = safeTrim(vals.code).toUpperCase() || createSystemCode('DA');
+      const name = safeTrim(vals.name);
+      const idKey = generateEntityUuid();
+      const payload = {
+        key: idKey,
+        code,
+        name,
+        type: safeTrim(vals.type) || 'Dự án',
+        status: 'Đang thực hiện',
+        revenue: 0,
+        materialCost: 0,
+        laborCost: 0,
+        overheadCost: 0,
+      };
+      const created = (await dataService.createGenericRecord('finance_costing', payload)) as CostingProjectRecord | undefined;
+      await load();
+      const record = created || payload;
+      onChange?.(pickVal(record));
+      onSelectProject?.(record);
+      message.success(`Đã thêm dự án ${name}.`);
+      form.resetFields();
+      setOpen(false);
+    } catch (error: any) {
+      message.error(error?.response?.data?.message || 'Không thể thêm nhanh dự án.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div style={{ display: 'flex', alignItems: 'center', gap: 4, width: '100%', ...style }}>
+      <Select
+        showSearch
+        loading={loading && projects.length === 0}
+        allowClear={allowClear}
+        disabled={disabled}
+        value={value || undefined}
+        placeholder={placeholder}
+        onChange={(next) => {
+          const clean = safeTrim(next);
+          onChange?.(clean);
+          onSelectProject?.(projects.find((p) => pickVal(p) === clean || p.key === clean));
+        }}
+        options={options}
+        style={{ flex: 1, minWidth: 0 }}
+        filterOption={matchOptionSearch}
+      />
+      {canCreate && !disabled && (
+        <Button
+          htmlType="button"
+          className="ant-btn-square-icon"
+          icon={<PlusOutlined />}
+          aria-label="Thêm dự án hoặc công trình"
+          title="Thêm dự án hoặc công trình"
+          style={SQUARE_PLUS_STYLE}
+          onClick={(e: React.MouseEvent) => {
+            e.preventDefault();
+            e.stopPropagation();
+            form.resetFields();
+            form.setFieldsValue({ code: createSystemCode('DA'), type: 'Dự án' });
+            setOpen(true);
+          }}
+        />
+      )}
+      {canCreate && (
+        <Modal
+          open={open}
+          title="Thêm dự án hoặc công trình"
+          onCancel={() => !saving && setOpen(false)}
+          footer={null}
+          confirmLoading={saving}
+          maskClosable={!saving}
+          destroyOnClose
+        >
+          <div onSubmit={(e) => e.stopPropagation()}>
+            <Form form={form} layout="vertical" onFinish={handleQuickCreate}>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 2fr', gap: 14 }}>
+                <Form.Item name="code" label="Mã dự án" rules={[{ required: true, message: 'Nhập mã dự án' }]}>
+                  <Input placeholder="Ví dụ: DA-2026-01" />
+                </Form.Item>
+                <Form.Item name="name" label="Tên dự án hoặc công trình" rules={[{ required: true, message: 'Nhập tên dự án' }]}>
+                  <Input placeholder="Ví dụ: Triển khai hạ tầng hệ thống" />
+                </Form.Item>
+              </div>
+              <Form.Item name="type" label="Phân loại">
+                <Select
+                  options={[
+                    { value: 'Dự án', label: 'Dự án' },
+                    { value: 'Công trình', label: 'Công trình' },
+                    { value: 'Hợp đồng', label: 'Hợp đồng' },
+                    { value: 'Đơn hàng sản xuất', label: 'Đơn hàng sản xuất' },
+                  ]}
+                />
+              </Form.Item>
+              <div style={MODAL_FOOTER_STYLE}>
+                <Button htmlType="button" disabled={saving} onClick={(e: React.MouseEvent) => { e.stopPropagation(); setOpen(false); }}>Hủy</Button>
+                <Button type="primary" htmlType="submit" loading={saving} disabled={saving} style={{ backgroundColor: '#009688', borderColor: '#009688' }}>Lưu và chọn</Button>
+              </div>
+            </Form>
+          </div>
+        </Modal>
+      )}
+    </div>
+  );
+};
+
+type PartnerNameFieldProps = {
+  type?: CrmContactType;
+  value?: string;
+  onChange?: (name: string, contact?: CrmContact) => void;
+  onSelectContact?: (contact?: CrmContact) => void;
+  placeholder?: string;
+  disabled?: boolean;
+  allowClear?: boolean;
+  allowWalkIn?: boolean;
+  style?: React.CSSProperties;
+};
+
+/**
+ * Ô chọn đối tượng (khách hàng, nhà cung cấp, đối tác) cho các biểu mẫu lưu tên kèm tham chiếu CRM chuẩn.
+ * Chọn từ danh bạ CRM kèm nút + tạo mới dùng chung; hỗ trợ chế độ khách lẻ khi biểu mẫu cho phép.
+ */
+export const PartnerNameField: React.FC<PartnerNameFieldProps> = ({
+  type = 'supplier',
+  value,
+  onChange,
+  onSelectContact,
+  placeholder,
+  disabled = false,
+  allowClear = true,
+  allowWalkIn = false,
+  style,
+}) => {
+  const [selectedId, setSelectedId] = useState<string | undefined>(undefined);
+  const [walkInMode, setWalkInMode] = useState(false);
+
+  const effectiveContactValue = selectedId || value || undefined;
+
+  if (allowWalkIn && walkInMode) {
+    return (
+      <div style={{ display: 'flex', alignItems: 'center', gap: 4, width: '100%', ...style }}>
+        <Input
+          disabled={disabled}
+          value={value || ''}
+          placeholder={placeholder || 'Nhập tên khách lẻ hoặc đơn vị bên ngoài'}
+          onChange={(e) => {
+            setSelectedId(undefined);
+            onChange?.(e.target.value, undefined);
+            onSelectContact?.(undefined);
+          }}
+          style={{ flex: 1, minWidth: 0 }}
+        />
+        {!disabled && (
+          <Button
+            htmlType="button"
+            onClick={(e: React.MouseEvent) => {
+              e.preventDefault();
+              e.stopPropagation();
+              setWalkInMode(false);
+            }}
+          >
+            Chọn danh bạ
+          </Button>
         )}
-        <Form form={form} layout="vertical">
-          <Form.Item name="code" label="Số hiệu tài khoản" rules={[{ required: true, message: 'Nhập số hiệu tài khoản' }]}>
-            <Input placeholder="Ví dụ: 64271, 1311" />
-          </Form.Item>
-          <Form.Item name="name" label="Tên tài khoản" rules={[{ required: true, message: 'Nhập tên tài khoản' }]}>
-            <Input placeholder="Ví dụ: Chi phí thuê máy chủ" />
-          </Form.Item>
-          <Form.Item name="parentCode" label="Tài khoản cấp trên">
-            <Input placeholder="Ví dụ: 6427 hoặc 131" />
-          </Form.Item>
-          <Form.Item name="accountType" label="Loại tài khoản">
-            <Select
-              options={[
-                { value: 'Tài sản', label: 'Tài sản' },
-                { value: 'Nợ phải trả', label: 'Nợ phải trả' },
-                { value: 'Vốn chủ sở hữu', label: 'Vốn chủ sở hữu' },
-                { value: 'Doanh thu', label: 'Doanh thu' },
-                { value: 'Chi phí', label: 'Chi phí' },
-              ]}
-            />
-          </Form.Item>
-        </Form>
-      </Modal>
+      </div>
+    );
+  }
+
+  return (
+    <div style={{ display: 'flex', alignItems: 'center', gap: 4, width: '100%', ...style }}>
+      <div style={{ flex: 1, minWidth: 0 }}>
+        <ContactSelect
+          type={type}
+          value={effectiveContactValue}
+          allowClear={allowClear}
+          disabled={disabled}
+          placeholder={placeholder}
+          onChange={(nextId, contact) => {
+            if (!nextId) {
+              setSelectedId(undefined);
+              onChange?.('', undefined);
+              onSelectContact?.(undefined);
+              return;
+            }
+            const canonical = contact ? resolveCanonicalEntityId(contact) : safeTrim(nextId);
+            setSelectedId(canonical);
+            const name = contact ? safeTrim(contact.name) : safeTrim(nextId);
+            onChange?.(name, contact);
+            onSelectContact?.(contact);
+          }}
+        />
+      </div>
+      {allowWalkIn && !disabled && (
+        <Button
+          htmlType="button"
+          title="Nhập tên khách lẻ hoặc đơn vị không có trong danh bạ"
+          onClick={(e: React.MouseEvent) => {
+            e.preventDefault();
+            e.stopPropagation();
+            setWalkInMode(true);
+          }}
+        >
+          Khách lẻ
+        </Button>
+      )}
     </div>
   );
 };

@@ -3,6 +3,7 @@ import { CopyOutlined, DeleteOutlined, PlusOutlined, UndoOutlined } from '@ant-d
 import { Button, Input, Modal, message } from '../../custom-ui';
 import { DialogPaginationBar, useDialogPagination } from '../../components/DialogPaginationBar';
 import { QuickAddStackModal } from '../../components/common/QuickAddStackModal';
+import { useAuth } from '../../context/AuthContext';
 import { dataService } from '../../services/dataService';
 import type { FinanceDocument } from '../../api/endpoints';
 import { emptyLine, type DocumentLine, type DocumentLineDraft } from './documentLines';
@@ -15,6 +16,8 @@ const GRID = '1.5fr 1.5fr 0.7fr 0.7fr 1fr 0.9fr 1fr 32px';
 
 /** Nhập dòng hàng của chứng từ. Hỗ trợ gõ tắt tiền (15tr, 250k, 100*1.1), Ctrl+D nhân bản dòng, Ctrl+Z hoàn tác và cộng tổng bằng BigInt. */
 export const DocumentLinesEditor: React.FC<{ value: DocumentLineDraft[]; onChange: (lines: DocumentLineDraft[]) => void }> = ({ value, onChange }) => {
+  const { user } = useAuth();
+  const canCreate = user?.role === 'ADMIN';
   const [items, setItems] = useState<InventoryItem[]>([]);
   const [undoStack, setUndoStack] = useState<DocumentLineDraft[][]>([]);
   const [quickAddOpen, setQuickAddOpen] = useState(false);
@@ -147,33 +150,37 @@ export const DocumentLinesEditor: React.FC<{ value: DocumentLineDraft[]; onChang
       })}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-          <Button icon={<PlusOutlined />} onClick={() => commitChange([...value, emptyLine()])}>Thêm dòng hàng</Button>
-          <Button icon={<CopyOutlined />} disabled={value.length === 0} onClick={() => handleFillDown()}>Nhân bản dòng cuối</Button>
-          <Button icon={<UndoOutlined />} disabled={undoStack.length === 0} onClick={handleUndo}>Hoàn tác</Button>
-          <Button icon={<PlusOutlined />} onClick={() => setQuickAddOpen(true)}>Thêm nhanh mặt hàng mới</Button>
+          <Button htmlType="button" icon={<PlusOutlined />} onClick={() => commitChange([...value, emptyLine()])}>Thêm dòng hàng</Button>
+          <Button htmlType="button" icon={<CopyOutlined />} disabled={value.length === 0} onClick={() => handleFillDown()}>Nhân bản dòng cuối</Button>
+          <Button htmlType="button" icon={<UndoOutlined />} disabled={undoStack.length === 0} onClick={handleUndo}>Hoàn tác</Button>
+          {canCreate && (
+            <Button htmlType="button" icon={<PlusOutlined />} onClick={() => setQuickAddOpen(true)}>Thêm mặt hàng mới</Button>
+          )}
         </div>
         {value.length > 0 && <span style={{ color: 'var(--text-muted, #64748B)' }}>Tổng thành tiền {money(totalBigInt)}</span>}
       </div>
 
-      <QuickAddStackModal
-        open={quickAddOpen}
-        kind="inventory"
-        onClose={() => setQuickAddOpen(false)}
-        onCreated={(created) => {
-          void dataService.refreshGenericData('finance_inventory').catch(() => undefined);
-          setItems((prev) => [...prev, created]);
-          const newDraft: DocumentLineDraft = {
-            id: crypto.randomUUID(),
-            itemKey: created.key,
-            name: created.name || '',
-            unit: created.unit || 'Cái',
-            quantity: '1',
-            unitPrice: String(created.unitPrice || ''),
-            discount: '',
-          };
-          commitChange([...value, newDraft]);
-        }}
-      />
+      {canCreate && (
+        <QuickAddStackModal
+          open={quickAddOpen}
+          kind="inventory"
+          onClose={() => setQuickAddOpen(false)}
+          onCreated={(created) => {
+            void dataService.refreshGenericData('finance_inventory').catch(() => undefined);
+            setItems((prev) => [...prev, created]);
+            const newDraft: DocumentLineDraft = {
+              id: crypto.randomUUID(),
+              itemKey: created.key,
+              name: created.name || '',
+              unit: created.unit || 'Cái',
+              quantity: '1',
+              unitPrice: String(created.unitPrice || ''),
+              discount: '',
+            };
+            commitChange([...value, newDraft]);
+          }}
+        />
+      )}
     </div>
   );
 };

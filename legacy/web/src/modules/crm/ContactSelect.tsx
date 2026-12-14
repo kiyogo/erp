@@ -79,11 +79,52 @@ export function formatContactRoles(roles: readonly CrmContactType[]): string {
 
 export function formatContactOptionLabel(contact: CrmContact): string {
   const roles = getContactRoles(contact);
-  const base = `${contact.code} · ${contact.name}`;
+  const taxPart = String(contact.taxCode || '').trim();
+  const base = `${contact.code} · ${contact.name}${taxPart ? ` · MST ${taxPart}` : ''}`;
   const extras: string[] = [];
   if (roles.length > 1) extras.push(formatContactRoles(roles));
   if (!isActiveContact(contact)) extras.push('Ngừng hoạt động');
   return extras.length > 0 ? `${base} - ${extras.join(' - ')}` : base;
+}
+
+const stripContactSearchAccents = (text: unknown): string =>
+  String(text ?? '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[đĐ]/g, 'd')
+    .toLowerCase()
+    .trim();
+
+let inflightContactsFetch: Promise<CrmContact[]> | null = null;
+let cachedContactsSnapshot: CrmContact[] | null = null;
+let cachedContactsAt = 0;
+
+async function fetchContactsDeduplicated(force = false): Promise<CrmContact[]> {
+  const now = Date.now();
+  if (!force && cachedContactsSnapshot && now - cachedContactsAt < 3000) {
+    return cachedContactsSnapshot;
+  }
+  if (!force && inflightContactsFetch) {
+    return inflightContactsFetch;
+  }
+  const req = crmContactsApi.getAll().then((response) => {
+    const list = (response.data?.data || []).map((contact) => {
+      const canonicalId = resolveCanonicalEntityId(contact);
+      return {
+        ...contact,
+        id: canonicalId || contact.key,
+        key: canonicalId || contact.key,
+        roles: getContactRoles(contact),
+      };
+    });
+    cachedContactsSnapshot = list;
+    cachedContactsAt = Date.now();
+    return list;
+  }).finally(() => {
+    if (inflightContactsFetch === req) inflightContactsFetch = null;
+  });
+  inflightContactsFetch = req;
+  return req;
 }
 
 /**
@@ -150,7 +191,9 @@ export const ContactSelect: React.FC<Props> = ({
   style,
 }) => {
   const { user } = useAuth();
-  const [allContacts, setAllContacts] = useState<CrmContact[]>([]);
+  const [allContacts, setAllContacts] = useState<CrmContact[]>(() => cachedContactsSnapshot || []);
+  const [loading, setLoading] = useState(false);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [createOpen, setCreateOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [duplicateMatches, setDuplicateMatches] = useState<CrmContactDuplicateMatch[]>([]);
@@ -159,23 +202,23 @@ export const ContactSelect: React.FC<Props> = ({
   const canCreate = user?.role === 'ADMIN';
   const label = LABELS[type];
 
-  const reload = useCallback(async () => {
-    const response = await crmContactsApi.getAll();
-    const list = (response.data?.data || []).map((contact) => {
-      const canonicalId = resolveCanonicalEntityId(contact);
-      return {
-        ...contact,
-        id: canonicalId || contact.key,
-        key: canonicalId || contact.key,
-        roles: getContactRoles(contact),
-      };
-    });
-    setAllContacts(list);
-    return list;
+  const reload = useCallback(async (force = false) => {
+    setLoading(true);
+    setLoadFailed(false);
+    try {
+      const list = await fetchContactsDeduplicated(force);
+      setAllContacts(list);
+      return list;
+    } catch (err) {
+      setLoadFailed(true);
+      throw err;
+    } finally {
+      setLoading(false);
+    }
   }, []);
 
   useEffect(() => {
-    void reload().catch(() => setAllContacts([]));
+    void reload(false).catch(() => {});
   }, [reload]);
 
   useEffect(() => {
@@ -189,12 +232,16 @@ export const ContactSelect: React.FC<Props> = ({
           key: canonicalId,
           roles: getContactRoles(payload.record),
         };
+        cachedContactsSnapshot = cachedContactsSnapshot
+          ? [normalized, ...cachedContactsSnapshot.filter((item) => resolveCanonicalEntityId(item) !== canonicalId)]
+          : [normalized];
+        cachedContactsAt = Date.now();
         setAllContacts((current) => [
           normalized,
           ...current.filter((item) => resolveCanonicalEntityId(item) !== canonicalId),
         ]);
       } else {
-        void reload().catch(() => {});
+        void reload(true).catch(() => {});
       }
     });
   }, [reload]);
@@ -251,6 +298,10 @@ export const ContactSelect: React.FC<Props> = ({
       key: canonicalId,
       roles: getContactRoles(contact),
     };
+    cachedContactsSnapshot = cachedContactsSnapshot
+      ? [normalized, ...cachedContactsSnapshot.filter((item) => resolveCanonicalEntityId(item) !== canonicalId)]
+      : [normalized];
+    cachedContactsAt = Date.now();
     setAllContacts((current) => [
       normalized,
       ...current.filter((item) => resolveCanonicalEntityId(item) !== canonicalId),
@@ -424,11 +475,16 @@ export const ContactSelect: React.FC<Props> = ({
     <div style={{ display: 'flex', gap: 4, width: '100%', ...style }}>
       <Select
         showSearch
+        loading={loading && allContacts.length === 0}
         optionFilterProp="label"
+        filterOption={(input: string, option: { label?: string; value?: string }) =>
+          stripContactSearchAccents(option?.label).includes(stripContactSearchAccents(input))
+          || stripContactSearchAccents(option?.value).includes(stripContactSearchAccents(input))
+        }
         mode={multiple ? 'multiple' : undefined}
         allowClear={allowClear}
         disabled={disabled}
-        placeholder={placeholder || `Chọn ${label.noun}`}
+        placeholder={loadFailed && allContacts.length === 0 ? `Không tải được ${label.noun}` : (placeholder || `Chọn ${label.noun}`)}
         value={multiple ? selected : (selected[0] || undefined)}
         options={options}
         style={{ flex: 1, minWidth: 0 }}
@@ -440,6 +496,19 @@ export const ContactSelect: React.FC<Props> = ({
           onSelectContact?.(contact);
         }}
       />
+      {loadFailed && allContacts.length === 0 && !disabled && (
+        <Button
+          htmlType="button"
+          title={`Thử tải lại danh sách ${label.noun}`}
+          onClick={(e: React.MouseEvent) => {
+            e.preventDefault();
+            e.stopPropagation();
+            void reload(true).catch(() => {});
+          }}
+        >
+          Thử lại
+        </Button>
+      )}
       {canCreate && !disabled && (
         <Button
           htmlType="button"

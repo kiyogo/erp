@@ -8,6 +8,7 @@ import {
   isTempClientKey,
   resolveCanonicalEntityId,
 } from '../../services/dataService';
+import { DepartmentSelect, PositionSelect } from '../finance/FinanceMasterSelects';
 
 type Props = {
   open: boolean;
@@ -17,9 +18,11 @@ type Props = {
   orgUnitOptions: Array<{ label: string; value: string }>;
   positionOptions: Array<{ label: string; value: string }>;
   workStatusOptions: Array<{ label: string; value: string }>;
+  onOrgUnitCreated?: (unitName: string) => void;
+  onPositionCreated?: (positionName: string) => void;
 };
 
-export const EmployeeQuickFormFields: React.FC<Pick<Props, 'orgUnitOptions' | 'positionOptions' | 'workStatusOptions'>> = ({ orgUnitOptions, positionOptions, workStatusOptions }) => (
+export const EmployeeQuickFormFields: React.FC<Pick<Props, 'orgUnitOptions' | 'positionOptions' | 'workStatusOptions' | 'onOrgUnitCreated' | 'onPositionCreated'>> = ({ workStatusOptions, onOrgUnitCreated, onPositionCreated }) => (
   <>
     <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
       <Form.Item name="code" label="Mã nhân viên" rules={[{ required: true }]}><Input placeholder="Nhập mã nhân viên..." /></Form.Item>
@@ -30,8 +33,26 @@ export const EmployeeQuickFormFields: React.FC<Pick<Props, 'orgUnitOptions' | 'p
       <Form.Item name="phone" label="Số điện thoại"><Input placeholder="Nhập số điện thoại..." /></Form.Item>
     </div>
     <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
-      <Form.Item name="department" label="Đơn vị"><Select mode="multiple" placeholder="Chọn đơn vị..." options={orgUnitOptions} showSearch allowClear /></Form.Item>
-      <Form.Item name="position" label="Chức danh"><Select mode="multiple" placeholder="Chọn chức danh..." options={positionOptions} showSearch allowClear /></Form.Item>
+      <Form.Item name="department" label="Đơn vị">
+        <DepartmentSelect
+          multiple
+          placeholder="Chọn đơn vị..."
+          onCreated={(unit) => {
+            const name = String(unit.name || unit.unitName || '').trim();
+            if (name) onOrgUnitCreated?.(name);
+          }}
+        />
+      </Form.Item>
+      <Form.Item name="position" label="Chức danh">
+        <PositionSelect
+          multiple
+          placeholder="Chọn chức danh..."
+          onCreated={(pos) => {
+            const name = String(pos.name || '').trim();
+            if (name) onPositionCreated?.(name);
+          }}
+        />
+      </Form.Item>
     </div>
     <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 14 }}>
       <Form.Item name="salaryBase" label="Lương cơ bản"><Input type="number" step={500000} placeholder="Nhập số tiền VNĐ..." /></Form.Item>
@@ -41,7 +62,7 @@ export const EmployeeQuickFormFields: React.FC<Pick<Props, 'orgUnitOptions' | 'p
   </>
 );
 
-export const EmployeeQuickCreateDialog: React.FC<Props> = ({ open, onClose, onCreated, existingEmployees = [], orgUnitOptions, positionOptions, workStatusOptions }) => {
+export const EmployeeQuickCreateDialog: React.FC<Props> = ({ open, onClose, onCreated, existingEmployees = [], orgUnitOptions, positionOptions, workStatusOptions, onOrgUnitCreated, onPositionCreated }) => {
   const [form] = Form.useForm();
   const initialized = React.useRef(false);
   const [saving, setSaving] = useState(false);
@@ -115,7 +136,13 @@ export const EmployeeQuickCreateDialog: React.FC<Props> = ({ open, onClose, onCr
     >
       <div onSubmit={(e) => e.stopPropagation()}>
         <Form form={form} layout="vertical" onFinish={save}>
-          <EmployeeQuickFormFields orgUnitOptions={orgUnitOptions} positionOptions={positionOptions} workStatusOptions={workStatusOptions} />
+          <EmployeeQuickFormFields
+            orgUnitOptions={orgUnitOptions}
+            positionOptions={positionOptions}
+            workStatusOptions={workStatusOptions}
+            onOrgUnitCreated={onOrgUnitCreated}
+            onPositionCreated={onPositionCreated}
+          />
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 14, marginTop: 14 }}>
             <Button htmlType="button" disabled={saving} onClick={(e: React.MouseEvent) => { e.stopPropagation(); onClose(); }}>Hủy</Button>
             <Button type="primary" htmlType="submit" loading={saving} disabled={saving} style={{ backgroundColor: '#009688', borderColor: '#009688' }}>Thêm nhân viên</Button>

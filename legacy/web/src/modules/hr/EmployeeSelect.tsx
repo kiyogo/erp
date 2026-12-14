@@ -40,8 +40,47 @@ export function pickEmployeeValue(employee: EnterpriseEmployee, key: EmployeeSel
 export function formatEmployeeLabel(employee: EnterpriseEmployee): string {
   const name = String(employee.name || employee.fullName || '').trim();
   const code = String(employee.employeeCode || employee.code || '').trim();
-  const base = code ? `${name || code} (${code})` : name || resolveCanonicalEntityId(employee);
+  const dept = String(employee.department || '').trim();
+  const parts = [code, name, dept].filter(Boolean);
+  const base = parts.length > 0 ? parts.join(' - ') : resolveCanonicalEntityId(employee);
   return employee.isActive === false ? `${base} - Đã nghỉ việc` : base;
+}
+
+const stripSearchAccents = (text: unknown): string =>
+  String(text ?? '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[đĐ]/g, 'd')
+    .toLowerCase()
+    .trim();
+
+let inflightEmployeesFetch: Promise<EnterpriseEmployee[]> | null = null;
+let cachedEmployeesSnapshot: EnterpriseEmployee[] | null = null;
+let cachedEmployeesAt = 0;
+
+async function fetchEmployeesDeduplicated(force = false): Promise<EnterpriseEmployee[]> {
+  const now = Date.now();
+  if (!force && cachedEmployeesSnapshot && now - cachedEmployeesAt < 3000) {
+    return cachedEmployeesSnapshot;
+  }
+  if (!force && inflightEmployeesFetch) {
+    return inflightEmployeesFetch;
+  }
+  const req = employeesApi.getAll().then((response) => {
+    const list = (response.data?.data || [])
+      .filter((employee) => employee && employee.role !== 'ADMIN' && employee.role !== ('Super Admin' as any))
+      .map((employee) => {
+        const canonicalId = resolveCanonicalEntityId(employee);
+        return canonicalId ? { ...employee, id: canonicalId, key: canonicalId } : employee;
+      });
+    cachedEmployeesSnapshot = list;
+    cachedEmployeesAt = Date.now();
+    return list;
+  }).finally(() => {
+    if (inflightEmployeesFetch === req) inflightEmployeesFetch = null;
+  });
+  inflightEmployeesFetch = req;
+  return req;
 }
 
 /**
@@ -101,7 +140,9 @@ export const EmployeeSelect: React.FC<Props> = ({
   filter,
 }) => {
   const { user } = useAuth();
-  const [allEmployees, setAllEmployees] = useState<EnterpriseEmployee[]>([]);
+  const [allEmployees, setAllEmployees] = useState<EnterpriseEmployee[]>(() => cachedEmployeesSnapshot || []);
+  const [loading, setLoading] = useState(false);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [resolvedHistorical, setResolvedHistorical] = useState<Record<string, EnterpriseEmployee>>({});
   const [createOpen, setCreateOpen] = useState(false);
   const [orgUnitOptions, setOrgUnitOptions] = useState<Option[]>([]);
@@ -109,20 +150,23 @@ export const EmployeeSelect: React.FC<Props> = ({
   const [workStatusOptions, setWorkStatusOptions] = useState<Option[]>([]);
   const canCreate = user?.role === 'ADMIN';
 
-  const reload = useCallback(async () => {
-    const response = await employeesApi.getAll();
-    const list = (response.data?.data || [])
-      .filter((employee) => employee && employee.role !== 'ADMIN' && employee.role !== ('Super Admin' as any))
-      .map((employee) => {
-        const canonicalId = resolveCanonicalEntityId(employee);
-        return canonicalId ? { ...employee, id: canonicalId, key: canonicalId } : employee;
-      });
-    setAllEmployees(list);
-    return list;
+  const reload = useCallback(async (force = false) => {
+    setLoading(true);
+    setLoadFailed(false);
+    try {
+      const list = await fetchEmployeesDeduplicated(force);
+      setAllEmployees(list);
+      return list;
+    } catch (err) {
+      setLoadFailed(true);
+      throw err;
+    } finally {
+      setLoading(false);
+    }
   }, []);
 
   useEffect(() => {
-    void reload().catch(() => setAllEmployees([]));
+    void reload(false).catch(() => {});
   }, [reload]);
 
   useEffect(() => {
@@ -131,12 +175,16 @@ export const EmployeeSelect: React.FC<Props> = ({
         const canonicalId = resolveCanonicalEntityId(payload.record);
         if (!canonicalId || isTempClientKey(canonicalId)) return;
         const normalized: EnterpriseEmployee = { ...payload.record, id: canonicalId, key: canonicalId };
+        cachedEmployeesSnapshot = cachedEmployeesSnapshot
+          ? [normalized, ...cachedEmployeesSnapshot.filter((item) => resolveCanonicalEntityId(item) !== canonicalId)]
+          : [normalized];
+        cachedEmployeesAt = Date.now();
         setAllEmployees((current) => [
           normalized,
           ...current.filter((item) => resolveCanonicalEntityId(item) !== canonicalId),
         ]);
       } else {
-        void reload().catch(() => {});
+        void reload(true).catch(() => {});
       }
     });
   }, [reload]);
@@ -232,10 +280,15 @@ export const EmployeeSelect: React.FC<Props> = ({
       <Select
         aria-label={ariaLabel}
         showSearch
+        loading={loading && allEmployees.length === 0}
         optionFilterProp="label"
+        filterOption={(input: string, option: Option) =>
+          stripSearchAccents(option?.label).includes(stripSearchAccents(input))
+          || stripSearchAccents(option?.value).includes(stripSearchAccents(input))
+        }
         allowClear={allowClear}
         disabled={disabled}
-        placeholder={placeholder}
+        placeholder={loadFailed && allEmployees.length === 0 ? 'Không tải được nhân viên' : placeholder}
         mode={multiple ? 'multiple' : undefined}
         value={multiple ? selected : (selected[0] || undefined)}
         options={options}
@@ -244,20 +297,33 @@ export const EmployeeSelect: React.FC<Props> = ({
           if (multiple) {
             const nextValues = Array.isArray(next) ? next : [];
             const matchedList = nextValues
-              .map((val: string) => resolveEmployeeByValue(allEmployees, val, valueKey))
+              .map((val: string) => resolveEmployeeByValue(combinedEmployees, val, valueKey))
               .filter((emp): emp is EnterpriseEmployee => Boolean(emp));
             onChange?.(nextValues, undefined);
             onSelectEmployee?.(undefined);
             onSelectEmployees?.(matchedList);
           } else {
             const employee = typeof next === 'string' && next
-              ? resolveEmployeeByValue(allEmployees, next, valueKey)
+              ? resolveEmployeeByValue(combinedEmployees, next, valueKey)
               : undefined;
             onChange?.(next, employee);
             onSelectEmployee?.(employee);
           }
         }}
       />
+      {loadFailed && allEmployees.length === 0 && !disabled && (
+        <Button
+          htmlType="button"
+          title="Thử tải lại danh sách nhân viên"
+          onClick={(e: React.MouseEvent) => {
+            e.preventDefault();
+            e.stopPropagation();
+            void reload(true).catch(() => {});
+          }}
+        >
+          Thử lại
+        </Button>
+      )}
       {canCreate && !disabled && (
         <Button
           htmlType="button"
@@ -281,10 +347,24 @@ export const EmployeeSelect: React.FC<Props> = ({
           orgUnitOptions={orgUnitOptions}
           positionOptions={positionOptions}
           workStatusOptions={workStatusOptions}
+          onOrgUnitCreated={(unitName) => {
+            setOrgUnitOptions((prev) =>
+              prev.some((o) => o.value === unitName) ? prev : [{ label: unitName, value: unitName }, ...prev]
+            );
+          }}
+          onPositionCreated={(positionName) => {
+            setPositionOptions((prev) =>
+              prev.some((o) => o.value === positionName) ? prev : [{ label: positionName, value: positionName }, ...prev]
+            );
+          }}
           onCreated={(created) => {
             const canonicalId = resolveCanonicalEntityId(created);
             if (!canonicalId || isTempClientKey(canonicalId)) return;
             const normalized: EnterpriseEmployee = { ...created, id: canonicalId, key: canonicalId };
+            cachedEmployeesSnapshot = cachedEmployeesSnapshot
+              ? [normalized, ...cachedEmployeesSnapshot.filter((item) => resolveCanonicalEntityId(item) !== canonicalId)]
+              : [normalized];
+            cachedEmployeesAt = Date.now();
             setAllEmployees((current) => [
               normalized,
               ...current.filter((item) => resolveCanonicalEntityId(item) !== canonicalId),
@@ -292,7 +372,7 @@ export const EmployeeSelect: React.FC<Props> = ({
             dataService.cacheEmployee(normalized);
             if (normalized.isActive === false || (filter && !filter(normalized))) {
               onCreated?.(normalized);
-              void reload().catch(() => {});
+              void reload(true).catch(() => {});
               return;
             }
             const pickedValue = pickEmployeeValue(normalized, valueKey);
@@ -303,12 +383,12 @@ export const EmployeeSelect: React.FC<Props> = ({
             onSelectEmployee?.(normalized);
             if (multiple && onSelectEmployees) {
               const matchedList = (nextSelected as string[])
-                .map((val) => (val === pickedValue ? normalized : resolveEmployeeByValue(allEmployees, val, valueKey)))
+                .map((val) => (val === pickedValue ? normalized : resolveEmployeeByValue(combinedEmployees, val, valueKey)))
                 .filter((emp): emp is EnterpriseEmployee => Boolean(emp));
               onSelectEmployees(matchedList);
             }
             onCreated?.(normalized);
-            void reload().catch(() => {});
+            void reload(true).catch(() => {});
           }}
         />
       )}

@@ -2,6 +2,8 @@ import React, { useState } from 'react';
 import { PlusOutlined } from '@ant-design/icons';
 import { Button, Form, Input, Modal, Select, message } from '../../custom-ui';
 import { collectionsApi, crmContactsApi } from '../../api/endpoints';
+import { useAuth } from '../../context/AuthContext';
+import { generateEntityUuid } from '../../services/dataService';
 import { TaxCodeLookupButton } from '../../modules/finance/TaxCodeLookupModal';
 
 export type QuickAddEntityKind = 'customer' | 'supplier' | 'inventory';
@@ -14,20 +16,24 @@ interface QuickAddStackModalProps {
 }
 
 const TITLES: Record<QuickAddEntityKind, string> = {
-  customer: 'Thêm nhanh khách hàng',
-  supplier: 'Thêm nhanh nhà cung cấp',
-  inventory: 'Thêm nhanh vật tư, hàng hóa và dịch vụ',
+  customer: 'Thêm khách hàng',
+  supplier: 'Thêm nhà cung cấp',
+  inventory: 'Thêm vật tư, hàng hóa và dịch vụ',
 };
 
 export const QuickAddStackModal: React.FC<QuickAddStackModalProps> = ({ open, kind, onClose, onCreated }) => {
+  const { user } = useAuth();
+  const canCreate = user?.role === 'ADMIN';
   const [form] = Form.useForm();
   const [saving, setSaving] = useState(false);
+
+  if (!canCreate) return null;
 
   const handleFinish = async (values: any) => {
     setSaving(true);
     try {
       if (kind === 'inventory') {
-        const key = `inv-${crypto.randomUUID()}`;
+        const key = generateEntityUuid();
         const sku = String(values.sku || '').trim().toUpperCase();
         const payload = {
           key,
@@ -37,12 +43,12 @@ export const QuickAddStackModal: React.FC<QuickAddStackModalProps> = ({ open, ki
           category: String(values.category || 'Hàng hóa').trim(),
           unitPrice: Math.max(0, Math.round(Number(values.unitPrice || 0))),
           costPrice: Math.max(0, Math.round(Number(values.costPrice || 0))),
-          stock: 0,
+          stockQty: 0,
           status: 'Còn hàng',
         };
         const res: any = await collectionsApi.create('finance_inventory', payload);
         const created = res?.data?.record || payload;
-        message.success(`Đã thêm nhanh hàng hóa ${payload.name}.`);
+        message.success(`Đã thêm hàng hóa ${payload.name}.`);
         form.resetFields();
         onCreated(created);
         onClose();
@@ -56,13 +62,13 @@ export const QuickAddStackModal: React.FC<QuickAddStackModalProps> = ({ open, ki
         phone: String(values.phone || '').trim(),
         email: String(values.email || '').trim(),
         address: String(values.address || '').trim(),
-        type: values.taxCode ? 'Doanh nghiệp' : 'Cá nhân',
+        type: role,
         roles: [role],
-        status: 'Đang hợp tác',
+        status: 'Đang hoạt động',
       };
       const res: any = await crmContactsApi.create(payload);
-      const created = res?.data?.data || res?.data?.contact || payload;
-      message.success(`Đã thêm nhanh ${kind === 'customer' ? 'khách hàng' : 'nhà cung cấp'} ${payload.name}.`);
+      const created = res?.data?.contact || res?.data?.data || payload;
+      message.success(`Đã thêm ${kind === 'customer' ? 'khách hàng' : 'nhà cung cấp'} ${payload.name}.`);
       form.resetFields();
       onCreated(created);
       onClose();
@@ -74,7 +80,8 @@ export const QuickAddStackModal: React.FC<QuickAddStackModalProps> = ({ open, ki
   };
 
   return (
-    <Modal title={TITLES[kind]} open={open} onCancel={onClose} footer={null} width={580} zIndex={1200}>
+    <Modal title={TITLES[kind]} open={open} onCancel={() => !saving && onClose()} confirmLoading={saving} maskClosable={!saving} footer={null} width={580} zIndex={1200}>
+      <div onSubmit={(e) => e.stopPropagation()}>
       <Form form={form} layout="vertical" onFinish={handleFinish} style={{ marginTop: 14 }}>
         {kind === 'inventory' ? (
           <>
@@ -144,13 +151,14 @@ export const QuickAddStackModal: React.FC<QuickAddStackModalProps> = ({ open, ki
           </>
         )}
 
-        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 14 }}>
-          <Button onClick={onClose}>Hủy</Button>
-          <Button type="primary" htmlType="submit" icon={<PlusOutlined />} loading={saving} style={{ backgroundColor: '#009688', borderColor: '#009688' }}>
+        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 14, marginTop: 14 }}>
+          <Button htmlType="button" disabled={saving} onClick={(e: React.MouseEvent) => { e.stopPropagation(); onClose(); }}>Hủy</Button>
+          <Button type="primary" htmlType="submit" icon={<PlusOutlined />} loading={saving} disabled={saving} style={{ backgroundColor: '#009688', borderColor: '#009688' }}>
             Lưu và chọn ngay
           </Button>
         </div>
       </Form>
+      </div>
     </Modal>
   );
 };
