@@ -238,6 +238,179 @@ const resolveToolDisplayLabel = (call: { name?: string; label?: string }) => {
     .replace(/MISA\s*AMIS/gi, 'KIYOVN ERP');
 };
 
+const REVIEW_STATUS_META: Record<string, { color: string; label: string }> = {
+  has_findings: { color: 'warning', label: 'Có phát hiện' },
+  ok_no_issues: { color: 'success', label: 'Không thấy lỗi' },
+  no_activity: { color: 'default', label: 'Không phát sinh' },
+  no_data: { color: 'default', label: 'Chưa có dữ liệu' },
+  forbidden: { color: 'default', label: 'Thiếu quyền' },
+  partial: { color: 'warning', label: 'Kiểm một phần' },
+  error: { color: 'error', label: 'Lỗi kết nối' },
+};
+
+const WorkspaceReviewCard: React.FC<{
+  review: any;
+  onOpenRoute: (route: string) => void;
+}> = ({ review, onOpenRoute }) => {
+  const [expanded, setExpanded] = useState(false);
+  const [groupOverrides, setGroupOverrides] = useState<Record<string, any>>({});
+  const [retryingKey, setRetryingKey] = useState<string | null>(null);
+
+  if (!review || !Array.isArray(review.groups)) return null;
+  const groups: any[] = review.groups.map((g: any) => groupOverrides[g.key] || g);
+  const allFindings: any[] = groups.flatMap((g) => (Array.isArray(g.findings) ? g.findings : []));
+  const visibleFindings = expanded ? allFindings : allFindings.slice(0, 6);
+
+  const handleRetryGroup = async (groupKey: string) => {
+    setRetryingKey(groupKey);
+    try {
+      const res = await api.post('/ai/review/retry-group', {
+        groupKey,
+        dateFrom: review.periodApplied?.dateFrom || '',
+        dateTo: review.periodApplied?.dateTo || '',
+        periodPreset: review.periodApplied?.preset || '',
+      });
+      if (res.data?.group) {
+        setGroupOverrides((prev) => ({ ...prev, [groupKey]: res.data.group }));
+        message.success(`Đã kiểm tra lại nhóm ${res.data.group.label}.`);
+      }
+    } catch (err: any) {
+      message.error(err?.response?.data?.message || 'Không thể kiểm tra lại nhóm này.');
+    } finally {
+      setRetryingKey(null);
+    }
+  };
+
+  const handleExportChecklist = () => {
+    try {
+      const rows = allFindings.map((f, idx) => ({
+        STT: idx + 1,
+        'Mức độ': f.severity === 'urgent' ? 'Khẩn cấp' : f.severity === 'missing' ? 'Còn thiếu' : 'Cần xác minh',
+        'Phân hệ': groups.find((g) => g.key === f.group)?.label || f.group,
+        'Nội dung phát hiện': f.title || '',
+        'Mã chứng từ': f.refCode || '',
+        'Ngày': f.date || '',
+        'Số tiền (VND)': f.amountVnd !== null && f.amountVnd !== undefined ? Number(f.amountVnd) : '',
+        'Nguồn đối chiếu': f.source || '',
+        'Lý do': f.reason || '',
+        'Thao tác đề xuất': f.action || '',
+      }));
+      const ws = XLSX.utils.json_to_sheet(rows.length ? rows : [{ 'Kết quả': 'Không có phát hiện cần xử lý trong lần rà soát này.' }]);
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, 'Danh_sach_ra_soat');
+      XLSX.writeFile(wb, `KIYOVN_ERP_Ra_soat_${String(review.checkedAt || '').slice(0, 10) || 'hom_nay'}.xlsx`);
+      message.success('Đã xuất danh sách kiểm tra ra tệp Excel.');
+    } catch {
+      message.error('Không xuất được danh sách kiểm tra.');
+    }
+  };
+
+  return (
+    <div
+      style={{
+        border: '1px solid var(--border-color, #E2E8F0)',
+        borderRadius: 8,
+        background: 'var(--bg-surface, #FFFFFF)',
+        padding: 12,
+        display: 'flex',
+        flexDirection: 'column',
+        gap: 10,
+      }}
+    >
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
+        <div style={{ fontSize: 13, color: 'var(--text-primary, #0F172A)' }}>
+          Kết quả rà soát {groups.length} phân hệ KIYOVN ERP ({review.periodApplied?.label || 'GMT+7'})
+        </div>
+        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+          <Button icon={<FileTextOutlined />} onClick={handleExportChecklist}>
+            Xuất danh sách kiểm tra
+          </Button>
+        </div>
+      </div>
+
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+        {groups.map((g) => {
+          const st = REVIEW_STATUS_META[g.status] || { color: 'default', label: g.statusLabel || g.status };
+          const canRetry = g.status === 'error' || g.status === 'partial';
+          return (
+            <div
+              key={g.key}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 6,
+                padding: '3px 8px',
+                borderRadius: 6,
+                border: '1px solid var(--border-color, #E2E8F0)',
+                fontSize: 12,
+                color: 'var(--text-primary, #0F172A)',
+              }}
+            >
+              <span>{g.label}</span>
+              <Tag color={st.color}>{g.findingCount > 0 ? `${g.findingCount} mục` : st.label}</Tag>
+              {canRetry && (
+                <Button
+                  icon={<ReloadOutlined />}
+                  loading={retryingKey === g.key}
+                  onClick={() => void handleRetryGroup(g.key)}
+                >
+                  Thử lại nhóm lỗi
+                </Button>
+              )}
+            </div>
+          );
+        })}
+      </div>
+
+      {visibleFindings.length > 0 && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+          {visibleFindings.map((f) => (
+            <div
+              key={f.id}
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 10,
+                padding: '6px 8px',
+                borderRadius: 6,
+                border: '1px solid var(--border-color, #E2E8F0)',
+                fontSize: 13,
+              }}
+            >
+              <div style={{ minWidth: 0, flex: 1 }}>
+                <div style={{ color: 'var(--text-primary, #0F172A)' }}>
+                  <Tag color={f.severity === 'urgent' ? 'error' : f.severity === 'missing' ? 'warning' : 'processing'}>
+                    {f.severity === 'urgent' ? 'Khẩn cấp' : f.severity === 'missing' ? 'Còn thiếu' : 'Xác minh'}
+                  </Tag>{' '}
+                  {f.title}
+                  {f.amountVnd !== null && f.amountVnd !== undefined ? ` · ${(Number(f.amountVnd) || 0).toLocaleString('vi-VN')} ₫` : ''}
+                </div>
+                <div style={{ fontSize: 12, color: 'var(--text-secondary, #475569)', marginTop: 2 }}>
+                  {f.reason}
+                </div>
+              </div>
+              {f.route && (
+                <Button icon={<LinkOutlined />} onClick={() => onOpenRoute(f.route)}>
+                  Mở chứng từ nguồn
+                </Button>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+
+      {allFindings.length > 6 && (
+        <div>
+          <Button onClick={() => setExpanded((v) => !v)}>
+            {expanded ? 'Thu gọn danh sách' : `Xem thêm ${allFindings.length - 6} phát hiện`}
+          </Button>
+        </div>
+      )}
+    </div>
+  );
+};
+
 const ToolCallCard: React.FC<{ call: AiToolCallRecord }> = ({ call }) => {
   const [expanded, setExpanded] = useState(call.status === 'error');
   const isRunning = call.status === 'running';
@@ -1553,24 +1726,24 @@ export const AiAgentModule: React.FC = () => {
 
   const vicoStarterPrompts = [
     {
-      text: 'Kiểm tra dòng tiền và số dư ngân hàng hôm nay',
-      icon: <BankOutlined style={{ fontSize: 18, color: '#009688' }} />,
+      text: 'Còn gì chưa làm?',
+      icon: <BulbOutlined style={{ fontSize: 18, color: '#009688' }} />,
       bg: '#E0F2F1',
     },
     {
-      text: 'Đối chiếu hóa đơn điện tử và giao dịch chưa ghi sổ',
-      icon: <FileTextOutlined style={{ fontSize: 18, color: '#2563EB' }} />,
+      text: 'Kho có gì sai?',
+      icon: <BarChartOutlined style={{ fontSize: 18, color: '#D97706' }} />,
+      bg: '#FFFBEB',
+    },
+    {
+      text: 'Kiểm tra thu chi',
+      icon: <BankOutlined style={{ fontSize: 18, color: '#2563EB' }} />,
       bg: '#EFF6FF',
     },
     {
-      text: 'Tổng hợp danh sách nhân sự và hợp đồng sắp hết hạn',
-      icon: <TeamOutlined style={{ fontSize: 18, color: '#7C3AED' }} />,
+      text: 'Việc gấp hôm nay',
+      icon: <FileTextOutlined style={{ fontSize: 18, color: '#7C3AED' }} />,
       bg: '#F5F3FF',
-    },
-    {
-      text: 'Báo cáo doanh thu và chi phí tháng này',
-      icon: <BarChartOutlined style={{ fontSize: 18, color: '#D97706' }} />,
-      bg: '#FFFBEB',
     },
   ];
 
@@ -1893,6 +2066,15 @@ export const AiAgentModule: React.FC = () => {
                                 ))}
                               </div>
                             )}
+                            {visibleToolCalls
+                              .filter((tc) => tc.name === 'erp_review_workspace' && tc.status === 'success' && tc.result?.groups)
+                              .map((tc) => (
+                                <WorkspaceReviewCard
+                                  key={`review-${tc.id}`}
+                                  review={tc.result}
+                                  onOpenRoute={(route) => navigate(route)}
+                                />
+                              ))}
                             {hasTextOrFiles && (
                               <div
                                 style={{
