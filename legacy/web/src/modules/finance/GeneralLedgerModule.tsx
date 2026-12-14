@@ -546,7 +546,7 @@ export const GeneralLedgerModule: React.FC<{ subType?: string }> = () => {
       title: 'Diễn giải nội dung nghiệp vụ',
       dataIndex: 'description',
       key: 'description',
-      render: (d: string) => <span style={{ color: '#1E293B' }}>{d}</span>,
+      render: (d: string) => <span style={{ color: 'var(--text-primary, #0F172A)' }}>{d}</span>,
     },
     {
       title: 'Định khoản Nợ, Có',
@@ -559,7 +559,7 @@ export const GeneralLedgerModule: React.FC<{ subType?: string }> = () => {
       title: 'Số tiền phát sinh',
       dataIndex: 'amount',
       key: 'amount',
-      render: (v: number) => <span style={{ color: '#0F172A', fontSize: 13.5 }}>{v.toLocaleString('vi-VN')} ₫</span>,
+      render: (v: number) => <span style={{ color: 'var(--text-primary, #0F172A)', fontSize: 13.5 }}>{v.toLocaleString('vi-VN')} ₫</span>,
     },
     {
       title: 'Trạng thái ghi sổ',
@@ -645,24 +645,24 @@ export const GeneralLedgerModule: React.FC<{ subType?: string }> = () => {
 
       {/* KPI Cards */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 14, marginBottom: 16 }}>
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 16 }}>
-        <div style={{ fontSize: 12.5, color: '#64748B' }}>Tổng giá trị phát sinh trong Sổ Cái</div>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 16 }}>
+        <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>Tổng giá trị phát sinh trong Sổ Cái</div>
           <div style={{ fontSize: 22, color: '#009688', marginTop: 4 }}>
             {totalAmount.toLocaleString('vi-VN')} ₫
           </div>
         </div>
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 16 }}>
-          <div style={{ fontSize: 12.5, color: '#64748B' }}>Số bút toán đã ghi Sổ Cái</div>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 16 }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>Số bút toán đã ghi Sổ Cái</div>
           <div style={{ fontSize: 22, color: '#16A34A', marginTop: 4 }}>
             {data.filter((d) => d.status === 'Đã ghi sổ cái').length} bút toán
           </div>
         </div>
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 16 }}>
-        <div style={{ fontSize: 12.5, color: '#64748B' }}>Đối chiếu phát sinh Nợ - Có</div>
-          <div style={{ fontSize: 22, color: '#2563EB', marginTop: 4 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 16 }}>
+        <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>Đối chiếu phát sinh Nợ - Có</div>
+          <div style={{ fontSize: 22, color: '#009688', marginTop: 4 }}>
             {!postedData.length ? 'Chưa có dữ liệu' : balancedLedger ? 'Đang khớp' : 'Cần kiểm tra'}
           </div>
-          <div style={{ fontSize: 11.5, color: '#64748B', marginTop: 2 }}>
+          <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>
             Nợ {totalDebits.toLocaleString('vi-VN')} ₫ · Có {totalCredits.toLocaleString('vi-VN')} ₫
           </div>
         </div>
@@ -673,17 +673,17 @@ export const GeneralLedgerModule: React.FC<{ subType?: string }> = () => {
         <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
           <FinancialStatementsPanel entries={data} accountingRegime={accountingRegime} />
 
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingTop: 6, borderTop: '1px solid #E2E8F0' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingTop: 6, borderTop: '1px solid var(--border-color, #E2E8F0)' }}>
             <h3 style={{ margin: 0, fontSize: 15 }}>Sổ và bảng phát sinh nhanh theo quý</h3>
             <Button type="primary" icon={<DownloadOutlined />} onClick={exportStatement} style={{ backgroundColor: '#009688', borderColor: '#009688' }}>
               Xuất tổng hợp phát sinh
             </Button>
           </div>
-          <div style={{ fontSize: 12, color: '#64748B' }}>Các file chỉ tổng hợp bút toán đã ghi Sổ Cái trong hệ thống. Chúng không thay thế biểu mẫu báo cáo tài chính theo chế độ kế toán; số dư đầu kỳ, công nợ, tồn kho và phân loại dòng tiền cần được đối chiếu riêng.</div>
+          <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>Các file chỉ tổng hợp bút toán đã ghi Sổ Cái trong hệ thống. Chúng không thay thế biểu mẫu báo cáo tài chính theo chế độ kế toán; số dư đầu kỳ, công nợ, tồn kho và phân loại dòng tiền cần được đối chiếu riêng.</div>
           <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
             <span>Kỳ tài chính:</span>
             <Select value={selectedQuarter} onChange={setSelectedQuarter} options={quarterOptions} style={{ width: 230 }} />
-            <span style={{ color: '#64748B' }}>{quarterSummary.startDate} – {quarterSummary.endDate}</span>
+            <span style={{ color: 'var(--text-muted, #64748B)' }}>{quarterSummary.startDate} – {quarterSummary.endDate}</span>
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 14 }}>
             {[
@@ -692,12 +692,12 @@ export const GeneralLedgerModule: React.FC<{ subType?: string }> = () => {
               { code: 'cash-accounts', name: 'Phát sinh các tài khoản tiền', value: `${accountSummary.filter((item) => /(?:TK\s*)?11[12]/i.test(item.account)).length} tài khoản 111/112 có phát sinh`, status: quarterLedgerData.length ? 'Chưa phân loại dòng tiền' : 'Chưa có dữ liệu kỳ này' },
               { code: 'general-journal', name: 'Nhật ký chung', value: `${quarterLedgerData.length} bút toán đã ghi sổ · ${accountSummary.length} tài khoản`, status: quarterLedgerData.length ? 'Dữ liệu Sổ Cái' : 'Chưa có dữ liệu kỳ này' },
             ].map((st) => (
-              <Card key={st.code} style={{ borderRadius: 8, border: '1px solid #E2E8F0' }}>
+              <Card key={st.code} style={{ borderRadius: 8, border: '1px solid var(--border-color, #E2E8F0)' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 6 }}>
                   <span style={{ color: '#009688', fontSize: 14 }}>{st.name}</span>
                   <Tag color={st.status.includes('Chưa có') ? 'warning' : 'processing'}>{st.status}</Tag>
                 </div>
-                <div style={{ fontSize: 12, color: '#64748B', marginBottom: 12 }}>{st.value}</div>
+                <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginBottom: 12 }}>{st.value}</div>
                 <Button icon={<FilePdfOutlined />} onClick={() => exportFinancialReport(st.code)}>Tải PDF báo cáo</Button>
               </Card>
             ))}
@@ -772,20 +772,20 @@ export const GeneralLedgerModule: React.FC<{ subType?: string }> = () => {
 
           {closeSubTab === 'closing' && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 14, maxWidth: 840 }}>
-              <Card title="Kết quả kinh doanh từ Sổ Cái" style={{ borderRadius: 8, border: '1px solid #E2E8F0' }}>
+              <Card title="Kết quả kinh doanh từ Sổ Cái" style={{ borderRadius: 8, border: '1px solid var(--border-color, #E2E8F0)' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12 }}>
-                  <span style={{ fontSize: 13, color: '#64748B' }}>Kỳ kết chuyển:</span>
+                  <span style={{ fontSize: 13, color: 'var(--text-muted, #64748B)' }}>Kỳ kết chuyển:</span>
                   <Select value={selectedQuarter} onChange={setSelectedQuarter} options={quarterOptions} style={{ width: 170 }} />
                 </div>
-                <div style={{ fontSize: 12, color: '#64748B', marginBottom: 12 }}>Chỉ tính bút toán đã ghi sổ trong quý đã chọn.</div>
+                <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginBottom: 12 }}>Chỉ tính bút toán đã ghi sổ trong quý đã chọn.</div>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 12, marginBottom: 16 }}>
                   {[
                     { step: `Doanh thu tài khoản đầu 5 và 7`, amount: revenue },
                     { step: `Chi phí tài khoản đầu 6 và 8`, amount: expenses },
                     { step: `Kết quả sơ bộ quý ${quarterText}/${yearText}`, amount: netResult },
                   ].map((item, idx) => (
-                    <div key={idx} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: '#F8FAFC', padding: '10px 14px', borderRadius: 6, border: '1px solid #E2E8F0' }}>
-                      <span style={{ fontSize: 13, color: '#0F172A' }}>{item.step}</span>
+                    <div key={idx} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: 'var(--bg-subtle, #F8FAFC)', padding: '10px 14px', borderRadius: 6, border: '1px solid var(--border-color, #E2E8F0)' }}>
+                      <span style={{ fontSize: 13, color: 'var(--text-primary, #0F172A)' }}>{item.step}</span>
                       <span style={{ color: '#009688', fontSize: 13.5 }}>{item.amount.toLocaleString('vi-VN')} ₫</span>
                     </div>
                   ))}
@@ -824,7 +824,7 @@ export const GeneralLedgerModule: React.FC<{ subType?: string }> = () => {
                 { title: 'Nhân viên', dataIndex: 'employeeName', key: 'employeeName', render: (name: string) => <span>{name || 'Chưa có dữ liệu'}</span> },
                 { title: 'Mục đích', dataIndex: 'purpose', key: 'purpose' },
                 { title: 'Số tiền tạm ứng', dataIndex: 'advancedAmount', key: 'advancedAmount', render: (v: number) => `${Number(v || 0).toLocaleString('vi-VN')} ₫` },
-                { title: 'Số thực chi', dataIndex: 'spentAmount', key: 'spentAmount', render: (v: number) => <span style={{ color: '#0F172A' }}>{Number(v || 0).toLocaleString('vi-VN')} ₫</span> },
+                { title: 'Số thực chi', dataIndex: 'spentAmount', key: 'spentAmount', render: (v: number) => <span style={{ color: 'var(--text-primary, #0F172A)' }}>{Number(v || 0).toLocaleString('vi-VN')} ₫</span> },
                 { title: 'Chênh lệch', dataIndex: 'balance', key: 'balance', render: (v: number) => <span style={{ color: Number(v) >= 0 ? '#16A34A' : '#DC2626' }}>{Number(v || 0).toLocaleString('vi-VN')} ₫</span> },
                 { title: 'Trạng thái', dataIndex: 'status', key: 'status', render: (s: string) => <Tag color={s.includes('Đã') ? 'success' : 'warning'}>{s}</Tag> },
               ]}
@@ -984,15 +984,15 @@ export const GeneralLedgerModule: React.FC<{ subType?: string }> = () => {
         width={520}
       >
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12, marginTop: 14 }}>
-          <div style={{ fontSize: 13, color: '#475569' }}>
+          <div style={{ fontSize: 13, color: 'var(--text-secondary, #475569)' }}>
             Hệ thống sẽ lập bút toán đảo Nợ/Có đối ứng và giữ nguyên bút toán gốc để bảo toàn dấu vết kiểm toán.
           </div>
           <div>
-            <div style={{ fontSize: 13, color: '#0F172A', marginBottom: 4 }}>Ngày hạch toán đảo</div>
+            <div style={{ fontSize: 13, color: 'var(--text-primary, #0F172A)', marginBottom: 4 }}>Ngày hạch toán đảo</div>
             <Input type="date" value={reverseDate} onChange={(e) => setReverseDate(e.target.value)} />
           </div>
           <div>
-            <div style={{ fontSize: 13, color: '#0F172A', marginBottom: 4 }}>Lý do đảo bút toán</div>
+            <div style={{ fontSize: 13, color: 'var(--text-primary, #0F172A)', marginBottom: 4 }}>Lý do đảo bút toán</div>
             <Input.TextArea rows={3} value={reverseReason} onChange={(e) => setReverseReason(e.target.value)} placeholder="Nêu rõ sai sót hoặc căn cứ điều chỉnh..." />
           </div>
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 12 }}>
@@ -1011,11 +1011,11 @@ export const GeneralLedgerModule: React.FC<{ subType?: string }> = () => {
         width={520}
       >
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12, marginTop: 14 }}>
-          <div style={{ fontSize: 13, color: '#475569' }}>
+          <div style={{ fontSize: 13, color: 'var(--text-secondary, #475569)' }}>
             Thao tác yêu cầu mã PIN bảo mật và ghi nhật ký kiểm toán. Các kỳ khóa sau kỳ này phải được mở khóa trước theo thứ tự ngược.
           </div>
           <div>
-            <div style={{ fontSize: 13, color: '#0F172A', marginBottom: 4 }}>Lý do mở khóa kỳ</div>
+            <div style={{ fontSize: 13, color: 'var(--text-primary, #0F172A)', marginBottom: 4 }}>Lý do mở khóa kỳ</div>
             <Input.TextArea rows={3} value={reopenReason} onChange={(e) => setReopenReason(e.target.value)} placeholder="Tối thiểu 10 ký tự..." />
           </div>
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 12 }}>
@@ -1083,7 +1083,7 @@ export const GeneralLedgerModule: React.FC<{ subType?: string }> = () => {
                 const opts = statCodesCatalog.filter((s) => s.dimension === dim.key && s.active !== false);
                 return (
                   <div key={dim.key}>
-                    <div style={{ fontSize: 12.5, color: '#64748B', marginBottom: 4 }}>{dim.label}</div>
+                    <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', marginBottom: 4 }}>{dim.label}</div>
                     <Select
                       allowClear
                       placeholder={`Chọn ${dim.label.toLowerCase()}`}
@@ -1142,7 +1142,7 @@ export const GeneralLedgerModule: React.FC<{ subType?: string }> = () => {
         width={1100}
       >
         {accountingRegime === 'TT58' && (
-          <div style={{ color: '#64748B', marginBottom: 14 }}>
+          <div style={{ color: 'var(--text-muted, #64748B)', marginBottom: 14 }}>
             <div>Danh mục tài khoản ở đây chỉ phục vụ theo dõi nội bộ. Sổ theo Thông tư 58 được xác định theo phương pháp thuế GTGT và TNDN:</div>
             {tt58Books ? <div style={{ display: 'grid', gap: 4, marginTop: 8 }}>
               <span>Sổ bắt buộc theo hồ sơ thuế:</span>
@@ -1217,7 +1217,7 @@ export const GeneralLedgerModule: React.FC<{ subType?: string }> = () => {
           pagination={{ pageSize: 12, showSizeChanger: true }}
           disableCache
         />
-        {!activeChart.length && <div style={{ color: '#64748B', padding: '8px 0' }}>Chưa có tài khoản cho chế độ kế toán này. Thêm danh mục đã được doanh nghiệp phê duyệt trước khi ghi sổ.</div>}
+        {!activeChart.length && <div style={{ color: 'var(--text-muted, #64748B)', padding: '8px 0' }}>Chưa có tài khoản cho chế độ kế toán này. Thêm danh mục đã được doanh nghiệp phê duyệt trước khi ghi sổ.</div>}
       </Modal>
     </div>
   );

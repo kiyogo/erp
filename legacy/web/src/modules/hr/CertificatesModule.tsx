@@ -110,15 +110,15 @@ export const CertificatesModule: React.FC = () => {
 
   const columns = [
     {
-      title: 'Mã & Tên chứng chỉ quốc tế',
+      title: 'Mã và Tên chứng chỉ quốc tế',
       key: 'certName',
       render: (_: any, record: EnterpriseCertificateItem) => (
         <div>
-          <div style={{ fontWeight: 700, color: '#0F172A', fontSize: 13.5, display: 'flex', alignItems: 'center', gap: 6 }}>
+          <div style={{ fontWeight: 400, color: 'var(--text-primary, #0F172A)', fontSize: 13.5, display: 'flex', alignItems: 'center', gap: 6 }}>
             <SafetyCertificateOutlined style={{ color: '#009688', fontSize: 15 }} />
             {record.certName}
           </div>
-          <div style={{ fontSize: 11.5, color: '#009688', fontWeight: 600, marginTop: 2 }}>
+          <div style={{ fontSize: 11.5, color: '#009688', fontWeight: 400, marginTop: 2 }}>
             Mã: <code>{record.certCode}</code> · ID: {record.credentialId}
           </div>
         </div>
@@ -129,7 +129,7 @@ export const CertificatesModule: React.FC = () => {
       dataIndex: 'issuingOrg',
       key: 'issuingOrg',
       width: 220,
-      render: (org: string) => <span style={{ fontWeight: 600, color: '#2563EB', fontSize: 12 }}>{org}</span>,
+      render: (org: string) => <span style={{ fontWeight: 400, color: '#009688', fontSize: 12 }}>{org}</span>,
     },
     {
       title: 'Nhân sự sở hữu',
@@ -137,8 +137,8 @@ export const CertificatesModule: React.FC = () => {
       width: 190,
       render: (_: any, record: EnterpriseCertificateItem) => (
         <div>
-          <div style={{ fontWeight: 700, color: '#0F172A', fontSize: 13 }}>{record.employeeName}</div>
-          <div style={{ fontSize: 11.5, color: '#64748B' }}>
+          <div style={{ fontWeight: 400, color: 'var(--text-primary, #0F172A)', fontSize: 13 }}>{record.employeeName}</div>
+          <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)' }}>
             Mã: <code>{record.empCode}</code> · {record.department}
           </div>
         </div>
@@ -151,7 +151,7 @@ export const CertificatesModule: React.FC = () => {
       render: (_: any, record: EnterpriseCertificateItem) => (
         <div style={{ fontSize: 11.5 }}>
           <div>Cấp: {record.issueDate}</div>
-          <div style={{ color: record.status === 'Sắp hết hạn' ? '#D97706' : '#0F172A', fontWeight: 600 }}>
+          <div style={{ color: record.status === 'Sắp hết hạn' ? '#D97706' : '#0F172A', fontWeight: 400 }}>
             Hết hạn: {record.expireDate}
           </div>
         </div>
@@ -176,7 +176,6 @@ export const CertificatesModule: React.FC = () => {
       width: 120,
       render: (_: any, record: EnterpriseCertificateItem) => (
         <Button
-          size="small"
           icon={<EyeOutlined />}
           onClick={() => {
             setSelectedCert(record);
@@ -193,36 +192,36 @@ export const CertificatesModule: React.FC = () => {
     <div style={{ padding: '16px 10px', width: '100%', boxSizing: 'border-box' }}>
       {/* 4 KPI Metric Cards Top Header */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 14, marginBottom: 16 }}>
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B' }}>Tổng số chứng chỉ</div>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>Tổng số chứng chỉ</div>
           <div style={{ fontSize: 24, color: '#009688', marginTop: 4 }}>
             {data.length} chứng chỉ
           </div>
           <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>Theo hồ sơ đã ghi nhận</div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B' }}>Đang còn hiệu lực</div>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>Đang còn hiệu lực</div>
           <div style={{ fontSize: 24, color: '#16A34A', marginTop: 4 }}>
             {activeCount} / {data.length} văn bằng
           </div>
           <div style={{ fontSize: 11.5, color: '#16A34A', marginTop: 2 }}>Tính theo thời hạn hiệu lực</div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B' }}>Sắp hết hạn trong 90 ngày</div>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>Sắp hết hạn trong 90 ngày</div>
           <div style={{ fontSize: 24, color: '#D97706', marginTop: 4 }}>
             {expiringCount} chứng chỉ
           </div>
           <div style={{ fontSize: 11.5, color: '#D97706', marginTop: 2 }}>Cần gia hạn hoặc thi lại</div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B' }}>Tổng ngân sách tài trợ thi</div>
-          <div style={{ fontSize: 24, color: '#2563EB', marginTop: 4 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>Tổng ngân sách tài trợ thi</div>
+          <div style={{ fontSize: 24, color: '#009688', marginTop: 4 }}>
             {(totalSponsorship / 1000000).toFixed(1)} triệu ₫
           </div>
-          <div style={{ fontSize: 11.5, color: '#2563EB', marginTop: 2 }}>Tổng mức tài trợ đã ghi nhận</div>
+          <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>Tổng mức tài trợ đã ghi nhận</div>
         </div>
       </div>
 
@@ -237,13 +236,12 @@ export const CertificatesModule: React.FC = () => {
           ].map((tab) => (
             <Button
               key={tab.key}
-              size="small"
               onClick={() => setStatusFilter(tab.key)}
               style={{
                 backgroundColor: statusFilter === tab.key ? '#E0F2F1' : '#FFFFFF',
                 borderColor: statusFilter === tab.key ? '#009688' : '#CBD5E1',
                 color: statusFilter === tab.key ? '#00796B' : '#475569',
-                fontWeight: statusFilter === tab.key ? 700 : 500,
+                fontWeight: 400,
               }}
             >
               {tab.label}
@@ -376,11 +374,11 @@ export const CertificatesModule: React.FC = () => {
       >
         {selectedCert && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-            <div style={{ background: '#F8FAFC', padding: 18, borderRadius: 8, border: '1px solid #E2E8F0' }}>
+            <div style={{ background: 'var(--bg-subtle, #F8FAFC)', padding: 18, borderRadius: 8, border: '1px solid var(--border-color, #E2E8F0)' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
                 <div>
-                  <div style={{ fontSize: 13, color: '#009688', fontWeight: 800 }}>{selectedCert.certCode}</div>
-                  <div style={{ fontSize: 16, fontWeight: 800, color: '#0F172A', marginTop: 4 }}>
+                  <div style={{ fontSize: 13, color: '#009688', fontWeight: 400 }}>{selectedCert.certCode}</div>
+                  <div style={{ fontSize: 16, fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginTop: 4 }}>
                     {selectedCert.certName}
                   </div>
                 </div>
@@ -388,43 +386,43 @@ export const CertificatesModule: React.FC = () => {
                   {selectedCert.status}
                 </Tag>
               </div>
-              <div style={{ fontSize: 12, color: '#64748B', marginTop: 6 }}>
-                Tổ chức cấp: <strong style={{ color: '#2563EB' }}>{selectedCert.issuingOrg}</strong>
+              <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 6 }}>
+                Tổ chức cấp: <span style={{ color: '#009688' }}>{selectedCert.issuingOrg}</span>
               </div>
             </div>
 
             {/* Information */}
-            <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 14 }}>
-              <div style={{ fontSize: 13, fontWeight: 700, color: '#0F172A', marginBottom: 8 }}>
+            <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14 }}>
+              <div style={{ fontSize: 13, fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginBottom: 8 }}>
                 Thông Tin Xác Thực Văn Bằng:
               </div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8, fontSize: 12.5 }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                  <span style={{ color: '#64748B' }}>Nhân sự sở hữu:</span>
-                  <strong>{selectedCert.employeeName} ({selectedCert.empCode})</strong>
+                  <span style={{ color: 'var(--text-muted, #64748B)' }}>Nhân sự sở hữu:</span>
+                  <span>{selectedCert.employeeName} ({selectedCert.empCode})</span>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                  <span style={{ color: '#64748B' }}>Số hiệu chứng chỉ:</span>
+                  <span style={{ color: 'var(--text-muted, #64748B)' }}>Số hiệu chứng chỉ:</span>
                   <code>{selectedCert.credentialId}</code>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                  <span style={{ color: '#64748B' }}>Thời hạn hiệu lực:</span>
+                  <span style={{ color: 'var(--text-muted, #64748B)' }}>Thời hạn hiệu lực:</span>
                   <span>{selectedCert.issueDate} - {selectedCert.expireDate}</span>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                  <span style={{ color: '#64748B' }}>Kinh phí công ty tài trợ 100%:</span>
-                  <strong style={{ color: '#16A34A' }}>{selectedCert.examFee.toLocaleString('vi-VN')} ₫</strong>
+                  <span style={{ color: 'var(--text-muted, #64748B)' }}>Kinh phí công ty tài trợ 100%:</span>
+                  <span style={{ color: '#16A34A' }}>{selectedCert.examFee.toLocaleString('vi-VN')} ₫</span>
                 </div>
               </div>
             </div>
 
             {/* Online Verification */}
             {selectedCert.verificationUrl && (
-              <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 14, background: '#EFF6FF' }}>
-                <div style={{ fontSize: 13, fontWeight: 700, color: '#1D4ED8', marginBottom: 4 }}>
+              <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14, background: 'var(--color-accent-soft, #E0F2F1)' }}>
+                <div style={{ fontSize: 13, fontWeight: 400, color: '#009688', marginBottom: 4 }}>
                   Liên Kết Xác Thực Điện Tử Quốc Tế:
                 </div>
-                <div style={{ fontSize: 12, color: '#2563EB', wordBreak: 'break-all' }}>
+                <div style={{ fontSize: 12, color: '#009688', wordBreak: 'break-all' }}>
                   <a href={selectedCert.verificationUrl} target="_blank" rel="noopener noreferrer">
                     <LinkOutlined /> {selectedCert.verificationUrl}
                   </a>

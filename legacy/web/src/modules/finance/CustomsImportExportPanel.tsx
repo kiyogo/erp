@@ -122,7 +122,7 @@ export const CustomsImportExportPanel: React.FC = () => {
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: 12 }}>
         <div>
-          <div style={{ fontSize: 12.5, color: '#64748B', marginBottom: 4 }}>Loại hình tờ khai</div>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', marginBottom: 4 }}>Loại hình tờ khai</div>
           <Select
             value={direction}
             style={{ width: '100%' }}
@@ -135,19 +135,19 @@ export const CustomsImportExportPanel: React.FC = () => {
           />
         </div>
         <div>
-          <div style={{ fontSize: 12.5, color: '#64748B', marginBottom: 4 }}>Số tờ khai hải quan</div>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', marginBottom: 4 }}>Số tờ khai hải quan</div>
           <Input value={declarationNo} placeholder="105892341200" onChange={(e: any) => setDeclarationNo(e.target.value)} />
         </div>
         <div>
-          <div style={{ fontSize: 12.5, color: '#64748B', marginBottom: 4 }}>Ngày tờ khai</div>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', marginBottom: 4 }}>Ngày tờ khai</div>
           <Input type="date" value={voucherDate} onChange={(e: any) => setVoucherDate(e.target.value)} />
         </div>
         <div>
-          <div style={{ fontSize: 12.5, color: '#64748B', marginBottom: 4 }}>Đối tác hoặc Đơn vị khai thác</div>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', marginBottom: 4 }}>Đối tác hoặc Đơn vị khai thác</div>
           <Input value={partnerName} placeholder="Tên đối tác nước ngoài hoặc đơn vị" onChange={(e: any) => setPartnerName(e.target.value)} />
         </div>
         <div>
-          <div style={{ fontSize: 12.5, color: '#64748B', marginBottom: 4 }}>Mô tả hàng hóa</div>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', marginBottom: 4 }}>Mô tả hàng hóa</div>
           <Input value={itemDescription} placeholder="Thiết bị máy chủ, nguyên liệu..." onChange={(e: any) => setItemDescription(e.target.value)} />
         </div>
       </div>
@@ -155,15 +155,15 @@ export const CustomsImportExportPanel: React.FC = () => {
       {direction === 'resource' ? (
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(185px, 1fr))', gap: 12 }}>
           <div>
-            <div style={{ fontSize: 12.5, color: '#64748B', marginBottom: 4 }}>Sản lượng tài nguyên</div>
+            <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', marginBottom: 4 }}>Sản lượng tài nguyên</div>
             <Input type="number" min={0} value={quantity} onChange={(e: any) => setQuantity(Number(e.target.value) || 0)} />
           </div>
           <div>
-            <div style={{ fontSize: 12.5, color: '#64748B', marginBottom: 4 }}>Giá tính thuế tài nguyên (VND)</div>
+            <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', marginBottom: 4 }}>Giá tính thuế tài nguyên (VND)</div>
             <Input type="number" min={0} value={resourceTaxablePriceVnd} onChange={(e: any) => setResourceTaxablePriceVnd(Number(e.target.value) || 0)} />
           </div>
           <div>
-            <div style={{ fontSize: 12.5, color: '#64748B', marginBottom: 4 }}>Thuế suất tài nguyên (%)</div>
+            <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', marginBottom: 4 }}>Thuế suất tài nguyên (%)</div>
             <Input type="number" min={0} max={100} value={resourceTaxRate} onChange={(e: any) => setResourceTaxRate(Number(e.target.value) || 0)} />
           </div>
         </div>
@@ -171,7 +171,7 @@ export const CustomsImportExportPanel: React.FC = () => {
         <>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(165px, 1fr))', gap: 12 }}>
             <div>
-              <div style={{ fontSize: 12.5, color: '#64748B', marginBottom: 4 }}>Loại tiền tệ</div>
+              <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', marginBottom: 4 }}>Loại tiền tệ</div>
               <Select
                 value={currency}
                 style={{ width: '100%' }}
@@ -186,48 +186,48 @@ export const CustomsImportExportPanel: React.FC = () => {
               />
             </div>
             <div>
-              <div style={{ fontSize: 12.5, color: '#64748B', marginBottom: 4 }}>Trị giá FOB (nguyên tệ)</div>
+              <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', marginBottom: 4 }}>Trị giá FOB (nguyên tệ)</div>
               <Input type="number" min={0} value={fobForeign} onChange={(e: any) => setFobForeign(Number(e.target.value) || 0)} />
             </div>
             <div>
-              <div style={{ fontSize: 12.5, color: '#64748B', marginBottom: 4 }}>Cước quốc tế F (nguyên tệ)</div>
+              <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', marginBottom: 4 }}>Cước quốc tế F (nguyên tệ)</div>
               <Input type="number" min={0} value={freightForeign} onChange={(e: any) => setFreightForeign(Number(e.target.value) || 0)} />
             </div>
             <div>
-              <div style={{ fontSize: 12.5, color: '#64748B', marginBottom: 4 }}>Bảo hiểm I (nguyên tệ)</div>
+              <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', marginBottom: 4 }}>Bảo hiểm I (nguyên tệ)</div>
               <Input type="number" min={0} value={insuranceForeign} onChange={(e: any) => setInsuranceForeign(Number(e.target.value) || 0)} />
             </div>
             <div>
-              <div style={{ fontSize: 12.5, color: '#64748B', marginBottom: 4 }}>Tỷ giá tính thuế (VND)</div>
+              <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', marginBottom: 4 }}>Tỷ giá tính thuế (VND)</div>
               <Input type="number" min={1} value={exchangeRate} onChange={(e: any) => setExchangeRate(Number(e.target.value) || 1)} />
             </div>
             <div>
-              <div style={{ fontSize: 12.5, color: '#64748B', marginBottom: 4 }}>Chi phí trước hải quan (VND)</div>
+              <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', marginBottom: 4 }}>Chi phí trước hải quan (VND)</div>
               <Input type="number" min={0} value={preCustomsLocalCostVnd} onChange={(e: any) => setPreCustomsLocalCostVnd(Number(e.target.value) || 0)} />
             </div>
           </div>
 
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(165px, 1fr))', gap: 12 }}>
             <div>
-              <div style={{ fontSize: 12.5, color: '#64748B', marginBottom: 4 }}>Số lượng tính BVMT</div>
+              <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', marginBottom: 4 }}>Số lượng tính BVMT</div>
               <Input type="number" min={0} value={quantity} onChange={(e: any) => setQuantity(Number(e.target.value) || 0)} />
             </div>
             <div>
-              <div style={{ fontSize: 12.5, color: '#64748B', marginBottom: 4 }}>Thuế suất NK hoặc XK (%)</div>
+              <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', marginBottom: 4 }}>Thuế suất NK hoặc XK (%)</div>
               <Input type="number" min={0} max={200} value={importOrExportTaxRate} onChange={(e: any) => setImportOrExportTaxRate(Number(e.target.value) || 0)} />
             </div>
             {direction === 'import' && (
               <>
                 <div>
-                  <div style={{ fontSize: 12.5, color: '#64748B', marginBottom: 4 }}>Thuế suất TTĐB (%)</div>
+                  <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', marginBottom: 4 }}>Thuế suất TTĐB (%)</div>
                   <Input type="number" min={0} max={200} value={exciseTaxRate} onChange={(e: any) => setExciseTaxRate(Number(e.target.value) || 0)} />
                 </div>
                 <div>
-                  <div style={{ fontSize: 12.5, color: '#64748B', marginBottom: 4 }}>Thuế BVMT mỗi đơn vị (VND)</div>
+                  <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', marginBottom: 4 }}>Thuế BVMT mỗi đơn vị (VND)</div>
                   <Input type="number" min={0} value={envTaxPerUnitVnd} onChange={(e: any) => setEnvTaxPerUnitVnd(Number(e.target.value) || 0)} />
                 </div>
                 <div>
-                  <div style={{ fontSize: 12.5, color: '#64748B', marginBottom: 4 }}>Thuế suất VAT NK (%)</div>
+                  <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', marginBottom: 4 }}>Thuế suất VAT NK (%)</div>
                   <Select
                     value={vatRate}
                     style={{ width: '100%' }}
@@ -269,27 +269,27 @@ export const CustomsImportExportPanel: React.FC = () => {
       {preview && (
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: 10 }}>
           <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 12 }}>
-            <div style={{ fontSize: 12, color: '#64748B' }}>Trị giá CIF / Tính thuế</div>
-            <div style={{ fontSize: 18, color: '#0F172A', marginTop: 4 }}>{fmtVnd(preview.cifVnd)}</div>
+            <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>Trị giá CIF / Tính thuế</div>
+            <div style={{ fontSize: 18, color: 'var(--text-primary, #0F172A)', marginTop: 4 }}>{fmtVnd(preview.cifVnd)}</div>
           </div>
           <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 12 }}>
-            <div style={{ fontSize: 12, color: '#64748B' }}>Thuế NK / XK (3333)</div>
+            <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>Thuế NK / XK (3333)</div>
             <div style={{ fontSize: 18, color: '#D97706', marginTop: 4 }}>{fmtVnd(preview.importOrExportTaxVnd)}</div>
           </div>
           <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 12 }}>
-            <div style={{ fontSize: 12, color: '#64748B' }}>Thuế TTĐB (3332)</div>
+            <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>Thuế TTĐB (3332)</div>
             <div style={{ fontSize: 18, color: '#DC2626', marginTop: 4 }}>{fmtVnd(preview.exciseTaxVnd)}</div>
           </div>
           <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 12 }}>
-            <div style={{ fontSize: 12, color: '#64748B' }}>Thuế BVMT (33381)</div>
-            <div style={{ fontSize: 18, color: '#2563EB', marginTop: 4 }}>{fmtVnd(preview.envTaxVnd)}</div>
+            <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>Thuế BVMT (33381)</div>
+            <div style={{ fontSize: 18, color: '#009688', marginTop: 4 }}>{fmtVnd(preview.envTaxVnd)}</div>
           </div>
           <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 12 }}>
-            <div style={{ fontSize: 12, color: '#64748B' }}>VAT NK (33312) / TN (3336)</div>
+            <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>VAT NK (33312) / TN (3336)</div>
             <div style={{ fontSize: 18, color: '#7C3AED', marginTop: 4 }}>{fmtVnd((preview.vatImportVnd || 0) + (preview.resourceTaxVnd || 0))}</div>
           </div>
           <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 12 }}>
-            <div style={{ fontSize: 12, color: '#64748B' }}>Giá trị nhập kho (1561)</div>
+            <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>Giá trị nhập kho (1561)</div>
             <div style={{ fontSize: 18, color: '#009688', marginTop: 4 }}>{fmtVnd(preview.inventoryValueVnd)}</div>
           </div>
         </div>

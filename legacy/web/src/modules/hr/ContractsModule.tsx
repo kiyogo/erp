@@ -1071,7 +1071,7 @@ export const ContractsModule: React.FC<ContractsModuleProps> = ({ scope = 'docum
             {record.partyBType === 'organization' ? <ShopOutlined /> : <FileProtectOutlined />}
           </div>
           <div>
-            <div style={{ color: '#0F172A', fontSize: 14 }}>{record.name}</div>
+            <div style={{ color: 'var(--text-primary, #0F172A)', fontSize: 14 }}>{record.name}</div>
             <div style={{ fontSize: 12, color: '#009688', display: 'flex', alignItems: 'center', gap: 6, marginTop: 2 }}>
               <code>{record.code}</code>
               <Tag color={record.partyBType === 'organization' ? 'blue' : 'cyan'} style={{ margin: 0, fontSize: 11, lineHeight: '18px' }}>{record.type}</Tag>
@@ -1085,12 +1085,12 @@ export const ContractsModule: React.FC<ContractsModuleProps> = ({ scope = 'docum
       key: 'partyB',
       render: (_: any, record: EnterpriseContractItem) => (
         <div>
-          <div style={{ color: '#0F172A', fontSize: 14 }}>
+          <div style={{ color: 'var(--text-primary, #0F172A)', fontSize: 14 }}>
             {record.partyBName || record.employeeName}
           </div>
-          <div style={{ fontSize: 12, color: '#64748B' }}>
+          <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>
             {record.partyBTaxCode ? (
-              <span>MST: <span style={{ color: '#2563EB' }}>{record.partyBTaxCode}</span> · ĐD: {record.partyBRepresentative}</span>
+              <span>MST: <span style={{ color: '#009688' }}>{record.partyBTaxCode}</span> · ĐD: {record.partyBRepresentative}</span>
             ) : (
               <span>Mã: <span style={{ color: '#009688' }}>{record.employeeCode}</span> {record.partyBIdNumber || record.employeeIdNumber ? `· CCCD: ${record.partyBIdNumber || record.employeeIdNumber}` : ''}</span>
             )}
@@ -1106,7 +1106,7 @@ export const ContractsModule: React.FC<ContractsModuleProps> = ({ scope = 'docum
       render: (_: any, record: EnterpriseContractItem) => (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
           <div style={{ fontSize: 12 }}>
-            <span style={{ color: '#64748B' }}>Đối tác </span>
+            <span style={{ color: 'var(--text-muted, #64748B)' }}>Đối tác </span>
             {record.employeeSignStatus === 'Đã ký' ? (
               <span style={{ color: '#16A34A' }}>
                 <CheckCircleOutlined style={{ marginRight: 3 }} />
@@ -1120,7 +1120,7 @@ export const ContractsModule: React.FC<ContractsModuleProps> = ({ scope = 'docum
             )}
           </div>
           <div style={{ fontSize: 12 }}>
-            <span style={{ color: '#64748B' }}>Doanh nghiệp </span>
+            <span style={{ color: 'var(--text-muted, #64748B)' }}>Doanh nghiệp </span>
             {record.companySignStatus === 'Đã ký' ? (
               <span style={{ color: '#16A34A' }}>
                 <CheckCircleOutlined style={{ marginRight: 3 }} />
@@ -1184,8 +1184,8 @@ export const ContractsModule: React.FC<ContractsModuleProps> = ({ scope = 'docum
     <div style={{ padding: '16px 10px', width: '100%', boxSizing: 'border-box' }}>
       {/* 4 KPI Metric Cards */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 14, marginBottom: 16 }}>
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 13, color: '#64748B' }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 13, color: 'var(--text-muted, #64748B)' }}>
             {laborOnly ? 'Tổng hợp đồng lao động' : 'Tổng hợp đồng và văn bản'}
           </div>
           <div style={{ fontSize: 24, color: '#009688', marginTop: 4 }}>
@@ -1194,28 +1194,28 @@ export const ContractsModule: React.FC<ContractsModuleProps> = ({ scope = 'docum
           <div style={{ fontSize: 12, color: '#009688', marginTop: 2 }}>Lưu trữ số hóa tập trung trong hệ thống</div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 13, color: '#64748B' }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 13, color: 'var(--text-muted, #64748B)' }}>
             {laborOnly ? 'Hợp đồng lao động nội bộ' : 'Hợp đồng đối tác B2B và dịch vụ'}
           </div>
-          <div style={{ fontSize: 24, color: '#2563EB', marginTop: 4 }}>
+          <div style={{ fontSize: 24, color: '#009688', marginTop: 4 }}>
             {partnerCount} {laborOnly ? 'Lao động' : 'Đối tác'}
           </div>
-          <div style={{ fontSize: 12, color: '#2563EB', marginTop: 2 }}>
+          <div style={{ fontSize: 12, color: '#009688', marginTop: 2 }}>
             {laborOnly ? 'Nhân sự ký kết với công ty' : 'Liên kết doanh nghiệp và nhà cung cấp'}
           </div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 13, color: '#64748B' }}>Hợp đồng đang còn hiệu lực</div>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 13, color: 'var(--text-muted, #64748B)' }}>Hợp đồng đang còn hiệu lực</div>
           <div style={{ fontSize: 24, color: '#16A34A', marginTop: 4 }}>
             {activeCount} ({totalCount ? Math.round((activeCount / totalCount) * 100) : 0}%)
           </div>
           <div style={{ fontSize: 12, color: '#16A34A', marginTop: 2 }}>Các hợp đồng đang ở trạng thái còn hiệu lực</div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 13, color: '#64748B' }}>Hợp đồng chờ phê duyệt và ký</div>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 13, color: 'var(--text-muted, #64748B)' }}>Hợp đồng chờ phê duyệt và ký</div>
           <div style={{ fontSize: 24, color: '#D97706', marginTop: 4 }}>
             {awaitingApprovalCount} Văn bản
           </div>
@@ -1316,14 +1316,14 @@ export const ContractsModule: React.FC<ContractsModuleProps> = ({ scope = 'docum
               <FileProtectOutlined />
             </div>
             <div>
-              <div style={{ fontSize: 16, color: '#1E293B' }}>
+              <div style={{ fontSize: 16, color: 'var(--text-primary, #0F172A)' }}>
                 {editingContract
                   ? `Chỉnh sửa và phê duyệt hợp đồng: ${editingContract.code}`
                   : laborOnly
                     ? 'Lập hợp đồng lao động'
                     : 'Lập hợp đồng đối tác và văn bản pháp lý mới'}
               </div>
-              <div style={{ fontSize: 12, color: '#64748B' }}>
+              <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>
                 {laborOnly
                   ? 'Thiết lập thông tin nhân sự, điều khoản lao động và ghi nhận ký doanh nghiệp'
                   : 'Thiết lập thông tin chủ thể ký kết, điều khoản tài chính và ghi nhận ký doanh nghiệp'}
@@ -1363,7 +1363,7 @@ export const ContractsModule: React.FC<ContractsModuleProps> = ({ scope = 'docum
           )}
           {/* PHẦN 1: MẪU HỢP ĐỒNG VÀ TỆP ĐÍNH KÈM */}
           <div style={{ marginBottom: 20 }}>
-            <div style={{ color: '#0F172A', fontSize: 14, marginBottom: 12, display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
+            <div style={{ color: 'var(--text-primary, #0F172A)', fontSize: 14, marginBottom: 12, display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                 <FileTextOutlined style={{ color: '#009688' }} /> Mẫu văn bản hợp đồng và tệp đính kèm
               </div>
@@ -1509,7 +1509,7 @@ export const ContractsModule: React.FC<ContractsModuleProps> = ({ scope = 'docum
                     message.success(`Đã tải lên tệp hợp đồng: ${file.name}`);
                     return false;
                   }}
-                  style={{ background: '#FFFFFF', padding: 12 }}
+                  style={{ background: 'var(--bg-surface, #FFFFFF)', padding: 12 }}
                 >
                   <p className="ant-upload-drag-icon">
                     <UploadOutlined style={{ color: '#009688', fontSize: 28 }} />
@@ -1517,7 +1517,7 @@ export const ContractsModule: React.FC<ContractsModuleProps> = ({ scope = 'docum
                   <p className="ant-upload-text" style={{ fontSize: 14 }}>
                     Kéo thả tệp hợp đồng vào đây hoặc nhấn để tải lên
                   </p>
-                  <p className="ant-upload-hint" style={{ fontSize: 12, color: '#64748B' }}>
+                  <p className="ant-upload-hint" style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>
                     Hỗ trợ kéo nhiều tệp định dạng PDF, Word
                   </p>
                 </Upload.Dragger>
@@ -1534,10 +1534,10 @@ export const ContractsModule: React.FC<ContractsModuleProps> = ({ scope = 'docum
                           padding: '8px 10px',
                           border: '1px solid #D9E2EC',
                           borderRadius: 6,
-                          background: '#FFFFFF',
+                          background: 'var(--bg-surface, #FFFFFF)',
                         }}
                       >
-                        <span style={{ display: 'flex', alignItems: 'center', gap: 8, color: '#334155', fontSize: 14 }}>
+                        <span style={{ display: 'flex', alignItems: 'center', gap: 8, color: 'var(--text-secondary, #475569)', fontSize: 14 }}>
                           <FileTextOutlined style={{ color: '#009688' }} />
                           {fileName}
                         </span>
@@ -1566,7 +1566,7 @@ export const ContractsModule: React.FC<ContractsModuleProps> = ({ scope = 'docum
             <>
               {/* PHẦN 2: THÔNG TIN CHỦ THỂ KÝ KẾT */}
               <div style={{ marginBottom: 20 }}>
-                <div style={{ color: '#0F172A', fontSize: 14, marginBottom: 12, display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
+                <div style={{ color: 'var(--text-primary, #0F172A)', fontSize: 14, marginBottom: 12, display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                     <UserOutlined style={{ color: '#009688' }} /> Thông tin chủ thể ký kết
                   </div>
@@ -1799,7 +1799,7 @@ export const ContractsModule: React.FC<ContractsModuleProps> = ({ scope = 'docum
 
               {/* PHẦN 3: CHI TIẾT */}
               <div style={{ marginBottom: 20 }}>
-                <div style={{ color: '#0F172A', fontSize: 14, marginBottom: 12, display: 'flex', alignItems: 'center', gap: 6 }}>
+                <div style={{ color: 'var(--text-primary, #0F172A)', fontSize: 14, marginBottom: 12, display: 'flex', alignItems: 'center', gap: 6 }}>
                   <DollarOutlined style={{ color: '#009688' }} /> Chi tiết
                 </div>
 
@@ -1946,7 +1946,7 @@ export const ContractsModule: React.FC<ContractsModuleProps> = ({ scope = 'docum
 
           {/* PHẦN 4: KÝ SỐ DOANH NGHIỆP */}
           <div style={{ marginBottom: 12 }}>
-            <div style={{ color: '#0F172A', fontSize: 14, marginBottom: 12, display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
+            <div style={{ color: 'var(--text-primary, #0F172A)', fontSize: 14, marginBottom: 12, display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                 <SafetyCertificateOutlined style={{ color: '#16A34A' }} /> Phê duyệt và ký số doanh nghiệp
               </div>
@@ -1967,7 +1967,7 @@ export const ContractsModule: React.FC<ContractsModuleProps> = ({ scope = 'docum
             {companySignMethod === 'digital' ? (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                 <div>
-                  <label style={{ display: 'block', fontSize: 13, color: '#334155', marginBottom: 4 }}>
+                  <label style={{ display: 'block', fontSize: 13, color: 'var(--text-secondary, #475569)', marginBottom: 4 }}>
                     Chọn chữ ký số hoặc chứng thư số doanh nghiệp
                   </label>
                   <Select
@@ -1990,7 +1990,7 @@ export const ContractsModule: React.FC<ContractsModuleProps> = ({ scope = 'docum
                     message.success(`Đã chọn tệp đã ký công ty: ${file.name}`);
                     return false;
                   }}
-                  style={{ background: '#FFFFFF', padding: 10 }}
+                  style={{ background: 'var(--bg-surface, #FFFFFF)', padding: 10 }}
                 >
                   <p className="ant-upload-drag-icon">
                     <UploadOutlined style={{ color: '#16A34A', fontSize: 24 }} />
@@ -2037,7 +2037,7 @@ export const ContractsModule: React.FC<ContractsModuleProps> = ({ scope = 'docum
         }}
         footer={null}
       >
-        <div style={{ padding: '16px 20px 14px 20px', flexShrink: 0, background: '#FFFFFF' }}>
+        <div style={{ padding: '16px 20px 14px 20px', flexShrink: 0, background: 'var(--bg-surface, #FFFFFF)' }}>
           <Input
             placeholder="Tìm kiếm nhân sự theo tên, mã NV, CCCD, STK ngân hàng..."
             prefix={<SearchOutlined style={{ color: '#94A3B8' }} />}
@@ -2050,13 +2050,13 @@ export const ContractsModule: React.FC<ContractsModuleProps> = ({ scope = 'docum
         <div style={{ flex: 1, overflowY: 'auto', overflowX: 'auto', borderBottomLeftRadius: 8, borderBottomRightRadius: 8, margin: 0, padding: 0 }}>
           <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 14 }}>
             <thead style={{ position: 'sticky', top: 0, zIndex: 2 }}>
-              <tr style={{ background: '#FFFFFF', borderBottom: '1px solid #E2E8F0', textAlign: 'left', color: '#475569' }}>
-                <th style={{ padding: '12px 20px', background: '#FFFFFF' }}>Mã NV</th>
-                <th style={{ padding: '12px 16px', background: '#FFFFFF' }}>Họ và tên</th>
-                <th style={{ padding: '12px 16px', background: '#FFFFFF' }}>Chức vụ và phòng ban</th>
-                <th style={{ padding: '12px 16px', background: '#FFFFFF' }}>CCCD và SĐT</th>
-                <th style={{ padding: '12px 16px', background: '#FFFFFF' }}>Tài khoản ngân hàng</th>
-                <th style={{ padding: '12px 20px', textAlign: 'right', background: '#FFFFFF' }}>Thao tác</th>
+              <tr style={{ background: 'var(--bg-surface, #FFFFFF)', borderBottom: '1px solid var(--border-color, #E2E8F0)', textAlign: 'left', color: 'var(--text-secondary, #475569)' }}>
+                <th style={{ padding: '12px 20px', background: 'var(--bg-surface, #FFFFFF)' }}>Mã NV</th>
+                <th style={{ padding: '12px 16px', background: 'var(--bg-surface, #FFFFFF)' }}>Họ và tên</th>
+                <th style={{ padding: '12px 16px', background: 'var(--bg-surface, #FFFFFF)' }}>Chức vụ và phòng ban</th>
+                <th style={{ padding: '12px 16px', background: 'var(--bg-surface, #FFFFFF)' }}>CCCD và SĐT</th>
+                <th style={{ padding: '12px 16px', background: 'var(--bg-surface, #FFFFFF)' }}>Tài khoản ngân hàng</th>
+                <th style={{ padding: '12px 20px', textAlign: 'right', background: 'var(--bg-surface, #FFFFFF)' }}>Thao tác</th>
               </tr>
             </thead>
             <tbody>
@@ -2072,22 +2072,22 @@ export const ContractsModule: React.FC<ContractsModuleProps> = ({ scope = 'docum
                 .map((emp: any) => (
                   <tr
                     key={emp.id}
-                    style={{ borderBottom: '1px solid #F1F5F9', transition: 'background 0.2s' }}
+                    style={{ borderBottom: '1px solid var(--border-color, #E2E8F0)', transition: 'background 0.2s' }}
                     className="hover:bg-slate-50"
                   >
                     <td style={{ padding: '12px 20px', color: '#009688', fontFamily: 'monospace' }}>
                       {emp.employeeCode || emp.code || 'Chưa cập nhật'}
                     </td>
-                    <td style={{ padding: '12px 16px', color: '#1E293B' }}>
+                    <td style={{ padding: '12px 16px', color: 'var(--text-primary, #0F172A)' }}>
                       {emp.name || emp.fullName || 'Chưa cập nhật'}
                     </td>
                     <td style={{ padding: '12px 16px' }}>
-                      <div style={{ fontSize: 13, color: '#1E40AF' }}>{emp.position || 'Chưa cập nhật'}</div>
-                      <div style={{ fontSize: 12, color: '#64748B' }}>{emp.department || 'Chưa cập nhật'}</div>
+                      <div style={{ fontSize: 13, color: '#009688' }}>{emp.position || 'Chưa cập nhật'}</div>
+                      <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>{emp.department || 'Chưa cập nhật'}</div>
                     </td>
-                    <td style={{ padding: '12px 16px', fontSize: 12, color: '#475569' }}>
+                    <td style={{ padding: '12px 16px', fontSize: 12, color: 'var(--text-secondary, #475569)' }}>
                       <div>CCCD: {emp.identityNumber || 'Chưa cập nhật'}</div>
-                      <div style={{ color: '#64748B' }}>SĐT: {emp.phone || 'Chưa cập nhật'}</div>
+                      <div style={{ color: 'var(--text-muted, #64748B)' }}>SĐT: {emp.phone || 'Chưa cập nhật'}</div>
                     </td>
                     <td style={{ padding: '12px 16px', fontSize: 12, color: '#0F766E' }}>
                       {emp.bankAccount ? `${emp.bankName ? `${emp.bankName} - ` : ''}${emp.bankAccount}` : 'Chưa cập nhật'}
@@ -2123,14 +2123,14 @@ export const ContractsModule: React.FC<ContractsModuleProps> = ({ scope = 'docum
         open={templateViewerOpen}
         onCancel={() => setTemplateViewerOpen(false)}
         width={900}
-        bodyStyle={{ maxHeight: 'calc(100vh - 200px)', overflowY: 'auto', background: '#FFFFFF', padding: 24 }}
+        bodyStyle={{ maxHeight: 'calc(100vh - 200px)', overflowY: 'auto', background: 'var(--bg-surface, #FFFFFF)', padding: 24 }}
         footer={[
           <Button key="close" type="primary" onClick={() => setTemplateViewerOpen(false)} style={{ backgroundColor: '#009688', borderColor: '#009688', borderRadius: 6 }}>
             Đóng xem trước
           </Button>,
         ]}
       >
-        <div style={{ background: '#FFFFFF', padding: '32px 40px', border: '1px solid #E2E8F0', borderRadius: 6, boxShadow: '0 2px 8px rgba(0,0,0,0.06)', fontFamily: 'Times New Roman, serif', color: '#111827', lineHeight: 1.7, whiteSpace: 'pre-line' }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', padding: '32px 40px', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 6, boxShadow: '0 2px 8px rgba(0,0,0,0.06)', fontFamily: 'Times New Roman, serif', color: 'var(--text-primary, #0F172A)', lineHeight: 1.7, whiteSpace: 'pre-line' }}>
           {activePreviewTemplateData ? renderTemplateContent(activePreviewTemplateData.content, form.getFieldsValue()) : 'Nội dung văn bản hợp đồng'}
         </div>
       </Modal>
@@ -2163,8 +2163,8 @@ export const ContractsModule: React.FC<ContractsModuleProps> = ({ scope = 'docum
           return (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
             <Button icon={<DownloadOutlined />} onClick={() => handleExportContractText(selectedContract)}>Xuất nội dung TXT theo mẫu</Button>
-            <div style={{ background: '#FFFFFF', padding: 14, borderRadius: 8, border: '1px solid #E2E8F0' }}>
-              <div style={{ fontSize: 16, color: '#0F172A' }}>{displayContract.name}</div>
+            <div style={{ background: 'var(--bg-surface, #FFFFFF)', padding: 14, borderRadius: 8, border: '1px solid var(--border-color, #E2E8F0)' }}>
+              <div style={{ fontSize: 16, color: 'var(--text-primary, #0F172A)' }}>{displayContract.name}</div>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 6, flexWrap: 'wrap' }}>
                 <Tag color="cyan">{displayContract.type}</Tag>
                 {getStatusTag(selectedContract.status)}
@@ -2174,29 +2174,29 @@ export const ContractsModule: React.FC<ContractsModuleProps> = ({ scope = 'docum
 
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
               <div>
-                <div style={{ fontSize: 12, color: '#64748B' }}>CHỦ THỂ KÝ KẾT</div>
-                <div style={{ color: '#1E293B' }}>{displayContract.partyBName || displayContract.employeeName || 'Chưa cập nhật'}</div>
+                <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>CHỦ THỂ KÝ KẾT</div>
+                <div style={{ color: 'var(--text-primary, #0F172A)' }}>{displayContract.partyBName || displayContract.employeeName || 'Chưa cập nhật'}</div>
               </div>
               <div>
-                <div style={{ fontSize: 12, color: '#64748B' }}>MÃ ĐỊNH DANH</div>
+                <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>MÃ ĐỊNH DANH</div>
                 <div style={{ color: '#009688' }}>{displayContract.employeeCode || 'Chưa cập nhật'}</div>
               </div>
               <div>
-                <div style={{ fontSize: 12, color: '#64748B' }}>PHÒNG BAN</div>
-                <div style={{ color: '#334155' }}>{displayContract.department || 'Chưa cập nhật'}</div>
+                <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>PHÒNG BAN</div>
+                <div style={{ color: 'var(--text-secondary, #475569)' }}>{displayContract.department || 'Chưa cập nhật'}</div>
               </div>
               <div>
-                <div style={{ fontSize: 12, color: '#64748B' }}>VỊ TRÍ CÔNG TÁC</div>
-                <div style={{ color: '#1E40AF' }}>{displayContract.position || 'Chưa cập nhật'}</div>
+                <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>VỊ TRÍ CÔNG TÁC</div>
+                <div style={{ color: '#009688' }}>{displayContract.position || 'Chưa cập nhật'}</div>
               </div>
               <div>
-                <div style={{ fontSize: 12, color: '#64748B' }}>MỨC LƯƠNG CƠ BẢN</div>
+                <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>MỨC LƯƠNG CƠ BẢN</div>
                 <div style={{ color: '#059669', fontSize: 14 }}>
                   {(Number(displayContract.salary) || 0).toLocaleString('vi-VN')} ₫
                 </div>
               </div>
               <div>
-                <div style={{ fontSize: 12, color: '#64748B' }}>CỔ PHẦN THƯỞNG</div>
+                <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>CỔ PHẦN THƯỞNG</div>
                 <div style={{ color: '#D97706' }}>
                   {displayContract.stockSharesPercent || 'Không có'}
                 </div>
@@ -2246,7 +2246,7 @@ export const ContractsModule: React.FC<ContractsModuleProps> = ({ scope = 'docum
       >
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14, paddingTop: 10 }}>
           <div>
-            <label style={{ display: 'block', fontSize: 13, color: '#475569', marginBottom: 4 }}>
+            <label style={{ display: 'block', fontSize: 13, color: 'var(--text-secondary, #475569)', marginBottom: 4 }}>
               Ngân hàng <span style={{ color: '#EF4444' }}>*</span>
             </label>
             <Select
@@ -2260,7 +2260,7 @@ export const ContractsModule: React.FC<ContractsModuleProps> = ({ scope = 'docum
 
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
             <div>
-              <label style={{ display: 'block', fontSize: 13, color: '#475569', marginBottom: 4 }}>
+              <label style={{ display: 'block', fontSize: 13, color: 'var(--text-secondary, #475569)', marginBottom: 4 }}>
                 Số tài khoản <span style={{ color: '#EF4444' }}>*</span>
               </label>
               <Input
@@ -2270,7 +2270,7 @@ export const ContractsModule: React.FC<ContractsModuleProps> = ({ scope = 'docum
               />
             </div>
             <div>
-              <label style={{ display: 'block', fontSize: 13, color: '#475569', marginBottom: 4 }}>
+              <label style={{ display: 'block', fontSize: 13, color: 'var(--text-secondary, #475569)', marginBottom: 4 }}>
                 Tên chủ tài khoản <span style={{ color: '#EF4444' }}>*</span>
               </label>
               <Input
@@ -2283,7 +2283,7 @@ export const ContractsModule: React.FC<ContractsModuleProps> = ({ scope = 'docum
 
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
             <div>
-              <label style={{ display: 'block', fontSize: 13, color: '#475569', marginBottom: 4 }}>Chi nhánh ngân hàng</label>
+              <label style={{ display: 'block', fontSize: 13, color: 'var(--text-secondary, #475569)', marginBottom: 4 }}>Chi nhánh ngân hàng</label>
               <Input
                 placeholder="VD: Chi nhánh Tân Định - TP.HCM"
                 value={bankForm.branch}
@@ -2291,7 +2291,7 @@ export const ContractsModule: React.FC<ContractsModuleProps> = ({ scope = 'docum
               />
             </div>
             <div>
-              <label style={{ display: 'block', fontSize: 13, color: '#475569', marginBottom: 4 }}>Trạng thái</label>
+              <label style={{ display: 'block', fontSize: 13, color: 'var(--text-secondary, #475569)', marginBottom: 4 }}>Trạng thái</label>
               <Select
                 value={bankForm.status || 'Đã duyệt'}
                 onChange={(val) => setBankForm((prev) => ({ ...prev, status: val }))}
@@ -2315,12 +2315,12 @@ export const ContractsModule: React.FC<ContractsModuleProps> = ({ scope = 'docum
                 }))
               }
             >
-              <span style={{ color: '#1E293B' }}>Đặt làm tài khoản nhận lương chính</span>
+              <span style={{ color: 'var(--text-primary, #0F172A)' }}>Đặt làm tài khoản nhận lương chính</span>
             </Checkbox>
           </div>
 
           <div>
-            <label style={{ display: 'block', fontSize: 13, color: '#475569', marginBottom: 4 }}>Ghi chú</label>
+            <label style={{ display: 'block', fontSize: 13, color: 'var(--text-secondary, #475569)', marginBottom: 4 }}>Ghi chú</label>
             <Input
               placeholder="Ghi chú thêm nếu có"
               value={bankForm.note || ''}

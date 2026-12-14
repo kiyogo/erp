@@ -144,33 +144,33 @@ export const WorkflowHistoryModule: React.FC = () => {
     <div style={{ padding: '16px 10px', width: '100%', boxSizing: 'border-box' }}>
       {/* 4 KPI Cards Top Header */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 14, marginBottom: 16 }}>
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 16 }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Quyết định đã lưu lịch sử</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#009688', marginTop: 4 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 16 }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Quyết định đã lưu lịch sử</div>
+          <div style={{ fontSize: 24, fontWeight: 400, color: '#009688', marginTop: 4 }}>
             {totalAuditLogs.toLocaleString('vi-VN')} giao dịch
           </div>
           <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>Dữ liệu lấy từ hồ sơ quy trình</div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 16 }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Quyết định có mã SHA-256</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#16A34A', marginTop: 4 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 16 }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Quyết định có mã SHA-256</div>
+          <div style={{ fontSize: 24, fontWeight: 400, color: '#16A34A', marginTop: 4 }}>
             {data.filter((d) => Boolean(d.sha256Hash)).length}
           </div>
           <div style={{ fontSize: 11.5, color: '#16A34A', marginTop: 2 }}>Có thể kiểm tra nội dung khi mở hồ sơ</div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 16 }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Giao dịch ký duyệt thành công</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#2563EB', marginTop: 4 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 16 }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Giao dịch ký duyệt thành công</div>
+          <div style={{ fontSize: 24, fontWeight: 400, color: '#009688', marginTop: 4 }}>
             {approvedCount} phê duyệt
           </div>
-          <div style={{ fontSize: 11.5, color: '#2563EB', marginTop: 2 }}>Quyết định nội bộ</div>
+          <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>Quyết định nội bộ</div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 16 }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Giao dịch từ chối / Bổ sung</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#D97706', marginTop: 4 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 16 }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Giao dịch từ chối / Bổ sung</div>
+          <div style={{ fontSize: 24, fontWeight: 400, color: '#D97706', marginTop: 4 }}>
             {rejectedCount} trường hợp
           </div>
             <div style={{ fontSize: 11.5, color: '#D97706', marginTop: 2 }}>Từ chối hoặc cần bổ sung</div>
@@ -223,15 +223,15 @@ export const WorkflowHistoryModule: React.FC = () => {
           dataSource={filteredData}
           columns={[
             {
-              title: 'Mã Audit & Hồ sơ',
+              title: 'Mã Audit và Hồ sơ',
               key: 'code',
               width: 170,
               render: (_: any, r: WorkflowAuditRecord) => (
                 <div>
-                  <span style={{ fontWeight: 700, color: '#009688', display: 'flex', alignItems: 'center', gap: 4 }}>
+                  <span style={{ fontWeight: 400, color: '#009688', display: 'flex', alignItems: 'center', gap: 4 }}>
                     <HistoryOutlined /> {r.txCode}
                   </span>
-                  <div style={{ fontSize: 11.5, color: '#2563EB', fontWeight: 600, marginTop: 2 }}>
+                  <div style={{ fontSize: 11.5, color: '#009688', fontWeight: 400, marginTop: 2 }}>
                     {r.requestCode}
                   </div>
                   <Tag color="cyan" style={{ marginTop: 2, fontSize: 10.5 }}>
@@ -241,22 +241,22 @@ export const WorkflowHistoryModule: React.FC = () => {
               ),
             },
             {
-              title: 'Quy trình, Cấp duyệt & Ý kiến chỉ đạo',
+              title: 'Quy trình, Cấp duyệt và Ý kiến chỉ đạo',
               key: 'info',
               render: (_: any, r: WorkflowAuditRecord) => (
                 <div>
-                  <strong style={{ color: '#0F172A', fontSize: 13.5 }}>{r.workflowName}</strong>
-                  <div style={{ fontSize: 12, color: '#2563EB', marginTop: 2, fontWeight: 500 }}>
+                  <span style={{ color: 'var(--text-primary, #0F172A)', fontSize: 13.5 }}>{r.workflowName}</span>
+                  <div style={{ fontSize: 12, color: '#009688', marginTop: 2, fontWeight: 400 }}>
                     {r.stepName}
                   </div>
-                  <div style={{ fontSize: 12, color: '#334155', fontStyle: 'italic', background: '#F8FAFC', padding: '4px 8px', borderRadius: 4, marginTop: 4 }}>
+                  <div style={{ fontSize: 12, color: 'var(--text-secondary, #475569)', fontStyle: 'italic', background: 'var(--bg-subtle, #F8FAFC)', padding: '4px 8px', borderRadius: 4, marginTop: 4 }}>
                     <><CommentOutlined style={{ marginRight: 4 }} />"{r.comments}"</>
                   </div>
                 </div>
               ),
             },
             {
-              title: 'Người xử lý & Quyết định',
+              title: 'Người xử lý và Quyết định',
               key: 'decision',
               width: 190,
               render: (_: any, r: WorkflowAuditRecord) => {
@@ -275,9 +275,9 @@ export const WorkflowHistoryModule: React.FC = () => {
 
                 return (
                   <div>
-                    <div style={{ fontWeight: 700, color: '#0F172A', fontSize: 13 }}>{r.approver}</div>
-                    <div style={{ fontSize: 11.5, color: '#64748B' }}>{r.approverRole}</div>
-                    <Tag color={col} icon={icon} style={{ marginTop: 4, fontWeight: 600 }}>
+                    <div style={{ fontWeight: 400, color: 'var(--text-primary, #0F172A)', fontSize: 13 }}>{r.approver}</div>
+                    <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)' }}>{r.approverRole}</div>
+                    <Tag color={col} icon={icon} style={{ marginTop: 4, fontWeight: 400 }}>
                       {r.decision}
                     </Tag>
                   </div>
@@ -290,17 +290,17 @@ export const WorkflowHistoryModule: React.FC = () => {
               width: 190,
               render: (_: any, r: WorkflowAuditRecord) => (
                 <div style={{ fontSize: 12 }}>
-                  <div style={{ fontWeight: 600, color: '#0F172A' }}>{r.timestamp}</div>
+                  <div style={{ fontWeight: 400, color: 'var(--text-primary, #0F172A)' }}>{r.timestamp}</div>
                 </div>
               ),
             },
             {
-              title: 'Phương thức & Mã băm',
+              title: 'Phương thức và Mã băm',
               key: 'cert',
               width: 180,
               render: (_: any, r: WorkflowAuditRecord) => (
                 <div>
-                  <span style={{ fontSize: 11.5, color: '#7C3AED', fontWeight: 700, display: 'flex', alignItems: 'center', gap: 4 }}>
+                  <span style={{ fontSize: 11.5, color: '#7C3AED', fontWeight: 400, display: 'flex', alignItems: 'center', gap: 4 }}>
                     <SafetyCertificateOutlined /> {r.certificateProvider}
                   </span>
                   <Tag color={r.validityStatus === 'Hợp lệ & Toàn vẹn' ? 'success' : 'default'} style={{ marginTop: 2, fontSize: 10 }}>{r.validityStatus}</Tag>
@@ -314,7 +314,6 @@ export const WorkflowHistoryModule: React.FC = () => {
               render: (_: any, r: WorkflowAuditRecord) => (
                 <div style={{ display: 'flex', gap: 6 }}>
                   <Button
-                    size="small"
                     icon={<EyeOutlined />}
                     onClick={() => {
                       setDetailItem(r);
@@ -326,7 +325,6 @@ export const WorkflowHistoryModule: React.FC = () => {
                   </Button>
                   <Tooltip title="Kiểm tra tính toàn vẹn mã băm SHA-256">
                     <Button
-                      size="small"
                       icon={<SecurityScanOutlined />}
                       onClick={() => handleVerifyIntegrity(r)}
                       style={{ color: '#009688' }}
@@ -349,13 +347,13 @@ export const WorkflowHistoryModule: React.FC = () => {
         {detailItem && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
             {/* Header Document */}
-            <div style={{ background: '#F8FAFC', padding: 14, borderRadius: 8, border: '1px solid #E2E8F0' }}>
+            <div style={{ background: 'var(--bg-subtle, #F8FAFC)', padding: 14, borderRadius: 8, border: '1px solid var(--border-color, #E2E8F0)' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
                 <div>
-                  <div style={{ fontSize: 12, color: '#009688', fontWeight: 700 }}>
+                  <div style={{ fontSize: 12, color: '#009688', fontWeight: 400 }}>
                     MÃ AUDIT: {detailItem.txCode} · HỒ SƠ: {detailItem.requestCode}
                   </div>
-                  <div style={{ fontSize: 15, fontWeight: 700, color: '#0F172A', marginTop: 2 }}>
+                  <div style={{ fontSize: 15, fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginTop: 2 }}>
                     {detailItem.workflowName}
                   </div>
                 </div>
@@ -363,64 +361,64 @@ export const WorkflowHistoryModule: React.FC = () => {
                   {detailItem.decision}
                 </Tag>
               </div>
-              <div style={{ fontSize: 12, color: '#64748B', marginTop: 4 }}>
-                Cấp thực thi: <strong>{detailItem.stepName}</strong>
+              <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 4 }}>
+                Cấp thực thi: <span>{detailItem.stepName}</span>
               </div>
               {detailItem.budgetAmount && (
-                <div style={{ fontSize: 13, color: '#16A34A', fontWeight: 800, marginTop: 4 }}>
+                <div style={{ fontSize: 13, color: '#16A34A', fontWeight: 400, marginTop: 4 }}>
                   Giá trị thẩm định: {detailItem.budgetAmount.toLocaleString('vi-VN')} ₫
                 </div>
               )}
             </div>
 
             <div style={{ border: '2px solid #009688', background: '#F0FDF4', borderRadius: 8, padding: 16 }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: '#009688', fontWeight: 800, fontSize: 14 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: '#009688', fontWeight: 400, fontSize: 14 }}>
                 <SafetyCertificateOutlined style={{ fontSize: 24 }} />
                 QUYẾT ĐỊNH PHÊ DUYỆT NỘI BỘ
               </div>
 
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, marginTop: 12, fontSize: 12 }}>
                 <div>
-                  <span style={{ color: '#64748B' }}>Người xử lý:</span>
-                  <div style={{ fontWeight: 700, color: '#0F172A' }}>{detailItem.approver}</div>
+                  <span style={{ color: 'var(--text-muted, #64748B)' }}>Người xử lý:</span>
+                  <div style={{ fontWeight: 400, color: 'var(--text-primary, #0F172A)' }}>{detailItem.approver}</div>
                 </div>
                 <div>
-                  <span style={{ color: '#64748B' }}>Vai trò:</span>
-                  <div style={{ fontWeight: 700, color: '#0F172A' }}>{detailItem.approverRole}</div>
+                  <span style={{ color: 'var(--text-muted, #64748B)' }}>Vai trò:</span>
+                  <div style={{ fontWeight: 400, color: 'var(--text-primary, #0F172A)' }}>{detailItem.approverRole}</div>
                 </div>
                 <div>
-                  <span style={{ color: '#64748B' }}>Phương thức ghi nhận:</span>
-                  <div style={{ fontWeight: 700, color: '#2563EB' }}>{detailItem.certificateProvider}</div>
+                  <span style={{ color: 'var(--text-muted, #64748B)' }}>Phương thức ghi nhận:</span>
+                  <div style={{ fontWeight: 400, color: '#009688' }}>{detailItem.certificateProvider}</div>
                 </div>
                 <div>
-                  <span style={{ color: '#64748B' }}>Thời gian:</span>
-                  <div style={{ fontWeight: 700, color: '#0F172A' }}>{new Date(detailItem.timestamp).toLocaleString('vi-VN')}</div>
+                  <span style={{ color: 'var(--text-muted, #64748B)' }}>Thời gian:</span>
+                  <div style={{ fontWeight: 400, color: 'var(--text-primary, #0F172A)' }}>{new Date(detailItem.timestamp).toLocaleString('vi-VN')}</div>
                 </div>
               </div>
 
               <div style={{ marginTop: 12, borderTop: '1px dashed #CBD5E1', paddingTop: 10 }}>
-                <span style={{ fontSize: 11, color: '#64748B', fontWeight: 600 }}>MÃ SHA-256 ĐÃ LƯU:</span>
-                <div style={{ fontSize: 11, fontFamily: 'monospace', color: '#0F172A', background: '#FFFFFF', padding: '6px 8px', borderRadius: 4, border: '1px solid #E2E8F0', marginTop: 4, wordBreak: 'break-all' }}>
+                <span style={{ fontSize: 11, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>MÃ SHA-256 ĐÃ LƯU:</span>
+                <div style={{ fontSize: 11, fontFamily: 'monospace', color: 'var(--text-primary, #0F172A)', background: 'var(--bg-surface, #FFFFFF)', padding: '6px 8px', borderRadius: 4, border: '1px solid var(--border-color, #E2E8F0)', marginTop: 4, wordBreak: 'break-all' }}>
                   {detailItem.sha256Hash}
                 </div>
               </div>
             </div>
 
-            <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 14, background: '#FFFFFF' }}>
-              <div style={{ fontWeight: 700, color: '#0F172A', marginBottom: 8, display: 'flex', alignItems: 'center', gap: 6 }}>
-                <HistoryOutlined style={{ color: '#2563EB' }} /> Dữ liệu ghi nhận:
+            <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14, background: 'var(--bg-surface, #FFFFFF)' }}>
+              <div style={{ fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginBottom: 8, display: 'flex', alignItems: 'center', gap: 6 }}>
+                <HistoryOutlined style={{ color: '#009688' }} /> Dữ liệu ghi nhận:
               </div>
               <div style={{ fontSize: 12, display: 'flex', flexDirection: 'column', gap: 6 }}>
-                <div><strong>Cấp xử lý:</strong> {detailItem.level}</div>
-                <div><strong>Số tệp đính kèm:</strong> {detailItem.attachmentCount}</div>
-                <div><strong>Hash trước đó:</strong> {detailItem.hashPayload?.previousHash || 'Không có'}</div>
+                <div><span>Cấp xử lý:</span> {detailItem.level}</div>
+                <div><span>Số tệp đính kèm:</span> {detailItem.attachmentCount}</div>
+                <div><span>Hash trước đó:</span> {detailItem.hashPayload?.previousHash || 'Không có'}</div>
               </div>
             </div>
 
             {/* Approval Comment */}
-            <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 14, background: '#F8FAFC' }}>
-              <div style={{ fontWeight: 700, color: '#0F172A', marginBottom: 4 }}>Ý kiến xử lý:</div>
-              <div style={{ fontSize: 12.5, color: '#334155', fontStyle: 'italic', lineHeight: 1.6 }}>
+            <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14, background: 'var(--bg-subtle, #F8FAFC)' }}>
+              <div style={{ fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginBottom: 4 }}>Ý kiến xử lý:</div>
+              <div style={{ fontSize: 12.5, color: 'var(--text-secondary, #475569)', fontStyle: 'italic', lineHeight: 1.6 }}>
                 "{detailItem.comments}"
               </div>
             </div>

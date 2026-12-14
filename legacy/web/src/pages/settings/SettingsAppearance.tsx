@@ -367,7 +367,7 @@ export const SettingsAppearance: React.FC = () => {
           isLast
           control={
             <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              <TableOutlined style={{ color: '#64748B', fontSize: 14 }} />
+              <TableOutlined style={{ color: 'var(--text-muted, #64748B)', fontSize: 14 }} />
               <Switch
                 checked={draft.workspaceTabMode === 'on'}
                 onChange={(checked) => applySetting({ workspaceTabMode: checked ? 'on' : 'off' })}

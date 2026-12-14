@@ -213,7 +213,7 @@ const CCCDCardPreview: React.FC<{ employee: any; side: 'front' | 'back' }> = ({ 
           src={sourceImage}
           alt={side === 'front' ? 'CCCD mặt trước' : 'CCCD mặt sau'}
           onError={() => setImgError(true)}
-          style={{ width: '100%', borderRadius: 10, border: '1px solid #BAE6FD', objectFit: 'contain', background: '#F8FAFC', boxShadow: '0 4px 12px rgba(0,0,0,0.06)' }}
+          style={{ width: '100%', borderRadius: 10, border: '1px solid #BAE6FD', objectFit: 'contain', background: 'var(--bg-subtle, #F8FAFC)', boxShadow: '0 4px 12px rgba(0,0,0,0.06)' }}
         />
       </div>
     );
@@ -221,9 +221,9 @@ const CCCDCardPreview: React.FC<{ employee: any; side: 'front' | 'back' }> = ({ 
 
   if (!employee.idNumber && !employee.isVerified) {
     return (
-      <div style={{ textAlign: 'center', padding: '36px 16px', background: '#FFFFFF', borderRadius: 8, border: '1px dashed #CBD5E1', width: '100%', maxWidth: 540 }}>
+      <div style={{ textAlign: 'center', padding: '36px 16px', background: 'var(--bg-surface, #FFFFFF)', borderRadius: 8, border: '1px dashed #CBD5E1', width: '100%', maxWidth: 540 }}>
         <IdcardOutlined style={{ fontSize: 40, color: '#94A3B8', marginBottom: 12 }} />
-        <div style={{ color: '#64748B', fontSize: 14 }}>Chưa có dữ liệu Căn cước công dân</div>
+        <div style={{ color: 'var(--text-muted, #64748B)', fontSize: 14 }}>Chưa có dữ liệu Căn cước công dân</div>
         <div style={{ fontSize: 12, color: '#94A3B8', marginTop: 4 }}>Nhân sự chưa cập nhật thông tin CCCD hoặc chưa tải lên ảnh giấy tờ xác thực.</div>
       </div>
     );
@@ -234,12 +234,12 @@ const CCCDCardPreview: React.FC<{ employee: any; side: 'front' | 'back' }> = ({ 
     ? [['Số định danh', employee.idNumber], ['Họ tên', employee.employeeName], ['Ngày sinh', employee.dob], ['Giới tính', employee.gender], ['Quê quán', employee.hometown], ['Nơi thường trú', employee.address], ['Có giá trị đến', employee.expiryDate]]
     : [['Ngày cấp', employee.issueDate], ['Nơi cấp', employee.issuePlace]];
   return (
-    <div style={{ padding: 16, background: '#FFFFFF', borderRadius: 8, border: '1px dashed #CBD5E1', width: '100%', maxWidth: 540, fontSize: 13 }}>
-      <div style={{ color: '#64748B', marginBottom: 8 }}>Chưa có ảnh {side === 'front' ? 'mặt trước' : 'mặt sau'} thẻ căn cước. Thông tin đã lưu trong hồ sơ:</div>
+    <div style={{ padding: 16, background: 'var(--bg-surface, #FFFFFF)', borderRadius: 8, border: '1px dashed #CBD5E1', width: '100%', maxWidth: 540, fontSize: 13 }}>
+      <div style={{ color: 'var(--text-muted, #64748B)', marginBottom: 8 }}>Chưa có ảnh {side === 'front' ? 'mặt trước' : 'mặt sau'} thẻ căn cước. Thông tin đã lưu trong hồ sơ:</div>
       {rows.map(([label, value]) => (
         <div key={label} style={{ display: 'flex', justifyContent: 'space-between', gap: 12, padding: '3px 0' }}>
-          <span style={{ color: '#64748B' }}>{label}</span>
-          <span style={{ color: '#0F172A', textAlign: 'right' }}>{value || '-'}</span>
+          <span style={{ color: 'var(--text-muted, #64748B)' }}>{label}</span>
+          <span style={{ color: 'var(--text-primary, #0F172A)', textAlign: 'right' }}>{value || '-'}</span>
         </div>
       ))}
     </div>
@@ -260,16 +260,16 @@ const EKYCVideoPlayback: React.FC<{ employee: any; verifiedAt: string }> = ({ em
 
   if (!hasPlayableVideo && !livePhotoUrl && !employee.isVerified) {
     return (
-      <div style={{ textAlign: 'center', padding: '36px 16px', background: '#FFFFFF', borderRadius: 8, border: '1px dashed #CBD5E1' }}>
+      <div style={{ textAlign: 'center', padding: '36px 16px', background: 'var(--bg-surface, #FFFFFF)', borderRadius: 8, border: '1px dashed #CBD5E1' }}>
         <VideoCameraOutlined style={{ fontSize: 40, color: '#94A3B8', marginBottom: 12 }} />
-        <div style={{ color: '#64748B', fontSize: 14 }}>Chưa có dữ liệu Video / Sinh trắc học eKYC</div>
+        <div style={{ color: 'var(--text-muted, #64748B)', fontSize: 14 }}>Chưa có dữ liệu Video / Sinh trắc học eKYC</div>
         <div style={{ fontSize: 12, color: '#94A3B8', marginTop: 4 }}>Nhân sự chưa thực hiện quét khuôn mặt hoặc xác thực sinh trắc học.</div>
       </div>
     );
   }
 
   return (
-    <div style={{ background: '#FFFFFF', borderRadius: 8, padding: 16, color: '#0F172A', border: '1px solid #E2E8F0' }}>
+    <div style={{ background: 'var(--bg-surface, #FFFFFF)', borderRadius: 8, padding: 16, color: 'var(--text-primary, #0F172A)', border: '1px solid var(--border-color, #E2E8F0)' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12, fontSize: 13 }}>
         <span style={{ color: '#0F766E', display: 'flex', alignItems: 'center', gap: 6 }}>
           <span style={{ width: 9, height: 9, borderRadius: '50%', background: employee.isVerified ? '#22C55E' : '#EF4444', display: 'inline-block', boxShadow: employee.isVerified ? '0 0 0 3px rgba(34, 197, 94, 0.2)' : '0 0 0 3px rgba(239, 68, 68, 0.2)' }} />
@@ -301,7 +301,7 @@ const EKYCVideoPlayback: React.FC<{ employee: any; verifiedAt: string }> = ({ em
               borderRadius: 10,
               overflow: 'hidden',
               border: '3px solid #10B981',
-              background: '#FFFFFF',
+              background: 'var(--bg-surface, #FFFFFF)',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
@@ -309,7 +309,7 @@ const EKYCVideoPlayback: React.FC<{ employee: any; verifiedAt: string }> = ({ em
           >
             <img src={livePhotoUrl} alt="Ảnh sinh trắc học" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
           </div>
-          <div style={{ fontSize: 12, color: '#64748B' }}>Ảnh chụp chân dung sinh trắc học</div>
+          <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>Ảnh chụp chân dung sinh trắc học</div>
         </div>
       ) : null}
     </div>
@@ -820,8 +820,8 @@ export const EmployeeHistoryModule: React.FC<{ defaultType?: HistoryRecord['type
       key: 'employeeName',
       render: (name: string, record: HistoryRecord) => (
         <div>
-          <div style={{ color: '#212121' }}>{name}</div>
-          <div style={{ fontSize: 12, color: '#757575' }}>Mã NV: {record.employeeCode}</div>
+          <div style={{ color: 'var(--text-primary, #0F172A)' }}>{name}</div>
+          <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>Mã NV: {record.employeeCode}</div>
         </div>
       ),
     },
@@ -858,13 +858,13 @@ export const EmployeeHistoryModule: React.FC<{ defaultType?: HistoryRecord['type
       title: 'Giá trị cũ',
       dataIndex: 'oldValue',
       key: 'oldValue',
-      render: (val: string) => <span style={{ color: '#757575', fontSize: 13 }}>{val || '-'}</span>,
+      render: (val: string) => <span style={{ color: 'var(--text-muted, #64748B)', fontSize: 13 }}>{val || '-'}</span>,
     },
     {
       title: 'Giá trị mới',
       dataIndex: 'newValue',
       key: 'newValue',
-      render: (val: string) => <span style={{ color: '#212121', fontSize: 13 }}>{val}</span>,
+      render: (val: string) => <span style={{ color: 'var(--text-primary, #0F172A)', fontSize: 13 }}>{val}</span>,
     },
     {
       title: 'Số quyết định',
@@ -895,8 +895,8 @@ export const EmployeeHistoryModule: React.FC<{ defaultType?: HistoryRecord['type
       width: 220,
       render: (_: any, record: any) => (
         <div>
-          <div style={{ color: '#0F172A', fontSize: 14 }}>{record.employeeName || '-'}</div>
-          <div style={{ fontSize: 12, color: '#64748B', marginTop: 2 }}>
+          <div style={{ color: 'var(--text-primary, #0F172A)', fontSize: 14 }}>{record.employeeName || '-'}</div>
+          <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>
             Mã NV: <code>{record.employeeCode || 'Chưa gắn'}</code>
           </div>
         </div>
@@ -912,10 +912,10 @@ export const EmployeeHistoryModule: React.FC<{ defaultType?: HistoryRecord['type
             <BankOutlined style={{ fontSize: 14 }} />
             {record.bankName}
           </div>
-          <div style={{ fontSize: 13, fontFamily: 'monospace', color: '#0F172A', marginTop: 2 }}>
+          <div style={{ fontSize: 13, fontFamily: 'monospace', color: 'var(--text-primary, #0F172A)', marginTop: 2 }}>
             STK: {record.accountNumber}
           </div>
-          <div style={{ fontSize: 12, color: '#64748B', marginTop: 1 }}>Chủ TK: {record.accountHolder}</div>
+          <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 1 }}>Chủ TK: {record.accountHolder}</div>
         </div>
       ),
     },
@@ -924,8 +924,8 @@ export const EmployeeHistoryModule: React.FC<{ defaultType?: HistoryRecord['type
       key: 'branch',
       render: (_: any, record: any) => (
         <div>
-          <div style={{ fontSize: 13, color: '#334155' }}>{record.branch || 'Hội sở chính'}</div>
-          {record.note && <div style={{ fontSize: 12, color: '#64748B', fontStyle: 'italic', marginTop: 2 }}>{record.note}</div>}
+          <div style={{ fontSize: 13, color: 'var(--text-secondary, #475569)' }}>{record.branch || 'Hội sở chính'}</div>
+          {record.note && <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', fontStyle: 'italic', marginTop: 2 }}>{record.note}</div>}
         </div>
       ),
     },
@@ -1026,7 +1026,7 @@ export const EmployeeHistoryModule: React.FC<{ defaultType?: HistoryRecord['type
       width: 220,
       render: (_: any, record: any) => (
         <div>
-          <div style={{ color: '#0F172A', fontSize: 14 }}>{record.employeeName}</div>
+          <div style={{ color: 'var(--text-primary, #0F172A)', fontSize: 14 }}>{record.employeeName}</div>
           <div style={{ fontSize: 12, color: '#009688', marginTop: 2 }}>
             Mã: <code>{record.employeeCode || '-'}</code> · {record.department}
           </div>
@@ -1042,8 +1042,8 @@ export const EmployeeHistoryModule: React.FC<{ defaultType?: HistoryRecord['type
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <SafetyCertificateOutlined style={{ color: '#009688', fontSize: 18 }} />
             <div>
-              <div style={{ color: '#0F172A', fontSize: 13 }}>{record.idType || 'Căn cước công dân'}</div>
-              <div style={{ fontSize: 12, color: '#64748B' }}>Số: <code>{record.idNumber}</code></div>
+              <div style={{ color: 'var(--text-primary, #0F172A)', fontSize: 13 }}>{record.idType || 'Căn cước công dân'}</div>
+              <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>Số: <code>{record.idNumber}</code></div>
             </div>
           </div>
         ) : (
@@ -1058,7 +1058,7 @@ export const EmployeeHistoryModule: React.FC<{ defaultType?: HistoryRecord['type
       width: 170,
       render: (val: string, record: any) => (
         record.isVerified && val && val !== '-' ? (
-          <span style={{ fontSize: 13, color: '#334155' }}>{val}</span>
+          <span style={{ fontSize: 13, color: 'var(--text-secondary, #475569)' }}>{val}</span>
         ) : (
           <span style={{ fontSize: 13, color: '#94A3B8' }}>-</span>
         )
@@ -1071,7 +1071,7 @@ export const EmployeeHistoryModule: React.FC<{ defaultType?: HistoryRecord['type
       width: 230,
       render: (val: string, record: any) => (
         record.isVerified && val && val !== '-' ? (
-          <span style={{ fontSize: 12, color: '#2563EB' }}>
+          <span style={{ fontSize: 12, color: '#009688' }}>
             {val}
           </span>
         ) : (
@@ -1118,7 +1118,7 @@ export const EmployeeHistoryModule: React.FC<{ defaultType?: HistoryRecord['type
           </Button>
           <Button
             icon={<FileTextOutlined />}
-            style={{ borderColor: '#CBD5E1', color: '#334155' }}
+            style={{ borderColor: 'var(--border-color, #E2E8F0)', color: 'var(--text-secondary, #475569)' }}
             onClick={() => void openIdentity(record, 'info')}
           >
             Thông tin
@@ -1133,32 +1133,32 @@ export const EmployeeHistoryModule: React.FC<{ defaultType?: HistoryRecord['type
       {historyError && typeFilter !== 'Ngân hàng' && typeFilter !== 'Xác thực danh tính' && <div role="alert" style={{ color: '#DC2626', marginBottom: 12 }}>{historyError} <Button onClick={() => void loadHistory()}>Tải lại</Button></div>}
       {/* 4 KPI Metric Cards Top Header */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 14, marginBottom: 16 }}>
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 13, color: '#64748B' }}>Tổng biến động vòng đời nhân sự</div>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 13, color: 'var(--text-muted, #64748B)' }}>Tổng biến động vòng đời nhân sự</div>
           <div style={{ fontSize: 22, color: '#009688', marginTop: 4 }}>
             {data.length} Quyết định
           </div>
           <div style={{ fontSize: 12, color: '#009688', marginTop: 2 }}>Lịch sử thăng tiến, luân chuyển và khen thưởng</div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 13, color: '#64748B' }}>Bổ nhiệm, thăng tiến chức vụ</div>
-          <div style={{ fontSize: 22, color: '#2563EB', marginTop: 4 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 13, color: 'var(--text-muted, #64748B)' }}>Bổ nhiệm, thăng tiến chức vụ</div>
+          <div style={{ fontSize: 22, color: '#009688', marginTop: 4 }}>
             {data.filter((d) => d.type === 'Chức vụ').length} Cán bộ
           </div>
-          <div style={{ fontSize: 12, color: '#2563EB', marginTop: 2 }}>Phát triển nhân tài lãnh đạo kế cận</div>
+          <div style={{ fontSize: 12, color: '#009688', marginTop: 2 }}>Phát triển nhân tài lãnh đạo kế cận</div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 13, color: '#64748B' }}>Hồ sơ xác thực danh tính</div>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 13, color: 'var(--text-muted, #64748B)' }}>Hồ sơ xác thực danh tính</div>
           <div style={{ fontSize: 22, color: '#16A34A', marginTop: 4 }}>
             {identityData.filter((i) => i.status === 'Đã xác thực').length} / {identityData.length} Đã xác thực
           </div>
           <div style={{ fontSize: 12, color: '#16A34A', marginTop: 2 }}>CCCD chip 2 mặt, Video và eSign</div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 13, color: '#64748B' }}>Tài khoản ngân hàng nhận lương</div>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 13, color: 'var(--text-muted, #64748B)' }}>Tài khoản ngân hàng nhận lương</div>
           <div style={{ fontSize: 22, color: '#7C3AED', marginTop: 4 }}>
             {bankAccounts.length} Tài khoản
           </div>
@@ -1293,7 +1293,7 @@ export const EmployeeHistoryModule: React.FC<{ defaultType?: HistoryRecord['type
             pageSize: 10,
             showSizeChanger: true,
             showTotal: (total, range) => (
-              <span style={{ fontSize: 13, color: '#757575' }}>
+              <span style={{ fontSize: 13, color: 'var(--text-muted, #64748B)' }}>
                 Hiển thị {range[0]}-{range[1]} trên tổng số {total}{' '}
                 {typeFilter === 'Ngân hàng'
                   ? 'tài khoản'
@@ -1321,7 +1321,7 @@ export const EmployeeHistoryModule: React.FC<{ defaultType?: HistoryRecord['type
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14, paddingTop: 10 }}>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
             <div>
-              <label style={{ display: 'block', fontSize: 14, marginBottom: 4, color: '#334155' }}>
+              <label style={{ display: 'block', fontSize: 14, marginBottom: 4, color: 'var(--text-secondary, #475569)' }}>
                 Nhân sự nhận lương <span style={{ color: 'red' }}>*</span>
               </label>
               <EmployeeSelect
@@ -1355,7 +1355,7 @@ export const EmployeeHistoryModule: React.FC<{ defaultType?: HistoryRecord['type
               />
             </div>
             <div>
-              <label style={{ display: 'block', fontSize: 14, marginBottom: 4, color: '#334155' }}>
+              <label style={{ display: 'block', fontSize: 14, marginBottom: 4, color: 'var(--text-secondary, #475569)' }}>
                 Tên Ngân hàng <span style={{ color: 'red' }}>*</span>
               </label>
               <Select
@@ -1371,7 +1371,7 @@ export const EmployeeHistoryModule: React.FC<{ defaultType?: HistoryRecord['type
 
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
             <div>
-              <label style={{ display: 'block', fontSize: 14, marginBottom: 4, color: '#334155' }}>
+              <label style={{ display: 'block', fontSize: 14, marginBottom: 4, color: 'var(--text-secondary, #475569)' }}>
                 Số tài khoản <span style={{ color: 'red' }}>*</span>
               </label>
               <Input
@@ -1381,7 +1381,7 @@ export const EmployeeHistoryModule: React.FC<{ defaultType?: HistoryRecord['type
               />
             </div>
             <div>
-              <label style={{ display: 'block', fontSize: 14, marginBottom: 4, color: '#334155' }}>
+              <label style={{ display: 'block', fontSize: 14, marginBottom: 4, color: 'var(--text-secondary, #475569)' }}>
                 Chủ tài khoản
               </label>
               <Input
@@ -1394,7 +1394,7 @@ export const EmployeeHistoryModule: React.FC<{ defaultType?: HistoryRecord['type
 
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
             <div>
-              <label style={{ display: 'block', fontSize: 14, marginBottom: 4, color: '#334155' }}>
+              <label style={{ display: 'block', fontSize: 14, marginBottom: 4, color: 'var(--text-secondary, #475569)' }}>
                 Chi nhánh phát hành
               </label>
               <Input
@@ -1404,7 +1404,7 @@ export const EmployeeHistoryModule: React.FC<{ defaultType?: HistoryRecord['type
               />
             </div>
             <div>
-              <label style={{ display: 'block', fontSize: 14, marginBottom: 4, color: '#334155' }}>
+              <label style={{ display: 'block', fontSize: 14, marginBottom: 4, color: 'var(--text-secondary, #475569)' }}>
                 Trạng thái duyệt
               </label>
               <Select
@@ -1490,12 +1490,12 @@ export const EmployeeHistoryModule: React.FC<{ defaultType?: HistoryRecord['type
           <div style={{ display: 'flex', flexDirection: 'column', gap: 14, paddingTop: 6 }}>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
               <div>
-                <span style={{ fontSize: 12, color: '#64748B' }}>Nhân sự:</span>
-                <div style={{ fontSize: 14, color: '#0F172A' }}>{viewingBankAccount.employeeName}</div>
+                <span style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>Nhân sự:</span>
+                <div style={{ fontSize: 14, color: 'var(--text-primary, #0F172A)' }}>{viewingBankAccount.employeeName}</div>
                 <div style={{ fontSize: 12, color: '#009688' }}>Mã NV: {viewingBankAccount.employeeCode}</div>
               </div>
               <div>
-                <span style={{ fontSize: 12, color: '#64748B' }}>Trạng thái phê duyệt:</span>
+                <span style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>Trạng thái phê duyệt:</span>
                 <div style={{ marginTop: 2 }}>
                   <Tag color={viewingBankAccount.status === 'Đã duyệt' ? 'success' : viewingBankAccount.status === 'Chờ duyệt' ? 'warning' : 'error'}>
                     {viewingBankAccount.status}
@@ -1507,31 +1507,31 @@ export const EmployeeHistoryModule: React.FC<{ defaultType?: HistoryRecord['type
               </div>
             </div>
 
-            <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 12 }}>
-              <div style={{ fontSize: 12, color: '#64748B' }}>Tên Ngân hàng:</div>
-              <div style={{ fontSize: 14, color: '#2563EB', marginTop: 2 }}>{viewingBankAccount.bankName}</div>
+            <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 12 }}>
+              <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>Tên Ngân hàng:</div>
+              <div style={{ fontSize: 14, color: '#009688', marginTop: 2 }}>{viewingBankAccount.bankName}</div>
 
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, marginTop: 8 }}>
                 <div>
-                  <span style={{ fontSize: 12, color: '#64748B' }}>Số tài khoản:</span>
-                  <div style={{ fontSize: 14, fontFamily: 'monospace', color: '#0F172A' }}>{viewingBankAccount.accountNumber}</div>
+                  <span style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>Số tài khoản:</span>
+                  <div style={{ fontSize: 14, fontFamily: 'monospace', color: 'var(--text-primary, #0F172A)' }}>{viewingBankAccount.accountNumber}</div>
                 </div>
                 <div>
-                  <span style={{ fontSize: 12, color: '#64748B' }}>Chủ tài khoản:</span>
-                  <div style={{ fontSize: 14, color: '#0F172A' }}>{viewingBankAccount.accountHolder}</div>
+                  <span style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>Chủ tài khoản:</span>
+                  <div style={{ fontSize: 14, color: 'var(--text-primary, #0F172A)' }}>{viewingBankAccount.accountHolder}</div>
                 </div>
               </div>
 
               {viewingBankAccount.branch && (
                 <div style={{ marginTop: 8 }}>
-                  <span style={{ fontSize: 12, color: '#64748B' }}>Chi nhánh:</span>
-                  <div style={{ fontSize: 13, color: '#334155' }}>{viewingBankAccount.branch}</div>
+                  <span style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>Chi nhánh:</span>
+                  <div style={{ fontSize: 13, color: 'var(--text-secondary, #475569)' }}>{viewingBankAccount.branch}</div>
                 </div>
               )}
             </div>
 
             {viewingBankAccount.note && (
-              <div style={{ fontSize: 13, color: '#64748B', fontStyle: 'italic' }}>
+              <div style={{ fontSize: 13, color: 'var(--text-muted, #64748B)', fontStyle: 'italic' }}>
                 Ghi chú: {viewingBankAccount.note}
               </div>
             )}
@@ -1605,40 +1605,40 @@ export const EmployeeHistoryModule: React.FC<{ defaultType?: HistoryRecord['type
               <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, fontSize: 14 }}>
                   <div>
-                    <span style={{ color: '#64748B' }}>Loại giấy tờ / Hình thức:</span>
-                    <div style={{ color: '#0F172A' }}>{viewingIdentity.idNumber ? viewingIdentity.idType : 'Chưa có dữ liệu'}</div>
+                    <span style={{ color: 'var(--text-muted, #64748B)' }}>Loại giấy tờ / Hình thức:</span>
+                    <div style={{ color: 'var(--text-primary, #0F172A)' }}>{viewingIdentity.idNumber ? viewingIdentity.idType : 'Chưa có dữ liệu'}</div>
                   </div>
                   <div>
-                    <span style={{ color: '#64748B' }}>Số định danh / Số Serial:</span>
+                    <span style={{ color: 'var(--text-muted, #64748B)' }}>Số định danh / Số Serial:</span>
                     <div style={{ color: viewingIdentity.idNumber ? '#009688' : '#94A3B8' }}>{viewingIdentity.idNumber || 'Chưa có dữ liệu'}</div>
                   </div>
                   <div>
-                    <span style={{ color: '#64748B' }}>Thời gian xác thực:</span>
+                    <span style={{ color: 'var(--text-muted, #64748B)' }}>Thời gian xác thực:</span>
                     <div style={{ color: viewingIdentity.isVerified ? '#334155' : '#94A3B8' }}>{viewingIdentity.verifiedAt || '-'}</div>
                   </div>
                   <div>
-                    <span style={{ color: '#64748B' }}>Độ trùng khớp khuôn mặt:</span>
+                    <span style={{ color: 'var(--text-muted, #64748B)' }}>Độ trùng khớp khuôn mặt:</span>
                     <div style={{ color: viewingIdentity.faceMatchScore ? '#16A34A' : '#94A3B8' }}>
                       {viewingIdentity.faceMatchScore ? `${viewingIdentity.faceMatchScore}%` : 'Chưa có dữ liệu'}
                     </div>
                   </div>
                 </div>
 
-                <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 12 }}>
-                  <div style={{ fontSize: 12, color: '#64748B', marginBottom: 2 }}>Đơn vị / Phương thức xác minh:</div>
+                <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 12 }}>
+                  <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginBottom: 2 }}>Đơn vị / Phương thức xác minh:</div>
                   <div style={{ fontSize: 14, color: viewingIdentity.isVerified ? '#2563EB' : '#94A3B8' }}>{viewingIdentity.verifiedBy || '-'}</div>
                 </div>
 
                 {viewingIdentity.hash ? (
-                  <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 12, background: '#FFFFFF' }}>
-                    <div style={{ fontSize: 12, color: '#64748B', marginBottom: 2 }}>Mã băm bảo mật SHA-256 chứng thực:</div>
-                    <div style={{ fontSize: 12, fontFamily: 'monospace', color: '#0F172A', wordBreak: 'break-all' }}>
+                  <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 12, background: 'var(--bg-surface, #FFFFFF)' }}>
+                    <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginBottom: 2 }}>Mã băm bảo mật SHA-256 chứng thực:</div>
+                    <div style={{ fontSize: 12, fontFamily: 'monospace', color: 'var(--text-primary, #0F172A)', wordBreak: 'break-all' }}>
                       {viewingIdentity.hash}
                     </div>
                   </div>
                 ) : null}
 
-                <div style={{ fontSize: 13, color: '#475569', fontStyle: 'italic' }}>
+                <div style={{ fontSize: 13, color: 'var(--text-secondary, #475569)', fontStyle: 'italic' }}>
                   Ghi chú: {viewingIdentity.note || 'Chưa có ghi chú.'}
                 </div>
               </div>
@@ -1706,7 +1706,7 @@ export const EmployeeHistoryModule: React.FC<{ defaultType?: HistoryRecord['type
           </Form.Item>
 
           {resignForm && (
-            <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 12, marginBottom: 12 }}>
+            <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 12, marginBottom: 12 }}>
               <div style={{ fontSize: 13, marginBottom: 8 }}>Chấm dứt hợp đồng lao động (ngày hiệu lực ở trên là ngày chấm dứt)</div>
               <Form.Item name="terminationType" label="Hình thức chấm dứt"><Select allowClear options={TERMINATION_TYPE_OPTIONS} placeholder="Chọn để tính trợ cấp và báo trước" /></Form.Item>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
@@ -1732,7 +1732,7 @@ export const EmployeeHistoryModule: React.FC<{ defaultType?: HistoryRecord['type
           )}
 
           {disciplineForm && (
-            <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 12, marginBottom: 12 }}>
+            <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 12, marginBottom: 12 }}>
               <div style={{ fontSize: 13, marginBottom: 8 }}>Xử lý kỷ luật lao động (ngày hiệu lực ở trên là ngày ra quyết định; Bộ luật Lao động 2019 Điều 122 đến 125, cấm phạt tiền hoặc cắt lương thay kỷ luật)</div>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
                 <Form.Item name="discForm" label="Hình thức kỷ luật"><Select allowClear options={DISCIPLINE_FORM_OPTIONS} placeholder="Chọn để kiểm tra trình tự và thời hiệu" onChange={(value: string) => { if (value && !String(form.getFieldValue('newValue') || '').trim()) form.setFieldsValue({ newValue: DISCIPLINE_FORMS[value] }); }} /></Form.Item>
@@ -1765,7 +1765,7 @@ export const EmployeeHistoryModule: React.FC<{ defaultType?: HistoryRecord['type
         {viewingHistory && <div style={{ display: 'flex', flexDirection: 'column', gap: 10, paddingTop: 12 }}>{[
           ['Mã hồ sơ', viewingHistory.code], ['Nhân viên', `${viewingHistory.employeeCode} · ${viewingHistory.employeeName}`], ['Loại biến động', viewingHistory.type], ['Ngày hiệu lực', viewingHistory.eventDate],
           ['Giá trị cũ', viewingHistory.oldValue], ['Giá trị mới', viewingHistory.newValue], ['Số quyết định', viewingHistory.decisionNumber], ['Người ký quyết định', viewingHistory.signer], ['Ghi chú', viewingHistory.note],
-        ].map(([label, value]) => <div key={label}><span style={{ color: '#64748B', fontSize: 12 }}>{label}</span><div style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{value || '-'}</div></div>)}</div>}
+        ].map(([label, value]) => <div key={label}><span style={{ color: 'var(--text-muted, #64748B)', fontSize: 12 }}>{label}</span><div style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{value || '-'}</div></div>)}</div>}
         {viewingHistory && viewingHistory.disciplineAssessment && viewingHistory.discipline && (
           <div style={{ marginTop: 12, display: 'grid', gap: 4, fontSize: 13 }}>
             <div>Xử lý kỷ luật: {viewingHistory.disciplineAssessment.formLabel}</div>
@@ -1774,7 +1774,7 @@ export const EmployeeHistoryModule: React.FC<{ defaultType?: HistoryRecord['type
           </div>
         )}
         {viewingHistory && viewingHistory.settlement && (
-          <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 12, fontSize: 13, display: 'grid', gap: 4 }}>
+          <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 12, fontSize: 13, display: 'grid', gap: 4 }}>
             <div>Chấm dứt hợp đồng: {viewingHistory.settlement.typeLabel}</div>
             <div>Làm việc {viewingHistory.settlement.monthsWorked} tháng (tính trợ cấp {viewingHistory.settlement.effectiveMonths} tháng, tròn {viewingHistory.settlement.severanceYears} năm); lương bình quân {viewingHistory.settlement.averageSalary.toLocaleString('vi-VN')} ₫</div>
             <div>Báo trước tối thiểu {viewingHistory.settlement.noticeRequiredDays} {viewingHistory.settlement.noticeUnit}, đã báo {viewingHistory.settlement.noticeGivenDays}{viewingHistory.settlement.shortNoticeDays > 0 ? `, thiếu ${viewingHistory.settlement.shortNoticeDays}` : ''}</div>

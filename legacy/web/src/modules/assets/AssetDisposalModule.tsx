@@ -305,25 +305,25 @@ export const AssetDisposalModule: React.FC = () => {
     <div style={{ padding: '16px 10px', width: '100%', boxSizing: 'border-box' }}>
       {/* KPI Cards Top Header */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 14, marginBottom: 16 }}>
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 16 }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Tiền thu theo hồ sơ đã hoàn tất</div>
-          <div style={{ fontSize: 22, fontWeight: 800, color: '#0F172A', marginTop: 4 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 16 }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Tiền thu theo hồ sơ đã hoàn tất</div>
+          <div style={{ fontSize: 22, fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginTop: 4 }}>
             {totalRecovery.toLocaleString('vi-VN')} ₫
           </div>
-          <div style={{ fontSize: 11.5, color: '#64748B', marginTop: 2 }}>Số liệu nội bộ, chưa đối chiếu dòng tiền</div>
+          <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>Số liệu nội bộ, chưa đối chiếu dòng tiền</div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 16 }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Lãi/lỗ ước tính theo hồ sơ</div>
-          <div style={{ fontSize: 22, fontWeight: 800, color: totalNetGain >= 0 ? '#16A34A' : '#DC2626', marginTop: 4 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 16 }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Lãi/lỗ ước tính theo hồ sơ</div>
+          <div style={{ fontSize: 22, fontWeight: 400, color: totalNetGain >= 0 ? '#16A34A' : '#DC2626', marginTop: 4 }}>
             {totalNetGain > 0 ? '+' : ''}{totalNetGain.toLocaleString('vi-VN')} ₫
           </div>
-          <div style={{ fontSize: 11.5, color: '#64748B', marginTop: 2 }}>Chưa tạo bút toán Sổ Cái</div>
+          <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>Chưa tạo bút toán Sổ Cái</div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 16 }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Chờ Hội đồng thanh lý phê duyệt</div>
-          <div style={{ fontSize: 22, fontWeight: 800, color: pendingCount > 0 ? '#D97706' : '#16A34A', marginTop: 4 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 16 }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Chờ Hội đồng thanh lý phê duyệt</div>
+          <div style={{ fontSize: 22, fontWeight: 400, color: pendingCount > 0 ? '#D97706' : '#16A34A', marginTop: 4 }}>
             {pendingCount} biên bản
           </div>
           <div style={{ fontSize: 11.5, color: pendingCount > 0 ? '#D97706' : '#64748B', marginTop: 2 }}>
@@ -331,12 +331,12 @@ export const AssetDisposalModule: React.FC = () => {
           </div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 16 }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Đã thanh lý &amp; tiêu hủy bảo mật</div>
-          <div style={{ fontSize: 22, fontWeight: 800, color: '#2563EB', marginTop: 4 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 16 }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Đã thanh lý &amp; tiêu hủy bảo mật</div>
+          <div style={{ fontSize: 22, fontWeight: 400, color: '#009688', marginTop: 4 }}>
             {completedCount} đợt tài sản
           </div>
-          <div style={{ fontSize: 11.5, color: '#2563EB', marginTop: 2 }}>Đếm hồ sơ đã ghi nhận kết quả</div>
+          <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>Đếm hồ sơ đã ghi nhận kết quả</div>
         </div>
       </div>
 
@@ -402,12 +402,12 @@ export const AssetDisposalModule: React.FC = () => {
           loading={loading}
           columns={[
             {
-              title: 'Mã biên bản & Hình thức',
+              title: 'Mã biên bản và Hình thức',
               key: 'code',
               width: 170,
               render: (_: any, r: DisposalItem) => (
                 <div>
-                  <span style={{ fontWeight: 700, color: '#009688', display: 'flex', alignItems: 'center', gap: 6 }}>
+                  <span style={{ fontWeight: 400, color: '#009688', display: 'flex', alignItems: 'center', gap: 6 }}>
                     <DeleteOutlined /> {r.disposalCode}
                   </span>
                   <Tag color="orange" style={{ marginTop: 3 }}>
@@ -417,15 +417,15 @@ export const AssetDisposalModule: React.FC = () => {
               ),
             },
             {
-              title: 'Tài sản & Lý do xử lý',
+              title: 'Tài sản và Lý do xử lý',
               key: 'asset',
               render: (_: any, r: DisposalItem) => (
                 <div>
-                  <strong style={{ color: '#0F172A', fontSize: 13.5 }}>{r.assetName}</strong>
-                  <div style={{ fontSize: 11.5, color: '#64748B' }}>
-                    Mã: <strong style={{ color: '#009688' }}>{r.assetCode}</strong> · SN: <code>{r.serialNo}</code>
+                  <span style={{ color: 'var(--text-primary, #0F172A)', fontSize: 13.5 }}>{r.assetName}</span>
+                  <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)' }}>
+                    Mã: <span style={{ color: '#009688' }}>{r.assetCode}</span> · SN: <code>{r.serialNo}</code>
                   </div>
-                  <div style={{ fontSize: 12, color: '#475569', marginTop: 2 }}>{r.reason}</div>
+                  <div style={{ fontSize: 12, color: 'var(--text-secondary, #475569)', marginTop: 2 }}>{r.reason}</div>
                 </div>
               ),
             },
@@ -436,21 +436,21 @@ export const AssetDisposalModule: React.FC = () => {
               render: (_: any, r: DisposalItem) => {
                 const isFinalized = ['Đã thanh lý & Hoàn tất sổ sách', 'Đã tiêu hủy an toàn', 'Đã xử lý mất'].includes(r.status);
                 return <div style={{ fontSize: 12 }}>
-                  <div style={{ color: '#64748B', textDecoration: 'line-through' }}>Nguyên giá: {Number(r.originalCost || 0).toLocaleString('vi-VN')} ₫</div>
-                  <div style={{ color: '#16A34A', fontWeight: 700 }}>{isFinalized ? `Tiền ghi nhận: ${(Number(r.actualDisposalPrice) || 0).toLocaleString('vi-VN')} ₫` : 'Chưa ghi nhận tiền'}</div>
-                  <div style={{ fontSize: 11, color: r.netGainLoss >= 0 ? '#16A34A' : '#DC2626', fontWeight: 600 }}>
+                  <div style={{ color: 'var(--text-muted, #64748B)', textDecoration: 'line-through' }}>Nguyên giá: {Number(r.originalCost || 0).toLocaleString('vi-VN')} ₫</div>
+                  <div style={{ color: '#16A34A', fontWeight: 400 }}>{isFinalized ? `Tiền ghi nhận: ${(Number(r.actualDisposalPrice) || 0).toLocaleString('vi-VN')} ₫` : 'Chưa ghi nhận tiền'}</div>
+                  <div style={{ fontSize: 11, color: r.netGainLoss >= 0 ? '#16A34A' : '#DC2626', fontWeight: 400 }}>
                     {isFinalized ? (r.netGainLoss >= 0 ? `Lãi: +${Number(r.netGainLoss || 0).toLocaleString('vi-VN')} ₫` : `Lỗ: ${Number(r.netGainLoss || 0).toLocaleString('vi-VN')} ₫`) : 'Chưa có kết quả'}
                   </div>
                 </div>;
               },
             },
             {
-              title: 'Bên mua / tiếp nhận & xóa dữ liệu',
+              title: 'Bên mua / tiếp nhận và xóa dữ liệu',
               key: 'buyer',
               render: (_: any, r: DisposalItem) => (
                 <div>
-                  <div style={{ fontWeight: 600, color: '#1E293B', display: 'flex', alignItems: 'center', gap: 4 }}>
-                    <ShopOutlined style={{ color: '#64748B' }} /> {r.buyerName}
+                  <div style={{ fontWeight: 400, color: 'var(--text-primary, #0F172A)', display: 'flex', alignItems: 'center', gap: 4 }}>
+                    <ShopOutlined style={{ color: 'var(--text-muted, #64748B)' }} /> {r.buyerName}
                   </div>
                   <div style={{ fontSize: 11, color: r.securityDataWipeCertified ? '#16A34A' : '#D97706', marginTop: 2, display: 'flex', alignItems: 'center', gap: 3 }}>
                     <LockOutlined /> {r.securityDataWipeCertified ? `Đã ghi nhận bởi ${r.dataWipeOfficer || 'người xử lý'}` : 'Chưa ghi nhận'}
@@ -463,7 +463,7 @@ export const AssetDisposalModule: React.FC = () => {
               dataIndex: 'disposalDate',
               key: 'disposalDate',
               width: 110,
-              render: (d: string) => <span style={{ fontWeight: 500 }}>{d}</span>,
+              render: (d: string) => <span style={{ fontWeight: 400 }}>{d}</span>,
             },
             {
               title: 'Trạng thái',
@@ -484,7 +484,6 @@ export const AssetDisposalModule: React.FC = () => {
               render: (_: any, r: DisposalItem) => (
                 <div style={{ display: 'flex', gap: 6 }}>
                   <Button
-                    size="small"
                     icon={<EyeOutlined />}
                     onClick={() => {
                       setDetailItem(r);
@@ -496,7 +495,6 @@ export const AssetDisposalModule: React.FC = () => {
                   </Button>
                   {r.status === 'Chờ hội đồng phê duyệt' && user?.role === 'ADMIN' && (
                     <Button
-                      size="small"
                       type="primary"
                       icon={<CheckOutlined />}
                       onClick={() => handleOpenApproveModal(r)}
@@ -507,7 +505,7 @@ export const AssetDisposalModule: React.FC = () => {
                     </Button>
                   )}
                   {['Đang thực hiện xử lý', 'Đang đấu giá / Thu gom'].includes(r.status) && user?.role === 'ADMIN' && (
-                    <Button size="small" type="primary" onClick={() => openFinalizeModal(r)} loading={actingKey === r.key}>
+                    <Button type="primary" onClick={() => openFinalizeModal(r)} loading={actingKey === r.key}>
                       Hoàn tất
                     </Button>
                   )}
@@ -609,63 +607,63 @@ export const AssetDisposalModule: React.FC = () => {
           <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
             {/* Header Document */}
             <div style={{ textAlign: 'center', borderBottom: '2px solid #009688', paddingBottom: 12 }}>
-              <div style={{ fontSize: 11, fontWeight: 800, color: '#64748B', letterSpacing: 0.5 }}>CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM</div>
-              <div style={{ fontSize: 10, color: '#64748B' }}>Mẫu số 02 - TSCĐ</div>
-              <div style={{ fontSize: 15, fontWeight: 800, color: '#0F172A', marginTop: 4 }}>
+              <div style={{ fontSize: 11, fontWeight: 400, color: 'var(--text-muted, #64748B)', letterSpacing: 0.5 }}>CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM</div>
+              <div style={{ fontSize: 10, color: 'var(--text-muted, #64748B)' }}>Mẫu số 02 - TSCĐ</div>
+              <div style={{ fontSize: 15, fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginTop: 4 }}>
                 BIÊN BẢN THANH LÝ TÀI SẢN CỐ ĐỊNH
               </div>
-              <div style={{ fontSize: 12, color: '#009688', fontWeight: 700 }}>
+              <div style={{ fontSize: 12, color: '#009688', fontWeight: 400 }}>
                 Số: {detailItem.disposalCode} / BBTL-TSCĐ · Ngày: {detailItem.disposalDate}
               </div>
             </div>
 
             {/* Council Members */}
-            <div style={{ background: '#F8FAFC', padding: 12, borderRadius: 8, border: '1px solid #E2E8F0', fontSize: 12.5 }}>
-              <div style={{ fontWeight: 700, color: '#0F172A', marginBottom: 4 }}>I. BAN THANH LÝ TÀI SẢN GỒM CÓ:</div>
-              <div>1. Ông/Bà: <strong>{detailItem.councilLeader}</strong> - Chủ tịch Hội đồng</div>
-              <div style={{ color: '#475569', marginTop: 2 }}>2. Thành viên: {detailItem.councilMembers}</div>
+            <div style={{ background: 'var(--bg-subtle, #F8FAFC)', padding: 12, borderRadius: 8, border: '1px solid var(--border-color, #E2E8F0)', fontSize: 12.5 }}>
+              <div style={{ fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginBottom: 4 }}>I. BAN THANH LÝ TÀI SẢN GỒM CÓ:</div>
+              <div>1. Ông/Bà: <span>{detailItem.councilLeader}</span> - Chủ tịch Hội đồng</div>
+              <div style={{ color: 'var(--text-secondary, #475569)', marginTop: 2 }}>2. Thành viên: {detailItem.councilMembers}</div>
             </div>
 
             {/* Asset Accounting Breakdown Matrix */}
-            <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, overflow: 'hidden' }}>
-              <div style={{ background: '#009688', color: '#FFF', padding: '8px 12px', fontWeight: 700, fontSize: 12.5 }}>
+            <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, overflow: 'hidden' }}>
+              <div style={{ background: '#009688', color: '#FFF', padding: '8px 12px', fontWeight: 400, fontSize: 12.5 }}>
                 II. GIÁ TRỊ VÀ KẾT QUẢ GHI NHẬN NỘI BỘ
               </div>
               <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12.5 }}>
                 <tbody>
                   <tr>
-                    <td style={{ padding: '8px 12px', borderBottom: '1px solid #E2E8F0', color: '#64748B' }}>Tên tài sản thanh lý:</td>
-                    <td style={{ padding: '8px 12px', borderBottom: '1px solid #E2E8F0', fontWeight: 700 }}>{detailItem.assetName}</td>
+                    <td style={{ padding: '8px 12px', borderBottom: '1px solid var(--border-color, #E2E8F0)', color: 'var(--text-muted, #64748B)' }}>Tên tài sản thanh lý:</td>
+                    <td style={{ padding: '8px 12px', borderBottom: '1px solid var(--border-color, #E2E8F0)', fontWeight: 400 }}>{detailItem.assetName}</td>
                   </tr>
                   <tr>
-                    <td style={{ padding: '8px 12px', borderBottom: '1px solid #E2E8F0', color: '#64748B' }}>Mã tài sản &amp; Serial:</td>
-                    <td style={{ padding: '8px 12px', borderBottom: '1px solid #E2E8F0' }}>{detailItem.assetCode} (SN: {detailItem.serialNo})</td>
+                    <td style={{ padding: '8px 12px', borderBottom: '1px solid var(--border-color, #E2E8F0)', color: 'var(--text-muted, #64748B)' }}>Mã tài sản &amp; Serial:</td>
+                    <td style={{ padding: '8px 12px', borderBottom: '1px solid var(--border-color, #E2E8F0)' }}>{detailItem.assetCode} (SN: {detailItem.serialNo})</td>
                   </tr>
                   <tr>
-                    <td style={{ padding: '8px 12px', borderBottom: '1px solid #E2E8F0', color: '#64748B' }}>Nguyên giá tài sản:</td>
-                    <td style={{ padding: '8px 12px', borderBottom: '1px solid #E2E8F0' }}>{detailItem.originalCost.toLocaleString('vi-VN')} ₫</td>
+                    <td style={{ padding: '8px 12px', borderBottom: '1px solid var(--border-color, #E2E8F0)', color: 'var(--text-muted, #64748B)' }}>Nguyên giá tài sản:</td>
+                    <td style={{ padding: '8px 12px', borderBottom: '1px solid var(--border-color, #E2E8F0)' }}>{detailItem.originalCost.toLocaleString('vi-VN')} ₫</td>
                   </tr>
                   <tr>
-                    <td style={{ padding: '8px 12px', borderBottom: '1px solid #E2E8F0', color: '#64748B' }}>Giá trị hao mòn đã trích:</td>
-                    <td style={{ padding: '8px 12px', borderBottom: '1px solid #E2E8F0' }}>{detailItem.accumulatedDepreciation.toLocaleString('vi-VN')} ₫</td>
+                    <td style={{ padding: '8px 12px', borderBottom: '1px solid var(--border-color, #E2E8F0)', color: 'var(--text-muted, #64748B)' }}>Giá trị hao mòn đã trích:</td>
+                    <td style={{ padding: '8px 12px', borderBottom: '1px solid var(--border-color, #E2E8F0)' }}>{detailItem.accumulatedDepreciation.toLocaleString('vi-VN')} ₫</td>
                   </tr>
                   <tr>
-                    <td style={{ padding: '8px 12px', borderBottom: '1px solid #E2E8F0', color: '#64748B' }}>Giá trị còn lại trên sổ sách:</td>
-                    <td style={{ padding: '8px 12px', borderBottom: '1px solid #E2E8F0', fontWeight: 700 }}>{detailItem.netBookValue.toLocaleString('vi-VN')} ₫</td>
+                    <td style={{ padding: '8px 12px', borderBottom: '1px solid var(--border-color, #E2E8F0)', color: 'var(--text-muted, #64748B)' }}>Giá trị còn lại trên sổ sách:</td>
+                    <td style={{ padding: '8px 12px', borderBottom: '1px solid var(--border-color, #E2E8F0)', fontWeight: 400 }}>{detailItem.netBookValue.toLocaleString('vi-VN')} ₫</td>
                   </tr>
                   <tr style={{ background: '#F0FDF4' }}>
-                    <td style={{ padding: '8px 12px', borderBottom: '1px solid #E2E8F0', color: '#166534', fontWeight: 700 }}>Tiền thu ghi trong hồ sơ:</td>
-                    <td style={{ padding: '8px 12px', borderBottom: '1px solid #E2E8F0', fontWeight: 800, color: '#16A34A', fontSize: 13.5 }}>
+                    <td style={{ padding: '8px 12px', borderBottom: '1px solid var(--border-color, #E2E8F0)', color: '#166534', fontWeight: 400 }}>Tiền thu ghi trong hồ sơ:</td>
+                    <td style={{ padding: '8px 12px', borderBottom: '1px solid var(--border-color, #E2E8F0)', fontWeight: 400, color: '#16A34A', fontSize: 13.5 }}>
                       {['Đã thanh lý & Hoàn tất sổ sách', 'Đã tiêu hủy an toàn', 'Đã xử lý mất'].includes(detailItem.status) ? `${Number(detailItem.actualDisposalPrice || 0).toLocaleString('vi-VN')} ₫` : 'Chưa ghi nhận'}
                     </td>
                   </tr>
                   <tr style={{ background: '#FEF2F2' }}>
-                    <td style={{ padding: '8px 12px', borderBottom: '1px solid #E2E8F0', color: '#991B1B' }}>Chi phí xử lý ghi trong hồ sơ:</td>
-                    <td style={{ padding: '8px 12px', borderBottom: '1px solid #E2E8F0', color: '#DC2626' }}>{['Đã thanh lý & Hoàn tất sổ sách', 'Đã tiêu hủy an toàn', 'Đã xử lý mất'].includes(detailItem.status) ? `${Number(detailItem.disposalCost || 0).toLocaleString('vi-VN')} ₫` : 'Chưa ghi nhận'}</td>
+                    <td style={{ padding: '8px 12px', borderBottom: '1px solid var(--border-color, #E2E8F0)', color: '#991B1B' }}>Chi phí xử lý ghi trong hồ sơ:</td>
+                    <td style={{ padding: '8px 12px', borderBottom: '1px solid var(--border-color, #E2E8F0)', color: '#DC2626' }}>{['Đã thanh lý & Hoàn tất sổ sách', 'Đã tiêu hủy an toàn', 'Đã xử lý mất'].includes(detailItem.status) ? `${Number(detailItem.disposalCost || 0).toLocaleString('vi-VN')} ₫` : 'Chưa ghi nhận'}</td>
                   </tr>
-                  <tr style={{ background: '#EFF6FF' }}>
-                    <td style={{ padding: '8px 12px', color: '#1E40AF', fontWeight: 700 }}>Lãi/lỗ ước tính theo hồ sơ:</td>
-                    <td style={{ padding: '8px 12px', fontWeight: 800, color: detailItem.netGainLoss >= 0 ? '#16A34A' : '#DC2626', fontSize: 14 }}>
+                  <tr style={{ background: 'var(--color-accent-soft, #E0F2F1)' }}>
+                    <td style={{ padding: '8px 12px', color: '#009688', fontWeight: 400 }}>Lãi/lỗ ước tính theo hồ sơ:</td>
+                    <td style={{ padding: '8px 12px', fontWeight: 400, color: detailItem.netGainLoss >= 0 ? '#16A34A' : '#DC2626', fontSize: 14 }}>
                       {['Đã thanh lý & Hoàn tất sổ sách', 'Đã tiêu hủy an toàn', 'Đã xử lý mất'].includes(detailItem.status) ? (detailItem.netGainLoss >= 0 ? `+${Number(detailItem.netGainLoss).toLocaleString('vi-VN')} ₫` : `${Number(detailItem.netGainLoss).toLocaleString('vi-VN')} ₫`) : 'Chưa ghi nhận'}
                     </td>
                   </tr>
@@ -674,8 +672,8 @@ export const AssetDisposalModule: React.FC = () => {
             </div>
 
             {['Đã thanh lý & Hoàn tất sổ sách', 'Đã tiêu hủy an toàn', 'Đã xử lý mất'].includes(detailItem.status) && (
-              <div style={{ background: '#F8FAFC', padding: 12, borderRadius: 8, border: '1px solid #E2E8F0', fontSize: 12.5 }}>
-                <strong style={{ color: '#0F172A' }}>Thuế, hóa đơn và bút toán gợi ý:</strong>
+              <div style={{ background: 'var(--bg-subtle, #F8FAFC)', padding: 12, borderRadius: 8, border: '1px solid var(--border-color, #E2E8F0)', fontSize: 12.5 }}>
+                <span style={{ color: 'var(--text-primary, #0F172A)' }}>Thuế, hóa đơn và bút toán gợi ý:</span>
                 {detailItem.councilDecisionNo && <div style={{ marginTop: 4 }}>Quyết định thanh lý {detailItem.councilDecisionNo}{detailItem.councilDecisionDate ? ` ngày ${detailItem.councilDecisionDate}` : ''}</div>}
                 {detailItem.invoiceNo && <div style={{ marginTop: 4 }}>Hóa đơn {detailItem.invoiceNo}{detailItem.invoiceSymbol ? `, ký hiệu ${detailItem.invoiceSymbol}` : ''}{detailItem.invoiceDate ? `, ngày ${detailItem.invoiceDate}` : ''}</div>}
                 {detailItem.disposalMethod.startsWith('Bán') && <div style={{ marginTop: 4 }}>Thuế GTGT {Number(detailItem.vatAmount || 0).toLocaleString('vi-VN')} ₫ ({detailItem.vatRate}%), tổng thu {Number(detailItem.totalReceived || 0).toLocaleString('vi-VN')} ₫</div>}
@@ -683,14 +681,14 @@ export const AssetDisposalModule: React.FC = () => {
                 {(detailItem.journal || []).length > 0 && (
                   <>
                     <table style={{ width: '100%', borderCollapse: 'collapse', marginTop: 8 }}>
-                      <thead><tr style={{ color: '#64748B', textAlign: 'left' }}><th>TK</th><th>Nợ</th><th>Có</th><th>Nội dung</th></tr></thead>
+                      <thead><tr style={{ color: 'var(--text-muted, #64748B)', textAlign: 'left' }}><th>TK</th><th>Nợ</th><th>Có</th><th>Nội dung</th></tr></thead>
                       <tbody>
                         {disposalJournalPager.pageItems.map((line, index) => (
                           <tr key={`${line.account}-${disposalJournalPager.startIndex + index}`}>
                             <td>{line.account}</td>
                             <td>{line.debit ? line.debit.toLocaleString('vi-VN') : ''}</td>
                             <td>{line.credit ? line.credit.toLocaleString('vi-VN') : ''}</td>
-                            <td style={{ color: '#64748B' }}>{line.note}</td>
+                            <td style={{ color: 'var(--text-muted, #64748B)' }}>{line.note}</td>
                           </tr>
                         ))}
                       </tbody>
@@ -704,7 +702,7 @@ export const AssetDisposalModule: React.FC = () => {
                     />
                   </>
                 )}
-                <div style={{ fontSize: 11.5, color: '#64748B', marginTop: 6 }}>Bút toán dựng sẵn; đổi mã tài khoản chi tiết theo danh mục đang dùng khi ghi sổ.</div>
+                <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)', marginTop: 6 }}>Bút toán dựng sẵn; đổi mã tài khoản chi tiết theo danh mục đang dùng khi ghi sổ.</div>
                 {(detailItem.journal || []).length > 0 && (ledgerPosted.has(ledgerReference('asset-disposals', detailItem.key))
                   ? <div style={{ marginTop: 8, color: '#16A34A' }}>Đã ghi sổ cái</div>
                   : <Button style={{ marginTop: 8 }} onClick={() => setLedgerTarget({ kind: 'asset-disposals', key: detailItem.key, title: detailItem.disposalCode })}>Ghi sổ cái</Button>)}
@@ -712,14 +710,14 @@ export const AssetDisposalModule: React.FC = () => {
             )}
 
             {/* Security Data Wipe */}
-            <div style={{ background: '#F8FAFC', padding: 12, borderRadius: 8, border: '1px solid #E2E8F0', fontSize: 12.5 }}>
-              <strong style={{ color: '#0F172A' }}>III. GHI NHẬN THAO TÁC XÓA DỮ LIỆU:</strong>
+            <div style={{ background: 'var(--bg-subtle, #F8FAFC)', padding: 12, borderRadius: 8, border: '1px solid var(--border-color, #E2E8F0)', fontSize: 12.5 }}>
+              <span style={{ color: 'var(--text-primary, #0F172A)' }}>III. GHI NHẬN THAO TÁC XÓA DỮ LIỆU:</span>
               <div style={{ marginTop: 4, display: 'flex', alignItems: 'center', gap: 6, color: detailItem.securityDataWipeCertified ? '#16A34A' : '#64748B' }}>
                 <SafetyCertificateOutlined style={{ fontSize: 16 }} />
                 <span>{detailItem.securityDataWipeCertified ? 'Có xác nhận do người xử lý khai báo; hệ thống chưa kiểm chứng kỹ thuật.' : 'Chưa ghi nhận thao tác xóa dữ liệu.'}</span>
               </div>
-              <div style={{ fontSize: 11.5, color: '#64748B', marginTop: 2 }}>
-                Người ghi nhận: <strong>{detailItem.dataWipeOfficer || 'Chưa ghi nhận'}</strong>
+              <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>
+                Người ghi nhận: <span>{detailItem.dataWipeOfficer || 'Chưa ghi nhận'}</span>
               </div>
             </div>
 
@@ -825,10 +823,10 @@ export const AssetDisposalModule: React.FC = () => {
                 </Form.Item>
               )}
             </div>
-            {finalizeTarget.disposalMethod.startsWith('Bán') && <div style={{ marginBottom: 12, color: '#64748B' }}>
+            {finalizeTarget.disposalMethod.startsWith('Bán') && <div style={{ marginBottom: 12, color: 'var(--text-muted, #64748B)' }}>
               Thuế GTGT {vatOf(finalPrice, finalVatRate).toLocaleString('vi-VN')} ₫, tổng thu {(finalPrice + vatOf(finalPrice, finalVatRate)).toLocaleString('vi-VN')} ₫. Hóa đơn đầu ra cần được ghi riêng ở Tài chính, Hóa đơn.
             </div>}
-            <div style={{ background: '#F8FAFC', padding: 10, borderRadius: 6, border: '1px solid #E2E8F0', marginBottom: 12 }}>
+            <div style={{ background: 'var(--bg-subtle, #F8FAFC)', padding: 10, borderRadius: 6, border: '1px solid var(--border-color, #E2E8F0)', marginBottom: 12 }}>
               <Checkbox checked={finalizeWipeChecked} onChange={(e) => setFinalizeWipeChecked(Boolean(e.target.checked))}>
                 <span style={{ fontSize: 12.5 }}>Tôi ghi nhận đã thực hiện xóa dữ liệu. Đây là khai báo của người dùng, hệ thống không kiểm chứng kỹ thuật.</span>
               </Checkbox>

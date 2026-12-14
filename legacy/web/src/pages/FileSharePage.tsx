@@ -70,33 +70,33 @@ export const FileSharePage: React.FC = () => {
   const isDoc = isDocumentFile(file);
 
   return (
-    <div style={{ minHeight: '100vh', background: '#F8FAFC', padding: 24, boxSizing: 'border-box' }}>
-      <div style={{ maxWidth: 980, margin: '0 auto', background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, overflow: 'hidden' }}>
-        <div style={{ padding: '18px 22px', borderBottom: '1px solid #E2E8F0', display: 'flex', justifyContent: 'space-between', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
+    <div style={{ minHeight: '100vh', background: 'var(--bg-subtle, #F8FAFC)', padding: 24, boxSizing: 'border-box' }}>
+      <div style={{ maxWidth: 980, margin: '0 auto', background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, overflow: 'hidden' }}>
+        <div style={{ padding: '18px 22px', borderBottom: '1px solid var(--border-color, #E2E8F0)', display: 'flex', justifyContent: 'space-between', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
           <div>
-            <Title level={4} style={{ margin: 0, color: '#0F172A' }}>Tệp được chia sẻ</Title>
-            <Text style={{ color: '#64748B' }}>{file?.name || (loading ? 'Đang tải...' : 'Không tìm thấy tệp')}</Text>
+            <Title level={4} style={{ margin: 0, color: 'var(--text-primary, #0F172A)' }}>Tệp được chia sẻ</Title>
+            <Text style={{ color: 'var(--text-muted, #64748B)' }}>{file?.name || (loading ? 'Đang tải...' : 'Không tìm thấy tệp')}</Text>
           </div>
           {share && <Tag color={share.isActive ? 'success' : 'default'}>{share.isActive ? 'Đang hoạt động' : 'Không hoạt động'}</Tag>}
         </div>
 
         <div style={{ padding: 22 }}>
           {!loading && !file ? (
-            <div style={{ padding: 32, textAlign: 'center', color: '#64748B' }}>Link chia sẻ không tồn tại hoặc đã bị tắt.</div>
+            <div style={{ padding: 32, textAlign: 'center', color: 'var(--text-muted, #64748B)' }}>Link chia sẻ không tồn tại hoặc đã bị tắt.</div>
           ) : isImage && previewUrl ? (
             <img src={previewUrl} alt={file?.name || 'Ảnh chia sẻ'} style={{ display: 'block', maxWidth: '100%', maxHeight: '70vh', objectFit: 'contain', margin: '0 auto' }} />
           ) : isVideo && previewUrl ? (
             <video src={previewUrl} controls style={{ display: 'block', width: '100%', maxHeight: '70vh', background: '#000000' }} />
           ) : (
-            <div style={{ padding: 28, border: '1px dashed #CBD5E1', borderRadius: 8, textAlign: 'center', color: '#334155' }}>
-              {isDoc ? <FileWordOutlined style={{ fontSize: 42, color: '#2563EB' }} /> : <FileTextOutlined style={{ fontSize: 42, color: '#64748B' }} />}
-              <div style={{ fontWeight: 700, marginTop: 12 }}>{file?.name || 'Đang tải tệp...'}</div>
-              <div style={{ fontSize: 12.5, color: '#64748B', marginTop: 4 }}>Nhấn tải xuống để mở tệp trên thiết bị của bạn.</div>
+            <div style={{ padding: 28, border: '1px dashed #CBD5E1', borderRadius: 8, textAlign: 'center', color: 'var(--text-secondary, #475569)' }}>
+              {isDoc ? <FileWordOutlined style={{ fontSize: 42, color: '#2563EB' }} /> : <FileTextOutlined style={{ fontSize: 42, color: 'var(--text-muted, #64748B)' }} />}
+              <div style={{ fontWeight: 400, marginTop: 12 }}>{file?.name || 'Đang tải tệp...'}</div>
+              <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', marginTop: 4 }}>Nhấn tải xuống để mở tệp trên thiết bị của bạn.</div>
             </div>
           )}
         </div>
 
-        <div style={{ padding: '14px 22px', borderTop: '1px solid #E2E8F0', display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
+        <div style={{ padding: '14px 22px', borderTop: '1px solid var(--border-color, #E2E8F0)', display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
           {(isImage || isVideo) && (
             <Tag color="cyan" style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
               {isVideo ? <PlayCircleOutlined /> : <FileImageOutlined />} Xem trực tiếp

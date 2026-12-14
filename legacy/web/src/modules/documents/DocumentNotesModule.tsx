@@ -247,7 +247,7 @@ export const DocumentNotesModule: React.FC = () => {
       width: 150,
       render: (_: any, record: MeetingDirectiveNote) => (
         <div>
-          <div style={{ fontWeight: 700, color: '#009688', display: 'flex', alignItems: 'center', gap: 6, fontSize: 13 }}>
+          <div style={{ fontWeight: 400, color: '#009688', display: 'flex', alignItems: 'center', gap: 6, fontSize: 13 }}>
             {record.isPinned && <PushpinOutlined style={{ color: '#E11D48', fontSize: 15 }} />}
             {record.noteCode}
           </div>
@@ -264,12 +264,12 @@ export const DocumentNotesModule: React.FC = () => {
       key: 'title',
       render: (_: any, record: MeetingDirectiveNote) => (
         <div>
-          <div style={{ fontWeight: 700, color: '#0F172A', fontSize: 13.5 }}>{record.title}</div>
-          <div style={{ fontSize: 12, color: '#475569', marginTop: 2, display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
+          <div style={{ fontWeight: 400, color: 'var(--text-primary, #0F172A)', fontSize: 13.5 }}>{record.title}</div>
+          <div style={{ fontSize: 12, color: 'var(--text-secondary, #475569)', marginTop: 2, display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
             {record.content}
           </div>
-          <div style={{ fontSize: 11.5, color: '#2563EB', marginTop: 4, display: 'flex', alignItems: 'center', gap: 6 }}>
-            <TeamOutlined /> Đơn vị thực thi: <strong>{record.assignedToDept}</strong>
+          <div style={{ fontSize: 11.5, color: '#009688', marginTop: 4, display: 'flex', alignItems: 'center', gap: 6 }}>
+            <TeamOutlined /> Đơn vị thực thi: <span>{record.assignedToDept}</span>
           </div>
         </div>
       ),
@@ -293,12 +293,12 @@ export const DocumentNotesModule: React.FC = () => {
       render: (_: any, r: MeetingDirectiveNote) => (
         <div>
           <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11.5, marginBottom: 2 }}>
-            <span style={{ color: '#64748B' }}>
+            <span style={{ color: 'var(--text-muted, #64748B)' }}>
               {(r.actionItems || []).filter((a) => a.done).length}/{(r.actionItems || []).length} việc
             </span>
-            <strong style={{ color: r.completionRate === 100 ? '#16A34A' : '#2563EB' }}>
+            <span style={{ color: r.completionRate === 100 ? '#16A34A' : '#2563EB' }}>
               {r.completionRate}%
-            </strong>
+            </span>
           </div>
           <Progress
             percent={r.completionRate}
@@ -317,14 +317,14 @@ export const DocumentNotesModule: React.FC = () => {
       render: (status: string) => <Tag color={status === 'Đã hoàn thành' ? 'success' : status === 'Quá hạn' ? 'error' : status === 'Cần đẩy nhanh' ? 'warning' : 'processing'}>{status}</Tag>,
     },
     {
-      title: 'Người chỉ đạo & Hạn chót',
+      title: 'Người chỉ đạo và Hạn chót',
       key: 'author',
       width: 180,
       render: (_: any, record: MeetingDirectiveNote) => (
         <div>
-          <div style={{ fontWeight: 600, color: '#0F172A', fontSize: 12.5 }}>{record.author}</div>
-          <div style={{ fontSize: 11, color: '#64748B' }}>{record.authorRole}</div>
-          <div style={{ fontSize: 11, color: record.status === 'Quá hạn' ? '#DC2626' : '#64748B', marginTop: 2, fontWeight: 600 }}>
+          <div style={{ fontWeight: 400, color: 'var(--text-primary, #0F172A)', fontSize: 12.5 }}>{record.author}</div>
+          <div style={{ fontSize: 11, color: 'var(--text-muted, #64748B)' }}>{record.authorRole}</div>
+          <div style={{ fontSize: 11, color: record.status === 'Quá hạn' ? '#DC2626' : '#64748B', marginTop: 2, fontWeight: 400 }}>
             Hạn: {formatNoteDate(record.deadline)}
           </div>
         </div>
@@ -337,7 +337,6 @@ export const DocumentNotesModule: React.FC = () => {
       render: (_: any, record: MeetingDirectiveNote) => (
         <div style={{ display: 'flex', gap: 6 }}>
           <Button
-            size="small"
             icon={<EyeOutlined />}
             onClick={() => {
               setSelectedNote(record);
@@ -347,7 +346,6 @@ export const DocumentNotesModule: React.FC = () => {
             Xem
           </Button>
           <Button
-            size="small"
             icon={<PushpinOutlined />}
             onClick={() => void handleTogglePin(record)}
             disabled={Boolean(savingKey)}
@@ -367,36 +365,36 @@ export const DocumentNotesModule: React.FC = () => {
     <div style={{ padding: '16px 10px', width: '100%', boxSizing: 'border-box' }}>
       {/* 4 KPI Metric Cards Top Header */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 14, marginBottom: 16 }}>
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Tổng số chỉ đạo &amp; biên bản họp</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#009688', marginTop: 4 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Tổng số chỉ đạo &amp; biên bản họp</div>
+          <div style={{ fontSize: 24, fontWeight: 400, color: '#009688', marginTop: 4 }}>
             {totalNotes} chỉ đạo
           </div>
                     <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>Theo dõi đầu việc theo đơn vị</div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Chỉ đạo khẩn cấp P1 &amp; Ghim ưu tiên</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#DC2626', marginTop: 4 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Chỉ đạo khẩn cấp P1 &amp; Ghim ưu tiên</div>
+          <div style={{ fontSize: 24, fontWeight: 400, color: '#DC2626', marginTop: 4 }}>
             {pinnedCount} ghim · {p1Count} P1
           </div>
           <div style={{ fontSize: 11.5, color: '#DC2626', marginTop: 2 }}>Cần giải quyết dứt điểm</div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Chỉ đạo đã hoàn thành</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#16A34A', marginTop: 4 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Chỉ đạo đã hoàn thành</div>
+          <div style={{ fontSize: 24, fontWeight: 400, color: '#16A34A', marginTop: 4 }}>
             {completedCount} chỉ đạo
           </div>
           <div style={{ fontSize: 11.5, color: '#16A34A', marginTop: 2 }}>Tỷ lệ chỉ đạo hoàn tất: {completionPercentage === null ? 'Chưa đủ dữ liệu' : `${completionPercentage}%`}</div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Hành động giao việc</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#2563EB', marginTop: 4 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Hành động giao việc</div>
+          <div style={{ fontSize: 24, fontWeight: 400, color: '#009688', marginTop: 4 }}>
             {currentData.reduce((acc, cur) => acc + (cur.actionItems || []).length, 0)} đầu việc
           </div>
-          <div style={{ fontSize: 11.5, color: '#2563EB', marginTop: 2 }}>Phân quyền trực tiếp đến phòng ban</div>
+          <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>Phân quyền trực tiếp đến phòng ban</div>
         </div>
       </div>
 
@@ -414,13 +412,12 @@ export const DocumentNotesModule: React.FC = () => {
           ].map((tab) => (
             <Button
               key={tab.key}
-              size="small"
               onClick={() => setCategoryFilter(tab.key)}
               style={{
                 backgroundColor: categoryFilter === tab.key ? '#E0F2F1' : '#FFFFFF',
                 borderColor: categoryFilter === tab.key ? '#009688' : '#CBD5E1',
                 color: categoryFilter === tab.key ? '#00796B' : '#475569',
-                fontWeight: categoryFilter === tab.key ? 700 : 500,
+                fontWeight: 400,
               }}
             >
               {tab.label}
@@ -568,11 +565,11 @@ export const DocumentNotesModule: React.FC = () => {
         {selectedNote && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
             {/* Header Banner */}
-            <div style={{ background: '#F8FAFC', padding: 16, borderRadius: 8, border: '1px solid #E2E8F0' }}>
+            <div style={{ background: 'var(--bg-subtle, #F8FAFC)', padding: 16, borderRadius: 8, border: '1px solid var(--border-color, #E2E8F0)' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
                 <div>
-                  <div style={{ fontSize: 13, color: '#009688', fontWeight: 800 }}>{selectedNote.noteCode}</div>
-                  <div style={{ fontSize: 16, fontWeight: 800, color: '#0F172A', marginTop: 4 }}>
+                  <div style={{ fontSize: 13, color: '#009688', fontWeight: 400 }}>{selectedNote.noteCode}</div>
+                  <div style={{ fontSize: 16, fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginTop: 4 }}>
                     {selectedNote.title}
                   </div>
                 </div>
@@ -591,43 +588,43 @@ export const DocumentNotesModule: React.FC = () => {
             </div>
 
             {/* Meta Grid */}
-            <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 14 }}>
+            <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14 }}>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14, fontSize: 12.5 }}>
                 <div>
-                  <span style={{ color: '#64748B' }}>Người chỉ đạo:</span>
-                  <div style={{ fontWeight: 700, color: '#0F172A' }}>{selectedNote.author}</div>
-                  <div style={{ color: '#64748B' }}>Chức danh: {selectedNote.authorRole}</div>
+                  <span style={{ color: 'var(--text-muted, #64748B)' }}>Người chỉ đạo:</span>
+                  <div style={{ fontWeight: 400, color: 'var(--text-primary, #0F172A)' }}>{selectedNote.author}</div>
+                  <div style={{ color: 'var(--text-muted, #64748B)' }}>Chức danh: {selectedNote.authorRole}</div>
                 </div>
                 <div>
-                  <span style={{ color: '#64748B' }}>Đơn vị chịu trách nhiệm:</span>
-                  <div style={{ fontWeight: 700, color: '#2563EB' }}>{selectedNote.assignedToDept}</div>
+                  <span style={{ color: 'var(--text-muted, #64748B)' }}>Đơn vị chịu trách nhiệm:</span>
+                  <div style={{ fontWeight: 400, color: '#009688' }}>{selectedNote.assignedToDept}</div>
                 </div>
                 <div>
-                  <span style={{ color: '#64748B' }}>Ngày ban hành:</span>
-                  <div style={{ fontWeight: 700, color: '#0F172A' }}>{formatNoteDate(selectedNote.createdDate)}</div>
+                  <span style={{ color: 'var(--text-muted, #64748B)' }}>Ngày ban hành:</span>
+                  <div style={{ fontWeight: 400, color: 'var(--text-primary, #0F172A)' }}>{formatNoteDate(selectedNote.createdDate)}</div>
                 </div>
                 <div>
-                  <span style={{ color: '#64748B' }}>Hạn chót:</span>
-                  <div style={{ fontWeight: 700, color: selectedNote.status === 'Quá hạn' ? '#DC2626' : '#0F172A' }}>{formatNoteDate(selectedNote.deadline)}</div>
+                  <span style={{ color: 'var(--text-muted, #64748B)' }}>Hạn chót:</span>
+                  <div style={{ fontWeight: 400, color: selectedNote.status === 'Quá hạn' ? '#DC2626' : '#0F172A' }}>{formatNoteDate(selectedNote.deadline)}</div>
                 </div>
               </div>
             </div>
 
             {/* Directive Content */}
-            <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 14 }}>
-              <div style={{ fontWeight: 700, color: '#0F172A', marginBottom: 6 }}>Nội dung chỉ đạo:</div>
-              <div style={{ fontSize: 12.5, color: '#334155', lineHeight: 1.6 }}>{selectedNote.content}</div>
+            <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14 }}>
+              <div style={{ fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginBottom: 6 }}>Nội dung chỉ đạo:</div>
+              <div style={{ fontSize: 12.5, color: 'var(--text-secondary, #475569)', lineHeight: 1.6 }}>{selectedNote.content}</div>
             </div>
 
             {/* Action Items Checklist */}
-            <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 14, background: '#FFFFFF' }}>
+            <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14, background: 'var(--bg-surface, #FFFFFF)' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
-                <div style={{ fontWeight: 700, color: '#0F172A', display: 'flex', alignItems: 'center', gap: 6 }}>
+                <div style={{ fontWeight: 400, color: 'var(--text-primary, #0F172A)', display: 'flex', alignItems: 'center', gap: 6 }}>
                   <CheckSquareOutlined style={{ color: '#009688' }} /> Danh Sách Đầu Việc Cần Thực Hiện:
                 </div>
-                <strong style={{ color: noteCompletionRate(selectedNote.actionItems || []) === 100 ? '#16A34A' : '#2563EB' }}>
+                <span style={{ color: noteCompletionRate(selectedNote.actionItems || []) === 100 ? '#16A34A' : '#2563EB' }}>
                   Tiến độ: {noteCompletionRate(selectedNote.actionItems || [])}%
-                </strong>
+                </span>
               </div>
 
               <Progress
@@ -650,7 +647,7 @@ export const DocumentNotesModule: React.FC = () => {
                       gap: 10,
                       padding: '8px 12px',
                       borderRadius: 6,
-                      border: '1px solid #E2E8F0',
+                      border: '1px solid var(--border-color, #E2E8F0)',
                       background: act.done ? '#F0FDF4' : '#F8FAFC',
                       cursor: 'pointer',
                       transition: 'background 0.15s ease',
@@ -669,7 +666,7 @@ export const DocumentNotesModule: React.FC = () => {
                         fontSize: 12.5,
                         color: act.done ? '#15803D' : '#0F172A',
                         textDecoration: act.done ? 'line-through' : 'none',
-                        fontWeight: act.done ? 500 : 600,
+                        fontWeight: 400,
                       }}
                     >
                       {act.text}
@@ -680,12 +677,12 @@ export const DocumentNotesModule: React.FC = () => {
             </div>
 
             {(selectedNote.reminderHistory || []).length > 0 && (
-              <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 14 }}>
-                <div style={{ fontWeight: 700, color: '#0F172A', marginBottom: 8 }}>Lịch sử nhắc việc nội bộ</div>
+              <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14 }}>
+                <div style={{ fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginBottom: 8 }}>Lịch sử nhắc việc nội bộ</div>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                   {(selectedNote.reminderHistory || []).map((entry, index) => (
                     <div key={`${entry.at}-${index}`} style={{ display: 'grid', gridTemplateColumns: '140px 1fr', gap: 8, fontSize: 12.5 }}>
-                      <strong>{formatNoteTimestamp(entry.at)}</strong>
+                      <span>{formatNoteTimestamp(entry.at)}</span>
                       <span>{entry.actor} đã gửi đến {entry.recipientCount} nhân sự</span>
                     </div>
                   ))}
@@ -694,12 +691,12 @@ export const DocumentNotesModule: React.FC = () => {
             )}
 
             {(selectedNote.history || []).length > 0 && (
-              <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 14 }}>
-                <div style={{ fontWeight: 700, color: '#0F172A', marginBottom: 8 }}>Lịch sử xử lý</div>
+              <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14 }}>
+                <div style={{ fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginBottom: 8 }}>Lịch sử xử lý</div>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                   {[...(selectedNote.history || [])].reverse().map((entry, index) => (
                     <div key={`${entry.at}-${index}`} style={{ display: 'grid', gridTemplateColumns: '140px 1fr', gap: 8, fontSize: 12.5 }}>
-                      <strong>{formatNoteTimestamp(entry.at)}</strong>
+                      <span>{formatNoteTimestamp(entry.at)}</span>
                       <span>{entry.actor}: {entry.action}</span>
                     </div>
                   ))}

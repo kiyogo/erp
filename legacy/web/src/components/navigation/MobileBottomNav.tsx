@@ -119,8 +119,8 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
         left: 0,
         right: 0,
         height: 56,
-        backgroundColor: '#FFFFFF',
-        borderTop: '1px solid #E2E8F0',
+        backgroundColor: 'var(--bg-surface, #FFFFFF)',
+        borderTop: '1px solid var(--border-color, #E2E8F0)',
         display: 'flex',
         justifyContent: 'space-around',
         alignItems: 'center',
@@ -159,7 +159,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
             <span
               style={{
                 fontSize: 10.5,
-                fontWeight: item.active ? 600 : 400,
+                fontWeight: 400,
                 marginTop: 2,
                 color: color,
                 whiteSpace: 'nowrap',

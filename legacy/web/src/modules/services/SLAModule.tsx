@@ -39,7 +39,7 @@ export interface EnterpriseSLACommitment {
 }
 
 const TIERS = ['Kim cương', 'Bạch kim', 'Vàng', 'Tiêu chuẩn'];
-const cardStyle: React.CSSProperties = { background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' };
+const cardStyle: React.CSSProperties = { background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' };
 const money = (value: number) => `${value.toLocaleString('vi-VN')} ₫`;
 const latestOf = (item: EnterpriseSLACommitment) => { const list = item.measurements || []; return list[list.length - 1]; };
 const statusColor = (status: string) => (status === 'Đạt cam kết' ? 'success' : status === 'Vi phạm cam kết' ? 'error' : 'default');
@@ -151,7 +151,7 @@ export const SLAModule: React.FC = () => {
       key: 'name',
       render: (_: any, record: EnterpriseSLACommitment) => (
         <div>
-          <div style={{ color: '#0F172A', fontSize: 13.5, display: 'flex', alignItems: 'center', gap: 6 }}>
+          <div style={{ color: 'var(--text-primary, #0F172A)', fontSize: 13.5, display: 'flex', alignItems: 'center', gap: 6 }}>
             <SafetyCertificateOutlined style={{ color: '#009688', fontSize: 16 }} /> {record.serviceName}
           </div>
           <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>Mã {record.slaCode} · Hạng {record.clientTier}</div>
@@ -188,8 +188,8 @@ export const SLAModule: React.FC = () => {
       width: 150,
       render: (_: any, record: EnterpriseSLACommitment) => (
         <div>
-          <div style={{ fontSize: 12, color: '#0F172A' }}>{latestOf(record)?.mttr || 'Chưa đo'}</div>
-          <div style={{ fontSize: 11, color: '#64748B' }}>Cam kết {record.mttrTarget}</div>
+          <div style={{ fontSize: 12, color: 'var(--text-primary, #0F172A)' }}>{latestOf(record)?.mttr || 'Chưa đo'}</div>
+          <div style={{ fontSize: 11, color: 'var(--text-muted, #64748B)' }}>Cam kết {record.mttrTarget}</div>
         </div>
       ),
     },
@@ -224,22 +224,22 @@ export const SLAModule: React.FC = () => {
     <div style={{ padding: '16px 10px', width: '100%', boxSizing: 'border-box' }}>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 14, marginBottom: 16 }}>
         <div style={cardStyle}>
-          <div style={{ fontSize: 12.5, color: '#64748B' }}>Cam kết SLA</div>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>Cam kết SLA</div>
           <div style={{ fontSize: 24, color: '#009688', marginTop: 4 }}>{data.length} cam kết</div>
           <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>{measured.length} cam kết đã có số liệu đo</div>
         </div>
         <div style={cardStyle}>
-          <div style={{ fontSize: 12.5, color: '#64748B' }}>Đạt cam kết ở kỳ đo gần nhất</div>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>Đạt cam kết ở kỳ đo gần nhất</div>
           <div style={{ fontSize: 24, color: '#16A34A', marginTop: 4 }}>{measured.length ? `${passing} / ${measured.length}` : 'Chưa có số liệu'}</div>
           <div style={{ fontSize: 11.5, color: '#16A34A', marginTop: 2 }}>{measured.length - passing} cam kết vi phạm</div>
         </div>
         <div style={cardStyle}>
-          <div style={{ fontSize: 12.5, color: '#64748B' }}>Uptime trung bình kỳ đo gần nhất</div>
-          <div style={{ fontSize: 24, color: '#2563EB', marginTop: 4 }}>{averageUptime === null ? 'Chưa có số liệu' : `${averageUptime.toFixed(3)}%`}</div>
-          <div style={{ fontSize: 11.5, color: '#2563EB', marginTop: 2 }}>Tính từ số liệu đo đã ghi nhận</div>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>Uptime trung bình kỳ đo gần nhất</div>
+          <div style={{ fontSize: 24, color: '#009688', marginTop: 4 }}>{averageUptime === null ? 'Chưa có số liệu' : `${averageUptime.toFixed(3)}%`}</div>
+          <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>Tính từ số liệu đo đã ghi nhận</div>
         </div>
         <div style={cardStyle}>
-          <div style={{ fontSize: 12.5, color: '#64748B' }}>Bồi thường đã ghi nhận</div>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>Bồi thường đã ghi nhận</div>
           <div style={{ fontSize: 24, color: '#7C3AED', marginTop: 4 }}>{money(compensation)}</div>
           <div style={{ fontSize: 11.5, color: '#7C3AED', marginTop: 2 }}>Cộng dồn các kỳ đo</div>
         </div>
@@ -353,13 +353,13 @@ export const SLAModule: React.FC = () => {
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
               <div>
                 <div style={{ fontSize: 13, color: '#009688' }}>{selectedSla.slaCode}</div>
-                <div style={{ fontSize: 16, color: '#0F172A', marginTop: 4 }}>{selectedSla.serviceName}</div>
-                <div style={{ fontSize: 12, color: '#64748B', marginTop: 4 }}>Hạng khách hàng {selectedSla.clientTier}</div>
+                <div style={{ fontSize: 16, color: 'var(--text-primary, #0F172A)', marginTop: 4 }}>{selectedSla.serviceName}</div>
+                <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 4 }}>Hạng khách hàng {selectedSla.clientTier}</div>
               </div>
               <Tag color={statusColor(selectedSla.status)}>{selectedSla.status}</Tag>
             </div>
 
-            <div style={{ fontSize: 12.5, color: '#334155', display: 'flex', flexDirection: 'column', gap: 4 }}>
+            <div style={{ fontSize: 12.5, color: 'var(--text-secondary, #475569)', display: 'flex', flexDirection: 'column', gap: 4 }}>
               <div>Cam kết uptime: {selectedSla.uptimeTarget}%</div>
               <div>Thời gian phản hồi: {selectedSla.responseTimeTarget}</div>
               <div>Thời gian khắc phục tối đa: {selectedSla.mttrTarget}</div>
@@ -374,7 +374,7 @@ export const SLAModule: React.FC = () => {
 
             <div>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-                <div style={{ fontSize: 13, color: '#0F172A', display: 'flex', alignItems: 'center', gap: 6 }}>
+                <div style={{ fontSize: 13, color: 'var(--text-primary, #0F172A)', display: 'flex', alignItems: 'center', gap: 6 }}>
                   <HistoryOutlined style={{ color: '#009688' }} /> Lịch sử số liệu đo
                 </div>
                 <Button type="primary" icon={<PlusOutlined />} onClick={() => { measureForm.resetFields(); setMeasureOpen(true); }} style={{ backgroundColor: '#009688', borderColor: '#009688' }}>
@@ -382,7 +382,7 @@ export const SLAModule: React.FC = () => {
                 </Button>
               </div>
               {(selectedSla.measurements || []).length === 0
-                ? <div style={{ fontSize: 12, color: '#64748B' }}>Chưa ghi nhận kỳ đo nào. Trạng thái và số liệu thực tế chỉ hiển thị khi có kỳ đo.</div>
+                ? <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>Chưa ghi nhận kỳ đo nào. Trạng thái và số liệu thực tế chỉ hiển thị khi có kỳ đo.</div>
                 : (
                   <KTable
                     dataSource={[...selectedSla.measurements].reverse()}

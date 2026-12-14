@@ -204,31 +204,31 @@ export const WorkflowSettingsModule: React.FC = () => {
     <div style={{ padding: '16px 10px', width: '100%', boxSizing: 'border-box' }}>
       {/* 4 KPI Metric Cards Top Header */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 14, marginBottom: 16 }}>
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 16 }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Tầng ma trận ngân sách</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#009688', marginTop: 4 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 16 }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Tầng ma trận ngân sách</div>
+          <div style={{ fontSize: 24, fontWeight: 400, color: '#009688', marginTop: 4 }}>
             {tiers.length} phân cấp hạn mức
           </div>
           <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>Từ 0 ₫ đến 5.000.000.000 ₫</div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 16 }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Lệnh ủy quyền đang hiệu lực</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#2563EB', marginTop: 4 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 16 }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Lệnh ủy quyền đang hiệu lực</div>
+          <div style={{ fontSize: 24, fontWeight: 400, color: '#009688', marginTop: 4 }}>
             {delegations.filter((d) => d.status === 'Đang hiệu lực').length} lãnh đạo vắng mặt
           </div>
-          <div style={{ fontSize: 11.5, color: '#2563EB', marginTop: 2 }}>Hiệu lực xác định theo khoảng ngày</div>
+          <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>Hiệu lực xác định theo khoảng ngày</div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 16 }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Chứng thư số tích hợp</div>
-          <div style={{ fontSize: 20, fontWeight: 800, color: '#7C3AED', marginTop: 4 }}>Chưa kết nối</div>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 16 }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Chứng thư số tích hợp</div>
+          <div style={{ fontSize: 20, fontWeight: 400, color: '#7C3AED', marginTop: 4 }}>Chưa kết nối</div>
           <div style={{ fontSize: 11.5, color: '#7C3AED', marginTop: 2 }}>Cấu hình CA được lưu riêng</div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 16 }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Cơ chế leo thang tự động</div>
-          <div style={{ fontSize: 22, fontWeight: 800, color: '#16A34A', marginTop: 4 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 16 }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Cơ chế leo thang tự động</div>
+          <div style={{ fontSize: 22, fontWeight: 400, color: '#16A34A', marginTop: 4 }}>
             Chưa kích hoạt
           </div>
           <div style={{ fontSize: 11.5, color: '#16A34A', marginTop: 2 }}>Tác vụ nền chưa được nối</div>
@@ -245,7 +245,7 @@ export const WorkflowSettingsModule: React.FC = () => {
             style={{
               backgroundColor: activeTab === 'matrix' ? '#009688' : '#FFFFFF',
               borderColor: activeTab === 'matrix' ? '#009688' : '#D1D5DB',
-              fontWeight: activeTab === 'matrix' ? 700 : 500,
+              fontWeight: 400,
             }}
           >
             Ma Trận Hạn Mức Ngân Sách ({tiers.length})
@@ -257,7 +257,7 @@ export const WorkflowSettingsModule: React.FC = () => {
             style={{
               backgroundColor: activeTab === 'delegation' ? '#009688' : '#FFFFFF',
               borderColor: activeTab === 'delegation' ? '#009688' : '#D1D5DB',
-              fontWeight: activeTab === 'delegation' ? 700 : 500,
+              fontWeight: 400,
             }}
           >
             Ủy Quyền Phê Duyệt ({delegations.length})
@@ -269,7 +269,7 @@ export const WorkflowSettingsModule: React.FC = () => {
             style={{
               backgroundColor: activeTab === 'security' ? '#009688' : '#FFFFFF',
               borderColor: activeTab === 'security' ? '#009688' : '#D1D5DB',
-              fontWeight: activeTab === 'security' ? 700 : 500,
+              fontWeight: 400,
             }}
           >
             Bảo Mật Ký Số &amp; Thông Báo
@@ -310,8 +310,8 @@ export const WorkflowSettingsModule: React.FC = () => {
                 key: 'tierName',
                 render: (_: any, r: BudgetMatrixTier) => (
                   <div>
-                    <strong style={{ color: '#0F172A', fontSize: 13.5 }}>{r.tierName}</strong>
-                    <div style={{ fontSize: 12, color: '#64748B', marginTop: 2 }}>{r.requiredLevels}</div>
+                    <span style={{ color: 'var(--text-primary, #0F172A)', fontSize: 13.5 }}>{r.tierName}</span>
+                    <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>{r.requiredLevels}</div>
                   </div>
                 ),
               },
@@ -320,22 +320,22 @@ export const WorkflowSettingsModule: React.FC = () => {
                 key: 'range',
                 width: 260,
                 render: (_: any, r: BudgetMatrixTier) => (
-                  <div style={{ fontSize: 12.5, fontWeight: 700, color: '#16A34A' }}>
+                  <div style={{ fontSize: 12.5, fontWeight: 400, color: '#16A34A' }}>
                     {r.minAmount.toLocaleString('vi-VN')} ₫ ➔ {r.maxAmount.toLocaleString('vi-VN')} ₫
                   </div>
                 ),
               },
               {
-                title: 'Cam kết SLA & Leo thang',
+                title: 'Cam kết SLA và Leo thang',
                 key: 'sla',
                 width: 200,
                 render: (_: any, r: BudgetMatrixTier) => (
                   <div style={{ fontSize: 12 }}>
                     <div>
-                      SLA: <strong style={{ color: '#2563EB' }}>{r.slaHours} Giờ</strong>
+                      SLA: <span style={{ color: '#009688' }}>{r.slaHours} Giờ</span>
                     </div>
                     <div style={{ color: '#D97706', marginTop: 2 }}>
-                      Cảnh báo sau: <strong>{r.autoEscalateHours} Giờ</strong>
+                      Cảnh báo sau: <span>{r.autoEscalateHours} Giờ</span>
                     </div>
                   </div>
                 ),
@@ -369,7 +369,6 @@ export const WorkflowSettingsModule: React.FC = () => {
                 width: 100,
                 render: (_: any, r: BudgetMatrixTier) => (
                   <Button
-                    size="small"
                     icon={<EditOutlined />}
                     onClick={() => {
                       setEditingTierKey(r.key);
@@ -399,8 +398,8 @@ export const WorkflowSettingsModule: React.FC = () => {
                 width: 200,
                 render: (_: any, r: DelegationRule) => (
                   <div>
-                    <strong style={{ color: '#0F172A', fontSize: 13.5 }}>{r.delegator}</strong>
-                    <div style={{ fontSize: 12, color: '#64748B' }}>{r.delegatorRole}</div>
+                    <span style={{ color: 'var(--text-primary, #0F172A)', fontSize: 13.5 }}>{r.delegator}</span>
+                    <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>{r.delegatorRole}</div>
                   </div>
                 ),
               },
@@ -410,21 +409,21 @@ export const WorkflowSettingsModule: React.FC = () => {
                 width: 200,
                 render: (_: any, r: DelegationRule) => (
                   <div>
-                    <strong style={{ color: '#009688', fontSize: 13.5 }}>{r.delegatee}</strong>
-                    <div style={{ fontSize: 12, color: '#64748B' }}>{r.delegateeRole}</div>
+                    <span style={{ color: '#009688', fontSize: 13.5 }}>{r.delegatee}</span>
+                    <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>{r.delegateeRole}</div>
                   </div>
                 ),
               },
               {
-                title: 'Thời hạn & Phạm vi ủy quyền',
+                title: 'Thời hạn và Phạm vi ủy quyền',
                 key: 'period',
                 render: (_: any, r: DelegationRule) => (
                   <div>
-                    <div style={{ fontSize: 12.5, fontWeight: 700, color: '#2563EB' }}>
+                    <div style={{ fontSize: 12.5, fontWeight: 400, color: '#009688' }}>
                       {r.fromDate} ➔ {r.toDate}
                     </div>
-                    <div style={{ fontSize: 12, color: '#334155', marginTop: 2 }}>{r.scope}</div>
-                    <div style={{ fontSize: 11.5, color: '#64748B', fontStyle: 'italic', marginTop: 2 }}>
+                    <div style={{ fontSize: 12, color: 'var(--text-secondary, #475569)', marginTop: 2 }}>{r.scope}</div>
+                    <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)', fontStyle: 'italic', marginTop: 2 }}>
                       Lý do: {r.reason}
                     </div>
                   </div>
@@ -460,10 +459,10 @@ export const WorkflowSettingsModule: React.FC = () => {
 
       {/* TAB 3: BẢO MẬT KÝ SỐ & THÔNG BÁO TỰ ĐỘNG */}
       {activeTab === 'security' && (
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 20 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 20 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
-            <h3 style={{ fontSize: 15, fontWeight: 700, margin: 0, color: '#0F172A', display: 'flex', alignItems: 'center', gap: 8 }}>
-              <LockOutlined style={{ color: '#009688' }} /> Thiết Lập Tham Số Bảo Mật Chữ Ký Số &amp; Cảnh Báo SLA
+            <h3 style={{ fontSize: 15, fontWeight: 400, margin: 0, color: 'var(--text-primary, #0F172A)', display: 'flex', alignItems: 'center', gap: 8 }}>
+              <LockOutlined style={{ color: '#009688' }} /> Thiết Lập Tham Số Bảo Mật Chữ Ký Số và Cảnh Báo SLA
             </h3>
             <Button
               type="primary"
@@ -478,9 +477,9 @@ export const WorkflowSettingsModule: React.FC = () => {
 
           <Form form={securityForm} layout="vertical" initialValues={{ caProvider: 'not_configured', encryptionStandard: 'rsa_2048', sessionTimeout: 15, autoEscalate: 'no', slackWebhook: '', dailyDigestTime: '08:00', requireOtpForLargeBudget: 'no', blockSelfApproval: 'no' }}>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
-              <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 14, background: '#F8FAFC' }}>
-                <div style={{ fontWeight: 700, color: '#0F172A', marginBottom: 12, display: 'flex', alignItems: 'center', gap: 6 }}>
-                  <SafetyCertificateOutlined style={{ color: '#2563EB' }} /> Chứng Thư Số &amp; Chuẩn Mã Hóa PKI:
+              <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14, background: 'var(--bg-subtle, #F8FAFC)' }}>
+                <div style={{ fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginBottom: 12, display: 'flex', alignItems: 'center', gap: 6 }}>
+                  <SafetyCertificateOutlined style={{ color: '#009688' }} /> Chứng Thư Số &amp; Chuẩn Mã Hóa PKI:
                 </div>
 
                 <Form.Item name="caProvider" label="Nhà cung cấp dịch vụ chứng thực chữ ký số (CA)">
@@ -509,8 +508,8 @@ export const WorkflowSettingsModule: React.FC = () => {
                 </Form.Item>
               </div>
 
-              <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 14, background: '#F8FAFC' }}>
-                <div style={{ fontWeight: 700, color: '#0F172A', marginBottom: 12, display: 'flex', alignItems: 'center', gap: 6 }}>
+              <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14, background: 'var(--bg-subtle, #F8FAFC)' }}>
+                <div style={{ fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginBottom: 12, display: 'flex', alignItems: 'center', gap: 6 }}>
                   <BellOutlined style={{ color: '#D97706' }} /> Kênh Cảnh Báo &amp; Tự Động Hóa SLA:
                 </div>
 

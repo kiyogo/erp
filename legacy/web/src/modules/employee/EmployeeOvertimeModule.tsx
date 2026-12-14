@@ -89,7 +89,7 @@ export const EmployeeOvertimeModule: React.FC = () => {
       key: 'code',
       width: 140,
       render: (c: string) => (
-        <span style={{ fontWeight: 700, color: '#009688', fontFamily: 'monospace' }}>
+        <span style={{ fontWeight: 400, color: '#009688', fontFamily: 'monospace' }}>
           {c}
         </span>
       ),
@@ -98,16 +98,16 @@ export const EmployeeOvertimeModule: React.FC = () => {
       title: 'Ngày làm thêm',
       key: 'date',
       width: 130,
-      render: (_: any, record: any) => <span style={{ fontWeight: 600, color: '#0F172A' }}>{record.date || record.otDate}</span>,
+      render: (_: any, record: any) => <span style={{ fontWeight: 400, color: 'var(--text-primary, #0F172A)' }}>{record.date || record.otDate}</span>,
     },
     {
-      title: 'Khung giờ & Số tiếng',
+      title: 'Khung giờ và Số tiếng',
       key: 'time',
       width: 200,
       render: (_: any, record: any) => (
-        <span style={{ color: '#64748B', fontSize: 12.5, display: 'flex', alignItems: 'center', gap: 6 }}>
+        <span style={{ color: 'var(--text-muted, #64748B)', fontSize: 12.5, display: 'flex', alignItems: 'center', gap: 6 }}>
           <CalendarOutlined style={{ color: '#009688' }} />
-          {record.timeRange ? record.timeRange : `${record.fromTime || '18:00'} ➔ ${record.toTime || '21:30'}`} (<strong>{record.hours || record.totalHours || 0}h</strong>)
+          {record.timeRange ? record.timeRange : `${record.fromTime || '18:00'} ➔ ${record.toTime || '21:30'}`} (<span>{record.hours || record.totalHours || 0}h</span>)
         </span>
       ),
     },
@@ -129,20 +129,20 @@ export const EmployeeOvertimeModule: React.FC = () => {
       title: 'Dự án / Hạng mục',
       dataIndex: 'project',
       key: 'project',
-      render: (p: string) => <span style={{ fontWeight: 600, color: '#1E40AF', fontSize: 13 }}>{p || 'Dự án trọng điểm'}</span>,
+      render: (p: string) => <span style={{ fontWeight: 400, color: '#009688', fontSize: 13 }}>{p || 'Dự án trọng điểm'}</span>,
     },
     {
-      title: 'Lý do & Nội dung OT',
+      title: 'Lý do và Nội dung OT',
       dataIndex: 'reason',
       key: 'reason',
-      render: (r: string) => <span style={{ color: '#475569', fontSize: 12.5 }}>{r}</span>,
+      render: (r: string) => <span style={{ color: 'var(--text-secondary, #475569)', fontSize: 12.5 }}>{r}</span>,
     },
     {
       title: 'Người duyệt',
       dataIndex: 'approver',
       key: 'approver',
       width: 160,
-      render: (a: string) => <span style={{ color: '#009688', fontWeight: 500, fontSize: 12.5 }}>{a || 'Ban Lãnh Đạo'}</span>,
+      render: (a: string) => <span style={{ color: '#009688', fontWeight: 400, fontSize: 12.5 }}>{a || 'Ban Lãnh Đạo'}</span>,
     },
     {
       title: 'Trạng thái',
@@ -165,7 +165,6 @@ export const EmployeeOvertimeModule: React.FC = () => {
       width: 110,
       render: (_: any, record: any) => (
         <Button
-          size="small"
           icon={<EyeOutlined />}
           onClick={() => {
             setSelectedOT(record);
@@ -182,33 +181,33 @@ export const EmployeeOvertimeModule: React.FC = () => {
     <div style={{ padding: '16px 10px', width: '100%', boxSizing: 'border-box' }}>
       {/* 4 KPI Metric Cards Top Header */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 14, marginBottom: 16 }}>
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Tổng giờ OT đã được phê duyệt</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#009688', marginTop: 4 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Tổng giờ OT đã được phê duyệt</div>
+          <div style={{ fontSize: 24, fontWeight: 400, color: '#009688', marginTop: 4 }}>
             {totalHours} Giờ
           </div>
           <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>Số giờ được lãnh đạo phê duyệt trên hệ thống</div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Hệ số làm thêm ngày thường</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#1E40AF', marginTop: 4 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Hệ số làm thêm ngày thường</div>
+          <div style={{ fontSize: 24, fontWeight: 400, color: '#009688', marginTop: 4 }}>
             150%
           </div>
-          <div style={{ fontSize: 11.5, color: '#1E40AF', marginTop: 2 }}>Áp dụng ngoài giờ hành chính</div>
+          <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>Áp dụng ngoài giờ hành chính</div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Hệ số ngày nghỉ cuối tuần</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#EA580C', marginTop: 4 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Hệ số ngày nghỉ cuối tuần</div>
+          <div style={{ fontSize: 24, fontWeight: 400, color: '#EA580C', marginTop: 4 }}>
             200%
           </div>
           <div style={{ fontSize: 11.5, color: '#EA580C', marginTop: 2 }}>Thứ Bảy &amp; Chủ Nhật theo phê duyệt</div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Hệ số ngày Lễ, Tết hưởng lương</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#DC2626', marginTop: 4 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Hệ số ngày Lễ, Tết hưởng lương</div>
+          <div style={{ fontSize: 24, fontWeight: 400, color: '#DC2626', marginTop: 4 }}>
             300%
           </div>
           <div style={{ fontSize: 11.5, color: '#DC2626', marginTop: 2 }}>Phụ cấp đặc thù ca trực hệ thống</div>
@@ -226,13 +225,12 @@ export const EmployeeOvertimeModule: React.FC = () => {
           ].map((tab) => (
             <Button
               key={tab.key}
-              size="small"
               onClick={() => setFilterTab(tab.key as any)}
               style={{
                 backgroundColor: filterTab === tab.key ? '#E0F2F1' : '#FFFFFF',
                 borderColor: filterTab === tab.key ? '#009688' : '#CBD5E1',
                 color: filterTab === tab.key ? '#00796B' : '#475569',
-                fontWeight: filterTab === tab.key ? 700 : 500,
+                fontWeight: 400,
               }}
             >
               {tab.label}
@@ -334,34 +332,34 @@ export const EmployeeOvertimeModule: React.FC = () => {
       >
         {selectedOT && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-            <div style={{ background: '#F8FAFC', padding: 16, borderRadius: 8, border: '1px solid #E2E8F0' }}>
-              <div style={{ fontSize: 13, color: '#009688', fontWeight: 800 }}>MÃ PHIẾU: {selectedOT.code}</div>
-              <div style={{ fontSize: 17, fontWeight: 800, color: '#0F172A', marginTop: 4 }}>
+            <div style={{ background: 'var(--bg-subtle, #F8FAFC)', padding: 16, borderRadius: 8, border: '1px solid var(--border-color, #E2E8F0)' }}>
+              <div style={{ fontSize: 13, color: '#009688', fontWeight: 400 }}>MÃ PHIẾU: {selectedOT.code}</div>
+              <div style={{ fontSize: 17, fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginTop: 4 }}>
                 Dự án: {selectedOT.project}
               </div>
-              <div style={{ fontSize: 12, color: '#64748B', marginTop: 4 }}>
-                Thời gian: <strong>{selectedOT.date || selectedOT.otDate}</strong> · Số giờ: <strong>{selectedOT.hours ?? selectedOT.totalHours} giờ</strong> (Hệ số đề nghị / phê duyệt: {displayedMultiplier(selectedOT)})
+              <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 4 }}>
+                Thời gian: <span>{selectedOT.date || selectedOT.otDate}</span> · Số giờ: <span>{selectedOT.hours ?? selectedOT.totalHours} giờ</span> (Hệ số đề nghị / phê duyệt: {displayedMultiplier(selectedOT)})
               </div>
             </div>
 
-            <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 14 }}>
-              <div style={{ fontSize: 13, fontWeight: 700, color: '#0F172A', marginBottom: 10 }}>
+            <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14 }}>
+              <div style={{ fontSize: 13, fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginBottom: 10 }}>
                 Thông Tin Phê Duyệt &amp; Thù Lao:
               </div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8, fontSize: 13 }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                  <span style={{ color: '#64748B' }}>Người duyệt ca:</span>
-                  <span style={{ fontWeight: 600, color: '#0F172A' }}>{selectedOT.approver}</span>
+                  <span style={{ color: 'var(--text-muted, #64748B)' }}>Người duyệt ca:</span>
+                  <span style={{ fontWeight: 400, color: 'var(--text-primary, #0F172A)' }}>{selectedOT.approver}</span>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                  <span style={{ color: '#64748B' }}>Trạng thái:</span>
+                  <span style={{ color: 'var(--text-muted, #64748B)' }}>Trạng thái:</span>
                   <Tag color={selectedOT.status === 'Đã duyệt' ? 'success' : 'warning'}>
                     {selectedOT.status || 'Chờ duyệt'}
                   </Tag>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                  <span style={{ color: '#64748B' }}>Nội dung chi tiết:</span>
-                  <span style={{ fontWeight: 600, color: '#0F172A' }}>{selectedOT.reason}</span>
+                  <span style={{ color: 'var(--text-muted, #64748B)' }}>Nội dung chi tiết:</span>
+                  <span style={{ fontWeight: 400, color: 'var(--text-primary, #0F172A)' }}>{selectedOT.reason}</span>
                 </div>
               </div>
             </div>

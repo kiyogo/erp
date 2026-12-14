@@ -159,7 +159,7 @@ export const ColumnConfigModal: React.FC<ColumnConfigModalProps> = ({
   return (
     <Modal title={title} open={open} onCancel={onClose} footer={null} width={640}>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 14, marginTop: 14 }}>
-        <div style={{ fontSize: 13, color: '#64748B' }}>
+        <div style={{ fontSize: 13, color: 'var(--text-muted, #64748B)' }}>
           Bật tắt cột cần xem, thay đổi thứ tự hiển thị và tùy chỉnh độ rộng cột theo điểm ảnh (px). Cấu hình được lưu riêng cho bảng này.
         </div>
 

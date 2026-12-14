@@ -40,7 +40,7 @@ export const IdentityVerificationSuccessPage: React.FC = () => {
         justifyContent: 'center',
         fontFamily: 'var(--font)',
         boxSizing: 'border-box',
-        background: '#FFFFFF',
+        background: 'var(--bg-surface, #FFFFFF)',
       }}
     >
       {/* Top Success Badge */}
@@ -65,8 +65,8 @@ export const IdentityVerificationSuccessPage: React.FC = () => {
       <h2
         style={{
           fontSize: 22,
-          fontWeight: 700,
-          color: '#0F172A',
+          fontWeight: 400,
+          color: 'var(--text-primary, #0F172A)',
           margin: '0 0 8px 0',
           textAlign: 'center',
         }}
@@ -77,7 +77,7 @@ export const IdentityVerificationSuccessPage: React.FC = () => {
       <p
         style={{
           fontSize: 14,
-          color: '#64748B',
+          color: 'var(--text-muted, #64748B)',
           textAlign: 'center',
           lineHeight: 1.6,
           margin: '0 0 24px 0',
@@ -104,7 +104,7 @@ export const IdentityVerificationSuccessPage: React.FC = () => {
       >
         <DesktopOutlined style={{ fontSize: 24, color: '#16A34A', marginTop: 2 }} />
         <div>
-          <div style={{ fontWeight: 700, fontSize: 14, color: '#14532D', marginBottom: 2 }}>
+          <div style={{ fontWeight: 400, fontSize: 14, color: '#14532D', marginBottom: 2 }}>
             Tiếp tục trên máy tính
           </div>
           <div style={{ fontSize: 13, color: '#166534', lineHeight: 1.5 }}>
@@ -117,8 +117,8 @@ export const IdentityVerificationSuccessPage: React.FC = () => {
       <div
         style={{
           width: '100%',
-          background: '#F8FAFC',
-          border: '1px solid #E2E8F0',
+          background: 'var(--bg-subtle, #F8FAFC)',
+          border: '1px solid var(--border-color, #E2E8F0)',
           borderRadius: 12,
           padding: '16px 20px',
           marginBottom: 24,
@@ -130,12 +130,12 @@ export const IdentityVerificationSuccessPage: React.FC = () => {
             display: 'flex',
             alignItems: 'center',
             gap: 8,
-            fontWeight: 700,
+            fontWeight: 400,
             fontSize: 13.5,
-            color: '#0F172A',
+            color: 'var(--text-primary, #0F172A)',
             marginBottom: 14,
             paddingBottom: 10,
-            borderBottom: '1px solid #E2E8F0',
+            borderBottom: '1px solid var(--border-color, #E2E8F0)',
           }}
         >
           <SafetyCertificateOutlined style={{ color: '#009688', fontSize: 16 }} />
@@ -144,40 +144,40 @@ export const IdentityVerificationSuccessPage: React.FC = () => {
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: 10, fontSize: 13 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-            <span style={{ color: '#64748B' }}>Họ và tên:</span>
-            <strong style={{ color: '#0F172A' }}>{data.name || '-'}</strong>
+            <span style={{ color: 'var(--text-muted, #64748B)' }}>Họ và tên:</span>
+            <span style={{ color: 'var(--text-primary, #0F172A)' }}>{data.name || '-'}</span>
           </div>
 
           <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-            <span style={{ color: '#64748B' }}>Số CCCD:</span>
-            <strong style={{ color: '#009688', letterSpacing: 0.5 }}>{data.idNumber || '-'}</strong>
+            <span style={{ color: 'var(--text-muted, #64748B)' }}>Số CCCD:</span>
+            <span style={{ color: '#009688', letterSpacing: 0.5 }}>{data.idNumber || '-'}</span>
           </div>
 
           {data.birthDate && (
             <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-              <span style={{ color: '#64748B' }}>Ngày sinh:</span>
-              <span style={{ color: '#0F172A' }}>{data.birthDate}</span>
+              <span style={{ color: 'var(--text-muted, #64748B)' }}>Ngày sinh:</span>
+              <span style={{ color: 'var(--text-primary, #0F172A)' }}>{data.birthDate}</span>
             </div>
           )}
 
           {data.gender && (
             <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-              <span style={{ color: '#64748B' }}>Giới tính:</span>
-              <span style={{ color: '#0F172A' }}>{data.gender}</span>
+              <span style={{ color: 'var(--text-muted, #64748B)' }}>Giới tính:</span>
+              <span style={{ color: 'var(--text-primary, #0F172A)' }}>{data.gender}</span>
             </div>
           )}
 
           {data.residencePlace && (
             <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12 }}>
-              <span style={{ color: '#64748B', flexShrink: 0 }}>Nơi thường trú:</span>
-              <span style={{ color: '#0F172A', textAlign: 'right' }}>{data.residencePlace}</span>
+              <span style={{ color: 'var(--text-muted, #64748B)', flexShrink: 0 }}>Nơi thường trú:</span>
+              <span style={{ color: 'var(--text-primary, #0F172A)', textAlign: 'right' }}>{data.residencePlace}</span>
             </div>
           )}
 
           {data.certificateId && (
             <div style={{ display: 'flex', justifyContent: 'space-between', paddingTop: 6, borderTop: '1px dashed #E2E8F0' }}>
-              <span style={{ color: '#64748B' }}>Mã chứng thư:</span>
-              <span style={{ color: '#64748B', fontFamily: 'monospace', fontSize: 12 }}>{data.certificateId}</span>
+              <span style={{ color: 'var(--text-muted, #64748B)' }}>Mã chứng thư:</span>
+              <span style={{ color: 'var(--text-muted, #64748B)', fontFamily: 'monospace', fontSize: 12 }}>{data.certificateId}</span>
             </div>
           )}
         </div>
@@ -194,7 +194,7 @@ export const IdentityVerificationSuccessPage: React.FC = () => {
             color: '#FFFFFF',
             borderRadius: 8,
             height: 44,
-            fontWeight: 600,
+            fontWeight: 400,
             fontSize: 14,
             cursor: 'pointer',
             display: 'flex',

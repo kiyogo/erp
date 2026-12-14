@@ -55,7 +55,7 @@ export const SmartTableCellEditor: React.FC<SmartTableCellEditorProps> = ({
         border: '2px solid #009688',
         borderRadius: 4,
         outline: 'none',
-        background: '#FFFFFF',
+        background: 'var(--bg-surface, #FFFFFF)',
         boxShadow: '0 0 0 2px rgba(0, 150, 136, 0.2)',
         boxSizing: 'border-box',
       }}

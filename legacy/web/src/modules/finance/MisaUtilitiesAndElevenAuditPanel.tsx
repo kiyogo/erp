@@ -74,9 +74,9 @@ export const MisaUtilitiesAndElevenAuditPanel: React.FC<{ mode: 'elevenAudit' | 
 
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
           <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-            <span style={{ fontSize: 13, color: '#64748B' }}>Từ ngày:</span>
+            <span style={{ fontSize: 13, color: 'var(--text-muted, #64748B)' }}>Từ ngày:</span>
             <Input type="date" value={from} style={{ width: 150 }} onChange={(e: any) => setFrom(e.target.value)} />
-            <span style={{ fontSize: 13, color: '#64748B' }}>Đến ngày:</span>
+            <span style={{ fontSize: 13, color: 'var(--text-muted, #64748B)' }}>Đến ngày:</span>
             <Input type="date" value={to} style={{ width: 150 }} onChange={(e: any) => setTo(e.target.value)} />
             <Button
               type="primary"
@@ -109,19 +109,19 @@ export const MisaUtilitiesAndElevenAuditPanel: React.FC<{ mode: 'elevenAudit' | 
         {t && (
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: 12 }}>
             <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14 }}>
-              <div style={{ fontSize: 12, color: '#64748B' }}>Tổng số nhóm kiểm tra</div>
+              <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>Tổng số nhóm kiểm tra</div>
               <div style={{ fontSize: 20, marginTop: 4 }}>{t.totalGroups} nhóm</div>
             </div>
             <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14 }}>
-              <div style={{ fontSize: 12, color: '#64748B' }}>Nhóm đạt chuẩn</div>
+              <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>Nhóm đạt chuẩn</div>
               <div style={{ fontSize: 20, color: '#16A34A', marginTop: 4 }}>{t.passedGroups} nhóm</div>
             </div>
             <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14 }}>
-              <div style={{ fontSize: 12, color: '#64748B' }}>Cần rà soát (Cảnh báo)</div>
+              <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>Cần rà soát (Cảnh báo)</div>
               <div style={{ fontSize: 20, color: '#D97706', marginTop: 4 }}>{t.warnGroups} nhóm</div>
             </div>
             <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14 }}>
-              <div style={{ fontSize: 12, color: '#64748B' }}>Lỗi sai sót cần sửa</div>
+              <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>Lỗi sai sót cần sửa</div>
               <div style={{ fontSize: 20, color: '#DC2626', marginTop: 4 }}>{t.errorGroups} nhóm</div>
             </div>
           </div>
@@ -155,7 +155,7 @@ export const MisaUtilitiesAndElevenAuditPanel: React.FC<{ mode: 'elevenAudit' | 
                   <div>
                     <div>{row.summary}</div>
                     {Array.isArray(row.samples) && row.samples.length > 0 && (
-                      <div style={{ fontSize: 12, color: '#64748B', marginTop: 4 }}>
+                      <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 4 }}>
                         {row.samples.map((sp: any) => `[${sp.ref}] ${sp.detail}`).join(' · ')}
                       </div>
                     )}

@@ -17,9 +17,9 @@ const DOC_TYPE_ABBREVIATIONS: Record<string, string> = { 'Quyết định': 'QĐ
 type Tab = 'numbering' | 'signatures' | 'security' | 'retention';
 
 const card = (title: string, value: React.ReactNode, note: string, color: string) => (
-  <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 16 }}>
-    <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>{title}</div>
-    <div style={{ fontSize: 24, fontWeight: 800, color, marginTop: 4 }}>{value}</div>
+  <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 16 }}>
+    <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>{title}</div>
+    <div style={{ fontSize: 24, fontWeight: 400, color, marginTop: 4 }}>{value}</div>
     <div style={{ fontSize: 11.5, color, marginTop: 2 }}>{note}</div>
   </div>
 );
@@ -54,7 +54,7 @@ export const DocumentSettingsModule: React.FC = () => {
     { key: 'security', label: 'Độ mật, độ khẩn', icon: <LockOutlined /> },
     { key: 'retention', label: 'Lưu trữ', icon: <ClockCircleOutlined /> },
   ];
-  const box: React.CSSProperties = { background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 18, fontSize: 13, color: '#334155', lineHeight: 1.7 };
+  const box: React.CSSProperties = { background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 18, fontSize: 13, color: 'var(--text-secondary, #475569)', lineHeight: 1.7 };
 
   return (
     <div style={{ padding: '16px 10px', width: '100%', boxSizing: 'border-box' }}>
@@ -89,7 +89,7 @@ export const DocumentSettingsModule: React.FC = () => {
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 6 }}>
               {Object.entries(DOC_TYPE_ABBREVIATIONS).map(([type, abbreviation]) => <Tag key={type}>{type}: {abbreviation}</Tag>)}
             </div>
-            <div style={{ color: '#64748B', fontSize: 12, marginTop: 8 }}>Hợp đồng không bị kiểm dạng số vì mỗi doanh nghiệp đánh số riêng. Chữ viết tắt tên cơ quan, phòng ban do doanh nghiệp tự quy định.</div>
+            <div style={{ color: 'var(--text-muted, #64748B)', fontSize: 12, marginTop: 8 }}>Hợp đồng không bị kiểm dạng số vì mỗi doanh nghiệp đánh số riêng. Chữ viết tắt tên cơ quan, phòng ban do doanh nghiệp tự quy định.</div>
           </div>
         </div>
       )}
@@ -112,7 +112,7 @@ export const DocumentSettingsModule: React.FC = () => {
               } },
             ]} />
           </div>
-          <div style={{ color: '#64748B', fontSize: 12 }}>Hệ thống chưa kết nối dịch vụ ký số (USB token, HSM, ký từ xa) nên chưa ký số thật lên văn bản; con dấu điện tử chưa được hỗ trợ.</div>
+          <div style={{ color: 'var(--text-muted, #64748B)', fontSize: 12 }}>Hệ thống chưa kết nối dịch vụ ký số (USB token, HSM, ký từ xa) nên chưa ký số thật lên văn bản; con dấu điện tử chưa được hỗ trợ.</div>
         </div>
       )}
 
@@ -135,7 +135,7 @@ export const DocumentSettingsModule: React.FC = () => {
         <div style={box}>
           <div>Chứng từ, sổ kế toán (phạm vi tài chính, bảng lương, phiếu lương) không xóa vĩnh viễn được khỏi thùng rác cho tới hết năm thứ 10 kể từ năm tạo (Luật Kế toán 2015 Điều 41); vẫn khôi phục được.</div>
           <div>Văn bản đã hoàn tất trong sổ văn thư không mở lại được; nhật ký kiểm toán không có đường xóa hay sửa.</div>
-          <div style={{ color: '#64748B', fontSize: 12, marginTop: 8 }}>Chưa làm: thời hạn bảo quản từng loại tài liệu theo Luật Lưu trữ 2024, nộp lưu và tiêu hủy tài liệu hết giá trị.</div>
+          <div style={{ color: 'var(--text-muted, #64748B)', fontSize: 12, marginTop: 8 }}>Chưa làm: thời hạn bảo quản từng loại tài liệu theo Luật Lưu trữ 2024, nộp lưu và tiêu hủy tài liệu hết giá trị.</div>
         </div>
       )}
     </div>

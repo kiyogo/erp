@@ -205,24 +205,24 @@ export const AssetTransferModule: React.FC = () => {
     <div style={{ padding: '16px 10px', width: '100%', boxSizing: 'border-box' }}>
       {/* KPI Cards Top Header */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 14, marginBottom: 16 }}>
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 16 }}>
-          <div style={{ fontSize: 13, color: '#64748B' }}>Tổng số lệnh điều chuyển</div>
-          <div style={{ fontSize: 22, color: '#0F172A', marginTop: 4 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 16 }}>
+          <div style={{ fontSize: 13, color: 'var(--text-muted, #64748B)' }}>Tổng số lệnh điều chuyển</div>
+          <div style={{ fontSize: 22, color: 'var(--text-primary, #0F172A)', marginTop: 4 }}>
             {totalTransfers} lệnh
           </div>
-          <div style={{ fontSize: 12, color: '#64748B', marginTop: 2 }}>Luân chuyển giữa các chi nhánh</div>
+          <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>Luân chuyển giữa các chi nhánh</div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 16 }}>
-          <div style={{ fontSize: 13, color: '#64748B' }}>Đang trên đường vận chuyển</div>
-          <div style={{ fontSize: 22, color: '#2563EB', marginTop: 4 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 16 }}>
+          <div style={{ fontSize: 13, color: 'var(--text-muted, #64748B)' }}>Đang trên đường vận chuyển</div>
+          <div style={{ fontSize: 22, color: '#009688', marginTop: 4 }}>
             {inTransitCount} lô hàng
           </div>
-          <div style={{ fontSize: 12, color: '#2563EB', marginTop: 2 }}>Đang giao liên tỉnh / chuyển phát</div>
+          <div style={{ fontSize: 12, color: '#009688', marginTop: 2 }}>Đang giao liên tỉnh / chuyển phát</div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 16 }}>
-          <div style={{ fontSize: 13, color: '#64748B' }}>Chờ lãnh đạo phê duyệt</div>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 16 }}>
+          <div style={{ fontSize: 13, color: 'var(--text-muted, #64748B)' }}>Chờ lãnh đạo phê duyệt</div>
           <div style={{ fontSize: 22, color: '#D97706', marginTop: 4 }}>
             {pendingApprovalCount} lệnh chờ duyệt
           </div>
@@ -231,8 +231,8 @@ export const AssetTransferModule: React.FC = () => {
           </div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 16 }}>
-          <div style={{ fontSize: 13, color: '#64748B' }}>Đã hoàn tất điều chuyển</div>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 16 }}>
+          <div style={{ fontSize: 13, color: 'var(--text-muted, #64748B)' }}>Đã hoàn tất điều chuyển</div>
           <div style={{ fontSize: 22, color: '#009688', marginTop: 4 }}>
             {completedCount} tài sản
           </div>
@@ -311,7 +311,7 @@ export const AssetTransferModule: React.FC = () => {
                   <span style={{ color: '#009688', display: 'flex', alignItems: 'center', gap: 6 }}>
                     <SwapOutlined /> {r.transferCode}
                   </span>
-                  <div style={{ fontSize: 12, color: '#64748B', display: 'flex', alignItems: 'center', gap: 4, marginTop: 2 }}>
+                  <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', display: 'flex', alignItems: 'center', gap: 4, marginTop: 2 }}>
                     <CarOutlined /> {r.trackingCode}
                   </div>
                 </div>
@@ -322,8 +322,8 @@ export const AssetTransferModule: React.FC = () => {
               key: 'asset',
               render: (_: any, r: TransferItem) => (
                 <div>
-                  <div style={{ color: '#0F172A', fontSize: 14 }}>{r.assetName}</div>
-                  <div style={{ fontSize: 12, color: '#64748B' }}>
+                  <div style={{ color: 'var(--text-primary, #0F172A)', fontSize: 14 }}>{r.assetName}</div>
+                  <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>
                     Mã TS: <span style={{ color: '#009688' }}>{r.assetCode}</span> · Serial: <code>{r.serialNo}</code>
                   </div>
                 </div>
@@ -348,9 +348,9 @@ export const AssetTransferModule: React.FC = () => {
               key: 'time',
               render: (_: any, r: TransferItem) => (
                 <div>
-                  <div style={{ fontSize: 12, color: '#1E293B' }}>Gửi: {r.transferDate}</div>
-                  <div style={{ fontSize: 12, color: '#64748B' }}>Dự kiến: {r.expectedDeliveryDate}</div>
-                  <div style={{ fontSize: 12, color: '#2563EB' }}>Cước: {r.shippingCost.toLocaleString('vi-VN')} ₫</div>
+                  <div style={{ fontSize: 12, color: 'var(--text-primary, #0F172A)' }}>Gửi: {r.transferDate}</div>
+                  <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>Dự kiến: {r.expectedDeliveryDate}</div>
+                  <div style={{ fontSize: 12, color: '#009688' }}>Cước: {r.shippingCost.toLocaleString('vi-VN')} ₫</div>
                 </div>
               ),
             },
@@ -469,7 +469,7 @@ export const AssetTransferModule: React.FC = () => {
           </Form.Item>
 
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
-            <div style={{ background: '#FFFFFF', padding: 12, borderRadius: 8, border: '1px solid #E2E8F0' }}>
+            <div style={{ background: 'var(--bg-surface, #FFFFFF)', padding: 12, borderRadius: 8, border: '1px solid var(--border-color, #E2E8F0)' }}>
               <div style={{ fontSize: 14, color: '#991B1B', marginBottom: 8 }}>ĐƠN VỊ XUẤT ĐI:</div>
               <Form.Item name="fromLocation" label="Địa điểm gửi" rules={[{ required: true }]}>
                 <Input placeholder="Vị trí hiện tại của tài sản" />
@@ -482,7 +482,7 @@ export const AssetTransferModule: React.FC = () => {
               </Form.Item>
             </div>
 
-            <div style={{ background: '#FFFFFF', padding: 12, borderRadius: 8, border: '1px solid #E2E8F0' }}>
+            <div style={{ background: 'var(--bg-surface, #FFFFFF)', padding: 12, borderRadius: 8, border: '1px solid var(--border-color, #E2E8F0)' }}>
               <div style={{ fontSize: 14, color: '#166534', marginBottom: 8 }}>ĐƠN VỊ TIẾP NHẬN:</div>
               <Form.Item name="toLocation" label="Địa điểm nhận" rules={[{ required: true }]}>
                 <Input placeholder="Ví dụ: Chi nhánh, kho, phòng nhận tài sản" />
@@ -545,8 +545,8 @@ export const AssetTransferModule: React.FC = () => {
           <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
             {/* Header Document */}
             <div style={{ textAlign: 'center', borderBottom: '2px solid #009688', paddingBottom: 12 }}>
-              <div style={{ fontSize: 12, color: '#64748B', letterSpacing: 0.5 }}>{companyHeading(company)}</div>
-              <div style={{ fontSize: 16, color: '#0F172A', marginTop: 2 }}>
+              <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', letterSpacing: 0.5 }}>{companyHeading(company)}</div>
+              <div style={{ fontSize: 16, color: 'var(--text-primary, #0F172A)', marginTop: 2 }}>
                 LỆNH ĐIỀU CHUYỂN TÀI SẢN NỘI BỘ
               </div>
               <div style={{ fontSize: 13, color: '#009688' }}>
@@ -555,8 +555,8 @@ export const AssetTransferModule: React.FC = () => {
             </div>
 
             {/* Stepper Process Timeline */}
-            <div style={{ background: '#FFFFFF', padding: 16, borderRadius: 8, border: '1px solid #E2E8F0' }}>
-              <div style={{ fontSize: 14, color: '#0F172A', marginBottom: 12 }}>Tiến trình điều chuyển thực tế:</div>
+            <div style={{ background: 'var(--bg-surface, #FFFFFF)', padding: 16, borderRadius: 8, border: '1px solid var(--border-color, #E2E8F0)' }}>
+              <div style={{ fontSize: 14, color: 'var(--text-primary, #0F172A)', marginBottom: 12 }}>Tiến trình điều chuyển thực tế:</div>
               <Steps
                 direction="vertical"
                 current={
@@ -588,27 +588,27 @@ export const AssetTransferModule: React.FC = () => {
             </div>
 
             {/* Equipment Spec Table */}
-            <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 14, fontSize: 13 }}>
-              <div style={{ color: '#0F172A', marginBottom: 8 }}>Thông tin tài sản điều chuyển:</div>
+            <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14, fontSize: 13 }}>
+              <div style={{ color: 'var(--text-primary, #0F172A)', marginBottom: 8 }}>Thông tin tài sản điều chuyển:</div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                  <span style={{ color: '#64748B' }}>Tên thiết bị:</span>
+                  <span style={{ color: 'var(--text-muted, #64748B)' }}>Tên thiết bị:</span>
                   <span>{detailItem.assetName}</span>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                  <span style={{ color: '#64748B' }}>Mã tài sản:</span>
+                  <span style={{ color: 'var(--text-muted, #64748B)' }}>Mã tài sản:</span>
                   <span style={{ color: '#009688' }}>{detailItem.assetCode}</span>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                  <span style={{ color: '#64748B' }}>Số Serial:</span>
+                  <span style={{ color: 'var(--text-muted, #64748B)' }}>Số Serial:</span>
                   <code>{detailItem.serialNo}</code>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                  <span style={{ color: '#64748B' }}>Nguyên giá / Còn lại:</span>
+                  <span style={{ color: 'var(--text-muted, #64748B)' }}>Nguyên giá / Còn lại:</span>
                   <span>{detailItem.originalPrice.toLocaleString('vi-VN')} ₫ / <span style={{ color: '#16A34A' }}>{detailItem.netBookValue.toLocaleString('vi-VN')} ₫</span></span>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                  <span style={{ color: '#64748B' }}>Hiện trạng đóng gói:</span>
+                  <span style={{ color: 'var(--text-muted, #64748B)' }}>Hiện trạng đóng gói:</span>
                   <span>{detailItem.condition}</span>
                 </div>
                 {detailItem.receiveCondition && (
@@ -622,23 +622,23 @@ export const AssetTransferModule: React.FC = () => {
 
             {/* Locations Breakdown */}
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, fontSize: 13 }}>
-              <div style={{ background: '#FFFFFF', border: '1px solid #FECACA', padding: 10, borderRadius: 6 }}>
+              <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid #FECACA', padding: 10, borderRadius: 6 }}>
                 <div style={{ color: '#991B1B' }}>ĐIỂM ĐI:</div>
                 <div>{detailItem.fromLocation}</div>
-                <div style={{ color: '#64748B' }}>{detailItem.fromDepartment}</div>
+                <div style={{ color: 'var(--text-muted, #64748B)' }}>{detailItem.fromDepartment}</div>
                 <div>Phụ trách: <span>{detailItem.fromCustodian}</span></div>
               </div>
-              <div style={{ background: '#FFFFFF', border: '1px solid #BBF7D0', padding: 10, borderRadius: 6 }}>
+              <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid #BBF7D0', padding: 10, borderRadius: 6 }}>
                 <div style={{ color: '#166534' }}>ĐIỂM ĐẾN:</div>
                 <div>{detailItem.toLocation}</div>
-                <div style={{ color: '#64748B' }}>{detailItem.toDepartment}</div>
+                <div style={{ color: 'var(--text-muted, #64748B)' }}>{detailItem.toDepartment}</div>
                 <div>Phụ trách: <span>{detailItem.toCustodian}</span></div>
               </div>
             </div>
 
             {/* Reason */}
-            <div style={{ background: '#EFF6FF', border: '1px solid #BFDBFE', padding: 10, borderRadius: 6, fontSize: 13 }}>
-              <span style={{ color: '#1E40AF' }}>Mục đích điều chuyển: </span>
+            <div style={{ background: 'var(--color-accent-soft, #E0F2F1)', border: '1px solid var(--border-color, #E2E8F0)', padding: 10, borderRadius: 6, fontSize: 13 }}>
+              <span style={{ color: '#009688' }}>Mục đích điều chuyển: </span>
               <span>{detailItem.reason}</span>
             </div>
 
@@ -705,7 +705,7 @@ export const AssetTransferModule: React.FC = () => {
             />
 
             <div>
-              <label style={{ fontSize: 14, color: '#0F172A', display: 'block', marginBottom: 6 }}>
+              <label style={{ fontSize: 14, color: 'var(--text-primary, #0F172A)', display: 'block', marginBottom: 6 }}>
                 Đánh giá tình trạng ngoại quan và kỹ thuật khi nhận:
               </label>
               <Input.TextArea

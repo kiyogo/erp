@@ -134,7 +134,7 @@ export const AppLauncher: React.FC<AppLauncherProps> = ({ items, userKey, isDark
         >
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '16px 18px 12px' }}>
             <div>
-              <h2 style={{ margin: 0, fontSize: 17, fontWeight: 700, color: text }}>Ứng dụng</h2>
+              <h2 style={{ margin: 0, fontSize: 17, fontWeight: 400, color: text }}>Ứng dụng</h2>
               <div style={{ marginTop: 3, color: muted, fontSize: 12 }}>Mở nhanh các phân hệ bạn được phép sử dụng</div>
             </div>
             <button type="button" aria-label="Đóng trung tâm ứng dụng" onClick={() => setOpen(false)} style={{ width: 30, height: 30, border: 'none', borderRadius: 6, background: 'transparent', color: muted, cursor: 'pointer' }}>
@@ -166,7 +166,7 @@ export const AppLauncher: React.FC<AppLauncherProps> = ({ items, userKey, isDark
                 type="button"
                 aria-pressed={tab === item.id}
                 onClick={() => setTab(item.id)}
-                style={{ padding: '9px 0', border: 0, borderBottom: `2px solid ${tab === item.id ? '#009688' : 'transparent'}`, background: 'transparent', color: tab === item.id ? '#009688' : muted, fontSize: 13, fontWeight: tab === item.id ? 700 : 500, cursor: 'pointer' }}
+                style={{ padding: '9px 0', border: 0, borderBottom: `2px solid ${tab === item.id ? '#009688' : 'transparent'}`, background: 'transparent', color: tab === item.id ? '#009688' : muted, fontSize: 13, fontWeight: 400, cursor: 'pointer' }}
               >
                 {item.title}
               </button>
@@ -217,7 +217,7 @@ export const AppLauncher: React.FC<AppLauncherProps> = ({ items, userKey, isDark
                           {entry.icon || <AppstoreOutlined />}
                         </span>
                         <span style={{ minWidth: 0, display: 'flex', flexDirection: 'column', gap: 4 }}>
-                          <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontSize: 12.5, fontWeight: 600 }}>{entry.title}</span>
+                          <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontSize: 12.5, fontWeight: 400 }}>{entry.title}</span>
                           <span style={{ color: muted, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontSize: 11 }}>{entry.parentTitle || entry.category}</span>
                         </span>
                       </button>

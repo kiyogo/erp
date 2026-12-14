@@ -281,12 +281,12 @@ export const BusinessTravelModule: React.FC = () => {
 
   const columns = [
     {
-      title: 'Mã & Chuyến đi',
+      title: 'Mã và Chuyến đi',
       key: 'code',
       width: 160,
       render: (_: any, record: EnterpriseTravelRequest) => (
         <div>
-          <div style={{ fontWeight: 700, color: '#009688', display: 'flex', alignItems: 'center', gap: 6 }}>
+          <div style={{ fontWeight: 400, color: '#009688', display: 'flex', alignItems: 'center', gap: 6 }}>
             <CompassOutlined /> {record.travelCode}
           </div>
           <div style={{ marginTop: 2 }}>
@@ -303,23 +303,23 @@ export const BusinessTravelModule: React.FC = () => {
       width: 200,
       render: (_: any, record: EnterpriseTravelRequest) => (
         <div>
-          <div style={{ fontWeight: 700, color: '#0F172A', fontSize: 13 }}>{record.employeeName}</div>
-          <div style={{ fontSize: 11.5, color: '#64748B' }}>{record.position}</div>
-          <div style={{ fontSize: 11, color: '#2563EB', marginTop: 1 }}>{record.department}</div>
+          <div style={{ fontWeight: 400, color: 'var(--text-primary, #0F172A)', fontSize: 13 }}>{record.employeeName}</div>
+          <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)' }}>{record.position}</div>
+          <div style={{ fontSize: 11, color: '#009688', marginTop: 1 }}>{record.department}</div>
         </div>
       ),
     },
     {
-      title: 'Địa điểm & Thời gian',
+      title: 'Địa điểm và Thời gian',
       key: 'destination',
       render: (_: any, record: EnterpriseTravelRequest) => (
         <div>
-          <div style={{ fontWeight: 700, color: '#0F172A', fontSize: 13.5 }}>
+          <div style={{ fontWeight: 400, color: 'var(--text-primary, #0F172A)', fontSize: 13.5 }}>
             <EnvironmentOutlined style={{ color: '#DC2626', marginRight: 4 }} />
             {record.destination}
           </div>
-          <div style={{ fontSize: 12, color: '#334155', marginTop: 2 }}>{record.purpose}</div>
-          <div style={{ fontSize: 11.5, color: '#64748B', marginTop: 3 }}>
+          <div style={{ fontSize: 12, color: 'var(--text-secondary, #475569)', marginTop: 2 }}>{record.purpose}</div>
+          <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)', marginTop: 3 }}>
             <CalendarOutlined /> {record.startDate} ➔ {record.endDate} ({record.daysCount} ngày) · {record.hotelName}
           </div>
         </div>
@@ -332,10 +332,10 @@ export const BusinessTravelModule: React.FC = () => {
       render: (_: any, r: EnterpriseTravelRequest) => (
         <div>
           <div>
-            Dự toán: <strong style={{ color: '#16A34A' }}>{r.budgetEstimated.toLocaleString('vi-VN')} ₫</strong>
+            Dự toán: <span style={{ color: '#16A34A' }}>{r.budgetEstimated.toLocaleString('vi-VN')} ₫</span>
           </div>
-          <div style={{ fontSize: 11.5, color: '#64748B', marginTop: 2 }}>
-            Tạm ứng: <span style={{ color: '#2563EB', fontWeight: 600 }}>{r.advanceAmount.toLocaleString('vi-VN')} ₫</span>
+          <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>
+            Tạm ứng: <span style={{ color: '#009688', fontWeight: 400 }}>{r.advanceAmount.toLocaleString('vi-VN')} ₫</span>
           </div>
         </div>
       ),
@@ -364,7 +364,6 @@ export const BusinessTravelModule: React.FC = () => {
           {user?.role === 'ADMIN' && record.status === 'Chờ lãnh đạo duyệt' && (
             <>
               <Button
-                size="small"
                 type="primary"
                 icon={<CheckCircleOutlined />}
                 loading={actingKey === record.key}
@@ -375,7 +374,6 @@ export const BusinessTravelModule: React.FC = () => {
                 Duyệt
               </Button>
               <Button
-                size="small"
                 danger
                 icon={<CloseCircleOutlined />}
                 loading={actingKey === record.key}
@@ -388,7 +386,6 @@ export const BusinessTravelModule: React.FC = () => {
             </>
           )}
           <Button
-            size="small"
             icon={<EyeOutlined />}
             onClick={() => {
               setSelectedTravel(record);
@@ -406,34 +403,34 @@ export const BusinessTravelModule: React.FC = () => {
     <div style={{ padding: '16px 10px', width: '100%', boxSizing: 'border-box' }}>
       {/* 4 KPI Metric Cards Top Header */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 14, marginBottom: 16 }}>
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Tổng kinh phí công tác phí duyệt</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#16A34A', marginTop: 4 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Tổng kinh phí công tác phí duyệt</div>
+          <div style={{ fontSize: 24, fontWeight: 400, color: '#16A34A', marginTop: 4 }}>
             {totalBudget.toLocaleString('vi-VN')} ₫
           </div>
           <div style={{ fontSize: 11.5, color: '#16A34A', marginTop: 2 }}>Tổng dự toán của các chuyến đã duyệt</div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Chuyến công tác đang diễn ra</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#2563EB', marginTop: 4 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Chuyến công tác đang diễn ra</div>
+          <div style={{ fontSize: 24, fontWeight: 400, color: '#009688', marginTop: 4 }}>
             {ongoingCount} chuyến trong thời gian công tác
           </div>
-          <div style={{ fontSize: 11.5, color: '#2563EB', marginTop: 2 }}>Theo lịch trình đã được duyệt</div>
+          <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>Theo lịch trình đã được duyệt</div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Đề xuất chờ phê duyệt</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#D97706', marginTop: 4 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Đề xuất chờ phê duyệt</div>
+          <div style={{ fontSize: 24, fontWeight: 400, color: '#D97706', marginTop: 4 }}>
             {pendingCount} đề xuất mới
           </div>
           <div style={{ fontSize: 11.5, color: '#D97706', marginTop: 2 }}>Chờ tài khoản có quyền duyệt xử lý</div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Đề xuất trong danh sách</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#7C3AED', marginTop: 4 }}>{data.length}</div>
-          <div style={{ fontSize: 11.5, color: '#64748B', marginTop: 2 }}>Dữ liệu hồ sơ công tác đã lưu</div>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Đề xuất trong danh sách</div>
+          <div style={{ fontSize: 24, fontWeight: 400, color: '#7C3AED', marginTop: 4 }}>{data.length}</div>
+          <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>Dữ liệu hồ sơ công tác đã lưu</div>
         </div>
       </div>
 
@@ -449,13 +446,12 @@ export const BusinessTravelModule: React.FC = () => {
           ].map((tab) => (
             <Button
               key={tab.key}
-              size="small"
               onClick={() => setStatusFilter(tab.key)}
               style={{
                 backgroundColor: statusFilter === tab.key ? '#E0F2F1' : '#FFFFFF',
                 borderColor: statusFilter === tab.key ? '#009688' : '#CBD5E1',
                 color: statusFilter === tab.key ? '#00796B' : '#475569',
-                fontWeight: statusFilter === tab.key ? 700 : 500,
+                fontWeight: 400,
               }}
             >
               {tab.label}
@@ -569,7 +565,7 @@ export const BusinessTravelModule: React.FC = () => {
             </Form.Item>
           </div>
 
-          <div style={{ fontSize: 12, color: '#64748B', marginTop: 2 }}>
+          <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>
             Số ngày tự tính theo ngày bắt đầu/kết thúc. Dự toán và tạm ứng là thông tin đề xuất, chưa tạo lệnh chi hoặc giao dịch ngân hàng.
           </div>
 
@@ -592,11 +588,11 @@ export const BusinessTravelModule: React.FC = () => {
         {selectedTravel && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
             {/* Header Box */}
-            <div style={{ background: '#F8FAFC', padding: 16, borderRadius: 8, border: '1px solid #E2E8F0' }}>
+            <div style={{ background: 'var(--bg-subtle, #F8FAFC)', padding: 16, borderRadius: 8, border: '1px solid var(--border-color, #E2E8F0)' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
                 <div>
-                  <div style={{ fontSize: 13, color: '#009688', fontWeight: 800 }}>{selectedTravel.travelCode}</div>
-                  <div style={{ fontSize: 16, fontWeight: 800, color: '#0F172A', marginTop: 4 }}>
+                  <div style={{ fontSize: 13, color: '#009688', fontWeight: 400 }}>{selectedTravel.travelCode}</div>
+                  <div style={{ fontSize: 16, fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginTop: 4 }}>
                     {selectedTravel.destination}
                   </div>
                 </div>
@@ -605,96 +601,96 @@ export const BusinessTravelModule: React.FC = () => {
                 </Tag>
               </div>
 
-              <div style={{ fontSize: 12.5, color: '#334155', marginTop: 8 }}>
-                Mục đích: <strong>{selectedTravel.purpose}</strong>
+              <div style={{ fontSize: 12.5, color: 'var(--text-secondary, #475569)', marginTop: 8 }}>
+                Mục đích: <span>{selectedTravel.purpose}</span>
               </div>
             </div>
 
             {/* Travel Info Grid */}
-            <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 14 }}>
-              <div style={{ fontSize: 13, fontWeight: 700, color: '#0F172A', marginBottom: 8, display: 'flex', alignItems: 'center', gap: 6 }}>
+            <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14 }}>
+              <div style={{ fontSize: 13, fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginBottom: 8, display: 'flex', alignItems: 'center', gap: 6 }}>
                 <TeamOutlined style={{ color: '#009688' }} /> Nhân Sự &amp; Lịch Trình Chuyến Đi:
               </div>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, fontSize: 12.5 }}>
                 <div>
-                  <span style={{ color: '#64748B' }}>Cán bộ đi công tác:</span>
-                  <div style={{ fontWeight: 700, color: '#0F172A' }}>
+                  <span style={{ color: 'var(--text-muted, #64748B)' }}>Cán bộ đi công tác:</span>
+                  <div style={{ fontWeight: 400, color: 'var(--text-primary, #0F172A)' }}>
                     {selectedTravel.employeeName} ({selectedTravel.empCode})
                   </div>
                 </div>
                 <div>
-                  <span style={{ color: '#64748B' }}>Chức danh / Phòng ban:</span>
-                  <div style={{ fontWeight: 700, color: '#2563EB' }}>
+                  <span style={{ color: 'var(--text-muted, #64748B)' }}>Chức danh / Phòng ban:</span>
+                  <div style={{ fontWeight: 400, color: '#009688' }}>
                     {selectedTravel.position} · {selectedTravel.department}
                   </div>
                 </div>
                 <div>
-                  <span style={{ color: '#64748B' }}>Thời gian:</span>
-                  <div style={{ fontWeight: 700, color: '#0F172A' }}>
+                  <span style={{ color: 'var(--text-muted, #64748B)' }}>Thời gian:</span>
+                  <div style={{ fontWeight: 400, color: 'var(--text-primary, #0F172A)' }}>
                     {selectedTravel.startDate} ➔ {selectedTravel.endDate} ({selectedTravel.daysCount} ngày)
                   </div>
                 </div>
                 <div>
-                  <span style={{ color: '#64748B' }}>Người xử lý:</span>
-                  <div style={{ fontWeight: 700, color: '#0F172A' }}>{selectedTravel.approver}</div>
+                  <span style={{ color: 'var(--text-muted, #64748B)' }}>Người xử lý:</span>
+                  <div style={{ fontWeight: 400, color: 'var(--text-primary, #0F172A)' }}>{selectedTravel.approver}</div>
                 </div>
                 <div>
-                  <span style={{ color: '#64748B' }}>Người lập:</span>
-                  <div style={{ fontWeight: 700, color: '#0F172A' }}>{selectedTravel.requester || 'Chưa ghi nhận'}</div>
+                  <span style={{ color: 'var(--text-muted, #64748B)' }}>Người lập:</span>
+                  <div style={{ fontWeight: 400, color: 'var(--text-primary, #0F172A)' }}>{selectedTravel.requester || 'Chưa ghi nhận'}</div>
                 </div>
                 <div>
-                  <span style={{ color: '#64748B' }}>Thời điểm xử lý:</span>
-                    <div style={{ fontWeight: 700, color: '#0F172A' }}>{(selectedTravel.approvedAt || selectedTravel.rejectedAt) ? new Date(selectedTravel.approvedAt || selectedTravel.rejectedAt!).toLocaleString('vi-VN') : 'Chưa xử lý'}</div>
+                  <span style={{ color: 'var(--text-muted, #64748B)' }}>Thời điểm xử lý:</span>
+                    <div style={{ fontWeight: 400, color: 'var(--text-primary, #0F172A)' }}>{(selectedTravel.approvedAt || selectedTravel.rejectedAt) ? new Date(selectedTravel.approvedAt || selectedTravel.rejectedAt!).toLocaleString('vi-VN') : 'Chưa xử lý'}</div>
                 </div>
               </div>
               {selectedTravel.rejectionReason && <div style={{ color: '#B91C1C', fontSize: 12.5, marginTop: 10 }}>Lý do từ chối: {selectedTravel.rejectionReason}</div>}
             </div>
 
             {/* Logistics & Bookings */}
-            <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 14 }}>
-              <div style={{ fontSize: 13, fontWeight: 700, color: '#0F172A', marginBottom: 8, display: 'flex', alignItems: 'center', gap: 6 }}>
-                <CompassOutlined style={{ color: '#2563EB' }} /> Thông Tin Phương Tiện &amp; Lưu Trú:
+            <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14 }}>
+              <div style={{ fontSize: 13, fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginBottom: 8, display: 'flex', alignItems: 'center', gap: 6 }}>
+                <CompassOutlined style={{ color: '#009688' }} /> Thông Tin Phương Tiện &amp; Lưu Trú:
               </div>
-              <div style={{ fontSize: 12.5, color: '#334155', display: 'flex', flexDirection: 'column', gap: 6 }}>
-                <div><SendOutlined style={{ color: '#0284C7', marginRight: 6 }} />Vé máy bay: <strong>{selectedTravel.flightTicket}</strong></div>
-                <div><HomeOutlined style={{ color: '#F59E0B', marginRight: 6 }} />Khách sạn: <strong>{selectedTravel.hotelName}</strong></div>
+              <div style={{ fontSize: 12.5, color: 'var(--text-secondary, #475569)', display: 'flex', flexDirection: 'column', gap: 6 }}>
+                <div><SendOutlined style={{ color: '#0284C7', marginRight: 6 }} />Vé máy bay: <span>{selectedTravel.flightTicket}</span></div>
+                <div><HomeOutlined style={{ color: '#F59E0B', marginRight: 6 }} />Khách sạn: <span>{selectedTravel.hotelName}</span></div>
               </div>
             </div>
 
             {/* Financial Breakdown */}
-            <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 14, background: '#F0FDF4' }}>
-              <div style={{ fontSize: 13, fontWeight: 700, color: '#166534', marginBottom: 8, display: 'flex', alignItems: 'center', gap: 6 }}>
+            <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14, background: '#F0FDF4' }}>
+              <div style={{ fontSize: 13, fontWeight: 400, color: '#166534', marginBottom: 8, display: 'flex', alignItems: 'center', gap: 6 }}>
                 <DollarOutlined /> Quyết Toán Tài Chính &amp; Hoàn Ứng Công Tác Phí:
               </div>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 10, fontSize: 12.5 }}>
                 <div>
                     <span style={{ color: '#15803D' }}>Dự toán:</span>
-                  <div style={{ fontWeight: 800, color: '#166534', fontSize: 13.5 }}>
+                  <div style={{ fontWeight: 400, color: '#166534', fontSize: 13.5 }}>
                     {(Number(selectedTravel.budgetEstimated) || 0).toLocaleString('vi-VN')} ₫
                   </div>
                 </div>
                 <div>
                     <span style={{ color: '#15803D' }}>Tạm ứng đề xuất:</span>
-                  <div style={{ fontWeight: 800, color: '#2563EB', fontSize: 13.5 }}>
+                  <div style={{ fontWeight: 400, color: '#009688', fontSize: 13.5 }}>
                     {(Number(selectedTravel.advanceAmount) || 0).toLocaleString('vi-VN')} ₫
                   </div>
                 </div>
                 <div>
                   <span style={{ color: '#15803D' }}>Chi phí thực tế:</span>
-                  <div style={{ fontWeight: 800, color: '#DC2626', fontSize: 13.5 }}>
+                  <div style={{ fontWeight: 400, color: '#DC2626', fontSize: 13.5 }}>
                     {Number(selectedTravel.actualExpense) > 0 ? `${Number(selectedTravel.actualExpense).toLocaleString('vi-VN')} ₫` : 'Chưa ghi nhận'}
                   </div>
                 </div>
               </div>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 10, flexWrap: 'wrap' }}>
                 <Tag color={selectedTravel.settlementStatus === 'Đã quyết toán xong' ? 'success' : selectedTravel.settlementStatus === 'Chờ nộp hóa đơn đỏ' ? 'warning' : 'default'}>{selectedTravel.settlementStatus || 'Chưa quyết toán'}</Tag>
-                {selectedTravel.invoiceReference && <span style={{ fontSize: 12 }}>Mã chứng từ: <strong>{selectedTravel.invoiceReference}</strong></span>}
-                {user?.role === 'ADMIN' && selectedTravel.invoiceFileId && <Button size="small" onClick={async () => {
+                {selectedTravel.invoiceReference && <span style={{ fontSize: 12 }}>Mã chứng từ: <span>{selectedTravel.invoiceReference}</span></span>}
+                {user?.role === 'ADMIN' && selectedTravel.invoiceFileId && <Button onClick={async () => {
                   try { const file = await filesApi.download(selectedTravel.invoiceFileId!); downloadFile(selectedTravel.invoiceFileName || 'chung_tu_cong_tac', file.data); }
                   catch (error: any) { message.error(error?.response?.data?.message || 'Không tải được tệp chứng từ.'); }
                 }}>Tải {selectedTravel.invoiceFileName || 'chứng từ'}</Button>}
               </div>
-              {selectedTravel.settlementRecordedAt && <div style={{ color: '#64748B', fontSize: 12, marginTop: 6 }}>Cập nhật bởi {selectedTravel.settlementRecordedBy || '-'} lúc {new Date(selectedTravel.settlementRecordedAt).toLocaleString('vi-VN')}{selectedTravel.settlementNote ? ` · ${selectedTravel.settlementNote}` : ''}</div>}
+              {selectedTravel.settlementRecordedAt && <div style={{ color: 'var(--text-muted, #64748B)', fontSize: 12, marginTop: 6 }}>Cập nhật bởi {selectedTravel.settlementRecordedBy || '-'} lúc {new Date(selectedTravel.settlementRecordedAt).toLocaleString('vi-VN')}{selectedTravel.settlementNote ? ` · ${selectedTravel.settlementNote}` : ''}</div>}
             </div>
 
             {/* Action Buttons */}
@@ -716,7 +712,7 @@ export const BusinessTravelModule: React.FC = () => {
                 Ghi quyết toán nội bộ
               </Button>}
             </div>
-            <div style={{ color: '#64748B', fontSize: 11.5 }}>Quyết toán này lưu chi phí và chứng từ nội bộ; chưa ghi Sổ Cái, thu/hoàn tiền hoặc xác nhận giao dịch ngân hàng.</div>
+            <div style={{ color: 'var(--text-muted, #64748B)', fontSize: 11.5 }}>Quyết toán này lưu chi phí và chứng từ nội bộ; chưa ghi Sổ Cái, thu/hoàn tiền hoặc xác nhận giao dịch ngân hàng.</div>
           </div>
         )}
       </Drawer>
@@ -730,7 +726,7 @@ export const BusinessTravelModule: React.FC = () => {
             <Input maxLength={120} placeholder="Nhập số hóa đơn hoặc mã chứng từ" />
           </Form.Item>
           <div style={{ marginBottom: 14 }}>
-            <label style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 6 }}>Tệp chứng từ (PDF/JPG/PNG, tối đa 20 MB)</label>
+            <label style={{ display: 'block', fontSize: 13, fontWeight: 400, marginBottom: 6 }}>Tệp chứng từ (PDF/JPG/PNG, tối đa 20 MB)</label>
             <input type="file" accept=".pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/jpeg,image/png,image/webp" disabled={settlementSaving} onChange={(event) => {
               const file = event.target.files?.[0] || null;
               if (!file) { setInvoiceFile(null); return; }
@@ -738,11 +734,11 @@ export const BusinessTravelModule: React.FC = () => {
               if (!/\.(pdf|jpe?g|png|webp)$/i.test(file.name)) { message.error('Chỉ nhận tệp PDF, JPG, PNG hoặc WEBP.'); event.target.value = ''; setInvoiceFile(null); return; }
               setInvoiceFile(file);
             }} />
-            {invoiceFile && <div style={{ fontSize: 12, color: '#475569', marginTop: 5 }}>Tệp mới: {invoiceFile.name}</div>}
-            {!invoiceFile && settlingTravel?.invoiceFileName && <div style={{ fontSize: 12, color: '#475569', marginTop: 5 }}>Đã lưu: {settlingTravel.invoiceFileName} (để trống nếu giữ tệp hiện tại)</div>}
+            {invoiceFile && <div style={{ fontSize: 12, color: 'var(--text-secondary, #475569)', marginTop: 5 }}>Tệp mới: {invoiceFile.name}</div>}
+            {!invoiceFile && settlingTravel?.invoiceFileName && <div style={{ fontSize: 12, color: 'var(--text-secondary, #475569)', marginTop: 5 }}>Đã lưu: {settlingTravel.invoiceFileName} (để trống nếu giữ tệp hiện tại)</div>}
           </div>
           <Form.Item name="settlementNote" label="Ghi chú quyết toán"><Input.TextArea rows={3} maxLength={1000} /></Form.Item>
-          <div style={{ fontSize: 12, color: '#64748B' }}>Có thể lưu chi phí trước, hồ sơ sẽ chờ hóa đơn cho đến khi thêm mã tham chiếu hoặc tệp chứng từ. Thao tác không tạo bút toán hay lệnh chuyển tiền.</div>
+          <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>Có thể lưu chi phí trước, hồ sơ sẽ chờ hóa đơn cho đến khi thêm mã tham chiếu hoặc tệp chứng từ. Thao tác không tạo bút toán hay lệnh chuyển tiền.</div>
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 18 }}>
             <Button onClick={() => setSettlementOpen(false)} disabled={settlementSaving}>Hủy</Button>
             <Button type="primary" htmlType="submit" loading={settlementSaving} disabled={settlementSaving} style={{ backgroundColor: '#009688', borderColor: '#009688' }}>Lưu quyết toán</Button>

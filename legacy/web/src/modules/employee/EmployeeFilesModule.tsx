@@ -152,7 +152,7 @@ export const EmployeeFilesModule: React.FC = () => {
       case 'ZIP':
         return <FileZipOutlined style={{ color: '#F59E0B', fontSize: 20 }} />;
       default:
-        return <FileTextOutlined style={{ color: '#64748B', fontSize: 20 }} />;
+        return <FileTextOutlined style={{ color: 'var(--text-muted, #64748B)', fontSize: 20 }} />;
     }
   };
 
@@ -164,9 +164,9 @@ export const EmployeeFilesModule: React.FC = () => {
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
           {getFileIcon(record.fileType)}
           <div>
-            <div style={{ fontWeight: 600, color: '#1E293B', fontSize: 13 }}>{record.name}</div>
+            <div style={{ fontWeight: 400, color: 'var(--text-primary, #0F172A)', fontSize: 13 }}>{record.name}</div>
             {record.description && (
-              <div style={{ fontSize: 11.5, color: '#64748B', marginTop: 1 }}>{record.description}</div>
+              <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)', marginTop: 1 }}>{record.description}</div>
             )}
           </div>
         </div>
@@ -180,12 +180,12 @@ export const EmployeeFilesModule: React.FC = () => {
       render: (cat: string) => (
         <span
           style={{
-            background: '#F1F5F9',
-            color: '#475569',
+            background: 'var(--bg-subtle, #F8FAFC)',
+            color: 'var(--text-secondary, #475569)',
             padding: '3px 8px',
             borderRadius: 4,
             fontSize: 12,
-            fontWeight: 500,
+            fontWeight: 400,
           }}
         >
           {cat}
@@ -197,21 +197,21 @@ export const EmployeeFilesModule: React.FC = () => {
       dataIndex: 'size',
       key: 'size',
       width: 100,
-      render: (s: string) => <span style={{ color: '#64748B', fontSize: 12.5 }}>{s}</span>,
+      render: (s: string) => <span style={{ color: 'var(--text-muted, #64748B)', fontSize: 12.5 }}>{s}</span>,
     },
     {
       title: 'Ngày cập nhật',
       dataIndex: 'uploadDate',
       key: 'uploadDate',
       width: 120,
-      render: (d: string) => <span style={{ color: '#334155', fontSize: 12.5 }}>{d}</span>,
+      render: (d: string) => <span style={{ color: 'var(--text-secondary, #475569)', fontSize: 12.5 }}>{d}</span>,
     },
     {
       title: 'Đơn vị ban hành / Cấp',
       dataIndex: 'issuedBy',
       key: 'issuedBy',
       width: 180,
-      render: (i: string) => <span style={{ color: '#1E293B', fontSize: 12.5, fontWeight: 500 }}>{i}</span>,
+      render: (i: string) => <span style={{ color: 'var(--text-primary, #0F172A)', fontSize: 12.5, fontWeight: 400 }}>{i}</span>,
     },
     {
       title: 'Trạng thái',
@@ -240,7 +240,7 @@ export const EmployeeFilesModule: React.FC = () => {
               padding: '2px 8px',
               borderRadius: 4,
               fontSize: 12,
-              fontWeight: 500,
+              fontWeight: 400,
               background: bg,
               color: color,
             }}
@@ -265,7 +265,7 @@ export const EmployeeFilesModule: React.FC = () => {
             title="Xem chi tiết"
             style={{
               background: 'transparent',
-              border: '1px solid #E2E8F0',
+              border: '1px solid var(--border-color, #E2E8F0)',
               borderRadius: 4,
               padding: '4px 7px',
               cursor: 'pointer',
@@ -281,11 +281,11 @@ export const EmployeeFilesModule: React.FC = () => {
             title="Tải xuống"
             style={{
               background: 'transparent',
-              border: '1px solid #E2E8F0',
+              border: '1px solid var(--border-color, #E2E8F0)',
               borderRadius: 4,
               padding: '4px 7px',
               cursor: 'pointer',
-              color: '#2563EB',
+              color: '#009688',
               display: 'flex',
               alignItems: 'center',
             }}
@@ -318,8 +318,8 @@ export const EmployeeFilesModule: React.FC = () => {
       {/* Header Bar */}
       <div
         style={{
-          background: '#FFFFFF',
-          border: '1px solid #E0E0E0',
+          background: 'var(--bg-surface, #FFFFFF)',
+          border: '1px solid var(--border-color, #E2E8F0)',
           borderRadius: 8,
           padding: '16px 10px',
           marginBottom: 16,
@@ -347,8 +347,8 @@ export const EmployeeFilesModule: React.FC = () => {
             <FolderOpenOutlined />
           </div>
           <div>
-            <h2 style={{ margin: 0, fontSize: 16, fontWeight: 600, color: '#1E293B' }}>Tài liệu &amp; Hồ sơ đính kèm</h2>
-            <div style={{ fontSize: 12.5, color: '#64748B', marginTop: 2 }}>
+            <h2 style={{ margin: 0, fontSize: 16, fontWeight: 400, color: 'var(--text-primary, #0F172A)' }}>Tài liệu và Hồ sơ đính kèm</h2>
+            <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>
               Quản lý toàn bộ hồ sơ nhân sự cá nhân, bằng cấp, chứng chỉ và văn bản số hóa
             </div>
           </div>
@@ -378,8 +378,8 @@ export const EmployeeFilesModule: React.FC = () => {
       {/* Filter & Search Toolbar */}
       <div
         style={{
-          background: '#FFFFFF',
-          border: '1px solid #E0E0E0',
+          background: 'var(--bg-surface, #FFFFFF)',
+          border: '1px solid var(--border-color, #E2E8F0)',
           borderRadius: 8,
           padding: '12px 16px',
           marginBottom: 16,
@@ -415,13 +415,13 @@ export const EmployeeFilesModule: React.FC = () => {
           />
         </div>
 
-        <div style={{ fontSize: 13, color: '#64748B' }}>
-          Tổng cộng: <strong>{filteredFiles.length}</strong> tệp tài liệu
+        <div style={{ fontSize: 13, color: 'var(--text-muted, #64748B)' }}>
+          Tổng cộng: <span>{filteredFiles.length}</span> tệp tài liệu
         </div>
       </div>
 
       {/* Table Content */}
-      <div style={{ background: '#FFFFFF', border: '1px solid #E0E0E0', borderRadius: 8, overflow: 'hidden' }}>
+      <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, overflow: 'hidden' }}>
         <KTable columns={columns} dataSource={filteredFiles} rowKey="key" pagination={{ pageSize: 10 }} scroll={{ x: 'max-content' }} />
       </div>
 
@@ -460,7 +460,7 @@ export const EmployeeFilesModule: React.FC = () => {
           </Form.Item>
           <div style={{ marginTop: -12, marginBottom: 14, display: 'flex', alignItems: 'center', gap: 8 }}>
             <Button icon={<UploadOutlined />} onClick={() => setFilePickerOpen(true)}>Chọn tệp</Button>
-            <span style={{ fontSize: 12, color: '#64748B' }}>{selectedUploadFile ? `${selectedUploadFile.name} · ${formatStoredSize(selectedUploadFile.size)}` : 'Chưa chọn tệp từ thiết bị'}</span>
+            <span style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>{selectedUploadFile ? `${selectedUploadFile.name} · ${formatStoredSize(selectedUploadFile.size)}` : 'Chưa chọn tệp từ thiết bị'}</span>
           </div>
 
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
@@ -526,8 +526,8 @@ export const EmployeeFilesModule: React.FC = () => {
           <div style={{ display: 'flex', flexDirection: 'column', gap: 16, paddingTop: 8 }}>
             <div
               style={{
-                background: '#F8FAFC',
-                border: '1px solid #E2E8F0',
+                background: 'var(--bg-subtle, #F8FAFC)',
+                border: '1px solid var(--border-color, #E2E8F0)',
                 borderRadius: 8,
                 padding: 16,
                 display: 'flex',
@@ -537,8 +537,8 @@ export const EmployeeFilesModule: React.FC = () => {
             >
               {getFileIcon(selectedFile.fileType)}
               <div style={{ flex: 1 }}>
-                <div style={{ fontSize: 14, fontWeight: 600, color: '#1E293B' }}>{selectedFile.name}</div>
-                <div style={{ fontSize: 12, color: '#64748B', marginTop: 2 }}>
+                <div style={{ fontSize: 14, fontWeight: 400, color: 'var(--text-primary, #0F172A)' }}>{selectedFile.name}</div>
+                <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>
                   Dung lượng: {selectedFile.size} • Định dạng: {selectedFile.fileType}
                 </div>
               </div>
@@ -546,51 +546,51 @@ export const EmployeeFilesModule: React.FC = () => {
 
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, fontSize: 13 }}>
               <div>
-                <span style={{ color: '#64748B', display: 'block', fontSize: 12 }}>Phân loại:</span>
-                <span style={{ fontWeight: 500, color: '#1E293B' }}>{selectedFile.category}</span>
+                <span style={{ color: 'var(--text-muted, #64748B)', display: 'block', fontSize: 12 }}>Phân loại:</span>
+                <span style={{ fontWeight: 400, color: 'var(--text-primary, #0F172A)' }}>{selectedFile.category}</span>
               </div>
               <div>
-                <span style={{ color: '#64748B', display: 'block', fontSize: 12 }}>Ngày tải lên:</span>
-                <span style={{ fontWeight: 500, color: '#1E293B' }}>{selectedFile.uploadDate}</span>
+                <span style={{ color: 'var(--text-muted, #64748B)', display: 'block', fontSize: 12 }}>Ngày tải lên:</span>
+                <span style={{ fontWeight: 400, color: 'var(--text-primary, #0F172A)' }}>{selectedFile.uploadDate}</span>
               </div>
               <div>
-                <span style={{ color: '#64748B', display: 'block', fontSize: 12 }}>Đơn vị ban hành:</span>
-                <span style={{ fontWeight: 500, color: '#1E293B' }}>{selectedFile.issuedBy}</span>
+                <span style={{ color: 'var(--text-muted, #64748B)', display: 'block', fontSize: 12 }}>Đơn vị ban hành:</span>
+                <span style={{ fontWeight: 400, color: 'var(--text-primary, #0F172A)' }}>{selectedFile.issuedBy}</span>
               </div>
               <div>
-                <span style={{ color: '#64748B', display: 'block', fontSize: 12 }}>Trạng thái xác thực:</span>
-                <span style={{ fontWeight: 500, color: '#16A34A' }}>{selectedFile.status}</span>
+                <span style={{ color: 'var(--text-muted, #64748B)', display: 'block', fontSize: 12 }}>Trạng thái xác thực:</span>
+                <span style={{ fontWeight: 400, color: '#16A34A' }}>{selectedFile.status}</span>
               </div>
             </div>
 
             {selectedFile.status === 'Đã ký số' ? (
               <div style={{ background: '#ECFDF5', border: '1px solid #A7F3D0', borderRadius: 8, padding: '12px 16px' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: '#065F46', fontWeight: 600, fontSize: 13, marginBottom: 6 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: '#065F46', fontWeight: 400, fontSize: 13, marginBottom: 6 }}>
                   <SafetyCertificateOutlined style={{ color: '#059669', fontSize: 16 }} />
                   <span>Xác thực chữ ký số điện tử hợp lệ</span>
                 </div>
                 <div style={{ fontSize: 12, color: '#047857', display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
                   <div>Người ký: <span style={{ color: '#065F46' }}>Chưa đồng bộ</span></div>
-                  <div>Đơn vị: <span style={{ color: '#065F46', fontWeight: 600 }}>Chưa cập nhật</span></div>
+                  <div>Đơn vị: <span style={{ color: '#065F46', fontWeight: 400 }}>Chưa cập nhật</span></div>
                   <div>Nhà cung cấp CA: <span>Chưa cập nhật</span></div>
                   <div>Thuật toán: <span>Chưa cập nhật</span></div>
                 </div>
               </div>
             ) : (
-              <div style={{ background: '#F8FAFC', border: '1px solid #E2E8F0', borderRadius: 8, padding: '10px 14px', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                <div style={{ fontSize: 12, color: '#64748B' }}>
+              <div style={{ background: 'var(--bg-subtle, #F8FAFC)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '10px 14px', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>
                   Văn bản này hiện chưa được cấp chứng thư chữ ký số điện tử
                 </div>
-                <Button size="small" icon={<SafetyCertificateOutlined />} disabled>
+                <Button icon={<SafetyCertificateOutlined />} disabled>
                   Chưa khả dụng
                 </Button>
               </div>
             )}
 
             {selectedFile.description && (
-              <div style={{ background: '#F9FAFB', padding: 12, borderRadius: 6, border: '1px solid #E5E7EB' }}>
-                <div style={{ fontSize: 12, color: '#6B7280', marginBottom: 2 }}>Mô tả nội dung:</div>
-                <div style={{ fontSize: 13, color: '#374151' }}>{selectedFile.description}</div>
+              <div style={{ background: 'var(--bg-subtle, #F8FAFC)', padding: 12, borderRadius: 6, border: '1px solid var(--border-color, #E2E8F0)' }}>
+                <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginBottom: 2 }}>Mô tả nội dung:</div>
+                <div style={{ fontSize: 13, color: 'var(--text-secondary, #475569)' }}>{selectedFile.description}</div>
               </div>
             )}
           </div>

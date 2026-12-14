@@ -276,9 +276,9 @@ export const AssetAuditModule: React.FC = () => {
     <div style={{ padding: '16px 10px', width: '100%', boxSizing: 'border-box' }}>
       {/* KPI Cards Top Header */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 14, marginBottom: 16 }}>
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 16 }}>
-          <div style={{ fontSize: 13, color: '#64748B' }}>Tài sản đã kiểm kê thực tế</div>
-          <div style={{ fontSize: 22, color: '#0F172A', marginTop: 4 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 16 }}>
+          <div style={{ fontSize: 13, color: 'var(--text-muted, #64748B)' }}>Tài sản đã kiểm kê thực tế</div>
+          <div style={{ fontSize: 22, color: 'var(--text-primary, #0F172A)', marginTop: 4 }}>
             {totalActualAssets} / {totalBookAssets} máy
           </div>
           <div style={{ fontSize: 12, color: '#009688', marginTop: 2 }}>
@@ -286,16 +286,16 @@ export const AssetAuditModule: React.FC = () => {
           </div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 16 }}>
-          <div style={{ fontSize: 13, color: '#64748B' }}>Độ chính xác sổ sách</div>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 16 }}>
+          <div style={{ fontSize: 13, color: 'var(--text-muted, #64748B)' }}>Độ chính xác sổ sách</div>
           <div style={{ fontSize: 22, color: '#16A34A', marginTop: 4 }}>
             {auditAccuracyRate}% độ khớp
           </div>
           <div style={{ fontSize: 12, color: '#16A34A', marginTop: 2 }}>Chuẩn mực kế toán VAS/IFRS</div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 16 }}>
-          <div style={{ fontSize: 13, color: '#64748B' }}>Chênh lệch cần giải trình</div>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 16 }}>
+          <div style={{ fontSize: 13, color: 'var(--text-muted, #64748B)' }}>Chênh lệch cần giải trình</div>
           <div style={{ fontSize: 22, color: totalDiscrepancy > 0 ? '#DC2626' : '#16A34A', marginTop: 4 }}>
             {totalDiscrepancy} thiết bị lệch
           </div>
@@ -304,12 +304,12 @@ export const AssetAuditModule: React.FC = () => {
           </div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 16 }}>
-          <div style={{ fontSize: 13, color: '#64748B' }}>Tổng giá trị kiểm kê</div>
-          <div style={{ fontSize: 22, color: '#2563EB', marginTop: 4 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 16 }}>
+          <div style={{ fontSize: 13, color: 'var(--text-muted, #64748B)' }}>Tổng giá trị kiểm kê</div>
+          <div style={{ fontSize: 22, color: '#009688', marginTop: 4 }}>
             {(data.reduce((s, d) => s + d.bookValue, 0) / 1000000000).toFixed(2)} tỷ ₫
           </div>
-          <div style={{ fontSize: 12, color: '#2563EB', marginTop: 2 }}>{data.length} đợt kiểm kê quy mô lớn</div>
+          <div style={{ fontSize: 12, color: '#009688', marginTop: 2 }}>{data.length} đợt kiểm kê quy mô lớn</div>
         </div>
       </div>
 
@@ -389,11 +389,11 @@ export const AssetAuditModule: React.FC = () => {
               key: 'name',
               render: (_: any, r: AuditItem) => (
                 <div>
-                  <div style={{ color: '#0F172A', fontSize: 14 }}>{r.auditName}</div>
-                  <div style={{ fontSize: 12, color: '#64748B' }}>
+                  <div style={{ color: 'var(--text-primary, #0F172A)', fontSize: 14 }}>{r.auditName}</div>
+                  <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>
                     Phạm vi: <span>{r.location}</span> ({r.department || r.scope})
                   </div>
-                  <div style={{ fontSize: 12, color: '#2563EB', marginTop: 2 }}>
+                  <div style={{ fontSize: 12, color: '#009688', marginTop: 2 }}>
                     Trưởng ban: {resolveLeaderDisplay(r)}
                   </div>
                 </div>
@@ -406,7 +406,7 @@ export const AssetAuditModule: React.FC = () => {
               render: (_: any, r: AuditItem) => (
                 <div>
                   <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13 }}>
-                    <span style={{ color: '#64748B' }}>Sổ: <span>{r.bookCount}</span></span>
+                    <span style={{ color: 'var(--text-muted, #64748B)' }}>Sổ: <span>{r.bookCount}</span></span>
                     <span>-&gt;</span>
                     <span style={{ color: '#16A34A' }}>Thực: {r.actualCount}</span>
                   </div>
@@ -443,7 +443,7 @@ export const AssetAuditModule: React.FC = () => {
               render: (_: any, r: AuditItem) => (
                 <div style={{ fontSize: 12 }}>
                   <div>BĐ: {r.startDate}</div>
-                  <div style={{ color: '#64748B' }}>KT: {r.endDate}</div>
+                  <div style={{ color: 'var(--text-muted, #64748B)' }}>KT: {r.endDate}</div>
                 </div>
               ),
             },
@@ -611,18 +611,18 @@ export const AssetAuditModule: React.FC = () => {
               showIcon
             />
 
-            <div style={{ textAlign: 'center', background: '#FFFFFF', padding: 20, borderRadius: 8, border: '1px dashed #009688' }}>
+            <div style={{ textAlign: 'center', background: 'var(--bg-surface, #FFFFFF)', padding: 20, borderRadius: 8, border: '1px dashed #009688' }}>
               <QrcodeOutlined style={{ fontSize: 48, color: '#009688' }} />
-              <div style={{ fontSize: 14, color: '#0F172A', marginTop: 8 }}>
+              <div style={{ fontSize: 14, color: 'var(--text-primary, #0F172A)', marginTop: 8 }}>
                 Sẵn sàng tiếp nhận tín hiệu máy quét cầm tay
               </div>
-              <div style={{ fontSize: 12, color: '#64748B' }}>
+              <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>
                 Hỗ trợ chuẩn mã vạch EAN-13, Code 128, QR Code, DataMatrix
               </div>
             </div>
 
             <div>
-              <label style={{ fontSize: 14, color: '#0F172A', display: 'block', marginBottom: 6 }}>
+              <label style={{ fontSize: 14, color: 'var(--text-primary, #0F172A)', display: 'block', marginBottom: 6 }}>
                 Nhập hoặc bắn mã Barcode / QR Code:
               </label>
               <Input
@@ -636,18 +636,18 @@ export const AssetAuditModule: React.FC = () => {
               />
             </div>
 
-            <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, color: '#334155' }}>
+            <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, color: 'var(--text-secondary, #475569)' }}>
               <input type="checkbox" checked={scanDamaged} onChange={(event) => setScanDamaged(event.target.checked)} />
               Tài sản đang hỏng hóc
             </label>
             {missingAssets(activeAuditTarget, assets).length > 0 && (
-              <div style={{ fontSize: 12, color: '#64748B' }}>
+              <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>
                 Chưa quét: {missingAssets(activeAuditTarget, assets).slice(0, 8).map((asset) => asset.code).join(', ')}{missingAssets(activeAuditTarget, assets).length > 8 ? '...' : ''}
               </div>
             )}
 
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 8 }}>
-              <span style={{ fontSize: 12, color: '#64748B' }}>Ấn Enter để ghi nhận tức thì</span>
+              <span style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>Ấn Enter để ghi nhận tức thì</span>
               <Button type="primary" icon={<ScanOutlined />} onClick={handleScanSubmit} style={{ backgroundColor: '#009688', borderColor: '#009688' }}>
                 Ghi nhận quét
               </Button>
@@ -667,9 +667,9 @@ export const AssetAuditModule: React.FC = () => {
           <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
             {/* Header Document */}
             <div style={{ textAlign: 'center', borderBottom: '2px solid #009688', paddingBottom: 12 }}>
-              <div style={{ fontSize: 12, color: '#64748B', letterSpacing: 0.5 }}>{(companyName || 'Chưa có tên đơn vị trong hồ sơ doanh nghiệp').toUpperCase()}</div>
-              <div style={{ fontSize: 11, color: '#64748B' }}>Mẫu số 05 - TSCĐ</div>
-              <div style={{ fontSize: 16, color: '#0F172A', marginTop: 4 }}>
+              <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', letterSpacing: 0.5 }}>{(companyName || 'Chưa có tên đơn vị trong hồ sơ doanh nghiệp').toUpperCase()}</div>
+              <div style={{ fontSize: 11, color: 'var(--text-muted, #64748B)' }}>Mẫu số 05 - TSCĐ</div>
+              <div style={{ fontSize: 16, color: 'var(--text-primary, #0F172A)', marginTop: 4 }}>
                 BIÊN BẢN KIỂM KÊ TÀI SẢN CỐ ĐỊNH VÀ CCDC
               </div>
               <div style={{ fontSize: 13, color: '#009688' }}>
@@ -678,71 +678,71 @@ export const AssetAuditModule: React.FC = () => {
             </div>
 
             {/* Committee Info */}
-            <div style={{ background: '#FFFFFF', padding: 12, borderRadius: 8, border: '1px solid #E2E8F0', fontSize: 13 }}>
-              <div style={{ color: '#0F172A', marginBottom: 4 }}>HỘI ĐỒNG KIỂM KÊ GỒM CÓ:</div>
+            <div style={{ background: 'var(--bg-surface, #FFFFFF)', padding: 12, borderRadius: 8, border: '1px solid var(--border-color, #E2E8F0)', fontSize: 13 }}>
+              <div style={{ color: 'var(--text-primary, #0F172A)', marginBottom: 4 }}>HỘI ĐỒNG KIỂM KÊ GỒM CÓ:</div>
               <div>1. Ông/Bà: <span>{resolveLeaderDisplay(detailItem)}</span> - Trưởng ban</div>
-              <div style={{ color: '#475569', marginTop: 2 }}>2. Các thành viên: {resolveMembersDisplay(detailItem)}</div>
-              <div style={{ color: '#475569', marginTop: 2 }}>3. Địa điểm kiểm đếm: <span>{detailItem.location}</span></div>
+              <div style={{ color: 'var(--text-secondary, #475569)', marginTop: 2 }}>2. Các thành viên: {resolveMembersDisplay(detailItem)}</div>
+              <div style={{ color: 'var(--text-secondary, #475569)', marginTop: 2 }}>3. Địa điểm kiểm đếm: <span>{detailItem.location}</span></div>
             </div>
 
             {/* Matrix Result Table */}
-            <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, overflow: 'hidden' }}>
+            <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, overflow: 'hidden' }}>
               <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
                 <thead>
                   <tr style={{ background: '#009688', color: '#FFF', textAlign: 'center' }}>
-                    <th style={{ padding: '8px 6px', border: '1px solid #E2E8F0' }}>Chỉ tiêu kiểm kê</th>
-                    <th style={{ padding: '8px 6px', border: '1px solid #E2E8F0' }}>Theo sổ sách</th>
-                    <th style={{ padding: '8px 6px', border: '1px solid #E2E8F0' }}>Thực tế kiểm đếm</th>
-                    <th style={{ padding: '8px 6px', border: '1px solid #E2E8F0' }}>Chênh lệch</th>
+                    <th style={{ padding: '8px 6px', border: '1px solid var(--border-color, #E2E8F0)' }}>Chỉ tiêu kiểm kê</th>
+                    <th style={{ padding: '8px 6px', border: '1px solid var(--border-color, #E2E8F0)' }}>Theo sổ sách</th>
+                    <th style={{ padding: '8px 6px', border: '1px solid var(--border-color, #E2E8F0)' }}>Thực tế kiểm đếm</th>
+                    <th style={{ padding: '8px 6px', border: '1px solid var(--border-color, #E2E8F0)' }}>Chênh lệch</th>
                   </tr>
                 </thead>
                 <tbody>
                   <tr>
-                    <td style={{ padding: '8px 6px', border: '1px solid #E2E8F0' }}>Số lượng tài sản</td>
-                    <td style={{ padding: '8px 6px', border: '1px solid #E2E8F0', textAlign: 'center' }}>{detailItem.bookCount}</td>
-                    <td style={{ padding: '8px 6px', border: '1px solid #E2E8F0', textAlign: 'center', color: '#16A34A' }}>{detailItem.actualCount}</td>
-                    <td style={{ padding: '8px 6px', border: '1px solid #E2E8F0', textAlign: 'center', color: detailItem.discrepancy === 0 ? '#16A34A' : '#DC2626' }}>
+                    <td style={{ padding: '8px 6px', border: '1px solid var(--border-color, #E2E8F0)' }}>Số lượng tài sản</td>
+                    <td style={{ padding: '8px 6px', border: '1px solid var(--border-color, #E2E8F0)', textAlign: 'center' }}>{detailItem.bookCount}</td>
+                    <td style={{ padding: '8px 6px', border: '1px solid var(--border-color, #E2E8F0)', textAlign: 'center', color: '#16A34A' }}>{detailItem.actualCount}</td>
+                    <td style={{ padding: '8px 6px', border: '1px solid var(--border-color, #E2E8F0)', textAlign: 'center', color: detailItem.discrepancy === 0 ? '#16A34A' : '#DC2626' }}>
                       {detailItem.discrepancy === 0 ? '0' : detailItem.discrepancy}
                     </td>
                   </tr>
                   <tr>
-                    <td style={{ padding: '8px 6px', border: '1px solid #E2E8F0' }}>Tổng giá trị</td>
-                    <td style={{ padding: '8px 6px', border: '1px solid #E2E8F0', textAlign: 'right' }}>{detailItem.bookValue.toLocaleString('vi-VN')} ₫</td>
-                    <td style={{ padding: '8px 6px', border: '1px solid #E2E8F0', textAlign: 'right' }}>{detailItem.actualValue.toLocaleString('vi-VN')} ₫</td>
-                    <td style={{ padding: '8px 6px', border: '1px solid #E2E8F0', textAlign: 'right', color: detailItem.diffValue < 0 ? '#DC2626' : '#16A34A' }}>
+                    <td style={{ padding: '8px 6px', border: '1px solid var(--border-color, #E2E8F0)' }}>Tổng giá trị</td>
+                    <td style={{ padding: '8px 6px', border: '1px solid var(--border-color, #E2E8F0)', textAlign: 'right' }}>{detailItem.bookValue.toLocaleString('vi-VN')} ₫</td>
+                    <td style={{ padding: '8px 6px', border: '1px solid var(--border-color, #E2E8F0)', textAlign: 'right' }}>{detailItem.actualValue.toLocaleString('vi-VN')} ₫</td>
+                    <td style={{ padding: '8px 6px', border: '1px solid var(--border-color, #E2E8F0)', textAlign: 'right', color: detailItem.diffValue < 0 ? '#DC2626' : '#16A34A' }}>
                       {detailItem.diffValue.toLocaleString('vi-VN')} ₫
                     </td>
                   </tr>
                   <tr>
-                    <td style={{ padding: '8px 6px', border: '1px solid #E2E8F0' }}>Phẩm chất: Đang dùng tốt</td>
-                    <td style={{ padding: '8px 6px', border: '1px solid #E2E8F0', textAlign: 'center' }}>-</td>
-                    <td style={{ padding: '8px 6px', border: '1px solid #E2E8F0', textAlign: 'center', color: '#16A34A' }}>{detailItem.matchedCount} thiết bị</td>
-                    <td style={{ padding: '8px 6px', border: '1px solid #E2E8F0', textAlign: 'center' }}>
+                    <td style={{ padding: '8px 6px', border: '1px solid var(--border-color, #E2E8F0)' }}>Phẩm chất: Đang dùng tốt</td>
+                    <td style={{ padding: '8px 6px', border: '1px solid var(--border-color, #E2E8F0)', textAlign: 'center' }}>-</td>
+                    <td style={{ padding: '8px 6px', border: '1px solid var(--border-color, #E2E8F0)', textAlign: 'center', color: '#16A34A' }}>{detailItem.matchedCount} thiết bị</td>
+                    <td style={{ padding: '8px 6px', border: '1px solid var(--border-color, #E2E8F0)', textAlign: 'center' }}>
                       {detailItem.bookCount > 0 ? `${Math.round((detailItem.matchedCount / detailItem.bookCount) * 100)}%` : '-'}
                     </td>
                   </tr>
                   <tr>
-                    <td style={{ padding: '8px 6px', border: '1px solid #E2E8F0' }}>Phẩm chất: Hỏng hóc</td>
-                    <td style={{ padding: '8px 6px', border: '1px solid #E2E8F0', textAlign: 'center' }}>0</td>
-                    <td style={{ padding: '8px 6px', border: '1px solid #E2E8F0', textAlign: 'center', color: '#D97706' }}>{detailItem.damagedCount} thiết bị</td>
-                    <td style={{ padding: '8px 6px', border: '1px solid #E2E8F0', textAlign: 'center', color: '#D97706' }}>Đề xuất sửa</td>
+                    <td style={{ padding: '8px 6px', border: '1px solid var(--border-color, #E2E8F0)' }}>Phẩm chất: Hỏng hóc</td>
+                    <td style={{ padding: '8px 6px', border: '1px solid var(--border-color, #E2E8F0)', textAlign: 'center' }}>0</td>
+                    <td style={{ padding: '8px 6px', border: '1px solid var(--border-color, #E2E8F0)', textAlign: 'center', color: '#D97706' }}>{detailItem.damagedCount} thiết bị</td>
+                    <td style={{ padding: '8px 6px', border: '1px solid var(--border-color, #E2E8F0)', textAlign: 'center', color: '#D97706' }}>Đề xuất sửa</td>
                   </tr>
                 </tbody>
               </table>
             </div>
 
             {/* Resolution Proposal */}
-            <div style={{ background: '#EFF6FF', border: '1px solid #BFDBFE', padding: 12, borderRadius: 8, fontSize: 13 }}>
-              <div style={{ color: '#1E40AF' }}>Ý kiến nhận xét và phương án xử lý chênh lệch:</div>
-              <div style={{ marginTop: 4, color: '#1E293B' }}>{detailItem.resolutionProposal}</div>
+            <div style={{ background: 'var(--color-accent-soft, #E0F2F1)', border: '1px solid var(--border-color, #E2E8F0)', padding: 12, borderRadius: 8, fontSize: 13 }}>
+              <div style={{ color: '#009688' }}>Ý kiến nhận xét và phương án xử lý chênh lệch:</div>
+              <div style={{ marginTop: 4, color: 'var(--text-primary, #0F172A)' }}>{detailItem.resolutionProposal}</div>
             </div>
 
             {/* Scanned Items Sample */}
-            <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 10, fontSize: 13 }}>
-              <div style={{ color: '#0F172A' }}>Nhật ký quét thực tế gần nhất ({detailItem.itemsList?.length || 0} mục):</div>
+            <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 10, fontSize: 13 }}>
+              <div style={{ color: 'var(--text-primary, #0F172A)' }}>Nhật ký quét thực tế gần nhất ({detailItem.itemsList?.length || 0} mục):</div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 4, marginTop: 6, maxHeight: 260, overflowY: 'auto' }}>
                 {auditItemsPager.pageItems.map((it, idx) => (
-                  <div key={it.assetId || it.code || (auditItemsPager.startIndex + idx)} style={{ display: 'flex', justifyContent: 'space-between', border: '1px solid #F1F5F9', padding: '4px 8px', borderRadius: 4 }}>
+                  <div key={it.assetId || it.code || (auditItemsPager.startIndex + idx)} style={{ display: 'flex', justifyContent: 'space-between', border: '1px solid var(--border-color, #E2E8F0)', padding: '4px 8px', borderRadius: 4 }}>
                     <span>{it.code} - {it.name} ({it.holder})</span>
                     <Tag color={it.auditStatus === 'Khớp chuẩn' ? 'success' : 'error'}>{it.auditStatus}</Tag>
                   </div>
@@ -797,7 +797,7 @@ export const AssetAuditModule: React.FC = () => {
             />
 
             <div>
-              <label style={{ fontSize: 14, color: '#0F172A', display: 'block', marginBottom: 6 }}>
+              <label style={{ fontSize: 14, color: 'var(--text-primary, #0F172A)', display: 'block', marginBottom: 6 }}>
                 Nội dung giải trình và kiến nghị Ban Giám Đốc:
               </label>
               <Input.TextArea

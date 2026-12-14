@@ -10,7 +10,7 @@ import { FINANCE_GRANULAR_ACTIONS, ROLE_ACTIONS, AnyRoleAction, FinanceGranularA
 type Matrix = Record<string, Record<string, boolean>>;
 
 const EMPTY_OVERVIEW: AdminRolesOverview = { modules: [], actions: [], financeActions: [], roles: [] };
-const cardStyle: React.CSSProperties = { background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' };
+const cardStyle: React.CSSProperties = { background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' };
 
 const financeActionEnabled = (role: AdminRoleRecord | undefined, key: FinanceGranularAction): boolean => {
   const explicit = role?.permissions?.finance?.[key];
@@ -129,7 +129,7 @@ export const AdminPermissionsModule: React.FC = () => {
   const granted = Object.values(matrix).reduce((sum, row) => sum + ROLE_ACTIONS.filter(({ key }) => row[key]).length, 0);
 
   const columns = [
-    { title: 'Phân hệ chức năng', key: 'module', render: (_: any, row: { key: string; label: string }) => <span style={{ color: '#0F172A', fontSize: 13.5 }}>{row.label}</span> },
+    { title: 'Phân hệ chức năng', key: 'module', render: (_: any, row: { key: string; label: string }) => <span style={{ color: 'var(--text-primary, #0F172A)', fontSize: 13.5 }}>{row.label}</span> },
     ...ROLE_ACTIONS.map(({ key, label }) => ({
       title: label,
       key,
@@ -152,30 +152,30 @@ export const AdminPermissionsModule: React.FC = () => {
     <div style={{ padding: '16px 10px', width: '100%', boxSizing: 'border-box' }}>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 14, marginBottom: 16 }}>
         <div style={cardStyle}>
-          <div style={{ fontSize: 12.5, color: '#64748B' }}>Phân hệ có thể ủy quyền</div>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>Phân hệ có thể ủy quyền</div>
           <div style={{ fontSize: 24, color: '#009688', marginTop: 4 }}>{overview.modules.length} phân hệ</div>
           <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>Mỗi phân hệ có bốn quyền: xem, thêm mới, sửa và duyệt, xóa</div>
         </div>
         <div style={cardStyle}>
-          <div style={{ fontSize: 12.5, color: '#64748B' }}>Quyền đang cấp cho vai trò</div>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>Quyền đang cấp cho vai trò</div>
           <div style={{ fontSize: 24, color: '#16A34A', marginTop: 4 }}>{granted} / {overview.modules.length * ROLE_ACTIONS.length} quyền</div>
           <div style={{ fontSize: 11.5, color: '#16A34A', marginTop: 2 }}>{dirty ? 'Có thay đổi chưa lưu' : 'Khớp với dữ liệu trên máy chủ'}</div>
         </div>
         <div style={cardStyle}>
-          <div style={{ fontSize: 12.5, color: '#64748B' }}>Tài khoản giữ vai trò này</div>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>Tài khoản giữ vai trò này</div>
           <div style={{ fontSize: 24, color: '#7C3AED', marginTop: 4 }}>{role?.usersCount ?? 0} tài khoản</div>
           <div style={{ fontSize: 11.5, color: '#7C3AED', marginTop: 2 }}>Gán vai trò tại màn hình Quản lý người dùng</div>
         </div>
         <div style={cardStyle}>
-          <div style={{ fontSize: 12.5, color: '#64748B' }}>Trạng thái vai trò</div>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>Trạng thái vai trò</div>
           <div style={{ fontSize: 24, color: role?.status === 'Tạm khóa' ? '#DC2626' : '#1E40AF', marginTop: 4 }}>{role?.status || 'Chưa chọn'}</div>
-          <div style={{ fontSize: 11.5, color: '#1E40AF', marginTop: 2 }}>Vai trò tạm khóa không còn hiệu lực</div>
+          <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>Vai trò tạm khóa không còn hiệu lực</div>
         </div>
       </div>
 
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14, flexWrap: 'wrap', gap: 10 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-          <span style={{ fontSize: 13, color: '#0F172A' }}>Vai trò cấu hình</span>
+          <span style={{ fontSize: 13, color: 'var(--text-primary, #0F172A)' }}>Vai trò cấu hình</span>
           <Select
             value={selectedCode || undefined}
             onChange={(value: string) => setSelectedCode(value)}
@@ -207,20 +207,20 @@ export const AdminPermissionsModule: React.FC = () => {
         <KTable dataSource={rows} columns={columns} rowKey="key" loading={loading} pagination={false} />
       </div>
       <div style={{ ...cardStyle, marginTop: 14 }}>
-        <div style={{ fontSize: 13.5, color: '#0F172A', marginBottom: 4 }}>Quyền chi tiết Tài chính Kế toán</div>
-        <div style={{ fontSize: 12, color: '#64748B', marginBottom: 12 }}>
+        <div style={{ fontSize: 13.5, color: 'var(--text-primary, #0F172A)', marginBottom: 4 }}>Quyền chi tiết Tài chính Kế toán</div>
+        <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginBottom: 12 }}>
           Tách riêng quyền lập chứng từ, duyệt chứng từ, thanh toán, ghi sổ cái, đảo bút toán, khóa hoặc mở khóa kỳ kế toán, phát hành hóa đơn và kê khai thuế.
         </div>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 10 }}>
           {FINANCE_GRANULAR_ACTIONS.map(({ key, label }) => (
-            <label key={key} style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: editable ? 'pointer' : 'not-allowed', fontSize: 13, color: '#334155' }}>
+            <label key={key} style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: editable ? 'pointer' : 'not-allowed', fontSize: 13, color: 'var(--text-secondary, #475569)' }}>
               <Checkbox checked={Boolean(matrix.finance?.[key])} disabled={!editable} onChange={(event: any) => change('finance', key, event.target.checked)} />
               <span>{label}</span>
             </label>
           ))}
         </div>
       </div>
-      <div style={{ fontSize: 12, color: '#64748B', marginTop: 10, lineHeight: 1.6 }}>
+      <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 10, lineHeight: 1.6 }}>
         Quyền áp dụng ngay ở máy chủ khi lưu. Menu của tài khoản đang đăng nhập cập nhật sau khi tải lại trang. Quản lý người dùng, vai trò, nhật ký kiểm toán, sao lưu và cấu hình hệ thống chỉ dành cho quản trị viên, không giao được cho vai trò nghiệp vụ.
       </div>
     </div>

@@ -192,23 +192,23 @@ export const AdminBackupModule: React.FC = () => {
 
   const columns = [
     {
-      title: 'Mã Snapshot & Thời điểm',
+      title: 'Mã Snapshot và Thời điểm',
       key: 'code',
       render: (_: any, record: EnterpriseBackupItem) => (
         <div>
-          <div style={{ fontWeight: 700, color: '#009688', fontSize: 13.5 }}>{record.code}</div>
-          <div style={{ fontSize: 11.5, color: '#64748B', marginTop: 2 }}>{record.createdAt}</div>
+          <div style={{ fontWeight: 400, color: '#009688', fontSize: 13.5 }}>{record.code}</div>
+          <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>{record.createdAt}</div>
         </div>
       ),
     },
     {
-      title: 'Tên bản sao lưu & Loại',
+      title: 'Tên bản sao lưu và Loại',
       key: 'name',
       render: (_: any, record: EnterpriseBackupItem) => (
         <div>
-          <div style={{ fontWeight: 700, color: '#0F172A', fontSize: 13 }}>{record.name}</div>
-          <div style={{ fontSize: 11.5, color: '#2563EB', marginTop: 2 }}>
-            Loại: <strong>{record.type}</strong> · Vị trí: {record.location}
+          <div style={{ fontWeight: 400, color: 'var(--text-primary, #0F172A)', fontSize: 13 }}>{record.name}</div>
+          <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>
+            Loại: <span>{record.type}</span> · Vị trí: {record.location}
           </div>
         </div>
       ),
@@ -218,13 +218,13 @@ export const AdminBackupModule: React.FC = () => {
       dataIndex: 'size',
       key: 'size',
       width: 110,
-      render: (_: string, record: EnterpriseBackupItem) => <span style={{ color: '#1E40AF', fontWeight: 700 }}>{formatFileSize(record.sizeBytes)}</span>,
+      render: (_: string, record: EnterpriseBackupItem) => <span style={{ color: '#009688', fontWeight: 400 }}>{formatFileSize(record.sizeBytes)}</span>,
     },
     {
       title: 'Người thực hiện',
       dataIndex: 'creator',
       key: 'creator',
-      render: (c: string) => <span style={{ fontSize: 12.5, color: '#334155' }}>{c}</span>,
+      render: (c: string) => <span style={{ fontSize: 12.5, color: 'var(--text-secondary, #475569)' }}>{c}</span>,
     },
     {
       title: 'Trạng thái kiểm tra',
@@ -244,7 +244,6 @@ export const AdminBackupModule: React.FC = () => {
       render: (_: any, record: EnterpriseBackupItem) => (
         <div style={{ display: 'flex', gap: 6 }}>
           <Button
-            size="small"
             icon={<EyeOutlined />}
             onClick={() => {
               setSelectedBackup(record);
@@ -254,7 +253,6 @@ export const AdminBackupModule: React.FC = () => {
             Hồ sơ
           </Button>
           <Button
-            size="small"
             icon={<DownloadOutlined />}
             loading={busyKey === record.key}
             onClick={() => void handleDownload(record)}
@@ -262,7 +260,6 @@ export const AdminBackupModule: React.FC = () => {
             Tải tệp
           </Button>
           <Button
-            size="small"
             type="primary"
             onClick={() => handleRestore(record)}
             style={{ backgroundColor: '#009688', borderColor: '#009688' }}
@@ -278,33 +275,33 @@ export const AdminBackupModule: React.FC = () => {
     <div style={{ padding: '16px 10px', width: '100%', boxSizing: 'border-box' }}>
       {/* 4 KPI Metric Cards Top Header */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 14, marginBottom: 16 }}>
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Tổng số bản sao lưu Snapshot</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#009688', marginTop: 4 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Tổng số bản sao lưu Snapshot</div>
+          <div style={{ fontSize: 24, fontWeight: 400, color: '#009688', marginTop: 4 }}>
             {data.length} bản snapshot
           </div>
           <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>Tệp ZIP vật lý được ghi nhận trên máy chủ</div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Tệp có lần xác minh SHA-256 thành công</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#16A34A', marginTop: 4 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Tệp có lần xác minh SHA-256 thành công</div>
+          <div style={{ fontSize: 24, fontWeight: 400, color: '#16A34A', marginTop: 4 }}>
             {data.filter(item => item.available !== false && item.status === 'Đã xác minh SHA-256').length}/{data.length} tệp
           </div>
           <div style={{ fontSize: 11.5, color: '#16A34A', marginTop: 2 }}>Xác minh lại theo yêu cầu hoặc trước khi tải</div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Thời gian khôi phục đo được gần nhất</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#1E40AF', marginTop: 4 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Thời gian khôi phục đo được gần nhất</div>
+          <div style={{ fontSize: 24, fontWeight: 400, color: '#009688', marginTop: 4 }}>
             {lastRestore ? `${(Number(lastRestore.lastRestoreDurationMs) / 1000).toFixed(1)} giây` : 'Chưa đo kiểm'}
           </div>
-          <div style={{ fontSize: 11.5, color: '#1E40AF', marginTop: 2 }}>{lastRestore ? `Từ bản ${lastRestore.code}` : 'Chưa có lần khôi phục nào được thực hiện'}</div>
+          <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>{lastRestore ? `Từ bản ${lastRestore.code}` : 'Chưa có lần khôi phục nào được thực hiện'}</div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Chu kỳ tự động hóa sao lưu</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#EA580C', marginTop: 4 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Chu kỳ tự động hóa sao lưu</div>
+          <div style={{ fontSize: 24, fontWeight: 400, color: '#EA580C', marginTop: 4 }}>
             {capabilities.autoDaily ? 'Theo cấu hình máy chủ' : 'Chưa cấu hình lịch'}
           </div>
           <div style={{ fontSize: 11.5, color: '#EA580C', marginTop: 2 }}>Dung lượng tệp hiện có: {formatFileSize(data.filter(item => item.available !== false).reduce((sum, item) => sum + item.sizeBytes, 0))}</div>
@@ -323,13 +320,12 @@ export const AdminBackupModule: React.FC = () => {
           ].map((tab) => (
             <Button
               key={tab.key}
-              size="small"
               onClick={() => setFilterTab(tab.key)}
               style={{
                 backgroundColor: filterTab === tab.key ? '#E0F2F1' : '#FFFFFF',
                 borderColor: filterTab === tab.key ? '#009688' : '#CBD5E1',
                 color: filterTab === tab.key ? '#00796B' : '#475569',
-                fontWeight: filterTab === tab.key ? 700 : 500,
+                fontWeight: 400,
               }}
             >
               {tab.label}
@@ -383,8 +379,8 @@ export const AdminBackupModule: React.FC = () => {
       <div style={{ marginTop: 18 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 10 }}>
           <div>
-            <div style={{ fontSize: 15, color: '#0F172A' }}>Kiểm tra toàn vẹn dữ liệu</div>
-            <div style={{ fontSize: 12, color: '#64748B', marginTop: 2 }}>
+            <div style={{ fontSize: 15, color: 'var(--text-primary, #0F172A)' }}>Kiểm tra toàn vẹn dữ liệu</div>
+            <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>
               {integrity ? `Kiểm tra lúc ${new Date(integrity.checkedAt).toLocaleString('vi-VN')} trên ${integrity.engine}: ${integrity.summary.errors} lỗi, ${integrity.summary.warnings} cảnh báo, ${integrity.summary.passed} mục đạt.` : 'Đối chiếu cơ sở dữ liệu, kho tệp và sổ cái; chỉ đọc, không thay đổi dữ liệu.'}
             </div>
           </div>
@@ -397,9 +393,9 @@ export const AdminBackupModule: React.FC = () => {
               rowKey="key"
               pagination={false}
               columns={[
-                { title: 'Hạng mục', dataIndex: 'title', key: 'title', render: (title: string, check: IntegrityCheck) => <div><div style={{ fontSize: 13, color: '#0F172A' }}>{title}</div>{check.note && <div style={{ fontSize: 11.5, color: '#64748B', marginTop: 2 }}>{check.note}</div>}</div> },
+                { title: 'Hạng mục', dataIndex: 'title', key: 'title', render: (title: string, check: IntegrityCheck) => <div><div style={{ fontSize: 13, color: 'var(--text-primary, #0F172A)' }}>{title}</div>{check.note && <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>{check.note}</div>}</div> },
                 { title: 'Kết quả', key: 'status', width: 140, render: (_: any, check: IntegrityCheck) => <Tag color={check.status === 'ok' ? 'success' : check.status === 'warning' ? 'warning' : 'error'}>{check.status === 'ok' ? 'Đạt' : check.status === 'warning' ? `${check.problems} cảnh báo` : `${check.problems} lỗi`}</Tag> },
-                { title: 'Chi tiết', key: 'samples', render: (_: any, check: IntegrityCheck) => check.samples.length ? <div style={{ fontSize: 12, color: '#B91C1C', lineHeight: 1.6 }}>{check.samples.map((sample) => <div key={sample}>{sample}</div>)}{check.problems > check.samples.length && <div style={{ color: '#64748B' }}>và {check.problems - check.samples.length} mục khác</div>}</div> : <span style={{ color: '#94A3B8' }}>Không có vấn đề</span> },
+                { title: 'Chi tiết', key: 'samples', render: (_: any, check: IntegrityCheck) => check.samples.length ? <div style={{ fontSize: 12, color: '#B91C1C', lineHeight: 1.6 }}>{check.samples.map((sample) => <div key={sample}>{sample}</div>)}{check.problems > check.samples.length && <div style={{ color: 'var(--text-muted, #64748B)' }}>và {check.problems - check.samples.length} mục khác</div>}</div> : <span style={{ color: '#94A3B8' }}>Không có vấn đề</span> },
               ]}
             />
           </div>
@@ -410,15 +406,15 @@ export const AdminBackupModule: React.FC = () => {
       <Modal title="Khôi phục dữ liệu từ bản sao lưu" open={Boolean(restoreTarget)} onCancel={() => !restoring && setRestoreTarget(null)} footer={null} width={560}>
         {restoreTarget && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 14, marginTop: 14 }}>
-            <div style={{ fontSize: 13, color: '#334155', lineHeight: 1.6 }}>
+            <div style={{ fontSize: 13, color: 'var(--text-secondary, #475569)', lineHeight: 1.6 }}>
               Khôi phục bản {restoreTarget.code} ({restoreTarget.name}) tạo lúc {new Date(restoreTarget.createdAt).toLocaleString('vi-VN')}. Toàn bộ dữ liệu phát sinh sau thời điểm đó sẽ mất khỏi hệ thống đang chạy,
               gồm cả việc tài khoản đã khóa hoặc đã xóa sau thời điểm đó có thể hoạt động trở lại.
             </div>
-            <div style={{ fontSize: 12.5, color: '#64748B', lineHeight: 1.6 }}>
+            <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', lineHeight: 1.6 }}>
               Trước khi thay dữ liệu, hệ thống tự tạo một bản sao lưu an toàn để có thể quay lại, tạm dừng mọi thao tác trong vài giây và giữ nguyên nhật ký kiểm toán. Nếu bất kỳ bước nào lỗi, dữ liệu hiện tại được giữ nguyên.
             </div>
             <div>
-              <div style={{ fontSize: 13, color: '#0F172A', marginBottom: 6 }}>Nhập mã {restoreTarget.code} để xác nhận</div>
+              <div style={{ fontSize: 13, color: 'var(--text-primary, #0F172A)', marginBottom: 6 }}>Nhập mã {restoreTarget.code} để xác nhận</div>
               <Input value={restoreCode} onChange={(event) => setRestoreCode(event.target.value)} placeholder={restoreTarget.code} disabled={restoring} />
             </div>
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 14 }}>
@@ -452,7 +448,7 @@ export const AdminBackupModule: React.FC = () => {
             />
           </Form.Item>
 
-          <div style={{ padding: '12px 14px', background: '#F8FAFC', borderRadius: 6, fontSize: 12.5, color: '#334155', border: '1px solid #E2E8F0' }}>
+          <div style={{ padding: '12px 14px', background: 'var(--bg-subtle, #F8FAFC)', borderRadius: 6, fontSize: 12.5, color: 'var(--text-secondary, #475569)', border: '1px solid var(--border-color, #E2E8F0)' }}>
             Máy chủ tạo tệp ZIP thật theo phạm vi đã chọn, có manifest và mã băm SHA-256. Khóa mã hóa gốc cần được bảo quản riêng. Có thể khôi phục từ bản này; lịch sao lưu tự động chưa được hỗ trợ.
             {capabilities.reason && <p>{capabilities.reason}</p>}
             {capabilities.maxArchiveBytes && <p>Giới hạn bản ZIP: {formatFileSize(capabilities.maxArchiveBytes)}, tối đa {capabilities.maxEntries?.toLocaleString('vi-VN')} tệp.</p>}
@@ -476,40 +472,40 @@ export const AdminBackupModule: React.FC = () => {
       >
         {selectedBackup && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-            <div style={{ background: '#F8FAFC', padding: 16, borderRadius: 8, border: '1px solid #E2E8F0' }}>
+            <div style={{ background: 'var(--bg-subtle, #F8FAFC)', padding: 16, borderRadius: 8, border: '1px solid var(--border-color, #E2E8F0)' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <div>
-                  <div style={{ fontSize: 13, color: '#009688', fontWeight: 800 }}>MÃ SNAPSHOT: {selectedBackup.code}</div>
-                  <div style={{ fontSize: 17, fontWeight: 800, color: '#0F172A', marginTop: 4 }}>
+                  <div style={{ fontSize: 13, color: '#009688', fontWeight: 400 }}>MÃ SNAPSHOT: {selectedBackup.code}</div>
+                  <div style={{ fontSize: 17, fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginTop: 4 }}>
                     {selectedBackup.name}
                   </div>
                 </div>
                 <Tag color={selectedBackup.status === 'Đã xác minh SHA-256' ? 'success' : 'error'}>{selectedBackup.status}</Tag>
               </div>
-              <div style={{ fontSize: 12, color: '#64748B', marginTop: 4 }}>
-                Thời điểm tạo: <strong>{selectedBackup.createdAt}</strong> · Bởi: <strong>{selectedBackup.creator}</strong>
+              <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 4 }}>
+                Thời điểm tạo: <span>{selectedBackup.createdAt}</span> · Bởi: <span>{selectedBackup.creator}</span>
               </div>
             </div>
 
             {/* Storage details */}
-            <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 14 }}>
-              <div style={{ fontSize: 13, fontWeight: 700, color: '#0F172A', marginBottom: 8, display: 'flex', alignItems: 'center', gap: 6 }}>
+            <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14 }}>
+              <div style={{ fontSize: 13, fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginBottom: 8, display: 'flex', alignItems: 'center', gap: 6 }}>
                 <CloudServerOutlined /> Thông Số Hạ Tầng Lưu Trữ:
               </div>
-              <div style={{ fontSize: 12.5, display: 'flex', flexDirection: 'column', gap: 6, color: '#334155' }}>
-                <div>Dung lượng ZIP: <strong style={{ color: '#1E40AF' }}>{formatFileSize(selectedBackup.sizeBytes)}</strong></div>
+              <div style={{ fontSize: 12.5, display: 'flex', flexDirection: 'column', gap: 6, color: 'var(--text-secondary, #475569)' }}>
+                <div>Dung lượng ZIP: <span style={{ color: '#009688' }}>{formatFileSize(selectedBackup.sizeBytes)}</span></div>
                 <div>Phân loại: <Tag color="blue">{selectedBackup.type}</Tag></div>
-                <div>Vị trí lưu trữ vật lý: <strong>{selectedBackup.location}</strong></div>
-                <div>Thời gian phục hồi ước tính (RTO): <strong style={{ color: '#16A34A' }}>{selectedBackup.rtoEstimated}</strong></div>
+                <div>Vị trí lưu trữ vật lý: <span>{selectedBackup.location}</span></div>
+                <div>Thời gian phục hồi ước tính (RTO): <span style={{ color: '#16A34A' }}>{selectedBackup.rtoEstimated}</span></div>
               </div>
             </div>
 
             {/* Checksum SHA-256 */}
-            <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 14 }}>
-              <div style={{ fontSize: 13, fontWeight: 700, color: '#0F172A', marginBottom: 6, display: 'flex', alignItems: 'center', gap: 6 }}>
+            <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14 }}>
+              <div style={{ fontSize: 13, fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginBottom: 6, display: 'flex', alignItems: 'center', gap: 6 }}>
                 <SafetyCertificateOutlined /> Mã Băm Toàn Vẹn:
               </div>
-              <div style={{ fontFamily: 'monospace', fontSize: 11.5, color: '#0F172A', wordBreak: 'break-all', background: '#F1F5F9', padding: 8, borderRadius: 4 }}>
+              <div style={{ fontFamily: 'monospace', fontSize: 11.5, color: 'var(--text-primary, #0F172A)', wordBreak: 'break-all', background: 'var(--bg-subtle, #F8FAFC)', padding: 8, borderRadius: 4 }}>
                 {selectedBackup.checksumSha256}
               </div>
               <div style={{ fontSize: 11.5, color: '#16A34A', marginTop: 6, display: 'flex', alignItems: 'center', gap: 4 }}>

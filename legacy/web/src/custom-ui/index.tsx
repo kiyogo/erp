@@ -606,7 +606,7 @@ export const Typography: React.FC<{ children?: React.ReactNode; style?: React.CS
 
 Typography.Text = ({ children, type, strong, style, className }) => {
   const typeClass = type ? `ant-typography-${type}` : '';
-  const weightStyle = strong ? { fontWeight: 600 } : {};
+  const weightStyle = strong ? { fontWeight: 400 } : {};
   return (
     <span className={`ant-typography ${typeClass} ${className || ''}`} style={{ ...weightStyle, ...style }}>
       {children}
@@ -1433,7 +1433,7 @@ export const Alert: React.FC<{ message: React.ReactNode; description?: React.Rea
         </span>
       )}
       <div style={{ flex: 1 }}>
-        <div className="ant-alert-message" style={{ fontWeight: 500 }}>
+        <div className="ant-alert-message" style={{ fontWeight: 400 }}>
           {Array.isArray(message) ? (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
               {message.map((msg, i) => (
@@ -1454,7 +1454,7 @@ export const Alert: React.FC<{ message: React.ReactNode; description?: React.Rea
             setVisible(false);
             onClose && onClose();
           }}
-          style={{ cursor: 'pointer', fontWeight: 'bold', opacity: 0.5 }}
+          style={{ cursor: 'pointer', fontWeight: 400, opacity: 0.5 }}
         >
           ×
         </span>
@@ -1470,7 +1470,7 @@ export const Statistic: React.FC<{ title?: React.ReactNode; value?: number | str
   return (
     <div className="ant-statistic" style={style}>
       {title && <div className="ant-statistic-title" style={{ color: 'var(--antd-text-secondary)', marginBottom: 4, fontSize: 14 }}>{title}</div>}
-      <div className="ant-statistic-content" style={{ display: 'flex', alignItems: 'baseline', fontSize: 24, fontWeight: 'bold', color: 'var(--antd-text)', ...valueStyle }}>
+      <div className="ant-statistic-content" style={{ display: 'flex', alignItems: 'baseline', fontSize: 24, fontWeight: 400, color: 'var(--antd-text)', ...valueStyle }}>
         {prefix && <span className="ant-statistic-content-prefix" style={{ marginRight: 4 }}>{prefix}</span>}
         <span className="ant-statistic-content-value">{value}</span>
         {suffix && <span className="ant-statistic-content-suffix" style={{ marginLeft: 4 }}>{suffix}</span>}
@@ -1513,7 +1513,7 @@ export const Progress: React.FC<{ percent?: number; status?: 'success' | 'except
             style={{ transition: 'stroke-dashoffset 0.3s ease' }}
           />
         </svg>
-        {showInfo && <span style={{ position: 'absolute', top: '50%', left: '50%', transform: 'translate(-50%, -50%)', fontSize: 16, fontWeight: 'bold' }}>{percent}%</span>}
+        {showInfo && <span style={{ position: 'absolute', top: '50%', left: '50%', transform: 'translate(-50%, -50%)', fontSize: 16, fontWeight: 400 }}>{percent}%</span>}
       </div>
     );
   }
@@ -1673,7 +1673,7 @@ export const Input: React.FC<InputProps> & {
       {allowClear && value && (
         <span
           onClick={(e) => { e.stopPropagation(); onChange && onChange({ target: { value: '' } } as any); }}
-          style={{ cursor: 'pointer', margin: '0 4px', fontWeight: 'bold' }}
+          style={{ cursor: 'pointer', margin: '0 4px', fontWeight: 400 }}
         >
           ×
         </span>
@@ -1794,7 +1794,7 @@ export const InputNumber: React.FC<{
       <div style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
         {inputEl}
         {(addonAfter || suffix) && (
-          <span style={{ fontSize: 12, color: '#64748B', fontWeight: 500 }}>
+          <span style={{ fontSize: 12, color: '#64748B', fontWeight: 400 }}>
             {addonAfter || suffix}
           </span>
         )}
@@ -2114,7 +2114,7 @@ export const Select: React.FC<SelectProps> = ({
                         <span className="ant-select-selection-item-content" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', lineHeight: 1, display: 'inline-block' }}>{label}</span>
                         <span
                           className="ant-select-selection-item-remove"
-                          style={{ cursor: 'pointer', color: '#94A3B8', fontWeight: 'bold', marginLeft: 2, display: 'inline-flex', alignItems: 'center', lineHeight: 1 }}
+                          style={{ cursor: 'pointer', color: '#94A3B8', fontWeight: 400, marginLeft: 2, display: 'inline-flex', alignItems: 'center', lineHeight: 1 }}
                           onClick={(e) => handleRemove(e, val)}
                         >
                           ×
@@ -2136,7 +2136,7 @@ export const Select: React.FC<SelectProps> = ({
                         borderRadius: 4,
                         padding: '0 6px',
                         fontSize: 12,
-                        fontWeight: 600,
+                        fontWeight: 400,
                         height: 22,
                         lineHeight: 1,
                         boxSizing: 'border-box',
@@ -2327,7 +2327,7 @@ export const Select: React.FC<SelectProps> = ({
               cursor: 'pointer',
               color: '#94A3B8',
               fontSize: 13,
-              fontWeight: 'bold',
+              fontWeight: 400,
               display: 'inline-flex',
               alignItems: 'center',
               lineHeight: 1,
@@ -2654,7 +2654,7 @@ export const CompactSelect: React.FC<Omit<SelectProps, 'mode' | 'showSearch' | '
                 onClick={() => handleSelect(opt.value)}
               >
                 <span>{opt.label !== undefined ? opt.label : String(opt.value)}</span>
-                {isSelected && <span style={{ color: '#009688', fontWeight: 'bold', marginLeft: 6 }}>✓</span>}
+                {isSelected && <span style={{ color: '#009688', fontWeight: 400, marginLeft: 6 }}>✓</span>}
               </div>
             );
           })}
@@ -3025,7 +3025,7 @@ Form.Item = ({ name, label, rules, initialValue, valuePropName = 'value', childr
       <>
         {cleanText}
         {hasAsterisk && !isFilled && (
-          <span style={{ color: '#EF4444', marginLeft: 4, fontWeight: 700 }}>*</span>
+          <span style={{ color: '#EF4444', marginLeft: 4, fontWeight: 400 }}>*</span>
         )}
       </>
     );
@@ -3106,27 +3106,24 @@ const TableFilterDropdown: React.FC<{
           );
         })}
       </div>
-      <div style={{ display: 'flex', justifyContent: 'space-between', borderTop: '1px solid #f0f0f0', paddingTop: 6, gap: 8 }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderTop: '1px solid var(--border-color, #E2E8F0)', paddingTop: 8, gap: 8 }}>
         <Button
-          size="small"
           type="link"
-          style={{ padding: 0, fontSize: 12, border: 'none', background: 'transparent', color: 'var(--antd-text-secondary)', height: 'auto' }}
+          style={{ padding: 0, fontSize: 13, border: 'none', background: 'transparent', color: 'var(--antd-text-secondary)' }}
           onClick={() => {
             setTempSelectedFilters([]);
             onApply([]);
           }}
         >
-          Reset
+          Đặt lại
         </Button>
         <Button
-          size="small"
           type="primary"
-          style={{ fontSize: 12, height: 22, padding: '0 8px' }}
           onClick={() => {
             onApply(tempSelectedFilters);
           }}
         >
-          OK
+          Áp dụng
         </Button>
       </div>
     </div>
@@ -3769,8 +3766,8 @@ export const Modal: ModalComponent = ({
           )}
 
           {title && (
-            <div className="ant-modal-header" style={{ padding: 0, fontWeight: 600, fontSize: 16, lineHeight: '24px', border: 'none', borderBottom: 'none', margin: 0, ...(styles?.header || {}) }}>
-              <div className="ant-modal-title" style={{ color: styles?.header?.color || 'var(--antd-text, #0F172A)', fontSize: 16, fontWeight: 600, lineHeight: '24px', margin: 0, padding: 0 }}>{title}</div>
+            <div className="ant-modal-header" style={{ padding: 0, fontWeight: 400, fontSize: 16, lineHeight: '24px', border: 'none', borderBottom: 'none', margin: 0, ...(styles?.header || {}) }}>
+              <div className="ant-modal-title" style={{ color: styles?.header?.color || 'var(--antd-text, #0F172A)', fontSize: 16, fontWeight: 400, lineHeight: '24px', margin: 0, padding: 0 }}>{title}</div>
             </div>
           )}
 
@@ -4480,7 +4477,7 @@ export const Segmented: React.FC<any> = ({ options = [], value, onChange, style 
               gap: 5,
               background: isSelected ? '#FFFFFF' : 'transparent',
               boxShadow: isSelected ? '0 1px 3px rgba(0, 0, 0, 0.12)' : 'none',
-              fontWeight: isSelected ? 500 : 400,
+              fontWeight: 400,
               fontSize: 12.5,
               color: isSelected ? '#1E293B' : '#64748B',
               boxSizing: 'border-box',
@@ -5126,7 +5123,7 @@ export const FileUploadDialog: React.FC<FileUploadDialogProps> = ({
     <Modal
       open={open}
       title={
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 15, fontWeight: 600, color: '#1E293B' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 15, fontWeight: 400, color: '#1E293B' }}>
           <FolderOutlined style={{ color: '#0078d4', fontSize: 18 }} />
           <span>{title}</span>
         </div>
@@ -5138,7 +5135,7 @@ export const FileUploadDialog: React.FC<FileUploadDialogProps> = ({
       footer={
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%', padding: '4px 0' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, overflow: 'hidden', flex: 1, marginRight: 16 }}>
-            <span style={{ fontSize: 13, color: '#475569', fontWeight: 500, whiteSpace: 'nowrap' }}>
+            <span style={{ fontSize: 13, color: '#475569', fontWeight: 400, whiteSpace: 'nowrap' }}>
               {selectedItems.length ? `Đã chọn (${selectedItems.length}):` : 'Chưa chọn tệp nào'}
             </span>
             <div style={{ display: 'flex', gap: 6, overflowX: 'auto', maxWidth: '65vw' }}>
@@ -5158,10 +5155,10 @@ export const FileUploadDialog: React.FC<FileUploadDialogProps> = ({
                     gap: 6,
                   }}
                 >
-                  <span style={{ fontWeight: 500 }}>{item.name}</span>
+                  <span style={{ fontWeight: 400 }}>{item.name}</span>
                   <span style={{ color: '#64748B', fontSize: 11 }}>({item.size})</span>
                   <span
-                    style={{ cursor: 'pointer', fontWeight: 'bold', fontSize: 14, color: '#D13438', marginLeft: 2 }}
+                    style={{ cursor: 'pointer', fontWeight: 400, fontSize: 14, color: '#D13438', marginLeft: 2 }}
                     onClick={() => setSelectedItems(selectedItems.filter(i => i.key !== item.key))}
                   >
                     ×
@@ -5236,7 +5233,7 @@ export const FileUploadDialog: React.FC<FileUploadDialogProps> = ({
               <UploadOutlined style={{ fontSize: 32, color: '#009688' }} />
             </div>
             <div style={{ textAlign: 'center' }}>
-              <p style={{ fontSize: 15, fontWeight: 700, color: '#00796B', margin: '0 0 4px 0' }}>
+              <p style={{ fontSize: 15, fontWeight: 400, color: '#00796B', margin: '0 0 4px 0' }}>
                 Thả tệp tin vào đây để tự động thêm & chọn
               </p>
               <p style={{ fontSize: 12.5, color: '#004D40', margin: 0 }}>
@@ -5513,7 +5510,7 @@ export const FileUploadDialog: React.FC<FileUploadDialogProps> = ({
             <div style={{ flex: 1, overflowY: 'auto' }}>
               <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13, textAlign: 'left' }}>
                 <thead>
-                  <tr style={{ borderBottom: '1px solid #E5E7EB', color: '#64748B', height: 38, fontSize: 13, fontWeight: 600, background: '#FAFAFA' }}>
+                  <tr style={{ borderBottom: '1px solid #E5E7EB', color: '#64748B', height: 38, fontSize: 13, fontWeight: 400, background: '#FAFAFA' }}>
                     <th style={{ padding: '0 8px 0 16px', width: 36 }}>
                       <input
                         type="checkbox"
@@ -5666,7 +5663,7 @@ export const FileUploadDialog: React.FC<FileUploadDialogProps> = ({
                           ) : (
                             <FileOutlined style={{ color: '#999', fontSize: 16 }} />
                           )}
-                          <span style={{ color: item.type === 'dir' ? '#009688' : '#333', fontWeight: item.type === 'dir' ? 600 : 400 }}>
+                          <span style={{ color: item.type === 'dir' ? '#009688' : '#333', fontWeight: 400 }}>
                             {item.name}
                           </span>
                         </td>
@@ -6142,7 +6139,7 @@ Collapse.Panel = ({ header, children, isActive, onToggle, ghost, style }) => {
           padding: '12px 16px',
           cursor: 'pointer',
           background: ghost ? 'transparent' : '#fafafa',
-          fontWeight: 500,
+          fontWeight: 400,
           gap: 8,
           userSelect: 'none',
         }}
@@ -6214,7 +6211,7 @@ export const RadioButton: React.FC<{
         borderRadius: 6,
         background: isChecked ? 'var(--antd-primary-bg, #E0F2F1)' : 'var(--antd-bg-container, #FFFFFF)',
         color: isChecked ? '#00796B' : '#475569',
-        fontWeight: isChecked ? 700 : 500,
+        fontWeight: 400,
         cursor: disabled ? 'not-allowed' : 'pointer',
         whiteSpace: 'nowrap',
         userSelect: 'none',
@@ -6309,7 +6306,7 @@ export const Steps: React.FC<StepsProps> = ({ current = 0, items = [], style, cl
                   alignItems: 'center',
                   justifyContent: 'center',
                   fontSize: 14,
-                  fontWeight: 500,
+                  fontWeight: 400,
                   transition: 'all 0.2s',
                   ...(status === 'finish' ? {
                     background: '#e0f2f1',
@@ -6327,7 +6324,7 @@ export const Steps: React.FC<StepsProps> = ({ current = 0, items = [], style, cl
                 }}
               >
                 {status === 'finish' ? (
-                  <CheckOutlined style={{ fontSize: 12, fontWeight: 'bold' }} />
+                  <CheckOutlined style={{ fontSize: 12, fontWeight: 400 }} />
                 ) : (
                   idx + 1
                 )}
@@ -6336,7 +6333,7 @@ export const Steps: React.FC<StepsProps> = ({ current = 0, items = [], style, cl
                 className="ant-steps-item-title"
                 style={{
                   fontSize: 14,
-                  fontWeight: status === 'process' ? 600 : 400,
+                  fontWeight: 400,
                   color: status === 'wait' ? 'rgba(0, 0, 0, 0.45)' : 'rgba(0, 0, 0, 0.88)',
                 }}
               >
@@ -6535,7 +6532,7 @@ export const Tour: React.FC<TourProps> = ({ open, current = 0, onClose, onChange
 
           {step.cover && <div className="ant-tour-cover">{step.cover}</div>}
 
-          <div className="ant-tour-title" style={{ fontWeight: 600, fontSize: 16, color: 'rgba(0,0,0,0.88)', paddingRight: 24 }}>
+          <div className="ant-tour-title" style={{ fontWeight: 400, fontSize: 16, color: 'rgba(0,0,0,0.88)', paddingRight: 24 }}>
             {step.title}
           </div>
 
@@ -6560,12 +6557,12 @@ export const Tour: React.FC<TourProps> = ({ open, current = 0, onClose, onChange
             </div>
             <div className="ant-tour-buttons" style={{ display: 'flex', gap: 8 }}>
               {current > 0 && (
-                <Button size="small" onClick={handlePrev}>
-                  Previous
+                <Button onClick={handlePrev}>
+                  Trước
                 </Button>
               )}
-              <Button type="primary" size="small" onClick={handleNext}>
-                {current === steps.length - 1 ? 'OK' : 'Next'}
+              <Button type="primary" onClick={handleNext}>
+                {current === steps.length - 1 ? 'Hoàn tất' : 'Tiếp theo'}
               </Button>
             </div>
           </div>
@@ -6576,7 +6573,7 @@ export const Tour: React.FC<TourProps> = ({ open, current = 0, onClose, onChange
             position: 'absolute',
             width: 8,
             height: 8,
-            background: '#ffffff',
+            background: 'var(--bg-surface, #FFFFFF)',
             transform: 'rotate(45deg) translateX(-50%)',
             bottom: -4,
             left: '50%',
@@ -6653,11 +6650,11 @@ export const Pagination: React.FC<PaginationProps> = ({
           display: 'inline-flex',
           alignItems: 'center',
           justifyContent: 'center',
-          width: 26,
-          height: 26,
+          minWidth: 32,
+          height: 32,
           border: '1px solid var(--antd-border)',
-          borderRadius: 4,
-          background: '#ffffff',
+          borderRadius: 6,
+          background: 'var(--bg-surface, #FFFFFF)',
           cursor: disabled || current <= 1 ? 'not-allowed' : 'pointer',
           color: disabled || current <= 1 ? 'var(--antd-text-disabled)' : 'var(--antd-text)',
           transition: 'all 0.15s',
@@ -6684,15 +6681,16 @@ export const Pagination: React.FC<PaginationProps> = ({
               display: 'inline-flex',
               alignItems: 'center',
               justifyContent: 'center',
-              width: 26,
-              height: 26,
+              minWidth: 32,
+              height: 32,
+              padding: '0 6px',
               border: isEllipsis ? 'none' : '1px solid var(--antd-border)',
               borderColor: isCurrent ? 'var(--antd-primary)' : 'var(--antd-border)',
-              borderRadius: 4,
-              background: isCurrent ? 'var(--antd-primary-bg, #ffffff)' : '#ffffff',
-              color: isCurrent ? 'var(--antd-primary)' : isEllipsis ? 'rgba(0, 0, 0, 0.25)' : 'var(--antd-text)',
+              borderRadius: 6,
+              background: isCurrent ? 'var(--color-accent-soft, #E0F2F1)' : 'var(--bg-surface, #FFFFFF)',
+              color: isCurrent ? 'var(--antd-primary)' : isEllipsis ? 'var(--text-muted, #94A3B8)' : 'var(--antd-text)',
               cursor: disabled || isEllipsis ? 'not-allowed' : 'pointer',
-              fontWeight: isCurrent ? 600 : 400,
+              fontWeight: 400,
               fontSize: 13,
               transition: 'all 0.15s',
             }}
@@ -6712,11 +6710,11 @@ export const Pagination: React.FC<PaginationProps> = ({
           display: 'inline-flex',
           alignItems: 'center',
           justifyContent: 'center',
-          width: 26,
-          height: 26,
+          minWidth: 32,
+          height: 32,
           border: '1px solid var(--antd-border)',
-          borderRadius: 4,
-          background: '#ffffff',
+          borderRadius: 6,
+          background: 'var(--bg-surface, #FFFFFF)',
           cursor: disabled || current >= totalPages ? 'not-allowed' : 'pointer',
           color: disabled || current >= totalPages ? 'var(--antd-text-disabled)' : 'var(--antd-text)',
           transition: 'all 0.15s',
@@ -6730,7 +6728,6 @@ export const Pagination: React.FC<PaginationProps> = ({
       {/* Size Changer */}
       {showSizeChanger && (
         <Select
-          size="small"
           className="ant-pagination-size-changer"
           value={pageSize}
           onChange={handlePageSizeChange}

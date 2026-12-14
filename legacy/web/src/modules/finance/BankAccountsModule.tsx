@@ -1015,7 +1015,7 @@ export const BankAccountsModule: React.FC = () => {
       dataIndex: 'bankName',
       key: 'bankName',
       render: (name: string) => (
-        <span style={{ color: '#212121', display: 'flex', alignItems: 'center', gap: 6 }}>
+        <span style={{ color: 'var(--text-primary, #0F172A)', display: 'flex', alignItems: 'center', gap: 6 }}>
           <BankOutlined style={{ color: '#009688' }} />
           {name}
         </span>
@@ -1031,7 +1031,7 @@ export const BankAccountsModule: React.FC = () => {
       title: 'Chủ tài khoản',
       dataIndex: 'accountHolder',
       key: 'accountHolder',
-      render: (holder: string) => <span style={{ color: '#374151', fontSize: 12.5 }}>{holder}</span>,
+      render: (holder: string) => <span style={{ color: 'var(--text-secondary, #475569)', fontSize: 12.5 }}>{holder}</span>,
     },
     {
       title: 'Pháp nhân',
@@ -1048,7 +1048,7 @@ export const BankAccountsModule: React.FC = () => {
       title: 'Chi nhánh mở',
       dataIndex: 'branch',
       key: 'branch',
-      render: (b: string) => <span style={{ color: '#757575' }}>{b}</span>,
+      render: (b: string) => <span style={{ color: 'var(--text-muted, #64748B)' }}>{b}</span>,
     },
     {
       title: 'Số dư khả dụng',
@@ -1243,7 +1243,7 @@ export const BankAccountsModule: React.FC = () => {
                 />
               </div>
             </div>
-            <div style={{ color: '#64748B' }}>
+            <div style={{ color: 'var(--text-muted, #64748B)' }}>
               Tệp: {statementPreview.fileName} · {statementPreview.lines.length.toLocaleString('vi-VN')} giao dịch
               {statementSyncCheck
                 ? ` · ${statementSyncCheck.skippedAlreadySyncedCount.toLocaleString('vi-VN')} dòng trùng / đã đồng bộ · ${statementSyncCheck.newBankCount.toLocaleString('vi-VN')} dòng mới`
@@ -1277,7 +1277,7 @@ export const BankAccountsModule: React.FC = () => {
                     key: 'balance',
                     align: 'right' as const,
                     render: (value?: number | null) => (
-                      <span style={{ color: '#0F172A', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>
+                      <span style={{ color: 'var(--text-primary, #0F172A)', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>
                         {value == null ? '-' : `${Number(value).toLocaleString('vi-VN')} ₫`}
                       </span>
                     ),
@@ -1427,7 +1427,7 @@ export const BankAccountsModule: React.FC = () => {
                 message="Chỉ ghép với phiếu ngân hàng đã ghi sổ, cùng tài khoản, loại giao dịch, tiền tệ và số tiền chính xác."
                 description="Việc ghép xác nhận dòng sao kê khớp với phiếu nội bộ; tự nó không tạo bút toán hoặc thay đổi trạng thái thanh toán. Dòng trùng không thể ghép. Dòng không có phiếu khớp (phí, lãi, khoản chưa rõ) dùng nút Ghi sổ để lập phiếu theo số liệu ngân hàng; khoản chưa rõ nguyên nhân ghi tạm vào 1388 hoặc 3388."
               />
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 16, color: '#475569' }}>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 16, color: 'var(--text-secondary, #475569)' }}>
                 <span>Tệp: {statement.fileName}</span>
                 <Tag color={summary.reconciled ? 'success' : summary.status.includes('Lệch') ? 'error' : 'warning'}>{summary.status}</Tag>
                 <span>Đã ghép: {summary.matchedLineCount}</span>
@@ -1529,9 +1529,9 @@ export const BankAccountsModule: React.FC = () => {
       </Modal>
       {/* KPI Total Balance (hidden on dedicated Account Statement view) */}
       {!isAccountStatement && (
-      <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 16, marginBottom: 16, display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
+      <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 16, marginBottom: 16, display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
         <div>
-          <div style={{ fontSize: 12.5, color: '#64748B' }}>Tổng số dư tiền gửi tất cả tài khoản ngân hàng</div>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>Tổng số dư tiền gửi tất cả tài khoản ngân hàng</div>
           <div style={{ fontSize: 24, color: '#009688', marginTop: 4 }}>
             {[...totalBalanceByCurrency].map(([currency, amount]) => new Intl.NumberFormat('vi-VN', { style: 'currency', currency }).format(amount)).join(' · ')}
           </div>
@@ -1588,11 +1588,11 @@ export const BankAccountsModule: React.FC = () => {
           <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
               <div>
-                <div style={{ fontSize: 16, color: '#0F172A' }}>
+                <div style={{ fontSize: 16, color: 'var(--text-primary, #0F172A)' }}>
                   Sao kê tài khoản {targetStatementAccount ? `${targetStatementAccount.bankName} - ${targetStatementAccount.accountNumber}` : ''}
                 </div>
                 {targetStatementAccount && (
-                  <div style={{ fontSize: 12.5, color: '#64748B' }}>
+                  <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>
                     Chủ tài khoản {targetStatementAccount.accountHolder}
                   </div>
                 )}
@@ -1706,16 +1706,16 @@ export const BankAccountsModule: React.FC = () => {
             </div>
 
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: 12 }}>
-              <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 14 }}>
-                <div style={{ fontSize: 12, color: '#64748B' }}>Tổng tiền vào</div>
+              <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14 }}>
+                <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>Tổng tiền vào</div>
                 <div style={{ fontSize: 19, color: '#16A34A', marginTop: 4 }}>+{totalIn.toLocaleString('vi-VN')} ₫</div>
               </div>
-              <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 14 }}>
-                <div style={{ fontSize: 12, color: '#64748B' }}>Tổng tiền ra</div>
+              <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14 }}>
+                <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>Tổng tiền ra</div>
                 <div style={{ fontSize: 19, color: '#DC2626', marginTop: 4 }}>-{totalOut.toLocaleString('vi-VN')} ₫</div>
               </div>
-              <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 14 }}>
-                <div style={{ fontSize: 12, color: '#64748B' }}>
+              <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14 }}>
+                <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>
                   {filteredRows.some((r) => r.balance !== null && r.balance !== undefined) ? 'Số dư tài khoản hiện tại' : 'Số dư ròng theo sao kê'}
                 </div>
                 <div style={{ fontSize: 19, color: '#009688', marginTop: 4 }}>
@@ -1729,9 +1729,9 @@ export const BankAccountsModule: React.FC = () => {
                   })()}
                 </div>
               </div>
-              <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 14 }}>
-                <div style={{ fontSize: 12, color: '#64748B' }}>Tổng số giao dịch</div>
-                <div style={{ fontSize: 19, color: '#0F172A', marginTop: 4 }}>{filteredRows.length.toLocaleString('vi-VN')}</div>
+              <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14 }}>
+                <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>Tổng số giao dịch</div>
+                <div style={{ fontSize: 19, color: 'var(--text-primary, #0F172A)', marginTop: 4 }}>{filteredRows.length.toLocaleString('vi-VN')}</div>
               </div>
             </div>
 
@@ -1787,7 +1787,7 @@ export const BankAccountsModule: React.FC = () => {
                     dataIndex: 'transactionDate',
                     key: 'transactionDate',
                     width: 155,
-                    render: (v: string) => <span style={{ color: '#334155', fontSize: 12.5 }}>{v || '-'}</span>,
+                    render: (v: string) => <span style={{ color: 'var(--text-secondary, #475569)', fontSize: 12.5 }}>{v || '-'}</span>,
                   },
                   {
                     title: 'Số tiền giao dịch',
@@ -1808,7 +1808,7 @@ export const BankAccountsModule: React.FC = () => {
                     width: 145,
                     align: 'right',
                     render: (val: number | null) => (
-                      <span style={{ color: '#0F172A', fontSize: 13 }}>
+                      <span style={{ color: 'var(--text-primary, #0F172A)', fontSize: 13 }}>
                         {val !== null && val !== undefined ? `${Number(val).toLocaleString('vi-VN')} ₫` : '-'}
                       </span>
                     ),
@@ -1820,8 +1820,8 @@ export const BankAccountsModule: React.FC = () => {
                     width: 210,
                     render: (v: string, r: any) => (
                       <div>
-                        <div style={{ color: '#0F172A' }}>{v || '-'}</div>
-                        {r.counterpartySub && <div style={{ fontSize: 12, color: '#64748B' }}>{r.counterpartySub}</div>}
+                        <div style={{ color: 'var(--text-primary, #0F172A)' }}>{v || '-'}</div>
+                        {r.counterpartySub && <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>{r.counterpartySub}</div>}
                       </div>
                     ),
                   },
@@ -1844,7 +1844,7 @@ export const BankAccountsModule: React.FC = () => {
                     width: 175,
                     render: (v: string, r: any) => (
                       <div>
-                        <div style={{ fontSize: 12.5, color: '#0F172A' }}>{v || '-'}</div>
+                        <div style={{ fontSize: 12.5, color: 'var(--text-primary, #0F172A)' }}>{v || '-'}</div>
                         {r.postedCashCode
                           ? <Tag color="success" style={{ marginTop: 4 }}>{r.postedCashCode}</Tag>
                           : <Tag color="default" style={{ marginTop: 4 }}>Chưa ghi Thu, chi</Tag>}
@@ -1905,14 +1905,14 @@ export const BankAccountsModule: React.FC = () => {
             >
               {statementDetailRow && (
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 12, fontSize: 13 }}>
-                  <div><div style={{ fontSize: 12, color: '#64748B' }}>Ngày giao dịch</div><div>{statementDetailRow.transactionDate || '-'}</div></div>
-                  <div><div style={{ fontSize: 12, color: '#64748B' }}>Số tiền giao dịch</div><div style={{ color: statementDetailRow.direction === 'Thu' ? '#16A34A' : '#DC2626' }}>{statementDetailRow.direction === 'Thu' ? '+' : '-'}{Number(statementDetailRow.amount || 0).toLocaleString('vi-VN')} ₫</div></div>
-                  <div><div style={{ fontSize: 12, color: '#64748B' }}>Số dư</div><div>{statementDetailRow.balance !== null ? `${Number(statementDetailRow.balance).toLocaleString('vi-VN')} ₫` : '-'}</div></div>
-                  <div><div style={{ fontSize: 12, color: '#64748B' }}>Đơn vị thụ hưởng / chuyển</div><div>{statementDetailRow.counterparty || '-'}</div></div>
-                  <div><div style={{ fontSize: 12, color: '#64748B' }}>Số bút toán</div><div>{statementDetailRow.reference || '-'}</div></div>
-                  <div><div style={{ fontSize: 12, color: '#64748B' }}>Phiếu Thu, chi tiền</div><div>{statementDetailRow.postedCashCode || 'Chưa ghi'}</div></div>
-                  <div><div style={{ fontSize: 12, color: '#64748B' }}>Nguồn dữ liệu</div><div>{statementDetailRow.sourceLabel}</div></div>
-                  <div style={{ gridColumn: '1 / -1' }}><div style={{ fontSize: 12, color: '#64748B' }}>Nội dung giao dịch</div><div style={{ wordBreak: 'break-word' }}>{statementDetailRow.description || '-'}</div></div>
+                  <div><div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>Ngày giao dịch</div><div>{statementDetailRow.transactionDate || '-'}</div></div>
+                  <div><div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>Số tiền giao dịch</div><div style={{ color: statementDetailRow.direction === 'Thu' ? '#16A34A' : '#DC2626' }}>{statementDetailRow.direction === 'Thu' ? '+' : '-'}{Number(statementDetailRow.amount || 0).toLocaleString('vi-VN')} ₫</div></div>
+                  <div><div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>Số dư</div><div>{statementDetailRow.balance !== null ? `${Number(statementDetailRow.balance).toLocaleString('vi-VN')} ₫` : '-'}</div></div>
+                  <div><div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>Đơn vị thụ hưởng / chuyển</div><div>{statementDetailRow.counterparty || '-'}</div></div>
+                  <div><div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>Số bút toán</div><div>{statementDetailRow.reference || '-'}</div></div>
+                  <div><div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>Phiếu Thu, chi tiền</div><div>{statementDetailRow.postedCashCode || 'Chưa ghi'}</div></div>
+                  <div><div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>Nguồn dữ liệu</div><div>{statementDetailRow.sourceLabel}</div></div>
+                  <div style={{ gridColumn: '1 / -1' }}><div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>Nội dung giao dịch</div><div style={{ wordBreak: 'break-word' }}>{statementDetailRow.description || '-'}</div></div>
                 </div>
               )}
             </Modal>
@@ -1983,12 +1983,12 @@ export const BankAccountsModule: React.FC = () => {
               loading={loading}
               columns={[
                 { title: 'Mã chứng từ', dataIndex: 'code', key: 'code', render: (c: string) => <code>{c}</code> },
-                { title: 'Tài khoản ngân hàng', dataIndex: 'account', key: 'account', render: (acc: string) => <strong>{acc}</strong> },
+                { title: 'Tài khoản ngân hàng', dataIndex: 'account', key: 'account', render: (acc: string) => <span>{acc}</span> },
                 { title: 'Loại GD', dataIndex: 'type', key: 'type', render: (t: string) => <Tag color={t === 'Thu' ? 'success' : 'error'}>{t === 'Thu' ? 'Thu tiền vào' : 'Chi tiền ra'}</Tag> },
-                { title: 'Số tiền', dataIndex: 'amount', key: 'amount', render: (val: number, r: FinanceCashTransaction) => <strong style={{ color: r.type === 'Thu' ? '#16A34A' : '#DC2626', fontSize: 13.5 }}>{r.type === 'Thu' ? '+' : '-'}{val.toLocaleString('vi-VN')} ₫</strong> },
-                { title: 'Đối tác / Người thụ hưởng', dataIndex: 'recipientOrPayer', key: 'recipientOrPayer', render: (p: string) => <span style={{ color: '#1E293B', fontWeight: 500 }}>{p}</span> },
+                { title: 'Số tiền', dataIndex: 'amount', key: 'amount', render: (val: number, r: FinanceCashTransaction) => <span style={{ color: r.type === 'Thu' ? '#16A34A' : '#DC2626', fontSize: 13.5 }}>{r.type === 'Thu' ? '+' : '-'}{val.toLocaleString('vi-VN')} ₫</span> },
+                { title: 'Đối tác / Người thụ hưởng', dataIndex: 'recipientOrPayer', key: 'recipientOrPayer', render: (p: string) => <span style={{ color: 'var(--text-primary, #0F172A)', fontWeight: 400 }}>{p}</span> },
                 { title: 'Nội dung giao dịch', dataIndex: 'category', key: 'category' },
-                { title: 'Ngày hạch toán', dataIndex: 'date', key: 'date', render: (d: string) => <span style={{ fontSize: 12, color: '#64748B' }}>{d}</span> },
+                { title: 'Ngày hạch toán', dataIndex: 'date', key: 'date', render: (d: string) => <span style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>{d}</span> },
                 { title: 'Trạng thái', dataIndex: 'status', key: 'status', render: (s: string) => <Tag icon={s === 'Đã hoàn thành' ? <CheckOutlined /> : undefined} color={s === 'Đã hoàn thành' ? 'success' : s === 'Đã hủy' ? 'error' : 'warning'}>{s}</Tag> },
               ]}
               locale={{ emptyText: 'Chưa có giao dịch ngân hàng từ sổ thu chi.' }}
@@ -2001,27 +2001,27 @@ export const BankAccountsModule: React.FC = () => {
       {isStatements && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 14 }}>
-            <div style={{ background: '#F8FAFC', border: '1px solid #E2E8F0', borderRadius: 8, padding: 16 }}>
-              <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 600 }}>Phát sinh theo sổ thu/chi ngân hàng</div>
-              <div style={{ fontSize: 20, fontWeight: 800, color: '#0F172A', marginTop: 4 }}>
+            <div style={{ background: 'var(--bg-subtle, #F8FAFC)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 16 }}>
+              <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Phát sinh theo sổ thu/chi ngân hàng</div>
+              <div style={{ fontSize: 20, fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginTop: 4 }}>
                 {ledgerBalance.toLocaleString('vi-VN')} ₫
               </div>
             </div>
             <div style={{ background: '#F0FDF4', border: '1px solid #BBF7D0', borderRadius: 8, padding: 16 }}>
-              <div style={{ fontSize: 12.5, color: '#166534', fontWeight: 600 }}>Sao kê đã nhập</div>
-              <div style={{ fontSize: 20, fontWeight: 800, color: '#16A34A', marginTop: 4 }}>{statementImports.length} tệp · {importedStatementLines} giao dịch</div>
+              <div style={{ fontSize: 12.5, color: '#166534', fontWeight: 400 }}>Sao kê đã nhập</div>
+              <div style={{ fontSize: 20, fontWeight: 400, color: '#16A34A', marginTop: 4 }}>{statementImports.length} tệp · {importedStatementLines} giao dịch</div>
             </div>
-            <div style={{ background: '#EFF6FF', border: '1px solid #BFDBFE', borderRadius: 8, padding: 16 }}>
-              <div style={{ fontSize: 12.5, color: '#1E40AF', fontWeight: 600 }}>Tiến độ đối soát</div>
-              <div style={{ fontSize: 20, fontWeight: 800, color: '#2563EB', marginTop: 4 }}>
+            <div style={{ background: 'var(--color-accent-soft, #E0F2F1)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 16 }}>
+              <div style={{ fontSize: 12.5, color: '#009688', fontWeight: 400 }}>Tiến độ đối soát</div>
+              <div style={{ fontSize: 20, fontWeight: 400, color: '#009688', marginTop: 4 }}>
                 {statementImports.length ? `${reconciledStatementCount}/${statementImports.length} tệp hoàn tất` : 'Chưa có sao kê'}
               </div>
-              <div style={{ fontSize: 11.5, color: '#64748B', marginTop: 2 }}>{unmatchedStatementLineCount} dòng và {outstandingStatementVoucherCount} phiếu chưa ghép</div>
+              <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>{unmatchedStatementLineCount} dòng và {outstandingStatementVoucherCount} phiếu chưa ghép</div>
             </div>
           </div>
 
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <h3 style={{ margin: 0, fontSize: 16, fontWeight: 700 }}>Sao kê đã nhập</h3>
+            <h3 style={{ margin: 0, fontSize: 16, fontWeight: 400 }}>Sao kê đã nhập</h3>
             <Button icon={<UploadOutlined />} onClick={() => setStatementPickerOpen(true)}>
               Tải lên sao kê ngân hàng
             </Button>
@@ -2403,7 +2403,7 @@ export const BankAccountsModule: React.FC = () => {
           {/* Danh sách phân quyền & theo dõi người quản lý tài khoản (không lồng khung thừa) */}
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-              <span style={{ fontSize: 13, color: '#0F172A' }}>Danh sách phân quyền người quản lý tài khoản</span>
+              <span style={{ fontSize: 13, color: 'var(--text-primary, #0F172A)' }}>Danh sách phân quyền người quản lý tài khoản</span>
               <Button
                 icon={<PlusOutlined />}
                 onClick={() => {

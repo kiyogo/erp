@@ -255,17 +255,17 @@ export const AssetTodoModule: React.FC<{ mode?: 'admin' | 'employee' }> = ({ mod
     <div style={{ padding: '16px 10px', width: '100%', boxSizing: 'border-box' }}>
       {/* KPI Cards Top Header */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 14, marginBottom: 16 }}>
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 16 }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Việc đang chờ tiếp nhận</div>
-          <div style={{ fontSize: 22, fontWeight: 800, color: '#D97706', marginTop: 4 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 16 }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Việc đang chờ tiếp nhận</div>
+          <div style={{ fontSize: 22, fontWeight: 400, color: '#D97706', marginTop: 4 }}>
             {pendingCount} nhiệm vụ
           </div>
           <div style={{ fontSize: 11.5, color: '#D97706', marginTop: 2 }}>{inProgressCount} việc đang trong tiến trình xử lý</div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 16 }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Khẩn cấp P1 / Chạm hạn SLA</div>
-          <div style={{ fontSize: 22, fontWeight: 800, color: urgentCount > 0 ? '#DC2626' : '#16A34A', marginTop: 4 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 16 }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Khẩn cấp P1 / Chạm hạn SLA</div>
+          <div style={{ fontSize: 22, fontWeight: 400, color: urgentCount > 0 ? '#DC2626' : '#16A34A', marginTop: 4 }}>
             {urgentCount} đầu việc
           </div>
           <div style={{ fontSize: 11.5, color: urgentCount > 0 ? '#DC2626' : '#16A34A', marginTop: 2 }}>
@@ -273,17 +273,17 @@ export const AssetTodoModule: React.FC<{ mode?: 'admin' | 'employee' }> = ({ mod
           </div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 16 }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Tỷ lệ hoàn thành đúng hạn SLA</div>
-          <div style={{ fontSize: 22, fontWeight: 800, color: '#16A34A', marginTop: 4 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 16 }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Tỷ lệ hoàn thành đúng hạn SLA</div>
+          <div style={{ fontSize: 22, fontWeight: 400, color: '#16A34A', marginTop: 4 }}>
             {slaCompliance === null ? 'Chưa có dữ liệu' : `${slaCompliance}% đúng hạn`}
           </div>
           <div style={{ fontSize: 11.5, color: '#16A34A', marginTop: 2 }}>{completedCount} việc đã giải quyết thành công</div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 16 }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Thời gian xử lý trung bình (MTTR)</div>
-          <div style={{ fontSize: 22, color: '#2563EB', marginTop: 4 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 16 }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Thời gian xử lý trung bình (MTTR)</div>
+          <div style={{ fontSize: 22, color: '#009688', marginTop: 4 }}>
             {averageResolutionHours === null ? 'Chưa có dữ liệu' : `${averageResolutionHours.toFixed(1)} giờ / việc`}
           </div>
         </div>
@@ -354,12 +354,12 @@ export const AssetTodoModule: React.FC<{ mode?: 'admin' | 'employee' }> = ({ mod
             loading={loading}
             columns={[
               {
-                title: 'Mã việc & Ưu tiên',
+                title: 'Mã việc và Ưu tiên',
                 key: 'code',
                 width: 170,
                 render: (_: any, r: AssetTodoItem) => (
                   <div>
-                    <span style={{ fontWeight: 700, color: '#009688', display: 'flex', alignItems: 'center', gap: 6 }}>
+                    <span style={{ fontWeight: 400, color: '#009688', display: 'flex', alignItems: 'center', gap: 6 }}>
                       <CheckSquareOutlined /> {r.taskCode}
                     </span>
                     <Tag
@@ -378,13 +378,13 @@ export const AssetTodoModule: React.FC<{ mode?: 'admin' | 'employee' }> = ({ mod
                 ),
               },
               {
-                title: 'Nhiệm vụ & Tài sản liên kết',
+                title: 'Nhiệm vụ và Tài sản liên kết',
                 key: 'task',
                 render: (_: any, r: AssetTodoItem) => (
                   <div>
-                    <strong style={{ color: '#0F172A', fontSize: 13.5 }}>{r.taskTitle}</strong>
-                    <div style={{ fontSize: 12, color: '#64748B', marginTop: 2 }}>
-                      Nhóm: <strong style={{ color: '#2563EB' }}>{r.taskCategory}</strong> · Vị trí: <strong>{r.location}</strong>
+                    <span style={{ color: 'var(--text-primary, #0F172A)', fontSize: 13.5 }}>{r.taskTitle}</span>
+                    <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>
+                      Nhóm: <span style={{ color: '#009688' }}>{r.taskCategory}</span> · Vị trí: <span>{r.location}</span>
                     </div>
                     <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>
                       Tài sản: <code>{r.relatedAssetCode}</code> · Yêu cầu bởi: <em>{r.requester}</em>
@@ -393,12 +393,12 @@ export const AssetTodoModule: React.FC<{ mode?: 'admin' | 'employee' }> = ({ mod
                 ),
               },
               {
-                title: 'Hạn chót & SLA',
+                title: 'Hạn chót và SLA',
                 key: 'deadline',
                 width: 180,
                 render: (_: any, r: AssetTodoItem) => (
                   <div style={{ fontSize: 12 }}>
-                    <div style={{ fontWeight: 600, color: '#0F172A' }}>{r.deadline}</div>
+                    <div style={{ fontWeight: 400, color: 'var(--text-primary, #0F172A)' }}>{r.deadline}</div>
                     <Tag color={r.slaStatus.includes('Sắp chạm') ? 'error' : 'success'} style={{ marginTop: 2 }}>
                       {r.slaStatus}
                     </Tag>
@@ -406,7 +406,7 @@ export const AssetTodoModule: React.FC<{ mode?: 'admin' | 'employee' }> = ({ mod
                 ),
               },
               {
-                title: 'Phụ trách & Tiến độ',
+                title: 'Phụ trách và Tiến độ',
                 key: 'staff',
                 width: 190,
                 render: (_: any, r: AssetTodoItem) => {
@@ -415,11 +415,11 @@ export const AssetTodoModule: React.FC<{ mode?: 'admin' | 'employee' }> = ({ mod
                   const pct = Math.round((completedTasks / totalTasks) * 100);
                   return (
                     <div>
-                      <div style={{ fontWeight: 600, color: '#1E293B', display: 'flex', alignItems: 'center', gap: 4 }}>
-                        <UserOutlined style={{ color: '#64748B' }} /> {r.assignedStaff}
+                      <div style={{ fontWeight: 400, color: 'var(--text-primary, #0F172A)', display: 'flex', alignItems: 'center', gap: 4 }}>
+                        <UserOutlined style={{ color: 'var(--text-muted, #64748B)' }} /> {r.assignedStaff}
                       </div>
                       <div style={{ marginTop: 3 }}>
-                        <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11, color: '#64748B' }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11, color: 'var(--text-muted, #64748B)' }}>
                           <span>Checklist ({completedTasks}/{totalTasks})</span>
                           <span>{pct}%</span>
                         </div>
@@ -450,7 +450,6 @@ export const AssetTodoModule: React.FC<{ mode?: 'admin' | 'employee' }> = ({ mod
                 render: (_: any, r: AssetTodoItem) => (
                   <div style={{ display: 'flex', gap: 6 }}>
                     <Button
-                      size="small"
                       icon={<EyeOutlined />}
                       onClick={() => {
                         setDetailItem(r);
@@ -462,7 +461,6 @@ export const AssetTodoModule: React.FC<{ mode?: 'admin' | 'employee' }> = ({ mod
                     </Button>
                     {r.status === 'Chờ xử lý' ? (
                       <Button
-                        size="small"
                         type="primary"
                         icon={<CheckOutlined />}
                         onClick={() => handleChangeStatusDirect(r, 'Đang thực hiện')}
@@ -473,9 +471,9 @@ export const AssetTodoModule: React.FC<{ mode?: 'admin' | 'employee' }> = ({ mod
                         Bắt đầu
                       </Button>
                     ) : r.status === 'Đang thực hiện' ? (
-                      <Button size="small" type="primary" icon={<CheckOutlined />} disabled={!checklistComplete(r)} onClick={() => sendForApproval(r)} loading={actingKey === r.key}>Gửi duyệt</Button>
+                      <Button type="primary" icon={<CheckOutlined />} disabled={!checklistComplete(r)} onClick={() => sendForApproval(r)} loading={actingKey === r.key}>Gửi duyệt</Button>
                     ) : r.status === 'Chờ phê duyệt cấp trên' ? (
-                      isEmployee ? <Tag color="purple" style={{ margin: 0 }}>Chờ cấp trên nghiệm thu</Tag> : <Button size="small" type="primary" icon={<CheckOutlined />} onClick={() => handleOpenCompleteModal(r)} loading={actingKey === r.key}>Nghiệm thu</Button>
+                      isEmployee ? <Tag color="purple" style={{ margin: 0 }}>Chờ cấp trên nghiệm thu</Tag> : <Button type="primary" icon={<CheckOutlined />} onClick={() => handleOpenCompleteModal(r)} loading={actingKey === r.key}>Nghiệm thu</Button>
                     ) : (
                       <Tag color="success" style={{ margin: 0, height: 24, lineHeight: '22px' }}>
                         Hoàn tất
@@ -504,8 +502,8 @@ export const AssetTodoModule: React.FC<{ mode?: 'admin' | 'employee' }> = ({ mod
               <div
                 key={colStatus}
                 style={{
-                  background: '#F8FAFC',
-                  border: '1px solid #E2E8F0',
+                  background: 'var(--bg-subtle, #F8FAFC)',
+                  border: '1px solid var(--border-color, #E2E8F0)',
                   borderRadius: 8,
                   padding: 12,
                   display: 'flex',
@@ -525,8 +523,8 @@ export const AssetTodoModule: React.FC<{ mode?: 'admin' | 'employee' }> = ({ mod
                     marginBottom: 10,
                   }}
                 >
-                  <strong style={{ fontSize: 13, color: '#0F172A' }}>{colStatus}</strong>
-                  <Tag color="default" style={{ fontWeight: 700 }}>
+                  <span style={{ fontSize: 13, color: 'var(--text-primary, #0F172A)' }}>{colStatus}</span>
+                  <Tag color="default" style={{ fontWeight: 400 }}>
                     {colItems.length}
                   </Tag>
                 </div>
@@ -537,8 +535,8 @@ export const AssetTodoModule: React.FC<{ mode?: 'admin' | 'employee' }> = ({ mod
                     <div
                       key={item.key}
                       style={{
-                        background: '#FFFFFF',
-                        border: '1px solid #E2E8F0',
+                        background: 'var(--bg-surface, #FFFFFF)',
+                        border: '1px solid var(--border-color, #E2E8F0)',
                         borderRadius: 6,
                         padding: 12,
                         boxShadow: '0 1px 3px rgba(0,0,0,0.05)',
@@ -550,7 +548,7 @@ export const AssetTodoModule: React.FC<{ mode?: 'admin' | 'employee' }> = ({ mod
                       }}
                     >
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                        <span style={{ fontSize: 11.5, fontWeight: 700, color: '#009688' }}>{item.taskCode}</span>
+                        <span style={{ fontSize: 11.5, fontWeight: 400, color: '#009688' }}>{item.taskCode}</span>
                         <Tag
                           color={item.priority.includes('P1') ? 'error' : item.priority.includes('P2') ? 'warning' : 'blue'}
                           style={{ margin: 0, fontSize: 10.5 }}
@@ -559,19 +557,19 @@ export const AssetTodoModule: React.FC<{ mode?: 'admin' | 'employee' }> = ({ mod
                         </Tag>
                       </div>
 
-                      <div style={{ fontSize: 13, fontWeight: 600, color: '#0F172A', marginTop: 6, lineHeight: 1.3 }}>
+                      <div style={{ fontSize: 13, fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginTop: 6, lineHeight: 1.3 }}>
                         {item.taskTitle}
                       </div>
 
-                      <div style={{ fontSize: 11.5, color: '#64748B', marginTop: 6 }}>
-                        Hạn: <strong style={{ color: '#0F172A' }}>{item.deadline}</strong>
+                      <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)', marginTop: 6 }}>
+                        Hạn: <span style={{ color: 'var(--text-primary, #0F172A)' }}>{item.deadline}</span>
                       </div>
 
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 8, borderTop: '1px solid #F1F5F9', paddingTop: 6 }}>
-                        <span style={{ fontSize: 11, color: '#475569', display: 'flex', alignItems: 'center', gap: 3 }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 8, borderTop: '1px solid var(--border-color, #E2E8F0)', paddingTop: 6 }}>
+                        <span style={{ fontSize: 11, color: 'var(--text-secondary, #475569)', display: 'flex', alignItems: 'center', gap: 3 }}>
                           <UserOutlined /> {(item.assignedStaff || 'Chưa phân công').split(' ')[0]}
                         </span>
-                        <span style={{ fontSize: 11, color: '#009688', fontWeight: 600 }}>
+                        <span style={{ fontSize: 11, color: '#009688', fontWeight: 400 }}>
                           {item.checklist?.filter((c) => c.done).length || 0}/{item.checklist?.length || 0} mục
                         </span>
                       </div>
@@ -678,50 +676,50 @@ export const AssetTodoModule: React.FC<{ mode?: 'admin' | 'employee' }> = ({ mod
         {detailItem && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
             {/* Header Document */}
-            <div style={{ background: '#F8FAFC', padding: 14, borderRadius: 8, border: '1px solid #E2E8F0' }}>
+            <div style={{ background: 'var(--bg-subtle, #F8FAFC)', padding: 14, borderRadius: 8, border: '1px solid var(--border-color, #E2E8F0)' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
                 <div>
-                  <div style={{ fontSize: 12, color: '#009688', fontWeight: 700 }}>{detailItem.taskCode}</div>
-                  <div style={{ fontSize: 15, fontWeight: 700, color: '#0F172A', marginTop: 2 }}>{detailItem.taskTitle}</div>
+                  <div style={{ fontSize: 12, color: '#009688', fontWeight: 400 }}>{detailItem.taskCode}</div>
+                  <div style={{ fontSize: 15, fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginTop: 2 }}>{detailItem.taskTitle}</div>
                 </div>
                 <Tag color={detailItem.priority.includes('P1') ? 'error' : 'warning'}>
                   {detailItem.priority}
                 </Tag>
               </div>
-              <div style={{ fontSize: 12, color: '#64748B', marginTop: 4 }}>
-                Phân loại: <strong>{detailItem.taskCategory}</strong> · Vị trí: <strong>{detailItem.location}</strong>
+              <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 4 }}>
+                Phân loại: <span>{detailItem.taskCategory}</span> · Vị trí: <span>{detailItem.location}</span>
               </div>
             </div>
 
             {/* SLA Status & Execution info */}
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
-              <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 10, background: '#EFF6FF' }}>
-                <div style={{ fontSize: 11, color: '#1E40AF' }}>HẠN CHÓT SLA</div>
-                <div style={{ fontSize: 14, fontWeight: 700, color: '#2563EB', marginTop: 2 }}>
+              <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 10, background: 'var(--color-accent-soft, #E0F2F1)' }}>
+                <div style={{ fontSize: 11, color: '#009688' }}>HẠN CHÓT SLA</div>
+                <div style={{ fontSize: 14, fontWeight: 400, color: '#009688', marginTop: 2 }}>
                   {detailItem.deadline}
                 </div>
                 <Tag color="blue" style={{ marginTop: 2 }}>{detailItem.slaStatus}</Tag>
               </div>
 
-              <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 10, background: '#F8FAFC' }}>
-                <div style={{ fontSize: 11, color: '#64748B' }}>THỜI GIAN THỰC HIỆN</div>
-                <div style={{ fontSize: 14, fontWeight: 700, color: '#0F172A', marginTop: 2 }}>
+              <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 10, background: 'var(--bg-subtle, #F8FAFC)' }}>
+                <div style={{ fontSize: 11, color: 'var(--text-muted, #64748B)' }}>THỜI GIAN THỰC HIỆN</div>
+                <div style={{ fontSize: 14, fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginTop: 2 }}>
                   {detailItem.actualHours > 0 ? `Thực tế: ${detailItem.actualHours} giờ` : `Dự kiến: ${detailItem.estimatedHours} giờ`}
                 </div>
-                <div style={{ fontSize: 11, color: '#64748B', marginTop: 2 }}>Cán bộ: {detailItem.assignedStaff}</div>
+                <div style={{ fontSize: 11, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>Cán bộ: {detailItem.assignedStaff}</div>
               </div>
             </div>
 
             {/* Checklist Interactive */}
-            <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 14, fontSize: 12.5 }}>
-              <div style={{ fontWeight: 700, color: '#0F172A', marginBottom: 10 }}>
+            <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14, fontSize: 12.5 }}>
+              <div style={{ fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginBottom: 10 }}>
                 Checklist các bước thực hiện ({detailItem.checklist?.filter((c) => c.done).length || 0}/{detailItem.checklist?.length || 0} hoàn thành):
               </div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                 {detailItem.checklist?.map((task, idx) => (
-                  <div key={idx} style={{ display: 'flex', alignItems: 'center', gap: 8, background: '#F8FAFC', padding: 8, borderRadius: 6 }}>
+                  <div key={idx} style={{ display: 'flex', alignItems: 'center', gap: 8, background: 'var(--bg-subtle, #F8FAFC)', padding: 8, borderRadius: 6 }}>
                     <Checkbox checked={task.done} disabled={detailItem.status !== 'Đang thực hiện' || actingKey === detailItem.key} onChange={() => void handleToggleChecklist(idx)}>
-                      <span style={{ color: task.done ? '#64748B' : '#0F172A', textDecoration: task.done ? 'line-through' : 'none', fontWeight: task.done ? 400 : 600 }}>
+                      <span style={{ color: task.done ? '#64748B' : '#0F172A', textDecoration: task.done ? 'line-through' : 'none', fontWeight: 400 }}>
                         {task.item}
                       </span>
                     </Checkbox>
@@ -731,13 +729,13 @@ export const AssetTodoModule: React.FC<{ mode?: 'admin' | 'employee' }> = ({ mod
             </div>
 
             {/* Asset Specs & Notes */}
-            <div style={{ background: '#F8FAFC', padding: 12, borderRadius: 8, border: '1px solid #E2E8F0', fontSize: 12.5 }}>
-              <div>Mã tài sản liên quan: <strong style={{ color: '#009688' }}>{detailItem.relatedAssetCode || 'Không có'}</strong></div>
-              <div style={{ marginTop: 2 }}>Người tạo yêu cầu: <strong>{detailItem.requester}</strong></div>
+            <div style={{ background: 'var(--bg-subtle, #F8FAFC)', padding: 12, borderRadius: 8, border: '1px solid var(--border-color, #E2E8F0)', fontSize: 12.5 }}>
+              <div>Mã tài sản liên quan: <span style={{ color: '#009688' }}>{detailItem.relatedAssetCode || 'Không có'}</span></div>
+              <div style={{ marginTop: 2 }}>Người tạo yêu cầu: <span>{detailItem.requester}</span></div>
               <div style={{ marginTop: 2 }}>Ghi chú công việc: {detailItem.notes}</div>
               {detailItem.resolutionResult && (
                 <div style={{ marginTop: 6, padding: 8, background: '#F0FDF4', borderRadius: 6, color: '#166534' }}>
-                  <strong>Kết quả giải quyết:</strong> {detailItem.resolutionResult}
+                  <span>Kết quả giải quyết:</span> {detailItem.resolutionResult}
                 </div>
               )}
             </div>
@@ -791,7 +789,7 @@ export const AssetTodoModule: React.FC<{ mode?: 'admin' | 'employee' }> = ({ mod
             />
 
             <div>
-              <label style={{ fontSize: 12.5, fontWeight: 600, color: '#0F172A', display: 'block', marginBottom: 4 }}>
+              <label style={{ fontSize: 12.5, fontWeight: 400, color: 'var(--text-primary, #0F172A)', display: 'block', marginBottom: 4 }}>
                 Thời gian thực tế xử lý:
               </label>
               <Input
@@ -805,7 +803,7 @@ export const AssetTodoModule: React.FC<{ mode?: 'admin' | 'employee' }> = ({ mod
             </div>
 
             <div>
-              <label style={{ fontSize: 12.5, fontWeight: 600, color: '#0F172A', display: 'block', marginBottom: 4 }}>
+              <label style={{ fontSize: 12.5, fontWeight: 400, color: 'var(--text-primary, #0F172A)', display: 'block', marginBottom: 4 }}>
                 Nội dung kết quả xử lý &amp; Nghiệm thu:
               </label>
               <Input.TextArea

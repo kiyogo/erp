@@ -144,20 +144,20 @@ export const BudgetModule: React.FC = () => {
     <div style={{ padding: '16px 10px', width: '100%', boxSizing: 'border-box' }}>
       {/* KPI Cards */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 14, marginBottom: 16 }}>
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 16 }}>
-          <div style={{ fontSize: 12.5, color: '#64748B' }}>Tổng ngân sách đã phê duyệt</div>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 16 }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>Tổng ngân sách đã phê duyệt</div>
           <div style={{ fontSize: 22, color: '#009688', marginTop: 4 }}>
             {totalAllocated.toLocaleString('vi-VN')} ₫
           </div>
         </div>
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 16 }}>
-          <div style={{ fontSize: 12.5, color: '#64748B' }}>Thực tế đã giải ngân</div>
-          <div style={{ fontSize: 22, color: '#0F172A', marginTop: 4 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 16 }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>Thực tế đã giải ngân</div>
+          <div style={{ fontSize: 22, color: 'var(--text-primary, #0F172A)', marginTop: 4 }}>
             {totalSpent.toLocaleString('vi-VN')} ₫
           </div>
         </div>
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 16 }}>
-          <div style={{ fontSize: 12.5, color: '#64748B' }}>Hạn mức ngân sách còn lại</div>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 16 }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>Hạn mức ngân sách còn lại</div>
           <div style={{ fontSize: 22, color: '#16A34A', marginTop: 4 }}>
             {totalRemaining.toLocaleString('vi-VN')} ₫
           </div>
@@ -169,7 +169,7 @@ export const BudgetModule: React.FC = () => {
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(360px, 1fr))', gap: 16 }}>
             {/* Chart 1: Tiến độ sử dụng ngân sách theo phòng ban */}
-            <Card title="Tiến Độ Giải Ngân Ngân Sách Theo Phòng Ban" style={{ borderRadius: 8, border: '1px solid #E2E8F0' }}>
+            <Card title="Tiến Độ Giải Ngân Ngân Sách Theo Phòng Ban" style={{ borderRadius: 8, border: '1px solid var(--border-color, #E2E8F0)' }}>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
                 {data.map((item) => (
                   <div key={item.key}>
@@ -190,16 +190,16 @@ export const BudgetModule: React.FC = () => {
             </Card>
 
             {/* Chart 2: Tỷ trọng phân bổ ngân sách */}
-            <Card title="Tỷ Trọng Phân Bổ Ngân Sách Toàn Doanh Nghiệp" style={{ borderRadius: 8, border: '1px solid #E2E8F0' }}>
+            <Card title="Tỷ Trọng Phân Bổ Ngân Sách Toàn Doanh Nghiệp" style={{ borderRadius: 8, border: '1px solid var(--border-color, #E2E8F0)' }}>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
                 {Array.from(new Set(data.map(item => item.department))).map((name, idx) => {
                   const amount = data.filter(item => item.department === name).reduce((sum, item) => sum + item.allocatedBudget, 0);
                   const dept = { name, amount: `${amount.toLocaleString('vi-VN')} ₫`, share: totalAllocated > 0 ? Math.round(amount / totalAllocated * 1000) / 10 : 0, color: ['#009688', '#2563EB', '#F59E0B', '#8B5CF6'][idx % 4] };
                   return (
-                  <div key={name} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: '#F8FAFC', padding: '10px 14px', borderRadius: 6 }}>
+                  <div key={name} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: 'var(--bg-subtle, #F8FAFC)', padding: '10px 14px', borderRadius: 6 }}>
                     <div>
                       <span>{dept.name}</span>
-                      <div style={{ fontSize: 11.5, color: '#64748B' }}>Dự toán: {dept.amount}</div>
+                      <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)' }}>Dự toán: {dept.amount}</div>
                     </div>
                     <span style={{ color: dept.color, fontSize: 14 }}>{dept.share}%</span>
                   </div>
@@ -226,7 +226,7 @@ export const BudgetModule: React.FC = () => {
                 { title: 'Hạng mục chi phí dự toán', dataIndex: 'category', key: 'category', render: (c: string) => <span>{c}</span> },
                 { title: 'Đơn vị thực hiện', dataIndex: 'dept', key: 'dept', render: (d: string) => <Tag color="blue">{d}</Tag> },
                 { title: 'Ngân sách duyệt', dataIndex: 'budget', key: 'budget', render: (v: number) => `${v.toLocaleString('vi-VN')} ₫` },
-                { title: 'Đã giải ngân', dataIndex: 'spent', key: 'spent', render: (v: number) => <span style={{ color: '#0F172A' }}>{v.toLocaleString('vi-VN')} ₫</span> },
+                { title: 'Đã giải ngân', dataIndex: 'spent', key: 'spent', render: (v: number) => <span style={{ color: 'var(--text-primary, #0F172A)' }}>{v.toLocaleString('vi-VN')} ₫</span> },
                 { title: 'Hạn mức còn lại', dataIndex: 'remain', key: 'remain', render: (v: number) => <span style={{ color: '#16A34A' }}>{v.toLocaleString('vi-VN')} ₫</span> },
                 { title: 'Cấp duyệt', dataIndex: 'approver', key: 'approver' },
                 { title: 'Trạng thái', dataIndex: 'status', key: 'status', render: (s: string) => <Tag icon={<CheckOutlined />} color="success">{s}</Tag> },
@@ -283,13 +283,13 @@ export const BudgetModule: React.FC = () => {
                   title: 'Phòng ban / Đơn vị thụ hưởng',
                   dataIndex: 'department',
                   key: 'department',
-                  render: (dept: string) => <span style={{ color: '#1E293B' }}>{dept}</span>,
+                  render: (dept: string) => <span style={{ color: 'var(--text-primary, #0F172A)' }}>{dept}</span>,
                 },
                 {
                   title: 'Ngân sách được duyệt',
                   dataIndex: 'allocatedBudget',
                   key: 'allocatedBudget',
-                  render: (val: number) => <span style={{ color: '#2563EB' }}>{val.toLocaleString('vi-VN')} ₫</span>,
+                  render: (val: number) => <span style={{ color: '#009688' }}>{val.toLocaleString('vi-VN')} ₫</span>,
                 },
                 {
                   title: 'Thực chi đã dùng',

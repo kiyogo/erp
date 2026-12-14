@@ -156,28 +156,28 @@ export const AttendanceAlertsModule: React.FC = () => {
 
   const columns = [
     {
-      title: 'Mã & Loại cảnh báo bất thường',
+      title: 'Mã và Loại cảnh báo bất thường',
       key: 'alertCode',
       render: (_: any, record: EnterpriseAlertItem) => (
         <div>
-          <div style={{ fontWeight: 700, color: '#0F172A', fontSize: 13.5, display: 'flex', alignItems: 'center', gap: 6 }}>
+          <div style={{ fontWeight: 400, color: 'var(--text-primary, #0F172A)', fontSize: 13.5, display: 'flex', alignItems: 'center', gap: 6 }}>
             <AlertOutlined style={{ color: '#D97706', fontSize: 15 }} />
             {record.alertType}
           </div>
-          <div style={{ fontSize: 11.5, color: '#009688', fontWeight: 600, marginTop: 2 }}>
+          <div style={{ fontSize: 11.5, color: '#009688', fontWeight: 400, marginTop: 2 }}>
             Mã sự vụ: <code>{record.alertCode}</code>
           </div>
         </div>
       ),
     },
     {
-      title: 'Nhân sự & Phòng ban',
+      title: 'Nhân sự và Phòng ban',
       key: 'employee',
       width: 220,
       render: (_: any, record: EnterpriseAlertItem) => (
         <div>
-          <div style={{ fontWeight: 700, color: '#0F172A', fontSize: 13 }}>{record.employeeName}</div>
-          <div style={{ fontSize: 11.5, color: '#64748B' }}>
+          <div style={{ fontWeight: 400, color: 'var(--text-primary, #0F172A)', fontSize: 13 }}>{record.employeeName}</div>
+          <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)' }}>
             Mã: <code>{record.empCode}</code> · {record.department}
           </div>
         </div>
@@ -187,14 +187,14 @@ export const AttendanceAlertsModule: React.FC = () => {
       title: 'Chi tiết hiện tượng',
       dataIndex: 'details',
       key: 'details',
-      render: (det: string) => <span style={{ color: '#475569', fontSize: 12 }}>{det}</span>,
+      render: (det: string) => <span style={{ color: 'var(--text-secondary, #475569)', fontSize: 12 }}>{det}</span>,
     },
     {
       title: 'Ngày ghi nhận',
       dataIndex: 'alertDate',
       key: 'alertDate',
       width: 120,
-      render: (d: string) => <span style={{ fontSize: 12.5, fontWeight: 600 }}>{d}</span>,
+      render: (d: string) => <span style={{ fontSize: 12.5, fontWeight: 400 }}>{d}</span>,
     },
     {
       title: 'Trạng thái',
@@ -215,7 +215,6 @@ export const AttendanceAlertsModule: React.FC = () => {
       width: 120,
       render: (_: any, record: EnterpriseAlertItem) => (
         <Button
-          size="small"
           icon={<EyeOutlined />}
           onClick={() => {
             setSelectedAlert(record);
@@ -246,8 +245,8 @@ export const AttendanceAlertsModule: React.FC = () => {
       title: 'Thao tác', key: 'reviewActions', width: 175,
       render: (_: unknown, record: AttendanceExplanation) => record.status === 'Chờ duyệt' ? (
         <div style={{ display: 'flex', gap: 6 }}>
-          <Button size="small" type="primary" disabled={Boolean(reviewingExplanationKey)} loading={reviewingExplanationKey === record.key} onClick={() => void handleExplanationDecision(record, 'Đã duyệt')}>Duyệt</Button>
-          <Button size="small" disabled={Boolean(reviewingExplanationKey)} onClick={() => void handleExplanationDecision(record, 'Từ chối')}>Từ chối</Button>
+          <Button type="primary" disabled={Boolean(reviewingExplanationKey)} loading={reviewingExplanationKey === record.key} onClick={() => void handleExplanationDecision(record, 'Đã duyệt')}>Duyệt</Button>
+          <Button disabled={Boolean(reviewingExplanationKey)} onClick={() => void handleExplanationDecision(record, 'Từ chối')}>Từ chối</Button>
         </div>
       ) : '-',
     },
@@ -257,33 +256,33 @@ export const AttendanceAlertsModule: React.FC = () => {
     <div style={{ padding: '16px 10px', width: '100%', boxSizing: 'border-box' }}>
       {/* 4 KPI Metric Cards Top Header */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 14, marginBottom: 16 }}>
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Tổng bất thường trong tháng</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#009688', marginTop: 4 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Tổng bất thường trong tháng</div>
+          <div style={{ fontSize: 24, fontWeight: 400, color: '#009688', marginTop: 4 }}>
             {data.length} Sự vụ
           </div>
           <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>Cảnh báo đã được lưu trên hệ thống</div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Chờ nhân sự gửi giải trình</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#D97706', marginTop: 4 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Chờ nhân sự gửi giải trình</div>
+          <div style={{ fontSize: 24, fontWeight: 400, color: '#D97706', marginTop: 4 }}>
             {pendingCount} Trường hợp
           </div>
           <div style={{ fontSize: 11.5, color: '#D97706', marginTop: 2 }}>Thời hạn phản hồi tối đa: 48h làm việc</div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Đã duyệt giải trình hợp lệ</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#16A34A', marginTop: 4 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Đã duyệt giải trình hợp lệ</div>
+          <div style={{ fontSize: 24, fontWeight: 400, color: '#16A34A', marginTop: 4 }}>
             {approvedCount} Trường hợp
           </div>
           <div style={{ fontSize: 11.5, color: '#16A34A', marginTop: 2 }}>Đã lưu kết quả giải trình hợp lệ</div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Đã ghi nhận xử lý chuyên cần</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#DC2626', marginTop: 4 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Đã ghi nhận xử lý chuyên cần</div>
+          <div style={{ fontSize: 24, fontWeight: 400, color: '#DC2626', marginTop: 4 }}>
             {penalizedCount} Sự vụ
           </div>
           <div style={{ fontSize: 11.5, color: '#DC2626', marginTop: 2 }}>Số tiền ghi nhận xử lý, chưa khấu trừ vào lương</div>
@@ -301,13 +300,12 @@ export const AttendanceAlertsModule: React.FC = () => {
           ].map((tab) => (
             <Button
               key={tab.key}
-              size="small"
               onClick={() => setStatusFilter(tab.key)}
               style={{
                 backgroundColor: statusFilter === tab.key ? '#E0F2F1' : '#FFFFFF',
                 borderColor: statusFilter === tab.key ? '#009688' : '#CBD5E1',
                 color: statusFilter === tab.key ? '#00796B' : '#475569',
-                fontWeight: statusFilter === tab.key ? 700 : 500,
+                fontWeight: 400,
               }}
             >
               {tab.label}
@@ -355,8 +353,8 @@ export const AttendanceAlertsModule: React.FC = () => {
 
       <section style={{ marginTop: 22 }}>
         <div style={{ marginBottom: 10 }}>
-          <h3 style={{ margin: 0, color: '#0F172A', fontSize: 16 }}>Giải trình nhân viên gửi</h3>
-          <div style={{ marginTop: 4, color: '#64748B', fontSize: 12 }}>
+          <h3 style={{ margin: 0, color: 'var(--text-primary, #0F172A)', fontSize: 16 }}>Giải trình nhân viên gửi</h3>
+          <div style={{ marginTop: 4, color: 'var(--text-muted, #64748B)', fontSize: 12 }}>
             {explanations.filter(item => item.status === 'Chờ duyệt').length} đơn đang chờ. Quyết định chỉ cập nhật trạng thái giải trình, không sửa dữ liệu giờ chấm công.
           </div>
         </div>
@@ -437,11 +435,11 @@ export const AttendanceAlertsModule: React.FC = () => {
       >
         {selectedAlert && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-            <div style={{ background: '#F8FAFC', padding: 16, borderRadius: 8, border: '1px solid #E2E8F0' }}>
+            <div style={{ background: 'var(--bg-subtle, #F8FAFC)', padding: 16, borderRadius: 8, border: '1px solid var(--border-color, #E2E8F0)' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
                 <div>
-                  <div style={{ fontSize: 13, color: '#009688', fontWeight: 800 }}>{selectedAlert.alertCode}</div>
-                  <div style={{ fontSize: 17, fontWeight: 800, color: '#0F172A', marginTop: 4 }}>
+                  <div style={{ fontSize: 13, color: '#009688', fontWeight: 400 }}>{selectedAlert.alertCode}</div>
+                  <div style={{ fontSize: 17, fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginTop: 4 }}>
                     {selectedAlert.employeeName}
                   </div>
                 </div>
@@ -449,36 +447,36 @@ export const AttendanceAlertsModule: React.FC = () => {
                   {selectedAlert.status}
                 </Tag>
               </div>
-              <div style={{ fontSize: 12, color: '#64748B', marginTop: 4 }}>
+              <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 4 }}>
                 {selectedAlert.position} · {selectedAlert.department} (Mã: {selectedAlert.empCode})
               </div>
             </div>
 
             {/* Alert Detail */}
-            <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 14 }}>
-              <div style={{ fontSize: 13, fontWeight: 700, color: '#0F172A', marginBottom: 8 }}>
+            <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14 }}>
+              <div style={{ fontSize: 13, fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginBottom: 8 }}>
                 Nội Dung Bất Thường Ghi Nhận:
               </div>
               <div style={{ fontSize: 12.5, color: '#DC2626', background: '#FEF2F2', padding: '10px 12px', borderRadius: 6 }}>
-                <strong>{selectedAlert.alertType}:</strong> {selectedAlert.details}
+                <span>{selectedAlert.alertType}:</span> {selectedAlert.details}
               </div>
-              <div style={{ fontSize: 11.5, color: '#64748B', marginTop: 6 }}>
-                Ngày xảy ra: <strong>{selectedAlert.alertDate}</strong>
+              <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)', marginTop: 6 }}>
+                Ngày xảy ra: <span>{selectedAlert.alertDate}</span>
               </div>
             </div>
 
             {/* Explanation */}
-            <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 14 }}>
-              <div style={{ fontSize: 13, fontWeight: 700, color: '#0F172A', marginBottom: 8 }}>
+            <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14 }}>
+              <div style={{ fontSize: 13, fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginBottom: 8 }}>
                 Nội Dung Giải Trình Của Nhân Sự:
               </div>
               {selectedAlert.explanationText ? (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                  <div style={{ fontSize: 12.5, color: '#1E293B', background: '#F1F5F9', padding: '10px 12px', borderRadius: 6, lineHeight: 1.6 }}>
+                  <div style={{ fontSize: 12.5, color: 'var(--text-primary, #0F172A)', background: 'var(--bg-subtle, #F8FAFC)', padding: '10px 12px', borderRadius: 6, lineHeight: 1.6 }}>
                     "{selectedAlert.explanationText}"
                   </div>
                   {selectedAlert.explanationProof && (
-                    <div style={{ fontSize: 12, color: '#2563EB', background: '#EFF6FF', padding: '8px 12px', borderRadius: 6 }}>
+                    <div style={{ fontSize: 12, color: '#009688', background: 'var(--color-accent-soft, #E0F2F1)', padding: '8px 12px', borderRadius: 6 }}>
                       Chứng từ đính kèm: {selectedAlert.explanationProof}
                     </div>
                   )}

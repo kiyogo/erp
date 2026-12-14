@@ -79,8 +79,8 @@ export const ContractorTaxModule: React.FC = () => {
   };
 
   const columns = [
-    { title: 'Nhà thầu', key: 'contractor', render: (_: unknown, row: ContractorTaxRecord) => <div><div>{row.contractorName}</div><div style={{ fontSize: 12, color: '#64748B' }}>{row.country} · {row.contractNo}</div></div> },
-    { title: 'Ngành', key: 'type', render: (_: unknown, row: ContractorTaxRecord) => <div><div>{row.businessLabel}</div><div style={{ fontSize: 12, color: '#64748B' }}>GTGT {percent(row.vatRate)} · TNDN {percent(row.citRate)}</div></div> },
+    { title: 'Nhà thầu', key: 'contractor', render: (_: unknown, row: ContractorTaxRecord) => <div><div>{row.contractorName}</div><div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>{row.country} · {row.contractNo}</div></div> },
+    { title: 'Ngành', key: 'type', render: (_: unknown, row: ContractorTaxRecord) => <div><div>{row.businessLabel}</div><div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>GTGT {percent(row.vatRate)} · TNDN {percent(row.citRate)}</div></div> },
     { title: 'Ngày thanh toán', dataIndex: 'paymentDate', key: 'paymentDate' },
     { title: 'Doanh thu tính thuế', dataIndex: 'vatRevenue', key: 'vatRevenue', render: money },
     { title: 'Thuế GTGT', dataIndex: 'vat', key: 'vat', render: money },
@@ -137,11 +137,11 @@ export const ContractorTaxModule: React.FC = () => {
             <Form.Item name="filingMode" label="Kỳ khai" rules={[{ required: true }]}><Select options={[{ value: 'occurrence', label: 'Theo từng lần phát sinh (10 ngày)' }, { value: 'monthly', label: 'Theo tháng (ngày 20 tháng sau)' }]} /></Form.Item>
           </div>
           {preview && (
-            <div style={{ border: '1px solid #E2E8F0', borderRadius: 6, padding: 12, fontSize: 12.5, display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6, marginBottom: 12 }}>
+            <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 6, padding: 12, fontSize: 12.5, display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6, marginBottom: 12 }}>
               <span>Doanh thu tính thuế GTGT: {money(preview.vatRevenue)}</span><span>Thuế GTGT: {money(preview.vat)}</span>
               <span>Doanh thu tính thuế TNDN: {money(preview.citRevenue)}</span><span>Thuế TNDN: {money(preview.cit)}</span>
               <span>Thực trả nhà thầu: {money(preview.netPayment)}</span><span>Hạn khai: {preview.deadline}</span>
-              <span style={{ gridColumn: 'span 2', color: '#64748B' }}>Bút toán gợi ý: {preview.journal.map((line) => `${line.debit ? 'Nợ' : 'Có'} ${line.account} ${money(line.debit || line.credit)}`).join('; ')}</span>
+              <span style={{ gridColumn: 'span 2', color: 'var(--text-muted, #64748B)' }}>Bút toán gợi ý: {preview.journal.map((line) => `${line.debit ? 'Nợ' : 'Có'} ${line.account} ${money(line.debit || line.credit)}`).join('; ')}</span>
               {preview.warnings.map((warning) => <span key={warning} style={{ gridColumn: 'span 2', color: '#B45309' }}>{warning}</span>)}
             </div>
           )}

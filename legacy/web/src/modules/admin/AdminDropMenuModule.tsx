@@ -258,7 +258,7 @@ export const AdminDropMenuModule: React.FC<AdminDropMenuModuleProps> = ({ positi
       key: 'stt',
       width: 60,
       render: (_: any, __: any, index: number) => (
-        <span style={{ color: '#64748B', fontWeight: 500 }}>{index + 1}</span>
+        <span style={{ color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>{index + 1}</span>
       ),
     },
     {
@@ -277,7 +277,7 @@ export const AdminDropMenuModule: React.FC<AdminDropMenuModuleProps> = ({ positi
               boxShadow: '0 1px 3px rgba(0,0,0,0.2)',
             }}
           />
-          <span style={{ fontWeight: 600, color: '#0F172A', fontSize: 13.5 }}>{name}</span>
+          <span style={{ fontWeight: 400, color: 'var(--text-primary, #0F172A)', fontSize: 13.5 }}>{name}</span>
         </div>
       ),
     },
@@ -288,7 +288,7 @@ export const AdminDropMenuModule: React.FC<AdminDropMenuModuleProps> = ({ positi
       width: 150,
       render: (code: string) =>
         code ? (
-          <Tag color="geekblue" style={{ fontWeight: 600, fontSize: 12 }}>
+          <Tag color="geekblue" style={{ fontWeight: 400, fontSize: 12 }}>
             {code}
           </Tag>
         ) : (
@@ -301,7 +301,7 @@ export const AdminDropMenuModule: React.FC<AdminDropMenuModuleProps> = ({ positi
       key: 'description',
       render: (desc: string) =>
         desc ? (
-          <span style={{ color: '#475569', fontSize: 13 }}>{desc}</span>
+          <span style={{ color: 'var(--text-secondary, #475569)', fontSize: 13 }}>{desc}</span>
         ) : (
           <span style={{ color: '#CBD5E1', fontStyle: 'italic' }}>Chưa có mô tả</span>
         ),
@@ -313,7 +313,7 @@ export const AdminDropMenuModule: React.FC<AdminDropMenuModuleProps> = ({ positi
       width: 90,
       align: 'center',
       render: (order: number, _: any, index: number) => (
-        <span style={{ fontWeight: 600, color: '#334155' }}>{order || index + 1}</span>
+        <span style={{ fontWeight: 400, color: 'var(--text-secondary, #475569)' }}>{order || index + 1}</span>
       ),
     },
     ...(isPositionsGroup ? [
@@ -329,11 +329,11 @@ export const AdminDropMenuModule: React.FC<AdminDropMenuModuleProps> = ({ positi
       align: 'center',
       render: (isActive: boolean) =>
         isActive !== false ? (
-          <Tag color="success" style={{ fontWeight: 600 }}>
+          <Tag color="success" style={{ fontWeight: 400 }}>
             <CheckOutlined /> Hoạt động
           </Tag>
         ) : (
-          <Tag color="default" style={{ fontWeight: 600 }}>
+          <Tag color="default" style={{ fontWeight: 400 }}>
             <CloseOutlined /> Tạm tắt
           </Tag>
         ),
@@ -346,13 +346,11 @@ export const AdminDropMenuModule: React.FC<AdminDropMenuModuleProps> = ({ positi
       render: (_: any, record: DropdownOptionItem) => (
         <div style={{ display: 'flex', justifyContent: 'center', gap: 6 }}>
           <Button
-            size="small"
             icon={<EditOutlined />}
             onClick={() => handleOpenEdit(record)}
             title="Chỉnh sửa"
           />
           <Button
-            size="small"
             danger
             icon={<DeleteOutlined />}
             onClick={() => handleDelete(record)}
@@ -374,7 +372,7 @@ export const AdminDropMenuModule: React.FC<AdminDropMenuModuleProps> = ({ positi
           overflowX: 'auto',
           paddingBottom: 12,
           marginBottom: 16,
-          borderBottom: '1px solid #E2E8F0',
+          borderBottom: '1px solid var(--border-color, #E2E8F0)',
         }}
       >
         {groups.map((g) => {
@@ -396,7 +394,7 @@ export const AdminDropMenuModule: React.FC<AdminDropMenuModuleProps> = ({ positi
                 border: active ? '1px solid #009688' : '1px solid #E2E8F0',
                 background: active ? '#E0F2F1' : '#FFFFFF',
                 color: active ? '#00796B' : '#475569',
-                fontWeight: active ? 700 : 500,
+                fontWeight: 400,
                 fontSize: 13,
                 cursor: 'pointer',
                 whiteSpace: 'nowrap',
@@ -440,14 +438,14 @@ export const AdminDropMenuModule: React.FC<AdminDropMenuModuleProps> = ({ positi
           </div>
           <div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <h1 style={{ margin: 0, fontSize: 18, fontWeight: 700, color: '#0F172A' }}>
+                <h1 style={{ margin: 0, fontSize: 18, fontWeight: 400, color: 'var(--text-primary, #0F172A)' }}>
                 {positionsOnly ? 'Quản lý vị trí công việc' : currentGroup.title}
               </h1>
-              <Tag color="cyan" style={{ margin: 0, fontWeight: 600 }}>
+              <Tag color="cyan" style={{ margin: 0, fontWeight: 400 }}>
                 {options.length} {isPositionsGroup ? 'chức danh' : 'mục'}
               </Tag>
             </div>
-            <div style={{ fontSize: 13, color: '#64748B', marginTop: 2 }}>
+            <div style={{ fontSize: 13, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>
               {currentGroup.description}
             </div>
           </div>
@@ -489,7 +487,7 @@ export const AdminDropMenuModule: React.FC<AdminDropMenuModuleProps> = ({ positi
             pageSize: 12,
             showSizeChanger: true,
             showTotal: (total, range) => (
-              <span style={{ fontSize: 13, color: '#64748B' }}>
+              <span style={{ fontSize: 13, color: 'var(--text-muted, #64748B)' }}>
                 Hiển thị {range[0]}-{range[1]} trên tổng số {total} {isPositionsGroup ? 'chức danh' : 'mục'}
               </span>
             ),
@@ -542,15 +540,15 @@ export const AdminDropMenuModule: React.FC<AdminDropMenuModuleProps> = ({ positi
 
           {/* BẢNG CHỌN MÀU SẮC ĐẠI DIỆN TRỰC QUAN */}
           <div style={{ marginBottom: 16 }}>
-            <label style={{ display: 'block', marginBottom: 8, fontSize: 13.5, fontWeight: 600, color: '#334155' }}>
+            <label style={{ display: 'block', marginBottom: 8, fontSize: 13.5, fontWeight: 400, color: 'var(--text-secondary, #475569)' }}>
               Màu sắc đại diện:
             </label>
             <div
               style={{
-                border: '1px solid #E2E8F0',
+                border: '1px solid var(--border-color, #E2E8F0)',
                 borderRadius: 8,
                 padding: '12px 14px',
-                background: '#F8FAFC',
+                background: 'var(--bg-subtle, #F8FAFC)',
                 display: 'flex',
                 flexDirection: 'column',
                 gap: 12,
@@ -581,7 +579,7 @@ export const AdminDropMenuModule: React.FC<AdminDropMenuModuleProps> = ({ positi
                           transition: 'all 0.15s ease',
                         }}
                       >
-                        {isSelected && <CheckOutlined style={{ color: '#FFFFFF', fontSize: 14, fontWeight: 700 }} />}
+                        {isSelected && <CheckOutlined style={{ color: '#FFFFFF', fontSize: 14, fontWeight: 400 }} />}
                       </button>
                     </Tooltip>
                   );
@@ -610,11 +608,11 @@ export const AdminDropMenuModule: React.FC<AdminDropMenuModuleProps> = ({ positi
                       border: '1px solid #CBD5E1',
                       borderRadius: 6,
                       cursor: 'pointer',
-                      background: '#FFFFFF',
+                      background: 'var(--bg-surface, #FFFFFF)',
                     }}
                     title="Bấm để mở bảng màu phổ quang tự do"
                   />
-                  <span style={{ fontSize: 12.5, fontWeight: 600, color: '#334155' }}>
+                  <span style={{ fontSize: 12.5, fontWeight: 400, color: 'var(--text-secondary, #475569)' }}>
                     Tự chọn màu:
                   </span>
                 </div>
@@ -623,7 +621,7 @@ export const AdminDropMenuModule: React.FC<AdminDropMenuModuleProps> = ({ positi
                   value={selectedColor}
                   onChange={(e) => handleColorChange(e.target.value)}
                   placeholder="#009688"
-                  style={{ width: 120, fontFamily: 'monospace', fontWeight: 600 }}
+                  style={{ width: 120, fontFamily: 'monospace', fontWeight: 400 }}
                   prefix={
                     <span
                       style={{
@@ -639,7 +637,7 @@ export const AdminDropMenuModule: React.FC<AdminDropMenuModuleProps> = ({ positi
                   }
                 />
 
-                <span style={{ fontSize: 12, color: '#64748B' }}>
+                <span style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>
                   
                 </span>
               </div>

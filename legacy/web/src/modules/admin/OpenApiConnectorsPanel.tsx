@@ -112,7 +112,7 @@ export const OpenApiConnectorsPanel: React.FC = () => {
   return (
     <Card style={{ borderColor: '#D9E4EC', marginTop: 16 }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 12 }}>
-        <div style={{ fontSize: 16, color: '#0F172A', display: 'flex', alignItems: 'center', gap: 8 }}>
+        <div style={{ fontSize: 16, color: 'var(--text-primary, #0F172A)', display: 'flex', alignItems: 'center', gap: 8 }}>
           <ApiOutlined style={{ color: '#009688' }} />
           <span>API mở kết nối thuế và ứng dụng</span>
         </div>
@@ -184,7 +184,7 @@ export const OpenApiConnectorsPanel: React.FC = () => {
       <Modal title="Khóa kết nối" open={Boolean(secretModal)} onCancel={() => setSecretModal(null)} footer={null} width={540}>
         {secretModal && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 12, marginTop: 14 }}>
-            <div style={{ fontSize: 13, color: '#64748B' }}>Lưu lại ngay, khóa chỉ hiển thị một lần.</div>
+            <div style={{ fontSize: 13, color: 'var(--text-muted, #64748B)' }}>Lưu lại ngay, khóa chỉ hiển thị một lần.</div>
             <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) auto', gap: 6 }}>
               <Input value={secretModal.apiKey} readOnly />
               <Button icon={<CopyOutlined />} onClick={() => void copyText(secretModal.apiKey)}>API Key</Button>

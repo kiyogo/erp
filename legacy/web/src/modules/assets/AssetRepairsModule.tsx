@@ -282,24 +282,24 @@ export const AssetRepairsModule: React.FC = () => {
     <div style={{ padding: '16px 10px', width: '100%', boxSizing: 'border-box' }}>
       {/* KPI Cards Top Header */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 14, marginBottom: 16 }}>
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 16 }}>
-          <div style={{ fontSize: 13, color: '#64748B' }}>Chi phí sửa chữa thực tế đã ghi nhận</div>
-          <div style={{ fontSize: 22, color: '#0F172A', marginTop: 4 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 16 }}>
+          <div style={{ fontSize: 13, color: 'var(--text-muted, #64748B)' }}>Chi phí sửa chữa thực tế đã ghi nhận</div>
+          <div style={{ fontSize: 22, color: 'var(--text-primary, #0F172A)', marginTop: 4 }}>
             {totalActualSpend.toLocaleString('vi-VN')} ₫
           </div>
-          <div style={{ fontSize: 12, color: '#64748B', marginTop: 2 }}>{fixedCount} lượt sửa đã quyết toán</div>
+          <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>{fixedCount} lượt sửa đã quyết toán</div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 16 }}>
-          <div style={{ fontSize: 13, color: '#64748B' }}>Đang sửa chữa tại hãng</div>
-          <div style={{ fontSize: 22, color: '#2563EB', marginTop: 4 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 16 }}>
+          <div style={{ fontSize: 13, color: 'var(--text-muted, #64748B)' }}>Đang sửa chữa tại hãng</div>
+          <div style={{ fontSize: 22, color: '#009688', marginTop: 4 }}>
             {inProgressCount} thiết bị
           </div>
-          <div style={{ fontSize: 12, color: '#2563EB', marginTop: 2 }}>Đang thay thế linh kiện / bảo hành</div>
+          <div style={{ fontSize: 12, color: '#009688', marginTop: 2 }}>Đang thay thế linh kiện / bảo hành</div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 16 }}>
-          <div style={{ fontSize: 13, color: '#64748B' }}>Chờ duyệt báo giá dự toán</div>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 16 }}>
+          <div style={{ fontSize: 13, color: 'var(--text-muted, #64748B)' }}>Chờ duyệt báo giá dự toán</div>
           <div style={{ fontSize: 22, color: '#D97706', marginTop: 4 }}>
             {pendingQuoteCount} phiếu chờ duyệt
           </div>
@@ -308,8 +308,8 @@ export const AssetRepairsModule: React.FC = () => {
           </div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 16 }}>
-          <div style={{ fontSize: 13, color: '#64748B' }}>Tỷ lệ nghiệm thu thành công</div>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 16 }}>
+          <div style={{ fontSize: 13, color: 'var(--text-muted, #64748B)' }}>Tỷ lệ nghiệm thu thành công</div>
           <div style={{ fontSize: 22, color: '#009688', marginTop: 4 }}>
             {completionRate === null ? 'Chưa có dữ liệu' : `${completionRate}% đã sửa xong`}
           </div>
@@ -400,7 +400,7 @@ export const AssetRepairsModule: React.FC = () => {
               key: 'asset',
               render: (_: any, r: RepairItem) => (
                 <div>
-                  <div style={{ color: '#0F172A', fontSize: 14 }}>{r.assetName}</div>
+                  <div style={{ color: 'var(--text-primary, #0F172A)', fontSize: 14 }}>{r.assetName}</div>
                   <div style={{ fontSize: 12, color: '#009688' }}>Mã: {r.assetCode} · SN: {r.serialNo}</div>
                   <div style={{ fontSize: 12, color: '#DC2626', marginTop: 2 }}><WarningOutlined /> {r.issueDescription}</div>
                 </div>
@@ -411,10 +411,10 @@ export const AssetRepairsModule: React.FC = () => {
               key: 'vendor',
               render: (_: any, r: RepairItem) => (
                 <div>
-                  <div style={{ color: '#1E293B' }}>
-                    <UserOutlined style={{ fontSize: 11, color: '#64748B' }} /> {r.requester} ({r.department})
+                  <div style={{ color: 'var(--text-primary, #0F172A)' }}>
+                    <UserOutlined style={{ fontSize: 11, color: 'var(--text-muted, #64748B)' }} /> {r.requester} ({r.department})
                   </div>
-                  <div style={{ fontSize: 12, color: '#2563EB', marginTop: 2 }}>{r.vendor}</div>
+                  <div style={{ fontSize: 12, color: '#009688', marginTop: 2 }}>{r.vendor}</div>
                 </div>
               ),
             },
@@ -423,11 +423,11 @@ export const AssetRepairsModule: React.FC = () => {
               key: 'cost',
               render: (_: any, r: RepairItem) => (
                 <div>
-                  <div style={{ fontSize: 12, color: '#64748B' }}>Dự toán: {Number(r.estimatedCost || 0).toLocaleString('vi-VN')} ₫</div>
+                  <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>Dự toán: {Number(r.estimatedCost || 0).toLocaleString('vi-VN')} ₫</div>
                   <div style={{ color: '#16A34A', fontSize: 13 }}>
                     Thực tế: {Number(r.actualCost || 0).toLocaleString('vi-VN')} ₫
                   </div>
-                  <div style={{ fontSize: 11, color: '#64748B' }}>Nguồn: {r.costBearing}</div>
+                  <div style={{ fontSize: 11, color: 'var(--text-muted, #64748B)' }}>Nguồn: {r.costBearing}</div>
                 </div>
               ),
             },
@@ -437,7 +437,7 @@ export const AssetRepairsModule: React.FC = () => {
               render: (_: any, r: RepairItem) => (
                 <div style={{ fontSize: 12 }}>
                   <div>Gửi: {r.startDate}</div>
-                  <div style={{ color: '#64748B' }}>Hẹn: {r.expectedEndDate}</div>
+                  <div style={{ color: 'var(--text-muted, #64748B)' }}>Hẹn: {r.expectedEndDate}</div>
                   {r.completedDate && <div style={{ color: '#16A34A' }}>Xong: {r.completedDate}</div>}
                 </div>
               ),
@@ -655,22 +655,22 @@ export const AssetRepairsModule: React.FC = () => {
         {detailItem && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
             {/* Header */}
-            <div style={{ background: '#FFFFFF', padding: 16, borderRadius: 8, border: '1px solid #E2E8F0' }}>
+            <div style={{ background: 'var(--bg-surface, #FFFFFF)', padding: 16, borderRadius: 8, border: '1px solid var(--border-color, #E2E8F0)' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
                 <div>
                   <div style={{ fontSize: 12, color: '#009688' }}>{detailItem.repairCode}</div>
-                  <div style={{ fontSize: 16, color: '#0F172A', marginTop: 2 }}>{detailItem.assetName}</div>
+                  <div style={{ fontSize: 16, color: 'var(--text-primary, #0F172A)', marginTop: 2 }}>{detailItem.assetName}</div>
                 </div>
                 <Tag color={detailItem.severity.includes('P1') ? 'error' : 'orange'}>{detailItem.severity}</Tag>
               </div>
-              <div style={{ fontSize: 12, color: '#64748B', marginTop: 4 }}>
+              <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 4 }}>
                 Mã TS: <span>{detailItem.assetCode}</span> · Serial: <code>{detailItem.serialNo}</code>
               </div>
             </div>
 
             {/* Problem & Solution */}
-            <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 14, fontSize: 13 }}>
-              <div style={{ color: '#0F172A', marginBottom: 8 }}>Chi tiết sự cố và phương án:</div>
+            <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14, fontSize: 13 }}>
+              <div style={{ color: 'var(--text-primary, #0F172A)', marginBottom: 8 }}>Chi tiết sự cố và phương án:</div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                 <div>
                   <span style={{ color: '#DC2626' }}>Hiện tượng hỏng: </span>
@@ -678,7 +678,7 @@ export const AssetRepairsModule: React.FC = () => {
                 </div>
                 {detailItem.rootCause && (
                   <div>
-                    <span style={{ color: '#64748B' }}>Nguyên nhân: </span>
+                    <span style={{ color: 'var(--text-muted, #64748B)' }}>Nguyên nhân: </span>
                     <span>{detailItem.rootCause}</span>
                   </div>
                 )}
@@ -690,7 +690,7 @@ export const AssetRepairsModule: React.FC = () => {
                 )}
                 {detailItem.replacedParts && (
                   <div>
-                    <span style={{ color: '#2563EB' }}>Linh kiện thay thế: </span>
+                    <span style={{ color: '#009688' }}>Linh kiện thay thế: </span>
                     <span>{detailItem.replacedParts}</span>
                   </div>
                 )}
@@ -698,44 +698,44 @@ export const AssetRepairsModule: React.FC = () => {
             </div>
 
             {/* Financials */}
-            <div style={{ background: '#EFF6FF', border: '1px solid #BFDBFE', padding: 14, borderRadius: 8 }}>
-              <div style={{ fontSize: 14, color: '#1E40AF', marginBottom: 8 }}>Dự toán kinh phí và thanh toán</div>
+            <div style={{ background: 'var(--color-accent-soft, #E0F2F1)', border: '1px solid var(--border-color, #E2E8F0)', padding: 14, borderRadius: 8 }}>
+              <div style={{ fontSize: 14, color: '#009688', marginBottom: 8 }}>Dự toán kinh phí và thanh toán</div>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, fontSize: 13 }}>
                 <div>
-                  <span style={{ color: '#64748B' }}>Dự toán ban đầu:</span>
-                  <div style={{ color: '#0F172A' }}>{Number(detailItem.estimatedCost || 0).toLocaleString('vi-VN')} ₫</div>
+                  <span style={{ color: 'var(--text-muted, #64748B)' }}>Dự toán ban đầu:</span>
+                  <div style={{ color: 'var(--text-primary, #0F172A)' }}>{Number(detailItem.estimatedCost || 0).toLocaleString('vi-VN')} ₫</div>
                 </div>
                 <div>
-                  <span style={{ color: '#64748B' }}>Thực tế thanh toán:</span>
+                  <span style={{ color: 'var(--text-muted, #64748B)' }}>Thực tế thanh toán:</span>
                   <div style={{ color: '#16A34A' }}>{Number(detailItem.actualCost || 0).toLocaleString('vi-VN')} ₫</div>
                 </div>
                 <div>
-                  <span style={{ color: '#64748B' }}>Nguồn chi trả:</span>
-                  <div style={{ color: '#2563EB' }}>{detailItem.costBearing}</div>
+                  <span style={{ color: 'var(--text-muted, #64748B)' }}>Nguồn chi trả:</span>
+                  <div style={{ color: '#009688' }}>{detailItem.costBearing}</div>
                 </div>
                 <div>
-                  <span style={{ color: '#64748B' }}>Bảo hành sau sửa:</span>
+                  <span style={{ color: 'var(--text-muted, #64748B)' }}>Bảo hành sau sửa:</span>
                   <div>{detailItem.warrantyAfterRepair}</div>
                 </div>
               </div>
             </div>
 
             {/* Vendor & Timings */}
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 13, background: '#FFFFFF', padding: 12, borderRadius: 8, border: '1px solid #E2E8F0' }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 13, background: 'var(--bg-surface, #FFFFFF)', padding: 12, borderRadius: 8, border: '1px solid var(--border-color, #E2E8F0)' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                <span style={{ color: '#64748B' }}>Đơn vị sửa chữa:</span>
+                <span style={{ color: 'var(--text-muted, #64748B)' }}>Đơn vị sửa chữa:</span>
                 <span>{detailItem.vendor}</span>
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                <span style={{ color: '#64748B' }}>Liên hệ kỹ thuật:</span>
+                <span style={{ color: 'var(--text-muted, #64748B)' }}>Liên hệ kỹ thuật:</span>
                 <span>{detailItem.vendorContact}</span>
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                <span style={{ color: '#64748B' }}>Ngày gửi máy:</span>
+                <span style={{ color: 'var(--text-muted, #64748B)' }}>Ngày gửi máy:</span>
                 <span>{detailItem.startDate}</span>
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                <span style={{ color: '#64748B' }}>Hẹn hoàn thành:</span>
+                <span style={{ color: 'var(--text-muted, #64748B)' }}>Hẹn hoàn thành:</span>
                 <span>{detailItem.expectedEndDate}</span>
               </div>
               {detailItem.completedDate && (
@@ -810,7 +810,7 @@ export const AssetRepairsModule: React.FC = () => {
             />
 
             <div>
-              <label style={{ fontSize: 14, color: '#0F172A', display: 'block', marginBottom: 6 }}>
+              <label style={{ fontSize: 14, color: 'var(--text-primary, #0F172A)', display: 'block', marginBottom: 6 }}>
                 Chi phí sửa chữa thực tế:
               </label>
               <Input
@@ -822,13 +822,13 @@ export const AssetRepairsModule: React.FC = () => {
                 onChange={(e) => setActualCostInput(Number(e.target.value))}
                 style={{ fontSize: 14, color: '#16A34A' }}
               />
-              <span style={{ fontSize: 12, color: '#64748B', marginTop: 4, display: 'block' }}>
+              <span style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 4, display: 'block' }}>
                 * Dự toán ban đầu: {Number(completeTarget.estimatedCost || 0).toLocaleString('vi-VN')} ₫
               </span>
             </div>
 
             <div>
-              <label style={{ fontSize: 14, color: '#0F172A', display: 'block', marginBottom: 6 }}>
+              <label style={{ fontSize: 14, color: 'var(--text-primary, #0F172A)', display: 'block', marginBottom: 6 }}>
                 Đánh giá chất lượng sau sửa chữa và bàn giao:
               </label>
               <Input.TextArea

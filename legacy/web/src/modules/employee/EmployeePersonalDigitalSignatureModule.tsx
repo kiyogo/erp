@@ -262,14 +262,14 @@ export const EmployeePersonalDigitalSignatureModule: React.FC = () => {
                 title: 'Thời gian ký',
                 dataIndex: 'timestamp',
                 key: 'timestamp',
-                render: (t: string) => <span style={{ fontSize: 13, color: '#334155', fontWeight: 500 }}>{t}</span>,
+                render: (t: string) => <span style={{ fontSize: 13, color: 'var(--text-secondary, #475569)', fontWeight: 400 }}>{t}</span>,
               },
               {
                 title: 'Tài liệu ký số',
                 dataIndex: 'documentName',
                 key: 'documentName',
                 render: (doc: string) => (
-                  <span style={{ fontWeight: 600, color: '#009688', display: 'flex', alignItems: 'center', gap: 6 }}>
+                  <span style={{ fontWeight: 400, color: '#009688', display: 'flex', alignItems: 'center', gap: 6 }}>
                     <FilePdfOutlined /> {doc}
                   </span>
                 ),
@@ -278,14 +278,14 @@ export const EmployeePersonalDigitalSignatureModule: React.FC = () => {
                 title: 'Mã băm toàn vẹn (SHA-256)',
                 dataIndex: 'hash',
                 key: 'hash',
-                render: (h: string) => <code style={{ fontSize: 11.5, background: '#F1F5F9', padding: '2px 6px', borderRadius: 4 }}>{h}</code>,
+                render: (h: string) => <code style={{ fontSize: 11.5, background: 'var(--bg-subtle, #F8FAFC)', padding: '2px 6px', borderRadius: 4 }}>{h}</code>,
               },
               {
                 title: 'Trạng thái',
                 dataIndex: 'status',
                 key: 'status',
                 render: (st: string) => (
-                  <Tag icon={<CheckOutlined />} color="success" style={{ fontWeight: 600 }}>
+                  <Tag icon={<CheckOutlined />} color="success" style={{ fontWeight: 400 }}>
                     {st || 'Hợp lệ'}
                   </Tag>
                 ),
@@ -308,10 +308,10 @@ export const EmployeePersonalDigitalSignatureModule: React.FC = () => {
             <SafetyCertificateOutlined />
           </div>
           <div>
-            <h2 style={{ margin: 0, fontSize: 16, fontWeight: 700, color: '#1E293B' }}>
+            <h2 style={{ margin: 0, fontSize: 16, fontWeight: 400, color: 'var(--text-primary, #0F172A)' }}>
               Chữ ký số cá nhân
             </h2>
-            <div style={{ fontSize: 12, color: '#64748B', marginTop: 2 }}>
+            <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>
               Chữ ký số định danh điện tử của {empName} ({empCode})
             </div>
           </div>
@@ -343,7 +343,7 @@ export const EmployeePersonalDigitalSignatureModule: React.FC = () => {
         <div style={{ background: '#FFFBEB', border: '1px solid #FDE68A', borderRadius: 8, padding: '14px 18px', display: 'flex', alignItems: 'flex-start', gap: 12, marginBottom: 16 }}>
           <WarningOutlined style={{ color: '#D97706', fontSize: 20, marginTop: 2 }} />
           <div>
-            <div style={{ fontWeight: 700, color: '#92400E', fontSize: 14 }}>
+            <div style={{ fontWeight: 400, color: '#92400E', fontSize: 14 }}>
               Chưa được cấp chứng thư số cá nhân
             </div>
             <div style={{ fontSize: 12.5, color: '#B45309', marginTop: 3, lineHeight: 1.5 }}>
@@ -356,20 +356,20 @@ export const EmployeePersonalDigitalSignatureModule: React.FC = () => {
       {/* Body Blocks */}
       <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
         {/* Serial Certificate Badge & Status */}
-        <div style={{ background: '#F8FAFC', border: '1px solid #E2E8F0', borderRadius: 8, padding: '16px 10px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
+        <div style={{ background: 'var(--bg-subtle, #F8FAFC)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '16px 10px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
           <div>
-            <div style={{ fontSize: 12, color: '#64748B', marginBottom: 2 }}>Số serial chứng thư số</div>
-            <div style={{ fontSize: 16, fontWeight: 700, color: '#1E293B', display: 'flex', alignItems: 'center', gap: 8 }}>
+            <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginBottom: 2 }}>Số serial chứng thư số</div>
+            <div style={{ fontSize: 16, fontWeight: 400, color: 'var(--text-primary, #0F172A)', display: 'flex', alignItems: 'center', gap: 8 }}>
               <KeyOutlined style={{ color: hasCert ? '#009688' : '#94A3B8' }} />
               {hasCert ? digisigData.certNumber : 'Chưa được cấp'}
             </div>
           </div>
           {hasCert ? (
-            <Tag color="success" style={{ padding: '4px 10px', fontSize: 12, fontWeight: 600 }}>
+            <Tag color="success" style={{ padding: '4px 10px', fontSize: 12, fontWeight: 400 }}>
               <CheckCircleOutlined style={{ marginRight: 4 }} /> Đang hoạt động
             </Tag>
           ) : (
-            <Tag color="default" style={{ padding: '4px 10px', fontSize: 12, fontWeight: 500 }}>
+            <Tag color="default" style={{ padding: '4px 10px', fontSize: 12, fontWeight: 400 }}>
               Chưa cấp chứng thư
             </Tag>
           )}
@@ -378,16 +378,16 @@ export const EmployeePersonalDigitalSignatureModule: React.FC = () => {
         {/* 3 Blocks Info */}
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 16 }}>
           {/* Box 1: Provider */}
-          <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 16px' }}>
-            <div style={{ fontSize: 12, color: '#64748B', marginBottom: 4 }}>Nhà cung cấp chứng thực CA</div>
-            <div style={{ fontWeight: 600, color: hasCert ? '#1E293B' : '#94A3B8', fontSize: 13.5 }}>
+          <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 16px' }}>
+            <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginBottom: 4 }}>Nhà cung cấp chứng thực CA</div>
+            <div style={{ fontWeight: 400, color: hasCert ? '#1E293B' : '#94A3B8', fontSize: 13.5 }}>
               {hasCert ? (digisigData.provider || 'KIYO GROUP') : 'Chưa có dữ liệu'}
             </div>
           </div>
 
           {/* Box 2: Visual Signature Preview */}
-          <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 16px', textAlign: 'center' }}>
-            <div style={{ fontSize: 12, color: '#64748B', marginBottom: 6, textAlign: 'left' }}>Mẫu chữ ký hiển thị trên văn bản</div>
+          <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 16px', textAlign: 'center' }}>
+            <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginBottom: 6, textAlign: 'left' }}>Mẫu chữ ký hiển thị trên văn bản</div>
             <div style={{ height: 72, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
               <img
                 src={
@@ -402,32 +402,32 @@ export const EmployeePersonalDigitalSignatureModule: React.FC = () => {
           </div>
 
           {/* Box 3: Validity */}
-          <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 16px' }}>
-            <div style={{ fontSize: 12, color: '#64748B', marginBottom: 4 }}>Thời hạn chứng thư</div>
-            <div style={{ fontWeight: 600, color: hasCert ? '#1E293B' : '#94A3B8', fontSize: 13 }}>
+          <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 16px' }}>
+            <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginBottom: 4 }}>Thời hạn chứng thư</div>
+            <div style={{ fontWeight: 400, color: hasCert ? '#1E293B' : '#94A3B8', fontSize: 13 }}>
               {hasCert ? `${digisigData.issueDate || '01/01/2026'} → ${digisigData.expiryDate || '01/01/2029'}` : 'Chưa có dữ liệu'}
             </div>
           </div>
         </div>
 
         {/* Box 4: Bảo mật */}
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '16px 10px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '16px 10px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
             <div style={{ width: 36, height: 36, borderRadius: 6, background: '#E0F2F1', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#009688', fontSize: 18 }}>
               <KeyOutlined />
             </div>
             <div>
-              <div style={{ fontSize: 14, fontWeight: 600, color: '#1E293B' }}>Bảo mật</div>
-              <div style={{ fontSize: 12.5, color: '#64748B', marginTop: 1 }}>Xác thực bằng khóa truy cập</div>
+              <div style={{ fontSize: 14, fontWeight: 400, color: 'var(--text-primary, #0F172A)' }}>Bảo mật</div>
+              <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', marginTop: 1 }}>Xác thực bằng khóa truy cập</div>
             </div>
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
             {isPasskeyActive ? (
-              <span style={{ fontSize: 12, color: '#16A34A', background: '#DCFCE7', padding: '4px 10px', borderRadius: 4, fontWeight: 600 }}>
+              <span style={{ fontSize: 12, color: '#16A34A', background: '#DCFCE7', padding: '4px 10px', borderRadius: 4, fontWeight: 400 }}>
                 <CheckCircleOutlined style={{ marginRight: 4 }} /> Đã kích hoạt
               </span>
             ) : (
-              <span style={{ fontSize: 12, color: '#64748B', background: '#F1F5F9', padding: '4px 10px', borderRadius: 4, fontWeight: 500 }}>
+              <span style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', background: 'var(--bg-subtle, #F8FAFC)', padding: '4px 10px', borderRadius: 4, fontWeight: 400 }}>
                 Chưa kích hoạt
               </span>
             )}
@@ -472,7 +472,7 @@ export const EmployeePersonalDigitalSignatureModule: React.FC = () => {
       >
         <div style={{ display: 'flex', flexDirection: 'column', gap: 10, paddingTop: 2 }}>
           {/* Tab Selection */}
-          <div style={{ display: 'flex', borderBottom: '1px solid #E2E8F0', gap: 6 }}>
+          <div style={{ display: 'flex', borderBottom: '1px solid var(--border-color, #E2E8F0)', gap: 6 }}>
             {[
               { key: 'font', label: 'Mẫu Font chữ nghệ thuật', icon: <FontSizeOutlined /> },
               { key: 'draw', label: 'Vẽ tay trực tiếp', icon: <HighlightOutlined /> },
@@ -488,7 +488,7 @@ export const EmployeePersonalDigitalSignatureModule: React.FC = () => {
                   border: 'none',
                   borderBottom: signTab === tab.key ? '2px solid #009688' : '2px solid transparent',
                   color: signTab === tab.key ? '#009688' : '#64748B',
-                  fontWeight: signTab === tab.key ? 700 : 500,
+                  fontWeight: 400,
                   fontSize: 12.5,
                   cursor: 'pointer',
                   outline: 'none',
@@ -507,7 +507,7 @@ export const EmployeePersonalDigitalSignatureModule: React.FC = () => {
             {signTab === 'font' && (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8, height: '100%' }}>
                 <div>
-                  <label style={{ display: 'block', fontSize: 12, color: '#475569', marginBottom: 3 }}>
+                  <label style={{ display: 'block', fontSize: 12, color: 'var(--text-secondary, #475569)', marginBottom: 3 }}>
                     Tên hiển thị trên chữ ký
                   </label>
                   <BaseInput
@@ -544,7 +544,7 @@ export const EmployeePersonalDigitalSignatureModule: React.FC = () => {
                       <div style={{ fontFamily: fItem.font, fontStyle: fItem.style, fontSize: fItem.size, color: '#0052CC', lineHeight: 1.1, marginBottom: 1, width: '100%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                         {signText || empName}
                       </div>
-                      <div style={{ fontSize: 10.5, color: '#64748B' }}>{fItem.name}</div>
+                      <div style={{ fontSize: 10.5, color: 'var(--text-muted, #64748B)' }}>{fItem.name}</div>
                     </div>
                   ))}
                 </div>
@@ -554,11 +554,11 @@ export const EmployeePersonalDigitalSignatureModule: React.FC = () => {
             {signTab === 'draw' && (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 6, height: '100%' }}>
                 <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center' }}>
-                  <Button size="small" onClick={clearCanvas}>
+                  <Button onClick={clearCanvas}>
                     Xóa vẽ lại
                   </Button>
                 </div>
-                <div style={{ border: '2px dashed #009688', borderRadius: 6, background: '#FFFFFF', position: 'relative', overflow: 'hidden', height: 168, flex: 1 }}>
+                <div style={{ border: '2px dashed #009688', borderRadius: 6, background: 'var(--bg-surface, #FFFFFF)', position: 'relative', overflow: 'hidden', height: 168, flex: 1 }}>
                   <canvas
                     ref={canvasRef}
                     width={480}
@@ -579,20 +579,20 @@ export const EmployeePersonalDigitalSignatureModule: React.FC = () => {
             {signTab === 'upload' && (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 6, height: '100%' }}>
                 <FileUploadDialog open={signUploadPickerOpen} onClose={() => setSignUploadPickerOpen(false)} accept="image/*" multiple={false} title="Chọn ảnh chữ ký" confirmText="Chọn ảnh" onSelect={(files) => { const reader = new FileReader(); reader.onload = () => setUploadedSignImage(reader.result as string); reader.readAsDataURL(files[0]); }} />
-                <div style={{ border: '2px dashed #CBD5E1', borderRadius: 6, padding: '14px', textAlign: 'center', background: '#F8FAFC', flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center' }}>
+                <div style={{ border: '2px dashed #CBD5E1', borderRadius: 6, padding: '14px', textAlign: 'center', background: 'var(--bg-subtle, #F8FAFC)', flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center' }}>
                   <button type="button" onClick={() => setSignUploadPickerOpen(true)} style={{ cursor: 'pointer', width: '100%', border: 'none', background: 'transparent' }}>
                     <CloudUploadOutlined style={{ fontSize: 28, color: '#009688', marginBottom: 4, display: 'block' }} />
-                    <div style={{ fontSize: 12.5, fontWeight: 600, color: '#1E293B', marginBottom: 2 }}>
+                    <div style={{ fontSize: 12.5, fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginBottom: 2 }}>
                       Nhấn để tải lên ảnh chữ ký
                     </div>
-                    <div style={{ fontSize: 11, color: '#64748B' }}>
+                    <div style={{ fontSize: 11, color: 'var(--text-muted, #64748B)' }}>
                       Hỗ trợ PNG, JPG
                     </div>
                   </button>
                 </div>
                 {uploadedSignImage && (
-                  <div style={{ textAlign: 'center', padding: '3px 6px', background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 6, height: 44, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}>
-                    <span style={{ fontSize: 11, color: '#64748B' }}>Xem trước:</span>
+                  <div style={{ textAlign: 'center', padding: '3px 6px', background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 6, height: 44, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}>
+                    <span style={{ fontSize: 11, color: 'var(--text-muted, #64748B)' }}>Xem trước:</span>
                     <img src={uploadedSignImage} alt="Preview" style={{ maxHeight: 34, maxWidth: 160, objectFit: 'contain' }} />
                   </div>
                 )}
@@ -603,7 +603,7 @@ export const EmployeePersonalDigitalSignatureModule: React.FC = () => {
           {/* Vị trí hiển thị chữ ký */}
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, marginTop: 4 }}>
             <div>
-              <label style={{ display: 'block', fontSize: 11.5, color: '#64748B', marginBottom: 3 }}>Trang ký</label>
+              <label style={{ display: 'block', fontSize: 11.5, color: 'var(--text-muted, #64748B)', marginBottom: 3 }}>Trang ký</label>
               <BaseSelect
                 value={signaturePage}
                 onChange={(val) => setSignaturePage(val as any)}
@@ -615,7 +615,7 @@ export const EmployeePersonalDigitalSignatureModule: React.FC = () => {
               />
             </div>
             <div>
-              <label style={{ display: 'block', fontSize: 11.5, color: '#64748B', marginBottom: 3 }}>Vị trí trên trang</label>
+              <label style={{ display: 'block', fontSize: 11.5, color: 'var(--text-muted, #64748B)', marginBottom: 3 }}>Vị trí trên trang</label>
               <BaseSelect
                 value={signaturePosition}
                 onChange={(val) => setSignaturePosition(val as any)}

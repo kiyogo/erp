@@ -121,27 +121,27 @@ export const PrepaidExpensesModule: React.FC = () => {
 
   const columns = [
     {
-      title: 'Mã CPTT & Tài khoản',
+      title: 'Mã CPTT và Tài khoản',
       key: 'code',
       render: (_: any, record: EnterprisePrepaidExpense) => (
         <div>
-          <div style={{ fontWeight: 700, color: '#009688', fontSize: 13.5, display: 'flex', alignItems: 'center', gap: 6 }}>
+          <div style={{ fontWeight: 400, color: '#009688', fontSize: 13.5, display: 'flex', alignItems: 'center', gap: 6 }}>
             <CalendarOutlined /> {record.code}
           </div>
-          <div style={{ fontSize: 11.5, color: '#2563EB', fontWeight: 600, marginTop: 2 }}>
+          <div style={{ fontSize: 11.5, color: '#009688', fontWeight: 400, marginTop: 2 }}>
             {record.accountCode} · {record.category}
           </div>
         </div>
       ),
     },
     {
-      title: 'Tên khoản chi phí & Bộ phận',
+      title: 'Tên khoản chi phí và Bộ phận',
       key: 'name',
       render: (_: any, record: EnterprisePrepaidExpense) => (
         <div>
-          <div style={{ fontWeight: 700, color: '#0F172A', fontSize: 13 }}>{record.name}</div>
-          <div style={{ fontSize: 11.5, color: '#64748B' }}>
-            Bộ phận: <strong>{record.department}</strong> · Từ: {record.startDate}
+          <div style={{ fontWeight: 400, color: 'var(--text-primary, #0F172A)', fontSize: 13 }}>{record.name}</div>
+          <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)' }}>
+            Bộ phận: <span>{record.department}</span> · Từ: {record.startDate}
           </div>
         </div>
       ),
@@ -152,7 +152,7 @@ export const PrepaidExpensesModule: React.FC = () => {
       key: 'totalAmount',
       width: 170,
       render: (val: number) => (
-        <span style={{ fontWeight: 800, color: '#1E40AF', fontSize: 13.5 }}>
+        <span style={{ fontWeight: 400, color: '#009688', fontSize: 13.5 }}>
           {val.toLocaleString('vi-VN')} ₫
         </span>
       ),
@@ -164,8 +164,8 @@ export const PrepaidExpensesModule: React.FC = () => {
       width: 170,
       render: (val: number, record: EnterprisePrepaidExpense) => (
         <div>
-          <strong style={{ color: '#D97706', fontSize: 13 }}>{val.toLocaleString('vi-VN')} ₫/tháng</strong>
-          <div style={{ fontSize: 11, color: '#64748B' }}>({record.allocationMonths} kỳ)</div>
+          <span style={{ color: '#D97706', fontSize: 13 }}>{val.toLocaleString('vi-VN')} ₫/tháng</span>
+          <div style={{ fontSize: 11, color: 'var(--text-muted, #64748B)' }}>({record.allocationMonths} kỳ)</div>
         </div>
       ),
     },
@@ -180,7 +180,7 @@ export const PrepaidExpensesModule: React.FC = () => {
             <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12 }}>
               <span style={{ color: '#DC2626' }}>Đã trích: {record.allocatedAmount.toLocaleString('vi-VN')} ₫</span>
             </div>
-            <div style={{ fontWeight: 700, color: '#16A34A', fontSize: 12.5 }}>
+            <div style={{ fontWeight: 400, color: '#16A34A', fontSize: 12.5 }}>
               Còn lại: {record.remainingAmount.toLocaleString('vi-VN')} ₫ ({100 - percent}%)
             </div>
           </div>
@@ -267,32 +267,32 @@ export const PrepaidExpensesModule: React.FC = () => {
     <div style={{ padding: '16px 10px', width: '100%', boxSizing: 'border-box' }}>
       {/* 4 KPI Metric Cards Top Header */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 14, marginBottom: 16 }}>
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B' }}>Tổng chi phí trả trước ban đầu</div>
-          <div style={{ fontSize: 24, color: '#1E40AF', marginTop: 4 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>Tổng chi phí trả trước ban đầu</div>
+          <div style={{ fontSize: 24, color: '#009688', marginTop: 4 }}>
             {totalPrepaid.toLocaleString('vi-VN')} ₫
           </div>
-          <div style={{ fontSize: 11.5, color: '#1E40AF', marginTop: 2 }}>{data.length} Hợp đồng thuê mặt bằng và Bản quyền</div>
+          <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>{data.length} Hợp đồng thuê mặt bằng và Bản quyền</div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B' }}>Đã kết chuyển phân bổ lũy kế</div>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>Đã kết chuyển phân bổ lũy kế</div>
           <div style={{ fontSize: 24, color: '#DC2626', marginTop: 4 }}>
             {totalAllocated.toLocaleString('vi-VN')} ₫
           </div>
           <div style={{ fontSize: 11.5, color: '#DC2626', marginTop: 2 }}>Đã tính {totalPrepaid ? Math.round((totalAllocated / totalPrepaid) * 100) : 0}% vào chi phí hoạt động</div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B' }}>Giá trị còn lại chờ phân bổ (TK 242)</div>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>Giá trị còn lại chờ phân bổ (TK 242)</div>
           <div style={{ fontSize: 24, color: '#16A34A', marginTop: 4 }}>
             {totalRemaining.toLocaleString('vi-VN')} ₫
           </div>
           <div style={{ fontSize: 11.5, color: '#16A34A', marginTop: 2 }}>Số dư tài sản ngắn hạn và dài hạn trên BCTC</div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B' }}>Chi phí kết chuyển hàng tháng</div>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>Chi phí kết chuyển hàng tháng</div>
           <div style={{ fontSize: 24, color: '#009688', marginTop: 4 }}>
             {totalMonthlyAllocation.toLocaleString('vi-VN')} ₫
           </div>
@@ -311,13 +311,12 @@ export const PrepaidExpensesModule: React.FC = () => {
           ].map((tab) => (
             <Button
               key={tab.key}
-              size="small"
               onClick={() => setCategoryFilter(tab.key)}
               style={{
                 backgroundColor: categoryFilter === tab.key ? '#E0F2F1' : '#FFFFFF',
                 borderColor: categoryFilter === tab.key ? '#009688' : '#CBD5E1',
                 color: categoryFilter === tab.key ? '#00796B' : '#475569',
-                fontWeight: categoryFilter === tab.key ? 700 : 500,
+                fontWeight: 400,
               }}
             >
               {tab.label}
@@ -476,7 +475,7 @@ export const PrepaidExpensesModule: React.FC = () => {
       >
         {actionTarget && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 14, marginTop: 14 }}>
-            <div style={{ fontSize: 13, color: '#475569' }}>
+            <div style={{ fontSize: 13, color: 'var(--text-secondary, #475569)' }}>
               Khoản mục: {actionTarget.item.name} · Bộ phận hiện tại: {actionTarget.item.department} · Giá trị còn lại: {actionTarget.item.remainingAmount.toLocaleString('vi-VN')} ₫
             </div>
             {actionTarget.mode === 'adjust' ? (
@@ -614,11 +613,11 @@ export const PrepaidExpensesModule: React.FC = () => {
       >
         {selectedExpense && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-            <div style={{ background: '#F8FAFC', padding: 16, borderRadius: 8, border: '1px solid #E2E8F0' }}>
+            <div style={{ background: 'var(--bg-subtle, #F8FAFC)', padding: 16, borderRadius: 8, border: '1px solid var(--border-color, #E2E8F0)' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <div>
-                  <div style={{ fontSize: 13, color: '#009688', fontWeight: 800 }}>MÃ CPTT: {selectedExpense.code}</div>
-                  <div style={{ fontSize: 17, fontWeight: 800, color: '#0F172A', marginTop: 4 }}>
+                  <div style={{ fontSize: 13, color: '#009688', fontWeight: 400 }}>MÃ CPTT: {selectedExpense.code}</div>
+                  <div style={{ fontSize: 17, fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginTop: 4 }}>
                     {selectedExpense.name}
                   </div>
                 </div>
@@ -626,38 +625,38 @@ export const PrepaidExpensesModule: React.FC = () => {
                   {selectedExpense.status}
                 </Tag>
               </div>
-              <div style={{ fontSize: 12, color: '#64748B', marginTop: 4 }}>
-                {selectedExpense.accountCode} · Bộ phận: <strong>{selectedExpense.department}</strong>
+              <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 4 }}>
+                {selectedExpense.accountCode} · Bộ phận: <span>{selectedExpense.department}</span>
               </div>
             </div>
 
             {/* Allocation details */}
-            <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 14 }}>
-              <div style={{ fontSize: 13, fontWeight: 700, color: '#0F172A', marginBottom: 10 }}>
+            <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14 }}>
+              <div style={{ fontSize: 13, fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginBottom: 10 }}>
                 Thông Số Hạch Toán Phân Bổ:
               </div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8, fontSize: 12.5 }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                  <span style={{ color: '#64748B' }}>Tổng chi phí ban đầu:</span>
-                  <strong style={{ color: '#1E40AF', fontSize: 15 }}>{selectedExpense.totalAmount.toLocaleString('vi-VN')} ₫</strong>
+                  <span style={{ color: 'var(--text-muted, #64748B)' }}>Tổng chi phí ban đầu:</span>
+                  <span style={{ color: '#009688', fontSize: 15 }}>{selectedExpense.totalAmount.toLocaleString('vi-VN')} ₫</span>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                  <span style={{ color: '#64748B' }}>Đã kết chuyển phân bổ:</span>
-                  <strong style={{ color: '#DC2626' }}>{selectedExpense.allocatedAmount.toLocaleString('vi-VN')} ₫</strong>
+                  <span style={{ color: 'var(--text-muted, #64748B)' }}>Đã kết chuyển phân bổ:</span>
+                  <span style={{ color: '#DC2626' }}>{selectedExpense.allocatedAmount.toLocaleString('vi-VN')} ₫</span>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                  <span style={{ color: '#64748B' }}>Giá trị còn lại chưa trích:</span>
-                  <strong style={{ color: '#16A34A', fontSize: 15 }}>{selectedExpense.remainingAmount.toLocaleString('vi-VN')} ₫</strong>
+                  <span style={{ color: 'var(--text-muted, #64748B)' }}>Giá trị còn lại chưa trích:</span>
+                  <span style={{ color: '#16A34A', fontSize: 15 }}>{selectedExpense.remainingAmount.toLocaleString('vi-VN')} ₫</span>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                  <span style={{ color: '#64748B' }}>Mức phân bổ mỗi tháng:</span>
-                  <strong style={{ color: '#D97706' }}>{selectedExpense.monthlyAmount.toLocaleString('vi-VN')} ₫ / tháng</strong>
+                  <span style={{ color: 'var(--text-muted, #64748B)' }}>Mức phân bổ mỗi tháng:</span>
+                  <span style={{ color: '#D97706' }}>{selectedExpense.monthlyAmount.toLocaleString('vi-VN')} ₫ / tháng</span>
                 </div>
               </div>
 
               {/* Progress bar */}
               <div style={{ marginTop: 12 }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11.5, color: '#64748B', marginBottom: 4 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11.5, color: 'var(--text-muted, #64748B)', marginBottom: 4 }}>
                   <span>Tiến độ phân bổ</span>
                   <span>{Math.round((selectedExpense.allocatedAmount / selectedExpense.totalAmount) * 100)}%</span>
                 </div>
@@ -666,13 +665,13 @@ export const PrepaidExpensesModule: React.FC = () => {
             </div>
 
             {/* Accounting debit/credit notes */}
-            <div style={{ border: '1px solid #BFDBFE', borderRadius: 8, padding: 14, background: '#EFF6FF' }}>
-              <div style={{ fontSize: 13, fontWeight: 700, color: '#1D4ED8', marginBottom: 6, display: 'flex', alignItems: 'center', gap: 6 }}>
+            <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14, background: 'var(--color-accent-soft, #E0F2F1)' }}>
+              <div style={{ fontSize: 13, fontWeight: 400, color: '#009688', marginBottom: 6, display: 'flex', alignItems: 'center', gap: 6 }}>
                 <AuditOutlined /> Định Khoản Kế Toán Hàng Tháng:
               </div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 12.5 }}>
-                <div><strong>Nợ TK 642</strong> : <strong>{selectedExpense.monthlyAmount.toLocaleString('vi-VN')} ₫</strong></div>
-                <div><strong>Có TK 242</strong> : <strong>{selectedExpense.monthlyAmount.toLocaleString('vi-VN')} ₫</strong></div>
+                <div><span>Nợ TK 642</span> : <span>{selectedExpense.monthlyAmount.toLocaleString('vi-VN')} ₫</span></div>
+                <div><span>Có TK 242</span> : <span>{selectedExpense.monthlyAmount.toLocaleString('vi-VN')} ₫</span></div>
               </div>
             </div>
 

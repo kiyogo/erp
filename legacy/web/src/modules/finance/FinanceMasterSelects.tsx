@@ -606,7 +606,7 @@ export const CoaAccountSelect: React.FC<CoaSelectProps> = ({
       >
         {accounts.length === 0 && (
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, marginBottom: 14 }}>
-            <span style={{ fontSize: 13, color: '#475569' }}>Danh mục tài khoản sổ cái hiện chưa được nạp.</span>
+            <span style={{ fontSize: 13, color: 'var(--text-secondary, #475569)' }}>Danh mục tài khoản sổ cái hiện chưa được nạp.</span>
             <Button
               type="primary"
               style={{ backgroundColor: '#009688', borderColor: '#009688' }}

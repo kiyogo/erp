@@ -286,11 +286,11 @@ export const IncidentsModule: React.FC = () => {
       key: 'code',
       render: (_: any, record: EnterpriseIncidentRecord) => (
         <div>
-          <div style={{ fontWeight: 700, color: '#DC2626', fontSize: 13.5, display: 'flex', alignItems: 'center', gap: 6 }}>
+          <div style={{ fontWeight: 400, color: '#DC2626', fontSize: 13.5, display: 'flex', alignItems: 'center', gap: 6 }}>
             <AlertOutlined /> {record.code}
             {record.personalDataBreach && record.breach && <Tag color={BREACH_STATE_LABEL[breachNotificationState(record.breach, nowMs)].color}>Dữ liệu cá nhân</Tag>}
           </div>
-          <div style={{ fontSize: 11.5, color: '#64748B', marginTop: 2 }}>{formatIncidentTimestamp(record.occurredAt)}</div>
+          <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>{formatIncidentTimestamp(record.occurredAt)}</div>
         </div>
       ),
     },
@@ -299,8 +299,8 @@ export const IncidentsModule: React.FC = () => {
       key: 'incident',
       render: (_: any, record: EnterpriseIncidentRecord) => (
         <div>
-          <div style={{ fontWeight: 700, color: '#0F172A', fontSize: 13 }}>{record.incidentTitle}</div>
-          <div style={{ fontSize: 11.5, color: '#2563EB' }}>Hệ thống: {record.affectedSystem}</div>
+          <div style={{ fontWeight: 400, color: 'var(--text-primary, #0F172A)', fontSize: 13 }}>{record.incidentTitle}</div>
+          <div style={{ fontSize: 11.5, color: '#009688' }}>Hệ thống: {record.affectedSystem}</div>
         </div>
       ),
     },
@@ -325,7 +325,7 @@ export const IncidentsModule: React.FC = () => {
       render: (_: number, record: EnterpriseIncidentRecord) => {
         const minutes = incidentDowntime(record);
         return (
-        <span style={{ fontWeight: 800, color: minutes > 0 ? '#DC2626' : '#16A34A', fontSize: 13.5 }}>
+        <span style={{ fontWeight: 400, color: minutes > 0 ? '#DC2626' : '#16A34A', fontSize: 13.5 }}>
           {minutes > 0 ? `${minutes} phút gián đoạn` : '0 phút'}
         </span>
         );
@@ -336,10 +336,10 @@ export const IncidentsModule: React.FC = () => {
       title: 'Chỉ huy ứng cứu',
       dataIndex: 'handler',
       key: 'handler',
-      render: (h: string) => <span style={{ fontWeight: 600, color: '#009688', fontSize: 12.5 }}>{h}</span>,
+      render: (h: string) => <span style={{ fontWeight: 400, color: '#009688', fontSize: 12.5 }}>{h}</span>,
     },
     {
-      title: 'Trạng thái & RCA',
+      title: 'Trạng thái và RCA',
       dataIndex: 'status',
       key: 'status',
       width: 160,
@@ -355,7 +355,6 @@ export const IncidentsModule: React.FC = () => {
       render: (_: any, record: EnterpriseIncidentRecord) => (
         <div style={{ display: 'flex', gap: 6 }}>
           <Button
-            size="small"
             icon={<EyeOutlined />}
             onClick={() => {
               setSelectedIncident(record);
@@ -366,7 +365,6 @@ export const IncidentsModule: React.FC = () => {
           </Button>
           {record.status === 'Đang xử lý khẩn cấp' && (
             <Button
-              size="small"
               type="primary"
               onClick={() => handleResolve(record)}
               style={{ backgroundColor: '#10B981', borderColor: '#10B981' }}
@@ -383,36 +381,36 @@ export const IncidentsModule: React.FC = () => {
     <div style={{ padding: '16px 10px', width: '100%', boxSizing: 'border-box' }}>
       {/* 4 KPI Metric Cards Top Header */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 14, marginBottom: 16 }}>
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Khả dụng ước tính từ sự cố năm {metrics.year}</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#16A34A', marginTop: 4 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Khả dụng ước tính từ sự cố năm {metrics.year}</div>
+          <div style={{ fontSize: 24, fontWeight: 400, color: '#16A34A', marginTop: 4 }}>
             {metrics.availabilityPercent === null ? 'Chưa đủ dữ liệu' : `${metrics.availabilityPercent.toFixed(3)}%`}
           </div>
-          <div style={{ fontSize: 11.5, color: '#64748B', marginTop: 2 }}>Ước tính theo thời lượng sự cố đã ghi nhận</div>
+          <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>Ước tính theo thời lượng sự cố đã ghi nhận</div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Thời gian khắc phục bình quân</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#009688', marginTop: 4 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Thời gian khắc phục bình quân</div>
+          <div style={{ fontSize: 24, fontWeight: 400, color: '#009688', marginTop: 4 }}>
             {metrics.averageRepairMinutes === null ? 'Chưa đủ dữ liệu' : `${metrics.averageRepairMinutes.toFixed(1)} phút`}
           </div>
-          <div style={{ fontSize: 11.5, color: '#64748B', marginTop: 2 }}>Tính từ hồ sơ đã khắc phục</div>
+          <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>Tính từ hồ sơ đã khắc phục</div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Thời gian gián đoạn đã ghi nhận năm {metrics.year}</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#D97706', marginTop: 4 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Thời gian gián đoạn đã ghi nhận năm {metrics.year}</div>
+          <div style={{ fontSize: 24, fontWeight: 400, color: '#D97706', marginTop: 4 }}>
             {metrics.totalDowntime === null ? 'Chưa đủ dữ liệu' : `${metrics.totalDowntime} phút`}
           </div>
-          <div style={{ fontSize: 11.5, color: '#64748B', marginTop: 2 }}>{metrics.openCount} sự cố đang được theo dõi</div>
+          <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>{metrics.openCount} sự cố đang được theo dõi</div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Tỷ lệ hoàn tất phân tích RCA</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#16A34A', marginTop: 4 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Tỷ lệ hoàn tất phân tích RCA</div>
+          <div style={{ fontSize: 24, fontWeight: 400, color: '#16A34A', marginTop: 4 }}>
             {metrics.completionPercent === null ? 'Chưa có dữ liệu' : `${metrics.completionPercent}%`}
           </div>
-          <div style={{ fontSize: 11.5, color: '#64748B', marginTop: 2 }}>{metrics.resolvedCount} / {data.length} hồ sơ hoàn tất RCA</div>
+          <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>{metrics.resolvedCount} / {data.length} hồ sơ hoàn tất RCA</div>
         </div>
       </div>
 
@@ -428,13 +426,12 @@ export const IncidentsModule: React.FC = () => {
           ].map((tab) => (
             <Button
               key={tab.key}
-              size="small"
               onClick={() => setSeverityFilter(tab.key)}
               style={{
                 backgroundColor: severityFilter === tab.key ? '#E0F2F1' : '#FFFFFF',
                 borderColor: severityFilter === tab.key ? '#009688' : '#CBD5E1',
                 color: severityFilter === tab.key ? '#00796B' : '#475569',
-                fontWeight: severityFilter === tab.key ? 700 : 500,
+                fontWeight: 400,
               }}
             >
               {tab.label}
@@ -573,8 +570,8 @@ export const IncidentsModule: React.FC = () => {
             <div style={{ background: '#FEF2F2', padding: 16, borderRadius: 8, border: '1px solid #FECACA' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <div>
-                  <div style={{ fontSize: 13, color: '#DC2626', fontWeight: 800 }}>MÃ SỰ CỐ: {selectedIncident.code}</div>
-                  <div style={{ fontSize: 17, fontWeight: 800, color: '#0F172A', marginTop: 4 }}>
+                  <div style={{ fontSize: 13, color: '#DC2626', fontWeight: 400 }}>MÃ SỰ CỐ: {selectedIncident.code}</div>
+                  <div style={{ fontSize: 17, fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginTop: 4 }}>
                     {selectedIncident.incidentTitle}
                   </div>
                 </div>
@@ -582,21 +579,21 @@ export const IncidentsModule: React.FC = () => {
                   {selectedIncident.severity}
                 </Tag>
               </div>
-              <div style={{ fontSize: 12, color: '#64748B', marginTop: 4 }}>
-                Hệ thống ảnh hưởng: <strong>{selectedIncident.affectedSystem}</strong>
+              <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 4 }}>
+                Hệ thống ảnh hưởng: <span>{selectedIncident.affectedSystem}</span>
               </div>
             </div>
 
             {/* Impact Metric */}
-            <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 14 }}>
-              <div style={{ fontSize: 13, fontWeight: 700, color: '#0F172A', marginBottom: 6 }}>
+            <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14 }}>
+              <div style={{ fontSize: 13, fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginBottom: 6 }}>
                 Chỉ Số Thời Gian &amp; Mức Độ Gián Đoạn:
               </div>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, fontSize: 12.5 }}>
-                <div>Thời điểm xảy ra: <strong>{formatIncidentTimestamp(selectedIncident.occurredAt)}</strong></div>
-                <div>Thời điểm khắc phục: <strong>{formatIncidentTimestamp(selectedIncident.resolvedAt, 'Đang xử lý')}</strong></div>
-                <div>Thời gian gián đoạn: <strong style={{ color: '#DC2626' }}>{incidentDowntime(selectedIncident)} phút{selectedIncident.status === 'Đang xử lý khẩn cấp' ? ' · Đang theo dõi' : ''}</strong></div>
-                <div>Chỉ huy xử lý: <strong style={{ color: '#009688' }}>{selectedIncident.handler}</strong></div>
+                <div>Thời điểm xảy ra: <span>{formatIncidentTimestamp(selectedIncident.occurredAt)}</span></div>
+                <div>Thời điểm khắc phục: <span>{formatIncidentTimestamp(selectedIncident.resolvedAt, 'Đang xử lý')}</span></div>
+                <div>Thời gian gián đoạn: <span style={{ color: '#DC2626' }}>{incidentDowntime(selectedIncident)} phút{selectedIncident.status === 'Đang xử lý khẩn cấp' ? ' · Đang theo dõi' : ''}</span></div>
+                <div>Chỉ huy xử lý: <span style={{ color: '#009688' }}>{selectedIncident.handler}</span></div>
               </div>
             </div>
 
@@ -606,49 +603,49 @@ export const IncidentsModule: React.FC = () => {
               const left = breachHoursLeft(breach, nowMs);
               return (
                 <div style={{ border: '1px solid #FED7AA', borderRadius: 8, padding: 14, background: '#FFFBEB' }}>
-                  <div style={{ fontSize: 13, fontWeight: 700, color: '#0F172A', marginBottom: 6, display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <div style={{ fontSize: 13, fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginBottom: 6, display: 'flex', alignItems: 'center', gap: 8 }}>
                     Thông báo vi phạm dữ liệu cá nhân <Tag color={BREACH_STATE_LABEL[state].color}>{BREACH_STATE_LABEL[state].text}</Tag>
                   </div>
                   <div style={{ fontSize: 12.5, display: 'grid', gap: 4 }}>
-                    <div>Phát hiện: <strong>{formatIncidentTimestamp(breach.discoveredAt)}</strong>; hạn thông báo cơ quan có thẩm quyền: <strong>{formatIncidentTimestamp(breach.notificationDeadline)}</strong>{state === 'pending' ? ` (còn khoảng ${Math.max(left, 0)} giờ)` : ''}</div>
+                    <div>Phát hiện: <span>{formatIncidentTimestamp(breach.discoveredAt)}</span>; hạn thông báo cơ quan có thẩm quyền: <span>{formatIncidentTimestamp(breach.notificationDeadline)}</span>{state === 'pending' ? ` (còn khoảng ${Math.max(left, 0)} giờ)` : ''}</div>
                     <div>Dữ liệu: {breach.dataCategories}; {breach.dataSubjectsCount.toLocaleString('vi-VN')} chủ thể{breach.sensitive ? '; có dữ liệu nhạy cảm' : ''}</div>
-                    <div>Đã thông báo cơ quan: <strong>{formatIncidentTimestamp(breach.authorityNotifiedAt, 'Chưa thông báo')}</strong></div>
-                    <div>Đã thông báo chủ thể dữ liệu: <strong>{formatIncidentTimestamp(breach.subjectsNotifiedAt, 'Chưa thông báo')}</strong></div>
+                    <div>Đã thông báo cơ quan: <span>{formatIncidentTimestamp(breach.authorityNotifiedAt, 'Chưa thông báo')}</span></div>
+                    <div>Đã thông báo chủ thể dữ liệu: <span>{formatIncidentTimestamp(breach.subjectsNotifiedAt, 'Chưa thông báo')}</span></div>
                   </div>
                   <div style={{ display: 'flex', gap: 8, marginTop: 10, flexWrap: 'wrap' }}>
                     {!breach.authorityNotifiedAt && <Button onClick={() => openNotify('authorityNotifiedAt')}>Ghi nhận đã thông báo cơ quan</Button>}
                     {!breach.subjectsNotifiedAt && <Button onClick={() => openNotify('subjectsNotifiedAt')}>Ghi nhận đã thông báo chủ thể dữ liệu</Button>}
                   </div>
-                  <div style={{ fontSize: 11.5, color: '#64748B', marginTop: 8 }}>Hệ thống chỉ nhắc hạn và ghi nhận thời điểm; việc gửi thông báo (Mẫu số 08) do bạn thực hiện với cơ quan có thẩm quyền.</div>
+                  <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)', marginTop: 8 }}>Hệ thống chỉ nhắc hạn và ghi nhận thời điểm; việc gửi thông báo (Mẫu số 08) do bạn thực hiện với cơ quan có thẩm quyền.</div>
                 </div>
               );
             })()}
 
             {/* Root Cause Analysis */}
-            <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 14, background: '#F8FAFC' }}>
-              <div style={{ fontSize: 13, fontWeight: 700, color: '#0F172A', marginBottom: 6, display: 'flex', alignItems: 'center', gap: 6 }}>
+            <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14, background: 'var(--bg-subtle, #F8FAFC)' }}>
+              <div style={{ fontSize: 13, fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginBottom: 6, display: 'flex', alignItems: 'center', gap: 6 }}>
                 <AuditOutlined /> Phân Tích Nguyên Nhân Gốc Rễ:
               </div>
-              <div style={{ fontSize: 13, color: '#334155', lineHeight: 1.6 }}>
+              <div style={{ fontSize: 13, color: 'var(--text-secondary, #475569)', lineHeight: 1.6 }}>
                 {selectedIncident.rootCause || 'Chưa ghi nhận.'}
               </div>
               {selectedIncident.resolutionSummary && (
-                <div style={{ fontSize: 13, color: '#334155', lineHeight: 1.6, marginTop: 8 }}>
-                  <strong>Kết quả khắc phục:</strong> {selectedIncident.resolutionSummary}
+                <div style={{ fontSize: 13, color: 'var(--text-secondary, #475569)', lineHeight: 1.6, marginTop: 8 }}>
+                  <span>Kết quả khắc phục:</span> {selectedIncident.resolutionSummary}
                 </div>
               )}
             </div>
 
             {/* Incident Timeline */}
-            <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 14 }}>
-              <div style={{ fontSize: 13, fontWeight: 700, color: '#0F172A', marginBottom: 10, display: 'flex', alignItems: 'center', gap: 6 }}>
+            <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14 }}>
+              <div style={{ fontSize: 13, fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginBottom: 10, display: 'flex', alignItems: 'center', gap: 6 }}>
                 <ClockCircleOutlined /> Nhật Ký Diễn Biến Ứng Cứu:
               </div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                 {selectedIncident.timeline?.map((item, idx) => (
                   <div key={idx} style={{ display: 'flex', gap: 10, fontSize: 12.5 }}>
-                    <span style={{ fontWeight: 700, color: '#009688', minWidth: 125 }}>{formatIncidentTimestamp(item.time)}</span>
-                    <span style={{ color: '#334155' }}>{item.action}</span>
+                    <span style={{ fontWeight: 400, color: '#009688', minWidth: 125 }}>{formatIncidentTimestamp(item.time)}</span>
+                    <span style={{ color: 'var(--text-secondary, #475569)' }}>{item.action}</span>
                   </div>
                 ))}
               </div>
@@ -656,16 +653,16 @@ export const IncidentsModule: React.FC = () => {
 
             {/* Corrective Action Items */}
             <div style={{ border: '1px solid #BBF7D0', borderRadius: 8, padding: 14, background: '#F0FDF4' }}>
-              <div style={{ fontSize: 13, fontWeight: 700, color: '#166534', marginBottom: 8, display: 'flex', alignItems: 'center', gap: 6 }}>
+              <div style={{ fontSize: 13, fontWeight: 400, color: '#166534', marginBottom: 8, display: 'flex', alignItems: 'center', gap: 6 }}>
                 <CheckCircleOutlined /> Kế Hoạch Hành Động Khắc Phục Phòng Ngừa:
               </div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                {(selectedIncident.actionItems || []).length === 0 && <div style={{ color: '#64748B', fontSize: 12.5 }}>Chưa có kế hoạch hành động được ghi nhận.</div>}
+                {(selectedIncident.actionItems || []).length === 0 && <div style={{ color: 'var(--text-muted, #64748B)', fontSize: 12.5 }}>Chưa có kế hoạch hành động được ghi nhận.</div>}
                 {selectedIncident.actionItems?.map((act, idx) => (
                   <div key={idx} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, fontSize: 12.5, padding: '4px 0', borderBottom: '1px dashed #DCFCE7' }}>
                     <div style={{ color: '#14532D' }}>
                       <div>{act.task}</div>
-                      <div style={{ color: '#64748B', fontSize: 11.5 }}>Phụ trách: {act.owner}{act.deadline ? ` · Hạn: ${act.deadline}` : ''}</div>
+                      <div style={{ color: 'var(--text-muted, #64748B)', fontSize: 11.5 }}>Phụ trách: {act.owner}{act.deadline ? ` · Hạn: ${act.deadline}` : ''}</div>
                     </div>
                     <Checkbox checked={act.status === 'Hoàn tất'} disabled={saving} onChange={() => void toggleActionItem(selectedIncident, idx)}>{act.status}</Checkbox>
                   </div>

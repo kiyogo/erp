@@ -188,8 +188,8 @@ export const OpeningBalancesTab: React.FC<{
           { title: 'Chi phí trả trước đầu kỳ', desc: 'Số dư cần phân bổ còn lại (TK 242)', path: '/admin/finance/prepaid-expenses' },
         ].map((tile) => (
           <Card key={tile.path} style={{ borderRadius: 8 }}>
-            <div style={{ fontSize: 13.5, color: '#0F172A', marginBottom: 4 }}>{tile.title}</div>
-            <div style={{ fontSize: 12, color: '#64748B', marginBottom: 10 }}>{tile.desc}</div>
+            <div style={{ fontSize: 13.5, color: 'var(--text-primary, #0F172A)', marginBottom: 4 }}>{tile.title}</div>
+            <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginBottom: 10 }}>{tile.desc}</div>
             <Button onClick={() => navigate(tile.path)}>Mở phân hệ</Button>
           </Card>
         ))}
@@ -198,7 +198,7 @@ export const OpeningBalancesTab: React.FC<{
       <Card title="Bảng nhập số dư tài khoản đầu kỳ (ghi Sổ Cái)" style={{ borderRadius: 8 }}>
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'flex-end', marginBottom: 14 }}>
           <div>
-            <div style={{ fontSize: 12, color: '#64748B', marginBottom: 4 }}>Năm tài chính</div>
+            <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginBottom: 4 }}>Năm tài chính</div>
             <Input
               type="number"
               value={fiscalYear}
@@ -211,7 +211,7 @@ export const OpeningBalancesTab: React.FC<{
             />
           </div>
           <div>
-            <div style={{ fontSize: 12, color: '#64748B', marginBottom: 4 }}>Ngày mở sổ</div>
+            <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginBottom: 4 }}>Ngày mở sổ</div>
             <Input type="date" value={entryDate} style={{ width: 170 }} onChange={(e) => setEntryDate(e.target.value)} />
           </div>
           <div style={{ marginLeft: 'auto', display: 'flex', gap: 8, alignItems: 'center' }}>
@@ -234,7 +234,7 @@ export const OpeningBalancesTab: React.FC<{
         </div>
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-          <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr 1fr 40px', gap: 8, fontSize: 12, color: '#64748B' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr 1fr 40px', gap: 8, fontSize: 12, color: 'var(--text-muted, #64748B)' }}>
             <span>Tài khoản kế toán</span>
             <span>Dư Nợ đầu kỳ</span>
             <span>Dư Có đầu kỳ</span>
@@ -283,7 +283,7 @@ export const OpeningBalancesTab: React.FC<{
 
       <Card title="Quản lý nhiều năm tài chính và Chuyển số dư sang năm mới" style={{ borderRadius: 8 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 12 }}>
-          <span style={{ fontSize: 13, color: '#64748B' }}>
+          <span style={{ fontSize: 13, color: 'var(--text-muted, #64748B)' }}>
             Thiết lập chế độ kế toán theo từng năm (TT99, TT133, TT132) và tự động kết chuyển số dư cuối năm N sang đầu năm N+1 (kết chuyển lãi/lỗ 4212 sang 4211).
           </span>
           <div style={{ display: 'flex', gap: 8 }}>
@@ -386,7 +386,7 @@ export const OpeningBalancesTab: React.FC<{
               }}
               options={[currentYear - 1, currentYear, currentYear + 1].map((y) => ({ value: y, label: `Năm ${y}` }))}
             />
-            <span style={{ fontSize: 13, color: '#64748B' }}>
+            <span style={{ fontSize: 13, color: 'var(--text-muted, #64748B)' }}>
               Chuyển sang đầu năm {rolloverFromYear + 1} ({rolloverFromYear + 1}-01-01)
             </span>
           </div>
@@ -505,8 +505,8 @@ export const SubLedgerReconciliationTab: React.FC<{
     <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
         <div>
-          <div style={{ fontSize: 15, color: '#0F172A' }}>Đối chiếu Sổ Cái với các sổ chi tiết phân hệ</div>
-          <div style={{ fontSize: 12.5, color: '#64748B' }}>
+          <div style={{ fontSize: 15, color: 'var(--text-primary, #0F172A)' }}>Đối chiếu Sổ Cái với các sổ chi tiết phân hệ</div>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>
             {mismatchCount === 0
               ? 'Toàn bộ 6 chỉ tiêu sổ cái và phân hệ đang khớp.'
               : `Phát hiện ${mismatchCount} chỉ tiêu đang chênh lệch giữa Sổ Cái và sổ chi tiết (thường do chứng từ chưa ghi sổ cái hoặc chưa nhập số dư đầu kỳ).`}
@@ -527,8 +527,8 @@ export const SubLedgerReconciliationTab: React.FC<{
               key: 'label',
               render: (_: unknown, row: any) => (
                 <div>
-                  <div style={{ color: '#0F172A' }}>{row.label}</div>
-                  <div style={{ fontSize: 12, color: '#64748B' }}>{row.accounts} · {row.note}</div>
+                  <div style={{ color: 'var(--text-primary, #0F172A)' }}>{row.label}</div>
+                  <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>{row.accounts} · {row.note}</div>
                 </div>
               ),
             },

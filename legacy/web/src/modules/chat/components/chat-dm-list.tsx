@@ -108,7 +108,7 @@ export function ChatDmList({
             padding: '8px 12px',
             borderRadius: '4px',
             fontSize: '14px',
-            fontWeight: 500,
+            fontWeight: 400,
             backgroundColor: activeChannelId === 'friends' || !activeChannelId ? '#404249' : 'transparent',
             color: activeChannelId === 'friends' || !activeChannelId ? '#ffffff' : '#949ba4',
             border: 'none',
@@ -130,7 +130,7 @@ export function ChatDmList({
             justifyContent: 'space-between',
             padding: '8px 8px 4px 8px',
             fontSize: '12px',
-            fontWeight: 700,
+            fontWeight: 400,
             color: '#949ba4',
             textTransform: 'uppercase',
             letterSpacing: '0.02em',
@@ -204,7 +204,7 @@ export function ChatDmList({
                     <span
                       style={{
                         fontSize: '13.5px',
-                        fontWeight: 500,
+                        fontWeight: 400,
                         color: isActive ? '#ffffff' : '#dbdee1',
                         overflow: 'hidden',
                         textOverflow: 'ellipsis',

@@ -260,12 +260,12 @@ export const ReportsModule: React.FC = () => {
 
   const columns = [
     {
-      title: 'Mã báo cáo & Kỳ',
+      title: 'Mã báo cáo và Kỳ',
       key: 'code',
       render: (_: any, record: EnterpriseReportItem) => (
         <div>
-          <div style={{ fontWeight: 700, color: '#009688', fontSize: 13.5 }}>{record.code}</div>
-          <div style={{ fontSize: 11.5, color: '#64748B', marginTop: 2 }}>{record.period}</div>
+          <div style={{ fontWeight: 400, color: '#009688', fontSize: 13.5 }}>{record.code}</div>
+          <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>{record.period}</div>
         </div>
       ),
     },
@@ -274,18 +274,18 @@ export const ReportsModule: React.FC = () => {
       key: 'title',
       render: (_: any, record: EnterpriseReportItem) => (
         <div>
-          <div style={{ fontWeight: 700, color: '#0F172A', fontSize: 13 }}>{record.title}</div>
-          <div style={{ fontSize: 11.5, color: '#2563EB' }}>Phân hệ: {record.type} · Dung lượng: {record.fileSize}</div>
+          <div style={{ fontWeight: 400, color: 'var(--text-primary, #0F172A)', fontSize: 13 }}>{record.title}</div>
+          <div style={{ fontSize: 11.5, color: '#009688' }}>Phân hệ: {record.type} · Dung lượng: {record.fileSize}</div>
         </div>
       ),
     },
     {
-      title: 'Người lập & Ngày ban hành',
+      title: 'Người lập và Ngày ban hành',
       key: 'authorDate',
       render: (_: any, record: EnterpriseReportItem) => (
         <div>
-          <div style={{ fontWeight: 600, color: '#0F172A' }}>{record.author}</div>
-          <div style={{ fontSize: 11.5, color: '#64748B' }}>Ngày ban hành: {record.date}</div>
+          <div style={{ fontWeight: 400, color: 'var(--text-primary, #0F172A)' }}>{record.author}</div>
+          <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)' }}>Ngày ban hành: {record.date}</div>
         </div>
       ),
     },
@@ -294,7 +294,7 @@ export const ReportsModule: React.FC = () => {
       dataIndex: 'downloadsCount',
       key: 'downloadsCount',
       width: 100,
-      render: (count: number) => <span style={{ fontWeight: 600, color: '#334155' }}>{count} lượt</span>,
+      render: (count: number) => <span style={{ fontWeight: 400, color: 'var(--text-secondary, #475569)' }}>{count} lượt</span>,
     },
     {
       title: 'Trạng thái',
@@ -310,7 +310,6 @@ export const ReportsModule: React.FC = () => {
       render: (_: any, record: EnterpriseReportItem) => (
         <div style={{ display: 'flex', gap: 6 }}>
           <Button
-            size="small"
             icon={<EyeOutlined />}
             onClick={() => {
               setSelectedReport(record);
@@ -320,7 +319,6 @@ export const ReportsModule: React.FC = () => {
             Hồ sơ
           </Button>
           <Button
-            size="small"
             icon={<FilePdfOutlined />}
             disabled={!record.files?.some((file) => file.format === 'PDF')}
             loading={downloadingKey.startsWith(`${record.key}:`)}
@@ -332,7 +330,6 @@ export const ReportsModule: React.FC = () => {
             PDF
           </Button>
           <Button
-            size="small"
             icon={<FileExcelOutlined />}
             disabled={!record.files?.some((file) => file.format === 'Excel')}
             loading={downloadingKey.startsWith(`${record.key}:`)}
@@ -376,33 +373,33 @@ export const ReportsModule: React.FC = () => {
         <>
       {/* 4 KPI Metric Cards Top Header */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 14, marginBottom: 16 }}>
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Tổng số báo cáo quản trị lưu trữ</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#009688', marginTop: 4 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Tổng số báo cáo quản trị lưu trữ</div>
+          <div style={{ fontSize: 24, fontWeight: 400, color: '#009688', marginTop: 4 }}>
             {data.length} báo cáo
           </div>
           <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>Phục vụ Ban Giám Đốc &amp; HĐQT</div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Hồ sơ đã tổng hợp trong kỳ</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#16A34A', marginTop: 4 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Hồ sơ đã tổng hợp trong kỳ</div>
+          <div style={{ fontSize: 24, fontWeight: 400, color: '#16A34A', marginTop: 4 }}>
             {totalReportedRows.toLocaleString('vi-VN')} hồ sơ
           </div>
           <div style={{ fontSize: 11.5, color: '#16A34A', marginTop: 2 }}>Tổng theo các báo cáo đã lưu</div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Tổng lượt tải &amp; tra cứu trong kỳ</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#1E40AF', marginTop: 4 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Tổng lượt tải &amp; tra cứu trong kỳ</div>
+          <div style={{ fontSize: 24, fontWeight: 400, color: '#009688', marginTop: 4 }}>
             {totalDownloads} lượt tải
           </div>
-          <div style={{ fontSize: 11.5, color: '#1E40AF', marginTop: 2 }}>Ghi nhận sau khi tải tệp thành công</div>
+          <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>Ghi nhận sau khi tải tệp thành công</div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Phân hệ có báo cáo đã lưu</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#D97706', marginTop: 4 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Phân hệ có báo cáo đã lưu</div>
+          <div style={{ fontSize: 24, fontWeight: 400, color: '#D97706', marginTop: 4 }}>
             {reportTypesCount} / {Object.keys(REPORT_SOURCE_CONFIG).length}
           </div>
           <div style={{ fontSize: 11.5, color: '#D97706', marginTop: 2 }}>Các nguồn dữ liệu đã dùng</div>
@@ -422,13 +419,12 @@ export const ReportsModule: React.FC = () => {
           ].map((tab) => (
             <Button
               key={tab.key}
-              size="small"
               onClick={() => setSelectedType(tab.key)}
               style={{
                 backgroundColor: selectedType === tab.key ? '#E0F2F1' : '#FFFFFF',
                 borderColor: selectedType === tab.key ? '#009688' : '#CBD5E1',
                 color: selectedType === tab.key ? '#00796B' : '#475569',
-                fontWeight: selectedType === tab.key ? 700 : 500,
+                fontWeight: 400,
               }}
             >
               {tab.label}
@@ -491,8 +487,8 @@ export const ReportsModule: React.FC = () => {
             <Input maxLength={200} placeholder="Nhập tên báo cáo" />
           </Form.Item>
 
-          <div style={{ marginBottom: 14, color: '#475569', fontSize: 13 }}>
-            Kỳ dữ liệu: <strong>{reportPeriodLabel(selectedPeriod)}</strong>. Hệ thống chỉ đưa vào báo cáo hồ sơ có ngày hợp lệ trong kỳ.
+          <div style={{ marginBottom: 14, color: 'var(--text-secondary, #475569)', fontSize: 13 }}>
+            Kỳ dữ liệu: <span>{reportPeriodLabel(selectedPeriod)}</span>. Hệ thống chỉ đưa vào báo cáo hồ sơ có ngày hợp lệ trong kỳ.
           </div>
 
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
@@ -507,7 +503,7 @@ export const ReportsModule: React.FC = () => {
                 ]}
               />
             </Form.Item>
-            <div style={{ alignSelf: 'center', color: '#64748B', fontSize: 12 }}>Người lập: {user?.name || user?.email || 'Chưa xác định'}</div>
+            <div style={{ alignSelf: 'center', color: 'var(--text-muted, #64748B)', fontSize: 12 }}>Người lập: {user?.name || user?.email || 'Chưa xác định'}</div>
           </div>
 
           <Form.Item name="format" label="Định dạng trích xuất dữ liệu">
@@ -538,44 +534,44 @@ export const ReportsModule: React.FC = () => {
       >
         {selectedReport && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-            <div style={{ background: '#F8FAFC', padding: 16, borderRadius: 8, border: '1px solid #E2E8F0' }}>
+            <div style={{ background: 'var(--bg-subtle, #F8FAFC)', padding: 16, borderRadius: 8, border: '1px solid var(--border-color, #E2E8F0)' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <div>
-                  <div style={{ fontSize: 13, color: '#009688', fontWeight: 800 }}>MÃ BÁO CÁO: {selectedReport.code}</div>
-                  <div style={{ fontSize: 17, fontWeight: 800, color: '#0F172A', marginTop: 4 }}>
+                  <div style={{ fontSize: 13, color: '#009688', fontWeight: 400 }}>MÃ BÁO CÁO: {selectedReport.code}</div>
+                  <div style={{ fontSize: 17, fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginTop: 4 }}>
                     {selectedReport.title}
                   </div>
                 </div>
                 <Tag color="success">{selectedReport.status}</Tag>
               </div>
-              <div style={{ fontSize: 12, color: '#64748B', marginTop: 4 }}>
-                Kỳ báo cáo: <strong>{selectedReport.period}</strong> · Người lập: <strong>{selectedReport.author}</strong>
+              <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 4 }}>
+                Kỳ báo cáo: <span>{selectedReport.period}</span> · Người lập: <span>{selectedReport.author}</span>
               </div>
-              <div style={{ fontSize: 12, color: '#64748B', marginTop: 6 }}>
-                Nguồn: <strong>{selectedReport.sourceLabel || 'Không lưu nguồn'}</strong> · Hồ sơ trong kỳ: <strong>{selectedReport.rowCount ?? '-'}</strong> · Tệp đã lưu: <strong>{selectedReport.files?.length ?? 0}</strong>
+              <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 6 }}>
+                Nguồn: <span>{selectedReport.sourceLabel || 'Không lưu nguồn'}</span> · Hồ sơ trong kỳ: <span>{selectedReport.rowCount ?? '-'}</span> · Tệp đã lưu: <span>{selectedReport.files?.length ?? 0}</span>
               </div>
             </div>
 
             {/* Executive Summary */}
-            <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 14 }}>
-              <div style={{ fontSize: 13, fontWeight: 700, color: '#0F172A', marginBottom: 6, display: 'flex', alignItems: 'center', gap: 6 }}>
+            <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14 }}>
+              <div style={{ fontSize: 13, fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginBottom: 6, display: 'flex', alignItems: 'center', gap: 6 }}>
                 <AuditOutlined /> Tóm Tắt Điều Hành:
               </div>
-              <div style={{ fontSize: 13, color: '#334155', lineHeight: 1.6 }}>
+              <div style={{ fontSize: 13, color: 'var(--text-secondary, #475569)', lineHeight: 1.6 }}>
                 {selectedReport.executiveSummary}
               </div>
             </div>
 
             {/* Key Metrics */}
-            <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 14 }}>
-              <div style={{ fontSize: 13, fontWeight: 700, color: '#0F172A', marginBottom: 10, display: 'flex', alignItems: 'center', gap: 6 }}>
+            <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14 }}>
+              <div style={{ fontSize: 13, fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginBottom: 10, display: 'flex', alignItems: 'center', gap: 6 }}>
                 <RiseOutlined /> Các Chỉ Số Quan Trọng:
               </div>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
                 {selectedReport.keyMetrics?.map((m, idx) => (
-                  <div key={idx} style={{ background: '#F1F5F9', padding: '10px 14px', borderRadius: 6 }}>
-                    <div style={{ fontSize: 11.5, color: '#64748B' }}>{m.label}</div>
-                    <div style={{ fontSize: 15, fontWeight: 800, color: '#009688', marginTop: 2 }}>{m.value}</div>
+                  <div key={idx} style={{ background: 'var(--bg-subtle, #F8FAFC)', padding: '10px 14px', borderRadius: 6 }}>
+                    <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)' }}>{m.label}</div>
+                    <div style={{ fontSize: 15, fontWeight: 400, color: '#009688', marginTop: 2 }}>{m.value}</div>
                   </div>
                 ))}
               </div>

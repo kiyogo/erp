@@ -107,15 +107,15 @@ export const TrainingModule: React.FC = () => {
 
   const columns = [
     {
-      title: 'Mã & Chương trình đào tạo',
+      title: 'Mã và Chương trình đào tạo',
       key: 'courseName',
       render: (_: any, r: EnterpriseTrainingCourse) => (
         <div>
-          <div style={{ fontWeight: 700, color: '#0F172A', fontSize: 13.5, display: 'flex', alignItems: 'center', gap: 6 }}>
+          <div style={{ fontWeight: 400, color: 'var(--text-primary, #0F172A)', fontSize: 13.5, display: 'flex', alignItems: 'center', gap: 6 }}>
             <BookOutlined style={{ color: '#009688', fontSize: 15 }} />
             {r.courseName}
           </div>
-          <div style={{ fontSize: 11.5, color: '#009688', fontWeight: 600, marginTop: 2 }}>
+          <div style={{ fontSize: 11.5, color: '#009688', fontWeight: 400, marginTop: 2 }}>
             Mã: <code>{r.courseCode}</code> · Nhóm: {r.category}
           </div>
         </div>
@@ -126,16 +126,16 @@ export const TrainingModule: React.FC = () => {
       dataIndex: 'instructor',
       key: 'instructor',
       width: 180,
-      render: (i: string) => <span style={{ fontWeight: 600, color: '#2563EB', fontSize: 12.5 }}>{i}</span>,
+      render: (i: string) => <span style={{ fontWeight: 400, color: '#009688', fontSize: 12.5 }}>{i}</span>,
     },
     {
-      title: 'Thời lượng & Học viên',
+      title: 'Thời lượng và Học viên',
       key: 'info',
       width: 170,
       render: (_: any, r: EnterpriseTrainingCourse) => (
         <div>
-          <div style={{ fontWeight: 600, color: '#0F172A', fontSize: 12.5 }}>{r.durationHours} giờ đào tạo</div>
-          <div style={{ fontSize: 11.5, color: '#64748B' }}>{r.participantsCount} cán bộ nhân viên</div>
+          <div style={{ fontWeight: 400, color: 'var(--text-primary, #0F172A)', fontSize: 12.5 }}>{r.durationHours} giờ đào tạo</div>
+          <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)' }}>{r.participantsCount} cán bộ nhân viên</div>
         </div>
       ),
     },
@@ -147,7 +147,7 @@ export const TrainingModule: React.FC = () => {
         <div>
           <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11.5, marginBottom: 2 }}>
             <span>Đạt yêu cầu:</span>
-            <strong style={{ color: r.completionRate === 100 ? '#16A34A' : '#009688' }}>{r.completionRate}%</strong>
+            <span style={{ color: r.completionRate === 100 ? '#16A34A' : '#009688' }}>{r.completionRate}%</span>
           </div>
           <Progress percent={r.completionRate} size="small" strokeColor={r.completionRate === 100 ? '#16A34A' : '#009688'} showInfo={false} />
         </div>
@@ -172,7 +172,6 @@ export const TrainingModule: React.FC = () => {
       width: 120,
       render: (_: any, record: EnterpriseTrainingCourse) => (
         <Button
-          size="small"
           icon={<EyeOutlined />}
           onClick={() => {
             setSelectedCourse(record);
@@ -189,32 +188,32 @@ export const TrainingModule: React.FC = () => {
     <div style={{ padding: '16px 10px', width: '100%', boxSizing: 'border-box' }}>
       {/* 4 KPI Metric Cards Top Header */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 14, marginBottom: 16 }}>
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B' }}>Tổng chương trình đào tạo</div>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>Tổng chương trình đào tạo</div>
           <div style={{ fontSize: 24, color: '#009688', marginTop: 4 }}>
             {data.length} khóa học
           </div>
           <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>{activeCourses} khóa đang diễn ra</div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B' }}>Lượt nhân sự tham dự</div>
-          <div style={{ fontSize: 24, color: '#2563EB', marginTop: 4 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>Lượt nhân sự tham dự</div>
+          <div style={{ fontSize: 24, color: '#009688', marginTop: 4 }}>
             {totalParticipants} lượt học viên
           </div>
-          <div style={{ fontSize: 11.5, color: '#2563EB', marginTop: 2 }}>Tổng lượt đăng ký đã ghi nhận</div>
+          <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>Tổng lượt đăng ký đã ghi nhận</div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B' }}>Tổng giờ đào tạo</div>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>Tổng giờ đào tạo</div>
           <div style={{ fontSize: 24, color: '#16A34A', marginTop: 4 }}>
             {totalHours} giờ
           </div>
           <div style={{ fontSize: 11.5, color: '#16A34A', marginTop: 2 }}>Tổng thời lượng các khóa học</div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B' }}>Tỷ lệ hoàn thành khóa học</div>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>Tỷ lệ hoàn thành khóa học</div>
           <div style={{ fontSize: 24, color: '#7C3AED', marginTop: 4 }}>
             {data.length > 0 ? `${Math.round((data.filter((d) => d.status === 'Đã hoàn thành').length / data.length) * 100)}%` : 'Chưa có dữ liệu'}
           </div>
@@ -233,13 +232,12 @@ export const TrainingModule: React.FC = () => {
           ].map((tab) => (
             <Button
               key={tab.key}
-              size="small"
               onClick={() => setStatusFilter(tab.key)}
               style={{
                 backgroundColor: statusFilter === tab.key ? '#E0F2F1' : '#FFFFFF',
                 borderColor: statusFilter === tab.key ? '#009688' : '#CBD5E1',
                 color: statusFilter === tab.key ? '#00796B' : '#475569',
-                fontWeight: statusFilter === tab.key ? 700 : 500,
+                fontWeight: 400,
               }}
             >
               {tab.label}
@@ -367,53 +365,53 @@ export const TrainingModule: React.FC = () => {
       >
         {selectedCourse && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-            <div style={{ background: '#F8FAFC', padding: 16, borderRadius: 8, border: '1px solid #E2E8F0' }}>
-              <div style={{ fontSize: 13, color: '#009688', fontWeight: 800 }}>{selectedCourse.courseCode}</div>
-              <div style={{ fontSize: 16, fontWeight: 800, color: '#0F172A', marginTop: 4 }}>
+            <div style={{ background: 'var(--bg-subtle, #F8FAFC)', padding: 16, borderRadius: 8, border: '1px solid var(--border-color, #E2E8F0)' }}>
+              <div style={{ fontSize: 13, color: '#009688', fontWeight: 400 }}>{selectedCourse.courseCode}</div>
+              <div style={{ fontSize: 16, fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginTop: 4 }}>
                 {selectedCourse.courseName}
               </div>
-              <div style={{ fontSize: 12, color: '#64748B', marginTop: 4 }}>
-                Chuyên ngành: <strong>{selectedCourse.category}</strong> · <Tag color="processing">{selectedCourse.status}</Tag>
+              <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 4 }}>
+                Chuyên ngành: <span>{selectedCourse.category}</span> · <Tag color="processing">{selectedCourse.status}</Tag>
               </div>
             </div>
 
             {/* Course Details */}
-            <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 14 }}>
-              <div style={{ fontSize: 13, fontWeight: 700, color: '#0F172A', marginBottom: 8 }}>
+            <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14 }}>
+              <div style={{ fontSize: 13, fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginBottom: 8 }}>
                 Thông Tin Khung Chương Trình:
               </div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8, fontSize: 12.5 }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                  <span style={{ color: '#64748B' }}>Giảng viên hướng dẫn:</span>
-                  <strong style={{ color: '#2563EB' }}>{selectedCourse.instructor}</strong>
+                  <span style={{ color: 'var(--text-muted, #64748B)' }}>Giảng viên hướng dẫn:</span>
+                  <span style={{ color: '#009688' }}>{selectedCourse.instructor}</span>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                  <span style={{ color: '#64748B' }}>Địa điểm tổ chức:</span>
-                  <strong>{selectedCourse.location}</strong>
+                  <span style={{ color: 'var(--text-muted, #64748B)' }}>Địa điểm tổ chức:</span>
+                  <span>{selectedCourse.location}</span>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                  <span style={{ color: '#64748B' }}>Thời lượng đào tạo:</span>
-                  <strong>{selectedCourse.durationHours} Giờ chuẩn hóa</strong>
+                  <span style={{ color: 'var(--text-muted, #64748B)' }}>Thời lượng đào tạo:</span>
+                  <span>{selectedCourse.durationHours} Giờ chuẩn hóa</span>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                  <span style={{ color: '#64748B' }}>Thời gian học:</span>
+                  <span style={{ color: 'var(--text-muted, #64748B)' }}>Thời gian học:</span>
                   <span>{selectedCourse.startDate} - {selectedCourse.endDate}</span>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                  <span style={{ color: '#64748B' }}>Kinh phí đào tạo:</span>
-                  <strong style={{ color: '#16A34A' }}>{selectedCourse.budget.toLocaleString('vi-VN')} ₫</strong>
+                  <span style={{ color: 'var(--text-muted, #64748B)' }}>Kinh phí đào tạo:</span>
+                  <span style={{ color: '#16A34A' }}>{selectedCourse.budget.toLocaleString('vi-VN')} ₫</span>
                 </div>
               </div>
             </div>
 
             {/* Completion */}
-            <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 14 }}>
-              <div style={{ fontSize: 13, fontWeight: 700, color: '#0F172A', marginBottom: 8 }}>
+            <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14 }}>
+              <div style={{ fontSize: 13, fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginBottom: 8 }}>
                 Tỷ Lệ Tốt Nghiệp &amp; Cấp Chứng Nhận:
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4, fontSize: 12.5 }}>
                 <span>Tiến độ hoàn thành bài kiểm tra cuối khóa:</span>
-                <strong style={{ color: '#009688' }}>{selectedCourse.completionRate}%</strong>
+                <span style={{ color: '#009688' }}>{selectedCourse.completionRate}%</span>
               </div>
               <Progress percent={selectedCourse.completionRate} strokeColor="#009688" />
             </div>

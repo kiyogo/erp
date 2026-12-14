@@ -89,7 +89,7 @@ class ErrorBoundary extends React.Component<{ children: React.ReactNode }, { has
             width: '100%',
             border: '1px solid #FECACA',
           }}>
-            <h2 style={{ fontSize: 18, fontWeight: 700, margin: '0 0 10px 0' }}>Đã xảy ra lỗi giao diện</h2>
+            <h2 style={{ fontSize: 18, fontWeight: 400, margin: '0 0 10px 0' }}>Đã xảy ra lỗi giao diện</h2>
             <pre style={{ whiteSpace: 'pre-wrap', fontSize: 13, background: '#FFFFFF', padding: 14, borderRadius: 6, border: '1px solid #FCA5A5' }}>
               {this.state.error?.toString()}
             </pre>
@@ -103,7 +103,7 @@ class ErrorBoundary extends React.Component<{ children: React.ReactNode }, { has
                 color: '#FFFFFF',
                 border: 'none',
                 cursor: 'pointer',
-                fontWeight: 600,
+                fontWeight: 400,
               }}
             >
               Tải lại trang
@@ -476,9 +476,9 @@ const AppLayout: React.FC = () => {
                   justifyContent: 'center',
                 }}
               >
-                <span style={{ color: '#FFFFFF', fontWeight: 700, fontSize: 14 }}>E</span>
+                <span style={{ color: '#FFFFFF', fontWeight: 400, fontSize: 14 }}>E</span>
               </div>
-              <span style={{ fontWeight: 700, fontSize: 14, color: '#0F172A' }}>
+              <span style={{ fontWeight: 400, fontSize: 14, color: '#0F172A' }}>
                 eNhân Viên
               </span>
             </div>
@@ -610,17 +610,17 @@ const AppLayout: React.FC = () => {
               flexShrink: 0,
             }}
           >
-            <span style={{ color: '#FFFFFF', fontWeight: 700, fontSize: 14, letterSpacing: '0.02em' }}>
+            <span style={{ color: '#FFFFFF', fontWeight: 400, fontSize: 14, letterSpacing: '0.02em' }}>
               {isEmployeePortal ? 'E' : 'K'}
             </span>
           </div>
 
           {(isMobile || !collapsed) && (
             <div style={{ display: 'flex', flexDirection: 'column', minWidth: 0, overflow: 'hidden' }}>
-              <span style={{ fontWeight: 700, fontSize: 13.5, color: textColor, letterSpacing: '0.02em', lineHeight: 1.2, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+              <span style={{ fontWeight: 400, fontSize: 13.5, color: textColor, letterSpacing: '0.02em', lineHeight: 1.2, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                 {isEmployeePortal ? 'CỔNG NHÂN VIÊN' : 'KIYOVN'}
               </span>
-              <span style={{ fontSize: 10.5, color: textSubColor, fontWeight: 500, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+              <span style={{ fontSize: 10.5, color: textSubColor, fontWeight: 400, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                 {isEmployeePortal ? 'Self-Service Portal' : 'Quản trị Doanh nghiệp'}
               </span>
             </div>
@@ -1183,7 +1183,7 @@ const App: React.FC = () => {
           fontFamily: 'var(--font)',
         }}
       >
-        <span style={{ fontSize: 14, color: '#6B7280', fontWeight: 500 }}>Đang tải hệ thống KIYOVN...</span>
+        <span style={{ fontSize: 14, color: '#6B7280', fontWeight: 400 }}>Đang tải hệ thống KIYOVN...</span>
       </div>
     );
   }

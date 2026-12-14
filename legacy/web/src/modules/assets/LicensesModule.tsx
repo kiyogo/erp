@@ -229,25 +229,25 @@ export const LicensesModule: React.FC = () => {
     <div style={{ padding: '16px 10px', width: '100%', boxSizing: 'border-box' }}>
       {/* KPI Cards Top Header */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 14, marginBottom: 16 }}>
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 16 }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Tổng ngân sách bản quyền / Năm</div>
-          <div style={{ fontSize: 22, fontWeight: 800, color: '#009688', marginTop: 4 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 16 }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Tổng ngân sách bản quyền / Năm</div>
+          <div style={{ fontSize: 22, fontWeight: 400, color: '#009688', marginTop: 4 }}>
             {totalCost.toLocaleString('vi-VN')} ₫
           </div>
           <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>{data.length} gói phần mềm &amp; SaaS</div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 16 }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Tỷ lệ tối ưu Seats</div>
-          <div style={{ fontSize: 22, fontWeight: 800, color: '#2563EB', marginTop: 4 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 16 }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Tỷ lệ tối ưu Seats</div>
+          <div style={{ fontSize: 22, fontWeight: 400, color: '#009688', marginTop: 4 }}>
             {totalAllocated}/{totalSeats} ghế ({utilizationRate}%)
           </div>
-          <div style={{ fontSize: 11.5, color: '#2563EB', marginTop: 2 }}>Tránh lãng phí license chưa sử dụng</div>
+          <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>Tránh lãng phí license chưa sử dụng</div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 16 }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Cảnh báo sắp hết hạn</div>
-          <div style={{ fontSize: 22, fontWeight: 800, color: expiringCount > 0 ? '#D97706' : '#16A34A', marginTop: 4 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 16 }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Cảnh báo sắp hết hạn</div>
+          <div style={{ fontSize: 22, fontWeight: 400, color: expiringCount > 0 ? '#D97706' : '#16A34A', marginTop: 4 }}>
             {expiringCount} gói bản quyền
           </div>
           <div style={{ fontSize: 11.5, color: expiringCount > 0 ? '#D97706' : '#16A34A', marginTop: 2 }}>
@@ -255,9 +255,9 @@ export const LicensesModule: React.FC = () => {
           </div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 16 }}>
-          <div style={{ fontSize: 12.5, color: '#64748B' }}>Tình trạng bản quyền</div>
-          <div style={{ fontSize: 22, fontWeight: 800, color: '#16A34A', marginTop: 4 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 16 }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>Tình trạng bản quyền</div>
+          <div style={{ fontSize: 22, fontWeight: 400, color: '#16A34A', marginTop: 4 }}>
             {data.length} hồ sơ
           </div>
           <div style={{ fontSize: 11.5, color: '#16A34A', marginTop: 2 }}>Cần đối chiếu chứng từ bản quyền</div>
@@ -323,12 +323,12 @@ export const LicensesModule: React.FC = () => {
           dataSource={filteredData}
           columns={[
             {
-              title: 'Mã License & Nhóm',
+              title: 'Mã License và Nhóm',
               key: 'code',
               width: 170,
               render: (_: any, r: SoftwareLicense) => (
                 <div>
-                  <span style={{ fontWeight: 700, color: '#009688', display: 'flex', alignItems: 'center', gap: 6 }}>
+                  <span style={{ fontWeight: 400, color: '#009688', display: 'flex', alignItems: 'center', gap: 6 }}>
                     <KeyOutlined /> {r.licenseCode}
                   </span>
                   <Tag color="cyan" style={{ marginTop: 3, fontSize: 11 }}>
@@ -338,16 +338,16 @@ export const LicensesModule: React.FC = () => {
               ),
             },
             {
-              title: 'Tên phần mềm & Nhà phát triển',
+              title: 'Tên phần mềm và Nhà phát triển',
               key: 'name',
               render: (_: any, r: SoftwareLicense) => (
                 <div>
-                  <strong style={{ color: '#0F172A', fontSize: 13.5 }}>{r.softwareName}</strong>
-                  <div style={{ fontSize: 12, color: '#64748B', marginTop: 2 }}>
-                    Hãng: <strong style={{ color: '#2563EB' }}>{r.vendor}</strong> · Loại: <strong>{r.licenseType}</strong>
+                  <span style={{ color: 'var(--text-primary, #0F172A)', fontSize: 13.5 }}>{r.softwareName}</span>
+                  <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>
+                    Hãng: <span style={{ color: '#009688' }}>{r.vendor}</span> · Loại: <span>{r.licenseType}</span>
                   </div>
-                  <div style={{ fontSize: 11.5, color: '#475569', marginTop: 2 }}>
-                    Phòng ban: <strong>{r.assignedDepartment}</strong> · Quản trị: <em>{r.assignedAdmin}</em>
+                  <div style={{ fontSize: 11.5, color: 'var(--text-secondary, #475569)', marginTop: 2 }}>
+                    Phòng ban: <span>{r.assignedDepartment}</span> · Quản trị: <em>{r.assignedAdmin}</em>
                   </div>
                 </div>
               ),
@@ -361,8 +361,8 @@ export const LicensesModule: React.FC = () => {
                 return (
                   <div>
                     <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11.5, marginBottom: 2 }}>
-                      <span style={{ fontWeight: 600 }}>{r.seatsAllocated}/{r.seatsTotal} seats</span>
-                      <span style={{ color: pct >= 100 ? '#DC2626' : '#009688', fontWeight: 700 }}>{pct}%</span>
+                      <span style={{ fontWeight: 400 }}>{r.seatsAllocated}/{r.seatsTotal} seats</span>
+                      <span style={{ color: pct >= 100 ? '#DC2626' : '#009688', fontWeight: 400 }}>{pct}%</span>
                     </div>
                     <Progress percent={pct} size="small" strokeColor={pct >= 100 ? '#DC2626' : '#009688'} showInfo={false} />
                   </div>
@@ -376,10 +376,10 @@ export const LicensesModule: React.FC = () => {
               width: 160,
               render: (v: number, r: SoftwareLicense) => (
                 <div>
-                  <span style={{ fontWeight: 700, color: '#16A34A', fontSize: 13 }}>
+                  <span style={{ fontWeight: 400, color: '#16A34A', fontSize: 13 }}>
                     {Number(v || 0).toLocaleString('vi-VN')} ₫
                   </span>
-                  <div style={{ fontSize: 11, color: '#64748B' }}>{r.billingCycle}</div>
+                  <div style={{ fontSize: 11, color: 'var(--text-muted, #64748B)' }}>{r.billingCycle}</div>
                 </div>
               ),
             },
@@ -389,7 +389,7 @@ export const LicensesModule: React.FC = () => {
               width: 170,
               render: (_: any, r: SoftwareLicense) => (
                 <div style={{ fontSize: 12 }}>
-                  <div style={{ fontWeight: 600, color: r.status === 'Sắp hết hạn' ? '#D97706' : '#0F172A' }}>
+                  <div style={{ fontWeight: 400, color: r.status === 'Sắp hết hạn' ? '#D97706' : '#0F172A' }}>
                     {r.expireDate}
                   </div>
                   <Tag color={r.status === 'Sắp hết hạn' ? 'warning' : 'success'} style={{ marginTop: 2 }}>
@@ -405,7 +405,6 @@ export const LicensesModule: React.FC = () => {
               render: (_: any, r: SoftwareLicense) => (
                 <div style={{ display: 'flex', gap: 6 }}>
                   <Button
-                    size="small"
                     icon={<EyeOutlined />}
                     onClick={() => {
                       setDetailItem(r);
@@ -540,7 +539,7 @@ export const LicensesModule: React.FC = () => {
             <Form.Item name="vatRate" label="Thuế suất GTGT"><Select disabled={vendorOrigin === 'foreign'} options={vatRateOptions(costDate)} onChange={(value: number) => setCostVatRate(Number(value) || 0)} /></Form.Item>
             <Form.Item name="paymentMethod" label="Hình thức thanh toán"><Select allowClear options={PAYMENT_METHOD_OPTIONS} /></Form.Item>
           </div>
-          <div style={{ marginBottom: 14, color: '#64748B' }}>
+          <div style={{ marginBottom: 14, color: 'var(--text-muted, #64748B)' }}>
             {vendorOrigin === 'foreign' ? 'Nhà cung cấp nước ngoài không có hóa đơn GTGT; kiểm tra thuế nhà thầu nước ngoài.' : `Thuế GTGT ${vatOf(costNet, costVatRate).toLocaleString('vi-VN')} ₫, tổng thanh toán ${(costNet + vatOf(costNet, costVatRate)).toLocaleString('vi-VN')} ₫.`} Cách hạch toán do hệ thống xác định sau khi lưu.
           </div>
 
@@ -567,35 +566,33 @@ export const LicensesModule: React.FC = () => {
         {detailItem && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
             {/* Header Document */}
-            <div style={{ background: '#F8FAFC', padding: 14, borderRadius: 8, border: '1px solid #E2E8F0' }}>
+            <div style={{ background: 'var(--bg-subtle, #F8FAFC)', padding: 14, borderRadius: 8, border: '1px solid var(--border-color, #E2E8F0)' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
                 <div>
-                  <div style={{ fontSize: 12, color: '#009688', fontWeight: 700 }}>{detailItem.licenseCode}</div>
-                  <div style={{ fontSize: 16, fontWeight: 700, color: '#0F172A', marginTop: 2 }}>{detailItem.softwareName}</div>
+                  <div style={{ fontSize: 12, color: '#009688', fontWeight: 400 }}>{detailItem.licenseCode}</div>
+                  <div style={{ fontSize: 16, fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginTop: 2 }}>{detailItem.softwareName}</div>
                 </div>
                 <Tag color={detailItem.status === 'Sắp hết hạn' ? 'warning' : 'success'}>{detailItem.status}</Tag>
               </div>
-              <div style={{ fontSize: 12, color: '#64748B', marginTop: 4 }}>
-                Hãng: <strong>{detailItem.vendor}</strong> · Hình thức: <strong>{detailItem.licenseType}</strong>
+              <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 4 }}>
+                Hãng: <span>{detailItem.vendor}</span> · Hình thức: <span>{detailItem.licenseType}</span>
               </div>
             </div>
 
             {/* Product Key Security Box */}
-            <div style={{ border: '1px solid #CBD5E1', borderRadius: 8, padding: 12, background: '#F1F5F9' }}>
+            <div style={{ border: '1px solid #CBD5E1', borderRadius: 8, padding: 12, background: 'var(--bg-subtle, #F8FAFC)' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <span style={{ fontSize: 12, fontWeight: 600, color: '#334155' }}>
+                <span style={{ fontSize: 12, fontWeight: 400, color: 'var(--text-secondary, #475569)' }}>
                   <KeyOutlined /> PRODUCT KEY / TOKEN BẢN QUYỀN
                 </span>
                 <div style={{ display: 'flex', gap: 8 }}>
                   <Button
-                    size="small"
                     icon={showKey ? <EyeInvisibleOutlined /> : <EyeOutlined />}
                     onClick={() => setShowKey(!showKey)}
                   >
                     {showKey ? 'Ẩn' : 'Hiện'}
                   </Button>
                   <Button
-                    size="small"
                     icon={<CopyOutlined />}
                     onClick={async () => {
                       try { await navigator.clipboard.writeText(detailItem.productKey); message.success('Đã sao chép mã kích hoạt.'); }
@@ -606,59 +603,58 @@ export const LicensesModule: React.FC = () => {
                   </Button>
                 </div>
               </div>
-              <div style={{ fontSize: 14, fontWeight: 700, fontFamily: 'monospace', color: '#0F172A', marginTop: 8 }}>
+              <div style={{ fontSize: 14, fontWeight: 400, fontFamily: 'monospace', color: 'var(--text-primary, #0F172A)', marginTop: 8 }}>
                 {showKey ? detailItem.productKey : '••••-••••-••••-' + detailItem.productKey.slice(-4)}
               </div>
             </div>
 
             {/* Seat Matrix Info */}
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 10 }}>
-              <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 10, background: '#F0FDF4' }}>
+              <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 10, background: '#F0FDF4' }}>
                 <div style={{ fontSize: 11, color: '#166534' }}>GHẾ ĐÃ DÙNG</div>
-                <div style={{ fontSize: 18, fontWeight: 800, color: '#16A34A', marginTop: 2 }}>
+                <div style={{ fontSize: 18, fontWeight: 400, color: '#16A34A', marginTop: 2 }}>
                   {detailItem.seatsAllocated} / {detailItem.seatsTotal}
                 </div>
-                <div style={{ fontSize: 11, color: '#64748B' }}>Còn {detailItem.seatsTotal - detailItem.seatsAllocated} ghế trống</div>
+                <div style={{ fontSize: 11, color: 'var(--text-muted, #64748B)' }}>Còn {detailItem.seatsTotal - detailItem.seatsAllocated} ghế trống</div>
               </div>
 
-              <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 10, background: '#EFF6FF' }}>
-                <div style={{ fontSize: 11, color: '#1E40AF' }}>CHI PHÍ / NĂM</div>
-                <div style={{ fontSize: 18, fontWeight: 800, color: '#2563EB', marginTop: 2 }}>
+              <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 10, background: 'var(--color-accent-soft, #E0F2F1)' }}>
+                <div style={{ fontSize: 11, color: '#009688' }}>CHI PHÍ / NĂM</div>
+                <div style={{ fontSize: 18, fontWeight: 400, color: '#009688', marginTop: 2 }}>
                   {Number(detailItem.annualCost || 0).toLocaleString('vi-VN')} ₫
                 </div>
-                <div style={{ fontSize: 11, color: '#64748B' }}>{detailItem.billingCycle}</div>
+                <div style={{ fontSize: 11, color: 'var(--text-muted, #64748B)' }}>{detailItem.billingCycle}</div>
               </div>
 
-              <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 10, background: '#FFFBEB' }}>
+              <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 10, background: '#FFFBEB' }}>
                 <div style={{ fontSize: 11, color: '#B45309' }}>HẠN HỢP ĐỒNG</div>
-                <div style={{ fontSize: 16, fontWeight: 800, color: '#D97706', marginTop: 2 }}>
+                <div style={{ fontSize: 16, fontWeight: 400, color: '#D97706', marginTop: 2 }}>
                   {detailItem.expireDate}
                 </div>
-                <div style={{ fontSize: 11, color: '#64748B' }}>Từ: {detailItem.purchaseDate}</div>
+                <div style={{ fontSize: 11, color: 'var(--text-muted, #64748B)' }}>Từ: {detailItem.purchaseDate}</div>
               </div>
             </div>
 
             {detailItem.accounting && (
-              <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 14 }}>
-                <div style={{ fontSize: 13, fontWeight: 700, color: '#0F172A', marginBottom: 6 }}>Chứng từ mua và hạch toán</div>
+              <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14 }}>
+                <div style={{ fontSize: 13, fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginBottom: 6 }}>Chứng từ mua và hạch toán</div>
                 <div style={{ fontSize: 12.5, display: 'grid', gap: 4 }}>
                   <div>{detailItem.vendorOrigin === 'foreign' ? 'Nhà cung cấp nước ngoài' : `Nhà cung cấp trong nước${detailItem.vendorTaxCode ? `, MST ${detailItem.vendorTaxCode}` : ''}`}{detailItem.contractNo ? `; hợp đồng ${detailItem.contractNo}` : ''}</div>
                   <div>Hóa đơn: {detailItem.invoiceNo ? `${detailItem.invoiceNo}${detailItem.invoiceSymbol ? `, ký hiệu ${detailItem.invoiceSymbol}` : ''}${detailItem.invoiceDate ? `, ngày ${detailItem.invoiceDate}` : ''}` : 'Chưa ghi'}</div>
                   <div>Giá mua {Number(detailItem.purchaseCost || 0).toLocaleString('vi-VN')} ₫, thuế GTGT {Number(detailItem.vatAmount || 0).toLocaleString('vi-VN')} ₫ ({detailItem.vatRate || 0}%), tổng {Number(detailItem.totalPayable || 0).toLocaleString('vi-VN')} ₫{detailItem.paymentMethod ? `, thanh toán ${detailItem.paymentMethod}` : ''}</div>
-                  <div style={{ color: '#334155' }}>{detailItem.accounting.note}{detailItem.accounting.monthlyAmortization > 0 ? ` Phân bổ khoảng ${detailItem.accounting.monthlyAmortization.toLocaleString('vi-VN')} ₫ mỗi tháng.` : ''}</div>
+                  <div style={{ color: 'var(--text-secondary, #475569)' }}>{detailItem.accounting.note}{detailItem.accounting.monthlyAmortization > 0 ? ` Phân bổ khoảng ${detailItem.accounting.monthlyAmortization.toLocaleString('vi-VN')} ₫ mỗi tháng.` : ''}</div>
                   {(detailItem.warnings || []).map((warning) => <div key={warning} style={{ color: '#D97706' }}>{warning}</div>)}
                 </div>
               </div>
             )}
 
             {/* Seat Allocation User List */}
-            <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 14 }}>
+            <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
-                <strong style={{ fontSize: 13, color: '#0F172A' }}>
+                <span style={{ fontSize: 13, color: 'var(--text-primary, #0F172A)' }}>
                   <TeamOutlined /> Danh Sách Nhân Sự &amp; Thiết Bị Được Cấp Ghế:
-                </strong>
+                </span>
                 <Button
-                  size="small"
                   type="primary"
                   icon={<PlusOutlined />}
                   onClick={() => setSeatModalOpen(true)}
@@ -669,28 +665,28 @@ export const LicensesModule: React.FC = () => {
                 </Button>
               </div>
 
-              <div style={{ maxHeight: 220, overflowY: 'auto', border: '1px solid #F1F5F9', borderRadius: 6 }}>
+              <div style={{ maxHeight: 220, overflowY: 'auto', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 6 }}>
                 <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
-                  <thead style={{ background: '#F8FAFC', position: 'sticky', top: 0 }}>
+                  <thead style={{ background: 'var(--bg-subtle, #F8FAFC)', position: 'sticky', top: 0 }}>
                     <tr>
-                      <th style={{ padding: '8px 10px', textAlign: 'left', borderBottom: '1px solid #E2E8F0' }}>Họ tên &amp; Email</th>
-                      <th style={{ padding: '8px 10px', textAlign: 'left', borderBottom: '1px solid #E2E8F0' }}>Thiết bị</th>
-                      <th style={{ padding: '8px 10px', textAlign: 'left', borderBottom: '1px solid #E2E8F0' }}>Ngày cấp</th>
-                      <th style={{ padding: '8px 10px', textAlign: 'center', borderBottom: '1px solid #E2E8F0' }}>Trạng thái</th>
+                      <th style={{ padding: '8px 10px', textAlign: 'left', borderBottom: '1px solid var(--border-color, #E2E8F0)' }}>Họ tên &amp; Email</th>
+                      <th style={{ padding: '8px 10px', textAlign: 'left', borderBottom: '1px solid var(--border-color, #E2E8F0)' }}>Thiết bị</th>
+                      <th style={{ padding: '8px 10px', textAlign: 'left', borderBottom: '1px solid var(--border-color, #E2E8F0)' }}>Ngày cấp</th>
+                      <th style={{ padding: '8px 10px', textAlign: 'center', borderBottom: '1px solid var(--border-color, #E2E8F0)' }}>Trạng thái</th>
                     </tr>
                   </thead>
                   <tbody>
                     {licenseUsersPager.pageItems.length > 0 ? (
                       licenseUsersPager.pageItems.map((user, idx) => (
-                        <tr key={licenseUsersPager.startIndex + idx} style={{ borderBottom: '1px solid #F1F5F9' }}>
+                        <tr key={licenseUsersPager.startIndex + idx} style={{ borderBottom: '1px solid var(--border-color, #E2E8F0)' }}>
                           <td style={{ padding: '7px 10px' }}>
                             <div>{user.name}</div>
-                            <div style={{ fontSize: 11, color: '#64748B' }}>{user.email}</div>
+                            <div style={{ fontSize: 11, color: 'var(--text-muted, #64748B)' }}>{user.email}</div>
                           </td>
                           <td style={{ padding: '7px 10px' }}>
                             <code>{user.deviceCode}</code>
                           </td>
-                          <td style={{ padding: '7px 10px', color: '#64748B' }}>{user.assignedDate}</td>
+                          <td style={{ padding: '7px 10px', color: 'var(--text-muted, #64748B)' }}>{user.assignedDate}</td>
                           <td style={{ padding: '7px 10px', textAlign: 'center' }}>
                             <Tag color="success" style={{ margin: 0 }}>{user.status}</Tag>
                           </td>
@@ -755,7 +751,7 @@ export const LicensesModule: React.FC = () => {
       >
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14, marginTop: 14 }}>
           <div>
-            <label style={{ fontSize: 12.5, fontWeight: 600, color: '#0F172A', display: 'block', marginBottom: 4 }}>
+            <label style={{ fontSize: 12.5, fontWeight: 400, color: 'var(--text-primary, #0F172A)', display: 'block', marginBottom: 4 }}>
               Họ và tên nhân sự:
             </label>
             <EmployeeSelect
@@ -772,7 +768,7 @@ export const LicensesModule: React.FC = () => {
           </div>
 
           <div>
-            <label style={{ fontSize: 12.5, fontWeight: 600, color: '#0F172A', display: 'block', marginBottom: 4 }}>
+            <label style={{ fontSize: 12.5, fontWeight: 400, color: 'var(--text-primary, #0F172A)', display: 'block', marginBottom: 4 }}>
               Email công ty:
             </label>
             <Input
@@ -783,7 +779,7 @@ export const LicensesModule: React.FC = () => {
           </div>
 
           <div>
-            <label style={{ fontSize: 12.5, fontWeight: 600, color: '#0F172A', display: 'block', marginBottom: 4 }}>
+            <label style={{ fontSize: 12.5, fontWeight: 400, color: 'var(--text-primary, #0F172A)', display: 'block', marginBottom: 4 }}>
               Mã máy tính / Thiết bị gán:
             </label>
             <Input

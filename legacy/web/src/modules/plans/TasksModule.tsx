@@ -41,7 +41,7 @@ const eisenhowerColors: Record<EisenhowerQuadrantKey, { background: string; bord
   'do-now': { background: '#FFF7F7', border: '#FECACA', accent: '#B91C1C' },
   schedule: { background: '#F5F8FF', border: '#BFDBFE', accent: '#1D4ED8' },
   delegate: { background: '#FFFBF0', border: '#FDE68A', accent: '#B45309' },
-  'low-priority': { background: '#F8FAFC', border: '#CBD5E1', accent: '#475569' },
+  'low-priority': { background: 'var(--bg-subtle, #F8FAFC)', border: '#CBD5E1', accent: '#475569' },
 };
 
 const cleanDashes = (value?: string): string => {
@@ -1079,10 +1079,10 @@ export const TasksModule: React.FC<{ mode?: 'admin' | 'employee' }> = ({ mode = 
 
   const columns = [
     { title: 'Mã, hạn xử lý', key: 'code', width: 150, render: (_: unknown, task: EnterpriseTask) => <div><div style={{ color: '#009688', display: 'flex', gap: 6, alignItems: 'center' }}><CheckSquareOutlined /> {task.taskCode}</div><div style={{ marginTop: 3, fontSize: 12, color: task.dueDate < new Date().toISOString().slice(0, 10) && task.status !== 'Hoàn thành' ? '#DC2626' : '#64748B' }}>Hạn: {task.dueDate}</div></div> },
-    { title: 'Nhiệm vụ / đơn vị', key: 'title', render: (_: unknown, task: EnterpriseTask) => <div><div style={{ color: '#0F172A' }}>{task.taskTitle}</div>{task.projectName && <div style={{ marginTop: 2, fontSize: 12, color: '#2563EB' }}>{task.projectName}</div>}</div> },
+    { title: 'Nhiệm vụ / đơn vị', key: 'title', render: (_: unknown, task: EnterpriseTask) => <div><div style={{ color: 'var(--text-primary, #0F172A)' }}>{task.taskTitle}</div>{task.projectName && <div style={{ marginTop: 2, fontSize: 12, color: '#009688' }}>{task.projectName}</div>}</div> },
     { title: 'Người thực hiện', dataIndex: 'assignee', key: 'assignee', width: 190, render: (assignee: string) => <span style={{ display: 'flex', alignItems: 'center', gap: 5 }}><UserOutlined style={{ color: '#009688' }} />{assignee}</span> },
     { title: 'Ưu tiên', dataIndex: 'priority', key: 'priority', width: 120, render: (priority: TaskPriority) => <Tag color={priorityColor(priority)}>{priority}</Tag> },
-    { title: 'Tiến độ', key: 'progress', width: 145, render: (_: unknown, task: EnterpriseTask) => <div><Progress percent={task.progress} showInfo={false} strokeColor={task.status === 'Hoàn thành' ? '#16A34A' : '#009688'} /><span style={{ fontSize: 12, color: '#334155' }}>{task.progress}%</span></div> },
+    { title: 'Tiến độ', key: 'progress', width: 145, render: (_: unknown, task: EnterpriseTask) => <div><Progress percent={task.progress} showInfo={false} strokeColor={task.status === 'Hoàn thành' ? '#16A34A' : '#009688'} /><span style={{ fontSize: 12, color: 'var(--text-secondary, #475569)' }}>{task.progress}%</span></div> },
     {
       title: 'Thao tác',
       key: 'actions',
@@ -1105,7 +1105,7 @@ export const TasksModule: React.FC<{ mode?: 'admin' | 'employee' }> = ({ mode = 
   return (
     <div style={{ padding: '16px 10px', width: '100%', boxSizing: 'border-box' }}>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: 14, marginBottom: 16 }}>
-        {[['Tổng nhiệm vụ', `${summary.total} nhiệm vụ`, '#009688'], ['Đang thực hiện', `${summary.inProgress} nhiệm vụ`, '#2563EB'], ['Chờ nghiệm thu', `${summary.waitingReview} nhiệm vụ`, '#D97706'], ['Đang quá hạn', `${summary.overdue} nhiệm vụ`, summary.overdue ? '#DC2626' : '#16A34A']].map(([label, value, color]) => <div key={label} style={{ background: '#FFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}><div style={{ color: '#64748B', fontSize: 13 }}>{label}</div><div style={{ color, fontSize: 22, marginTop: 5 }}>{value}</div></div>)}
+        {[['Tổng nhiệm vụ', `${summary.total} nhiệm vụ`, '#009688'], ['Đang thực hiện', `${summary.inProgress} nhiệm vụ`, '#2563EB'], ['Chờ nghiệm thu', `${summary.waitingReview} nhiệm vụ`, '#D97706'], ['Đang quá hạn', `${summary.overdue} nhiệm vụ`, summary.overdue ? '#DC2626' : '#16A34A']].map(([label, value, color]) => <div key={label} style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}><div style={{ color: 'var(--text-muted, #64748B)', fontSize: 13 }}>{label}</div><div style={{ color, fontSize: 22, marginTop: 5 }}>{value}</div></div>)}
       </div>
 
       <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, alignItems: 'center', flexWrap: 'wrap', marginBottom: 12 }}>
@@ -1123,7 +1123,7 @@ export const TasksModule: React.FC<{ mode?: 'admin' | 'employee' }> = ({ mode = 
           <div className="transparent-table-card"><KTable dataSource={filteredTasks} columns={columns} pagination={{ pageSize: 8 }} /></div>
         ) : viewMode === 'eisenhower' ? (
           <section data-testid="eisenhower-matrix" aria-label="Ma trận Eisenhower" style={{ width: '100%' }}>
-            <div style={{ color: '#64748B', fontSize: 13, margin: '0 0 12px' }}>
+            <div style={{ color: 'var(--text-muted, #64748B)', fontSize: 13, margin: '0 0 12px' }}>
               Phân loại theo dữ liệu nhiệm vụ: ưu tiên Cao/Khẩn cấp là quan trọng; ưu tiên Khẩn cấp hoặc hạn đến hôm nay/quá hạn là khẩn cấp. Nhiệm vụ đã hoàn thành được ẩn. Ngày tính theo múi giờ Việt Nam.
             </div>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 320px), 1fr))', gap: 14 }}>
@@ -1134,17 +1134,17 @@ export const TasksModule: React.FC<{ mode?: 'admin' | 'employee' }> = ({ mode = 
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10, marginBottom: 10 }}>
                       <div>
                         <div style={{ color: color.accent, fontSize: 15 }}>{group.title}</div>
-                        <div style={{ color: '#64748B', fontSize: 12, marginTop: 3 }}>{group.axis}</div>
+                        <div style={{ color: 'var(--text-muted, #64748B)', fontSize: 12, marginTop: 3 }}>{group.axis}</div>
                       </div>
                       <Tag color={group.tasks.length ? 'blue' : 'default'}>{group.tasks.length} nhiệm vụ</Tag>
                     </div>
                     {group.tasks.length ? (
                       <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                         {group.tasks.map(task => (
-                          <button key={task.key} type="button" onClick={() => void openTask(task.key)} style={{ width: '100%', textAlign: 'left', border: '1px solid #E2E8F0', borderRadius: 6, background: '#FFF', padding: '10px 11px', cursor: 'pointer', color: '#0F172A' }}>
+                          <button key={task.key} type="button" onClick={() => void openTask(task.key)} style={{ width: '100%', textAlign: 'left', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 6, background: 'var(--bg-surface, #FFFFFF)', padding: '10px 11px', cursor: 'pointer', color: 'var(--text-primary, #0F172A)' }}>
                             <span style={{ display: 'block', overflowWrap: 'anywhere' }}>{task.taskTitle}</span>
-                            <span style={{ display: 'block', color: '#64748B', fontSize: 12, marginTop: 5, overflowWrap: 'anywhere' }}>{task.taskCode} · Hạn {task.dueDate || 'Chưa có hạn'}</span>
-                            <span style={{ display: 'block', color: '#475569', fontSize: 12, marginTop: 3 }}>{task.assignee || 'Chưa có người thực hiện'} · {task.priority}</span>
+                            <span style={{ display: 'block', color: 'var(--text-muted, #64748B)', fontSize: 12, marginTop: 5, overflowWrap: 'anywhere' }}>{task.taskCode} · Hạn {task.dueDate || 'Chưa có hạn'}</span>
+                            <span style={{ display: 'block', color: 'var(--text-secondary, #475569)', fontSize: 12, marginTop: 3 }}>{task.assignee || 'Chưa có người thực hiện'} · {task.priority}</span>
                           </button>
                         ))}
                       </div>
@@ -1157,11 +1157,11 @@ export const TasksModule: React.FC<{ mode?: 'admin' | 'employee' }> = ({ mode = 
             </div>
           </section>
         ) : (
-          <section data-testid="task-reports" aria-label="Báo cáo nhiệm vụ" style={{ background: '#FFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 14 }}>
+          <section data-testid="task-reports" aria-label="Báo cáo nhiệm vụ" style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap', marginBottom: 14 }}>
               <div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: '#0F172A', fontSize: 16 }}><BarChartOutlined style={{ color: '#009688' }} />Báo cáo nhiệm vụ</div>
-                <div style={{ color: '#64748B', fontSize: 13, marginTop: 4 }}>Thống kê từ {filteredTasks.length} nhiệm vụ phù hợp với bộ lọc tìm kiếm.</div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: 'var(--text-primary, #0F172A)', fontSize: 16 }}><BarChartOutlined style={{ color: '#009688' }} />Báo cáo nhiệm vụ</div>
+                <div style={{ color: 'var(--text-muted, #64748B)', fontSize: 13, marginTop: 4 }}>Thống kê từ {filteredTasks.length} nhiệm vụ phù hợp với bộ lọc tìm kiếm.</div>
                 {taskDataSource === 'cache' && <div role="alert" style={{ color: '#9A3412', background: '#FFF7ED', border: '1px solid #FED7AA', borderRadius: 6, padding: '7px 9px', marginTop: 8, fontSize: 13 }}>Không tải được danh sách từ máy chủ. Báo cáo đang dùng dữ liệu lưu tạm và có thể chưa đồng bộ.</div>}
               </div>
               <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
@@ -1175,17 +1175,17 @@ export const TasksModule: React.FC<{ mode?: 'admin' | 'employee' }> = ({ mode = 
                   <thead><tr>{(taskReportKind === 'postponed'
                     ? ['Công việc', 'Số lần lùi hạn', 'Tỷ trọng lượt lùi', 'Tiến độ hiện tại', 'Lịch sử hạn']
                     : ['Nhóm thống kê', 'Số nhiệm vụ', 'Tỷ trọng', 'Tiến độ trung bình']
-                  ).map((label, index) => <th key={label} scope="col" style={{ textAlign: index === 0 ? 'left' : 'right', padding: '10px 12px', color: '#64748B', fontSize: 12, borderBottom: '1px solid #E2E8F0' }}>{label}</th>)}</tr></thead>
+                  ).map((label, index) => <th key={label} scope="col" style={{ textAlign: index === 0 ? 'left' : 'right', padding: '10px 12px', color: 'var(--text-muted, #64748B)', fontSize: 12, borderBottom: '1px solid var(--border-color, #E2E8F0)' }}>{label}</th>)}</tr></thead>
                   <tbody>{taskReportRows.map(row => <tr key={row.label}>
-                    <th scope="row" style={{ textAlign: 'left', padding: '11px 12px', color: '#1E293B', borderBottom: '1px solid #F1F5F9' }}>{row.label}</th>
-                    <td style={{ textAlign: 'right', padding: '11px 12px', color: '#334155', borderBottom: '1px solid #F1F5F9' }}>{row.count}</td>
-                    <td style={{ textAlign: 'right', padding: '11px 12px', color: '#334155', borderBottom: '1px solid #F1F5F9' }}>{row.percentage}%</td>
-                    <td style={{ textAlign: 'right', padding: '11px 12px', color: '#334155', borderBottom: '1px solid #F1F5F9' }}>{row.averageProgress === null ? '-' : `${row.averageProgress}%`}</td>
-                    {taskReportKind === 'postponed' && <td style={{ whiteSpace: 'pre-line', padding: '11px 12px', color: '#475569', fontSize: 12, borderBottom: '1px solid #F1F5F9' }}>{row.details}</td>}
+                    <th scope="row" style={{ textAlign: 'left', padding: '11px 12px', color: 'var(--text-primary, #0F172A)', borderBottom: '1px solid var(--border-color, #E2E8F0)' }}>{row.label}</th>
+                    <td style={{ textAlign: 'right', padding: '11px 12px', color: 'var(--text-secondary, #475569)', borderBottom: '1px solid var(--border-color, #E2E8F0)' }}>{row.count}</td>
+                    <td style={{ textAlign: 'right', padding: '11px 12px', color: 'var(--text-secondary, #475569)', borderBottom: '1px solid var(--border-color, #E2E8F0)' }}>{row.percentage}%</td>
+                    <td style={{ textAlign: 'right', padding: '11px 12px', color: 'var(--text-secondary, #475569)', borderBottom: '1px solid var(--border-color, #E2E8F0)' }}>{row.averageProgress === null ? '-' : `${row.averageProgress}%`}</td>
+                    {taskReportKind === 'postponed' && <td style={{ whiteSpace: 'pre-line', padding: '11px 12px', color: 'var(--text-secondary, #475569)', fontSize: 12, borderBottom: '1px solid var(--border-color, #E2E8F0)' }}>{row.details}</td>}
                   </tr>)}</tbody>
                 </table>
               </div>
-            ) : <div style={{ padding: '28px 12px', textAlign: 'center', color: '#64748B' }}>{taskReportKind === 'postponed' ? 'Chưa có nhiệm vụ nào được ghi nhận lùi hạn.' : 'Chưa có nhiệm vụ để lập báo cáo.'}</div>}
+            ) : <div style={{ padding: '28px 12px', textAlign: 'center', color: 'var(--text-muted, #64748B)' }}>{taskReportKind === 'postponed' ? 'Chưa có nhiệm vụ nào được ghi nhận lùi hạn.' : 'Chưa có nhiệm vụ để lập báo cáo.'}</div>}
           </section>
         )}
       </Spin>
@@ -1245,7 +1245,7 @@ export const TasksModule: React.FC<{ mode?: 'admin' | 'employee' }> = ({ mode = 
         <Form form={editForm} layout="vertical" onFinish={handleEdit} style={{ marginTop: 14 }}>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
             <Form.Item name="taskCode" label="Mã nhiệm vụ">
-              <Input readOnly disabled style={{ color: '#64748B' }} />
+              <Input readOnly disabled style={{ color: 'var(--text-muted, #64748B)' }} />
             </Form.Item>
             <Form.Item name="priority" label="Độ ưu tiên" rules={[{ required: true }]}>
               <Select options={['Khẩn cấp', 'Cao', 'Trung bình', 'Thấp'].map((item) => ({ label: item, value: item }))} />
@@ -1264,10 +1264,10 @@ export const TasksModule: React.FC<{ mode?: 'admin' | 'employee' }> = ({ mode = 
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
             <Form.Item name="unitName" label="Đơn vị">
-              <Input readOnly disabled style={{ color: '#64748B' }} />
+              <Input readOnly disabled style={{ color: 'var(--text-muted, #64748B)' }} />
             </Form.Item>
             <Form.Item name="assignee" label="Người thực hiện">
-              <Input readOnly disabled style={{ color: '#64748B' }} />
+              <Input readOnly disabled style={{ color: 'var(--text-muted, #64748B)' }} />
             </Form.Item>
           </div>
           <Form.Item name="dueDate" label="Hạn hoàn thành" rules={[{ required: true }]}>
@@ -1300,15 +1300,15 @@ export const TasksModule: React.FC<{ mode?: 'admin' | 'employee' }> = ({ mode = 
             <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, alignItems: 'flex-start' }}>
               <div>
                 <div style={{ color: '#009688', fontSize: 13 }}>{selectedTask.taskCode}</div>
-                <div style={{ color: '#0F172A', fontSize: 16, marginTop: 4 }}>{selectedTask.taskTitle}</div>
+                <div style={{ color: 'var(--text-primary, #0F172A)', fontSize: 16, marginTop: 4 }}>{selectedTask.taskTitle}</div>
               </div>
               <Tag color={statusColor(selectedTask.status)}>{selectedTask.status}</Tag>
             </div>
-            <div style={{ marginTop: 8, color: '#475569', fontSize: 13 }}>
+            <div style={{ marginTop: 8, color: 'var(--text-secondary, #475569)', fontSize: 13 }}>
               {[selectedTask.projectName, selectedTask.assignee, `Hạn ${selectedTask.dueDate}`].filter(Boolean).join(' · ')}
             </div>
             {selectedTask.description && (
-              <div style={{ marginTop: 10, color: '#334155', whiteSpace: 'pre-wrap', fontSize: 14 }}>
+              <div style={{ marginTop: 10, color: 'var(--text-secondary, #475569)', whiteSpace: 'pre-wrap', fontSize: 14 }}>
                 {selectedTask.description}
               </div>
             )}
@@ -1327,7 +1327,7 @@ export const TasksModule: React.FC<{ mode?: 'admin' | 'employee' }> = ({ mode = 
           {selectedTask.reports?.length ? (
             <div style={{ paddingBottom: 6 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-                <div style={{ color: '#1E293B', display: 'flex', alignItems: 'center', gap: 6 }}>
+                <div style={{ color: 'var(--text-primary, #0F172A)', display: 'flex', alignItems: 'center', gap: 6 }}>
                   <FileTextOutlined style={{ color: '#009688' }} /> Báo cáo công việc
                 </div>
                 <span
@@ -1352,7 +1352,7 @@ export const TasksModule: React.FC<{ mode?: 'admin' | 'employee' }> = ({ mode = 
                       ) : null}
                     </div>
                     {latestReport.content && (
-                      <div style={{ marginTop: 6, whiteSpace: 'pre-wrap', color: '#334155', fontSize: 13 }}>
+                      <div style={{ marginTop: 6, whiteSpace: 'pre-wrap', color: 'var(--text-secondary, #475569)', fontSize: 13 }}>
                         {cleanDashes(latestReport.content)}
                       </div>
                     )}
@@ -1365,7 +1365,7 @@ export const TasksModule: React.FC<{ mode?: 'admin' | 'employee' }> = ({ mode = 
                               display: 'inline-flex',
                               alignItems: 'center',
                               gap: 6,
-                              background: '#FFFFFF',
+                              background: 'var(--bg-surface, #FFFFFF)',
                               border: '1px solid #CBD5E1',
                               borderRadius: 6,
                               padding: '4px 10px',
@@ -1379,14 +1379,14 @@ export const TasksModule: React.FC<{ mode?: 'admin' | 'employee' }> = ({ mode = 
                                 overflow: 'hidden',
                                 textOverflow: 'ellipsis',
                                 whiteSpace: 'nowrap',
-                                color: '#1E293B',
+                                color: 'var(--text-primary, #0F172A)',
                               }}
                               title={attachment.name}
                             >
                               {attachment.name}
                             </span>
                             {attachment.size > 0 && (
-                              <span style={{ color: '#64748B', fontSize: 11 }}>
+                              <span style={{ color: 'var(--text-muted, #64748B)', fontSize: 11 }}>
                                 ({formatFileSize(attachment.size)})
                               </span>
                             )}
@@ -1399,7 +1399,7 @@ export const TasksModule: React.FC<{ mode?: 'admin' | 'employee' }> = ({ mode = 
                             />
                             <Button
                               type="text"
-                              icon={<DownloadOutlined style={{ color: '#2563EB' }} />}
+                              icon={<DownloadOutlined style={{ color: '#009688' }} />}
                               onClick={() => void downloadAttachment(attachment)}
                               title="Tải file về máy"
                               style={{ width: 32, padding: 0 }}
@@ -1416,10 +1416,10 @@ export const TasksModule: React.FC<{ mode?: 'admin' | 'employee' }> = ({ mode = 
 
           <div style={{ paddingBottom: 6, display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
             <div>
-              <div style={{ color: '#1E293B', fontSize: 14, display: 'flex', alignItems: 'center', gap: 6 }}>
+              <div style={{ color: 'var(--text-primary, #0F172A)', fontSize: 14, display: 'flex', alignItems: 'center', gap: 6 }}>
                 <CommentOutlined style={{ color: '#009688' }} /> Trao đổi
               </div>
-              <div style={{ fontSize: 12, color: '#64748B', marginTop: 2 }}>
+              <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>
                 {selectedTask.comments?.length ? `${selectedTask.comments.length} tin nhắn trao đổi` : 'Chưa có trao đổi nào'}
               </div>
             </div>
@@ -1430,7 +1430,7 @@ export const TasksModule: React.FC<{ mode?: 'admin' | 'employee' }> = ({ mode = 
 
           {selectedTask.activities?.length ? (
             <div>
-              <div style={{ marginBottom: 8, color: '#1E293B' }}>
+              <div style={{ marginBottom: 8, color: 'var(--text-primary, #0F172A)' }}>
                 <ClockCircleOutlined style={{ color: '#009688', marginRight: 6 }} /> Nhật ký hoạt động
               </div>
               <div
@@ -1490,18 +1490,18 @@ export const TasksModule: React.FC<{ mode?: 'admin' | 'employee' }> = ({ mode = 
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10, maxHeight: 300, overflowY: 'auto', paddingRight: 4 }}>
               {selectedTask.comments?.length ? (
                 selectedTask.comments.map((item) => (
-                  <div key={item.key} style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 6, padding: '10px 12px' }}>
+                  <div key={item.key} style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 6, padding: '10px 12px' }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
-                      <span style={{ fontSize: 13, color: '#0F172A' }}>{item.author}</span>
+                      <span style={{ fontSize: 13, color: 'var(--text-primary, #0F172A)' }}>{item.author}</span>
                       {renderTime(item.createdAt) ? (
                         <span style={{ fontSize: 12, color: '#94A3B8' }}>{renderTime(item.createdAt)}</span>
                       ) : null}
                     </div>
-                    <div style={{ fontSize: 13, color: '#334155', whiteSpace: 'pre-wrap', lineHeight: 1.5 }}>{cleanDashes(item.content)}</div>
+                    <div style={{ fontSize: 13, color: 'var(--text-secondary, #475569)', whiteSpace: 'pre-wrap', lineHeight: 1.5 }}>{cleanDashes(item.content)}</div>
                   </div>
                 ))
               ) : (
-                <div style={{ padding: '24px 0', textAlign: 'center', color: '#64748B', fontSize: 13 }}>
+                <div style={{ padding: '24px 0', textAlign: 'center', color: 'var(--text-muted, #64748B)', fontSize: 13 }}>
                   Chưa có trao đổi nào cho nhiệm vụ này.
                 </div>
               )}
@@ -1540,7 +1540,7 @@ export const TasksModule: React.FC<{ mode?: 'admin' | 'employee' }> = ({ mode = 
         {selectedTask && (
           <div style={{ paddingTop: 8 }}>
             <div>
-              <div style={{ fontSize: 14, marginBottom: 6, color: '#334155' }}>
+              <div style={{ fontSize: 14, marginBottom: 6, color: 'var(--text-secondary, #475569)' }}>
                 Tiến độ hoàn thành
               </div>
               <Input
@@ -1554,7 +1554,7 @@ export const TasksModule: React.FC<{ mode?: 'admin' | 'employee' }> = ({ mode = 
             </div>
 
             <div style={{ marginTop: 14 }}>
-              <div style={{ fontSize: 14, marginBottom: 6, color: '#334155' }}>
+              <div style={{ fontSize: 14, marginBottom: 6, color: 'var(--text-secondary, #475569)' }}>
                 Nội dung báo cáo
               </div>
               <Input.TextArea
@@ -1566,7 +1566,7 @@ export const TasksModule: React.FC<{ mode?: 'admin' | 'employee' }> = ({ mode = 
             </div>
 
             <div style={{ marginTop: 14 }}>
-              <div style={{ fontSize: 14, marginBottom: 6, color: '#334155' }}>
+              <div style={{ fontSize: 14, marginBottom: 6, color: 'var(--text-secondary, #475569)' }}>
                 Đính kèm tài liệu
               </div>
               <Upload.Dragger
@@ -1581,20 +1581,20 @@ export const TasksModule: React.FC<{ mode?: 'admin' | 'employee' }> = ({ mode = 
                   return false;
                 }}
                 showUploadList={false}
-                style={{ padding: '16px 14px', background: '#FFFFFF', borderColor: '#CBD5E1' }}
+                style={{ padding: '16px 14px', background: 'var(--bg-surface, #FFFFFF)', borderColor: 'var(--border-color, #E2E8F0)' }}
               >
                 <UploadOutlined style={{ fontSize: 24, color: '#009688' }} />
-                <div style={{ marginTop: 6, color: '#1E293B', fontSize: 14 }}>
+                <div style={{ marginTop: 6, color: 'var(--text-primary, #0F172A)', fontSize: 14 }}>
                   Bấm chọn hoặc kéo thả file vào đây
                 </div>
-                <div style={{ fontSize: 12, color: '#64748B', marginTop: 2 }}>
+                <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>
                   Tối đa 10 tệp, 50 MB mỗi tệp; chỉ lưu báo cáo khi tải tệp lên máy chủ thành công.
                 </div>
               </Upload.Dragger>
 
               {reportFiles.length > 0 && (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 10 }}>
-                  <div style={{ fontSize: 13, color: '#475569' }}>
+                  <div style={{ fontSize: 13, color: 'var(--text-secondary, #475569)' }}>
                     Danh sách {reportFiles.length} file đính kèm:
                   </div>
                   {reportFiles.map((file, index) => (
@@ -1607,15 +1607,15 @@ export const TasksModule: React.FC<{ mode?: 'admin' | 'employee' }> = ({ mode = 
                         gap: 8,
                         fontSize: 13,
                         padding: '6px 10px',
-                        background: '#FFFFFF',
-                        border: '1px solid #E2E8F0',
+                        background: 'var(--bg-surface, #FFFFFF)',
+                        border: '1px solid var(--border-color, #E2E8F0)',
                         borderRadius: 6,
                       }}
                     >
                       <span style={{ display: 'flex', alignItems: 'center', gap: 6, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                         <PaperClipOutlined style={{ color: '#009688' }} />
-                        <span style={{ color: '#1E293B' }}>{file.name}</span>
-                        <span style={{ color: '#64748B', fontSize: 12 }}>({formatFileSize(file.size)})</span>
+                        <span style={{ color: 'var(--text-primary, #0F172A)' }}>{file.name}</span>
+                        <span style={{ color: 'var(--text-muted, #64748B)', fontSize: 12 }}>({formatFileSize(file.size)})</span>
                       </span>
                       <div style={{ display: 'flex', gap: 6 }}>
                         <Button
@@ -1688,7 +1688,7 @@ export const TasksModule: React.FC<{ mode?: 'admin' | 'employee' }> = ({ mode = 
                         ) : null}
                       </div>
                       {report.content && (
-                        <div style={{ fontSize: 13, color: '#334155', whiteSpace: 'pre-wrap', lineHeight: 1.5, marginBottom: 8 }}>
+                        <div style={{ fontSize: 13, color: 'var(--text-secondary, #475569)', whiteSpace: 'pre-wrap', lineHeight: 1.5, marginBottom: 8 }}>
                           {cleanDashes(report.content)}
                         </div>
                       )}
@@ -1701,7 +1701,7 @@ export const TasksModule: React.FC<{ mode?: 'admin' | 'employee' }> = ({ mode = 
                                 display: 'inline-flex',
                                 alignItems: 'center',
                                 gap: 6,
-                                background: '#FFFFFF',
+                                background: 'var(--bg-surface, #FFFFFF)',
                                 border: '1px solid #CBD5E1',
                                 borderRadius: 6,
                                 padding: '4px 10px',
@@ -1715,14 +1715,14 @@ export const TasksModule: React.FC<{ mode?: 'admin' | 'employee' }> = ({ mode = 
                                   overflow: 'hidden',
                                   textOverflow: 'ellipsis',
                                   whiteSpace: 'nowrap',
-                                  color: '#1E293B',
+                                  color: 'var(--text-primary, #0F172A)',
                                 }}
                                 title={attachment.name}
                               >
                                 {attachment.name}
                               </span>
                               {attachment.size > 0 && (
-                                <span style={{ color: '#64748B', fontSize: 11 }}>
+                                <span style={{ color: 'var(--text-muted, #64748B)', fontSize: 11 }}>
                                   ({formatFileSize(attachment.size)})
                                 </span>
                               )}
@@ -1735,7 +1735,7 @@ export const TasksModule: React.FC<{ mode?: 'admin' | 'employee' }> = ({ mode = 
                               />
                               <Button
                                 type="text"
-                                icon={<DownloadOutlined style={{ color: '#2563EB' }} />}
+                                icon={<DownloadOutlined style={{ color: '#009688' }} />}
                                 onClick={() => void downloadAttachment(attachment)}
                                 title="Tải file về máy"
                                 style={{ width: 32, padding: 0 }}
@@ -1748,7 +1748,7 @@ export const TasksModule: React.FC<{ mode?: 'admin' | 'employee' }> = ({ mode = 
                   );
                 })
               ) : (
-                <div style={{ padding: '24px 0', textAlign: 'center', color: '#64748B', fontSize: 13 }}>
+                <div style={{ padding: '24px 0', textAlign: 'center', color: 'var(--text-muted, #64748B)', fontSize: 13 }}>
                   Chưa có báo cáo công việc nào.
                 </div>
               )}
@@ -1771,18 +1771,18 @@ export const TasksModule: React.FC<{ mode?: 'admin' | 'employee' }> = ({ mode = 
         style={{ top: 20 }}
       >
         {previewBlobUrl && previewAttachment && (
-          <div style={{ height: '70vh', width: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, overflow: 'hidden' }}>
+          <div style={{ height: '70vh', width: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, overflow: 'hidden' }}>
             {previewAttachment.name.match(/\.(png|jpe?g|gif|webp|svg)$/i) ? (
               <img src={previewBlobUrl} alt={previewAttachment.name} style={{ maxWidth: '100%', maxHeight: '100%', objectFit: 'contain' }} />
             ) : previewAttachment.name.match(/\.pdf$/i) ? (
               <iframe src={previewBlobUrl} title={previewAttachment.name} style={{ width: '100%', height: '100%', border: 'none' }} />
             ) : previewAttachment.name.match(/\.(txt|csv|json|js|html|md)$/i) ? (
-              <iframe src={previewBlobUrl} title={previewAttachment.name} style={{ width: '100%', height: '100%', border: 'none', background: '#fff' }} />
+              <iframe src={previewBlobUrl} title={previewAttachment.name} style={{ width: '100%', height: '100%', border: 'none', background: 'var(--bg-surface, #FFFFFF)' }} />
             ) : (
               <div style={{ textAlign: 'center', padding: 30 }}>
                 <PaperClipOutlined style={{ fontSize: 48, color: '#009688', marginBottom: 12 }} />
-                <div style={{ fontSize: 16, color: '#0F172A' }}>{previewAttachment.name}</div>
-                <div style={{ fontSize: 13, color: '#64748B', marginTop: 4 }}>Tệp đính kèm đã mở trực tiếp trên giao diện</div>
+                <div style={{ fontSize: 16, color: 'var(--text-primary, #0F172A)' }}>{previewAttachment.name}</div>
+                <div style={{ fontSize: 13, color: 'var(--text-muted, #64748B)', marginTop: 4 }}>Tệp đính kèm đã mở trực tiếp trên giao diện</div>
                 <Button type="primary" icon={<DownloadOutlined />} onClick={() => void downloadAttachment(previewAttachment)} style={{ marginTop: 16, background: '#009688', borderColor: '#009688' }}>
                   Tải tệp về máy
                 </Button>

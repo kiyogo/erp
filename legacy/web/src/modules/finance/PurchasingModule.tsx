@@ -354,10 +354,10 @@ const PurchasingDocumentsModule: React.FC = () => {
       key: 'partnerName',
       render: (_: any, record: FinanceDocument) => (
         <div>
-          <div style={{ color: '#0F172A' }}>{record.partnerName}</div>
-          <div style={{ fontSize: 12, color: '#64748B' }}>{record.description || 'Không có diễn giải'}</div>
+          <div style={{ color: 'var(--text-primary, #0F172A)' }}>{record.partnerName}</div>
+          <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>{record.description || 'Không có diễn giải'}</div>
           <DocumentLinesLink document={record} onOpen={setLinesTarget} />
-          {record.terms?.contractNo && <div style={{ fontSize: 12, color: '#64748B' }}>Hợp đồng {record.terms.contractNo}</div>}
+          {record.terms?.contractNo && <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>Hợp đồng {record.terms.contractNo}</div>}
           {(record.termWarnings || []).map((warning) => <div key={warning} style={{ fontSize: 12, color: '#D97706' }}>{warning}</div>)}
         </div>
       ),
@@ -499,16 +499,16 @@ const PurchasingDocumentsModule: React.FC = () => {
       </div>
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 14, marginBottom: 16 }}>
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 16 }}>
-          <div style={{ fontSize: 12.5, color: '#64748B' }}>Tổng mua hàng đã ghi nhận</div>
-          <div style={{ fontSize: 22, color: '#0F172A', marginTop: 4 }}>{formatMoney(totalSpend)}</div>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 16 }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>Tổng mua hàng đã ghi nhận</div>
+          <div style={{ fontSize: 22, color: 'var(--text-primary, #0F172A)', marginTop: 4 }}>{formatMoney(totalSpend)}</div>
         </div>
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 16 }}>
-          <div style={{ fontSize: 12.5, color: '#64748B' }}>Đã thanh toán NCC</div>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 16 }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>Đã thanh toán NCC</div>
           <div style={{ fontSize: 22, color: '#16A34A', marginTop: 4 }}>{formatMoney(totalPaid)}</div>
         </div>
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 16 }}>
-          <div style={{ fontSize: 12.5, color: '#64748B' }}>Còn phải trả (TK 331)</div>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 16 }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>Còn phải trả (TK 331)</div>
           <div style={{ fontSize: 22, color: '#DC2626', marginTop: 4 }}>{formatMoney(totalPayable)}</div>
         </div>
       </div>
@@ -580,7 +580,7 @@ const PurchasingDocumentsModule: React.FC = () => {
       ) : isInputInvoices ? (
         <InputEInvoicePanel />
       ) : isCharts ? (
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 16 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 16 }}>
           <h3 style={{ margin: '0 0 14px', fontSize: 16 }}>Cơ cấu chi phí mua hàng theo chứng từ đã lưu</h3>
           {bySubtype.length ? bySubtype.map((item) => {
             const percent = totalSpend > 0 ? Math.round((item.amount / totalSpend) * 1000) / 10 : 0;
@@ -593,7 +593,7 @@ const PurchasingDocumentsModule: React.FC = () => {
                 <Progress percent={percent} strokeColor="#009688" showInfo={false} />
               </div>
             );
-          }) : <div style={{ color: '#64748B' }}>Chưa có chứng từ mua hàng để phân tích.</div>}
+          }) : <div style={{ color: 'var(--text-muted, #64748B)' }}>Chưa có chứng từ mua hàng để phân tích.</div>}
         </div>
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
@@ -630,9 +630,9 @@ const PurchasingDocumentsModule: React.FC = () => {
       <LedgerPostingModal target={ledgerTarget} onClose={() => setLedgerTarget(null)} onPosted={() => void reloadLedgerPostings()} />
       <Modal title="Chứng từ mua hàng hợp nhất" open={modalOpen} onCancel={() => { setModalOpen(false); setSupplierId(''); }} footer={null} width={1000}>
         <Form form={form} layout="vertical" onFinish={handleCreate} style={{ marginTop: 14, maxHeight: '76vh', overflowY: 'auto', paddingRight: 8 }}>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: 12, marginBottom: 14, padding: 12, border: '1px solid #E2E8F0', borderRadius: 8 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: 12, marginBottom: 14, padding: 12, border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8 }}>
             <div>
-              <div style={{ fontSize: 12.5, color: '#64748B', marginBottom: 6 }}>Nghiệp vụ mua hàng</div>
+              <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', marginBottom: 6 }}>Nghiệp vụ mua hàng</div>
               <Select
                 value={purchaseMode}
                 style={{ width: '100%' }}
@@ -646,7 +646,7 @@ const PurchasingDocumentsModule: React.FC = () => {
               />
             </div>
             <div>
-              <div style={{ fontSize: 12.5, color: '#64748B', marginBottom: 6 }}>Trạng thái hóa đơn đầu vào</div>
+              <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', marginBottom: 6 }}>Trạng thái hóa đơn đầu vào</div>
               <Select
                 value={invoiceMode}
                 style={{ width: '100%' }}
@@ -659,7 +659,7 @@ const PurchasingDocumentsModule: React.FC = () => {
               />
             </div>
             <div>
-              <div style={{ fontSize: 12.5, color: '#64748B', marginBottom: 6 }}>Thanh toán</div>
+              <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', marginBottom: 6 }}>Thanh toán</div>
               <Segmented
                 value={paymentMode}
                 onChange={(val) => setPaymentMode(val as VoucherPaymentMode)}
@@ -671,7 +671,7 @@ const PurchasingDocumentsModule: React.FC = () => {
             </div>
             {paymentMode === 'immediate' && !editingDoc && (
               <div>
-                <div style={{ fontSize: 12.5, color: '#64748B', marginBottom: 6 }}>Tài khoản chi tiền</div>
+                <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', marginBottom: 6 }}>Tài khoản chi tiền</div>
                 <BankAccountSelect
                   includePettyCash
                   value={paymentAccountId || undefined}
@@ -700,13 +700,13 @@ const PurchasingDocumentsModule: React.FC = () => {
             />
           )}
 
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 18, alignItems: 'center', marginBottom: 14, padding: '8px 12px', border: '1px solid #E2E8F0', borderRadius: 8 }}>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 18, alignItems: 'center', marginBottom: 14, padding: '8px 12px', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8 }}>
             {(purchaseMode === 'domestic_stock' || purchaseMode === 'import_stock') && (
               <Checkbox checked={autoStockIn} onChange={(e) => setAutoStockIn(Boolean(e.target.checked))}>Tự động lập phiếu nhập kho (theo dòng mặt hàng kho)</Checkbox>
             )}
             <Checkbox checked={autoPostLedger} onChange={(e) => setAutoPostLedger(Boolean(e.target.checked))}>Tự động ghi Sổ cái sau khi lưu</Checkbox>
             <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 8 }}>
-              <span style={{ fontSize: 12.5, color: '#64748B' }}>Hiển thị định khoản</span>
+              <span style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>Hiển thị định khoản</span>
               <Switch checked={showAccounts} onChange={(checked) => setShowAccounts(Boolean(checked))} />
             </div>
           </div>
@@ -767,12 +767,12 @@ const PurchasingDocumentsModule: React.FC = () => {
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 12 }}>
             <div>
-              <div style={{ fontSize: 12.5, color: '#64748B', marginBottom: 4 }}>Chi phí mua hàng phân bổ (vận chuyển, bốc dỡ)</div>
+              <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', marginBottom: 4 }}>Chi phí mua hàng phân bổ (vận chuyển, bốc dỡ)</div>
               <Input type="number" min={0} value={freightCost} onChange={(e) => setFreightCost(Math.max(0, Number(e.target.value) || 0))} />
             </div>
             {(purchaseMode === 'domestic_non_stock' || purchaseMode === 'import_non_stock') && (
               <div>
-                <div style={{ fontSize: 12.5, color: '#64748B', marginBottom: 4 }}>Tài khoản chi phí hoặc tài sản</div>
+                <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', marginBottom: 4 }}>Tài khoản chi phí hoặc tài sản</div>
                 <CoaAccountSelect
                   value={expenseAccount}
                   onChange={(val) => setExpenseAccount(val || '6427')}
@@ -781,25 +781,25 @@ const PurchasingDocumentsModule: React.FC = () => {
             )}
           </div>
           {freightCost > 0 && allocatedFreight.length > 0 && (
-            <div style={{ marginBottom: 14, padding: 10, border: '1px solid #E2E8F0', borderRadius: 8, fontSize: 12.5 }}>
-              <div style={{ color: '#0F172A', marginBottom: 6 }}>Phân bổ chi phí mua hàng vào giá trị nhập kho</div>
+            <div style={{ marginBottom: 14, padding: 10, border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, fontSize: 12.5 }}>
+              <div style={{ color: 'var(--text-primary, #0F172A)', marginBottom: 6 }}>Phân bổ chi phí mua hàng vào giá trị nhập kho</div>
               {allocatedFreight.map((row) => (
-                <div key={row.id} style={{ display: 'flex', justifyContent: 'space-between', padding: '2px 0', color: '#475569' }}>
+                <div key={row.id} style={{ display: 'flex', justifyContent: 'space-between', padding: '2px 0', color: 'var(--text-secondary, #475569)' }}>
                   <span>{row.name}</span>
                   <span>Giá mua {formatMoney(row.baseAmount)} + Phí {formatMoney(row.allocatedFreight)} = Giá nhập {formatMoney(row.landedCost)}</span>
                 </div>
               ))}
             </div>
           )}
-          <div style={{ marginBottom: 14, color: '#64748B' }}>
-            Thuế GTGT {formatMoney(vatAmount)}, chi phí mua {formatMoney(freightCost)}, tổng giá trị <span style={{ color: '#0F172A' }}>{formatMoney(subTotal + vatAmount + freightCost)}</span>
+          <div style={{ marginBottom: 14, color: 'var(--text-muted, #64748B)' }}>
+            Thuế GTGT {formatMoney(vatAmount)}, chi phí mua {formatMoney(freightCost)}, tổng giá trị <span style={{ color: 'var(--text-primary, #0F172A)' }}>{formatMoney(subTotal + vatAmount + freightCost)}</span>
           </div>
           {showAccounts && suggestedJournal.lines.length > 0 && (
-            <div style={{ marginBottom: 14, padding: 12, border: '1px solid #E2E8F0', borderRadius: 8 }}>
-              <div style={{ fontSize: 12.5, color: '#0F172A', marginBottom: 8 }}>Xem trước định khoản kế toán (TT133 / TT99)</div>
+            <div style={{ marginBottom: 14, padding: 12, border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8 }}>
+              <div style={{ fontSize: 12.5, color: 'var(--text-primary, #0F172A)', marginBottom: 8 }}>Xem trước định khoản kế toán (TT133 / TT99)</div>
               <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12.5 }}>
                 <thead>
-                  <tr style={{ color: '#64748B', textAlign: 'left', borderBottom: '1px solid #E2E8F0' }}>
+                  <tr style={{ color: 'var(--text-muted, #64748B)', textAlign: 'left', borderBottom: '1px solid var(--border-color, #E2E8F0)' }}>
                     <th style={{ padding: '4px 0', fontWeight: 400 }}>Tài khoản</th>
                     <th style={{ padding: '4px 0', fontWeight: 400 }}>Diễn giải</th>
                     <th style={{ padding: '4px 0', fontWeight: 400, textAlign: 'right' }}>Nợ</th>
@@ -808,9 +808,9 @@ const PurchasingDocumentsModule: React.FC = () => {
                 </thead>
                 <tbody>
                   {suggestedJournal.lines.map((line, idx) => (
-                    <tr key={`${line.account}-${idx}`} style={{ borderBottom: '1px solid #F1F5F9' }}>
+                    <tr key={`${line.account}-${idx}`} style={{ borderBottom: '1px solid var(--border-color, #E2E8F0)' }}>
                       <td style={{ padding: '5px 0', color: '#009688' }}>{line.account}</td>
-                      <td style={{ padding: '5px 0', color: '#334155' }}>{line.label}</td>
+                      <td style={{ padding: '5px 0', color: 'var(--text-secondary, #475569)' }}>{line.label}</td>
                       <td style={{ padding: '5px 0', textAlign: 'right' }}>{line.debit ? formatMoney(line.debit) : '-'}</td>
                       <td style={{ padding: '5px 0', textAlign: 'right' }}>{line.credit ? formatMoney(line.credit) : '-'}</td>
                     </tr>

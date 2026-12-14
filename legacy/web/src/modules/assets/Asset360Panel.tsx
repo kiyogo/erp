@@ -278,7 +278,7 @@ export const Asset360Panel: React.FC<{ asset: Asset360Target }> = ({ asset }) =>
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-        <div style={{ fontSize: 14, color: '#0F172A' }}>
+        <div style={{ fontSize: 14, color: 'var(--text-primary, #0F172A)' }}>
           Hồ sơ liên kết 360 độ ({totalLinkedRecords} bản ghi)
         </div>
         <Button icon={<ReloadOutlined />} loading={loading} onClick={() => void load360()}>
@@ -287,10 +287,10 @@ export const Asset360Panel: React.FC<{ asset: Asset360Target }> = ({ asset }) =>
       </div>
 
       {/* Nguồn mua, Nhà cung cấp, Đơn vị chính thức */}
-      <div style={{ border: '1px solid #E2E8F0', borderRadius: 6, padding: 12, background: '#F8FAFC', fontSize: 12.5, display: 'flex', flexDirection: 'column', gap: 6 }}>
-        <div style={{ color: '#0F172A' }}>Nguồn mua, đối tác và đơn vị quản lý chính thức</div>
+      <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 6, padding: 12, background: 'var(--bg-subtle, #F8FAFC)', fontSize: 12.5, display: 'flex', flexDirection: 'column', gap: 6 }}>
+        <div style={{ color: 'var(--text-primary, #0F172A)' }}>Nguồn mua, đối tác và đơn vị quản lý chính thức</div>
         <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
-          <span style={{ color: '#64748B' }}>Nhà cung cấp CRM:</span>
+          <span style={{ color: 'var(--text-muted, #64748B)' }}>Nhà cung cấp CRM:</span>
           <span>
             {vendorRecord ? (
               <Tag color="success">{vendorRecord.name}{vendorRecord.taxCode ? ` · MST ${vendorRecord.taxCode}` : ''}</Tag>
@@ -300,7 +300,7 @@ export const Asset360Panel: React.FC<{ asset: Asset360Target }> = ({ asset }) =>
           </span>
         </div>
         <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
-          <span style={{ color: '#64748B' }}>Đơn vị tổ chức chính thức:</span>
+          <span style={{ color: 'var(--text-muted, #64748B)' }}>Đơn vị tổ chức chính thức:</span>
           <span>
             {orgUnitRecord ? (
               <Tag color="cyan">{orgUnitRecord.name} ({orgUnitRecord.code})</Tag>
@@ -310,7 +310,7 @@ export const Asset360Panel: React.FC<{ asset: Asset360Target }> = ({ asset }) =>
           </span>
         </div>
         <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
-          <span style={{ color: '#64748B' }}>Hóa đơn mua liên quan:</span>
+          <span style={{ color: 'var(--text-muted, #64748B)' }}>Hóa đơn mua liên quan:</span>
           <span>
             {purchaseInvoices.length > 0
               ? purchaseInvoices.map((d) => d.code).join(', ')
@@ -333,9 +333,9 @@ export const Asset360Panel: React.FC<{ asset: Asset360Target }> = ({ asset }) =>
       {/* Các phân hệ vận hành liên kết */}
       <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
         {buckets.map((bucket) => (
-          <div key={bucket.title} style={{ border: '1px solid #E2E8F0', borderRadius: 6, padding: 12, background: '#FFFFFF' }}>
+          <div key={bucket.title} style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 6, padding: 12, background: 'var(--bg-surface, #FFFFFF)' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
-              <span style={{ fontSize: 13, color: '#0F172A' }}>
+              <span style={{ fontSize: 13, color: 'var(--text-primary, #0F172A)' }}>
                 {bucket.title} ({bucket.items.length})
               </span>
               <Button icon={<LinkOutlined />} onClick={() => navigate(bucket.route)}>
@@ -349,16 +349,16 @@ export const Asset360Panel: React.FC<{ asset: Asset360Target }> = ({ asset }) =>
             ) : (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                 {bucket.items.slice(0, 5).map((item) => (
-                  <div key={item.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, padding: '6px 8px', background: '#F8FAFC', borderRadius: 4, fontSize: 12 }}>
+                  <div key={item.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, padding: '6px 8px', background: 'var(--bg-subtle, #F8FAFC)', borderRadius: 4, fontSize: 12 }}>
                     <div>
-                      <div style={{ color: '#0F172A' }}>{item.primary}</div>
-                      {item.secondary && <div style={{ color: '#64748B', fontSize: 11.5 }}>{item.secondary}</div>}
+                      <div style={{ color: 'var(--text-primary, #0F172A)' }}>{item.primary}</div>
+                      {item.secondary && <div style={{ color: 'var(--text-muted, #64748B)', fontSize: 11.5 }}>{item.secondary}</div>}
                     </div>
                     {item.tag && <Tag color={item.tagColor || 'default'}>{item.tag}</Tag>}
                   </div>
                 ))}
                 {bucket.items.length > 5 && (
-                  <div style={{ fontSize: 11.5, color: '#64748B' }}>
+                  <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)' }}>
                     Còn {bucket.items.length - 5} bản ghi khác trong phân hệ gốc.
                   </div>
                 )}

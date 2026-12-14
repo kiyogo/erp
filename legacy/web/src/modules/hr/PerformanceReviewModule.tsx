@@ -175,12 +175,12 @@ export const PerformanceReviewModule: React.FC = () => {
 
   const columns = [
     {
-      title: 'Mã phiếu & Nhân viên',
+      title: 'Mã phiếu và Nhân viên',
       key: 'name',
       render: (_: any, r: EnterprisePerformanceReview) => (
         <div>
-          <div style={{ fontWeight: 700, color: '#0F172A', fontSize: 13.5 }}>{r.employeeName}</div>
-          <div style={{ fontSize: 11.5, color: '#009688', fontWeight: 600 }}>
+          <div style={{ fontWeight: 400, color: 'var(--text-primary, #0F172A)', fontSize: 13.5 }}>{r.employeeName}</div>
+          <div style={{ fontSize: 11.5, color: '#009688', fontWeight: 400 }}>
             Mã: <code>{r.code}</code> · {r.position} ({r.department})
           </div>
         </div>
@@ -200,8 +200,8 @@ export const PerformanceReviewModule: React.FC = () => {
       render: (_: any, r: EnterprisePerformanceReview) => (
         <div>
           <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11.5 }}>
-            <span style={{ color: '#64748B' }}>Tự: {r.selfScore ?? 'Chưa chấm'}{r.selfScore == null ? '' : 'đ'}</span>
-            <strong style={{ color: '#009688', fontSize: 13 }}>QL: {r.managerScore}đ</strong>
+            <span style={{ color: 'var(--text-muted, #64748B)' }}>Tự: {r.selfScore ?? 'Chưa chấm'}{r.selfScore == null ? '' : 'đ'}</span>
+            <span style={{ color: '#009688', fontSize: 13 }}>QL: {r.managerScore}đ</span>
           </div>
           <Progress percent={r.managerScore} size="small" strokeColor="#009688" showInfo={false} />
         </div>
@@ -219,7 +219,7 @@ export const PerformanceReviewModule: React.FC = () => {
         else if (grade.startsWith('A')) color = 'green';
         else if (grade.startsWith('B')) color = 'blue';
         else color = 'error';
-        return <Tag color={color} style={{ fontWeight: 700 }}>{grade}</Tag>;
+        return <Tag color={color} style={{ fontWeight: 400 }}>{grade}</Tag>;
       },
     },
     {
@@ -228,7 +228,7 @@ export const PerformanceReviewModule: React.FC = () => {
       key: 'kpiBonus',
       width: 160,
       render: (val: number) => (
-        <span style={{ fontWeight: 700, color: '#16A34A', fontSize: 13 }}>
+        <span style={{ fontWeight: 400, color: '#16A34A', fontSize: 13 }}>
           +{Number(val || 0).toLocaleString('vi-VN')} ₫
         </span>
       ),
@@ -251,7 +251,6 @@ export const PerformanceReviewModule: React.FC = () => {
       render: (_: any, record: EnterprisePerformanceReview) => (
         <div style={{ display: 'flex', gap: 6 }}>
           <Button
-            size="small"
             icon={<EyeOutlined />}
             onClick={() => {
               setSelectedReview(record);
@@ -262,7 +261,6 @@ export const PerformanceReviewModule: React.FC = () => {
           </Button>
           {record.status === 'Chờ phê duyệt điểm' && (
             <Button
-              size="small"
               type="primary"
               icon={<CheckOutlined />}
               onClick={() => handleApprove(record)}
@@ -272,8 +270,8 @@ export const PerformanceReviewModule: React.FC = () => {
               Duyệt
             </Button>
           )}
-          {record.status === 'Chờ phê duyệt điểm' && <Button size="small" onClick={() => openReview(record)}>Sửa</Button>}
-          {record.status === 'Chờ phê duyệt điểm' && <Button size="small" danger onClick={() => Modal.confirm({ title: `Xóa phiếu ${record.code}?`, onOk: async () => {
+          {record.status === 'Chờ phê duyệt điểm' && <Button onClick={() => openReview(record)}>Sửa</Button>}
+          {record.status === 'Chờ phê duyệt điểm' && <Button danger onClick={() => Modal.confirm({ title: `Xóa phiếu ${record.code}?`, onOk: async () => {
             try { await collectionsApi.remove('hr_performance_reviews', record.key); setData(previous => previous.filter(item => item.key !== record.key)); if (selectedReview?.key === record.key) setDrawerOpen(false); message.success('Đã xóa phiếu chờ phê duyệt.'); }
             catch (error: any) { message.error(error?.response?.data?.message || 'Không thể xóa phiếu.'); throw error; }
           } })}>Xóa</Button>}
@@ -286,36 +284,36 @@ export const PerformanceReviewModule: React.FC = () => {
     <div style={{ padding: '16px 10px', width: '100%', boxSizing: 'border-box' }}>
       {/* 4 KPI Metric Cards Top Header */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 14, marginBottom: 16 }}>
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Phiếu đạt loại A+</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#D97706', marginTop: 4 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Phiếu đạt loại A+</div>
+          <div style={{ fontSize: 24, fontWeight: 400, color: '#D97706', marginTop: 4 }}>
             {excellentCount} phiếu đánh giá
           </div>
           <div style={{ fontSize: 11.5, color: '#D97706', marginTop: 2 }}>Theo điểm tổng hợp đã ghi nhận</div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Tổng thưởng hiệu suất KPI đề xuất</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#16A34A', marginTop: 4 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Tổng thưởng hiệu suất KPI đề xuất</div>
+          <div style={{ fontSize: 24, fontWeight: 400, color: '#16A34A', marginTop: 4 }}>
             {totalBonus.toLocaleString('vi-VN')} ₫
           </div>
           <div style={{ fontSize: 11.5, color: '#16A34A', marginTop: 2 }}>Chưa tạo chứng từ chi hoặc chuyển bảng lương</div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Điểm trung bình các phiếu đã ghi nhận</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#009688', marginTop: 4 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Điểm trung bình các phiếu đã ghi nhận</div>
+          <div style={{ fontSize: 24, fontWeight: 400, color: '#009688', marginTop: 4 }}>
             {avgScore} / 100 Điểm
           </div>
           <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>Điểm quản lý hoặc tổng ba trụ cột</div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Tiến độ hoàn tất đánh giá KPI</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#2563EB', marginTop: 4 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Tiến độ hoàn tất đánh giá KPI</div>
+          <div style={{ fontSize: 24, fontWeight: 400, color: '#009688', marginTop: 4 }}>
             {data.length ? Math.round((data.filter((d) => d.status === 'Đã hoàn tất đánh giá').length / data.length) * 100) : 0}% Hoàn thành
           </div>
-          <div style={{ fontSize: 11.5, color: '#2563EB', marginTop: 2 }}>Còn {data.filter(record => record.status === 'Chờ phê duyệt điểm').length} phiếu chờ duyệt</div>
+          <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>Còn {data.filter(record => record.status === 'Chờ phê duyệt điểm').length} phiếu chờ duyệt</div>
         </div>
       </div>
 
@@ -330,13 +328,12 @@ export const PerformanceReviewModule: React.FC = () => {
           ].map((tab) => (
             <Button
               key={tab.key}
-              size="small"
               onClick={() => setGradeFilter(tab.key)}
               style={{
                 backgroundColor: gradeFilter === tab.key ? '#E0F2F1' : '#FFFFFF',
                 borderColor: gradeFilter === tab.key ? '#009688' : '#CBD5E1',
                 color: gradeFilter === tab.key ? '#00796B' : '#475569',
-                fontWeight: gradeFilter === tab.key ? 700 : 500,
+                fontWeight: 400,
               }}
             >
               {tab.label}
@@ -424,7 +421,7 @@ export const PerformanceReviewModule: React.FC = () => {
             </Form.Item>
           </div>
 
-          <div style={{ fontSize: 12, color: '#64748B', marginBottom: 10 }}>Có thể nhập đủ ba trụ cột bên dưới để máy chủ tính điểm tổng hợp; nếu chưa có, để trống cả ba và nhập điểm quản lý.</div>
+          <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginBottom: 10 }}>Có thể nhập đủ ba trụ cột bên dưới để máy chủ tính điểm tổng hợp; nếu chưa có, để trống cả ba và nhập điểm quản lý.</div>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 12 }}>
             <Form.Item name="productivityScore" label="Năng suất"><Input type="number" min={0} max={60} step={0.01} /></Form.Item>
             <Form.Item name="disciplineScore" label="Kỷ luật"><Input type="number" min={0} max={20} step={0.01} /></Form.Item>
@@ -449,18 +446,18 @@ export const PerformanceReviewModule: React.FC = () => {
 
       {/* DRAWER: Chi Tiết Phiếu Đánh Giá 360 */}
       <Drawer
-        title="Bảng Điểm Đánh Giá Hiệu Suất & Nhận Xét Quản Lý"
+        title="Bảng Điểm Đánh Giá Hiệu Suất và Nhận Xét Quản Lý"
         open={drawerOpen}
         onClose={() => setDrawerOpen(false)}
         width={600}
       >
         {selectedReview && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-            <div style={{ background: '#F8FAFC', padding: 16, borderRadius: 8, border: '1px solid #E2E8F0' }}>
+            <div style={{ background: 'var(--bg-subtle, #F8FAFC)', padding: 16, borderRadius: 8, border: '1px solid var(--border-color, #E2E8F0)' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
                 <div>
-                  <div style={{ fontSize: 13, color: '#009688', fontWeight: 800 }}>{selectedReview.code}</div>
-                  <div style={{ fontSize: 17, fontWeight: 800, color: '#0F172A', marginTop: 4 }}>
+                  <div style={{ fontSize: 13, color: '#009688', fontWeight: 400 }}>{selectedReview.code}</div>
+                  <div style={{ fontSize: 17, fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginTop: 4 }}>
                     {selectedReview.employeeName}
                   </div>
                 </div>
@@ -468,35 +465,35 @@ export const PerformanceReviewModule: React.FC = () => {
                   {selectedReview.status}
                 </Tag>
               </div>
-              <div style={{ fontSize: 12, color: '#64748B', marginTop: 6 }}>
-                Chức danh: <strong>{selectedReview.position}</strong> · Phòng ban: <strong>{selectedReview.department}</strong> · Kỳ: <Tag color="blue">{selectedReview.period}</Tag>
+              <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 6 }}>
+                Chức danh: <span>{selectedReview.position}</span> · Phòng ban: <span>{selectedReview.department}</span> · Kỳ: <Tag color="blue">{selectedReview.period}</Tag>
               </div>
             </div>
 
             {/* 3 Pillars Score Breakdown */}
-            <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 14 }}>
-              <div style={{ fontSize: 13, fontWeight: 700, color: '#0F172A', marginBottom: 10 }}>
+            <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14 }}>
+              <div style={{ fontSize: 13, fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginBottom: 10 }}>
                 Điểm Đánh Giá 3 Trụ Cột Năng Lực:
               </div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8, fontSize: 12.5 }}>
                 <div>
                   <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 2 }}>
                     <span>1. Năng suất &amp; Chất lượng công việc:</span>
-                    <strong style={{ color: '#009688' }}>{selectedReview.productivityScore ?? 'Chưa chấm'} / 60 đ</strong>
+                    <span style={{ color: '#009688' }}>{selectedReview.productivityScore ?? 'Chưa chấm'} / 60 đ</span>
                   </div>
                   <Progress percent={Math.round(((selectedReview.productivityScore ?? 0) / 60) * 100)} strokeColor="#009688" size="small" />
                 </div>
                 <div>
                   <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 2 }}>
                     <span>2. Tác phong, Kỷ luật &amp; Tiến độ:</span>
-                    <strong style={{ color: '#2563EB' }}>{selectedReview.disciplineScore ?? 'Chưa chấm'} / 20 đ</strong>
+                    <span style={{ color: '#009688' }}>{selectedReview.disciplineScore ?? 'Chưa chấm'} / 20 đ</span>
                   </div>
                   <Progress percent={Math.round(((selectedReview.disciplineScore ?? 0) / 20) * 100)} strokeColor="#2563EB" size="small" />
                 </div>
                 <div>
                   <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 2 }}>
                     <span>3. Sáng tạo, Cải tiến &amp; Văn hóa:</span>
-                    <strong style={{ color: '#7C3AED' }}>{selectedReview.innovationScore ?? 'Chưa chấm'} / 20 đ</strong>
+                    <span style={{ color: '#7C3AED' }}>{selectedReview.innovationScore ?? 'Chưa chấm'} / 20 đ</span>
                   </div>
                   <Progress percent={Math.round(((selectedReview.innovationScore ?? 0) / 20) * 100)} strokeColor="#7C3AED" size="small" />
                 </div>
@@ -504,20 +501,20 @@ export const PerformanceReviewModule: React.FC = () => {
             </div>
 
             {/* Total Result & Bonus */}
-            <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 14, background: '#F0FDF4' }}>
+            <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14, background: '#F0FDF4' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <div>
                   <span style={{ color: '#15803D', fontSize: 12 }}>Tổng điểm Quản lý:</span>
-                  <div style={{ fontSize: 22, fontWeight: 800, color: '#166534' }}>
+                  <div style={{ fontSize: 22, fontWeight: 400, color: '#166534' }}>
                     {selectedReview.managerScore} / 100 Điểm
                   </div>
-                  <Tag color="gold" style={{ fontWeight: 800, fontSize: 12, marginTop: 4 }}>
+                  <Tag color="gold" style={{ fontWeight: 400, fontSize: 12, marginTop: 4 }}>
                     {selectedReview.grade}
                   </Tag>
                 </div>
                 <div style={{ textAlign: 'right' }}>
                   <span style={{ color: '#15803D', fontSize: 12 }}>Thưởng hiệu suất KPI:</span>
-                  <div style={{ fontSize: 20, fontWeight: 800, color: '#16A34A' }}>
+                  <div style={{ fontSize: 20, fontWeight: 400, color: '#16A34A' }}>
                     +{selectedReview.kpiBonus.toLocaleString('vi-VN')} ₫
                   </div>
                 </div>
@@ -525,11 +522,11 @@ export const PerformanceReviewModule: React.FC = () => {
             </div>
 
             {/* Manager Comment */}
-            <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 14 }}>
-              <div style={{ fontSize: 13, fontWeight: 700, color: '#0F172A', marginBottom: 4 }}>
+            <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14 }}>
+              <div style={{ fontSize: 13, fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginBottom: 4 }}>
                 Nhận xét từ {selectedReview.evaluator}:
               </div>
-              <div style={{ fontSize: 12.5, color: '#334155', fontStyle: 'italic', lineHeight: 1.5 }}>
+              <div style={{ fontSize: 12.5, color: 'var(--text-secondary, #475569)', fontStyle: 'italic', lineHeight: 1.5 }}>
                 {selectedReview.managerComment || 'Chưa có nhận xét quản lý.'}
               </div>
             </div>
@@ -546,7 +543,7 @@ export const PerformanceReviewModule: React.FC = () => {
                 Phê duyệt điểm đánh giá
               </Button>
             )}
-            <div style={{ fontSize: 12, color: '#64748B' }}>Người duyệt: {selectedReview.approvedBy || 'Chưa ghi nhận'} · {selectedReview.approvedAt || ''}. Thưởng là đề xuất, chưa ghi vào bảng lương hoặc chứng từ chi.</div>
+            <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>Người duyệt: {selectedReview.approvedBy || 'Chưa ghi nhận'} · {selectedReview.approvedAt || ''}. Thưởng là đề xuất, chưa ghi vào bảng lương hoặc chứng từ chi.</div>
             <Button icon={<DownloadOutlined />} onClick={() => printReview(selectedReview)}>Xuất phiếu PDF</Button>
           </div>
         )}

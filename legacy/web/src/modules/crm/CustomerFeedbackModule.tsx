@@ -173,7 +173,7 @@ export const CustomerFeedbackModule: React.FC = () => {
           <div style={{ color: '#009688', fontSize: 13.5, display: 'flex', alignItems: 'center', gap: 6 }}>
             <CustomerServiceOutlined /> {record.feedbackCode}
           </div>
-          <div style={{ fontSize: 11.5, color: '#64748B', marginTop: 2 }}>{record.receivedDate}</div>
+          <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>{record.receivedDate}</div>
         </div>
       ),
     },
@@ -182,8 +182,8 @@ export const CustomerFeedbackModule: React.FC = () => {
       key: 'client',
       render: (_: any, record: EnterpriseFeedbackItem) => (
         <div>
-          <div style={{ color: '#0F172A', fontSize: 13 }}>{record.clientName}</div>
-          <div style={{ fontSize: 11.5, color: '#2563EB' }}>Dịch vụ: {record.serviceName}</div>
+          <div style={{ color: 'var(--text-primary, #0F172A)', fontSize: 13 }}>{record.clientName}</div>
+          <div style={{ fontSize: 11.5, color: '#009688' }}>Dịch vụ: {record.serviceName}</div>
         </div>
       ),
     },
@@ -192,12 +192,12 @@ export const CustomerFeedbackModule: React.FC = () => {
       dataIndex: 'rating',
       key: 'rating',
       width: 140,
-      render: (r: number | null) => r == null ? <span style={{ color: '#64748B' }}>Chưa đánh giá</span> : (
+      render: (r: number | null) => r == null ? <span style={{ color: 'var(--text-muted, #64748B)' }}>Chưa đánh giá</span> : (
         <div style={{ display: 'flex', alignItems: 'center', gap: 2, color: '#F59E0B' }}>
           {[...Array(5)].map((_, i) => (
             <StarFilled key={i} style={{ color: i < r ? '#F59E0B' : '#E2E8F0', fontSize: 13 }} />
           ))}
-          <span style={{ color: '#0F172A', marginLeft: 4, fontSize: 12.5 }}>{r}/5</span>
+          <span style={{ color: 'var(--text-primary, #0F172A)', marginLeft: 4, fontSize: 12.5 }}>{r}/5</span>
         </div>
       ),
       sorter: (a: EnterpriseFeedbackItem, b: EnterpriseFeedbackItem) => (a.rating ?? 0) - (b.rating ?? 0),
@@ -220,7 +220,7 @@ export const CustomerFeedbackModule: React.FC = () => {
       dataIndex: 'assignedStaff',
       key: 'assignedStaff',
       render: (st: string) => (
-        <span style={{ color: '#334155', fontSize: 12.5, display: 'flex', alignItems: 'center', gap: 4 }}>
+        <span style={{ color: 'var(--text-secondary, #475569)', fontSize: 12.5, display: 'flex', alignItems: 'center', gap: 4 }}>
           <UserOutlined /> {st}
         </span>
       ),
@@ -268,32 +268,32 @@ export const CustomerFeedbackModule: React.FC = () => {
     <div aria-busy={loading} style={{ padding: '16px 10px', width: '100%', boxSizing: 'border-box' }}>
       {/* 4 KPI Metric Cards Top Header */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 14, marginBottom: 16 }}>
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B' }}>Điểm hài lòng trung bình</div>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>Điểm hài lòng trung bình</div>
           <div style={{ fontSize: 24, color: '#D97706', marginTop: 4, display: 'flex', alignItems: 'center', gap: 6 }}>
             <StarFilled style={{ fontSize: 22 }} /> {metrics.averageRating?.toFixed(1) ?? '-'} / 5 sao
           </div>
-          <div style={{ fontSize: 11.5, color: '#64748B', marginTop: 2 }}>Trên {data.filter((item) => item.rating != null).length} lượt có đánh giá</div>
+          <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>Trên {data.filter((item) => item.rating != null).length} lượt có đánh giá</div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B' }}>Tỷ lệ phản ánh đã đóng hồ sơ</div>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>Tỷ lệ phản ánh đã đóng hồ sơ</div>
           <div style={{ fontSize: 24, color: '#16A34A', marginTop: 4 }}>
             {metrics.resolutionRate == null ? '-' : `${metrics.resolutionRate}%`} đã đóng
           </div>
           <div style={{ fontSize: 11.5, color: '#16A34A', marginTop: 2 }}>{metrics.resolvedCount} / {metrics.feedbackCount} phản ánh đã đóng hồ sơ</div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B' }}>Vụ việc đang theo dõi và xử lý</div>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>Vụ việc đang theo dõi và xử lý</div>
           <div style={{ fontSize: 24, color: metrics.inProgressCount > 0 ? '#2563EB' : '#64748B', marginTop: 4 }}>
             {metrics.inProgressCount} phản ánh
           </div>
-          <div style={{ fontSize: 11.5, color: '#2563EB', marginTop: 2 }}>Đang xử lý</div>
+          <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>Đang xử lý</div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B' }}>Sự cố mức độ Khẩn cấp</div>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>Sự cố mức độ Khẩn cấp</div>
           <div style={{ fontSize: 24, color: metrics.urgentCount > 0 ? '#DC2626' : '#16A34A', marginTop: 4 }}>
             {metrics.urgentCount} phản ánh
           </div>
@@ -466,7 +466,7 @@ export const CustomerFeedbackModule: React.FC = () => {
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <div>
                   <div style={{ fontSize: 13, color: '#009688' }}>MÃ VỤ VIỆC: {selectedFeedback.feedbackCode}</div>
-                  <div style={{ fontSize: 17, color: '#0F172A', marginTop: 4 }}>
+                  <div style={{ fontSize: 17, color: 'var(--text-primary, #0F172A)', marginTop: 4 }}>
                     {selectedFeedback.clientName}
                   </div>
                 </div>
@@ -474,35 +474,35 @@ export const CustomerFeedbackModule: React.FC = () => {
                   {selectedFeedback.status}
                 </Tag>
               </div>
-              <div style={{ fontSize: 12, color: '#64748B', marginTop: 4 }}>
+              <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 4 }}>
                 Người gửi: <span>{selectedFeedback.contactPerson || 'Chưa cung cấp'}</span> · Điện thoại: {selectedFeedback.phone || 'Chưa cung cấp'} · Ngày: {selectedFeedback.receivedDate}
               </div>
             </div>
 
             {/* Satisfaction Rating */}
-            <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 14 }}>
-              <div style={{ fontSize: 13, color: '#0F172A', marginBottom: 6 }}>
+            <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14 }}>
+              <div style={{ fontSize: 13, color: 'var(--text-primary, #0F172A)', marginBottom: 6 }}>
                 Đánh giá hài lòng khách hàng:
               </div>
               <div style={{ display: 'flex', alignItems: 'center', gap: 4, color: '#F59E0B', fontSize: 16 }}>
                   {[...Array(5)].map((_, i) => (
                   <StarFilled key={i} style={{ color: selectedFeedback.rating != null && i < selectedFeedback.rating ? '#F59E0B' : '#CBD5E1' }} />
                 ))}
-                <span style={{ color: '#0F172A', marginLeft: 8, fontSize: 15 }}>
+                <span style={{ color: 'var(--text-primary, #0F172A)', marginLeft: 8, fontSize: 15 }}>
                   {selectedFeedback.rating == null ? 'Chưa đánh giá' : `${selectedFeedback.rating} / 5 Điểm`}
                 </span>
               </div>
-              <div style={{ marginTop: 8, fontSize: 12.5, color: '#475569' }}>
+              <div style={{ marginTop: 8, fontSize: 12.5, color: 'var(--text-secondary, #475569)' }}>
                 Dịch vụ liên quan: <span>{selectedFeedback.serviceName}</span> · Độ ưu tiên: <Tag color={selectedFeedback.priority === 'Khẩn cấp' ? 'error' : 'warning'}>{selectedFeedback.priority}</Tag>
               </div>
             </div>
 
             {/* Feedback Content */}
-            <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 14 }}>
-              <div style={{ fontSize: 13, color: '#0F172A', marginBottom: 6 }}>
+            <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14 }}>
+              <div style={{ fontSize: 13, color: 'var(--text-primary, #0F172A)', marginBottom: 6 }}>
                 Chi tiết nội dung ý kiến khách hàng:
               </div>
-              <div style={{ fontSize: 13, color: '#334155', lineHeight: 1.6, fontStyle: 'italic' }}>
+              <div style={{ fontSize: 13, color: 'var(--text-secondary, #475569)', lineHeight: 1.6, fontStyle: 'italic' }}>
                 "{selectedFeedback.content}"
               </div>
             </div>

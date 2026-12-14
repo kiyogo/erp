@@ -1068,7 +1068,7 @@ const Files: React.FC = () => {
         >
           <Space size={6} style={{ maxWidth: '100%' }}>
           {r.type === 'dir' ? <FolderOutlined style={{ color: '#FF9800', fontSize: 16, flexShrink: 0 }} /> : <FileOutlined style={{ color: '#999', fontSize: 16, flexShrink: 0 }} />}
-          <Text style={{ color: r.type === 'dir' ? '#009688' : '#333', fontWeight: r.type === 'dir' ? 600 : 400, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', cursor: 'pointer' }}>
+          <Text style={{ color: r.type === 'dir' ? '#009688' : '#333', fontWeight: 400, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', cursor: 'pointer' }}>
             {formatName(v, r.type)}
           </Text>
           {signedFiles[r.key] && (
@@ -1121,7 +1121,7 @@ const Files: React.FC = () => {
               style: { minWidth: 'fit-content', width: 'max-content' }
             }}
           >
-            <Button size="small" icon={<DownOutlined style={{ fontSize: 10 }} />} />
+            <Button icon={<DownOutlined style={{ fontSize: 10 }} />} />
           </Dropdown>
           {!r.isProtected && <Popconfirm
             title={t('files.msgDeleteSingleConfirm').replace('{name}', r.name)}
@@ -1130,7 +1130,7 @@ const Files: React.FC = () => {
             okText={t('common.yes')}
             cancelText={t('common.no')}
           >
-            <Button size="small" danger icon={<DeleteOutlined />} />
+            <Button danger icon={<DeleteOutlined />} />
           </Popconfirm>}
         </Space>
       ),
@@ -1188,7 +1188,7 @@ const Files: React.FC = () => {
               width: 72,
               height: 72,
               borderRadius: '50%',
-              background: '#FFFFFF',
+              background: 'var(--bg-surface, #FFFFFF)',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
@@ -1198,11 +1198,11 @@ const Files: React.FC = () => {
             <UploadOutlined style={{ fontSize: 36, color: '#009688' }} />
           </div>
           <div style={{ textAlign: 'center' }}>
-            <p style={{ fontSize: 16, fontWeight: 700, color: '#00796B', margin: '0 0 4px 0' }}>
+            <p style={{ fontSize: 16, fontWeight: 400, color: '#00796B', margin: '0 0 4px 0' }}>
               Thả tệp tin vào đây để tự động tải lên
             </p>
             <p style={{ fontSize: 13, color: '#004D40', margin: 0 }}>
-              Tải lên thư mục: <strong style={{ color: '#00796B' }}>{currentDisplayPath}</strong>
+              Tải lên thư mục: <span style={{ color: '#00796B' }}>{currentDisplayPath}</span>
             </p>
           </div>
         </div>
@@ -1254,7 +1254,7 @@ const Files: React.FC = () => {
         </div>
         <div className="win11-cmd-group" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
           <Tooltip title={quotaInfo?.limited ? `Đã dùng ${userUsedDisplay} trên tổng số ${userQuotaGB} GB hạn mức tài khoản` : 'Tài khoản quản trị không giới hạn dung lượng'}>
-            <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12, color: '#475569', background: '#F8FAFC', padding: '3px 9px', borderRadius: 4, border: '1px solid #E2E8F0', userSelect: 'none' }}>
+            <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12, color: 'var(--text-secondary, #475569)', background: 'var(--bg-subtle, #F8FAFC)', padding: '3px 9px', borderRadius: 4, border: '1px solid var(--border-color, #E2E8F0)', userSelect: 'none' }}>
               <HddOutlined style={{ color: '#009688', fontSize: 13 }} />
               <span>Dung lượng {userUsedDisplay}{quotaInfo?.limited ? ` / ${userQuotaGB} GB` : ''}</span>
             </div>
@@ -1414,7 +1414,7 @@ const Files: React.FC = () => {
                     const isImg = ['png', 'jpg', 'jpeg', 'svg', 'webp', 'gif'].includes(ext);
                     const imgUrl = isImg ? fileDataUrls[item.key] : null;
 
-                    let fileIcon = <FileOutlined style={{ fontSize: 44, color: '#64748B' }} />;
+                    let fileIcon = <FileOutlined style={{ fontSize: 44, color: 'var(--text-muted, #64748B)' }} />;
                     if (item.type === 'dir') {
                       fileIcon = <FolderOutlined style={{ fontSize: 44, color: '#F59E0B' }} />;
                     } else if (ext === 'pdf') {
@@ -1573,7 +1573,7 @@ const Files: React.FC = () => {
         </div>
 
       {/* Batch Actions Footer always at the bottom */}
-      <div className="win11-footer" style={{ padding: '12px 16px', borderTop: '1px solid #f0f0f0', display: 'flex', alignItems: 'center', background: '#ffffff' }}>
+      <div className="win11-footer" style={{ padding: '12px 16px', borderTop: '1px solid var(--border-color, #E2E8F0)', display: 'flex', alignItems: 'center', background: 'var(--bg-surface, #FFFFFF)' }}>
         <Space size={4}>
           <Checkbox
             style={{ marginLeft: 0, marginRight: 10 }}
@@ -1582,7 +1582,6 @@ const Files: React.FC = () => {
             onChange={(e) => setSelectedRowKeys(e.target.checked ? currentFiles.map(d => d.key) : [])}
           />
           <Select
-            size="small"
             value={batchAction || undefined}
             onChange={setBatchAction}
             style={{ width: 140 }}
@@ -1593,7 +1592,7 @@ const Files: React.FC = () => {
               { value: 'delete', label: <Space><DeleteOutlined /> {t('files.delete')}</Space> }
             ]}
           />
-          <Button size="small" type={batchAction && selectedRowKeys.length > 0 ? "primary" : "default"} onClick={handleExecuteBatch}>{t('files.batchExecute')}</Button>
+          <Button type={batchAction && selectedRowKeys.length > 0 ? "primary" : "default"} onClick={handleExecuteBatch}>{t('files.batchExecute')}</Button>
         </Space>
       </div>
 
@@ -1626,7 +1625,7 @@ const Files: React.FC = () => {
 
       <Modal
         title={
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: '#1E293B' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: 'var(--text-primary, #0F172A)' }}>
             {videoPreviewUrl ? <FileOutlined style={{ color: '#7C3AED' }} /> : <FileImageOutlined style={{ color: '#0284C7' }} />}
             <span>{previewFile?.name || (videoPreviewUrl ? 'Xem video' : 'Xem ảnh')}</span>
           </div>
@@ -1637,12 +1636,12 @@ const Files: React.FC = () => {
         width="min(92vw, 1100px)"
         centered
         styles={{
-          header: { background: '#FFFFFF', color: '#1E293B', padding: '14px 20px', borderBottom: '1px solid #E2E8F0', borderRadius: '8px 8px 0 0' },
-          body: { padding: 0, background: '#F8FAFC', borderRadius: '0 0 8px 8px' }
+          header: { background: 'var(--bg-surface, #FFFFFF)', color: 'var(--text-primary, #0F172A)', padding: '14px 20px', borderBottom: '1px solid var(--border-color, #E2E8F0)', borderRadius: '8px 8px 0 0' },
+          body: { padding: 0, background: 'var(--bg-subtle, #F8FAFC)', borderRadius: '0 0 8px 8px' }
         }}
       >
         {videoPreviewUrl ? (
-          <div style={{ minHeight: 280, maxHeight: '75vh', display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'auto', padding: 16, background: '#F1F5F9' }}>
+          <div style={{ minHeight: 280, maxHeight: '75vh', display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'auto', padding: 16, background: 'var(--bg-subtle, #F8FAFC)' }}>
             <video
               src={videoPreviewUrl}
               controls
@@ -1654,7 +1653,7 @@ const Files: React.FC = () => {
             </video>
           </div>
         ) : imgPreviewUrl ? (
-          <div style={{ minHeight: 280, maxHeight: '75vh', display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'auto', padding: 16, background: '#F8FAFC' }}>
+          <div style={{ minHeight: 280, maxHeight: '75vh', display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'auto', padding: 16, background: 'var(--bg-subtle, #F8FAFC)' }}>
             <img
               src={imgPreviewUrl}
               alt={previewFile?.name || 'Ảnh xem trước'}
@@ -1662,7 +1661,7 @@ const Files: React.FC = () => {
             />
           </div>
         ) : (
-          <div style={{ padding: 40, textAlign: 'center', color: '#64748B' }}>
+          <div style={{ padding: 40, textAlign: 'center', color: 'var(--text-muted, #64748B)' }}>
             Đang tải dữ liệu xem trước...
           </div>
         )}
@@ -1687,19 +1686,19 @@ const Files: React.FC = () => {
         ]}
       >
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14, paddingTop: 4 }}>
-          <div style={{ background: '#F8FAFC', border: '1px solid #E2E8F0', borderRadius: 6, padding: '10px 12px' }}>
-            <div style={{ fontSize: 12, color: '#64748B', marginBottom: 2 }}>Tệp chia sẻ</div>
-            <div style={{ fontWeight: 700, color: '#0F172A' }}>{shareFile?.name || 'Chưa chọn tệp'}</div>
+          <div style={{ background: 'var(--bg-subtle, #F8FAFC)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 6, padding: '10px 12px' }}>
+            <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginBottom: 2 }}>Tệp chia sẻ</div>
+            <div style={{ fontWeight: 400, color: 'var(--text-primary, #0F172A)' }}>{shareFile?.name || 'Chưa chọn tệp'}</div>
           </div>
 
           <div>
-            <label style={{ display: 'block', fontSize: 12.5, color: '#334155', fontWeight: 600, marginBottom: 5 }}>Link chia sẻ</label>
+            <label style={{ display: 'block', fontSize: 12.5, color: 'var(--text-secondary, #475569)', fontWeight: 400, marginBottom: 5 }}>Link chia sẻ</label>
             <Input value={fullShareUrl(shareData)} readOnly placeholder={shareLoading ? 'Đang tạo link...' : 'Chưa có link'} />
           </div>
 
           <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) auto', gap: 10, alignItems: 'end' }}>
             <div>
-              <label style={{ display: 'block', fontSize: 12.5, color: '#334155', fontWeight: 600, marginBottom: 5 }}>Trạng thái</label>
+              <label style={{ display: 'block', fontSize: 12.5, color: 'var(--text-secondary, #475569)', fontWeight: 400, marginBottom: 5 }}>Trạng thái</label>
               <Select
                 value={shareData?.isActive ? 'active' : 'inactive'}
                 onChange={(value) => handleUpdateShare({ isActive: value === 'active' })}
@@ -1745,9 +1744,9 @@ const Files: React.FC = () => {
       >
         {signFile && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 12, paddingTop: 4 }}>
-            <div style={{ background: '#F8FAFC', border: '1px solid #E2E8F0', borderRadius: 6, padding: '10px 14px' }}>
-              <div style={{ fontSize: 12, color: '#64748B', marginBottom: 2 }}>Tệp được ký:</div>
-              <div style={{ fontWeight: 600, color: '#1E293B', display: 'flex', alignItems: 'center', gap: 6 }}>
+            <div style={{ background: 'var(--bg-subtle, #F8FAFC)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 6, padding: '10px 14px' }}>
+              <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginBottom: 2 }}>Tệp được ký:</div>
+              <div style={{ fontWeight: 400, color: 'var(--text-primary, #0F172A)', display: 'flex', alignItems: 'center', gap: 6 }}>
                 <FileOutlined style={{ color: '#009688' }} /> {signFile.name} ({signFile.size})
               </div>
             </div>

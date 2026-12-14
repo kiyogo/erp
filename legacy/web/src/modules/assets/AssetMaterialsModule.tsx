@@ -229,17 +229,17 @@ export const AssetMaterialsModule: React.FC = () => {
     <div style={{ padding: '16px 10px', width: '100%', boxSizing: 'border-box' }}>
       {/* KPI Cards Top Header */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 14, marginBottom: 16 }}>
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 16 }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Tổng giá trị kho phụ tùng &amp; CCDC</div>
-          <div style={{ fontSize: 22, fontWeight: 800, color: '#0F172A', marginTop: 4 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 16 }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Tổng giá trị kho phụ tùng &amp; CCDC</div>
+          <div style={{ fontSize: 22, fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginTop: 4 }}>
             {totalValue.toLocaleString('vi-VN')} ₫
           </div>
           <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>{totalItemsCount} chủng loại linh kiện máy chủ &amp; mạng</div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 16 }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Dưới định mức tồn an toàn</div>
-          <div style={{ fontSize: 22, fontWeight: 800, color: lowCount > 0 ? '#DC2626' : '#16A34A', marginTop: 4 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 16 }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Dưới định mức tồn an toàn</div>
+          <div style={{ fontSize: 22, fontWeight: 400, color: lowCount > 0 ? '#DC2626' : '#16A34A', marginTop: 4 }}>
             {lowCount} mã linh kiện
           </div>
           <div style={{ fontSize: 11.5, color: lowCount > 0 ? '#DC2626' : '#16A34A', marginTop: 2 }}>
@@ -247,20 +247,20 @@ export const AssetMaterialsModule: React.FC = () => {
           </div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 16 }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Tỷ lệ sẵn sàng phụ tùng</div>
-          <div style={{ fontSize: 22, fontWeight: 800, color: '#16A34A', marginTop: 4 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 16 }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Tỷ lệ sẵn sàng phụ tùng</div>
+          <div style={{ fontSize: 22, fontWeight: 400, color: '#16A34A', marginTop: 4 }}>
             {data.length ? `${Math.round(((data.length - outOfStockCount) / data.length) * 100)}% sẵn sàng` : 'Chưa có dữ liệu'}
           </div>
           <div style={{ fontSize: 11.5, color: '#16A34A', marginTop: 2 }}>Vật tư hiện có trong kho</div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 16 }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Vị trí kho quản lý tập trung</div>
-          <div style={{ fontSize: 22, fontWeight: 800, color: '#2563EB', marginTop: 4 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 16 }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Vị trí kho quản lý tập trung</div>
+          <div style={{ fontSize: 22, fontWeight: 400, color: '#009688', marginTop: 4 }}>
             {new Set(data.map((item) => item.warehouseLocation).filter(Boolean)).size} vị trí
           </div>
-          <div style={{ fontSize: 11.5, color: '#2563EB', marginTop: 2 }}>{[...new Set(data.map((item) => item.warehouseLocation).filter(Boolean))].slice(0, 3).join(', ') || 'Chưa ghi vị trí kho'}</div>
+          <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>{[...new Set(data.map((item) => item.warehouseLocation).filter(Boolean))].slice(0, 3).join(', ') || 'Chưa ghi vị trí kho'}</div>
         </div>
       </div>
 
@@ -322,12 +322,12 @@ export const AssetMaterialsModule: React.FC = () => {
           dataSource={filteredData}
           columns={[
             {
-              title: 'Mã & Phân nhóm',
+              title: 'Mã và Phân nhóm',
               key: 'code',
               width: 170,
               render: (_: any, r: MaterialItem) => (
                 <div>
-                  <span style={{ fontWeight: 700, color: '#009688', display: 'flex', alignItems: 'center', gap: 6 }}>
+                  <span style={{ fontWeight: 400, color: '#009688', display: 'flex', alignItems: 'center', gap: 6 }}>
                     <AppstoreOutlined /> {r.materialCode}
                   </span>
                   <Tag color="blue" style={{ marginTop: 3, fontSize: 11 }}>
@@ -337,14 +337,14 @@ export const AssetMaterialsModule: React.FC = () => {
               ),
             },
             {
-              title: 'Tên vật tư & Thông số kỹ thuật',
+              title: 'Tên vật tư và Thông số kỹ thuật',
               key: 'info',
               render: (_: any, r: MaterialItem) => (
                 <div>
-                  <strong style={{ color: '#0F172A', fontSize: 13.5 }}>{r.materialName}</strong>
-                  <div style={{ fontSize: 12, color: '#64748B', marginTop: 1 }}>{r.specifications}</div>
-                  <div style={{ fontSize: 11.5, color: '#2563EB', marginTop: 2 }}>
-                    Vị trí: <strong>{r.warehouseLocation}</strong> · NCC: {r.supplier}
+                  <span style={{ color: 'var(--text-primary, #0F172A)', fontSize: 13.5 }}>{r.materialName}</span>
+                  <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 1 }}>{r.specifications}</div>
+                  <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>
+                    Vị trí: <span>{r.warehouseLocation}</span> · NCC: {r.supplier}
                   </div>
                 </div>
               ),
@@ -359,10 +359,10 @@ export const AssetMaterialsModule: React.FC = () => {
                 return (
                   <div>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                      <strong style={{ fontSize: 14, color: isOut ? '#DC2626' : isLow ? '#D97706' : '#16A34A' }}>
+                      <span style={{ fontSize: 14, color: isOut ? '#DC2626' : isLow ? '#D97706' : '#16A34A' }}>
                         {r.stockQty} {r.unit}
-                      </strong>
-                      <span style={{ fontSize: 11.5, color: '#64748B' }}>
+                      </span>
+                      <span style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)' }}>
                         (Min: {r.minThreshold} · Max: {r.maxThreshold})
                       </span>
                     </div>
@@ -377,13 +377,13 @@ export const AssetMaterialsModule: React.FC = () => {
               },
             },
             {
-              title: 'Đơn giá & Tổng giá trị',
+              title: 'Đơn giá và Tổng giá trị',
               key: 'val',
               width: 180,
               render: (_: any, r: MaterialItem) => (
                 <div style={{ fontSize: 12 }}>
                   <div>Đơn giá: {r.unitPrice.toLocaleString('vi-VN')} ₫</div>
-                  <div style={{ fontWeight: 700, color: '#0F172A', marginTop: 2 }}>
+                  <div style={{ fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginTop: 2 }}>
                     Tổng: {(r.stockQty * r.unitPrice).toLocaleString('vi-VN')} ₫
                   </div>
                 </div>
@@ -407,7 +407,6 @@ export const AssetMaterialsModule: React.FC = () => {
               render: (_: any, r: MaterialItem) => (
                 <div style={{ display: 'flex', gap: 6 }}>
                   <Button
-                    size="small"
                     icon={<EyeOutlined />}
                     onClick={() => {
                       setDetailItem(r);
@@ -418,7 +417,6 @@ export const AssetMaterialsModule: React.FC = () => {
                     Thẻ kho
                   </Button>
                   <Button
-                    size="small"
                     type="primary"
                     icon={<InboxOutlined />}
                     onClick={() => handleOpenStockModal(r, 'import')}
@@ -428,7 +426,6 @@ export const AssetMaterialsModule: React.FC = () => {
                     Nhập
                   </Button>
                   <Button
-                    size="small"
                     icon={<SwapOutlined />}
                     onClick={() => handleOpenStockModal(r, 'export')}
                     disabled={r.stockQty <= 0}
@@ -590,60 +587,60 @@ export const AssetMaterialsModule: React.FC = () => {
         {detailItem && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
             {/* Header Bin Card */}
-            <div style={{ background: '#F8FAFC', padding: 14, borderRadius: 8, border: '1px solid #E2E8F0' }}>
+            <div style={{ background: 'var(--bg-subtle, #F8FAFC)', padding: 14, borderRadius: 8, border: '1px solid var(--border-color, #E2E8F0)' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
                 <div>
-                  <div style={{ fontSize: 12, color: '#009688', fontWeight: 700 }}>{detailItem.materialCode}</div>
-                  <div style={{ fontSize: 16, fontWeight: 700, color: '#0F172A', marginTop: 2 }}>{detailItem.materialName}</div>
+                  <div style={{ fontSize: 12, color: '#009688', fontWeight: 400 }}>{detailItem.materialCode}</div>
+                  <div style={{ fontSize: 16, fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginTop: 2 }}>{detailItem.materialName}</div>
                 </div>
                 <Tag color={detailItem.stockQty <= detailItem.minThreshold ? 'error' : 'success'}>
                   {detailItem.status}
                 </Tag>
               </div>
-              <div style={{ fontSize: 12, color: '#64748B', marginTop: 4 }}>
+              <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 4 }}>
                 Thông số: {detailItem.specifications}
               </div>
             </div>
 
             {/* Warehouse & Specs Matrix */}
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 10 }}>
-              <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 10, background: '#F0FDF4' }}>
+              <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 10, background: '#F0FDF4' }}>
                 <div style={{ fontSize: 11, color: '#166534' }}>TỒN KHO HIỆN TẠI</div>
-                <div style={{ fontSize: 18, fontWeight: 800, color: '#16A34A', marginTop: 2 }}>
+                <div style={{ fontSize: 18, fontWeight: 400, color: '#16A34A', marginTop: 2 }}>
                   {detailItem.stockQty} {detailItem.unit}
                 </div>
-                <div style={{ fontSize: 11, color: '#64748B' }}>Định mức Min: {detailItem.minThreshold}</div>
+                <div style={{ fontSize: 11, color: 'var(--text-muted, #64748B)' }}>Định mức Min: {detailItem.minThreshold}</div>
               </div>
-              <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 10, background: '#EFF6FF' }}>
-                <div style={{ fontSize: 11, color: '#1E40AF' }}>ĐƠN GIÁ NHẬP</div>
-                <div style={{ fontSize: 16, fontWeight: 800, color: '#2563EB', marginTop: 2 }}>
+              <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 10, background: 'var(--color-accent-soft, #E0F2F1)' }}>
+                <div style={{ fontSize: 11, color: '#009688' }}>ĐƠN GIÁ NHẬP</div>
+                <div style={{ fontSize: 16, fontWeight: 400, color: '#009688', marginTop: 2 }}>
                   {detailItem.unitPrice.toLocaleString('vi-VN')} ₫
                 </div>
-                <div style={{ fontSize: 11, color: '#64748B' }}>BH: {detailItem.warrantyMonths}T</div>
+                <div style={{ fontSize: 11, color: 'var(--text-muted, #64748B)' }}>BH: {detailItem.warrantyMonths}T</div>
               </div>
-              <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 10, background: '#F8FAFC' }}>
-                <div style={{ fontSize: 11, color: '#64748B' }}>TỔNG GIÁ TRỊ TỒN</div>
-                <div style={{ fontSize: 16, fontWeight: 800, color: '#0F172A', marginTop: 2 }}>
+              <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 10, background: 'var(--bg-subtle, #F8FAFC)' }}>
+                <div style={{ fontSize: 11, color: 'var(--text-muted, #64748B)' }}>TỔNG GIÁ TRỊ TỒN</div>
+                <div style={{ fontSize: 16, fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginTop: 2 }}>
                   {(detailItem.stockQty * detailItem.unitPrice).toLocaleString('vi-VN')} ₫
                 </div>
               </div>
             </div>
 
             {/* Compatible Details */}
-            <div style={{ background: '#F8FAFC', padding: 12, borderRadius: 8, border: '1px solid #E2E8F0', fontSize: 12.5 }}>
-              <div>Vị trí lưu kho: <strong>{detailItem.warehouseLocation}</strong></div>
-              <div style={{ marginTop: 2 }}>Tương thích phần cứng: <strong>{detailItem.compatibleAssets || 'Đang cập nhật'}</strong></div>
-              <div style={{ marginTop: 2 }}>Nhà cung cấp bảo hành: <strong>{detailItem.supplier}</strong></div>
+            <div style={{ background: 'var(--bg-subtle, #F8FAFC)', padding: 12, borderRadius: 8, border: '1px solid var(--border-color, #E2E8F0)', fontSize: 12.5 }}>
+              <div>Vị trí lưu kho: <span>{detailItem.warehouseLocation}</span></div>
+              <div style={{ marginTop: 2 }}>Tương thích phần cứng: <span>{detailItem.compatibleAssets || 'Đang cập nhật'}</span></div>
+              <div style={{ marginTop: 2 }}>Nhà cung cấp bảo hành: <span>{detailItem.supplier}</span></div>
             </div>
 
             {/* Stock Movement History Table */}
             <div>
-              <div style={{ fontSize: 13, fontWeight: 700, color: '#0F172A', marginBottom: 8 }}>
+              <div style={{ fontSize: 13, fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginBottom: 8 }}>
                 Lịch sử xuất - nhập - tồn ({detailItem.stockHistory?.length || 0} chứng từ):
               </div>
-              <div style={{ maxHeight: 280, overflowY: 'auto', border: '1px solid #E2E8F0', borderRadius: 8 }}>
+              <div style={{ maxHeight: 280, overflowY: 'auto', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8 }}>
                 <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
-                  <thead style={{ background: '#F1F5F9', position: 'sticky', top: 0 }}>
+                  <thead style={{ background: 'var(--bg-subtle, #F8FAFC)', position: 'sticky', top: 0 }}>
                     <tr>
                       <th style={{ padding: '8px 10px', textAlign: 'left', borderBottom: '1px solid #CBD5E1' }}>Số phiếu &amp; Ngày</th>
                       <th style={{ padding: '8px 10px', textAlign: 'center', borderBottom: '1px solid #CBD5E1' }}>Nghiệp vụ</th>
@@ -654,10 +651,10 @@ export const AssetMaterialsModule: React.FC = () => {
                   </thead>
                   <tbody>
                     {materialHistoryPager.pageItems.map((row, idx) => (
-                      <tr key={row.id || (materialHistoryPager.startIndex + idx)} style={{ background: row.type === 'Nhập kho' ? '#F0FDF4' : '#FFFFFF', borderBottom: '1px solid #F1F5F9' }}>
+                      <tr key={row.id || (materialHistoryPager.startIndex + idx)} style={{ background: row.type === 'Nhập kho' ? '#F0FDF4' : '#FFFFFF', borderBottom: '1px solid var(--border-color, #E2E8F0)' }}>
                         <td style={{ padding: '7px 10px' }}>
                           <div>{row.ticketCode}</div>
-                          <div style={{ fontSize: 11, color: '#64748B' }}>{row.date}</div>
+                          <div style={{ fontSize: 11, color: 'var(--text-muted, #64748B)' }}>{row.date}</div>
                         </td>
                         <td style={{ padding: '7px 10px', textAlign: 'center' }}>
                           <Tag color={row.type === 'Nhập kho' ? 'success' : 'orange'}>
@@ -669,9 +666,9 @@ export const AssetMaterialsModule: React.FC = () => {
                         </td>
                         <td style={{ padding: '7px 10px' }}>
                           <div>{row.targetAsset}</div>
-                          {row.reason && <div style={{ fontSize: 11, color: '#64748B' }}>{row.reason}</div>}
+                          {row.reason && <div style={{ fontSize: 11, color: 'var(--text-muted, #64748B)' }}>{row.reason}</div>}
                         </td>
-                        <td style={{ padding: '7px 10px', color: '#475569' }}>{row.handler}</td>
+                        <td style={{ padding: '7px 10px', color: 'var(--text-secondary, #475569)' }}>{row.handler}</td>
                       </tr>
                     ))}
                   </tbody>

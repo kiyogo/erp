@@ -184,34 +184,34 @@ export const MeetingRoomsModule: React.FC = () => {
       dataIndex: 'roomName',
       key: 'roomName',
       width: 170,
-      render: (name: string) => <span style={{ fontWeight: 700, color: '#009688', whiteSpace: 'nowrap' }}>{name}</span>,
+      render: (name: string) => <span style={{ fontWeight: 400, color: '#009688', whiteSpace: 'nowrap' }}>{name}</span>,
     },
     {
       title: 'Tiêu đề cuộc họp',
       dataIndex: 'meetingTitle',
       key: 'meetingTitle',
       width: 220,
-      render: (t: string) => <span style={{ fontWeight: 600, color: '#1E293B', whiteSpace: 'nowrap' }}>{t}</span>,
+      render: (t: string) => <span style={{ fontWeight: 400, color: 'var(--text-primary, #0F172A)', whiteSpace: 'nowrap' }}>{t}</span>,
     },
     {
-      title: 'Thời gian & Khung giờ',
+      title: 'Thời gian và Khung giờ',
       key: 'time',
       width: 160,
       render: (_: any, record: RoomBooking) => (
         <div style={{ whiteSpace: 'nowrap' }}>
-          <div style={{ fontWeight: 600, color: '#2563EB' }}>{record.date}</div>
-          <div style={{ fontSize: 11.5, color: '#64748B' }}>{record.timeSlot}</div>
+          <div style={{ fontWeight: 400, color: '#009688' }}>{record.date}</div>
+          <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)' }}>{record.timeSlot}</div>
         </div>
       ),
     },
     {
-      title: 'Người đặt & Số lượng',
+      title: 'Người đặt và Số lượng',
       key: 'booker',
       width: 180,
       render: (_: any, record: RoomBooking) => (
         <div style={{ whiteSpace: 'nowrap' }}>
-          <div style={{ fontWeight: 500, color: '#1E293B' }}>{record.booker}</div>
-          <div style={{ fontSize: 11.5, color: '#64748B' }}>{record.participantsCount} người tham gia</div>
+          <div style={{ fontWeight: 400, color: 'var(--text-primary, #0F172A)' }}>{record.booker}</div>
+          <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)' }}>{record.participantsCount} người tham gia</div>
         </div>
       ),
     },
@@ -236,7 +236,7 @@ export const MeetingRoomsModule: React.FC = () => {
       render: (_: any, record: RoomBooking) => (
         <div style={{ whiteSpace: 'nowrap' }}>
           {record.status === 'Đã xác nhận' && (canManageRooms || record.bookerId === user?.id) && (
-            <Button size="small" danger loading={saving} onClick={() => void handleCancelBooking(record)}>
+            <Button danger loading={saving} onClick={() => void handleCancelBooking(record)}>
               Hủy lịch
             </Button>
           )}
@@ -252,7 +252,7 @@ export const MeetingRoomsModule: React.FC = () => {
       dataIndex: 'name',
       key: 'name',
       render: (name: string) => (
-        <span style={{ fontWeight: 700, color: '#009688', display: 'flex', alignItems: 'center', gap: 6 }}>
+        <span style={{ fontWeight: 400, color: '#009688', display: 'flex', alignItems: 'center', gap: 6 }}>
           <DesktopOutlined /> {name}
         </span>
       ),
@@ -266,7 +266,7 @@ export const MeetingRoomsModule: React.FC = () => {
       title: 'Sức chứa',
       dataIndex: 'capacity',
       key: 'capacity',
-      render: (cap: number) => <strong>{cap} người</strong>,
+      render: (cap: number) => <span>{cap} người</span>,
     },
     {
       title: 'Trang thiết bị',
@@ -302,7 +302,6 @@ export const MeetingRoomsModule: React.FC = () => {
       render: (_: any, record: MeetingRoom) => (
         <div style={{ display: 'flex', gap: 6 }}>
           <Button
-            size="small"
             type="primary"
             disabled={saving || ['Bảo trì', 'Tạm ngưng'].includes(record.status)}
             onClick={() => openBooking(record.key)}
@@ -320,33 +319,33 @@ export const MeetingRoomsModule: React.FC = () => {
       {/* KPI Cards (Overview & Lists) */}
       {(isOverview || isList || isCalendar) && (
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 14, marginBottom: 16 }}>
-          <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-            <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Tổng số phòng họp hiện hữu</div>
-            <div style={{ fontSize: 24, fontWeight: 800, color: '#009688', marginTop: 4 }}>
+          <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+            <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Tổng số phòng họp hiện hữu</div>
+            <div style={{ fontSize: 24, fontWeight: 400, color: '#009688', marginTop: 4 }}>
               {rooms.length} phòng họp
             </div>
             <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>Danh mục phòng đang được quản lý</div>
           </div>
 
-          <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-            <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Lịch họp đã xác nhận hôm nay</div>
-            <div style={{ fontSize: 24, fontWeight: 800, color: '#2563EB', marginTop: 4 }}>
+          <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+            <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Lịch họp đã xác nhận hôm nay</div>
+            <div style={{ fontSize: 24, fontWeight: 400, color: '#009688', marginTop: 4 }}>
               {metrics.todayBookings} cuộc họp
             </div>
-            <div style={{ fontSize: 11.5, color: '#2563EB', marginTop: 2 }}>Chỉ lịch đã xác nhận trong ngày hiện tại</div>
+            <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>Chỉ lịch đã xác nhận trong ngày hiện tại</div>
           </div>
 
-          <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-            <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Phòng bảo trì hoặc tạm ngưng</div>
-            <div style={{ fontSize: 24, fontWeight: 800, color: '#D97706', marginTop: 4 }}>
+          <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+            <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Phòng bảo trì hoặc tạm ngưng</div>
+            <div style={{ fontSize: 24, fontWeight: 400, color: '#D97706', marginTop: 4 }}>
               {metrics.unavailableRooms} phòng
             </div>
-            <div style={{ fontSize: 11.5, color: '#64748B', marginTop: 2 }}>Theo trạng thái hiện tại trong danh mục</div>
+            <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>Theo trạng thái hiện tại trong danh mục</div>
           </div>
 
-          <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-            <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Công suất khai thác phòng họp</div>
-            <div style={{ fontSize: 24, fontWeight: 800, color: '#7C3AED', marginTop: 4 }}>
+          <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+            <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Công suất khai thác phòng họp</div>
+            <div style={{ fontSize: 24, fontWeight: 400, color: '#7C3AED', marginTop: 4 }}>
               {metrics.utilizationPercent}%
             </div>
             <div style={{ fontSize: 11.5, color: '#7C3AED', marginTop: 2 }}>{metrics.bookedHours} giờ đã đặt hôm nay</div>
@@ -358,7 +357,7 @@ export const MeetingRoomsModule: React.FC = () => {
       {isOverview && (
         <>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12, flexWrap: 'wrap', gap: 10 }}>
-            <h3 style={{ margin: 0, fontSize: 16, fontWeight: 700 }}>Trạng thái phòng họp trực tiếp</h3>
+            <h3 style={{ margin: 0, fontSize: 16, fontWeight: 400 }}>Trạng thái phòng họp trực tiếp</h3>
             <div style={{ display: 'flex', gap: 8 }}>
               {canManageRooms && <Button icon={<DesktopOutlined />} onClick={() => { roomForm.resetFields(); setRoomModalOpen(true); }}>
                 Thêm phòng họp
@@ -384,8 +383,8 @@ export const MeetingRoomsModule: React.FC = () => {
                 <div
                   key={room.key}
                   style={{
-                    background: '#FFFFFF',
-                    border: '1px solid #E2E8F0',
+                    background: 'var(--bg-surface, #FFFFFF)',
+                    border: '1px solid var(--border-color, #E2E8F0)',
                     borderRadius: 8,
                     padding: '18px 20px',
                     display: 'flex',
@@ -396,28 +395,28 @@ export const MeetingRoomsModule: React.FC = () => {
                 >
                   <div>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-                      <div style={{ fontSize: 16, fontWeight: 700, color: '#0F172A' }}>{room.name}</div>
+                      <div style={{ fontSize: 16, fontWeight: 400, color: 'var(--text-primary, #0F172A)' }}>{room.name}</div>
                       <Tag color={isAvailable ? 'success' : 'error'}>
                         {room.status}
                       </Tag>
                     </div>
-                    <div style={{ fontSize: 12.5, color: '#64748B', marginTop: 4 }}>
+                    <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', marginTop: 4 }}>
                       {room.location} · Sức chứa {room.capacity} người
                     </div>
 
                     <div style={{ marginTop: 12 }}>
-                      <div style={{ fontSize: 11.5, color: '#64748B', fontWeight: 600, marginBottom: 6 }}>Trang thiết bị:</div>
+                      <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)', fontWeight: 400, marginBottom: 6 }}>Trang thiết bị:</div>
                       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
                         {(room.equipment || []).map((eq, eIdx) => (
                           <span
                             key={eIdx}
                             style={{
                               fontSize: 11.5,
-                              background: '#F8FAFC',
-                              border: '1px solid #E2E8F0',
+                              background: 'var(--bg-subtle, #F8FAFC)',
+                              border: '1px solid var(--border-color, #E2E8F0)',
                               padding: '2px 8px',
                               borderRadius: 4,
-                              color: '#334155',
+                              color: 'var(--text-secondary, #475569)',
                             }}
                           >
                             <CheckOutlined style={{ color: '#16A34A', marginRight: 4 }} />{eq}
@@ -439,7 +438,7 @@ export const MeetingRoomsModule: React.FC = () => {
             })}
           </div>
 
-          <h3 style={{ margin: '20px 0 12px 0', fontSize: 16, fontWeight: 700 }}>Danh sách lịch họp đang hoạt động</h3>
+          <h3 style={{ margin: '20px 0 12px 0', fontSize: 16, fontWeight: 400 }}>Danh sách lịch họp đang hoạt động</h3>
           <div className="transparent-table-card">
             <KTable dataSource={bookings} columns={bookingColumns} />
           </div>
@@ -485,7 +484,7 @@ export const MeetingRoomsModule: React.FC = () => {
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-              <span style={{ fontWeight: 600, color: '#334155' }}>Chọn ngày xem lịch:</span>
+              <span style={{ fontWeight: 400, color: 'var(--text-secondary, #475569)' }}>Chọn ngày xem lịch:</span>
               <Input
                 type="date"
                 value={calendarDate}
@@ -503,15 +502,15 @@ export const MeetingRoomsModule: React.FC = () => {
           </div>
 
           {/* Time Slot Grid Matrix */}
-          <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, overflowX: 'auto', padding: 16 }}>
+          <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, overflowX: 'auto', padding: 16 }}>
             <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 700 }}>
               <thead>
-                <tr style={{ background: '#F8FAFC', borderBottom: '2px solid #CBD5E1' }}>
-                  <th style={{ padding: '12px 16px', textAlign: 'left', width: 150, color: '#475569', fontSize: 13 }}>Khung giờ</th>
+                <tr style={{ background: 'var(--bg-subtle, #F8FAFC)', borderBottom: '2px solid #CBD5E1' }}>
+                  <th style={{ padding: '12px 16px', textAlign: 'left', width: 150, color: 'var(--text-secondary, #475569)', fontSize: 13 }}>Khung giờ</th>
                   {rooms.map((r) => (
-                    <th key={r.key} style={{ padding: '12px 16px', textAlign: 'left', color: '#0F172A', fontSize: 13.5, fontWeight: 700 }}>
+                    <th key={r.key} style={{ padding: '12px 16px', textAlign: 'left', color: 'var(--text-primary, #0F172A)', fontSize: 13.5, fontWeight: 400 }}>
                       {r.name}
-                      <span style={{ display: 'block', fontSize: 11, fontWeight: 400, color: '#64748B' }}>
+                      <span style={{ display: 'block', fontSize: 11, fontWeight: 400, color: 'var(--text-muted, #64748B)' }}>
                         Sức chứa {r.capacity} người
                       </span>
                     </th>
@@ -520,9 +519,9 @@ export const MeetingRoomsModule: React.FC = () => {
               </thead>
               <tbody>
                 {timeSlots.map((slot, sIdx) => (
-                  <tr key={sIdx} style={{ borderBottom: '1px solid #F1F5F9' }}>
-                    <td style={{ padding: '12px 16px', fontWeight: 600, color: '#64748B', fontSize: 12.5 }}>
-                      <ClockCircleOutlined style={{ marginRight: 6, color: '#2563EB' }} /> {slot}
+                  <tr key={sIdx} style={{ borderBottom: '1px solid var(--border-color, #E2E8F0)' }}>
+                    <td style={{ padding: '12px 16px', fontWeight: 400, color: 'var(--text-muted, #64748B)', fontSize: 12.5 }}>
+                      <ClockCircleOutlined style={{ marginRight: 6, color: '#009688' }} /> {slot}
                     </td>
                     {rooms.map((r) => {
                       const matchBooking = bookings.find((b) => (b.roomKey === r.key || b.roomName === r.name)
@@ -533,14 +532,14 @@ export const MeetingRoomsModule: React.FC = () => {
                           {matchBooking ? (
                             <div
                               style={{
-                                background: '#EFF6FF',
+                                background: 'var(--color-accent-soft, #E0F2F1)',
                                 borderLeft: '4px solid #2563EB',
                                 borderRadius: 4,
                                 padding: '8px 10px',
                                 boxShadow: '0 1px 3px rgba(0,0,0,0.05)',
                               }}
                             >
-                              <div style={{ fontWeight: 700, fontSize: 12.5, color: '#1E40AF' }}>
+                              <div style={{ fontWeight: 400, fontSize: 12.5, color: '#009688' }}>
                                 {matchBooking.meetingTitle}
                               </div>
                               <div style={{ fontSize: 11, color: '#3B82F6', marginTop: 2 }}>
@@ -612,9 +611,9 @@ export const MeetingRoomsModule: React.FC = () => {
             <KTable
               dataSource={filteredHistory}
               columns={[
-                { title: 'Phòng họp', dataIndex: 'roomName', key: 'roomName', render: (n: string) => <strong style={{ color: '#009688' }}>{n}</strong> },
+                { title: 'Phòng họp', dataIndex: 'roomName', key: 'roomName', render: (n: string) => <span style={{ color: '#009688' }}>{n}</span> },
                 { title: 'Tiêu đề cuộc họp', dataIndex: 'meetingTitle', key: 'meetingTitle' },
-                { title: 'Người chủ trì', dataIndex: 'booker', key: 'booker', render: (b: string) => <span style={{ color: '#2563EB', fontWeight: 500 }}>{b}</span> },
+                { title: 'Người chủ trì', dataIndex: 'booker', key: 'booker', render: (b: string) => <span style={{ color: '#009688', fontWeight: 400 }}>{b}</span> },
                 { title: 'Ngày diễn ra', dataIndex: 'date', key: 'date' },
                 { title: 'Khung giờ', dataIndex: 'timeSlot', key: 'timeSlot' },
                 { title: 'Số người', dataIndex: 'participantsCount', key: 'participantsCount', render: (c: number) => `${c} người` },
@@ -628,7 +627,7 @@ export const MeetingRoomsModule: React.FC = () => {
       {/* VIEW 5: SETTINGS (Thiết lập quy định đặt phòng & Hội nghị) */}
       {isSettings && canManageRooms && (
         <div style={{ maxWidth: 840, display: 'flex', flexDirection: 'column', gap: 16 }}>
-          <Card title="Quy định & Chính sách Đặt phòng họp" style={{ borderRadius: 8, border: '1px solid #E2E8F0' }}>
+          <Card title="Quy định và Chính sách Đặt phòng họp" style={{ borderRadius: 8, border: '1px solid var(--border-color, #E2E8F0)' }}>
             <Form form={settingsForm} layout="vertical" initialValues={{ maxDuration: 120, maxAdvanceDays: 14 }}>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
                 <Form.Item label="Thời lượng họp tối đa một lượt" name="maxDuration" rules={[{ required: true }]}>
@@ -638,33 +637,33 @@ export const MeetingRoomsModule: React.FC = () => {
                   <Input type="number" min={1} max={365} suffix="ngày" />
                 </Form.Item>
               </div>
-              <div style={{ border: '1px solid #E2E8F0', borderRadius: 6, padding: 12, color: '#64748B', fontSize: 13 }}>
+              <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 6, padding: 12, color: 'var(--text-muted, #64748B)', fontSize: 13 }}>
                 Tự động hủy sau check-in và thông báo nhắc lịch chưa được kết nối với dịch vụ check-in hoặc gửi thông báo.
               </div>
 
-              <div style={{ borderTop: '1px solid #E2E8F0', paddingTop: 16, marginTop: 8 }}>
-                <h4 style={{ margin: '0 0 12px 0', fontSize: 14, fontWeight: 700, color: '#0F172A' }}>
+              <div style={{ borderTop: '1px solid var(--border-color, #E2E8F0)', paddingTop: 16, marginTop: 8 }}>
+                <h4 style={{ margin: '0 0 12px 0', fontSize: 14, fontWeight: 400, color: 'var(--text-primary, #0F172A)' }}>
                   Tích hợp Nền tảng Hội nghị Trực tuyến
                 </h4>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: '#F8FAFC', padding: '10px 14px', borderRadius: 6 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: 'var(--bg-subtle, #F8FAFC)', padding: '10px 14px', borderRadius: 6 }}>
                     <div>
-                      <strong>Google Meet API</strong>
-                      <div style={{ fontSize: 12, color: '#64748B' }}>Tự động tạo link phòng họp ảo Google Meet khi đặt phòng</div>
+                      <span>Google Meet API</span>
+                      <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>Tự động tạo link phòng họp ảo Google Meet khi đặt phòng</div>
                     </div>
                     <Switch disabled checked={false} />
                   </div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: '#F8FAFC', padding: '10px 14px', borderRadius: 6 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: 'var(--bg-subtle, #F8FAFC)', padding: '10px 14px', borderRadius: 6 }}>
                     <div>
-                      <strong>Microsoft Teams Integration</strong>
-                      <div style={{ fontSize: 12, color: '#64748B' }}>Đồng bộ lịch phòng họp với Microsoft Outlook 365</div>
+                      <span>Microsoft Teams Integration</span>
+                      <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>Đồng bộ lịch phòng họp với Microsoft Outlook 365</div>
                     </div>
                     <Switch disabled checked={false} />
                   </div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: '#F8FAFC', padding: '10px 14px', borderRadius: 6 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: 'var(--bg-subtle, #F8FAFC)', padding: '10px 14px', borderRadius: 6 }}>
                     <div>
-                      <strong>Thông báo qua Kênh Chat Nội bộ</strong>
-                      <div style={{ fontSize: 12, color: '#64748B' }}>Gửi bot thông báo lịch họp đến kênh #thông-báo-chung</div>
+                      <span>Thông báo qua Kênh Chat Nội bộ</span>
+                      <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>Gửi bot thông báo lịch họp đến kênh #thông-báo-chung</div>
                     </div>
                     <Switch disabled checked={false} />
                   </div>
@@ -700,7 +699,7 @@ export const MeetingRoomsModule: React.FC = () => {
             <Input placeholder="Ví dụ: Họp bàn chiến lược kinh doanh Q3" />
           </Form.Item>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-            <div style={{ paddingTop: 5, color: '#64748B', fontSize: 13 }}>Người đặt: {user?.name || 'Tài khoản hiện tại'}</div>
+            <div style={{ paddingTop: 5, color: 'var(--text-muted, #64748B)', fontSize: 13 }}>Người đặt: {user?.name || 'Tài khoản hiện tại'}</div>
             <Form.Item name="participantsCount" label="Số người tham gia" rules={[{ required: true, message: 'Nhập số người tham gia' }]}>
               <Input type="number" min={1} />
             </Form.Item>

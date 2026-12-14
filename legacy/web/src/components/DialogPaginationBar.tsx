@@ -54,7 +54,7 @@ export const DialogPaginationBar: React.FC<{
         gap: 8,
       }}
     >
-      <span style={{ fontSize: 12, color: '#64748B' }}>
+      <span style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>
         Hiển thị {start}-{end} / {total} {unitLabel}
       </span>
       <Pagination

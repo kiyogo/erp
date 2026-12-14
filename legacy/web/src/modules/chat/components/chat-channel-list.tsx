@@ -77,7 +77,7 @@ export function ChatChannelList({
           <ShieldCheck style={{ width: '16px', height: '16px', color: '#5865f2', flexShrink: 0 }} />
           <span
             style={{
-              fontWeight: 700,
+              fontWeight: 400,
               fontSize: '15px',
               color: '#f2f3f5',
               overflow: 'hidden',
@@ -126,7 +126,7 @@ export function ChatChannelList({
               justifyContent: 'space-between',
               padding: '4px 8px',
               fontSize: '12px',
-              fontWeight: 700,
+              fontWeight: 400,
               color: '#949ba4',
               textTransform: 'uppercase',
               letterSpacing: '0.02em',
@@ -162,7 +162,7 @@ export function ChatChannelList({
                       padding: '6px 10px',
                       borderRadius: '4px',
                       fontSize: '14px',
-                      fontWeight: 500,
+                      fontWeight: 400,
                       background: isActive ? '#404249' : 'transparent',
                       color: isActive ? '#ffffff' : '#949ba4',
                       border: 'none',
@@ -196,7 +196,7 @@ export function ChatChannelList({
                           backgroundColor: '#f23f43',
                           color: '#ffffff',
                           fontSize: '10px',
-                          fontWeight: 'bold',
+                          fontWeight: 400,
                           padding: '1px 6px',
                           borderRadius: '9999px',
                         }}
@@ -223,7 +223,7 @@ export function ChatChannelList({
                 justifyContent: 'space-between',
                 padding: '4px 8px',
                 fontSize: '12px',
-                fontWeight: 700,
+                fontWeight: 400,
                 color: '#949ba4',
                 textTransform: 'uppercase',
                 letterSpacing: '0.02em',
@@ -259,7 +259,7 @@ export function ChatChannelList({
                         padding: '6px 10px',
                         borderRadius: '4px',
                         fontSize: '14px',
-                        fontWeight: 500,
+                        fontWeight: 400,
                         background: isActive ? '#404249' : 'transparent',
                         color: isActive ? '#ffffff' : '#949ba4',
                         border: 'none',

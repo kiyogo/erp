@@ -8,6 +8,15 @@
 .theme-dark {
   color-scheme: dark;
 
+  --bg-page: #0D1117;
+  --bg-surface: #161B22;
+  --bg-subtle: #1E2633;
+  --border-color: #2B3442;
+  --text-primary: #E6EDF3;
+  --text-secondary: #B4C0CE;
+  --text-muted: #9BA7B4;
+  --color-accent-soft: rgba(0, 150, 136, 0.2);
+
   --color-bg: #0D1117;
   --color-bg-sub: #161B22;
   --color-bg-container: #161B22;

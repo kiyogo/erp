@@ -116,19 +116,19 @@ export const StrategicRoadmapModule: React.FC = () => {
       key: 'okrCode',
       width: 140,
       render: (code: string) => (
-        <span style={{ fontWeight: 700, color: '#009688', display: 'flex', alignItems: 'center', gap: 6, fontFamily: 'monospace' }}>
+        <span style={{ fontWeight: 400, color: '#009688', display: 'flex', alignItems: 'center', gap: 6, fontFamily: 'monospace' }}>
           <AimOutlined /> {code}
         </span>
       ),
     },
     {
-      title: 'Mục tiêu chiến lược & Trụ cột',
+      title: 'Mục tiêu chiến lược và Trụ cột',
       key: 'okr',
       render: (_: any, record: OKRItem) => (
         <div>
-          <div style={{ fontWeight: 700, color: '#0F172A', fontSize: 13.5 }}>{record.title}</div>
-          <div style={{ fontSize: 12, color: '#1E40AF', marginTop: 2 }}>
-            Trụ cột: <strong>{record.pillar}</strong> · Người phụ trách: <strong>{record.owner}</strong>
+          <div style={{ fontWeight: 400, color: 'var(--text-primary, #0F172A)', fontSize: 13.5 }}>{record.title}</div>
+          <div style={{ fontSize: 12, color: '#009688', marginTop: 2 }}>
+            Trụ cột: <span>{record.pillar}</span> · Người phụ trách: <span>{record.owner}</span>
           </div>
         </div>
       ),
@@ -139,7 +139,7 @@ export const StrategicRoadmapModule: React.FC = () => {
       key: 'targetMetric',
       width: 260,
       render: (met: string) => (
-        <span style={{ fontWeight: 600, color: '#334155', fontSize: 12.5 }}>
+        <span style={{ fontWeight: 400, color: 'var(--text-secondary, #475569)', fontSize: 12.5 }}>
           {met}
         </span>
       ),
@@ -151,8 +151,8 @@ export const StrategicRoadmapModule: React.FC = () => {
       render: (_: any, record: OKRItem) => (
         <div style={{ width: 150 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, marginBottom: 4 }}>
-            <span style={{ fontWeight: 800, color: '#009688' }}>{Number(record.progressPct) || 0}%</span>
-            <span style={{ color: '#64748B' }}>Hạn: {record.deadline}</span>
+            <span style={{ fontWeight: 400, color: '#009688' }}>{Number(record.progressPct) || 0}%</span>
+            <span style={{ color: 'var(--text-muted, #64748B)' }}>Hạn: {record.deadline}</span>
           </div>
           <div style={{ background: '#E2E8F0', height: 6, borderRadius: 3, overflow: 'hidden' }}>
             <div
@@ -186,7 +186,6 @@ export const StrategicRoadmapModule: React.FC = () => {
       width: 110,
       render: (_: any, record: OKRItem) => (
         <Button
-          size="small"
           icon={<EyeOutlined />}
           onClick={() => {
             setSelectedOkr(record);
@@ -203,33 +202,33 @@ export const StrategicRoadmapModule: React.FC = () => {
     <div style={{ padding: '16px 10px', width: '100%', boxSizing: 'border-box' }}>
       {/* KPI metric cards */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 14, marginBottom: 16 }}>
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Tiến độ hoàn thành OKR bình quân</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#009688', marginTop: 4 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Tiến độ hoàn thành OKR bình quân</div>
+          <div style={{ fontSize: 24, fontWeight: 400, color: '#009688', marginTop: 4 }}>
             {metrics.averageProgress === null ? 'Chưa có dữ liệu' : `${metrics.averageProgress}%`}
           </div>
           <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>{metrics.totalCount} mục tiêu có dữ liệu</div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Mục tiêu hoàn thành</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#16A34A', marginTop: 4 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Mục tiêu hoàn thành</div>
+          <div style={{ fontSize: 24, fontWeight: 400, color: '#16A34A', marginTop: 4 }}>
             {metrics.completedCount} mục tiêu
           </div>
           <div style={{ fontSize: 11.5, color: '#16A34A', marginTop: 2 }}>Tiến độ đạt 100%</div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Trụ cột chiến lược then chốt</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#1E40AF', marginTop: 4 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Trụ cột chiến lược then chốt</div>
+          <div style={{ fontSize: 24, fontWeight: 400, color: '#009688', marginTop: 4 }}>
             {metrics.pillarCount} trụ cột có mục tiêu
           </div>
-          <div style={{ fontSize: 11.5, color: '#1E40AF', marginTop: 2 }}>{metrics.totalCount} mục tiêu chiến lược</div>
+          <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>{metrics.totalCount} mục tiêu chiến lược</div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Mục tiêu cần tăng tốc</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#7C3AED', marginTop: 4 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Mục tiêu cần tăng tốc</div>
+          <div style={{ fontSize: 24, fontWeight: 400, color: '#7C3AED', marginTop: 4 }}>
             {metrics.overdueCount} mục tiêu
           </div>
           <div style={{ fontSize: 11.5, color: '#7C3AED', marginTop: 2 }}>Hạn chót đã qua, tiến độ dưới 100%</div>
@@ -248,13 +247,12 @@ export const StrategicRoadmapModule: React.FC = () => {
           ].map((tab) => (
             <Button
               key={tab.key}
-              size="small"
               onClick={() => setFilterPillar(tab.key)}
               style={{
                 backgroundColor: filterPillar === tab.key ? '#E0F2F1' : '#FFFFFF',
                 borderColor: filterPillar === tab.key ? '#009688' : '#CBD5E1',
                 color: filterPillar === tab.key ? '#00796B' : '#475569',
-                fontWeight: filterPillar === tab.key ? 700 : 500,
+                fontWeight: 400,
               }}
             >
               {tab.label}
@@ -373,38 +371,38 @@ export const StrategicRoadmapModule: React.FC = () => {
       >
         {selectedOkr && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-            <div style={{ background: '#F8FAFC', padding: 16, borderRadius: 8, border: '1px solid #E2E8F0' }}>
-              <div style={{ fontSize: 13, color: '#009688', fontWeight: 800 }}>MÃ OKR: {selectedOkr.okrCode}</div>
-              <div style={{ fontSize: 17, fontWeight: 800, color: '#0F172A', marginTop: 4 }}>
+            <div style={{ background: 'var(--bg-subtle, #F8FAFC)', padding: 16, borderRadius: 8, border: '1px solid var(--border-color, #E2E8F0)' }}>
+              <div style={{ fontSize: 13, color: '#009688', fontWeight: 400 }}>MÃ OKR: {selectedOkr.okrCode}</div>
+              <div style={{ fontSize: 17, fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginTop: 4 }}>
                 {selectedOkr.title}
               </div>
-              <div style={{ fontSize: 12, color: '#64748B', marginTop: 4 }}>
-                Trụ cột: <strong>{selectedOkr.pillar}</strong> · Thời hạn: <strong>{selectedOkr.deadline}</strong>
+              <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 4 }}>
+                Trụ cột: <span>{selectedOkr.pillar}</span> · Thời hạn: <span>{selectedOkr.deadline}</span>
               </div>
             </div>
 
-            <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 14 }}>
-              <div style={{ fontSize: 13, fontWeight: 700, color: '#0F172A', marginBottom: 10 }}>
+            <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14 }}>
+              <div style={{ fontSize: 13, fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginBottom: 10 }}>
                 Chỉ Số Đo Lường &amp; Nhân Sự Phụ Trách:
               </div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8, fontSize: 13 }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                  <span style={{ color: '#64748B' }}>Người phụ trách:</span>
-                  <span style={{ fontWeight: 600, color: '#0F172A' }}>{selectedOkr.owner}</span>
+                  <span style={{ color: 'var(--text-muted, #64748B)' }}>Người phụ trách:</span>
+                  <span style={{ fontWeight: 400, color: 'var(--text-primary, #0F172A)' }}>{selectedOkr.owner}</span>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                  <span style={{ color: '#64748B' }}>Tiến độ thực hiện:</span>
-                  <span style={{ fontWeight: 800, color: '#009688' }}>{selectedOkr.progressPct}%</span>
+                  <span style={{ color: 'var(--text-muted, #64748B)' }}>Tiến độ thực hiện:</span>
+                  <span style={{ fontWeight: 400, color: '#009688' }}>{selectedOkr.progressPct}%</span>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                  <span style={{ color: '#64748B' }}>Đánh giá:</span>
+                  <span style={{ color: 'var(--text-muted, #64748B)' }}>Đánh giá:</span>
                   <Tag color={strategicOkrStatus(Number(selectedOkr.progressPct), selectedOkr.deadline) === 'Hoàn thành' ? 'success' : strategicOkrStatus(Number(selectedOkr.progressPct), selectedOkr.deadline) === 'Cần tăng tốc' ? 'warning' : 'processing'}>
                     {strategicOkrStatus(Number(selectedOkr.progressPct), selectedOkr.deadline)}
                   </Tag>
                 </div>
                 <div style={{ marginTop: 6 }}>
-                  <span style={{ color: '#64748B' }}>Key Result:</span>
-                  <div style={{ color: '#0F172A', marginTop: 4, background: '#F8FAFC', padding: 10, borderRadius: 6, fontWeight: 600 }}>
+                  <span style={{ color: 'var(--text-muted, #64748B)' }}>Key Result:</span>
+                  <div style={{ color: 'var(--text-primary, #0F172A)', marginTop: 4, background: 'var(--bg-subtle, #F8FAFC)', padding: 10, borderRadius: 6, fontWeight: 400 }}>
                     {selectedOkr.targetMetric}
                   </div>
                 </div>

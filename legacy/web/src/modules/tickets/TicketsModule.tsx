@@ -188,10 +188,10 @@ export const TicketsModule: React.FC = () => {
       key: 'code',
       render: (_: any, ticket: HelpdeskTicket) => (
         <div>
-          <div style={{ fontWeight: 700, color: '#009688', fontSize: 13.5, display: 'flex', alignItems: 'center', gap: 6 }}>
+          <div style={{ fontWeight: 400, color: '#009688', fontSize: 13.5, display: 'flex', alignItems: 'center', gap: 6 }}>
             <CustomerServiceOutlined /> {ticket.code}
           </div>
-          <div style={{ fontSize: 11.5, color: '#64748B', marginTop: 2 }}>{formatHelpdeskTimestamp(ticket.createdDate)}</div>
+          <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>{formatHelpdeskTimestamp(ticket.createdDate)}</div>
         </div>
       ),
     },
@@ -200,8 +200,8 @@ export const TicketsModule: React.FC = () => {
       key: 'title',
       render: (_: any, ticket: HelpdeskTicket) => (
         <div>
-          <div style={{ fontWeight: 600, color: '#0F172A', fontSize: 13 }}>{ticket.title}</div>
-          {ticket.description && <div style={{ fontSize: 11.5, color: '#64748B' }}>{ticket.description}</div>}
+          <div style={{ fontWeight: 400, color: 'var(--text-primary, #0F172A)', fontSize: 13 }}>{ticket.title}</div>
+          {ticket.description && <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)' }}>{ticket.description}</div>}
         </div>
       ),
     },
@@ -210,8 +210,8 @@ export const TicketsModule: React.FC = () => {
       key: 'requester',
       render: (_: any, ticket: HelpdeskTicket) => (
         <div>
-          <div style={{ fontWeight: 600, color: '#0F172A' }}>{ticket.requester}</div>
-          <div style={{ fontSize: 11.5, color: '#2563EB' }}>{ticket.department}</div>
+          <div style={{ fontWeight: 400, color: 'var(--text-primary, #0F172A)' }}>{ticket.requester}</div>
+          <div style={{ fontSize: 11.5, color: '#009688' }}>{ticket.department}</div>
         </div>
       ),
     },
@@ -241,12 +241,11 @@ export const TicketsModule: React.FC = () => {
       width: 180,
       render: (_: any, ticket: HelpdeskTicket) => (
         <div style={{ display: 'flex', gap: 6 }}>
-          <Button size="small" icon={<EyeOutlined />} onClick={() => { setSelectedTicket(ticket); setDrawerOpen(true); }}>
+          <Button icon={<EyeOutlined />} onClick={() => { setSelectedTicket(ticket); setDrawerOpen(true); }}>
             Chi tiết
           </Button>
           {['Mới tạo', 'Đang xử lý'].includes(ticket.status) && (
             <Button
-              size="small"
               type="primary"
               disabled={saving}
               loading={saving && selectedTicket?.key === ticket.key}
@@ -264,25 +263,25 @@ export const TicketsModule: React.FC = () => {
   return (
     <div style={{ padding: '16px 10px', width: '100%', boxSizing: 'border-box' }}>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 14, marginBottom: 16 }}>
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Tổng số ticket tiếp nhận</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#009688', marginTop: 4 }}>{metrics.total} ticket</div>
-          <div style={{ fontSize: 11.5, color: '#64748B', marginTop: 2 }}>Dữ liệu từ phiếu đã lưu</div>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Tổng số ticket tiếp nhận</div>
+          <div style={{ fontSize: 24, fontWeight: 400, color: '#009688', marginTop: 4 }}>{metrics.total} ticket</div>
+          <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>Dữ liệu từ phiếu đã lưu</div>
         </div>
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Ticket đang xử lý</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#1E40AF', marginTop: 4 }}>{metrics.openCount} yêu cầu</div>
-          <div style={{ fontSize: 11.5, color: '#64748B', marginTop: 2 }}>{metrics.completedCount} yêu cầu đã hoàn tất</div>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Ticket đang xử lý</div>
+          <div style={{ fontSize: 24, fontWeight: 400, color: '#009688', marginTop: 4 }}>{metrics.openCount} yêu cầu</div>
+          <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>{metrics.completedCount} yêu cầu đã hoàn tất</div>
         </div>
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Thời gian phản hồi bình quân đã ghi nhận</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#16A34A', marginTop: 4 }}>{formatHelpdeskDuration(metrics.averageResponseMinutes)}</div>
-          <div style={{ fontSize: 11.5, color: '#64748B', marginTop: 2 }}>Tính theo thời điểm tiếp nhận đã lưu</div>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Thời gian phản hồi bình quân đã ghi nhận</div>
+          <div style={{ fontSize: 24, fontWeight: 400, color: '#16A34A', marginTop: 4 }}>{formatHelpdeskDuration(metrics.averageResponseMinutes)}</div>
+          <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>Tính theo thời điểm tiếp nhận đã lưu</div>
         </div>
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Ticket khẩn cấp</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: metrics.urgentCount > 0 ? '#DC2626' : '#16A34A', marginTop: 4 }}>{metrics.urgentCount} yêu cầu</div>
-          <div style={{ fontSize: 11.5, color: '#64748B', marginTop: 2 }}>Thời gian xử lý bình quân: {formatHelpdeskDuration(metrics.averageResolutionMinutes)}</div>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Ticket khẩn cấp</div>
+          <div style={{ fontSize: 24, fontWeight: 400, color: metrics.urgentCount > 0 ? '#DC2626' : '#16A34A', marginTop: 4 }}>{metrics.urgentCount} yêu cầu</div>
+          <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>Thời gian xử lý bình quân: {formatHelpdeskDuration(metrics.averageResolutionMinutes)}</div>
         </div>
       </div>
 
@@ -298,13 +297,12 @@ export const TicketsModule: React.FC = () => {
           ].map((tab) => (
             <Button
               key={tab.key}
-              size="small"
               onClick={() => setFilterTab(tab.key)}
               style={{
                 backgroundColor: filterTab === tab.key ? '#E0F2F1' : '#FFFFFF',
                 borderColor: filterTab === tab.key ? '#009688' : '#CBD5E1',
                 color: filterTab === tab.key ? '#00796B' : '#475569',
-                fontWeight: filterTab === tab.key ? 700 : 500,
+                fontWeight: 400,
               }}
             >
               {tab.label}
@@ -379,7 +377,7 @@ export const TicketsModule: React.FC = () => {
           </Form.Item>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
             <Form.Item label="Người gửi yêu cầu">
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8, minHeight: 32, color: '#334155' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, minHeight: 32, color: 'var(--text-secondary, #475569)' }}>
                 <UserOutlined /> {user?.name || 'Chưa xác định tài khoản'}
               </div>
             </Form.Item>
@@ -399,41 +397,41 @@ export const TicketsModule: React.FC = () => {
       <Drawer title="Chi tiết phiếu yêu cầu hỗ trợ" open={drawerOpen} onClose={() => setDrawerOpen(false)} width={580}>
         {selectedTicket && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-            <div style={{ background: '#F8FAFC', padding: 16, borderRadius: 8, border: '1px solid #E2E8F0' }}>
+            <div style={{ background: 'var(--bg-subtle, #F8FAFC)', padding: 16, borderRadius: 8, border: '1px solid var(--border-color, #E2E8F0)' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
                 <div>
-                  <div style={{ fontSize: 13, color: '#009688', fontWeight: 800 }}>MÃ TICKET: {selectedTicket.code}</div>
-                  <div style={{ fontSize: 17, fontWeight: 800, color: '#0F172A', marginTop: 4 }}>{selectedTicket.title}</div>
+                  <div style={{ fontSize: 13, color: '#009688', fontWeight: 400 }}>MÃ TICKET: {selectedTicket.code}</div>
+                  <div style={{ fontSize: 17, fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginTop: 4 }}>{selectedTicket.title}</div>
                 </div>
                 <Tag color={selectedTicket.status === 'Đã hoàn thành' ? 'success' : selectedTicket.status === 'Mới tạo' ? 'warning' : 'processing'}>
                   {selectedTicket.status}
                 </Tag>
               </div>
-              <div style={{ fontSize: 12, color: '#64748B', marginTop: 8 }}>
-                Người gửi: <strong>{selectedTicket.requester}</strong> · Phòng ban: <strong>{selectedTicket.department}</strong>
+              <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 8 }}>
+                Người gửi: <span>{selectedTicket.requester}</span> · Phòng ban: <span>{selectedTicket.department}</span>
               </div>
-              <div style={{ marginTop: 10, color: '#334155', whiteSpace: 'pre-wrap' }}>{selectedTicket.description || 'Chưa có mô tả chi tiết.'}</div>
+              <div style={{ marginTop: 10, color: 'var(--text-secondary, #475569)', whiteSpace: 'pre-wrap' }}>{selectedTicket.description || 'Chưa có mô tả chi tiết.'}</div>
             </div>
 
-            <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 14 }}>
-              <div style={{ fontSize: 13, fontWeight: 700, color: '#0F172A', marginBottom: 8 }}>Thời gian xử lý đã ghi nhận</div>
+            <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14 }}>
+              <div style={{ fontSize: 13, fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginBottom: 8 }}>Thời gian xử lý đã ghi nhận</div>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, fontSize: 12.5 }}>
-                <div>Ngày tạo: <strong>{formatHelpdeskTimestamp(selectedTicket.createdDate)}</strong></div>
+                <div>Ngày tạo: <span>{formatHelpdeskTimestamp(selectedTicket.createdDate)}</span></div>
                 <div>Mức độ ưu tiên: <Tag color={selectedTicket.priority === 'Khẩn cấp' ? 'error' : selectedTicket.priority === 'Cao' ? 'warning' : 'default'}>{selectedTicket.priority}</Tag></div>
-                <div>Tiếp nhận: <strong>{formatHelpdeskTimestamp(selectedTicket.acceptedAt, 'Chưa tiếp nhận')}</strong></div>
-                <div>Hoàn tất: <strong>{formatHelpdeskTimestamp(selectedTicket.resolvedAt, 'Chưa hoàn tất')}</strong></div>
-                <div>Thời gian phản hồi: <strong>{formatHelpdeskDuration(helpdeskMinutesBetween(selectedTicket.createdDate, selectedTicket.acceptedAt))}</strong></div>
-                <div>Thời gian xử lý: <strong>{formatHelpdeskDuration(helpdeskMinutesBetween(selectedTicket.createdDate, selectedTicket.resolvedAt))}</strong></div>
+                <div>Tiếp nhận: <span>{formatHelpdeskTimestamp(selectedTicket.acceptedAt, 'Chưa tiếp nhận')}</span></div>
+                <div>Hoàn tất: <span>{formatHelpdeskTimestamp(selectedTicket.resolvedAt, 'Chưa hoàn tất')}</span></div>
+                <div>Thời gian phản hồi: <span>{formatHelpdeskDuration(helpdeskMinutesBetween(selectedTicket.createdDate, selectedTicket.acceptedAt))}</span></div>
+                <div>Thời gian xử lý: <span>{formatHelpdeskDuration(helpdeskMinutesBetween(selectedTicket.createdDate, selectedTicket.resolvedAt))}</span></div>
               </div>
             </div>
 
-            <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 14 }}>
-              <div style={{ fontSize: 13, fontWeight: 700, color: '#0F172A', marginBottom: 8 }}>Lịch sử ticket</div>
-              {(selectedTicket.history || []).length === 0 && <div style={{ color: '#64748B', fontSize: 12.5 }}>Ticket cũ chưa có lịch sử chi tiết.</div>}
+            <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14 }}>
+              <div style={{ fontSize: 13, fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginBottom: 8 }}>Lịch sử ticket</div>
+              {(selectedTicket.history || []).length === 0 && <div style={{ color: 'var(--text-muted, #64748B)', fontSize: 12.5 }}>Ticket cũ chưa có lịch sử chi tiết.</div>}
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                 {(selectedTicket.history || []).map((entry, index) => (
                   <div key={`${entry.at}-${index}`} style={{ display: 'grid', gridTemplateColumns: '140px 1fr', gap: 8, fontSize: 12.5 }}>
-                    <strong style={{ color: '#009688' }}>{formatHelpdeskTimestamp(entry.at)}</strong>
+                    <span style={{ color: '#009688' }}>{formatHelpdeskTimestamp(entry.at)}</span>
                     <span>{entry.action} · {entry.actor}</span>
                   </div>
                 ))}

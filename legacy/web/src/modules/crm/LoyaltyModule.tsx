@@ -138,8 +138,8 @@ export const LoyaltyModule: React.FC = () => {
 
   return <div aria-busy={loading} style={{ padding: '16px 10px', width: '100%', boxSizing: 'border-box' }}>
     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12, flexWrap: 'wrap', marginBottom: 14 }}>
-      <div><h1 style={{ margin: 0, fontSize: 20, color: '#0F172A' }}>Tích điểm và trả thưởng</h1>
-        <div style={{ marginTop: 4, fontSize: 13, color: '#64748B' }}>Ghi nhận điểm, đổi thưởng và xác nhận trao theo khách hàng.</div></div>
+      <div><h1 style={{ margin: 0, fontSize: 20, color: 'var(--text-primary, #0F172A)' }}>Tích điểm và trả thưởng</h1>
+        <div style={{ marginTop: 4, fontSize: 13, color: 'var(--text-muted, #64748B)' }}>Ghi nhận điểm, đổi thưởng và xác nhận trao theo khách hàng.</div></div>
       <Button icon={<ReloadOutlined />} loading={loading} onClick={() => void loadData()}>Làm mới</Button>
     </div>
     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 12, marginBottom: 16 }}>
@@ -147,8 +147,8 @@ export const LoyaltyModule: React.FC = () => {
         ['Khách hàng', customers.length.toLocaleString('vi-VN')],
         ['Tổng điểm hiện có', customers.reduce((sum, item) => sum + BigInt(item.balance), 0n).toLocaleString('vi-VN')],
         ['Phần thưởng chờ trao', entries.filter((item) => item.type === 'redeem' && item.status === 'Chờ trao').length.toLocaleString('vi-VN')],
-      ].map(([label, value]) => <div key={String(label)} style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 14 }}>
-        <div style={{ color: '#64748B', fontSize: 12 }}>{label}</div><div style={{ color: '#009688', fontSize: 22 }}>{value}</div>
+      ].map(([label, value]) => <div key={String(label)} style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14 }}>
+        <div style={{ color: 'var(--text-muted, #64748B)', fontSize: 12 }}>{label}</div><div style={{ color: '#009688', fontSize: 22 }}>{value}</div>
       </div>)}
     </div>
     {loadError && <div role="alert" style={{ color: '#B91C1C', marginBottom: 12 }}>Không tải được số dư mới nhất. Hãy làm mới trước khi tiếp tục.</div>}

@@ -128,7 +128,7 @@ export const ExportMenuButton: React.FC<ExportMenuButtonProps> = ({
             <span>Xuất PDF (Tiếng Việt)</span>
           </button>
           <button type="button" role="menuitem" style={itemStyle} onClick={() => runExport('json')}>
-            <CodeOutlined style={{ color: '#64748B' }} />
+            <CodeOutlined style={{ color: 'var(--text-muted, #64748B)' }} />
             <span>Xuất JSON</span>
           </button>
           {extraActions && extraActions.length > 0 && extraActions.map((act) => (

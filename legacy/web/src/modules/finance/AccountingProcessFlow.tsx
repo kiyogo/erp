@@ -35,8 +35,8 @@ export const AccountingProcessFlow: React.FC<{
     <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
       <Card style={{ borderRadius: 8 }}>
         <div style={{ marginBottom: 14 }}>
-          <div style={{ fontSize: 15, color: '#0F172A' }}>{title}</div>
-          <div style={{ fontSize: 12.5, color: '#64748B', marginTop: 2 }}>{subtitle}</div>
+          <div style={{ fontSize: 15, color: 'var(--text-primary, #0F172A)' }}>{title}</div>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>{subtitle}</div>
         </div>
 
         <div style={{ display: 'flex', alignItems: 'stretch', flexWrap: 'wrap', gap: 10 }}>
@@ -50,10 +50,10 @@ export const AccountingProcessFlow: React.FC<{
                 style={{
                   flex: '1 1 180px',
                   minWidth: 175,
-                  border: '1px solid #E2E8F0',
+                  border: '1px solid var(--border-color, #E2E8F0)',
                   borderRadius: 8,
                   padding: 14,
-                  background: '#FFFFFF',
+                  background: 'var(--bg-surface, #FFFFFF)',
                   cursor: 'pointer',
                   display: 'flex',
                   flexDirection: 'column',
@@ -68,8 +68,8 @@ export const AccountingProcessFlow: React.FC<{
                       <span style={{ fontSize: 12, color: '#009688' }}>{step.count} hồ sơ</span>
                     )}
                   </div>
-                  <div style={{ fontSize: 13.5, color: '#0F172A', marginBottom: 4 }}>{step.title}</div>
-                  <div style={{ fontSize: 12, color: '#64748B', lineHeight: 1.45 }}>{step.description}</div>
+                  <div style={{ fontSize: 13.5, color: 'var(--text-primary, #0F172A)', marginBottom: 4 }}>{step.title}</div>
+                  <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', lineHeight: 1.45 }}>{step.description}</div>
                 </div>
                 <div style={{ fontSize: 12, color: '#009688' }}>{step.actionLabel || 'Mở nghiệp vụ'}</div>
               </div>
@@ -168,8 +168,8 @@ export const QuickAccountingButton: React.FC = () => {
       <Modal title="Thêm nhanh nghiệp vụ kế toán" open={open} onCancel={() => setOpen(false)} footer={null} width={760}>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 14, marginTop: 14 }}>
           {QUICK_GROUPS.map((section) => (
-            <div key={section.group} style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 12 }}>
-              <div style={{ fontSize: 13, color: '#0F172A', marginBottom: 10 }}>{section.group}</div>
+            <div key={section.group} style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 12 }}>
+              <div style={{ fontSize: 13, color: 'var(--text-primary, #0F172A)', marginBottom: 10 }}>{section.group}</div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                 {section.items.map((item) => (
                   <Button

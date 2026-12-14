@@ -282,8 +282,8 @@ export const EmployeeContractsModule: React.FC = () => {
             {record.partyBType === 'organization' ? <ShopOutlined /> : <FileProtectOutlined />}
           </div>
           <div>
-            <div style={{ fontWeight: 700, color: '#0F172A', fontSize: 13.5 }}>{record.name}</div>
-            <div style={{ fontSize: 11.5, color: '#009688', fontWeight: 600, display: 'flex', alignItems: 'center', gap: 6, marginTop: 2 }}>
+            <div style={{ fontWeight: 400, color: 'var(--text-primary, #0F172A)', fontSize: 13.5 }}>{record.name}</div>
+            <div style={{ fontSize: 11.5, color: '#009688', fontWeight: 400, display: 'flex', alignItems: 'center', gap: 6, marginTop: 2 }}>
               <code>{record.code}</code>
               <Tag color={record.partyBType === 'organization' ? 'blue' : 'cyan'} style={{ margin: 0, fontSize: 10.5, lineHeight: '18px' }}>{record.type}</Tag>
             </div>
@@ -299,14 +299,14 @@ export const EmployeeContractsModule: React.FC = () => {
       render: (_: any, record: EnterpriseContractItem) => (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
           <div style={{ fontSize: 11.5 }}>
-            <span style={{ color: '#64748B' }}>Tôi </span>
+            <span style={{ color: 'var(--text-muted, #64748B)' }}>Tôi </span>
             {record.employeeSignStatus === 'Đã ký' ? (
-              <span style={{ color: '#16A34A', fontWeight: 600 }}>
+              <span style={{ color: '#16A34A', fontWeight: 400 }}>
                 <CheckCircleOutlined style={{ marginRight: 3 }} />
                 Đã ký số
               </span>
             ) : (
-              <span style={{ color: '#D97706', fontWeight: 500 }}>
+              <span style={{ color: '#D97706', fontWeight: 400 }}>
                 <ClockCircleOutlined style={{ marginRight: 3 }} />
                 Chưa ký
               </span>
@@ -314,14 +314,14 @@ export const EmployeeContractsModule: React.FC = () => {
           </div>
 
           <div style={{ fontSize: 11.5 }}>
-            <span style={{ color: '#64748B' }}>Doanh nghiệp </span>
+            <span style={{ color: 'var(--text-muted, #64748B)' }}>Doanh nghiệp </span>
             {record.companySignStatus === 'Đã ký' ? (
-              <span style={{ color: '#16A34A', fontWeight: 600 }}>
+              <span style={{ color: '#16A34A', fontWeight: 400 }}>
                 <CheckCircleOutlined style={{ marginRight: 3 }} />
                 Đã duyệt
               </span>
             ) : (
-              <span style={{ color: '#D97706', fontWeight: 500 }}>
+              <span style={{ color: '#D97706', fontWeight: 400 }}>
                 <ClockCircleOutlined style={{ marginRight: 3 }} />
                 Chờ ký
               </span>
@@ -344,7 +344,6 @@ export const EmployeeContractsModule: React.FC = () => {
       render: (_: any, record: EnterpriseContractItem) => (
         <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
           <Button
-            size="small"
             icon={<EyeOutlined />}
             onClick={() => {
               setSelectedContract(record);
@@ -355,7 +354,6 @@ export const EmployeeContractsModule: React.FC = () => {
           </Button>
 
           <Button
-            size="small"
             type="primary"
             icon={<EditOutlined />}
             onClick={() => handleOpenEditSignModal(record)}
@@ -365,7 +363,6 @@ export const EmployeeContractsModule: React.FC = () => {
           </Button>
 
           <Button
-            size="small"
             icon={<DownloadOutlined />}
             title="Tải hợp đồng"
             onClick={() => handleDownloadContract(record)}
@@ -444,10 +441,10 @@ export const EmployeeContractsModule: React.FC = () => {
               <EditOutlined />
             </div>
             <div>
-              <div style={{ fontSize: 16, fontWeight: 700, color: '#1E293B' }}>
+              <div style={{ fontSize: 16, fontWeight: 400, color: 'var(--text-primary, #0F172A)' }}>
                 Ký số &amp; xác thực hợp đồng: {editingContract?.code || ''}
               </div>
-              <div style={{ fontSize: 12, color: '#64748B', fontWeight: 400 }}>
+              <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>
                 Xem thông tin chi tiết, tải văn bản về hoặc thực hiện ký số / tải tệp đã ký lên hệ thống
               </div>
             </div>
@@ -473,7 +470,7 @@ export const EmployeeContractsModule: React.FC = () => {
             key="sign"
             type="primary"
             onClick={handleSaveAndSign}
-            style={{ backgroundColor: '#009688', borderColor: '#009688', fontWeight: 600, padding: '0 20px' }}
+            style={{ backgroundColor: '#009688', borderColor: '#009688', fontWeight: 400, padding: '0 20px' }}
           >
             Xác nhận ký số &amp; gửi duyệt
           </Button>,
@@ -482,39 +479,39 @@ export const EmployeeContractsModule: React.FC = () => {
         {editingContract && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
             <div>
-              <div style={{ fontSize: 15, fontWeight: 700, color: '#0F172A' }}>{editingContract.name}</div>
+              <div style={{ fontSize: 15, fontWeight: 400, color: 'var(--text-primary, #0F172A)' }}>{editingContract.name}</div>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 10, marginTop: 10, fontSize: 12.5 }}>
                 <div>
-                  <span style={{ color: '#64748B' }}>Mã hợp đồng</span>
-                  <div style={{ fontWeight: 700, color: '#009688' }}>{editingContract.code}</div>
+                  <span style={{ color: 'var(--text-muted, #64748B)' }}>Mã hợp đồng</span>
+                  <div style={{ fontWeight: 400, color: '#009688' }}>{editingContract.code}</div>
                 </div>
                 <div>
-                  <span style={{ color: '#64748B' }}>Lương (VNĐ)</span>
-                  <div style={{ fontWeight: 700, color: '#16A34A' }}>
+                  <span style={{ color: 'var(--text-muted, #64748B)' }}>Lương (VNĐ)</span>
+                  <div style={{ fontWeight: 400, color: '#16A34A' }}>
                     {(editingContract.contractValue || editingContract.salary || 0).toLocaleString('vi-VN')} ₫
                   </div>
                 </div>
                 <div>
-                  <span style={{ color: '#64748B' }}>Cổ phần thưởng</span>
-                  <div style={{ fontWeight: 700, color: '#D97706' }}>{editingContract.stockSharesPercent || 'Không có'}</div>
+                  <span style={{ color: 'var(--text-muted, #64748B)' }}>Cổ phần thưởng</span>
+                  <div style={{ fontWeight: 400, color: '#D97706' }}>{editingContract.stockSharesPercent || 'Không có'}</div>
                 </div>
                 <div>
-                  <span style={{ color: '#64748B' }}>Thời hạn</span>
-                  <div style={{ fontWeight: 600 }}>{editingContract.startDate} đến {editingContract.endDate}</div>
+                  <span style={{ color: 'var(--text-muted, #64748B)' }}>Thời hạn</span>
+                  <div style={{ fontWeight: 400 }}>{editingContract.startDate} đến {editingContract.endDate}</div>
                 </div>
                 <div>
-                  <span style={{ color: '#64748B' }}>Người đại diện</span>
-                  <div style={{ fontWeight: 600 }}>{editingContract.signerName || 'Chưa cập nhật'}</div>
+                  <span style={{ color: 'var(--text-muted, #64748B)' }}>Người đại diện</span>
+                  <div style={{ fontWeight: 400 }}>{editingContract.signerName || 'Chưa cập nhật'}</div>
                 </div>
                 <div>
-                  <span style={{ color: '#64748B' }}>Trạng thái hiện tại</span>
+                  <span style={{ color: 'var(--text-muted, #64748B)' }}>Trạng thái hiện tại</span>
                   <div>{getStatusTag(editingContract.status)}</div>
                 </div>
               </div>
             </div>
 
             <div>
-              <div style={{ fontWeight: 700, color: '#0F172A', fontSize: 13.5, marginBottom: 10, display: 'flex', alignItems: 'center', gap: 6 }}>
+              <div style={{ fontWeight: 400, color: 'var(--text-primary, #0F172A)', fontSize: 13.5, marginBottom: 10, display: 'flex', alignItems: 'center', gap: 6 }}>
                 <SafetyCertificateOutlined style={{ color: '#009688' }} /> Phương thức ký số
               </div>
 
@@ -530,7 +527,7 @@ export const EmployeeContractsModule: React.FC = () => {
               {signMethod === 'digital' ? (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginTop: 4 }}>
                   <div>
-                    <label style={{ display: 'block', fontSize: 12.5, color: '#334155', fontWeight: 600, marginBottom: 4 }}>
+                    <label style={{ display: 'block', fontSize: 12.5, color: 'var(--text-secondary, #475569)', fontWeight: 400, marginBottom: 4 }}>
                       Chọn chứng thư số
                     </label>
                     <Select
@@ -551,12 +548,12 @@ export const EmployeeContractsModule: React.FC = () => {
                       message.success(`Đã chọn tệp đã ký: ${file.name}`);
                       return false;
                     }}
-                    style={{ background: '#FFFFFF', padding: 10 }}
+                    style={{ background: 'var(--bg-surface, #FFFFFF)', padding: 10 }}
                   >
                     <p className="ant-upload-drag-icon">
                       <UploadOutlined style={{ color: '#009688', fontSize: 24 }} />
                     </p>
-                    <p className="ant-upload-text" style={{ fontSize: 13, fontWeight: 600 }}>
+                    <p className="ant-upload-text" style={{ fontSize: 13, fontWeight: 400 }}>
                       Tải lên file PDF hợp đồng đã có chữ ký
                     </p>
                   </Upload.Dragger>
@@ -580,7 +577,7 @@ export const EmployeeContractsModule: React.FC = () => {
         title={
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <FilePdfOutlined style={{ color: '#EF4444', fontSize: 18 }} />
-            <span style={{ fontWeight: 700, fontSize: 14 }}>{viewerFileTitle}</span>
+            <span style={{ fontWeight: 400, fontSize: 14 }}>{viewerFileTitle}</span>
           </div>
         }
         open={fileViewerOpen}
@@ -592,7 +589,7 @@ export const EmployeeContractsModule: React.FC = () => {
           </Button>,
         ]}
       >
-        <div style={{ background: '#F8FAFC', padding: 16, borderRadius: 6, border: '1px solid #E2E8F0', whiteSpace: 'pre-wrap', fontFamily: 'monospace', fontSize: 12.5, color: '#1E293B', lineHeight: 1.6 }}>
+        <div style={{ background: 'var(--bg-subtle, #F8FAFC)', padding: 16, borderRadius: 6, border: '1px solid var(--border-color, #E2E8F0)', whiteSpace: 'pre-wrap', fontFamily: 'monospace', fontSize: 12.5, color: 'var(--text-primary, #0F172A)', lineHeight: 1.6 }}>
           {viewerFileContent}
         </div>
       </Modal>
@@ -632,63 +629,63 @@ export const EmployeeContractsModule: React.FC = () => {
       >
         {selectedContract && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-            <div style={{ background: '#F8FAFC', padding: 14, borderRadius: 8, border: '1px solid #E2E8F0' }}>
-              <div style={{ fontSize: 13, color: '#009688', fontWeight: 800 }}>Mã số {selectedContract.code}</div>
-              <div style={{ fontSize: 16, fontWeight: 800, color: '#0F172A', marginTop: 4 }}>
+            <div style={{ background: 'var(--bg-subtle, #F8FAFC)', padding: 14, borderRadius: 8, border: '1px solid var(--border-color, #E2E8F0)' }}>
+              <div style={{ fontSize: 13, color: '#009688', fontWeight: 400 }}>Mã số {selectedContract.code}</div>
+              <div style={{ fontSize: 16, fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginTop: 4 }}>
                 {selectedContract.name}
               </div>
-              <div style={{ fontSize: 12, color: '#64748B', marginTop: 4 }}>
-                Phân loại <strong>{selectedContract.type}</strong> Vị trí <strong>{selectedContract.position}</strong>
+              <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 4 }}>
+                Phân loại <span>{selectedContract.type}</span> Vị trí <span>{selectedContract.position}</span>
               </div>
             </div>
 
-            <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 14 }}>
-              <div style={{ fontSize: 13, fontWeight: 700, color: '#0F172A', marginBottom: 10 }}>
+            <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14 }}>
+              <div style={{ fontSize: 13, fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginBottom: 10 }}>
                 Nội dung hợp đồng pháp lý
               </div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8, fontSize: 12.5 }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                  <span style={{ color: '#64748B' }}>Thời hạn hiệu lực</span>
-                  <span style={{ fontWeight: 600, color: '#0F172A' }}>{selectedContract.startDate} đến {selectedContract.endDate}</span>
+                  <span style={{ color: 'var(--text-muted, #64748B)' }}>Thời hạn hiệu lực</span>
+                  <span style={{ fontWeight: 400, color: 'var(--text-primary, #0F172A)' }}>{selectedContract.startDate} đến {selectedContract.endDate}</span>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                  <span style={{ color: '#64748B' }}>Lương (VNĐ)</span>
-                  <span style={{ fontWeight: 700, color: '#16A34A' }}>
+                  <span style={{ color: 'var(--text-muted, #64748B)' }}>Lương (VNĐ)</span>
+                  <span style={{ fontWeight: 400, color: '#16A34A' }}>
                     {(selectedContract.contractValue || selectedContract.salary || 0).toLocaleString('vi-VN')} ₫
                   </span>
                 </div>
                 {selectedContract.stockSharesPercent && (
                   <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                    <span style={{ color: '#64748B' }}>Cổ phần thưởng ESOP</span>
-                    <span style={{ fontWeight: 700, color: '#D97706' }}>{selectedContract.stockSharesPercent}</span>
+                    <span style={{ color: 'var(--text-muted, #64748B)' }}>Cổ phần thưởng ESOP</span>
+                    <span style={{ fontWeight: 400, color: '#D97706' }}>{selectedContract.stockSharesPercent}</span>
                   </div>
                 )}
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                  <span style={{ color: '#64748B' }}>Đại diện công ty ký</span>
-                  <span style={{ fontWeight: 600, color: '#0F172A' }}>{selectedContract.signerName || 'Chưa cập nhật'}</span>
+                  <span style={{ color: 'var(--text-muted, #64748B)' }}>Đại diện công ty ký</span>
+                  <span style={{ fontWeight: 400, color: 'var(--text-primary, #0F172A)' }}>{selectedContract.signerName || 'Chưa cập nhật'}</span>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                  <span style={{ color: '#64748B' }}>Địa điểm làm việc / thực hiện</span>
-                  <span style={{ fontWeight: 600, color: '#0F172A' }}>{selectedContract.workLocation || 'Chưa ghi'}</span>
+                  <span style={{ color: 'var(--text-muted, #64748B)' }}>Địa điểm làm việc / thực hiện</span>
+                  <span style={{ fontWeight: 400, color: 'var(--text-primary, #0F172A)' }}>{selectedContract.workLocation || 'Chưa ghi'}</span>
                 </div>
               </div>
             </div>
 
             <div style={{ background: '#F0FDF4', border: '1px solid #BBF7D0', borderRadius: 8, padding: 14 }}>
-              <div style={{ fontWeight: 700, color: '#166534', fontSize: 13, marginBottom: 8 }}>
+              <div style={{ fontWeight: 400, color: '#166534', fontSize: 13, marginBottom: 8 }}>
                 Chứng thực ký số
               </div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: 12 }}>
                   <div>
-                    <span style={{ color: '#64748B' }}>Tôi </span>
+                    <span style={{ color: 'var(--text-muted, #64748B)' }}>Tôi </span>
                     {selectedContract.employeeSignStatus === 'Đã ký' ? (
-                      <span style={{ color: '#16A34A', fontWeight: 600 }}>
+                      <span style={{ color: '#16A34A', fontWeight: 400 }}>
                         <CheckCircleOutlined style={{ marginRight: 3 }} />
                         Đã ký số
                       </span>
                     ) : (
-                      <span style={{ color: '#D97706', fontWeight: 500 }}>
+                      <span style={{ color: '#D97706', fontWeight: 400 }}>
                         <ClockCircleOutlined style={{ marginRight: 3 }} />
                         Chưa ký
                       </span>
@@ -698,14 +695,14 @@ export const EmployeeContractsModule: React.FC = () => {
 
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: 12 }}>
                   <div>
-                    <span style={{ color: '#64748B' }}>Doanh nghiệp </span>
+                    <span style={{ color: 'var(--text-muted, #64748B)' }}>Doanh nghiệp </span>
                     {selectedContract.companySignStatus === 'Đã ký' ? (
-                      <span style={{ color: '#16A34A', fontWeight: 600 }}>
+                      <span style={{ color: '#16A34A', fontWeight: 400 }}>
                         <CheckCircleOutlined style={{ marginRight: 3 }} />
                         Đã duyệt
                       </span>
                     ) : (
-                      <span style={{ color: '#D97706', fontWeight: 500 }}>
+                      <span style={{ color: '#D97706', fontWeight: 400 }}>
                         <ClockCircleOutlined style={{ marginRight: 3 }} />
                         Chờ ký
                       </span>

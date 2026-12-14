@@ -126,11 +126,11 @@ export const AdminSystemModule: React.FC = () => {
     <div style={{ padding: '16px 10px', width: '100%', boxSizing: 'border-box', maxWidth: 980 }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap', alignItems: 'center', marginBottom: 16 }}>
         <div>
-          <h1 style={{ margin: 0, fontSize: 20, color: '#0F172A' }}>
+          <h1 style={{ margin: 0, fontSize: 20, color: 'var(--text-primary, #0F172A)' }}>
             <SettingOutlined style={{ color: '#009688', marginRight: 8 }} />
             Cấu hình hệ thống
           </h1>
-          <div style={{ marginTop: 4, color: '#64748B', fontSize: 13 }}>
+          <div style={{ marginTop: 4, color: 'var(--text-muted, #64748B)', fontSize: 13 }}>
             Quản lý cổng phát hành email thông báo và cổng đăng nhập tập trung Google Identity OAuth 2.0.
           </div>
         </div>
@@ -142,7 +142,7 @@ export const AdminSystemModule: React.FC = () => {
       {/* SMTP Email Gateway Section */}
       <Card style={{ borderColor: '#D9E4EC' }} loading={loading}>
         <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap', alignItems: 'center', marginBottom: 16 }}>
-          <div style={{ fontSize: 16, fontWeight: 750, color: '#0F172A' }}>
+          <div style={{ fontSize: 16, fontWeight: 750, color: 'var(--text-primary, #0F172A)' }}>
             <MailOutlined style={{ color: '#009688', marginRight: 8 }} />
             Cấu Hình Cổng Gửi Email Doanh Nghiệp
           </div>
@@ -211,7 +211,7 @@ export const AdminSystemModule: React.FC = () => {
       {/* Google OAuth Login Section */}
       <Card style={{ borderColor: '#D9E4EC', marginTop: 16 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap', alignItems: 'center', marginBottom: 16 }}>
-          <div style={{ fontSize: 16, fontWeight: 750, color: '#0F172A', display: 'flex', alignItems: 'center' }}>
+          <div style={{ fontSize: 16, fontWeight: 750, color: 'var(--text-primary, #0F172A)', display: 'flex', alignItems: 'center' }}>
             <img src="/google.png" alt="Google" style={{ width: 20, height: 20, marginRight: 8, objectFit: 'contain' }} />
             Cấu Hình Đăng Nhập Google SSO
           </div>
@@ -314,7 +314,7 @@ export const AdminSystemModule: React.FC = () => {
 
       <OpenApiConnectorsPanel />
 
-      <div style={{ marginTop: 14, fontSize: 12.5, color: '#64748B', display: 'flex', gap: 8, alignItems: 'flex-start' }}>
+      <div style={{ marginTop: 14, fontSize: 12.5, color: 'var(--text-muted, #64748B)', display: 'flex', gap: 8, alignItems: 'flex-start' }}>
         <CheckCircleOutlined style={{ color: '#009688', marginTop: 2 }} />
         Mật khẩu SMTP và thông tin Google OAuth được mã hóa và lưu trữ trên máy chủ hệ thống.
       </div>

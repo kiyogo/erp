@@ -22,7 +22,7 @@ function renderInlineMarkdown(text: string, keyPrefix: string): React.ReactNode[
         <code
           key={key}
           style={{
-            background: '#F1F5F9',
+            background: 'var(--bg-subtle, #F8FAFC)',
             color: '#0F766E',
             padding: '1px 5px',
             borderRadius: 4,
@@ -66,7 +66,7 @@ function renderInlineMarkdown(text: string, keyPrefix: string): React.ReactNode[
       );
     } else if (token.startsWith('~~') && token.endsWith('~~')) {
       nodes.push(
-        <del key={key} style={{ color: '#64748B' }}>
+        <del key={key} style={{ color: 'var(--text-muted, #64748B)' }}>
           {token.slice(2, -2)}
         </del>,
       );
@@ -125,10 +125,10 @@ export const AiMarkdown: React.FC<{ content: string }> = ({ content }) => {
         <div
           key={`b-${blockKey++}`}
           style={{
-            border: '1px solid #E2E8F0',
+            border: '1px solid var(--border-color, #E2E8F0)',
             borderRadius: 6,
             overflow: 'hidden',
-            background: '#FFFFFF',
+            background: 'var(--bg-surface, #FFFFFF)',
             margin: '6px 0',
           }}
         >
@@ -138,9 +138,9 @@ export const AiMarkdown: React.FC<{ content: string }> = ({ content }) => {
               justifyContent: 'space-between',
               alignItems: 'center',
               padding: '4px 10px',
-              background: '#F1F5F9',
+              background: 'var(--bg-subtle, #F8FAFC)',
               fontSize: 12,
-              color: '#475569',
+              color: 'var(--text-secondary, #475569)',
             }}
           >
             <span style={{ fontFamily: 'monospace' }}>{lang}</span>
@@ -161,8 +161,8 @@ export const AiMarkdown: React.FC<{ content: string }> = ({ content }) => {
               fontSize: 12.5,
               lineHeight: 1.5,
               fontFamily: 'monospace',
-              color: '#0F172A',
-              background: '#FFFFFF',
+              color: 'var(--text-primary, #0F172A)',
+              background: 'var(--bg-surface, #FFFFFF)',
             }}
           >
             <code>{codeText}</code>
@@ -195,7 +195,7 @@ export const AiMarkdown: React.FC<{ content: string }> = ({ content }) => {
           key={`b-${blockKey++}`}
           style={{
             fontSize,
-            color: '#0F172A',
+            color: 'var(--text-primary, #0F172A)',
             margin: '8px 0 4px',
             lineHeight: 1.4,
           }}
@@ -223,20 +223,20 @@ export const AiMarkdown: React.FC<{ content: string }> = ({ content }) => {
               width: '100%',
               borderCollapse: 'collapse',
               fontSize: 13,
-              background: '#FFFFFF',
-              border: '1px solid #E2E8F0',
+              background: 'var(--bg-surface, #FFFFFF)',
+              border: '1px solid var(--border-color, #E2E8F0)',
             }}
           >
             <thead>
-              <tr style={{ background: '#F8FAFC' }}>
+              <tr style={{ background: 'var(--bg-subtle, #F8FAFC)' }}>
                 {headers.map((h, hIdx) => (
                   <th
                     key={hIdx}
                     style={{
                       textAlign: 'left',
                       padding: '6px 10px',
-                      border: '1px solid #E2E8F0',
-                      color: '#0F172A',
+                      border: '1px solid var(--border-color, #E2E8F0)',
+                      color: 'var(--text-primary, #0F172A)',
                       whiteSpace: 'nowrap',
                     }}
                   >
@@ -253,8 +253,8 @@ export const AiMarkdown: React.FC<{ content: string }> = ({ content }) => {
                       key={cIdx}
                       style={{
                         padding: '6px 10px',
-                        border: '1px solid #E2E8F0',
-                        color: '#334155',
+                        border: '1px solid var(--border-color, #E2E8F0)',
+                        color: 'var(--text-secondary, #475569)',
                       }}
                     >
                       {renderInlineMarkdown(row[cIdx] || '', `td-${blockKey}-${rIdx}-${cIdx}`)}
@@ -283,7 +283,7 @@ export const AiMarkdown: React.FC<{ content: string }> = ({ content }) => {
             borderLeft: '3px solid #009688',
             paddingLeft: 12,
             margin: '6px 0',
-            color: '#475569',
+            color: 'var(--text-secondary, #475569)',
             display: 'flex',
             flexDirection: 'column',
             gap: 4,
@@ -307,7 +307,7 @@ export const AiMarkdown: React.FC<{ content: string }> = ({ content }) => {
       blocks.push(
         <ul key={`b-${blockKey++}`} style={{ margin: '4px 0', paddingLeft: 20, display: 'flex', flexDirection: 'column', gap: 4 }}>
           {items.map((it, itIdx) => (
-            <li key={itIdx} style={{ color: '#334155' }}>
+            <li key={itIdx} style={{ color: 'var(--text-secondary, #475569)' }}>
               {renderInlineMarkdown(it, `ul-${blockKey}-${itIdx}`)}
             </li>
           ))}
@@ -326,7 +326,7 @@ export const AiMarkdown: React.FC<{ content: string }> = ({ content }) => {
       blocks.push(
         <ol key={`b-${blockKey++}`} style={{ margin: '4px 0', paddingLeft: 20, display: 'flex', flexDirection: 'column', gap: 4 }}>
           {items.map((it, itIdx) => (
-            <li key={itIdx} style={{ color: '#334155' }}>
+            <li key={itIdx} style={{ color: 'var(--text-secondary, #475569)' }}>
               {renderInlineMarkdown(it, `ol-${blockKey}-${itIdx}`)}
             </li>
           ))}
@@ -352,7 +352,7 @@ export const AiMarkdown: React.FC<{ content: string }> = ({ content }) => {
       i += 1;
     }
     blocks.push(
-      <div key={`b-${blockKey++}`} style={{ margin: '2px 0', color: '#334155' }}>
+      <div key={`b-${blockKey++}`} style={{ margin: '2px 0', color: 'var(--text-secondary, #475569)' }}>
         {paraLines.map((pl, pIdx) => (
           <React.Fragment key={pIdx}>
             {pIdx > 0 && <br />}

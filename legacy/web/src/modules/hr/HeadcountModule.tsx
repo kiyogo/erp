@@ -129,15 +129,15 @@ export const HeadcountModule: React.FC = () => {
 
   const columns = [
     {
-      title: 'Khối phòng ban & Vị trí chức danh',
+      title: 'Khối phòng ban và Vị trí chức danh',
       key: 'position',
       render: (_: any, r: EnterpriseHeadcountQuota) => (
         <div>
-          <div style={{ fontWeight: 700, color: '#0F172A', fontSize: 13.5, display: 'flex', alignItems: 'center', gap: 6 }}>
+          <div style={{ fontWeight: 400, color: 'var(--text-primary, #0F172A)', fontSize: 13.5, display: 'flex', alignItems: 'center', gap: 6 }}>
             <ApartmentOutlined style={{ color: '#009688', fontSize: 15 }} />
             {r.position}
           </div>
-          <div style={{ fontSize: 11.5, color: '#009688', fontWeight: 600, marginTop: 2 }}>
+          <div style={{ fontSize: 11.5, color: '#009688', fontWeight: 400, marginTop: 2 }}>
             Mã: <code>{r.positionCode}</code> · {r.department}
           </div>
         </div>
@@ -149,14 +149,14 @@ export const HeadcountModule: React.FC = () => {
       width: 170,
       render: (_: any, r: EnterpriseHeadcountQuota) => (
         <div>
-          <div style={{ fontSize: 13, fontWeight: 700, color: '#0F172A' }}>
+          <div style={{ fontSize: 13, fontWeight: 400, color: 'var(--text-primary, #0F172A)' }}>
             {r.actual} / {r.quota} người
           </div>
-          <div style={{ fontSize: 11, color: '#64748B' }}>
+          <div style={{ fontSize: 11, color: 'var(--text-muted, #64748B)' }}>
             {r.vacancies > 0 ? (
-              <span style={{ color: '#DC2626', fontWeight: 700 }}>Thiếu +{r.vacancies} nhân sự</span>
+              <span style={{ color: '#DC2626', fontWeight: 400 }}>Thiếu +{r.vacancies} nhân sự</span>
             ) : (
-              <span style={{ color: '#16A34A', fontWeight: 600 }}>100% Đủ quân số</span>
+              <span style={{ color: '#16A34A', fontWeight: 400 }}>100% Đủ quân số</span>
             )}
           </div>
         </div>
@@ -172,7 +172,7 @@ export const HeadcountModule: React.FC = () => {
           <div>
             <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11.5, marginBottom: 2 }}>
               <span>Lấp đầy:</span>
-              <strong style={{ color: pct >= 100 ? '#16A34A' : '#D97706' }}>{pct}%</strong>
+              <span style={{ color: pct >= 100 ? '#16A34A' : '#D97706' }}>{pct}%</span>
             </div>
             <Progress percent={pct} size="small" strokeColor={pct >= 100 ? '#16A34A' : '#009688'} showInfo={false} />
           </div>
@@ -185,7 +185,7 @@ export const HeadcountModule: React.FC = () => {
       key: 'salaryBudget',
       width: 170,
       render: (val: number) => (
-        <span style={{ fontWeight: 700, color: '#16A34A', fontSize: 12.5 }}>
+        <span style={{ fontWeight: 400, color: '#16A34A', fontSize: 12.5 }}>
           {val.toLocaleString('vi-VN')} ₫
         </span>
       ),
@@ -209,7 +209,6 @@ export const HeadcountModule: React.FC = () => {
       width: 130,
       render: (_: any, record: EnterpriseHeadcountQuota) => (
         <Button
-          size="small"
           icon={<EyeOutlined />}
           onClick={() => {
             setSelectedQuota(record);
@@ -226,32 +225,32 @@ export const HeadcountModule: React.FC = () => {
     <div style={{ padding: '16px 10px', width: '100%', boxSizing: 'border-box' }}>
       {/* 4 KPI Metric Cards Top Header */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 14, marginBottom: 16 }}>
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B' }}>Tổng định biên phê duyệt</div>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>Tổng định biên phê duyệt</div>
           <div style={{ fontSize: 24, color: '#009688', marginTop: 4 }}>
             {totalQuota} vị trí
           </div>
           <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>Tổng chỉ tiêu các phòng ban</div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B' }}>Nhân sự thực tế</div>
-          <div style={{ fontSize: 24, color: '#2563EB', marginTop: 4 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>Nhân sự thực tế</div>
+          <div style={{ fontSize: 24, color: '#009688', marginTop: 4 }}>
             {totalActual} nhân sự ({totalQuota > 0 ? Math.round((totalActual / totalQuota) * 100) : 0}%)
           </div>
-          <div style={{ fontSize: 11.5, color: '#2563EB', marginTop: 2 }}>So với tổng định biên hiện có</div>
+          <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>So với tổng định biên hiện có</div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B' }}>Vị trí trống cần bổ sung</div>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>Vị trí trống cần bổ sung</div>
           <div style={{ fontSize: 24, color: '#DC2626', marginTop: 4 }}>
             {totalVacancies} vị trí
           </div>
           <div style={{ fontSize: 11.5, color: '#DC2626', marginTop: 2 }}>Chênh lệch giữa định biên và thực tế</div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B' }}>Tổng quỹ lương định biên / tháng</div>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>Tổng quỹ lương định biên / tháng</div>
           <div style={{ fontSize: 24, color: '#16A34A', marginTop: 4 }}>
             {(totalBudget / 1000000000).toFixed(2)} tỷ ₫
           </div>
@@ -270,13 +269,12 @@ export const HeadcountModule: React.FC = () => {
           ].map((tab) => (
             <Button
               key={tab.key}
-              size="small"
               onClick={() => setStatusFilter(tab.key)}
               style={{
                 backgroundColor: statusFilter === tab.key ? '#E0F2F1' : '#FFFFFF',
                 borderColor: statusFilter === tab.key ? '#009688' : '#CBD5E1',
                 color: statusFilter === tab.key ? '#00796B' : '#475569',
-                fontWeight: statusFilter === tab.key ? 700 : 500,
+                fontWeight: 400,
               }}
             >
               {tab.label}
@@ -390,51 +388,51 @@ export const HeadcountModule: React.FC = () => {
       >
         {selectedQuota && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-            <div style={{ background: '#F8FAFC', padding: 16, borderRadius: 8, border: '1px solid #E2E8F0' }}>
-              <div style={{ fontSize: 13, color: '#009688', fontWeight: 800 }}>{selectedQuota.positionCode}</div>
-              <div style={{ fontSize: 16, fontWeight: 800, color: '#0F172A', marginTop: 4 }}>
+            <div style={{ background: 'var(--bg-subtle, #F8FAFC)', padding: 16, borderRadius: 8, border: '1px solid var(--border-color, #E2E8F0)' }}>
+              <div style={{ fontSize: 13, color: '#009688', fontWeight: 400 }}>{selectedQuota.positionCode}</div>
+              <div style={{ fontSize: 16, fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginTop: 4 }}>
                 {selectedQuota.position}
               </div>
-              <div style={{ fontSize: 12, color: '#64748B', marginTop: 4 }}>
-                Khối: <strong>{selectedQuota.department}</strong> · <Tag color="processing">{selectedQuota.status}</Tag>
+              <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 4 }}>
+                Khối: <span>{selectedQuota.department}</span> · <Tag color="processing">{selectedQuota.status}</Tag>
               </div>
             </div>
 
             {/* Quota Stats */}
-            <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 14 }}>
-              <div style={{ fontSize: 13, fontWeight: 700, color: '#0F172A', marginBottom: 8 }}>
+            <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14 }}>
+              <div style={{ fontSize: 13, fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginBottom: 8 }}>
                 Chỉ Số Định Biên &amp; Nhu Cầu Tuyển Dụng:
               </div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8, fontSize: 12.5 }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                  <span style={{ color: '#64748B' }}>Chỉ tiêu định biên phê duyệt:</span>
-                  <strong>{selectedQuota.quota} Nhân sự</strong>
+                  <span style={{ color: 'var(--text-muted, #64748B)' }}>Chỉ tiêu định biên phê duyệt:</span>
+                  <span>{selectedQuota.quota} Nhân sự</span>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                  <span style={{ color: '#64748B' }}>Thực tế đang công tác:</span>
-                  <strong>{selectedQuota.actual} Nhân sự</strong>
+                  <span style={{ color: 'var(--text-muted, #64748B)' }}>Thực tế đang công tác:</span>
+                  <span>{selectedQuota.actual} Nhân sự</span>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                  <span style={{ color: '#64748B' }}>Số lượng còn thiếu:</span>
-                  <strong style={{ color: selectedQuota.vacancies > 0 ? '#DC2626' : '#16A34A', fontSize: 14 }}>
+                  <span style={{ color: 'var(--text-muted, #64748B)' }}>Số lượng còn thiếu:</span>
+                  <span style={{ color: selectedQuota.vacancies > 0 ? '#DC2626' : '#16A34A', fontSize: 14 }}>
                     {selectedQuota.vacancies > 0 ? `+${selectedQuota.vacancies} Vị trí cần tuyển` : 'Đủ quân số'}
-                  </strong>
+                  </span>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                  <span style={{ color: '#64748B' }}>Tổng quỹ lương định biên:</span>
-                  <strong style={{ color: '#16A34A', fontSize: 14 }}>
+                  <span style={{ color: 'var(--text-muted, #64748B)' }}>Tổng quỹ lương định biên:</span>
+                  <span style={{ color: '#16A34A', fontSize: 14 }}>
                     {selectedQuota.salaryBudget.toLocaleString('vi-VN')} ₫/tháng
-                  </strong>
+                  </span>
                 </div>
               </div>
             </div>
 
             {/* Level Distribution */}
-            <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 14 }}>
-              <div style={{ fontSize: 13, fontWeight: 700, color: '#0F172A', marginBottom: 4 }}>
+            <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14 }}>
+              <div style={{ fontSize: 13, fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginBottom: 4 }}>
                 Cơ Cấu Phân Bổ Cấp Bậc Chuyên Môn:
               </div>
-              <div style={{ fontSize: 12.5, color: '#334155', fontWeight: 600 }}>
+              <div style={{ fontSize: 12.5, color: 'var(--text-secondary, #475569)', fontWeight: 400 }}>
                 {selectedQuota.levelDistribution}
               </div>
             </div>

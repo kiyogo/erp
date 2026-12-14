@@ -189,13 +189,13 @@ function EInvoiceItemsEditor({
               <Input type="number" min={0} step={1} value={line.discountAmount} placeholder="Chiết khấu" onChange={event => onChange(line.key, { discountAmount: event.target.value })} />
               <Select value={line.vatRate === '' ? undefined : Number(line.vatRate)} placeholder="Thuế suất" options={vatRateOptions(issueDate)} onChange={value => onChange(line.key, { vatRate: String(value) })} />
             </div>
-            <div style={{ display: 'flex', justifyContent: 'flex-end', color: '#64748B', fontSize: 12 }}>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', color: 'var(--text-muted, #64748B)', fontSize: 12 }}>
               Tiền hàng {amount.toLocaleString('vi-VN')} ₫ · thuế tạm tính {vatAmount.toLocaleString('vi-VN')} ₫ · tổng { (amount + vatAmount).toLocaleString('vi-VN') } ₫
             </div>
           </div>
         );
       })}
-      <div style={{ color: '#64748B', fontSize: 12 }}>Thuế suất phải được đối chiếu theo hàng hóa, dịch vụ và ngày giao dịch; bản nháp chưa được xác nhận pháp lý hoặc phát hành.</div>
+      <div style={{ color: 'var(--text-muted, #64748B)', fontSize: 12 }}>Thuế suất phải được đối chiếu theo hàng hóa, dịch vụ và ngày giao dịch; bản nháp chưa được xác nhận pháp lý hoặc phát hành.</div>
     </div>
   );
 }
@@ -1302,35 +1302,35 @@ export const EInvoiceModule: React.FC = () => {
       </div>
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 14, marginBottom: 14 }}>
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 16 }}>
-          <div style={{ fontSize: 12.5, color: '#64748B' }}>Giá trị hóa đơn có mã CQT</div>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 16 }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>Giá trị hóa đơn có mã CQT</div>
           <div style={{ fontSize: 22, color: '#009688', marginTop: 4 }}>
             {confirmedTotalValue.toLocaleString('vi-VN')} ₫
           </div>
-          <div style={{ fontSize: 11.5, color: '#64748B', marginTop: 2 }}>Chỉ tính hóa đơn đã được CQT cấp mã</div>
+          <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>Chỉ tính hóa đơn đã được CQT cấp mã</div>
         </div>
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 16 }}>
-          <div style={{ fontSize: 12.5, color: '#64748B' }}>Hóa đơn đã được CQT cấp mã</div>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 16 }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>Hóa đơn đã được CQT cấp mã</div>
           <div style={{ fontSize: 22, color: '#16A34A', marginTop: 4 }}>
             {confirmedTotalCount} hóa đơn
           </div>
-          <div style={{ fontSize: 11.5, color: '#64748B', marginTop: 2 }}>
+          <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>
             {issuedPendingCqtCount > 0 ? `${issuedPendingCqtCount} hóa đơn đã cấp số, chờ đồng bộ mã CQT` : 'Xác thực từ nhà cung cấp HĐĐT'}
           </div>
         </div>
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 16 }}>
-          <div style={{ fontSize: 12.5, color: '#64748B' }}>Nháp nội bộ chưa phát hành</div>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 16 }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>Nháp nội bộ chưa phát hành</div>
           <div style={{ fontSize: 22, color: '#D97706', marginTop: 4 }}>
             {internalDrafts.length} bản nháp
           </div>
-          <div style={{ fontSize: 11.5, color: '#64748B', marginTop: 2 }}>Chưa ký số, chưa gửi cơ quan thuế</div>
+          <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>Chưa ký số, chưa gửi cơ quan thuế</div>
         </div>
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 16 }}>
-          <div style={{ fontSize: 12.5, color: '#64748B' }}>Nháp đồng bộ API chờ phát hành</div>
-          <div style={{ fontSize: 22, color: '#2563EB', marginTop: 4 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 16 }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>Nháp đồng bộ API chờ phát hành</div>
+          <div style={{ fontSize: 22, color: '#009688', marginTop: 4 }}>
             {apiPendingDraftCount} bản nháp
           </div>
-          <div style={{ fontSize: 11.5, color: '#64748B', marginTop: 2 }}>
+          <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>
             {apiVoidedDraftCount > 0 ? `Nháp không xuất: ${apiVoidedDraftCount}` : 'Đồng bộ từ ứng dụng qua Tax Hub'}
           </div>
         </div>
@@ -1357,7 +1357,7 @@ export const EInvoiceModule: React.FC = () => {
             </div>
           </Card>
           <Input
-            prefix={<SearchOutlined style={{ color: '#64748B' }} />}
+            prefix={<SearchOutlined style={{ color: 'var(--text-muted, #64748B)' }} />}
             placeholder="Tìm theo tên, mã số thuế hoặc website"
             value={providerSearchText}
             onChange={(event) => setProviderSearchText(event.target.value)}
@@ -1446,7 +1446,7 @@ export const EInvoiceModule: React.FC = () => {
                   render: (name: string, record: EInvoice) => (
                     <div>
                       <div>{name}</div>
-                      <div style={{ fontSize: 12, color: '#64748B' }}>MST: {record.buyerTaxCode || 'Không có'}</div>
+                      <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>MST: {record.buyerTaxCode || 'Không có'}</div>
                     </div>
                   ),
                 },
@@ -1513,7 +1513,7 @@ export const EInvoiceModule: React.FC = () => {
                   render: (name: string, row: any) => (
                     <div>
                       <div>{name}</div>
-                      {row.taxCode && <div style={{ color: '#64748B', fontSize: 12 }}>MST: {row.taxCode}</div>}
+                      {row.taxCode && <div style={{ color: 'var(--text-muted, #64748B)', fontSize: 12 }}>MST: {row.taxCode}</div>}
                     </div>
                   ),
                 },
@@ -1531,11 +1531,11 @@ export const EInvoiceModule: React.FC = () => {
           </div>
           {templates.length > 0 && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-              <h4 style={{ margin: 0, fontSize: 14, color: '#475569' }}>Hồ sơ mẫu nội bộ</h4>
+              <h4 style={{ margin: 0, fontSize: 14, color: 'var(--text-secondary, #475569)' }}>Hồ sơ mẫu nội bộ</h4>
               <div className="transparent-table-card">
                 <KTable dataSource={templates} rowKey="key" columns={[
                   { title: 'Tên hồ sơ', dataIndex: 'templateName', key: 'templateName' },
-                  { title: 'Nhà cung cấp', dataIndex: 'providerName', key: 'providerName', render: (_: string, row: EInvoiceTemplate) => <div>{row.providerName}<div style={{ color: '#64748B', fontSize: 12 }}>MST: {row.providerTaxId}</div></div> },
+                  { title: 'Nhà cung cấp', dataIndex: 'providerName', key: 'providerName', render: (_: string, row: EInvoiceTemplate) => <div>{row.providerName}<div style={{ color: 'var(--text-muted, #64748B)', fontSize: 12 }}>MST: {row.providerTaxId}</div></div> },
                   { title: 'Loại và phiên bản', key: 'type', render: (_: any, row: EInvoiceTemplate) => `${row.templateType} · ${row.version}` },
                   { title: 'Mẫu số / Ký hiệu', key: 'code', render: (_: any, row: EInvoiceTemplate) => `${row.templateCode} / ${row.symbol}` },
                   { title: 'Trạng thái', dataIndex: 'status', key: 'status', render: () => <Tag color="warning">Mẫu nội bộ</Tag> },
@@ -1571,7 +1571,7 @@ export const EInvoiceModule: React.FC = () => {
             </div>
           </div>
           <Alert message="Báo cáo từ bản ghi hóa đơn nội bộ" description="Bảng và tệp xuất phản ánh dữ liệu đã lưu trong ERP, gồm cả bản nháp. Đây không phải báo cáo theo mẫu CQT và không xác nhận hóa đơn đã phát hành." type="warning" showIcon />
-          <div style={{ color: '#64748B', fontSize: 13 }}>{invoiceReportData.length} bản ghi · Tổng thanh toán bản nháp {invoiceReportData.reduce((sum, invoice) => sum + Number(invoice.finalAmount || 0), 0).toLocaleString('vi-VN')} ₫ · Thuế GTGT ghi trên bản nháp {invoiceReportData.reduce((sum, invoice) => sum + Number(invoice.vatAmount || 0), 0).toLocaleString('vi-VN')} ₫</div>
+          <div style={{ color: 'var(--text-muted, #64748B)', fontSize: 13 }}>{invoiceReportData.length} bản ghi · Tổng thanh toán bản nháp {invoiceReportData.reduce((sum, invoice) => sum + Number(invoice.finalAmount || 0), 0).toLocaleString('vi-VN')} ₫ · Thuế GTGT ghi trên bản nháp {invoiceReportData.reduce((sum, invoice) => sum + Number(invoice.vatAmount || 0), 0).toLocaleString('vi-VN')} ₫</div>
           <div className="transparent-table-card">
             <KTable
               dataSource={invoiceReportData}
@@ -1579,7 +1579,7 @@ export const EInvoiceModule: React.FC = () => {
                 { title: 'Kỳ theo ngày lập', dataIndex: 'issueDate', key: 'period', render: (date: string) => date?.slice(0, 7) || 'Chưa xác định' },
                 { title: 'Loại mẫu tham chiếu nội bộ', dataIndex: 'templateType', key: 'templateType', render: (type: string) => type || 'Chưa gắn mẫu nội bộ' },
                 { title: 'Mã bản ghi', dataIndex: 'invoiceNumber', key: 'invoiceNumber' },
-                { title: 'Người mua', dataIndex: 'buyerName', key: 'buyerName', render: (name: string, invoice: EInvoice) => <div>{name}<div style={{ color: '#64748B', fontSize: 12 }}>MST: {invoice.buyerTaxCode || 'Chưa khai báo'}</div></div> },
+                { title: 'Người mua', dataIndex: 'buyerName', key: 'buyerName', render: (name: string, invoice: EInvoice) => <div>{name}<div style={{ color: 'var(--text-muted, #64748B)', fontSize: 12 }}>MST: {invoice.buyerTaxCode || 'Chưa khai báo'}</div></div> },
                 { title: 'Mẫu số / Ký hiệu', key: 'template', render: (_: unknown, invoice: EInvoice) => `${invoice.templateCode} / ${invoice.symbol}` },
                 { title: 'Ngày lập', dataIndex: 'issueDate', key: 'issueDate' },
                 { title: 'Tiền hàng bản nháp', dataIndex: 'totalAmount', key: 'totalAmount', render: (amount: number) => `${Number(amount || 0).toLocaleString('vi-VN')} ₫` },
@@ -1948,7 +1948,7 @@ export const EInvoiceModule: React.FC = () => {
                         <div style={{ color: '#009688', display: 'flex', alignItems: 'center', gap: 6 }}>
                           <FileDoneOutlined /> {row.code}
                         </div>
-                        <div style={{ fontSize: 12, color: '#64748B' }}>{row.subCode}</div>
+                        <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>{row.subCode}</div>
                       </div>
                     ),
                   },
@@ -1972,8 +1972,8 @@ export const EInvoiceModule: React.FC = () => {
                     key: 'buyer',
                     render: (_: unknown, row: UnifiedEInvoiceRow) => (
                       <div>
-                        <div style={{ color: '#1E293B' }}>{row.buyerName}</div>
-                        <div style={{ fontSize: 12, color: '#64748B' }}>
+                        <div style={{ color: 'var(--text-primary, #0F172A)' }}>{row.buyerName}</div>
+                        <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>
                           MST: {row.buyerTaxCode || 'Không có'}
                           {row.synced?.buyer?.internalUsername ? ` · Tài khoản đối soát: ${row.synced.buyer.internalUsername}` : ''}
                           {row.links?.crmCustomerCode ? ` · CRM: ${row.links.crmCustomerCode}` : ''}
@@ -1986,14 +1986,14 @@ export const EInvoiceModule: React.FC = () => {
                     dataIndex: 'amount',
                     key: 'amount',
                     width: 145,
-                    render: (val: number) => <span style={{ color: '#0F172A' }}>{Number(val || 0).toLocaleString('vi-VN')} ₫</span>,
+                    render: (val: number) => <span style={{ color: 'var(--text-primary, #0F172A)' }}>{Number(val || 0).toLocaleString('vi-VN')} ₫</span>,
                   },
                   {
                     title: 'Ngày lập',
                     dataIndex: 'date',
                     key: 'date',
                     width: 115,
-                    render: (d: string) => <span style={{ fontSize: 12.5, color: '#64748B' }}>{d || 'Chưa cấp'}</span>,
+                    render: (d: string) => <span style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>{d || 'Chưa cấp'}</span>,
                   },
                   {
                     title: 'Trạng thái',
@@ -2091,7 +2091,7 @@ export const EInvoiceModule: React.FC = () => {
                                 </Button>
                               </>
                             )}
-                            {inv.status === 'voided_draft' && <span style={{ fontSize: 12, color: '#64748B' }}>Không xuất HĐ</span>}
+                            {inv.status === 'voided_draft' && <span style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>Không xuất HĐ</span>}
                             {inv.status === 'issued' && (
                               <>
                                 <Button
@@ -2143,7 +2143,7 @@ export const EInvoiceModule: React.FC = () => {
                 pagination={false}
               />
             </div>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, fontSize: 12.5, color: '#64748B' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>
               <span>
                 Hiển thị {unifiedRows.length} / {unifiedPagination.total} hóa đơn hợp nhất (Trang {unifiedPagination.page} / {unifiedPagination.totalPages})
                 {unifiedTotals.deduplicatedCount > 0 ? ` · Đã khử trùng ${unifiedTotals.deduplicatedCount} bản ghi giữa Tax Hub và sổ nội bộ` : ''}
@@ -2186,15 +2186,15 @@ export const EInvoiceModule: React.FC = () => {
                   {
                     title: 'Ký hiệu và mẫu',
                     key: 'sym',
-                    render: (_: any, r: EInvoice) => <span style={{ fontSize: 12, color: '#64748B' }}>{[r.templateCode, r.symbol].filter(Boolean).join(' - ') || 'Chưa gắn mẫu'}</span>,
+                    render: (_: any, r: EInvoice) => <span style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>{[r.templateCode, r.symbol].filter(Boolean).join(' - ') || 'Chưa gắn mẫu'}</span>,
                   },
                   {
                     title: 'Khách hàng và MST',
                     key: 'buyer',
                     render: (_: any, r: EInvoice) => (
                       <div>
-                        <div style={{ color: '#1E293B' }}>{r.buyerName}</div>
-                        <div style={{ fontSize: 12, color: '#64748B' }}>MST: {r.buyerTaxCode || 'Chưa khai báo'}</div>
+                        <div style={{ color: 'var(--text-primary, #0F172A)' }}>{r.buyerName}</div>
+                        <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>MST: {r.buyerTaxCode || 'Chưa khai báo'}</div>
                       </div>
                     ),
                   },
@@ -2202,13 +2202,13 @@ export const EInvoiceModule: React.FC = () => {
                     title: 'Tổng thanh toán',
                     dataIndex: 'finalAmount',
                     key: 'finalAmount',
-                    render: (val: number) => <span style={{ color: '#0F172A' }}>{Number(val || 0).toLocaleString('vi-VN')} ₫</span>,
+                    render: (val: number) => <span style={{ color: 'var(--text-primary, #0F172A)' }}>{Number(val || 0).toLocaleString('vi-VN')} ₫</span>,
                   },
                   {
                     title: 'Ngày lập',
                     dataIndex: 'issueDate',
                     key: 'issueDate',
-                    render: (d: string) => <span style={{ fontSize: 12, color: '#64748B' }}>{d}</span>,
+                    render: (d: string) => <span style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>{d}</span>,
                   },
                   {
                     title: 'Trạng thái',
@@ -2316,7 +2316,7 @@ export const EInvoiceModule: React.FC = () => {
         width={560}
       >
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14, marginTop: 14 }}>
-          <div style={{ fontSize: 13, color: '#64748B' }}>
+          <div style={{ fontSize: 13, color: 'var(--text-muted, #64748B)' }}>
             {syncedReasonModal?.action === 'replace'
               ? 'Yêu cầu thay thế sẽ được gửi tới nhà cung cấp hóa đơn điện tử để lập hóa đơn thay thế theo quy định.'
               : 'Yêu cầu điều chỉnh sẽ được gửi tới nhà cung cấp hóa đơn điện tử để lập hóa đơn điều chỉnh theo quy định.'}
@@ -2388,7 +2388,7 @@ export const EInvoiceModule: React.FC = () => {
 
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 2fr', gap: 14 }}>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-              <span style={{ fontSize: 13, color: '#475569' }}>Tài khoản ngân hàng</span>
+              <span style={{ fontSize: 13, color: 'var(--text-secondary, #475569)' }}>Tài khoản ngân hàng</span>
               <Select
                 allowClear
                 value={selectedIssueBankId || undefined}
@@ -2413,7 +2413,7 @@ export const EInvoiceModule: React.FC = () => {
             </div>
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-              <span style={{ fontSize: 13, color: '#475569' }}>
+              <span style={{ fontSize: 13, color: 'var(--text-secondary, #475569)' }}>
                 {`Giao dịch ngân hàng chưa xuất hóa đơn (Trang ${bankCandidatesPage}/${bankCandidatesTotalPages} · Tổng ${bankCandidatesTotal.toLocaleString('vi-VN')})`}
               </span>
               <Select
@@ -2480,7 +2480,7 @@ export const EInvoiceModule: React.FC = () => {
               >
                 Trang trước
               </Button>
-              <span style={{ fontSize: 12.5, color: '#475569', whiteSpace: 'nowrap' }}>
+              <span style={{ fontSize: 12.5, color: 'var(--text-secondary, #475569)', whiteSpace: 'nowrap' }}>
                 {`${bankCandidatesPage} / ${bankCandidatesTotalPages}`}
               </span>
               <Button
@@ -2494,7 +2494,7 @@ export const EInvoiceModule: React.FC = () => {
 
           {selectedBankCandidate && (
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-              <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', fontSize: 13, color: '#334155' }}>
+              <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', fontSize: 13, color: 'var(--text-secondary, #475569)' }}>
                 <Tag color="cyan">{selectedBankCandidate.bankAccountName}{selectedBankCandidate.accountNumber ? ` · ${selectedBankCandidate.accountNumber}` : ''}</Tag>
                 <span>Số tiền: {Number(selectedBankCandidate.amount || 0).toLocaleString('vi-VN')} ₫</span>
                 <span>Ngày: {selectedBankCandidate.transactionDate}</span>
@@ -2603,7 +2603,7 @@ export const EInvoiceModule: React.FC = () => {
           <Form.Item name="templateKey" label="Mẫu tham chiếu nội bộ">
             <Select allowClear placeholder="Chọn hồ sơ mẫu đã lưu" options={templates.map(template => ({ value: template.key, label: `${template.templateName} · ${template.templateType} · ${template.providerName}` }))} />
           </Form.Item>
-          <div style={{ color: '#64748B', fontSize: 12, marginBottom: 12 }}>Mẫu được chọn chỉ dùng làm tham chiếu nội bộ; chưa xác nhận đăng ký với nhà cung cấp hoặc cơ quan thuế.</div>
+          <div style={{ color: 'var(--text-muted, #64748B)', fontSize: 12, marginBottom: 12 }}>Mẫu được chọn chỉ dùng làm tham chiếu nội bộ; chưa xác nhận đăng ký với nhà cung cấp hoặc cơ quan thuế.</div>
           {renderBuyerCustomerField(form)}
           <Form.Item name="buyerType" label="Loại khách hàng" initialValue="organization" rules={[{ required: true }]}>
             <Select options={[{ value: 'organization', label: 'Doanh nghiệp' }, { value: 'person', label: 'Cá nhân' }, { value: 'other', label: 'Khác' }]} />
@@ -2636,26 +2636,26 @@ export const EInvoiceModule: React.FC = () => {
       </Modal>
       <Modal title={`Xem bản ghi hóa đơn ${previewRecord?.invoiceNumber || ''}`} open={Boolean(previewRecord)} onCancel={() => setPreviewRecord(null)} footer={null} width={520}>
         {previewRecord && <div style={{ display: 'grid', gap: 8 }}>
-          <div><span style={{ color: '#64748B' }}>Trạng thái:</span> {previewRecord.externalStatus || 'Chưa xác minh với CQT'}</div>
-          <div><span style={{ color: '#64748B' }}>Người mua:</span> {previewRecord.buyerName}</div>
-          <div><span style={{ color: '#64748B' }}>Loại khách hàng:</span> {previewRecord.buyerType === 'organization' ? 'Doanh nghiệp' : previewRecord.buyerType === 'person' ? 'Cá nhân' : 'Khác'}</div>
-          <div><span style={{ color: '#64748B' }}>Tên đơn vị:</span> {previewRecord.buyerEntityName || 'Chưa khai báo'}</div>
-          <div><span style={{ color: '#64748B' }}>Mã số thuế hoặc mã định danh:</span> {previewRecord.buyerTaxCode || 'Chưa khai báo'}</div>
-          <div><span style={{ color: '#64748B' }}>Địa chỉ:</span> {previewRecord.buyerAddress || 'Chưa khai báo'}</div>
-          <div><span style={{ color: '#64748B' }}>Email:</span> {previewRecord.buyerEmail || 'Chưa khai báo'}</div>
-          <div><span style={{ color: '#64748B' }}>Điện thoại:</span> {previewRecord.buyerPhone || 'Chưa khai báo'}</div>
-          <div><span style={{ color: '#64748B' }}>Người bán:</span> {previewRecord.sellerName || 'Chưa khai báo'}{previewRecord.sellerTaxCode ? ` · MST ${previewRecord.sellerTaxCode}` : ''}</div>
-          <div><span style={{ color: '#64748B' }}>Địa chỉ người bán:</span> {previewRecord.sellerAddress || 'Chưa khai báo'}</div>
-          <div><span style={{ color: '#64748B' }}>Hình thức thanh toán:</span> {previewRecord.paymentMethod || 'Chưa chọn'}</div>
-          {previewRecord.note && <div><span style={{ color: '#64748B' }}>Ghi chú:</span> {previewRecord.note}</div>}
-          <div><span style={{ color: '#64748B' }}>Ngày lập nháp:</span> {previewRecord.issueDate}</div>
-          <div><span style={{ color: '#64748B' }}>Tiền trước thuế:</span> {Number(previewRecord.totalAmount).toLocaleString('vi-VN')} ₫</div>
-          <div><span style={{ color: '#64748B' }}>Thuế GTGT:</span> {Number(previewRecord.vatAmount).toLocaleString('vi-VN')} ₫</div>
-          <div><span style={{ color: '#64748B' }}>Tổng thanh toán:</span> {Number(previewRecord.finalAmount).toLocaleString('vi-VN')} ₫</div>
+          <div><span style={{ color: 'var(--text-muted, #64748B)' }}>Trạng thái:</span> {previewRecord.externalStatus || 'Chưa xác minh với CQT'}</div>
+          <div><span style={{ color: 'var(--text-muted, #64748B)' }}>Người mua:</span> {previewRecord.buyerName}</div>
+          <div><span style={{ color: 'var(--text-muted, #64748B)' }}>Loại khách hàng:</span> {previewRecord.buyerType === 'organization' ? 'Doanh nghiệp' : previewRecord.buyerType === 'person' ? 'Cá nhân' : 'Khác'}</div>
+          <div><span style={{ color: 'var(--text-muted, #64748B)' }}>Tên đơn vị:</span> {previewRecord.buyerEntityName || 'Chưa khai báo'}</div>
+          <div><span style={{ color: 'var(--text-muted, #64748B)' }}>Mã số thuế hoặc mã định danh:</span> {previewRecord.buyerTaxCode || 'Chưa khai báo'}</div>
+          <div><span style={{ color: 'var(--text-muted, #64748B)' }}>Địa chỉ:</span> {previewRecord.buyerAddress || 'Chưa khai báo'}</div>
+          <div><span style={{ color: 'var(--text-muted, #64748B)' }}>Email:</span> {previewRecord.buyerEmail || 'Chưa khai báo'}</div>
+          <div><span style={{ color: 'var(--text-muted, #64748B)' }}>Điện thoại:</span> {previewRecord.buyerPhone || 'Chưa khai báo'}</div>
+          <div><span style={{ color: 'var(--text-muted, #64748B)' }}>Người bán:</span> {previewRecord.sellerName || 'Chưa khai báo'}{previewRecord.sellerTaxCode ? ` · MST ${previewRecord.sellerTaxCode}` : ''}</div>
+          <div><span style={{ color: 'var(--text-muted, #64748B)' }}>Địa chỉ người bán:</span> {previewRecord.sellerAddress || 'Chưa khai báo'}</div>
+          <div><span style={{ color: 'var(--text-muted, #64748B)' }}>Hình thức thanh toán:</span> {previewRecord.paymentMethod || 'Chưa chọn'}</div>
+          {previewRecord.note && <div><span style={{ color: 'var(--text-muted, #64748B)' }}>Ghi chú:</span> {previewRecord.note}</div>}
+          <div><span style={{ color: 'var(--text-muted, #64748B)' }}>Ngày lập nháp:</span> {previewRecord.issueDate}</div>
+          <div><span style={{ color: 'var(--text-muted, #64748B)' }}>Tiền trước thuế:</span> {Number(previewRecord.totalAmount).toLocaleString('vi-VN')} ₫</div>
+          <div><span style={{ color: 'var(--text-muted, #64748B)' }}>Thuế GTGT:</span> {Number(previewRecord.vatAmount).toLocaleString('vi-VN')} ₫</div>
+          <div><span style={{ color: 'var(--text-muted, #64748B)' }}>Tổng thanh toán:</span> {Number(previewRecord.finalAmount).toLocaleString('vi-VN')} ₫</div>
           {previewRecord.vatBreakdown?.map(row => (
-            <div key={row.rate}><span style={{ color: '#64748B' }}>Thuế suất {row.rate}%:</span> tiền hàng {row.base.toLocaleString('vi-VN')} ₫, thuế {row.vat.toLocaleString('vi-VN')} ₫</div>
+            <div key={row.rate}><span style={{ color: 'var(--text-muted, #64748B)' }}>Thuế suất {row.rate}%:</span> tiền hàng {row.base.toLocaleString('vi-VN')} ₫, thuế {row.vat.toLocaleString('vi-VN')} ₫</div>
           ))}
-          {previewRecord.finalAmountInWords && <div><span style={{ color: '#64748B' }}>Số tiền viết bằng chữ:</span> {previewRecord.finalAmountInWords}</div>}
+          {previewRecord.finalAmountInWords && <div><span style={{ color: 'var(--text-muted, #64748B)' }}>Số tiền viết bằng chữ:</span> {previewRecord.finalAmountInWords}</div>}
           {previewRecord.contentIssues && previewRecord.contentIssues.length > 0 && (
             <Alert type="warning" showIcon message="Nội dung bắt buộc còn thiếu trước khi phát hành" description={previewRecord.contentIssues.join(' ')} />
           )}
@@ -2741,7 +2741,7 @@ export const EInvoiceModule: React.FC = () => {
             description="Hệ thống tự động bỏ qua bản ghi đã đồng bộ, cập nhật hóa đơn thiếu dữ liệu, liên kết Hóa đơn gốc thay thế và tự động đối soát Thu chi ngân hàng. Ngoài ra dịch vụ nền vẫn tự động đồng bộ từ SePay 24/7 mỗi 30 giây và rà soát toàn bộ lịch sử mỗi 24 giờ."
           />
           {syncSchedule?.autoSyncEnabled && (
-            <div style={{ color: '#475569', fontSize: 13 }}>
+            <div style={{ color: 'var(--text-secondary, #475569)', fontSize: 13 }}>
               Lịch tự động đồng bộ hiện tại: mỗi {syncSchedule.intervalSec} giây kéo các hóa đơn mới và cập nhật CQT, mỗi {syncSchedule.fullBackfillIntervalHours} giờ tự rà soát toàn bộ hóa đơn lịch sử
               {syncSchedule.lastBackfillAt ? `, lần quét toàn bộ gần nhất lúc ${syncSchedule.lastBackfillAt.replace('T', ' ').slice(0, 19)}` : ''}.
             </div>
@@ -2765,7 +2765,7 @@ export const EInvoiceModule: React.FC = () => {
             >
               Chọn tệp từ SePay
             </Button>
-            <span style={{ color: '#64748B', fontSize: 13 }}>
+            <span style={{ color: 'var(--text-muted, #64748B)', fontSize: 13 }}>
               {sepayImportFileName || 'Chưa chọn tệp'}
             </span>
           </div>
@@ -2823,14 +2823,14 @@ export const EInvoiceModule: React.FC = () => {
       </Modal>
       <Modal title="Chi tiết hồ sơ mẫu nội bộ" open={Boolean(previewTemplate)} onCancel={() => setPreviewTemplate(null)} footer={null} width={600}>
         {previewTemplate && <div style={{ display: 'grid', gap: 8, marginTop: 14 }}>
-          <div><span style={{ color: '#64748B' }}>Tên hồ sơ:</span> {previewTemplate.templateName}</div>
-          <div><span style={{ color: '#64748B' }}>Nhà cung cấp:</span> {previewTemplate.providerName} · MST {previewTemplate.providerTaxId}</div>
-          <div><span style={{ color: '#64748B' }}>Loại mẫu:</span> {previewTemplate.templateType}</div>
-          <div><span style={{ color: '#64748B' }}>Mẫu số, ký hiệu, phiên bản:</span> {previewTemplate.templateCode} · {previewTemplate.symbol} · {previewTemplate.version}</div>
-          <div><span style={{ color: '#64748B' }}>Thời hạn ghi nhận:</span> {previewTemplate.effectiveFrom || 'Chưa ghi nhận'} – {previewTemplate.effectiveTo || 'Chưa ghi nhận'}</div>
-          <div><span style={{ color: '#64748B' }}>Ghi chú:</span> {previewTemplate.internalNote || 'Không có'}</div>
+          <div><span style={{ color: 'var(--text-muted, #64748B)' }}>Tên hồ sơ:</span> {previewTemplate.templateName}</div>
+          <div><span style={{ color: 'var(--text-muted, #64748B)' }}>Nhà cung cấp:</span> {previewTemplate.providerName} · MST {previewTemplate.providerTaxId}</div>
+          <div><span style={{ color: 'var(--text-muted, #64748B)' }}>Loại mẫu:</span> {previewTemplate.templateType}</div>
+          <div><span style={{ color: 'var(--text-muted, #64748B)' }}>Mẫu số, ký hiệu, phiên bản:</span> {previewTemplate.templateCode} · {previewTemplate.symbol} · {previewTemplate.version}</div>
+          <div><span style={{ color: 'var(--text-muted, #64748B)' }}>Thời hạn ghi nhận:</span> {previewTemplate.effectiveFrom || 'Chưa ghi nhận'} – {previewTemplate.effectiveTo || 'Chưa ghi nhận'}</div>
+          <div><span style={{ color: 'var(--text-muted, #64748B)' }}>Ghi chú:</span> {previewTemplate.internalNote || 'Không có'}</div>
           <Tag color="warning">Nháp nội bộ · chưa xác minh</Tag>
-          <div style={{ color: '#64748B' }}>Không dùng hồ sơ này để phát hành hóa đơn.</div>
+          <div style={{ color: 'var(--text-muted, #64748B)' }}>Không dùng hồ sơ này để phát hành hóa đơn.</div>
         </div>}
       </Modal>
       {isList && liveJob && (liveJob.active

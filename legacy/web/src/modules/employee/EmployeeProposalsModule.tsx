@@ -89,16 +89,16 @@ export const EmployeeProposalsModule: React.FC = () => {
   const columns = [
     {
       title: 'Mã kiến nghị', dataIndex: 'code', key: 'code', width: 165,
-      render: (code: string) => <span style={{ fontWeight: 800, color: '#009688', fontFamily: 'monospace' }}>{code}</span>,
+      render: (code: string) => <span style={{ fontWeight: 400, color: '#009688', fontFamily: 'monospace' }}>{code}</span>,
     },
     {
       title: 'Nội dung kiến nghị', key: 'title',
-      render: (_: unknown, item: EmployeeProposal) => <div><div style={{ fontWeight: 700, color: '#0F172A', display: 'flex', gap: 6, alignItems: 'center' }}><BulbOutlined style={{ color: '#EAB308' }} />{item.title}</div><div style={{ marginTop: 3, color: '#64748B', fontSize: 12 }}>{item.type}</div></div>,
+      render: (_: unknown, item: EmployeeProposal) => <div><div style={{ fontWeight: 400, color: 'var(--text-primary, #0F172A)', display: 'flex', gap: 6, alignItems: 'center' }}><BulbOutlined style={{ color: '#EAB308' }} />{item.title}</div><div style={{ marginTop: 3, color: 'var(--text-muted, #64748B)', fontSize: 12 }}>{item.type}</div></div>,
     },
-    { title: 'Dự toán', dataIndex: 'amount', key: 'amount', width: 135, render: (amount: number) => <strong style={{ color: '#16A34A', fontSize: 12.5 }}>{formatAmount(amount)}</strong> },
-    { title: 'Ngày gửi', dataIndex: 'date', key: 'date', width: 115, render: (date: string) => <span style={{ color: '#64748B', fontSize: 12.5 }}>{date}</span> },
+    { title: 'Dự toán', dataIndex: 'amount', key: 'amount', width: 135, render: (amount: number) => <span style={{ color: '#16A34A', fontSize: 12.5 }}>{formatAmount(amount)}</span> },
+    { title: 'Ngày gửi', dataIndex: 'date', key: 'date', width: 115, render: (date: string) => <span style={{ color: 'var(--text-muted, #64748B)', fontSize: 12.5 }}>{date}</span> },
     { title: 'Trạng thái', dataIndex: 'status', key: 'status', width: 125, render: (status: EmployeeProposal['status']) => <Tag color={statusColor(status)}>{status}</Tag> },
-    { title: 'Thao tác', key: 'actions', width: 110, render: (_: unknown, item: EmployeeProposal) => <Button size="small" icon={<EyeOutlined />} onClick={() => void openDetail(item.key)}>Chi tiết</Button> },
+    { title: 'Thao tác', key: 'actions', width: 110, render: (_: unknown, item: EmployeeProposal) => <Button icon={<EyeOutlined />} onClick={() => void openDetail(item.key)}>Chi tiết</Button> },
   ];
 
   return (
@@ -109,12 +109,12 @@ export const EmployeeProposalsModule: React.FC = () => {
           ['Chờ tiếp nhận', `${summary.pending} hồ sơ`, '#D97706'],
           ['Đã được duyệt', `${summary.approved} hồ sơ`, '#16A34A'],
           ['Không được duyệt', `${summary.rejected} hồ sơ`, '#DC2626'],
-        ].map(([label, value, color]) => <div key={label} style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}><div style={{ color: '#64748B', fontSize: 12.5 }}>{label}</div><div style={{ color, fontSize: 23, fontWeight: 800, marginTop: 5 }}>{value}</div></div>)}
+        ].map(([label, value, color]) => <div key={label} style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}><div style={{ color: 'var(--text-muted, #64748B)', fontSize: 12.5 }}>{label}</div><div style={{ color, fontSize: 23, fontWeight: 400, marginTop: 5 }}>{value}</div></div>)}
       </div>
 
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 12 }}>
         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-          {[['all', 'Tất cả'], ['pending', 'Chờ tiếp nhận'], ['approved', 'Đã duyệt'], ['rejected', 'Từ chối']].map(([key, label]) => <Button key={key} size="small" onClick={() => setFilterTab(key as typeof filterTab)} style={{ background: filterTab === key ? '#E0F2F1' : '#FFFFFF', borderColor: filterTab === key ? '#009688' : '#CBD5E1', color: filterTab === key ? '#00796B' : '#475569' }}>{label}</Button>)}
+          {[['all', 'Tất cả'], ['pending', 'Chờ tiếp nhận'], ['approved', 'Đã duyệt'], ['rejected', 'Từ chối']].map(([key, label]) => <Button key={key} onClick={() => setFilterTab(key as typeof filterTab)} style={{ background: filterTab === key ? '#E0F2F1' : '#FFFFFF', borderColor: filterTab === key ? '#009688' : '#CBD5E1', color: filterTab === key ? '#00796B' : '#475569' }}>{label}</Button>)}
         </div>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           <Input prefix={<SearchOutlined style={{ color: '#94A3B8' }} />} value={searchText} onChange={(event) => setSearchText(event.target.value)} placeholder="Mã hoặc nội dung kiến nghị..." allowClear style={{ width: 250 }} />
@@ -143,9 +143,9 @@ export const EmployeeProposalsModule: React.FC = () => {
 
       <Drawer title="Chi tiết kiến nghị" open={drawerOpen} onClose={() => setDrawerOpen(false)} width={560}>
         {selectedProposal && <div style={{ display: 'flex', flexDirection: 'column', gap: 15 }}>
-          <div style={{ background: '#F8FAFC', border: '1px solid #E2E8F0', borderRadius: 8, padding: 16 }}><div style={{ color: '#009688', fontWeight: 800, fontSize: 12 }}>{selectedProposal.code}</div><div style={{ color: '#0F172A', fontSize: 17, fontWeight: 800, marginTop: 4 }}>{selectedProposal.title}</div><div style={{ color: '#64748B', fontSize: 12.5, marginTop: 6 }}>{selectedProposal.type} · Gửi ngày {selectedProposal.date}</div></div>
-          <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 14 }}><div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 10 }}><span>Dự toán</span><strong style={{ color: '#16A34A' }}>{formatAmount(selectedProposal.amount)}</strong></div><div style={{ color: '#64748B', fontSize: 12, marginBottom: 4 }}>Nội dung</div><div style={{ whiteSpace: 'pre-wrap', lineHeight: 1.55 }}>{selectedProposal.content}</div></div>
-          <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 14 }}><div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}><strong>Kết quả tiếp nhận</strong><Tag color={statusColor(selectedProposal.status)}>{selectedProposal.status}</Tag></div>{selectedProposal.approver && <div style={{ fontSize: 13, marginTop: 10 }}><span style={{ color: '#64748B' }}>Người xử lý: </span>{selectedProposal.approver}</div>}{selectedProposal.reviewNote && <div style={{ marginTop: 10, background: '#F8FAFC', borderRadius: 6, padding: 10, whiteSpace: 'pre-wrap' }}>{selectedProposal.reviewNote}</div>}{selectedProposal.status === 'Chờ duyệt' && <div style={{ marginTop: 10, color: '#D97706', fontSize: 13 }}><ClockCircleOutlined /> Kiến nghị đã được gửi và đang chờ quản trị tiếp nhận.</div>}</div>
+          <div style={{ background: 'var(--bg-subtle, #F8FAFC)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 16 }}><div style={{ color: '#009688', fontWeight: 400, fontSize: 12 }}>{selectedProposal.code}</div><div style={{ color: 'var(--text-primary, #0F172A)', fontSize: 17, fontWeight: 400, marginTop: 4 }}>{selectedProposal.title}</div><div style={{ color: 'var(--text-muted, #64748B)', fontSize: 12.5, marginTop: 6 }}>{selectedProposal.type} · Gửi ngày {selectedProposal.date}</div></div>
+          <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14 }}><div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 10 }}><span>Dự toán</span><span style={{ color: '#16A34A' }}>{formatAmount(selectedProposal.amount)}</span></div><div style={{ color: 'var(--text-muted, #64748B)', fontSize: 12, marginBottom: 4 }}>Nội dung</div><div style={{ whiteSpace: 'pre-wrap', lineHeight: 1.55 }}>{selectedProposal.content}</div></div>
+          <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14 }}><div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}><span>Kết quả tiếp nhận</span><Tag color={statusColor(selectedProposal.status)}>{selectedProposal.status}</Tag></div>{selectedProposal.approver && <div style={{ fontSize: 13, marginTop: 10 }}><span style={{ color: 'var(--text-muted, #64748B)' }}>Người xử lý: </span>{selectedProposal.approver}</div>}{selectedProposal.reviewNote && <div style={{ marginTop: 10, background: 'var(--bg-subtle, #F8FAFC)', borderRadius: 6, padding: 10, whiteSpace: 'pre-wrap' }}>{selectedProposal.reviewNote}</div>}{selectedProposal.status === 'Chờ duyệt' && <div style={{ marginTop: 10, color: '#D97706', fontSize: 13 }}><ClockCircleOutlined /> Kiến nghị đã được gửi và đang chờ quản trị tiếp nhận.</div>}</div>
         </div>}
       </Drawer>
     </div>

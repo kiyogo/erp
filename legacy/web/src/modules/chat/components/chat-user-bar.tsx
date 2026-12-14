@@ -72,7 +72,7 @@ export function ChatUserBar({ onOpenSettings, onOpenProfile }: ChatUserBarProps)
           <span
             style={{
               fontSize: '13px',
-              fontWeight: 600,
+              fontWeight: 400,
               color: '#dbdee1',
               whiteSpace: 'nowrap',
               overflow: 'hidden',

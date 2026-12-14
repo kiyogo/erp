@@ -80,7 +80,7 @@ export function ChatHeader({
           )}
           <h2
             style={{
-              fontWeight: 700,
+              fontWeight: 400,
               fontSize: '15px',
               color: '#f2f3f5',
               margin: 0,

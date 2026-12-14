@@ -232,7 +232,7 @@ export const AccountingCodesAndDimensionsPanel: React.FC<AccountingCodesAndDimen
     if (!entrySettings) {
       return (
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          <span style={{ color: '#64748B', fontSize: 13 }}>{loading ? 'Đang tải cài đặt...' : 'Chưa tải được cài đặt nhập liệu.'}</span>
+          <span style={{ color: 'var(--text-muted, #64748B)', fontSize: 13 }}>{loading ? 'Đang tải cài đặt...' : 'Chưa tải được cài đặt nhập liệu.'}</span>
           <Button icon={<ReloadOutlined />} onClick={() => void loadEntrySettings()}>Tải lại</Button>
         </div>
       );
@@ -243,7 +243,7 @@ export const AccountingCodesAndDimensionsPanel: React.FC<AccountingCodesAndDimen
     return (
       <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
-          <div style={{ fontSize: 13, color: '#64748B' }}>
+          <div style={{ fontSize: 13, color: 'var(--text-muted, #64748B)' }}>
             Thiết lập hành vi phím Enter, chữ số thập phân, làm tròn tiền tệ, kiểm soát kho, bảo mật TK 334, khấu hao TSCĐ và chính sách xóa chứng từ.
           </div>
           <div style={{ display: 'flex', gap: 8 }}>
@@ -255,7 +255,7 @@ export const AccountingCodesAndDimensionsPanel: React.FC<AccountingCodesAndDimen
         </div>
 
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(360px, 1fr))', gap: 14 }}>
-          <Card title="1. Điều hướng nhập liệu và Số lẻ, Làm tròn" style={{ borderRadius: 8, border: '1px solid #E2E8F0' }}>
+          <Card title="1. Điều hướng nhập liệu và Số lẻ, Làm tròn" style={{ borderRadius: 8, border: '1px solid var(--border-color, #E2E8F0)' }}>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <span style={{ fontSize: 13 }}>Phím Enter tự chuyển sang ô kế tiếp</span>
@@ -267,25 +267,25 @@ export const AccountingCodesAndDimensionsPanel: React.FC<AccountingCodesAndDimen
               </div>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
                 <div>
-                  <div style={{ fontSize: 12.5, color: '#64748B', marginBottom: 4 }}>Số lẻ số lượng</div>
+                  <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', marginBottom: 4 }}>Số lẻ số lượng</div>
                   <Select value={entrySettings.quantityScale} onChange={(v) => patch('quantityScale', v)} options={[0, 1, 2, 3, 4].map((n) => ({ value: n, label: `${n} chữ số` }))} style={{ width: '100%' }} />
                 </div>
                 <div>
-                  <div style={{ fontSize: 12.5, color: '#64748B', marginBottom: 4 }}>Số lẻ đơn giá</div>
+                  <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', marginBottom: 4 }}>Số lẻ đơn giá</div>
                   <Select value={entrySettings.priceScale} onChange={(v) => patch('priceScale', v)} options={[0, 1, 2, 3, 4].map((n) => ({ value: n, label: `${n} chữ số` }))} style={{ width: '100%' }} />
                 </div>
                 <div>
-                  <div style={{ fontSize: 12.5, color: '#64748B', marginBottom: 4 }}>Số lẻ thành tiền VND</div>
+                  <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', marginBottom: 4 }}>Số lẻ thành tiền VND</div>
                   <Select value={entrySettings.moneyScale} onChange={(v) => patch('moneyScale', v)} options={[0, 1, 2].map((n) => ({ value: n, label: `${n} chữ số` }))} style={{ width: '100%' }} />
                 </div>
                 <div>
-                  <div style={{ fontSize: 12.5, color: '#64748B', marginBottom: 4 }}>Số lẻ ngoại tệ</div>
+                  <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', marginBottom: 4 }}>Số lẻ ngoại tệ</div>
                   <Select value={entrySettings.foreignScale} onChange={(v) => patch('foreignScale', v)} options={[0, 1, 2, 3, 4].map((n) => ({ value: n, label: `${n} chữ số` }))} style={{ width: '100%' }} />
                 </div>
               </div>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
                 <div>
-                  <div style={{ fontSize: 12.5, color: '#64748B', marginBottom: 4 }}>Quy tắc làm tròn</div>
+                  <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', marginBottom: 4 }}>Quy tắc làm tròn</div>
                   <Select
                     value={entrySettings.roundingMode}
                     onChange={(v) => patch('roundingMode', v)}
@@ -297,7 +297,7 @@ export const AccountingCodesAndDimensionsPanel: React.FC<AccountingCodesAndDimen
                   />
                 </div>
                 <div>
-                  <div style={{ fontSize: 12.5, color: '#64748B', marginBottom: 4 }}>Lưu chuyển tiền tệ B03</div>
+                  <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', marginBottom: 4 }}>Lưu chuyển tiền tệ B03</div>
                   <Select
                     value={entrySettings.cashFlowMethod}
                     onChange={(v) => patch('cashFlowMethod', v)}
@@ -312,10 +312,10 @@ export const AccountingCodesAndDimensionsPanel: React.FC<AccountingCodesAndDimen
             </div>
           </Card>
 
-          <Card title="2. Kiểm soát Kho, Lô hạn, Serial và Hàng đang đi đường" style={{ borderRadius: 8, border: '1px solid #E2E8F0' }}>
+          <Card title="2. Kiểm soát Kho, Lô hạn, Serial và Hàng đang đi đường" style={{ borderRadius: 8, border: '1px solid var(--border-color, #E2E8F0)' }}>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
               <div>
-                <div style={{ fontSize: 12.5, color: '#64748B', marginBottom: 4 }}>Chính sách khi xuất vượt tồn kho</div>
+                <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', marginBottom: 4 }}>Chính sách khi xuất vượt tồn kho</div>
                 <Select
                   value={entrySettings.negativeStockPolicy}
                   onChange={(v) => patch('negativeStockPolicy', v)}
@@ -341,18 +341,18 @@ export const AccountingCodesAndDimensionsPanel: React.FC<AccountingCodesAndDimen
               </div>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
                 <div>
-                  <div style={{ fontSize: 12.5, color: '#64748B', marginBottom: 4 }}>Cảnh báo cận hạn trước (ngày)</div>
+                  <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', marginBottom: 4 }}>Cảnh báo cận hạn trước (ngày)</div>
                   <Input type="number" min={1} max={365} value={entrySettings.nearExpiryWarningDays} onChange={(e) => patch('nearExpiryWarningDays', Number(e.target.value) || 30)} />
                 </div>
                 <div>
-                  <div style={{ fontSize: 12.5, color: '#64748B', marginBottom: 4 }}>Cảnh báo hàng đang đi đường quá (ngày)</div>
+                  <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', marginBottom: 4 }}>Cảnh báo hàng đang đi đường quá (ngày)</div>
                   <Input type="number" min={1} max={365} value={entrySettings.goodsInTransitWarnDays} onChange={(e) => patch('goodsInTransitWarnDays', Number(e.target.value) || 15)} />
                 </div>
               </div>
             </div>
           </Card>
 
-          <Card title="3. Quỹ tiền, Ngoại tệ, Bảo mật lương 334 và TSCĐ" style={{ borderRadius: 8, border: '1px solid #E2E8F0' }}>
+          <Card title="3. Quỹ tiền, Ngoại tệ, Bảo mật lương 334 và TSCĐ" style={{ borderRadius: 8, border: '1px solid var(--border-color, #E2E8F0)' }}>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <span style={{ fontSize: 13 }}>Mở nhiều quỹ tiền mặt theo chi nhánh</span>
@@ -363,7 +363,7 @@ export const AccountingCodesAndDimensionsPanel: React.FC<AccountingCodesAndDimen
                 <Switch checked={Boolean(entrySettings.useForeignCurrency)} onChange={(v) => patch('useForeignCurrency', v)} />
               </div>
               <div>
-                <div style={{ fontSize: 12.5, color: '#64748B', marginBottom: 4 }}>Chế độ bảo mật hạch toán lương trên TK 334</div>
+                <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', marginBottom: 4 }}>Chế độ bảo mật hạch toán lương trên TK 334</div>
                 <Select
                   value={entrySettings.payroll334PrivacyMode}
                   onChange={(v) => patch('payroll334PrivacyMode', v)}
@@ -375,7 +375,7 @@ export const AccountingCodesAndDimensionsPanel: React.FC<AccountingCodesAndDimen
                 />
               </div>
               <div>
-                <div style={{ fontSize: 12.5, color: '#64748B', marginBottom: 4 }}>Tính khấu hao TSCĐ tháng đầu và tháng cuối</div>
+                <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', marginBottom: 4 }}>Tính khấu hao TSCĐ tháng đầu và tháng cuối</div>
                 <Select
                   value={entrySettings.faFirstLastMonthMode}
                   onChange={(v) => patch('faFirstLastMonthMode', v)}
@@ -390,7 +390,7 @@ export const AccountingCodesAndDimensionsPanel: React.FC<AccountingCodesAndDimen
           </Card>
         </div>
 
-        <Card title="4. Chính sách xóa chứng từ theo từng nhóm nghiệp vụ" style={{ borderRadius: 8, border: '1px solid #E2E8F0' }}>
+        <Card title="4. Chính sách xóa chứng từ theo từng nhóm nghiệp vụ" style={{ borderRadius: 8, border: '1px solid var(--border-color, #E2E8F0)' }}>
           <KTable
             rowKey="group"
             dataSource={entrySettings.deletionPolicies || []}
@@ -457,7 +457,7 @@ export const AccountingCodesAndDimensionsPanel: React.FC<AccountingCodesAndDimen
       {codeTab === 'tx' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
-            <span style={{ fontSize: 13, color: '#64748B' }}>
+            <span style={{ fontSize: 13, color: 'var(--text-muted, #64748B)' }}>
               Khai báo sẵn cặp tài khoản Nợ, Có và diễn giải mẫu để chọn nhanh khi lập phiếu thu, chi, báo có, báo nợ và chứng từ nghiệp vụ khác.
             </span>
             <div style={{ display: 'flex', gap: 8 }}>
@@ -601,7 +601,7 @@ export const AccountingCodesAndDimensionsPanel: React.FC<AccountingCodesAndDimen
               disableCache
             />
             {filteredStatCodes.length === 0 && (
-              <div style={{ padding: '10px 4px', fontSize: 13, color: '#64748B' }}>
+              <div style={{ padding: '10px 4px', fontSize: 13, color: 'var(--text-muted, #64748B)' }}>
                 Chưa có mã thống kê nào trong chiều này. Nhấn Thêm mã thống kê để tạo danh mục theo dõi lãi lỗ quản trị.
               </div>
             )}
@@ -612,7 +612,7 @@ export const AccountingCodesAndDimensionsPanel: React.FC<AccountingCodesAndDimen
       {codeTab === 'rules' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
-            <span style={{ fontSize: 13, color: '#64748B' }}>
+            <span style={{ fontSize: 13, color: 'var(--text-muted, #64748B)' }}>
               Cấu hình kiểm soát khi hạch toán vào các tài khoản chi phí hoặc giá thành: cảnh báo mềm hoặc chặn ghi sổ nếu thiếu mã thống kê.
             </span>
             <Button type="primary" icon={<SaveOutlined />} loading={savingRules} onClick={() => void handleSaveStatRules()} style={{ backgroundColor: '#009688', borderColor: '#009688' }}>
@@ -706,16 +706,16 @@ export const AccountingCodesAndDimensionsPanel: React.FC<AccountingCodesAndDimen
 
           {pnlReport && (
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(180px, 1fr))', gap: 12 }}>
-              <Card style={{ borderRadius: 8, border: '1px solid #E2E8F0' }}>
-                <div style={{ fontSize: 12.5, color: '#64748B' }}>Tổng doanh thu theo chiều</div>
+              <Card style={{ borderRadius: 8, border: '1px solid var(--border-color, #E2E8F0)' }}>
+                <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>Tổng doanh thu theo chiều</div>
                 <div style={{ fontSize: 18, color: '#16A34A', marginTop: 4 }}>{fmtVnd(pnlReport.totals.revenue)}</div>
               </Card>
-              <Card style={{ borderRadius: 8, border: '1px solid #E2E8F0' }}>
-                <div style={{ fontSize: 12.5, color: '#64748B' }}>Tổng chi phí theo chiều</div>
+              <Card style={{ borderRadius: 8, border: '1px solid var(--border-color, #E2E8F0)' }}>
+                <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>Tổng chi phí theo chiều</div>
                 <div style={{ fontSize: 18, color: '#DC2626', marginTop: 4 }}>{fmtVnd(pnlReport.totals.expense)}</div>
               </Card>
-              <Card style={{ borderRadius: 8, border: '1px solid #E2E8F0' }}>
-                <div style={{ fontSize: 12.5, color: '#64748B' }}>Lãi lỗ ròng quản trị</div>
+              <Card style={{ borderRadius: 8, border: '1px solid var(--border-color, #E2E8F0)' }}>
+                <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>Lãi lỗ ròng quản trị</div>
                 <div style={{ fontSize: 18, color: pnlReport.totals.profit >= 0 ? '#009688' : '#DC2626', marginTop: 4 }}>{fmtVnd(pnlReport.totals.profit)}</div>
               </Card>
             </div>

@@ -310,20 +310,20 @@ export const InputEInvoicePanel: React.FC = () => {
       />
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 12 }}>
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 14 }}>
-          <div style={{ fontSize: 12.5, color: '#64748B' }}>Tổng hóa đơn đầu vào</div>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14 }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>Tổng hóa đơn đầu vào</div>
           <div style={{ fontSize: 20, marginTop: 4 }}>{summary.totalCount} HĐ · {money(summary.totalAmount)}</div>
         </div>
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 14 }}>
-          <div style={{ fontSize: 12.5, color: '#64748B' }}>Thuế GTGT đủ điều kiện khấu trừ</div>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14 }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>Thuế GTGT đủ điều kiện khấu trừ</div>
           <div style={{ fontSize: 20, color: '#009688', marginTop: 4 }}>{money(summary.deductibleVatTotal)}</div>
         </div>
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 14 }}>
-          <div style={{ fontSize: 12.5, color: '#64748B' }}>HĐ từ 5 triệu chờ chứng từ NH</div>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14 }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>HĐ từ 5 triệu chờ chứng từ NH</div>
           <div style={{ fontSize: 20, color: summary.riskNonCashCount > 0 ? '#DC2626' : '#16A34A', marginTop: 4 }}>{summary.riskNonCashCount} hóa đơn</div>
         </div>
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 14 }}>
-          <div style={{ fontSize: 12.5, color: '#64748B' }}>Đã hạch toán Sổ Cái</div>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14 }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>Đã hạch toán Sổ Cái</div>
           <div style={{ fontSize: 20, marginTop: 4 }}>{summary.postedCount} / {summary.totalCount}</div>
         </div>
       </div>
@@ -400,7 +400,7 @@ export const InputEInvoicePanel: React.FC = () => {
               render: (_: unknown, r: any) => (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
                   <span>{r.invoiceSeries ? `${r.invoiceSeries} · ` : ''}{r.invoiceNumber}</span>
-                  <span style={{ fontSize: 12, color: '#64748B' }}>{r.invoiceDate}{r.cqtCode ? ` · Có mã CQT` : ''}</span>
+                  <span style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>{r.invoiceDate}{r.cqtCode ? ` · Có mã CQT` : ''}</span>
                 </div>
               ),
             },
@@ -410,7 +410,7 @@ export const InputEInvoicePanel: React.FC = () => {
               render: (_: unknown, r: any) => (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
                   <span>{r.sellerName || 'Chưa rõ người bán'}</span>
-                  <span style={{ fontSize: 12, color: '#64748B' }}>MST: {r.sellerTaxCode || 'Chưa có'}</span>
+                  <span style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>MST: {r.sellerTaxCode || 'Chưa có'}</span>
                 </div>
               ),
             },
@@ -421,7 +421,7 @@ export const InputEInvoicePanel: React.FC = () => {
               render: (_: unknown, r: any) => (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
                   <span>Tổng: {money(r.totalAmount)}</span>
-                  <span style={{ fontSize: 12, color: '#64748B' }}>
+                  <span style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>
                     Chưa thuế {money(r.subtotalAmount)} · VAT {r.vatRate >= 0 ? `${r.vatRate}%` : 'KCT'} ({money(r.vatAmount)})
                   </span>
                 </div>
@@ -621,7 +621,7 @@ export const InputEInvoicePanel: React.FC = () => {
       >
         {postTarget && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 14, marginTop: 14 }}>
-            <div style={{ fontSize: 13, color: '#64748B' }}>
+            <div style={{ fontSize: 13, color: 'var(--text-muted, #64748B)' }}>
               {postTarget.deductibleVat && postTarget.vatAmount > 0
                 ? `Hạch toán khấu trừ GTGT: Nợ ${postExpenseAccount} (${money(postTarget.subtotalAmount)}) + Nợ 1331 (${money(postTarget.vatAmount)}) / Có ${postPayableAccount} (${money(postTarget.totalAmount)}).`
                 : `VAT không đủ điều kiện khấu trừ sẽ tính vào chi phí: Nợ ${postExpenseAccount} (${money(postTarget.totalAmount)}) / Có ${postPayableAccount} (${money(postTarget.totalAmount)}).`}

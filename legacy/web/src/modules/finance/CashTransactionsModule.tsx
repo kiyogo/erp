@@ -796,9 +796,9 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
       key: 'category',
       render: (_: any, record: EnterpriseCashTransaction) => (
         <div>
-          <div style={{ color: '#0F172A', fontSize: 13 }}>{record.category}</div>
-          <div style={{ fontSize: 11.5, color: '#64748B' }}>
-            Đối tác: <span style={{ color: '#334155' }}>{record.recipientOrPayer}</span>
+          <div style={{ color: 'var(--text-primary, #0F172A)', fontSize: 13 }}>{record.category}</div>
+          <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)' }}>
+            Đối tác: <span style={{ color: 'var(--text-secondary, #475569)' }}>{record.recipientOrPayer}</span>
           </div>
         </div>
       ),
@@ -826,7 +826,7 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
       key: 'account',
       width: 190,
       render: (acc: string) => (
-        <span style={{ color: '#2563EB', fontSize: 12, display: 'flex', alignItems: 'center', gap: 4 }}>
+        <span style={{ color: '#009688', fontSize: 12, display: 'flex', alignItems: 'center', gap: 4 }}>
           <BankOutlined /> {acc}
         </span>
       ),
@@ -836,7 +836,7 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
       dataIndex: 'date',
       key: 'date',
       width: 120,
-      render: (d: string) => <span style={{ fontSize: 12, color: '#475569' }}>{d}</span>,
+      render: (d: string) => <span style={{ fontSize: 12, color: 'var(--text-secondary, #475569)' }}>{d}</span>,
     },
     {
       title: 'Trạng thái',
@@ -1390,32 +1390,32 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
     <div style={{ padding: '16px 10px', width: '100%', boxSizing: 'border-box' }}>
       {/* 4 KPI Metric Cards Top Header */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 14, marginBottom: 16 }}>
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B' }}>Tổng tiền thực thu</div>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>Tổng tiền thực thu</div>
           <div style={{ fontSize: 24, color: '#16A34A', marginTop: 4 }}>
             +{totalIncome.toLocaleString('vi-VN')} ₫
           </div>
           <div style={{ fontSize: 11.5, color: '#16A34A', marginTop: 2 }}>Tính từ các chứng từ đã hoàn thành</div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B' }}>Tổng tiền thực chi</div>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>Tổng tiền thực chi</div>
           <div style={{ fontSize: 24, color: '#DC2626', marginTop: 4 }}>
             -{totalExpense.toLocaleString('vi-VN')} ₫
           </div>
           <div style={{ fontSize: 11.5, color: '#DC2626', marginTop: 2 }}>Tính từ các chứng từ đã hoàn thành</div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B' }}>Chênh lệch dòng tiền thuần</div>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>Chênh lệch dòng tiền thuần</div>
           <div style={{ fontSize: 24, color: netCashFlow >= 0 ? '#009688' : '#DC2626', marginTop: 4 }}>
             {netCashFlow >= 0 ? '+' : ''}{netCashFlow.toLocaleString('vi-VN')} ₫
           </div>
-          <div style={{ fontSize: 11.5, color: '#64748B', marginTop: 2 }}>Thu trừ chi của các chứng từ đã hoàn thành</div>
+          <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>Thu trừ chi của các chứng từ đã hoàn thành</div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B' }}>Chứng từ thu chi chờ duyệt</div>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>Chứng từ thu chi chờ duyệt</div>
           <div style={{ fontSize: 24, color: '#D97706', marginTop: 4 }}>
             {pendingCount} Chứng từ
           </div>
@@ -1663,17 +1663,17 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
           </div>
 
           <div style={{ margin: '4px 0 14px' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}><span style={{ color: '#0F172A' }}>Hạch toán</span><div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>Loại tiền<Form.Item name="currency" style={{ marginBottom: 0 }} rules={[{ required: true }]}><Select style={{ width: 110 }} options={[{ label: 'VND', value: 'VND' }]} /></Form.Item></div></div>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}><span style={{ color: 'var(--text-primary, #0F172A)' }}>Hạch toán</span><div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>Loại tiền<Form.Item name="currency" style={{ marginBottom: 0 }} rules={[{ required: true }]}><Select style={{ width: 110 }} options={[{ label: 'VND', value: 'VND' }]} /></Form.Item></div></div>
             {!activePostingAccounts.length && <div role="alert" style={{ color: '#92400E', marginBottom: 8 }}>Chưa có tài khoản chi tiết đang sử dụng cho chế độ {accountingRegime || 'kế toán hiện tại'}. Có thể lưu bản nháp; ghi sổ cần danh mục tài khoản hợp lệ.</div>}
             <div style={{ overflowX: 'auto' }}><KTable rowKey="rowId" dataSource={journalLines.map((line, lineIndex) => ({ ...line, lineIndex }))} columns={journalColumns} pagination={{ pageSize: 10, showSizeChanger: true }} disableCache /></div>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 8 }}>
               <div style={{ display: 'flex', gap: 8 }}><Button icon={<PlusOutlined />} onClick={() => setJournalLines(current => [...current, createDraftJournalLine()])}>Thêm dòng</Button><Button onClick={() => { setJournalLines([]); form.setFieldsValue({ amount: 0 }); }}>Xóa hết dòng</Button></div>
-              <span style={{ color: '#0F172A' }}>Tổng: {journalLines.reduce((sum, line) => sum + (Number(line.amount) || 0), 0).toLocaleString('vi-VN')} ₫</span>
+              <span style={{ color: 'var(--text-primary, #0F172A)' }}>Tổng: {journalLines.reduce((sum, line) => sum + (Number(line.amount) || 0), 0).toLocaleString('vi-VN')} ₫</span>
             </div>
           </div>
 
           <div style={{ margin: '12px 0 18px' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8, color: '#475569', fontSize: 13 }}><PaperClipOutlined /> <span style={{ color: '#0F172A' }}>Đính kèm</span><span>Dung lượng tổng tối đa 5 MB · {savedAttachments.length + attachmentFiles.length} tệp</span></div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8, color: 'var(--text-secondary, #475569)', fontSize: 13 }}><PaperClipOutlined /> <span style={{ color: 'var(--text-primary, #0F172A)' }}>Đính kèm</span><span>Dung lượng tổng tối đa 5 MB · {savedAttachments.length + attachmentFiles.length} tệp</span></div>
             <input ref={attachmentInputRef} type="file" multiple style={{ display: 'none' }} onChange={event => {
               const incoming = Array.from(event.target.files || []);
               const totalSize = savedAttachments.reduce((sum, file) => sum + Number(file.size || 0), 0) + attachmentFiles.reduce((sum, file) => sum + file.size, 0) + incoming.reduce((sum, file) => sum + file.size, 0);
@@ -1688,7 +1688,7 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
               const totalSize = savedAttachments.reduce((sum, file) => sum + Number(file.size || 0), 0) + attachmentFiles.reduce((sum, file) => sum + file.size, 0) + incoming.reduce((sum, file) => sum + file.size, 0);
               if (savedAttachments.length + attachmentFiles.length + incoming.length > 20 || totalSize > 5 * 1024 * 1024) message.error('Tệp vượt quá giới hạn 20 tệp hoặc tổng dung lượng 5 MB.');
               else setAttachmentFiles(current => [...current, ...incoming]);
-            }} style={{ border: '1px dashed #D9D9D9', borderRadius: 6, padding: '16px 20px', color: '#64748B', cursor: 'pointer', maxWidth: 500, textAlign: 'center' }}>Kéo/thả tệp vào đây hoặc bấm để chọn</div>
+            }} style={{ border: '1px dashed #D9D9D9', borderRadius: 6, padding: '16px 20px', color: 'var(--text-muted, #64748B)', cursor: 'pointer', maxWidth: 500, textAlign: 'center' }}>Kéo/thả tệp vào đây hoặc bấm để chọn</div>
             {[...savedAttachments.map(file => ({ ...file, stored: true as const, file: undefined as File | undefined })), ...attachmentFiles.map(file => ({ id: `local-${file.name}-${file.lastModified}`, name: file.name, size: file.size, stored: false as const, file }))].map(item => {
               const lastModified = item.file?.lastModified;
               return <div key={item.id} style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 6, fontSize: 12 }}><PaperClipOutlined /><span>{item.name} · {(item.size / 1024).toFixed(0)} KB</span><Button aria-label={`Bỏ tệp ${item.name}`} onClick={() => item.stored ? setSavedAttachments(current => current.filter(file => file.id !== item.id)) : setAttachmentFiles(current => current.filter(file => !(file.name === item.name && file.lastModified === lastModified)))}>Bỏ</Button></div>;
@@ -1762,7 +1762,7 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
         {selectedTransaction && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
             {/* Voucher Header */}
-            <div style={{ padding: 14, borderRadius: 8, border: '1px solid #E2E8F0' }}>
+            <div style={{ padding: 14, borderRadius: 8, border: '1px solid var(--border-color, #E2E8F0)' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <div>
                   <div style={{ fontSize: 18, color: selectedTransaction.type === 'Thu' ? '#16A34A' : '#DC2626', marginTop: 4 }}>
@@ -1773,50 +1773,50 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
                   {selectedTransaction.status}
                 </Tag>
               </div>
-              <div style={{ fontSize: 12, color: '#64748B', marginTop: 6 }}>
-                Ngày lập phiếu: <span style={{ color: '#0F172A' }}>{selectedTransaction.date}</span> · Nguồn: {selectedTransaction.source === 'petty' ? 'Quỹ tiền mặt' : 'Tiền gửi ngân hàng'} · {selectedTransaction.account}
+              <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 6 }}>
+                Ngày lập phiếu: <span style={{ color: 'var(--text-primary, #0F172A)' }}>{selectedTransaction.date}</span> · Nguồn: {selectedTransaction.source === 'petty' ? 'Quỹ tiền mặt' : 'Tiền gửi ngân hàng'} · {selectedTransaction.account}
               </div>
             </div>
 
             {/* Voucher Details */}
-            <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 14 }}>
-              <div style={{ fontSize: 13.5, color: '#0F172A', marginBottom: 10 }}>
+            <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14 }}>
+              <div style={{ fontSize: 13.5, color: 'var(--text-primary, #0F172A)', marginBottom: 10 }}>
                 Nội dung thanh toán và số tiền
               </div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8, fontSize: 13 }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                  <span style={{ color: '#64748B' }}>Họ tên người nộp/nhận:</span>
-                  <span style={{ color: '#0F172A' }}>{selectedTransaction.recipientOrPayer}</span>
+                  <span style={{ color: 'var(--text-muted, #64748B)' }}>Họ tên người nộp/nhận:</span>
+                  <span style={{ color: 'var(--text-primary, #0F172A)' }}>{selectedTransaction.recipientOrPayer}</span>
                 </div>
                 {selectedTransaction.counterpartyType && selectedTransaction.counterpartyType !== 'other' && (
                   <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                    <span style={{ color: '#64748B' }}>Liên kết danh mục:</span>
+                    <span style={{ color: 'var(--text-muted, #64748B)' }}>Liên kết danh mục:</span>
                     <span>{selectedTransaction.counterpartyType === 'customer' ? 'Khách hàng' : selectedTransaction.counterpartyType === 'supplier' ? 'Nhà cung cấp' : selectedTransaction.counterpartyType === 'employee' ? 'Nhân viên' : 'Đối tác'}</span>
                   </div>
                 )}
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                  <span style={{ color: '#64748B' }}>Lý do thu / chi:</span>
+                  <span style={{ color: 'var(--text-muted, #64748B)' }}>Lý do thu / chi:</span>
                   <span>{selectedTransaction.category}</span>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between', paddingTop: 6 }}>
-                  <span style={{ color: '#0F172A' }}>Số tiền thanh toán:</span>
+                  <span style={{ color: 'var(--text-primary, #0F172A)' }}>Số tiền thanh toán:</span>
                   <span style={{ color: selectedTransaction.type === 'Thu' ? '#16A34A' : '#DC2626', fontSize: 17 }}>
                     {selectedTransaction.amount.toLocaleString('vi-VN')} ₫
                   </span>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                  <span style={{ color: '#64748B' }}>Ghi chú:</span>
+                  <span style={{ color: 'var(--text-muted, #64748B)' }}>Ghi chú:</span>
                   <span>{selectedTransaction.note || 'Không có'}</span>
                 </div>
                 {selectedTransaction.reference && (
                   <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                    <span style={{ color: '#64748B' }}>Chứng từ tham chiếu:</span>
+                    <span style={{ color: 'var(--text-muted, #64748B)' }}>Chứng từ tham chiếu:</span>
                     <span>{selectedTransaction.reference}</span>
                   </div>
                 )}
                 {selectedTransaction.sourceDocument && (
                   <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                    <span style={{ color: '#64748B' }}>Chứng từ gốc:</span>
+                    <span style={{ color: 'var(--text-muted, #64748B)' }}>Chứng từ gốc:</span>
                     <span>{selectedTransaction.sourceDocument}</span>
                   </div>
                 )}
@@ -1824,30 +1824,30 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
             </div>
 
             {/* 360° Linked Accounting & Source Documents */}
-            <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 14, display: 'flex', flexDirection: 'column', gap: 8, fontSize: 12.5 }}>
-              <div style={{ fontSize: 13.5, color: '#0F172A' }}>Liên kết 360° (Sổ cái, chứng từ nguồn, hạch toán)</div>
-              {tx360.loading && <div style={{ color: '#64748B' }}>Đang tải dữ liệu liên kết...</div>}
+            <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14, display: 'flex', flexDirection: 'column', gap: 8, fontSize: 12.5 }}>
+              <div style={{ fontSize: 13.5, color: 'var(--text-primary, #0F172A)' }}>Liên kết 360° (Sổ cái, chứng từ nguồn, hạch toán)</div>
+              {tx360.loading && <div style={{ color: 'var(--text-muted, #64748B)' }}>Đang tải dữ liệu liên kết...</div>}
               <div>
-                <span style={{ color: '#64748B' }}>Bút toán sổ cái liên kết: </span>
+                <span style={{ color: 'var(--text-muted, #64748B)' }}>Bút toán sổ cái liên kết: </span>
                 {tx360.glEntries.length === 0 ? (
-                  <span style={{ color: '#64748B' }}>Chưa ghi bút toán sổ cái riêng</span>
+                  <span style={{ color: 'var(--text-muted, #64748B)' }}>Chưa ghi bút toán sổ cái riêng</span>
                 ) : tx360.glEntries.map((gl: any) => (
                   <Tag key={gl.key || gl.id || gl.code} color="cyan">{gl.code || gl.reference} · {gl.status || 'Đã ghi sổ cái'}</Tag>
                 ))}
               </div>
               <div>
-                <span style={{ color: '#64748B' }}>Chứng từ mua/bán/hóa đơn gốc: </span>
+                <span style={{ color: 'var(--text-muted, #64748B)' }}>Chứng từ mua/bán/hóa đơn gốc: </span>
                 {tx360.linkedDocs.length === 0 ? (
-                  <span style={{ color: '#64748B' }}>Không có chứng từ gốc liên kết</span>
+                  <span style={{ color: 'var(--text-muted, #64748B)' }}>Không có chứng từ gốc liên kết</span>
                 ) : tx360.linkedDocs.map((doc: any) => (
                   <Tag key={doc.id || doc.code} color="blue">{doc.code} · {Number(doc.amount || 0).toLocaleString('vi-VN')} ₫</Tag>
                 ))}
               </div>
               {Array.isArray(selectedTransaction.journalLines) && selectedTransaction.journalLines.length > 0 && (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                  <div style={{ color: '#64748B' }}>Chi tiết định khoản ({selectedTransaction.journalLines.length} dòng):</div>
+                  <div style={{ color: 'var(--text-muted, #64748B)' }}>Chi tiết định khoản ({selectedTransaction.journalLines.length} dòng):</div>
                   {selectedTransaction.journalLines.map((line: any, idx: number) => (
-                    <div key={idx} style={{ display: 'flex', justifyContent: 'space-between', padding: '4px 8px', background: '#F8FAFC', borderRadius: 4 }}>
+                    <div key={idx} style={{ display: 'flex', justifyContent: 'space-between', padding: '4px 8px', background: 'var(--bg-subtle, #F8FAFC)', borderRadius: 4 }}>
                       <span>Nợ {line.debitAccount || '-'} / Có {line.creditAccount || '-'} · {line.description || ''}</span>
                       <span>{Number(line.amount || 0).toLocaleString('vi-VN')} ₫</span>
                     </div>
@@ -1856,7 +1856,7 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
               )}
               {Array.isArray(selectedTransaction.attachments) && selectedTransaction.attachments.length > 0 && (
                 <div>
-                  <span style={{ color: '#64748B' }}>Tệp đính kèm: </span>
+                  <span style={{ color: 'var(--text-muted, #64748B)' }}>Tệp đính kèm: </span>
                   {selectedTransaction.attachments.map((file: any) => (
                     <Tag key={file.id || file.name}>{file.name}</Tag>
                   ))}
@@ -2056,7 +2056,7 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
                     <Tag color={row.voucherType === 'Thu' ? 'success' : 'error'}>
                       {row.voucherType === 'Thu' ? 'Phiếu Thu' : 'Phiếu Chi'}
                     </Tag>
-                    <span style={{ fontSize: 11.5, color: '#64748B' }}>{row.reference || row.paymentCode || row.bankTxId.slice(0, 8)}</span>
+                    <span style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)' }}>{row.reference || row.paymentCode || row.bankTxId.slice(0, 8)}</span>
                     {row.invoiceNumber && (
                       <Tag color={row.issuedWithoutCash ? 'warning' : 'cyan'}>
                         {`HĐ ${row.invoiceNumber}`}
@@ -2148,7 +2148,7 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
                       title={row.content}
                       style={{
                         fontSize: 12,
-                        color: '#64748B',
+                        color: 'var(--text-muted, #64748B)',
                         lineHeight: 1.35,
                         display: '-webkit-box',
                         WebkitLineClamp: 2,
@@ -2309,7 +2309,7 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
               </div>
 
               {autoSyncAutomationSummary && (autoSyncAutomationSummary.matchedWebCount > 0 || autoSyncAutomationSummary.matchedRuleCount > 0 || autoSyncAutomationSummary.activeIntegrationsCount > 0) && (
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, fontSize: 12.5, color: '#334155' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, fontSize: 12.5, color: 'var(--text-secondary, #475569)' }}>
                   <span>
                     {`Tự động nhận diện nội dung: ${autoSyncAutomationSummary.matchedWebCount} dòng khớp Web tích hợp, ${autoSyncAutomationSummary.matchedRuleCount} dòng khớp Quy tắc tự động (${autoSyncAutomationSummary.activeRulesCount} quy tắc đang bật).`}
                   </span>
@@ -2326,7 +2326,7 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
 
               {/* Filter & metadata 4-column grid */}
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
-                <span style={{ fontSize: 13, color: '#0F172A' }}>Tìm kiếm và lọc giao dịch ngân hàng</span>
+                <span style={{ fontSize: 13, color: 'var(--text-primary, #0F172A)' }}>Tìm kiếm và lọc giao dịch ngân hàng</span>
                 <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                   <Button
                     type="primary"
@@ -2344,7 +2344,7 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
 
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(190px, 1fr))', columnGap: 14, rowGap: 10 }}>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                  <span style={{ fontSize: 13, color: '#334155' }}>Lọc nội dung chuyển tiền</span>
+                  <span style={{ fontSize: 13, color: 'var(--text-secondary, #475569)' }}>Lọc nội dung chuyển tiền</span>
                   <Input
                     aria-label="Lọc theo nội dung chuyển tiền"
                     prefix={<SearchOutlined style={{ color: '#94A3B8' }} />}
@@ -2356,7 +2356,7 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
                   />
                 </div>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                  <span style={{ fontSize: 13, color: '#334155' }}>Điều kiện nội dung</span>
+                  <span style={{ fontSize: 13, color: 'var(--text-secondary, #475569)' }}>Điều kiện nội dung</span>
                   <Select
                     aria-label="Điều kiện khớp nội dung chuyển tiền"
                     value={batchFilters.contentMode}
@@ -2368,7 +2368,7 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
                   />
                 </div>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                  <span style={{ fontSize: 13, color: '#334155' }}>Lọc đối tượng chuyển nhận</span>
+                  <span style={{ fontSize: 13, color: 'var(--text-secondary, #475569)' }}>Lọc đối tượng chuyển nhận</span>
                   <Input
                     aria-label="Lọc theo đối tượng chuyển nhận"
                     placeholder="Tên khách hàng, ngân hàng, đơn vị..."
@@ -2379,7 +2379,7 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
                   />
                 </div>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                  <span style={{ fontSize: 13, color: '#334155' }}>Sắp xếp giao dịch</span>
+                  <span style={{ fontSize: 13, color: 'var(--text-secondary, #475569)' }}>Sắp xếp giao dịch</span>
                   <Select
                     aria-label="Sắp xếp danh sách giao dịch"
                     value={batchFilters.sortBy}
@@ -2395,7 +2395,7 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
                 </div>
 
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                  <span style={{ fontSize: 13, color: '#334155' }}>Từ ngày</span>
+                  <span style={{ fontSize: 13, color: 'var(--text-secondary, #475569)' }}>Từ ngày</span>
                   <Input
                     aria-label="Lọc từ ngày"
                     type="date"
@@ -2404,7 +2404,7 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
                   />
                 </div>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                  <span style={{ fontSize: 13, color: '#334155' }}>Đến ngày</span>
+                  <span style={{ fontSize: 13, color: 'var(--text-secondary, #475569)' }}>Đến ngày</span>
                   <Input
                     aria-label="Lọc đến ngày"
                     type="date"
@@ -2413,7 +2413,7 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
                   />
                 </div>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                  <span style={{ fontSize: 13, color: '#334155' }}>Từ số tiền (đ)</span>
+                  <span style={{ fontSize: 13, color: 'var(--text-secondary, #475569)' }}>Từ số tiền (đ)</span>
                   <Input
                     aria-label="Lọc từ số tiền"
                     inputMode="numeric"
@@ -2425,7 +2425,7 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
                   />
                 </div>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                  <span style={{ fontSize: 13, color: '#334155' }}>Đến số tiền (đ)</span>
+                  <span style={{ fontSize: 13, color: 'var(--text-secondary, #475569)' }}>Đến số tiền (đ)</span>
                   <Input
                     aria-label="Lọc đến số tiền"
                     inputMode="numeric"
@@ -2438,7 +2438,7 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
                 </div>
 
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                  <span style={{ fontSize: 13, color: '#334155' }}>Trạng thái hóa đơn</span>
+                  <span style={{ fontSize: 13, color: 'var(--text-secondary, #475569)' }}>Trạng thái hóa đơn</span>
                   <Select
                     aria-label="Lọc theo trạng thái hóa đơn"
                     value={batchFilters.invoiceFilter}
@@ -2452,7 +2452,7 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
                   />
                 </div>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                  <span style={{ fontSize: 13, color: '#334155' }}>Trạng thái dữ liệu</span>
+                  <span style={{ fontSize: 13, color: 'var(--text-secondary, #475569)' }}>Trạng thái dữ liệu</span>
                   <Select
                     aria-label="Lọc theo trạng thái dữ liệu"
                     value={batchFilters.legalFilter}
@@ -2465,7 +2465,7 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
                   />
                 </div>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                  <span style={{ fontSize: 13, color: '#334155' }}>Trạng thái chứng từ khi ghi</span>
+                  <span style={{ fontSize: 13, color: 'var(--text-secondary, #475569)' }}>Trạng thái chứng từ khi ghi</span>
                   <Select
                     value={batchVoucherStatus}
                     onChange={(v: string) => setBatchVoucherStatus(v === 'Chờ duyệt' ? 'Chờ duyệt' : v === 'Đã hoàn thành' ? 'Đã hoàn thành' : 'auto')}
@@ -2477,7 +2477,7 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
                   />
                 </div>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                  <span style={{ fontSize: 13, color: '#334155' }}>Chế độ tự động giao dịch mới</span>
+                  <span style={{ fontSize: 13, color: 'var(--text-secondary, #475569)' }}>Chế độ tự động giao dịch mới</span>
                   <Select
                     aria-label="Chế độ thu chi tự động"
                     value={autoPostMode}
@@ -2490,7 +2490,7 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
                 </div>
 
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                  <span style={{ fontSize: 13, color: '#334155' }}>Lọc theo loại phiếu</span>
+                  <span style={{ fontSize: 13, color: 'var(--text-secondary, #475569)' }}>Lọc theo loại phiếu</span>
                   <Select
                     aria-label="Lọc theo loại phiếu thu chi"
                     showSearch
@@ -2502,7 +2502,7 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
                   />
                 </div>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                  <span style={{ fontSize: 13, color: '#334155' }}>Nhân viên phụ trách</span>
+                  <span style={{ fontSize: 13, color: 'var(--text-secondary, #475569)' }}>Nhân viên phụ trách</span>
                   <EmployeeSelect
                     value={batchStaffEmployeeId || undefined}
                     valueKey="id"
@@ -2511,7 +2511,7 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
                   />
                 </div>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                  <span style={{ fontSize: 13, color: '#334155' }}>Phòng ban hạch toán</span>
+                  <span style={{ fontSize: 13, color: 'var(--text-secondary, #475569)' }}>Phòng ban hạch toán</span>
                   <DepartmentSelect
                     value={batchDepartment || undefined}
                     placeholder="Chọn hoặc thêm phòng ban"
@@ -2519,14 +2519,14 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
                   />
                 </div>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                  <span style={{ fontSize: 13, color: '#334155' }}>Chế độ kế toán và số dư hiện tại</span>
+                  <span style={{ fontSize: 13, color: 'var(--text-secondary, #475569)' }}>Chế độ kế toán và số dư hiện tại</span>
                   <Input
                     disabled
                     value={`${autoSyncAccountingCtx?.regime || 'TT99'} · Số dư ${Number(autoSyncBankInfo?.currentBalance || 0).toLocaleString('vi-VN')} ₫`}
                   />
                 </div>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                  <span style={{ fontSize: 13, color: '#334155' }}>Nguồn tự động điền nội dung</span>
+                  <span style={{ fontSize: 13, color: 'var(--text-secondary, #475569)' }}>Nguồn tự động điền nội dung</span>
                   <Select
                     aria-label="Lọc theo nguồn tự động điền"
                     value={batchFilters.sourceFilter || 'all'}
@@ -2543,7 +2543,7 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
 
               {/* Bulk row mapper for selected rows */}
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                <span style={{ fontSize: 13, color: '#0F172A' }}>
+                <span style={{ fontSize: 13, color: 'var(--text-primary, #0F172A)' }}>
                   Gán nhanh cho các dòng đã tích chọn trong bảng
                 </span>
                 <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
@@ -2597,7 +2597,7 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
                     Khôi phục mặc định
                   </Button>
                 </div>
-                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', fontSize: 12, color: '#64748B' }}>
+                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', fontSize: 12, color: 'var(--text-muted, #64748B)' }}>
                   <span>Mẫu diễn giải nhanh:</span>
                   {[
                     '{{category}} - {{counterparty}}',
@@ -2627,7 +2627,7 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
               {/* Selection toolbar and live summary (fixed button slots so ticking never shifts layout) */}
               <div ref={batchTableSectionRef} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                  <span style={{ color: '#0F172A', whiteSpace: 'nowrap' }}>
+                  <span style={{ color: 'var(--text-primary, #0F172A)', whiteSpace: 'nowrap' }}>
                     {`Hạch toán chi tiết (${effectiveTotalRows.toLocaleString('vi-VN')} / ${batchTotalUnfiltered.toLocaleString('vi-VN')})`}
                   </span>
                   <Button
@@ -2663,7 +2663,7 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
                     {`Đã chọn (${selectedBatchKeys.length.toLocaleString('vi-VN')})`}
                   </Button>
                 </div>
-                <div style={{ display: 'flex', gap: 12, fontSize: 13, color: '#475569', flexWrap: 'wrap', whiteSpace: 'nowrap' }}>
+                <div style={{ display: 'flex', gap: 12, fontSize: 13, color: 'var(--text-secondary, #475569)', flexWrap: 'wrap', whiteSpace: 'nowrap' }}>
                   {(() => {
                     const useSelected = selectedBatchKeys.length > 0;
                     const displayIn = useSelected ? selectedInSum : batchFilteredSummary.totalInVnd;
@@ -2671,10 +2671,10 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
                     const displayNet = displayIn - displayOut;
                     return (
                       <>
-                        <span style={{ color: '#64748B' }}>{useSelected ? `Đã chọn (${selectedBatchKeys.length}):` : `Đang lọc (${effectiveTotalRows.toLocaleString('vi-VN')}):`}</span>
+                        <span style={{ color: 'var(--text-muted, #64748B)' }}>{useSelected ? `Đã chọn (${selectedBatchKeys.length}):` : `Đang lọc (${effectiveTotalRows.toLocaleString('vi-VN')}):`}</span>
                         <span style={{ color: '#16A34A' }}>{`Thu: +${displayIn.toLocaleString('vi-VN')} ₫`}</span>
                         <span style={{ color: '#DC2626' }}>{`Chi: -${displayOut.toLocaleString('vi-VN')} ₫`}</span>
-                        <span style={{ color: '#0F172A' }}>{`Ròng: ${displayNet >= 0 ? '+' : ''}${displayNet.toLocaleString('vi-VN')} ₫`}</span>
+                        <span style={{ color: 'var(--text-primary, #0F172A)' }}>{`Ròng: ${displayNet >= 0 ? '+' : ''}${displayNet.toLocaleString('vi-VN')} ₫`}</span>
                       </>
                     );
                   })()}
@@ -2737,7 +2737,7 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
           {((reconciliationAlerts?.summary?.cashWithoutBankCount || 0) > 0 || alertCashState.total > 0) && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-              <span style={{ fontSize: 14, color: '#0F172A' }}>
+              <span style={{ fontSize: 14, color: 'var(--text-primary, #0F172A)' }}>
                 {`Phiếu Thu chi ngân hàng chưa có sao kê (${alertCashState.total || reconciliationAlerts?.summary?.cashWithoutBankCount || 0})`}
               </span>
               <KTable
@@ -2762,8 +2762,8 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
                     width: 170,
                     render: (_: any, row: any) => (
                       <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-                        <span style={{ color: '#0F172A' }}>{row.code}</span>
-                        <span style={{ fontSize: 12, color: '#64748B' }}>{row.transactionDate}</span>
+                        <span style={{ color: 'var(--text-primary, #0F172A)' }}>{row.code}</span>
+                        <span style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>{row.transactionDate}</span>
                       </div>
                     ),
                   },
@@ -2774,7 +2774,7 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
                     render: (_: any, row: any) => (
                       <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
                         <Tag color={row.transactionType === 'Thu' ? 'success' : 'error'}>{`${row.transactionType} - ${row.category}`}</Tag>
-                        <span style={{ fontSize: 12, color: '#64748B' }}>{row.accountName || '-'}</span>
+                        <span style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>{row.accountName || '-'}</span>
                       </div>
                     ),
                   },
@@ -2785,7 +2785,7 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
                     render: (_: any, row: any) => (
                       <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
                         <span>{row.counterparty || '-'}</span>
-                        {row.reference ? <span style={{ fontSize: 12, color: '#64748B' }}>{row.reference}</span> : null}
+                        {row.reference ? <span style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>{row.reference}</span> : null}
                       </div>
                     ),
                   },
@@ -2813,7 +2813,7 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
 
           {((reconciliationAlerts?.summary?.externalWithoutBankCount || 0) > 0 || alertExtState.total > 0) && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-              <span style={{ fontSize: 14, color: '#0F172A' }}>
+              <span style={{ fontSize: 14, color: 'var(--text-primary, #0F172A)' }}>
                 {`Giao dịch web tích hợp chưa có sao kê ngân hàng (${alertExtState.total || reconciliationAlerts?.summary?.externalWithoutBankCount || 0})`}
               </span>
               <KTable
@@ -2838,8 +2838,8 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
                     width: 190,
                     render: (_: any, row: any) => (
                       <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-                        <span style={{ color: '#0F172A' }}>{row.orderCode}</span>
-                        <span style={{ fontSize: 12, color: '#64748B' }}>{row.integrationName}</span>
+                        <span style={{ color: 'var(--text-primary, #0F172A)' }}>{row.orderCode}</span>
+                        <span style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>{row.integrationName}</span>
                       </div>
                     ),
                   },
@@ -2850,7 +2850,7 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
                     render: (_: any, row: any) => (
                       <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
                         <span>{row.customerName || '-'}</span>
-                        {row.serviceName ? <span style={{ fontSize: 12, color: '#64748B' }}>{row.serviceName}</span> : null}
+                        {row.serviceName ? <span style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>{row.serviceName}</span> : null}
                       </div>
                     ),
                   },
@@ -2878,7 +2878,7 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
 
           {((reconciliationAlerts?.summary?.amountMismatchCount || 0) > 0 || alertMismatchState.total > 0) && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-              <span style={{ fontSize: 14, color: '#0F172A' }}>
+              <span style={{ fontSize: 14, color: 'var(--text-primary, #0F172A)' }}>
                 {`Giao dịch web lệch số tiền với sao kê (${alertMismatchState.total || reconciliationAlerts?.summary?.amountMismatchCount || 0})`}
               </span>
               <KTable

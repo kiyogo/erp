@@ -44,11 +44,11 @@ export const SmartTableFooterAggregations: React.FC<SmartTableFooterAggregations
   return (
     <tfoot
       style={{
-        background: '#F8FAFC',
+        background: 'var(--bg-subtle, #F8FAFC)',
         borderTop: '2px solid #CBD5E1',
-        fontWeight: 600,
+        fontWeight: 400,
         fontSize: 12,
-        color: '#334155',
+        color: 'var(--text-secondary, #475569)',
       }}
     >
       <tr>
@@ -59,7 +59,7 @@ export const SmartTableFooterAggregations: React.FC<SmartTableFooterAggregations
               textAlign: 'center',
               borderBottom: 'none',
               color: '#94A3B8',
-              background: '#F1F5F9',
+              background: 'var(--bg-subtle, #F8FAFC)',
             }}
           >
             <Calculator size={13} style={{ display: 'inline-block' }} />
@@ -95,7 +95,7 @@ export const SmartTableFooterAggregations: React.FC<SmartTableFooterAggregations
                       <span
                         style={{
                           fontSize: 10,
-                          fontWeight: 700,
+                          fontWeight: 400,
                           color: '#009688',
                           background: '#E0F2F1',
                           padding: '1px 4px',
@@ -142,15 +142,15 @@ export const SmartTableFooterAggregations: React.FC<SmartTableFooterAggregations
                         left: 0,
                         marginBottom: 4,
                         width: 190,
-                        background: '#FFFFFF',
-                        border: '1px solid #E2E8F0',
+                        background: 'var(--bg-surface, #FFFFFF)',
+                        border: '1px solid var(--border-color, #E2E8F0)',
                         borderRadius: 6,
                         boxShadow: '0 10px 15px -3px rgba(0, 0, 0, 0.1)',
                         zIndex: 1100,
                         padding: '4px 0',
                       }}
                     >
-                      <div style={{ padding: '4px 10px', fontSize: 11, color: '#94A3B8', fontWeight: 600 }}>
+                      <div style={{ padding: '4px 10px', fontSize: 11, color: '#94A3B8', fontWeight: 400 }}>
                         Chọn phép tính cho {col.title || colKey}:
                       </div>
                       {AGGREGATE_OPTIONS.map((opt) => (

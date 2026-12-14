@@ -91,11 +91,11 @@ export const DocumentLinesEditor: React.FC<{ value: DocumentLineDraft[]; onChang
   return (
     <div style={{ marginBottom: 14 }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8, gap: 8, flexWrap: 'wrap' }}>
-        <span style={{ color: '#0F172A' }}>Dòng hàng hóa, dịch vụ</span>
-        <span style={{ fontSize: 12, color: '#64748B' }}>Hỗ trợ gõ tắt 15tr, 250k, 100*1.1 · Ctrl+D nhân bản dòng · Ctrl+Z hoàn tác</span>
+        <span style={{ color: 'var(--text-primary, #0F172A)' }}>Dòng hàng hóa, dịch vụ</span>
+        <span style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>Hỗ trợ gõ tắt 15tr, 250k, 100*1.1 · Ctrl+D nhân bản dòng · Ctrl+Z hoàn tác</span>
       </div>
       {value.length > 0 && (
-        <div style={{ display: 'grid', gridTemplateColumns: GRID, gap: 6, fontSize: 12, color: '#64748B', marginBottom: 4 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: GRID, gap: 6, fontSize: 12, color: 'var(--text-muted, #64748B)', marginBottom: 4 }}>
           <span>Mặt hàng kho</span><span>Tên hàng hóa, dịch vụ</span><span>Đơn vị tính</span><span>Số lượng</span><span>Đơn giá</span><span>Chiết khấu</span><span style={{ textAlign: 'right' }}>Thành tiền</span><span />
         </div>
       )}
@@ -152,7 +152,7 @@ export const DocumentLinesEditor: React.FC<{ value: DocumentLineDraft[]; onChang
           <Button icon={<UndoOutlined />} disabled={undoStack.length === 0} onClick={handleUndo}>Hoàn tác</Button>
           <Button icon={<PlusOutlined />} onClick={() => setQuickAddOpen(true)}>Thêm nhanh mặt hàng mới</Button>
         </div>
-        {value.length > 0 && <span style={{ color: '#64748B' }}>Tổng thành tiền {money(totalBigInt)}</span>}
+        {value.length > 0 && <span style={{ color: 'var(--text-muted, #64748B)' }}>Tổng thành tiền {money(totalBigInt)}</span>}
       </div>
 
       <QuickAddStackModal
@@ -186,7 +186,7 @@ export const DocumentLinesModal: React.FC<{ document: FinanceDocument | null; on
     <Modal title={`Dòng hàng của chứng từ ${document?.code || ''}`} open={!!document} onCancel={onClose} footer={null} width={860}>
       <table style={{ width: '100%', borderCollapse: 'collapse', marginTop: 14, fontSize: 13 }}>
         <thead>
-          <tr style={{ color: '#64748B', textAlign: 'left' }}>
+          <tr style={{ color: 'var(--text-muted, #64748B)', textAlign: 'left' }}>
             <th style={{ padding: 6, fontWeight: 400 }}>STT</th><th style={{ padding: 6, fontWeight: 400 }}>Tên hàng hóa, dịch vụ</th><th style={{ padding: 6, fontWeight: 400 }}>Đơn vị tính</th>
             <th style={{ padding: 6, fontWeight: 400, textAlign: 'right' }}>Số lượng</th><th style={{ padding: 6, fontWeight: 400, textAlign: 'right' }}>Đơn giá</th>
             <th style={{ padding: 6, fontWeight: 400, textAlign: 'right' }}>Chiết khấu</th><th style={{ padding: 6, fontWeight: 400, textAlign: 'right' }}>Thành tiền</th>
@@ -196,7 +196,7 @@ export const DocumentLinesModal: React.FC<{ document: FinanceDocument | null; on
           {linesPager.pageItems.map((line, pageIdx) => {
             const index = linesPager.startIndex + pageIdx;
             return (
-              <tr key={index} style={{ borderTop: '1px solid #E2E8F0' }}>
+              <tr key={index} style={{ borderTop: '1px solid var(--border-color, #E2E8F0)' }}>
                 <td style={{ padding: 6 }}>{index + 1}</td>
                 <td style={{ padding: 6 }}>{line.sku ? `${line.sku} · ` : ''}{line.name}</td>
                 <td style={{ padding: 6 }}>{line.unit}</td>
@@ -211,7 +211,7 @@ export const DocumentLinesModal: React.FC<{ document: FinanceDocument | null; on
       </table>
       <DialogPaginationBar current={linesPager.page} pageSize={linesPager.pageSize} total={linesPager.total} unitLabel="dòng hàng" onChange={linesPager.onChange} />
       {document && (
-        <div style={{ marginTop: 12, textAlign: 'right', color: '#64748B' }}>
+        <div style={{ marginTop: 12, textAlign: 'right', color: 'var(--text-muted, #64748B)' }}>
           Tiền hàng chưa thuế {money(document.amount - document.vatAmount)}, thuế GTGT {document.vatRate}% {money(document.vatAmount)}, tổng {money(document.amount)}
         </div>
       )}

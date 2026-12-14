@@ -285,9 +285,9 @@ export const EmployeeProfileModule: React.FC<{ initialStep?: number }> = ({ init
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
-                color: '#475569',
+                color: 'var(--text-secondary, #475569)',
                 fontSize: 24,
-                fontWeight: 700,
+                fontWeight: 400,
                 background: 'linear-gradient(180deg, #E2E8F0 0%, #CBD5E1 100%)',
               }}
             >
@@ -310,7 +310,7 @@ export const EmployeeProfileModule: React.FC<{ initialStep?: number }> = ({ init
               opacity: 0,
               transition: 'opacity 0.2s ease',
               fontSize: 11.5,
-              fontWeight: 600,
+              fontWeight: 400,
               backdropFilter: 'blur(1px)',
             }}
             onMouseEnter={(e) => {
@@ -327,75 +327,75 @@ export const EmployeeProfileModule: React.FC<{ initialStep?: number }> = ({ init
 
         {/* Name & 6 Metric Cards */}
         <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 10 }}>
-          <div style={{ margin: 0, fontSize: 18, fontWeight: 700, color: '#111827' }}>
+          <div style={{ margin: 0, fontSize: 18, fontWeight: 400, color: 'var(--text-primary, #0F172A)' }}>
             {displayName}
           </div>
 
           {/* 6 Info Cards */}
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))', gap: 8, width: '100%' }}>
             {/* 1. Mã nhân viên */}
-            <div style={{ background: '#FFFFFF', border: '1px solid #E8EEF5', borderRadius: 8, padding: '5px 12px', display: 'flex', alignItems: 'center', gap: 10 }}>
-              <div style={{ width: 28, height: 28, borderRadius: 6, background: '#DBEAFE', color: '#2563EB', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 15, fontWeight: 700 }}>
+            <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid #E8EEF5', borderRadius: 8, padding: '5px 12px', display: 'flex', alignItems: 'center', gap: 10 }}>
+              <div style={{ width: 28, height: 28, borderRadius: 6, background: '#DBEAFE', color: '#009688', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 15, fontWeight: 400 }}>
                 #
               </div>
               <div>
-                <div style={{ fontSize: 10.5, color: '#64748B' }}>Mã nhân viên</div>
-                <div style={{ fontSize: 12.5, fontWeight: 600, color: '#1E293B' }}>{employeeCode}</div>
+                <div style={{ fontSize: 10.5, color: 'var(--text-muted, #64748B)' }}>Mã nhân viên</div>
+                <div style={{ fontSize: 12.5, fontWeight: 400, color: 'var(--text-primary, #0F172A)' }}>{employeeCode}</div>
               </div>
             </div>
 
             {/* 2. Chức vụ */}
-            <div style={{ background: '#FFFFFF', border: '1px solid #E8EEF5', borderRadius: 8, padding: '5px 12px', display: 'flex', alignItems: 'center', gap: 10 }}>
+            <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid #E8EEF5', borderRadius: 8, padding: '5px 12px', display: 'flex', alignItems: 'center', gap: 10 }}>
               <div style={{ width: 28, height: 28, borderRadius: 6, background: '#EDE9FE', color: '#7C3AED', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 13 }}>
                 <UserOutlined />
               </div>
               <div>
-                <div style={{ fontSize: 10.5, color: '#64748B' }}>Chức vụ</div>
-                <div style={{ fontSize: 12.5, fontWeight: 600, color: '#1E293B' }}>{position}</div>
+                <div style={{ fontSize: 10.5, color: 'var(--text-muted, #64748B)' }}>Chức vụ</div>
+                <div style={{ fontSize: 12.5, fontWeight: 400, color: 'var(--text-primary, #0F172A)' }}>{position}</div>
               </div>
             </div>
 
             {/* 3. Vào làm */}
-            <div style={{ background: '#FFFFFF', border: '1px solid #E8EEF5', borderRadius: 8, padding: '5px 12px', display: 'flex', alignItems: 'center', gap: 10 }}>
+            <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid #E8EEF5', borderRadius: 8, padding: '5px 12px', display: 'flex', alignItems: 'center', gap: 10 }}>
               <div style={{ width: 28, height: 28, borderRadius: 6, background: '#DCFCE7', color: '#16A34A', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 13 }}>
                 <CalendarOutlined />
               </div>
               <div>
-                <div style={{ fontSize: 10.5, color: '#64748B' }}>Vào làm</div>
-                <div style={{ fontSize: 12.5, fontWeight: 600, color: '#1E293B' }}>{joinDate}</div>
+                <div style={{ fontSize: 10.5, color: 'var(--text-muted, #64748B)' }}>Vào làm</div>
+                <div style={{ fontSize: 12.5, fontWeight: 400, color: 'var(--text-primary, #0F172A)' }}>{joinDate}</div>
               </div>
             </div>
 
             {/* 4. Trạng thái */}
-            <div style={{ background: '#FFFFFF', border: '1px solid #E8EEF5', borderRadius: 8, padding: '5px 12px', display: 'flex', alignItems: 'center', gap: 10 }}>
+            <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid #E8EEF5', borderRadius: 8, padding: '5px 12px', display: 'flex', alignItems: 'center', gap: 10 }}>
               <div style={{ width: 28, height: 28, borderRadius: 6, background: '#DCFCE7', color: '#16A34A', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 13 }}>
                 <CheckCircleOutlined />
               </div>
               <div>
-                <div style={{ fontSize: 10.5, color: '#64748B' }}>Trạng thái</div>
-                <div style={{ fontSize: 12.5, fontWeight: 600, color: '#1E293B' }}>{status}</div>
+                <div style={{ fontSize: 10.5, color: 'var(--text-muted, #64748B)' }}>Trạng thái</div>
+                <div style={{ fontSize: 12.5, fontWeight: 400, color: 'var(--text-primary, #0F172A)' }}>{status}</div>
               </div>
             </div>
 
             {/* 5. Đơn vị */}
-            <div style={{ background: '#FFFFFF', border: '1px solid #E8EEF5', borderRadius: 8, padding: '5px 12px', display: 'flex', alignItems: 'center', gap: 10 }}>
+            <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid #E8EEF5', borderRadius: 8, padding: '5px 12px', display: 'flex', alignItems: 'center', gap: 10 }}>
               <div style={{ width: 28, height: 28, borderRadius: 6, background: '#FEF3C7', color: '#D97706', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 13 }}>
                 <ShopOutlined />
               </div>
               <div>
-                <div style={{ fontSize: 10.5, color: '#64748B' }}>Đơn vị</div>
-                <div style={{ fontSize: 12.5, fontWeight: 600, color: '#1E293B' }}>{unit}</div>
+                <div style={{ fontSize: 10.5, color: 'var(--text-muted, #64748B)' }}>Đơn vị</div>
+                <div style={{ fontSize: 12.5, fontWeight: 400, color: 'var(--text-primary, #0F172A)' }}>{unit}</div>
               </div>
             </div>
 
             {/* 6. Quản lý */}
-            <div style={{ background: '#FFFFFF', border: '1px solid #E8EEF5', borderRadius: 8, padding: '5px 12px', display: 'flex', alignItems: 'center', gap: 10 }}>
+            <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid #E8EEF5', borderRadius: 8, padding: '5px 12px', display: 'flex', alignItems: 'center', gap: 10 }}>
               <div style={{ width: 28, height: 28, borderRadius: 6, background: '#E0E7FF', color: '#4338CA', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 13 }}>
                 <TeamOutlined />
               </div>
               <div>
-                <div style={{ fontSize: 10.5, color: '#64748B' }}>Quản lý</div>
-                <div style={{ fontSize: 12.5, fontWeight: 600, color: '#1E293B' }}>{manager}</div>
+                <div style={{ fontSize: 10.5, color: 'var(--text-muted, #64748B)' }}>Quản lý</div>
+                <div style={{ fontSize: 12.5, fontWeight: 400, color: 'var(--text-primary, #0F172A)' }}>{manager}</div>
               </div>
             </div>
           </div>
@@ -405,64 +405,64 @@ export const EmployeeProfileModule: React.FC<{ initialStep?: number }> = ({ init
       {/* Detailed Info Cards Grid */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(360px, 1fr))', gap: 16 }}>
         {/* Card 1: Thông tin định danh & Nhân thân */}
-        <div style={{ background: '#FFFFFF', border: '1px solid #E0E0E0', borderRadius: 8, padding: '18px 20px' }}>
-          <div style={{ fontSize: 14, fontWeight: 600, color: '#212121', marginBottom: 14, display: 'flex', alignItems: 'center', gap: 8 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '18px 20px' }}>
+          <div style={{ fontSize: 14, fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginBottom: 14, display: 'flex', alignItems: 'center', gap: 8 }}>
             <IdcardOutlined style={{ color: '#009688' }} /> Thông tin Pháp lý &amp; Định danh
           </div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10, fontSize: 13 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-              <span style={{ color: '#757575' }}>Số CCCD / Hộ chiếu:</span>
-              <span style={{ fontWeight: 500, color: '#212121' }}>{legalId}</span>
+              <span style={{ color: 'var(--text-muted, #64748B)' }}>Số CCCD / Hộ chiếu:</span>
+              <span style={{ fontWeight: 400, color: 'var(--text-primary, #0F172A)' }}>{legalId}</span>
             </div>
             <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-              <span style={{ color: '#757575' }}>Mã số thuế cá nhân:</span>
-              <span style={{ fontWeight: 500, color: '#212121' }}>{taxCode}</span>
+              <span style={{ color: 'var(--text-muted, #64748B)' }}>Mã số thuế cá nhân:</span>
+              <span style={{ fontWeight: 400, color: 'var(--text-primary, #0F172A)' }}>{taxCode}</span>
             </div>
             <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-              <span style={{ color: '#757575' }}>Số sổ BHXH:</span>
-              <span style={{ fontWeight: 500, color: '#212121' }}>{insuranceNumber}</span>
+              <span style={{ color: 'var(--text-muted, #64748B)' }}>Số sổ BHXH:</span>
+              <span style={{ fontWeight: 400, color: 'var(--text-primary, #0F172A)' }}>{insuranceNumber}</span>
             </div>
           </div>
         </div>
 
         {/* Card 2: Tài khoản nhận lương */}
-        <div style={{ background: '#FFFFFF', border: '1px solid #E0E0E0', borderRadius: 8, padding: '18px 20px' }}>
-          <div style={{ fontSize: 14, fontWeight: 600, color: '#212121', marginBottom: 14, display: 'flex', alignItems: 'center', gap: 8 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '18px 20px' }}>
+          <div style={{ fontSize: 14, fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginBottom: 14, display: 'flex', alignItems: 'center', gap: 8 }}>
             <BankOutlined style={{ color: '#009688' }} /> Tài Khoản Nhận Lương Ngân Hàng
           </div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10, fontSize: 13 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-              <span style={{ color: '#757575' }}>Tên Ngân hàng:</span>
-              <span style={{ fontWeight: 500, color: '#212121' }}>{bankName}</span>
+              <span style={{ color: 'var(--text-muted, #64748B)' }}>Tên Ngân hàng:</span>
+              <span style={{ fontWeight: 400, color: 'var(--text-primary, #0F172A)' }}>{bankName}</span>
             </div>
             <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-              <span style={{ color: '#757575' }}>Số tài khoản:</span>
-              <span style={{ fontWeight: 600, color: '#009688' }}>{bankAccount}</span>
+              <span style={{ color: 'var(--text-muted, #64748B)' }}>Số tài khoản:</span>
+              <span style={{ fontWeight: 400, color: '#009688' }}>{bankAccount}</span>
             </div>
             <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-              <span style={{ color: '#757575' }}>Chủ tài khoản:</span>
-              <span style={{ fontWeight: 500, color: '#212121' }}>{accountHolderName}</span>
+              <span style={{ color: 'var(--text-muted, #64748B)' }}>Chủ tài khoản:</span>
+              <span style={{ fontWeight: 400, color: 'var(--text-primary, #0F172A)' }}>{accountHolderName}</span>
             </div>
           </div>
         </div>
 
         {/* Card 3: Thông tin liên hệ */}
-        <div style={{ background: '#FFFFFF', border: '1px solid #E0E0E0', borderRadius: 8, padding: '18px 20px' }}>
-          <div style={{ fontSize: 14, fontWeight: 600, color: '#212121', marginBottom: 14, display: 'flex', alignItems: 'center', gap: 8 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '18px 20px' }}>
+          <div style={{ fontSize: 14, fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginBottom: 14, display: 'flex', alignItems: 'center', gap: 8 }}>
             <PhoneOutlined style={{ color: '#009688' }} /> Thông Tin Liên Lạc
           </div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10, fontSize: 13 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-              <span style={{ color: '#757575' }}>Email doanh nghiệp:</span>
-              <span style={{ fontWeight: 500, color: '#212121' }}>{email}</span>
+              <span style={{ color: 'var(--text-muted, #64748B)' }}>Email doanh nghiệp:</span>
+              <span style={{ fontWeight: 400, color: 'var(--text-primary, #0F172A)' }}>{email}</span>
             </div>
             <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-              <span style={{ color: '#757575' }}>Số điện thoại:</span>
-              <span style={{ fontWeight: 500, color: '#212121' }}>{phone}</span>
+              <span style={{ color: 'var(--text-muted, #64748B)' }}>Số điện thoại:</span>
+              <span style={{ fontWeight: 400, color: 'var(--text-primary, #0F172A)' }}>{phone}</span>
             </div>
             <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-              <span style={{ color: '#757575' }}>Địa chỉ liên hệ:</span>
-              <span style={{ fontWeight: 500, color: '#212121', textAlign: 'right', maxWidth: '60%' }}>{address}</span>
+              <span style={{ color: 'var(--text-muted, #64748B)' }}>Địa chỉ liên hệ:</span>
+              <span style={{ fontWeight: 400, color: 'var(--text-primary, #0F172A)', textAlign: 'right', maxWidth: '60%' }}>{address}</span>
             </div>
           </div>
         </div>

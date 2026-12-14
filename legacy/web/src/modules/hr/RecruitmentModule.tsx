@@ -383,9 +383,9 @@ export const RecruitmentModule: React.FC = () => {
     && `${candidate.name} ${candidate.email} ${candidate.phone} ${candidate.region} ${candidate.country} ${candidate.province} ${candidate.ward} ${candidate.personalAccount} ${candidate.source} ${candidate.notes}`.toLowerCase().includes(candidateSearch.trim().toLowerCase()));
 
   const candidateColumns = [
-    { title: 'Ứng viên', key: 'name', render: (_: unknown, candidate: RecruitmentCandidate) => <div><strong>{candidate.name}</strong><div>{candidate.email}</div><div>{candidate.phone}</div><div>{[candidate.ward, candidate.province, candidate.country].filter(Boolean).join(', ') || candidate.region}</div>{candidate.personalAccount && <div>{candidate.personalAccount}</div>}</div> },
+    { title: 'Ứng viên', key: 'name', render: (_: unknown, candidate: RecruitmentCandidate) => <div><span>{candidate.name}</span><div>{candidate.email}</div><div>{candidate.phone}</div><div>{[candidate.ward, candidate.province, candidate.country].filter(Boolean).join(', ') || candidate.region}</div>{candidate.personalAccount && <div>{candidate.personalAccount}</div>}</div> },
     { title: 'Giai đoạn / lịch hẹn', key: 'status', render: (_: unknown, candidate: RecruitmentCandidate) => <div><Tag color={candidate.status === 'hired' ? 'success' : candidate.status === 'rejected' ? 'error' : 'processing'}>{recruitmentStages.find(stage => stage.value === candidate.status)?.label || candidate.status}</Tag><div>{candidate.interviewAt?.replace('T', ' ') || 'Chưa có lịch phỏng vấn'}</div></div> },
-    { title: 'Thao tác', key: 'actions', render: (_: unknown, candidate: RecruitmentCandidate) => <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}><Button size="small" onClick={() => openCandidate(candidate)}>Hồ sơ / Cập nhật</Button><Button size="small" onClick={() => void toggleTalentPool(candidate)} disabled={saving}>{candidate.talentPool ? 'Bỏ khỏi kho tiềm năng' : 'Thêm vào kho tiềm năng'}</Button>{candidate.cvFileId && <Button size="small" icon={<DownloadOutlined />} onClick={() => void downloadCv(candidate)}>CV</Button>}{candidate.status === 'rejected' && <Button size="small" danger icon={<DeleteOutlined />} onClick={() => deleteRejectedCandidate(candidate)}>Xóa</Button>}</div> },
+    { title: 'Thao tác', key: 'actions', render: (_: unknown, candidate: RecruitmentCandidate) => <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}><Button onClick={() => openCandidate(candidate)}>Hồ sơ / Cập nhật</Button><Button onClick={() => void toggleTalentPool(candidate)} disabled={saving}>{candidate.talentPool ? 'Bỏ khỏi kho tiềm năng' : 'Thêm vào kho tiềm năng'}</Button>{candidate.cvFileId && <Button icon={<DownloadOutlined />} onClick={() => void downloadCv(candidate)}>CV</Button>}{candidate.status === 'rejected' && <Button danger icon={<DeleteOutlined />} onClick={() => deleteRejectedCandidate(candidate)}>Xóa</Button>}</div> },
   ];
 
   const filteredData = jobs.filter((item) => {
@@ -410,15 +410,15 @@ export const RecruitmentModule: React.FC = () => {
 
   const columns = [
     {
-      title: 'Mã & Vị trí tuyển dụng',
+      title: 'Mã và Vị trí tuyển dụng',
       key: 'title',
       render: (_: any, r: EnterpriseJobOpening) => (
         <div>
-          <div style={{ fontWeight: 700, color: '#0F172A', fontSize: 13.5, display: 'flex', alignItems: 'center', gap: 6 }}>
+          <div style={{ fontWeight: 400, color: 'var(--text-primary, #0F172A)', fontSize: 13.5, display: 'flex', alignItems: 'center', gap: 6 }}>
             <SolutionOutlined style={{ color: '#009688', fontSize: 16 }} />
             {r.title}
           </div>
-          <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2, fontWeight: 600 }}>
+          <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2, fontWeight: 400 }}>
             Mã: <code>{r.jobCode}</code> · Cấp bậc: <Tag color="blue" style={{ fontSize: 10.5 }}>{r.level}</Tag> · {r.department}
           </div>
         </div>
@@ -433,11 +433,11 @@ export const RecruitmentModule: React.FC = () => {
         return (
           <div>
             <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11.5, marginBottom: 2 }}>
-              <span>Đã tuyển: <strong>{r.hiredCount || 0}/{r.headcountNeeded}</strong></span>
-              <span style={{ color: '#009688', fontWeight: 700 }}>{percent}%</span>
+              <span>Đã tuyển: <span>{r.hiredCount || 0}/{r.headcountNeeded}</span></span>
+              <span style={{ color: '#009688', fontWeight: 400 }}>{percent}%</span>
             </div>
             <Progress percent={percent} size="small" strokeColor="#009688" showInfo={false} />
-            <div style={{ fontSize: 11, color: '#64748B', marginTop: 3 }}>
+            <div style={{ fontSize: 11, color: 'var(--text-muted, #64748B)', marginTop: 3 }}>
               {r.candidatesApplied} CV nộp · {r.interviewedCount} Phỏng vấn
             </div>
           </div>
@@ -449,19 +449,19 @@ export const RecruitmentModule: React.FC = () => {
       dataIndex: 'salaryRange',
       key: 'salaryRange',
       width: 170,
-      render: (sal: string) => <span style={{ fontWeight: 700, color: '#16A34A', fontSize: 13 }}>{sal}</span>,
+      render: (sal: string) => <span style={{ fontWeight: 400, color: '#16A34A', fontSize: 13 }}>{sal}</span>,
     },
     {
-      title: 'Hạn nộp & HR phụ trách',
+      title: 'Hạn nộp và HR phụ trách',
       key: 'deadline',
       width: 180,
       render: (_: any, r: EnterpriseJobOpening) => (
         <div>
-          <div style={{ fontSize: 12, color: '#0F172A', fontWeight: 600 }}>
+          <div style={{ fontSize: 12, color: 'var(--text-primary, #0F172A)', fontWeight: 400 }}>
             <CalendarOutlined /> {r.deadline}
           </div>
-          <div style={{ fontSize: 11.5, color: '#64748B', marginTop: 1 }}>
-            HR: <strong style={{ color: '#009688' }}>{r.recruiter}</strong>
+          <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)', marginTop: 1 }}>
+            HR: <span style={{ color: '#009688' }}>{r.recruiter}</span>
           </div>
         </div>
       ),
@@ -485,7 +485,6 @@ export const RecruitmentModule: React.FC = () => {
       width: 120,
       render: (_: any, record: EnterpriseJobOpening) => (
         <Button
-          size="small"
           icon={<EyeOutlined />}
           onClick={() => viewJob(record)}
         >
@@ -497,36 +496,36 @@ export const RecruitmentModule: React.FC = () => {
 
   return (
     <div style={{ padding: '16px 10px', width: '100%', boxSizing: 'border-box' }}>
-      {loadError && <div role="alert" style={{ color: '#DC2626', marginBottom: 12 }}>{loadError} <Button size="small" onClick={() => void loadData()}>Tải lại</Button></div>}
+      {loadError && <div role="alert" style={{ color: '#DC2626', marginBottom: 12 }}>{loadError} <Button onClick={() => void loadData()}>Tải lại</Button></div>}
       {/* 4 KPI Metric Cards Top Header */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 14, marginBottom: 16 }}>
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Chỉ tiêu cần tuyển đang mở</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#DC2626', marginTop: 4 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Chỉ tiêu cần tuyển đang mở</div>
+          <div style={{ fontSize: 24, fontWeight: 400, color: '#DC2626', marginTop: 4 }}>
             {totalNeeded} Chỉ tiêu
           </div>
           <div style={{ fontSize: 11.5, color: '#DC2626', marginTop: 2 }}>{jobs.filter(job => job.status === 'Đang tuyển dụng').length} vị trí đang tiếp nhận hồ sơ</div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Tổng lượng hồ sơ CV tiếp nhận</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#2563EB', marginTop: 4 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Tổng lượng hồ sơ CV tiếp nhận</div>
+          <div style={{ fontSize: 24, fontWeight: 400, color: '#009688', marginTop: 4 }}>
             {totalCVs} Ứng viên
           </div>
-          <div style={{ fontSize: 11.5, color: '#2563EB', marginTop: 2 }}>{new Set(candidates.map(candidate => candidate.source).filter(Boolean)).size} nguồn ứng tuyển đã ghi nhận</div>
+          <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>{new Set(candidates.map(candidate => candidate.source).filter(Boolean)).size} nguồn ứng tuyển đã ghi nhận</div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Nhân sự đã tuyển &amp; Nhận việc</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#16A34A', marginTop: 4 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Nhân sự đã tuyển &amp; Nhận việc</div>
+          <div style={{ fontSize: 24, fontWeight: 400, color: '#16A34A', marginTop: 4 }}>
             {totalHired} Ứng viên đỗ
           </div>
           <div style={{ fontSize: 11.5, color: '#16A34A', marginTop: 2 }}>Tỷ lệ nhận việc / Offer: {metrics.acceptance === null ? 'Chưa có Offer' : `${metrics.acceptance}%`}</div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Thời gian tuyển dụng trung bình</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#7C3AED', marginTop: 4 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Thời gian tuyển dụng trung bình</div>
+          <div style={{ fontSize: 24, fontWeight: 400, color: '#7C3AED', marginTop: 4 }}>
             {metrics.daysToHire === null ? 'Chưa có dữ liệu' : `${metrics.daysToHire} Ngày`}
           </div>
           <div style={{ fontSize: 11.5, color: '#7C3AED', marginTop: 2 }}>Từ ngày tiếp nhận CV đến ngày nhận việc thực tế</div>
@@ -544,13 +543,12 @@ export const RecruitmentModule: React.FC = () => {
           ].map((tab) => (
             <Button
               key={tab.key}
-              size="small"
               onClick={() => setStatusFilter(tab.key)}
               style={{
                 backgroundColor: statusFilter === tab.key ? '#E0F2F1' : '#FFFFFF',
                 borderColor: statusFilter === tab.key ? '#009688' : '#CBD5E1',
                 color: statusFilter === tab.key ? '#00796B' : '#475569',
-                fontWeight: statusFilter === tab.key ? 700 : 500,
+                fontWeight: 400,
               }}
             >
               {tab.label}
@@ -683,53 +681,53 @@ export const RecruitmentModule: React.FC = () => {
       >
         {currentJob && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-            <div style={{ background: '#F8FAFC', padding: 16, borderRadius: 8, border: '1px solid #E2E8F0' }}>
-              <div style={{ fontSize: 13, color: '#009688', fontWeight: 800 }}>{currentJob.jobCode}</div>
-              <div style={{ fontSize: 17, fontWeight: 800, color: '#0F172A', marginTop: 4 }}>
+            <div style={{ background: 'var(--bg-subtle, #F8FAFC)', padding: 16, borderRadius: 8, border: '1px solid var(--border-color, #E2E8F0)' }}>
+              <div style={{ fontSize: 13, color: '#009688', fontWeight: 400 }}>{currentJob.jobCode}</div>
+              <div style={{ fontSize: 17, fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginTop: 4 }}>
                 {currentJob.title}
               </div>
-              <div style={{ fontSize: 12, color: '#64748B', marginTop: 4 }}>
-                Phòng ban: <strong>{currentJob.department}</strong> · Cấp bậc: <Tag color="blue">{currentJob.level}</Tag>
+              <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 4 }}>
+                Phòng ban: <span>{currentJob.department}</span> · Cấp bậc: <Tag color="blue">{currentJob.level}</Tag>
               </div>
               <div style={{ marginTop: 10 }}><Select value={currentJob.status} disabled={saving} onChange={(status) => void changeJobStatus(status)} options={['Đang tuyển dụng', 'Tạm dừng', 'Đã đóng', 'Đã đóng (Đủ định biên)', 'Đã đủ chỉ tiêu'].map(status => ({ value: status, label: status }))} /></div>
-              <Button size="small" style={{ marginTop: 10 }} disabled={saving} onClick={() => { setEditingJob(currentJob); form.resetFields(); form.setFieldsValue(currentJob); setModalOpen(true); }}>Chỉnh sửa tin tuyển dụng</Button>
+              <Button style={{ marginTop: 10 }} disabled={saving} onClick={() => { setEditingJob(currentJob); form.resetFields(); form.setFieldsValue(currentJob); setModalOpen(true); }}>Chỉnh sửa tin tuyển dụng</Button>
             </div>
 
             {/* Pipeline Stage Funnel */}
-            <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 14 }}>
-              <div style={{ fontSize: 13, fontWeight: 700, color: '#0F172A', marginBottom: 12 }}>
+            <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14 }}>
+              <div style={{ fontSize: 13, fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginBottom: 12 }}>
                 Phễu Chuyển Đổi Tuyển Dụng:
               </div>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 8, textAlign: 'center' }}>
-                <div style={{ background: '#EFF6FF', padding: '10px 6px', borderRadius: 6 }}>
-                  <div style={{ fontSize: 11, color: '#2563EB', fontWeight: 600 }}>1. CV Nộp</div>
-                  <div style={{ fontSize: 18, fontWeight: 800, color: '#1D4ED8', marginTop: 2 }}>{currentJob.candidatesApplied}</div>
+                <div style={{ background: 'var(--color-accent-soft, #E0F2F1)', padding: '10px 6px', borderRadius: 6 }}>
+                  <div style={{ fontSize: 11, color: '#009688', fontWeight: 400 }}>1. CV Nộp</div>
+                  <div style={{ fontSize: 18, fontWeight: 400, color: '#009688', marginTop: 2 }}>{currentJob.candidatesApplied}</div>
                 </div>
                 <div style={{ background: '#FDF4FF', padding: '10px 6px', borderRadius: 6 }}>
-                  <div style={{ fontSize: 11, color: '#9333EA', fontWeight: 600 }}>2. Phỏng vấn</div>
-                  <div style={{ fontSize: 18, fontWeight: 800, color: '#7E22CE', marginTop: 2 }}>{currentJob.interviewedCount}</div>
+                  <div style={{ fontSize: 11, color: '#9333EA', fontWeight: 400 }}>2. Phỏng vấn</div>
+                  <div style={{ fontSize: 18, fontWeight: 400, color: '#7E22CE', marginTop: 2 }}>{currentJob.interviewedCount}</div>
                 </div>
                 <div style={{ background: '#FEF3C7', padding: '10px 6px', borderRadius: 6 }}>
-                  <div style={{ fontSize: 11, color: '#D97706', fontWeight: 600 }}>3. Gửi Offer</div>
-                  <div style={{ fontSize: 18, fontWeight: 800, color: '#B45309', marginTop: 2 }}>{currentJob.offeredCount}</div>
+                  <div style={{ fontSize: 11, color: '#D97706', fontWeight: 400 }}>3. Gửi Offer</div>
+                  <div style={{ fontSize: 18, fontWeight: 400, color: '#B45309', marginTop: 2 }}>{currentJob.offeredCount}</div>
                 </div>
                 <div style={{ background: '#F0FDF4', padding: '10px 6px', borderRadius: 6 }}>
-                  <div style={{ fontSize: 11, color: '#16A34A', fontWeight: 600 }}>4. Nhận việc / Mục tiêu</div>
-                  <div style={{ fontSize: 18, fontWeight: 800, color: '#15803D', marginTop: 2 }}>{currentJob.hiredCount || 0}/{currentJob.headcountNeeded}</div>
+                  <div style={{ fontSize: 11, color: '#16A34A', fontWeight: 400 }}>4. Nhận việc / Mục tiêu</div>
+                  <div style={{ fontSize: 18, fontWeight: 400, color: '#15803D', marginTop: 2 }}>{currentJob.hiredCount || 0}/{currentJob.headcountNeeded}</div>
                 </div>
               </div>
             </div>
 
             {/* Requirements */}
-            <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 14 }}>
-              <div style={{ fontSize: 13, fontWeight: 700, color: '#0F172A', marginBottom: 8 }}>
+            <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14 }}>
+              <div style={{ fontSize: 13, fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginBottom: 8 }}>
                 Yêu Cầu &amp; Chế Độ Đãi Ngộ:
               </div>
-              <div style={{ fontSize: 12.5, color: '#334155', display: 'flex', flexDirection: 'column', gap: 6 }}>
-                <div><DollarOutlined style={{ color: '#10B981', marginRight: 6 }} />Mức lương: <strong style={{ color: '#16A34A' }}>{currentJob.salaryRange || 'Chưa khai báo'}</strong></div>
-                <div><AimOutlined style={{ color: '#EF4444', marginRight: 6 }} />Yêu cầu: <strong>{currentJob.experienceReq || 'Chưa khai báo'}</strong></div>
-                <div><CalendarOutlined style={{ color: '#3B82F6', marginRight: 6 }} />Hạn chót: <strong>{currentJob.deadline}</strong></div>
-                <div><UserOutlined style={{ color: '#6366F1', marginRight: 6 }} />HR phụ trách: <strong>{currentJob.recruiter || 'Chưa phân công'}</strong></div>
+              <div style={{ fontSize: 12.5, color: 'var(--text-secondary, #475569)', display: 'flex', flexDirection: 'column', gap: 6 }}>
+                <div><DollarOutlined style={{ color: '#10B981', marginRight: 6 }} />Mức lương: <span style={{ color: '#16A34A' }}>{currentJob.salaryRange || 'Chưa khai báo'}</span></div>
+                <div><AimOutlined style={{ color: '#EF4444', marginRight: 6 }} />Yêu cầu: <span>{currentJob.experienceReq || 'Chưa khai báo'}</span></div>
+                <div><CalendarOutlined style={{ color: '#3B82F6', marginRight: 6 }} />Hạn chót: <span>{currentJob.deadline}</span></div>
+                <div><UserOutlined style={{ color: '#6366F1', marginRight: 6 }} />HR phụ trách: <span>{currentJob.recruiter || 'Chưa phân công'}</span></div>
               </div>
             </div>
 
@@ -778,11 +776,11 @@ export const RecruitmentModule: React.FC = () => {
             <Button onClick={() => setCalendarMonth(month => new Date(month.getFullYear(), month.getMonth() - 1, 1))}>Tháng trước</Button>
             <Button onClick={() => setCalendarMonth(month => new Date(month.getFullYear(), month.getMonth() + 1, 1))}>Tháng sau</Button>
           </div>
-          <strong style={{ textTransform: 'capitalize' }}>{calendarMonth.toLocaleDateString('vi-VN', { month: 'long', year: 'numeric' })}</strong>
+          <span style={{ textTransform: 'capitalize' }}>{calendarMonth.toLocaleDateString('vi-VN', { month: 'long', year: 'numeric' })}</span>
           <Button onClick={openInterviewCalendar}>Hôm nay</Button>
         </div>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, minmax(0, 1fr))', gap: 4, marginBottom: 4 }}>
-          {['Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ Năm', 'Thứ Sáu', 'Thứ Bảy', 'Chủ Nhật'].map(day => <div key={day} style={{ padding: 6, textAlign: 'center', color: '#64748B', fontSize: 12, fontWeight: 600 }}>{day}</div>)}
+          {['Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ Năm', 'Thứ Sáu', 'Thứ Bảy', 'Chủ Nhật'].map(day => <div key={day} style={{ padding: 6, textAlign: 'center', color: 'var(--text-muted, #64748B)', fontSize: 12, fontWeight: 400 }}>{day}</div>)}
         </div>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, minmax(0, 1fr))', gap: 4 }}>
           {calendarCells.map(date => {
@@ -790,16 +788,16 @@ export const RecruitmentModule: React.FC = () => {
             const dayAppointments = interviewAppointments.filter(candidate => candidate.interviewAt.slice(0, 10) === dateKey);
             const inMonth = date.getMonth() === calendarMonth.getMonth();
             return <button key={dateKey} type="button" aria-label={`${date.getDate()} ${date.toLocaleDateString('vi-VN', { month: 'long', year: 'numeric' })}, ${dayAppointments.length} lịch phỏng vấn`} onClick={() => setCalendarDate(dateKey)} style={{ minHeight: 74, padding: 8, textAlign: 'left', verticalAlign: 'top', cursor: 'pointer', border: dateKey === calendarDate ? '1px solid #009688' : '1px solid #E2E8F0', borderRadius: 6, background: dateKey === calendarDate ? '#E0F2F1' : '#FFFFFF', color: inMonth ? '#0F172A' : '#94A3B8' }}>
-              <span style={{ display: 'block', fontWeight: 600 }}>{date.getDate()}</span>
+              <span style={{ display: 'block', fontWeight: 400 }}>{date.getDate()}</span>
               {dayAppointments.length > 0 && <span style={{ display: 'block', marginTop: 6, color: '#00796B', fontSize: 11 }}>{dayAppointments.length} lịch phỏng vấn</span>}
             </button>;
           })}
         </div>
-        <div style={{ marginTop: 14, borderTop: '1px solid #E2E8F0', paddingTop: 12 }}>
-          <strong>{new Date(`${calendarDate}T00:00:00`).toLocaleDateString('vi-VN', { weekday: 'long', day: '2-digit', month: '2-digit', year: 'numeric' })}</strong>
-          {selectedAppointments.length === 0 ? <div style={{ padding: '14px 0', color: '#64748B' }}>Không có lịch phỏng vấn trong ngày này.</div> : <div style={{ display: 'grid', gap: 8, marginTop: 8 }}>
-            {selectedAppointments.map(candidate => <div key={candidate.key} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, border: '1px solid #E2E8F0', borderRadius: 6, padding: 10 }}>
-              <div><strong>{candidate.interviewAt.slice(11, 16) || 'Cả ngày'} · {candidate.name}</strong><div style={{ color: '#64748B', fontSize: 12 }}>{jobs.find(job => job.key === candidate.jobKey)?.title || 'Vị trí không còn hoạt động'} · Người phỏng vấn: {candidate.interviewer || 'Chưa phân công'} · {recruitmentStages.find(stage => stage.value === candidate.status)?.label || candidate.status}</div></div>
+        <div style={{ marginTop: 14, borderTop: '1px solid var(--border-color, #E2E8F0)', paddingTop: 12 }}>
+          <span>{new Date(`${calendarDate}T00:00:00`).toLocaleDateString('vi-VN', { weekday: 'long', day: '2-digit', month: '2-digit', year: 'numeric' })}</span>
+          {selectedAppointments.length === 0 ? <div style={{ padding: '14px 0', color: 'var(--text-muted, #64748B)' }}>Không có lịch phỏng vấn trong ngày này.</div> : <div style={{ display: 'grid', gap: 8, marginTop: 8 }}>
+            {selectedAppointments.map(candidate => <div key={candidate.key} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 6, padding: 10 }}>
+              <div><span>{candidate.interviewAt.slice(11, 16) || 'Cả ngày'} · {candidate.name}</span><div style={{ color: 'var(--text-muted, #64748B)', fontSize: 12 }}>{jobs.find(job => job.key === candidate.jobKey)?.title || 'Vị trí không còn hoạt động'} · Người phỏng vấn: {candidate.interviewer || 'Chưa phân công'} · {recruitmentStages.find(stage => stage.value === candidate.status)?.label || candidate.status}</div></div>
               <Button onClick={() => { setCalendarOpen(false); openCandidate(candidate); }}>Mở hồ sơ · {candidate.name}</Button>
             </div>)}
           </div>}
@@ -839,7 +837,7 @@ export const RecruitmentModule: React.FC = () => {
             }} />
             {editingCandidate?.cvFileId && <Button onClick={() => void downloadCv(editingCandidate)}>Tải CV hiện tại: {editingCandidate.cvFileName}</Button>}
           </div>
-          {editingCandidate?.history?.length > 0 && <div style={{ fontSize: 12, color: '#64748B', marginBottom: 12 }}>Lịch sử: {editingCandidate.history.map(item => `${recruitmentStages.find(stage => stage.value === item.status)?.label || item.status} (${new Date(item.at).toLocaleString('vi-VN')})`).join(' - ')}</div>}
+          {editingCandidate?.history?.length > 0 && <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginBottom: 12 }}>Lịch sử: {editingCandidate.history.map(item => `${recruitmentStages.find(stage => stage.value === item.status)?.label || item.status} (${new Date(item.at).toLocaleString('vi-VN')})`).join(' - ')}</div>}
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}><Button disabled={saving} onClick={() => setCandidateModalOpen(false)}>Hủy</Button><Button type="primary" htmlType="submit" loading={saving}>Lưu hồ sơ</Button></div>
         </Form>
       </Modal>

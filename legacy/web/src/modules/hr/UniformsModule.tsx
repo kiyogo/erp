@@ -383,12 +383,12 @@ export const UniformsModule: React.FC = () => {
       key: 'employeeName',
       render: (_: any, record: EnterpriseUniformItem) => (
         <div>
-          <div style={{ color: '#0F172A', fontSize: 14 }}>{record.employeeName}</div>
-          <div style={{ fontSize: 12, color: '#2563EB' }}>
+          <div style={{ color: 'var(--text-primary, #0F172A)', fontSize: 14 }}>{record.employeeName}</div>
+          <div style={{ fontSize: 12, color: '#009688' }}>
             Mã: <code>{record.empCode || '-'}</code>{record.department ? ` · ${record.department}` : ''}
           </div>
           {record.batchName && (
-            <div style={{ fontSize: 12, color: '#64748B', marginTop: 2 }}>
+            <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>
               Đợt: <span>{record.batchName}</span> ({record.batchPeriod || 'Kỳ 1'})
             </div>
           )}
@@ -400,7 +400,7 @@ export const UniformsModule: React.FC = () => {
       dataIndex: 'itemType',
       key: 'itemType',
       render: (item: string) => (
-        <span style={{ color: '#0F172A', display: 'flex', alignItems: 'center', gap: 6 }}>
+        <span style={{ color: 'var(--text-primary, #0F172A)', display: 'flex', alignItems: 'center', gap: 6 }}>
           <SkinOutlined style={{ color: '#009688', fontSize: 15 }} />
           {item}
         </span>
@@ -413,7 +413,7 @@ export const UniformsModule: React.FC = () => {
       render: (_: any, record: EnterpriseUniformItem) => (
         <div>
           <Tag color="geekblue">Size {record.size}</Tag>
-          <span style={{ fontSize: 13, color: '#0F172A', marginLeft: 4 }}>
+          <span style={{ fontSize: 13, color: 'var(--text-primary, #0F172A)', marginLeft: 4 }}>
             {record.quantity} Bộ
           </span>
         </div>
@@ -425,10 +425,10 @@ export const UniformsModule: React.FC = () => {
       width: 180,
       render: (_: any, record: EnterpriseUniformItem) => (
         <div>
-          <div style={{ fontSize: 13, color: '#0F172A' }}>
+          <div style={{ fontSize: 13, color: 'var(--text-primary, #0F172A)' }}>
             <CalendarOutlined /> {record.requestDate}
           </div>
-          <div style={{ fontSize: 12, color: '#64748B' }}>
+          <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>
             Hẹn giao: {record.deliveryDate || 'Đang may đo'}
           </div>
         </div>
@@ -479,36 +479,36 @@ export const UniformsModule: React.FC = () => {
     <div style={{ padding: '16px 10px', width: '100%', boxSizing: 'border-box' }}>
       {/* 4 KPI Metric Cards Top Header */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 14, marginBottom: 16 }}>
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 13, color: '#64748B' }}>Tổng trang phục đăng ký cấp phát</div>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 13, color: 'var(--text-muted, #64748B)' }}>Tổng trang phục đăng ký cấp phát</div>
           <div style={{ fontSize: 22, color: '#009688', marginTop: 4 }}>
             {totalQuantity} Bộ trang phục
           </div>
           <div style={{ fontSize: 12, color: '#009688', marginTop: 2 }}>Tổng hợp từ các phiếu đăng ký trong hệ thống</div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 13, color: '#64748B' }}>Đã bàn giao cho nhân viên</div>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 13, color: 'var(--text-muted, #64748B)' }}>Đã bàn giao cho nhân viên</div>
           <div style={{ fontSize: 22, color: '#16A34A', marginTop: 4 }}>
             {deliveredCount} Phiếu ({data.length ? Math.round((deliveredCount / data.length) * 100) : 0}%)
           </div>
           <div style={{ fontSize: 12, color: '#16A34A', marginTop: 2 }}>Có ký nhận trực tiếp tại kho Hành chính</div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 13, color: '#64748B' }}>Đang chờ bàn giao / May đo</div>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 13, color: 'var(--text-muted, #64748B)' }}>Đang chờ bàn giao / May đo</div>
           <div style={{ fontSize: 22, color: '#D97706', marginTop: 4 }}>
             {pendingCount} Phiếu cấp
           </div>
           <div style={{ fontSize: 12, color: '#D97706', marginTop: 2 }}>Dự kiến giao đúng theo kế hoạch đợt</div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 13, color: '#64748B' }}>Số đợt cấp phát đã tạo</div>
-          <div style={{ fontSize: 22, color: '#2563EB', marginTop: 4 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 13, color: 'var(--text-muted, #64748B)' }}>Số đợt cấp phát đã tạo</div>
+          <div style={{ fontSize: 22, color: '#009688', marginTop: 4 }}>
             {distinctBatchCount} Đợt
           </div>
-          <div style={{ fontSize: 12, color: '#2563EB', marginTop: 2 }}>Thống kê thực tế theo dữ liệu đợt cấp phát</div>
+          <div style={{ fontSize: 12, color: '#009688', marginTop: 2 }}>Thống kê thực tế theo dữ liệu đợt cấp phát</div>
         </div>
       </div>
 
@@ -583,7 +583,7 @@ export const UniformsModule: React.FC = () => {
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 14 }}>
             {/* Tên đợt cấp phát */}
             <div>
-              <label style={{ display: 'block', fontSize: 14, color: '#334155', marginBottom: 4 }}>
+              <label style={{ display: 'block', fontSize: 14, color: 'var(--text-secondary, #475569)', marginBottom: 4 }}>
                 Tên đợt cấp phát <span style={{ color: '#EF4444' }}>*</span>
               </label>
               <Input
@@ -596,7 +596,7 @@ export const UniformsModule: React.FC = () => {
 
             {/* Kỳ */}
             <div>
-              <label style={{ display: 'block', fontSize: 14, color: '#334155', marginBottom: 4 }}>
+              <label style={{ display: 'block', fontSize: 14, color: 'var(--text-secondary, #475569)', marginBottom: 4 }}>
                 Kỳ <span style={{ color: '#EF4444' }}>*</span>
               </label>
               <Select
@@ -615,7 +615,7 @@ export const UniformsModule: React.FC = () => {
 
             {/* Đồng phục cấp phát */}
             <div>
-              <label style={{ display: 'block', fontSize: 14, color: '#334155', marginBottom: 4 }}>
+              <label style={{ display: 'block', fontSize: 14, color: 'var(--text-secondary, #475569)', marginBottom: 4 }}>
                 Đồng phục cấp phát <span style={{ color: '#EF4444' }}>*</span>
               </label>
               <Select
@@ -633,7 +633,7 @@ export const UniformsModule: React.FC = () => {
 
             {/* Đơn vị áp dụng */}
             <div>
-              <label style={{ display: 'block', fontSize: 14, color: '#334155', marginBottom: 4 }}>
+              <label style={{ display: 'block', fontSize: 14, color: 'var(--text-secondary, #475569)', marginBottom: 4 }}>
                 Đơn vị áp dụng <span style={{ color: '#EF4444' }}>*</span>
               </label>
               <Select
@@ -649,7 +649,7 @@ export const UniformsModule: React.FC = () => {
 
             {/* Năm */}
             <div>
-              <label style={{ display: 'block', fontSize: 14, color: '#334155', marginBottom: 4 }}>
+              <label style={{ display: 'block', fontSize: 14, color: 'var(--text-secondary, #475569)', marginBottom: 4 }}>
                 Năm <span style={{ color: '#EF4444' }}>*</span>
               </label>
               <Input
@@ -662,7 +662,7 @@ export const UniformsModule: React.FC = () => {
 
             {/* Trạng thái */}
             <div>
-              <label style={{ display: 'block', fontSize: 14, color: '#334155', marginBottom: 4 }}>
+              <label style={{ display: 'block', fontSize: 14, color: 'var(--text-secondary, #475569)', marginBottom: 4 }}>
                 Trạng thái <span style={{ color: '#EF4444' }}>*</span>
               </label>
               <Select
@@ -679,9 +679,9 @@ export const UniformsModule: React.FC = () => {
           </div>
 
           {/* KHỐI 2: NHÂN VIÊN THAM GIA */}
-          <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 14 }}>
+          <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
-              <div style={{ fontSize: 14, color: '#0F172A' }}>
+              <div style={{ fontSize: 14, color: 'var(--text-primary, #0F172A)' }}>
                 Nhân viên tham gia {participatingEmployees.length > 0 && `(${participatingEmployees.length})`}
               </div>
               <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
@@ -715,14 +715,14 @@ export const UniformsModule: React.FC = () => {
                 <div style={{ width: 68, height: 68, borderRadius: '50%', background: '#E0F2F1', display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: 10 }}>
                   <SearchOutlined style={{ fontSize: 30, color: '#009688' }} />
                 </div>
-                <div style={{ fontSize: 13, color: '#64748B' }}>Chưa có dữ liệu</div>
+                <div style={{ fontSize: 13, color: 'var(--text-muted, #64748B)' }}>Chưa có dữ liệu</div>
               </div>
             ) : (
               <div>
                 <div style={{ maxHeight: 320, overflowY: 'auto' }}>
                   <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
                     <thead>
-                      <tr style={{ background: '#F8FAFC', borderBottom: '1px solid #E2E8F0', textAlign: 'left', color: '#475569' }}>
+                      <tr style={{ background: 'var(--bg-subtle, #F8FAFC)', borderBottom: '1px solid var(--border-color, #E2E8F0)', textAlign: 'left', color: 'var(--text-secondary, #475569)' }}>
                         <th style={{ padding: '8px 12px', width: 45, textAlign: 'center' }}>STT</th>
                         <th style={{ padding: '8px 12px', width: 120 }}>Mã NV</th>
                         <th style={{ padding: '8px 12px', width: 180 }}>Họ và tên</th>
@@ -738,11 +738,11 @@ export const UniformsModule: React.FC = () => {
                         const safePage = Math.min(participatingPage, safeTotalPages);
                         const startIdx = (safePage - 1) * participatingPageSize;
                         return participatingEmployees.slice(startIdx, startIdx + participatingPageSize).map((emp, idx) => (
-                          <tr key={emp.id} style={{ borderBottom: '1px solid #F1F5F9' }}>
-                            <td style={{ padding: '8px 12px', color: '#64748B', textAlign: 'center', verticalAlign: 'middle' }}>{startIdx + idx + 1}</td>
+                          <tr key={emp.id} style={{ borderBottom: '1px solid var(--border-color, #E2E8F0)' }}>
+                            <td style={{ padding: '8px 12px', color: 'var(--text-muted, #64748B)', textAlign: 'center', verticalAlign: 'middle' }}>{startIdx + idx + 1}</td>
                             <td style={{ padding: '8px 12px', color: '#009688', verticalAlign: 'middle' }}>{emp.empCode}</td>
-                            <td style={{ padding: '8px 12px', color: '#0F172A', verticalAlign: 'middle' }}>{emp.name}</td>
-                            <td style={{ padding: '8px 12px', color: '#64748B', verticalAlign: 'middle' }}>{emp.department}</td>
+                            <td style={{ padding: '8px 12px', color: 'var(--text-primary, #0F172A)', verticalAlign: 'middle' }}>{emp.name}</td>
+                            <td style={{ padding: '8px 12px', color: 'var(--text-muted, #64748B)', verticalAlign: 'middle' }}>{emp.department}</td>
                             <td style={{ padding: '8px 12px', verticalAlign: 'middle' }}>
                               <Select
                                 value={emp.size}
@@ -797,7 +797,7 @@ export const UniformsModule: React.FC = () => {
                   </table>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 10 }}>
-                  <span style={{ fontSize: 12, color: '#64748B' }}>Tổng {participatingEmployees.length} nhân viên</span>
+                  <span style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>Tổng {participatingEmployees.length} nhân viên</span>
                   <Pagination
                     current={Math.min(participatingPage, Math.max(1, Math.ceil(participatingEmployees.length / participatingPageSize)))}
                     pageSize={participatingPageSize}
@@ -814,9 +814,9 @@ export const UniformsModule: React.FC = () => {
           </div>
 
           {/* KHỐI 3: TÀI LIỆU ĐÍNH KÈM */}
-          <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 14 }}>
+          <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
-              <div style={{ fontSize: 14, color: '#0F172A' }}>
+              <div style={{ fontSize: 14, color: 'var(--text-primary, #0F172A)' }}>
                 Tài liệu đính kèm {attachments.length > 0 && `(${attachments.length})`}
               </div>
               <Button
@@ -834,15 +834,15 @@ export const UniformsModule: React.FC = () => {
                 <div style={{ width: 56, height: 56, borderRadius: '50%', background: '#E0F2F1', display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: 8 }}>
                   <PaperClipOutlined style={{ fontSize: 24, color: '#009688' }} />
                 </div>
-                <div style={{ fontSize: 13, color: '#64748B' }}>Chưa có dữ liệu</div>
+                <div style={{ fontSize: 13, color: 'var(--text-muted, #64748B)' }}>Chưa có dữ liệu</div>
               </div>
             ) : (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                 {attachments.map(att => (
-                  <div key={att.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '6px 12px', background: '#FFFFFF', borderRadius: 6, border: '1px solid #E2E8F0', fontSize: 13 }}>
+                  <div key={att.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '6px 12px', background: 'var(--bg-surface, #FFFFFF)', borderRadius: 6, border: '1px solid var(--border-color, #E2E8F0)', fontSize: 13 }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                       <FileTextOutlined style={{ color: '#009688' }} />
-                      <span style={{ color: '#0F172A' }}>{att.name}</span>
+                      <span style={{ color: 'var(--text-primary, #0F172A)' }}>{att.name}</span>
                       <span style={{ color: '#94A3B8', fontSize: 12 }}>({att.size})</span>
                     </div>
                     <Button
@@ -992,7 +992,7 @@ export const UniformsModule: React.FC = () => {
           </div>
 
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingTop: 6 }}>
-            <div style={{ fontSize: 14, color: '#64748B' }}>
+            <div style={{ fontSize: 14, color: 'var(--text-muted, #64748B)' }}>
               Đã chọn: <span>{selectedPickerKeys.length}</span> nhân sự
             </div>
             <div style={{ display: 'flex', gap: 8 }}>
@@ -1019,11 +1019,11 @@ export const UniformsModule: React.FC = () => {
       >
         {selectedUniform && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-            <div style={{ background: '#FFFFFF', padding: 16, borderRadius: 8, border: '1px solid #E2E8F0' }}>
+            <div style={{ background: 'var(--bg-surface, #FFFFFF)', padding: 16, borderRadius: 8, border: '1px solid var(--border-color, #E2E8F0)' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
                 <div>
                   <div style={{ fontSize: 13, color: '#009688' }}>{selectedUniform.code}</div>
-                  <div style={{ fontSize: 16, color: '#0F172A', marginTop: 4 }}>
+                  <div style={{ fontSize: 16, color: 'var(--text-primary, #0F172A)', marginTop: 4 }}>
                     {selectedUniform.employeeName}
                   </div>
                 </div>
@@ -1031,7 +1031,7 @@ export const UniformsModule: React.FC = () => {
                   {selectedUniform.status}
                 </Tag>
               </div>
-              <div style={{ fontSize: 13, color: '#64748B', marginTop: 4 }}>
+              <div style={{ fontSize: 13, color: 'var(--text-muted, #64748B)', marginTop: 4 }}>
                 Phòng ban: <span>{selectedUniform.department || '-'}</span> · Mã: <code>{selectedUniform.empCode || '-'}</code>
               </div>
               {selectedUniform.batchName && (
@@ -1042,36 +1042,36 @@ export const UniformsModule: React.FC = () => {
             </div>
 
             {/* Item Details */}
-            <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 14 }}>
-              <div style={{ fontSize: 14, color: '#0F172A', marginBottom: 8 }}>
+            <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14 }}>
+              <div style={{ fontSize: 14, color: 'var(--text-primary, #0F172A)', marginBottom: 8 }}>
                 Thông tin trang phục đăng ký:
               </div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8, fontSize: 13 }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                  <span style={{ color: '#64748B' }}>Loại trang phục:</span>
+                  <span style={{ color: 'var(--text-muted, #64748B)' }}>Loại trang phục:</span>
                   <span>{selectedUniform.itemType}</span>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                  <span style={{ color: '#64748B' }}>Kích cỡ:</span>
+                  <span style={{ color: 'var(--text-muted, #64748B)' }}>Kích cỡ:</span>
                   <Tag color="geekblue">Size {selectedUniform.size}</Tag>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                  <span style={{ color: '#64748B' }}>Số lượng định mức:</span>
+                  <span style={{ color: 'var(--text-muted, #64748B)' }}>Số lượng định mức:</span>
                   <span>{selectedUniform.quantity} Bộ</span>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                  <span style={{ color: '#64748B' }}>Ngày lập phiếu yêu cầu:</span>
+                  <span style={{ color: 'var(--text-muted, #64748B)' }}>Ngày lập phiếu yêu cầu:</span>
                   <span>{selectedUniform.requestDate}</span>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                  <span style={{ color: '#64748B' }}>Ngày bàn giao thực tế:</span>
+                  <span style={{ color: 'var(--text-muted, #64748B)' }}>Ngày bàn giao thực tế:</span>
                   <span>{selectedUniform.deliveryDate || 'Chờ nhận tại kho'}</span>
                 </div>
               </div>
             </div>
 
             {/* Handover Signature */}
-            <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 14, background: '#F0FDF4' }}>
+            <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14, background: '#F0FDF4' }}>
               <div style={{ fontSize: 14, color: '#166534', marginBottom: 4 }}>
                 Xác nhận của người nhận:
               </div>

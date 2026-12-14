@@ -269,7 +269,7 @@ export const ShiftRegistrationModule: React.FC = () => {
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
-              fontWeight: 700,
+              fontWeight: 400,
               fontSize: 12,
               flexShrink: 0,
             }}
@@ -277,8 +277,8 @@ export const ShiftRegistrationModule: React.FC = () => {
             {record.code ? record.code.slice(0, 4) : 'ĐK'}
           </div>
           <div>
-            <div style={{ fontWeight: 700, color: '#0F172A', fontSize: 13.5 }}>{record.name}</div>
-            <div style={{ fontSize: 11.5, color: '#009688', fontWeight: 600 }}>
+            <div style={{ fontWeight: 400, color: 'var(--text-primary, #0F172A)', fontSize: 13.5 }}>{record.name}</div>
+            <div style={{ fontSize: 11.5, color: '#009688', fontWeight: 400 }}>
               Mã: <code>{record.code}</code> · Đợt {record.periodType.toLowerCase()}
             </div>
           </div>
@@ -291,7 +291,7 @@ export const ShiftRegistrationModule: React.FC = () => {
       key: 'orgUnit',
       width: 250,
       render: (unit: string) => (
-        <div style={{ fontSize: 12.5, fontWeight: 600, color: '#334155', display: 'flex', alignItems: 'center', gap: 6 }}>
+        <div style={{ fontSize: 12.5, fontWeight: 400, color: 'var(--text-secondary, #475569)', display: 'flex', alignItems: 'center', gap: 6 }}>
           <ApartmentOutlined style={{ color: '#009688', fontSize: 14 }} />
           <span>{unit}</span>
         </div>
@@ -302,9 +302,9 @@ export const ShiftRegistrationModule: React.FC = () => {
       key: 'period',
       width: 220,
       render: (_: any, record: ShiftRegistrationCampaign) => (
-        <div style={{ fontSize: 12, color: '#475569' }}>
-          <div style={{ fontWeight: 600, color: '#2563EB' }}>{record.periodType}</div>
-          <div style={{ fontSize: 11.5, color: '#64748B', marginTop: 2 }}>
+        <div style={{ fontSize: 12, color: 'var(--text-secondary, #475569)' }}>
+          <div style={{ fontWeight: 400, color: '#009688' }}>{record.periodType}</div>
+          <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>
             Từ {record.startDate} đến {record.endDate}
           </div>
         </div>
@@ -315,13 +315,13 @@ export const ShiftRegistrationModule: React.FC = () => {
       key: 'deadline',
       width: 180,
       render: (_: any, record: ShiftRegistrationCampaign) => (
-        <div style={{ fontSize: 12, color: '#475569' }}>
-          <div style={{ fontWeight: 700, color: '#DC2626', display: 'flex', alignItems: 'center', gap: 4 }}>
+        <div style={{ fontSize: 12, color: 'var(--text-secondary, #475569)' }}>
+          <div style={{ fontWeight: 400, color: '#DC2626', display: 'flex', alignItems: 'center', gap: 4 }}>
             <ClockCircleOutlined style={{ fontSize: 12 }} />
             <span>{record.deadlineTime}</span>
           </div>
-          <div style={{ fontSize: 11.5, color: '#64748B', marginTop: 2 }}>
-            Ngày: <strong>{record.deadlineDate}</strong>
+          <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>
+            Ngày: <span>{record.deadlineDate}</span>
           </div>
         </div>
       ),
@@ -334,11 +334,11 @@ export const ShiftRegistrationModule: React.FC = () => {
         const pct = record.totalTarget > 0 ? Math.round((record.totalSubmissions / record.totalTarget) * 100) : 0;
         return (
           <div style={{ fontSize: 12 }}>
-            <div style={{ fontWeight: 700, color: '#16A34A' }}>
+            <div style={{ fontWeight: 400, color: '#16A34A' }}>
               {record.totalSubmissions} / {record.totalTarget} Nhân sự
             </div>
-            <div style={{ fontSize: 11, color: '#64748B', marginTop: 2 }}>
-              Đạt <strong>{pct}%</strong> chỉ tiêu
+            <div style={{ fontSize: 11, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>
+              Đạt <span>{pct}%</span> chỉ tiêu
             </div>
           </div>
         );
@@ -385,7 +385,6 @@ export const ShiftRegistrationModule: React.FC = () => {
         return (
           <div style={{ display: 'inline-flex', gap: 6, alignItems: 'center', whiteSpace: 'nowrap' }}>
             <Button
-              size="small"
               icon={<EyeOutlined />}
               onClick={() => {
                 setSelectedCampaign(record);
@@ -396,7 +395,6 @@ export const ShiftRegistrationModule: React.FC = () => {
               Chi tiết
             </Button>
             <Button
-              size="small"
               type="primary"
               onClick={() => handleToggleStatus(record)}
               style={{
@@ -409,7 +407,6 @@ export const ShiftRegistrationModule: React.FC = () => {
             </Button>
             <Dropdown menu={{ items: actionMenuItems }} placement="bottomRight">
               <Button
-                size="small"
                 icon={<MenuOutlined />}
                 style={{ padding: '0 8px', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}
                 title="Thao tác khác"
@@ -425,32 +422,32 @@ export const ShiftRegistrationModule: React.FC = () => {
     <div style={{ padding: '16px 10px', width: '100%', boxSizing: 'border-box' }}>
       {/* 4 KPI Metric Cards Top Header */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 14, marginBottom: 16 }}>
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Tổng số đợt đăng ký ca</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#009688', marginTop: 4 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Tổng số đợt đăng ký ca</div>
+          <div style={{ fontSize: 24, fontWeight: 400, color: '#009688', marginTop: 4 }}>
             {totalCampaigns} Đợt đăng ký
           </div>
           <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>Toàn bộ các chiến dịch đăng ký ca</div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Đang mở nhận đăng ký</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#16A34A', marginTop: 4 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Đang mở nhận đăng ký</div>
+          <div style={{ fontSize: 24, fontWeight: 400, color: '#16A34A', marginTop: 4 }}>
             {activeCampaigns} Đợt đang mở
           </div>
           <div style={{ fontSize: 11.5, color: '#16A34A', marginTop: 2 }}>Nhân sự được phép nộp nguyện vọng ca</div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Nhân sự đã nộp phiếu</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#2563EB', marginTop: 4 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Nhân sự đã nộp phiếu</div>
+          <div style={{ fontSize: 24, fontWeight: 400, color: '#009688', marginTop: 4 }}>
             {totalSubmitted} Phiếu nộp
           </div>
-          <div style={{ fontSize: 11.5, color: '#2563EB', marginTop: 2 }}>Đã gửi nguyện vọng lên hệ thống</div>
+          <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>Đã gửi nguyện vọng lên hệ thống</div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Tỷ lệ phản hồi đăng ký</div>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Tỷ lệ phản hồi đăng ký</div>
           <div style={{ fontSize: 24, color: '#D97706', marginTop: 4 }}>
             {responseRate}%
           </div>
@@ -468,13 +465,12 @@ export const ShiftRegistrationModule: React.FC = () => {
           ].map((tab) => (
             <Button
               key={tab.key}
-              size="small"
               onClick={() => setStatusFilter(tab.key)}
               style={{
                 backgroundColor: statusFilter === tab.key ? '#E0F2F1' : '#FFFFFF',
                 borderColor: statusFilter === tab.key ? '#009688' : '#CBD5E1',
                 color: statusFilter === tab.key ? '#00796B' : '#475569',
-                fontWeight: statusFilter === tab.key ? 700 : 500,
+                fontWeight: 400,
                 height: 32,
               }}
             >
@@ -582,7 +578,7 @@ export const ShiftRegistrationModule: React.FC = () => {
 
           {/* Thời gian */}
           <div>
-            <div style={{ fontSize: 13, fontWeight: 700, color: '#0F172A', marginBottom: 6 }}>
+            <div style={{ fontSize: 13, fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginBottom: 6 }}>
               Thời gian <span style={{ color: '#EF4444' }}>*</span>
             </div>
 
@@ -631,7 +627,7 @@ export const ShiftRegistrationModule: React.FC = () => {
 
           {/* Hạn đăng ký */}
           <div>
-            <div style={{ fontSize: 13, fontWeight: 700, color: '#0F172A', marginBottom: 6 }}>
+            <div style={{ fontSize: 13, fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginBottom: 6 }}>
               Hạn đăng ký <span style={{ color: '#EF4444' }}>*</span>
             </div>
 
@@ -686,41 +682,41 @@ export const ShiftRegistrationModule: React.FC = () => {
         {selectedCampaign && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
             <div>
-              <div style={{ fontSize: 16, fontWeight: 700, color: '#0F172A' }}>
+              <div style={{ fontSize: 16, fontWeight: 400, color: 'var(--text-primary, #0F172A)' }}>
                 {selectedCampaign.name}
               </div>
-              <div style={{ fontSize: 12.5, color: '#009688', fontWeight: 600, marginTop: 4 }}>
+              <div style={{ fontSize: 12.5, color: '#009688', fontWeight: 400, marginTop: 4 }}>
                 Mã đợt: <code>{selectedCampaign.code}</code> · Trạng thái: <Tag color={selectedCampaign.status === 'Đang mở' ? 'success' : 'default'}>{selectedCampaign.status}</Tag>
               </div>
             </div>
 
-            <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 14 }}>
-              <div style={{ fontSize: 13, fontWeight: 700, color: '#0F172A', marginBottom: 10 }}>
+            <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14 }}>
+              <div style={{ fontSize: 13, fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginBottom: 10 }}>
                 Thông số đợt đăng ký:
               </div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8, fontSize: 12.5 }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                  <span style={{ color: '#64748B' }}>Đơn vị áp dụng:</span>
-                  <strong style={{ color: '#334155' }}>{selectedCampaign.orgUnit}</strong>
+                  <span style={{ color: 'var(--text-muted, #64748B)' }}>Đơn vị áp dụng:</span>
+                  <span style={{ color: 'var(--text-secondary, #475569)' }}>{selectedCampaign.orgUnit}</span>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                  <span style={{ color: '#64748B' }}>Khoảng thời gian:</span>
-                  <span>Từ <strong>{selectedCampaign.startDate}</strong> đến <strong>{selectedCampaign.endDate}</strong></span>
+                  <span style={{ color: 'var(--text-muted, #64748B)' }}>Khoảng thời gian:</span>
+                  <span>Từ <span>{selectedCampaign.startDate}</span> đến <span>{selectedCampaign.endDate}</span></span>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                  <span style={{ color: '#64748B' }}>Hạn chót đăng ký:</span>
-                  <strong style={{ color: '#DC2626' }}>{selectedCampaign.deadlineTime} ngày {selectedCampaign.deadlineDate}</strong>
+                  <span style={{ color: 'var(--text-muted, #64748B)' }}>Hạn chót đăng ký:</span>
+                  <span style={{ color: '#DC2626' }}>{selectedCampaign.deadlineTime} ngày {selectedCampaign.deadlineDate}</span>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                  <span style={{ color: '#64748B' }}>Tiến độ nộp phiếu:</span>
-                  <strong style={{ color: '#16A34A' }}>{selectedCampaign.totalSubmissions} / {selectedCampaign.totalTarget} Cán bộ</strong>
+                  <span style={{ color: 'var(--text-muted, #64748B)' }}>Tiến độ nộp phiếu:</span>
+                  <span style={{ color: '#16A34A' }}>{selectedCampaign.totalSubmissions} / {selectedCampaign.totalTarget} Cán bộ</span>
                 </div>
               </div>
             </div>
 
             {/* Danh sách nhân sự mẫu nộp phiếu */}
             <div>
-              <div style={{ fontSize: 13.5, fontWeight: 700, color: '#0F172A', marginBottom: 8 }}>
+              <div style={{ fontSize: 13.5, fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginBottom: 8 }}>
                 Danh sách nguyện vọng nhân viên đã nộp:
               </div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 6, maxHeight: 320, overflowY: 'auto' }}>
@@ -732,14 +728,14 @@ export const ShiftRegistrationModule: React.FC = () => {
                       justifyContent: 'space-between',
                       alignItems: 'center',
                       padding: '8px 12px',
-                      background: '#F8FAFC',
+                      background: 'var(--bg-subtle, #F8FAFC)',
                       borderRadius: 6,
                       fontSize: 12.5,
                     }}
                   >
                     <div>
-                      <div style={{ fontWeight: 600, color: '#0F172A' }}>{emp.name}</div>
-                      <div style={{ fontSize: 11, color: '#64748B' }}>{emp.code || emp.employeeCode} · {emp.department}</div>
+                      <div style={{ fontWeight: 400, color: 'var(--text-primary, #0F172A)' }}>{emp.name}</div>
+                      <div style={{ fontSize: 11, color: 'var(--text-muted, #64748B)' }}>{emp.code || emp.employeeCode} · {emp.department}</div>
                     </div>
                     <div style={{ textAlign: 'right' }}>
                       <Tag color="success">Đã đăng ký HC</Tag>

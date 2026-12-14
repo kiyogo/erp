@@ -433,7 +433,7 @@ export const TimesheetBoardDialog: React.FC<TimesheetBoardDialogProps> = ({
 
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 12 }}>
             {!payroll && (
-              <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 14, color: '#334155' }}>
+              <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 14, color: 'var(--text-secondary, #475569)' }}>
                 <span>Loại chấm công</span>
                 <Select
                   value={kind}
@@ -442,7 +442,7 @@ export const TimesheetBoardDialog: React.FC<TimesheetBoardDialogProps> = ({
                 />
               </label>
             )}
-            <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 14, color: '#334155' }}>
+            <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 14, color: 'var(--text-secondary, #475569)' }}>
               <span>Tháng</span>
               <Input
                 type="number"
@@ -452,7 +452,7 @@ export const TimesheetBoardDialog: React.FC<TimesheetBoardDialogProps> = ({
                 onChange={(event: any) => setMonth(String(Math.min(12, Math.max(1, Number(event.target.value) || 1))).padStart(2, '0'))}
               />
             </label>
-            <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 14, color: '#334155' }}>
+            <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 14, color: 'var(--text-secondary, #475569)' }}>
               <span>Năm</span>
               <Input
                 type="number"
@@ -462,17 +462,17 @@ export const TimesheetBoardDialog: React.FC<TimesheetBoardDialogProps> = ({
             </label>
             {!payroll && !summary && (
               <>
-                <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 14, color: '#334155' }}>
+                <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 14, color: 'var(--text-secondary, #475569)' }}>
                   <span>Từ ngày</span>
                   <Input type="date" value={startDate} onChange={(event: any) => setStartDate(event.target.value)} />
                 </label>
-                <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 14, color: '#334155' }}>
+                <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 14, color: 'var(--text-secondary, #475569)' }}>
                   <span>Đến ngày</span>
                   <Input type="date" value={endDate} onChange={(event: any) => setEndDate(event.target.value)} />
                 </label>
               </>
             )}
-            <label style={{ gridColumn: '1 / -1', display: 'flex', flexDirection: 'column', gap: 4, fontSize: 14, color: '#334155' }}>
+            <label style={{ gridColumn: '1 / -1', display: 'flex', flexDirection: 'column', gap: 4, fontSize: 14, color: 'var(--text-secondary, #475569)' }}>
               <span>{payroll ? 'Tên bản chụp công chuyển tính lương' : summary ? 'Tên bảng tổng hợp chấm công' : 'Tên bảng chấm công'}</span>
               <Input
                 value={name}
@@ -481,7 +481,7 @@ export const TimesheetBoardDialog: React.FC<TimesheetBoardDialogProps> = ({
               />
             </label>
             {!payroll && (
-              <label style={{ gridColumn: '1 / -1', display: 'flex', alignItems: 'center', gap: 8, fontSize: 14, color: '#334155' }}>
+              <label style={{ gridColumn: '1 / -1', display: 'flex', alignItems: 'center', gap: 8, fontSize: 14, color: 'var(--text-secondary, #475569)' }}>
                 <input type="checkbox" checked={fromAnother} onChange={(event) => setFromAnother(event.target.checked)} />
                 <span>{summary ? 'Tổng hợp từ các bảng chấm công chi tiết' : 'Tạo bảng chấm công dựa trên bảng chấm công khác'}</span>
               </label>
@@ -490,7 +490,7 @@ export const TimesheetBoardDialog: React.FC<TimesheetBoardDialogProps> = ({
 
           <div>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-              <span style={{ fontSize: 14, color: '#334155' }}>
+              <span style={{ fontSize: 14, color: 'var(--text-secondary, #475569)' }}>
                 {payroll ? 'Lọc theo đơn vị áp dụng (để trống để kế thừa toàn bộ đơn vị đã khóa công)' : 'Đơn vị áp dụng'}
               </span>
               <div style={{ display: 'flex', gap: 6 }}>
@@ -553,7 +553,7 @@ export const TimesheetBoardDialog: React.FC<TimesheetBoardDialogProps> = ({
                 },
               }}
             />
-            <div style={{ fontSize: 12, color: '#64748B', marginTop: 6, display: 'flex', justifyContent: 'space-between' }}>
+            <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 6, display: 'flex', justifyContent: 'space-between' }}>
               <span>Tổng số: {orgUnitsTotal} đơn vị · Đã chọn: {selectedUnits.length}</span>
               {payroll && (
                 <span>

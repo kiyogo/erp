@@ -382,8 +382,8 @@ export const CRMContactsModule: React.FC<{ type?: ContactFilter; createDialogOpe
       key: 'name',
       render: (_: any, record: CrmContact) => (
         <div>
-          <div style={{ color: '#0F172A' }}>{record.name}</div>
-          <div style={{ fontSize: 12, color: '#64748B' }}>
+          <div style={{ color: 'var(--text-primary, #0F172A)' }}>{record.name}</div>
+          <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>
             {record.contactPerson || 'Chưa có người liên hệ'} · {record.phone || 'Chưa có SĐT'}
           </div>
         </div>
@@ -411,8 +411,8 @@ export const CRMContactsModule: React.FC<{ type?: ContactFilter; createDialogOpe
       {!onCreateDialogClose && <>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12, flexWrap: 'wrap', marginBottom: 14 }}>
         <div>
-          <h1 style={{ margin: 0, fontSize: 20, color: '#0F172A' }}>{pageTitle}</h1>
-          <div style={{ marginTop: 4, color: '#64748B', fontSize: 13 }}>
+          <h1 style={{ margin: 0, fontSize: 20, color: 'var(--text-primary, #0F172A)' }}>{pageTitle}</h1>
+          <div style={{ marginTop: 4, color: 'var(--text-muted, #64748B)', fontSize: 13 }}>
             Dữ liệu lưu qua backend, dùng chung cho CRM, bán/mua hàng và công nợ.
           </div>
         </div>
@@ -420,20 +420,20 @@ export const CRMContactsModule: React.FC<{ type?: ContactFilter; createDialogOpe
       </div>
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 14, marginBottom: 16 }}>
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 16 }}>
-          <div style={{ fontSize: 12.5, color: '#64748B' }}>Tổng bản ghi</div>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 16 }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>Tổng bản ghi</div>
           <div style={{ fontSize: 22, color: '#009688', marginTop: 4 }}>{visibleData.length}</div>
         </div>
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 16 }}>
-          <div style={{ fontSize: 12.5, color: '#64748B' }}>Đang hoạt động</div>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 16 }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>Đang hoạt động</div>
           <div style={{ fontSize: 22, color: '#16A34A', marginTop: 4 }}>{activeCount}</div>
         </div>
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 16 }}>
-          <div style={{ fontSize: 12.5, color: '#64748B' }}>Giá trị giao dịch</div>
-          <div style={{ fontSize: 22, color: '#2563EB', marginTop: 4 }}>{formatMoney(totalValue)}</div>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 16 }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>Giá trị giao dịch</div>
+          <div style={{ fontSize: 22, color: '#009688', marginTop: 4 }}>{formatMoney(totalValue)}</div>
         </div>
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 16 }}>
-          <div style={{ fontSize: 12.5, color: '#64748B' }}>Công nợ hiện tại</div>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 16 }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>Công nợ hiện tại</div>
           <div style={{ fontSize: 22, color: totalDebt > 0 ? '#DC2626' : '#64748B', marginTop: 4 }}>{formatMoney(totalDebt)}</div>
         </div>
       </div>
@@ -498,7 +498,7 @@ export const CRMContactsModule: React.FC<{ type?: ContactFilter; createDialogOpe
               <Form.Item name={['details', 'entityKind']} initialValue="organization" style={{ marginBottom: 0, flex: 1 }}>
                 <Select options={[{ label: 'Tổ chức', value: 'organization' }, { label: 'Cá nhân', value: 'person' }]} />
               </Form.Item>
-              {editingContact && <span style={{ color: '#64748B', fontSize: 12 }}>{editingContact.code}</span>}
+              {editingContact && <span style={{ color: 'var(--text-muted, #64748B)', fontSize: 12 }}>{editingContact.code}</span>}
             </div>
             <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
               {ALL_CONTACT_ROLES.map((role) => (
@@ -585,7 +585,7 @@ export const CRMContactsModule: React.FC<{ type?: ContactFilter; createDialogOpe
               <div><Form.Item name={['details', 'nationality']} label="Quốc tịch"><Input /></Form.Item></div>
             </div> },
             { key: 'privacy', label: 'Dữ liệu cá nhân', children: <div className="crm-contact-tab-panel crm-contact-tab-grid">
-              <div style={{ color: '#64748B', fontStyle: 'italic' }}>Ghi nhận việc khách hàng đồng ý cho doanh nghiệp xử lý dữ liệu cá nhân theo Luật Bảo vệ dữ liệu cá nhân. Việc xử lý để thực hiện hợp đồng hoặc nghĩa vụ pháp luật như xuất hóa đơn không cần ghi nhận đồng ý.</div>
+              <div style={{ color: 'var(--text-muted, #64748B)', fontStyle: 'italic' }}>Ghi nhận việc khách hàng đồng ý cho doanh nghiệp xử lý dữ liệu cá nhân theo Luật Bảo vệ dữ liệu cá nhân. Việc xử lý để thực hiện hợp đồng hoặc nghĩa vụ pháp luật như xuất hóa đơn không cần ghi nhận đồng ý.</div>
               <div><Form.Item name={['details', 'dataConsent']} valuePropName="checked"><Checkbox>Khách hàng đã đồng ý xử lý dữ liệu cá nhân</Checkbox></Form.Item><Form.Item name={['details', 'dataConsentDate']} label="Ngày đồng ý"><Input type="date" /></Form.Item></div>
               <div><Form.Item name={['details', 'dataConsentPurposes']} label="Mục đích đã đồng ý"><Input placeholder="Ví dụ: chăm sóc khách hàng, giao hàng" /></Form.Item><Form.Item name={['details', 'marketingOptIn']} valuePropName="checked"><Checkbox>Đồng ý nhận tin quảng cáo, khuyến mại</Checkbox></Form.Item></div>
             </div> },
@@ -604,7 +604,7 @@ export const CRMContactsModule: React.FC<{ type?: ContactFilter; createDialogOpe
             </div> },
             { key: 'addresses', label: 'Địa chỉ khác', children: <div className="crm-contact-tab-panel"><Checkbox checked={form.getFieldValue(['details', 'sameAsCustomer'])} onChange={event => form.setFieldsValue({ details: { ...form.getFieldValue('details'), sameAsCustomer: event.target.checked } })}>Giống địa chỉ khách hàng</Checkbox>{addressRows.map((value, index) => <div key={index} style={{ display: 'flex', gap: 8, marginTop: 8 }}><Input value={value} onChange={event => setAddressRows(current => current.map((row, rowIndex) => rowIndex === index ? event.target.value : row))} /><Button onClick={() => setAddressRows(current => current.filter((_, rowIndex) => rowIndex !== index))}>Xóa</Button></div>)}<Button style={{ marginTop: 8 }} onClick={() => setAddressRows(current => [...current, ''])}>Thêm dòng</Button><Button style={{ margin: '8px 0 0 8px' }} onClick={() => setAddressRows([])}>Xóa hết dòng</Button></div> },
             { key: 'notes', label: 'Ghi chú', children: <div className="crm-contact-tab-panel"><Form.Item name={['details', 'note']} label="Ghi chú"><Input.TextArea rows={7} /></Form.Item></div> },
-            { key: 'custom', label: 'Thông tin bổ sung', children: <div className="crm-contact-tab-panel"><div style={{ color: '#64748B', fontStyle: 'italic', marginBottom: 8 }}>Thông tin bổ sung dùng để quản lý trường dữ liệu riêng của đơn vị.</div>{customRows.map((row, index) => <div key={index} className="crm-custom-field-row"><Input value={row.name} onChange={event => setCustomRows(current => current.map((item, rowIndex) => rowIndex === index ? { ...item, name: event.target.value } : item))} /><Input value={row.value} onChange={event => setCustomRows(current => current.map((item, rowIndex) => rowIndex === index ? { ...item, value: event.target.value } : item))} /></div>)}</div> },
+            { key: 'custom', label: 'Thông tin bổ sung', children: <div className="crm-contact-tab-panel"><div style={{ color: 'var(--text-muted, #64748B)', fontStyle: 'italic', marginBottom: 8 }}>Thông tin bổ sung dùng để quản lý trường dữ liệu riêng của đơn vị.</div>{customRows.map((row, index) => <div key={index} className="crm-custom-field-row"><Input value={row.name} onChange={event => setCustomRows(current => current.map((item, rowIndex) => rowIndex === index ? { ...item, name: event.target.value } : item))} /><Input value={row.value} onChange={event => setCustomRows(current => current.map((item, rowIndex) => rowIndex === index ? { ...item, value: event.target.value } : item))} /></div>)}</div> },
           ]} />
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 18 }}>
             <Button onClick={closeContactDialog}>Hủy</Button>
@@ -631,9 +631,9 @@ export const CRMContactsModule: React.FC<{ type?: ContactFilter; createDialogOpe
       <Drawer title="Hồ sơ 360° đối tác" open={drawerOpen} onClose={() => setDrawerOpen(false)} width={680}>
         {selectedContact && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-            <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 16 }}>
+            <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 16 }}>
               <div style={{ fontSize: 13, color: typeMeta[selectedContact.type].accent }}>{selectedContact.code}</div>
-              <div style={{ fontSize: 18, color: '#0F172A', marginTop: 4 }}>{selectedContact.name}</div>
+              <div style={{ fontSize: 18, color: 'var(--text-primary, #0F172A)', marginTop: 4 }}>{selectedContact.name}</div>
               <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', marginTop: 6 }}>
                 {getContactRoles(selectedContact).map((role) => (
                   <Tag key={role} color={typeMeta[role].tagColor}>{typeMeta[role].label}</Tag>
@@ -649,18 +649,18 @@ export const CRMContactsModule: React.FC<{ type?: ContactFilter; createDialogOpe
                   label: 'Tổng quan',
                   children: (
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-                      <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 14, fontSize: 13, display: 'flex', flexDirection: 'column', gap: 6 }}>
-                        <div><span style={{ color: '#64748B' }}>Người liên hệ:</span> {selectedContact.contactPerson || 'Chưa nhập'}</div>
-                        <div><span style={{ color: '#64748B' }}>Điện thoại:</span> {selectedContact.phone || 'Chưa nhập'}</div>
-                        <div><span style={{ color: '#64748B' }}>Email:</span> {selectedContact.email || 'Chưa nhập'}</div>
-                        <div><span style={{ color: '#64748B' }}>MST:</span> {selectedContact.taxCode || 'Chưa nhập'}</div>
-                        <div><span style={{ color: '#64748B' }}>Địa chỉ:</span> {selectedContact.address || 'Chưa nhập'}</div>
+                      <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14, fontSize: 13, display: 'flex', flexDirection: 'column', gap: 6 }}>
+                        <div><span style={{ color: 'var(--text-muted, #64748B)' }}>Người liên hệ:</span> {selectedContact.contactPerson || 'Chưa nhập'}</div>
+                        <div><span style={{ color: 'var(--text-muted, #64748B)' }}>Điện thoại:</span> {selectedContact.phone || 'Chưa nhập'}</div>
+                        <div><span style={{ color: 'var(--text-muted, #64748B)' }}>Email:</span> {selectedContact.email || 'Chưa nhập'}</div>
+                        <div><span style={{ color: 'var(--text-muted, #64748B)' }}>MST:</span> {selectedContact.taxCode || 'Chưa nhập'}</div>
+                        <div><span style={{ color: 'var(--text-muted, #64748B)' }}>Địa chỉ:</span> {selectedContact.address || 'Chưa nhập'}</div>
                       </div>
-                      <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 14, fontSize: 13, display: 'flex', flexDirection: 'column', gap: 6 }}>
-                        <div><span style={{ color: '#64748B' }}>Giá trị giao dịch:</span> {formatMoney(selectedContact.totalValue)}</div>
-                        <div><span style={{ color: '#64748B' }}>Công nợ:</span> {formatMoney(selectedContact.debtBalance)}</div>
-                        <div><span style={{ color: '#64748B' }}>Hạn mức:</span> {formatMoney(selectedContact.creditLimit)}</div>
-                        <div><span style={{ color: '#64748B' }}>Ngân hàng:</span> {selectedContact.bankAccount || 'Chưa nhập'}</div>
+                      <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14, fontSize: 13, display: 'flex', flexDirection: 'column', gap: 6 }}>
+                        <div><span style={{ color: 'var(--text-muted, #64748B)' }}>Giá trị giao dịch:</span> {formatMoney(selectedContact.totalValue)}</div>
+                        <div><span style={{ color: 'var(--text-muted, #64748B)' }}>Công nợ:</span> {formatMoney(selectedContact.debtBalance)}</div>
+                        <div><span style={{ color: 'var(--text-muted, #64748B)' }}>Hạn mức:</span> {formatMoney(selectedContact.creditLimit)}</div>
+                        <div><span style={{ color: 'var(--text-muted, #64748B)' }}>Ngân hàng:</span> {selectedContact.bankAccount || 'Chưa nhập'}</div>
                       </div>
                     </div>
                   ),
@@ -670,30 +670,30 @@ export const CRMContactsModule: React.FC<{ type?: ContactFilter; createDialogOpe
                   label: `Chứng từ và HĐĐT (${contact360.documents.length + contact360.einvoices.length})`,
                   children: (
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 10, fontSize: 12.5 }}>
-                      {contact360Loading && <div style={{ color: '#64748B' }}>Đang tải dữ liệu liên kết...</div>}
-                      <div style={{ color: '#0F172A' }}>Chứng từ mua bán và hóa đơn tài chính ({contact360.documents.length})</div>
+                      {contact360Loading && <div style={{ color: 'var(--text-muted, #64748B)' }}>Đang tải dữ liệu liên kết...</div>}
+                      <div style={{ color: 'var(--text-primary, #0F172A)' }}>Chứng từ mua bán và hóa đơn tài chính ({contact360.documents.length})</div>
                       {contact360.documents.length === 0 ? (
-                        <div style={{ color: '#64748B' }}>Chưa có chứng từ tài chính liên kết.</div>
+                        <div style={{ color: 'var(--text-muted, #64748B)' }}>Chưa có chứng từ tài chính liên kết.</div>
                       ) : contact360.documents.slice(0, 12).map((doc: any) => (
-                        <div key={doc.id || doc.key || doc.code} style={{ border: '1px solid #E2E8F0', borderRadius: 6, padding: 10, display: 'flex', justifyContent: 'space-between', gap: 8 }}>
+                        <div key={doc.id || doc.key || doc.code} style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 6, padding: 10, display: 'flex', justifyContent: 'space-between', gap: 8 }}>
                           <div>
                             <div style={{ color: '#009688' }}>{doc.code} · {doc.subtype}</div>
-                            <div style={{ color: '#64748B' }}>{doc.documentDate} · {doc.status}</div>
+                            <div style={{ color: 'var(--text-muted, #64748B)' }}>{doc.documentDate} · {doc.status}</div>
                           </div>
                           <div style={{ textAlign: 'right' }}>
                             <div>{formatMoney(Number(doc.amount || 0))}</div>
-                            <div style={{ color: '#64748B' }}>Đã TT: {formatMoney(Number(doc.paidAmount || 0))}</div>
+                            <div style={{ color: 'var(--text-muted, #64748B)' }}>Đã TT: {formatMoney(Number(doc.paidAmount || 0))}</div>
                           </div>
                         </div>
                       ))}
-                      <div style={{ color: '#0F172A', marginTop: 6 }}>Hóa đơn điện tử hợp nhất ({contact360.einvoices.length})</div>
+                      <div style={{ color: 'var(--text-primary, #0F172A)', marginTop: 6 }}>Hóa đơn điện tử hợp nhất ({contact360.einvoices.length})</div>
                       {contact360.einvoices.length === 0 ? (
-                        <div style={{ color: '#64748B' }}>Chưa có hóa đơn điện tử liên kết.</div>
+                        <div style={{ color: 'var(--text-muted, #64748B)' }}>Chưa có hóa đơn điện tử liên kết.</div>
                       ) : contact360.einvoices.slice(0, 10).map((inv: any) => (
-                        <div key={inv.canonicalId || inv.id} style={{ border: '1px solid #E2E8F0', borderRadius: 6, padding: 10, display: 'flex', justifyContent: 'space-between', gap: 8 }}>
+                        <div key={inv.canonicalId || inv.id} style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 6, padding: 10, display: 'flex', justifyContent: 'space-between', gap: 8 }}>
                           <div>
-                            <div style={{ color: '#0F172A' }}>{inv.invoiceNumber || inv.referenceCode}</div>
-                            <div style={{ color: '#64748B' }}>{inv.issuedDate || 'Chưa cấp'} · {inv.cqtCode ? `CQT: ${inv.cqtCode}` : inv.legalStatus}</div>
+                            <div style={{ color: 'var(--text-primary, #0F172A)' }}>{inv.invoiceNumber || inv.referenceCode}</div>
+                            <div style={{ color: 'var(--text-muted, #64748B)' }}>{inv.issuedDate || 'Chưa cấp'} · {inv.cqtCode ? `CQT: ${inv.cqtCode}` : inv.legalStatus}</div>
                           </div>
                           <div>{formatMoney(Number(inv.totalAmount || 0))}</div>
                         </div>
@@ -706,14 +706,14 @@ export const CRMContactsModule: React.FC<{ type?: ContactFilter; createDialogOpe
                   label: `Thu chi (${contact360.cashTxs.length})`,
                   children: (
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 8, fontSize: 12.5 }}>
-                      {contact360Loading && <div style={{ color: '#64748B' }}>Đang tải phiếu thu chi...</div>}
+                      {contact360Loading && <div style={{ color: 'var(--text-muted, #64748B)' }}>Đang tải phiếu thu chi...</div>}
                       {contact360.cashTxs.length === 0 ? (
-                        <div style={{ color: '#64748B' }}>Chưa có phiếu thu chi liên kết.</div>
+                        <div style={{ color: 'var(--text-muted, #64748B)' }}>Chưa có phiếu thu chi liên kết.</div>
                       ) : contact360.cashTxs.slice(0, 15).map((tx: any) => (
-                        <div key={tx.id || tx.key || tx.code} style={{ border: '1px solid #E2E8F0', borderRadius: 6, padding: 10, display: 'flex', justifyContent: 'space-between', gap: 8 }}>
+                        <div key={tx.id || tx.key || tx.code} style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 6, padding: 10, display: 'flex', justifyContent: 'space-between', gap: 8 }}>
                           <div>
-                            <div style={{ color: '#0F172A' }}>{tx.code} · {tx.category}</div>
-                            <div style={{ color: '#64748B' }}>{tx.date} · {tx.status}</div>
+                            <div style={{ color: 'var(--text-primary, #0F172A)' }}>{tx.code} · {tx.category}</div>
+                            <div style={{ color: 'var(--text-muted, #64748B)' }}>{tx.date} · {tx.status}</div>
                           </div>
                           <div style={{ color: tx.type === 'Thu' ? '#16A34A' : '#DC2626' }}>
                             {tx.type === 'Thu' ? '+' : '-'}{formatMoney(Number(tx.amount || 0))}
@@ -728,22 +728,22 @@ export const CRMContactsModule: React.FC<{ type?: ContactFilter; createDialogOpe
                   label: `Hợp đồng và Hỗ trợ (${contact360.contracts.length + contact360.tickets.length})`,
                   children: (
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 10, fontSize: 12.5 }}>
-                      <div style={{ color: '#0F172A' }}>Hợp đồng ({contact360.contracts.length})</div>
+                      <div style={{ color: 'var(--text-primary, #0F172A)' }}>Hợp đồng ({contact360.contracts.length})</div>
                       {contact360.contracts.length === 0 ? (
-                        <div style={{ color: '#64748B' }}>Chưa có hợp đồng liên kết.</div>
+                        <div style={{ color: 'var(--text-muted, #64748B)' }}>Chưa có hợp đồng liên kết.</div>
                       ) : contact360.contracts.slice(0, 10).map((c: any) => (
-                        <div key={c.id || c.code} style={{ border: '1px solid #E2E8F0', borderRadius: 6, padding: 10 }}>
+                        <div key={c.id || c.code} style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 6, padding: 10 }}>
                           <div style={{ color: '#009688' }}>{c.code} · {c.title || c.name}</div>
-                          <div style={{ color: '#64748B' }}>{c.status} · Giá trị: {formatMoney(Number(c.value || c.totalValue || 0))}</div>
+                          <div style={{ color: 'var(--text-muted, #64748B)' }}>{c.status} · Giá trị: {formatMoney(Number(c.value || c.totalValue || 0))}</div>
                         </div>
                       ))}
-                      <div style={{ color: '#0F172A', marginTop: 6 }}>Yêu cầu hỗ trợ / SLA ({contact360.tickets.length})</div>
+                      <div style={{ color: 'var(--text-primary, #0F172A)', marginTop: 6 }}>Yêu cầu hỗ trợ / SLA ({contact360.tickets.length})</div>
                       {contact360.tickets.length === 0 ? (
-                        <div style={{ color: '#64748B' }}>Chưa có phiếu hỗ trợ liên kết.</div>
+                        <div style={{ color: 'var(--text-muted, #64748B)' }}>Chưa có phiếu hỗ trợ liên kết.</div>
                       ) : contact360.tickets.slice(0, 10).map((t: any) => (
-                        <div key={t.id || t.key} style={{ border: '1px solid #E2E8F0', borderRadius: 6, padding: 10 }}>
-                          <div style={{ color: '#0F172A' }}>{t.code || t.key} · {t.title || t.subject}</div>
-                          <div style={{ color: '#64748B' }}>{t.status} · {t.priority || ''}</div>
+                        <div key={t.id || t.key} style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 6, padding: 10 }}>
+                          <div style={{ color: 'var(--text-primary, #0F172A)' }}>{t.code || t.key} · {t.title || t.subject}</div>
+                          <div style={{ color: 'var(--text-muted, #64748B)' }}>{t.status} · {t.priority || ''}</div>
                         </div>
                       ))}
                     </div>

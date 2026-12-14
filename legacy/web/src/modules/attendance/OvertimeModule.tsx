@@ -134,15 +134,15 @@ export const OvertimeModule: React.FC = () => {
 
   const columns = [
     {
-      title: 'Mã đơn OT & Dự án',
+      title: 'Mã đơn OT và Dự án',
       key: 'code',
       render: (_: any, record: EnterpriseOvertimeRecord) => (
         <div>
-          <div style={{ fontWeight: 700, color: '#009688', display: 'flex', alignItems: 'center', gap: 6 }}>
+          <div style={{ fontWeight: 400, color: '#009688', display: 'flex', alignItems: 'center', gap: 6 }}>
             <ThunderboltOutlined /> {record.code}
           </div>
-          <div style={{ fontSize: 11.5, color: '#64748B', marginTop: 2 }}>
-            Dự án: <strong style={{ color: '#0F172A' }}>{record.project}</strong>
+          <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>
+            Dự án: <span style={{ color: 'var(--text-primary, #0F172A)' }}>{record.project}</span>
           </div>
         </div>
       ),
@@ -153,33 +153,33 @@ export const OvertimeModule: React.FC = () => {
       width: 200,
       render: (_: any, record: EnterpriseOvertimeRecord) => (
         <div>
-          <div style={{ fontWeight: 700, color: '#0F172A', fontSize: 13 }}>{record.employeeName}</div>
-          <div style={{ fontSize: 11.5, color: '#64748B' }}>
+          <div style={{ fontWeight: 400, color: 'var(--text-primary, #0F172A)', fontSize: 13 }}>{record.employeeName}</div>
+          <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)' }}>
             Mã: <code>{record.empCode}</code> · {record.department}
           </div>
         </div>
       ),
     },
     {
-      title: 'Ngày & Khung giờ OT',
+      title: 'Ngày và Khung giờ OT',
       key: 'time',
       width: 200,
       render: (_: any, record: EnterpriseOvertimeRecord) => (
         <div>
-          <div style={{ fontWeight: 600, color: '#2563EB', fontSize: 12.5 }}>{record.otDate}</div>
-          <div style={{ fontSize: 11.5, color: '#64748B' }}>
-            Khung giờ: <strong>{record.timeRange}</strong>
+          <div style={{ fontWeight: 400, color: '#009688', fontSize: 12.5 }}>{record.otDate}</div>
+          <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)' }}>
+            Khung giờ: <span>{record.timeRange}</span>
           </div>
         </div>
       ),
     },
     {
-      title: 'Số tiếng & Hệ số',
+      title: 'Số tiếng và Hệ số',
       key: 'hours',
       width: 140,
       render: (_: any, record: EnterpriseOvertimeRecord) => (
         <div>
-          <div style={{ fontWeight: 800, color: '#009688', fontSize: 13.5 }}>{record.totalHours} Tiếng</div>
+          <div style={{ fontWeight: 400, color: '#009688', fontSize: 13.5 }}>{record.totalHours} Tiếng</div>
           <div style={{ marginTop: 2 }}>
             <Tag color={record.multiplier >= 2.0 ? 'purple' : 'cyan'}>{record.multiplier}x Lương</Tag>
           </div>
@@ -187,12 +187,12 @@ export const OvertimeModule: React.FC = () => {
       ),
     },
     {
-      title: 'Lý do & Nội dung',
+      title: 'Lý do và Nội dung',
       dataIndex: 'reason',
       key: 'reason',
       render: (text: string) => (
         <Tooltip title={text}>
-          <span style={{ fontSize: 12.5, color: '#475569' }}>
+          <span style={{ fontSize: 12.5, color: 'var(--text-secondary, #475569)' }}>
             {text && text.length > 35 ? `${text.slice(0, 35)}...` : text}
           </span>
         </Tooltip>
@@ -204,10 +204,10 @@ export const OvertimeModule: React.FC = () => {
       width: 140,
       render: (_: any, record: EnterpriseOvertimeRecord) => (
         <div>
-          <div style={{ fontWeight: 700, color: '#16A34A', fontSize: 13 }}>
+          <div style={{ fontWeight: 400, color: '#16A34A', fontSize: 13 }}>
             {(record.totalHours * record.baseHourlyRate * record.multiplier).toLocaleString('vi-VN')} ₫
           </div>
-          <div style={{ fontSize: 10.5, color: '#64748B' }}>
+          <div style={{ fontSize: 10.5, color: 'var(--text-muted, #64748B)' }}>
             Gốc: {record.baseHourlyRate?.toLocaleString('vi-VN')} ₫/h
           </div>
         </div>
@@ -235,7 +235,6 @@ export const OvertimeModule: React.FC = () => {
           {(record.status === 'Chờ phê duyệt' || record.status === 'Chờ duyệt') && (
             <>
               <Button
-                size="small"
                 type="primary"
                 icon={<CheckCircleOutlined />}
                 onClick={() => handleAction(record, 'Đã duyệt OT')}
@@ -244,7 +243,6 @@ export const OvertimeModule: React.FC = () => {
                 Duyệt
               </Button>
               <Button
-                size="small"
                 danger
                 icon={<CloseCircleOutlined />}
                 onClick={() => handleAction(record, 'Từ chối')}
@@ -255,7 +253,6 @@ export const OvertimeModule: React.FC = () => {
             </>
           )}
           <Button
-            size="small"
             icon={<EyeOutlined />}
             onClick={() => {
               setSelectedRecord(record);
@@ -273,33 +270,33 @@ export const OvertimeModule: React.FC = () => {
     <div style={{ padding: '16px 10px', width: '100%', boxSizing: 'border-box' }}>
       {/* 4 KPI Metric Cards Top Header */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 14, marginBottom: 16 }}>
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Tổng số giờ OT đã phê duyệt</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#009688', marginTop: 4 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Tổng số giờ OT đã phê duyệt</div>
+          <div style={{ fontSize: 24, fontWeight: 400, color: '#009688', marginTop: 4 }}>
             {totalOTHours} Giờ làm việc
           </div>
           <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>Tổng hợp từ đơn tăng ca đã lưu</div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Dự toán phụ cấp OT trong tháng</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#2563EB', marginTop: 4 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Dự toán phụ cấp OT trong tháng</div>
+          <div style={{ fontSize: 24, fontWeight: 400, color: '#009688', marginTop: 4 }}>
             {totalEstPay.toLocaleString('vi-VN')} ₫
           </div>
-          <div style={{ fontSize: 11.5, color: '#2563EB', marginTop: 2 }}>Tính trực tiếp vào kỳ trả lương tháng</div>
+          <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>Tính trực tiếp vào kỳ trả lương tháng</div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Đơn đăng ký chờ lãnh đạo duyệt</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#D97706', marginTop: 4 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Đơn đăng ký chờ lãnh đạo duyệt</div>
+          <div style={{ fontSize: 24, fontWeight: 400, color: '#D97706', marginTop: 4 }}>
             {pendingCount} Đơn đăng ký
           </div>
           <div style={{ fontSize: 11.5, color: '#D97706', marginTop: 2 }}>Yêu cầu phê duyệt trước giờ bắt đầu làm</div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Tổng nhân sự đăng ký OT</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#16A34A', marginTop: 4 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Tổng nhân sự đăng ký OT</div>
+          <div style={{ fontSize: 24, fontWeight: 400, color: '#16A34A', marginTop: 4 }}>
             {new Set(data.map((item) => item.empCode || item.employeeName)).size} Nhân sự
           </div>
           <div style={{ fontSize: 11.5, color: '#16A34A', marginTop: 2 }}>Thống kê từ các đơn đăng ký hiện có</div>
@@ -317,13 +314,12 @@ export const OvertimeModule: React.FC = () => {
           ].map((tab) => (
             <Button
               key={tab.key}
-              size="small"
               onClick={() => setStatusFilter(tab.key)}
               style={{
                 backgroundColor: statusFilter === tab.key ? '#E0F2F1' : '#FFFFFF',
                 borderColor: statusFilter === tab.key ? '#009688' : '#CBD5E1',
                 color: statusFilter === tab.key ? '#00796B' : '#475569',
-                fontWeight: statusFilter === tab.key ? 700 : 500,
+                fontWeight: 400,
               }}
             >
               {tab.label}
@@ -456,11 +452,11 @@ export const OvertimeModule: React.FC = () => {
       >
         {selectedRecord && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-            <div style={{ background: '#F8FAFC', padding: 16, borderRadius: 8, border: '1px solid #E2E8F0' }}>
+            <div style={{ background: 'var(--bg-subtle, #F8FAFC)', padding: 16, borderRadius: 8, border: '1px solid var(--border-color, #E2E8F0)' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <div>
-                  <div style={{ fontSize: 13, color: '#009688', fontWeight: 800 }}>{selectedRecord.code}</div>
-                  <div style={{ fontSize: 17, fontWeight: 800, color: '#0F172A', marginTop: 4 }}>
+                  <div style={{ fontSize: 13, color: '#009688', fontWeight: 400 }}>{selectedRecord.code}</div>
+                  <div style={{ fontSize: 17, fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginTop: 4 }}>
                     {selectedRecord.employeeName}
                   </div>
                 </div>
@@ -468,54 +464,54 @@ export const OvertimeModule: React.FC = () => {
                   {selectedRecord.status}
                 </Tag>
               </div>
-              <div style={{ fontSize: 12, color: '#64748B', marginTop: 4 }}>
+              <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 4 }}>
                 {selectedRecord.position} · {selectedRecord.department} (Mã: {selectedRecord.empCode})
               </div>
             </div>
 
             {/* Overtime details */}
-            <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 14 }}>
-              <div style={{ fontSize: 13, fontWeight: 700, color: '#0F172A', marginBottom: 10 }}>
+            <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14 }}>
+              <div style={{ fontSize: 13, fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginBottom: 10 }}>
                 Thông Tin Ca Làm Thêm Giờ:
               </div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8, fontSize: 12.5 }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                  <span style={{ color: '#64748B' }}>Dự án phục vụ:</span>
-                  <strong style={{ color: '#2563EB' }}>{selectedRecord.project}</strong>
+                  <span style={{ color: 'var(--text-muted, #64748B)' }}>Dự án phục vụ:</span>
+                  <span style={{ color: '#009688' }}>{selectedRecord.project}</span>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                  <span style={{ color: '#64748B' }}>Ngày &amp; Khung giờ làm:</span>
-                  <strong>{selectedRecord.otDate} ({selectedRecord.timeRange})</strong>
+                  <span style={{ color: 'var(--text-muted, #64748B)' }}>Ngày &amp; Khung giờ làm:</span>
+                  <span>{selectedRecord.otDate} ({selectedRecord.timeRange})</span>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                  <span style={{ color: '#64748B' }}>Tổng số giờ OT:</span>
-                  <strong style={{ color: '#009688', fontSize: 14 }}>{selectedRecord.totalHours} Giờ</strong>
+                  <span style={{ color: 'var(--text-muted, #64748B)' }}>Tổng số giờ OT:</span>
+                  <span style={{ color: '#009688', fontSize: 14 }}>{selectedRecord.totalHours} Giờ</span>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                  <span style={{ color: '#64748B' }}>Hệ số phụ cấp:</span>
-                  <strong style={{ color: '#D97706' }}>x{selectedRecord.multiplier} Lương chuẩn</strong>
+                  <span style={{ color: 'var(--text-muted, #64748B)' }}>Hệ số phụ cấp:</span>
+                  <span style={{ color: '#D97706' }}>x{selectedRecord.multiplier} Lương chuẩn</span>
                 </div>
-                {selectedRecord.requestedMultiplier && <div style={{ display: 'flex', justifyContent: 'space-between' }}><span style={{ color: '#64748B' }}>Hệ số nhân viên đề nghị:</span><span>x{selectedRecord.requestedMultiplier}</span></div>}
+                {selectedRecord.requestedMultiplier && <div style={{ display: 'flex', justifyContent: 'space-between' }}><span style={{ color: 'var(--text-muted, #64748B)' }}>Hệ số nhân viên đề nghị:</span><span>x{selectedRecord.requestedMultiplier}</span></div>}
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                  <span style={{ color: '#64748B' }}>Cán bộ phê duyệt:</span>
+                  <span style={{ color: 'var(--text-muted, #64748B)' }}>Cán bộ phê duyệt:</span>
                   <span>{selectedRecord.approver}</span>
                 </div>
-                <div style={{ marginTop: 6, padding: '8px 10px', background: '#F1F5F9', borderRadius: 6, fontSize: 12 }}>
-                  <strong>Lý do làm ngoài giờ:</strong> "{selectedRecord.reason}"
+                <div style={{ marginTop: 6, padding: '8px 10px', background: 'var(--bg-subtle, #F8FAFC)', borderRadius: 6, fontSize: 12 }}>
+                  <span>Lý do làm ngoài giờ:</span> "{selectedRecord.reason}"
                 </div>
               </div>
             </div>
 
             {/* Financial estimate */}
             <div style={{ border: '1px solid #BBF7D0', borderRadius: 8, padding: 14, background: '#F0FDF4' }}>
-              <div style={{ fontSize: 13, fontWeight: 700, color: '#166534', marginBottom: 6 }}>
+              <div style={{ fontSize: 13, fontWeight: 400, color: '#166534', marginBottom: 6 }}>
                 Dự Toán Chi Trả Tiền Lương Làm Thêm:
               </div>
               <div style={{ fontSize: 12.5, color: '#14532D', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <span>{selectedRecord.totalHours}h × {selectedRecord.baseHourlyRate.toLocaleString('vi-VN')} ₫ × {selectedRecord.multiplier}:</span>
-                <strong style={{ fontSize: 18, color: '#16A34A' }}>
+                <span style={{ fontSize: 18, color: '#16A34A' }}>
                   {(selectedRecord.totalHours * selectedRecord.baseHourlyRate * selectedRecord.multiplier).toLocaleString('vi-VN')} ₫
-                </strong>
+                </span>
               </div>
             </div>
 

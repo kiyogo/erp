@@ -236,7 +236,7 @@ export const DeferredRevenueAndClearingPanel: React.FC<{
 
         {activeVoucher && (
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
-            <div style={{ fontSize: 13, color: '#475569' }}>
+            <div style={{ fontSize: 13, color: 'var(--text-secondary, #475569)' }}>
               Số dư chưa đối trừ của phiếu <span style={{ color: '#009688' }}>{activeVoucher.code}</span>: {fmtVnd(activeVoucher.availableAmount)} · Đang phân bổ: <span style={{ color: totalAllocated > activeVoucher.availableAmount ? '#DC2626' : '#16A34A' }}>{fmtVnd(totalAllocated)}</span>
             </div>
             <div style={{ display: 'flex', gap: 8 }}>
@@ -328,15 +328,15 @@ export const DeferredRevenueAndClearingPanel: React.FC<{
       <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 12 }}>
           <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14 }}>
-            <div style={{ fontSize: 12, color: '#64748B' }}>Tổng doanh thu nhận trước (TK 3387)</div>
+            <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>Tổng doanh thu nhận trước (TK 3387)</div>
             <div style={{ fontSize: 20, color: 'var(--text-primary, #0F172A)', marginTop: 4 }}>{fmtVnd(total3387)}</div>
           </div>
           <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14 }}>
-            <div style={{ fontSize: 12, color: '#64748B' }}>Đã kết chuyển doanh thu (TK 511)</div>
+            <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>Đã kết chuyển doanh thu (TK 511)</div>
             <div style={{ fontSize: 20, color: '#16A34A', marginTop: 4 }}>{fmtVnd(recognized3387)}</div>
           </div>
           <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14 }}>
-            <div style={{ fontSize: 12, color: '#64748B' }}>Còn lại chưa thực hiện (Dư Có TK 3387)</div>
+            <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>Còn lại chưa thực hiện (Dư Có TK 3387)</div>
             <div style={{ fontSize: 20, color: '#009688', marginTop: 4 }}>{fmtVnd(remaining3387)}</div>
           </div>
         </div>
@@ -489,7 +489,7 @@ export const DeferredRevenueAndClearingPanel: React.FC<{
         <Modal title={`Phân bổ doanh thu TK 3387 sang TK 511 · ${recognizeTarget?.code || ''}`} open={Boolean(recognizeTarget)} onCancel={() => setRecognizeTarget(null)} footer={null} width={540}>
           {recognizeTarget && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 14, marginTop: 14 }}>
-              <div style={{ fontSize: 13, color: '#475569' }}>
+              <div style={{ fontSize: 13, color: 'var(--text-secondary, #475569)' }}>
                 Khoản mục: {recognizeTarget.name} · Còn lại TK 3387: {fmtVnd(recognizeTarget.remainingAmount)}
               </div>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>

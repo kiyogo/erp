@@ -43,7 +43,7 @@ export interface DigitalCert {
 type CertStatus = 'Còn hiệu lực' | 'Sắp hết hạn' | 'Đã hết hạn' | 'Tạm dừng' | 'Đã thu hồi';
 const SCOPE = 'finance_digital_signatures';
 const WARNING_DAYS = 30;
-const cardStyle: React.CSSProperties = { background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' };
+const cardStyle: React.CSSProperties = { background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' };
 
 /** Số ngày còn lại tới hết ngày hết hạn (âm nếu đã quá hạn). */
 export const daysUntilExpiry = (validTo: string, now = new Date()): number => {
@@ -204,12 +204,12 @@ export const DigitalCertificateRegister: React.FC<{ mode: CertificateMode }> = (
   });
 
   const certColumns = [
-    { title: 'Số serial chứng thư', dataIndex: 'certNumber', key: 'certNumber', render: (value: string, cert: DigitalCert) => <div><span style={{ color: '#009688', display: 'flex', alignItems: 'center', gap: 6 }}><KeyOutlined /> {value}</span>{cert.certKind === 'dedicated' && <div style={{ fontSize: 11.5, color: '#64748B' }}>Chữ ký điện tử chuyên dùng</div>}{cert.signerRole === 'authorized' && <div style={{ fontSize: 11.5, color: '#64748B' }}>Ủy quyền {cert.authorizationNo}</div>}{(cert.warnings || []).map((warning) => <div key={warning} style={{ fontSize: 11.5, color: '#D97706' }}>{warning}</div>)}</div> },
+    { title: 'Số serial chứng thư', dataIndex: 'certNumber', key: 'certNumber', render: (value: string, cert: DigitalCert) => <div><span style={{ color: '#009688', display: 'flex', alignItems: 'center', gap: 6 }}><KeyOutlined /> {value}</span>{cert.certKind === 'dedicated' && <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)' }}>Chữ ký điện tử chuyên dùng</div>}{cert.signerRole === 'authorized' && <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)' }}>Ủy quyền {cert.authorizationNo}</div>}{(cert.warnings || []).map((warning) => <div key={warning} style={{ fontSize: 11.5, color: '#D97706' }}>{warning}</div>)}</div> },
     { title: 'Nhà cung cấp', dataIndex: 'provider', key: 'provider' },
     { title: 'Chủ thể', dataIndex: 'subjectName', key: 'subjectName' },
     { title: 'Loại hình', dataIndex: 'signType', key: 'signType', width: 110 },
     { title: 'Người được phân quyền ký', dataIndex: 'authorizedSigner', key: 'authorizedSigner' },
-    { title: 'Hiệu lực', key: 'validity', render: (_: any, cert: DigitalCert) => <span style={{ fontSize: 12.5, color: '#64748B' }}>{cert.validFrom} đến {cert.validTo}</span> },
+    { title: 'Hiệu lực', key: 'validity', render: (_: any, cert: DigitalCert) => <span style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>{cert.validFrom} đến {cert.validTo}</span> },
     { title: 'Trạng thái', key: 'status', width: 130, render: (_: any, cert: DigitalCert & { status: CertStatus }) => <Tag color={statusColor(cert.status)}>{cert.status}</Tag> },
     {
       title: 'Thao tác',
@@ -267,25 +267,25 @@ export const DigitalCertificateRegister: React.FC<{ mode: CertificateMode }> = (
     <div style={{ padding: '16px 10px', width: '100%', boxSizing: 'border-box', display: 'flex', flexDirection: 'column', gap: 14 }}>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 14 }}>
         <div style={cardStyle}>
-          <div style={{ fontSize: 12.5, color: '#64748B' }}>Tổng số chứng thư</div>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>Tổng số chứng thư</div>
           <div style={{ fontSize: 24, color: '#009688', marginTop: 4 }}>{rows.length}</div>
         </div>
         <div style={cardStyle}>
-          <div style={{ fontSize: 12.5, color: '#64748B' }}>Còn hiệu lực</div>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>Còn hiệu lực</div>
           <div style={{ fontSize: 24, color: '#16A34A', marginTop: 4 }}>{count('Còn hiệu lực')}</div>
         </div>
         <div style={cardStyle}>
-          <div style={{ fontSize: 12.5, color: '#64748B' }}>Hết hạn trong {WARNING_DAYS} ngày</div>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>Hết hạn trong {WARNING_DAYS} ngày</div>
           <div style={{ fontSize: 24, color: '#D97706', marginTop: 4 }}>{count('Sắp hết hạn')}</div>
         </div>
         <div style={cardStyle}>
-          <div style={{ fontSize: 12.5, color: '#64748B' }}>Đã hết hạn</div>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>Đã hết hạn</div>
           <div style={{ fontSize: 24, color: '#DC2626', marginTop: 4 }}>{count('Đã hết hạn')}</div>
         </div>
       </div>
 
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
-        <div style={{ fontSize: 16, color: '#0F172A' }}>{TITLES[mode]}</div>
+        <div style={{ fontSize: 16, color: 'var(--text-primary, #0F172A)' }}>{TITLES[mode]}</div>
         <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
           <Input prefix={<SearchOutlined style={{ color: '#94A3B8' }} />} placeholder="Tìm theo số serial, nhà cung cấp hoặc người ký" value={searchText} onChange={(event) => setSearchText(event.target.value)} style={{ width: 320 }} allowClear />
           <Button type="primary" icon={<PlusOutlined />} onClick={() => { form.resetFields(); form.setFieldsValue({ subjectName: companyName, signType: 'Cloud CA', certKind: 'public' }); setSignerRole('legal_representative'); setCreateOpen(true); }} style={{ backgroundColor: '#009688', borderColor: '#009688' }}>
@@ -295,7 +295,7 @@ export const DigitalCertificateRegister: React.FC<{ mode: CertificateMode }> = (
       </div>
 
       <div className="transparent-table-card">{renderBody()}</div>
-      {emptyNote && visibleRows.length === 0 && <div style={{ fontSize: 12.5, color: '#64748B' }}>{emptyNote}</div>}
+      {emptyNote && visibleRows.length === 0 && <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>{emptyNote}</div>}
 
       <Modal title="Đăng ký chứng thư số" open={createOpen} onCancel={() => !saving && setCreateOpen(false)} footer={null} width={560}>
         <Form form={form} layout="vertical" onFinish={handleCreate} style={{ marginTop: 14 }}>
@@ -344,7 +344,7 @@ export const DigitalCertificateRegister: React.FC<{ mode: CertificateMode }> = (
       <Modal title="Thu hồi chứng thư số" open={Boolean(revoking)} onCancel={() => !saving && setRevoking(null)} footer={null} width={460}>
         {revoking && (
           <div style={{ marginTop: 14 }}>
-            <div style={{ fontSize: 12.5, color: '#64748B', marginBottom: 10 }}>Chứng thư {revoking.certNumber} sẽ không dùng để ký được nữa và không khôi phục hay gia hạn được; cần đăng ký chứng thư mới.</div>
+            <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', marginBottom: 10 }}>Chứng thư {revoking.certNumber} sẽ không dùng để ký được nữa và không khôi phục hay gia hạn được; cần đăng ký chứng thư mới.</div>
             <label>Ngày thu hồi<Input type="date" value={revokeDate} onChange={(event: React.ChangeEvent<HTMLInputElement>) => setRevokeDate(event.target.value)} /></label>
             <label style={{ display: 'block', marginTop: 12 }}>Lý do thu hồi<Input value={revokeReason} onChange={(event: React.ChangeEvent<HTMLInputElement>) => setRevokeReason(event.target.value)} /></label>
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 16 }}>
@@ -358,7 +358,7 @@ export const DigitalCertificateRegister: React.FC<{ mode: CertificateMode }> = (
       <Modal title="Ghi nhận gia hạn chứng thư số" open={Boolean(renewing)} onCancel={() => !saving && setRenewing(null)} footer={null} width={520}>
         {renewing && (
           <Form form={renewForm} layout="vertical" onFinish={handleRenew} style={{ marginTop: 14 }}>
-            <div style={{ fontSize: 12.5, color: '#64748B', marginBottom: 10 }}>
+            <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', marginBottom: 10 }}>
               Chứng thư {renewing.certNumber} của {renewing.provider}, hiện hết hạn {renewing.validTo}. Nhập thông tin chứng thư sau khi nhà cung cấp đã gia hạn hoặc cấp lại.
             </div>
             <Form.Item name="certNumber" label="Số serial mới nếu có thay đổi"><Input placeholder={renewing.certNumber} /></Form.Item>

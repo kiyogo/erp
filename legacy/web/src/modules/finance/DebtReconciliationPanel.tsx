@@ -215,24 +215,24 @@ export const DebtReconciliationPanel: React.FC<{
       ) : (
         <>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: 12 }}>
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 14 }}>
-          <div style={{ fontSize: 12, color: '#64748B' }}>Tổng công nợ cuối kỳ ({accountLabel})</div>
-          <div style={{ fontSize: 20, color: '#0F172A', marginTop: 4 }}>{formatMoney(report.totals.totalRemaining)}</div>
-          <div style={{ fontSize: 11.5, color: '#64748B', marginTop: 2 }}>{report.totals.partnerCount} {partnerTitle.toLowerCase()} còn công nợ</div>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14 }}>
+          <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>Tổng công nợ cuối kỳ ({accountLabel})</div>
+          <div style={{ fontSize: 20, color: 'var(--text-primary, #0F172A)', marginTop: 4 }}>{formatMoney(report.totals.totalRemaining)}</div>
+          <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>{report.totals.partnerCount} {partnerTitle.toLowerCase()} còn công nợ</div>
         </div>
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 14 }}>
-          <div style={{ fontSize: 12, color: '#64748B' }}>Nợ trong hạn</div>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14 }}>
+          <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>Nợ trong hạn</div>
           <div style={{ fontSize: 20, color: '#16A34A', marginTop: 4 }}>{formatMoney(report.totals.notDue)}</div>
         </div>
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 14 }}>
-          <div style={{ fontSize: 12, color: '#64748B' }}>Tổng nợ quá hạn</div>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14 }}>
+          <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>Tổng nợ quá hạn</div>
           <div style={{ fontSize: 20, color: report.totals.totalOverdue > 0 ? '#DC2626' : '#16A34A', marginTop: 4 }}>
             {formatMoney(report.totals.totalOverdue)}
           </div>
-          <div style={{ fontSize: 11.5, color: '#64748B', marginTop: 2 }}>{report.totals.overduePartnerCount} đối tác có nợ quá hạn</div>
+          <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>{report.totals.overduePartnerCount} đối tác có nợ quá hạn</div>
         </div>
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 14 }}>
-          <div style={{ fontSize: 12, color: '#64748B' }}>Nợ quá hạn trên 60 ngày</div>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14 }}>
+          <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>Nợ quá hạn trên 60 ngày</div>
           <div style={{ fontSize: 20, color: (report.totals.overdue61_90 + report.totals.overdueOver90) > 0 ? '#DC2626' : '#64748B', marginTop: 4 }}>
             {formatMoney(report.totals.overdue61_90 + report.totals.overdueOver90)}
           </div>
@@ -241,7 +241,7 @@ export const DebtReconciliationPanel: React.FC<{
 
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-          <span style={{ fontSize: 12.5, color: '#64748B' }}>Tính tuổi nợ đến ngày:</span>
+          <span style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>Tính tuổi nợ đến ngày:</span>
           <Input type="date" value={asOfDate} style={{ width: 165 }} onChange={(e) => setAsOfDate(e.target.value || vietnamToday())} />
           <Input
             prefix={<SearchOutlined style={{ color: '#94A3B8' }} />}
@@ -319,14 +319,14 @@ export const DebtReconciliationPanel: React.FC<{
               key: 'partner',
               render: (_: unknown, row: PartnerDebtAgingRow) => (
                 <div>
-                  <div style={{ color: '#0F172A' }}>{row.partnerName}</div>
-                  <div style={{ fontSize: 12, color: '#64748B' }}>
+                  <div style={{ color: 'var(--text-primary, #0F172A)' }}>{row.partnerName}</div>
+                  <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>
                     {row.taxCode ? `MST: ${row.taxCode} · ` : ''}{row.documentCount} chứng từ
                   </div>
                 </div>
               ),
             },
-            { title: 'Còn lại', dataIndex: 'totalRemaining', key: 'totalRemaining', width: 135, render: (v: number) => <span style={{ color: '#0F172A' }}>{formatMoney(v)}</span> },
+            { title: 'Còn lại', dataIndex: 'totalRemaining', key: 'totalRemaining', width: 135, render: (v: number) => <span style={{ color: 'var(--text-primary, #0F172A)' }}>{formatMoney(v)}</span> },
             { title: 'Trong hạn', dataIndex: 'notDue', key: 'notDue', width: 125, render: (v: number) => <span style={{ color: '#16A34A' }}>{formatMoney(v)}</span> },
             { title: '1-30 ngày', dataIndex: 'overdue1_30', key: 'overdue1_30', width: 115, render: (v: number) => <span style={{ color: v > 0 ? '#D97706' : '#94A3B8' }}>{formatMoney(v)}</span> },
             { title: '31-60 ngày', dataIndex: 'overdue31_60', key: 'overdue31_60', width: 115, render: (v: number) => <span style={{ color: v > 0 ? '#D97706' : '#94A3B8' }}>{formatMoney(v)}</span> },
@@ -357,8 +357,8 @@ export const DebtReconciliationPanel: React.FC<{
         {detailRow && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 12, marginTop: 12 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
-              <div style={{ fontSize: 13, color: '#475569' }}>
-                {detailRow.taxCode ? `MST: ${detailRow.taxCode} · ` : ''}Ngày chốt: {asOfDate} · Tổng phát sinh {formatMoney(detailRow.totalAmount)} · Đã thanh toán {formatMoney(detailRow.totalPaid)} · Còn lại <span style={{ color: '#0F172A' }}>{formatMoney(detailRow.totalRemaining)}</span>
+              <div style={{ fontSize: 13, color: 'var(--text-secondary, #475569)' }}>
+                {detailRow.taxCode ? `MST: ${detailRow.taxCode} · ` : ''}Ngày chốt: {asOfDate} · Tổng phát sinh {formatMoney(detailRow.totalAmount)} · Đã thanh toán {formatMoney(detailRow.totalPaid)} · Còn lại <span style={{ color: 'var(--text-primary, #0F172A)' }}>{formatMoney(detailRow.totalRemaining)}</span>
               </div>
               <Button
                 type="primary"
@@ -485,7 +485,7 @@ export const DebtReconciliationPanel: React.FC<{
           />
 
           {offsetCandidates.length === 0 && !offsetLoading ? (
-            <div style={{ fontSize: 13, color: '#64748B', padding: '8px 0' }}>
+            <div style={{ fontSize: 13, color: 'var(--text-muted, #64748B)', padding: '8px 0' }}>
               Hiện chưa có đối tác nào phát sinh đồng thời công nợ Phải thu (131) và Phải trả (331) để bù trừ.
             </div>
           ) : (
@@ -525,7 +525,7 @@ export const DebtReconciliationPanel: React.FC<{
               </div>
 
               {selectedOffsetCandidate && (
-                <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', fontSize: 13, color: '#334155' }}>
+                <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', fontSize: 13, color: 'var(--text-secondary, #475569)' }}>
                   <span>Phải thu 131: {formatMoney(selectedOffsetCandidate.receivableTotal)} ({selectedOffsetCandidate.salesVouchers.length} chứng từ)</span>
                   <span>Phải trả 331: {formatMoney(selectedOffsetCandidate.payableTotal)} ({selectedOffsetCandidate.purchaseVouchers.length} chứng từ)</span>
                   <span style={{ color: '#009688' }}>Bút toán: Nợ 331 / Có 131 = {formatMoney(offsetAmount)}</span>

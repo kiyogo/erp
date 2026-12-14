@@ -134,17 +134,17 @@ export const TradeAdjustmentsModule: React.FC<{ side: AdjustmentSide; kind: Adju
       render: (_: unknown, record: FinanceDocument) => (
         <div>
           <div>{record.partnerName}</div>
-          <div style={{ fontSize: 12, color: '#64748B' }}>Gốc: {byKey.get(record.adjustsDocumentId || '')?.code || 'Không còn dữ liệu'}</div>
+          <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>Gốc: {byKey.get(record.adjustsDocumentId || '')?.code || 'Không còn dữ liệu'}</div>
           <DocumentLinesLink document={record} onOpen={setLinesTarget} />
-          {record.terms?.reason && <div style={{ fontSize: 12, color: '#64748B' }}>Lý do: {record.terms.reason}</div>}
-          {record.terms?.invoiceNo && <div style={{ fontSize: 12, color: '#64748B' }}>Hóa đơn điều chỉnh {record.terms.invoiceNo}{record.terms.invoiceSymbol ? `, ký hiệu ${record.terms.invoiceSymbol}` : ''}</div>}
+          {record.terms?.reason && <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>Lý do: {record.terms.reason}</div>}
+          {record.terms?.invoiceNo && <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>Hóa đơn điều chỉnh {record.terms.invoiceNo}{record.terms.invoiceSymbol ? `, ký hiệu ${record.terms.invoiceSymbol}` : ''}</div>}
           {(record.termWarnings || []).map((warning) => <div key={warning} style={{ fontSize: 12, color: '#D97706' }}>{warning}</div>)}
         </div>
       ),
     },
     { title: 'Ngày', dataIndex: 'documentDate', key: 'documentDate', width: 120 },
     { title: 'Thuế GTGT', key: 'vat', width: 140, render: (_: unknown, record: FinanceDocument) => `${formatMoney(record.vatAmount)} (${record.vatRate}%)` },
-    { title: 'Tổng điều chỉnh', dataIndex: 'amount', key: 'amount', width: 150, render: (value: number) => <strong>{formatMoney(value)}</strong> },
+    { title: 'Tổng điều chỉnh', dataIndex: 'amount', key: 'amount', width: 150, render: (value: number) => <span>{formatMoney(value)}</span> },
     { title: label.refundLabel, dataIndex: 'paidAmount', key: 'paidAmount', width: 170, render: (value: number) => formatMoney(value) },
     { title: 'Trạng thái', dataIndex: 'status', key: 'status', width: 120, render: (value: string) => <Tag color={value === 'Đã hủy' ? 'error' : 'success'}>{value}</Tag> },
     documentPaymentColumn((record) => setPayTarget(record)),
@@ -154,9 +154,9 @@ export const TradeAdjustmentsModule: React.FC<{ side: AdjustmentSide; kind: Adju
   return (
     <div style={{ padding: '16px 10px', width: '100%', boxSizing: 'border-box' }}>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 14, marginBottom: 16 }}>
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 16 }}>
-          <div style={{ fontSize: 12.5, color: '#64748B' }}>Tổng giá trị {label.title.toLocaleLowerCase('vi-VN')}</div>
-          <div style={{ fontSize: 22, color: '#0F172A', marginTop: 4 }}>{formatMoney(totalAdjusted)}</div>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 16 }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>Tổng giá trị {label.title.toLocaleLowerCase('vi-VN')}</div>
+          <div style={{ fontSize: 22, color: 'var(--text-primary, #0F172A)', marginTop: 4 }}>{formatMoney(totalAdjusted)}</div>
         </div>
       </div>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
@@ -185,13 +185,13 @@ export const TradeAdjustmentsModule: React.FC<{ side: AdjustmentSide; kind: Adju
               onChange={(value: string) => { setOriginalKey(value); setReturnQty({}); }}
             />
           </Form.Item>
-          {original && <div style={{ marginBottom: 14, color: '#64748B' }}>
+          {original && <div style={{ marginBottom: 14, color: 'var(--text-muted, #64748B)' }}>
             Đối tác {original.document.partnerName}, thuế suất GTGT của chứng từ gốc {original.document.vatRate}%, còn điều chỉnh được {formatMoney(original.room)}.
           </div>}
           {originalLines.length > 0 && (
             <div style={{ marginBottom: 14 }}>
-              <div style={{ marginBottom: 6, color: '#0F172A' }}>Số lượng trả theo dòng hàng của chứng từ gốc</div>
-              <div style={{ display: 'grid', gridTemplateColumns: '2fr 0.8fr 0.9fr 0.9fr 1fr 1fr', gap: 6, fontSize: 12, color: '#64748B', marginBottom: 4 }}>
+              <div style={{ marginBottom: 6, color: 'var(--text-primary, #0F172A)' }}>Số lượng trả theo dòng hàng của chứng từ gốc</div>
+              <div style={{ display: 'grid', gridTemplateColumns: '2fr 0.8fr 0.9fr 0.9fr 1fr 1fr', gap: 6, fontSize: 12, color: 'var(--text-muted, #64748B)', marginBottom: 4 }}>
                 <span>Hàng hóa, dịch vụ</span><span>Đơn vị tính</span><span style={{ textAlign: 'right' }}>Số lượng gốc</span><span style={{ textAlign: 'right' }}>Còn trả được</span><span>Số lượng trả</span><span style={{ textAlign: 'right' }}>Thành tiền</span>
               </div>
               {originalLines.map((line, index) => {
@@ -208,7 +208,7 @@ export const TradeAdjustmentsModule: React.FC<{ side: AdjustmentSide; kind: Adju
                   </div>
                 );
               })}
-              <div style={{ fontSize: 12, color: '#64748B' }}>Đơn giá và chiết khấu lấy theo dòng gốc, chiết khấu chia theo số lượng trả. Để trống mọi dòng nếu chỉ ghi theo giá trị.</div>
+              <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>Đơn giá và chiết khấu lấy theo dòng gốc, chiết khấu chia theo số lượng trả. Để trống mọi dòng nếu chỉ ghi theo giá trị.</div>
             </div>
           )}
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
@@ -225,8 +225,8 @@ export const TradeAdjustmentsModule: React.FC<{ side: AdjustmentSide; kind: Adju
               </Form.Item>
             )}
           </div>
-          <div style={{ marginBottom: 14, color: '#64748B' }}>
-            Thuế GTGT {formatMoney(vatAmount)}, tổng điều chỉnh <strong style={{ color: '#0F172A' }}>{formatMoney(total)}</strong>
+          <div style={{ marginBottom: 14, color: 'var(--text-muted, #64748B)' }}>
+            Thuế GTGT {formatMoney(vatAmount)}, tổng điều chỉnh <span style={{ color: 'var(--text-primary, #0F172A)' }}>{formatMoney(total)}</span>
           </div>
           <Form.Item name="terms_reason" label="Lý do" rules={[{ required: true, whitespace: true, message: 'Nhập lý do' }]}>
             <Input placeholder={label.reasonHint} />

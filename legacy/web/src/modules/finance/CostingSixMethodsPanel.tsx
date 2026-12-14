@@ -118,7 +118,7 @@ export const CostingSixMethodsPanel: React.FC = () => {
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: 12 }}>
         <div>
-          <div style={{ fontSize: 12.5, color: '#64748B', marginBottom: 4 }}>Phương pháp tính giá thành</div>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', marginBottom: 4 }}>Phương pháp tính giá thành</div>
           <Select
             value={method}
             style={{ width: '100%' }}
@@ -138,34 +138,34 @@ export const CostingSixMethodsPanel: React.FC = () => {
           />
         </div>
         <div>
-          <div style={{ fontSize: 12.5, color: '#64748B', marginBottom: 4 }}>Tên kỳ tính giá thành</div>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', marginBottom: 4 }}>Tên kỳ tính giá thành</div>
           <Input value={periodName} onChange={(e: any) => setPeriodName(e.target.value)} placeholder="Kỳ tính giá thành tháng 12/2026" />
         </div>
         <div>
-          <div style={{ fontSize: 12.5, color: '#64748B', marginBottom: 4 }}>Ngày hạch toán</div>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', marginBottom: 4 }}>Ngày hạch toán</div>
           <Input type="date" value={periodDate} onChange={(e: any) => setPeriodDate(e.target.value)} />
         </div>
       </div>
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 12 }}>
         <div>
-          <div style={{ fontSize: 12.5, color: '#64748B', marginBottom: 4 }}>Dở dang đầu kỳ TK 154 (VND)</div>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', marginBottom: 4 }}>Dở dang đầu kỳ TK 154 (VND)</div>
           <Input type="number" min={0} value={openingWipVnd} onChange={(e: any) => setOpeningWipVnd(Number(e.target.value) || 0)} />
         </div>
         <div>
-          <div style={{ fontSize: 12.5, color: '#64748B', marginBottom: 4 }}>NVL trực tiếp TK 621 (VND)</div>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', marginBottom: 4 }}>NVL trực tiếp TK 621 (VND)</div>
           <Input type="number" min={0} value={directMaterialVnd} onChange={(e: any) => setDirectMaterialVnd(Number(e.target.value) || 0)} />
         </div>
         <div>
-          <div style={{ fontSize: 12.5, color: '#64748B', marginBottom: 4 }}>Nhân công trực tiếp TK 622 (VND)</div>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', marginBottom: 4 }}>Nhân công trực tiếp TK 622 (VND)</div>
           <Input type="number" min={0} value={directLaborVnd} onChange={(e: any) => setDirectLaborVnd(Number(e.target.value) || 0)} />
         </div>
         <div>
-          <div style={{ fontSize: 12.5, color: '#64748B', marginBottom: 4 }}>Sản xuất chung TK 627 (VND)</div>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', marginBottom: 4 }}>Sản xuất chung TK 627 (VND)</div>
           <Input type="number" min={0} value={overheadVnd} onChange={(e: any) => setOverheadVnd(Number(e.target.value) || 0)} />
         </div>
         <div>
-          <div style={{ fontSize: 12.5, color: '#64748B', marginBottom: 4 }}>Dở dang cuối kỳ TK 154 (VND)</div>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', marginBottom: 4 }}>Dở dang cuối kỳ TK 154 (VND)</div>
           <Input type="number" min={0} value={closingWipVnd} onChange={(e: any) => setClosingWipVnd(Number(e.target.value) || 0)} />
         </div>
       </div>
@@ -256,15 +256,15 @@ export const CostingSixMethodsPanel: React.FC = () => {
         <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: 12 }}>
             <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 12 }}>
-              <div style={{ fontSize: 12, color: '#64748B' }}>Tổng chi phí phát sinh trong kỳ</div>
-              <div style={{ fontSize: 20, color: '#0F172A', marginTop: 4 }}>{fmtVnd(calcPreview.totalIncurredVnd || 0)}</div>
+              <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>Tổng chi phí phát sinh trong kỳ</div>
+              <div style={{ fontSize: 20, color: 'var(--text-primary, #0F172A)', marginTop: 4 }}>{fmtVnd(calcPreview.totalIncurredVnd || 0)}</div>
             </div>
             <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 12 }}>
-              <div style={{ fontSize: 12, color: '#64748B' }}>Tổng giá thành thành phẩm (Nợ {calcPreview.targetDebitAccount || '155'} / Có 154)</div>
+              <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>Tổng giá thành thành phẩm (Nợ {calcPreview.targetDebitAccount || '155'} / Có 154)</div>
               <div style={{ fontSize: 20, color: '#009688', marginTop: 4 }}>{fmtVnd(calcPreview.totalFinishedCostVnd || 0)}</div>
             </div>
             <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 12 }}>
-              <div style={{ fontSize: 12, color: '#64748B' }}>Chi phí dở dang cuối kỳ TK 154</div>
+              <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>Chi phí dở dang cuối kỳ TK 154</div>
               <div style={{ fontSize: 20, color: '#D97706', marginTop: 4 }}>{fmtVnd(calcPreview.closingWipVnd || 0)}</div>
             </div>
           </div>

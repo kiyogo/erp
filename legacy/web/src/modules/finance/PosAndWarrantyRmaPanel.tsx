@@ -351,32 +351,32 @@ export const PosAndWarrantyRmaPanel: React.FC<{ mode: 'pos' | 'rma' }> = ({ mode
       <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: 12 }}>
           <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14 }}>
-            <div style={{ fontSize: 12, color: '#64748B' }}>Ca bán hàng đang mở</div>
+            <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>Ca bán hàng đang mở</div>
             <div style={{ fontSize: 18, color: activeShift ? '#009688' : '#64748B', marginTop: 4 }}>
               {activeShift ? activeShift.shiftCode : 'Chưa mở ca'}
             </div>
-            <div style={{ fontSize: 12, color: '#64748B', marginTop: 2 }}>
+            <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>
               {activeShift ? `${activeShift.storeName} · Thu ngân: ${activeShift.cashierName}` : 'Mở ca để bắt đầu thu tiền tại quầy'}
             </div>
           </div>
           <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14 }}>
-            <div style={{ fontSize: 12, color: '#64748B' }}>Tiền mặt trong ca hiện tại</div>
+            <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>Tiền mặt trong ca hiện tại</div>
             <div style={{ fontSize: 18, color: '#16A34A', marginTop: 4 }}>
               {fmtVnd(Number(activeShift?.openingCash || 0) + Number(activeShift?.cashSalesVnd || 0))}
             </div>
-            <div style={{ fontSize: 12, color: '#64748B', marginTop: 2 }}>
+            <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>
               Đầu ca: {fmtVnd(activeShift?.openingCash || 0)} · Thu tiền mặt: {fmtVnd(activeShift?.cashSalesVnd || 0)}
             </div>
           </div>
           <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14 }}>
-            <div style={{ fontSize: 12, color: '#64748B' }}>Chuyển khoản VietQR ca hiện tại</div>
-            <div style={{ fontSize: 18, color: '#2563EB', marginTop: 4 }}>{fmtVnd(activeShift?.transferSalesVnd || 0)}</div>
-            <div style={{ fontSize: 12, color: '#64748B', marginTop: 2 }}>{activeShift?.orderCount || 0} đơn đã thanh toán trong ca</div>
+            <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>Chuyển khoản VietQR ca hiện tại</div>
+            <div style={{ fontSize: 18, color: '#009688', marginTop: 4 }}>{fmtVnd(activeShift?.transferSalesVnd || 0)}</div>
+            <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>{activeShift?.orderCount || 0} đơn đã thanh toán trong ca</div>
           </div>
           <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14 }}>
-            <div style={{ fontSize: 12, color: '#64748B' }}>Tổng đơn bán lẻ POS</div>
+            <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>Tổng đơn bán lẻ POS</div>
             <div style={{ fontSize: 18, color: 'var(--text-primary, #0F172A)', marginTop: 4 }}>{orders.length} đơn</div>
-            <div style={{ fontSize: 12, color: '#64748B', marginTop: 2 }}>{shifts.length} ca bán hàng đã ghi nhận</div>
+            <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>{shifts.length} ca bán hàng đã ghi nhận</div>
           </div>
         </div>
 
@@ -604,7 +604,7 @@ export const PosAndWarrantyRmaPanel: React.FC<{ mode: 'pos' | 'rma' }> = ({ mode
                     <QrcodeOutlined /> Mã QR chuyển khoản
                   </div>
                   <img src={qrDataUrl} alt="VietQR thanh toán POS" style={{ width: 164, height: 164, borderRadius: 4 }} />
-                  <div style={{ fontSize: 12, color: '#64748B', textAlign: 'center' }}>
+                  <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', textAlign: 'center' }}>
                     {selectedBank ? `${selectedBank.bankName} · ${selectedBank.accountNumber}` : 'Tài khoản nhận tiền doanh nghiệp'}
                   </div>
                   <div style={{ fontSize: 13.5, color: 'var(--text-primary, #0F172A)' }}>{fmtVnd(cartTotal)}</div>
@@ -712,7 +712,7 @@ export const PosAndWarrantyRmaPanel: React.FC<{ mode: 'pos' | 'rma' }> = ({ mode
           width={520}
         >
           <div style={{ display: 'flex', flexDirection: 'column', gap: 14, marginTop: 14 }}>
-            <div style={{ fontSize: 13, color: '#475569' }}>
+            <div style={{ fontSize: 13, color: 'var(--text-secondary, #475569)' }}>
               Tiền mặt dự kiến trong két (Đầu ca + Doanh thu TM): <span style={{ color: '#009688' }}>{fmtVnd(expectedCloseCash)}</span>
             </div>
             <div>
@@ -753,21 +753,21 @@ export const PosAndWarrantyRmaPanel: React.FC<{ mode: 'pos' | 'rma' }> = ({ mode
     <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: 12 }}>
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14 }}>
-          <div style={{ fontSize: 12, color: '#64748B' }}>Tổng phiếu bảo hành RMA</div>
+          <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>Tổng phiếu bảo hành RMA</div>
           <div style={{ fontSize: 20, color: 'var(--text-primary, #0F172A)', marginTop: 4 }}>{tickets.length} phiếu</div>
           <div style={{ fontSize: 12, color: '#D97706', marginTop: 2 }}>{waitingPartsCount} phiếu đang chờ linh kiện</div>
         </div>
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14 }}>
-          <div style={{ fontSize: 12, color: '#64748B' }}>Tổng đòi hãng bảo hành (TK 1388)</div>
+          <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>Tổng đòi hãng bảo hành (TK 1388)</div>
           <div style={{ fontSize: 20, color: '#009688', marginTop: 4 }}>{fmtVnd(totalClaim1388)}</div>
-          <div style={{ fontSize: 12, color: '#64748B', marginTop: 2 }}>Có thể cấn trừ sang TK 331 ở mục Công nợ</div>
+          <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>Có thể cấn trừ sang TK 331 ở mục Công nợ</div>
         </div>
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14 }}>
-          <div style={{ fontSize: 12, color: '#64748B' }}>Dự phòng bảo hành (TK 3521)</div>
-          <div style={{ fontSize: 20, color: '#2563EB', marginTop: 4 }}>{fmtVnd(totalProvision3521)}</div>
+          <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>Dự phòng bảo hành (TK 3521)</div>
+          <div style={{ fontSize: 20, color: '#009688', marginTop: 4 }}>{fmtVnd(totalProvision3521)}</div>
         </div>
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14 }}>
-          <div style={{ fontSize: 12, color: '#64748B' }}>Doanh thu báo giá ngoài bảo hành</div>
+          <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>Doanh thu báo giá ngoài bảo hành</div>
           <div style={{ fontSize: 20, color: '#16A34A', marginTop: 4 }}>{fmtVnd(totalQuoteOut)}</div>
         </div>
       </div>
@@ -848,7 +848,7 @@ export const PosAndWarrantyRmaPanel: React.FC<{ mode: 'pos' | 'rma' }> = ({ mode
               render: (_: unknown, row: any) => (
                 <div>
                   <div style={{ color: '#009688' }}>{row.ticketCode}</div>
-                  <div style={{ fontSize: 11.5, color: '#64748B' }}>Nhận: {row.receivedDate}</div>
+                  <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)' }}>Nhận: {row.receivedDate}</div>
                 </div>
               ),
             },
@@ -858,7 +858,7 @@ export const PosAndWarrantyRmaPanel: React.FC<{ mode: 'pos' | 'rma' }> = ({ mode
               render: (_: unknown, row: any) => (
                 <div>
                   <div>{row.productName}</div>
-                  <div style={{ fontSize: 12, color: '#64748B' }}>
+                  <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>
                     {row.customerName}{row.customerPhone ? ` · ${row.customerPhone}` : ''}{row.serialNumber ? ` · SN: ${row.serialNumber}` : ''}
                   </div>
                 </div>
@@ -1055,9 +1055,9 @@ export const PosAndWarrantyRmaPanel: React.FC<{ mode: 'pos' | 'rma' }> = ({ mode
 
             {Array.isArray(actionTicket.history) && actionTicket.history.length > 0 && (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                <div style={{ fontSize: 12.5, color: '#64748B' }}>Nhật ký xử lý gần nhất:</div>
+                <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>Nhật ký xử lý gần nhất:</div>
                 {actionTicket.history.slice(-5).map((h: any, idx: number) => (
-                  <div key={idx} style={{ fontSize: 12, color: '#475569' }}>
+                  <div key={idx} style={{ fontSize: 12, color: 'var(--text-secondary, #475569)' }}>
                     {String(h.at || '').slice(0, 16)} · {h.actor} · {h.note || h.action}
                   </div>
                 ))}

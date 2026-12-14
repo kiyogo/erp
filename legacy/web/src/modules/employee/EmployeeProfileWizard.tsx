@@ -1379,10 +1379,10 @@ export const EmployeeProfileWizard: React.FC<Props> = ({ onDone, storage, initia
       <div className="k-wizard-progress-card">
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 6 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <span style={{ fontSize: 13, fontWeight: 600, color: '#009688' }}>
+            <span style={{ fontSize: 13, fontWeight: 400, color: '#009688' }}>
               Bước {step + 1} / {STEPS.length}
             </span>
-            <span style={{ fontSize: 13, fontWeight: 700, color: '#1E293B' }}>
+            <span style={{ fontSize: 13, fontWeight: 400, color: 'var(--text-primary, #0F172A)' }}>
               {currentStepInfo.title}
             </span>
           </div>
@@ -1410,7 +1410,7 @@ export const EmployeeProfileWizard: React.FC<Props> = ({ onDone, storage, initia
             {currentStepInfo.icon}
           </div>
           <div>
-            <h2 style={{ margin: 0, fontSize: 16, fontWeight: 600, color: '#212121' }}>
+            <h2 style={{ margin: 0, fontSize: 16, fontWeight: 400, color: 'var(--text-primary, #0F172A)' }}>
               {currentStepInfo.title}
             </h2>
           </div>
@@ -1426,7 +1426,7 @@ export const EmployeeProfileWizard: React.FC<Props> = ({ onDone, storage, initia
                   width: 80,
                   height: 80,
                   borderRadius: '50%',
-                  background: '#F1F5F9',
+                  background: 'var(--bg-subtle, #F8FAFC)',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
@@ -1443,17 +1443,17 @@ export const EmployeeProfileWizard: React.FC<Props> = ({ onDone, storage, initia
                 )}
               </div>
               <div>
-                <Button icon={<CameraOutlined />} size="small" onClick={() => setAvatarPickerOpen(true)}>
+                <Button icon={<CameraOutlined />} onClick={() => setAvatarPickerOpen(true)}>
                   Chọn ảnh mới
                 </Button>
-                <div style={{ fontSize: 12, color: '#64748B', marginTop: 6 }}>
+                <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 6 }}>
                   Hỗ trợ định dạng JPG, PNG. Ảnh này dùng làm ảnh đại diện tài khoản.
                 </div>
               </div>
             </div>
 
             <div>
-              <label style={{ display: 'block', fontSize: 12.5, color: '#475569', marginBottom: 4, fontWeight: 500 }}>
+              <label style={{ display: 'block', fontSize: 12.5, color: 'var(--text-secondary, #475569)', marginBottom: 4, fontWeight: 400 }}>
                 Tên hiển thị tài khoản
               </label>
               <Input
@@ -1472,17 +1472,17 @@ export const EmployeeProfileWizard: React.FC<Props> = ({ onDone, storage, initia
         {step === 1 && (
           <div className="k-form-grid-3">
             <div>
-              <label style={{ display: 'block', fontSize: 12.5, color: '#475569', marginBottom: 4 }}>Mã nhân viên</label>
+              <label style={{ display: 'block', fontSize: 12.5, color: 'var(--text-secondary, #475569)', marginBottom: 4 }}>Mã nhân viên</label>
               <Input
                 value={formData.code || formData.employeeCode || user?.employeeCode || user?.code || ''}
                 readOnly
                 disabled
-                style={{ backgroundColor: '#F8FAFC', color: '#0F172A', fontWeight: 'normal', cursor: 'not-allowed' }}
+                style={{ backgroundColor: 'var(--bg-subtle, #F8FAFC)', color: 'var(--text-primary, #0F172A)', fontWeight: 'normal', cursor: 'not-allowed' }}
                 title="Mã nhân viên do hệ thống quản lý và không thể chỉnh sửa."
               />
             </div>
             <div>
-              <label style={{ display: 'block', fontSize: 12.5, color: '#475569', marginBottom: 4 }}>Nguyên quán</label>
+              <label style={{ display: 'block', fontSize: 12.5, color: 'var(--text-secondary, #475569)', marginBottom: 4 }}>Nguyên quán</label>
               <Select
                 value={formData.originPlace}
                 onChange={val => handleChange('originPlace', val)}
@@ -1496,12 +1496,12 @@ export const EmployeeProfileWizard: React.FC<Props> = ({ onDone, storage, initia
               />
             </div>
             <div>
-              <label style={{ display: 'block', fontSize: 12.5, color: '#475569', marginBottom: 4 }}>Họ và đệm</label>
+              <label style={{ display: 'block', fontSize: 12.5, color: 'var(--text-secondary, #475569)', marginBottom: 4 }}>Họ và đệm</label>
               <Input value={formData.middleLastName} onChange={e => handleChange('middleLastName', e.target.value)} />
             </div>
 
             <div>
-              <label style={{ display: 'block', fontSize: 12.5, color: '#475569', marginBottom: 4 }}>Tình trạng hôn nhân</label>
+              <label style={{ display: 'block', fontSize: 12.5, color: 'var(--text-secondary, #475569)', marginBottom: 4 }}>Tình trạng hôn nhân</label>
               <Select
                 value={formData.maritalStatus}
                 onChange={val => handleChange('maritalStatus', val)}
@@ -1514,55 +1514,55 @@ export const EmployeeProfileWizard: React.FC<Props> = ({ onDone, storage, initia
               />
             </div>
             <div>
-              <label style={{ display: 'block', fontSize: 12.5, color: '#475569', marginBottom: 4 }}>Tên</label>
+              <label style={{ display: 'block', fontSize: 12.5, color: 'var(--text-secondary, #475569)', marginBottom: 4 }}>Tên</label>
               <Input value={formData.firstName} onChange={e => handleChange('firstName', e.target.value)} />
             </div>
             <div>
-              <label style={{ display: 'block', fontSize: 12.5, color: '#475569', marginBottom: 4 }}>Mã số thuế cá nhân</label>
+              <label style={{ display: 'block', fontSize: 12.5, color: 'var(--text-secondary, #475569)', marginBottom: 4 }}>Mã số thuế cá nhân</label>
               <Input value={formData.taxCode} onChange={e => handleChange('taxCode', e.target.value)} />
             </div>
 
             <div>
-              <label style={{ display: 'block', fontSize: 12.5, color: '#475569', marginBottom: 4 }}>Họ và tên*</label>
+              <label style={{ display: 'block', fontSize: 12.5, color: 'var(--text-secondary, #475569)', marginBottom: 4 }}>Họ và tên*</label>
               <Input value={formData.name} onChange={e => handleChange('name', e.target.value)} />
             </div>
             <div>
-              <label style={{ display: 'block', fontSize: 12.5, color: '#475569', marginBottom: 4 }}>Gia đình</label>
+              <label style={{ display: 'block', fontSize: 12.5, color: 'var(--text-secondary, #475569)', marginBottom: 4 }}>Gia đình</label>
               <Select value={formData.familyBackground} onChange={val => handleChange('familyBackground', val)} options={FAMILY_BG_OPTIONS} />
             </div>
             <div>
-              <label style={{ display: 'block', fontSize: 12.5, color: '#475569', marginBottom: 4 }}>Tên gọi khác</label>
+              <label style={{ display: 'block', fontSize: 12.5, color: 'var(--text-secondary, #475569)', marginBottom: 4 }}>Tên gọi khác</label>
               <Input value={formData.otherName} onChange={e => handleChange('otherName', e.target.value)} />
             </div>
 
             <div>
-              <label style={{ display: 'block', fontSize: 12.5, color: '#475569', marginBottom: 4 }}>Bản thân</label>
+              <label style={{ display: 'block', fontSize: 12.5, color: 'var(--text-secondary, #475569)', marginBottom: 4 }}>Bản thân</label>
               <Select value={formData.selfBackground} onChange={val => handleChange('selfBackground', val)} options={SELF_BG_OPTIONS} />
             </div>
             <div>
-              <label style={{ display: 'block', fontSize: 12.5, color: '#475569', marginBottom: 4 }}>Giới tính</label>
+              <label style={{ display: 'block', fontSize: 12.5, color: 'var(--text-secondary, #475569)', marginBottom: 4 }}>Giới tính</label>
               <Select value={formData.gender} onChange={val => handleChange('gender', val)} options={GENDER_OPTIONS} />
             </div>
             <div>
-              <label style={{ display: 'block', fontSize: 12.5, color: '#475569', marginBottom: 4 }}>Xu hướng tính dục</label>
+              <label style={{ display: 'block', fontSize: 12.5, color: 'var(--text-secondary, #475569)', marginBottom: 4 }}>Xu hướng tính dục</label>
               <Select value={formData.sexualOrientation} onChange={val => handleChange('sexualOrientation', val)} options={SEXUAL_ORIENTATION_OPTIONS} />
             </div>
 
             <div>
-              <label style={{ display: 'block', fontSize: 12.5, color: '#475569', marginBottom: 4 }}>Dân tộc</label>
+              <label style={{ display: 'block', fontSize: 12.5, color: 'var(--text-secondary, #475569)', marginBottom: 4 }}>Dân tộc</label>
               <Select value={formData.ethnicity} onChange={val => handleChange('ethnicity', val)} options={ETHNICITY_OPTIONS} />
             </div>
             <div>
-              <label style={{ display: 'block', fontSize: 12.5, color: '#475569', marginBottom: 4 }}>Ngày sinh</label>
+              <label style={{ display: 'block', fontSize: 12.5, color: 'var(--text-secondary, #475569)', marginBottom: 4 }}>Ngày sinh</label>
               <Input type="date" value={formData.birthDate} onChange={e => handleChange('birthDate', e.target.value)} />
             </div>
             <div>
-              <label style={{ display: 'block', fontSize: 12.5, color: '#475569', marginBottom: 4 }}>Tôn giáo</label>
+              <label style={{ display: 'block', fontSize: 12.5, color: 'var(--text-secondary, #475569)', marginBottom: 4 }}>Tôn giáo</label>
               <Select value={formData.religion} onChange={val => handleChange('religion', val)} options={RELIGION_OPTIONS} />
             </div>
 
             <div>
-              <label style={{ display: 'block', fontSize: 12.5, color: '#475569', marginBottom: 4 }}>Nơi sinh</label>
+              <label style={{ display: 'block', fontSize: 12.5, color: 'var(--text-secondary, #475569)', marginBottom: 4 }}>Nơi sinh</label>
               <Select
                 value={formData.birthPlace}
                 onChange={val => handleChange('birthPlace', val)}
@@ -1576,7 +1576,7 @@ export const EmployeeProfileWizard: React.FC<Props> = ({ onDone, storage, initia
               />
             </div>
             <div>
-              <label style={{ display: 'block', fontSize: 12.5, color: '#475569', marginBottom: 4 }}>Quốc tịch</label>
+              <label style={{ display: 'block', fontSize: 12.5, color: 'var(--text-secondary, #475569)', marginBottom: 4 }}>Quốc tịch</label>
               <Select value={formData.nationality} onChange={val => handleChange('nationality', val)} options={NATIONALITY_OPTIONS} />
             </div>
           </div>
@@ -1615,7 +1615,7 @@ export const EmployeeProfileWizard: React.FC<Props> = ({ onDone, storage, initia
                   <CheckCircleFilled />
                 </div>
 
-                <h3 style={{ fontSize: 18, fontWeight: 700, color: '#0F172A', margin: 0 }}>
+                <h3 style={{ fontSize: 18, fontWeight: 400, color: 'var(--text-primary, #0F172A)', margin: 0 }}>
                   Xác thực danh tính eKYC thành công!
                 </h3>
               </div>
@@ -1634,10 +1634,10 @@ export const EmployeeProfileWizard: React.FC<Props> = ({ onDone, storage, initia
                 }}
               >
                 <div>
-                  <h3 style={{ fontSize: 17, fontWeight: 700, color: '#0F172A', margin: '0 0 6px 0' }}>
+                  <h3 style={{ fontSize: 17, fontWeight: 400, color: 'var(--text-primary, #0F172A)', margin: '0 0 6px 0' }}>
                     Quét mã QR để tiếp tục trên điện thoại
                   </h3>
-                  <p style={{ fontSize: 13, color: '#64748B', margin: 0, maxWidth: 500, lineHeight: 1.5 }}>
+                  <p style={{ fontSize: 13, color: 'var(--text-muted, #64748B)', margin: 0, maxWidth: 500, lineHeight: 1.5 }}>
                     Tính năng xác thực khuôn mặt và CCCD yêu cầu camera điện thoại<br />
                     để đảm bảo chất lượng hình ảnh và độ chính xác sinh trắc học.
                   </p>
@@ -1647,8 +1647,8 @@ export const EmployeeProfileWizard: React.FC<Props> = ({ onDone, storage, initia
                 <div
                   style={{
                     padding: 12,
-                    background: '#FFFFFF',
-                    border: '1px solid #E2E8F0',
+                    background: 'var(--bg-surface, #FFFFFF)',
+                    border: '1px solid var(--border-color, #E2E8F0)',
                     borderRadius: 8,
                     display: 'flex',
                     flexDirection: 'column',
@@ -1674,12 +1674,12 @@ export const EmployeeProfileWizard: React.FC<Props> = ({ onDone, storage, initia
                         alignItems: 'center',
                         gap: 8,
                         fontSize: 13,
-                        color: '#1D4ED8',
+                        color: '#009688',
                         background: '#DBEAFE',
                         padding: '8px 18px',
                         borderRadius: 20,
-                        fontWeight: 600,
-                        border: '1px solid #BFDBFE',
+                        fontWeight: 400,
+                        border: '1px solid var(--border-color, #E2E8F0)',
                         transition: 'all 0.3s ease',
                       }}
                     >
@@ -1688,7 +1688,7 @@ export const EmployeeProfileWizard: React.FC<Props> = ({ onDone, storage, initia
                           width: 8,
                           height: 8,
                           borderRadius: '50%',
-                          background: '#2563EB',
+                          background: '#009688',
                           boxShadow: '0 0 0 3px rgba(37, 99, 235, 0.25)',
                         }}
                       />
@@ -1705,7 +1705,7 @@ export const EmployeeProfileWizard: React.FC<Props> = ({ onDone, storage, initia
                         background: '#E0F2F1',
                         padding: '8px 18px',
                         borderRadius: 20,
-                        fontWeight: 600,
+                        fontWeight: 400,
                         border: '1px solid #B2DFDB',
                         transition: 'all 0.3s ease',
                       }}
@@ -1773,7 +1773,7 @@ export const EmployeeProfileWizard: React.FC<Props> = ({ onDone, storage, initia
                             alignItems: 'center',
                             justifyContent: 'center',
                             fontSize: 12,
-                            fontWeight: 600,
+                            fontWeight: 400,
                             backgroundColor: isPassed ? '#E0F2F1' : isActive ? '#009688' : '#FFFFFF',
                             color: isPassed ? '#009688' : isActive ? '#FFFFFF' : '#94A3B8',
                             border: isPassed ? '1px solid #B2DFDB' : isActive ? '1px solid #009688' : '1px solid #CBD5E1',
@@ -1781,12 +1781,12 @@ export const EmployeeProfileWizard: React.FC<Props> = ({ onDone, storage, initia
                             transition: 'all 0.2s ease',
                           }}
                         >
-                          {isPassed ? <CheckOutlined style={{ fontSize: 11, fontWeight: 'bold' }} /> : st.num}
+                          {isPassed ? <CheckOutlined style={{ fontSize: 11, fontWeight: 400 }} /> : st.num}
                         </div>
                         <div
                           style={{
                             fontSize: 13,
-                            fontWeight: isActive ? 600 : isPassed ? 500 : 400,
+                            fontWeight: 400,
                             color: isActive ? '#009688' : isPassed ? '#1E293B' : '#94A3B8',
                             whiteSpace: 'nowrap',
                             flexShrink: 0,
@@ -1848,8 +1848,8 @@ export const EmployeeProfileWizard: React.FC<Props> = ({ onDone, storage, initia
                       <SafetyCertificateOutlined />
                     </div>
                     <div>
-                      <div style={{ fontWeight: 700, fontSize: 13.5, color: '#1E293B' }}>Thông tin bảo mật</div>
-                      <div style={{ fontSize: 12.5, color: '#64748B', marginTop: 4, lineHeight: 1.5 }}>
+                      <div style={{ fontWeight: 400, fontSize: 13.5, color: 'var(--text-primary, #0F172A)' }}>Thông tin bảo mật</div>
+                      <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', marginTop: 4, lineHeight: 1.5 }}>
                         Hình ảnh CCCD và sinh trắc học khuôn mặt được mã hóa an toàn theo tiêu chuẩn NEAC.
                       </div>
                     </div>
@@ -1870,9 +1870,9 @@ export const EmployeeProfileWizard: React.FC<Props> = ({ onDone, storage, initia
                   >
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                       <BulbOutlined style={{ color: '#D97706', fontSize: 16 }} />
-                      <span style={{ fontWeight: 700, color: '#92400E', fontSize: 13.5 }}>Mẹo nhanh</span>
+                      <span style={{ fontWeight: 400, color: '#92400E', fontSize: 13.5 }}>Mẹo nhanh</span>
                     </div>
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: 8, fontSize: 12.5, color: '#475569' }}>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 8, fontSize: 12.5, color: 'var(--text-secondary, #475569)' }}>
                       <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8 }}>
                         <span style={{ width: 6, height: 6, borderRadius: '50%', background: '#009688', marginTop: 6, flexShrink: 0 }} />
                         <span>Đảm bảo CCCD còn hiệu lực, rõ ràng, không mờ</span>
@@ -1901,7 +1901,7 @@ export const EmployeeProfileWizard: React.FC<Props> = ({ onDone, storage, initia
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
                       <FileTextOutlined style={{ color: '#009688', fontSize: 18 }} />
-                      <span style={{ fontWeight: 700, color: '#0F172A', fontSize: 15 }}>Hướng dẫn chuẩn bị</span>
+                      <span style={{ fontWeight: 400, color: 'var(--text-primary, #0F172A)', fontSize: 15 }}>Hướng dẫn chuẩn bị</span>
                     </div>
 
                     {/* Step 1 */}
@@ -1912,8 +1912,8 @@ export const EmployeeProfileWizard: React.FC<Props> = ({ onDone, storage, initia
                         gap: 14,
                         padding: '12px 14px',
                         borderRadius: 8,
-                        background: '#F8FAFC',
-                        border: '1px solid #F1F5F9',
+                        background: 'var(--bg-subtle, #F8FAFC)',
+                        border: '1px solid var(--border-color, #E2E8F0)',
                       }}
                     >
                       <div
@@ -1923,7 +1923,7 @@ export const EmployeeProfileWizard: React.FC<Props> = ({ onDone, storage, initia
                           borderRadius: '50%',
                           background: '#E0F2F1',
                           color: '#009688',
-                          fontWeight: 700,
+                          fontWeight: 400,
                           fontSize: 13,
                           display: 'flex',
                           alignItems: 'center',
@@ -1934,8 +1934,8 @@ export const EmployeeProfileWizard: React.FC<Props> = ({ onDone, storage, initia
                         1
                       </div>
                       <div>
-                        <div style={{ fontWeight: 700, fontSize: 13.5, color: '#1E293B' }}>Chuẩn bị CCCD</div>
-                        <div style={{ fontSize: 12.5, color: '#64748B', marginTop: 2 }}>
+                        <div style={{ fontWeight: 400, fontSize: 13.5, color: 'var(--text-primary, #0F172A)' }}>Chuẩn bị CCCD</div>
+                        <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>
                           Đảm bảo CCCD còn hiệu lực, rõ ràng, không mờ, không bị hư hỏng.
                         </div>
                       </div>
@@ -1949,8 +1949,8 @@ export const EmployeeProfileWizard: React.FC<Props> = ({ onDone, storage, initia
                         gap: 14,
                         padding: '12px 14px',
                         borderRadius: 8,
-                        background: '#F8FAFC',
-                        border: '1px solid #F1F5F9',
+                        background: 'var(--bg-subtle, #F8FAFC)',
+                        border: '1px solid var(--border-color, #E2E8F0)',
                       }}
                     >
                       <div
@@ -1960,7 +1960,7 @@ export const EmployeeProfileWizard: React.FC<Props> = ({ onDone, storage, initia
                           borderRadius: '50%',
                           background: '#E0F2F1',
                           color: '#009688',
-                          fontWeight: 700,
+                          fontWeight: 400,
                           fontSize: 13,
                           display: 'flex',
                           alignItems: 'center',
@@ -1971,8 +1971,8 @@ export const EmployeeProfileWizard: React.FC<Props> = ({ onDone, storage, initia
                         2
                       </div>
                       <div>
-                        <div style={{ fontWeight: 700, fontSize: 13.5, color: '#1E293B' }}>Môi trường chụp</div>
-                        <div style={{ fontSize: 12.5, color: '#64748B', marginTop: 2 }}>
+                        <div style={{ fontWeight: 400, fontSize: 13.5, color: 'var(--text-primary, #0F172A)' }}>Môi trường chụp</div>
+                        <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>
                           Nơi đủ sáng, không phản quang. Tránh ánh nắng trực tiếp.
                         </div>
                       </div>
@@ -1986,8 +1986,8 @@ export const EmployeeProfileWizard: React.FC<Props> = ({ onDone, storage, initia
                         gap: 14,
                         padding: '12px 14px',
                         borderRadius: 8,
-                        background: '#F8FAFC',
-                        border: '1px solid #F1F5F9',
+                        background: 'var(--bg-subtle, #F8FAFC)',
+                        border: '1px solid var(--border-color, #E2E8F0)',
                       }}
                     >
                       <div
@@ -1997,7 +1997,7 @@ export const EmployeeProfileWizard: React.FC<Props> = ({ onDone, storage, initia
                           borderRadius: '50%',
                           background: '#E0F2F1',
                           color: '#009688',
-                          fontWeight: 700,
+                          fontWeight: 400,
                           fontSize: 13,
                           display: 'flex',
                           alignItems: 'center',
@@ -2008,8 +2008,8 @@ export const EmployeeProfileWizard: React.FC<Props> = ({ onDone, storage, initia
                         3
                       </div>
                       <div>
-                        <div style={{ fontWeight: 700, fontSize: 13.5, color: '#1E293B' }}>Kết nối mạng</div>
-                        <div style={{ fontSize: 12.5, color: '#64748B', marginTop: 2 }}>
+                        <div style={{ fontWeight: 400, fontSize: 13.5, color: 'var(--text-primary, #0F172A)' }}>Kết nối mạng</div>
+                        <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>
                           Đảm bảo kết nối internet ổn định.
                         </div>
                       </div>
@@ -2027,7 +2027,7 @@ export const EmployeeProfileWizard: React.FC<Props> = ({ onDone, storage, initia
                         borderRadius: 6,
                         height: 36,
                         padding: '0 22px',
-                        fontWeight: 600,
+                        fontWeight: 400,
                         fontSize: 13,
                         display: 'inline-flex',
                         alignItems: 'center',
@@ -2054,8 +2054,8 @@ export const EmployeeProfileWizard: React.FC<Props> = ({ onDone, storage, initia
                 }}
               >
                 <div style={{ textAlign: 'center' }}>
-                  <div style={{ fontWeight: 700, fontSize: 15, color: '#0F172A' }}>Xác thực khuôn mặt</div>
-                  <div style={{ fontSize: 13, color: '#64748B', marginTop: 4 }}>
+                  <div style={{ fontWeight: 400, fontSize: 15, color: 'var(--text-primary, #0F172A)' }}>Xác thực khuôn mặt</div>
+                  <div style={{ fontSize: 13, color: 'var(--text-muted, #64748B)', marginTop: 4 }}>
                     Giữ thẳng khuôn mặt trong khung hình và nhìn thẳng vào camera
                   </div>
                 </div>
@@ -2089,7 +2089,7 @@ export const EmployeeProfileWizard: React.FC<Props> = ({ onDone, storage, initia
                         borderRadius: 6,
                         padding: '0 24px',
                         height: 36,
-                        fontWeight: 600,
+                        fontWeight: 400,
                         fontSize: 13,
                       }}
                     >
@@ -2112,8 +2112,8 @@ export const EmployeeProfileWizard: React.FC<Props> = ({ onDone, storage, initia
                 }}
               >
                 <div style={{ textAlign: 'center' }}>
-                  <div style={{ fontWeight: 700, fontSize: 15, color: '#0F172A' }}>Chụp ảnh Căn cước công dân - Mặt trước</div>
-                  <div style={{ fontSize: 13, color: '#64748B', marginTop: 4 }}>
+                  <div style={{ fontWeight: 400, fontSize: 15, color: 'var(--text-primary, #0F172A)' }}>Chụp ảnh Căn cước công dân - Mặt trước</div>
+                  <div style={{ fontSize: 13, color: 'var(--text-muted, #64748B)', marginTop: 4 }}>
                     Đặt mặt trước CCCD nằm trọn trong khung hình, đảm bảo rõ nét không bị bóng sáng
                   </div>
                 </div>
@@ -2147,7 +2147,7 @@ export const EmployeeProfileWizard: React.FC<Props> = ({ onDone, storage, initia
                       <Button
                         icon={<CameraOutlined />}
                         onClick={() => triggerNativeCameraInWizard('front')}
-                        style={{ borderRadius: 6, height: 36, borderColor: '#009688', color: '#00796B', fontWeight: 600 }}
+                        style={{ borderRadius: 6, height: 36, borderColor: '#009688', color: '#00796B', fontWeight: 400 }}
                       >
                         Chụp ảnh / Tải ảnh CCCD
                       </Button>
@@ -2162,7 +2162,7 @@ export const EmployeeProfileWizard: React.FC<Props> = ({ onDone, storage, initia
                           borderRadius: 6,
                           padding: '0 20px',
                           height: 36,
-                          fontWeight: 600,
+                          fontWeight: 400,
                           fontSize: 13,
                           display: 'inline-flex',
                           alignItems: 'center',
@@ -2189,8 +2189,8 @@ export const EmployeeProfileWizard: React.FC<Props> = ({ onDone, storage, initia
                 }}
               >
                 <div style={{ textAlign: 'center' }}>
-                  <div style={{ fontWeight: 700, fontSize: 15, color: '#0F172A' }}>Chụp ảnh Căn cước công dân - Mặt sau</div>
-                  <div style={{ fontSize: 13, color: '#64748B', marginTop: 4 }}>
+                  <div style={{ fontWeight: 400, fontSize: 15, color: 'var(--text-primary, #0F172A)' }}>Chụp ảnh Căn cước công dân - Mặt sau</div>
+                  <div style={{ fontSize: 13, color: 'var(--text-muted, #64748B)', marginTop: 4 }}>
                     Đặt mặt sau CCCD trong khung hình
                   </div>
                 </div>
@@ -2224,7 +2224,7 @@ export const EmployeeProfileWizard: React.FC<Props> = ({ onDone, storage, initia
                       <Button
                         icon={<CameraOutlined />}
                         onClick={() => triggerNativeCameraInWizard('back')}
-                        style={{ borderRadius: 6, height: 36, borderColor: '#009688', color: '#00796B', fontWeight: 600 }}
+                        style={{ borderRadius: 6, height: 36, borderColor: '#009688', color: '#00796B', fontWeight: 400 }}
                       >
                         Chụp ảnh / Tải ảnh CCCD
                       </Button>
@@ -2239,7 +2239,7 @@ export const EmployeeProfileWizard: React.FC<Props> = ({ onDone, storage, initia
                           borderRadius: 6,
                           padding: '0 20px',
                           height: 36,
-                          fontWeight: 600,
+                          fontWeight: 400,
                           fontSize: 13,
                           display: 'inline-flex',
                           alignItems: 'center',
@@ -2266,10 +2266,10 @@ export const EmployeeProfileWizard: React.FC<Props> = ({ onDone, storage, initia
                 }}
               >
                 <div style={{ textAlign: 'center' }}>
-                  <div style={{ fontWeight: 700, fontSize: 17, color: '#0F766E' }}>
+                  <div style={{ fontWeight: 400, fontSize: 17, color: '#0F766E' }}>
                     Xác thực danh tính thành công
                   </div>
-                  <div style={{ fontSize: 13, color: '#64748B', marginTop: 4 }}>
+                  <div style={{ fontSize: 13, color: 'var(--text-muted, #64748B)', marginTop: 4 }}>
                     Đã xác thực sinh trắc học và Căn cước công dân.
                   </div>
                 </div>
@@ -2291,23 +2291,23 @@ export const EmployeeProfileWizard: React.FC<Props> = ({ onDone, storage, initia
                 >
                   <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                     <span style={{ color: '#4B5563' }}>Họ và tên:</span>
-                    <strong style={{ color: '#111827' }}>
+                    <span style={{ color: 'var(--text-primary, #0F172A)' }}>
                       {formData.name || ekycCardBackResult?.extractedData?.name || ekycCardFrontResult?.extractedData?.name || 'Chưa cập nhật'}
-                    </strong>
+                    </span>
                   </div>
                   <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                     <span style={{ color: '#4B5563' }}>Số CCCD:</span>
-                    <strong style={{ color: '#009688' }}>
+                    <span style={{ color: '#009688' }}>
                       {formData.docNumber || ekycCardBackResult?.extractedData?.idNumber || ekycCardFrontResult?.extractedData?.idNumber || 'Chưa cập nhật'}
-                    </strong>
+                    </span>
                   </div>
                   <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                     <span style={{ color: '#4B5563' }}>Mã tham chiếu xác thực:</span>
-                    <span style={{ color: '#0F766E', fontFamily: 'monospace', fontWeight: 600 }}>{ekycMatchResult?.certId || '-'}</span>
+                    <span style={{ color: '#0F766E', fontFamily: 'monospace', fontWeight: 400 }}>{ekycMatchResult?.certId || '-'}</span>
                   </div>
                   <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                     <span style={{ color: '#4B5563' }}>Trạng thái đối soát:</span>
-                    <span style={{ color: '#0F766E', fontWeight: 700, background: '#CCFBF1', padding: '1px 8px', borderRadius: 4, fontSize: 12 }}>
+                    <span style={{ color: '#0F766E', fontWeight: 400, background: '#CCFBF1', padding: '1px 8px', borderRadius: 4, fontSize: 12 }}>
                       ✓ Đã chứng thực NEAC
                     </span>
                   </div>
@@ -2322,7 +2322,7 @@ export const EmployeeProfileWizard: React.FC<Props> = ({ onDone, storage, initia
         {step === 3 && (
           <div className="k-form-grid-3">
             <div>
-              <label style={{ display: 'block', fontSize: 12.5, color: '#475569', marginBottom: 4 }}>Loại giấy tờ</label>
+              <label style={{ display: 'block', fontSize: 12.5, color: 'var(--text-secondary, #475569)', marginBottom: 4 }}>Loại giấy tờ</label>
               <Select
                 value={formData.docType}
                 onChange={val => handleChange('docType', val)}
@@ -2330,24 +2330,24 @@ export const EmployeeProfileWizard: React.FC<Props> = ({ onDone, storage, initia
               />
             </div>
             <div>
-              <label style={{ display: 'block', fontSize: 12.5, color: '#475569', marginBottom: 4 }}>Số hộ chiếu</label>
+              <label style={{ display: 'block', fontSize: 12.5, color: 'var(--text-secondary, #475569)', marginBottom: 4 }}>Số hộ chiếu</label>
               <Input value={formData.passportNumber} onChange={e => handleChange('passportNumber', e.target.value)} />
             </div>
             <div>
-              <label style={{ display: 'block', fontSize: 12.5, color: '#475569', marginBottom: 4 }}>Số giấy tờ</label>
+              <label style={{ display: 'block', fontSize: 12.5, color: 'var(--text-secondary, #475569)', marginBottom: 4 }}>Số giấy tờ</label>
               <Input value={formData.docNumber} onChange={e => handleChange('docNumber', e.target.value)} />
             </div>
 
             <div>
-              <label style={{ display: 'block', fontSize: 12.5, color: '#475569', marginBottom: 4 }}>Ngày cấp hộ chiếu</label>
+              <label style={{ display: 'block', fontSize: 12.5, color: 'var(--text-secondary, #475569)', marginBottom: 4 }}>Ngày cấp hộ chiếu</label>
               <Input type="date" value={formData.passportIssueDate} onChange={e => handleChange('passportIssueDate', e.target.value)} />
             </div>
             <div>
-              <label style={{ display: 'block', fontSize: 12.5, color: '#475569', marginBottom: 4 }}>Ngày cấp giấy tờ</label>
+              <label style={{ display: 'block', fontSize: 12.5, color: 'var(--text-secondary, #475569)', marginBottom: 4 }}>Ngày cấp giấy tờ</label>
               <Input type="date" value={formData.docIssueDate} onChange={e => handleChange('docIssueDate', e.target.value)} />
             </div>
             <div>
-              <label style={{ display: 'block', fontSize: 12.5, color: '#475569', marginBottom: 4 }}>Nơi cấp hộ chiếu</label>
+              <label style={{ display: 'block', fontSize: 12.5, color: 'var(--text-secondary, #475569)', marginBottom: 4 }}>Nơi cấp hộ chiếu</label>
               <Input
                 value={formData.passportIssuePlace || ''}
                 onChange={e => handleChange('passportIssuePlace', e.target.value)}
@@ -2355,18 +2355,18 @@ export const EmployeeProfileWizard: React.FC<Props> = ({ onDone, storage, initia
             </div>
 
             <div>
-              <label style={{ display: 'block', fontSize: 12.5, color: '#475569', marginBottom: 4 }}>Nơi cấp giấy tờ</label>
+              <label style={{ display: 'block', fontSize: 12.5, color: 'var(--text-secondary, #475569)', marginBottom: 4 }}>Nơi cấp giấy tờ</label>
               <Input
                 value={formData.docIssuePlace || ''}
                 onChange={e => handleChange('docIssuePlace', e.target.value)}
               />
             </div>
             <div>
-              <label style={{ display: 'block', fontSize: 12.5, color: '#475569', marginBottom: 4 }}>Ngày hết hạn hộ chiếu</label>
+              <label style={{ display: 'block', fontSize: 12.5, color: 'var(--text-secondary, #475569)', marginBottom: 4 }}>Ngày hết hạn hộ chiếu</label>
               <Input type="date" value={formData.passportExpiryDate} onChange={e => handleChange('passportExpiryDate', e.target.value)} />
             </div>
             <div>
-              <label style={{ display: 'block', fontSize: 12.5, color: '#475569', marginBottom: 4 }}>Ngày hết hạn giấy tờ</label>
+              <label style={{ display: 'block', fontSize: 12.5, color: 'var(--text-secondary, #475569)', marginBottom: 4 }}>Ngày hết hạn giấy tờ</label>
               <Input type="date" value={formData.docExpiryDate} onChange={e => handleChange('docExpiryDate', e.target.value)} />
             </div>
           </div>
@@ -2376,39 +2376,39 @@ export const EmployeeProfileWizard: React.FC<Props> = ({ onDone, storage, initia
         {step === 4 && (
           <div className="k-form-grid-3">
             <div>
-              <label style={{ display: 'block', fontSize: 12.5, color: '#475569', marginBottom: 4 }}>Trình độ văn hóa</label>
+              <label style={{ display: 'block', fontSize: 12.5, color: 'var(--text-secondary, #475569)', marginBottom: 4 }}>Trình độ văn hóa</label>
               <Select value={formData.educationLevel} onChange={val => handleChange('educationLevel', val)} options={EDUCATION_LEVEL_OPTIONS} />
             </div>
             <div>
-              <label style={{ display: 'block', fontSize: 12.5, color: '#475569', marginBottom: 4 }}>Chuyên ngành</label>
+              <label style={{ display: 'block', fontSize: 12.5, color: 'var(--text-secondary, #475569)', marginBottom: 4 }}>Chuyên ngành</label>
               <Input
                 value={formData.major}
                 onChange={e => handleChange('major', e.target.value)}
               />
             </div>
             <div>
-              <label style={{ display: 'block', fontSize: 12.5, color: '#475569', marginBottom: 4 }}>Trình độ đào tạo</label>
+              <label style={{ display: 'block', fontSize: 12.5, color: 'var(--text-secondary, #475569)', marginBottom: 4 }}>Trình độ đào tạo</label>
               <Select value={formData.trainingLevel} onChange={val => handleChange('trainingLevel', val)} options={TRAINING_LEVEL_OPTIONS} />
             </div>
 
             <div>
-              <label style={{ display: 'block', fontSize: 12.5, color: '#475569', marginBottom: 4 }}>Năm tốt nghiệp</label>
+              <label style={{ display: 'block', fontSize: 12.5, color: 'var(--text-secondary, #475569)', marginBottom: 4 }}>Năm tốt nghiệp</label>
               <Input value={formData.graduationYear} onChange={e => handleChange('graduationYear', e.target.value)} />
             </div>
             <div>
-              <label style={{ display: 'block', fontSize: 12.5, color: '#475569', marginBottom: 4 }}>Nơi đào tạo</label>
+              <label style={{ display: 'block', fontSize: 12.5, color: 'var(--text-secondary, #475569)', marginBottom: 4 }}>Nơi đào tạo</label>
               <Input
                 value={formData.trainingPlace}
                 onChange={e => handleChange('trainingPlace', e.target.value)}
               />
             </div>
             <div>
-              <label style={{ display: 'block', fontSize: 12.5, color: '#475569', marginBottom: 4 }}>Xếp loại</label>
+              <label style={{ display: 'block', fontSize: 12.5, color: 'var(--text-secondary, #475569)', marginBottom: 4 }}>Xếp loại</label>
               <Select value={formData.degreeRank} onChange={val => handleChange('degreeRank', val)} options={DEGREE_RANK_OPTIONS} />
             </div>
 
             <div>
-              <label style={{ display: 'block', fontSize: 12.5, color: '#475569', marginBottom: 4 }}>Khoa</label>
+              <label style={{ display: 'block', fontSize: 12.5, color: 'var(--text-secondary, #475569)', marginBottom: 4 }}>Khoa</label>
               <Input
                 value={formData.faculty}
                 onChange={e => handleChange('faculty', e.target.value)}
@@ -2421,43 +2421,43 @@ export const EmployeeProfileWizard: React.FC<Props> = ({ onDone, storage, initia
         {step === 5 && (
           <div className="k-form-grid-2">
             <div>
-              <label style={{ display: 'block', fontSize: 12.5, color: '#475569', marginBottom: 4 }}>Điện thoại di động</label>
+              <label style={{ display: 'block', fontSize: 12.5, color: 'var(--text-secondary, #475569)', marginBottom: 4 }}>Điện thoại di động</label>
               <Input value={formData.mobilePhone} onChange={e => handleChange('mobilePhone', e.target.value)} />
             </div>
             <div>
-              <label style={{ display: 'block', fontSize: 12.5, color: '#475569', marginBottom: 4 }}>Email tài khoản</label>
+              <label style={{ display: 'block', fontSize: 12.5, color: 'var(--text-secondary, #475569)', marginBottom: 4 }}>Email tài khoản</label>
               <Input value={formData.accountEmail} onChange={e => handleChange('accountEmail', e.target.value)} />
             </div>
 
             <div>
-              <label style={{ display: 'block', fontSize: 12.5, color: '#475569', marginBottom: 4 }}>Email khác</label>
+              <label style={{ display: 'block', fontSize: 12.5, color: 'var(--text-secondary, #475569)', marginBottom: 4 }}>Email khác</label>
               <Input value={formData.otherEmail} onChange={e => handleChange('otherEmail', e.target.value)} />
             </div>
             <div>
-              <label style={{ display: 'block', fontSize: 12.5, color: '#475569', marginBottom: 4 }}>Điện thoại nhà riêng</label>
+              <label style={{ display: 'block', fontSize: 12.5, color: 'var(--text-secondary, #475569)', marginBottom: 4 }}>Điện thoại nhà riêng</label>
               <Input value={formData.homePhone} onChange={e => handleChange('homePhone', e.target.value)} />
             </div>
 
             <div>
-              <label style={{ display: 'block', fontSize: 12.5, color: '#475569', marginBottom: 4 }}>Điện thoại cơ quan</label>
+              <label style={{ display: 'block', fontSize: 12.5, color: 'var(--text-secondary, #475569)', marginBottom: 4 }}>Điện thoại cơ quan</label>
               <Input value={formData.workPhone} onChange={e => handleChange('workPhone', e.target.value)} />
             </div>
             <div>
-              <label style={{ display: 'block', fontSize: 12.5, color: '#475569', marginBottom: 4 }}>Skype</label>
+              <label style={{ display: 'block', fontSize: 12.5, color: 'var(--text-secondary, #475569)', marginBottom: 4 }}>Skype</label>
               <Input value={formData.skype} onChange={e => handleChange('skype', e.target.value)} />
             </div>
 
             <div>
-              <label style={{ display: 'block', fontSize: 12.5, color: '#475569', marginBottom: 4 }}>Điện thoại khác</label>
+              <label style={{ display: 'block', fontSize: 12.5, color: 'var(--text-secondary, #475569)', marginBottom: 4 }}>Điện thoại khác</label>
               <Input value={formData.otherPhone} onChange={e => handleChange('otherPhone', e.target.value)} />
             </div>
             <div>
-              <label style={{ display: 'block', fontSize: 12.5, color: '#475569', marginBottom: 4 }}>Facebook</label>
+              <label style={{ display: 'block', fontSize: 12.5, color: 'var(--text-secondary, #475569)', marginBottom: 4 }}>Facebook</label>
               <Input value={formData.facebook} onChange={e => handleChange('facebook', e.target.value)} />
             </div>
 
             <div style={{ gridColumn: 'span 2' }}>
-              <label style={{ display: 'block', fontSize: 12.5, color: '#475569', marginBottom: 4 }}>Email cá nhân</label>
+              <label style={{ display: 'block', fontSize: 12.5, color: 'var(--text-secondary, #475569)', marginBottom: 4 }}>Email cá nhân</label>
               <Input value={formData.personalEmail} onChange={e => handleChange('personalEmail', e.target.value)} />
             </div>
           </div>
@@ -2467,15 +2467,15 @@ export const EmployeeProfileWizard: React.FC<Props> = ({ onDone, storage, initia
         {step === 6 && (
           <div className="k-form-grid-3">
             <div>
-              <label style={{ display: 'block', fontSize: 12.5, color: '#475569', marginBottom: 4 }}>Quốc gia</label>
+              <label style={{ display: 'block', fontSize: 12.5, color: 'var(--text-secondary, #475569)', marginBottom: 4 }}>Quốc gia</label>
               <Select value={formData.hkttCountry} onChange={val => handleChange('hkttCountry', val)} options={NATIONALITY_OPTIONS} />
             </div>
             <div>
-              <label style={{ display: 'block', fontSize: 12.5, color: '#475569', marginBottom: 4 }}>Số sổ hộ khẩu</label>
+              <label style={{ display: 'block', fontSize: 12.5, color: 'var(--text-secondary, #475569)', marginBottom: 4 }}>Số sổ hộ khẩu</label>
               <Input value={formData.hkttBookNumber} onChange={e => handleChange('hkttBookNumber', e.target.value)} />
             </div>
             <div>
-              <label style={{ display: 'block', fontSize: 12.5, color: '#475569', marginBottom: 4 }}>Tỉnh/Thành phố</label>
+              <label style={{ display: 'block', fontSize: 12.5, color: 'var(--text-secondary, #475569)', marginBottom: 4 }}>Tỉnh/Thành phố</label>
               <Select
                 value={formData.hkttCity}
                 onChange={val => handleChange('hkttCity', val)}
@@ -2490,11 +2490,11 @@ export const EmployeeProfileWizard: React.FC<Props> = ({ onDone, storage, initia
             </div>
 
             <div>
-              <label style={{ display: 'block', fontSize: 12.5, color: '#475569', marginBottom: 4 }}>Mã số hộ gia đình</label>
+              <label style={{ display: 'block', fontSize: 12.5, color: 'var(--text-secondary, #475569)', marginBottom: 4 }}>Mã số hộ gia đình</label>
               <Input value={formData.hkttFamilyCode} onChange={e => handleChange('hkttFamilyCode', e.target.value)} />
             </div>
             <div>
-              <label style={{ display: 'block', fontSize: 12.5, color: '#475569', marginBottom: 4 }}>Quận/Huyện</label>
+              <label style={{ display: 'block', fontSize: 12.5, color: 'var(--text-secondary, #475569)', marginBottom: 4 }}>Quận/Huyện</label>
               <Input value={formData.hkttDistrict} onChange={e => handleChange('hkttDistrict', e.target.value)} />
             </div>
             <div style={{ marginTop: 22, display: 'flex', alignItems: 'center' }}>
@@ -2504,15 +2504,15 @@ export const EmployeeProfileWizard: React.FC<Props> = ({ onDone, storage, initia
             </div>
 
             <div>
-              <label style={{ display: 'block', fontSize: 12.5, color: '#475569', marginBottom: 4 }}>Phường/Xã</label>
+              <label style={{ display: 'block', fontSize: 12.5, color: 'var(--text-secondary, #475569)', marginBottom: 4 }}>Phường/Xã</label>
               <Input value={formData.hkttWard} onChange={e => handleChange('hkttWard', e.target.value)} />
             </div>
             <div>
-              <label style={{ display: 'block', fontSize: 12.5, color: '#475569', marginBottom: 4 }}>Địa chỉ</label>
+              <label style={{ display: 'block', fontSize: 12.5, color: 'var(--text-secondary, #475569)', marginBottom: 4 }}>Địa chỉ</label>
               <Input value={formData.hkttAddress} onChange={e => handleChange('hkttAddress', e.target.value)} />
             </div>
             <div>
-              <label style={{ display: 'block', fontSize: 12.5, color: '#475569', marginBottom: 4 }}>Số nhà, đường phố</label>
+              <label style={{ display: 'block', fontSize: 12.5, color: 'var(--text-secondary, #475569)', marginBottom: 4 }}>Số nhà, đường phố</label>
               <Input value={formData.hkttStreetNumber} onChange={e => handleChange('hkttStreetNumber', e.target.value)} />
             </div>
           </div>
@@ -2522,18 +2522,18 @@ export const EmployeeProfileWizard: React.FC<Props> = ({ onDone, storage, initia
         {step === 7 && (
           <div>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
-              <div style={{ fontSize: 13, color: '#64748B' }}>Thông tin nơi đang cư trú</div>
+              <div style={{ fontSize: 13, color: 'var(--text-muted, #64748B)' }}>Thông tin nơi đang cư trú</div>
               <Checkbox checked={formData.resSameAsHKTT} onChange={e => handleChange('resSameAsHKTT', e.target.checked)}>
                 Giống hộ khẩu thường trú
               </Checkbox>
             </div>
             <div className="k-form-grid-3">
               <div>
-                <label style={{ display: 'block', fontSize: 12.5, color: '#475569', marginBottom: 4 }}>Quốc gia</label>
+                <label style={{ display: 'block', fontSize: 12.5, color: 'var(--text-secondary, #475569)', marginBottom: 4 }}>Quốc gia</label>
                 <Select value={formData.resCountry} onChange={val => handleChange('resCountry', val)} options={NATIONALITY_OPTIONS} />
               </div>
               <div>
-                <label style={{ display: 'block', fontSize: 12.5, color: '#475569', marginBottom: 4 }}>Tỉnh/Thành phố</label>
+                <label style={{ display: 'block', fontSize: 12.5, color: 'var(--text-secondary, #475569)', marginBottom: 4 }}>Tỉnh/Thành phố</label>
                 <Select
                   value={formData.resCity}
                   onChange={val => handleChange('resCity', val)}
@@ -2547,20 +2547,20 @@ export const EmployeeProfileWizard: React.FC<Props> = ({ onDone, storage, initia
                 />
               </div>
               <div>
-                <label style={{ display: 'block', fontSize: 12.5, color: '#475569', marginBottom: 4 }}>Quận/Huyện</label>
+                <label style={{ display: 'block', fontSize: 12.5, color: 'var(--text-secondary, #475569)', marginBottom: 4 }}>Quận/Huyện</label>
                 <Input value={formData.resDistrict} onChange={e => handleChange('resDistrict', e.target.value)} />
               </div>
 
               <div>
-                <label style={{ display: 'block', fontSize: 12.5, color: '#475569', marginBottom: 4 }}>Phường/Xã</label>
+                <label style={{ display: 'block', fontSize: 12.5, color: 'var(--text-secondary, #475569)', marginBottom: 4 }}>Phường/Xã</label>
                 <Input value={formData.resWard} onChange={e => handleChange('resWard', e.target.value)} />
               </div>
               <div>
-                <label style={{ display: 'block', fontSize: 12.5, color: '#475569', marginBottom: 4 }}>Số nhà, đường phố</label>
+                <label style={{ display: 'block', fontSize: 12.5, color: 'var(--text-secondary, #475569)', marginBottom: 4 }}>Số nhà, đường phố</label>
                 <Input value={formData.resStreetNumber} onChange={e => handleChange('resStreetNumber', e.target.value)} />
               </div>
               <div>
-                <label style={{ display: 'block', fontSize: 12.5, color: '#475569', marginBottom: 4 }}>Địa chỉ</label>
+                <label style={{ display: 'block', fontSize: 12.5, color: 'var(--text-secondary, #475569)', marginBottom: 4 }}>Địa chỉ</label>
                 <Input value={formData.resAddress} onChange={e => handleChange('resAddress', e.target.value)} />
               </div>
             </div>
@@ -2571,28 +2571,28 @@ export const EmployeeProfileWizard: React.FC<Props> = ({ onDone, storage, initia
         {step === 8 && (
           <div className="k-form-grid-3">
             <div>
-              <label style={{ display: 'block', fontSize: 12.5, color: '#475569', marginBottom: 4 }}>Họ và tên</label>
+              <label style={{ display: 'block', fontSize: 12.5, color: 'var(--text-secondary, #475569)', marginBottom: 4 }}>Họ và tên</label>
               <Input value={formData.emName} onChange={e => handleChange('emName', e.target.value)} />
             </div>
             <div>
-              <label style={{ display: 'block', fontSize: 12.5, color: '#475569', marginBottom: 4 }}>Quan hệ</label>
+              <label style={{ display: 'block', fontSize: 12.5, color: 'var(--text-secondary, #475569)', marginBottom: 4 }}>Quan hệ</label>
               <Select value={formData.emRelation} onChange={val => handleChange('emRelation', val)} options={EMERGENCY_RELATION_OPTIONS} />
             </div>
             <div>
-              <label style={{ display: 'block', fontSize: 12.5, color: '#475569', marginBottom: 4 }}>Điện thoại di động</label>
+              <label style={{ display: 'block', fontSize: 12.5, color: 'var(--text-secondary, #475569)', marginBottom: 4 }}>Điện thoại di động</label>
               <Input value={formData.emPhone} onChange={e => handleChange('emPhone', e.target.value)} />
             </div>
 
             <div>
-              <label style={{ display: 'block', fontSize: 12.5, color: '#475569', marginBottom: 4 }}>Điện thoại nhà riêng</label>
+              <label style={{ display: 'block', fontSize: 12.5, color: 'var(--text-secondary, #475569)', marginBottom: 4 }}>Điện thoại nhà riêng</label>
               <Input value={formData.emHomePhone} onChange={e => handleChange('emHomePhone', e.target.value)} />
             </div>
             <div>
-              <label style={{ display: 'block', fontSize: 12.5, color: '#475569', marginBottom: 4 }}>Email</label>
+              <label style={{ display: 'block', fontSize: 12.5, color: 'var(--text-secondary, #475569)', marginBottom: 4 }}>Email</label>
               <Input value={formData.emEmail} onChange={e => handleChange('emEmail', e.target.value)} />
             </div>
             <div>
-              <label style={{ display: 'block', fontSize: 12.5, color: '#475569', marginBottom: 4 }}>Địa chỉ</label>
+              <label style={{ display: 'block', fontSize: 12.5, color: 'var(--text-secondary, #475569)', marginBottom: 4 }}>Địa chỉ</label>
               <Input value={formData.emAddress} onChange={e => handleChange('emAddress', e.target.value)} />
             </div>
           </div>
@@ -2602,7 +2602,7 @@ export const EmployeeProfileWizard: React.FC<Props> = ({ onDone, storage, initia
         {step === 9 && (
           <div>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12, flexWrap: 'wrap', gap: 8 }}>
-              <div style={{ fontSize: 13, color: '#64748B' }}>
+              <div style={{ fontSize: 13, color: 'var(--text-muted, #64748B)' }}>
                 Danh sách thân nhân &amp; người phụ thuộc giảm trừ gia cảnh
               </div>
               <Button
@@ -2618,34 +2618,34 @@ export const EmployeeProfileWizard: React.FC<Props> = ({ onDone, storage, initia
             <div style={{ overflowX: 'auto', WebkitOverflowScrolling: 'touch' }}>
               <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13, textAlign: 'left', minWidth: 920 }}>
                 <thead>
-                  <tr style={{ background: '#F8FAFC', color: '#475569', fontWeight: 600 }}>
-                    <th style={{ padding: '10px 12px', borderBottom: '1px solid #E2E8F0', width: 45, whiteSpace: 'nowrap' }}>STT</th>
-                    <th style={{ padding: '10px 12px', borderBottom: '1px solid #E2E8F0', whiteSpace: 'nowrap' }}>Họ và tên</th>
-                    <th style={{ padding: '10px 12px', borderBottom: '1px solid #E2E8F0', whiteSpace: 'nowrap' }}>Quan hệ</th>
-                    <th style={{ padding: '10px 12px', borderBottom: '1px solid #E2E8F0', whiteSpace: 'nowrap' }}>Giới tính</th>
-                    <th style={{ padding: '10px 12px', borderBottom: '1px solid #E2E8F0', whiteSpace: 'nowrap' }}>Ngày sinh</th>
-                    <th style={{ padding: '10px 12px', borderBottom: '1px solid #E2E8F0', whiteSpace: 'nowrap' }}>Định danh</th>
-                    <th style={{ padding: '10px 12px', borderBottom: '1px solid #E2E8F0', whiteSpace: 'nowrap' }}>Nghề nghiệp</th>
-                    <th style={{ padding: '10px 12px', borderBottom: '1px solid #E2E8F0', whiteSpace: 'nowrap' }}>Số điện thoại</th>
-                    <th style={{ padding: '10px 12px', borderBottom: '1px solid #E2E8F0', whiteSpace: 'nowrap' }}>Giảm trừ gia cảnh</th>
-                    <th style={{ padding: '10px 12px', borderBottom: '1px solid #E2E8F0', textAlign: 'center', width: 80, whiteSpace: 'nowrap' }}>Thao tác</th>
+                  <tr style={{ background: 'var(--bg-subtle, #F8FAFC)', color: 'var(--text-secondary, #475569)', fontWeight: 400 }}>
+                    <th style={{ padding: '10px 12px', borderBottom: '1px solid var(--border-color, #E2E8F0)', width: 45, whiteSpace: 'nowrap' }}>STT</th>
+                    <th style={{ padding: '10px 12px', borderBottom: '1px solid var(--border-color, #E2E8F0)', whiteSpace: 'nowrap' }}>Họ và tên</th>
+                    <th style={{ padding: '10px 12px', borderBottom: '1px solid var(--border-color, #E2E8F0)', whiteSpace: 'nowrap' }}>Quan hệ</th>
+                    <th style={{ padding: '10px 12px', borderBottom: '1px solid var(--border-color, #E2E8F0)', whiteSpace: 'nowrap' }}>Giới tính</th>
+                    <th style={{ padding: '10px 12px', borderBottom: '1px solid var(--border-color, #E2E8F0)', whiteSpace: 'nowrap' }}>Ngày sinh</th>
+                    <th style={{ padding: '10px 12px', borderBottom: '1px solid var(--border-color, #E2E8F0)', whiteSpace: 'nowrap' }}>Định danh</th>
+                    <th style={{ padding: '10px 12px', borderBottom: '1px solid var(--border-color, #E2E8F0)', whiteSpace: 'nowrap' }}>Nghề nghiệp</th>
+                    <th style={{ padding: '10px 12px', borderBottom: '1px solid var(--border-color, #E2E8F0)', whiteSpace: 'nowrap' }}>Số điện thoại</th>
+                    <th style={{ padding: '10px 12px', borderBottom: '1px solid var(--border-color, #E2E8F0)', whiteSpace: 'nowrap' }}>Giảm trừ gia cảnh</th>
+                    <th style={{ padding: '10px 12px', borderBottom: '1px solid var(--border-color, #E2E8F0)', textAlign: 'center', width: 80, whiteSpace: 'nowrap' }}>Thao tác</th>
                   </tr>
                 </thead>
                 <tbody>
                   {familyList.map((member, index) => (
-                    <tr key={member.id} style={{ borderBottom: '1px solid #F1F5F9' }}>
-                      <td style={{ padding: '10px 12px', color: '#64748B', whiteSpace: 'nowrap' }}>{index + 1}</td>
-                      <td style={{ padding: '10px 12px', fontWeight: 600, color: '#1E293B', whiteSpace: 'nowrap' }}>{member.name}</td>
+                    <tr key={member.id} style={{ borderBottom: '1px solid var(--border-color, #E2E8F0)' }}>
+                      <td style={{ padding: '10px 12px', color: 'var(--text-muted, #64748B)', whiteSpace: 'nowrap' }}>{index + 1}</td>
+                      <td style={{ padding: '10px 12px', fontWeight: 400, color: 'var(--text-primary, #0F172A)', whiteSpace: 'nowrap' }}>{member.name}</td>
                       <td style={{ padding: '10px 12px', whiteSpace: 'nowrap' }}>
-                        <span style={{ background: '#E0F2F1', color: '#00796B', padding: '2px 8px', borderRadius: 4, fontSize: 12, fontWeight: 500, whiteSpace: 'nowrap', display: 'inline-block' }}>
+                        <span style={{ background: '#E0F2F1', color: '#00796B', padding: '2px 8px', borderRadius: 4, fontSize: 12, fontWeight: 400, whiteSpace: 'nowrap', display: 'inline-block' }}>
                           {member.relation}
                         </span>
                       </td>
-                      <td style={{ padding: '10px 12px', color: '#334155', whiteSpace: 'nowrap' }}>{member.gender || '--'}</td>
-                      <td style={{ padding: '10px 12px', color: '#334155', whiteSpace: 'nowrap' }}>{member.birthDate || '--'}</td>
-                      <td style={{ padding: '10px 12px', color: '#334155', whiteSpace: 'nowrap' }}>{member.idNumber || '--'}</td>
-                      <td style={{ padding: '10px 12px', color: '#334155' }}>{member.job || '--'}</td>
-                      <td style={{ padding: '10px 12px', color: '#334155', whiteSpace: 'nowrap' }}>{member.phone || '--'}</td>
+                      <td style={{ padding: '10px 12px', color: 'var(--text-secondary, #475569)', whiteSpace: 'nowrap' }}>{member.gender || '--'}</td>
+                      <td style={{ padding: '10px 12px', color: 'var(--text-secondary, #475569)', whiteSpace: 'nowrap' }}>{member.birthDate || '--'}</td>
+                      <td style={{ padding: '10px 12px', color: 'var(--text-secondary, #475569)', whiteSpace: 'nowrap' }}>{member.idNumber || '--'}</td>
+                      <td style={{ padding: '10px 12px', color: 'var(--text-secondary, #475569)' }}>{member.job || '--'}</td>
+                      <td style={{ padding: '10px 12px', color: 'var(--text-secondary, #475569)', whiteSpace: 'nowrap' }}>{member.phone || '--'}</td>
                       <td style={{ padding: '10px 12px', whiteSpace: 'nowrap' }}>
                         {member.isDependent ? (
                           <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, color: '#16A34A', fontSize: 12, background: '#DCFCE7', padding: '2px 8px', borderRadius: 4, whiteSpace: 'nowrap' }}>
@@ -2660,7 +2660,7 @@ export const EmployeeProfileWizard: React.FC<Props> = ({ onDone, storage, initia
                           <button
                             onClick={() => handleOpenEditFamily(member)}
                             title="Sửa"
-                            style={{ background: 'transparent', border: '1px solid #E2E8F0', borderRadius: 4, padding: '4px 7px', cursor: 'pointer', color: '#009688' }}
+                            style={{ background: 'transparent', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 4, padding: '4px 7px', cursor: 'pointer', color: '#009688' }}
                           >
                             <EditOutlined style={{ fontSize: 13 }} />
                           </button>
@@ -2685,29 +2685,29 @@ export const EmployeeProfileWizard: React.FC<Props> = ({ onDone, storage, initia
         {step === 10 && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
             <div>
-              <div style={{ fontSize: 13, fontWeight: 600, color: '#64748B', marginBottom: 12 }}>Thông tin chính trị</div>
+              <div style={{ fontSize: 13, fontWeight: 400, color: 'var(--text-muted, #64748B)', marginBottom: 12 }}>Thông tin chính trị</div>
               <div style={{ display: 'flex', gap: 20, marginBottom: 12, flexWrap: 'wrap' }}>
                 <Checkbox checked={formData.isYouthUnion} onChange={e => handleChange('isYouthUnion', e.target.checked)}>Là Đoàn viên</Checkbox>
                 <Checkbox checked={formData.isPartyMember} onChange={e => handleChange('isPartyMember', e.target.checked)}>Là Đảng viên</Checkbox>
               </div>
               <div className="k-form-grid-3">
                 <div>
-                  <label style={{ display: 'block', fontSize: 12.5, color: '#475569', marginBottom: 4 }}>Ngày vào Đoàn</label>
+                  <label style={{ display: 'block', fontSize: 12.5, color: 'var(--text-secondary, #475569)', marginBottom: 4 }}>Ngày vào Đoàn</label>
                   <Input type="date" value={formData.youthUnionDate} onChange={e => handleChange('youthUnionDate', e.target.value)} />
                 </div>
                 <div>
-                  <label style={{ display: 'block', fontSize: 12.5, color: '#475569', marginBottom: 4 }}>Ngày vào Đảng</label>
+                  <label style={{ display: 'block', fontSize: 12.5, color: 'var(--text-secondary, #475569)', marginBottom: 4 }}>Ngày vào Đảng</label>
                   <Input type="date" value={formData.partyJoinDate} onChange={e => handleChange('partyJoinDate', e.target.value)} />
                 </div>
                 <div>
-                  <label style={{ display: 'block', fontSize: 12.5, color: '#475569', marginBottom: 4 }}>Chức vụ Đảng</label>
+                  <label style={{ display: 'block', fontSize: 12.5, color: 'var(--text-secondary, #475569)', marginBottom: 4 }}>Chức vụ Đảng</label>
                   <Select value={formData.partyPosition} onChange={val => handleChange('partyPosition', val)} options={PARTY_POSITION_OPTIONS} />
                 </div>
               </div>
             </div>
 
             <div style={{ paddingTop: 6 }}>
-              <div style={{ fontSize: 13, fontWeight: 600, color: '#64748B', marginBottom: 12 }}>Thông tin quân sự</div>
+              <div style={{ fontSize: 13, fontWeight: 400, color: 'var(--text-muted, #64748B)', marginBottom: 12 }}>Thông tin quân sự</div>
               <div style={{ display: 'flex', gap: 20, marginBottom: 12, flexWrap: 'wrap' }}>
                 <Checkbox checked={formData.isMilitary} onChange={e => handleChange('isMilitary', e.target.checked)}>Là quân nhân</Checkbox>
                 <Checkbox checked={formData.isWoundedSoldier} onChange={e => handleChange('isWoundedSoldier', e.target.checked)}>Là thương binh, bệnh binh</Checkbox>
@@ -2716,15 +2716,15 @@ export const EmployeeProfileWizard: React.FC<Props> = ({ onDone, storage, initia
               {formData.isMilitary && (
                 <div className="k-form-grid-3">
                   <div>
-                    <label style={{ display: 'block', fontSize: 12.5, color: '#475569', marginBottom: 4 }}>Ngày nhập ngũ</label>
+                    <label style={{ display: 'block', fontSize: 12.5, color: 'var(--text-secondary, #475569)', marginBottom: 4 }}>Ngày nhập ngũ</label>
                     <Input type="date" value={formData.militaryEnlistDate} onChange={e => handleChange('militaryEnlistDate', e.target.value)} />
                   </div>
                   <div>
-                    <label style={{ display: 'block', fontSize: 12.5, color: '#475569', marginBottom: 4 }}>Binh chủng</label>
+                    <label style={{ display: 'block', fontSize: 12.5, color: 'var(--text-secondary, #475569)', marginBottom: 4 }}>Binh chủng</label>
                     <Select value={formData.militaryBranch} onChange={val => handleChange('militaryBranch', val)} options={MILITARY_BRANCH_OPTIONS} />
                   </div>
                   <div>
-                    <label style={{ display: 'block', fontSize: 12.5, color: '#475569', marginBottom: 4 }}>Cấp bậc quân sự</label>
+                    <label style={{ display: 'block', fontSize: 12.5, color: 'var(--text-secondary, #475569)', marginBottom: 4 }}>Cấp bậc quân sự</label>
                     <Select value={formData.militaryRank} onChange={val => handleChange('militaryRank', val)} options={MILITARY_RANK_OPTIONS} />
                   </div>
                 </div>
@@ -2737,24 +2737,24 @@ export const EmployeeProfileWizard: React.FC<Props> = ({ onDone, storage, initia
         {step === 11 && (
           <div className="k-form-grid-3">
             <div>
-              <label style={{ display: 'block', fontSize: 12.5, color: '#475569', marginBottom: 4 }}>Nhóm máu</label>
+              <label style={{ display: 'block', fontSize: 12.5, color: 'var(--text-secondary, #475569)', marginBottom: 4 }}>Nhóm máu</label>
               <Select value={formData.bloodType} onChange={val => handleChange('bloodType', val)} options={BLOOD_TYPE_OPTIONS} />
             </div>
             <div>
-              <label style={{ display: 'block', fontSize: 12.5, color: '#475569', marginBottom: 4 }}>Chiều cao</label>
+              <label style={{ display: 'block', fontSize: 12.5, color: 'var(--text-secondary, #475569)', marginBottom: 4 }}>Chiều cao</label>
               <Input value={formData.heightM} onChange={e => handleChange('heightM', e.target.value)} placeholder="VD: 1.75" />
             </div>
             <div>
-              <label style={{ display: 'block', fontSize: 12.5, color: '#475569', marginBottom: 4 }}>Cân nặng</label>
+              <label style={{ display: 'block', fontSize: 12.5, color: 'var(--text-secondary, #475569)', marginBottom: 4 }}>Cân nặng</label>
               <Input value={formData.weightKg} onChange={e => handleChange('weightKg', e.target.value)} placeholder="VD: 68" />
             </div>
 
             <div>
-              <label style={{ display: 'block', fontSize: 12.5, color: '#475569', marginBottom: 4 }}>Tình trạng sức khỏe</label>
+              <label style={{ display: 'block', fontSize: 12.5, color: 'var(--text-secondary, #475569)', marginBottom: 4 }}>Tình trạng sức khỏe</label>
               <Select value={formData.healthStatus} onChange={val => handleChange('healthStatus', val)} options={HEALTH_STATUS_OPTIONS} />
             </div>
             <div style={{ gridColumn: 'span 2' }}>
-              <label style={{ display: 'block', fontSize: 12.5, color: '#475569', marginBottom: 4 }}>Lưu ý y tế</label>
+              <label style={{ display: 'block', fontSize: 12.5, color: 'var(--text-secondary, #475569)', marginBottom: 4 }}>Lưu ý y tế</label>
               <Input value={formData.medicalNote} onChange={e => handleChange('medicalNote', e.target.value)} placeholder="VD: Sức khỏe loại 1" />
             </div>
           </div>
@@ -2799,7 +2799,7 @@ export const EmployeeProfileWizard: React.FC<Props> = ({ onDone, storage, initia
                     alignItems: 'center',
                     gap: 4,
                     flexShrink: 0,
-                    fontWeight: 500,
+                    fontWeight: 400,
                   }}
                 >
                   Xem lời nhắn
@@ -2809,26 +2809,26 @@ export const EmployeeProfileWizard: React.FC<Props> = ({ onDone, storage, initia
 
             {/* 1. Kích cỡ may sẵn */}
             <div>
-              <div style={{ fontSize: 13.5, fontWeight: 600, color: '#1E293B', marginBottom: 10 }}>
+              <div style={{ fontSize: 13.5, fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginBottom: 10 }}>
                 Kích cỡ may sẵn
               </div>
               <div className="k-form-grid-4">
                 <div>
-                  <label style={{ display: 'block', fontSize: 12.5, color: '#475569', marginBottom: 4 }}>Áo</label>
+                  <label style={{ display: 'block', fontSize: 12.5, color: 'var(--text-secondary, #475569)', marginBottom: 4 }}>Áo</label>
                   <Select value={formData.shirtLetter} onChange={val => handleChange('shirtLetter', val)} options={SHIRT_SIZE_OPTIONS} />
                 </div>
                 {formData.gender === 'Nữ' && (
                   <div>
-                    <label style={{ display: 'block', fontSize: 12.5, color: '#475569', marginBottom: 4 }}>Zuýp</label>
+                    <label style={{ display: 'block', fontSize: 12.5, color: 'var(--text-secondary, #475569)', marginBottom: 4 }}>Zuýp</label>
                     <Select value={formData.skirtLetter} onChange={val => handleChange('skirtLetter', val)} options={SKIRT_SIZE_OPTIONS} />
                   </div>
                 )}
                 <div>
-                  <label style={{ display: 'block', fontSize: 12.5, color: '#475569', marginBottom: 4 }}>Quần</label>
+                  <label style={{ display: 'block', fontSize: 12.5, color: 'var(--text-secondary, #475569)', marginBottom: 4 }}>Quần</label>
                   <Select value={formData.pantsLetter} onChange={val => handleChange('pantsLetter', val)} options={PANTS_SIZE_OPTIONS} />
                 </div>
                 <div>
-                  <label style={{ display: 'block', fontSize: 12.5, color: '#475569', marginBottom: 4 }}>Đồ bảo hộ</label>
+                  <label style={{ display: 'block', fontSize: 12.5, color: 'var(--text-secondary, #475569)', marginBottom: 4 }}>Đồ bảo hộ</label>
                   <Select value={formData.ppeLetter} onChange={val => handleChange('ppeLetter', val)} options={PPE_SIZE_OPTIONS} />
                 </div>
               </div>
@@ -2836,43 +2836,43 @@ export const EmployeeProfileWizard: React.FC<Props> = ({ onDone, storage, initia
 
             {/* 2. Kích thước may đo */}
             <div>
-              <div style={{ fontSize: 13.5, fontWeight: 600, color: '#1E293B', marginBottom: 10 }}>
+              <div style={{ fontSize: 13.5, fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginBottom: 10 }}>
                 Kích thước may đo
               </div>
 
               <div className="k-form-grid-3">
                 <div>
-                  <label style={{ display: 'block', fontSize: 12.5, color: '#475569', marginBottom: 4 }}>Rộng vai</label>
+                  <label style={{ display: 'block', fontSize: 12.5, color: 'var(--text-secondary, #475569)', marginBottom: 4 }}>Rộng vai</label>
                   <Input value={formData.shoulderWidth} onChange={e => handleChange('shoulderWidth', e.target.value)} />
                 </div>
                 <div>
-                  <label style={{ display: 'block', fontSize: 12.5, color: '#475569', marginBottom: 4 }}>Dài tay</label>
+                  <label style={{ display: 'block', fontSize: 12.5, color: 'var(--text-secondary, #475569)', marginBottom: 4 }}>Dài tay</label>
                   <Input value={formData.sleeveLength} onChange={e => handleChange('sleeveLength', e.target.value)} />
                 </div>
                 <div>
-                  <label style={{ display: 'block', fontSize: 12.5, color: '#475569', marginBottom: 4 }}>Dài áo</label>
+                  <label style={{ display: 'block', fontSize: 12.5, color: 'var(--text-secondary, #475569)', marginBottom: 4 }}>Dài áo</label>
                   <Input value={formData.shirtLength} onChange={e => handleChange('shirtLength', e.target.value)} />
                 </div>
 
                 <div>
-                  <label style={{ display: 'block', fontSize: 12.5, color: '#475569', marginBottom: 4 }}>Vòng ngực</label>
+                  <label style={{ display: 'block', fontSize: 12.5, color: 'var(--text-secondary, #475569)', marginBottom: 4 }}>Vòng ngực</label>
                   <Input value={formData.chestCircumference} onChange={e => handleChange('chestCircumference', e.target.value)} />
                 </div>
                 <div>
-                  <label style={{ display: 'block', fontSize: 12.5, color: '#475569', marginBottom: 4 }}>Vòng eo</label>
+                  <label style={{ display: 'block', fontSize: 12.5, color: 'var(--text-secondary, #475569)', marginBottom: 4 }}>Vòng eo</label>
                   <Input value={formData.waistCircumference} onChange={e => handleChange('waistCircumference', e.target.value)} />
                 </div>
                 <div>
-                  <label style={{ display: 'block', fontSize: 12.5, color: '#475569', marginBottom: 4 }}>Vòng mông</label>
+                  <label style={{ display: 'block', fontSize: 12.5, color: 'var(--text-secondary, #475569)', marginBottom: 4 }}>Vòng mông</label>
                   <Input value={formData.hipCircumference} onChange={e => handleChange('hipCircumference', e.target.value)} />
                 </div>
 
                 <div>
-                  <label style={{ display: 'block', fontSize: 12.5, color: '#475569', marginBottom: 4 }}>Dài quần</label>
+                  <label style={{ display: 'block', fontSize: 12.5, color: 'var(--text-secondary, #475569)', marginBottom: 4 }}>Dài quần</label>
                   <Input value={formData.pantsLength} onChange={e => handleChange('pantsLength', e.target.value)} />
                 </div>
                 <div>
-                  <label style={{ display: 'block', fontSize: 12.5, color: '#475569', marginBottom: 4 }}>Vòng đùi</label>
+                  <label style={{ display: 'block', fontSize: 12.5, color: 'var(--text-secondary, #475569)', marginBottom: 4 }}>Vòng đùi</label>
                   <Input value={formData.thighCircumference} onChange={e => handleChange('thighCircumference', e.target.value)} />
                 </div>
               </div>
@@ -2884,7 +2884,7 @@ export const EmployeeProfileWizard: React.FC<Props> = ({ onDone, storage, initia
         {step === 13 && (
           <div>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12, flexWrap: 'wrap', gap: 8 }}>
-              <div style={{ fontSize: 13, color: '#64748B' }}>
+              <div style={{ fontSize: 13, color: 'var(--text-muted, #64748B)' }}>
                 Danh sách tài khoản ngân hàng nhận lương &amp; thông tin thanh toán
               </div>
               <Button
@@ -2900,43 +2900,43 @@ export const EmployeeProfileWizard: React.FC<Props> = ({ onDone, storage, initia
             <div style={{ overflowX: 'auto', WebkitOverflowScrolling: 'touch' }}>
               <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13, textAlign: 'left', minWidth: 700 }}>
                 <thead>
-                  <tr style={{ background: '#F8FAFC', color: '#475569', fontWeight: 600 }}>
-                    <th style={{ padding: '10px 12px', borderBottom: '1px solid #E2E8F0', width: 45 }}>STT</th>
-                    <th style={{ padding: '10px 12px', borderBottom: '1px solid #E2E8F0' }}>Ngân hàng</th>
-                    <th style={{ padding: '10px 12px', borderBottom: '1px solid #E2E8F0' }}>Số tài khoản</th>
-                    <th style={{ padding: '10px 12px', borderBottom: '1px solid #E2E8F0' }}>Chủ tài khoản</th>
-                    <th style={{ padding: '10px 12px', borderBottom: '1px solid #E2E8F0' }}>Chi nhánh</th>
-                    <th style={{ padding: '10px 12px', borderBottom: '1px solid #E2E8F0' }}>Loại</th>
-                    <th style={{ padding: '10px 12px', borderBottom: '1px solid #E2E8F0' }}>Trạng thái</th>
-                    <th style={{ padding: '10px 12px', borderBottom: '1px solid #E2E8F0', textAlign: 'center', width: 80 }}>Thao tác</th>
+                  <tr style={{ background: 'var(--bg-subtle, #F8FAFC)', color: 'var(--text-secondary, #475569)', fontWeight: 400 }}>
+                    <th style={{ padding: '10px 12px', borderBottom: '1px solid var(--border-color, #E2E8F0)', width: 45 }}>STT</th>
+                    <th style={{ padding: '10px 12px', borderBottom: '1px solid var(--border-color, #E2E8F0)' }}>Ngân hàng</th>
+                    <th style={{ padding: '10px 12px', borderBottom: '1px solid var(--border-color, #E2E8F0)' }}>Số tài khoản</th>
+                    <th style={{ padding: '10px 12px', borderBottom: '1px solid var(--border-color, #E2E8F0)' }}>Chủ tài khoản</th>
+                    <th style={{ padding: '10px 12px', borderBottom: '1px solid var(--border-color, #E2E8F0)' }}>Chi nhánh</th>
+                    <th style={{ padding: '10px 12px', borderBottom: '1px solid var(--border-color, #E2E8F0)' }}>Loại</th>
+                    <th style={{ padding: '10px 12px', borderBottom: '1px solid var(--border-color, #E2E8F0)' }}>Trạng thái</th>
+                    <th style={{ padding: '10px 12px', borderBottom: '1px solid var(--border-color, #E2E8F0)', textAlign: 'center', width: 80 }}>Thao tác</th>
                   </tr>
                 </thead>
                 <tbody>
                   {bankList.map((acc, index) => (
-                    <tr key={acc.id} style={{ borderBottom: '1px solid #F1F5F9' }}>
-                      <td style={{ padding: '10px 12px', color: '#64748B' }}>{index + 1}</td>
-                      <td style={{ padding: '10px 12px', fontWeight: 600, color: '#1E293B' }}>
+                    <tr key={acc.id} style={{ borderBottom: '1px solid var(--border-color, #E2E8F0)' }}>
+                      <td style={{ padding: '10px 12px', color: 'var(--text-muted, #64748B)' }}>{index + 1}</td>
+                      <td style={{ padding: '10px 12px', fontWeight: 400, color: 'var(--text-primary, #0F172A)' }}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                           <BankOutlined style={{ color: '#009688' }} />
                           <span>{acc?.bankName || '--'}</span>
                         </div>
                       </td>
-                      <td style={{ padding: '10px 12px', fontWeight: 600, color: '#009688' }}>{acc?.accountNumber || '--'}</td>
-                      <td style={{ padding: '10px 12px', color: '#334155' }}>{acc?.accountHolder || '--'}</td>
-                      <td style={{ padding: '10px 12px', color: '#334155' }}>{acc?.branch || '--'}</td>
+                      <td style={{ padding: '10px 12px', fontWeight: 400, color: '#009688' }}>{acc?.accountNumber || '--'}</td>
+                      <td style={{ padding: '10px 12px', color: 'var(--text-secondary, #475569)' }}>{acc?.accountHolder || '--'}</td>
+                      <td style={{ padding: '10px 12px', color: 'var(--text-secondary, #475569)' }}>{acc?.branch || '--'}</td>
                       <td style={{ padding: '10px 12px' }}>
                         {acc?.isPrimary ? (
-                          <span style={{ background: '#DCFCE7', color: '#16A34A', padding: '2px 8px', borderRadius: 4, fontSize: 12, fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                          <span style={{ background: '#DCFCE7', color: '#16A34A', padding: '2px 8px', borderRadius: 4, fontSize: 12, fontWeight: 400, display: 'inline-flex', alignItems: 'center', gap: 4 }}>
                             <CheckCircleOutlined /> Nhận lương chính
                           </span>
                         ) : (
-                          <span style={{ background: '#F1F5F9', color: '#64748B', padding: '2px 8px', borderRadius: 4, fontSize: 12 }}>
+                          <span style={{ background: 'var(--bg-subtle, #F8FAFC)', color: 'var(--text-muted, #64748B)', padding: '2px 8px', borderRadius: 4, fontSize: 12 }}>
                             Phụ
                           </span>
                         )}
                       </td>
                       <td style={{ padding: '10px 12px' }}>
-                        <span style={{ background: '#DCFCE7', color: '#16A34A', padding: '2px 8px', borderRadius: 4, fontSize: 12, fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                        <span style={{ background: '#DCFCE7', color: '#16A34A', padding: '2px 8px', borderRadius: 4, fontSize: 12, fontWeight: 400, display: 'inline-flex', alignItems: 'center', gap: 4 }}>
                           <CheckCircleOutlined /> {acc.status}
                         </span>
                       </td>
@@ -2945,7 +2945,7 @@ export const EmployeeProfileWizard: React.FC<Props> = ({ onDone, storage, initia
                           <button
                             onClick={() => handleOpenEditBank(acc)}
                             title="Sửa"
-                            style={{ background: 'transparent', border: '1px solid #E2E8F0', borderRadius: 4, padding: '4px 7px', cursor: 'pointer', color: '#009688' }}
+                            style={{ background: 'transparent', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 4, padding: '4px 7px', cursor: 'pointer', color: '#009688' }}
                           >
                             <EditOutlined style={{ fontSize: 13 }} />
                           </button>
@@ -3000,7 +3000,7 @@ export const EmployeeProfileWizard: React.FC<Props> = ({ onDone, storage, initia
             borderRadius: 6,
             height: 36,
             fontSize: 13,
-            fontWeight: 600,
+            fontWeight: 400,
             padding: '0 20px',
             cursor: (isNextDisabled || finishing) ? 'not-allowed' : 'pointer',
             display: 'inline-flex',
@@ -3036,39 +3036,39 @@ export const EmployeeProfileWizard: React.FC<Props> = ({ onDone, storage, initia
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12, paddingTop: 10 }}>
           <div className="k-form-grid-2">
             <div>
-              <label style={{ display: 'block', fontSize: 12.5, color: '#475569', marginBottom: 4 }}>Họ và tên *</label>
+              <label style={{ display: 'block', fontSize: 12.5, color: 'var(--text-secondary, #475569)', marginBottom: 4 }}>Họ và tên *</label>
               <Input value={familyForm.name} onChange={e => setFamilyForm({ ...familyForm, name: e.target.value })} placeholder="Nhập họ và tên..." />
             </div>
             <div>
-              <label style={{ display: 'block', fontSize: 12.5, color: '#475569', marginBottom: 4 }}>Quan hệ</label>
+              <label style={{ display: 'block', fontSize: 12.5, color: 'var(--text-secondary, #475569)', marginBottom: 4 }}>Quan hệ</label>
               <Select value={familyForm.relation} onChange={v => setFamilyForm({ ...familyForm, relation: v })} options={EMERGENCY_RELATION_OPTIONS} />
             </div>
           </div>
           <div className="k-form-grid-2">
             <div>
-              <label style={{ display: 'block', fontSize: 12.5, color: '#475569', marginBottom: 4 }}>Giới tính</label>
+              <label style={{ display: 'block', fontSize: 12.5, color: 'var(--text-secondary, #475569)', marginBottom: 4 }}>Giới tính</label>
               <Select value={familyForm.gender} onChange={v => setFamilyForm({ ...familyForm, gender: v })} options={GENDER_OPTIONS} />
             </div>
             <div>
-              <label style={{ display: 'block', fontSize: 12.5, color: '#475569', marginBottom: 4 }}>Ngày sinh</label>
+              <label style={{ display: 'block', fontSize: 12.5, color: 'var(--text-secondary, #475569)', marginBottom: 4 }}>Ngày sinh</label>
               <Input type="date" value={familyForm.birthDate} onChange={e => setFamilyForm({ ...familyForm, birthDate: e.target.value })} />
             </div>
           </div>
           <div className="k-form-grid-2">
             <div>
-              <label style={{ display: 'block', fontSize: 12.5, color: '#475569', marginBottom: 4 }}>Định danh</label>
+              <label style={{ display: 'block', fontSize: 12.5, color: 'var(--text-secondary, #475569)', marginBottom: 4 }}>Định danh</label>
               <Input value={familyForm.idNumber} onChange={e => setFamilyForm({ ...familyForm, idNumber: e.target.value })} />
             </div>
             <div>
-              <label style={{ display: 'block', fontSize: 12.5, color: '#475569', marginBottom: 4 }}>Số điện thoại</label>
+              <label style={{ display: 'block', fontSize: 12.5, color: 'var(--text-secondary, #475569)', marginBottom: 4 }}>Số điện thoại</label>
               <Input value={familyForm.phone} onChange={e => setFamilyForm({ ...familyForm, phone: e.target.value })} />
             </div>
           </div>
           <div>
-            <label style={{ display: 'block', fontSize: 12.5, color: '#475569', marginBottom: 4 }}>Nghề nghiệp</label>
+            <label style={{ display: 'block', fontSize: 12.5, color: 'var(--text-secondary, #475569)', marginBottom: 4 }}>Nghề nghiệp</label>
             <Input value={familyForm.job} onChange={e => setFamilyForm({ ...familyForm, job: e.target.value })} />
           </div>
-          <div style={{ marginTop: 6, fontSize: 12.5, color: '#64748B' }}>
+          <div style={{ marginTop: 6, fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>
             Đăng ký người phụ thuộc để giảm trừ gia cảnh ở mục Thông tin gia đình trong hồ sơ cá nhân, nơi nhập đủ mã số thuế, ngày bắt đầu và căn cứ phụ thuộc.
           </div>
         </div>
@@ -3086,7 +3086,7 @@ export const EmployeeProfileWizard: React.FC<Props> = ({ onDone, storage, initia
       >
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12, paddingTop: 10 }}>
           <div>
-            <label style={{ display: 'block', fontSize: 12.5, color: '#475569', marginBottom: 4 }}>Tên ngân hàng</label>
+            <label style={{ display: 'block', fontSize: 12.5, color: 'var(--text-secondary, #475569)', marginBottom: 4 }}>Tên ngân hàng</label>
             <Select
               value={bankForm.bankName}
               onChange={v => setBankForm({ ...bankForm, bankName: v })}
@@ -3107,16 +3107,16 @@ export const EmployeeProfileWizard: React.FC<Props> = ({ onDone, storage, initia
           </div>
           <div className="k-form-grid-2">
             <div>
-              <label style={{ display: 'block', fontSize: 12.5, color: '#475569', marginBottom: 4 }}>Số tài khoản *</label>
+              <label style={{ display: 'block', fontSize: 12.5, color: 'var(--text-secondary, #475569)', marginBottom: 4 }}>Số tài khoản *</label>
               <Input value={bankForm.accountNumber} onChange={e => setBankForm({ ...bankForm, accountNumber: e.target.value })} placeholder="VD: 0071000998822" />
             </div>
             <div>
-              <label style={{ display: 'block', fontSize: 12.5, color: '#475569', marginBottom: 4 }}>Chi nhánh</label>
+              <label style={{ display: 'block', fontSize: 12.5, color: 'var(--text-secondary, #475569)', marginBottom: 4 }}>Chi nhánh</label>
               <Input value={bankForm.branch} onChange={e => setBankForm({ ...bankForm, branch: e.target.value })} placeholder="VD: Chi nhánh Tân Định" />
             </div>
           </div>
           <div>
-            <label style={{ display: 'block', fontSize: 12.5, color: '#475569', marginBottom: 4 }}>Chủ tài khoản</label>
+            <label style={{ display: 'block', fontSize: 12.5, color: 'var(--text-secondary, #475569)', marginBottom: 4 }}>Chủ tài khoản</label>
             <Input value={bankForm.accountHolder} onChange={e => setBankForm({ ...bankForm, accountHolder: e.target.value })} />
           </div>
           <div style={{ marginTop: 6 }}>
@@ -3132,7 +3132,7 @@ export const EmployeeProfileWizard: React.FC<Props> = ({ onDone, storage, initia
         open={isFemaleTailorModalOpen}
         onCancel={() => setIsFemaleTailorModalOpen(false)}
         title={
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: '#D81B60', fontSize: 16, fontWeight: 700 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: '#D81B60', fontSize: 16, fontWeight: 400 }}>
             <span><HeartOutlined style={{ color: '#D81B60' }} /></span><span>Xin lỗi bạn nhiều nhaa!!</span>
           </div>
         }
@@ -3198,11 +3198,11 @@ export const EmployeeProfileWizard: React.FC<Props> = ({ onDone, storage, initia
               padding: '0 4px',
             }}
           >
-            <p style={{ margin: 0, color: '#374151', fontSize: 13.5, fontWeight: 500 }}>
+            <p style={{ margin: 0, color: 'var(--text-secondary, #475569)', fontSize: 13.5, fontWeight: 400 }}>
               Thông số trang phục để bên may đo chuẩn form và vừa vặn nhất cho bạn á!! ,bạn cho tui xin lỗi vì tui hỏi hơi tế nhị nhá.
             </p>
-            <div style={{ marginTop: 8, fontSize: 12.5, color: '#E91E63', fontWeight: 500 }}>
-              Bạn có thể bấm <strong>"Tiếp theo"</strong> để tiếp tục mà không cần nhập gì nhé ~
+            <div style={{ marginTop: 8, fontSize: 12.5, color: '#E91E63', fontWeight: 400 }}>
+              Bạn có thể bấm <span>"Tiếp theo"</span> để tiếp tục mà không cần nhập gì nhé ~
             </div>
 
             {/* Chữ ký Phó Giám Đốc căn phải */}
@@ -3212,10 +3212,10 @@ export const EmployeeProfileWizard: React.FC<Props> = ({ onDone, storage, initia
                 alt="Chữ ký"
                 style={{ width: 105, height: 'auto', objectFit: 'contain', marginBottom: 0, userSelect: 'none' }}
               />
-              <div style={{ fontWeight: 700, fontSize: 13.5, color: '#1E293B' }}>
+              <div style={{ fontWeight: 400, fontSize: 13.5, color: 'var(--text-primary, #0F172A)' }}>
                 Nguyễn Đức Đại Sơn
               </div>
-              <div style={{ fontSize: 12, color: '#64748B', fontWeight: 500 }}>
+              <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>
                 Phó Giám Đốc
               </div>
             </div>

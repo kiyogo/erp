@@ -121,10 +121,10 @@ export const EmployeeNotificationsModule: React.FC = () => {
             <BellOutlined />
           </div>
           <div>
-            <h1 style={{ margin: 0, fontSize: 18, fontWeight: 600, color: '#212121' }}>
+            <h1 style={{ margin: 0, fontSize: 18, fontWeight: 400, color: 'var(--text-primary, #0F172A)' }}>
               Thông báo hệ thống
             </h1>
-            <div style={{ fontSize: 12.5, color: '#757575', marginTop: 2 }}>
+            <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>
               Danh sách toàn bộ thông báo và cập nhật quan trọng gửi tới bạn
             </div>
           </div>
@@ -160,8 +160,8 @@ export const EmployeeNotificationsModule: React.FC = () => {
       {/* Main List Container */}
       <div
         style={{
-          background: '#FFFFFF',
-          border: '1px solid #E0E0E0',
+          background: 'var(--bg-surface, #FFFFFF)',
+          border: '1px solid var(--border-color, #E2E8F0)',
           borderRadius: 8,
           overflow: 'hidden',
           boxShadow: '0 1px 3px rgba(0, 0, 0, 0.04)',
@@ -170,7 +170,7 @@ export const EmployeeNotificationsModule: React.FC = () => {
         {filteredNotifications.length === 0 ? (
           <div style={{ padding: '60px 20px', textAlign: 'center', color: '#9E9E9E' }}>
             <BellOutlined style={{ fontSize: 36, color: '#BDBDBD', marginBottom: 12, display: 'block' }} />
-            <div style={{ fontSize: 14, fontWeight: 500, color: '#616161' }}>Không có thông báo nào</div>
+            <div style={{ fontSize: 14, fontWeight: 400, color: '#616161' }}>Không có thông báo nào</div>
             <div style={{ fontSize: 12.5, color: '#9E9E9E', marginTop: 4 }}>
               Các thông báo mới từ hệ thống sẽ hiển thị tại đây
             </div>
@@ -221,7 +221,7 @@ export const EmployeeNotificationsModule: React.FC = () => {
                         <span
                           style={{
                             fontSize: 14,
-                            fontWeight: item.unread ? 600 : 500,
+                            fontWeight: 400,
                             color: item.unread ? '#00796B' : '#1E293B',
                             overflow: 'hidden',
                             textOverflow: 'ellipsis',
@@ -236,7 +236,7 @@ export const EmployeeNotificationsModule: React.FC = () => {
                               background: '#DCFCE7',
                               color: '#16A34A',
                               fontSize: 11,
-                              fontWeight: 600,
+                              fontWeight: 400,
                               padding: '1px 6px',
                               borderRadius: 4,
                             }}
@@ -254,7 +254,7 @@ export const EmployeeNotificationsModule: React.FC = () => {
                     <div
                       style={{
                         fontSize: 13,
-                        color: '#475569',
+                        color: 'var(--text-secondary, #475569)',
                         marginTop: 4,
                         lineHeight: 1.5,
                       }}
@@ -277,7 +277,7 @@ export const EmployeeNotificationsModule: React.FC = () => {
                             onClick={(e) => handleMarkAsRead(item.id, e)}
                             style={{
                               color: '#009688',
-                              fontWeight: 600,
+                              fontWeight: 400,
                               cursor: 'pointer',
                               display: 'inline-flex',
                               alignItems: 'center',
@@ -293,7 +293,7 @@ export const EmployeeNotificationsModule: React.FC = () => {
                         <span
                           style={{
                             color: '#009688',
-                            fontWeight: 500,
+                            fontWeight: 400,
                             display: 'inline-flex',
                             alignItems: 'center',
                             gap: 4,

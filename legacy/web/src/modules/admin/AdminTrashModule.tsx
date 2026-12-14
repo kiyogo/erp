@@ -86,8 +86,8 @@ export const AdminTrashModule: React.FC = () => {
       key: 'label',
       render: (label: string, item: AdminTrashItem) => (
         <div>
-          <div style={{ fontWeight: 650, color: '#0F172A' }}>{label}</div>
-          <div style={{ fontSize: 11.5, color: '#64748B', marginTop: 3 }}>{item.recordKey}</div>
+          <div style={{ fontWeight: 650, color: 'var(--text-primary, #0F172A)' }}>{label}</div>
+          <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)', marginTop: 3 }}>{item.recordKey}</div>
         </div>
       ),
     },
@@ -98,8 +98,8 @@ export const AdminTrashModule: React.FC = () => {
       title: 'Thao tác', key: 'actions', width: 205,
       render: (_: unknown, item: AdminTrashItem) => (
         <div style={{ display: 'flex', gap: 7 }}>
-          <Button size="small" icon={<RollbackOutlined />} disabled={Boolean(busyItemId)} loading={busyItemId === item.id} onClick={() => void restore(item)}>Khôi phục</Button>
-          <Button size="small" danger icon={<DeleteOutlined />} disabled={Boolean(busyItemId)} onClick={() => permanentlyDelete(item)}>Xóa vĩnh viễn</Button>
+          <Button icon={<RollbackOutlined />} disabled={Boolean(busyItemId)} loading={busyItemId === item.id} onClick={() => void restore(item)}>Khôi phục</Button>
+          <Button danger icon={<DeleteOutlined />} disabled={Boolean(busyItemId)} onClick={() => permanentlyDelete(item)}>Xóa vĩnh viễn</Button>
         </div>
       ),
     },
@@ -110,8 +110,8 @@ export const AdminTrashModule: React.FC = () => {
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 14 }}>
         <DeleteOutlined style={{ fontSize: 21, color: '#009688' }} />
         <div>
-          <div style={{ fontSize: 18, fontWeight: 700, color: '#0F172A' }}>Thùng rác</div>
-          <div style={{ fontSize: 12, color: '#64748B' }}>Bản ghi bị xóa qua collections API có thể được khôi phục hoặc xóa vĩnh viễn.</div>
+          <div style={{ fontSize: 18, fontWeight: 400, color: 'var(--text-primary, #0F172A)' }}>Thùng rác</div>
+          <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>Bản ghi bị xóa qua collections API có thể được khôi phục hoặc xóa vĩnh viễn.</div>
         </div>
       </div>
 
@@ -123,10 +123,10 @@ export const AdminTrashModule: React.FC = () => {
         <Button icon={<ReloadOutlined />} onClick={() => void loadItems()} loading={loading}>Làm mới</Button>
       </div>
 
-      <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, overflow: 'hidden' }}>
+      <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, overflow: 'hidden' }}>
         <KTable dataSource={items} columns={columns} rowKey="id" pagination={false} locale={{ emptyText: loading ? 'Đang tải thùng rác...' : 'Thùng rác đang trống.' }} />
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap', padding: '12px 14px' }}>
-          <span style={{ fontSize: 12.5, color: '#64748B' }}>{total ? `Hiển thị ${(page - 1) * pageSize + 1}–${Math.min(page * pageSize, total)} trên ${total.toLocaleString('vi-VN')} bản ghi` : 'Không có bản ghi'}</span>
+          <span style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>{total ? `Hiển thị ${(page - 1) * pageSize + 1}–${Math.min(page * pageSize, total)} trên ${total.toLocaleString('vi-VN')} bản ghi` : 'Không có bản ghi'}</span>
           <Pagination current={page} pageSize={pageSize} total={total} showSizeChanger disabled={loading || Boolean(busyItemId)} onChange={(nextPage, nextSize) => { setPage(nextPage); setPageSize(nextSize); }} />
         </div>
       </div>

@@ -81,8 +81,8 @@ export const AdminAuditLogsModule: React.FC = () => {
       width: 260,
       render: (_: unknown, record: AuditLogEntry) => (
         <div>
-          <div style={{ fontWeight: 700, color: '#009688', fontSize: 12, wordBreak: 'break-all' }}>{record.eventId || record.id}</div>
-          <div style={{ fontSize: 11.5, color: '#64748B', marginTop: 3 }}>{record.timestamp}</div>
+          <div style={{ fontWeight: 400, color: '#009688', fontSize: 12, wordBreak: 'break-all' }}>{record.eventId || record.id}</div>
+          <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)', marginTop: 3 }}>{record.timestamp}</div>
         </div>
       ),
     },
@@ -93,22 +93,22 @@ export const AdminAuditLogsModule: React.FC = () => {
       width: 220,
       render: (user: string, record: AuditLogEntry) => (
         <div>
-          <div style={{ fontWeight: 600, color: '#0F172A', display: 'flex', alignItems: 'center', gap: 5 }}>
+          <div style={{ fontWeight: 400, color: 'var(--text-primary, #0F172A)', display: 'flex', alignItems: 'center', gap: 5 }}>
             <UserOutlined style={{ color: '#009688' }} /> {user || 'Hệ thống'}
           </div>
-          <div style={{ fontSize: 11.5, color: '#64748B', marginTop: 3 }}>{record.role || 'Hệ thống'}</div>
+          <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)', marginTop: 3 }}>{record.role || 'Hệ thống'}</div>
         </div>
       ),
     },
     { title: 'Hành động', dataIndex: 'action', key: 'action', render: (action: string, record: AuditLogEntry) => actionTag(action, record.module) },
     { title: 'Phân hệ', dataIndex: 'module', key: 'module', width: 180, render: (module: string) => <Tag color="blue">{module || 'Hệ thống'}</Tag> },
-    { title: 'Đối tượng và nội dung', dataIndex: 'detail', key: 'detail', render: (detail: string) => <span style={{ fontSize: 12.5, color: '#334155', overflowWrap: 'anywhere' }}>{detail || 'Không có mô tả'}</span> },
+    { title: 'Đối tượng và nội dung', dataIndex: 'detail', key: 'detail', render: (detail: string) => <span style={{ fontSize: 12.5, color: 'var(--text-secondary, #475569)', overflowWrap: 'anywhere' }}>{detail || 'Không có mô tả'}</span> },
     {
       title: 'Chi tiết',
       key: 'actions',
       width: 100,
       render: (_: unknown, record: AuditLogEntry) => (
-        <Button size="small" icon={<EyeOutlined />} onClick={() => { setSelectedLog(record); setDrawerOpen(true); }}>
+        <Button icon={<EyeOutlined />} onClick={() => { setSelectedLog(record); setDrawerOpen(true); }}>
           Xem
         </Button>
       ),
@@ -166,38 +166,38 @@ export const AdminAuditLogsModule: React.FC = () => {
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 14 }}>
         <AuditOutlined style={{ fontSize: 21, color: '#009688' }} />
         <div>
-          <div style={{ fontSize: 18, fontWeight: 700, color: '#0F172A' }}>Nhật ký kiểm toán</div>
-          <div style={{ fontSize: 12, color: '#64748B' }}>Dữ liệu lấy từ nhật ký máy chủ, có phân trang và lọc theo nội dung.</div>
+          <div style={{ fontSize: 18, fontWeight: 400, color: 'var(--text-primary, #0F172A)' }}>Nhật ký kiểm toán</div>
+          <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>Dữ liệu lấy từ nhật ký máy chủ, có phân trang và lọc theo nội dung.</div>
         </div>
       </div>
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: 14, marginBottom: 16 }}>
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Bản ghi phù hợp bộ lọc</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#009688', marginTop: 4 }}>{total.toLocaleString('vi-VN')}</div>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Bản ghi phù hợp bộ lọc</div>
+          <div style={{ fontSize: 24, fontWeight: 400, color: '#009688', marginTop: 4 }}>{total.toLocaleString('vi-VN')}</div>
         </div>
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Thao tác nhạy cảm trong trang</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#EA580C', marginTop: 4 }}>{sensitiveCount}</div>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Thao tác nhạy cảm trong trang</div>
+          <div style={{ fontSize: 24, fontWeight: 400, color: '#EA580C', marginTop: 4 }}>{sensitiveCount}</div>
         </div>
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Tạo dữ liệu trong trang</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#16A34A', marginTop: 4 }}>{createCount}</div>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Tạo dữ liệu trong trang</div>
+          <div style={{ fontSize: 24, fontWeight: 400, color: '#16A34A', marginTop: 4 }}>{createCount}</div>
         </div>
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Trang đang xem</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#1E40AF', marginTop: 4 }}>{totalPages ? `${page} / ${totalPages}` : '0 / 0'}</div>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Trang đang xem</div>
+          <div style={{ fontSize: 24, fontWeight: 400, color: '#009688', marginTop: 4 }}>{totalPages ? `${page} / ${totalPages}` : '0 / 0'}</div>
         </div>
       </div>
 
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12, flexWrap: 'wrap', gap: 10 }}>
         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
           {tabs.map(tab => (
-            <Button key={tab.key} size="small" icon={tab.icon} onClick={() => { setFilterTab(tab.key); setPage(1); }} style={{
+            <Button key={tab.key} icon={tab.icon} onClick={() => { setFilterTab(tab.key); setPage(1); }} style={{
               backgroundColor: filterTab === tab.key ? '#E0F2F1' : '#FFFFFF',
               borderColor: filterTab === tab.key ? '#009688' : '#CBD5E1',
               color: filterTab === tab.key ? '#00796B' : '#475569',
-              fontWeight: filterTab === tab.key ? 700 : 500,
+              fontWeight: 400,
             }}>{tab.label}</Button>
           ))}
         </div>
@@ -211,7 +211,7 @@ export const AdminAuditLogsModule: React.FC = () => {
       <div className="transparent-table-card">
         <KTable dataSource={logs} columns={columns} rowKey="key" pagination={false} locale={{ emptyText: loading ? 'Đang tải nhật ký...' : 'Không có nhật ký phù hợp.' }} />
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap', padding: '12px 14px' }}>
-          <span style={{ fontSize: 12.5, color: '#64748B' }}>{total ? `Hiển thị ${(page - 1) * pageSize + 1}–${Math.min(page * pageSize, total)} trên ${total.toLocaleString('vi-VN')} bản ghi` : 'Không có bản ghi'}</span>
+          <span style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>{total ? `Hiển thị ${(page - 1) * pageSize + 1}–${Math.min(page * pageSize, total)} trên ${total.toLocaleString('vi-VN')} bản ghi` : 'Không có bản ghi'}</span>
           <Pagination current={page} pageSize={pageSize} total={total} showSizeChanger disabled={loading} onChange={(nextPage, nextSize) => { setPage(nextPage); setPageSize(nextSize); }} />
         </div>
       </div>
@@ -219,21 +219,21 @@ export const AdminAuditLogsModule: React.FC = () => {
       <Drawer title="Chi tiết nhật ký kiểm toán" open={drawerOpen} onClose={() => setDrawerOpen(false)} width={600}>
         {selectedLog && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-            <div style={{ background: '#F8FAFC', padding: 16, borderRadius: 8, border: '1px solid #E2E8F0' }}>
-              <div style={{ fontSize: 12, color: '#009688', fontWeight: 800, overflowWrap: 'anywhere' }}>MÃ SỰ KIỆN: {selectedLog.eventId || selectedLog.id}</div>
-              <div style={{ fontSize: 16, fontWeight: 800, color: '#0F172A', marginTop: 5 }}>{selectedLog.action}</div>
-              <div style={{ fontSize: 12, color: '#64748B', marginTop: 5 }}>Thời gian: <strong>{selectedLog.timestamp}</strong></div>
+            <div style={{ background: 'var(--bg-subtle, #F8FAFC)', padding: 16, borderRadius: 8, border: '1px solid var(--border-color, #E2E8F0)' }}>
+              <div style={{ fontSize: 12, color: '#009688', fontWeight: 400, overflowWrap: 'anywhere' }}>MÃ SỰ KIỆN: {selectedLog.eventId || selectedLog.id}</div>
+              <div style={{ fontSize: 16, fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginTop: 5 }}>{selectedLog.action}</div>
+              <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 5 }}>Thời gian: <span>{selectedLog.timestamp}</span></div>
             </div>
-            <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 14, display: 'flex', flexDirection: 'column', gap: 8, color: '#334155', fontSize: 12.5 }}>
-              <div>Tài khoản: <strong>{selectedLog.user || 'Hệ thống'}</strong></div>
-              <div>Vai trò: <strong>{selectedLog.role || 'Hệ thống'}</strong></div>
-              <div>Phân hệ: <strong>{selectedLog.module || 'Hệ thống'}</strong></div>
-              <div>Mã đối tượng: <strong>{selectedLog.resourceId || 'Không có'}</strong></div>
-              <div>Nội dung: <strong>{selectedLog.detail || 'Không có mô tả'}</strong></div>
+            <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14, display: 'flex', flexDirection: 'column', gap: 8, color: 'var(--text-secondary, #475569)', fontSize: 12.5 }}>
+              <div>Tài khoản: <span>{selectedLog.user || 'Hệ thống'}</span></div>
+              <div>Vai trò: <span>{selectedLog.role || 'Hệ thống'}</span></div>
+              <div>Phân hệ: <span>{selectedLog.module || 'Hệ thống'}</span></div>
+              <div>Mã đối tượng: <span>{selectedLog.resourceId || 'Không có'}</span></div>
+              <div>Nội dung: <span>{selectedLog.detail || 'Không có mô tả'}</span></div>
             </div>
-            <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 14 }}>
-              <div style={{ fontSize: 13, fontWeight: 700, color: '#0F172A', marginBottom: 8 }}>Dữ liệu chi tiết do máy chủ ghi nhận</div>
-              <pre style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', maxHeight: 260, overflow: 'auto', fontFamily: 'monospace', fontSize: 11.5, color: '#334155', background: '#F8FAFC', padding: 10, borderRadius: 5 }}>{formatDetails(selectedLog)}</pre>
+            <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14 }}>
+              <div style={{ fontSize: 13, fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginBottom: 8 }}>Dữ liệu chi tiết do máy chủ ghi nhận</div>
+              <pre style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', maxHeight: 260, overflow: 'auto', fontFamily: 'monospace', fontSize: 11.5, color: 'var(--text-secondary, #475569)', background: 'var(--bg-subtle, #F8FAFC)', padding: 10, borderRadius: 5 }}>{formatDetails(selectedLog)}</pre>
             </div>
             <div style={{ display: 'flex', gap: 10 }}>
               <Button type="primary" style={{ flex: 1, backgroundColor: '#009688', borderColor: '#009688' }} icon={<PrinterOutlined />} onClick={printSelectedLog}>Tải biên bản PDF</Button>

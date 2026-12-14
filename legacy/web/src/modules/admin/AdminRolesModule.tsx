@@ -22,7 +22,7 @@ import { ROLE_ACTIONS } from './delegatedAccess';
 
 const EMPTY_OVERVIEW: AdminRolesOverview = { modules: [], actions: [], roles: [] };
 
-const cardStyle: React.CSSProperties = { background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' };
+const cardStyle: React.CSSProperties = { background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' };
 
 /** Mô tả phạm vi của vai trò từ ma trận quyền thật của nó. */
 const describeScope = (role: AdminRoleRecord, modules: AdminRolesOverview['modules']): string => {
@@ -156,10 +156,10 @@ export const AdminRolesModule: React.FC = () => {
       key: 'name',
       render: (_: any, record: AdminRoleRecord) => (
         <div>
-          <div style={{ color: '#0F172A', fontSize: 13.5, display: 'flex', alignItems: 'center', gap: 6 }}>
+          <div style={{ color: 'var(--text-primary, #0F172A)', fontSize: 13.5, display: 'flex', alignItems: 'center', gap: 6 }}>
             <SafetyCertificateOutlined style={{ color: '#009688' }} /> {record.name}
           </div>
-          <div style={{ fontSize: 11.5, color: '#64748B', marginTop: 2 }}>{record.description}</div>
+          <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>{record.description}</div>
         </div>
       ),
     },
@@ -174,14 +174,14 @@ export const AdminRolesModule: React.FC = () => {
       title: 'Phạm vi',
       dataIndex: 'scopeText',
       key: 'scopeText',
-      render: (text: string) => <span style={{ fontSize: 12.5, color: '#334155' }}>{text}</span>,
+      render: (text: string) => <span style={{ fontSize: 12.5, color: 'var(--text-secondary, #475569)' }}>{text}</span>,
     },
     {
       title: 'Số tài khoản',
       dataIndex: 'usersCount',
       key: 'usersCount',
       width: 150,
-      render: (count: number) => <span style={{ color: '#1E40AF', display: 'flex', alignItems: 'center', gap: 6 }}><UsergroupAddOutlined /> {count} tài khoản</span>,
+      render: (count: number) => <span style={{ color: '#009688', display: 'flex', alignItems: 'center', gap: 6 }}><UsergroupAddOutlined /> {count} tài khoản</span>,
     },
     {
       title: 'Trạng thái',
@@ -208,24 +208,24 @@ export const AdminRolesModule: React.FC = () => {
     <div style={{ padding: '16px 10px', width: '100%', boxSizing: 'border-box' }}>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 14, marginBottom: 16 }}>
         <div style={cardStyle}>
-          <div style={{ fontSize: 12.5, color: '#64748B' }}>Tổng số vai trò</div>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>Tổng số vai trò</div>
           <div style={{ fontSize: 24, color: '#009688', marginTop: 4 }}>{overview.roles.length} vai trò</div>
           <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>{overview.roles.length - customRoles.length} của hệ thống, {customRoles.length} nghiệp vụ</div>
         </div>
         <div style={cardStyle}>
-          <div style={{ fontSize: 12.5, color: '#64748B' }}>Vai trò nghiệp vụ</div>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>Vai trò nghiệp vụ</div>
           <div style={{ fontSize: 24, color: '#7C3AED', marginTop: 4 }}>{customRoles.length} vai trò</div>
           <div style={{ fontSize: 11.5, color: '#7C3AED', marginTop: 2 }}>{customRoles.filter((role) => role.status !== 'Kích hoạt').length} vai trò đang tạm khóa</div>
         </div>
         <div style={cardStyle}>
-          <div style={{ fontSize: 12.5, color: '#64748B' }}>Tài khoản giữ vai trò nghiệp vụ</div>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>Tài khoản giữ vai trò nghiệp vụ</div>
           <div style={{ fontSize: 24, color: '#16A34A', marginTop: 4 }}>{holders} tài khoản</div>
           <div style={{ fontSize: 11.5, color: '#16A34A', marginTop: 2 }}>Trên tổng {totalAccounts} tài khoản</div>
         </div>
         <div style={cardStyle}>
-          <div style={{ fontSize: 12.5, color: '#64748B' }}>Quản trị viên</div>
-          <div style={{ fontSize: 24, color: '#1E40AF', marginTop: 4 }}>{administrators} tài khoản</div>
-          <div style={{ fontSize: 11.5, color: '#1E40AF', marginTop: 2 }}>Toàn quyền, không giao được cho vai trò khác</div>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>Quản trị viên</div>
+          <div style={{ fontSize: 24, color: '#009688', marginTop: 4 }}>{administrators} tài khoản</div>
+          <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>Toàn quyền, không giao được cho vai trò khác</div>
         </div>
       </div>
 
@@ -234,7 +234,7 @@ export const AdminRolesModule: React.FC = () => {
           {[
             { key: 'all', label: 'Tất cả vai trò' },
             { key: 'system', label: 'Vai trò hệ thống', icon: <CrownOutlined style={{ color: '#F59E0B' }} /> },
-            { key: 'business', label: 'Vai trò nghiệp vụ', icon: <AuditOutlined style={{ color: '#64748B' }} /> },
+            { key: 'business', label: 'Vai trò nghiệp vụ', icon: <AuditOutlined style={{ color: 'var(--text-muted, #64748B)' }} /> },
           ].map((tab) => (
             <Button
               key={tab.key}
@@ -309,18 +309,18 @@ export const AdminRolesModule: React.FC = () => {
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <div>
                 <div style={{ fontSize: 13, color: '#009688' }}>Mã vai trò: {selectedRole.roleCode}</div>
-                <div style={{ fontSize: 17, color: '#0F172A', marginTop: 4 }}>{selectedRole.name}</div>
+                <div style={{ fontSize: 17, color: 'var(--text-primary, #0F172A)', marginTop: 4 }}>{selectedRole.name}</div>
               </div>
               <Tag color={selectedRole.status === 'Kích hoạt' ? 'success' : 'error'}>{selectedRole.status}</Tag>
             </div>
-            <div style={{ fontSize: 12.5, color: '#64748B' }}>
+            <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>
               Phân loại {selectedRole.category}, đang gán cho {selectedRole.usersCount} tài khoản.
             </div>
             <div>
-              <div style={{ fontSize: 13, color: '#0F172A', marginBottom: 8, display: 'flex', alignItems: 'center', gap: 6 }}>
+              <div style={{ fontSize: 13, color: 'var(--text-primary, #0F172A)', marginBottom: 8, display: 'flex', alignItems: 'center', gap: 6 }}>
                 <KeyOutlined /> Mô tả và phạm vi quyền
               </div>
-              <div style={{ fontSize: 12.5, display: 'flex', flexDirection: 'column', gap: 6, color: '#334155' }}>
+              <div style={{ fontSize: 12.5, display: 'flex', flexDirection: 'column', gap: 6, color: 'var(--text-secondary, #475569)' }}>
                 <div>{selectedRole.description || 'Chưa có mô tả.'}</div>
                 {selectedRole.system
                   ? <div>{describeScope(selectedRole, overview.modules)}</div>

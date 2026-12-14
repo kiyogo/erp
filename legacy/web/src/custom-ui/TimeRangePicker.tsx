@@ -402,8 +402,8 @@ export const TimeRangePicker: React.FC<TimeRangePickerProps> = ({
                       <span
                         style={{
                           fontSize: 12,
-                          color: isSelected ? '#009688' : '#2563EB',
-                          background: isSelected ? 'transparent' : '#EFF6FF',
+                          color: '#009688',
+                          background: isSelected ? 'transparent' : 'var(--color-accent-soft, #E0F2F1)',
                           padding: '2px 6px',
                           borderRadius: 4,
                         }}

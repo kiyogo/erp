@@ -71,8 +71,8 @@ export const PitVouchersModule: React.FC = () => {
   };
 
   const columns = [
-    { title: 'Số chứng từ', key: 'number', render: (_: unknown, row: PitVoucher) => <div><div style={{ color: '#0F766E' }}>{row.series}-{row.number}</div><div style={{ fontSize: 12, color: '#64748B' }}>{row.templateSymbol} · {new Date(row.issuedAt).toLocaleDateString('vi-VN')}</div></div> },
-    { title: 'Người nộp thuế', key: 'person', render: (_: unknown, row: PitVoucher) => <div><div>{row.person.name}</div><div style={{ fontSize: 12, color: '#64748B' }}>{[row.person.employeeCode || (row.source === 'casual' ? 'Vãng lai' : ''), row.person.taxCode || row.person.identityNumber || 'Chưa có mã số thuế'].filter(Boolean).join(' · ')}</div></div> },
+    { title: 'Số chứng từ', key: 'number', render: (_: unknown, row: PitVoucher) => <div><div style={{ color: '#0F766E' }}>{row.series}-{row.number}</div><div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>{row.templateSymbol} · {new Date(row.issuedAt).toLocaleDateString('vi-VN')}</div></div> },
+    { title: 'Người nộp thuế', key: 'person', render: (_: unknown, row: PitVoucher) => <div><div>{row.person.name}</div><div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>{[row.person.employeeCode || (row.source === 'casual' ? 'Vãng lai' : ''), row.person.taxCode || row.person.identityNumber || 'Chưa có mã số thuế'].filter(Boolean).join(' · ')}</div></div> },
     { title: 'Kỳ trả thu nhập', dataIndex: 'paymentPeriod', key: 'paymentPeriod' },
     { title: 'Thu nhập chịu thuế', dataIndex: 'taxableIncome', key: 'taxableIncome', render: money },
     { title: 'Bảo hiểm', dataIndex: 'insurance', key: 'insurance', render: money },
@@ -99,7 +99,7 @@ export const PitVouchersModule: React.FC = () => {
       <Modal title="Lập chứng từ khấu trừ thuế TNCN" open={issueOpen} onCancel={() => setIssueOpen(false)} footer={null} width={600}>
         <Form form={form} layout="vertical" onFinish={issue} style={{ marginTop: 14 }}>
           <div style={{ marginBottom: 12 }}>
-            <div style={{ color: '#475569', marginBottom: 4 }}>Đối tượng</div>
+            <div style={{ color: 'var(--text-secondary, #475569)', marginBottom: 4 }}>Đối tượng</div>
             <Select value={source} onChange={(value) => { const next = value === 'casual' ? 'casual' : 'payroll'; setSource(next); if (next === 'casual') void loadPayees(Number(form.getFieldValue('year'))); }}
               options={[{ value: 'payroll', label: 'Người lao động (tiền lương, tiền công)' }, { value: 'casual', label: 'Thu nhập vãng lai (sổ thu nhập vãng lai)' }]} />
           </div>

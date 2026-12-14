@@ -90,7 +90,7 @@ export const PitDeclarationModule: React.FC = () => {
           { title: 'Giá trị', dataIndex: 'value', key: 'value', width: 200, render: (value: number, row: { code: string }) => (COUNT_INDICATORS.has(row.code) ? `${value} người` : money(value)) },
         ]} />
       </div>
-      <div style={{ color: '#0F172A' }}>Bảng kê từng cá nhân</div>
+      <div style={{ color: 'var(--text-primary, #0F172A)' }}>Bảng kê từng cá nhân</div>
       <div className="transparent-table-card">
         <KTable dataSource={data?.rows || []} rowKey="key" pagination={{ pageSize: 10 }} columns={[
           { title: 'Họ tên', dataIndex: 'name', key: 'name' },

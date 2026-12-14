@@ -271,10 +271,10 @@ export const ContractTemplatesModule: React.FC = () => {
           </div>
           <div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-              <strong style={{ color: '#0F172A' }}>{record.name}</strong>
+              <span style={{ color: 'var(--text-primary, #0F172A)' }}>{record.name}</span>
               {record.isSystem && <Tag color="cyan" style={{ margin: 0 }}>Mẫu hệ thống</Tag>}
             </div>
-            <div style={{ fontSize: 12, color: '#64748B', marginTop: 3 }}>
+            <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 3 }}>
               Chủ thể ký kết: {partyTypeOptions.find((item) => item.value === record.partyType)?.label || record.partyType}
             </div>
           </div>
@@ -300,7 +300,7 @@ export const ContractTemplatesModule: React.FC = () => {
       dataIndex: 'updatedAt',
       key: 'updatedAt',
       width: 165,
-      render: (value: string) => <span style={{ color: '#64748B', fontSize: 12 }}>{formatDateTime(value)}</span>,
+      render: (value: string) => <span style={{ color: 'var(--text-muted, #64748B)', fontSize: 12 }}>{formatDateTime(value)}</span>,
     },
     {
       title: 'Thao tác',
@@ -308,9 +308,9 @@ export const ContractTemplatesModule: React.FC = () => {
       width: 176,
       render: (_: unknown, record: ContractTemplate) => (
         <div style={{ display: 'flex', gap: 6 }}>
-          <Button size="small" icon={<EyeOutlined />} onClick={() => { setPreviewing(record); setPreviewOpen(true); }}>Xem</Button>
-          <Button size="small" type="primary" icon={<EditOutlined />} onClick={() => openEdit(record)} style={{ background: '#009688', borderColor: '#009688' }}>Sửa</Button>
-          <Button size="small" danger icon={<DeleteOutlined />} onClick={() => removeTemplate(record)} />
+          <Button icon={<EyeOutlined />} onClick={() => { setPreviewing(record); setPreviewOpen(true); }}>Xem</Button>
+          <Button type="primary" icon={<EditOutlined />} onClick={() => openEdit(record)} style={{ background: '#009688', borderColor: '#009688' }}>Sửa</Button>
+          <Button danger icon={<DeleteOutlined />} onClick={() => removeTemplate(record)} />
         </div>
       ),
     },
@@ -322,8 +322,8 @@ export const ContractTemplatesModule: React.FC = () => {
         <div style={{ display: 'flex', gap: 12, alignItems: 'flex-start' }}>
           <div style={{ width: 40, height: 40, borderRadius: 8, background: '#009688', color: '#FFFFFF', display: 'grid', placeItems: 'center', fontSize: 18 }}><SettingOutlined /></div>
           <div>
-            <h2 style={{ fontSize: 18, margin: 0, color: '#0F172A' }}>Mẫu hợp đồng</h2>
-            <div style={{ color: '#475569', fontSize: 13, marginTop: 5 }}>Chọn các trường sẽ tự hiện tại “Lập hợp đồng mới” trong Tài liệu → Hợp đồng.</div>
+            <h2 style={{ fontSize: 18, margin: 0, color: 'var(--text-primary, #0F172A)' }}>Mẫu hợp đồng</h2>
+            <div style={{ color: 'var(--text-secondary, #475569)', fontSize: 13, marginTop: 5 }}>Chọn các trường sẽ tự hiện tại “Lập hợp đồng mới” trong Tài liệu → Hợp đồng.</div>
           </div>
         </div>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
@@ -333,9 +333,9 @@ export const ContractTemplatesModule: React.FC = () => {
       </div>
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: 12, marginBottom: 16 }}>
-        <div style={{ padding: '13px 16px', background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8 }}><div style={{ fontSize: 12, color: '#64748B' }}>Tổng mẫu</div><strong style={{ fontSize: 22, color: '#009688' }}>{templates.length}</strong></div>
-        <div style={{ padding: '13px 16px', background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8 }}><div style={{ fontSize: 12, color: '#64748B' }}>Mẫu đang sử dụng</div><strong style={{ fontSize: 22, color: '#16A34A' }}>{templates.filter((item) => item.isActive).length}</strong></div>
-        <div style={{ padding: '13px 16px', background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8 }}><div style={{ fontSize: 12, color: '#64748B' }}>Mẫu Cổ phần & ESOP</div><strong style={{ fontSize: 22, color: '#D97706' }}>{templates.filter((item) => item.category === 'equity').length}</strong></div>
+        <div style={{ padding: '13px 16px', background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8 }}><div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>Tổng mẫu</div><span style={{ fontSize: 22, color: '#009688' }}>{templates.length}</span></div>
+        <div style={{ padding: '13px 16px', background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8 }}><div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>Mẫu đang sử dụng</div><span style={{ fontSize: 22, color: '#16A34A' }}>{templates.filter((item) => item.isActive).length}</span></div>
+        <div style={{ padding: '13px 16px', background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8 }}><div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>Mẫu Cổ phần & ESOP</div><span style={{ fontSize: 22, color: '#D97706' }}>{templates.filter((item) => item.category === 'equity').length}</span></div>
       </div>
 
       <div className="transparent-table-card"><KTable dataSource={templates} columns={columns as any} rowKey="id" pagination={{ pageSize: 8 }} /></div>
@@ -353,15 +353,15 @@ export const ContractTemplatesModule: React.FC = () => {
         ]}
       >
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(245px, 1fr))', gap: 14 }}>
-          <div><label style={{ display: 'block', marginBottom: 5, fontWeight: 600, color: '#334155' }}>Tên mẫu hợp đồng *</label><Input value={draft.name} onChange={(event) => updateDraft({ name: event.target.value })} placeholder="Ví dụ: Hợp đồng lao động tính theo cổ phần" /></div>
-          <div><label style={{ display: 'block', marginBottom: 5, fontWeight: 600, color: '#334155' }}>Danh mục *</label><Select value={draft.category} onChange={(value) => updateDraft({ category: String(value) })} options={CONTRACT_TEMPLATE_CATEGORY_OPTIONS as any} style={{ width: '100%' }} /></div>
-          <div><label style={{ display: 'block', marginBottom: 5, fontWeight: 600, color: '#334155' }}>Chủ thể ký kết mặc định</label><Select value={draft.partyType} onChange={(value) => updateDraft({ partyType: value as ContractTemplatePartyType })} options={partyTypeOptions} style={{ width: '100%' }} /></div>
-          <div><label style={{ display: 'block', marginBottom: 5, fontWeight: 600, color: '#334155' }}>Trạng thái áp dụng</label><Switch checked={draft.isActive} onChange={(isActive) => updateDraft({ isActive })} checkedChildren="Đang dùng" unCheckedChildren="Ngừng dùng" /></div>
+          <div><label style={{ display: 'block', marginBottom: 5, fontWeight: 400, color: 'var(--text-secondary, #475569)' }}>Tên mẫu hợp đồng *</label><Input value={draft.name} onChange={(event) => updateDraft({ name: event.target.value })} placeholder="Ví dụ: Hợp đồng lao động tính theo cổ phần" /></div>
+          <div><label style={{ display: 'block', marginBottom: 5, fontWeight: 400, color: 'var(--text-secondary, #475569)' }}>Danh mục *</label><Select value={draft.category} onChange={(value) => updateDraft({ category: String(value) })} options={CONTRACT_TEMPLATE_CATEGORY_OPTIONS as any} style={{ width: '100%' }} /></div>
+          <div><label style={{ display: 'block', marginBottom: 5, fontWeight: 400, color: 'var(--text-secondary, #475569)' }}>Chủ thể ký kết mặc định</label><Select value={draft.partyType} onChange={(value) => updateDraft({ partyType: value as ContractTemplatePartyType })} options={partyTypeOptions} style={{ width: '100%' }} /></div>
+          <div><label style={{ display: 'block', marginBottom: 5, fontWeight: 400, color: 'var(--text-secondary, #475569)' }}>Trạng thái áp dụng</label><Switch checked={draft.isActive} onChange={(isActive) => updateDraft({ isActive })} checkedChildren="Đang dùng" unCheckedChildren="Ngừng dùng" /></div>
         </div>
 
         <div style={{ marginTop: 20 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <strong style={{ color: '#0F172A', fontSize: 14 }}>Trường hợp đồng hiển thị</strong>
+            <span style={{ color: 'var(--text-primary, #0F172A)', fontSize: 14 }}>Trường hợp đồng hiển thị</span>
             <Button
               type="primary"
               icon={<PlusOutlined />}
@@ -374,7 +374,7 @@ export const ContractTemplatesModule: React.FC = () => {
           {(draft.customFields || []).length > 0 && (
             <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', marginTop: 8 }}>
               {(draft.customFields || []).map((f, idx) => (
-                <Tag key={idx} color="cyan" style={{ fontSize: 12, padding: '2px 8px', borderRadius: 4, fontWeight: 600 }}>
+                <Tag key={idx} color="cyan" style={{ fontSize: 12, padding: '2px 8px', borderRadius: 4, fontWeight: 400 }}>
                   {f.label}
                 </Tag>
               ))}
@@ -384,13 +384,13 @@ export const ContractTemplatesModule: React.FC = () => {
 
         <div style={{ marginTop: 20 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
-            <label style={{ fontWeight: 600, color: '#334155', fontSize: 13.5 }}>Nội dung mẫu hợp đồng *</label>
-            <span style={{ fontSize: 12, color: '#64748B' }}>Nhấp vào các thẻ bên dưới để tự động chèn dữ liệu vào con trỏ</span>
+            <label style={{ fontWeight: 400, color: 'var(--text-secondary, #475569)', fontSize: 13.5 }}>Nội dung mẫu hợp đồng *</label>
+            <span style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>Nhấp vào các thẻ bên dưới để tự động chèn dữ liệu vào con trỏ</span>
           </div>
 
           {availableTemplateTokens.length > 0 && (
-            <div style={{ background: '#F8FAFC', border: '1px solid #E2E8F0', borderRadius: 6, padding: '10px 12px', marginBottom: 10 }}>
-              <div style={{ fontSize: 12, fontWeight: 700, color: '#475569', marginBottom: 6, display: 'flex', alignItems: 'center', gap: 6 }}>
+            <div style={{ background: 'var(--bg-subtle, #F8FAFC)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 6, padding: '10px 12px', marginBottom: 10 }}>
+              <div style={{ fontSize: 12, fontWeight: 400, color: 'var(--text-secondary, #475569)', marginBottom: 6, display: 'flex', alignItems: 'center', gap: 6 }}>
                 <FileTextOutlined style={{ color: '#009688' }} />
                 <span>Mã trường khả dụng dùng trong Nội dung mẫu:</span>
               </div>
@@ -400,7 +400,7 @@ export const ContractTemplatesModule: React.FC = () => {
                     key={token.key}
                     color="cyan"
                     onClick={() => handleInsertToken(token.key)}
-                    style={{ cursor: 'pointer', userSelect: 'none', padding: '3px 10px', fontSize: 12, fontWeight: 600, borderRadius: 4 }}
+                    style={{ cursor: 'pointer', userSelect: 'none', padding: '3px 10px', fontSize: 12, fontWeight: 400, borderRadius: 4 }}
                     title={`Nhấp để chèn biến ${token.key} vào vị trí con trỏ`}
                   >
                     +{token.label}
@@ -426,7 +426,7 @@ export const ContractTemplatesModule: React.FC = () => {
               fontFamily: 'Times New Roman, serif',
               fontSize: 14,
               lineHeight: 1.55,
-              color: '#1E293B',
+              color: 'var(--text-primary, #0F172A)',
             }}
           />
         </div>
@@ -446,17 +446,17 @@ export const ContractTemplatesModule: React.FC = () => {
         </div>
 
         {(draft.customFields || []).length === 0 ? (
-          <div style={{ padding: '26px 18px', textAlign: 'center', color: '#64748B', border: '1px dashed #CBD5E1', borderRadius: 8 }}>Chưa có trường nào. Nhấn “Thêm trường” để bắt đầu.</div>
-        ) : <div><div style={{ overflowY: 'auto', overflowX: 'auto', borderTop: '1px solid #E2E8F0', borderBottom: '1px solid #E2E8F0' }}>
+          <div style={{ padding: '26px 18px', textAlign: 'center', color: 'var(--text-muted, #64748B)', border: '1px dashed #CBD5E1', borderRadius: 8 }}>Chưa có trường nào. Nhấn “Thêm trường” để bắt đầu.</div>
+        ) : <div><div style={{ overflowY: 'auto', overflowX: 'auto', borderTop: '1px solid var(--border-color, #E2E8F0)', borderBottom: '1px solid var(--border-color, #E2E8F0)' }}>
           <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
             <thead style={{ position: 'sticky', top: 0, zIndex: 2 }}>
-              <tr style={{ background: '#F8FAFC', borderBottom: '1px solid #E2E8F0', textAlign: 'left', color: '#475569' }}>
-                <th style={{ padding: '12px 16px', background: '#F8FAFC' }}>Tên trường</th>
-                <th style={{ padding: '12px 16px', background: '#F8FAFC' }}>Mã chèn mẫu</th>
-                <th style={{ padding: '12px 16px', background: '#F8FAFC' }}>Kiểu dữ liệu</th>
-                <th style={{ padding: '12px 16px', background: '#F8FAFC' }}>Gợi ý nhập</th>
-                <th style={{ padding: '12px 16px', background: '#F8FAFC' }}>Bắt buộc</th>
-                <th style={{ padding: '12px 20px', textAlign: 'right', background: '#F8FAFC' }}>Thao tác</th>
+              <tr style={{ background: 'var(--bg-subtle, #F8FAFC)', borderBottom: '1px solid var(--border-color, #E2E8F0)', textAlign: 'left', color: 'var(--text-secondary, #475569)' }}>
+                <th style={{ padding: '12px 16px', background: 'var(--bg-subtle, #F8FAFC)' }}>Tên trường</th>
+                <th style={{ padding: '12px 16px', background: 'var(--bg-subtle, #F8FAFC)' }}>Mã chèn mẫu</th>
+                <th style={{ padding: '12px 16px', background: 'var(--bg-subtle, #F8FAFC)' }}>Kiểu dữ liệu</th>
+                <th style={{ padding: '12px 16px', background: 'var(--bg-subtle, #F8FAFC)' }}>Gợi ý nhập</th>
+                <th style={{ padding: '12px 16px', background: 'var(--bg-subtle, #F8FAFC)' }}>Bắt buộc</th>
+                <th style={{ padding: '12px 20px', textAlign: 'right', background: 'var(--bg-subtle, #F8FAFC)' }}>Thao tác</th>
               </tr>
             </thead>
             <tbody>
@@ -464,13 +464,13 @@ export const ContractTemplatesModule: React.FC = () => {
                 const index = customFieldsPager.startIndex + pageIdx;
                 const tokenKey = normalizeFieldKey(field.key || field.label);
                 return (
-                  <tr key={`${field.key}-${index}`} style={{ borderBottom: '1px solid #F1F5F9' }}>
-                    <td style={{ padding: '12px 16px', color: '#0F172A' }}>{field.label}</td>
+                  <tr key={`${field.key}-${index}`} style={{ borderBottom: '1px solid var(--border-color, #E2E8F0)' }}>
+                    <td style={{ padding: '12px 16px', color: 'var(--text-primary, #0F172A)' }}>{field.label}</td>
                     <td style={{ padding: '12px 16px', fontFamily: 'monospace', color: '#009688' }}>
                       {tokenKey}
                     </td>
                     <td style={{ padding: '12px 16px' }}><Tag color="cyan">{customFieldTypeOptions.find((option) => option.value === field.type)?.label || field.type}</Tag></td>
-                    <td style={{ padding: '12px 16px', color: '#64748B' }}>{field.placeholder || '-'}</td>
+                    <td style={{ padding: '12px 16px', color: 'var(--text-muted, #64748B)' }}>{field.placeholder || '-'}</td>
                     <td style={{ padding: '12px 16px' }}>{field.required ? <Tag color="success">Bắt buộc</Tag> : <Tag>Không</Tag>}</td>
                     <td style={{ padding: '12px 20px', textAlign: 'right' }}>
                       <div style={{ display: 'inline-flex', gap: 6 }}>
@@ -500,7 +500,7 @@ export const ContractTemplatesModule: React.FC = () => {
       >
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(250px, 1fr))', gap: 14 }}>
           <div>
-            <label style={{ display: 'block', fontSize: 12.5, color: '#334155', fontWeight: 600, marginBottom: 5 }}>Tên trường *</label>
+            <label style={{ display: 'block', fontSize: 12.5, color: 'var(--text-secondary, #475569)', fontWeight: 400, marginBottom: 5 }}>Tên trường *</label>
             <Input
               value={newField.label}
               onChange={(event) => {
@@ -517,7 +517,7 @@ export const ContractTemplatesModule: React.FC = () => {
           </div>
 
           <div>
-            <label style={{ display: 'block', fontSize: 12.5, color: '#334155', fontWeight: 600, marginBottom: 5 }}>
+            <label style={{ display: 'block', fontSize: 12.5, color: 'var(--text-secondary, #475569)', fontWeight: 400, marginBottom: 5 }}>
               Mã trường dùng chèn Nội dung mẫu
             </label>
             <Input
@@ -529,21 +529,21 @@ export const ContractTemplatesModule: React.FC = () => {
               placeholder="Ví dụ: so_luong_co_phan_esop"
             />
             {newField.key && (
-              <div style={{ fontSize: 11.5, color: '#009688', marginTop: 4, fontWeight: 600 }}>
+              <div style={{ fontSize: 11.5, color: '#009688', marginTop: 4, fontWeight: 400 }}>
                 Mã chèn trong văn bản: <code>{newField.key}</code>
               </div>
             )}
           </div>
 
-          <div><label style={{ display: 'block', fontSize: 12.5, color: '#334155', fontWeight: 600, marginBottom: 5 }}>Kiểu dữ liệu</label><Select value={newField.type} onChange={(value) => setNewField((current) => ({ ...current, type: value as ContractTemplateCustomFieldType, options: value === 'select' ? current.options : undefined }))} options={customFieldTypeOptions} style={{ width: '100%' }} /></div>
-          <div><label style={{ display: 'block', fontSize: 12.5, color: '#334155', fontWeight: 600, marginBottom: 5 }}>Gợi ý nhập</label><Input value={newField.placeholder || ''} onChange={(event) => setNewField((current) => ({ ...current, placeholder: event.target.value }))} placeholder="Ví dụ: 50.000 cổ phần" /></div>
-          {newField.type === 'select' && <div style={{ gridColumn: '1 / -1' }}><label style={{ display: 'block', fontSize: 12.5, color: '#334155', fontWeight: 600, marginBottom: 5 }}>Các lựa chọn</label><Input value={(newField.options || []).join(', ')} onChange={(event) => setNewField((current) => ({ ...current, options: event.target.value.split(',') }))} placeholder="Đợt 1, Đợt 2, Đợt 3" /></div>}
+          <div><label style={{ display: 'block', fontSize: 12.5, color: 'var(--text-secondary, #475569)', fontWeight: 400, marginBottom: 5 }}>Kiểu dữ liệu</label><Select value={newField.type} onChange={(value) => setNewField((current) => ({ ...current, type: value as ContractTemplateCustomFieldType, options: value === 'select' ? current.options : undefined }))} options={customFieldTypeOptions} style={{ width: '100%' }} /></div>
+          <div><label style={{ display: 'block', fontSize: 12.5, color: 'var(--text-secondary, #475569)', fontWeight: 400, marginBottom: 5 }}>Gợi ý nhập</label><Input value={newField.placeholder || ''} onChange={(event) => setNewField((current) => ({ ...current, placeholder: event.target.value }))} placeholder="Ví dụ: 50.000 cổ phần" /></div>
+          {newField.type === 'select' && <div style={{ gridColumn: '1 / -1' }}><label style={{ display: 'block', fontSize: 12.5, color: 'var(--text-secondary, #475569)', fontWeight: 400, marginBottom: 5 }}>Các lựa chọn</label><Input value={(newField.options || []).join(', ')} onChange={(event) => setNewField((current) => ({ ...current, options: event.target.value.split(',') }))} placeholder="Đợt 1, Đợt 2, Đợt 3" /></div>}
           <div style={{ gridColumn: '1 / -1' }}><Checkbox checked={!!newField.required} onChange={(event) => setNewField((current) => ({ ...current, required: event.target.checked }))}>Bắt buộc nhập khi lập hợp đồng</Checkbox></div>
         </div>
       </Modal>
 
       <Modal title={`Xem trước: ${previewing?.name || ''}`} open={previewOpen} onCancel={() => setPreviewOpen(false)} width={780} footer={<Button onClick={() => setPreviewOpen(false)}>Đóng</Button>}>
-        <div style={{ background: '#FFFFFF', padding: '28px 34px', border: '1px solid #E2E8F0', borderRadius: 6, fontFamily: 'Times New Roman, serif', color: '#111827', lineHeight: 1.7, whiteSpace: 'pre-line' }}>{previewing?.content}</div>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', padding: '28px 34px', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 6, fontFamily: 'Times New Roman, serif', color: 'var(--text-primary, #0F172A)', lineHeight: 1.7, whiteSpace: 'pre-line' }}>{previewing?.content}</div>
       </Modal>
     </div>
   );

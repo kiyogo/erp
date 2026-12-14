@@ -127,15 +127,15 @@ export const LeavePlansModule: React.FC = () => {
 
   const columns = [
     {
-      title: 'Mã kế hoạch & Loại hình nghỉ',
+      title: 'Mã kế hoạch và Loại hình nghỉ',
       key: 'planCode',
       render: (_: any, record: EnterpriseLeavePlanItem) => (
         <div>
-          <div style={{ fontWeight: 700, color: '#0F172A', fontSize: 13.5, display: 'flex', alignItems: 'center', gap: 6 }}>
+          <div style={{ fontWeight: 400, color: 'var(--text-primary, #0F172A)', fontSize: 13.5, display: 'flex', alignItems: 'center', gap: 6 }}>
             <CalendarOutlined style={{ color: '#009688', fontSize: 15 }} />
             {record.leaveType}
           </div>
-          <div style={{ fontSize: 11.5, color: '#009688', fontWeight: 600, marginTop: 2 }}>
+          <div style={{ fontSize: 11.5, color: '#009688', fontWeight: 400, marginTop: 2 }}>
             Mã: <code>{record.planCode}</code>
           </div>
         </div>
@@ -147,23 +147,23 @@ export const LeavePlansModule: React.FC = () => {
       width: 220,
       render: (_: any, record: EnterpriseLeavePlanItem) => (
         <div>
-          <div style={{ fontWeight: 700, color: '#0F172A', fontSize: 13 }}>{record.employeeName}</div>
-          <div style={{ fontSize: 11.5, color: '#64748B' }}>
+          <div style={{ fontWeight: 400, color: 'var(--text-primary, #0F172A)', fontSize: 13 }}>{record.employeeName}</div>
+          <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)' }}>
             Mã: <code>{record.empCode}</code> · {record.department}
           </div>
         </div>
       ),
     },
     {
-      title: 'Khoảng thời gian & Số ngày',
+      title: 'Khoảng thời gian và Số ngày',
       key: 'dates',
       width: 230,
       render: (_: any, record: EnterpriseLeavePlanItem) => (
         <div>
-          <div style={{ fontSize: 12.5, fontWeight: 600, color: '#2563EB' }}>
+          <div style={{ fontSize: 12.5, fontWeight: 400, color: '#009688' }}>
             {record.fromDate} - {record.toDate}
           </div>
-          <div style={{ fontSize: 11.5, color: '#D97706', fontWeight: 700 }}>
+          <div style={{ fontSize: 11.5, color: '#D97706', fontWeight: 400 }}>
             Tổng cộng: {record.totalDays} ngày nghỉ
           </div>
         </div>
@@ -174,8 +174,8 @@ export const LeavePlansModule: React.FC = () => {
       key: 'handoverPerson',
       render: (_: any, record: EnterpriseLeavePlanItem) => (
         <div>
-          <div style={{ color: '#334155', fontSize: 12.5, fontWeight: 600 }}>{record.handoverPerson}</div>
-          <div style={{ color: '#64748B', fontSize: 11.5 }}>Duyệt: {record.approver}</div>
+          <div style={{ color: 'var(--text-secondary, #475569)', fontSize: 12.5, fontWeight: 400 }}>{record.handoverPerson}</div>
+          <div style={{ color: 'var(--text-muted, #64748B)', fontSize: 11.5 }}>Duyệt: {record.approver}</div>
         </div>
       ),
     },
@@ -197,7 +197,6 @@ export const LeavePlansModule: React.FC = () => {
       width: 110,
       render: (_: any, record: EnterpriseLeavePlanItem) => (
         <Button
-          size="small"
           icon={<EyeOutlined />}
           onClick={() => {
             setSelectedPlan(record);
@@ -214,36 +213,36 @@ export const LeavePlansModule: React.FC = () => {
     <div style={{ padding: '16px 10px', width: '100%', boxSizing: 'border-box' }}>
       {/* 4 KPI Metric Cards Top Header */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 14, marginBottom: 16 }}>
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Tổng kế hoạch nghỉ phép dài hạn</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#009688', marginTop: 4 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Tổng kế hoạch nghỉ phép dài hạn</div>
+          <div style={{ fontSize: 24, fontWeight: 400, color: '#009688', marginTop: 4 }}>
             {data.length} Kế hoạch
           </div>
           <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>Được đăng ký trước từ 15 - 30 ngày</div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Kế hoạch thai sản &amp; Dài hạn</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#16A34A', marginTop: 4 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Kế hoạch thai sản &amp; Dài hạn</div>
+          <div style={{ fontSize: 24, fontWeight: 400, color: '#16A34A', marginTop: 4 }}>
             {approvedCount} Kế hoạch
           </div>
           <div style={{ fontSize: 11.5, color: '#16A34A', marginTop: 2 }}>Kế hoạch đã được phê duyệt trên hệ thống</div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Kế hoạch chờ Ban Giám Đốc duyệt</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#D97706', marginTop: 4 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Kế hoạch chờ Ban Giám Đốc duyệt</div>
+          <div style={{ fontSize: 24, fontWeight: 400, color: '#D97706', marginTop: 4 }}>
             {pendingCount} Kế hoạch
           </div>
           <div style={{ fontSize: 11.5, color: '#D97706', marginTop: 2 }}>Cần phê duyệt phương án bàn giao việc</div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Kế hoạch có nội dung bàn giao</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#2563EB', marginTop: 4 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Kế hoạch có nội dung bàn giao</div>
+          <div style={{ fontSize: 24, fontWeight: 400, color: '#009688', marginTop: 4 }}>
             {data.filter((item) => item.handoverPerson && item.handoverTasks).length} / {data.length}
           </div>
-          <div style={{ fontSize: 11.5, color: '#2563EB', marginTop: 2 }}>Có người nhận và nội dung bàn giao đã ghi nhận</div>
+          <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>Có người nhận và nội dung bàn giao đã ghi nhận</div>
         </div>
       </div>
 
@@ -258,13 +257,12 @@ export const LeavePlansModule: React.FC = () => {
           ].map((tab) => (
             <Button
               key={tab.key}
-              size="small"
               onClick={() => setTypeFilter(tab.key)}
               style={{
                 backgroundColor: typeFilter === tab.key ? '#E0F2F1' : '#FFFFFF',
                 borderColor: typeFilter === tab.key ? '#009688' : '#CBD5E1',
                 color: typeFilter === tab.key ? '#00796B' : '#475569',
-                fontWeight: typeFilter === tab.key ? 700 : 500,
+                fontWeight: 400,
               }}
             >
               {tab.label}
@@ -398,11 +396,11 @@ export const LeavePlansModule: React.FC = () => {
       >
         {selectedPlan && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-            <div style={{ background: '#F8FAFC', padding: 16, borderRadius: 8, border: '1px solid #E2E8F0' }}>
+            <div style={{ background: 'var(--bg-subtle, #F8FAFC)', padding: 16, borderRadius: 8, border: '1px solid var(--border-color, #E2E8F0)' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <div>
-                  <div style={{ fontSize: 13, color: '#009688', fontWeight: 800 }}>{selectedPlan.planCode}</div>
-                  <div style={{ fontSize: 17, fontWeight: 800, color: '#0F172A', marginTop: 4 }}>
+                  <div style={{ fontSize: 13, color: '#009688', fontWeight: 400 }}>{selectedPlan.planCode}</div>
+                  <div style={{ fontSize: 17, fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginTop: 4 }}>
                     {selectedPlan.employeeName}
                   </div>
                 </div>
@@ -410,45 +408,45 @@ export const LeavePlansModule: React.FC = () => {
                   {selectedPlan.status}
                 </Tag>
               </div>
-              <div style={{ fontSize: 12, color: '#64748B', marginTop: 4 }}>
+              <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 4 }}>
                 {selectedPlan.position} · {selectedPlan.department} (Mã: {selectedPlan.empCode})
               </div>
             </div>
 
             {/* Plan Info */}
-            <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 14 }}>
-              <div style={{ fontSize: 13, fontWeight: 700, color: '#0F172A', marginBottom: 10 }}>
+            <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14 }}>
+              <div style={{ fontSize: 13, fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginBottom: 10 }}>
                 Thông Tin Kế Hoạch Nghỉ Phép:
               </div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8, fontSize: 12.5 }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                  <span style={{ color: '#64748B' }}>Loại hình kế hoạch:</span>
-                  <strong style={{ color: '#2563EB' }}>{selectedPlan.leaveType}</strong>
+                  <span style={{ color: 'var(--text-muted, #64748B)' }}>Loại hình kế hoạch:</span>
+                  <span style={{ color: '#009688' }}>{selectedPlan.leaveType}</span>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                  <span style={{ color: '#64748B' }}>Thời gian áp dụng:</span>
+                  <span style={{ color: 'var(--text-muted, #64748B)' }}>Thời gian áp dụng:</span>
                   <span>{selectedPlan.fromDate} - {selectedPlan.toDate} ({selectedPlan.totalDays} ngày)</span>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                  <span style={{ color: '#64748B' }}>Cán bộ phê duyệt:</span>
+                  <span style={{ color: 'var(--text-muted, #64748B)' }}>Cán bộ phê duyệt:</span>
                   <span>{selectedPlan.approver}</span>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                  <span style={{ color: '#64748B' }}>Chế độ BHXH / Lương:</span>
-                  <span style={{ color: '#16A34A', fontWeight: 600 }}>{selectedPlan.bhxhBenefit}</span>
+                  <span style={{ color: 'var(--text-muted, #64748B)' }}>Chế độ BHXH / Lương:</span>
+                  <span style={{ color: '#16A34A', fontWeight: 400 }}>{selectedPlan.bhxhBenefit}</span>
                 </div>
               </div>
             </div>
 
             {/* Handover protocol */}
-            <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 14, background: '#F8FAFC' }}>
-              <div style={{ fontSize: 13, fontWeight: 700, color: '#0F172A', marginBottom: 6, display: 'flex', alignItems: 'center', gap: 6 }}>
+            <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14, background: 'var(--bg-subtle, #F8FAFC)' }}>
+              <div style={{ fontSize: 13, fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginBottom: 6, display: 'flex', alignItems: 'center', gap: 6 }}>
                 <TeamOutlined /> Biên Bản Bàn Giao Đầu Việc Tạm Thời:
               </div>
-              <div style={{ fontSize: 12.5, color: '#1E293B', marginBottom: 6 }}>
-                Người tiếp nhận bàn giao: <strong style={{ color: '#009688' }}>{selectedPlan.handoverPerson}</strong>
+              <div style={{ fontSize: 12.5, color: 'var(--text-primary, #0F172A)', marginBottom: 6 }}>
+                Người tiếp nhận bàn giao: <span style={{ color: '#009688' }}>{selectedPlan.handoverPerson}</span>
               </div>
-              <div style={{ fontSize: 12, color: '#475569', fontStyle: 'italic', background: '#FFFFFF', padding: '10px 12px', borderRadius: 4, border: '1px solid #E2E8F0' }}>
+              <div style={{ fontSize: 12, color: 'var(--text-secondary, #475569)', fontStyle: 'italic', background: 'var(--bg-surface, #FFFFFF)', padding: '10px 12px', borderRadius: 4, border: '1px solid var(--border-color, #E2E8F0)' }}>
                 "{selectedPlan.handoverTasks}"
               </div>
             </div>

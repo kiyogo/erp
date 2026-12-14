@@ -242,22 +242,22 @@ export const DocumentsModule: React.FC = () => {
       width: 190,
       render: (_: any, r: EnterpriseDocItem) => (
         <div>
-          <div style={{ fontWeight: 700, color: '#009688', display: 'flex', alignItems: 'center', gap: 6, fontSize: 13 }}>
+          <div style={{ fontWeight: 400, color: '#009688', display: 'flex', alignItems: 'center', gap: 6, fontSize: 13 }}>
             <FilePdfOutlined style={{ color: '#DC2626', fontSize: 15 }} />
             {r.docCode}
           </div>
-          <div style={{ fontSize: 11, color: '#64748B', marginTop: 2 }}>{r.direction}</div>
+          <div style={{ fontSize: 11, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>{r.direction}</div>
         </div>
       ),
     },
     {
-      title: 'Trích yếu nội dung & Từ khóa',
+      title: 'Trích yếu nội dung và Từ khóa',
       key: 'title',
       render: (_: any, record: EnterpriseDocItem) => (
         <div>
-          <div style={{ fontWeight: 700, color: '#0F172A', fontSize: 13.5 }}>{record.title}</div>
-          <div style={{ fontSize: 11.5, color: '#2563EB', marginTop: 2 }}>
-            Ban hành: <strong>{record.issuingAuthority}</strong>
+          <div style={{ fontWeight: 400, color: 'var(--text-primary, #0F172A)', fontSize: 13.5 }}>{record.title}</div>
+          <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>
+            Ban hành: <span>{record.issuingAuthority}</span>
           </div>
           <div style={{ display: 'flex', gap: 4, marginTop: 4, flexWrap: 'wrap' }}>
             {(record.tags || []).map((t, idx) => (
@@ -299,14 +299,14 @@ export const DocumentsModule: React.FC = () => {
       },
     },
     {
-      title: 'Người ký & Ngày',
+      title: 'Người ký và Ngày',
       key: 'signer',
       width: 170,
       render: (_: any, r: EnterpriseDocItem) => (
         <div>
-          <div style={{ fontWeight: 600, color: '#0F172A', fontSize: 12.5 }}>{r.signerName}</div>
-          <div style={{ fontSize: 11, color: '#64748B' }}>{r.signerPosition}</div>
-          <div style={{ fontSize: 11, color: '#2563EB', marginTop: 2 }}>{r.issuedDate}</div>
+          <div style={{ fontWeight: 400, color: 'var(--text-primary, #0F172A)', fontSize: 12.5 }}>{r.signerName}</div>
+          <div style={{ fontSize: 11, color: 'var(--text-muted, #64748B)' }}>{r.signerPosition}</div>
+          <div style={{ fontSize: 11, color: '#009688', marginTop: 2 }}>{r.issuedDate}</div>
         </div>
       ),
     },
@@ -346,7 +346,6 @@ export const DocumentsModule: React.FC = () => {
       render: (_: any, record: EnterpriseDocItem) => (
         <div style={{ display: 'flex', gap: 6 }}>
           <Button
-            size="small"
             icon={<EyeOutlined />}
             onClick={() => {
               setSelectedDoc(record);
@@ -356,14 +355,12 @@ export const DocumentsModule: React.FC = () => {
             Xem
           </Button>
           <Button
-            size="small"
             icon={<FileWordOutlined style={{ color: '#2B579A' }} />}
             onClick={() => handleOpenEditDocx(record)}
           >
             Soạn Word
           </Button>
           <Button
-            size="small"
             icon={<DownloadOutlined />}
             title="Tải tệp gốc"
             onClick={() => downloadOriginal(record)}
@@ -376,30 +373,30 @@ export const DocumentsModule: React.FC = () => {
   return (
     <div style={{ padding: '16px 10px', width: '100%', boxSizing: 'border-box' }}>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 14, marginBottom: 16 }}>
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Tổng số văn bản &amp; quyết định</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#009688', marginTop: 4 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Tổng số văn bản &amp; quyết định</div>
+          <div style={{ fontSize: 24, fontWeight: 400, color: '#009688', marginTop: 4 }}>
             {totalDocs} văn bản
           </div>
           <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>Hồ sơ và tệp đính kèm trên máy chủ</div>
         </div>
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Văn bản mật &amp; Tuyệt mật (ISO)</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#DC2626', marginTop: 4 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Văn bản mật &amp; Tuyệt mật (ISO)</div>
+          <div style={{ fontSize: 24, fontWeight: 400, color: '#DC2626', marginTop: 4 }}>
             {totalConfidential} tài liệu
           </div>
           <div style={{ fontSize: 11.5, color: '#DC2626', marginTop: 2 }}>Tài liệu giới hạn truy cập</div>
         </div>
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Đã ký số Token CA &amp; Mộc đỏ</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#16A34A', marginTop: 4 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Đã ký số Token CA &amp; Mộc đỏ</div>
+          <div style={{ fontSize: 24, fontWeight: 400, color: '#16A34A', marginTop: 4 }}>
             {totalCaSigned} hồ sơ ({totalDocs > 0 ? Math.round((totalCaSigned / totalDocs) * 100) : 0}%)
           </div>
           <div style={{ fontSize: 11.5, color: '#16A34A', marginTop: 2 }}>Chưa kết nối dịch vụ xác minh chứng thư CA</div>
         </div>
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Dự thảo đang thẩm định</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#D97706', marginTop: 4 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Dự thảo đang thẩm định</div>
+          <div style={{ fontSize: 24, fontWeight: 400, color: '#D97706', marginTop: 4 }}>
             {totalDraft} dự thảo
           </div>
           <div style={{ fontSize: 11.5, color: '#D97706', marginTop: 2 }}>Đang chờ ý kiến đóng góp</div>
@@ -418,13 +415,12 @@ export const DocumentsModule: React.FC = () => {
           ].map((tab) => (
             <Button
               key={tab.key}
-              size="small"
               onClick={() => setCategoryFilter(tab.key)}
               style={{
                 backgroundColor: categoryFilter === tab.key ? '#E0F2F1' : '#FFFFFF',
                 borderColor: categoryFilter === tab.key ? '#009688' : '#CBD5E1',
                 color: categoryFilter === tab.key ? '#00796B' : '#475569',
-                fontWeight: categoryFilter === tab.key ? 700 : 500,
+                fontWeight: 400,
               }}
             >
               {tab.label}
@@ -455,7 +451,7 @@ export const DocumentsModule: React.FC = () => {
           <Button
             icon={<FileWordOutlined />}
             onClick={handleOpenCreateDocx}
-            style={{ color: '#2B579A', borderColor: '#2B579A', fontWeight: 600 }}
+            style={{ color: '#2B579A', borderColor: '#2B579A', fontWeight: 400 }}
           >
             Soạn Word (.docx)
           </Button>
@@ -605,11 +601,11 @@ export const DocumentsModule: React.FC = () => {
         {currentDoc && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
             {/* Header Document Box */}
-            <div style={{ background: '#F8FAFC', padding: 16, borderRadius: 8, border: '1px solid #E2E8F0' }}>
+            <div style={{ background: 'var(--bg-subtle, #F8FAFC)', padding: 16, borderRadius: 8, border: '1px solid var(--border-color, #E2E8F0)' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
                 <div>
-                  <div style={{ fontSize: 13, color: '#009688', fontWeight: 800 }}>{currentDoc.docCode}</div>
-                  <div style={{ fontSize: 16, fontWeight: 800, color: '#0F172A', marginTop: 4 }}>
+                  <div style={{ fontSize: 13, color: '#009688', fontWeight: 400 }}>{currentDoc.docCode}</div>
+                  <div style={{ fontSize: 16, fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginTop: 4 }}>
                     {currentDoc.title}
                   </div>
                 </div>
@@ -632,49 +628,49 @@ export const DocumentsModule: React.FC = () => {
             </div>
 
             {/* Detailed Metadata Grid */}
-            <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 14 }}>
-              <div style={{ fontSize: 13, fontWeight: 700, color: '#0F172A', marginBottom: 10 }}>
+            <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14 }}>
+              <div style={{ fontSize: 13, fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginBottom: 10 }}>
                 Thông Tin Pháp Lý &amp; Ban Hành:
               </div>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, fontSize: 12.5 }}>
                 <div>
-                  <span style={{ color: '#64748B' }}>Đơn vị ban hành:</span>
-                  <div style={{ fontWeight: 700, color: '#0F172A' }}>{currentDoc.issuingAuthority}</div>
+                  <span style={{ color: 'var(--text-muted, #64748B)' }}>Đơn vị ban hành:</span>
+                  <div style={{ fontWeight: 400, color: 'var(--text-primary, #0F172A)' }}>{currentDoc.issuingAuthority}</div>
                 </div>
                 <div>
-                  <span style={{ color: '#64748B' }}>Người ký duyệt:</span>
-                  <div style={{ fontWeight: 700, color: '#0F172A' }}>
+                  <span style={{ color: 'var(--text-muted, #64748B)' }}>Người ký duyệt:</span>
+                  <div style={{ fontWeight: 400, color: 'var(--text-primary, #0F172A)' }}>
                     {currentDoc.signerName} ({currentDoc.signerPosition})
                   </div>
                 </div>
                 <div>
-                  <span style={{ color: '#64748B' }}>Ngày ban hành:</span>
-                  <div style={{ fontWeight: 700, color: '#0F172A' }}>{currentDoc.issuedDate}</div>
+                  <span style={{ color: 'var(--text-muted, #64748B)' }}>Ngày ban hành:</span>
+                  <div style={{ fontWeight: 400, color: 'var(--text-primary, #0F172A)' }}>{currentDoc.issuedDate}</div>
                 </div>
                 <div>
-                  <span style={{ color: '#64748B' }}>Ngày có hiệu lực:</span>
-                  <div style={{ fontWeight: 700, color: '#16A34A' }}>{currentDoc.effectiveDate}</div>
+                  <span style={{ color: 'var(--text-muted, #64748B)' }}>Ngày có hiệu lực:</span>
+                  <div style={{ fontWeight: 400, color: '#16A34A' }}>{currentDoc.effectiveDate}</div>
                 </div>
                 <div>
-                  <span style={{ color: '#64748B' }}>Thời hạn lưu trữ:</span>
-                  <div style={{ fontWeight: 700, color: '#0F172A' }}>{currentDoc.expirationDate}</div>
+                  <span style={{ color: 'var(--text-muted, #64748B)' }}>Thời hạn lưu trữ:</span>
+                  <div style={{ fontWeight: 400, color: 'var(--text-primary, #0F172A)' }}>{currentDoc.expirationDate}</div>
                 </div>
                 <div>
-                  <span style={{ color: '#64748B' }}>Vị trí lưu trữ:</span>
-                  <div style={{ fontWeight: 700, color: '#2563EB' }}>{currentDoc.storageLocation}</div>
+                  <span style={{ color: 'var(--text-muted, #64748B)' }}>Vị trí lưu trữ:</span>
+                  <div style={{ fontWeight: 400, color: '#009688' }}>{currentDoc.storageLocation}</div>
                 </div>
               </div>
             </div>
 
             {/* Summary */}
-            <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 14 }}>
-              <div style={{ fontWeight: 700, color: '#0F172A', marginBottom: 6 }}>Nội dung trích yếu chi tiết:</div>
-              <div style={{ fontSize: 12.5, color: '#334155', lineHeight: 1.6 }}>{currentDoc.summary}</div>
+            <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14 }}>
+              <div style={{ fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginBottom: 6 }}>Nội dung trích yếu chi tiết:</div>
+              <div style={{ fontSize: 12.5, color: 'var(--text-secondary, #475569)', lineHeight: 1.6 }}>{currentDoc.summary}</div>
             </div>
 
             {/* Cryptographic SHA-256 Checksum */}
-            <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 14, background: '#F8FAFC' }}>
-              <div style={{ fontWeight: 700, color: '#0F172A', marginBottom: 6, display: 'flex', alignItems: 'center', gap: 6 }}>
+            <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14, background: 'var(--bg-subtle, #F8FAFC)' }}>
+              <div style={{ fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginBottom: 6, display: 'flex', alignItems: 'center', gap: 6 }}>
                 <KeyOutlined style={{ color: '#7C3AED' }} /> Đối Soát Tính Toàn Vẹn Mã Băm (SHA-256):
               </div>
               <div style={{ background: '#0F172A', color: '#10B981', padding: '8px 12px', borderRadius: 6, fontFamily: 'monospace', fontSize: 11, wordBreak: 'break-all' }}>
@@ -690,7 +686,7 @@ export const DocumentsModule: React.FC = () => {
               <Button
                 icon={<FileWordOutlined />}
                 onClick={() => handleOpenEditDocx(currentDoc)}
-                style={{ flex: 1, color: '#2B579A', borderColor: '#2B579A', fontWeight: 600 }}
+                style={{ flex: 1, color: '#2B579A', borderColor: '#2B579A', fontWeight: 400 }}
               >
                 Soạn thảo Word (.docx)
               </Button>

@@ -882,10 +882,10 @@ export const CashSettingsModule: React.FC = () => {
       render: (_: any, row: CashWebIntegration) => (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-            <span style={{ color: '#0F172A' }}>{row.name}</span>
+            <span style={{ color: 'var(--text-primary, #0F172A)' }}>{row.name}</span>
             <Tag color={row.isActive ? 'green' : 'default'}>{row.isActive ? 'Đang bật' : 'Tạm dừng'}</Tag>
           </div>
-          <span style={{ fontSize: 12, color: '#64748B' }}>Mã: {row.code}</span>
+          <span style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>Mã: {row.code}</span>
           {row.websiteUrl ? <span style={{ fontSize: 12, color: '#009688' }}>{row.websiteUrl}</span> : null}
         </div>
       ),
@@ -896,11 +896,11 @@ export const CashSettingsModule: React.FC = () => {
       width: 240,
       render: (_: any, row: CashWebIntegration) => (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 3, fontSize: 12 }}>
-          <span style={{ color: '#334155', fontFamily: 'monospace', wordBreak: 'break-all' }}>{row.apiKey || row.apiKeyPrefix || '-'}</span>
-          <span style={{ color: '#64748B' }}>
+          <span style={{ color: 'var(--text-secondary, #475569)', fontFamily: 'monospace', wordBreak: 'break-all' }}>{row.apiKey || row.apiKeyPrefix || '-'}</span>
+          <span style={{ color: 'var(--text-muted, #64748B)' }}>
             Đọc API: {row.pullUrl ? row.pullUrl : 'Chỉ nhận đẩy từ web ngoài'}
           </span>
-          <span style={{ color: '#64748B' }}>Đồng bộ gần nhất: {formatDateTime(row.lastSyncAt)}</span>
+          <span style={{ color: 'var(--text-muted, #64748B)' }}>Đồng bộ gần nhất: {formatDateTime(row.lastSyncAt)}</span>
           {row.lastError ? <span style={{ color: '#DC2626' }}>Lỗi: {row.lastError}</span> : null}
         </div>
       ),
@@ -913,9 +913,9 @@ export const CashSettingsModule: React.FC = () => {
         const vd = row.voucherDefaults || {};
         return (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 3, fontSize: 12 }}>
-            <span style={{ color: '#334155' }}>Thu: {row.defaultIncomeCategory} (TK {row.defaultIncomeCreditAccount})</span>
-            <span style={{ color: '#334155' }}>Chi: {row.defaultExpenseCategory} (TK {row.defaultExpenseDebitAccount})</span>
-            <span style={{ color: '#64748B' }}>Diễn giải: {row.descriptionTemplate}</span>
+            <span style={{ color: 'var(--text-secondary, #475569)' }}>Thu: {row.defaultIncomeCategory} (TK {row.defaultIncomeCreditAccount})</span>
+            <span style={{ color: 'var(--text-secondary, #475569)' }}>Chi: {row.defaultExpenseCategory} (TK {row.defaultExpenseDebitAccount})</span>
+            <span style={{ color: 'var(--text-muted, #64748B)' }}>Diễn giải: {row.descriptionTemplate}</span>
             {row.defaultBankAccountName ? (
               <span style={{ color: '#0F766E' }}>Ngân hàng: {row.defaultBankAccountName}</span>
             ) : null}
@@ -1006,9 +1006,9 @@ export const CashSettingsModule: React.FC = () => {
       width: 220,
       render: (_: any, row: CashExternalTransaction) => (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-          <span style={{ color: '#0F172A' }}>{row.orderCode || row.externalTxId}</span>
-          <span style={{ fontSize: 12, color: '#64748B' }}>{row.integrationName}</span>
-          <span style={{ fontSize: 12, color: '#64748B' }}>{formatDateTime(row.occurredAt)}</span>
+          <span style={{ color: 'var(--text-primary, #0F172A)' }}>{row.orderCode || row.externalTxId}</span>
+          <span style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>{row.integrationName}</span>
+          <span style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>{formatDateTime(row.occurredAt)}</span>
         </div>
       ),
     },
@@ -1018,9 +1018,9 @@ export const CashSettingsModule: React.FC = () => {
       width: 260,
       render: (_: any, row: CashExternalTransaction) => (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-          <span style={{ color: '#0F172A' }}>{row.customerName || '-'}</span>
+          <span style={{ color: 'var(--text-primary, #0F172A)' }}>{row.customerName || '-'}</span>
           {row.serviceName ? <span style={{ fontSize: 12, color: '#0F766E' }}>{row.serviceName}</span> : null}
-          {row.description ? <span style={{ fontSize: 12, color: '#64748B' }}>{row.description}</span> : null}
+          {row.description ? <span style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>{row.description}</span> : null}
         </div>
       ),
     },
@@ -1034,7 +1034,7 @@ export const CashSettingsModule: React.FC = () => {
             {row.direction === 'in' ? '+' : '-'}{formatVnd(row.amount)}
           </span>
           {row.feeAmount > 0 ? (
-            <span style={{ fontSize: 12, color: '#64748B' }}>Thực nhận: {formatVnd(row.netAmount)}</span>
+            <span style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>Thực nhận: {formatVnd(row.netAmount)}</span>
           ) : null}
         </div>
       ),
@@ -1051,7 +1051,7 @@ export const CashSettingsModule: React.FC = () => {
               <Tag color={meta.color}>{meta.label}</Tag>
             </div>
             {row.bankSummary ? (
-              <span style={{ fontSize: 12, color: '#334155' }}>
+              <span style={{ fontSize: 12, color: 'var(--text-secondary, #475569)' }}>
                 Sao kê: {row.bankSummary.bankBrand} {formatVnd(row.bankSummary.amount)} ({formatDateTime(row.bankSummary.transactionDate).slice(0, 10)})
               </span>
             ) : (
@@ -1101,12 +1101,12 @@ export const CashSettingsModule: React.FC = () => {
       render: (_: any, row: CashAutoRule) => (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-            <span style={{ color: '#0F172A' }}>{row.name}</span>
+            <span style={{ color: 'var(--text-primary, #0F172A)' }}>{row.name}</span>
             <Tag color={row.transferType === 'in' ? 'green' : row.transferType === 'out' ? 'red' : 'blue'}>
               {row.transferType === 'in' ? 'Phiếu thu' : row.transferType === 'out' ? 'Phiếu chi' : 'Thu và Chi'}
             </Tag>
           </div>
-          <span style={{ fontSize: 12, color: '#64748B' }}>
+          <span style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>
             {`${MATCH_FIELD_LABELS[row.matchField] || row.matchField} · ${MATCH_MODE_LABELS[row.matchMode] || row.matchMode}: ${row.keywords || 'Mọi giao dịch'}`}
           </span>
           {row.bankAccountName ? (
@@ -1123,8 +1123,8 @@ export const CashSettingsModule: React.FC = () => {
         const vd = row.voucherDefaults || {};
         return (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 3, fontSize: 12 }}>
-            <span style={{ color: '#0F172A', fontSize: 13 }}>{row.category}</span>
-            <span style={{ color: '#334155' }}>
+            <span style={{ color: 'var(--text-primary, #0F172A)', fontSize: 13 }}>{row.category}</span>
+            <span style={{ color: 'var(--text-secondary, #475569)' }}>
               {vd.debitAccountCode || vd.creditAccountCode
                 ? `TK Nợ: ${vd.debitAccountCode || 'Tự động'} · TK Có: ${vd.creditAccountCode || 'Tự động'}`
                 : `TK đối ứng: ${row.counterAccountCode || 'Mặc định'}`}
@@ -1132,7 +1132,7 @@ export const CashSettingsModule: React.FC = () => {
             {vd.counterpartyName || row.counterpartyTemplate ? (
               <span style={{ color: '#0F766E' }}>Đối tượng: {vd.counterpartyName || row.counterpartyTemplate}</span>
             ) : null}
-            <span style={{ color: '#64748B' }}>Diễn giải: {row.descriptionTemplate}</span>
+            <span style={{ color: 'var(--text-muted, #64748B)' }}>Diễn giải: {row.descriptionTemplate}</span>
             <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
               {vd.department ? <Tag>{vd.department}</Tag> : null}
               {vd.staffEmployeeCode ? <Tag>NV: {vd.staffEmployeeCode}</Tag> : null}
@@ -1244,10 +1244,10 @@ export const CashSettingsModule: React.FC = () => {
       {/* Header */}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
         <div>
-          <h2 style={{ margin: 0, fontSize: 20, color: '#0F172A', fontWeight: 400 }}>
+          <h2 style={{ margin: 0, fontSize: 20, color: 'var(--text-primary, #0F172A)', fontWeight: 400 }}>
             Cài đặt Tiền và Ngân hàng
           </h2>
-          <div style={{ fontSize: 13, color: '#64748B', marginTop: 2 }}>
+          <div style={{ fontSize: 13, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>
             API tích hợp website ngoài, thiết lập nhiều mẫu Phiếu thu chi tự động và bộ quy tắc nhận diện giao dịch ngân hàng
           </div>
         </div>
@@ -1293,7 +1293,7 @@ export const CashSettingsModule: React.FC = () => {
       {activeTab === 'integrations' ? (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-            <span style={{ fontSize: 13, color: '#475569' }}>
+            <span style={{ fontSize: 13, color: 'var(--text-secondary, #475569)' }}>
               Mỗi website ngoài có thể cấu hình riêng đầy đủ thông tin Phiếu thu chi (loại phiếu, khách hàng, nhân viên, phòng ban, tài khoản hạch toán, chứng từ gốc), cấp API Key riêng và bật tự động ghi Sổ Thu chi khi khớp sao kê.
             </span>
             <Button
@@ -1395,13 +1395,13 @@ export const CashSettingsModule: React.FC = () => {
       {activeTab === 'rules' ? (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
           {/* Section 1: Global Editable Voucher Defaults (100% Dropdowns + Full Phiếu thu/chi fields) */}
-          <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 16, background: '#FFFFFF', display: 'flex', flexDirection: 'column', gap: 14 }}>
+          <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 16, background: 'var(--bg-surface, #FFFFFF)', display: 'flex', flexDirection: 'column', gap: 14 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
               <div>
-                <div style={{ fontSize: 15, color: '#0F172A' }}>
+                <div style={{ fontSize: 15, color: 'var(--text-primary, #0F172A)' }}>
                   1. Cấu hình Phiếu thu chi mặc định chung
                 </div>
-                <div style={{ fontSize: 12.5, color: '#64748B', marginTop: 2 }}>
+                <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>
                   Áp dụng khi giao dịch ngân hàng chưa khớp mẫu riêng nào bên dưới. Biến mẫu hỗ trợ: {'{{category}}'}, {'{{counterparty}}'}, {'{{orderCode}}'}, {'{{bankName}}'}, {'{{provider}}'}.
                 </div>
               </div>
@@ -1428,7 +1428,7 @@ export const CashSettingsModule: React.FC = () => {
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(190px, 1fr))', gap: 12 }}>
               {/* Income default row */}
               <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                <label style={{ fontSize: 12.5, color: '#334155' }}>Loại phiếu Thu mặc định</label>
+                <label style={{ fontSize: 12.5, color: 'var(--text-secondary, #475569)' }}>Loại phiếu Thu mặc định</label>
                 <div style={{ display: 'flex', gap: 4 }}>
                   <Select
                     showSearch
@@ -1448,7 +1448,7 @@ export const CashSettingsModule: React.FC = () => {
                 </div>
               </div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                <label style={{ fontSize: 12.5, color: '#334155' }}>TK Có mặc định khi Thu</label>
+                <label style={{ fontSize: 12.5, color: 'var(--text-secondary, #475569)' }}>TK Có mặc định khi Thu</label>
                 <Select
                   showSearch
                   optionFilterProp="label"
@@ -1459,7 +1459,7 @@ export const CashSettingsModule: React.FC = () => {
                 />
               </div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                <label style={{ fontSize: 12.5, color: '#334155' }}>Đối tượng Thu khi thiếu tên</label>
+                <label style={{ fontSize: 12.5, color: 'var(--text-secondary, #475569)' }}>Đối tượng Thu khi thiếu tên</label>
                 <Input
                   value={draftDefaults.incomeCounterparty}
                   onChange={(e) => setDraftDefaults((prev) => ({ ...prev, incomeCounterparty: e.target.value }))}
@@ -1467,7 +1467,7 @@ export const CashSettingsModule: React.FC = () => {
                 />
               </div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                <label style={{ fontSize: 12.5, color: '#334155' }}>Mẫu diễn giải Thu mặc định</label>
+                <label style={{ fontSize: 12.5, color: 'var(--text-secondary, #475569)' }}>Mẫu diễn giải Thu mặc định</label>
                 <Input
                   value={draftDefaults.incomeDescriptionTemplate}
                   onChange={(e) => setDraftDefaults((prev) => ({ ...prev, incomeDescriptionTemplate: e.target.value }))}
@@ -1477,7 +1477,7 @@ export const CashSettingsModule: React.FC = () => {
 
               {/* Expense default row */}
               <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                <label style={{ fontSize: 12.5, color: '#334155' }}>Loại phiếu Chi mặc định</label>
+                <label style={{ fontSize: 12.5, color: 'var(--text-secondary, #475569)' }}>Loại phiếu Chi mặc định</label>
                 <div style={{ display: 'flex', gap: 4 }}>
                   <Select
                     showSearch
@@ -1497,7 +1497,7 @@ export const CashSettingsModule: React.FC = () => {
                 </div>
               </div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                <label style={{ fontSize: 12.5, color: '#334155' }}>TK Nợ mặc định khi Chi</label>
+                <label style={{ fontSize: 12.5, color: 'var(--text-secondary, #475569)' }}>TK Nợ mặc định khi Chi</label>
                 <Select
                   showSearch
                   optionFilterProp="label"
@@ -1508,7 +1508,7 @@ export const CashSettingsModule: React.FC = () => {
                 />
               </div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                <label style={{ fontSize: 12.5, color: '#334155' }}>Đối tượng Chi khi thiếu tên</label>
+                <label style={{ fontSize: 12.5, color: 'var(--text-secondary, #475569)' }}>Đối tượng Chi khi thiếu tên</label>
                 <Input
                   value={draftDefaults.expenseCounterparty}
                   onChange={(e) => setDraftDefaults((prev) => ({ ...prev, expenseCounterparty: e.target.value }))}
@@ -1516,7 +1516,7 @@ export const CashSettingsModule: React.FC = () => {
                 />
               </div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                <label style={{ fontSize: 12.5, color: '#334155' }}>Mẫu diễn giải Chi mặc định</label>
+                <label style={{ fontSize: 12.5, color: 'var(--text-secondary, #475569)' }}>Mẫu diễn giải Chi mặc định</label>
                 <Input
                   value={draftDefaults.expenseDescriptionTemplate}
                   onChange={(e) => setDraftDefaults((prev) => ({ ...prev, expenseDescriptionTemplate: e.target.value }))}
@@ -1526,7 +1526,7 @@ export const CashSettingsModule: React.FC = () => {
 
               {/* Intermediary row */}
               <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                <label style={{ fontSize: 12.5, color: '#334155' }}>Loại phiếu Rút ví trung gian</label>
+                <label style={{ fontSize: 12.5, color: 'var(--text-secondary, #475569)' }}>Loại phiếu Rút ví trung gian</label>
                 <div style={{ display: 'flex', gap: 4 }}>
                   <Select
                     showSearch
@@ -1546,7 +1546,7 @@ export const CashSettingsModule: React.FC = () => {
                 </div>
               </div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                <label style={{ fontSize: 12.5, color: '#334155' }}>TK Có Rút ví trung gian</label>
+                <label style={{ fontSize: 12.5, color: 'var(--text-secondary, #475569)' }}>TK Có Rút ví trung gian</label>
                 <Select
                   showSearch
                   optionFilterProp="label"
@@ -1557,7 +1557,7 @@ export const CashSettingsModule: React.FC = () => {
                 />
               </div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                <label style={{ fontSize: 12.5, color: '#334155' }}>Mẫu diễn giải Rút ví trung gian</label>
+                <label style={{ fontSize: 12.5, color: 'var(--text-secondary, #475569)' }}>Mẫu diễn giải Rút ví trung gian</label>
                 <Input
                   value={draftDefaults.intermediaryDescriptionTemplate}
                   onChange={(e) => setDraftDefaults((prev) => ({ ...prev, intermediaryDescriptionTemplate: e.target.value }))}
@@ -1565,7 +1565,7 @@ export const CashSettingsModule: React.FC = () => {
                 />
               </div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                <label style={{ fontSize: 12.5, color: '#334155' }}>Nghiệp vụ mặc định</label>
+                <label style={{ fontSize: 12.5, color: 'var(--text-secondary, #475569)' }}>Nghiệp vụ mặc định</label>
                 <Input
                   value={draftDefaults.businessTemplate}
                   onChange={(e) => setDraftDefaults((prev) => ({ ...prev, businessTemplate: e.target.value }))}
@@ -1575,7 +1575,7 @@ export const CashSettingsModule: React.FC = () => {
 
               {/* Extended Phiếu thu / chi shared defaults */}
               <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                <label style={{ fontSize: 12.5, color: '#334155' }}>Mã khách hàng hoặc đối tượng mặc định</label>
+                <label style={{ fontSize: 12.5, color: 'var(--text-secondary, #475569)' }}>Mã khách hàng hoặc đối tượng mặc định</label>
                 <div style={{ display: 'flex', gap: 4 }}>
                   <Select
                     showSearch
@@ -1602,7 +1602,7 @@ export const CashSettingsModule: React.FC = () => {
                 </div>
               </div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                <label style={{ fontSize: 12.5, color: '#334155' }}>Người nộp hoặc người nhận mặc định</label>
+                <label style={{ fontSize: 12.5, color: 'var(--text-secondary, #475569)' }}>Người nộp hoặc người nhận mặc định</label>
                 <Input
                   value={draftDefaults.payerNameTemplate}
                   onChange={(e) => setDraftDefaults((prev) => ({ ...prev, payerNameTemplate: e.target.value }))}
@@ -1610,7 +1610,7 @@ export const CashSettingsModule: React.FC = () => {
                 />
               </div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                <label style={{ fontSize: 12.5, color: '#334155' }}>Địa chỉ mặc định</label>
+                <label style={{ fontSize: 12.5, color: 'var(--text-secondary, #475569)' }}>Địa chỉ mặc định</label>
                 <Input
                   value={draftDefaults.counterpartyAddress}
                   onChange={(e) => setDraftDefaults((prev) => ({ ...prev, counterpartyAddress: e.target.value }))}
@@ -1618,7 +1618,7 @@ export const CashSettingsModule: React.FC = () => {
                 />
               </div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                <label style={{ fontSize: 12.5, color: '#334155' }}>Trạng thái phiếu mặc định</label>
+                <label style={{ fontSize: 12.5, color: 'var(--text-secondary, #475569)' }}>Trạng thái phiếu mặc định</label>
                 <Select
                   value={draftDefaults.defaultStatus}
                   onChange={(val) => setDraftDefaults((prev) => ({ ...prev, defaultStatus: val === 'Chờ duyệt' ? 'Chờ duyệt' : 'Đã hoàn thành' }))}
@@ -1627,7 +1627,7 @@ export const CashSettingsModule: React.FC = () => {
               </div>
 
               <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                <label style={{ fontSize: 12.5, color: '#334155' }}>Nhân viên phụ trách mặc định</label>
+                <label style={{ fontSize: 12.5, color: 'var(--text-secondary, #475569)' }}>Nhân viên phụ trách mặc định</label>
                 <EmployeeSelect
                   value={resolveEmployeeIdForSelect(draftDefaults.staffEmployeeCode)}
                   valueKey="id"
@@ -1637,7 +1637,7 @@ export const CashSettingsModule: React.FC = () => {
                 />
               </div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                <label style={{ fontSize: 12.5, color: '#334155' }}>Phòng ban mặc định</label>
+                <label style={{ fontSize: 12.5, color: 'var(--text-secondary, #475569)' }}>Phòng ban mặc định</label>
                 <DepartmentSelect
                   value={draftDefaults.department || undefined}
                   placeholder="Chọn hoặc thêm phòng ban"
@@ -1645,7 +1645,7 @@ export const CashSettingsModule: React.FC = () => {
                 />
               </div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                <label style={{ fontSize: 12.5, color: '#334155' }}>Kèm theo</label>
+                <label style={{ fontSize: 12.5, color: 'var(--text-secondary, #475569)' }}>Kèm theo</label>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                   <InputNumber
                     min={0}
@@ -1654,11 +1654,11 @@ export const CashSettingsModule: React.FC = () => {
                     value={draftDefaults.attachmentCount}
                     onChange={(val) => setDraftDefaults((prev) => ({ ...prev, attachmentCount: Math.max(0, Math.round(Number(val || 0))) }))}
                   />
-                  <span style={{ fontSize: 12.5, color: '#475569', whiteSpace: 'nowrap' }}>chứng từ gốc</span>
+                  <span style={{ fontSize: 12.5, color: 'var(--text-secondary, #475569)', whiteSpace: 'nowrap' }}>chứng từ gốc</span>
                 </div>
               </div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                <label style={{ fontSize: 12.5, color: '#334155' }}>Loại tiền mặc định</label>
+                <label style={{ fontSize: 12.5, color: 'var(--text-secondary, #475569)' }}>Loại tiền mặc định</label>
                 <Select
                   value={draftDefaults.currency || 'VND'}
                   onChange={(val) => setDraftDefaults((prev) => ({ ...prev, currency: String(val || 'VND') }))}
@@ -1667,7 +1667,7 @@ export const CashSettingsModule: React.FC = () => {
               </div>
 
               <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                <label style={{ fontSize: 12.5, color: '#334155' }}>Mã tham chiếu mẫu</label>
+                <label style={{ fontSize: 12.5, color: 'var(--text-secondary, #475569)' }}>Mã tham chiếu mẫu</label>
                 <Input
                   value={draftDefaults.referenceTemplate}
                   onChange={(e) => setDraftDefaults((prev) => ({ ...prev, referenceTemplate: e.target.value }))}
@@ -1675,7 +1675,7 @@ export const CashSettingsModule: React.FC = () => {
                 />
               </div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                <label style={{ fontSize: 12.5, color: '#334155' }}>Chứng từ gốc</label>
+                <label style={{ fontSize: 12.5, color: 'var(--text-secondary, #475569)' }}>Chứng từ gốc</label>
                 <Input
                   value={draftDefaults.sourceDocumentNote}
                   onChange={(e) => setDraftDefaults((prev) => ({ ...prev, sourceDocumentNote: e.target.value }))}
@@ -1683,7 +1683,7 @@ export const CashSettingsModule: React.FC = () => {
                 />
               </div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 4, gridColumn: 'span 2' }}>
-                <label style={{ fontSize: 12.5, color: '#334155' }}>Lý do nộp hoặc chi mặc định</label>
+                <label style={{ fontSize: 12.5, color: 'var(--text-secondary, #475569)' }}>Lý do nộp hoặc chi mặc định</label>
                 <Input
                   value={draftDefaults.noteTemplate}
                   onChange={(e) => setDraftDefaults((prev) => ({ ...prev, noteTemplate: e.target.value }))}
@@ -1697,10 +1697,10 @@ export const CashSettingsModule: React.FC = () => {
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
               <div>
-                <div style={{ fontSize: 15, color: '#0F172A' }}>
+                <div style={{ fontSize: 15, color: 'var(--text-primary, #0F172A)' }}>
                   2. Danh sách nhiều mẫu thiết lập Phiếu thu chi và Quy tắc nhận diện ({rules.length})
                 </div>
-                <div style={{ fontSize: 12.5, color: '#64748B', marginTop: 2 }}>
+                <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>
                   Bạn có thể thêm không giới hạn số lượng mẫu cấu hình phiếu thu chi cho từng loại giao dịch khác nhau (góp vốn, bán hàng, lãi ngân hàng, chi phần mềm, chi nhà cung cấp...). Mỗi mẫu cấu hình đầy đủ toàn bộ trường giống mẫu Phiếu thu chi.
                 </div>
               </div>
@@ -1754,10 +1754,10 @@ export const CashSettingsModule: React.FC = () => {
         }
       >
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-          <div style={{ fontSize: 14, color: '#0F172A' }}>Thông tin kết nối API Website</div>
+          <div style={{ fontSize: 14, color: 'var(--text-primary, #0F172A)' }}>Thông tin kết nối API Website</div>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(220px, 1fr))', gap: 14 }}>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-              <label style={{ fontSize: 13, color: '#334155' }}>Tên website tích hợp *</label>
+              <label style={{ fontSize: 13, color: 'var(--text-secondary, #475569)' }}>Tên website tích hợp *</label>
               <Input
                 placeholder="VD: Web bán hàng chính"
                 value={intForm.name}
@@ -1765,7 +1765,7 @@ export const CashSettingsModule: React.FC = () => {
               />
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-              <label style={{ fontSize: 13, color: '#334155' }}>Mã kết nối</label>
+              <label style={{ fontSize: 13, color: 'var(--text-secondary, #475569)' }}>Mã kết nối</label>
               <Input
                 placeholder="VD: web-ban-hang"
                 disabled={Boolean(editingIntegration)}
@@ -1774,7 +1774,7 @@ export const CashSettingsModule: React.FC = () => {
               />
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-              <label style={{ fontSize: 13, color: '#334155' }}>Địa chỉ website</label>
+              <label style={{ fontSize: 13, color: 'var(--text-secondary, #475569)' }}>Địa chỉ website</label>
               <Input
                 placeholder="https://shop.example.com"
                 value={intForm.websiteUrl}
@@ -1783,7 +1783,7 @@ export const CashSettingsModule: React.FC = () => {
             </div>
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-              <label style={{ fontSize: 13, color: '#334155' }}>Đường dẫn API đọc danh sách giao dịch</label>
+              <label style={{ fontSize: 13, color: 'var(--text-secondary, #475569)' }}>Đường dẫn API đọc danh sách giao dịch</label>
               <Input
                 placeholder="https://shop.example.com/api/transactions"
                 value={intForm.pullUrl}
@@ -1791,7 +1791,7 @@ export const CashSettingsModule: React.FC = () => {
               />
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-              <label style={{ fontSize: 13, color: '#334155' }}>Header xác thực khi ERP đọc API</label>
+              <label style={{ fontSize: 13, color: 'var(--text-secondary, #475569)' }}>Header xác thực khi ERP đọc API</label>
               <Input
                 autoComplete="off"
                 placeholder="VD: Bearer token-cua-web-ngoai"
@@ -1800,7 +1800,7 @@ export const CashSettingsModule: React.FC = () => {
               />
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-              <label style={{ fontSize: 13, color: '#334155' }}>Tiền tố mã giao dịch nhận diện</label>
+              <label style={{ fontSize: 13, color: 'var(--text-secondary, #475569)' }}>Tiền tố mã giao dịch nhận diện</label>
               <Input
                 placeholder="VD: DH, ORD, PAY"
                 value={intForm.paymentCodePrefixes}
@@ -1808,7 +1808,7 @@ export const CashSettingsModule: React.FC = () => {
               />
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 4, gridColumn: '1 / -1' }}>
-              <label style={{ fontSize: 13, color: '#334155' }}>API Key tích hợp</label>
+              <label style={{ fontSize: 13, color: 'var(--text-secondary, #475569)' }}>API Key tích hợp</label>
               <Input
                 autoComplete="off"
                 placeholder={editingIntegration ? 'Nhập hoặc chỉnh sửa API Key tích hợp' : 'Để trống để hệ thống tự sinh API Key'}
@@ -1818,10 +1818,10 @@ export const CashSettingsModule: React.FC = () => {
             </div>
           </div>
 
-          <div style={{ fontSize: 14, color: '#0F172A', marginTop: 2 }}>Thiết lập Phiếu thu và Phiếu chi tự động cho kết nối này</div>
+          <div style={{ fontSize: 14, color: 'var(--text-primary, #0F172A)', marginTop: 2 }}>Thiết lập Phiếu thu và Phiếu chi tự động cho kết nối này</div>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(190px, 1fr))', gap: 14 }}>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 4, gridColumn: 'span 2' }}>
-              <label style={{ fontSize: 13, color: '#334155' }}>Loại phiếu Thu mặc định</label>
+              <label style={{ fontSize: 13, color: 'var(--text-secondary, #475569)' }}>Loại phiếu Thu mặc định</label>
               <div style={{ display: 'flex', gap: 4 }}>
                 <Select
                   showSearch
@@ -1841,7 +1841,7 @@ export const CashSettingsModule: React.FC = () => {
               </div>
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 4, gridColumn: 'span 2' }}>
-              <label style={{ fontSize: 13, color: '#334155' }}>TK Có mặc định khi Thu</label>
+              <label style={{ fontSize: 13, color: 'var(--text-secondary, #475569)' }}>TK Có mặc định khi Thu</label>
               <Select
                 showSearch
                 optionFilterProp="label"
@@ -1853,7 +1853,7 @@ export const CashSettingsModule: React.FC = () => {
             </div>
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: 4, gridColumn: 'span 2' }}>
-              <label style={{ fontSize: 13, color: '#334155' }}>Loại phiếu Chi mặc định</label>
+              <label style={{ fontSize: 13, color: 'var(--text-secondary, #475569)' }}>Loại phiếu Chi mặc định</label>
               <div style={{ display: 'flex', gap: 4 }}>
                 <Select
                   showSearch
@@ -1873,7 +1873,7 @@ export const CashSettingsModule: React.FC = () => {
               </div>
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 4, gridColumn: 'span 2' }}>
-              <label style={{ fontSize: 13, color: '#334155' }}>TK Nợ mặc định khi Chi</label>
+              <label style={{ fontSize: 13, color: 'var(--text-secondary, #475569)' }}>TK Nợ mặc định khi Chi</label>
               <Select
                 showSearch
                 optionFilterProp="label"
@@ -1885,7 +1885,7 @@ export const CashSettingsModule: React.FC = () => {
             </div>
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-              <label style={{ fontSize: 13, color: '#334155' }}>Mã khách hàng hoặc đối tượng</label>
+              <label style={{ fontSize: 13, color: 'var(--text-secondary, #475569)' }}>Mã khách hàng hoặc đối tượng</label>
               <div style={{ display: 'flex', gap: 4 }}>
                 <Select
                   showSearch
@@ -1916,7 +1916,7 @@ export const CashSettingsModule: React.FC = () => {
               </div>
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-              <label style={{ fontSize: 13, color: '#334155' }}>Tên khách hàng hoặc đối tượng</label>
+              <label style={{ fontSize: 13, color: 'var(--text-secondary, #475569)' }}>Tên khách hàng hoặc đối tượng</label>
               <Input
                 placeholder="Để trống tự lấy tên khách hàng từ web"
                 value={intForm.voucherDefaults.counterpartyName || ''}
@@ -1924,7 +1924,7 @@ export const CashSettingsModule: React.FC = () => {
               />
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-              <label style={{ fontSize: 13, color: '#334155' }}>Người nộp hoặc người nhận</label>
+              <label style={{ fontSize: 13, color: 'var(--text-secondary, #475569)' }}>Người nộp hoặc người nhận</label>
               <Input
                 placeholder="Để trống lấy theo tên đối tượng"
                 value={intForm.voucherDefaults.payerNameTemplate || ''}
@@ -1932,7 +1932,7 @@ export const CashSettingsModule: React.FC = () => {
               />
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-              <label style={{ fontSize: 13, color: '#334155' }}>Địa chỉ</label>
+              <label style={{ fontSize: 13, color: 'var(--text-secondary, #475569)' }}>Địa chỉ</label>
               <Input
                 placeholder="Địa chỉ đối tượng"
                 value={intForm.voucherDefaults.counterpartyAddress || ''}
@@ -1941,7 +1941,7 @@ export const CashSettingsModule: React.FC = () => {
             </div>
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-              <label style={{ fontSize: 13, color: '#334155' }}>Nhân viên</label>
+              <label style={{ fontSize: 13, color: 'var(--text-secondary, #475569)' }}>Nhân viên</label>
               <EmployeeSelect
                 value={resolveEmployeeIdForSelect(intForm.voucherDefaults.staffEmployeeCode)}
                 valueKey="id"
@@ -1951,7 +1951,7 @@ export const CashSettingsModule: React.FC = () => {
               />
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-              <label style={{ fontSize: 13, color: '#334155' }}>Phòng ban</label>
+              <label style={{ fontSize: 13, color: 'var(--text-secondary, #475569)' }}>Phòng ban</label>
               <DepartmentSelect
                 value={intForm.voucherDefaults.department || undefined}
                 placeholder="Chọn hoặc thêm phòng ban"
@@ -1959,11 +1959,11 @@ export const CashSettingsModule: React.FC = () => {
               />
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-              <label style={{ fontSize: 13, color: '#334155' }}>Nguồn tiền</label>
+              <label style={{ fontSize: 13, color: 'var(--text-secondary, #475569)' }}>Nguồn tiền</label>
               <Input disabled value="Tiền gửi ngân hàng" />
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-              <label style={{ fontSize: 13, color: '#334155' }}>Tài khoản ngân hàng mặc định</label>
+              <label style={{ fontSize: 13, color: 'var(--text-secondary, #475569)' }}>Tài khoản ngân hàng mặc định</label>
               <Select
                 showSearch
                 optionFilterProp="label"
@@ -1976,7 +1976,7 @@ export const CashSettingsModule: React.FC = () => {
             </div>
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-              <label style={{ fontSize: 13, color: '#334155' }}>Tham chiếu</label>
+              <label style={{ fontSize: 13, color: 'var(--text-secondary, #475569)' }}>Tham chiếu</label>
               <Input
                 placeholder="Để trống lấy theo mã đơn hàng"
                 value={intForm.voucherDefaults.referenceTemplate || ''}
@@ -1984,7 +1984,7 @@ export const CashSettingsModule: React.FC = () => {
               />
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-              <label style={{ fontSize: 13, color: '#334155' }}>Kèm theo</label>
+              <label style={{ fontSize: 13, color: 'var(--text-secondary, #475569)' }}>Kèm theo</label>
               <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                 <InputNumber
                   min={0}
@@ -2000,11 +2000,11 @@ export const CashSettingsModule: React.FC = () => {
                     },
                   }))}
                 />
-                <span style={{ fontSize: 12.5, color: '#475569', whiteSpace: 'nowrap' }}>chứng từ gốc</span>
+                <span style={{ fontSize: 12.5, color: 'var(--text-secondary, #475569)', whiteSpace: 'nowrap' }}>chứng từ gốc</span>
               </div>
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-              <label style={{ fontSize: 13, color: '#334155' }}>Trạng thái khi ghi</label>
+              <label style={{ fontSize: 13, color: 'var(--text-secondary, #475569)' }}>Trạng thái khi ghi</label>
               <Select
                 value={intForm.voucherDefaults.defaultStatus || ''}
                 onChange={(val) => setIntForm((prev) => ({ ...prev, voucherDefaults: { ...prev.voucherDefaults, defaultStatus: (val || '') as any } }))}
@@ -2012,7 +2012,7 @@ export const CashSettingsModule: React.FC = () => {
               />
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-              <label style={{ fontSize: 13, color: '#334155' }}>Loại tiền</label>
+              <label style={{ fontSize: 13, color: 'var(--text-secondary, #475569)' }}>Loại tiền</label>
               <Select
                 value={intForm.voucherDefaults.currency || 'VND'}
                 onChange={(val) => setIntForm((prev) => ({ ...prev, voucherDefaults: { ...prev.voucherDefaults, currency: String(val || 'VND') } }))}
@@ -2021,7 +2021,7 @@ export const CashSettingsModule: React.FC = () => {
             </div>
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: 4, gridColumn: 'span 2' }}>
-              <label style={{ fontSize: 13, color: '#334155' }}>Chứng từ gốc</label>
+              <label style={{ fontSize: 13, color: 'var(--text-secondary, #475569)' }}>Chứng từ gốc</label>
               <Input
                 placeholder="Ghi chú chứng từ gốc cho giao dịch từ web này"
                 value={intForm.voucherDefaults.sourceDocumentNote || ''}
@@ -2029,7 +2029,7 @@ export const CashSettingsModule: React.FC = () => {
               />
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 4, gridColumn: 'span 2' }}>
-              <label style={{ fontSize: 13, color: '#334155' }}>Lý do nộp hoặc chi</label>
+              <label style={{ fontSize: 13, color: 'var(--text-secondary, #475569)' }}>Lý do nộp hoặc chi</label>
               <Input
                 placeholder="Ghi chú mặc định, để trống lấy nội dung chuyển khoản"
                 value={intForm.voucherDefaults.noteTemplate || ''}
@@ -2041,12 +2041,12 @@ export const CashSettingsModule: React.FC = () => {
           {/* Hạch toán section matching Image 4 */}
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <span style={{ fontSize: 14, color: '#0F172A' }}>Hạch toán mẫu</span>
-              <span style={{ fontSize: 12, color: '#64748B' }}>Biến mẫu: {'{{category}}'}, {'{{customerName}}'}, {'{{orderCode}}'}, {'{{serviceName}}'}, {'{{integrationName}}'}</span>
+              <span style={{ fontSize: 14, color: 'var(--text-primary, #0F172A)' }}>Hạch toán mẫu</span>
+              <span style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>Biến mẫu: {'{{category}}'}, {'{{customerName}}'}, {'{{orderCode}}'}, {'{{serviceName}}'}, {'{{integrationName}}'}</span>
             </div>
             <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr 1fr 1.3fr', gap: 10 }}>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                <label style={{ fontSize: 12.5, color: '#334155' }}>Diễn giải mẫu</label>
+                <label style={{ fontSize: 12.5, color: 'var(--text-secondary, #475569)' }}>Diễn giải mẫu</label>
                 <Input
                   placeholder="{{category}} - {{customerName}} ({{orderCode}})"
                   value={intForm.descriptionTemplate}
@@ -2054,7 +2054,7 @@ export const CashSettingsModule: React.FC = () => {
                 />
               </div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                <label style={{ fontSize: 12.5, color: '#334155' }}>TK Nợ ưu tiên</label>
+                <label style={{ fontSize: 12.5, color: 'var(--text-secondary, #475569)' }}>TK Nợ ưu tiên</label>
                 <Select
                   showSearch
                   allowClear
@@ -2066,7 +2066,7 @@ export const CashSettingsModule: React.FC = () => {
                 />
               </div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                <label style={{ fontSize: 12.5, color: '#334155' }}>TK Có ưu tiên</label>
+                <label style={{ fontSize: 12.5, color: 'var(--text-secondary, #475569)' }}>TK Có ưu tiên</label>
                 <Select
                   showSearch
                   allowClear
@@ -2078,7 +2078,7 @@ export const CashSettingsModule: React.FC = () => {
                 />
               </div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                <label style={{ fontSize: 12.5, color: '#334155' }}>Nghiệp vụ</label>
+                <label style={{ fontSize: 12.5, color: 'var(--text-secondary, #475569)' }}>Nghiệp vụ</label>
                 <Input
                   placeholder="Tích hợp web: {{integrationName}}"
                   value={intForm.voucherDefaults.businessTemplate || ''}
@@ -2105,21 +2105,21 @@ export const CashSettingsModule: React.FC = () => {
                 checked={intForm.autoPostToCash}
                 onChange={(checked) => setIntForm((prev) => ({ ...prev, autoPostToCash: checked }))}
               />
-              <span style={{ fontSize: 13, color: '#334155' }}>Tự động ghi Sổ Thu chi khi khớp sao kê</span>
+              <span style={{ fontSize: 13, color: 'var(--text-secondary, #475569)' }}>Tự động ghi Sổ Thu chi khi khớp sao kê</span>
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
               <Switch
                 checked={intForm.skipEinvoiceDraft}
                 onChange={(checked) => setIntForm((prev) => ({ ...prev, skipEinvoiceDraft: checked }))}
               />
-              <span style={{ fontSize: 13, color: '#334155' }}>Không tự tạo bản nháp hóa đơn điện tử</span>
+              <span style={{ fontSize: 13, color: 'var(--text-secondary, #475569)' }}>Không tự tạo bản nháp hóa đơn điện tử</span>
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
               <Switch
                 checked={intForm.isActive}
                 onChange={(checked) => setIntForm((prev) => ({ ...prev, isActive: checked }))}
               />
-              <span style={{ fontSize: 13, color: '#334155' }}>Kích hoạt kết nối</span>
+              <span style={{ fontSize: 13, color: 'var(--text-secondary, #475569)' }}>Kích hoạt kết nối</span>
             </div>
           </div>
         </div>
@@ -2149,10 +2149,10 @@ export const CashSettingsModule: React.FC = () => {
       >
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
           {/* Rule condition strip */}
-          <div style={{ fontSize: 14, color: '#0F172A' }}>Điều kiện áp dụng mẫu phiếu</div>
+          <div style={{ fontSize: 14, color: 'var(--text-primary, #0F172A)' }}>Điều kiện áp dụng mẫu phiếu</div>
           <div style={{ display: 'grid', gridTemplateColumns: '2fr 0.7fr 1.2fr 1.1fr 1.8fr 1.2fr', gap: 10 }}>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-              <label style={{ fontSize: 12.5, color: '#334155' }}>Tên mẫu quy tắc *</label>
+              <label style={{ fontSize: 12.5, color: 'var(--text-secondary, #475569)' }}>Tên mẫu quy tắc *</label>
               <Input
                 placeholder="VD: Nhận vốn góp của chủ sở hữu"
                 value={ruleForm.name}
@@ -2160,7 +2160,7 @@ export const CashSettingsModule: React.FC = () => {
               />
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-              <label style={{ fontSize: 12.5, color: '#334155' }}>Ưu tiên</label>
+              <label style={{ fontSize: 12.5, color: 'var(--text-secondary, #475569)' }}>Ưu tiên</label>
               <InputNumber
                 min={1}
                 max={9999}
@@ -2170,7 +2170,7 @@ export const CashSettingsModule: React.FC = () => {
               />
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-              <label style={{ fontSize: 12.5, color: '#334155' }}>Vùng kiểm tra</label>
+              <label style={{ fontSize: 12.5, color: 'var(--text-secondary, #475569)' }}>Vùng kiểm tra</label>
               <Select
                 value={ruleForm.matchField}
                 onChange={(val) => setRuleForm((prev) => ({ ...prev, matchField: val }))}
@@ -2178,7 +2178,7 @@ export const CashSettingsModule: React.FC = () => {
               />
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-              <label style={{ fontSize: 12.5, color: '#334155' }}>Kiểu so khớp</label>
+              <label style={{ fontSize: 12.5, color: 'var(--text-secondary, #475569)' }}>Kiểu so khớp</label>
               <Select
                 value={ruleForm.matchMode}
                 onChange={(val) => setRuleForm((prev) => ({ ...prev, matchMode: val }))}
@@ -2186,7 +2186,7 @@ export const CashSettingsModule: React.FC = () => {
               />
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-              <label style={{ fontSize: 12.5, color: '#334155' }}>Từ khóa nhận diện</label>
+              <label style={{ fontSize: 12.5, color: 'var(--text-secondary, #475569)' }}>Từ khóa nhận diện</label>
               <Input
                 placeholder="VD: gop von, von gop"
                 value={ruleForm.keywords}
@@ -2194,7 +2194,7 @@ export const CashSettingsModule: React.FC = () => {
               />
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-              <label style={{ fontSize: 12.5, color: '#334155' }}>Riêng website</label>
+              <label style={{ fontSize: 12.5, color: 'var(--text-secondary, #475569)' }}>Riêng website</label>
               <Select
                 allowClear
                 placeholder="Tất cả nguồn"
@@ -2206,7 +2206,7 @@ export const CashSettingsModule: React.FC = () => {
           </div>
 
           {/* Exact Image-4 Voucher Top Strip: Phiếu thu tiền / Phiếu chi tiền + Chọn loại phiếu + (+) */}
-          <div style={{ fontSize: 14, color: '#0F172A', marginTop: 2 }}>
+          <div style={{ fontSize: 14, color: 'var(--text-primary, #0F172A)', marginTop: 2 }}>
             {ruleIsExpense ? 'Phiếu chi' : 'Phiếu thu'}
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
@@ -2242,7 +2242,7 @@ export const CashSettingsModule: React.FC = () => {
           <div style={{ display: 'grid', gridTemplateColumns: 'minmax(220px, 1fr) minmax(280px, 2.2fr) minmax(175px, 1fr) minmax(175px, 1fr)', columnGap: 14, rowGap: 10, alignItems: 'start' }}>
             {/* Row 1 */}
             <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-              <label style={{ fontSize: 13, color: '#334155' }}>{ruleIsExpense ? 'Mã nhà cung cấp' : 'Mã khách hàng'}</label>
+              <label style={{ fontSize: 13, color: 'var(--text-secondary, #475569)' }}>{ruleIsExpense ? 'Mã nhà cung cấp' : 'Mã khách hàng'}</label>
               <div style={{ display: 'flex', gap: 4 }}>
                 <Select
                   showSearch
@@ -2274,7 +2274,7 @@ export const CashSettingsModule: React.FC = () => {
               </div>
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-              <label style={{ fontSize: 13, color: '#334155' }}>{ruleIsExpense ? 'Tên nhà cung cấp hoặc đối tượng' : 'Tên khách hàng hoặc đối tượng'}</label>
+              <label style={{ fontSize: 13, color: 'var(--text-secondary, #475569)' }}>{ruleIsExpense ? 'Tên nhà cung cấp hoặc đối tượng' : 'Tên khách hàng hoặc đối tượng'}</label>
               <Input
                 placeholder="Để trống lấy từ sao kê, hoặc nhập VD: {{bankName}}"
                 value={ruleForm.voucherDefaults.counterpartyName || ruleForm.counterpartyTemplate}
@@ -2289,17 +2289,17 @@ export const CashSettingsModule: React.FC = () => {
               />
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-              <label style={{ fontSize: 13, color: '#334155' }}>Ngày hạch toán</label>
+              <label style={{ fontSize: 13, color: 'var(--text-secondary, #475569)' }}>Ngày hạch toán</label>
               <Input disabled value="Theo ngày giao dịch" />
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-              <label style={{ fontSize: 13, color: '#334155' }}>{ruleIsExpense ? 'Tổng tiền chi' : 'Tổng tiền thu'}</label>
+              <label style={{ fontSize: 13, color: 'var(--text-secondary, #475569)' }}>{ruleIsExpense ? 'Tổng tiền chi' : 'Tổng tiền thu'}</label>
               <Input disabled value="Theo sao kê ngân hàng" />
             </div>
 
             {/* Row 2 */}
             <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-              <label style={{ fontSize: 13, color: '#334155' }}>{ruleIsExpense ? 'Người nhận' : 'Người nộp'}</label>
+              <label style={{ fontSize: 13, color: 'var(--text-secondary, #475569)' }}>{ruleIsExpense ? 'Người nhận' : 'Người nộp'}</label>
               <Input
                 placeholder="Để trống lấy theo đối tượng"
                 value={ruleForm.voucherDefaults.payerNameTemplate || ''}
@@ -2307,7 +2307,7 @@ export const CashSettingsModule: React.FC = () => {
               />
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-              <label style={{ fontSize: 13, color: '#334155' }}>Địa chỉ</label>
+              <label style={{ fontSize: 13, color: 'var(--text-secondary, #475569)' }}>Địa chỉ</label>
               <Input
                 placeholder="Địa chỉ khách hàng hoặc đối tác"
                 value={ruleForm.voucherDefaults.counterpartyAddress || ''}
@@ -2315,17 +2315,17 @@ export const CashSettingsModule: React.FC = () => {
               />
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-              <label style={{ fontSize: 13, color: '#334155' }}>{ruleIsExpense ? 'Ngày phiếu chi' : 'Ngày phiếu thu'}</label>
+              <label style={{ fontSize: 13, color: 'var(--text-secondary, #475569)' }}>{ruleIsExpense ? 'Ngày phiếu chi' : 'Ngày phiếu thu'}</label>
               <Input disabled value="Theo ngày giao dịch" />
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-              <label style={{ fontSize: 13, color: '#334155' }}>{ruleIsExpense ? 'Số phiếu chi' : 'Số phiếu thu'}</label>
+              <label style={{ fontSize: 13, color: 'var(--text-secondary, #475569)' }}>{ruleIsExpense ? 'Số phiếu chi' : 'Số phiếu thu'}</label>
               <Input disabled value="Tự cấp khi lưu" />
             </div>
 
             {/* Row 3 */}
             <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-              <label style={{ fontSize: 13, color: '#334155' }}>Nhân viên</label>
+              <label style={{ fontSize: 13, color: 'var(--text-secondary, #475569)' }}>Nhân viên</label>
               <EmployeeSelect
                 value={resolveEmployeeIdForSelect(ruleForm.voucherDefaults.staffEmployeeCode)}
                 valueKey="id"
@@ -2335,7 +2335,7 @@ export const CashSettingsModule: React.FC = () => {
               />
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-              <label style={{ fontSize: 13, color: '#334155' }}>{ruleIsExpense ? 'Lý do chi' : 'Lý do nộp'}</label>
+              <label style={{ fontSize: 13, color: 'var(--text-secondary, #475569)' }}>{ruleIsExpense ? 'Lý do chi' : 'Lý do nộp'}</label>
               <Input
                 placeholder="Ghi chú, để trống lấy nội dung chuyển khoản"
                 value={ruleForm.voucherDefaults.noteTemplate || ''}
@@ -2343,7 +2343,7 @@ export const CashSettingsModule: React.FC = () => {
               />
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-              <label style={{ fontSize: 13, color: '#334155' }}>Kèm theo</label>
+              <label style={{ fontSize: 13, color: 'var(--text-secondary, #475569)' }}>Kèm theo</label>
               <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                 <InputNumber
                   min={0}
@@ -2359,11 +2359,11 @@ export const CashSettingsModule: React.FC = () => {
                     },
                   }))}
                 />
-                <span style={{ fontSize: 12.5, color: '#475569', whiteSpace: 'nowrap' }}>chứng từ gốc</span>
+                <span style={{ fontSize: 12.5, color: 'var(--text-secondary, #475569)', whiteSpace: 'nowrap' }}>chứng từ gốc</span>
               </div>
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-              <label style={{ fontSize: 13, color: '#334155' }}>Trạng thái</label>
+              <label style={{ fontSize: 13, color: 'var(--text-secondary, #475569)' }}>Trạng thái</label>
               <Select
                 value={ruleForm.voucherDefaults.defaultStatus || ''}
                 onChange={(val) => setRuleForm((prev) => ({ ...prev, voucherDefaults: { ...prev.voucherDefaults, defaultStatus: (val || '') as any } }))}
@@ -2373,7 +2373,7 @@ export const CashSettingsModule: React.FC = () => {
 
             {/* Row 4 */}
             <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-              <label style={{ fontSize: 13, color: '#334155' }}>Tham chiếu</label>
+              <label style={{ fontSize: 13, color: 'var(--text-secondary, #475569)' }}>Tham chiếu</label>
               <Input
                 placeholder="Mã tham chiếu mẫu, VD: {{orderCode}}"
                 value={ruleForm.voucherDefaults.referenceTemplate || ''}
@@ -2381,11 +2381,11 @@ export const CashSettingsModule: React.FC = () => {
               />
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-              <label style={{ fontSize: 13, color: '#334155' }}>Nguồn tiền</label>
+              <label style={{ fontSize: 13, color: 'var(--text-secondary, #475569)' }}>Nguồn tiền</label>
               <Input disabled value="Tiền gửi ngân hàng" />
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 4, gridColumn: 'span 2' }}>
-              <label style={{ fontSize: 13, color: '#334155' }}>Tài khoản ngân hàng áp dụng</label>
+              <label style={{ fontSize: 13, color: 'var(--text-secondary, #475569)' }}>Tài khoản ngân hàng áp dụng</label>
               <Select
                 showSearch
                 optionFilterProp="label"
@@ -2399,7 +2399,7 @@ export const CashSettingsModule: React.FC = () => {
 
             {/* Row 5 */}
             <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-              <label style={{ fontSize: 13, color: '#334155' }}>Phòng ban</label>
+              <label style={{ fontSize: 13, color: 'var(--text-secondary, #475569)' }}>Phòng ban</label>
               <DepartmentSelect
                 value={ruleForm.voucherDefaults.department || undefined}
                 placeholder="Chọn hoặc thêm phòng ban"
@@ -2407,7 +2407,7 @@ export const CashSettingsModule: React.FC = () => {
               />
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 4, gridColumn: 'span 3' }}>
-              <label style={{ fontSize: 13, color: '#334155' }}>Chứng từ gốc</label>
+              <label style={{ fontSize: 13, color: 'var(--text-secondary, #475569)' }}>Chứng từ gốc</label>
               <Input
                 placeholder="Ghi chú chứng từ gốc đính kèm vào phiếu"
                 value={ruleForm.voucherDefaults.sourceDocumentNote || ''}
@@ -2419,9 +2419,9 @@ export const CashSettingsModule: React.FC = () => {
           {/* Exact Image-4 Hạch toán block */}
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-              <span style={{ fontSize: 14, color: '#0F172A' }}>Hạch toán</span>
+              <span style={{ fontSize: 14, color: 'var(--text-primary, #0F172A)' }}>Hạch toán</span>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <span style={{ fontSize: 13, color: '#334155' }}>Loại tiền</span>
+                <span style={{ fontSize: 13, color: 'var(--text-secondary, #475569)' }}>Loại tiền</span>
                 <Select
                   style={{ width: 110 }}
                   value={ruleForm.voucherDefaults.currency || 'VND'}
@@ -2431,10 +2431,10 @@ export const CashSettingsModule: React.FC = () => {
               </div>
             </div>
 
-            <div style={{ border: '1px solid #E2E8F0', borderRadius: 6, overflowX: 'auto' }}>
+            <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 6, overflowX: 'auto' }}>
               <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 820 }}>
                 <thead>
-                  <tr style={{ background: '#FAFAFA', textAlign: 'left', fontSize: 12.5, color: '#475569' }}>
+                  <tr style={{ background: '#FAFAFA', textAlign: 'left', fontSize: 12.5, color: 'var(--text-secondary, #475569)' }}>
                     <th style={{ padding: '8px 10px', width: 36, fontWeight: 400 }}>#</th>
                     <th style={{ padding: '8px 10px', minWidth: 250, fontWeight: 400 }}>Diễn giải</th>
                     <th style={{ padding: '8px 10px', width: 195, fontWeight: 400 }}>TK Nợ</th>
@@ -2445,7 +2445,7 @@ export const CashSettingsModule: React.FC = () => {
                 </thead>
                 <tbody>
                   <tr>
-                    <td style={{ padding: '8px 10px', fontSize: 13, color: '#64748B' }}>1</td>
+                    <td style={{ padding: '8px 10px', fontSize: 13, color: 'var(--text-muted, #64748B)' }}>1</td>
                     <td style={{ padding: '8px 10px' }}>
                       <Input
                         placeholder="{{category}} - {{counterparty}}"
@@ -2505,7 +2505,7 @@ export const CashSettingsModule: React.FC = () => {
             </div>
 
             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
-              <span style={{ fontSize: 12, color: '#64748B' }}>Mẫu diễn giải nhanh:</span>
+              <span style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>Mẫu diễn giải nhanh:</span>
               {DESCRIPTION_TEMPLATE_PRESETS.map((preset) => (
                 <Tag
                   key={preset}
@@ -2519,7 +2519,7 @@ export const CashSettingsModule: React.FC = () => {
           </div>
 
           {/* Attachment info matching Image 4 footer area */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12.5, color: '#64748B' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>
             <PaperClipOutlined />
             <span>Đính kèm: Số chứng từ gốc khai báo ở mục Kèm theo sẽ tự động điền vào từng phiếu; tệp đính kèm được bổ sung trên phiếu sau khi ghi sổ.</span>
           </div>
@@ -2530,21 +2530,21 @@ export const CashSettingsModule: React.FC = () => {
                 checked={ruleForm.autoPostToCash}
                 onChange={(checked) => setRuleForm((prev) => ({ ...prev, autoPostToCash: checked }))}
               />
-              <span style={{ fontSize: 13, color: '#334155' }}>Tự động ghi Sổ Thu chi khi khớp quy tắc</span>
+              <span style={{ fontSize: 13, color: 'var(--text-secondary, #475569)' }}>Tự động ghi Sổ Thu chi khi khớp quy tắc</span>
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
               <Switch
                 checked={ruleForm.skipEinvoiceDraft}
                 onChange={(checked) => setRuleForm((prev) => ({ ...prev, skipEinvoiceDraft: checked }))}
               />
-              <span style={{ fontSize: 13, color: '#334155' }}>Không tạo bản nháp hóa đơn điện tử</span>
+              <span style={{ fontSize: 13, color: 'var(--text-secondary, #475569)' }}>Không tạo bản nháp hóa đơn điện tử</span>
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
               <Switch
                 checked={ruleForm.isActive}
                 onChange={(checked) => setRuleForm((prev) => ({ ...prev, isActive: checked }))}
               />
-              <span style={{ fontSize: 13, color: '#334155' }}>Đang kích hoạt</span>
+              <span style={{ fontSize: 13, color: 'var(--text-secondary, #475569)' }}>Đang kích hoạt</span>
             </div>
           </div>
         </div>
@@ -2598,18 +2598,18 @@ export const CashSettingsModule: React.FC = () => {
       >
         {guideIntegration ? (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-            <div style={{ fontSize: 13, color: '#334155' }}>
+            <div style={{ fontSize: 13, color: 'var(--text-secondary, #475569)' }}>
               Website ngoài có thể tích hợp theo 1 trong 2 cách (hoặc kết hợp cả hai):
             </div>
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-              <div style={{ fontSize: 14, color: '#0F172A' }}>
+              <div style={{ fontSize: 14, color: 'var(--text-primary, #0F172A)' }}>
                 Cách 1: Web ngoài đẩy giao dịch vào ERP ngay khi phát sinh
               </div>
-              <div style={{ fontSize: 12, color: '#64748B' }}>
+              <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>
                 Endpoint gửi giao dịch: POST {originUrl}/api/v1/cash-integrations/external/transactions
               </div>
-              <div style={{ fontSize: 12, color: '#64748B' }}>
+              <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>
                 Endpoint đọc lại trạng thái đối chiếu: GET {originUrl}/api/v1/cash-integrations/external/transactions
               </div>
               <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
@@ -2617,19 +2617,19 @@ export const CashSettingsModule: React.FC = () => {
                   Sao chép lệnh mẫu
                 </Button>
               </div>
-              <pre style={{ margin: 0, padding: 12, borderRadius: 6, border: '1px solid #E2E8F0', background: '#FFFFFF', fontSize: 12, overflowX: 'auto', whiteSpace: 'pre-wrap' }}>
+              <pre style={{ margin: 0, padding: 12, borderRadius: 6, border: '1px solid var(--border-color, #E2E8F0)', background: 'var(--bg-surface, #FFFFFF)', fontSize: 12, overflowX: 'auto', whiteSpace: 'pre-wrap' }}>
                 {samplePushCurl}
               </pre>
             </div>
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-              <div style={{ fontSize: 14, color: '#0F172A' }}>
+              <div style={{ fontSize: 14, color: 'var(--text-primary, #0F172A)' }}>
                 Cách 2: ERP chủ động đọc danh sách giao dịch từ API của web ngoài
               </div>
-              <div style={{ fontSize: 12, color: '#64748B' }}>
+              <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>
                 Khai báo Pull URL trong cấu hình kết nối và trả về JSON có mảng transactions hoặc data theo mẫu sau:
               </div>
-              <pre style={{ margin: 0, padding: 12, borderRadius: 6, border: '1px solid #E2E8F0', background: '#FFFFFF', fontSize: 12, overflowX: 'auto', whiteSpace: 'pre-wrap' }}>
+              <pre style={{ margin: 0, padding: 12, borderRadius: 6, border: '1px solid var(--border-color, #E2E8F0)', background: 'var(--bg-surface, #FFFFFF)', fontSize: 12, overflowX: 'auto', whiteSpace: 'pre-wrap' }}>
                 {samplePullJson}
               </pre>
             </div>
@@ -2658,7 +2658,7 @@ export const CashSettingsModule: React.FC = () => {
         }
       >
         <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-          <label style={{ fontSize: 13, color: '#334155' }}>Tên loại phiếu *</label>
+          <label style={{ fontSize: 13, color: 'var(--text-secondary, #475569)' }}>Tên loại phiếu *</label>
           <Input
             maxLength={100}
             placeholder="Nhập tên loại phiếu mới"

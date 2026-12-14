@@ -426,7 +426,7 @@ export const DatePicker: React.FC<DatePickerProps> = ({
                       onClick={() => setMode('month')}
                       style={{
                         cursor: 'pointer',
-                        fontWeight: 600,
+                        fontWeight: 400,
                         fontSize: 13.5,
                         color: '#1E293B',
                         padding: '2px 4px',
@@ -442,7 +442,7 @@ export const DatePicker: React.FC<DatePickerProps> = ({
                       onClick={() => setMode('year')}
                       style={{
                         cursor: 'pointer',
-                        fontWeight: 600,
+                        fontWeight: 400,
                         fontSize: 13.5,
                         color: '#1E293B',
                         padding: '2px 4px',
@@ -461,7 +461,7 @@ export const DatePicker: React.FC<DatePickerProps> = ({
                     onClick={() => setMode('year')}
                     style={{
                       cursor: 'pointer',
-                      fontWeight: 600,
+                      fontWeight: 400,
                       fontSize: 14,
                       color: '#009688',
                       padding: '2px 4px',
@@ -474,7 +474,7 @@ export const DatePicker: React.FC<DatePickerProps> = ({
                 {mode === 'year' && (
                   <span
                     style={{
-                      fontWeight: 600,
+                      fontWeight: 400,
                       fontSize: 14,
                       color: '#009688',
                       padding: '2px 4px',
@@ -570,7 +570,7 @@ export const DatePicker: React.FC<DatePickerProps> = ({
                       background: viewMonth === idx ? '#009688' : '#FFFFFF',
                       color: viewMonth === idx ? '#FFFFFF' : '#1E293B',
                       cursor: 'pointer',
-                      fontWeight: viewMonth === idx ? 600 : 400,
+                      fontWeight: 400,
                       transition: 'all 0.1s',
                     }}
                     onMouseEnter={e => {
@@ -608,7 +608,7 @@ export const DatePicker: React.FC<DatePickerProps> = ({
                         background: isSelected ? '#009688' : '#FFFFFF',
                         color: isSelected ? '#FFFFFF' : '#1E293B',
                         cursor: 'pointer',
-                        fontWeight: isSelected ? 600 : 400,
+                        fontWeight: 400,
                         transition: 'all 0.1s',
                       }}
                       onMouseEnter={e => {
@@ -642,7 +642,7 @@ export const DatePicker: React.FC<DatePickerProps> = ({
                       key={idx}
                       style={{
                         fontSize: 11.5,
-                        fontWeight: 600,
+                        fontWeight: 400,
                         color: idx >= 5 ? '#EF4444' : '#64748B',
                         padding: '4px 0',
                       }}
@@ -686,7 +686,7 @@ export const DatePicker: React.FC<DatePickerProps> = ({
                           alignItems: 'center',
                           justifyContent: 'center',
                           fontSize: 12.5,
-                          fontWeight: isSelected ? 600 : isToday ? 600 : 400,
+                          fontWeight: 400,
                           color: isSelected
                             ? '#FFFFFF'
                             : cell.isCurrentMonth
@@ -735,7 +735,7 @@ export const DatePicker: React.FC<DatePickerProps> = ({
                       fontSize: 12.5,
                       cursor: 'pointer',
                       padding: '2px 4px',
-                      fontWeight: 500,
+                      fontWeight: 400,
                     }}
                     onMouseEnter={e => (e.currentTarget.style.color = '#EF4444')}
                     onMouseLeave={e => (e.currentTarget.style.color = '#64748B')}
@@ -752,7 +752,7 @@ export const DatePicker: React.FC<DatePickerProps> = ({
                       fontSize: 12.5,
                       cursor: 'pointer',
                       padding: '2px 4px',
-                      fontWeight: 600,
+                      fontWeight: 400,
                     }}
                   >
                     Hôm nay

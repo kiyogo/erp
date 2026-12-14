@@ -123,11 +123,11 @@ export const DigitalSignatureModule: React.FC = () => {
                   <AuditOutlined />
                 </div>
               )}
-              <h3 style={{ margin: 0, fontSize: 20, fontWeight: 700, color: '#1E293B' }}>
+              <h3 style={{ margin: 0, fontSize: 20, fontWeight: 400, color: 'var(--text-primary, #0F172A)' }}>
                 {isEmployeeVerifyRoute ? 'Kiểm tra chữ ký số' : 'Hệ thống Kiểm tra & Xác minh Chữ ký số 100% Chi tiết'}
               </h3>
               {!isEmployeeVerifyRoute && (
-                <p style={{ color: '#64748B', fontSize: 13, marginTop: 6, maxWidth: 680, margin: '6px auto 16px' }}>
+                <p style={{ color: 'var(--text-muted, #64748B)', fontSize: 13, marginTop: 6, maxWidth: 680, margin: '6px auto 16px' }}>
                   Hỗ trợ phân tích nhị phân X.509 v3, PKCS#7 / CMS, PAdES, XMLDSig của Viettel-CA, VNPT-CA, FPT-CA, BKAV, MISA eSign và toàn bộ các nhà cung cấp CA được Bộ TT&TT cấp phép.
                 </p>
               )}
@@ -160,14 +160,14 @@ export const DigitalSignatureModule: React.FC = () => {
                 }}
               >
                 <InboxOutlined style={{ fontSize: 38, color: isDragging ? '#009688' : '#94A3B8', marginBottom: 8 }} />
-                <div style={{ fontSize: 14.5, fontWeight: 600, color: '#334155', marginBottom: 4 }}>
+                <div style={{ fontSize: 14.5, fontWeight: 400, color: 'var(--text-secondary, #475569)', marginBottom: 4 }}>
                   {verifyingFile ? verifyingFile.name : isEmployeeVerifyRoute ? 'Chọn hoặc kéo thả tệp' : 'Kéo thả tệp tin vào đây hoặc bấm để chọn tệp'}
                 </div>
-                <div style={{ fontSize: 12, color: '#64748B' }}>
-                  {isEmployeeVerifyRoute ? 'PDF, XML, DOCX, XLSX, P7S, CER' : <><span>Hỗ trợ tệp: </span><strong>PDF (ISO 32000-1), XML, Word/Excel, P7S, CER</strong></>}
+                <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>
+                  {isEmployeeVerifyRoute ? 'PDF, XML, DOCX, XLSX, P7S, CER' : <><span>Hỗ trợ tệp: </span><span>PDF (ISO 32000-1), XML, Word/Excel, P7S, CER</span></>}
                 </div>
                 {verifyingFile && (
-                  <div style={{ marginTop: 8, fontSize: 12.5, color: '#009688', fontWeight: 600 }}>
+                  <div style={{ marginTop: 8, fontSize: 12.5, color: '#009688', fontWeight: 400 }}>
                     Dung lượng: {(verifyingFile.size / 1024).toFixed(1)} KB ({verifyingFile.size.toLocaleString()} bytes)
                   </div>
                 )}
@@ -181,7 +181,7 @@ export const DigitalSignatureModule: React.FC = () => {
                   loading={isVerifying}
                   disabled={!verifyingFile}
                   size="large"
-                  style={{ backgroundColor: '#009688', borderColor: '#009688', borderRadius: 6, minWidth: isEmployeeVerifyRoute ? 200 : 200, fontWeight: 600 }}
+                  style={{ backgroundColor: '#009688', borderColor: '#009688', borderRadius: 6, minWidth: isEmployeeVerifyRoute ? 200 : 200, fontWeight: 400 }}
                 >
                   Kiểm tra
                 </Button>
@@ -211,15 +211,15 @@ export const DigitalSignatureModule: React.FC = () => {
                     <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
                       {verifyResults.documentIntegrity === 'VALID' ? <CheckCircleOutlined style={{ color: '#059669', fontSize: 28 }} /> : <InfoCircleOutlined style={{ color: '#B45309', fontSize: 28 }} />}
                       <div>
-                        <div style={{ fontWeight: 700, color: verifyResults.documentIntegrity === 'VALID' ? '#065F46' : '#92400E', fontSize: 15 }}>
+                        <div style={{ fontWeight: 400, color: verifyResults.documentIntegrity === 'VALID' ? '#065F46' : '#92400E', fontSize: 15 }}>
                           {verifyResults.documentIntegrity === 'VALID' ? 'VĂN BẢN HỢP LỆ' : 'ĐÃ PHÁT HIỆN THÔNG TIN CHỮ KÝ – CHƯA XÁC THỰC'} · {verifyResults.totalSignatures} CHỮ KÝ SỐ ĐIỆN TỬ
                         </div>
                         <div style={{ fontSize: 12.5, color: verifyResults.documentIntegrity === 'VALID' ? '#047857' : '#A16207', marginTop: 3 }}>
-                          Tệp: <strong>{verifyResults.fileName}</strong> ({verifyResults.fileSize}) - Định dạng: <strong>{verifyResults.fileType}</strong> - Trình duyệt chỉ đọc metadata; không thay thế kiểm tra CMS/XMLDSig, OCSP/CRL của nhà cung cấp.
+                          Tệp: <span>{verifyResults.fileName}</span> ({verifyResults.fileSize}) - Định dạng: <span>{verifyResults.fileType}</span> - Trình duyệt chỉ đọc metadata; không thay thế kiểm tra CMS/XMLDSig, OCSP/CRL của nhà cung cấp.
                         </div>
                       </div>
                     </div>
-                    <div style={{ fontSize: 12, color: verifyResults.documentIntegrity === 'VALID' ? '#047857' : '#A16207', background: verifyResults.documentIntegrity === 'VALID' ? '#D1FAE5' : '#FEF3C7', padding: '6px 12px', borderRadius: 6, fontWeight: 600 }}>
+                    <div style={{ fontSize: 12, color: verifyResults.documentIntegrity === 'VALID' ? '#047857' : '#A16207', background: verifyResults.documentIntegrity === 'VALID' ? '#D1FAE5' : '#FEF3C7', padding: '6px 12px', borderRadius: 6, fontWeight: 400 }}>
                       Thời gian kiểm tra: {verifyResults.checkedAt}
                     </div>
                   </div>
@@ -231,13 +231,13 @@ export const DigitalSignatureModule: React.FC = () => {
                       title={
                         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%', flexWrap: 'wrap', gap: 8 }}>
                           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                            <div style={{ width: 28, height: 28, borderRadius: '50%', background: '#E0F2F1', color: '#009688', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700, fontSize: 13 }}>
+                            <div style={{ width: 28, height: 28, borderRadius: '50%', background: '#E0F2F1', color: '#009688', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 400, fontSize: 13 }}>
                               #{idx + 1}
                             </div>
-                            <span style={{ fontWeight: 700, fontSize: 14.5, color: '#0F172A' }}>
+                            <span style={{ fontWeight: 400, fontSize: 14.5, color: 'var(--text-primary, #0F172A)' }}>
                               {sig.signerName}
                             </span>
-                            <Tag color="blue" style={{ fontWeight: 600 }}>{sig.issuerUnit}</Tag>
+                            <Tag color="blue" style={{ fontWeight: 400 }}>{sig.issuerUnit}</Tag>
                           </div>
                           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                             <Tag color={sig.isCertExpired ? 'error' : 'warning'} style={{ padding: '3px 10px', fontSize: 12 }}>
@@ -254,199 +254,199 @@ export const DigitalSignatureModule: React.FC = () => {
                         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))', gap: 14 }}>
                           
                           {/* 1. CHỦ THỂ KÝ (SIGNER / SUBJECT) */}
-                          <div style={{ background: '#F8FAFC', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 16px' }}>
-                            <div style={{ fontSize: 13.5, fontWeight: 700, color: '#1E293B', marginBottom: 12, display: 'flex', alignItems: 'center', gap: 7, borderBottom: '1px solid #E2E8F0', paddingBottom: 6 }}>
-                              <UserOutlined style={{ color: '#2563EB', fontSize: 16 }} /> 1. Chủ thể chữ ký số
+                          <div style={{ background: 'var(--bg-subtle, #F8FAFC)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 16px' }}>
+                            <div style={{ fontSize: 13.5, fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginBottom: 12, display: 'flex', alignItems: 'center', gap: 7, borderBottom: '1px solid var(--border-color, #E2E8F0)', paddingBottom: 6 }}>
+                              <UserOutlined style={{ color: '#009688', fontSize: 16 }} /> 1. Chủ thể chữ ký số
                             </div>
                             <div style={{ display: 'flex', flexDirection: 'column', gap: 9, fontSize: 12.5 }}>
                               <div>
-                                <span style={{ color: '#64748B', display: 'block', fontSize: 11.5 }}>Tên người / Doanh nghiệp ký:</span>
-                                <strong style={{ color: '#2563EB', fontSize: 13.5 }}>{sig.signerName}</strong>
+                                <span style={{ color: 'var(--text-muted, #64748B)', display: 'block', fontSize: 11.5 }}>Tên người / Doanh nghiệp ký:</span>
+                                <span style={{ color: '#009688', fontSize: 13.5 }}>{sig.signerName}</span>
                               </div>
                               {sig.signerTaxCode && (
                                 <div>
-                                  <span style={{ color: '#64748B', display: 'block', fontSize: 11.5 }}>Mã số thuế / Mã định danh:</span>
-                                  <strong style={{ color: '#0F172A', background: '#F1F5F9', padding: '2px 6px', borderRadius: 4 }}>
+                                  <span style={{ color: 'var(--text-muted, #64748B)', display: 'block', fontSize: 11.5 }}>Mã số thuế / Mã định danh:</span>
+                                  <span style={{ color: 'var(--text-primary, #0F172A)', background: 'var(--bg-subtle, #F8FAFC)', padding: '2px 6px', borderRadius: 4 }}>
                                     {sig.signerTaxCode}
-                                  </strong>
+                                  </span>
                                 </div>
                               )}
                               {sig.signerOrg && (
                                 <div>
-                                  <span style={{ color: '#64748B', display: 'block', fontSize: 11.5 }}>Tổ chức / Công ty:</span>
-                                  <span style={{ color: '#1E293B', fontWeight: 500 }}>{sig.signerOrg}</span>
+                                  <span style={{ color: 'var(--text-muted, #64748B)', display: 'block', fontSize: 11.5 }}>Tổ chức / Công ty:</span>
+                                  <span style={{ color: 'var(--text-primary, #0F172A)', fontWeight: 400 }}>{sig.signerOrg}</span>
                                 </div>
                               )}
                               {sig.signerUnit && (
                                 <div>
-                                  <span style={{ color: '#64748B', display: 'block', fontSize: 11.5 }}>Phòng ban / Đơn vị trực thuộc:</span>
-                                  <span style={{ color: '#1E293B' }}>{sig.signerUnit}</span>
+                                  <span style={{ color: 'var(--text-muted, #64748B)', display: 'block', fontSize: 11.5 }}>Phòng ban / Đơn vị trực thuộc:</span>
+                                  <span style={{ color: 'var(--text-primary, #0F172A)' }}>{sig.signerUnit}</span>
                                 </div>
                               )}
                               {sig.signerTitle && (
                                 <div>
-                                  <span style={{ color: '#64748B', display: 'block', fontSize: 11.5 }}>Chức vụ / Chức danh:</span>
-                                  <span style={{ color: '#1E293B', fontWeight: 500 }}>{sig.signerTitle}</span>
+                                  <span style={{ color: 'var(--text-muted, #64748B)', display: 'block', fontSize: 11.5 }}>Chức vụ / Chức danh:</span>
+                                  <span style={{ color: 'var(--text-primary, #0F172A)', fontWeight: 400 }}>{sig.signerTitle}</span>
                                 </div>
                               )}
                               {sig.signerAddress && (
                                 <div>
-                                  <span style={{ color: '#64748B', display: 'block', fontSize: 11.5 }}>Địa chỉ trụ sở:</span>
-                                  <span style={{ color: '#1E293B' }}>{sig.signerAddress}</span>
+                                  <span style={{ color: 'var(--text-muted, #64748B)', display: 'block', fontSize: 11.5 }}>Địa chỉ trụ sở:</span>
+                                  <span style={{ color: 'var(--text-primary, #0F172A)' }}>{sig.signerAddress}</span>
                                 </div>
                               )}
                               {sig.signerCity && (
                                 <div>
-                                  <span style={{ color: '#64748B', display: 'block', fontSize: 11.5 }}>Tỉnh / Thành phố:</span>
-                                  <span style={{ color: '#1E293B' }}>{sig.signerCity}</span>
+                                  <span style={{ color: 'var(--text-muted, #64748B)', display: 'block', fontSize: 11.5 }}>Tỉnh / Thành phố:</span>
+                                  <span style={{ color: 'var(--text-primary, #0F172A)' }}>{sig.signerCity}</span>
                                 </div>
                               )}
                               <div>
-                                <span style={{ color: '#64748B', display: 'block', fontSize: 11.5 }}>Quốc gia người ký:</span>
-                                <strong style={{ color: '#1E293B' }}>{sig.signerCountry}</strong>
+                                <span style={{ color: 'var(--text-muted, #64748B)', display: 'block', fontSize: 11.5 }}>Quốc gia người ký:</span>
+                                <span style={{ color: 'var(--text-primary, #0F172A)' }}>{sig.signerCountry}</span>
                               </div>
                               {sig.signerEmail && (
                                 <div>
-                                  <span style={{ color: '#64748B', display: 'block', fontSize: 11.5 }}>Email:</span>
-                                  <span style={{ color: '#2563EB' }}>{sig.signerEmail}</span>
+                                  <span style={{ color: 'var(--text-muted, #64748B)', display: 'block', fontSize: 11.5 }}>Email:</span>
+                                  <span style={{ color: '#009688' }}>{sig.signerEmail}</span>
                                 </div>
                               )}
                             </div>
                           </div>
 
                           {/* 2. NHÀ CUNG CẤP CA (ISSUER) */}
-                          <div style={{ background: '#F8FAFC', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 16px' }}>
-                            <div style={{ fontSize: 13.5, fontWeight: 700, color: '#1E293B', marginBottom: 12, display: 'flex', alignItems: 'center', gap: 7, borderBottom: '1px solid #E2E8F0', paddingBottom: 6 }}>
+                          <div style={{ background: 'var(--bg-subtle, #F8FAFC)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 16px' }}>
+                            <div style={{ fontSize: 13.5, fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginBottom: 12, display: 'flex', alignItems: 'center', gap: 7, borderBottom: '1px solid var(--border-color, #E2E8F0)', paddingBottom: 6 }}>
                               <BankOutlined style={{ color: '#009688', fontSize: 16 }} /> 2. Đơn vị chứng thực số
                             </div>
                             <div style={{ display: 'flex', flexDirection: 'column', gap: 9, fontSize: 12.5 }}>
                               <div>
-                                <span style={{ color: '#64748B', display: 'block', fontSize: 11.5 }}>Tên nhà cung cấp dịch vụ CA:</span>
-                                <strong style={{ color: '#009688', fontSize: 13.5 }}>{sig.issuerUnit}</strong>
+                                <span style={{ color: 'var(--text-muted, #64748B)', display: 'block', fontSize: 11.5 }}>Tên nhà cung cấp dịch vụ CA:</span>
+                                <span style={{ color: '#009688', fontSize: 13.5 }}>{sig.issuerUnit}</span>
                               </div>
                               {sig.issuerOrg && (
                                 <div>
-                                  <span style={{ color: '#64748B', display: 'block', fontSize: 11.5 }}>Tổ chức phát hành:</span>
-                                  <span style={{ color: '#1E293B', fontWeight: 500 }}>{sig.issuerOrg}</span>
+                                  <span style={{ color: 'var(--text-muted, #64748B)', display: 'block', fontSize: 11.5 }}>Tổ chức phát hành:</span>
+                                  <span style={{ color: 'var(--text-primary, #0F172A)', fontWeight: 400 }}>{sig.issuerOrg}</span>
                                 </div>
                               )}
                               {sig.issuerUnitDept && (
                                 <div>
-                                  <span style={{ color: '#64748B', display: 'block', fontSize: 11.5 }}>Phòng ban CA:</span>
-                                  <span style={{ color: '#1E293B' }}>{sig.issuerUnitDept}</span>
+                                  <span style={{ color: 'var(--text-muted, #64748B)', display: 'block', fontSize: 11.5 }}>Phòng ban CA:</span>
+                                  <span style={{ color: 'var(--text-primary, #0F172A)' }}>{sig.issuerUnitDept}</span>
                                 </div>
                               )}
                               <div>
-                                <span style={{ color: '#64748B', display: 'block', fontSize: 11.5 }}>Cơ quan giám sát cấp phép:</span>
-                                <span style={{ color: '#1E293B' }}>{sig.issuerAuthority}</span>
+                                <span style={{ color: 'var(--text-muted, #64748B)', display: 'block', fontSize: 11.5 }}>Cơ quan giám sát cấp phép:</span>
+                                <span style={{ color: 'var(--text-primary, #0F172A)' }}>{sig.issuerAuthority}</span>
                               </div>
                               <div>
-                                <span style={{ color: '#64748B', display: 'block', fontSize: 11.5 }}>Quốc gia cấp phát:</span>
-                                <strong style={{ color: '#1E293B' }}>{sig.issuerCountry}</strong>
+                                <span style={{ color: 'var(--text-muted, #64748B)', display: 'block', fontSize: 11.5 }}>Quốc gia cấp phát:</span>
+                                <span style={{ color: 'var(--text-primary, #0F172A)' }}>{sig.issuerCountry}</span>
                               </div>
                               {sig.ocspUrls && sig.ocspUrls.length > 0 && (
                                 <div>
-                                  <span style={{ color: '#64748B', display: 'block', fontSize: 11.5 }}>Máy chủ kiểm tra trực tuyến:</span>
-                                  <span style={{ color: '#2563EB', wordBreak: 'break-all', fontSize: 11.5 }}>{sig.ocspUrls.join(', ')}</span>
+                                  <span style={{ color: 'var(--text-muted, #64748B)', display: 'block', fontSize: 11.5 }}>Máy chủ kiểm tra trực tuyến:</span>
+                                  <span style={{ color: '#009688', wordBreak: 'break-all', fontSize: 11.5 }}>{sig.ocspUrls.join(', ')}</span>
                                 </div>
                               )}
                               {sig.crlDistributionPoints && sig.crlDistributionPoints.length > 0 && (
                                 <div>
-                                  <span style={{ color: '#64748B', display: 'block', fontSize: 11.5 }}>Danh sách thu hồi:</span>
-                                  <span style={{ color: '#2563EB', wordBreak: 'break-all', fontSize: 11.5 }}>{sig.crlDistributionPoints.join(', ')}</span>
+                                  <span style={{ color: 'var(--text-muted, #64748B)', display: 'block', fontSize: 11.5 }}>Danh sách thu hồi:</span>
+                                  <span style={{ color: '#009688', wordBreak: 'break-all', fontSize: 11.5 }}>{sig.crlDistributionPoints.join(', ')}</span>
                                 </div>
                               )}
                             </div>
                           </div>
 
                           {/* 3. THỜI HẠN & DẤU THỜI GIAN (VALIDITY & SIGNING TIME) */}
-                          <div style={{ background: '#F8FAFC', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 16px' }}>
-                            <div style={{ fontSize: 13.5, fontWeight: 700, color: '#1E293B', marginBottom: 12, display: 'flex', alignItems: 'center', gap: 7, borderBottom: '1px solid #E2E8F0', paddingBottom: 6 }}>
+                          <div style={{ background: 'var(--bg-subtle, #F8FAFC)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 16px' }}>
+                            <div style={{ fontSize: 13.5, fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginBottom: 12, display: 'flex', alignItems: 'center', gap: 7, borderBottom: '1px solid var(--border-color, #E2E8F0)', paddingBottom: 6 }}>
                               <ClockCircleOutlined style={{ color: '#D97706', fontSize: 16 }} /> 3. Thời hạn & Dấu thời gian ký
                             </div>
                             <div style={{ display: 'flex', flexDirection: 'column', gap: 9, fontSize: 12.5 }}>
                               <div>
-                                <span style={{ color: '#64748B', display: 'block', fontSize: 11.5 }}>Thời gian ký xác thực chính xác:</span>
-                                <strong style={{ color: '#0F172A', fontSize: 13.5 }}>{sig.signedAt}</strong>
+                                <span style={{ color: 'var(--text-muted, #64748B)', display: 'block', fontSize: 11.5 }}>Thời gian ký xác thực chính xác:</span>
+                                <span style={{ color: 'var(--text-primary, #0F172A)', fontSize: 13.5 }}>{sig.signedAt}</span>
                               </div>
                               <div>
-                                <span style={{ color: '#64748B', display: 'block', fontSize: 11.5 }}>Nguồn dấu thời gian:</span>
-                                <span style={{ color: '#475569', fontSize: 11.5 }}>{sig.timeSource}</span>
+                                <span style={{ color: 'var(--text-muted, #64748B)', display: 'block', fontSize: 11.5 }}>Nguồn dấu thời gian:</span>
+                                <span style={{ color: 'var(--text-secondary, #475569)', fontSize: 11.5 }}>{sig.timeSource}</span>
                               </div>
                               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
                                 <div>
-                                  <span style={{ color: '#64748B', display: 'block', fontSize: 11.5 }}>Hiệu lực từ:</span>
-                                  <span style={{ color: '#1E293B', fontWeight: 500 }}>{sig.validFrom}</span>
+                                  <span style={{ color: 'var(--text-muted, #64748B)', display: 'block', fontSize: 11.5 }}>Hiệu lực từ:</span>
+                                  <span style={{ color: 'var(--text-primary, #0F172A)', fontWeight: 400 }}>{sig.validFrom}</span>
                                 </div>
                                 <div>
-                                  <span style={{ color: '#64748B', display: 'block', fontSize: 11.5 }}>Hết hạn vào:</span>
-                                  <span style={{ color: sig.isCertExpired ? '#DC2626' : '#059669', fontWeight: 600 }}>{sig.validTo}</span>
+                                  <span style={{ color: 'var(--text-muted, #64748B)', display: 'block', fontSize: 11.5 }}>Hết hạn vào:</span>
+                                  <span style={{ color: sig.isCertExpired ? '#DC2626' : '#059669', fontWeight: 400 }}>{sig.validTo}</span>
                                 </div>
                               </div>
                               <div>
-                                <span style={{ color: '#64748B', display: 'block', fontSize: 11.5 }}>Thời hạn còn lại:</span>
+                                <span style={{ color: 'var(--text-muted, #64748B)', display: 'block', fontSize: 11.5 }}>Thời hạn còn lại:</span>
                                 <Tag color={sig.certStatus === 'Còn hiệu lực' ? 'success' : sig.certStatus === 'Sắp hết hạn' ? 'warning' : 'error'}>
                                   {sig.remainingTime}
                                 </Tag>
                               </div>
                               {sig.reason && (
                                 <div>
-                                  <span style={{ color: '#64748B', display: 'block', fontSize: 11.5 }}>Lý do ký:</span>
-                                  <span style={{ color: '#1E293B' }}>{sig.reason}</span>
+                                  <span style={{ color: 'var(--text-muted, #64748B)', display: 'block', fontSize: 11.5 }}>Lý do ký:</span>
+                                  <span style={{ color: 'var(--text-primary, #0F172A)' }}>{sig.reason}</span>
                                 </div>
                               )}
                               {sig.location && (
                                 <div>
-                                  <span style={{ color: '#64748B', display: 'block', fontSize: 11.5 }}>Địa điểm ký:</span>
-                                  <span style={{ color: '#1E293B' }}>{sig.location}</span>
+                                  <span style={{ color: 'var(--text-muted, #64748B)', display: 'block', fontSize: 11.5 }}>Địa điểm ký:</span>
+                                  <span style={{ color: 'var(--text-primary, #0F172A)' }}>{sig.location}</span>
                                 </div>
                               )}
                             </div>
                           </div>
 
                           {/* 4. THÔNG SỐ MẬT MÃ & KHÓA (CRYPTOGRAPHIC SPECS) */}
-                          <div style={{ background: '#F8FAFC', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 16px' }}>
-                            <div style={{ fontSize: 13.5, fontWeight: 700, color: '#1E293B', marginBottom: 12, display: 'flex', alignItems: 'center', gap: 7, borderBottom: '1px solid #E2E8F0', paddingBottom: 6 }}>
+                          <div style={{ background: 'var(--bg-subtle, #F8FAFC)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 16px' }}>
+                            <div style={{ fontSize: 13.5, fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginBottom: 12, display: 'flex', alignItems: 'center', gap: 7, borderBottom: '1px solid var(--border-color, #E2E8F0)', paddingBottom: 6 }}>
                               <LockOutlined style={{ color: '#7C3AED', fontSize: 16 }} /> 4. Thông số Mật mã & Chứng thư số
                             </div>
                             <div style={{ display: 'flex', flexDirection: 'column', gap: 9, fontSize: 12.5 }}>
                               <div>
-                                <span style={{ color: '#64748B', display: 'block', fontSize: 11.5 }}>Số Serial Chứng thư:</span>
+                                <span style={{ color: 'var(--text-muted, #64748B)', display: 'block', fontSize: 11.5 }}>Số Serial Chứng thư:</span>
                                 <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                                  <code style={{ color: '#009688', fontWeight: 700, fontSize: 12.5, wordBreak: 'break-all' }}>{sig.certNumber}</code>
+                                  <code style={{ color: '#009688', fontWeight: 400, fontSize: 12.5, wordBreak: 'break-all' }}>{sig.certNumber}</code>
                                   <Tooltip title="Sao chép Serial">
-                                    <Button size="small" type="text" icon={<CopyOutlined />} onClick={() => copyToClipboard(sig.certNumber, 'Số serial chứng thư')} />
+                                    <Button type="text" icon={<CopyOutlined />} onClick={() => copyToClipboard(sig.certNumber, 'Số serial chứng thư')} />
                                   </Tooltip>
                                 </div>
                               </div>
                               {sig.certNumberDec && (
                                 <div>
-                                  <span style={{ color: '#64748B', display: 'block', fontSize: 11.5 }}>Số Serial dạng Thập phân:</span>
-                                  <code style={{ color: '#475569', fontSize: 11.5 }}>{sig.certNumberDec}</code>
+                                  <span style={{ color: 'var(--text-muted, #64748B)', display: 'block', fontSize: 11.5 }}>Số Serial dạng Thập phân:</span>
+                                  <code style={{ color: 'var(--text-secondary, #475569)', fontSize: 11.5 }}>{sig.certNumberDec}</code>
                                 </div>
                               )}
                               <div>
-                                <span style={{ color: '#64748B', display: 'block', fontSize: 11.5 }}>Phiên bản chứng thư & Tiêu chuẩn:</span>
-                                <span style={{ fontWeight: 600 }}>{sig.version} - {sig.standard}</span>
+                                <span style={{ color: 'var(--text-muted, #64748B)', display: 'block', fontSize: 11.5 }}>Phiên bản chứng thư & Tiêu chuẩn:</span>
+                                <span style={{ fontWeight: 400 }}>{sig.version} - {sig.standard}</span>
                               </div>
                               <div>
-                                <span style={{ color: '#64748B', display: 'block', fontSize: 11.5 }}>Thuật toán ký & Khóa công khai:</span>
-                                <span style={{ fontWeight: 600 }}>{sig.algorithm}</span> ({sig.publicKeyType})
+                                <span style={{ color: 'var(--text-muted, #64748B)', display: 'block', fontSize: 11.5 }}>Thuật toán ký & Khóa công khai:</span>
+                                <span style={{ fontWeight: 400 }}>{sig.algorithm}</span> ({sig.publicKeyType})
                               </div>
                               <div>
-                                <span style={{ color: '#64748B', display: 'block', fontSize: 11.5 }}>Thuật toán băm thông điệp:</span>
-                                <strong>{sig.digestAlgorithm}</strong>
+                                <span style={{ color: 'var(--text-muted, #64748B)', display: 'block', fontSize: 11.5 }}>Thuật toán băm thông điệp:</span>
+                                <span>{sig.digestAlgorithm}</span>
                               </div>
                               {sig.subFilter && (
                                 <div>
-                                  <span style={{ color: '#64748B', display: 'block', fontSize: 11.5 }}>Bộ lọc bao gói:</span>
-                                  <span style={{ fontSize: 11.5, color: '#475569' }}>/Filter /{sig.filter} /SubFilter /{sig.subFilter}</span>
+                                  <span style={{ color: 'var(--text-muted, #64748B)', display: 'block', fontSize: 11.5 }}>Bộ lọc bao gói:</span>
+                                  <span style={{ fontSize: 11.5, color: 'var(--text-secondary, #475569)' }}>/Filter /{sig.filter} /SubFilter /{sig.subFilter}</span>
                                 </div>
                               )}
                               {sig.byteRange && (
                                 <div>
-                                  <span style={{ color: '#64748B', display: 'block', fontSize: 11.5 }}>Phạm vi byte ký:</span>
-                                  <code style={{ fontSize: 11, color: '#475569' }}>{sig.byteRange}</code>
+                                  <span style={{ color: 'var(--text-muted, #64748B)', display: 'block', fontSize: 11.5 }}>Phạm vi byte ký:</span>
+                                  <code style={{ fontSize: 11, color: 'var(--text-secondary, #475569)' }}>{sig.byteRange}</code>
                                 </div>
                               )}
                             </div>
@@ -455,8 +455,8 @@ export const DigitalSignatureModule: React.FC = () => {
                         </div>
 
                         {/* MỤC ĐÍCH SỬ DỤNG KHÓA (KEY USAGE & EXTENDED KEY USAGE) */}
-                        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '12px 16px', display: 'flex', flexDirection: 'column', gap: 8 }}>
-                          <div style={{ fontSize: 12.5, fontWeight: 700, color: '#0F172A' }}>
+                        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '12px 16px', display: 'flex', flexDirection: 'column', gap: 8 }}>
+                          <div style={{ fontSize: 12.5, fontWeight: 400, color: 'var(--text-primary, #0F172A)' }}>
                             Mục đích sử dụng khóa:
                           </div>
                           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
@@ -470,26 +470,26 @@ export const DigitalSignatureModule: React.FC = () => {
                         </div>
 
                         {/* MÃ BĂM CHỨNG THƯ (FINGERPRINTS) */}
-                        <div style={{ background: '#F8FAFC', border: '1px solid #E2E8F0', borderRadius: 8, padding: '12px 16px', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 12 }}>
+                        <div style={{ background: 'var(--bg-subtle, #F8FAFC)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '12px 16px', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 12 }}>
                           <div>
                             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 3 }}>
-                              <span style={{ fontSize: 11.5, color: '#64748B', fontWeight: 600 }}>Mã băm SHA-256:</span>
+                              <span style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Mã băm SHA-256:</span>
                               <Tooltip title="Sao chép SHA-256">
-                                <Button size="small" type="text" icon={<CopyOutlined />} onClick={() => copyToClipboard(sig.thumbprintSha256, 'Mã băm SHA-256')} />
+                                <Button type="text" icon={<CopyOutlined />} onClick={() => copyToClipboard(sig.thumbprintSha256, 'Mã băm SHA-256')} />
                               </Tooltip>
                             </div>
-                            <code style={{ fontSize: 11, color: '#0F172A', display: 'block', wordBreak: 'break-all', background: '#FFFFFF', padding: '4px 6px', borderRadius: 4, border: '1px solid #E2E8F0' }}>
+                            <code style={{ fontSize: 11, color: 'var(--text-primary, #0F172A)', display: 'block', wordBreak: 'break-all', background: 'var(--bg-surface, #FFFFFF)', padding: '4px 6px', borderRadius: 4, border: '1px solid var(--border-color, #E2E8F0)' }}>
                               {sig.thumbprintSha256}
                             </code>
                           </div>
                           <div>
                             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 3 }}>
-                              <span style={{ fontSize: 11.5, color: '#64748B', fontWeight: 600 }}>Mã băm SHA-1:</span>
+                              <span style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Mã băm SHA-1:</span>
                               <Tooltip title="Sao chép SHA-1">
-                                <Button size="small" type="text" icon={<CopyOutlined />} onClick={() => copyToClipboard(sig.thumbprintSha1, 'Mã băm SHA-1')} />
+                                <Button type="text" icon={<CopyOutlined />} onClick={() => copyToClipboard(sig.thumbprintSha1, 'Mã băm SHA-1')} />
                               </Tooltip>
                             </div>
-                            <code style={{ fontSize: 11, color: '#0F172A', display: 'block', wordBreak: 'break-all', background: '#FFFFFF', padding: '4px 6px', borderRadius: 4, border: '1px solid #E2E8F0' }}>
+                            <code style={{ fontSize: 11, color: 'var(--text-primary, #0F172A)', display: 'block', wordBreak: 'break-all', background: 'var(--bg-surface, #FFFFFF)', padding: '4px 6px', borderRadius: 4, border: '1px solid var(--border-color, #E2E8F0)' }}>
                               {sig.thumbprintSha1}
                             </code>
                           </div>
@@ -500,11 +500,11 @@ export const DigitalSignatureModule: React.FC = () => {
                   ))}
                 </>
               ) : (
-                <Card style={{ borderRadius: 8, border: '1px solid #E0E0E0' }}>
+                <Card style={{ borderRadius: 8, border: '1px solid var(--border-color, #E2E8F0)' }}>
                   <div style={{ background: '#FEF2F2', border: '1px solid #FECACA', borderRadius: 8, padding: '20px 18px', display: 'flex', alignItems: 'center', gap: 16 }}>
                     <CloseCircleOutlined style={{ color: '#DC2626', fontSize: 32 }} />
                     <div>
-                      <div style={{ fontWeight: 700, color: '#991B1B', fontSize: 15 }}>
+                      <div style={{ fontWeight: 400, color: '#991B1B', fontSize: 15 }}>
                         VĂN BẢN KHÔNG CÓ CHỮ KÝ SỐ ĐIỆN TỬ HỢP LỆ
                       </div>
                       <div style={{ fontSize: 13, color: '#B91C1C', marginTop: 4 }}>
@@ -521,7 +521,7 @@ export const DigitalSignatureModule: React.FC = () => {
         /* GIAO DIỆN LỊCH SỬ KÝ SỐ */
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <h3 style={{ margin: 0, fontSize: 16, fontWeight: 700 }}>Lịch sử ký số tài liệu doanh nghiệp</h3>
+            <h3 style={{ margin: 0, fontSize: 16, fontWeight: 400 }}>Lịch sử ký số tài liệu doanh nghiệp</h3>
             <Input
               prefix={<SearchOutlined style={{ color: '#bbb' }} />}
               placeholder="Tìm theo tên tài liệu, mã chứng thực..."
@@ -535,9 +535,9 @@ export const DigitalSignatureModule: React.FC = () => {
             <KTable
               dataSource={dataService.getGenericData('digital_signature_audit_trail')}
               columns={[
-                { title: 'Tài liệu ký số', dataIndex: 'doc', key: 'doc', render: (t: string) => <span style={{ fontWeight: 600, color: '#1E293B' }}>{t}</span> },
+                { title: 'Tài liệu ký số', dataIndex: 'doc', key: 'doc', render: (t: string) => <span style={{ fontWeight: 400, color: 'var(--text-primary, #0F172A)' }}>{t}</span> },
                 { title: 'Thời gian ký', dataIndex: 'time', key: 'time' },
-                { title: 'Người ký', dataIndex: 'signer', key: 'signer', render: (s: string) => <span style={{ color: '#2563EB' }}>{s}</span> },
+                { title: 'Người ký', dataIndex: 'signer', key: 'signer', render: (s: string) => <span style={{ color: '#009688' }}>{s}</span> },
                 { title: 'Nhà cung cấp CA', dataIndex: 'ca', key: 'ca', render: (c: string) => <Tag color="blue">{c}</Tag> },
                 { title: 'Mã băm SHA-256', dataIndex: 'hash', key: 'hash', render: (h: string) => <code>{h}</code> },
                 { title: 'Trạng thái', dataIndex: 'status', key: 'status', render: () => <Tag icon={<CheckOutlined />} color="success">Thành công</Tag> },

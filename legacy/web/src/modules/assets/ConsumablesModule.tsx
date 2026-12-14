@@ -228,17 +228,17 @@ export const ConsumablesModule: React.FC = () => {
     <div style={{ padding: '16px 10px', width: '100%', boxSizing: 'border-box' }}>
       {/* KPI Cards Top Header */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 14, marginBottom: 16 }}>
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 16 }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Tổng giá trị vật phẩm tồn kho</div>
-          <div style={{ fontSize: 22, fontWeight: 800, color: '#009688', marginTop: 4 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 16 }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Tổng giá trị vật phẩm tồn kho</div>
+          <div style={{ fontSize: 22, fontWeight: 400, color: '#009688', marginTop: 4 }}>
             {totalValue.toLocaleString('vi-VN')} ₫
           </div>
           <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>{data.length} mặt hàng SKU lưu kho</div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 16 }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Dưới định mức an toàn</div>
-          <div style={{ fontSize: 22, fontWeight: 800, color: lowStockCount > 0 ? '#DC2626' : '#16A34A', marginTop: 4 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 16 }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Dưới định mức an toàn</div>
+          <div style={{ fontSize: 22, fontWeight: 400, color: lowStockCount > 0 ? '#DC2626' : '#16A34A', marginTop: 4 }}>
             {lowStockCount} mặt hàng
           </div>
           <div style={{ fontSize: 11.5, color: lowStockCount > 0 ? '#DC2626' : '#16A34A', marginTop: 2 }}>
@@ -246,20 +246,20 @@ export const ConsumablesModule: React.FC = () => {
           </div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 16 }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Tỷ lệ đáp ứng cấp phát phòng ban</div>
-          <div style={{ fontSize: 22, fontWeight: 800, color: '#16A34A', marginTop: 4 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 16 }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Tỷ lệ đáp ứng cấp phát phòng ban</div>
+          <div style={{ fontSize: 22, fontWeight: 400, color: '#16A34A', marginTop: 4 }}>
             {data.length ? `${Math.round(((data.length - outOfStockCount) / data.length) * 100)}% sẵn sàng` : 'Chưa có dữ liệu'}
           </div>
           <div style={{ fontSize: 11.5, color: '#16A34A', marginTop: 2 }}>Mặt hàng đủ định mức an toàn</div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 16 }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Vị trí kho lưu trữ phân phối</div>
-          <div style={{ fontSize: 22, fontWeight: 800, color: '#2563EB', marginTop: 4 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 16 }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Vị trí kho lưu trữ phân phối</div>
+          <div style={{ fontSize: 22, fontWeight: 400, color: '#009688', marginTop: 4 }}>
             {new Set(data.map((item) => item.location).filter(Boolean)).size} điểm kho
           </div>
-          <div style={{ fontSize: 11.5, color: '#2563EB', marginTop: 2 }}>{[...new Set(data.map((item) => item.location).filter(Boolean))].slice(0, 3).join(', ') || 'Chưa ghi vị trí kho'}</div>
+          <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>{[...new Set(data.map((item) => item.location).filter(Boolean))].slice(0, 3).join(', ') || 'Chưa ghi vị trí kho'}</div>
         </div>
       </div>
 
@@ -321,12 +321,12 @@ export const ConsumablesModule: React.FC = () => {
           dataSource={filteredData}
           columns={[
             {
-              title: 'Mã & Phân nhóm',
+              title: 'Mã và Phân nhóm',
               key: 'code',
               width: 170,
               render: (_: any, r: ConsumableItem) => (
                 <div>
-                  <span style={{ fontWeight: 700, color: '#009688', display: 'flex', alignItems: 'center', gap: 6 }}>
+                  <span style={{ fontWeight: 400, color: '#009688', display: 'flex', alignItems: 'center', gap: 6 }}>
                     <InboxOutlined /> {r.itemCode}
                   </span>
                   <Tag color="cyan" style={{ marginTop: 3, fontSize: 11 }}>
@@ -336,15 +336,15 @@ export const ConsumablesModule: React.FC = () => {
               ),
             },
             {
-              title: 'Tên vật phẩm tiêu hao & Quy cách',
+              title: 'Tên vật phẩm tiêu hao và Quy cách',
               key: 'name',
               render: (_: any, r: ConsumableItem) => (
                 <div>
-                  <strong style={{ color: '#0F172A', fontSize: 13.5 }}>{r.itemName}</strong>
-                  <div style={{ fontSize: 12, color: '#64748B', marginTop: 2 }}>
-                    Vị trí: <strong style={{ color: '#2563EB' }}>{r.location}</strong> · ĐVT: <strong>{r.unit}</strong>
+                  <span style={{ color: 'var(--text-primary, #0F172A)', fontSize: 13.5 }}>{r.itemName}</span>
+                  <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>
+                    Vị trí: <span style={{ color: '#009688' }}>{r.location}</span> · ĐVT: <span>{r.unit}</span>
                   </div>
-                  <div style={{ fontSize: 11.5, color: '#475569', marginTop: 2 }}>
+                  <div style={{ fontSize: 11.5, color: 'var(--text-secondary, #475569)', marginTop: 2 }}>
                     Nhà cung cấp: <em>{r.supplier}</em> · Tiêu hao: ~{r.monthlyUsageAvg} {r.unit}/tháng
                   </div>
                 </div>
@@ -360,10 +360,10 @@ export const ConsumablesModule: React.FC = () => {
                 return (
                   <div>
                     <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, marginBottom: 2 }}>
-                      <span style={{ fontWeight: 800, color: isDanger ? '#DC2626' : '#16A34A' }}>
+                      <span style={{ fontWeight: 400, color: isDanger ? '#DC2626' : '#16A34A' }}>
                         {r.stockQty} {r.unit}
                       </span>
-                      <span style={{ color: '#64748B', fontSize: 11 }}>Min: {r.minThreshold}</span>
+                      <span style={{ color: 'var(--text-muted, #64748B)', fontSize: 11 }}>Min: {r.minThreshold}</span>
                     </div>
                     <Progress percent={pct} size="small" strokeColor={isDanger ? '#DC2626' : '#009688'} showInfo={false} />
                   </div>
@@ -371,15 +371,15 @@ export const ConsumablesModule: React.FC = () => {
               },
             },
             {
-              title: 'Đơn giá & Tổng giá trị',
+              title: 'Đơn giá và Tổng giá trị',
               key: 'price',
               width: 170,
               render: (_: any, r: ConsumableItem) => (
                 <div>
-                  <div style={{ fontWeight: 700, color: '#009688', fontSize: 13 }}>
+                  <div style={{ fontWeight: 400, color: '#009688', fontSize: 13 }}>
                     {(r.stockQty * r.unitPrice).toLocaleString('vi-VN')} ₫
                   </div>
-                  <div style={{ fontSize: 11, color: '#64748B' }}>
+                  <div style={{ fontSize: 11, color: 'var(--text-muted, #64748B)' }}>
                     Đơn giá: {r.unitPrice.toLocaleString('vi-VN')} ₫/{r.unit}
                   </div>
                 </div>
@@ -404,7 +404,6 @@ export const ConsumablesModule: React.FC = () => {
               render: (_: any, r: ConsumableItem) => (
                 <div style={{ display: 'flex', gap: 6 }}>
                   <Button
-                    size="small"
                     icon={<EyeOutlined />}
                     onClick={() => {
                       setDetailItem(r);
@@ -415,7 +414,6 @@ export const ConsumablesModule: React.FC = () => {
                     Thẻ kho
                   </Button>
                   <Button
-                    size="small"
                     icon={<SwapOutlined />}
                     onClick={() => handleOpenStockModal(r, 'export')}
                     disabled={r.stockQty <= 0}
@@ -572,78 +570,78 @@ export const ConsumablesModule: React.FC = () => {
         {detailItem && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
             {/* Header Document */}
-            <div style={{ background: '#F8FAFC', padding: 14, borderRadius: 8, border: '1px solid #E2E8F0' }}>
+            <div style={{ background: 'var(--bg-subtle, #F8FAFC)', padding: 14, borderRadius: 8, border: '1px solid var(--border-color, #E2E8F0)' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
                 <div>
-                  <div style={{ fontSize: 12, color: '#009688', fontWeight: 700 }}>{detailItem.itemCode}</div>
-                  <div style={{ fontSize: 16, fontWeight: 700, color: '#0F172A', marginTop: 2 }}>{detailItem.itemName}</div>
+                  <div style={{ fontSize: 12, color: '#009688', fontWeight: 400 }}>{detailItem.itemCode}</div>
+                  <div style={{ fontSize: 16, fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginTop: 2 }}>{detailItem.itemName}</div>
                 </div>
                 <Tag color={detailItem.stockQty <= detailItem.minThreshold ? 'error' : 'success'}>
                   {detailItem.status}
                 </Tag>
               </div>
-              <div style={{ fontSize: 12, color: '#64748B', marginTop: 4 }}>
-                Phân nhóm: <strong>{detailItem.category}</strong> · Vị trí: <strong>{detailItem.location}</strong>
+              <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 4 }}>
+                Phân nhóm: <span>{detailItem.category}</span> · Vị trí: <span>{detailItem.location}</span>
               </div>
             </div>
 
             {/* Matrix Stats */}
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 10 }}>
-              <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 10, background: '#F0FDF4' }}>
+              <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 10, background: '#F0FDF4' }}>
                 <div style={{ fontSize: 11, color: '#166534' }}>TỒN KHO HIỆN TẠI</div>
-                <div style={{ fontSize: 18, fontWeight: 800, color: '#16A34A', marginTop: 2 }}>
+                <div style={{ fontSize: 18, fontWeight: 400, color: '#16A34A', marginTop: 2 }}>
                   {detailItem.stockQty} {detailItem.unit}
                 </div>
-                <div style={{ fontSize: 11, color: '#64748B' }}>Định mức an toàn: &gt;= {detailItem.minThreshold}</div>
+                <div style={{ fontSize: 11, color: 'var(--text-muted, #64748B)' }}>Định mức an toàn: &gt;= {detailItem.minThreshold}</div>
               </div>
 
-              <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 10, background: '#EFF6FF' }}>
-                <div style={{ fontSize: 11, color: '#1E40AF' }}>ĐƠN GIÁ ĐỊNH MỨC</div>
-                <div style={{ fontSize: 18, fontWeight: 800, color: '#2563EB', marginTop: 2 }}>
+              <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 10, background: 'var(--color-accent-soft, #E0F2F1)' }}>
+                <div style={{ fontSize: 11, color: '#009688' }}>ĐƠN GIÁ ĐỊNH MỨC</div>
+                <div style={{ fontSize: 18, fontWeight: 400, color: '#009688', marginTop: 2 }}>
                   {detailItem.unitPrice.toLocaleString('vi-VN')} ₫
                 </div>
-                <div style={{ fontSize: 11, color: '#64748B' }}>ĐVT: {detailItem.unit}</div>
+                <div style={{ fontSize: 11, color: 'var(--text-muted, #64748B)' }}>ĐVT: {detailItem.unit}</div>
               </div>
 
-              <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 10, background: '#FFFBEB' }}>
+              <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 10, background: '#FFFBEB' }}>
                 <div style={{ fontSize: 11, color: '#B45309' }}>TỔNG GIÁ TRỊ TỒN</div>
-                <div style={{ fontSize: 18, fontWeight: 800, color: '#D97706', marginTop: 2 }}>
+                <div style={{ fontSize: 18, fontWeight: 400, color: '#D97706', marginTop: 2 }}>
                   {(detailItem.stockQty * detailItem.unitPrice).toLocaleString('vi-VN')} ₫
                 </div>
-                <div style={{ fontSize: 11, color: '#64748B' }}>Nhà CC: {detailItem.supplier.split(' ')[0]}</div>
+                <div style={{ fontSize: 11, color: 'var(--text-muted, #64748B)' }}>Nhà CC: {detailItem.supplier.split(' ')[0]}</div>
               </div>
             </div>
 
             {/* Supplier & Spec Info */}
-            <div style={{ background: '#F8FAFC', padding: 12, borderRadius: 8, border: '1px solid #E2E8F0', fontSize: 12.5 }}>
-              <div>Nhà cung cấp: <strong>{detailItem.supplier}</strong></div>
-              <div style={{ marginTop: 2 }}>Định mức tiêu thụ dự kiến: <strong>~{detailItem.monthlyUsageAvg} {detailItem.unit}/tháng</strong></div>
-              {detailItem.notes && <div style={{ marginTop: 2, color: '#64748B' }}>Ghi chú: {detailItem.notes}</div>}
+            <div style={{ background: 'var(--bg-subtle, #F8FAFC)', padding: 12, borderRadius: 8, border: '1px solid var(--border-color, #E2E8F0)', fontSize: 12.5 }}>
+              <div>Nhà cung cấp: <span>{detailItem.supplier}</span></div>
+              <div style={{ marginTop: 2 }}>Định mức tiêu thụ dự kiến: <span>~{detailItem.monthlyUsageAvg} {detailItem.unit}/tháng</span></div>
+              {detailItem.notes && <div style={{ marginTop: 2, color: 'var(--text-muted, #64748B)' }}>Ghi chú: {detailItem.notes}</div>}
             </div>
 
             {/* Movement Ledger */}
-            <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 14 }}>
-              <div style={{ fontWeight: 700, color: '#0F172A', marginBottom: 10 }}>
+            <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14 }}>
+              <div style={{ fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginBottom: 10 }}>
                 <FileTextOutlined /> Nhật Ký Xuất - Nhập Kho:
               </div>
-              <div style={{ maxHeight: 220, overflowY: 'auto', border: '1px solid #F1F5F9', borderRadius: 6 }}>
+              <div style={{ maxHeight: 220, overflowY: 'auto', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 6 }}>
                 <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
-                  <thead style={{ background: '#F8FAFC', position: 'sticky', top: 0 }}>
+                  <thead style={{ background: 'var(--bg-subtle, #F8FAFC)', position: 'sticky', top: 0 }}>
                     <tr>
-                      <th style={{ padding: '8px 10px', textAlign: 'left', borderBottom: '1px solid #E2E8F0' }}>Số phiếu &amp; Ngày</th>
-                      <th style={{ padding: '8px 10px', textAlign: 'center', borderBottom: '1px solid #E2E8F0' }}>Nghiệp vụ</th>
-                      <th style={{ padding: '8px 10px', textAlign: 'right', borderBottom: '1px solid #E2E8F0' }}>Số lượng</th>
-                      <th style={{ padding: '8px 10px', textAlign: 'left', borderBottom: '1px solid #E2E8F0' }}>Phòng ban &amp; Lý do</th>
-                      <th style={{ padding: '8px 10px', textAlign: 'left', borderBottom: '1px solid #E2E8F0' }}>Người thực hiện</th>
+                      <th style={{ padding: '8px 10px', textAlign: 'left', borderBottom: '1px solid var(--border-color, #E2E8F0)' }}>Số phiếu &amp; Ngày</th>
+                      <th style={{ padding: '8px 10px', textAlign: 'center', borderBottom: '1px solid var(--border-color, #E2E8F0)' }}>Nghiệp vụ</th>
+                      <th style={{ padding: '8px 10px', textAlign: 'right', borderBottom: '1px solid var(--border-color, #E2E8F0)' }}>Số lượng</th>
+                      <th style={{ padding: '8px 10px', textAlign: 'left', borderBottom: '1px solid var(--border-color, #E2E8F0)' }}>Phòng ban &amp; Lý do</th>
+                      <th style={{ padding: '8px 10px', textAlign: 'left', borderBottom: '1px solid var(--border-color, #E2E8F0)' }}>Người thực hiện</th>
                     </tr>
                   </thead>
                   <tbody>
                     {consumableHistoryPager.pageItems.length > 0 ? (
                       consumableHistoryPager.pageItems.map((hist, idx) => (
-                        <tr key={consumableHistoryPager.startIndex + idx} style={{ borderBottom: '1px solid #F1F5F9' }}>
+                        <tr key={consumableHistoryPager.startIndex + idx} style={{ borderBottom: '1px solid var(--border-color, #E2E8F0)' }}>
                           <td style={{ padding: '7px 10px' }}>
                             <div>{hist.ticketCode}</div>
-                            <div style={{ fontSize: 11, color: '#64748B' }}>{hist.date}</div>
+                            <div style={{ fontSize: 11, color: 'var(--text-muted, #64748B)' }}>{hist.date}</div>
                           </td>
                           <td style={{ padding: '7px 10px', textAlign: 'center' }}>
                             <Tag color={hist.type === 'Nhập kho' ? 'success' : 'orange'}>
@@ -655,9 +653,9 @@ export const ConsumablesModule: React.FC = () => {
                           </td>
                           <td style={{ padding: '7px 10px' }}>
                             <div>{hist.department}</div>
-                            <div style={{ fontSize: 11, color: '#64748B' }}>{hist.reason}</div>
+                            <div style={{ fontSize: 11, color: 'var(--text-muted, #64748B)' }}>{hist.reason}</div>
                           </td>
-                          <td style={{ padding: '7px 10px', color: '#475569' }}>{hist.receiver}</td>
+                          <td style={{ padding: '7px 10px', color: 'var(--text-secondary, #475569)' }}>{hist.receiver}</td>
                         </tr>
                       ))
                     ) : (

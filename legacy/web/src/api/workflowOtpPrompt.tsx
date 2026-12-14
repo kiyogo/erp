@@ -48,11 +48,11 @@ export function requestWorkflowOtp(initialError = ''): Promise<string> {
             aria-labelledby="workflow-otp-title"
             aria-modal="true"
             role="dialog"
-            style={{ position: 'relative', width: 420, maxWidth: '100%', padding: 14, borderRadius: 10, background: '#fff', boxShadow: '0 16px 48px rgba(15, 23, 42, 0.2)', color: '#0f172a' }}
+            style={{ position: 'relative', width: 420, maxWidth: '100%', padding: 14, borderRadius: 10, background: 'var(--bg-surface, #FFFFFF)', boxShadow: '0 16px 48px rgba(15, 23, 42, 0.2)', color: 'var(--text-primary, #0F172A)' }}
           >
             <form onSubmit={submit}>
-              <h2 id="workflow-otp-title" style={{ margin: '0 0 10px', fontSize: 17, fontWeight: 650 }}>Xác thực khoản chi lớn</h2>
-              <p style={{ margin: '0 0 14px', color: '#64748b', fontSize: 13, lineHeight: 1.5 }}>Nhập mã Google Authenticator hoặc mã dự phòng một lần để tiếp tục phê duyệt.</p>
+              <h2 id="workflow-otp-title" style={{ margin: '0 0 10px', fontSize: 16, fontWeight: 400 }}>Xác thực khoản chi lớn</h2>
+              <p style={{ margin: '0 0 14px', color: 'var(--text-muted, #64748B)', fontSize: 13, lineHeight: 1.5 }}>Nhập mã Google Authenticator hoặc mã dự phòng một lần để tiếp tục phê duyệt.</p>
               <input
                 autoComplete="one-time-code"
                 autoFocus
@@ -61,12 +61,12 @@ export function requestWorkflowOtp(initialError = ''): Promise<string> {
                 value={code}
                 aria-label="Mã xác thực OTP"
                 placeholder="123456 hoặc XXXXX-XXXXX"
-                style={{ boxSizing: 'border-box', width: '100%', height: 40, padding: '0 12px', border: '1px solid #cbd5e1', borderRadius: 6, fontSize: 16, letterSpacing: 2, outlineColor: '#009688' }}
+                style={{ boxSizing: 'border-box', width: '100%', height: 32, padding: '4px 11px', border: '1px solid var(--border-color, #CBD5E1)', borderRadius: 6, background: 'var(--bg-surface, #FFFFFF)', color: 'var(--text-primary, #0F172A)', fontSize: 14, letterSpacing: 2, outlineColor: '#009688' }}
               />
-              {error && <div role="alert" style={{ marginTop: 8, color: '#dc2626', fontSize: 12 }}>{error}</div>}
+              {error && <div role="alert" style={{ marginTop: 8, color: '#DC2626', fontSize: 12 }}>{error}</div>}
               <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 14 }}>
-                <button type="button" onClick={cancel} style={{ height: 36, padding: '0 14px', border: '1px solid #cbd5e1', borderRadius: 6, background: '#fff', color: '#334155', cursor: 'pointer' }}>Hủy</button>
-                <button type="submit" style={{ height: 36, padding: '0 14px', border: 0, borderRadius: 6, background: '#009688', color: '#fff', fontWeight: 600, cursor: 'pointer' }}>Xác nhận</button>
+                <button type="button" onClick={cancel} style={{ height: 32, padding: '4px 14px', border: '1px solid var(--border-color, #CBD5E1)', borderRadius: 6, background: 'var(--bg-surface, #FFFFFF)', color: 'var(--text-secondary, #334155)', cursor: 'pointer', fontSize: 14 }}>Hủy</button>
+                <button type="submit" style={{ height: 32, padding: '4px 14px', border: 0, borderRadius: 6, background: '#009688', color: '#FFFFFF', fontWeight: 400, cursor: 'pointer', fontSize: 14 }}>Xác nhận</button>
               </div>
             </form>
           </section>

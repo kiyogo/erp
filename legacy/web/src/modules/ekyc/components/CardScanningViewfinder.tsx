@@ -124,7 +124,7 @@ export const CardScanningViewfinder: React.FC<CardScanningViewfinderProps> = ({
             >
               📷
             </div>
-            <span style={{ fontSize: 13.5, fontWeight: 700, color: '#34D399' }}>
+            <span style={{ fontSize: 13.5, fontWeight: 400, color: '#34D399' }}>
               Chạm để chụp ảnh CCCD (Mặt {mode === 'front' ? 'trước' : 'sau'})
             </span>
             <span style={{ fontSize: 11.5, color: '#94A3B8' }}>Mở ứng dụng Camera của điện thoại</span>
@@ -281,38 +281,38 @@ export const CardScanningViewfinder: React.FC<CardScanningViewfinderProps> = ({
               gap: 4,
             }}
           >
-            <div style={{ fontWeight: 700, color: '#0F766E', marginBottom: 2 }}>
+            <div style={{ fontWeight: 400, color: '#0F766E', marginBottom: 2 }}>
               ✓ {mode === 'front' ? 'Đã trích xuất OCR mặt trước:' : 'Đã giải mã QR Code & MRZ mặt sau:'}
             </div>
             {mode === 'front' ? (
               <>
                 {validationResult.extractedData.idNumber && (
                   <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                    <span style={{ color: '#64748B' }}>Số CCCD:</span>
-                    <strong style={{ color: '#009688' }}>{validationResult.extractedData.idNumber}</strong>
+                    <span style={{ color: 'var(--text-muted, #64748B)' }}>Số CCCD:</span>
+                    <span style={{ color: '#009688' }}>{validationResult.extractedData.idNumber}</span>
                   </div>
                 )}
                 {validationResult.extractedData.name && (
                   <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                    <span style={{ color: '#64748B' }}>Họ và tên:</span>
-                    <strong style={{ color: '#1E293B' }}>{validationResult.extractedData.name}</strong>
+                    <span style={{ color: 'var(--text-muted, #64748B)' }}>Họ và tên:</span>
+                    <span style={{ color: 'var(--text-primary, #0F172A)' }}>{validationResult.extractedData.name}</span>
                   </div>
                 )}
                 {validationResult.extractedData.birthDate && (
                   <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                    <span style={{ color: '#64748B' }}>Ngày sinh:</span>
+                    <span style={{ color: 'var(--text-muted, #64748B)' }}>Ngày sinh:</span>
                     <span>{validationResult.extractedData.birthDate}</span>
                   </div>
                 )}
                 {validationResult.extractedData.gender && (
                   <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                    <span style={{ color: '#64748B' }}>Giới tính:</span>
+                    <span style={{ color: 'var(--text-muted, #64748B)' }}>Giới tính:</span>
                     <span>{validationResult.extractedData.gender}</span>
                   </div>
                 )}
                 {validationResult.extractedData.residencePlace && (
                   <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                    <span style={{ color: '#64748B' }}>Nơi thường trú:</span>
+                    <span style={{ color: 'var(--text-muted, #64748B)' }}>Nơi thường trú:</span>
                     <span>{validationResult.extractedData.residencePlace}</span>
                   </div>
                 )}
@@ -320,15 +320,15 @@ export const CardScanningViewfinder: React.FC<CardScanningViewfinderProps> = ({
             ) : (
               <>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                  <span style={{ color: '#64748B' }}>Ngày cấp:</span>
-                  <strong>{validationResult.extractedData.issueDate}</strong>
+                  <span style={{ color: 'var(--text-muted, #64748B)' }}>Ngày cấp:</span>
+                  <span>{validationResult.extractedData.issueDate}</span>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                  <span style={{ color: '#64748B' }}>Nơi cấp:</span>
+                  <span style={{ color: 'var(--text-muted, #64748B)' }}>Nơi cấp:</span>
                   <span>{validationResult.extractedData.issuePlace}</span>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                  <span style={{ color: '#64748B' }}>Dải mã MRZ:</span>
+                  <span style={{ color: 'var(--text-muted, #64748B)' }}>Dải mã MRZ:</span>
                   <span style={{ fontFamily: 'monospace', fontSize: 11, color: '#009688' }}>
                     {validationResult.extractedData.mrzCode?.split('\n')[0]}
                   </span>

@@ -33,9 +33,9 @@ const monthOptions = () => Array.from({ length: 13 }, (_, index) => {
 });
 
 const card = (title: string, value: React.ReactNode, note: string, color: string) => (
-  <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-    <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>{title}</div>
-    <div style={{ fontSize: 24, fontWeight: 800, color, marginTop: 4 }}>{value}</div>
+  <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+    <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>{title}</div>
+    <div style={{ fontSize: 24, fontWeight: 400, color, marginTop: 4 }}>{value}</div>
     <div style={{ fontSize: 11.5, color, marginTop: 2 }}>{note}</div>
   </div>
 );
@@ -150,14 +150,14 @@ export const SalesCommissionModule: React.FC = () => {
       </div>
 
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
-        <div style={{ fontSize: 15, color: '#0F172A' }}>Chính sách hoa hồng</div>
+        <div style={{ fontSize: 15, color: 'var(--text-primary, #0F172A)' }}>Chính sách hoa hồng</div>
         <Button icon={<PlusOutlined />} onClick={() => openPolicy('new')}>Thêm chính sách</Button>
       </div>
       <div className="transparent-table-card">
         <KTable rowKey="key" dataSource={policies} pagination={false} columns={[
           { title: 'Tên chính sách', dataIndex: 'name', key: 'name' },
           { title: 'Tỷ lệ', key: 'rate', width: 260, render: (_: unknown, item: CommissionPolicy) => item.tiers?.length
-            ? <span>{item.tierModeLabel || MODE_OPTIONS.find((option) => option.value === item.tierMode)?.label}<br /><span style={{ fontSize: 12, color: '#64748B' }}>{tierSummary(item.tiers)}</span></span>
+            ? <span>{item.tierModeLabel || MODE_OPTIONS.find((option) => option.value === item.tierMode)?.label}<br /><span style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>{tierSummary(item.tiers)}</span></span>
             : `${item.rate}%` },
           { title: 'Căn cứ tính', key: 'basis', width: 170, render: (_: unknown, item: CommissionPolicy) => item.basisLabel || BASIS_OPTIONS.find((option) => option.value === item.basis)?.label },
           { title: 'Áp dụng', key: 'period', width: 220, render: (_: unknown, item: CommissionPolicy) => `Từ ${item.effectiveFrom}${item.effectiveTo ? ` đến ${item.effectiveTo}` : ''}` },
@@ -170,7 +170,7 @@ export const SalesCommissionModule: React.FC = () => {
           ) },
         ]} />
       </div>
-      <div style={{ color: '#64748B', fontSize: 12, marginTop: 10, lineHeight: 1.6 }}>
+      <div style={{ color: 'var(--text-muted, #64748B)', fontSize: 12, marginTop: 10, lineHeight: 1.6 }}>
         Hoa hồng tính trên doanh số chưa thuế GTGT của đơn bán, hợp đồng bán có nhân viên bán hàng (gán ở màn Bán hàng), theo ngày chứng từ và chính sách áp dụng vào ngày đó. Hoa hồng trả cho người lao động là thu nhập chịu thuế TNCN từ tiền lương, tiền công; bảo hiểm xã hội vẫn tính theo lương hợp đồng.
       </div>
 
@@ -193,7 +193,7 @@ export const SalesCommissionModule: React.FC = () => {
             </Form.Item>
           ) : (
             <div style={{ marginBottom: 14 }}>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 32px', gap: 8, fontSize: 12, color: '#64748B', marginBottom: 4 }}>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 32px', gap: 8, fontSize: 12, color: 'var(--text-muted, #64748B)', marginBottom: 4 }}>
                 <span>Doanh số tháng chưa thuế từ (đồng)</span><span>Tỷ lệ (%)</span><span />
               </div>
               {tiers.map((tier, index) => (
@@ -204,7 +204,7 @@ export const SalesCommissionModule: React.FC = () => {
                 </div>
               ))}
               <Button icon={<PlusOutlined />} disabled={tiers.length >= 10} onClick={() => setTiers([...tiers, { from: '', rate: '' }])}>Thêm bậc</Button>
-              <div style={{ color: '#64748B', fontSize: 12, marginTop: 8, lineHeight: 1.6 }}>
+              <div style={{ color: 'var(--text-muted, #64748B)', fontSize: 12, marginTop: 8, lineHeight: 1.6 }}>
                 {mode === 'progressive'
                   ? 'Phần doanh số trong mỗi bậc nhân tỷ lệ của bậc đó (ví dụ bậc 0: 1%, từ 100 triệu: 2%; doanh số 150 triệu được 100 triệu × 1% + 50 triệu × 2%).'
                   : 'Cả doanh số trong tháng nhân tỷ lệ của bậc cao nhất đạt được (ví dụ bậc 0: 1%, từ 100 triệu: 2%; doanh số 150 triệu được 150 triệu × 2%).'}

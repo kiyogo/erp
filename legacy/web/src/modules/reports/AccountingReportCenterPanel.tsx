@@ -164,9 +164,9 @@ export const AccountingReportCenterPanel: React.FC = () => {
         </div>
 
         <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-          <span style={{ fontSize: 13, color: '#64748B' }}>Từ ngày:</span>
+          <span style={{ fontSize: 13, color: 'var(--text-muted, #64748B)' }}>Từ ngày:</span>
           <Input type="date" value={dateFrom} style={{ width: 150 }} onChange={(e: any) => setDateFrom(e.target.value)} />
-          <span style={{ fontSize: 13, color: '#64748B' }}>Đến ngày:</span>
+          <span style={{ fontSize: 13, color: 'var(--text-muted, #64748B)' }}>Đến ngày:</span>
           <Input type="date" value={dateTo} style={{ width: 150 }} onChange={(e: any) => setDateTo(e.target.value)} />
           <Button
             icon={<ReloadOutlined />}
@@ -237,7 +237,7 @@ export const AccountingReportCenterPanel: React.FC = () => {
                       <span style={{ fontSize: 13, color: isActive ? '#00796B' : 'var(--text-primary, #0F172A)' }}>{rep.title}</span>
                       <Tag color={isActive ? 'cyan' : 'default'}>{rep.code}</Tag>
                     </div>
-                    <div style={{ fontSize: 11.5, color: '#64748B' }}>{rep.description}</div>
+                    <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)' }}>{rep.description}</div>
                   </button>
                 );
               })}
@@ -264,7 +264,7 @@ export const AccountingReportCenterPanel: React.FC = () => {
                 <div style={{ fontSize: 15, color: 'var(--text-primary, #0F172A)' }}>
                   {reportData?.title || activeReport?.title || 'Chọn báo cáo ở danh sách bên trái'}
                 </div>
-                <div style={{ fontSize: 12, color: '#64748B' }}>
+                <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>
                   Kỳ dữ liệu: {dateFrom} đến {dateTo} · Tổng số dòng thực tế: {(reportData?.totalCount ?? 0).toLocaleString('vi-VN')}
                 </div>
               </div>

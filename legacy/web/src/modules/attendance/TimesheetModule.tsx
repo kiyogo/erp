@@ -69,36 +69,36 @@ export const TimesheetModule: React.FC = () => {
     <div style={{ padding: '16px 10px', width: '100%', boxSizing: 'border-box' }}>
       {/* 4 KPI Metric Cards Top Header */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 14, marginBottom: 16 }}>
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Số ngày trong tháng {selectedMonth}</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#009688', marginTop: 4 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Số ngày trong tháng {selectedMonth}</div>
+          <div style={{ fontSize: 24, fontWeight: 400, color: '#009688', marginTop: 4 }}>
             {daysInMonth.length} Ngày
           </div>
           <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>Số ngày lịch thực tế của tháng được chọn</div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Số ngày có đủ cặp điểm danh</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#16A34A', marginTop: 4 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Số ngày có đủ cặp điểm danh</div>
+          <div style={{ fontSize: 24, fontWeight: 400, color: '#16A34A', marginTop: 4 }}>
             {recordedDays} Ngày
           </div>
           <div style={{ fontSize: 11.5, color: '#16A34A', marginTop: 2 }}>Theo dữ liệu của {employees.length} nhân viên</div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Lượt nghỉ phép hưởng lương</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#D97706', marginTop: 4 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Lượt nghỉ phép hưởng lương</div>
+          <div style={{ fontSize: 24, fontWeight: 400, color: '#D97706', marginTop: 4 }}>
             {approvedLeaves.length} Lượt phép
           </div>
           <div style={{ fontSize: 11.5, color: '#D97706', marginTop: 2 }}>Tổng số ngày nghỉ phép đã ghi nhận</div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Tổng giờ làm thêm dự án (OT)</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#2563EB', marginTop: 4 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Tổng giờ làm thêm dự án (OT)</div>
+          <div style={{ fontSize: 24, fontWeight: 400, color: '#009688', marginTop: 4 }}>
             {totalOtHours} Giờ OT
           </div>
-          <div style={{ fontSize: 11.5, color: '#2563EB', marginTop: 2 }}>Quy đổi hệ số x1.5 ngày thường, x2.0 cuối tuần</div>
+          <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>Quy đổi hệ số x1.5 ngày thường, x2.0 cuối tuần</div>
         </div>
       </div>
 
@@ -129,7 +129,7 @@ export const TimesheetModule: React.FC = () => {
 
         <div style={{ display: 'flex', gap: 14, alignItems: 'center', flexWrap: 'wrap' }}>
           {/* Legend */}
-          <div style={{ display: 'flex', gap: 10, alignItems: 'center', fontSize: 12, color: '#334155' }}>
+          <div style={{ display: 'flex', gap: 10, alignItems: 'center', fontSize: 12, color: 'var(--text-secondary, #475569)' }}>
             <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
               <span style={{ width: 12, height: 12, background: '#DCFCE7', border: '1px solid #86EFAC', borderRadius: 2 }} /> CC
             </span>
@@ -140,10 +140,10 @@ export const TimesheetModule: React.FC = () => {
               <span style={{ width: 12, height: 12, background: '#FFEDD5', border: '1px solid #FED7AA', borderRadius: 2 }} /> M
             </span>
             <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-              <span style={{ width: 12, height: 12, background: '#EFF6FF', border: '1px solid #BFDBFE', borderRadius: 2 }} /> OT
+              <span style={{ width: 12, height: 12, background: 'var(--color-accent-soft, #E0F2F1)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 2 }} /> OT
             </span>
             <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-              <span style={{ width: 12, height: 12, background: '#F1F5F9', border: '1px solid #CBD5E1', borderRadius: 2 }} /> -
+              <span style={{ width: 12, height: 12, background: 'var(--bg-subtle, #F8FAFC)', border: '1px solid #CBD5E1', borderRadius: 2 }} /> -
             </span>
           </div>
 
@@ -157,8 +157,8 @@ export const TimesheetModule: React.FC = () => {
       {/* 31-Day Matrix Table */}
       <div
         style={{
-          background: '#FFFFFF',
-          border: '1px solid #E2E8F0',
+          background: 'var(--bg-surface, #FFFFFF)',
+          border: '1px solid var(--border-color, #E2E8F0)',
           borderRadius: 8,
           overflowX: 'auto',
           boxShadow: 'none',
@@ -166,22 +166,22 @@ export const TimesheetModule: React.FC = () => {
       >
         <table style={{ width: '100%', borderCollapse: 'separate', borderSpacing: 0, fontSize: 12 }}>
           <thead>
-            <tr style={{ background: '#F8FAFC' }}>
-              <th style={{ padding: '12px 14px', textAlign: 'left', minWidth: 170, position: 'sticky', left: 0, background: '#F8FAFC', zIndex: 2, borderBottom: '1px solid #E2E8F0', color: '#0F172A', fontWeight: 700 }}>
+            <tr style={{ background: 'var(--bg-subtle, #F8FAFC)' }}>
+              <th style={{ padding: '12px 14px', textAlign: 'left', minWidth: 170, position: 'sticky', left: 0, background: 'var(--bg-subtle, #F8FAFC)', zIndex: 2, borderBottom: '1px solid var(--border-color, #E2E8F0)', color: 'var(--text-primary, #0F172A)', fontWeight: 400 }}>
                 Họ tên &amp; Mã nhân sự
               </th>
-              <th style={{ padding: '12px 10px', textAlign: 'left', minWidth: 140, borderBottom: '1px solid #E2E8F0', color: '#0F172A', fontWeight: 700 }}>
+              <th style={{ padding: '12px 10px', textAlign: 'left', minWidth: 140, borderBottom: '1px solid var(--border-color, #E2E8F0)', color: 'var(--text-primary, #0F172A)', fontWeight: 400 }}>
                 Khối phòng ban
               </th>
               {daysInMonth.map((d) => (
-                <th key={d} style={{ padding: '8px 4px', textAlign: 'center', minWidth: 28, borderLeft: '1px solid #E2E8F0', borderBottom: '1px solid #E2E8F0', color: '#475569', fontWeight: 600 }}>
+                <th key={d} style={{ padding: '8px 4px', textAlign: 'center', minWidth: 28, borderLeft: '1px solid var(--border-color, #E2E8F0)', borderBottom: '1px solid var(--border-color, #E2E8F0)', color: 'var(--text-secondary, #475569)', fontWeight: 400 }}>
                   {d}
                 </th>
               ))}
-              <th style={{ padding: '12px 10px', textAlign: 'center', minWidth: 90, borderLeft: '1px solid #E2E8F0', borderBottom: '1px solid #E2E8F0', fontWeight: 800, color: '#009688' }}>
+              <th style={{ padding: '12px 10px', textAlign: 'center', minWidth: 90, borderLeft: '1px solid var(--border-color, #E2E8F0)', borderBottom: '1px solid var(--border-color, #E2E8F0)', fontWeight: 400, color: '#009688' }}>
                 Ngày có dữ liệu
               </th>
-              <th style={{ padding: '12px 8px', textAlign: 'center', minWidth: 70, borderLeft: '1px solid #E2E8F0', borderBottom: '1px solid #E2E8F0', fontWeight: 700, color: '#64748B' }}>
+              <th style={{ padding: '12px 8px', textAlign: 'center', minWidth: 70, borderLeft: '1px solid var(--border-color, #E2E8F0)', borderBottom: '1px solid var(--border-color, #E2E8F0)', fontWeight: 400, color: 'var(--text-muted, #64748B)' }}>
                 Chi tiết
               </th>
             </tr>
@@ -194,11 +194,11 @@ export const TimesheetModule: React.FC = () => {
 
               return (
                 <tr key={emp.key || emp.code || empIdx} style={{ transition: 'background 0.2s' }}>
-                  <td style={{ padding: '10px 14px', position: 'sticky', left: 0, background: '#FFFFFF', zIndex: 1, borderBottom: cellBorderBottom }}>
-                    <div style={{ fontWeight: 700, color: '#0F172A' }}>{emp.name}</div>
-                    <div style={{ fontSize: 11, color: '#009688', fontWeight: 600 }}>Mã: {emp.code}</div>
+                  <td style={{ padding: '10px 14px', position: 'sticky', left: 0, background: 'var(--bg-surface, #FFFFFF)', zIndex: 1, borderBottom: cellBorderBottom }}>
+                    <div style={{ fontWeight: 400, color: 'var(--text-primary, #0F172A)' }}>{emp.name}</div>
+                    <div style={{ fontSize: 11, color: '#009688', fontWeight: 400 }}>Mã: {emp.code}</div>
                   </td>
-                  <td style={{ padding: '10px 10px', color: '#64748B', borderBottom: cellBorderBottom }}>
+                  <td style={{ padding: '10px 10px', color: 'var(--text-muted, #64748B)', borderBottom: cellBorderBottom }}>
                     {emp.department}
                   </td>
                   {daysInMonth.map((d) => {
@@ -211,11 +211,11 @@ export const TimesheetModule: React.FC = () => {
                         style={{
                           padding: '6px 2px',
                           textAlign: 'center',
-                          borderLeft: '1px solid #F1F5F9',
+                          borderLeft: '1px solid var(--border-color, #E2E8F0)',
                           borderBottom: cellBorderBottom,
                           background: st.bg,
                           color: st.color,
-                          fontWeight: 700,
+                          fontWeight: 400,
                           fontSize: 11,
                         }}
                         title={`Ngày ${d}: ${st.label}`}
@@ -228,9 +228,9 @@ export const TimesheetModule: React.FC = () => {
                     style={{
                       padding: '10px 10px',
                       textAlign: 'center',
-                      borderLeft: '1px solid #E2E8F0',
+                      borderLeft: '1px solid var(--border-color, #E2E8F0)',
                       borderBottom: cellBorderBottom,
-                      fontWeight: 800,
+                      fontWeight: 400,
                       color: '#009688',
                       fontSize: 13,
                     }}
@@ -241,12 +241,11 @@ export const TimesheetModule: React.FC = () => {
                     style={{
                       padding: '8px 8px',
                       textAlign: 'center',
-                      borderLeft: '1px solid #E2E8F0',
+                      borderLeft: '1px solid var(--border-color, #E2E8F0)',
                       borderBottom: cellBorderBottom,
                     }}
                   >
                     <Button
-                      size="small"
                       icon={<EyeOutlined />}
                       onClick={() => {
                         setSelectedEmp({ emp, totalWorkDays });
@@ -270,17 +269,17 @@ export const TimesheetModule: React.FC = () => {
       >
         {selectedEmp && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-            <div style={{ background: '#F8FAFC', padding: 16, borderRadius: 8, border: '1px solid #E2E8F0' }}>
+            <div style={{ background: 'var(--bg-subtle, #F8FAFC)', padding: 16, borderRadius: 8, border: '1px solid var(--border-color, #E2E8F0)' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <div>
-                  <div style={{ fontSize: 13, color: '#009688', fontWeight: 800 }}>{selectedEmp.emp.code}</div>
-                  <div style={{ fontSize: 17, fontWeight: 800, color: '#0F172A', marginTop: 4 }}>
+                  <div style={{ fontSize: 13, color: '#009688', fontWeight: 400 }}>{selectedEmp.emp.code}</div>
+                  <div style={{ fontSize: 17, fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginTop: 4 }}>
                     {selectedEmp.emp.name}
                   </div>
                 </div>
                 <Tag color="default">Dữ liệu đã ghi nhận</Tag>
               </div>
-              <div style={{ fontSize: 12, color: '#64748B', marginTop: 4 }}>
+              <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 4 }}>
                 {selectedEmp.emp.position} · {selectedEmp.emp.department}
               </div>
             </div>
@@ -289,28 +288,28 @@ export const TimesheetModule: React.FC = () => {
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
               <div style={{ background: '#F0FDF4', border: '1px solid #BBF7D0', borderRadius: 6, padding: '12px 14px' }}>
                 <div style={{ fontSize: 11.5, color: '#166534' }}>Ngày có đủ cặp điểm danh:</div>
-                <div style={{ fontSize: 20, fontWeight: 800, color: '#16A34A', marginTop: 2 }}>
+                <div style={{ fontSize: 20, fontWeight: 400, color: '#16A34A', marginTop: 2 }}>
                   {selectedEmp.totalWorkDays} Ngày
                 </div>
               </div>
-              <div style={{ background: '#EFF6FF', border: '1px solid #BFDBFE', borderRadius: 6, padding: '12px 14px' }}>
-                <div style={{ fontSize: 11.5, color: '#1E40AF' }}>Giờ làm thêm OT tháng:</div>
-                <div style={{ fontSize: 20, fontWeight: 800, color: '#2563EB', marginTop: 2 }}>
+              <div style={{ background: 'var(--color-accent-soft, #E0F2F1)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 6, padding: '12px 14px' }}>
+                <div style={{ fontSize: 11.5, color: '#009688' }}>Giờ làm thêm OT tháng:</div>
+                <div style={{ fontSize: 20, fontWeight: 400, color: '#009688', marginTop: 2 }}>
                   {employeeOtHours(selectedEmp.emp)} Giờ OT đã duyệt
                 </div>
               </div>
             </div>
 
             {/* Key checkin log snapshot */}
-            <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 14 }}>
-              <div style={{ fontSize: 13, fontWeight: 700, color: '#0F172A', marginBottom: 10 }}>
+            <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14 }}>
+              <div style={{ fontSize: 13, fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginBottom: 10 }}>
                 Nhật Ký Điểm Danh Đã Lưu:
               </div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8, fontSize: 12 }}>
                 {recentLogs(selectedEmp.emp).map((item, idx) => (
-                  <div key={idx} style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 0', borderBottom: '1px solid #F1F5F9' }}>
+                  <div key={idx} style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 0', borderBottom: '1px solid var(--border-color, #E2E8F0)' }}>
                     <span>{item.date}: {item.in} - {item.out}</span>
-                    <span style={{ color: '#009688', fontWeight: 600 }}>{item.st}</span>
+                    <span style={{ color: '#009688', fontWeight: 400 }}>{item.st}</span>
                   </div>
                 ))}
               </div>

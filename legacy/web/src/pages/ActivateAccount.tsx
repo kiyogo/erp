@@ -79,10 +79,10 @@ const ActivateAccount: React.FC = () => {
       <div
         style={{
           width: 360,
-          background: '#FFFFFF',
+          background: 'var(--bg-surface, #FFFFFF)',
           borderRadius: 8,
           padding: '40px 36px',
-          border: '1px solid #E0E0E0',
+          border: '1px solid var(--border-color, #E2E8F0)',
           boxShadow: '0 4px 12px rgba(0, 0, 0, 0.03)',
         }}
       >
@@ -99,19 +99,19 @@ const ActivateAccount: React.FC = () => {
               justifyContent: 'center',
             }}
           >
-            <span style={{ color: '#fff', fontWeight: 700, fontSize: 16 }}>K</span>
+            <span style={{ color: '#fff', fontWeight: 400, fontSize: 16 }}>K</span>
           </div>
-          <div style={{ fontSize: 18, fontWeight: 700, color: '#18181B', letterSpacing: '0.02em' }}>
+          <div style={{ fontSize: 18, fontWeight: 400, color: '#18181B', letterSpacing: '0.02em' }}>
             KIYOVN
           </div>
         </div>
 
-        <div style={{ color: '#757575', fontSize: 13, display: 'block', marginBottom: 20 }}>
+        <div style={{ color: 'var(--text-muted, #64748B)', fontSize: 13, display: 'block', marginBottom: 20 }}>
           Kích hoạt tài khoản nhân sự
         </div>
 
         {loading ? (
-          <div style={{ color: '#757575', fontSize: 13, textAlign: 'center', padding: '16px 0' }}>
+          <div style={{ color: 'var(--text-muted, #64748B)', fontSize: 13, textAlign: 'center', padding: '16px 0' }}>
             Đang kiểm tra liên kết kích hoạt…
           </div>
         ) : error && !activationToken ? (
@@ -136,7 +136,7 @@ const ActivateAccount: React.FC = () => {
                   border: '1px solid #D9D9D9',
                   borderRadius: 6,
                   padding: '6px 12px',
-                  background: '#FFFFFF',
+                  background: 'var(--bg-surface, #FFFFFF)',
                 }}
               >
                 <LockOutlined style={{ color: '#9CA3AF', marginRight: 8, fontSize: 14 }} />
@@ -154,7 +154,7 @@ const ActivateAccount: React.FC = () => {
                     outline: 'none',
                     width: '100%',
                     fontSize: 13.5,
-                    color: '#111827',
+                    color: 'var(--text-primary, #0F172A)',
                   }}
                 />
               </div>
@@ -168,7 +168,7 @@ const ActivateAccount: React.FC = () => {
                   border: '1px solid #D9D9D9',
                   borderRadius: 6,
                   padding: '6px 12px',
-                  background: '#FFFFFF',
+                  background: 'var(--bg-surface, #FFFFFF)',
                 }}
               >
                 <LockOutlined style={{ color: '#9CA3AF', marginRight: 8, fontSize: 14 }} />
@@ -186,7 +186,7 @@ const ActivateAccount: React.FC = () => {
                     outline: 'none',
                     width: '100%',
                     fontSize: 13.5,
-                    color: '#111827',
+                    color: 'var(--text-primary, #0F172A)',
                   }}
                 />
               </div>
@@ -203,7 +203,7 @@ const ActivateAccount: React.FC = () => {
                 color: '#FFFFFF',
                 border: 'none',
                 fontSize: 14,
-                fontWeight: 600,
+                fontWeight: 400,
                 cursor: 'pointer',
                 display: 'flex',
                 alignItems: 'center',

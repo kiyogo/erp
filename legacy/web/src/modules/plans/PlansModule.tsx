@@ -79,20 +79,20 @@ export const PlansModule: React.FC = () => {
       key: 'code',
       width: 120,
       render: (code: string) => (
-        <span style={{ fontWeight: 700, color: '#009688', fontFamily: 'monospace' }}>
+        <span style={{ fontWeight: 400, color: '#009688', fontFamily: 'monospace' }}>
           {code}
         </span>
       ),
     },
     {
-      title: 'Tên kế hoạch & Mục tiêu chiến lược',
+      title: 'Tên kế hoạch và Mục tiêu chiến lược',
       key: 'title',
       render: (_: any, record: PlanItem) => (
         <div>
-          <div style={{ fontWeight: 700, color: '#0F172A', fontSize: 13.5, display: 'flex', alignItems: 'center', gap: 6 }}>
+          <div style={{ fontWeight: 400, color: 'var(--text-primary, #0F172A)', fontSize: 13.5, display: 'flex', alignItems: 'center', gap: 6 }}>
             <ProjectOutlined style={{ color: '#009688' }} /> {record.title}
           </div>
-          <div style={{ fontSize: 11.5, color: '#64748B', marginTop: 2 }}>Phòng ban: <strong>{record.department}</strong></div>
+          <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>Phòng ban: <span>{record.department}</span></div>
         </div>
       ),
     },
@@ -102,7 +102,7 @@ export const PlansModule: React.FC = () => {
       key: 'manager',
       width: 160,
       render: (m: string) => (
-        <span style={{ fontWeight: 600, color: '#1E40AF', display: 'flex', alignItems: 'center', gap: 6 }}>
+        <span style={{ fontWeight: 400, color: '#009688', display: 'flex', alignItems: 'center', gap: 6 }}>
           <UserOutlined /> {m}
         </span>
       ),
@@ -124,7 +124,7 @@ export const PlansModule: React.FC = () => {
               }}
             />
           </div>
-          <span style={{ fontWeight: 700, fontSize: 12.5, minWidth: 40, color: pct === 100 ? '#16A34A' : '#0F172A' }}>
+          <span style={{ fontWeight: 400, fontSize: 12.5, minWidth: 40, color: pct === 100 ? '#16A34A' : '#0F172A' }}>
             {pct}%
           </span>
         </div>
@@ -135,7 +135,7 @@ export const PlansModule: React.FC = () => {
       key: 'dates',
       width: 180,
       render: (_: any, record: PlanItem) => (
-        <span style={{ color: '#64748B', fontSize: 12, display: 'flex', alignItems: 'center', gap: 4 }}>
+        <span style={{ color: 'var(--text-muted, #64748B)', fontSize: 12, display: 'flex', alignItems: 'center', gap: 4 }}>
           <ClockCircleOutlined /> {record.startDate} → {record.endDate}
         </span>
       ),
@@ -157,7 +157,6 @@ export const PlansModule: React.FC = () => {
       width: 110,
       render: (_: any, record: PlanItem) => (
         <Button
-          size="small"
           icon={<EyeOutlined />}
           onClick={() => {
             setSelectedPlan(record);
@@ -174,36 +173,36 @@ export const PlansModule: React.FC = () => {
     <div style={{ padding: '16px 10px', width: '100%', boxSizing: 'border-box' }}>
       {/* 4 KPI Metric Cards Top Header */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 14, marginBottom: 16 }}>
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B' }}>Tổng số kế hoạch</div>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>Tổng số kế hoạch</div>
           <div style={{ fontSize: 24, color: '#009688', marginTop: 4 }}>
             {data.length} kế hoạch
           </div>
           <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>Theo dữ liệu đang lưu</div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B' }}>Tiến độ bình quân</div>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>Tiến độ bình quân</div>
           <div style={{ fontSize: 24, color: '#16A34A', marginTop: 4 }}>
             {avgProgress}% hoàn thành
           </div>
           <div style={{ fontSize: 11.5, color: '#16A34A', marginTop: 2 }}>{onTrackCount} kế hoạch đúng tiến độ</div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B' }}>Kế hoạch đã hoàn thành</div>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>Kế hoạch đã hoàn thành</div>
           <div style={{ fontSize: 24, color: '#7C3AED', marginTop: 4 }}>
             {completedCount} kế hoạch
           </div>
           <div style={{ fontSize: 11.5, color: '#7C3AED', marginTop: 2 }}>Đã cập nhật trạng thái hoàn thành</div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B' }}>Tỷ lệ đúng hạn</div>
-          <div style={{ fontSize: 24, color: '#1E40AF', marginTop: 4 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>Tỷ lệ đúng hạn</div>
+          <div style={{ fontSize: 24, color: '#009688', marginTop: 4 }}>
             {data.length > 0 ? `${Math.round(((onTrackCount + completedCount) / data.length) * 100)}%` : 'Chưa có dữ liệu'}
           </div>
-          <div style={{ fontSize: 11.5, color: '#1E40AF', marginTop: 2 }}>Tính từ các kế hoạch hiện có</div>
+          <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>Tính từ các kế hoạch hiện có</div>
         </div>
       </div>
 
@@ -218,13 +217,12 @@ export const PlansModule: React.FC = () => {
           ].map((tab) => (
             <Button
               key={tab.key}
-              size="small"
               onClick={() => setFilterTab(tab.key as any)}
               style={{
                 backgroundColor: filterTab === tab.key ? '#E0F2F1' : '#FFFFFF',
                 borderColor: filterTab === tab.key ? '#009688' : '#CBD5E1',
                 color: filterTab === tab.key ? '#00796B' : '#475569',
-                fontWeight: filterTab === tab.key ? 700 : 500,
+                fontWeight: 400,
               }}
             >
               {tab.label}
@@ -329,11 +327,11 @@ export const PlansModule: React.FC = () => {
       >
         {selectedPlan && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-            <div style={{ background: '#F8FAFC', padding: 16, borderRadius: 8, border: '1px solid #E2E8F0' }}>
+            <div style={{ background: 'var(--bg-subtle, #F8FAFC)', padding: 16, borderRadius: 8, border: '1px solid var(--border-color, #E2E8F0)' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <div>
-                  <div style={{ fontSize: 13, color: '#009688', fontWeight: 800 }}>MÃ KẾ HOẠCH: {selectedPlan.code}</div>
-                  <div style={{ fontSize: 17, fontWeight: 800, color: '#0F172A', marginTop: 4 }}>
+                  <div style={{ fontSize: 13, color: '#009688', fontWeight: 400 }}>MÃ KẾ HOẠCH: {selectedPlan.code}</div>
+                  <div style={{ fontSize: 17, fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginTop: 4 }}>
                     {selectedPlan.title}
                   </div>
                 </div>
@@ -341,21 +339,21 @@ export const PlansModule: React.FC = () => {
                   {selectedPlan.status}
                 </Tag>
               </div>
-              <div style={{ fontSize: 12, color: '#64748B', marginTop: 4 }}>
-                Đơn vị: <strong>{selectedPlan.department}</strong> · Quản lý: <strong>{selectedPlan.manager}</strong>
+              <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 4 }}>
+                Đơn vị: <span>{selectedPlan.department}</span> · Quản lý: <span>{selectedPlan.manager}</span>
               </div>
             </div>
 
             {/* Progress Card */}
-            <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 14 }}>
-              <div style={{ fontSize: 13, fontWeight: 700, color: '#0F172A', marginBottom: 8 }}>
+            <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14 }}>
+              <div style={{ fontSize: 13, fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginBottom: 8 }}>
                 Tiến Độ Tổng Thể &amp; Thời Gian Triển Khai:
               </div>
               <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 8 }}>
                 <Progress percent={selectedPlan.progress} strokeColor="#009688" />
               </div>
-              <div style={{ fontSize: 12.5, color: '#64748B' }}>
-                Thời gian thực hiện: <strong>{selectedPlan.startDate}</strong> đến <strong>{selectedPlan.endDate}</strong>
+              <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>
+                Thời gian thực hiện: <span>{selectedPlan.startDate}</span> đến <span>{selectedPlan.endDate}</span>
               </div>
             </div>
 

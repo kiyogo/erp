@@ -231,11 +231,11 @@ export const DocumentEditorPage: React.FC = () => {
   if (['docx', 'doc'].includes(docType)) {
     if (loading) {
       return (
-        <div style={{ minHeight: '100vh', display: 'grid', placeItems: 'center', background: '#F3F5F7', color: '#334155', fontFamily: 'Arial, sans-serif' }}>
-          <div style={{ width: 360, padding: 28, background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 12, boxShadow: '0 12px 32px rgba(15, 23, 42, 0.12)', textAlign: 'center' }}>
+        <div style={{ minHeight: '100vh', display: 'grid', placeItems: 'center', background: '#F3F5F7', color: 'var(--text-secondary, #475569)', fontFamily: 'Arial, sans-serif' }}>
+          <div style={{ width: 360, padding: 28, background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 12, boxShadow: '0 12px 32px rgba(15, 23, 42, 0.12)', textAlign: 'center' }}>
             <div style={{ width: 34, height: 34, border: '3px solid #BFDBFE', borderTopColor: '#2563EB', borderRadius: '50%', margin: '0 auto 14px', animation: 'doc-editor-spin 0.8s linear infinite' }} />
-            <strong style={{ display: 'block', fontSize: 16, color: '#1E293B' }}>Đang tải tài liệu</strong>
-            <span style={{ display: 'block', marginTop: 8, fontSize: 13, color: '#64748B' }}>Chuẩn bị nội dung để có thể soạn thảo.</span>
+            <span style={{ display: 'block', fontSize: 16, color: 'var(--text-primary, #0F172A)' }}>Đang tải tài liệu</span>
+            <span style={{ display: 'block', marginTop: 8, fontSize: 13, color: 'var(--text-muted, #64748B)' }}>Chuẩn bị nội dung để có thể soạn thảo.</span>
           </div>
           <style>{'@keyframes doc-editor-spin { to { transform: rotate(360deg); } }'}</style>
         </div>
@@ -245,10 +245,10 @@ export const DocumentEditorPage: React.FC = () => {
     if (loadError) {
       return (
         <div style={{ minHeight: '100vh', display: 'grid', placeItems: 'center', background: '#F3F5F7', fontFamily: 'Arial, sans-serif' }}>
-          <div style={{ width: 420, padding: 28, background: '#FFFFFF', border: '1px solid #FECACA', borderRadius: 12, boxShadow: '0 12px 32px rgba(15, 23, 42, 0.12)', textAlign: 'center' }}>
-            <strong style={{ display: 'block', fontSize: 16, color: '#B91C1C' }}>Không thể mở tài liệu</strong>
-            <span style={{ display: 'block', marginTop: 8, fontSize: 13, color: '#64748B' }}>{loadError}</span>
-            <button type="button" onClick={() => window.close()} style={{ marginTop: 18, border: 'none', borderRadius: 6, background: '#2563EB', color: '#FFFFFF', padding: '8px 14px', cursor: 'pointer' }}>Đóng tab</button>
+          <div style={{ width: 420, padding: 28, background: 'var(--bg-surface, #FFFFFF)', border: '1px solid #FECACA', borderRadius: 12, boxShadow: '0 12px 32px rgba(15, 23, 42, 0.12)', textAlign: 'center' }}>
+            <span style={{ display: 'block', fontSize: 16, color: '#B91C1C' }}>Không thể mở tài liệu</span>
+            <span style={{ display: 'block', marginTop: 8, fontSize: 13, color: 'var(--text-muted, #64748B)' }}>{loadError}</span>
+            <button type="button" onClick={() => window.close()} style={{ marginTop: 18, border: 'none', borderRadius: 6, background: '#009688', color: '#FFFFFF', padding: '8px 14px', cursor: 'pointer' }}>Đóng tab</button>
           </div>
         </div>
       );

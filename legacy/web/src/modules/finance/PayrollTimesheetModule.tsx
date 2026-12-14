@@ -161,10 +161,10 @@ const PayrollTimesheetView: React.FC<{
     <>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
         <div>
-          <h2 style={{ margin: 0, fontSize: 18, color: '#0F172A' }}>
+          <h2 style={{ margin: 0, fontSize: 18, color: 'var(--text-primary, #0F172A)' }}>
             {isSummary ? 'Bản chụp bảng công tổng hợp chuyển tính lương' : 'Bản chụp bảng công chi tiết chuyển tính lương'}
           </h2>
-          <div style={{ fontSize: 13, color: '#64748B', marginTop: 2 }}>
+          <div style={{ fontSize: 13, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>
             Kế thừa duy nhất từ nguồn bảng công đã khóa tại phân hệ Chấm công; không chỉnh sửa trực tiếp dữ liệu công tại phân hệ Lương.
           </div>
         </div>
@@ -188,7 +188,7 @@ const PayrollTimesheetView: React.FC<{
       {/* Phần 1: Bản chụp bảng công cố định đã chốt cho Tính lương */}
       <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          <div style={{ fontSize: 15, color: '#0F172A', display: 'flex', alignItems: 'center', gap: 6 }}>
+          <div style={{ fontSize: 15, color: 'var(--text-primary, #0F172A)', display: 'flex', alignItems: 'center', gap: 6 }}>
             <LockOutlined style={{ color: '#009688' }} />
             <span>Bản chụp bảng công cố định phục vụ tính lương ({boards.length})</span>
           </div>
@@ -208,12 +208,12 @@ const PayrollTimesheetView: React.FC<{
                 key: 'name',
                 render: (val: string, row: PayrollTimesheetSnapshot) => (
                   <div>
-                    <div style={{ color: '#0F172A', fontSize: 14, display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                    <div style={{ color: 'var(--text-primary, #0F172A)', fontSize: 14, display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
                       <span>{val}</span>
                       {row.snapshotVersionLabel && <Tag color="blue">{row.snapshotVersionLabel}</Tag>}
                     </div>
                     {row.lockedAt && (
-                      <div style={{ fontSize: 12, color: '#64748B' }}>
+                      <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>
                         Chốt lúc: {new Date(row.lockedAt).toLocaleString('vi-VN')}
                         {row.sourceFingerprint ? ` · Mã kiểm chứng: ${row.sourceFingerprint}` : ''}
                       </div>
@@ -313,12 +313,12 @@ const PayrollTimesheetView: React.FC<{
       {/* Phần 2: Nguồn bảng công đã khóa từ Chấm công (Chỉ đọc - Single Source of Truth) */}
       <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
-          <div style={{ fontSize: 15, color: '#0F172A', display: 'flex', alignItems: 'center', gap: 6 }}>
-            <SyncOutlined style={{ color: '#2563EB' }} />
+          <div style={{ fontSize: 15, color: 'var(--text-primary, #0F172A)', display: 'flex', alignItems: 'center', gap: 6 }}>
+            <SyncOutlined style={{ color: '#009688' }} />
             <span>Nguồn bảng công đã khóa từ phân hệ Chấm công (chỉ đọc)</span>
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <span style={{ fontSize: 13, color: '#64748B' }}>Lọc kỳ:</span>
+            <span style={{ fontSize: 13, color: 'var(--text-muted, #64748B)' }}>Lọc kỳ:</span>
             <Input
               type="month"
               value={periodFilter}
@@ -350,7 +350,7 @@ const PayrollTimesheetView: React.FC<{
                 key: 'employee',
                 render: (_: unknown, row: PayrollTimesheetSnapshotRow) => (
                   <div>
-                    <div style={{ color: '#0F172A' }}>{row.employeeName}</div>
+                    <div style={{ color: 'var(--text-primary, #0F172A)' }}>{row.employeeName}</div>
                     <div style={{ fontSize: 12, color: '#009688' }}>
                       Mã: <code>{row.employeeCode}</code>{row.position ? ` · ${row.position}` : ''}
                     </div>
@@ -416,14 +416,14 @@ const PayrollTimesheetView: React.FC<{
       >
         {selectedSnapshot && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-            <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 14 }}>
+            <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <div style={{ fontSize: 16, color: '#0F172A' }}>{selectedSnapshot.name}</div>
+                <div style={{ fontSize: 16, color: 'var(--text-primary, #0F172A)' }}>{selectedSnapshot.name}</div>
                 <Tag color={selectedSnapshot.snapshotLocked ? 'success' : 'processing'}>
                   {selectedSnapshot.snapshotStatus || 'Đã lưu trữ'}
                 </Tag>
               </div>
-              <div style={{ fontSize: 13, color: '#64748B', marginTop: 6 }}>
+              <div style={{ fontSize: 13, color: 'var(--text-muted, #64748B)', marginTop: 6 }}>
                 Kỳ công: {selectedSnapshot.period || `${selectedSnapshot.year}-${selectedSnapshot.month}`} · Nguồn: {selectedSnapshot.sourceScope === 'attendance_timesheet_summary' ? 'Bảng công đã khóa' : 'Bản ghi lịch sử'}
               </div>
               <div style={{ fontSize: 13, color: '#009688', marginTop: 4 }}>
@@ -433,10 +433,10 @@ const PayrollTimesheetView: React.FC<{
 
             {selectedSnapshot.snapshotRows && selectedSnapshot.snapshotRows.length > 0 ? (
               <div>
-                <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, overflow: 'auto' }}>
+                <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, overflow: 'auto' }}>
                   <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
                     <thead>
-                      <tr style={{ borderBottom: '1px solid #E2E8F0', textAlign: 'left', color: '#475569' }}>
+                      <tr style={{ borderBottom: '1px solid var(--border-color, #E2E8F0)', textAlign: 'left', color: 'var(--text-secondary, #475569)' }}>
                         <th style={{ padding: '8px 10px' }}>Mã NV</th>
                         <th style={{ padding: '8px 10px' }}>Họ tên</th>
                         <th style={{ padding: '8px 10px' }}>Phòng ban</th>
@@ -447,10 +447,10 @@ const PayrollTimesheetView: React.FC<{
                     </thead>
                     <tbody>
                       {snapshotRowsPager.pageItems.map((row) => (
-                        <tr key={row.key || row.employeeId || row.employeeCode} style={{ borderBottom: '1px solid #F1F5F9' }}>
+                        <tr key={row.key || row.employeeId || row.employeeCode} style={{ borderBottom: '1px solid var(--border-color, #E2E8F0)' }}>
                           <td style={{ padding: '8px 10px', color: '#009688' }}>{row.employeeCode}</td>
-                          <td style={{ padding: '8px 10px', color: '#0F172A' }}>{row.employeeName}</td>
-                          <td style={{ padding: '8px 10px', color: '#64748B' }}>{row.department}</td>
+                          <td style={{ padding: '8px 10px', color: 'var(--text-primary, #0F172A)' }}>{row.employeeName}</td>
+                          <td style={{ padding: '8px 10px', color: 'var(--text-muted, #64748B)' }}>{row.department}</td>
                           <td style={{ padding: '8px 10px', textAlign: 'right' }}>{row.actualDays}</td>
                           <td style={{ padding: '8px 10px', textAlign: 'right' }}>{row.paidLeaveDays}</td>
                           <td style={{ padding: '8px 10px', textAlign: 'right', color: '#009688' }}>{row.totalPayDays}</td>

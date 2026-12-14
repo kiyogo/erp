@@ -388,7 +388,7 @@ export const ShiftDetailModule: React.FC = () => {
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
-              fontWeight: 700,
+              fontWeight: 400,
               fontSize: 12,
               flexShrink: 0,
             }}
@@ -396,8 +396,8 @@ export const ShiftDetailModule: React.FC = () => {
             {record.shiftCode || 'PC'}
           </div>
           <div>
-            <div style={{ fontWeight: 700, color: '#0F172A', fontSize: 13.5 }}>{record.name}</div>
-            <div style={{ fontSize: 11.5, color: '#009688', fontWeight: 600 }}>
+            <div style={{ fontWeight: 400, color: 'var(--text-primary, #0F172A)', fontSize: 13.5 }}>{record.name}</div>
+            <div style={{ fontSize: 11.5, color: '#009688', fontWeight: 400 }}>
               Mã: <code>{record.code}</code> · Lặp {record.repeatCycle} {record.repeatType.toLowerCase()}
             </div>
           </div>
@@ -410,7 +410,7 @@ export const ShiftDetailModule: React.FC = () => {
       key: 'orgUnit',
       width: 250,
       render: (unit: string) => (
-        <div style={{ fontSize: 12.5, fontWeight: 600, color: '#334155', display: 'flex', alignItems: 'center', gap: 6 }}>
+        <div style={{ fontSize: 12.5, fontWeight: 400, color: 'var(--text-secondary, #475569)', display: 'flex', alignItems: 'center', gap: 6 }}>
           <ApartmentOutlined style={{ color: '#009688', fontSize: 14 }} />
           <span>{unit}</span>
         </div>
@@ -422,8 +422,8 @@ export const ShiftDetailModule: React.FC = () => {
       width: 230,
       render: (_: any, record: EnterpriseShiftPlan) => (
         <div>
-          <div style={{ fontWeight: 600, color: '#2563EB', fontSize: 13 }}>{record.shiftName}</div>
-          <div style={{ fontSize: 11.5, color: '#009688', fontWeight: 600, display: 'flex', alignItems: 'center', gap: 4 }}>
+          <div style={{ fontWeight: 400, color: '#009688', fontSize: 13 }}>{record.shiftName}</div>
+          <div style={{ fontSize: 11.5, color: '#009688', fontWeight: 400, display: 'flex', alignItems: 'center', gap: 4 }}>
             <ClockCircleOutlined style={{ fontSize: 11 }} />
             <span>{record.workHours}</span>
           </div>
@@ -435,10 +435,10 @@ export const ShiftDetailModule: React.FC = () => {
       key: 'dates',
       width: 220,
       render: (_: any, record: EnterpriseShiftPlan) => (
-        <div style={{ fontSize: 12, color: '#475569' }}>
-          <div>Từ <strong>{record.startDate}</strong> đến <strong>{record.endDate}</strong></div>
-          <div style={{ fontSize: 11.5, color: '#64748B', marginTop: 2 }}>
-            Áp dụng: <strong>{record.daysOfWeek.map((d) => (d === 8 ? 'CN' : `T${d}`)).join(', ')}</strong>
+        <div style={{ fontSize: 12, color: 'var(--text-secondary, #475569)' }}>
+          <div>Từ <span>{record.startDate}</span> đến <span>{record.endDate}</span></div>
+          <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>
+            Áp dụng: <span>{record.daysOfWeek.map((d) => (d === 8 ? 'CN' : `T${d}`)).join(', ')}</span>
           </div>
         </div>
       ),
@@ -452,8 +452,8 @@ export const ShiftDetailModule: React.FC = () => {
         if (record.targetType === 'employees') label = `Danh sách nhân viên (${record.selectedEmployeeIds?.length || record.selectedEmployees?.length || record.assignedCount} NV)`;
         if (record.targetType === 'departments') label = `Danh sách phòng ban (${record.selectedDepartments?.length || 1} PB)`;
         return (
-          <div style={{ fontSize: 12, color: '#334155' }}>
-            <div style={{ fontWeight: 600 }}>{label}</div>
+          <div style={{ fontSize: 12, color: 'var(--text-secondary, #475569)' }}>
+            <div style={{ fontWeight: 400 }}>{label}</div>
             <div style={{ fontSize: 11.5, color: '#16A34A' }}>{record.assignedCount} Cán bộ nhân viên</div>
           </div>
         );
@@ -507,7 +507,6 @@ export const ShiftDetailModule: React.FC = () => {
         return (
           <div style={{ display: 'inline-flex', gap: 6, alignItems: 'center', whiteSpace: 'nowrap' }}>
             <Button
-              size="small"
               icon={<EyeOutlined />}
               onClick={() => {
                 setSelectedPlan(record);
@@ -518,7 +517,6 @@ export const ShiftDetailModule: React.FC = () => {
               Chi tiết
             </Button>
             <Button
-              size="small"
               type="primary"
               icon={<EditOutlined />}
               onClick={() => handleOpenEdit(record)}
@@ -528,7 +526,6 @@ export const ShiftDetailModule: React.FC = () => {
             </Button>
             <Dropdown menu={{ items: actionMenuItems }} placement="bottomRight">
               <Button
-                size="small"
                 icon={<MenuOutlined />}
                 style={{ padding: '0 8px', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}
                 title="Thao tác khác"
@@ -544,33 +541,33 @@ export const ShiftDetailModule: React.FC = () => {
     <div style={{ padding: '16px 10px', width: '100%', boxSizing: 'border-box' }}>
       {/* 4 KPI Metric Cards Top Header */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 14, marginBottom: 16 }}>
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Tổng số bảng phân ca</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#009688', marginTop: 4 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Tổng số bảng phân ca</div>
+          <div style={{ fontSize: 24, fontWeight: 400, color: '#009688', marginTop: 4 }}>
             {totalPlans} Bảng phân ca
           </div>
           <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>Thiết lập phân ca hoạt động</div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Phân ca đang áp dụng</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#16A34A', marginTop: 4 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Phân ca đang áp dụng</div>
+          <div style={{ fontSize: 24, fontWeight: 400, color: '#16A34A', marginTop: 4 }}>
             {activePlans} Bảng ({totalPlans ? Math.round((activePlans / totalPlans) * 100) : 0}%)
           </div>
           <div style={{ fontSize: 11.5, color: '#16A34A', marginTop: 2 }}>Đang tự động gán vào bảng chấm công</div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Nhân sự đã được phân ca</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#2563EB', marginTop: 4 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Nhân sự đã được phân ca</div>
+          <div style={{ fontSize: 24, fontWeight: 400, color: '#009688', marginTop: 4 }}>
             {totalAssignedStaff} Nhân sự
           </div>
-          <div style={{ fontSize: 11.5, color: '#2563EB', marginTop: 2 }}>Theo danh sách đơn vị và vị trí</div>
+          <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>Theo danh sách đơn vị và vị trí</div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Tỷ lệ phủ ca làm việc</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#D97706', marginTop: 4 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Tỷ lệ phủ ca làm việc</div>
+          <div style={{ fontSize: 24, fontWeight: 400, color: '#D97706', marginTop: 4 }}>
             {coverageRate}%
           </div>
           <div style={{ fontSize: 11.5, color: '#D97706', marginTop: 2 }}>So với quy mô nhân sự hiện tại</div>
@@ -587,13 +584,12 @@ export const ShiftDetailModule: React.FC = () => {
           ].map((tab) => (
             <Button
               key={tab.key}
-              size="small"
               onClick={() => setStatusFilter(tab.key)}
               style={{
                 backgroundColor: statusFilter === tab.key ? '#E0F2F1' : '#FFFFFF',
                 borderColor: statusFilter === tab.key ? '#009688' : '#CBD5E1',
                 color: statusFilter === tab.key ? '#00796B' : '#475569',
-                fontWeight: statusFilter === tab.key ? 700 : 500,
+                fontWeight: 400,
                 height: 32,
               }}
             >
@@ -684,7 +680,7 @@ export const ShiftDetailModule: React.FC = () => {
             <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
               {/* I. THÔNG TIN CHUNG */}
               <div>
-                <div style={{ fontSize: 13.5, fontWeight: 700, color: '#0F172A', marginBottom: 10 }}>
+                <div style={{ fontSize: 13.5, fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginBottom: 10 }}>
                   Thông tin chung
                 </div>
 
@@ -739,7 +735,7 @@ export const ShiftDetailModule: React.FC = () => {
 
               {/* II. THỜI GIAN ÁP DỤNG */}
               <div>
-                <div style={{ fontSize: 13.5, fontWeight: 700, color: '#0F172A', marginBottom: 10 }}>
+                <div style={{ fontSize: 13.5, fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginBottom: 10 }}>
                   Thời gian áp dụng
                 </div>
 
@@ -789,13 +785,13 @@ export const ShiftDetailModule: React.FC = () => {
                   >
                     <div style={{ display: 'flex', alignItems: 'center', gap: 6, height: 32 }}>
                       <Input type="number" min={1} defaultValue={1} style={{ height: 32, flex: 1, minWidth: 44 }} />
-                      <span style={{ fontSize: 13, color: '#475569', fontWeight: 500, flexShrink: 0 }}>Tuần</span>
+                      <span style={{ fontSize: 13, color: 'var(--text-secondary, #475569)', fontWeight: 400, flexShrink: 0 }}>Tuần</span>
                     </div>
                   </Form.Item>
                 </div>
 
                 {/* Nhãn Ngày áp dụng trong tuần */}
-                <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500, marginBottom: 8, marginTop: 4 }}>
+                <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400, marginBottom: 8, marginTop: 4 }}>
                   Ngày áp dụng trong tuần:
                 </div>
 
@@ -823,7 +819,7 @@ export const ShiftDetailModule: React.FC = () => {
                           border: isSelected ? '1px solid #009688' : '1px solid #CBD5E1',
                           backgroundColor: isSelected ? '#E0F2F1' : '#FFFFFF',
                           color: isSelected ? '#00796B' : '#475569',
-                          fontWeight: isSelected ? 600 : 500,
+                          fontWeight: 400,
                           fontSize: 12.5,
                           cursor: 'pointer',
                           display: 'inline-flex',
@@ -845,7 +841,7 @@ export const ShiftDetailModule: React.FC = () => {
                   <Checkbox
                     checked={skipPreview}
                     onChange={(e) => setSkipPreview(Boolean(e.target.checked))}
-                    style={{ fontSize: 13, color: '#334155' }}
+                    style={{ fontSize: 13, color: 'var(--text-secondary, #475569)' }}
                   >
                     Bỏ xem trước phân ca
                   </Checkbox>
@@ -854,7 +850,7 @@ export const ShiftDetailModule: React.FC = () => {
 
               {/* III. ĐỐI TƯỢNG ÁP DỤNG */}
               <div>
-                <div style={{ fontSize: 13.5, fontWeight: 700, color: '#0F172A', marginBottom: 10 }}>
+                <div style={{ fontSize: 13.5, fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginBottom: 10 }}>
                   Đối tượng áp dụng
                 </div>
 
@@ -865,16 +861,16 @@ export const ShiftDetailModule: React.FC = () => {
                 >
                   <div>
                     <Radio value="all_unit">
-                      <span style={{ fontWeight: 600, color: '#0F172A' }}>Toàn đơn vị</span>
+                      <span style={{ fontWeight: 400, color: 'var(--text-primary, #0F172A)' }}>Toàn đơn vị</span>
                     </Radio>
-                    <div style={{ fontSize: 12, color: '#64748B', marginLeft: 24, marginTop: 2 }}>
+                    <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginLeft: 24, marginTop: 2 }}>
                       Các nhân viên khi tiếp nhận hoặc điều chuyển đến đơn vị đã chọn sẽ tự động được phân ca theo thiết lập này.
                     </div>
                   </div>
 
                   <div>
                     <Radio value="employees">
-                      <span style={{ fontWeight: 600, color: '#0F172A' }}>Danh sách nhân viên</span>
+                      <span style={{ fontWeight: 400, color: 'var(--text-primary, #0F172A)' }}>Danh sách nhân viên</span>
                     </Radio>
                     {targetType === 'employees' && (
                       <div style={{ marginLeft: 24, marginTop: 6 }}>
@@ -887,7 +883,7 @@ export const ShiftDetailModule: React.FC = () => {
 
                   <div>
                     <Radio value="departments">
-                      <span style={{ fontWeight: 600, color: '#0F172A' }}>Danh sách phòng ban</span>
+                      <span style={{ fontWeight: 400, color: 'var(--text-primary, #0F172A)' }}>Danh sách phòng ban</span>
                     </Radio>
                     {targetType === 'departments' && (
                       <div style={{ marginLeft: 24, marginTop: 6 }}>
@@ -915,16 +911,16 @@ export const ShiftDetailModule: React.FC = () => {
               }}
             >
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <div style={{ fontSize: 14, fontWeight: 700, color: '#0F172A' }}>
+                <div style={{ fontSize: 14, fontWeight: 400, color: 'var(--text-primary, #0F172A)' }}>
                   Xem trước phân ca
                 </div>
-                <div style={{ fontSize: 14, fontWeight: 700, color: '#009688' }}>
+                <div style={{ fontSize: 14, fontWeight: 400, color: '#009688' }}>
                   {previewMonthLabel}
                 </div>
               </div>
 
               {/* Tag Ca áp dụng */}
-              <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 6, fontSize: 12, color: '#475569' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 6, fontSize: 12, color: 'var(--text-secondary, #475569)' }}>
                 <span>Ca áp dụng:</span>
                 <span
                   style={{
@@ -933,7 +929,7 @@ export const ShiftDetailModule: React.FC = () => {
                     border: '1px solid #B2DFDB',
                     borderRadius: 4,
                     padding: '2px 8px',
-                    fontWeight: 600,
+                    fontWeight: 400,
                     fontSize: 11.5,
                   }}
                 >
@@ -956,18 +952,18 @@ export const ShiftDetailModule: React.FC = () => {
                 </div>
               ) : (
                 <>
-                  <div style={{ border: '1px solid #E2E8F0', borderRadius: 6, overflow: 'hidden' }}>
+                  <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 6, overflow: 'hidden' }}>
                     {/* Header 7 thứ */}
                     <div
                       style={{
                         display: 'grid',
                         gridTemplateColumns: 'repeat(7, 1fr)',
-                        background: '#F8FAFC',
-                        borderBottom: '1px solid #E2E8F0',
+                        background: 'var(--bg-subtle, #F8FAFC)',
+                        borderBottom: '1px solid var(--border-color, #E2E8F0)',
                         textAlign: 'center',
-                        fontWeight: 600,
+                        fontWeight: 400,
                         fontSize: 12,
-                        color: '#475569',
+                        color: 'var(--text-secondary, #475569)',
                         padding: '8px 0',
                       }}
                     >
@@ -1008,14 +1004,14 @@ export const ShiftDetailModule: React.FC = () => {
                               padding: '3px 0',
                             }}
                           >
-                            <span style={{ fontSize: 12.5, fontWeight: isAppliedDay ? 700 : 500 }}>
+                            <span style={{ fontSize: 12.5, fontWeight: 400 }}>
                               {cell.day}
                             </span>
                             {isAppliedDay && (
                               <span
                                 style={{
                                   fontSize: 9.5,
-                                  fontWeight: 600,
+                                  fontWeight: 400,
                                   color: '#00796B',
                                   backgroundColor: '#E0F2F1',
                                   borderRadius: 3,
@@ -1034,7 +1030,7 @@ export const ShiftDetailModule: React.FC = () => {
                     </div>
                   </div>
 
-                  <div style={{ fontSize: 11.5, color: '#64748B', marginTop: 4 }}>
+                  <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)', marginTop: 4 }}>
                     Lịch dự kiến áp dụng cho các ngày làm việc trong tháng {previewMonthLabel} theo thứ đã chọn.
                   </div>
                 </>
@@ -1070,52 +1066,52 @@ export const ShiftDetailModule: React.FC = () => {
         {selectedPlan && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
             <div>
-              <div style={{ fontSize: 16, fontWeight: 700, color: '#0F172A' }}>
+              <div style={{ fontSize: 16, fontWeight: 400, color: 'var(--text-primary, #0F172A)' }}>
                 {selectedPlan.name}
               </div>
-              <div style={{ fontSize: 12.5, color: '#009688', fontWeight: 600, marginTop: 4 }}>
+              <div style={{ fontSize: 12.5, color: '#009688', fontWeight: 400, marginTop: 4 }}>
                 Mã bảng: <code>{selectedPlan.code}</code> · Trạng thái: <Tag color={selectedPlan.status === 'Đang áp dụng' ? 'success' : 'default'}>{selectedPlan.status}</Tag>
               </div>
             </div>
 
-            <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 14 }}>
-              <div style={{ fontSize: 13, fontWeight: 700, color: '#0F172A', marginBottom: 10 }}>
+            <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14 }}>
+              <div style={{ fontSize: 13, fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginBottom: 10 }}>
                 Thông tin ca và thời gian:
               </div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8, fontSize: 12.5 }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                  <span style={{ color: '#64748B' }}>Đơn vị áp dụng:</span>
-                  <strong style={{ color: '#334155' }}>{selectedPlan.orgUnit}</strong>
+                  <span style={{ color: 'var(--text-muted, #64748B)' }}>Đơn vị áp dụng:</span>
+                  <span style={{ color: 'var(--text-secondary, #475569)' }}>{selectedPlan.orgUnit}</span>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                  <span style={{ color: '#64748B' }}>Ca làm việc:</span>
-                  <strong style={{ color: '#2563EB' }}>{selectedPlan.shiftName}</strong>
+                  <span style={{ color: 'var(--text-muted, #64748B)' }}>Ca làm việc:</span>
+                  <span style={{ color: '#009688' }}>{selectedPlan.shiftName}</span>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                  <span style={{ color: '#64748B' }}>Khung giờ:</span>
-                  <strong style={{ color: '#009688' }}>{selectedPlan.workHours}</strong>
+                  <span style={{ color: 'var(--text-muted, #64748B)' }}>Khung giờ:</span>
+                  <span style={{ color: '#009688' }}>{selectedPlan.workHours}</span>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                  <span style={{ color: '#64748B' }}>Thời gian hiệu lực:</span>
-                  <span>Từ <strong>{selectedPlan.startDate}</strong> đến <strong>{selectedPlan.endDate}</strong></span>
+                  <span style={{ color: 'var(--text-muted, #64748B)' }}>Thời gian hiệu lực:</span>
+                  <span>Từ <span>{selectedPlan.startDate}</span> đến <span>{selectedPlan.endDate}</span></span>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                  <span style={{ color: '#64748B' }}>Chu kì lặp:</span>
+                  <span style={{ color: 'var(--text-muted, #64748B)' }}>Chu kì lặp:</span>
                   <span>{selectedPlan.repeatCycle} {selectedPlan.repeatType.toLowerCase()}</span>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                  <span style={{ color: '#64748B' }}>Các thứ trong tuần:</span>
-                  <strong style={{ color: '#16A34A' }}>
+                  <span style={{ color: 'var(--text-muted, #64748B)' }}>Các thứ trong tuần:</span>
+                  <span style={{ color: '#16A34A' }}>
                     {selectedPlan.daysOfWeek.map((d) => (d === 8 ? 'Chủ nhật' : `Thứ ${d}`)).join(', ')}
-                  </strong>
+                  </span>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                  <span style={{ color: '#64748B' }}>Đối tượng áp dụng:</span>
+                  <span style={{ color: 'var(--text-muted, #64748B)' }}>Đối tượng áp dụng:</span>
                   <span>{selectedPlan.targetType === 'all_unit' ? 'Toàn đơn vị' : selectedPlan.targetType === 'employees' ? 'Danh sách nhân viên' : 'Danh sách phòng ban'}</span>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                  <span style={{ color: '#64748B' }}>Số nhân sự phủ ca:</span>
-                  <strong>{selectedPlan.assignedCount} Cán bộ</strong>
+                  <span style={{ color: 'var(--text-muted, #64748B)' }}>Số nhân sự phủ ca:</span>
+                  <span>{selectedPlan.assignedCount} Cán bộ</span>
                 </div>
               </div>
             </div>

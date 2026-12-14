@@ -96,7 +96,7 @@ export function ChatInputBar({
         >
           <div style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: '6px', minWidth: 0, overflow: 'hidden' }}>
             <span>Đang trả lời</span>
-            <strong style={{ color: '#dbdee1' }}>{replyingTo.author?.name || 'Thành viên'}</strong>
+            <span style={{ color: '#dbdee1' }}>{replyingTo.author?.name || 'Thành viên'}</span>
             <span style={{ color: '#949ba4', fontStyle: 'italic', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
               "{replyingTo.content}"
             </span>

@@ -86,8 +86,8 @@ export const SmartTableToolbar: React.FC<SmartTableToolbarProps> = ({
         flexWrap: 'wrap',
         gap: 8,
         padding: '10px 14px',
-        background: '#FFFFFF',
-        border: '1px solid #E2E8F0',
+        background: 'var(--bg-surface, #FFFFFF)',
+        border: '1px solid var(--border-color, #E2E8F0)',
         borderRadius: '8px 8px 0 0',
         borderBottom: 'none',
       }}
@@ -120,7 +120,7 @@ export const SmartTableToolbar: React.FC<SmartTableToolbarProps> = ({
               borderRadius: 6,
               border: '1px solid #CBD5E1',
               outline: 'none',
-              background: '#F8FAFC',
+              background: 'var(--bg-subtle, #F8FAFC)',
               transition: 'border-color 0.2s, background 0.2s',
             }}
             onFocus={(e) => {
@@ -155,16 +155,16 @@ export const SmartTableToolbar: React.FC<SmartTableToolbarProps> = ({
         <div
           style={{
             fontSize: 12,
-            color: '#64748B',
+            color: 'var(--text-muted, #64748B)',
             whiteSpace: 'nowrap',
           }}
         >
           {filteredCount !== totalRecords ? (
             <span>
-              Tìm thấy <strong style={{ color: '#009688' }}>{filteredCount}</strong> / {totalRecords} dòng
+              Tìm thấy <span style={{ color: '#009688' }}>{filteredCount}</span> / {totalRecords} dòng
             </span>
           ) : (
-            <span>Tổng: <strong>{totalRecords}</strong> dòng</span>
+            <span>Tổng: <span>{totalRecords}</span> dòng</span>
           )}
         </div>
       </div>
@@ -184,7 +184,7 @@ export const SmartTableToolbar: React.FC<SmartTableToolbarProps> = ({
                 height: 32,
                 padding: '0 10px',
                 fontSize: 12,
-                fontWeight: 500,
+                fontWeight: 400,
                 color: groupByField ? '#009688' : '#475569',
                 background: groupByField ? '#E0F2F1' : '#F8FAFC',
                 border: `1px solid ${groupByField ? '#80CBC4' : '#CBD5E1'}`,
@@ -205,15 +205,15 @@ export const SmartTableToolbar: React.FC<SmartTableToolbarProps> = ({
                   right: 0,
                   marginTop: 4,
                   width: 200,
-                  background: '#FFFFFF',
-                  border: '1px solid #E2E8F0',
+                  background: 'var(--bg-surface, #FFFFFF)',
+                  border: '1px solid var(--border-color, #E2E8F0)',
                   borderRadius: 8,
                   boxShadow: '0 10px 15px -3px rgba(0, 0, 0, 0.1)',
                   zIndex: 1000,
                   padding: '6px 0',
                 }}
               >
-                <div style={{ padding: '4px 10px', fontSize: 11, fontWeight: 600, color: '#94A3B8', textTransform: 'uppercase' }}>
+                <div style={{ padding: '4px 10px', fontSize: 11, fontWeight: 400, color: '#94A3B8', textTransform: 'uppercase' }}>
                   Chọn cột gom nhóm
                 </div>
                 <div
@@ -273,7 +273,7 @@ export const SmartTableToolbar: React.FC<SmartTableToolbarProps> = ({
             height: 32,
             padding: '0 10px',
             fontSize: 12,
-            fontWeight: 500,
+            fontWeight: 400,
             color: showAggregations ? '#009688' : '#475569',
             background: showAggregations ? '#E0F2F1' : '#F8FAFC',
             border: `1px solid ${showAggregations ? '#80CBC4' : '#CBD5E1'}`,
@@ -298,9 +298,9 @@ export const SmartTableToolbar: React.FC<SmartTableToolbarProps> = ({
               height: 32,
               padding: '0 10px',
               fontSize: 12,
-              fontWeight: 500,
-              color: '#475569',
-              background: '#F8FAFC',
+              fontWeight: 400,
+              color: 'var(--text-secondary, #475569)',
+              background: 'var(--bg-subtle, #F8FAFC)',
               border: '1px solid #CBD5E1',
               borderRadius: 6,
               cursor: 'pointer',
@@ -319,8 +319,8 @@ export const SmartTableToolbar: React.FC<SmartTableToolbarProps> = ({
                 right: 0,
                 marginTop: 4,
                 width: 240,
-                background: '#FFFFFF',
-                border: '1px solid #E2E8F0',
+                background: 'var(--bg-surface, #FFFFFF)',
+                border: '1px solid var(--border-color, #E2E8F0)',
                 borderRadius: 8,
                 boxShadow: '0 10px 15px -3px rgba(0, 0, 0, 0.1)',
                 zIndex: 1000,
@@ -335,10 +335,10 @@ export const SmartTableToolbar: React.FC<SmartTableToolbarProps> = ({
                   alignItems: 'center',
                   justifyContent: 'space-between',
                   padding: '4px 12px 8px',
-                  borderBottom: '1px solid #F1F5F9',
+                  borderBottom: '1px solid var(--border-color, #E2E8F0)',
                   fontSize: 12,
-                  fontWeight: 600,
-                  color: '#475569',
+                  fontWeight: 400,
+                  color: 'var(--text-secondary, #475569)',
                 }}
               >
                 <span>Hiển thị cột ({visibleCount})</span>
@@ -408,7 +408,7 @@ export const SmartTableToolbar: React.FC<SmartTableToolbarProps> = ({
             height: 32,
             padding: '0 10px',
             fontSize: 12,
-            fontWeight: 500,
+            fontWeight: 400,
             color: '#FFFFFF',
             background: '#009688',
             border: 'none',

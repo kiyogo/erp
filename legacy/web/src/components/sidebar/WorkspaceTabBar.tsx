@@ -46,7 +46,7 @@ export const WorkspaceTabBar: React.FC<WorkspaceTabBarProps> = ({ tabs, onCloseT
               boxShadow: isActive ? '0 1px 3px rgba(0, 0, 0, 0.05)' : 'none',
               cursor: 'pointer',
               fontSize: 12.5,
-              fontWeight: isActive ? 600 : 450,
+              fontWeight: 400,
               color: isActive ? '#111827' : '#6B7280',
               transition: 'all 0.12s ease',
               whiteSpace: 'nowrap',

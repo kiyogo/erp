@@ -133,7 +133,7 @@ export const NotificationDropdown: React.FC = () => {
               background: '#EF4444',
               color: '#FFFFFF',
               fontSize: 10,
-              fontWeight: 700,
+              fontWeight: 400,
               minWidth: 15,
               height: 15,
               borderRadius: 8,
@@ -160,9 +160,9 @@ export const NotificationDropdown: React.FC = () => {
             right: 0,
             width: 360,
             maxWidth: 'calc(100vw - 24px)',
-            background: '#FFFFFF',
+            background: 'var(--bg-surface, #FFFFFF)',
             borderRadius: 6,
-            border: '1px solid #E0E0E0',
+            border: '1px solid var(--border-color, #E2E8F0)',
             boxShadow: '0 4px 12px rgba(0, 0, 0, 0.08)',
             zIndex: 10000,
             display: 'flex',
@@ -174,14 +174,14 @@ export const NotificationDropdown: React.FC = () => {
           <div
             style={{
               padding: '10px 14px',
-              borderBottom: '1px solid #E0E0E0',
+              borderBottom: '1px solid var(--border-color, #E2E8F0)',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'space-between',
               background: '#FAFAFA',
             }}
           >
-            <span style={{ fontSize: 14, fontWeight: 600, color: '#212121' }}>Thông báo</span>
+            <span style={{ fontSize: 14, fontWeight: 400, color: 'var(--text-primary, #0F172A)' }}>Thông báo</span>
           </div>
 
           {/* Notifications List */}
@@ -198,7 +198,7 @@ export const NotificationDropdown: React.FC = () => {
                   onClick={() => handleNotificationClick(item)}
                   style={{
                     padding: '10px 12px',
-                    borderBottom: '1px solid #F0F0F0',
+                    borderBottom: '1px solid var(--border-color, #E2E8F0)',
                     cursor: 'pointer',
                     background: item.unread ? 'var(--antd-primary-bg, #F7FDFD)' : 'var(--antd-bg-elevated, #FFFFFF)',
                     display: 'flex',
@@ -232,7 +232,7 @@ export const NotificationDropdown: React.FC = () => {
                       <span
                         style={{
                           fontSize: 13,
-                          fontWeight: item.unread ? 600 : 500,
+                          fontWeight: 400,
                           color: item.unread ? '#009688' : '#212121',
                           overflow: 'hidden',
                           textOverflow: 'ellipsis',
@@ -282,7 +282,7 @@ export const NotificationDropdown: React.FC = () => {
                         {item.unread && (
                           <span
                             onClick={(e) => handleMarkAsRead(item.id, e)}
-                            style={{ color: '#009688', fontWeight: 500, cursor: 'pointer' }}
+                            style={{ color: '#009688', fontWeight: 400, cursor: 'pointer' }}
                           >
                             <CheckOutlined style={{ fontSize: 10 }} /> Đánh dấu đã đọc
                           </span>
@@ -299,7 +299,7 @@ export const NotificationDropdown: React.FC = () => {
           <div
             style={{
               padding: '9px 14px',
-              borderTop: '1px solid #E0E0E0',
+              borderTop: '1px solid var(--border-color, #E2E8F0)',
               background: '#FAFAFA',
               display: 'flex',
               justifyContent: 'center',
@@ -314,7 +314,7 @@ export const NotificationDropdown: React.FC = () => {
               style={{
                 fontSize: 12,
                 color: '#009688',
-                fontWeight: 600,
+                fontWeight: 400,
                 cursor: 'pointer',
                 display: 'inline-flex',
                 alignItems: 'center',

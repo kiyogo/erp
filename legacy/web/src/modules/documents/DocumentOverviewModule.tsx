@@ -144,8 +144,8 @@ export const DocumentOverviewModule: React.FC = () => {
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 14, marginBottom: 16 }}>
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '16px 18px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <div>
-            <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Tổng hồ sơ tài liệu</div>
-            <div style={{ fontSize: 24, fontWeight: 800, color: '#0F172A', marginTop: 4 }}>{data.length}</div>
+            <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Tổng hồ sơ tài liệu</div>
+            <div style={{ fontSize: 24, fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginTop: 4 }}>{data.length}</div>
             <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>Gồm tài liệu cộng tác và hợp đồng</div>
           </div>
           <div style={{ width: 46, height: 46, borderRadius: 8, background: '#E0F2F1', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
@@ -155,19 +155,19 @@ export const DocumentOverviewModule: React.FC = () => {
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '16px 18px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <div>
-            <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Tài liệu cộng tác</div>
-            <div style={{ fontSize: 24, fontWeight: 800, color: '#2563EB', marginTop: 4 }}>{collaborativeDocs}</div>
-            <div style={{ fontSize: 11.5, color: '#2563EB', marginTop: 2 }}>Tài liệu lưu trữ trong hệ thống</div>
+            <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Tài liệu cộng tác</div>
+            <div style={{ fontSize: 24, fontWeight: 400, color: '#009688', marginTop: 4 }}>{collaborativeDocs}</div>
+            <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>Tài liệu lưu trữ trong hệ thống</div>
           </div>
-          <div style={{ width: 46, height: 46, borderRadius: 8, background: '#EFF6FF', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-            <InboxOutlined style={{ fontSize: 24, color: '#2563EB' }} />
+          <div style={{ width: 46, height: 46, borderRadius: 8, background: 'var(--color-accent-soft, #E0F2F1)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+            <InboxOutlined style={{ fontSize: 24, color: '#009688' }} />
           </div>
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '16px 18px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <div>
-            <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Hồ sơ chờ ký hoặc chờ duyệt</div>
-            <div style={{ fontSize: 24, fontWeight: 800, color: '#D97706', marginTop: 4 }}>{pendingDocuments}</div>
+            <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Hồ sơ chờ ký hoặc chờ duyệt</div>
+            <div style={{ fontSize: 24, fontWeight: 400, color: '#D97706', marginTop: 4 }}>{pendingDocuments}</div>
             <div style={{ fontSize: 11.5, color: '#D97706', marginTop: 2 }}>Tính từ trạng thái hợp đồng hiện tại</div>
           </div>
           <div style={{ width: 46, height: 46, borderRadius: 8, background: '#FEF3C7', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
@@ -177,8 +177,8 @@ export const DocumentOverviewModule: React.FC = () => {
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '16px 18px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <div>
-            <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Dung lượng tệp đang thấy ở kho gốc</div>
-            <div style={{ fontSize: 24, fontWeight: 800, color: '#16A34A', marginTop: 4 }}>{formatSize(totalStorageBytes)}</div>
+            <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Dung lượng tệp đang thấy ở kho gốc</div>
+            <div style={{ fontSize: 24, fontWeight: 400, color: '#16A34A', marginTop: 4 }}>{formatSize(totalStorageBytes)}</div>
             <div style={{ fontSize: 11.5, color: '#16A34A', marginTop: 2 }}>{files.length} mục tệp/thư mục ở root</div>
           </div>
           <div style={{ width: 46, height: 46, borderRadius: 8, background: '#F0FDF4', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
@@ -196,7 +196,7 @@ export const DocumentOverviewModule: React.FC = () => {
             <div style={{ fontSize: 13.5, color: 'var(--text-primary, #0F172A)' }}>
               Tình trạng lưu trữ tài liệu tính đến ngày {TODAY_ISO}
             </div>
-            <div style={{ fontSize: 12, color: '#64748B' }}>
+            <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>
               {signedContracts} hợp đồng đã có ít nhất một lượt ký số hoặc xác nhận lưu dấu.
             </div>
           </div>
@@ -219,7 +219,7 @@ export const DocumentOverviewModule: React.FC = () => {
       <div style={{ display: 'grid', gridTemplateColumns: '1.4fr 1fr', gap: 16, marginBottom: 16 }}>
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 18 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14, flexWrap: 'wrap', gap: 8 }}>
-            <h3 style={{ fontSize: 15, fontWeight: 700, margin: 0, color: '#0F172A', display: 'flex', alignItems: 'center', gap: 8 }}>
+            <h3 style={{ fontSize: 15, fontWeight: 400, margin: 0, color: 'var(--text-primary, #0F172A)', display: 'flex', alignItems: 'center', gap: 8 }}>
               <AuditOutlined style={{ color: '#009688' }} /> Hồ Sơ Gần Đây
             </h3>
             <div style={{ display: 'flex', gap: 6 }}>
@@ -231,7 +231,7 @@ export const DocumentOverviewModule: React.FC = () => {
               >
                 Vào sổ
               </Button>
-              <Button type="link" onClick={() => navigate('/admin/documents/list')} style={{ color: '#009688', fontWeight: 600 }}>
+              <Button type="link" onClick={() => navigate('/admin/documents/list')} style={{ color: '#009688', fontWeight: 400 }}>
                 Xem tất cả
               </Button>
             </div>
@@ -239,15 +239,15 @@ export const DocumentOverviewModule: React.FC = () => {
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
             {data.length === 0 ? (
-              <div style={{ fontSize: 13, color: '#64748B' }}>Chưa có văn bản hoặc hợp đồng để hiển thị.</div>
+              <div style={{ fontSize: 13, color: 'var(--text-muted, #64748B)' }}>Chưa có văn bản hoặc hợp đồng để hiển thị.</div>
             ) : data.slice(0, 8).map((item) => (
               <div
                 key={item.key}
                 style={{
                   padding: '12px 14px',
                   borderRadius: 6,
-                  border: '1px solid #E2E8F0',
-                  background: '#F8FAFC',
+                  border: '1px solid var(--border-color, #E2E8F0)',
+                  background: 'var(--bg-subtle, #F8FAFC)',
                   display: 'flex',
                   justifyContent: 'space-between',
                   alignItems: 'center',
@@ -256,7 +256,7 @@ export const DocumentOverviewModule: React.FC = () => {
               >
                 <div style={{ flex: 1 }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                    <span style={{ fontWeight: 700, color: '#009688', fontSize: 12 }}>{item.docNumber}</span>
+                    <span style={{ fontWeight: 400, color: '#009688', fontSize: 12 }}>{item.docNumber}</span>
                     <Tag color={item.source === 'contract' ? 'blue' : 'cyan'} style={{ margin: 0, fontSize: 10.5 }}>
                       {item.docType}
                     </Tag>
@@ -264,11 +264,11 @@ export const DocumentOverviewModule: React.FC = () => {
                       {item.securityLevel}
                     </Tag>
                   </div>
-                  <div style={{ fontWeight: 700, color: '#0F172A', fontSize: 13, marginTop: 4 }}>
+                  <div style={{ fontWeight: 400, color: 'var(--text-primary, #0F172A)', fontSize: 13, marginTop: 4 }}>
                     {item.title}
                   </div>
-                  <div style={{ fontSize: 11.5, color: '#64748B', marginTop: 2 }}>
-                    Nguồn: <strong>{item.issuingDept}</strong> · Phụ trách: <strong>{item.signer}</strong> ({item.issuedDate})
+                  <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>
+                    Nguồn: <span>{item.issuingDept}</span> · Phụ trách: <span>{item.signer}</span> ({item.issuedDate})
                   </div>
                 </div>
 
@@ -294,20 +294,20 @@ export const DocumentOverviewModule: React.FC = () => {
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 18, display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
           <div>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
-              <h3 style={{ fontSize: 15, fontWeight: 700, margin: 0, color: '#0F172A', display: 'flex', alignItems: 'center', gap: 8 }}>
-                <FolderOpenOutlined style={{ color: '#2563EB' }} /> Phân Bổ Theo Loại Hồ Sơ
+              <h3 style={{ fontSize: 15, fontWeight: 400, margin: 0, color: 'var(--text-primary, #0F172A)', display: 'flex', alignItems: 'center', gap: 8 }}>
+                <FolderOpenOutlined style={{ color: '#009688' }} /> Phân Bổ Theo Loại Hồ Sơ
               </h3>
               <Tag color="blue">Dữ liệu thật</Tag>
             </div>
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
               {breakdown.length === 0 ? (
-                <div style={{ fontSize: 13, color: '#64748B' }}>Chưa có loại hồ sơ nào để tổng hợp.</div>
+                <div style={{ fontSize: 13, color: 'var(--text-muted, #64748B)' }}>Chưa có loại hồ sơ nào để tổng hợp.</div>
               ) : breakdown.map((item) => (
                 <div key={item.name}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12.5, marginBottom: 4 }}>
-                    <span style={{ fontWeight: 600, color: '#0F172A' }}>{item.name}</span>
-                    <span style={{ color: '#64748B', fontWeight: 700 }}>
+                    <span style={{ fontWeight: 400, color: 'var(--text-primary, #0F172A)' }}>{item.name}</span>
+                    <span style={{ color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>
                       {item.count} hồ sơ ({item.percent}%)
                     </span>
                   </div>
@@ -317,9 +317,9 @@ export const DocumentOverviewModule: React.FC = () => {
             </div>
           </div>
 
-          <div style={{ marginTop: 20, borderTop: '1px solid #E2E8F0', paddingTop: 14 }}>
-            <div style={{ fontSize: 12, color: '#64748B', marginBottom: 8 }}>
-              Hợp đồng đang hiệu lực đến ngày 2026-08-29: <strong style={{ color: '#0F172A' }}>{contracts.filter((item) => item.status === 'Còn hiệu lực').length}</strong>
+          <div style={{ marginTop: 20, borderTop: '1px solid var(--border-color, #E2E8F0)', paddingTop: 14 }}>
+            <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginBottom: 8 }}>
+              Hợp đồng đang hiệu lực đến ngày 2026-08-29: <span style={{ color: 'var(--text-primary, #0F172A)' }}>{contracts.filter((item) => item.status === 'Còn hiệu lực').length}</span>
             </div>
             <div style={{ display: 'flex', gap: 8 }}>
               <Button
@@ -348,60 +348,60 @@ export const DocumentOverviewModule: React.FC = () => {
       >
         {detailItem && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-            <div style={{ background: '#F8FAFC', padding: 14, borderRadius: 8, border: '1px solid #E2E8F0' }}>
+            <div style={{ background: 'var(--bg-subtle, #F8FAFC)', padding: 14, borderRadius: 8, border: '1px solid var(--border-color, #E2E8F0)' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
                 <div>
-                  <div style={{ fontSize: 12, color: '#009688', fontWeight: 700 }}>{detailItem.docNumber}</div>
-                  <div style={{ fontSize: 15, fontWeight: 700, color: '#0F172A', marginTop: 2 }}>{detailItem.title}</div>
+                  <div style={{ fontSize: 12, color: '#009688', fontWeight: 400 }}>{detailItem.docNumber}</div>
+                  <div style={{ fontSize: 15, fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginTop: 2 }}>{detailItem.title}</div>
                 </div>
                 <Tag color={detailItem.status === 'Còn hiệu lực' || detailItem.status === 'Đang cộng tác' || detailItem.status === 'Mới tạo' ? 'success' : 'processing'}>
                   {detailItem.status}
                 </Tag>
               </div>
-              <div style={{ fontSize: 12, color: '#64748B', marginTop: 4 }}>
-                Phân loại: <strong>{detailItem.docType}</strong> · Mức độ: <strong>{detailItem.securityLevel}</strong>
+              <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 4 }}>
+                Phân loại: <span>{detailItem.docType}</span> · Mức độ: <span>{detailItem.securityLevel}</span>
               </div>
             </div>
 
-            <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 14 }}>
+            <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14 }}>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, fontSize: 12.5 }}>
                 <div>
-                  <span style={{ color: '#64748B' }}>Nguồn / đơn vị:</span>
-                  <div style={{ fontWeight: 700, color: '#0F172A' }}>{detailItem.issuingDept}</div>
+                  <span style={{ color: 'var(--text-muted, #64748B)' }}>Nguồn / đơn vị:</span>
+                  <div style={{ fontWeight: 400, color: 'var(--text-primary, #0F172A)' }}>{detailItem.issuingDept}</div>
                 </div>
                 <div>
-                  <span style={{ color: '#64748B' }}>Người phụ trách:</span>
-                  <div style={{ fontWeight: 700, color: '#0F172A' }}>{detailItem.signer} ({detailItem.signerRole})</div>
+                  <span style={{ color: 'var(--text-muted, #64748B)' }}>Người phụ trách:</span>
+                  <div style={{ fontWeight: 400, color: 'var(--text-primary, #0F172A)' }}>{detailItem.signer} ({detailItem.signerRole})</div>
                 </div>
                 <div>
-                  <span style={{ color: '#64748B' }}>Ngày tạo / ban hành:</span>
-                  <div style={{ fontWeight: 700, color: '#0F172A' }}>{detailItem.issuedDate}</div>
+                  <span style={{ color: 'var(--text-muted, #64748B)' }}>Ngày tạo / ban hành:</span>
+                  <div style={{ fontWeight: 400, color: 'var(--text-primary, #0F172A)' }}>{detailItem.issuedDate}</div>
                 </div>
                 <div>
-                  <span style={{ color: '#64748B' }}>Ngày hiệu lực / cập nhật:</span>
-                  <div style={{ fontWeight: 700, color: '#16A34A' }}>{detailItem.effectiveDate}</div>
+                  <span style={{ color: 'var(--text-muted, #64748B)' }}>Ngày hiệu lực / cập nhật:</span>
+                  <div style={{ fontWeight: 400, color: '#16A34A' }}>{detailItem.effectiveDate}</div>
                 </div>
               </div>
             </div>
 
-            <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 14, background: '#FFFFFF' }}>
-              <div style={{ fontWeight: 700, color: '#0F172A', marginBottom: 4 }}>Tóm tắt:</div>
-              <div style={{ fontSize: 12.5, color: '#334155', lineHeight: 1.6 }}>{detailItem.summary}</div>
+            <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14, background: 'var(--bg-surface, #FFFFFF)' }}>
+              <div style={{ fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginBottom: 4 }}>Tóm tắt:</div>
+              <div style={{ fontSize: 12.5, color: 'var(--text-secondary, #475569)', lineHeight: 1.6 }}>{detailItem.summary}</div>
             </div>
 
-            <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 14 }}>
-              <div style={{ fontWeight: 700, color: '#0F172A', marginBottom: 8, display: 'flex', alignItems: 'center', gap: 6 }}>
-                <FilePdfOutlined style={{ color: '#2563EB' }} /> Tệp liên quan
+            <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14 }}>
+              <div style={{ fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginBottom: 8, display: 'flex', alignItems: 'center', gap: 6 }}>
+                <FilePdfOutlined style={{ color: '#009688' }} /> Tệp liên quan
               </div>
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '10px 12px', background: '#F8FAFC', borderRadius: 6, border: '1px solid #E2E8F0' }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '10px 12px', background: 'var(--bg-subtle, #F8FAFC)', borderRadius: 6, border: '1px solid var(--border-color, #E2E8F0)' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                   <FilePdfOutlined style={{ color: '#DC2626', fontSize: 22 }} />
                   <div>
-                    <div style={{ fontSize: 13, fontWeight: 700, color: '#0F172A' }}>{detailItem.fileName}</div>
-                    <div style={{ fontSize: 11, color: '#64748B' }}>Bản ghi liên kết: {detailItem.fileCount} · Dung lượng: {detailItem.fileSize}</div>
+                    <div style={{ fontSize: 13, fontWeight: 400, color: 'var(--text-primary, #0F172A)' }}>{detailItem.fileName}</div>
+                    <div style={{ fontSize: 11, color: 'var(--text-muted, #64748B)' }}>Bản ghi liên kết: {detailItem.fileCount} · Dung lượng: {detailItem.fileSize}</div>
                   </div>
                 </div>
-                <Button size="small" icon={<DownloadOutlined />} onClick={() => exportRecordToPdf(`Van_ban_${detailItem.docNumber || detailItem.key}`, `THONG TIN VAN BAN ${detailItem.docNumber}`, [['Tiêu đề', detailItem.title], ['Loại', detailItem.docType], ['Đơn vị ban hành', detailItem.issuingDept], ['Người ký', detailItem.signer], ['Chức vụ người ký', detailItem.signerRole], ['Ngày ban hành', detailItem.issuedDate], ['Ngày hiệu lực', detailItem.effectiveDate], ['Mức bảo mật', detailItem.securityLevel], ['Trạng thái', detailItem.status], ['Tệp đính kèm', `${detailItem.fileName} (${detailItem.fileSize})`], ['Tóm tắt', detailItem.summary]])}>
+                <Button icon={<DownloadOutlined />} onClick={() => exportRecordToPdf(`Van_ban_${detailItem.docNumber || detailItem.key}`, `THONG TIN VAN BAN ${detailItem.docNumber}`, [['Tiêu đề', detailItem.title], ['Loại', detailItem.docType], ['Đơn vị ban hành', detailItem.issuingDept], ['Người ký', detailItem.signer], ['Chức vụ người ký', detailItem.signerRole], ['Ngày ban hành', detailItem.issuedDate], ['Ngày hiệu lực', detailItem.effectiveDate], ['Mức bảo mật', detailItem.securityLevel], ['Trạng thái', detailItem.status], ['Tệp đính kèm', `${detailItem.fileName} (${detailItem.fileSize})`], ['Tóm tắt', detailItem.summary]])}>
                   Tải
                 </Button>
               </div>

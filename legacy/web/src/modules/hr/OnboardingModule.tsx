@@ -565,7 +565,7 @@ export const OnboardingModule: React.FC = () => {
       key: 'code',
       width: 140,
       render: (_: any, record: EnterpriseEmployee) => (
-        <span style={{ color: '#334155' }}>
+        <span style={{ color: 'var(--text-secondary, #475569)' }}>
           {record.employeeCode || record.code || '-'}
         </span>
       ),
@@ -573,7 +573,7 @@ export const OnboardingModule: React.FC = () => {
     {
       title: (
         <span>
-          <PushpinOutlined style={{ marginRight: 6, color: '#64748B' }} />
+          <PushpinOutlined style={{ marginRight: 6, color: 'var(--text-muted, #64748B)' }} />
           Họ và tên
         </span>
       ),
@@ -605,7 +605,7 @@ export const OnboardingModule: React.FC = () => {
             >
               {initials}
             </div>
-            <span style={{ color: '#0F172A' }}>{name}</span>
+            <span style={{ color: 'var(--text-primary, #0F172A)' }}>{name}</span>
           </div>
         );
       },
@@ -660,7 +660,7 @@ export const OnboardingModule: React.FC = () => {
               {initials}
             </div>
             <div>
-              <div style={{ color: '#0F172A', fontSize: 14 }}>
+              <div style={{ color: 'var(--text-primary, #0F172A)', fontSize: 14 }}>
                 {record.employeeName}
               </div>
               <div style={{ fontSize: 12, color: '#009688', marginTop: 2 }}>
@@ -677,8 +677,8 @@ export const OnboardingModule: React.FC = () => {
       width: 220,
       render: (_: any, record: EnterpriseOnboardingTask) => (
         <div>
-          <div style={{ fontSize: 13, color: '#2563EB' }}>{record.mentor || 'Chưa phân công'}</div>
-          <div style={{ fontSize: 12, color: '#64748B' }}>{record.department || '-'}</div>
+          <div style={{ fontSize: 13, color: '#009688' }}>{record.mentor || 'Chưa phân công'}</div>
+          <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>{record.department || '-'}</div>
         </div>
       ),
     },
@@ -703,7 +703,7 @@ export const OnboardingModule: React.FC = () => {
       render: (_: any, record: EnterpriseOnboardingTask) => (
         <div style={{ fontSize: 12 }}>
           <div>Bắt đầu: <span>{record.startDate}</span></div>
-          <div style={{ color: '#64748B' }}>Đánh giá: <span>{record.evaluationDate}</span></div>
+          <div style={{ color: 'var(--text-muted, #64748B)' }}>Đánh giá: <span>{record.evaluationDate}</span></div>
         </div>
       ),
     },
@@ -746,7 +746,7 @@ export const OnboardingModule: React.FC = () => {
           {
             key: 'contracts',
             label: 'Mở hợp đồng lao động',
-            icon: <FileTextOutlined style={{ color: '#2563EB' }} />,
+            icon: <FileTextOutlined style={{ color: '#009688' }} />,
             onClick: () => navigate('/admin/hr/contracts'),
           },
         ];
@@ -800,32 +800,32 @@ export const OnboardingModule: React.FC = () => {
       {loadError && <div role="alert" style={{ color: '#DC2626', marginBottom: 12 }}>{loadError} <Button onClick={() => void loadData()}>Tải lại</Button></div>}
       {/* 4 KPI Metric Cards Top Header */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 14, marginBottom: 16 }}>
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 13, color: '#64748B' }}>Nhân sự mới tiếp nhận Onboarding</div>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 13, color: 'var(--text-muted, #64748B)' }}>Nhân sự mới tiếp nhận Onboarding</div>
           <div style={{ fontSize: 20, color: '#009688', marginTop: 4 }}>
             {data.length} Nhân sự
           </div>
           <div style={{ fontSize: 12, color: '#009688', marginTop: 2 }}>Theo dõi 5 giai đoạn hội nhập và ngày đánh giá đã đăng ký</div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 13, color: '#64748B' }}>Đang trong lộ trình thử việc</div>
-          <div style={{ fontSize: 20, color: '#2563EB', marginTop: 4 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 13, color: 'var(--text-muted, #64748B)' }}>Đang trong lộ trình thử việc</div>
+          <div style={{ fontSize: 20, color: '#009688', marginTop: 4 }}>
             {ongoingCount} Nhân viên mới
           </div>
-          <div style={{ fontSize: 12, color: '#2563EB', marginTop: 2 }}>{data.filter(task => task.status === 'Cần hỗ trợ').length} lộ trình cần hỗ trợ</div>
+          <div style={{ fontSize: 12, color: '#009688', marginTop: 2 }}>{data.filter(task => task.status === 'Cần hỗ trợ').length} lộ trình cần hỗ trợ</div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 13, color: '#64748B' }}>Đã nghiệm thu lộ trình hội nhập</div>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 13, color: 'var(--text-muted, #64748B)' }}>Đã nghiệm thu lộ trình hội nhập</div>
           <div style={{ fontSize: 20, color: '#16A34A', marginTop: 4 }}>
             {completedCount} Nhân sự
           </div>
           <div style={{ fontSize: 12, color: '#16A34A', marginTop: 2 }}>Chữ ký hợp đồng được theo dõi tại Hợp đồng lao động</div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 13, color: '#64748B' }}>Tỷ lệ lộ trình đã nghiệm thu</div>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 13, color: 'var(--text-muted, #64748B)' }}>Tỷ lệ lộ trình đã nghiệm thu</div>
           <div style={{ fontSize: 20, color: '#7C3AED', marginTop: 4 }}>
             {data.length ? `${Math.round(completedCount / data.length * 100)}%` : 'Chưa có dữ liệu'}
           </div>
@@ -924,7 +924,7 @@ export const OnboardingModule: React.FC = () => {
               style={{ width: 190 }}
               options={[{ label: 'Tất cả đơn vị', value: '' }, ...deptOptions]}
             />
-            <Button icon={<FilterOutlined />} style={{ color: '#64748B' }} />
+            <Button icon={<FilterOutlined />} style={{ color: 'var(--text-muted, #64748B)' }} />
           </div>
 
           {/* Bảng dữ liệu nhân viên ứng viên theo đúng Ảnh 1 (chỉ tải trang 1 khi mở) */}
@@ -986,7 +986,7 @@ export const OnboardingModule: React.FC = () => {
 
           {/* Chân Dialog */}
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingTop: 6, flexWrap: 'wrap', gap: 10 }}>
-            <div style={{ fontSize: 14, color: '#475569' }}>
+            <div style={{ fontSize: 14, color: 'var(--text-secondary, #475569)' }}>
               Tổng số: <span>{candidateTotal}</span>
             </div>
 
@@ -1012,7 +1012,7 @@ export const OnboardingModule: React.FC = () => {
         className="hr-onboarding-dialog"
         title={
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', width: '100%', paddingRight: 32 }}>
-            <span style={{ fontSize: 16, color: '#0F172A' }}>
+            <span style={{ fontSize: 16, color: 'var(--text-primary, #0F172A)' }}>
               Chi tiết nhân viên hội nhập
             </span>
             {selectedTask && (
@@ -1068,11 +1068,11 @@ export const OnboardingModule: React.FC = () => {
         bodyStyle={{ padding: 0 }}
       >
         {selectedTask && (
-          <div style={{ display: 'flex', minHeight: 480, maxHeight: 'calc(85vh - 70px)', overflow: 'hidden', background: '#FFFFFF' }}>
+          <div style={{ display: 'flex', minHeight: 480, maxHeight: 'calc(85vh - 70px)', overflow: 'hidden', background: 'var(--bg-surface, #FFFFFF)' }}>
             {/* CỘT TRÁI: THÔNG TIN NHÂN SỰ VÀ GHI CHÚ */}
-            <div style={{ width: 320, background: '#FFFFFF', display: 'flex', flexDirection: 'column', overflowY: 'auto', padding: 14, gap: 12 }}>
+            <div style={{ width: 320, background: 'var(--bg-surface, #FFFFFF)', display: 'flex', flexDirection: 'column', overflowY: 'auto', padding: 14, gap: 12 }}>
               {/* Khối hồ sơ tóm tắt */}
-              <div style={{ background: '#FFFFFF', borderRadius: 8, padding: 14, border: '1px solid #E2E8F0' }}>
+              <div style={{ background: 'var(--bg-surface, #FFFFFF)', borderRadius: 8, padding: 14, border: '1px solid var(--border-color, #E2E8F0)' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                   <div
                     style={{
@@ -1091,10 +1091,10 @@ export const OnboardingModule: React.FC = () => {
                     {(selectedTask.employeeName || '').split(' ').filter(Boolean).slice(-2).map(w => w[0]?.toUpperCase()).join('') || 'NN'}
                   </div>
                   <div>
-                    <div style={{ fontSize: 14, color: '#0F172A' }}>
+                    <div style={{ fontSize: 14, color: 'var(--text-primary, #0F172A)' }}>
                       {selectedTask.employeeName}{selectedTask.empCode ? ` (${selectedTask.empCode})` : ''}
                     </div>
-                    <div style={{ fontSize: 12, color: '#64748B', marginTop: 2 }}>
+                    <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>
                       {selectedTask.department || '-'}
                     </div>
                   </div>
@@ -1102,44 +1102,44 @@ export const OnboardingModule: React.FC = () => {
               </div>
 
               {/* Danh sách thông số có icon */}
-              <div style={{ background: '#FFFFFF', borderRadius: 8, padding: 14, border: '1px solid #E2E8F0', display: 'flex', flexDirection: 'column', gap: 10, fontSize: 13 }}>
+              <div style={{ background: 'var(--bg-surface, #FFFFFF)', borderRadius: 8, padding: 14, border: '1px solid var(--border-color, #E2E8F0)', display: 'flex', flexDirection: 'column', gap: 10, fontSize: 13 }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <span style={{ color: '#64748B', display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <span style={{ color: 'var(--text-muted, #64748B)', display: 'flex', alignItems: 'center', gap: 8 }}>
                     <CalendarOutlined style={{ color: '#009688' }} /> Ngày thử việc
                   </span>
                   <span>{selectedTask.startDate || '-'}</span>
                 </div>
 
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <span style={{ color: '#64748B', display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <span style={{ color: 'var(--text-muted, #64748B)', display: 'flex', alignItems: 'center', gap: 8 }}>
                     <CalendarOutlined style={{ color: '#009688' }} /> Ngày chính thức
                   </span>
                   <span>{selectedTask.evaluationDate || '-'}</span>
                 </div>
 
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <span style={{ color: '#64748B', display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <span style={{ color: 'var(--text-muted, #64748B)', display: 'flex', alignItems: 'center', gap: 8 }}>
                     <ClockCircleOutlined style={{ color: '#009688' }} /> Thời gian làm việc
                   </span>
                   <span>Toàn thời gian</span>
                 </div>
 
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <span style={{ color: '#64748B', display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <span style={{ color: 'var(--text-muted, #64748B)', display: 'flex', alignItems: 'center', gap: 8 }}>
                     <BarChartOutlined style={{ color: '#7C3AED' }} /> Bậc
                   </span>
                   <span>-</span>
                 </div>
 
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <span style={{ color: '#64748B', display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <span style={{ color: 'var(--text-muted, #64748B)', display: 'flex', alignItems: 'center', gap: 8 }}>
                     <UserOutlined style={{ color: '#009688' }} /> Quản lý trực tiếp
                   </span>
                   <span>{selectedTask.mentor || '-'}</span>
                 </div>
 
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <span style={{ color: '#64748B', display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <span style={{ color: 'var(--text-muted, #64748B)', display: 'flex', alignItems: 'center', gap: 8 }}>
                     <CustomerServiceOutlined style={{ color: '#D97706' }} /> Nhân sự khai thác
                   </span>
                   <span>{selectedTask.mentorPhone || '-'}</span>
@@ -1147,8 +1147,8 @@ export const OnboardingModule: React.FC = () => {
               </div>
 
               {/* Khối Ghi chú bên góc trái */}
-              <div style={{ background: '#FFFFFF', borderRadius: 8, padding: 14, border: '1px solid #E2E8F0', display: 'flex', flexDirection: 'column', gap: 10 }}>
-                <div style={{ fontSize: 14, color: '#0F172A' }}>
+              <div style={{ background: 'var(--bg-surface, #FFFFFF)', borderRadius: 8, padding: 14, border: '1px solid var(--border-color, #E2E8F0)', display: 'flex', flexDirection: 'column', gap: 10 }}>
+                <div style={{ fontSize: 14, color: 'var(--text-primary, #0F172A)' }}>
                   Ghi chú
                 </div>
                 {/* Khung nhập ghi chú 5 dòng */}
@@ -1196,12 +1196,12 @@ export const OnboardingModule: React.FC = () => {
                   {selectedTask.notes && selectedTask.notes.length > 0 ? (
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                       {selectedTask.notes.map(n => (
-                        <div key={n.id} style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', padding: '6px 8px', borderRadius: 6, fontSize: 13 }}>
-                          <div style={{ display: 'flex', justifyContent: 'space-between', color: '#64748B', fontSize: 12 }}>
+                        <div key={n.id} style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', padding: '6px 8px', borderRadius: 6, fontSize: 13 }}>
+                          <div style={{ display: 'flex', justifyContent: 'space-between', color: 'var(--text-muted, #64748B)', fontSize: 12 }}>
                             <span>{n.author}</span>
                             <span>{n.createdAt}</span>
                           </div>
-                          <div style={{ color: '#1E293B', marginTop: 2 }}>{n.content}</div>
+                          <div style={{ color: 'var(--text-primary, #0F172A)', marginTop: 2 }}>{n.content}</div>
                         </div>
                       ))}
                     </div>
@@ -1215,14 +1215,14 @@ export const OnboardingModule: React.FC = () => {
             </div>
 
             {/* CỘT PHẢI: DANH SÁCH CÔNG VIỆC */}
-            <div style={{ flex: 1, display: 'flex', flexDirection: 'column', overflowY: 'auto', padding: 18, gap: 14, background: '#FFFFFF' }}>
+            <div style={{ flex: 1, display: 'flex', flexDirection: 'column', overflowY: 'auto', padding: 18, gap: 14, background: 'var(--bg-surface, #FFFFFF)' }}>
               {/* Header danh sách công việc và Tiến độ */}
               <div>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
-                  <div style={{ fontSize: 14, color: '#0F172A' }}>
+                  <div style={{ fontSize: 14, color: 'var(--text-primary, #0F172A)' }}>
                     Danh sách công việc
                   </div>
-                  <div style={{ fontSize: 13, color: '#475569' }}>
+                  <div style={{ fontSize: 13, color: 'var(--text-secondary, #475569)' }}>
                     Đã hoàn thành: <span style={{ color: '#009688' }}>{selectedTask.progress}%</span>
                   </div>
                 </div>
@@ -1285,7 +1285,7 @@ export const OnboardingModule: React.FC = () => {
               {filteredCustomTasks.length > 0 ? (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 4 }}>
                   {filteredCustomTasks.map(t => (
-                    <div key={t.id} style={{ display: 'flex', alignItems: 'flex-start', gap: 10, padding: '10px 12px', background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 6 }}>
+                    <div key={t.id} style={{ display: 'flex', alignItems: 'flex-start', gap: 10, padding: '10px 12px', background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 6 }}>
                       <input
                         type="checkbox"
                         checked={!!t.completed}
@@ -1296,12 +1296,12 @@ export const OnboardingModule: React.FC = () => {
                         <div style={{ fontSize: 14, color: t.completed ? '#94A3B8' : '#0F172A', textDecoration: t.completed ? 'line-through' : 'none' }}>
                           {t.title}
                         </div>
-                        <div style={{ fontSize: 12, color: '#64748B', marginTop: 2, display: 'flex', gap: 12, flexWrap: 'wrap' }}>
+                        <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 2, display: 'flex', gap: 12, flexWrap: 'wrap' }}>
                           <span>Đối tượng: <span>{t.assigneeType}{t.assignedTo ? ` (${t.assignedTo})` : ''}</span></span>
                           <span>Loại: <span>{t.workType}</span></span>
                           {t.deadline && <span>Hạn: <span>{t.deadline}</span></span>}
                         </div>
-                        {t.description && <div style={{ fontSize: 12, color: '#475569', marginTop: 4, border: '1px solid #E2E8F0', padding: 6, borderRadius: 4 }}>{t.description}</div>}
+                        {t.description && <div style={{ fontSize: 12, color: 'var(--text-secondary, #475569)', marginTop: 4, border: '1px solid var(--border-color, #E2E8F0)', padding: 6, borderRadius: 4 }}>{t.description}</div>}
                       </div>
                     </div>
                   ))}
@@ -1312,7 +1312,7 @@ export const OnboardingModule: React.FC = () => {
                   <div style={{ width: 84, height: 84, borderRadius: '50%', background: '#E0F2F1', display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: 12 }}>
                     <SearchOutlined style={{ fontSize: 38, color: '#009688' }} />
                   </div>
-                  <div style={{ fontSize: 14, color: '#64748B' }}>Chưa có dữ liệu</div>
+                  <div style={{ fontSize: 14, color: 'var(--text-muted, #64748B)' }}>Chưa có dữ liệu</div>
                 </div>
               )}
 
@@ -1375,7 +1375,7 @@ export const OnboardingModule: React.FC = () => {
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
           {/* Trường 1: Tên công việc */}
           <div>
-            <label style={{ display: 'block', fontSize: 14, color: '#334155', marginBottom: 4 }}>
+            <label style={{ display: 'block', fontSize: 14, color: 'var(--text-secondary, #475569)', marginBottom: 4 }}>
               Tên công việc <span style={{ color: '#EF4444' }}>*</span>
             </label>
             <div style={{ display: 'flex', gap: 6 }}>
@@ -1385,18 +1385,18 @@ export const OnboardingModule: React.FC = () => {
                 style={{ flex: 1 }}
                 options={ONBOARDING_TASK_NAMES.map(name => ({ label: name, value: name }))}
               />
-              <Button icon={<EllipsisOutlined />} style={{ color: '#64748B' }} />
+              <Button icon={<EllipsisOutlined />} style={{ color: 'var(--text-muted, #64748B)' }} />
             </div>
           </div>
 
           {/* Trường 2: Đối tượng thực hiện */}
           <div>
-            <label style={{ display: 'block', fontSize: 14, color: '#334155', marginBottom: 6 }}>
+            <label style={{ display: 'block', fontSize: 14, color: 'var(--text-secondary, #475569)', marginBottom: 6 }}>
               Đối tượng thực hiện <span style={{ color: '#EF4444' }}>*</span>
             </label>
             <div style={{ display: 'flex', gap: 18, alignItems: 'center' }}>
               {(['Nhân viên', 'Quản lý trực tiếp', 'Bộ phận khác'] as const).map(opt => (
-                <label key={opt} style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 14, cursor: 'pointer', color: '#1E293B' }}>
+                <label key={opt} style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 14, cursor: 'pointer', color: 'var(--text-primary, #0F172A)' }}>
                   <input
                     type="radio"
                     name="assigneeType"
@@ -1428,7 +1428,7 @@ export const OnboardingModule: React.FC = () => {
 
           {/* Trường 3: Loại công việc */}
           <div>
-            <label style={{ display: 'block', fontSize: 14, color: '#334155', marginBottom: 4 }}>
+            <label style={{ display: 'block', fontSize: 14, color: 'var(--text-secondary, #475569)', marginBottom: 4 }}>
               Loại công việc <span style={{ color: '#EF4444' }}>*</span>
             </label>
             <Select
@@ -1441,7 +1441,7 @@ export const OnboardingModule: React.FC = () => {
 
           {/* Trường 4: Nhiệm vụ */}
           <div>
-            <label style={{ display: 'block', fontSize: 14, color: '#334155', marginBottom: 4 }}>
+            <label style={{ display: 'block', fontSize: 14, color: 'var(--text-secondary, #475569)', marginBottom: 4 }}>
               Nhiệm vụ <span style={{ color: '#EF4444' }}>*</span>
             </label>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
@@ -1454,9 +1454,9 @@ export const OnboardingModule: React.FC = () => {
                   gap: 6,
                   padding: '6px 12px',
                   borderRadius: 6,
-                  border: '1px solid #BFDBFE',
-                  background: '#EFF6FF',
-                  color: '#2563EB',
+                  border: '1px solid var(--border-color, #E2E8F0)',
+                  background: 'var(--color-accent-soft, #E0F2F1)',
+                  color: '#009688',
                   fontSize: 13,
                   cursor: 'pointer',
                   width: 'fit-content',
@@ -1482,7 +1482,7 @@ export const OnboardingModule: React.FC = () => {
                     gap: 6,
                     border: 'none',
                     background: 'transparent',
-                    color: '#2563EB',
+                    color: '#009688',
                     fontSize: 13,
                     cursor: 'pointer',
                     padding: 0,
@@ -1496,7 +1496,7 @@ export const OnboardingModule: React.FC = () => {
 
           {/* Trường 5: Hạn hoàn thành */}
           <div>
-            <label style={{ display: 'block', fontSize: 14, color: '#334155', marginBottom: 4 }}>
+            <label style={{ display: 'block', fontSize: 14, color: 'var(--text-secondary, #475569)', marginBottom: 4 }}>
               Hạn hoàn thành <span style={{ color: '#EF4444' }}>*</span>
             </label>
             <Input
@@ -1541,7 +1541,7 @@ export const OnboardingModule: React.FC = () => {
                 />
               </span>
             </label>
-            <span style={{ fontSize: 14, color: '#334155' }}>Cho phép nhân viên theo dõi công việc</span>
+            <span style={{ fontSize: 14, color: 'var(--text-secondary, #475569)' }}>Cho phép nhân viên theo dõi công việc</span>
           </div>
 
           {/* Footer Action Buttons */}

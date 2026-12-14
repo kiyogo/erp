@@ -167,7 +167,7 @@ export const TimesheetSummaryModule: React.FC = () => {
       key: 'employeeName',
       render: (_: any, record: EnterpriseTimesheetSummaryItem) => (
         <div>
-          <div style={{ color: '#0F172A', fontSize: 14 }}>{record.employeeName}</div>
+          <div style={{ color: 'var(--text-primary, #0F172A)', fontSize: 14 }}>{record.employeeName}</div>
           <div style={{ fontSize: 12, color: '#009688', marginTop: 2 }}>
             Mã: <code>{record.employeeCode}</code> · {record.position}
           </div>
@@ -179,7 +179,7 @@ export const TimesheetSummaryModule: React.FC = () => {
       dataIndex: 'department',
       key: 'department',
       width: 200,
-      render: (dept: string) => <span style={{ color: '#475569', fontSize: 13 }}>{dept}</span>,
+      render: (dept: string) => <span style={{ color: 'var(--text-secondary, #475569)', fontSize: 13 }}>{dept}</span>,
     },
     {
       title: 'Công chuẩn / Thực tế',
@@ -212,7 +212,7 @@ export const TimesheetSummaryModule: React.FC = () => {
       width: 180,
       render: (_: any, record: EnterpriseTimesheetSummaryItem) => (
         <div>
-          <span style={{ color: '#2563EB' }}>{record.otHoursWeekday}h ngày thường</span>
+          <span style={{ color: '#009688' }}>{record.otHoursWeekday}h ngày thường</span>
           <div style={{ color: '#D97706', fontSize: 12 }}>{record.otHoursWeekend}h cuối tuần</div>
           {extraHoursOf(record) > 0 && <div style={{ color: '#7C3AED', fontSize: 12 }}>{extraHoursOf(record)}h lễ và đêm</div>}
         </div>
@@ -263,32 +263,32 @@ export const TimesheetSummaryModule: React.FC = () => {
     <div style={{ padding: '16px 10px', width: '100%', boxSizing: 'border-box' }}>
       {/* 4 KPI Metric Cards Top Header */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 14, marginBottom: 16 }}>
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 13, color: '#64748B' }}>Tổng ngày công thực tế toàn công ty</div>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 13, color: 'var(--text-muted, #64748B)' }}>Tổng ngày công thực tế toàn công ty</div>
           <div style={{ fontSize: 22, color: '#009688', marginTop: 4 }}>
             {totalActual} Ngày công
           </div>
           <div style={{ fontSize: 12, color: '#009688', marginTop: 2 }}>Tổng hợp từ bảng công từng nhân viên</div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 13, color: '#64748B' }}>Tổng giờ làm thêm tăng ca</div>
-          <div style={{ fontSize: 22, color: '#2563EB', marginTop: 4 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 13, color: 'var(--text-muted, #64748B)' }}>Tổng giờ làm thêm tăng ca</div>
+          <div style={{ fontSize: 22, color: '#009688', marginTop: 4 }}>
             {totalOT} Giờ OT
           </div>
-          <div style={{ fontSize: 12, color: '#2563EB', marginTop: 2 }}>Giờ làm thêm đã ghi nhận trong các bảng công</div>
+          <div style={{ fontSize: 12, color: '#009688', marginTop: 2 }}>Giờ làm thêm đã ghi nhận trong các bảng công</div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 13, color: '#64748B' }}>Tỷ lệ chuyên cần bình quân</div>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 13, color: 'var(--text-muted, #64748B)' }}>Tỷ lệ chuyên cần bình quân</div>
           <div style={{ fontSize: 22, color: '#16A34A', marginTop: 4 }}>
             {data.length ? Math.round(data.reduce((sum, item) => sum + item.attendanceRate, 0) / data.length) : 0}%
           </div>
           <div style={{ fontSize: 12, color: '#16A34A', marginTop: 2 }}>Tỷ lệ dựa trên ngày công hưởng lương so với ngày công chuẩn</div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 13, color: '#64748B' }}>Chuyển tiếp sang Tính Lương</div>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 13, color: 'var(--text-muted, #64748B)' }}>Chuyển tiếp sang Tính Lương</div>
           <div style={{ fontSize: 22, color: '#7C3AED', marginTop: 4 }}>
             {data.filter((item) => item.status === 'Đã khóa công').length} / {data.length} Đã khóa
           </div>
@@ -445,53 +445,53 @@ export const TimesheetSummaryModule: React.FC = () => {
       >
         {selectedSummary && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-            <div style={{ background: '#FFFFFF', padding: 16, borderRadius: 8, border: '1px solid #E2E8F0' }}>
+            <div style={{ background: 'var(--bg-surface, #FFFFFF)', padding: 16, borderRadius: 8, border: '1px solid var(--border-color, #E2E8F0)' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <div>
                   <div style={{ fontSize: 13, color: '#009688' }}>{selectedSummary.employeeCode}</div>
-                  <div style={{ fontSize: 16, color: '#0F172A', marginTop: 4 }}>
+                  <div style={{ fontSize: 16, color: 'var(--text-primary, #0F172A)', marginTop: 4 }}>
                     {selectedSummary.employeeName}
                   </div>
                 </div>
                 <Tag color={selectedSummary.status === 'Đã khóa công' ? 'success' : 'warning'}>{selectedSummary.status}</Tag>
               </div>
-              <div style={{ fontSize: 13, color: '#64748B', marginTop: 4 }}>
+              <div style={{ fontSize: 13, color: 'var(--text-muted, #64748B)', marginTop: 4 }}>
                 {selectedSummary.position} · {selectedSummary.department}
               </div>
             </div>
 
             {/* Workday Breakdown */}
-            <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 14 }}>
-              <div style={{ fontSize: 14, color: '#0F172A', marginBottom: 10 }}>
+            <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14 }}>
+              <div style={{ fontSize: 14, color: 'var(--text-primary, #0F172A)', marginBottom: 10 }}>
                 Cấu thành ngày công tính lương:
               </div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8, fontSize: 13 }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                  <span style={{ color: '#64748B' }}>Số ngày công chuẩn của tháng:</span>
+                  <span style={{ color: 'var(--text-muted, #64748B)' }}>Số ngày công chuẩn của tháng:</span>
                   <span>{selectedSummary.standardDays} Ngày</span>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                  <span style={{ color: '#64748B' }}>Số ngày công đi làm thực tế:</span>
+                  <span style={{ color: 'var(--text-muted, #64748B)' }}>Số ngày công đi làm thực tế:</span>
                   <span style={{ color: '#16A34A' }}>{selectedSummary.actualDays} Ngày</span>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                  <span style={{ color: '#64748B' }}>Nghỉ phép hưởng 100% lương:</span>
+                  <span style={{ color: 'var(--text-muted, #64748B)' }}>Nghỉ phép hưởng 100% lương:</span>
                   <span style={{ color: '#D97706' }}>{selectedSummary.paidLeaveDays} Ngày</span>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                  <span style={{ color: '#64748B' }}>Nghỉ không lương:</span>
+                  <span style={{ color: 'var(--text-muted, #64748B)' }}>Nghỉ không lương:</span>
                   <span style={{ color: '#DC2626' }}>{selectedSummary.unpaidLeaveDays} Ngày</span>
                 </div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', borderTop: '1px solid #E2E8F0', paddingTop: 8 }}>
-                  <span style={{ color: '#0F172A' }}>Tổng công thanh toán lương:</span>
+                <div style={{ display: 'flex', justifyContent: 'space-between', borderTop: '1px solid var(--border-color, #E2E8F0)', paddingTop: 8 }}>
+                  <span style={{ color: 'var(--text-primary, #0F172A)' }}>Tổng công thanh toán lương:</span>
                   <span style={{ color: '#009688', fontSize: 14 }}>{selectedSummary.totalPayDays} / {selectedSummary.standardDays} Công</span>
                 </div>
               </div>
             </div>
 
             {/* OT Breakdown */}
-            <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 14, background: '#EFF6FF' }}>
-              <div style={{ fontSize: 14, color: '#1D4ED8', marginBottom: 8 }}>
+            <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14, background: 'var(--color-accent-soft, #E0F2F1)' }}>
+              <div style={{ fontSize: 14, color: '#009688', marginBottom: 8 }}>
                 Tổng hợp giờ làm thêm ngoài giờ:
               </div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 13 }}>

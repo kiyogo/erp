@@ -121,14 +121,14 @@ export const EmployeeTimesheetModule: React.FC = () => {
       title: 'Ngày làm việc',
       dataIndex: 'date',
       key: 'date',
-      render: (d: string) => <span style={{ fontWeight: 600, color: '#212121' }}>{d}</span>,
+      render: (d: string) => <span style={{ fontWeight: 400, color: 'var(--text-primary, #0F172A)' }}>{d}</span>,
     },
     {
       title: 'Giờ vào',
       dataIndex: 'checkIn',
       key: 'checkIn',
       render: (t: string) => (
-        <span style={{ color: t !== 'Chưa quẹt' ? '#2E7D32' : '#D32F2F', fontWeight: 600 }}>
+        <span style={{ color: t !== 'Chưa quẹt' ? '#2E7D32' : '#D32F2F', fontWeight: 400 }}>
           {t}
         </span>
       ),
@@ -138,7 +138,7 @@ export const EmployeeTimesheetModule: React.FC = () => {
       dataIndex: 'checkOut',
       key: 'checkOut',
       render: (t: string) => (
-        <span style={{ color: t !== 'Chưa quẹt' ? '#1565C0' : '#757575', fontWeight: 600 }}>
+        <span style={{ color: t !== 'Chưa quẹt' ? '#1565C0' : '#757575', fontWeight: 400 }}>
           {t}
         </span>
       ),
@@ -147,7 +147,7 @@ export const EmployeeTimesheetModule: React.FC = () => {
       title: 'Thời lượng làm việc',
       dataIndex: 'duration',
       key: 'duration',
-      render: (d: string) => <span style={{ fontWeight: 600, color: '#0F172A' }}>{d}</span>,
+      render: (d: string) => <span style={{ fontWeight: 400, color: 'var(--text-primary, #0F172A)' }}>{d}</span>,
     },
     {
       title: 'Trạng thái',
@@ -166,7 +166,7 @@ export const EmployeeTimesheetModule: React.FC = () => {
       title: 'Ghi chú / Ca làm',
       dataIndex: 'note',
       key: 'note',
-      render: (n: string) => <span style={{ color: '#64748B', fontSize: 12.5 }}>{n}</span>,
+      render: (n: string) => <span style={{ color: 'var(--text-muted, #64748B)', fontSize: 12.5 }}>{n}</span>,
     },
     {
       title: 'Thao tác',
@@ -174,7 +174,6 @@ export const EmployeeTimesheetModule: React.FC = () => {
       width: 100,
       render: (_: any, record: any) => (
         <Button
-          size="small"
           icon={<EyeOutlined />}
           onClick={() => {
             setSelectedRecord(record);
@@ -192,8 +191,8 @@ export const EmployeeTimesheetModule: React.FC = () => {
       {/* Real-time Check-in Clock Action Bar */}
       <div
         style={{
-          background: '#FFFFFF',
-          border: '1px solid #E0E0E0',
+          background: 'var(--bg-surface, #FFFFFF)',
+          border: '1px solid var(--border-color, #E2E8F0)',
           borderRadius: 8,
           padding: '16px 10px',
           marginBottom: 16,
@@ -221,8 +220,8 @@ export const EmployeeTimesheetModule: React.FC = () => {
             <ClockCircleOutlined />
           </div>
           <div>
-            <div style={{ fontSize: 18, fontWeight: 700, color: '#212121' }}>{currentTime}</div>
-            <div style={{ fontSize: 12, color: '#757575', display: 'flex', alignItems: 'center', gap: 4 }}>
+            <div style={{ fontSize: 18, fontWeight: 400, color: 'var(--text-primary, #0F172A)' }}>{currentTime}</div>
+            <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', display: 'flex', alignItems: 'center', gap: 4 }}>
               <EnvironmentOutlined style={{ color: '#009688' }} /> Chấm công trực tuyến · Chưa xác minh vị trí
             </div>
           </div>
@@ -266,30 +265,30 @@ export const EmployeeTimesheetModule: React.FC = () => {
 
       {/* 4 KPI Cards */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 14, marginBottom: 16 }}>
-        <div style={{ background: '#FFFFFF', border: '1px solid #E0E0E0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12, color: '#757575', fontWeight: 500 }}>Số ngày làm việc thực tế</div>
-          <div style={{ fontSize: 22, fontWeight: 700, color: '#009688', marginTop: 4 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Số ngày làm việc thực tế</div>
+          <div style={{ fontSize: 22, fontWeight: 400, color: '#009688', marginTop: 4 }}>
             {data.filter(item => item.checkIn).length} ngày đã ghi nhận
           </div>
           <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>Theo dữ liệu chấm công đã lưu</div>
         </div>
-        <div style={{ background: '#FFFFFF', border: '1px solid #E0E0E0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12, color: '#757575', fontWeight: 500 }}>Tỷ lệ đi làm đúng giờ</div>
-          <div style={{ fontSize: 22, fontWeight: 700, color: '#2E7D32', marginTop: 4 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Tỷ lệ đi làm đúng giờ</div>
+          <div style={{ fontSize: 22, fontWeight: 400, color: '#2E7D32', marginTop: 4 }}>
             {data.filter(item => item.status === 'Đúng giờ' || item.status === 'Đi muộn').length ? `${Math.round(data.filter(item => item.status === 'Đúng giờ').length / data.filter(item => item.status === 'Đúng giờ' || item.status === 'Đi muộn').length * 100)}%` : 'Chờ đối soát'}
           </div>
           <div style={{ fontSize: 11.5, color: '#2E7D32', marginTop: 2 }}>Theo kết quả đối soát giờ làm</div>
         </div>
-        <div style={{ background: '#FFFFFF', border: '1px solid #E0E0E0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12, color: '#757575', fontWeight: 500 }}>Giờ làm thêm OT lũy kế</div>
-          <div style={{ fontSize: 22, fontWeight: 700, color: '#1565C0', marginTop: 4 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Giờ làm thêm OT lũy kế</div>
+          <div style={{ fontSize: 22, fontWeight: 400, color: '#1565C0', marginTop: 4 }}>
             {dataService.getEmployeeOvertime().filter(item => item.status === 'Đã duyệt OT').reduce((sum, item) => sum + Number(item.totalHours || 0), 0)} Giờ
           </div>
           <div style={{ fontSize: 11.5, color: '#1565C0', marginTop: 2 }}>Theo đơn làm thêm đã phê duyệt</div>
         </div>
-        <div style={{ background: '#FFFFFF', border: '1px solid #E0E0E0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12, color: '#757575', fontWeight: 500 }}>Định mức công tiêu chuẩn</div>
-          <div style={{ fontSize: 22, fontWeight: 700, color: '#7C3AED', marginTop: 4 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Định mức công tiêu chuẩn</div>
+          <div style={{ fontSize: 22, fontWeight: 400, color: '#7C3AED', marginTop: 4 }}>
             Chưa cấu hình
           </div>
           <div style={{ fontSize: 11.5, color: '#7C3AED', marginTop: 2 }}>Cần định mức theo lịch làm việc</div>
@@ -307,13 +306,12 @@ export const EmployeeTimesheetModule: React.FC = () => {
           ].map((tab) => (
             <Button icon={tab.icon}
               key={tab.key}
-              size="small"
               onClick={() => setFilterTab(tab.key as any)}
               style={{
                 backgroundColor: filterTab === tab.key ? '#E0F2F1' : '#FFFFFF',
                 borderColor: filterTab === tab.key ? '#009688' : '#CBD5E1',
                 color: filterTab === tab.key ? '#00796B' : '#475569',
-                fontWeight: filterTab === tab.key ? 700 : 500,
+                fontWeight: 400,
               }}
             >
               {tab.label}
@@ -347,8 +345,8 @@ export const EmployeeTimesheetModule: React.FC = () => {
       <section style={{ marginTop: 22 }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 10, flexWrap: 'wrap' }}>
           <div>
-            <h3 style={{ margin: 0, color: '#0F172A', fontSize: 16 }}>Đơn giải trình của tôi</h3>
-            <div style={{ marginTop: 4, color: '#64748B', fontSize: 12 }}>Theo dõi trạng thái và người xử lý đơn chấm công đã gửi.</div>
+            <h3 style={{ margin: 0, color: 'var(--text-primary, #0F172A)', fontSize: 16 }}>Đơn giải trình của tôi</h3>
+            <div style={{ marginTop: 4, color: 'var(--text-muted, #64748B)', fontSize: 12 }}>Theo dõi trạng thái và người xử lý đơn chấm công đã gửi.</div>
           </div>
           <Button icon={<DownloadOutlined />} onClick={() => downloadFile('Giai_trinh_cham_cong.xlsx', generateValidXlsxBlob([
             ['Ngày', 'Lý do', 'Ghi chú', 'Trạng thái', 'Người duyệt', 'Thời điểm duyệt'],
@@ -377,32 +375,32 @@ export const EmployeeTimesheetModule: React.FC = () => {
       >
         {selectedRecord && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-            <div style={{ background: '#F8FAFC', padding: 14, borderRadius: 8, border: '1px solid #E2E8F0' }}>
-              <div style={{ fontSize: 16, fontWeight: 700, color: '#0F172A' }}>Ngày: {selectedRecord.date}</div>
-              <div style={{ fontSize: 13, color: '#64748B', marginTop: 4 }}>
+            <div style={{ background: 'var(--bg-subtle, #F8FAFC)', padding: 14, borderRadius: 8, border: '1px solid var(--border-color, #E2E8F0)' }}>
+              <div style={{ fontSize: 16, fontWeight: 400, color: 'var(--text-primary, #0F172A)' }}>Ngày: {selectedRecord.date}</div>
+              <div style={{ fontSize: 13, color: 'var(--text-muted, #64748B)', marginTop: 4 }}>
                 Trạng thái: <Tag color={selectedRecord.status.includes('Đúng giờ') ? 'success' : 'warning'}>{selectedRecord.status}</Tag>
               </div>
             </div>
 
-            <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 14 }}>
-              <div style={{ fontWeight: 600, color: '#0F172A', marginBottom: 10, display: 'flex', alignItems: 'center', gap: 6 }}>
+            <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14 }}>
+              <div style={{ fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginBottom: 10, display: 'flex', alignItems: 'center', gap: 6 }}>
                 <SafetyCertificateOutlined style={{ color: '#009688' }} /> Dữ liệu quẹt thẻ thực tế
               </div>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
-                <div style={{ background: '#F1F5F9', padding: 10, borderRadius: 6 }}>
-                  <div style={{ fontSize: 11, color: '#64748B' }}>Giờ vào</div>
-                  <div style={{ fontSize: 16, fontWeight: 700, color: '#16A34A', marginTop: 2 }}>{selectedRecord.checkIn}</div>
+                <div style={{ background: 'var(--bg-subtle, #F8FAFC)', padding: 10, borderRadius: 6 }}>
+                  <div style={{ fontSize: 11, color: 'var(--text-muted, #64748B)' }}>Giờ vào</div>
+                  <div style={{ fontSize: 16, fontWeight: 400, color: '#16A34A', marginTop: 2 }}>{selectedRecord.checkIn}</div>
                 </div>
-                <div style={{ background: '#F1F5F9', padding: 10, borderRadius: 6 }}>
-                  <div style={{ fontSize: 11, color: '#64748B' }}>Giờ ra</div>
-                  <div style={{ fontSize: 16, fontWeight: 700, color: '#1E40AF', marginTop: 2 }}>{selectedRecord.checkOut}</div>
+                <div style={{ background: 'var(--bg-subtle, #F8FAFC)', padding: 10, borderRadius: 6 }}>
+                  <div style={{ fontSize: 11, color: 'var(--text-muted, #64748B)' }}>Giờ ra</div>
+                  <div style={{ fontSize: 16, fontWeight: 400, color: '#009688', marginTop: 2 }}>{selectedRecord.checkOut}</div>
                 </div>
               </div>
-              <div style={{ marginTop: 12, fontSize: 12, color: '#475569', display: 'flex', flexDirection: 'column', gap: 6 }}>
-                <div><ClockCircleOutlined style={{ color: '#0284C7', marginRight: 6 }} />Tổng thời lượng: <strong>{selectedRecord.duration}</strong></div>
-                <div><EnvironmentOutlined style={{ color: '#EF4444', marginRight: 6 }} />Nguồn: <strong>{selectedRecord.source || 'Chưa xác định'}</strong></div>
-                <div><GlobalOutlined style={{ color: '#16A34A', marginRight: 6 }} />Vị trí: <strong>{selectedRecord.locationVerified ? 'Đã xác minh' : 'Chưa xác minh'}</strong></div>
-                <div><EditOutlined style={{ color: '#6366F1', marginRight: 6 }} />Ghi chú ca: <strong>{selectedRecord.note}</strong></div>
+              <div style={{ marginTop: 12, fontSize: 12, color: 'var(--text-secondary, #475569)', display: 'flex', flexDirection: 'column', gap: 6 }}>
+                <div><ClockCircleOutlined style={{ color: '#0284C7', marginRight: 6 }} />Tổng thời lượng: <span>{selectedRecord.duration}</span></div>
+                <div><EnvironmentOutlined style={{ color: '#EF4444', marginRight: 6 }} />Nguồn: <span>{selectedRecord.source || 'Chưa xác định'}</span></div>
+                <div><GlobalOutlined style={{ color: '#16A34A', marginRight: 6 }} />Vị trí: <span>{selectedRecord.locationVerified ? 'Đã xác minh' : 'Chưa xác minh'}</span></div>
+                <div><EditOutlined style={{ color: '#6366F1', marginRight: 6 }} />Ghi chú ca: <span>{selectedRecord.note}</span></div>
               </div>
             </div>
 

@@ -347,24 +347,24 @@ export const AdminUsersModule: React.FC = () => {
 
   const columns = [
     {
-      title: 'Tài khoản & Họ tên',
+      title: 'Tài khoản và Họ tên',
       key: 'username',
       render: (_: any, record: any) => (
         <div>
-          <div style={{ fontWeight: 700, color: '#009688', fontSize: 13.5, display: 'flex', alignItems: 'center', gap: 6 }}>
+          <div style={{ fontWeight: 400, color: '#009688', fontSize: 13.5, display: 'flex', alignItems: 'center', gap: 6 }}>
             <UserOutlined /> {record.username}
           </div>
-          <div style={{ fontSize: 12, color: '#0F172A', marginTop: 2, fontWeight: 500 }}>{record.fullName}</div>
+          <div style={{ fontSize: 12, color: 'var(--text-primary, #0F172A)', marginTop: 2, fontWeight: 400 }}>{record.fullName}</div>
         </div>
       ),
     },
     {
-      title: 'Email & Liên hệ',
+      title: 'Email và Liên hệ',
       key: 'email',
       render: (_: any, record: any) => (
         <div>
-          <div style={{ color: '#1E40AF', fontSize: 12.5, fontWeight: 500 }}>{record.email}</div>
-          <div style={{ fontSize: 11.5, color: '#64748B', marginTop: 2 }}>Phòng: {record.department}</div>
+          <div style={{ color: '#009688', fontSize: 12.5, fontWeight: 400 }}>{record.email}</div>
+          <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>Phòng: {record.department}</div>
         </div>
       ),
     },
@@ -394,7 +394,7 @@ export const AdminUsersModule: React.FC = () => {
       title: 'Đăng nhập cuối',
       dataIndex: 'lastLogin',
       key: 'lastLogin',
-      render: (l: string) => <span style={{ color: '#64748B', fontSize: 12 }}>{l}</span>,
+      render: (l: string) => <span style={{ color: 'var(--text-muted, #64748B)', fontSize: 12 }}>{l}</span>,
     },
     {
       title: 'Trạng thái',
@@ -414,7 +414,6 @@ export const AdminUsersModule: React.FC = () => {
       render: (_: any, record: any) => (
         <div style={{ display: 'flex', gap: 6 }}>
           <Button
-            size="small"
             icon={<EyeOutlined />}
             onClick={() => {
               setSelectedUser(record);
@@ -424,7 +423,6 @@ export const AdminUsersModule: React.FC = () => {
             Hồ sơ
           </Button>
           <Button
-            size="small"
             icon={<KeyOutlined />}
             onClick={() => void handleResetPassword(record)}
             title={record.activationStatus === 'Chờ kích hoạt' ? 'Gửi lại email kích hoạt' : 'Đặt lại mật khẩu'}
@@ -432,7 +430,6 @@ export const AdminUsersModule: React.FC = () => {
             Đổi MK
           </Button>
           <Button
-            size="small"
             icon={record.status === 'Hoạt động' ? <LockOutlined /> : <UnlockOutlined />}
             danger={record.status === 'Hoạt động'}
             onClick={() => handleToggleStatus(record.key, record.fullName)}
@@ -448,36 +445,36 @@ export const AdminUsersModule: React.FC = () => {
     <div style={{ padding: '16px 10px', width: '100%', boxSizing: 'border-box' }}>
       {/* 4 KPI Metric Cards Top Header */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 14, marginBottom: 16 }}>
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Tổng số tài khoản nội bộ</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#009688', marginTop: 4 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Tổng số tài khoản nội bộ</div>
+          <div style={{ fontSize: 24, fontWeight: 400, color: '#009688', marginTop: 4 }}>
             {data.length} người dùng
           </div>
           <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>Theo danh sách tài khoản được lưu trên máy chủ</div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Tài khoản đang hoạt động</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#16A34A', marginTop: 4 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Tài khoản đang hoạt động</div>
+          <div style={{ fontSize: 24, fontWeight: 400, color: '#16A34A', marginTop: 4 }}>
             {activeCount} tài khoản
           </div>
           <div style={{ fontSize: 11.5, color: '#16A34A', marginTop: 2 }}>Được cấp quyền truy cập hệ thống</div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Quản trị viên hệ thống</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#7C3AED', marginTop: 4 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Quản trị viên hệ thống</div>
+          <div style={{ fontSize: 24, fontWeight: 400, color: '#7C3AED', marginTop: 4 }}>
             {adminCount} tài khoản
           </div>
           <div style={{ fontSize: 11.5, color: '#7C3AED', marginTop: 2 }}>Quyền quản trị được máy chủ kiểm tra theo vai trò</div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Tỷ lệ kích hoạt xác thực 2FA</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#1E40AF', marginTop: 4 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Tỷ lệ kích hoạt xác thực 2FA</div>
+          <div style={{ fontSize: 24, fontWeight: 400, color: '#009688', marginTop: 4 }}>
             {mfaCount}/{data.length} có xác nhận
           </div>
-          <div style={{ fontSize: 11.5, color: '#1E40AF', marginTop: 2 }}>Chưa có bộ thực thi chính sách MFA cho tài khoản</div>
+          <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>Chưa có bộ thực thi chính sách MFA cho tài khoản</div>
         </div>
       </div>
 
@@ -494,13 +491,12 @@ export const AdminUsersModule: React.FC = () => {
           ].map((tab) => (
             <Button
               key={tab.key}
-              size="small"
               onClick={() => setFilterTab(tab.key)}
               style={{
                 backgroundColor: filterTab === tab.key ? '#E0F2F1' : '#FFFFFF',
                 borderColor: filterTab === tab.key ? '#009688' : '#CBD5E1',
                 color: filterTab === tab.key ? '#00796B' : '#475569',
-                fontWeight: filterTab === tab.key ? 700 : 500,
+                fontWeight: 400,
               }}
             >
               {tab.label}
@@ -570,8 +566,8 @@ export const AdminUsersModule: React.FC = () => {
       >
         <Form form={form} layout="vertical" onFinish={handleCreate} style={{ marginTop: 14 }}>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
-            <section style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 14 }}>
-              <div style={{ fontSize: 13, fontWeight: 700, color: '#0F172A', marginBottom: 10 }}>Thông tin tài khoản</div>
+            <section style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14 }}>
+              <div style={{ fontSize: 13, fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginBottom: 10 }}>Thông tin tài khoản</div>
               <Form.Item name="username" label="Mã nhân viên / Tên đăng nhập" rules={[{ required: true }]}>
                 <Input disabled={Boolean(editingUser)} placeholder="Nhập mã nhân viên" />
               </Form.Item>
@@ -596,8 +592,8 @@ export const AdminUsersModule: React.FC = () => {
               </Form.Item>
             </section>
 
-            <section style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 14 }}>
-              <div style={{ fontSize: 13, fontWeight: 700, color: '#0F172A', marginBottom: 10 }}>Thông tin nhân viên</div>
+            <section style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14 }}>
+              <div style={{ fontSize: 13, fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginBottom: 10 }}>Thông tin nhân viên</div>
               <Form.Item name="middleLastName" label="Họ và đệm">
                 <Input placeholder="Nhập họ và đệm" />
               </Form.Item>
@@ -626,7 +622,7 @@ export const AdminUsersModule: React.FC = () => {
                 <Input placeholder="Nhập email cá nhân" />
               </Form.Item>
               <div style={{ marginBottom: 14 }}>
-                <label htmlFor="admin-user-avatar" style={{ display: 'block', color: '#475569', fontSize: 12, marginBottom: 5 }}>Ảnh đại diện</label>
+                <label htmlFor="admin-user-avatar" style={{ display: 'block', color: 'var(--text-secondary, #475569)', fontSize: 12, marginBottom: 5 }}>Ảnh đại diện</label>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                   {avatarValue ? <img src={avatarValue} alt="Ảnh đại diện" style={{ width: 48, height: 48, borderRadius: '50%', objectFit: 'cover' }} /> : <UserOutlined style={{ fontSize: 28, color: '#94A3B8' }} />}
                   <input id="admin-user-avatar" ref={avatarInputRef} type="file" accept="image/*" aria-label="Ảnh đại diện" onChange={handleAvatarFile} />
@@ -635,8 +631,8 @@ export const AdminUsersModule: React.FC = () => {
               </div>
             </section>
 
-            <section style={{ gridColumn: '1 / -1', border: '1px solid #E2E8F0', borderRadius: 8, padding: 14 }}>
-              <div style={{ fontSize: 13, fontWeight: 700, color: '#0F172A', marginBottom: 10 }}>Công việc và liên hệ</div>
+            <section style={{ gridColumn: '1 / -1', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14 }}>
+              <div style={{ fontSize: 13, fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginBottom: 10 }}>Công việc và liên hệ</div>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
                 <Form.Item name="department" label="Đơn vị công tác">
                   <Select options={departmentOptions} allowClear placeholder={departmentOptions.length ? 'Chọn đơn vị công tác' : 'Chưa có danh mục đơn vị'} />
@@ -693,11 +689,11 @@ export const AdminUsersModule: React.FC = () => {
       >
         {selectedUser && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-            <div style={{ background: '#F8FAFC', padding: 16, borderRadius: 8, border: '1px solid #E2E8F0' }}>
+            <div style={{ background: 'var(--bg-subtle, #F8FAFC)', padding: 16, borderRadius: 8, border: '1px solid var(--border-color, #E2E8F0)' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <div>
-                  <div style={{ fontSize: 13, color: '#009688', fontWeight: 800 }}>TÀI KHOẢN: {selectedUser.username}</div>
-                  <div style={{ fontSize: 18, fontWeight: 800, color: '#0F172A', marginTop: 4 }}>
+                  <div style={{ fontSize: 13, color: '#009688', fontWeight: 400 }}>TÀI KHOẢN: {selectedUser.username}</div>
+                  <div style={{ fontSize: 18, fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginTop: 4 }}>
                     {selectedUser.fullName}
                   </div>
                 </div>
@@ -705,28 +701,28 @@ export const AdminUsersModule: React.FC = () => {
                   {selectedUser.status}
                 </Tag>
               </div>
-              <div style={{ fontSize: 12, color: '#64748B', marginTop: 4 }}>
-                Phòng ban: <strong>{selectedUser.department}</strong> · Vai trò: <strong>{selectedUser.role}</strong>
+              <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 4 }}>
+                Phòng ban: <span>{selectedUser.department}</span> · Vai trò: <span>{selectedUser.role}</span>
               </div>
             </div>
 
             {/* Account Details */}
-            <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 14 }}>
-              <div style={{ fontSize: 13, fontWeight: 700, color: '#0F172A', marginBottom: 8, display: 'flex', alignItems: 'center', gap: 6 }}>
+            <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14 }}>
+              <div style={{ fontSize: 13, fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginBottom: 8, display: 'flex', alignItems: 'center', gap: 6 }}>
                 <UserOutlined /> Thông Tin Tài Khoản &amp; Bảo Mật:
               </div>
-              <div style={{ fontSize: 12.5, display: 'flex', flexDirection: 'column', gap: 6, color: '#334155' }}>
-                <div>Email công vụ: <strong style={{ color: '#1E40AF' }}>{selectedUser.email}</strong></div>
-                <div>Chức danh: <strong>{selectedUser.position || 'Chưa có'}</strong></div>
+              <div style={{ fontSize: 12.5, display: 'flex', flexDirection: 'column', gap: 6, color: 'var(--text-secondary, #475569)' }}>
+                <div>Email công vụ: <span style={{ color: '#009688' }}>{selectedUser.email}</span></div>
+                <div>Chức danh: <span>{selectedUser.position || 'Chưa có'}</span></div>
                 <div>Xác thực 2 bước (2FA): <Tag color={selectedUser.twoFactor ? 'success' : 'default'}>{selectedUser.twoFactor ? 'Máy chủ đã xác minh' : 'Chưa có dữ liệu MFA'}</Tag></div>
-                <div>Lần đăng nhập cuối: <strong>{selectedUser.lastLogin}</strong></div>
-                <div>Chính sách nhập mật khẩu mới: <strong>Tối thiểu 12 ký tự; mật khẩu hiện tại không được đọc hoặc suy đoán độ mạnh.</strong></div>
+                <div>Lần đăng nhập cuối: <span>{selectedUser.lastLogin}</span></div>
+                <div>Chính sách nhập mật khẩu mới: <span>Tối thiểu 12 ký tự; mật khẩu hiện tại không được đọc hoặc suy đoán độ mạnh.</span></div>
               </div>
             </div>
 
             {/* Permissions Matrix */}
-            <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 14 }}>
-              <div style={{ fontSize: 13, fontWeight: 700, color: '#0F172A', marginBottom: 8, display: 'flex', alignItems: 'center', gap: 6 }}>
+            <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14 }}>
+              <div style={{ fontSize: 13, fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginBottom: 8, display: 'flex', alignItems: 'center', gap: 6 }}>
                 <SafetyCertificateOutlined /> Đặc Quyền Truy Cập RBAC:
               </div>
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>

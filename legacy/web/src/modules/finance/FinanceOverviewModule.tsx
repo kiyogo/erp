@@ -104,7 +104,7 @@ export const FinanceOverviewModule: React.FC = () => {
           );
         })}
       </div>
-    ) : <div style={{ color: '#64748B', fontSize: 13 }}>{emptyText}</div>
+    ) : <div style={{ color: 'var(--text-muted, #64748B)', fontSize: 13 }}>{emptyText}</div>
   );
 
   return (
@@ -143,61 +143,61 @@ export const FinanceOverviewModule: React.FC = () => {
           <Button icon={<ReloadOutlined />} loading={loading} onClick={() => void loadData()}>Làm mới</Button>
         </div>
       </div>
-      <div style={{ color: '#64748B', fontSize: 12, marginBottom: 12 }}>Phiếu thu, chi đã hoàn thành theo ngày hạch toán; giá trị bán, mua là tổng chứng từ chưa hủy theo ngày chứng từ. Công nợ là số dư còn lại hiện tại.</div>
+      <div style={{ color: 'var(--text-muted, #64748B)', fontSize: 12, marginBottom: 12 }}>Phiếu thu, chi đã hoàn thành theo ngày hạch toán; giá trị bán, mua là tổng chứng từ chưa hủy theo ngày chứng từ. Công nợ là số dư còn lại hiện tại.</div>
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 14, marginBottom: 18 }}>
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '16px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B' }}>Thực thu trong khoảng chọn</div>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>Thực thu trong khoảng chọn</div>
           <div style={{ fontSize: 24, color: '#16A34A', marginTop: 4 }}>+{formatMoney(income)}</div>
         </div>
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '16px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B' }}>Thực chi trong khoảng chọn</div>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>Thực chi trong khoảng chọn</div>
           <div style={{ fontSize: 24, color: '#DC2626', marginTop: 4 }}>-{formatMoney(expense)}</div>
         </div>
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '16px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B' }}>Dòng tiền thuần trong khoảng chọn</div>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>Dòng tiền thuần trong khoảng chọn</div>
           <div style={{ fontSize: 24, color: income - expense >= 0 ? '#009688' : '#DC2626', marginTop: 4 }}>{income - expense >= 0 ? '+' : ''}{formatMoney(income - expense)}</div>
         </div>
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '16px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B' }}>Chứng từ chờ duyệt</div>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>Chứng từ chờ duyệt</div>
           <div style={{ fontSize: 24, color: '#D97706', marginTop: 4 }}>{pending}</div>
         </div>
       </div>
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 14, marginBottom: 18 }}>
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '16px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B' }}>Tiền mặt tại quỹ</div>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>Tiền mặt tại quỹ</div>
           <div style={{ fontSize: 21, color: 'var(--text-primary, #0F172A)', marginTop: 4 }}>{formatMoney(cashBalance)}</div>
-          <div style={{ fontSize: 12, color: '#64748B', marginTop: 4 }}>{paymentAccounts.filter((account) => account.source === 'petty').length} tài khoản đang hoạt động</div>
+          <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 4 }}>{paymentAccounts.filter((account) => account.source === 'petty').length} tài khoản đang hoạt động</div>
           <Button type="link" onClick={() => navigate('/admin/finance/cash/flow')} style={{ paddingLeft: 0, marginTop: 4 }}>Mở dòng tiền</Button>
         </div>
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '16px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B' }}>Tiền gửi ngân hàng</div>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>Tiền gửi ngân hàng</div>
           <div style={{ fontSize: 21, color: 'var(--text-primary, #0F172A)', marginTop: 4 }}>{formatMoney(bankBalance)}</div>
-          <div style={{ fontSize: 12, color: '#64748B', marginTop: 4 }}>{paymentAccounts.filter((account) => account.source === 'bank').length} tài khoản đang hoạt động</div>
+          <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 4 }}>{paymentAccounts.filter((account) => account.source === 'bank').length} tài khoản đang hoạt động</div>
           <Button type="link" onClick={() => navigate('/admin/finance/cash/flow')} style={{ paddingLeft: 0, marginTop: 4 }}>Mở dòng tiền</Button>
         </div>
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '16px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B' }}>Phải thu còn lại</div>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>Phải thu còn lại</div>
           <div style={{ fontSize: 21, color: 'var(--text-primary, #0F172A)', marginTop: 4 }}>{formatMoney(outstandingReceivable)}</div>
-          <div style={{ fontSize: 12, color: '#64748B', marginTop: 4 }}>Quá hạn hiện tại: {formatMoney(overdueReceivable)}</div>
+          <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 4 }}>Quá hạn hiện tại: {formatMoney(overdueReceivable)}</div>
           <Button type="link" onClick={() => navigate('/admin/finance/invoices')} style={{ paddingLeft: 0, marginTop: 4 }}>Mở chứng từ phải thu</Button>
         </div>
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '16px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B' }}>Phải trả còn lại</div>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>Phải trả còn lại</div>
           <div style={{ fontSize: 21, color: 'var(--text-primary, #0F172A)', marginTop: 4 }}>{formatMoney(outstandingPayable)}</div>
-          <div style={{ fontSize: 12, color: '#64748B', marginTop: 4 }}>Quá hạn hiện tại: {formatMoney(overduePayable)}</div>
+          <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 4 }}>Quá hạn hiện tại: {formatMoney(overduePayable)}</div>
           <Button type="link" onClick={() => navigate('/admin/finance/invoices')} style={{ paddingLeft: 0, marginTop: 4 }}>Mở chứng từ phải trả</Button>
         </div>
       </div>
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 14, marginBottom: 18 }}>
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '16px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B' }}>Giá trị chứng từ bán hàng</div>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>Giá trị chứng từ bán hàng</div>
           <div style={{ fontSize: 22, color: '#009688', marginTop: 4 }}>{formatMoney(salesTotal)}</div>
         </div>
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '16px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B' }}>Giá trị chứng từ mua hàng</div>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>Giá trị chứng từ mua hàng</div>
           <div style={{ fontSize: 22, color: 'var(--text-primary, #0F172A)', marginTop: 4 }}>{formatMoney(purchaseTotal)}</div>
         </div>
       </div>
@@ -225,22 +225,22 @@ export const FinanceOverviewModule: React.FC = () => {
               </div>;
             })}
           </div>
-          <div style={{ display: 'grid', gridTemplateColumns: `repeat(${Math.max(1, monthlyCash.length)}, minmax(20px, 1fr))`, gap: 8, marginTop: 6, fontSize: 10, color: '#64748B', textAlign: 'center' }}>{monthlyCash.map(month => <span key={month.label}>{month.label}</span>)}</div>
+          <div style={{ display: 'grid', gridTemplateColumns: `repeat(${Math.max(1, monthlyCash.length)}, minmax(20px, 1fr))`, gap: 8, marginTop: 6, fontSize: 10, color: 'var(--text-muted, #64748B)', textAlign: 'center' }}>{monthlyCash.map(month => <span key={month.label}>{month.label}</span>)}</div>
           <div style={{ display: 'flex', gap: 16, fontSize: 12, marginTop: 12 }}><span style={{ color: '#059669' }}>● Thu hoàn thành</span><span style={{ color: '#F97316' }}>● Chi hoàn thành</span></div>
         </div>
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 20 }}>
           <div style={{ color: 'var(--text-primary, #0F172A)', marginBottom: 8 }}>Hàng hóa tồn kho</div>
           <div style={{ fontSize: 20, color: 'var(--text-primary, #0F172A)' }}>{formatMoney(inventoryValue)}</div>
-          <div style={{ color: '#64748B', fontSize: 12, marginBottom: 12 }}>Giá trị theo tồn kho × đơn giá vốn bình quân trên danh mục</div>
-          {inventoryRows.slice(0, 5).map(item => <div key={item.key} style={{ display: 'flex', justifyContent: 'space-between', gap: 12, padding: '7px 0', borderBottom: '1px solid #F1F5F9', fontSize: 12 }}><span>{item.name}</span><span>{Number(item.stockQty).toLocaleString('vi-VN')} · {formatMoney(item.value)}</span></div>)}
-          {!inventoryRows.length && <div style={{ color: '#64748B', fontSize: 13 }}>Chưa có hàng tồn kho.</div>}
+          <div style={{ color: 'var(--text-muted, #64748B)', fontSize: 12, marginBottom: 12 }}>Giá trị theo tồn kho × đơn giá vốn bình quân trên danh mục</div>
+          {inventoryRows.slice(0, 5).map(item => <div key={item.key} style={{ display: 'flex', justifyContent: 'space-between', gap: 12, padding: '7px 0', borderBottom: '1px solid var(--border-color, #E2E8F0)', fontSize: 12 }}><span>{item.name}</span><span>{Number(item.stockQty).toLocaleString('vi-VN')} · {formatMoney(item.value)}</span></div>)}
+          {!inventoryRows.length && <div style={{ color: 'var(--text-muted, #64748B)', fontSize: 13 }}>Chưa có hàng tồn kho.</div>}
           <Button type="link" onClick={() => navigate('/admin/finance/inventory')} style={{ paddingLeft: 0, marginTop: 8 }}>Mở kho hàng</Button>
         </div>
       </div>
 
       <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 18 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 12 }}>
-          <div style={{ fontSize: 14, color: '#0F172A' }}>Nghiệp vụ kế toán nhanh</div>
+          <div style={{ fontSize: 14, color: 'var(--text-primary, #0F172A)' }}>Nghiệp vụ kế toán nhanh</div>
           <QuickAccountingButton />
         </div>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>

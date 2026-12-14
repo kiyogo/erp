@@ -91,8 +91,8 @@ export const CashFlowModule: React.FC = () => {
     <div style={{ padding: '16px 10px', width: '100%', boxSizing: 'border-box' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'start', gap: 12, marginBottom: 14, flexWrap: 'wrap' }}>
         <div>
-          <h1 style={{ margin: 0, color: '#0F172A', fontSize: 20, fontWeight: 400 }}>Tổng quan dòng tiền</h1>
-          <div style={{ marginTop: 4, color: '#64748B', fontSize: 13 }}>Tổng hợp từ các phiếu thu, phiếu chi đã hoàn thành. Số liệu hiện hỗ trợ VND.</div>
+          <h1 style={{ margin: 0, color: 'var(--text-primary, #0F172A)', fontSize: 20, fontWeight: 400 }}>Tổng quan dòng tiền</h1>
+          <div style={{ marginTop: 4, color: 'var(--text-muted, #64748B)', fontSize: 13 }}>Tổng hợp từ các phiếu thu, phiếu chi đã hoàn thành. Số liệu hiện hỗ trợ VND.</div>
         </div>
         <div style={{ display: 'flex', gap: 8 }}>
           <ExportMenuButton
@@ -120,34 +120,34 @@ export const CashFlowModule: React.FC = () => {
       </div>
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(190px, 100%), 1fr))', gap: 10, marginBottom: 14 }}>
-        <label style={{ display: 'grid', gap: 3, color: '#64748B', fontSize: 13 }}>Kỳ báo cáo
+        <label style={{ display: 'grid', gap: 3, color: 'var(--text-muted, #64748B)', fontSize: 13 }}>Kỳ báo cáo
           <Select value={period} onChange={periodChange} options={periodOptions} style={{ width: '100%' }} />
         </label>
         {period === 'custom' && <>
-          <label style={{ display: 'grid', gap: 3, color: '#64748B', fontSize: 13 }}>Từ ngày
+          <label style={{ display: 'grid', gap: 3, color: 'var(--text-muted, #64748B)', fontSize: 13 }}>Từ ngày
             <DatePicker aria-label="Từ ngày" value={dateRange.dateFrom || undefined} onChange={value => setDateRange(range => ({ ...range, dateFrom: value || '' }))} />
           </label>
-          <label style={{ display: 'grid', gap: 3, color: '#64748B', fontSize: 13 }}>Đến ngày
+          <label style={{ display: 'grid', gap: 3, color: 'var(--text-muted, #64748B)', fontSize: 13 }}>Đến ngày
             <DatePicker aria-label="Đến ngày" value={dateRange.dateTo || undefined} onChange={value => setDateRange(range => ({ ...range, dateTo: value || '' }))} />
           </label>
         </>}
-        <label style={{ display: 'grid', gap: 3, color: '#64748B', fontSize: 13 }}>Nguồn tiền
+        <label style={{ display: 'grid', gap: 3, color: 'var(--text-muted, #64748B)', fontSize: 13 }}>Nguồn tiền
           <Select value={source} onChange={value => { setSource(value); setAccountId('all'); }} options={[
             { label: 'Tất cả nguồn', value: 'all' }, { label: 'Ngân hàng', value: 'bank' }, { label: 'Quỹ tiền mặt', value: 'petty' },
           ]} style={{ width: '100%' }} />
         </label>
-        <label style={{ display: 'grid', gap: 3, color: '#64748B', fontSize: 13 }}>Tài khoản
+        <label style={{ display: 'grid', gap: 3, color: 'var(--text-muted, #64748B)', fontSize: 13 }}>Tài khoản
           <Select value={accountId} onChange={setAccountId} options={[
             { label: 'Tất cả tài khoản', value: 'all' },
             ...summary.cash.accounts.filter(account => source === 'all' || account.source === source).map(account => ({ label: account.name, value: account.key })),
           ]} style={{ width: '100%' }} />
         </label>
-        <label style={{ display: 'grid', gap: 3, color: '#64748B', fontSize: 13 }}>Loại giao dịch
+        <label style={{ display: 'grid', gap: 3, color: 'var(--text-muted, #64748B)', fontSize: 13 }}>Loại giao dịch
           <Select value={transactionType} onChange={setTransactionType} options={[
             { label: 'Thu và chi', value: 'all' }, { label: 'Thu', value: 'Thu' }, { label: 'Chi', value: 'Chi' },
           ]} style={{ width: '100%' }} />
         </label>
-        <label style={{ display: 'grid', gap: 3, color: '#64748B', fontSize: 13 }}>Đối tượng giao dịch
+        <label style={{ display: 'grid', gap: 3, color: 'var(--text-muted, #64748B)', fontSize: 13 }}>Đối tượng giao dịch
           <Select value={counterpartyId} onChange={setCounterpartyId} showSearch options={[
             { label: 'Tất cả đối tượng', value: 'all' },
             ...contacts.map(contact => ({ label: `${contact.name} · ${contact.code}`, value: contact.key })),
@@ -161,13 +161,13 @@ export const CashFlowModule: React.FC = () => {
           { label: 'Tổng tiền thực chi', value: `-${formatMoney(totals.disbursements)}`, color: '#DC2626' },
           { label: 'Dòng tiền thuần phát sinh', value: `${totals.net >= 0 ? '+' : ''}${formatMoney(totals.net)}`, color: totals.net >= 0 ? '#009688' : '#DC2626' },
           { label: 'Chứng từ chờ duyệt', value: String(totals.pending), color: '#D97706' },
-        ].map(card => <div key={card.label} style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '12px 16px' }}>
-          <div style={{ color: '#64748B', fontSize: 12.5 }}>{card.label}</div>
+        ].map(card => <div key={card.label} style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '12px 16px' }}>
+          <div style={{ color: 'var(--text-muted, #64748B)', fontSize: 12.5 }}>{card.label}</div>
           <div style={{ color: card.color, fontSize: 22, fontWeight: 400, marginTop: 4 }}>{card.value}</div>
         </div>)}
       </div>
 
-      <div style={{ marginBottom: 14, color: '#64748B', fontSize: 12.5 }}>Số dư đầu kỳ và cuối kỳ tính theo toàn bộ phiếu đã hoàn thành trên tài khoản; bộ lọc loại giao dịch và đối tượng chỉ áp dụng cho số thu chi trong kỳ.</div>
+      <div style={{ marginBottom: 14, color: 'var(--text-muted, #64748B)', fontSize: 12.5 }}>Số dư đầu kỳ và cuối kỳ tính theo toàn bộ phiếu đã hoàn thành trên tài khoản; bộ lọc loại giao dịch và đối tượng chỉ áp dụng cho số thu chi trong kỳ.</div>
       <div className="transparent-table-card" style={{ marginBottom: 14 }}>
         <KTable
           dataSource={visibleAccounts}
@@ -201,7 +201,7 @@ export const CashFlowModule: React.FC = () => {
           locale={{ emptyText: 'Chưa có chứng từ hoàn thành trong kỳ.' }}
         />
       </div>
-      <div style={{ marginTop: 10, color: '#64748B', fontSize: 12.5 }}>Bộ lọc tiền tệ: VND. Hệ thống chưa hỗ trợ tổng hợp ngoại tệ trong báo cáo dòng tiền.</div>
+      <div style={{ marginTop: 10, color: 'var(--text-muted, #64748B)', fontSize: 12.5 }}>Bộ lọc tiền tệ: VND. Hệ thống chưa hỗ trợ tổng hợp ngoại tệ trong báo cáo dòng tiền.</div>
     </div>
   );
 };

@@ -22,8 +22,8 @@ const statusColor: Record<PromotionStatus, string> = {
 };
 
 const columnDefinitions = [
-  { title: 'Mã chương trình', dataIndex: 'code', key: 'code', width: 140, render: (value: string) => <strong style={{ color: '#00796B' }}>{value}</strong> },
-  { title: 'Tên chương trình', dataIndex: 'name', key: 'name', render: (value: string) => <strong>{value}</strong> },
+  { title: 'Mã chương trình', dataIndex: 'code', key: 'code', width: 140, render: (value: string) => <span style={{ color: '#00796B' }}>{value}</span> },
+  { title: 'Tên chương trình', dataIndex: 'name', key: 'name', render: (value: string) => <span>{value}</span> },
   { title: 'Thời gian', key: 'dates', width: 190, render: (_: unknown, row: PromotionRecord) => `${row.startDate} → ${row.endDate}` },
   { title: 'Loại', dataIndex: 'promotionType', key: 'promotionType', width: 125 },
   { title: 'Điều kiện', key: 'condition', width: 170, render: (_: unknown, row: PromotionRecord) => row.minimumSubtotal ? `Từ ${money(row.minimumSubtotal)}` : 'Không giới hạn' },
@@ -163,9 +163,9 @@ export const PromotionsModule: React.FC = () => {
       render: (_: unknown, row: PromotionRecord) => {
         const status = derivePromotionStatus(row, today);
         return <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-          <Button size="small" icon={<EyeOutlined />} onClick={() => { setSelected(row); setDetailOpen(true); }}>Chi tiết</Button>
-          {status !== 'Đã kết thúc' && <Button size="small" icon={<EditOutlined />} onClick={() => openEdit(row)}>Sửa</Button>}
-          {status !== 'Đã kết thúc' && <Button size="small" icon={row.enabled ? <PauseCircleOutlined /> : <PlayCircleOutlined />} onClick={() => void toggleEnabled(row)}>{row.enabled ? 'Tạm dừng' : 'Kích hoạt'}</Button>}
+          <Button icon={<EyeOutlined />} onClick={() => { setSelected(row); setDetailOpen(true); }}>Chi tiết</Button>
+          {status !== 'Đã kết thúc' && <Button icon={<EditOutlined />} onClick={() => openEdit(row)}>Sửa</Button>}
+          {status !== 'Đã kết thúc' && <Button icon={row.enabled ? <PauseCircleOutlined /> : <PlayCircleOutlined />} onClick={() => void toggleEnabled(row)}>{row.enabled ? 'Tạm dừng' : 'Kích hoạt'}</Button>}
         </div>;
       },
     },
@@ -182,8 +182,8 @@ export const PromotionsModule: React.FC = () => {
   return <div aria-busy={loading} style={{ padding: '16px 10px', width: '100%', boxSizing: 'border-box' }}>
     <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap', marginBottom: 14 }}>
       <div>
-        <h1 style={{ margin: 0, color: '#0F172A', fontSize: 20 }}>Chương trình khuyến mại</h1>
-        <div style={{ marginTop: 4, color: '#64748B', fontSize: 13 }}>Quản lý điều kiện, đối tượng và thời hạn áp dụng.</div>
+        <h1 style={{ margin: 0, color: 'var(--text-primary, #0F172A)', fontSize: 20 }}>Chương trình khuyến mại</h1>
+        <div style={{ marginTop: 4, color: 'var(--text-muted, #64748B)', fontSize: 13 }}>Quản lý điều kiện, đối tượng và thời hạn áp dụng.</div>
       </div>
       <Button icon={<ReloadOutlined />} loading={loading} onClick={() => void loadData()}>Làm mới</Button>
     </div>
@@ -192,8 +192,8 @@ export const PromotionsModule: React.FC = () => {
       {[
         ['Tổng chương trình', metrics.total, '#009688'], ['Đang hoạt động', metrics.active, '#16A34A'],
         ['Sắp bắt đầu', metrics.scheduled, '#2563EB'], ['Đã kết thúc', metrics.ended, '#64748B'],
-      ].map(([label, value, color]) => <div key={String(label)} style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 14, background: '#FFFFFF' }}>
-        <div style={{ fontSize: 12, color: '#64748B' }}>{label}</div><strong style={{ color: String(color), fontSize: 22 }}>{value}</strong>
+      ].map(([label, value, color]) => <div key={String(label)} style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14, background: 'var(--bg-surface, #FFFFFF)' }}>
+        <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>{label}</div><span style={{ color: String(color), fontSize: 22 }}>{value}</span>
       </div>)}
     </div>
 
@@ -264,20 +264,20 @@ export const PromotionsModule: React.FC = () => {
 
     <Drawer title="Chi tiết chương trình khuyến mại" open={detailOpen} onClose={() => setDetailOpen(false)} width={520}>
       {selected && <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-        <div style={{ padding: 14, border: '1px solid #E2E8F0', borderRadius: 8, background: '#F8FAFC' }}>
-          <strong style={{ color: '#00796B' }}>{selected.code}</strong><h3 style={{ margin: '6px 0' }}>{selected.name}</h3>
+        <div style={{ padding: 14, border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, background: 'var(--bg-subtle, #F8FAFC)' }}>
+          <span style={{ color: '#00796B' }}>{selected.code}</span><h3 style={{ margin: '6px 0' }}>{selected.name}</h3>
           <Tag color={statusColor[derivePromotionStatus(selected, today)]}>{derivePromotionStatus(selected, today)}</Tag>
         </div>
-        <div><strong>Thời gian:</strong> {selected.startDate} → {selected.endDate}</div>
-        <div><strong>Loại:</strong> {selected.promotionType} · <strong>Đối tượng:</strong> {selected.target}</div>
-        <div><strong>Giá trị:</strong> {selected.discountValue}{selected.discountKind === 'Phần trăm' ? '%' : ' ₫'} · <strong>Ngưỡng:</strong> {money(selected.minimumSubtotal)}</div>
-        <div><strong>Căn cứ:</strong> {selected.amountBasis} · <strong>Điều kiện thuế:</strong> {selected.taxCondition}</div>
-        <div><strong>Hàng hóa:</strong> {selected.eligibleItemCodes.join(', ') || 'Tất cả hàng hóa'}</div>
-        <div><strong>Khách hàng:</strong> {selected.customerKeys.map((key) => customers.find((item) => item.key === key)?.name || key).join(', ') || 'Theo đối tượng đã cấu hình'}</div>
-        <div><strong>Đơn vị áp dụng:</strong> {selected.orgUnitKeys.map((key) => orgUnits.find((item) => item.key === key)?.name || key).join(', ') || 'Toàn tổ chức'}</div>
-        <div><strong>Nhân viên áp dụng:</strong> {selected.employeeIds.map((id) => employees.find((item) => item.id === id)?.name || id).join(', ') || 'Tất cả nhân viên'}</div>
-        <div><strong>Chủ sở hữu:</strong> {selected.owner}</div>
-        <div><strong>Áp dụng đồng thời:</strong> {selected.allowConcurrent ? 'Có' : 'Không'} · <strong>Chỉ áp dụng một lần:</strong> {selected.applyOnce ? 'Có' : 'Không'}</div>
+        <div><span>Thời gian:</span> {selected.startDate} → {selected.endDate}</div>
+        <div><span>Loại:</span> {selected.promotionType} · <span>Đối tượng:</span> {selected.target}</div>
+        <div><span>Giá trị:</span> {selected.discountValue}{selected.discountKind === 'Phần trăm' ? '%' : ' ₫'} · <span>Ngưỡng:</span> {money(selected.minimumSubtotal)}</div>
+        <div><span>Căn cứ:</span> {selected.amountBasis} · <span>Điều kiện thuế:</span> {selected.taxCondition}</div>
+        <div><span>Hàng hóa:</span> {selected.eligibleItemCodes.join(', ') || 'Tất cả hàng hóa'}</div>
+        <div><span>Khách hàng:</span> {selected.customerKeys.map((key) => customers.find((item) => item.key === key)?.name || key).join(', ') || 'Theo đối tượng đã cấu hình'}</div>
+        <div><span>Đơn vị áp dụng:</span> {selected.orgUnitKeys.map((key) => orgUnits.find((item) => item.key === key)?.name || key).join(', ') || 'Toàn tổ chức'}</div>
+        <div><span>Nhân viên áp dụng:</span> {selected.employeeIds.map((id) => employees.find((item) => item.id === id)?.name || id).join(', ') || 'Tất cả nhân viên'}</div>
+        <div><span>Chủ sở hữu:</span> {selected.owner}</div>
+        <div><span>Áp dụng đồng thời:</span> {selected.allowConcurrent ? 'Có' : 'Không'} · <span>Chỉ áp dụng một lần:</span> {selected.applyOnce ? 'Có' : 'Không'}</div>
         <Button icon={<EditOutlined />} onClick={() => { setDetailOpen(false); openEdit(selected); }}>Chỉnh sửa chương trình</Button>
       </div>}
     </Drawer>

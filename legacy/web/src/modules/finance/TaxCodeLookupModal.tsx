@@ -95,31 +95,31 @@ export const TaxCodeLookupButton: React.FC<{
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8, fontSize: 13.5 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                 <Tag color={result.found ? 'success' : 'warning'}>{result.status || (result.found ? 'Đã tìm thấy' : 'Chưa tìm thấy')}</Tag>
-                {result.source && <span style={{ fontSize: 12, color: '#64748B' }}>Nguồn: {result.source === 'vietqr_business' ? 'Cổng tra cứu doanh nghiệp' : 'Dữ liệu nội bộ ERP'}</span>}
+                {result.source && <span style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>Nguồn: {result.source === 'vietqr_business' ? 'Cổng tra cứu doanh nghiệp' : 'Dữ liệu nội bộ ERP'}</span>}
               </div>
               {result.found ? (
                 <>
                   <div>
-                    <span style={{ color: '#64748B' }}>Mã số thuế: </span>
-                    <span style={{ color: '#0F172A' }}>{result.mst}</span>
+                    <span style={{ color: 'var(--text-muted, #64748B)' }}>Mã số thuế: </span>
+                    <span style={{ color: 'var(--text-primary, #0F172A)' }}>{result.mst}</span>
                   </div>
                   <div>
-                    <span style={{ color: '#64748B' }}>Tên đơn vị: </span>
-                    <span style={{ color: '#0F172A' }}>{result.name}</span>
+                    <span style={{ color: 'var(--text-muted, #64748B)' }}>Tên đơn vị: </span>
+                    <span style={{ color: 'var(--text-primary, #0F172A)' }}>{result.name}</span>
                   </div>
                   {result.shortName && (
                     <div>
-                      <span style={{ color: '#64748B' }}>Tên viết tắt: </span>
-                      <span style={{ color: '#0F172A' }}>{result.shortName}</span>
+                      <span style={{ color: 'var(--text-muted, #64748B)' }}>Tên viết tắt: </span>
+                      <span style={{ color: 'var(--text-primary, #0F172A)' }}>{result.shortName}</span>
                     </div>
                   )}
                   <div>
-                    <span style={{ color: '#64748B' }}>Địa chỉ: </span>
-                    <span style={{ color: '#0F172A' }}>{result.address || 'Chưa có thông tin địa chỉ'}</span>
+                    <span style={{ color: 'var(--text-muted, #64748B)' }}>Địa chỉ: </span>
+                    <span style={{ color: 'var(--text-primary, #0F172A)' }}>{result.address || 'Chưa có thông tin địa chỉ'}</span>
                   </div>
                 </>
               ) : (
-                <div style={{ color: '#64748B' }}>
+                <div style={{ color: 'var(--text-muted, #64748B)' }}>
                   {result.externalError || 'Không tìm thấy thông tin doanh nghiệp khớp mã số thuế này.'}
                 </div>
               )}

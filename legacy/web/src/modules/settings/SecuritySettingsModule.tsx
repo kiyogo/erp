@@ -143,23 +143,23 @@ export const SecuritySettingsModule: React.FC = () => {
     <div style={{ padding: '16px 10px', width: '100%', boxSizing: 'border-box' }}>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(360px, 1fr))', gap: 16, maxWidth: 980 }}>
         {/* Change Password Card */}
-        <div style={{ background: '#FFFFFF', border: '1px solid #E0E0E0', borderRadius: 8, padding: 20 }}>
-          <div style={{ fontSize: 15, fontWeight: 700, color: '#212121', display: 'flex', alignItems: 'center', gap: 6, marginBottom: 14 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 20 }}>
+          <div style={{ fontSize: 15, fontWeight: 400, color: 'var(--text-primary, #0F172A)', display: 'flex', alignItems: 'center', gap: 6, marginBottom: 14 }}>
             <KeyOutlined style={{ color: '#009688' }} />
             Đổi mật khẩu đăng nhập
           </div>
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
             <div>
-              <label style={{ fontSize: 12.5, fontWeight: 600, color: '#212121', display: 'block', marginBottom: 4 }}>Mật khẩu hiện tại</label>
+              <label style={{ fontSize: 12.5, fontWeight: 400, color: 'var(--text-primary, #0F172A)', display: 'block', marginBottom: 4 }}>Mật khẩu hiện tại</label>
               <Input.Password value={oldPassword} onChange={(e) => setOldPassword(e.target.value)} placeholder="Nhập mật khẩu cũ..." />
             </div>
             <div>
-              <label style={{ fontSize: 12.5, fontWeight: 600, color: '#212121', display: 'block', marginBottom: 4 }}>Mật khẩu mới</label>
+              <label style={{ fontSize: 12.5, fontWeight: 400, color: 'var(--text-primary, #0F172A)', display: 'block', marginBottom: 4 }}>Mật khẩu mới</label>
               <Input.Password value={newPassword} onChange={(e) => setNewPassword(e.target.value)} placeholder="Tối thiểu 8 ký tự..." />
             </div>
             <div>
-              <label style={{ fontSize: 12.5, fontWeight: 600, color: '#212121', display: 'block', marginBottom: 4 }}>Xác nhận mật khẩu mới</label>
+              <label style={{ fontSize: 12.5, fontWeight: 400, color: 'var(--text-primary, #0F172A)', display: 'block', marginBottom: 4 }}>Xác nhận mật khẩu mới</label>
               <Input.Password value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} placeholder="Nhập lại mật khẩu mới..." />
             </div>
             <Button
@@ -174,25 +174,25 @@ export const SecuritySettingsModule: React.FC = () => {
         </div>
 
         {/* THẺ 1: MÃ PIN BẢO MẬT CÁ NHÂN */}
-        <div style={{ background: '#FFFFFF', border: '1px solid #E0E0E0', borderRadius: 8, padding: 20 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 20 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
-            <div style={{ fontSize: 15, fontWeight: 700, color: '#212121', display: 'flex', alignItems: 'center', gap: 6 }}>
+            <div style={{ fontSize: 15, fontWeight: 400, color: 'var(--text-primary, #0F172A)', display: 'flex', alignItems: 'center', gap: 6 }}>
               <LockOutlined style={{ color: '#009688', fontSize: 18 }} />
               Mã PIN bảo mật cá nhân
             </div>
-            <span style={{ background: pinStatus.configured ? '#DCFCE7' : '#F1F5F9', color: pinStatus.configured ? '#16A34A' : '#64748B', padding: '2px 8px', borderRadius: 4, fontSize: 12, fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+            <span style={{ background: pinStatus.configured ? '#DCFCE7' : '#F1F5F9', color: pinStatus.configured ? '#16A34A' : '#64748B', padding: '2px 8px', borderRadius: 4, fontSize: 12, fontWeight: 400, display: 'inline-flex', alignItems: 'center', gap: 4 }}>
               {pinStatus.loading ? 'Đang tải...' : pinStatus.error ? 'Không tải được trạng thái' : pinStatus.configured ? <><CheckCircleOutlined /> Đã thiết lập</> : <><CloseCircleOutlined /> Chưa thiết lập</>}
             </span>
           </div>
 
-          <div style={{ background: '#F8FAFC', border: '1px solid #E2E8F0', borderRadius: 6, padding: 12, marginBottom: 14 }}>
+          <div style={{ background: 'var(--bg-subtle, #F8FAFC)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 6, padding: 12, marginBottom: 14 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
-              <span style={{ fontSize: 12, color: '#64748B' }}>Trạng thái bảo vệ</span>
-              <span style={{ fontSize: 12, fontWeight: 600, color: pinStatus.configured ? '#009688' : '#64748B' }}>{pinStatus.loading ? 'Đang tải trạng thái' : pinStatus.error ? 'Không tải được trạng thái' : pinStatus.configured ? 'Đã thiết lập PIN 6 số' : 'Chưa thiết lập PIN'}</span>
+              <span style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>Trạng thái bảo vệ</span>
+              <span style={{ fontSize: 12, fontWeight: 400, color: pinStatus.configured ? '#009688' : '#64748B' }}>{pinStatus.loading ? 'Đang tải trạng thái' : pinStatus.error ? 'Không tải được trạng thái' : pinStatus.configured ? 'Đã thiết lập PIN 6 số' : 'Chưa thiết lập PIN'}</span>
             </div>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <span style={{ fontSize: 12, color: '#64748B' }}>Ngày cập nhật</span>
-              <span style={{ fontSize: 12, color: '#475569' }}>{pinStatus.loading ? 'Đang tải...' : pinStatus.error ? 'Không tải được trạng thái' : pinStatus.updatedAt ? new Date(pinStatus.updatedAt).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' }) : 'Chưa thiết lập'}</span>
+              <span style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>Ngày cập nhật</span>
+              <span style={{ fontSize: 12, color: 'var(--text-secondary, #475569)' }}>{pinStatus.loading ? 'Đang tải...' : pinStatus.error ? 'Không tải được trạng thái' : pinStatus.updatedAt ? new Date(pinStatus.updatedAt).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' }) : 'Chưa thiết lập'}</span>
             </div>
           </div>
 
@@ -222,18 +222,18 @@ export const SecuritySettingsModule: React.FC = () => {
         </div>
 
         {/* THẺ 2: XÁC MINH 2 BƯỚC */}
-        <div style={{ background: '#FFFFFF', border: '1px solid #E0E0E0', borderRadius: 8, padding: 20 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 20 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
-            <div style={{ fontSize: 15, fontWeight: 700, color: '#212121', display: 'flex', alignItems: 'center', gap: 6 }}>
+            <div style={{ fontSize: 15, fontWeight: 400, color: 'var(--text-primary, #0F172A)', display: 'flex', alignItems: 'center', gap: 6 }}>
               <SafetyCertificateOutlined style={{ color: '#009688', fontSize: 18 }} />
               Xác minh 2 bước
             </div>
             {twoFactorEnabled ? (
-              <span style={{ background: '#DCFCE7', color: '#16A34A', padding: '2px 8px', borderRadius: 4, fontSize: 12, fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+              <span style={{ background: '#DCFCE7', color: '#16A34A', padding: '2px 8px', borderRadius: 4, fontSize: 12, fontWeight: 400, display: 'inline-flex', alignItems: 'center', gap: 4 }}>
                 <CheckCircleOutlined /> Đang bật
               </span>
             ) : (
-              <span style={{ background: '#F1F5F9', color: '#64748B', padding: '2px 8px', borderRadius: 4, fontSize: 12, fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+              <span style={{ background: 'var(--bg-subtle, #F8FAFC)', color: 'var(--text-muted, #64748B)', padding: '2px 8px', borderRadius: 4, fontSize: 12, fontWeight: 400, display: 'inline-flex', alignItems: 'center', gap: 4 }}>
                 <CloseCircleOutlined /> Đã tắt
               </span>
             )}
@@ -251,7 +251,7 @@ export const SecuritySettingsModule: React.FC = () => {
                   navigate('/settings/security/twosv');
                 }
               }}
-              style={{ backgroundColor: '#009688', borderColor: '#009688', borderRadius: 6, fontWeight: 500 }}
+              style={{ backgroundColor: '#009688', borderColor: '#009688', borderRadius: 6, fontWeight: 400 }}
             >
               Xác minh 2 bước
             </Button>
@@ -259,20 +259,20 @@ export const SecuritySettingsModule: React.FC = () => {
         </div>
 
         {/* THẺ 3: THIẾT BỊ ĐĂNG NHẬP */}
-        <div style={{ background: '#FFFFFF', border: '1px solid #E0E0E0', borderRadius: 8, padding: 20 }}>
-          <div style={{ fontSize: 15, fontWeight: 700, color: '#212121', display: 'flex', alignItems: 'center', gap: 6, marginBottom: 10 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 20 }}>
+          <div style={{ fontSize: 15, fontWeight: 400, color: 'var(--text-primary, #0F172A)', display: 'flex', alignItems: 'center', gap: 6, marginBottom: 10 }}>
             <MobileOutlined style={{ color: '#009688' }} />
             Thiết bị đăng nhập hiện tại
           </div>
-          <div style={{ fontSize: 12.5, color: '#212121', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-primary, #0F172A)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
             <div>
-              <div style={{ color: '#0F172A' }}>
+              <div style={{ color: 'var(--text-primary, #0F172A)' }}>
                 {typeof navigator !== 'undefined'
                   ? (/Windows/i.test(navigator.userAgent) ? 'Windows' : /Mac OS X/i.test(navigator.userAgent) ? 'macOS' : /Linux/i.test(navigator.userAgent) ? 'Linux' : /Android/i.test(navigator.userAgent) ? 'Android' : /iPhone|iPad/i.test(navigator.userAgent) ? 'iOS' : 'Trình duyệt hiện tại')
                     + ' · ' + (/Edg\//i.test(navigator.userAgent) ? 'Microsoft Edge' : /Chrome\//i.test(navigator.userAgent) ? 'Chrome' : /Firefox\//i.test(navigator.userAgent) ? 'Firefox' : /Safari\//i.test(navigator.userAgent) ? 'Safari' : 'Web')
                   : 'Trình duyệt hiện tại'}
               </div>
-              <div style={{ fontSize: 12, color: '#757575' }}>Phiên đăng nhập hiện tại · Đang hoạt động</div>
+              <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>Phiên đăng nhập hiện tại · Đang hoạt động</div>
             </div>
             <span style={{ color: '#2E7D32', fontSize: 12 }}>Thiết bị này</span>
           </div>
@@ -301,11 +301,11 @@ export const SecuritySettingsModule: React.FC = () => {
       >
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14, paddingTop: 10 }}>
           <div style={{ background: '#F0FDFA', border: '1px solid #CCFBF1', padding: 12, borderRadius: 6, fontSize: 12.5, color: '#0F766E' }}>
-            <LockOutlined style={{ color: '#009688', marginRight: 6 }} /><strong>Mã PIN bảo mật 6 số</strong> được lưu dạng băm trên máy chủ. Khi đổi mã, bạn cần xác nhận mã hiện tại.
+            <LockOutlined style={{ color: '#009688', marginRight: 6 }} /><span>Mã PIN bảo mật 6 số</span> được lưu dạng băm trên máy chủ. Khi đổi mã, bạn cần xác nhận mã hiện tại.
           </div>
 
           {pinStatus.configured && <div>
-            <label style={{ display: 'block', fontSize: 12.5, color: '#475569', marginBottom: 4, fontWeight: 500 }}>
+            <label style={{ display: 'block', fontSize: 12.5, color: 'var(--text-secondary, #475569)', marginBottom: 4, fontWeight: 400 }}>
               Mã PIN hiện tại <span style={{ color: '#EF4444' }}>*</span>
             </label>
             <Input.Password
@@ -317,7 +317,7 @@ export const SecuritySettingsModule: React.FC = () => {
           </div>}
 
           {!pinStatus.configured && <div>
-            <label style={{ display: 'block', fontSize: 12.5, color: '#475569', marginBottom: 4, fontWeight: 500 }}>
+            <label style={{ display: 'block', fontSize: 12.5, color: 'var(--text-secondary, #475569)', marginBottom: 4, fontWeight: 400 }}>
               Mật khẩu hiện tại khi đăng nhập bằng mật khẩu
             </label>
             <Input.Password
@@ -328,7 +328,7 @@ export const SecuritySettingsModule: React.FC = () => {
           </div>}
 
           <div>
-            <label style={{ display: 'block', fontSize: 12.5, color: '#475569', marginBottom: 4, fontWeight: 500 }}>
+            <label style={{ display: 'block', fontSize: 12.5, color: 'var(--text-secondary, #475569)', marginBottom: 4, fontWeight: 400 }}>
               Mã PIN mới <span style={{ color: '#EF4444' }}>*</span>
             </label>
             <Input.Password
@@ -340,7 +340,7 @@ export const SecuritySettingsModule: React.FC = () => {
           </div>
 
           <div>
-            <label style={{ display: 'block', fontSize: 12.5, color: '#475569', marginBottom: 4, fontWeight: 500 }}>
+            <label style={{ display: 'block', fontSize: 12.5, color: 'var(--text-secondary, #475569)', marginBottom: 4, fontWeight: 400 }}>
               Xác nhận mã PIN mới <span style={{ color: '#EF4444' }}>*</span>
             </label>
             <Input.Password
@@ -374,7 +374,7 @@ export const SecuritySettingsModule: React.FC = () => {
       >
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14, paddingTop: 6 }}>
           <div style={{ background: '#F0FDFA', border: '1px solid #CCFBF1', padding: 14, borderRadius: 8 }}>
-            <div style={{ fontSize: 13.5, fontWeight: 700, color: '#0F766E', marginBottom: 6, display: 'flex', alignItems: 'center', gap: 6 }}>
+            <div style={{ fontSize: 13.5, fontWeight: 400, color: '#0F766E', marginBottom: 6, display: 'flex', alignItems: 'center', gap: 6 }}>
               <SafetyCertificateOutlined /> Passkey là gì?
             </div>
             <div style={{ fontSize: 12.5, color: '#134E4A', lineHeight: 1.6 }}>
@@ -382,17 +382,17 @@ export const SecuritySettingsModule: React.FC = () => {
             </div>
           </div>
 
-          <div style={{ background: '#F8FAFC', border: '1px solid #E2E8F0', padding: 14, borderRadius: 8 }}>
-            <div style={{ fontSize: 13.5, fontWeight: 700, color: '#1E293B', marginBottom: 6, display: 'flex', alignItems: 'center', gap: 6 }}>
+          <div style={{ background: 'var(--bg-subtle, #F8FAFC)', border: '1px solid var(--border-color, #E2E8F0)', padding: 14, borderRadius: 8 }}>
+            <div style={{ fontSize: 13.5, fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginBottom: 6, display: 'flex', alignItems: 'center', gap: 6 }}>
               <LockOutlined style={{ color: '#009688' }} /> Mã PIN bảo mật cá nhân là gì?
             </div>
-            <div style={{ fontSize: 12.5, color: '#475569', lineHeight: 1.6 }}>
+            <div style={{ fontSize: 12.5, color: 'var(--text-secondary, #475569)', lineHeight: 1.6 }}>
               Mã PIN gồm 6 chữ số và được lưu dưới dạng băm trên máy chủ. Khi đổi mã, bạn cần nhập mã PIN hiện tại.
             </div>
           </div>
 
-          <div style={{ fontSize: 12, color: '#64748B', lineHeight: 1.5, background: '#FFFBEB', border: '1px solid #FEF3C7', padding: '10px 12px', borderRadius: 6 }}>
-            <BulbOutlined style={{ color: '#F59E0B', marginRight: 6 }} /><strong>Lưu ý:</strong> Vui lòng không chia sẻ mã PIN cho người khác. Nếu quên mã PIN hoặc muốn đặt lại, bạn có thể bấm "Đổi mã PIN bảo mật" hoặc liên hệ Quản trị viên hệ thống.
+          <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', lineHeight: 1.5, background: '#FFFBEB', border: '1px solid #FEF3C7', padding: '10px 12px', borderRadius: 6 }}>
+            <BulbOutlined style={{ color: '#F59E0B', marginRight: 6 }} /><span>Lưu ý:</span> Vui lòng không chia sẻ mã PIN cho người khác. Nếu quên mã PIN hoặc muốn đặt lại, bạn có thể bấm "Đổi mã PIN bảo mật" hoặc liên hệ Quản trị viên hệ thống.
           </div>
         </div>
       </Modal>

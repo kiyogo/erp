@@ -348,7 +348,7 @@ export const PeriodLockAndAuditPanel: React.FC<{
                 render: (_: unknown, r: any) => (
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
                     <span style={{ fontSize: 13.5 }}>{r.title}</span>
-                    <span style={{ fontSize: 12, color: '#64748B' }}>{r.guidance}</span>
+                    <span style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>{r.guidance}</span>
                     {r.ignored && r.ignoreReason && (
                       <span style={{ fontSize: 12, color: '#0F766E' }}>Đã bỏ qua: {r.ignoreReason} ({r.ignoredBy})</span>
                     )}
@@ -398,7 +398,7 @@ export const PeriodLockAndAuditPanel: React.FC<{
         >
           {detailRule && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 14, marginTop: 14 }}>
-              <div style={{ fontSize: 13, color: '#64748B' }}>{detailRule.guidance}</div>
+              <div style={{ fontSize: 13, color: 'var(--text-muted, #64748B)' }}>{detailRule.guidance}</div>
               <div className="transparent-table-card">
                 <KTable
                   rowKey={(_r: any, idx?: number) => String(idx ?? 0)}
@@ -431,7 +431,7 @@ export const PeriodLockAndAuditPanel: React.FC<{
         >
           <div style={{ display: 'flex', flexDirection: 'column', gap: 14, marginTop: 14 }}>
             <div style={{ fontSize: 13 }}>{ignoreModal?.title}</div>
-            <div style={{ fontSize: 12.5, color: '#64748B' }}>
+            <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>
               Quy tắc sẽ tự động bật cảnh báo trở lại nếu số liệu phát sinh trong kỳ thay đổi.
             </div>
             <Input
@@ -458,7 +458,7 @@ export const PeriodLockAndAuditPanel: React.FC<{
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
         <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
           <Select value={selectedYear} style={{ width: 130 }} onChange={(yr: string) => setSelectedYear(yr)} options={yearOptions} />
-          <span style={{ fontSize: 12.5, color: '#64748B' }}>
+          <span style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>
             Khóa mềm: Kế toán trưởng/Quản trị viên sửa có nhật ký · Khóa cứng: Chặn toàn bộ (dùng Mở khóa tạm khi cần điều chỉnh).
           </span>
         </div>
@@ -496,7 +496,7 @@ export const PeriodLockAndAuditPanel: React.FC<{
               render: (_: unknown, r: any) => (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 2, fontSize: 12.5 }}>
                   <span>{r.lockedBy ? `${r.lockedBy} · ${String(r.lockedAt || '').replace('T', ' ').slice(0, 16)}` : 'Chưa khóa sổ'}</span>
-                  {r.note && <span style={{ color: '#64748B' }}>{r.note}</span>}
+                  {r.note && <span style={{ color: 'var(--text-muted, #64748B)' }}>{r.note}</span>}
                   {r.tempUnlockActive && r.tempUnlockReason && (
                     <span style={{ color: '#0369A1' }}>Mở tạm: {r.tempUnlockReason} ({r.tempUnlockBy})</span>
                   )}
@@ -549,7 +549,7 @@ export const PeriodLockAndAuditPanel: React.FC<{
         width={520}
       >
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14, marginTop: 14 }}>
-          <div style={{ fontSize: 13, color: '#64748B' }}>
+          <div style={{ fontSize: 13, color: 'var(--text-muted, #64748B)' }}>
             {lockModal?.level === 'hard'
               ? 'Khóa cứng chặn mọi thao tác ghi, sửa, xóa chứng từ trong kỳ kế toán này.'
               : 'Khóa mềm chặn nhân viên thông thường; Kế toán trưởng/Quản trị viên vẫn điều chỉnh được kèm nhật ký kiểm toán.'}
@@ -583,7 +583,7 @@ export const PeriodLockAndAuditPanel: React.FC<{
         width={500}
       >
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14, marginTop: 14 }}>
-          <div style={{ fontSize: 13, color: '#64748B' }}>
+          <div style={{ fontSize: 13, color: 'var(--text-muted, #64748B)' }}>
             Kỳ kế toán sẽ tự động khóa lại sau khi hết thời gian mở tạm theo giờ Việt Nam.
           </div>
           <div>

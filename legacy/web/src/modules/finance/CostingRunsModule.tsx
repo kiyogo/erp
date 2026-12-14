@@ -118,16 +118,16 @@ export const CostingRunsModule: React.FC<{ method: 'simple' | 'coefficient' }> =
       <div>Dở dang cuối kỳ: {money(result.closingWip)} (nguyên vật liệu {money(result.closingWipMaterial)}, chế biến {money(result.closingWipConversion)})</div>
       {result.fixedUnallocated > 0 && <div style={{ color: '#D97706' }}>Chi phí sản xuất chung cố định không phân bổ {money(result.fixedUnallocated)} tính vào giá vốn hàng bán (sản lượng thấp hơn công suất bình thường).</div>}
       {result.abnormalMaterialLoss > 0 && <div style={{ color: '#D97706' }}>Hao hụt nguyên vật liệu vượt mức {money(result.abnormalMaterialLoss)} tính vào giá vốn hàng bán.</div>}
-      <div style={{ color: '#0F172A' }}>Tổng giá thành {money(result.totalCost)}, {method === 'simple' ? `giá thành đơn vị ${money(result.unitCost)}` : `giá thành 1 đơn vị quy đổi ${money(result.coefficientUnitCost || 0)}`}</div>
+      <div style={{ color: 'var(--text-primary, #0F172A)' }}>Tổng giá thành {money(result.totalCost)}, {method === 'simple' ? `giá thành đơn vị ${money(result.unitCost)}` : `giá thành 1 đơn vị quy đổi ${money(result.coefficientUnitCost || 0)}`}</div>
       {result.productResults && (
         <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-          <thead><tr style={{ textAlign: 'left', color: '#64748B' }}><th>Sản phẩm</th><th>Sản lượng</th><th>Hệ số</th><th style={{ textAlign: 'right' }}>Tổng giá thành</th><th style={{ textAlign: 'right' }}>Giá thành đơn vị</th></tr></thead>
+          <thead><tr style={{ textAlign: 'left', color: 'var(--text-muted, #64748B)' }}><th>Sản phẩm</th><th>Sản lượng</th><th>Hệ số</th><th style={{ textAlign: 'right' }}>Tổng giá thành</th><th style={{ textAlign: 'right' }}>Giá thành đơn vị</th></tr></thead>
           <tbody>{result.productResults.map((row) => <tr key={row.name}><td>{row.name}</td><td>{row.quantity}</td><td>{row.coefficient}</td><td style={{ textAlign: 'right' }}>{money(row.totalCost)}</td><td style={{ textAlign: 'right' }}>{money(row.unitCost)}</td></tr>)}</tbody>
         </table>
       )}
       <table style={{ width: '100%', borderCollapse: 'collapse', marginTop: 8 }}>
-        <thead><tr style={{ textAlign: 'left', color: '#64748B' }}><th>TK</th><th style={{ textAlign: 'right' }}>Nợ</th><th style={{ textAlign: 'right' }}>Có</th><th style={{ paddingLeft: 12 }}>Bút toán gợi ý</th></tr></thead>
-        <tbody>{result.journal.map((line, index) => <tr key={`${line.account}-${index}`}><td>{line.account}</td><td style={{ textAlign: 'right' }}>{line.debit ? line.debit.toLocaleString('vi-VN') : ''}</td><td style={{ textAlign: 'right' }}>{line.credit ? line.credit.toLocaleString('vi-VN') : ''}</td><td style={{ paddingLeft: 12, color: '#64748B' }}>{line.note}</td></tr>)}</tbody>
+        <thead><tr style={{ textAlign: 'left', color: 'var(--text-muted, #64748B)' }}><th>TK</th><th style={{ textAlign: 'right' }}>Nợ</th><th style={{ textAlign: 'right' }}>Có</th><th style={{ paddingLeft: 12 }}>Bút toán gợi ý</th></tr></thead>
+        <tbody>{result.journal.map((line, index) => <tr key={`${line.account}-${index}`}><td>{line.account}</td><td style={{ textAlign: 'right' }}>{line.debit ? line.debit.toLocaleString('vi-VN') : ''}</td><td style={{ textAlign: 'right' }}>{line.credit ? line.credit.toLocaleString('vi-VN') : ''}</td><td style={{ paddingLeft: 12, color: 'var(--text-muted, #64748B)' }}>{line.note}</td></tr>)}</tbody>
       </table>
     </div>
   );
@@ -139,7 +139,7 @@ export const CostingRunsModule: React.FC<{ method: 'simple' | 'coefficient' }> =
   return (
     <div style={{ padding: '16px 10px', width: '100%', boxSizing: 'border-box' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 12, flexWrap: 'wrap', gap: 8 }}>
-        <div style={{ color: '#64748B' }}>{method === 'simple' ? 'Tính giá thành giản đơn: một loại sản phẩm, chi phí tập hợp theo kỳ.' : 'Tính giá thành theo hệ số: nhiều loại sản phẩm cùng quy trình, quy đổi về một loại chuẩn.'}</div>
+        <div style={{ color: 'var(--text-muted, #64748B)' }}>{method === 'simple' ? 'Tính giá thành giản đơn: một loại sản phẩm, chi phí tập hợp theo kỳ.' : 'Tính giá thành theo hệ số: nhiều loại sản phẩm cùng quy trình, quy đổi về một loại chuẩn.'}</div>
         <Button type="primary" icon={<PlusOutlined />} onClick={openCreate} style={{ backgroundColor: '#009688', borderColor: '#009688' }}>Tính giá thành mới</Button>
       </div>
       <div className="transparent-table-card"><KTable dataSource={runs} columns={columns} loading={loading} rowKey="key" pagination={{ pageSize: 8 }} locale={{ emptyText: 'Chưa có kỳ tính giá thành.' }} /></div>

@@ -136,14 +136,14 @@ export const CloudDriveModule: React.FC = () => {
 
   const columns = [
     {
-      title: 'Tên tệp tin & Thư mục',
+      title: 'Tên tệp tin và Thư mục',
       key: 'name',
       render: (_: any, record: EnterpriseDriveFile) => (
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
           {getFileIcon(record.fileType)}
           <div>
-            <div style={{ fontWeight: 700, color: '#0F172A', fontSize: 13 }}>{record.fileName}</div>
-            <div style={{ fontSize: 11.5, color: '#64748B', display: 'flex', alignItems: 'center', gap: 4 }}>
+            <div style={{ fontWeight: 400, color: 'var(--text-primary, #0F172A)', fontSize: 13 }}>{record.fileName}</div>
+            <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)', display: 'flex', alignItems: 'center', gap: 4 }}>
               <FolderOutlined /> Thư mục: {record.folder}
             </div>
           </div>
@@ -162,25 +162,25 @@ export const CloudDriveModule: React.FC = () => {
       dataIndex: 'fileSize',
       key: 'fileSize',
       width: 120,
-      render: (size: string) => <span style={{ fontWeight: 700, color: '#334155' }}>{size}</span>,
+      render: (size: string) => <span style={{ fontWeight: 400, color: 'var(--text-secondary, #475569)' }}>{size}</span>,
     },
     {
-      title: 'Cập nhật & Người tải',
+      title: 'Cập nhật và Người tải',
       key: 'uploader',
       render: (_: any, record: EnterpriseDriveFile) => (
         <div>
-          <div style={{ fontSize: 12.5, color: '#0F172A', fontWeight: 600 }}>{record.uploadedBy}</div>
-          <div style={{ fontSize: 11.5, color: '#64748B' }}>{record.modifiedDate}</div>
+          <div style={{ fontSize: 12.5, color: 'var(--text-primary, #0F172A)', fontWeight: 400 }}>{record.uploadedBy}</div>
+          <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)' }}>{record.modifiedDate}</div>
         </div>
       ),
     },
     {
-      title: 'Bảo mật & Quyền hạn',
+      title: 'Bảo mật và Quyền hạn',
       key: 'security',
       width: 170,
       render: (_: any, record: EnterpriseDriveFile) => (
         <div>
-          <div style={{ fontSize: 11.5, color: '#16A34A', fontWeight: 600, display: 'flex', alignItems: 'center', gap: 4 }}>
+          <div style={{ fontSize: 11.5, color: '#16A34A', fontWeight: 400, display: 'flex', alignItems: 'center', gap: 4 }}>
             <LockOutlined /> {record.encryption}
           </div>
           <Tag color="purple" style={{ marginTop: 2 }}>{record.accessLevel}</Tag>
@@ -194,7 +194,6 @@ export const CloudDriveModule: React.FC = () => {
       render: (_: any, record: EnterpriseDriveFile) => (
         <div style={{ display: 'flex', gap: 6 }}>
           <Button
-            size="small"
             icon={<EyeOutlined />}
             onClick={() => {
               setSelectedFile(record);
@@ -204,7 +203,6 @@ export const CloudDriveModule: React.FC = () => {
             Chi tiết
           </Button>
           <Button
-            size="small"
             type="primary"
             icon={<DownloadOutlined />}
             onClick={() => handleDownload(record)}
@@ -221,32 +219,32 @@ export const CloudDriveModule: React.FC = () => {
     <div style={{ padding: '16px 10px', width: '100%', boxSizing: 'border-box' }}>
       {/* 4 KPI Metric Cards Top Header */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 14, marginBottom: 16 }}>
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B' }}>Tổng số tệp tin lưu trữ</div>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>Tổng số tệp tin lưu trữ</div>
           <div style={{ fontSize: 24, color: '#009688', marginTop: 4 }}>
             {data.length} tệp
           </div>
           <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>Dữ liệu đã tải lên kho tệp</div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B' }}>Số thư mục đang dùng</div>
-          <div style={{ fontSize: 24, color: '#1E40AF', marginTop: 4 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>Số thư mục đang dùng</div>
+          <div style={{ fontSize: 24, color: '#009688', marginTop: 4 }}>
             {new Set(data.map((item) => item.folder).filter(Boolean)).size} thư mục
           </div>
-          <div style={{ fontSize: 11.5, color: '#1E40AF', marginTop: 2 }}>Phân nhóm theo đơn vị và chủ đề</div>
+          <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>Phân nhóm theo đơn vị và chủ đề</div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B' }}>Tài liệu văn phòng</div>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>Tài liệu văn phòng</div>
           <div style={{ fontSize: 24, color: '#16A34A', marginTop: 4 }}>
             {data.filter((item) => ['PDF', 'Word', 'Excel'].includes(item.fileType)).length} tệp
           </div>
           <div style={{ fontSize: 11.5, color: '#16A34A', marginTop: 2 }}>Gồm PDF, Word và Excel</div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B' }}>Tệp nén và mã nguồn</div>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>Tệp nén và mã nguồn</div>
           <div style={{ fontSize: 24, color: '#D97706', marginTop: 4 }}>
             {data.filter((item) => item.fileType === 'ZIP/Code').length} tệp
           </div>
@@ -266,13 +264,12 @@ export const CloudDriveModule: React.FC = () => {
           ].map((tab) => (
             <Button
               key={tab.key}
-              size="small"
               onClick={() => setFileTypeFilter(tab.key)}
               style={{
                 backgroundColor: fileTypeFilter === tab.key ? '#E0F2F1' : '#FFFFFF',
                 borderColor: fileTypeFilter === tab.key ? '#009688' : '#CBD5E1',
                 color: fileTypeFilter === tab.key ? '#00796B' : '#475569',
-                fontWeight: fileTypeFilter === tab.key ? 700 : 500,
+                fontWeight: 400,
               }}
             >
               {tab.label}
@@ -330,7 +327,7 @@ export const CloudDriveModule: React.FC = () => {
           </Form.Item>
           <div style={{ marginTop: -12, marginBottom: 14, display: 'flex', alignItems: 'center', gap: 8 }}>
             <Button icon={<CloudUploadOutlined />} onClick={() => setFilePickerOpen(true)}>Chọn tệp</Button>
-            <span style={{ fontSize: 12, color: '#64748B' }}>{selectedUploadFile ? `${selectedUploadFile.name} · ${formatFileSize(selectedUploadFile.size)}` : 'Chưa chọn tệp từ thiết bị'}</span>
+            <span style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>{selectedUploadFile ? `${selectedUploadFile.name} · ${formatFileSize(selectedUploadFile.size)}` : 'Chưa chọn tệp từ thiết bị'}</span>
           </div>
 
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
@@ -385,39 +382,39 @@ export const CloudDriveModule: React.FC = () => {
       >
         {selectedFile && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-            <div style={{ background: '#F8FAFC', padding: 16, borderRadius: 8, border: '1px solid #E2E8F0' }}>
+            <div style={{ background: 'var(--bg-subtle, #F8FAFC)', padding: 16, borderRadius: 8, border: '1px solid var(--border-color, #E2E8F0)' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                 {getFileIcon(selectedFile.fileType)}
                 <div>
-                  <div style={{ fontSize: 16, fontWeight: 800, color: '#0F172A' }}>
+                  <div style={{ fontSize: 16, fontWeight: 400, color: 'var(--text-primary, #0F172A)' }}>
                     {selectedFile.fileName}
                   </div>
-                  <div style={{ fontSize: 12, color: '#64748B', marginTop: 2 }}>
-                    Dung lượng: <strong>{selectedFile.fileSize}</strong> · Thư mục: <strong>{selectedFile.folder}</strong>
+                  <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>
+                    Dung lượng: <span>{selectedFile.fileSize}</span> · Thư mục: <span>{selectedFile.folder}</span>
                   </div>
                 </div>
               </div>
             </div>
 
             {/* Security & Access */}
-            <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 14 }}>
-              <div style={{ fontSize: 13, fontWeight: 700, color: '#0F172A', marginBottom: 8 }}>
+            <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14 }}>
+              <div style={{ fontSize: 13, fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginBottom: 8 }}>
                 Thông Số Bảo Mật &amp; Phân Quyền:
               </div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 12.5 }}>
-                <div>Thuật toán mã hóa: <strong style={{ color: '#16A34A' }}>{selectedFile.encryption}</strong></div>
+                <div>Thuật toán mã hóa: <span style={{ color: '#16A34A' }}>{selectedFile.encryption}</span></div>
                 <div>Phân quyền truy cập: <Tag color="purple">{selectedFile.accessLevel}</Tag></div>
-                <div>Người tải lên: <strong>{selectedFile.uploadedBy}</strong></div>
-                <div>Ngày cập nhật: <strong>{selectedFile.modifiedDate}</strong></div>
+                <div>Người tải lên: <span>{selectedFile.uploadedBy}</span></div>
+                <div>Ngày cập nhật: <span>{selectedFile.modifiedDate}</span></div>
               </div>
             </div>
 
             {/* Integrity Hash */}
-            <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 14, background: '#F8FAFC' }}>
-              <div style={{ fontSize: 13, fontWeight: 700, color: '#0F172A', marginBottom: 6, display: 'flex', alignItems: 'center', gap: 6 }}>
+            <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14, background: 'var(--bg-subtle, #F8FAFC)' }}>
+              <div style={{ fontSize: 13, fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginBottom: 6, display: 'flex', alignItems: 'center', gap: 6 }}>
                 <SafetyCertificateOutlined /> Mã Băm Toàn Vẹn Dữ Liệu (SHA-256):
               </div>
-              <div style={{ fontFamily: 'monospace', fontSize: 11.5, color: '#334155', wordBreak: 'break-all', background: '#FFFFFF', padding: 8, borderRadius: 6, border: '1px solid #CBD5E1' }}>
+              <div style={{ fontFamily: 'monospace', fontSize: 11.5, color: 'var(--text-secondary, #475569)', wordBreak: 'break-all', background: 'var(--bg-surface, #FFFFFF)', padding: 8, borderRadius: 6, border: '1px solid #CBD5E1' }}>
                 {selectedFile.sha256Hash}
               </div>
             </div>

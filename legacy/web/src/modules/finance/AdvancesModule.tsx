@@ -224,26 +224,26 @@ export const AdvancesModule: React.FC = () => {
 
   const columns = [
     {
-      title: 'Mã phiếu & Thời gian',
+      title: 'Mã phiếu và Thời gian',
       key: 'code',
       render: (_: any, record: EnterpriseAdvanceItem) => (
         <div>
-          <div style={{ fontWeight: 700, color: '#009688', fontSize: 13.5, display: 'flex', alignItems: 'center', gap: 6 }}>
+          <div style={{ fontWeight: 400, color: '#009688', fontSize: 13.5, display: 'flex', alignItems: 'center', gap: 6 }}>
             <DollarOutlined /> {record.code}
           </div>
-          <div style={{ fontSize: 11.5, color: '#2563EB', fontWeight: 600, marginTop: 2 }}>
+          <div style={{ fontSize: 11.5, color: '#009688', fontWeight: 400, marginTop: 2 }}>
             {record.advanceType}
           </div>
         </div>
       ),
     },
     {
-      title: 'Nhân viên & Phòng ban',
+      title: 'Nhân viên và Phòng ban',
       key: 'employeeName',
       render: (_: any, record: EnterpriseAdvanceItem) => (
         <div>
-          <div style={{ fontWeight: 700, color: '#0F172A', fontSize: 13 }}>{record.employeeName}</div>
-          <div style={{ fontSize: 11.5, color: '#64748B' }}>
+          <div style={{ fontWeight: 400, color: 'var(--text-primary, #0F172A)', fontSize: 13 }}>{record.employeeName}</div>
+          <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)' }}>
             Mã: <code>{record.empCode}</code> · {record.department}
           </div>
         </div>
@@ -253,7 +253,7 @@ export const AdvancesModule: React.FC = () => {
       title: 'Mục đích tạm ứng',
       dataIndex: 'purpose',
       key: 'purpose',
-      render: (p: string) => <span style={{ color: '#334155', fontSize: 12.5 }}>{p}</span>,
+      render: (p: string) => <span style={{ color: 'var(--text-secondary, #475569)', fontSize: 12.5 }}>{p}</span>,
     },
     {
       title: 'Số tiền tạm ứng',
@@ -262,8 +262,8 @@ export const AdvancesModule: React.FC = () => {
       width: 160,
       render: (val: number, record: EnterpriseAdvanceItem) => (
         <div>
-          <div style={{ fontWeight: 800, color: '#1E40AF', fontSize: 13.5 }}>Đề nghị: {Number(val).toLocaleString('vi-VN')} ₫</div>
-          <div style={{ color: '#64748B', fontSize: 11.5 }}>Đã cấp: {Number(record.issuedAmount || 0).toLocaleString('vi-VN')} ₫</div>
+          <div style={{ fontWeight: 400, color: '#009688', fontSize: 13.5 }}>Đề nghị: {Number(val).toLocaleString('vi-VN')} ₫</div>
+          <div style={{ color: 'var(--text-muted, #64748B)', fontSize: 11.5 }}>Đã cấp: {Number(record.issuedAmount || 0).toLocaleString('vi-VN')} ₫</div>
         </div>
       ),
     },
@@ -273,7 +273,7 @@ export const AdvancesModule: React.FC = () => {
       width: 180,
       render: (_: any, record: EnterpriseAdvanceItem) => (
         <div>
-          <div style={{ color: '#16A34A', fontWeight: 600 }}>Thực chi: {record.spentAmount.toLocaleString('vi-VN')} ₫</div>
+          <div style={{ color: '#16A34A', fontWeight: 400 }}>Thực chi: {record.spentAmount.toLocaleString('vi-VN')} ₫</div>
           <div style={{ fontSize: 11.5, color: record.balance > 0 ? '#D97706' : '#64748B' }}>
             Còn nợ: {record.balance.toLocaleString('vi-VN')} ₫
           </div>
@@ -286,7 +286,7 @@ export const AdvancesModule: React.FC = () => {
       key: 'settleDeadline',
       width: 130,
       render: (d: string, record: EnterpriseAdvanceItem) => (
-        <span style={{ color: record.status === 'Quá hạn quyết toán' ? '#DC2626' : '#334155', fontWeight: record.status === 'Quá hạn quyết toán' ? 700 : 500 }}>
+        <span style={{ color: record.status === 'Quá hạn quyết toán' ? '#DC2626' : '#334155', fontWeight: 400 }}>
           {d}
         </span>
       ),
@@ -311,7 +311,6 @@ export const AdvancesModule: React.FC = () => {
       width: 110,
       render: (_: any, record: EnterpriseAdvanceItem) => (
         <Button
-          size="small"
           icon={<EyeOutlined />}
           onClick={() => {
             setSelectedAdvance(record);
@@ -328,33 +327,33 @@ export const AdvancesModule: React.FC = () => {
     <div style={{ padding: '16px 10px', width: '100%', boxSizing: 'border-box' }}>
       {/* 4 KPI Metric Cards Top Header */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 14, marginBottom: 16 }}>
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Tổng tiền đã xác nhận cấp</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#1E40AF', marginTop: 4 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Tổng tiền đã xác nhận cấp</div>
+          <div style={{ fontSize: 24, fontWeight: 400, color: '#009688', marginTop: 4 }}>
             {totalAdvanced.toLocaleString('vi-VN')} ₫
           </div>
-          <div style={{ fontSize: 11.5, color: '#1E40AF', marginTop: 2 }}>Tổng số phiếu: {data.length}</div>
+          <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>Tổng số phiếu: {data.length}</div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Thực chi đã quyết toán nội bộ</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#16A34A', marginTop: 4 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Thực chi đã quyết toán nội bộ</div>
+          <div style={{ fontSize: 24, fontWeight: 400, color: '#16A34A', marginTop: 4 }}>
             {totalSettled.toLocaleString('vi-VN')} ₫
           </div>
           <div style={{ fontSize: 11.5, color: '#16A34A', marginTop: 2 }}>Đã ghi nhận quyết toán nội bộ</div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Công nợ tạm ứng đang theo dõi</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#D97706', marginTop: 4 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Công nợ tạm ứng đang theo dõi</div>
+          <div style={{ fontSize: 24, fontWeight: 400, color: '#D97706', marginTop: 4 }}>
             {totalPending.toLocaleString('vi-VN')} ₫
           </div>
           <div style={{ fontSize: 11.5, color: '#D97706', marginTop: 2 }}>Thời hạn nộp chứng từ quyết toán: 15 ngày</div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Tạm ứng quá hạn thanh quyết toán</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: overdueCount > 0 ? '#DC2626' : '#16A34A', marginTop: 4 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Tạm ứng quá hạn thanh quyết toán</div>
+          <div style={{ fontSize: 24, fontWeight: 400, color: overdueCount > 0 ? '#DC2626' : '#16A34A', marginTop: 4 }}>
             {overdueCount} Khoản quá hạn
           </div>
           <div style={{ fontSize: 11.5, color: overdueCount > 0 ? '#DC2626' : '#16A34A', marginTop: 2 }}>Tính theo hạn ghi trên phiếu tạm ứng</div>
@@ -366,20 +365,19 @@ export const AdvancesModule: React.FC = () => {
         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
           {[
             { key: 'all', label: 'Tất cả phiếu tạm ứng' },
-            { key: 'Chờ cấp tạm ứng', label: 'Chờ cấp tiền', icon: <ClockCircleOutlined style={{ color: '#64748B' }} /> },
+            { key: 'Chờ cấp tạm ứng', label: 'Chờ cấp tiền', icon: <ClockCircleOutlined style={{ color: 'var(--text-muted, #64748B)' }} /> },
             { key: 'Chờ thanh quyết toán', label: 'Chờ quyết toán', icon: <ClockCircleOutlined style={{ color: '#F59E0B' }} /> },
             { key: 'settled', label: 'Đã quyết toán', icon: <CheckCircleOutlined style={{ color: '#10B981' }} /> },
             { key: 'Quá hạn quyết toán', label: 'Quá hạn hoàn ứng', icon: <WarningOutlined style={{ color: '#F59E0B' }} /> },
           ].map((tab) => (
             <Button
               key={tab.key}
-              size="small"
               onClick={() => setStatusFilter(tab.key)}
               style={{
                 backgroundColor: statusFilter === tab.key ? '#E0F2F1' : '#FFFFFF',
                 borderColor: statusFilter === tab.key ? '#009688' : '#CBD5E1',
                 color: statusFilter === tab.key ? '#00796B' : '#475569',
-                fontWeight: statusFilter === tab.key ? 700 : 500,
+                fontWeight: 400,
               }}
             >
               {tab.label}
@@ -495,11 +493,11 @@ export const AdvancesModule: React.FC = () => {
       >
         {selectedAdvance && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-            <div style={{ background: '#F8FAFC', padding: 16, borderRadius: 8, border: '1px solid #E2E8F0' }}>
+            <div style={{ background: 'var(--bg-subtle, #F8FAFC)', padding: 16, borderRadius: 8, border: '1px solid var(--border-color, #E2E8F0)' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <div>
-                  <div style={{ fontSize: 13, color: '#009688', fontWeight: 800 }}>{selectedAdvance.code}</div>
-                  <div style={{ fontSize: 17, fontWeight: 800, color: '#0F172A', marginTop: 4 }}>
+                  <div style={{ fontSize: 13, color: '#009688', fontWeight: 400 }}>{selectedAdvance.code}</div>
+                  <div style={{ fontSize: 17, fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginTop: 4 }}>
                     {selectedAdvance.employeeName}
                   </div>
                 </div>
@@ -507,54 +505,54 @@ export const AdvancesModule: React.FC = () => {
                   {statusOf(selectedAdvance)}
                 </Tag>
               </div>
-              <div style={{ fontSize: 12, color: '#64748B', marginTop: 4 }}>
+              <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 4 }}>
                 {selectedAdvance.department} (Mã: {selectedAdvance.empCode}) · Hạn quyết toán: {selectedAdvance.settleDeadline}
               </div>
             </div>
 
             {/* Advance numbers summary */}
-            <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 14 }}>
-              <div style={{ fontSize: 13, fontWeight: 700, color: '#0F172A', marginBottom: 10 }}>
+            <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14 }}>
+              <div style={{ fontSize: 13, fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginBottom: 10 }}>
                 Đối Chiếu Số Liệu Tạm Ứng (TK 141):
               </div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8, fontSize: 12.5 }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                  <span style={{ color: '#64748B' }}>Số tiền đã cấp:</span>
-                  <strong style={{ color: '#1E40AF', fontSize: 14 }}>{Number(selectedAdvance.issuedAmount || 0).toLocaleString('vi-VN')} ₫</strong>
+                  <span style={{ color: 'var(--text-muted, #64748B)' }}>Số tiền đã cấp:</span>
+                  <span style={{ color: '#009688', fontSize: 14 }}>{Number(selectedAdvance.issuedAmount || 0).toLocaleString('vi-VN')} ₫</span>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                  <span style={{ color: '#64748B' }}>Số tiền đề nghị:</span>
-                  <strong style={{ color: '#334155', fontSize: 14 }}>{Number(selectedAdvance.advancedAmount).toLocaleString('vi-VN')} ₫</strong>
+                  <span style={{ color: 'var(--text-muted, #64748B)' }}>Số tiền đề nghị:</span>
+                  <span style={{ color: 'var(--text-secondary, #475569)', fontSize: 14 }}>{Number(selectedAdvance.advancedAmount).toLocaleString('vi-VN')} ₫</span>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                  <span style={{ color: '#64748B' }}>Thực chi theo hóa đơn:</span>
-                  <strong style={{ color: '#16A34A', fontSize: 14 }}>{selectedAdvance.spentAmount.toLocaleString('vi-VN')} ₫</strong>
+                  <span style={{ color: 'var(--text-muted, #64748B)' }}>Thực chi theo hóa đơn:</span>
+                  <span style={{ color: '#16A34A', fontSize: 14 }}>{selectedAdvance.spentAmount.toLocaleString('vi-VN')} ₫</span>
                 </div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', borderTop: '1px solid #E2E8F0', paddingTop: 8 }}>
-                  <span style={{ color: '#0F172A', fontWeight: 700 }}>Chênh lệch thừa/thiếu:</span>
-                  <strong style={{ color: selectedAdvance.balance > 0 ? '#D97706' : '#16A34A', fontSize: 15 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', borderTop: '1px solid var(--border-color, #E2E8F0)', paddingTop: 8 }}>
+                  <span style={{ color: 'var(--text-primary, #0F172A)', fontWeight: 400 }}>Chênh lệch thừa/thiếu:</span>
+                  <span style={{ color: selectedAdvance.balance > 0 ? '#D97706' : '#16A34A', fontSize: 15 }}>
                     {selectedAdvance.balance > 0
                       ? `${selectedAdvance.settledAt ? 'Nhân viên đã nộp lại' : 'Nhân viên cần hoàn'}: ${selectedAdvance.balance.toLocaleString('vi-VN')} ₫`
                       : selectedAdvance.balance < 0
                         ? `${selectedAdvance.settledAt ? 'Công ty đã chi bù' : 'Công ty cần thanh toán thêm'}: ${Math.abs(selectedAdvance.balance).toLocaleString('vi-VN')} ₫`
                         : 'Không còn chênh lệch'}
-                  </strong>
+                  </span>
                 </div>
               </div>
             </div>
 
             {/* Invoices breakdown */}
-            <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 14, background: '#F8FAFC' }}>
-              <div style={{ fontSize: 13, fontWeight: 700, color: '#0F172A', marginBottom: 6, display: 'flex', alignItems: 'center', gap: 6 }}>
+            <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14, background: 'var(--bg-subtle, #F8FAFC)' }}>
+              <div style={{ fontSize: 13, fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginBottom: 6, display: 'flex', alignItems: 'center', gap: 6 }}>
                 <AuditOutlined /> Bảng Kê / Tham Chiếu Chứng Từ:
               </div>
-              <div style={{ fontSize: 12.5, color: '#334155', fontStyle: 'italic', background: '#FFFFFF', padding: '10px 12px', borderRadius: 4, border: '1px solid #E2E8F0' }}>
+              <div style={{ fontSize: 12.5, color: 'var(--text-secondary, #475569)', fontStyle: 'italic', background: 'var(--bg-surface, #FFFFFF)', padding: '10px 12px', borderRadius: 4, border: '1px solid var(--border-color, #E2E8F0)' }}>
                 {selectedAdvance.invoicesSummary || 'Chưa ghi nhận bảng kê hoặc số chứng từ.'}
               </div>
             </div>
 
             {(selectedAdvance.disbursementReference || selectedAdvance.settlementVoucherCode) && (
-              <div style={{ fontSize: 12.5, color: '#334155', display: 'flex', flexDirection: 'column', gap: 4 }}>
+              <div style={{ fontSize: 12.5, color: 'var(--text-secondary, #475569)', display: 'flex', flexDirection: 'column', gap: 4 }}>
                 {selectedAdvance.disbursementReference && <div>Phiếu chi tạm ứng: {selectedAdvance.disbursementReference}</div>}
                 {selectedAdvance.expenseAccount && <div>Quyết toán ghi Nợ {selectedAdvance.expenseAccount}{selectedAdvance.vatAmount ? `, Nợ 1331 ${Number(selectedAdvance.vatAmount).toLocaleString('vi-VN')} ₫` : ''}, Có 141</div>}
                 {selectedAdvance.settlementVoucherCode && <div>Phiếu xử lý chênh lệch: {selectedAdvance.settlementVoucherCode}</div>}

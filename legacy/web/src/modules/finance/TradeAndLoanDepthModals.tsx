@@ -91,21 +91,21 @@ export const LoanMaturityAndAccrualBar: React.FC<{
   return (
     <div style={{ marginBottom: 14, display: 'flex', flexDirection: 'column', gap: 10 }}>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(195px, 1fr))', gap: 10 }}>
-        <Card style={{ borderRadius: 8, border: '1px solid #E2E8F0' }}>
-          <div style={{ fontSize: 12, color: '#64748B' }}>Nợ vay ngắn hạn đến 12 tháng (TK 3411)</div>
-          <div style={{ fontSize: 17, color: '#0F172A', marginTop: 4 }}>{fmtVnd(s?.totalBorrowShortTermVnd)}</div>
+        <Card style={{ borderRadius: 8, border: '1px solid var(--border-color, #E2E8F0)' }}>
+          <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>Nợ vay ngắn hạn đến 12 tháng (TK 3411)</div>
+          <div style={{ fontSize: 17, color: 'var(--text-primary, #0F172A)', marginTop: 4 }}>{fmtVnd(s?.totalBorrowShortTermVnd)}</div>
         </Card>
-        <Card style={{ borderRadius: 8, border: '1px solid #E2E8F0' }}>
-          <div style={{ fontSize: 12, color: '#64748B' }}>Nợ vay dài hạn trên 12 tháng (TK 3412)</div>
+        <Card style={{ borderRadius: 8, border: '1px solid var(--border-color, #E2E8F0)' }}>
+          <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>Nợ vay dài hạn trên 12 tháng (TK 3412)</div>
           <div style={{ fontSize: 17, color: '#009688', marginTop: 4 }}>{fmtVnd(s?.totalBorrowLongTermVnd)}</div>
         </Card>
-        <Card style={{ borderRadius: 8, border: '1px solid #E2E8F0' }}>
-          <div style={{ fontSize: 12, color: '#64748B' }}>Dự báo gốc và lãi 30 ngày tới</div>
+        <Card style={{ borderRadius: 8, border: '1px solid var(--border-color, #E2E8F0)' }}>
+          <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>Dự báo gốc và lãi 30 ngày tới</div>
           <div style={{ fontSize: 17, color: '#D97706', marginTop: 4 }}>{fmtVnd(s?.forecast30d?.totalVnd)}</div>
-          <div style={{ fontSize: 11.5, color: '#64748B' }}>6 tháng: {fmtVnd(s?.forecast6m?.totalVnd)}</div>
+          <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)' }}>6 tháng: {fmtVnd(s?.forecast6m?.totalVnd)}</div>
         </Card>
-        <Card style={{ borderRadius: 8, border: '1px solid #E2E8F0' }}>
-          <div style={{ fontSize: 12, color: '#64748B' }}>Đối chiếu Sổ Cái TK 341</div>
+        <Card style={{ borderRadius: 8, border: '1px solid var(--border-color, #E2E8F0)' }}>
+          <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>Đối chiếu Sổ Cái TK 341</div>
           <div style={{ marginTop: 6, display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
             {s ? (
               <Tag color={s.reconciled ? 'success' : 'warning'}>
@@ -152,7 +152,7 @@ export const LoanMaturityAndAccrualBar: React.FC<{
         width={560}
       >
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12, marginTop: 14 }}>
-          <div style={{ fontSize: 13, color: '#64748B' }}>
+          <div style={{ fontSize: 13, color: 'var(--text-muted, #64748B)' }}>
             Ghi nhận tự động bút toán Nợ TK 635 (hoặc TK lãi vay của khế ước) / Có TK 335 vào Sổ Cái với cơ chế chống trùng kỳ.
           </div>
           <div>
@@ -439,7 +439,7 @@ export const MultiOptionQuoteAndHandoverModal: React.FC<{
         {doc && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 14, marginTop: 14 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-              <span style={{ fontSize: 13, color: '#64748B' }}>
+              <span style={{ fontSize: 13, color: 'var(--text-muted, #64748B)' }}>
                 Khách hàng: {doc.partnerName} · So sánh nhiều phương án chiết khấu và in nhanh Biên bản bàn giao hoặc Phiếu bảo hành.
               </span>
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
@@ -466,17 +466,17 @@ export const MultiOptionQuoteAndHandoverModal: React.FC<{
             {options.map((opt, idx) => {
               const s = summary.find((x) => x.optionId === opt.optionId);
               return (
-                <Card key={opt.optionId || idx} title={opt.title} style={{ borderRadius: 8, border: '1px solid #E2E8F0' }}>
+                <Card key={opt.optionId || idx} title={opt.title} style={{ borderRadius: 8, border: '1px solid var(--border-color, #E2E8F0)' }}>
                   <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr 1fr 40px', gap: 10, alignItems: 'end', marginBottom: 10 }}>
                     <div>
-                      <div style={{ fontSize: 12.5, color: '#64748B', marginBottom: 4 }}>Tên phương án</div>
+                      <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', marginBottom: 4 }}>Tên phương án</div>
                       <Input
                         value={opt.title}
                         onChange={(e) => setOptions((prev) => prev.map((o, i) => (i === idx ? { ...o, title: e.target.value } : o)))}
                       />
                     </div>
                     <div>
-                      <div style={{ fontSize: 12.5, color: '#64748B', marginBottom: 4 }}>Chiết khấu phương án (%)</div>
+                      <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', marginBottom: 4 }}>Chiết khấu phương án (%)</div>
                       <Input
                         type="number"
                         min={0}
@@ -486,7 +486,7 @@ export const MultiOptionQuoteAndHandoverModal: React.FC<{
                       />
                     </div>
                     <div>
-                      <div style={{ fontSize: 12.5, color: '#64748B', marginBottom: 4 }}>Thuế suất GTGT (%)</div>
+                      <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', marginBottom: 4 }}>Thuế suất GTGT (%)</div>
                       <Input
                         type="number"
                         min={0}
@@ -503,7 +503,7 @@ export const MultiOptionQuoteAndHandoverModal: React.FC<{
                     />
                   </div>
                   {s && (
-                    <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', fontSize: 13, color: '#0F172A' }}>
+                    <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', fontSize: 13, color: 'var(--text-primary, #0F172A)' }}>
                       <span>Tiền hàng: {fmtVnd(s.subTotalVnd)}</span>
                       <span>Chiết khấu: -{fmtVnd(s.optionDiscountVnd)}</span>
                       <span>Thuế GTGT: {fmtVnd(s.vatAmountVnd)}</span>
@@ -577,16 +577,16 @@ export const GrniLandedCostModal: React.FC<{ open: boolean; onClose: () => void;
   return (
     <Modal title="Phân bổ chi phí mua hàng và Chênh lệch giá GRNI (TK 1562 và TK 632)" open={open} onCancel={onClose} footer={null} width={1040} style={{ top: 40, maxWidth: '96vw' }}>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 14, marginTop: 14 }}>
-        <div style={{ fontSize: 13, color: '#64748B' }}>
+        <div style={{ fontSize: 13, color: 'var(--text-muted, #64748B)' }}>
           Phân bổ chi phí vận chuyển, hải quan, bốc xếp hoặc chênh lệch giá khi hóa đơn về sau nhập kho (GRNI) theo tỷ lệ hàng còn tồn (TK 1562) và hàng đã bán (TK 632) bằng số nguyên lớn BigInt không lệch 1 đồng.
         </div>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 10 }}>
           <div>
-            <div style={{ fontSize: 12.5, color: '#64748B', marginBottom: 4 }}>Tổng chi phí hoặc chênh lệch (VND)</div>
+            <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', marginBottom: 4 }}>Tổng chi phí hoặc chênh lệch (VND)</div>
             <Input type="number" value={totalExtraCost} onChange={(e) => setTotalExtraCost(e.target.value)} placeholder="VD: 1500000" />
           </div>
           <div>
-            <div style={{ fontSize: 12.5, color: '#64748B', marginBottom: 4 }}>Tiêu thức phân bổ</div>
+            <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', marginBottom: 4 }}>Tiêu thức phân bổ</div>
             <Select
               value={method}
               onChange={(v: any) => setMethod(v)}
@@ -599,7 +599,7 @@ export const GrniLandedCostModal: React.FC<{ open: boolean; onClose: () => void;
             />
           </div>
           <div>
-            <div style={{ fontSize: 12.5, color: '#64748B', marginBottom: 4 }}>TK Có đối ứng</div>
+            <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', marginBottom: 4 }}>TK Có đối ứng</div>
             <Select
               value={creditAccount}
               onChange={(v: any) => setCreditAccount(String(v))}
@@ -612,7 +612,7 @@ export const GrniLandedCostModal: React.FC<{ open: boolean; onClose: () => void;
             />
           </div>
           <div>
-            <div style={{ fontSize: 12.5, color: '#64748B', marginBottom: 4 }}>Ngày hạch toán</div>
+            <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', marginBottom: 4 }}>Ngày hạch toán</div>
             <Input type="date" value={entryDate} onChange={(e) => setEntryDate(e.target.value)} />
           </div>
         </div>
@@ -620,7 +620,7 @@ export const GrniLandedCostModal: React.FC<{ open: boolean; onClose: () => void;
         <Input value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Diễn giải bút toán phân bổ..." />
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-          <div style={{ display: 'grid', gridTemplateColumns: '110px 1.6fr 95px 95px 125px 125px 36px', gap: 6, fontSize: 12, color: '#64748B' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: '110px 1.6fr 95px 95px 125px 125px 36px', gap: 6, fontSize: 12, color: 'var(--text-muted, #64748B)' }}>
             <span>Mã hàng</span><span>Tên mặt hàng</span><span>SL nhập</span><span>SL đã bán</span><span>Đơn giá nhập</span><span>Nhập tay (VND)</span><span />
           </div>
           {items.map((it, idx) => (
@@ -810,7 +810,7 @@ export const ExcelMigrationBundleCard: React.FC<{ onCommitted?: () => void }> = 
     <Card title="Chuyển đổi dữ liệu trọn gói từ 1 tệp Excel và Hoàn tác đợt nhập" style={{ borderRadius: 8 }}>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
-          <span style={{ fontSize: 13, color: '#64748B' }}>
+          <span style={{ fontSize: 13, color: 'var(--text-muted, #64748B)' }}>
             Nhập đồng thời Danh mục, Số dư đầu kỳ, Tài sản cố định và Chi phí trả trước từ 1 tệp Excel nhiều sheet, kiểm tra cân đối Nợ = Có trước khi ghi và cho phép Hoàn tác toàn bộ đợt nhập.
           </span>
           <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>

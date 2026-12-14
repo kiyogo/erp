@@ -659,8 +659,8 @@ export const SyncedEInvoiceQueue: React.FC<{
               width: 185,
               render: (code: string, r: TaxHubEInvoice) => (
                 <div>
-                  <div style={{ color: '#0F172A' }}>{code}</div>
-                  <div style={{ fontSize: 12, color: '#64748B' }}>{r.appCode || 'API'}</div>
+                  <div style={{ color: 'var(--text-primary, #0F172A)' }}>{code}</div>
+                  <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>{r.appCode || 'API'}</div>
                 </div>
               ),
             },
@@ -669,8 +669,8 @@ export const SyncedEInvoiceQueue: React.FC<{
               key: 'buyer',
               render: (_: unknown, r: TaxHubEInvoice) => (
                 <div>
-                  <div style={{ color: '#0F172A' }}>{r.buyer?.name || 'Bán cho người tiêu dùng'}</div>
-                  <div style={{ fontSize: 12, color: '#64748B' }}>
+                  <div style={{ color: 'var(--text-primary, #0F172A)' }}>{r.buyer?.name || 'Bán cho người tiêu dùng'}</div>
+                  <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>
                     MST: {r.buyer?.taxCode || 'Không có'}
                     {r.buyer?.internalUsername ? ` · Đối soát: ${r.buyer.internalUsername}` : ''}
                   </div>
@@ -750,7 +750,7 @@ export const SyncedEInvoiceQueue: React.FC<{
                     </>
                   )}
                   {r.status === 'voided_draft' && (
-                    <span style={{ fontSize: 12, color: '#64748B' }}>Không xuất HĐ</span>
+                    <span style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>Không xuất HĐ</span>
                   )}
                   {['queued', 'processing', 'issued'].includes(r.status) && (
                     <Button icon={<SyncOutlined />} disabled={submitting} onClick={() => void runAction(r, 'sync')}>
@@ -795,7 +795,7 @@ export const SyncedEInvoiceQueue: React.FC<{
           ]}
         />
       </div>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, fontSize: 12.5, color: '#64748B' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>
         <span>Hiển thị {rows.length} / {pagination.total} hóa đơn (Trang {pagination.page} / {pagination.totalPages})</span>
         <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
           <Select
@@ -883,7 +883,7 @@ export const SyncedEInvoiceQueue: React.FC<{
         width={560}
       >
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14, marginTop: 14 }}>
-          <div style={{ fontSize: 13, color: '#64748B' }}>
+          <div style={{ fontSize: 13, color: 'var(--text-muted, #64748B)' }}>
             {reasonModal?.action === 'replace'
               ? 'Yêu cầu thay thế sẽ được gửi tới nhà cung cấp hóa đơn điện tử để lập hóa đơn thay thế theo quy định.'
               : 'Yêu cầu điều chỉnh sẽ được gửi tới nhà cung cấp hóa đơn điện tử để lập hóa đơn điều chỉnh theo quy định.'}
@@ -1010,12 +1010,12 @@ export const SyncedEInvoiceLookup: React.FC<{ internalDrafts?: InternalDraftLook
         <Button type="primary" icon={<SearchOutlined />} style={PRIMARY_BTN} disabled={loading} onClick={() => void search()}>Tra cứu</Button>
       </div>
       {syncedResult && (
-        <div style={{ border: '1px solid #E2E8F0', borderRadius: 6, padding: 14, display: 'flex', flexDirection: 'column', gap: 10, fontSize: 13 }}>
+        <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 6, padding: 14, display: 'flex', flexDirection: 'column', gap: 10, fontSize: 13 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
             <span>Nguồn: Hóa đơn đồng bộ API ({syncedResult.appCode || 'Tax Hub'})</span>
             <Tag color={getSyncedEInvoiceStatusMeta(syncedResult).color}>{getSyncedEInvoiceStatusMeta(syncedResult).label}</Tag>
           </div>
-          <div style={{ color: '#64748B', fontSize: 12 }}>{getSyncedEInvoiceStatusMeta(syncedResult).legalNote}</div>
+          <div style={{ color: 'var(--text-muted, #64748B)', fontSize: 12 }}>{getSyncedEInvoiceStatusMeta(syncedResult).legalNote}</div>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
             <span>Mã tham chiếu: {syncedResult.referenceCode}</span>
             <span>Môi trường: Production</span>
@@ -1035,7 +1035,7 @@ export const SyncedEInvoiceLookup: React.FC<{ internalDrafts?: InternalDraftLook
         </div>
       )}
       {internalResult && (
-        <div style={{ border: '1px solid #E2E8F0', borderRadius: 6, padding: 14, display: 'flex', flexDirection: 'column', gap: 10, fontSize: 13 }}>
+        <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 6, padding: 14, display: 'flex', flexDirection: 'column', gap: 10, fontSize: 13 }}>
           <Alert
             type="warning"
             showIcon

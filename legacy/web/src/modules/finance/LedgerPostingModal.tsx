@@ -82,9 +82,9 @@ export const LedgerPostingModal: React.FC<Props> = ({ target, onClose, onPosted 
     <Modal title={`Ghi sổ cái ${target?.title || ''}`} open={!!target} onCancel={onClose} footer={null} width={760}>
       <div style={{ marginTop: 14 }}>
         <Alert type="info" showIcon message="Bút toán dựng từ chứng từ; đổi mã tài khoản chi tiết nếu danh mục của bạn khác. Đã ghi sổ thì không ghi lại. Không ghi sổ cả đơn bán và hóa đơn đầu ra của cùng một giao dịch vì doanh thu sẽ bị ghi hai lần." />
-        {meta && <div style={{ margin: '12px 0', color: '#64748B' }}>Số chứng từ {meta.voucherCode}, ngày hạch toán {meta.entryDate}, tổng {formatMoney(meta.amount)} ₫</div>}
+        {meta && <div style={{ margin: '12px 0', color: 'var(--text-muted, #64748B)' }}>Số chứng từ {meta.voucherCode}, ngày hạch toán {meta.entryDate}, tổng {formatMoney(meta.amount)} ₫</div>}
         <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-          <thead><tr style={{ color: '#64748B', textAlign: 'left' }}><th style={{ width: 150 }}>Tài khoản</th><th style={{ textAlign: 'right' }}>Nợ</th><th style={{ textAlign: 'right' }}>Có</th><th style={{ paddingLeft: 12 }}>Nội dung</th></tr></thead>
+          <thead><tr style={{ color: 'var(--text-muted, #64748B)', textAlign: 'left' }}><th style={{ width: 150 }}>Tài khoản</th><th style={{ textAlign: 'right' }}>Nợ</th><th style={{ textAlign: 'right' }}>Có</th><th style={{ paddingLeft: 12 }}>Nội dung</th></tr></thead>
           <tbody>
             {linesPager.pageItems.map((line, pageIdx) => {
               const index = linesPager.startIndex + pageIdx;
@@ -95,14 +95,14 @@ export const LedgerPostingModal: React.FC<Props> = ({ target, onClose, onPosted 
                   </td>
                   <td style={{ textAlign: 'right' }}>{formatMoney(line.debit)}</td>
                   <td style={{ textAlign: 'right' }}>{formatMoney(line.credit)}</td>
-                  <td style={{ paddingLeft: 12, color: '#64748B' }}>{line.note}</td>
+                  <td style={{ paddingLeft: 12, color: 'var(--text-muted, #64748B)' }}>{line.note}</td>
                 </tr>
               );
             })}
           </tbody>
         </table>
         <DialogPaginationBar current={linesPager.page} pageSize={linesPager.pageSize} total={linesPager.total} unitLabel="dòng bút toán" onChange={linesPager.onChange} />
-        {loading && <div style={{ color: '#64748B', marginTop: 12 }}>Đang dựng bút toán...</div>}
+        {loading && <div style={{ color: 'var(--text-muted, #64748B)', marginTop: 12 }}>Đang dựng bút toán...</div>}
         <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 18 }}>
           <Button onClick={onClose}>Hủy</Button>
           <Button type="primary" loading={saving} disabled={!lines.length} onClick={() => void submit()} style={{ backgroundColor: '#009688', borderColor: '#009688' }}>Ghi sổ cái</Button>

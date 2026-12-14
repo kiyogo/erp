@@ -453,26 +453,26 @@ export const InsuranceModule: React.FC = () => {
             dataSource={laborList}
             columns={[
               {
-                title: 'Mã NV & Họ tên',
+                title: 'Mã NV và Họ tên',
                 key: 'name',
                 width: 210,
                 render: (_: any, r: InsuranceLaborItem) => (
                   <div>
-                    <strong style={{ color: '#0F172A', fontSize: 13.5 }}>{r.fullName}</strong>
+                    <span style={{ color: 'var(--text-primary, #0F172A)', fontSize: 13.5 }}>{r.fullName}</span>
                     <div style={{ fontSize: 11.5, color: '#009688' }}>{r.empCode} · {r.dept}</div>
                   </div>
                 ),
               },
               {
-                title: 'Số Sổ BHXH & Mã BHYT',
+                title: 'Số Sổ BHXH và Mã BHYT',
                 key: 'insNumber',
                 width: 200,
                 render: (_: any, r: InsuranceLaborItem) => (
                   <div style={{ fontSize: 12 }}>
                     <div>
-                      Sổ: <strong style={{ color: '#2563EB' }}>{r.socialInsNumber}</strong>
+                      Sổ: <span style={{ color: '#009688' }}>{r.socialInsNumber}</span>
                     </div>
-                    <div style={{ color: '#64748B', marginTop: 2 }}>BHYT: {r.healthInsNumber}</div>
+                    <div style={{ color: 'var(--text-muted, #64748B)', marginTop: 2 }}>BHYT: {r.healthInsNumber}</div>
                   </div>
                 ),
               },
@@ -482,7 +482,7 @@ export const InsuranceModule: React.FC = () => {
                 key: 'salaryBase',
                 width: 170,
                 render: (sal: number) => (
-                  <span style={{ fontWeight: 700, color: '#16A34A', fontSize: 13 }}>
+                  <span style={{ fontWeight: 400, color: '#16A34A', fontSize: 13 }}>
                     {sal.toLocaleString('vi-VN')} ₫
                   </span>
                 ),
@@ -491,14 +491,14 @@ export const InsuranceModule: React.FC = () => {
                 title: 'Cơ sở KCB Ban đầu',
                 dataIndex: 'hospitalClinic',
                 key: 'hospitalClinic',
-                render: (h: string) => <span style={{ fontSize: 12, color: '#334155' }}>{h}</span>,
+                render: (h: string) => <span style={{ fontSize: 12, color: 'var(--text-secondary, #475569)' }}>{h}</span>,
               },
               {
                 title: 'Ngày bắt đầu',
                 dataIndex: 'startDate',
                 key: 'startDate',
                 width: 120,
-                render: (d: string) => <span style={{ fontSize: 12, color: '#64748B' }}>{d}</span>,
+                render: (d: string) => <span style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>{d}</span>,
               },
               {
                 title: 'Trạng thái',
@@ -519,7 +519,6 @@ export const InsuranceModule: React.FC = () => {
                 width: 100,
                 render: (_: any, r: InsuranceLaborItem) => (
                   <Button
-                    size="small"
                     icon={<EyeOutlined />}
                     onClick={() => {
                       setSelectedLabor(r);
@@ -548,19 +547,19 @@ export const InsuranceModule: React.FC = () => {
                 key: 'd02Code',
                 width: 170,
                 render: (c: string) => (
-                  <span style={{ fontWeight: 700, color: '#009688', fontFamily: 'monospace' }}>
+                  <span style={{ fontWeight: 400, color: '#009688', fontFamily: 'monospace' }}>
                     {c}
                   </span>
                 ),
               },
               {
-                title: 'Nhân viên & Mã',
+                title: 'Nhân viên và Mã',
                 key: 'emp',
                 width: 200,
                 render: (_: any, r: InsuranceAdjustmentItem) => (
                   <div>
-                    <strong style={{ color: '#0F172A', fontSize: 13.5 }}>{r.empName}</strong>
-                    <div style={{ fontSize: 11.5, color: '#64748B' }}>{r.empCode}</div>
+                    <span style={{ color: 'var(--text-primary, #0F172A)', fontSize: 13.5 }}>{r.empName}</span>
+                    <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)' }}>{r.empCode}</div>
                   </div>
                 ),
               },
@@ -584,19 +583,19 @@ export const InsuranceModule: React.FC = () => {
                 render: (_: any, r: InsuranceAdjustmentItem) => (
                   <div style={{ fontSize: 12 }}>
                     <span>{r.oldSalary.toLocaleString('vi-VN')} ₫</span>
-                    <span style={{ color: '#2563EB', fontWeight: 700, margin: '0 6px' }}>➔</span>
-                    <strong style={{ color: '#16A34A' }}>{r.newSalary.toLocaleString('vi-VN')} ₫</strong>
+                    <span style={{ color: '#009688', fontWeight: 400, margin: '0 6px' }}>➔</span>
+                    <span style={{ color: '#16A34A' }}>{r.newSalary.toLocaleString('vi-VN')} ₫</span>
                   </div>
                 ),
               },
               {
-                title: 'Kỳ áp dụng & Ngày nộp',
+                title: 'Kỳ áp dụng và Ngày nộp',
                 key: 'time',
                 width: 180,
                 render: (_: any, r: InsuranceAdjustmentItem) => (
                   <div style={{ fontSize: 12 }}>
-                    <div style={{ fontWeight: 600, color: '#0F172A' }}>{r.effectiveMonth}</div>
-                    <div style={{ fontSize: 11, color: '#64748B' }}>Ngày nộp: {r.filingDate}</div>
+                    <div style={{ fontWeight: 400, color: 'var(--text-primary, #0F172A)' }}>{r.effectiveMonth}</div>
+                    <div style={{ fontSize: 11, color: 'var(--text-muted, #64748B)' }}>Ngày nộp: {r.filingDate}</div>
                   </div>
                 ),
               },
@@ -629,14 +628,14 @@ export const InsuranceModule: React.FC = () => {
                 dataIndex: 'claimCode',
                 key: 'claimCode',
                 width: 140,
-                render: (c: string) => <strong style={{ color: '#009688' }}>{c}</strong>,
+                render: (c: string) => <span style={{ color: '#009688' }}>{c}</span>,
               },
               {
                 title: 'Họ tên người hưởng',
                 dataIndex: 'empName',
                 key: 'empName',
                 width: 180,
-                render: (n: string) => <strong style={{ color: '#0F172A' }}>{n}</strong>,
+                render: (n: string) => <span style={{ color: 'var(--text-primary, #0F172A)' }}>{n}</span>,
               },
               {
                 title: 'Loại chế độ trợ cấp',
@@ -655,7 +654,7 @@ export const InsuranceModule: React.FC = () => {
                 dataIndex: 'leaveDays',
                 key: 'leaveDays',
                 width: 140,
-                render: (days: number) => <strong>{days} ngày</strong>,
+                render: (days: number) => <span>{days} ngày</span>,
               },
               {
                 title: 'Số tiền trợ cấp BHXH',
@@ -663,7 +662,7 @@ export const InsuranceModule: React.FC = () => {
                 key: 'calculatedAmount',
                 width: 170,
                 render: (amt: number) => (
-                  <span style={{ fontWeight: 800, color: '#16A34A', fontSize: 13.5 }}>
+                  <span style={{ fontWeight: 400, color: '#16A34A', fontSize: 13.5 }}>
                     {amt.toLocaleString('vi-VN')} ₫
                   </span>
                 ),
@@ -672,7 +671,7 @@ export const InsuranceModule: React.FC = () => {
                 title: 'Tài khoản nhận trợ cấp',
                 dataIndex: 'bankAccount',
                 key: 'bankAccount',
-                render: (acc: string) => <span style={{ fontSize: 12, color: '#334155' }}>{acc}</span>,
+                render: (acc: string) => <span style={{ fontSize: 12, color: 'var(--text-secondary, #475569)' }}>{acc}</span>,
               },
               {
                 title: 'Tình trạng giải quyết',
@@ -702,7 +701,7 @@ export const InsuranceModule: React.FC = () => {
                 dataIndex: 'period',
                 key: 'period',
                 width: 150,
-                render: (p: string) => <strong style={{ color: '#009688', fontSize: 13.5 }}>{p}</strong>,
+                render: (p: string) => <span style={{ color: '#009688', fontSize: 13.5 }}>{p}</span>,
               },
               {
                 title: 'Lao động',
@@ -728,7 +727,7 @@ export const InsuranceModule: React.FC = () => {
                 title: 'BHYT (4.5%)',
                 dataIndex: 'healthInsAmt',
                 key: 'healthInsAmt',
-                render: (amt: number) => <span style={{ color: '#2563EB' }}>{amt.toLocaleString('vi-VN')} ₫</span>,
+                render: (amt: number) => <span style={{ color: '#009688' }}>{amt.toLocaleString('vi-VN')} ₫</span>,
               },
               {
                 title: 'BHTN (2%)',
@@ -742,9 +741,9 @@ export const InsuranceModule: React.FC = () => {
                 key: 'totalPayable',
                 width: 180,
                 render: (tot: number) => (
-                  <strong style={{ color: '#16A34A', fontSize: 13.5 }}>
+                  <span style={{ color: '#16A34A', fontSize: 13.5 }}>
                     {tot.toLocaleString('vi-VN')} ₫
-                  </strong>
+                  </span>
                 ),
               },
               {
@@ -764,8 +763,8 @@ export const InsuranceModule: React.FC = () => {
       {activePage === 'card' && (
         <div className="transparent-table-card">
           <div style={{ padding: '2px 0 16px' }}>
-            <h1 style={{ margin: 0, fontSize: 20, color: '#0F172A' }}>Đổi số thẻ BHYT</h1>
-            <div style={{ marginTop: 4, color: '#64748B', fontSize: 13 }}>Tra cứu số sổ BHXH, mã thẻ BHYT và thông tin khám chữa bệnh ban đầu.</div>
+            <h1 style={{ margin: 0, fontSize: 20, color: 'var(--text-primary, #0F172A)' }}>Đổi số thẻ BHYT</h1>
+            <div style={{ marginTop: 4, color: 'var(--text-muted, #64748B)', fontSize: 13 }}>Tra cứu số sổ BHXH, mã thẻ BHYT và thông tin khám chữa bệnh ban đầu.</div>
           </div>
           <KTable
             dataSource={laborList}
@@ -776,12 +775,12 @@ export const InsuranceModule: React.FC = () => {
                 width: 220,
                 render: (_: unknown, record: InsuranceLaborItem) => (
                   <div>
-                    <strong style={{ color: '#0F172A' }}>{record.fullName}</strong>
-                    <div style={{ marginTop: 2, color: '#64748B', fontSize: 12 }}>{record.empCode} · {record.dept}</div>
+                    <span style={{ color: 'var(--text-primary, #0F172A)' }}>{record.fullName}</span>
+                    <div style={{ marginTop: 2, color: 'var(--text-muted, #64748B)', fontSize: 12 }}>{record.empCode} · {record.dept}</div>
                   </div>
                 ),
               },
-              { title: 'Số sổ BHXH', dataIndex: 'socialInsNumber', key: 'socialInsNumber', width: 170, render: (value: string) => <strong style={{ color: '#2563EB' }}>{value}</strong> },
+              { title: 'Số sổ BHXH', dataIndex: 'socialInsNumber', key: 'socialInsNumber', width: 170, render: (value: string) => <span style={{ color: '#009688' }}>{value}</span> },
               { title: 'Mã thẻ BHYT', dataIndex: 'healthInsNumber', key: 'healthInsNumber', width: 210 },
               { title: 'Cơ sở KCB ban đầu', dataIndex: 'hospitalClinic', key: 'hospitalClinic' },
               {
@@ -796,7 +795,7 @@ export const InsuranceModule: React.FC = () => {
                 key: 'actions',
                 width: 100,
                 render: (_: unknown, record: InsuranceLaborItem) => (
-                  <Button size="small" icon={<EyeOutlined />} onClick={() => { setSelectedLabor(record); setDrawerOpen(true); }}>Xem</Button>
+                  <Button icon={<EyeOutlined />} onClick={() => { setSelectedLabor(record); setDrawerOpen(true); }}>Xem</Button>
                 ),
               },
             ]}
@@ -807,9 +806,9 @@ export const InsuranceModule: React.FC = () => {
 
       {/* /admin/insurance/voluntary */}
       {activePage === 'voluntary' && (
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 20 }}>
-          <h1 style={{ margin: 0, fontSize: 20, color: '#0F172A' }}>BHXH tự nguyện</h1>
-          <div style={{ marginTop: 4, marginBottom: 18, color: '#64748B', fontSize: 13 }}>Danh sách người tham gia BHXH tự nguyện được quản lý tách biệt với lao động bắt buộc.</div>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 20 }}>
+          <h1 style={{ margin: 0, fontSize: 20, color: 'var(--text-primary, #0F172A)' }}>BHXH tự nguyện</h1>
+          <div style={{ marginTop: 4, marginBottom: 18, color: 'var(--text-muted, #64748B)', fontSize: 13 }}>Danh sách người tham gia BHXH tự nguyện được quản lý tách biệt với lao động bắt buộc.</div>
           <Alert
             type="info"
             showIcon
@@ -823,16 +822,16 @@ export const InsuranceModule: React.FC = () => {
       {activePage === 'expenses' && (
         <div className="transparent-table-card">
           <div style={{ padding: '2px 0 16px' }}>
-            <h1 style={{ margin: 0, fontSize: 20, color: '#0F172A' }}>Theo dõi chi BHXH</h1>
-            <div style={{ marginTop: 4, color: '#64748B', fontSize: 13 }}>Theo dõi tiến độ chi trả theo các hồ sơ chế độ đã lập.</div>
+            <h1 style={{ margin: 0, fontSize: 20, color: 'var(--text-primary, #0F172A)' }}>Theo dõi chi BHXH</h1>
+            <div style={{ marginTop: 4, color: 'var(--text-muted, #64748B)', fontSize: 13 }}>Theo dõi tiến độ chi trả theo các hồ sơ chế độ đã lập.</div>
           </div>
           <KTable
             dataSource={regimes}
             columns={[
-              { title: 'Mã hồ sơ', dataIndex: 'claimCode', key: 'claimCode', width: 150, render: (value: string) => <strong style={{ color: '#009688' }}>{value}</strong> },
-              { title: 'Người hưởng', dataIndex: 'empName', key: 'empName', width: 190, render: (value: string) => <strong>{value}</strong> },
+              { title: 'Mã hồ sơ', dataIndex: 'claimCode', key: 'claimCode', width: 150, render: (value: string) => <span style={{ color: '#009688' }}>{value}</span> },
+              { title: 'Người hưởng', dataIndex: 'empName', key: 'empName', width: 190, render: (value: string) => <span>{value}</span> },
               { title: 'Chế độ', dataIndex: 'regimeType', key: 'regimeType', width: 200, render: (value: string) => <Tag color="blue">{value}</Tag> },
-              { title: 'Số tiền chi trả', dataIndex: 'calculatedAmount', key: 'calculatedAmount', width: 180, render: (value: number) => <strong style={{ color: '#16A34A' }}>{value.toLocaleString('vi-VN')} ₫</strong> },
+              { title: 'Số tiền chi trả', dataIndex: 'calculatedAmount', key: 'calculatedAmount', width: 180, render: (value: number) => <span style={{ color: '#16A34A' }}>{value.toLocaleString('vi-VN')} ₫</span> },
               { title: 'Ngày giải quyết', dataIndex: 'settlementDate', key: 'settlementDate', width: 150 },
               {
                 title: 'Tình trạng',
@@ -967,45 +966,45 @@ export const InsuranceModule: React.FC = () => {
       >
         {selectedLabor && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-            <div style={{ background: '#F8FAFC', padding: 16, borderRadius: 8, border: '1px solid #E2E8F0' }}>
+            <div style={{ background: 'var(--bg-subtle, #F8FAFC)', padding: 16, borderRadius: 8, border: '1px solid var(--border-color, #E2E8F0)' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <div>
-                  <div style={{ fontSize: 16, fontWeight: 800, color: '#0F172A' }}>{selectedLabor.fullName}</div>
-                  <div style={{ fontSize: 12, color: '#64748B' }}>{selectedLabor.empCode} · {selectedLabor.position}</div>
+                  <div style={{ fontSize: 16, fontWeight: 400, color: 'var(--text-primary, #0F172A)' }}>{selectedLabor.fullName}</div>
+                  <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>{selectedLabor.empCode} · {selectedLabor.position}</div>
                 </div>
                 <Tag color="success">{selectedLabor.status}</Tag>
               </div>
             </div>
 
-            <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 14 }}>
-              <div style={{ fontWeight: 700, color: '#0F172A', marginBottom: 8, display: 'flex', alignItems: 'center', gap: 6 }}>
-                <IdcardOutlined style={{ color: '#2563EB' }} /> Mã Số Định Danh Bảo Hiểm:
+            <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14 }}>
+              <div style={{ fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginBottom: 8, display: 'flex', alignItems: 'center', gap: 6 }}>
+                <IdcardOutlined style={{ color: '#009688' }} /> Mã Số Định Danh Bảo Hiểm:
               </div>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, fontSize: 12.5 }}>
                 <div>
-                  <span style={{ color: '#64748B' }}>Số sổ BHXH:</span>
-                  <div style={{ fontWeight: 700, color: '#2563EB' }}>{selectedLabor.socialInsNumber}</div>
+                  <span style={{ color: 'var(--text-muted, #64748B)' }}>Số sổ BHXH:</span>
+                  <div style={{ fontWeight: 400, color: '#009688' }}>{selectedLabor.socialInsNumber}</div>
                 </div>
                 <div>
-                  <span style={{ color: '#64748B' }}>Mã thẻ BHYT:</span>
-                  <div style={{ fontWeight: 700, color: '#0F172A' }}>{selectedLabor.healthInsNumber}</div>
+                  <span style={{ color: 'var(--text-muted, #64748B)' }}>Mã thẻ BHYT:</span>
+                  <div style={{ fontWeight: 400, color: 'var(--text-primary, #0F172A)' }}>{selectedLabor.healthInsNumber}</div>
                 </div>
                 <div>
-                  <span style={{ color: '#64748B' }}>Mức lương trích đóng:</span>
-                  <div style={{ fontWeight: 700, color: '#16A34A' }}>
+                  <span style={{ color: 'var(--text-muted, #64748B)' }}>Mức lương trích đóng:</span>
+                  <div style={{ fontWeight: 400, color: '#16A34A' }}>
                     {selectedLabor.salaryBase.toLocaleString('vi-VN')} ₫
                   </div>
                 </div>
                 <div>
-                  <span style={{ color: '#64748B' }}>Ngày tham gia tại công ty:</span>
-                  <div style={{ fontWeight: 700, color: '#0F172A' }}>{selectedLabor.startDate}</div>
+                  <span style={{ color: 'var(--text-muted, #64748B)' }}>Ngày tham gia tại công ty:</span>
+                  <div style={{ fontWeight: 400, color: 'var(--text-primary, #0F172A)' }}>{selectedLabor.startDate}</div>
                 </div>
               </div>
             </div>
 
-            <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 14 }}>
-              <div style={{ fontWeight: 700, color: '#0F172A', marginBottom: 6 }}>Cơ sở khám chữa bệnh ban đầu:</div>
-              <div style={{ fontSize: 13, color: '#1E40AF', fontWeight: 600 }}>{selectedLabor.hospitalClinic}</div>
+            <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14 }}>
+              <div style={{ fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginBottom: 6 }}>Cơ sở khám chữa bệnh ban đầu:</div>
+              <div style={{ fontSize: 13, color: '#009688', fontWeight: 400 }}>{selectedLabor.hospitalClinic}</div>
             </div>
 
             <div style={{ display: 'flex', gap: 8, marginTop: 6 }}>

@@ -102,28 +102,28 @@ const CostingRecordsModule: React.FC = () => {
   };
 
   const tableColumns = isContracts ? [
-    { title: 'Mã hợp đồng', dataIndex: 'code', key: 'code', render: (value: string) => <strong>{value}</strong> },
+    { title: 'Mã hợp đồng', dataIndex: 'code', key: 'code', render: (value: string) => <span>{value}</span> },
     { title: 'Tên hợp đồng giải pháp', dataIndex: 'projectName', key: 'projectName' },
     { title: 'Vật tư trực tiếp', dataIndex: 'materialCost', key: 'materialCost', render: (value: number) => `${value.toLocaleString('vi-VN')} ₫` },
     { title: 'Nhân công trực tiếp', dataIndex: 'directLabor', key: 'directLabor', render: (value: number) => `${value.toLocaleString('vi-VN')} ₫` },
-    { title: 'Hạ tầng & Cloud', dataIndex: 'infrastructureCost', key: 'infrastructureCost', render: (value: number) => `${value.toLocaleString('vi-VN')} ₫` },
+    { title: 'Hạ tầng và Cloud', dataIndex: 'infrastructureCost', key: 'infrastructureCost', render: (value: number) => `${value.toLocaleString('vi-VN')} ₫` },
     { title: 'License phần mềm', dataIndex: 'softwareLicense', key: 'softwareLicense', render: (value: number) => `${value.toLocaleString('vi-VN')} ₫` },
     { title: 'Chi phí chung khác', dataIndex: 'overheadCost', key: 'overheadCost', render: (value: number) => `${value.toLocaleString('vi-VN')} ₫` },
-    { title: 'Tổng giá thành', dataIndex: 'totalCost', key: 'totalCost', render: (value: number) => <strong style={{ color: '#DC2626' }}>{value.toLocaleString('vi-VN')} ₫</strong> },
-    { title: 'Giá trị hợp đồng', dataIndex: 'revenue', key: 'revenue', render: (value: number) => <strong style={{ color: '#009688' }}>{value.toLocaleString('vi-VN')} ₫</strong> },
+    { title: 'Tổng giá thành', dataIndex: 'totalCost', key: 'totalCost', render: (value: number) => <span style={{ color: '#DC2626' }}>{value.toLocaleString('vi-VN')} ₫</span> },
+    { title: 'Giá trị hợp đồng', dataIndex: 'revenue', key: 'revenue', render: (value: number) => <span style={{ color: '#009688' }}>{value.toLocaleString('vi-VN')} ₫</span> },
     { title: 'Biên lãi gộp', dataIndex: 'profitMargin', key: 'profitMargin', render: (value: number | null) => value === null ? 'Chưa có doanh thu' : <Tag color={value >= 0 ? 'success' : 'error'}>{value}%</Tag> },
     { title: 'Trạng thái', dataIndex: 'status', key: 'status', render: (value: string) => <Tag color={value === 'Hoàn thành' ? 'success' : value === 'Tạm dừng' ? 'default' : 'processing'}>{value}</Tag> },
   ] : isOrders ? [
-    { title: 'Mã Job đơn hàng', dataIndex: 'code', key: 'code', render: (value: string) => <strong>{value}</strong> },
+    { title: 'Mã Job đơn hàng', dataIndex: 'code', key: 'code', render: (value: string) => <span>{value}</span> },
     { title: 'Quy cách sản phẩm / công việc', dataIndex: 'projectName', key: 'projectName' },
     { title: 'Vật tư trực tiếp', dataIndex: 'materialCost', key: 'materialCost', render: (value: number) => `${value.toLocaleString('vi-VN')} ₫` },
     { title: 'Nhân công kỹ thuật', dataIndex: 'directLabor', key: 'directLabor', render: (value: number) => `${value.toLocaleString('vi-VN')} ₫` },
     { title: 'Hạ tầng, bản quyền và chi phí chung', key: 'otherCost', render: (_: unknown, item: CostingRecord) => `${(item.infrastructureCost + item.softwareLicense + item.overheadCost).toLocaleString('vi-VN')} ₫` },
-    { title: 'Giá thành Job', dataIndex: 'totalCost', key: 'totalCost', render: (value: number) => <strong style={{ color: '#DC2626' }}>{value.toLocaleString('vi-VN')} ₫</strong> },
+    { title: 'Giá thành Job', dataIndex: 'totalCost', key: 'totalCost', render: (value: number) => <span style={{ color: '#DC2626' }}>{value.toLocaleString('vi-VN')} ₫</span> },
     { title: 'Giá bán đơn hàng', dataIndex: 'revenue', key: 'revenue', render: (value: number) => `${value.toLocaleString('vi-VN')} ₫` },
     { title: 'Trạng thái', dataIndex: 'status', key: 'status', render: (value: string) => <Tag color={value === 'Hoàn thành' ? 'success' : value === 'Tạm dừng' ? 'default' : 'processing'}>{value}</Tag> },
   ] : isConstruction ? [
-    { title: 'Hạng mục thi công', dataIndex: 'projectName', key: 'projectName', render: (value: string) => <strong>{value}</strong> },
+    { title: 'Hạng mục thi công', dataIndex: 'projectName', key: 'projectName', render: (value: string) => <span>{value}</span> },
     { title: 'Mã hồ sơ', dataIndex: 'code', key: 'code' },
     { title: 'Địa điểm', dataIndex: 'constructionSite', key: 'constructionSite' },
     { title: 'Vật tư thi công', dataIndex: 'materialCost', key: 'materialCost', render: (value: number) => `${value.toLocaleString('vi-VN')} ₫` },
@@ -131,15 +131,15 @@ const CostingRecordsModule: React.FC = () => {
     { title: 'Hạ tầng và Cloud', dataIndex: 'infrastructureCost', key: 'infrastructureCost', render: (value: number) => `${value.toLocaleString('vi-VN')} ₫` },
     { title: 'Bản quyền phần mềm', dataIndex: 'softwareLicense', key: 'softwareLicense', render: (value: number) => `${value.toLocaleString('vi-VN')} ₫` },
     { title: 'Chi phí chung khác', dataIndex: 'overheadCost', key: 'overheadCost', render: (value: number) => `${value.toLocaleString('vi-VN')} ₫` },
-    { title: 'Giá thành', dataIndex: 'totalCost', key: 'totalCost', render: (value: number) => <strong style={{ color: '#DC2626' }}>{value.toLocaleString('vi-VN')} ₫</strong> },
+    { title: 'Giá thành', dataIndex: 'totalCost', key: 'totalCost', render: (value: number) => <span style={{ color: '#DC2626' }}>{value.toLocaleString('vi-VN')} ₫</span> },
     { title: 'Giá trị hợp đồng', dataIndex: 'revenue', key: 'revenue', render: (value: number) => `${value.toLocaleString('vi-VN')} ₫` },
     { title: 'Biên lãi gộp', dataIndex: 'profitMargin', key: 'profitMargin', render: (value: number | null) => value === null ? 'Chưa có doanh thu' : <Tag color={value >= 0 ? 'success' : 'error'}>{value}%</Tag> },
     { title: 'Trạng thái', dataIndex: 'status', key: 'status', render: (value: string) => <Tag color={value === 'Hoàn thành' ? 'success' : value === 'Tạm dừng' ? 'default' : 'processing'}>{value}</Tag> },
   ] : [
-    { title: 'Mã giá thành', dataIndex: 'code', key: 'code', render: (value: string) => <span style={{ fontWeight: 700, color: '#009688' }}><CalculatorOutlined /> {value}</span> },
-    { title: 'Dự án / Sản phẩm', dataIndex: 'projectName', key: 'projectName', render: (value: string) => <strong style={{ color: '#1E293B' }}>{value}</strong> },
+    { title: 'Mã giá thành', dataIndex: 'code', key: 'code', render: (value: string) => <span style={{ fontWeight: 400, color: '#009688' }}><CalculatorOutlined /> {value}</span> },
+    { title: 'Dự án / Sản phẩm', dataIndex: 'projectName', key: 'projectName', render: (value: string) => <span style={{ color: 'var(--text-primary, #0F172A)' }}>{value}</span> },
     { title: 'Phân loại', dataIndex: 'category', key: 'category', render: (value: string) => <Tag color="blue">{value}</Tag> },
-    { title: 'Giá thành (VNĐ)', dataIndex: 'totalCost', key: 'totalCost', render: (value: number) => <strong style={{ color: '#DC2626' }}>{value.toLocaleString('vi-VN')} ₫</strong> },
+    { title: 'Giá thành (VNĐ)', dataIndex: 'totalCost', key: 'totalCost', render: (value: number) => <span style={{ color: '#DC2626' }}>{value.toLocaleString('vi-VN')} ₫</span> },
     { title: 'Doanh thu', dataIndex: 'revenue', key: 'revenue', render: (value: number) => `${value.toLocaleString('vi-VN')} ₫` },
     { title: 'Biên lãi gộp', dataIndex: 'profitMargin', key: 'profitMargin', render: (value: number | null) => value === null ? 'Chưa có doanh thu' : <Tag color={value >= 0 ? 'success' : 'error'}>{value}%</Tag> },
     { title: 'Trạng thái', dataIndex: 'status', key: 'status', render: (value: string) => <Tag color={value === 'Hoàn thành' ? 'success' : value === 'Tạm dừng' ? 'default' : 'processing'}>{value}</Tag> },
@@ -151,17 +151,17 @@ const CostingRecordsModule: React.FC = () => {
   return (
     <div style={{ padding: '16px 10px', width: '100%', boxSizing: 'border-box' }}>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 14, marginBottom: 16 }}>
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 16 }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Tổng giá thành đã lưu</div>
-          <div style={{ fontSize: 22, fontWeight: 800, color: '#DC2626', marginTop: 4 }}>{metrics.totalCost.toLocaleString('vi-VN')} ₫</div>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 16 }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Tổng giá thành đã lưu</div>
+          <div style={{ fontSize: 22, fontWeight: 400, color: '#DC2626', marginTop: 4 }}>{metrics.totalCost.toLocaleString('vi-VN')} ₫</div>
         </div>
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 16 }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Tổng doanh thu đã ghi nhận</div>
-          <div style={{ fontSize: 22, fontWeight: 800, color: '#009688', marginTop: 4 }}>{metrics.totalRevenue.toLocaleString('vi-VN')} ₫</div>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 16 }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Tổng doanh thu đã ghi nhận</div>
+          <div style={{ fontSize: 22, fontWeight: 400, color: '#009688', marginTop: 4 }}>{metrics.totalRevenue.toLocaleString('vi-VN')} ₫</div>
         </div>
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 16 }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Biên lợi nhuận gộp tổng hợp</div>
-          <div style={{ fontSize: 22, fontWeight: 800, color: metrics.grossMargin === null ? '#64748B' : metrics.grossMargin >= 0 ? '#16A34A' : '#DC2626', marginTop: 4 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 16 }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Biên lợi nhuận gộp tổng hợp</div>
+          <div style={{ fontSize: 22, fontWeight: 400, color: metrics.grossMargin === null ? '#64748B' : metrics.grossMargin >= 0 ? '#16A34A' : '#DC2626', marginTop: 4 }}>
             {metrics.grossMargin === null ? 'Chưa có doanh thu' : `${metrics.grossMargin}%`}
           </div>
         </div>
@@ -169,7 +169,7 @@ const CostingRecordsModule: React.FC = () => {
 
       <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
-          <h3 style={{ margin: 0, fontSize: 16, fontWeight: 700 }}>{pageHeading}</h3>
+          <h3 style={{ margin: 0, fontSize: 16, fontWeight: 400 }}>{pageHeading}</h3>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
             {!currentCategory && (
               <Select
@@ -197,7 +197,7 @@ const CostingRecordsModule: React.FC = () => {
         <div className="transparent-table-card">
           <KTable dataSource={filteredData} columns={tableColumns} pagination={{ pageSize: 8 }} loading={loading} />
         </div>
-        <div style={{ fontSize: 12, color: '#64748B' }}>Chi phí và doanh thu được lưu theo hồ sơ nhập; cần đối chiếu với chứng từ nguồn trước khi sử dụng cho báo cáo kế toán.</div>
+        <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>Chi phí và doanh thu được lưu theo hồ sơ nhập; cần đối chiếu với chứng từ nguồn trước khi sử dụng cho báo cáo kế toán.</div>
       </div>
 
       <Modal title="Tập hợp chi phí và tính giá thành" open={modalOpen} onCancel={() => { if (!saving) setModalOpen(false); }} footer={null} width={680}>

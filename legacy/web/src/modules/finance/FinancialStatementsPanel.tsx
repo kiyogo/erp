@@ -432,11 +432,11 @@ export const FinancialStatementsPanel: React.FC<{
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-      <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 14, display: 'flex', flexDirection: 'column', gap: 12 }}>
+      <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14, display: 'flex', flexDirection: 'column', gap: 12 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
           <div>
-            <div style={{ fontSize: 15.5, color: '#0F172A' }}>Bộ Báo cáo Tài chính chuẩn chỉ tiêu ({regimeLabel})</div>
-            <div style={{ fontSize: 12, color: '#64748B', marginTop: 2 }}>
+            <div style={{ fontSize: 15.5, color: 'var(--text-primary, #0F172A)' }}>Bộ Báo cáo Tài chính chuẩn chỉ tiêu ({regimeLabel})</div>
+            <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>
               Tổng hợp trực tiếp từ {bundle.postedEntryCount} bút toán đã ghi Sổ Cái trong kỳ. Cần kế toán trưởng đối chiếu số dư và thuyết minh trước khi nộp HTKK.
             </div>
           </div>
@@ -457,9 +457,9 @@ export const FinancialStatementsPanel: React.FC<{
 
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-            <span style={{ fontSize: 12.5, color: '#64748B' }}>Từ ngày:</span>
+            <span style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>Từ ngày:</span>
             <Input type="date" value={fromDate} style={{ width: 155 }} onChange={(e) => setFromDate(e.target.value || initialRange.from)} />
-            <span style={{ fontSize: 12.5, color: '#64748B' }}>Đến ngày:</span>
+            <span style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>Đến ngày:</span>
             <Input type="date" value={toDate} style={{ width: 155 }} onChange={(e) => setToDate(e.target.value || initialRange.to)} />
             <Button onClick={() => applyPreset('month')}>Tháng này</Button>
             <Button onClick={() => applyPreset('quarter')}>Quý này</Button>
@@ -482,18 +482,18 @@ export const FinancialStatementsPanel: React.FC<{
       {activeTab === 'b01' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 12 }}>
-            <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 14 }}>
-              <div style={{ fontSize: 12, color: '#64748B' }}>Tổng Tài sản [270] cuối kỳ</div>
+            <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14 }}>
+              <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>Tổng Tài sản [270] cuối kỳ</div>
               <div style={{ fontSize: 20, color: '#009688', marginTop: 4 }}>{formatMoney(bundle.b01Summary.totalAssetsClosing)}</div>
-              <div style={{ fontSize: 11.5, color: '#64748B', marginTop: 2 }}>Đầu kỳ: {formatMoney(bundle.b01Summary.totalAssetsOpening)}</div>
+              <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>Đầu kỳ: {formatMoney(bundle.b01Summary.totalAssetsOpening)}</div>
             </div>
-            <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 14 }}>
-              <div style={{ fontSize: 12, color: '#64748B' }}>Tổng Nguồn vốn [440] cuối kỳ</div>
-              <div style={{ fontSize: 20, color: '#0F172A', marginTop: 4 }}>{formatMoney(bundle.b01Summary.totalEquityAndLiabilitiesClosing)}</div>
-              <div style={{ fontSize: 11.5, color: '#64748B', marginTop: 2 }}>Đầu kỳ: {formatMoney(bundle.b01Summary.totalEquityAndLiabilitiesOpening)}</div>
+            <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14 }}>
+              <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>Tổng Nguồn vốn [440] cuối kỳ</div>
+              <div style={{ fontSize: 20, color: 'var(--text-primary, #0F172A)', marginTop: 4 }}>{formatMoney(bundle.b01Summary.totalEquityAndLiabilitiesClosing)}</div>
+              <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>Đầu kỳ: {formatMoney(bundle.b01Summary.totalEquityAndLiabilitiesOpening)}</div>
             </div>
-            <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 14 }}>
-              <div style={{ fontSize: 12, color: '#64748B' }}>Kiểm tra cân đối Kế toán</div>
+            <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14 }}>
+              <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>Kiểm tra cân đối Kế toán</div>
               <div style={{ marginTop: 6 }}>
                 <Tag color={bundle.b01Summary.balanced ? 'success' : 'error'}>
                   {bundle.b01Summary.balanced ? (
@@ -503,7 +503,7 @@ export const FinancialStatementsPanel: React.FC<{
                   )}
                 </Tag>
               </div>
-              <div style={{ fontSize: 11.5, color: '#64748B', marginTop: 4 }}>
+              <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)', marginTop: 4 }}>
                 {bundle.b01Summary.balanced
                   ? 'Bảng cân đối kế toán cân bằng.'
                   : 'Kiểm tra lại bút toán số dư đầu kỳ hoặc các tài khoản ngoài danh mục chuẩn.'}
@@ -528,7 +528,7 @@ export const FinancialStatementsPanel: React.FC<{
                     </span>
                   ),
                 },
-                { title: 'Tài khoản tổng hợp', dataIndex: 'accounts', key: 'accounts', width: 170, render: (v: string) => <span style={{ fontSize: 12, color: '#64748B' }}>{v || '-'}</span> },
+                { title: 'Tài khoản tổng hợp', dataIndex: 'accounts', key: 'accounts', width: 170, render: (v: string) => <span style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>{v || '-'}</span> },
                 { title: 'Số đầu kỳ', dataIndex: 'opening', key: 'opening', width: 165, render: (v: number) => <span>{formatMoney(v)}</span> },
                 { title: 'Số cuối kỳ', dataIndex: 'closing', key: 'closing', width: 165, render: (v: number, row: BalanceSheetLine) => <span style={{ color: row.isTotal ? '#009688' : '#0F172A' }}>{formatMoney(v)}</span> },
                 {
@@ -553,22 +553,22 @@ export const FinancialStatementsPanel: React.FC<{
       {activeTab === 'b02' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: 12 }}>
-            <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 14 }}>
-              <div style={{ fontSize: 12, color: '#64748B' }}>Doanh thu thuần [10]</div>
+            <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14 }}>
+              <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>Doanh thu thuần [10]</div>
               <div style={{ fontSize: 20, color: '#009688', marginTop: 4 }}>{formatMoney(bundle.b02Summary.netRevenue)}</div>
             </div>
-            <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 14 }}>
-              <div style={{ fontSize: 12, color: '#64748B' }}>Lợi nhuận gộp [20]</div>
-              <div style={{ fontSize: 20, color: '#0F172A', marginTop: 4 }}>{formatMoney(bundle.b02Summary.grossProfit)}</div>
+            <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14 }}>
+              <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>Lợi nhuận gộp [20]</div>
+              <div style={{ fontSize: 20, color: 'var(--text-primary, #0F172A)', marginTop: 4 }}>{formatMoney(bundle.b02Summary.grossProfit)}</div>
             </div>
-            <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 14 }}>
-              <div style={{ fontSize: 12, color: '#64748B' }}>Lợi nhuận trước thuế [50]</div>
+            <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14 }}>
+              <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>Lợi nhuận trước thuế [50]</div>
               <div style={{ fontSize: 20, color: bundle.b02Summary.profitBeforeTax >= 0 ? '#16A34A' : '#DC2626', marginTop: 4 }}>
                 {formatMoney(bundle.b02Summary.profitBeforeTax)}
               </div>
             </div>
-            <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 14 }}>
-              <div style={{ fontSize: 12, color: '#64748B' }}>Lợi nhuận sau thuế [60]</div>
+            <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14 }}>
+              <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>Lợi nhuận sau thuế [60]</div>
               <div style={{ fontSize: 20, color: bundle.b02Summary.profitAfterTax >= 0 ? '#16A34A' : '#DC2626', marginTop: 4 }}>
                 {formatMoney(bundle.b02Summary.profitAfterTax)}
               </div>
@@ -590,7 +590,7 @@ export const FinancialStatementsPanel: React.FC<{
                     <span style={{ color: row.isTotal ? '#009688' : '#0F172A' }}>{val}</span>
                   ),
                 },
-                { title: 'Tài khoản nguồn', dataIndex: 'accounts', key: 'accounts', width: 170, render: (v: string) => <span style={{ fontSize: 12, color: '#64748B' }}>{v || '-'}</span> },
+                { title: 'Tài khoản nguồn', dataIndex: 'accounts', key: 'accounts', width: 170, render: (v: string) => <span style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>{v || '-'}</span> },
                 {
                   title: 'Kỳ báo cáo',
                   dataIndex: 'amount',
@@ -607,7 +607,7 @@ export const FinancialStatementsPanel: React.FC<{
                   dataIndex: 'priorAmount',
                   key: 'priorAmount',
                   width: 165,
-                  render: (v: number = 0) => <span style={{ color: '#64748B' }}>{formatMoney(v)}</span>,
+                  render: (v: number = 0) => <span style={{ color: 'var(--text-muted, #64748B)' }}>{formatMoney(v)}</span>,
                 },
                 {
                   title: 'Chi tiết',
@@ -641,22 +641,22 @@ export const FinancialStatementsPanel: React.FC<{
           />
 
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: 12 }}>
-            <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 14 }}>
-              <div style={{ fontSize: 12, color: '#64748B' }}>Lưu chuyển tiền kinh doanh [20]</div>
+            <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14 }}>
+              <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>Lưu chuyển tiền kinh doanh [20]</div>
               <div style={{ fontSize: 19, color: bundle.b03Summary.operatingCashFlow >= 0 ? '#16A34A' : '#DC2626', marginTop: 4 }}>
                 {formatMoney(bundle.b03Summary.operatingCashFlow)}
               </div>
             </div>
-            <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 14 }}>
-              <div style={{ fontSize: 12, color: '#64748B' }}>Lưu chuyển tiền đầu tư [30]</div>
-              <div style={{ fontSize: 19, color: '#0F172A', marginTop: 4 }}>{formatMoney(bundle.b03Summary.investingCashFlow)}</div>
+            <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14 }}>
+              <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>Lưu chuyển tiền đầu tư [30]</div>
+              <div style={{ fontSize: 19, color: 'var(--text-primary, #0F172A)', marginTop: 4 }}>{formatMoney(bundle.b03Summary.investingCashFlow)}</div>
             </div>
-            <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 14 }}>
-              <div style={{ fontSize: 12, color: '#64748B' }}>Lưu chuyển tiền tài chính [40]</div>
-              <div style={{ fontSize: 19, color: '#0F172A', marginTop: 4 }}>{formatMoney(bundle.b03Summary.financingCashFlow)}</div>
+            <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14 }}>
+              <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>Lưu chuyển tiền tài chính [40]</div>
+              <div style={{ fontSize: 19, color: 'var(--text-primary, #0F172A)', marginTop: 4 }}>{formatMoney(bundle.b03Summary.financingCashFlow)}</div>
             </div>
-            <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 14 }}>
-              <div style={{ fontSize: 12, color: '#64748B' }}>Tiền cuối kỳ [70]</div>
+            <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14 }}>
+              <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>Tiền cuối kỳ [70]</div>
               <div style={{ fontSize: 19, color: '#009688', marginTop: 4 }}>{formatMoney(bundle.b03Summary.closingCash)}</div>
             </div>
           </div>
@@ -692,7 +692,7 @@ export const FinancialStatementsPanel: React.FC<{
                   dataIndex: 'priorAmount',
                   key: 'priorAmount',
                   width: 165,
-                  render: (v: number = 0) => <span style={{ color: '#64748B' }}>{formatMoney(v)}</span>,
+                  render: (v: number = 0) => <span style={{ color: 'var(--text-muted, #64748B)' }}>{formatMoney(v)}</span>,
                 },
                 {
                   title: 'Chi tiết',
@@ -715,10 +715,10 @@ export const FinancialStatementsPanel: React.FC<{
 
       {activeTab === 'b09' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-          <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 14, display: 'flex', flexDirection: 'column', gap: 12 }}>
+          <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14, display: 'flex', flexDirection: 'column', gap: 12 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                <span style={{ fontSize: 15, color: '#0F172A' }}>Thuyết minh định tính B09-DN năm {reportYear}</span>
+                <span style={{ fontSize: 15, color: 'var(--text-primary, #0F172A)' }}>Thuyết minh định tính B09-DN năm {reportYear}</span>
                 <Tag color="success">Khớp chéo {b09CrossChecks.matchedCount}/{b09CrossChecks.total}</Tag>
                 <Tag color={b09CrossChecks.mismatchCount === 0 ? 'default' : 'error'}>Lệch {b09CrossChecks.mismatchCount}</Tag>
                 <Tag color={b09MissingCount === 0 ? 'success' : 'warning'}>
@@ -739,7 +739,7 @@ export const FinancialStatementsPanel: React.FC<{
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(360px, 1fr))', gap: 12 }}>
               {B09_QUALITATIVE_FIELDS.map((field) => (
                 <div key={field.key} style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                  <span style={{ fontSize: 13, color: '#334155' }}>{field.label}</span>
+                  <span style={{ fontSize: 13, color: 'var(--text-secondary, #475569)' }}>{field.label}</span>
                   <Input.TextArea
                     rows={2}
                     value={b09Notes[field.key] || ''}
@@ -752,9 +752,9 @@ export const FinancialStatementsPanel: React.FC<{
           </div>
 
           {b09Sections.map((sec) => (
-            <div key={sec.id} style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 14, display: 'flex', flexDirection: 'column', gap: 10 }}>
-              <div style={{ fontSize: 15, color: '#0F172A' }}>{sec.title}</div>
-              <div style={{ fontSize: 13, color: '#64748B' }}>{sec.description}</div>
+            <div key={sec.id} style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14, display: 'flex', flexDirection: 'column', gap: 10 }}>
+              <div style={{ fontSize: 15, color: 'var(--text-primary, #0F172A)' }}>{sec.title}</div>
+              <div style={{ fontSize: 13, color: 'var(--text-muted, #64748B)' }}>{sec.description}</div>
               {sec.rows.length > 0 && (
                 <div className="transparent-table-card">
                   <KTable
@@ -797,7 +797,7 @@ export const FinancialStatementsPanel: React.FC<{
                 ? `Cân đối Nợ - Có khớp (Phát sinh ${formatMoney(bundle.trialTotals.periodDebit)})`
                 : `Phát sinh Nợ ${formatMoney(bundle.trialTotals.periodDebit)} khác Có ${formatMoney(bundle.trialTotals.periodCredit)}`}
             </Tag>
-            <div style={{ fontSize: 12.5, color: '#64748B' }}>
+            <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>
               Cuối kỳ Nợ: {formatMoney(bundle.trialTotals.closingDebit)} · Cuối kỳ Có: {formatMoney(bundle.trialTotals.closingCredit)}
             </div>
           </div>
@@ -814,8 +814,8 @@ export const FinancialStatementsPanel: React.FC<{
                 { title: 'Đầu kỳ Có', dataIndex: 'openingCredit', key: 'openingCredit', render: (v: number) => formatMoney(v) },
                 { title: 'Phát sinh Nợ', dataIndex: 'periodDebit', key: 'periodDebit', render: (v: number) => formatMoney(v) },
                 { title: 'Phát sinh Có', dataIndex: 'periodCredit', key: 'periodCredit', render: (v: number) => formatMoney(v) },
-                { title: 'Cuối kỳ Nợ', dataIndex: 'closingDebit', key: 'closingDebit', render: (v: number, _r: TrialBalanceRow) => <span style={{ color: '#0F172A' }}>{formatMoney(v)}</span> },
-                { title: 'Cuối kỳ Có', dataIndex: 'closingCredit', key: 'closingCredit', render: (v: number, _r: TrialBalanceRow) => <span style={{ color: '#0F172A' }}>{formatMoney(v)}</span> },
+                { title: 'Cuối kỳ Nợ', dataIndex: 'closingDebit', key: 'closingDebit', render: (v: number, _r: TrialBalanceRow) => <span style={{ color: 'var(--text-primary, #0F172A)' }}>{formatMoney(v)}</span> },
+                { title: 'Cuối kỳ Có', dataIndex: 'closingCredit', key: 'closingCredit', render: (v: number, _r: TrialBalanceRow) => <span style={{ color: 'var(--text-primary, #0F172A)' }}>{formatMoney(v)}</span> },
                 {
                   title: 'Chi tiết',
                   key: 'drill',
@@ -844,7 +844,7 @@ export const FinancialStatementsPanel: React.FC<{
       >
         {drillTarget && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 14, marginTop: 14 }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, fontSize: 13, color: '#64748B' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, fontSize: 13, color: 'var(--text-muted, #64748B)' }}>
               <span>
                 Tài khoản đối chiếu: {drillTarget.accountsSpec} · Phạm vi: {drillTarget.scopeMode === 'period' ? `${fromDate} đến ${toDate}` : `Lũy kế đến ${toDate}`}
               </span>

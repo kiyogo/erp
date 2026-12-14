@@ -215,42 +215,42 @@ export const RewardsModule: React.FC = () => {
 
   const columns = [
     {
-      title: 'Mã & Nhân sự được vinh danh',
+      title: 'Mã và Nhân sự được vinh danh',
       key: 'name',
       render: (_: any, r: EnterpriseRewardItem) => (
         <div>
-          <div style={{ fontWeight: 700, color: '#0F172A', fontSize: 13.5, display: 'flex', alignItems: 'center', gap: 6 }}>
+          <div style={{ fontWeight: 400, color: 'var(--text-primary, #0F172A)', fontSize: 13.5, display: 'flex', alignItems: 'center', gap: 6 }}>
             <TrophyFilled style={{ color: '#F59E0B', fontSize: 16 }} />
             {r.employeeName}
           </div>
-          <div style={{ fontSize: 11.5, color: '#009688', fontWeight: 600, marginTop: 2 }}>
+          <div style={{ fontSize: 11.5, color: '#009688', fontWeight: 400, marginTop: 2 }}>
             Mã: <code>{r.rewardCode}</code> · {r.department}
           </div>
         </div>
       ),
     },
     {
-      title: 'Danh hiệu vinh danh & Quyết định',
+      title: 'Danh hiệu vinh danh và Quyết định',
       key: 'title',
       render: (_: any, r: EnterpriseRewardItem) => (
         <div>
-          <div style={{ fontWeight: 700, color: '#B45309', fontSize: 13 }}>{r.title}</div>
-          <div style={{ fontSize: 11.5, color: '#2563EB', marginTop: 2 }}>
+          <div style={{ fontWeight: 400, color: '#B45309', fontSize: 13 }}>{r.title}</div>
+          <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>
             {r.decisionNo} · Ngày ban hành: {r.date}
           </div>
         </div>
       ),
     },
     {
-      title: 'Hình thức & Giá trị thưởng',
+      title: 'Hình thức và Giá trị thưởng',
       key: 'reward',
       width: 230,
       render: (_: any, r: EnterpriseRewardItem) => (
         <div>
-          <div style={{ fontWeight: 700, color: '#16A34A', fontSize: 13 }}>
+          <div style={{ fontWeight: 400, color: '#16A34A', fontSize: 13 }}>
             +{Number(r.rewardValue).toLocaleString('vi-VN')} ₫
           </div>
-          <div style={{ fontSize: 11.5, color: '#64748B', display: 'flex', alignItems: 'center', gap: 4, marginTop: 2 }}>
+          <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)', display: 'flex', alignItems: 'center', gap: 4, marginTop: 2 }}>
             <GiftOutlined style={{ color: '#009688' }} /> {r.rewardType}
           </div>
         </div>
@@ -280,20 +280,18 @@ export const RewardsModule: React.FC = () => {
         <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
           {record.status === 'Chờ duyệt' && (
             <Button
-              size="small"
               type="primary"
               icon={<CheckCircleOutlined />}
               onClick={() => handleApproveDecision(record)}
               disabled={!!busyRecord}
               loading={busyRecord === record.key}
-              style={{ backgroundColor: '#2563EB', borderColor: '#2563EB', fontSize: 11.5 }}
+              style={{ backgroundColor: '#009688', borderColor: '#009688', fontSize: 11.5 }}
             >
               Duyệt
             </Button>
           )}
           {canAwardReward(record.status) && (
             <Button
-              size="small"
               type="primary"
               icon={<CheckOutlined />}
               onClick={() => handleConfirmAward(record)}
@@ -305,7 +303,6 @@ export const RewardsModule: React.FC = () => {
             </Button>
           )}
           <Button
-            size="small"
             icon={<EyeOutlined />}
             onClick={() => {
               setSelectedReward(record);
@@ -321,36 +318,36 @@ export const RewardsModule: React.FC = () => {
 
   return (
     <div style={{ padding: '16px 10px', width: '100%', boxSizing: 'border-box' }}>
-      {loadError && <div role="alert" style={{ color: '#DC2626', marginBottom: 12 }}>{loadError} <Button size="small" onClick={() => void loadData()}>Tải lại</Button></div>}
+      {loadError && <div role="alert" style={{ color: '#DC2626', marginBottom: 12 }}>{loadError} <Button onClick={() => void loadData()}>Tải lại</Button></div>}
       {/* 4 KPI Metric Cards Top Header */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 14, marginBottom: 16 }}>
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Tổng quỹ vinh danh &amp; khen thưởng</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#16A34A', marginTop: 4 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Tổng quỹ vinh danh &amp; khen thưởng</div>
+          <div style={{ fontSize: 24, fontWeight: 400, color: '#16A34A', marginTop: 4 }}>
             {totalRewardsValue.toLocaleString('vi-VN')} ₫
           </div>
           <div style={{ fontSize: 11.5, color: '#16A34A', marginTop: 2 }}>Tổng giá trị quy đổi của các quyết định đã ghi nhận</div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Cá nhân &amp; Tập thể được vinh danh</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#D97706', marginTop: 4 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Cá nhân &amp; Tập thể được vinh danh</div>
+          <div style={{ fontSize: 24, fontWeight: 400, color: '#D97706', marginTop: 4 }}>
             {data.length} Quyết định
           </div>
           <div style={{ fontSize: 11.5, color: '#D97706', marginTop: 2 }}>{new Set(data.map(record => record.employeeId || record.empCode).filter(Boolean)).size} nhân sự / đại diện được ghi nhận</div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Tiến độ trao thưởng vinh danh</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#009688', marginTop: 4 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Tiến độ trao thưởng vinh danh</div>
+          <div style={{ fontSize: 24, fontWeight: 400, color: '#009688', marginTop: 4 }}>
             {awardedCount} / {data.length} Đã trao
           </div>
           <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>{data.filter(record => canAwardReward(record.status)).length} quyết định đã duyệt, chờ trao thưởng</div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Chỉ số hài lòng gắn kết nhân sự</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#7C3AED', marginTop: 4 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Chỉ số hài lòng gắn kết nhân sự</div>
+          <div style={{ fontSize: 24, fontWeight: 400, color: '#7C3AED', marginTop: 4 }}>
             Chưa có khảo sát
           </div>
           <div style={{ fontSize: 11.5, color: '#7C3AED', marginTop: 2 }}>Chưa có dữ liệu khảo sát để tính chỉ số eNPS</div>
@@ -367,13 +364,12 @@ export const RewardsModule: React.FC = () => {
           ].map((tab) => (
             <Button
               key={tab.key}
-              size="small"
               onClick={() => setStatusFilter(tab.key)}
               style={{
                 backgroundColor: statusFilter === tab.key ? '#E0F2F1' : '#FFFFFF',
                 borderColor: statusFilter === tab.key ? '#009688' : '#CBD5E1',
                 color: statusFilter === tab.key ? '#00796B' : '#475569',
-                fontWeight: statusFilter === tab.key ? 700 : 500,
+                fontWeight: 400,
               }}
             >
               {tab.label}
@@ -485,51 +481,51 @@ export const RewardsModule: React.FC = () => {
           <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
             <div style={{ background: '#FFFBEB', padding: 18, borderRadius: 8, border: '1px solid #FCD34D', textAlign: 'center' }}>
               <TrophyFilled style={{ fontSize: 36, color: '#D97706' }} />
-              <div style={{ fontSize: 13, color: '#B45309', fontWeight: 800, marginTop: 6 }}>{selectedReward.decisionNo}</div>
-              <div style={{ fontSize: 18, fontWeight: 800, color: '#78350F', marginTop: 4 }}>
+              <div style={{ fontSize: 13, color: '#B45309', fontWeight: 400, marginTop: 6 }}>{selectedReward.decisionNo}</div>
+              <div style={{ fontSize: 18, fontWeight: 400, color: '#78350F', marginTop: 4 }}>
                 {selectedReward.title}
               </div>
-              <div style={{ fontSize: 15, fontWeight: 700, color: '#0F172A', marginTop: 6 }}>
+              <div style={{ fontSize: 15, fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginTop: 6 }}>
                 Vinh danh: <span style={{ color: '#009688' }}>{selectedReward.employeeName}</span> ({selectedReward.department})
               </div>
             </div>
 
             {/* Reward Information */}
-            <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 14 }}>
-              <div style={{ fontSize: 13, fontWeight: 700, color: '#0F172A', marginBottom: 8 }}>
+            <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14 }}>
+              <div style={{ fontSize: 13, fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginBottom: 8 }}>
                 Chi Tiết Phần Thưởng &amp; Chế Độ:
               </div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8, fontSize: 12.5 }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                  <span style={{ color: '#64748B' }}>Hình thức khen thưởng:</span>
-                  <strong>{selectedReward.rewardType}</strong>
+                  <span style={{ color: 'var(--text-muted, #64748B)' }}>Hình thức khen thưởng:</span>
+                  <span>{selectedReward.rewardType}</span>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                  <span style={{ color: '#64748B' }}>Giá trị quy đổi giải thưởng:</span>
-                  <strong style={{ color: '#16A34A', fontSize: 14 }}>
+                  <span style={{ color: 'var(--text-muted, #64748B)' }}>Giá trị quy đổi giải thưởng:</span>
+                  <span style={{ color: '#16A34A', fontSize: 14 }}>
                     +{Number(selectedReward.rewardValue).toLocaleString('vi-VN')} ₫
-                  </strong>
+                  </span>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                  <span style={{ color: '#64748B' }}>Người phê duyệt nội bộ:</span>
-                  <strong>{selectedReward.approvedBy || selectedReward.signerName || selectedReward.signer || 'Chưa có dữ liệu phê duyệt'}</strong>
+                  <span style={{ color: 'var(--text-muted, #64748B)' }}>Người phê duyệt nội bộ:</span>
+                  <span>{selectedReward.approvedBy || selectedReward.signerName || selectedReward.signer || 'Chưa có dữ liệu phê duyệt'}</span>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                  <span style={{ color: '#64748B' }}>Trạng thái trao giải:</span>
+                  <span style={{ color: 'var(--text-muted, #64748B)' }}>Trạng thái trao giải:</span>
                   <Tag color={isRewardAwarded(selectedReward.status) ? 'success' : canAwardReward(selectedReward.status) ? 'processing' : 'warning'}>{selectedReward.status}</Tag>
                 </div>
                 {selectedReward.approvedAt && <div>Phê duyệt: {new Date(selectedReward.approvedAt).toLocaleString('vi-VN')}</div>}
                 {selectedReward.awardedAt && <div>Trao thưởng: {new Date(selectedReward.awardedAt).toLocaleString('vi-VN')} · {selectedReward.awardedBy}</div>}
-                <div style={{ color: '#64748B', fontSize: 11.5 }}>Trạng thái ký quyết định ghi nhận phê duyệt nội bộ trên hệ thống.</div>
+                <div style={{ color: 'var(--text-muted, #64748B)', fontSize: 11.5 }}>Trạng thái ký quyết định ghi nhận phê duyệt nội bộ trên hệ thống.</div>
               </div>
             </div>
 
             {/* Achievement */}
-            <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 14 }}>
-              <div style={{ fontSize: 13, fontWeight: 700, color: '#0F172A', marginBottom: 4 }}>
+            <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14 }}>
+              <div style={{ fontSize: 13, fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginBottom: 4 }}>
                 Thành Tích Đóng Góp Nổi Bật:
               </div>
-              <div style={{ fontSize: 12.5, color: '#334155', lineHeight: 1.5 }}>
+              <div style={{ fontSize: 12.5, color: 'var(--text-secondary, #475569)', lineHeight: 1.5 }}>
                 {selectedReward.achievementSummary}
               </div>
             </div>

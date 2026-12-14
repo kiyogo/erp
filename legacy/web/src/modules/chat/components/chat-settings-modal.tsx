@@ -69,7 +69,7 @@ export function ChatSettingsModal({ open, chatTheme, onClose, onThemeChange }: C
             backgroundColor: isLight ? '#f2f3f5' : 'var(--chat-header, #313338)',
           }}
         >
-          <h2 style={{ margin: 0, fontSize: '18px', fontWeight: 700, color: isLight ? '#060607' : 'var(--chat-text-main, #ffffff)' }}>
+          <h2 style={{ margin: 0, fontSize: '18px', fontWeight: 400, color: isLight ? '#060607' : 'var(--chat-text-main, #ffffff)' }}>
             Cài đặt giao diện Chat
           </h2>
           <button
@@ -101,7 +101,7 @@ export function ChatSettingsModal({ open, chatTheme, onClose, onThemeChange }: C
               style={{
                 display: 'block',
                 fontSize: '12px',
-                fontWeight: 700,
+                fontWeight: 400,
                 textTransform: 'uppercase',
                 letterSpacing: '0.05em',
                 color: 'var(--chat-text-muted, #80848e)',
@@ -139,7 +139,7 @@ export function ChatSettingsModal({ open, chatTheme, onClose, onThemeChange }: C
                         display: 'flex',
                         alignItems: 'center',
                         justifyContent: 'center',
-                        fontWeight: 700,
+                        fontWeight: 400,
                         fontSize: '15px',
                         backgroundColor: t === 'light' ? '#ffffff' : t === 'midnight' ? '#000000' : '#313338',
                         color: t === 'light' ? '#060607' : '#ffffff',

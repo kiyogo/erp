@@ -234,10 +234,10 @@ export const AdminSystemNotificationsModule: React.FC = () => {
       content: (
         <div>
           <div>Bạn có chắc chắn muốn phát hành thông báo này đến các đối tượng đã chọn không?</div>
-          <div style={{ marginTop: 8, fontSize: 13, color: '#475569' }}>
-            <div>• Tiêu đề: <strong>{titleText}</strong></div>
-            <div>• Đối tượng nhận: <strong>{targetAudience}</strong></div>
-            <div>• Kênh phát hành: <strong>{channelsList.join(', ')}</strong></div>
+          <div style={{ marginTop: 8, fontSize: 13, color: 'var(--text-secondary, #475569)' }}>
+            <div>• Tiêu đề: <span>{titleText}</span></div>
+            <div>• Đối tượng nhận: <span>{targetAudience}</span></div>
+            <div>• Kênh phát hành: <span>{channelsList.join(', ')}</span></div>
           </div>
         </div>
       ),
@@ -344,10 +344,10 @@ export const AdminSystemNotificationsModule: React.FC = () => {
       content: (
         <div>
           <div>Bạn có chắc chắn muốn phát lại bản tin thông báo này đến người nhận không?</div>
-          <div style={{ marginTop: 8, fontSize: 13, color: '#475569' }}>
-            <div>• Tiêu đề: <strong>{record.title}</strong></div>
-            <div>• Đối tượng nhận: <strong>{record.targetAudience}</strong></div>
-            <div>• Kênh phát hành: <strong>{(record.channels || ['Email', 'In-app']).join(', ')}</strong></div>
+          <div style={{ marginTop: 8, fontSize: 13, color: 'var(--text-secondary, #475569)' }}>
+            <div>• Tiêu đề: <span>{record.title}</span></div>
+            <div>• Đối tượng nhận: <span>{record.targetAudience}</span></div>
+            <div>• Kênh phát hành: <span>{(record.channels || ['Email', 'In-app']).join(', ')}</span></div>
           </div>
         </div>
       ),
@@ -431,11 +431,11 @@ export const AdminSystemNotificationsModule: React.FC = () => {
       width: 280,
       render: (_: any, record: SystemBroadcastRecord) => (
         <div style={{ cursor: 'pointer', maxWidth: 280, overflow: 'hidden' }} onClick={() => { setSelectedBroadcast(record); setIsDetailModalOpen(true); }}>
-          <div style={{ fontSize: 11, color: '#64748B', fontWeight: 600 }}>{record.id}</div>
-          <div style={{ fontWeight: 700, color: '#0F172A', marginTop: 2, fontSize: 13.5, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={record.title}>
+          <div style={{ fontSize: 11, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>{record.id}</div>
+          <div style={{ fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginTop: 2, fontSize: 13.5, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={record.title}>
             {record.title}
           </div>
-          <div style={{ fontSize: 12, color: '#64748B', marginTop: 3, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={record.content}>
+          <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 3, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={record.content}>
             {record.content}
           </div>
         </div>
@@ -455,7 +455,7 @@ export const AdminSystemNotificationsModule: React.FC = () => {
       width: 170,
       render: (aud: string) => (
         <div style={{ whiteSpace: 'nowrap' }}>
-          <span style={{ fontWeight: 600, color: '#009688', display: 'flex', alignItems: 'center', gap: 5 }}>
+          <span style={{ fontWeight: 400, color: '#009688', display: 'flex', alignItems: 'center', gap: 5 }}>
             <TeamOutlined /> {aud}
           </span>
         </div>
@@ -482,8 +482,8 @@ export const AdminSystemNotificationsModule: React.FC = () => {
       width: 160,
       render: (_: any, record: SystemBroadcastRecord) => (
         <div style={{ whiteSpace: 'nowrap' }}>
-          <div style={{ fontWeight: 600, color: '#2563EB' }}>{record.createdAt}</div>
-          <div style={{ fontSize: 11.5, color: '#64748B' }}>{record.sender}</div>
+          <div style={{ fontWeight: 400, color: '#009688' }}>{record.createdAt}</div>
+          <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)' }}>{record.sender}</div>
         </div>
       ),
     },
@@ -503,7 +503,7 @@ export const AdminSystemNotificationsModule: React.FC = () => {
         const percent = record.inAppSentCount > 0 ? Math.round((record.readCount / record.inAppSentCount) * 100) : 0;
         return (
           <div style={{ whiteSpace: 'nowrap', minWidth: 120 }}>
-            <div style={{ fontSize: 11.5, color: '#334155', fontWeight: 600, marginBottom: 2 }}>
+            <div style={{ fontSize: 11.5, color: 'var(--text-secondary, #475569)', fontWeight: 400, marginBottom: 2 }}>
               {record.inAppSentCount > 0 ? `${record.readCount} / ${record.inAppSentCount}` : 'Không gửi In-app'}
             </div>
             <Progress percent={percent} size="small" strokeColor="#009688" />
@@ -519,7 +519,6 @@ export const AdminSystemNotificationsModule: React.FC = () => {
         <div style={{ display: 'flex', gap: 6, whiteSpace: 'nowrap' }}>
           <Tooltip title="Xem chi tiết">
             <Button
-              size="small"
               icon={<EyeOutlined />}
               onClick={() => {
                 setSelectedBroadcast(record);
@@ -529,7 +528,6 @@ export const AdminSystemNotificationsModule: React.FC = () => {
           </Tooltip>
           <Tooltip title={record.source ? 'Bản cũ chưa xác minh, chỉ xem được' : 'Chỉnh sửa thông báo'}>
             <Button
-              size="small"
               icon={<EditOutlined />}
               onClick={(e) => handleOpenEdit(record, e)}
               disabled={Boolean(record.source)}
@@ -538,7 +536,6 @@ export const AdminSystemNotificationsModule: React.FC = () => {
           </Tooltip>
           <Tooltip title={record.source ? 'Bản cũ chưa xác minh, không thể gửi lại' : 'Phát lại thông báo này'}>
             <Button
-              size="small"
               icon={<SendOutlined />}
               onClick={(e) => handleResend(record, e)}
               disabled={Boolean(record.source)}
@@ -547,7 +544,6 @@ export const AdminSystemNotificationsModule: React.FC = () => {
           </Tooltip>
           <Tooltip title={record.source ? 'Bản cũ chưa xác minh, chỉ xem được' : 'Xóa bản ghi'}>
             <Button
-              size="small"
               danger
               icon={<DeleteOutlined />}
               onClick={(e) => handleDelete(record.id, e)}
@@ -563,33 +559,33 @@ export const AdminSystemNotificationsModule: React.FC = () => {
     <div className="k-page-container">
       {/* 4 KPI Metrics Header */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 14, marginBottom: 16 }}>
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Tổng thông báo hệ thống đã phát</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#009688', marginTop: 4 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Tổng thông báo hệ thống đã phát</div>
+          <div style={{ fontSize: 24, fontWeight: 400, color: '#009688', marginTop: 4 }}>
             {totalBroadcasts} bản tin
           </div>
           <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>Số bản tin đã ghi nhận trên máy chủ</div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Tỷ lệ đọc thông báo ứng dụng</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#2563EB', marginTop: 4 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Tỷ lệ đọc thông báo ứng dụng</div>
+          <div style={{ fontSize: 24, fontWeight: 400, color: '#009688', marginTop: 4 }}>
             {avgReadRate === null ? 'Chưa có dữ liệu' : `${avgReadRate}%`}
           </div>
-          <div style={{ fontSize: 11.5, color: '#2563EB', marginTop: 2 }}>Tính trên thông báo ứng dụng đã ghi nhận</div>
+          <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>Tính trên thông báo ứng dụng đã ghi nhận</div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Thông báo khẩn cấp &amp; Bảo mật</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#DC2626', marginTop: 4 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Thông báo khẩn cấp &amp; Bảo mật</div>
+          <div style={{ fontSize: 24, fontWeight: 400, color: '#DC2626', marginTop: 4 }}>
             {urgentCount} khẩn cấp
           </div>
           <div style={{ fontSize: 11.5, color: '#DC2626', marginTop: 2 }}>Tổng tin khẩn cấp và an ninh mạng</div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Thông báo bảo trì hệ thống</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#D97706', marginTop: 4 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Thông báo bảo trì hệ thống</div>
+          <div style={{ fontSize: 24, fontWeight: 400, color: '#D97706', marginTop: 4 }}>
             {maintenanceCount} lịch bảo trì
           </div>
           <div style={{ fontSize: 11.5, color: '#D97706', marginTop: 2 }}>Số bản tin có loại bảo trì</div>
@@ -689,11 +685,11 @@ export const AdminSystemNotificationsModule: React.FC = () => {
               name="type"
               label={
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', width: '100%' }}>
-                  <span>Loại thông báo <span style={{ color: '#EF4444', marginLeft: 4, fontWeight: 700 }}>*</span></span>
+                  <span>Loại thông báo <span style={{ color: '#EF4444', marginLeft: 4, fontWeight: 400 }}>*</span></span>
                   {notificationType === 'account_activation' && (
                     <span
                       onClick={() => void openActivationTemplate()}
-                      style={{ color: '#009688', fontSize: 12, fontWeight: 500, cursor: 'pointer', userSelect: 'none' }}
+                      style={{ color: '#009688', fontSize: 12, fontWeight: 400, cursor: 'pointer', userSelect: 'none' }}
                     >
                       Xem trước email
                     </span>
@@ -766,11 +762,11 @@ export const AdminSystemNotificationsModule: React.FC = () => {
               name="channels"
               label={
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', width: '100%' }}>
-                  <span>Kênh phát hành <span style={{ color: '#EF4444', marginLeft: 4, fontWeight: 700 }}>*</span></span>
+                  <span>Kênh phát hành <span style={{ color: '#EF4444', marginLeft: 4, fontWeight: 400 }}>*</span></span>
                   {notificationType === 'account_activation' && !emailConfigured && (
                     <span
                       onClick={() => navigate('/admin/system')}
-                      style={{ color: '#D97706', fontSize: 12, fontWeight: 500, cursor: 'pointer', userSelect: 'none', display: 'inline-flex', alignItems: 'center', gap: 4 }}
+                      style={{ color: '#D97706', fontSize: 12, fontWeight: 400, cursor: 'pointer', userSelect: 'none', display: 'inline-flex', alignItems: 'center', gap: 4 }}
                     >
                       <SettingOutlined /> Thiết lập Email
                     </span>
@@ -845,11 +841,11 @@ export const AdminSystemNotificationsModule: React.FC = () => {
               name="type"
               label={
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', width: '100%' }}>
-                  <span>Loại thông báo <span style={{ color: '#EF4444', marginLeft: 4, fontWeight: 700 }}>*</span></span>
+                  <span>Loại thông báo <span style={{ color: '#EF4444', marginLeft: 4, fontWeight: 400 }}>*</span></span>
                   {notificationType === 'account_activation' && (
                     <span
                       onClick={() => void openActivationTemplate()}
-                      style={{ color: '#009688', fontSize: 12, fontWeight: 500, cursor: 'pointer', userSelect: 'none' }}
+                      style={{ color: '#009688', fontSize: 12, fontWeight: 400, cursor: 'pointer', userSelect: 'none' }}
                     >
                       Xem trước email
                     </span>
@@ -922,11 +918,11 @@ export const AdminSystemNotificationsModule: React.FC = () => {
               name="channels"
               label={
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', width: '100%' }}>
-                  <span>Kênh phát hành <span style={{ color: '#EF4444', marginLeft: 4, fontWeight: 700 }}>*</span></span>
+                  <span>Kênh phát hành <span style={{ color: '#EF4444', marginLeft: 4, fontWeight: 400 }}>*</span></span>
                   {notificationType === 'account_activation' && !emailConfigured && (
                     <span
                       onClick={() => navigate('/admin/system')}
-                      style={{ color: '#D97706', fontSize: 12, fontWeight: 500, cursor: 'pointer', userSelect: 'none', display: 'inline-flex', alignItems: 'center', gap: 4 }}
+                      style={{ color: '#D97706', fontSize: 12, fontWeight: 400, cursor: 'pointer', userSelect: 'none', display: 'inline-flex', alignItems: 'center', gap: 4 }}
                     >
                       <SettingOutlined /> Thiết lập Email
                     </span>
@@ -947,7 +943,7 @@ export const AdminSystemNotificationsModule: React.FC = () => {
             </Form.Item>
           </div>
 
-          <div style={{ marginTop: -8, marginBottom: 10, color: '#64748B', fontSize: 12 }}>
+          <div style={{ marginTop: -8, marginBottom: 10, color: 'var(--text-muted, #64748B)', fontSize: 12 }}>
             Đối tượng nhận và kênh phát hành được lưu theo lần gửi. Email đã gửi không thể thu hồi hoặc cập nhật.
           </div>
 
@@ -997,15 +993,15 @@ export const AdminSystemNotificationsModule: React.FC = () => {
         {selectedBroadcast && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 14, marginTop: 12 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <span style={{ fontSize: 12, color: '#64748B', fontWeight: 600 }}>{selectedBroadcast.id}</span>
+              <span style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>{selectedBroadcast.id}</span>
               {getTypeTag(selectedBroadcast.type)}
             </div>
 
-            <div style={{ fontSize: 17, fontWeight: 800, color: '#0F172A' }}>
+            <div style={{ fontSize: 17, fontWeight: 400, color: 'var(--text-primary, #0F172A)' }}>
               {selectedBroadcast.title}
             </div>
 
-            <div style={{ background: '#F8FAFC', border: '1px solid #E2E8F0', borderRadius: 8, padding: '12px 14px', fontSize: 13, lineHeight: 1.6, color: '#334155' }}>
+            <div style={{ background: 'var(--bg-subtle, #F8FAFC)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '12px 14px', fontSize: 13, lineHeight: 1.6, color: 'var(--text-secondary, #475569)' }}>
               {selectedBroadcast.content}
             </div>
 
@@ -1015,17 +1011,17 @@ export const AdminSystemNotificationsModule: React.FC = () => {
               </div>
             ) : null}
 
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, fontSize: 12.5, color: '#475569' }}>
-              <div><strong>Đối tượng:</strong> {selectedBroadcast.targetAudience}</div>
-              <div><strong>Người phát:</strong> {selectedBroadcast.sender}</div>
-              <div><strong>Thời gian:</strong> {selectedBroadcast.createdAt}</div>
-              <div><strong>Trạng thái:</strong> {selectedBroadcast.status}</div>
-              {!selectedBroadcast.source && <div><strong>Người nhận:</strong> {selectedBroadcast.totalRecipients}</div>}
-              {!selectedBroadcast.source && <div><strong>In-app đã tạo:</strong> {selectedBroadcast.inAppSentCount}</div>}
-              {!selectedBroadcast.source && <div><strong>Lượt đọc In-app:</strong> {selectedBroadcast.readCount} / {selectedBroadcast.inAppSentCount}</div>}
-              {!selectedBroadcast.source && <div><strong>Email SMTP tiếp nhận:</strong> {selectedBroadcast.emailSentCount}</div>}
-              {!selectedBroadcast.source && <div><strong>Email lỗi:</strong> {selectedBroadcast.emailFailedCount}</div>}
-              <div><strong>Kênh đã chọn:</strong> {selectedBroadcast.channels.join(', ') || 'Chưa có'}</div>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, fontSize: 12.5, color: 'var(--text-secondary, #475569)' }}>
+              <div><span>Đối tượng:</span> {selectedBroadcast.targetAudience}</div>
+              <div><span>Người phát:</span> {selectedBroadcast.sender}</div>
+              <div><span>Thời gian:</span> {selectedBroadcast.createdAt}</div>
+              <div><span>Trạng thái:</span> {selectedBroadcast.status}</div>
+              {!selectedBroadcast.source && <div><span>Người nhận:</span> {selectedBroadcast.totalRecipients}</div>}
+              {!selectedBroadcast.source && <div><span>In-app đã tạo:</span> {selectedBroadcast.inAppSentCount}</div>}
+              {!selectedBroadcast.source && <div><span>Lượt đọc In-app:</span> {selectedBroadcast.readCount} / {selectedBroadcast.inAppSentCount}</div>}
+              {!selectedBroadcast.source && <div><span>Email SMTP tiếp nhận:</span> {selectedBroadcast.emailSentCount}</div>}
+              {!selectedBroadcast.source && <div><span>Email lỗi:</span> {selectedBroadcast.emailFailedCount}</div>}
+              <div><span>Kênh đã chọn:</span> {selectedBroadcast.channels.join(', ') || 'Chưa có'}</div>
             </div>
           </div>
         )}
@@ -1035,11 +1031,11 @@ export const AdminSystemNotificationsModule: React.FC = () => {
       <Modal
         title={
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', paddingRight: 32 }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 16, fontWeight: 700, color: '#0F172A' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 16, fontWeight: 400, color: 'var(--text-primary, #0F172A)' }}>
               <MailOutlined style={{ color: '#009688', fontSize: 18 }} />
               <span>Mẫu email kích hoạt tài khoản</span>
             </div>
-            <Tag color="success" style={{ display: 'inline-flex', alignItems: 'center', gap: 4, borderRadius: 4, fontWeight: 600, fontSize: 11.5 }}>
+            <Tag color="success" style={{ display: 'inline-flex', alignItems: 'center', gap: 4, borderRadius: 4, fontWeight: 400, fontSize: 11.5 }}>
               <SafetyCertificateOutlined /> Chống mã độc HTML / XSS
             </Tag>
           </div>
@@ -1054,15 +1050,14 @@ export const AdminSystemNotificationsModule: React.FC = () => {
       >
         <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)', gap: 20, marginTop: 4 }}>
           {/* Cột bên trái: Mã HTML & Cấu hình (Left Panel) */}
-          <div style={{ display: 'flex', flexDirection: 'column', background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 10, padding: 18 }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14, paddingBottom: 10, borderBottom: '1px solid #F1F5F9' }}>
-              <div style={{ fontWeight: 700, color: '#0F172A', fontSize: 13.5, display: 'flex', alignItems: 'center', gap: 6 }}>
+          <div style={{ display: 'flex', flexDirection: 'column', background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 10, padding: 18 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14, paddingBottom: 10, borderBottom: '1px solid var(--border-color, #E2E8F0)' }}>
+              <div style={{ fontWeight: 400, color: 'var(--text-primary, #0F172A)', fontSize: 13.5, display: 'flex', alignItems: 'center', gap: 6 }}>
                 <CodeOutlined style={{ color: '#009688' }} />
                 <span>Cấu hình nội dung & mã HTML</span>
               </div>
-              <div style={{ display: 'flex', gap: 4, background: '#F1F5F9', padding: 3, borderRadius: 6 }}>
+              <div style={{ display: 'flex', gap: 4, background: 'var(--bg-subtle, #F8FAFC)', padding: 3, borderRadius: 6 }}>
                 <Button
-                  size="small"
                   onClick={() => setEditorTab('fields')}
                   style={{
                     fontSize: 12,
@@ -1072,14 +1067,13 @@ export const AdminSystemNotificationsModule: React.FC = () => {
                     border: 'none',
                     backgroundColor: editorTab === 'fields' ? '#FFFFFF' : 'transparent',
                     color: editorTab === 'fields' ? '#009688' : '#64748B',
-                    fontWeight: editorTab === 'fields' ? 700 : 500,
+                    fontWeight: 400,
                     boxShadow: editorTab === 'fields' ? '0 1px 3px rgba(0,0,0,0.08)' : 'none',
                   }}
                 >
                   Nội dung & Thẻ HTML
                 </Button>
                 <Button
-                  size="small"
                   onClick={() => setEditorTab('raw_html')}
                   style={{
                     fontSize: 12,
@@ -1089,7 +1083,7 @@ export const AdminSystemNotificationsModule: React.FC = () => {
                     border: 'none',
                     backgroundColor: editorTab === 'raw_html' ? '#FFFFFF' : 'transparent',
                     color: editorTab === 'raw_html' ? '#009688' : '#64748B',
-                    fontWeight: editorTab === 'raw_html' ? 700 : 500,
+                    fontWeight: 400,
                     boxShadow: editorTab === 'raw_html' ? '0 1px 3px rgba(0,0,0,0.08)' : 'none',
                   }}
                 >
@@ -1111,17 +1105,17 @@ export const AdminSystemNotificationsModule: React.FC = () => {
             >
               {editorTab === 'fields' ? (
                 <>
-                  <Form.Item name="subject" label={<span style={{ fontWeight: 600, color: '#334155' }}>Tiêu đề email</span>} rules={[{ required: true, message: 'Vui lòng nhập tiêu đề' }]}>
+                  <Form.Item name="subject" label={<span style={{ fontWeight: 400, color: 'var(--text-secondary, #475569)' }}>Tiêu đề email</span>} rules={[{ required: true, message: 'Vui lòng nhập tiêu đề' }]}>
                     <Input placeholder="Ví dụ: Kích hoạt tài khoản KIYOVN Enterprise..." />
                   </Form.Item>
 
-                  <Form.Item name="heading" label={<span style={{ fontWeight: 600, color: '#334155' }}>Tiêu đề trong thư</span>} rules={[{ required: true, message: 'Vui lòng nhập tiêu đề thư' }]}>
+                  <Form.Item name="heading" label={<span style={{ fontWeight: 400, color: 'var(--text-secondary, #475569)' }}>Tiêu đề trong thư</span>} rules={[{ required: true, message: 'Vui lòng nhập tiêu đề thư' }]}>
                     <Input placeholder="Ví dụ: Chào mừng bạn đến với KIYOVN Enterprise" />
                   </Form.Item>
 
                   <Form.Item
                     name="body"
-                    label={<span style={{ fontWeight: 600, color: '#334155' }}>Nội dung thư</span>}
+                    label={<span style={{ fontWeight: 400, color: 'var(--text-secondary, #475569)' }}>Nội dung thư</span>}
                     rules={[{ required: true, message: 'Vui lòng nhập nội dung thư' }]}
                   >
                     <Input.TextArea
@@ -1132,17 +1126,17 @@ export const AdminSystemNotificationsModule: React.FC = () => {
                   </Form.Item>
 
                   <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-                    <Form.Item name="buttonLabel" label={<span style={{ fontWeight: 600, color: '#334155' }}>Nhãn nút kích hoạt</span>} rules={[{ required: true }]}>
+                    <Form.Item name="buttonLabel" label={<span style={{ fontWeight: 400, color: 'var(--text-secondary, #475569)' }}>Nhãn nút kích hoạt</span>} rules={[{ required: true }]}>
                       <Input placeholder="Kích hoạt tài khoản" />
                     </Form.Item>
-                    <Form.Item name="footer" label={<span style={{ fontWeight: 600, color: '#334155' }}>Ghi chú cuối thư</span>} rules={[{ required: true }]}>
+                    <Form.Item name="footer" label={<span style={{ fontWeight: 400, color: 'var(--text-secondary, #475569)' }}>Ghi chú cuối thư</span>} rules={[{ required: true }]}>
                       <Input placeholder="Liên kết có hiệu lực trong 48 giờ..." />
                     </Form.Item>
                   </div>
                 </>
               ) : (
                 <div style={{ marginBottom: 14 }}>
-                  <div style={{ fontSize: 12, color: '#64748B', marginBottom: 6 }}>
+                  <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginBottom: 6 }}>
                     Chỉnh sửa trực tiếp mã nguồn HTML. Hệ thống sẽ tự động lọc và loại bỏ các mã độc XSS trước khi gửi.
                   </div>
                   <Input.TextArea
@@ -1159,7 +1153,7 @@ export const AdminSystemNotificationsModule: React.FC = () => {
                 </div>
               )}
 
-              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, marginTop: 16, paddingTop: 12, borderTop: '1px solid #F1F5F9' }}>
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, marginTop: 16, paddingTop: 12, borderTop: '1px solid var(--border-color, #E2E8F0)' }}>
                 <Button onClick={() => setIsTemplateOpen(false)}>Hủy bỏ</Button>
                 <Button type="primary" htmlType="submit" loading={savingTemplate} icon={<SaveOutlined />} style={{ backgroundColor: '#009688', borderColor: '#009688' }}>
                   Lưu mẫu email
@@ -1169,15 +1163,14 @@ export const AdminSystemNotificationsModule: React.FC = () => {
           </div>
 
           {/* Cột bên phải: Xem trước trực tiếp Realtime (Right Panel) */}
-          <div style={{ display: 'flex', flexDirection: 'column', background: '#F8FAFC', border: '1px solid #E2E8F0', borderRadius: 10, padding: 18 }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14, paddingBottom: 10, borderBottom: '1px solid #E2E8F0' }}>
-              <div style={{ fontWeight: 700, color: '#0F172A', fontSize: 13.5, display: 'flex', alignItems: 'center', gap: 6 }}>
+          <div style={{ display: 'flex', flexDirection: 'column', background: 'var(--bg-subtle, #F8FAFC)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 10, padding: 18 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14, paddingBottom: 10, borderBottom: '1px solid var(--border-color, #E2E8F0)' }}>
+              <div style={{ fontWeight: 400, color: 'var(--text-primary, #0F172A)', fontSize: 13.5, display: 'flex', alignItems: 'center', gap: 6 }}>
                 <EyeOutlined style={{ color: '#009688' }} />
                 <span>Xem trước email</span>
               </div>
               <div style={{ display: 'flex', gap: 4, background: '#E2E8F0', padding: 3, borderRadius: 6 }}>
                 <Button
-                  size="small"
                   onClick={() => setPreviewDevice('desktop')}
                   style={{
                     fontSize: 12,
@@ -1187,13 +1180,12 @@ export const AdminSystemNotificationsModule: React.FC = () => {
                     border: 'none',
                     backgroundColor: previewDevice === 'desktop' ? '#FFFFFF' : 'transparent',
                     color: previewDevice === 'desktop' ? '#0F172A' : '#64748B',
-                    fontWeight: previewDevice === 'desktop' ? 700 : 500,
+                    fontWeight: 400,
                   }}
                 >
                   <DesktopOutlined /> Máy tính
                 </Button>
                 <Button
-                  size="small"
                   onClick={() => setPreviewDevice('mobile')}
                   style={{
                     fontSize: 12,
@@ -1203,7 +1195,7 @@ export const AdminSystemNotificationsModule: React.FC = () => {
                     border: 'none',
                     backgroundColor: previewDevice === 'mobile' ? '#FFFFFF' : 'transparent',
                     color: previewDevice === 'mobile' ? '#0F172A' : '#64748B',
-                    fontWeight: previewDevice === 'mobile' ? 700 : 500,
+                    fontWeight: 400,
                   }}
                 >
                   <MobileOutlined /> Di động
@@ -1217,7 +1209,7 @@ export const AdminSystemNotificationsModule: React.FC = () => {
                 width: previewDevice === 'mobile' ? 360 : '100%',
                 margin: '0 auto',
                 transition: 'all 0.2s ease',
-                background: '#FFFFFF',
+                background: 'var(--bg-surface, #FFFFFF)',
                 border: '1px solid #CBD5E1',
                 borderRadius: 8,
                 overflow: 'hidden',
@@ -1225,11 +1217,11 @@ export const AdminSystemNotificationsModule: React.FC = () => {
               }}
             >
               {/* Header mô phỏng Email */}
-              <div style={{ background: '#F1F5F9', padding: '10px 14px', borderBottom: '1px solid #E2E8F0', fontSize: 12, color: '#475569', lineHeight: 1.5 }}>
-                <div><strong>Người gửi:</strong> KIYOVN Enterprise &lt;noreply@kiyovn.com&gt;</div>
-                <div><strong>Người nhận:</strong> Nguyễn Văn A &lt;nhan.su@congty.vn&gt;</div>
-                <div style={{ color: '#0F172A', fontWeight: 600, marginTop: 2 }}>
-                  <strong>Chủ đề:</strong> {templatePreview?.subject || templateForm.getFieldValue('subject') || 'Kích hoạt tài khoản KIYOVN Enterprise'}
+              <div style={{ background: 'var(--bg-subtle, #F8FAFC)', padding: '10px 14px', borderBottom: '1px solid var(--border-color, #E2E8F0)', fontSize: 12, color: 'var(--text-secondary, #475569)', lineHeight: 1.5 }}>
+                <div><span>Người gửi:</span> KIYOVN Enterprise &lt;noreply@kiyovn.com&gt;</div>
+                <div><span>Người nhận:</span> Nguyễn Văn A &lt;nhan.su@congty.vn&gt;</div>
+                <div style={{ color: 'var(--text-primary, #0F172A)', fontWeight: 400, marginTop: 2 }}>
+                  <span>Chủ đề:</span> {templatePreview?.subject || templateForm.getFieldValue('subject') || 'Kích hoạt tài khoản KIYOVN Enterprise'}
                 </div>
               </div>
 

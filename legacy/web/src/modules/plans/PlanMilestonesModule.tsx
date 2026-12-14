@@ -128,7 +128,7 @@ export const PlanMilestonesModule: React.FC = () => {
       key: 'code',
       width: 140,
       render: (code: string) => (
-        <span style={{ fontWeight: 700, color: '#009688', display: 'flex', alignItems: 'center', gap: 6, fontFamily: 'monospace' }}>
+        <span style={{ fontWeight: 400, color: '#009688', display: 'flex', alignItems: 'center', gap: 6, fontFamily: 'monospace' }}>
           <FlagOutlined /> {code}
         </span>
       ),
@@ -143,12 +143,12 @@ export const PlanMilestonesModule: React.FC = () => {
       ),
     },
     {
-      title: 'Tên mốc quan trọng & Tiêu chuẩn nghiệm thu',
+      title: 'Tên mốc quan trọng và Tiêu chuẩn nghiệm thu',
       key: 'nameCriteria',
       render: (_: any, record: Milestone) => (
         <div>
-          <div style={{ fontWeight: 700, color: '#0F172A', fontSize: 13.5 }}>{record.name}</div>
-          <div style={{ fontSize: 12, color: '#64748B', marginTop: 3 }}>Tiêu chuẩn: {record.acceptanceCriteria}</div>
+          <div style={{ fontWeight: 400, color: 'var(--text-primary, #0F172A)', fontSize: 13.5 }}>{record.name}</div>
+          <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 3 }}>Tiêu chuẩn: {record.acceptanceCriteria}</div>
         </div>
       ),
     },
@@ -157,14 +157,14 @@ export const PlanMilestonesModule: React.FC = () => {
       dataIndex: 'owner',
       key: 'owner',
       width: 180,
-      render: (o: string) => <span style={{ fontWeight: 500, color: '#1E40AF', fontSize: 13 }}>{o}</span>,
+      render: (o: string) => <span style={{ fontWeight: 400, color: '#009688', fontSize: 13 }}>{o}</span>,
     },
     {
       title: 'Hạn hoàn thành',
       dataIndex: 'deadline',
       key: 'deadline',
       width: 130,
-      render: (d: string) => <span style={{ fontSize: 12.5, color: '#64748B' }}>{d}</span>,
+      render: (d: string) => <span style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>{d}</span>,
     },
     {
       title: 'Trạng thái',
@@ -187,7 +187,6 @@ export const PlanMilestonesModule: React.FC = () => {
       render: (_: any, record: Milestone) => (
         <div style={{ display: 'flex', gap: 6 }}>
           <Button
-            size="small"
             icon={<EyeOutlined />}
             onClick={() => {
               setSelectedMilestone(record);
@@ -198,7 +197,6 @@ export const PlanMilestonesModule: React.FC = () => {
           </Button>
           {record.status !== 'Đã đạt mốc' && (
             <Button
-              size="small"
               type="primary"
               loading={saving}
               disabled={saving}
@@ -217,36 +215,36 @@ export const PlanMilestonesModule: React.FC = () => {
     <div style={{ padding: '16px 10px', width: '100%', boxSizing: 'border-box' }}>
       {/* 4 KPI Metric Cards Top Header */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 14, marginBottom: 16 }}>
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Tổng mốc chiến lược</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#009688', marginTop: 4 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Tổng mốc chiến lược</div>
+          <div style={{ fontSize: 24, fontWeight: 400, color: '#009688', marginTop: 4 }}>
             {metrics.totalCount} mốc
           </div>
           <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>Theo hồ sơ đang lưu</div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Đã nghiệm thu hoàn thành 100%</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#16A34A', marginTop: 4 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Đã nghiệm thu hoàn thành 100%</div>
+          <div style={{ fontSize: 24, fontWeight: 400, color: '#16A34A', marginTop: 4 }}>
             {metrics.completedCount} mốc hoàn tất
           </div>
           <div style={{ fontSize: 11.5, color: '#16A34A', marginTop: 2 }}>Có trạng thái nghiệm thu</div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Đang trong lộ trình triển khai</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#EA580C', marginTop: 4 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Đang trong lộ trình triển khai</div>
+          <div style={{ fontSize: 24, fontWeight: 400, color: '#EA580C', marginTop: 4 }}>
             {metrics.pendingCount} mốc chiến lược
           </div>
           <div style={{ fontSize: 11.5, color: '#EA580C', marginTop: 2 }}>Chưa nghiệm thu</div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Mốc quá hạn</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: metrics.overdueCount ? '#DC2626' : '#16A34A', marginTop: 4 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Mốc quá hạn</div>
+          <div style={{ fontSize: 24, fontWeight: 400, color: metrics.overdueCount ? '#DC2626' : '#16A34A', marginTop: 4 }}>
             {metrics.overdueCount} mốc
           </div>
-          <div style={{ fontSize: 11.5, color: '#64748B', marginTop: 2 }}>{metrics.completionRate === null ? 'Chưa có dữ liệu nghiệm thu' : `Tỷ lệ nghiệm thu ${metrics.completionRate}%`}</div>
+          <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>{metrics.completionRate === null ? 'Chưa có dữ liệu nghiệm thu' : `Tỷ lệ nghiệm thu ${metrics.completionRate}%`}</div>
         </div>
       </div>
 
@@ -260,13 +258,12 @@ export const PlanMilestonesModule: React.FC = () => {
           ].map((tab) => (
             <Button
               key={tab.key}
-              size="small"
               onClick={() => setFilterQuarter(tab.key as any)}
               style={{
                 backgroundColor: filterQuarter === tab.key ? '#E0F2F1' : '#FFFFFF',
                 borderColor: filterQuarter === tab.key ? '#009688' : '#CBD5E1',
                 color: filterQuarter === tab.key ? '#00796B' : '#475569',
-                fontWeight: filterQuarter === tab.key ? 700 : 500,
+                fontWeight: 400,
               }}
             >
               {tab.label}
@@ -369,41 +366,41 @@ export const PlanMilestonesModule: React.FC = () => {
 
       {/* DRAWER: Chi tiết mốc quan trọng */}
       <Drawer
-        title="Chi Tiết Mốc Chiến Lược & Nghiệm Thu"
+        title="Chi Tiết Mốc Chiến Lược và Nghiệm Thu"
         open={drawerOpen}
         onClose={() => setDrawerOpen(false)}
         width={520}
       >
         {selectedMilestone && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-            <div style={{ background: '#F8FAFC', padding: 16, borderRadius: 8, border: '1px solid #E2E8F0' }}>
-              <div style={{ fontSize: 13, color: '#009688', fontWeight: 800 }}>MÃ MỐC: {selectedMilestone.code}</div>
-              <div style={{ fontSize: 17, fontWeight: 800, color: '#0F172A', marginTop: 4 }}>
+            <div style={{ background: 'var(--bg-subtle, #F8FAFC)', padding: 16, borderRadius: 8, border: '1px solid var(--border-color, #E2E8F0)' }}>
+              <div style={{ fontSize: 13, color: '#009688', fontWeight: 400 }}>MÃ MỐC: {selectedMilestone.code}</div>
+              <div style={{ fontSize: 17, fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginTop: 4 }}>
                 {selectedMilestone.name}
               </div>
-              <div style={{ fontSize: 12, color: '#64748B', marginTop: 4 }}>
-                Kỳ: <strong>{selectedMilestone.quarter}</strong> · Hạn chót: <strong>{selectedMilestone.deadline}</strong>
+              <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 4 }}>
+                Kỳ: <span>{selectedMilestone.quarter}</span> · Hạn chót: <span>{selectedMilestone.deadline}</span>
               </div>
             </div>
 
-            <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 14 }}>
-              <div style={{ fontSize: 13, fontWeight: 700, color: '#0F172A', marginBottom: 10 }}>
+            <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14 }}>
+              <div style={{ fontSize: 13, fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginBottom: 10 }}>
                 Tiêu Chuẩn Nghiệm Thu &amp; Nhân Sự:
               </div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8, fontSize: 13 }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                  <span style={{ color: '#64748B' }}>Người phụ trách chính:</span>
-                  <span style={{ fontWeight: 600, color: '#0F172A' }}>{selectedMilestone.owner}</span>
+                  <span style={{ color: 'var(--text-muted, #64748B)' }}>Người phụ trách chính:</span>
+                  <span style={{ fontWeight: 400, color: 'var(--text-primary, #0F172A)' }}>{selectedMilestone.owner}</span>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                  <span style={{ color: '#64748B' }}>Trạng thái:</span>
+                  <span style={{ color: 'var(--text-muted, #64748B)' }}>Trạng thái:</span>
                   <Tag color={selectedMilestone.status === 'Đã đạt mốc' ? 'success' : 'warning'}>
                     {selectedMilestone.status}
                   </Tag>
                 </div>
                 <div style={{ marginTop: 6 }}>
-                  <span style={{ color: '#64748B' }}>Tiêu chuẩn đánh giá:</span>
-                  <div style={{ color: '#0F172A', marginTop: 4, background: '#F8FAFC', padding: 10, borderRadius: 6 }}>
+                  <span style={{ color: 'var(--text-muted, #64748B)' }}>Tiêu chuẩn đánh giá:</span>
+                  <div style={{ color: 'var(--text-primary, #0F172A)', marginTop: 4, background: 'var(--bg-subtle, #F8FAFC)', padding: 10, borderRadius: 6 }}>
                     {selectedMilestone.acceptanceCriteria}
                   </div>
                 </div>

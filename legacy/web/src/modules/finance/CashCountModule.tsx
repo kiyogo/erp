@@ -272,7 +272,7 @@ export const CashCountModule: React.FC = () => {
   const referenceRows = transactions;
 
   const columns = [
-    { title: 'Số kiểm kê', dataIndex: 'code', key: 'code', width: 150, render: (value: string) => <strong>{value}</strong> },
+    { title: 'Số kiểm kê', dataIndex: 'code', key: 'code', width: 150, render: (value: string) => <span>{value}</span> },
     { title: 'Kiểm kê đến ngày', dataIndex: 'countDate', key: 'countDate', width: 150, render: (value: string) => dateText(value) },
     { title: 'Quỹ', dataIndex: 'cashAccountName', key: 'cashAccountName', width: 180 },
     { title: 'Người kiểm kê', dataIndex: 'counterName', key: 'counterName', width: 180 },
@@ -296,7 +296,7 @@ export const CashCountModule: React.FC = () => {
     { title: 'TK Nợ', key: 'debit', width: 100, render: (_: unknown, row: FinanceCashTransaction) => row.journalLines?.[0]?.debitAccount || '-' },
     { title: 'TK Có', key: 'credit', width: 100, render: (_: unknown, row: FinanceCashTransaction) => row.journalLines?.[0]?.creditAccount || '-' },
     { title: 'Số tiền', dataIndex: 'amount', key: 'amount', width: 130, render: (value: number) => money(value) },
-    { title: '', key: 'choose', width: 90, render: (_: unknown, row: FinanceCashTransaction) => <Button size="small" onClick={() => { setField('reference', row.code); setReferenceOpen(false); }}>Chọn</Button> },
+    { title: '', key: 'choose', width: 90, render: (_: unknown, row: FinanceCashTransaction) => <Button onClick={() => { setField('reference', row.code); setReferenceOpen(false); }}>Chọn</Button> },
   ];
 
   const lineColumns = [
@@ -311,7 +311,7 @@ export const CashCountModule: React.FC = () => {
   return (
     <div style={{ padding: '16px 10px', width: '100%', boxSizing: 'border-box' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap', marginBottom: 14 }}>
-        <div><h1 style={{ margin: 0, color: '#0F172A', fontSize: 20 }}>Kiểm kê quỹ</h1><div style={{ marginTop: 4, color: '#64748B', fontSize: 13 }}>Danh sách phiếu kiểm kê tiền mặt tại quỹ.</div></div>
+        <div><h1 style={{ margin: 0, color: 'var(--text-primary, #0F172A)', fontSize: 20 }}>Kiểm kê quỹ</h1><div style={{ marginTop: 4, color: 'var(--text-muted, #64748B)', fontSize: 13 }}>Danh sách phiếu kiểm kê tiền mặt tại quỹ.</div></div>
         <div style={{ display: 'flex', gap: 8 }}>
           <ExportMenuButton
             label="Xuất"
@@ -356,7 +356,7 @@ export const CashCountModule: React.FC = () => {
             <label style={labelStyle}>Thành viên tham gia<Input value={draft.participants || ''} onChange={event => setField('participants', event.target.value)} /></label>
           </div>
 
-          <div><strong>Kết quả kiểm kê thực tế</strong></div>
+          <div><span>Kết quả kiểm kê thực tế</span></div>
           <KTable dataSource={lines} columns={lineColumns} rowKey="key" pagination={false} scroll={{ x: 1120 }} enableColumnResizing={false} />
           <div style={{ display: 'flex', gap: 8 }}><Button icon={<PlusOutlined />} onClick={() => setLines(current => [...current, { key: crypto.randomUUID(), denomination: 0, quantity: 0, note: '' }])}>Thêm dòng</Button><Button onClick={() => setLines([])}>Xóa hết dòng</Button></div>
 
@@ -373,10 +373,10 @@ export const CashCountModule: React.FC = () => {
           </div>
 
           <div style={{ display: 'grid', gap: 8 }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 7, color: '#475569', fontSize: 13 }}><PaperClipOutlined /> <strong>Đính kèm</strong> Dung lượng tối đa 5 MB</div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 7, color: 'var(--text-secondary, #475569)', fontSize: 13 }}><PaperClipOutlined /> <span>Đính kèm</span> Dung lượng tối đa 5 MB</div>
             <input ref={fileRef} type="file" multiple style={{ display: 'none' }} onChange={event => { addFiles(Array.from(event.target.files || [])); event.target.value = ''; }} />
-            <div role="button" tabIndex={0} onClick={() => fileRef.current?.click()} onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') fileRef.current?.click(); }} onDragOver={event => event.preventDefault()} onDrop={event => { event.preventDefault(); addFiles(Array.from(event.dataTransfer.files)); }} style={{ minHeight: 56, display: 'grid', placeItems: 'center', border: '1px dashed #94A3B8', borderRadius: 6, color: '#64748B', cursor: 'pointer' }}>Kéo/thả tệp vào đây hoặc bấm vào đây</div>
-            {[...savedFiles.map(file => ({ ...file, saved: true })), ...pendingFiles.map((file, index) => ({ id: `pending-${index}`, name: file.name, size: file.size, saved: false }))].map(file => <div key={file.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}><span>{file.name} · {(file.size / 1024).toFixed(0)} KB</span><Button size="small" onClick={() => { if (file.saved) { setSavedFiles(current => current.filter(item => item.id !== file.id)); setRemovedFiles(current => [...current, file]); } else setPendingFiles(current => current.filter((_, index) => `pending-${index}` !== file.id)); }}>Xóa</Button></div>)}
+            <div role="button" tabIndex={0} onClick={() => fileRef.current?.click()} onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') fileRef.current?.click(); }} onDragOver={event => event.preventDefault()} onDrop={event => { event.preventDefault(); addFiles(Array.from(event.dataTransfer.files)); }} style={{ minHeight: 56, display: 'grid', placeItems: 'center', border: '1px dashed #94A3B8', borderRadius: 6, color: 'var(--text-muted, #64748B)', cursor: 'pointer' }}>Kéo/thả tệp vào đây hoặc bấm vào đây</div>
+            {[...savedFiles.map(file => ({ ...file, saved: true })), ...pendingFiles.map((file, index) => ({ id: `pending-${index}`, name: file.name, size: file.size, saved: false }))].map(file => <div key={file.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}><span>{file.name} · {(file.size / 1024).toFixed(0)} KB</span><Button onClick={() => { if (file.saved) { setSavedFiles(current => current.filter(item => item.id !== file.id)); setRemovedFiles(current => [...current, file]); } else setPendingFiles(current => current.filter((_, index) => `pending-${index}` !== file.id)); }}>Xóa</Button></div>)}
             {!savedFiles.length && !pendingFiles.length && <span style={{ color: '#94A3B8', fontSize: 12 }}>Không có tệp nào được chọn</span>}
           </div>
 
@@ -401,4 +401,4 @@ export const CashCountModule: React.FC = () => {
   );
 };
 
-const labelStyle: React.CSSProperties = { display: 'grid', gap: 4, alignContent: 'start', color: '#334155', fontSize: 12, fontWeight: 600 };
+const labelStyle: React.CSSProperties = { display: 'grid', gap: 4, alignContent: 'start', color: 'var(--text-secondary, #475569)', fontSize: 12, fontWeight: 400 };

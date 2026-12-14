@@ -228,8 +228,8 @@ const SystemSettingsUnifiedHub: React.FC = () => {
 const FinanceEInvoiceSettingsPage: React.FC = () => (
   <div style={{ padding: 20, display: 'flex', flexDirection: 'column', gap: 16 }}>
     <div>
-      <h2 style={{ margin: 0, color: '#0F172A' }}>Cài đặt</h2>
-      <div style={{ color: '#64748B', fontSize: 13 }}>Cấu hình kết nối và thiết lập tài chính</div>
+      <h2 style={{ margin: 0, color: 'var(--text-primary, #0F172A)' }}>Cài đặt</h2>
+      <div style={{ color: 'var(--text-muted, #64748B)', fontSize: 13 }}>Cấu hình kết nối và thiết lập tài chính</div>
     </div>
     <SePayEInvoiceConfigPanel />
   </div>
@@ -659,7 +659,7 @@ const GenericFallbackPage: React.FC<{ currentPath: string; title: string }> = ({
       title: 'Tên đối tượng',
       dataIndex: 'name',
       key: 'name',
-      render: (name: string) => <span style={{ color: '#212121' }}>{name}</span>,
+      render: (name: string) => <span style={{ color: 'var(--text-primary, #0F172A)' }}>{name}</span>,
     },
     {
       title: 'Phân loại / Đơn vị',
@@ -703,7 +703,7 @@ const GenericFallbackPage: React.FC<{ currentPath: string; title: string }> = ({
       dataIndex: 'updatedAt',
       key: 'updatedAt',
       width: 150,
-      render: (val: string) => <span style={{ color: '#757575', fontSize: 12.5 }}>{val}</span>,
+      render: (val: string) => <span style={{ color: 'var(--text-muted, #64748B)', fontSize: 12.5 }}>{val}</span>,
     },
     {
       title: 'Hành động',
@@ -780,7 +780,7 @@ const GenericFallbackPage: React.FC<{ currentPath: string; title: string }> = ({
             pageSize: 10,
             showSizeChanger: true,
             showTotal: (total, range) => (
-              <span style={{ fontSize: 13, color: '#757575' }}>
+              <span style={{ fontSize: 13, color: 'var(--text-muted, #64748B)' }}>
                 Hiển thị {range[0]}-{range[1]} trên tổng số {total} mục
               </span>
             ),

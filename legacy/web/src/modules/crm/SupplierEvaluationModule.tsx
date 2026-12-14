@@ -142,24 +142,24 @@ export const SupplierEvaluationModule: React.FC = () => {
 
   const columns = [
     {
-      title: 'Mã đánh giá & Kỳ',
+      title: 'Mã đánh giá và Kỳ',
       key: 'evalCode',
       render: (_: any, record: EnterpriseSupplierEval) => (
         <div>
-          <div style={{ fontWeight: 700, color: '#009688', fontSize: 13.5, display: 'flex', alignItems: 'center', gap: 6 }}>
+          <div style={{ fontWeight: 400, color: '#009688', fontSize: 13.5, display: 'flex', alignItems: 'center', gap: 6 }}>
             <ShopOutlined /> {record.evalCode}
           </div>
-          <div style={{ fontSize: 11.5, color: '#64748B', marginTop: 2 }}>{record.evalPeriod}</div>
+          <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>{record.evalPeriod}</div>
         </div>
       ),
     },
     {
-      title: 'Tên Nhà Cung Cấp & Lĩnh vực',
+      title: 'Tên Nhà Cung Cấp và Lĩnh vực',
       key: 'supplierName',
       render: (_: any, record: EnterpriseSupplierEval) => (
         <div>
-          <div style={{ fontWeight: 700, color: '#0F172A', fontSize: 13 }}>{record.supplierName}</div>
-          <div style={{ fontSize: 11.5, color: '#64748B' }}>Lĩnh vực: {record.category}</div>
+          <div style={{ fontWeight: 400, color: 'var(--text-primary, #0F172A)', fontSize: 13 }}>{record.supplierName}</div>
+          <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)' }}>Lĩnh vực: {record.category}</div>
         </div>
       ),
     },
@@ -169,10 +169,10 @@ export const SupplierEvaluationModule: React.FC = () => {
       width: 250,
       render: (_: any, record: EnterpriseSupplierEval) => (
         <div style={{ fontSize: 12 }}>
-          <span>CL: <strong style={{ color: '#16A34A' }}>{record.qualityScore}</strong>/40</span> ·{' '}
-          <span>TĐ: <strong style={{ color: '#2563EB' }}>{record.deliveryScore}</strong>/30</span> ·{' '}
-          <span>Giá: <strong style={{ color: '#D97706' }}>{record.priceScore}</strong>/20</span> ·{' '}
-          <span>DV: <strong style={{ color: '#7C3AED' }}>{record.serviceScore}</strong>/10</span>
+          <span>CL: <span style={{ color: '#16A34A' }}>{record.qualityScore}</span>/40</span> ·{' '}
+          <span>TĐ: <span style={{ color: '#009688' }}>{record.deliveryScore}</span>/30</span> ·{' '}
+          <span>Giá: <span style={{ color: '#D97706' }}>{record.priceScore}</span>/20</span> ·{' '}
+          <span>DV: <span style={{ color: '#7C3AED' }}>{record.serviceScore}</span>/10</span>
         </div>
       ),
     },
@@ -182,7 +182,7 @@ export const SupplierEvaluationModule: React.FC = () => {
       key: 'totalScore',
       width: 120,
       render: (score: number) => (
-        <span style={{ fontWeight: 800, fontSize: 14.5, color: score >= 90 ? '#16A34A' : '#2563EB' }}>
+        <span style={{ fontWeight: 400, fontSize: 14.5, color: score >= 90 ? '#16A34A' : '#2563EB' }}>
           {score} / 100 đ
         </span>
       ),
@@ -205,7 +205,7 @@ export const SupplierEvaluationModule: React.FC = () => {
       title: 'Người đánh giá',
       dataIndex: 'evaluator',
       key: 'evaluator',
-      render: (e: string) => <span style={{ color: '#475569', fontSize: 12.5 }}>{e}</span>,
+      render: (e: string) => <span style={{ color: 'var(--text-secondary, #475569)', fontSize: 12.5 }}>{e}</span>,
     },
     {
       title: 'Thao tác',
@@ -213,7 +213,6 @@ export const SupplierEvaluationModule: React.FC = () => {
       width: 110,
       render: (_: any, record: EnterpriseSupplierEval) => (
         <Button
-          size="small"
           icon={<EyeOutlined />}
           onClick={() => {
             setSelectedEval(record);
@@ -230,33 +229,33 @@ export const SupplierEvaluationModule: React.FC = () => {
     <div style={{ padding: '16px 10px', width: '100%', boxSizing: 'border-box' }}>
       {/* 4 KPI Metric Cards Top Header */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 14, marginBottom: 16 }}>
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Nhà cung cấp Hạng A</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#16A34A', marginTop: 4 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Nhà cung cấp Hạng A</div>
+          <div style={{ fontSize: 24, fontWeight: 400, color: '#16A34A', marginTop: 4 }}>
             {metrics.tierACount} đối tác
           </div>
           <div style={{ fontSize: 11.5, color: '#16A34A', marginTop: 2 }}>Đạt từ 90 đến 100 điểm đánh giá</div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Nhà cung cấp Hạng B</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#2563EB', marginTop: 4 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Nhà cung cấp Hạng B</div>
+          <div style={{ fontSize: 24, fontWeight: 400, color: '#009688', marginTop: 4 }}>
             {metrics.tierBCount} đối tác
           </div>
-          <div style={{ fontSize: 11.5, color: '#2563EB', marginTop: 2 }}>Đạt từ 75 đến 89 điểm đánh giá</div>
+          <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>Đạt từ 75 đến 89 điểm đánh giá</div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Đánh giá hạng C</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: metrics.tierCCount > 0 ? '#DC2626' : '#64748B', marginTop: 4 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Đánh giá hạng C</div>
+          <div style={{ fontSize: 24, fontWeight: 400, color: metrics.tierCCount > 0 ? '#DC2626' : '#64748B', marginTop: 4 }}>
             {metrics.tierCCount} đánh giá
           </div>
-          <div style={{ fontSize: 11.5, color: '#64748B', marginTop: 2 }}>Dưới 75 điểm</div>
+          <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>Dưới 75 điểm</div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Điểm bình quân hệ thống NCC</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#009688', marginTop: 4 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Điểm bình quân hệ thống NCC</div>
+          <div style={{ fontSize: 24, fontWeight: 400, color: '#009688', marginTop: 4 }}>
             {metrics.averageScore == null ? '-' : `${Math.round(metrics.averageScore * 10) / 10}`} / 100
           </div>
           <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>Điểm trung bình trên {metrics.count} đánh giá</div>
@@ -274,13 +273,12 @@ export const SupplierEvaluationModule: React.FC = () => {
           ].map((tab) => (
             <Button
               key={tab.key}
-              size="small"
               onClick={() => setTierFilter(tab.key)}
               style={{
                 backgroundColor: tierFilter === tab.key ? '#E0F2F1' : '#FFFFFF',
                 borderColor: tierFilter === tab.key ? '#009688' : '#CBD5E1',
                 color: tierFilter === tab.key ? '#00796B' : '#475569',
-                fontWeight: tierFilter === tab.key ? 700 : 500,
+                fontWeight: 400,
               }}
             >
               {tab.label}
@@ -410,11 +408,11 @@ export const SupplierEvaluationModule: React.FC = () => {
       >
         {selectedEval && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-            <div style={{ background: '#F8FAFC', padding: 16, borderRadius: 8, border: '1px solid #E2E8F0' }}>
+            <div style={{ background: 'var(--bg-subtle, #F8FAFC)', padding: 16, borderRadius: 8, border: '1px solid var(--border-color, #E2E8F0)' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <div>
-                  <div style={{ fontSize: 13, color: '#009688', fontWeight: 800 }}>MÃ PHIẾU: {selectedEval.evalCode}</div>
-                  <div style={{ fontSize: 17, fontWeight: 800, color: '#0F172A', marginTop: 4 }}>
+                  <div style={{ fontSize: 13, color: '#009688', fontWeight: 400 }}>MÃ PHIẾU: {selectedEval.evalCode}</div>
+                  <div style={{ fontSize: 17, fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginTop: 4 }}>
                     {selectedEval.supplierName}
                   </div>
                 </div>
@@ -422,21 +420,21 @@ export const SupplierEvaluationModule: React.FC = () => {
                   {selectedEval.tier}
                 </Tag>
               </div>
-              <div style={{ fontSize: 12, color: '#64748B', marginTop: 4 }}>
+              <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 4 }}>
                 Lĩnh vực: {selectedEval.category} · Kỳ đánh giá: {selectedEval.evalPeriod}
               </div>
             </div>
 
             {/* Score Breakdown Bars */}
-            <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 14 }}>
-              <div style={{ fontSize: 13, fontWeight: 700, color: '#0F172A', marginBottom: 12 }}>
+            <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14 }}>
+              <div style={{ fontSize: 13, fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginBottom: 12 }}>
                 Chi Tiết Bảng Điểm 4 Tiêu Chí (Tổng {selectedEval.totalScore}/100 đ):
               </div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                 <div>
                   <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12.5, marginBottom: 2 }}>
                     <span>1. Chất lượng sản phẩm &amp; Kỹ thuật:</span>
-                    <strong style={{ color: '#16A34A' }}>{selectedEval.qualityScore} / 40 đ</strong>
+                    <span style={{ color: '#16A34A' }}>{selectedEval.qualityScore} / 40 đ</span>
                   </div>
                   <Progress percent={(selectedEval.qualityScore / 40) * 100} strokeColor="#16A34A" size="small" showInfo={false} />
                 </div>
@@ -444,7 +442,7 @@ export const SupplierEvaluationModule: React.FC = () => {
                 <div>
                   <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12.5, marginBottom: 2 }}>
                     <span>2. Tiến độ giao hàng &amp; Cam kết SLA:</span>
-                    <strong style={{ color: '#2563EB' }}>{selectedEval.deliveryScore} / 30 đ</strong>
+                    <span style={{ color: '#009688' }}>{selectedEval.deliveryScore} / 30 đ</span>
                   </div>
                   <Progress percent={(selectedEval.deliveryScore / 30) * 100} strokeColor="#2563EB" size="small" showInfo={false} />
                 </div>
@@ -452,7 +450,7 @@ export const SupplierEvaluationModule: React.FC = () => {
                 <div>
                   <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12.5, marginBottom: 2 }}>
                     <span>3. Giá cả &amp; Chính sách công nợ:</span>
-                    <strong style={{ color: '#D97706' }}>{selectedEval.priceScore} / 20 đ</strong>
+                    <span style={{ color: '#D97706' }}>{selectedEval.priceScore} / 20 đ</span>
                   </div>
                   <Progress percent={(selectedEval.priceScore / 20) * 100} strokeColor="#D97706" size="small" showInfo={false} />
                 </div>
@@ -460,7 +458,7 @@ export const SupplierEvaluationModule: React.FC = () => {
                 <div>
                   <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12.5, marginBottom: 2 }}>
                     <span>4. Dịch vụ sau bán hàng &amp; Bảo hành:</span>
-                    <strong style={{ color: '#7C3AED' }}>{selectedEval.serviceScore} / 10 đ</strong>
+                    <span style={{ color: '#7C3AED' }}>{selectedEval.serviceScore} / 10 đ</span>
                   </div>
                   <Progress percent={(selectedEval.serviceScore / 10) * 100} strokeColor="#7C3AED" size="small" showInfo={false} />
                 </div>
@@ -468,26 +466,26 @@ export const SupplierEvaluationModule: React.FC = () => {
             </div>
 
             {/* Assessment Remarks */}
-            <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 14, background: '#F8FAFC' }}>
-              <div style={{ fontSize: 13, fontWeight: 700, color: '#0F172A', marginBottom: 8 }}>
+            <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14, background: 'var(--bg-subtle, #F8FAFC)' }}>
+              <div style={{ fontSize: 13, fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginBottom: 8 }}>
                 Nhận Xét Của Hội Đồng Đánh Giá:
               </div>
-              <div style={{ fontSize: 12.5, color: '#334155', display: 'flex', flexDirection: 'column', gap: 6 }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}><CheckCircleOutlined style={{ color: '#16A34A' }} /> <span><strong>Ưu điểm:</strong> {selectedEval.strengths || 'Chưa ghi nhận'}</span></div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}><WarningOutlined style={{ color: '#D97706' }} /> <span><strong>Điểm cần cải thiện:</strong> {selectedEval.weaknesses || 'Chưa ghi nhận'}</span></div>
+              <div style={{ fontSize: 12.5, color: 'var(--text-secondary, #475569)', display: 'flex', flexDirection: 'column', gap: 6 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}><CheckCircleOutlined style={{ color: '#16A34A' }} /> <span><span>Ưu điểm:</span> {selectedEval.strengths || 'Chưa ghi nhận'}</span></div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}><WarningOutlined style={{ color: '#D97706' }} /> <span><span>Điểm cần cải thiện:</span> {selectedEval.weaknesses || 'Chưa ghi nhận'}</span></div>
               </div>
             </div>
 
             {/* Final Decision */}
             <div style={{ border: '1px solid #BBF7D0', borderRadius: 8, padding: 14, background: '#F0FDF4' }}>
-              <div style={{ fontSize: 13, fontWeight: 700, color: '#166534', marginBottom: 4, display: 'flex', alignItems: 'center', gap: 6 }}>
+              <div style={{ fontSize: 13, fontWeight: 400, color: '#166534', marginBottom: 4, display: 'flex', alignItems: 'center', gap: 6 }}>
                 <SafetyCertificateOutlined /> Kết luận đề xuất:
               </div>
-              <div style={{ fontSize: 13, fontWeight: 700, color: '#14532D' }}>
+              <div style={{ fontSize: 13, fontWeight: 400, color: '#14532D' }}>
                 {selectedEval.decision || 'Chưa có kết luận'}
               </div>
               <div style={{ fontSize: 12, color: '#166534', marginTop: 4 }}>
-                Người đánh giá: <strong>{selectedEval.evaluator}</strong>
+                Người đánh giá: <span>{selectedEval.evaluator}</span>
               </div>
             </div>
 

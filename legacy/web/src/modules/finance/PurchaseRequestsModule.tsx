@@ -42,7 +42,7 @@ const businessDate = () => new Intl.DateTimeFormat('en-CA', {
 }).format(new Date());
 
 const cardStyle: React.CSSProperties = {
-  background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 16,
+  background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 16,
 };
 
 export const PurchaseRequestsModule: React.FC = () => {
@@ -161,7 +161,7 @@ export const PurchaseRequestsModule: React.FC = () => {
   const columns = [
     {
       title: 'Số yêu cầu', dataIndex: 'requestNumber', key: 'requestNumber', width: 155,
-      render: (value: string) => <strong style={{ color: '#009688' }}>{value}</strong>,
+      render: (value: string) => <span style={{ color: '#009688' }}>{value}</span>,
     },
     {
       title: 'Trạng thái', dataIndex: 'status', key: 'status', width: 205,
@@ -179,9 +179,9 @@ export const PurchaseRequestsModule: React.FC = () => {
       title: 'Chức năng', key: 'actions', width: 220,
       render: (_: unknown, record: FinancePurchaseRequest) => (
         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-          <Button size="small" icon={<EyeOutlined />} onClick={() => setSelectedKey(record.key)}>Chi tiết</Button>
+          <Button icon={<EyeOutlined />} onClick={() => setSelectedKey(record.key)}>Chi tiết</Button>
           {record.status === 'Chờ xác định nhà cung cấp' && (
-            <Button size="small" type="primary" icon={<CheckOutlined />} onClick={() => { setSupplierTarget(record); setSupplierKey(''); }}>
+            <Button type="primary" icon={<CheckOutlined />} onClick={() => { setSupplierTarget(record); setSupplierKey(''); }}>
               Xác định NCC
             </Button>
           )}
@@ -194,8 +194,8 @@ export const PurchaseRequestsModule: React.FC = () => {
     <div style={{ padding: '16px 10px', width: '100%', boxSizing: 'border-box' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 14, flexWrap: 'wrap', marginBottom: 14 }}>
         <div>
-          <h2 style={{ margin: '0 0 4px', color: '#0F172A', fontSize: 20 }}>Yêu cầu mua sắm</h2>
-          <div style={{ color: '#64748B', fontSize: 13 }}>Theo dõi nhu cầu mua sắm và tổng hợp để xác định nhà cung cấp.</div>
+          <h2 style={{ margin: '0 0 4px', color: 'var(--text-primary, #0F172A)', fontSize: 20 }}>Yêu cầu mua sắm</h2>
+          <div style={{ color: 'var(--text-muted, #64748B)', fontSize: 13 }}>Theo dõi nhu cầu mua sắm và tổng hợp để xác định nhà cung cấp.</div>
         </div>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           <Button icon={<ReloadOutlined />} loading={loading} onClick={() => void loadData()}>Làm mới</Button>
@@ -207,20 +207,20 @@ export const PurchaseRequestsModule: React.FC = () => {
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: 14, marginBottom: 14 }}>
         <div style={cardStyle}>
-          <div style={{ color: '#64748B', fontSize: 12.5 }}>Tổng yêu cầu</div>
-          <div style={{ marginTop: 4, fontSize: 22, fontWeight: 800, color: '#0F172A' }}>{requests.length}</div>
+          <div style={{ color: 'var(--text-muted, #64748B)', fontSize: 12.5 }}>Tổng yêu cầu</div>
+          <div style={{ marginTop: 4, fontSize: 22, fontWeight: 400, color: 'var(--text-primary, #0F172A)' }}>{requests.length}</div>
         </div>
         <div style={cardStyle}>
-          <div style={{ color: '#64748B', fontSize: 12.5 }}>Chờ xác định nhà cung cấp</div>
-          <div style={{ marginTop: 4, fontSize: 22, fontWeight: 800, color: '#D97706' }}>{pendingCount}</div>
+          <div style={{ color: 'var(--text-muted, #64748B)', fontSize: 12.5 }}>Chờ xác định nhà cung cấp</div>
+          <div style={{ marginTop: 4, fontSize: 22, fontWeight: 400, color: '#D97706' }}>{pendingCount}</div>
         </div>
         <div style={cardStyle}>
-          <div style={{ color: '#64748B', fontSize: 12.5 }}>Đã xác định nhà cung cấp</div>
-          <div style={{ marginTop: 4, fontSize: 22, fontWeight: 800, color: '#059669' }}>{selectedCount}</div>
+          <div style={{ color: 'var(--text-muted, #64748B)', fontSize: 12.5 }}>Đã xác định nhà cung cấp</div>
+          <div style={{ marginTop: 4, fontSize: 22, fontWeight: 400, color: '#059669' }}>{selectedCount}</div>
         </div>
         <div style={cardStyle}>
-          <div style={{ color: '#64748B', fontSize: 12.5 }}>Tổng giá trị dự kiến</div>
-          <div style={{ marginTop: 4, fontSize: 22, fontWeight: 800, color: '#0F172A' }}>{money(estimatedAmount)}</div>
+          <div style={{ color: 'var(--text-muted, #64748B)', fontSize: 12.5 }}>Tổng giá trị dự kiến</div>
+          <div style={{ marginTop: 4, fontSize: 22, fontWeight: 400, color: 'var(--text-primary, #0F172A)' }}>{money(estimatedAmount)}</div>
         </div>
       </div>
 
@@ -253,8 +253,8 @@ export const PurchaseRequestsModule: React.FC = () => {
 
       {view === 'aggregate' && (
         <div style={{ ...cardStyle, marginBottom: 12 }}>
-          <h3 style={{ margin: '0 0 4px', fontSize: 16, color: '#0F172A' }}>Tổng hợp yêu cầu chưa xác định nhà cung cấp</h3>
-          <div style={{ marginBottom: 12, color: '#64748B', fontSize: 13 }}>Các dòng có cùng tên hàng hóa/dịch vụ và đơn vị tính được cộng gộp từ kết quả lọc hiện tại.</div>
+          <h3 style={{ margin: '0 0 4px', fontSize: 16, color: 'var(--text-primary, #0F172A)' }}>Tổng hợp yêu cầu chưa xác định nhà cung cấp</h3>
+          <div style={{ marginBottom: 12, color: 'var(--text-muted, #64748B)', fontSize: 13 }}>Các dòng có cùng tên hàng hóa/dịch vụ và đơn vị tính được cộng gộp từ kết quả lọc hiện tại.</div>
           <KTable
             dataSource={aggregateItems.map((item) => ({ ...item, key: `${item.itemName}|${item.unit}` }))}
             columns={[
@@ -284,21 +284,21 @@ export const PurchaseRequestsModule: React.FC = () => {
         <section style={{ ...cardStyle, marginTop: 14 }} aria-label="Chi tiết yêu cầu mua sắm">
           <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, alignItems: 'center', flexWrap: 'wrap', marginBottom: 14 }}>
             <div>
-              <h3 style={{ margin: '0 0 5px', color: '#0F172A', fontSize: 16 }}>Chi tiết {selectedRequest.requestNumber}</h3>
+              <h3 style={{ margin: '0 0 5px', color: 'var(--text-primary, #0F172A)', fontSize: 16 }}>Chi tiết {selectedRequest.requestNumber}</h3>
               <Tag color={selectedRequest.status === 'Đã xác định nhà cung cấp' ? 'success' : 'warning'}>{selectedRequest.status}</Tag>
             </div>
             <Button onClick={() => setSelectedKey('')}>Đóng chi tiết</Button>
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: 14, marginBottom: 14 }}>
-            <div><div style={{ color: '#64748B', fontSize: 12 }}>Đơn vị yêu cầu</div><strong>{selectedRequest.departmentName}</strong></div>
-            <div><div style={{ color: '#64748B', fontSize: 12 }}>Người yêu cầu</div><strong>{selectedRequest.requester}</strong></div>
-            <div><div style={{ color: '#64748B', fontSize: 12 }}>Hạn giao hàng</div><strong>{selectedRequest.deliveryDeadline}</strong></div>
-            <div><div style={{ color: '#64748B', fontSize: 12 }}>Ngày yêu cầu</div><strong>{selectedRequest.requestDate}</strong></div>
-            <div><div style={{ color: '#64748B', fontSize: 12 }}>Nhà cung cấp</div><strong>{selectedRequest.supplierName || 'Chưa xác định'}</strong></div>
-            <div><div style={{ color: '#64748B', fontSize: 12 }}>Tổng giá trị dự kiến</div><strong>{money(selectedRequest.estimatedTotal)}</strong></div>
+            <div><div style={{ color: 'var(--text-muted, #64748B)', fontSize: 12 }}>Đơn vị yêu cầu</div><span>{selectedRequest.departmentName}</span></div>
+            <div><div style={{ color: 'var(--text-muted, #64748B)', fontSize: 12 }}>Người yêu cầu</div><span>{selectedRequest.requester}</span></div>
+            <div><div style={{ color: 'var(--text-muted, #64748B)', fontSize: 12 }}>Hạn giao hàng</div><span>{selectedRequest.deliveryDeadline}</span></div>
+            <div><div style={{ color: 'var(--text-muted, #64748B)', fontSize: 12 }}>Ngày yêu cầu</div><span>{selectedRequest.requestDate}</span></div>
+            <div><div style={{ color: 'var(--text-muted, #64748B)', fontSize: 12 }}>Nhà cung cấp</div><span>{selectedRequest.supplierName || 'Chưa xác định'}</span></div>
+            <div><div style={{ color: 'var(--text-muted, #64748B)', fontSize: 12 }}>Tổng giá trị dự kiến</div><span>{money(selectedRequest.estimatedTotal)}</span></div>
           </div>
-          <div style={{ marginBottom: 10 }}><span style={{ color: '#64748B' }}>Mục đích mua sắm: </span><strong>{selectedRequest.purpose}</strong></div>
-          {selectedRequest.notes && <div style={{ marginBottom: 10 }}><span style={{ color: '#64748B' }}>Ghi chú: </span>{selectedRequest.notes}</div>}
+          <div style={{ marginBottom: 10 }}><span style={{ color: 'var(--text-muted, #64748B)' }}>Mục đích mua sắm: </span><span>{selectedRequest.purpose}</span></div>
+          {selectedRequest.notes && <div style={{ marginBottom: 10 }}><span style={{ color: 'var(--text-muted, #64748B)' }}>Ghi chú: </span>{selectedRequest.notes}</div>}
           <KTable
             dataSource={selectedRequest.items.map((item) => ({ ...item, key: `${selectedRequest.key}-${item.lineNumber}` }))}
             columns={[
@@ -311,10 +311,10 @@ export const PurchaseRequestsModule: React.FC = () => {
             pagination={false}
           />
           <div style={{ marginTop: 14 }}>
-            <strong style={{ display: 'block', marginBottom: 8 }}>Lịch sử xử lý</strong>
+            <span style={{ display: 'block', marginBottom: 8 }}>Lịch sử xử lý</span>
             {selectedRequest.history.map((entry, index) => (
-              <div key={`${entry.at}-${index}`} style={{ padding: '7px 0', borderTop: '1px solid #E2E8F0', fontSize: 13 }}>
-                <strong>{entry.action}</strong> · {entry.actor} · {new Date(entry.at).toLocaleString('vi-VN')}{entry.detail ? ` · ${entry.detail}` : ''}
+              <div key={`${entry.at}-${index}`} style={{ padding: '7px 0', borderTop: '1px solid var(--border-color, #E2E8F0)', fontSize: 13 }}>
+                <span>{entry.action}</span> · {entry.actor} · {new Date(entry.at).toLocaleString('vi-VN')}{entry.detail ? ` · ${entry.detail}` : ''}
               </div>
             ))}
           </div>
@@ -335,8 +335,8 @@ export const PurchaseRequestsModule: React.FC = () => {
             <Input.TextArea rows={2} maxLength={1000} />
           </Form.Item>
           <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, alignItems: 'center', marginBottom: 8 }}>
-            <strong>Hàng hóa / dịch vụ cần mua</strong>
-            <Button size="small" icon={<PlusOutlined />} onClick={() => setItems((current) => [...current, emptyItem()])}>Thêm dòng</Button>
+            <span>Hàng hóa / dịch vụ cần mua</span>
+            <Button icon={<PlusOutlined />} onClick={() => setItems((current) => [...current, emptyItem()])}>Thêm dòng</Button>
           </div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginBottom: 14 }}>
             {items.map((item, index) => (
@@ -361,7 +361,7 @@ export const PurchaseRequestsModule: React.FC = () => {
 
       <Modal title={`Xác định nhà cung cấp · ${supplierTarget?.requestNumber || ''}`} open={!!supplierTarget} onCancel={() => setSupplierTarget(null)} footer={null} width={520}>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14, marginTop: 14 }}>
-          <div style={{ color: '#64748B' }}>Chọn nhà cung cấp đang hoạt động từ danh bạ để lưu kết quả tổng hợp yêu cầu.</div>
+          <div style={{ color: 'var(--text-muted, #64748B)' }}>Chọn nhà cung cấp đang hoạt động từ danh bạ để lưu kết quả tổng hợp yêu cầu.</div>
           <ContactSelect type="supplier" value={supplierKey || undefined} onChange={(key) => setSupplierKey(String(key || ''))}
             onCreated={(created) => setSuppliers((current) => [...current.filter((item) => item.key !== created.key), created])} />
           {suppliers.length === 0 && <div style={{ color: '#B45309', fontSize: 13 }}>Hãy thêm nhà cung cấp trong Danh bạ trước khi xác định nhà cung cấp.</div>}

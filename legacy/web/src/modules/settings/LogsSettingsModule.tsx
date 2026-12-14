@@ -38,7 +38,7 @@ export const LogsSettingsModule: React.FC = () => {
       title: 'Thời gian',
       dataIndex: 'timestamp',
       key: 'timestamp',
-      render: (t: string) => <span style={{ fontWeight: 600, color: '#009688', fontSize: 12.5 }}>{t}</span>,
+      render: (t: string) => <span style={{ fontWeight: 400, color: '#009688', fontSize: 12.5 }}>{t}</span>,
     },
     {
       title: 'Hành động',
@@ -54,7 +54,7 @@ export const LogsSettingsModule: React.FC = () => {
               padding: '2px 8px',
               borderRadius: 4,
               fontSize: 12,
-              fontWeight: 600,
+              fontWeight: 400,
               background: isCreate ? '#E8F5E9' : isApprove ? '#E3F2FD' : isDelete ? '#FFEBEE' : '#F5F5F5',
               color: isCreate ? '#2E7D32' : isApprove ? '#1565C0' : isDelete ? '#C62828' : '#616161',
             }}
@@ -68,13 +68,13 @@ export const LogsSettingsModule: React.FC = () => {
       title: 'Phân hệ',
       dataIndex: 'module',
       key: 'module',
-      render: (m: string) => <span style={{ fontWeight: 600, color: '#374151' }}>{m}</span>,
+      render: (m: string) => <span style={{ fontWeight: 400, color: 'var(--text-secondary, #475569)' }}>{m}</span>,
     },
     {
       title: 'Nội dung chi tiết thay đổi',
       dataIndex: 'detail',
       key: 'detail',
-      render: (d: string) => <span style={{ color: '#212121' }}>{d}</span>,
+      render: (d: string) => <span style={{ color: 'var(--text-primary, #0F172A)' }}>{d}</span>,
     },
   ];
 
@@ -109,7 +109,7 @@ export const LogsSettingsModule: React.FC = () => {
             pageSize: 10,
             showSizeChanger: true,
             showTotal: (total, range) => (
-              <span style={{ fontSize: 13, color: '#757575' }}>
+              <span style={{ fontSize: 13, color: 'var(--text-muted, #64748B)' }}>
                 Hiển thị {range[0]}-{range[1]} trên tổng số {total} bản ghi nhật ký
               </span>
             ),

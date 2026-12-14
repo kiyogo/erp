@@ -173,7 +173,7 @@ export const DualBookBranchConsolidationPanel: React.FC = () => {
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 12, alignItems: 'end' }}>
         <div>
-          <div style={{ fontSize: 12.5, color: '#64748B', marginBottom: 4 }}>Sổ kế toán đang làm việc</div>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', marginBottom: 4 }}>Sổ kế toán đang làm việc</div>
           <Select
             value={activeBook}
             style={{ width: '100%' }}
@@ -185,7 +185,7 @@ export const DualBookBranchConsolidationPanel: React.FC = () => {
           />
         </div>
         <div>
-          <div style={{ fontSize: 12.5, color: '#64748B', marginBottom: 4 }}>Phạm vi ghi chứng từ mặc định</div>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', marginBottom: 4 }}>Phạm vi ghi chứng từ mặc định</div>
           <Select
             value={defaultEntryTargetBook}
             style={{ width: '100%' }}
@@ -267,19 +267,19 @@ export const DualBookBranchConsolidationPanel: React.FC = () => {
       {report?.summary && (
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 12 }}>
           <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 12 }}>
-            <div style={{ fontSize: 12, color: '#64748B' }}>Doanh thu hợp nhất (sau loại trừ)</div>
+            <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>Doanh thu hợp nhất (sau loại trừ)</div>
             <div style={{ fontSize: 20, color: '#009688', marginTop: 4 }}>{fmtVnd(report.summary.consolidatedRevenueVnd)}</div>
           </div>
           <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 12 }}>
-            <div style={{ fontSize: 12, color: '#64748B' }}>Chi phí hợp nhất (sau loại trừ)</div>
+            <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>Chi phí hợp nhất (sau loại trừ)</div>
             <div style={{ fontSize: 20, color: '#D97706', marginTop: 4 }}>{fmtVnd(report.summary.consolidatedExpenseVnd)}</div>
           </div>
           <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 12 }}>
-            <div style={{ fontSize: 12, color: '#64748B' }}>Giao dịch nội bộ đã loại trừ</div>
-            <div style={{ fontSize: 20, color: '#2563EB', marginTop: 4 }}>{fmtVnd(report.summary.totalEliminationVnd)}</div>
+            <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>Giao dịch nội bộ đã loại trừ</div>
+            <div style={{ fontSize: 20, color: '#009688', marginTop: 4 }}>{fmtVnd(report.summary.totalEliminationVnd)}</div>
           </div>
           <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 12 }}>
-            <div style={{ fontSize: 12, color: '#64748B' }}>Lợi nhuận hợp nhất toàn doanh nghiệp</div>
+            <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>Lợi nhuận hợp nhất toàn doanh nghiệp</div>
             <div style={{ fontSize: 20, color: report.summary.consolidatedProfitVnd >= 0 ? '#16A34A' : '#DC2626', marginTop: 4 }}>
               {fmtVnd(report.summary.consolidatedProfitVnd)}
             </div>

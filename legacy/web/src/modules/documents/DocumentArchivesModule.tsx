@@ -181,12 +181,12 @@ export const DocumentArchivesModule: React.FC = () => {
 
   const columns = [
     {
-      title: 'Số vào sổ & Phân loại',
+      title: 'Số vào sổ và Phân loại',
       key: 'bookNumber',
       width: 170,
       render: (_: any, record: EnterpriseArchiveRecord) => (
         <div>
-          <div style={{ fontWeight: 700, color: record.dispatchType === 'Văn bản đến' ? '#2563EB' : '#009688', display: 'flex', alignItems: 'center', gap: 6, fontSize: 13 }}>
+          <div style={{ fontWeight: 400, color: record.dispatchType === 'Văn bản đến' ? '#2563EB' : '#009688', display: 'flex', alignItems: 'center', gap: 6, fontSize: 13 }}>
             {record.dispatchType === 'Văn bản đến' ? <InboxOutlined /> : <SendOutlined />}
             {record.bookNumber}
           </div>
@@ -202,34 +202,34 @@ export const DocumentArchivesModule: React.FC = () => {
       ),
     },
     {
-      title: 'Số ký hiệu gốc & Ngày',
+      title: 'Số ký hiệu gốc và Ngày',
       key: 'originalCode',
       width: 160,
       render: (_: any, r: EnterpriseArchiveRecord) => (
         <div>
-          <div style={{ fontWeight: 700, color: '#0F172A', fontSize: 12.5 }}>{r.originalCode}</div>
-          <div style={{ fontSize: 11, color: '#64748B' }}>Ngày VB: {r.docDate}</div>
-          <div style={{ fontSize: 11, color: '#2563EB' }}>Vào sổ: {r.dateReceivedOrIssued}</div>
+          <div style={{ fontWeight: 400, color: 'var(--text-primary, #0F172A)', fontSize: 12.5 }}>{r.originalCode}</div>
+          <div style={{ fontSize: 11, color: 'var(--text-muted, #64748B)' }}>Ngày VB: {r.docDate}</div>
+          <div style={{ fontSize: 11, color: '#009688' }}>Vào sổ: {r.dateReceivedOrIssued}</div>
         </div>
       ),
     },
     {
-      title: 'Cơ quan gửi / Nhận & Trích yếu',
+      title: 'Cơ quan gửi / Nhận và Trích yếu',
       key: 'subject',
       render: (_: any, record: EnterpriseArchiveRecord) => (
         <div>
-          <div style={{ fontWeight: 700, color: '#0F172A', fontSize: 13.5 }}>{record.subject}</div>
-          <div style={{ fontSize: 12, color: '#2563EB', marginTop: 2 }}>
-            Đối tác / Cơ quan: <strong>{record.partner}</strong>
+          <div style={{ fontWeight: 400, color: 'var(--text-primary, #0F172A)', fontSize: 13.5 }}>{record.subject}</div>
+          <div style={{ fontSize: 12, color: '#009688', marginTop: 2 }}>
+            Đối tác / Cơ quan: <span>{record.partner}</span>
           </div>
-          <div style={{ fontSize: 11.5, color: '#64748B', marginTop: 2 }}>
-            Người phụ trách: <strong>{record.receiverOrAuthor}</strong> · ({record.pageCount == null ? 'Chưa ghi số trang' : `${record.pageCount} trang`})
+          <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>
+            Người phụ trách: <span>{record.receiverOrAuthor}</span> · ({record.pageCount == null ? 'Chưa ghi số trang' : `${record.pageCount} trang`})
           </div>
         </div>
       ),
     },
     {
-      title: 'Độ khẩn & Bảo mật',
+      title: 'Độ khẩn và Bảo mật',
       key: 'urgency',
       width: 140,
       render: (_: any, r: EnterpriseArchiveRecord) => (
@@ -248,7 +248,7 @@ export const DocumentArchivesModule: React.FC = () => {
       ),
     },
     {
-      title: 'Trạng thái & Hạn xử lý',
+      title: 'Trạng thái và Hạn xử lý',
       key: 'status',
       width: 160,
       render: (_: any, r: EnterpriseArchiveRecord) => {
@@ -258,8 +258,8 @@ export const DocumentArchivesModule: React.FC = () => {
         return (
           <div>
             <Tag color={color}>{displayStatus(r)}</Tag>
-            <div style={{ fontSize: 11, color: '#64748B', marginTop: 2 }}>
-              Hạn SLA: <strong style={{ color: '#DC2626' }}>{r.slaDeadline}</strong>
+            <div style={{ fontSize: 11, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>
+              Hạn SLA: <span style={{ color: '#DC2626' }}>{r.slaDeadline}</span>
             </div>
           </div>
         );
@@ -272,7 +272,6 @@ export const DocumentArchivesModule: React.FC = () => {
       render: (_: any, record: EnterpriseArchiveRecord) => (
         <div style={{ display: 'flex', gap: 6 }}>
           <Button
-            size="small"
             icon={<EyeOutlined />}
             onClick={() => {
               setSelectedRecord(record);
@@ -282,7 +281,6 @@ export const DocumentArchivesModule: React.FC = () => {
             Trích lục
           </Button>
           <Button
-            size="small"
             icon={<DownloadOutlined />}
             title={record.fileNodeId ? 'Tải tệp scan gốc' : 'Hồ sơ chưa có tệp scan gốc'}
             onClick={() => handleDownloadOriginal(record)}
@@ -296,33 +294,33 @@ export const DocumentArchivesModule: React.FC = () => {
     <div style={{ padding: '16px 10px', width: '100%', boxSizing: 'border-box' }}>
       {/* 4 KPI Metric Cards Top Header */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 14, marginBottom: 16 }}>
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Văn bản đến đã vào sổ tiếp nhận</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#2563EB', marginTop: 4 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Văn bản đến đã vào sổ tiếp nhận</div>
+          <div style={{ fontSize: 24, fontWeight: 400, color: '#009688', marginTop: 4 }}>
             {incomingCount} văn bản đến
           </div>
-          <div style={{ fontSize: 11.5, color: '#2563EB', marginTop: 2 }}>{data.filter((item) => item.dispatchType === 'Văn bản đến' && item.fileNodeId).length} hồ sơ có tệp đính kèm</div>
+          <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>{data.filter((item) => item.dispatchType === 'Văn bản đến' && item.fileNodeId).length} hồ sơ có tệp đính kèm</div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Văn bản đi đã cấp số ban hành</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#009688', marginTop: 4 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Văn bản đi đã cấp số ban hành</div>
+          <div style={{ fontSize: 24, fontWeight: 400, color: '#009688', marginTop: 4 }}>
             {outgoingCount} văn bản đi
           </div>
           <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>Theo các hồ sơ đã lưu trong sổ</div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Văn bản hỏa tốc &amp; Thượng khẩn</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#DC2626', marginTop: 4 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Văn bản hỏa tốc &amp; Thượng khẩn</div>
+          <div style={{ fontSize: 24, fontWeight: 400, color: '#DC2626', marginTop: 4 }}>
             {urgentCount} văn bản gấp
           </div>
           <div style={{ fontSize: 11.5, color: '#DC2626', marginTop: 2 }}>Ưu tiên phân phối xử lý ngay</div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Tổng hồ sơ có tệp gốc</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#16A34A', marginTop: 4 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Tổng hồ sơ có tệp gốc</div>
+          <div style={{ fontSize: 24, fontWeight: 400, color: '#16A34A', marginTop: 4 }}>
             {data.filter((item) => item.fileNodeId).length} / {totalRecords} Hồ sơ
           </div>
           <div style={{ fontSize: 11.5, color: '#16A34A', marginTop: 2 }}>Thống kê theo tệp đã được tải lên kho</div>
@@ -341,13 +339,12 @@ export const DocumentArchivesModule: React.FC = () => {
           ].map((tab) => (
             <Button
               key={tab.key}
-              size="small"
               onClick={() => setActiveTab(tab.key as any)}
               style={{
                 backgroundColor: activeTab === tab.key ? '#E0F2F1' : '#FFFFFF',
                 borderColor: activeTab === tab.key ? '#009688' : '#CBD5E1',
                 color: activeTab === tab.key ? '#00796B' : '#475569',
-                fontWeight: activeTab === tab.key ? 700 : 500,
+                fontWeight: 400,
               }}
             >
               {tab.label}
@@ -519,7 +516,7 @@ export const DocumentArchivesModule: React.FC = () => {
 
           <Form.Item label="Tệp scan gốc">
             <Input key={fileInputKey} type="file" accept=".pdf,.png,.jpg,.jpeg,.webp,.tif,.tiff" disabled={saving} onChange={(event) => { setScanFile(event.target.files?.[0] || null); setUploadedScan(null); }} />
-            <div style={{ fontSize: 12, color: '#64748B', marginTop: 6 }}>{uploadedScan ? `Đã tải lên kho: ${uploadedScan.name} (${formatFileSize(uploadedScan.sizeBytes)})` : scanFile ? `${scanFile.name} (${formatFileSize(scanFile.size)})` : editingRecord?.fileNodeId ? `Tệp hiện tại: ${editingRecord.fileScan}` : 'Chưa chọn tệp scan. Hồ sơ vẫn có thể lưu để bổ sung sau.'}</div>
+            <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 6 }}>{uploadedScan ? `Đã tải lên kho: ${uploadedScan.name} (${formatFileSize(uploadedScan.sizeBytes)})` : scanFile ? `${scanFile.name} (${formatFileSize(scanFile.size)})` : editingRecord?.fileNodeId ? `Tệp hiện tại: ${editingRecord.fileScan}` : 'Chưa chọn tệp scan. Hồ sơ vẫn có thể lưu để bổ sung sau.'}</div>
           </Form.Item>
 
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 18 }}>
@@ -549,13 +546,13 @@ export const DocumentArchivesModule: React.FC = () => {
         {selectedRecord && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
             {/* Header Box */}
-            <div style={{ background: '#F8FAFC', padding: 16, borderRadius: 8, border: '1px solid #E2E8F0' }}>
+            <div style={{ background: 'var(--bg-subtle, #F8FAFC)', padding: 16, borderRadius: 8, border: '1px solid var(--border-color, #E2E8F0)' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
                 <div>
-                  <div style={{ fontSize: 13, color: '#009688', fontWeight: 800 }}>
+                  <div style={{ fontSize: 13, color: '#009688', fontWeight: 400 }}>
                     {selectedRecord.bookNumber} · [{selectedRecord.originalCode}]
                   </div>
-                  <div style={{ fontSize: 16, fontWeight: 800, color: '#0F172A', marginTop: 4 }}>
+                  <div style={{ fontSize: 16, fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginTop: 4 }}>
                     {selectedRecord.subject}
                   </div>
                 </div>
@@ -577,64 +574,64 @@ export const DocumentArchivesModule: React.FC = () => {
             </div>
 
             {/* Legal Metadata Grid */}
-            <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 14 }}>
-              <div style={{ fontSize: 13, fontWeight: 700, color: '#0F172A', marginBottom: 10, display: 'flex', alignItems: 'center', gap: 6 }}>
+            <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14 }}>
+              <div style={{ fontSize: 13, fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginBottom: 10, display: 'flex', alignItems: 'center', gap: 6 }}>
                 <FileDoneOutlined style={{ color: '#009688' }} /> Thông Tin Sổ Bộ Văn Thư &amp; Pháp Lý:
               </div>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, fontSize: 12.5 }}>
                 <div>
-                  <span style={{ color: '#64748B' }}>Cơ quan gửi / Nhận:</span>
-                  <div style={{ fontWeight: 700, color: '#0F172A' }}>{selectedRecord.partner}</div>
+                  <span style={{ color: 'var(--text-muted, #64748B)' }}>Cơ quan gửi / Nhận:</span>
+                  <div style={{ fontWeight: 400, color: 'var(--text-primary, #0F172A)' }}>{selectedRecord.partner}</div>
                 </div>
                 <div>
-                  <span style={{ color: '#64748B' }}>Người ký văn bản:</span>
-                  <div style={{ fontWeight: 700, color: '#0F172A' }}>
+                  <span style={{ color: 'var(--text-muted, #64748B)' }}>Người ký văn bản:</span>
+                  <div style={{ fontWeight: 400, color: 'var(--text-primary, #0F172A)' }}>
                     {selectedRecord.signer} ({selectedRecord.signerPosition})
                   </div>
                 </div>
                 <div>
-                  <span style={{ color: '#64748B' }}>Đơn vị chủ trì xử lý:</span>
-                  <div style={{ fontWeight: 700, color: '#2563EB' }}>{selectedRecord.receiverOrAuthor}</div>
+                  <span style={{ color: 'var(--text-muted, #64748B)' }}>Đơn vị chủ trì xử lý:</span>
+                  <div style={{ fontWeight: 400, color: '#009688' }}>{selectedRecord.receiverOrAuthor}</div>
                 </div>
                 <div>
-                  <span style={{ color: '#64748B' }}>Số trang &amp; Dung lượng:</span>
-                  <div style={{ fontWeight: 700, color: '#0F172A' }}>
+                  <span style={{ color: 'var(--text-muted, #64748B)' }}>Số trang &amp; Dung lượng:</span>
+                  <div style={{ fontWeight: 400, color: 'var(--text-primary, #0F172A)' }}>
                     {selectedRecord.pageCount} trang ({selectedRecord.fileSize})
                   </div>
                 </div>
                 <div>
-                  <span style={{ color: '#64748B' }}>Ngày ghi trên văn bản:</span>
-                  <div style={{ fontWeight: 700, color: '#0F172A' }}>{selectedRecord.docDate}</div>
+                  <span style={{ color: 'var(--text-muted, #64748B)' }}>Ngày ghi trên văn bản:</span>
+                  <div style={{ fontWeight: 400, color: 'var(--text-primary, #0F172A)' }}>{selectedRecord.docDate}</div>
                 </div>
                 <div>
-                  <span style={{ color: '#64748B' }}>Ngày chính thức vào sổ:</span>
-                  <div style={{ fontWeight: 700, color: '#009688' }}>{selectedRecord.dateReceivedOrIssued}</div>
+                  <span style={{ color: 'var(--text-muted, #64748B)' }}>Ngày chính thức vào sổ:</span>
+                  <div style={{ fontWeight: 400, color: '#009688' }}>{selectedRecord.dateReceivedOrIssued}</div>
                 </div>
                 <div>
-                  <span style={{ color: '#64748B' }}>Hạn xử lý SLA:</span>
-                  <div style={{ fontWeight: 700, color: '#DC2626' }}>{selectedRecord.slaDeadline}</div>
+                  <span style={{ color: 'var(--text-muted, #64748B)' }}>Hạn xử lý SLA:</span>
+                  <div style={{ fontWeight: 400, color: '#DC2626' }}>{selectedRecord.slaDeadline}</div>
                 </div>
                 <div>
-                  <span style={{ color: '#64748B' }}>Mức độ bảo mật:</span>
-                  <div style={{ fontWeight: 700, color: '#0F172A' }}>{selectedRecord.securityLevel}</div>
+                  <span style={{ color: 'var(--text-muted, #64748B)' }}>Mức độ bảo mật:</span>
+                  <div style={{ fontWeight: 400, color: 'var(--text-primary, #0F172A)' }}>{selectedRecord.securityLevel}</div>
                 </div>
               </div>
             </div>
 
             {/* Scanned PDF Attachment */}
-            <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 14 }}>
-              <div style={{ fontWeight: 700, color: '#0F172A', marginBottom: 8, display: 'flex', alignItems: 'center', gap: 6 }}>
-                <PaperClipOutlined style={{ color: '#2563EB' }} /> Tệp Bản Scan Gốc Đã Đính Kèm:
+            <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14 }}>
+              <div style={{ fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginBottom: 8, display: 'flex', alignItems: 'center', gap: 6 }}>
+                <PaperClipOutlined style={{ color: '#009688' }} /> Tệp Bản Scan Gốc Đã Đính Kèm:
               </div>
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '10px 12px', background: '#F8FAFC', borderRadius: 6, border: '1px solid #E2E8F0' }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '10px 12px', background: 'var(--bg-subtle, #F8FAFC)', borderRadius: 6, border: '1px solid var(--border-color, #E2E8F0)' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                   <FilePdfOutlined style={{ color: '#DC2626', fontSize: 22 }} />
                   <div>
-                    <div style={{ fontSize: 13, fontWeight: 700, color: '#0F172A' }}>{selectedRecord.fileNodeId ? selectedRecord.fileScan : 'Chưa có tệp scan gốc được lưu'}</div>
-                    <div style={{ fontSize: 11, color: '#64748B' }}>{selectedRecord.fileNodeId ? `Dung lượng: ${selectedRecord.fileSize}` : 'Có thể bổ sung tệp gốc qua Chỉnh sửa hồ sơ.'} · Chữ ký số chưa kiểm thực</div>
+                    <div style={{ fontSize: 13, fontWeight: 400, color: 'var(--text-primary, #0F172A)' }}>{selectedRecord.fileNodeId ? selectedRecord.fileScan : 'Chưa có tệp scan gốc được lưu'}</div>
+                    <div style={{ fontSize: 11, color: 'var(--text-muted, #64748B)' }}>{selectedRecord.fileNodeId ? `Dung lượng: ${selectedRecord.fileSize}` : 'Có thể bổ sung tệp gốc qua Chỉnh sửa hồ sơ.'} · Chữ ký số chưa kiểm thực</div>
                   </div>
                 </div>
-                <Button size="small" icon={<DownloadOutlined />} onClick={() => handleDownloadOriginal(selectedRecord)}>
+                <Button icon={<DownloadOutlined />} onClick={() => handleDownloadOriginal(selectedRecord)}>
                   Tải tệp gốc
                 </Button>
               </div>
@@ -659,8 +656,8 @@ export const DocumentArchivesModule: React.FC = () => {
                 Chuyển Tiếp Xử Lý
               </Button>
             </div>
-            {selectedRecord.forwardNote && <div style={{ fontSize: 12, color: '#475569' }}>Ghi nhận chuyển xử lý: {selectedRecord.forwardNote}</div>}
-            {!!selectedRecord.history?.length && <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 14 }}><div style={{ fontWeight: 700, marginBottom: 8 }}>Lịch sử xử lý đã ghi nhận</div>{selectedRecord.history.map((entry, index) => <div key={`${entry.at}-${index}`} style={{ fontSize: 12, color: '#475569', padding: '5px 0' }}>{new Date(entry.at).toLocaleString('vi-VN')} · {entry.actor} · {entry.status}{entry.receiverOrAuthor ? ` · ${entry.receiverOrAuthor}` : ''}</div>)}</div>}
+            {selectedRecord.forwardNote && <div style={{ fontSize: 12, color: 'var(--text-secondary, #475569)' }}>Ghi nhận chuyển xử lý: {selectedRecord.forwardNote}</div>}
+            {!!selectedRecord.history?.length && <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14 }}><div style={{ fontWeight: 400, marginBottom: 8 }}>Lịch sử xử lý đã ghi nhận</div>{selectedRecord.history.map((entry, index) => <div key={`${entry.at}-${index}`} style={{ fontSize: 12, color: 'var(--text-secondary, #475569)', padding: '5px 0' }}>{new Date(entry.at).toLocaleString('vi-VN')} · {entry.actor} · {entry.status}{entry.receiverOrAuthor ? ` · ${entry.receiverOrAuthor}` : ''}</div>)}</div>}
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
               <Button onClick={() => { setEditingRecord(selectedRecord); setScanFile(null); setUploadedScan(null); setFileInputKey((value) => value + 1); form.resetFields(); form.setFieldsValue(selectedRecord); setModalOpen(true); }}>Chỉnh sửa hồ sơ</Button>
               <Button icon={<PaperClipOutlined />} onClick={async () => { try { await navigator.clipboard.writeText(`${selectedRecord.bookNumber} | ${selectedRecord.originalCode}\n${selectedRecord.subject}\nNgười xử lý: ${selectedRecord.receiverOrAuthor}\nTrạng thái: ${displayStatus(selectedRecord)}`); message.success('Đã sao chép trích yếu hồ sơ.'); } catch { message.error('Trình duyệt chưa cho phép sao chép vào bộ nhớ tạm.'); } }}>Sao chép trích yếu</Button>

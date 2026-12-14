@@ -1474,7 +1474,7 @@ export function ChatPage({ slug: propSlug, channelId: propChannelId, immersive: 
                 onChange={(e) => handleUserSearch(e.target.value)}
               />
             ) : (
-              <button className="flex w-full items-center justify-between font-bold hover:bg-white/5 px-2 py-1 rounded transition-colors truncate cursor-pointer text-[var(--chat-text-main)] border-none bg-transparent" style={{ display: 'flex', width: '100%', alignItems: 'center', justifyContent: 'space-between', fontWeight: 'bold', background: 'transparent', border: 'none', cursor: 'pointer', color: 'var(--chat-text-main)' }}>
+              <button className="flex w-full items-center justify-between font-bold hover:bg-white/5 px-2 py-1 rounded transition-colors truncate cursor-pointer text-[var(--chat-text-main)] border-none bg-transparent" style={{ display: 'flex', width: '100%', alignItems: 'center', justifyContent: 'space-between', fontWeight: 400, background: 'transparent', border: 'none', cursor: 'pointer', color: 'var(--chat-text-main)' }}>
                 <span className="truncate">{(servers || []).find(s => s.id === activeServerId)?.name || 'Máy chủ'}</span>
                 <ChevronDown className="size-4 shrink-0" />
               </button>
@@ -1484,7 +1484,7 @@ export function ChatPage({ slug: propSlug, channelId: propChannelId, immersive: 
           <div className="flex-1 overflow-y-auto no-scrollbar pt-1 pb-3 px-2" style={{ flex: 1, overflowY: 'auto', padding: '4px 8px 12px 8px' }}>
             {activeServerId === 'home' ? (
               <>
-                <div className="mt-1 px-2 text-[11px] font-bold uppercase text-[var(--chat-text-muted)] flex items-center justify-between group" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: '11px', fontWeight: 'bold', textTransform: 'uppercase', color: 'var(--chat-text-muted)', padding: '4px 8px' }}>
+                <div className="mt-1 px-2 text-[11px] font-bold uppercase text-[var(--chat-text-muted)] flex items-center justify-between group" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: '11px', fontWeight: 400, textTransform: 'uppercase', color: 'var(--chat-text-muted)', padding: '4px 8px' }}>
                   <span>Tin nhắn trực tiếp</span>
                   <Plus className="size-3.5 cursor-pointer opacity-60 hover:opacity-100 transition-opacity" onClick={() => setShowNewDMModal(true)} />
                 </div>
@@ -1613,7 +1613,7 @@ export function ChatPage({ slug: propSlug, channelId: propChannelId, immersive: 
                 <Avatar name={selfMember.name} color={selfMember.color} presence="online" src={selfMember.avatarUrl} size="sm" />
               </div>
               <div className="flex flex-col min-w-0 flex-1 overflow-hidden" style={{ display: 'flex', flexDirection: 'column', flex: 1, minWidth: 0, overflow: 'hidden' }}>
-                <span className="text-[14px] font-bold leading-tight truncate text-[var(--chat-text-main)]" style={{ fontSize: '14px', fontWeight: 'bold', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', color: 'var(--chat-text-main)' }}>
+                <span className="text-[14px] font-bold leading-tight truncate text-[var(--chat-text-main)]" style={{ fontSize: '14px', fontWeight: 400, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', color: 'var(--chat-text-main)' }}>
                   {selfMember.name}
                 </span>
                 <span className="text-[11px] text-[var(--chat-text-muted)] leading-tight italic truncate max-w-full mt-0.5" style={{ fontSize: '11px', color: 'var(--chat-text-muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
@@ -1655,7 +1655,7 @@ export function ChatPage({ slug: propSlug, channelId: propChannelId, immersive: 
               <div className="mb-6 flex h-24 w-24 items-center justify-center rounded-[var(--chat-radius)] bg-[var(--chat-panel)] text-[var(--chat-text-muted)]" style={{ width: '96px', height: '96px', display: 'flex', alignItems: 'center', justifyContent: 'center', borderRadius: '12px', backgroundColor: 'var(--chat-panel)', color: 'var(--chat-text-muted)', marginBottom: '24px' }}>
                 <MessageSquare className="size-12" style={{ width: '48px', height: '48px' }} />
               </div>
-              <h2 className="text-2xl font-bold text-[var(--chat-text-main)] mb-2" style={{ fontSize: '24px', fontWeight: 'bold', color: 'var(--chat-text-main)', marginBottom: '8px' }}>Chưa chọn kênh hội thoại</h2>
+              <h2 className="text-2xl font-bold text-[var(--chat-text-main)] mb-2" style={{ fontSize: '24px', fontWeight: 400, color: 'var(--chat-text-main)', marginBottom: '8px' }}>Chưa chọn kênh hội thoại</h2>
               <p className="text-[var(--chat-text-muted)] max-w-[320px] leading-relaxed m-0" style={{ color: 'var(--chat-text-muted)', maxWidth: '320px', lineHeight: '1.6', margin: 0 }}>
                 Hãy chọn một kênh từ máy chủ hoặc tin nhắn trực tiếp ở danh sách bên trái để bắt đầu trò chuyện.
               </p>
@@ -1679,7 +1679,7 @@ export function ChatPage({ slug: propSlug, channelId: propChannelId, immersive: 
                         className="font-bold truncate text-[16px] text-[var(--chat-text-main)]"
                         style={{
                           fontSize: '16px',
-                          fontWeight: 700,
+                          fontWeight: 400,
                           color: 'var(--chat-text-main)',
                           lineHeight: '1.4',
                           paddingBottom: '3px',
@@ -1865,7 +1865,7 @@ export function ChatPage({ slug: propSlug, channelId: propChannelId, immersive: 
                               {showDateDivider && (
                                 <div className="relative flex items-center py-2 my-0 px-4" style={{ display: 'flex', alignItems: 'center', padding: '8px 16px' }}>
                                   <div className="flex-1 border-t border-[var(--chat-border)]" style={{ flex: 1, borderTop: '1px solid var(--chat-border)' }} />
-                                  <span className="px-2 text-[12px] font-bold text-[var(--chat-text-muted)] bg-[var(--chat-bg)]" style={{ padding: '0 8px', fontSize: '12px', fontWeight: 'bold', color: 'var(--chat-text-muted)' }}>
+                                  <span className="px-2 text-[12px] font-bold text-[var(--chat-text-muted)] bg-[var(--chat-bg)]" style={{ padding: '0 8px', fontSize: '12px', fontWeight: 400, color: 'var(--chat-text-muted)' }}>
                                     {currentDate}
                                   </span>
                                   <div className="flex-1 border-t border-[var(--chat-border)]" style={{ flex: 1, borderTop: '1px solid var(--chat-border)' }} />
@@ -1893,7 +1893,7 @@ export function ChatPage({ slug: propSlug, channelId: propChannelId, immersive: 
                     <div className="flex flex-col px-4 pt-2 pb-2 mb-0" style={{ padding: '8px 16px' }}>
                       <div className="mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-[var(--chat-hover)] text-[var(--chat-text-secondary)]" style={{ width: '64px', height: '64px', display: 'flex', alignItems: 'center', justifyContent: 'center', borderRadius: '9999px', backgroundColor: 'var(--chat-hover)', marginBottom: '16px' }}>
                         {activeServerId === 'home' ? (
-                          <div className="size-16 flex items-center justify-center bg-[var(--chat-primary)] rounded-full text-white text-2xl font-bold" style={{ width: '64px', height: '64px', borderRadius: '9999px', backgroundColor: 'var(--chat-primary)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#ffffff', fontSize: '24px', fontWeight: 'bold' }}>
+                          <div className="size-16 flex items-center justify-center bg-[var(--chat-primary)] rounded-full text-white text-2xl font-bold" style={{ width: '64px', height: '64px', borderRadius: '9999px', backgroundColor: 'var(--chat-primary)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#ffffff', fontSize: '24px', fontWeight: 400 }}>
                             {(() => {
                               const dm = (directMessages || []).find(d => d.id === activeChannelId);
                               const other = (dm?.members || []).find((m: any) => String((m.userId || m.user_id)) !== String(userId));
@@ -1905,7 +1905,7 @@ export function ChatPage({ slug: propSlug, channelId: propChannelId, immersive: 
                           <Hash className="size-10" style={{ width: '40px', height: '40px' }} />
                         )}
                       </div>
-                      <h1 className="mb-1 text-3xl font-bold text-[var(--chat-text-main)] m-0" style={{ fontSize: '28px', fontWeight: 'bold', color: 'var(--chat-text-main)', margin: 0 }}>
+                      <h1 className="mb-1 text-3xl font-bold text-[var(--chat-text-main)] m-0" style={{ fontSize: '28px', fontWeight: 400, color: 'var(--chat-text-main)', margin: 0 }}>
                         {activeServerId === 'home' ? (() => {
                           const dm = (directMessages || []).find(d => d.id === activeChannelId);
                           const other = (dm?.members || []).find((m: any) => String((m.userId || m.user_id)) !== String(userId));
@@ -2246,7 +2246,7 @@ export function ChatPage({ slug: propSlug, channelId: propChannelId, immersive: 
                               <span className="size-1.5 rounded-full bg-[var(--chat-text-muted)] animate-bounce" style={{ width: '5px', height: '5px', borderRadius: '50%', backgroundColor: 'var(--chat-text-muted)', animationDelay: '300ms' }} />
                             </span>
                             <span className="italic" style={{ fontStyle: 'italic' }}>
-                              <strong className="font-semibold not-italic text-[var(--chat-text-main)]" style={{ fontStyle: 'normal', fontWeight: 600, color: 'var(--chat-text-main)' }}>{display}</strong> đang nhập...
+                              <span className="font-semibold not-italic text-[var(--chat-text-main)]" style={{ fontStyle: 'normal', fontWeight: 400, color: 'var(--chat-text-main)' }}>{display}</span> đang nhập...
                             </span>
                           </div>
                         );

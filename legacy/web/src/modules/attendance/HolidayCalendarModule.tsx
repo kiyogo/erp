@@ -55,7 +55,7 @@ export const HolidayCalendarModule: React.FC = () => {
       <Alert type="info" showIcon message="11 ngày nghỉ lễ, tết hưởng nguyên lương: Tết Dương lịch 1 ngày, Tết Âm lịch 5 ngày, Giỗ Tổ Hùng Vương 1 ngày, 30/4, 01/5 mỗi ngày 1 ngày, Quốc khánh 2 ngày. Ngày nghỉ hằng tuần trùng ngày lễ thì nghỉ bù ngày làm việc kế tiếp. Ngày Tết Âm lịch và ngày liền kề Quốc khánh theo thông báo hằng năm: bỏ ngày mặc định và thêm ngày thay thế." />
       <div style={{ display: 'flex', gap: 16, alignItems: 'center', flexWrap: 'wrap' }}>
         <Select value={year} options={YEAR_OPTIONS} onChange={(value) => setYear(Number(value))} style={{ width: 140 }} />
-        <span style={{ color: '#475569' }}>Ngày nghỉ hằng tuần:</span>
+        <span style={{ color: 'var(--text-secondary, #475569)' }}>Ngày nghỉ hằng tuần:</span>
         {WEEKDAYS.map((label, day) => (
           <Checkbox key={label} checked={restDays.includes(day)} onChange={(event) => setRestDays((current) => (event.target.checked ? [...current, day] : current.filter((item) => item !== day)))}>{label}</Checkbox>
         ))}
@@ -63,10 +63,10 @@ export const HolidayCalendarModule: React.FC = () => {
       <div className="transparent-table-card">
         <KTable dataSource={calendar?.holidays || []} columns={columns} rowKey={(row: HolidayItem) => `${row.date}-${row.kind}`} pagination={false} />
       </div>
-      <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 14, display: 'flex', flexDirection: 'column', gap: 10 }}>
-        <div style={{ color: '#0F172A' }}>Điều chỉnh theo thông báo năm {year}</div>
+      <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14, display: 'flex', flexDirection: 'column', gap: 10 }}>
+        <div style={{ color: 'var(--text-primary, #0F172A)' }}>Điều chỉnh theo thông báo năm {year}</div>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-          <span style={{ color: '#475569' }}>Bỏ ngày mặc định:</span>
+          <span style={{ color: 'var(--text-secondary, #475569)' }}>Bỏ ngày mặc định:</span>
           {(calendar?.statutory || []).map((item) => (
             <Checkbox key={item.date} checked={removedDates.includes(item.date)} onChange={(event) => setRemovedDates((current) => (event.target.checked ? [...current, item.date] : current.filter((date) => date !== item.date)))}>
               {item.date.split('-').reverse().join('/')}

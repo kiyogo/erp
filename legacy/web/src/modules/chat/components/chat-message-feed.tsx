@@ -84,7 +84,7 @@ export function ChatMessageFeed({
               <Hash style={{ width: '40px', height: '40px', color: '#ffffff' }} />
             )}
           </div>
-          <h1 style={{ fontSize: '24px', fontWeight: 800, color: '#ffffff', margin: '0 0 8px 0', lineHeight: 1.2 }}>
+          <h1 style={{ fontSize: '24px', fontWeight: 400, color: '#ffffff', margin: '0 0 8px 0', lineHeight: 1.2 }}>
             Chào mừng bạn đến với {isDM ? '' : '#'}{channelName}!
           </h1>
           <p style={{ fontSize: '14px', color: '#949ba4', margin: 0 }}>

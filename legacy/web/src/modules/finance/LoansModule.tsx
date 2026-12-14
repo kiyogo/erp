@@ -530,7 +530,7 @@ export const LoansModule: React.FC<{ defaultType?: string }> = () => {
   };
 
   const columns = [
-    { title: 'Số khế ước', dataIndex: 'contractCode', key: 'contractCode', width: 160, render: (value: string) => <strong><FileProtectOutlined /> {value}</strong> },
+    { title: 'Số khế ước', dataIndex: 'contractCode', key: 'contractCode', width: 160, render: (value: string) => <span><FileProtectOutlined /> {value}</span> },
     { title: routeDirection === 'all' ? 'Đối tác' : routeDirection === 'lend' ? 'Đối tượng vay' : 'Đối tượng cho vay', key: 'counterparty', render: (_: unknown, loan: EnterpriseLoanItem) => loanCounterparty(loan) },
     { title: 'Hợp đồng tín dụng', dataIndex: 'creditContract', key: 'creditContract' },
     { title: 'Giá trị khoản vay', dataIndex: 'principalAmount', key: 'principalAmount', width: 170, render: (value: number, loan: EnterpriseLoanItem) => <span>{money(value)} {loan.currency && loan.currency !== 'VND' ? `(${loan.currency})` : ''}</span> },
@@ -555,8 +555,8 @@ export const LoansModule: React.FC<{ defaultType?: string }> = () => {
     <div style={{ padding: '16px 10px', width: '100%', boxSizing: 'border-box' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap', marginBottom: 14 }}>
         <div>
-          <h1 style={{ margin: 0, fontSize: 20, color: '#0F172A' }}>{routeDirection === 'all' ? 'Khoản vay' : `Khế ước ${directionLabel}`}</h1>
-          <div style={{ color: '#64748B', fontSize: 13, marginTop: 4 }}>Quản lý thông tin khế ước, giải ngân, lãi suất và lịch trả/thu nợ.</div>
+          <h1 style={{ margin: 0, fontSize: 20, color: 'var(--text-primary, #0F172A)' }}>{routeDirection === 'all' ? 'Khoản vay' : `Khế ước ${directionLabel}`}</h1>
+          <div style={{ color: 'var(--text-muted, #64748B)', fontSize: 13, marginTop: 4 }}>Quản lý thông tin khế ước, giải ngân, lãi suất và lịch trả/thu nợ.</div>
         </div>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           <Input prefix={<SearchOutlined />} placeholder="Tìm số khế ước, đối tượng..." value={searchText} onChange={event => setSearchText(event.target.value)} allowClear style={{ width: 280 }} />
@@ -604,11 +604,11 @@ export const LoansModule: React.FC<{ defaultType?: string }> = () => {
         <Button type={routeDirection === 'borrow' ? 'primary' : 'default'} aria-pressed={routeDirection === 'borrow'} onClick={() => navigate('/admin/finance/cash/loans/borrow')}>Đi vay</Button>
         <Button type={routeDirection === 'lend' ? 'primary' : 'default'} aria-pressed={routeDirection === 'lend'} onClick={() => navigate('/admin/finance/cash/loans/lend')}>Cho vay</Button>
       </div>
-      <div style={{ display: 'flex', gap: 16, marginBottom: 12, color: '#475569', fontSize: 13 }}>
-        <span>Số khế ước: <strong>{visibleData.length}</strong></span>
-        <span>Tổng giá trị: <strong>{money(totalPrincipal)}</strong></span>
-        <span>Dư nợ gốc đã giải ngân: <strong>{money(totalOutstanding)}</strong></span>
-        <span>Gốc và lãi quá hạn theo lịch: <strong>{money(overdueAmount)}</strong></span>
+      <div style={{ display: 'flex', gap: 16, marginBottom: 12, color: 'var(--text-secondary, #475569)', fontSize: 13 }}>
+        <span>Số khế ước: <span>{visibleData.length}</span></span>
+        <span>Tổng giá trị: <span>{money(totalPrincipal)}</span></span>
+        <span>Dư nợ gốc đã giải ngân: <span>{money(totalOutstanding)}</span></span>
+        <span>Gốc và lãi quá hạn theo lịch: <span>{money(overdueAmount)}</span></span>
       </div>
       <LoanMaturityAndAccrualBar loans={data} />
       <div className="transparent-table-card">
@@ -652,7 +652,7 @@ export const LoansModule: React.FC<{ defaultType?: string }> = () => {
         <Form form={form} layout="vertical" onFinish={handleSave} style={{ marginTop: 14 }}>
           {hasPostedLoanEvents && <Alert type="info" showIcon message="Khế ước đã có giao dịch ghi sổ. Loại vay, giá trị gốc, tài khoản hạch toán và ngày bắt đầu được khóa để bảo toàn liên kết." style={{ marginBottom: 14 }} />}
           {routeDirection === 'all' && <Form.Item name="direction" label="Loại khế ước" rules={[{ required: true }]}><Select disabled={hasPostedLoanEvents} options={[{ label: 'Khế ước đi vay', value: 'borrow' }, { label: 'Khế ước cho vay', value: 'lend' }]} onChange={(value: LoanDirection) => { setDraftDirection(value); form.setFieldsValue({ principalAccount: '', interestAccount: '', disbursementMethod: value === 'borrow' ? 'Chuyển khoản vào tài khoản DN' : 'Chuyển khoản' }); }} /></Form.Item>}
-          <strong>Thông tin giải ngân</strong>
+          <span>Thông tin giải ngân</span>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(220px, 100%), 1fr))', gap: '3px 4px' }}>
             <Form.Item name="contractCode" label="Số khế ước" rules={[{ required: true, whitespace: true }]}><Input disabled={hasPostedLoanEvents} maxLength={80} /></Form.Item>
             <Form.Item name="counterpartyName" label={isLend ? 'Đối tượng vay' : 'Đối tượng cho vay'} rules={[{ required: true, whitespace: true }]}><Input disabled={hasPostedLoanEvents} /></Form.Item>
@@ -708,7 +708,7 @@ export const LoansModule: React.FC<{ defaultType?: string }> = () => {
               <Form.Item name="repaymentBankName" label="Tên ngân hàng"><Input disabled={hasPostedLoanEvents} /></Form.Item>
               <div style={{ gridColumn: '1 / -1', display: 'grid', gap: 8 }}>
                 <div>Lịch gốc và lãi theo hợp đồng</div>
-                <div style={{ color: '#64748B', fontSize: 13 }}>Nhập ngày đến hạn và số tiền theo lịch đã thỏa thuận. Phần mềm không tự suy diễn hoặc tính lãi.</div>
+                <div style={{ color: 'var(--text-muted, #64748B)', fontSize: 13 }}>Nhập ngày đến hạn và số tiền theo lịch đã thỏa thuận. Phần mềm không tự suy diễn hoặc tính lãi.</div>
                 <div style={{ overflowX: 'auto' }}>
                   <table style={{ width: '100%', minWidth: 720, tableLayout: 'fixed', borderCollapse: 'collapse' }}>
                     <colgroup><col style={{ width: 42 }} /><col style={{ width: 170 }} /><col style={{ width: 170 }} /><col style={{ width: 170 }} /><col /><col style={{ width: 72 }} /></colgroup>
@@ -738,11 +738,11 @@ export const LoansModule: React.FC<{ defaultType?: string }> = () => {
               <Form.Item name="cashflowItem" label="Mục thu/chi"><Input /></Form.Item>
             </div> },
             { key: 'attachments', label: 'Đính kèm', children: <div style={{ display: 'grid', gap: 10 }}>
-              <div style={{ color: '#64748B', fontSize: 13 }}>Dung lượng tối đa 5 MB</div>
+              <div style={{ color: 'var(--text-muted, #64748B)', fontSize: 13 }}>Dung lượng tối đa 5 MB</div>
               <input ref={fileInputRef} type="file" multiple style={{ display: 'none' }} onChange={event => { processFiles(Array.from(event.target.files || [])); event.target.value = ''; }} />
-              <div role="button" tabIndex={0} onClick={() => fileInputRef.current?.click()} onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') fileInputRef.current?.click(); }} onDragOver={event => event.preventDefault()} onDrop={event => { event.preventDefault(); processFiles(Array.from(event.dataTransfer.files)); }} style={{ minHeight: 56, display: 'grid', placeItems: 'center', border: '1px dashed #94A3B8', borderRadius: 6, color: '#64748B', cursor: 'pointer' }}><span><UploadOutlined /> Kéo/thả tệp vào đây hoặc bấm vào đây</span></div>
+              <div role="button" tabIndex={0} onClick={() => fileInputRef.current?.click()} onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') fileInputRef.current?.click(); }} onDragOver={event => event.preventDefault()} onDrop={event => { event.preventDefault(); processFiles(Array.from(event.dataTransfer.files)); }} style={{ minHeight: 56, display: 'grid', placeItems: 'center', border: '1px dashed #94A3B8', borderRadius: 6, color: 'var(--text-muted, #64748B)', cursor: 'pointer' }}><span><UploadOutlined /> Kéo/thả tệp vào đây hoặc bấm vào đây</span></div>
               {[...savedAttachments.map(file => ({ ...file, saved: true })), ...pendingFiles.map((file, index) => ({ id: `pending-${index}`, name: file.name, size: file.size, saved: false }))].map(file => <div key={file.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}><span>{file.name} · {(file.size / 1024).toFixed(0)} KB</span><div style={{ display: 'flex', gap: 6 }}>{file.saved && <Button onClick={() => void downloadAttachment(file)}>Tải xuống</Button>}<Button onClick={() => { if (file.saved) { setSavedAttachments(current => current.filter(item => item.id !== file.id)); setRemovedAttachments(current => [...current, file]); } else setPendingFiles(current => current.filter((_, index) => `pending-${index}` !== file.id)); }}>Xóa</Button></div></div>)}
-              <div style={{ color: '#64748B', fontSize: 12 }}>{[...savedAttachments, ...pendingFiles].length} tệp · {([...savedAttachments, ...pendingFiles].reduce((sum, file) => sum + file.size, 0) / 1024 / 1024).toFixed(2)} MB / 5 MB</div>
+              <div style={{ color: 'var(--text-muted, #64748B)', fontSize: 12 }}>{[...savedAttachments, ...pendingFiles].length} tệp · {([...savedAttachments, ...pendingFiles].reduce((sum, file) => sum + file.size, 0) / 1024 / 1024).toFixed(2)} MB / 5 MB</div>
             </div> },
           ]} />
 
@@ -761,7 +761,7 @@ export const LoansModule: React.FC<{ defaultType?: string }> = () => {
       >
         {eventLoan && <Form form={eventForm} layout="vertical" onFinish={handleLoanEvent} style={{ marginTop: 14 }}>
           <Alert type="warning" showIcon message="Chỉ dùng khi giao dịch chưa có phiếu tiền hoặc bút toán tương ứng. Thao tác này tạo chứng từ tiền mới và ghi Sổ Cái; không dùng để đối chiếu lại giao dịch đã ghi nhận." />
-          <div style={{ marginTop: 14, color: '#475569' }}>
+          <div style={{ marginTop: 14, color: 'var(--text-secondary, #475569)' }}>
             {eventType === 'disbursement'
               ? `Gốc còn có thể giải ngân: ${money(Math.max(0, Number(eventLoan.principalAmount) - loanBalance(eventLoan.key).principalDrawn))}`
               : `Gốc đã giải ngân còn lại: ${money(Math.max(0, loanBalance(eventLoan.key).principalDrawn - loanBalance(eventLoan.key).principalRepaid))}`}
@@ -793,7 +793,7 @@ export const LoansModule: React.FC<{ defaultType?: string }> = () => {
 
       <Drawer title="Chi tiết khế ước" open={drawerOpen} onClose={() => setDrawerOpen(false)} width={560}>
         {selectedLoan && <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-          <div><strong>{selectedLoan.contractCode}</strong> · {loanDirectionOf(selectedLoan) === 'borrow' ? 'Khế ước đi vay' : 'Khế ước cho vay'}</div>
+          <div><span>{selectedLoan.contractCode}</span> · {loanDirectionOf(selectedLoan) === 'borrow' ? 'Khế ước đi vay' : 'Khế ước cho vay'}</div>
           <div>{loanDirectionOf(selectedLoan) === 'lend' ? 'Đối tượng vay' : 'Đối tượng cho vay'}: {loanCounterparty(selectedLoan)}</div>
           <div>Hợp đồng tín dụng: {selectedLoan.creditContract || '-'}</div>
           <div>Mục đích vay: {selectedLoan.purpose || '-'}</div>
@@ -830,7 +830,7 @@ export const LoansModule: React.FC<{ defaultType?: string }> = () => {
             }))} onClick={() => openLoanEvent(selectedLoan, 'repayment')}>{loanDirectionOf(selectedLoan) === 'borrow' ? 'Ghi nhận trả nợ' : 'Ghi nhận thu nợ'}</Button>
             <Button onClick={() => openScheduleAdjustment(selectedLoan)}>{selectedLoan.loanSchedules?.length ? 'Điều chỉnh lịch trả nợ' : 'Lập lịch trả nợ'}</Button>
           </div>
-          <div style={{ color: '#475569' }}>Giao dịch khoản vay: {selectedLoanEvents.length}</div>
+          <div style={{ color: 'var(--text-secondary, #475569)' }}>Giao dịch khoản vay: {selectedLoanEvents.length}</div>
           {drawerEventsPager.pageItems.map(event => <div key={event.key} style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
             <span>{event.eventDate} · {event.eventType === 'disbursement' ? 'Giải ngân' : 'Trả hoặc thu nợ'} · {event.reference} · {event.cashVoucherCode}</span>
             <span>{money(Number(event.principalAmount) + Number(event.interestAmount))}</span>

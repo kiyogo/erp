@@ -534,10 +534,10 @@ export const AttendanceOverviewModule: React.FC = () => {
         <div style={cardStyle}>
           <div>
             <div style={{ fontSize: 14, color: 'var(--text-primary, #0F172A)' }}>Tình hình nghỉ theo phòng ban</div>
-            <div style={{ fontSize: 11.5, color: '#64748B', marginTop: 3 }}>
+            <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)', marginTop: 3 }}>
               Tất cả đơn vị - {dateRanges.monthRangeText}
             </div>
-            <div style={{ fontSize: 11, color: '#64748B', marginTop: 1 }}>Đơn vị tính: Ngày công</div>
+            <div style={{ fontSize: 11, color: 'var(--text-muted, #64748B)', marginTop: 1 }}>Đơn vị tính: Ngày công</div>
           </div>
           <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
             {leaveByDepartment.length === 0 ? (
@@ -546,8 +546,8 @@ export const AttendanceOverviewModule: React.FC = () => {
               <div style={{ width: '100%', padding: '12px 0', display: 'flex', flexDirection: 'column', gap: 8 }}>
                 {leaveByDepartment.map((item) => (
                   <div key={item.dept} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <span style={{ fontSize: 12, color: '#334155', fontWeight: 500 }}>{item.dept}</span>
-                    <span style={{ fontSize: 12, color: '#009688', fontWeight: 700 }}>{item.days} ngày</span>
+                    <span style={{ fontSize: 12, color: 'var(--text-secondary, #475569)', fontWeight: 400 }}>{item.dept}</span>
+                    <span style={{ fontSize: 12, color: '#009688', fontWeight: 400 }}>{item.days} ngày</span>
                   </div>
                 ))}
               </div>
@@ -559,10 +559,10 @@ export const AttendanceOverviewModule: React.FC = () => {
         <div style={cardStyle}>
           <div>
             <div style={{ fontSize: 14, color: 'var(--text-primary, #0F172A)' }}>Tình hình nghỉ theo thời gian</div>
-            <div style={{ fontSize: 11.5, color: '#64748B', marginTop: 3 }}>
+            <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)', marginTop: 3 }}>
               Tất cả đơn vị - {dateRanges.rollingWeeksText}
             </div>
-            <div style={{ fontSize: 11, color: '#64748B', marginTop: 1 }}>Đơn vị tính: Ngày công</div>
+            <div style={{ fontSize: 11, color: 'var(--text-muted, #64748B)', marginTop: 1 }}>Đơn vị tính: Ngày công</div>
           </div>
           <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
             {leaveByTime.length === 0 ? (
@@ -571,8 +571,8 @@ export const AttendanceOverviewModule: React.FC = () => {
               <div style={{ width: '100%', padding: '12px 0', display: 'flex', flexDirection: 'column', gap: 8 }}>
                 {leaveByTime.map((item) => (
                   <div key={item.date} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <span style={{ fontSize: 12, color: '#334155', fontWeight: 500 }}>{item.date}</span>
-                    <span style={{ fontSize: 12, color: '#009688', fontWeight: 700 }}>{item.days} ngày</span>
+                    <span style={{ fontSize: 12, color: 'var(--text-secondary, #475569)', fontWeight: 400 }}>{item.date}</span>
+                    <span style={{ fontSize: 12, color: '#009688', fontWeight: 400 }}>{item.days} ngày</span>
                   </div>
                 ))}
               </div>
@@ -588,22 +588,22 @@ export const AttendanceOverviewModule: React.FC = () => {
           <div>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <span style={{ fontSize: 14, color: 'var(--text-primary, #0F172A)' }}>Phân tích loại nghỉ</span>
-              <div style={{ display: 'flex', gap: 8, color: '#64748B' }}>
+              <div style={{ display: 'flex', gap: 8, color: 'var(--text-muted, #64748B)' }}>
                 <ReloadOutlined
                   spin={syncing}
                   onClick={() => void loadData()}
-                  style={{ cursor: 'pointer', fontSize: 12, color: '#64748B' }}
+                  style={{ cursor: 'pointer', fontSize: 12, color: 'var(--text-muted, #64748B)' }}
                 />
                 <SettingOutlined
                   onClick={() => window.location.assign('/admin/attendance/requests/plans')}
-                  style={{ cursor: 'pointer', fontSize: 12, color: '#64748B' }}
+                  style={{ cursor: 'pointer', fontSize: 12, color: 'var(--text-muted, #64748B)' }}
                 />
               </div>
             </div>
-            <div style={{ fontSize: 11.5, color: '#64748B', marginTop: 3 }}>
+            <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)', marginTop: 3 }}>
               Tất cả đơn vị - {dateRanges.monthRangeText}
             </div>
-            <div style={{ fontSize: 11, color: '#64748B', marginTop: 1 }}>Đơn vị tính: Đơn</div>
+            <div style={{ fontSize: 11, color: 'var(--text-muted, #64748B)', marginTop: 1 }}>Đơn vị tính: Đơn</div>
           </div>
           <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
             {leaveTypesAnalysis.length === 0 ? (
@@ -613,8 +613,8 @@ export const AttendanceOverviewModule: React.FC = () => {
                 {leaveTypesAnalysis.map((item) => (
                   <div key={item.name}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12 }}>
-                      <span style={{ color: '#334155' }}>{item.name}</span>
-                      <span style={{ fontWeight: 600, color: '#0F172A' }}>{item.count} đơn ({item.percent}%)</span>
+                      <span style={{ color: 'var(--text-secondary, #475569)' }}>{item.name}</span>
+                      <span style={{ fontWeight: 400, color: 'var(--text-primary, #0F172A)' }}>{item.count} đơn ({item.percent}%)</span>
                     </div>
                   </div>
                 ))}
@@ -630,7 +630,7 @@ export const AttendanceOverviewModule: React.FC = () => {
             <div
               style={{
                 fontSize: 11.5,
-                color: '#64748B',
+                color: 'var(--text-muted, #64748B)',
                 marginTop: 3,
                 whiteSpace: 'nowrap',
                 overflow: 'hidden',
@@ -648,8 +648,8 @@ export const AttendanceOverviewModule: React.FC = () => {
               <div style={{ width: '100%', padding: '12px 0', display: 'flex', flexDirection: 'column', gap: 8 }}>
                 {topEmployeesLeave.map((emp, i) => (
                   <div key={emp.name} style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12 }}>
-                    <span style={{ color: '#334155' }}>{i + 1}. {emp.name} ({emp.dept})</span>
-                    <span style={{ fontWeight: 700, color: '#D97706' }}>{emp.days} ngày</span>
+                    <span style={{ color: 'var(--text-secondary, #475569)' }}>{i + 1}. {emp.name} ({emp.dept})</span>
+                    <span style={{ fontWeight: 400, color: '#D97706' }}>{emp.days} ngày</span>
                   </div>
                 ))}
               </div>
@@ -664,7 +664,7 @@ export const AttendanceOverviewModule: React.FC = () => {
             <div
               style={{
                 fontSize: 11.5,
-                color: '#64748B',
+                color: 'var(--text-muted, #64748B)',
                 marginTop: 3,
                 whiteSpace: 'nowrap',
                 overflow: 'hidden',
@@ -682,8 +682,8 @@ export const AttendanceOverviewModule: React.FC = () => {
               <div style={{ width: '100%', padding: '12px 0', display: 'flex', flexDirection: 'column', gap: 8 }}>
                 {topEmployeesLateEarly.map((emp, i) => (
                   <div key={emp.name} style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12 }}>
-                    <span style={{ color: '#334155' }}>{i + 1}. {emp.name} ({emp.dept})</span>
-                    <span style={{ fontWeight: 700, color: '#DC2626' }}>{emp.count} lần</span>
+                    <span style={{ color: 'var(--text-secondary, #475569)' }}>{i + 1}. {emp.name} ({emp.dept})</span>
+                    <span style={{ fontWeight: 400, color: '#DC2626' }}>{emp.count} lần</span>
                   </div>
                 ))}
               </div>
@@ -701,7 +701,7 @@ export const AttendanceOverviewModule: React.FC = () => {
             <div
               style={{
                 fontSize: 11.5,
-                color: '#64748B',
+                color: 'var(--text-muted, #64748B)',
                 marginTop: 3,
                 whiteSpace: 'nowrap',
                 overflow: 'hidden',
@@ -711,7 +711,7 @@ export const AttendanceOverviewModule: React.FC = () => {
             >
               {orgRollingSubtitle}
             </div>
-            <div style={{ fontSize: 11, color: '#64748B', marginTop: 1 }}>Đơn vị tính: Số lần</div>
+            <div style={{ fontSize: 11, color: 'var(--text-muted, #64748B)', marginTop: 1 }}>Đơn vị tính: Số lần</div>
           </div>
           <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
             {lateEarlyByTime.length === 0 ? (
@@ -720,8 +720,8 @@ export const AttendanceOverviewModule: React.FC = () => {
               <div style={{ width: '100%', padding: '12px 0', display: 'flex', flexDirection: 'column', gap: 8 }}>
                 {lateEarlyByTime.map((item) => (
                   <div key={item.date} style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12 }}>
-                    <span style={{ color: '#334155' }}>{item.date}</span>
-                    <span style={{ fontWeight: 700, color: '#EA580C' }}>{item.count} lần</span>
+                    <span style={{ color: 'var(--text-secondary, #475569)' }}>{item.date}</span>
+                    <span style={{ fontWeight: 400, color: '#EA580C' }}>{item.count} lần</span>
                   </div>
                 ))}
               </div>
@@ -736,7 +736,7 @@ export const AttendanceOverviewModule: React.FC = () => {
             <div
               style={{
                 fontSize: 11.5,
-                color: '#64748B',
+                color: 'var(--text-muted, #64748B)',
                 marginTop: 3,
                 whiteSpace: 'nowrap',
                 overflow: 'hidden',
@@ -746,7 +746,7 @@ export const AttendanceOverviewModule: React.FC = () => {
             >
               {orgMonthSubtitle}
             </div>
-            <div style={{ fontSize: 11, color: '#64748B', marginTop: 1 }}>Đơn vị tính: Số lần</div>
+            <div style={{ fontSize: 11, color: 'var(--text-muted, #64748B)', marginTop: 1 }}>Đơn vị tính: Số lần</div>
           </div>
           <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
             {lateEarlyByDept.length === 0 ? (
@@ -755,8 +755,8 @@ export const AttendanceOverviewModule: React.FC = () => {
               <div style={{ width: '100%', padding: '12px 0', display: 'flex', flexDirection: 'column', gap: 8 }}>
                 {lateEarlyByDept.map((item) => (
                   <div key={item.dept} style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12 }}>
-                    <span style={{ color: '#334155' }}>{item.dept}</span>
-                    <span style={{ fontWeight: 700, color: '#EA580C' }}>{item.count} lần</span>
+                    <span style={{ color: 'var(--text-secondary, #475569)' }}>{item.dept}</span>
+                    <span style={{ fontWeight: 400, color: '#EA580C' }}>{item.count} lần</span>
                   </div>
                 ))}
               </div>
@@ -768,7 +768,7 @@ export const AttendanceOverviewModule: React.FC = () => {
         <div style={cardStyle}>
           <div>
             <div style={{ fontSize: 14, color: 'var(--text-primary, #0F172A)' }}>Tần suất đi muộn, về sớm</div>
-            <div style={{ fontSize: 11.5, color: '#64748B', marginTop: 3 }}>
+            <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)', marginTop: 3 }}>
               Tất cả đơn vị - {dateRanges.monthRangeText}
             </div>
           </div>
@@ -779,8 +779,8 @@ export const AttendanceOverviewModule: React.FC = () => {
               <div style={{ width: '100%', padding: '12px 0', display: 'flex', flexDirection: 'column', gap: 8 }}>
                 {lateEarlyFrequency.map((item) => (
                   <div key={item.tier} style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12 }}>
-                    <span style={{ color: '#334155' }}>{item.tier}</span>
-                    <span style={{ fontWeight: 700, color: '#0F172A' }}>{item.count} người</span>
+                    <span style={{ color: 'var(--text-secondary, #475569)' }}>{item.tier}</span>
+                    <span style={{ fontWeight: 400, color: 'var(--text-primary, #0F172A)' }}>{item.count} người</span>
                   </div>
                 ))}
               </div>
@@ -798,7 +798,7 @@ export const AttendanceOverviewModule: React.FC = () => {
             <div
               style={{
                 fontSize: 11.5,
-                color: '#64748B',
+                color: 'var(--text-muted, #64748B)',
                 marginTop: 3,
                 whiteSpace: 'nowrap',
                 overflow: 'hidden',
@@ -808,7 +808,7 @@ export const AttendanceOverviewModule: React.FC = () => {
             >
               {orgMonthSubtitle}
             </div>
-            <div style={{ fontSize: 11, color: '#64748B', marginTop: 1 }}>Đơn vị tính: Giờ</div>
+            <div style={{ fontSize: 11, color: 'var(--text-muted, #64748B)', marginTop: 1 }}>Đơn vị tính: Giờ</div>
           </div>
           <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
             {overtimeByDept.length === 0 ? (
@@ -817,7 +817,7 @@ export const AttendanceOverviewModule: React.FC = () => {
               <div style={{ width: '100%', padding: '12px 0', display: 'flex', flexDirection: 'column', gap: 8 }}>
                 {overtimeByDept.map((item) => (
                   <div key={item.dept} style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12 }}>
-                    <span style={{ color: '#334155' }}>{item.dept}</span>
+                    <span style={{ color: 'var(--text-secondary, #475569)' }}>{item.dept}</span>
                     <span style={{ color: '#009688' }}>{item.hours} giờ</span>
                   </div>
                 ))}
@@ -833,7 +833,7 @@ export const AttendanceOverviewModule: React.FC = () => {
             <div
               style={{
                 fontSize: 11.5,
-                color: '#64748B',
+                color: 'var(--text-muted, #64748B)',
                 marginTop: 3,
                 whiteSpace: 'nowrap',
                 overflow: 'hidden',
@@ -843,7 +843,7 @@ export const AttendanceOverviewModule: React.FC = () => {
             >
               {orgRollingSubtitle}
             </div>
-            <div style={{ fontSize: 11, color: '#64748B', marginTop: 1 }}>Đơn vị tính: Giờ</div>
+            <div style={{ fontSize: 11, color: 'var(--text-muted, #64748B)', marginTop: 1 }}>Đơn vị tính: Giờ</div>
           </div>
           <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
             {overtimeByTime.length === 0 ? (
@@ -852,7 +852,7 @@ export const AttendanceOverviewModule: React.FC = () => {
               <div style={{ width: '100%', padding: '12px 0', display: 'flex', flexDirection: 'column', gap: 8 }}>
                 {overtimeByTime.map((item) => (
                   <div key={item.date} style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12 }}>
-                    <span style={{ color: '#334155' }}>{item.date}</span>
+                    <span style={{ color: 'var(--text-secondary, #475569)' }}>{item.date}</span>
                     <span style={{ color: '#009688' }}>{item.hours} giờ</span>
                   </div>
                 ))}
@@ -868,7 +868,7 @@ export const AttendanceOverviewModule: React.FC = () => {
             <div
               style={{
                 fontSize: 11.5,
-                color: '#64748B',
+                color: 'var(--text-muted, #64748B)',
                 marginTop: 3,
                 whiteSpace: 'nowrap',
                 overflow: 'hidden',
@@ -886,7 +886,7 @@ export const AttendanceOverviewModule: React.FC = () => {
               <div style={{ width: '100%', padding: '12px 0', display: 'flex', flexDirection: 'column', gap: 8 }}>
                 {topEmployeesOvertime.map((emp, i) => (
                   <div key={emp.name} style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12 }}>
-                    <span style={{ color: '#334155' }}>{i + 1}. {emp.name} ({emp.dept})</span>
+                    <span style={{ color: 'var(--text-secondary, #475569)' }}>{i + 1}. {emp.name} ({emp.dept})</span>
                     <span style={{ color: '#009688' }}>{emp.hours} giờ</span>
                   </div>
                 ))}

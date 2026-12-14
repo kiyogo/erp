@@ -59,8 +59,8 @@ export function SmartTableFloatingActionBar<T = any>({
       {/* Selected Counter */}
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, paddingRight: 8, borderRight: '1px solid #475569' }}>
         <CheckSquare size={16} color="#2DD4BF" />
-        <span style={{ fontSize: 13, fontWeight: 500 }}>
-          Đã chọn <strong style={{ color: '#2DD4BF' }}>{selectedCount}</strong> bản ghi
+        <span style={{ fontSize: 13, fontWeight: 400 }}>
+          Đã chọn <span style={{ color: '#2DD4BF' }}>{selectedCount}</span> bản ghi
         </span>
       </div>
 
@@ -77,7 +77,7 @@ export function SmartTableFloatingActionBar<T = any>({
             height: 30,
             padding: '0 12px',
             fontSize: 12,
-            fontWeight: 500,
+            fontWeight: 400,
             color: '#F8FAFC',
             background: '#334155',
             border: 'none',
@@ -105,7 +105,7 @@ export function SmartTableFloatingActionBar<T = any>({
               height: 30,
               padding: '0 12px',
               fontSize: 12,
-              fontWeight: 500,
+              fontWeight: 400,
               color: action.danger ? '#FCA5A5' : '#F8FAFC',
               background: action.danger ? '#7F1D1D' : '#334155',
               border: 'none',
@@ -137,7 +137,7 @@ export function SmartTableFloatingActionBar<T = any>({
               height: 30,
               padding: '0 12px',
               fontSize: 12,
-              fontWeight: 500,
+              fontWeight: 400,
               color: '#FCA5A5',
               background: '#7F1D1D',
               border: 'none',

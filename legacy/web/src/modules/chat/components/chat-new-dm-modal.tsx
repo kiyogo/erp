@@ -93,7 +93,7 @@ export function ChatNewDMModal({
               style={{
                 margin: 0,
                 fontSize: '20px',
-                fontWeight: 700,
+                fontWeight: 400,
                 color: isLight ? '#060607' : 'var(--chat-text-main, #ffffff)',
                 letterSpacing: '-0.02em',
               }}
@@ -158,7 +158,7 @@ export function ChatNewDMModal({
                     padding: '3px 8px',
                     borderRadius: '6px',
                     fontSize: '13px',
-                    fontWeight: 500,
+                    fontWeight: 400,
                   }}
                 >
                   <span>{name}</span>
@@ -280,7 +280,7 @@ export function ChatNewDMModal({
                   <div style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
                     <span
                       style={{
-                        fontWeight: 600,
+                        fontWeight: 400,
                         fontSize: '14px',
                         color: isLight ? '#060607' : 'var(--chat-text-main, #ffffff)',
                         overflow: 'hidden',
@@ -344,7 +344,7 @@ export function ChatNewDMModal({
               background: 'transparent',
               color: isLight ? '#4b5563' : 'var(--chat-text-main, #ffffff)',
               fontSize: '14px',
-              fontWeight: 500,
+              fontWeight: 400,
               cursor: 'pointer',
               padding: '9px 18px',
               borderRadius: '8px',
@@ -374,7 +374,7 @@ export function ChatNewDMModal({
               backgroundColor: selectedUserIds.length > 0 ? '#5865f2' : (isLight ? '#e5e7eb' : 'rgba(88, 101, 242, 0.35)'),
               color: selectedUserIds.length > 0 ? '#ffffff' : (isLight ? '#9ca3af' : 'rgba(255, 255, 255, 0.4)'),
               fontSize: '14px',
-              fontWeight: 600,
+              fontWeight: 400,
               border: 'none',
               cursor: selectedUserIds.length > 0 ? 'pointer' : 'not-allowed',
               boxShadow: selectedUserIds.length > 0 ? '0 4px 14px rgba(88, 101, 242, 0.35)' : 'none',

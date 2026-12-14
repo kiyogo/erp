@@ -416,7 +416,7 @@ export const FxRevaluationAndCatalogCodesPanel: React.FC<{ mode: 'fx' | 'catalog
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginTop: 8 }}>
           <div style={{ fontSize: 15, color: 'var(--text-primary, #0F172A)' }}>2. Đánh giá lại tỷ giá cuối kỳ và Kết chuyển TK 4131</div>
           <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-            <span style={{ fontSize: 13, color: '#64748B' }}>Ngày đánh giá:</span>
+            <span style={{ fontSize: 13, color: 'var(--text-muted, #64748B)' }}>Ngày đánh giá:</span>
             <Input type="date" value={asOfDate} style={{ width: 155 }} onChange={(e: any) => setAsOfDate(e.target.value || todayIso())} />
             <Button icon={<PlusOutlined />} onClick={handleAddPosition}>
               Thêm khoản mục ngoại tệ
@@ -581,19 +581,19 @@ export const FxRevaluationAndCatalogCodesPanel: React.FC<{ mode: 'fx' | 'catalog
           <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: 12 }}>
               <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14 }}>
-                <div style={{ fontSize: 12, color: '#64748B' }}>Tổng lãi tỷ giá (Có TK 4131)</div>
+                <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>Tổng lãi tỷ giá (Có TK 4131)</div>
                 <div style={{ fontSize: 20, color: '#16A34A', marginTop: 4 }}>{fmtVnd(preview.summary?.totalGainVnd || 0)}</div>
               </div>
               <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14 }}>
-                <div style={{ fontSize: 12, color: '#64748B' }}>Tổng lỗ tỷ giá (Nợ TK 4131)</div>
+                <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>Tổng lỗ tỷ giá (Nợ TK 4131)</div>
                 <div style={{ fontSize: 20, color: '#DC2626', marginTop: 4 }}>{fmtVnd(preview.summary?.totalLossVnd || 0)}</div>
               </div>
               <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14 }}>
-                <div style={{ fontSize: 12, color: '#64748B' }}>Chênh lệch thuần TK 4131</div>
+                <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>Chênh lệch thuần TK 4131</div>
                 <div style={{ fontSize: 20, color: (preview.summary?.net4131Vnd || 0) >= 0 ? '#009688' : '#DC2626', marginTop: 4 }}>
                   {fmtVnd(preview.summary?.net4131Vnd || 0)}
                 </div>
-                <div style={{ fontSize: 12, color: '#64748B', marginTop: 2 }}>
+                <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>
                   {preview.summary?.closingAccount === '515'
                     ? 'Kết chuyển lãi: Nợ 4131 / Có 515'
                     : preview.summary?.closingAccount === '635'
@@ -692,7 +692,7 @@ export const FxRevaluationAndCatalogCodesPanel: React.FC<{ mode: 'fx' | 'catalog
 
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 10 }}>
           <div>
-            <div style={{ fontSize: 12, color: '#64748B', marginBottom: 4 }}>Tài khoản tiền ngoại tệ</div>
+            <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginBottom: 4 }}>Tài khoản tiền ngoại tệ</div>
             <Select
               value={outflowAccount}
               style={{ width: '100%' }}
@@ -704,7 +704,7 @@ export const FxRevaluationAndCatalogCodesPanel: React.FC<{ mode: 'fx' | 'catalog
             />
           </div>
           <div>
-            <div style={{ fontSize: 12, color: '#64748B', marginBottom: 4 }}>Loại ngoại tệ</div>
+            <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginBottom: 4 }}>Loại ngoại tệ</div>
             <Select
               value={outflowCurrency}
               style={{ width: '100%' }}
@@ -713,11 +713,11 @@ export const FxRevaluationAndCatalogCodesPanel: React.FC<{ mode: 'fx' | 'catalog
             />
           </div>
           <div>
-            <div style={{ fontSize: 12, color: '#64748B', marginBottom: 4 }}>Số dư đầu kỳ nguyên tệ</div>
+            <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginBottom: 4 }}>Số dư đầu kỳ nguyên tệ</div>
             <Input type="number" min={0} value={outflowOpeningForeign} onChange={(e: any) => setOutflowOpeningForeign(Number(e.target.value) || 0)} />
           </div>
           <div>
-            <div style={{ fontSize: 12, color: '#64748B', marginBottom: 4 }}>Giá trị đầu kỳ (VND)</div>
+            <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginBottom: 4 }}>Giá trị đầu kỳ (VND)</div>
             <Input type="number" min={0} value={outflowOpeningVnd} onChange={(e: any) => setOutflowOpeningVnd(Number(e.target.value) || 0)} />
           </div>
         </div>
@@ -801,15 +801,15 @@ export const FxRevaluationAndCatalogCodesPanel: React.FC<{ mode: 'fx' | 'catalog
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 12 }}>
               <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 12 }}>
-                <div style={{ fontSize: 12, color: '#64748B' }}>Lãi tỷ giá đã thực hiện (Có TK 515)</div>
+                <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>Lãi tỷ giá đã thực hiện (Có TK 515)</div>
                 <div style={{ fontSize: 20, color: '#16A34A', marginTop: 4 }}>{fmtVnd(outflowResult.summary?.totalGain515Vnd || 0)}</div>
               </div>
               <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 12 }}>
-                <div style={{ fontSize: 12, color: '#64748B' }}>Lỗ tỷ giá đã thực hiện (Nợ TK 635)</div>
+                <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>Lỗ tỷ giá đã thực hiện (Nợ TK 635)</div>
                 <div style={{ fontSize: 20, color: '#DC2626', marginTop: 4 }}>{fmtVnd(outflowResult.summary?.totalLoss635Vnd || 0)}</div>
               </div>
               <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 12 }}>
-                <div style={{ fontSize: 12, color: '#64748B' }}>Tồn cuối kỳ ngoại tệ và Tỷ giá BQ</div>
+                <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>Tồn cuối kỳ ngoại tệ và Tỷ giá BQ</div>
                 <div style={{ fontSize: 18, color: '#009688', marginTop: 4 }}>
                   {Number(outflowResult.summary?.closingForeign || 0).toLocaleString('vi-VN')} {outflowCurrency} · {fmtVnd(outflowResult.summary?.closingVnd || 0)}
                 </div>

@@ -119,23 +119,23 @@ export const AdminSessionsModule: React.FC = () => {
 
   const columns = [
     {
-      title: 'Tài khoản & Vai trò',
+      title: 'Tài khoản và Vai trò',
       key: 'user',
       render: (_: any, record: EnterpriseSessionRecord) => (
         <div>
-          <div style={{ fontWeight: 700, color: '#009688', fontSize: 13.5, display: 'flex', alignItems: 'center', gap: 6 }}>
+          <div style={{ fontWeight: 400, color: '#009688', fontSize: 13.5, display: 'flex', alignItems: 'center', gap: 6 }}>
             <UserOutlined /> {record.user}{record.current ? '' : ''}
           </div>
-          <div style={{ fontSize: 11.5, color: '#64748B', marginTop: 2 }}>{record.role}</div>
+          <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>{record.role}</div>
         </div>
       ),
     },
     {
-      title: 'Địa chỉ IP & Mạng',
+      title: 'Địa chỉ IP và Mạng',
       key: 'ip',
       render: (_: any, record: EnterpriseSessionRecord) => (
         <div>
-          <div style={{ fontWeight: 600, color: '#1E40AF', fontSize: 13 }}>{record.ip}</div>
+          <div style={{ fontWeight: 400, color: '#009688', fontSize: 13 }}>{record.ip}</div>
           <Tag color={record.ipType.includes('nội bộ') ? 'green' : 'orange'} style={{ marginTop: 2 }}>
             {record.ipType}
           </Tag>
@@ -143,14 +143,14 @@ export const AdminSessionsModule: React.FC = () => {
       ),
     },
     {
-      title: 'Thiết bị & Trình duyệt',
+      title: 'Thiết bị và Trình duyệt',
       key: 'device',
       render: (_: any, record: EnterpriseSessionRecord) => (
         <div>
-          <div style={{ fontWeight: 500, color: '#0F172A', display: 'flex', alignItems: 'center', gap: 6, fontSize: 12.5 }}>
-            <DesktopOutlined style={{ color: '#64748B' }} /> {record.device}
+          <div style={{ fontWeight: 400, color: 'var(--text-primary, #0F172A)', display: 'flex', alignItems: 'center', gap: 6, fontSize: 12.5 }}>
+            <DesktopOutlined style={{ color: 'var(--text-muted, #64748B)' }} /> {record.device}
           </div>
-          <div style={{ fontSize: 11.5, color: '#64748B' }}>{record.browser}</div>
+          <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)' }}>{record.browser}</div>
         </div>
       ),
     },
@@ -159,7 +159,7 @@ export const AdminSessionsModule: React.FC = () => {
       dataIndex: 'location',
       key: 'location',
       render: (l: string) => (
-        <span style={{ display: 'flex', alignItems: 'center', gap: 4, color: '#334155', fontSize: 12.5 }}>
+        <span style={{ display: 'flex', alignItems: 'center', gap: 4, color: 'var(--text-secondary, #475569)', fontSize: 12.5 }}>
           <EnvironmentOutlined style={{ color: '#EA580C' }} /> {l}
         </span>
       ),
@@ -169,8 +169,8 @@ export const AdminSessionsModule: React.FC = () => {
       key: 'time',
       render: (_: any, record: EnterpriseSessionRecord) => (
         <div>
-          <div style={{ fontSize: 12, fontWeight: 600, color: '#16A34A' }}>{record.lastActive}</div>
-          <div style={{ fontSize: 11, color: '#64748B' }}>Bắt đầu: {record.loginTime.substring(11)}</div>
+          <div style={{ fontSize: 12, fontWeight: 400, color: '#16A34A' }}>{record.lastActive}</div>
+          <div style={{ fontSize: 11, color: 'var(--text-muted, #64748B)' }}>Bắt đầu: {record.loginTime.substring(11)}</div>
         </div>
       ),
     },
@@ -192,7 +192,6 @@ export const AdminSessionsModule: React.FC = () => {
       render: (_: any, record: EnterpriseSessionRecord) => (
         <div style={{ display: 'flex', gap: 6 }}>
           <Button
-            size="small"
             icon={<EyeOutlined />}
             onClick={() => {
               setSelectedSession(record);
@@ -202,7 +201,6 @@ export const AdminSessionsModule: React.FC = () => {
             Chi tiết
           </Button>
           <Button
-            size="small"
             danger
             disabled={record.status === 'Đã thu hồi' || record.status === 'Đã hết hạn'}
             icon={<StopOutlined />}
@@ -219,36 +217,36 @@ export const AdminSessionsModule: React.FC = () => {
     <div style={{ padding: '16px 10px', width: '100%', boxSizing: 'border-box' }}>
       {/* 4 KPI Metric Cards Top Header */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 14, marginBottom: 16 }}>
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Tổng phiên truy cập hệ thống</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#009688', marginTop: 4 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Tổng phiên truy cập hệ thống</div>
+          <div style={{ fontSize: 24, fontWeight: 400, color: '#009688', marginTop: 4 }}>
             {sessions.length} phiên kết nối
           </div>
           <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>Lịch sử phiên đã được máy chủ xác thực ghi nhận</div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Phiên có hoạt động trong 5 phút gần đây</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#16A34A', marginTop: 4 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Phiên có hoạt động trong 5 phút gần đây</div>
+          <div style={{ fontSize: 24, fontWeight: 400, color: '#16A34A', marginTop: 4 }}>
             {activeCount} phiên online
           </div>
           <div style={{ fontSize: 11.5, color: '#16A34A', marginTop: 2 }}>Theo thời điểm yêu cầu API được xác thực gần nhất</div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Truy cập từ địa chỉ mạng ngoài</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#EA580C', marginTop: 4 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Truy cập từ địa chỉ mạng ngoài</div>
+          <div style={{ fontSize: 24, fontWeight: 400, color: '#EA580C', marginTop: 4 }}>
             {vpnCount} kết nối từ xa
           </div>
           <div style={{ fontSize: 11.5, color: '#EA580C', marginTop: 2 }}>Theo địa chỉ kết nối trực tiếp đến máy chủ API</div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Bảo mật xác thực 2 bước (MFA)</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#1E40AF', marginTop: 4 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Bảo mật xác thực 2 bước (MFA)</div>
+          <div style={{ fontSize: 24, fontWeight: 400, color: '#009688', marginTop: 4 }}>
             {mfaCount}/{sessions.length} phiên được xác minh
           </div>
-          <div style={{ fontSize: 11.5, color: '#1E40AF', marginTop: 2 }}>Hiện chưa có bằng chứng xác thực MFA từ máy chủ</div>
+          <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>Hiện chưa có bằng chứng xác thực MFA từ máy chủ</div>
         </div>
       </div>
 
@@ -266,13 +264,12 @@ export const AdminSessionsModule: React.FC = () => {
           ].map((tab) => (
             <Button
               key={tab.key}
-              size="small"
               onClick={() => setFilterTab(tab.key)}
               style={{
                 backgroundColor: filterTab === tab.key ? '#E0F2F1' : '#FFFFFF',
                 borderColor: filterTab === tab.key ? '#009688' : '#CBD5E1',
                 color: filterTab === tab.key ? '#00796B' : '#475569',
-                fontWeight: filterTab === tab.key ? 700 : 500,
+                fontWeight: 400,
               }}
             >
               {tab.label}
@@ -320,12 +317,12 @@ export const AdminSessionsModule: React.FC = () => {
       >
         {selectedSession && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-            <div style={{ background: '#F8FAFC', padding: 16, borderRadius: 8, border: '1px solid #E2E8F0' }}>
+            <div style={{ background: 'var(--bg-subtle, #F8FAFC)', padding: 16, borderRadius: 8, border: '1px solid var(--border-color, #E2E8F0)' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <div>
-                  <div style={{ fontSize: 17, fontWeight: 800, color: '#0F172A' }}>{selectedSession.user}</div>
-                  <div style={{ fontSize: 12, color: '#2563EB', marginTop: 4 }}>
-                    Mã nhân viên: <strong>{selectedSession.empCode}</strong> · Vai trò: <strong>{selectedSession.role}</strong>
+                  <div style={{ fontSize: 17, fontWeight: 400, color: 'var(--text-primary, #0F172A)' }}>{selectedSession.user}</div>
+                  <div style={{ fontSize: 12, color: '#009688', marginTop: 4 }}>
+                    Mã nhân viên: <span>{selectedSession.empCode}</span> · Vai trò: <span>{selectedSession.role}</span>
                   </div>
                 </div>
                 <Tag color={selectedSession.status.includes('Đang hoạt động') ? 'success' : 'warning'}>
@@ -335,33 +332,33 @@ export const AdminSessionsModule: React.FC = () => {
             </div>
 
             {/* Network & Security Info */}
-            <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 14 }}>
-              <div style={{ fontSize: 13, fontWeight: 700, color: '#0F172A', marginBottom: 8, display: 'flex', alignItems: 'center', gap: 6 }}>
+            <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14 }}>
+              <div style={{ fontSize: 13, fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginBottom: 8, display: 'flex', alignItems: 'center', gap: 6 }}>
                 <SafetyCertificateOutlined /> Thông Số Mạng &amp; Mã Hóa:
               </div>
-              <div style={{ fontSize: 12.5, display: 'flex', flexDirection: 'column', gap: 6, color: '#334155' }}>
-                <div>IP kết nối tới máy chủ: <strong style={{ color: '#1E40AF' }}>{selectedSession.ip}</strong></div>
+              <div style={{ fontSize: 12.5, display: 'flex', flexDirection: 'column', gap: 6, color: 'var(--text-secondary, #475569)' }}>
+                <div>IP kết nối tới máy chủ: <span style={{ color: '#009688' }}>{selectedSession.ip}</span></div>
                 <div>Phân loại kết nối: <Tag color="blue">{selectedSession.ipType}</Tag></div>
-                <div>Vị trí địa lý: <strong>{selectedSession.location}</strong></div>
-                <div>Giao thức kết nối API: <strong>{selectedSession.tlsProtocol ? `${selectedSession.tlsProtocol} / ${selectedSession.cipher}` : 'HTTP; chưa có thông tin TLS tại API'}</strong></div>
-                <div>Xác thực 2 yếu tố (2FA): <strong>{selectedSession.mfaVerified ? 'Đã xác minh' : 'Chưa được máy chủ xác minh MFA'}</strong></div>
+                <div>Vị trí địa lý: <span>{selectedSession.location}</span></div>
+                <div>Giao thức kết nối API: <span>{selectedSession.tlsProtocol ? `${selectedSession.tlsProtocol} / ${selectedSession.cipher}` : 'HTTP; chưa có thông tin TLS tại API'}</span></div>
+                <div>Xác thực 2 yếu tố (2FA): <span>{selectedSession.mfaVerified ? 'Đã xác minh' : 'Chưa được máy chủ xác minh MFA'}</span></div>
               </div>
             </div>
 
             {/* Device Info */}
-            <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 14 }}>
-              <div style={{ fontSize: 13, fontWeight: 700, color: '#0F172A', marginBottom: 8, display: 'flex', alignItems: 'center', gap: 6 }}>
+            <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14 }}>
+              <div style={{ fontSize: 13, fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginBottom: 8, display: 'flex', alignItems: 'center', gap: 6 }}>
                 <DesktopOutlined /> Thiết Bị &amp; Trình Duyệt:
               </div>
-              <div style={{ fontSize: 12.5, display: 'flex', flexDirection: 'column', gap: 6, color: '#334155' }}>
-                <div>Thiết bị: <strong>{selectedSession.device}</strong></div>
-                <div>Trình duyệt: <strong>{selectedSession.browser}</strong></div>
-                <div>Thời điểm bắt đầu phiên: <strong>{selectedSession.loginTime}</strong></div>
-                <div>Lần tương tác cuối: <strong style={{ color: '#16A34A' }}>{selectedSession.lastActive}</strong></div>
-                <div>Hết hạn: <strong>{selectedSession.expiresAt}</strong></div>
-                <div>Phương thức đăng nhập: <strong>{selectedSession.method}</strong></div>
-                <div>User-Agent khai báo: <strong>{selectedSession.userAgent || 'Chưa có'}</strong></div>
-                {selectedSession.revokedAt && <div>Thu hồi: <strong>{selectedSession.revokedAt}</strong> · {selectedSession.revokeReason}</div>}
+              <div style={{ fontSize: 12.5, display: 'flex', flexDirection: 'column', gap: 6, color: 'var(--text-secondary, #475569)' }}>
+                <div>Thiết bị: <span>{selectedSession.device}</span></div>
+                <div>Trình duyệt: <span>{selectedSession.browser}</span></div>
+                <div>Thời điểm bắt đầu phiên: <span>{selectedSession.loginTime}</span></div>
+                <div>Lần tương tác cuối: <span style={{ color: '#16A34A' }}>{selectedSession.lastActive}</span></div>
+                <div>Hết hạn: <span>{selectedSession.expiresAt}</span></div>
+                <div>Phương thức đăng nhập: <span>{selectedSession.method}</span></div>
+                <div>User-Agent khai báo: <span>{selectedSession.userAgent || 'Chưa có'}</span></div>
+                {selectedSession.revokedAt && <div>Thu hồi: <span>{selectedSession.revokedAt}</span> · {selectedSession.revokeReason}</div>}
               </div>
             </div>
 

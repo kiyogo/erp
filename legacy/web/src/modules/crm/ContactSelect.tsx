@@ -498,10 +498,10 @@ export const ContactSelect: React.FC<Props> = ({
                       }}
                     >
                       <div style={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
-                        <span style={{ fontSize: 14, color: '#0F172A' }}>
+                        <span style={{ fontSize: 14, color: 'var(--text-primary, #0F172A)' }}>
                           {match.code} · {match.name}
                         </span>
-                        <span style={{ fontSize: 13, color: '#64748B' }}>
+                        <span style={{ fontSize: 13, color: 'var(--text-muted, #64748B)' }}>
                           {DUPLICATE_REASON_LABELS[match.matchedBy]}
                           {match.taxCode ? ` · MST ${match.taxCode}` : ''}
                           {` · Vai trò: ${formatContactRoles(matchRoles)}`}

@@ -493,10 +493,10 @@ const SalesDocumentsModule: React.FC = () => {
       key: 'partnerName',
       render: (_: any, record: FinanceDocument) => (
         <div>
-          <div style={{ color: '#0F172A' }}>{record.partnerName}{record.customerCode ? ` · ${record.customerCode}` : ''}</div>
-          <div style={{ fontSize: 12, color: '#64748B' }}>{record.description || 'Không có diễn giải'}</div>
+          <div style={{ color: 'var(--text-primary, #0F172A)' }}>{record.partnerName}{record.customerCode ? ` · ${record.customerCode}` : ''}</div>
+          <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>{record.description || 'Không có diễn giải'}</div>
           <DocumentLinesLink document={record} onOpen={setLinesTarget} />
-          {record.terms?.contractNo && <div style={{ fontSize: 12, color: '#64748B' }}>Hợp đồng {record.terms.contractNo}</div>}
+          {record.terms?.contractNo && <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>Hợp đồng {record.terms.contractNo}</div>}
           {(record.termWarnings || []).map((warning) => <div key={warning} style={{ fontSize: 12, color: '#D97706' }}>{warning}</div>)}
         </div>
       ),
@@ -536,7 +536,7 @@ const SalesDocumentsModule: React.FC = () => {
   ];
 
   const renderDynamicChart = () => (
-    <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 16 }}>
+    <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 16 }}>
       <h3 style={{ margin: '0 0 14px', fontSize: 16 }}>Cơ cấu doanh số theo chứng từ đã lưu</h3>
       {bySubtype.length ? bySubtype.map((item) => {
         const percent = totalSales > 0 ? Math.round((item.amount / totalSales) * 1000) / 10 : 0;
@@ -549,7 +549,7 @@ const SalesDocumentsModule: React.FC = () => {
             <Progress percent={percent} strokeColor="#009688" showInfo={false} />
           </div>
         );
-      }) : <div style={{ color: '#64748B' }}>Chưa có chứng từ bán hàng để phân tích.</div>}
+      }) : <div style={{ color: 'var(--text-muted, #64748B)' }}>Chưa có chứng từ bán hàng để phân tích.</div>}
     </div>
   );
 
@@ -672,16 +672,16 @@ const SalesDocumentsModule: React.FC = () => {
       </div>
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 14, marginBottom: 16 }}>
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 16 }}>
-          <div style={{ fontSize: 12.5, color: '#64748B' }}>Tổng doanh số đã ghi nhận</div>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 16 }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>Tổng doanh số đã ghi nhận</div>
           <div style={{ fontSize: 22, color: '#009688', marginTop: 4 }}>{formatMoney(totalSales)}</div>
         </div>
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 16 }}>
-          <div style={{ fontSize: 12.5, color: '#64748B' }}>Đã thu từ khách hàng</div>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 16 }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>Đã thu từ khách hàng</div>
           <div style={{ fontSize: 22, color: '#16A34A', marginTop: 4 }}>{formatMoney(totalCollected)}</div>
         </div>
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 16 }}>
-          <div style={{ fontSize: 12.5, color: '#64748B' }}>Còn phải thu (TK 131)</div>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 16 }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>Còn phải thu (TK 131)</div>
           <div style={{ fontSize: 22, color: '#DC2626', marginTop: 4 }}>{formatMoney(totalReceivable)}</div>
         </div>
       </div>
@@ -793,9 +793,9 @@ const SalesDocumentsModule: React.FC = () => {
       <LedgerPostingModal target={ledgerTarget} onClose={() => setLedgerTarget(null)} onPosted={() => void reloadLedgerPostings()} />
       <Modal title="Chứng từ bán hàng hợp nhất" open={modalOpen} onCancel={() => { setModalOpen(false); setSelectedCustomerId(''); }} footer={null} width={1000}>
         <Form form={form} layout="vertical" onFinish={handleCreate} style={{ marginTop: 14, maxHeight: '76vh', overflowY: 'auto', paddingRight: 8 }}>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 12, marginBottom: 14, padding: 12, border: '1px solid #E2E8F0', borderRadius: 8 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 12, marginBottom: 14, padding: 12, border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8 }}>
             <div>
-              <div style={{ fontSize: 12.5, color: '#64748B', marginBottom: 6 }}>Nghiệp vụ bán hàng</div>
+              <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', marginBottom: 6 }}>Nghiệp vụ bán hàng</div>
               <Select
                 value={saleMode}
                 style={{ width: '100%' }}
@@ -808,7 +808,7 @@ const SalesDocumentsModule: React.FC = () => {
               />
             </div>
             <div>
-              <div style={{ fontSize: 12.5, color: '#64748B', marginBottom: 6 }}>Trạng thái thu tiền</div>
+              <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', marginBottom: 6 }}>Trạng thái thu tiền</div>
               <Segmented
                 value={paymentMode}
                 onChange={(val) => setPaymentMode(val as VoucherPaymentMode)}
@@ -820,7 +820,7 @@ const SalesDocumentsModule: React.FC = () => {
             </div>
             {paymentMode === 'immediate' && !editingDoc && (
               <div>
-                <div style={{ fontSize: 12.5, color: '#64748B', marginBottom: 6 }}>Tài khoản nhận tiền ngay</div>
+                <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', marginBottom: 6 }}>Tài khoản nhận tiền ngay</div>
                 <BankAccountSelect
                   includePettyCash
                   value={paymentAccountId || undefined}
@@ -831,12 +831,12 @@ const SalesDocumentsModule: React.FC = () => {
             )}
           </div>
 
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 18, alignItems: 'center', marginBottom: 14, padding: '8px 12px', border: '1px solid #E2E8F0', borderRadius: 8 }}>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 18, alignItems: 'center', marginBottom: 14, padding: '8px 12px', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8 }}>
             <Checkbox checked={includeStockOut} onChange={(e) => setIncludeStockOut(Boolean(e.target.checked))}>Kiêm phiếu xuất kho (theo dòng mặt hàng kho)</Checkbox>
             <Checkbox checked={includeEInvoiceDraft} onChange={(e) => setIncludeEInvoiceDraft(Boolean(e.target.checked))}>Lập kèm hóa đơn điện tử nháp</Checkbox>
             <Checkbox checked={autoPostLedger} onChange={(e) => setAutoPostLedger(Boolean(e.target.checked))}>Tự động ghi Sổ cái sau khi lưu</Checkbox>
             <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 8 }}>
-              <span style={{ fontSize: 12.5, color: '#64748B' }}>Hiển thị định khoản</span>
+              <span style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>Hiển thị định khoản</span>
               <Switch checked={showAccounts} onChange={(checked) => setShowAccounts(Boolean(checked))} />
             </div>
           </div>
@@ -914,15 +914,15 @@ const SalesDocumentsModule: React.FC = () => {
               <Select options={vatRateOptions(documentDate)} onChange={(value: number) => { setVatRate(Number(value) || 0); setPromotionPreview(null); }} />
             </Form.Item>
           </div>
-          <div style={{ marginBottom: 14, color: '#64748B' }}>
-            Thuế GTGT {formatMoney(vatAmount)}, tổng thanh toán <span style={{ color: '#0F172A' }}>{formatMoney(subTotal + vatAmount)}</span>. Khuyến mại chỉ áp dụng cho chứng từ thuế suất 0%.
+          <div style={{ marginBottom: 14, color: 'var(--text-muted, #64748B)' }}>
+            Thuế GTGT {formatMoney(vatAmount)}, tổng thanh toán <span style={{ color: 'var(--text-primary, #0F172A)' }}>{formatMoney(subTotal + vatAmount)}</span>. Khuyến mại chỉ áp dụng cho chứng từ thuế suất 0%.
           </div>
           {showAccounts && suggestedJournal.lines.length > 0 && (
-            <div style={{ marginBottom: 14, padding: 12, border: '1px solid #E2E8F0', borderRadius: 8 }}>
-              <div style={{ fontSize: 12.5, color: '#0F172A', marginBottom: 8 }}>Xem trước định khoản kế toán (TT133 / TT99)</div>
+            <div style={{ marginBottom: 14, padding: 12, border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8 }}>
+              <div style={{ fontSize: 12.5, color: 'var(--text-primary, #0F172A)', marginBottom: 8 }}>Xem trước định khoản kế toán (TT133 / TT99)</div>
               <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12.5 }}>
                 <thead>
-                  <tr style={{ color: '#64748B', textAlign: 'left', borderBottom: '1px solid #E2E8F0' }}>
+                  <tr style={{ color: 'var(--text-muted, #64748B)', textAlign: 'left', borderBottom: '1px solid var(--border-color, #E2E8F0)' }}>
                     <th style={{ padding: '4px 0', fontWeight: 400 }}>Tài khoản</th>
                     <th style={{ padding: '4px 0', fontWeight: 400 }}>Diễn giải</th>
                     <th style={{ padding: '4px 0', fontWeight: 400, textAlign: 'right' }}>Nợ</th>
@@ -931,9 +931,9 @@ const SalesDocumentsModule: React.FC = () => {
                 </thead>
                 <tbody>
                   {suggestedJournal.lines.map((line, idx) => (
-                    <tr key={`${line.account}-${idx}`} style={{ borderBottom: '1px solid #F1F5F9' }}>
+                    <tr key={`${line.account}-${idx}`} style={{ borderBottom: '1px solid var(--border-color, #E2E8F0)' }}>
                       <td style={{ padding: '5px 0', color: '#009688' }}>{line.account}</td>
-                      <td style={{ padding: '5px 0', color: '#334155' }}>{line.label}</td>
+                      <td style={{ padding: '5px 0', color: 'var(--text-secondary, #475569)' }}>{line.label}</td>
                       <td style={{ padding: '5px 0', textAlign: 'right' }}>{line.debit ? formatMoney(line.debit) : '-'}</td>
                       <td style={{ padding: '5px 0', textAlign: 'right' }}>{line.credit ? formatMoney(line.credit) : '-'}</td>
                     </tr>
@@ -962,7 +962,7 @@ const SalesDocumentsModule: React.FC = () => {
             {promotionPreview && <div style={{ marginTop: 12, display: 'flex', flexDirection: 'column', gap: 4, fontSize: 13 }}>
               {promotionPreview.applications.map((item) => <div key={item.key}>{item.code} · {item.name}: −{formatMoney(item.discount)}</div>)}
               <div style={{ marginTop: 4, color: '#16A34A' }}>Tổng chiết khấu: {formatMoney(promotionPreview.discountAmount)}</div>
-              <div style={{ color: '#0F172A' }}>Tổng tiền sau khuyến mại: {formatMoney(promotionPreview.netAmount)}</div>
+              <div style={{ color: 'var(--text-primary, #0F172A)' }}>Tổng tiền sau khuyến mại: {formatMoney(promotionPreview.netAmount)}</div>
             </div>}
           </div>}
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 14, marginTop: 14 }}>
@@ -976,7 +976,7 @@ const SalesDocumentsModule: React.FC = () => {
       <Modal title="Nhân viên bán hàng của chứng từ" open={!!sellerTarget} onCancel={() => setSellerTarget(null)} footer={null} width={520}>
         <div style={{ margin: '14px 0' }}>{sellerTarget?.code} · {sellerTarget?.partnerName}</div>
         <EmployeeSelect valueKey="id" allowClear value={sellerId} onChange={(value: string) => setSellerId(value || '')} placeholder="Chọn nhân viên bán hàng" />
-        <div style={{ color: '#64748B', fontSize: 12, marginTop: 8 }}>Để trống rồi lưu để bỏ nhân viên bán hàng của chứng từ.</div>
+        <div style={{ color: 'var(--text-muted, #64748B)', fontSize: 12, marginTop: 8 }}>Để trống rồi lưu để bỏ nhân viên bán hàng của chứng từ.</div>
         <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 14, marginTop: 16 }}>
           <Button onClick={() => setSellerTarget(null)}>Hủy</Button>
           <Button type="primary" loading={saving} onClick={() => void saveSalesperson()} style={{ backgroundColor: '#009688', borderColor: '#009688' }}>Lưu</Button>
@@ -988,7 +988,7 @@ const SalesDocumentsModule: React.FC = () => {
           <Form.Item name="customerId" label="Khách hàng trong danh bạ" rules={[{ required: true }]}>
             <Select showSearch options={linkOptions.map((item) => ({ value: item.key, label: `${item.code} · ${item.name}` }))} />
           </Form.Item>
-          {!linkOptions.length && <div style={{ color: '#64748B', marginBottom: 14 }}>Không có khách hàng hoạt động có tên khớp chứng từ.</div>}
+          {!linkOptions.length && <div style={{ color: 'var(--text-muted, #64748B)', marginBottom: 14 }}>Không có khách hàng hoạt động có tên khớp chứng từ.</div>}
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 14 }}>
             <Button onClick={() => setLinkTarget(null)}>Hủy</Button>
             <Button type="primary" htmlType="submit" disabled={!linkOptions.length} loading={saving} style={{ backgroundColor: '#009688', borderColor: '#009688' }}>Lưu liên kết</Button>

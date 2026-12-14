@@ -421,7 +421,7 @@ export const CRMOverviewModule: React.FC = () => {
   };
 
   return (
-    <div style={{ backgroundColor: '#F8FAFC', minHeight: '100vh', padding: '16px 20px 40px' }}>
+    <div style={{ backgroundColor: 'var(--bg-subtle, #F8FAFC)', minHeight: '100vh', padding: '16px 20px 40px' }}>
       {/* Main Header with Filters and Actions (Matching Image 2 directly) */}
       <div
         style={{
@@ -638,7 +638,7 @@ export const CRMOverviewModule: React.FC = () => {
         {showWidget('Mục tiêu doanh số') && (<ChartCard title="Mục tiêu doanh số" subtitle={String(chartYear)} extraHeader={<Button onClick={() => openTargetModal(chartYear)}>Đặt mục tiêu</Button>} topMetric={progress.percent === null ? undefined : `${progress.percent}%`} timestamp={timestamp} onReload={() => void loadDashboardData()} emptyType="line" emptyText={`Chưa đặt mục tiêu doanh số năm ${chartYear}`}>
           {progress.targetTotal ? (
             <div>
-              <div style={{ fontSize: 12.5, color: '#64748B', marginBottom: 4 }}>Thực hiện {money(progress.actualTotal)} / mục tiêu {money(progress.targetTotal)}</div>
+              <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', marginBottom: 4 }}>Thực hiện {money(progress.actualTotal)} / mục tiêu {money(progress.targetTotal)}</div>
               <MonthBars values={companyMonths} targets={progress.rows.map((row) => row.target)} />
             </div>
           ) : undefined}
@@ -665,7 +665,7 @@ export const CRMOverviewModule: React.FC = () => {
           </Button>,
         ]}
       >
-        <ul style={{ paddingLeft: 18, margin: '8px 0', display: 'flex', flexDirection: 'column', gap: 6, fontSize: 13, color: '#334155', lineHeight: 1.6 }}>
+        <ul style={{ paddingLeft: 18, margin: '8px 0', display: 'flex', flexDirection: 'column', gap: 6, fontSize: 13, color: 'var(--text-secondary, #475569)', lineHeight: 1.6 }}>
           <li>Trong kỳ có {stats.orderCount} đơn, hợp đồng bán, giá trị {money(stats.orderValue)}; đã thu {money(stats.collectedValue)}, còn phải thu {money(stats.remainingValue)}.</li>
           <li>{activity.quotes.count} báo giá trị giá {money(activity.quotes.value)}; {activity.inProgress.count} chứng từ đang triển khai, {activity.delivered.count} chứng từ đã bàn giao.</li>
           <li>{overdue.count ? `Có ${overdue.count} chứng từ quá hạn thanh toán, tổng ${money(overdue.value)} cần thu hồi.` : 'Không có công nợ quá hạn.'}</li>
@@ -675,18 +675,18 @@ export const CRMOverviewModule: React.FC = () => {
       </Modal>
 
       <Modal title={`Mục tiêu doanh số năm ${targetYear}`} open={targetModalOpen} onCancel={() => setTargetModalOpen(false)} footer={null} width={620}>
-        <div style={{ fontSize: 12.5, color: '#64748B', marginBottom: 12 }}>
+        <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', marginBottom: 12 }}>
           Nhập doanh số cần đạt từng tháng (giá trị đơn bán, hợp đồng bán, đồng). Để trống tháng nào thì tháng đó không đặt mục tiêu.
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12 }}>
-          <span style={{ fontSize: 13, color: '#334155' }}>Năm</span>
+          <span style={{ fontSize: 13, color: 'var(--text-secondary, #475569)' }}>Năm</span>
           <Select value={targetYear} style={{ width: 120 }} onChange={(value) => openTargetModal(Number(value))}
             options={[-1, 0, 1].map((offset) => ({ value: new Date().getFullYear() + offset, label: String(new Date().getFullYear() + offset) }))} />
         </div>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 10 }}>
           {targetDraft.map((value, index) => (
             <div key={index}>
-              <div style={{ fontSize: 12, color: '#64748B', marginBottom: 4 }}>Tháng {index + 1}</div>
+              <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginBottom: 4 }}>Tháng {index + 1}</div>
               <Input type="number" min={0} value={value} onChange={(event: any) => setTargetDraft((current) => current.map((item, i) => (i === index ? event.target.value : item)))} />
             </div>
           ))}
@@ -712,13 +712,13 @@ export const CRMOverviewModule: React.FC = () => {
         ]}
       >
         <div style={{ padding: 14, fontSize: 13, display: 'flex', flexDirection: 'column', gap: 10 }}>
-          <p style={{ margin: 0, color: '#64748B' }}>
+          <p style={{ margin: 0, color: 'var(--text-muted, #64748B)' }}>
             Chọn các thẻ biểu đồ và tiện ích muốn hiển thị trên trang Tổng quan tình hình kinh doanh:
           </p>
           {CRM_OVERVIEW_WIDGETS.map((item) => (
             <label key={item} style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}>
               <input type="checkbox" checked={!draftHidden.includes(item)} onChange={(event) => setDraftHidden((current) => event.target.checked ? current.filter((title) => title !== item) : [...current, item])} />
-              <span style={{ color: '#1E293B' }}>{item}</span>
+              <span style={{ color: 'var(--text-primary, #0F172A)' }}>{item}</span>
             </label>
           ))}
         </div>

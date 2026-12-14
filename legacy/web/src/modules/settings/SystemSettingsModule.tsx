@@ -123,33 +123,33 @@ export const SystemSettingsModule: React.FC = () => {
     <div style={{ padding: '16px 10px', width: '100%', boxSizing: 'border-box' }}>
       {/* 4 KPI Metric Cards Top Header */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 14, marginBottom: 16 }}>
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Pháp nhân doanh nghiệp sở hữu</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#009688', marginTop: 4 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Pháp nhân doanh nghiệp sở hữu</div>
+          <div style={{ fontSize: 24, fontWeight: 400, color: '#009688', marginTop: 4 }}>
             {profile.shortName || profile.companyName || 'Chưa khai báo'}
           </div>
           <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>MST: {profile.taxCode || 'Chưa khai báo'}</div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Thời gian phản hồi API</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#16A34A', marginTop: 4 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Thời gian phản hồi API</div>
+          <div style={{ fontSize: 24, fontWeight: 400, color: '#16A34A', marginTop: 4 }}>
             {latency === null ? 'Chưa đo được' : `${latency} ms`}
           </div>
           <div style={{ fontSize: 11.5, color: '#16A34A', marginTop: 2 }}>Đo từ yêu cầu API trong lần tải cấu hình</div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Cổng Email SMTP Doanh Nghiệp</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#1E40AF', marginTop: 4 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Cổng Email SMTP Doanh Nghiệp</div>
+          <div style={{ fontSize: 24, fontWeight: 400, color: '#009688', marginTop: 4 }}>
             {emailConfig.configured ? 'Đã cấu hình' : 'Chưa đủ cấu hình'}
           </div>
-          <div style={{ fontSize: 11.5, color: '#1E40AF', marginTop: 2 }}>{emailConfig.host || 'Chưa khai báo máy chủ'} · Chưa xác nhận phát thư</div>
+          <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>{emailConfig.host || 'Chưa khai báo máy chủ'} · Chưa xác nhận phát thư</div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Múi giờ hiển thị</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#7C3AED', marginTop: 4 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Múi giờ hiển thị</div>
+          <div style={{ fontSize: 24, fontWeight: 400, color: '#7C3AED', marginTop: 4 }}>
             {profile.timezone}
           </div>
           <div style={{ fontSize: 11.5, color: '#7C3AED', marginTop: 2 }}>Chấm công hiện ghi giờ theo Việt Nam</div>
@@ -173,7 +173,7 @@ export const SystemSettingsModule: React.FC = () => {
                 backgroundColor: activeTab === tab.key ? '#E0F2F1' : '#FFFFFF',
                 borderColor: activeTab === tab.key ? '#009688' : '#CBD5E1',
                 color: activeTab === tab.key ? '#00796B' : '#475569',
-                fontWeight: activeTab === tab.key ? 700 : 500,
+                fontWeight: 400,
               }}
             >
               {tab.label}
@@ -204,19 +204,19 @@ export const SystemSettingsModule: React.FC = () => {
       </div>
 
       {/* Settings Form Container */}
-      <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 24, maxWidth: 880 }}>
+      <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 24, maxWidth: 880 }}>
         {activeTab === 'accounting' && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-            <div style={{ fontSize: 15, fontWeight: 700, color: '#0F172A', display: 'flex', alignItems: 'center', gap: 8 }}>
+            <div style={{ fontSize: 15, fontWeight: 400, color: 'var(--text-primary, #0F172A)', display: 'flex', alignItems: 'center', gap: 8 }}>
               <SafetyCertificateOutlined style={{ color: '#009688' }} /> Hồ sơ áp dụng kế toán và thuế
             </div>
-            <div role="status" style={{ border: `1px solid ${profile.accountingProfileComplete ? '#86EFAC' : '#FCD34D'}`, background: profile.accountingProfileComplete ? '#F0FDF4' : '#FFFBEB', color: '#334155', padding: 12, borderRadius: 6 }}>
+            <div role="status" style={{ border: `1px solid ${profile.accountingProfileComplete ? '#86EFAC' : '#FCD34D'}`, background: profile.accountingProfileComplete ? '#F0FDF4' : '#FFFBEB', color: 'var(--text-secondary, #475569)', padding: 12, borderRadius: 6 }}>
               {profile.accountingProfileComplete
                 ? 'Đã khai báo hồ sơ tối thiểu. Kiểm tra lại với kế toán phụ trách trước khi ghi sổ hoặc lập nghĩa vụ thuế.'
                 : `Chưa thể ghi sổ hoặc tạo hồ sơ thuế. Cần bổ sung: ${(profile.accountingProfileMissing || []).join(', ') || 'các trường bắt buộc bên dưới'}.`}
             </div>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 14 }}>
-              <label style={{ fontSize: 12.5, fontWeight: 600, color: '#334155' }}>Loại hình pháp nhân
+              <label style={{ fontSize: 12.5, fontWeight: 400, color: 'var(--text-secondary, #475569)' }}>Loại hình pháp nhân
                 <Select aria-label="Loại hình pháp nhân" value={profile.legalForm || undefined} onChange={value => changeAccountingBasis('legalForm', value)} style={{ display: 'block', width: '100%', marginTop: 6 }} options={[
                   { value: 'private_enterprise', label: 'Doanh nghiệp tư nhân' }, { value: 'llc_single', label: 'Công ty TNHH một thành viên' },
                   { value: 'llc_multiple', label: 'Công ty TNHH từ hai thành viên' }, { value: 'joint_stock', label: 'Công ty cổ phần' },
@@ -228,82 +228,82 @@ export const SystemSettingsModule: React.FC = () => {
                   { value: 'foreign_representative_office', label: 'Văn phòng đại diện nước ngoài' }, { value: 'other', label: 'Loại hình khác' },
                 ]} />
               </label>
-              {profile.legalForm === 'other' && <label style={{ fontSize: 12.5, fontWeight: 600, color: '#334155' }}>Mô tả loại hình<Input aria-label="Mô tả loại hình pháp nhân khác" value={profile.legalFormOther} onChange={event => changeProfile('legalFormOther', event.target.value)} /></label>}
-              <label style={{ fontSize: 12.5, fontWeight: 600, color: '#334155' }}>Quy mô doanh nghiệp
+              {profile.legalForm === 'other' && <label style={{ fontSize: 12.5, fontWeight: 400, color: 'var(--text-secondary, #475569)' }}>Mô tả loại hình<Input aria-label="Mô tả loại hình pháp nhân khác" value={profile.legalFormOther} onChange={event => changeProfile('legalFormOther', event.target.value)} /></label>}
+              <label style={{ fontSize: 12.5, fontWeight: 400, color: 'var(--text-secondary, #475569)' }}>Quy mô doanh nghiệp
                 <Select aria-label="Quy mô doanh nghiệp" value={profile.companySize || undefined} onChange={value => changeAccountingBasis('companySize', value)} style={{ display: 'block', width: '100%', marginTop: 6 }} options={[
                   { value: 'micro', label: 'Siêu nhỏ' }, { value: 'small', label: 'Nhỏ' }, { value: 'medium', label: 'Vừa' }, { value: 'large', label: 'Lớn' },
                   { value: 'not_applicable', label: 'Không áp dụng quy mô doanh nghiệp nhỏ và vừa' },
                 ]} />
               </label>
-              <label style={{ fontSize: 12.5, fontWeight: 600, color: '#334155' }}>Ngành nghề chính<Input aria-label="Ngành nghề chính" value={profile.industry} onChange={event => changeProfile('industry', event.target.value)} placeholder="Khai báo theo hoạt động thực tế" /></label>
-              <label style={{ fontSize: 12.5, fontWeight: 600, color: '#334155' }}>Chế độ kế toán
+              <label style={{ fontSize: 12.5, fontWeight: 400, color: 'var(--text-secondary, #475569)' }}>Ngành nghề chính<Input aria-label="Ngành nghề chính" value={profile.industry} onChange={event => changeProfile('industry', event.target.value)} placeholder="Khai báo theo hoạt động thực tế" /></label>
+              <label style={{ fontSize: 12.5, fontWeight: 400, color: 'var(--text-secondary, #475569)' }}>Chế độ kế toán
                 <Select aria-label="Chế độ kế toán" value={profile.accountingRegime || undefined} onChange={changeAccountingRegime} style={{ display: 'block', width: '100%', marginTop: 6 }} options={regimeChoices} />
               </label>
-              <label style={{ fontSize: 12.5, fontWeight: 400, color: '#334155' }}>Ngày bắt đầu áp dụng chế độ kế toán
+              <label style={{ fontSize: 12.5, fontWeight: 400, color: 'var(--text-secondary, #475569)' }}>Ngày bắt đầu áp dụng chế độ kế toán
                 <DatePicker aria-label="Ngày bắt đầu áp dụng chế độ kế toán" value={profile.accountingEffectiveDate || undefined} onChange={value => changeProfile('accountingEffectiveDate', value)} style={{ display: 'block', width: '100%', marginTop: 6 }} />
               </label>
-              {profile.legalForm === 'cooperative' && profile.companySize === 'large' && profile.accountingRegime === 'TT133' && <label style={{ display: 'flex', alignItems: 'flex-start', gap: 8, fontSize: 12.5, color: '#334155' }}><input aria-label="Xác nhận điều kiện hợp tác xã áp dụng TT133" type="checkbox" checked={profile.cooperativeUsesTT133} onChange={event => changeProfile('cooperativeUsesTT133', event.target.checked)} />Hợp tác xã có quy mô lớn, có nhiều giao dịch mà chế độ kế toán HTX áp dụng cho kỳ này chưa quy định và xác nhận áp dụng Thông tư 133 cho các giao dịch đó.</label>}
-              {profile.accountingRegime === 'other' && <label style={{ fontSize: 12.5, fontWeight: 600, color: '#334155' }}>Mô tả chế độ kế toán<Input aria-label="Mô tả chế độ kế toán khác" value={profile.accountingRegimeOther} onChange={event => changeProfile('accountingRegimeOther', event.target.value)} /></label>}
-              <label style={{ fontSize: 12.5, fontWeight: 600, color: '#334155' }}>Tháng bắt đầu năm tài chính
+              {profile.legalForm === 'cooperative' && profile.companySize === 'large' && profile.accountingRegime === 'TT133' && <label style={{ display: 'flex', alignItems: 'flex-start', gap: 8, fontSize: 12.5, color: 'var(--text-secondary, #475569)' }}><input aria-label="Xác nhận điều kiện hợp tác xã áp dụng TT133" type="checkbox" checked={profile.cooperativeUsesTT133} onChange={event => changeProfile('cooperativeUsesTT133', event.target.checked)} />Hợp tác xã có quy mô lớn, có nhiều giao dịch mà chế độ kế toán HTX áp dụng cho kỳ này chưa quy định và xác nhận áp dụng Thông tư 133 cho các giao dịch đó.</label>}
+              {profile.accountingRegime === 'other' && <label style={{ fontSize: 12.5, fontWeight: 400, color: 'var(--text-secondary, #475569)' }}>Mô tả chế độ kế toán<Input aria-label="Mô tả chế độ kế toán khác" value={profile.accountingRegimeOther} onChange={event => changeProfile('accountingRegimeOther', event.target.value)} /></label>}
+              <label style={{ fontSize: 12.5, fontWeight: 400, color: 'var(--text-secondary, #475569)' }}>Tháng bắt đầu năm tài chính
                 <Select aria-label="Tháng bắt đầu năm tài chính" value={profile.fiscalYearStartMonth ?? undefined} onChange={value => changeProfile('fiscalYearStartMonth', value)} style={{ display: 'block', width: '100%', marginTop: 6 }} options={Array.from({ length: 12 }, (_, index) => ({ value: index + 1, label: `Tháng ${index + 1}` }))} />
               </label>
-              <label style={{ fontSize: 12.5, fontWeight: 600, color: '#334155' }}>Ngày bắt đầu năm tài chính
+              <label style={{ fontSize: 12.5, fontWeight: 400, color: 'var(--text-secondary, #475569)' }}>Ngày bắt đầu năm tài chính
                 <Select aria-label="Ngày bắt đầu năm tài chính" value={profile.fiscalYearStartDay ?? undefined} onChange={value => changeProfile('fiscalYearStartDay', value)} style={{ display: 'block', width: '100%', marginTop: 6 }} options={Array.from({ length: 31 }, (_, index) => ({ value: index + 1, label: `Ngày ${index + 1}` }))} />
               </label>
-              <label style={{ fontSize: 12.5, fontWeight: 600, color: '#334155' }}>Phương pháp thuế GTGT
+              <label style={{ fontSize: 12.5, fontWeight: 400, color: 'var(--text-secondary, #475569)' }}>Phương pháp thuế GTGT
                 <Select aria-label="Phương pháp thuế GTGT" value={profile.vatMethod || undefined} onChange={value => changeProfile('vatMethod', value)} style={{ display: 'block', width: '100%', marginTop: 6 }} options={[
                   { value: 'deduction', label: 'Khấu trừ' }, { value: 'direct_revenue', label: 'Trực tiếp trên doanh thu' },
                   { value: 'direct_added_value', label: 'Trực tiếp trên giá trị gia tăng' }, { value: 'other', label: 'Chưa áp dụng / phương pháp khác' },
                 ]} />
               </label>
-              {profile.vatMethod === 'other' && <label style={{ fontSize: 12.5, fontWeight: 600, color: '#334155' }}>Mô tả phương pháp GTGT<Input aria-label="Mô tả phương pháp GTGT khác" value={profile.vatMethodOther} onChange={event => changeProfile('vatMethodOther', event.target.value)} /></label>}
-              {profile.accountingRegime === 'TT58' && <label style={{ fontSize: 12.5, fontWeight: 600, color: '#334155' }}>Phương pháp thuế TNDN
+              {profile.vatMethod === 'other' && <label style={{ fontSize: 12.5, fontWeight: 400, color: 'var(--text-secondary, #475569)' }}>Mô tả phương pháp GTGT<Input aria-label="Mô tả phương pháp GTGT khác" value={profile.vatMethodOther} onChange={event => changeProfile('vatMethodOther', event.target.value)} /></label>}
+              {profile.accountingRegime === 'TT58' && <label style={{ fontSize: 12.5, fontWeight: 400, color: 'var(--text-secondary, #475569)' }}>Phương pháp thuế TNDN
                 <Select aria-label="Phương pháp thuế TNDN" value={profile.citMethod || undefined} onChange={value => changeProfile('citMethod', value)} style={{ display: 'block', width: '100%', marginTop: 6 }} options={[
                   { value: 'revenue_percentage', label: 'Theo tỷ lệ phần trăm trên doanh thu' },
                   { value: 'taxable_income', label: 'Theo thu nhập tính thuế' },
                 ]} />
               </label>}
             </div>
-            <div style={{ color: '#64748B', fontSize: 12 }}>Hộ kinh doanh chọn TT152. Hợp tác xã chọn TT71 cho năm tài chính bắt đầu từ 01/01/2025; kỳ trước đó dùng TT24 và chỉ HTX quy mô lớn mới có thể chọn TT133 theo điều kiện áp dụng. Doanh nghiệp siêu nhỏ chọn TT132 hoặc TT58 theo ngày bắt đầu năm tài chính; TT133 chỉ dành cho doanh nghiệp nhỏ và vừa đủ điều kiện. Xác nhận theo hồ sơ pháp lý trước khi ghi sổ.</div>
+            <div style={{ color: 'var(--text-muted, #64748B)', fontSize: 12 }}>Hộ kinh doanh chọn TT152. Hợp tác xã chọn TT71 cho năm tài chính bắt đầu từ 01/01/2025; kỳ trước đó dùng TT24 và chỉ HTX quy mô lớn mới có thể chọn TT133 theo điều kiện áp dụng. Doanh nghiệp siêu nhỏ chọn TT132 hoặc TT58 theo ngày bắt đầu năm tài chính; TT133 chỉ dành cho doanh nghiệp nhỏ và vừa đủ điều kiện. Xác nhận theo hồ sơ pháp lý trước khi ghi sổ.</div>
           </div>
         )}
         {activeTab === 'legal' && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-            <div style={{ fontSize: 15, fontWeight: 700, color: '#0F172A', display: 'flex', alignItems: 'center', gap: 8 }}>
+            <div style={{ fontSize: 15, fontWeight: 400, color: 'var(--text-primary, #0F172A)', display: 'flex', alignItems: 'center', gap: 8 }}>
               <BankOutlined style={{ color: '#009688' }} /> Thông Tin Doanh Nghiệp &amp; Pháp Nhân Thương Mại
             </div>
 
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 16 }}>
               <div>
-                <label style={{ fontSize: 12.5, fontWeight: 600, color: '#334155', display: 'block', marginBottom: 6 }}>Tên pháp nhân công ty</label>
+                <label style={{ fontSize: 12.5, fontWeight: 400, color: 'var(--text-secondary, #475569)', display: 'block', marginBottom: 6 }}>Tên pháp nhân công ty</label>
                 <Input aria-label="Tên pháp nhân công ty" aria-required="true" value={profile.companyName} onChange={(e) => changeProfile('companyName', e.target.value)} />
               </div>
               <div>
-                <label style={{ fontSize: 12.5, fontWeight: 600, color: '#334155', display: 'block', marginBottom: 6 }}>Mã số thuế doanh nghiệp</label>
+                <label style={{ fontSize: 12.5, fontWeight: 400, color: 'var(--text-secondary, #475569)', display: 'block', marginBottom: 6 }}>Mã số thuế doanh nghiệp</label>
                 <Input aria-label="Mã số thuế doanh nghiệp" value={profile.taxCode} onChange={(e) => changeProfile('taxCode', e.target.value)} />
               </div>
               <div style={{ gridColumn: '1 / -1' }}>
-                <label style={{ fontSize: 12.5, fontWeight: 600, color: '#334155', display: 'block', marginBottom: 6 }}>Địa chỉ trụ sở chính đăng ký kinh doanh</label>
+                <label style={{ fontSize: 12.5, fontWeight: 400, color: 'var(--text-secondary, #475569)', display: 'block', marginBottom: 6 }}>Địa chỉ trụ sở chính đăng ký kinh doanh</label>
                 <Input aria-label="Địa chỉ trụ sở chính" value={profile.address} onChange={(e) => changeProfile('address', e.target.value)} />
               </div>
-              {legalFields.map(field => <label key={field.key} style={{ fontSize: 12.5, fontWeight: 600, color: '#334155' }}>{field.label}<Input aria-label={field.label} style={{ marginTop: 6 }} type={field.type || 'text'} value={profile[field.key] || ''} onChange={event => changeProfile(field.key, event.target.value)} /></label>)}
+              {legalFields.map(field => <label key={field.key} style={{ fontSize: 12.5, fontWeight: 400, color: 'var(--text-secondary, #475569)' }}>{field.label}<Input aria-label={field.label} style={{ marginTop: 6 }} type={field.type || 'text'} value={profile[field.key] || ''} onChange={event => changeProfile(field.key, event.target.value)} /></label>)}
             </div>
           </div>
         )}
 
         {activeTab === 'network' && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-            <div style={{ fontSize: 15, fontWeight: 700, color: '#0F172A', display: 'flex', alignItems: 'center', gap: 8 }}>
+            <div style={{ fontSize: 15, fontWeight: 400, color: 'var(--text-primary, #0F172A)', display: 'flex', alignItems: 'center', gap: 8 }}>
               <GlobalOutlined style={{ color: '#009688' }} /> Cấu Hình Mạng &amp; Tên Miền Enterprise
             </div>
 
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 16 }}>
               <div>
-                <label style={{ fontSize: 12.5, fontWeight: 600, color: '#334155', display: 'block', marginBottom: 6 }}>Tên miền chính thức</label>
+                <label style={{ fontSize: 12.5, fontWeight: 400, color: 'var(--text-secondary, #475569)', display: 'block', marginBottom: 6 }}>Tên miền chính thức</label>
                 <Input value={profile.domain} onChange={event => changeProfile('domain', event.target.value)} />
               </div>
               <div>
-                <label style={{ fontSize: 12.5, fontWeight: 600, color: '#334155', display: 'block', marginBottom: 6 }}>Múi giờ hiển thị</label>
+                <label style={{ fontSize: 12.5, fontWeight: 400, color: 'var(--text-secondary, #475569)', display: 'block', marginBottom: 6 }}>Múi giờ hiển thị</label>
                 <Select
                   value={profile.timezone}
                   onChange={value => changeProfile('timezone', value)}
@@ -320,25 +320,25 @@ export const SystemSettingsModule: React.FC = () => {
 
         {activeTab === 'smtp' && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-            <div style={{ fontSize: 15, fontWeight: 700, color: '#0F172A', display: 'flex', alignItems: 'center', gap: 8 }}>
+            <div style={{ fontSize: 15, fontWeight: 400, color: 'var(--text-primary, #0F172A)', display: 'flex', alignItems: 'center', gap: 8 }}>
               <MailOutlined style={{ color: '#009688' }} /> Cổng Mail Server SMTP
             </div>
 
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 16 }}>
               <div>
-                <label style={{ fontSize: 12.5, fontWeight: 600, color: '#334155', display: 'block', marginBottom: 6 }}>Địa chỉ máy chủ SMTP</label>
+                <label style={{ fontSize: 12.5, fontWeight: 400, color: 'var(--text-secondary, #475569)', display: 'block', marginBottom: 6 }}>Địa chỉ máy chủ SMTP</label>
                 <Input value={emailConfig.host} onChange={event => setEmailConfig(previous => ({ ...previous, host: event.target.value }))} />
               </div>
               <div>
-                <label style={{ fontSize: 12.5, fontWeight: 600, color: '#334155', display: 'block', marginBottom: 6 }}>Cổng kết nối SSL/TLS</label>
+                <label style={{ fontSize: 12.5, fontWeight: 400, color: 'var(--text-secondary, #475569)', display: 'block', marginBottom: 6 }}>Cổng kết nối SSL/TLS</label>
                 <Input type="number" value={emailConfig.port} onChange={event => setEmailConfig(previous => ({ ...previous, port: Number(event.target.value) }))} />
               </div>
               <div>
-                <label style={{ fontSize: 12.5, fontWeight: 600, color: '#334155', display: 'block', marginBottom: 6 }}>Tài khoản gửi thông báo</label>
+                <label style={{ fontSize: 12.5, fontWeight: 400, color: 'var(--text-secondary, #475569)', display: 'block', marginBottom: 6 }}>Tài khoản gửi thông báo</label>
                 <Input type="email" value={emailConfig.senderEmail} onChange={event => setEmailConfig(previous => ({ ...previous, senderEmail: event.target.value }))} />
               </div>
               <div>
-                <label style={{ fontSize: 12.5, fontWeight: 600, color: '#334155', display: 'block', marginBottom: 6 }}>Trạng thái kết nối</label>
+                <label style={{ fontSize: 12.5, fontWeight: 400, color: 'var(--text-secondary, #475569)', display: 'block', marginBottom: 6 }}>Trạng thái kết nối</label>
                 <div style={{ paddingTop: 6 }}><Tag color={emailConfig.configured ? 'processing' : 'warning'}>{emailConfig.configured ? 'Đã cấu hình, chưa kiểm tra phát thư' : 'Chưa đủ cấu hình'}</Tag></div>
               </div>
               <label>Tài khoản SMTP<Input aria-label="Tài khoản SMTP" value={emailConfig.username} onChange={event => setEmailConfig(previous => ({ ...previous, username: event.target.value }))} /></label>
@@ -353,13 +353,13 @@ export const SystemSettingsModule: React.FC = () => {
 
         {activeTab === 'payment' && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-            <div style={{ fontSize: 15, fontWeight: 700, color: '#0F172A', display: 'flex', alignItems: 'center', gap: 8 }}>
+            <div style={{ fontSize: 15, fontWeight: 400, color: 'var(--text-primary, #0F172A)', display: 'flex', alignItems: 'center', gap: 8 }}>
               <DollarOutlined style={{ color: '#009688' }} /> Tiền Tệ Định Danh &amp; Tài Khoản Ngân Hàng Doanh Nghiệp
             </div>
 
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 16 }}>
               <div>
-                <label style={{ fontSize: 12.5, fontWeight: 600, color: '#334155', display: 'block', marginBottom: 6 }}>Đơn vị tiền tệ hiển thị</label>
+                <label style={{ fontSize: 12.5, fontWeight: 400, color: 'var(--text-secondary, #475569)', display: 'block', marginBottom: 6 }}>Đơn vị tiền tệ hiển thị</label>
                 <Select
                   value={profile.currency}
                   onChange={value => changeProfile('currency', value)}
@@ -371,9 +371,9 @@ export const SystemSettingsModule: React.FC = () => {
                 />
               </div>
               <div>
-                <label style={{ fontSize: 12.5, fontWeight: 600, color: '#334155', display: 'block', marginBottom: 6 }}>Tài khoản ngân hàng mặc định</label>
+                <label style={{ fontSize: 12.5, fontWeight: 400, color: 'var(--text-secondary, #475569)', display: 'block', marginBottom: 6 }}>Tài khoản ngân hàng mặc định</label>
                 <Select value={profile.bankAccountId} onChange={value => changeProfile('bankAccountId', value)} options={[{ value: '', label: 'Chưa chọn tài khoản' }, ...bankAccounts.filter(account => account.status === 'Đang hoạt động').map(account => ({ value: account.key, label: `${account.bankName} · ${account.accountNumber}` }))]} />
-                <div style={{ marginTop: 8, color: '#64748B', fontSize: 12 }}>Thiết lập hiển thị được lưu riêng. Sổ quỹ hiện ghi bằng VNĐ và chưa tự quy đổi ngoại tệ.</div>
+                <div style={{ marginTop: 8, color: 'var(--text-muted, #64748B)', fontSize: 12 }}>Thiết lập hiển thị được lưu riêng. Sổ quỹ hiện ghi bằng VNĐ và chưa tự quy đổi ngoại tệ.</div>
               </div>
             </div>
           </div>

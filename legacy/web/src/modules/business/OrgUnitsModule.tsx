@@ -479,7 +479,7 @@ export const OrgUnitsModule: React.FC = () => {
       width: 220,
       render: (_: any, record: EnterpriseOrgUnit) => (
         <div>
-          <div style={{ color: '#0F172A', fontSize: 14, display: 'flex', alignItems: 'center', gap: 6 }}>
+          <div style={{ color: 'var(--text-primary, #0F172A)', fontSize: 14, display: 'flex', alignItems: 'center', gap: 6 }}>
             <ApartmentOutlined style={{ color: '#009688', fontSize: 16 }} />
             {record.name}
           </div>
@@ -507,15 +507,15 @@ export const OrgUnitsModule: React.FC = () => {
 
         return (
           <div>
-            <div style={{ color: '#0F172A', fontSize: 14, display: 'flex', alignItems: 'center', gap: 6 }}>
+            <div style={{ color: 'var(--text-primary, #0F172A)', fontSize: 14, display: 'flex', alignItems: 'center', gap: 6 }}>
               <UserOutlined style={{ color: managerName !== 'Chưa phân công' ? '#009688' : '#94A3B8' }} />
               {managerName}
             </div>
             {managerPos && managerPos !== 'Chưa cập nhật' && (
-              <div style={{ fontSize: 12, color: '#2563EB', marginTop: 1 }}>{managerPos}</div>
+              <div style={{ fontSize: 12, color: '#009688', marginTop: 1 }}>{managerPos}</div>
             )}
             {managerPhone && managerPhone !== 'Chưa cập nhật' && (
-              <div style={{ fontSize: 12, color: '#64748B', marginTop: 1 }}>{managerPhone}</div>
+              <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 1 }}>{managerPhone}</div>
             )}
           </div>
         );
@@ -557,7 +557,7 @@ export const OrgUnitsModule: React.FC = () => {
       key: 'location',
       width: 220,
       render: (location: string) => (
-        <span style={{ fontSize: 12, color: '#475569' }}>
+        <span style={{ fontSize: 12, color: 'var(--text-secondary, #475569)' }}>
           <EnvironmentOutlined style={{ color: '#E11D48', marginRight: 4 }} />
           {location || 'Chưa cập nhật'}
         </span>
@@ -608,32 +608,32 @@ export const OrgUnitsModule: React.FC = () => {
   return (
     <div className="k-page-container">
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 14, marginBottom: 16 }}>
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 13, color: '#64748B' }}>Tổng số phòng ban và đơn vị</div>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 13, color: 'var(--text-muted, #64748B)' }}>Tổng số phòng ban và đơn vị</div>
           <div style={{ fontSize: 24, color: '#009688', marginTop: 4 }}>{totalUnits} đơn vị</div>
           <div style={{ fontSize: 12, color: '#009688', marginTop: 2 }}>Tổng hợp theo danh mục đơn vị tổ chức đã lưu</div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 13, color: '#64748B' }}>Định biên và nhân sự hiện hữu</div>
-          <div style={{ fontSize: 24, color: '#2563EB', marginTop: 4 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 13, color: 'var(--text-muted, #64748B)' }}>Định biên và nhân sự hiện hữu</div>
+          <div style={{ fontSize: 24, color: '#009688', marginTop: 4 }}>
             {totalActualHeadcount} / {totalHeadcountLimit} nhân sự
           </div>
-          <div style={{ fontSize: 12, color: '#2563EB', marginTop: 2 }}>
+          <div style={{ fontSize: 12, color: '#009688', marginTop: 2 }}>
             Tỷ lệ lấp đầy định biên: {safePercent(totalActualHeadcount, totalHeadcountLimit)}%
           </div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 13, color: '#64748B' }}>Tổng ngân sách vận hành</div>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 13, color: 'var(--text-muted, #64748B)' }}>Tổng ngân sách vận hành</div>
           <div style={{ fontSize: 24, color: '#16A34A', marginTop: 4 }}>
             {totalBudget > 0 ? `${(totalBudget / 1_000_000_000).toFixed(1)} Tỷ VNĐ` : 'Chưa cập nhật'}
           </div>
           <div style={{ fontSize: 12, color: '#16A34A', marginTop: 2 }}>Đồng bộ từ cấu hình đơn vị đã lưu</div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 13, color: '#64748B' }}>Địa điểm hoạt động</div>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 13, color: 'var(--text-muted, #64748B)' }}>Địa điểm hoạt động</div>
           <div style={{ fontSize: 24, color: '#7C3AED', marginTop: 4 }}>{activeLocations}</div>
           <div style={{ fontSize: 12, color: '#7C3AED', marginTop: 2 }}>Đếm từ các đơn vị đã khai báo địa điểm rõ ràng</div>
         </div>
@@ -758,40 +758,40 @@ export const OrgUnitsModule: React.FC = () => {
       <Drawer title="Hồ sơ đơn vị phòng ban và chỉ số vận hành" open={drawerOpen} onClose={() => setDrawerOpen(false)} width={620}>
         {selectedUnit && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-            <div style={{ background: '#FFFFFF', padding: 16, borderRadius: 8, border: '1px solid #E2E8F0' }}>
+            <div style={{ background: 'var(--bg-surface, #FFFFFF)', padding: 16, borderRadius: 8, border: '1px solid var(--border-color, #E2E8F0)' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
                 <div>
                   <div style={{ fontSize: 13, color: '#009688' }}>Mã đơn vị: {selectedUnit.code}</div>
-                  <div style={{ fontSize: 16, color: '#0F172A', marginTop: 4 }}>{selectedUnit.name}</div>
+                  <div style={{ fontSize: 16, color: 'var(--text-primary, #0F172A)', marginTop: 4 }}>{selectedUnit.name}</div>
                 </div>
                 <Tag color={selectedUnit.status === 'Đang hoạt động' ? 'success' : 'warning'}>{selectedUnit.status}</Tag>
               </div>
-              <div style={{ fontSize: 12, color: '#64748B', marginTop: 6 }}>
+              <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 6 }}>
                 Trực thuộc: {selectedUnit.parentUnit || 'Cấp cao nhất'} · Ngày thành lập: {selectedUnit.establishedDate || 'Chưa cập nhật'}
               </div>
             </div>
 
-            <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 14 }}>
-              <div style={{ color: '#0F172A', marginBottom: 8, display: 'flex', alignItems: 'center', gap: 6 }}>
+            <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14 }}>
+              <div style={{ color: 'var(--text-primary, #0F172A)', marginBottom: 8, display: 'flex', alignItems: 'center', gap: 6 }}>
                 <UserOutlined style={{ color: '#009688' }} /> Trưởng đơn vị
               </div>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 10, fontSize: 13 }}>
                 <div>
-                  <span style={{ color: '#64748B' }}>Họ và tên:</span>
-                  <div style={{ color: '#0F172A' }}>{selectedUnit.manager || 'Chưa phân công'}</div>
+                  <span style={{ color: 'var(--text-muted, #64748B)' }}>Họ và tên:</span>
+                  <div style={{ color: 'var(--text-primary, #0F172A)' }}>{selectedUnit.manager || 'Chưa phân công'}</div>
                   {selectedUnit.managerTitle && selectedUnit.managerTitle !== 'Chưa cập nhật' && (
-                    <div style={{ fontSize: 12, color: '#2563EB' }}>{selectedUnit.managerTitle}</div>
+                    <div style={{ fontSize: 12, color: '#009688' }}>{selectedUnit.managerTitle}</div>
                   )}
                 </div>
-                <div><span style={{ color: '#64748B' }}>Số điện thoại:</span><div style={{ color: '#0F172A' }}>{selectedUnit.managerPhone || '-'}</div></div>
-                <div><span style={{ color: '#64748B' }}>Email:</span><div style={{ color: '#0F172A' }}>{selectedUnit.managerEmail || '-'}</div></div>
+                <div><span style={{ color: 'var(--text-muted, #64748B)' }}>Số điện thoại:</span><div style={{ color: 'var(--text-primary, #0F172A)' }}>{selectedUnit.managerPhone || '-'}</div></div>
+                <div><span style={{ color: 'var(--text-muted, #64748B)' }}>Email:</span><div style={{ color: 'var(--text-primary, #0F172A)' }}>{selectedUnit.managerEmail || '-'}</div></div>
               </div>
             </div>
 
-            <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 14 }}>
+            <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 6 }}>
-                <div style={{ color: '#0F172A', display: 'flex', alignItems: 'center', gap: 6 }}>
-                  <TeamOutlined style={{ color: '#2563EB' }} /> Định biên và nhân sự hiện có
+                <div style={{ color: 'var(--text-primary, #0F172A)', display: 'flex', alignItems: 'center', gap: 6 }}>
+                  <TeamOutlined style={{ color: '#009688' }} /> Định biên và nhân sự hiện có
                 </div>
                 <span>{selectedUnit.actualHeadcount} / {selectedUnit.headcountLimit} nhân sự</span>
               </div>
@@ -799,8 +799,8 @@ export const OrgUnitsModule: React.FC = () => {
             </div>
 
             {/* Danh sách nhân sự thuộc đơn vị */}
-            <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 14 }}>
-              <div style={{ color: '#0F172A', marginBottom: 10, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14 }}>
+              <div style={{ color: 'var(--text-primary, #0F172A)', marginBottom: 10, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                   <TeamOutlined style={{ color: '#009688' }} /> Danh sách nhân sự thuộc đơn vị
                 </div>
@@ -819,15 +819,15 @@ export const OrgUnitsModule: React.FC = () => {
                         display: 'flex',
                         justifyContent: 'space-between',
                         alignItems: 'center',
-                        background: '#FFFFFF',
+                        background: 'var(--bg-surface, #FFFFFF)',
                         padding: '8px 12px',
                         borderRadius: 6,
-                        border: '1px solid #F1F5F9',
+                        border: '1px solid var(--border-color, #E2E8F0)',
                       }}
                     >
                       <div>
-                        <div style={{ color: '#0F172A', fontSize: 14 }}>{emp.name}</div>
-                        <div style={{ fontSize: 12, color: '#2563EB' }}>
+                        <div style={{ color: 'var(--text-primary, #0F172A)', fontSize: 14 }}>{emp.name}</div>
+                        <div style={{ fontSize: 12, color: '#009688' }}>
                           <code>{emp.employeeCode || emp.code}</code> · {getEmployeePositions(emp).join(', ') || 'Nhân viên'}
                         </div>
                       </div>
@@ -840,9 +840,9 @@ export const OrgUnitsModule: React.FC = () => {
               )}
             </div>
 
-            <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 14 }}>
+            <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 6 }}>
-                <div style={{ color: '#0F172A', display: 'flex', alignItems: 'center', gap: 6 }}>
+                <div style={{ color: 'var(--text-primary, #0F172A)', display: 'flex', alignItems: 'center', gap: 6 }}>
                   <DollarOutlined style={{ color: '#16A34A' }} /> Ngân sách vận hành
                 </div>
                 <span style={{ color: '#16A34A' }}>
@@ -852,9 +852,9 @@ export const OrgUnitsModule: React.FC = () => {
               <Progress percent={safePercent(selectedUnit.budgetSpent, selectedUnit.annualBudget)} strokeColor="#16A34A" />
             </div>
 
-            <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 14 }}>
-              <div style={{ color: '#0F172A', marginBottom: 4 }}>Địa điểm làm việc</div>
-              <div style={{ fontSize: 14, color: '#334155' }}>
+            <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14 }}>
+              <div style={{ color: 'var(--text-primary, #0F172A)', marginBottom: 4 }}>Địa điểm làm việc</div>
+              <div style={{ fontSize: 14, color: 'var(--text-secondary, #475569)' }}>
                 <EnvironmentOutlined style={{ color: '#E11D48', marginRight: 6 }} />
                 {selectedUnit.location || 'Chưa cập nhật'}
               </div>

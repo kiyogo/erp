@@ -197,7 +197,7 @@ export const TaxPolicyEditorPanel: React.FC = () => {
 
       {section === 'cit' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-          <div style={{ fontSize: 12.5, color: '#475569', display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'center' }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-secondary, #475569)', display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'center' }}>
             <span>Pháp nhân từ Hồ sơ doanh nghiệp:</span>
             <Tag color="default">{companyProfile?.companyName || policy.companyTaxProfile.companyName || 'Chưa khai báo tên doanh nghiệp'}</Tag>
             <span>MST: {companyProfile?.taxCode || policy.companyTaxProfile.taxCode || 'Chưa khai báo'}</span>
@@ -205,7 +205,7 @@ export const TaxPolicyEditorPanel: React.FC = () => {
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: 12, alignItems: 'end', fontSize: 13 }}>
             <div>
-              <div style={{ fontSize: 12, color: '#64748B', marginBottom: 4 }}>Doanh thu năm trước làm căn cứ bậc TNDN</div>
+              <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginBottom: 4 }}>Doanh thu năm trước làm căn cứ bậc TNDN</div>
               <Input
                 type="number"
                 min={0}
@@ -219,7 +219,7 @@ export const TaxPolicyEditorPanel: React.FC = () => {
               />
             </div>
             <div>
-              <div style={{ fontSize: 12, color: '#64748B', marginBottom: 4 }}>Ngày ĐKKD lần đầu hưởng ưu đãi</div>
+              <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginBottom: 4 }}>Ngày ĐKKD lần đầu hưởng ưu đãi</div>
               <Input
                 type="date"
                 value={policy.cit.smeExemption.firstRegistrationDate || companyProfile?.registrationDate || policy.companyTaxProfile.registrationDate || ''}
@@ -227,7 +227,7 @@ export const TaxPolicyEditorPanel: React.FC = () => {
               />
             </div>
             <div>
-              <div style={{ fontSize: 12, color: '#64748B', marginBottom: 4 }}>Số năm miễn TNDN</div>
+              <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginBottom: 4 }}>Số năm miễn TNDN</div>
               <Input
                 type="number"
                 min={0}
@@ -247,7 +247,7 @@ export const TaxPolicyEditorPanel: React.FC = () => {
               </div>
             </div>
           </div>
-          <div style={{ fontSize: 12, color: '#64748B' }}>
+          <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>
             Bậc thuế suất TNDN (15%, 17%, 20%) xác định theo tổng doanh thu năm trước. Miễn thuế NQ 198 chỉ áp dụng khi đủ điều kiện đăng ký DN nhỏ và vừa lần đầu cùng ngày ĐKKD hợp lệ.
           </div>
           <div className="transparent-table-card">
@@ -350,7 +350,7 @@ export const TaxPolicyEditorPanel: React.FC = () => {
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: 10, alignItems: 'end' }}>
             <div>
-              <div style={{ fontSize: 12, color: '#64748B', marginBottom: 4 }}>Trạng thái phê duyệt kế toán</div>
+              <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginBottom: 4 }}>Trạng thái phê duyệt kế toán</div>
               <Select
                 value={policy.invoiceTimingPolicy?.approvalStatus || 'pending_accountant'}
                 onChange={(v: any) => patchPolicy((d) => {
@@ -369,7 +369,7 @@ export const TaxPolicyEditorPanel: React.FC = () => {
               />
             </div>
             <div>
-              <div style={{ fontSize: 12, color: '#64748B', marginBottom: 4 }}>Kế toán phê duyệt</div>
+              <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginBottom: 4 }}>Kế toán phê duyệt</div>
               <Input
                 value={policy.invoiceTimingPolicy?.approvedBy || ''}
                 placeholder="Họ tên kế toán"
@@ -380,7 +380,7 @@ export const TaxPolicyEditorPanel: React.FC = () => {
               />
             </div>
             <div>
-              <div style={{ fontSize: 12, color: '#64748B', marginBottom: 4 }}>Ngày phê duyệt</div>
+              <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginBottom: 4 }}>Ngày phê duyệt</div>
               <Input
                 type="date"
                 value={String(policy.invoiceTimingPolicy?.approvedAt || '').slice(0, 10)}
@@ -449,19 +449,19 @@ export const TaxPolicyEditorPanel: React.FC = () => {
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(175px, 1fr))', gap: 10 }}>
             <div>
-              <div style={{ fontSize: 12, color: '#64748B', marginBottom: 4 }}>Giảm trừ bản thân</div>
+              <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginBottom: 4 }}>Giảm trừ bản thân</div>
               <Input type="number" placeholder="VNĐ" value={policy.pit.sets[policy.pit.sets.length - 1]?.personalDeduction || 15500000} onChange={(e: any) => patchPolicy((d) => { if (d.pit.sets.length) d.pit.sets[d.pit.sets.length - 1].personalDeduction = Number(e.target.value) || 0; return d; })} />
             </div>
             <div>
-              <div style={{ fontSize: 12, color: '#64748B', marginBottom: 4 }}>Giảm trừ người phụ thuộc</div>
+              <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginBottom: 4 }}>Giảm trừ người phụ thuộc</div>
               <Input type="number" placeholder="VNĐ" value={policy.pit.sets[policy.pit.sets.length - 1]?.dependentDeduction || 6200000} onChange={(e: any) => patchPolicy((d) => { if (d.pit.sets.length) d.pit.sets[d.pit.sets.length - 1].dependentDeduction = Number(e.target.value) || 0; return d; })} />
             </div>
             <div>
-              <div style={{ fontSize: 12, color: '#64748B', marginBottom: 4 }}>Tỷ lệ khấu trừ vãng lai</div>
+              <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginBottom: 4 }}>Tỷ lệ khấu trừ vãng lai</div>
               <Input type="number" placeholder="%" value={Number((policy.pit.casualWithholdingRate * 100).toFixed(2))} onChange={(e: any) => patchPolicy((d) => { d.pit.casualWithholdingRate = (Number(e.target.value) || 0) / 100; return d; })} />
             </div>
             <div>
-              <div style={{ fontSize: 12, color: '#64748B', marginBottom: 4 }}>Ngưỡng khấu trừ vãng lai</div>
+              <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginBottom: 4 }}>Ngưỡng khấu trừ vãng lai</div>
               <Input type="number" placeholder="VNĐ" value={policy.pit.casualThreshold} onChange={(e: any) => patchPolicy((d) => { d.pit.casualThreshold = Number(e.target.value) || 0; return d; })} />
             </div>
           </div>
@@ -929,28 +929,28 @@ export const TaxEcosystemDeclarationPanel: React.FC = () => {
         </div>
       </div>
 
-      <div style={{ fontSize: 12, color: '#64748B' }}>
+      <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>
         Xuất XML HTKK áp dụng theo kỳ {fromDate} đến {toDate}. Tệp XML sinh từ dữ liệu ERP chỉ dùng để nhập hỗ trợ (chưa kiểm định trên ứng dụng HTKK Windows chính thức) và bắt buộc phải đối chiếu trên phần mềm HTKK trước khi ký nộp.
       </div>
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(165px, 1fr))', gap: 10 }}>
-        <div style={{ border: '1px solid #E2E8F0', borderRadius: 6, padding: '10px 12px', background: '#FFFFFF' }}>
-          <div style={{ fontSize: 12, color: '#64748B' }}>Doanh thu tính thuế</div>
-          <div style={{ fontSize: 16, color: '#0F172A', marginTop: 2 }}>{money(summary.totals?.taxableRevenue || 0)}</div>
+        <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 6, padding: '10px 12px', background: 'var(--bg-surface, #FFFFFF)' }}>
+          <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>Doanh thu tính thuế</div>
+          <div style={{ fontSize: 16, color: 'var(--text-primary, #0F172A)', marginTop: 2 }}>{money(summary.totals?.taxableRevenue || 0)}</div>
         </div>
-        <div style={{ border: '1px solid #E2E8F0', borderRadius: 6, padding: '10px 12px', background: '#FFFFFF' }}>
-          <div style={{ fontSize: 12, color: '#64748B' }}>GTGT đầu ra</div>
+        <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 6, padding: '10px 12px', background: 'var(--bg-surface, #FFFFFF)' }}>
+          <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>GTGT đầu ra</div>
           <div style={{ fontSize: 16, color: '#009688', marginTop: 2 }}>{money(summary.totals?.outputVat || 0)}</div>
         </div>
-        <div style={{ border: '1px solid #E2E8F0', borderRadius: 6, padding: '10px 12px', background: '#FFFFFF' }}>
-          <div style={{ fontSize: 12, color: '#64748B' }}>GTGT đầu vào đủ ĐK khấu trừ</div>
+        <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 6, padding: '10px 12px', background: 'var(--bg-surface, #FFFFFF)' }}>
+          <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>GTGT đầu vào đủ ĐK khấu trừ</div>
           <div style={{ fontSize: 16, color: '#16A34A', marginTop: 2 }}>{money(summary.totals?.eligibleDeductibleInputVat ?? summary.totals?.deductibleInputVat ?? 0)}</div>
-          <div style={{ fontSize: 11, color: '#64748B', marginTop: 2 }}>
+          <div style={{ fontSize: 11, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>
             Tạm tính: {money(summary.totals?.estimatedInputVat ?? summary.totals?.deductibleInputVat ?? 0)} · Kê khai: {money(summary.totals?.declaredInputVat ?? summary.totals?.deductibleInputVat ?? 0)}
           </div>
         </div>
-        <div style={{ border: '1px solid #E2E8F0', borderRadius: 6, padding: '10px 12px', background: '#FFFFFF' }}>
-          <div style={{ fontSize: 12, color: '#64748B' }}>GTGT đầu vào không đủ ĐK</div>
+        <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 6, padding: '10px 12px', background: 'var(--bg-surface, #FFFFFF)' }}>
+          <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>GTGT đầu vào không đủ ĐK</div>
           <div style={{ fontSize: 16, color: (summary.totals?.ineligibleInputVat || 0) > 0 ? '#DC2626' : '#0F172A', marginTop: 2 }}>
             {money(summary.totals?.ineligibleInputVat || 0)}
           </div>
@@ -960,23 +960,23 @@ export const TaxEcosystemDeclarationPanel: React.FC = () => {
             </div>
           )}
         </div>
-        <div style={{ border: '1px solid #E2E8F0', borderRadius: 6, padding: '10px 12px', background: '#FFFFFF' }}>
-          <div style={{ fontSize: 12, color: '#64748B' }}>Phí trung gian · Thu hộ sàn</div>
-          <div style={{ fontSize: 15, color: '#0F172A', marginTop: 2 }}>
+        <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 6, padding: '10px 12px', background: 'var(--bg-surface, #FFFFFF)' }}>
+          <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>Phí trung gian · Thu hộ sàn</div>
+          <div style={{ fontSize: 15, color: 'var(--text-primary, #0F172A)', marginTop: 2 }}>
             {money(summary.totals?.gatewayFees || 0)} · {money(summary.totals?.passthroughAmount || 0)}
           </div>
         </div>
-        <div style={{ border: '1px solid #E2E8F0', borderRadius: 6, padding: '10px 12px', background: '#FFFFFF' }}>
+        <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 6, padding: '10px 12px', background: 'var(--bg-surface, #FFFFFF)' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 4 }}>
-            <span style={{ fontSize: 12, color: '#64748B' }}>TNDN ({summary.citProjection?.calculationMode === 'gl_backed' ? 'Theo Sổ cái' : 'Dự báo'})</span>
+            <span style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>TNDN ({summary.citProjection?.calculationMode === 'gl_backed' ? 'Theo Sổ cái' : 'Dự báo'})</span>
             <Tag color={summary.citProjection?.calculationMode === 'gl_backed' ? 'success' : 'warning'}>
               {summary.citProjection?.calculationMode === 'gl_backed' ? 'GL' : 'Forecast'}
             </Tag>
           </div>
-          <div style={{ fontSize: 16, color: '#0F172A', marginTop: 2 }}>
+          <div style={{ fontSize: 16, color: 'var(--text-primary, #0F172A)', marginTop: 2 }}>
             {summary.citProjection?.smeExempt ? '0 ₫ · Miễn NQ 198' : `${money(summary.citProjection?.payableCit || 0)} · ${pct(summary.citProjection?.baseRate || 0.2)}`}
           </div>
-          <div style={{ fontSize: 11, color: '#64748B', marginTop: 2 }}>
+          <div style={{ fontSize: 11, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>
             LNTT: {money(summary.citProjection?.preTaxAccountingProfit ?? summary.citProjection?.profitBeforeTax ?? 0)}
             {summary.citProjection?.basis ? ` · ${summary.citProjection.basis}` : ''}
           </div>
@@ -1206,24 +1206,24 @@ export const TaxEcosystemDeclarationPanel: React.FC = () => {
 
           {citData?.summary && (
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 10 }}>
-              <div style={{ border: '1px solid #E2E8F0', borderRadius: 6, padding: 10 }}>
-                <div style={{ fontSize: 12, color: '#64748B' }}>[A1] LN kế toán trước thuế</div>
+              <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 6, padding: 10 }}>
+                <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>[A1] LN kế toán trước thuế</div>
                 <div style={{ fontSize: 16, marginTop: 2 }}>{money(citData.summary.A1_accountingProfitBeforeTax)}</div>
               </div>
-              <div style={{ border: '1px solid #E2E8F0', borderRadius: 6, padding: 10 }}>
-                <div style={{ fontSize: 12, color: '#64748B' }}>[B12] Thu nhập chịu thuế</div>
+              <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 6, padding: 10 }}>
+                <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>[B12] Thu nhập chịu thuế</div>
                 <div style={{ fontSize: 16, marginTop: 2 }}>{money(citData.summary.B12_taxableIncomeBeforeLoss)}</div>
               </div>
-              <div style={{ border: '1px solid #E2E8F0', borderRadius: 6, padding: 10 }}>
-                <div style={{ fontSize: 12, color: '#64748B' }}>[C4] Thu nhập tính thuế ({citData.summary.C6_citRatePercent}%)</div>
+              <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 6, padding: 10 }}>
+                <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>[C4] Thu nhập tính thuế ({citData.summary.C6_citRatePercent}%)</div>
                 <div style={{ fontSize: 16, color: '#009688', marginTop: 2 }}>{money(citData.summary.C4_assessableIncome)}</div>
               </div>
-              <div style={{ border: '1px solid #E2E8F0', borderRadius: 6, padding: 10 }}>
-                <div style={{ fontSize: 12, color: '#64748B' }}>[C9] Thuế TNDN phải nộp</div>
+              <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 6, padding: 10 }}>
+                <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>[C9] Thuế TNDN phải nộp</div>
                 <div style={{ fontSize: 16, color: '#009688', marginTop: 2 }}>{money(citData.summary.C9_citPayable)}</div>
               </div>
-              <div style={{ border: '1px solid #E2E8F0', borderRadius: 6, padding: 10 }}>
-                <div style={{ fontSize: 12, color: '#64748B' }}>[G1] Còn phải nộp / Nộp thừa</div>
+              <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 6, padding: 10 }}>
+                <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>[G1] Còn phải nộp / Nộp thừa</div>
                 <div style={{ fontSize: 16, color: citData.summary.G1_remainingTaxDue > 0 ? '#DC2626' : '#16A34A', marginTop: 2 }}>{money(citData.summary.G1_remainingTaxDue)}</div>
               </div>
             </div>
@@ -1280,14 +1280,14 @@ export const TaxEcosystemDeclarationPanel: React.FC = () => {
         width={940}
       >
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14, marginTop: 14 }}>
-          {vatReconcileLoading && <div style={{ color: '#64748B' }}>Đang tổng hợp dữ liệu đối chiếu Cổng HĐĐT, Bảng kê và Sổ Cái...</div>}
+          {vatReconcileLoading && <div style={{ color: 'var(--text-muted, #64748B)' }}>Đang tổng hợp dữ liệu đối chiếu Cổng HĐĐT, Bảng kê và Sổ Cái...</div>}
           {!vatReconcileLoading && vatReconcileData && (
             <>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                 <Tag color={vatReconcileData.overallStatus === 'matched' ? 'success' : 'warning'}>
                   {vatReconcileData.overallStatus === 'matched' ? 'Khớp hoàn toàn 3 lớp' : 'Phát hiện chênh lệch cần rà soát'}
                 </Tag>
-                <span style={{ fontSize: 13, color: '#64748B' }}>
+                <span style={{ fontSize: 13, color: 'var(--text-muted, #64748B)' }}>
                   So sánh lớp Cổng HĐĐT hoặc XML gốc, Bảng kê tờ khai 01/GTGT và Sổ Cái TK 1331, 33311
                 </span>
               </div>
@@ -1334,7 +1334,7 @@ export const TaxEcosystemDeclarationPanel: React.FC = () => {
 
               {(vatReconcileData.output?.unpostedSample?.length || 0) > 0 && (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                  <div style={{ fontSize: 13.5, color: '#0F172A' }}>Hóa đơn bán ra đã phát hành chưa ghi nhận TK 33311 trên Sổ Cái</div>
+                  <div style={{ fontSize: 13.5, color: 'var(--text-primary, #0F172A)' }}>Hóa đơn bán ra đã phát hành chưa ghi nhận TK 33311 trên Sổ Cái</div>
                   <KTable
                     rowKey="id"
                     pagination={{ pageSize: 5 }}
@@ -1396,32 +1396,32 @@ export const TaxEcosystemDeclarationPanel: React.FC = () => {
         width={760}
       >
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14, marginTop: 14 }}>
-          {vatClosingLoading && <div style={{ color: '#64748B' }}>Đang tính toán chỉ tiêu 01/GTGT...</div>}
+          {vatClosingLoading && <div style={{ color: 'var(--text-muted, #64748B)' }}>Đang tính toán chỉ tiêu 01/GTGT...</div>}
           {!vatClosingLoading && vatClosingData && (
             <>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 12 }}>
                 <div>
-                  <div style={{ fontSize: 12, color: '#64748B' }}>[22] Khấu trừ kỳ trước chuyển sang</div>
-                  <div style={{ fontSize: 15, color: '#0F172A', marginTop: 2 }}>{money(vatClosingData.indicators?.ct22_priorCarriedVat || 0)}</div>
+                  <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>[22] Khấu trừ kỳ trước chuyển sang</div>
+                  <div style={{ fontSize: 15, color: 'var(--text-primary, #0F172A)', marginTop: 2 }}>{money(vatClosingData.indicators?.ct22_priorCarriedVat || 0)}</div>
                 </div>
                 <div>
-                  <div style={{ fontSize: 12, color: '#64748B' }}>[25] GTGT đầu vào được khấu trừ</div>
+                  <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>[25] GTGT đầu vào được khấu trừ</div>
                   <div style={{ fontSize: 15, color: '#16A34A', marginTop: 2 }}>{money(vatClosingData.indicators?.ct25_deductibleInputVat || 0)}</div>
                 </div>
                 <div>
-                  <div style={{ fontSize: 12, color: '#64748B' }}>[35] GTGT đầu ra kỳ này</div>
+                  <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>[35] GTGT đầu ra kỳ này</div>
                   <div style={{ fontSize: 15, color: '#009688', marginTop: 2 }}>{money(vatClosingData.indicators?.ct35_outputVat || 0)}</div>
                 </div>
                 <div>
-                  <div style={{ fontSize: 12, color: '#64748B' }}>Số tiền kết chuyển (Nợ 33311 / Có 1331)</div>
-                  <div style={{ fontSize: 15, color: '#0F172A', marginTop: 2 }}>{money(vatClosingData.indicators?.nettingAmount || 0)}</div>
+                  <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>Số tiền kết chuyển (Nợ 33311 / Có 1331)</div>
+                  <div style={{ fontSize: 15, color: 'var(--text-primary, #0F172A)', marginTop: 2 }}>{money(vatClosingData.indicators?.nettingAmount || 0)}</div>
                 </div>
                 <div>
-                  <div style={{ fontSize: 12, color: '#64748B' }}>[40] Thuế GTGT phải nộp kỳ này</div>
+                  <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>[40] Thuế GTGT phải nộp kỳ này</div>
                   <div style={{ fontSize: 15, color: '#DC2626', marginTop: 2 }}>{money(vatClosingData.indicators?.ct40_vatPayable || 0)}</div>
                 </div>
                 <div>
-                  <div style={{ fontSize: 12, color: '#64748B' }}>[43] Còn được khấu trừ chuyển kỳ sau</div>
+                  <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>[43] Còn được khấu trừ chuyển kỳ sau</div>
                   <div style={{ fontSize: 15, color: '#0284C7', marginTop: 2 }}>{money(vatClosingData.indicators?.ct43_vatCarryForward || 0)}</div>
                 </div>
               </div>
@@ -1433,7 +1433,7 @@ export const TaxEcosystemDeclarationPanel: React.FC = () => {
               )}
 
               <div style={{ display: 'grid', gridTemplateColumns: '180px 1fr', gap: 12, alignItems: 'center' }}>
-                <span style={{ fontSize: 13, color: '#334155' }}>Ngày hạch toán</span>
+                <span style={{ fontSize: 13, color: 'var(--text-secondary, #475569)' }}>Ngày hạch toán</span>
                 <Input type="date" value={vatClosingDate} onChange={(e: any) => setVatClosingDate(e.target.value)} style={{ width: 180 }} />
               </div>
 
@@ -1452,7 +1452,7 @@ export const TaxEcosystemDeclarationPanel: React.FC = () => {
                   ]}
                 />
               ) : (
-                <div style={{ color: '#64748B', fontSize: 13 }}>
+                <div style={{ color: 'var(--text-muted, #64748B)', fontSize: 13 }}>
                   Không phát sinh số thuế GTGT khấu trừ cần kết chuyển trong kỳ này (số kết chuyển bằng 0).
                 </div>
               )}
@@ -1474,7 +1474,7 @@ export const TaxEcosystemDeclarationPanel: React.FC = () => {
         width={480}
       >
         <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginTop: 14 }}>
-          <span style={{ fontSize: 13, color: '#334155' }}>Lý do mở khóa tờ khai</span>
+          <span style={{ fontSize: 13, color: 'var(--text-secondary, #475569)' }}>Lý do mở khóa tờ khai</span>
           <Input
             value={unlockReason}
             placeholder="Nhập lý do điều chỉnh hoặc kê khai bổ sung"
@@ -1494,7 +1494,7 @@ export const TaxEcosystemDeclarationPanel: React.FC = () => {
           {htkkCheckResult?.canExport ? (
             <>
               <Tag color="success">Tệp XML {htkkForm} đạt kiểm tra cấu trúc và đã được tải về</Tag>
-              <ol style={{ margin: 0, paddingLeft: 20, display: 'flex', flexDirection: 'column', gap: 6, fontSize: 13.5, color: '#334155' }}>
+              <ol style={{ margin: 0, paddingLeft: 20, display: 'flex', flexDirection: 'column', gap: 6, fontSize: 13.5, color: 'var(--text-secondary, #475569)' }}>
                 {(htkkCheckResult.stepsAfterDownload || []).map((step: string, idx: number) => (
                   <li key={idx}>{step}</li>
                 ))}
@@ -1593,7 +1593,7 @@ export const ForeignVendorFctPanel: React.FC = () => {
         <Button icon={<DownloadOutlined />} onClick={() => void exportNtnnXml()}>Xuất XML 01/NTNN</Button>
         {fctAlerts.length > 0 && <Tag color="error">{fctAlerts.length} khoản chi nước ngoài từ sao kê cần khai FCT</Tag>}
       </div>
-      <div style={{ fontSize: 12, color: '#64748B' }}>
+      <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>
         Tệp XML 01/NTNN lọc theo ngày thanh toán trong khoảng đã chọn; bắt buộc mở kiểm tra trên phần mềm HTKK chính thức trước khi nộp.
       </div>
 

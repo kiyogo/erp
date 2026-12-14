@@ -122,15 +122,15 @@ export const LeaveRequestsModule: React.FC = () => {
 
   const columns = [
     {
-      title: 'Mã đơn & Loại nghỉ phép',
+      title: 'Mã đơn và Loại nghỉ phép',
       key: 'code',
       render: (_: any, record: EnterpriseLeaveRequest) => (
         <div>
-          <div style={{ fontWeight: 700, color: '#0F172A', fontSize: 13.5, display: 'flex', alignItems: 'center', gap: 6 }}>
+          <div style={{ fontWeight: 400, color: 'var(--text-primary, #0F172A)', fontSize: 13.5, display: 'flex', alignItems: 'center', gap: 6 }}>
             <CalendarOutlined style={{ color: '#009688', fontSize: 15 }} />
             {record.leaveType}
           </div>
-          <div style={{ fontSize: 11.5, color: '#009688', fontWeight: 600, marginTop: 2 }}>
+          <div style={{ fontSize: 11.5, color: '#009688', fontWeight: 400, marginTop: 2 }}>
             Mã đơn: <code>{record.code}</code>
           </div>
         </div>
@@ -142,23 +142,23 @@ export const LeaveRequestsModule: React.FC = () => {
       width: 210,
       render: (_: any, record: EnterpriseLeaveRequest) => (
         <div>
-          <div style={{ fontWeight: 700, color: '#0F172A', fontSize: 13 }}>{record.employeeName}</div>
-          <div style={{ fontSize: 11.5, color: '#64748B' }}>
+          <div style={{ fontWeight: 400, color: 'var(--text-primary, #0F172A)', fontSize: 13 }}>{record.employeeName}</div>
+          <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)' }}>
             Mã: <code>{record.empCode}</code> · {record.department}
           </div>
         </div>
       ),
     },
     {
-      title: 'Thời gian nghỉ & Số ngày',
+      title: 'Thời gian nghỉ và Số ngày',
       key: 'time',
       width: 220,
       render: (_: any, record: EnterpriseLeaveRequest) => (
         <div>
-          <div style={{ fontWeight: 600, color: '#2563EB', fontSize: 12.5 }}>
+          <div style={{ fontWeight: 400, color: '#009688', fontSize: 12.5 }}>
             {record.startDate} - {record.endDate}
           </div>
-          <div style={{ fontSize: 11.5, color: '#D97706', fontWeight: 700 }}>
+          <div style={{ fontSize: 11.5, color: '#D97706', fontWeight: 400 }}>
             {record.daysCount} ngày công nghỉ
           </div>
         </div>
@@ -168,7 +168,7 @@ export const LeaveRequestsModule: React.FC = () => {
       title: 'Lý do xin nghỉ',
       dataIndex: 'reason',
       key: 'reason',
-      render: (r: string) => <span style={{ color: '#475569', fontSize: 12 }}>{r}</span>,
+      render: (r: string) => <span style={{ color: 'var(--text-secondary, #475569)', fontSize: 12 }}>{r}</span>,
     },
     {
       title: 'Trạng thái',
@@ -190,7 +190,6 @@ export const LeaveRequestsModule: React.FC = () => {
       render: (_: any, record: EnterpriseLeaveRequest) => (
         <div style={{ display: 'flex', gap: 6 }}>
           <Button
-            size="small"
             icon={<EyeOutlined />}
             onClick={() => {
               setSelectedRequest(record);
@@ -201,7 +200,6 @@ export const LeaveRequestsModule: React.FC = () => {
           </Button>
           {record.status === 'Chờ duyệt' && (
             <Button
-              size="small"
               type="primary"
               icon={<CheckOutlined />}
               onClick={() => handleApproveOrReject(record, 'Đã duyệt')}
@@ -217,36 +215,36 @@ export const LeaveRequestsModule: React.FC = () => {
     <div style={{ padding: '16px 10px', width: '100%', boxSizing: 'border-box' }}>
       {/* 4 KPI Metric Cards Top Header */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 14, marginBottom: 16 }}>
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Tổng đơn xin nghỉ phát sinh</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#009688', marginTop: 4 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Tổng đơn xin nghỉ phát sinh</div>
+          <div style={{ fontSize: 24, fontWeight: 400, color: '#009688', marginTop: 4 }}>
             {data.length} Đơn nghỉ
           </div>
           <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>Tổng cộng {totalDays} ngày nghỉ phép</div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Đang chờ phê duyệt</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#D97706', marginTop: 4 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Đang chờ phê duyệt</div>
+          <div style={{ fontSize: 24, fontWeight: 400, color: '#D97706', marginTop: 4 }}>
             {pendingCount} Đơn chờ duyệt
           </div>
           <div style={{ fontSize: 11.5, color: '#D97706', marginTop: 2 }}>Đơn đang chờ phê duyệt</div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Đã phê duyệt hợp lệ</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#16A34A', marginTop: 4 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Đã phê duyệt hợp lệ</div>
+          <div style={{ fontSize: 24, fontWeight: 400, color: '#16A34A', marginTop: 4 }}>
             {approvedCount} Đơn hoàn tất
           </div>
           <div style={{ fontSize: 11.5, color: '#16A34A', marginTop: 2 }}>Đơn đã được phê duyệt trên hệ thống</div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Số ngày nghỉ trung bình mỗi nhân sự</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#2563EB', marginTop: 4 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Số ngày nghỉ trung bình mỗi nhân sự</div>
+          <div style={{ fontSize: 24, fontWeight: 400, color: '#009688', marginTop: 4 }}>
             {data.length ? (totalDays / new Set(data.map((item) => item.empCode || item.employeeName)).size).toFixed(1) : 0} Ngày / Người
           </div>
-          <div style={{ fontSize: 11.5, color: '#2563EB', marginTop: 2 }}>Số ngày nghỉ trung bình trên các đơn hiện có</div>
+          <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>Số ngày nghỉ trung bình trên các đơn hiện có</div>
         </div>
       </div>
 
@@ -261,13 +259,12 @@ export const LeaveRequestsModule: React.FC = () => {
           ].map((tab) => (
             <Button
               key={tab.key}
-              size="small"
               onClick={() => setStatusFilter(tab.key)}
               style={{
                 backgroundColor: statusFilter === tab.key ? '#E0F2F1' : '#FFFFFF',
                 borderColor: statusFilter === tab.key ? '#009688' : '#CBD5E1',
                 color: statusFilter === tab.key ? '#00796B' : '#475569',
-                fontWeight: statusFilter === tab.key ? 700 : 500,
+                fontWeight: 400,
               }}
             >
               {tab.label}
@@ -393,11 +390,11 @@ export const LeaveRequestsModule: React.FC = () => {
       >
         {selectedRequest && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-            <div style={{ background: '#F8FAFC', padding: 16, borderRadius: 8, border: '1px solid #E2E8F0' }}>
+            <div style={{ background: 'var(--bg-subtle, #F8FAFC)', padding: 16, borderRadius: 8, border: '1px solid var(--border-color, #E2E8F0)' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <div>
-                  <div style={{ fontSize: 13, color: '#009688', fontWeight: 800 }}>{selectedRequest.code}</div>
-                  <div style={{ fontSize: 17, fontWeight: 800, color: '#0F172A', marginTop: 4 }}>
+                  <div style={{ fontSize: 13, color: '#009688', fontWeight: 400 }}>{selectedRequest.code}</div>
+                  <div style={{ fontSize: 17, fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginTop: 4 }}>
                     {selectedRequest.employeeName}
                   </div>
                 </div>
@@ -405,49 +402,49 @@ export const LeaveRequestsModule: React.FC = () => {
                   {selectedRequest.status}
                 </Tag>
               </div>
-              <div style={{ fontSize: 12, color: '#64748B', marginTop: 4 }}>
+              <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 4 }}>
                 {selectedRequest.position} · {selectedRequest.department} (Mã: {selectedRequest.empCode})
               </div>
             </div>
 
             {/* Leave Details */}
-            <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 14 }}>
-              <div style={{ fontSize: 13, fontWeight: 700, color: '#0F172A', marginBottom: 10 }}>
+            <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14 }}>
+              <div style={{ fontSize: 13, fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginBottom: 10 }}>
                 Thông Tin Chi Tiết Đơn Nghỉ Phép:
               </div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8, fontSize: 12.5 }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                  <span style={{ color: '#64748B' }}>Loại đơn nghỉ phép:</span>
-                  <strong style={{ color: '#009688' }}>{selectedRequest.leaveType}</strong>
+                  <span style={{ color: 'var(--text-muted, #64748B)' }}>Loại đơn nghỉ phép:</span>
+                  <span style={{ color: '#009688' }}>{selectedRequest.leaveType}</span>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                  <span style={{ color: '#64748B' }}>Thời gian nghỉ:</span>
+                  <span style={{ color: 'var(--text-muted, #64748B)' }}>Thời gian nghỉ:</span>
                   <span>{selectedRequest.startDate} - {selectedRequest.endDate} ({selectedRequest.daysCount} ngày)</span>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                  <span style={{ color: '#64748B' }}>Người nhận bàn giao công việc:</span>
-                  <strong>{selectedRequest.handoverPerson}</strong>
+                  <span style={{ color: 'var(--text-muted, #64748B)' }}>Người nhận bàn giao công việc:</span>
+                  <span>{selectedRequest.handoverPerson}</span>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                  <span style={{ color: '#64748B' }}>Điện thoại liên hệ khẩn cấp:</span>
+                  <span style={{ color: 'var(--text-muted, #64748B)' }}>Điện thoại liên hệ khẩn cấp:</span>
                   <span>{selectedRequest.contactPhone}</span>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                  <span style={{ color: '#64748B' }}>Phép năm còn lại trước đơn:</span>
-                  <strong style={{ color: '#16A34A' }}>{selectedRequest.remainingAnnualLeave == null ? 'Chưa đối chiếu' : `${selectedRequest.remainingAnnualLeave} Ngày phép`}</strong>
+                  <span style={{ color: 'var(--text-muted, #64748B)' }}>Phép năm còn lại trước đơn:</span>
+                  <span style={{ color: '#16A34A' }}>{selectedRequest.remainingAnnualLeave == null ? 'Chưa đối chiếu' : `${selectedRequest.remainingAnnualLeave} Ngày phép`}</span>
                 </div>
-                <div style={{ marginTop: 6, padding: '8px 10px', background: '#F1F5F9', borderRadius: 6, fontSize: 12 }}>
-                  <strong>Lý do xin nghỉ:</strong> "{selectedRequest.reason}"
+                <div style={{ marginTop: 6, padding: '8px 10px', background: 'var(--bg-subtle, #F8FAFC)', borderRadius: 6, fontSize: 12 }}>
+                  <span>Lý do xin nghỉ:</span> "{selectedRequest.reason}"
                 </div>
               </div>
             </div>
 
             {/* Approval Workflow */}
-            <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 14, background: '#F8FAFC' }}>
-              <div style={{ fontSize: 13, fontWeight: 700, color: '#0F172A', marginBottom: 8 }}>
+            <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14, background: 'var(--bg-subtle, #F8FAFC)' }}>
+              <div style={{ fontSize: 13, fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginBottom: 8 }}>
                 Quy Trình Ký Duyệt Trực Tuyến:
               </div>
-              <div style={{ fontSize: 12, color: '#475569', lineHeight: 1.6 }}>
+              <div style={{ fontSize: 12, color: 'var(--text-secondary, #475569)', lineHeight: 1.6 }}>
                 1. Cấp quản lý trực tiếp: {selectedRequest.approver} ({selectedRequest.status === 'Đã duyệt' ? 'Đã duyệt' : 'Đang chờ'})<br />
                 2. Khối nhân sự tiền lương: Đối chiếu đơn đã duyệt với sổ quỹ phép năm.
               </div>

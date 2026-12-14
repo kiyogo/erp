@@ -67,9 +67,9 @@ export const AccountSettingsModule: React.FC = () => {
   ] : [];
 
   const card = (title: string, value: string, note: string, color: string) => (
-    <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-      <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>{title}</div>
-      <div style={{ fontSize: 24, fontWeight: 800, color, marginTop: 4 }}>{value}</div>
+    <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+      <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>{title}</div>
+      <div style={{ fontSize: 24, fontWeight: 400, color, marginTop: 4 }}>{value}</div>
       <div style={{ fontSize: 11.5, color, marginTop: 2 }}>{note}</div>
     </div>
   );
@@ -116,18 +116,18 @@ export const AccountSettingsModule: React.FC = () => {
         </div>
       </div>
 
-      <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 24, maxWidth: 880 }}>
+      <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 24, maxWidth: 880 }}>
         {activeTab === 'profile' && (
           <div>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 16 }}>
               {profileRows.map(([label, value]) => (
                 <div key={label}>
-                  <div style={{ fontSize: 12.5, color: '#64748B', marginBottom: 4 }}>{label}</div>
-                  <div style={{ fontSize: 13.5, color: '#0F172A' }}>{value || 'Chưa có'}</div>
+                  <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', marginBottom: 4 }}>{label}</div>
+                  <div style={{ fontSize: 13.5, color: 'var(--text-primary, #0F172A)' }}>{value || 'Chưa có'}</div>
                 </div>
               ))}
             </div>
-            <div style={{ fontSize: 12, color: '#64748B', marginTop: 18 }}>
+            <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 18 }}>
               {portal === '/employee'
                 ? 'Họ tên, điện thoại và các thông tin cá nhân khác sửa ở Hồ sơ cá nhân; email đăng nhập, mã nhân viên, phòng ban, chức danh do quản trị viên cập nhật.'
                 : 'Email đăng nhập, mã nhân viên, phòng ban, chức danh cập nhật ở Quản trị hệ thống, Quản lý người dùng.'}
@@ -138,10 +138,10 @@ export const AccountSettingsModule: React.FC = () => {
         {activeTab === 'security' && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
             {securityRows.map((row) => (
-              <div key={row.title} style={{ padding: 14, background: '#F8FAFC', borderRadius: 8, border: '1px solid #E2E8F0', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
+              <div key={row.title} style={{ padding: 14, background: 'var(--bg-subtle, #F8FAFC)', borderRadius: 8, border: '1px solid var(--border-color, #E2E8F0)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
                 <div>
-                  <div style={{ fontSize: 13.5, color: '#0F172A' }}>{row.title}</div>
-                  <div style={{ fontSize: 12, color: '#64748B' }}>{row.note}</div>
+                  <div style={{ fontSize: 13.5, color: 'var(--text-primary, #0F172A)' }}>{row.title}</div>
+                  <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>{row.note}</div>
                 </div>
                 <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
                   <Tag color={row.on ? 'success' : 'default'}>{row.on ? 'Đã bật' : 'Chưa bật'}</Tag>
@@ -149,10 +149,10 @@ export const AccountSettingsModule: React.FC = () => {
                 </div>
               </div>
             ))}
-            <div style={{ padding: 14, background: '#F8FAFC', borderRadius: 8, border: '1px solid #E2E8F0', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
+            <div style={{ padding: 14, background: 'var(--bg-subtle, #F8FAFC)', borderRadius: 8, border: '1px solid var(--border-color, #E2E8F0)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
               <div>
-                <div style={{ fontSize: 13.5, color: '#0F172A' }}>Mật khẩu đăng nhập</div>
-                <div style={{ fontSize: 12, color: '#64748B' }}>Đổi mật khẩu ở trang Bảo mật</div>
+                <div style={{ fontSize: 13.5, color: 'var(--text-primary, #0F172A)' }}>Mật khẩu đăng nhập</div>
+                <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>Đổi mật khẩu ở trang Bảo mật</div>
               </div>
               <Button onClick={() => navigate(`${portal}/settings/security`)}>Đổi mật khẩu</Button>
             </div>
@@ -161,11 +161,11 @@ export const AccountSettingsModule: React.FC = () => {
 
         {activeTab === 'activity' && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-            {!activity.length && <div style={{ fontSize: 12.5, color: '#64748B' }}>Chưa có hoạt động nào được ghi nhận.</div>}
+            {!activity.length && <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>Chưa có hoạt động nào được ghi nhận.</div>}
             {activity.map((item) => (
-              <div key={item.key} style={{ padding: '10px 14px', background: '#F8FAFC', borderRadius: 6, border: '1px solid #E2E8F0' }}>
-                <div style={{ fontSize: 13, color: '#0F172A' }}>{item.action}</div>
-                <div style={{ fontSize: 11.5, color: '#64748B' }}>{[item.timestamp, item.module, item.detail].filter(Boolean).join(' · ')}</div>
+              <div key={item.key} style={{ padding: '10px 14px', background: 'var(--bg-subtle, #F8FAFC)', borderRadius: 6, border: '1px solid var(--border-color, #E2E8F0)' }}>
+                <div style={{ fontSize: 13, color: 'var(--text-primary, #0F172A)' }}>{item.action}</div>
+                <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)' }}>{[item.timestamp, item.module, item.detail].filter(Boolean).join(' · ')}</div>
               </div>
             ))}
             <div>

@@ -118,15 +118,15 @@ export const InventoryUomAndFourMethodsPanel: React.FC<{ products: Array<{ key: 
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 10 }}>
               <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 12 }}>
-                <div style={{ fontSize: 12, color: '#64748B' }}>Phương pháp áp dụng</div>
+                <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>Phương pháp áp dụng</div>
                 <div style={{ fontSize: 14, color: '#009688', marginTop: 4 }}>{METHOD_LABELS[calcResult.method] || calcResult.method}</div>
               </div>
               <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 12 }}>
-                <div style={{ fontSize: 12, color: '#64748B' }}>Tổng giá vốn xuất kho (TK 632)</div>
+                <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>Tổng giá vốn xuất kho (TK 632)</div>
                 <div style={{ fontSize: 18, color: '#DC2626', marginTop: 4 }}>{fmtVnd(calcResult.totalCogsVnd)}</div>
               </div>
               <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 12 }}>
-                <div style={{ fontSize: 12, color: '#64748B' }}>Tồn kho cuối kỳ (TK 156)</div>
+                <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>Tồn kho cuối kỳ (TK 156)</div>
                 <div style={{ fontSize: 18, color: '#16A34A', marginTop: 4 }}>
                   {calcResult.endingQty} ({fmtVnd(calcResult.endingValueVnd)})
                 </div>

@@ -249,11 +249,11 @@ export const VoucherControlPanel: React.FC<{
           width={500}
         >
           <div style={{ display: 'flex', flexDirection: 'column', gap: 14, marginTop: 14 }}>
-            <div style={{ fontSize: 13.5, color: '#0F172A' }}>
+            <div style={{ fontSize: 13.5, color: 'var(--text-primary, #0F172A)' }}>
               Chứng từ: {actionModal?.item?.voucherCode} ({actionModal?.item?.voucherType}) · {money(actionModal?.item?.amount || 0)}
             </div>
             {actionModal?.kind === 'purge' && (
-              <div style={{ fontSize: 12.5, color: '#64748B' }}>
+              <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>
                 Số chứng từ đã cấp sẽ được ghi nhận vĩnh viễn vào nhật ký số chứng từ sau khi xóa hẳn khỏi Thùng rác.
               </div>
             )}
@@ -273,23 +273,23 @@ export const VoucherControlPanel: React.FC<{
       <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: 12 }}>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-            <span style={{ fontSize: 12.5, color: '#64748B' }}>Loại chứng từ</span>
+            <span style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>Loại chứng từ</span>
             <Select value={renumberType} onChange={(v: string) => setRenumberType(v)} options={RENUMBER_TYPE_OPTIONS} />
           </div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-            <span style={{ fontSize: 12.5, color: '#64748B' }}>Từ ngày</span>
+            <span style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>Từ ngày</span>
             <Input type="date" value={renumberFrom} onChange={(e: any) => setRenumberFrom(e.target.value)} />
           </div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-            <span style={{ fontSize: 12.5, color: '#64748B' }}>Đến ngày</span>
+            <span style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>Đến ngày</span>
             <Input type="date" value={renumberTo} onChange={(e: any) => setRenumberTo(e.target.value)} />
           </div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-            <span style={{ fontSize: 12.5, color: '#64748B' }}>Bắt đầu từ số</span>
+            <span style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>Bắt đầu từ số</span>
             <Input type="number" min={1} value={renumberStart} onChange={(e: any) => setRenumberStart(Math.max(1, Number(e.target.value) || 1))} />
           </div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-            <span style={{ fontSize: 12.5, color: '#64748B' }}>Thứ tự ngày chứng từ</span>
+            <span style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>Thứ tự ngày chứng từ</span>
             <Select
               value={renumberOrder}
               onChange={(v: 'asc' | 'desc') => setRenumberOrder(v)}
@@ -352,7 +352,7 @@ export const VoucherControlPanel: React.FC<{
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-        <span style={{ fontSize: 13, color: '#64748B' }}>
+        <span style={{ fontSize: 13, color: 'var(--text-muted, #64748B)' }}>
           Cấu hình quy tắc cấp số tự động cho 30 loại chứng từ kế toán (riêng Hóa đơn bán ra khóa theo ký hiệu HĐĐT).
         </span>
         <Button icon={<ReloadOutlined />} loading={rulesLoading} onClick={() => void loadNumbering()}>Tải lại</Button>
@@ -401,15 +401,15 @@ export const VoucherControlPanel: React.FC<{
           <div style={{ display: 'flex', flexDirection: 'column', gap: 14, marginTop: 14 }}>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                <span style={{ fontSize: 13, color: '#334155' }}>Tiền tố</span>
+                <span style={{ fontSize: 13, color: 'var(--text-secondary, #475569)' }}>Tiền tố</span>
                 <Input value={editRule.prefix} onChange={(e: any) => setEditRule({ ...editRule, prefix: e.target.value })} />
               </div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                <span style={{ fontSize: 13, color: '#334155' }}>Số chữ số</span>
+                <span style={{ fontSize: 13, color: 'var(--text-secondary, #475569)' }}>Số chữ số</span>
                 <Input type="number" min={3} max={8} value={editRule.digits} onChange={(e: any) => setEditRule({ ...editRule, digits: Number(e.target.value) || 6 })} />
               </div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                <span style={{ fontSize: 13, color: '#334155' }}>Đánh lại từ 1 theo chu kỳ</span>
+                <span style={{ fontSize: 13, color: 'var(--text-secondary, #475569)' }}>Đánh lại từ 1 theo chu kỳ</span>
                 <Select
                   value={editRule.resetCycle}
                   onChange={(v: string) => setEditRule({ ...editRule, resetCycle: v })}
@@ -421,16 +421,16 @@ export const VoucherControlPanel: React.FC<{
                 />
               </div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                <span style={{ fontSize: 13, color: '#334155' }}>Số thứ tự tiếp theo</span>
+                <span style={{ fontSize: 13, color: 'var(--text-secondary, #475569)' }}>Số thứ tự tiếp theo</span>
                 <Input type="number" min={1} value={editRule.nextNumber} onChange={(e: any) => setEditRule({ ...editRule, nextNumber: Number(e.target.value) || 1 })} />
               </div>
             </div>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <span style={{ fontSize: 13, color: '#334155' }}>Chèn năm vào số chứng từ</span>
+              <span style={{ fontSize: 13, color: 'var(--text-secondary, #475569)' }}>Chèn năm vào số chứng từ</span>
               <Switch checked={Boolean(editRule.includeYear)} onChange={(v: boolean) => setEditRule({ ...editRule, includeYear: v })} />
             </div>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <span style={{ fontSize: 13, color: '#334155' }}>Thêm mã chi nhánh vào số chứng từ</span>
+              <span style={{ fontSize: 13, color: 'var(--text-secondary, #475569)' }}>Thêm mã chi nhánh vào số chứng từ</span>
               <Switch checked={Boolean(editRule.includeBranch)} onChange={(v: boolean) => setEditRule({ ...editRule, includeBranch: v })} />
             </div>
           </div>

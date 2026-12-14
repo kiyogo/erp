@@ -169,12 +169,12 @@ export const LeaveSummaryModule: React.FC = () => {
 
   const columns = [
     {
-      title: 'Mã & Họ tên nhân sự',
+      title: 'Mã và Họ tên nhân sự',
       key: 'employeeName',
       render: (_: any, record: EnterpriseLeaveSummaryItem) => (
         <div>
-          <div style={{ fontWeight: 700, color: '#0F172A', fontSize: 13.5 }}>{record.employeeName}</div>
-          <div style={{ fontSize: 11.5, color: '#009688', fontWeight: 600, marginTop: 2 }}>
+          <div style={{ fontWeight: 400, color: 'var(--text-primary, #0F172A)', fontSize: 13.5 }}>{record.employeeName}</div>
+          <div style={{ fontSize: 11.5, color: '#009688', fontWeight: 400, marginTop: 2 }}>
             Mã: <code>{record.employeeCode}</code> · Năm {record.year || new Date().getFullYear()}{record.position ? ` · ${record.position}` : ''}
           </div>
         </div>
@@ -185,7 +185,7 @@ export const LeaveSummaryModule: React.FC = () => {
       dataIndex: 'department',
       key: 'department',
       width: 200,
-      render: (dept: string) => <span style={{ color: '#475569', fontSize: 12.5 }}>{dept}</span>,
+      render: (dept: string) => <span style={{ color: 'var(--text-secondary, #475569)', fontSize: 12.5 }}>{dept}</span>,
     },
     {
       title: 'Phép chuẩn + Thâm niên',
@@ -193,7 +193,7 @@ export const LeaveSummaryModule: React.FC = () => {
       width: 180,
       render: (_: any, record: EnterpriseLeaveSummaryItem) => (
         <div style={{ fontSize: 12 }}>
-          <strong>{record.standardQuota}</strong> ngày chuẩn + <span style={{ color: '#009688', fontWeight: 600 }}>{record.seniorityQuota} ngày thâm niên</span>
+          <span>{record.standardQuota}</span> ngày chuẩn + <span style={{ color: '#009688', fontWeight: 400 }}>{record.seniorityQuota} ngày thâm niên</span>
         </div>
       ),
     },
@@ -202,14 +202,14 @@ export const LeaveSummaryModule: React.FC = () => {
       dataIndex: 'carriedOver',
       key: 'carriedOver',
       width: 150,
-      render: (d: number) => <span style={{ color: '#64748B', fontWeight: 600 }}>+{d} ngày tồn cũ</span>,
+      render: (d: number) => <span style={{ color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>+{d} ngày tồn cũ</span>,
     },
     {
       title: 'Tổng quỹ phép',
       dataIndex: 'totalEntitled',
       key: 'totalEntitled',
       width: 140,
-      render: (d: number) => <span style={{ fontWeight: 800, color: '#2563EB', fontSize: 13.5 }}>{d} ngày</span>,
+      render: (d: number) => <span style={{ fontWeight: 400, color: '#009688', fontSize: 13.5 }}>{d} ngày</span>,
     },
     {
       title: 'Đã nghỉ / Tỷ lệ',
@@ -217,8 +217,8 @@ export const LeaveSummaryModule: React.FC = () => {
       width: 150,
       render: (_: any, record: EnterpriseLeaveSummaryItem) => (
         <div>
-          <span style={{ fontWeight: 700, color: '#DC2626' }}>{record.usedLeaves} ngày</span>
-          <div style={{ fontSize: 11, color: '#64748B' }}>Đã dùng {record.leaveUsagePct}%</div>
+          <span style={{ fontWeight: 400, color: '#DC2626' }}>{record.usedLeaves} ngày</span>
+          <div style={{ fontSize: 11, color: 'var(--text-muted, #64748B)' }}>Đã dùng {record.leaveUsagePct}%</div>
         </div>
       ),
     },
@@ -229,11 +229,11 @@ export const LeaveSummaryModule: React.FC = () => {
       width: 160,
       render: (d: number, record: EnterpriseLeaveSummaryItem) => (
         <div>
-          <div style={{ fontWeight: 800, color: d > 3 ? '#16A34A' : '#D97706', fontSize: 14 }}>
+          <div style={{ fontWeight: 400, color: d > 3 ? '#16A34A' : '#D97706', fontSize: 14 }}>
             {d} Ngày phép
           </div>
           <Tag color={d > 3 ? 'success' : d > 0 ? 'warning' : 'error'}>{record.status}</Tag>
-          {!!record.carriedForward && <div style={{ fontSize: 11, color: '#64748B', marginTop: 2 }}>Đã chuyển {record.carriedForward} ngày sang năm {record.carryOverTo}</div>}
+          {!!record.carriedForward && <div style={{ fontSize: 11, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>Đã chuyển {record.carriedForward} ngày sang năm {record.carryOverTo}</div>}
         </div>
       ),
     },
@@ -243,7 +243,6 @@ export const LeaveSummaryModule: React.FC = () => {
       width: 110,
       render: (_: any, record: EnterpriseLeaveSummaryItem) => (
         <Button
-          size="small"
           icon={<EyeOutlined />}
           onClick={() => {
             setSelectedSummary(record);
@@ -260,36 +259,36 @@ export const LeaveSummaryModule: React.FC = () => {
     <div style={{ padding: '16px 10px', width: '100%', boxSizing: 'border-box' }}>
       {/* 4 KPI Metric Cards Top Header */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 14, marginBottom: 16 }}>
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Tổng quỹ phép năm toàn công ty</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#009688', marginTop: 4 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Tổng quỹ phép năm toàn công ty</div>
+          <div style={{ fontSize: 24, fontWeight: 400, color: '#009688', marginTop: 4 }}>
             {totalEntitledAll} Ngày phép
           </div>
           <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>Bao gồm 12 ngày chuẩn + Phép thâm niên</div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Đã sử dụng nghỉ trong năm</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#DC2626', marginTop: 4 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Đã sử dụng nghỉ trong năm</div>
+          <div style={{ fontSize: 24, fontWeight: 400, color: '#DC2626', marginTop: 4 }}>
             {totalUsed} Ngày phép ({(totalEntitledAll ? Math.round((totalUsed / totalEntitledAll) * 100) : 0)}%)
           </div>
           <div style={{ fontSize: 11.5, color: '#DC2626', marginTop: 2 }}>Theo số liệu điều chỉnh quỹ phép đã lưu</div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Quỹ phép khả dụng còn lại</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#16A34A', marginTop: 4 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Quỹ phép khả dụng còn lại</div>
+          <div style={{ fontSize: 24, fontWeight: 400, color: '#16A34A', marginTop: 4 }}>
             {totalRemaining} Ngày phép
           </div>
           <div style={{ fontSize: 11.5, color: '#16A34A', marginTop: 2 }}>Theo năm theo dõi của từng sổ phép</div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Tổng phép thâm niên đã ghi nhận</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#2563EB', marginTop: 4 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Tổng phép thâm niên đã ghi nhận</div>
+          <div style={{ fontSize: 24, fontWeight: 400, color: '#009688', marginTop: 4 }}>
             {data.reduce((sum, item) => sum + item.seniorityQuota, 0)} Ngày
           </div>
-          <div style={{ fontSize: 11.5, color: '#2563EB', marginTop: 2 }}>Theo cấu hình quỹ phép của từng nhân viên</div>
+          <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>Theo cấu hình quỹ phép của từng nhân viên</div>
         </div>
       </div>
 
@@ -304,13 +303,12 @@ export const LeaveSummaryModule: React.FC = () => {
           ].map((tab) => (
             <Button
               key={tab.key}
-              size="small"
               onClick={() => setStatusFilter(tab.key)}
               style={{
                 backgroundColor: statusFilter === tab.key ? '#E0F2F1' : '#FFFFFF',
                 borderColor: statusFilter === tab.key ? '#009688' : '#CBD5E1',
                 color: statusFilter === tab.key ? '#00796B' : '#475569',
-                fontWeight: statusFilter === tab.key ? 700 : 500,
+                fontWeight: 400,
               }}
             >
               {tab.label}
@@ -422,7 +420,7 @@ export const LeaveSummaryModule: React.FC = () => {
       </Modal>
 
       <Modal title="Chuyển phép năm chưa nghỉ sang năm sau" open={carryOpen} onCancel={() => setCarryOpen(false)} footer={null} width={860}>
-        <div style={{ fontSize: 12.5, color: '#475569', lineHeight: 1.6, marginBottom: 12 }}>
+        <div style={{ fontSize: 12.5, color: 'var(--text-secondary, #475569)', lineHeight: 1.6, marginBottom: 12 }}>
           Phép năm không tự chuyển sang năm sau. Người lao động và doanh nghiệp thỏa thuận nghỉ gộp, tối đa 03 năm một lần (Điều 113 khoản 4 Bộ luật Lao động 2019), nên số ngày chuyển không vượt phép của năm chuyển cộng phần chuyển tiếp còn gốc từ năm liền trước. Ngày đang chờ duyệt không được chuyển. Phần không chuyển do doanh nghiệp quyết định theo quy chế.
         </div>
         <Form form={carryForm} layout="vertical">
@@ -471,11 +469,11 @@ export const LeaveSummaryModule: React.FC = () => {
       >
         {selectedSummary && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-            <div style={{ background: '#F8FAFC', padding: 16, borderRadius: 8, border: '1px solid #E2E8F0' }}>
+            <div style={{ background: 'var(--bg-subtle, #F8FAFC)', padding: 16, borderRadius: 8, border: '1px solid var(--border-color, #E2E8F0)' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <div>
-                  <div style={{ fontSize: 13, color: '#009688', fontWeight: 800 }}>{selectedSummary.employeeCode}</div>
-                  <div style={{ fontSize: 17, fontWeight: 800, color: '#0F172A', marginTop: 4 }}>
+                  <div style={{ fontSize: 13, color: '#009688', fontWeight: 400 }}>{selectedSummary.employeeCode}</div>
+                  <div style={{ fontSize: 17, fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginTop: 4 }}>
                     {selectedSummary.employeeName}
                   </div>
                 </div>
@@ -483,59 +481,59 @@ export const LeaveSummaryModule: React.FC = () => {
                   {selectedSummary.status}
                 </Tag>
               </div>
-              <div style={{ fontSize: 12, color: '#64748B', marginTop: 4 }}>
+              <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 4 }}>
                 {selectedSummary.position} · {selectedSummary.department}
               </div>
             </div>
 
             {/* Leave Balance Overview */}
-            <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 14 }}>
-              <div style={{ fontSize: 13, fontWeight: 700, color: '#0F172A', marginBottom: 10 }}>
+            <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14 }}>
+              <div style={{ fontSize: 13, fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginBottom: 10 }}>
                 Cơ Cấu Hạn Mức Phép Năm {selectedSummary.year || new Date().getFullYear()}:
               </div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8, fontSize: 12.5 }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                  <span style={{ color: '#64748B' }}>Phép năm theo luật quy định:</span>
-                  <strong>{selectedSummary.standardQuota} Ngày</strong>
+                  <span style={{ color: 'var(--text-muted, #64748B)' }}>Phép năm theo luật quy định:</span>
+                  <span>{selectedSummary.standardQuota} Ngày</span>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                  <span style={{ color: '#64748B' }}>Cộng thưởng phép thâm niên:</span>
-                  <strong style={{ color: '#009688' }}>+{selectedSummary.seniorityQuota} Ngày</strong>
+                  <span style={{ color: 'var(--text-muted, #64748B)' }}>Cộng thưởng phép thâm niên:</span>
+                  <span style={{ color: '#009688' }}>+{selectedSummary.seniorityQuota} Ngày</span>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                  <span style={{ color: '#64748B' }}>Phép năm trước chuyển tiếp:</span>
-                  <strong style={{ color: '#2563EB' }}>+{selectedSummary.carriedOver} Ngày</strong>
+                  <span style={{ color: 'var(--text-muted, #64748B)' }}>Phép năm trước chuyển tiếp:</span>
+                  <span style={{ color: '#009688' }}>+{selectedSummary.carriedOver} Ngày</span>
                 </div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', borderTop: '1px solid #E2E8F0', paddingTop: 6 }}>
-                  <span style={{ color: '#0F172A', fontWeight: 700 }}>Tổng quỹ phép được hưởng:</span>
-                  <strong style={{ color: '#2563EB', fontSize: 13.5 }}>{selectedSummary.totalEntitled} Ngày phép</strong>
+                <div style={{ display: 'flex', justifyContent: 'space-between', borderTop: '1px solid var(--border-color, #E2E8F0)', paddingTop: 6 }}>
+                  <span style={{ color: 'var(--text-primary, #0F172A)', fontWeight: 400 }}>Tổng quỹ phép được hưởng:</span>
+                  <span style={{ color: '#009688', fontSize: 13.5 }}>{selectedSummary.totalEntitled} Ngày phép</span>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                   <span style={{ color: '#DC2626' }}>Đã nghỉ phép trong năm:</span>
-                  <strong style={{ color: '#DC2626' }}>- {selectedSummary.usedLeaves} Ngày ({selectedSummary.leaveUsagePct}%)</strong>
+                  <span style={{ color: '#DC2626' }}>- {selectedSummary.usedLeaves} Ngày ({selectedSummary.leaveUsagePct}%)</span>
                 </div>
                 {!!selectedSummary.carriedForward && (
                   <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                    <span style={{ color: '#64748B' }}>Đã chuyển sang năm {selectedSummary.carryOverTo}:</span>
-                    <strong>- {selectedSummary.carriedForward} Ngày</strong>
+                    <span style={{ color: 'var(--text-muted, #64748B)' }}>Đã chuyển sang năm {selectedSummary.carryOverTo}:</span>
+                    <span>- {selectedSummary.carriedForward} Ngày</span>
                   </div>
                 )}
                 {!!selectedSummary.carryOverBasis && (
-                  <div style={{ color: '#64748B' }}>Căn cứ chuyển từ năm {selectedSummary.carryOverFrom}: {selectedSummary.carryOverBasis}</div>
+                  <div style={{ color: 'var(--text-muted, #64748B)' }}>Căn cứ chuyển từ năm {selectedSummary.carryOverFrom}: {selectedSummary.carryOverBasis}</div>
                 )}
                 <div style={{ display: 'flex', justifyContent: 'space-between', background: '#F0FDF4', padding: '8px 10px', borderRadius: 6 }}>
-                  <span style={{ color: '#166534', fontWeight: 700 }}>Quỹ phép còn lại khả dụng:</span>
-                  <strong style={{ color: '#16A34A', fontSize: 15 }}>{selectedSummary.remainingLeaves} Ngày phép</strong>
+                  <span style={{ color: '#166534', fontWeight: 400 }}>Quỹ phép còn lại khả dụng:</span>
+                  <span style={{ color: '#16A34A', fontSize: 15 }}>{selectedSummary.remainingLeaves} Ngày phép</span>
                 </div>
               </div>
             </div>
 
             {/* Compensation Policy */}
-            <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 14, background: '#F8FAFC' }}>
-              <div style={{ fontSize: 13, fontWeight: 700, color: '#0F172A', marginBottom: 6 }}>
+            <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14, background: 'var(--bg-subtle, #F8FAFC)' }}>
+              <div style={{ fontSize: 13, fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginBottom: 6 }}>
                 Chính Sách Thanh Toán Phép Tồn Cuối Năm:
               </div>
-              <div style={{ fontSize: 12, color: '#475569', lineHeight: 1.6 }}>
+              <div style={{ fontSize: 12, color: 'var(--text-secondary, #475569)', lineHeight: 1.6 }}>
                 Chưa cấu hình chính sách thanh toán phép tồn. Sổ phép hiện ghi nhận hạn mức và số ngày sử dụng do cán bộ nhân sự điều chỉnh; cần đối chiếu với các đơn nghỉ đã duyệt.
               </div>
             </div>

@@ -388,13 +388,13 @@ export const Employee360Panel: React.FC<{ target: Employee360Target }> = ({ targ
   const totalRecords = sections.reduce((sum, s) => sum + s.items.length, 0);
 
   return (
-    <div style={{ marginTop: 20, border: '1px solid #E2E8F0', borderRadius: 8, padding: 16, background: '#FFFFFF' }}>
+    <div style={{ marginTop: 20, border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 16, background: 'var(--bg-surface, #FFFFFF)' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12, flexWrap: 'wrap', gap: 8 }}>
         <div>
-          <div style={{ fontSize: 15, color: '#0F172A' }}>
+          <div style={{ fontSize: 15, color: 'var(--text-primary, #0F172A)' }}>
             Hồ sơ liên kết 360 độ toàn hệ thống ({totalRecords} bản ghi chính thức)
           </div>
-          <div style={{ fontSize: 12.5, color: '#64748B', marginTop: 2 }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>
             Tổng hợp trực tiếp theo mã định danh chuẩn nhân sự (không lưu bản sao trùng lặp).
           </div>
         </div>
@@ -405,9 +405,9 @@ export const Employee360Panel: React.FC<{ target: Employee360Target }> = ({ targ
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 12 }}>
         {sections.map((section) => (
-          <div key={section.title} style={{ border: '1px solid #E2E8F0', borderRadius: 6, padding: 12, background: '#F8FAFC', display: 'flex', flexDirection: 'column', gap: 8 }}>
+          <div key={section.title} style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 6, padding: 12, background: 'var(--bg-subtle, #F8FAFC)', display: 'flex', flexDirection: 'column', gap: 8 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-              <span style={{ fontSize: 13, color: '#0F172A' }}>
+              <span style={{ fontSize: 13, color: 'var(--text-primary, #0F172A)' }}>
                 {section.title} ({section.items.length})
               </span>
               <Button icon={<LinkOutlined />} onClick={() => navigate(section.route)}>
@@ -421,16 +421,16 @@ export const Employee360Panel: React.FC<{ target: Employee360Target }> = ({ targ
             ) : (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                 {section.items.slice(0, 4).map((item) => (
-                  <div key={item.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 4, padding: '6px 8px', fontSize: 12 }}>
+                  <div key={item.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 4, padding: '6px 8px', fontSize: 12 }}>
                     <div style={{ minWidth: 0 }}>
-                      <div style={{ color: '#0F172A', wordBreak: 'break-word' }}>{item.primary}</div>
-                      {item.secondary && <div style={{ color: '#64748B', fontSize: 11.5 }}>{item.secondary}</div>}
+                      <div style={{ color: 'var(--text-primary, #0F172A)', wordBreak: 'break-word' }}>{item.primary}</div>
+                      {item.secondary && <div style={{ color: 'var(--text-muted, #64748B)', fontSize: 11.5 }}>{item.secondary}</div>}
                     </div>
                     {item.tag && <Tag color={item.tagColor || 'default'}>{item.tag}</Tag>}
                   </div>
                 ))}
                 {section.items.length > 4 && (
-                  <div style={{ fontSize: 11.5, color: '#64748B' }}>
+                  <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)' }}>
                     Còn {section.items.length - 4} bản ghi khác tại phân hệ nguồn.
                   </div>
                 )}

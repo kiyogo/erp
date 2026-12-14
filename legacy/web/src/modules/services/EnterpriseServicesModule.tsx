@@ -431,7 +431,7 @@ export const EnterpriseServicesModule: React.FC = () => {
       case 'cloud':
         return <CloudServerOutlined style={{ fontSize: 22, color: '#009688' }} />;
       case 'ai':
-        return <RobotOutlined style={{ fontSize: 22, color: '#2563EB' }} />;
+        return <RobotOutlined style={{ fontSize: 22, color: '#009688' }} />;
       case 'sec':
         return <SafetyCertificateOutlined style={{ fontSize: 22, color: '#16A34A' }} />;
       case 'network':
@@ -451,7 +451,7 @@ export const EnterpriseServicesModule: React.FC = () => {
         const matchedCatalog = resolveCatalogItem(r);
         return (
           <div>
-            <div style={{ color: '#0F172A', fontSize: 14, display: 'flex', alignItems: 'center', gap: 8 }}>
+            <div style={{ color: 'var(--text-primary, #0F172A)', fontSize: 14, display: 'flex', alignItems: 'center', gap: 8 }}>
               {getIcon(r.iconType)}
               <span>{r.name}</span>
             </div>
@@ -484,7 +484,7 @@ export const EnterpriseServicesModule: React.FC = () => {
       dataIndex: 'activeContracts',
       key: 'activeContracts',
       width: 160,
-      render: (count: number) => <span style={{ color: '#2563EB' }}>{Number(count || 0)} doanh nghiệp</span>,
+      render: (count: number) => <span style={{ color: '#009688' }}>{Number(count || 0)} doanh nghiệp</span>,
     },
     {
       title: 'Trạng thái',
@@ -529,24 +529,24 @@ export const EnterpriseServicesModule: React.FC = () => {
     <div style={{ padding: '16px 10px', width: '100%', boxSizing: 'border-box' }}>
       {/* 4 KPI Metric Cards Top Header */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 14, marginBottom: 16 }}>
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 6, padding: '14px 18px' }}>
-          <div style={{ fontSize: 13, color: '#64748B' }}>Gói giải pháp doanh nghiệp</div>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 6, padding: '14px 18px' }}>
+          <div style={{ fontSize: 13, color: 'var(--text-muted, #64748B)' }}>Gói giải pháp doanh nghiệp</div>
           <div style={{ fontSize: 22, color: '#009688', marginTop: 4 }}>{services.length} dịch vụ đã cấu hình</div>
           <div style={{ fontSize: 12, color: '#009688', marginTop: 2 }}>
             Liên kết {catalogServices.length} nhóm dịch vụ chuẩn Tax Hub
           </div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 6, padding: '14px 18px' }}>
-          <div style={{ fontSize: 13, color: '#64748B' }}>Dịch vụ đang hoạt động</div>
-          <div style={{ fontSize: 22, color: '#2563EB', marginTop: 4 }}>{activeServiceCount}</div>
-          <div style={{ fontSize: 12, color: '#2563EB', marginTop: 2 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 6, padding: '14px 18px' }}>
+          <div style={{ fontSize: 13, color: 'var(--text-muted, #64748B)' }}>Dịch vụ đang hoạt động</div>
+          <div style={{ fontSize: 22, color: '#009688', marginTop: 4 }}>{activeServiceCount}</div>
+          <div style={{ fontSize: 12, color: '#009688', marginTop: 2 }}>
             {totalContracts} hợp đồng dịch vụ đang được ghi nhận
           </div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 6, padding: '14px 18px' }}>
-          <div style={{ fontSize: 13, color: '#64748B' }}>Chỉ số SLA được khai báo</div>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 6, padding: '14px 18px' }}>
+          <div style={{ fontSize: 13, color: 'var(--text-muted, #64748B)' }}>Chỉ số SLA được khai báo</div>
           <div style={{ fontSize: 22, color: '#16A34A', marginTop: 4 }}>
             {services.filter((item) => item.slaTarget).length}
           </div>
@@ -555,8 +555,8 @@ export const EnterpriseServicesModule: React.FC = () => {
           </div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 6, padding: '14px 18px' }}>
-          <div style={{ fontSize: 13, color: '#64748B' }}>Doanh thu dịch vụ định kỳ</div>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 6, padding: '14px 18px' }}>
+          <div style={{ fontSize: 13, color: 'var(--text-muted, #64748B)' }}>Doanh thu dịch vụ định kỳ</div>
           <div style={{ fontSize: 22, color: '#7C3AED', marginTop: 4 }}>
             {totalMRR.toLocaleString('vi-VN')} ₫
           </div>
@@ -569,7 +569,7 @@ export const EnterpriseServicesModule: React.FC = () => {
       {catalogError && (
         <div
           style={{
-            background: '#FFFFFF',
+            background: 'var(--bg-surface, #FFFFFF)',
             border: '1px solid #F59E0B',
             borderRadius: 6,
             padding: '10px 14px',
@@ -674,11 +674,11 @@ export const EnterpriseServicesModule: React.FC = () => {
       </div>
 
       {loading ? (
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 6, padding: 24, color: '#64748B' }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 6, padding: 24, color: 'var(--text-muted, #64748B)' }}>
           Đang tải dữ liệu dịch vụ...
         </div>
       ) : filteredServices.length === 0 ? (
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 6, padding: 24, color: '#64748B' }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 6, padding: 24, color: 'var(--text-muted, #64748B)' }}>
           Chưa có dữ liệu dịch vụ doanh nghiệp để hiển thị.
         </div>
       ) : null}
@@ -692,8 +692,8 @@ export const EnterpriseServicesModule: React.FC = () => {
               <div
                 key={svc.id}
                 style={{
-                  background: '#FFFFFF',
-                  border: '1px solid #E2E8F0',
+                  background: 'var(--bg-surface, #FFFFFF)',
+                  border: '1px solid var(--border-color, #E2E8F0)',
                   borderRadius: 6,
                   padding: 20,
                   display: 'flex',
@@ -710,8 +710,8 @@ export const EnterpriseServicesModule: React.FC = () => {
                         width: 44,
                         height: 44,
                         borderRadius: 6,
-                        background: '#FFFFFF',
-                        border: '1px solid #E2E8F0',
+                        background: 'var(--bg-surface, #FFFFFF)',
+                        border: '1px solid var(--border-color, #E2E8F0)',
                         display: 'flex',
                         alignItems: 'center',
                         justifyContent: 'center',
@@ -722,16 +722,16 @@ export const EnterpriseServicesModule: React.FC = () => {
                     <Tag color={svc.status === 'Đang cung cấp' ? 'success' : 'processing'}>{svc.status}</Tag>
                   </div>
 
-                  <div style={{ fontSize: 16, color: '#0F172A', marginTop: 12 }}>{svc.name}</div>
+                  <div style={{ fontSize: 16, color: 'var(--text-primary, #0F172A)', marginTop: 12 }}>{svc.name}</div>
                   <div style={{ fontSize: 12, color: '#009688', marginTop: 2 }}>
                     {svc.code} · {svc.category}
                     {matchedCatalog ? ` · Tax Hub: ${matchedCatalog.code}` : ''}
                   </div>
-                  <div style={{ fontSize: 13, color: '#475569', marginTop: 6, lineHeight: 1.45 }}>{svc.description}</div>
+                  <div style={{ fontSize: 13, color: 'var(--text-secondary, #475569)', marginTop: 6, lineHeight: 1.45 }}>{svc.description}</div>
 
                   <div style={{ marginTop: 14, display: 'flex', flexDirection: 'column', gap: 6 }}>
                     {svc.features.map((feat, fIdx) => (
-                      <div key={fIdx} style={{ fontSize: 13, color: '#334155', display: 'flex', alignItems: 'center', gap: 6 }}>
+                      <div key={fIdx} style={{ fontSize: 13, color: 'var(--text-secondary, #475569)', display: 'flex', alignItems: 'center', gap: 6 }}>
                         <CheckCircleOutlined style={{ color: '#009688', fontSize: 13 }} />
                         {feat}
                       </div>
@@ -741,7 +741,7 @@ export const EnterpriseServicesModule: React.FC = () => {
 
                 <div
                   style={{
-                    borderTop: '1px solid #E2E8F0',
+                    borderTop: '1px solid var(--border-color, #E2E8F0)',
                     paddingTop: 14,
                     display: 'flex',
                     justifyContent: 'space-between',
@@ -749,7 +749,7 @@ export const EnterpriseServicesModule: React.FC = () => {
                   }}
                 >
                   <div>
-                    <div style={{ fontSize: 12, color: '#64748B' }}>Đơn giá thuê tháng</div>
+                    <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>Đơn giá thuê tháng</div>
                     <div style={{ fontSize: 15, color: '#16A34A' }}>
                       {Number(svc.priceMonthly || 0).toLocaleString('vi-VN')} ₫
                     </div>
@@ -866,15 +866,15 @@ export const EnterpriseServicesModule: React.FC = () => {
       >
         {selectedService && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-            <div style={{ background: '#FFFFFF', padding: 16, borderRadius: 6, border: '1px solid #E2E8F0' }}>
+            <div style={{ background: 'var(--bg-surface, #FFFFFF)', padding: 16, borderRadius: 6, border: '1px solid var(--border-color, #E2E8F0)' }}>
               <div style={{ fontSize: 13, color: '#009688' }}>{selectedService.code}</div>
-              <div style={{ fontSize: 16, color: '#0F172A', marginTop: 4 }}>{selectedService.name}</div>
-              <div style={{ fontSize: 13, color: '#64748B', marginTop: 4 }}>
+              <div style={{ fontSize: 16, color: 'var(--text-primary, #0F172A)', marginTop: 4 }}>{selectedService.name}</div>
+              <div style={{ fontSize: 13, color: 'var(--text-muted, #64748B)', marginTop: 4 }}>
                 Phân loại: {selectedService.category} · SLA:{' '}
                 <Tag color="green">{selectedService.slaTarget || 'Chưa khai báo'}</Tag>
               </div>
               {selectedServiceCatalog && (
-                <div style={{ fontSize: 12, color: '#475569', marginTop: 8 }}>
+                <div style={{ fontSize: 12, color: 'var(--text-secondary, #475569)', marginTop: 8 }}>
                   Danh mục Tax Hub: {selectedServiceCatalog.code} · Đơn vị: {selectedServiceCatalog.unit} · VAT:{' '}
                   {formatVatMode(selectedServiceCatalog)} · TK doanh thu: {selectedServiceCatalog.revenueAccount}
                   {selectedServiceCatalog.deferredAccount
@@ -885,32 +885,32 @@ export const EnterpriseServicesModule: React.FC = () => {
             </div>
 
             {/* Specs Grid */}
-            <div style={{ border: '1px solid #E2E8F0', borderRadius: 6, padding: 14, background: '#FFFFFF' }}>
-              <div style={{ fontSize: 14, color: '#0F172A', marginBottom: 10 }}>
+            <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 6, padding: 14, background: 'var(--bg-surface, #FFFFFF)' }}>
+              <div style={{ fontSize: 14, color: 'var(--text-primary, #0F172A)', marginBottom: 10 }}>
                 Thông số phần cứng và cấu hình triển khai
               </div>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, fontSize: 13 }}>
                 {selectedService.specs.map((sp, i) => (
                   <div key={i}>
-                    <span style={{ color: '#64748B' }}>{sp.label}:</span>
-                    <div style={{ color: '#0F172A' }}>{sp.value}</div>
+                    <span style={{ color: 'var(--text-muted, #64748B)' }}>{sp.label}:</span>
+                    <div style={{ color: 'var(--text-primary, #0F172A)' }}>{sp.value}</div>
                   </div>
                 ))}
               </div>
             </div>
 
             {/* Price and Contracts */}
-            <div style={{ border: '1px solid #E2E8F0', borderRadius: 6, padding: 14, background: '#FFFFFF' }}>
+            <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 6, padding: 14, background: 'var(--bg-surface, #FFFFFF)' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <div>
-                  <span style={{ color: '#64748B', fontSize: 13 }}>Đơn giá thuê định kỳ</span>
+                  <span style={{ color: 'var(--text-muted, #64748B)', fontSize: 13 }}>Đơn giá thuê định kỳ</span>
                   <div style={{ fontSize: 17, color: '#16A34A' }}>
                     {Number(selectedService.priceMonthly || 0).toLocaleString('vi-VN')} ₫ mỗi tháng
                   </div>
                 </div>
                 <div style={{ textAlign: 'right' }}>
-                  <span style={{ color: '#64748B', fontSize: 13 }}>Hợp đồng hoạt động</span>
-                  <div style={{ fontSize: 17, color: '#2563EB' }}>
+                  <span style={{ color: 'var(--text-muted, #64748B)', fontSize: 13 }}>Hợp đồng hoạt động</span>
+                  <div style={{ fontSize: 17, color: '#009688' }}>
                     {Number(selectedService.activeContracts || 0)} doanh nghiệp
                   </div>
                 </div>
@@ -918,25 +918,25 @@ export const EnterpriseServicesModule: React.FC = () => {
             </div>
 
             {/* 360° Service Lifecycle Linkage (Customers -> Contracts -> Orders/Invoices -> Revenue -> SLA/Tickets) */}
-            <div style={{ border: '1px solid #E2E8F0', borderRadius: 6, padding: 14, background: '#FFFFFF', display: 'flex', flexDirection: 'column', gap: 8, fontSize: 12.5 }}>
-              <div style={{ fontSize: 14, color: '#0F172A' }}>Chuỗi liên kết dịch vụ (Khách hàng, Hợp đồng, Hóa đơn, Doanh thu, SLA)</div>
-              {service360.loading && <div style={{ color: '#64748B' }}>Đang tổng hợp dữ liệu liên kết từ các phân hệ chính thức...</div>}
+            <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 6, padding: 14, background: 'var(--bg-surface, #FFFFFF)', display: 'flex', flexDirection: 'column', gap: 8, fontSize: 12.5 }}>
+              <div style={{ fontSize: 14, color: 'var(--text-primary, #0F172A)' }}>Chuỗi liên kết dịch vụ (Khách hàng, Hợp đồng, Hóa đơn, Doanh thu, SLA)</div>
+              {service360.loading && <div style={{ color: 'var(--text-muted, #64748B)' }}>Đang tổng hợp dữ liệu liên kết từ các phân hệ chính thức...</div>}
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 8 }}>
-                <div style={{ background: '#F8FAFC', borderRadius: 6, padding: 10 }}>
-                  <div style={{ color: '#64748B' }}>Khách hàng đăng ký (CRM)</div>
-                  <div style={{ fontSize: 16, color: '#0F172A' }}>{service360.customers.length}</div>
+                <div style={{ background: 'var(--bg-subtle, #F8FAFC)', borderRadius: 6, padding: 10 }}>
+                  <div style={{ color: 'var(--text-muted, #64748B)' }}>Khách hàng đăng ký (CRM)</div>
+                  <div style={{ fontSize: 16, color: 'var(--text-primary, #0F172A)' }}>{service360.customers.length}</div>
                 </div>
-                <div style={{ background: '#F8FAFC', borderRadius: 6, padding: 10 }}>
-                  <div style={{ color: '#64748B' }}>Hợp đồng liên kết</div>
-                  <div style={{ fontSize: 16, color: '#0F172A' }}>{service360.contracts.length}</div>
+                <div style={{ background: 'var(--bg-subtle, #F8FAFC)', borderRadius: 6, padding: 10 }}>
+                  <div style={{ color: 'var(--text-muted, #64748B)' }}>Hợp đồng liên kết</div>
+                  <div style={{ fontSize: 16, color: 'var(--text-primary, #0F172A)' }}>{service360.contracts.length}</div>
                 </div>
-                <div style={{ background: '#F8FAFC', borderRadius: 6, padding: 10 }}>
-                  <div style={{ color: '#64748B' }}>Chứng từ bán và hóa đơn</div>
+                <div style={{ background: 'var(--bg-subtle, #F8FAFC)', borderRadius: 6, padding: 10 }}>
+                  <div style={{ color: 'var(--text-muted, #64748B)' }}>Chứng từ bán và hóa đơn</div>
                   <div style={{ fontSize: 16, color: '#009688' }}>{service360.documents.length} ({service360.totalRevenue.toLocaleString('vi-VN')} ₫)</div>
                 </div>
-                <div style={{ background: '#F8FAFC', borderRadius: 6, padding: 10 }}>
-                  <div style={{ color: '#64748B' }}>Phiếu hỗ trợ / SLA</div>
-                  <div style={{ fontSize: 16, color: '#0F172A' }}>{service360.tickets.length}</div>
+                <div style={{ background: 'var(--bg-subtle, #F8FAFC)', borderRadius: 6, padding: 10 }}>
+                  <div style={{ color: 'var(--text-muted, #64748B)' }}>Phiếu hỗ trợ / SLA</div>
+                  <div style={{ fontSize: 16, color: 'var(--text-primary, #0F172A)' }}>{service360.tickets.length}</div>
                 </div>
               </div>
               {!selectedServiceCatalog && (
@@ -1007,13 +1007,13 @@ export const EnterpriseServicesModule: React.FC = () => {
           {selectedCatalogItem && (
             <div
               style={{
-                border: '1px solid #E2E8F0',
+                border: '1px solid var(--border-color, #E2E8F0)',
                 borderRadius: 6,
                 padding: '10px 12px',
                 marginBottom: 14,
                 fontSize: 13,
-                color: '#334155',
-                background: '#FFFFFF',
+                color: 'var(--text-secondary, #475569)',
+                background: 'var(--bg-surface, #FFFFFF)',
               }}
             >
               Chính sách thuế Tax Hub: Mã {selectedCatalogItem.code} · Đơn vị {selectedCatalogItem.unit} · VAT{' '}

@@ -233,34 +233,34 @@ export const AssetSystemModule: React.FC<{ subType?: string }> = ({ subType }) =
     <div style={{ padding: '16px 10px', width: '100%', boxSizing: 'border-box' }}>
       {/* KPI Cards Top Header */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 14, marginBottom: 16 }}>
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 16 }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Quy chuẩn vị trí và tủ rack</div>
-          <div style={{ fontSize: 22, fontWeight: 800, color: '#0F172A', marginTop: 4 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 16 }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Quy chuẩn vị trí và tủ rack</div>
+          <div style={{ fontSize: 22, fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginTop: 4 }}>
             {locationCount} thiết lập
           </div>
-          <div style={{ fontSize: 11.5, color: '#64748B', marginTop: 2 }}>Theo bản ghi đã lưu</div>
+          <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>Theo bản ghi đã lưu</div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 16 }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Định mức cấp phát theo chức danh</div>
-          <div style={{ fontSize: 22, fontWeight: 800, color: '#2563EB', marginTop: 4 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 16 }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Định mức cấp phát theo chức danh</div>
+          <div style={{ fontSize: 22, fontWeight: 400, color: '#009688', marginTop: 4 }}>
             {quotaCount} gói tiêu chuẩn
           </div>
-          <div style={{ fontSize: 11.5, color: '#64748B', marginTop: 2 }}>Theo danh mục thiết lập</div>
+          <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>Theo danh mục thiết lập</div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 16 }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Quy tắc sinh mã đã lưu</div>
-          <div style={{ fontSize: 22, fontWeight: 800, color: '#16A34A', marginTop: 4 }}>{codeRuleCount} quy tắc</div>
-          <div style={{ fontSize: 11.5, color: '#64748B', marginTop: 2 }}>Có thể tạo mã xem trước trong hồ sơ</div>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 16 }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Quy tắc sinh mã đã lưu</div>
+          <div style={{ fontSize: 22, fontWeight: 400, color: '#16A34A', marginTop: 4 }}>{codeRuleCount} quy tắc</div>
+          <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>Có thể tạo mã xem trước trong hồ sơ</div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 16 }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Tổng tham số đang kích hoạt</div>
-          <div style={{ fontSize: 22, fontWeight: 800, color: '#009688', marginTop: 4 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 16 }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Tổng tham số đang kích hoạt</div>
+          <div style={{ fontSize: 22, fontWeight: 400, color: '#009688', marginTop: 4 }}>
             {activeCount}/{totalConfigs} quy chuẩn
           </div>
-          <div style={{ fontSize: 11.5, color: '#64748B', marginTop: 2 }}>Trạng thái theo bản ghi cấu hình</div>
+          <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>Trạng thái theo bản ghi cấu hình</div>
         </div>
       </div>
 
@@ -271,7 +271,7 @@ export const AssetSystemModule: React.FC<{ subType?: string }> = ({ subType }) =
           { key: 'Đơn vị tổ chức', label: `Đơn vị tổ chức chính thức (${officialOrgUnits.length})` },
           { key: 'Nhà cung cấp', label: `Nhà cung cấp CRM (${officialSuppliers.length})`, icon: <BankOutlined style={{ color: '#6366F1' }} /> },
           { key: 'Vị trí & Tủ Rack', label: 'Vị trí và Tủ Rack IDC' },
-          { key: 'Định mức cấp phát chức danh', label: 'Định mức theo chức danh', icon: <AuditOutlined style={{ color: '#64748B' }} /> },
+          { key: 'Định mức cấp phát chức danh', label: 'Định mức theo chức danh', icon: <AuditOutlined style={{ color: 'var(--text-muted, #64748B)' }} /> },
           { key: 'Quy tắc sinh mã tự động', label: 'Quy tắc sinh mã tự động' },
           { key: 'Nhóm & Loại tài sản', label: 'Nhóm và Loại tài sản' },
           { key: 'Mẫu văn bản & Quy trình', label: 'Mẫu văn bản và Quy trình' },
@@ -286,7 +286,7 @@ export const AssetSystemModule: React.FC<{ subType?: string }> = ({ subType }) =
               borderColor: activeTab === tab.key ? '#009688' : '#E2E8F0',
               background: activeTab === tab.key ? '#E0F2F1' : '#FFFFFF',
               color: activeTab === tab.key ? '#00796B' : '#475569',
-              fontWeight: activeTab === tab.key ? 700 : 500,
+              fontWeight: 400,
               cursor: 'pointer',
               fontSize: 13,
               transition: 'all 0.2s ease',
@@ -398,7 +398,7 @@ export const AssetSystemModule: React.FC<{ subType?: string }> = ({ subType }) =
           </div>
           {filteredData.length > 0 && (
             <div style={{ marginTop: 8 }}>
-              <div style={{ fontSize: 13, color: '#64748B', marginBottom: 6 }}>
+              <div style={{ fontSize: 13, color: 'var(--text-muted, #64748B)', marginBottom: 6 }}>
                 Bản ghi lịch sử nhà cung cấp cũ trong asset_systems (chỉ đọc - đã ngưng tạo mới): {filteredData.length} bản ghi
               </div>
               <div className="transparent-table-card">
@@ -429,7 +429,7 @@ export const AssetSystemModule: React.FC<{ subType?: string }> = ({ subType }) =
               width: 180,
               render: (_: any, r: SystemConfigItem) => (
                 <div>
-                  <span style={{ fontWeight: 700, color: '#009688', display: 'flex', alignItems: 'center', gap: 6 }}>
+                  <span style={{ fontWeight: 400, color: '#009688', display: 'flex', alignItems: 'center', gap: 6 }}>
                     <SettingOutlined /> {r.code}
                   </span>
                   <Tag color="purple" style={{ marginTop: 3, fontSize: 11 }}>
@@ -443,10 +443,10 @@ export const AssetSystemModule: React.FC<{ subType?: string }> = ({ subType }) =
               key: 'info',
               render: (_: any, r: SystemConfigItem) => (
                 <div>
-                  <strong style={{ color: '#0F172A', fontSize: 13.5 }}>{r.name}</strong>
-                  <div style={{ fontSize: 12, color: '#64748B', marginTop: 2 }}>{r.details}</div>
-                  <div style={{ fontSize: 11.5, color: '#2563EB', marginTop: 2 }}>
-                    Phạm vi: <strong>{r.scope}</strong> · Chức danh: <strong>{r.allocatedRole}</strong>
+                  <span style={{ color: 'var(--text-primary, #0F172A)', fontSize: 13.5 }}>{r.name}</span>
+                  <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>{r.details}</div>
+                  <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>
+                    Phạm vi: <span>{r.scope}</span> · Chức danh: <span>{r.allocatedRole}</span>
                   </div>
                   {r.prefixPattern && (
                     <div style={{ fontSize: 11, color: '#009688', marginTop: 2 }}>
@@ -462,14 +462,14 @@ export const AssetSystemModule: React.FC<{ subType?: string }> = ({ subType }) =
               width: 220,
               render: (_: any, r: SystemConfigItem) => (
                 <div style={{ fontSize: 12 }}>
-                  <div style={{ fontWeight: 600, color: '#0F172A' }}>{r.standardPackage || 'Theo thỏa thuận'}</div>
+                  <div style={{ fontWeight: 400, color: 'var(--text-primary, #0F172A)' }}>{r.standardPackage || 'Theo thỏa thuận'}</div>
                   {r.budgetLimit > 0 && (
-                    <div style={{ color: '#16A34A', fontWeight: 700, marginTop: 2 }}>
+                    <div style={{ color: '#16A34A', fontWeight: 400, marginTop: 2 }}>
                       Hạn mức: {r.budgetLimit.toLocaleString('vi-VN')} ₫
                     </div>
                   )}
                   {r.depreciationMonthsDefault > 0 && (
-                    <div style={{ fontSize: 11, color: '#64748B' }}>
+                    <div style={{ fontSize: 11, color: 'var(--text-muted, #64748B)' }}>
                       Khấu hao mặc định: {r.depreciationMonthsDefault} tháng
                     </div>
                   )}
@@ -481,7 +481,7 @@ export const AssetSystemModule: React.FC<{ subType?: string }> = ({ subType }) =
               dataIndex: 'responsiblePerson',
               key: 'responsiblePerson',
               width: 160,
-              render: (p: string) => <span style={{ fontSize: 12.5, fontWeight: 500 }}>{p}</span>,
+              render: (p: string) => <span style={{ fontSize: 12.5, fontWeight: 400 }}>{p}</span>,
             },
             {
               title: 'Trạng thái',
@@ -606,52 +606,52 @@ export const AssetSystemModule: React.FC<{ subType?: string }> = ({ subType }) =
         {detailItem && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
             {/* Header Document */}
-            <div style={{ background: '#F8FAFC', padding: 14, borderRadius: 8, border: '1px solid #E2E8F0' }}>
+            <div style={{ background: 'var(--bg-subtle, #F8FAFC)', padding: 14, borderRadius: 8, border: '1px solid var(--border-color, #E2E8F0)' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
                 <div>
-                  <div style={{ fontSize: 12, color: '#009688', fontWeight: 700 }}>{detailItem.code}</div>
-                  <div style={{ fontSize: 16, fontWeight: 700, color: '#0F172A', marginTop: 2 }}>{detailItem.name}</div>
+                  <div style={{ fontSize: 12, color: '#009688', fontWeight: 400 }}>{detailItem.code}</div>
+                  <div style={{ fontSize: 16, fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginTop: 2 }}>{detailItem.name}</div>
                 </div>
                 <Tag color={detailItem.status === 'Đang áp dụng' ? 'success' : 'default'}>{detailItem.status}</Tag>
               </div>
-              <div style={{ fontSize: 12, color: '#64748B', marginTop: 4 }}>
-                Phân loại: <strong>{detailItem.category}</strong> · Phạm vi: <strong>{detailItem.scope}</strong>
+              <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 4 }}>
+                Phân loại: <span>{detailItem.category}</span> · Phạm vi: <span>{detailItem.scope}</span>
               </div>
             </div>
 
             {/* Matrix Stats */}
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
-              <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 12, background: '#F0FDF4' }}>
+              <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 12, background: '#F0FDF4' }}>
                 <div style={{ fontSize: 11, color: '#166534' }}>HẠN MỨC NGÂN SÁCH</div>
-                <div style={{ fontSize: 18, fontWeight: 800, color: '#16A34A', marginTop: 2 }}>
+                <div style={{ fontSize: 18, fontWeight: 400, color: '#16A34A', marginTop: 2 }}>
                   {detailItem.budgetLimit > 0 ? `${detailItem.budgetLimit.toLocaleString('vi-VN')} ₫` : 'Không giới hạn'}
                 </div>
-                <div style={{ fontSize: 11, color: '#64748B' }}>Chức danh: {detailItem.allocatedRole}</div>
+                <div style={{ fontSize: 11, color: 'var(--text-muted, #64748B)' }}>Chức danh: {detailItem.allocatedRole}</div>
               </div>
 
-              <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 12, background: '#EFF6FF' }}>
-                <div style={{ fontSize: 11, color: '#1E40AF' }}>KHẤU HAO MẶC ĐỊNH</div>
-                <div style={{ fontSize: 18, fontWeight: 800, color: '#2563EB', marginTop: 2 }}>
+              <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 12, background: 'var(--color-accent-soft, #E0F2F1)' }}>
+                <div style={{ fontSize: 11, color: '#009688' }}>KHẤU HAO MẶC ĐỊNH</div>
+                <div style={{ fontSize: 18, fontWeight: 400, color: '#009688', marginTop: 2 }}>
                   {detailItem.depreciationMonthsDefault > 0 ? `${detailItem.depreciationMonthsDefault} tháng` : 'Theo thực tế'}
                 </div>
-                <div style={{ fontSize: 11, color: '#64748B' }}>Người phụ trách: {detailItem.responsiblePerson}</div>
+                <div style={{ fontSize: 11, color: 'var(--text-muted, #64748B)' }}>Người phụ trách: {detailItem.responsiblePerson}</div>
               </div>
             </div>
 
             {/* Standard Package Info */}
-            <div style={{ background: '#F8FAFC', padding: 12, borderRadius: 8, border: '1px solid #E2E8F0', fontSize: 12.5 }}>
-              <div><strong>Gói cấu hình tiêu chuẩn:</strong> {detailItem.standardPackage || 'Theo từng yêu cầu cụ thể'}</div>
-              <div style={{ marginTop: 4 }}><strong>Chi tiết quy định:</strong> {detailItem.details}</div>
-              {detailItem.notes && <div style={{ marginTop: 4, color: '#64748B' }}><strong>Ghi chú:</strong> {detailItem.notes}</div>}
+            <div style={{ background: 'var(--bg-subtle, #F8FAFC)', padding: 12, borderRadius: 8, border: '1px solid var(--border-color, #E2E8F0)', fontSize: 12.5 }}>
+              <div><span>Gói cấu hình tiêu chuẩn:</span> {detailItem.standardPackage || 'Theo từng yêu cầu cụ thể'}</div>
+              <div style={{ marginTop: 4 }}><span>Chi tiết quy định:</span> {detailItem.details}</div>
+              {detailItem.notes && <div style={{ marginTop: 4, color: 'var(--text-muted, #64748B)' }}><span>Ghi chú:</span> {detailItem.notes}</div>}
             </div>
 
             {/* Auto Code Generator Live Tester */}
             {detailItem.prefixPattern && (
               <div style={{ border: '1px solid #009688', borderRadius: 8, padding: 14, background: '#F0FDF4' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 6, color: '#009688', fontWeight: 700, fontSize: 13 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 6, color: '#009688', fontWeight: 400, fontSize: 13 }}>
                   <ThunderboltOutlined /> TRÌNH THỬ NGHIỆM SINH MÃ TỰ ĐỘNG
                 </div>
-                <div style={{ fontSize: 12, color: '#475569', marginTop: 4 }}>
+                <div style={{ fontSize: 12, color: 'var(--text-secondary, #475569)', marginTop: 4 }}>
                   Cấu trúc Pattern: <code>{detailItem.prefixPattern}</code>
                 </div>
 
@@ -666,7 +666,7 @@ export const AssetSystemModule: React.FC<{ subType?: string }> = ({ subType }) =
                   </Button>
                   {testGeneratedCode && (
                     <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                      <span style={{ fontSize: 15, fontWeight: 800, color: '#0F172A', background: '#FFFFFF', padding: '4px 10px', borderRadius: 4, border: '1px solid #CBD5E1' }}>
+                      <span style={{ fontSize: 15, fontWeight: 400, color: 'var(--text-primary, #0F172A)', background: 'var(--bg-surface, #FFFFFF)', padding: '4px 10px', borderRadius: 4, border: '1px solid #CBD5E1' }}>
                         {testGeneratedCode}
                       </span>
                       <Tag color="blue">Mã xem trước</Tag>

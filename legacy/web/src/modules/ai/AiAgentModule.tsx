@@ -88,7 +88,7 @@ const QuestionMenuCard: React.FC<{
       style={{
         border: '1px solid #CBD5E1',
         borderRadius: 8,
-        background: '#FFFFFF',
+        background: 'var(--bg-surface, #FFFFFF)',
         padding: '12px 14px',
         display: 'flex',
         flexDirection: 'column',
@@ -96,7 +96,7 @@ const QuestionMenuCard: React.FC<{
       }}
     >
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
-        <span style={{ fontSize: 14, color: '#0F172A' }}>{prompt.question}</span>
+        <span style={{ fontSize: 14, color: 'var(--text-primary, #0F172A)' }}>{prompt.question}</span>
         {answered ? <Tag color="default">Đã chọn</Tag> : null}
       </div>
 
@@ -111,10 +111,10 @@ const QuestionMenuCard: React.FC<{
                   disabled={isLocked}
                   onChange={() => toggleValue(val)}
                 >
-                  <span style={{ fontSize: 14, color: '#0F172A' }}>{opt.label}</span>
+                  <span style={{ fontSize: 14, color: 'var(--text-primary, #0F172A)' }}>{opt.label}</span>
                 </Checkbox>
                 {opt.description ? (
-                  <span style={{ fontSize: 12.5, color: '#64748B' }}>{opt.description}</span>
+                  <span style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>{opt.description}</span>
                 ) : null}
               </div>
             );
@@ -146,7 +146,7 @@ const QuestionMenuCard: React.FC<{
                   {opt.label}
                 </Button>
                 {opt.description ? (
-                  <span style={{ fontSize: 12.5, color: '#64748B' }}>{opt.description}</span>
+                  <span style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>{opt.description}</span>
                 ) : null}
               </div>
             ))
@@ -197,9 +197,9 @@ const ToolCallCard: React.FC<{ call: AiToolCallRecord }> = ({ call }) => {
   return (
     <div
       style={{
-        border: '1px solid #E2E8F0',
+        border: '1px solid var(--border-color, #E2E8F0)',
         borderRadius: 6,
-        background: '#FFFFFF',
+        background: 'var(--bg-surface, #FFFFFF)',
         overflow: 'hidden',
       }}
     >
@@ -216,11 +216,11 @@ const ToolCallCard: React.FC<{ call: AiToolCallRecord }> = ({ call }) => {
           padding: '6px 10px',
           cursor: 'pointer',
           fontSize: 13,
-          color: '#0F172A',
+          color: 'var(--text-primary, #0F172A)',
         }}
       >
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
-          {expanded ? <DownOutlined style={{ fontSize: 11, color: '#64748B' }} /> : <RightOutlined style={{ fontSize: 11, color: '#64748B' }} />}
+          {expanded ? <DownOutlined style={{ fontSize: 11, color: 'var(--text-muted, #64748B)' }} /> : <RightOutlined style={{ fontSize: 11, color: 'var(--text-muted, #64748B)' }} />}
           {isRunning ? (
             <LoadingOutlined style={{ color: '#009688' }} />
           ) : isSuccess ? (
@@ -228,28 +228,28 @@ const ToolCallCard: React.FC<{ call: AiToolCallRecord }> = ({ call }) => {
           ) : (
             <CloseCircleOutlined style={{ color: '#DC2626' }} />
           )}
-          <span style={{ color: '#0F172A', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+          <span style={{ color: 'var(--text-primary, #0F172A)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
             {call.label || call.name}
           </span>
           <Tag color={isRunning ? 'processing' : isSuccess ? 'success' : 'error'}>
             {call.name}
           </Tag>
         </div>
-        <span style={{ fontSize: 12, color: '#64748B', whiteSpace: 'nowrap' }}>
+        <span style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', whiteSpace: 'nowrap' }}>
           {isRunning ? 'Đang thực thi...' : `${Number(call.durationMs || 0)} ms`}
         </span>
       </div>
       {expanded && (
-        <div style={{ padding: '8px 12px', display: 'flex', flexDirection: 'column', gap: 8, fontSize: 12, color: '#334155' }}>
+        <div style={{ padding: '8px 12px', display: 'flex', flexDirection: 'column', gap: 8, fontSize: 12, color: 'var(--text-secondary, #475569)' }}>
           <div>
-            <div style={{ color: '#64748B', marginBottom: 4 }}>Tham số đầu vào:</div>
+            <div style={{ color: 'var(--text-muted, #64748B)', marginBottom: 4 }}>Tham số đầu vào:</div>
             <pre
               style={{
                 margin: 0,
                 padding: 8,
                 borderRadius: 6,
-                border: '1px solid #E2E8F0',
-                background: '#FFFFFF',
+                border: '1px solid var(--border-color, #E2E8F0)',
+                background: 'var(--bg-surface, #FFFFFF)',
                 overflowX: 'auto',
                 maxHeight: 180,
                 fontSize: 12,
@@ -270,7 +270,7 @@ const ToolCallCard: React.FC<{ call: AiToolCallRecord }> = ({ call }) => {
                   padding: 8,
                   borderRadius: 6,
                   border: `1px solid ${call.error ? '#FECACA' : '#E2E8F0'}`,
-                  background: '#FFFFFF',
+                  background: 'var(--bg-surface, #FFFFFF)',
                   overflowX: 'auto',
                   maxHeight: 240,
                   fontSize: 12,
@@ -1111,8 +1111,8 @@ export const AiAgentModule: React.FC = () => {
       key: 'name',
       render: (_: any, row: AiProviderConnection) => (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-          <span style={{ color: '#0F172A' }}>{row.name}</span>
-          {row.email ? <span style={{ fontSize: 12, color: '#64748B' }}>{row.email}</span> : null}
+          <span style={{ color: 'var(--text-primary, #0F172A)' }}>{row.name}</span>
+          {row.email ? <span style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>{row.email}</span> : null}
         </div>
       ),
     },
@@ -1160,7 +1160,7 @@ export const AiAgentModule: React.FC = () => {
       title: 'Ưu tiên và Lượt dùng',
       key: 'priority',
       render: (_: any, row: AiProviderConnection) => (
-        <span style={{ color: '#475569' }}>{`#${row.priority} · ${row.usageCount} lượt`}</span>
+        <span style={{ color: 'var(--text-secondary, #475569)' }}>{`#${row.priority} · ${row.usageCount} lượt`}</span>
       ),
     },
     {
@@ -1234,8 +1234,8 @@ export const AiAgentModule: React.FC = () => {
       width: 260,
       render: (_: any, row: AiMcpToolDescriptor) => (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-          <span style={{ color: '#0F172A' }}>{row.label}</span>
-          <span style={{ fontSize: 12, color: '#64748B', fontFamily: 'monospace' }}>{row.name}</span>
+          <span style={{ color: 'var(--text-primary, #0F172A)' }}>{row.label}</span>
+          <span style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', fontFamily: 'monospace' }}>{row.name}</span>
         </div>
       ),
     },
@@ -1289,8 +1289,8 @@ export const AiAgentModule: React.FC = () => {
       {/* Header + Tabs */}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-          <span style={{ fontSize: 18, color: '#0F172A' }}>AI</span>
-          <span style={{ fontSize: 13, color: '#64748B' }}>
+          <span style={{ fontSize: 18, color: 'var(--text-primary, #0F172A)' }}>AI</span>
+          <span style={{ fontSize: 13, color: 'var(--text-muted, #64748B)' }}>
             AI Agent tự chủ toàn hệ thống ERP, đăng nhập đa nhà cung cấp AI và MCP Server chuẩn
           </span>
         </div>
@@ -1329,7 +1329,7 @@ export const AiAgentModule: React.FC = () => {
       {activeTab === 'agent' && (
         <div style={{ display: 'grid', gridTemplateColumns: '280px minmax(0, 1fr)', gap: 14, minHeight: 'calc(100vh - 180px)' }}>
           {/* Left sidebar: Sessions + Router Controls */}
-          <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 12, display: 'flex', flexDirection: 'column', gap: 12 }}>
+          <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 12, display: 'flex', flexDirection: 'column', gap: 12 }}>
             <Button
               type="primary"
               icon={<PlusOutlined />}
@@ -1340,7 +1340,7 @@ export const AiAgentModule: React.FC = () => {
             </Button>
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-              <span style={{ fontSize: 12, color: '#64748B' }}>Tài khoản AI đang dùng</span>
+              <span style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>Tài khoản AI đang dùng</span>
               <Select
                 showSearch
                 optionFilterProp="label"
@@ -1356,7 +1356,7 @@ export const AiAgentModule: React.FC = () => {
                   .filter((c) => c.status !== 'disabled')
                   .map((c) => ({ value: c.id, label: `${c.name} (${c.provider})` }))}
               />
-              <span style={{ fontSize: 12, color: '#64748B' }}>Chọn Model AI (tất cả model có)</span>
+              <span style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>Chọn Model AI (tất cả model có)</span>
               <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
                 <Select
                   showSearch
@@ -1385,7 +1385,7 @@ export const AiAgentModule: React.FC = () => {
             </div>
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: 6, flex: 1, overflowY: 'auto', minHeight: 160 }}>
-              <span style={{ fontSize: 12, color: '#64748B' }}>Lịch sử hội thoại</span>
+              <span style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>Lịch sử hội thoại</span>
               {sessions.length === 0 ? (
                 <span style={{ fontSize: 13, color: '#94A3B8' }}>Chưa có hội thoại nào.</span>
               ) : (
@@ -1437,7 +1437,7 @@ export const AiAgentModule: React.FC = () => {
               }
             }}
             style={{
-              background: '#FFFFFF',
+              background: 'var(--bg-surface, #FFFFFF)',
               border: isDraggingFile ? '2px dashed #009688' : '1px solid #E2E8F0',
               borderRadius: 8,
               padding: 14,
@@ -1450,7 +1450,7 @@ export const AiAgentModule: React.FC = () => {
             {/* Top model selector bar directly above chat */}
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', flex: 1 }}>
-                <span style={{ fontSize: 13, color: '#475569' }}>Model AI:</span>
+                <span style={{ fontSize: 13, color: 'var(--text-secondary, #475569)' }}>Model AI:</span>
                 <Select
                   aria-label="Menu chọn tất cả model AI"
                   showSearch
@@ -1465,7 +1465,7 @@ export const AiAgentModule: React.FC = () => {
                   Tải danh sách model
                 </Button>
               </div>
-              <span style={{ fontSize: 12, color: '#64748B' }}>
+              <span style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>
                 {`${allAvailableModelOptions.length} model khả dụng`}
               </span>
             </div>
@@ -1481,9 +1481,9 @@ export const AiAgentModule: React.FC = () => {
 
             <div style={{ flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 12, minHeight: 360, maxHeight: 'calc(100vh - 340px)', paddingRight: 4 }}>
               {messages.length === 0 && !isStreaming ? (
-                <div style={{ margin: 'auto', textAlign: 'center', maxWidth: 540, color: '#64748B', display: 'flex', flexDirection: 'column', gap: 8 }}>
+                <div style={{ margin: 'auto', textAlign: 'center', maxWidth: 540, color: 'var(--text-muted, #64748B)', display: 'flex', flexDirection: 'column', gap: 8 }}>
                   <RobotOutlined style={{ fontSize: 32, color: '#009688' }} />
-                  <span style={{ fontSize: 15, color: '#0F172A' }}>KIYOVN ERP AI Agent sẵn sàng</span>
+                  <span style={{ fontSize: 15, color: 'var(--text-primary, #0F172A)' }}>KIYOVN ERP AI Agent sẵn sàng</span>
                   <span style={{ fontSize: 13 }}>
                     Nhập bất kỳ yêu cầu nào (tra cứu doanh thu, sao kê ngân hàng, tạo phiếu thu chi, quản lý nhân sự, khách hàng, công việc...). Mọi lệnh Tool Calls và Actions sẽ hiển thị trực tiếp ngay trên khung chat.
                   </span>
@@ -1509,7 +1509,7 @@ export const AiAgentModule: React.FC = () => {
                   >
                     {msg.role === 'assistant' && visibleToolCalls.length > 0 && (
                       <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                        <span style={{ fontSize: 12, color: '#64748B' }}>
+                        <span style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>
                           {`Tool Calls / Actions (${visibleToolCalls.length} bước)`}
                         </span>
                         {visibleToolCalls.map((tc) => (
@@ -1626,10 +1626,10 @@ export const AiAgentModule: React.FC = () => {
                       gap: 6,
                       padding: '4px 8px',
                       borderRadius: 6,
-                      border: '1px solid #E2E8F0',
-                      background: '#FFFFFF',
+                      border: '1px solid var(--border-color, #E2E8F0)',
+                      background: 'var(--bg-surface, #FFFFFF)',
                       fontSize: 12,
-                      color: '#334155',
+                      color: 'var(--text-secondary, #475569)',
                     }}
                   >
                     {att.previewUrl ? (
@@ -1646,7 +1646,7 @@ export const AiAgentModule: React.FC = () => {
                     </span>
                     <span style={{ color: '#94A3B8' }}>{formatFileSize(att.size)}</span>
                     <CloseOutlined
-                      style={{ cursor: 'pointer', color: '#64748B', fontSize: 11 }}
+                      style={{ cursor: 'pointer', color: 'var(--text-muted, #64748B)', fontSize: 11 }}
                       onClick={() => setPendingAttachments((prev) => prev.filter((_, i) => i !== idx))}
                     />
                   </div>
@@ -1758,8 +1758,8 @@ export const AiAgentModule: React.FC = () => {
       {/* TAB 3: FULL-ERP MCP SERVER */}
       {activeTab === 'mcp' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-          <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 14, display: 'flex', flexDirection: 'column', gap: 12 }}>
-            <span style={{ fontSize: 15, color: '#0F172A' }}>Thông tin kết nối MCP Server (JSON-RPC 2.0)</span>
+          <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14, display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <span style={{ fontSize: 15, color: 'var(--text-primary, #0F172A)' }}>Thông tin kết nối MCP Server (JSON-RPC 2.0)</span>
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
               <Input readOnly value={fullMcpUrl} style={{ maxWidth: 460 }} />
               <Button icon={<CopyOutlined />} onClick={() => copyText(fullMcpUrl, 'MCP Endpoint')}>
@@ -1794,12 +1794,12 @@ export const AiAgentModule: React.FC = () => {
 
             {mcpKeys.length > 0 && (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                <span style={{ fontSize: 13, color: '#475569' }}>Danh sách khóa MCP đang hoạt động</span>
+                <span style={{ fontSize: 13, color: 'var(--text-secondary, #475569)' }}>Danh sách khóa MCP đang hoạt động</span>
                 {mcpKeys.map((k) => (
-                  <div key={k.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '6px 10px', border: '1px solid #E2E8F0', borderRadius: 6 }}>
+                  <div key={k.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '6px 10px', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 6 }}>
                     <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
                       <span>{k.name}</span>
-                      <code style={{ fontSize: 12, color: '#64748B' }}>{k.keyPrefix}</code>
+                      <code style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>{k.keyPrefix}</code>
                     </div>
                     <Button danger icon={<DeleteOutlined />} onClick={() => void handleRevokeMcpKey(k.id)}>
                       Thu hồi
@@ -1811,12 +1811,12 @@ export const AiAgentModule: React.FC = () => {
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <span style={{ fontSize: 13, color: '#475569' }}>Cấu hình mẫu cho Claude Desktop, Antigravity, Cursor, Codex CLI</span>
+                <span style={{ fontSize: 13, color: 'var(--text-secondary, #475569)' }}>Cấu hình mẫu cho Claude Desktop, Antigravity, Cursor, Codex CLI</span>
                 <Button icon={<CopyOutlined />} onClick={() => copyText(mcpClientConfigSample, 'cấu hình MCP JSON')}>
                   Sao chép JSON
                 </Button>
               </div>
-              <pre style={{ margin: 0, padding: 10, borderRadius: 6, border: '1px solid #E2E8F0', background: '#FFFFFF', fontSize: 12, fontFamily: 'monospace', overflowX: 'auto' }}>
+              <pre style={{ margin: 0, padding: 10, borderRadius: 6, border: '1px solid var(--border-color, #E2E8F0)', background: 'var(--bg-surface, #FFFFFF)', fontSize: 12, fontFamily: 'monospace', overflowX: 'auto' }}>
                 {mcpClientConfigSample}
               </pre>
             </div>
@@ -1846,7 +1846,7 @@ export const AiAgentModule: React.FC = () => {
                 ]}
               />
             </div>
-            <span style={{ fontSize: 13, color: '#64748B' }}>
+            <span style={{ fontSize: 13, color: 'var(--text-muted, #64748B)' }}>
               {`Đang hiển thị ${filteredMcpTools.length} / ${mcpTools.length} công cụ MCP`}
             </span>
           </div>
@@ -1888,7 +1888,7 @@ export const AiAgentModule: React.FC = () => {
       >
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(220px, 1fr))', gap: 14 }}>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-            <span style={{ fontSize: 13, color: '#334155' }}>Nhà cung cấp AI</span>
+            <span style={{ fontSize: 13, color: 'var(--text-secondary, #475569)' }}>Nhà cung cấp AI</span>
             <Select
               showSearch
               optionFilterProp="label"
@@ -1900,7 +1900,7 @@ export const AiAgentModule: React.FC = () => {
           </div>
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-            <span style={{ fontSize: 13, color: '#334155' }}>Phương thức đăng nhập</span>
+            <span style={{ fontSize: 13, color: 'var(--text-secondary, #475569)' }}>Phương thức đăng nhập</span>
             <Select
               disabled={Boolean(editingConn)}
               value={formAuthType}
@@ -1917,7 +1917,7 @@ export const AiAgentModule: React.FC = () => {
           </div>
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-            <span style={{ fontSize: 13, color: '#334155' }}>Tên hiển thị tài khoản</span>
+            <span style={{ fontSize: 13, color: 'var(--text-secondary, #475569)' }}>Tên hiển thị tài khoản</span>
             <Input
               placeholder={selectedProviderSpec?.name || 'Tên kết nối'}
               value={formName}
@@ -1926,7 +1926,7 @@ export const AiAgentModule: React.FC = () => {
           </div>
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-            <span style={{ fontSize: 13, color: '#334155' }}>Model mặc định</span>
+            <span style={{ fontSize: 13, color: 'var(--text-secondary, #475569)' }}>Model mặc định</span>
             <Select
               showSearch
               optionFilterProp="label"
@@ -1949,7 +1949,7 @@ export const AiAgentModule: React.FC = () => {
           {(formAuthType === 'apikey' || editingConn) && (
             <>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                <span style={{ fontSize: 13, color: '#334155' }}>Base URL</span>
+                <span style={{ fontSize: 13, color: 'var(--text-secondary, #475569)' }}>Base URL</span>
                 <Input
                   placeholder={selectedProviderSpec?.baseUrl || 'https://api.openai.com/v1'}
                   value={formBaseUrl}
@@ -1957,7 +1957,7 @@ export const AiAgentModule: React.FC = () => {
                 />
               </div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                <span style={{ fontSize: 13, color: '#334155' }}>Độ ưu tiên dự phòng</span>
+                <span style={{ fontSize: 13, color: 'var(--text-secondary, #475569)' }}>Độ ưu tiên dự phòng</span>
                 <Input
                   placeholder="100"
                   value={formPriority}
@@ -1965,7 +1965,7 @@ export const AiAgentModule: React.FC = () => {
                 />
               </div>
               <div style={{ gridColumn: '1 / -1', display: 'flex', flexDirection: 'column', gap: 4 }}>
-                <span style={{ fontSize: 13, color: '#334155' }}>
+                <span style={{ fontSize: 13, color: 'var(--text-secondary, #475569)' }}>
                   API Key
                 </span>
                 <Input
@@ -1983,11 +1983,11 @@ export const AiAgentModule: React.FC = () => {
               {formProvider === 'antigravity' && (
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                    <span style={{ fontSize: 13, color: '#334155' }}>Google OAuth Client ID (bỏ trống để dùng cấu hình hệ thống)</span>
+                    <span style={{ fontSize: 13, color: 'var(--text-secondary, #475569)' }}>Google OAuth Client ID (bỏ trống để dùng cấu hình hệ thống)</span>
                     <Input autoComplete="off" placeholder="Client ID" value={formOAuthClientId} onChange={(e) => setFormOAuthClientId(e.target.value)} />
                   </div>
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                    <span style={{ fontSize: 13, color: '#334155' }}>Google OAuth Client Secret</span>
+                    <span style={{ fontSize: 13, color: 'var(--text-secondary, #475569)' }}>Google OAuth Client Secret</span>
                     <Input autoComplete="off" placeholder="Client Secret" value={formOAuthClientSecret} onChange={(e) => setFormOAuthClientSecret(e.target.value)} />
                   </div>
                 </div>
@@ -2067,9 +2067,9 @@ export const AiAgentModule: React.FC = () => {
         }
       >
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-          <span style={{ fontSize: 13, color: '#475569' }}>{testToolModal?.description}</span>
+          <span style={{ fontSize: 13, color: 'var(--text-secondary, #475569)' }}>{testToolModal?.description}</span>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-            <span style={{ fontSize: 13, color: '#334155' }}>Tham số JSON đầu vào</span>
+            <span style={{ fontSize: 13, color: 'var(--text-secondary, #475569)' }}>Tham số JSON đầu vào</span>
             <Input.TextArea
               rows={4}
               value={testToolArgsText}
@@ -2082,7 +2082,7 @@ export const AiAgentModule: React.FC = () => {
               <span style={{ fontSize: 13, color: testToolResult.ok ? '#16A34A' : '#DC2626' }}>
                 {testToolResult.ok ? `Thành công (${testToolResult.durationMs} ms)` : 'Thực thi lỗi'}
               </span>
-              <pre style={{ margin: 0, padding: 10, borderRadius: 6, border: '1px solid #E2E8F0', background: '#FFFFFF', maxHeight: 280, overflow: 'auto', fontSize: 12, fontFamily: 'monospace' }}>
+              <pre style={{ margin: 0, padding: 10, borderRadius: 6, border: '1px solid var(--border-color, #E2E8F0)', background: 'var(--bg-surface, #FFFFFF)', maxHeight: 280, overflow: 'auto', fontSize: 12, fontFamily: 'monospace' }}>
                 {JSON.stringify(testToolResult, null, 2)}
               </pre>
             </div>

@@ -174,7 +174,7 @@ export const FaceScanningViewfinder: React.FC<FaceScanningViewfinderProps> = ({
               boxSizing: 'border-box',
             }}
           >
-            <span style={{ fontSize: 13, fontWeight: 600, color: '#0F172A', textAlign: 'center' }}>
+            <span style={{ fontSize: 13, fontWeight: 400, color: 'var(--text-primary, #0F172A)', textAlign: 'center' }}>
               {stageInfo.title}
             </span>
           </div>
@@ -215,7 +215,7 @@ export const FaceScanningViewfinder: React.FC<FaceScanningViewfinderProps> = ({
             >
               📷
             </div>
-            <span style={{ fontSize: 13, fontWeight: 700, color: '#34D399' }}>Chạm để chụp / tải ảnh</span>
+            <span style={{ fontSize: 13, fontWeight: 400, color: '#34D399' }}>Chạm để chụp / tải ảnh</span>
             <span style={{ fontSize: 11, color: '#94A3B8' }}>Dùng Camera gốc điện thoại</span>
           </div>
         )}
@@ -274,7 +274,7 @@ export const FaceScanningViewfinder: React.FC<FaceScanningViewfinderProps> = ({
                 borderRadius: 6,
                 padding: '7px 12px',
                 fontSize: 12.5,
-                fontWeight: 600,
+                fontWeight: 400,
                 cursor: 'pointer',
                 display: 'flex',
                 alignItems: 'center',

@@ -36,7 +36,7 @@ export const PitAuthorizationModal: React.FC<{ row: PitFinalizationRow | null; e
           description="Điều kiện: hợp đồng lao động từ 3 tháng trở lên, đang làm việc tại thời điểm quyết toán; thu nhập vãng lai nơi khác (nếu có) bình quân không quá 10 triệu đồng một tháng đã khấu trừ 10% và không quyết toán phần này." />
         {row.authorizationProblems.length > 0 && <Alert type="warning" showIcon message="Chưa đủ điều kiện ủy quyền" description={row.authorizationProblems.join(' ')} />}
         <div>
-          <div style={{ color: '#475569', marginBottom: 4 }}>Thu nhập vãng lai nơi khác bình quân tháng (VNĐ)</div>
+          <div style={{ color: 'var(--text-secondary, #475569)', marginBottom: 4 }}>Thu nhập vãng lai nơi khác bình quân tháng (VNĐ)</div>
           <Input type="number" min={0} step={1} value={otherIncome} onChange={(event) => setOtherIncome(event.target.value)} />
         </div>
         <Checkbox checked={confirmed} onChange={(event) => setConfirmed(event.target.checked)}>
@@ -74,9 +74,9 @@ export const PitFinalizationModule: React.FC = () => {
   useEffect(() => { void load(); }, [year]);
 
   const columns = [
-    { title: 'Nhân viên', key: 'employee', render: (_: unknown, row: PitFinalizationRow) => <div><div style={{ color: '#0F172A' }}>{row.employeeName}</div><div style={{ fontSize: 12, color: '#64748B' }}>{row.employeeCode} · {row.months} tháng lương</div></div> },
+    { title: 'Nhân viên', key: 'employee', render: (_: unknown, row: PitFinalizationRow) => <div><div style={{ color: 'var(--text-primary, #0F172A)' }}>{row.employeeName}</div><div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>{row.employeeCode} · {row.months} tháng lương</div></div> },
     { title: 'Tổng thu nhập', dataIndex: 'totalIncome', key: 'totalIncome', render: money },
-    { title: 'Giảm trừ', key: 'deduction', render: (_: unknown, row: PitFinalizationRow) => <div>{money(row.personalDeduction + row.dependentDeduction + row.insurance)}<div style={{ fontSize: 12, color: '#64748B' }}>{row.dependentMonths} tháng người phụ thuộc</div></div> },
+    { title: 'Giảm trừ', key: 'deduction', render: (_: unknown, row: PitFinalizationRow) => <div>{money(row.personalDeduction + row.dependentDeduction + row.insurance)}<div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>{row.dependentMonths} tháng người phụ thuộc</div></div> },
     { title: 'Thu nhập tính thuế', dataIndex: 'taxableIncome', key: 'taxableIncome', render: money },
     { title: 'Thuế cả năm', dataIndex: 'annualTax', key: 'annualTax', render: money },
     { title: 'Đã khấu trừ', dataIndex: 'withheld', key: 'withheld', render: money },
@@ -98,10 +98,10 @@ export const PitFinalizationModule: React.FC = () => {
           ['Phải nộp thêm', money(summary?.payable || 0), 'Nộp cùng hồ sơ 05/QTT-TNCN'],
           ['Nộp thừa', money(summary?.refundable || 0), 'Hoàn hoặc bù trừ kỳ sau'],
         ].map(([label, value, note]) => (
-          <div key={label} style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-            <div style={{ fontSize: 12.5, color: '#64748B' }}>{label}</div>
+          <div key={label} style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+            <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>{label}</div>
             <div style={{ fontSize: 22, color: '#0F766E', marginTop: 4 }}>{value}</div>
-            <div style={{ fontSize: 11.5, color: '#64748B', marginTop: 2 }}>{note}</div>
+            <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>{note}</div>
           </div>
         ))}
       </div>
@@ -138,7 +138,7 @@ export const PitFinalizationModule: React.FC = () => {
         <KTable dataSource={rows} columns={columns} rowKey="employeeId" pagination={{ pageSize: 10 }} />
       </div>
       <PitAuthorizationModal row={editing} employeeId={editing?.employeeId} onClose={() => setEditing(null)} onSaved={() => void load()} />
-      <div style={{ fontSize: 12, color: '#64748B', marginTop: 10, display: 'flex', alignItems: 'center', gap: 6 }}>
+      <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 10, display: 'flex', alignItems: 'center', gap: 6 }}>
         <FileDoneOutlined /> Bảng kê và tệp XML 05/QTT-TNCN (kèm phụ lục 05-1/BK-QTT-TNCN) dùng để nhập hỗ trợ vào phần mềm HTKK và đối chiếu trước khi ký nộp.
       </div>
     </div>

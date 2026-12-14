@@ -366,12 +366,12 @@ export const TwoStepVerificationModule: React.FC = () => {
       icon: <KeyOutlined style={{ fontSize: 18, color: '#009688' }} />,
       title: 'Khoá truy cập và khoá bảo mật',
       status: passkeys.length > 0 ? (
-        <span style={{ display: 'flex', alignItems: 'center', gap: 4, color: '#1E293B', fontWeight: 500, fontSize: 12.5 }}>
+        <span style={{ display: 'flex', alignItems: 'center', gap: 4, color: 'var(--text-primary, #0F172A)', fontWeight: 400, fontSize: 12.5 }}>
           <CheckCircleFilled style={{ color: '#16A34A', fontSize: 14 }} />
           <span>{passkeys.length} khoá</span>
         </span>
       ) : (
-        <span style={{ display: 'flex', alignItems: 'center', gap: 4, color: '#64748B', fontWeight: 500, fontSize: 12.5 }}>
+        <span style={{ display: 'flex', alignItems: 'center', gap: 4, color: 'var(--text-muted, #64748B)', fontWeight: 400, fontSize: 12.5 }}>
           <ExclamationCircleFilled style={{ color: '#94A3B8', fontSize: 14 }} />
           <span>Chưa có khoá</span>
         </span>
@@ -383,7 +383,7 @@ export const TwoStepVerificationModule: React.FC = () => {
       icon: <MobileOutlined style={{ fontSize: 18, color: '#009688' }} />,
       title: 'Thiết bị đang đăng nhập',
       status: (
-        <span style={{ display: 'flex', alignItems: 'center', gap: 4, color: '#1E293B', fontWeight: 500, fontSize: 12.5 }}>
+        <span style={{ display: 'flex', alignItems: 'center', gap: 4, color: 'var(--text-primary, #0F172A)', fontWeight: 400, fontSize: 12.5 }}>
           <CheckCircleFilled style={{ color: '#16A34A', fontSize: 14 }} />
           <span>{devices.length} thiết bị</span>
         </span>
@@ -395,12 +395,12 @@ export const TwoStepVerificationModule: React.FC = () => {
       icon: <QrcodeOutlined style={{ fontSize: 18, color: '#009688' }} />,
       title: 'Authenticator App',
       status: authenticatorConfigured ? (
-        <span style={{ display: 'flex', alignItems: 'center', gap: 4, color: '#1E293B', fontWeight: 500, fontSize: 12.5 }}>
+        <span style={{ display: 'flex', alignItems: 'center', gap: 4, color: 'var(--text-primary, #0F172A)', fontWeight: 400, fontSize: 12.5 }}>
           <CheckCircleFilled style={{ color: '#16A34A', fontSize: 14 }} />
           <span>Đã kích hoạt</span>
         </span>
       ) : (
-        <span style={{ display: 'flex', alignItems: 'center', gap: 4, color: '#D97706', fontWeight: 500, fontSize: 12.5 }}>
+        <span style={{ display: 'flex', alignItems: 'center', gap: 4, color: '#D97706', fontWeight: 400, fontSize: 12.5 }}>
           <ExclamationCircleFilled style={{ color: '#D97706', fontSize: 14 }} />
           <span>Chưa kích hoạt</span>
         </span>
@@ -412,17 +412,17 @@ export const TwoStepVerificationModule: React.FC = () => {
       icon: <MessageOutlined style={{ fontSize: 18, color: '#009688' }} />,
       title: 'Số điện thoại SMS OTP',
       status: phoneNumber && smsOtpEnabled ? (
-        <span style={{ display: 'flex', alignItems: 'center', gap: 4, color: '#1E293B', fontWeight: 500, fontSize: 12.5 }}>
+        <span style={{ display: 'flex', alignItems: 'center', gap: 4, color: 'var(--text-primary, #0F172A)', fontWeight: 400, fontSize: 12.5 }}>
           <CheckCircleFilled style={{ color: '#16A34A', fontSize: 14 }} />
           <span>{phoneNumber}</span>
         </span>
       ) : phoneNumber ? (
-        <span style={{ display: 'flex', alignItems: 'center', gap: 4, color: '#64748B', fontWeight: 500, fontSize: 12.5 }}>
-          <ExclamationCircleFilled style={{ color: '#64748B', fontSize: 14 }} />
+        <span style={{ display: 'flex', alignItems: 'center', gap: 4, color: 'var(--text-muted, #64748B)', fontWeight: 400, fontSize: 12.5 }}>
+          <ExclamationCircleFilled style={{ color: 'var(--text-muted, #64748B)', fontSize: 14 }} />
           <span>Đã tắt ({phoneNumber})</span>
         </span>
       ) : (
-        <span style={{ display: 'flex', alignItems: 'center', gap: 4, color: '#64748B', fontWeight: 500, fontSize: 12.5 }}>
+        <span style={{ display: 'flex', alignItems: 'center', gap: 4, color: 'var(--text-muted, #64748B)', fontWeight: 400, fontSize: 12.5 }}>
           <ExclamationCircleFilled style={{ color: '#94A3B8', fontSize: 14 }} />
           <span>Chưa thiết lập</span>
         </span>
@@ -434,13 +434,13 @@ export const TwoStepVerificationModule: React.FC = () => {
       icon: <MailOutlined style={{ fontSize: 18, color: '#009688' }} />,
       title: 'Email OTP',
       status: emailOtpEnabled ? (
-        <span style={{ display: 'flex', alignItems: 'center', gap: 4, color: '#1E293B', fontWeight: 500, fontSize: 12.5 }}>
+        <span style={{ display: 'flex', alignItems: 'center', gap: 4, color: 'var(--text-primary, #0F172A)', fontWeight: 400, fontSize: 12.5 }}>
           <CheckCircleFilled style={{ color: '#16A34A', fontSize: 14 }} />
           <span>{maskedEmail}</span>
         </span>
       ) : (
-        <span style={{ display: 'flex', alignItems: 'center', gap: 4, color: '#64748B', fontWeight: 500, fontSize: 12.5 }}>
-          <ExclamationCircleFilled style={{ color: '#64748B', fontSize: 14 }} />
+        <span style={{ display: 'flex', alignItems: 'center', gap: 4, color: 'var(--text-muted, #64748B)', fontWeight: 400, fontSize: 12.5 }}>
+          <ExclamationCircleFilled style={{ color: 'var(--text-muted, #64748B)', fontSize: 14 }} />
           <span>Đã tắt</span>
         </span>
       ),
@@ -451,12 +451,12 @@ export const TwoStepVerificationModule: React.FC = () => {
       icon: <NumberOutlined style={{ fontSize: 18, color: '#009688' }} />,
       title: 'Mã dự phòng',
       status: (backupCodeCount > 0 || backupCodes.length > 0) ? (
-        <span style={{ display: 'flex', alignItems: 'center', gap: 4, color: '#1E293B', fontSize: 12.5 }}>
+        <span style={{ display: 'flex', alignItems: 'center', gap: 4, color: 'var(--text-primary, #0F172A)', fontSize: 12.5 }}>
           <CheckCircleFilled style={{ color: '#16A34A', fontSize: 14 }} />
           <span>Còn {backupCodes.length || backupCodeCount} mã</span>
         </span>
       ) : (
-        <span style={{ display: 'flex', alignItems: 'center', gap: 4, color: '#64748B', fontSize: 12.5 }}>
+        <span style={{ display: 'flex', alignItems: 'center', gap: 4, color: 'var(--text-muted, #64748B)', fontSize: 12.5 }}>
           <ExclamationCircleFilled style={{ color: '#94A3B8', fontSize: 14 }} />
           <span>Chưa tạo mã</span>
         </span>
@@ -481,13 +481,13 @@ export const TwoStepVerificationModule: React.FC = () => {
     return (
       <div style={centeredContainerStyle}>
         <div style={{ width: '100%', maxWidth: 680, marginBottom: 12 }}>
-          <Button icon={<ArrowLeftOutlined />} onClick={() => navigate(basePath)} style={{ borderRadius: 8, fontWeight: 500 }}>Quay lại Bước thứ hai</Button>
+          <Button icon={<ArrowLeftOutlined />} onClick={() => navigate(basePath)} style={{ borderRadius: 8, fontWeight: 400 }}>Quay lại Bước thứ hai</Button>
         </div>
-        <div style={{ width: '100%', maxWidth: 680, background: '#FFFFFF', borderRadius: 8, border: '1px solid #E2E8F0', padding: 24, boxSizing: 'border-box' }}>
-          <div style={{ fontSize: 16, fontWeight: 700, color: '#0F172A', marginBottom: 10, display: 'flex', alignItems: 'center', gap: 8 }}>
+        <div style={{ width: '100%', maxWidth: 680, background: 'var(--bg-surface, #FFFFFF)', borderRadius: 8, border: '1px solid var(--border-color, #E2E8F0)', padding: 24, boxSizing: 'border-box' }}>
+          <div style={{ fontSize: 16, fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginBottom: 10, display: 'flex', alignItems: 'center', gap: 8 }}>
             <QrcodeOutlined style={{ color: '#009688' }} /> Authenticator App đã bật
           </div>
-          <p style={{ color: '#475569', fontSize: 13, lineHeight: 1.6 }}>Đăng nhập mật khẩu và Google đều cần mã từ ứng dụng xác thực. Nhập mã hiện tại để tắt tính năng này.</p>
+          <p style={{ color: 'var(--text-secondary, #475569)', fontSize: 13, lineHeight: 1.6 }}>Đăng nhập mật khẩu và Google đều cần mã từ ứng dụng xác thực. Nhập mã hiện tại để tắt tính năng này.</p>
           <Input value={disableOtp} onChange={(event: React.ChangeEvent<HTMLInputElement>) => setDisableOtp(event.target.value.replace(/\D/g, '').slice(0, 6))} inputMode="numeric" maxLength={6} placeholder="Mã xác minh 6 chữ số" />
           <Button danger loading={securityLoading} onClick={() => void handleDisableTwoFactor()} style={{ marginTop: 14 }}>Tắt xác minh hai bước</Button>
         </div>
@@ -503,7 +503,7 @@ export const TwoStepVerificationModule: React.FC = () => {
           <Button
             icon={<ArrowLeftOutlined />}
             onClick={() => navigate(basePath)}
-            style={{ borderRadius: 8, fontWeight: 500 }}
+            style={{ borderRadius: 8, fontWeight: 400 }}
           >
             Quay lại Bước thứ hai
           </Button>
@@ -513,26 +513,26 @@ export const TwoStepVerificationModule: React.FC = () => {
           style={{
             width: '100%',
             maxWidth: 680,
-            background: '#FFFFFF',
+            background: 'var(--bg-surface, #FFFFFF)',
             borderRadius: 8,
-            border: '1px solid #E2E8F0',
+            border: '1px solid var(--border-color, #E2E8F0)',
             boxShadow: '0 1px 3px rgba(0, 0, 0, 0.04)',
             padding: 24,
             boxSizing: 'border-box',
           }}
         >
-          <div style={{ fontSize: 16, fontWeight: 700, color: '#0F172A', marginBottom: 20, display: 'flex', alignItems: 'center' }}>
+          <div style={{ fontSize: 16, fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginBottom: 20, display: 'flex', alignItems: 'center' }}>
             <KeyOutlined style={{ color: '#009688', fontSize: 18, marginRight: 8 }} />
             Khoá truy cập và khoá bảo mật
           </div>
 
           {passkeys.length === 0 ? (
-            <div style={{ textAlign: 'center', padding: '32px 16px', background: '#F8FAFC', borderRadius: 8, border: '1px dashed #CBD5E1', marginBottom: 20 }}>
+            <div style={{ textAlign: 'center', padding: '32px 16px', background: 'var(--bg-subtle, #F8FAFC)', borderRadius: 8, border: '1px dashed #CBD5E1', marginBottom: 20 }}>
               <KeyOutlined style={{ fontSize: 38, color: '#94A3B8', marginBottom: 12 }} />
-              <div style={{ fontSize: 15, fontWeight: 700, color: '#0F172A', marginBottom: 6 }}>
+              <div style={{ fontSize: 15, fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginBottom: 6 }}>
                 Chưa có khóa bảo mật nào
               </div>
-              <div style={{ fontSize: 13, color: '#64748B', maxWidth: 440, margin: '0 auto 16px', lineHeight: 1.5 }}>
+              <div style={{ fontSize: 13, color: 'var(--text-muted, #64748B)', maxWidth: 440, margin: '0 auto 16px', lineHeight: 1.5 }}>
                 Bạn có thể thêm khóa bảo mật phần cứng hoặc sinh trắc học thiết bị để xác thực nhanh chóng và an toàn.
               </div>
             </div>
@@ -546,15 +546,14 @@ export const TwoStepVerificationModule: React.FC = () => {
                     justifyContent: 'space-between',
                     alignItems: 'center',
                     padding: '14px 0',
-                    borderBottom: '1px solid #F1F5F9',
+                    borderBottom: '1px solid var(--border-color, #E2E8F0)',
                   }}
                 >
                   <div>
-                    <div style={{ fontSize: 13.5, fontWeight: 600, color: '#0F172A' }}>{k.name}</div>
-                    <div style={{ fontSize: 12, color: '#64748B', marginTop: 2 }}>Thêm ngày {new Date(k.createdAt).toLocaleDateString('vi-VN')}{k.lastUsedAt ? ` · Dùng lần cuối ${new Date(k.lastUsedAt).toLocaleDateString('vi-VN')}` : ' · Chưa dùng lần nào'}</div>
+                    <div style={{ fontSize: 13.5, fontWeight: 400, color: 'var(--text-primary, #0F172A)' }}>{k.name}</div>
+                    <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>Thêm ngày {new Date(k.createdAt).toLocaleDateString('vi-VN')}{k.lastUsedAt ? ` · Dùng lần cuối ${new Date(k.lastUsedAt).toLocaleDateString('vi-VN')}` : ' · Chưa dùng lần nào'}</div>
                   </div>
                   <Button
-                    size="small"
                     danger
                     icon={<DeleteOutlined />}
                     onClick={() => handleDeletePasskey(k)}
@@ -572,7 +571,7 @@ export const TwoStepVerificationModule: React.FC = () => {
               setPasskeyPassword('');
               setIsAddPasskeyModalOpen(true);
             }}
-            style={{ borderRadius: 8, fontWeight: 500 }}
+            style={{ borderRadius: 8, fontWeight: 400 }}
           >
             Thêm khóa truy cập mới
           </Button>
@@ -594,7 +593,7 @@ export const TwoStepVerificationModule: React.FC = () => {
             width={440}
           >
             <div style={{ padding: '12px 0' }}>
-              <label style={{ fontSize: 13, fontWeight: 600, color: '#0F172A', display: 'block', marginBottom: 6 }}>
+              <label style={{ fontSize: 13, fontWeight: 400, color: 'var(--text-primary, #0F172A)', display: 'block', marginBottom: 6 }}>
                 Tên khóa bảo mật
               </label>
               <Input
@@ -605,7 +604,7 @@ export const TwoStepVerificationModule: React.FC = () => {
                 style={{ borderRadius: 8 }}
                 autoFocus
               />
-              <label style={{ fontSize: 13, color: '#0F172A', display: 'block', margin: '12px 0 6px' }}>
+              <label style={{ fontSize: 13, color: 'var(--text-primary, #0F172A)', display: 'block', margin: '12px 0 6px' }}>
                 Mật khẩu hiện tại
               </label>
               <Input.Password
@@ -615,7 +614,7 @@ export const TwoStepVerificationModule: React.FC = () => {
                 onPressEnter={handleAddPasskey}
                 style={{ borderRadius: 8 }}
               />
-              <div style={{ fontSize: 12, color: '#64748B', marginTop: 6 }}>
+              <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 6 }}>
                 Bỏ trống nếu bạn vừa đăng nhập bằng Google hoặc khóa truy cập trong 5 phút qua.
               </div>
             </div>
@@ -633,7 +632,7 @@ export const TwoStepVerificationModule: React.FC = () => {
           <Button
             icon={<ArrowLeftOutlined />}
             onClick={() => navigate(basePath)}
-            style={{ borderRadius: 8, fontWeight: 500 }}
+            style={{ borderRadius: 8, fontWeight: 400 }}
           >
             Quay lại Bước thứ hai
           </Button>
@@ -643,15 +642,15 @@ export const TwoStepVerificationModule: React.FC = () => {
           style={{
             width: '100%',
             maxWidth: 680,
-            background: '#FFFFFF',
+            background: 'var(--bg-surface, #FFFFFF)',
             borderRadius: 8,
-            border: '1px solid #E2E8F0',
+            border: '1px solid var(--border-color, #E2E8F0)',
             boxShadow: '0 1px 3px rgba(0, 0, 0, 0.04)',
             padding: 24,
             boxSizing: 'border-box',
           }}
         >
-          <div style={{ fontSize: 16, fontWeight: 700, color: '#0F172A', marginBottom: 20, display: 'flex', alignItems: 'center' }}>
+          <div style={{ fontSize: 16, fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginBottom: 20, display: 'flex', alignItems: 'center' }}>
             <MobileOutlined style={{ color: '#009688', fontSize: 18, marginRight: 8 }} />
             Thiết bị đang đăng nhập
           </div>
@@ -676,8 +675,8 @@ export const TwoStepVerificationModule: React.FC = () => {
                     <DesktopOutlined style={{ fontSize: 20, color: '#009688' }} />
                   )}
                   <div>
-                    <div style={{ fontSize: 13.5, fontWeight: 600, color: '#0F172A' }}>{d.name}</div>
-                    <div style={{ fontSize: 12, color: '#64748B', marginTop: 2 }}>
+                    <div style={{ fontSize: 13.5, fontWeight: 400, color: 'var(--text-primary, #0F172A)' }}>{d.name}</div>
+                    <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>
                       {d.location} · <Tag color={d.status.includes('Đang') ? 'success' : 'default'} style={{ margin: 0, borderRadius: 4 }}>{d.status}</Tag>
                     </div>
                   </div>
@@ -703,7 +702,7 @@ export const TwoStepVerificationModule: React.FC = () => {
           <Button
             icon={<ArrowLeftOutlined />}
             onClick={() => navigate(basePath)}
-            style={{ borderRadius: 8, fontWeight: 500 }}
+            style={{ borderRadius: 8, fontWeight: 400 }}
           >
             Quay lại Bước thứ hai
           </Button>
@@ -713,15 +712,15 @@ export const TwoStepVerificationModule: React.FC = () => {
           style={{
             width: '100%',
             maxWidth: 680,
-            background: '#FFFFFF',
+            background: 'var(--bg-surface, #FFFFFF)',
             borderRadius: 8,
-            border: '1px solid #E2E8F0',
+            border: '1px solid var(--border-color, #E2E8F0)',
             boxShadow: '0 1px 3px rgba(0, 0, 0, 0.04)',
             padding: 24,
             boxSizing: 'border-box',
           }}
         >
-          <div style={{ fontSize: 16, fontWeight: 700, color: '#0F172A', marginBottom: 16, display: 'flex', alignItems: 'center' }}>
+          <div style={{ fontSize: 16, fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginBottom: 16, display: 'flex', alignItems: 'center' }}>
             <QrcodeOutlined style={{ color: '#009688', fontSize: 18, marginRight: 8 }} />
             Authenticator App
           </div>
@@ -744,12 +743,12 @@ export const TwoStepVerificationModule: React.FC = () => {
                     alignItems: 'center',
                     justifyContent: 'center',
                     fontSize: 12,
-                    fontWeight: 700,
+                    fontWeight: 400,
                   }}
                 >
                   {setupStep > s.num ? '✓' : s.num}
                 </div>
-                <span style={{ fontSize: 12.5, fontWeight: 600, color: setupStep >= s.num ? '#1E293B' : '#64748B' }}>
+                <span style={{ fontSize: 12.5, fontWeight: 400, color: setupStep >= s.num ? '#1E293B' : '#64748B' }}>
                   {s.label}
                 </span>
               </div>
@@ -762,17 +761,17 @@ export const TwoStepVerificationModule: React.FC = () => {
                 <div
                   style={{
                     padding: 8,
-                    background: '#FFFFFF',
+                    background: 'var(--bg-surface, #FFFFFF)',
                     border: '1px solid #CBD5E1',
                     borderRadius: 8,
                   }}
                 >
-                  {qrDataUrl ? <img src={qrDataUrl} alt="Mã QR ứng dụng xác thực" style={{ width: 160, height: 160, display: 'block' }} /> : <div style={{ width: 160, height: 160, display: 'grid', placeItems: 'center', color: '#64748B', fontSize: 12, textAlign: 'center' }}>{securityLoading ? 'Đang tạo mã cấu hình...' : 'Chưa tạo được mã QR'}</div>}
+                  {qrDataUrl ? <img src={qrDataUrl} alt="Mã QR ứng dụng xác thực" style={{ width: 160, height: 160, display: 'block' }} /> : <div style={{ width: 160, height: 160, display: 'grid', placeItems: 'center', color: 'var(--text-muted, #64748B)', fontSize: 12, textAlign: 'center' }}>{securityLoading ? 'Đang tạo mã cấu hình...' : 'Chưa tạo được mã QR'}</div>}
                 </div>
                 <div style={{ marginTop: 12, textAlign: 'center' }}>
-                  <div style={{ fontSize: 12, color: '#64748B', marginBottom: 4 }}>Nếu không thể quét mã, hãy nhập khóa bí mật:</div>
-                  <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, background: '#F8FAFC', padding: '4px 10px', borderRadius: 6, border: '1px solid #E2E8F0' }}>
-                    <code style={{ fontSize: 13, fontWeight: 700, color: '#0F172A', letterSpacing: '1px' }}>
+                  <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginBottom: 4 }}>Nếu không thể quét mã, hãy nhập khóa bí mật:</div>
+                  <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, background: 'var(--bg-subtle, #F8FAFC)', padding: '4px 10px', borderRadius: 6, border: '1px solid var(--border-color, #E2E8F0)' }}>
+                    <code style={{ fontSize: 13, fontWeight: 400, color: 'var(--text-primary, #0F172A)', letterSpacing: '1px' }}>
                       {secretKey}
                     </code>
                     <Button icon={<CopyOutlined />} onClick={() => handleCopy(secretKey, 'khóa bí mật')} style={{ borderRadius: 6 }} />
@@ -797,7 +796,7 @@ export const TwoStepVerificationModule: React.FC = () => {
 
           {setupStep === 2 && (
             <div>
-              <div style={{ fontSize: 13, color: '#334155', lineHeight: 1.5, marginBottom: 12 }}>
+              <div style={{ fontSize: 13, color: 'var(--text-secondary, #475569)', lineHeight: 1.5, marginBottom: 12 }}>
                 Nhập mã OTP 6 số từ ứng dụng Authenticator:
               </div>
 
@@ -819,7 +818,7 @@ export const TwoStepVerificationModule: React.FC = () => {
                         width: 44,
                         height: 48,
                         fontSize: 20,
-                        fontWeight: 700,
+                        fontWeight: 400,
                         textAlign: 'center',
                         border: digit ? '2px solid #009688' : '1px solid #CBD5E1',
                         borderRadius: 8,
@@ -836,7 +835,7 @@ export const TwoStepVerificationModule: React.FC = () => {
                     {otpError}
                   </div>
                 )}
-                <div style={{ fontSize: 12, color: '#64748B', textAlign: 'center', marginTop: 12, background: '#F0FDFA', border: '1px solid #CCFBF1', borderRadius: 6, padding: '6px 12px' }}>
+                <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', textAlign: 'center', marginTop: 12, background: '#F0FDFA', border: '1px solid #CCFBF1', borderRadius: 6, padding: '6px 12px' }}>
                   <span>Quét mã bằng ứng dụng xác thực như Google Authenticator hoặc Authy. Mã OTP chỉ được máy chủ xác minh.</span>
                 </div>
               </div>
@@ -858,7 +857,7 @@ export const TwoStepVerificationModule: React.FC = () => {
             <div>
               <div style={{ textAlign: 'center', padding: '16px 0' }}>
                 <CheckCircleFilled style={{ fontSize: 44, color: '#16A34A', marginBottom: 10 }} />
-                <div style={{ fontSize: 16, fontWeight: 700, color: '#0F172A' }}>
+                <div style={{ fontSize: 16, fontWeight: 400, color: 'var(--text-primary, #0F172A)' }}>
                   Kích Hoạt Authenticator Thành Công!
                 </div>
               </div>
@@ -866,7 +865,7 @@ export const TwoStepVerificationModule: React.FC = () => {
                 <Button
                   type="primary"
                   onClick={handleCompleteSetup}
-                  style={{ backgroundColor: '#009688', borderColor: '#009688', fontWeight: 600, borderRadius: 8 }}
+                  style={{ backgroundColor: '#009688', borderColor: '#009688', fontWeight: 400, borderRadius: 8 }}
                 >
                   Hoàn tất
                 </Button>
@@ -884,9 +883,9 @@ export const TwoStepVerificationModule: React.FC = () => {
   if (subRoute === 'phone' || subRoute === 'email') {
     return (
       <div style={centeredContainerStyle}>
-        <div style={{ width: '100%', maxWidth: 680, background: '#FFFFFF', borderRadius: 8, border: '1px solid #E2E8F0', padding: 24, boxSizing: 'border-box' }}>
-          <div style={{ fontSize: 15, color: '#0F172A', marginBottom: 8 }}>{subRoute === 'phone' ? 'Mã xác minh qua SMS' : 'Mã xác minh qua email'}</div>
-          <div style={{ fontSize: 13, color: '#475569', lineHeight: 1.6, marginBottom: 16 }}>
+        <div style={{ width: '100%', maxWidth: 680, background: 'var(--bg-surface, #FFFFFF)', borderRadius: 8, border: '1px solid var(--border-color, #E2E8F0)', padding: 24, boxSizing: 'border-box' }}>
+          <div style={{ fontSize: 15, color: 'var(--text-primary, #0F172A)', marginBottom: 8 }}>{subRoute === 'phone' ? 'Mã xác minh qua SMS' : 'Mã xác minh qua email'}</div>
+          <div style={{ fontSize: 13, color: 'var(--text-secondary, #475569)', lineHeight: 1.6, marginBottom: 16 }}>
             Hệ thống chưa kết nối dịch vụ gửi {subRoute === 'phone' ? 'SMS' : 'email'} nên chưa dùng được cách xác minh này. Hãy bật ứng dụng xác thực hoặc đăng ký khóa truy cập.
           </div>
           <Button icon={<ArrowLeftOutlined />} onClick={() => navigate(basePath)}>Quay lại Bước thứ hai</Button>
@@ -902,7 +901,7 @@ export const TwoStepVerificationModule: React.FC = () => {
           <Button
             icon={<ArrowLeftOutlined />}
             onClick={() => navigate(basePath)}
-            style={{ borderRadius: 8, fontWeight: 500 }}
+            style={{ borderRadius: 8, fontWeight: 400 }}
           >
             Quay lại Bước thứ hai
           </Button>
@@ -912,33 +911,33 @@ export const TwoStepVerificationModule: React.FC = () => {
           style={{
             width: '100%',
             maxWidth: 680,
-            background: '#FFFFFF',
+            background: 'var(--bg-surface, #FFFFFF)',
             borderRadius: 8,
-            border: '1px solid #E2E8F0',
+            border: '1px solid var(--border-color, #E2E8F0)',
             boxShadow: '0 1px 3px rgba(0, 0, 0, 0.04)',
             padding: 24,
             boxSizing: 'border-box',
           }}
         >
-          <div style={{ fontSize: 16, fontWeight: 700, color: '#0F172A', marginBottom: 20, display: 'flex', alignItems: 'center' }}>
+          <div style={{ fontSize: 16, fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginBottom: 20, display: 'flex', alignItems: 'center' }}>
             <NumberOutlined style={{ color: '#009688', fontSize: 18, marginRight: 8 }} />
             Mã Khôi Phục Dự Phòng
           </div>
 
           {backupCodes.length === 0 ? (
-            <div style={{ textAlign: 'center', padding: '32px 16px', background: '#F8FAFC', borderRadius: 8, border: '1px dashed #CBD5E1', marginBottom: 20 }}>
+            <div style={{ textAlign: 'center', padding: '32px 16px', background: 'var(--bg-subtle, #F8FAFC)', borderRadius: 8, border: '1px dashed #CBD5E1', marginBottom: 20 }}>
               <NumberOutlined style={{ fontSize: 38, color: '#94A3B8', marginBottom: 12 }} />
-              <div style={{ fontSize: 15, fontWeight: 700, color: '#0F172A', marginBottom: 6 }}>
+              <div style={{ fontSize: 15, fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginBottom: 6 }}>
                 {backupCodeCount > 0 ? `Còn ${backupCodeCount} mã dự phòng` : 'Chưa có mã khôi phục dự phòng'}
               </div>
-              <div style={{ fontSize: 13, color: '#64748B', maxWidth: 440, margin: '0 auto 16px', lineHeight: 1.5 }}>
+              <div style={{ fontSize: 13, color: 'var(--text-muted, #64748B)', maxWidth: 440, margin: '0 auto 16px', lineHeight: 1.5 }}>
                 {backupCodeCount > 0 ? 'Máy chủ chỉ lưu bản băm nên không thể hiển thị lại các mã đã tạo. Bạn có thể tạo bộ mã mới; các mã cũ sẽ mất hiệu lực.' : 'Mã dự phòng dùng để đăng nhập khi bạn không thể truy cập ứng dụng Authenticator. Mỗi mã chỉ dùng được 1 lần.'}
               </div>
               <Button
                 type="primary"
                 onClick={handleRegenerateCodes}
                 disabled={!isEnabled}
-                style={{ backgroundColor: '#009688', borderColor: '#009688', borderRadius: 8, fontWeight: 600, padding: '0 20px' }}
+                style={{ backgroundColor: '#009688', borderColor: '#009688', borderRadius: 8, fontWeight: 400, padding: '0 20px' }}
               >
                 {backupCodeCount > 0 ? 'Tạo bộ mã mới' : 'Tạo 10 mã dự phòng'}
               </Button>
@@ -960,13 +959,13 @@ export const TwoStepVerificationModule: React.FC = () => {
                     onClick={() => handleCopy(code, `mã ${code}`)}
                     style={{
                       padding: '10px 12px',
-                      background: '#FFFFFF',
+                      background: 'var(--bg-surface, #FFFFFF)',
                       border: '1px solid #CBD5E1',
                       borderRadius: 6,
                       fontFamily: 'monospace',
                       fontSize: 13.5,
-                      fontWeight: 700,
-                      color: '#0F172A',
+                      fontWeight: 400,
+                      color: 'var(--text-primary, #0F172A)',
                       textAlign: 'center',
                       cursor: 'pointer',
                       userSelect: 'all',
@@ -1018,7 +1017,7 @@ export const TwoStepVerificationModule: React.FC = () => {
         <Button
           icon={<ArrowLeftOutlined />}
           onClick={() => navigate(backPath)}
-          style={{ borderRadius: 8, fontWeight: 500 }}
+          style={{ borderRadius: 8, fontWeight: 400 }}
         >
           Quay lại Cài đặt Bảo mật
         </Button>
@@ -1028,15 +1027,15 @@ export const TwoStepVerificationModule: React.FC = () => {
         style={{
           width: '100%',
           maxWidth: 680,
-          background: '#FFFFFF',
+          background: 'var(--bg-surface, #FFFFFF)',
           borderRadius: 8,
-          border: '1px solid #E2E8F0',
+          border: '1px solid var(--border-color, #E2E8F0)',
           boxShadow: '0 1px 3px rgba(0, 0, 0, 0.04)',
           overflow: 'hidden',
         }}
       >
         <div style={{ padding: '18px 24px' }}>
-          <div style={{ fontSize: 17, fontWeight: 700, color: '#0F172A', letterSpacing: '-0.2px' }}>
+          <div style={{ fontSize: 17, fontWeight: 400, color: 'var(--text-primary, #0F172A)', letterSpacing: '-0.2px' }}>
             Bước thứ hai
           </div>
         </div>
@@ -1073,7 +1072,7 @@ export const TwoStepVerificationModule: React.FC = () => {
                 >
                   {item.icon}
                 </div>
-                <span style={{ fontSize: 14, fontWeight: 600, color: '#0F172A' }}>
+                <span style={{ fontSize: 14, fontWeight: 400, color: 'var(--text-primary, #0F172A)' }}>
                   {item.title}
                 </span>
               </div>
@@ -1094,7 +1093,7 @@ export const TwoStepVerificationModule: React.FC = () => {
             borderRadius: 6,
             height: 38,
             padding: '0 16px',
-            fontWeight: 500,
+            fontWeight: 400,
             fontSize: 13,
             border: isEnabled ? '1px solid #FF4D4F' : 'none',
             color: isEnabled ? '#FF4D4F' : '#FFFFFF',

@@ -143,11 +143,11 @@ export const PlanReportsModule: React.FC = () => {
       key: 'department',
       render: (_: any, record: PlanReportItem) => (
         <div>
-          <div style={{ fontWeight: 700, color: '#0F172A', fontSize: 13.5 }}>
+          <div style={{ fontWeight: 400, color: 'var(--text-primary, #0F172A)', fontSize: 13.5 }}>
             {record.department}
           </div>
-          <div style={{ fontSize: 11.5, color: '#64748B', marginTop: 2 }}>
-            Chủ trì: <strong>{record.leader}</strong>
+          <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>
+            Chủ trì: <span>{record.leader}</span>
           </div>
         </div>
       ),
@@ -159,7 +159,7 @@ export const PlanReportsModule: React.FC = () => {
         const pct = record.totalPlans ? Math.round((record.completedPlans / record.totalPlans) * 100) : null;
         return (
           <div>
-            <span style={{ fontWeight: 700, color: '#1E40AF' }}>
+            <span style={{ fontWeight: 400, color: '#009688' }}>
               {record.completedPlans} / {record.totalPlans} kế hoạch{pct === null ? '' : ` · ${pct}%`}
             </span>
             {pct !== null && <div style={{ width: 120, background: '#E2E8F0', height: 5, borderRadius: 3, marginTop: 4 }}>
@@ -173,20 +173,20 @@ export const PlanReportsModule: React.FC = () => {
       title: 'Ngân sách phê duyệt',
       dataIndex: 'approvedBudget',
       key: 'approvedBudget',
-      render: (val: number | null) => <span style={{ fontWeight: 600 }}>{val === null ? 'Chưa có dữ liệu' : `${val.toLocaleString('vi-VN')} ₫`}</span>,
+      render: (val: number | null) => <span style={{ fontWeight: 400 }}>{val === null ? 'Chưa có dữ liệu' : `${val.toLocaleString('vi-VN')} ₫`}</span>,
     },
     {
       title: 'Chi phí thực tế',
       dataIndex: 'actualSpent',
       key: 'actualSpent',
-      render: (val: number | null) => <span style={{ fontWeight: 600, color: '#334155' }}>{val === null ? 'Chưa có dữ liệu' : `${val.toLocaleString('vi-VN')} ₫`}</span>,
+      render: (val: number | null) => <span style={{ fontWeight: 400, color: 'var(--text-secondary, #475569)' }}>{val === null ? 'Chưa có dữ liệu' : `${val.toLocaleString('vi-VN')} ₫`}</span>,
     },
     {
       title: 'Chênh lệch tiết kiệm',
       dataIndex: 'variance',
       key: 'variance',
       render: (val: number | null) => (
-        <span style={{ color: val === null ? '#64748B' : val >= 0 ? '#16A34A' : '#DC2626', fontWeight: 700 }}>
+        <span style={{ color: val === null ? '#64748B' : val >= 0 ? '#16A34A' : '#DC2626', fontWeight: 400 }}>
           {val === null ? 'Chưa có dữ liệu' : val >= 0 ? `Còn ${val.toLocaleString('vi-VN')} ₫` : `Vượt ${Math.abs(val).toLocaleString('vi-VN')} ₫`}
         </span>
       ),
@@ -196,7 +196,7 @@ export const PlanReportsModule: React.FC = () => {
       dataIndex: 'progressScore',
       key: 'progressScore',
       render: (score: number | null) => (
-        <span style={{ fontWeight: 800, color: '#009688', fontSize: 13.5 }}>
+        <span style={{ fontWeight: 400, color: '#009688', fontSize: 13.5 }}>
           {score === null ? 'Chưa có dữ liệu' : `${score}%`}
         </span>
       ),
@@ -217,7 +217,6 @@ export const PlanReportsModule: React.FC = () => {
       width: 100,
       render: (_: any, record: PlanReportItem) => (
         <Button
-          size="small"
           icon={<EyeOutlined />}
           onClick={() => {
             setSelectedItem(record);
@@ -234,35 +233,35 @@ export const PlanReportsModule: React.FC = () => {
     <div style={{ padding: '16px 10px', width: '100%', boxSizing: 'border-box' }}>
       {/* Summary cards */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 14, marginBottom: 16 }}>
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Tổng ngân sách phê duyệt</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#009688', marginTop: 4 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Tổng ngân sách phê duyệt</div>
+          <div style={{ fontSize: 24, fontWeight: 400, color: '#009688', marginTop: 4 }}>
             {budgetDepartments ? `${(totalBudget / 1000000000).toFixed(2)} tỷ đồng` : 'Chưa có dữ liệu'}
           </div>
           <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>{budgetDepartments} đơn vị có ngân sách</div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Thực tế giải ngân</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#1E40AF', marginTop: 4 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Thực tế giải ngân</div>
+          <div style={{ fontSize: 24, fontWeight: 400, color: '#009688', marginTop: 4 }}>
             {spendDepartments ? `${(totalSpent / 1000000000).toFixed(2)} tỷ đồng` : 'Chưa có dữ liệu'}
           </div>
-          <div style={{ fontSize: 11.5, color: '#1E40AF', marginTop: 2 }}>
+          <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>
             {spendDepartments} đơn vị có số giải ngân{totalBudget > 0 ? ` · ${Math.round((totalSpent / totalBudget) * 100)}% ngân sách` : ''}
           </div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Chênh lệch ngân sách</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: totalVariance >= 0 ? '#16A34A' : '#DC2626', marginTop: 4 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Chênh lệch ngân sách</div>
+          <div style={{ fontSize: 24, fontWeight: 400, color: totalVariance >= 0 ? '#16A34A' : '#DC2626', marginTop: 4 }}>
             {varianceDepartments ? `${totalVariance.toLocaleString('vi-VN')} ₫` : 'Chưa có dữ liệu'}
           </div>
-          <div style={{ fontSize: 11.5, color: '#64748B', marginTop: 2 }}>{varianceDepartments} đơn vị có đủ ngân sách và chi phí</div>
+          <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>{varianceDepartments} đơn vị có đủ ngân sách và chi phí</div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Tiến độ công việc bình quân</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#7C3AED', marginTop: 4 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Tiến độ công việc bình quân</div>
+          <div style={{ fontSize: 24, fontWeight: 400, color: '#7C3AED', marginTop: 4 }}>
             {avgProgress === null ? 'Chưa có dữ liệu' : `${avgProgress}%`}
           </div>
           <div style={{ fontSize: 11.5, color: '#7C3AED', marginTop: 2 }}>{progressDepartments} đơn vị có tiến độ ghi nhận</div>
@@ -281,13 +280,12 @@ export const PlanReportsModule: React.FC = () => {
           ].map((tab) => (
             <Button
               key={tab.key}
-              size="small"
               onClick={() => setFilterTab(tab.key as any)}
               style={{
                 backgroundColor: filterTab === tab.key ? '#E0F2F1' : '#FFFFFF',
                 borderColor: filterTab === tab.key ? '#009688' : '#CBD5E1',
                 color: filterTab === tab.key ? '#00796B' : '#475569',
-                fontWeight: filterTab === tab.key ? 700 : 500,
+                fontWeight: 400,
               }}
             >
               {tab.label}
@@ -364,12 +362,12 @@ export const PlanReportsModule: React.FC = () => {
       >
         {selectedItem && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-            <div style={{ background: '#F8FAFC', padding: 16, borderRadius: 8, border: '1px solid #E2E8F0' }}>
+            <div style={{ background: 'var(--bg-subtle, #F8FAFC)', padding: 16, borderRadius: 8, border: '1px solid var(--border-color, #E2E8F0)' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <div>
-                  <div style={{ fontSize: 17, fontWeight: 800, color: '#0F172A' }}>{selectedItem.department}</div>
-                  <div style={{ fontSize: 12.5, color: '#64748B', marginTop: 3 }}>
-                    Chủ trì quản trị: <strong>{selectedItem.leader}</strong>
+                  <div style={{ fontSize: 17, fontWeight: 400, color: 'var(--text-primary, #0F172A)' }}>{selectedItem.department}</div>
+                  <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', marginTop: 3 }}>
+                    Chủ trì quản trị: <span>{selectedItem.leader}</span>
                   </div>
                 </div>
                 <Tag color={selectedItem.evaluation === 'Hoàn thành' ? 'success' : selectedItem.evaluation === 'Đang triển khai' ? 'processing' : 'default'}>
@@ -380,9 +378,9 @@ export const PlanReportsModule: React.FC = () => {
 
             {/* Financial & KPI Summary */}
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-              <div style={{ padding: 12, background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8 }}>
-                <div style={{ fontSize: 11.5, color: '#64748B' }}>Ngân sách kế hoạch</div>
-                <div style={{ fontSize: 16, fontWeight: 700, color: '#0F172A', marginTop: 4 }}>
+              <div style={{ padding: 12, background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8 }}>
+                <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)' }}>Ngân sách kế hoạch</div>
+                <div style={{ fontSize: 16, fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginTop: 4 }}>
                   {selectedItem.approvedBudget === null ? 'Chưa có dữ liệu' : `${selectedItem.approvedBudget.toLocaleString('vi-VN')} ₫`}
                 </div>
                 <div style={{ fontSize: 11, color: '#16A34A', marginTop: 2 }}>
@@ -390,12 +388,12 @@ export const PlanReportsModule: React.FC = () => {
                 </div>
               </div>
 
-              <div style={{ padding: 12, background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8 }}>
-                <div style={{ fontSize: 11.5, color: '#64748B' }}>Thực tế giải ngân</div>
-                <div style={{ fontSize: 16, fontWeight: 700, color: '#1E40AF', marginTop: 4 }}>
+              <div style={{ padding: 12, background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8 }}>
+                <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)' }}>Thực tế giải ngân</div>
+                <div style={{ fontSize: 16, fontWeight: 400, color: '#009688', marginTop: 4 }}>
                   {selectedItem.actualSpent === null ? 'Chưa có dữ liệu' : `${selectedItem.actualSpent.toLocaleString('vi-VN')} ₫`}
                 </div>
-                <div style={{ fontSize: 11, color: '#64748B', marginTop: 2 }}>
+                <div style={{ fontSize: 11, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>
                   {selectedItem.actualSpent !== null && selectedItem.approvedBudget !== null && selectedItem.approvedBudget > 0
                     ? `Đã sử dụng ${Math.round((selectedItem.actualSpent / selectedItem.approvedBudget) * 100)}% ngân sách`
                     : 'Chưa đủ dữ liệu để tính tỷ lệ'}
@@ -404,10 +402,10 @@ export const PlanReportsModule: React.FC = () => {
             </div>
 
             {/* Progress Bar */}
-            <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 14 }}>
+            <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12.5, marginBottom: 6 }}>
-                <span style={{ fontWeight: 600, color: '#334155' }}>Tiến độ hoàn thành kế hoạch</span>
-                <span style={{ fontWeight: 700, color: '#009688' }}>
+                <span style={{ fontWeight: 400, color: 'var(--text-secondary, #475569)' }}>Tiến độ hoàn thành kế hoạch</span>
+                <span style={{ fontWeight: 400, color: '#009688' }}>
                   {selectedItem.completedPlans} / {selectedItem.totalPlans} kế hoạch
                   {selectedItem.totalPlans ? ` · ${Math.round((selectedItem.completedPlans / selectedItem.totalPlans) * 100)}%` : ''}
                 </span>
@@ -426,7 +424,7 @@ export const PlanReportsModule: React.FC = () => {
 
             {/* Sub-projects list */}
             <div>
-              <div style={{ fontSize: 13.5, fontWeight: 700, color: '#0F172A', marginBottom: 10, display: 'flex', alignItems: 'center', gap: 6 }}>
+              <div style={{ fontSize: 13.5, fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginBottom: 10, display: 'flex', alignItems: 'center', gap: 6 }}>
                 <ProjectOutlined style={{ color: '#009688' }} /> Danh Mục Dự Án Chiến Lược ({selectedItem.projects.length})
               </div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
@@ -434,21 +432,21 @@ export const PlanReportsModule: React.FC = () => {
                   <div
                     key={i}
                     style={{
-                      border: '1px solid #E2E8F0',
+                      border: '1px solid var(--border-color, #E2E8F0)',
                       borderRadius: 6,
                       padding: '10px 14px',
-                      background: '#FFFFFF',
+                      background: 'var(--bg-surface, #FFFFFF)',
                     }}
                   >
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
                       <div>
-                        <div style={{ fontSize: 11, fontWeight: 700, color: '#009688' }}>{prj.code}</div>
-                        <div style={{ fontSize: 13, fontWeight: 600, color: '#0F172A', marginTop: 2 }}>{prj.name}</div>
+                        <div style={{ fontSize: 11, fontWeight: 400, color: '#009688' }}>{prj.code}</div>
+                        <div style={{ fontSize: 13, fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginTop: 2 }}>{prj.name}</div>
                       </div>
                       <Tag color={prj.status === 'Hoàn thành' ? 'success' : 'processing'}>{prj.status}</Tag>
                     </div>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11.5, color: '#64748B', marginTop: 8 }}>
-                      <span>Ngân sách kế hoạch: <strong>{prj.budget === null ? 'Chưa có dữ liệu' : `${prj.budget.toLocaleString('vi-VN')} ₫`}</strong></span>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11.5, color: 'var(--text-muted, #64748B)', marginTop: 8 }}>
+                      <span>Ngân sách kế hoạch: <span>{prj.budget === null ? 'Chưa có dữ liệu' : `${prj.budget.toLocaleString('vi-VN')} ₫`}</span></span>
                     </div>
                   </div>
                 ))}
@@ -490,7 +488,7 @@ export const PlanReportsModule: React.FC = () => {
           <Form.Item name="department" label="Khối hoặc đơn vị" rules={[{ required: true, message: 'Chọn đơn vị có dữ liệu.' }]}>
             <Select options={data.map((item) => ({ label: item.department, value: item.department }))} placeholder="Chọn đơn vị" />
           </Form.Item>
-          <div style={{ color: '#64748B', fontSize: 12, marginBottom: 16 }}>
+          <div style={{ color: 'var(--text-muted, #64748B)', fontSize: 12, marginBottom: 16 }}>
             Báo cáo sẽ lưu ảnh chụp số liệu hiện có cho {period === 'all' ? 'tất cả kỳ' : `năm ${period}`}.
           </div>
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 16 }}>

@@ -252,33 +252,33 @@ export const WorkflowsModule: React.FC = () => {
     <div style={{ padding: '16px 10px', width: '100%', boxSizing: 'border-box' }}>
       {/* KPI Cards Top Header */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 14, marginBottom: 16 }}>
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 16 }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Quy trình nghiệp vụ số hóa</div>
-          <div style={{ fontSize: 22, fontWeight: 800, color: '#009688', marginTop: 4 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 16 }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Quy trình nghiệp vụ số hóa</div>
+          <div style={{ fontSize: 22, fontWeight: 400, color: '#009688', marginTop: 4 }}>
             {totalWorkflows} quy trình chuẩn
           </div>
           <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>Cấu hình các cấp phê duyệt</div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 16 }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Trạng thái đang kích hoạt</div>
-          <div style={{ fontSize: 22, fontWeight: 800, color: '#16A34A', marginTop: 4 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 16 }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Trạng thái đang kích hoạt</div>
+          <div style={{ fontSize: 22, fontWeight: 400, color: '#16A34A', marginTop: 4 }}>
             {activeCount}/{totalWorkflows} luồng hoạt động
           </div>
           <div style={{ fontSize: 11.5, color: '#16A34A', marginTop: 2 }}>Trạng thái được lưu trên máy chủ</div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 16 }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Tổng hồ sơ đang xử lý và đã duyệt</div>
-          <div style={{ fontSize: 22, fontWeight: 800, color: '#2563EB', marginTop: 4 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 16 }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Tổng hồ sơ đang xử lý và đã duyệt</div>
+          <div style={{ fontSize: 22, fontWeight: 400, color: '#009688', marginTop: 4 }}>
             {totalRuns} lượt xử lý
           </div>
-          <div style={{ fontSize: 11.5, color: '#2563EB', marginTop: 2 }}>Tỷ lệ duyệt: {avgPassRate}%</div>
+          <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>Tỷ lệ duyệt: {avgPassRate}%</div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 16 }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Cam kết thời gian chuẩn</div>
-          <div style={{ fontSize: 22, fontWeight: 800, color: '#D97706', marginTop: 4 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 16 }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Cam kết thời gian chuẩn</div>
+          <div style={{ fontSize: 22, fontWeight: 400, color: '#D97706', marginTop: 4 }}>
             ~{avgSLA} Giờ / Quy trình
           </div>
           <div style={{ fontSize: 11.5, color: '#D97706', marginTop: 2 }}>Theo SLA đã cấu hình</div>
@@ -346,44 +346,44 @@ export const WorkflowsModule: React.FC = () => {
           dataSource={filteredData}
           columns={[
             {
-              title: 'Mã & Phân nhóm',
+              title: 'Mã và Phân nhóm',
               key: 'code',
               width: 180,
               render: (_: any, r: WorkflowBlueprintItem) => (
                 <div>
-                  <span style={{ fontWeight: 700, color: '#009688', display: 'flex', alignItems: 'center', gap: 6 }}>
+                  <span style={{ fontWeight: 400, color: '#009688', display: 'flex', alignItems: 'center', gap: 6 }}>
                     <BranchesOutlined /> {r.workflowCode}
                   </span>
                   <Tag color="cyan" style={{ marginTop: 3, fontSize: 11 }}>
                     {r.category.split(' ')[0]}
                   </Tag>
-                  <span style={{ fontSize: 10.5, color: '#64748B', display: 'block', marginTop: 1 }}>{r.version}</span>
+                  <span style={{ fontSize: 10.5, color: 'var(--text-muted, #64748B)', display: 'block', marginTop: 1 }}>{r.version}</span>
                 </div>
               ),
             },
             {
-              title: 'Tên quy trình & Mô tả luồng',
+              title: 'Tên quy trình và Mô tả luồng',
               key: 'info',
               render: (_: any, r: WorkflowBlueprintItem) => (
                 <div>
-                  <strong style={{ color: '#0F172A', fontSize: 13.5 }}>{r.workflowName}</strong>
-                  <div style={{ fontSize: 12, color: '#64748B', marginTop: 2 }}>{r.description}</div>
-                  <div style={{ fontSize: 11.5, color: '#2563EB', marginTop: 2 }}>
-                    Phạm vi: <strong>{r.scope}</strong> · Người thiết kế: <em>{r.createdBy}</em>
+                  <span style={{ color: 'var(--text-primary, #0F172A)', fontSize: 13.5 }}>{r.workflowName}</span>
+                  <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>{r.description}</div>
+                  <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>
+                    Phạm vi: <span>{r.scope}</span> · Người thiết kế: <em>{r.createdBy}</em>
                   </div>
                 </div>
               ),
             },
             {
-              title: 'Số cấp duyệt & SLA',
+              title: 'Số cấp duyệt và SLA',
               key: 'flow',
               width: 190,
               render: (_: any, r: WorkflowBlueprintItem) => (
                 <div style={{ fontSize: 12 }}>
-                  <div style={{ fontWeight: 700, color: '#0F172A', display: 'flex', alignItems: 'center', gap: 4 }}>
+                  <div style={{ fontWeight: 400, color: 'var(--text-primary, #0F172A)', display: 'flex', alignItems: 'center', gap: 4 }}>
                     <SafetyCertificateOutlined style={{ color: '#009688' }} /> {r.totalSteps} Cấp phê duyệt
                   </div>
-                  <div style={{ color: '#D97706', fontWeight: 600, marginTop: 2 }}>
+                  <div style={{ color: '#D97706', fontWeight: 400, marginTop: 2 }}>
                     <ClockCircleOutlined /> SLA: &le; {r.slaTargetHours} Giờ
                   </div>
                   {r.applicableBudgetLimit > 0 && (
@@ -395,18 +395,18 @@ export const WorkflowsModule: React.FC = () => {
               ),
             },
             {
-              title: 'Lượt chạy & Tỷ lệ duyệt',
+              title: 'Lượt chạy và Tỷ lệ duyệt',
               key: 'runs',
               width: 170,
               render: (_: any, r: WorkflowBlueprintItem) => (
                 <div>
-                  <div style={{ fontSize: 12, fontWeight: 700, color: '#2563EB' }}>
+                  <div style={{ fontSize: 12, fontWeight: 400, color: '#009688' }}>
                     {r.totalCompletedCount} lượt hoàn tất
                   </div>
                   <div style={{ fontSize: 11.5, color: '#16A34A', marginTop: 2 }}>
-                    Tỷ lệ đạt: <strong>{r.passRate}%</strong>
+                    Tỷ lệ đạt: <span>{r.passRate}%</span>
                   </div>
-                  <div style={{ fontSize: 11, color: '#64748B', marginTop: 1 }}>
+                  <div style={{ fontSize: 11, color: 'var(--text-muted, #64748B)', marginTop: 1 }}>
                     {r.activeInstancesCount} hồ sơ đang xử lý
                   </div>
                 </div>
@@ -431,7 +431,6 @@ export const WorkflowsModule: React.FC = () => {
               render: (_: any, r: WorkflowBlueprintItem) => (
                 <div style={{ display: 'flex', gap: 6 }}>
                   <Button
-                    size="small"
                     icon={<EyeOutlined />}
                     onClick={() => {
                       setDetailItem(r);
@@ -443,7 +442,6 @@ export const WorkflowsModule: React.FC = () => {
                   </Button>
                   <Tooltip title={r.status === 'Đang áp dụng' ? 'Tạm ngưng quy trình' : 'Kích hoạt quy trình'}>
                     <Button
-                      size="small"
                       icon={r.status === 'Đang áp dụng' ? <PauseCircleOutlined /> : <PlayCircleOutlined />}
                       onClick={() => handleToggleStatus(r)}
                       style={{ color: r.status === 'Đang áp dụng' ? '#D97706' : '#009688' }}
@@ -498,12 +496,12 @@ export const WorkflowsModule: React.FC = () => {
             </Form.Item>
           </div>
 
-          <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 12, marginTop: 4 }}>
-            <div style={{ fontWeight: 700, color: '#0F172A', marginBottom: 10 }}>Người chịu trách nhiệm ở từng cấp</div>
+          <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 12, marginTop: 4 }}>
+            <div style={{ fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginBottom: 10 }}>Người chịu trách nhiệm ở từng cấp</div>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
               {assignedApproverIds.map((approverId, index) => (
                 <div key={`approver-level-${index + 1}`}>
-                  <div style={{ fontSize: 12, color: '#475569', marginBottom: 4 }}>Cấp {index + 1}</div>
+                  <div style={{ fontSize: 12, color: 'var(--text-secondary, #475569)', marginBottom: 4 }}>Cấp {index + 1}</div>
                   <Select
                     aria-label={`Người phê duyệt cấp ${index + 1}`}
                     value={approverId || undefined}
@@ -550,9 +548,9 @@ export const WorkflowsModule: React.FC = () => {
             </Form.Item>
           </div>
 
-          <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 12, marginTop: 4 }}>
+          <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 12, marginTop: 4 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
-              <div style={{ fontWeight: 700, color: '#0F172A' }}>Trường biểu mẫu gửi hồ sơ</div>
+              <div style={{ fontWeight: 400, color: 'var(--text-primary, #0F172A)' }}>Trường biểu mẫu gửi hồ sơ</div>
               <Button
                 icon={<PlusOutlined />}
                 disabled={workflowFormFields.length >= 40}
@@ -610,7 +608,7 @@ export const WorkflowsModule: React.FC = () => {
                 </div>
               ))}
             </div>
-            <div style={{ fontSize: 11.5, color: '#64748B', marginTop: 8 }}>
+            <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)', marginTop: 8 }}>
               Các trường này sẽ xuất hiện trong biểu mẫu gửi và được kiểm tra khi lưu hồ sơ.
             </div>
           </div>
@@ -634,52 +632,52 @@ export const WorkflowsModule: React.FC = () => {
         {detailItem && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
             {/* Header Document */}
-            <div style={{ background: '#F8FAFC', padding: 14, borderRadius: 8, border: '1px solid #E2E8F0' }}>
+            <div style={{ background: 'var(--bg-subtle, #F8FAFC)', padding: 14, borderRadius: 8, border: '1px solid var(--border-color, #E2E8F0)' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
                 <div>
-                  <div style={{ fontSize: 12, color: '#009688', fontWeight: 700 }}>{detailItem.workflowCode}</div>
-                  <div style={{ fontSize: 16, fontWeight: 700, color: '#0F172A', marginTop: 2 }}>{detailItem.workflowName}</div>
+                  <div style={{ fontSize: 12, color: '#009688', fontWeight: 400 }}>{detailItem.workflowCode}</div>
+                  <div style={{ fontSize: 16, fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginTop: 2 }}>{detailItem.workflowName}</div>
                 </div>
                 <Tag color={detailItem.status === 'Đang áp dụng' ? 'success' : 'default'}>{detailItem.status}</Tag>
               </div>
-              <div style={{ fontSize: 12, color: '#64748B', marginTop: 4 }}>
-                Phân nhóm: <strong>{detailItem.category}</strong> · Phiên bản: <strong>{detailItem.version}</strong>
+              <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 4 }}>
+                Phân nhóm: <span>{detailItem.category}</span> · Phiên bản: <span>{detailItem.version}</span>
               </div>
-              <div style={{ fontSize: 12, color: '#334155', marginTop: 4 }}>
+              <div style={{ fontSize: 12, color: 'var(--text-secondary, #475569)', marginTop: 4 }}>
                 {detailItem.description}
               </div>
             </div>
 
             {/* Performance Stats */}
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 10 }}>
-              <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 10, background: '#F0FDF4' }}>
+              <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 10, background: '#F0FDF4' }}>
                 <div style={{ fontSize: 11, color: '#166534' }}>LƯỢT ĐÃ DUYỆT</div>
-                <div style={{ fontSize: 18, fontWeight: 800, color: '#16A34A', marginTop: 2 }}>
+                <div style={{ fontSize: 18, fontWeight: 400, color: '#16A34A', marginTop: 2 }}>
                   {detailItem.totalCompletedCount} hồ sơ
                 </div>
-                <div style={{ fontSize: 11, color: '#64748B' }}>Tỷ lệ đạt: {detailItem.passRate}%</div>
+                <div style={{ fontSize: 11, color: 'var(--text-muted, #64748B)' }}>Tỷ lệ đạt: {detailItem.passRate}%</div>
               </div>
 
-              <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 10, background: '#EFF6FF' }}>
-                <div style={{ fontSize: 11, color: '#1E40AF' }}>CAM KẾT SLA</div>
-                <div style={{ fontSize: 18, fontWeight: 800, color: '#2563EB', marginTop: 2 }}>
+              <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 10, background: 'var(--color-accent-soft, #E0F2F1)' }}>
+                <div style={{ fontSize: 11, color: '#009688' }}>CAM KẾT SLA</div>
+                <div style={{ fontSize: 18, fontWeight: 400, color: '#009688', marginTop: 2 }}>
                   &le; {detailItem.slaTargetHours} Giờ
                 </div>
-                <div style={{ fontSize: 11, color: '#64748B' }}>{detailItem.totalSteps} Cấp thẩm quyền</div>
+                <div style={{ fontSize: 11, color: 'var(--text-muted, #64748B)' }}>{detailItem.totalSteps} Cấp thẩm quyền</div>
               </div>
 
-              <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 10, background: '#FFFBEB' }}>
+              <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 10, background: '#FFFBEB' }}>
                 <div style={{ fontSize: 11, color: '#B45309' }}>HẠN MỨC ÁP DỤNG</div>
-                <div style={{ fontSize: 16, fontWeight: 800, color: '#D97706', marginTop: 2 }}>
+                <div style={{ fontSize: 16, fontWeight: 400, color: '#D97706', marginTop: 2 }}>
                   {detailItem.applicableBudgetLimit > 0 ? `${detailItem.applicableBudgetLimit.toLocaleString('vi-VN')} ₫` : 'Không giới hạn'}
                 </div>
-                <div style={{ fontSize: 11, color: '#64748B' }}>Phạm vi: {detailItem.scope}</div>
+                <div style={{ fontSize: 11, color: 'var(--text-muted, #64748B)' }}>Phạm vi: {detailItem.scope}</div>
               </div>
             </div>
 
             {/* Multi-level Approval Flow Visual */}
-            <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 14 }}>
-              <div style={{ fontWeight: 700, color: '#0F172A', marginBottom: 12, display: 'flex', alignItems: 'center', gap: 6 }}>
+            <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14 }}>
+              <div style={{ fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginBottom: 12, display: 'flex', alignItems: 'center', gap: 6 }}>
                 <BranchesOutlined style={{ color: '#009688' }} /> Sơ Đồ Ma Trận Các Cấp Ký Duyệt ({detailItem.totalSteps} Cấp):
               </div>
 
@@ -692,9 +690,9 @@ export const WorkflowsModule: React.FC = () => {
                       alignItems: 'center',
                       justifyContent: 'space-between',
                       padding: '10px 12px',
-                      background: '#F8FAFC',
+                      background: 'var(--bg-subtle, #F8FAFC)',
                       borderRadius: 6,
-                      border: '1px solid #E2E8F0',
+                      border: '1px solid var(--border-color, #E2E8F0)',
                     }}
                   >
                     <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
@@ -708,18 +706,18 @@ export const WorkflowsModule: React.FC = () => {
                           display: 'flex',
                           alignItems: 'center',
                           justifyContent: 'center',
-                          fontWeight: 700,
+                          fontWeight: 400,
                           fontSize: 13,
                         }}
                       >
                         {step.level}
                       </div>
                       <div>
-                        <div style={{ fontSize: 13, fontWeight: 700, color: '#0F172A' }}>{step.roleName}</div>
-                        <div style={{ fontSize: 11.5, color: '#64748B' }}>
-                          Thẩm định mặc định: <strong>{step.defaultApprover}</strong>
+                        <div style={{ fontSize: 13, fontWeight: 400, color: 'var(--text-primary, #0F172A)' }}>{step.roleName}</div>
+                        <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)' }}>
+                          Thẩm định mặc định: <span>{step.defaultApprover}</span>
                         </div>
-                        <div style={{ fontSize: 11, color: '#64748B' }}>{step.canReject ? 'Được từ chối hoặc yêu cầu bổ sung' : 'Chỉ được phê duyệt'}</div>
+                        <div style={{ fontSize: 11, color: 'var(--text-muted, #64748B)' }}>{step.canReject ? 'Được từ chối hoặc yêu cầu bổ sung' : 'Chỉ được phê duyệt'}</div>
                       </div>
                     </div>
 
@@ -737,23 +735,23 @@ export const WorkflowsModule: React.FC = () => {
             </div>
 
             {/* Form Fields Definition */}
-            <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 14 }}>
-              <div style={{ fontWeight: 700, color: '#0F172A', marginBottom: 8, display: 'flex', alignItems: 'center', gap: 6 }}>
-                <FormOutlined style={{ color: '#2563EB' }} /> Cấu Trúc Form Nhập Liệu Khởi Tạo Yêu Cầu:
+            <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14 }}>
+              <div style={{ fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginBottom: 8, display: 'flex', alignItems: 'center', gap: 6 }}>
+                <FormOutlined style={{ color: '#009688' }} /> Cấu Trúc Form Nhập Liệu Khởi Tạo Yêu Cầu:
               </div>
               <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
-                <thead style={{ background: '#F8FAFC' }}>
+                <thead style={{ background: 'var(--bg-subtle, #F8FAFC)' }}>
                   <tr>
-                    <th style={{ padding: '6px 8px', textAlign: 'left', borderBottom: '1px solid #E2E8F0' }}>Tên trường dữ liệu</th>
-                    <th style={{ padding: '6px 8px', textAlign: 'left', borderBottom: '1px solid #E2E8F0' }}>Kiểu nhập liệu</th>
-                    <th style={{ padding: '6px 8px', textAlign: 'center', borderBottom: '1px solid #E2E8F0' }}>Bắt buộc</th>
+                    <th style={{ padding: '6px 8px', textAlign: 'left', borderBottom: '1px solid var(--border-color, #E2E8F0)' }}>Tên trường dữ liệu</th>
+                    <th style={{ padding: '6px 8px', textAlign: 'left', borderBottom: '1px solid var(--border-color, #E2E8F0)' }}>Kiểu nhập liệu</th>
+                    <th style={{ padding: '6px 8px', textAlign: 'center', borderBottom: '1px solid var(--border-color, #E2E8F0)' }}>Bắt buộc</th>
                   </tr>
                 </thead>
                 <tbody>
                   {workflowFieldsPager.pageItems.map((f, idx) => (
-                    <tr key={workflowFieldsPager.startIndex + idx} style={{ borderBottom: '1px solid #F1F5F9' }}>
+                    <tr key={workflowFieldsPager.startIndex + idx} style={{ borderBottom: '1px solid var(--border-color, #E2E8F0)' }}>
                       <td style={{ padding: '6px 8px' }}>{f.label}</td>
-                      <td style={{ padding: '6px 8px', color: '#64748B' }}>{f.type}</td>
+                      <td style={{ padding: '6px 8px', color: 'var(--text-muted, #64748B)' }}>{f.type}</td>
                       <td style={{ padding: '6px 8px', textAlign: 'center' }}>
                         {f.required ? <Tag color="error">Bắt buộc</Tag> : <Tag>Tùy chọn</Tag>}
                       </td>

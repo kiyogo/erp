@@ -40,13 +40,14 @@ class ErrorBoundary extends React.Component<{ children: React.ReactNode }, State
               onClick={() => window.location.reload()}
               style={{
                 marginTop: 12,
-                padding: '6px 14px',
+                height: 32,
+                padding: '4px 14px',
                 borderRadius: 6,
-                background: '#c0392b',
+                background: '#DC2626',
                 color: '#FFFFFF',
                 border: 'none',
                 cursor: 'pointer',
-                fontWeight: 600,
+                fontWeight: 400,
               }}
             >
               Tải lại trang

@@ -180,10 +180,10 @@ const Login: React.FC = () => {
       <div
         style={{
           width: 360,
-          background: '#FFFFFF',
+          background: 'var(--bg-surface, #FFFFFF)',
           borderRadius: 8,
           padding: '40px 36px',
-          border: '1px solid #E0E0E0',
+          border: '1px solid var(--border-color, #E2E8F0)',
           boxShadow: '0 4px 12px rgba(0, 0, 0, 0.03)',
         }}
       >
@@ -200,14 +200,14 @@ const Login: React.FC = () => {
               justifyContent: 'center',
             }}
           >
-            <span style={{ color: '#fff', fontWeight: 700, fontSize: 16 }}>K</span>
+            <span style={{ color: '#fff', fontWeight: 400, fontSize: 16 }}>K</span>
           </div>
-          <Title level={4} style={{ margin: 0, fontWeight: 700, letterSpacing: '0.02em' }}>
+          <Title level={4} style={{ margin: 0, fontWeight: 400, letterSpacing: '0.02em' }}>
             KIYOVN
           </Title>
         </div>
 
-        <Text style={{ color: '#757575', fontSize: 13, display: 'block', marginBottom: 20 }}>
+        <Text style={{ color: 'var(--text-muted, #64748B)', fontSize: 13, display: 'block', marginBottom: 20 }}>
           {mfaChallenge ? `Xác minh đăng nhập${mfaUser?.email ? ` · ${mfaUser.email}` : ''}` : 'Hệ thống Quản lý Doanh nghiệp KIYOVN'}
         </Text>
 
@@ -218,7 +218,7 @@ const Login: React.FC = () => {
         <form onSubmit={handleSubmit} autoComplete="off">
           {mfaChallenge ? (
             <div style={{ marginBottom: 16 }}>
-              <label htmlFor="login-mfa-code" style={{ display: 'block', fontSize: 13, color: '#374151', marginBottom: 6 }}>Mã từ ứng dụng xác thực hoặc mã dự phòng</label>
+              <label htmlFor="login-mfa-code" style={{ display: 'block', fontSize: 13, color: 'var(--text-secondary, #475569)', marginBottom: 6 }}>Mã từ ứng dụng xác thực hoặc mã dự phòng</label>
               <input
                 id="login-mfa-code"
                 type="text"
@@ -242,7 +242,7 @@ const Login: React.FC = () => {
                 border: '1px solid #D9D9D9',
                 borderRadius: 6,
                 padding: '6px 12px',
-                background: '#FFFFFF',
+                background: 'var(--bg-surface, #FFFFFF)',
               }}
             >
               <UserOutlined style={{ color: '#9CA3AF', marginRight: 8, fontSize: 14 }} />
@@ -259,7 +259,7 @@ const Login: React.FC = () => {
                   outline: 'none',
                   width: '100%',
                   fontSize: 13.5,
-                  color: '#111827',
+                  color: 'var(--text-primary, #0F172A)',
                 }}
               />
             </div>
@@ -273,7 +273,7 @@ const Login: React.FC = () => {
                 border: '1px solid #D9D9D9',
                 borderRadius: 6,
                 padding: '6px 12px',
-                background: '#FFFFFF',
+                background: 'var(--bg-surface, #FFFFFF)',
               }}
             >
               <LockOutlined style={{ color: '#9CA3AF', marginRight: 8, fontSize: 14 }} />
@@ -291,7 +291,7 @@ const Login: React.FC = () => {
                   outline: 'none',
                   width: '100%',
                   fontSize: 13.5,
-                  color: '#111827',
+                  color: 'var(--text-primary, #0F172A)',
                 }}
               />
             </div>
@@ -310,7 +310,7 @@ const Login: React.FC = () => {
               color: '#FFFFFF',
               border: 'none',
               fontSize: 14,
-              fontWeight: 600,
+              fontWeight: 400,
               cursor: 'pointer',
               display: 'flex',
               alignItems: 'center',
@@ -325,7 +325,7 @@ const Login: React.FC = () => {
           </button>
         </form>
 
-        {mfaChallenge && <button type="button" onClick={cancelMfaChallenge} style={{ width: '100%', marginTop: 10, border: 'none', background: 'transparent', color: '#64748B', cursor: 'pointer', fontSize: 13 }}>Quay lại đăng nhập</button>}
+        {mfaChallenge && <button type="button" onClick={cancelMfaChallenge} style={{ width: '100%', marginTop: 10, border: 'none', background: 'transparent', color: 'var(--text-muted, #64748B)', cursor: 'pointer', fontSize: 13 }}>Quay lại đăng nhập</button>}
 
         {!mfaChallenge && <div style={{ margin: '18px 0 14px', display: 'flex', alignItems: 'center', gap: 10 }}>
           <div style={{ flex: 1, height: 1, background: '#E5E7EB' }} />
@@ -342,7 +342,7 @@ const Login: React.FC = () => {
             width: '100%',
             height: 40,
             borderRadius: 6,
-            background: '#FFFFFF',
+            background: 'var(--bg-surface, #FFFFFF)',
             border: '1px solid #D1D5DB',
             cursor: 'pointer',
             display: 'flex',
@@ -362,7 +362,7 @@ const Login: React.FC = () => {
           }}
         >
           <img src="/google.png" alt="Google" style={{ width: 18, height: 18, objectFit: 'contain' }} />
-          <span style={{ fontSize: 13.5, fontWeight: 500, color: '#374151' }}>
+          <span style={{ fontSize: 13.5, fontWeight: 400, color: 'var(--text-secondary, #475569)' }}>
             Đăng nhập bằng Google
           </span>
         </button>}
@@ -373,12 +373,12 @@ const Login: React.FC = () => {
           disabled={loading}
           title="Đăng nhập bằng khóa truy cập"
           style={{
-            width: '100%', height: 40, borderRadius: 6, marginTop: 10, background: '#FFFFFF', border: '1px solid #D1D5DB', cursor: 'pointer',
+            width: '100%', height: 40, borderRadius: 6, marginTop: 10, background: 'var(--bg-surface, #FFFFFF)', border: '1px solid #D1D5DB', cursor: 'pointer',
             display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 10, boxShadow: '0 1px 2px rgba(0, 0, 0, 0.04)',
           }}
         >
-          <KeyOutlined style={{ fontSize: 16, color: '#374151' }} />
-          <span style={{ fontSize: 13.5, fontWeight: 500, color: '#374151' }}>Đăng nhập bằng khóa truy cập</span>
+          <KeyOutlined style={{ fontSize: 16, color: 'var(--text-secondary, #475569)' }} />
+          <span style={{ fontSize: 13.5, fontWeight: 400, color: 'var(--text-secondary, #475569)' }}>Đăng nhập bằng khóa truy cập</span>
         </button>}
 
         <Text style={{ display: 'block', textAlign: 'center', marginTop: 20, color: '#9CA3AF', fontSize: 12 }}>

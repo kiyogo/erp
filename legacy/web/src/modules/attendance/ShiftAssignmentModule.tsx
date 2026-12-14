@@ -139,39 +139,39 @@ export const ShiftAssignmentModule: React.FC = () => {
 
   const columns = [
     {
-      title: 'Mã phân ca & Nhân sự',
+      title: 'Mã phân ca và Nhân sự',
       key: 'code',
       render: (_: any, record: EnterpriseShiftAssignment) => (
         <div>
-          <div style={{ fontWeight: 700, color: '#0F172A', fontSize: 13.5, display: 'flex', alignItems: 'center', gap: 6 }}>
+          <div style={{ fontWeight: 400, color: 'var(--text-primary, #0F172A)', fontSize: 13.5, display: 'flex', alignItems: 'center', gap: 6 }}>
             <CalendarOutlined style={{ color: '#009688', fontSize: 15 }} />
             {record.employeeName}
           </div>
-          <div style={{ fontSize: 11.5, color: '#009688', fontWeight: 600, marginTop: 2 }}>
-            Mã: <code>{record.empCode}</code> · Phiếu: <strong>{record.code}</strong>
+          <div style={{ fontSize: 11.5, color: '#009688', fontWeight: 400, marginTop: 2 }}>
+            Mã: <code>{record.empCode}</code> · Phiếu: <span>{record.code}</span>
           </div>
         </div>
       ),
     },
     {
-      title: 'Khối phòng ban & Vị trí',
+      title: 'Khối phòng ban và Vị trí',
       key: 'dept',
       width: 220,
       render: (_: any, record: EnterpriseShiftAssignment) => (
         <div>
-          <div style={{ fontWeight: 600, color: '#334155', fontSize: 12.5 }}>{record.position}</div>
-          <div style={{ fontSize: 11.5, color: '#64748B' }}>{record.department}</div>
+          <div style={{ fontWeight: 400, color: 'var(--text-secondary, #475569)', fontSize: 12.5 }}>{record.position}</div>
+          <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)' }}>{record.department}</div>
         </div>
       ),
     },
     {
-      title: 'Ca làm việc & Khung giờ',
+      title: 'Ca làm việc và Khung giờ',
       key: 'shift',
       width: 230,
       render: (_: any, record: EnterpriseShiftAssignment) => (
         <div>
-          <div style={{ fontWeight: 700, color: '#2563EB', fontSize: 13 }}>{record.shiftName}</div>
-          <div style={{ fontSize: 11.5, color: '#009688', fontWeight: 600 }}>{record.workHours}</div>
+          <div style={{ fontWeight: 400, color: '#009688', fontSize: 13 }}>{record.shiftName}</div>
+          <div style={{ fontSize: 11.5, color: '#009688', fontWeight: 400 }}>{record.workHours}</div>
         </div>
       ),
     },
@@ -181,8 +181,8 @@ export const ShiftAssignmentModule: React.FC = () => {
       width: 180,
       render: (_: any, record: EnterpriseShiftAssignment) => (
         <div style={{ fontSize: 11.5 }}>
-          <div>Từ: <strong>{record.effectiveFrom}</strong></div>
-          <div style={{ color: '#64748B' }}>Đến: <strong>{record.effectiveTo}</strong></div>
+          <div>Từ: <span>{record.effectiveFrom}</span></div>
+          <div style={{ color: 'var(--text-muted, #64748B)' }}>Đến: <span>{record.effectiveTo}</span></div>
         </div>
       ),
     },
@@ -205,7 +205,6 @@ export const ShiftAssignmentModule: React.FC = () => {
       render: (_: any, record: EnterpriseShiftAssignment) => (
         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
           <Button
-            size="small"
             icon={<EyeOutlined />}
             onClick={() => {
               setSelectedAssignment(record);
@@ -217,7 +216,6 @@ export const ShiftAssignmentModule: React.FC = () => {
           {record.status === 'Chờ duyệt đổi ca' && (
             <>
               <Button
-                size="small"
                 type="primary"
                 icon={<CheckOutlined />}
                 style={{ backgroundColor: '#16A34A', borderColor: '#16A34A', fontSize: 11 }}
@@ -226,7 +224,6 @@ export const ShiftAssignmentModule: React.FC = () => {
                 Duyệt
               </Button>
               <Button
-                size="small"
                 danger
                 icon={<CloseOutlined />}
                 style={{ fontSize: 11 }}
@@ -245,36 +242,36 @@ export const ShiftAssignmentModule: React.FC = () => {
     <div style={{ padding: '16px 10px', width: '100%', boxSizing: 'border-box' }}>
       {/* 4 KPI Metric Cards Top Header */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 14, marginBottom: 16 }}>
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Tổng nhân sự được phân ca</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#009688', marginTop: 4 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Tổng nhân sự được phân ca</div>
+          <div style={{ fontSize: 24, fontWeight: 400, color: '#009688', marginTop: 4 }}>
             {data.length} Nhân sự
           </div>
           <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>Số lịch phân ca đã được lưu</div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Lịch phân ca đang hiệu lực</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#16A34A', marginTop: 4 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Lịch phân ca đang hiệu lực</div>
+          <div style={{ fontSize: 24, fontWeight: 400, color: '#16A34A', marginTop: 4 }}>
             {activeCount} Cán bộ
           </div>
           <div style={{ fontSize: 11.5, color: '#16A34A', marginTop: 2 }}>Lịch áp dụng trên hệ thống</div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Đơn đổi ca trực chờ duyệt</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#D97706', marginTop: 4 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Đơn đổi ca trực chờ duyệt</div>
+          <div style={{ fontSize: 24, fontWeight: 400, color: '#D97706', marginTop: 4 }}>
             {pendingSwapCount} Yêu cầu
           </div>
           <div style={{ fontSize: 11.5, color: '#D97706', marginTop: 2 }}>Đang chờ quản lý phê duyệt</div>
         </div>
 
-        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 500 }}>Tỷ lệ nhân sự có phân ca</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#2563EB', marginTop: 4 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Tỷ lệ nhân sự có phân ca</div>
+          <div style={{ fontSize: 24, fontWeight: 400, color: '#009688', marginTop: 4 }}>
             {employees.length ? Math.round(new Set(data.filter((item) => item.status === 'Đang áp dụng').map((item) => item.empCode)).size / employees.length * 100) : 0}%
           </div>
-          <div style={{ fontSize: 11.5, color: '#2563EB', marginTop: 2 }}>Tính theo danh sách nhân sự hiện có</div>
+          <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>Tính theo danh sách nhân sự hiện có</div>
         </div>
       </div>
 
@@ -288,13 +285,12 @@ export const ShiftAssignmentModule: React.FC = () => {
           ].map((tab) => (
             <Button
               key={tab.key}
-              size="small"
               onClick={() => setStatusFilter(tab.key)}
               style={{
                 backgroundColor: statusFilter === tab.key ? '#E0F2F1' : '#FFFFFF',
                 borderColor: statusFilter === tab.key ? '#009688' : '#CBD5E1',
                 color: statusFilter === tab.key ? '#00796B' : '#475569',
-                fontWeight: statusFilter === tab.key ? 700 : 500,
+                fontWeight: 400,
               }}
             >
               {tab.label}
@@ -418,11 +414,11 @@ export const ShiftAssignmentModule: React.FC = () => {
       >
         {selectedAssignment && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-            <div style={{ background: '#F8FAFC', padding: 16, borderRadius: 8, border: '1px solid #E2E8F0' }}>
+            <div style={{ background: 'var(--bg-subtle, #F8FAFC)', padding: 16, borderRadius: 8, border: '1px solid var(--border-color, #E2E8F0)' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <div>
-                  <div style={{ fontSize: 13, color: '#009688', fontWeight: 800 }}>{selectedAssignment.code}</div>
-                  <div style={{ fontSize: 17, fontWeight: 800, color: '#0F172A', marginTop: 4 }}>
+                  <div style={{ fontSize: 13, color: '#009688', fontWeight: 400 }}>{selectedAssignment.code}</div>
+                  <div style={{ fontSize: 17, fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginTop: 4 }}>
                     {selectedAssignment.employeeName}
                   </div>
                 </div>
@@ -430,27 +426,27 @@ export const ShiftAssignmentModule: React.FC = () => {
                   {selectedAssignment.status}
                 </Tag>
               </div>
-              <div style={{ fontSize: 12, color: '#64748B', marginTop: 4 }}>
+              <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 4 }}>
                 {selectedAssignment.position} · {selectedAssignment.department} (Mã: {selectedAssignment.empCode})
               </div>
             </div>
 
             {/* Schedule Details */}
-            <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 14 }}>
-              <div style={{ fontSize: 13, fontWeight: 700, color: '#0F172A', marginBottom: 10 }}>
+            <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14 }}>
+              <div style={{ fontSize: 13, fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginBottom: 10 }}>
                 Thông Tin Ca Làm Việc:
               </div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8, fontSize: 12.5 }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                  <span style={{ color: '#64748B' }}>Tên ca phân công:</span>
-                  <strong style={{ color: '#2563EB' }}>{selectedAssignment.shiftName}</strong>
+                  <span style={{ color: 'var(--text-muted, #64748B)' }}>Tên ca phân công:</span>
+                  <span style={{ color: '#009688' }}>{selectedAssignment.shiftName}</span>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                  <span style={{ color: '#64748B' }}>Khung giờ chuẩn:</span>
-                  <strong style={{ color: '#009688' }}>{selectedAssignment.workHours}</strong>
+                  <span style={{ color: 'var(--text-muted, #64748B)' }}>Khung giờ chuẩn:</span>
+                  <span style={{ color: '#009688' }}>{selectedAssignment.workHours}</span>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                  <span style={{ color: '#64748B' }}>Thời hạn áp dụng:</span>
+                  <span style={{ color: 'var(--text-muted, #64748B)' }}>Thời hạn áp dụng:</span>
                   <span>{selectedAssignment.effectiveFrom} - {selectedAssignment.effectiveTo}</span>
                 </div>
               </div>
@@ -462,13 +458,13 @@ export const ShiftAssignmentModule: React.FC = () => {
             )}
             {selectedAssignment.status === 'Chờ duyệt đổi ca' && (
               <div style={{ border: '1px solid #FED7AA', borderRadius: 8, padding: 14, background: '#FFFBEB' }}>
-                <div style={{ fontSize: 13, fontWeight: 700, color: '#D97706', marginBottom: 8, display: 'flex', alignItems: 'center', gap: 6 }}>
+                <div style={{ fontSize: 13, fontWeight: 400, color: '#D97706', marginBottom: 8, display: 'flex', alignItems: 'center', gap: 6 }}>
                   <SwapOutlined /> Thông Tin Đề Xuất Đổi Ca Trực:
                 </div>
-                <div style={{ fontSize: 12.5, color: '#1E293B', marginBottom: 6 }}>
-                  Đổi ca chéo với: <strong>{selectedAssignment.swapWithEmployee}</strong>
+                <div style={{ fontSize: 12.5, color: 'var(--text-primary, #0F172A)', marginBottom: 6 }}>
+                  Đổi ca chéo với: <span>{selectedAssignment.swapWithEmployee}</span>
                 </div>
-                <div style={{ fontSize: 12, color: '#475569', fontStyle: 'italic', background: '#FFFFFF', padding: '8px 10px', borderRadius: 4, border: '1px solid #FED7AA' }}>
+                <div style={{ fontSize: 12, color: 'var(--text-secondary, #475569)', fontStyle: 'italic', background: 'var(--bg-surface, #FFFFFF)', padding: '8px 10px', borderRadius: 4, border: '1px solid #FED7AA' }}>
                   Lý do: "{selectedAssignment.swapReason}"
                 </div>
 

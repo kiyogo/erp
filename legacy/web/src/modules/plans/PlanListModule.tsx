@@ -108,7 +108,7 @@ export const PlanListModule: React.FC = () => {
       dataIndex: 'code',
       key: 'code',
       render: (code: string) => (
-        <span style={{ fontWeight: 700, color: '#009688', display: 'flex', alignItems: 'center', gap: 6 }}>
+        <span style={{ fontWeight: 400, color: '#009688', display: 'flex', alignItems: 'center', gap: 6 }}>
           <CalendarOutlined /> {code}
         </span>
       ),
@@ -119,7 +119,7 @@ export const PlanListModule: React.FC = () => {
       key: 'name',
       render: (name: string, record: StrategicPlan) => (
         <div>
-          <div style={{ fontWeight: 600, color: '#212121', fontSize: 13.5 }}>{name}</div>
+          <div style={{ fontWeight: 400, color: 'var(--text-primary, #0F172A)', fontSize: 13.5 }}>{name}</div>
           <div style={{ fontSize: 11.5, color: '#1565C0' }}>Khối phụ trách: {record.department} · Chủ nhiệm: {record.manager}</div>
         </div>
       ),
@@ -133,7 +133,7 @@ export const PlanListModule: React.FC = () => {
         let color = '#D97706';
         if (pri === 'Chiến lược cấp 1') { bg = '#FFEBEE'; color = '#C62828'; }
         return (
-          <span style={{ padding: '2px 8px', borderRadius: 4, fontSize: 11.5, fontWeight: 600, background: bg, color: color }}>
+          <span style={{ padding: '2px 8px', borderRadius: 4, fontSize: 11.5, fontWeight: 400, background: bg, color: color }}>
             {pri}
           </span>
         );
@@ -143,7 +143,7 @@ export const PlanListModule: React.FC = () => {
       title: 'Thời gian thực hiện',
       key: 'dates',
       render: (_: any, record: StrategicPlan) => (
-        <span style={{ fontSize: 12, color: '#757575' }}>
+        <span style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>
           {record.startDate} ➔ {record.endDate}
         </span>
       ),
@@ -153,7 +153,7 @@ export const PlanListModule: React.FC = () => {
       dataIndex: 'budget',
       key: 'budget',
       render: (val: number) => (
-        <span style={{ fontWeight: 700, color: '#2E7D32' }}>
+        <span style={{ fontWeight: 400, color: '#2E7D32' }}>
           {val.toLocaleString('vi-VN')} ₫
         </span>
       ),
@@ -163,7 +163,7 @@ export const PlanListModule: React.FC = () => {
       dataIndex: 'status',
       key: 'status',
       render: (status: string) => (
-        <span style={{ padding: '2px 8px', borderRadius: 4, fontSize: 12, fontWeight: 500, background: '#E8F5E9', color: '#2E7D32' }}>
+        <span style={{ padding: '2px 8px', borderRadius: 4, fontSize: 12, fontWeight: 400, background: '#E8F5E9', color: '#2E7D32' }}>
           {status}
         </span>
       ),
@@ -176,7 +176,6 @@ export const PlanListModule: React.FC = () => {
         <div style={{ display: 'flex', gap: 6 }}>
           {record.status !== 'Đã hoàn thành' && (
             <Button
-              size="small"
               type="primary"
               icon={<CheckCircleOutlined />}
               loading={savingKey === record.key}
@@ -196,21 +195,21 @@ export const PlanListModule: React.FC = () => {
     <div style={{ padding: '16px 10px', width: '100%', boxSizing: 'border-box' }}>
       {/* KPI Cards */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 14, marginBottom: 14 }}>
-        <div style={{ background: '#FFFFFF', border: '1px solid #E0E0E0', borderRadius: 6, padding: '12px 16px' }}>
-          <div style={{ fontSize: 12.5, color: '#757575', fontWeight: 500 }}>Tổng kế hoạch chiến lược</div>
-          <div style={{ fontSize: 20, fontWeight: 700, color: '#009688', marginTop: 4 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 6, padding: '12px 16px' }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Tổng kế hoạch chiến lược</div>
+          <div style={{ fontSize: 20, fontWeight: 400, color: '#009688', marginTop: 4 }}>
             {data.length} kế hoạch
           </div>
         </div>
-        <div style={{ background: '#FFFFFF', border: '1px solid #E0E0E0', borderRadius: 6, padding: '12px 16px' }}>
-          <div style={{ fontSize: 12.5, color: '#757575', fontWeight: 500 }}>Tổng ngân sách đầu tư phê duyệt</div>
-          <div style={{ fontSize: 20, fontWeight: 700, color: '#2E7D32', marginTop: 4 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 6, padding: '12px 16px' }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Tổng ngân sách đầu tư phê duyệt</div>
+          <div style={{ fontSize: 20, fontWeight: 400, color: '#2E7D32', marginTop: 4 }}>
             {totalBudget.toLocaleString('vi-VN')} ₫
           </div>
         </div>
-        <div style={{ background: '#FFFFFF', border: '1px solid #E0E0E0', borderRadius: 6, padding: '12px 16px' }}>
-          <div style={{ fontSize: 12.5, color: '#757575', fontWeight: 500 }}>Tỷ lệ kế hoạch hoàn thành</div>
-          <div style={{ fontSize: 20, fontWeight: 700, color: '#1565C0', marginTop: 4 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 6, padding: '12px 16px' }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Tỷ lệ kế hoạch hoàn thành</div>
+          <div style={{ fontSize: 20, fontWeight: 400, color: '#1565C0', marginTop: 4 }}>
             {completionRate === null ? 'Chưa có dữ liệu' : `${completionRate}% Hoàn thành`}
           </div>
         </div>
@@ -249,7 +248,7 @@ export const PlanListModule: React.FC = () => {
           pagination={{
             pageSize: 10,
             showTotal: (total) => (
-              <span style={{ fontSize: 13, color: '#757575' }}>
+              <span style={{ fontSize: 13, color: 'var(--text-muted, #64748B)' }}>
                 Tổng số {total} kế hoạch chiến lược
               </span>
             ),

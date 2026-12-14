@@ -458,7 +458,7 @@ export const IdentityVerificationPage: React.FC = () => {
       <div
         className="k-ekyc-main-card"
         style={{
-          background: '#FFFFFF',
+          background: 'var(--bg-surface, #FFFFFF)',
           border: isDesktopDevice ? '1px solid #E2E8F0' : 'none',
           borderRadius: isDesktopDevice ? 10 : 0,
           padding: isDesktopDevice ? 24 : '10px 10px 75px 10px',
@@ -480,9 +480,9 @@ export const IdentityVerificationPage: React.FC = () => {
             flexWrap: 'nowrap',
             marginBottom: isDesktopDevice ? 20 : 8,
             padding: isDesktopDevice ? '12px 16px' : '8px 12px',
-            background: '#F8FAFC',
+            background: 'var(--bg-subtle, #F8FAFC)',
             borderRadius: 8,
-            border: '1px solid #F1F5F9',
+            border: '1px solid var(--border-color, #E2E8F0)',
             flexShrink: 0,
             overflowX: 'auto',
             overflowY: 'hidden',
@@ -532,7 +532,7 @@ export const IdentityVerificationPage: React.FC = () => {
                         alignItems: 'center',
                         justifyContent: 'center',
                         fontSize: 12,
-                        fontWeight: 600,
+                        fontWeight: 400,
                         backgroundColor: isPassed ? '#E0F2F1' : isActive ? '#009688' : '#FFFFFF',
                         color: isPassed ? '#009688' : isActive ? '#FFFFFF' : '#94A3B8',
                         border: isPassed ? '1px solid #B2DFDB' : isActive ? '1px solid #009688' : '1px solid #CBD5E1',
@@ -540,12 +540,12 @@ export const IdentityVerificationPage: React.FC = () => {
                         transition: 'all 0.2s ease',
                       }}
                     >
-                      {isPassed ? <CheckOutlined style={{ fontSize: 11, fontWeight: 'bold' }} /> : st.num}
+                      {isPassed ? <CheckOutlined style={{ fontSize: 11, fontWeight: 400 }} /> : st.num}
                     </div>
                     <div
                       style={{
                         fontSize: 13,
-                        fontWeight: isActive ? 600 : isPassed ? 500 : 400,
+                        fontWeight: 400,
                         color: isActive ? '#009688' : isPassed ? '#1E293B' : '#94A3B8',
                         whiteSpace: 'nowrap',
                         flexShrink: 0,
@@ -598,16 +598,16 @@ export const IdentityVerificationPage: React.FC = () => {
             {isDesktopDevice && !qrScanned && (
               <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 20, padding: '24px 0' }}>
                 <div style={{ textAlign: 'center' }}>
-                  <div style={{ fontWeight: 700, fontSize: 16, color: '#0F172A' }}>Quét mã QR để tiếp tục trên điện thoại</div>
-                  <div style={{ fontSize: 13, color: '#64748B', marginTop: 6, maxWidth: 420, margin: '8px auto 0' }}>
+                  <div style={{ fontWeight: 400, fontSize: 16, color: 'var(--text-primary, #0F172A)' }}>Quét mã QR để tiếp tục trên điện thoại</div>
+                  <div style={{ fontSize: 13, color: 'var(--text-muted, #64748B)', marginTop: 6, maxWidth: 420, margin: '8px auto 0' }}>
                     Tính năng xác thực khuôn mặt và CCCD yêu cầu camera điện thoại để đảm bảo chất lượng hình ảnh và độ chính xác sinh trắc học.
                   </div>
                 </div>
 
                 {/* QR Code thuần TS - không API bên ngoài, to gần chạm khung */}
                 <div style={{
-                  padding: 6, background: '#ffffff', borderRadius: 8,
-                  border: '1px solid #E2E8F0', boxShadow: '0 2px 12px rgba(0,0,0,0.08)',
+                  padding: 6, background: 'var(--bg-surface, #FFFFFF)', borderRadius: 8,
+                  border: '1px solid var(--border-color, #E2E8F0)', boxShadow: '0 2px 12px rgba(0,0,0,0.08)',
                 }}>
                   <QRCode
                     value={`${window.location.origin}${window.location.pathname}?token=${ekycQrToken}`}
@@ -646,8 +646,8 @@ export const IdentityVerificationPage: React.FC = () => {
                   width: 64, height: 64, borderRadius: '50%', background: '#E0F2F1',
                   display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 28, color: '#009688',
                 }}><CheckOutlined /></div>
-                <div style={{ fontWeight: 700, fontSize: 15, color: '#0F766E' }}>Điện thoại đã quét thành công!</div>
-                <div style={{ fontSize: 13, color: '#64748B', textAlign: 'center' }}>
+                <div style={{ fontWeight: 400, fontSize: 15, color: '#0F766E' }}>Điện thoại đã quét thành công!</div>
+                <div style={{ fontSize: 13, color: 'var(--text-muted, #64748B)', textAlign: 'center' }}>
                   Vui lòng tiếp tục thực hiện xác thực trên điện thoại của bạn.
                   Màn hình này sẽ tự động cập nhật khi hoàn thành.
                 </div>
@@ -688,15 +688,15 @@ export const IdentityVerificationPage: React.FC = () => {
                   <LockOutlined />
                 </div>
                 <div>
-                  <div style={{ fontWeight: 700, color: '#0F766E', fontSize: 14 }}>Bảo mật dữ liệu 100%</div>
-                  <div style={{ fontSize: 12.5, color: '#475569', marginTop: 4, lineHeight: 1.5 }}>
+                  <div style={{ fontWeight: 400, color: '#0F766E', fontSize: 14 }}>Bảo mật dữ liệu 100%</div>
+                  <div style={{ fontSize: 12.5, color: 'var(--text-secondary, #475569)', marginTop: 4, lineHeight: 1.5 }}>
                     Mọi hình ảnh camera và dữ liệu khuôn mặt được xử lý trực tiếp trên trình duyệt của bạn qua AI Local.
                     Không gửi hình ảnh lên máy chủ bên ngoài.
                   </div>
                 </div>
               </div>
 
-              <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 14, fontSize: 12.5, color: '#334155', lineHeight: 1.5 }}>
+              <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14, fontSize: 12.5, color: 'var(--text-secondary, #475569)', lineHeight: 1.5 }}>
                 <Checkbox checked={!!biometricConsentAt} onChange={(e) => setBiometricConsentAt(e.target.checked ? new Date().toISOString() : '')}>
                   Tôi đồng ý cho công ty xử lý ảnh khuôn mặt, video xác thực và ảnh hai mặt thẻ căn cước của tôi để xác minh danh tính và lưu vào hồ sơ nhân sự. Đây là dữ liệu cá nhân nhạy cảm; tôi có thể yêu cầu xóa hoặc rút lại sự đồng ý qua bộ phận nhân sự.
                 </Checkbox>
@@ -716,9 +716,9 @@ export const IdentityVerificationPage: React.FC = () => {
               >
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                   <BulbOutlined style={{ color: '#D97706', fontSize: 16 }} />
-                  <span style={{ fontWeight: 700, color: '#92400E', fontSize: 13.5 }}>Mẹo nhanh</span>
+                  <span style={{ fontWeight: 400, color: '#92400E', fontSize: 13.5 }}>Mẹo nhanh</span>
                 </div>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 8, fontSize: 12.5, color: '#475569' }}>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 8, fontSize: 12.5, color: 'var(--text-secondary, #475569)' }}>
                   <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8 }}>
                     <span style={{ width: 6, height: 6, borderRadius: '50%', background: '#009688', marginTop: 6, flexShrink: 0 }} />
                     <span>Đảm bảo CCCD còn hiệu lực, rõ ràng, không mờ</span>
@@ -740,34 +740,34 @@ export const IdentityVerificationPage: React.FC = () => {
               <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
                   <FileTextOutlined style={{ color: '#009688', fontSize: 18 }} />
-                  <span style={{ fontWeight: 700, color: '#0F172A', fontSize: 15 }}>Hướng dẫn chuẩn bị</span>
+                  <span style={{ fontWeight: 400, color: 'var(--text-primary, #0F172A)', fontSize: 15 }}>Hướng dẫn chuẩn bị</span>
                 </div>
 
-                <div style={{ display: 'flex', alignItems: 'flex-start', gap: 14, padding: '12px 14px', borderRadius: 8, background: '#F8FAFC', border: '1px solid #F1F5F9' }}>
-                  <div style={{ width: 28, height: 28, borderRadius: '50%', background: '#E0F2F1', color: '#009688', fontWeight: 700, fontSize: 13, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>1</div>
+                <div style={{ display: 'flex', alignItems: 'flex-start', gap: 14, padding: '12px 14px', borderRadius: 8, background: 'var(--bg-subtle, #F8FAFC)', border: '1px solid var(--border-color, #E2E8F0)' }}>
+                  <div style={{ width: 28, height: 28, borderRadius: '50%', background: '#E0F2F1', color: '#009688', fontWeight: 400, fontSize: 13, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>1</div>
                   <div>
-                    <div style={{ fontWeight: 700, fontSize: 13.5, color: '#1E293B' }}>Cho phép quyền camera & Đủ ánh sáng</div>
-                    <div style={{ fontSize: 12.5, color: '#64748B', marginTop: 2 }}>
+                    <div style={{ fontWeight: 400, fontSize: 13.5, color: 'var(--text-primary, #0F172A)' }}>Cho phép quyền camera & Đủ ánh sáng</div>
+                    <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>
                       Cho phép trình duyệt truy cập camera. Đảm bảo môi trường đủ sáng, không ngược sáng.
                     </div>
                   </div>
                 </div>
 
-                <div style={{ display: 'flex', alignItems: 'flex-start', gap: 14, padding: '12px 14px', borderRadius: 8, background: '#F8FAFC', border: '1px solid #F1F5F9' }}>
-                  <div style={{ width: 28, height: 28, borderRadius: '50%', background: '#E0F2F1', color: '#009688', fontWeight: 700, fontSize: 13, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>2</div>
+                <div style={{ display: 'flex', alignItems: 'flex-start', gap: 14, padding: '12px 14px', borderRadius: 8, background: 'var(--bg-subtle, #F8FAFC)', border: '1px solid var(--border-color, #E2E8F0)' }}>
+                  <div style={{ width: 28, height: 28, borderRadius: '50%', background: '#E0F2F1', color: '#009688', fontWeight: 400, fontSize: 13, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>2</div>
                   <div>
-                    <div style={{ fontWeight: 700, fontSize: 13.5, color: '#1E293B' }}>Giữ khuôn mặt thẳng</div>
-                    <div style={{ fontSize: 12.5, color: '#64748B', marginTop: 2 }}>
+                    <div style={{ fontWeight: 400, fontSize: 13.5, color: 'var(--text-primary, #0F172A)' }}>Giữ khuôn mặt thẳng</div>
+                    <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>
                       Nhìn thẳng vào camera, không đeo khẩu trang hoặc kính râm tối màu.
                     </div>
                   </div>
                 </div>
 
-                <div style={{ display: 'flex', alignItems: 'flex-start', gap: 14, padding: '12px 14px', borderRadius: 8, background: '#F8FAFC', border: '1px solid #F1F5F9' }}>
-                  <div style={{ width: 28, height: 28, borderRadius: '50%', background: '#E0F2F1', color: '#009688', fontWeight: 700, fontSize: 13, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>3</div>
+                <div style={{ display: 'flex', alignItems: 'flex-start', gap: 14, padding: '12px 14px', borderRadius: 8, background: 'var(--bg-subtle, #F8FAFC)', border: '1px solid var(--border-color, #E2E8F0)' }}>
+                  <div style={{ width: 28, height: 28, borderRadius: '50%', background: '#E0F2F1', color: '#009688', fontWeight: 400, fontSize: 13, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>3</div>
                   <div>
-                    <div style={{ fontWeight: 700, fontSize: 13.5, color: '#1E293B' }}>Chuẩn bị sẵn thẻ CCCD</div>
-                    <div style={{ fontSize: 12.5, color: '#64748B', marginTop: 2 }}>
+                    <div style={{ fontWeight: 400, fontSize: 13.5, color: 'var(--text-primary, #0F172A)' }}>Chuẩn bị sẵn thẻ CCCD</div>
+                    <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>
                       Cầm sẵn thẻ Căn cước công dân gắn chip để quét mặt trước và mã QR mặt sau.
                     </div>
                   </div>
@@ -786,8 +786,8 @@ export const IdentityVerificationPage: React.FC = () => {
         {subStep === 2 && (
           <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 16, padding: '12px 0' }}>
             <div style={{ textAlign: 'center' }}>
-              <div style={{ fontWeight: 700, fontSize: 15, color: '#0F172A' }}>Xác thực khuôn mặt</div>
-              <div style={{ fontSize: 13, color: '#64748B', marginTop: 4 }}>
+              <div style={{ fontWeight: 400, fontSize: 15, color: 'var(--text-primary, #0F172A)' }}>Xác thực khuôn mặt</div>
+              <div style={{ fontSize: 13, color: 'var(--text-muted, #64748B)', marginTop: 4 }}>
                 Giữ thẳng khuôn mặt trong khung hình và nhìn thẳng vào camera
               </div>
             </div>
@@ -822,7 +822,7 @@ export const IdentityVerificationPage: React.FC = () => {
                     borderRadius: 6,
                     padding: '0 24px',
                     height: 36,
-                    fontWeight: 600,
+                    fontWeight: 400,
                     fontSize: 13,
                   }}
                 >
@@ -839,8 +839,8 @@ export const IdentityVerificationPage: React.FC = () => {
         {subStep === 3 && (
           <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 16, padding: '12px 0' }}>
             <div style={{ textAlign: 'center' }}>
-              <div style={{ fontWeight: 700, fontSize: 15, color: '#0F172A' }}>Chụp ảnh Căn cước công dân - Mặt trước</div>
-              <div style={{ fontSize: 13, color: '#64748B', marginTop: 4 }}>
+              <div style={{ fontWeight: 400, fontSize: 15, color: 'var(--text-primary, #0F172A)' }}>Chụp ảnh Căn cước công dân - Mặt trước</div>
+              <div style={{ fontSize: 13, color: 'var(--text-muted, #64748B)', marginTop: 4 }}>
                 Đặt mặt trước thẻ CCCD nằm trọn trong khung hình, đảm bảo đủ sáng và rõ nét
               </div>
             </div>
@@ -890,7 +890,7 @@ export const IdentityVerificationPage: React.FC = () => {
                       borderRadius: 6,
                       padding: '0 20px',
                       height: 36,
-                      fontWeight: 600,
+                      fontWeight: 400,
                       fontSize: 13,
                     }}
                   >
@@ -902,7 +902,7 @@ export const IdentityVerificationPage: React.FC = () => {
                   <Button
                     icon={<CameraOutlined />}
                     onClick={() => triggerNativeCamera('front')}
-                    style={{ borderRadius: 6, height: 36, borderColor: '#009688', color: '#00796B', fontWeight: 600 }}
+                    style={{ borderRadius: 6, height: 36, borderColor: '#009688', color: '#00796B', fontWeight: 400 }}
                   >
                     Chụp ảnh / Tải ảnh CCCD
                   </Button>
@@ -917,7 +917,7 @@ export const IdentityVerificationPage: React.FC = () => {
                       borderRadius: 6,
                       padding: '0 20px',
                       height: 36,
-                      fontWeight: 600,
+                      fontWeight: 400,
                       fontSize: 13,
                       display: 'inline-flex',
                       alignItems: 'center',
@@ -938,8 +938,8 @@ export const IdentityVerificationPage: React.FC = () => {
         {subStep === 4 && (
           <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 16, padding: '12px 0' }}>
             <div style={{ textAlign: 'center' }}>
-              <div style={{ fontWeight: 700, fontSize: 15, color: '#0F172A' }}>Chụp ảnh Căn cước công dân - Mặt sau</div>
-              <div style={{ fontSize: 13, color: '#64748B', marginTop: 4 }}>
+              <div style={{ fontWeight: 400, fontSize: 15, color: 'var(--text-primary, #0F172A)' }}>Chụp ảnh Căn cước công dân - Mặt sau</div>
+              <div style={{ fontSize: 13, color: 'var(--text-muted, #64748B)', marginTop: 4 }}>
                 Đặt mặt sau CCCD trong khung hình
               </div>
             </div>
@@ -984,7 +984,7 @@ export const IdentityVerificationPage: React.FC = () => {
                       borderRadius: 6,
                       padding: '0 20px',
                       height: 36,
-                      fontWeight: 600,
+                      fontWeight: 400,
                       fontSize: 13,
                     }}
                   >
@@ -996,7 +996,7 @@ export const IdentityVerificationPage: React.FC = () => {
                   <Button
                     icon={<CameraOutlined />}
                     onClick={() => triggerNativeCamera('back')}
-                    style={{ borderRadius: 6, height: 36, borderColor: '#009688', color: '#00796B', fontWeight: 600 }}
+                    style={{ borderRadius: 6, height: 36, borderColor: '#009688', color: '#00796B', fontWeight: 400 }}
                   >
                     Chụp ảnh / Tải ảnh CCCD
                   </Button>
@@ -1011,7 +1011,7 @@ export const IdentityVerificationPage: React.FC = () => {
                       borderRadius: 6,
                       padding: '0 20px',
                       height: 36,
-                      fontWeight: 600,
+                      fontWeight: 400,
                       fontSize: 13,
                       display: 'inline-flex',
                       alignItems: 'center',
@@ -1047,11 +1047,11 @@ export const IdentityVerificationPage: React.FC = () => {
               <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
                 <CheckCircleFilled style={{ color: '#009688', fontSize: 28 }} />
                 <div>
-                  <div style={{ fontWeight: 700, fontSize: 15, color: '#0F766E' }}>
+                  <div style={{ fontWeight: 400, fontSize: 15, color: '#0F766E' }}>
                     Xác thực danh tính Thành Công
                   </div>
-                  <div style={{ fontSize: 12.5, color: '#64748B', marginTop: 2 }}>
-                    Mã tham chiếu xác thực: <strong>{ekycData.certificateId || '-'}</strong>
+                  <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>
+                    Mã tham chiếu xác thực: <span>{ekycData.certificateId || '-'}</span>
                   </div>
                 </div>
               </div>
@@ -1061,7 +1061,7 @@ export const IdentityVerificationPage: React.FC = () => {
                   color: '#FFFFFF',
                   padding: '6px 14px',
                   borderRadius: 20,
-                  fontWeight: 600,
+                  fontWeight: 400,
                   fontSize: 13,
                 }}
               >
@@ -1075,14 +1075,14 @@ export const IdentityVerificationPage: React.FC = () => {
                 display: 'grid',
                 gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))',
                 gap: 16,
-                background: '#F8FAFC',
+                background: 'var(--bg-subtle, #F8FAFC)',
                 padding: 16,
                 borderRadius: 8,
-                border: '1px solid #F1F5F9',
+                border: '1px solid var(--border-color, #E2E8F0)',
               }}
             >
               <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8 }}>
-                <span style={{ fontSize: 12, fontWeight: 600, color: '#475569' }}>Ảnh chụp Camera</span>
+                <span style={{ fontSize: 12, fontWeight: 400, color: 'var(--text-secondary, #475569)' }}>Ảnh chụp Camera</span>
                 <div
                   style={{
                     width: 120,
@@ -1099,11 +1099,11 @@ export const IdentityVerificationPage: React.FC = () => {
                     <UserOutlined style={{ fontSize: 40, color: '#94A3B8', marginTop: 35 }} />
                   )}
                 </div>
-                <span style={{ fontSize: 11, color: '#0F766E', fontWeight: 600 }}>✓ Live Selfie</span>
+                <span style={{ fontSize: 11, color: '#0F766E', fontWeight: 400 }}>✓ Live Selfie</span>
               </div>
 
               <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8 }}>
-                <span style={{ fontSize: 12, fontWeight: 600, color: '#475569' }}>Ảnh thẻ CCCD</span>
+                <span style={{ fontSize: 12, fontWeight: 400, color: 'var(--text-secondary, #475569)' }}>Ảnh thẻ CCCD</span>
                 <div
                   style={{
                     width: 100,
@@ -1124,41 +1124,41 @@ export const IdentityVerificationPage: React.FC = () => {
                     <IdcardOutlined style={{ fontSize: 40, color: '#94A3B8', marginTop: 35 }} />
                   )}
                 </div>
-                <span style={{ fontSize: 11, color: '#0F766E', fontWeight: 600 }}>✓ Cắt tự động AI</span>
+                <span style={{ fontSize: 11, color: '#0F766E', fontWeight: 400 }}>✓ Cắt tự động AI</span>
               </div>
 
               <div style={{ display: 'flex', flexDirection: 'column', gap: 6, justifyContent: 'center' }}>
-                <div style={{ fontSize: 12, color: '#64748B' }}>
-                  Họ và tên: <strong style={{ color: '#0F172A' }}>{ekycData.name}</strong>
+                <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>
+                  Họ và tên: <span style={{ color: 'var(--text-primary, #0F172A)' }}>{ekycData.name}</span>
                 </div>
-                <div style={{ fontSize: 12, color: '#64748B' }}>
-                  Số CCCD: <strong style={{ color: '#009688' }}>{ekycData.idNumber}</strong>
+                <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>
+                  Số CCCD: <span style={{ color: '#009688' }}>{ekycData.idNumber}</span>
                 </div>
-                <div style={{ fontSize: 12, color: '#64748B' }}>
-                  Ngày sinh: <strong>{ekycData.birthDate}</strong> ({ekycData.gender})
+                <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>
+                  Ngày sinh: <span>{ekycData.birthDate}</span> ({ekycData.gender})
                 </div>
-                <div style={{ fontSize: 12, color: '#64748B' }}>
-                  Quê quán: <strong>{ekycData.originPlace}</strong>
+                <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>
+                  Quê quán: <span>{ekycData.originPlace}</span>
                 </div>
-                <div style={{ fontSize: 12, color: '#64748B' }}>
-                  Nơi thường trú: <strong>{ekycData.residencePlace}</strong>
+                <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>
+                  Nơi thường trú: <span>{ekycData.residencePlace}</span>
                 </div>
               </div>
             </div>
 
             {/* Dữ liệu trích xuất chi tiết */}
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 12 }}>
-              <div style={{ padding: 12, border: '1px solid #E2E8F0', borderRadius: 6 }}>
+              <div style={{ padding: 12, border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 6 }}>
                 <div style={{ fontSize: 11, color: '#94A3B8' }}>NGÀY CẤP</div>
-                <div style={{ fontSize: 13, fontWeight: 600, color: '#1E293B', marginTop: 2 }}>{ekycData.issueDate}</div>
+                <div style={{ fontSize: 13, fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginTop: 2 }}>{ekycData.issueDate}</div>
               </div>
-              <div style={{ padding: 12, border: '1px solid #E2E8F0', borderRadius: 6 }}>
+              <div style={{ padding: 12, border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 6 }}>
                 <div style={{ fontSize: 11, color: '#94A3B8' }}>NƠI CẤP</div>
-                <div style={{ fontSize: 13, fontWeight: 600, color: '#1E293B', marginTop: 2 }}>{ekycData.issuePlace}</div>
+                <div style={{ fontSize: 13, fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginTop: 2 }}>{ekycData.issuePlace}</div>
               </div>
-              <div style={{ padding: 12, border: '1px solid #E2E8F0', borderRadius: 6 }}>
+              <div style={{ padding: 12, border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 6 }}>
                 <div style={{ fontSize: 11, color: '#94A3B8' }}>HẠN SỬ DỤNG</div>
-                <div style={{ fontSize: 13, fontWeight: 600, color: '#1E293B', marginTop: 2 }}>{ekycData.expiryDate}</div>
+                <div style={{ fontSize: 13, fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginTop: 2 }}>{ekycData.expiryDate}</div>
               </div>
             </div>
 
@@ -1173,8 +1173,8 @@ export const IdentityVerificationPage: React.FC = () => {
             left: 0,
             right: 0,
             width: '100%',
-            background: '#FFFFFF',
-            borderTop: '1px solid #E2E8F0',
+            background: 'var(--bg-surface, #FFFFFF)',
+            borderTop: '1px solid var(--border-color, #E2E8F0)',
             padding: isDesktopDevice ? '12px 24px' : '10px 16px',
             display: 'flex',
             justifyContent: 'space-between',
@@ -1237,7 +1237,7 @@ export const IdentityVerificationPage: React.FC = () => {
                 borderRadius: 6,
                 height: 36,
                 padding: '0 20px',
-                fontWeight: 600,
+                fontWeight: 400,
                 fontSize: 13,
                 display: 'inline-flex',
                 alignItems: 'center',
@@ -1260,7 +1260,7 @@ export const IdentityVerificationPage: React.FC = () => {
                 borderRadius: 6,
                 height: 36,
                 padding: '0 20px',
-                fontWeight: 600,
+                fontWeight: 400,
                 fontSize: 13,
                 display: 'inline-flex',
                 alignItems: 'center',

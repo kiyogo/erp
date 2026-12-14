@@ -71,17 +71,17 @@ export const ChatAdminModule: React.FC = () => {
       dataIndex: 'channelCode',
       key: 'channelCode',
       render: (code: string) => (
-        <span style={{ fontWeight: 700, color: '#009688', display: 'flex', alignItems: 'center', gap: 6 }}>
+        <span style={{ fontWeight: 400, color: '#009688', display: 'flex', alignItems: 'center', gap: 6 }}>
           <MessageOutlined /> {code}
         </span>
       ),
     },
     {
-      title: 'Tên kênh & Phân loại',
+      title: 'Tên kênh và Phân loại',
       key: 'channel',
       render: (_: any, record: ChannelItem) => (
         <div>
-          <div style={{ fontWeight: 600, color: '#212121', fontSize: 13.5 }}>{record.channelName}</div>
+          <div style={{ fontWeight: 400, color: 'var(--text-primary, #0F172A)', fontSize: 13.5 }}>{record.channelName}</div>
           <div style={{ fontSize: 11.5, color: '#1565C0' }}>{record.category} · Quản trị: {record.moderator}</div>
         </div>
       ),
@@ -91,7 +91,7 @@ export const ChatAdminModule: React.FC = () => {
       dataIndex: 'memberCount',
       key: 'memberCount',
       render: (count: number) => (
-        <span style={{ fontWeight: 700, color: '#374151' }}>
+        <span style={{ fontWeight: 400, color: 'var(--text-secondary, #475569)' }}>
           <TeamOutlined style={{ marginRight: 4, color: '#009688' }} /> {count} người
         </span>
       ),
@@ -101,7 +101,7 @@ export const ChatAdminModule: React.FC = () => {
       dataIndex: 'encryption',
       key: 'encryption',
       render: (enc: string) => (
-        <span style={{ fontSize: 12, color: enc.includes('E2EE') ? '#2E7D32' : '#555', fontWeight: enc.includes('E2EE') ? 600 : 400 }}>
+        <span style={{ fontSize: 12, color: enc.includes('E2EE') ? '#2E7D32' : '#555', fontWeight: 400 }}>
           <LockOutlined style={{ marginRight: 4 }} /> {enc}
         </span>
       ),
@@ -124,7 +124,7 @@ export const ChatAdminModule: React.FC = () => {
               padding: '2px 8px',
               borderRadius: 4,
               fontSize: 12,
-              fontWeight: 500,
+              fontWeight: 400,
               background: isRun ? '#E8F5E9' : '#FFF8E1',
               color: isRun ? '#2E7D32' : '#F57F17',
             }}
@@ -139,7 +139,6 @@ export const ChatAdminModule: React.FC = () => {
       key: 'actions',
       render: (_: any, record: ChannelItem) => (
         <Button
-          size="small"
           onClick={() => handleToggleStatus(record)}
           style={{ color: record.status === 'Đang hoạt động' ? '#F57F17' : '#009688' }}
         >
@@ -155,20 +154,20 @@ export const ChatAdminModule: React.FC = () => {
 
       {/* KPI Cards */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 14, marginBottom: 16 }}>
-        <div style={{ background: '#FFFFFF', border: '1px solid #E0E0E0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#757575', fontWeight: 500 }}>Tổng số kênh giao tiếp trực tuyến</div>
-          <div style={{ fontSize: 22, fontWeight: 800, color: '#009688', marginTop: 4 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Tổng số kênh giao tiếp trực tuyến</div>
+          <div style={{ fontSize: 22, fontWeight: 400, color: '#009688', marginTop: 4 }}>
             {data.length} kênh chat
           </div>
         </div>
-        <div style={{ background: '#FFFFFF', border: '1px solid #E0E0E0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#757575', fontWeight: 500 }}>Kênh bảo mật mã hóa đầu cuối E2EE</div>
-          <div style={{ fontSize: 22, fontWeight: 800, color: '#2E7D32', marginTop: 4 }}>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Kênh bảo mật mã hóa đầu cuối E2EE</div>
+          <div style={{ fontSize: 22, fontWeight: 400, color: '#2E7D32', marginTop: 4 }}>
             {data.filter((d) => d.encryption.includes('E2EE')).length} kênh mã hóa
           </div>
         </div>
-        <div style={{ background: '#FFFFFF', border: '1px solid #E0E0E0', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: '#757575' }}>Tổng thành viên tham gia</div>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>Tổng thành viên tham gia</div>
           <div style={{ fontSize: 22, color: '#1565C0', marginTop: 4 }}>
             {data.reduce((sum, item) => sum + (Number(item.memberCount) || 0), 0)} thành viên
           </div>
@@ -209,7 +208,7 @@ export const ChatAdminModule: React.FC = () => {
           pagination={{
             pageSize: 10,
             showTotal: (total) => (
-              <span style={{ fontSize: 13, color: '#757575' }}>
+              <span style={{ fontSize: 13, color: 'var(--text-muted, #64748B)' }}>
                 Tổng số {total} kênh giao tiếp nội bộ
               </span>
             ),
