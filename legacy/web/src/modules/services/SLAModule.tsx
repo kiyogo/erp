@@ -226,22 +226,18 @@ export const SLAModule: React.FC = () => {
         <div style={cardStyle}>
           <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>Cam kết SLA</div>
           <div style={{ fontSize: 24, color: '#009688', marginTop: 4 }}>{data.length} cam kết</div>
-          <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>{measured.length} cam kết đã có số liệu đo</div>
         </div>
         <div style={cardStyle}>
           <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>Đạt cam kết ở kỳ đo gần nhất</div>
           <div style={{ fontSize: 24, color: '#16A34A', marginTop: 4 }}>{measured.length ? `${passing} / ${measured.length}` : 'Chưa có số liệu'}</div>
-          <div style={{ fontSize: 11.5, color: '#16A34A', marginTop: 2 }}>{measured.length - passing} cam kết vi phạm</div>
         </div>
         <div style={cardStyle}>
           <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>Uptime trung bình kỳ đo gần nhất</div>
           <div style={{ fontSize: 24, color: '#009688', marginTop: 4 }}>{averageUptime === null ? 'Chưa có số liệu' : `${averageUptime.toFixed(3)}%`}</div>
-          <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>Tính từ số liệu đo đã ghi nhận</div>
         </div>
         <div style={cardStyle}>
           <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>Bồi thường đã ghi nhận</div>
           <div style={{ fontSize: 24, color: '#7C3AED', marginTop: 4 }}>{money(compensation)}</div>
-          <div style={{ fontSize: 11.5, color: '#7C3AED', marginTop: 2 }}>Cộng dồn các kỳ đo</div>
         </div>
       </div>
 

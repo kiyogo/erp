@@ -191,7 +191,6 @@ export const TimesheetRawDataModule: React.FC = () => {
           <div style={{ fontSize: 22, color: '#009688', marginTop: 4 }}>
             {data.length} Bản ghi
           </div>
-          <div style={{ fontSize: 12, color: '#009688', marginTop: 2 }}>Theo dữ liệu đã lưu trong hệ thống</div>
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
@@ -199,7 +198,6 @@ export const TimesheetRawDataModule: React.FC = () => {
           <div style={{ fontSize: 22, color: '#16A34A', marginTop: 4 }}>
             {validCount} Lượt điểm danh
           </div>
-          <div style={{ fontSize: 12, color: '#16A34A', marginTop: 2 }}>Đã đưa vào dữ liệu đối soát chấm công</div>
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
@@ -207,7 +205,6 @@ export const TimesheetRawDataModule: React.FC = () => {
           <div style={{ fontSize: 22, color: 'var(--text-muted, #64748B)', marginTop: 4 }}>
             {duplicateCount} Bản ghi
           </div>
-          <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>Các log đã được đánh dấu trùng lặp</div>
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
@@ -215,7 +212,6 @@ export const TimesheetRawDataModule: React.FC = () => {
           <div style={{ fontSize: 22, color: '#009688', marginTop: 4 }}>
             {new Set(data.map((item) => item.terminalName).filter(Boolean)).size} Thiết bị
           </div>
-          <div style={{ fontSize: 12, color: '#009688', marginTop: 2 }}>Chưa có kết nối thiết bị thời gian thực</div>
         </div>
       </div>
 

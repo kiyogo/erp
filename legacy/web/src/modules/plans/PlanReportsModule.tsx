@@ -238,16 +238,12 @@ export const PlanReportsModule: React.FC = () => {
           <div style={{ fontSize: 24, fontWeight: 400, color: '#009688', marginTop: 4 }}>
             {budgetDepartments ? `${(totalBudget / 1000000000).toFixed(2)} tỷ đồng` : 'Chưa có dữ liệu'}
           </div>
-          <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>{budgetDepartments} đơn vị có ngân sách</div>
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
           <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Thực tế giải ngân</div>
           <div style={{ fontSize: 24, fontWeight: 400, color: '#009688', marginTop: 4 }}>
             {spendDepartments ? `${(totalSpent / 1000000000).toFixed(2)} tỷ đồng` : 'Chưa có dữ liệu'}
-          </div>
-          <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>
-            {spendDepartments} đơn vị có số giải ngân{totalBudget > 0 ? ` · ${Math.round((totalSpent / totalBudget) * 100)}% ngân sách` : ''}
           </div>
         </div>
 
@@ -256,7 +252,6 @@ export const PlanReportsModule: React.FC = () => {
           <div style={{ fontSize: 24, fontWeight: 400, color: totalVariance >= 0 ? '#16A34A' : '#DC2626', marginTop: 4 }}>
             {varianceDepartments ? `${totalVariance.toLocaleString('vi-VN')} ₫` : 'Chưa có dữ liệu'}
           </div>
-          <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>{varianceDepartments} đơn vị có đủ ngân sách và chi phí</div>
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
@@ -264,7 +259,6 @@ export const PlanReportsModule: React.FC = () => {
           <div style={{ fontSize: 24, fontWeight: 400, color: '#7C3AED', marginTop: 4 }}>
             {avgProgress === null ? 'Chưa có dữ liệu' : `${avgProgress}%`}
           </div>
-          <div style={{ fontSize: 11.5, color: '#7C3AED', marginTop: 2 }}>{progressDepartments} đơn vị có tiến độ ghi nhận</div>
         </div>
       </div>
 

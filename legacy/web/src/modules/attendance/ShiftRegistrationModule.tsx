@@ -427,7 +427,6 @@ export const ShiftRegistrationModule: React.FC = () => {
           <div style={{ fontSize: 24, fontWeight: 400, color: '#009688', marginTop: 4 }}>
             {totalCampaigns} Đợt đăng ký
           </div>
-          <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>Toàn bộ các chiến dịch đăng ký ca</div>
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
@@ -435,7 +434,6 @@ export const ShiftRegistrationModule: React.FC = () => {
           <div style={{ fontSize: 24, fontWeight: 400, color: '#16A34A', marginTop: 4 }}>
             {activeCampaigns} Đợt đang mở
           </div>
-          <div style={{ fontSize: 11.5, color: '#16A34A', marginTop: 2 }}>Nhân sự được phép nộp nguyện vọng ca</div>
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
@@ -443,7 +441,6 @@ export const ShiftRegistrationModule: React.FC = () => {
           <div style={{ fontSize: 24, fontWeight: 400, color: '#009688', marginTop: 4 }}>
             {totalSubmitted} Phiếu nộp
           </div>
-          <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>Đã gửi nguyện vọng lên hệ thống</div>
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>

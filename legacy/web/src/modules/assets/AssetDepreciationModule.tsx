@@ -444,7 +444,6 @@ export const AssetDepreciationModule: React.FC = () => {
           <div style={{ fontSize: 22, fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginTop: 4 }}>
             {totalOriginal.toLocaleString('vi-VN')} ₫
           </div>
-          <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>{data.length} hồ sơ tài sản theo dõi khấu hao</div>
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 16 }}>
@@ -452,16 +451,12 @@ export const AssetDepreciationModule: React.FC = () => {
           <div style={{ fontSize: 22, fontWeight: 400, color: '#B45309', marginTop: 4 }}>
             {totalMonthly.toLocaleString('vi-VN')} ₫
           </div>
-          <div style={{ fontSize: 11.5, color: '#B45309', marginTop: 2 }}>Theo lịch kỳ hiện tại của tài sản đang chạy</div>
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 16 }}>
           <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Khấu hao lũy kế gồm số dư đầu kỳ</div>
           <div style={{ fontSize: 22, fontWeight: 400, color: '#009688', marginTop: 4 }}>
             {totalAccumulated.toLocaleString('vi-VN')} ₫
-          </div>
-          <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>
-            Đã trích {Math.round((totalAccumulated / Math.max(1, data.reduce((sum, item) => sum + Math.max(0, Number(item.originalCost) - Number(item.residualValue || 0)), 0))) * 100)}% giá trị được khấu hao
           </div>
         </div>
 
@@ -470,7 +465,6 @@ export const AssetDepreciationModule: React.FC = () => {
           <div style={{ fontSize: 22, fontWeight: 400, color: '#16A34A', marginTop: 4 }}>
             {totalNetBook.toLocaleString('vi-VN')} ₫
           </div>
-          <div style={{ fontSize: 11.5, color: '#16A34A', marginTop: 2 }}>Ghi nhận trên Bảng Cân Đối Kế Toán</div>
         </div>
       </div>
 

@@ -266,22 +266,18 @@ export const TicketsModule: React.FC = () => {
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
           <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Tổng số ticket tiếp nhận</div>
           <div style={{ fontSize: 24, fontWeight: 400, color: '#009688', marginTop: 4 }}>{metrics.total} ticket</div>
-          <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>Dữ liệu từ phiếu đã lưu</div>
         </div>
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
           <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Ticket đang xử lý</div>
           <div style={{ fontSize: 24, fontWeight: 400, color: '#009688', marginTop: 4 }}>{metrics.openCount} yêu cầu</div>
-          <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>{metrics.completedCount} yêu cầu đã hoàn tất</div>
         </div>
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
           <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Thời gian phản hồi bình quân đã ghi nhận</div>
           <div style={{ fontSize: 24, fontWeight: 400, color: '#16A34A', marginTop: 4 }}>{formatHelpdeskDuration(metrics.averageResponseMinutes)}</div>
-          <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>Tính theo thời điểm tiếp nhận đã lưu</div>
         </div>
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
           <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Ticket khẩn cấp</div>
           <div style={{ fontSize: 24, fontWeight: 400, color: metrics.urgentCount > 0 ? '#DC2626' : '#16A34A', marginTop: 4 }}>{metrics.urgentCount} yêu cầu</div>
-          <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>Thời gian xử lý bình quân: {formatHelpdeskDuration(metrics.averageResolutionMinutes)}</div>
         </div>
       </div>
 

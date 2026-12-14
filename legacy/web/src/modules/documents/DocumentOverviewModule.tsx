@@ -146,7 +146,6 @@ export const DocumentOverviewModule: React.FC = () => {
           <div>
             <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Tổng hồ sơ tài liệu</div>
             <div style={{ fontSize: 24, fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginTop: 4 }}>{data.length}</div>
-            <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>Gồm tài liệu cộng tác và hợp đồng</div>
           </div>
           <div style={{ width: 46, height: 46, borderRadius: 8, background: '#E0F2F1', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
             <FileTextOutlined style={{ fontSize: 24, color: '#009688' }} />
@@ -157,7 +156,6 @@ export const DocumentOverviewModule: React.FC = () => {
           <div>
             <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Tài liệu cộng tác</div>
             <div style={{ fontSize: 24, fontWeight: 400, color: '#009688', marginTop: 4 }}>{collaborativeDocs}</div>
-            <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>Tài liệu lưu trữ trong hệ thống</div>
           </div>
           <div style={{ width: 46, height: 46, borderRadius: 8, background: 'var(--color-accent-soft, #E0F2F1)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
             <InboxOutlined style={{ fontSize: 24, color: '#009688' }} />
@@ -168,7 +166,6 @@ export const DocumentOverviewModule: React.FC = () => {
           <div>
             <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Hồ sơ chờ ký hoặc chờ duyệt</div>
             <div style={{ fontSize: 24, fontWeight: 400, color: '#D97706', marginTop: 4 }}>{pendingDocuments}</div>
-            <div style={{ fontSize: 11.5, color: '#D97706', marginTop: 2 }}>Tính từ trạng thái hợp đồng hiện tại</div>
           </div>
           <div style={{ width: 46, height: 46, borderRadius: 8, background: '#FEF3C7', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
             <SafetyCertificateOutlined style={{ fontSize: 24, color: '#D97706' }} />
@@ -179,7 +176,6 @@ export const DocumentOverviewModule: React.FC = () => {
           <div>
             <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Dung lượng tệp đang thấy ở kho gốc</div>
             <div style={{ fontSize: 24, fontWeight: 400, color: '#16A34A', marginTop: 4 }}>{formatSize(totalStorageBytes)}</div>
-            <div style={{ fontSize: 11.5, color: '#16A34A', marginTop: 2 }}>{files.length} mục tệp/thư mục ở root</div>
           </div>
           <div style={{ width: 46, height: 46, borderRadius: 8, background: '#F0FDF4', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
             <CloudServerOutlined style={{ fontSize: 24, color: '#16A34A' }} />

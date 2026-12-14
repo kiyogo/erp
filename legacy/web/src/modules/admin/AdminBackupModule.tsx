@@ -280,7 +280,6 @@ export const AdminBackupModule: React.FC = () => {
           <div style={{ fontSize: 24, fontWeight: 400, color: '#009688', marginTop: 4 }}>
             {data.length} bản snapshot
           </div>
-          <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>Tệp ZIP vật lý được ghi nhận trên máy chủ</div>
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
@@ -288,7 +287,6 @@ export const AdminBackupModule: React.FC = () => {
           <div style={{ fontSize: 24, fontWeight: 400, color: '#16A34A', marginTop: 4 }}>
             {data.filter(item => item.available !== false && item.status === 'Đã xác minh SHA-256').length}/{data.length} tệp
           </div>
-          <div style={{ fontSize: 11.5, color: '#16A34A', marginTop: 2 }}>Xác minh lại theo yêu cầu hoặc trước khi tải</div>
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
@@ -296,7 +294,6 @@ export const AdminBackupModule: React.FC = () => {
           <div style={{ fontSize: 24, fontWeight: 400, color: '#009688', marginTop: 4 }}>
             {lastRestore ? `${(Number(lastRestore.lastRestoreDurationMs) / 1000).toFixed(1)} giây` : 'Chưa đo kiểm'}
           </div>
-          <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>{lastRestore ? `Từ bản ${lastRestore.code}` : 'Chưa có lần khôi phục nào được thực hiện'}</div>
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
@@ -304,7 +301,6 @@ export const AdminBackupModule: React.FC = () => {
           <div style={{ fontSize: 24, fontWeight: 400, color: '#EA580C', marginTop: 4 }}>
             {capabilities.autoDaily ? 'Theo cấu hình máy chủ' : 'Chưa cấu hình lịch'}
           </div>
-          <div style={{ fontSize: 11.5, color: '#EA580C', marginTop: 2 }}>Dung lượng tệp hiện có: {formatFileSize(data.filter(item => item.available !== false).reduce((sum, item) => sum + item.sizeBytes, 0))}</div>
         </div>
       </div>
 

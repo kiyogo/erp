@@ -347,6 +347,14 @@ export const AiAgentModule: React.FC = () => {
     authPopupRef.current = null;
   };
 
+  const [mobileVicoSidebarOpen, setMobileVicoSidebarOpen] = useState(false);
+
+  useEffect(() => {
+    const onToggleSidebar = () => setMobileVicoSidebarOpen((v) => !v);
+    window.addEventListener('kiyovn:vico-toggle-sidebar', onToggleSidebar);
+    return () => window.removeEventListener('kiyovn:vico-toggle-sidebar', onToggleSidebar);
+  }, []);
+
   // Agent Sessions & Chat
   const INITIAL_VISIBLE_MESSAGES = 14;
   const LOAD_MORE_MESSAGES_STEP = 15;
@@ -1402,9 +1410,9 @@ export const AiAgentModule: React.FC = () => {
 
       {/* TAB 1: VICO CODEX / CHAT WORKSPACE */}
       {activeTab === 'agent' && (
-        <div style={{ flex: 1, minHeight: 0, display: 'flex', overflow: 'hidden' }}>
+        <div style={{ flex: 1, minHeight: 0, display: 'flex', overflow: 'hidden', position: 'relative' }}>
           {/* Clean Codex-style Left Sidebar */}
-          <div className="kiyovn-vico-sidebar">
+          <div className={`kiyovn-vico-sidebar${mobileVicoSidebarOpen ? ' is-mobile-open' : ''}`}>
             <div style={{ padding: '12px 10px 8px' }}>
               <Button
                 type="primary"
@@ -1432,7 +1440,10 @@ export const AiAgentModule: React.FC = () => {
                     <div
                       key={s.id}
                       className={`kiyovn-vico-session-item${isAct ? ' is-active' : ''}`}
-                      onClick={() => setActiveSessionId(s.id)}
+                      onClick={() => {
+                        setActiveSessionId(s.id);
+                        setMobileVicoSidebarOpen(false);
+                      }}
                       title={s.title}
                     >
                       <span style={{ fontSize: 13, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', flex: 1 }}>

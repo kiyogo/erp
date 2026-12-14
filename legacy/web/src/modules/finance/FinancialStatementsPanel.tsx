@@ -485,12 +485,10 @@ export const FinancialStatementsPanel: React.FC<{
             <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14 }}>
               <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>Tổng Tài sản [270] cuối kỳ</div>
               <div style={{ fontSize: 20, color: '#009688', marginTop: 4 }}>{formatMoney(bundle.b01Summary.totalAssetsClosing)}</div>
-              <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>Đầu kỳ: {formatMoney(bundle.b01Summary.totalAssetsOpening)}</div>
             </div>
             <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14 }}>
               <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>Tổng Nguồn vốn [440] cuối kỳ</div>
               <div style={{ fontSize: 20, color: 'var(--text-primary, #0F172A)', marginTop: 4 }}>{formatMoney(bundle.b01Summary.totalEquityAndLiabilitiesClosing)}</div>
-              <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>Đầu kỳ: {formatMoney(bundle.b01Summary.totalEquityAndLiabilitiesOpening)}</div>
             </div>
             <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14 }}>
               <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>Kiểm tra cân đối Kế toán</div>

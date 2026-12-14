@@ -203,7 +203,6 @@ function Metric({ title, value, compare: comparison }: { title: string; value: s
   return <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 16px', minWidth: 0 }}>
     <div style={{ color: 'var(--text-muted, #64748B)', fontSize: 12.5 }}>{title}</div>
     <div style={{ color: 'var(--text-primary, #0F172A)', fontSize: 19, marginTop: 4, overflowWrap: 'anywhere' }}>{value}</div>
-    <div style={{ color: 'var(--text-muted, #64748B)', fontSize: 12, marginTop: 4 }}>{comparison}</div>
   </div>;
 }
 

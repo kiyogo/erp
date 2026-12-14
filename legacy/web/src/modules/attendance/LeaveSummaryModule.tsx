@@ -264,7 +264,6 @@ export const LeaveSummaryModule: React.FC = () => {
           <div style={{ fontSize: 24, fontWeight: 400, color: '#009688', marginTop: 4 }}>
             {totalEntitledAll} Ngày phép
           </div>
-          <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>Bao gồm 12 ngày chuẩn + Phép thâm niên</div>
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
@@ -272,7 +271,6 @@ export const LeaveSummaryModule: React.FC = () => {
           <div style={{ fontSize: 24, fontWeight: 400, color: '#DC2626', marginTop: 4 }}>
             {totalUsed} Ngày phép ({(totalEntitledAll ? Math.round((totalUsed / totalEntitledAll) * 100) : 0)}%)
           </div>
-          <div style={{ fontSize: 11.5, color: '#DC2626', marginTop: 2 }}>Theo số liệu điều chỉnh quỹ phép đã lưu</div>
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
@@ -280,7 +278,6 @@ export const LeaveSummaryModule: React.FC = () => {
           <div style={{ fontSize: 24, fontWeight: 400, color: '#16A34A', marginTop: 4 }}>
             {totalRemaining} Ngày phép
           </div>
-          <div style={{ fontSize: 11.5, color: '#16A34A', marginTop: 2 }}>Theo năm theo dõi của từng sổ phép</div>
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
@@ -288,7 +285,6 @@ export const LeaveSummaryModule: React.FC = () => {
           <div style={{ fontSize: 24, fontWeight: 400, color: '#009688', marginTop: 4 }}>
             {data.reduce((sum, item) => sum + item.seniorityQuota, 0)} Ngày
           </div>
-          <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>Theo cấu hình quỹ phép của từng nhân viên</div>
         </div>
       </div>
 

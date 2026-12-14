@@ -186,7 +186,6 @@ export const EmployeeOvertimeModule: React.FC = () => {
           <div style={{ fontSize: 24, fontWeight: 400, color: '#009688', marginTop: 4 }}>
             {totalHours} Giờ
           </div>
-          <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>Số giờ được lãnh đạo phê duyệt trên hệ thống</div>
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
@@ -194,7 +193,6 @@ export const EmployeeOvertimeModule: React.FC = () => {
           <div style={{ fontSize: 24, fontWeight: 400, color: '#009688', marginTop: 4 }}>
             150%
           </div>
-          <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>Áp dụng ngoài giờ hành chính</div>
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
@@ -202,7 +200,6 @@ export const EmployeeOvertimeModule: React.FC = () => {
           <div style={{ fontSize: 24, fontWeight: 400, color: '#EA580C', marginTop: 4 }}>
             200%
           </div>
-          <div style={{ fontSize: 11.5, color: '#EA580C', marginTop: 2 }}>Thứ Bảy &amp; Chủ Nhật theo phê duyệt</div>
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
@@ -210,7 +207,6 @@ export const EmployeeOvertimeModule: React.FC = () => {
           <div style={{ fontSize: 24, fontWeight: 400, color: '#DC2626', marginTop: 4 }}>
             300%
           </div>
-          <div style={{ fontSize: 11.5, color: '#DC2626', marginTop: 2 }}>Phụ cấp đặc thù ca trực hệ thống</div>
         </div>
       </div>
 

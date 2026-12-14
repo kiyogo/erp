@@ -270,28 +270,24 @@ export const EmployeeTimesheetModule: React.FC = () => {
           <div style={{ fontSize: 22, fontWeight: 400, color: '#009688', marginTop: 4 }}>
             {data.filter(item => item.checkIn).length} ngày đã ghi nhận
           </div>
-          <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>Theo dữ liệu chấm công đã lưu</div>
         </div>
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
           <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Tỷ lệ đi làm đúng giờ</div>
           <div style={{ fontSize: 22, fontWeight: 400, color: '#2E7D32', marginTop: 4 }}>
             {data.filter(item => item.status === 'Đúng giờ' || item.status === 'Đi muộn').length ? `${Math.round(data.filter(item => item.status === 'Đúng giờ').length / data.filter(item => item.status === 'Đúng giờ' || item.status === 'Đi muộn').length * 100)}%` : 'Chờ đối soát'}
           </div>
-          <div style={{ fontSize: 11.5, color: '#2E7D32', marginTop: 2 }}>Theo kết quả đối soát giờ làm</div>
         </div>
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
           <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Giờ làm thêm OT lũy kế</div>
           <div style={{ fontSize: 22, fontWeight: 400, color: '#1565C0', marginTop: 4 }}>
             {dataService.getEmployeeOvertime().filter(item => item.status === 'Đã duyệt OT').reduce((sum, item) => sum + Number(item.totalHours || 0), 0)} Giờ
           </div>
-          <div style={{ fontSize: 11.5, color: '#1565C0', marginTop: 2 }}>Theo đơn làm thêm đã phê duyệt</div>
         </div>
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
           <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Định mức công tiêu chuẩn</div>
           <div style={{ fontSize: 22, fontWeight: 400, color: '#7C3AED', marginTop: 4 }}>
             Chưa cấu hình
           </div>
-          <div style={{ fontSize: 11.5, color: '#7C3AED', marginTop: 2 }}>Cần định mức theo lịch làm việc</div>
         </div>
       </div>
 

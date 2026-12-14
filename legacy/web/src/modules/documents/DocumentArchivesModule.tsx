@@ -299,7 +299,6 @@ export const DocumentArchivesModule: React.FC = () => {
           <div style={{ fontSize: 24, fontWeight: 400, color: '#009688', marginTop: 4 }}>
             {incomingCount} văn bản đến
           </div>
-          <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>{data.filter((item) => item.dispatchType === 'Văn bản đến' && item.fileNodeId).length} hồ sơ có tệp đính kèm</div>
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
@@ -307,7 +306,6 @@ export const DocumentArchivesModule: React.FC = () => {
           <div style={{ fontSize: 24, fontWeight: 400, color: '#009688', marginTop: 4 }}>
             {outgoingCount} văn bản đi
           </div>
-          <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>Theo các hồ sơ đã lưu trong sổ</div>
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
@@ -315,7 +313,6 @@ export const DocumentArchivesModule: React.FC = () => {
           <div style={{ fontSize: 24, fontWeight: 400, color: '#DC2626', marginTop: 4 }}>
             {urgentCount} văn bản gấp
           </div>
-          <div style={{ fontSize: 11.5, color: '#DC2626', marginTop: 2 }}>Ưu tiên phân phối xử lý ngay</div>
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
@@ -323,7 +320,6 @@ export const DocumentArchivesModule: React.FC = () => {
           <div style={{ fontSize: 24, fontWeight: 400, color: '#16A34A', marginTop: 4 }}>
             {data.filter((item) => item.fileNodeId).length} / {totalRecords} Hồ sơ
           </div>
-          <div style={{ fontSize: 11.5, color: '#16A34A', marginTop: 2 }}>Thống kê theo tệp đã được tải lên kho</div>
         </div>
       </div>
 

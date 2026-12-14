@@ -564,7 +564,6 @@ export const AdminSystemNotificationsModule: React.FC = () => {
           <div style={{ fontSize: 24, fontWeight: 400, color: '#009688', marginTop: 4 }}>
             {totalBroadcasts} bản tin
           </div>
-          <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>Số bản tin đã ghi nhận trên máy chủ</div>
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
@@ -572,7 +571,6 @@ export const AdminSystemNotificationsModule: React.FC = () => {
           <div style={{ fontSize: 24, fontWeight: 400, color: '#009688', marginTop: 4 }}>
             {avgReadRate === null ? 'Chưa có dữ liệu' : `${avgReadRate}%`}
           </div>
-          <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>Tính trên thông báo ứng dụng đã ghi nhận</div>
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
@@ -580,7 +578,6 @@ export const AdminSystemNotificationsModule: React.FC = () => {
           <div style={{ fontSize: 24, fontWeight: 400, color: '#DC2626', marginTop: 4 }}>
             {urgentCount} khẩn cấp
           </div>
-          <div style={{ fontSize: 11.5, color: '#DC2626', marginTop: 2 }}>Tổng tin khẩn cấp và an ninh mạng</div>
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
@@ -588,7 +585,6 @@ export const AdminSystemNotificationsModule: React.FC = () => {
           <div style={{ fontSize: 24, fontWeight: 400, color: '#D97706', marginTop: 4 }}>
             {maintenanceCount} lịch bảo trì
           </div>
-          <div style={{ fontSize: 11.5, color: '#D97706', marginTop: 2 }}>Số bản tin có loại bảo trì</div>
         </div>
       </div>
 

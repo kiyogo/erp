@@ -197,7 +197,6 @@ export const CertificatesModule: React.FC = () => {
           <div style={{ fontSize: 24, color: '#009688', marginTop: 4 }}>
             {data.length} chứng chỉ
           </div>
-          <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>Theo hồ sơ đã ghi nhận</div>
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
@@ -205,7 +204,6 @@ export const CertificatesModule: React.FC = () => {
           <div style={{ fontSize: 24, color: '#16A34A', marginTop: 4 }}>
             {activeCount} / {data.length} văn bằng
           </div>
-          <div style={{ fontSize: 11.5, color: '#16A34A', marginTop: 2 }}>Tính theo thời hạn hiệu lực</div>
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
@@ -213,7 +211,6 @@ export const CertificatesModule: React.FC = () => {
           <div style={{ fontSize: 24, color: '#D97706', marginTop: 4 }}>
             {expiringCount} chứng chỉ
           </div>
-          <div style={{ fontSize: 11.5, color: '#D97706', marginTop: 2 }}>Cần gia hạn hoặc thi lại</div>
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
@@ -221,7 +218,6 @@ export const CertificatesModule: React.FC = () => {
           <div style={{ fontSize: 24, color: '#009688', marginTop: 4 }}>
             {(totalSponsorship / 1000000).toFixed(1)} triệu ₫
           </div>
-          <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>Tổng mức tài trợ đã ghi nhận</div>
         </div>
       </div>
 

@@ -101,7 +101,6 @@ export const PitFinalizationModule: React.FC = () => {
           <div key={label} style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
             <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>{label}</div>
             <div style={{ fontSize: 22, color: '#0F766E', marginTop: 4 }}>{value}</div>
-            <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>{note}</div>
           </div>
         ))}
       </div>

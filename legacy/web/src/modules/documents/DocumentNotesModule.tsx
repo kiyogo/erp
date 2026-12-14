@@ -370,7 +370,6 @@ export const DocumentNotesModule: React.FC = () => {
           <div style={{ fontSize: 24, fontWeight: 400, color: '#009688', marginTop: 4 }}>
             {totalNotes} chỉ đạo
           </div>
-                    <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>Theo dõi đầu việc theo đơn vị</div>
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
@@ -378,7 +377,6 @@ export const DocumentNotesModule: React.FC = () => {
           <div style={{ fontSize: 24, fontWeight: 400, color: '#DC2626', marginTop: 4 }}>
             {pinnedCount} ghim · {p1Count} P1
           </div>
-          <div style={{ fontSize: 11.5, color: '#DC2626', marginTop: 2 }}>Cần giải quyết dứt điểm</div>
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
@@ -386,7 +384,6 @@ export const DocumentNotesModule: React.FC = () => {
           <div style={{ fontSize: 24, fontWeight: 400, color: '#16A34A', marginTop: 4 }}>
             {completedCount} chỉ đạo
           </div>
-          <div style={{ fontSize: 11.5, color: '#16A34A', marginTop: 2 }}>Tỷ lệ chỉ đạo hoàn tất: {completionPercentage === null ? 'Chưa đủ dữ liệu' : `${completionPercentage}%`}</div>
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
@@ -394,7 +391,6 @@ export const DocumentNotesModule: React.FC = () => {
           <div style={{ fontSize: 24, fontWeight: 400, color: '#009688', marginTop: 4 }}>
             {currentData.reduce((acc, cur) => acc + (cur.actionItems || []).length, 0)} đầu việc
           </div>
-          <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>Phân quyền trực tiếp đến phòng ban</div>
         </div>
       </div>
 

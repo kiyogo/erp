@@ -676,9 +676,6 @@ export const TwoStepVerificationModule: React.FC = () => {
                   )}
                   <div>
                     <div style={{ fontSize: 13.5, fontWeight: 400, color: 'var(--text-primary, #0F172A)' }}>{d.name}</div>
-                    <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>
-                      {d.location} · <Tag color={d.status.includes('Đang') ? 'success' : 'default'} style={{ margin: 0, borderRadius: 4 }}>{d.status}</Tag>
-                    </div>
                   </div>
                 </div>
                 {!d.current && (

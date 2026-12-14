@@ -210,22 +210,18 @@ export const AdminRolesModule: React.FC = () => {
         <div style={cardStyle}>
           <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>Tổng số vai trò</div>
           <div style={{ fontSize: 24, color: '#009688', marginTop: 4 }}>{overview.roles.length} vai trò</div>
-          <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>{overview.roles.length - customRoles.length} của hệ thống, {customRoles.length} nghiệp vụ</div>
         </div>
         <div style={cardStyle}>
           <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>Vai trò nghiệp vụ</div>
           <div style={{ fontSize: 24, color: '#7C3AED', marginTop: 4 }}>{customRoles.length} vai trò</div>
-          <div style={{ fontSize: 11.5, color: '#7C3AED', marginTop: 2 }}>{customRoles.filter((role) => role.status !== 'Kích hoạt').length} vai trò đang tạm khóa</div>
         </div>
         <div style={cardStyle}>
           <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>Tài khoản giữ vai trò nghiệp vụ</div>
           <div style={{ fontSize: 24, color: '#16A34A', marginTop: 4 }}>{holders} tài khoản</div>
-          <div style={{ fontSize: 11.5, color: '#16A34A', marginTop: 2 }}>Trên tổng {totalAccounts} tài khoản</div>
         </div>
         <div style={cardStyle}>
           <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>Quản trị viên</div>
           <div style={{ fontSize: 24, color: '#009688', marginTop: 4 }}>{administrators} tài khoản</div>
-          <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>Toàn quyền, không giao được cho vai trò khác</div>
         </div>
       </div>
 

@@ -210,7 +210,6 @@ export const AssetTransferModule: React.FC = () => {
           <div style={{ fontSize: 22, color: 'var(--text-primary, #0F172A)', marginTop: 4 }}>
             {totalTransfers} lệnh
           </div>
-          <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>Luân chuyển giữa các chi nhánh</div>
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 16 }}>
@@ -218,16 +217,12 @@ export const AssetTransferModule: React.FC = () => {
           <div style={{ fontSize: 22, color: '#009688', marginTop: 4 }}>
             {inTransitCount} lô hàng
           </div>
-          <div style={{ fontSize: 12, color: '#009688', marginTop: 2 }}>Đang giao liên tỉnh / chuyển phát</div>
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 16 }}>
           <div style={{ fontSize: 13, color: 'var(--text-muted, #64748B)' }}>Chờ lãnh đạo phê duyệt</div>
           <div style={{ fontSize: 22, color: '#D97706', marginTop: 4 }}>
             {pendingApprovalCount} lệnh chờ duyệt
-          </div>
-          <div style={{ fontSize: 12, color: '#D97706', marginTop: 2 }}>
-            {pendingApprovalCount > 0 ? 'Cần xem xét duyệt xuất kho' : 'Không có lệnh tồn đọng'}
           </div>
         </div>
 
@@ -236,7 +231,6 @@ export const AssetTransferModule: React.FC = () => {
           <div style={{ fontSize: 22, color: '#009688', marginTop: 4 }}>
             {completedCount} tài sản
           </div>
-          <div style={{ fontSize: 12, color: '#16A34A', marginTop: 2 }}>Đã nghiệm thu tại nơi đến</div>
         </div>
       </div>
 

@@ -247,7 +247,6 @@ export const ShiftAssignmentModule: React.FC = () => {
           <div style={{ fontSize: 24, fontWeight: 400, color: '#009688', marginTop: 4 }}>
             {data.length} Nhân sự
           </div>
-          <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>Số lịch phân ca đã được lưu</div>
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
@@ -255,7 +254,6 @@ export const ShiftAssignmentModule: React.FC = () => {
           <div style={{ fontSize: 24, fontWeight: 400, color: '#16A34A', marginTop: 4 }}>
             {activeCount} Cán bộ
           </div>
-          <div style={{ fontSize: 11.5, color: '#16A34A', marginTop: 2 }}>Lịch áp dụng trên hệ thống</div>
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
@@ -263,7 +261,6 @@ export const ShiftAssignmentModule: React.FC = () => {
           <div style={{ fontSize: 24, fontWeight: 400, color: '#D97706', marginTop: 4 }}>
             {pendingSwapCount} Yêu cầu
           </div>
-          <div style={{ fontSize: 11.5, color: '#D97706', marginTop: 2 }}>Đang chờ quản lý phê duyệt</div>
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
@@ -271,7 +268,6 @@ export const ShiftAssignmentModule: React.FC = () => {
           <div style={{ fontSize: 24, fontWeight: 400, color: '#009688', marginTop: 4 }}>
             {employees.length ? Math.round(new Set(data.filter((item) => item.status === 'Đang áp dụng').map((item) => item.empCode)).size / employees.length * 100) : 0}%
           </div>
-          <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>Tính theo danh sách nhân sự hiện có</div>
         </div>
       </div>
 

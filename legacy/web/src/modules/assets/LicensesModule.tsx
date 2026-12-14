@@ -234,7 +234,6 @@ export const LicensesModule: React.FC = () => {
           <div style={{ fontSize: 22, fontWeight: 400, color: '#009688', marginTop: 4 }}>
             {totalCost.toLocaleString('vi-VN')} ₫
           </div>
-          <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>{data.length} gói phần mềm &amp; SaaS</div>
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 16 }}>
@@ -242,16 +241,12 @@ export const LicensesModule: React.FC = () => {
           <div style={{ fontSize: 22, fontWeight: 400, color: '#009688', marginTop: 4 }}>
             {totalAllocated}/{totalSeats} ghế ({utilizationRate}%)
           </div>
-          <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>Tránh lãng phí license chưa sử dụng</div>
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 16 }}>
           <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Cảnh báo sắp hết hạn</div>
           <div style={{ fontSize: 22, fontWeight: 400, color: expiringCount > 0 ? '#D97706' : '#16A34A', marginTop: 4 }}>
             {expiringCount} gói bản quyền
-          </div>
-          <div style={{ fontSize: 11.5, color: expiringCount > 0 ? '#D97706' : '#16A34A', marginTop: 2 }}>
-            {expiringCount > 0 ? 'Cần lập tờ trình duyệt chi gia hạn' : 'Tất cả license an toàn'}
           </div>
         </div>
 
@@ -260,7 +255,6 @@ export const LicensesModule: React.FC = () => {
           <div style={{ fontSize: 22, fontWeight: 400, color: '#16A34A', marginTop: 4 }}>
             {data.length} hồ sơ
           </div>
-          <div style={{ fontSize: 11.5, color: '#16A34A', marginTop: 2 }}>Cần đối chiếu chứng từ bản quyền</div>
         </div>
       </div>
 

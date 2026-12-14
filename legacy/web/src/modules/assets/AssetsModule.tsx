@@ -336,7 +336,6 @@ export const AssetsModule: React.FC = () => {
           <div style={{ fontSize: 22, color: 'var(--text-primary, #0F172A)', marginTop: 4 }}>
             {totalOriginalPrice.toLocaleString('vi-VN')} ₫
           </div>
-          <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>{data.length} thiết bị và tài sản đang quản trị</div>
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 16 }}>
@@ -344,18 +343,12 @@ export const AssetsModule: React.FC = () => {
           <div style={{ fontSize: 22, color: '#009688', marginTop: 4 }}>
             {totalNetBookValue.toLocaleString('vi-VN')} ₫
           </div>
-          <div style={{ fontSize: 12, color: '#16A34A', marginTop: 2 }}>
-            Hao mòn: {totalOriginalPrice ? Math.round((totalAccumulated / totalOriginalPrice) * 100) : 0}% ({totalAccumulated.toLocaleString('vi-VN')} ₫)
-          </div>
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 16 }}>
           <div style={{ fontSize: 13, color: 'var(--text-muted, #64748B)' }}>Hiện trạng khai thác và sử dụng</div>
           <div style={{ fontSize: 22, color: '#009688', marginTop: 4 }}>
             {inUseCount} đang dùng / {inStockCount} trong kho
-          </div>
-          <div style={{ fontSize: 12, color: '#D97706', marginTop: 2 }}>
-            {inRepairCount > 0 ? `${inRepairCount} tài sản đang bảo dưỡng sửa chữa` : 'Tất cả thiết bị vận hành ổn định'}
           </div>
         </div>
       </div>

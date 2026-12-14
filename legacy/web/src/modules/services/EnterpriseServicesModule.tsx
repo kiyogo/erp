@@ -532,17 +532,11 @@ export const EnterpriseServicesModule: React.FC = () => {
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 6, padding: '14px 18px' }}>
           <div style={{ fontSize: 13, color: 'var(--text-muted, #64748B)' }}>Gói giải pháp doanh nghiệp</div>
           <div style={{ fontSize: 22, color: '#009688', marginTop: 4 }}>{services.length} dịch vụ đã cấu hình</div>
-          <div style={{ fontSize: 12, color: '#009688', marginTop: 2 }}>
-            Liên kết {catalogServices.length} nhóm dịch vụ chuẩn Tax Hub
-          </div>
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 6, padding: '14px 18px' }}>
           <div style={{ fontSize: 13, color: 'var(--text-muted, #64748B)' }}>Dịch vụ đang hoạt động</div>
           <div style={{ fontSize: 22, color: '#009688', marginTop: 4 }}>{activeServiceCount}</div>
-          <div style={{ fontSize: 12, color: '#009688', marginTop: 2 }}>
-            {totalContracts} hợp đồng dịch vụ đang được ghi nhận
-          </div>
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 6, padding: '14px 18px' }}>
@@ -550,18 +544,12 @@ export const EnterpriseServicesModule: React.FC = () => {
           <div style={{ fontSize: 22, color: '#16A34A', marginTop: 4 }}>
             {services.filter((item) => item.slaTarget).length}
           </div>
-          <div style={{ fontSize: 12, color: '#16A34A', marginTop: 2 }}>
-            Dịch vụ có khai báo mức cam kết vận hành
-          </div>
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 6, padding: '14px 18px' }}>
           <div style={{ fontSize: 13, color: 'var(--text-muted, #64748B)' }}>Doanh thu dịch vụ định kỳ</div>
           <div style={{ fontSize: 22, color: '#7C3AED', marginTop: 4 }}>
             {totalMRR.toLocaleString('vi-VN')} ₫
-          </div>
-          <div style={{ fontSize: 12, color: '#7C3AED', marginTop: 2 }}>
-            Tổng hợp từ đơn giá và số hợp đồng đang có dữ liệu
           </div>
         </div>
       </div>

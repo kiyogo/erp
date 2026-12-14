@@ -378,28 +378,24 @@ export const DocumentsModule: React.FC = () => {
           <div style={{ fontSize: 24, fontWeight: 400, color: '#009688', marginTop: 4 }}>
             {totalDocs} văn bản
           </div>
-          <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>Hồ sơ và tệp đính kèm trên máy chủ</div>
         </div>
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
           <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Văn bản mật &amp; Tuyệt mật (ISO)</div>
           <div style={{ fontSize: 24, fontWeight: 400, color: '#DC2626', marginTop: 4 }}>
             {totalConfidential} tài liệu
           </div>
-          <div style={{ fontSize: 11.5, color: '#DC2626', marginTop: 2 }}>Tài liệu giới hạn truy cập</div>
         </div>
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
           <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Đã ký số Token CA &amp; Mộc đỏ</div>
           <div style={{ fontSize: 24, fontWeight: 400, color: '#16A34A', marginTop: 4 }}>
             {totalCaSigned} hồ sơ ({totalDocs > 0 ? Math.round((totalCaSigned / totalDocs) * 100) : 0}%)
           </div>
-          <div style={{ fontSize: 11.5, color: '#16A34A', marginTop: 2 }}>Chưa kết nối dịch vụ xác minh chứng thư CA</div>
         </div>
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
           <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Dự thảo đang thẩm định</div>
           <div style={{ fontSize: 24, fontWeight: 400, color: '#D97706', marginTop: 4 }}>
             {totalDraft} dự thảo
           </div>
-          <div style={{ fontSize: 11.5, color: '#D97706', marginTop: 2 }}>Đang chờ ý kiến đóng góp</div>
         </div>
       </div>
 

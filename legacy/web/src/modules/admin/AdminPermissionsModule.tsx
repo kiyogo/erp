@@ -154,22 +154,18 @@ export const AdminPermissionsModule: React.FC = () => {
         <div style={cardStyle}>
           <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>Phân hệ có thể ủy quyền</div>
           <div style={{ fontSize: 24, color: '#009688', marginTop: 4 }}>{overview.modules.length} phân hệ</div>
-          <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>Mỗi phân hệ có bốn quyền: xem, thêm mới, sửa và duyệt, xóa</div>
         </div>
         <div style={cardStyle}>
           <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>Quyền đang cấp cho vai trò</div>
           <div style={{ fontSize: 24, color: '#16A34A', marginTop: 4 }}>{granted} / {overview.modules.length * ROLE_ACTIONS.length} quyền</div>
-          <div style={{ fontSize: 11.5, color: '#16A34A', marginTop: 2 }}>{dirty ? 'Có thay đổi chưa lưu' : 'Khớp với dữ liệu trên máy chủ'}</div>
         </div>
         <div style={cardStyle}>
           <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>Tài khoản giữ vai trò này</div>
           <div style={{ fontSize: 24, color: '#7C3AED', marginTop: 4 }}>{role?.usersCount ?? 0} tài khoản</div>
-          <div style={{ fontSize: 11.5, color: '#7C3AED', marginTop: 2 }}>Gán vai trò tại màn hình Quản lý người dùng</div>
         </div>
         <div style={cardStyle}>
           <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>Trạng thái vai trò</div>
           <div style={{ fontSize: 24, color: role?.status === 'Tạm khóa' ? '#DC2626' : '#1E40AF', marginTop: 4 }}>{role?.status || 'Chưa chọn'}</div>
-          <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>Vai trò tạm khóa không còn hiệu lực</div>
         </div>
       </div>
 

@@ -324,7 +324,6 @@ export const MeetingRoomsModule: React.FC = () => {
             <div style={{ fontSize: 24, fontWeight: 400, color: '#009688', marginTop: 4 }}>
               {rooms.length} phòng họp
             </div>
-            <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>Danh mục phòng đang được quản lý</div>
           </div>
 
           <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
@@ -332,7 +331,6 @@ export const MeetingRoomsModule: React.FC = () => {
             <div style={{ fontSize: 24, fontWeight: 400, color: '#009688', marginTop: 4 }}>
               {metrics.todayBookings} cuộc họp
             </div>
-            <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>Chỉ lịch đã xác nhận trong ngày hiện tại</div>
           </div>
 
           <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
@@ -340,7 +338,6 @@ export const MeetingRoomsModule: React.FC = () => {
             <div style={{ fontSize: 24, fontWeight: 400, color: '#D97706', marginTop: 4 }}>
               {metrics.unavailableRooms} phòng
             </div>
-            <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>Theo trạng thái hiện tại trong danh mục</div>
           </div>
 
           <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
@@ -348,7 +345,6 @@ export const MeetingRoomsModule: React.FC = () => {
             <div style={{ fontSize: 24, fontWeight: 400, color: '#7C3AED', marginTop: 4 }}>
               {metrics.utilizationPercent}%
             </div>
-            <div style={{ fontSize: 11.5, color: '#7C3AED', marginTop: 2 }}>{metrics.bookedHours} giờ đã đặt hôm nay</div>
           </div>
         </div>
       )}

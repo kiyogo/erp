@@ -220,7 +220,6 @@ export const LeaveRequestsModule: React.FC = () => {
           <div style={{ fontSize: 24, fontWeight: 400, color: '#009688', marginTop: 4 }}>
             {data.length} Đơn nghỉ
           </div>
-          <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>Tổng cộng {totalDays} ngày nghỉ phép</div>
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
@@ -228,7 +227,6 @@ export const LeaveRequestsModule: React.FC = () => {
           <div style={{ fontSize: 24, fontWeight: 400, color: '#D97706', marginTop: 4 }}>
             {pendingCount} Đơn chờ duyệt
           </div>
-          <div style={{ fontSize: 11.5, color: '#D97706', marginTop: 2 }}>Đơn đang chờ phê duyệt</div>
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
@@ -236,7 +234,6 @@ export const LeaveRequestsModule: React.FC = () => {
           <div style={{ fontSize: 24, fontWeight: 400, color: '#16A34A', marginTop: 4 }}>
             {approvedCount} Đơn hoàn tất
           </div>
-          <div style={{ fontSize: 11.5, color: '#16A34A', marginTop: 2 }}>Đơn đã được phê duyệt trên hệ thống</div>
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
@@ -244,7 +241,6 @@ export const LeaveRequestsModule: React.FC = () => {
           <div style={{ fontSize: 24, fontWeight: 400, color: '#009688', marginTop: 4 }}>
             {data.length ? (totalDays / new Set(data.map((item) => item.empCode || item.employeeName)).size).toFixed(1) : 0} Ngày / Người
           </div>
-          <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>Số ngày nghỉ trung bình trên các đơn hiện có</div>
         </div>
       </div>
 

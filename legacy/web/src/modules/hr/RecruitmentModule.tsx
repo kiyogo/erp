@@ -504,7 +504,6 @@ export const RecruitmentModule: React.FC = () => {
           <div style={{ fontSize: 24, fontWeight: 400, color: '#DC2626', marginTop: 4 }}>
             {totalNeeded} Chỉ tiêu
           </div>
-          <div style={{ fontSize: 11.5, color: '#DC2626', marginTop: 2 }}>{jobs.filter(job => job.status === 'Đang tuyển dụng').length} vị trí đang tiếp nhận hồ sơ</div>
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
@@ -512,7 +511,6 @@ export const RecruitmentModule: React.FC = () => {
           <div style={{ fontSize: 24, fontWeight: 400, color: '#009688', marginTop: 4 }}>
             {totalCVs} Ứng viên
           </div>
-          <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>{new Set(candidates.map(candidate => candidate.source).filter(Boolean)).size} nguồn ứng tuyển đã ghi nhận</div>
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
@@ -520,7 +518,6 @@ export const RecruitmentModule: React.FC = () => {
           <div style={{ fontSize: 24, fontWeight: 400, color: '#16A34A', marginTop: 4 }}>
             {totalHired} Ứng viên đỗ
           </div>
-          <div style={{ fontSize: 11.5, color: '#16A34A', marginTop: 2 }}>Tỷ lệ nhận việc / Offer: {metrics.acceptance === null ? 'Chưa có Offer' : `${metrics.acceptance}%`}</div>
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
@@ -528,7 +525,6 @@ export const RecruitmentModule: React.FC = () => {
           <div style={{ fontSize: 24, fontWeight: 400, color: '#7C3AED', marginTop: 4 }}>
             {metrics.daysToHire === null ? 'Chưa có dữ liệu' : `${metrics.daysToHire} Ngày`}
           </div>
-          <div style={{ fontSize: 11.5, color: '#7C3AED', marginTop: 2 }}>Từ ngày tiếp nhận CV đến ngày nhận việc thực tế</div>
         </div>
       </div>
 

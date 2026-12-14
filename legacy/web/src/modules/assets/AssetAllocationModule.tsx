@@ -256,7 +256,6 @@ export const AssetAllocationModule: React.FC = () => {
           <div style={{ fontSize: 22, color: 'var(--text-primary, #0F172A)', marginTop: 4 }}>
             {totalTickets} biên bản
           </div>
-          <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>Cấp phát và thu hồi thiết bị</div>
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 16 }}>
@@ -264,16 +263,12 @@ export const AssetAllocationModule: React.FC = () => {
           <div style={{ fontSize: 22, color: '#009688', marginTop: 4 }}>
             {inUseAllocations} tài sản
           </div>
-          <div style={{ fontSize: 12, color: '#16A34A', marginTop: 2 }}>Đang phục vụ công việc hàng ngày</div>
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 16 }}>
           <div style={{ fontSize: 13, color: 'var(--text-muted, #64748B)' }}>Chờ người nhận xác nhận</div>
           <div style={{ fontSize: 22, color: '#D97706', marginTop: 4 }}>
             {pendingSignCount} phiếu chờ xác nhận
-          </div>
-          <div style={{ fontSize: 12, color: '#D97706', marginTop: 2 }}>
-            {pendingSignCount > 0 ? 'Cần người nhận xác nhận biên bản' : 'Không còn biên bản chờ xác nhận'}
           </div>
         </div>
 
@@ -282,7 +277,6 @@ export const AssetAllocationModule: React.FC = () => {
           <div style={{ fontSize: 22, color: '#009688', marginTop: 4 }}>
             {returnedCount} thiết bị
           </div>
-          <div style={{ fontSize: 12, color: '#009688', marginTop: 2 }}>Đã kiểm tra kỹ thuật và nhập kho</div>
         </div>
       </div>
 

@@ -207,19 +207,14 @@ export const EquityModule: React.FC = () => {
         <div style={cardStyle}>
           <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>Tổng vốn góp đã ghi sổ</div>
           <div style={{ fontSize: 24, color: '#009688', marginTop: 4 }}>{totalCapital.toLocaleString('vi-VN')} ₫</div>
-          <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>
-            {parValues.length === 0 ? 'Chưa có cổ đông nào' : parValues.length === 1 ? `Mệnh giá ${parValues[0].toLocaleString('vi-VN')} ₫ mỗi cổ phần` : 'Có nhiều mệnh giá khác nhau'}
-          </div>
         </div>
         <div style={cardStyle}>
           <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>Tổng số cổ phần đã ghi sổ</div>
           <div style={{ fontSize: 24, color: '#009688', marginTop: 4 }}>{totalShares.toLocaleString('vi-VN')} cổ phần</div>
-          <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>Của {data.length} cổ đông</div>
         </div>
         <div style={cardStyle}>
           <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>Cổ đông sáng lập</div>
           <div style={{ fontSize: 24, color: '#7C3AED', marginTop: 4 }}>{data.filter((item) => item.type === 'Cổ đông sáng lập').length} cổ đông</div>
-          <div style={{ fontSize: 11.5, color: '#7C3AED', marginTop: 2 }}>Theo sổ đăng ký cổ đông</div>
         </div>
       </div>
 

@@ -450,7 +450,6 @@ export const AdminUsersModule: React.FC = () => {
           <div style={{ fontSize: 24, fontWeight: 400, color: '#009688', marginTop: 4 }}>
             {data.length} người dùng
           </div>
-          <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>Theo danh sách tài khoản được lưu trên máy chủ</div>
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
@@ -458,7 +457,6 @@ export const AdminUsersModule: React.FC = () => {
           <div style={{ fontSize: 24, fontWeight: 400, color: '#16A34A', marginTop: 4 }}>
             {activeCount} tài khoản
           </div>
-          <div style={{ fontSize: 11.5, color: '#16A34A', marginTop: 2 }}>Được cấp quyền truy cập hệ thống</div>
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
@@ -466,7 +464,6 @@ export const AdminUsersModule: React.FC = () => {
           <div style={{ fontSize: 24, fontWeight: 400, color: '#7C3AED', marginTop: 4 }}>
             {adminCount} tài khoản
           </div>
-          <div style={{ fontSize: 11.5, color: '#7C3AED', marginTop: 2 }}>Quyền quản trị được máy chủ kiểm tra theo vai trò</div>
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
@@ -474,7 +471,6 @@ export const AdminUsersModule: React.FC = () => {
           <div style={{ fontSize: 24, fontWeight: 400, color: '#009688', marginTop: 4 }}>
             {mfaCount}/{data.length} có xác nhận
           </div>
-          <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>Chưa có bộ thực thi chính sách MFA cho tài khoản</div>
         </div>
       </div>
 

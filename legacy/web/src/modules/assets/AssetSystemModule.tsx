@@ -238,7 +238,6 @@ export const AssetSystemModule: React.FC<{ subType?: string }> = ({ subType }) =
           <div style={{ fontSize: 22, fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginTop: 4 }}>
             {locationCount} thiết lập
           </div>
-          <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>Theo bản ghi đã lưu</div>
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 16 }}>
@@ -246,13 +245,11 @@ export const AssetSystemModule: React.FC<{ subType?: string }> = ({ subType }) =
           <div style={{ fontSize: 22, fontWeight: 400, color: '#009688', marginTop: 4 }}>
             {quotaCount} gói tiêu chuẩn
           </div>
-          <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>Theo danh mục thiết lập</div>
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 16 }}>
           <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Quy tắc sinh mã đã lưu</div>
           <div style={{ fontSize: 22, fontWeight: 400, color: '#16A34A', marginTop: 4 }}>{codeRuleCount} quy tắc</div>
-          <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>Có thể tạo mã xem trước trong hồ sơ</div>
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 16 }}>
@@ -260,7 +257,6 @@ export const AssetSystemModule: React.FC<{ subType?: string }> = ({ subType }) =
           <div style={{ fontSize: 22, fontWeight: 400, color: '#009688', marginTop: 4 }}>
             {activeCount}/{totalConfigs} quy chuẩn
           </div>
-          <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>Trạng thái theo bản ghi cấu hình</div>
         </div>
       </div>
 

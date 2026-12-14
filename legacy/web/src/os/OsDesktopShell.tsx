@@ -5,14 +5,17 @@ import {
   CloseOutlined,
   CopyOutlined,
   DeleteOutlined,
+  DownOutlined,
   DownloadOutlined,
   EditOutlined,
   FileAddOutlined,
   FolderAddOutlined,
   FolderOpenOutlined,
+  HomeOutlined,
   InfoCircleOutlined,
   LayoutOutlined,
   LogoutOutlined,
+  MenuOutlined,
   ReloadOutlined,
   RightOutlined,
   ScissorOutlined,
@@ -26,11 +29,14 @@ import { useAuth } from '../context/AuthContext';
 import { useAppearanceSettings } from '../hooks/useAppearanceSettings';
 import { formatFileSize } from '../utils/fileStorage';
 import { OsAppIcon, OsFileIcon, inferOsFileIconKind } from './osIcons';
+import { OsSidebarSvgIcon } from './osSidebarIcons';
 import {
   findOsAppForPath,
+  getAppSidebarMenuItems,
   getAvailableOsApps,
   type OsAppDefinition,
 } from './osApps';
+import type { MenuItem } from '../types/menu';
 import {
   applyOsAccentToDocument,
   useOsStore,
@@ -136,7 +142,9 @@ export const OsDesktopShell: React.FC<OsDesktopShellProps> = ({
   const [isMobile, setIsMobile] = useState(
     () => typeof window !== 'undefined' && window.innerWidth <= MOBILE_BREAKPOINT,
   );
-  const [mobileOpenApp, setMobileOpenApp] = useState<{ app: OsAppDefinition; path: string } | null>(null);
+  const [mobileOpenApp, setMobileOpenApp] = useState<{ app: OsAppDefinition; path: string; history: string[] } | null>(null);
+  const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
+  const [mobileExpandedGroups, setMobileExpandedGroups] = useState<Record<string, boolean>>({});
   const [contextMenu, setContextMenu] = useState<DesktopContextState | null>(null);
   const [newSubmenuOpen, setNewSubmenuOpen] = useState(false);
   const [sortMode, setSortMode] = useState<'default' | 'name' | 'type'>('default');
@@ -439,7 +447,7 @@ export const OsDesktopShell: React.FC<OsDesktopShellProps> = ({
       const target = findOsAppForPath(clean, availableApps);
       if (target) {
         if (window.innerWidth <= MOBILE_BREAKPOINT) {
-          setMobileOpenApp({ app: target, path: initialPath });
+          setMobileOpenApp({ app: target, path: initialPath, history: [initialPath] });
         } else {
           openApp(target, initialPath);
         }
@@ -632,138 +640,324 @@ export const OsDesktopShell: React.FC<OsDesktopShellProps> = ({
   };
 
   if (isMobile) {
+    const mobileSidebarItems = mobileOpenApp
+      ? getAppSidebarMenuItems(mobileOpenApp.app, isEmployeePortal, delegatedPermissions)
+      : [];
+    const hasMobileLeftMenu = Boolean(
+      mobileOpenApp && (mobileSidebarItems.length > 0 || mobileOpenApp.app.id === 'ai'),
+    );
+
+    const openMobileApp = (app: OsAppDefinition, path?: string) => {
+      const targetPath = path || app.defaultPath;
+      setMobileSidebarOpen(false);
+      setMobileOpenApp({ app, path: targetPath, history: [targetPath] });
+    };
+
+    const navigateMobileApp = (nextPath: string) => {
+      setMobileSidebarOpen(false);
+      setMobileOpenApp((prev) => {
+        if (!prev) return null;
+        if (prev.path === nextPath) return prev;
+        return { ...prev, path: nextPath, history: [...prev.history, nextPath] };
+      });
+    };
+
+    const handleMobileBack = () => {
+      if (mobileSidebarOpen) {
+        setMobileSidebarOpen(false);
+        return;
+      }
+      if (!mobileOpenApp) return;
+      if (mobileOpenApp.history.length > 1) {
+        const nextHistory = mobileOpenApp.history.slice(0, -1);
+        setMobileOpenApp({
+          ...mobileOpenApp,
+          path: nextHistory[nextHistory.length - 1],
+          history: nextHistory,
+        });
+      } else {
+        setMobileOpenApp(null);
+      }
+    };
+
+    const handleMobileHome = () => {
+      setMobileSidebarOpen(false);
+      setMobileOpenApp(null);
+    };
+
+    const handleMobileLeftMenu = () => {
+      if (!mobileOpenApp) return;
+      if (mobileOpenApp.app.id === 'ai') {
+        window.dispatchEvent(new CustomEvent('kiyovn:vico-toggle-sidebar'));
+        return;
+      }
+      if (mobileSidebarItems.length > 0) {
+        setMobileSidebarOpen((v) => !v);
+      }
+    };
+
+    const renderMobileMenuTree = (items: MenuItem[], depth = 0): React.ReactNode => (
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+        {items.map((item) => {
+          const hasChildren = Boolean(item.children && item.children.length > 0);
+          const cleanPath = (mobileOpenApp?.path || '').split('?')[0];
+          const isActive = Boolean(item.path && cleanPath === item.path);
+          const isOpen = mobileExpandedGroups[item.id] ?? true;
+          return (
+            <div key={item.id}>
+              <button
+                type="button"
+                className={`kiyovn-os-sidebar-item ${isActive ? 'is-active' : ''}`}
+                style={{ paddingLeft: 12 + depth * 14, width: '100%' }}
+                onClick={() => {
+                  if (hasChildren && !item.path) {
+                    setMobileExpandedGroups((prev) => ({ ...prev, [item.id]: !isOpen }));
+                  } else if (item.path) {
+                    navigateMobileApp(item.path);
+                  }
+                }}
+              >
+                <OsSidebarSvgIcon id={item.id} path={item.path} title={item.title} size={depth === 0 ? 16 : 15} />
+                <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', flex: 1, textAlign: 'left' }}>
+                  {item.title}
+                </span>
+                {hasChildren && (
+                  <span style={{ fontSize: 10, opacity: 0.65 }}>
+                    {isOpen ? <DownOutlined /> : <RightOutlined />}
+                  </span>
+                )}
+              </button>
+              {hasChildren && isOpen && renderMobileMenuTree(item.children!, depth + 1)}
+            </div>
+          );
+        })}
+      </div>
+    );
+
     return (
-      <div className="kiyovn-os-root">
+      <div className={`kiyovn-os-root ${effectivePreset.tone === 'dark' || isSystemDark ? 'is-dark-wallpaper' : ''}`}>
         <div className="kiyovn-os-wallpaper" style={wallpaperStyle} />
         <div className="kiyovn-os-wallpaper-scrim" />
         <div className="kiyovn-os-mobile-shell">
-          {mobileOpenApp ? (
-            <div style={{ display: 'flex', flexDirection: 'column', height: '100%', background: 'var(--bg-page, #F8FAFC)' }}>
-              <div
-                style={{
-                  height: 46,
-                  padding: '0 10px',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  gap: 8,
-                  background: 'var(--bg-surface, #FFFFFF)',
-                  borderBottom: '1px solid var(--border-color, #E2E8F0)',
-                  flexShrink: 0,
-                }}
-              >
-                <button
-                  type="button"
-                  onClick={() => setMobileOpenApp(null)}
+          <div style={{ flex: 1, minHeight: 0, position: 'relative', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+            {mobileOpenApp ? (
+              <div style={{ display: 'flex', flexDirection: 'column', height: '100%', background: 'var(--bg-page, #F8FAFC)', position: 'relative' }}>
+                <div
                   style={{
-                    height: 32,
-                    padding: '0 10px',
-                    borderRadius: 6,
-                    border: '1px solid var(--border-color, #E2E8F0)',
-                    background: 'var(--bg-surface, #FFFFFF)',
-                    color: 'var(--text-primary, #0F172A)',
-                    display: 'inline-flex',
+                    height: 44,
+                    padding: '0 12px',
+                    display: 'flex',
                     alignItems: 'center',
-                    gap: 6,
-                    cursor: 'pointer',
-                    fontSize: 13,
+                    justifyContent: 'space-between',
+                    gap: 8,
+                    background: 'var(--bg-surface, #FFFFFF)',
+                    borderBottom: '1px solid var(--border-color, #E2E8F0)',
+                    flexShrink: 0,
                   }}
                 >
-                  <ArrowLeftOutlined />
-                  <span>Màn hình chính</span>
-                </button>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
-                  <OsAppIcon iconId={mobileOpenApp.app.iconId} size={22} />
-                  <span style={{ fontSize: 13.5, color: 'var(--text-primary, #0F172A)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                    {mobileOpenApp.app.title}
-                  </span>
-                </div>
-              </div>
-              <div
-                className={mobileOpenApp.app.customChrome ? '' : 'kiyovn-main-content'}
-                style={{ flex: 1, minHeight: 0, overflow: mobileOpenApp.app.customChrome ? 'hidden' : 'auto' }}
-              >
-                <WindowRouterHost
-                  windowId={`mobile_${mobileOpenApp.app.id}`}
-                  app={mobileOpenApp.app}
-                  currentPath={mobileOpenApp.path}
-                  availableApps={availableApps}
-                  onOuterNavigate={onOuterNavigate}
-                  filesRenderer={filesRenderer}
-                  settingsRenderer={settingsRenderer}
-                />
-              </div>
-            </div>
-          ) : (
-            <>
-              <div
-                style={{
-                  padding: '14px 16px 8px 16px',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                }}
-              >
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                  <OsAppIcon iconId="kiyovn" size={24} />
-                  <span style={{ fontSize: 15, color: '#FFFFFF', textShadow: '0 1px 2px rgba(0, 0, 0, 0.72)' }}>KIYOVN</span>
-                </div>
-                <div style={{ display: 'flex', gap: 6 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
+                    <OsAppIcon iconId={mobileOpenApp.app.iconId} size={22} />
+                    <span style={{ fontSize: 14, color: 'var(--text-primary, #0F172A)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                      {mobileOpenApp.app.title}
+                    </span>
+                  </div>
                   <button
                     type="button"
-                    onClick={() => updatePreferences({ shellMode: 'classic' })}
-                    style={{
-                      height: 32,
-                      padding: '0 10px',
-                      borderRadius: 6,
-                      border: '1px solid var(--os-glass-border)',
-                      background: 'var(--os-acrylic-bg)',
-                      backdropFilter: 'blur(16px)',
-                      color: 'var(--text-primary, #111827)',
-                      fontSize: 12,
-                      cursor: 'pointer',
-                    }}
-                  >
-                    Web cổ điển
-                  </button>
-                  <button
-                    type="button"
-                    onClick={onLogout}
-                    aria-label="Đăng xuất"
+                    aria-label="Đóng ứng dụng"
+                    onClick={handleMobileHome}
                     style={{
                       height: 32,
                       width: 32,
                       borderRadius: 6,
-                      border: '1px solid var(--os-glass-border)',
-                      background: 'var(--os-acrylic-bg)',
-                      backdropFilter: 'blur(16px)',
-                      color: '#C42B1C',
+                      border: 'none',
+                      background: 'transparent',
+                      color: 'var(--text-muted, #64748B)',
                       display: 'inline-flex',
                       alignItems: 'center',
                       justifyContent: 'center',
                       cursor: 'pointer',
                     }}
                   >
-                    <LogoutOutlined />
+                    <CloseOutlined />
                   </button>
                 </div>
-              </div>
 
-              <div className="kiyovn-os-mobile-grid">
-                {availableApps.map((app) => (
-                  <button
-                    key={app.id}
-                    type="button"
-                    className="kiyovn-os-desktop-icon"
-                    onClick={() => setMobileOpenApp({ app, path: app.defaultPath })}
+                <div
+                  className={mobileOpenApp.app.customChrome ? '' : 'kiyovn-main-content'}
+                  style={{ flex: 1, minHeight: 0, overflow: mobileOpenApp.app.customChrome ? 'hidden' : 'auto', position: 'relative' }}
+                >
+                  <WindowRouterHost
+                    windowId={`mobile_${mobileOpenApp.app.id}`}
+                    app={mobileOpenApp.app}
+                    currentPath={mobileOpenApp.path}
+                    availableApps={availableApps}
+                    onOuterNavigate={onOuterNavigate}
+                    filesRenderer={filesRenderer}
+                    settingsRenderer={settingsRenderer}
+                  />
+                </div>
+
+                {/* Slide-over Left Sidebar Drawer for Mobile App */}
+                {mobileSidebarOpen && mobileSidebarItems.length > 0 && (
+                  <div
+                    className="kiyovn-os-mobile-drawer-backdrop"
+                    onClick={() => setMobileSidebarOpen(false)}
                   >
-                    <OsAppIcon iconId={app.iconId} size={42} />
-                    <span className="kiyovn-os-desktop-label">{app.title}</span>
-                  </button>
-                ))}
+                    <aside
+                      className="kiyovn-os-mobile-drawer"
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      <div
+                        style={{
+                          height: 44,
+                          padding: '0 12px',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          borderBottom: '1px solid var(--border-color, #E2E8F0)',
+                        }}
+                      >
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                          <OsAppIcon iconId={mobileOpenApp.app.iconId} size={20} />
+                          <span style={{ fontSize: 14, color: 'var(--text-primary, #0F172A)' }}>{mobileOpenApp.app.title}</span>
+                        </div>
+                        <button
+                          type="button"
+                          aria-label="Đóng menu"
+                          onClick={() => setMobileSidebarOpen(false)}
+                          style={{
+                            width: 32,
+                            height: 32,
+                            border: 'none',
+                            borderRadius: 6,
+                            background: 'transparent',
+                            color: 'var(--text-muted, #64748B)',
+                            cursor: 'pointer',
+                          }}
+                        >
+                          <CloseOutlined />
+                        </button>
+                      </div>
+                      <div style={{ flex: 1, overflowY: 'auto', padding: '10px 8px' }}>
+                        {renderMobileMenuTree(mobileSidebarItems)}
+                      </div>
+                    </aside>
+                  </div>
+                )}
               </div>
-            </>
-          )}
+            ) : (
+              <>
+                <div
+                  style={{
+                    padding: '12px 14px 6px 14px',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    flexShrink: 0,
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <OsAppIcon iconId="kiyovn" size={24} />
+                    <span
+                      style={{
+                        fontSize: 15,
+                        color: '#FFFFFF',
+                        textShadow: '0 1px 3px rgba(0, 0, 0, 0.85), 0 0 2px rgba(0, 0, 0, 0.7)',
+                      }}
+                    >
+                      KIYOVN
+                    </span>
+                  </div>
+                  <div style={{ display: 'flex', gap: 6 }}>
+                    <button
+                      type="button"
+                      onClick={() => updatePreferences({ shellMode: 'classic' })}
+                      style={{
+                        height: 32,
+                        padding: '0 10px',
+                        borderRadius: 6,
+                        border: '1px solid var(--os-glass-border)',
+                        background: 'var(--os-acrylic-bg)',
+                        backdropFilter: 'blur(16px)',
+                        color: 'var(--text-primary, #111827)',
+                        fontSize: 12,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      Web cổ điển
+                    </button>
+                    <button
+                      type="button"
+                      onClick={onLogout}
+                      aria-label="Đăng xuất"
+                      style={{
+                        height: 32,
+                        width: 32,
+                        borderRadius: 6,
+                        border: '1px solid var(--os-glass-border)',
+                        background: 'var(--os-acrylic-bg)',
+                        backdropFilter: 'blur(16px)',
+                        color: '#C42B1C',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        cursor: 'pointer',
+                      }}
+                    >
+                      <LogoutOutlined />
+                    </button>
+                  </div>
+                </div>
+
+                <div className="kiyovn-os-mobile-grid">
+                  {availableApps.map((app) => (
+                    <button
+                      key={app.id}
+                      type="button"
+                      className="kiyovn-os-desktop-icon"
+                      onClick={() => openMobileApp(app)}
+                    >
+                      <OsAppIcon iconId={app.iconId} size={44} />
+                      <span className="kiyovn-os-desktop-label">{app.title}</span>
+                    </button>
+                  ))}
+                </div>
+              </>
+            )}
+          </div>
+
+          {/* Mobile 3-Button Bottom Navigation Bar: Left = App Menu, Center = Home, Right = Back */}
+          <nav className="kiyovn-os-mobile-nav-bar" aria-label="Điều hướng điện thoại">
+            <button
+              type="button"
+              className={`kiyovn-os-mobile-nav-btn ${mobileSidebarOpen ? 'is-active' : ''}`}
+              aria-label="Mở menu ứng dụng"
+              title="Mở menu cột bên trái"
+              disabled={!hasMobileLeftMenu}
+              onClick={handleMobileLeftMenu}
+            >
+              <MenuOutlined />
+            </button>
+            <button
+              type="button"
+              className="kiyovn-os-mobile-nav-btn is-home"
+              aria-label="Về màn hình chính"
+              title="Về màn hình chính"
+              onClick={handleMobileHome}
+            >
+              <HomeOutlined />
+            </button>
+            <button
+              type="button"
+              className="kiyovn-os-mobile-nav-btn"
+              aria-label="Quay lại"
+              title="Quay lại"
+              disabled={!mobileOpenApp}
+              onClick={handleMobileBack}
+            >
+              <ArrowLeftOutlined />
+            </button>
+          </nav>
         </div>
       </div>
     );

@@ -128,7 +128,6 @@ export const SystemSettingsModule: React.FC = () => {
           <div style={{ fontSize: 24, fontWeight: 400, color: '#009688', marginTop: 4 }}>
             {profile.shortName || profile.companyName || 'Chưa khai báo'}
           </div>
-          <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>MST: {profile.taxCode || 'Chưa khai báo'}</div>
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
@@ -136,7 +135,6 @@ export const SystemSettingsModule: React.FC = () => {
           <div style={{ fontSize: 24, fontWeight: 400, color: '#16A34A', marginTop: 4 }}>
             {latency === null ? 'Chưa đo được' : `${latency} ms`}
           </div>
-          <div style={{ fontSize: 11.5, color: '#16A34A', marginTop: 2 }}>Đo từ yêu cầu API trong lần tải cấu hình</div>
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
@@ -144,7 +142,6 @@ export const SystemSettingsModule: React.FC = () => {
           <div style={{ fontSize: 24, fontWeight: 400, color: '#009688', marginTop: 4 }}>
             {emailConfig.configured ? 'Đã cấu hình' : 'Chưa đủ cấu hình'}
           </div>
-          <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>{emailConfig.host || 'Chưa khai báo máy chủ'} · Chưa xác nhận phát thư</div>
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
@@ -152,7 +149,6 @@ export const SystemSettingsModule: React.FC = () => {
           <div style={{ fontSize: 24, fontWeight: 400, color: '#7C3AED', marginTop: 4 }}>
             {profile.timezone}
           </div>
-          <div style={{ fontSize: 11.5, color: '#7C3AED', marginTop: 2 }}>Chấm công hiện ghi giờ theo Việt Nam</div>
         </div>
       </div>
 

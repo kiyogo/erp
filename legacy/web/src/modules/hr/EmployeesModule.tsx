@@ -695,7 +695,6 @@ export const EmployeesModule: React.FC = () => {
           <div style={{ fontSize: 22, color: '#009688', marginTop: 4 }}>
             {totalEmployees} Nhân sự
           </div>
-          <div style={{ fontSize: 12, color: '#009688', marginTop: 2 }}>Trụ sở chính và Chi nhánh IDC</div>
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 6, padding: '14px 18px' }}>
@@ -703,7 +702,6 @@ export const EmployeesModule: React.FC = () => {
           <div style={{ fontSize: 22, color: '#16A34A', marginTop: 4 }}>
             {officialEmployees} ({Math.round((officialEmployees / totalEmployees) * 100 || 100)}%)
           </div>
-          <div style={{ fontSize: 12, color: '#16A34A', marginTop: 2 }}>Đầy đủ bảo hiểm xã hội BHXH và Y tế</div>
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 6, padding: '14px 18px' }}>
@@ -711,7 +709,6 @@ export const EmployeesModule: React.FC = () => {
           <div style={{ fontSize: 22, color: '#D97706', marginTop: 4 }}>
             {probationEmployees} Nhân sự
           </div>
-          <div style={{ fontSize: 12, color: '#D97706', marginTop: 2 }}>Thời gian thử việc theo hợp đồng</div>
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 6, padding: '14px 18px' }}>
@@ -719,7 +716,6 @@ export const EmployeesModule: React.FC = () => {
           <div style={{ fontSize: 22, color: '#009688', marginTop: 4 }}>
             {(totalSalaryFund / 1000000000).toFixed(2)} Tỷ VNĐ
           </div>
-          <div style={{ fontSize: 12, color: '#009688', marginTop: 2 }}>Tổng hợp từ hồ sơ lương hiện có</div>
         </div>
       </div>
 

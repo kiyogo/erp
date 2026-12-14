@@ -74,7 +74,6 @@ export const TimesheetModule: React.FC = () => {
           <div style={{ fontSize: 24, fontWeight: 400, color: '#009688', marginTop: 4 }}>
             {daysInMonth.length} Ngày
           </div>
-          <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>Số ngày lịch thực tế của tháng được chọn</div>
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
@@ -82,7 +81,6 @@ export const TimesheetModule: React.FC = () => {
           <div style={{ fontSize: 24, fontWeight: 400, color: '#16A34A', marginTop: 4 }}>
             {recordedDays} Ngày
           </div>
-          <div style={{ fontSize: 11.5, color: '#16A34A', marginTop: 2 }}>Theo dữ liệu của {employees.length} nhân viên</div>
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
@@ -90,7 +88,6 @@ export const TimesheetModule: React.FC = () => {
           <div style={{ fontSize: 24, fontWeight: 400, color: '#D97706', marginTop: 4 }}>
             {approvedLeaves.length} Lượt phép
           </div>
-          <div style={{ fontSize: 11.5, color: '#D97706', marginTop: 2 }}>Tổng số ngày nghỉ phép đã ghi nhận</div>
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
@@ -98,7 +95,6 @@ export const TimesheetModule: React.FC = () => {
           <div style={{ fontSize: 24, fontWeight: 400, color: '#009688', marginTop: 4 }}>
             {totalOtHours} Giờ OT
           </div>
-          <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>Quy đổi hệ số x1.5 ngày thường, x2.0 cuối tuần</div>
         </div>
       </div>
 

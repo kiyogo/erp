@@ -190,7 +190,6 @@ export const EmployeeLeavesModule: React.FC = () => {
           <div style={{ fontSize: 24, fontWeight: 400, color: '#009688', marginTop: 4 }}>
             {balanceText(balance?.entitled)}
           </div>
-          <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>{quotaNote}</div>
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
@@ -198,7 +197,6 @@ export const EmployeeLeavesModule: React.FC = () => {
           <div style={{ fontSize: 24, fontWeight: 400, color: '#EA580C', marginTop: 4 }}>
             {balanceText(balance?.used)}
           </div>
-          <div style={{ fontSize: 11.5, color: '#EA580C', marginTop: 2 }}>Theo các đơn nghỉ phép năm đã duyệt</div>
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
@@ -206,7 +204,6 @@ export const EmployeeLeavesModule: React.FC = () => {
           <div style={{ fontSize: 24, fontWeight: 400, color: '#16A34A', marginTop: 4 }}>
             {balanceText(balance?.remaining)}
           </div>
-          <div style={{ fontSize: 11.5, color: '#16A34A', marginTop: 2 }}>{balance?.pendingDays ? `${balance.pendingDays} ngày đang chờ duyệt, chưa trừ` : 'Chưa trừ đơn đang chờ duyệt'}</div>
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
@@ -214,7 +211,6 @@ export const EmployeeLeavesModule: React.FC = () => {
           <div style={{ fontSize: 24, fontWeight: 400, color: '#7C3AED', marginTop: 4 }}>
             {pendingCount} Đơn
           </div>
-          <div style={{ fontSize: 11.5, color: '#7C3AED', marginTop: 2 }}>Chờ quản trị viên duyệt</div>
         </div>
       </div>
 

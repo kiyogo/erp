@@ -220,7 +220,6 @@ export const PlanMilestonesModule: React.FC = () => {
           <div style={{ fontSize: 24, fontWeight: 400, color: '#009688', marginTop: 4 }}>
             {metrics.totalCount} mốc
           </div>
-          <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>Theo hồ sơ đang lưu</div>
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
@@ -228,7 +227,6 @@ export const PlanMilestonesModule: React.FC = () => {
           <div style={{ fontSize: 24, fontWeight: 400, color: '#16A34A', marginTop: 4 }}>
             {metrics.completedCount} mốc hoàn tất
           </div>
-          <div style={{ fontSize: 11.5, color: '#16A34A', marginTop: 2 }}>Có trạng thái nghiệm thu</div>
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
@@ -236,7 +234,6 @@ export const PlanMilestonesModule: React.FC = () => {
           <div style={{ fontSize: 24, fontWeight: 400, color: '#EA580C', marginTop: 4 }}>
             {metrics.pendingCount} mốc chiến lược
           </div>
-          <div style={{ fontSize: 11.5, color: '#EA580C', marginTop: 2 }}>Chưa nghiệm thu</div>
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
@@ -244,7 +241,6 @@ export const PlanMilestonesModule: React.FC = () => {
           <div style={{ fontSize: 24, fontWeight: 400, color: metrics.overdueCount ? '#DC2626' : '#16A34A', marginTop: 4 }}>
             {metrics.overdueCount} mốc
           </div>
-          <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>{metrics.completionRate === null ? 'Chưa có dữ liệu nghiệm thu' : `Tỷ lệ nghiệm thu ${metrics.completionRate}%`}</div>
         </div>
       </div>
 

@@ -326,7 +326,6 @@ export const RewardsModule: React.FC = () => {
           <div style={{ fontSize: 24, fontWeight: 400, color: '#16A34A', marginTop: 4 }}>
             {totalRewardsValue.toLocaleString('vi-VN')} ₫
           </div>
-          <div style={{ fontSize: 11.5, color: '#16A34A', marginTop: 2 }}>Tổng giá trị quy đổi của các quyết định đã ghi nhận</div>
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
@@ -334,7 +333,6 @@ export const RewardsModule: React.FC = () => {
           <div style={{ fontSize: 24, fontWeight: 400, color: '#D97706', marginTop: 4 }}>
             {data.length} Quyết định
           </div>
-          <div style={{ fontSize: 11.5, color: '#D97706', marginTop: 2 }}>{new Set(data.map(record => record.employeeId || record.empCode).filter(Boolean)).size} nhân sự / đại diện được ghi nhận</div>
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
@@ -342,7 +340,6 @@ export const RewardsModule: React.FC = () => {
           <div style={{ fontSize: 24, fontWeight: 400, color: '#009688', marginTop: 4 }}>
             {awardedCount} / {data.length} Đã trao
           </div>
-          <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>{data.filter(record => canAwardReward(record.status)).length} quyết định đã duyệt, chờ trao thưởng</div>
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
@@ -350,7 +347,6 @@ export const RewardsModule: React.FC = () => {
           <div style={{ fontSize: 24, fontWeight: 400, color: '#7C3AED', marginTop: 4 }}>
             Chưa có khảo sát
           </div>
-          <div style={{ fontSize: 11.5, color: '#7C3AED', marginTop: 2 }}>Chưa có dữ liệu khảo sát để tính chỉ số eNPS</div>
         </div>
       </div>
 

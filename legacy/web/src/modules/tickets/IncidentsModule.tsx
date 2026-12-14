@@ -386,7 +386,6 @@ export const IncidentsModule: React.FC = () => {
           <div style={{ fontSize: 24, fontWeight: 400, color: '#16A34A', marginTop: 4 }}>
             {metrics.availabilityPercent === null ? 'Chưa đủ dữ liệu' : `${metrics.availabilityPercent.toFixed(3)}%`}
           </div>
-          <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>Ước tính theo thời lượng sự cố đã ghi nhận</div>
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
@@ -394,7 +393,6 @@ export const IncidentsModule: React.FC = () => {
           <div style={{ fontSize: 24, fontWeight: 400, color: '#009688', marginTop: 4 }}>
             {metrics.averageRepairMinutes === null ? 'Chưa đủ dữ liệu' : `${metrics.averageRepairMinutes.toFixed(1)} phút`}
           </div>
-          <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>Tính từ hồ sơ đã khắc phục</div>
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
@@ -402,7 +400,6 @@ export const IncidentsModule: React.FC = () => {
           <div style={{ fontSize: 24, fontWeight: 400, color: '#D97706', marginTop: 4 }}>
             {metrics.totalDowntime === null ? 'Chưa đủ dữ liệu' : `${metrics.totalDowntime} phút`}
           </div>
-          <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>{metrics.openCount} sự cố đang được theo dõi</div>
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
@@ -410,7 +407,6 @@ export const IncidentsModule: React.FC = () => {
           <div style={{ fontSize: 24, fontWeight: 400, color: '#16A34A', marginTop: 4 }}>
             {metrics.completionPercent === null ? 'Chưa có dữ liệu' : `${metrics.completionPercent}%`}
           </div>
-          <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>{metrics.resolvedCount} / {data.length} hồ sơ hoàn tất RCA</div>
         </div>
       </div>
 

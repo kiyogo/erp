@@ -662,9 +662,6 @@ export const GeneralLedgerModule: React.FC<{ subType?: string }> = () => {
           <div style={{ fontSize: 22, color: '#009688', marginTop: 4 }}>
             {!postedData.length ? 'Chưa có dữ liệu' : balancedLedger ? 'Đang khớp' : 'Cần kiểm tra'}
           </div>
-          <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>
-            Nợ {totalDebits.toLocaleString('vi-VN')} ₫ · Có {totalCredits.toLocaleString('vi-VN')} ₫
-          </div>
         </div>
       </div>
 

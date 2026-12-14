@@ -1029,12 +1029,10 @@ export const PayrollModule: React.FC = () => {
             <div style={{ background: 'var(--color-accent-soft, #E0F2F1)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 16 }}>
               <div style={{ fontSize: 12.5, color: '#009688' }}>Doanh nghiệp đóng theo bảng kê đã đối chiếu</div>
               <div style={{ fontSize: 20, color: '#009688', marginTop: 4 }}>{(insuranceBreakdownValues.employerSocial + insuranceBreakdownValues.employerHealth + insuranceBreakdownValues.employerUnemployment).toLocaleString('vi-VN')} ₫</div>
-              <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)', marginTop: 4 }}>Số nhập tại mục Hạch toán lương</div>
             </div>
             <div style={{ background: '#FFFBEB', border: '1px solid #FDE68A', borderRadius: 8, padding: 16 }}>
               <div style={{ fontSize: 12.5, color: '#92400E' }}>Người lao động bị khấu trừ</div>
               <div style={{ fontSize: 20, color: '#D97706', marginTop: 4 }}>{employeeInsurance.toLocaleString('vi-VN')} ₫</div>
-              <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)', marginTop: 4 }}>Theo dữ liệu bảng lương kỳ đã chọn</div>
             </div>
           </div>
 

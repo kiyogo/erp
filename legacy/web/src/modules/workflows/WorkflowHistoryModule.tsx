@@ -149,7 +149,6 @@ export const WorkflowHistoryModule: React.FC = () => {
           <div style={{ fontSize: 24, fontWeight: 400, color: '#009688', marginTop: 4 }}>
             {totalAuditLogs.toLocaleString('vi-VN')} giao dịch
           </div>
-          <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>Dữ liệu lấy từ hồ sơ quy trình</div>
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 16 }}>
@@ -157,7 +156,6 @@ export const WorkflowHistoryModule: React.FC = () => {
           <div style={{ fontSize: 24, fontWeight: 400, color: '#16A34A', marginTop: 4 }}>
             {data.filter((d) => Boolean(d.sha256Hash)).length}
           </div>
-          <div style={{ fontSize: 11.5, color: '#16A34A', marginTop: 2 }}>Có thể kiểm tra nội dung khi mở hồ sơ</div>
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 16 }}>
@@ -165,7 +163,6 @@ export const WorkflowHistoryModule: React.FC = () => {
           <div style={{ fontSize: 24, fontWeight: 400, color: '#009688', marginTop: 4 }}>
             {approvedCount} phê duyệt
           </div>
-          <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>Quyết định nội bộ</div>
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 16 }}>
@@ -173,7 +170,6 @@ export const WorkflowHistoryModule: React.FC = () => {
           <div style={{ fontSize: 24, fontWeight: 400, color: '#D97706', marginTop: 4 }}>
             {rejectedCount} trường hợp
           </div>
-            <div style={{ fontSize: 11.5, color: '#D97706', marginTop: 2 }}>Từ chối hoặc cần bổ sung</div>
         </div>
       </div>
 

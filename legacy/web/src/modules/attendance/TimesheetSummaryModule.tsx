@@ -268,7 +268,6 @@ export const TimesheetSummaryModule: React.FC = () => {
           <div style={{ fontSize: 22, color: '#009688', marginTop: 4 }}>
             {totalActual} Ngày công
           </div>
-          <div style={{ fontSize: 12, color: '#009688', marginTop: 2 }}>Tổng hợp từ bảng công từng nhân viên</div>
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
@@ -276,7 +275,6 @@ export const TimesheetSummaryModule: React.FC = () => {
           <div style={{ fontSize: 22, color: '#009688', marginTop: 4 }}>
             {totalOT} Giờ OT
           </div>
-          <div style={{ fontSize: 12, color: '#009688', marginTop: 2 }}>Giờ làm thêm đã ghi nhận trong các bảng công</div>
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
@@ -284,7 +282,6 @@ export const TimesheetSummaryModule: React.FC = () => {
           <div style={{ fontSize: 22, color: '#16A34A', marginTop: 4 }}>
             {data.length ? Math.round(data.reduce((sum, item) => sum + item.attendanceRate, 0) / data.length) : 0}%
           </div>
-          <div style={{ fontSize: 12, color: '#16A34A', marginTop: 2 }}>Tỷ lệ dựa trên ngày công hưởng lương so với ngày công chuẩn</div>
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
@@ -292,7 +289,6 @@ export const TimesheetSummaryModule: React.FC = () => {
           <div style={{ fontSize: 22, color: '#7C3AED', marginTop: 4 }}>
             {data.filter((item) => item.status === 'Đã khóa công').length} / {data.length} Đã khóa
           </div>
-          <div style={{ fontSize: 12, color: '#7C3AED', marginTop: 2 }}>Các bảng công đã khóa để đối chiếu khi tính lương</div>
         </div>
       </div>
 

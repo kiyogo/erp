@@ -339,7 +339,6 @@ export const ShiftSummaryModule: React.FC = () => {
           <div style={{ fontSize: 24, fontWeight: 400, color: '#009688', marginTop: 4 }}>
             {totalEmployeesInRoster} Nhân sự
           </div>
-          <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>Tháng {selectedMonth} toàn công ty</div>
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
@@ -347,7 +346,6 @@ export const ShiftSummaryModule: React.FC = () => {
           <div style={{ fontSize: 24, fontWeight: 400, color: '#16A34A', marginTop: 4 }}>
             {totalStandardWorkUnits} Công chuẩn
           </div>
-          <div style={{ fontSize: 11.5, color: '#16A34A', marginTop: 2 }}>Tính toán tự động theo ngày công</div>
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
@@ -355,7 +353,6 @@ export const ShiftSummaryModule: React.FC = () => {
           <div style={{ fontSize: 24, fontWeight: 400, color: '#009688', marginTop: 4 }}>
             {totalAdminShifts} Lượt ca
           </div>
-          <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>08:00 - 17:30 (Thứ 2 đến Thứ 6)</div>
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
@@ -363,7 +360,6 @@ export const ShiftSummaryModule: React.FC = () => {
           <div style={{ fontSize: 24, fontWeight: 400, color: '#D97706', marginTop: 4 }}>
             {totalSpecialShifts} Lượt ca
           </div>
-          <div style={{ fontSize: 11.5, color: '#D97706', marginTop: 2 }}>Ca sáng, ca chiều và trực đêm</div>
         </div>
       </div>
 

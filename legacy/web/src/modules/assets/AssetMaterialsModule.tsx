@@ -234,16 +234,12 @@ export const AssetMaterialsModule: React.FC = () => {
           <div style={{ fontSize: 22, fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginTop: 4 }}>
             {totalValue.toLocaleString('vi-VN')} ₫
           </div>
-          <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>{totalItemsCount} chủng loại linh kiện máy chủ &amp; mạng</div>
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 16 }}>
           <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Dưới định mức tồn an toàn</div>
           <div style={{ fontSize: 22, fontWeight: 400, color: lowCount > 0 ? '#DC2626' : '#16A34A', marginTop: 4 }}>
             {lowCount} mã linh kiện
-          </div>
-          <div style={{ fontSize: 11.5, color: lowCount > 0 ? '#DC2626' : '#16A34A', marginTop: 2 }}>
-            {outOfStockCount > 0 ? `${outOfStockCount} mã đã hết hoàn toàn` : 'Đang ở ngưỡng cần nhập thêm'}
           </div>
         </div>
 
@@ -252,7 +248,6 @@ export const AssetMaterialsModule: React.FC = () => {
           <div style={{ fontSize: 22, fontWeight: 400, color: '#16A34A', marginTop: 4 }}>
             {data.length ? `${Math.round(((data.length - outOfStockCount) / data.length) * 100)}% sẵn sàng` : 'Chưa có dữ liệu'}
           </div>
-          <div style={{ fontSize: 11.5, color: '#16A34A', marginTop: 2 }}>Vật tư hiện có trong kho</div>
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 16 }}>
@@ -260,7 +255,6 @@ export const AssetMaterialsModule: React.FC = () => {
           <div style={{ fontSize: 22, fontWeight: 400, color: '#009688', marginTop: 4 }}>
             {new Set(data.map((item) => item.warehouseLocation).filter(Boolean)).size} vị trí
           </div>
-          <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>{[...new Set(data.map((item) => item.warehouseLocation).filter(Boolean))].slice(0, 3).join(', ') || 'Chưa ghi vị trí kho'}</div>
         </div>
       </div>
 

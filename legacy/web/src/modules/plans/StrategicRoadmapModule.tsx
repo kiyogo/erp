@@ -207,7 +207,6 @@ export const StrategicRoadmapModule: React.FC = () => {
           <div style={{ fontSize: 24, fontWeight: 400, color: '#009688', marginTop: 4 }}>
             {metrics.averageProgress === null ? 'Chưa có dữ liệu' : `${metrics.averageProgress}%`}
           </div>
-          <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>{metrics.totalCount} mục tiêu có dữ liệu</div>
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
@@ -215,7 +214,6 @@ export const StrategicRoadmapModule: React.FC = () => {
           <div style={{ fontSize: 24, fontWeight: 400, color: '#16A34A', marginTop: 4 }}>
             {metrics.completedCount} mục tiêu
           </div>
-          <div style={{ fontSize: 11.5, color: '#16A34A', marginTop: 2 }}>Tiến độ đạt 100%</div>
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
@@ -223,7 +221,6 @@ export const StrategicRoadmapModule: React.FC = () => {
           <div style={{ fontSize: 24, fontWeight: 400, color: '#009688', marginTop: 4 }}>
             {metrics.pillarCount} trụ cột có mục tiêu
           </div>
-          <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>{metrics.totalCount} mục tiêu chiến lược</div>
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
@@ -231,7 +228,6 @@ export const StrategicRoadmapModule: React.FC = () => {
           <div style={{ fontSize: 24, fontWeight: 400, color: '#7C3AED', marginTop: 4 }}>
             {metrics.overdueCount} mục tiêu
           </div>
-          <div style={{ fontSize: 11.5, color: '#7C3AED', marginTop: 2 }}>Hạn chót đã qua, tiến độ dưới 100%</div>
         </div>
       </div>
 

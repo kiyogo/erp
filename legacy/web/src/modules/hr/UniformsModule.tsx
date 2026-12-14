@@ -484,7 +484,6 @@ export const UniformsModule: React.FC = () => {
           <div style={{ fontSize: 22, color: '#009688', marginTop: 4 }}>
             {totalQuantity} Bộ trang phục
           </div>
-          <div style={{ fontSize: 12, color: '#009688', marginTop: 2 }}>Tổng hợp từ các phiếu đăng ký trong hệ thống</div>
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
@@ -492,7 +491,6 @@ export const UniformsModule: React.FC = () => {
           <div style={{ fontSize: 22, color: '#16A34A', marginTop: 4 }}>
             {deliveredCount} Phiếu ({data.length ? Math.round((deliveredCount / data.length) * 100) : 0}%)
           </div>
-          <div style={{ fontSize: 12, color: '#16A34A', marginTop: 2 }}>Có ký nhận trực tiếp tại kho Hành chính</div>
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
@@ -500,7 +498,6 @@ export const UniformsModule: React.FC = () => {
           <div style={{ fontSize: 22, color: '#D97706', marginTop: 4 }}>
             {pendingCount} Phiếu cấp
           </div>
-          <div style={{ fontSize: 12, color: '#D97706', marginTop: 2 }}>Dự kiến giao đúng theo kế hoạch đợt</div>
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
@@ -508,7 +505,6 @@ export const UniformsModule: React.FC = () => {
           <div style={{ fontSize: 22, color: '#009688', marginTop: 4 }}>
             {distinctBatchCount} Đợt
           </div>
-          <div style={{ fontSize: 12, color: '#009688', marginTop: 2 }}>Thống kê thực tế theo dữ liệu đợt cấp phát</div>
         </div>
       </div>
 

@@ -178,7 +178,6 @@ export const PlansModule: React.FC = () => {
           <div style={{ fontSize: 24, color: '#009688', marginTop: 4 }}>
             {data.length} kế hoạch
           </div>
-          <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>Theo dữ liệu đang lưu</div>
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
@@ -186,7 +185,6 @@ export const PlansModule: React.FC = () => {
           <div style={{ fontSize: 24, color: '#16A34A', marginTop: 4 }}>
             {avgProgress}% hoàn thành
           </div>
-          <div style={{ fontSize: 11.5, color: '#16A34A', marginTop: 2 }}>{onTrackCount} kế hoạch đúng tiến độ</div>
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
@@ -194,7 +192,6 @@ export const PlansModule: React.FC = () => {
           <div style={{ fontSize: 24, color: '#7C3AED', marginTop: 4 }}>
             {completedCount} kế hoạch
           </div>
-          <div style={{ fontSize: 11.5, color: '#7C3AED', marginTop: 2 }}>Đã cập nhật trạng thái hoàn thành</div>
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
@@ -202,7 +199,6 @@ export const PlansModule: React.FC = () => {
           <div style={{ fontSize: 24, color: '#009688', marginTop: 4 }}>
             {data.length > 0 ? `${Math.round(((onTrackCount + completedCount) / data.length) * 100)}%` : 'Chưa có dữ liệu'}
           </div>
-          <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>Tính từ các kế hoạch hiện có</div>
         </div>
       </div>
 

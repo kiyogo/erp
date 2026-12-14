@@ -180,7 +180,6 @@ export const FinanceOverviewModule: React.FC = () => {
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '16px 18px' }}>
           <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>Phải trả còn lại</div>
           <div style={{ fontSize: 21, color: 'var(--text-primary, #0F172A)', marginTop: 4 }}>{formatMoney(outstandingPayable)}</div>
-          <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 4 }}>Quá hạn hiện tại: {formatMoney(overduePayable)}</div>
           <Button type="link" onClick={() => navigate('/admin/finance/invoices')} style={{ paddingLeft: 0, marginTop: 4 }}>Mở chứng từ phải trả</Button>
         </div>
       </div>

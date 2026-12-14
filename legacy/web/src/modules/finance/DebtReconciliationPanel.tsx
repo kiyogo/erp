@@ -218,7 +218,6 @@ export const DebtReconciliationPanel: React.FC<{
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14 }}>
           <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>Tổng công nợ cuối kỳ ({accountLabel})</div>
           <div style={{ fontSize: 20, color: 'var(--text-primary, #0F172A)', marginTop: 4 }}>{formatMoney(report.totals.totalRemaining)}</div>
-          <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>{report.totals.partnerCount} {partnerTitle.toLowerCase()} còn công nợ</div>
         </div>
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14 }}>
           <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>Nợ trong hạn</div>
@@ -229,7 +228,6 @@ export const DebtReconciliationPanel: React.FC<{
           <div style={{ fontSize: 20, color: report.totals.totalOverdue > 0 ? '#DC2626' : '#16A34A', marginTop: 4 }}>
             {formatMoney(report.totals.totalOverdue)}
           </div>
-          <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>{report.totals.overduePartnerCount} đối tác có nợ quá hạn</div>
         </div>
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14 }}>
           <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>Nợ quá hạn trên 60 ngày</div>

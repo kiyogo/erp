@@ -234,7 +234,6 @@ export const SupplierEvaluationModule: React.FC = () => {
           <div style={{ fontSize: 24, fontWeight: 400, color: '#16A34A', marginTop: 4 }}>
             {metrics.tierACount} đối tác
           </div>
-          <div style={{ fontSize: 11.5, color: '#16A34A', marginTop: 2 }}>Đạt từ 90 đến 100 điểm đánh giá</div>
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
@@ -242,7 +241,6 @@ export const SupplierEvaluationModule: React.FC = () => {
           <div style={{ fontSize: 24, fontWeight: 400, color: '#009688', marginTop: 4 }}>
             {metrics.tierBCount} đối tác
           </div>
-          <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>Đạt từ 75 đến 89 điểm đánh giá</div>
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
@@ -250,7 +248,6 @@ export const SupplierEvaluationModule: React.FC = () => {
           <div style={{ fontSize: 24, fontWeight: 400, color: metrics.tierCCount > 0 ? '#DC2626' : '#64748B', marginTop: 4 }}>
             {metrics.tierCCount} đánh giá
           </div>
-          <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>Dưới 75 điểm</div>
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
@@ -258,7 +255,6 @@ export const SupplierEvaluationModule: React.FC = () => {
           <div style={{ fontSize: 24, fontWeight: 400, color: '#009688', marginTop: 4 }}>
             {metrics.averageScore == null ? '-' : `${Math.round(metrics.averageScore * 10) / 10}`} / 100
           </div>
-          <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>Điểm trung bình trên {metrics.count} đánh giá</div>
         </div>
       </div>
 

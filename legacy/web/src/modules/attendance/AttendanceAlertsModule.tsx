@@ -261,7 +261,6 @@ export const AttendanceAlertsModule: React.FC = () => {
           <div style={{ fontSize: 24, fontWeight: 400, color: '#009688', marginTop: 4 }}>
             {data.length} Sự vụ
           </div>
-          <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>Cảnh báo đã được lưu trên hệ thống</div>
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
@@ -269,7 +268,6 @@ export const AttendanceAlertsModule: React.FC = () => {
           <div style={{ fontSize: 24, fontWeight: 400, color: '#D97706', marginTop: 4 }}>
             {pendingCount} Trường hợp
           </div>
-          <div style={{ fontSize: 11.5, color: '#D97706', marginTop: 2 }}>Thời hạn phản hồi tối đa: 48h làm việc</div>
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
@@ -277,7 +275,6 @@ export const AttendanceAlertsModule: React.FC = () => {
           <div style={{ fontSize: 24, fontWeight: 400, color: '#16A34A', marginTop: 4 }}>
             {approvedCount} Trường hợp
           </div>
-          <div style={{ fontSize: 11.5, color: '#16A34A', marginTop: 2 }}>Đã lưu kết quả giải trình hợp lệ</div>
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
@@ -285,7 +282,6 @@ export const AttendanceAlertsModule: React.FC = () => {
           <div style={{ fontSize: 24, fontWeight: 400, color: '#DC2626', marginTop: 4 }}>
             {penalizedCount} Sự vụ
           </div>
-          <div style={{ fontSize: 11.5, color: '#DC2626', marginTop: 2 }}>Số tiền ghi nhận xử lý, chưa khấu trừ vào lương</div>
         </div>
       </div>
 

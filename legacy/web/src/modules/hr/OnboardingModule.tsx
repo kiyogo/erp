@@ -805,7 +805,6 @@ export const OnboardingModule: React.FC = () => {
           <div style={{ fontSize: 20, color: '#009688', marginTop: 4 }}>
             {data.length} Nhân sự
           </div>
-          <div style={{ fontSize: 12, color: '#009688', marginTop: 2 }}>Theo dõi 5 giai đoạn hội nhập và ngày đánh giá đã đăng ký</div>
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
@@ -813,7 +812,6 @@ export const OnboardingModule: React.FC = () => {
           <div style={{ fontSize: 20, color: '#009688', marginTop: 4 }}>
             {ongoingCount} Nhân viên mới
           </div>
-          <div style={{ fontSize: 12, color: '#009688', marginTop: 2 }}>{data.filter(task => task.status === 'Cần hỗ trợ').length} lộ trình cần hỗ trợ</div>
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
@@ -821,7 +819,6 @@ export const OnboardingModule: React.FC = () => {
           <div style={{ fontSize: 20, color: '#16A34A', marginTop: 4 }}>
             {completedCount} Nhân sự
           </div>
-          <div style={{ fontSize: 12, color: '#16A34A', marginTop: 2 }}>Chữ ký hợp đồng được theo dõi tại Hợp đồng lao động</div>
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
@@ -829,7 +826,6 @@ export const OnboardingModule: React.FC = () => {
           <div style={{ fontSize: 20, color: '#7C3AED', marginTop: 4 }}>
             {data.length ? `${Math.round(completedCount / data.length * 100)}%` : 'Chưa có dữ liệu'}
           </div>
-          <div style={{ fontSize: 12, color: '#7C3AED', marginTop: 2 }}>Tính trên các lộ trình được lưu trong hệ thống</div>
         </div>
       </div>
 

@@ -193,7 +193,6 @@ export const TrainingModule: React.FC = () => {
           <div style={{ fontSize: 24, color: '#009688', marginTop: 4 }}>
             {data.length} khóa học
           </div>
-          <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>{activeCourses} khóa đang diễn ra</div>
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
@@ -201,7 +200,6 @@ export const TrainingModule: React.FC = () => {
           <div style={{ fontSize: 24, color: '#009688', marginTop: 4 }}>
             {totalParticipants} lượt học viên
           </div>
-          <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>Tổng lượt đăng ký đã ghi nhận</div>
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
@@ -209,7 +207,6 @@ export const TrainingModule: React.FC = () => {
           <div style={{ fontSize: 24, color: '#16A34A', marginTop: 4 }}>
             {totalHours} giờ
           </div>
-          <div style={{ fontSize: 11.5, color: '#16A34A', marginTop: 2 }}>Tổng thời lượng các khóa học</div>
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
@@ -217,7 +214,6 @@ export const TrainingModule: React.FC = () => {
           <div style={{ fontSize: 24, color: '#7C3AED', marginTop: 4 }}>
             {data.length > 0 ? `${Math.round((data.filter((d) => d.status === 'Đã hoàn thành').length / data.length) * 100)}%` : 'Chưa có dữ liệu'}
           </div>
-          <div style={{ fontSize: 11.5, color: '#7C3AED', marginTop: 2 }}>Tính theo các khóa đã kết thúc</div>
         </div>
       </div>
 

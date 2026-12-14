@@ -306,22 +306,18 @@ export const AssetMaintenanceModule: React.FC = () => {
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 16 }}>
           <div style={{ fontSize: 13, color: 'var(--text-muted, #64748B)' }}>Kế hoạch bảo dưỡng tài sản</div>
           <div style={{ fontSize: 22, color: 'var(--text-primary, #0F172A)', marginTop: 4 }}>{data.length} kế hoạch</div>
-          <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>Mỗi kế hoạch gắn với một tài sản trong danh mục</div>
         </div>
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 16 }}>
           <div style={{ fontSize: 13, color: 'var(--text-muted, #64748B)' }}>Đến hạn hoặc quá hạn</div>
           <div style={{ fontSize: 22, color: dueCount ? '#D97706' : '#16A34A', marginTop: 4 }}>{dueCount} kế hoạch</div>
-          <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>Tính theo ngày đến hạn trong hồ sơ</div>
         </div>
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 16 }}>
           <div style={{ fontSize: 13, color: 'var(--text-muted, #64748B)' }}>Điểm sức khỏe đã ghi nhận</div>
           <div style={{ fontSize: 22, color: averageHealth === null ? '#64748B' : '#16A34A', marginTop: 4 }}>{averageHealth === null ? 'Chưa có' : `${averageHealth} / 100`}</div>
-          <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>{ratedPlans.length} biên bản có điểm đánh giá</div>
         </div>
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 16 }}>
           <div style={{ fontSize: 13, color: 'var(--text-muted, #64748B)' }}>Lần bảo dưỡng đã ghi nhận</div>
           <div style={{ fontSize: 22, color: '#009688', marginTop: 4 }}>{completedCycles} lần</div>
-          <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>{completedCycles ? `${onTimeCycles} lần trước hoặc đúng hạn kế hoạch` : 'Chưa có biên bản nghiệm thu'}</div>
         </div>
       </div>
 

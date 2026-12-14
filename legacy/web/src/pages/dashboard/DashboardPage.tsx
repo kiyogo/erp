@@ -233,10 +233,10 @@ export const DashboardPage: React.FC = () => {
               </span>
               <div
                 style={{
-                  width: 36,
-                  height: 36,
-                  borderRadius: 8,
-                  background: 'var(--color-accent-soft, #E0F2F1)',
+                  width: 38,
+                  height: 38,
+                  borderRadius: 10,
+                  background: st.bg || 'var(--color-accent-soft, #E0F2F1)',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',

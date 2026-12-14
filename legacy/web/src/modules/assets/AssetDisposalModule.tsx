@@ -310,7 +310,6 @@ export const AssetDisposalModule: React.FC = () => {
           <div style={{ fontSize: 22, fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginTop: 4 }}>
             {totalRecovery.toLocaleString('vi-VN')} ₫
           </div>
-          <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>Số liệu nội bộ, chưa đối chiếu dòng tiền</div>
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 16 }}>
@@ -318,16 +317,12 @@ export const AssetDisposalModule: React.FC = () => {
           <div style={{ fontSize: 22, fontWeight: 400, color: totalNetGain >= 0 ? '#16A34A' : '#DC2626', marginTop: 4 }}>
             {totalNetGain > 0 ? '+' : ''}{totalNetGain.toLocaleString('vi-VN')} ₫
           </div>
-          <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>Chưa tạo bút toán Sổ Cái</div>
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 16 }}>
           <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Chờ Hội đồng thanh lý phê duyệt</div>
           <div style={{ fontSize: 22, fontWeight: 400, color: pendingCount > 0 ? '#D97706' : '#16A34A', marginTop: 4 }}>
             {pendingCount} biên bản
-          </div>
-          <div style={{ fontSize: 11.5, color: pendingCount > 0 ? '#D97706' : '#64748B', marginTop: 2 }}>
-            {pendingCount > 0 ? 'Cần họp ban thanh lý thẩm định' : 'Tất cả đã phê duyệt'}
           </div>
         </div>
 
@@ -336,7 +331,6 @@ export const AssetDisposalModule: React.FC = () => {
           <div style={{ fontSize: 22, fontWeight: 400, color: '#009688', marginTop: 4 }}>
             {completedCount} đợt tài sản
           </div>
-          <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>Đếm hồ sơ đã ghi nhận kết quả</div>
         </div>
       </div>
 

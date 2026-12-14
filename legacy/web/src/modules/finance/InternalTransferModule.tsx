@@ -245,7 +245,6 @@ export const InternalTransferModule: React.FC = () => {
           <div style={{ fontSize: 24, color: '#009688', marginTop: 4 }}>
             {totalTransferred.toLocaleString('vi-VN')} ₫
           </div>
-          <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>Cân đối thanh khoản giữa các quỹ và ngân hàng</div>
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
@@ -253,7 +252,6 @@ export const InternalTransferModule: React.FC = () => {
           <div style={{ fontSize: 24, color: '#16A34A', marginTop: 4 }}>
             {data.filter((d) => d.ledgerRecorded && d.status === 'Thành công').length} Lệnh giao dịch
           </div>
-          <div style={{ fontSize: 11.5, color: '#16A34A', marginTop: 2 }}>Có chứng từ thu và chi liên kết trong sổ quỹ</div>
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
@@ -261,7 +259,6 @@ export const InternalTransferModule: React.FC = () => {
           <div style={{ fontSize: 24, color: pendingCount > 0 ? '#D97706' : '#64748B', marginTop: 4 }}>
             {pendingCount} Giao dịch
           </div>
-          <div style={{ fontSize: 11.5, color: '#D97706', marginTop: 2 }}>Lệnh cũ cần đối chiếu chứng từ thực tế</div>
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
@@ -269,7 +266,6 @@ export const InternalTransferModule: React.FC = () => {
           <div style={{ fontSize: 24, color: '#009688', marginTop: 4 }}>
             {totalFees.toLocaleString('vi-VN')} ₫
           </div>
-          <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>Phí thực tế do người lập ghi nhận</div>
         </div>
       </div>
 

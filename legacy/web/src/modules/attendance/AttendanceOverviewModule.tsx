@@ -454,9 +454,6 @@ export const AttendanceOverviewModule: React.FC = () => {
               <div style={{ fontSize: 26, color: '#D97706', lineHeight: 1.1 }}>
                 {lateEarlyStats.value}
               </div>
-              <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 6 }}>
-                {lateEarlyStats.trend} so với kỳ trước
-              </div>
             </div>
             <div style={{ width: 34, height: 34, borderRadius: 8, background: 'var(--color-accent-soft, #E0F2F1)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
               <ClockCircleOutlined style={{ fontSize: 18, color: '#009688' }} />
@@ -481,9 +478,6 @@ export const AttendanceOverviewModule: React.FC = () => {
             <div>
               <div style={{ fontSize: 26, color: 'var(--text-primary, #0F172A)', lineHeight: 1.1 }}>
                 {actualLeaveStats.value}
-              </div>
-              <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 6 }}>
-                {actualLeaveStats.trend} so với kỳ trước
               </div>
             </div>
             <div style={{ width: 34, height: 34, borderRadius: 8, background: 'var(--color-accent-soft, #E0F2F1)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
@@ -511,9 +505,6 @@ export const AttendanceOverviewModule: React.FC = () => {
             <div>
               <div style={{ fontSize: 26, color: '#009688', lineHeight: 1.1 }}>
                 {plannedLeaveStats.value}
-              </div>
-              <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 6 }}>
-                {plannedLeaveStats.trend} so với kỳ trước
               </div>
             </div>
             <div style={{ width: 34, height: 34, borderRadius: 8, background: 'var(--color-accent-soft, #E0F2F1)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>

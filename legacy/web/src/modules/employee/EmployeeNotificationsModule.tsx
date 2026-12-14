@@ -124,9 +124,6 @@ export const EmployeeNotificationsModule: React.FC = () => {
             <h1 style={{ margin: 0, fontSize: 18, fontWeight: 400, color: 'var(--text-primary, #0F172A)' }}>
               Thông báo hệ thống
             </h1>
-            <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>
-              Danh sách toàn bộ thông báo và cập nhật quan trọng gửi tới bạn
-            </div>
           </div>
         </div>
 

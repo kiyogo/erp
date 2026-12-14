@@ -289,7 +289,6 @@ export const PerformanceReviewModule: React.FC = () => {
           <div style={{ fontSize: 24, fontWeight: 400, color: '#D97706', marginTop: 4 }}>
             {excellentCount} phiếu đánh giá
           </div>
-          <div style={{ fontSize: 11.5, color: '#D97706', marginTop: 2 }}>Theo điểm tổng hợp đã ghi nhận</div>
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
@@ -297,7 +296,6 @@ export const PerformanceReviewModule: React.FC = () => {
           <div style={{ fontSize: 24, fontWeight: 400, color: '#16A34A', marginTop: 4 }}>
             {totalBonus.toLocaleString('vi-VN')} ₫
           </div>
-          <div style={{ fontSize: 11.5, color: '#16A34A', marginTop: 2 }}>Chưa tạo chứng từ chi hoặc chuyển bảng lương</div>
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
@@ -305,7 +303,6 @@ export const PerformanceReviewModule: React.FC = () => {
           <div style={{ fontSize: 24, fontWeight: 400, color: '#009688', marginTop: 4 }}>
             {avgScore} / 100 Điểm
           </div>
-          <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>Điểm quản lý hoặc tổng ba trụ cột</div>
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
@@ -313,7 +310,6 @@ export const PerformanceReviewModule: React.FC = () => {
           <div style={{ fontSize: 24, fontWeight: 400, color: '#009688', marginTop: 4 }}>
             {data.length ? Math.round((data.filter((d) => d.status === 'Đã hoàn tất đánh giá').length / data.length) * 100) : 0}% Hoàn thành
           </div>
-          <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>Còn {data.filter(record => record.status === 'Chờ phê duyệt điểm').length} phiếu chờ duyệt</div>
         </div>
       </div>
 

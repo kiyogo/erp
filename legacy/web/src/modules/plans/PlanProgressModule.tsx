@@ -225,7 +225,6 @@ export const PlanProgressModule: React.FC = () => {
           <div style={{ fontSize: 24, fontWeight: 400, color: '#009688', marginTop: 4 }}>
             {metrics.averageProgress === null ? 'Chưa có dữ liệu' : `${metrics.averageProgress}% Hoàn thành`}
           </div>
-          <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>Tính theo tỷ trọng đã ghi nhận</div>
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
@@ -233,7 +232,6 @@ export const PlanProgressModule: React.FC = () => {
           <div style={{ fontSize: 24, fontWeight: 400, color: '#16A34A', marginTop: 4 }}>
             {metrics.completedCount} / {data.length} nhiệm vụ
           </div>
-          <div style={{ fontSize: 11.5, color: '#16A34A', marginTop: 2 }}>Đã nghiệm thu và bàn giao thành công</div>
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
@@ -241,7 +239,6 @@ export const PlanProgressModule: React.FC = () => {
           <div style={{ fontSize: 24, fontWeight: 400, color: '#009688', marginTop: 4 }}>
             {metrics.runningCount} nhiệm vụ
           </div>
-          <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>Chưa hoàn thành</div>
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
@@ -249,7 +246,6 @@ export const PlanProgressModule: React.FC = () => {
           <div style={{ fontSize: 24, fontWeight: 400, color: metrics.overdueCount ? '#DC2626' : '#16A34A', marginTop: 4 }}>
             {metrics.overdueCount} nhiệm vụ
           </div>
-          <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>Tính từ hạn chót và tiến độ đã lưu</div>
         </div>
       </div>
 

@@ -281,9 +281,6 @@ export const AssetAuditModule: React.FC = () => {
           <div style={{ fontSize: 22, color: 'var(--text-primary, #0F172A)', marginTop: 4 }}>
             {totalActualAssets} / {totalBookAssets} máy
           </div>
-          <div style={{ fontSize: 12, color: '#009688', marginTop: 2 }}>
-            Tiến độ kiểm đếm: {totalBookAssets > 0 ? ((totalActualAssets / totalBookAssets) * 100).toFixed(0) : '0'}%
-          </div>
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 16 }}>
@@ -291,16 +288,12 @@ export const AssetAuditModule: React.FC = () => {
           <div style={{ fontSize: 22, color: '#16A34A', marginTop: 4 }}>
             {auditAccuracyRate}% độ khớp
           </div>
-          <div style={{ fontSize: 12, color: '#16A34A', marginTop: 2 }}>Chuẩn mực kế toán VAS/IFRS</div>
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 16 }}>
           <div style={{ fontSize: 13, color: 'var(--text-muted, #64748B)' }}>Chênh lệch cần giải trình</div>
           <div style={{ fontSize: 22, color: totalDiscrepancy > 0 ? '#DC2626' : '#16A34A', marginTop: 4 }}>
             {totalDiscrepancy} thiết bị lệch
-          </div>
-          <div style={{ fontSize: 12, color: totalDiscrepancy > 0 ? '#DC2626' : '#64748B', marginTop: 2 }}>
-            {totalDiscrepancy > 0 ? 'Cần lập biên bản đối soát' : 'Không có chênh lệch tồn đọng'}
           </div>
         </div>
 
@@ -309,7 +302,6 @@ export const AssetAuditModule: React.FC = () => {
           <div style={{ fontSize: 22, color: '#009688', marginTop: 4 }}>
             {(data.reduce((s, d) => s + d.bookValue, 0) / 1000000000).toFixed(2)} tỷ ₫
           </div>
-          <div style={{ fontSize: 12, color: '#009688', marginTop: 2 }}>{data.length} đợt kiểm kê quy mô lớn</div>
         </div>
       </div>
 

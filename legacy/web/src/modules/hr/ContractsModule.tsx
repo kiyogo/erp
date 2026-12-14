@@ -1191,7 +1191,6 @@ export const ContractsModule: React.FC<ContractsModuleProps> = ({ scope = 'docum
           <div style={{ fontSize: 24, color: '#009688', marginTop: 4 }}>
             {totalCount} Hợp đồng
           </div>
-          <div style={{ fontSize: 12, color: '#009688', marginTop: 2 }}>Lưu trữ số hóa tập trung trong hệ thống</div>
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
@@ -1201,9 +1200,6 @@ export const ContractsModule: React.FC<ContractsModuleProps> = ({ scope = 'docum
           <div style={{ fontSize: 24, color: '#009688', marginTop: 4 }}>
             {partnerCount} {laborOnly ? 'Lao động' : 'Đối tác'}
           </div>
-          <div style={{ fontSize: 12, color: '#009688', marginTop: 2 }}>
-            {laborOnly ? 'Nhân sự ký kết với công ty' : 'Liên kết doanh nghiệp và nhà cung cấp'}
-          </div>
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
@@ -1211,7 +1207,6 @@ export const ContractsModule: React.FC<ContractsModuleProps> = ({ scope = 'docum
           <div style={{ fontSize: 24, color: '#16A34A', marginTop: 4 }}>
             {activeCount} ({totalCount ? Math.round((activeCount / totalCount) * 100) : 0}%)
           </div>
-          <div style={{ fontSize: 12, color: '#16A34A', marginTop: 2 }}>Các hợp đồng đang ở trạng thái còn hiệu lực</div>
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
@@ -1219,7 +1214,6 @@ export const ContractsModule: React.FC<ContractsModuleProps> = ({ scope = 'docum
           <div style={{ fontSize: 24, color: '#D97706', marginTop: 4 }}>
             {awaitingApprovalCount} Văn bản
           </div>
-          <div style={{ fontSize: 12, color: '#D97706', marginTop: 2 }}>Chờ hoàn tất ký kết hai bên</div>
         </div>
       </div>
 

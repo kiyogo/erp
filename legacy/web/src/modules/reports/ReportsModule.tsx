@@ -378,7 +378,6 @@ export const ReportsModule: React.FC = () => {
           <div style={{ fontSize: 24, fontWeight: 400, color: '#009688', marginTop: 4 }}>
             {data.length} báo cáo
           </div>
-          <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>Phục vụ Ban Giám Đốc &amp; HĐQT</div>
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
@@ -386,7 +385,6 @@ export const ReportsModule: React.FC = () => {
           <div style={{ fontSize: 24, fontWeight: 400, color: '#16A34A', marginTop: 4 }}>
             {totalReportedRows.toLocaleString('vi-VN')} hồ sơ
           </div>
-          <div style={{ fontSize: 11.5, color: '#16A34A', marginTop: 2 }}>Tổng theo các báo cáo đã lưu</div>
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
@@ -394,7 +392,6 @@ export const ReportsModule: React.FC = () => {
           <div style={{ fontSize: 24, fontWeight: 400, color: '#009688', marginTop: 4 }}>
             {totalDownloads} lượt tải
           </div>
-          <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>Ghi nhận sau khi tải tệp thành công</div>
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
@@ -402,7 +399,6 @@ export const ReportsModule: React.FC = () => {
           <div style={{ fontSize: 24, fontWeight: 400, color: '#D97706', marginTop: 4 }}>
             {reportTypesCount} / {Object.keys(REPORT_SOURCE_CONFIG).length}
           </div>
-          <div style={{ fontSize: 11.5, color: '#D97706', marginTop: 2 }}>Các nguồn dữ liệu đã dùng</div>
         </div>
       </div>
 

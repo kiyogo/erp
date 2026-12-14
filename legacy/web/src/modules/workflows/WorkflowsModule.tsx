@@ -257,7 +257,6 @@ export const WorkflowsModule: React.FC = () => {
           <div style={{ fontSize: 22, fontWeight: 400, color: '#009688', marginTop: 4 }}>
             {totalWorkflows} quy trình chuẩn
           </div>
-          <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>Cấu hình các cấp phê duyệt</div>
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 16 }}>
@@ -265,7 +264,6 @@ export const WorkflowsModule: React.FC = () => {
           <div style={{ fontSize: 22, fontWeight: 400, color: '#16A34A', marginTop: 4 }}>
             {activeCount}/{totalWorkflows} luồng hoạt động
           </div>
-          <div style={{ fontSize: 11.5, color: '#16A34A', marginTop: 2 }}>Trạng thái được lưu trên máy chủ</div>
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 16 }}>
@@ -273,7 +271,6 @@ export const WorkflowsModule: React.FC = () => {
           <div style={{ fontSize: 22, fontWeight: 400, color: '#009688', marginTop: 4 }}>
             {totalRuns} lượt xử lý
           </div>
-          <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>Tỷ lệ duyệt: {avgPassRate}%</div>
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 16 }}>
@@ -281,7 +278,6 @@ export const WorkflowsModule: React.FC = () => {
           <div style={{ fontSize: 22, fontWeight: 400, color: '#D97706', marginTop: 4 }}>
             ~{avgSLA} Giờ / Quy trình
           </div>
-          <div style={{ fontSize: 11.5, color: '#D97706', marginTop: 2 }}>Theo SLA đã cấu hình</div>
         </div>
       </div>
 

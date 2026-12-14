@@ -332,7 +332,6 @@ export const AdvancesModule: React.FC = () => {
           <div style={{ fontSize: 24, fontWeight: 400, color: '#009688', marginTop: 4 }}>
             {totalAdvanced.toLocaleString('vi-VN')} ₫
           </div>
-          <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>Tổng số phiếu: {data.length}</div>
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
@@ -340,7 +339,6 @@ export const AdvancesModule: React.FC = () => {
           <div style={{ fontSize: 24, fontWeight: 400, color: '#16A34A', marginTop: 4 }}>
             {totalSettled.toLocaleString('vi-VN')} ₫
           </div>
-          <div style={{ fontSize: 11.5, color: '#16A34A', marginTop: 2 }}>Đã ghi nhận quyết toán nội bộ</div>
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
@@ -348,7 +346,6 @@ export const AdvancesModule: React.FC = () => {
           <div style={{ fontSize: 24, fontWeight: 400, color: '#D97706', marginTop: 4 }}>
             {totalPending.toLocaleString('vi-VN')} ₫
           </div>
-          <div style={{ fontSize: 11.5, color: '#D97706', marginTop: 2 }}>Thời hạn nộp chứng từ quyết toán: 15 ngày</div>
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
@@ -356,7 +353,6 @@ export const AdvancesModule: React.FC = () => {
           <div style={{ fontSize: 24, fontWeight: 400, color: overdueCount > 0 ? '#DC2626' : '#16A34A', marginTop: 4 }}>
             {overdueCount} Khoản quá hạn
           </div>
-          <div style={{ fontSize: 11.5, color: overdueCount > 0 ? '#DC2626' : '#16A34A', marginTop: 2 }}>Tính theo hạn ghi trên phiếu tạm ứng</div>
         </div>
       </div>
 

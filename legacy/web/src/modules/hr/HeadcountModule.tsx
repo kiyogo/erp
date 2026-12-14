@@ -230,7 +230,6 @@ export const HeadcountModule: React.FC = () => {
           <div style={{ fontSize: 24, color: '#009688', marginTop: 4 }}>
             {totalQuota} vị trí
           </div>
-          <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>Tổng chỉ tiêu các phòng ban</div>
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
@@ -238,7 +237,6 @@ export const HeadcountModule: React.FC = () => {
           <div style={{ fontSize: 24, color: '#009688', marginTop: 4 }}>
             {totalActual} nhân sự ({totalQuota > 0 ? Math.round((totalActual / totalQuota) * 100) : 0}%)
           </div>
-          <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>So với tổng định biên hiện có</div>
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
@@ -246,7 +244,6 @@ export const HeadcountModule: React.FC = () => {
           <div style={{ fontSize: 24, color: '#DC2626', marginTop: 4 }}>
             {totalVacancies} vị trí
           </div>
-          <div style={{ fontSize: 11.5, color: '#DC2626', marginTop: 2 }}>Chênh lệch giữa định biên và thực tế</div>
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
@@ -254,7 +251,6 @@ export const HeadcountModule: React.FC = () => {
           <div style={{ fontSize: 24, color: '#16A34A', marginTop: 4 }}>
             {(totalBudget / 1000000000).toFixed(2)} tỷ ₫
           </div>
-          <div style={{ fontSize: 11.5, color: '#16A34A', marginTop: 2 }}>Tổng định mức ngân sách đã lưu</div>
         </div>
       </div>
 

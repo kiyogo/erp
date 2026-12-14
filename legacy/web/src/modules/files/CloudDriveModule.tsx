@@ -224,7 +224,6 @@ export const CloudDriveModule: React.FC = () => {
           <div style={{ fontSize: 24, color: '#009688', marginTop: 4 }}>
             {data.length} tệp
           </div>
-          <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>Dữ liệu đã tải lên kho tệp</div>
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
@@ -232,7 +231,6 @@ export const CloudDriveModule: React.FC = () => {
           <div style={{ fontSize: 24, color: '#009688', marginTop: 4 }}>
             {new Set(data.map((item) => item.folder).filter(Boolean)).size} thư mục
           </div>
-          <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>Phân nhóm theo đơn vị và chủ đề</div>
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
@@ -240,7 +238,6 @@ export const CloudDriveModule: React.FC = () => {
           <div style={{ fontSize: 24, color: '#16A34A', marginTop: 4 }}>
             {data.filter((item) => ['PDF', 'Word', 'Excel'].includes(item.fileType)).length} tệp
           </div>
-          <div style={{ fontSize: 11.5, color: '#16A34A', marginTop: 2 }}>Gồm PDF, Word và Excel</div>
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
@@ -248,7 +245,6 @@ export const CloudDriveModule: React.FC = () => {
           <div style={{ fontSize: 24, color: '#D97706', marginTop: 4 }}>
             {data.filter((item) => item.fileType === 'ZIP/Code').length} tệp
           </div>
-          <div style={{ fontSize: 11.5, color: '#D97706', marginTop: 2 }}>Lưu trữ trên máy chủ hệ thống</div>
         </div>
       </div>
 

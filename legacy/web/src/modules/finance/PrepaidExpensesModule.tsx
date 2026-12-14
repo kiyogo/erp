@@ -272,7 +272,6 @@ export const PrepaidExpensesModule: React.FC = () => {
           <div style={{ fontSize: 24, color: '#009688', marginTop: 4 }}>
             {totalPrepaid.toLocaleString('vi-VN')} ₫
           </div>
-          <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>{data.length} Hợp đồng thuê mặt bằng và Bản quyền</div>
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
@@ -280,7 +279,6 @@ export const PrepaidExpensesModule: React.FC = () => {
           <div style={{ fontSize: 24, color: '#DC2626', marginTop: 4 }}>
             {totalAllocated.toLocaleString('vi-VN')} ₫
           </div>
-          <div style={{ fontSize: 11.5, color: '#DC2626', marginTop: 2 }}>Đã tính {totalPrepaid ? Math.round((totalAllocated / totalPrepaid) * 100) : 0}% vào chi phí hoạt động</div>
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
@@ -288,7 +286,6 @@ export const PrepaidExpensesModule: React.FC = () => {
           <div style={{ fontSize: 24, color: '#16A34A', marginTop: 4 }}>
             {totalRemaining.toLocaleString('vi-VN')} ₫
           </div>
-          <div style={{ fontSize: 11.5, color: '#16A34A', marginTop: 2 }}>Số dư tài sản ngắn hạn và dài hạn trên BCTC</div>
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
@@ -296,7 +293,6 @@ export const PrepaidExpensesModule: React.FC = () => {
           <div style={{ fontSize: 24, color: '#009688', marginTop: 4 }}>
             {totalMonthlyAllocation.toLocaleString('vi-VN')} ₫
           </div>
-          <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>Nợ TK 642 / Có TK 242 mỗi kỳ</div>
         </div>
       </div>
 

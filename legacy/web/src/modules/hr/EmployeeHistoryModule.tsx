@@ -1138,7 +1138,6 @@ export const EmployeeHistoryModule: React.FC<{ defaultType?: HistoryRecord['type
           <div style={{ fontSize: 22, color: '#009688', marginTop: 4 }}>
             {data.length} Quyết định
           </div>
-          <div style={{ fontSize: 12, color: '#009688', marginTop: 2 }}>Lịch sử thăng tiến, luân chuyển và khen thưởng</div>
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
@@ -1146,7 +1145,6 @@ export const EmployeeHistoryModule: React.FC<{ defaultType?: HistoryRecord['type
           <div style={{ fontSize: 22, color: '#009688', marginTop: 4 }}>
             {data.filter((d) => d.type === 'Chức vụ').length} Cán bộ
           </div>
-          <div style={{ fontSize: 12, color: '#009688', marginTop: 2 }}>Phát triển nhân tài lãnh đạo kế cận</div>
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
@@ -1154,7 +1152,6 @@ export const EmployeeHistoryModule: React.FC<{ defaultType?: HistoryRecord['type
           <div style={{ fontSize: 22, color: '#16A34A', marginTop: 4 }}>
             {identityData.filter((i) => i.status === 'Đã xác thực').length} / {identityData.length} Đã xác thực
           </div>
-          <div style={{ fontSize: 12, color: '#16A34A', marginTop: 2 }}>CCCD chip 2 mặt, Video và eSign</div>
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
@@ -1162,7 +1159,6 @@ export const EmployeeHistoryModule: React.FC<{ defaultType?: HistoryRecord['type
           <div style={{ fontSize: 22, color: '#7C3AED', marginTop: 4 }}>
             {bankAccounts.length} Tài khoản
           </div>
-          <div style={{ fontSize: 12, color: '#7C3AED', marginTop: 2 }}>Đã xác thực và liên kết chi trả tự động</div>
         </div>
       </div>
 

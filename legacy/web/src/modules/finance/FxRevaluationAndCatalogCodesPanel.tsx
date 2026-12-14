@@ -593,13 +593,6 @@ export const FxRevaluationAndCatalogCodesPanel: React.FC<{ mode: 'fx' | 'catalog
                 <div style={{ fontSize: 20, color: (preview.summary?.net4131Vnd || 0) >= 0 ? '#009688' : '#DC2626', marginTop: 4 }}>
                   {fmtVnd(preview.summary?.net4131Vnd || 0)}
                 </div>
-                <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>
-                  {preview.summary?.closingAccount === '515'
-                    ? 'Kết chuyển lãi: Nợ 4131 / Có 515'
-                    : preview.summary?.closingAccount === '635'
-                      ? 'Kết chuyển lỗ: Nợ 635 / Có 4131'
-                      : 'Không phát sinh chênh lệch thuần'}
-                </div>
               </div>
             </div>
 

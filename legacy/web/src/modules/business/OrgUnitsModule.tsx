@@ -611,16 +611,12 @@ export const OrgUnitsModule: React.FC = () => {
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
           <div style={{ fontSize: 13, color: 'var(--text-muted, #64748B)' }}>Tổng số phòng ban và đơn vị</div>
           <div style={{ fontSize: 24, color: '#009688', marginTop: 4 }}>{totalUnits} đơn vị</div>
-          <div style={{ fontSize: 12, color: '#009688', marginTop: 2 }}>Tổng hợp theo danh mục đơn vị tổ chức đã lưu</div>
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
           <div style={{ fontSize: 13, color: 'var(--text-muted, #64748B)' }}>Định biên và nhân sự hiện hữu</div>
           <div style={{ fontSize: 24, color: '#009688', marginTop: 4 }}>
             {totalActualHeadcount} / {totalHeadcountLimit} nhân sự
-          </div>
-          <div style={{ fontSize: 12, color: '#009688', marginTop: 2 }}>
-            Tỷ lệ lấp đầy định biên: {safePercent(totalActualHeadcount, totalHeadcountLimit)}%
           </div>
         </div>
 
@@ -629,13 +625,11 @@ export const OrgUnitsModule: React.FC = () => {
           <div style={{ fontSize: 24, color: '#16A34A', marginTop: 4 }}>
             {totalBudget > 0 ? `${(totalBudget / 1_000_000_000).toFixed(1)} Tỷ VNĐ` : 'Chưa cập nhật'}
           </div>
-          <div style={{ fontSize: 12, color: '#16A34A', marginTop: 2 }}>Đồng bộ từ cấu hình đơn vị đã lưu</div>
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
           <div style={{ fontSize: 13, color: 'var(--text-muted, #64748B)' }}>Địa điểm hoạt động</div>
           <div style={{ fontSize: 24, color: '#7C3AED', marginTop: 4 }}>{activeLocations}</div>
-          <div style={{ fontSize: 12, color: '#7C3AED', marginTop: 2 }}>Đếm từ các đơn vị đã khai báo địa điểm rõ ràng</div>
         </div>
       </div>
 

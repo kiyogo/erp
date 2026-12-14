@@ -233,16 +233,12 @@ export const ConsumablesModule: React.FC = () => {
           <div style={{ fontSize: 22, fontWeight: 400, color: '#009688', marginTop: 4 }}>
             {totalValue.toLocaleString('vi-VN')} ₫
           </div>
-          <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>{data.length} mặt hàng SKU lưu kho</div>
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 16 }}>
           <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Dưới định mức an toàn</div>
           <div style={{ fontSize: 22, fontWeight: 400, color: lowStockCount > 0 ? '#DC2626' : '#16A34A', marginTop: 4 }}>
             {lowStockCount} mặt hàng
-          </div>
-          <div style={{ fontSize: 11.5, color: lowStockCount > 0 ? '#DC2626' : '#16A34A', marginTop: 2 }}>
-            {outOfStockCount > 0 ? `Có ${outOfStockCount} mặt hàng đã hết tồn kho` : 'Cần lập đơn mua sắm bổ sung'}
           </div>
         </div>
 
@@ -251,7 +247,6 @@ export const ConsumablesModule: React.FC = () => {
           <div style={{ fontSize: 22, fontWeight: 400, color: '#16A34A', marginTop: 4 }}>
             {data.length ? `${Math.round(((data.length - outOfStockCount) / data.length) * 100)}% sẵn sàng` : 'Chưa có dữ liệu'}
           </div>
-          <div style={{ fontSize: 11.5, color: '#16A34A', marginTop: 2 }}>Mặt hàng đủ định mức an toàn</div>
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 16 }}>
@@ -259,7 +254,6 @@ export const ConsumablesModule: React.FC = () => {
           <div style={{ fontSize: 22, fontWeight: 400, color: '#009688', marginTop: 4 }}>
             {new Set(data.map((item) => item.location).filter(Boolean)).size} điểm kho
           </div>
-          <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>{[...new Set(data.map((item) => item.location).filter(Boolean))].slice(0, 3).join(', ') || 'Chưa ghi vị trí kho'}</div>
         </div>
       </div>
 

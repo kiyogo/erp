@@ -222,7 +222,6 @@ export const AdminSessionsModule: React.FC = () => {
           <div style={{ fontSize: 24, fontWeight: 400, color: '#009688', marginTop: 4 }}>
             {sessions.length} phiên kết nối
           </div>
-          <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>Lịch sử phiên đã được máy chủ xác thực ghi nhận</div>
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
@@ -230,7 +229,6 @@ export const AdminSessionsModule: React.FC = () => {
           <div style={{ fontSize: 24, fontWeight: 400, color: '#16A34A', marginTop: 4 }}>
             {activeCount} phiên online
           </div>
-          <div style={{ fontSize: 11.5, color: '#16A34A', marginTop: 2 }}>Theo thời điểm yêu cầu API được xác thực gần nhất</div>
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
@@ -238,7 +236,6 @@ export const AdminSessionsModule: React.FC = () => {
           <div style={{ fontSize: 24, fontWeight: 400, color: '#EA580C', marginTop: 4 }}>
             {vpnCount} kết nối từ xa
           </div>
-          <div style={{ fontSize: 11.5, color: '#EA580C', marginTop: 2 }}>Theo địa chỉ kết nối trực tiếp đến máy chủ API</div>
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
@@ -246,7 +243,6 @@ export const AdminSessionsModule: React.FC = () => {
           <div style={{ fontSize: 24, fontWeight: 400, color: '#009688', marginTop: 4 }}>
             {mfaCount}/{sessions.length} phiên được xác minh
           </div>
-          <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>Hiện chưa có bằng chứng xác thực MFA từ máy chủ</div>
         </div>
       </div>
 

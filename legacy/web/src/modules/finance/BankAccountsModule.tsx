@@ -2021,7 +2021,6 @@ export const BankAccountsModule: React.FC = () => {
               <div style={{ fontSize: 20, fontWeight: 400, color: '#009688', marginTop: 4 }}>
                 {statementImports.length ? `${reconciledStatementCount}/${statementImports.length} tệp hoàn tất` : 'Chưa có sao kê'}
               </div>
-              <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>{unmatchedStatementLineCount} dòng và {outstandingStatementVoucherCount} phiếu chưa ghép</div>
             </div>
           </div>
 

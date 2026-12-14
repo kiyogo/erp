@@ -180,19 +180,16 @@ export const OrgChartModule: React.FC = () => {
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
           <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Quy mô nhân sự toàn công ty</div>
           <div style={{ fontSize: 24, fontWeight: 400, color: '#009688', marginTop: 4 }}>{activeEmployees.length} nhân sự</div>
-          <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>Đồng bộ từ danh sách nhân sự đang hoạt động</div>
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
           <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Khối / đơn vị có nhân sự</div>
           <div style={{ fontSize: 24, fontWeight: 400, color: '#009688', marginTop: 4 }}>{orgTree.children?.length || 0}</div>
-          <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>Gom theo phòng ban hiện có trong hồ sơ nhân sự</div>
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
           <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Nhân sự phụ trách / quản lý</div>
           <div style={{ fontSize: 24, fontWeight: 400, color: '#7C3AED', marginTop: 4 }}>{managerCount}</div>
-          <div style={{ fontSize: 11.5, color: '#7C3AED', marginTop: 2 }}>Suy ra từ chức danh có vai trò điều phối</div>
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
@@ -200,7 +197,6 @@ export const OrgChartModule: React.FC = () => {
           <div style={{ fontSize: 24, fontWeight: 400, color: '#16A34A', marginTop: 4 }}>
             {managerCount > 0 ? `1 : ${(activeEmployees.length / managerCount).toFixed(1)}` : 'Chưa xác định'}
           </div>
-          <div style={{ fontSize: 11.5, color: '#16A34A', marginTop: 2 }}>Tính từ dữ liệu nhân sự hiện có</div>
         </div>
       </div>
 
@@ -282,8 +278,6 @@ export const OrgChartModule: React.FC = () => {
                 >
                   <ApartmentOutlined style={{ fontSize: 20, color: '#009688', marginBottom: 4 }} />
                   <div style={{ fontSize: 13.5, fontWeight: 400, color: 'var(--text-primary, #0F172A)' }}>{division.title}</div>
-                  <div style={{ fontSize: 12, color: '#009688', fontWeight: 400, marginTop: 2 }}>{division.leader}</div>
-                  <div style={{ fontSize: 11, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>{division.headcount} nhân sự trực thuộc</div>
                 </div>
 
                 <div style={{ width: 2, height: 20, background: '#CBD5E1' }} />

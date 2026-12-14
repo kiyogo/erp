@@ -260,16 +260,12 @@ export const AssetTodoModule: React.FC<{ mode?: 'admin' | 'employee' }> = ({ mod
           <div style={{ fontSize: 22, fontWeight: 400, color: '#D97706', marginTop: 4 }}>
             {pendingCount} nhiệm vụ
           </div>
-          <div style={{ fontSize: 11.5, color: '#D97706', marginTop: 2 }}>{inProgressCount} việc đang trong tiến trình xử lý</div>
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 16 }}>
           <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Khẩn cấp P1 / Chạm hạn SLA</div>
           <div style={{ fontSize: 22, fontWeight: 400, color: urgentCount > 0 ? '#DC2626' : '#16A34A', marginTop: 4 }}>
             {urgentCount} đầu việc
-          </div>
-          <div style={{ fontSize: 11.5, color: urgentCount > 0 ? '#DC2626' : '#16A34A', marginTop: 2 }}>
-            {urgentCount > 0 ? 'Ưu tiên P1 hoặc đã gần/quá hạn' : 'Không có việc khẩn cấp hoặc gần hạn'}
           </div>
         </div>
 
@@ -278,7 +274,6 @@ export const AssetTodoModule: React.FC<{ mode?: 'admin' | 'employee' }> = ({ mod
           <div style={{ fontSize: 22, fontWeight: 400, color: '#16A34A', marginTop: 4 }}>
             {slaCompliance === null ? 'Chưa có dữ liệu' : `${slaCompliance}% đúng hạn`}
           </div>
-          <div style={{ fontSize: 11.5, color: '#16A34A', marginTop: 2 }}>{completedCount} việc đã giải quyết thành công</div>
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 16 }}>

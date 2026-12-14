@@ -1587,9 +1587,6 @@ export const TasksModule: React.FC<{ mode?: 'admin' | 'employee' }> = ({ mode = 
                 <div style={{ marginTop: 6, color: 'var(--text-primary, #0F172A)', fontSize: 14 }}>
                   Bấm chọn hoặc kéo thả file vào đây
                 </div>
-                <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>
-                  Tối đa 10 tệp, 50 MB mỗi tệp; chỉ lưu báo cáo khi tải tệp lên máy chủ thành công.
-                </div>
               </Upload.Dragger>
 
               {reportFiles.length > 0 && (

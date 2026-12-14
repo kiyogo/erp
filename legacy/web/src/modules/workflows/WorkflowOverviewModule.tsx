@@ -367,18 +367,12 @@ export const WorkflowOverviewModule: React.FC = () => {
           <div style={{ fontSize: 24, fontWeight: 400, color: pendingCount > 0 ? '#DC2626' : '#16A34A', marginTop: 4 }}>
             {pendingCount} hồ sơ
           </div>
-          <div style={{ fontSize: 11.5, color: pendingCount > 0 ? '#DC2626' : '#16A34A', marginTop: 2 }}>
-            Tổng hợp từ đề xuất, task, hợp đồng và workflow nội bộ
-          </div>
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '16px 18px' }}>
           <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Sắp chạm SLA</div>
           <div style={{ fontSize: 24, fontWeight: 400, color: overdueCount > 0 ? '#D97706' : '#009688', marginTop: 4 }}>
             {overdueCount} hồ sơ
-          </div>
-          <div style={{ fontSize: 11.5, color: '#D97706', marginTop: 2 }}>
-            Tính theo thời điểm hiện tại: {new Date(nowMs).toLocaleDateString('vi-VN')}
           </div>
         </div>
 
@@ -387,18 +381,12 @@ export const WorkflowOverviewModule: React.FC = () => {
           <div style={{ fontSize: 24, color: '#009688', marginTop: 4 }}>
             {pendingBudget.toLocaleString('vi-VN')} ₫
           </div>
-          <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>
-            Chỉ tính hồ sơ có giá trị tiền từ dữ liệu thật
-          </div>
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '16px 18px' }}>
           <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Đã hoàn tất</div>
           <div style={{ fontSize: 24, fontWeight: 400, color: '#16A34A', marginTop: 4 }}>
             {completedCount} hồ sơ
-          </div>
-          <div style={{ fontSize: 11.5, color: '#16A34A', marginTop: 2 }}>
-            Hoàn thành theo trạng thái của từng nghiệp vụ nguồn
           </div>
         </div>
       </div>

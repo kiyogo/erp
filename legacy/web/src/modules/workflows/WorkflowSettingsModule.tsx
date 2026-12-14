@@ -209,7 +209,6 @@ export const WorkflowSettingsModule: React.FC = () => {
           <div style={{ fontSize: 24, fontWeight: 400, color: '#009688', marginTop: 4 }}>
             {tiers.length} phân cấp hạn mức
           </div>
-          <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>Từ 0 ₫ đến 5.000.000.000 ₫</div>
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 16 }}>
@@ -217,13 +216,11 @@ export const WorkflowSettingsModule: React.FC = () => {
           <div style={{ fontSize: 24, fontWeight: 400, color: '#009688', marginTop: 4 }}>
             {delegations.filter((d) => d.status === 'Đang hiệu lực').length} lãnh đạo vắng mặt
           </div>
-          <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>Hiệu lực xác định theo khoảng ngày</div>
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 16 }}>
           <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Chứng thư số tích hợp</div>
           <div style={{ fontSize: 20, fontWeight: 400, color: '#7C3AED', marginTop: 4 }}>Chưa kết nối</div>
-          <div style={{ fontSize: 11.5, color: '#7C3AED', marginTop: 2 }}>Cấu hình CA được lưu riêng</div>
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 16 }}>
@@ -231,7 +228,6 @@ export const WorkflowSettingsModule: React.FC = () => {
           <div style={{ fontSize: 22, fontWeight: 400, color: '#16A34A', marginTop: 4 }}>
             Chưa kích hoạt
           </div>
-          <div style={{ fontSize: 11.5, color: '#16A34A', marginTop: 2 }}>Tác vụ nền chưa được nối</div>
         </div>
       </div>
 

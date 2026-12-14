@@ -460,9 +460,6 @@ export const WorkflowRequestsModule: React.FC = () => {
           <div style={{ fontSize: 24, fontWeight: 400, color: pendingMyCount > 0 ? '#DC2626' : '#16A34A', marginTop: 4 }}>
             {pendingMyCount} hồ sơ
           </div>
-          <div style={{ fontSize: 11.5, color: pendingMyCount > 0 ? '#DC2626' : '#16A34A', marginTop: 2 }}>
-            {pendingMyCount > 0 ? 'Đang nằm trong hàng chờ xử lý' : 'Không có việc tồn đọng'}
-          </div>
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 16 }}>
@@ -470,7 +467,6 @@ export const WorkflowRequestsModule: React.FC = () => {
           <div style={{ fontSize: 24, fontWeight: 400, color: urgentCount > 0 ? '#D97706' : '#009688', marginTop: 4 }}>
             {urgentCount} tờ trình P1
           </div>
-          <div style={{ fontSize: 11.5, color: '#D97706', marginTop: 2 }}>Đang chờ xử lý</div>
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 16 }}>
@@ -478,7 +474,6 @@ export const WorkflowRequestsModule: React.FC = () => {
           <div style={{ fontSize: 22, fontWeight: 400, color: '#009688', marginTop: 4 }}>
             {totalPendingBudget.toLocaleString('vi-VN')} ₫
           </div>
-          <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>Thuộc thẩm quyền phê duyệt chi</div>
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 16 }}>
@@ -486,7 +481,6 @@ export const WorkflowRequestsModule: React.FC = () => {
           <div style={{ fontSize: 24, fontWeight: 400, color: '#16A34A', marginTop: 4 }}>
             {approvedTodayCount} hồ sơ
           </div>
-          <div style={{ fontSize: 11.5, color: '#16A34A', marginTop: 2 }}>Phê duyệt nội bộ được lưu lịch sử</div>
         </div>
       </div>
 
