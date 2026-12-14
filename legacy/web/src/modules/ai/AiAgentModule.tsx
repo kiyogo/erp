@@ -32,6 +32,8 @@ import * as XLSX from 'xlsx';
 import { Modal, Input, Select, Button, Tag, Alert, Checkbox, message } from '../../custom-ui';
 import { BrandLogoBadge } from '../../components/BrandLogo';
 import { KTable } from '../../components/KTable';
+import { EmployeeSelect } from '../hr/EmployeeSelect';
+import { DepartmentSelect } from '../finance/FinanceMasterSelects';
 import { AiMarkdown } from './AiMarkdown';
 import { useOsStore } from '../../os/osStore';
 import { ADMIN_OS_APPS, findOsAppForPath } from '../../os/osApps';
@@ -252,14 +254,133 @@ const WorkspaceReviewCard: React.FC<{
   review: any;
   onOpenRoute: (route: string) => void;
 }> = ({ review, onOpenRoute }) => {
-  const [expanded, setExpanded] = useState(false);
   const [groupOverrides, setGroupOverrides] = useState<Record<string, any>>({});
   const [retryingKey, setRetryingKey] = useState<string | null>(null);
+  const [selectedGroupFilter, setSelectedGroupFilter] = useState<string>('');
+  const [showUnchecked, setShowUnchecked] = useState(false);
+  const [pagedItems, setPagedItems] = useState<any[]>(() => {
+    if (Array.isArray(review?.topFindings) && review.topFindings.length > 0) return review.topFindings.slice(0, 5);
+    const flat = Array.isArray(review?.groups) ? review.groups.flatMap((g: any) => (Array.isArray(g.findings) ? g.findings : [])) : [];
+    return flat.slice(0, 5);
+  });
+  const [loadingNextPage, setLoadingNextPage] = useState(false);
+  const [hasMoreServer, setHasMoreServer] = useState<boolean>(Boolean(review?.summary?.hasMoreFindings));
+  const [nextOffset, setNextOffset] = useState<number>(Number(review?.summary?.nextOffset ?? pagedItems.length));
+  const [evidenceFinding, setEvidenceFinding] = useState<any | null>(null);
+  const [draftFinding, setDraftFinding] = useState<any | null>(null);
+  const [draftName, setDraftName] = useState('');
+  const [draftClass, setDraftClass] = useState('');
+  const [draftDate, setDraftDate] = useState('');
+  const [draftPrice, setDraftPrice] = useState('');
+  const [draftSerial, setDraftSerial] = useState('');
+  const [draftVoucherCode, setDraftVoucherCode] = useState('');
+  const [draftDepartment, setDraftDepartment] = useState('');
+  const [draftEmployeeId, setDraftEmployeeId] = useState('');
+  const [draftEmployeeName, setDraftEmployeeName] = useState('');
+  const [draftSubmitting, setDraftSubmitting] = useState(false);
 
   if (!review || !Array.isArray(review.groups)) return null;
   const groups: any[] = review.groups.map((g: any) => groupOverrides[g.key] || g);
-  const allFindings: any[] = groups.flatMap((g) => (Array.isArray(g.findings) ? g.findings : []));
-  const visibleFindings = expanded ? allFindings : allFindings.slice(0, 6);
+  const allLocalFindings: any[] = groups.flatMap((g) => (Array.isArray(g.findings) ? g.findings : []));
+  const uncheckedGroups: any[] = groups.filter((g) => ['error', 'partial', 'forbidden'].includes(g.status));
+  const totalFindingsCount: number = Number(review.summary?.totalFindings ?? allLocalFindings.length);
+  const visibleFindings: any[] = selectedGroupFilter
+    ? (groups.find((g) => g.key === selectedGroupFilter)?.findings || [])
+    : pagedItems;
+  const hiddenCount = selectedGroupFilter
+    ? Math.max(0, Number(groups.find((g) => g.key === selectedGroupFilter)?.findingCount || 0) - visibleFindings.length)
+    : Math.max(0, totalFindingsCount - visibleFindings.length);
+
+  const openDraftModal = (f: any) => {
+    const prefill = f?.draftAction?.prefill || {};
+    setDraftFinding(f);
+    setDraftName(String(prefill.name || f.title || '').trim());
+    // Do NOT auto-force ambiguous asset class or employee; let user confirm explicitly
+    setDraftClass(f.confidence === 'high' ? String(prefill.assetClass || '') : '');
+    setDraftDate(String(prefill.purchaseDate || f.date || '').slice(0, 10));
+    setDraftPrice(prefill.originalPrice !== undefined ? String(prefill.originalPrice) : (f.amountVnd ? String(f.amountVnd) : ''));
+    setDraftSerial('');
+    setDraftVoucherCode(String(prefill.purchaseVoucherCode || f.refCode || ''));
+    setDraftDepartment('');
+    setDraftEmployeeId('');
+    setDraftEmployeeName('');
+  };
+
+  const handleConfirmSaveAssetDraft = async () => {
+    if (draftSubmitting) return;
+    const cleanName = draftName.trim();
+    const numericPrice = Math.round(Number(draftPrice || 0));
+    if (!cleanName) {
+      message.warning('Vui lòng nhập tên tài sản hoặc công cụ dụng cụ.');
+      return;
+    }
+    if (!draftClass) {
+      message.warning('Vui lòng xác nhận phân loại tài sản (TSCĐ hoặc CCDC) trước khi lưu.');
+      return;
+    }
+    setDraftSubmitting(true);
+    try {
+      const voucherRef = draftVoucherCode.trim();
+      const res = await api.post('/collections/asset_items', {
+        record: {
+          name: cleanName,
+          category: draftClass,
+          purchaseDate: draftDate || new Date().toISOString().slice(0, 10),
+          originalPrice: numericPrice,
+          serialNumber: draftSerial.trim(),
+          purchaseVoucherCode: voucherRef,
+          department: draftDepartment,
+          assignedToId: draftEmployeeId || undefined,
+          assignedToName: draftEmployeeName || undefined,
+          status: 'Đang sử dụng',
+          notes: `Lập từ đề xuất đối chiếu Vico (${draftFinding?.id || ''})`,
+        },
+      });
+      const createdCode = res.data?.record?.code || res.data?.record?.key || cleanName;
+      message.success(`Đã lưu thẻ tài sản ${createdCode} sau khi xác nhận.`);
+      setDraftFinding(null);
+    } catch (err: any) {
+      message.error(err?.response?.data?.message || 'Không thể lưu thẻ tài sản nháp.');
+    } finally {
+      setDraftSubmitting(false);
+    }
+  };
+
+  const handleLoadNextPage = async () => {
+    if (loadingNextPage) return;
+    setLoadingNextPage(true);
+    try {
+      if (review.reviewId) {
+        const res = await api.post('/ai/review/page', {
+          reviewId: review.reviewId,
+          offset: nextOffset,
+          limit: 5,
+          companyId: review.companyId || '',
+        });
+        const nextItems = Array.isArray(res.data?.items) ? res.data.items : [];
+        setPagedItems((prev) => {
+          const seen = new Set(prev.map((x) => x.id));
+          return [...prev, ...nextItems.filter((x: any) => !seen.has(x.id))];
+        });
+        setHasMoreServer(Boolean(res.data?.hasMore));
+        setNextOffset(Number(res.data?.nextOffset ?? (nextOffset + nextItems.length)));
+        return;
+      }
+      // Local fallback when snapshot was loaded from older history without reviewId
+      setPagedItems((prev) => allLocalFindings.slice(0, prev.length + 5));
+      setHasMoreServer(pagedItems.length + 5 < allLocalFindings.length);
+    } catch (err: any) {
+      // Fallback to local items if snapshot cache expired on server restart
+      if (pagedItems.length < allLocalFindings.length) {
+        setPagedItems(allLocalFindings.slice(0, pagedItems.length + 5));
+        setHasMoreServer(pagedItems.length + 5 < allLocalFindings.length);
+      } else {
+        message.error(err?.response?.data?.message || 'Không thể tải thêm trang kết quả.');
+      }
+    } finally {
+      setLoadingNextPage(false);
+    }
+  };
 
   const handleRetryGroup = async (groupKey: string) => {
     setRetryingKey(groupKey);
@@ -269,6 +390,7 @@ const WorkspaceReviewCard: React.FC<{
         dateFrom: review.periodApplied?.dateFrom || '',
         dateTo: review.periodApplied?.dateTo || '',
         periodPreset: review.periodApplied?.preset || '',
+        companyId: review.companyId || '',
       });
       if (res.data?.group) {
         setGroupOverrides((prev) => ({ ...prev, [groupKey]: res.data.group }));
@@ -283,14 +405,16 @@ const WorkspaceReviewCard: React.FC<{
 
   const handleExportChecklist = () => {
     try {
-      const rows = allFindings.map((f, idx) => ({
+      const rows = (pagedItems.length >= allLocalFindings.length ? pagedItems : allLocalFindings).map((f, idx) => ({
         STT: idx + 1,
+        'Mã quy tắc': f.ruleId || '',
         'Mức độ': f.severity === 'urgent' ? 'Khẩn cấp' : f.severity === 'missing' ? 'Còn thiếu' : 'Cần xác minh',
         'Phân hệ': groups.find((g) => g.key === f.group)?.label || f.group,
         'Nội dung phát hiện': f.title || '',
         'Mã chứng từ': f.refCode || '',
         'Ngày': f.date || '',
-        'Số tiền (VND)': f.amountVnd !== null && f.amountVnd !== undefined ? Number(f.amountVnd) : '',
+        'Số tiền': f.amountVnd !== null && f.amountVnd !== undefined ? Number(f.amountVnd) : '',
+        'Tiền tệ': f.currency || 'VND',
         'Nguồn đối chiếu': f.source || '',
         'Lý do': f.reason || '',
         'Thao tác đề xuất': f.action || '',
@@ -304,6 +428,14 @@ const WorkspaceReviewCard: React.FC<{
       message.error('Không xuất được danh sách kiểm tra.');
     }
   };
+
+  const groupFilterOptions = [
+    { label: `Tất cả nhóm ưu tiên (${totalFindingsCount})`, value: '' },
+    ...groups.map((g) => ({
+      label: `${g.label} (${g.findingCount || 0})`,
+      value: g.key,
+    })),
+  ];
 
   return (
     <div
@@ -319,9 +451,21 @@ const WorkspaceReviewCard: React.FC<{
     >
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
         <div style={{ fontSize: 13, color: 'var(--text-primary, #0F172A)' }}>
-          Kết quả rà soát {groups.length} phân hệ KIYOVN ERP ({review.periodApplied?.label || 'GMT+7'})
+          Kết quả rà soát {groups.length} phân hệ KIYOVN ERP ({review.periodApplied?.label || 'GMT+7'}) · Tổng thực: {totalFindingsCount} mục ({review.summary?.urgentCount || 0} khẩn cấp, {review.summary?.missingCount || 0} thiếu, {review.summary?.suspectCount || 0} xác minh)
         </div>
-        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+          <Select
+            aria-label="Xem theo nhóm"
+            value={selectedGroupFilter}
+            onChange={(val) => setSelectedGroupFilter(String(val || ''))}
+            options={groupFilterOptions}
+            style={{ minWidth: 210 }}
+          />
+          {uncheckedGroups.length > 0 && (
+            <Button onClick={() => setShowUnchecked((v) => !v)}>
+              Nguồn chưa kiểm tra ({uncheckedGroups.length})
+            </Button>
+          )}
           <Button icon={<FileTextOutlined />} onClick={handleExportChecklist}>
             Xuất danh sách kiểm tra
           </Button>
@@ -344,7 +488,10 @@ const WorkspaceReviewCard: React.FC<{
                 border: '1px solid var(--border-color, #E2E8F0)',
                 fontSize: 12,
                 color: 'var(--text-primary, #0F172A)',
+                cursor: 'pointer',
+                background: selectedGroupFilter === g.key ? '#E0F2F1' : 'transparent',
               }}
+              onClick={() => setSelectedGroupFilter((prev) => (prev === g.key ? '' : g.key))}
             >
               <span>{g.label}</span>
               <Tag color={st.color}>{g.findingCount > 0 ? `${g.findingCount} mục` : st.label}</Tag>
@@ -352,7 +499,10 @@ const WorkspaceReviewCard: React.FC<{
                 <Button
                   icon={<ReloadOutlined />}
                   loading={retryingKey === g.key}
-                  onClick={() => void handleRetryGroup(g.key)}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    void handleRetryGroup(g.key);
+                  }}
                 >
                   Thử lại nhóm lỗi
                 </Button>
@@ -361,6 +511,39 @@ const WorkspaceReviewCard: React.FC<{
           );
         })}
       </div>
+
+      {showUnchecked && uncheckedGroups.length > 0 && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+          {uncheckedGroups.map((ug) => (
+            <div
+              key={`unchecked-${ug.key}`}
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 8,
+                padding: '6px 8px',
+                borderRadius: 6,
+                border: '1px solid var(--border-color, #E2E8F0)',
+                fontSize: 12,
+              }}
+            >
+              <span>
+                {ug.label}: {ug.statusLabel} (đã đọc {ug.checkedRecords || 0}/{ug.totalRecords || 0} dòng)
+              </span>
+              {(ug.status === 'error' || ug.status === 'partial') && (
+                <Button
+                  icon={<ReloadOutlined />}
+                  loading={retryingKey === ug.key}
+                  onClick={() => void handleRetryGroup(ug.key)}
+                >
+                  Thử lại
+                </Button>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
 
       {visibleFindings.length > 0 && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
@@ -371,42 +554,197 @@ const WorkspaceReviewCard: React.FC<{
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'space-between',
-                gap: 10,
-                padding: '6px 8px',
+                flexWrap: 'wrap',
+                gap: 8,
+                padding: '8px 10px',
                 borderRadius: 6,
                 border: '1px solid var(--border-color, #E2E8F0)',
                 fontSize: 13,
               }}
             >
-              <div style={{ minWidth: 0, flex: 1 }}>
+              <div style={{ minWidth: 220, flex: 1 }}>
                 <div style={{ color: 'var(--text-primary, #0F172A)' }}>
                   <Tag color={f.severity === 'urgent' ? 'error' : f.severity === 'missing' ? 'warning' : 'processing'}>
                     {f.severity === 'urgent' ? 'Khẩn cấp' : f.severity === 'missing' ? 'Còn thiếu' : 'Xác minh'}
                   </Tag>{' '}
                   {f.title}
-                  {f.amountVnd !== null && f.amountVnd !== undefined ? ` · ${(Number(f.amountVnd) || 0).toLocaleString('vi-VN')} ₫` : ''}
+                  {f.refCode ? ` [${f.refCode}]` : ''}
+                  {f.amountVnd !== null && f.amountVnd !== undefined ? ` · ${(Number(f.amountVnd) || 0).toLocaleString('vi-VN')} ${f.currency || '₫'}` : ''}
                 </div>
                 <div style={{ fontSize: 12, color: 'var(--text-secondary, #475569)', marginTop: 2 }}>
                   {f.reason}
                 </div>
+                {f.action && (
+                  <div style={{ fontSize: 12, color: 'var(--text-secondary, #0F766E)', marginTop: 2 }}>
+                    Hướng xử lý: {f.action}
+                  </div>
+                )}
               </div>
-              {f.route && (
-                <Button icon={<LinkOutlined />} onClick={() => onOpenRoute(f.route)}>
-                  Mở chứng từ nguồn
+              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                <Button onClick={() => setEvidenceFinding(f)}>
+                  Xem bằng chứng
                 </Button>
-              )}
+                {f.draftAction && (
+                  <Button type="primary" onClick={() => openDraftModal(f)}>
+                    Tạo nháp
+                  </Button>
+                )}
+                {f.route && (
+                  <Button icon={<LinkOutlined />} onClick={() => onOpenRoute(f.route)}>
+                    Mở chứng từ nguồn
+                  </Button>
+                )}
+              </div>
             </div>
           ))}
         </div>
       )}
 
-      {allFindings.length > 6 && (
-        <div>
-          <Button onClick={() => setExpanded((v) => !v)}>
-            {expanded ? 'Thu gọn danh sách' : `Xem thêm ${allFindings.length - 6} phát hiện`}
+      {!selectedGroupFilter && (hasMoreServer || hiddenCount > 0) && (
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+          <Button loading={loadingNextPage} onClick={() => void handleLoadNextPage()}>
+            Xem tiếp ({hiddenCount} mục chưa hiển thị)
           </Button>
         </div>
       )}
+
+      {/* Evidence Detail Modal */}
+      <Modal
+        open={Boolean(evidenceFinding)}
+        title="Bằng chứng đối chiếu"
+        width={680}
+        onCancel={() => setEvidenceFinding(null)}
+        footer={
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+            <Button onClick={() => setEvidenceFinding(null)}>Đóng</Button>
+            {evidenceFinding?.route && (
+              <Button
+                type="primary"
+                icon={<LinkOutlined />}
+                onClick={() => {
+                  const target = evidenceFinding.route;
+                  setEvidenceFinding(null);
+                  onOpenRoute(target);
+                }}
+              >
+                Mở chứng từ nguồn
+              </Button>
+            )}
+          </div>
+        }
+      >
+        {evidenceFinding && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 14, fontSize: 14 }}>
+            <div>{evidenceFinding.title}</div>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
+              <div>Mã quy tắc: {evidenceFinding.ruleId || 'Không có'}</div>
+              <div>Mã chứng từ: {evidenceFinding.refCode || 'Không có'}</div>
+              <div>Ngày chứng từ: {evidenceFinding.date || 'Không ghi'}</div>
+              <div>
+                Số tiền: {evidenceFinding.amountVnd !== null && evidenceFinding.amountVnd !== undefined
+                  ? `${Number(evidenceFinding.amountVnd).toLocaleString('vi-VN')} ${evidenceFinding.currency || 'VND'}`
+                  : 'Không áp dụng'}
+              </div>
+              {evidenceFinding.expectedValue !== null && evidenceFinding.expectedValue !== undefined && (
+                <div>Giá trị kỳ vọng: {String(evidenceFinding.expectedValue)}</div>
+              )}
+              {evidenceFinding.actualValue !== null && evidenceFinding.actualValue !== undefined && (
+                <div>Giá trị thực tế: {String(evidenceFinding.actualValue)}</div>
+              )}
+            </div>
+            {evidenceFinding.calculationFormula && (
+              <div>Phép tính đối chiếu: {evidenceFinding.calculationFormula}</div>
+            )}
+            <div>Nguồn dữ liệu: {evidenceFinding.source || 'Hệ thống KIYOVN ERP'}</div>
+            {Array.isArray(evidenceFinding.relatedCodes) && evidenceFinding.relatedCodes.length > 0 && (
+              <div>Chứng từ liên quan: {evidenceFinding.relatedCodes.join(', ')}</div>
+            )}
+            <div>Lý do: {evidenceFinding.reason}</div>
+            <div>Hướng xử lý: {evidenceFinding.action}</div>
+            {Array.isArray(evidenceFinding.evidence?.uncertainties) && evidenceFinding.evidence.uncertainties.length > 0 && (
+              <div>Phần cần xác minh thêm: {evidenceFinding.evidence.uncertainties.join('; ')}</div>
+            )}
+          </div>
+        )}
+      </Modal>
+
+      {/* Draft Asset Modal (only pre-fills sourced values; NEVER writes DB until user explicitly confirms!) */}
+      <Modal
+        open={Boolean(draftFinding)}
+        title="Tạo nháp thẻ tài sản từ chứng từ đối chiếu"
+        width={680}
+        onCancel={() => setDraftFinding(null)}
+        footer={
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+            <Button onClick={() => setDraftFinding(null)}>Hủy</Button>
+            <Button type="primary" loading={draftSubmitting} onClick={() => void handleConfirmSaveAssetDraft()}>
+              Xác nhận tạo thẻ tài sản
+            </Button>
+          </div>
+        }
+      >
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+          <div style={{ fontSize: 13, color: 'var(--text-secondary, #475569)' }}>
+            Biểu mẫu nháp điền sẵn từ chứng từ nguồn ({draftVoucherCode || 'đối chiếu Vico'}). Dữ liệu chưa được ghi vào hệ thống cho đến khi bạn bấm xác nhận.
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+              <label>Tên thiết bị / tài sản</label>
+              <Input value={draftName} onChange={(e) => setDraftName(e.target.value)} placeholder="Nhập tên tài sản" />
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+              <label>Phân loại tài sản</label>
+              <Select
+                value={draftClass || undefined}
+                onChange={(v) => setDraftClass(String(v || ''))}
+                placeholder="Chọn phân loại sau khi xác nhận"
+                options={[
+                  { label: 'Tài sản cố định hữu hình (TK 211)', value: 'TSCĐ hữu hình' },
+                  { label: 'Tài sản cố định vô hình (TK 213)', value: 'TSCĐ vô hình' },
+                  { label: 'Công cụ dụng cụ (TK 153/242)', value: 'Công cụ dụng cụ' },
+                ]}
+              />
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+              <label>Ngày mua</label>
+              <Input value={draftDate} onChange={(e) => setDraftDate(e.target.value)} placeholder="YYYY-MM-DD" />
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+              <label>Nguyên giá đề xuất (VND)</label>
+              <Input value={draftPrice} onChange={(e) => setDraftPrice(e.target.value)} placeholder="0" />
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+              <label>Số serial</label>
+              <Input value={draftSerial} onChange={(e) => setDraftSerial(e.target.value)} placeholder="Nhập số serial thực tế nếu có" />
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+              <label>Mã chứng từ nguồn</label>
+              <Input value={draftVoucherCode} onChange={(e) => setDraftVoucherCode(e.target.value)} placeholder="Số hóa đơn / phiếu chi" />
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+              <label>Bộ phận sử dụng</label>
+              <DepartmentSelect
+                value={draftDepartment}
+                onChange={(v) => setDraftDepartment(String(v || ''))}
+                placeholder="Chọn bộ phận"
+              />
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+              <label>Người nhận quản lý</label>
+              <EmployeeSelect
+                value={draftEmployeeId}
+                valueKey="id"
+                onChange={(val) => setDraftEmployeeId(String(val || ''))}
+                onSelectEmployee={(emp) => {
+                  setDraftEmployeeId(emp?.id || '');
+                  setDraftEmployeeName(emp?.name || emp?.fullName || '');
+                }}
+                placeholder="Chọn theo mã hoặc tên nhân sự"
+              />
+            </div>
+          </div>
+        </div>
+      </Modal>
     </div>
   );
 };
@@ -1341,6 +1679,7 @@ export const AiAgentModule: React.FC = () => {
       const reader = res.body.getReader();
       const decoder = new TextDecoder('utf-8');
       let buffer = '';
+      let receivedTerminalEvent = false;
 
       while (true) {
         const { done, value } = await reader.read();
@@ -1374,6 +1713,7 @@ export const AiAgentModule: React.FC = () => {
           } else if (eventName === 'tool_call_result') {
             setLiveToolCalls((prev) => prev.map((tc) => (tc.id === payload.id ? payload : tc)));
           } else if (eventName === 'assistant_message') {
+            receivedTerminalEvent = true;
             setMessages((prev) => [...prev, payload]);
             setLiveToolCalls([]);
             setLiveStatus('');
@@ -1383,6 +1723,7 @@ export const AiAgentModule: React.FC = () => {
             // Refresh learned memories quietly after each turn
             void aiAgentApi.listMemories().then((r) => setMemories(r.data?.memories || [])).catch(() => {});
           } else if (eventName === 'error') {
+            receivedTerminalEvent = true;
             message.error(payload.message || 'Vico gặp lỗi.');
             setMessages((prev) => [
               ...prev,
@@ -1403,8 +1744,40 @@ export const AiAgentModule: React.FC = () => {
           }
         }
       }
+
+      if (!receivedTerminalEvent) {
+        setMessages((prev) => [
+          ...prev,
+          {
+            id: crypto.randomUUID(),
+            sessionId,
+            role: 'assistant',
+            content: 'Kết nối luồng dữ liệu (SSE) bị ngắt giữa chừng; lượt kiểm tra chưa hoàn tất. Vui lòng thử lại để nhận đủ kết quả.',
+            toolCalls: [],
+            provider: '',
+            model: '',
+            tokensUsed: 0,
+            createdAt: new Date().toISOString(),
+          },
+        ]);
+      }
     } catch (err: any) {
-      if (err?.name !== 'AbortError') {
+      if (err?.name === 'AbortError') {
+        setMessages((prev) => [
+          ...prev,
+          {
+            id: crypto.randomUUID(),
+            sessionId,
+            role: 'assistant',
+            content: 'Đã dừng lượt kiểm tra theo yêu cầu. Kết quả chưa hoàn tất toàn bộ.',
+            toolCalls: [],
+            provider: '',
+            model: '',
+            tokensUsed: 0,
+            createdAt: new Date().toISOString(),
+          },
+        ]);
+      } else {
         message.error(err?.message || 'Không kết nối được tới Vico.');
       }
     } finally {
@@ -1755,8 +2128,8 @@ export const AiAgentModule: React.FC = () => {
 
   return (
     <div className="kiyovn-vico-shell">
-      {/* Slim Left-Aligned Tab Bar (zero duplicate Vico logo) */}
-      <div className="kiyovn-vico-topbar" style={{ justifyContent: 'flex-start' }}>
+      {/* Slim Left-Aligned Tab Bar + Phase 8 Quick Proactive Audit Actions */}
+      <div className="kiyovn-vico-topbar" style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
         <div className="kiyovn-vico-tab-group" role="tablist">
           <button
             type="button"
@@ -1798,6 +2171,45 @@ export const AiAgentModule: React.FC = () => {
             <ApiOutlined style={{ fontSize: 15 }} />
             <span>MCP Server</span>
           </button>
+        </div>
+
+        <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+          <Button
+            disabled={isStreaming}
+            onClick={() => {
+              setActiveTab('agent');
+              void handleSendAgentPrompt('Kiểm tra toàn bộ');
+            }}
+          >
+            Kiểm tra toàn bộ
+          </Button>
+          <Button
+            disabled={isStreaming}
+            onClick={() => {
+              setActiveTab('agent');
+              void handleSendAgentPrompt('Việc cần xử lý');
+            }}
+          >
+            Việc cần xử lý
+          </Button>
+          <Button
+            disabled={isStreaming}
+            onClick={() => {
+              setActiveTab('agent');
+              void handleSendAgentPrompt('Lần kiểm tra trước');
+            }}
+          >
+            Lần kiểm tra trước
+          </Button>
+          {isStreaming && (
+            <Button
+              danger
+              icon={<StopOutlined />}
+              onClick={() => abortRef.current?.abort()}
+            >
+              Dừng kiểm tra
+            </Button>
+          )}
         </div>
       </div>
 
