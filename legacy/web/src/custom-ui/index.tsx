@@ -1,5 +1,11 @@
 import React, { useState, useEffect, useLayoutEffect, useRef, useMemo, useCallback, useId, createContext, useContext } from 'react';
 import { createPortal } from 'react-dom';
+import {
+  PortalContainerContext,
+  usePortalContainer,
+  getActiveOsWindowPortalTarget,
+  toScopedPortalPosition,
+} from './portalContext';
 import { createRoot } from 'react-dom/client';
 import { Link } from 'react-router-dom';
 import {
@@ -867,6 +873,7 @@ export const Dropdown: React.FC<{
   const containerRef = useRef<HTMLDivElement>(null);
 
   const isControlled = openProp !== undefined;
+  const portalContainer = usePortalContainer();
   const isDropdownOpen = isControlled ? !!openProp : open;
   const { shouldRender, animClass, overlayRef } = useOverlayAnimation(isDropdownOpen, 140);
 
@@ -981,15 +988,26 @@ export const Dropdown: React.FC<{
 
   const menuContent = dropdownRender ? dropdownRender(defaultMenuEl) : defaultMenuEl;
 
+  const scopedDropdownPos = toScopedPortalPosition(
+    portalContainer,
+    {
+      top: overlayStyle?.position === 'fixed' ? (overlayStyle.top ?? fixedCoords?.top ?? 0) : (fixedCoords?.top ?? 0),
+      left: overlayStyle?.position === 'fixed' ? overlayStyle.left : fixedCoords?.left,
+      right: overlayStyle?.position === 'fixed' ? overlayStyle.right : fixedCoords?.right,
+    },
+    180,
+    220,
+  );
+
   const overlayEl = shouldRender && menuContent ? (
     <div
       ref={overlayRef}
       className={`custom-dropdown-menu ${animClass === 'enter' ? 'k-pop-enter' : 'k-pop-exit'}`}
       style={{
-        position: 'fixed',
-        top: overlayStyle?.position === 'fixed' ? (overlayStyle.top ?? fixedCoords?.top ?? 0) : (fixedCoords?.top ?? 0),
-        left: overlayStyle?.position === 'fixed' ? overlayStyle.left : fixedCoords?.left,
-        right: overlayStyle?.position === 'fixed' ? overlayStyle.right : fixedCoords?.right,
+        position: scopedDropdownPos.position,
+        top: scopedDropdownPos.top,
+        left: scopedDropdownPos.left,
+        right: scopedDropdownPos.right,
         background: '#ffffff',
         backgroundColor: '#ffffff',
         border: '1px solid #E2E8F0',
@@ -998,11 +1016,13 @@ export const Dropdown: React.FC<{
         zIndex: 100060,
         minWidth: 180,
         width: 'max-content',
-        maxWidth: 'calc(100vw - 24px)',
+        maxWidth: portalContainer ? 'calc(100% - 16px)' : 'calc(100vw - 24px)',
         padding: '4px 4px',
         boxSizing: 'border-box',
         overflow: 'hidden',
+        pointerEvents: 'auto',
         ...overlayStyle,
+        ...(portalContainer ? { position: 'absolute', top: scopedDropdownPos.top, left: scopedDropdownPos.left, right: scopedDropdownPos.right } : {}),
       }}
     >
       {menuContent}
@@ -1021,7 +1041,7 @@ export const Dropdown: React.FC<{
       >
         {children}
       </div>
-      {overlayEl ? createPortal(overlayEl, document.body) : null}
+      {overlayEl ? createPortal(overlayEl, portalContainer || document.body) : null}
     </div>
   );
 };
@@ -1868,6 +1888,7 @@ export const Select: React.FC<SelectProps> = ({
     width: 0,
     placement: 'bottom',
   });
+  const portalContainer = usePortalContainer();
   const containerRef = useRef<HTMLDivElement>(null);
   const dropdownRef = useRef<HTMLDivElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
@@ -2347,7 +2368,14 @@ export const Select: React.FC<SelectProps> = ({
         </span>
       </div>
 
-      {shouldRenderSelect && !disabled && createPortal(
+      {shouldRenderSelect && !disabled && (() => {
+        const scopedSelectPos = toScopedPortalPosition(
+          portalContainer,
+          { top: dropdownCoords.top, left: dropdownCoords.left },
+          dropdownCoords.width,
+          dropdownCoords.maxHeight || dropdownMaxHeight,
+        );
+        return createPortal(
         <div
           ref={(node) => {
             dropdownRef.current = node;
@@ -2355,12 +2383,12 @@ export const Select: React.FC<SelectProps> = ({
           }}
           className={`ant-select-dropdown ${size === 'small' ? 'ant-select-dropdown-small' : ''} ${selectAnimClass === 'enter' ? 'k-select-enter' : 'k-select-exit'}`}
           style={{
-            position: 'fixed',
-            top: dropdownCoords.top,
-            left: dropdownCoords.left,
+            position: scopedSelectPos.position,
+            top: scopedSelectPos.top,
+            left: scopedSelectPos.left,
             width: dropdownCoords.width,
             minWidth: dropdownCoords.width,
-            maxWidth: dropdownCoords.width,
+            maxWidth: portalContainer ? `min(${dropdownCoords.width}px, calc(100% - 12px))` : dropdownCoords.width,
             maxHeight: dropdownCoords.maxHeight || dropdownMaxHeight,
             overflowY: 'auto',
             scrollbarWidth: 'none' as any,
@@ -2373,6 +2401,7 @@ export const Select: React.FC<SelectProps> = ({
             boxShadow: '0 6px 16px 0 rgba(0, 0, 0, 0.08), 0 3px 6px -4px rgba(0, 0, 0, 0.12), 0 9px 28px 8px rgba(0, 0, 0, 0.05)',
             boxSizing: 'border-box',
             padding: 0,
+            pointerEvents: 'auto',
           }}
           onMouseDown={(e) => e.stopPropagation()}
         >
@@ -2442,8 +2471,9 @@ export const Select: React.FC<SelectProps> = ({
             })
           )}
         </div>,
-        document.body
-      )}
+        portalContainer || document.body
+      );
+      })()}
     </div>
   );
 };
@@ -2463,6 +2493,7 @@ export const CompactSelect: React.FC<Omit<SelectProps, 'mode' | 'showSearch' | '
   className = '',
   size = 'small',
 }) => {
+  const portalContainer = usePortalContainer();
   const [open, setOpen] = useState(false);
   const [dropdownCoords, setDropdownCoords] = useState<{ top: number; left: number; width: number }>({
     top: 0,
@@ -2587,7 +2618,14 @@ export const CompactSelect: React.FC<Omit<SelectProps, 'mode' | 'showSearch' | '
         <DownOutlined />
       </div>
 
-      {shouldRenderCompact && !disabled && createPortal(
+      {shouldRenderCompact && !disabled && (() => {
+        const scopedCompactPos = toScopedPortalPosition(
+          portalContainer,
+          { top: dropdownCoords.top, left: dropdownCoords.left },
+          dropdownCoords.width,
+          220,
+        );
+        return createPortal(
         <div
           ref={(node) => {
             dropdownRef.current = node;
@@ -2595,9 +2633,9 @@ export const CompactSelect: React.FC<Omit<SelectProps, 'mode' | 'showSearch' | '
           }}
           className={`compact-select-dropdown ${compactAnimClass === 'enter' ? 'k-select-enter' : 'k-select-exit'}`}
           style={{
-            position: 'fixed',
-            top: dropdownCoords.top,
-            left: dropdownCoords.left,
+            position: scopedCompactPos.position,
+            top: scopedCompactPos.top,
+            left: scopedCompactPos.left,
             width: dropdownCoords.width,
             zIndex: 100050,
             background: '#FFFFFF',
@@ -2607,6 +2645,7 @@ export const CompactSelect: React.FC<Omit<SelectProps, 'mode' | 'showSearch' | '
             padding: 0,
             maxHeight: 220,
             overflowY: 'auto',
+            pointerEvents: 'auto',
           }}
           onClick={e => e.stopPropagation()}
         >
@@ -2659,8 +2698,9 @@ export const CompactSelect: React.FC<Omit<SelectProps, 'mode' | 'showSearch' | '
             );
           })}
         </div>,
-        document.body
-      )}
+        portalContainer || document.body
+      );
+      })()}
     </div>
   );
 };
@@ -3657,13 +3697,15 @@ export const Modal: ModalComponent = ({
     }
   };
 
+  const portalContainer = usePortalContainer();
+  const isScopedModal = Boolean(portalContainer);
   const resolvedWidth = typeof width === 'number' && width >= 480 && width < 880 ? 880 : width;
 
   return createPortal(
     <div
       className="ant-modal-root"
       style={{
-        position: 'fixed',
+        position: isScopedModal ? 'absolute' : 'fixed',
         inset: 0,
         zIndex: 10000,
         pointerEvents: isBusy ? 'all' : 'auto',
@@ -3672,9 +3714,9 @@ export const Modal: ModalComponent = ({
       <div
         className={`ant-modal-mask ${animClass === 'enter' ? 'k-mask-enter' : 'k-mask-exit'}`}
         style={{
-          position: 'fixed',
+          position: isScopedModal ? 'absolute' : 'fixed',
           inset: 0,
-          background: hasExistingDialog ? 'rgba(0,0,0,0.2)' : 'rgba(0,0,0,0.5)',
+          background: hasExistingDialog ? 'rgba(0,0,0,0.2)' : 'rgba(0,0,0,0.45)',
           zIndex: 10000,
           cursor: isBusy ? 'wait' : 'default',
         }}
@@ -3682,7 +3724,7 @@ export const Modal: ModalComponent = ({
       <div
         className="ant-modal-wrap"
         style={{
-          position: 'fixed',
+          position: isScopedModal ? 'absolute' : 'fixed',
           inset: 0,
           overflowY: 'auto',
           outline: 0,
@@ -3690,7 +3732,7 @@ export const Modal: ModalComponent = ({
           display: 'flex',
           justifyContent: 'center',
           alignItems: 'center',
-          padding: '24px 16px',
+          padding: isScopedModal ? '14px 14px' : '24px 16px',
           boxSizing: 'border-box',
         }}
       >
@@ -3699,7 +3741,7 @@ export const Modal: ModalComponent = ({
           className={`ant-modal ${animClass === 'enter' ? 'k-modal-enter' : 'k-modal-exit'} ${className}`}
           style={{
             width: resolvedWidth,
-            maxWidth: 'calc(100vw - 32px)',
+            maxWidth: isScopedModal ? 'calc(100% - 24px)' : 'calc(100vw - 32px)',
             margin: 'auto',
             background: '#fff',
             borderRadius: 10,
@@ -3707,7 +3749,7 @@ export const Modal: ModalComponent = ({
             position: 'relative',
             display: 'flex',
             flexDirection: 'column',
-            maxHeight: 'calc(100vh - 48px)',
+            maxHeight: isScopedModal ? 'calc(100% - 24px)' : 'calc(100vh - 48px)',
             minWidth: 0,
             boxSizing: 'border-box',
             zIndex: 10002,
@@ -3812,13 +3854,15 @@ export const Modal: ModalComponent = ({
         </div>
       </div>
     </div>,
-    document.body
+    portalContainer || document.body
   );
 };
 
 Modal.confirm = (config: any) => {
+  const scopedTarget = getActiveOsWindowPortalTarget();
+  const hostParent = scopedTarget || document.body;
   const container = document.createElement('div');
-  document.body.appendChild(container);
+  hostParent.appendChild(container);
 
   const ConfirmModalWrapper = () => {
     const [open, setOpen] = useState(true);
@@ -3840,18 +3884,20 @@ Modal.confirm = (config: any) => {
     };
 
     return (
-      <Modal
-        open={open}
-        title={config.title}
-        onOk={() => handleClose(true)}
-        onCancel={() => { void handleClose(false); }}
-        okText={config.okText || 'OK'}
-        cancelText={config.cancelText || 'Cancel'}
-        width={config.width || 420}
-        autoCloseAfterSubmit={true}
-      >
-        {config.content}
-      </Modal>
+      <PortalContainerContext.Provider value={scopedTarget}>
+        <Modal
+          open={open}
+          title={config.title}
+          onOk={() => handleClose(true)}
+          onCancel={() => { void handleClose(false); }}
+          okText={config.okText || 'OK'}
+          cancelText={config.cancelText || 'Cancel'}
+          width={config.width || 420}
+          autoCloseAfterSubmit={true}
+        >
+          {config.content}
+        </Modal>
+      </PortalContainerContext.Provider>
     );
   };
 
@@ -3868,6 +3914,7 @@ Modal.warning = (config: any) => Modal.confirm({ ...config, okText: config.okTex
 // 29. Tooltip
 // ==========================================
 export const Tooltip: React.FC<any> = ({ title, children, placement = 'top', overlayStyle, style }) => {
+  const portalContainer = usePortalContainer();
   const [visible, setVisible] = useState(false);
   const [coords, setCoords] = useState({ top: 0, left: 0 });
   const triggerRef = useRef<HTMLDivElement>(null);
@@ -3921,14 +3968,24 @@ export const Tooltip: React.FC<any> = ({ title, children, placement = 'top', ove
     }
   }, [visible, placement]);
 
+  const scopedTooltipPos = portalContainer
+    ? (() => {
+        const rect = portalContainer.getBoundingClientRect();
+        return {
+          top: coords.top - window.scrollY - rect.top,
+          left: coords.left - window.scrollX - rect.left,
+        };
+      })()
+    : { top: coords.top, left: coords.left };
+
   const tooltipElement = shouldRender && title && createPortal(
     <div
       ref={tooltipRef}
       className={`ant-tooltip ${animClass === 'enter' ? 'k-tooltip-enter' : 'k-tooltip-exit'}`}
       style={{
         position: 'absolute',
-        top: coords.top,
-        left: coords.left,
+        top: scopedTooltipPos.top,
+        left: scopedTooltipPos.left,
         transform: placement === 'top'
           ? 'translate(-50%, -100%)'
           : placement === 'bottom'
@@ -3947,7 +4004,7 @@ export const Tooltip: React.FC<any> = ({ title, children, placement = 'top', ove
         zIndex: 2000,
         boxShadow: '0 2px 8px rgba(0,0,0,0.15)',
         pointerEvents: 'none',
-        maxWidth: 'calc(100vw - 20px)',
+        maxWidth: portalContainer ? 'calc(100% - 16px)' : 'calc(100vw - 20px)',
         overflow: 'hidden',
         textOverflow: 'ellipsis',
         ...overlayStyle
@@ -3955,7 +4012,7 @@ export const Tooltip: React.FC<any> = ({ title, children, placement = 'top', ove
     >
       {title}
     </div>,
-    document.body
+    portalContainer || document.body
   );
 
   return (
@@ -3976,6 +4033,8 @@ export const Tooltip: React.FC<any> = ({ title, children, placement = 'top', ove
 // 30. Drawer
 // ==========================================
 export const Drawer: React.FC<any> = ({ title, open, onClose, width = 378, children, footer, mask = false, loading, confirmLoading, loadingTip, autoCloseAfterSubmit }) => {
+  const portalContainer = usePortalContainer();
+  const isScopedDrawer = Boolean(portalContainer);
   const { isBusy, isSaving, busyTip, setModalLoading, registerBusySource } = useDialogBusyState(Boolean(open), confirmLoading, loading);
   const {
     effectiveOpen,
@@ -3997,13 +4056,13 @@ export const Drawer: React.FC<any> = ({ title, open, onClose, width = 378, child
 
   if (!shouldRender) return null;
 
-  return (
-    <div className="ant-drawer-root" style={{ position: 'fixed', inset: 0, zIndex: 10000, pointerEvents: 'none' }}>
+  return createPortal(
+    <div className="ant-drawer-root" style={{ position: isScopedDrawer ? 'absolute' : 'fixed', inset: 0, zIndex: 10000, pointerEvents: 'none' }}>
       {mask && (
         <div
           className={`ant-drawer-mask ${animClass === 'enter' ? 'k-mask-enter' : 'k-mask-exit'}`}
           style={{
-            position: 'fixed',
+            position: isScopedDrawer ? 'absolute' : 'fixed',
             inset: 0,
             background: 'rgba(0,0,0,0.2)',
             zIndex: 10000,
@@ -4016,12 +4075,12 @@ export const Drawer: React.FC<any> = ({ title, open, onClose, width = 378, child
         ref={overlayRef}
         className={`ant-drawer-content-wrapper ${animClass === 'enter' ? 'k-drawer-enter' : 'k-drawer-exit'}`}
         style={{
-          position: 'fixed',
+          position: isScopedDrawer ? 'absolute' : 'fixed',
           top: 0,
           right: 0,
           bottom: 0,
           width,
-          maxWidth: '100vw',
+          maxWidth: isScopedDrawer ? '100%' : '100vw',
           background: '#fff',
           zIndex: 10001,
           boxShadow: '-6px 0 24px rgba(0, 0, 0, 0.12)',
@@ -4079,7 +4138,8 @@ export const Drawer: React.FC<any> = ({ title, open, onClose, width = 378, child
           )}
         </ModalContext.Provider>
       </div>
-    </div>
+    </div>,
+    portalContainer || document.body
   );
 };
 
@@ -4095,6 +4155,7 @@ export const Popconfirm: React.FC<any> = ({
   children,
   okButtonProps,
 }) => {
+  const portalContainer = usePortalContainer();
   const [open, setOpen] = useState(false);
   const [coords, setCoords] = useState({ top: 0, left: 0, ready: false });
   const [arrowPos, setArrowPos] = useState(140);
@@ -4160,17 +4221,19 @@ export const Popconfirm: React.FC<any> = ({
     return () => document.removeEventListener('mousedown', handleOutsideClick);
   }, []);
 
+  const scopedPopPos = toScopedPortalPosition(portalContainer, { top: coords.top, left: coords.left }, 300, 140);
+
   const popoverElement = shouldRenderPopconfirm && createPortal(
     <div
       ref={popoverRef}
       className="ant-popover"
       style={{
-        position: 'fixed',
-        top: coords.top,
-        left: coords.left,
+        position: scopedPopPos.position,
+        top: scopedPopPos.top,
+        left: scopedPopPos.left,
         zIndex: 9999,
         minWidth: 280,
-        maxWidth: 'min(360px, calc(100vw - 24px))',
+        maxWidth: portalContainer ? 'min(360px, calc(100% - 16px))' : 'min(360px, calc(100vw - 24px))',
         boxSizing: 'border-box',
         pointerEvents: 'auto',
         visibility: coords.ready ? 'visible' : 'hidden',
@@ -4236,7 +4299,7 @@ export const Popconfirm: React.FC<any> = ({
         />
       </div>
     </div>,
-    document.body
+    portalContainer || document.body
   );
 
   return (

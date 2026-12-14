@@ -556,6 +556,16 @@ html.theme-dark .kiyovn-os-window.is-focused {
   display: flex;
   overflow: hidden;
   background: var(--os-mica-sidebar);
+  position: relative;
+}
+
+/* Scoped per-app overlay host so Modal, Drawer, Select, Dropdown, DatePicker stay inside the App Window */
+.kiyovn-os-window-portal-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 40;
+  pointer-events: none;
+  overflow: hidden;
 }
 
 .kiyovn-os-app-sidebar {

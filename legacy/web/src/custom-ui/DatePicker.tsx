@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
+import { usePortalContainer, toScopedPortalPosition } from './portalContext';
 
 const MONTH_NAMES_VI = [
   'Tháng 1',
@@ -44,6 +45,7 @@ export const DatePicker: React.FC<DatePickerProps> = ({
   name,
   'aria-label': ariaLabel,
 }) => {
+  const portalContainer = usePortalContainer();
   const [open, setOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
   const popupRef = useRef<HTMLDivElement>(null);
@@ -318,20 +320,21 @@ export const DatePicker: React.FC<DatePickerProps> = ({
       </div>
 
       {/* Date Picker Dropdown Portal */}
-      {open && typeof document !== 'undefined' &&
-        createPortal(
+      {open && typeof document !== 'undefined' && (() => {
+        const scopedDatePos = toScopedPortalPosition(portalContainer, { top: pos.top, left: pos.left }, 280, 320);
+        return createPortal(
           <div
             ref={popupRef}
             role="dialog"
             aria-label={ariaLabel ? `${ariaLabel} chọn ngày` : 'Chọn ngày'}
             className="kiyovn-datepicker-popup"
             style={{
-              position: 'fixed',
-              top: pos.top,
-              left: pos.left,
+              position: scopedDatePos.position,
+              top: scopedDatePos.top,
+              left: scopedDatePos.left,
               zIndex: 100000,
               width: 280,
-              maxWidth: 'calc(100vw - 20px)',
+              maxWidth: portalContainer ? 'calc(100% - 16px)' : 'calc(100vw - 20px)',
               background: '#FFFFFF',
               borderRadius: 8,
               border: '1px solid #E2E8F0',
@@ -340,6 +343,7 @@ export const DatePicker: React.FC<DatePickerProps> = ({
               userSelect: 'none',
               fontFamily: 'inherit',
               animation: 'flyoutFadeIn 0.15s ease-out',
+              pointerEvents: 'auto',
             }}
           >
             {/* Header Navigation */}
@@ -761,8 +765,9 @@ export const DatePicker: React.FC<DatePickerProps> = ({
               </>
             )}
           </div>,
-          document.body
-        )}
+          portalContainer || document.body
+        );
+      })()}
     </div>
   );
 };

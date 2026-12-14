@@ -24,6 +24,11 @@ import {
   UploadOutlined,
 } from '@ant-design/icons';
 import { Button, Input, Modal, message } from '../custom-ui';
+import {
+  PortalContainerContext,
+  setActiveOsWindowPortalTarget,
+  clearActiveOsWindowPortalTarget,
+} from '../custom-ui/portalContext';
 import { filesApi, type DesktopContextResponse, type StoredFileNode } from '../api/endpoints';
 import { useAuth } from '../context/AuthContext';
 import { useAppearanceSettings } from '../hooks/useAppearanceSettings';
@@ -143,7 +148,17 @@ export const OsDesktopShell: React.FC<OsDesktopShellProps> = ({
     () => typeof window !== 'undefined' && window.innerWidth <= MOBILE_BREAKPOINT,
   );
   const [mobileOpenApp, setMobileOpenApp] = useState<{ app: OsAppDefinition; path: string; history: string[] } | null>(null);
+  const [mobilePortalEl, setMobilePortalEl] = useState<HTMLDivElement | null>(null);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
+
+  useEffect(() => {
+    if (isMobile && mobileOpenApp && mobilePortalEl) {
+      setActiveOsWindowPortalTarget(mobilePortalEl);
+    }
+    return () => {
+      if (mobilePortalEl) clearActiveOsWindowPortalTarget(mobilePortalEl);
+    };
+  }, [isMobile, mobileOpenApp, mobilePortalEl]);
   const [mobileExpandedGroups, setMobileExpandedGroups] = useState<Record<string, boolean>>({});
   const [contextMenu, setContextMenu] = useState<DesktopContextState | null>(null);
   const [newSubmenuOpen, setNewSubmenuOpen] = useState(false);
@@ -786,16 +801,19 @@ export const OsDesktopShell: React.FC<OsDesktopShellProps> = ({
                   className={mobileOpenApp.app.customChrome ? '' : 'kiyovn-main-content'}
                   style={{ flex: 1, minHeight: 0, overflow: mobileOpenApp.app.customChrome ? 'hidden' : 'auto', position: 'relative' }}
                 >
-                  <WindowRouterHost
-                    windowId={`mobile_${mobileOpenApp.app.id}`}
-                    app={mobileOpenApp.app}
-                    currentPath={mobileOpenApp.path}
-                    availableApps={availableApps}
-                    onOuterNavigate={onOuterNavigate}
-                    filesRenderer={filesRenderer}
-                    settingsRenderer={settingsRenderer}
-                  />
+                  <PortalContainerContext.Provider value={mobilePortalEl}>
+                    <WindowRouterHost
+                      windowId={`mobile_${mobileOpenApp.app.id}`}
+                      app={mobileOpenApp.app}
+                      currentPath={mobileOpenApp.path}
+                      availableApps={availableApps}
+                      onOuterNavigate={onOuterNavigate}
+                      filesRenderer={filesRenderer}
+                      settingsRenderer={settingsRenderer}
+                    />
+                  </PortalContainerContext.Provider>
                 </div>
+                <div ref={setMobilePortalEl} className="kiyovn-os-window-portal-layer" style={{ top: 44 }} />
 
                 {/* Slide-over Left Sidebar Drawer for Mobile App */}
                 {mobileSidebarOpen && mobileSidebarItems.length > 0 && (

@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeftOutlined,
   ArrowRightOutlined,
@@ -19,6 +19,11 @@ import {
   type OsWindowInstance,
 } from './osStore';
 import { WindowRouterHost } from './WindowRouterHost';
+import {
+  PortalContainerContext,
+  setActiveOsWindowPortalTarget,
+  clearActiveOsWindowPortalTarget,
+} from '../custom-ui/portalContext';
 
 interface OsWindowProps {
   win: OsWindowInstance;
@@ -179,7 +184,17 @@ const OsWindowInner: React.FC<OsWindowProps> = ({
   const windowAnimation = useOsStore((s) => s.preferences.windowAnimation);
 
   const windowRef = useRef<HTMLDivElement>(null);
+  const [portalEl, setPortalEl] = useState<HTMLDivElement | null>(null);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+
+  useEffect(() => {
+    if (isFocused && portalEl) {
+      setActiveOsWindowPortalTarget(portalEl);
+    }
+    return () => {
+      if (portalEl) clearActiveOsWindowPortalTarget(portalEl);
+    };
+  }, [isFocused, portalEl]);
   const [snapMenuOpen, setSnapMenuOpen] = useState(false);
   const [isInteracting, setIsInteracting] = useState(false);
   const snapHoverTimer = useRef<number | null>(null);
@@ -584,36 +599,44 @@ const OsWindowInner: React.FC<OsWindowProps> = ({
       </div>
 
       {/* Window Body */}
-      <div className="kiyovn-os-window-body">
-        {hasSidebar && !sidebarCollapsed && (
-          <aside className="kiyovn-os-app-sidebar">
-            <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)', padding: '2px 12px 6px 12px' }}>
-              {app.title}
-            </div>
-            <SidebarNavTree
-              items={sidebarItems}
-              currentPath={win.currentPath.split('?')[0]}
-              onSelect={(nextPath) => navigateWindow(win.id, nextPath)}
-            />
-          </aside>
-        )}
+      <div
+        className="kiyovn-os-window-body"
+        onPointerDownCapture={() => {
+          if (portalEl) setActiveOsWindowPortalTarget(portalEl);
+        }}
+      >
+        <PortalContainerContext.Provider value={portalEl}>
+          {hasSidebar && !sidebarCollapsed && (
+            <aside className="kiyovn-os-app-sidebar">
+              <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)', padding: '2px 12px 6px 12px' }}>
+                {app.title}
+              </div>
+              <SidebarNavTree
+                items={sidebarItems}
+                currentPath={win.currentPath.split('?')[0]}
+                onSelect={(nextPath) => navigateWindow(win.id, nextPath)}
+              />
+            </aside>
+          )}
 
-        <div
-          className={[
-            'kiyovn-os-app-content',
-            isFullbleedChrome ? 'is-fullbleed' : 'kiyovn-main-content',
-          ].join(' ')}
-        >
-          <WindowRouterHost
-            windowId={win.id}
-            app={app}
-            currentPath={win.currentPath}
-            availableApps={availableApps}
-            onOuterNavigate={onOuterNavigate}
-            filesRenderer={filesRenderer}
-            settingsRenderer={settingsRenderer}
-          />
-        </div>
+          <div
+            className={[
+              'kiyovn-os-app-content',
+              isFullbleedChrome ? 'is-fullbleed' : 'kiyovn-main-content',
+            ].join(' ')}
+          >
+            <WindowRouterHost
+              windowId={win.id}
+              app={app}
+              currentPath={win.currentPath}
+              availableApps={availableApps}
+              onOuterNavigate={onOuterNavigate}
+              filesRenderer={filesRenderer}
+              settingsRenderer={settingsRenderer}
+            />
+          </div>
+        </PortalContainerContext.Provider>
+        <div ref={setPortalEl} className="kiyovn-os-window-portal-layer" />
       </div>
 
       {/* 8-direction resize handles */}

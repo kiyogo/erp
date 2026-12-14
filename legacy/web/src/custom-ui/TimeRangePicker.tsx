@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
+import { usePortalContainer, toScopedPortalPosition } from './portalContext';
 
 export interface TimeRangePreset {
   label: string;
@@ -49,6 +50,7 @@ export const TimeRangePicker: React.FC<TimeRangePickerProps> = ({
   allowClear = false,
   presets = DEFAULT_PRESETS,
 }) => {
+  const portalContainer = usePortalContainer();
   const [open, setOpen] = useState(false);
   const [tab, setTab] = useState<'presets' | 'custom'>('presets');
   const [pos, setPos] = useState<{ top: number; left: number }>({ top: 0, left: 0 });
@@ -268,20 +270,21 @@ export const TimeRangePicker: React.FC<TimeRangePickerProps> = ({
 
       {/* Menu Dropdown Portal */}
       {open &&
-        typeof document !== 'undefined' &&
-        createPortal(
+        typeof document !== 'undefined' && (() => {
+        const scopedTimePos = toScopedPortalPosition(portalContainer, { top: pos.top, left: pos.left }, 340, 320);
+        return createPortal(
           <div
             ref={popupRef}
             role="dialog"
             aria-label="Menu chọn khung giờ"
             className="kiyovn-timerangepicker-popup"
             style={{
-              position: 'fixed',
-              top: pos.top,
-              left: pos.left,
+              position: scopedTimePos.position,
+              top: scopedTimePos.top,
+              left: scopedTimePos.left,
               zIndex: 100000,
               width: 340,
-              maxWidth: 'calc(100vw - 20px)',
+              maxWidth: portalContainer ? 'calc(100% - 16px)' : 'calc(100vw - 20px)',
               background: '#FFFFFF',
               borderRadius: 8,
               border: '1px solid #E2E8F0',
@@ -290,6 +293,7 @@ export const TimeRangePicker: React.FC<TimeRangePickerProps> = ({
               userSelect: 'none',
               fontFamily: 'inherit',
               animation: 'flyoutFadeIn 0.15s ease-out',
+              pointerEvents: 'auto',
             }}
           >
             {/* Header Tabs */}
@@ -557,8 +561,9 @@ export const TimeRangePicker: React.FC<TimeRangePickerProps> = ({
               </div>
             )}
           </div>,
-          document.body
-        )}
+          portalContainer || document.body
+        );
+      })()}
     </div>
   );
 };
