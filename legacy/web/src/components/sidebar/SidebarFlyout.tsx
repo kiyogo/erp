@@ -241,11 +241,11 @@ export const SidebarFlyout: React.FC<SidebarFlyoutProps> = ({
                 cursor: 'pointer',
                 fontSize: 13.5,
                 fontWeight: 400,
-                color: isSelected ? '#009688' : '#212121',
+                color: isSelected ? '#009688' : 'var(--text-primary, #0F172A)',
                 background: isCurrentFlyout
-                  ? '#EAEAEA'
+                  ? 'var(--bg-subtle, #F1F5F9)'
                   : isSelected
-                  ? '#EBF3FB'
+                  ? 'var(--color-accent-soft, #E0F2F1)'
                   : 'transparent',
                 transition: 'all 0.12s ease',
                 userSelect: 'none',
@@ -339,7 +339,7 @@ export const SidebarFlyout: React.FC<SidebarFlyoutProps> = ({
           (() => {
             const pos = calculateFlyoutPos(
               flyoutState.anchorRect,
-              230,
+              248,
               (flyoutState.level1Item.children?.length || 3) * 36 + 45
             );
             return (
@@ -351,13 +351,13 @@ export const SidebarFlyout: React.FC<SidebarFlyoutProps> = ({
                   position: 'fixed',
                   top: pos.top,
                   left: pos.left,
-                  width: 230,
+                  width: 248,
                   maxHeight: 'calc(100vh - 40px)',
                   overflowY: 'auto',
-                  background: '#FFFFFF',
-                  border: '1px solid #E0E0E0',
+                  background: 'var(--bg-surface, #FFFFFF)',
+                  border: '1px solid var(--border-color, #E2E8F0)',
                   borderRadius: 8,
-                  boxShadow: '0 4px 16px rgba(0, 0, 0, 0.08)',
+                  boxShadow: '0 4px 16px rgba(15, 23, 42, 0.08)',
                   zIndex: 9999,
                   padding: '6px',
                   display: 'flex',
@@ -369,9 +369,9 @@ export const SidebarFlyout: React.FC<SidebarFlyoutProps> = ({
                   style={{
                     padding: '8px 10px 6px 10px',
                     fontSize: 12.5,
-                    fontWeight: 600,
-                    color: '#64748B',
-                    borderBottom: '1px solid #F0F0F0',
+                    fontWeight: 400,
+                    color: 'var(--text-muted, #64748B)',
+                    borderBottom: '1px solid var(--border-color, #F1F5F9)',
                     marginBottom: 4,
                   }}
                 >
@@ -409,11 +409,11 @@ export const SidebarFlyout: React.FC<SidebarFlyoutProps> = ({
                         cursor: 'pointer',
                         fontSize: 13,
                         fontWeight: 400,
-                        color: isSelected ? '#009688' : '#212121',
+                        color: isSelected ? '#009688' : 'var(--text-primary, #0F172A)',
                         background: isOpen
-                          ? '#F5F5F5'
+                          ? 'var(--bg-subtle, #F1F5F9)'
                           : isSelected
-                          ? '#EBF3FB'
+                          ? 'var(--color-accent-soft, #E0F2F1)'
                           : 'transparent',
                         transition: 'all 0.12s ease',
                       }}
@@ -424,7 +424,7 @@ export const SidebarFlyout: React.FC<SidebarFlyoutProps> = ({
                           textOverflow: 'ellipsis',
                           whiteSpace: 'nowrap',
                           flex: 1,
-                          color: isSelected ? '#009688' : '#212121',
+                          color: isSelected ? '#009688' : 'var(--text-primary, #0F172A)',
                           fontWeight: 400,
                         }}
                       >
@@ -464,7 +464,7 @@ export const SidebarFlyout: React.FC<SidebarFlyoutProps> = ({
           (() => {
             const pos = calculateFlyoutPos(
               flyoutState.level2AnchorRect,
-              230,
+              296,
               (activeLevel2Item.children?.length || 3) * 36 + 45
             );
             return (
@@ -476,13 +476,13 @@ export const SidebarFlyout: React.FC<SidebarFlyoutProps> = ({
                   position: 'fixed',
                   top: pos.top,
                   left: pos.left,
-                  width: 230,
+                  width: 296,
                   maxHeight: 'calc(100vh - 40px)',
                   overflowY: 'auto',
-                  background: '#FFFFFF',
-                  border: '1px solid #E0E0E0',
+                  background: 'var(--bg-surface, #FFFFFF)',
+                  border: '1px solid var(--border-color, #E2E8F0)',
                   borderRadius: 8,
-                  boxShadow: '0 4px 16px rgba(0, 0, 0, 0.08)',
+                  boxShadow: '0 4px 16px rgba(15, 23, 42, 0.08)',
                   zIndex: 10000,
                   padding: '6px',
                   display: 'flex',
@@ -494,9 +494,9 @@ export const SidebarFlyout: React.FC<SidebarFlyoutProps> = ({
                   style={{
                     padding: '8px 10px 6px 10px',
                     fontSize: 12.5,
-                    fontWeight: 600,
-                    color: '#64748B',
-                    borderBottom: '1px solid #F0F0F0',
+                    fontWeight: 400,
+                    color: 'var(--text-muted, #64748B)',
+                    borderBottom: '1px solid var(--border-color, #F1F5F9)',
                     marginBottom: 4,
                   }}
                 >
@@ -534,11 +534,11 @@ export const SidebarFlyout: React.FC<SidebarFlyoutProps> = ({
                         cursor: 'pointer',
                         fontSize: 13,
                         fontWeight: 400,
-                        color: isSelected ? '#009688' : '#212121',
+                        color: isSelected ? '#009688' : 'var(--text-primary, #0F172A)',
                         background: isOpen
-                          ? '#F5F5F5'
+                          ? 'var(--bg-subtle, #F1F5F9)'
                           : isSelected
-                          ? '#EBF3FB'
+                          ? 'var(--color-accent-soft, #E0F2F1)'
                           : 'transparent',
                         transition: 'all 0.12s ease',
                       }}
@@ -549,7 +549,7 @@ export const SidebarFlyout: React.FC<SidebarFlyoutProps> = ({
                           textOverflow: 'ellipsis',
                           whiteSpace: 'nowrap',
                           flex: 1,
-                          color: isSelected ? '#009688' : '#212121',
+                          color: isSelected ? '#009688' : 'var(--text-primary, #0F172A)',
                           fontWeight: 400,
                         }}
                       >
@@ -589,7 +589,7 @@ export const SidebarFlyout: React.FC<SidebarFlyoutProps> = ({
           (() => {
             const pos = calculateFlyoutPos(
               flyoutState.level3AnchorRect,
-              230,
+              276,
               (activeLevel3Item.children?.length || 3) * 36 + 45
             );
             return (
@@ -601,13 +601,13 @@ export const SidebarFlyout: React.FC<SidebarFlyoutProps> = ({
                   position: 'fixed',
                   top: pos.top,
                   left: pos.left,
-                  width: 230,
+                  width: 276,
                   maxHeight: 'calc(100vh - 40px)',
                   overflowY: 'auto',
-                  background: '#FFFFFF',
-                  border: '1px solid #E0E0E0',
+                  background: 'var(--bg-surface, #FFFFFF)',
+                  border: '1px solid var(--border-color, #E2E8F0)',
                   borderRadius: 8,
-                  boxShadow: '0 4px 16px rgba(0, 0, 0, 0.08)',
+                  boxShadow: '0 4px 16px rgba(15, 23, 42, 0.08)',
                   zIndex: 10001,
                   padding: '6px',
                   display: 'flex',
@@ -619,9 +619,9 @@ export const SidebarFlyout: React.FC<SidebarFlyoutProps> = ({
                   style={{
                     padding: '8px 10px 6px 10px',
                     fontSize: 12.5,
-                    fontWeight: 600,
-                    color: '#64748B',
-                    borderBottom: '1px solid #F0F0F0',
+                    fontWeight: 400,
+                    color: 'var(--text-muted, #64748B)',
+                    borderBottom: '1px solid var(--border-color, #F1F5F9)',
                     marginBottom: 4,
                   }}
                 >
@@ -646,8 +646,8 @@ export const SidebarFlyout: React.FC<SidebarFlyoutProps> = ({
                         cursor: 'pointer',
                         fontSize: 13,
                         fontWeight: 400,
-                        color: active ? '#009688' : '#212121',
-                        background: active ? '#EBF3FB' : 'transparent',
+                        color: active ? '#009688' : 'var(--text-primary, #0F172A)',
+                        background: active ? 'var(--color-accent-soft, #E0F2F1)' : 'transparent',
                         transition: 'all 0.12s ease',
                       }}
                     >
@@ -657,7 +657,7 @@ export const SidebarFlyout: React.FC<SidebarFlyoutProps> = ({
                           textOverflow: 'ellipsis',
                           whiteSpace: 'nowrap',
                           flex: 1,
-                          color: active ? '#009688' : '#212121',
+                          color: active ? '#009688' : 'var(--text-primary, #0F172A)',
                           fontWeight: 400,
                         }}
                       >

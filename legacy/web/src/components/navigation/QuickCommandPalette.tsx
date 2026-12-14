@@ -188,7 +188,7 @@ export const QuickCommandPalette: React.FC<QuickCommandPaletteProps> = ({
           onClick={() => { setQuery(''); setMode('search'); }}
           title="Tìm nhanh chức năng (Ctrl+K)"
         >
-          Tìm chức năng (Ctrl+K)
+          Tìm chức năng
         </Button>
         {visibleQuickActions.length > 0 && (
           <Button
@@ -196,7 +196,7 @@ export const QuickCommandPalette: React.FC<QuickCommandPaletteProps> = ({
             onClick={() => { setQuery(''); setMode('quick-create'); }}
             title="Lập nhanh chứng từ kế toán (Alt+N)"
           >
-            Tạo nhanh CT (Alt+N)
+            Tạo nhanh chứng từ
           </Button>
         )}
         <Button

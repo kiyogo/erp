@@ -10,20 +10,30 @@
 /* ---------- CSS Variables ---------- */
 :root,
 .theme-light {
-  --color-bg: #FDFDFD;
-  --color-bg-sub: #F5F5F5;
+  --color-bg: #F8FAFC;
+  --color-bg-sub: #F1F5F9;
   --color-accent: #009688;
-  --color-accent-hover: #26a69a;
-  --color-text: #212121;
-  --color-text-sub: #757575;
-  --color-border: #E0E0E0;
+  --color-accent-hover: #00796B;
+  --color-accent-soft: #E0F2F1;
+  --color-text: #0F172A;
+  --color-text-sub: #64748B;
+  --color-border: #E2E8F0;
   --color-white: #FFFFFF;
 
-  --radius-sm: 5px;
-  --radius-md: 8px;
-  --radius-lg: 12px;
+  /* Semantic tokens dung chung 100% toan he thong */
+  --bg-page: #F8FAFC;
+  --bg-surface: #FFFFFF;
+  --bg-subtle: #F1F5F9;
+  --border-color: #E2E8F0;
+  --text-primary: #0F172A;
+  --text-secondary: #475569;
+  --text-muted: #64748B;
 
-  --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.07);
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 10px;
+
+  --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.04);
 
   /* System fonts are available before the first paint, preventing font-swap reflow on reload. */
   --font: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
@@ -35,10 +45,19 @@
   --color-bg-sub: #161B22;
   --color-accent: #009688;
   --color-accent-hover: #14B8A6;
+  --color-accent-soft: #134E4A;
   --color-text: #E6EDF3;
   --color-text-sub: #9BA7B4;
   --color-border: #2B3442;
   --color-white: #161B22;
+
+  --bg-page: #0D1117;
+  --bg-surface: #161B22;
+  --bg-subtle: #1F2937;
+  --border-color: #2B3442;
+  --text-primary: #E6EDF3;
+  --text-secondary: #CBD5E1;
+  --text-muted: #9BA7B4;
 }
 
 .theme-dark .kiyovn-sidebar,
@@ -66,23 +85,33 @@
   color: #5EEAD4 !important;
 }
 
-.theme-dark .kiyovn-flyout-menu {
-  background: #1F2937 !important;
-  border-color: #374151 !important;
-  box-shadow: 0 10px 25px rgba(0, 0, 0, 0.45) !important;
+.theme-dark .kiyovn-flyout-menu,
+.theme-dark .kiyovn-flyout-portal {
+  background: #161B22 !important;
+  border-color: #2B3442 !important;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.5) !important;
 }
 
 .theme-dark .kiyovn-flyout-item {
-  color: #E5E7EB !important;
+  color: #E6EDF3 !important;
 }
 
-.theme-dark .kiyovn-flyout-item:hover {
-  background: #374151 !important;
+.theme-dark .kiyovn-flyout-item span {
+  color: #E6EDF3 !important;
+}
+
+.theme-dark .kiyovn-flyout-item:hover,
+.theme-dark .kiyovn-flyout-item.is-open {
+  background: #1F2937 !important;
   color: #FFFFFF !important;
 }
 
 .theme-dark .kiyovn-flyout-item.is-active {
   background: #134E4A !important;
+  color: #5EEAD4 !important;
+}
+
+.theme-dark .kiyovn-flyout-item.is-active span {
   color: #5EEAD4 !important;
 }
 
@@ -2535,4 +2564,91 @@ button.ant-switch .ant-switch-inner:empty {
 button.ant-switch.ant-switch-checked .ant-switch-inner {
   margin-left: 6px;
   margin-right: 24px;
+}
+
+/* ========================================================
+   DONG BO 100% CHIEU CAO NUT BAM 32PX VA BO CUC TONG QUAN
+   ======================================================== */
+.ant-btn:not(.ant-btn-link):not(.ant-btn-text),
+.ant-btn-sm:not(.ant-btn-link):not(.ant-btn-text) {
+  height: 32px !important;
+  min-height: 32px !important;
+  padding: 4px 12px !important;
+  font-size: 14px !important;
+  line-height: 22px !important;
+  border-radius: 6px !important;
+  box-sizing: border-box !important;
+}
+
+.ant-btn.ant-btn-icon-only,
+.ant-btn.ant-btn-square-icon {
+  width: 32px !important;
+  min-width: 32px !important;
+  padding: 0 !important;
+}
+
+.kiyovn-overview-page {
+  padding: 16px 10px;
+  width: 100%;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.kiyovn-overview-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.kiyovn-overview-title {
+  margin: 0;
+  font-size: 20px;
+  color: var(--text-primary);
+  line-height: 1.3;
+}
+
+.kiyovn-overview-subtitle {
+  margin-top: 4px;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.kiyovn-kpi-card,
+.kiyovn-panel-card {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  box-sizing: border-box;
+}
+
+.kiyovn-kpi-card {
+  padding: 16px 18px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.kiyovn-panel-card {
+  padding: 18px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.kiyovn-empty-box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 140px;
+  padding: 20px 12px;
+  gap: 8px;
+  color: var(--text-muted);
+  font-size: 13px;
+  text-align: center;
 }

@@ -91,8 +91,8 @@ export const SidebarAccordion: React.FC<SidebarAccordionProps> = ({
               cursor: 'pointer',
               fontSize: level === 1 ? 13.5 : 13,
               fontWeight: 400,
-              color: isSelected ? '#009688' : '#212121',
-              background: isSelected ? '#EBF3FB' : 'transparent',
+              color: isSelected ? '#009688' : 'var(--text-primary, #0F172A)',
+              background: isSelected ? 'var(--color-accent-soft, #E0F2F1)' : 'transparent',
               transition: 'all 0.12s ease',
               userSelect: 'none',
             }}
