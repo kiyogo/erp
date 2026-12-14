@@ -17,6 +17,7 @@ import {
   DEFAULT_APPEARANCE_SETTINGS,
   useAppearanceSettings,
 } from '../../hooks/useAppearanceSettings';
+import { useOsStore } from '../../os/osStore';
 import type { AppearanceSettings } from '../../types/menu';
 
 const PRIMARY_STYLE: React.CSSProperties = {
@@ -92,6 +93,8 @@ const SettingSection: React.FC<SettingSectionProps> = ({ title, description, dar
 export const SettingsAppearance: React.FC = () => {
   const { settings, saveSettings } = useAppearanceSettings();
   const { setLanguage: setApplicationLanguage } = useLanguage();
+  const osPrefs = useOsStore((s) => s.preferences);
+  const updateOsPreferences = useOsStore((s) => s.updatePreferences);
   const [draft, setDraft] = useState<AppearanceSettings>(settings);
 
   useEffect(() => {
@@ -168,6 +171,50 @@ export const SettingsAppearance: React.FC = () => {
           </Button>
         </div>
       </div>
+
+      {/* Section 0: Chế độ Web OS / Web cổ điển */}
+      <SettingSection
+        title="Chế độ Web OS và Màn hình làm việc"
+        description="Chuyển đổi tức thì giữa giao diện Web OS đa cửa sổ kiểu Windows và giao diện Web cột trái truyền thống."
+        dark={isDark}
+      >
+        <SettingRow
+          title="Chế độ giao diện tổng thể"
+          description={
+            osPrefs.shellMode === 'os'
+              ? 'Đang bật Web OS: màn hình Desktop với biểu tượng SVG màu, thanh Taskbar, Start Menu và mở nhiều cửa sổ ứng dụng song song.'
+              : 'Đang dùng Web cổ điển: thanh điều hướng cột trái truyền thống. Bạn có thể quay lại Web OS bất kỳ lúc nào.'
+          }
+          dark={isDark}
+          isLast
+          control={
+            <>
+              <Button
+                type={osPrefs.shellMode === 'os' ? 'primary' : 'default'}
+                style={osPrefs.shellMode === 'os' ? PRIMARY_STYLE : undefined}
+                icon={<DesktopOutlined />}
+                onClick={() => {
+                  updateOsPreferences({ shellMode: 'os' });
+                  message.success('Đã chuyển sang chế độ Web OS (Desktop).');
+                }}
+              >
+                Web OS (Desktop)
+              </Button>
+              <Button
+                type={osPrefs.shellMode === 'classic' ? 'primary' : 'default'}
+                style={osPrefs.shellMode === 'classic' ? PRIMARY_STYLE : undefined}
+                icon={<LayoutOutlined />}
+                onClick={() => {
+                  updateOsPreferences({ shellMode: 'classic' });
+                  message.success('Đã chuyển sang chế độ Web cổ điển (cột trái).');
+                }}
+              >
+                Web cổ điển (Cột trái)
+              </Button>
+            </>
+          }
+        />
+      </SettingSection>
 
       {/* Section 1: Hộp thoại và Biểu mẫu */}
       <SettingSection

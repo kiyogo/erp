@@ -14,7 +14,7 @@ import { DashboardPage } from '../pages/dashboard/DashboardPage';
 import { ChatPage } from '../modules/chat';
 import { ChatAdminModule } from '../modules/chat/ChatAdminModule';
 import { OsFilesApp } from './apps/OsFilesApp';
-import { AppearanceSettingsModule } from '../modules/settings/AppearanceSettingsModule';
+import { OsSettingsApp } from './apps/OsSettingsApp';
 import type { OsAppDefinition } from './osApps';
 import { findOsAppForPath } from './osApps';
 import { useOsStore } from './osStore';
@@ -161,7 +161,7 @@ const WindowLocationBridge: React.FC<BridgeProps> = ({
   }
 
   if (app.customChrome === 'settings') {
-    return <>{settingsRenderer || <AppearanceSettingsModule />}</>;
+    return <>{settingsRenderer || <OsSettingsApp />}</>;
   }
 
   if (app.id === 'dashboard' && (location.pathname === '/admin/dashboard' || location.pathname === '/dashboard')) {
