@@ -137,19 +137,19 @@ html.theme-dark,
 }
 
 .kiyovn-os-desktop-icon:hover {
-  background: rgba(148, 163, 184, 0.34);
+  background: rgba(241, 245, 249, 0.34);
 }
 
 .kiyovn-os-desktop-icon.is-selected {
-  background: rgba(148, 163, 184, 0.44);
+  background: rgba(241, 245, 249, 0.48);
 }
 
 .kiyovn-os-desktop-icon.is-selected:hover {
-  background: rgba(148, 163, 184, 0.52);
+  background: rgba(241, 245, 249, 0.56);
 }
 
 .kiyovn-os-desktop-icon:focus-visible {
-  background: rgba(148, 163, 184, 0.38);
+  background: rgba(241, 245, 249, 0.42);
   outline: none !important;
   box-shadow: none !important;
 }
