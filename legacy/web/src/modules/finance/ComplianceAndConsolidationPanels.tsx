@@ -326,7 +326,7 @@ export const RelatedPartyAndConsolidationDepthPanel: React.FC = () => {
   });
   const [partyOpen, setPartyOpen] = useState(false);
   const [partyDraft, setPartyDraft] = useState({ name: '', taxCode: '', ownershipPct: 25, transactionValueVnd: 0 });
-  const [icPairs, setIcPairs] = useState([{ id: '1', sellerEntity: 'Trụ sở chính', buyerEntity: 'Chi nhánh 1', reference: 'HDNB-01', sellerBookedVnd: 0, buyerBookedVnd: 0 }]);
+  const [icPairs, setIcPairs] = useState<Array<{ id: string; sellerEntity: string; buyerEntity: string; reference: string; sellerBookedVnd: number; buyerBookedVnd: number }>>([]);
   const [icResult, setIcResult] = useState<any | null>(null);
   const [nciDraft, setNciDraft] = useState({
     parentOwnershipPct: 80,

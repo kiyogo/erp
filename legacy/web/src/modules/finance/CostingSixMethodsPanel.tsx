@@ -39,9 +39,7 @@ export const CostingSixMethodsPanel: React.FC = () => {
   const [scrapRecoveryVnd, setScrapRecoveryVnd] = useState(0);
   const [abnormalWasteVnd, setAbnormalWasteVnd] = useState(0);
   const [postToLedger, setPostToLedger] = useState(true);
-  const [outputs, setOutputs] = useState<OutputRow[]>([
-    { id: crypto.randomUUID(), code: 'TP-001', name: 'Thành phẩm hoàn thành', completedQty: 1, weightOrRatio: 1 },
-  ]);
+  const [outputs, setOutputs] = useState<OutputRow[]>([]);
   const [calcPreview, setCalcPreview] = useState<any | null>(null);
   const [working, setWorking] = useState(false);
 

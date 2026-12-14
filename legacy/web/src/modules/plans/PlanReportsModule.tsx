@@ -480,7 +480,7 @@ export const PlanReportsModule: React.FC = () => {
       >
         <Form form={form} layout="vertical" onFinish={handleCreateEvaluation}>
           <Form.Item name="department" label="Khối hoặc đơn vị" rules={[{ required: true, message: 'Chọn đơn vị có dữ liệu.' }]}>
-            <Select options={data.map((item) => ({ label: item.department, value: item.department }))} placeholder="Chọn đơn vị" />
+            <Select showSearch options={data.map((item) => ({ label: item.department, value: item.department }))} placeholder="Chọn đơn vị" />
           </Form.Item>
           <div style={{ color: 'var(--text-muted, #64748B)', fontSize: 12, marginBottom: 16 }}>
             Báo cáo sẽ lưu ảnh chụp số liệu hiện có cho {period === 'all' ? 'tất cả kỳ' : `năm ${period}`}.

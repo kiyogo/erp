@@ -118,7 +118,7 @@ export const REPORT_CENTER_THEMES = [
     ],
   },
   {
-    key: 'misa_cross_checks',
+    key: 'accounting_cross_checks',
     label: '10. Đối chiếu chéo 11 nhóm và Hợp nhất chi nhánh',
     reports: [
       { id: 'eleven_point_audit', code: 'KT-11N', title: 'Báo cáo Tổng hợp Kiểm tra Đối chiếu 11 nhóm nghiệp vụ', description: 'Quét tự động toàn bộ 11 nhóm kiểm tra sổ sách trước khi lập BCTC.' },

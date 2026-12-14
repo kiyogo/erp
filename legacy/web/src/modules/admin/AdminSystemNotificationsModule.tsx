@@ -641,6 +641,9 @@ export const AdminSystemNotificationsModule: React.FC = () => {
                 channels: ['In-app', 'Email'],
               });
               setNotificationType('info');
+              setTargetType('all');
+              setSelectedEmployees([]);
+              setSelectedUnits([]);
               void loadEmployeesAndUnits();
               setIsCreateModalOpen(true);
             }}

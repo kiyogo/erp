@@ -1,0 +1,21 @@
+{
+  "commit": "45a5177",
+  "tsxFilesScanned": 267,
+  "skippedFiles": [],
+  "staticMenusExtracted": 255,
+  "uniqueMenuPaths": 255,
+  "dialogsExtracted": 472,
+  "controlsExtracted": 3023,
+  "canonicalRefSelectsWithPlus": 251,
+  "inventoryCsvRows": 911,
+  "deltaVsHistoricalBaseline": {
+    "historicalTsxFiles": 266,
+    "currentTsxFiles": 267,
+    "historicalStaticMenus": 255,
+    "currentStaticMenus": 255,
+    "historicalDialogs": 489,
+    "currentDialogs": 472,
+    "historicalControls": 3124,
+    "currentControls": 3023
+  }
+}

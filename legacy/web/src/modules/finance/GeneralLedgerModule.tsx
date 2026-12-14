@@ -793,7 +793,23 @@ export const GeneralLedgerModule: React.FC<{ subType?: string }> = () => {
                   ))}
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
-                  <Button onClick={() => message.info(`${quarterLedgerData.length} bút toán · Phát sinh Nợ ${(Number(quarterDebits) || 0).toLocaleString('vi-VN')} ₫ · Phát sinh Có ${(Number(quarterCredits) || 0).toLocaleString('vi-VN')} ₫`)}>Kiểm tra số dư</Button>
+                  <Button
+                    onClick={async () => {
+                      try {
+                        const res = await generalLedgerApi.getElevenPointAudit();
+                        const totals = res.data?.totals;
+                        const unbalanced = Math.abs((Number(quarterDebits) || 0) - (Number(quarterCredits) || 0));
+                        const statusText = unbalanced === 0 && (totals?.errorGroups ?? 0) === 0
+                          ? 'Cân đối Nợ = Có'
+                          : `Phát hiện lệch ${unbalanced.toLocaleString('vi-VN')} ₫ hoặc ${totals?.errorGroups ?? 0} nhóm lỗi`;
+                        message.info(`Đối chiếu máy chủ: ${totals?.passedGroups ?? 0}/${totals?.totalGroups ?? 11} nhóm đạt, ${totals?.warnGroups ?? 0} cảnh báo, ${totals?.errorGroups ?? 0} lỗi · Quý ${quarterText}/${yearText}: ${quarterLedgerData.length} bút toán (${statusText})`);
+                      } catch (err: any) {
+                        message.error(err?.response?.data?.message || 'Không chạy được kiểm tra đối chiếu số dư trên máy chủ.');
+                      }
+                    }}
+                  >
+                    Kiểm tra số dư
+                  </Button>
                   {quarterClosed && (
                     <Button onClick={() => { setReopenReason(''); setReopenModalOpen(true); }}>
                       Mở khóa kỳ

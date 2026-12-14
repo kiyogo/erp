@@ -353,11 +353,15 @@ export const InternalTransferModule: React.FC = () => {
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
             <Form.Item name="sourceAccount" label="Tài khoản nguồn" rules={[{ required: true }]}>
               <Select
+                showSearch
+                placeholder="Tìm và chọn tài khoản hoặc quỹ nguồn"
                 options={accounts.filter(account => account.status === 'Đang hoạt động').map(account => ({ label: `${account.name} - ${(Number(account.balance) || 0).toLocaleString('vi-VN')} ₫`, value: account.key }))}
               />
             </Form.Item>
             <Form.Item name="destinationAccount" label="Tài khoản đích" rules={[{ required: true }]}>
               <Select
+                showSearch
+                placeholder="Tìm và chọn tài khoản hoặc quỹ đích"
                 options={accounts.filter(account => account.status === 'Đang hoạt động').map(account => ({ label: `${account.name} - ${(Number(account.balance) || 0).toLocaleString('vi-VN')} ₫`, value: account.key }))}
               />
             </Form.Item>

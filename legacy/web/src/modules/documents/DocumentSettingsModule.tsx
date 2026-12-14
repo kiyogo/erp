@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { FileProtectOutlined, SafetyCertificateOutlined, LockOutlined, ClockCircleOutlined } from '@ant-design/icons';
 import { KTable } from '../../components/KTable';
 import { Button, Tag, message } from '../../custom-ui';
@@ -26,8 +26,17 @@ const card = (title: string, value: React.ReactNode, note: string, color: string
 
 export const DocumentSettingsModule: React.FC = () => {
   const navigate = useNavigate();
+  const location = useLocation();
   const company = useCompanyIdentity();
-  const [activeTab, setActiveTab] = useState<Tab>('numbering');
+  const [activeTab, setActiveTab] = useState<Tab>(() =>
+    location.pathname.includes('digital-signature') ? 'signatures' : 'numbering',
+  );
+
+  useEffect(() => {
+    if (location.pathname.includes('digital-signature')) {
+      setActiveTab('signatures');
+    }
+  }, [location.pathname]);
   const [archives, setArchives] = useState<any[]>([]);
   const [certs, setCerts] = useState<any[]>([]);
 

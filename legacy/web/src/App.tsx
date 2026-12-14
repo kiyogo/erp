@@ -1039,6 +1039,7 @@ const AppLayout: React.FC = () => {
               <Route path="/settings" element={isAdmin ? <Navigate to="/admin/settings/appearance" replace /> : <Navigate to="/employee/settings/appearance" replace />} />
               <Route path="/settings/appearance" element={isAdmin ? <Navigate to="/admin/settings/appearance" replace /> : <Navigate to="/employee/settings/appearance" replace />} />
               <Route path="/settings/security" element={isAdmin ? <Navigate to="/admin/settings/security" replace /> : <Navigate to="/employee/settings/security" replace />} />
+              <Route path="/settings/security/twosv" element={isAdmin ? <Navigate to="/admin/settings/security/twosv" replace /> : <Navigate to="/employee/settings/security/twosv" replace />} />
               <Route path="/settings/account" element={isAdmin ? <Navigate to="/admin/settings/account" replace /> : <Navigate to="/employee/settings/account" replace />} />
               <Route path="/admin/settings/appearance" element={isAdmin ? <AppearanceSettingsModule /> : <Navigate to="/employee/settings/appearance" replace />} />
               <Route path="/employee/settings/appearance" element={!isAdmin && canAccessEmployeePortal ? <AppearanceSettingsModule /> : <Navigate to={isAdmin ? "/admin/dashboard" : "/login"} replace />} />
