@@ -10,6 +10,7 @@ import {
   UNSAFE_RouteContext,
 } from 'react-router-dom';
 import { GenericModulePage } from '../components/generic/GenericModulePage';
+import { ElevatedAuthScope, useAuth } from '../context/AuthContext';
 import { DashboardPage } from '../pages/dashboard/DashboardPage';
 import { ChatPage } from '../modules/chat';
 import { ChatAdminModule } from '../modules/chat/ChatAdminModule';
@@ -100,6 +101,8 @@ const WindowLocationBridge: React.FC<BridgeProps> = ({
 }) => {
   const location = useLocation();
   const navigate = useNavigate();
+  const { user } = useAuth();
+  const isAdmin = String(user?.role || '').trim().toUpperCase() === 'ADMIN';
   const navigateWindow = useOsStore((s) => s.navigateWindow);
   const openApp = useOsStore((s) => s.openApp);
   const lastSyncedStorePath = useRef(currentPath);
@@ -183,6 +186,14 @@ const WindowLocationBridge: React.FC<BridgeProps> = ({
           <Route path="*" element={<ChatPage slug="@me" />} />
         </Routes>
       </div>
+    );
+  }
+
+  if (!isAdmin && location.pathname.startsWith('/admin')) {
+    return (
+      <ElevatedAuthScope>
+        <GenericModulePage />
+      </ElevatedAuthScope>
     );
   }
 

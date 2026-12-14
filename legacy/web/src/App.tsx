@@ -27,7 +27,6 @@ import { GenericModulePage, EmployeePortalEntry } from './components/generic/Gen
 import { IdentityVerificationPage } from './modules/employee/IdentityVerificationPage';
 import { IdentityVerificationSuccessPage } from './modules/employee/IdentityVerificationSuccessPage';
 import { ChatPage } from './modules/chat';
-import Files from './pages/Files';
 import FileSharePage from './pages/FileSharePage';
 import Login from './pages/Login';
 import ActivateAccount from './pages/ActivateAccount';
@@ -45,6 +44,10 @@ import { EkycService } from './modules/ekyc/services/ekycService';
 import { adminUsageApi, employeesApi } from './api/endpoints';
 import { applicationCategoryForPath } from './modules/admin/usageRules';
 import PublicRecruitmentPage from './modules/hr/PublicRecruitmentPage';
+import { OsDesktopShell } from './os/OsDesktopShell';
+import { OsAppIcon } from './os/osIcons';
+import { OsFilesApp } from './os/apps/OsFilesApp';
+import { useOsStore } from './os/osStore';
 
 export const isAdminUser = (user: { role?: string } | null | undefined): boolean => {
   if (!user || !user.role) return false;
@@ -122,6 +125,20 @@ const AppLayout: React.FC = () => {
   const location = useLocation();
   const { user, logout } = useAuth();
   const { settings } = useAppearanceSettings();
+  const osShellMode = useOsStore((s) => s.preferences.shellMode);
+  const updateOsPreferences = useOsStore((s) => s.updatePreferences);
+  const syncOsPrefs = useOsStore((s) => s.syncPreferencesFromStorage);
+
+  useEffect(() => {
+    syncOsPrefs();
+    const onSync = () => syncOsPrefs();
+    window.addEventListener('storage', onSync);
+    window.addEventListener('kiyovn-os-prefs-updated', onSync);
+    return () => {
+      window.removeEventListener('storage', onSync);
+      window.removeEventListener('kiyovn-os-prefs-updated', onSync);
+    };
+  }, [syncOsPrefs]);
 
   const [collapsed, setCollapsed] = useState(readSidebarCollapsed);
   const [layoutReady, setLayoutReady] = useState(false);
@@ -385,7 +402,7 @@ const AppLayout: React.FC = () => {
     location.pathname === '/channels' ||
     location.pathname.startsWith('/channels/');
 
-  if (isStandaloneChat) {
+  if (isStandaloneChat && osShellMode !== 'os') {
     return (
       <div style={{ width: '100vw', height: '100vh', margin: 0, padding: 0, overflow: 'hidden', background: '#313338' }}>
         <ErrorBoundary>
@@ -513,6 +530,23 @@ const AppLayout: React.FC = () => {
           />
         </ErrorBoundary>
       </div>
+    );
+  }
+
+  // Chế độ mặc định Web OS (Desktop đa cửa sổ kiểu Windows cho cả Admin và Nhân viên)
+  if (osShellMode === 'os') {
+    return (
+      <OsDesktopShell
+        isEmployeePortal={isEmployeePortal}
+        isAdmin={isAdmin}
+        delegatedPermissions={delegatedPermissions}
+        initialPath={`${location.pathname}${location.search}${location.hash}`}
+        onOuterNavigate={(path) => navigate(path)}
+        onLogout={() => {
+          logout();
+          navigate('/login');
+        }}
+      />
     );
   }
 
@@ -749,8 +783,30 @@ const AppLayout: React.FC = () => {
             )}
           </div>
 
-          {/* Right: Notification Center & User Dropdown */}
+          {/* Right: Web OS toggle, Notification Center & User Dropdown */}
           <div className="kiyovn-header-actions" style={{ position: 'relative', display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
+
+            <button
+              type="button"
+              onClick={() => updateOsPreferences({ shellMode: 'os' })}
+              title="Chuyển sang giao diện Web OS (Desktop)"
+              style={{
+                height: 32,
+                padding: '0 10px',
+                borderRadius: 6,
+                border: `1px solid ${borderColor}`,
+                background: isDark ? '#1E2633' : '#FFFFFF',
+                color: textColor,
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 6,
+                cursor: 'pointer',
+                fontSize: 13,
+              }}
+            >
+              <OsAppIcon iconId="kiyovn" size={16} />
+              <span>Web OS</span>
+            </button>
 
             <NotificationDropdown />
 
@@ -1016,10 +1072,10 @@ const AppLayout: React.FC = () => {
               <Route path="/employee" element={!isAdmin && canAccessEmployeePortal ? <EmployeePortalEntry /> : <Navigate to={isAdmin ? "/admin/dashboard" : "/login"} replace />} />
               <Route path="/employee/home" element={!isAdmin && canAccessEmployeePortal ? <GenericModulePage /> : <Navigate to={isAdmin ? "/admin/dashboard" : "/login"} replace />} />
               <Route path="/employee/Identity/verification" element={<GenericModulePage />} />
-              <Route path="/employee/files" element={!isAdmin && canAccessEmployeePortal ? <Files /> : <Navigate to={isAdmin ? "/admin/dashboard" : "/login"} replace />} />
+              <Route path="/employee/files" element={!isAdmin && canAccessEmployeePortal ? <OsFilesApp /> : <Navigate to={isAdmin ? "/admin/dashboard" : "/login"} replace />} />
               <Route path="/files/share" element={<FileSharePage />} />
-              <Route path="/files" element={isAdmin ? <Files /> : <Navigate to="/employee/files" replace />} />
-              <Route path="/admin/files" element={isAdmin ? <Files /> : <Navigate to="/employee/files" replace />} />
+              <Route path="/files" element={isAdmin ? <OsFilesApp /> : <Navigate to="/employee/files" replace />} />
+              <Route path="/admin/files" element={isAdmin ? <OsFilesApp /> : <Navigate to="/employee/files" replace />} />
               <Route path="/settings" element={isAdmin ? <Navigate to="/admin/settings/appearance" replace /> : <Navigate to="/employee/settings/appearance" replace />} />
               <Route path="/settings/appearance" element={isAdmin ? <Navigate to="/admin/settings/appearance" replace /> : <Navigate to="/employee/settings/appearance" replace />} />
               <Route path="/settings/security" element={isAdmin ? <Navigate to="/admin/settings/security" replace /> : <Navigate to="/employee/settings/security" replace />} />
