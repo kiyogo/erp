@@ -56,7 +56,7 @@ async function getFreePort() {
 }
 
 async function apiReq(apiBase, resource, { method = 'GET', token, body, okStatuses = [200, 201] } = {}) {
-  const headers = {};
+  const headers = { Connection: 'close' };
   if (token) headers.Authorization = `Bearer ${token}`;
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   const res = await fetch(`${apiBase}${resource}`, {
