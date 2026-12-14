@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { publicAsset } from '../utils/publicAsset';
 import { Typography, Alert, Modal } from '../custom-ui';
 import { UserOutlined, LockOutlined, KeyOutlined } from '@ant-design/icons';
 import { useNavigate } from 'react-router-dom';
@@ -361,7 +362,7 @@ const Login: React.FC = () => {
             e.currentTarget.style.borderColor = '#D1D5DB';
           }}
         >
-          <img src="/google.png" alt="Google" style={{ width: 18, height: 18, objectFit: 'contain' }} />
+          <img src={publicAsset('/google.png')} alt="Google" style={{ width: 18, height: 18, objectFit: 'contain' }} />
           <span style={{ fontSize: 13.5, fontWeight: 400, color: 'var(--text-secondary, #475569)' }}>
             Đăng nhập bằng Google
           </span>

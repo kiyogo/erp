@@ -121,7 +121,7 @@ export const AccountingReportCenterPanel: React.FC = () => {
       key: `c_${idx}`,
       render: (val: unknown) => {
         if (typeof val === 'number') {
-          return <span style={{ fontVariantNumeric: 'tabular-nums' }}>{val.toLocaleString('vi-VN')}</span>;
+          return <span style={{ fontVariantNumeric: 'tabular-nums' }}>{(Number(val) || 0).toLocaleString('vi-VN')}</span>;
         }
         return String(val ?? '');
       },

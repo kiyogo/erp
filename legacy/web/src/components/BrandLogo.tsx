@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { publicAsset } from '../utils/publicAsset';
 
 const BANK_LOGO_MAP: Array<[RegExp, string]> = [
   // Vietnam major & commercial banks (100% verified VietQR & official web logos)
@@ -145,7 +146,7 @@ export function getBankLogoUrl(nameOrCode?: string | null): string | null {
   const clean = String(nameOrCode || '').trim();
   if (!clean) return null;
   for (const [pattern, url] of BANK_LOGO_MAP) {
-    if (pattern.test(clean)) return url;
+    if (pattern.test(clean)) return publicAsset(url);
   }
   return null;
 }
@@ -154,7 +155,7 @@ export function getBrandLogoUrl(brandKey?: string | null): string | null {
   const clean = String(brandKey || '').trim();
   if (!clean) return null;
   for (const [pattern, url] of BRAND_LOGO_MAP) {
-    if (pattern.test(clean)) return url;
+    if (pattern.test(clean)) return publicAsset(url);
   }
   return null;
 }

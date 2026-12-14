@@ -385,7 +385,7 @@ export const WorkflowsModule: React.FC = () => {
                   </div>
                   {r.applicableBudgetLimit > 0 && (
                     <div style={{ fontSize: 11, color: '#16A34A', marginTop: 2 }}>
-                      Hạn mức: &le; {r.applicableBudgetLimit.toLocaleString('vi-VN')} ₫
+                      Hạn mức: &le; {(Number(r.applicableBudgetLimit) || 0).toLocaleString('vi-VN')} ₫
                     </div>
                   )}
                 </div>
@@ -666,7 +666,7 @@ export const WorkflowsModule: React.FC = () => {
               <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 10, background: '#FFFBEB' }}>
                 <div style={{ fontSize: 11, color: '#B45309' }}>HẠN MỨC ÁP DỤNG</div>
                 <div style={{ fontSize: 16, fontWeight: 400, color: '#D97706', marginTop: 2 }}>
-                  {detailItem.applicableBudgetLimit > 0 ? `${detailItem.applicableBudgetLimit.toLocaleString('vi-VN')} ₫` : 'Không giới hạn'}
+                  {detailItem.applicableBudgetLimit > 0 ? `${(Number(detailItem.applicableBudgetLimit) || 0).toLocaleString('vi-VN')} ₫` : 'Không giới hạn'}
                 </div>
                 <div style={{ fontSize: 11, color: 'var(--text-muted, #64748B)' }}>Phạm vi: {detailItem.scope}</div>
               </div>

@@ -192,7 +192,7 @@ function EInvoiceItemsEditor({
               <Select value={line.vatRate === '' ? undefined : Number(line.vatRate)} placeholder="Thuế suất" options={vatRateOptions(issueDate)} onChange={value => onChange(line.key, { vatRate: String(value) })} />
             </div>
             <div style={{ display: 'flex', justifyContent: 'flex-end', color: 'var(--text-muted, #64748B)', fontSize: 12 }}>
-              Tiền hàng {amount.toLocaleString('vi-VN')} ₫ · thuế tạm tính {vatAmount.toLocaleString('vi-VN')} ₫ · tổng { (amount + vatAmount).toLocaleString('vi-VN') } ₫
+              Tiền hàng {(Number(amount) || 0).toLocaleString('vi-VN')} ₫ · thuế tạm tính {(Number(vatAmount) || 0).toLocaleString('vi-VN')} ₫ · tổng { (Number((amount + vatAmount)) || 0).toLocaleString('vi-VN') } ₫
             </div>
           </div>
         );
@@ -950,7 +950,7 @@ export const EInvoiceModule: React.FC = () => {
       const { data: res } = await taxHubApi.syncDraftsFromCash();
       if (res.createdCount > 0 || res.relinkedIssuedCount > 0) {
         message.success(
-          `Đã tạo ${res.createdCount.toLocaleString('vi-VN')} bản nháp Chờ phát hành từ Sổ Thu chi ngân hàng`
+          `Đã tạo ${(Number(res.createdCount) || 0).toLocaleString('vi-VN')} bản nháp Chờ phát hành từ Sổ Thu chi ngân hàng`
           + `${res.relinkedIssuedCount > 0 ? `, tự liên kết ${res.relinkedIssuedCount} hóa đơn đã xuất` : ''}`
           + `${res.skippedNonRevenueCount > 0 ? ` (bỏ qua ${res.skippedNonRevenueCount} khoản không phải doanh thu)` : ''}.`,
         );
@@ -1317,7 +1317,7 @@ export const EInvoiceModule: React.FC = () => {
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 16 }}>
           <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>Giá trị hóa đơn có mã CQT</div>
           <div style={{ fontSize: 22, color: '#009688', marginTop: 4 }}>
-            {confirmedTotalValue.toLocaleString('vi-VN')} ₫
+            {(Number(confirmedTotalValue) || 0).toLocaleString('vi-VN')} ₫
           </div>
         </div>
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 16 }}>
@@ -1601,7 +1601,7 @@ export const EInvoiceModule: React.FC = () => {
             </div>
           </div>
           <Alert message="Báo cáo từ bản ghi hóa đơn nội bộ" description="Bảng và tệp xuất phản ánh dữ liệu đã lưu trong ERP, gồm cả bản nháp. Đây không phải báo cáo theo mẫu CQT và không xác nhận hóa đơn đã phát hành." type="warning" showIcon />
-          <div style={{ color: 'var(--text-muted, #64748B)', fontSize: 13 }}>{invoiceReportData.length} bản ghi · Tổng thanh toán bản nháp {invoiceReportData.reduce((sum, invoice) => sum + Number(invoice.finalAmount || 0), 0).toLocaleString('vi-VN')} ₫ · Thuế GTGT ghi trên bản nháp {invoiceReportData.reduce((sum, invoice) => sum + Number(invoice.vatAmount || 0), 0).toLocaleString('vi-VN')} ₫</div>
+          <div style={{ color: 'var(--text-muted, #64748B)', fontSize: 13 }}>{invoiceReportData.length} bản ghi · Tổng thanh toán bản nháp {(Number(invoiceReportData.reduce((sum, invoice) => sum + Number(invoice.finalAmount || 0), 0)) || 0).toLocaleString('vi-VN')} ₫ · Thuế GTGT ghi trên bản nháp {(Number(invoiceReportData.reduce((sum, invoice) => sum + Number(invoice.vatAmount || 0), 0)) || 0).toLocaleString('vi-VN')} ₫</div>
           <div className="transparent-table-card">
             <KTable
               dataSource={invoiceReportData}
@@ -1631,7 +1631,7 @@ export const EInvoiceModule: React.FC = () => {
             <Alert
               type="warning"
               showIcon
-              message={`Có ${unifiedTotals.issuedWithoutCashCount} hóa đơn đã xuất nhưng chưa có phiếu thu chi (${unifiedTotals.issuedWithoutCashValue.toLocaleString('vi-VN')} ₫)`}
+              message={`Có ${unifiedTotals.issuedWithoutCashCount} hóa đơn đã xuất nhưng chưa có phiếu thu chi (${(Number(unifiedTotals.issuedWithoutCashValue) || 0).toLocaleString('vi-VN')} ₫)`}
               description={
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
                   <span>Các hóa đơn đã phát hành qua SePay vẫn được ghi nhận đầy đủ, nhưng chưa có phiếu thu chi tương ứng trong sổ Thu chi ngân hàng.</span>
@@ -2683,7 +2683,7 @@ export const EInvoiceModule: React.FC = () => {
           <div><span style={{ color: 'var(--text-muted, #64748B)' }}>Thuế GTGT:</span> {Number(previewRecord.vatAmount).toLocaleString('vi-VN')} ₫</div>
           <div><span style={{ color: 'var(--text-muted, #64748B)' }}>Tổng thanh toán:</span> {Number(previewRecord.finalAmount).toLocaleString('vi-VN')} ₫</div>
           {previewRecord.vatBreakdown?.map(row => (
-            <div key={row.rate}><span style={{ color: 'var(--text-muted, #64748B)' }}>Thuế suất {row.rate}%:</span> tiền hàng {row.base.toLocaleString('vi-VN')} ₫, thuế {row.vat.toLocaleString('vi-VN')} ₫</div>
+            <div key={row.rate}><span style={{ color: 'var(--text-muted, #64748B)' }}>Thuế suất {row.rate}%:</span> tiền hàng {(Number(row.base) || 0).toLocaleString('vi-VN')} ₫, thuế {(Number(row.vat) || 0).toLocaleString('vi-VN')} ₫</div>
           ))}
           {previewRecord.finalAmountInWords && <div><span style={{ color: 'var(--text-muted, #64748B)' }}>Số tiền viết bằng chữ:</span> {previewRecord.finalAmountInWords}</div>}
           {previewRecord.contentIssues && previewRecord.contentIssues.length > 0 && (
@@ -2808,7 +2808,7 @@ export const EInvoiceModule: React.FC = () => {
                 <Tag color="gold">Bị thay thế: {sepayImportPreview.replacedCount}</Tag>
                 <Tag color="purple">Thay thế: {sepayImportPreview.replacementChildCount}</Tag>
                 <Tag color="cyan">Có mã CQT: {sepayImportPreview.withCqtCount}</Tag>
-                <Tag>Tổng giá trị: {sepayImportPreview.totalAmountSum.toLocaleString('vi-VN')} ₫</Tag>
+                <Tag>Tổng giá trị: {(Number(sepayImportPreview.totalAmountSum) || 0).toLocaleString('vi-VN')} ₫</Tag>
               </div>
               <KTable
                 dataSource={sepayImportPreview.invoices}

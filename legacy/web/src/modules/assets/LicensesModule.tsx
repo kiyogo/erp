@@ -234,7 +234,7 @@ export const LicensesModule: React.FC = () => {
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 16 }}>
           <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Tổng ngân sách bản quyền / Năm</div>
           <div style={{ fontSize: 22, fontWeight: 400, color: '#009688', marginTop: 4 }}>
-            {totalCost.toLocaleString('vi-VN')} ₫
+            {(Number(totalCost) || 0).toLocaleString('vi-VN')} ₫
           </div>
         </div>
 
@@ -541,7 +541,7 @@ export const LicensesModule: React.FC = () => {
             <Form.Item name="paymentMethod" label="Hình thức thanh toán"><Select allowClear options={PAYMENT_METHOD_OPTIONS} /></Form.Item>
           </div>
           <div style={{ marginBottom: 14, color: 'var(--text-muted, #64748B)' }}>
-            {vendorOrigin === 'foreign' ? 'Nhà cung cấp nước ngoài không có hóa đơn GTGT; kiểm tra thuế nhà thầu nước ngoài.' : `Thuế GTGT ${vatOf(costNet, costVatRate).toLocaleString('vi-VN')} ₫, tổng thanh toán ${(costNet + vatOf(costNet, costVatRate)).toLocaleString('vi-VN')} ₫.`} Cách hạch toán do hệ thống xác định sau khi lưu.
+            {vendorOrigin === 'foreign' ? 'Nhà cung cấp nước ngoài không có hóa đơn GTGT; kiểm tra thuế nhà thầu nước ngoài.' : `Thuế GTGT ${(Number(vatOf(costNet, costVatRate)) || 0).toLocaleString('vi-VN')} ₫, tổng thanh toán ${(Number((costNet + vatOf(costNet, costVatRate))) || 0).toLocaleString('vi-VN')} ₫.`} Cách hạch toán do hệ thống xác định sau khi lưu.
           </div>
 
           <Form.Item name="notes" label="Ghi chú điều khoản hợp đồng & Bảo mật">
@@ -643,7 +643,7 @@ export const LicensesModule: React.FC = () => {
                   <div>{detailItem.vendorOrigin === 'foreign' ? 'Nhà cung cấp nước ngoài' : `Nhà cung cấp trong nước${detailItem.vendorTaxCode ? `, MST ${detailItem.vendorTaxCode}` : ''}`}{detailItem.contractNo ? `; hợp đồng ${detailItem.contractNo}` : ''}</div>
                   <div>Hóa đơn: {detailItem.invoiceNo ? `${detailItem.invoiceNo}${detailItem.invoiceSymbol ? `, ký hiệu ${detailItem.invoiceSymbol}` : ''}${detailItem.invoiceDate ? `, ngày ${detailItem.invoiceDate}` : ''}` : 'Chưa ghi'}</div>
                   <div>Giá mua {Number(detailItem.purchaseCost || 0).toLocaleString('vi-VN')} ₫, thuế GTGT {Number(detailItem.vatAmount || 0).toLocaleString('vi-VN')} ₫ ({detailItem.vatRate || 0}%), tổng {Number(detailItem.totalPayable || 0).toLocaleString('vi-VN')} ₫{detailItem.paymentMethod ? `, thanh toán ${detailItem.paymentMethod}` : ''}</div>
-                  <div style={{ color: 'var(--text-secondary, #475569)' }}>{detailItem.accounting.note}{detailItem.accounting.monthlyAmortization > 0 ? ` Phân bổ khoảng ${detailItem.accounting.monthlyAmortization.toLocaleString('vi-VN')} ₫ mỗi tháng.` : ''}</div>
+                  <div style={{ color: 'var(--text-secondary, #475569)' }}>{detailItem.accounting.note}{detailItem.accounting.monthlyAmortization > 0 ? ` Phân bổ khoảng ${(Number(detailItem.accounting.monthlyAmortization) || 0).toLocaleString('vi-VN')} ₫ mỗi tháng.` : ''}</div>
                   {(detailItem.warnings || []).map((warning) => <div key={warning} style={{ color: '#D97706' }}>{warning}</div>)}
                 </div>
               </div>

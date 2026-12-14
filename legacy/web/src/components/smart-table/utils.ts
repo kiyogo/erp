@@ -5,7 +5,7 @@ export function formatAggregateValue(val: number | string | null | undefined): s
   if (val === null || val === undefined || val === '') return '-';
   if (typeof val === 'number') {
     if (Number.isInteger(val)) {
-      return val.toLocaleString('vi-VN');
+      return (Number(val) || 0).toLocaleString('vi-VN');
     }
     return Number(val.toFixed(2)).toLocaleString('vi-VN');
   }

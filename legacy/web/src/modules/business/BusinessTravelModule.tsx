@@ -332,10 +332,10 @@ export const BusinessTravelModule: React.FC = () => {
       render: (_: any, r: EnterpriseTravelRequest) => (
         <div>
           <div>
-            Dự toán: <span style={{ color: '#16A34A' }}>{r.budgetEstimated.toLocaleString('vi-VN')} ₫</span>
+            Dự toán: <span style={{ color: '#16A34A' }}>{(Number(r.budgetEstimated) || 0).toLocaleString('vi-VN')} ₫</span>
           </div>
           <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>
-            Tạm ứng: <span style={{ color: '#009688', fontWeight: 400 }}>{r.advanceAmount.toLocaleString('vi-VN')} ₫</span>
+            Tạm ứng: <span style={{ color: '#009688', fontWeight: 400 }}>{(Number(r.advanceAmount) || 0).toLocaleString('vi-VN')} ₫</span>
           </div>
         </div>
       ),
@@ -406,7 +406,7 @@ export const BusinessTravelModule: React.FC = () => {
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
           <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Tổng kinh phí công tác phí duyệt</div>
           <div style={{ fontSize: 24, fontWeight: 400, color: '#16A34A', marginTop: 4 }}>
-            {totalBudget.toLocaleString('vi-VN')} ₫
+            {(Number(totalBudget) || 0).toLocaleString('vi-VN')} ₫
           </div>
         </div>
 

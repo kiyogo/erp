@@ -4,7 +4,7 @@ import { DialogPaginationBar, useDialogPagination } from '../../components/Dialo
 import { financeLedgerPostingApi, type LedgerPreviewLine, type LedgerSourceKind } from '../../api/endpoints';
 import { CoaAccountSelect } from './FinanceMasterSelects';
 
-const formatMoney = (value: number) => (value ? value.toLocaleString('vi-VN') : '');
+const formatMoney = (value: number) => (value ? (Number(value) || 0).toLocaleString('vi-VN') : '');
 
 /** Danh sách chứng từ, hồ sơ thanh lý đã ghi sổ cái (khóa nguồn dạng `document:<id>` hoặc `asset-disposal:<key>`). */
 export function useLedgerPostings() {

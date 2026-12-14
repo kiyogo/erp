@@ -207,7 +207,7 @@ export const OvertimeModule: React.FC = () => {
       render: (_: any, record: EnterpriseOvertimeRecord) => (
         <div>
           <div style={{ fontWeight: 400, color: '#16A34A', fontSize: 13 }}>
-            {(record.totalHours * record.baseHourlyRate * record.multiplier).toLocaleString('vi-VN')} ₫
+            {(Number((record.totalHours * record.baseHourlyRate * record.multiplier)) || 0).toLocaleString('vi-VN')} ₫
           </div>
           <div style={{ fontSize: 10.5, color: 'var(--text-muted, #64748B)' }}>
             Gốc: {record.baseHourlyRate?.toLocaleString('vi-VN')} ₫/h
@@ -282,7 +282,7 @@ export const OvertimeModule: React.FC = () => {
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
           <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Dự toán phụ cấp OT trong tháng</div>
           <div style={{ fontSize: 24, fontWeight: 400, color: '#009688', marginTop: 4 }}>
-            {totalEstPay.toLocaleString('vi-VN')} ₫
+            {(Number(totalEstPay) || 0).toLocaleString('vi-VN')} ₫
           </div>
         </div>
 
@@ -503,9 +503,9 @@ export const OvertimeModule: React.FC = () => {
                 Dự Toán Chi Trả Tiền Lương Làm Thêm:
               </div>
               <div style={{ fontSize: 12.5, color: '#14532D', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <span>{selectedRecord.totalHours}h × {selectedRecord.baseHourlyRate.toLocaleString('vi-VN')} ₫ × {selectedRecord.multiplier}:</span>
+                <span>{selectedRecord.totalHours}h × {(Number(selectedRecord.baseHourlyRate) || 0).toLocaleString('vi-VN')} ₫ × {selectedRecord.multiplier}:</span>
                 <span style={{ fontSize: 18, color: '#16A34A' }}>
-                  {(selectedRecord.totalHours * selectedRecord.baseHourlyRate * selectedRecord.multiplier).toLocaleString('vi-VN')} ₫
+                  {(Number((selectedRecord.totalHours * selectedRecord.baseHourlyRate * selectedRecord.multiplier)) || 0).toLocaleString('vi-VN')} ₫
                 </span>
               </div>
             </div>

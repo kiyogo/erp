@@ -152,8 +152,8 @@ export const EquityModule: React.FC = () => {
       width: 160,
       render: (value: number, record: ShareholderRow) => (
         <div>
-          <span style={{ color: '#009688', fontSize: 13.5 }}>{value.toLocaleString('vi-VN')} cổ phần</span>
-          <div style={{ fontSize: 11, color: 'var(--text-muted, #64748B)' }}>Mệnh giá {record.parValue.toLocaleString('vi-VN')} ₫</div>
+          <span style={{ color: '#009688', fontSize: 13.5 }}>{(Number(value) || 0).toLocaleString('vi-VN')} cổ phần</span>
+          <div style={{ fontSize: 11, color: 'var(--text-muted, #64748B)' }}>Mệnh giá {(Number(record.parValue) || 0).toLocaleString('vi-VN')} ₫</div>
         </div>
       ),
     },
@@ -174,7 +174,7 @@ export const EquityModule: React.FC = () => {
       dataIndex: 'capitalValue',
       key: 'capitalValue',
       width: 180,
-      render: (value: number) => <span style={{ color: 'var(--text-primary, #0F172A)', fontSize: 13.5 }}>{value.toLocaleString('vi-VN')} ₫</span>,
+      render: (value: number) => <span style={{ color: 'var(--text-primary, #0F172A)', fontSize: 13.5 }}>{(Number(value) || 0).toLocaleString('vi-VN')} ₫</span>,
     },
     {
       title: 'Thao tác',
@@ -222,11 +222,11 @@ export const EquityModule: React.FC = () => {
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 14, marginBottom: 16 }}>
         <div style={cardStyle}>
           <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>Tổng vốn góp đã ghi sổ</div>
-          <div style={{ fontSize: 24, color: '#009688', marginTop: 4 }}>{totalCapital.toLocaleString('vi-VN')} ₫</div>
+          <div style={{ fontSize: 24, color: '#009688', marginTop: 4 }}>{(Number(totalCapital) || 0).toLocaleString('vi-VN')} ₫</div>
         </div>
         <div style={cardStyle}>
           <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>Tổng số cổ phần đã ghi sổ</div>
-          <div style={{ fontSize: 24, color: '#009688', marginTop: 4 }}>{totalShares.toLocaleString('vi-VN')} cổ phần</div>
+          <div style={{ fontSize: 24, color: '#009688', marginTop: 4 }}>{(Number(totalShares) || 0).toLocaleString('vi-VN')} cổ phần</div>
         </div>
         <div style={cardStyle}>
           <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>Cổ đông sáng lập</div>
@@ -335,10 +335,10 @@ export const EquityModule: React.FC = () => {
             </div>
             <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>Số định danh {selected.idNumber} · Địa chỉ {selected.address}</div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8, fontSize: 12.5 }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between' }}><span style={{ color: 'var(--text-muted, #64748B)' }}>Số cổ phần sở hữu</span><span style={{ color: '#009688', fontSize: 14 }}>{selected.sharesCount.toLocaleString('vi-VN')} cổ phần</span></div>
-              <div style={{ display: 'flex', justifyContent: 'space-between' }}><span style={{ color: 'var(--text-muted, #64748B)' }}>Mệnh giá mỗi cổ phần</span><span>{selected.parValue.toLocaleString('vi-VN')} ₫</span></div>
+              <div style={{ display: 'flex', justifyContent: 'space-between' }}><span style={{ color: 'var(--text-muted, #64748B)' }}>Số cổ phần sở hữu</span><span style={{ color: '#009688', fontSize: 14 }}>{(Number(selected.sharesCount) || 0).toLocaleString('vi-VN')} cổ phần</span></div>
+              <div style={{ display: 'flex', justifyContent: 'space-between' }}><span style={{ color: 'var(--text-muted, #64748B)' }}>Mệnh giá mỗi cổ phần</span><span>{(Number(selected.parValue) || 0).toLocaleString('vi-VN')} ₫</span></div>
               <div style={{ display: 'flex', justifyContent: 'space-between' }}><span style={{ color: 'var(--text-muted, #64748B)' }}>Tỷ lệ trên tổng cổ phần đã ghi sổ</span><span style={{ color: '#009688', fontSize: 14 }}>{selected.ownershipPercentage}%</span></div>
-              <div style={{ display: 'flex', justifyContent: 'space-between' }}><span style={{ color: 'var(--text-muted, #64748B)' }}>Giá trị vốn góp</span><span style={{ fontSize: 15 }}>{selected.capitalValue.toLocaleString('vi-VN')} ₫</span></div>
+              <div style={{ display: 'flex', justifyContent: 'space-between' }}><span style={{ color: 'var(--text-muted, #64748B)' }}>Giá trị vốn góp</span><span style={{ fontSize: 15 }}>{(Number(selected.capitalValue) || 0).toLocaleString('vi-VN')} ₫</span></div>
               <div style={{ display: 'flex', justifyContent: 'space-between' }}><span style={{ color: 'var(--text-muted, #64748B)' }}>Ngày ghi sổ</span><span>{selected.joinDate}</span></div>
             </div>
             <Button

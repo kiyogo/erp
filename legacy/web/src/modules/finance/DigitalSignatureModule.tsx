@@ -168,7 +168,7 @@ export const DigitalSignatureModule: React.FC = () => {
                 </div>
                 {verifyingFile && (
                   <div style={{ marginTop: 8, fontSize: 12.5, color: '#009688', fontWeight: 400 }}>
-                    Dung lượng: {(verifyingFile.size / 1024).toFixed(1)} KB ({verifyingFile.size.toLocaleString()} bytes)
+                    Dung lượng: {(verifyingFile.size / 1024).toFixed(1)} KB ({(Number(verifyingFile.size) || 0).toLocaleString()} bytes)
                   </div>
                 )}
               </div>

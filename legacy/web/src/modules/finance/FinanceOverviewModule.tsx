@@ -13,7 +13,7 @@ interface CategoryTotal {
   amount: number;
 }
 
-const formatMoney = (value: number) => `${value.toLocaleString('vi-VN')} ₫`;
+const formatMoney = (value: number) => `${(Number(value) || 0).toLocaleString('vi-VN')} ₫`;
 
 const todayInVietnam = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date());
 
@@ -133,8 +133,8 @@ export const FinanceOverviewModule: React.FC = () => {
                 ['Chứng từ chờ duyệt', pending, 'Phiếu thu chi chưa hoàn thành'],
                 ['Tiền mặt tại quỹ', cashBalance, `${paymentAccounts.filter((a) => a.source === 'petty').length} quỹ hoạt động`],
                 ['Tiền gửi ngân hàng', bankBalance, `${paymentAccounts.filter((a) => a.source === 'bank').length} tài khoản hoạt động`],
-                ['Phải thu còn lại (TK 131)', outstandingReceivable, `Quá hạn: ${overdueReceivable.toLocaleString('vi-VN')} đ`],
-                ['Phải trả còn lại (TK 331)', outstandingPayable, `Quá hạn: ${overduePayable.toLocaleString('vi-VN')} đ`],
+                ['Phải thu còn lại (TK 131)', outstandingReceivable, `Quá hạn: ${(Number(overdueReceivable) || 0).toLocaleString('vi-VN')} đ`],
+                ['Phải trả còn lại (TK 331)', outstandingPayable, `Quá hạn: ${(Number(overduePayable) || 0).toLocaleString('vi-VN')} đ`],
                 ['Tổng giá trị tồn kho', inventoryValue, `${inventoryRows.length} mặt hàng`],
               ],
             })}

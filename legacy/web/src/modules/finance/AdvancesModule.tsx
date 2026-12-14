@@ -274,9 +274,9 @@ export const AdvancesModule: React.FC = () => {
       width: 180,
       render: (_: any, record: EnterpriseAdvanceItem) => (
         <div>
-          <div style={{ color: '#16A34A', fontWeight: 400 }}>Thực chi: {record.spentAmount.toLocaleString('vi-VN')} ₫</div>
+          <div style={{ color: '#16A34A', fontWeight: 400 }}>Thực chi: {(Number(record.spentAmount) || 0).toLocaleString('vi-VN')} ₫</div>
           <div style={{ fontSize: 11.5, color: record.balance > 0 ? '#D97706' : '#64748B' }}>
-            Còn nợ: {record.balance.toLocaleString('vi-VN')} ₫
+            Còn nợ: {(Number(record.balance) || 0).toLocaleString('vi-VN')} ₫
           </div>
         </div>
       ),
@@ -331,21 +331,21 @@ export const AdvancesModule: React.FC = () => {
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
           <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Tổng tiền đã xác nhận cấp</div>
           <div style={{ fontSize: 24, fontWeight: 400, color: '#009688', marginTop: 4 }}>
-            {totalAdvanced.toLocaleString('vi-VN')} ₫
+            {(Number(totalAdvanced) || 0).toLocaleString('vi-VN')} ₫
           </div>
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
           <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Thực chi đã quyết toán nội bộ</div>
           <div style={{ fontSize: 24, fontWeight: 400, color: '#16A34A', marginTop: 4 }}>
-            {totalSettled.toLocaleString('vi-VN')} ₫
+            {(Number(totalSettled) || 0).toLocaleString('vi-VN')} ₫
           </div>
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
           <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Công nợ tạm ứng đang theo dõi</div>
           <div style={{ fontSize: 24, fontWeight: 400, color: '#D97706', marginTop: 4 }}>
-            {totalPending.toLocaleString('vi-VN')} ₫
+            {(Number(totalPending) || 0).toLocaleString('vi-VN')} ₫
           </div>
         </div>
 
@@ -520,13 +520,13 @@ export const AdvancesModule: React.FC = () => {
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                   <span style={{ color: 'var(--text-muted, #64748B)' }}>Thực chi theo hóa đơn:</span>
-                  <span style={{ color: '#16A34A', fontSize: 14 }}>{selectedAdvance.spentAmount.toLocaleString('vi-VN')} ₫</span>
+                  <span style={{ color: '#16A34A', fontSize: 14 }}>{(Number(selectedAdvance.spentAmount) || 0).toLocaleString('vi-VN')} ₫</span>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between', borderTop: '1px solid var(--border-color, #E2E8F0)', paddingTop: 8 }}>
                   <span style={{ color: 'var(--text-primary, #0F172A)', fontWeight: 400 }}>Chênh lệch thừa/thiếu:</span>
                   <span style={{ color: selectedAdvance.balance > 0 ? '#D97706' : '#16A34A', fontSize: 15 }}>
                     {selectedAdvance.balance > 0
-                      ? `${selectedAdvance.settledAt ? 'Nhân viên đã nộp lại' : 'Nhân viên cần hoàn'}: ${selectedAdvance.balance.toLocaleString('vi-VN')} ₫`
+                      ? `${selectedAdvance.settledAt ? 'Nhân viên đã nộp lại' : 'Nhân viên cần hoàn'}: ${(Number(selectedAdvance.balance) || 0).toLocaleString('vi-VN')} ₫`
                       : selectedAdvance.balance < 0
                         ? `${selectedAdvance.settledAt ? 'Công ty đã chi bù' : 'Công ty cần thanh toán thêm'}: ${Math.abs(selectedAdvance.balance).toLocaleString('vi-VN')} ₫`
                         : 'Không còn chênh lệch'}
@@ -641,7 +641,7 @@ export const AdvancesModule: React.FC = () => {
             if (!balance) return <Alert message="Không có chênh lệch: chỉ ghi bút toán quyết toán Có 141." type="info" showIcon />;
             return (
               <>
-                <Alert type="warning" showIcon message={balance > 0 ? `Nhân viên nộp lại ${balance.toLocaleString('vi-VN')} ₫: hệ thống lập phiếu thu Nợ tiền Có 141.` : `Công ty chi bù ${Math.abs(balance).toLocaleString('vi-VN')} ₫: hệ thống lập phiếu chi Nợ 141 Có tiền.`} />
+                <Alert type="warning" showIcon message={balance > 0 ? `Nhân viên nộp lại ${(Number(balance) || 0).toLocaleString('vi-VN')} ₫: hệ thống lập phiếu thu Nợ tiền Có 141.` : `Công ty chi bù ${Math.abs(balance).toLocaleString('vi-VN')} ₫: hệ thống lập phiếu chi Nợ 141 Có tiền.`} />
                 <Form.Item name="sourceAccountId" label={balance > 0 ? 'Thu vào tài khoản tiền' : 'Chi từ tài khoản tiền'} rules={[{ required: true, message: 'Chọn tài khoản ngân hàng hoặc quỹ tiền mặt' }]} style={{ marginTop: 12 }}>
                   <BankAccountSelect includePettyCash placeholder="Chọn tài khoản ngân hàng hoặc quỹ" />
                 </Form.Item>

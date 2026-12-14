@@ -400,7 +400,7 @@ export const TrainingModule: React.FC = () => {
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                   <span style={{ color: 'var(--text-muted, #64748B)' }}>Kinh phí đào tạo:</span>
-                  <span style={{ color: '#16A34A' }}>{selectedCourse.budget.toLocaleString('vi-VN')} ₫</span>
+                  <span style={{ color: '#16A34A' }}>{(Number(selectedCourse.budget) || 0).toLocaleString('vi-VN')} ₫</span>
                 </div>
               </div>
             </div>

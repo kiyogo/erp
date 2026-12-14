@@ -287,7 +287,7 @@ export const AssetRepairsModule: React.FC = () => {
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 16 }}>
           <div style={{ fontSize: 13, color: 'var(--text-muted, #64748B)' }}>Chi phí sửa chữa thực tế đã ghi nhận</div>
           <div style={{ fontSize: 22, color: 'var(--text-primary, #0F172A)', marginTop: 4 }}>
-            {totalActualSpend.toLocaleString('vi-VN')} ₫
+            {(Number(totalActualSpend) || 0).toLocaleString('vi-VN')} ₫
           </div>
         </div>
 

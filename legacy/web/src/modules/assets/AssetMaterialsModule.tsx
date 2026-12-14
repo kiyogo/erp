@@ -236,7 +236,7 @@ export const AssetMaterialsModule: React.FC = () => {
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 16 }}>
           <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Tổng giá trị kho phụ tùng &amp; CCDC</div>
           <div style={{ fontSize: 22, fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginTop: 4 }}>
-            {totalValue.toLocaleString('vi-VN')} ₫
+            {(Number(totalValue) || 0).toLocaleString('vi-VN')} ₫
           </div>
         </div>
 
@@ -380,9 +380,9 @@ export const AssetMaterialsModule: React.FC = () => {
               width: 180,
               render: (_: any, r: MaterialItem) => (
                 <div style={{ fontSize: 12 }}>
-                  <div>Đơn giá: {r.unitPrice.toLocaleString('vi-VN')} ₫</div>
+                  <div>Đơn giá: {(Number(r.unitPrice) || 0).toLocaleString('vi-VN')} ₫</div>
                   <div style={{ fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginTop: 2 }}>
-                    Tổng: {(r.stockQty * r.unitPrice).toLocaleString('vi-VN')} ₫
+                    Tổng: {(Number((r.stockQty * r.unitPrice)) || 0).toLocaleString('vi-VN')} ₫
                   </div>
                 </div>
               ),
@@ -616,14 +616,14 @@ export const AssetMaterialsModule: React.FC = () => {
               <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 10, background: 'var(--color-accent-soft, #E0F2F1)' }}>
                 <div style={{ fontSize: 11, color: '#009688' }}>ĐƠN GIÁ NHẬP</div>
                 <div style={{ fontSize: 16, fontWeight: 400, color: '#009688', marginTop: 2 }}>
-                  {detailItem.unitPrice.toLocaleString('vi-VN')} ₫
+                  {(Number(detailItem.unitPrice) || 0).toLocaleString('vi-VN')} ₫
                 </div>
                 <div style={{ fontSize: 11, color: 'var(--text-muted, #64748B)' }}>BH: {detailItem.warrantyMonths}T</div>
               </div>
               <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 10, background: 'var(--bg-subtle, #F8FAFC)' }}>
                 <div style={{ fontSize: 11, color: 'var(--text-muted, #64748B)' }}>TỔNG GIÁ TRỊ TỒN</div>
                 <div style={{ fontSize: 16, fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginTop: 2 }}>
-                  {(detailItem.stockQty * detailItem.unitPrice).toLocaleString('vi-VN')} ₫
+                  {(Number((detailItem.stockQty * detailItem.unitPrice)) || 0).toLocaleString('vi-VN')} ₫
                 </div>
               </div>
             </div>

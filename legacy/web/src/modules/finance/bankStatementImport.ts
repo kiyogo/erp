@@ -196,7 +196,7 @@ export function parseBankStatementRows(rows: unknown[][]): ImportedBankStatement
       const statusVal = columns.status !== undefined ? String(row[columns.status] ?? '').trim() : '';
       parts.push(network ? `Nạp thẻ ${network}` : 'Giao dịch trung gian');
       if (actualVal > 0 || declaredVal > 0) {
-        parts.push(`Mệnh giá ${(actualVal || declaredVal).toLocaleString('vi-VN')} đ`);
+        parts.push(`Mệnh giá ${(Number((actualVal || declaredVal)) || 0).toLocaleString('vi-VN')} đ`);
       }
       if (feeVal) parts.push(`Phí ${feeVal}%`);
       if (penaltyVal > 0 || statusVal === '2') parts.push(`Sai mệnh giá (phạt ${penaltyVal || 50}%)`);

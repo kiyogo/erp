@@ -249,7 +249,7 @@ export const AssetDepreciationModule: React.FC = () => {
       }
       const calculatedOpening = openingMonths ? Number(scheduleList[openingMonths - 1]?.accumulatedAmount || 0) : 0;
       if (calculatedOpening !== openingAccumulated) {
-        throw new Error(`Khấu hao theo lịch là ${calculatedOpening.toLocaleString('vi-VN')} ₫, còn danh mục ghi ${openingAccumulated.toLocaleString('vi-VN')} ₫. Kiểm tra thời gian, phương pháp và giá trị thu hồi.`);
+        throw new Error(`Khấu hao theo lịch là ${(Number(calculatedOpening) || 0).toLocaleString('vi-VN')} ₫, còn danh mục ghi ${(Number(openingAccumulated) || 0).toLocaleString('vi-VN')} ₫. Kiểm tra thời gian, phương pháp và giá trị thu hồi.`);
       }
       if (openingMonths > 0 && scheduleList[openingMonths - 1]?.period !== previousPeriod(currentPeriod)) {
         throw new Error(`Số dư đầu kỳ cần khớp lịch đến hết kỳ ${previousPeriod(currentPeriod)}.`);
@@ -384,7 +384,7 @@ export const AssetDepreciationModule: React.FC = () => {
         amount,
         ...(productionUnits === undefined ? {} : { productionUnits }),
       })));
-      message.success(`Đã ghi ${posted.data.count} bút toán kỳ ${period}, tổng ${posted.data.totalAmount.toLocaleString('vi-VN')} ₫.`);
+      message.success(`Đã ghi ${posted.data.count} bút toán kỳ ${period}, tổng ${(Number(posted.data.totalAmount) || 0).toLocaleString('vi-VN')} ₫.`);
       if (skippedProduction.length) message.warning(`Cần nhập sản lượng hoặc kiểm tra dữ liệu cho: ${skippedProduction.join(', ')}.`);
       setRunProductionUnits({});
       setRunModalOpen(false);
@@ -430,7 +430,7 @@ export const AssetDepreciationModule: React.FC = () => {
       `Ma tai san: ${item.assetCode} | ${item.assetName}`,
       `Nguyen gia: ${Number(item.originalCost).toLocaleString('vi-VN')} VND | Gia tri thu hoi: ${Number(item.residualValue).toLocaleString('vi-VN')} VND`,
       `Phuong phap: ${item.depreciationMethod} | Thoi gian: ${item.lifeMonths} thang | Don vi: ${item.department}`,
-      ...item.scheduleList.map((row) => `${row.period} | ${row.monthlyAmount.toLocaleString('vi-VN')} | Luy ke ${row.accumulatedAmount.toLocaleString('vi-VN')} | Con lai ${row.remainingAmount.toLocaleString('vi-VN')} | ${row.imported ? 'So du dau ky' : row.posted ? 'Da ghi so' : 'Du kien'}`),
+      ...item.scheduleList.map((row) => `${row.period} | ${(Number(row.monthlyAmount) || 0).toLocaleString('vi-VN')} | Luy ke ${(Number(row.accumulatedAmount) || 0).toLocaleString('vi-VN')} | Con lai ${(Number(row.remainingAmount) || 0).toLocaleString('vi-VN')} | ${row.imported ? 'So du dau ky' : row.posted ? 'Da ghi so' : 'Du kien'}`),
     ];
     downloadFile(`khau_hao_${String(item.assetCode).replace(/[^a-z0-9_-]/gi, '_')}.pdf`, generateValidPdfBlob(`Lich khau hao ${item.assetCode}`, item.assetName, lines));
   };
@@ -442,28 +442,28 @@ export const AssetDepreciationModule: React.FC = () => {
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 16 }}>
           <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Tổng nguyên giá TSCĐ theo dõi</div>
           <div style={{ fontSize: 22, fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginTop: 4 }}>
-            {totalOriginal.toLocaleString('vi-VN')} ₫
+            {(Number(totalOriginal) || 0).toLocaleString('vi-VN')} ₫
           </div>
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 16 }}>
           <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Chi phí khấu hao trích mỗi tháng</div>
           <div style={{ fontSize: 22, fontWeight: 400, color: '#B45309', marginTop: 4 }}>
-            {totalMonthly.toLocaleString('vi-VN')} ₫
+            {(Number(totalMonthly) || 0).toLocaleString('vi-VN')} ₫
           </div>
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 16 }}>
           <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Khấu hao lũy kế gồm số dư đầu kỳ</div>
           <div style={{ fontSize: 22, fontWeight: 400, color: '#009688', marginTop: 4 }}>
-            {totalAccumulated.toLocaleString('vi-VN')} ₫
+            {(Number(totalAccumulated) || 0).toLocaleString('vi-VN')} ₫
           </div>
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 16 }}>
           <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Giá trị còn lại</div>
           <div style={{ fontSize: 22, fontWeight: 400, color: '#16A34A', marginTop: 4 }}>
-            {totalNetBook.toLocaleString('vi-VN')} ₫
+            {(Number(totalNetBook) || 0).toLocaleString('vi-VN')} ₫
           </div>
         </div>
       </div>
@@ -574,9 +574,9 @@ export const AssetDepreciationModule: React.FC = () => {
               width: 200,
               render: (_: any, r: DepreciationItem) => (
                 <div style={{ fontSize: 12 }}>
-                  <div>Nguyên giá: <span>{r.originalCost.toLocaleString('vi-VN')} ₫</span></div>
+                  <div>Nguyên giá: <span>{(Number(r.originalCost) || 0).toLocaleString('vi-VN')} ₫</span></div>
                   <div style={{ color: '#B45309', fontWeight: 400, marginTop: 2 }}>
-                    Trích/tháng: {r.monthlyDeprec.toLocaleString('vi-VN')} ₫
+                    Trích/tháng: {(Number(r.monthlyDeprec) || 0).toLocaleString('vi-VN')} ₫
                   </div>
                 </div>
               ),
@@ -592,7 +592,7 @@ export const AssetDepreciationModule: React.FC = () => {
                   <div>
                     <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, marginBottom: 3 }}>
                       <span style={{ color: 'var(--text-muted, #64748B)' }}>Đã trích ({pct}%): <span>{r.depreciatedMonths}/{r.lifeMonths}T</span></span>
-                      <span style={{ color: '#16A34A' }}>{r.netBookValue.toLocaleString('vi-VN')} ₫</span>
+                      <span style={{ color: '#16A34A' }}>{(Number(r.netBookValue) || 0).toLocaleString('vi-VN')} ₫</span>
                     </div>
                     <Progress
                       percent={pct}
@@ -742,7 +742,7 @@ export const AssetDepreciationModule: React.FC = () => {
                 type="warning"
                 showIcon
                 message="Tài sản có số dư khấu hao từ kỳ trước"
-                description={`Danh mục đang ghi lũy kế ${selectedOpeningBalance.toLocaleString('vi-VN')} ₫. Nhập số tháng đã trích đến hết ${previousPeriod(currentPeriod)}; hệ thống chỉ nhận khi phương pháp và lịch khớp chính xác. Số dư đầu kỳ được chuyển vào hồ sơ, không tạo lại bút toán các kỳ cũ.`}
+                description={`Danh mục đang ghi lũy kế ${(Number(selectedOpeningBalance) || 0).toLocaleString('vi-VN')} ₫. Nhập số tháng đã trích đến hết ${previousPeriod(currentPeriod)}; hệ thống chỉ nhận khi phương pháp và lịch khớp chính xác. Số dư đầu kỳ được chuyển vào hồ sơ, không tạo lại bút toán các kỳ cũ.`}
                 style={{ marginBottom: 14 }}
               />
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
@@ -813,19 +813,19 @@ export const AssetDepreciationModule: React.FC = () => {
               <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 10, background: 'var(--bg-subtle, #F8FAFC)' }}>
                 <div style={{ fontSize: 11, color: 'var(--text-muted, #64748B)' }}>NGUYÊN GIÁ</div>
                 <div style={{ fontSize: 15, fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginTop: 2 }}>
-                  {detailItem.originalCost.toLocaleString('vi-VN')} ₫
+                  {(Number(detailItem.originalCost) || 0).toLocaleString('vi-VN')} ₫
                 </div>
               </div>
               <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 10, background: '#FEF3C7' }}>
                 <div style={{ fontSize: 11, color: '#92400E' }}>TRÍCH / THÁNG</div>
                 <div style={{ fontSize: 15, fontWeight: 400, color: '#B45309', marginTop: 2 }}>
-                  {detailItem.monthlyDeprec.toLocaleString('vi-VN')} ₫
+                  {(Number(detailItem.monthlyDeprec) || 0).toLocaleString('vi-VN')} ₫
                 </div>
               </div>
               <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 10, background: '#F0FDF4' }}>
                 <div style={{ fontSize: 11, color: '#166534' }}>GIÁ TRỊ CÒN LẠI</div>
                 <div style={{ fontSize: 15, fontWeight: 400, color: '#16A34A', marginTop: 2 }}>
-                  {detailItem.netBookValue.toLocaleString('vi-VN')} ₫
+                  {(Number(detailItem.netBookValue) || 0).toLocaleString('vi-VN')} ₫
                 </div>
               </div>
             </div>
@@ -845,7 +845,7 @@ export const AssetDepreciationModule: React.FC = () => {
                 type="info"
                 showIcon
                 message={`Đã nhập số dư đầu kỳ đến ${detailItem.openingBalanceImport.throughPeriod}`}
-                description={`${detailItem.openingBalanceImport.accumulatedDepreciation.toLocaleString('vi-VN')} ₫ · ${detailItem.openingBalanceImport.depreciatedMonths} tháng · Người nhập ${detailItem.openingBalanceImport.importedBy}. Bút toán các kỳ trước không được tạo lại.`}
+                description={`${(Number(detailItem.openingBalanceImport.accumulatedDepreciation) || 0).toLocaleString('vi-VN')} ₫ · ${detailItem.openingBalanceImport.depreciatedMonths} tháng · Người nhập ${detailItem.openingBalanceImport.importedBy}. Bút toán các kỳ trước không được tạo lại.`}
               />
             )}
 
@@ -869,9 +869,9 @@ export const AssetDepreciationModule: React.FC = () => {
                     {schedulePager.pageItems.map((row, idx) => (
                       <tr key={schedulePager.startIndex + idx} style={{ background: row.posted ? '#F0FDF4' : '#FFFFFF', borderBottom: '1px solid var(--border-color, #E2E8F0)' }}>
                         <td style={{ padding: '7px 10px' }}>{row.period} (T{row.monthNumber})</td>
-                        <td style={{ padding: '7px 10px', textAlign: 'right', color: '#B45309' }}>{row.monthlyAmount.toLocaleString('vi-VN')} ₫</td>
-                        <td style={{ padding: '7px 10px', textAlign: 'right' }}>{row.accumulatedAmount.toLocaleString('vi-VN')} ₫</td>
-                        <td style={{ padding: '7px 10px', textAlign: 'right', color: '#16A34A' }}>{row.remainingAmount.toLocaleString('vi-VN')} ₫</td>
+                        <td style={{ padding: '7px 10px', textAlign: 'right', color: '#B45309' }}>{(Number(row.monthlyAmount) || 0).toLocaleString('vi-VN')} ₫</td>
+                        <td style={{ padding: '7px 10px', textAlign: 'right' }}>{(Number(row.accumulatedAmount) || 0).toLocaleString('vi-VN')} ₫</td>
+                        <td style={{ padding: '7px 10px', textAlign: 'right', color: '#16A34A' }}>{(Number(row.remainingAmount) || 0).toLocaleString('vi-VN')} ₫</td>
                         <td style={{ padding: '7px 10px', textAlign: 'center' }}>
                           {row.imported ? <Tag color="blue">Số dư đầu kỳ</Tag> : row.posted ? <Tag color="success">Đã ghi sổ</Tag> : <Tag color="default">Dự kiến</Tag>}
                         </td>
@@ -925,7 +925,7 @@ export const AssetDepreciationModule: React.FC = () => {
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14, paddingTop: 10 }}>
           <Alert
             message={`Kỳ khấu hao ${currentPeriod}`}
-            description={`Lịch hiện có ghi nhận ${totalMonthly.toLocaleString('vi-VN')} ₫, chưa gồm tài sản tính theo sản lượng. Khi xác nhận, hệ thống lưu số liệu tài sản và bút toán theo tài khoản của từng hồ sơ.`}
+            description={`Lịch hiện có ghi nhận ${(Number(totalMonthly) || 0).toLocaleString('vi-VN')} ₫, chưa gồm tài sản tính theo sản lượng. Khi xác nhận, hệ thống lưu số liệu tài sản và bút toán theo tài khoản của từng hồ sơ.`}
             type="info"
             showIcon
           />
@@ -935,7 +935,7 @@ export const AssetDepreciationModule: React.FC = () => {
             {Object.entries(departmentPlan).filter(([, amount]) => amount > 0).map(([department, amount]) => (
               <div key={department} style={{ display: 'flex', justifyContent: 'space-between', padding: '3px 0' }}>
                 <span>{department}:</span>
-                <span style={{ color: '#B45309' }}>{amount.toLocaleString('vi-VN')} ₫</span>
+                <span style={{ color: '#B45309' }}>{(Number(amount) || 0).toLocaleString('vi-VN')} ₫</span>
               </div>
             ))}
             {Object.keys(departmentPlan).length === 0 && <div style={{ color: 'var(--text-muted, #64748B)' }}>Chưa có khoản khấu hao theo lịch cho kỳ này.</div>}
@@ -952,7 +952,7 @@ export const AssetDepreciationModule: React.FC = () => {
             )}
             <div style={{ display: 'flex', justifyContent: 'space-between', padding: '3px 0', borderTop: '1px solid var(--border-color, #E2E8F0)', marginTop: 4, paddingTop: 4 }}>
               <span>TỔNG THEO LỊCH:</span>
-              <span style={{ color: '#16A34A', fontSize: 14 }}>{totalMonthly.toLocaleString('vi-VN')} ₫</span>
+              <span style={{ color: '#16A34A', fontSize: 14 }}>{(Number(totalMonthly) || 0).toLocaleString('vi-VN')} ₫</span>
             </div>
           </div>
 

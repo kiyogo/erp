@@ -131,7 +131,7 @@ const MonthBars: React.FC<{ values: number[]; targets?: number[] }> = ({ values,
     <div>
       <div style={{ display: 'flex', alignItems: 'flex-end', gap: 6, height: 150, paddingTop: 8 }}>
         {values.map((value, index) => (
-          <div key={index} title={`Tháng ${index + 1}: ${value.toLocaleString('vi-VN')} ₫${targets ? ` / mục tiêu ${targets[index].toLocaleString('vi-VN')} ₫` : ''}`} style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4, height: '100%', justifyContent: 'flex-end' }}>
+          <div key={index} title={`Tháng ${index + 1}: ${(Number(value) || 0).toLocaleString('vi-VN')} ₫${targets ? ` / mục tiêu ${(Number(targets[index]) || 0).toLocaleString('vi-VN')} ₫` : ''}`} style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4, height: '100%', justifyContent: 'flex-end' }}>
             <div style={{ width: '100%', display: 'flex', alignItems: 'flex-end', gap: 2 }}>
               {targets && bar(targets[index], 'var(--border-color, #CBD5E1)')}
               {bar(value, '#009688')}
@@ -384,7 +384,7 @@ export const CRMOverviewModule: React.FC = () => {
   const bySeller = useMemo(() => salesBySalesperson(periodDocs), [periodDocs]);
   const byDepartment = useMemo(() => salesByDepartment(periodDocs), [periodDocs]);
   const byItem = useMemo(() => salesByItem(periodDocs, salesDocuments).slice(0, 10), [periodDocs, salesDocuments]);
-  const money = (value: number) => `${value.toLocaleString('vi-VN')} ₫`;
+  const money = (value: number) => `${(Number(value) || 0).toLocaleString('vi-VN')} ₫`;
   // Mục tiêu đặt cho toàn doanh nghiệp nên luôn so với doanh số toàn doanh nghiệp.
   const progress = useMemo(() => targetProgress(companyMonths, targets, chartYear), [companyMonths, targets, chartYear]);
   const periodTargetKeys = targetPeriodsForFilter(timeFilter);
@@ -573,21 +573,21 @@ export const CRMOverviewModule: React.FC = () => {
         />
         <MetricCard
           title="Giá trị đơn hàng"
-          value={stats.orderValue.toLocaleString('vi-VN')}
+          value={(Number(stats.orderValue) || 0).toLocaleString('vi-VN')}
           badge=""
           bgColor="var(--text-primary, #0F172A)"
           tooltipText="Giá trị đơn bán, hợp đồng bán trong kỳ, đã trừ hàng trả lại và giảm giá"
         />
         <MetricCard
           title="Thực thu đơn hàng"
-          value={stats.collectedValue.toLocaleString('vi-VN')}
+          value={(Number(stats.collectedValue) || 0).toLocaleString('vi-VN')}
           badge={stats.orderValue ? `${Math.round(stats.collectedValue / stats.orderValue * 100)}%` : ''}
           bgColor="#16A34A"
           tooltipText="Số tiền khách hàng đã thanh toán thực tế"
         />
         <MetricCard
           title="Còn phải thu đơn hàng"
-          value={stats.remainingValue.toLocaleString('vi-VN')}
+          value={(Number(stats.remainingValue) || 0).toLocaleString('vi-VN')}
           badge={overdue.count ? `${overdue.count} quá hạn` : ''}
           bgColor="#D97706"
           tooltipText="Công nợ còn phải thu của các đơn hàng"
@@ -650,7 +650,7 @@ export const CRMOverviewModule: React.FC = () => {
           {byDepartment.length ? <BarList rows={byDepartment.map((row) => ({ label: row.label, value: row.value, note: money(row.value) }))} /> : undefined}
         </ChartCard>)}
         {showWidget('Doanh số theo hàng hóa') && (<ChartCard title="Doanh số theo hàng hóa" subtitle="Chưa thuế GTGT" timestamp={timestamp} onReload={() => void loadDashboardData()} emptyType="bar" emptyText="Chưa có doanh số trong kỳ">
-          {byItem.length ? <BarList rows={byItem.map((row) => ({ label: row.label, value: row.value, note: `${money(row.value)}${row.quantity ? ` · ${row.quantity.toLocaleString('vi-VN')}${row.unit ? ` ${row.unit}` : ''}` : ''} · ${row.count} chứng từ` }))} /> : undefined}
+          {byItem.length ? <BarList rows={byItem.map((row) => ({ label: row.label, value: row.value, note: `${money(row.value)}${row.quantity ? ` · ${(Number(row.quantity) || 0).toLocaleString('vi-VN')}${row.unit ? ` ${row.unit}` : ''}` : ''} · ${row.count} chứng từ` }))} /> : undefined}
         </ChartCard>)}
       </div>
 

@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { publicAsset } from '../../utils/publicAsset';
 import {
   CheckCircleOutlined,
   MailOutlined,
@@ -212,7 +213,7 @@ export const AdminSystemModule: React.FC = () => {
       <Card style={{ borderColor: '#D9E4EC', marginTop: 16 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap', alignItems: 'center', marginBottom: 16 }}>
           <div style={{ fontSize: 16, fontWeight: 750, color: 'var(--text-primary, #0F172A)', display: 'flex', alignItems: 'center' }}>
-            <img src="/google.png" alt="Google" style={{ width: 20, height: 20, marginRight: 8, objectFit: 'contain' }} />
+            <img src={publicAsset('/google.png')} alt="Google" style={{ width: 20, height: 20, marginRight: 8, objectFit: 'contain' }} />
             Cấu Hình Đăng Nhập Google SSO
           </div>
           <Tag color={googleConfig.configured ? 'success' : 'warning'}>

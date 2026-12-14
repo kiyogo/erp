@@ -1,3 +1,8 @@
+const publicAsset = (p: string): string => {
+  const b = String((import.meta as any).env?.BASE_URL || '/').replace(/\/+$/, '');
+  return b ? `${b}${p}` : p;
+};
+
 export interface OsWallpaperPreset {
   id: string;
   name: string;
@@ -14,7 +19,7 @@ export const OS_WALLPAPER_PRESETS: OsWallpaperPreset[] = [
     description: 'Hình nền mặc định Windows 11 Bloom tông sáng sắc nét',
     tone: 'light',
     background: '#DCE8F5',
-    backgroundImage: 'url("/os-wallpapers/win11-bloom-light.jpg")',
+    backgroundImage: `url("${publicAsset('/os-wallpapers/win11-bloom-light.jpg')}")`,
   },
   {
     id: 'kiyovn-bloom-dark',
@@ -22,7 +27,7 @@ export const OS_WALLPAPER_PRESETS: OsWallpaperPreset[] = [
     description: 'Hình nền mặc định Windows 11 Bloom chế độ tối',
     tone: 'dark',
     background: '#050D1E',
-    backgroundImage: 'url("/os-wallpapers/win11-bloom-dark.jpg")',
+    backgroundImage: `url("${publicAsset('/os-wallpapers/win11-bloom-dark.jpg')}")`,
   },
   {
     id: 'emerald-dawn',
@@ -30,7 +35,7 @@ export const OS_WALLPAPER_PRESETS: OsWallpaperPreset[] = [
     description: 'Phong cảnh núi đồi bình minh Windows 11 Sunrise',
     tone: 'dark',
     background: '#1C2230',
-    backgroundImage: 'url("/os-wallpapers/win11-theme-c.jpg")',
+    backgroundImage: `url("${publicAsset('/os-wallpapers/win11-theme-c.jpg')}")`,
   },
   {
     id: 'midnight-aurora',
@@ -38,7 +43,7 @@ export const OS_WALLPAPER_PRESETS: OsWallpaperPreset[] = [
     description: 'Hình nền Windows 11 Glow nền tối dịu mắt',
     tone: 'dark',
     background: '#0B1020',
-    backgroundImage: 'url("/os-wallpapers/win11-theme-b.jpg")',
+    backgroundImage: `url("${publicAsset('/os-wallpapers/win11-theme-b.jpg')}")`,
   },
   {
     id: 'ocean-flow',
@@ -46,7 +51,7 @@ export const OS_WALLPAPER_PRESETS: OsWallpaperPreset[] = [
     description: 'Hình nền Windows 11 Flow mềm mại hiện đại',
     tone: 'light',
     background: '#E8EEF5',
-    backgroundImage: 'url("/os-wallpapers/win11-theme-a.jpg")',
+    backgroundImage: `url("${publicAsset('/os-wallpapers/win11-theme-a.jpg')}")`,
   },
   {
     id: 'warm-sand',
@@ -54,7 +59,7 @@ export const OS_WALLPAPER_PRESETS: OsWallpaperPreset[] = [
     description: 'Hình nền Windows 11 Captured Motion sống động',
     tone: 'dark',
     background: '#161C2C',
-    backgroundImage: 'url("/os-wallpapers/win11-theme-d.jpg")',
+    backgroundImage: `url("${publicAsset('/os-wallpapers/win11-theme-d.jpg')}")`,
   },
   {
     id: 'slate-minimal',
@@ -62,7 +67,7 @@ export const OS_WALLPAPER_PRESETS: OsWallpaperPreset[] = [
     description: 'Biến thể Windows 11 Flow sáng dịu nhẹ cho văn phòng',
     tone: 'light',
     background: '#E4ECF5',
-    backgroundImage: 'url("/os-wallpapers/win11-theme-a2.jpg")',
+    backgroundImage: `url("${publicAsset('/os-wallpapers/win11-theme-a2.jpg')}")`,
   },
   {
     id: 'obsidian-pro',
@@ -70,7 +75,7 @@ export const OS_WALLPAPER_PRESETS: OsWallpaperPreset[] = [
     description: 'Biến thể Windows 11 Sunrise sắc nét độ phân giải cao',
     tone: 'dark',
     background: '#111827',
-    backgroundImage: 'url("/os-wallpapers/win11-theme-c2.jpg")',
+    backgroundImage: `url("${publicAsset('/os-wallpapers/win11-theme-c2.jpg')}")`,
   },
 ];
 

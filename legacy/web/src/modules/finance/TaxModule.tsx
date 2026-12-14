@@ -478,19 +478,19 @@ export const TaxModule: React.FC = () => {
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 16 }}>
           <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>Tổng nghĩa vụ theo hồ sơ đã lưu</div>
           <div style={{ fontSize: 22, color: 'var(--text-primary, #0F172A)', marginTop: 4 }}>
-            {totalPayable.toLocaleString('vi-VN')} ₫
+            {(Number(totalPayable) || 0).toLocaleString('vi-VN')} ₫
           </div>
         </div>
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 16 }}>
           <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>Đã ghi nhận trong dữ liệu nội bộ</div>
           <div style={{ fontSize: 22, color: '#16A34A', marginTop: 4 }}>
-            {totalPaid.toLocaleString('vi-VN')} ₫
+            {(Number(totalPaid) || 0).toLocaleString('vi-VN')} ₫
           </div>
         </div>
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 16 }}>
           <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>Nghĩa vụ thuế chờ nộp sắp tới</div>
           <div style={{ fontSize: 22, color: '#D97706', marginTop: 4 }}>
-            {totalPending.toLocaleString('vi-VN')} ₫
+            {(Number(totalPending) || 0).toLocaleString('vi-VN')} ₫
           </div>
         </div>
       </div>
@@ -778,7 +778,7 @@ export const TaxModule: React.FC = () => {
                   key: 'amountPayable',
                   render: (val: number) => (
                     <span style={{ fontSize: 13.5, color: 'var(--text-primary, #0F172A)' }}>
-                      {val.toLocaleString('vi-VN')} ₫
+                      {(Number(val) || 0).toLocaleString('vi-VN')} ₫
                     </span>
                   ),
                 },
@@ -899,9 +899,9 @@ export const TaxModule: React.FC = () => {
             <Button loading={estimating} onClick={calculateFromLaw}>Tính thuế và hạn nộp theo luật</Button>
           </div>
           {estimate && (
-            <Alert type="success" showIcon style={{ marginTop: 12 }} message={`Hạn nộp ${estimate.deadline}${estimate.amountPayable !== undefined ? `, số phải nộp tạm tính ${estimate.amountPayable.toLocaleString('vi-VN')} ₫` : ''}`}
-              description={[estimate.deadlineBasis, estimate.vat && `Thuế đầu ra ${estimate.vat.outputVat.toLocaleString('vi-VN')} ₫, thuế đầu vào được khấu trừ ${estimate.vat.deductibleInputVat.toLocaleString('vi-VN')} ₫.`,
-                estimate.cit && `Lợi nhuận kế toán ${estimate.cit.profit.toLocaleString('vi-VN')} ₫ nhân thuế suất ${estimate.cit.rate * 100}% (${estimate.cit.rateBasis}), đã kê khai trước đó ${estimate.cit.alreadyDeclared.toLocaleString('vi-VN')} ₫.`,
+            <Alert type="success" showIcon style={{ marginTop: 12 }} message={`Hạn nộp ${estimate.deadline}${estimate.amountPayable !== undefined ? `, số phải nộp tạm tính ${(Number(estimate.amountPayable) || 0).toLocaleString('vi-VN')} ₫` : ''}`}
+              description={[estimate.deadlineBasis, estimate.vat && `Thuế đầu ra ${(Number(estimate.vat.outputVat) || 0).toLocaleString('vi-VN')} ₫, thuế đầu vào được khấu trừ ${(Number(estimate.vat.deductibleInputVat) || 0).toLocaleString('vi-VN')} ₫.`,
+                estimate.cit && `Lợi nhuận kế toán ${(Number(estimate.cit.profit) || 0).toLocaleString('vi-VN')} ₫ nhân thuế suất ${estimate.cit.rate * 100}% (${estimate.cit.rateBasis}), đã kê khai trước đó ${(Number(estimate.cit.alreadyDeclared) || 0).toLocaleString('vi-VN')} ₫.`,
                 ...estimate.notes].filter(Boolean).join(' ')} />
           )}
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 20 }}>

@@ -25,7 +25,7 @@ const DEPARTMENT_COLORS = ['#009688', '#0F766E', '#14B8A6', '#D97706', '#16A34A'
 const formatCurrencyCompact = (amount: number) => {
   if (amount >= 1_000_000_000) return `${(amount / 1_000_000_000).toFixed(2)} Tỷ VNĐ`;
   if (amount >= 1_000_000) return `${(amount / 1_000_000).toFixed(1)} Triệu VNĐ`;
-  return `${amount.toLocaleString('vi-VN')} VNĐ`;
+  return `${(Number(amount) || 0).toLocaleString('vi-VN')} VNĐ`;
 };
 
 const parseDate = (value?: string) => {

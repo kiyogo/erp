@@ -301,7 +301,7 @@ export const AssetsModule: React.FC = () => {
   const handleDelete = (asset: ComprehensiveAsset) => {
     Modal.confirm({
       title: 'Xác nhận xóa tài sản khỏi hệ thống?',
-      content: `Bạn có chắc chắn muốn xóa tài sản "${asset.name}" (Mã: ${asset.code}) với nguyên giá ${asset.originalPrice.toLocaleString('vi-VN')} ₫ không? Thao tác này sẽ ghi nhận vào nhật ký kiểm toán.`,
+      content: `Bạn có chắc chắn muốn xóa tài sản "${asset.name}" (Mã: ${asset.code}) với nguyên giá ${(Number(asset.originalPrice) || 0).toLocaleString('vi-VN')} ₫ không? Thao tác này sẽ ghi nhận vào nhật ký kiểm toán.`,
       okText: 'Xác nhận xóa',
       cancelText: 'Hủy bỏ',
       okButtonProps: { danger: true },
@@ -341,14 +341,14 @@ export const AssetsModule: React.FC = () => {
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 16 }}>
           <div style={{ fontSize: 13, color: 'var(--text-muted, #64748B)' }}>Tổng nguyên giá tài sản toàn công ty</div>
           <div style={{ fontSize: 22, color: 'var(--text-primary, #0F172A)', marginTop: 4 }}>
-            {totalOriginalPrice.toLocaleString('vi-VN')} ₫
+            {(Number(totalOriginalPrice) || 0).toLocaleString('vi-VN')} ₫
           </div>
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 16 }}>
           <div style={{ fontSize: 13, color: 'var(--text-muted, #64748B)' }}>Giá trị còn lại</div>
           <div style={{ fontSize: 22, color: '#009688', marginTop: 4 }}>
-            {totalNetBookValue.toLocaleString('vi-VN')} ₫
+            {(Number(totalNetBookValue) || 0).toLocaleString('vi-VN')} ₫
           </div>
         </div>
 
@@ -378,7 +378,7 @@ export const AssetsModule: React.FC = () => {
                     <div key={idx}>
                       <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4, fontSize: 13 }}>
                         <span>{cat.name} ({cat.count} TS)</span>
-                        <span style={{ color }}>{cat.original.toLocaleString('vi-VN')} ₫ ({pct}%)</span>
+                        <span style={{ color }}>{(Number(cat.original) || 0).toLocaleString('vi-VN')} ₫ ({pct}%)</span>
                       </div>
                       <Progress percent={pct} strokeColor={color} showInfo={false} />
                     </div>
@@ -394,10 +394,10 @@ export const AssetsModule: React.FC = () => {
                   <div key={idx} style={{ background: 'var(--bg-surface, #FFFFFF)', padding: '10px 14px', borderRadius: 6, border: '1px solid var(--border-color, #E2E8F0)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                     <div>
                       <span>{d.department}</span>
-                      <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>Nguyên giá: {d.original.toLocaleString('vi-VN')} ₫</div>
+                      <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>Nguyên giá: {(Number(d.original) || 0).toLocaleString('vi-VN')} ₫</div>
                     </div>
                     <div style={{ textAlign: 'right' }}>
-                      <span style={{ color: '#009688', fontSize: 14 }}>{d.net.toLocaleString('vi-VN')} ₫</span>
+                      <span style={{ color: '#009688', fontSize: 14 }}>{(Number(d.net) || 0).toLocaleString('vi-VN')} ₫</span>
                       <div style={{ fontSize: 12, color: '#16A34A' }}>Giá trị còn lại</div>
                     </div>
                   </div>
@@ -541,9 +541,9 @@ export const AssetsModule: React.FC = () => {
                   key: 'val',
                   render: (_: any, r: ComprehensiveAsset) => (
                     <div>
-                      <span style={{ color: 'var(--text-primary, #0F172A)' }}>{r.originalPrice.toLocaleString('vi-VN')} ₫</span>
+                      <span style={{ color: 'var(--text-primary, #0F172A)' }}>{(Number(r.originalPrice) || 0).toLocaleString('vi-VN')} ₫</span>
                       <div style={{ fontSize: 12, color: '#16A34A' }}>
-                        Còn lại: {r.netBookValue.toLocaleString('vi-VN')} ₫
+                        Còn lại: {(Number(r.netBookValue) || 0).toLocaleString('vi-VN')} ₫
                       </div>
                     </div>
                   ),
@@ -793,15 +793,15 @@ export const AssetsModule: React.FC = () => {
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, fontSize: 13 }}>
                 <div>
                   <span style={{ color: 'var(--text-muted, #64748B)' }}>Nguyên giá:</span>
-                  <div style={{ color: 'var(--text-primary, #0F172A)', fontSize: 14 }}>{detailItem.originalPrice.toLocaleString('vi-VN')} ₫</div>
+                  <div style={{ color: 'var(--text-primary, #0F172A)', fontSize: 14 }}>{(Number(detailItem.originalPrice) || 0).toLocaleString('vi-VN')} ₫</div>
                 </div>
                 <div>
                   <span style={{ color: 'var(--text-muted, #64748B)' }}>Giá trị còn lại:</span>
-                  <div style={{ color: '#16A34A', fontSize: 14 }}>{detailItem.netBookValue.toLocaleString('vi-VN')} ₫</div>
+                  <div style={{ color: '#16A34A', fontSize: 14 }}>{(Number(detailItem.netBookValue) || 0).toLocaleString('vi-VN')} ₫</div>
                 </div>
                 <div>
                   <span style={{ color: 'var(--text-muted, #64748B)' }}>Hao mòn lũy kế:</span>
-                  <div style={{ color: '#DC2626' }}>{detailItem.accumulatedDepreciation.toLocaleString('vi-VN')} ₫</div>
+                  <div style={{ color: '#DC2626' }}>{(Number(detailItem.accumulatedDepreciation) || 0).toLocaleString('vi-VN')} ₫</div>
                 </div>
                 <div>
                   <span style={{ color: 'var(--text-muted, #64748B)' }}>Thời hạn trích:</span>
@@ -859,9 +859,9 @@ export const AssetsModule: React.FC = () => {
                     `Model / Seri: ${record.model}`,
                     `Ngay mua: ${record.purchaseDate}`,
                     `Nha cung cap: ${record.supplier}`,
-                    `Nguyen gia: ${record.originalPrice.toLocaleString('vi-VN')} VND`,
-                    `Hao mon luy ke: ${record.accumulatedDepreciation.toLocaleString('vi-VN')} VND`,
-                    `Gia tri con lai: ${record.netBookValue.toLocaleString('vi-VN')} VND`,
+                    `Nguyen gia: ${(Number(record.originalPrice) || 0).toLocaleString('vi-VN')} VND`,
+                    `Hao mon luy ke: ${(Number(record.accumulatedDepreciation) || 0).toLocaleString('vi-VN')} VND`,
+                    `Gia tri con lai: ${(Number(record.netBookValue) || 0).toLocaleString('vi-VN')} VND`,
                     `Nguoi su dung: ${record.assignedTo}`,
                     `Phong ban: ${record.department}`,
                     `Vi tri: ${record.location}`,

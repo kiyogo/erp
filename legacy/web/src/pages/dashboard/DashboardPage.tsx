@@ -70,7 +70,7 @@ export const DashboardPage: React.FC = () => {
   const formatMoney = (amount: number) => {
     if (amount >= 1000000000) return `${(amount / 1000000000).toFixed(2)} tỷ ₫`;
     if (amount >= 1000000) return `${(amount / 1000000).toFixed(1)} tr ₫`;
-    return `${amount.toLocaleString('vi-VN')} ₫`;
+    return `${(Number(amount) || 0).toLocaleString('vi-VN')} ₫`;
   };
 
   const stats = [

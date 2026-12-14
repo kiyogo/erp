@@ -473,11 +473,11 @@ export const GeneralLedgerModule: React.FC<{ subType?: string }> = () => {
   const exportFinancialReport = (code: string) => {
     const cashMovements = accountSummary.filter((item) => /(?:TK\s*)?11[12]/i.test(item.account));
     const reportLines = code === 'account-movements'
-      ? [`Kỳ: ${quarterSummary.startDate} - ${quarterSummary.endDate}`, `Tổng tài khoản có phát sinh: ${accountSummary.length}`, `Tổng phát sinh Nợ: ${quarterDebits.toLocaleString('vi-VN')} VND`, `Tổng phát sinh Có: ${quarterCredits.toLocaleString('vi-VN')} VND`, ...accountSummary.map((item) => `${item.account}: No ${item.debit.toLocaleString('vi-VN')} VND / Co ${item.credit.toLocaleString('vi-VN')} VND`)]
+      ? [`Kỳ: ${quarterSummary.startDate} - ${quarterSummary.endDate}`, `Tổng tài khoản có phát sinh: ${accountSummary.length}`, `Tổng phát sinh Nợ: ${(Number(quarterDebits) || 0).toLocaleString('vi-VN')} VND`, `Tổng phát sinh Có: ${(Number(quarterCredits) || 0).toLocaleString('vi-VN')} VND`, ...accountSummary.map((item) => `${item.account}: No ${(Number(item.debit) || 0).toLocaleString('vi-VN')} VND / Co ${(Number(item.credit) || 0).toLocaleString('vi-VN')} VND`)]
       : code === 'quarter-result'
-      ? [`Kỳ: Quý ${quarterText}/${yearText}`, `Doanh thu tài khoản đầu 5, 7: ${revenue.toLocaleString('vi-VN')} VND`, `Chi phí tài khoản đầu 6, 8: ${expenses.toLocaleString('vi-VN')} VND`, `Kết quả sơ bộ: ${netResult.toLocaleString('vi-VN')} VND`, `Số bút toán: ${quarterLedgerData.length}`]
+      ? [`Kỳ: Quý ${quarterText}/${yearText}`, `Doanh thu tài khoản đầu 5, 7: ${(Number(revenue) || 0).toLocaleString('vi-VN')} VND`, `Chi phí tài khoản đầu 6, 8: ${(Number(expenses) || 0).toLocaleString('vi-VN')} VND`, `Kết quả sơ bộ: ${(Number(netResult) || 0).toLocaleString('vi-VN')} VND`, `Số bút toán: ${quarterLedgerData.length}`]
       : code === 'cash-accounts'
-      ? cashMovements.map((item) => `${item.account}: No ${item.debit.toLocaleString('vi-VN')} VND / Co ${item.credit.toLocaleString('vi-VN')} VND`)
+      ? cashMovements.map((item) => `${item.account}: No ${(Number(item.debit) || 0).toLocaleString('vi-VN')} VND / Co ${(Number(item.credit) || 0).toLocaleString('vi-VN')} VND`)
       : quarterLedgerData.flatMap((item) => getLines(item).map(line => `${item.entryDate} | ${item.voucherCode} | ${item.description} | ${line.account} | No ${Number(line.debit).toLocaleString('vi-VN')} | Co ${Number(line.credit).toLocaleString('vi-VN')} VND`));
     const titles: Record<string, string> = {
       'account-movements': `Bảng tổng hợp phát sinh theo tài khoản · Quý ${quarterText}/${yearText}`,
@@ -560,7 +560,7 @@ export const GeneralLedgerModule: React.FC<{ subType?: string }> = () => {
       title: 'Số tiền phát sinh',
       dataIndex: 'amount',
       key: 'amount',
-      render: (v: number) => <span style={{ color: 'var(--text-primary, #0F172A)', fontSize: 13.5 }}>{v.toLocaleString('vi-VN')} ₫</span>,
+      render: (v: number) => <span style={{ color: 'var(--text-primary, #0F172A)', fontSize: 13.5 }}>{(Number(v) || 0).toLocaleString('vi-VN')} ₫</span>,
     },
     {
       title: 'Trạng thái ghi sổ',
@@ -610,11 +610,11 @@ export const GeneralLedgerModule: React.FC<{ subType?: string }> = () => {
           r.voucherCode,
           r.entryDate,
           r.description,
-          getLines(r).map((l) => `${l.account} (${l.debit > 0 ? `Nợ ${l.debit.toLocaleString('vi-VN')}` : `Có ${l.credit.toLocaleString('vi-VN')}`})`).join('; '),
+          getLines(r).map((l) => `${l.account} (${l.debit > 0 ? `Nợ ${(Number(l.debit) || 0).toLocaleString('vi-VN')}` : `Có ${(Number(l.credit) || 0).toLocaleString('vi-VN')}`})`).join('; '),
           `${Number(r.amount || 0).toLocaleString('vi-VN')} ₫`,
         ],
       })),
-      totalSummary: `Tổng cộng phát sinh: ${totalAmt.toLocaleString('vi-VN')} ₫`,
+      totalSummary: `Tổng cộng phát sinh: ${(Number(totalAmt) || 0).toLocaleString('vi-VN')} ₫`,
     });
   };
 
@@ -649,7 +649,7 @@ export const GeneralLedgerModule: React.FC<{ subType?: string }> = () => {
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 16 }}>
         <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>Tổng giá trị phát sinh trong Sổ Cái</div>
           <div style={{ fontSize: 22, color: '#009688', marginTop: 4 }}>
-            {totalAmount.toLocaleString('vi-VN')} ₫
+            {(Number(totalAmount) || 0).toLocaleString('vi-VN')} ₫
           </div>
         </div>
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 16 }}>
@@ -685,8 +685,8 @@ export const GeneralLedgerModule: React.FC<{ subType?: string }> = () => {
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 14 }}>
             {[
-              { code: 'account-movements', name: 'Bảng tổng hợp phát sinh theo tài khoản', value: `${accountSummary.length} tài khoản · Nợ ${quarterDebits.toLocaleString('vi-VN')} ₫ · Có ${quarterCredits.toLocaleString('vi-VN')} ₫`, status: quarterLedgerData.length ? 'Bút toán đã ghi sổ' : 'Chưa có dữ liệu kỳ này' },
-              { code: 'quarter-result', name: 'Kết quả sơ bộ theo quý', value: `Quý ${quarterText}/${yearText} · ${netResult.toLocaleString('vi-VN')} ₫`, status: quarterLedgerData.length ? 'Bút toán đã ghi sổ' : 'Chưa có dữ liệu kỳ này' },
+              { code: 'account-movements', name: 'Bảng tổng hợp phát sinh theo tài khoản', value: `${accountSummary.length} tài khoản · Nợ ${(Number(quarterDebits) || 0).toLocaleString('vi-VN')} ₫ · Có ${(Number(quarterCredits) || 0).toLocaleString('vi-VN')} ₫`, status: quarterLedgerData.length ? 'Bút toán đã ghi sổ' : 'Chưa có dữ liệu kỳ này' },
+              { code: 'quarter-result', name: 'Kết quả sơ bộ theo quý', value: `Quý ${quarterText}/${yearText} · ${(Number(netResult) || 0).toLocaleString('vi-VN')} ₫`, status: quarterLedgerData.length ? 'Bút toán đã ghi sổ' : 'Chưa có dữ liệu kỳ này' },
               { code: 'cash-accounts', name: 'Phát sinh các tài khoản tiền', value: `${accountSummary.filter((item) => /(?:TK\s*)?11[12]/i.test(item.account)).length} tài khoản 111/112 có phát sinh`, status: quarterLedgerData.length ? 'Chưa phân loại dòng tiền' : 'Chưa có dữ liệu kỳ này' },
               { code: 'general-journal', name: 'Nhật ký chung', value: `${quarterLedgerData.length} bút toán đã ghi sổ · ${accountSummary.length} tài khoản`, status: quarterLedgerData.length ? 'Dữ liệu Sổ Cái' : 'Chưa có dữ liệu kỳ này' },
             ].map((st) => (
@@ -703,9 +703,9 @@ export const GeneralLedgerModule: React.FC<{ subType?: string }> = () => {
           <div className="transparent-table-card">
             <KTable dataSource={accountSummary} columns={[
               { title: 'Tài khoản', dataIndex: 'account', key: 'account' },
-              { title: 'Phát sinh Nợ', dataIndex: 'debit', key: 'debit', render: (value: number) => `${value.toLocaleString('vi-VN')} ₫` },
-              { title: 'Phát sinh Có', dataIndex: 'credit', key: 'credit', render: (value: number) => `${value.toLocaleString('vi-VN')} ₫` },
-              { title: 'Chênh lệch Nợ - Có', key: 'balance', render: (_: any, record: { debit: number; credit: number }) => `${(record.debit - record.credit).toLocaleString('vi-VN')} ₫` },
+              { title: 'Phát sinh Nợ', dataIndex: 'debit', key: 'debit', render: (value: number) => `${(Number(value) || 0).toLocaleString('vi-VN')} ₫` },
+              { title: 'Phát sinh Có', dataIndex: 'credit', key: 'credit', render: (value: number) => `${(Number(value) || 0).toLocaleString('vi-VN')} ₫` },
+              { title: 'Chênh lệch Nợ - Có', key: 'balance', render: (_: any, record: { debit: number; credit: number }) => `${(Number((record.debit - record.credit)) || 0).toLocaleString('vi-VN')} ₫` },
               { title: 'Thao tác', key: 'action', render: (_: any, record: { account: string }) => <Button onClick={() => exportAccountReport(record.account)}>Tải sổ tài khoản</Button> },
             ]} />
           </div>
@@ -788,12 +788,12 @@ export const GeneralLedgerModule: React.FC<{ subType?: string }> = () => {
                   ].map((item, idx) => (
                     <div key={idx} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: 'var(--bg-subtle, #F8FAFC)', padding: '10px 14px', borderRadius: 6, border: '1px solid var(--border-color, #E2E8F0)' }}>
                       <span style={{ fontSize: 13, color: 'var(--text-primary, #0F172A)' }}>{item.step}</span>
-                      <span style={{ color: '#009688', fontSize: 13.5 }}>{item.amount.toLocaleString('vi-VN')} ₫</span>
+                      <span style={{ color: '#009688', fontSize: 13.5 }}>{(Number(item.amount) || 0).toLocaleString('vi-VN')} ₫</span>
                     </div>
                   ))}
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
-                  <Button onClick={() => message.info(`${quarterLedgerData.length} bút toán · Phát sinh Nợ ${quarterDebits.toLocaleString('vi-VN')} ₫ · Phát sinh Có ${quarterCredits.toLocaleString('vi-VN')} ₫`)}>Kiểm tra số dư</Button>
+                  <Button onClick={() => message.info(`${quarterLedgerData.length} bút toán · Phát sinh Nợ ${(Number(quarterDebits) || 0).toLocaleString('vi-VN')} ₫ · Phát sinh Có ${(Number(quarterCredits) || 0).toLocaleString('vi-VN')} ₫`)}>Kiểm tra số dư</Button>
                   {quarterClosed && (
                     <Button onClick={() => { setReopenReason(''); setReopenModalOpen(true); }}>
                       Mở khóa kỳ
@@ -1124,8 +1124,8 @@ export const GeneralLedgerModule: React.FC<{ subType?: string }> = () => {
               />
             </div>
             <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13 }}>
-              <span>Tổng Nợ: {journalLines.reduce((sum, line) => sum + (Number(line.debit) || 0), 0).toLocaleString('vi-VN')} ₫</span>
-              <span>Tổng Có: {journalLines.reduce((sum, line) => sum + (Number(line.credit) || 0), 0).toLocaleString('vi-VN')} ₫</span>
+              <span>Tổng Nợ: {(Number(journalLines.reduce((sum, line) => sum + (Number(line.debit) || 0), 0)) || 0).toLocaleString('vi-VN')} ₫</span>
+              <span>Tổng Có: {(Number(journalLines.reduce((sum, line) => sum + (Number(line.credit) || 0), 0)) || 0).toLocaleString('vi-VN')} ₫</span>
             </div>
           </div>
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 14 }}>

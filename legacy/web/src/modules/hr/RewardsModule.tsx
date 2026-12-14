@@ -325,7 +325,7 @@ export const RewardsModule: React.FC = () => {
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
           <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Tổng quỹ vinh danh &amp; khen thưởng</div>
           <div style={{ fontSize: 24, fontWeight: 400, color: '#16A34A', marginTop: 4 }}>
-            {totalRewardsValue.toLocaleString('vi-VN')} ₫
+            {(Number(totalRewardsValue) || 0).toLocaleString('vi-VN')} ₫
           </div>
         </div>
 

@@ -94,6 +94,7 @@ async function main() {
     KIYOVN_DATA_DIR: path.dirname(SQLITE_PATH || FILES_DIR),
     KIYOVN_DB_PATH: SQLITE_PATH || '',
     KIYOVN_FILES_DIR: FILES_DIR,
+    KIYOVN_MASTER_KEY: process.env.KIYOVN_MASTER_KEY || '5f8e2c9a1b4d7e0f3a6c9b2e5d8f1a4c7b0e3d6a9c2f5b8e1d4a7c0f3b6e9a2d',
     SEED_ADMIN_EMAIL: ADMIN_EMAIL,
     SEED_ADMIN_PASSWORD: ADMIN_PASSWORD,
     SEED_ADMIN_NAME: 'Nguyễn Hoàng Minh (TGĐ Demo)',
@@ -221,7 +222,31 @@ async function main() {
         },
       });
       employees.push({ ...s, id: uRes.user.id });
+      await apiReq(apiBase, `/employees/${uRes.user.id}`, {
+        method: 'PATCH',
+        token,
+        body: {
+          department: s.dept,
+          position: s.pos,
+          status: s.status,
+          joinDate: s.join,
+          salaryBase: s.salary,
+          phone: s.phone,
+        },
+      });
     }
+    await apiReq(apiBase, `/employees/${adminId}`, {
+      method: 'PATCH',
+      token,
+      body: {
+        department: 'Trụ sở chính Hà Nội',
+        position: 'Tổng Giám đốc',
+        status: 'Chính thức',
+        joinDate: '2003-05-15',
+        salaryBase: 78_000_000,
+        phone: '0903210001',
+      },
+    });
     const chiefAccountant = employees[0];
     const demoUserEmp = employees.find((e) => e.email === USER_EMAIL);
     const salesLead = employees[7];
@@ -469,14 +494,19 @@ async function main() {
       }
     }
 
-    // Cash receipts, payments & internal transfers
+    // Cash receipts, payments & internal transfers (including current month 2026-12 for Cash Overview)
     const cashVouchers = [
       { type: 'Thu', date: '2026-01-15', amount: 450_000_000, cp: customers[4], cpType: 'customer', note: 'Thu phí bảo trì hệ thống định kỳ quý I/2026', debit: '112', credit: '511', source: 'bank', acc: banks[0] },
       { type: 'Thu', date: '2026-05-15', amount: 680_000_000, cp: customers[7], cpType: 'customer', note: 'Thu phí tư vấn chuyển đổi số ERP kỷ niệm 23 năm thành lập', debit: '112', credit: '511', source: 'bank', acc: banks[1] },
       { type: 'Thu', date: '2026-08-20', amount: 95_000_000, cp: customers[8], cpType: 'customer', note: 'Thu tiền dịch vụ kiểm định an toàn thông tin bằng tiền mặt', debit: '111', credit: '511', source: 'petty', acc: null },
+      { type: 'Thu', date: '2026-12-04', amount: 1_250_000_000, cp: customers[0], cpType: 'customer', note: 'Thu tiền đợt 2 hợp đồng vận hành trung tâm dữ liệu tháng 12/2026', debit: '112', credit: '511', source: 'bank', acc: banks[0] },
+      { type: 'Thu', date: '2026-12-10', amount: 640_000_000, cp: customers[2], cpType: 'customer', note: 'Thu phí bảo trì hạ tầng mạng lõi quý IV/2026', debit: '112', credit: '511', source: 'bank', acc: banks[1] },
+      { type: 'Thu', date: '2026-12-12', amount: 85_000_000, cp: customers[6], cpType: 'customer', note: 'Thu tiền mặt gói đào tạo vận hành ERP tại chỗ', debit: '111', credit: '511', source: 'petty', acc: null },
       { type: 'Chi', date: '2026-02-28', amount: 185_000_000, cp: suppliers[5], cpType: 'supplier', note: 'Chi phí vận chuyển thiết bị Bắc Nam quý I/2026', debit: '6417', credit: '112', source: 'bank', acc: banks[0] },
       { type: 'Chi', date: '2026-06-15', amount: 320_000_000, cp: suppliers[6], cpType: 'supplier', note: 'Chi phí kiểm toán báo cáo tài chính hợp nhất năm tài chính 2025', debit: '6427', credit: '112', source: 'bank', acc: banks[1] },
       { type: 'Chi', date: '2026-10-05', amount: 28_500_000, cp: suppliers[0], cpType: 'supplier', note: 'Chi văn phòng phẩm và thiết bị hội nghị khách hàng', debit: '6428', credit: '111', source: 'petty', acc: null },
+      { type: 'Chi', date: '2026-12-06', amount: 420_000_000, cp: suppliers[4], cpType: 'supplier', note: 'Thanh toán chi phí thuê mặt bằng và vận hành trung tâm dữ liệu tháng 12/2026', debit: '6427', credit: '112', source: 'bank', acc: banks[0] },
+      { type: 'Chi', date: '2026-12-11', amount: 36_000_000, cp: suppliers[5], cpType: 'supplier', note: 'Chi tiền mặt cước vận chuyển nhanh linh kiện bảo hành tháng 12/2026', debit: '6417', credit: '111', source: 'petty', acc: null },
     ];
     for (const cv of cashVouchers) {
       const { data: cvRes } = await apiReq(apiBase, '/finance/cash-transactions', {
@@ -901,7 +931,44 @@ async function main() {
     await insertCol('finance_equity', 'CD-004', { code: 'CD-004', shareholderName: 'Quỹ Cổ phiếu Ưu đãi Nhân sự ESOP Đại Việt', role: 'Cổ đông nội bộ', shares: 1_200_000, ownershipPct: 10, contributedCapital: 12_000_000_000, joinedDate: '2021-05-15', status: 'ESOP' });
 
     await insertCol('finance_cash_counts', 'KKQ-2026-11', { code: 'KKQ-2026-11', countDate: '2026-11-30', bookBalance: 2_916_500_000, actualBalance: 2_916_500_000, variance: 0, counterName: employees[10].name, checkerName: chiefAccountant.name, status: 'Khớp số liệu' });
-    await insertCol('finance_purchase_requests', 'PR-2026-014', { code: 'PR-2026-014', title: 'Đề xuất mua bổ sung 10 tủ Rack 42U và hệ thống làm mát phòng Lab', department: 'Trung tâm Công nghệ và R&D', requesterId: demoUserEmp.id, requesterName: demoUserEmp.name, supplierId: suppliers[0].key, supplierName: suppliers[0].name, estimatedAmount: 285_000_000, requestDate: '2026-12-04', status: 'Đã phê duyệt' });
+    await insertCol('finance_purchase_requests', 'PR-2026-014', {
+      requestNumber: 'YCMS-2026-014',
+      requestDate: '2026-12-04',
+      deliveryDeadline: '2026-12-28',
+      departmentKey: 'PB-CNTT',
+      departmentName: 'Trung tâm Công nghệ và R&D',
+      requesterId: demoUserEmp.id,
+      requesterName: demoUserEmp.name,
+      supplierKey: suppliers[0].key,
+      supplierName: suppliers[0].name,
+      purpose: 'Mua bổ sung 10 tủ Rack 42U và hệ thống làm mát phòng Lab AI Hòa Lạc',
+      notes: 'Ưu tiên giao hàng trước kỳ kiểm kê cuối năm 2026',
+      estimatedTotal: 285_000_000,
+      status: 'Đã xác định nhà cung cấp',
+      items: [
+        { itemName: 'Tủ Rack 42U chuẩn Data Center kèm PDU', unit: 'Tủ', quantity: 10, estimatedUnitPrice: 22_500_000 },
+        { itemName: 'Bộ cảm biến nhiệt độ & độ ẩm thông minh phòng máy chủ', unit: 'Bộ', quantity: 6, estimatedUnitPrice: 10_000_000 },
+      ],
+    });
+    await insertCol('finance_purchase_requests', 'PR-2026-015', {
+      requestNumber: 'YCMS-2026-015',
+      requestDate: '2026-12-10',
+      deliveryDeadline: '2027-01-10',
+      departmentKey: 'NM-BN',
+      departmentName: 'Nhà máy Thiết bị Bắc Ninh',
+      requesterId: employees[5].id,
+      requesterName: employees[5].name,
+      supplierKey: '',
+      supplierName: '',
+      purpose: 'Bổ sung vật tư cảm biến quang học và bộ nguồn dự phòng dây chuyền SMT',
+      notes: 'Đang lấy báo giá cạnh tranh từ 3 nhà cung cấp',
+      estimatedTotal: 164_000_000,
+      status: 'Chờ xác định nhà cung cấp',
+      items: [
+        { itemName: 'Cảm biến quang học công nghiệp Omron', unit: 'Bộ', quantity: 20, estimatedUnitPrice: 4_200_000 },
+        { itemName: 'Bộ nguồn công nghiệp 24V-40A dự phòng', unit: 'Bộ', quantity: 16, estimatedUnitPrice: 5_000_000 },
+      ],
+    });
     await insertCol('finance_einvoice_templates', 'TPL-1C26TDV', { code: 'TPL-1C26TDV', name: 'Hóa đơn GTGT chuẩn NĐ 70/2025 - Đại Việt KIYO', series: '1C26TDV', formNo: '1', status: 'Đang sử dụng' });
 
     // Payroll sheets & employee payslips (2026-10, 2026-11)
@@ -950,8 +1017,29 @@ async function main() {
     ];
     for (const a of assetList) {
       const key = randomUUID();
-      await insertCol('asset_items', key, { ...a, netBookValue: a.originalPrice - a.accumulatedDepreciation, purchaseDate: '2024-01-15' });
-      await insertCol('asset_depreciations', `KH-${a.code}`, { assetKey: key, assetCode: a.code, assetName: a.name, category: a.category, department: a.department, originalCost: a.originalPrice, accumulatedDepreciation: a.accumulatedDepreciation, lifeMonths: a.depreciationMonths, depreciationMethod: 'Đường thẳng', costAccount: 'Nợ 6421 (CP Quản lý CNTT)', assetAccount: 'Có 2141 (Hao mòn TSCĐ hữu hình)', startDate: '2024-02-01', status: 'Đang trích khấu hao' });
+      const netVal = a.originalPrice - a.accumulatedDepreciation;
+      const monthlyDeprec = Math.round(a.originalPrice / Math.max(1, a.depreciationMonths));
+      await insertCol('asset_items', key, { ...a, netBookValue: netVal, purchaseDate: '2024-01-15' });
+      await insertCol('asset_depreciations', `KH-${a.code}`, {
+        assetKey: key,
+        assetCode: a.code,
+        assetName: a.name,
+        category: a.category,
+        department: a.department,
+        originalCost: a.originalPrice,
+        accumulatedDepreciation: a.accumulatedDepreciation,
+        monthlyDeprec,
+        netBookValue: netVal,
+        lifeMonths: a.depreciationMonths,
+        depreciatedMonths: Math.min(a.depreciationMonths, Math.round(a.accumulatedDepreciation / Math.max(1, monthlyDeprec))),
+        lastDepreciatedPeriod: '2026-11',
+        depreciationMethod: 'Đường thẳng',
+        costAccount: 'Nợ 6421 (CP Quản lý CNTT)',
+        assetAccount: 'Có 2141 (Hao mòn TSCĐ hữu hình)',
+        startDate: '2024-02-01',
+        status: 'Đang trích khấu hao',
+        scheduleList: [],
+      });
     }
     await insertCol('asset_allocations', 'CP-TS-2026-01', { code: 'CP-TS-2026-01', assetCode: 'TS-IT-006', assetName: 'MacBook Pro 16 M4 Max - Kỹ sư trưởng', employeeId: demoUserEmp.id, employeeName: demoUserEmp.name, department: demoUserEmp.dept, allocatedDate: '2026-03-01', status: 'Đang sử dụng' });
     await insertCol('asset_transfers', 'DC-TS-2026-01', { code: 'DC-TS-2026-01', assetCode: 'TS-IT-007', assetName: 'Hệ thống hội nghị truyền hình Cisco Room Kit Pro', fromDepartment: 'Trụ sở chính Hà Nội', toDepartment: 'Chi nhánh TP. Hồ Chí Minh', transferDate: '2026-05-10', status: 'Đã bàn giao' });
@@ -959,7 +1047,7 @@ async function main() {
     await insertCol('asset_repairs', 'SC-TS-2026-01', { code: 'SC-TS-2026-01', assetCode: 'TSCD-004', assetName: 'Hệ thống điều hòa trung tâm VRV', requesterId: employees[3].id, requester: employees[3].name, department: 'Trụ sở chính Hà Nội', cost: 18_500_000, status: 'Hoàn tất' });
     await insertCol('asset_audits', 'KK-TS-2026-01', { code: 'KK-TS-2026-01', title: 'Kiểm kê tài sản cố định cuối năm 2026', department: 'Toàn công ty', auditDate: '2026-12-10', matchedCount: 8, missingCount: 0, status: 'Đã hoàn thành' });
     await insertCol('asset_systems', 'LIC-M365-2026', { softwareName: 'Microsoft 365 Enterprise E3', vendor: 'Microsoft Corporation', productKey: 'M365-DVKIYO-2026-ENT', seatsAllocated: 21, seatsTotal: 30, billingCycle: 'Hàng năm', cost: 280_000_000, expiryDate: '2027-05-15', status: 'Còn hiệu lực' });
-    await insertCol('asset_consumables', 'TH-2026-01', { code: 'TH-2026-01', name: 'Mực in Laser HP 89A chính hãng', unit: 'Hộp', quantity: 24, department: 'Phòng Hành chính Nhân sự', status: 'Còn hàng' });
+    await insertCol('asset_consumables', 'TH-2026-01', { code: 'TH-2026-01', name: 'Mực in Laser HP 89A chính hãng', unit: 'Hộp', quantity: 24, unitPrice: 1_850_000, minQuantity: 5, department: 'Phòng Hành chính Nhân sự', status: 'Còn hàng' });
     await insertCol('asset_materials', 'VT-2026-01', { code: 'VT-2026-01', name: 'Ổ cứng NVMe Enterprise 3.84TB dự phòng bảo hành', unit: 'Chiếc', quantity: 12, unitPrice: 18_500_000, status: 'Sẵn sàng' });
     await insertCol('asset_todos', 'CV-TS-01', { title: 'Hiệu chuẩn định kỳ cảm biến nhiệt phòng Server Hòa Lạc', assignee: demoUserEmp.name, dueDate: '2026-12-28', status: 'Đang thực hiện' });
 
@@ -993,7 +1081,7 @@ async function main() {
     await insertCol('attendance_shift_assignments', 'PC-2026-12', { code: 'PC-2026-12', title: 'Phân ca Hành chính Tháng 12/2026', shiftCode: 'CA-HC', department: 'Toàn công ty', startDate: '2026-12-01', endDate: '2026-12-31', employeeCount: employees.length, status: 'Đang áp dụng' });
     await insertCol('attendance_leave_summary', `PN-2026-${demoUserEmp.code}`, { employeeId: demoUserEmp.id, employeeCode: demoUserEmp.code, employeeName: demoUserEmp.name, department: demoUserEmp.dept, year: 2026, entitlement: 14, used: 6, remaining: 8 });
     await insertCol('leave_requests', 'NP-2026-042', { code: 'NP-2026-042', employeeId: demoUserEmp.id, employeeName: demoUserEmp.name, department: demoUserEmp.dept, leaveType: 'Nghỉ phép năm', fromDate: '2026-12-24', toDate: '2026-12-25', days: 2, reason: 'Giải quyết việc gia đình cuối năm', status: 'Chờ duyệt' }, demoUserEmp.id);
-    await insertCol('attendance_overtime', 'OT-2026-019', { code: 'OT-2026-019', employeeId: demoUserEmp.id, employeeName: demoUserEmp.name, department: demoUserEmp.dept, date: '2026-12-06', hours: 4, multiplier: 2, reason: 'Nâng cấp chuyển đổi hệ thống máy chủ khách hàng cuối tuần', status: 'Đã duyệt' }, demoUserEmp.id);
+    await insertCol('attendance_overtime', 'OT-2026-019', { code: 'OT-2026-019', employeeId: demoUserEmp.id, employeeName: demoUserEmp.name, department: demoUserEmp.dept, date: '2026-12-06', hours: 4, totalHours: 4, baseHourlyRate: 185_000, multiplier: 2, estimatedPay: 1_480_000, reason: 'Nâng cấp chuyển đổi hệ thống máy chủ khách hàng cuối tuần', status: 'Đã duyệt' }, demoUserEmp.id);
     await insertCol('attendance_timesheet_summary', `BCC-2026-11-${demoUserEmp.code}`, { period: '2026-11', employeeId: demoUserEmp.id, employeeCode: demoUserEmp.code, employeeName: demoUserEmp.name, department: demoUserEmp.dept, standardDays: 22, workedDays: 22, otHours: 8, leaveDays: 0, status: 'Đã khóa công' });
     await insertCol('hr_employee_history', 'BD-2023-001', { code: 'BD-2023-001', employeeId: chiefAccountant.id, employeeName: chiefAccountant.name, eventType: 'Kỷ niệm 20 năm cống hiến & Điều chỉnh bậc lương', effectiveDate: '2023-06-01', department: chiefAccountant.dept, position: chiefAccountant.pos, signer: adminName, status: 'Đã ban hành' });
     await insertCol('hr_onboarding_tasks', 'OB-2026-01', { code: 'OB-2026-01', employeeId: employees[18].id, employeeName: employees[18].name, department: employees[18].dept, progress: 75, mentorName: demoUserEmp.name, status: 'Đang hội nhập' });
@@ -1004,7 +1092,7 @@ async function main() {
     await insertCol('hr_training_courses', 'DT-2026-01', { code: 'DT-2026-01', title: 'Cập nhật Thông tư 99/2025/TT-BTC và Luật Thuế GTGT 48/2024', trainer: 'Big4 Việt Nam Academy', department: 'Phòng Tài chính Kế toán', participants: 8, startDate: '2026-02-15', status: 'Đã hoàn thành' });
     await insertCol('hr_rewards', 'KT-2026-23Y', { code: 'KT-2026-23Y', title: 'Giải thưởng Cống hiến 23 năm Thành lập Tập đoàn Đại Việt KIYO', employeeId: chiefAccountant.id, employeeName: chiefAccountant.name, amount: 30_000_000, date: '2026-05-15', status: 'Đã trao thưởng' });
     await insertCol('insurance_regimes', 'BH-2026-01', { code: 'BH-2026-01', employeeId: demoUserEmp.id, employeeName: demoUserEmp.name, socialInsuranceNo: '0119002389', salaryBasis: 28_000_000, rateCompany: 21.5, rateEmployee: 10.5, status: 'Đang tham gia' });
-    await insertCol('business_travels', 'CT-2026-08', { code: 'CT-2026-08', employeeId: salesLead.id, employeeName: salesLead.name, department: salesLead.dept, destination: 'TP. Hồ Chí Minh & Đà Nẵng', fromDate: '2026-12-16', toDate: '2026-12-19', budget: 18_000_000, purpose: 'Ký kết phụ lục gia hạn hợp đồng năm 2027 với khách hàng Miền Nam', status: 'Đã duyệt' });
+    await insertCol('business_travels', 'CT-2026-08', { code: 'CT-2026-08', employeeId: salesLead.id, employeeName: salesLead.name, department: salesLead.dept, destination: 'TP. Hồ Chí Minh & Đà Nẵng', fromDate: '2026-12-16', toDate: '2026-12-19', budget: 18_000_000, budgetEstimated: 18_000_000, advanceAmount: 10_000_000, purpose: 'Ký kết phụ lục gia hạn hợp đồng năm 2027 với khách hàng Miền Nam', status: 'Đã duyệt' });
 
     // 8g. Plans/OKRs, Tasks (SQL `tasks`), Documents (SQL `documents` + `doc_archives` + `doc_notes`), Workflows, Tickets, CRM Loyalty/Promotions
     await insertCol('plan_okrs', 'OKR-2026-01', { code: 'OKR-2026-01', title: 'Đạt doanh thu hợp nhất 250 tỷ VND cột mốc 23 năm thành lập', pillar: 'Tài chính', owner: adminName, progress: 92, startDate: '2026-01-01', endDate: '2026-12-31', status: 'Đang tiến triển tốt' });

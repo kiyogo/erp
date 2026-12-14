@@ -317,7 +317,7 @@ export const WorkflowSettingsModule: React.FC = () => {
                 width: 260,
                 render: (_: any, r: BudgetMatrixTier) => (
                   <div style={{ fontSize: 12.5, fontWeight: 400, color: '#16A34A' }}>
-                    {r.minAmount.toLocaleString('vi-VN')} ₫ ➔ {r.maxAmount.toLocaleString('vi-VN')} ₫
+                    {(Number(r.minAmount) || 0).toLocaleString('vi-VN')} ₫ ➔ {(Number(r.maxAmount) || 0).toLocaleString('vi-VN')} ₫
                   </div>
                 ),
               },

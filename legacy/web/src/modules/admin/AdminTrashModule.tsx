@@ -126,7 +126,7 @@ export const AdminTrashModule: React.FC = () => {
       <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, overflow: 'hidden' }}>
         <KTable dataSource={items} columns={columns} rowKey="id" pagination={false} locale={{ emptyText: loading ? 'Đang tải thùng rác...' : 'Thùng rác đang trống.' }} />
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap', padding: '12px 14px' }}>
-          <span style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>{total ? `Hiển thị ${(page - 1) * pageSize + 1}–${Math.min(page * pageSize, total)} trên ${total.toLocaleString('vi-VN')} bản ghi` : 'Không có bản ghi'}</span>
+          <span style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>{total ? `Hiển thị ${(page - 1) * pageSize + 1}–${Math.min(page * pageSize, total)} trên ${(Number(total) || 0).toLocaleString('vi-VN')} bản ghi` : 'Không có bản ghi'}</span>
           <Pagination current={page} pageSize={pageSize} total={total} showSizeChanger disabled={loading || Boolean(busyItemId)} onChange={(nextPage, nextSize) => { setPage(nextPage); setPageSize(nextSize); }} />
         </div>
       </div>

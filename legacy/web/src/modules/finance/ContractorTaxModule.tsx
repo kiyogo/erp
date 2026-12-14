@@ -9,7 +9,7 @@ import { PartnerNameField } from './FinanceMasterSelects';
 import { CasualIncomeModule } from './CasualIncomeModule';
 
 const money = (value: number) => `${Math.round(value).toLocaleString('vi-VN')} ₫`;
-const percent = (value: number) => `${(value * 100).toLocaleString('vi-VN')}%`;
+const percent = (value: number) => `${(Number((value * 100)) || 0).toLocaleString('vi-VN')}%`;
 const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
 
 /** Thuế nhà thầu nước ngoài do doanh nghiệp khấu trừ, nộp thay theo tỷ lệ % trên doanh thu (mẫu 01/NTNN). */

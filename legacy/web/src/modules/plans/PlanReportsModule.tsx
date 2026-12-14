@@ -173,13 +173,13 @@ export const PlanReportsModule: React.FC = () => {
       title: 'Ngân sách phê duyệt',
       dataIndex: 'approvedBudget',
       key: 'approvedBudget',
-      render: (val: number | null) => <span style={{ fontWeight: 400 }}>{val === null ? 'Chưa có dữ liệu' : `${val.toLocaleString('vi-VN')} ₫`}</span>,
+      render: (val: number | null) => <span style={{ fontWeight: 400 }}>{val === null ? 'Chưa có dữ liệu' : `${(Number(val) || 0).toLocaleString('vi-VN')} ₫`}</span>,
     },
     {
       title: 'Chi phí thực tế',
       dataIndex: 'actualSpent',
       key: 'actualSpent',
-      render: (val: number | null) => <span style={{ fontWeight: 400, color: 'var(--text-secondary, #475569)' }}>{val === null ? 'Chưa có dữ liệu' : `${val.toLocaleString('vi-VN')} ₫`}</span>,
+      render: (val: number | null) => <span style={{ fontWeight: 400, color: 'var(--text-secondary, #475569)' }}>{val === null ? 'Chưa có dữ liệu' : `${(Number(val) || 0).toLocaleString('vi-VN')} ₫`}</span>,
     },
     {
       title: 'Chênh lệch tiết kiệm',
@@ -187,7 +187,7 @@ export const PlanReportsModule: React.FC = () => {
       key: 'variance',
       render: (val: number | null) => (
         <span style={{ color: val === null ? '#64748B' : val >= 0 ? '#16A34A' : '#DC2626', fontWeight: 400 }}>
-          {val === null ? 'Chưa có dữ liệu' : val >= 0 ? `Còn ${val.toLocaleString('vi-VN')} ₫` : `Vượt ${Math.abs(val).toLocaleString('vi-VN')} ₫`}
+          {val === null ? 'Chưa có dữ liệu' : val >= 0 ? `Còn ${(Number(val) || 0).toLocaleString('vi-VN')} ₫` : `Vượt ${Math.abs(val).toLocaleString('vi-VN')} ₫`}
         </span>
       ),
     },
@@ -250,7 +250,7 @@ export const PlanReportsModule: React.FC = () => {
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
           <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Chênh lệch ngân sách</div>
           <div style={{ fontSize: 24, fontWeight: 400, color: totalVariance >= 0 ? '#16A34A' : '#DC2626', marginTop: 4 }}>
-            {varianceDepartments ? `${totalVariance.toLocaleString('vi-VN')} ₫` : 'Chưa có dữ liệu'}
+            {varianceDepartments ? `${(Number(totalVariance) || 0).toLocaleString('vi-VN')} ₫` : 'Chưa có dữ liệu'}
           </div>
         </div>
 
@@ -375,17 +375,17 @@ export const PlanReportsModule: React.FC = () => {
               <div style={{ padding: 12, background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8 }}>
                 <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)' }}>Ngân sách kế hoạch</div>
                 <div style={{ fontSize: 16, fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginTop: 4 }}>
-                  {selectedItem.approvedBudget === null ? 'Chưa có dữ liệu' : `${selectedItem.approvedBudget.toLocaleString('vi-VN')} ₫`}
+                  {selectedItem.approvedBudget === null ? 'Chưa có dữ liệu' : `${(Number(selectedItem.approvedBudget) || 0).toLocaleString('vi-VN')} ₫`}
                 </div>
                 <div style={{ fontSize: 11, color: '#16A34A', marginTop: 2 }}>
-                  Chênh lệch: {selectedItem.variance === null ? 'Chưa có dữ liệu' : `${selectedItem.variance.toLocaleString('vi-VN')} ₫`}
+                  Chênh lệch: {selectedItem.variance === null ? 'Chưa có dữ liệu' : `${(Number(selectedItem.variance) || 0).toLocaleString('vi-VN')} ₫`}
                 </div>
               </div>
 
               <div style={{ padding: 12, background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8 }}>
                 <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)' }}>Thực tế giải ngân</div>
                 <div style={{ fontSize: 16, fontWeight: 400, color: '#009688', marginTop: 4 }}>
-                  {selectedItem.actualSpent === null ? 'Chưa có dữ liệu' : `${selectedItem.actualSpent.toLocaleString('vi-VN')} ₫`}
+                  {selectedItem.actualSpent === null ? 'Chưa có dữ liệu' : `${(Number(selectedItem.actualSpent) || 0).toLocaleString('vi-VN')} ₫`}
                 </div>
                 <div style={{ fontSize: 11, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>
                   {selectedItem.actualSpent !== null && selectedItem.approvedBudget !== null && selectedItem.approvedBudget > 0
@@ -440,7 +440,7 @@ export const PlanReportsModule: React.FC = () => {
                       <Tag color={prj.status === 'Hoàn thành' ? 'success' : 'processing'}>{prj.status}</Tag>
                     </div>
                     <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11.5, color: 'var(--text-muted, #64748B)', marginTop: 8 }}>
-                      <span>Ngân sách kế hoạch: <span>{prj.budget === null ? 'Chưa có dữ liệu' : `${prj.budget.toLocaleString('vi-VN')} ₫`}</span></span>
+                      <span>Ngân sách kế hoạch: <span>{prj.budget === null ? 'Chưa có dữ liệu' : `${(Number(prj.budget) || 0).toLocaleString('vi-VN')} ₫`}</span></span>
                     </div>
                   </div>
                 ))}
@@ -515,8 +515,8 @@ export const PlanReportsModule: React.FC = () => {
             { title: 'Đơn vị', dataIndex: 'department', key: 'department' },
             { title: 'Ngày lưu', dataIndex: 'generatedAt', key: 'generatedAt', render: (value: string) => value ? new Date(value).toLocaleString('vi-VN') : 'Chưa ghi nhận' },
             { title: 'Kế hoạch', key: 'plans', render: (_: unknown, item: PlanReportRow) => `${item.completedPlans} / ${item.totalPlans}` },
-            { title: 'Ngân sách', dataIndex: 'approvedBudget', key: 'approvedBudget', render: (value: number | null) => value === null ? 'Chưa có dữ liệu' : `${value.toLocaleString('vi-VN')} ₫` },
-            { title: 'Đã chi', dataIndex: 'actualSpent', key: 'actualSpent', render: (value: number | null) => value === null ? 'Chưa có dữ liệu' : `${value.toLocaleString('vi-VN')} ₫` },
+            { title: 'Ngân sách', dataIndex: 'approvedBudget', key: 'approvedBudget', render: (value: number | null) => value === null ? 'Chưa có dữ liệu' : `${(Number(value) || 0).toLocaleString('vi-VN')} ₫` },
+            { title: 'Đã chi', dataIndex: 'actualSpent', key: 'actualSpent', render: (value: number | null) => value === null ? 'Chưa có dữ liệu' : `${(Number(value) || 0).toLocaleString('vi-VN')} ₫` },
           ]}
         />
       </Modal>

@@ -7,8 +7,8 @@ import { dataService } from '../../services/dataService';
 import { getFiscalQuarterDates, getFiscalQuarterPeriod } from './ledgerCalculations';
 import { quarterOptionsForFiscalYear, summarizeAnalysisPeriod, summarizeBudgetComparison, summarizeOutstandingDocuments, type AnalysisBudget, type AnalysisLedgerEntry } from './financeAnalysisRules';
 
-const money = (value: number | null) => value === null ? 'Chưa đủ dữ liệu' : `${value.toLocaleString('vi-VN')} ₫`;
-const percent = (value: number | null) => value === null ? 'Chưa đủ dữ liệu' : `${(value * 100).toLocaleString('vi-VN', { maximumFractionDigits: 2 })}%`;
+const money = (value: number | null) => value === null ? 'Chưa đủ dữ liệu' : `${(Number(value) || 0).toLocaleString('vi-VN')} ₫`;
+const percent = (value: number | null) => value === null ? 'Chưa đủ dữ liệu' : `${(Number((value * 100)) || 0).toLocaleString('vi-VN', { maximumFractionDigits: 2 })}%`;
 
 export const FinanceAnalysisModule: React.FC = () => {
   const [ledger, setLedger] = useState<AnalysisLedgerEntry[]>([]);
@@ -131,7 +131,7 @@ export const FinanceAnalysisModule: React.FC = () => {
           <Metric title="Thực thu" value={money(current?.cashIn ?? null)} compare={compare(current?.cashIn ?? null, prior?.cashIn ?? null)} />
           <Metric title="Thực chi" value={money(current?.cashOut ?? null)} compare={compare(current?.cashOut ?? null, prior?.cashOut ?? null)} />
           <Metric title="Dòng tiền thuần" value={money(current?.netCash ?? null)} compare={compare(current?.netCash ?? null, prior?.netCash ?? null)} />
-          <Metric title="Số phiếu trong kỳ" value={current ? current.cashTransactionCount.toLocaleString('vi-VN') : 'Chưa đủ dữ liệu'} compare={current ? `Sổ Cái: ${current.entryCount.toLocaleString('vi-VN')} bút toán` : 'Chưa đủ dữ liệu'} />
+          <Metric title="Số phiếu trong kỳ" value={current ? (Number(current.cashTransactionCount) || 0).toLocaleString('vi-VN') : 'Chưa đủ dữ liệu'} compare={current ? `Sổ Cái: ${(Number(current.entryCount) || 0).toLocaleString('vi-VN')} bút toán` : 'Chưa đủ dữ liệu'} />
         </div>
       </section>
 
@@ -196,7 +196,7 @@ function getQuarterRange(period: string, startMonth: number, startDay: number) {
 function compare(current: number | null, previous: number | null) {
   if (current === null || previous === null) return 'Chưa đủ dữ liệu để so sánh';
   const change = current - previous;
-  return `${change > 0 ? '+' : ''}${change.toLocaleString('vi-VN')} ₫ so với kỳ trước`;
+  return `${change > 0 ? '+' : ''}${(Number(change) || 0).toLocaleString('vi-VN')} ₫ so với kỳ trước`;
 }
 
 function Metric({ title, value, compare: comparison }: { title: string; value: string; compare: string }) {

@@ -45,7 +45,7 @@ h1{text-align:center;margin:10px 0 2px;font-size:20px}.date{text-align:center;fo
 ${line(partyLabel, party)}
 ${line('Địa chỉ', transaction.counterpartyAddress || '')}
 ${line(isReceipt ? 'Lý do nộp' : 'Lý do chi', transaction.category + (transaction.note ? ` - ${transaction.note}` : ''))}
-<p>Số tiền: <span class="amount">${escapeHtml(transaction.amount.toLocaleString('vi-VN'))} đồng</span> (Viết bằng chữ): <span class="value">${escapeHtml(words)}</span></p>
+<p>Số tiền: <span class="amount">${escapeHtml((Number(transaction.amount) || 0).toLocaleString('vi-VN'))} đồng</span> (Viết bằng chữ): <span class="value">${escapeHtml(words)}</span></p>
 ${line('Kèm theo', `${transaction.attachmentCount || 0} chứng từ gốc${transaction.sourceDocument ? ` (${transaction.sourceDocument})` : ''}${transaction.reference ? `, tham chiếu ${transaction.reference}` : ''}`)}
 <p>Đã nhận đủ số tiền (viết bằng chữ): ${isReceipt ? `<span class="value">${escapeHtml(words)}</span>` : '.................................'}</p>
 <p style="text-align:right;font-style:italic">${escapeHtml(dateParts(transaction.voucherDate || transaction.date))}</p>

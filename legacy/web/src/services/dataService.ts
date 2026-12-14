@@ -1749,7 +1749,7 @@ class DataService {
       const detail = error?.response?.data?.message || error?.message || 'Không thể lưu phiếu thu chi.';
       this.saveFailureListeners.forEach((listener) => listener(detail));
     });
-    this.logAction('Thêm mới', 'Tài chính', `Lập phiếu ${trx.type}: ${trx.code} (${trx.amount.toLocaleString()} ₫)`);
+    this.logAction('Thêm mới', 'Tài chính', `Lập phiếu ${trx.type}: ${trx.code} (${(Number(trx.amount) || 0).toLocaleString()} ₫)`);
     return newTrx;
   }
 

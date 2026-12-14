@@ -604,7 +604,7 @@ export const IncidentsModule: React.FC = () => {
                   </div>
                   <div style={{ fontSize: 12.5, display: 'grid', gap: 4 }}>
                     <div>Phát hiện: <span>{formatIncidentTimestamp(breach.discoveredAt)}</span>; hạn thông báo cơ quan có thẩm quyền: <span>{formatIncidentTimestamp(breach.notificationDeadline)}</span>{state === 'pending' ? ` (còn khoảng ${Math.max(left, 0)} giờ)` : ''}</div>
-                    <div>Dữ liệu: {breach.dataCategories}; {breach.dataSubjectsCount.toLocaleString('vi-VN')} chủ thể{breach.sensitive ? '; có dữ liệu nhạy cảm' : ''}</div>
+                    <div>Dữ liệu: {breach.dataCategories}; {(Number(breach.dataSubjectsCount) || 0).toLocaleString('vi-VN')} chủ thể{breach.sensitive ? '; có dữ liệu nhạy cảm' : ''}</div>
                     <div>Đã thông báo cơ quan: <span>{formatIncidentTimestamp(breach.authorityNotifiedAt, 'Chưa thông báo')}</span></div>
                     <div>Đã thông báo chủ thể dữ liệu: <span>{formatIncidentTimestamp(breach.subjectsNotifiedAt, 'Chưa thông báo')}</span></div>
                   </div>

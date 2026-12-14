@@ -130,7 +130,7 @@ export const InternalTransferModule: React.FC = () => {
     for (const text of [
       `Mã: ${selectedTransfer.transferCode}`, `Ngày: ${selectedTransfer.transferDate} ${selectedTransfer.time || ''}`,
       `Nguồn: ${selectedTransfer.sourceAccount}`, `Đích: ${selectedTransfer.destinationAccount}`,
-      `Số tiền: ${selectedTransfer.amount.toLocaleString('vi-VN')} ₫; Phí thực tế: ${(selectedTransfer.fee || 0).toLocaleString('vi-VN')} ₫`,
+      `Số tiền: ${(Number(selectedTransfer.amount) || 0).toLocaleString('vi-VN')} ₫; Phí thực tế: ${(selectedTransfer.fee || 0).toLocaleString('vi-VN')} ₫`,
       `Nội dung: ${selectedTransfer.purpose}`, `Người ghi sổ: ${selectedTransfer.executor || 'Chưa xác minh'}`,
       `Trạng thái: ${selectedTransfer.status === 'Đã hủy' ? 'Đã hủy' : selectedTransfer.ledgerRecorded ? 'Đã ghi sổ nội bộ' : 'Lệnh cũ chưa đối chiếu'}`,
       ...(selectedTransfer.canceledAt ? [`Người hủy: ${selectedTransfer.canceledBy}; ${selectedTransfer.canceledAt}`, `Lý do: ${selectedTransfer.cancelReason}`] : []),
@@ -196,9 +196,9 @@ export const InternalTransferModule: React.FC = () => {
       render: (v: number, record: EnterpriseInternalTransferRecord) => (
         <div>
           <span style={{ color: 'var(--text-primary, #0F172A)', fontSize: 14 }}>
-            {v.toLocaleString('vi-VN')} ₫
+            {(Number(v) || 0).toLocaleString('vi-VN')} ₫
           </span>
-          {record.fee > 0 && <div style={{ fontSize: 11, color: 'var(--text-muted, #64748B)' }}>Phí: {record.fee.toLocaleString()} ₫</div>}
+          {record.fee > 0 && <div style={{ fontSize: 11, color: 'var(--text-muted, #64748B)' }}>Phí: {(Number(record.fee) || 0).toLocaleString()} ₫</div>}
         </div>
       ),
       sorter: (a: EnterpriseInternalTransferRecord, b: EnterpriseInternalTransferRecord) => a.amount - b.amount,
@@ -247,7 +247,7 @@ export const InternalTransferModule: React.FC = () => {
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
           <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>Tổng luân chuyển vốn đã ghi sổ</div>
           <div style={{ fontSize: 24, color: '#009688', marginTop: 4 }}>
-            {totalTransferred.toLocaleString('vi-VN')} ₫
+            {(Number(totalTransferred) || 0).toLocaleString('vi-VN')} ₫
           </div>
         </div>
 
@@ -268,7 +268,7 @@ export const InternalTransferModule: React.FC = () => {
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
           <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>Chi phí chuyển tiền phát sinh</div>
           <div style={{ fontSize: 24, color: '#009688', marginTop: 4 }}>
-            {totalFees.toLocaleString('vi-VN')} ₫
+            {(Number(totalFees) || 0).toLocaleString('vi-VN')} ₫
           </div>
         </div>
       </div>
@@ -353,12 +353,12 @@ export const InternalTransferModule: React.FC = () => {
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
             <Form.Item name="sourceAccount" label="Tài khoản nguồn" rules={[{ required: true }]}>
               <Select
-                options={accounts.filter(account => account.status === 'Đang hoạt động').map(account => ({ label: `${account.name} - ${account.balance.toLocaleString('vi-VN')} ₫`, value: account.key }))}
+                options={accounts.filter(account => account.status === 'Đang hoạt động').map(account => ({ label: `${account.name} - ${(Number(account.balance) || 0).toLocaleString('vi-VN')} ₫`, value: account.key }))}
               />
             </Form.Item>
             <Form.Item name="destinationAccount" label="Tài khoản đích" rules={[{ required: true }]}>
               <Select
-                options={accounts.filter(account => account.status === 'Đang hoạt động').map(account => ({ label: `${account.name} - ${account.balance.toLocaleString('vi-VN')} ₫`, value: account.key }))}
+                options={accounts.filter(account => account.status === 'Đang hoạt động').map(account => ({ label: `${account.name} - ${(Number(account.balance) || 0).toLocaleString('vi-VN')} ₫`, value: account.key }))}
               />
             </Form.Item>
           </div>
@@ -414,7 +414,7 @@ export const InternalTransferModule: React.FC = () => {
                 <div>
                   <div style={{ fontSize: 13, color: '#009688' }}>MÃ LỆNH: {selectedTransfer.transferCode}</div>
                   <div style={{ fontSize: 18, color: 'var(--text-primary, #0F172A)', marginTop: 4 }}>
-                    {selectedTransfer.amount.toLocaleString('vi-VN')} ₫
+                    {(Number(selectedTransfer.amount) || 0).toLocaleString('vi-VN')} ₫
                   </div>
                 </div>
                 <Tag color={selectedTransfer.status === 'Thành công' ? 'success' : 'processing'}>
@@ -452,9 +452,9 @@ export const InternalTransferModule: React.FC = () => {
                 <AuditOutlined /> Đối ứng sổ quỹ nội bộ:
               </div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 12.5 }}>
-                <div>Thu vào tài khoản đích: {selectedTransfer.amount.toLocaleString('vi-VN')} ₫</div>
-                <div>Chi từ tài khoản nguồn: {selectedTransfer.amount.toLocaleString('vi-VN')} ₫</div>
-                {selectedTransfer.fee > 0 && <div>Chi phí thực tế từ nguồn: {selectedTransfer.fee.toLocaleString()} ₫</div>}
+                <div>Thu vào tài khoản đích: {(Number(selectedTransfer.amount) || 0).toLocaleString('vi-VN')} ₫</div>
+                <div>Chi từ tài khoản nguồn: {(Number(selectedTransfer.amount) || 0).toLocaleString('vi-VN')} ₫</div>
+                {selectedTransfer.fee > 0 && <div>Chi phí thực tế từ nguồn: {(Number(selectedTransfer.fee) || 0).toLocaleString()} ₫</div>}
                 <div>{selectedTransfer.ledgerRecorded ? 'Chứng từ liên kết đã lưu trong sổ quỹ.' : 'Lệnh cũ chưa có chứng từ liên kết để đối chiếu.'}</div>
               </div>
             </div>

@@ -1725,8 +1725,8 @@ export const EmployeeHistoryModule: React.FC<{ defaultType?: HistoryRecord['type
               {terminationPreview && <div style={{ marginTop: 12, display: 'grid', gap: 4, fontSize: 13 }}>
                 <div>Thời gian làm việc {terminationPreview.monthsWorked} tháng; tính trợ cấp {terminationPreview.effectiveMonths} tháng (tròn {terminationPreview.severanceYears} năm)</div>
                 <div>Báo trước tối thiểu {terminationPreview.noticeRequiredDays} {terminationPreview.noticeUnit}, đã báo {terminationPreview.noticeGivenDays}{terminationPreview.shortNoticeDays > 0 ? `, thiếu ${terminationPreview.shortNoticeDays}` : ''}</div>
-                <div>{terminationPreview.allowanceType === 'job_loss' ? 'Trợ cấp mất việc làm' : 'Trợ cấp thôi việc'}: <span>{terminationPreview.allowance.toLocaleString('vi-VN')} ₫</span>; tiền phép chưa nghỉ {terminationPreview.leavePayout.toLocaleString('vi-VN')} ₫</div>
-                <div>Công ty phải trả khoảng <span>{terminationPreview.employerPays.toLocaleString('vi-VN')} ₫</span>{terminationPreview.employeeOwes > 0 ? `; người lao động phải bồi thường ${terminationPreview.employeeOwes.toLocaleString('vi-VN')} ₫` : ''}; hạn thanh toán <span>{terminationPreview.settlementDueDate}</span> (14 ngày làm việc, Điều 48)</div>
+                <div>{terminationPreview.allowanceType === 'job_loss' ? 'Trợ cấp mất việc làm' : 'Trợ cấp thôi việc'}: <span>{(Number(terminationPreview.allowance) || 0).toLocaleString('vi-VN')} ₫</span>; tiền phép chưa nghỉ {(Number(terminationPreview.leavePayout) || 0).toLocaleString('vi-VN')} ₫</div>
+                <div>Công ty phải trả khoảng <span>{(Number(terminationPreview.employerPays) || 0).toLocaleString('vi-VN')} ₫</span>{terminationPreview.employeeOwes > 0 ? `; người lao động phải bồi thường ${(Number(terminationPreview.employeeOwes) || 0).toLocaleString('vi-VN')} ₫` : ''}; hạn thanh toán <span>{terminationPreview.settlementDueDate}</span> (14 ngày làm việc, Điều 48)</div>
                 {terminationPreview.notes.map((note) => <div key={note} style={{ color: '#D97706' }}>{note}</div>)}
               </div>}
             </div>
@@ -1777,10 +1777,10 @@ export const EmployeeHistoryModule: React.FC<{ defaultType?: HistoryRecord['type
         {viewingHistory && viewingHistory.settlement && (
           <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 12, fontSize: 13, display: 'grid', gap: 4 }}>
             <div>Chấm dứt hợp đồng: {viewingHistory.settlement.typeLabel}</div>
-            <div>Làm việc {viewingHistory.settlement.monthsWorked} tháng (tính trợ cấp {viewingHistory.settlement.effectiveMonths} tháng, tròn {viewingHistory.settlement.severanceYears} năm); lương bình quân {viewingHistory.settlement.averageSalary.toLocaleString('vi-VN')} ₫</div>
+            <div>Làm việc {viewingHistory.settlement.monthsWorked} tháng (tính trợ cấp {viewingHistory.settlement.effectiveMonths} tháng, tròn {viewingHistory.settlement.severanceYears} năm); lương bình quân {(Number(viewingHistory.settlement.averageSalary) || 0).toLocaleString('vi-VN')} ₫</div>
             <div>Báo trước tối thiểu {viewingHistory.settlement.noticeRequiredDays} {viewingHistory.settlement.noticeUnit}, đã báo {viewingHistory.settlement.noticeGivenDays}{viewingHistory.settlement.shortNoticeDays > 0 ? `, thiếu ${viewingHistory.settlement.shortNoticeDays}` : ''}</div>
-            <div>{viewingHistory.settlement.allowanceType === 'job_loss' ? 'Trợ cấp mất việc làm' : 'Trợ cấp thôi việc'} {viewingHistory.settlement.allowance.toLocaleString('vi-VN')} ₫; tiền phép {viewingHistory.settlement.leavePayout.toLocaleString('vi-VN')} ₫</div>
-            <div>Công ty trả {viewingHistory.settlement.employerPays.toLocaleString('vi-VN')} ₫{viewingHistory.settlement.employeeOwes > 0 ? `; người lao động bồi thường ${viewingHistory.settlement.employeeOwes.toLocaleString('vi-VN')} ₫` : ''}; hạn thanh toán {viewingHistory.settlement.settlementDueDate}</div>
+            <div>{viewingHistory.settlement.allowanceType === 'job_loss' ? 'Trợ cấp mất việc làm' : 'Trợ cấp thôi việc'} {(Number(viewingHistory.settlement.allowance) || 0).toLocaleString('vi-VN')} ₫; tiền phép {(Number(viewingHistory.settlement.leavePayout) || 0).toLocaleString('vi-VN')} ₫</div>
+            <div>Công ty trả {(Number(viewingHistory.settlement.employerPays) || 0).toLocaleString('vi-VN')} ₫{viewingHistory.settlement.employeeOwes > 0 ? `; người lao động bồi thường ${(Number(viewingHistory.settlement.employeeOwes) || 0).toLocaleString('vi-VN')} ₫` : ''}; hạn thanh toán {viewingHistory.settlement.settlementDueDate}</div>
             {viewingHistory.settlement.notes.map((note) => <div key={note} style={{ color: '#D97706' }}>{note}</div>)}
           </div>
         )}

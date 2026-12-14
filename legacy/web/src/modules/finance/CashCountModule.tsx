@@ -362,8 +362,8 @@ export const CashCountModule: React.FC = () => {
 
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '3px 14px' }}>
             <label style={labelStyle}>Số dư theo sổ kế toán tiền mặt<Input value={bookBalanceLoading ? 'Đang tải...' : Number(draft.bookBalance || 0).toLocaleString('vi-VN')} readOnly /></label>
-            <label style={labelStyle}>Số dư kiểm kê thực tế<Input value={actualBalance.toLocaleString('vi-VN')} readOnly /></label>
-            <label style={labelStyle}>Chênh lệch<Input value={difference.toLocaleString('vi-VN')} readOnly /></label>
+            <label style={labelStyle}>Số dư kiểm kê thực tế<Input value={(Number(actualBalance) || 0).toLocaleString('vi-VN')} readOnly /></label>
+            <label style={labelStyle}>Chênh lệch<Input value={(Number(difference) || 0).toLocaleString('vi-VN')} readOnly /></label>
             <label style={labelStyle}>Đối chiếu<Input value={draft.reconciliation || ''} onChange={event => setField('reconciliation', event.target.value)} /></label>
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(320px, 100%), 1fr))', gap: '3px 14px' }}>

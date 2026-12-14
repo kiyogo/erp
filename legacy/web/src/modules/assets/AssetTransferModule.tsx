@@ -346,7 +346,7 @@ export const AssetTransferModule: React.FC = () => {
                 <div>
                   <div style={{ fontSize: 12, color: 'var(--text-primary, #0F172A)' }}>Gửi: {r.transferDate}</div>
                   <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>Dự kiến: {r.expectedDeliveryDate}</div>
-                  <div style={{ fontSize: 12, color: '#009688' }}>Cước: {r.shippingCost.toLocaleString('vi-VN')} ₫</div>
+                  <div style={{ fontSize: 12, color: '#009688' }}>Cước: {(Number(r.shippingCost) || 0).toLocaleString('vi-VN')} ₫</div>
                 </div>
               ),
             },
@@ -605,7 +605,7 @@ export const AssetTransferModule: React.FC = () => {
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                   <span style={{ color: 'var(--text-muted, #64748B)' }}>Nguyên giá / Còn lại:</span>
-                  <span>{detailItem.originalPrice.toLocaleString('vi-VN')} ₫ / <span style={{ color: '#16A34A' }}>{detailItem.netBookValue.toLocaleString('vi-VN')} ₫</span></span>
+                  <span>{(Number(detailItem.originalPrice) || 0).toLocaleString('vi-VN')} ₫ / <span style={{ color: '#16A34A' }}>{(Number(detailItem.netBookValue) || 0).toLocaleString('vi-VN')} ₫</span></span>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                   <span style={{ color: 'var(--text-muted, #64748B)' }}>Hiện trạng đóng gói:</span>
@@ -651,8 +651,8 @@ export const AssetTransferModule: React.FC = () => {
                   `Den: ${detailItem.toLocation} / ${detailItem.toDepartment} / ${detailItem.toCustodian}`,
                   `Don vi van chuyen: ${detailItem.carrierName} | Van don: ${detailItem.trackingCode}`,
                   `Ngay gui: ${detailItem.transferDate} | Du kien: ${detailItem.expectedDeliveryDate} | Da nhan: ${detailItem.receivedDate || 'Chua nhan'}`,
-                  `Gia tri tai san: ${detailItem.originalPrice.toLocaleString('vi-VN')} VND | Gia tri con lai: ${detailItem.netBookValue.toLocaleString('vi-VN')} VND`,
-                  `Cuoc van chuyen: ${detailItem.shippingCost.toLocaleString('vi-VN')} VND`,
+                  `Gia tri tai san: ${(Number(detailItem.originalPrice) || 0).toLocaleString('vi-VN')} VND | Gia tri con lai: ${(Number(detailItem.netBookValue) || 0).toLocaleString('vi-VN')} VND`,
+                  `Cuoc van chuyen: ${(Number(detailItem.shippingCost) || 0).toLocaleString('vi-VN')} VND`,
                   `Ly do: ${detailItem.reason}`,
                   `Tinh trang khi gui: ${detailItem.condition || 'Chua ghi nhan'}`,
                   `Tinh trang khi nhan: ${detailItem.receiveCondition || 'Chua nhan'}`,

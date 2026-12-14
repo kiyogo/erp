@@ -15,7 +15,7 @@ import { KTable } from '../../components/KTable';
 import { Button, Drawer, Input, Spin, Tag, message } from '../../custom-ui';
 import { EmployeeProposal, employeeProposalsApi } from '../../api/endpoints';
 
-const formatAmount = (amount: number) => amount > 0 ? `${amount.toLocaleString('vi-VN')} đ` : 'Không yêu cầu';
+const formatAmount = (amount: number) => amount > 0 ? `${(Number(amount) || 0).toLocaleString('vi-VN')} đ` : 'Không yêu cầu';
 const statusColor = (status: EmployeeProposal['status']) => status === 'Đã duyệt' ? 'success' : status === 'Từ chối' ? 'error' : 'warning';
 
 export const ProposalsModule: React.FC = () => {

@@ -48,7 +48,7 @@ import {
   type VoucherPaymentMode,
 } from './accountingVoucherRules.mts';
 
-const formatMoney = (value: number) => `${value.toLocaleString('vi-VN')} ₫`;
+const formatMoney = (value: number) => `${(Number(value) || 0).toLocaleString('vi-VN')} ₫`;
 const currentBusinessDate = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
 
 const purchaseStatusOptions = [

@@ -3903,7 +3903,7 @@ export const DocxEditorModal: React.FC<DocxEditorModalProps> = ({
             <button
               type="button"
               onClick={() => {
-                const target = window.prompt(`Nhập số trang muốn chuyển tới (1 - ${totalPages.toLocaleString()}):`, String(currentPage));
+                const target = window.prompt(`Nhập số trang muốn chuyển tới (1 - ${(Number(totalPages) || 0).toLocaleString()}):`, String(currentPage));
                 if (target) {
                   const pNum = parseInt(target, 10);
                   if (!isNaN(pNum)) jumpToPage(pNum);
@@ -3912,7 +3912,7 @@ export const DocxEditorModal: React.FC<DocxEditorModalProps> = ({
               className="hover:bg-[#e0e7ff] text-[#0F6CBD] font-medium px-1.5 py-0.5 rounded transition-colors"
               title="Nhấp để chuyển nhanh tới trang bất kỳ"
             >
-              Trang {currentPage} / {totalPages.toLocaleString()}
+              Trang {currentPage} / {(Number(totalPages) || 0).toLocaleString()}
             </button>
             <button
               type="button"
@@ -4488,7 +4488,7 @@ export const DocxEditorModal: React.FC<DocxEditorModalProps> = ({
             <span className="text-slate-400">Layout Time:</span>
             <span className="text-right text-emerald-300 font-semibold">{perfStats.layoutTimeMs} ms</span>
             <span className="text-slate-400">Mounted Pages:</span>
-            <span className="text-right text-sky-300 font-semibold">{perfStats.mountedPages} / {perfStats.totalPages.toLocaleString()}</span>
+            <span className="text-right text-sky-300 font-semibold">{perfStats.mountedPages} / {(Number(perfStats.totalPages) || 0).toLocaleString()}</span>
             <span className="text-slate-400">Layout Cache:</span>
             <span className="text-right text-indigo-300 font-semibold">{perfStats.cacheSize} pgs</span>
             <span className="text-slate-400">Memory (Est):</span>

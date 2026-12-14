@@ -1,4 +1,5 @@
 import React from 'react';
+import { publicAsset } from '../utils/publicAsset';
 
 export type OsAppIconId =
   | 'kiyovn'
@@ -132,7 +133,7 @@ interface AppIconProps {
 }
 
 export const OsAppIcon: React.FC<AppIconProps> = ({ iconId, size = 40, className, style }) => {
-  const src = APP_ICON_PATHS[iconId] || '/os-icons/kiyo-settings.svg';
+  const src = publicAsset(APP_ICON_PATHS[iconId] || '/os-icons/kiyo-settings.svg');
   return (
     <img
       src={src}
@@ -159,7 +160,7 @@ export const OsFileIcon: React.FC<{ kind: OsFileIconKind; size?: number; style?:
   size = 36,
   style,
 }) => {
-  const src = FILE_ICON_PATHS[kind] || FILE_ICON_PATHS.file;
+  const src = publicAsset(FILE_ICON_PATHS[kind] || FILE_ICON_PATHS.file);
   return (
     <img
       src={src}

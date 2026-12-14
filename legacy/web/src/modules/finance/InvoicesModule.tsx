@@ -22,7 +22,7 @@ import { DocumentPaymentModal, documentPaymentColumn } from './DocumentPaymentMo
 import type { FinanceDocument as PayableDocument } from '../../api/endpoints';
 import type { LedgerSourceKind } from '../../api/endpoints';
 
-const formatMoney = (value: number) => `${value.toLocaleString('vi-VN')} ₫`;
+const formatMoney = (value: number) => `${(Number(value) || 0).toLocaleString('vi-VN')} ₫`;
 const currentBusinessDate = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
 const outputSubtype = 'Đầu ra';
 const inputSubtype = 'Đầu vào';

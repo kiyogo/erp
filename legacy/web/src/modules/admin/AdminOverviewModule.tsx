@@ -32,7 +32,7 @@ const TODAY = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh', y
 const formatMoney = (amount: number) => {
   if (amount >= 1_000_000_000) return `${(amount / 1_000_000_000).toFixed(2)} tỷ ₫`;
   if (amount >= 1_000_000) return `${(amount / 1_000_000).toFixed(1)} triệu ₫`;
-  return `${amount.toLocaleString('vi-VN')} ₫`;
+  return `${(Number(amount) || 0).toLocaleString('vi-VN')} ₫`;
 };
 
 const formatSize = (bytes: number) => {

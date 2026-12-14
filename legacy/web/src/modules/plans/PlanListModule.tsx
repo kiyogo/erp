@@ -156,7 +156,7 @@ export const PlanListModule: React.FC = () => {
       key: 'budget',
       render: (val: number) => (
         <span style={{ fontWeight: 400, color: '#2E7D32' }}>
-          {val.toLocaleString('vi-VN')} ₫
+          {(Number(val) || 0).toLocaleString('vi-VN')} ₫
         </span>
       ),
     },
@@ -206,7 +206,7 @@ export const PlanListModule: React.FC = () => {
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 6, padding: '12px 16px' }}>
           <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Tổng ngân sách đầu tư phê duyệt</div>
           <div style={{ fontSize: 20, fontWeight: 400, color: '#2E7D32', marginTop: 4 }}>
-            {totalBudget.toLocaleString('vi-VN')} ₫
+            {(Number(totalBudget) || 0).toLocaleString('vi-VN')} ₫
           </div>
         </div>
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 6, padding: '12px 16px' }}>

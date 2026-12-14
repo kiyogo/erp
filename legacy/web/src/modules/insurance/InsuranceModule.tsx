@@ -347,7 +347,7 @@ export const InsuranceModule: React.FC = () => {
             <div className="kiyovn-kpi-card">
               <div className="kiyovn-kpi-label">Kỳ đóng BHXH hiện tại</div>
               <div className="kiyovn-kpi-value" style={{ color: 'var(--text-primary, #0F172A)' }}>
-                {currentMonthPayable.toLocaleString('vi-VN')} ₫
+                {(Number(currentMonthPayable) || 0).toLocaleString('vi-VN')} ₫
               </div>
               <div className="kiyovn-kpi-sub">
                 {hasContributionData
@@ -483,7 +483,7 @@ export const InsuranceModule: React.FC = () => {
                 width: 170,
                 render: (sal: number) => (
                   <span style={{ fontWeight: 400, color: '#16A34A', fontSize: 13 }}>
-                    {sal.toLocaleString('vi-VN')} ₫
+                    {(Number(sal) || 0).toLocaleString('vi-VN')} ₫
                   </span>
                 ),
               },
@@ -582,9 +582,9 @@ export const InsuranceModule: React.FC = () => {
                 width: 220,
                 render: (_: any, r: InsuranceAdjustmentItem) => (
                   <div style={{ fontSize: 12 }}>
-                    <span>{r.oldSalary.toLocaleString('vi-VN')} ₫</span>
+                    <span>{(Number(r.oldSalary) || 0).toLocaleString('vi-VN')} ₫</span>
                     <span style={{ color: '#009688', fontWeight: 400, margin: '0 6px' }}>➔</span>
-                    <span style={{ color: '#16A34A' }}>{r.newSalary.toLocaleString('vi-VN')} ₫</span>
+                    <span style={{ color: '#16A34A' }}>{(Number(r.newSalary) || 0).toLocaleString('vi-VN')} ₫</span>
                   </div>
                 ),
               },
@@ -663,7 +663,7 @@ export const InsuranceModule: React.FC = () => {
                 width: 170,
                 render: (amt: number) => (
                   <span style={{ fontWeight: 400, color: '#16A34A', fontSize: 13.5 }}>
-                    {amt.toLocaleString('vi-VN')} ₫
+                    {(Number(amt) || 0).toLocaleString('vi-VN')} ₫
                   </span>
                 ),
               },
@@ -715,25 +715,25 @@ export const InsuranceModule: React.FC = () => {
                 dataIndex: 'totalSalaryFund',
                 key: 'totalSalaryFund',
                 width: 180,
-                render: (sal: number) => <span>{sal.toLocaleString('vi-VN')} ₫</span>,
+                render: (sal: number) => <span>{(Number(sal) || 0).toLocaleString('vi-VN')} ₫</span>,
               },
               {
                 title: 'BHXH (25.5%)',
                 dataIndex: 'socialInsAmt',
                 key: 'socialInsAmt',
-                render: (amt: number) => <span style={{ color: '#009688' }}>{amt.toLocaleString('vi-VN')} ₫</span>,
+                render: (amt: number) => <span style={{ color: '#009688' }}>{(Number(amt) || 0).toLocaleString('vi-VN')} ₫</span>,
               },
               {
                 title: 'BHYT (4.5%)',
                 dataIndex: 'healthInsAmt',
                 key: 'healthInsAmt',
-                render: (amt: number) => <span style={{ color: '#009688' }}>{amt.toLocaleString('vi-VN')} ₫</span>,
+                render: (amt: number) => <span style={{ color: '#009688' }}>{(Number(amt) || 0).toLocaleString('vi-VN')} ₫</span>,
               },
               {
                 title: 'BHTN (2%)',
                 dataIndex: 'unempInsAmt',
                 key: 'unempInsAmt',
-                render: (amt: number) => <span style={{ color: '#7C3AED' }}>{amt.toLocaleString('vi-VN')} ₫</span>,
+                render: (amt: number) => <span style={{ color: '#7C3AED' }}>{(Number(amt) || 0).toLocaleString('vi-VN')} ₫</span>,
               },
               {
                 title: 'Tổng tiền phải nộp (32%)',
@@ -742,7 +742,7 @@ export const InsuranceModule: React.FC = () => {
                 width: 180,
                 render: (tot: number) => (
                   <span style={{ color: '#16A34A', fontSize: 13.5 }}>
-                    {tot.toLocaleString('vi-VN')} ₫
+                    {(Number(tot) || 0).toLocaleString('vi-VN')} ₫
                   </span>
                 ),
               },
@@ -831,7 +831,7 @@ export const InsuranceModule: React.FC = () => {
               { title: 'Mã hồ sơ', dataIndex: 'claimCode', key: 'claimCode', width: 150, render: (value: string) => <span style={{ color: '#009688' }}>{value}</span> },
               { title: 'Người hưởng', dataIndex: 'empName', key: 'empName', width: 190, render: (value: string) => <span>{value}</span> },
               { title: 'Chế độ', dataIndex: 'regimeType', key: 'regimeType', width: 200, render: (value: string) => <Tag color="blue">{value}</Tag> },
-              { title: 'Số tiền chi trả', dataIndex: 'calculatedAmount', key: 'calculatedAmount', width: 180, render: (value: number) => <span style={{ color: '#16A34A' }}>{value.toLocaleString('vi-VN')} ₫</span> },
+              { title: 'Số tiền chi trả', dataIndex: 'calculatedAmount', key: 'calculatedAmount', width: 180, render: (value: number) => <span style={{ color: '#16A34A' }}>{(Number(value) || 0).toLocaleString('vi-VN')} ₫</span> },
               { title: 'Ngày giải quyết', dataIndex: 'settlementDate', key: 'settlementDate', width: 150 },
               {
                 title: 'Tình trạng',
@@ -992,7 +992,7 @@ export const InsuranceModule: React.FC = () => {
                 <div>
                   <span style={{ color: 'var(--text-muted, #64748B)' }}>Mức lương trích đóng:</span>
                   <div style={{ fontWeight: 400, color: '#16A34A' }}>
-                    {selectedLabor.salaryBase.toLocaleString('vi-VN')} ₫
+                    {(Number(selectedLabor.salaryBase) || 0).toLocaleString('vi-VN')} ₫
                   </div>
                 </div>
                 <div>

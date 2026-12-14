@@ -13,7 +13,7 @@ import { dataService, type AssetRecord } from '../../services/dataService';
 
 const TODAY = new Date();
 
-const formatMoney = (amount: number) => `${amount.toLocaleString('vi-VN')} ₫`;
+const formatMoney = (amount: number) => `${(Number(amount) || 0).toLocaleString('vi-VN')} ₫`;
 
 const parseDate = (value?: string) => {
   if (!value) return null;

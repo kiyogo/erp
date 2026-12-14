@@ -2,6 +2,7 @@ import { ITextRenderer } from './text-renderer.interface';
 import { DrawTextCommand } from '../display-list';
 import { Canvas2DTextRenderer } from './canvas2d-text-renderer';
 import { GlyphVectorBuilder } from './glyph-vector-builder';
+import { publicAsset } from '../../../../../../utils/publicAsset';
 import { WebGL2VectorPipeline, RenderGlyphInstance } from './webgl2-vector-pipeline';
 
 /**
@@ -82,24 +83,24 @@ export class GpuTextRenderer implements ITextRenderer {
   private async preloadFonts(): Promise<void> {
     try {
       if (typeof window !== 'undefined') {
-        const arialFont = await GlyphVectorBuilder.loadFont('Arial', '/fonts/arial.ttf');
+        const arialFont = await GlyphVectorBuilder.loadFont('Arial', publicAsset('/fonts/arial.ttf'));
         GlyphVectorBuilder.registerFont('Arial', arialFont);
         GlyphVectorBuilder.registerFont('sans-serif', arialFont);
 
-        const arialBdFont = await GlyphVectorBuilder.loadFont('Arial-Bold', '/fonts/arialbd.ttf');
+        const arialBdFont = await GlyphVectorBuilder.loadFont('Arial-Bold', publicAsset('/fonts/arialbd.ttf'));
         GlyphVectorBuilder.registerFont('Arial-Bold', arialBdFont);
 
-        const arialItFont = await GlyphVectorBuilder.loadFont('Arial-Italic', '/fonts/ariali.ttf');
+        const arialItFont = await GlyphVectorBuilder.loadFont('Arial-Italic', publicAsset('/fonts/ariali.ttf'));
         GlyphVectorBuilder.registerFont('Arial-Italic', arialItFont);
 
-        const timesFont = await GlyphVectorBuilder.loadFont('Times New Roman', '/fonts/times.ttf');
+        const timesFont = await GlyphVectorBuilder.loadFont('Times New Roman', publicAsset('/fonts/times.ttf'));
         GlyphVectorBuilder.registerFont('Times New Roman', timesFont);
         GlyphVectorBuilder.registerFont('serif', timesFont);
 
-        const timesBdFont = await GlyphVectorBuilder.loadFont('Times New Roman-Bold', '/fonts/timesbd.ttf');
+        const timesBdFont = await GlyphVectorBuilder.loadFont('Times New Roman-Bold', publicAsset('/fonts/timesbd.ttf'));
         GlyphVectorBuilder.registerFont('Times New Roman-Bold', timesBdFont);
 
-        const timesItFont = await GlyphVectorBuilder.loadFont('Times New Roman-Italic', '/fonts/timesi.ttf');
+        const timesItFont = await GlyphVectorBuilder.loadFont('Times New Roman-Italic', publicAsset('/fonts/timesi.ttf'));
         GlyphVectorBuilder.registerFont('Times New Roman-Italic', timesItFont);
 
         this.isFontLoaded = true;

@@ -61,7 +61,7 @@ export function formatVndFilterInput(raw: string): string {
   if (!digits) return '';
   const num = Number(digits);
   if (!Number.isFinite(num)) return '';
-  return num.toLocaleString('vi-VN');
+  return (Number(num) || 0).toLocaleString('vi-VN');
 }
 
 export function matchesTransferContentQuery(

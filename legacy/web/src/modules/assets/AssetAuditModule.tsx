@@ -561,7 +561,7 @@ export const AssetAuditModule: React.FC = () => {
               <Input readOnly value={`${auditBook(assets, createScope).bookCount} tài sản`} />
             </Form.Item>
             <Form.Item label="Giá trị còn lại theo sổ">
-              <Input readOnly value={`${auditBook(assets, createScope).bookValue.toLocaleString('vi-VN')} ₫`} />
+              <Input readOnly value={`${(Number(auditBook(assets, createScope).bookValue) || 0).toLocaleString('vi-VN')} ₫`} />
             </Form.Item>
             <Form.Item name="startDate" label="Ngày bắt đầu" rules={[{ required: true }]}>
               <Input type="date" />
@@ -697,10 +697,10 @@ export const AssetAuditModule: React.FC = () => {
                   </tr>
                   <tr>
                     <td style={{ padding: '8px 6px', border: '1px solid var(--border-color, #E2E8F0)' }}>Tổng giá trị</td>
-                    <td style={{ padding: '8px 6px', border: '1px solid var(--border-color, #E2E8F0)', textAlign: 'right' }}>{detailItem.bookValue.toLocaleString('vi-VN')} ₫</td>
-                    <td style={{ padding: '8px 6px', border: '1px solid var(--border-color, #E2E8F0)', textAlign: 'right' }}>{detailItem.actualValue.toLocaleString('vi-VN')} ₫</td>
+                    <td style={{ padding: '8px 6px', border: '1px solid var(--border-color, #E2E8F0)', textAlign: 'right' }}>{(Number(detailItem.bookValue) || 0).toLocaleString('vi-VN')} ₫</td>
+                    <td style={{ padding: '8px 6px', border: '1px solid var(--border-color, #E2E8F0)', textAlign: 'right' }}>{(Number(detailItem.actualValue) || 0).toLocaleString('vi-VN')} ₫</td>
                     <td style={{ padding: '8px 6px', border: '1px solid var(--border-color, #E2E8F0)', textAlign: 'right', color: detailItem.diffValue < 0 ? '#DC2626' : '#16A34A' }}>
-                      {detailItem.diffValue.toLocaleString('vi-VN')} ₫
+                      {(Number(detailItem.diffValue) || 0).toLocaleString('vi-VN')} ₫
                     </td>
                   </tr>
                   <tr>

@@ -17,7 +17,7 @@ const MODE_OPTIONS = [
   { value: 'whole', label: 'Bậc thang toàn bộ doanh số theo bậc đạt được' },
 ];
 const toNumber = (value: string) => Number(String(value).replace(',', '.'));
-const tierSummary = (tiers: CommissionTier[]) => tiers.map((tier) => `từ ${tier.from.toLocaleString('vi-VN')}: ${tier.rate}%`).join('; ');
+const tierSummary = (tiers: CommissionTier[]) => tiers.map((tier) => `từ ${(Number(tier.from) || 0).toLocaleString('vi-VN')}: ${tier.rate}%`).join('; ');
 
 const BASIS_OPTIONS = [
   { value: 'delivered', label: 'Khi đã bàn giao' },
@@ -236,7 +236,7 @@ export const SalesCommissionModule: React.FC = () => {
             { title: 'Chứng từ', dataIndex: 'code', key: 'code' },
             { title: 'Ngày', dataIndex: 'documentDate', key: 'documentDate', width: 110 },
             { title: 'Doanh số chưa thuế', dataIndex: 'revenue', key: 'revenue', width: 150, render: (value: number) => money(value) },
-            { title: 'Tỷ lệ', dataIndex: 'rate', key: 'rate', width: 80, render: (value: number, item: CommissionRow['documents'][number]) => item.tierMode ? <span title={`Tỷ lệ bình quân theo bậc thang trên doanh số tháng ${money(item.policyRevenue || 0)}`}>{value.toLocaleString('vi-VN')}% bình quân</span> : `${value}%` },
+            { title: 'Tỷ lệ', dataIndex: 'rate', key: 'rate', width: 80, render: (value: number, item: CommissionRow['documents'][number]) => item.tierMode ? <span title={`Tỷ lệ bình quân theo bậc thang trên doanh số tháng ${money(item.policyRevenue || 0)}`}>{(Number(value) || 0).toLocaleString('vi-VN')}% bình quân</span> : `${value}%` },
             { title: 'Hoa hồng', dataIndex: 'commission', key: 'commission', width: 130, render: (value: number) => money(value) },
           ]} />
         )}

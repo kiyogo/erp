@@ -295,7 +295,7 @@ export const PerformanceReviewModule: React.FC = () => {
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
           <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Tổng thưởng hiệu suất KPI đề xuất</div>
           <div style={{ fontSize: 24, fontWeight: 400, color: '#16A34A', marginTop: 4 }}>
-            {totalBonus.toLocaleString('vi-VN')} ₫
+            {(Number(totalBonus) || 0).toLocaleString('vi-VN')} ₫
           </div>
         </div>
 
@@ -505,7 +505,7 @@ export const PerformanceReviewModule: React.FC = () => {
                 <div style={{ textAlign: 'right' }}>
                   <span style={{ color: '#15803D', fontSize: 12 }}>Thưởng hiệu suất KPI:</span>
                   <div style={{ fontSize: 20, fontWeight: 400, color: '#16A34A' }}>
-                    +{selectedReview.kpiBonus.toLocaleString('vi-VN')} ₫
+                    +{(Number(selectedReview.kpiBonus) || 0).toLocaleString('vi-VN')} ₫
                   </div>
                 </div>
               </div>

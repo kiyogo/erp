@@ -12,7 +12,7 @@ import { DocumentPaymentModal, documentPaymentColumn } from './DocumentPaymentMo
 import type { FinanceDocument as PayableDocument } from '../../api/endpoints';
 import type { LedgerSourceKind } from '../../api/endpoints';
 
-const formatMoney = (value: number) => `${value.toLocaleString('vi-VN')} ₫`;
+const formatMoney = (value: number) => `${(Number(value) || 0).toLocaleString('vi-VN')} ₫`;
 const currentBusinessDate = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
 
 const LABELS: Record<AdjustmentSide, Record<AdjustmentKind, { title: string; refundLabel: string; reasonHint: string }>> = {
@@ -201,8 +201,8 @@ export const TradeAdjustmentsModule: React.FC<{ side: AdjustmentSide; kind: Adju
                   <div key={index} style={{ display: 'grid', gridTemplateColumns: '2fr 0.8fr 0.9fr 0.9fr 1fr 1fr', gap: 6, alignItems: 'center', marginBottom: 6 }}>
                     <span>{line.sku ? `${line.sku} · ` : ''}{line.name}</span>
                     <span>{line.unit || '-'}</span>
-                    <span style={{ textAlign: 'right' }}>{line.quantity.toLocaleString('vi-VN')}</span>
-                    <span style={{ textAlign: 'right' }}>{remaining.toLocaleString('vi-VN')}</span>
+                    <span style={{ textAlign: 'right' }}>{(Number(line.quantity) || 0).toLocaleString('vi-VN')}</span>
+                    <span style={{ textAlign: 'right' }}>{(Number(remaining) || 0).toLocaleString('vi-VN')}</span>
                     <Input type="number" min={0} max={remaining} step="0.001" disabled={remaining <= 0} value={returnQty[index] ?? ''} onChange={(event) => setReturnQty({ ...returnQty, [index]: event.target.value })} />
                     <span style={{ textAlign: 'right', color: quantity > remaining ? '#DC2626' : '#0F172A' }}>{quantity > 0 ? formatMoney(returnLineAmount(line, quantity)) : '-'}</span>
                   </div>

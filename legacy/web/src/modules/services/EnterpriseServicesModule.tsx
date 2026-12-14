@@ -549,7 +549,7 @@ export const EnterpriseServicesModule: React.FC = () => {
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 6, padding: '14px 18px' }}>
           <div style={{ fontSize: 13, color: 'var(--text-muted, #64748B)' }}>Doanh thu dịch vụ định kỳ</div>
           <div style={{ fontSize: 22, color: '#7C3AED', marginTop: 4 }}>
-            {totalMRR.toLocaleString('vi-VN')} ₫
+            {(Number(totalMRR) || 0).toLocaleString('vi-VN')} ₫
           </div>
         </div>
       </div>
@@ -920,7 +920,7 @@ export const EnterpriseServicesModule: React.FC = () => {
                 </div>
                 <div style={{ background: 'var(--bg-subtle, #F8FAFC)', borderRadius: 6, padding: 10 }}>
                   <div style={{ color: 'var(--text-muted, #64748B)' }}>Chứng từ bán và hóa đơn</div>
-                  <div style={{ fontSize: 16, color: '#009688' }}>{service360.documents.length} ({service360.totalRevenue.toLocaleString('vi-VN')} ₫)</div>
+                  <div style={{ fontSize: 16, color: '#009688' }}>{service360.documents.length} ({(Number(service360.totalRevenue) || 0).toLocaleString('vi-VN')} ₫)</div>
                 </div>
                 <div style={{ background: 'var(--bg-subtle, #F8FAFC)', borderRadius: 6, padding: 10 }}>
                   <div style={{ color: 'var(--text-muted, #64748B)' }}>Phiếu hỗ trợ / SLA</div>

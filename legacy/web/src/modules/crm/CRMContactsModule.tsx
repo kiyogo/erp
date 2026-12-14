@@ -22,7 +22,7 @@ import { PROVINCE_OPTIONS } from '../../services/addressService';
 
 type ContactFilter = CrmContactType | 'all';
 
-const formatMoney = (value: number) => `${value.toLocaleString('vi-VN')} ₫`;
+const formatMoney = (value: number) => `${(Number(value) || 0).toLocaleString('vi-VN')} ₫`;
 
 const typeMeta: Record<CrmContactType, { label: string; title: string; icon: React.ReactNode; accent: string; tagColor: string }> = {
   customer: { label: 'Khách hàng', title: 'Khách hàng và công nợ phải thu', icon: <UserOutlined />, accent: '#16A34A', tagColor: 'success' },

@@ -8,7 +8,7 @@ import { FinanceOverviewPeriod, getFinanceOverviewDateRange } from './financeOve
 
 type CashFlowRow = FinanceOverviewSummary['cash']['flows'][number] & { key: string; net: number };
 
-const formatMoney = (value: number) => `${value.toLocaleString('vi-VN')} ₫`;
+const formatMoney = (value: number) => `${(Number(value) || 0).toLocaleString('vi-VN')} ₫`;
 const todayInVietnam = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date());
 
 const emptySummary: FinanceOverviewSummary = {

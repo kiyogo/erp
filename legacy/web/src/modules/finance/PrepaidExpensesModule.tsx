@@ -153,7 +153,7 @@ export const PrepaidExpensesModule: React.FC = () => {
       width: 170,
       render: (val: number) => (
         <span style={{ fontWeight: 400, color: '#009688', fontSize: 13.5 }}>
-          {val.toLocaleString('vi-VN')} ₫
+          {(Number(val) || 0).toLocaleString('vi-VN')} ₫
         </span>
       ),
     },
@@ -164,7 +164,7 @@ export const PrepaidExpensesModule: React.FC = () => {
       width: 170,
       render: (val: number, record: EnterprisePrepaidExpense) => (
         <div>
-          <span style={{ color: '#D97706', fontSize: 13 }}>{val.toLocaleString('vi-VN')} ₫/tháng</span>
+          <span style={{ color: '#D97706', fontSize: 13 }}>{(Number(val) || 0).toLocaleString('vi-VN')} ₫/tháng</span>
           <div style={{ fontSize: 11, color: 'var(--text-muted, #64748B)' }}>({record.allocationMonths} kỳ)</div>
         </div>
       ),
@@ -178,10 +178,10 @@ export const PrepaidExpensesModule: React.FC = () => {
         return (
           <div>
             <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12 }}>
-              <span style={{ color: '#DC2626' }}>Đã trích: {record.allocatedAmount.toLocaleString('vi-VN')} ₫</span>
+              <span style={{ color: '#DC2626' }}>Đã trích: {(Number(record.allocatedAmount) || 0).toLocaleString('vi-VN')} ₫</span>
             </div>
             <div style={{ fontWeight: 400, color: '#16A34A', fontSize: 12.5 }}>
-              Còn lại: {record.remainingAmount.toLocaleString('vi-VN')} ₫ ({100 - percent}%)
+              Còn lại: {(Number(record.remainingAmount) || 0).toLocaleString('vi-VN')} ₫ ({100 - percent}%)
             </div>
           </div>
         );
@@ -270,28 +270,28 @@ export const PrepaidExpensesModule: React.FC = () => {
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
           <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>Tổng chi phí trả trước ban đầu</div>
           <div style={{ fontSize: 24, color: '#009688', marginTop: 4 }}>
-            {totalPrepaid.toLocaleString('vi-VN')} ₫
+            {(Number(totalPrepaid) || 0).toLocaleString('vi-VN')} ₫
           </div>
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
           <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>Đã kết chuyển phân bổ lũy kế</div>
           <div style={{ fontSize: 24, color: '#DC2626', marginTop: 4 }}>
-            {totalAllocated.toLocaleString('vi-VN')} ₫
+            {(Number(totalAllocated) || 0).toLocaleString('vi-VN')} ₫
           </div>
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
           <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>Giá trị còn lại chờ phân bổ (TK 242)</div>
           <div style={{ fontSize: 24, color: '#16A34A', marginTop: 4 }}>
-            {totalRemaining.toLocaleString('vi-VN')} ₫
+            {(Number(totalRemaining) || 0).toLocaleString('vi-VN')} ₫
           </div>
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
           <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>Chi phí kết chuyển hàng tháng</div>
           <div style={{ fontSize: 24, color: '#009688', marginTop: 4 }}>
-            {totalMonthlyAllocation.toLocaleString('vi-VN')} ₫
+            {(Number(totalMonthlyAllocation) || 0).toLocaleString('vi-VN')} ₫
           </div>
         </div>
       </div>
@@ -472,7 +472,7 @@ export const PrepaidExpensesModule: React.FC = () => {
         {actionTarget && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 14, marginTop: 14 }}>
             <div style={{ fontSize: 13, color: 'var(--text-secondary, #475569)' }}>
-              Khoản mục: {actionTarget.item.name} · Bộ phận hiện tại: {actionTarget.item.department} · Giá trị còn lại: {actionTarget.item.remainingAmount.toLocaleString('vi-VN')} ₫
+              Khoản mục: {actionTarget.item.name} · Bộ phận hiện tại: {actionTarget.item.department} · Giá trị còn lại: {(Number(actionTarget.item.remainingAmount) || 0).toLocaleString('vi-VN')} ₫
             </div>
             {actionTarget.mode === 'adjust' ? (
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 12 }}>
@@ -523,7 +523,7 @@ export const PrepaidExpensesModule: React.FC = () => {
                 </div>
                 {actionTarget.mode === 'dispose' && (
                   <Checkbox checked={actionAllocateNow} onChange={(e: any) => setActionAllocateNow(Boolean(e.target.checked))}>
-                    Phân bổ nốt toàn bộ giá trị còn lại ({actionTarget.item.remainingAmount.toLocaleString('vi-VN')} ₫) vào chi phí ngay (Nợ {actionExpenseAccount || '6422'} / Có {actionTarget.item.accountCode || '242'})
+                    Phân bổ nốt toàn bộ giá trị còn lại ({(Number(actionTarget.item.remainingAmount) || 0).toLocaleString('vi-VN')} ₫) vào chi phí ngay (Nợ {actionExpenseAccount || '6422'} / Có {actionTarget.item.accountCode || '242'})
                   </Checkbox>
                 )}
               </>
@@ -634,19 +634,19 @@ export const PrepaidExpensesModule: React.FC = () => {
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8, fontSize: 12.5 }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                   <span style={{ color: 'var(--text-muted, #64748B)' }}>Tổng chi phí ban đầu:</span>
-                  <span style={{ color: '#009688', fontSize: 15 }}>{selectedExpense.totalAmount.toLocaleString('vi-VN')} ₫</span>
+                  <span style={{ color: '#009688', fontSize: 15 }}>{(Number(selectedExpense.totalAmount) || 0).toLocaleString('vi-VN')} ₫</span>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                   <span style={{ color: 'var(--text-muted, #64748B)' }}>Đã kết chuyển phân bổ:</span>
-                  <span style={{ color: '#DC2626' }}>{selectedExpense.allocatedAmount.toLocaleString('vi-VN')} ₫</span>
+                  <span style={{ color: '#DC2626' }}>{(Number(selectedExpense.allocatedAmount) || 0).toLocaleString('vi-VN')} ₫</span>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                   <span style={{ color: 'var(--text-muted, #64748B)' }}>Giá trị còn lại chưa trích:</span>
-                  <span style={{ color: '#16A34A', fontSize: 15 }}>{selectedExpense.remainingAmount.toLocaleString('vi-VN')} ₫</span>
+                  <span style={{ color: '#16A34A', fontSize: 15 }}>{(Number(selectedExpense.remainingAmount) || 0).toLocaleString('vi-VN')} ₫</span>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                   <span style={{ color: 'var(--text-muted, #64748B)' }}>Mức phân bổ mỗi tháng:</span>
-                  <span style={{ color: '#D97706' }}>{selectedExpense.monthlyAmount.toLocaleString('vi-VN')} ₫ / tháng</span>
+                  <span style={{ color: '#D97706' }}>{(Number(selectedExpense.monthlyAmount) || 0).toLocaleString('vi-VN')} ₫ / tháng</span>
                 </div>
               </div>
 
@@ -666,8 +666,8 @@ export const PrepaidExpensesModule: React.FC = () => {
                 <AuditOutlined /> Định Khoản Kế Toán Hàng Tháng:
               </div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 12.5 }}>
-                <div><span>Nợ TK 642</span> : <span>{selectedExpense.monthlyAmount.toLocaleString('vi-VN')} ₫</span></div>
-                <div><span>Có TK 242</span> : <span>{selectedExpense.monthlyAmount.toLocaleString('vi-VN')} ₫</span></div>
+                <div><span>Nợ TK 642</span> : <span>{(Number(selectedExpense.monthlyAmount) || 0).toLocaleString('vi-VN')} ₫</span></div>
+                <div><span>Có TK 242</span> : <span>{(Number(selectedExpense.monthlyAmount) || 0).toLocaleString('vi-VN')} ₫</span></div>
               </div>
             </div>
 

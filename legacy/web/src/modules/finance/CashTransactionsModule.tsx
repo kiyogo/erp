@@ -727,7 +727,7 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
   const handleApprove = (trx: EnterpriseCashTransaction) => {
     Modal.confirm({
       title: `Ghi sổ phiếu ${trx.code}?`,
-      content: `Thao tác sẽ ghi ${trx.amount.toLocaleString('vi-VN')} ₫ vào số dư ${trx.source === 'petty' ? 'quỹ tiền mặt' : 'tài khoản ngân hàng'} và tạo bút toán trong Sổ Cái.`,
+      content: `Thao tác sẽ ghi ${(Number(trx.amount) || 0).toLocaleString('vi-VN')} ₫ vào số dư ${trx.source === 'petty' ? 'quỹ tiền mặt' : 'tài khoản ngân hàng'} và tạo bút toán trong Sổ Cái.`,
       okText: 'Ghi sổ', cancelText: 'Hủy',
       onOk: async () => {
         try {
@@ -908,7 +908,7 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
           ],
         };
       }),
-      totalSummary: `Tổng thu: ${totalIn.toLocaleString('vi-VN')} ₫ · Tổng chi: ${totalOut.toLocaleString('vi-VN')} ₫ · Chênh lệch: ${(totalIn - totalOut).toLocaleString('vi-VN')} ₫`,
+      totalSummary: `Tổng thu: ${(Number(totalIn) || 0).toLocaleString('vi-VN')} ₫ · Tổng chi: ${(Number(totalOut) || 0).toLocaleString('vi-VN')} ₫ · Chênh lệch: ${(Number((totalIn - totalOut)) || 0).toLocaleString('vi-VN')} ₫`,
     });
   };
 
@@ -1200,7 +1200,7 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
       }
     }
     setAutoSyncPreview((prev) => prev.map((row) => (keySet.has(row.bankTxId) ? (autoSyncEditedMapRef.current.get(row.bankTxId) || row) : row)));
-    message.success(`Đã áp dụng gán nhanh cho ${keySet.size.toLocaleString('vi-VN')} dòng đã chọn.`);
+    message.success(`Đã áp dụng gán nhanh cho ${(Number(keySet.size) || 0).toLocaleString('vi-VN')} dòng đã chọn.`);
   };
 
   const resetSelectedBatchRowsToDefault = () => {
@@ -1222,7 +1222,7 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
       const original = initialMap.get(row.bankTxId);
       return original ? { ...original } : row;
     }));
-    message.success(`Đã khôi phục gợi ý hạch toán mặc định cho ${keySet.size.toLocaleString('vi-VN')} dòng.`);
+    message.success(`Đã khôi phục gợi ý hạch toán mặc định cho ${(Number(keySet.size) || 0).toLocaleString('vi-VN')} dòng.`);
   };
 
   const handleExportBatchExcel = async () => {
@@ -1289,7 +1289,7 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
       item.legalOk ? 'Hợp lệ' : item.legalErrors.join('; '),
     ]);
     downloadFile(`Thu_chi_ngan_hang_${todayStr}.xlsx`, generateValidXlsxBlob([headers, ...rows]));
-    message.success(`Đã xuất nhanh ${targetRows.length.toLocaleString('vi-VN')} dòng thu chi ra tệp Excel.`);
+    message.success(`Đã xuất nhanh ${(Number(targetRows.length) || 0).toLocaleString('vi-VN')} dòng thu chi ra tệp Excel.`);
   };
 
   const handleSaveAutoPostPreference = async () => {
@@ -1364,9 +1364,9 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
         totalDraftEInvoices += Number((res as any).draftEInvoiceCreatedCount || 0);
       }
       const draftNote = totalDraftEInvoices > 0
-        ? `, tự động tạo ${totalDraftEInvoices.toLocaleString('vi-VN')} bản nháp hóa đơn Chờ phát hành`
+        ? `, tự động tạo ${(Number(totalDraftEInvoices) || 0).toLocaleString('vi-VN')} bản nháp hóa đơn Chờ phát hành`
         : '';
-      message.success(`Đã ghi ${totalPosted.toLocaleString('vi-VN')} phiếu Thu chi từ ${selectedSyncBank?.displayName || 'ngân hàng'}${draftNote}${totalSkipped > 0 ? ` (${totalSkipped} giao dịch đã ghi trước đó)` : ''}.`);
+      message.success(`Đã ghi ${(Number(totalPosted) || 0).toLocaleString('vi-VN')} phiếu Thu chi từ ${selectedSyncBank?.displayName || 'ngân hàng'}${draftNote}${totalSkipped > 0 ? ` (${totalSkipped} giao dịch đã ghi trước đó)` : ''}.`);
       await Promise.all([
         loadData(),
         loadBankSyncSummary(selectedSyncBankId),
@@ -1396,7 +1396,7 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
           <div>
             <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>Tổng tiền thực thu</div>
             <div style={{ fontSize: 24, color: '#16A34A', marginTop: 4 }}>
-              +{totalIncome.toLocaleString('vi-VN')} ₫
+              +{(Number(totalIncome) || 0).toLocaleString('vi-VN')} ₫
             </div>
           </div>
           <span style={{ width: 38, height: 38, borderRadius: 10, background: 'rgba(22, 163, 74, 0.1)', color: '#16A34A', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, fontSize: 18 }}>
@@ -1408,7 +1408,7 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
           <div>
             <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>Tổng tiền thực chi</div>
             <div style={{ fontSize: 24, color: '#DC2626', marginTop: 4 }}>
-              -{totalExpense.toLocaleString('vi-VN')} ₫
+              -{(Number(totalExpense) || 0).toLocaleString('vi-VN')} ₫
             </div>
           </div>
           <span style={{ width: 38, height: 38, borderRadius: 10, background: 'rgba(220, 38, 38, 0.1)', color: '#DC2626', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, fontSize: 18 }}>
@@ -1420,7 +1420,7 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
           <div>
             <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>Chênh lệch dòng tiền thuần</div>
             <div style={{ fontSize: 24, color: netCashFlow >= 0 ? '#009688' : '#DC2626', marginTop: 4 }}>
-              {netCashFlow >= 0 ? '+' : ''}{netCashFlow.toLocaleString('vi-VN')} ₫
+              {netCashFlow >= 0 ? '+' : ''}{(Number(netCashFlow) || 0).toLocaleString('vi-VN')} ₫
             </div>
           </div>
           <span style={{ width: 38, height: 38, borderRadius: 10, background: 'rgba(0, 150, 136, 0.1)', color: '#009688', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, fontSize: 18 }}>
@@ -1524,10 +1524,10 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
         const s = reconciliationAlerts.summary;
         const headlineParts: string[] = [];
         if (s.cashWithoutBankCount > 0) {
-          headlineParts.push(`${s.cashWithoutBankCount} phiếu thu chi ngân hàng chưa có sao kê (${s.cashWithoutBankTotalVnd.toLocaleString('vi-VN')} ₫)`);
+          headlineParts.push(`${s.cashWithoutBankCount} phiếu thu chi ngân hàng chưa có sao kê (${(Number(s.cashWithoutBankTotalVnd) || 0).toLocaleString('vi-VN')} ₫)`);
         }
         if (s.externalWithoutBankCount > 0) {
-          headlineParts.push(`${s.externalWithoutBankCount} giao dịch web chưa có sao kê (${s.externalWithoutBankTotalVnd.toLocaleString('vi-VN')} ₫)`);
+          headlineParts.push(`${s.externalWithoutBankCount} giao dịch web chưa có sao kê (${(Number(s.externalWithoutBankTotalVnd) || 0).toLocaleString('vi-VN')} ₫)`);
         }
         if (s.amountMismatchCount > 0) {
           headlineParts.push(`${s.amountMismatchCount} giao dịch lệch số tiền sao kê`);
@@ -1686,7 +1686,7 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
             <div style={{ overflowX: 'auto' }}><KTable rowKey="rowId" dataSource={journalLines.map((line, lineIndex) => ({ ...line, lineIndex }))} columns={journalColumns} pagination={{ pageSize: 10, showSizeChanger: true }} disableCache /></div>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 8 }}>
               <div style={{ display: 'flex', gap: 8 }}><Button icon={<PlusOutlined />} onClick={() => setJournalLines(current => [...current, createDraftJournalLine()])}>Thêm dòng</Button><Button onClick={() => { setJournalLines([]); form.setFieldsValue({ amount: 0 }); }}>Xóa hết dòng</Button></div>
-              <span style={{ color: 'var(--text-primary, #0F172A)' }}>Tổng: {journalLines.reduce((sum, line) => sum + (Number(line.amount) || 0), 0).toLocaleString('vi-VN')} ₫</span>
+              <span style={{ color: 'var(--text-primary, #0F172A)' }}>Tổng: {(Number(journalLines.reduce((sum, line) => sum + (Number(line.amount) || 0), 0)) || 0).toLocaleString('vi-VN')} ₫</span>
             </div>
           </div>
 
@@ -1819,7 +1819,7 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
                 <div style={{ display: 'flex', justifyContent: 'space-between', paddingTop: 6 }}>
                   <span style={{ color: 'var(--text-primary, #0F172A)' }}>Số tiền thanh toán:</span>
                   <span style={{ color: selectedTransaction.type === 'Thu' ? '#16A34A' : '#DC2626', fontSize: 17 }}>
-                    {selectedTransaction.amount.toLocaleString('vi-VN')} ₫
+                    {(Number(selectedTransaction.amount) || 0).toLocaleString('vi-VN')} ₫
                   </span>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
@@ -1921,7 +1921,7 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
             <Button disabled={autoSyncSubmitting} onClick={() => void handleSaveAutoPostPreference()}>Lưu chế độ tự động</Button>
             <Button icon={<DownloadOutlined />} disabled={!batchTotalFiltered && !selectedBatchKeys.length} onClick={() => void handleExportBatchExcel()}>
               {selectedBatchKeys.length > 0
-                ? `Xuất nhanh file Excel (${selectedBatchKeys.length.toLocaleString('vi-VN')} chọn)`
+                ? `Xuất nhanh file Excel (${(Number(selectedBatchKeys.length) || 0).toLocaleString('vi-VN')} chọn)`
                 : 'Xuất nhanh file Excel'}
             </Button>
             <Button
@@ -1932,7 +1932,7 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
               style={{ backgroundColor: '#009688', borderColor: '#009688' }}
               onClick={() => void handleSyncBankToCashNow()}
             >
-              {`Ghi ${selectedBatchKeys.length.toLocaleString('vi-VN')} phiếu thu chi`}
+              {`Ghi ${(Number(selectedBatchKeys.length) || 0).toLocaleString('vi-VN')} phiếu thu chi`}
             </Button>
           </>
         }
@@ -2254,7 +2254,7 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
                     }}
                     options={bankSyncSummaries.map((bank) => ({
                       value: bank.id,
-                      label: `${bank.bankName} - ${bank.accountNumber}${bank.accountHolder ? ` · ${bank.accountHolder}` : ''}${bank.unpostedCount > 0 ? ` (${bank.unpostedCount.toLocaleString('vi-VN')} chờ ghi)` : ''}`,
+                      label: `${bank.bankName} - ${bank.accountNumber}${bank.accountHolder ? ` · ${bank.accountHolder}` : ''}${bank.unpostedCount > 0 ? ` (${(Number(bank.unpostedCount) || 0).toLocaleString('vi-VN')} chờ ghi)` : ''}`,
                     }))}
                   />
                   <Select
@@ -2606,7 +2606,7 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
                     allowClear
                   />
                   <Button onClick={applyBulkMappingToSelected}>
-                    {`Áp dụng cho ${selectedBatchKeys.length.toLocaleString('vi-VN')} dòng chọn`}
+                    {`Áp dụng cho ${(Number(selectedBatchKeys.length) || 0).toLocaleString('vi-VN')} dòng chọn`}
                   </Button>
                   <Button
                     icon={<UndoOutlined />}
@@ -2646,7 +2646,7 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
               <div ref={batchTableSectionRef} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                   <span style={{ color: 'var(--text-primary, #0F172A)', whiteSpace: 'nowrap' }}>
-                    {`Hạch toán chi tiết (${effectiveTotalRows.toLocaleString('vi-VN')} / ${batchTotalUnfiltered.toLocaleString('vi-VN')})`}
+                    {`Hạch toán chi tiết (${(Number(effectiveTotalRows) || 0).toLocaleString('vi-VN')} / ${(Number(batchTotalUnfiltered) || 0).toLocaleString('vi-VN')})`}
                   </span>
                   <Button
                     disabled={!currentPageIds.length}
@@ -2690,9 +2690,9 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
                     return (
                       <>
                         <span style={{ color: 'var(--text-muted, #64748B)' }}>{useSelected ? 'Đã chọn:' : 'Đang lọc:'}</span>
-                        <span style={{ color: '#16A34A' }}>{`Thu: +${displayIn.toLocaleString('vi-VN')} ₫`}</span>
-                        <span style={{ color: '#DC2626' }}>{`Chi: -${displayOut.toLocaleString('vi-VN')} ₫`}</span>
-                        <span style={{ color: 'var(--text-primary, #0F172A)' }}>{`Ròng: ${displayNet >= 0 ? '+' : ''}${displayNet.toLocaleString('vi-VN')} ₫`}</span>
+                        <span style={{ color: '#16A34A' }}>{`Thu: +${(Number(displayIn) || 0).toLocaleString('vi-VN')} ₫`}</span>
+                        <span style={{ color: '#DC2626' }}>{`Chi: -${(Number(displayOut) || 0).toLocaleString('vi-VN')} ₫`}</span>
+                        <span style={{ color: 'var(--text-primary, #0F172A)' }}>{`Ròng: ${displayNet >= 0 ? '+' : ''}${(Number(displayNet) || 0).toLocaleString('vi-VN')} ₫`}</span>
                       </>
                     );
                   })()}

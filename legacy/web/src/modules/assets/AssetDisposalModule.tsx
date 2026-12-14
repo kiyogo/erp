@@ -312,14 +312,14 @@ export const AssetDisposalModule: React.FC = () => {
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 16 }}>
           <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Tiền thu theo hồ sơ đã hoàn tất</div>
           <div style={{ fontSize: 22, fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginTop: 4 }}>
-            {totalRecovery.toLocaleString('vi-VN')} ₫
+            {(Number(totalRecovery) || 0).toLocaleString('vi-VN')} ₫
           </div>
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 16 }}>
           <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Lãi/lỗ ước tính theo hồ sơ</div>
           <div style={{ fontSize: 22, fontWeight: 400, color: totalNetGain >= 0 ? '#16A34A' : '#DC2626', marginTop: 4 }}>
-            {totalNetGain > 0 ? '+' : ''}{totalNetGain.toLocaleString('vi-VN')} ₫
+            {totalNetGain > 0 ? '+' : ''}{(Number(totalNetGain) || 0).toLocaleString('vi-VN')} ₫
           </div>
         </div>
 
@@ -639,15 +639,15 @@ export const AssetDisposalModule: React.FC = () => {
                   </tr>
                   <tr>
                     <td style={{ padding: '8px 12px', borderBottom: '1px solid var(--border-color, #E2E8F0)', color: 'var(--text-muted, #64748B)' }}>Nguyên giá tài sản:</td>
-                    <td style={{ padding: '8px 12px', borderBottom: '1px solid var(--border-color, #E2E8F0)' }}>{detailItem.originalCost.toLocaleString('vi-VN')} ₫</td>
+                    <td style={{ padding: '8px 12px', borderBottom: '1px solid var(--border-color, #E2E8F0)' }}>{(Number(detailItem.originalCost) || 0).toLocaleString('vi-VN')} ₫</td>
                   </tr>
                   <tr>
                     <td style={{ padding: '8px 12px', borderBottom: '1px solid var(--border-color, #E2E8F0)', color: 'var(--text-muted, #64748B)' }}>Giá trị hao mòn đã trích:</td>
-                    <td style={{ padding: '8px 12px', borderBottom: '1px solid var(--border-color, #E2E8F0)' }}>{detailItem.accumulatedDepreciation.toLocaleString('vi-VN')} ₫</td>
+                    <td style={{ padding: '8px 12px', borderBottom: '1px solid var(--border-color, #E2E8F0)' }}>{(Number(detailItem.accumulatedDepreciation) || 0).toLocaleString('vi-VN')} ₫</td>
                   </tr>
                   <tr>
                     <td style={{ padding: '8px 12px', borderBottom: '1px solid var(--border-color, #E2E8F0)', color: 'var(--text-muted, #64748B)' }}>Giá trị còn lại trên sổ sách:</td>
-                    <td style={{ padding: '8px 12px', borderBottom: '1px solid var(--border-color, #E2E8F0)', fontWeight: 400 }}>{detailItem.netBookValue.toLocaleString('vi-VN')} ₫</td>
+                    <td style={{ padding: '8px 12px', borderBottom: '1px solid var(--border-color, #E2E8F0)', fontWeight: 400 }}>{(Number(detailItem.netBookValue) || 0).toLocaleString('vi-VN')} ₫</td>
                   </tr>
                   <tr style={{ background: '#F0FDF4' }}>
                     <td style={{ padding: '8px 12px', borderBottom: '1px solid var(--border-color, #E2E8F0)', color: '#166534', fontWeight: 400 }}>Tiền thu ghi trong hồ sơ:</td>
@@ -684,8 +684,8 @@ export const AssetDisposalModule: React.FC = () => {
                         {disposalJournalPager.pageItems.map((line, index) => (
                           <tr key={`${line.account}-${disposalJournalPager.startIndex + index}`}>
                             <td>{line.account}</td>
-                            <td>{line.debit ? line.debit.toLocaleString('vi-VN') : ''}</td>
-                            <td>{line.credit ? line.credit.toLocaleString('vi-VN') : ''}</td>
+                            <td>{line.debit ? (Number(line.debit) || 0).toLocaleString('vi-VN') : ''}</td>
+                            <td>{line.credit ? (Number(line.credit) || 0).toLocaleString('vi-VN') : ''}</td>
                             <td style={{ color: 'var(--text-muted, #64748B)' }}>{line.note}</td>
                           </tr>
                         ))}
@@ -758,7 +758,7 @@ export const AssetDisposalModule: React.FC = () => {
           <div style={{ display: 'flex', flexDirection: 'column', gap: 14, paddingTop: 10 }}>
             <Alert
               message={`Xác nhận phê duyệt: ${approveTarget.disposalCode}`}
-              description={`Tài sản: "${approveTarget.assetName}" | Nguyên giá: ${approveTarget.originalCost.toLocaleString('vi-VN')} ₫ | Giá trị còn lại: ${approveTarget.netBookValue.toLocaleString('vi-VN')} ₫. Phê duyệt chỉ chuyển sang bước xử lý; tiền thực tế và chi phí sẽ ghi ở bước hoàn tất.`}
+              description={`Tài sản: "${approveTarget.assetName}" | Nguyên giá: ${(Number(approveTarget.originalCost) || 0).toLocaleString('vi-VN')} ₫ | Giá trị còn lại: ${(Number(approveTarget.netBookValue) || 0).toLocaleString('vi-VN')} ₫. Phê duyệt chỉ chuyển sang bước xử lý; tiền thực tế và chi phí sẽ ghi ở bước hoàn tất.`}
               type="info"
               showIcon
             />
@@ -837,7 +837,7 @@ export const AssetDisposalModule: React.FC = () => {
               )}
             </div>
             {finalizeTarget.disposalMethod.startsWith('Bán') && <div style={{ marginBottom: 12, color: 'var(--text-muted, #64748B)' }}>
-              Thuế GTGT {vatOf(finalPrice, finalVatRate).toLocaleString('vi-VN')} ₫, tổng thu {(finalPrice + vatOf(finalPrice, finalVatRate)).toLocaleString('vi-VN')} ₫. Hóa đơn đầu ra cần được ghi riêng ở Tài chính, Hóa đơn.
+              Thuế GTGT {(Number(vatOf(finalPrice, finalVatRate)) || 0).toLocaleString('vi-VN')} ₫, tổng thu {(Number((finalPrice + vatOf(finalPrice, finalVatRate))) || 0).toLocaleString('vi-VN')} ₫. Hóa đơn đầu ra cần được ghi riêng ở Tài chính, Hóa đơn.
             </div>}
             <div style={{ background: 'var(--bg-subtle, #F8FAFC)', padding: 10, borderRadius: 6, border: '1px solid var(--border-color, #E2E8F0)', marginBottom: 12 }}>
               <Checkbox checked={finalizeWipeChecked} onChange={(e) => setFinalizeWipeChecked(Boolean(e.target.checked))}>

@@ -379,7 +379,7 @@ export const WorkflowOverviewModule: React.FC = () => {
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '16px 18px' }}>
           <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Ngân sách đang chờ phê duyệt</div>
           <div style={{ fontSize: 24, color: '#009688', marginTop: 4 }}>
-            {pendingBudget.toLocaleString('vi-VN')} ₫
+            {(Number(pendingBudget) || 0).toLocaleString('vi-VN')} ₫
           </div>
         </div>
 
@@ -434,7 +434,7 @@ export const WorkflowOverviewModule: React.FC = () => {
             </div>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '8px 0', borderBottom: '1px solid var(--border-color, #F1F5F9)' }}>
               <span><DollarOutlined style={{ color: '#16A34A', marginRight: 6 }} />Ngân sách chờ duyệt</span>
-              <Tag color="success" style={{ margin: 0 }}>{pendingBudget.toLocaleString('vi-VN')} ₫</Tag>
+              <Tag color="success" style={{ margin: 0 }}>{(Number(pendingBudget) || 0).toLocaleString('vi-VN')} ₫</Tag>
             </div>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '8px 0' }}>
               <span><BellOutlined style={{ color: '#009688', marginRight: 6 }} />Đã hoàn thành</span>
@@ -625,7 +625,7 @@ export const WorkflowOverviewModule: React.FC = () => {
               </div>
               {detailItem.budgetAmount ? (
                 <div style={{ fontSize: 13, color: '#16A34A', fontWeight: 400, marginTop: 4 }}>
-                  Giá trị liên quan: {detailItem.budgetAmount.toLocaleString('vi-VN')} ₫
+                  Giá trị liên quan: {(Number(detailItem.budgetAmount) || 0).toLocaleString('vi-VN')} ₫
                 </div>
               ) : null}
             </div>

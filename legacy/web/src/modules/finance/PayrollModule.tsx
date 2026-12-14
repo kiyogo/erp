@@ -146,13 +146,13 @@ export const PayrollModule: React.FC = () => {
       `Nhan vien: ${record.employeeName} - ${record.employeeCode}`,
       `Phong ban: ${record.department}`,
       `Ky luong: ${selectedMonth}`,
-      `Luong co ban: ${record.baseSalary.toLocaleString('vi-VN')} VND`,
+      `Luong co ban: ${(Number(record.baseSalary) || 0).toLocaleString('vi-VN')} VND`,
       `Ngay cong: ${record.workDays}`,
-      `Phu cap: ${record.allowance.toLocaleString('vi-VN')} VND`,
-      `Thuong: ${record.bonus.toLocaleString('vi-VN')} VND`,
-      `Khau tru bao hiem: ${record.insuranceDeduction.toLocaleString('vi-VN')} VND`,
+      `Phu cap: ${(Number(record.allowance) || 0).toLocaleString('vi-VN')} VND`,
+      `Thuong: ${(Number(record.bonus) || 0).toLocaleString('vi-VN')} VND`,
+      `Khau tru bao hiem: ${(Number(record.insuranceDeduction) || 0).toLocaleString('vi-VN')} VND`,
       `Thue TNCN: ${(Number(record.taxDeduction) || 0).toLocaleString('vi-VN')} VND`,
-      `Thuc linh: ${record.netSalary.toLocaleString('vi-VN')} VND`,
+      `Thuc linh: ${(Number(record.netSalary) || 0).toLocaleString('vi-VN')} VND`,
     ];
     downloadFile(`phieu_luong_${record.employeeCode}_${selectedMonth.replace('/', '-')}.pdf`, generateValidPdfBlob('PHIEU LUONG', 'Bang tinh luong theo du lieu hien co', lines));
   };
@@ -169,13 +169,13 @@ export const PayrollModule: React.FC = () => {
     const content = [
       `Xin chào ${record.employeeName},`,
       `Thông tin lương kỳ ${selectedMonth}:`,
-      `Lương cơ bản: ${record.baseSalary.toLocaleString('vi-VN')} ₫`,
+      `Lương cơ bản: ${(Number(record.baseSalary) || 0).toLocaleString('vi-VN')} ₫`,
       `Ngày công: ${record.workDays}`,
-      `Phụ cấp: ${record.allowance.toLocaleString('vi-VN')} ₫`,
-      `Thưởng: ${record.bonus.toLocaleString('vi-VN')} ₫`,
-      `Khấu trừ bảo hiểm: ${record.insuranceDeduction.toLocaleString('vi-VN')} ₫`,
+      `Phụ cấp: ${(Number(record.allowance) || 0).toLocaleString('vi-VN')} ₫`,
+      `Thưởng: ${(Number(record.bonus) || 0).toLocaleString('vi-VN')} ₫`,
+      `Khấu trừ bảo hiểm: ${(Number(record.insuranceDeduction) || 0).toLocaleString('vi-VN')} ₫`,
       `Thuế TNCN: ${(Number(record.taxDeduction) || 0).toLocaleString('vi-VN')} ₫`,
-      `Thực lĩnh: ${record.netSalary.toLocaleString('vi-VN')} ₫`,
+      `Thực lĩnh: ${(Number(record.netSalary) || 0).toLocaleString('vi-VN')} ₫`,
     ].join('\n');
     try {
       const response = await systemApi.sendEmail({
@@ -699,7 +699,7 @@ export const PayrollModule: React.FC = () => {
       const preview = (await payrollLedgerApi.preview(request)).data;
       Modal.confirm({
         title: `Ghi sổ các bút toán lương kỳ ${preview.period}?`,
-        content: <div><div>{preview.employeeCount} phiếu lương</div>{preview.lines.map((line) => <div key={line.description}>{line.description}: Nợ {line.debitAccount}, Có {line.creditAccount}, {line.amount.toLocaleString('vi-VN')} ₫</div>)}</div>,
+        content: <div><div>{preview.employeeCount} phiếu lương</div>{preview.lines.map((line) => <div key={line.description}>{line.description}: Nợ {line.debitAccount}, Có {line.creditAccount}, {(Number(line.amount) || 0).toLocaleString('vi-VN')} ₫</div>)}</div>,
         okText: 'Ghi sổ', cancelText: 'Hủy',
         onOk: async () => {
           try {
@@ -727,7 +727,7 @@ export const PayrollModule: React.FC = () => {
       const preview = (await payrollLedgerApi.previewAdjustment(request)).data;
       Modal.confirm({
         title: `Ghi điều chỉnh lương kỳ ${preview.period}?`,
-        content: <div><div>{preview.employeeCount} phiếu lương hiện tại</div>{preview.lines.map((line) => <div key={line.description}>{line.description}: Nợ {line.debitAccount}, Có {line.creditAccount}, {line.amount.toLocaleString('vi-VN')} ₫</div>)}</div>,
+        content: <div><div>{preview.employeeCount} phiếu lương hiện tại</div>{preview.lines.map((line) => <div key={line.description}>{line.description}: Nợ {line.debitAccount}, Có {line.creditAccount}, {(Number(line.amount) || 0).toLocaleString('vi-VN')} ₫</div>)}</div>,
         okText: 'Ghi điều chỉnh', cancelText: 'Hủy',
         onOk: async () => {
           try {
@@ -774,7 +774,7 @@ export const PayrollModule: React.FC = () => {
     if (source.balance < record.netSalary) { message.error(`Số dư ${source.name} không đủ chi lương.`); return; }
     Modal.confirm({
       title: `Ghi nhận đã chi lương cho ${record.employeeName}?`,
-      content: `Xác nhận chỉ sau khi đã thực hiện giao dịch ${record.netSalary.toLocaleString('vi-VN')} ₫ từ ${source.name}. Hệ thống sẽ lập phiếu chi, cập nhật số dư và ghi bút toán Nợ TK 334, Có ${source.source === 'petty' ? 'TK 111' : 'TK 112'} theo mã ${settlementReference}.`,
+      content: `Xác nhận chỉ sau khi đã thực hiện giao dịch ${(Number(record.netSalary) || 0).toLocaleString('vi-VN')} ₫ từ ${source.name}. Hệ thống sẽ lập phiếu chi, cập nhật số dư và ghi bút toán Nợ TK 334, Có ${source.source === 'petty' ? 'TK 111' : 'TK 112'} theo mã ${settlementReference}.`,
       okText: 'Đã thực hiện giao dịch',
       cancelText: 'Hủy',
       onOk: async () => {
@@ -910,7 +910,7 @@ export const PayrollModule: React.FC = () => {
             />
           )}
           <div style={{ color: 'var(--text-muted, #64748B)', fontSize: 13, marginBottom: 14 }}>
-            Giảm trừ bản thân {calcResult.parameters.personalDeduction.toLocaleString('vi-VN')} ₫, mỗi người phụ thuộc {calcResult.parameters.dependentDeduction.toLocaleString('vi-VN')} ₫. Trần đóng BHXH và BHYT {calcResult.parameters.socialHealthCap.toLocaleString('vi-VN')} ₫, trần đóng BHTN {calcResult.parameters.unemploymentCap.toLocaleString('vi-VN')} ₫. Doanh nghiệp đóng bảo hiểm {calcResult.rows.reduce((sum, row) => sum + row.employerInsurance.total, 0).toLocaleString('vi-VN')} ₫.
+            Giảm trừ bản thân {(Number(calcResult.parameters.personalDeduction) || 0).toLocaleString('vi-VN')} ₫, mỗi người phụ thuộc {(Number(calcResult.parameters.dependentDeduction) || 0).toLocaleString('vi-VN')} ₫. Trần đóng BHXH và BHYT {(Number(calcResult.parameters.socialHealthCap) || 0).toLocaleString('vi-VN')} ₫, trần đóng BHTN {(Number(calcResult.parameters.unemploymentCap) || 0).toLocaleString('vi-VN')} ₫. Doanh nghiệp đóng bảo hiểm {(Number(calcResult.rows.reduce((sum, row) => sum + row.employerInsurance.total, 0)) || 0).toLocaleString('vi-VN')} ₫.
           </div>
           <KTable
             dataSource={calcResult.rows.map((row) => ({ ...row, key: row.employeeCode }))}
@@ -922,7 +922,7 @@ export const PayrollModule: React.FC = () => {
               { title: 'Đơn vị', dataIndex: 'department', key: 'department' },
               ...(calcResult.basis === 'attendance' ? [
                 { title: 'Ngày công', key: 'workdays', render: (_: unknown, row: any) => `${row.workdays?.payDays ?? 0} / ${row.workdays?.standardDays ?? 0}` },
-                { title: 'Lương theo ngày công', dataIndex: 'baseSalary', key: 'baseSalary', render: (v: number) => `${v.toLocaleString('vi-VN')} ₫` },
+                { title: 'Lương theo ngày công', dataIndex: 'baseSalary', key: 'baseSalary', render: (v: number) => `${(Number(v) || 0).toLocaleString('vi-VN')} ₫` },
                 {
                   title: 'Làm thêm giờ', dataIndex: 'overtimePay', key: 'overtimePay',
                   render: (v: number, row: any) => {
@@ -937,11 +937,11 @@ export const PayrollModule: React.FC = () => {
                   },
                 },
               ] : []),
-              { title: 'Tổng thu nhập', dataIndex: 'gross', key: 'gross', render: (v: number) => `${v.toLocaleString('vi-VN')} ₫` },
+              { title: 'Tổng thu nhập', dataIndex: 'gross', key: 'gross', render: (v: number) => `${(Number(v) || 0).toLocaleString('vi-VN')} ₫` },
               { title: 'Phụ thuộc', dataIndex: 'dependents', key: 'dependents' },
-              { title: 'Bảo hiểm', dataIndex: 'insuranceDeduction', key: 'insuranceDeduction', render: (v: number) => `${v.toLocaleString('vi-VN')} ₫` },
-              { title: 'Thuế TNCN', dataIndex: 'taxDeduction', key: 'taxDeduction', render: (v: number) => `${v.toLocaleString('vi-VN')} ₫` },
-              { title: 'Thực lĩnh', dataIndex: 'netSalary', key: 'netSalary', render: (v: number) => `${v.toLocaleString('vi-VN')} ₫` },
+              { title: 'Bảo hiểm', dataIndex: 'insuranceDeduction', key: 'insuranceDeduction', render: (v: number) => `${(Number(v) || 0).toLocaleString('vi-VN')} ₫` },
+              { title: 'Thuế TNCN', dataIndex: 'taxDeduction', key: 'taxDeduction', render: (v: number) => `${(Number(v) || 0).toLocaleString('vi-VN')} ₫` },
+              { title: 'Thực lĩnh', dataIndex: 'netSalary', key: 'netSalary', render: (v: number) => `${(Number(v) || 0).toLocaleString('vi-VN')} ₫` },
               { title: 'Trạng thái', key: 'state', render: (_: unknown, row: any) => existingCodes.has(row.employeeCode.toLowerCase()) ? <Tag>Đã có phiếu</Tag> : <Tag color="success">Sẽ tạo mới</Tag> },
             ]}
           />
@@ -959,7 +959,7 @@ export const PayrollModule: React.FC = () => {
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 16 }}>
           <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>Tổng quỹ lương thực lĩnh kỳ {selectedMonth}</div>
           <div style={{ fontSize: 22, color: '#009688', marginTop: 4 }}>
-            {totalPayroll.toLocaleString('vi-VN')} ₫
+            {(Number(totalPayroll) || 0).toLocaleString('vi-VN')} ₫
           </div>
         </div>
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 16 }}>
@@ -1003,16 +1003,16 @@ export const PayrollModule: React.FC = () => {
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
           <div style={{ display: 'flex', alignItems: 'end', gap: 12, flexWrap: 'wrap' }}>
             <label>Phương thức thanh toán<Select value={paymentMethod} onChange={setPaymentMethod} options={['Tiền mặt', 'Tiền gửi'].map((value) => ({ value, label: value }))} /></label>
-            <label style={{ minWidth: 280 }}>Tài khoản chi<Select value={paymentAccountId || undefined} disabled={loadingPaymentAccounts} onChange={setPaymentAccountId} options={availablePaymentAccounts.map((account) => ({ value: account.key, label: `${account.name} · Số dư ${account.balance.toLocaleString('vi-VN')} ₫` }))} placeholder={loadingPaymentAccounts ? 'Đang tải tài khoản...' : 'Chọn tài khoản chi'} /></label>
+            <label style={{ minWidth: 280 }}>Tài khoản chi<Select value={paymentAccountId || undefined} disabled={loadingPaymentAccounts} onChange={setPaymentAccountId} options={availablePaymentAccounts.map((account) => ({ value: account.key, label: `${account.name} · Số dư ${(Number(account.balance) || 0).toLocaleString('vi-VN')} ₫` }))} placeholder={loadingPaymentAccounts ? 'Đang tải tài khoản...' : 'Chọn tài khoản chi'} /></label>
             <label>Ngày nộp bảo hiểm<Input type="date" value={paymentDate} onChange={(e: any) => setPaymentDate(e.target.value)} /></label>
             <Button type="primary" onClick={loadInsuranceDue}>Lấy nghĩa vụ đã đối chiếu</Button>
           </div>
           <div style={{ color: 'var(--text-muted, #64748B)' }}>{['TT99', 'TT133'].includes(accountingRegime) ? 'Nhập số liệu đã đối chiếu trong mục Hạch toán lương. Tỷ lệ và số phải nộp không được phần mềm tự ước tính.' : 'Thanh toán bảo hiểm hiện yêu cầu doanh nghiệp dùng danh mục tài khoản TT99 hoặc TT133 đã xác minh.'}</div>
           {insuranceLoaded && <div className="transparent-table-card"><KTable dataSource={insuranceDueRows.map((row) => ({ ...row, paid: insurancePaidAmount(row.code), remaining: Math.max(0, row.due - insurancePaidAmount(row.code)) }))}
             columns={[{ title: 'Khoản phải nộp', dataIndex: 'name', key: 'name' }, { title: 'Tài khoản', dataIndex: 'code', key: 'code' },
-              { title: 'Nghĩa vụ đã đối chiếu', dataIndex: 'due', key: 'due', render: (value: number) => `${value.toLocaleString('vi-VN')} ₫` },
-              { title: 'Đã nộp', dataIndex: 'paid', key: 'paid', render: (value: number) => `${value.toLocaleString('vi-VN')} ₫` },
-              { title: 'Còn phải nộp', dataIndex: 'remaining', key: 'remaining', render: (value: number) => `${value.toLocaleString('vi-VN')} ₫` },
+              { title: 'Nghĩa vụ đã đối chiếu', dataIndex: 'due', key: 'due', render: (value: number) => `${(Number(value) || 0).toLocaleString('vi-VN')} ₫` },
+              { title: 'Đã nộp', dataIndex: 'paid', key: 'paid', render: (value: number) => `${(Number(value) || 0).toLocaleString('vi-VN')} ₫` },
+              { title: 'Còn phải nộp', dataIndex: 'remaining', key: 'remaining', render: (value: number) => `${(Number(value) || 0).toLocaleString('vi-VN')} ₫` },
               { title: 'Nộp lần này', key: 'pay', render: (_: any, row: any) => <Input type="number" min={0} step={1} value={insuranceAllocations[row.code as keyof typeof insuranceAllocations]} onChange={(event: any) => setInsuranceAllocations((current) => ({ ...current, [row.code]: event.target.value }))} /> }]}
           /><div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'end', padding: '10px 12px', gap: 12, flexWrap: 'wrap' }}>
             <label>Mã chứng từ hoặc mã giao dịch<Input value={insurancePaymentReference} onChange={(event: any) => setInsurancePaymentReference(event.target.value)} placeholder="Mã giao dịch đã thanh toán" /></label>
@@ -1021,18 +1021,18 @@ export const PayrollModule: React.FC = () => {
           <Modal title="Xác nhận phiếu chi bảo hiểm" open={insuranceDialog} onCancel={() => setInsuranceDialog(false)} onOk={submitInsurancePayment} confirmLoading={submittingInsurance}
             okText="Ghi phiếu chi" cancelText="Hủy" width={460}>
             <div>Phương thức thanh toán: {paymentMethod}</div><div>Ngày nộp: {paymentDate}</div>
-            <div>Số tiền: {insuranceDueRows.reduce((sum, row) => sum + (Number(insuranceAllocations[row.code as keyof typeof insuranceAllocations]) || 0), 0).toLocaleString('vi-VN')} ₫</div>
+            <div>Số tiền: {(Number(insuranceDueRows.reduce((sum, row) => sum + (Number(insuranceAllocations[row.code as keyof typeof insuranceAllocations]) || 0), 0)) || 0).toLocaleString('vi-VN')} ₫</div>
             <div>Mã chứng từ: {insurancePaymentReference || '-'}</div>
             <div style={{ marginTop: 10, color: 'var(--text-muted, #64748B)' }}>Hệ thống ghi nhận phiếu chi đã thanh toán và tạo bút toán Sổ Cái theo tài khoản nguồn đã chọn.</div>
           </Modal>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 14 }}>
             <div style={{ background: 'var(--color-accent-soft, #E0F2F1)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 16 }}>
               <div style={{ fontSize: 12.5, color: '#009688' }}>Doanh nghiệp đóng theo bảng kê đã đối chiếu</div>
-              <div style={{ fontSize: 20, color: '#009688', marginTop: 4 }}>{(insuranceBreakdownValues.employerSocial + insuranceBreakdownValues.employerHealth + insuranceBreakdownValues.employerUnemployment).toLocaleString('vi-VN')} ₫</div>
+              <div style={{ fontSize: 20, color: '#009688', marginTop: 4 }}>{(Number((insuranceBreakdownValues.employerSocial + insuranceBreakdownValues.employerHealth + insuranceBreakdownValues.employerUnemployment)) || 0).toLocaleString('vi-VN')} ₫</div>
             </div>
             <div style={{ background: '#FFFBEB', border: '1px solid #FDE68A', borderRadius: 8, padding: 16 }}>
               <div style={{ fontSize: 12.5, color: '#92400E' }}>Người lao động bị khấu trừ</div>
-              <div style={{ fontSize: 20, color: '#D97706', marginTop: 4 }}>{employeeInsurance.toLocaleString('vi-VN')} ₫</div>
+              <div style={{ fontSize: 20, color: '#D97706', marginTop: 4 }}>{(Number(employeeInsurance) || 0).toLocaleString('vi-VN')} ₫</div>
             </div>
           </div>
 
@@ -1048,8 +1048,8 @@ export const PayrollModule: React.FC = () => {
               dataSource={periodData}
               columns={[
                 { title: 'Mã NV và họ tên', key: 'name', render: (_: any, r: PayrollRecord) => <div><div>{r.employeeName}</div><div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)' }}>{r.employeeCode} - {r.department}</div></div> },
-                { title: 'Lương đóng BH', dataIndex: 'baseSalary', key: 'baseSalary', render: (v: number) => `${v.toLocaleString('vi-VN')} ₫` },
-                { title: 'Khấu trừ bảo hiểm theo bảng lương', dataIndex: 'insuranceDeduction', key: 'insuranceDeduction', render: (v: number) => `-${v.toLocaleString('vi-VN')} ₫` },
+                { title: 'Lương đóng BH', dataIndex: 'baseSalary', key: 'baseSalary', render: (v: number) => `${(Number(v) || 0).toLocaleString('vi-VN')} ₫` },
+                { title: 'Khấu trừ bảo hiểm theo bảng lương', dataIndex: 'insuranceDeduction', key: 'insuranceDeduction', render: (v: number) => `-${(Number(v) || 0).toLocaleString('vi-VN')} ₫` },
               ]}
             />
           </div>
@@ -1066,7 +1066,7 @@ export const PayrollModule: React.FC = () => {
               setPaymentAccountId(paymentAccounts.find((account) => account.source === source && account.status === 'Đang hoạt động')?.key || '');
             }} options={['Tiền mặt', 'Tiền gửi'].map((value) => ({ value, label: value }))} /></label>
             <label style={{ minWidth: 280 }}>Tài khoản chi<Select value={paymentAccountId || undefined} disabled={loadingPaymentAccounts} onChange={setPaymentAccountId}
-              options={availablePaymentAccounts.map((account) => ({ value: account.key, label: `${account.name} · Số dư ${account.balance.toLocaleString('vi-VN')} ₫` }))}
+              options={availablePaymentAccounts.map((account) => ({ value: account.key, label: `${account.name} · Số dư ${(Number(account.balance) || 0).toLocaleString('vi-VN')} ₫` }))}
               placeholder={loadingPaymentAccounts ? 'Đang tải tài khoản...' : 'Chọn tài khoản chi'} /></label>
             <label>Ngày trả lương<Input type="date" value={paymentDate} onChange={(e: any) => setPaymentDate(e.target.value)} /></label>
             <Button type="primary" onClick={() => setPaymentRows(periodData.filter((row) => row.status === 'Chưa chi trả'))}>Lấy dữ liệu</Button>
@@ -1093,8 +1093,8 @@ export const PayrollModule: React.FC = () => {
                 { title: 'Mã NV', dataIndex: 'employeeCode', key: 'employeeCode', render: (c: string) => <span>{c}</span> },
                 { title: 'Tên nhân viên', dataIndex: 'employeeName', key: 'employeeName' },
                 { title: 'Đơn vị', dataIndex: 'department', key: 'department' },
-                { title: 'Số còn phải trả', dataIndex: 'netSalary', key: 'remaining', render: (v: number) => `${v.toLocaleString('vi-VN')} ₫` },
-                { title: 'Số trả', dataIndex: 'netSalary', key: 'payAmount', render: (value: number) => `${value.toLocaleString('vi-VN')} ₫` },
+                { title: 'Số còn phải trả', dataIndex: 'netSalary', key: 'remaining', render: (v: number) => `${(Number(v) || 0).toLocaleString('vi-VN')} ₫` },
+                { title: 'Số trả', dataIndex: 'netSalary', key: 'payAmount', render: (value: number) => `${(Number(value) || 0).toLocaleString('vi-VN')} ₫` },
                 { title: 'Số tài khoản', key: 'account', render: (_: any, r: PayrollRecord) => getEmployeeBankAccount(r)?.accountNumber || '-' },
                 { title: 'Tên ngân hàng', key: 'bank', render: (_: any, r: PayrollRecord) => getEmployeeBankAccount(r)?.bankName || '-' },
                 { title: 'Mã giao dịch hoặc số chứng từ', key: 'reference', render: (_: any, r: PayrollRecord) => <Input value={paymentReferences[r.key] || ''} onChange={(event: any) => setPaymentReferences((references) => ({ ...references, [r.key]: event.target.value }))} placeholder="Nhập mã giao dịch hoặc số phiếu chi" /> },
@@ -1109,7 +1109,7 @@ export const PayrollModule: React.FC = () => {
                 },
               ]}
             />
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 28, padding: '10px 12px' }}><span>Tổng</span><span>Số còn phải trả: {paymentRows.reduce((sum, row) => sum + row.netSalary, 0).toLocaleString('vi-VN')} ₫</span><span>Số trả: {paymentRows.reduce((sum, row) => sum + row.netSalary, 0).toLocaleString('vi-VN')} ₫</span></div>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 28, padding: '10px 12px' }}><span>Tổng</span><span>Số còn phải trả: {(Number(paymentRows.reduce((sum, row) => sum + row.netSalary, 0)) || 0).toLocaleString('vi-VN')} ₫</span><span>Số trả: {(Number(paymentRows.reduce((sum, row) => sum + row.netSalary, 0)) || 0).toLocaleString('vi-VN')} ₫</span></div>
           </div>
         </div>
       )}
@@ -1126,7 +1126,7 @@ export const PayrollModule: React.FC = () => {
                     <div style={{ fontSize: 13, color: 'var(--text-primary, #0F172A)' }}>{bt.desc}</div>
                     <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>{bt.debit} / {bt.credit}</div>
                   </div>
-                  <span style={{ color: '#009688', fontSize: 13.5 }}>{bt.amount.toLocaleString('vi-VN')} ₫</span>
+                  <span style={{ color: '#009688', fontSize: 13.5 }}>{(Number(bt.amount) || 0).toLocaleString('vi-VN')} ₫</span>
                 </div>
               ))}
             </div>
@@ -1313,7 +1313,7 @@ export const PayrollModule: React.FC = () => {
                   title: 'Lương cơ bản',
                   dataIndex: 'baseSalary',
                   key: 'baseSalary',
-                  render: (val: number) => `${val.toLocaleString('vi-VN')} ₫`,
+                  render: (val: number) => `${(Number(val) || 0).toLocaleString('vi-VN')} ₫`,
                 },
                 {
                   title: 'Ngày công',
@@ -1326,7 +1326,7 @@ export const PayrollModule: React.FC = () => {
                   key: 'bonus',
                   render: (_: any, record: PayrollRecord) => (
                     <span style={{ color: '#16A34A' }}>
-                      +{(record.allowance + record.bonus).toLocaleString('vi-VN')} ₫
+                      +{(Number((record.allowance + record.bonus)) || 0).toLocaleString('vi-VN')} ₫
                     </span>
                   ),
                 },
@@ -1335,7 +1335,7 @@ export const PayrollModule: React.FC = () => {
                   key: 'deductions',
                   render: (_: any, record: PayrollRecord) => (
                     <span style={{ color: '#DC2626' }}>
-                      -{(record.insuranceDeduction + (Number(record.taxDeduction) || 0)).toLocaleString('vi-VN')} ₫
+                      -{(Number((record.insuranceDeduction + (Number(record.taxDeduction) || 0))) || 0).toLocaleString('vi-VN')} ₫
                     </span>
                   ),
                 },
@@ -1345,7 +1345,7 @@ export const PayrollModule: React.FC = () => {
                   key: 'netSalary',
                   render: (val: number) => (
                     <span style={{ fontSize: 13.5, color: 'var(--text-primary, #0F172A)' }}>
-                      {val.toLocaleString('vi-VN')} ₫
+                      {(Number(val) || 0).toLocaleString('vi-VN')} ₫
                     </span>
                   ),
                 },
@@ -1409,7 +1409,7 @@ export const PayrollModule: React.FC = () => {
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8, fontSize: 13 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                 <span>Lương cơ bản hợp đồng:</span>
-                <span>{selectedRecord.baseSalary.toLocaleString('vi-VN')} ₫</span>
+                <span>{(Number(selectedRecord.baseSalary) || 0).toLocaleString('vi-VN')} ₫</span>
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                 <span>Ngày công làm việc:</span>
@@ -1425,15 +1425,15 @@ export const PayrollModule: React.FC = () => {
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between', color: '#16A34A' }}>
                 <span>Phụ cấp chức vụ và ăn trưa:</span>
-                <span>+{selectedRecord.allowance.toLocaleString('vi-VN')} ₫</span>
+                <span>+{(Number(selectedRecord.allowance) || 0).toLocaleString('vi-VN')} ₫</span>
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between', color: '#16A34A' }}>
                 <span>Thưởng hiệu suất KPI:</span>
-                <span>+{selectedRecord.bonus.toLocaleString('vi-VN')} ₫</span>
+                <span>+{(Number(selectedRecord.bonus) || 0).toLocaleString('vi-VN')} ₫</span>
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between', color: '#DC2626' }}>
                 <span>Khấu trừ bảo hiểm:</span>
-                <span>-{selectedRecord.insuranceDeduction.toLocaleString('vi-VN')} ₫</span>
+                <span>-{(Number(selectedRecord.insuranceDeduction) || 0).toLocaleString('vi-VN')} ₫</span>
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between', color: '#DC2626' }}>
                 <span>Thuế thu nhập cá nhân đã khấu trừ:</span>
@@ -1441,7 +1441,7 @@ export const PayrollModule: React.FC = () => {
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 15, color: '#009688', marginTop: 10 }}>
                 <span>LƯƠNG THỰC LĨNH:</span>
-                <span>{selectedRecord.netSalary.toLocaleString('vi-VN')} ₫</span>
+                <span>{(Number(selectedRecord.netSalary) || 0).toLocaleString('vi-VN')} ₫</span>
               </div>
             </div>
 
@@ -1484,7 +1484,7 @@ export const PayrollModule: React.FC = () => {
       >
         {disburseTarget && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-            <div>Số tiền thực lĩnh: {disburseTarget.netSalary.toLocaleString('vi-VN')} ₫</div>
+            <div>Số tiền thực lĩnh: {(Number(disburseTarget.netSalary) || 0).toLocaleString('vi-VN')} ₫</div>
             <label>Tài khoản chi lương
               <Select
                 style={{ width: '100%', marginTop: 4 }}
@@ -1492,7 +1492,7 @@ export const PayrollModule: React.FC = () => {
                 onChange={setPaymentAccountId}
                 options={paymentAccounts.filter((a) => a.status === 'Đang hoạt động').map((a) => ({
                   value: a.key,
-                  label: `${a.name} · Số dư ${a.balance.toLocaleString('vi-VN')} ₫`,
+                  label: `${a.name} · Số dư ${(Number(a.balance) || 0).toLocaleString('vi-VN')} ₫`,
                 }))}
               />
             </label>

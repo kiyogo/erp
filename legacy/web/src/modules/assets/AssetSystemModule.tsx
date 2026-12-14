@@ -461,7 +461,7 @@ export const AssetSystemModule: React.FC<{ subType?: string }> = ({ subType }) =
                   <div style={{ fontWeight: 400, color: 'var(--text-primary, #0F172A)' }}>{r.standardPackage || 'Theo thỏa thuận'}</div>
                   {r.budgetLimit > 0 && (
                     <div style={{ color: '#16A34A', fontWeight: 400, marginTop: 2 }}>
-                      Hạn mức: {r.budgetLimit.toLocaleString('vi-VN')} ₫
+                      Hạn mức: {(Number(r.budgetLimit) || 0).toLocaleString('vi-VN')} ₫
                     </div>
                   )}
                   {r.depreciationMonthsDefault > 0 && (
@@ -620,7 +620,7 @@ export const AssetSystemModule: React.FC<{ subType?: string }> = ({ subType }) =
               <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 12, background: '#F0FDF4' }}>
                 <div style={{ fontSize: 11, color: '#166534' }}>HẠN MỨC NGÂN SÁCH</div>
                 <div style={{ fontSize: 18, fontWeight: 400, color: '#16A34A', marginTop: 2 }}>
-                  {detailItem.budgetLimit > 0 ? `${detailItem.budgetLimit.toLocaleString('vi-VN')} ₫` : 'Không giới hạn'}
+                  {detailItem.budgetLimit > 0 ? `${(Number(detailItem.budgetLimit) || 0).toLocaleString('vi-VN')} ₫` : 'Không giới hạn'}
                 </div>
                 <div style={{ fontSize: 11, color: 'var(--text-muted, #64748B)' }}>Chức danh: {detailItem.allocatedRole}</div>
               </div>

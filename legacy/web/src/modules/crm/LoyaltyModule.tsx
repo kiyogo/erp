@@ -110,7 +110,7 @@ export const LoyaltyModule: React.FC = () => {
   const customerColumns = [
     { title: 'Mã khách hàng', dataIndex: 'code', key: 'code', width: 150 },
     { title: 'Khách hàng', dataIndex: 'name', key: 'name' },
-    { title: 'Điểm hiện có', dataIndex: 'balance', key: 'balance', width: 150, render: (value: number) => <span style={{ color: '#009688' }}>{value.toLocaleString('vi-VN')}</span> },
+    { title: 'Điểm hiện có', dataIndex: 'balance', key: 'balance', width: 150, render: (value: number) => <span style={{ color: '#009688' }}>{(Number(value) || 0).toLocaleString('vi-VN')}</span> },
     { title: 'Trạng thái', dataIndex: 'status', key: 'status', width: 140 },
     { title: 'Thao tác', key: 'actions', width: 220, render: (_: unknown, row: CrmLoyaltyCustomer) => <div style={{ display: 'flex', gap: 6 }}>
       <Button onClick={() => openEntry('earn', row.key)} disabled={loading || loadError || row.status.toLocaleLowerCase().includes('tạm')}>Tích điểm</Button>
@@ -121,7 +121,7 @@ export const LoyaltyModule: React.FC = () => {
     { title: 'Thời gian', dataIndex: 'createdAt', key: 'createdAt', width: 160, render: (value: string) => new Date(value).toLocaleString('vi-VN') },
     { title: 'Khách hàng', key: 'customer', render: (_: unknown, row: CrmLoyaltyEntry) => <span>{row.customerCode} · {row.customerName}</span> },
     { title: 'Loại', dataIndex: 'type', key: 'type', width: 140, render: (value: CrmLoyaltyEntry['type']) => typeNames[value] },
-    { title: 'Điểm', dataIndex: 'delta', key: 'delta', width: 100, render: (value: number) => <span style={{ color: value < 0 ? '#DC2626' : '#16A34A' }}>{value > 0 ? '+' : ''}{value.toLocaleString('vi-VN')}</span> },
+    { title: 'Điểm', dataIndex: 'delta', key: 'delta', width: 100, render: (value: number) => <span style={{ color: value < 0 ? '#DC2626' : '#16A34A' }}>{value > 0 ? '+' : ''}{(Number(value) || 0).toLocaleString('vi-VN')}</span> },
     { title: 'Tham chiếu', dataIndex: 'reference', key: 'reference', width: 160 },
     { title: 'Phần thưởng', dataIndex: 'rewardName', key: 'rewardName', render: (value: string) => value || '-' },
     { title: 'Trạng thái', dataIndex: 'status', key: 'status', width: 125, render: (value: string) => <Tag color={value === 'Đã hủy' ? 'error' : value === 'Chờ trao' ? 'warning' : 'success'}>{value}</Tag> },
@@ -145,9 +145,9 @@ export const LoyaltyModule: React.FC = () => {
     </div>
     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 12, marginBottom: 16 }}>
       {[
-        ['Khách hàng', customers.length.toLocaleString('vi-VN')],
-        ['Tổng điểm hiện có', customers.reduce((sum, item) => sum + BigInt(item.balance), 0n).toLocaleString('vi-VN')],
-        ['Phần thưởng chờ trao', entries.filter((item) => item.type === 'redeem' && item.status === 'Chờ trao').length.toLocaleString('vi-VN')],
+        ['Khách hàng', (Number(customers.length) || 0).toLocaleString('vi-VN')],
+        ['Tổng điểm hiện có', (Number(customers.reduce((sum, item) => sum + BigInt(item.balance), 0n)) || 0).toLocaleString('vi-VN')],
+        ['Phần thưởng chờ trao', (Number(entries.filter((item) => item.type === 'redeem' && item.status === 'Chờ trao').length) || 0).toLocaleString('vi-VN')],
       ].map(([label, value]) => <div key={String(label)} style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14 }}>
         <div style={{ color: 'var(--text-muted, #64748B)', fontSize: 12 }}>{label}</div><div style={{ color: '#009688', fontSize: 22 }}>{value}</div>
       </div>)}
@@ -207,7 +207,7 @@ export const LoyaltyModule: React.FC = () => {
     </Modal>
     <Modal title={action === 'fulfill' ? 'Xác nhận trao thưởng' : 'Hủy giao dịch điểm'} open={!!action} onCancel={() => { setAction(null); setTarget(null); }} footer={null} width={540}>
       <Form form={actionForm} layout="vertical" onFinish={saveAction} style={{ marginTop: 14 }}>
-        <div style={{ marginBottom: 14 }}>{target?.customerName} · {target?.reference} · {target?.points.toLocaleString('vi-VN')} điểm</div>
+        <div style={{ marginBottom: 14 }}>{target?.customerName} · {target?.reference} · {(Number(target?.points) || 0).toLocaleString('vi-VN')} điểm</div>
         <Form.Item name="detail" label={action === 'fulfill' ? 'Mã xác nhận trao thưởng' : 'Lý do hủy'} rules={[{ required: true, whitespace: true }]}><Input maxLength={500} /></Form.Item>
         <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 14 }}>
           <Button onClick={() => { setAction(null); setTarget(null); }}>Đóng</Button>

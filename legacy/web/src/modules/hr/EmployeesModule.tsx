@@ -540,7 +540,7 @@ export const EmployeesModule: React.FC = () => {
       width: 160,
       render: (val: number) => (
         <span style={{ color: '#16A34A', fontSize: 14 }}>
-          {val !== undefined && val !== null ? `${val.toLocaleString('vi-VN')} ₫` : '0 ₫'}
+          {val !== undefined && val !== null ? `${(Number(val) || 0).toLocaleString('vi-VN')} ₫` : '0 ₫'}
         </span>
       ),
     },

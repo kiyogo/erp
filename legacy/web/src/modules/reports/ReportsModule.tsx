@@ -383,7 +383,7 @@ export const ReportsModule: React.FC = () => {
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
           <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Hồ sơ đã tổng hợp trong kỳ</div>
           <div style={{ fontSize: 24, fontWeight: 400, color: '#16A34A', marginTop: 4 }}>
-            {totalReportedRows.toLocaleString('vi-VN')} hồ sơ
+            {(Number(totalReportedRows) || 0).toLocaleString('vi-VN')} hồ sơ
           </div>
         </div>
 

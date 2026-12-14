@@ -174,7 +174,7 @@ export const AdminAuditLogsModule: React.FC = () => {
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: 14, marginBottom: 16 }}>
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
           <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Bản ghi phù hợp bộ lọc</div>
-          <div style={{ fontSize: 24, fontWeight: 400, color: '#009688', marginTop: 4 }}>{total.toLocaleString('vi-VN')}</div>
+          <div style={{ fontSize: 24, fontWeight: 400, color: '#009688', marginTop: 4 }}>{(Number(total) || 0).toLocaleString('vi-VN')}</div>
         </div>
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
           <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Thao tác nhạy cảm trong trang</div>
@@ -211,7 +211,7 @@ export const AdminAuditLogsModule: React.FC = () => {
       <div className="transparent-table-card">
         <KTable dataSource={logs} columns={columns} rowKey="key" pagination={false} locale={{ emptyText: loading ? 'Đang tải nhật ký...' : 'Không có nhật ký phù hợp.' }} />
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap', padding: '12px 14px' }}>
-          <span style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>{total ? `Hiển thị ${(page - 1) * pageSize + 1}–${Math.min(page * pageSize, total)} trên ${total.toLocaleString('vi-VN')} bản ghi` : 'Không có bản ghi'}</span>
+          <span style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>{total ? `Hiển thị ${(page - 1) * pageSize + 1}–${Math.min(page * pageSize, total)} trên ${(Number(total) || 0).toLocaleString('vi-VN')} bản ghi` : 'Không có bản ghi'}</span>
           <Pagination current={page} pageSize={pageSize} total={total} showSizeChanger disabled={loading} onChange={(nextPage, nextSize) => { setPage(nextPage); setPageSize(nextSize); }} />
         </div>
       </div>

@@ -39,6 +39,7 @@ const TEMPLATE_FILES_DIR = process.env.DEMO_TEMPLATE_FILES_DIR || '/www/wwwroot/
 const SANDBOX_ROOT = process.env.DEMO_SANDBOX_DIR || '/www/wwwroot/demo.kiyo.vn/erp-sandboxes';
 const CORS_ORIGIN = process.env.DEMO_CORS_ORIGIN || 'https://demo.kiyo.vn';
 const JWT_SECRET = process.env.DEMO_JWT_SECRET || 'kiyovn-demo-23y-ephemeral-jwt-secret-2026';
+const DEMO_MASTER_KEY = process.env.KIYOVN_MASTER_KEY || '5f8e2c9a1b4d7e0f3a6c9b2e5d8f1a4c7b0e3d6a9c2f5b8e1d4a7c0f3b6e9a2d';
 const DEMO_ADMIN_EMAIL = process.env.DEMO_ADMIN_EMAIL || 'demo@kiyo.vn';
 const DEMO_ADMIN_PASSWORD = process.env.DEMO_ADMIN_PASSWORD || 'Demo@2026!';
 const DEMO_USER_EMAIL = process.env.DEMO_USER_EMAIL || 'nhanvien@kiyo.vn';
@@ -170,6 +171,7 @@ async function getOrSpawnWorker(sid) {
     KIYOVN_DATA_DIR: workDir,
     KIYOVN_DB_PATH: dbPath,
     KIYOVN_FILES_DIR: filesDir,
+    KIYOVN_MASTER_KEY: DEMO_MASTER_KEY,
     JWT_SECRET,
     CORS_ORIGIN,
     KIYOVN_DEMO_MODE: 'true',

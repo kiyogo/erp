@@ -64,7 +64,7 @@ export const ExportMenuButton: React.FC<ExportMenuButtonProps> = ({
     else if (format === 'csv') exportMatrixToCsv(fileName, matrix);
     else if (format === 'pdf') exportMatrixToPdf(fileName, title || fileName, matrix);
     else exportMatrixToJson(fileName, matrix);
-    message.success(`Đã xuất ${matrix.rows.length.toLocaleString('vi-VN')} dòng ra tệp ${format.toUpperCase()}.`);
+    message.success(`Đã xuất ${(Number(matrix.rows.length) || 0).toLocaleString('vi-VN')} dòng ra tệp ${format.toUpperCase()}.`);
   };
 
   const itemStyle: React.CSSProperties = {

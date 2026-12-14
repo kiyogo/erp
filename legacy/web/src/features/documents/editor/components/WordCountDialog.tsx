@@ -87,15 +87,15 @@ export const WordCountDialog: React.FC<WordCountDialogProps> = ({
           </div>
           <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, color: '#3C4043' }}>
             <span>Số từ:</span>
-            <strong style={{ color: '#202124' }}>{totalWords.toLocaleString()}</strong>
+            <strong style={{ color: '#202124' }}>{(Number(totalWords) || 0).toLocaleString()}</strong>
           </div>
           <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, color: '#3C4043' }}>
             <span>Ký tự:</span>
-            <strong style={{ color: '#202124' }}>{totalChars.toLocaleString()}</strong>
+            <strong style={{ color: '#202124' }}>{(Number(totalChars) || 0).toLocaleString()}</strong>
           </div>
           <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, color: '#3C4043' }}>
             <span>Ký tự không tính khoảng trắng:</span>
-            <strong style={{ color: '#202124' }}>{totalCharsNoSpaces.toLocaleString()}</strong>
+            <strong style={{ color: '#202124' }}>{(Number(totalCharsNoSpaces) || 0).toLocaleString()}</strong>
           </div>
         </div>
 

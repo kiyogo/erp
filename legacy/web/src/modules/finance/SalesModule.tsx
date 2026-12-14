@@ -55,7 +55,7 @@ import {
   type VoucherPaymentMode,
 } from './accountingVoucherRules.mts';
 
-const formatMoney = (value: number) => `${value.toLocaleString('vi-VN')} ₫`;
+const formatMoney = (value: number) => `${(Number(value) || 0).toLocaleString('vi-VN')} ₫`;
 const currentBusinessDate = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
 
 const salesStatusOptions = [
@@ -860,8 +860,8 @@ const SalesDocumentsModule: React.FC = () => {
                 showIcon
                 message={
                   creditCheckAlert.status === 'exceeded'
-                    ? `Vượt hạn mức tín dụng ${creditCheckAlert.exceededByVnd.toLocaleString('vi-VN')} ₫ (Công nợ dự kiến ${creditCheckAlert.projectedReceivableVnd.toLocaleString('vi-VN')} ₫ / Hạn mức ${creditCheckAlert.creditLimitVnd.toLocaleString('vi-VN')} ₫)`
-                    : `Cảnh báo hạn mức tín dụng: đã sử dụng ${creditCheckAlert.utilizationPct}% hạn mức (${creditCheckAlert.projectedReceivableVnd.toLocaleString('vi-VN')} ₫ / ${creditCheckAlert.creditLimitVnd.toLocaleString('vi-VN')} ₫)`
+                    ? `Vượt hạn mức tín dụng ${(Number(creditCheckAlert.exceededByVnd) || 0).toLocaleString('vi-VN')} ₫ (Công nợ dự kiến ${(Number(creditCheckAlert.projectedReceivableVnd) || 0).toLocaleString('vi-VN')} ₫ / Hạn mức ${(Number(creditCheckAlert.creditLimitVnd) || 0).toLocaleString('vi-VN')} ₫)`
+                    : `Cảnh báo hạn mức tín dụng: đã sử dụng ${creditCheckAlert.utilizationPct}% hạn mức (${(Number(creditCheckAlert.projectedReceivableVnd) || 0).toLocaleString('vi-VN')} ₫ / ${(Number(creditCheckAlert.creditLimitVnd) || 0).toLocaleString('vi-VN')} ₫)`
                 }
               />
             </div>

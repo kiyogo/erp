@@ -79,7 +79,7 @@ export const CostingRunsModule: React.FC<{ method: 'simple' | 'coefficient' }> =
     { title: 'Mã', dataIndex: 'code', key: 'code' },
     { title: 'Sản phẩm', dataIndex: 'productName', key: 'productName' },
     { title: 'Kỳ', key: 'period', render: (_: unknown, run: CostingRun) => `${run.periodStart} đến ${run.periodEnd}` },
-    { title: 'Sản lượng', key: 'qty', render: (_: unknown, run: CostingRun) => `${run.completedQuantity.toLocaleString('vi-VN')} ${run.unit}` },
+    { title: 'Sản lượng', key: 'qty', render: (_: unknown, run: CostingRun) => `${(Number(run.completedQuantity) || 0).toLocaleString('vi-VN')} ${run.unit}` },
     { title: 'Tổng giá thành', dataIndex: 'totalCost', key: 'totalCost', render: (value: number) => <span>{money(value)}</span> },
     { title: method === 'simple' ? 'Giá thành đơn vị' : 'Giá thành 1 đơn vị quy đổi', key: 'unit', render: (_: unknown, run: CostingRun) => money(method === 'simple' ? run.unitCost : (run.coefficientUnitCost ?? run.unitCost)) },
     { title: 'Dở dang cuối kỳ', dataIndex: 'closingWip', key: 'wip', render: (value: number) => money(value) },
@@ -128,7 +128,7 @@ export const CostingRunsModule: React.FC<{ method: 'simple' | 'coefficient' }> =
       )}
       <table style={{ width: '100%', borderCollapse: 'collapse', marginTop: 8 }}>
         <thead><tr style={{ textAlign: 'left', color: 'var(--text-muted, #64748B)' }}><th>TK</th><th style={{ textAlign: 'right' }}>Nợ</th><th style={{ textAlign: 'right' }}>Có</th><th style={{ paddingLeft: 12 }}>Bút toán gợi ý</th></tr></thead>
-        <tbody>{result.journal.map((line, index) => <tr key={`${line.account}-${index}`}><td>{line.account}</td><td style={{ textAlign: 'right' }}>{line.debit ? line.debit.toLocaleString('vi-VN') : ''}</td><td style={{ textAlign: 'right' }}>{line.credit ? line.credit.toLocaleString('vi-VN') : ''}</td><td style={{ paddingLeft: 12, color: 'var(--text-muted, #64748B)' }}>{line.note}</td></tr>)}</tbody>
+        <tbody>{result.journal.map((line, index) => <tr key={`${line.account}-${index}`}><td>{line.account}</td><td style={{ textAlign: 'right' }}>{line.debit ? (Number(line.debit) || 0).toLocaleString('vi-VN') : ''}</td><td style={{ textAlign: 'right' }}>{line.credit ? (Number(line.credit) || 0).toLocaleString('vi-VN') : ''}</td><td style={{ paddingLeft: 12, color: 'var(--text-muted, #64748B)' }}>{line.note}</td></tr>)}</tbody>
       </table>
     </div>
   );

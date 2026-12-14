@@ -122,7 +122,7 @@ export const EmployeePayslipModule: React.FC = () => {
       title: 'Lương cơ bản',
       dataIndex: 'basicSalary',
       key: 'basicSalary',
-      render: (v: number) => <span>{v.toLocaleString('vi-VN')} ₫</span>,
+      render: (v: number) => <span>{(Number(v) || 0).toLocaleString('vi-VN')} ₫</span>,
     },
     {
       title: 'Phụ cấp và Thưởng KPI',
@@ -138,7 +138,7 @@ export const EmployeePayslipModule: React.FC = () => {
       key: 'deductions',
       render: (_: any, r: any) => (
         <span style={{ color: '#C62828' }}>
-          -{(r.insuranceDeduction + r.personalTax).toLocaleString('vi-VN')} ₫
+          -{(Number((r.insuranceDeduction + r.personalTax)) || 0).toLocaleString('vi-VN')} ₫
         </span>
       ),
     },
@@ -148,7 +148,7 @@ export const EmployeePayslipModule: React.FC = () => {
       key: 'netSalary',
       render: (v: number) => (
         <span style={{ fontWeight: 400, color: '#009688', fontSize: 14 }}>
-          {v.toLocaleString('vi-VN')} ₫
+          {(Number(v) || 0).toLocaleString('vi-VN')} ₫
         </span>
       ),
     },
@@ -252,7 +252,7 @@ export const EmployeePayslipModule: React.FC = () => {
               ].map(([label, value]) => (
                 <div key={String(label)} style={{ display: 'flex', justifyContent: 'space-between', gap: 12 }}>
                   <span style={{ color: 'var(--text-muted, #64748B)' }}>{label}</span>
-                  <span style={{ color: 'var(--text-primary, #0F172A)' }}>{typeof value === 'number' ? `${value.toLocaleString('vi-VN')} ₫` : value}</span>
+                  <span style={{ color: 'var(--text-primary, #0F172A)' }}>{typeof value === 'number' ? `${(Number(value) || 0).toLocaleString('vi-VN')} ₫` : value}</span>
                 </div>
               ))}
               <div style={{ display: 'flex', justifyContent: 'space-between', borderTop: '1px solid var(--border-color, #E2E8F0)', paddingTop: 8 }}>
@@ -283,7 +283,7 @@ export const EmployeePayslipModule: React.FC = () => {
             <div key={voucher.key} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 6, padding: '8px 12px' }}>
               <div>
                 <div>{voucher.series}-{voucher.number} · {voucher.paymentPeriod}</div>
-                <div style={{ color: 'var(--text-muted, #64748B)', fontSize: 12 }}>Thu nhập chịu thuế {voucher.taxableIncome.toLocaleString('vi-VN')} ₫ · Thuế đã khấu trừ {voucher.taxWithheld.toLocaleString('vi-VN')} ₫ · {voucher.status}</div>
+                <div style={{ color: 'var(--text-muted, #64748B)', fontSize: 12 }}>Thu nhập chịu thuế {(Number(voucher.taxableIncome) || 0).toLocaleString('vi-VN')} ₫ · Thuế đã khấu trừ {(Number(voucher.taxWithheld) || 0).toLocaleString('vi-VN')} ₫ · {voucher.status}</div>
               </div>
               <Button onClick={() => { if (!printPitVoucher(voucher)) message.error('Trình duyệt chặn cửa sổ in.'); }}>In</Button>
             </div>
@@ -336,15 +336,15 @@ export const EmployeePayslipModule: React.FC = () => {
           <div style={{ display: 'flex', flexDirection: 'column', gap: 12, padding: '10px 0', fontSize: 13.5 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', paddingBottom: 6, borderBottom: '1px solid var(--border-color, #E2E8F0)' }}>
               <span style={{ color: 'var(--text-muted, #64748B)' }}>Lương cơ bản đóng bảo hiểm:</span>
-              <span style={{ fontWeight: 400 }}>{selectedPayslip.basicSalary.toLocaleString('vi-VN')} ₫</span>
+              <span style={{ fontWeight: 400 }}>{(Number(selectedPayslip.basicSalary) || 0).toLocaleString('vi-VN')} ₫</span>
             </div>
             <div style={{ display: 'flex', justifyContent: 'space-between', paddingBottom: 6, borderBottom: '1px solid var(--border-color, #E2E8F0)' }}>
               <span style={{ color: 'var(--text-muted, #64748B)' }}>Phụ cấp ăn trưa &amp; xăng xe:</span>
-              <span style={{ color: '#2E7D32', fontWeight: 400 }}>+{selectedPayslip.allowance.toLocaleString('vi-VN')} ₫</span>
+              <span style={{ color: '#2E7D32', fontWeight: 400 }}>+{(Number(selectedPayslip.allowance) || 0).toLocaleString('vi-VN')} ₫</span>
             </div>
             <div style={{ display: 'flex', justifyContent: 'space-between', paddingBottom: 6, borderBottom: '1px solid var(--border-color, #E2E8F0)' }}>
               <span style={{ color: 'var(--text-muted, #64748B)' }}>Thưởng hiệu suất công việc:</span>
-              <span style={{ color: '#2E7D32', fontWeight: 400 }}>+{selectedPayslip.bonusKPI.toLocaleString('vi-VN')} ₫</span>
+              <span style={{ color: '#2E7D32', fontWeight: 400 }}>+{(Number(selectedPayslip.bonusKPI) || 0).toLocaleString('vi-VN')} ₫</span>
             </div>
             {selectedPayslip.overtimePay > 0 && (
               <div style={{ display: 'flex', justifyContent: 'space-between', paddingBottom: 6, borderBottom: '1px solid var(--border-color, #E2E8F0)' }}>
@@ -354,11 +354,11 @@ export const EmployeePayslipModule: React.FC = () => {
             )}
             <div style={{ display: 'flex', justifyContent: 'space-between', paddingBottom: 6, borderBottom: '1px solid var(--border-color, #E2E8F0)' }}>
               <span style={{ color: 'var(--text-muted, #64748B)' }}>Trích đóng BHXH (8%), BHYT (1.5%), BHTN (1%):</span>
-              <span style={{ color: '#C62828', fontWeight: 400 }}>-{selectedPayslip.insuranceDeduction.toLocaleString('vi-VN')} ₫</span>
+              <span style={{ color: '#C62828', fontWeight: 400 }}>-{(Number(selectedPayslip.insuranceDeduction) || 0).toLocaleString('vi-VN')} ₫</span>
             </div>
             <div style={{ display: 'flex', justifyContent: 'space-between', paddingBottom: 6, borderBottom: '1px solid var(--border-color, #E2E8F0)' }}>
               <span style={{ color: 'var(--text-muted, #64748B)' }}>Khấu trừ Thuế thu nhập cá nhân:</span>
-              <span style={{ color: '#C62828', fontWeight: 400 }}>-{selectedPayslip.personalTax.toLocaleString('vi-VN')} ₫</span>
+              <span style={{ color: '#C62828', fontWeight: 400 }}>-{(Number(selectedPayslip.personalTax) || 0).toLocaleString('vi-VN')} ₫</span>
             </div>
             <div
               style={{
@@ -372,7 +372,7 @@ export const EmployeePayslipModule: React.FC = () => {
             >
               <span style={{ fontWeight: 400, color: '#00796B', fontSize: 15 }}>Tổng số tiền thực lĩnh:</span>
               <span style={{ fontWeight: 400, color: '#009688', fontSize: 18 }}>
-                {selectedPayslip.netSalary.toLocaleString('vi-VN')} ₫
+                {(Number(selectedPayslip.netSalary) || 0).toLocaleString('vi-VN')} ₫
               </span>
             </div>
           </div>

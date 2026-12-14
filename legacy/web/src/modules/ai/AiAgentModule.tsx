@@ -1,4 +1,5 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { publicAsset } from '../../utils/publicAsset';
 import { useNavigate } from 'react-router-dom';
 import {
   RobotOutlined,
@@ -1738,7 +1739,7 @@ export const AiAgentModule: React.FC = () => {
                 ) : messages.length === 0 && !isStreaming ? (
                   <div style={{ margin: 'auto', width: '100%', maxWidth: 620, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 18, padding: '12px 0' }}>
                     <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 12 }}>
-                      <img src="/os-icons/kiyo-ai.svg" alt="Vico" style={{ width: 56, height: 56, objectFit: 'contain' }} />
+                      <img src={publicAsset('/os-icons/kiyo-ai.svg')} alt="Vico" style={{ width: 56, height: 56, objectFit: 'contain' }} />
                       <span style={{ fontSize: 22, color: 'var(--text-primary, #0F172A)' }}>Vico sẵn sàng</span>
                     </div>
                     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(250px, 1fr))', gap: 10, width: '100%' }}>
@@ -1863,7 +1864,7 @@ export const AiAgentModule: React.FC = () => {
                           }}
                         >
                           <img
-                            src="/os-icons/kiyo-ai.svg"
+                            src={publicAsset('/os-icons/kiyo-ai.svg')}
                             alt="Vico"
                             style={{ width: 26, height: 26, objectFit: 'contain', flexShrink: 0, marginTop: 2 }}
                           />
@@ -1909,7 +1910,7 @@ export const AiAgentModule: React.FC = () => {
                 {isStreaming && (
                   <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12, width: '100%' }}>
                     <img
-                      src="/os-icons/kiyo-ai.svg"
+                      src={publicAsset('/os-icons/kiyo-ai.svg')}
                       alt="Vico"
                       style={{ width: 26, height: 26, objectFit: 'contain', flexShrink: 0, marginTop: 2 }}
                     />

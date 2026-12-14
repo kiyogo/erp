@@ -412,7 +412,7 @@ export const CertificatesModule: React.FC = () => {
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                   <span style={{ color: 'var(--text-muted, #64748B)' }}>Kinh phí công ty tài trợ 100%:</span>
-                  <span style={{ color: '#16A34A' }}>{selectedCert.examFee.toLocaleString('vi-VN')} ₫</span>
+                  <span style={{ color: '#16A34A' }}>{(Number(selectedCert.examFee) || 0).toLocaleString('vi-VN')} ₫</span>
                 </div>
               </div>
             </div>

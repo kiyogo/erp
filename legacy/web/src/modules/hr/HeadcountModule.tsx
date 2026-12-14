@@ -187,7 +187,7 @@ export const HeadcountModule: React.FC = () => {
       width: 170,
       render: (val: number) => (
         <span style={{ fontWeight: 400, color: '#16A34A', fontSize: 12.5 }}>
-          {val.toLocaleString('vi-VN')} ₫
+          {(Number(val) || 0).toLocaleString('vi-VN')} ₫
         </span>
       ),
     },
@@ -409,7 +409,7 @@ export const HeadcountModule: React.FC = () => {
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                   <span style={{ color: 'var(--text-muted, #64748B)' }}>Tổng quỹ lương định biên:</span>
                   <span style={{ color: '#16A34A', fontSize: 14 }}>
-                    {selectedQuota.salaryBudget.toLocaleString('vi-VN')} ₫/tháng
+                    {(Number(selectedQuota.salaryBudget) || 0).toLocaleString('vi-VN')} ₫/tháng
                   </span>
                 </div>
               </div>

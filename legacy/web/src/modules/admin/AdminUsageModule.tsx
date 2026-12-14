@@ -106,7 +106,7 @@ export const AdminUsageModule: React.FC = () => {
         {summaryCards.map(card => (
           <div key={card.label} style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 15 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: 'var(--text-muted, #64748B)', fontSize: 12.5 }}>{card.icon}<span>{card.label}</span></div>
-            <div style={{ color: card.color, fontSize: 24, fontWeight: 400, marginTop: 4 }}>{card.value.toLocaleString('vi-VN')}</div>
+            <div style={{ color: card.color, fontSize: 24, fontWeight: 400, marginTop: 4 }}>{(Number(card.value) || 0).toLocaleString('vi-VN')}</div>
           </div>
         ))}
       </div>

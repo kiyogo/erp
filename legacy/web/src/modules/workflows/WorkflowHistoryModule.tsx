@@ -147,7 +147,7 @@ export const WorkflowHistoryModule: React.FC = () => {
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 16 }}>
           <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Quyết định đã lưu lịch sử</div>
           <div style={{ fontSize: 24, fontWeight: 400, color: '#009688', marginTop: 4 }}>
-            {totalAuditLogs.toLocaleString('vi-VN')} giao dịch
+            {(Number(totalAuditLogs) || 0).toLocaleString('vi-VN')} giao dịch
           </div>
         </div>
 
@@ -362,7 +362,7 @@ export const WorkflowHistoryModule: React.FC = () => {
               </div>
               {detailItem.budgetAmount && (
                 <div style={{ fontSize: 13, color: '#16A34A', fontWeight: 400, marginTop: 4 }}>
-                  Giá trị thẩm định: {detailItem.budgetAmount.toLocaleString('vi-VN')} ₫
+                  Giá trị thẩm định: {(Number(detailItem.budgetAmount) || 0).toLocaleString('vi-VN')} ₫
                 </div>
               )}
             </div>

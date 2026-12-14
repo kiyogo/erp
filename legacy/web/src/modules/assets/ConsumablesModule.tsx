@@ -233,7 +233,7 @@ export const ConsumablesModule: React.FC = () => {
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 16 }}>
           <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Tổng giá trị vật phẩm tồn kho</div>
           <div style={{ fontSize: 22, fontWeight: 400, color: '#009688', marginTop: 4 }}>
-            {totalValue.toLocaleString('vi-VN')} ₫
+            {(Number(totalValue) || 0).toLocaleString('vi-VN')} ₫
           </div>
         </div>
 
@@ -373,10 +373,10 @@ export const ConsumablesModule: React.FC = () => {
               render: (_: any, r: ConsumableItem) => (
                 <div>
                   <div style={{ fontWeight: 400, color: '#009688', fontSize: 13 }}>
-                    {(r.stockQty * r.unitPrice).toLocaleString('vi-VN')} ₫
+                    {(Number((r.stockQty * r.unitPrice)) || 0).toLocaleString('vi-VN')} ₫
                   </div>
                   <div style={{ fontSize: 11, color: 'var(--text-muted, #64748B)' }}>
-                    Đơn giá: {r.unitPrice.toLocaleString('vi-VN')} ₫/{r.unit}
+                    Đơn giá: {(Number(r.unitPrice) || 0).toLocaleString('vi-VN')} ₫/{r.unit}
                   </div>
                 </div>
               ),
@@ -593,7 +593,7 @@ export const ConsumablesModule: React.FC = () => {
               <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 10, background: 'var(--color-accent-soft, #E0F2F1)' }}>
                 <div style={{ fontSize: 11, color: '#009688' }}>ĐƠN GIÁ ĐỊNH MỨC</div>
                 <div style={{ fontSize: 18, fontWeight: 400, color: '#009688', marginTop: 2 }}>
-                  {detailItem.unitPrice.toLocaleString('vi-VN')} ₫
+                  {(Number(detailItem.unitPrice) || 0).toLocaleString('vi-VN')} ₫
                 </div>
                 <div style={{ fontSize: 11, color: 'var(--text-muted, #64748B)' }}>ĐVT: {detailItem.unit}</div>
               </div>
@@ -601,7 +601,7 @@ export const ConsumablesModule: React.FC = () => {
               <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 10, background: '#FFFBEB' }}>
                 <div style={{ fontSize: 11, color: '#B45309' }}>TỔNG GIÁ TRỊ TỒN</div>
                 <div style={{ fontSize: 18, fontWeight: 400, color: '#D97706', marginTop: 2 }}>
-                  {(detailItem.stockQty * detailItem.unitPrice).toLocaleString('vi-VN')} ₫
+                  {(Number((detailItem.stockQty * detailItem.unitPrice)) || 0).toLocaleString('vi-VN')} ₫
                 </div>
                 <div style={{ fontSize: 11, color: 'var(--text-muted, #64748B)' }}>Nhà CC: {detailItem.supplier.split(' ')[0]}</div>
               </div>

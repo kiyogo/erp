@@ -6,7 +6,12 @@ import { BiometricMatchResult } from '../types/ekyc.types';
 
 type FaceApi = typeof import('@vladmandic/face-api');
 
-const MODEL_URL = '/models/face-api';
+const publicAsset = (p: string): string => {
+  const b = String((import.meta as any).env?.BASE_URL || '/').replace(/\/+$/, '');
+  return b ? `${b}${p}` : p;
+};
+
+const MODEL_URL = publicAsset('/models/face-api');
 /** Ngưỡng khoảng cách vector đặc trưng; mặc định của face-api là 0,6, ở đây dùng 0,5 để chặt hơn. */
 export const FACE_MATCH_DISTANCE_THRESHOLD = 0.5;
 

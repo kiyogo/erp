@@ -40,7 +40,7 @@ export interface EnterpriseSLACommitment {
 
 const TIERS = ['Kim cương', 'Bạch kim', 'Vàng', 'Tiêu chuẩn'];
 const cardStyle: React.CSSProperties = { background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' };
-const money = (value: number) => `${value.toLocaleString('vi-VN')} ₫`;
+const money = (value: number) => `${(Number(value) || 0).toLocaleString('vi-VN')} ₫`;
 const latestOf = (item: EnterpriseSLACommitment) => { const list = item.measurements || []; return list[list.length - 1]; };
 const statusColor = (status: string) => (status === 'Đạt cam kết' ? 'success' : status === 'Vi phạm cam kết' ? 'error' : 'default');
 

@@ -425,7 +425,7 @@ export const ContractsModule: React.FC<ContractsModuleProps> = ({ scope = 'docum
     content.replace(/{{\s*([\w]+)\s*}}/g, (_match, field: string) => {
       const value = values[field];
       if (value === undefined || value === null || value === '') return '................................';
-      if (typeof value === 'number' && ['contractValue', 'salary', 'allowance'].includes(field)) return value.toLocaleString('vi-VN');
+      if (typeof value === 'number' && ['contractValue', 'salary', 'allowance'].includes(field)) return (Number(value) || 0).toLocaleString('vi-VN');
       return String(value);
     });
 

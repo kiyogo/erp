@@ -443,7 +443,7 @@ export const WorkflowRequestsModule: React.FC = () => {
       `Tiêu đề: ${item.workflowName}`,
       `Người gửi: ${item.requester}`,
       `Phòng ban: ${item.department}`,
-      `Dự toán: ${item.budgetAmount.toLocaleString('vi-VN')} VND`,
+      `Dự toán: ${(Number(item.budgetAmount) || 0).toLocaleString('vi-VN')} VND`,
       `Ưu tiên: ${item.priority}`,
       `Trạng thái: ${item.status === 'Đã ký số phê duyệt' ? 'Đã phê duyệt' : item.status}`,
       `Nội dung: ${item.summaryDetails}`,
@@ -473,7 +473,7 @@ export const WorkflowRequestsModule: React.FC = () => {
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 16 }}>
           <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Tổng ngân sách đang chờ duyệt</div>
           <div style={{ fontSize: 22, fontWeight: 400, color: '#009688', marginTop: 4 }}>
-            {totalPendingBudget.toLocaleString('vi-VN')} ₫
+            {(Number(totalPendingBudget) || 0).toLocaleString('vi-VN')} ₫
           </div>
         </div>
 
@@ -569,7 +569,7 @@ export const WorkflowRequestsModule: React.FC = () => {
                   </div>
                   {r.budgetAmount > 0 && (
                     <div style={{ fontSize: 12, color: '#16A34A', fontWeight: 400, marginTop: 2 }}>
-                      Kinh phí đề xuất: {r.budgetAmount.toLocaleString('vi-VN')} ₫
+                      Kinh phí đề xuất: {(Number(r.budgetAmount) || 0).toLocaleString('vi-VN')} ₫
                     </div>
                   )}
                 </div>
@@ -693,7 +693,7 @@ export const WorkflowRequestsModule: React.FC = () => {
               </div>
               {signingItem.budgetAmount > 0 && (
                 <div style={{ fontSize: 13, color: '#16A34A', fontWeight: 400, marginTop: 4 }}>
-                  Số tiền duyệt chi: {signingItem.budgetAmount.toLocaleString('vi-VN')} ₫
+                  Số tiền duyệt chi: {(Number(signingItem.budgetAmount) || 0).toLocaleString('vi-VN')} ₫
                 </div>
               )}
             </div>
@@ -1002,7 +1002,7 @@ export const WorkflowRequestsModule: React.FC = () => {
               {detailItem.delegatedFor && <div style={{ fontSize: 12, color: '#7C3AED', marginTop: 4 }}>Bạn đang xử lý theo ủy quyền của {detailItem.delegatedFor}.</div>}
               {detailItem.budgetAmount > 0 && (
                 <div style={{ fontSize: 14, color: '#16A34A', fontWeight: 400, marginTop: 4 }}>
-                  Tổng ngân sách đề xuất: {detailItem.budgetAmount.toLocaleString('vi-VN')} ₫
+                  Tổng ngân sách đề xuất: {(Number(detailItem.budgetAmount) || 0).toLocaleString('vi-VN')} ₫
                 </div>
               )}
             </div>
