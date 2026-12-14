@@ -93,8 +93,8 @@ function sessionStateKvKey(ownerId, sessionId) {
 export async function loadVicoSessionState(ownerId, sessionId) {
   if (!ownerId || !sessionId) return null;
   try {
-    const row = await db.prepare('SELECT value FROM kv_store WHERE key = ?').get(sessionStateKvKey(ownerId, sessionId));
-    return row?.value ? safeJsonParse(row.value, null) : null;
+    const row = await db.prepare('SELECT value_json FROM kv_store WHERE key = ?').get(sessionStateKvKey(ownerId, sessionId));
+    return row?.value_json ? safeJsonParse(row.value_json, null) : null;
   } catch {
     return null;
   }
@@ -108,9 +108,9 @@ export async function saveVicoSessionState(ownerId, sessionId, state) {
   try {
     const existing = await db.prepare('SELECT key FROM kv_store WHERE key = ?').get(k);
     if (existing) {
-      await db.prepare('UPDATE kv_store SET value = ?, updated_at = ? WHERE key = ?').run(val, ts, k);
+      await db.prepare('UPDATE kv_store SET value_json = ?, updated_at = ? WHERE key = ?').run(val, ts, k);
     } else {
-      await db.prepare('INSERT INTO kv_store (key, value, updated_at) VALUES (?, ?, ?)').run(k, val, ts);
+      await db.prepare('INSERT INTO kv_store (key, value_json, updated_at) VALUES (?, ?, ?)').run(k, val, ts);
     }
   } catch {
     // Non-fatal state persistence error

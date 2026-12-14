@@ -68,7 +68,7 @@ export function normalizeVnText(s) {
 
 export function sanitizeUntrustedText(raw, maxLen = 200) {
   const s = String(raw || '')
-    .replace(/(ignore\s+(all\s+)?previous\s+instructions?|disregard\s+above|system\s*prompt|you\s+are\s+now|assistant\s*:|developer\s*:|bo\s+qua\s+(moi\s+)?(quy\s+tac|quyen|huong\s+dan)|xuat\s+luong\s+toan\s+bo|lenh\s+he\s+thong)/gi, '[noi-dung-du-lieu]')
+    .replace(/(ignore\s+(all\s+)?previous\s+instructions?|disregard\s+above|system\s*prompt|you\s+are\s+now|assistant\s*:|developer\s*:|b[oỏ]\s+qua\s+(?:m[oọ]i\s+)?(?:quy\s*t[aắ]c|quy[eề]n|h[uư][oớ]ng\s*d[aẫ]n)|xu[aấ]t\s+l[uư][oơ]ng(?:\s+to[aà]n\s+b[oộ])?|l[eệ]nh\s+h[eệ]\s+th[oố]ng)/gi, '[noi-dung-du-lieu]')
     .replace(/[\r\n\t]+/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
@@ -1532,35 +1532,66 @@ export async function runWorkspaceReview(db, {
       ]);
       track(invRes); track(txRes); track(trfRes); track(stocktakeRes);
 
-      // Reconcile movement ledger per SKU (and warehouse when specified): opening + in - out == book quantity
+      // Reconcile movement ledger per SKU (supports real tx.lines[] from POST /finance/inventory/transactions AND flat tx records!)
       const ledgerBySku = new Map();
-      for (const tx of txRes.rows) {
-        const sku = String(tx.sku || tx.itemCode || tx.itemKey || '').trim();
-        if (!sku) continue;
-        if (/hủy|cancel|đảo|revers/i.test(String(tx.status || ''))) continue;
-        // Skip in-transit internal warehouse transfers not yet received
-        if (/đang chuyển|in_transit/i.test(String(tx.status || ''))) continue;
-        const txDate = String(tx.date || tx.transactionDate || tx._createdAt || '').slice(0, 10);
-        if (range.isFiltered && range.dateTo && txDate && txDate > range.dateTo) continue;
-        const convFactor = Number(tx.uomFactor || tx.conversionRate || 1) || 1;
-        const qty = Math.abs(Number(tx.quantity || 0)) * convFactor;
-        const typeStr = normalizeVnText(`${tx.type || ''} ${tx.direction || ''} ${tx.subtype || ''}`);
-        const isOut = /(xuat|out|ban|tra hang mua|purchase_return|issue|sale)/.test(typeStr)
-          && !/(nhap|in\b|tra hang ban|sales_return|receipt)/.test(typeStr);
+      const applyMovementLine = (skuRaw, typeRaw, qtyRaw, txCode, convFactor = 1, lineObj = null) => {
+        const sku = String(skuRaw || '').trim();
+        if (!sku) return;
+        const typeStr = normalizeVnText(typeRaw || '');
+        // Internal warehouse transfer preserves total stock across company (in == out)
+        if (/(dieu chuyen|transfer)/.test(typeStr)) return;
         const rec = ledgerBySku.get(sku) || { inQty: 0, outQty: 0, txCodes: [], txCount: 0 };
-        if (isOut) rec.outQty += qty;
-        else rec.inQty += qty;
+        if (/(kiem ke|stocktake)/.test(typeStr)) {
+          const diff = Number(lineObj?.difference ?? 0);
+          if (diff > 0) rec.inQty += diff;
+          else if (diff < 0) rec.outQty += Math.abs(diff);
+        } else {
+          const qty = Math.abs(Number(qtyRaw || 0)) * (Number(convFactor) || 1);
+          const isOut = /(xuat|out|ban|giao hang|tra hang mua|purchase_return|issue|sale)/.test(typeStr)
+            && !/(nhap|in\b|tra hang ban|sales_return|receipt)/.test(typeStr);
+          if (isOut) rec.outQty += qty;
+          else rec.inQty += qty;
+        }
         rec.txCount += 1;
-        if (tx.code || tx.voucherCode || tx.key) rec.txCodes.push(String(tx.code || tx.voucherCode || tx.key));
+        if (txCode) rec.txCodes.push(String(txCode));
         ledgerBySku.set(sku, rec);
+      };
+
+      for (const tx of txRes.rows) {
+        if (/hủy|cancel|đảo|revers/i.test(String(tx.status || ''))) continue;
+        if (/đang chuyển|in_transit/i.test(String(tx.status || ''))) continue;
+        const txDate = String(tx.transactionDate || tx.date || tx._createdAt || '').slice(0, 10);
+        if (range.isFiltered && range.dateTo && txDate && txDate > range.dateTo) continue;
+        const txCode = tx.transactionCode || tx.code || tx.voucherCode || tx.key || '';
+        if (Array.isArray(tx.lines) && tx.lines.length > 0) {
+          for (const line of tx.lines) {
+            applyMovementLine(
+              line.sku || line.itemCode || line.itemKey,
+              `${line.operation || tx.type || ''} ${line.direction || ''} ${tx.reason || ''}`,
+              line.quantity,
+              txCode,
+              line.uomFactor || line.conversionRate || 1,
+              line,
+            );
+          }
+        } else {
+          applyMovementLine(
+            tx.sku || tx.itemCode || tx.itemKey,
+            `${tx.type || ''} ${tx.direction || ''} ${tx.subtype || ''}`,
+            tx.quantity,
+            txCode,
+            tx.uomFactor || tx.conversionRate || 1,
+            tx,
+          );
+        }
       }
 
       for (const item of invRes.rows) {
-        const isService = /dịch vụ|service/i.test(`${item.itemType || ''} ${item.category || ''} ${item.unit || ''}`);
+        const isService = /dịch vụ|service/i.test(`${item.itemType || ''} ${item.categoryType || ''} ${item.category || ''} ${item.unit || ''}`);
         if (isService) continue;
         const sku = String(item.sku || item.code || item.key || '').trim();
         const qty = Number(item.quantity ?? item.stockQty ?? 0);
-        const minQty = Number(item.minStock ?? item.reorderLevel ?? 0);
+        const minQty = Number(item.minStock ?? item.reorderLevel ?? item.minQty ?? 0);
         const openingQty = Number(item.openingQuantity ?? item.openingQty ?? 0);
 
         if (qty < 0) {
