@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { ExportOutlined, ReloadOutlined } from '@ant-design/icons';
 import { Button } from '../../custom-ui';
 import { OsAppIcon } from '../osIcons';
@@ -31,14 +31,31 @@ function purgeLegacyChatClientStorage(): void {
 export const OsChatApp: React.FC = () => {
   const [reloadNonce, setReloadNonce] = useState(0);
   const [loaded, setLoaded] = useState(false);
+  const pendingExternalAuthRef = useRef(false);
 
   useEffect(() => {
     purgeLegacyChatClientStorage();
   }, []);
 
+  useEffect(() => {
+    const onReturnFocus = () => {
+      if (!pendingExternalAuthRef.current) return;
+      pendingExternalAuthRef.current = false;
+      setLoaded(false);
+      setReloadNonce((n) => n + 1);
+    };
+    window.addEventListener('focus', onReturnFocus);
+    return () => window.removeEventListener('focus', onReturnFocus);
+  }, []);
+
   const handleReload = () => {
     setLoaded(false);
     setReloadNonce((n) => n + 1);
+  };
+
+  const handleOpenExternalTab = () => {
+    pendingExternalAuthRef.current = true;
+    window.open(EXTERNAL_CHAT_URL, '_blank', 'noopener,noreferrer');
   };
 
   return (
@@ -95,7 +112,7 @@ export const OsChatApp: React.FC = () => {
               borderColor: 'var(--os-accent, #009688)',
               color: '#FFFFFF',
             }}
-            onClick={() => window.open(EXTERNAL_CHAT_URL, '_blank', 'noopener,noreferrer')}
+            onClick={handleOpenExternalTab}
           >
             Mở tab mới
           </Button>
