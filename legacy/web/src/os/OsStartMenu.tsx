@@ -74,9 +74,25 @@ export const OsStartMenu: React.FC<OsStartMenuProps> = ({
     })).filter((g) => g.items.length > 0);
   }, [apps]);
 
+  const quickShortcuts = useMemo(() => {
+    if (isEmployeePortal) {
+      return [
+        { label: 'This PC · Tệp tin', sub: 'Tài liệu cá nhân', appId: 'emp-files', path: '/employee/files' },
+        { label: 'Chấm công', sub: 'Bảng công tháng', appId: 'emp-attendance', path: '/employee/timesheet' },
+        { label: 'Phiếu lương điện tử', sub: 'Tra cứu thu nhập', appId: 'emp-payslip', path: '/employee/payslip' },
+        { label: 'Đổi hình nền OS', sub: 'Cá nhân hóa', appId: 'emp-settings', path: '/employee/settings/appearance?section=personalization' },
+      ];
+    }
+    return [
+      { label: 'This PC · Tệp tin', sub: 'Ổ lưu trữ doanh nghiệp', appId: 'files', path: '/admin/files' },
+      { label: 'Sổ Thu chi', sub: 'Tiền và Ngân hàng', appId: 'finance', path: '/admin/finance/cash/transactions' },
+      { label: 'Hóa đơn điện tử', sub: 'Phát hành và đồng bộ', appId: 'finance', path: '/admin/finance/e-invoice/list' },
+      { label: 'Trợ lý AI Agent', sub: 'Hỏi đáp và thao tác ERP', appId: 'ai', path: '/admin/ai' },
+    ];
+  }, [isEmployeePortal]);
+
   if (!startMenuOpen) return null;
 
-  const filesApp = apps.find((a) => a.customChrome === 'files');
   const settingsApp = apps.find((a) => a.customChrome === 'settings');
 
   return (
@@ -84,27 +100,28 @@ export const OsStartMenu: React.FC<OsStartMenuProps> = ({
       className={`kiyovn-os-start-menu ${taskbarAlign === 'left' ? 'is-left' : ''}`}
       onPointerDown={(e) => e.stopPropagation()}
     >
-      {/* Search Bar */}
-      <div style={{ padding: '16px 18px 12px 18px' }}>
+      {/* Fluent Search Pill */}
+      <div style={{ padding: '18px 22px 14px 22px' }}>
         <div
           style={{
             display: 'flex',
             alignItems: 'center',
-            gap: 8,
-            height: 36,
-            padding: '0 12px',
-            borderRadius: 8,
-            border: '1px solid var(--border-color, #CBD5E1)',
+            gap: 10,
+            height: 38,
+            padding: '0 14px',
+            borderRadius: 99,
+            border: '1px solid var(--os-glass-border)',
             background: 'var(--bg-surface, #FFFFFF)',
+            boxShadow: 'inset 0 -1px 0 var(--os-accent, #009688)',
           }}
         >
-          <SearchOutlined style={{ color: 'var(--text-muted, #64748B)', fontSize: 14 }} />
+          <SearchOutlined style={{ color: 'var(--os-accent, #009688)', fontSize: 14 }} />
           <input
             ref={searchRef}
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Tìm ứng dụng, chứng từ, báo cáo hoặc cài đặt..."
+            placeholder="Tìm ứng dụng, chứng từ, sổ kế toán hoặc cài đặt..."
             style={{
               flex: 1,
               border: 'none',
@@ -132,16 +149,16 @@ export const OsStartMenu: React.FC<OsStartMenuProps> = ({
         </div>
       </div>
 
-      {/* Main Content */}
-      <div style={{ flex: 1, overflowY: 'auto', padding: '0 18px 14px 18px' }}>
+      {/* Content */}
+      <div style={{ flex: 1, overflowY: 'auto', padding: '0 22px 16px 22px' }}>
         {query.trim() ? (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-            <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginBottom: 4 }}>
+            <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginBottom: 6 }}>
               Kết quả tìm kiếm ({searchResults.length})
             </div>
             {searchResults.length === 0 ? (
-              <div style={{ padding: '24px 0', textAlign: 'center', color: 'var(--text-muted, #64748B)', fontSize: 13 }}>
-                Không tìm thấy chức năng phù hợp với từ khóa này.
+              <div style={{ padding: '28px 0', textAlign: 'center', color: 'var(--text-muted, #64748B)', fontSize: 13 }}>
+                Không tìm thấy ứng dụng hoặc chức năng phù hợp.
               </div>
             ) : (
               searchResults.map((hit) => (
@@ -158,12 +175,12 @@ export const OsStartMenu: React.FC<OsStartMenuProps> = ({
                   style={{
                     width: '100%',
                     border: 'none',
-                    borderRadius: 7,
+                    borderRadius: 9,
                     padding: '8px 10px',
                     background: 'transparent',
                     display: 'flex',
                     alignItems: 'center',
-                    gap: 10,
+                    gap: 11,
                     cursor: 'pointer',
                     textAlign: 'left',
                     color: 'var(--text-primary, #0F172A)',
@@ -175,7 +192,7 @@ export const OsStartMenu: React.FC<OsStartMenuProps> = ({
                     e.currentTarget.style.background = 'transparent';
                   }}
                 >
-                  <OsAppIcon iconId={hit.iconId} size={26} />
+                  <OsAppIcon iconId={hit.iconId} size={28} />
                   <div style={{ minWidth: 0, flex: 1 }}>
                     <div style={{ fontSize: 13.5, color: 'var(--text-primary, #0F172A)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                       {hit.title}
@@ -190,100 +207,119 @@ export const OsStartMenu: React.FC<OsStartMenuProps> = ({
             )}
           </div>
         ) : !viewAll ? (
-          <div>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>
-              <span style={{ fontSize: 13, color: 'var(--text-secondary, #475569)' }}>
-                Ứng dụng đã ghim
-              </span>
-              <button
-                type="button"
-                onClick={() => setViewAll(true)}
-                style={{
-                  height: 32,
-                  padding: '4px 10px',
-                  borderRadius: 6,
-                  border: '1px solid var(--border-color, #E2E8F0)',
-                  background: 'var(--bg-surface, #FFFFFF)',
-                  color: 'var(--text-primary, #0F172A)',
-                  fontSize: 12.5,
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: 6,
-                  cursor: 'pointer',
-                }}
-              >
-                <AppstoreOutlined />
-                <span>Tất cả ứng dụng</span>
-              </button>
-            </div>
-
-            <div
-              style={{
-                display: 'grid',
-                gridTemplateColumns: 'repeat(auto-fill, minmax(104px, 1fr))',
-                gap: 6,
-              }}
-            >
-              {apps.map((app) => (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+            {/* Pinned Apps Grid */}
+            <div>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>
+                <span style={{ fontSize: 13, color: 'var(--text-secondary, #475569)' }}>
+                  Ứng dụng đã ghim
+                </span>
                 <button
-                  key={app.id}
                   type="button"
-                  onClick={() => {
-                    openApp(app);
-                    setStartMenuOpen(false);
-                  }}
+                  onClick={() => setViewAll(true)}
                   style={{
-                    border: 'none',
-                    borderRadius: 8,
-                    padding: '10px 6px',
-                    background: 'transparent',
-                    display: 'flex',
-                    flexDirection: 'column',
+                    height: 32,
+                    padding: '0 12px',
+                    borderRadius: 7,
+                    border: '1px solid var(--os-glass-border)',
+                    background: 'var(--bg-surface, #FFFFFF)',
+                    color: 'var(--text-primary, #0F172A)',
+                    fontSize: 12.5,
+                    display: 'inline-flex',
                     alignItems: 'center',
                     gap: 6,
                     cursor: 'pointer',
-                    color: 'var(--text-primary, #0F172A)',
-                    transition: 'background-color 0.12s ease',
-                  }}
-                  onMouseEnter={(e) => {
-                    e.currentTarget.style.background = 'var(--os-glass-hover)';
-                  }}
-                  onMouseLeave={(e) => {
-                    e.currentTarget.style.background = 'transparent';
                   }}
                 >
-                  <OsAppIcon iconId={app.iconId} size={36} />
-                  <span
-                    style={{
-                      fontSize: 12,
-                      textAlign: 'center',
-                      lineHeight: 1.3,
-                      display: '-webkit-box',
-                      WebkitLineClamp: 2,
-                      WebkitBoxOrient: 'vertical',
-                      overflow: 'hidden',
+                  <AppstoreOutlined />
+                  <span>Tất cả ứng dụng</span>
+                </button>
+              </div>
+
+              <div
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: 'repeat(auto-fill, minmax(98px, 1fr))',
+                  gap: 6,
+                }}
+              >
+                {apps.map((app) => (
+                  <button
+                    key={app.id}
+                    type="button"
+                    className="kiyovn-os-start-tile"
+                    onClick={() => {
+                      openApp(app);
+                      setStartMenuOpen(false);
                     }}
                   >
-                    {app.title}
-                  </span>
-                </button>
-              ))}
+                    <OsAppIcon iconId={app.iconId} size={38} />
+                    <span
+                      style={{
+                        fontSize: 12,
+                        textAlign: 'center',
+                        lineHeight: 1.3,
+                        display: '-webkit-box',
+                        WebkitLineClamp: 2,
+                        WebkitBoxOrient: 'vertical',
+                        overflow: 'hidden',
+                      }}
+                    >
+                      {app.title}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Recommended Quick Shortcuts */}
+            <div>
+              <div style={{ fontSize: 13, color: 'var(--text-secondary, #475569)', marginBottom: 8 }}>
+                Lối tắt nhanh
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 8 }}>
+                {quickShortcuts.map((sc) => {
+                  const target = apps.find((a) => a.id === sc.appId);
+                  if (!target) return null;
+                  return (
+                    <button
+                      key={sc.label}
+                      type="button"
+                      className="kiyovn-os-widget-quick-btn"
+                      onClick={() => {
+                        openApp(target, sc.path);
+                        setStartMenuOpen(false);
+                      }}
+                    >
+                      <OsAppIcon iconId={target.iconId} size={28} />
+                      <div style={{ minWidth: 0, flex: 1 }}>
+                        <div style={{ fontSize: 13, color: 'var(--text-primary, #0F172A)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                          {sc.label}
+                        </div>
+                        <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                          {sc.sub}
+                        </div>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           </div>
         ) : (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
               <span style={{ fontSize: 13, color: 'var(--text-secondary, #475569)' }}>
-                Tất cả ứng dụng theo phân nhóm
+                Tất cả ứng dụng theo nhóm
               </span>
               <button
                 type="button"
                 onClick={() => setViewAll(false)}
                 style={{
                   height: 32,
-                  padding: '4px 10px',
-                  borderRadius: 6,
-                  border: '1px solid var(--border-color, #E2E8F0)',
+                  padding: '0 12px',
+                  borderRadius: 7,
+                  border: '1px solid var(--os-glass-border)',
                   background: 'var(--bg-surface, #FFFFFF)',
                   color: 'var(--text-primary, #0F172A)',
                   fontSize: 12.5,
@@ -296,34 +332,17 @@ export const OsStartMenu: React.FC<OsStartMenuProps> = ({
 
             {groupedApps.map((group) => (
               <div key={group.category} style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', paddingLeft: 4 }}>
+                <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', paddingLeft: 6 }}>
                   {group.category}
                 </div>
                 {group.items.map((app) => (
                   <button
                     key={app.id}
                     type="button"
+                    className="kiyovn-os-widget-quick-btn"
                     onClick={() => {
                       openApp(app);
                       setStartMenuOpen(false);
-                    }}
-                    style={{
-                      width: '100%',
-                      border: 'none',
-                      borderRadius: 7,
-                      padding: '8px 10px',
-                      background: 'transparent',
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: 10,
-                      cursor: 'pointer',
-                      textAlign: 'left',
-                    }}
-                    onMouseEnter={(e) => {
-                      e.currentTarget.style.background = 'var(--os-glass-hover)';
-                    }}
-                    onMouseLeave={(e) => {
-                      e.currentTarget.style.background = 'transparent';
                     }}
                   >
                     <OsAppIcon iconId={app.iconId} size={28} />
@@ -341,31 +360,30 @@ export const OsStartMenu: React.FC<OsStartMenuProps> = ({
         )}
       </div>
 
-      {/* Footer Bar */}
+      {/* Clean Minimal Acrylic Footer */}
       <div
         style={{
-          padding: '10px 18px',
+          padding: '12px 22px',
           borderTop: '1px solid var(--os-glass-border)',
-          background: 'var(--bg-subtle, rgba(248, 250, 252, 0.7))',
+          background: 'var(--os-mica-sidebar)',
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
           gap: 10,
-          flexWrap: 'wrap',
         }}
       >
-        <div style={{ display: 'flex', alignItems: 'center', gap: 9, minWidth: 0 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
           <div
             style={{
-              width: 30,
-              height: 30,
+              width: 32,
+              height: 32,
               borderRadius: '50%',
               background: 'var(--os-accent, #009688)',
               color: '#FFFFFF',
               display: 'inline-flex',
               alignItems: 'center',
               justifyContent: 'center',
-              fontSize: 13,
+              fontSize: 14,
               flexShrink: 0,
             }}
           >
@@ -375,50 +393,24 @@ export const OsStartMenu: React.FC<OsStartMenuProps> = ({
             <div style={{ fontSize: 13, color: 'var(--text-primary, #0F172A)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
               {userName}
             </div>
-            <div style={{ fontSize: 11, color: 'var(--text-muted, #64748B)' }}>{userRoleLabel}</div>
+            <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)' }}>{userRoleLabel}</div>
           </div>
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-          {filesApp && (
-            <button
-              type="button"
-              title="Mở Tệp tin (This PC)"
-              onClick={() => {
-                openApp(filesApp);
-                setStartMenuOpen(false);
-              }}
-              style={{
-                height: 32,
-                padding: '0 8px',
-                borderRadius: 6,
-                border: '1px solid var(--border-color, #E2E8F0)',
-                background: 'var(--bg-surface, #FFFFFF)',
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: 6,
-                cursor: 'pointer',
-                color: 'var(--text-primary, #0F172A)',
-                fontSize: 12.5,
-              }}
-            >
-              <OsAppIcon iconId="files" size={16} />
-              <span>Tệp tin</span>
-            </button>
-          )}
           {settingsApp && (
             <button
               type="button"
-              title="Mở Cài đặt hệ thống"
+              title="Cài đặt hệ thống"
               onClick={() => {
                 openApp(settingsApp);
                 setStartMenuOpen(false);
               }}
               style={{
                 height: 32,
-                padding: '0 8px',
-                borderRadius: 6,
-                border: '1px solid var(--border-color, #E2E8F0)',
+                padding: '0 10px',
+                borderRadius: 8,
+                border: '1px solid var(--os-glass-border)',
                 background: 'var(--bg-surface, #FFFFFF)',
                 display: 'inline-flex',
                 alignItems: 'center',
@@ -441,9 +433,9 @@ export const OsStartMenu: React.FC<OsStartMenuProps> = ({
             }}
             style={{
               height: 32,
-              padding: '0 8px',
-              borderRadius: 6,
-              border: '1px solid var(--border-color, #E2E8F0)',
+              padding: '0 10px',
+              borderRadius: 8,
+              border: '1px solid var(--os-glass-border)',
               background: 'var(--bg-surface, #FFFFFF)',
               display: 'inline-flex',
               alignItems: 'center',
@@ -459,6 +451,7 @@ export const OsStartMenu: React.FC<OsStartMenuProps> = ({
           <button
             type="button"
             title="Đăng xuất"
+            aria-label="Đăng xuất"
             onClick={() => {
               setStartMenuOpen(false);
               onLogout();
@@ -466,14 +459,14 @@ export const OsStartMenu: React.FC<OsStartMenuProps> = ({
             style={{
               height: 32,
               width: 32,
-              borderRadius: 6,
-              border: '1px solid var(--border-color, #E2E8F0)',
+              borderRadius: 8,
+              border: '1px solid var(--os-glass-border)',
               background: 'var(--bg-surface, #FFFFFF)',
               display: 'inline-flex',
               alignItems: 'center',
               justifyContent: 'center',
               cursor: 'pointer',
-              color: '#DC2626',
+              color: '#E11D48',
             }}
           >
             <LogoutOutlined />

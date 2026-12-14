@@ -102,7 +102,7 @@ export function applyOsAccentToDocument(accentColor: string): void {
   root.style.setProperty('--os-accent', safe);
 }
 
-const TASKBAR_HEIGHT = 48;
+const TASKBAR_HEIGHT = 54;
 
 export function computeInitialWindowRect(
   defaultSize: { width: number; height: number },

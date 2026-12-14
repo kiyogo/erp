@@ -1,9 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import {
-  ArrowLeftOutlined,
   FolderOpenOutlined,
   ReloadOutlined,
+  RightOutlined,
 } from '@ant-design/icons';
 import { Button, message } from '../../custom-ui';
 import { filesApi, type StoredFileNode } from '../../api/endpoints';
@@ -20,6 +20,9 @@ export const OsFilesApp: React.FC = () => {
   const [view, setView] = useState<ExplorerViewMode>('this-pc');
   const [selectedRootFolder, setSelectedRootFolder] = useState<{ id: string; name: string } | null>(null);
   const [rootNodes, setRootNodes] = useState<StoredFileNode[]>([]);
+  const [quota, setQuota] = useState<{ quotaGB: number | null; usedBytes: number; limited: boolean } | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [rootLabel, setRootLabel] = useState('');
 
   const openDriveRoot = () => {
     setSelectedRootFolder(null);
@@ -30,9 +33,6 @@ export const OsFilesApp: React.FC = () => {
     setSelectedRootFolder({ id: folder.id, name: folder.name });
     setView('drive');
   };
-  const [quota, setQuota] = useState<{ quotaGB: number | null; usedBytes: number; limited: boolean } | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [rootLabel, setRootLabel] = useState('');
 
   const loadSummary = useCallback(async () => {
     setLoading(true);
@@ -85,7 +85,7 @@ export const OsFilesApp: React.FC = () => {
   const usedBytes = quota?.usedBytes ?? stats.totalRootBytes;
   const quotaBytes = quota?.limited && quota?.quotaGB ? quota.quotaGB * 1024 * 1024 * 1024 : null;
   const usagePercent = quotaBytes ? Math.min(100, Math.round((usedBytes / quotaBytes) * 1000) / 10) : 0;
-  const usageBarColor = usagePercent >= 90 ? '#DC2626' : usagePercent >= 75 ? '#D97706' : '#009688';
+  const usageBarColor = usagePercent >= 90 ? '#E11D48' : usagePercent >= 75 ? '#D97706' : 'var(--os-accent, #009688)';
 
   const driveName = isEmployee
     ? rootLabel || 'Kho lưu trữ cá nhân (C:)'
@@ -93,9 +93,9 @@ export const OsFilesApp: React.FC = () => {
 
   return (
     <div className="kiyovn-thispc-shell">
-      {/* Left Navigation Pane (Windows 11 File Explorer Style) */}
+      {/* Fluent 2 Mica Left Navigation Pane */}
       <aside className="kiyovn-thispc-sidebar">
-        <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)', padding: '4px 10px 2px 10px' }}>
+        <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)', padding: '2px 12px 4px 12px' }}>
           Truy cập nhanh
         </div>
 
@@ -117,9 +117,9 @@ export const OsFilesApp: React.FC = () => {
           <span>Tệp gần đây</span>
         </button>
 
-        <div style={{ height: 1, background: 'var(--border-color, #E2E8F0)', margin: '6px 8px' }} />
+        <div style={{ height: 1, background: 'var(--os-glass-border)', margin: '8px 10px' }} />
 
-        <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)', padding: '2px 10px' }}>
+        <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)', padding: '0 12px 4px 12px' }}>
           Ổ lưu trữ và Thư mục
         </div>
 
@@ -134,12 +134,12 @@ export const OsFilesApp: React.FC = () => {
           </span>
         </button>
 
-        {stats.folders.slice(0, 14).map((folder) => (
+        {stats.folders.slice(0, 16).map((folder) => (
           <button
             key={folder.id}
             type="button"
             className={`kiyovn-thispc-nav-item ${view === 'drive' && selectedRootFolder?.id === folder.id ? 'is-active' : ''}`}
-            style={{ paddingLeft: 22 }}
+            style={{ paddingLeft: 24 }}
             onClick={() => openFolderDirectly(folder)}
             title={folder.name}
           >
@@ -151,52 +151,26 @@ export const OsFilesApp: React.FC = () => {
         ))}
       </aside>
 
-      {/* Main Explorer Area */}
-      <div style={{ flex: 1, minWidth: 0, minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+      {/* Main Content Area (clean, zero redundant stacked toolbars) */}
+      <div style={{ flex: 1, minWidth: 0, minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden', background: 'var(--bg-surface, #FFFFFF)' }}>
         {view === 'drive' ? (
-          <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
-            <div
-              style={{
-                padding: '6px 12px',
-                borderBottom: '1px solid var(--border-color, #E2E8F0)',
-                background: 'var(--bg-subtle, #F8FAFC)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                gap: 8,
-                flexShrink: 0,
-              }}
-            >
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <Button icon={<ArrowLeftOutlined />} onClick={() => setView('this-pc')}>
-                  Về This PC
-                </Button>
-                <span style={{ fontSize: 13, color: 'var(--text-secondary, #475569)' }}>
-                  This PC / {driveName}{selectedRootFolder ? ` / ${selectedRootFolder.name}` : ''}
-                </span>
-              </div>
-              <Button icon={<ReloadOutlined />} onClick={() => void loadSummary()}>
-                Làm mới tổng quan
-              </Button>
-            </div>
-            <div style={{ flex: 1, minHeight: 0, overflow: 'auto' }}>
-              <Files initialFolder={selectedRootFolder} />
-            </div>
+          <div style={{ flex: 1, minHeight: 0, overflow: 'auto' }}>
+            <Files initialFolder={selectedRootFolder} />
           </div>
         ) : (
-          <div style={{ flex: 1, overflowY: 'auto', padding: '18px 22px', display: 'flex', flexDirection: 'column', gap: 20 }}>
-            {/* Top Header Bar */}
+          <div style={{ flex: 1, overflowY: 'auto', padding: '22px 26px', display: 'flex', flexDirection: 'column', gap: 22 }}>
+            {/* Crisp Explorer Header */}
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                <OsFileIcon kind={view === 'recent' ? 'quick-access' : 'this-pc'} size={28} />
+              <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                <OsFileIcon kind={view === 'recent' ? 'quick-access' : 'this-pc'} size={34} />
                 <div>
-                  <div style={{ fontSize: 18, color: 'var(--text-primary, #0F172A)' }}>
+                  <div style={{ fontSize: 20, letterSpacing: '-0.015em', color: 'var(--text-primary, #0F172A)' }}>
                     {view === 'recent' ? 'Tệp gần đây' : 'This PC'}
                   </div>
-                  <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>
+                  <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', marginTop: 1 }}>
                     {view === 'recent'
                       ? 'Các tệp mới cập nhật gần nhất tại thư mục gốc'
-                      : 'Quản lý toàn bộ ổ lưu trữ, thư mục và tệp tin doanh nghiệp'}
+                      : 'Trung tâm quản lý ổ lưu trữ, thư mục và tệp tin hệ thống'}
                   </div>
                 </div>
               </div>
@@ -208,7 +182,7 @@ export const OsFilesApp: React.FC = () => {
                   type="primary"
                   icon={<FolderOpenOutlined />}
                   onClick={openDriveRoot}
-                  style={{ backgroundColor: '#009688', borderColor: '#009688', color: '#FFFFFF' }}
+                  style={{ backgroundColor: 'var(--os-accent, #009688)', borderColor: 'var(--os-accent, #009688)', color: '#FFFFFF' }}
                 >
                   Mở Ổ lưu trữ
                 </Button>
@@ -217,25 +191,28 @@ export const OsFilesApp: React.FC = () => {
 
             {view === 'this-pc' && (
               <>
-                {/* Section 1: Thiết bị và ổ lưu trữ */}
+                {/* Devices & Drives */}
                 <section style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                   <div style={{ fontSize: 13, color: 'var(--text-secondary, #475569)' }}>
                     Thiết bị và ổ lưu trữ (1)
                   </div>
-                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))', gap: 12 }}>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(330px, 1fr))', gap: 14 }}>
                     <button
                       type="button"
                       className="kiyovn-thispc-drive-card"
                       onClick={openDriveRoot}
                       onDoubleClick={openDriveRoot}
                     >
-                      <OsFileIcon kind="drive" size={44} />
-                      <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 6 }}>
-                        <div style={{ fontSize: 14, color: 'var(--text-primary, #0F172A)' }}>{driveName}</div>
+                      <OsFileIcon kind="drive" size={48} />
+                      <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 7 }}>
+                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                          <span style={{ fontSize: 14.5, color: 'var(--text-primary, #0F172A)' }}>{driveName}</span>
+                          <RightOutlined style={{ fontSize: 11, color: 'var(--text-muted, #94A3B8)' }} />
+                        </div>
                         <div
                           style={{
                             width: '100%',
-                            height: 7,
+                            height: 8,
                             borderRadius: 99,
                             background: 'var(--border-color, #E2E8F0)',
                             overflow: 'hidden',
@@ -243,51 +220,51 @@ export const OsFilesApp: React.FC = () => {
                         >
                           <div
                             style={{
-                              width: quotaBytes ? `${Math.max(usagePercent, usedBytes > 0 ? 4 : 0)}%` : usedBytes > 0 ? '24%' : '0%',
+                              width: quotaBytes ? `${Math.max(usagePercent, usedBytes > 0 ? 4 : 0)}%` : usedBytes > 0 ? '26%' : '0%',
                               height: '100%',
                               borderRadius: 99,
                               background: usageBarColor,
-                              transition: 'width 0.25s ease',
+                              transition: 'width 0.3s ease',
                             }}
                           />
                         </div>
                         <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>
                           {quotaBytes
                             ? `Đã dùng ${formatFileSize(usedBytes)} / ${quota?.quotaGB} GB (${usagePercent}%)`
-                            : `Đã lưu ${formatFileSize(usedBytes)} · Không giới hạn dung lượng`}
+                            : `Đang lưu ${formatFileSize(usedBytes)} · Không giới hạn dung lượng`}
                         </div>
                         <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)' }}>
-                          {stats.folders.length} thư mục · {stats.files.length} tệp ở gốc
+                          {stats.folders.length} thư mục · {stats.files.length} tệp tại thư mục gốc
                         </div>
                       </div>
                     </button>
                   </div>
                 </section>
 
-                {/* Section 2: Phân nhóm nhanh và Thư mục gốc */}
+                {/* Libraries & Folders */}
                 <section style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                   <div style={{ fontSize: 13, color: 'var(--text-secondary, #475569)' }}>
-                    Thư mục và Phân loại tệp ({stats.folders.length + 3})
+                    Thư mục và Nhóm tệp ({stats.folders.length + 3})
                   </div>
-                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))', gap: 10 }}>
-                    <button type="button" className="kiyovn-thispc-folder-card" onClick={() => setView('drive')}>
-                      <OsFileIcon kind="folder-docs" size={34} />
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: 10 }}>
+                    <button type="button" className="kiyovn-thispc-folder-card" onClick={openDriveRoot}>
+                      <OsFileIcon kind="folder-docs" size={38} />
                       <div style={{ minWidth: 0 }}>
                         <div style={{ fontSize: 13.5, color: 'var(--text-primary, #0F172A)' }}>Tài liệu văn phòng</div>
                         <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>{stats.docsCount} tệp PDF / Word / Văn bản</div>
                       </div>
                     </button>
 
-                    <button type="button" className="kiyovn-thispc-folder-card" onClick={() => setView('drive')}>
-                      <OsFileIcon kind="folder-sheets" size={34} />
+                    <button type="button" className="kiyovn-thispc-folder-card" onClick={openDriveRoot}>
+                      <OsFileIcon kind="folder-sheets" size={38} />
                       <div style={{ minWidth: 0 }}>
                         <div style={{ fontSize: 13.5, color: 'var(--text-primary, #0F172A)' }}>Bảng tính và Báo cáo</div>
                         <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>{stats.sheetsCount} tệp Excel / CSV</div>
                       </div>
                     </button>
 
-                    <button type="button" className="kiyovn-thispc-folder-card" onClick={() => setView('drive')}>
-                      <OsFileIcon kind="folder-media" size={34} />
+                    <button type="button" className="kiyovn-thispc-folder-card" onClick={openDriveRoot}>
+                      <OsFileIcon kind="folder-media" size={38} />
                       <div style={{ minWidth: 0 }}>
                         <div style={{ fontSize: 13.5, color: 'var(--text-primary, #0F172A)' }}>Ảnh và Phương tiện</div>
                         <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>{stats.mediaCount} ảnh / video</div>
@@ -302,7 +279,7 @@ export const OsFilesApp: React.FC = () => {
                         onClick={() => openFolderDirectly(folder)}
                         title={folder.name}
                       >
-                        <OsFileIcon kind={folder.isSystem ? 'folder-system' : 'folder'} size={34} />
+                        <OsFileIcon kind={folder.isSystem ? 'folder-system' : 'folder'} size={38} />
                         <div style={{ minWidth: 0, flex: 1 }}>
                           <div style={{ fontSize: 13.5, color: 'var(--text-primary, #0F172A)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                             {folder.name}
@@ -318,7 +295,7 @@ export const OsFilesApp: React.FC = () => {
               </>
             )}
 
-            {/* Section 3: Tệp gần đây */}
+            {/* Recent Files */}
             <section style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
               <div style={{ fontSize: 13, color: 'var(--text-secondary, #475569)' }}>
                 Tệp gần đây ({stats.recentFiles.length})
@@ -327,7 +304,7 @@ export const OsFilesApp: React.FC = () => {
                 <div
                   style={{
                     padding: '28px 16px',
-                    borderRadius: 8,
+                    borderRadius: 10,
                     border: '1px solid var(--border-color, #E2E8F0)',
                     background: 'var(--bg-subtle, #F8FAFC)',
                     textAlign: 'center',
@@ -335,29 +312,40 @@ export const OsFilesApp: React.FC = () => {
                     fontSize: 13,
                   }}
                 >
-                  Chưa có tệp nào tại thư mục gốc. Bấm Mở Ổ lưu trữ để duyệt thư mục con hoặc tải tệp lên.
+                  Chưa có tệp nào tại thư mục gốc. Nhấn Mở Ổ lưu trữ để duyệt thư mục con hoặc tải tệp lên.
                 </div>
               ) : (
                 <div
                   style={{
-                    borderRadius: 8,
+                    borderRadius: 10,
                     border: '1px solid var(--border-color, #E2E8F0)',
                     background: 'var(--bg-surface, #FFFFFF)',
                     overflow: 'hidden',
                   }}
                 >
                   {stats.recentFiles.map((file, idx) => (
-                    <div
+                    <button
                       key={file.id}
-                      onClick={() => setView('drive')}
+                      type="button"
+                      onClick={openDriveRoot}
                       style={{
+                        width: '100%',
+                        border: 'none',
+                        background: 'transparent',
                         display: 'flex',
                         alignItems: 'center',
                         justifyContent: 'space-between',
                         gap: 12,
-                        padding: '10px 14px',
+                        padding: '10px 16px',
                         borderBottom: idx === stats.recentFiles.length - 1 ? 'none' : '1px solid var(--border-color, #E2E8F0)',
                         cursor: 'pointer',
+                        textAlign: 'left',
+                      }}
+                      onMouseEnter={(e) => {
+                        e.currentTarget.style.background = 'var(--bg-subtle, #F8FAFC)';
+                      }}
+                      onMouseLeave={(e) => {
+                        e.currentTarget.style.background = 'transparent';
                       }}
                     >
                       <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0, flex: 1 }}>
@@ -372,7 +360,7 @@ export const OsFilesApp: React.FC = () => {
                       <span style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', flexShrink: 0 }}>
                         {file.modified || '-'}
                       </span>
-                    </div>
+                    </button>
                   ))}
                 </div>
               )}

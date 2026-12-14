@@ -2,14 +2,10 @@ import React, { useMemo, useRef, useState } from 'react';
 import {
   ArrowLeftOutlined,
   ArrowRightOutlined,
-  CloseOutlined,
   DownOutlined,
   MenuFoldOutlined,
   MenuUnfoldOutlined,
-  MinusOutlined,
   RightOutlined,
-  BorderOutlined,
-  SwitcherOutlined,
 } from '@ant-design/icons';
 import type { MenuItem } from '../types/menu';
 import { findItemByPath } from '../utils/routeHelper';
@@ -30,7 +26,33 @@ interface OsWindowProps {
   settingsRenderer?: React.ReactNode;
 }
 
-const TASKBAR_HEIGHT = 48;
+const TASKBAR_OFFSET = 54;
+
+/** Crisp thin-stroke Fluent 2 caption SVGs */
+const CaptionMinimizeIcon = () => (
+  <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+    <path d="M2 6H10" stroke="currentColor" strokeWidth="1.25" strokeLinecap="round" />
+  </svg>
+);
+
+const CaptionMaximizeIcon = () => (
+  <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+    <rect x="2.25" y="2.25" width="7.5" height="7.5" rx="1.4" stroke="currentColor" strokeWidth="1.25" />
+  </svg>
+);
+
+const CaptionRestoreIcon = () => (
+  <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+    <rect x="2" y="3.75" width="6.25" height="6.25" rx="1.2" stroke="currentColor" strokeWidth="1.2" />
+    <path d="M4.25 3.75V2.8C4.25 2.35 4.6 2 5.05 2H9.2C9.65 2 10 2.35 10 2.8V6.95C10 7.4 9.65 7.75 9.2 7.75H8.25" stroke="currentColor" strokeWidth="1.2" />
+  </svg>
+);
+
+const CaptionCloseIcon = () => (
+  <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+    <path d="M2.5 2.5L9.5 9.5M9.5 2.5L2.5 9.5" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
+  </svg>
+);
 
 interface SidebarNavTreeProps {
   items: MenuItem[];
@@ -80,7 +102,7 @@ const SidebarNavTree: React.FC<SidebarNavTreeProps> = ({
             <button
               type="button"
               className={`kiyovn-os-app-sidebar-item ${isActive ? 'is-active' : ''}`}
-              style={{ paddingLeft: 10 + depth * 14 }}
+              style={{ paddingLeft: 12 + depth * 14 }}
               onClick={() => {
                 if (hasChildren) {
                   setExpanded((prev) => ({ ...prev, [item.id]: !prev[item.id] }));
@@ -96,7 +118,7 @@ const SidebarNavTree: React.FC<SidebarNavTreeProps> = ({
                 {item.title}
               </span>
               {hasChildren && (
-                <span style={{ fontSize: 10, opacity: 0.7, flexShrink: 0 }}>
+                <span style={{ fontSize: 10, opacity: 0.65, flexShrink: 0 }}>
                   {isOpen ? <DownOutlined /> : <RightOutlined />}
                 </span>
               )}
@@ -163,7 +185,7 @@ export const OsWindow: React.FC<OsWindowProps> = ({
         left: 0,
         top: 0,
         width: '100vw',
-        height: `calc(100vh - ${TASKBAR_HEIGHT}px)`,
+        height: `calc(100vh - ${TASKBAR_OFFSET}px)`,
         zIndex: win.zIndex,
       };
     }
@@ -172,7 +194,7 @@ export const OsWindow: React.FC<OsWindowProps> = ({
         left: 0,
         top: 0,
         width: '50vw',
-        height: `calc(100vh - ${TASKBAR_HEIGHT}px)`,
+        height: `calc(100vh - ${TASKBAR_OFFSET}px)`,
         zIndex: win.zIndex,
       };
     }
@@ -181,7 +203,7 @@ export const OsWindow: React.FC<OsWindowProps> = ({
         left: '50vw',
         top: 0,
         width: '50vw',
-        height: `calc(100vh - ${TASKBAR_HEIGHT}px)`,
+        height: `calc(100vh - ${TASKBAR_OFFSET}px)`,
         zIndex: win.zIndex,
       };
     }
@@ -194,7 +216,6 @@ export const OsWindow: React.FC<OsWindowProps> = ({
     };
   }, [win.state, win.rect, win.zIndex]);
 
-  // Smooth 60 FPS pointer-capture dragging
   const handleTitlebarPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (e.button !== 0) return;
     const target = e.target as HTMLElement;
@@ -207,7 +228,7 @@ export const OsWindow: React.FC<OsWindowProps> = ({
     const startClientX = e.clientX;
     const startClientY = e.clientY;
     const vw = window.innerWidth;
-    const vh = window.innerHeight - TASKBAR_HEIGHT;
+    const vh = window.innerHeight - TASKBAR_OFFSET;
 
     let originX = win.rect.x;
     let originY = win.rect.y;
@@ -220,7 +241,7 @@ export const OsWindow: React.FC<OsWindowProps> = ({
       currentWidth = restored.width;
       currentHeight = restored.height;
       originX = Math.max(0, Math.min(vw - currentWidth, startClientX - Math.round(currentWidth / 2)));
-      originY = Math.max(0, startClientY - 18);
+      originY = Math.max(0, startClientY - 20);
     }
 
     let moved = false;
@@ -241,14 +262,13 @@ export const OsWindow: React.FC<OsWindowProps> = ({
         el.style.top = `${originY}px`;
         el.style.width = `${currentWidth}px`;
         el.style.height = `${currentHeight}px`;
-        el.style.borderRadius = '10px';
+        el.style.borderRadius = '12px';
       }
 
       lastDx = dx;
-      lastDy = Math.max(-originY, Math.min(vh - 44 - originY, dy));
+      lastDy = Math.max(-originY, Math.min(vh - 46 - originY, dy));
       el.style.transform = `translate3d(${lastDx}px, ${lastDy}px, 0)`;
 
-      // Detect screen edge snap
       let nextSnap: 'left' | 'right' | 'full' | null = null;
       if (moveEvt.clientY <= 10) nextSnap = 'full';
       else if (moveEvt.clientX <= 14) nextSnap = 'left';
@@ -278,7 +298,7 @@ export const OsWindow: React.FC<OsWindowProps> = ({
       }
 
       const finalX = Math.max(-currentWidth + 140, Math.min(vw - 140, Math.round(originX + lastDx)));
-      const finalY = Math.max(0, Math.min(vh - 44, Math.round(originY + lastDy)));
+      const finalY = Math.max(0, Math.min(vh - 46, Math.round(originY + lastDy)));
       updateWindowRect(win.id, {
         x: finalX,
         y: finalY,
@@ -292,7 +312,6 @@ export const OsWindow: React.FC<OsWindowProps> = ({
     window.addEventListener('pointercancel', onPointerUp);
   };
 
-  // Smooth 8-direction resizing
   const startResize = (dir: string) => (e: React.PointerEvent<HTMLDivElement>) => {
     if (e.button !== 0 || win.state !== 'normal') return;
     e.stopPropagation();
@@ -305,7 +324,7 @@ export const OsWindow: React.FC<OsWindowProps> = ({
     const startX = e.clientX;
     const startY = e.clientY;
     const startRect = { ...win.rect };
-    const maxH = window.innerHeight - TASKBAR_HEIGHT;
+    const maxH = window.innerHeight - TASKBAR_OFFSET;
     let liveRect = { ...startRect };
 
     e.currentTarget.setPointerCapture(e.pointerId);
@@ -373,7 +392,7 @@ export const OsWindow: React.FC<OsWindowProps> = ({
         if (!isFocused) focusWindow(win.id);
       }}
     >
-      {/* Title Bar */}
+      {/* Fluent 2 Title Bar */}
       <div
         className="kiyovn-os-titlebar"
         onPointerDown={handleTitlebarPointerDown}
@@ -383,7 +402,7 @@ export const OsWindow: React.FC<OsWindowProps> = ({
         }}
       >
         <div className="kiyovn-os-titlebar-left">
-          <OsAppIcon iconId={win.iconId} size={20} />
+          <OsAppIcon iconId={win.iconId} size={22} />
 
           <div className="kiyovn-os-titlebar-nav">
             <button
@@ -393,7 +412,7 @@ export const OsWindow: React.FC<OsWindowProps> = ({
               disabled={win.historyIndex <= 0}
               onClick={() => goBackWindow(win.id)}
             >
-              <ArrowLeftOutlined style={{ fontSize: 12 }} />
+              <ArrowLeftOutlined style={{ fontSize: 11 }} />
             </button>
             <button
               type="button"
@@ -402,7 +421,7 @@ export const OsWindow: React.FC<OsWindowProps> = ({
               disabled={win.historyIndex >= win.history.length - 1}
               onClick={() => goForwardWindow(win.id)}
             >
-              <ArrowRightOutlined style={{ fontSize: 12 }} />
+              <ArrowRightOutlined style={{ fontSize: 11 }} />
             </button>
             {hasSidebar && (
               <button
@@ -411,21 +430,16 @@ export const OsWindow: React.FC<OsWindowProps> = ({
                 title={sidebarCollapsed ? 'Hiện danh mục ứng dụng' : 'Thu gọn danh mục ứng dụng'}
                 onClick={() => setSidebarCollapsed((c) => !c)}
               >
-                {sidebarCollapsed ? <MenuUnfoldOutlined style={{ fontSize: 12 }} /> : <MenuFoldOutlined style={{ fontSize: 12 }} />}
+                {sidebarCollapsed ? <MenuUnfoldOutlined style={{ fontSize: 11 }} /> : <MenuFoldOutlined style={{ fontSize: 11 }} />}
               </button>
             )}
           </div>
 
           <span className="kiyovn-os-window-title">{win.title}</span>
-          {activeSubTitle && (
-            <>
-              <span style={{ color: 'var(--text-muted, #94A3B8)', fontSize: 12 }}>/</span>
-              <span className="kiyovn-os-window-subpath">{activeSubTitle}</span>
-            </>
-          )}
+          {activeSubTitle && <span className="kiyovn-os-window-subpath">{activeSubTitle}</span>}
         </div>
 
-        {/* Caption Controls (_, [], X) + Snap Menu */}
+        {/* Crisp Fluent Caption Controls */}
         <div
           className="kiyovn-os-caption-controls"
           onMouseLeave={() => {
@@ -436,38 +450,38 @@ export const OsWindow: React.FC<OsWindowProps> = ({
           <button
             type="button"
             className="kiyovn-os-caption-btn"
-            title="Thu nhỏ xuống thanh tác vụ"
+            title="Thu nhỏ"
             aria-label="Thu nhỏ"
             onClick={() => minimizeWindow(win.id)}
           >
-            <MinusOutlined style={{ fontSize: 11 }} />
+            <CaptionMinimizeIcon />
           </button>
 
           <button
             type="button"
             className="kiyovn-os-caption-btn"
-            title={isDocked ? 'Khôi phục kích thước' : 'Phóng to'}
+            title={isDocked ? 'Khôi phục' : 'Phóng to'}
             aria-label={isDocked ? 'Khôi phục' : 'Phóng to'}
             onClick={() => toggleMaximizeWindow(win.id)}
             onMouseEnter={() => {
               if (snapHoverTimer.current) window.clearTimeout(snapHoverTimer.current);
-              snapHoverTimer.current = window.setTimeout(() => setSnapMenuOpen(true), 280);
+              snapHoverTimer.current = window.setTimeout(() => setSnapMenuOpen(true), 240);
             }}
           >
-            {isDocked ? <SwitcherOutlined style={{ fontSize: 12 }} /> : <BorderOutlined style={{ fontSize: 11 }} />}
+            {isDocked ? <CaptionRestoreIcon /> : <CaptionMaximizeIcon />}
           </button>
 
           {snapMenuOpen && (
             <div
               style={{
                 position: 'absolute',
-                top: 34,
+                top: 36,
                 right: 36,
                 zIndex: 50,
-                background: 'var(--os-glass-surface)',
-                backdropFilter: 'blur(20px)',
+                background: 'var(--os-acrylic-strong)',
+                backdropFilter: 'blur(24px)',
                 border: '1px solid var(--os-glass-border)',
-                borderRadius: 8,
+                borderRadius: 10,
                 padding: 8,
                 boxShadow: 'var(--os-window-shadow)',
                 display: 'flex',
@@ -482,19 +496,19 @@ export const OsWindow: React.FC<OsWindowProps> = ({
                   setSnapMenuOpen(false);
                 }}
                 style={{
-                  width: 44,
-                  height: 30,
-                  borderRadius: 5,
+                  width: 48,
+                  height: 32,
+                  borderRadius: 6,
                   border: '1px solid var(--border-color, #CBD5E1)',
                   background: 'var(--bg-subtle, #F8FAFC)',
                   padding: 3,
                   display: 'flex',
-                  gap: 2,
+                  gap: 3,
                   cursor: 'pointer',
                 }}
               >
-                <span style={{ flex: 1, background: 'var(--os-accent, #009688)', borderRadius: 2 }} />
-                <span style={{ flex: 1, background: 'var(--border-color, #CBD5E1)', borderRadius: 2 }} />
+                <span style={{ flex: 1, background: 'var(--os-accent, #009688)', borderRadius: 3 }} />
+                <span style={{ flex: 1, background: 'var(--border-color, #CBD5E1)', borderRadius: 3 }} />
               </button>
               <button
                 type="button"
@@ -504,19 +518,19 @@ export const OsWindow: React.FC<OsWindowProps> = ({
                   setSnapMenuOpen(false);
                 }}
                 style={{
-                  width: 44,
-                  height: 30,
-                  borderRadius: 5,
+                  width: 48,
+                  height: 32,
+                  borderRadius: 6,
                   border: '1px solid var(--border-color, #CBD5E1)',
                   background: 'var(--bg-subtle, #F8FAFC)',
                   padding: 3,
                   display: 'flex',
-                  gap: 2,
+                  gap: 3,
                   cursor: 'pointer',
                 }}
               >
-                <span style={{ flex: 1, background: 'var(--border-color, #CBD5E1)', borderRadius: 2 }} />
-                <span style={{ flex: 1, background: 'var(--os-accent, #009688)', borderRadius: 2 }} />
+                <span style={{ flex: 1, background: 'var(--border-color, #CBD5E1)', borderRadius: 3 }} />
+                <span style={{ flex: 1, background: 'var(--os-accent, #009688)', borderRadius: 3 }} />
               </button>
               <button
                 type="button"
@@ -526,9 +540,9 @@ export const OsWindow: React.FC<OsWindowProps> = ({
                   setSnapMenuOpen(false);
                 }}
                 style={{
-                  width: 44,
-                  height: 30,
-                  borderRadius: 5,
+                  width: 48,
+                  height: 32,
+                  borderRadius: 6,
                   border: '1px solid var(--border-color, #CBD5E1)',
                   background: 'var(--bg-subtle, #F8FAFC)',
                   padding: 3,
@@ -536,7 +550,7 @@ export const OsWindow: React.FC<OsWindowProps> = ({
                   cursor: 'pointer',
                 }}
               >
-                <span style={{ flex: 1, background: 'var(--os-accent, #009688)', borderRadius: 2 }} />
+                <span style={{ flex: 1, background: 'var(--os-accent, #009688)', borderRadius: 3 }} />
               </button>
             </div>
           )}
@@ -544,11 +558,11 @@ export const OsWindow: React.FC<OsWindowProps> = ({
           <button
             type="button"
             className="kiyovn-os-caption-btn is-close"
-            title="Đóng cửa sổ"
+            title="Đóng"
             aria-label="Đóng"
             onClick={() => closeWindow(win.id)}
           >
-            <CloseOutlined style={{ fontSize: 11 }} />
+            <CaptionCloseIcon />
           </button>
         </div>
       </div>
@@ -557,6 +571,9 @@ export const OsWindow: React.FC<OsWindowProps> = ({
       <div className="kiyovn-os-window-body">
         {hasSidebar && !sidebarCollapsed && (
           <aside className="kiyovn-os-app-sidebar">
+            <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)', padding: '2px 12px 6px 12px' }}>
+              {app.title}
+            </div>
             <SidebarNavTree
               items={sidebarItems}
               currentPath={win.currentPath.split('?')[0]}
@@ -578,7 +595,7 @@ export const OsWindow: React.FC<OsWindowProps> = ({
         </div>
       </div>
 
-      {/* 8-direction resize handles (only in floating normal mode) */}
+      {/* 8-direction resize handles */}
       {win.state === 'normal' && (
         <>
           <div className="kiyovn-os-resize-handle kiyovn-os-resize-n" onPointerDown={startResize('n')} />

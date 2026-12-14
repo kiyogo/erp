@@ -1,28 +1,36 @@
 /* ============================================================================
-   KIYOVN Web OS - Desktop, Window Manager, Taskbar, Start Menu & Explorer CSS
-   100% harmonized with KIYOVN Light/Dark tokens (#009688 accent, normal 400 weight, 32px controls)
+   KIYOVN Web OS v2 - Fluent Design 2 / Windows 11 24H2 Studio Edition
+   Harmonized 100% with KIYOVN Light/Dark tokens (#009688 accent, normal 400 weight, 32px controls)
    ============================================================================ */
 
 :root {
   --os-accent: #009688;
-  --os-taskbar-h: 48px;
-  --os-titlebar-h: 40px;
-  --os-glass-bg: rgba(255, 255, 255, 0.84);
-  --os-glass-surface: rgba(255, 255, 255, 0.92);
-  --os-glass-border: rgba(15, 23, 42, 0.1);
-  --os-glass-hover: rgba(15, 23, 42, 0.06);
-  --os-window-shadow: 0 22px 60px rgba(15, 23, 42, 0.22), 0 4px 16px rgba(15, 23, 42, 0.1);
-  --os-window-shadow-inactive: 0 12px 32px rgba(15, 23, 42, 0.12), 0 2px 8px rgba(15, 23, 42, 0.06);
+  --os-taskbar-h: 54px;
+  --os-titlebar-h: 44px;
+  --os-acrylic-bg: rgba(255, 255, 255, 0.78);
+  --os-acrylic-strong: rgba(255, 255, 255, 0.9);
+  --os-mica-sidebar: rgba(248, 250, 252, 0.88);
+  --os-rim-light: rgba(255, 255, 255, 0.68);
+  --os-glass-border: rgba(15, 23, 42, 0.09);
+  --os-glass-hover: rgba(15, 23, 42, 0.055);
+  --os-glass-active: rgba(0, 150, 136, 0.12);
+  --os-window-shadow: 0 28px 72px -12px rgba(15, 23, 42, 0.26), 0 8px 24px -6px rgba(15, 23, 42, 0.12);
+  --os-window-shadow-inactive: 0 14px 36px -8px rgba(15, 23, 42, 0.14), 0 4px 12px -4px rgba(15, 23, 42, 0.06);
+  --os-dock-shadow: 0 12px 38px rgba(15, 23, 42, 0.16), 0 2px 8px rgba(15, 23, 42, 0.06);
 }
 
 html.theme-dark,
 .theme-dark {
-  --os-glass-bg: rgba(18, 24, 34, 0.84);
-  --os-glass-surface: rgba(22, 27, 34, 0.94);
+  --os-acrylic-bg: rgba(18, 24, 34, 0.76);
+  --os-acrylic-strong: rgba(22, 28, 38, 0.92);
+  --os-mica-sidebar: rgba(18, 24, 33, 0.92);
+  --os-rim-light: rgba(255, 255, 255, 0.09);
   --os-glass-border: rgba(226, 232, 240, 0.12);
   --os-glass-hover: rgba(255, 255, 255, 0.08);
-  --os-window-shadow: 0 24px 68px rgba(0, 0, 0, 0.62), 0 6px 20px rgba(0, 0, 0, 0.42);
-  --os-window-shadow-inactive: 0 12px 32px rgba(0, 0, 0, 0.36);
+  --os-glass-active: rgba(45, 212, 191, 0.18);
+  --os-window-shadow: 0 32px 84px -12px rgba(0, 0, 0, 0.7), 0 8px 24px -4px rgba(0, 0, 0, 0.45);
+  --os-window-shadow-inactive: 0 14px 36px rgba(0, 0, 0, 0.42);
+  --os-dock-shadow: 0 14px 44px rgba(0, 0, 0, 0.56), 0 2px 10px rgba(0, 0, 0, 0.32);
 }
 
 /* Full-screen OS root */
@@ -33,7 +41,7 @@ html.theme-dark,
   height: 100vh;
   overflow: hidden;
   user-select: none;
-  background: var(--bg-page, #F4F6F8);
+  background: var(--bg-page, #E6F4F7);
   color: var(--text-primary, #0F172A);
 }
 
@@ -42,9 +50,10 @@ html.theme-dark,
   position: absolute;
   inset: 0;
   z-index: 0;
-  transition: background 0.35s ease, filter 0.25s ease;
   background-position: center;
   background-repeat: no-repeat;
+  background-size: cover;
+  transition: filter 0.28s ease, transform 0.35s ease;
 }
 
 .kiyovn-os-wallpaper-scrim {
@@ -54,16 +63,20 @@ html.theme-dark,
   pointer-events: none;
 }
 
-/* Desktop Workspace Area (above Taskbar) */
+/* Desktop Workspace Area */
 .kiyovn-os-desktop {
   position: absolute;
   top: 0;
   left: 0;
   right: 0;
-  bottom: var(--os-taskbar-h);
+  bottom: calc(var(--os-taskbar-h) + 12px);
   z-index: 2;
-  padding: 16px 14px;
+  padding: 20px 22px;
   overflow: hidden;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  pointer-events: auto;
 }
 
 /* Desktop Icon Grid (column-first flow like Windows) */
@@ -71,17 +84,17 @@ html.theme-dark,
   display: grid;
   grid-auto-flow: column;
   grid-template-rows: repeat(auto-fill, 96px);
-  grid-auto-columns: 92px;
-  gap: 8px 6px;
+  grid-auto-columns: 94px;
+  gap: 8px 10px;
   height: 100%;
   width: fit-content;
-  max-width: 100%;
+  max-width: calc(100% - 340px);
   align-content: start;
 }
 
 .kiyovn-os-icon-grid.is-small {
   grid-template-rows: repeat(auto-fill, 82px);
-  grid-auto-columns: 80px;
+  grid-auto-columns: 82px;
 }
 
 .kiyovn-os-icon-grid.is-large {
@@ -96,34 +109,38 @@ html.theme-dark,
   justify-content: flex-start;
   gap: 6px;
   padding: 8px 6px;
-  border-radius: 8px;
+  border-radius: 10px;
   border: 1px solid transparent;
   background: transparent;
   cursor: pointer;
-  transition: background-color 0.14s ease, border-color 0.14s ease, transform 0.14s ease;
+  transition: background-color 0.16s ease, border-color 0.16s ease, transform 0.16s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.16s ease;
   outline: none;
   text-align: center;
 }
 
 .kiyovn-os-desktop-icon:hover {
-  background: rgba(255, 255, 255, 0.26);
-  border-color: rgba(255, 255, 255, 0.34);
-  backdrop-filter: blur(8px);
+  background: rgba(255, 255, 255, 0.42);
+  border-color: rgba(255, 255, 255, 0.62);
+  box-shadow: 0 8px 20px rgba(15, 23, 42, 0.08);
+  backdrop-filter: blur(12px);
+  transform: translateY(-2px);
 }
 
 .kiyovn-os-desktop-icon.is-dark-wallpaper:hover {
-  background: rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.12);
   border-color: rgba(255, 255, 255, 0.22);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.28);
 }
 
 .kiyovn-os-desktop-icon.is-selected {
-  background: rgba(0, 150, 136, 0.22);
-  border-color: rgba(0, 150, 136, 0.55);
-  backdrop-filter: blur(8px);
+  background: rgba(0, 150, 136, 0.2);
+  border-color: rgba(0, 150, 136, 0.58);
+  backdrop-filter: blur(12px);
+  box-shadow: 0 6px 18px rgba(0, 150, 136, 0.16);
 }
 
 .kiyovn-os-desktop-icon:active {
-  transform: scale(0.97);
+  transform: scale(0.95);
 }
 
 .kiyovn-os-desktop-label {
@@ -135,15 +152,67 @@ html.theme-dark,
   -webkit-box-orient: vertical;
   overflow: hidden;
   word-break: break-word;
-  padding: 1px 4px;
-  border-radius: 4px;
+  padding: 2px 6px;
+  border-radius: 6px;
   color: #0F172A;
-  text-shadow: 0 1px 4px rgba(255, 255, 255, 0.85);
+  background: rgba(255, 255, 255, 0.56);
+  backdrop-filter: blur(6px);
 }
 
 .kiyovn-os-desktop-icon.is-dark-wallpaper .kiyovn-os-desktop-label {
   color: #F8FAFC;
-  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.85);
+  background: rgba(15, 23, 42, 0.44);
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.55);
+}
+
+/* Desktop Floating Glass Widget Panel (Top Right) */
+.kiyovn-os-desktop-widgets {
+  width: 300px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  pointer-events: auto;
+  flex-shrink: 0;
+}
+
+.kiyovn-os-widget-card {
+  border-radius: 16px;
+  padding: 16px 18px;
+  background: var(--os-acrylic-bg);
+  backdrop-filter: blur(26px) saturate(180%);
+  border: 1px solid var(--os-glass-border);
+  box-shadow: var(--os-dock-shadow), inset 0 1px 0 var(--os-rim-light);
+  color: var(--text-primary, #0F172A);
+}
+
+.kiyovn-os-widget-quick-btn {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-primary, #0F172A);
+  cursor: pointer;
+  text-align: left;
+  width: 100%;
+  transition: background-color 0.14s ease, border-color 0.14s ease, transform 0.14s ease;
+}
+
+.kiyovn-os-widget-quick-btn:hover {
+  background: var(--os-glass-hover);
+  border-color: var(--os-glass-border);
+  transform: translateX(2px);
+}
+
+@media (max-width: 1180px) {
+  .kiyovn-os-desktop-widgets {
+    display: none;
+  }
+  .kiyovn-os-icon-grid {
+    max-width: 100%;
+  }
 }
 
 /* Snap Preview Overlay */
@@ -151,34 +220,35 @@ html.theme-dark,
   position: fixed;
   z-index: 950;
   pointer-events: none;
-  background: rgba(0, 150, 136, 0.16);
+  background: rgba(0, 150, 136, 0.14);
   border: 2px solid var(--os-accent, #009688);
-  border-radius: 10px;
-  backdrop-filter: blur(6px);
-  transition: all 0.12s ease;
+  border-radius: 14px;
+  backdrop-filter: blur(10px);
+  box-shadow: 0 16px 40px rgba(0, 150, 136, 0.16);
+  transition: all 0.14s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-/* Floating OS Window */
+/* Floating OS Window - Fluent Design 2 Mica Chrome */
 .kiyovn-os-window {
   position: fixed;
   display: flex;
   flex-direction: column;
   background: var(--bg-surface, #FFFFFF);
   border: 1px solid var(--os-glass-border);
-  border-radius: 10px;
-  box-shadow: var(--os-window-shadow-inactive);
+  border-radius: 12px;
+  box-shadow: var(--os-window-shadow-inactive), inset 0 1px 0 var(--os-rim-light);
   overflow: hidden;
   user-select: text;
   will-change: transform;
 }
 
 .kiyovn-os-window.is-focused {
-  box-shadow: var(--os-window-shadow);
-  border-color: rgba(0, 150, 136, 0.32);
+  box-shadow: var(--os-window-shadow), inset 0 1px 0 var(--os-rim-light);
+  border-color: rgba(0, 150, 136, 0.28);
 }
 
 .kiyovn-os-window.is-animated {
-  animation: kiyovnOsWindowIn 0.16s cubic-bezier(0.16, 1, 0.3, 1);
+  animation: kiyovnOsWindowIn 0.2s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .kiyovn-os-window.is-maximized {
@@ -195,7 +265,7 @@ html.theme-dark,
 @keyframes kiyovnOsWindowIn {
   from {
     opacity: 0;
-    transform: scale(0.97) translateY(8px);
+    transform: scale(0.96) translateY(10px);
   }
   to {
     opacity: 1;
@@ -210,9 +280,10 @@ html.theme-dark,
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0 6px 0 10px;
-  gap: 8px;
-  background: var(--os-glass-surface);
+  padding: 0 8px 0 12px;
+  gap: 10px;
+  background: var(--os-acrylic-strong);
+  backdrop-filter: blur(22px);
   border-bottom: 1px solid var(--border-color, #E2E8F0);
   user-select: none;
   cursor: default;
@@ -230,12 +301,15 @@ html.theme-dark,
   display: inline-flex;
   align-items: center;
   gap: 2px;
-  margin-right: 2px;
+  padding: 2px;
+  border-radius: 7px;
+  background: var(--bg-subtle, rgba(241, 245, 249, 0.72));
+  border: 1px solid var(--os-glass-border);
 }
 
 .kiyovn-os-titlebar-nav-btn {
   width: 26px;
-  height: 26px;
+  height: 24px;
   border: none;
   border-radius: 5px;
   background: transparent;
@@ -249,17 +323,17 @@ html.theme-dark,
 }
 
 .kiyovn-os-titlebar-nav-btn:hover:not(:disabled) {
-  background: var(--os-glass-hover);
+  background: var(--bg-surface, #FFFFFF);
   color: var(--text-primary, #0F172A);
 }
 
 .kiyovn-os-titlebar-nav-btn:disabled {
-  opacity: 0.35;
+  opacity: 0.34;
   cursor: not-allowed;
 }
 
 .kiyovn-os-window-title {
-  font-size: 13px;
+  font-size: 13.5px;
   color: var(--text-primary, #0F172A);
   white-space: nowrap;
   overflow: hidden;
@@ -269,16 +343,19 @@ html.theme-dark,
 .kiyovn-os-window-subpath {
   font-size: 12px;
   color: var(--text-muted, #64748B);
+  background: var(--bg-subtle, #F1F5F9);
+  padding: 2px 8px;
+  border-radius: 99px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-/* Windows Caption Buttons (_, [], X) */
+/* Fluent Windows 11 Caption Buttons */
 .kiyovn-os-caption-controls {
   display: inline-flex;
   align-items: center;
-  gap: 2px;
+  gap: 3px;
   flex-shrink: 0;
   position: relative;
 }
@@ -287,14 +364,14 @@ html.theme-dark,
   width: 36px;
   height: 30px;
   border: none;
-  border-radius: 6px;
+  border-radius: 7px;
   background: transparent;
   color: var(--text-secondary, #475569);
   display: inline-flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  transition: background-color 0.12s ease, color 0.12s ease;
+  transition: background-color 0.14s ease, color 0.14s ease;
   padding: 0;
 }
 
@@ -304,11 +381,11 @@ html.theme-dark,
 }
 
 .kiyovn-os-caption-btn.is-close:hover {
-  background: #DC2626;
+  background: #E11D48;
   color: #FFFFFF;
 }
 
-/* Window Body & In-App Sidebar */
+/* Window Body & Mica In-App Sidebar */
 .kiyovn-os-window-body {
   flex: 1;
   min-height: 0;
@@ -318,24 +395,25 @@ html.theme-dark,
 }
 
 .kiyovn-os-app-sidebar {
-  width: 232px;
+  width: 238px;
   flex-shrink: 0;
-  background: var(--bg-surface, #FFFFFF);
+  background: var(--os-mica-sidebar);
   border-right: 1px solid var(--border-color, #E2E8F0);
   overflow-y: auto;
-  padding: 10px 8px;
+  padding: 12px 10px;
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 3px;
 }
 
 .kiyovn-os-app-sidebar-item {
+  position: relative;
   width: 100%;
   border: none;
   background: transparent;
   color: var(--text-secondary, #475569);
-  padding: 7px 10px;
-  border-radius: 6px;
+  padding: 8px 12px;
+  border-radius: 7px;
   font-size: 13px;
   display: flex;
   align-items: center;
@@ -343,17 +421,28 @@ html.theme-dark,
   gap: 8px;
   cursor: pointer;
   text-align: left;
-  transition: background-color 0.12s ease, color 0.12s ease;
+  transition: background-color 0.14s ease, color 0.14s ease;
 }
 
 .kiyovn-os-app-sidebar-item:hover {
-  background: var(--bg-subtle, #F1F5F9);
+  background: var(--os-glass-hover);
   color: var(--text-primary, #0F172A);
 }
 
 .kiyovn-os-app-sidebar-item.is-active {
-  background: var(--color-accent-soft, #E0F2F1);
+  background: var(--os-glass-active);
   color: var(--os-accent, #009688);
+}
+
+.kiyovn-os-app-sidebar-item.is-active::before {
+  content: '';
+  position: absolute;
+  left: 2px;
+  top: 7px;
+  bottom: 7px;
+  width: 3px;
+  border-radius: 99px;
+  background: var(--os-accent, #009688);
 }
 
 .kiyovn-os-app-content {
@@ -377,56 +466,64 @@ html.theme-dark,
   position: absolute;
   z-index: 20;
 }
-.kiyovn-os-resize-n { top: -3px; left: 8px; right: 8px; height: 6px; cursor: ns-resize; }
-.kiyovn-os-resize-s { bottom: -3px; left: 8px; right: 8px; height: 6px; cursor: ns-resize; }
-.kiyovn-os-resize-e { top: 8px; right: -3px; bottom: 8px; width: 6px; cursor: ew-resize; }
-.kiyovn-os-resize-w { top: 8px; left: -3px; bottom: 8px; width: 6px; cursor: ew-resize; }
-.kiyovn-os-resize-ne { top: -4px; right: -4px; width: 12px; height: 12px; cursor: nesw-resize; }
-.kiyovn-os-resize-nw { top: -4px; left: -4px; width: 12px; height: 12px; cursor: nwse-resize; }
-.kiyovn-os-resize-se { bottom: -4px; right: -4px; width: 12px; height: 12px; cursor: nwse-resize; }
-.kiyovn-os-resize-sw { bottom: -4px; left: -4px; width: 12px; height: 12px; cursor: nesw-resize; }
+.kiyovn-os-resize-n { top: -3px; left: 10px; right: 10px; height: 6px; cursor: ns-resize; }
+.kiyovn-os-resize-s { bottom: -3px; left: 10px; right: 10px; height: 6px; cursor: ns-resize; }
+.kiyovn-os-resize-e { top: 10px; right: -3px; bottom: 10px; width: 6px; cursor: ew-resize; }
+.kiyovn-os-resize-w { top: 10px; left: -3px; bottom: 10px; width: 6px; cursor: ew-resize; }
+.kiyovn-os-resize-ne { top: -4px; right: -4px; width: 14px; height: 14px; cursor: nesw-resize; }
+.kiyovn-os-resize-nw { top: -4px; left: -4px; width: 14px; height: 14px; cursor: nwse-resize; }
+.kiyovn-os-resize-se { bottom: -4px; right: -4px; width: 14px; height: 14px; cursor: nwse-resize; }
+.kiyovn-os-resize-sw { bottom: -4px; left: -4px; width: 14px; height: 14px; cursor: nesw-resize; }
 
-/* Taskbar */
-.kiyovn-os-taskbar {
+/* Floating Acrylic Taskbar Dock */
+.kiyovn-os-taskbar-wrap {
   position: fixed;
   left: 0;
   right: 0;
   bottom: 0;
   height: var(--os-taskbar-h);
   z-index: 1200;
-  background: var(--os-glass-bg);
-  backdrop-filter: blur(22px) saturate(160%);
-  border-top: 1px solid var(--os-glass-border);
+  padding: 0 12px 6px 12px;
   display: flex;
-  align-items: center;
+  align-items: flex-end;
   justify-content: space-between;
-  padding: 0 8px 0 12px;
+  pointer-events: none;
+}
+
+.kiyovn-os-taskbar-bar {
+  pointer-events: auto;
+  width: 100%;
+  height: 48px;
+  border-radius: 14px;
+  background: var(--os-acrylic-bg);
+  backdrop-filter: blur(28px) saturate(190%);
+  border: 1px solid var(--os-glass-border);
+  box-shadow: var(--os-dock-shadow), inset 0 1px 0 var(--os-rim-light);
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  padding: 0 8px 0 10px;
   gap: 8px;
 }
 
-.kiyovn-os-taskbar-center {
+.kiyovn-os-taskbar-bar.is-left {
+  grid-template-columns: auto 1fr auto;
+}
+
+.kiyovn-os-taskbar-dock {
   display: flex;
   align-items: center;
   gap: 4px;
   height: 100%;
-  flex: 1;
-  justify-content: center;
-  min-width: 0;
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-
-.kiyovn-os-taskbar-center.is-left {
-  justify-content: flex-start;
 }
 
 .kiyovn-os-taskbar-btn {
   position: relative;
   height: 38px;
-  min-width: 38px;
+  min-width: 40px;
   padding: 0 7px;
   border: 1px solid transparent;
-  border-radius: 7px;
+  border-radius: 9px;
   background: transparent;
   display: inline-flex;
   align-items: center;
@@ -434,12 +531,13 @@ html.theme-dark,
   gap: 6px;
   cursor: pointer;
   color: var(--text-primary, #0F172A);
-  transition: background-color 0.14s ease, border-color 0.14s ease, transform 0.12s ease;
+  transition: background-color 0.16s ease, border-color 0.16s ease, transform 0.18s cubic-bezier(0.34, 1.56, 0.64, 1);
   flex-shrink: 0;
 }
 
 .kiyovn-os-taskbar-btn:hover {
   background: var(--os-glass-hover);
+  transform: translateY(-2px);
 }
 
 .kiyovn-os-taskbar-btn.is-active {
@@ -448,7 +546,33 @@ html.theme-dark,
 }
 
 .kiyovn-os-taskbar-btn:active {
-  transform: scale(0.95);
+  transform: scale(0.92);
+}
+
+/* Custom sleek floating hover tooltip above taskbar icon */
+.kiyovn-os-taskbar-tooltip {
+  position: absolute;
+  bottom: calc(100% + 10px);
+  left: 50%;
+  transform: translateX(-50%) translateY(4px);
+  padding: 5px 10px;
+  border-radius: 7px;
+  background: var(--os-acrylic-strong);
+  backdrop-filter: blur(18px);
+  border: 1px solid var(--os-glass-border);
+  box-shadow: 0 8px 22px rgba(15, 23, 42, 0.18);
+  color: var(--text-primary, #0F172A);
+  font-size: 12px;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.14s ease, transform 0.14s ease;
+  z-index: 1400;
+}
+
+.kiyovn-os-taskbar-btn:hover .kiyovn-os-taskbar-tooltip {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0);
 }
 
 .kiyovn-os-taskbar-indicator {
@@ -460,7 +584,7 @@ html.theme-dark,
   width: 6px;
   border-radius: 99px;
   background: var(--text-muted, #64748B);
-  transition: width 0.18s ease, background-color 0.18s ease;
+  transition: width 0.2s cubic-bezier(0.16, 1, 0.3, 1), background-color 0.18s ease;
 }
 
 .kiyovn-os-taskbar-btn.is-active .kiyovn-os-taskbar-indicator {
@@ -471,15 +595,16 @@ html.theme-dark,
 .kiyovn-os-tray {
   display: flex;
   align-items: center;
+  justify-content: flex-end;
   gap: 4px;
   flex-shrink: 0;
 }
 
 .kiyovn-os-tray-btn {
   height: 36px;
-  padding: 0 8px;
-  border: none;
-  border-radius: 6px;
+  padding: 0 9px;
+  border: 1px solid transparent;
+  border-radius: 8px;
   background: transparent;
   color: var(--text-primary, #0F172A);
   display: inline-flex;
@@ -487,18 +612,21 @@ html.theme-dark,
   gap: 6px;
   cursor: pointer;
   font-size: 12.5px;
-  transition: background-color 0.12s ease;
+  transition: background-color 0.14s ease, border-color 0.14s ease;
 }
 
-.kiyovn-os-tray-btn:hover {
+.kiyovn-os-tray-btn:hover,
+.kiyovn-os-tray-btn.is-active {
   background: var(--os-glass-hover);
+  border-color: var(--os-glass-border);
 }
 
 .kiyovn-os-show-desktop {
   width: 8px;
-  height: 36px;
+  height: 30px;
   border: none;
   border-left: 1px solid var(--os-glass-border);
+  border-radius: 0 6px 6px 0;
   background: transparent;
   cursor: pointer;
   margin-left: 2px;
@@ -509,85 +637,103 @@ html.theme-dark,
   background: var(--os-glass-hover);
 }
 
-/* Start Menu & Floating Flyout Panels */
+/* Acrylic Start Menu */
 .kiyovn-os-start-menu {
   position: fixed;
-  bottom: calc(var(--os-taskbar-h) + 10px);
+  bottom: calc(var(--os-taskbar-h) + 12px);
   left: 50%;
   transform: translateX(-50%);
-  width: min(640px, calc(100vw - 24px));
-  max-height: min(620px, calc(100vh - 80px));
+  width: min(670px, calc(100vw - 24px));
+  max-height: min(640px, calc(100vh - 88px));
   z-index: 1300;
-  background: var(--os-glass-surface);
-  backdrop-filter: blur(28px) saturate(160%);
+  background: var(--os-acrylic-strong);
+  backdrop-filter: blur(34px) saturate(190%);
   border: 1px solid var(--os-glass-border);
-  border-radius: 12px;
-  box-shadow: var(--os-window-shadow);
+  border-radius: 16px;
+  box-shadow: var(--os-window-shadow), inset 0 1px 0 var(--os-rim-light);
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  animation: kiyovnOsStartIn 0.16s cubic-bezier(0.16, 1, 0.3, 1);
+  animation: kiyovnOsStartIn 0.18s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .kiyovn-os-start-menu.is-left {
   left: 12px;
   transform: none;
+  animation-name: kiyovnOsStartInLeft;
 }
 
 @keyframes kiyovnOsStartIn {
   from {
     opacity: 0;
-    transform: translate(-50%, 12px);
+    transform: translate(-50%, 14px) scale(0.98);
   }
   to {
     opacity: 1;
-    transform: translate(-50%, 0);
+    transform: translate(-50%, 0) scale(1);
   }
-}
-
-.kiyovn-os-start-menu.is-left {
-  animation-name: kiyovnOsStartInLeft;
 }
 
 @keyframes kiyovnOsStartInLeft {
   from {
     opacity: 0;
-    transform: translateY(12px);
+    transform: translateY(14px) scale(0.98);
   }
   to {
     opacity: 1;
-    transform: translateY(0);
+    transform: translateY(0) scale(1);
   }
+}
+
+.kiyovn-os-start-tile {
+  border: 1px solid transparent;
+  border-radius: 10px;
+  padding: 10px 6px;
+  background: transparent;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 7px;
+  cursor: pointer;
+  color: var(--text-primary, #0F172A);
+  transition: background-color 0.14s ease, border-color 0.14s ease, transform 0.16s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.kiyovn-os-start-tile:hover {
+  background: var(--os-glass-hover);
+  border-color: var(--os-glass-border);
+  transform: translateY(-2px);
 }
 
 .kiyovn-os-quick-flyout {
   position: fixed;
-  bottom: calc(var(--os-taskbar-h) + 10px);
+  bottom: calc(var(--os-taskbar-h) + 12px);
   right: 12px;
-  width: min(360px, calc(100vw - 24px));
+  width: min(372px, calc(100vw - 24px));
   z-index: 1300;
-  background: var(--os-glass-surface);
-  backdrop-filter: blur(26px) saturate(160%);
+  background: var(--os-acrylic-strong);
+  backdrop-filter: blur(30px) saturate(190%);
   border: 1px solid var(--os-glass-border);
-  border-radius: 12px;
-  box-shadow: var(--os-window-shadow);
-  padding: 14px;
+  border-radius: 16px;
+  box-shadow: var(--os-window-shadow), inset 0 1px 0 var(--os-rim-light);
+  padding: 16px;
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 14px;
+  animation: kiyovnOsStartInLeft 0.16s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 /* Desktop Context Menu */
 .kiyovn-os-context-menu {
   position: fixed;
   z-index: 1500;
-  min-width: 220px;
-  background: var(--os-glass-surface);
-  backdrop-filter: blur(22px);
+  min-width: 236px;
+  background: var(--os-acrylic-strong);
+  backdrop-filter: blur(26px) saturate(180%);
   border: 1px solid var(--os-glass-border);
-  border-radius: 9px;
-  box-shadow: var(--os-window-shadow);
-  padding: 5px;
+  border-radius: 11px;
+  box-shadow: var(--os-window-shadow), inset 0 1px 0 var(--os-rim-light);
+  padding: 6px;
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -598,8 +744,8 @@ html.theme-dark,
   border: none;
   background: transparent;
   color: var(--text-primary, #0F172A);
-  padding: 7px 10px;
-  border-radius: 6px;
+  padding: 8px 11px;
+  border-radius: 7px;
   font-size: 13px;
   text-align: left;
   display: flex;
@@ -607,6 +753,7 @@ html.theme-dark,
   justify-content: space-between;
   gap: 10px;
   cursor: pointer;
+  transition: background-color 0.12s ease;
 }
 
 .kiyovn-os-context-item:hover {
@@ -623,31 +770,32 @@ html.theme-dark,
 }
 
 .kiyovn-thispc-sidebar {
-  width: 218px;
+  width: 224px;
   flex-shrink: 0;
   border-right: 1px solid var(--border-color, #E2E8F0);
-  background: var(--bg-subtle, #F8FAFC);
-  padding: 10px 8px;
+  background: var(--os-mica-sidebar);
+  padding: 12px 10px;
   overflow-y: auto;
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 3px;
 }
 
 .kiyovn-thispc-nav-item {
+  position: relative;
   width: 100%;
   border: none;
   background: transparent;
   color: var(--text-primary, #0F172A);
-  padding: 7px 10px;
-  border-radius: 6px;
+  padding: 8px 11px;
+  border-radius: 7px;
   font-size: 13px;
   display: flex;
   align-items: center;
-  gap: 9px;
+  gap: 10px;
   cursor: pointer;
   text-align: left;
-  transition: background-color 0.12s ease;
+  transition: background-color 0.12s ease, color 0.12s ease;
 }
 
 .kiyovn-thispc-nav-item:hover {
@@ -655,26 +803,39 @@ html.theme-dark,
 }
 
 .kiyovn-thispc-nav-item.is-active {
-  background: var(--color-accent-soft, #E0F2F1);
+  background: var(--os-glass-active);
   color: var(--os-accent, #009688);
+}
+
+.kiyovn-thispc-nav-item.is-active::before {
+  content: '';
+  position: absolute;
+  left: 2px;
+  top: 7px;
+  bottom: 7px;
+  width: 3px;
+  border-radius: 99px;
+  background: var(--os-accent, #009688);
 }
 
 .kiyovn-thispc-drive-card {
   display: flex;
   align-items: center;
-  gap: 14px;
-  padding: 14px 16px;
-  border-radius: 8px;
+  gap: 16px;
+  padding: 16px 18px;
+  border-radius: 12px;
   border: 1px solid var(--border-color, #E2E8F0);
   background: var(--bg-surface, #FFFFFF);
   cursor: pointer;
   text-align: left;
-  transition: border-color 0.14s ease, background-color 0.14s ease, transform 0.12s ease;
+  transition: border-color 0.16s ease, background-color 0.16s ease, transform 0.16s ease, box-shadow 0.16s ease;
 }
 
 .kiyovn-thispc-drive-card:hover {
   border-color: var(--os-accent, #009688);
   background: var(--bg-subtle, #F8FAFC);
+  transform: translateY(-1px);
+  box-shadow: 0 8px 20px rgba(15, 23, 42, 0.06);
 }
 
 .kiyovn-thispc-folder-card {
@@ -682,17 +843,19 @@ html.theme-dark,
   align-items: center;
   gap: 12px;
   padding: 12px 14px;
-  border-radius: 8px;
+  border-radius: 10px;
   border: 1px solid var(--border-color, #E2E8F0);
   background: var(--bg-surface, #FFFFFF);
   cursor: pointer;
   text-align: left;
-  transition: border-color 0.14s ease, background-color 0.14s ease;
+  transition: border-color 0.16s ease, background-color 0.16s ease, transform 0.16s ease, box-shadow 0.16s ease;
 }
 
 .kiyovn-thispc-folder-card:hover {
   border-color: var(--os-accent, #009688);
   background: var(--bg-subtle, #F8FAFC);
+  transform: translateY(-1px);
+  box-shadow: 0 6px 16px rgba(15, 23, 42, 0.05);
 }
 
 /* Mobile Responsive OS Shell */
@@ -710,7 +873,7 @@ html.theme-dark,
   overflow-y: auto;
   padding: 16px;
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(88px, 1fr));
   gap: 14px 10px;
   align-content: start;
 }

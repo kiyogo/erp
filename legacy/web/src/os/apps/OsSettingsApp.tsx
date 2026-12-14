@@ -163,7 +163,10 @@ export const OsSettingsApp: React.FC = () => {
       };
     }
     return {
-      background: activePreset.background,
+      backgroundColor: activePreset.background,
+      backgroundImage: activePreset.backgroundImage,
+      backgroundSize: 'cover',
+      backgroundPosition: 'center',
       filter: blur,
     };
   }, [preferences.customWallpaperUrl, preferences.wallpaperFit, preferences.wallpaperBlur, activePreset]);
@@ -206,24 +209,24 @@ export const OsSettingsApp: React.FC = () => {
 
   return (
     <div style={{ display: 'flex', height: '100%', minHeight: 0, background: 'var(--bg-page, #F8FAFC)' }}>
-      {/* Windows 11 Left Settings Navigation */}
+      {/* Windows 11 Mica Left Settings Navigation */}
       <aside
         style={{
-          width: 248,
+          width: 256,
           flexShrink: 0,
           borderRight: '1px solid var(--border-color, #E2E8F0)',
-          background: 'var(--bg-surface, #FFFFFF)',
-          padding: '14px 10px',
+          background: 'var(--os-mica-sidebar)',
+          padding: '16px 10px',
           overflowY: 'auto',
           display: 'flex',
           flexDirection: 'column',
-          gap: 4,
+          gap: 3,
         }}
       >
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '6px 10px 12px 10px' }}>
-          <OsAppIcon iconId="settings" size={28} />
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '6px 10px 14px 10px' }}>
+          <OsAppIcon iconId="settings" size={32} />
           <div style={{ minWidth: 0 }}>
-            <div style={{ fontSize: 14, color: 'var(--text-primary, #0F172A)' }}>Cài đặt KIYOVN OS</div>
+            <div style={{ fontSize: 14.5, color: 'var(--text-primary, #0F172A)' }}>Cài đặt KIYOVN OS</div>
             <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
               {user?.name || user?.email || 'Tài khoản'}
             </div>
@@ -237,18 +240,11 @@ export const OsSettingsApp: React.FC = () => {
               key={item.id}
               type="button"
               onClick={() => setSection(item.id)}
+              className={`kiyovn-os-app-sidebar-item ${active ? 'is-active' : ''}`}
               style={{
-                width: '100%',
-                border: 'none',
-                borderRadius: 7,
-                padding: '9px 10px',
-                background: active ? 'var(--color-accent-soft, #E0F2F1)' : 'transparent',
-                color: active ? 'var(--os-accent, #009688)' : 'var(--text-primary, #0F172A)',
-                display: 'flex',
-                alignItems: 'center',
-                gap: 10,
-                cursor: 'pointer',
-                textAlign: 'left',
+                padding: '9px 12px',
+                justifyContent: 'flex-start',
+                gap: 11,
               }}
             >
               <span style={{ fontSize: 15, flexShrink: 0 }}>{item.icon}</span>
@@ -355,7 +351,8 @@ export const OsSettingsApp: React.FC = () => {
                     right: 0,
                     bottom: 0,
                     height: 18,
-                    background: 'var(--os-glass-bg)',
+                    background: 'var(--os-acrylic-bg)',
+                    backdropFilter: 'blur(10px)',
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: preferences.taskbarAlign === 'left' ? 'flex-start' : 'center',
@@ -459,9 +456,12 @@ export const OsSettingsApp: React.FC = () => {
                     >
                       <div
                         style={{
-                          height: 82,
+                          height: 94,
                           width: '100%',
-                          background: preset.background,
+                          backgroundColor: preset.background,
+                          backgroundImage: preset.backgroundImage,
+                          backgroundSize: 'cover',
+                          backgroundPosition: 'center',
                           position: 'relative',
                         }}
                       >
