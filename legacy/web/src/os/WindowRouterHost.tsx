@@ -12,6 +12,7 @@ import {
 import { GenericModulePage } from '../components/generic/GenericModulePage';
 import { ElevatedAuthScope, useAuth } from '../context/AuthContext';
 import { DashboardPage } from '../pages/dashboard/DashboardPage';
+import { OsBrowserApp } from './apps/OsBrowserApp';
 import { OsChatApp } from './apps/OsChatApp';
 import { OsFilesApp } from './apps/OsFilesApp';
 import { OsSettingsApp } from './apps/OsSettingsApp';
@@ -177,6 +178,10 @@ const WindowLocationBridge: React.FC<BridgeProps> = ({
 
   if (app.customChrome === 'office') {
     return <OsOfficeApp />;
+  }
+
+  if (app.customChrome === 'browser') {
+    return <OsBrowserApp />;
   }
 
   if (!isAdmin && location.pathname.startsWith('/admin')) {

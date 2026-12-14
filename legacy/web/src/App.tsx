@@ -26,7 +26,9 @@ import { AppearanceSettingsModule } from './modules/settings/AppearanceSettingsM
 import { GenericModulePage, EmployeePortalEntry } from './components/generic/GenericModulePage';
 import { IdentityVerificationPage } from './modules/employee/IdentityVerificationPage';
 import { IdentityVerificationSuccessPage } from './modules/employee/IdentityVerificationSuccessPage';
+import { OsBrowserApp } from './os/apps/OsBrowserApp';
 import { OsChatApp } from './os/apps/OsChatApp';
+import { ExportToOfficeModal } from './os/ExportToOfficeModal';
 import { OsOfficeApp } from './os/office/OsOfficeApp';
 import FileSharePage from './pages/FileSharePage';
 import Login from './pages/Login';
@@ -483,17 +485,20 @@ const AppLayout: React.FC = () => {
   // Chế độ mặc định Web OS (Desktop đa cửa sổ kiểu Windows cho cả Admin và Nhân viên)
   if (osShellMode === 'os') {
     return (
-      <OsDesktopShell
-        isEmployeePortal={isEmployeePortal}
-        isAdmin={isAdmin}
-        delegatedPermissions={delegatedPermissions}
-        initialPath={`${location.pathname}${location.search}${location.hash}`}
-        onOuterNavigate={(path) => navigate(path)}
-        onLogout={() => {
-          logout();
-          navigate('/login');
-        }}
-      />
+      <>
+        <OsDesktopShell
+          isEmployeePortal={isEmployeePortal}
+          isAdmin={isAdmin}
+          delegatedPermissions={delegatedPermissions}
+          initialPath={`${location.pathname}${location.search}${location.hash}`}
+          onOuterNavigate={(path) => navigate(path)}
+          onLogout={() => {
+            logout();
+            navigate('/login');
+          }}
+        />
+        <ExportToOfficeModal isEmployeePortal={isEmployeePortal} />
+      </>
     );
   }
 
@@ -1028,6 +1033,9 @@ const AppLayout: React.FC = () => {
               <Route path="/office" element={<OsOfficeApp />} />
               <Route path="/admin/office" element={<OsOfficeApp />} />
               <Route path="/employee/office" element={<OsOfficeApp />} />
+              <Route path="/browser" element={<OsBrowserApp />} />
+              <Route path="/admin/browser" element={<OsBrowserApp />} />
+              <Route path="/employee/browser" element={<OsBrowserApp />} />
               <Route path="/settings" element={isAdmin ? <Navigate to="/admin/settings/appearance" replace /> : <Navigate to="/employee/settings/appearance" replace />} />
               <Route path="/settings/appearance" element={isAdmin ? <Navigate to="/admin/settings/appearance" replace /> : <Navigate to="/employee/settings/appearance" replace />} />
               <Route path="/settings/security" element={isAdmin ? <Navigate to="/admin/settings/security" replace /> : <Navigate to="/employee/settings/security" replace />} />
@@ -1061,6 +1069,7 @@ const AppLayout: React.FC = () => {
           />
         )}
       </div>
+      <ExportToOfficeModal isEmployeePortal={isEmployeePortal} />
     </div>
   );
 };

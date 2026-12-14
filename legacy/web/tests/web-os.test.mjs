@@ -9,6 +9,16 @@ import {
   computeInitialWindowRect,
   useOsStore,
 } from '../src/os/osStore.ts';
+import {
+  evaluateCellDisplayValue,
+  inferOfficeDocKind,
+  colIndexToLabel,
+} from '../src/os/office/officeFormula.ts';
+import {
+  downloadFile,
+  generateMultiSheetXlsxBlob,
+  registerExportInterceptor,
+} from '../src/utils/fileExporter.ts';
 
 const webRoot = fileURLToPath(new URL('..', import.meta.url));
 const osDir = path.join(webRoot, 'src/os');
@@ -176,10 +186,19 @@ test('All Web OS source files strictly follow KIYOVN UI guardrails and integrate
   assert.match(appSrc, /OsDesktopShell/);
   assert.match(appSrc, /OsFilesApp/);
   assert.match(appSrc, /OsChatApp/);
+  assert.match(appSrc, /OsOfficeApp/);
+  assert.match(appSrc, /OsBrowserApp/);
+  assert.match(appSrc, /ExportToOfficeModal/);
   assert.doesNotMatch(appSrc, /modules\/chat/);
   assert.equal(existsSync(path.join(webRoot, 'src/modules/chat')), false, 'Old chat module directory must stay deleted');
   const chatAppSrc = readFileSync(path.join(webRoot, 'src/os/apps/OsChatApp.tsx'), 'utf8');
   assert.match(chatAppSrc, /https:\/\/chat\.kiyo\.vn/);
+  const appsSrc = readFileSync(path.join(webRoot, 'src/os/osApps.ts'), 'utf8');
+  assert.match(appsSrc, /id:\s*'office'/);
+  assert.match(appsSrc, /id:\s*'word'/);
+  assert.match(appsSrc, /id:\s*'excel'/);
+  assert.match(appsSrc, /id:\s*'slides'/);
+  assert.match(appsSrc, /id:\s*'browser'/);
   assert.match(mainSrc, /\.\/os\/os\.css/);
   assert.match(menuSrc, /title:\s*'Tệp tin'/);
 
@@ -193,5 +212,52 @@ test('All Web OS source files strictly follow KIYOVN UI guardrails and integrate
   for (const rel of new Set(assetMatches)) {
     const buf = readFileSync(path.join(publicDir, rel.replace(/^\//, '')));
     assert.ok(buf.length > 100, `Missing or empty OS asset: ${rel}`);
+  }
+});
+
+test('KIYOVN Office formula engine, XLSX builder and global export interceptor work reliably', async () => {
+  assert.equal(inferOfficeDocKind('tong_hop.xlsx'), 'excel');
+  assert.equal(inferOfficeDocKind('ke_hoach.pptx'), 'slides');
+  assert.equal(inferOfficeDocKind('cong_van.docx'), 'word');
+  assert.equal(inferOfficeDocKind('hoa_don.pdf'), 'pdf');
+  assert.equal(colIndexToLabel(0), 'A');
+  assert.equal(colIndexToLabel(25), 'Z');
+  assert.equal(colIndexToLabel(26), 'AA');
+
+  const grid = [
+    ['Hạng mục', 'SL', 'Đơn giá', 'Thành tiền'],
+    ['A', '2', '150000', '=B2*C2'],
+    ['B', '3', '200000', '=B3*C3'],
+    ['Tổng', '=SUM(B2:B3)', '=AVERAGE(C2:C3)', '=SUM(D2:D3)'],
+    ['Kiểm tra', '=IF(D4>500000,"Đạt","Chưa đạt")', '=MIN(B2:B3)', '=MAX(C2:C3)'],
+  ];
+  assert.equal(evaluateCellDisplayValue('=B2*C2', grid), '300000');
+  assert.equal(evaluateCellDisplayValue('=SUM(D2:D3)', grid), '900000');
+  assert.equal(evaluateCellDisplayValue('=AVERAGE(C2:C3)', grid), '175000');
+  assert.equal(evaluateCellDisplayValue('=IF(D4>500000,"Đạt","Chưa đạt")', grid), 'Đạt');
+  assert.equal(evaluateCellDisplayValue('=MIN(B2:B3)', grid), '2');
+  assert.equal(evaluateCellDisplayValue('=MAX(C2:C3)', grid), '200000');
+
+  const multiXlsx = generateMultiSheetXlsxBlob([
+    { name: 'TongHop', rows: [['STT', 'So tien'], [1, 500000]] },
+    { name: 'ChiTiet', rows: [['Ma', 'Ten'], ['A1', 'San pham']] },
+  ]);
+  const xlsxBytes = new Uint8Array(await multiXlsx.arrayBuffer());
+  assert.equal(xlsxBytes[0], 0x50); // 'P'
+  assert.equal(xlsxBytes[1], 0x4b); // 'K' (ZIP magic)
+
+  // Verify global Export -> Choose Folder -> Office interceptor catches downloadFile()
+  let intercepted = null;
+  registerExportInterceptor((payload) => {
+    intercepted = payload;
+    return true;
+  });
+  try {
+    downloadFile('bao_cao_thu_chi.csv', 'STT,Noi dung,So tien\n1,Thu,100000');
+    assert.ok(intercepted);
+    assert.equal(intercepted.filename, 'bao_cao_thu_chi.csv');
+    assert.ok(intercepted.blob.size > 10);
+  } finally {
+    registerExportInterceptor(null);
   }
 });

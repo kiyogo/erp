@@ -10,6 +10,7 @@ import { dataService } from '../../services/dataService';
 import { Button, Card, Modal, Progress, Tag, message } from '../../custom-ui';
 import { buildWarehouseLayout, type WarehouseLocation } from './warehouseLayoutRules';
 import { InventoryUomAndFourMethodsPanel } from './InventoryUomAndFourMethodsPanel';
+import { downloadFile } from '../../utils/fileExporter';
 
 type InventoryLot = {
   lotCode: string;
@@ -542,8 +543,7 @@ export const InventoryModule: React.FC = () => {
     const rows = [['SKU', 'Tên hàng', 'Barcode', 'Nhóm', 'Đơn vị', 'Kho', 'Tồn', 'Tối thiểu', 'Tối đa', 'Đơn giá vốn', 'Giá trị']];
     for (const item of filteredData) rows.push([item.sku, item.name, item.barcode || '', item.category, item.unit, item.warehouse, String(item.stockQty), String(item.minQty), String(item.maxQty || 0), String(item.unitPrice), String(Number(item.stockQty || 0) * Number(item.unitPrice || 0))]);
     const csv = rows.map((row) => row.map((cell) => `"${String(cell).split('"').join('""')}"`).join(',')).join('\r\n');
-    const url = URL.createObjectURL(new Blob(['\uFEFF', csv], { type: 'text/csv;charset=utf-8' }));
-    const anchor = document.createElement('a'); anchor.href = url; anchor.download = `danh-muc-kho-${today}.csv`; anchor.click(); URL.revokeObjectURL(url);
+    downloadFile(`danh-muc-kho-${today}.csv`, new Blob(['\uFEFF', csv], { type: 'text/csv;charset=utf-8' }));
   };
 
   const exportReport = (rowsToExport: InventoryTransaction[]) => {
@@ -554,8 +554,7 @@ export const InventoryModule: React.FC = () => {
       String(line.quantity ?? ''), String(line.difference ?? ''), String(line.amount ?? ''), transaction.createdBy || '',
     ]);
     const csv = rows.map((row) => row.map((cell) => `"${String(cell).split('"').join('""')}"`).join(',')).join('\r\n');
-    const url = URL.createObjectURL(new Blob(['\uFEFF', csv], { type: 'text/csv;charset=utf-8' }));
-    const anchor = document.createElement('a'); anchor.href = url; anchor.download = `bao-cao-giao-dich-kho-${today}.csv`; anchor.click(); URL.revokeObjectURL(url);
+    downloadFile(`bao-cao-giao-dich-kho-${today}.csv`, new Blob(['\uFEFF', csv], { type: 'text/csv;charset=utf-8' }));
   };
 
   const itemColumns = [
