@@ -1,7 +1,7 @@
 /* KIYOVN OS -> Official GenOffice Same-Origin Web Bridge
  * Loaded synchronously before each GenOffice Vite module bundle.
  * Connects window.desktop / window.desktopApi / window.pdfApi / window.markdownApi /
- * window.htmlApi / window.whiteboard / window.projectApi / window.aiNamingApi
+ * window.htmlApi / window.whiteboard / window.slidesApi / window.projectApi / window.aiNamingApi
  * directly to window.parent.__KIYOVN_GENOFFICE_HOSTS__[tabId].
  */
 (function () {
@@ -12,6 +12,37 @@
   var scriptEl = document.currentScript;
   var appName = (scriptEl && scriptEl.getAttribute('data-genoffice-app')) || params.get('app') || 'docs';
 
+  // Never auto-open the AI side panel on fresh document open across all 7 apps.
+  // Users can still open KIYOVN AI anytime by clicking the AI button on the Ribbon.
+  var AI_SHOW_STORAGE_KEYS = [
+    'docsapp.showAi',
+    'sheetsapp.showAi',
+    'pdfapp.showAi',
+    'mdapp.showAi',
+    'htmlapp.showAi',
+    'slidesapp.showAi',
+    'wb.showAi',
+    'whiteboard.showAi',
+    'genoffice.showAi',
+  ];
+  try {
+    for (var kIdx = 0; kIdx < AI_SHOW_STORAGE_KEYS.length; kIdx++) {
+      window.localStorage.setItem(AI_SHOW_STORAGE_KEYS[kIdx], '0');
+    }
+  } catch (_storageErr) {
+    // Ignore restricted storage contexts
+  }
+
+  var DEFAULT_AI_PANEL_PREFS = {
+    side: 'right',
+    fontSize: 'default',
+    customFontSize: 14,
+    spellcheck: true,
+    openInNewDocs: false,
+    showAiSidebar: true,
+    showAiAskTrigger: false,
+  };
+
   function getHost() {
     try {
       var hosts = window.parent && window.parent.__KIYOVN_GENOFFICE_HOSTS__;
@@ -19,7 +50,7 @@
         return hosts[tabId];
       }
     } catch (_e) {
-      // Cross-origin fallback (standalone preview)
+      // Standalone fallback
     }
     return null;
   }
@@ -28,10 +59,6 @@
     return function () {};
   }
 
-  /**
-   * Wrap an implementation object in a safe Proxy so optional desktop-only
-   * Electron IPC calls never throw TypeError in browser mode.
-   */
   function createSafeBridge(impl, defaultsMap) {
     return new Proxy(impl, {
       get: function (target, prop) {
@@ -44,13 +71,11 @@
         if (defaultsMap && prop in defaultsMap) {
           return defaultsMap[prop];
         }
-        // Event listener registration methods: onXxx(handler) => unsubscribe()
         if (prop.length > 2 && prop.startsWith('on') && prop[2] === prop[2].toUpperCase()) {
           return function () {
             return createNoopUnsub();
           };
         }
-        // Fire-and-forget report/notify/set/send methods
         if (
           prop.startsWith('report') ||
           prop.startsWith('notify') ||
@@ -67,13 +92,16 @@
             return undefined;
           };
         }
-        // List/array getters
-        if (prop.startsWith('list') || prop.startsWith('getRecent') || prop === 'skillsList' || prop === 'kbList') {
+        if (
+          prop.startsWith('list') ||
+          prop.startsWith('getRecent') ||
+          prop === 'skillsList' ||
+          prop === 'kbList'
+        ) {
           return function () {
             return Promise.resolve([]);
           };
         }
-        // Default safe async fallback
         return function () {
           return Promise.resolve(null);
         };
@@ -81,40 +109,54 @@
     });
   }
 
-  // Event registries per iframe so parent host can push commands/theme/AI chunks
   var listeners = {
     docsMenu: [],
     docsTheme: [],
     docsDocTheme: [],
     docsLang: [],
     docsAiStream: [],
+    docsAiSettings: [],
     sheetsMenu: [],
     sheetsTheme: [],
     sheetsDocTheme: [],
     sheetsLang: [],
     sheetsAiStream: [],
+    sheetsAiSettings: [],
     pdfSaveAs: [],
     pdfCloseSave: [],
     pdfPrint: [],
     pdfTheme: [],
     pdfLang: [],
     pdfAiStream: [],
+    pdfAiSettings: [],
     mdSaveReq: [],
     mdCloseSave: [],
     mdTheme: [],
     mdDocTheme: [],
     mdLang: [],
     mdAiStream: [],
+    mdAiSettings: [],
     htmlSaveReq: [],
     htmlCloseSave: [],
     htmlTheme: [],
     htmlLang: [],
     htmlAiStream: [],
+    htmlAiSettings: [],
     wbTheme: [],
     wbLang: [],
     wbSaved: [],
     wbSaveReq: [],
     wbAiStream: [],
+    wbAiSettings: [],
+    slidesMenu: [],
+    slidesTheme: [],
+    slidesLang: [],
+    slidesOpened: [],
+    slidesHistory: [],
+    slidesDeckChanged: [],
+    slidesCloseSave: [],
+    slidesAiStream: [],
+    slidesAiSettings: [],
   };
 
   function addListener(list, fn) {
@@ -153,7 +195,6 @@
     }
   });
 
-  // Expose dispatcher for parent TypeScript hostController to invoke into this iframe
   window.__KIYOVN_GENOFFICE_CLIENT__ = {
     appName: appName,
     tabId: tabId,
@@ -168,6 +209,8 @@
         emit(listeners.htmlSaveReq, saveAs ? 'saveAs' : 'save');
       } else if (appName === 'whiteboard') {
         emit(listeners.wbSaveReq, Boolean(saveAs));
+      } else if (appName === 'slides') {
+        emit(listeners.slidesMenu, saveAs ? 'save-as' : 'save');
       } else if (appName === 'pdf') {
         emit(listeners.pdfCloseSave, { flushAll: true });
       }
@@ -185,6 +228,7 @@
       emit(listeners.mdTheme, theme);
       emit(listeners.htmlTheme, theme);
       emit(listeners.wbTheme, theme);
+      emit(listeners.slidesTheme, theme);
     },
     pushAiChunk: function (chunk) {
       emit(listeners.docsAiStream, chunk);
@@ -193,6 +237,13 @@
       emit(listeners.mdAiStream, chunk);
       emit(listeners.htmlAiStream, chunk);
       emit(listeners.wbAiStream, chunk);
+      emit(listeners.slidesAiStream, chunk);
+    },
+    pushSlidesEvent: function (channel, args) {
+      var payload = Array.isArray(args) ? args[0] : args;
+      if (channel === 'slides:history-changed') emit(listeners.slidesHistory, payload);
+      else if (channel === 'slides:deck-changed') emit(listeners.slidesDeckChanged, payload);
+      else if (channel === 'slides:opened') emit(listeners.slidesOpened, payload);
     },
     pushWhiteboardSaved: function (rev) {
       emit(listeners.wbSaved, rev);
@@ -221,18 +272,36 @@
     var host = getHost();
     if (host && typeof host.getAiSettings === 'function') return host.getAiSettings();
     return Promise.resolve({
-      provider: 'openai',
-      model: 'kiyovn-agent',
-      apiKey: 'kiyovn-erp-bridge',
-      baseUrl: '/api/v1/ai',
-      providers: {
-        openai: {
-          apiKey: 'kiyovn-erp-bridge',
-          model: 'kiyovn-agent',
+      provider: 'custom',
+      customEndpoint: 'kiyovn-erp',
+      customEndpoints: [
+        {
+          id: 'kiyovn-erp',
+          name: 'KIYOVN AI',
           baseUrl: '/api/v1/ai',
+          apiKey: 'kiyovn-erp',
+          model: 'KIYOVN AI',
+          models: ['KIYOVN AI'],
         },
-      },
+      ],
+      providers: {},
     });
+  }
+
+  function setAiSettingsValue(settings) {
+    var host = getHost();
+    if (host && typeof host.setAiSettings === 'function') {
+      return host.setAiSettings(settings).then(function () {
+        emit(listeners.docsAiSettings);
+        emit(listeners.sheetsAiSettings);
+        emit(listeners.pdfAiSettings);
+        emit(listeners.mdAiSettings);
+        emit(listeners.htmlAiSettings);
+        emit(listeners.wbAiSettings);
+        emit(listeners.slidesAiSettings);
+      });
+    }
+    return Promise.resolve();
   }
 
   function startAiStream(request) {
@@ -246,7 +315,7 @@
       window.__KIYOVN_GENOFFICE_CLIENT__.pushAiChunk({
         requestId: request && request.requestId ? request.requestId : 'req',
         type: 'error',
-        error: 'Chưa kết nối phiên AI ERP.',
+        error: 'Chưa kết nối phiên KIYOVN AI.',
       });
     }, 10);
     return Promise.resolve();
@@ -336,7 +405,7 @@
   });
 
   // -------------------------------------------------------------------------
-  // 1. GenOffice Docs Bridge (window.desktop)
+  // 1. Docs Bridge (window.desktop)
   // -------------------------------------------------------------------------
   if (appName === 'docs') {
     window.desktop = createSafeBridge(
@@ -375,10 +444,10 @@
           return Promise.resolve(getAuthorValue());
         },
         getAiPanelPrefs: function () {
-          return Promise.resolve({ side: 'right', hidden: false });
+          return Promise.resolve(Object.assign({}, DEFAULT_AI_PANEL_PREFS));
         },
         setAiPanelPrefs: function (patch) {
-          return Promise.resolve(Object.assign({ side: 'right', hidden: false }, patch || {}));
+          return Promise.resolve(Object.assign({}, DEFAULT_AI_PANEL_PREFS, patch || {}, { openInNewDocs: false }));
         },
         zoteroAvailable: function () {
           return Promise.resolve(false);
@@ -423,7 +492,7 @@
           }
           return Promise.resolve({ ok: true, path: defaultName || 'Tai_lieu.docx' });
         },
-        saveDocxTo: function (filePath, data, overwrite) {
+        saveDocxTo: function (filePath, data) {
           var host = getHost();
           if (host && host.docs && typeof host.docs.saveDocx === 'function') {
             return host.docs.saveDocx(filePath, data, false).then(function (r) {
@@ -493,11 +562,12 @@
           return Promise.resolve({});
         },
         getAiSettings: getAiSettingsValue,
-        setAiSettings: function () {
-          return Promise.resolve();
+        setAiSettings: setAiSettingsValue,
+        onAiSettingsChanged: function (cb) {
+          return addListener(listeners.docsAiSettings, cb);
         },
         aiGskStatus: function () {
-          return Promise.resolve({ loggedIn: true, email: 'erp@kiyovn.fun' });
+          return Promise.resolve({ loggedIn: false });
         },
         aiStream: startAiStream,
         aiStreamCancel: cancelAiStream,
@@ -516,7 +586,7 @@
   }
 
   // -------------------------------------------------------------------------
-  // 2. GenOffice Sheets Bridge (window.desktopApi + window.nativeSpell)
+  // 2. Sheets Bridge (window.desktopApi + window.nativeSpell)
   // -------------------------------------------------------------------------
   if (appName === 'sheets') {
     window.nativeSpell = {
@@ -560,10 +630,10 @@
           return Promise.resolve(1048576);
         },
         getAiPanelPrefs: function () {
-          return Promise.resolve({ side: 'right', hidden: false });
+          return Promise.resolve(Object.assign({}, DEFAULT_AI_PANEL_PREFS));
         },
         setAiPanelPrefs: function (patch) {
-          return Promise.resolve(Object.assign({ side: 'right', hidden: false }, patch || {}));
+          return Promise.resolve(Object.assign({}, DEFAULT_AI_PANEL_PREFS, patch || {}, { openInNewDocs: false }));
         },
         getUserDisplayName: function () {
           return Promise.resolve(getAuthorValue());
@@ -727,11 +797,12 @@
           }
         },
         getAiSettings: getAiSettingsValue,
-        setAiSettings: function () {
-          return Promise.resolve();
+        setAiSettings: setAiSettingsValue,
+        onAiSettingsChanged: function (cb) {
+          return addListener(listeners.sheetsAiSettings, cb);
         },
         aiGskStatus: function () {
-          return Promise.resolve({ loggedIn: true, email: 'erp@kiyovn.fun' });
+          return Promise.resolve({ loggedIn: false });
         },
         aiStream: startAiStream,
         aiStreamCancel: cancelAiStream,
@@ -747,7 +818,7 @@
   }
 
   // -------------------------------------------------------------------------
-  // 3. GenOffice PDF Bridge (window.pdfApi)
+  // 3. PDF Bridge (window.pdfApi)
   // -------------------------------------------------------------------------
   if (appName === 'pdf') {
     window.pdfApi = createSafeBridge(
@@ -844,17 +915,18 @@
           return addListener(listeners.pdfTheme, cb);
         },
         getAiPanelPrefs: function () {
-          return Promise.resolve({ side: 'right', hidden: false });
+          return Promise.resolve(Object.assign({}, DEFAULT_AI_PANEL_PREFS));
         },
         setAiPanelPrefs: function (patch) {
-          return Promise.resolve(Object.assign({ side: 'right', hidden: false }, patch || {}));
+          return Promise.resolve(Object.assign({}, DEFAULT_AI_PANEL_PREFS, patch || {}, { openInNewDocs: false }));
         },
         getAiSettings: getAiSettingsValue,
-        setAiSettings: function () {
-          return Promise.resolve();
+        setAiSettings: setAiSettingsValue,
+        onAiSettingsChanged: function (cb) {
+          return addListener(listeners.pdfAiSettings, cb);
         },
         gskStatus: function () {
-          return Promise.resolve({ loggedIn: true, email: 'erp@kiyovn.fun' });
+          return Promise.resolve({ loggedIn: false });
         },
         aiStream: startAiStream,
         aiStreamCancel: cancelAiStream,
@@ -867,7 +939,7 @@
   }
 
   // -------------------------------------------------------------------------
-  // 4. GenOffice Markdown Bridge (window.markdownApi)
+  // 4. Markdown Bridge (window.markdownApi)
   // -------------------------------------------------------------------------
   if (appName === 'markdown') {
     window.markdownApi = createSafeBridge(
@@ -969,17 +1041,18 @@
           return Promise.resolve({ on: false, updatedAt: 0 });
         },
         getAiPanelPrefs: function () {
-          return Promise.resolve({ side: 'right', hidden: false });
+          return Promise.resolve(Object.assign({}, DEFAULT_AI_PANEL_PREFS));
         },
         setAiPanelPrefs: function (patch) {
-          return Promise.resolve(Object.assign({ side: 'right', hidden: false }, patch || {}));
+          return Promise.resolve(Object.assign({}, DEFAULT_AI_PANEL_PREFS, patch || {}, { openInNewDocs: false }));
         },
         getAiSettings: getAiSettingsValue,
-        setAiSettings: function () {
-          return Promise.resolve();
+        setAiSettings: setAiSettingsValue,
+        onAiSettingsChanged: function (cb) {
+          return addListener(listeners.mdAiSettings, cb);
         },
         aiGskStatus: function () {
-          return Promise.resolve({ loggedIn: true, email: 'erp@kiyovn.fun' });
+          return Promise.resolve({ loggedIn: false });
         },
         aiStream: startAiStream,
         aiStreamCancel: cancelAiStream,
@@ -992,7 +1065,7 @@
   }
 
   // -------------------------------------------------------------------------
-  // 5. GenOffice HTML Bridge (window.htmlApi)
+  // 5. HTML Bridge (window.htmlApi)
   // -------------------------------------------------------------------------
   if (appName === 'html') {
     window.htmlApi = createSafeBridge(
@@ -1040,7 +1113,11 @@
         exportHtml: function (req) {
           var host = getHost();
           if (host && typeof host.downloadText === 'function') {
-            host.downloadText(((req && req.suggestedName) || 'page') + '.html', (req && req.html) || '', 'text/html;charset=utf-8');
+            host.downloadText(
+              ((req && req.suggestedName) || 'page') + '.html',
+              (req && req.html) || '',
+              'text/html;charset=utf-8',
+            );
           }
           return Promise.resolve({ ok: true, path: ((req && req.suggestedName) || 'page') + '.html' });
         },
@@ -1064,17 +1141,18 @@
           return Promise.resolve({ on: false, updatedAt: 0 });
         },
         getAiPanelPrefs: function () {
-          return Promise.resolve({ side: 'right', hidden: false });
+          return Promise.resolve(Object.assign({}, DEFAULT_AI_PANEL_PREFS));
         },
         setAiPanelPrefs: function (patch) {
-          return Promise.resolve(Object.assign({ side: 'right', hidden: false }, patch || {}));
+          return Promise.resolve(Object.assign({}, DEFAULT_AI_PANEL_PREFS, patch || {}, { openInNewDocs: false }));
         },
         getAiSettings: getAiSettingsValue,
-        setAiSettings: function () {
-          return Promise.resolve();
+        setAiSettings: setAiSettingsValue,
+        onAiSettingsChanged: function (cb) {
+          return addListener(listeners.htmlAiSettings, cb);
         },
         aiGskStatus: function () {
-          return Promise.resolve({ loggedIn: true, email: 'erp@kiyovn.fun' });
+          return Promise.resolve({ loggedIn: false });
         },
         aiStream: startAiStream,
         aiStreamCancel: cancelAiStream,
@@ -1090,29 +1168,30 @@
   }
 
   // -------------------------------------------------------------------------
-  // 6. GenOffice Whiteboard Bridge (window.whiteboard)
+  // 6. Whiteboard Bridge (window.whiteboard)
   // -------------------------------------------------------------------------
   if (appName === 'whiteboard') {
     window.whiteboard = createSafeBridge(
       {
         ai: createSafeBridge({
           getSettings: getAiSettingsValue,
-          setSettings: function () {
-            return Promise.resolve();
-          },
+          setSettings: setAiSettingsValue,
           getPanelPrefs: function () {
-            return Promise.resolve({ side: 'right', hidden: false });
+            return Promise.resolve(Object.assign({}, DEFAULT_AI_PANEL_PREFS));
           },
           setPanelSide: function (side) {
-            return Promise.resolve({ side: side || 'right', hidden: false });
+            return Promise.resolve(Object.assign({}, DEFAULT_AI_PANEL_PREFS, { side: side || 'right' }));
           },
           gskStatus: function () {
-            return Promise.resolve({ loggedIn: true });
+            return Promise.resolve({ loggedIn: false });
           },
           stream: startAiStream,
           cancel: cancelAiStream,
           onStream: function (cb) {
             return addListener(listeners.wbAiStream, cb);
+          },
+          onSettingsChanged: function (cb) {
+            return addListener(listeners.wbAiSettings, cb);
           },
         }),
         load: function () {
@@ -1174,5 +1253,198 @@
       },
       null,
     );
+  }
+
+  // -------------------------------------------------------------------------
+  // 7. Slides Bridge (window.slidesApi + window.desktop attachment subset)
+  // -------------------------------------------------------------------------
+  if (appName === 'slides') {
+    var slidesRpcMapPromise = fetch('/genoffice/slides-rpc-map.json')
+      .then(function (r) {
+        return r.ok ? r.json() : {};
+      })
+      .catch(function () {
+        return {};
+      });
+
+    function callSlidesRpc(methodName, args) {
+      var host = getHost();
+      if (!host || !host.slides || typeof host.slides.rpc !== 'function') {
+        return Promise.resolve(null);
+      }
+      return slidesRpcMapPromise.then(function (rpcMap) {
+        var entry = rpcMap && rpcMap[methodName];
+        if (!entry || !entry.channel) return null;
+        return host.slides.rpc(entry.channel, entry.mode || 'invoke', args, function (events) {
+          if (!Array.isArray(events)) return;
+          for (var i = 0; i < events.length; i++) {
+            var ev = events[i];
+            if (ev && ev.channel) {
+              window.__KIYOVN_GENOFFICE_CLIENT__.pushSlidesEvent(ev.channel, ev.args);
+            }
+          }
+        });
+      });
+    }
+
+    var slidesDirect = {
+      getLanguage: function () {
+        return Promise.resolve('vi');
+      },
+      onLanguageChanged: function (cb) {
+        return addListener(listeners.slidesLang, cb);
+      },
+      getTheme: function () {
+        return Promise.resolve(getThemeValue());
+      },
+      onThemeChanged: function (cb) {
+        return addListener(listeners.slidesTheme, cb);
+      },
+      getMeasurementUnit: function () {
+        return Promise.resolve({ unit: 'cm', explicit: false });
+      },
+      getAutoSaveDefault: function () {
+        return Promise.resolve({ on: false, updatedAt: 0 });
+      },
+      getAiPanelPrefs: function () {
+        return Promise.resolve(Object.assign({}, DEFAULT_AI_PANEL_PREFS));
+      },
+      setAiPanelPrefs: function (patch) {
+        return Promise.resolve(Object.assign({}, DEFAULT_AI_PANEL_PREFS, patch || {}, { openInNewDocs: false }));
+      },
+      consumePendingOpen: function (fitWidthPx) {
+        var host = getHost();
+        if (host && host.slides && typeof host.slides.consumePendingOpen === 'function') {
+          return host.slides.consumePendingOpen(fitWidthPx);
+        }
+        return Promise.resolve(null);
+      },
+      consumeHeadlessExport: function () {
+        return Promise.resolve(null);
+      },
+      newBlank: function (fitWidthPx, size, grid) {
+        var host = getHost();
+        if (host && host.slides && typeof host.slides.newBlank === 'function') {
+          return host.slides.newBlank(fitWidthPx, size, grid);
+        }
+        return callSlidesRpc('newBlank', [fitWidthPx, size, grid]);
+      },
+      save: function () {
+        var host = getHost();
+        if (host && host.slides && typeof host.slides.save === 'function') {
+          return host.slides.save(false);
+        }
+        return callSlidesRpc('save', []);
+      },
+      saveAs: function (defaultName) {
+        var host = getHost();
+        if (host && host.slides && typeof host.slides.save === 'function') {
+          return host.slides.save(true, defaultName);
+        }
+        return callSlidesRpc('saveAs', [defaultName]);
+      },
+      insertImage: function (slideIndex, fitWidthPx) {
+        return pickLocalImageAsBase64().then(function (img) {
+          if (!img || !img.base64) return null;
+          var ext = img.mime === 'image/jpeg' ? 'jpg' : img.mime === 'image/gif' ? 'gif' : 'png';
+          return callSlidesRpc('addImageBytes', [
+            {
+              slideIndex: slideIndex,
+              base64: img.base64,
+              ext: ext,
+              xPx: 120,
+              yPx: 100,
+              wPx: 360,
+              hPx: 240,
+              fitWidthPx: fitWidthPx || 960,
+            },
+          ]);
+        });
+      },
+      onOpened: function (cb) {
+        return addListener(listeners.slidesOpened, cb);
+      },
+      onHistoryChanged: function (cb) {
+        return addListener(listeners.slidesHistory, cb);
+      },
+      onDeckChanged: function (cb) {
+        return addListener(listeners.slidesDeckChanged, cb);
+      },
+      onMenuCommand: function (cb) {
+        return addListener(listeners.slidesMenu, cb);
+      },
+      onCloseSaveRequest: function (cb) {
+        return addListener(listeners.slidesCloseSave, cb);
+      },
+      clipboardProbe: function () {
+        return Promise.resolve(false);
+      },
+      hasSlideClipboard: function () {
+        return Promise.resolve(false);
+      },
+      getRecentFiles: function () {
+        return Promise.resolve([]);
+      },
+      listTemplates: function () {
+        return Promise.resolve([]);
+      },
+      listPrinters: function () {
+        return Promise.resolve([]);
+      },
+      listStyleTemplates: function () {
+        return Promise.resolve([]);
+      },
+      fontCatalog: function () {
+        return Promise.resolve([]);
+      },
+      fontMissing: function () {
+        return Promise.resolve([]);
+      },
+      getAiSettings: getAiSettingsValue,
+      setAiSettings: setAiSettingsValue,
+      onAiSettingsChanged: function (cb) {
+        return addListener(listeners.slidesAiSettings, cb);
+      },
+      aiGskStatus: function () {
+        return Promise.resolve({ loggedIn: false });
+      },
+      gskStatus: function () {
+        return Promise.resolve({ loggedIn: false });
+      },
+      aiStream: startAiStream,
+      aiStreamCancel: cancelAiStream,
+      onAiStream: function (cb) {
+        return addListener(listeners.slidesAiStream, cb);
+      },
+    };
+
+    window.slidesApi = new Proxy(slidesDirect, {
+      get: function (target, prop) {
+        if (prop in target) return target[prop];
+        if (typeof prop !== 'string') return undefined;
+        if (prop.length > 2 && prop.startsWith('on') && prop[2] === prop[2].toUpperCase()) {
+          return function () {
+            return createNoopUnsub();
+          };
+        }
+        if (prop.startsWith('report') || prop.startsWith('setAutoSavePref')) {
+          return function () {
+            return undefined;
+          };
+        }
+        // Forward every other slidesApi.* method straight to the real GenOffice Slides Node engine via RPC
+        return function () {
+          var args = Array.prototype.slice.call(arguments);
+          return callSlidesRpc(prop, args);
+        };
+      },
+    });
+
+    // Attachment bridge expected by Slides renderer
+    window.desktop = createSafeBridge({
+      getPathForFile: function (file) {
+        return (file && file.name) || '';
+      },
+    });
   }
 })();

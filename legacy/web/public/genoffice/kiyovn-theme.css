@@ -1,0 +1,196 @@
+/* ============================================================================
+   KIYOVN Office Theme Harmonization Layer
+   Aligns all 7 GenOffice web apps (Word, Excel, PowerPoint, PDF, Markdown,
+   HTML, Whiteboard) with KIYOVN ERP & Web OS visual tokens (#009688 Teal,
+   clean flat borders, normal font-weight chrome, sleek scrollbars).
+   ============================================================================ */
+
+:root:root {
+  --gs-font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', sans-serif;
+  --accent: #009688;
+  --accent-dark: #00796b;
+  --accent-soft: rgba(0, 150, 136, 0.12);
+  --word-blue: #009688;
+  --word-blue-dark: #00796b;
+  --docs-paper-accent: #009688;
+  --docs-input-focus: #009688;
+  --docs-brand-ring: rgba(0, 150, 136, 0.35);
+  --docs-brand-ghost: rgba(0, 150, 136, 0.08);
+  --docs-brand-ghost-weak: rgba(0, 150, 136, 0.05);
+  --docs-accent-ghost: rgba(0, 150, 136, 0.1);
+  --color-brand-secondary: #009688;
+  --color-border-brand: #009688;
+  --color-btn-primary: #009688;
+  --color-btn-primary-hover: #00796b;
+  --color-btn-primary-text: #ffffff;
+  --color-ai-action: #009688;
+  --color-ai-action-hover: #00796b;
+  --color-ai-action-text: #ffffff;
+  --object-select: #009688;
+  --ai-focus-ring: rgba(0, 150, 136, 0.28);
+
+  --surface: #ffffff;
+  --surface-subtle: #f8fafc;
+  --chrome-bg: #ffffff;
+  --ribbon-frame-bg: #f3f5f8;
+  --canvas: #edf2f7;
+  --border: #e2e8f0;
+  --border-subtle: #f1f5f9;
+  --border-strong: #cbd5e1;
+  --border-hover: #94a3b8;
+
+  --text: #0f172a;
+  --text-primary: #0f172a;
+  --text-secondary: #475569;
+  --text-tertiary: #64748b;
+  --text-muted: #64748b;
+  --text-dim: #64748b;
+
+  --color-text-primary: #0f172a;
+  --color-text-secondary: #475569;
+  --color-text-tertiary: #64748b;
+  --color-bg-page: #ffffff;
+  --color-bg-subtle: #f8fafc;
+  --color-border-default: #e2e8f0;
+  --color-border-strong: #cbd5e1;
+  --toolbar-well: #f8fafc;
+  --toolbar-hairline: #e2e8f0;
+  --toolbar-field-border: #cbd5e1;
+  --radius-6: 6px;
+  --radius-8: 6px;
+}
+
+html[data-theme='dark']:root {
+  --accent: #14b8a6;
+  --accent-dark: #0d9488;
+  --accent-soft: rgba(20, 184, 166, 0.16);
+  --word-blue: #14b8a6;
+  --word-blue-dark: #0d9488;
+  --docs-paper-accent: #14b8a6;
+  --docs-input-focus: #14b8a6;
+  --color-brand-secondary: #14b8a6;
+  --color-border-brand: #14b8a6;
+  --color-btn-primary: #009688;
+  --color-btn-primary-hover: #14b8a6;
+  --color-ai-action: #009688;
+  --color-ai-action-hover: #14b8a6;
+  --object-select: #14b8a6;
+
+  --surface: #181a1f;
+  --surface-subtle: #111318;
+  --chrome-bg: #181a1f;
+  --ribbon-frame-bg: #14171d;
+  --canvas: #0f1115;
+  --border: #2a2f3a;
+  --border-subtle: #222630;
+  --border-strong: #363d4d;
+  --border-hover: #475569;
+
+  --text: #e2e8f0;
+  --text-primary: #f1f5f9;
+  --text-secondary: #94a3b8;
+  --text-tertiary: #64748b;
+  --text-muted: #94a3b8;
+
+  --color-text-primary: #f1f5f9;
+  --color-text-secondary: #94a3b8;
+  --color-text-tertiary: #64748b;
+  --color-bg-page: #181a1f;
+  --color-bg-subtle: #20242c;
+  --color-border-default: #2a2f3a;
+  --color-border-strong: #363d4d;
+  --toolbar-well: #14171d;
+  --toolbar-hairline: #2a2f3a;
+  --toolbar-field-border: #363d4d;
+}
+
+/* Harmonize KIYOVN AI sidebar chrome and typography (normal weight per KIYOVN design system) */
+body .ai-panel {
+  background: var(--color-bg-page) !important;
+  border-color: var(--color-border-default) !important;
+}
+
+body .ai-panel .ai-panel-header {
+  font-weight: 400 !important;
+  font-size: 14px;
+  background: var(--color-bg-page) !important;
+  border-bottom: 1px solid var(--color-border-default) !important;
+}
+
+body .ai-panel .ai-panel-title,
+body .ai-panel .ai-chat-empty-title,
+body .ai-panel .ai-chat-empty-body,
+body .ai-panel .ai-starter,
+body .ai-panel .ai-model-picker-trigger,
+body .ribbon-tab,
+body .fp-tab,
+body .provider-tab-active,
+body .ribbon-file-btn,
+body .wb-title,
+body .wb-header-title,
+body .file-btn {
+  font-weight: 400 !important;
+}
+
+body .ai-panel .ai-chat-empty-title {
+  font-size: 17px !important;
+  color: var(--color-text-primary) !important;
+}
+
+body .ai-panel .ai-chat-empty-body {
+  color: var(--color-text-secondary) !important;
+}
+
+body .ai-panel .ai-starter {
+  border-radius: 6px !important;
+  border-color: var(--color-border-default) !important;
+  background: var(--color-bg-page) !important;
+  color: var(--color-text-primary) !important;
+}
+
+body .ai-panel .ai-starter:hover {
+  border-color: var(--accent) !important;
+  background: var(--accent-soft) !important;
+  color: var(--accent-dark) !important;
+}
+
+/* Give AI model selector room to display full ERP model names clearly */
+body .ai-model-picker-trigger,
+body .ai-model-chip {
+  max-width: 196px !important;
+  border-radius: 6px !important;
+}
+
+/* Re-tint KIYOVN AI sparkle brand badge from black to KIYOVN Teal */
+body svg[viewBox='0 0 130 130.025'] {
+  color: #009688 !important;
+}
+
+body svg[viewBox='0 0 130 130.025'] path {
+  fill: #009688 !important;
+}
+
+html[data-theme='dark'] body svg[viewBox='0 0 130 130.025'],
+html[data-theme='dark'] body svg[viewBox='0 0 130 130.025'] path {
+  color: #14b8a6 !important;
+  fill: #14b8a6 !important;
+}
+
+/* Crisp KIYOVN thin native scrollbars */
+*::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+*::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.45);
+  border-radius: 99px;
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background: rgba(100, 116, 139, 0.7);
+}

@@ -1,0 +1,1026 @@
+{
+  "setShowFullScreen": {
+    "mode": "invoke",
+    "channel": "slides:show-fullscreen"
+  },
+  "privateFontFaces": {
+    "mode": "invoke",
+    "channel": "slides:private-font-faces"
+  },
+  "privateFontData": {
+    "mode": "invoke",
+    "channel": "slides:private-font-data"
+  },
+  "fontCatalog": {
+    "mode": "invoke",
+    "channel": "slides:font-catalog"
+  },
+  "fontDownload": {
+    "mode": "invoke",
+    "channel": "slides:font-download"
+  },
+  "fontInstallLocal": {
+    "mode": "invoke",
+    "channel": "slides:font-install-local"
+  },
+  "fontMissing": {
+    "mode": "invoke",
+    "channel": "slides:font-missing"
+  },
+  "openPptx": {
+    "mode": "invoke",
+    "channel": "slides:open"
+  },
+  "openPptxPath": {
+    "mode": "invoke",
+    "channel": "slides:open-path"
+  },
+  "consumePendingOpen": {
+    "mode": "invoke",
+    "channel": "slides:consume-pending-open"
+  },
+  "consumeHeadlessExport": {
+    "mode": "invoke",
+    "channel": "slides:consume-headless-export"
+  },
+  "headlessExportDone": {
+    "mode": "send",
+    "channel": "slides:headless-export-done"
+  },
+  "newBlank": {
+    "mode": "invoke",
+    "channel": "slides:new-blank"
+  },
+  "landGeneratedPages": {
+    "mode": "invoke",
+    "channel": "slides:land-generated-pages"
+  },
+  "imageThumbs": {
+    "mode": "invoke",
+    "channel": "slides:image-thumbs"
+  },
+  "localGeneratePage": {
+    "mode": "invoke",
+    "channel": "slides:local-page-generate"
+  },
+  "localPageDraft": {
+    "mode": "invoke",
+    "channel": "slides:local-page-draft"
+  },
+  "editText": {
+    "mode": "invoke",
+    "channel": "slides:edit-text"
+  },
+  "setElementFont": {
+    "mode": "invoke",
+    "channel": "slides:set-element-font"
+  },
+  "setElementParagraphFormat": {
+    "mode": "invoke",
+    "channel": "slides:set-element-paragraph-format"
+  },
+  "findReplace": {
+    "mode": "invoke",
+    "channel": "slides:find-replace"
+  },
+  "setSlideLayout": {
+    "mode": "invoke",
+    "channel": "slides:set-slide-layout"
+  },
+  "setSlideSize": {
+    "mode": "invoke",
+    "channel": "slides:set-slide-size"
+  },
+  "getSlideSize": {
+    "mode": "invoke",
+    "channel": "slides:get-slide-size"
+  },
+  "editTransform": {
+    "mode": "invoke",
+    "channel": "slides:edit-transform"
+  },
+  "cancelTransformPreview": {
+    "mode": "invoke",
+    "channel": "slides:cancel-transform-preview"
+  },
+  "editTransformMulti": {
+    "mode": "invoke",
+    "channel": "slides:edit-transform-multi"
+  },
+  "editConnectorEndpoints": {
+    "mode": "invoke",
+    "channel": "slides:edit-connector-endpoints"
+  },
+  "editPictureSrcRect": {
+    "mode": "invoke",
+    "channel": "slides:edit-picture-src-rect"
+  },
+  "editPictureSrcRects": {
+    "mode": "invoke",
+    "channel": "slides:edit-picture-src-rects"
+  },
+  "editPictureOpacity": {
+    "mode": "invoke",
+    "channel": "slides:edit-picture-opacity"
+  },
+  "editImageFill": {
+    "mode": "invoke",
+    "channel": "slides:edit-image-fill"
+  },
+  "changeShape": {
+    "mode": "invoke",
+    "channel": "slides:change-shape"
+  },
+  "setShapeAdjust": {
+    "mode": "invoke",
+    "channel": "slides:set-shape-adjust"
+  },
+  "setShapeGeometry": {
+    "mode": "invoke",
+    "channel": "slides:set-shape-geometry"
+  },
+  "setTextAnchor": {
+    "mode": "invoke",
+    "channel": "slides:set-text-anchor"
+  },
+  "setTextBodyProps": {
+    "mode": "invoke",
+    "channel": "slides:set-text-body-props"
+  },
+  "setEffects": {
+    "mode": "invoke",
+    "channel": "slides:set-effects"
+  },
+  "setTextEffects": {
+    "mode": "invoke",
+    "channel": "slides:set-text-effects"
+  },
+  "mergeShapes": {
+    "mode": "invoke",
+    "channel": "slides:merge-shapes"
+  },
+  "convertToSmartArt": {
+    "mode": "invoke",
+    "channel": "slides:convert-to-smartart"
+  },
+  "rerouteConnectors": {
+    "mode": "invoke",
+    "channel": "slides:reroute-connectors"
+  },
+  "clipboardContents": {
+    "mode": "invoke",
+    "channel": "slides:clipboard-contents"
+  },
+  "clipboardExternal": {
+    "mode": "invoke",
+    "channel": "slides:clipboard-external"
+  },
+  "groupElements": {
+    "mode": "invoke",
+    "channel": "slides:group-elements"
+  },
+  "ungroupElement": {
+    "mode": "invoke",
+    "channel": "slides:ungroup-element"
+  },
+  "batchEditTransform": {
+    "mode": "invoke",
+    "channel": "slides:batch-edit-transform"
+  },
+  "getRenderSlides": {
+    "mode": "invoke",
+    "channel": "slides:get-render-slides"
+  },
+  "addElement": {
+    "mode": "invoke",
+    "channel": "slides:add-element"
+  },
+  "insertEquation": {
+    "mode": "invoke",
+    "channel": "slides:insert-equation"
+  },
+  "equationLatex": {
+    "mode": "invoke",
+    "channel": "slides:equation-latex"
+  },
+  "deleteElement": {
+    "mode": "invoke",
+    "channel": "slides:delete-element"
+  },
+  "deleteElements": {
+    "mode": "invoke",
+    "channel": "slides:delete-elements"
+  },
+  "addSlide": {
+    "mode": "invoke",
+    "channel": "slides:add-slide"
+  },
+  "addBlankSlide": {
+    "mode": "invoke",
+    "channel": "slides:add-blank-slide"
+  },
+  "addSlideWithLayout": {
+    "mode": "invoke",
+    "channel": "slides:add-slide-with-layout"
+  },
+  "getLayouts": {
+    "mode": "invoke",
+    "channel": "slides:get-layouts"
+  },
+  "masterEnter": {
+    "mode": "invoke",
+    "channel": "slides:master-enter"
+  },
+  "masterSetPlaceholder": {
+    "mode": "invoke",
+    "channel": "slides:master-set-placeholder"
+  },
+  "notesPageFrames": {
+    "mode": "invoke",
+    "channel": "slides:notes-page-frames"
+  },
+  "notesPageTexts": {
+    "mode": "invoke",
+    "channel": "slides:notes-page-texts"
+  },
+  "handoutPageTexts": {
+    "mode": "invoke",
+    "channel": "slides:handout-page-texts"
+  },
+  "handoutSetup": {
+    "mode": "invoke",
+    "channel": "slides:handout-setup"
+  },
+  "masterSetHandoutSetup": {
+    "mode": "invoke",
+    "channel": "slides:master-set-handout-setup"
+  },
+  "masterOpen": {
+    "mode": "invoke",
+    "channel": "slides:master-open"
+  },
+  "masterClose": {
+    "mode": "invoke",
+    "channel": "slides:master-close"
+  },
+  "masterEditText": {
+    "mode": "invoke",
+    "channel": "slides:master-edit-text"
+  },
+  "masterEditTransform": {
+    "mode": "invoke",
+    "channel": "slides:master-edit-transform"
+  },
+  "masterEditFill": {
+    "mode": "invoke",
+    "channel": "slides:master-edit-fill"
+  },
+  "masterEditStroke": {
+    "mode": "invoke",
+    "channel": "slides:master-edit-stroke"
+  },
+  "masterDeleteElement": {
+    "mode": "invoke",
+    "channel": "slides:master-delete-element"
+  },
+  "masterAddElement": {
+    "mode": "invoke",
+    "channel": "slides:master-add-element"
+  },
+  "editFill": {
+    "mode": "invoke",
+    "channel": "slides:edit-fill"
+  },
+  "editStroke": {
+    "mode": "invoke",
+    "channel": "slides:edit-stroke"
+  },
+  "flipElements": {
+    "mode": "invoke",
+    "channel": "slides:flip-elements"
+  },
+  "editBackground": {
+    "mode": "invoke",
+    "channel": "slides:edit-background"
+  },
+  "pickPictureFile": {
+    "mode": "invoke",
+    "channel": "slides:pick-picture-file"
+  },
+  "insertImage": {
+    "mode": "invoke",
+    "channel": "slides:insert-image"
+  },
+  "copySlides": {
+    "mode": "invoke",
+    "channel": "slides:copy-slides"
+  },
+  "pasteSlide": {
+    "mode": "invoke",
+    "channel": "slides:paste-slide"
+  },
+  "repasteSlide": {
+    "mode": "invoke",
+    "channel": "slides:repaste-slide"
+  },
+  "reusePick": {
+    "mode": "invoke",
+    "channel": "slides:reuse-pick"
+  },
+  "reuseInsert": {
+    "mode": "invoke",
+    "channel": "slides:reuse-insert"
+  },
+  "reuseClose": {
+    "mode": "invoke",
+    "channel": "slides:reuse-close"
+  },
+  "importOutline": {
+    "mode": "invoke",
+    "channel": "slides:import-outline"
+  },
+  "hasSlideClipboard": {
+    "mode": "invoke",
+    "channel": "slides:has-slide-clipboard"
+  },
+  "clipboardProbe": {
+    "mode": "invoke",
+    "channel": "slides:clipboard-probe"
+  },
+  "deleteSlide": {
+    "mode": "invoke",
+    "channel": "slides:delete-slide"
+  },
+  "deleteSlides": {
+    "mode": "invoke",
+    "channel": "slides:delete-slides"
+  },
+  "duplicateSlides": {
+    "mode": "invoke",
+    "channel": "slides:duplicate-slides"
+  },
+  "reorderElement": {
+    "mode": "invoke",
+    "channel": "slides:reorder-element"
+  },
+  "listObjects": {
+    "mode": "invoke",
+    "channel": "slides:list-objects"
+  },
+  "setObjectsHidden": {
+    "mode": "invoke",
+    "channel": "slides:set-objects-hidden"
+  },
+  "renameObject": {
+    "mode": "invoke",
+    "channel": "slides:rename-object"
+  },
+  "setObjectsLocked": {
+    "mode": "invoke",
+    "channel": "slides:set-objects-locked"
+  },
+  "moveObject": {
+    "mode": "invoke",
+    "channel": "slides:move-object"
+  },
+  "editGroupMember": {
+    "mode": "invoke",
+    "channel": "slides:edit-group-member"
+  },
+  "setObjectOrder": {
+    "mode": "invoke",
+    "channel": "slides:set-object-order"
+  },
+  "getViewSettings": {
+    "mode": "invoke",
+    "channel": "slides:get-view-settings"
+  },
+  "setViewSettings": {
+    "mode": "invoke",
+    "channel": "slides:set-view-settings"
+  },
+  "masterGuides": {
+    "mode": "invoke",
+    "channel": "slides:master-guides"
+  },
+  "masterSetGuides": {
+    "mode": "invoke",
+    "channel": "slides:master-set-guides"
+  },
+  "inheritedGuides": {
+    "mode": "invoke",
+    "channel": "slides:inherited-guides"
+  },
+  "formatPicture": {
+    "mode": "invoke",
+    "channel": "slides:format-picture"
+  },
+  "pictureEffectSource": {
+    "mode": "invoke",
+    "channel": "slides:picture-effect-source"
+  },
+  "compressPictures": {
+    "mode": "invoke",
+    "channel": "slides:compress-pictures"
+  },
+  "getAltText": {
+    "mode": "invoke",
+    "channel": "slides:get-alt-text"
+  },
+  "setAltText": {
+    "mode": "invoke",
+    "channel": "slides:set-alt-text"
+  },
+  "editTableCell": {
+    "mode": "invoke",
+    "channel": "slides:edit-table-cell"
+  },
+  "tableStructure": {
+    "mode": "invoke",
+    "channel": "slides:table-structure"
+  },
+  "tableMerge": {
+    "mode": "invoke",
+    "channel": "slides:table-merge"
+  },
+  "setTableColWidth": {
+    "mode": "invoke",
+    "channel": "slides:set-table-col-width"
+  },
+  "setTableRowHeight": {
+    "mode": "invoke",
+    "channel": "slides:set-table-row-height"
+  },
+  "distributeTable": {
+    "mode": "invoke",
+    "channel": "slides:distribute-table"
+  },
+  "setTableCellAnchor": {
+    "mode": "invoke",
+    "channel": "slides:set-table-cell-anchor"
+  },
+  "setTableCellMargins": {
+    "mode": "invoke",
+    "channel": "slides:set-table-cell-margins"
+  },
+  "setTableCellVert": {
+    "mode": "invoke",
+    "channel": "slides:set-table-cell-vert"
+  },
+  "editTableStyle": {
+    "mode": "invoke",
+    "channel": "slides:edit-table-style"
+  },
+  "editChart": {
+    "mode": "invoke",
+    "channel": "slides:edit-chart"
+  },
+  "getChartColorSchemes": {
+    "mode": "invoke",
+    "channel": "slides:chart-color-schemes"
+  },
+  "getChartData": {
+    "mode": "invoke",
+    "channel": "slides:get-chart-data"
+  },
+  "copyElements": {
+    "mode": "invoke",
+    "channel": "slides:copy-elements"
+  },
+  "copyElementsImage": {
+    "mode": "invoke",
+    "channel": "slides:copy-elements-image"
+  },
+  "pasteElements": {
+    "mode": "invoke",
+    "channel": "slides:paste-elements"
+  },
+  "duplicateElements": {
+    "mode": "invoke",
+    "channel": "slides:duplicate-elements"
+  },
+  "addTable": {
+    "mode": "invoke",
+    "channel": "slides:add-table"
+  },
+  "addInk": {
+    "mode": "invoke",
+    "channel": "slides:add-ink"
+  },
+  "addChart": {
+    "mode": "invoke",
+    "channel": "slides:add-chart"
+  },
+  "addSmartArt": {
+    "mode": "invoke",
+    "channel": "slides:add-smartart"
+  },
+  "smartArtEdit": {
+    "mode": "invoke",
+    "channel": "slides:smartart-edit"
+  },
+  "addImageBytes": {
+    "mode": "invoke",
+    "channel": "slides:add-image-bytes"
+  },
+  "replacePictureBytes": {
+    "mode": "invoke",
+    "channel": "slides:replace-picture-bytes"
+  },
+  "insertMedia": {
+    "mode": "invoke",
+    "channel": "slides:insert-media"
+  },
+  "addMediaBytes": {
+    "mode": "invoke",
+    "channel": "slides:add-media-bytes"
+  },
+  "getMediaData": {
+    "mode": "invoke",
+    "channel": "slides:media-data"
+  },
+  "pickModel3d": {
+    "mode": "invoke",
+    "channel": "slides:pick-model3d"
+  },
+  "addModel3d": {
+    "mode": "invoke",
+    "channel": "slides:add-model3d"
+  },
+  "getModel3dData": {
+    "mode": "invoke",
+    "channel": "slides:model3d-data"
+  },
+  "setModel3dView": {
+    "mode": "invoke",
+    "channel": "slides:set-model3d-view"
+  },
+  "setLink": {
+    "mode": "invoke",
+    "channel": "slides:set-link"
+  },
+  "getLink": {
+    "mode": "invoke",
+    "channel": "slides:get-link"
+  },
+  "getSlideLinks": {
+    "mode": "invoke",
+    "channel": "slides:get-slide-links"
+  },
+  "getActions": {
+    "mode": "invoke",
+    "channel": "slides:get-actions"
+  },
+  "setActions": {
+    "mode": "invoke",
+    "channel": "slides:set-actions"
+  },
+  "getSlideActions": {
+    "mode": "invoke",
+    "channel": "slides:get-slide-actions"
+  },
+  "getActionSoundUrl": {
+    "mode": "invoke",
+    "channel": "slides:get-action-sound-url"
+  },
+  "pickObjectFile": {
+    "mode": "invoke",
+    "channel": "slides:pick-object-file"
+  },
+  "insertObject": {
+    "mode": "invoke",
+    "channel": "slides:insert-object"
+  },
+  "openObject": {
+    "mode": "invoke",
+    "channel": "slides:open-object"
+  },
+  "replaceInk": {
+    "mode": "invoke",
+    "channel": "slides:replace-ink"
+  },
+  "addInkToSlides": {
+    "mode": "invoke",
+    "channel": "slides:add-ink-to-slides"
+  },
+  "deleteInk": {
+    "mode": "invoke",
+    "channel": "slides:delete-ink"
+  },
+  "screenSources": {
+    "mode": "invoke",
+    "channel": "slides:screen-sources"
+  },
+  "captureScreenSource": {
+    "mode": "invoke",
+    "channel": "slides:capture-screen-source"
+  },
+  "getRunLinks": {
+    "mode": "invoke",
+    "channel": "slides:get-run-links"
+  },
+  "applyHeaderFooter": {
+    "mode": "invoke",
+    "channel": "slides:apply-header-footer"
+  },
+  "getPageHeaderFooter": {
+    "mode": "invoke",
+    "channel": "slides:get-page-header-footer"
+  },
+  "applyPageHeaderFooter": {
+    "mode": "invoke",
+    "channel": "slides:apply-page-header-footer"
+  },
+  "getHeaderFooter": {
+    "mode": "invoke",
+    "channel": "slides:get-header-footer"
+  },
+  "applyTheme": {
+    "mode": "invoke",
+    "channel": "slides:apply-theme"
+  },
+  "listReplaceableFonts": {
+    "mode": "invoke",
+    "channel": "slides:list-replaceable-fonts"
+  },
+  "replaceFont": {
+    "mode": "invoke",
+    "channel": "slides:replace-font"
+  },
+  "getThemeColors": {
+    "mode": "invoke",
+    "channel": "slides:get-theme-colors"
+  },
+  "getThemePalette": {
+    "mode": "invoke",
+    "channel": "slides:get-theme-palette"
+  },
+  "setThemeColors": {
+    "mode": "invoke",
+    "channel": "slides:set-theme-colors"
+  },
+  "saveAsTemplate": {
+    "mode": "invoke",
+    "channel": "slides:save-as-template"
+  },
+  "newFromTemplate": {
+    "mode": "invoke",
+    "channel": "slides:new-from-template"
+  },
+  "listTemplates": {
+    "mode": "invoke",
+    "channel": "slides:list-templates"
+  },
+  "getProperties": {
+    "mode": "invoke",
+    "channel": "slides:get-properties"
+  },
+  "setProperties": {
+    "mode": "invoke",
+    "channel": "slides:set-properties"
+  },
+  "getReadOnly": {
+    "mode": "invoke",
+    "channel": "slides:get-read-only"
+  },
+  "setReadOnlyRecommended": {
+    "mode": "invoke",
+    "channel": "slides:set-read-only-recommended"
+  },
+  "setReadOnly": {
+    "mode": "invoke",
+    "channel": "slides:set-read-only"
+  },
+  "renameFile": {
+    "mode": "invoke",
+    "channel": "slides:rename-file"
+  },
+  "moveFile": {
+    "mode": "invoke",
+    "channel": "slides:move-file"
+  },
+  "setSpellLanguages": {
+    "mode": "invoke",
+    "channel": "slides:set-spell-languages"
+  },
+  "getShowSetup": {
+    "mode": "invoke",
+    "channel": "slides:get-show-setup"
+  },
+  "setShowSetup": {
+    "mode": "invoke",
+    "channel": "slides:set-show-setup"
+  },
+  "getCustomShows": {
+    "mode": "invoke",
+    "channel": "slides:get-custom-shows"
+  },
+  "setCustomShows": {
+    "mode": "invoke",
+    "channel": "slides:set-custom-shows"
+  },
+  "setTransition": {
+    "mode": "invoke",
+    "channel": "slides:set-transition"
+  },
+  "getTransition": {
+    "mode": "invoke",
+    "channel": "slides:get-transition"
+  },
+  "getTransitionInfo": {
+    "mode": "invoke",
+    "channel": "slides:get-transition-info"
+  },
+  "setTransitionOptions": {
+    "mode": "invoke",
+    "channel": "slides:set-transition-options"
+  },
+  "applyTransitionToAll": {
+    "mode": "invoke",
+    "channel": "slides:apply-transition-to-all"
+  },
+  "setTransitionSound": {
+    "mode": "invoke",
+    "channel": "slides:set-transition-sound"
+  },
+  "pickSoundFile": {
+    "mode": "invoke",
+    "channel": "slides:pick-sound-file"
+  },
+  "pickActionFile": {
+    "mode": "invoke",
+    "channel": "slides:pick-action-file"
+  },
+  "openActionFile": {
+    "mode": "invoke",
+    "channel": "slides:open-action-file"
+  },
+  "openLinkedDeck": {
+    "mode": "invoke",
+    "channel": "slides:open-linked-deck"
+  },
+  "activateLinkedDeck": {
+    "mode": "invoke",
+    "channel": "slides:activate-linked-deck"
+  },
+  "closeLinkedDeck": {
+    "mode": "invoke",
+    "channel": "slides:close-linked-deck"
+  },
+  "keepLinkedDeckInk": {
+    "mode": "invoke",
+    "channel": "slides:keep-linked-deck-ink"
+  },
+  "getLinkedDeckSlides": {
+    "mode": "invoke",
+    "channel": "slides:linked-deck-slides"
+  },
+  "getTransitionSoundUrl": {
+    "mode": "invoke",
+    "channel": "slides:get-transition-sound-url"
+  },
+  "getShowTiming": {
+    "mode": "invoke",
+    "channel": "slides:get-show-timing"
+  },
+  "setAdvanceTimes": {
+    "mode": "invoke",
+    "channel": "slides:set-advance-times"
+  },
+  "saveRecording": {
+    "mode": "invoke",
+    "channel": "slides:save-recording"
+  },
+  "clearNarration": {
+    "mode": "invoke",
+    "channel": "slides:clear-narration"
+  },
+  "microphoneAccess": {
+    "mode": "invoke",
+    "channel": "slides:microphone-access"
+  },
+  "getAnimations": {
+    "mode": "invoke",
+    "channel": "slides:get-animations"
+  },
+  "getShapeKeys": {
+    "mode": "invoke",
+    "channel": "slides:get-shape-keys"
+  },
+  "setAnimations": {
+    "mode": "invoke",
+    "channel": "slides:set-animations"
+  },
+  "setSlideHidden": {
+    "mode": "invoke",
+    "channel": "slides:set-hidden"
+  },
+  "setSlidesHidden": {
+    "mode": "invoke",
+    "channel": "slides:set-slides-hidden"
+  },
+  "getSections": {
+    "mode": "invoke",
+    "channel": "slides:get-sections"
+  },
+  "setSections": {
+    "mode": "invoke",
+    "channel": "slides:set-sections"
+  },
+  "addSection": {
+    "mode": "invoke",
+    "channel": "slides:add-section"
+  },
+  "renameSection": {
+    "mode": "invoke",
+    "channel": "slides:rename-section"
+  },
+  "removeSection": {
+    "mode": "invoke",
+    "channel": "slides:remove-section"
+  },
+  "removeSectionSlides": {
+    "mode": "invoke",
+    "channel": "slides:remove-section-slides"
+  },
+  "moveSection": {
+    "mode": "invoke",
+    "channel": "slides:move-section"
+  },
+  "moveSlide": {
+    "mode": "invoke",
+    "channel": "slides:move-slide"
+  },
+  "moveSlides": {
+    "mode": "invoke",
+    "channel": "slides:move-slides"
+  },
+  "getNotes": {
+    "mode": "invoke",
+    "channel": "slides:get-notes"
+  },
+  "getNotesEquations": {
+    "mode": "invoke",
+    "channel": "slides:get-notes-equations"
+  },
+  "setNotes": {
+    "mode": "invoke",
+    "channel": "slides:set-notes"
+  },
+  "getComments": {
+    "mode": "invoke",
+    "channel": "slides:get-comments"
+  },
+  "addComment": {
+    "mode": "invoke",
+    "channel": "slides:add-comment"
+  },
+  "deleteComment": {
+    "mode": "invoke",
+    "channel": "slides:delete-comment"
+  },
+  "nativeClipboard": {
+    "mode": "invoke",
+    "channel": "slides:native-clipboard"
+  },
+  "showCharacterViewer": {
+    "mode": "invoke",
+    "channel": "slides:show-character-viewer"
+  },
+  "beginHistoryBatch": {
+    "mode": "invoke",
+    "channel": "slides:history-batch-begin"
+  },
+  "endHistoryBatch": {
+    "mode": "invoke",
+    "channel": "slides:history-batch-end"
+  },
+  "applyEditScript": {
+    "mode": "invoke",
+    "channel": "slides:apply-edit-script"
+  },
+  "applyTxn": {
+    "mode": "invoke",
+    "channel": "slides:apply-txn"
+  },
+  "aiSnapshotRestore": {
+    "mode": "invoke",
+    "channel": "slides:ai-snapshot-restore"
+  },
+  "undo": {
+    "mode": "invoke",
+    "channel": "slides:undo"
+  },
+  "redo": {
+    "mode": "invoke",
+    "channel": "slides:redo"
+  },
+  "pickExportDir": {
+    "mode": "invoke",
+    "channel": "slides:pick-export-dir"
+  },
+  "exportImages": {
+    "mode": "invoke",
+    "channel": "slides:export-images"
+  },
+  "pickExportPdfPath": {
+    "mode": "invoke",
+    "channel": "slides:pick-export-pdf-path"
+  },
+  "pickExportVideoPath": {
+    "mode": "invoke",
+    "channel": "slides:pick-export-video-path"
+  },
+  "videoFileOpen": {
+    "mode": "invoke",
+    "channel": "slides:video-file-open"
+  },
+  "videoFileWrite": {
+    "mode": "invoke",
+    "channel": "slides:video-file-write"
+  },
+  "videoFileClose": {
+    "mode": "invoke",
+    "channel": "slides:video-file-close"
+  },
+  "savePicture": {
+    "mode": "invoke",
+    "channel": "slides:save-picture"
+  },
+  "exportPdf": {
+    "mode": "invoke",
+    "channel": "slides:export-pdf"
+  },
+  "printSlides": {
+    "mode": "invoke",
+    "channel": "slides:print"
+  },
+  "listPrinters": {
+    "mode": "invoke",
+    "channel": "slides:printers"
+  },
+  "printerOptions": {
+    "mode": "invoke",
+    "channel": "slides:printer-options"
+  },
+  "save": {
+    "mode": "invoke",
+    "channel": "slides:save"
+  },
+  "saveAs": {
+    "mode": "invoke",
+    "channel": "slides:save-as"
+  },
+  "reportCloseSaveResult": {
+    "mode": "send",
+    "channel": "slides:close-save-result"
+  },
+  "setAutoSavePref": {
+    "mode": "send",
+    "channel": "slides:autosave-pref"
+  },
+  "isDirty": {
+    "mode": "invoke",
+    "channel": "slides:is-dirty"
+  },
+  "getRecentFiles": {
+    "mode": "invoke",
+    "channel": "slides:recent"
+  },
+  "reportCommandState": {
+    "mode": "send",
+    "channel": "slides:command-state"
+  },
+  "reportExternalPicture": {
+    "mode": "send",
+    "channel": "slides:external-picture-result"
+  },
+  "presenterStart": {
+    "mode": "invoke",
+    "channel": "slides:presenter-start"
+  },
+  "presenterSync": {
+    "mode": "send",
+    "channel": "slides:presenter-sync"
+  },
+  "presenterInk": {
+    "mode": "send",
+    "channel": "slides:presenter-ink"
+  },
+  "presenterSwap": {
+    "mode": "invoke",
+    "channel": "slides:presenter-swap"
+  },
+  "presenterEnd": {
+    "mode": "invoke",
+    "channel": "slides:presenter-end"
+  },
+  "audienceReady": {
+    "mode": "invoke",
+    "channel": "slides:audience-ready"
+  },
+  "audienceNav": {
+    "mode": "send",
+    "channel": "slides:audience-nav"
+  }
+}

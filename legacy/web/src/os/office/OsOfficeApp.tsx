@@ -22,20 +22,14 @@ import {
   OFFICE_OPEN_FILE_EVENT,
   consumePendingOfficeFile,
   inferOfficeDocKind,
-  nextSlideId,
-  parsePptxBlobToSlides,
-  serializeSlidesToPptxBlob,
   type OfficeDocKind,
   type OfficeOpenFilePayload,
-  type OfficeSlideItem,
 } from './officeFormats';
 import {
   createGenOfficeHost,
   type GenOfficeAppType,
   type GenOfficeHostController,
 } from './genOfficeHost';
-import { OfficeSlidesEditor } from './OfficeSlidesEditor';
-import { OfficeAiSidePanel } from './OfficeAiSidePanel';
 
 interface OfficeTab {
   id: string;
@@ -44,11 +38,10 @@ interface OfficeTab {
   folderPath: string;
   fileName: string;
   kind: OfficeDocKind;
-  genOfficeApp: GenOfficeAppType | null;
+  genOfficeApp: GenOfficeAppType;
   hostReady: boolean;
   dirty: boolean;
   loading: boolean;
-  slides: OfficeSlideItem[];
 }
 
 interface PendingSaveIntent {
@@ -67,12 +60,14 @@ function nextTabId(): string {
   return `office_tab_${officeTabSeq}`;
 }
 
-function mapDocKindToGenOfficeApp(kind: OfficeDocKind): GenOfficeAppType | null {
+function mapDocKindToGenOfficeApp(kind: OfficeDocKind): GenOfficeAppType {
   switch (kind) {
     case 'word':
       return 'docs';
     case 'excel':
       return 'sheets';
+    case 'slides':
+      return 'slides';
     case 'pdf':
       return 'pdf';
     case 'markdown':
@@ -82,8 +77,6 @@ function mapDocKindToGenOfficeApp(kind: OfficeDocKind): GenOfficeAppType | null 
       return 'html';
     case 'whiteboard':
       return 'whiteboard';
-    case 'slides':
-      return null;
     default:
       return 'markdown';
   }
@@ -105,7 +98,6 @@ export const OsOfficeApp: React.FC<OsOfficeAppProps> = ({ initialPayload }) => {
   const { user } = useAuth();
   const [tabs, setTabs] = useState<OfficeTab[]>([]);
   const [activeTabId, setActiveTabId] = useState<string>('hub');
-  const [aiPanelOpen, setAiPanelOpen] = useState(false);
   const [saving, setSaving] = useState(false);
 
   // ERP Storage context for Hub recent files and Save-As picker
@@ -305,45 +297,10 @@ export const OsOfficeApp: React.FC<OsOfficeAppProps> = ({ initialPayload }) => {
       const folderId = desktopCtx?.desktopFolderId || null;
       const folderPath = desktopCtx?.desktopPath || 'System/Desktop';
 
-      if (kind === 'slides') {
-        const tab: OfficeTab = {
-          id,
-          fileId: null,
-          folderId,
-          folderPath,
-          fileName: 'Trinh_chieu_moi.pptx',
-          kind: 'slides',
-          genOfficeApp: null,
-          hostReady: true,
-          dirty: true,
-          loading: false,
-          slides: [
-            {
-              id: nextSlideId(),
-              title: 'Bản trình chiếu doanh nghiệp',
-              subtitle: 'Tạo bằng KIYOVN Office',
-              body: '',
-              accent: '#009688',
-              layout: 'cover',
-            },
-            {
-              id: nextSlideId(),
-              title: 'Nội dung chính',
-              subtitle: '',
-              body: '- Mục tiêu triển khai\n- Kết quả đạt được\n- Kế hoạch tiếp theo',
-              accent: '#009688',
-              layout: 'content',
-            },
-          ],
-        };
-        setTabs((prev) => [...prev, tab]);
-        setActiveTabId(id);
-        return;
-      }
-
-      const defaultNameMap: Record<Exclude<OfficeDocKind, 'slides'>, string> = {
+      const defaultNameMap: Record<OfficeDocKind, string> = {
         word: 'Tai_lieu_moi.docx',
         excel: 'Bang_tinh_moi.xlsx',
+        slides: 'Trinh_chieu_moi.pptx',
         pdf: 'Tai_lieu.pdf',
         markdown: 'Ghi_chu.md',
         html: 'Trang_web.html',
@@ -363,14 +320,11 @@ export const OsOfficeApp: React.FC<OsOfficeAppProps> = ({ initialPayload }) => {
         hostReady: false,
         dirty: false,
         loading: true,
-        slides: [],
       };
       setTabs((prev) => [...prev, tab]);
       setActiveTabId(id);
 
-      if (genOfficeApp) {
-        await registerGenOfficeHostForTab(id, genOfficeApp, null, false);
-      }
+      await registerGenOfficeHostForTab(id, genOfficeApp, null, false);
     },
     [desktopCtx, registerGenOfficeHostForTab],
   );
@@ -411,7 +365,6 @@ export const OsOfficeApp: React.FC<OsOfficeAppProps> = ({ initialPayload }) => {
         hostReady: false,
         dirty: false,
         loading: true,
-        slides: [],
       };
 
       setTabs((prev) => [...prev, skeleton]);
@@ -424,17 +377,7 @@ export const OsOfficeApp: React.FC<OsOfficeAppProps> = ({ initialPayload }) => {
           blob = res.data instanceof Blob ? res.data : new Blob([res.data as any]);
         }
 
-        if (kind === 'slides') {
-          const slides = blob ? await parsePptxBlobToSlides(blob, fileName) : [];
-          updateTab(tabId, (t) => ({ ...t, slides, hostReady: true, loading: false }));
-          return;
-        }
-
-        if (genOfficeApp) {
-          await registerGenOfficeHostForTab(tabId, genOfficeApp, blob || null, Boolean(payload.fileId));
-        } else {
-          updateTab(tabId, (t) => ({ ...t, hostReady: true, loading: false }));
-        }
+        await registerGenOfficeHostForTab(tabId, genOfficeApp, blob || null, Boolean(payload.fileId));
       } catch (err: any) {
         message.error(err?.response?.data?.message || `Không mở được tệp "${fileName}".`);
         updateTab(tabId, (t) => ({ ...t, loading: false }));
@@ -512,9 +455,6 @@ export const OsOfficeApp: React.FC<OsOfficeAppProps> = ({ initialPayload }) => {
     if (tab.genOfficeApp === 'sheets' && host?.sheets) {
       return host.sheets.getCurrentBlob();
     }
-    if (tab.kind === 'slides') {
-      return serializeSlidesToPptxBlob(tab.slides);
-    }
     if (tab.kind === 'word') {
       return generateValidDocxBlob('<p></p>', tab.fileName);
     }
@@ -533,7 +473,16 @@ export const OsOfficeApp: React.FC<OsOfficeAppProps> = ({ initialPayload }) => {
   /** Ask the active GenOffice iframe to serialize its live document bytes via bridge */
   const captureLiveBlob = useCallback(
     async (tab: OfficeTab, intent: 'save' | 'save-as' | 'download'): Promise<Blob> => {
-      if (!tab.genOfficeApp || tab.genOfficeApp === 'pdf') {
+      if (tab.genOfficeApp === 'slides') {
+        const host = hostsRef.current.get(tab.id);
+        const exported = await host?.slides?.exportBlob();
+        if (exported && exported.size > 0) {
+          latestBlobsRef.current.set(tab.id, exported);
+          return exported;
+        }
+        return getFallbackBlobForTab(tab);
+      }
+      if (tab.genOfficeApp === 'pdf') {
         return getFallbackBlobForTab(tab);
       }
       const frame = iframeRefs.current.get(tab.id);
@@ -693,16 +642,6 @@ export const OsOfficeApp: React.FC<OsOfficeAppProps> = ({ initialPayload }) => {
     return () => window.removeEventListener('keydown', onKey);
   }, [activeTab, handleSaveActiveTab]);
 
-  const getActiveDocumentExcerpt = useCallback((): string => {
-    if (!activeTab) return '';
-    if (activeTab.kind === 'slides') {
-      return activeTab.slides
-        .map((s, idx) => `Slide ${idx + 1}: ${s.title}\n${s.subtitle}\n${s.body}`)
-        .join('\n\n');
-    }
-    return `Tệp đang mở trong GenOffice: ${activeTab.fileName} (${activeTab.folderPath})`;
-  }, [activeTab]);
-
   const handleLocalFilePick = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = '';
@@ -801,14 +740,6 @@ export const OsOfficeApp: React.FC<OsOfficeAppProps> = ({ initialPayload }) => {
             <Button icon={<FolderOpenOutlined />} onClick={() => void handleOpenSaveAsClick()}>
               Lưu vào thư mục
             </Button>
-            {activeTab.kind === 'slides' && (
-              <Button
-                type={aiPanelOpen ? 'primary' : 'default'}
-                onClick={() => setAiPanelOpen((v) => !v)}
-              >
-                Trợ lý AI
-              </Button>
-            )}
             <Button
               type="primary"
               icon={<DownloadOutlined />}
@@ -833,10 +764,10 @@ export const OsOfficeApp: React.FC<OsOfficeAppProps> = ({ initialPayload }) => {
               <OsAppIcon iconId="office" size={38} />
               <div>
                 <div style={{ fontSize: 20, color: 'var(--text-primary, #0F172A)' }}>
-                  GenOffice (KIYOVN Office)
+                  KIYOVN Office
                 </div>
                 <div style={{ fontSize: 13, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>
-                  Bộ ứng dụng văn phòng GenOffice đầy đủ: Word, Excel (Univer Sheets), PDF, Markdown, HTML, Bảng trắng và Trình chiếu
+                  Bộ ứng dụng văn phòng toàn diện: Word, Excel, PowerPoint, PDF, Markdown, HTML và Bảng trắng
                 </div>
               </div>
             </div>
@@ -851,13 +782,13 @@ export const OsOfficeApp: React.FC<OsOfficeAppProps> = ({ initialPayload }) => {
           </div>
 
           <div style={{ fontSize: 13, color: 'var(--text-secondary, #475569)', marginTop: 18, marginBottom: 10 }}>
-            Tạo tài liệu mới bằng GenOffice
+            Tạo tài liệu mới
           </div>
           <div className="kiyovn-office-hub-cards">
             <button type="button" className="kiyovn-office-hub-card" onClick={() => void createBlankTab('word')}>
               <OsAppIcon iconId="word" size={38} />
               <div style={{ textAlign: 'left' }}>
-                <div style={{ fontSize: 14, color: 'var(--text-primary, #0F172A)' }}>GenOffice Word</div>
+                <div style={{ fontSize: 14, color: 'var(--text-primary, #0F172A)' }}>Tài liệu Word</div>
                 <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>Soạn thảo văn bản chuẩn DOCX (.docx)</div>
               </div>
             </button>
@@ -865,8 +796,8 @@ export const OsOfficeApp: React.FC<OsOfficeAppProps> = ({ initialPayload }) => {
             <button type="button" className="kiyovn-office-hub-card" onClick={() => void createBlankTab('excel')}>
               <OsAppIcon iconId="excel" size={38} />
               <div style={{ textAlign: 'left' }}>
-                <div style={{ fontSize: 14, color: 'var(--text-primary, #0F172A)' }}>GenOffice Sheets</div>
-                <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>Bảng tính Excel đầy đủ công thức (.xlsx)</div>
+                <div style={{ fontSize: 14, color: 'var(--text-primary, #0F172A)' }}>Bảng tính Excel</div>
+                <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>Bảng tính đầy đủ công thức (.xlsx)</div>
               </div>
             </button>
 
@@ -881,7 +812,7 @@ export const OsOfficeApp: React.FC<OsOfficeAppProps> = ({ initialPayload }) => {
             <button type="button" className="kiyovn-office-hub-card" onClick={() => void createBlankTab('markdown')}>
               <OsFileIcon kind="code" size={38} />
               <div style={{ textAlign: 'left' }}>
-                <div style={{ fontSize: 14, color: 'var(--text-primary, #0F172A)' }}>GenOffice Markdown</div>
+                <div style={{ fontSize: 14, color: 'var(--text-primary, #0F172A)' }}>Tài liệu Markdown</div>
                 <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>Soạn tài liệu kỹ thuật, KaTeX, Mermaid (.md)</div>
               </div>
             </button>
@@ -889,7 +820,7 @@ export const OsOfficeApp: React.FC<OsOfficeAppProps> = ({ initialPayload }) => {
             <button type="button" className="kiyovn-office-hub-card" onClick={() => void createBlankTab('html')}>
               <OsAppIcon iconId="browser" size={38} />
               <div style={{ textAlign: 'left' }}>
-                <div style={{ fontSize: 14, color: 'var(--text-primary, #0F172A)' }}>GenOffice HTML</div>
+                <div style={{ fontSize: 14, color: 'var(--text-primary, #0F172A)' }}>Trang web HTML</div>
                 <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>Soạn thảo mã HTML xem trước trực tiếp (.html)</div>
               </div>
             </button>
@@ -897,7 +828,7 @@ export const OsOfficeApp: React.FC<OsOfficeAppProps> = ({ initialPayload }) => {
             <button type="button" className="kiyovn-office-hub-card" onClick={() => void createBlankTab('whiteboard')}>
               <OsAppIcon iconId="workflows" size={38} />
               <div style={{ textAlign: 'left' }}>
-                <div style={{ fontSize: 14, color: 'var(--text-primary, #0F172A)' }}>GenOffice Bảng trắng</div>
+                <div style={{ fontSize: 14, color: 'var(--text-primary, #0F172A)' }}>Bảng trắng</div>
                 <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>Vẽ sơ đồ quy trình, ghi chú không giới hạn (.gwb)</div>
               </div>
             </button>
@@ -986,37 +917,21 @@ export const OsOfficeApp: React.FC<OsOfficeAppProps> = ({ initialPayload }) => {
                       fontSize: 14,
                     }}
                   >
-                    Đang khởi động GenOffice cho "{tab.fileName}"...
+                    Đang khởi động trình soạn thảo cho "{tab.fileName}"...
                   </div>
-                ) : tab.genOfficeApp ? (
+                ) : (
                   <iframe
                     ref={(el) => {
                       if (el) iframeRefs.current.set(tab.id, el);
                       else iframeRefs.current.delete(tab.id);
                     }}
                     className="kiyovn-genoffice-frame"
-                    title={`GenOffice ${tab.fileName}`}
+                    title={`KIYOVN Office ${tab.fileName}`}
                     src={`/genoffice/${tab.genOfficeApp}/index.html?tabId=${encodeURIComponent(tab.id)}`}
                     allow="clipboard-read; clipboard-write"
                   />
-                ) : (
-                  <OfficeSlidesEditor
-                    slides={tab.slides}
-                    onChangeSlides={(nextSlides) =>
-                      updateTab(tab.id, (t) => ({ ...t, slides: nextSlides, dirty: true }))
-                    }
-                  />
                 )}
               </div>
-
-              {isVisible && tab.kind === 'slides' && aiPanelOpen && (
-                <OfficeAiSidePanel
-                  fileName={tab.fileName}
-                  getDocumentExcerpt={getActiveDocumentExcerpt}
-                  canInsertText={false}
-                  onClose={() => setAiPanelOpen(false)}
-                />
-              )}
             </div>
           );
         })}

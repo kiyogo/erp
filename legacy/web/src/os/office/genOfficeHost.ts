@@ -1,9 +1,112 @@
 import * as XLSX from 'xlsx';
 import api from '../../api/axios';
-import { aiAgentApi } from '../../api/endpoints';
+import { aiAgentApi, type AiProviderConnection } from '../../api/endpoints';
 import { saveBlobDirectlyToDevice } from '../../utils/fileExporter';
 
-export type GenOfficeAppType = 'docs' | 'sheets' | 'pdf' | 'markdown' | 'html' | 'whiteboard';
+export type GenOfficeAppType = 'docs' | 'sheets' | 'slides' | 'pdf' | 'markdown' | 'html' | 'whiteboard';
+
+const OFFICE_AI_SELECTION_KEY = 'kiyovn_office_ai_selection';
+
+interface CachedAiCatalog {
+  fetchedAt: number;
+  connections: AiProviderConnection[];
+}
+
+let cachedAiCatalog: CachedAiCatalog | null = null;
+let sharedAiSelection: { connectionId: string; model: string } | null = null;
+
+function readStoredAiSelection(): { connectionId: string; model: string } | null {
+  if (sharedAiSelection) return sharedAiSelection;
+  try {
+    const raw = typeof window !== 'undefined' ? window.localStorage.getItem(OFFICE_AI_SELECTION_KEY) : null;
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (parsed && typeof parsed.connectionId === 'string' && typeof parsed.model === 'string') {
+      sharedAiSelection = { connectionId: parsed.connectionId, model: parsed.model };
+      return sharedAiSelection;
+    }
+  } catch (_err) {
+    // Ignore malformed preference
+  }
+  return null;
+}
+
+function saveStoredAiSelection(sel: { connectionId: string; model: string } | null): void {
+  sharedAiSelection = sel;
+  try {
+    if (typeof window !== 'undefined') {
+      if (sel) window.localStorage.setItem(OFFICE_AI_SELECTION_KEY, JSON.stringify(sel));
+      else window.localStorage.removeItem(OFFICE_AI_SELECTION_KEY);
+    }
+  } catch (_err) {
+    // Ignore restricted storage
+  }
+}
+
+async function fetchActiveErpAiConnections(): Promise<AiProviderConnection[]> {
+  const now = Date.now();
+  if (cachedAiCatalog && now - cachedAiCatalog.fetchedAt < 20000) {
+    return cachedAiCatalog.connections;
+  }
+  try {
+    const res = await aiAgentApi.listConnections();
+    const list = Array.isArray(res?.data?.connections) ? res.data.connections : [];
+    const active = list
+      .filter((c) => c && c.status !== 'disabled')
+      .sort((a, b) => (Number(a.priority) || 999) - (Number(b.priority) || 999));
+    cachedAiCatalog = { fetchedAt: now, connections: active };
+    return active;
+  } catch (_err) {
+    return cachedAiCatalog?.connections || [];
+  }
+}
+
+function uint8ToBase64(bytes: Uint8Array): string {
+  const chunkSize = 0x8000;
+  let binary = '';
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    const sub = bytes.subarray(i, Math.min(i + chunkSize, bytes.length));
+    binary += String.fromCharCode.apply(null, Array.from(sub));
+  }
+  return btoa(binary);
+}
+
+async function blobToBase64(blob: Blob): Promise<string> {
+  const buf = await blob.arrayBuffer();
+  return uint8ToBase64(new Uint8Array(buf));
+}
+
+function base64ToUint8(b64: string): Uint8Array<ArrayBuffer> {
+  const bin = atob(b64);
+  const buf = new ArrayBuffer(bin.length);
+  const out = new Uint8Array(buf);
+  for (let i = 0; i < bin.length; i += 1) {
+    out[i] = bin.charCodeAt(i);
+  }
+  return out;
+}
+
+function encodeSlidesRpcArgs(args: unknown[]): unknown[] {
+  return args.map((arg) => {
+    if (arg instanceof Uint8Array) {
+      return { __kiyovnBytesBase64: uint8ToBase64(arg) };
+    }
+    if (arg instanceof ArrayBuffer) {
+      return { __kiyovnBytesBase64: uint8ToBase64(new Uint8Array(arg)) };
+    }
+    return arg;
+  });
+}
+
+function decodeSlidesRpcResult(value: unknown): unknown {
+  if (value && typeof value === 'object' && '__kiyovnBytesBase64' in value) {
+    const b64 = (value as { __kiyovnBytesBase64?: unknown }).__kiyovnBytesBase64;
+    if (typeof b64 === 'string') {
+      return base64ToUint8(b64);
+    }
+  }
+  return value;
+}
 
 export interface GenOfficeSaveContext {
   isSaveAs: boolean;
@@ -383,6 +486,7 @@ export interface GenOfficeHostController {
   setDirty: (dirty: boolean) => void;
   downloadText: (fileName: string, text: string, mime: string) => void;
   getAiSettings: () => Promise<Record<string, unknown>>;
+  setAiSettings: (settings: any) => Promise<void>;
   aiStream: (request: any, emitChunk: (chunk: any) => void) => Promise<void>;
   aiStreamCancel: (requestId: string) => Promise<void>;
   docs?: {
@@ -390,6 +494,18 @@ export interface GenOfficeHostController {
     saveDocx: (path: string, data: ArrayBuffer, auto: boolean) => Promise<any>;
     saveDocxNew: (defaultName: string, data: ArrayBuffer) => Promise<any>;
     saveDocxAs: (defaultName: string, data: ArrayBuffer, sourcePath?: string | null) => Promise<any>;
+  };
+  slides?: {
+    consumePendingOpen: (fitWidthPx?: number) => Promise<any>;
+    newBlank: (fitWidthPx?: number, size?: any, grid?: any) => Promise<any>;
+    rpc: (
+      channel: string,
+      mode: string,
+      args: unknown[],
+      onEvents?: (events: Array<{ channel: string; args: unknown[] }>) => void,
+    ) => Promise<any>;
+    save: (isSaveAs?: boolean, defaultName?: string) => Promise<any>;
+    exportBlob: () => Promise<Blob | null>;
   };
   sheets?: {
     hasQueuedWorkbook: () => Promise<boolean>;
@@ -440,6 +556,94 @@ export async function createGenOfficeHost(
   const objectUrls: string[] = [];
   const activeAbortControllers = new Map<string, AbortController>();
   let aiSessionId: string | null = null;
+  let aiSessionKey = '';
+  let selectedConnectionId = '';
+  let selectedModel = '';
+  let slidesSessionId: string | null = null;
+
+  const buildAiSettingsPayload = async (): Promise<Record<string, unknown>> => {
+    const connections = await fetchActiveErpAiConnections();
+    const customEndpoints: Array<{
+      id: string;
+      name: string;
+      baseUrl: string;
+      apiKey: string;
+      model: string;
+      models: string[];
+    }> = [];
+
+    for (const conn of connections) {
+      const modelIds: string[] = [];
+      const seen = new Set<string>();
+      const pushModel = (m: string | undefined | null) => {
+        const clean = String(m || '').trim();
+        if (clean && !seen.has(clean)) {
+          seen.add(clean);
+          modelIds.push(clean);
+        }
+      };
+      pushModel(conn.defaultModel);
+      if (Array.isArray(conn.models)) {
+        for (const item of conn.models) {
+          pushModel(typeof item === 'string' ? item : item?.id);
+        }
+      }
+      if (modelIds.length === 0) pushModel('KIYOVN AI');
+      const label = conn.name
+        ? conn.email && !conn.name.includes(conn.email)
+          ? `${conn.name} (${conn.email})`
+          : conn.name
+        : conn.providerName || conn.provider || 'KIYOVN AI';
+      customEndpoints.push({
+        id: conn.id,
+        name: label,
+        baseUrl: '/api/v1/ai',
+        apiKey: 'kiyovn-erp',
+        model: modelIds[0],
+        models: modelIds,
+      });
+    }
+
+    if (customEndpoints.length === 0) {
+      customEndpoints.push({
+        id: 'kiyovn-ai-default',
+        name: 'KIYOVN AI',
+        baseUrl: '/api/v1/ai',
+        apiKey: 'kiyovn-erp',
+        model: 'KIYOVN AI',
+        models: ['KIYOVN AI'],
+      });
+    }
+
+    const stored = readStoredAiSelection();
+    const prefConnId = selectedConnectionId || stored?.connectionId || '';
+    const prefModel = selectedModel || stored?.model || '';
+    const activeEp = customEndpoints.find((ep) => ep.id === prefConnId) || customEndpoints[0];
+
+    if (prefModel && activeEp.models.includes(prefModel)) {
+      activeEp.model = prefModel;
+    } else if (prefModel && activeEp.id === prefConnId && prefModel !== 'kiyovn-agent') {
+      activeEp.model = prefModel;
+      activeEp.models = [prefModel, ...activeEp.models.filter((m) => m !== prefModel)];
+    }
+
+    selectedConnectionId = activeEp.id === 'kiyovn-ai-default' ? '' : activeEp.id;
+    selectedModel = activeEp.model === 'KIYOVN AI' ? '' : activeEp.model;
+
+    return {
+      provider: 'custom',
+      customEndpoint: activeEp.id,
+      customEndpoints,
+      providers: {
+        custom: {
+          apiKey: activeEp.apiKey,
+          model: activeEp.model,
+          baseUrl: activeEp.baseUrl,
+        },
+      },
+      gskToolsEnabled: false,
+    };
+  };
 
   const baseHost: GenOfficeHostController = {
     tabId,
@@ -451,28 +655,43 @@ export async function createGenOfficeHost(
       const blob = new Blob([text], { type: mime });
       saveBlobDirectlyToDevice(fileName, blob);
     },
-    getAiSettings: async () => ({
-      provider: 'openai',
-      model: 'kiyovn-agent',
-      apiKey: 'kiyovn-erp-bridge',
-      baseUrl: '/api/v1/ai',
-      providers: {
-        openai: {
-          apiKey: 'kiyovn-erp-bridge',
-          model: 'kiyovn-agent',
-          baseUrl: '/api/v1/ai',
-        },
-      },
-    }),
+    getAiSettings: buildAiSettingsPayload,
+    setAiSettings: async (nextSettings: any) => {
+      const eps = Array.isArray(nextSettings?.customEndpoints) ? nextSettings.customEndpoints : [];
+      const activeId = typeof nextSettings?.customEndpoint === 'string' ? nextSettings.customEndpoint : '';
+      const matched = eps.find((ep: any) => ep && ep.id === activeId) || eps[0];
+      const nextModel = String(
+        matched?.model || nextSettings?.providers?.custom?.model || '',
+      ).trim();
+      const nextConnId = matched?.id && matched.id !== 'kiyovn-ai-default' ? String(matched.id) : '';
+      if (nextConnId !== selectedConnectionId || nextModel !== selectedModel) {
+        selectedConnectionId = nextConnId;
+        selectedModel = nextModel === 'KIYOVN AI' ? '' : nextModel;
+        aiSessionId = null;
+        aiSessionKey = '';
+        if (nextConnId && selectedModel) {
+          saveStoredAiSelection({ connectionId: nextConnId, model: selectedModel });
+        }
+      }
+    },
     aiStream: async (request, emitChunk) => {
       const requestId = String(request?.requestId || nextUuid());
       const controller = new AbortController();
       activeAbortControllers.set(requestId, controller);
 
       try {
-        if (!aiSessionId) {
-          const created = await aiAgentApi.createSession({ title: `GenOffice: ${callbacks.getFileName()}` });
+        if (!selectedConnectionId && !selectedModel) {
+          await buildAiSettingsPayload();
+        }
+        const desiredKey = `${selectedConnectionId}:${selectedModel}`;
+        if (!aiSessionId || aiSessionKey !== desiredKey) {
+          const created = await aiAgentApi.createSession({
+            title: `KIYOVN Office: ${callbacks.getFileName()}`,
+            ...(selectedConnectionId ? { connectionId: selectedConnectionId } : {}),
+            ...(selectedModel ? { model: selectedModel } : {}),
+          });
           aiSessionId = created?.data?.session?.id || null;
+          aiSessionKey = desiredKey;
         }
         if (!aiSessionId) {
           emitChunk({
@@ -515,7 +734,12 @@ export async function createGenOfficeHost(
           method: 'POST',
           headers,
           signal: controller.signal,
-          body: JSON.stringify({ message: promptText, autoFallback: true }),
+          body: JSON.stringify({
+            message: promptText,
+            ...(selectedConnectionId ? { connectionId: selectedConnectionId } : {}),
+            ...(selectedModel ? { model: selectedModel } : {}),
+            autoFallback: true,
+          }),
         });
 
         if (!res.ok || !res.body) {
@@ -578,6 +802,13 @@ export async function createGenOfficeHost(
       activeAbortControllers.clear();
       objectUrls.forEach((u) => URL.revokeObjectURL(u));
       objectUrls.length = 0;
+      if (slidesSessionId) {
+        const sid = slidesSessionId;
+        slidesSessionId = null;
+        void api.delete(`/genoffice/slides/session/${encodeURIComponent(sid)}`).catch((err) => {
+          console.warn('[genoffice-host] Failed disposing slides session:', err?.message || err);
+        });
+      }
     },
   };
 
@@ -1084,6 +1315,118 @@ export async function createGenOfficeHost(
         callbacks.onBlobUpdated(blob);
         const res = await callbacks.onBlobSaved(blob, { isSaveAs: false, isAuto: true });
         return res.ok;
+      },
+    };
+  }
+
+  // -------------------------------------------------------------------------
+  // 6. Slides Host (.pptx via real GenOffice Slides Node Engine API)
+  // -------------------------------------------------------------------------
+  if (appType === 'slides') {
+    let consumed = false;
+    let pendingBlob = initialBlob;
+
+    const openServerSlidesSession = async (opts: {
+      pptxBase64?: string;
+      fitWidthPx?: number;
+      size?: unknown;
+      grid?: unknown;
+    }) => {
+      if (slidesSessionId) {
+        const oldSid = slidesSessionId;
+        slidesSessionId = null;
+        void api.delete(`/genoffice/slides/session/${encodeURIComponent(oldSid)}`).catch((err) => {
+          console.warn('[genoffice-host] Failed disposing previous slides session:', err?.message || err);
+        });
+      }
+      const res = await api.post('/genoffice/slides/session', {
+        fileName: callbacks.getFileName(),
+        fitWidthPx: opts.fitWidthPx || 960,
+        ...(opts.pptxBase64 ? { pptxBase64: opts.pptxBase64 } : {}),
+        ...(opts.size !== undefined ? { size: opts.size } : {}),
+        ...(opts.grid !== undefined ? { grid: opts.grid } : {}),
+      });
+      const data = res?.data || {};
+      slidesSessionId = typeof data.sessionId === 'string' ? data.sessionId : null;
+      return data.openResult || null;
+    };
+
+    const serializeCurrentSlidesBlob = async (): Promise<{ result: any; blob: Blob | null }> => {
+      if (!slidesSessionId) {
+        return { result: { ok: false, error: 'Phiên trình chiếu chưa sẵn sàng.' }, blob: pendingBlob };
+      }
+      const res = await api.post(`/genoffice/slides/session/${encodeURIComponent(slidesSessionId)}/rpc`, {
+        channel: 'slides:save',
+        mode: 'invoke',
+        args: [],
+      });
+      const data = res?.data || {};
+      let blob: Blob | null = pendingBlob;
+      if (typeof data.pptxBase64 === 'string' && data.pptxBase64.length > 0) {
+        const bytes = base64ToUint8(data.pptxBase64);
+        blob = new Blob([bytes], {
+          type: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+        });
+        pendingBlob = blob;
+        callbacks.onBlobUpdated(blob);
+      }
+      return { result: data.result || { ok: true, path: callbacks.getFileName() }, blob };
+    };
+
+    baseHost.slides = {
+      consumePendingOpen: async (fitWidthPx) => {
+        if (consumed || !pendingBlob || pendingBlob.size === 0) return null;
+        consumed = true;
+        const pptxBase64 = await blobToBase64(pendingBlob);
+        return openServerSlidesSession({ pptxBase64, fitWidthPx });
+      },
+      newBlank: async (fitWidthPx, size, grid) => {
+        consumed = true;
+        return openServerSlidesSession({ fitWidthPx, size, grid });
+      },
+      rpc: async (channel, mode, args, onEvents) => {
+        if (!slidesSessionId) return null;
+        const res = await api.post(`/genoffice/slides/session/${encodeURIComponent(slidesSessionId)}/rpc`, {
+          channel,
+          mode,
+          args: encodeSlidesRpcArgs(Array.isArray(args) ? args : []),
+        });
+        const data = res?.data || {};
+        if (Array.isArray(data.events) && data.events.length > 0) {
+          for (const ev of data.events) {
+            if (ev?.channel === 'slides:history-changed' && Array.isArray(ev.args) && ev.args[0]) {
+              const hist = ev.args[0] as { dirty?: boolean };
+              if (typeof hist.dirty === 'boolean') {
+                callbacks.onDirtyChange(hist.dirty);
+              }
+            }
+          }
+          if (typeof onEvents === 'function') {
+            onEvents(data.events);
+          }
+        }
+        return decodeSlidesRpcResult(data.result);
+      },
+      save: async (isSaveAs, defaultName) => {
+        const { result, blob } = await serializeCurrentSlidesBlob();
+        if (!blob) {
+          return { ok: false, error: 'Không tạo được dữ liệu tệp trình chiếu.' };
+        }
+        const saved = await callbacks.onBlobSaved(blob, {
+          isSaveAs: Boolean(isSaveAs),
+          suggestedName: defaultName,
+          isAuto: false,
+        });
+        return {
+          ...(result || {}),
+          ok: saved.ok,
+          path: saved.path || defaultName || callbacks.getFileName(),
+          error: saved.error,
+        };
+      },
+      exportBlob: async () => {
+        const { blob } = await serializeCurrentSlidesBlob();
+        return blob;
       },
     };
   }

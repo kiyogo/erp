@@ -261,3 +261,22 @@ test('KIYOVN Office formula engine, XLSX builder and global export interceptor w
     registerExportInterceptor(null);
   }
 });
+
+test('100% of Office document types run official GenOffice with AI auto-open disabled and KIYOVN AI theme', () => {
+  assert.equal(existsSync(path.join(webRoot, 'src/os/office/OfficeSlidesEditor.tsx')), false);
+  assert.equal(existsSync(path.join(webRoot, 'src/os/office/OfficeAiSidePanel.tsx')), false);
+
+  const officeAppSrc = readFileSync(path.join(webRoot, 'src/os/office/OsOfficeApp.tsx'), 'utf8');
+  const hostSrc = readFileSync(path.join(webRoot, 'src/os/office/genOfficeHost.ts'), 'utf8');
+  const bridgeSrc = readFileSync(path.join(webRoot, 'public/genoffice/bridge.js'), 'utf8');
+  const themeCss = readFileSync(path.join(webRoot, 'public/genoffice/kiyovn-theme.css'), 'utf8');
+  const rpcMap = JSON.parse(readFileSync(path.join(webRoot, 'public/genoffice/slides-rpc-map.json'), 'utf8'));
+
+  assert.match(officeAppSrc, /case 'slides':\s*return 'slides'/);
+  assert.match(hostSrc, /\/genoffice\/slides\/session/);
+  assert.match(hostSrc, /aiAgentApi\.listConnections/);
+  assert.match(bridgeSrc, /openInNewDocs:\s*false/);
+  assert.match(bridgeSrc, /loggedIn:\s*false/);
+  assert.match(themeCss, /#009688/);
+  assert.ok(Object.keys(rpcMap).length >= 200, 'Expected full GenOffice Slides RPC map');
+});

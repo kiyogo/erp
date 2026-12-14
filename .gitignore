@@ -40,7 +40,7 @@ Thumbs.db
 .vscode/
 .idea/
 
-# Compiled GenOffice static bundles (reproducible via scripts/build-genoffice-web.mjs)
+# Compiled GenOffice static bundles & Slides runtime (reproducible via scripts/build-genoffice-web.mjs)
 legacy/web/public/genoffice/docs/
 legacy/web/public/genoffice/sheets/
 legacy/web/public/genoffice/pdf/
@@ -48,3 +48,4 @@ legacy/web/public/genoffice/markdown/
 legacy/web/public/genoffice/html/
 legacy/web/public/genoffice/whiteboard/
 legacy/web/public/genoffice/slides/
+legacy/api/genoffice-slides-runtime/
