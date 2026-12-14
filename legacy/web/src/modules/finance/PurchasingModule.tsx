@@ -38,6 +38,7 @@ import { AccountingProcessFlow } from './AccountingProcessFlow';
 import { DebtReconciliationPanel } from './DebtReconciliationPanel';
 import { InputEInvoicePanel } from './InputEInvoicePanel';
 import { CustomsImportExportPanel } from './CustomsImportExportPanel';
+import { GoodsInTransit151Panel } from './AccountingDepthPanels';
 import {
   allocatePurchaseFreightCosts,
   evaluateNonCashVatRule,
@@ -67,7 +68,7 @@ const PurchasingDocumentsModule: React.FC = () => {
     if (path === '/finance/purchasing/customs') return 'customs';
     return 'list';
   };
-  const [viewMode, setViewMode] = useState<'list' | 'process' | 'debt' | 'customs'>(() => resolvePurchaseViewMode(currentPath));
+  const [viewMode, setViewMode] = useState<'list' | 'process' | 'debt' | 'customs' | 'goods151'>(() => resolvePurchaseViewMode(currentPath));
   useEffect(() => {
     setViewMode(resolvePurchaseViewMode(currentPath));
   }, [currentPath]);
@@ -455,12 +456,13 @@ const PurchasingDocumentsModule: React.FC = () => {
     <div style={{ padding: '16px 10px', width: '100%', boxSizing: 'border-box' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 14 }}>
         <Segmented
-          value={viewMode === 'process' ? 'process' : viewMode === 'debt' ? 'debt' : viewMode === 'customs' ? 'customs' : isContracts ? 'contracts' : isInputInvoices ? 'invoices' : isCharts ? 'charts' : 'orders'}
+          value={viewMode === 'process' ? 'process' : viewMode === 'debt' ? 'debt' : viewMode === 'customs' ? 'customs' : viewMode === 'goods151' ? 'goods151' : isContracts ? 'contracts' : isInputInvoices ? 'invoices' : isCharts ? 'charts' : 'orders'}
           onChange={(val) => {
             const v = String(val);
             if (v === 'process') { setViewMode('process'); navigate('/admin/finance/purchasing/process'); return; }
             if (v === 'debt') { setViewMode('debt'); navigate('/admin/finance/purchasing/debt'); return; }
             if (v === 'customs') { setViewMode('customs'); navigate('/admin/finance/purchasing/customs'); return; }
+            if (v === 'goods151') { setViewMode('goods151'); return; }
             setViewMode('list');
             if (v === 'contracts') navigate('/admin/finance/purchasing/contracts');
             else if (v === 'invoices') navigate('/admin/finance/purchasing/input-invoices');
@@ -470,6 +472,7 @@ const PurchasingDocumentsModule: React.FC = () => {
           options={[
             { value: 'process', label: 'Quy trình mua hàng' },
             { value: 'orders', label: 'Chứng từ mua hàng' },
+            { value: 'goods151', label: 'Hàng đi đường 151' },
             { value: 'contracts', label: 'Hợp đồng mua' },
             { value: 'invoices', label: 'Hóa đơn đầu vào' },
             { value: 'customs', label: 'Xuất Nhập Khẩu và TTĐB' },
@@ -573,6 +576,8 @@ const PurchasingDocumentsModule: React.FC = () => {
             { label: 'Khai thuế GTGT', path: '/admin/finance/tax/declaration' },
           ]}
         />
+      ) : viewMode === 'goods151' ? (
+        <GoodsInTransit151Panel />
       ) : viewMode === 'customs' ? (
         <CustomsImportExportPanel />
       ) : viewMode === 'debt' ? (

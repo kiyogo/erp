@@ -8,6 +8,7 @@ import { downloadFile, generateValidPdfBlob, generateValidXlsxBlob } from '../..
 import { computePartnerDebtAging, type PartnerDebtAgingRow } from './financialStatementsRules.mts';
 import { DeferredRevenueAndClearingPanel } from './DeferredRevenueAndClearingPanel';
 import { PartnerNameField } from './FinanceMasterSelects';
+import { BadDebtAndEscrowPanel } from './AccountingDepthPanels';
 
 const formatMoney = (value: number) => `${Math.round(Number(value) || 0).toLocaleString('vi-VN')} ₫`;
 const vietnamToday = () =>
@@ -30,7 +31,7 @@ export const DebtReconciliationPanel: React.FC<{
   documents: FinanceDocument[];
   loading?: boolean;
 }> = ({ side, documents, loading = false }) => {
-  const [debtSubTab, setDebtSubTab] = useState<'aging' | 'clearing' | 'reminder'>('aging');
+  const [debtSubTab, setDebtSubTab] = useState<'aging' | 'clearing' | 'reminder' | 'bad_debt_escrow'>('aging');
   const [asOfDate, setAsOfDate] = useState(vietnamToday);
   const [searchText, setSearchText] = useState('');
   const [onlyOpenDebt, setOnlyOpenDebt] = useState(true);
@@ -206,6 +207,7 @@ export const DebtReconciliationPanel: React.FC<{
           { value: 'aging', label: `Tuổi nợ và Đối chiếu (${accountLabel})` },
           { value: 'clearing', label: 'Đối trừ theo từng hóa đơn' },
           ...(isAr ? [{ value: 'reminder', label: 'Email nhắc nợ tự động' }] : []),
+          { value: 'bad_debt_escrow', label: 'Nợ khó đòi (2293) và Ký quỹ (244 / 344)' },
         ]}
       />
 
@@ -213,6 +215,8 @@ export const DebtReconciliationPanel: React.FC<{
         <DeferredRevenueAndClearingPanel mode="clearing" defaultSide={side} />
       ) : debtSubTab === 'reminder' ? (
         <DeferredRevenueAndClearingPanel mode="reminder" />
+      ) : debtSubTab === 'bad_debt_escrow' ? (
+        <BadDebtAndEscrowPanel initialTab={isAr ? 'bad_debt' : 'escrow'} />
       ) : (
         <>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: 12 }}>

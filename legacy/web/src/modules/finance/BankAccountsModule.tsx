@@ -1,4 +1,5 @@
 import { EmployeeNameField } from '../hr/EmployeeNameField';
+import { TermDeposits1281Panel } from './AccountingDepthPanels';
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import {
   useLocation,
@@ -2684,6 +2685,9 @@ export const BankAccountsModule: React.FC = () => {
           </div>
         </Form>
       </Modal>
+      <div style={{ marginTop: 20 }}>
+        <TermDeposits1281Panel />
+      </div>
     </div>
   );
 };

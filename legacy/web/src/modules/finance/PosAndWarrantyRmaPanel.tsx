@@ -13,7 +13,7 @@ import {
 import { Alert, Button, Input, Modal, Segmented, Select, Tag, message } from '../../custom-ui';
 import { KTable } from '../../components/KTable';
 import { ExportMenuButton } from '../../components/common/ExportMenuButton';
-import { financeBankAccountsApi, generalLedgerApi, type FinanceBankAccount } from '../../api/endpoints';
+import { accountingDepthApi, financeBankAccountsApi, generalLedgerApi, type FinanceBankAccount } from '../../api/endpoints';
 import { dataService } from '../../services/dataService';
 import { InventoryItemSelect, PartnerNameField } from './FinanceMasterSelects';
 
@@ -87,6 +87,18 @@ export const PosAndWarrantyRmaPanel: React.FC<{ mode: 'pos' | 'rma' }> = ({ mode
   const [rmaSearch, setRmaSearch] = useState('');
   const [rmaStatusFilter, setRmaStatusFilter] = useState<string>('all');
   const [createRmaOpen, setCreateRmaOpen] = useState(false);
+  const [exchangeOpen, setExchangeOpen] = useState(false);
+  const [exchangeSaving, setExchangeSaving] = useState(false);
+  const [exchangeDraft, setExchangeDraft] = useState({
+    customerName: '',
+    originalProduct: '',
+    originalSerial: '',
+    originalPriceVnd: 0,
+    replacementProduct: '',
+    replacementSerial: '',
+    replacementPriceVnd: 0,
+    vatRatePct: 10,
+  });
   const [rmaSubmitting, setRmaSubmitting] = useState(false);
   const [newRma, setNewRma] = useState({
     customerName: '',
@@ -814,6 +826,7 @@ export const PosAndWarrantyRmaPanel: React.FC<{ mode: 'pos' | 'rma' }> = ({ mode
               ]),
             })}
           />
+          <Button onClick={() => setExchangeOpen(true)}>Đổi hàng chênh giá</Button>
           <Button
             type="primary"
             icon={<PlusOutlined />}
@@ -1087,6 +1100,66 @@ export const PosAndWarrantyRmaPanel: React.FC<{ mode: 'pos' | 'rma' }> = ({ mode
             </div>
           </div>
         )}
+      </Modal>
+      <Modal title="Đổi hàng bảo hành chênh giá (RMA)" open={exchangeOpen} onCancel={() => setExchangeOpen(false)} footer={null} width={640}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 14, marginTop: 14 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
+            <div>
+              <div style={{ fontSize: 13, marginBottom: 4 }}>Khách hàng</div>
+              <PartnerNameField type="customer" allowWalkIn value={exchangeDraft.customerName} onChange={(name) => setExchangeDraft((p) => ({ ...p, customerName: name }))} />
+            </div>
+            <div>
+              <div style={{ fontSize: 13, marginBottom: 4 }}>Thuế suất GTGT (%)</div>
+              <Input type="number" min={0} value={exchangeDraft.vatRatePct} onChange={(e: any) => setExchangeDraft((p) => ({ ...p, vatRatePct: Number(e.target.value) || 0 }))} />
+            </div>
+            <div>
+              <div style={{ fontSize: 13, marginBottom: 4 }}>Sản phẩm trả lại</div>
+              <InventoryItemSelect valueKey="name" value={exchangeDraft.originalProduct} onChange={(name) => setExchangeDraft((p) => ({ ...p, originalProduct: name }))} />
+            </div>
+            <div>
+              <div style={{ fontSize: 13, marginBottom: 4 }}>Serial trả lại</div>
+              <Input value={exchangeDraft.originalSerial} onChange={(e: any) => setExchangeDraft((p) => ({ ...p, originalSerial: e.target.value }))} />
+            </div>
+            <div>
+              <div style={{ fontSize: 13, marginBottom: 4 }}>Giá bán cũ chưa thuế (VND)</div>
+              <Input type="number" min={0} value={exchangeDraft.originalPriceVnd} onChange={(e: any) => setExchangeDraft((p) => ({ ...p, originalPriceVnd: Number(e.target.value) || 0 }))} />
+            </div>
+            <div>
+              <div style={{ fontSize: 13, marginBottom: 4 }}>Sản phẩm đổi mới</div>
+              <InventoryItemSelect valueKey="name" value={exchangeDraft.replacementProduct} onChange={(name) => setExchangeDraft((p) => ({ ...p, replacementProduct: name }))} />
+            </div>
+            <div>
+              <div style={{ fontSize: 13, marginBottom: 4 }}>Serial đổi mới</div>
+              <Input value={exchangeDraft.replacementSerial} onChange={(e: any) => setExchangeDraft((p) => ({ ...p, replacementSerial: e.target.value }))} />
+            </div>
+            <div>
+              <div style={{ fontSize: 13, marginBottom: 4 }}>Giá bán mới chưa thuế (VND)</div>
+              <Input type="number" min={0} value={exchangeDraft.replacementPriceVnd} onChange={(e: any) => setExchangeDraft((p) => ({ ...p, replacementPriceVnd: Number(e.target.value) || 0 }))} />
+            </div>
+          </div>
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 14 }}>
+            <Button onClick={() => setExchangeOpen(false)}>Hủy</Button>
+            <Button
+              type="primary"
+              loading={exchangeSaving}
+              style={{ backgroundColor: '#009688', borderColor: '#009688' }}
+              onClick={async () => {
+                setExchangeSaving(true);
+                try {
+                  const res = await accountingDepthApi.createRmaUnevenExchange({ ...exchangeDraft, entryDate: todayIso() });
+                  message.success(`Đã ghi nhận đổi hàng chênh giá ${res.data?.item?.code || ''}.`);
+                  setExchangeOpen(false);
+                } catch (e: any) {
+                  message.error(e?.response?.data?.message || 'Không thể ghi nhận đổi hàng chênh giá.');
+                } finally {
+                  setExchangeSaving(false);
+                }
+              }}
+            >
+              Ghi nhận đổi hàng chênh giá
+            </Button>
+          </div>
+        </div>
       </Modal>
     </div>
   );

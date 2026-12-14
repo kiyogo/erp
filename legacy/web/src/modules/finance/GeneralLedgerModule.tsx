@@ -26,6 +26,7 @@ import { AccountingProcessFlow, QuickAccountingButton } from './AccountingProces
 import { OpeningBalancesTab, SubLedgerReconciliationTab } from './OpeningAndReconcilePanel';
 import { FinancialStatementsPanel } from './FinancialStatementsPanel';
 import { PeriodLockAndAuditPanel } from './PeriodLockAndAuditPanel';
+import { DeferredTaxAndCompliancePanel, ProvisionsAndSpecialVouchersPanel } from './ComplianceAndConsolidationPanels';
 import { VoucherControlPanel } from './VoucherControlPanel';
 import { AccountingCodesAndDimensionsPanel } from './AccountingCodesAndDimensionsPanel';
 import { FxRevaluationAndCatalogCodesPanel } from './FxRevaluationAndCatalogCodesPanel';
@@ -99,7 +100,7 @@ export const GeneralLedgerModule: React.FC<{ subType?: string }> = () => {
   const navigate = useNavigate();
   const currentPath = location.pathname.replace(/^\/admin/, '');
 
-  const closeSubTabByPath: Record<string, 'audit' | 'elevenAudit' | 'lock' | 'closing' | 'trash' | 'renumber' | 'numbering' | 'codes' | 'entrySettings' | 'fx' | 'catalogCodes' | 'batchAndMerge' | 'recurringAndAi' | 'assetDepth' | 'dualBookAndBranch'> = {
+  const closeSubTabByPath: Record<string, 'audit' | 'elevenAudit' | 'lock' | 'closing' | 'trash' | 'renumber' | 'numbering' | 'codes' | 'entrySettings' | 'fx' | 'catalogCodes' | 'batchAndMerge' | 'recurringAndAi' | 'assetDepth' | 'dualBookAndBranch' | 'provisions' | 'compliance'> = {
     '/finance/general/profit-loss': 'audit',
     '/finance/general/eleven-audit': 'elevenAudit',
     '/finance/general/batch-merge': 'batchAndMerge',
@@ -192,7 +193,7 @@ export const GeneralLedgerModule: React.FC<{ subType?: string }> = () => {
   const [reverseDate, setReverseDate] = useState('');
   const [reopenModalOpen, setReopenModalOpen] = useState(false);
   const [reopenReason, setReopenReason] = useState('');
-  const [closeSubTab, setCloseSubTab] = useState<'audit' | 'elevenAudit' | 'lock' | 'closing' | 'trash' | 'renumber' | 'numbering' | 'codes' | 'entrySettings' | 'fx' | 'catalogCodes' | 'batchAndMerge' | 'recurringAndAi' | 'assetDepth' | 'dualBookAndBranch'>(() =>
+  const [closeSubTab, setCloseSubTab] = useState<'audit' | 'elevenAudit' | 'lock' | 'closing' | 'trash' | 'renumber' | 'numbering' | 'codes' | 'entrySettings' | 'fx' | 'catalogCodes' | 'batchAndMerge' | 'recurringAndAi' | 'assetDepth' | 'dualBookAndBranch' | 'provisions' | 'compliance'>(() =>
     closeSubTabByPath[currentPath] || 'audit',
   );
   useEffect(() => {
@@ -749,6 +750,8 @@ export const GeneralLedgerModule: React.FC<{ subType?: string }> = () => {
               { value: 'assetDepth', label: 'TSCĐ 412, 212 và Kiểm kê' },
               { value: 'dualBookAndBranch', label: '2 Sổ, Trường mở rộng và Hợp nhất' },
               { value: 'catalogCodes', label: 'Mã tự động và Kiểm mã' },
+              { value: 'provisions', label: 'Dự phòng (3521 / 2292) và Phạt, Tài trợ' },
+              { value: 'compliance', label: 'Thuế hoãn lại, VAS 29 và Tuân thủ' },
             ]}
           />
 
@@ -766,6 +769,8 @@ export const GeneralLedgerModule: React.FC<{ subType?: string }> = () => {
           {closeSubTab === 'assetDepth' && <RecurringAndAiVoucherPanel mode="assetDepth" />}
           {closeSubTab === 'dualBookAndBranch' && <DualBookBranchConsolidationPanel />}
           {closeSubTab === 'catalogCodes' && <FxRevaluationAndCatalogCodesPanel mode="catalogCodes" />}
+          {closeSubTab === 'provisions' && <ProvisionsAndSpecialVouchersPanel />}
+          {closeSubTab === 'compliance' && <DeferredTaxAndCompliancePanel />}
 
           {closeSubTab === 'closing' && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 14, maxWidth: 840 }}>

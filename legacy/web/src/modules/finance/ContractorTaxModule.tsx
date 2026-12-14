@@ -1,11 +1,12 @@
 import React, { useEffect, useState } from 'react';
 import { DownloadOutlined, PlusOutlined } from '@ant-design/icons';
 import { KTable } from '../../components/KTable';
-import { Alert, Button, Form, Input, Modal, Select, Tag, message } from '../../custom-ui';
+import { Alert, Button, Form, Input, Modal, Segmented, Select, Tag, message } from '../../custom-ui';
 import { contractorTaxApi, type ContractorTaxRecord, type ContractorTaxResult } from '../../api/endpoints';
 import { exportRowsToXlsx } from '../../utils/fileExporter';
 import { ForeignVendorFctPanel } from './TaxDynamicPanels';
 import { PartnerNameField } from './FinanceMasterSelects';
+import { CasualIncomeModule } from './CasualIncomeModule';
 
 const money = (value: number) => `${Math.round(value).toLocaleString('vi-VN')} ₫`;
 const percent = (value: number) => `${(value * 100).toLocaleString('vi-VN')}%`;
@@ -13,6 +14,7 @@ const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Mi
 
 /** Thuế nhà thầu nước ngoài do doanh nghiệp khấu trừ, nộp thay theo tỷ lệ % trên doanh thu (mẫu 01/NTNN). */
 export const ContractorTaxModule: React.FC = () => {
+  const [subTab, setSubTab] = useState<'contractor' | 'casual'>('contractor');
   const [data, setData] = useState<ContractorTaxRecord[]>([]);
   const [types, setTypes] = useState<Record<string, { label: string; vat: number; cit: number }>>({});
   const [open, setOpen] = useState(false);
@@ -95,6 +97,20 @@ export const ContractorTaxModule: React.FC = () => {
 
   return (
     <div style={{ padding: '16px 10px', width: '100%', boxSizing: 'border-box' }}>
+      <div style={{ marginBottom: 14 }}>
+        <Segmented
+          value={subTab}
+          onChange={(v: any) => setSubTab(v)}
+          options={[
+            { value: 'contractor', label: 'Thuế nhà thầu (NTNN)' },
+            { value: 'casual', label: 'Thu nhập vãng lai (10% / 20%)' },
+          ]}
+        />
+      </div>
+      {subTab === 'casual' ? (
+        <CasualIncomeModule />
+      ) : (
+      <>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, marginBottom: 12, flexWrap: 'wrap' }}>
         <Alert type="warning" showIcon message="Tỷ lệ % theo Thông tư 103/2014; phần thuế GTGT nay theo Thông tư 69/2025 và thuế TNDN theo Thông tư 20/2026, cần đối chiếu bảng tỷ lệ trước khi nộp. Chỉ hỗ trợ bên Việt Nam khấu trừ, nộp thay theo tỷ lệ % trên doanh thu." />
         <div style={{ display: 'flex', gap: 8 }}>
@@ -173,6 +189,8 @@ export const ContractorTaxModule: React.FC = () => {
           </div>
         </div>
       </Modal>
+      </>
+      )}
     </div>
   );
 };

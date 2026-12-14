@@ -1,9 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import { DownloadOutlined } from '@ant-design/icons';
 import { KTable } from '../../components/KTable';
-import { Alert, Button, Select, Tag, message } from '../../custom-ui';
+import { Alert, Button, Segmented, Select, Tag, message } from '../../custom-ui';
 import { pitDeclarationApi, taxHubApi, type PitDeclaration } from '../../api/endpoints';
 import { downloadFile, exportRowsToXlsx } from '../../utils/fileExporter';
+import { PitFinalizationModule } from './PitFinalizationModule';
+import { PitVouchersModule } from './PitVouchersModule';
 
 const money = (value: number) => `${Math.round(value).toLocaleString('vi-VN')} ₫`;
 const now = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh', year: 'numeric', month: '2-digit' }).format(new Date()).slice(0, 7);
@@ -44,20 +46,37 @@ const periodDateRange = (period: string): { from: string; to: string } => {
 
 /** Tờ khai 05/KK-TNCN: chỉ tiêu tổng hợp từ phiếu lương đã chốt và sổ thu nhập vãng lai của kỳ, hạn nộp và bảng kê từng cá nhân. */
 export const PitDeclarationModule: React.FC = () => {
+  const [subTab, setSubTab] = useState<'declaration' | 'finalization' | 'vouchers'>('declaration');
   const [period, setPeriod] = useState(now);
   const [data, setData] = useState<PitDeclaration | null>(null);
 
   useEffect(() => {
+    if (subTab !== 'declaration') return;
     pitDeclarationApi.get(period).then(({ data: response }) => setData(response)).catch((error) => {
       setData(null);
       message.error(error?.response?.data?.message || 'Không lập được tờ khai.');
     });
-  }, [period]);
+  }, [period, subTab]);
 
   const indicatorRows = data ? ORDER.map((code) => ({ code, label: data.labels[code], value: data.indicators[code] ?? 0 })) : [];
 
   return (
     <div style={{ padding: '16px 10px', width: '100%', boxSizing: 'border-box', display: 'flex', flexDirection: 'column', gap: 14 }}>
+      <Segmented
+        value={subTab}
+        onChange={(v: any) => setSubTab(v)}
+        options={[
+          { value: 'declaration', label: 'Tờ khai 05/KK-TNCN' },
+          { value: 'finalization', label: 'Quyết toán TNCN năm' },
+          { value: 'vouchers', label: 'Chứng từ khấu trừ TNCN' },
+        ]}
+      />
+      {subTab === 'finalization' ? (
+        <PitFinalizationModule />
+      ) : subTab === 'vouchers' ? (
+        <PitVouchersModule />
+      ) : (
+      <>
       <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', justifyContent: 'space-between' }}>
         <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
           <Select value={period} options={PERIOD_OPTIONS} onChange={(value) => setPeriod(String(value))} style={{ width: 180 }} showSearch />
@@ -101,6 +120,8 @@ export const PitDeclarationModule: React.FC = () => {
           { title: 'Thuế đã khấu trừ', dataIndex: 'tax', key: 'tax', render: money },
         ]} />
       </div>
+      </>
+      )}
     </div>
   );
 };

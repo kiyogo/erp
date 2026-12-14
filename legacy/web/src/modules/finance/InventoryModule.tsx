@@ -9,6 +9,7 @@ import type { LedgerSourceKind } from '../../api/endpoints';
 import { dataService } from '../../services/dataService';
 import { Button, Card, Modal, Progress, Tag, message } from '../../custom-ui';
 import { buildWarehouseLayout, type WarehouseLocation } from './warehouseLayoutRules';
+import { ThirdPartyStockPanel } from './AccountingDepthPanels';
 import { InventoryUomAndFourMethodsPanel } from './InventoryUomAndFourMethodsPanel';
 import { downloadFile } from '../../utils/fileExporter';
 
@@ -1015,6 +1016,11 @@ export const InventoryModule: React.FC = () => {
         <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 12 }}><Button disabled={saving} onClick={() => setProvisionOpen(false)}>Hủy</Button><Button type="primary" loading={saving} onClick={() => void submitProvision()}>Lưu kỳ dự phòng</Button></div>
       </Modal>
       <LedgerPostingModal target={ledgerTarget} onClose={() => setLedgerTarget(null)} onPosted={() => { void reloadLedgerPostings(); void inventoryReconciliationApi.get().then((response) => setReconciliation(response.data)).catch(() => undefined); }} />
+      {(isOverview || isCatalog || isImport) && (
+        <div style={{ marginTop: 18 }}>
+          <ThirdPartyStockPanel />
+        </div>
+      )}
     </div>
   );
 };

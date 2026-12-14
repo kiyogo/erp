@@ -5,6 +5,7 @@ import { KTable } from '../../components/KTable';
 import { ExportMenuButton } from '../../components/common/ExportMenuButton';
 import { generalLedgerApi } from '../../api/endpoints';
 import { DepartmentSelect } from './FinanceMasterSelects';
+import { RelatedPartyAndConsolidationDepthPanel } from './ComplianceAndConsolidationPanels';
 
 const todayIso = () =>
   new Intl.DateTimeFormat('en-CA', {
@@ -410,6 +411,9 @@ export const DualBookBranchConsolidationPanel: React.FC = () => {
           </div>
         </div>
       </Modal>
+      <div style={{ marginTop: 18 }}>
+        <RelatedPartyAndConsolidationDepthPanel />
+      </div>
     </div>
   );
 };

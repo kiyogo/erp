@@ -206,7 +206,7 @@ export const KIYOVN_MENU_ITEMS: MenuItem[] = [
             title: 'Thiết lập',
             path: '/admin/finance/cash/settings-group',
             children: [
-              { id: 'fin-cash-settings', title: 'Cài đặt', path: '/admin/finance/cash/settings' },
+              { id: 'fin-cash-settings', title: 'Cài đặt tiền', path: '/admin/finance/cash/settings' },
             ],
           },
         ],
@@ -333,7 +333,7 @@ export const KIYOVN_MENU_ITEMS: MenuItem[] = [
         children: [
           { id: 'fin-set-coa', title: 'Hệ thống tài khoản và Số dư', path: '/admin/finance/general/ledger?tab=opening' },
           { id: 'fin-tax-types', title: 'Chính sách thuế và Loại thuế', path: '/admin/finance/tax/types' },
-          { id: 'fin-set-integrations', title: 'Cài đặt', path: '/admin/finance/settings' },
+          { id: 'fin-set-integrations', title: 'Cấu hình HĐĐT', path: '/admin/finance/settings' },
           { id: 'fin-set-digisig', title: 'Chữ ký số', path: '/admin/finance/digital-signature' },
           { id: 'fin-inv-settings', title: 'Cấu hình kho', path: '/admin/finance/inventory/settings' },
         ],

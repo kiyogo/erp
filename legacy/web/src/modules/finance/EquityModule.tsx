@@ -12,10 +12,11 @@ import {
   IdcardOutlined,
 } from '@ant-design/icons';
 import { KTable } from '../../components/KTable';
-import { Modal, Form, Input, Select, Button, message, Tag, Drawer, Progress, Checkbox } from '../../custom-ui';
+import { Modal, Form, Input, Select, Button, message, Tag, Drawer, Progress, Checkbox, Segmented } from '../../custom-ui';
 import { HOLDER_KIND_OPTIONS, SHARE_CLASS_OPTIONS } from './loanEquityOptions';
 import { equityLedgerApi } from '../../api/endpoints';
 import { exportRecordToPdf, exportRowsToXlsx } from '../../utils/fileExporter';
+import { EquityInvestmentsAndActionsPanel } from './AccountingDepthPanels';
 
 export interface EnterpriseShareholder {
   key: string;
@@ -42,6 +43,7 @@ const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Mi
  * Không có số liệu cổ tức vì hệ thống chưa ghi nhận các lần chia cổ tức.
  */
 export const EquityModule: React.FC = () => {
+  const [sectionTab, setSectionTab] = useState<'shareholders' | 'depth'>('shareholders');
   const [data, setData] = useState<EnterpriseShareholder[]>([]);
   const [searchText, setSearchText] = useState('');
   const [typeFilter, setTypeFilter] = useState('all');
@@ -203,6 +205,20 @@ export const EquityModule: React.FC = () => {
 
   return (
     <div style={{ padding: '16px 10px', width: '100%', boxSizing: 'border-box' }}>
+      <div style={{ marginBottom: 14 }}>
+        <Segmented
+          value={sectionTab}
+          onChange={(v: any) => setSectionTab(v)}
+          options={[
+            { value: 'shareholders', label: 'Sổ đăng ký cổ đông và Vốn góp' },
+            { value: 'depth', label: 'Chuyển nhượng, Tăng giảm vốn và Đầu tư (221 / 222 / 2281)' },
+          ]}
+        />
+      </div>
+      {sectionTab === 'depth' ? (
+        <EquityInvestmentsAndActionsPanel />
+      ) : (
+      <>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 14, marginBottom: 16 }}>
         <div style={cardStyle}>
           <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>Tổng vốn góp đã ghi sổ</div>
@@ -395,6 +411,8 @@ export const EquityModule: React.FC = () => {
           </Form.Item>
         </Form>
       </Modal>
+      </>
+      )}
     </div>
   );
 };

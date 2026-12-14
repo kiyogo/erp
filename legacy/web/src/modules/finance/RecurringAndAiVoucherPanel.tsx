@@ -15,6 +15,7 @@ import { generalLedgerApi } from '../../api/endpoints';
 import { dataService } from '../../services/dataService';
 import { CoaAccountSelect, DepartmentSelect, PartnerNameField } from './FinanceMasterSelects';
 import { EmployeeNameField } from '../hr/EmployeeNameField';
+import { Cip241Panel } from './AccountingDepthPanels';
 
 const fmtVnd = (n: number) => `${Math.round(Number(n) || 0).toLocaleString('vi-VN')} ₫`;
 const todayIso = () =>
@@ -571,6 +572,9 @@ export const RecurringAndAiVoucherPanel: React.FC<{ mode: 'recurringAndAi' | 'as
           </div>
         </div>
       </Modal>
+      <div style={{ marginTop: 18 }}>
+        <Cip241Panel />
+      </div>
     </div>
   );
 };

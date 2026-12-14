@@ -3131,3 +3131,79 @@ export const cashIntegrationsApi = {
   seedDefaultAutoRules: () =>
     api.post<{ ok: boolean; createdCount: number }>('/finance/cash/auto-rules/seed-defaults', {}),
 };
+
+/** API nghiệp vụ kế toán chuyên sâu bổ sung (133 nghiệp vụ chuẩn: TK 151, 2293, 1281, 221/222/2281, 244/344, 241, 3521/2292, GDLK NĐ 132/20, VAS 17/29, Hồ sơ tuân thủ). */
+export const accountingDepthApi = {
+  // #10 & #12 Goods in Transit (TK 151) & Purchase Discount Split
+  listGoodsInTransit: () => api.get<{ data: any[] }>('/finance/purchases/goods-in-transit'),
+  createGoodsInTransit: (payload: Record<string, unknown>) => api.post<{ item: any; glRecord?: any }>('/finance/purchases/goods-in-transit', payload),
+  receiveGoodsInTransit: (key: string, payload: { receiveQty: number; receiveDate?: string; warehouse?: string }) =>
+    api.post<{ item: any; glRecord?: any }>(`/finance/purchases/goods-in-transit/${encodeURIComponent(key)}/receive`, payload),
+  previewPurchaseDiscountSplit: (payload: { netDiscountVnd: number; vatDiscountVnd?: number; lines?: any[] }) =>
+    api.post<any>('/finance/purchases/discount-split-preview', payload),
+
+  // #43 Bad Debt Dossiers (TK 2293)
+  listBadDebtDossiers: () => api.get<{ data: any[] }>('/finance/debt/bad-debt-dossiers'),
+  createBadDebtDossier: (payload: Record<string, unknown>) => api.post<{ item: any }>('/finance/debt/bad-debt-dossiers', payload),
+  actionBadDebtDossier: (key: string, payload: Record<string, unknown>) =>
+    api.post<{ item: any; glRecord?: any }>(`/finance/debt/bad-debt-dossiers/${encodeURIComponent(key)}/action`, payload),
+
+  // #69 Term Deposits (TK 1281)
+  listTermDeposits: () => api.get<{ data: any[] }>('/finance/treasury/term-deposits'),
+  createTermDeposit: (payload: Record<string, unknown>) => api.post<{ item: any; glRecord?: any }>('/finance/treasury/term-deposits', payload),
+  actionTermDeposit: (key: string, payload: Record<string, unknown>) =>
+    api.post<{ item: any; glRecord?: any; calc?: any }>(`/finance/treasury/term-deposits/${encodeURIComponent(key)}/action`, payload),
+
+  // #124-#126 Equity Investments & Corporate Actions
+  listEquityInvestments: () => api.get<{ data: any[] }>('/finance/investments/equity'),
+  createEquityInvestment: (payload: Record<string, unknown>) => api.post<{ item: any; glRecord?: any }>('/finance/investments/equity', payload),
+  actionEquityInvestment: (key: string, payload: Record<string, unknown>) =>
+    api.post<{ item: any; glRecord?: any }>(`/finance/investments/equity/${encodeURIComponent(key)}/action`, payload),
+  listEquityCorporateActions: () => api.get<{ data: any[] }>('/finance/equity/corporate-actions'),
+  createEquityCorporateAction: (payload: Record<string, unknown>) => api.post<{ item: any; glRecord?: any }>('/finance/equity/corporate-actions', payload),
+
+  // #98-#104 Third-Party Stock & RMA Uneven Exchange
+  listThirdPartyStock: () => api.get<{ data: any[] }>('/finance/inventory/third-party'),
+  createThirdPartyStock: (payload: Record<string, unknown>) => api.post<{ item: any; glRecord?: any }>('/finance/inventory/third-party', payload),
+  actionThirdPartyStock: (key: string, payload: Record<string, unknown>) =>
+    api.post<{ item: any; glRecord?: any }>(`/finance/inventory/third-party/${encodeURIComponent(key)}/action`, payload),
+  createRmaUnevenExchange: (payload: Record<string, unknown>) => api.post<{ item: any; glRecord?: any }>('/finance/rma/uneven-exchange', payload),
+
+  // #105-#106 Security Deposits & Escrow (TK 244/344)
+  listDepositsEscrow: () => api.get<{ data: any[] }>('/finance/deposits-escrow'),
+  createDepositEscrow: (payload: Record<string, unknown>) => api.post<{ item: any; glRecord?: any }>('/finance/deposits-escrow', payload),
+  actionDepositEscrow: (key: string, payload: Record<string, unknown>) =>
+    api.post<{ item: any; glRecord?: any }>(`/finance/deposits-escrow/${encodeURIComponent(key)}/action`, payload),
+
+  // #111 Construction in Progress (TK 241)
+  listCip241: () => api.get<{ data: any[] }>('/finance/assets/cip-241'),
+  createCip241: (payload: Record<string, unknown>) => api.post<{ item: any }>('/finance/assets/cip-241', payload),
+  addCip241Cost: (key: string, payload: Record<string, unknown>) =>
+    api.post<{ item: any; glRecord?: any }>(`/finance/assets/cip-241/${encodeURIComponent(key)}/cost`, payload),
+  capitalizeCip241: (key: string, payload: Record<string, unknown>) =>
+    api.post<{ item: any; glRecord?: any; createdAsset?: any }>(`/finance/assets/cip-241/${encodeURIComponent(key)}/capitalize`, payload),
+
+  // #115-#116 Provisions (TK 3521/2292) & #117-#120 Special Vouchers
+  listProvisions: () => api.get<{ data: any[] }>('/finance/provisions'),
+  createProvision: (payload: Record<string, unknown>) => api.post<{ item: any; glRecord?: any }>('/finance/provisions', payload),
+  listSpecialVouchers: () => api.get<{ data: any[]; totalNonDeductibleB4Vnd: number }>('/finance/general-ledger/special-vouchers'),
+  createSpecialVoucher: (payload: Record<string, unknown>) => api.post<{ item: any; glRecord?: any }>('/finance/general-ledger/special-vouchers', payload),
+
+  // #121-#123 Related Parties, 30% EBITDA Cap, Two-Sided IC & Consolidation NCI/Goodwill
+  listRelatedParties: () => api.get<{ parties: any[]; ebitdaRuns: any[] }>('/finance/tax/related-parties'),
+  createRelatedParty: (payload: Record<string, unknown>) => api.post<{ item: any }>('/finance/tax/related-parties', payload),
+  runRelatedPartyEbitdaCap: (payload: Record<string, unknown>) => api.post<{ item: any }>('/finance/tax/related-parties/ebitda-cap', payload),
+  reconcileIntercompanyPairs: (pairs: any[]) => api.post<any>('/finance/consolidation/two-sided-reconcile', { pairs }),
+  computeConsolidationNciGoodwill: (payload: Record<string, unknown>) => api.post<any>('/finance/consolidation/nci-goodwill', payload),
+
+  // #127-#133 Deferred Tax (VAS 17), Prior-Period Errors (VAS 29), Compliance Dossiers & Archive Retention
+  listDeferredTax: () => api.get<{ data: any[] }>('/finance/tax/deferred-tax'),
+  createDeferredTax: (payload: Record<string, unknown>) => api.post<{ item: any; glRecord?: any }>('/finance/tax/deferred-tax', payload),
+  listPriorPeriodErrors: () => api.get<{ data: any[] }>('/finance/general-ledger/prior-errors'),
+  createPriorPeriodError: (payload: Record<string, unknown>) => api.post<{ item: any; glRecord?: any }>('/finance/general-ledger/prior-errors', payload),
+  listComplianceDossiers: () => api.get<{ data: any[]; templates: Record<string, string[]> }>('/finance/compliance/dossiers'),
+  createComplianceDossier: (payload: Record<string, unknown>) => api.post<{ item: any }>('/finance/compliance/dossiers', payload),
+  transitionComplianceDossier: (key: string, payload: Record<string, unknown>) =>
+    api.post<{ item: any; glRecord?: any }>(`/finance/compliance/dossiers/${encodeURIComponent(key)}/transition`, payload),
+  getArchiveRetention: () => api.get<{ classes: Record<string, any>; schedule: any[]; backupCount: number; latestBackup: any }>('/finance/compliance/archive-retention'),
+};
