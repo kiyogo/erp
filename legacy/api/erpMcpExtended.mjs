@@ -1116,10 +1116,26 @@ export function createExtendedMcpTools({ callInternalErpApi, queryCollectionScop
           return callInternalErpApi(context, { method: 'GET', path: '/files/desktop-context' });
         }
         const q = String(args.query || '').trim();
-        const rows = await db.prepare('SELECT id, name, node_type, mime_type, size_bytes, parent_id, updated_at FROM file_nodes WHERE deleted_at IS NULL ORDER BY updated_at DESC LIMIT 300').all().catch(() => []);
+        const limit = Math.min(200, Math.max(1, Number(args.limit || 40)));
+        const offset = Math.max(0, Math.floor(Number(args.offset || 0)));
+        const countRow = await db.prepare('SELECT COUNT(*) AS cnt FROM file_nodes WHERE deleted_at IS NULL').get();
+        const totalInSystem = Number(countRow?.cnt || 0);
+        const rows = await db.prepare('SELECT id, name, node_type, mime_type, size_bytes, parent_id, updated_at FROM file_nodes WHERE deleted_at IS NULL ORDER BY updated_at DESC LIMIT 1000').all();
         const normQ = normalizeText(q);
         const filtered = normQ ? rows.filter((r) => normalizeText(r.name).includes(normQ)) : rows;
-        return { totalMatched: filtered.length, items: filtered.slice(0, 40) };
+        const slice = filtered.slice(offset, offset + limit);
+        const remainingCount = Math.max(0, filtered.length - (offset + slice.length));
+        return {
+          totalInSystem,
+          scannedCount: rows.length,
+          totalMatched: filtered.length,
+          returnedCount: slice.length,
+          remainingCount,
+          truncated: remainingCount > 0 || totalInSystem > rows.length,
+          nextOffset: remainingCount > 0 ? offset + slice.length : null,
+          checkedAt: new Date().toISOString(),
+          items: slice,
+        };
       },
     },
 
@@ -1160,6 +1176,106 @@ export function createExtendedMcpTools({ callInternalErpApi, queryCollectionScop
         if (args.action === 'usage') return callInternalErpApi(context, { method: 'GET', path: '/admin/usage' });
         if (args.action === 'trash') return callInternalErpApi(context, { method: 'GET', path: '/admin/trash' });
         return callInternalErpApi(context, { method: 'POST', path: '/admin/reminders/run', body: {} });
+      },
+    },
+    {
+      name: 'finance_list_accounting_depth',
+      label: 'Tra cứu Nghiệp vụ Kế toán Chuyên sâu (GRNI, 151, 2293, 1281, 241, 212, 01/GTGT, TNDN)',
+      category: 'finance',
+      description: 'Đọc dữ liệu đã lưu của các phân hệ kế toán chuyên sâu có phân trang thực (GRNI, hàng đi đường 151, nợ khó đòi 2293, tiền gửi kỳ hạn 1281, đầu tư vốn, XDCB 241, ký quỹ 244/344, dự phòng 3521/2292, tờ khai 01/GTGT, TNDN tạm tính, thuê tài chính 212, hồ sơ tuân thủ).',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          section: {
+            type: 'string',
+            enum: [
+              'grni',
+              'goods_in_transit',
+              'bad_debt',
+              'term_deposits',
+              'equity_investments',
+              'corporate_actions',
+              'third_party_stock',
+              'deposits_escrow',
+              'cip_241',
+              'provisions',
+              'vat_declarations',
+              'cit_provisionals',
+              'finance_leases',
+              'compliance_dossiers',
+            ],
+          },
+          search: { type: 'string' },
+          limit: { type: 'number', description: 'Mặc định 50, tối đa 200.' },
+          offset: { type: 'number', description: 'Vị trí phân trang, mặc định 0.' },
+        },
+        required: ['section'],
+      },
+      handler: async (args) => {
+        const scopeMap = {
+          grni: 'finance_grni_accruals',
+          goods_in_transit: 'finance_goods_in_transit',
+          bad_debt: 'finance_bad_debt_dossiers',
+          term_deposits: 'finance_term_deposits',
+          equity_investments: 'finance_equity_investments',
+          corporate_actions: 'finance_equity_corporate_actions',
+          third_party_stock: 'finance_third_party_stock',
+          deposits_escrow: 'finance_deposits_escrow',
+          cip_241: 'finance_cip_241',
+          provisions: 'finance_provisions',
+          vat_declarations: 'finance_vat_declarations',
+          cit_provisionals: 'finance_cit_provisionals',
+          finance_leases: 'finance_asset_leases',
+          compliance_dossiers: 'finance_compliance_dossiers',
+        };
+        const requestedSection = String(args.section || 'all').trim();
+        if (requestedSection === 'all') {
+          const summary = {};
+          let totalRecords = 0;
+          for (const [secKey, sc] of Object.entries(scopeMap)) {
+            const c = await db.prepare('SELECT COUNT(*) AS cnt FROM collection_records WHERE scope = ?').get(sc);
+            const cnt = Number(c?.cnt || 0);
+            summary[secKey] = cnt;
+            totalRecords += cnt;
+          }
+          return {
+            section: 'all',
+            totalRecords,
+            countsBySection: summary,
+            checkedAt: new Date().toISOString(),
+          };
+        }
+        const scope = scopeMap[requestedSection];
+        if (!scope) throw new Error('Phân hệ kế toán chuyên sâu không hợp lệ.');
+        const limit = Math.min(200, Math.max(1, Number(args.limit || 50)));
+        const offset = Math.max(0, Math.floor(Number(args.offset || 0)));
+        const countRow = await db.prepare('SELECT COUNT(*) AS cnt FROM collection_records WHERE scope = ?').get(scope);
+        const totalInSystem = Number(countRow?.cnt || 0);
+        const q = normalizeText(args.search || '');
+        const rows = q
+          ? await db.prepare('SELECT record_key, payload_json, updated_at FROM collection_records WHERE scope = ? ORDER BY updated_at DESC LIMIT 2000').all(scope)
+          : await db.prepare('SELECT record_key, payload_json, updated_at FROM collection_records WHERE scope = ? ORDER BY updated_at DESC LIMIT ? OFFSET ?').all(scope, limit, offset);
+        const parsed = rows.map((r) => {
+          let payload = {};
+          try { payload = JSON.parse(r.payload_json || '{}'); } catch {}
+          return { key: r.record_key, ...payload, updatedAt: r.updated_at };
+        });
+        const filtered = q ? parsed.filter((item) => normalizeText(JSON.stringify(item)).includes(q)) : parsed;
+        const slice = q ? filtered.slice(offset, offset + limit) : filtered;
+        const totalMatched = q ? filtered.length : totalInSystem;
+        const remainingCount = Math.max(0, totalMatched - (offset + slice.length));
+        return {
+          section: args.section,
+          scope,
+          totalInSystem,
+          totalMatched,
+          returnedCount: slice.length,
+          remainingCount,
+          truncated: remainingCount > 0 || (Boolean(q) && totalInSystem > rows.length),
+          nextOffset: remainingCount > 0 ? offset + slice.length : null,
+          checkedAt: new Date().toISOString(),
+          items: slice,
+        };
       },
     },
     {

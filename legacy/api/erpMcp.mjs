@@ -930,32 +930,63 @@ async function computeEInvoiceReconciliationSummary() {
   };
 }
 
-async function queryCollectionScope(scope, search = '', limit = 30) {
+async function queryCollectionScope(scope, search = '', limit = 30, offset = 0) {
+  const safeLimit = Math.min(200, Math.max(1, Number(limit || 30)));
+  const safeOffset = Math.max(0, Math.floor(Number(offset || 0)));
+  const countRow = await db.prepare('SELECT COUNT(*) AS cnt FROM collection_records WHERE scope = ?').get(scope);
+  const totalInSystem = Number(countRow?.cnt || 0);
+  const scanLimit = search ? 2000 : safeLimit;
+  const scanOffset = search ? 0 : safeOffset;
   const rows = await db.prepare(
-    'SELECT record_key, payload_json, updated_at FROM collection_records WHERE scope = ? ORDER BY updated_at DESC LIMIT 1000',
-  ).all(scope);
+    'SELECT record_key, payload_json, updated_at FROM collection_records WHERE scope = ? ORDER BY updated_at DESC LIMIT ? OFFSET ?',
+  ).all(scope, scanLimit, scanOffset);
   const parsed = rows.map((r) => ({ key: r.record_key, ...safeJsonParse(r.payload_json, {}), updatedAt: r.updated_at }));
-  const filtered = search
-    ? parsed.filter((item) => matchesSearchTokens(JSON.stringify(item), search))
-    : parsed;
+  if (search) {
+    const filtered = parsed.filter((item) => matchesSearchTokens(JSON.stringify(item), search));
+    const slice = filtered.slice(safeOffset, safeOffset + safeLimit);
+    const remainingCount = Math.max(0, filtered.length - (safeOffset + slice.length));
+    return {
+      scope,
+      totalInSystem,
+      scannedCount: rows.length,
+      totalMatched: filtered.length,
+      returnedCount: slice.length,
+      remainingCount,
+      truncated: remainingCount > 0 || totalInSystem > rows.length,
+      nextOffset: remainingCount > 0 ? safeOffset + slice.length : null,
+      checkedAt: new Date().toISOString(),
+      items: slice,
+    };
+  }
+  const remainingCount = Math.max(0, totalInSystem - (safeOffset + parsed.length));
   return {
     scope,
-    totalMatched: filtered.length,
-    items: filtered.slice(0, Math.min(200, Math.max(1, Number(limit || 30)))),
+    totalInSystem,
+    totalMatched: totalInSystem,
+    returnedCount: parsed.length,
+    remainingCount,
+    truncated: remainingCount > 0,
+    nextOffset: remainingCount > 0 ? safeOffset + parsed.length : null,
+    checkedAt: new Date().toISOString(),
+    items: parsed,
   };
 }
 
-async function queryMultipleScopes(scopes, search = '', limit = 30) {
+async function queryMultipleScopes(scopes, search = '', limit = 30, offset = 0) {
   const results = {};
   let totalMatched = 0;
+  let totalInSystem = 0;
+  let anyTruncated = false;
   for (const sc of scopes) {
-    const res = await queryCollectionScope(sc, search, limit);
+    const res = await queryCollectionScope(sc, search, limit, offset);
+    totalInSystem += Number(res.totalInSystem || 0);
+    if (res.truncated) anyTruncated = true;
     if (res.totalMatched > 0 || scopes.length === 1) {
       results[sc] = res;
       totalMatched += res.totalMatched;
     }
   }
-  return { scopesChecked: scopes, totalMatched, results };
+  return { scopesChecked: scopes, totalInSystem, totalMatched, truncated: anyTruncated, checkedAt: new Date().toISOString(), results };
 }
 
 async function callInternalErpApi(context, { method = 'GET', path, query, body }) {
@@ -1374,31 +1405,109 @@ export const ERP_MCP_TOOLS = [
       },
       required: ['query'],
     },
-    handler: async (args) => {
+    handler: async (args, context) => {
       const q = String(args.query || '').trim();
       const qAmount = parseSearchVndAmount(q);
       const cap = Math.min(50, Math.max(1, Number(args.limitPerSource || 12)));
+      const isAdmin = String(context?.user?.role || '').toUpperCase() === 'ADMIN';
+      const sourceErrors = {};
+      const safeRun = async (sourceName, allowed, fn) => {
+        if (!allowed) {
+          sourceErrors[sourceName] = 'Thiếu quyền truy cập nguồn này.';
+          return { rows: [], totalInSystem: 0, forbidden: true };
+        }
+        try {
+          return await fn();
+        } catch (err) {
+          sourceErrors[sourceName] = err?.message || 'Lỗi đọc nguồn dữ liệu.';
+          return { rows: [], totalInSystem: 0, error: true };
+        }
+      };
       const [
-        bankRows,
-        cashRows,
-        einvRows,
-        docRows,
-        assetRows,
-        empRows,
-        contractRows,
-        crmRows,
-        taskRows,
+        bankRes,
+        cashRes,
+        einvRes,
+        docRes,
+        assetRes,
+        empRes,
+        contractRes,
+        crmRes,
+        taskRes,
       ] = await Promise.all([
-        db.prepare('SELECT id, transaction_date, transfer_type, amount, content, payment_code, reference_code, raw_json FROM tax_hub_bank_transactions ORDER BY transaction_date DESC LIMIT 2500').all().catch(() => []),
-        db.prepare('SELECT id, code, transaction_type, amount, transaction_date, category, counterparty, payer_name, note, reference, source_document, status FROM finance_cash_transactions ORDER BY transaction_date DESC LIMIT 2500').all().catch(() => []),
-        db.prepare('SELECT id, invoice_number, invoice_series, issued_date, total_amount, status, buyer_json, reference_code FROM tax_hub_einvoices ORDER BY issued_date DESC LIMIT 2500').all().catch(() => []),
-        db.prepare('SELECT id, code, document_type, partner_name, document_date, total_amount, description, status FROM finance_documents ORDER BY document_date DESC LIMIT 1000').all().catch(() => []),
-        db.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope IN ('asset_items', 'assets') ORDER BY updated_at DESC LIMIT 500").all().catch(() => []),
-        db.prepare('SELECT u.id, u.name, u.employee_code, u.email, ep.department, ep.position FROM users u LEFT JOIN employee_profiles ep ON ep.user_id = u.id LIMIT 500').all().catch(() => []),
-        db.prepare('SELECT id, code, name, party_b_name, employee_name, start_date, end_date, status FROM contracts LIMIT 500').all().catch(() => []),
-        db.prepare('SELECT id, code, name, contact_type, tax_code, phone, email FROM crm_contacts LIMIT 500').all().catch(() => []),
-        db.prepare('SELECT id, code, title, description, status, due_date FROM tasks ORDER BY updated_at DESC LIMIT 500').all().catch(() => []),
+        safeRun('bankTransactions', isAdmin, async () => {
+          const [cnt, rows] = await Promise.all([
+            db.prepare('SELECT COUNT(*) AS cnt FROM tax_hub_bank_transactions').get(),
+            db.prepare('SELECT id, transaction_date, transfer_type, amount, content, payment_code, reference_code, raw_json FROM tax_hub_bank_transactions ORDER BY transaction_date DESC LIMIT 2500').all(),
+          ]);
+          return { rows, totalInSystem: Number(cnt?.cnt || 0) };
+        }),
+        safeRun('cashTransactions', isAdmin, async () => {
+          const [cnt, rows] = await Promise.all([
+            db.prepare('SELECT COUNT(*) AS cnt FROM finance_cash_transactions').get(),
+            db.prepare('SELECT id, code, transaction_type, amount, transaction_date, category, counterparty, payer_name, note, reference, source_document, status FROM finance_cash_transactions ORDER BY transaction_date DESC LIMIT 2500').all(),
+          ]);
+          return { rows, totalInSystem: Number(cnt?.cnt || 0) };
+        }),
+        safeRun('einvoices', isAdmin, async () => {
+          const [cnt, rows] = await Promise.all([
+            db.prepare('SELECT COUNT(*) AS cnt FROM tax_hub_einvoices').get(),
+            db.prepare('SELECT id, invoice_number, invoice_series, issued_date, total_amount, status, buyer_json, reference_code FROM tax_hub_einvoices ORDER BY issued_date DESC LIMIT 2500').all(),
+          ]);
+          return { rows, totalInSystem: Number(cnt?.cnt || 0) };
+        }),
+        safeRun('documents', isAdmin, async () => {
+          const [cnt, rows] = await Promise.all([
+            db.prepare('SELECT COUNT(*) AS cnt FROM finance_documents').get(),
+            db.prepare('SELECT id, code, document_type, partner_name, document_date, amount, description, status FROM finance_documents ORDER BY document_date DESC LIMIT 1000').all(),
+          ]);
+          return { rows, totalInSystem: Number(cnt?.cnt || 0) };
+        }),
+        safeRun('assets', true, async () => {
+          const [cnt, rows] = await Promise.all([
+            db.prepare("SELECT COUNT(*) AS cnt FROM collection_records WHERE scope IN ('asset_items', 'assets')").get(),
+            db.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope IN ('asset_items', 'assets') ORDER BY updated_at DESC LIMIT 1000").all(),
+          ]);
+          return { rows, totalInSystem: Number(cnt?.cnt || 0) };
+        }),
+        safeRun('employees', true, async () => {
+          const [cnt, rows] = await Promise.all([
+            db.prepare('SELECT COUNT(*) AS cnt FROM users').get(),
+            db.prepare('SELECT u.id, u.name, u.employee_code, u.email, ep.department, ep.position FROM users u LEFT JOIN employee_profiles ep ON ep.user_id = u.id LIMIT 1000').all(),
+          ]);
+          return { rows, totalInSystem: Number(cnt?.cnt || 0) };
+        }),
+        safeRun('contracts', isAdmin, async () => {
+          const [cnt, rows] = await Promise.all([
+            db.prepare('SELECT COUNT(*) AS cnt FROM contracts').get(),
+            db.prepare('SELECT id, code, name, party_b_name, employee_name, start_date, end_date, status FROM contracts LIMIT 1000').all(),
+          ]);
+          return { rows, totalInSystem: Number(cnt?.cnt || 0) };
+        }),
+        safeRun('contacts', isAdmin, async () => {
+          const [cnt, rows] = await Promise.all([
+            db.prepare('SELECT COUNT(*) AS cnt FROM crm_contacts').get(),
+            db.prepare('SELECT id, code, name, contact_type, tax_code, phone, email FROM crm_contacts LIMIT 1000').all(),
+          ]);
+          return { rows, totalInSystem: Number(cnt?.cnt || 0) };
+        }),
+        safeRun('tasks', true, async () => {
+          const [cnt, rows] = await Promise.all([
+            db.prepare('SELECT COUNT(*) AS cnt FROM tasks').get(),
+            db.prepare('SELECT id, code, title, description, status, due_date FROM tasks ORDER BY updated_at DESC LIMIT 1000').all(),
+          ]);
+          return { rows, totalInSystem: Number(cnt?.cnt || 0) };
+        }),
       ]);
+
+      const bankRows = bankRes.rows;
+      const cashRows = cashRes.rows;
+      const einvRows = einvRes.rows;
+      const docRows = docRes.rows;
+      const assetRows = assetRes.rows;
+      const empRows = empRes.rows;
+      const contractRows = contractRes.rows;
+      const crmRows = crmRes.rows;
+      const taskRows = taskRes.rows;
 
       const hitAmountOrText = (haystack, amtVal) => {
         if (!q) return true;
@@ -1427,7 +1536,7 @@ export const ERP_MCP_TOOLS = [
         .filter((r) => hitAmountOrText(`${r.invoiceNumber} ${r.series} ${r.buyerName} ${r.referenceCode} ${r.date} ${r.totalAmount}`, r.totalAmount));
 
       const documents = docRows
-        .map((r) => ({ id: r.id, code: r.code, type: r.document_type, partnerName: r.partner_name, date: r.document_date, totalAmount: Math.round(Number(r.total_amount || 0)), description: String(r.description || '').slice(0, 160), status: r.status }))
+        .map((r) => ({ id: r.id, code: r.code, type: r.document_type, partnerName: r.partner_name, date: r.document_date, totalAmount: Math.round(Number(r.amount || 0)), description: String(r.description || '').slice(0, 160), status: r.status }))
         .filter((r) => hitAmountOrText(`${r.code} ${r.partnerName} ${r.description} ${r.date} ${r.totalAmount}`, r.totalAmount));
 
       const assets = assetRows
@@ -1446,8 +1555,28 @@ export const ERP_MCP_TOOLS = [
       const tasks = taskRows
         .filter((t) => hitAmountOrText(`${t.code || ''} ${t.title || ''} ${t.description || ''} ${t.status || ''}`, 0));
 
+      const truncatedSources = [];
+      for (const [label, res] of [
+        ['bankTransactions', bankRes],
+        ['cashTransactions', cashRes],
+        ['einvoices', einvRes],
+        ['documents', docRes],
+        ['assets', assetRes],
+        ['employees', empRes],
+        ['contracts', contractRes],
+        ['contacts', crmRes],
+        ['tasks', taskRes],
+      ]) {
+        if (res.totalInSystem > res.rows.length) {
+          truncatedSources.push({ source: label, scanned: res.rows.length, totalInSystem: res.totalInSystem });
+        }
+      }
+
       return {
         query: q,
+        checkedAt: new Date().toISOString(),
+        sourceErrors: Object.keys(sourceErrors).length > 0 ? sourceErrors : undefined,
+        truncatedSources: truncatedSources.length > 0 ? truncatedSources : undefined,
         counts: {
           bankTransactions: bankTransactions.length,
           cashTransactions: cashTransactions.length,
@@ -3530,10 +3659,14 @@ export async function executeMcpTool(name, args, context) {
     };
   }
   const timeoutMs = Number(context?.timeoutMs || 25000);
+  let timer = null;
   try {
     const result = await Promise.race([
       tool.handler(args && typeof args === 'object' ? args : {}, context),
-      new Promise((_, reject) => setTimeout(() => reject(new Error(`Công cụ ${tool.name} quá thời gian chờ (${timeoutMs}ms).`)), timeoutMs)),
+      new Promise((_, reject) => {
+        timer = setTimeout(() => reject(new Error(`Công cụ ${tool.name} quá thời gian chờ (${timeoutMs}ms).`)), timeoutMs);
+        if (typeof timer.unref === 'function') timer.unref();
+      }),
     ]);
     return {
       ok: true,
@@ -3551,6 +3684,8 @@ export async function executeMcpTool(name, args, context) {
       error: String(err?.message || err || 'Tool execution error'),
       durationMs: Date.now() - startedAt,
     };
+  } finally {
+    if (timer) clearTimeout(timer);
   }
 }
 

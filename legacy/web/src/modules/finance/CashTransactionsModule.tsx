@@ -50,7 +50,7 @@ import {
 } from '../../api/endpoints';
 import { dataService } from '../../services/dataService';
 import { EmployeeSelect } from '../hr/EmployeeSelect';
-import { DepartmentSelect } from './FinanceMasterSelects';
+import { BankAccountSelect, DepartmentSelect } from './FinanceMasterSelects';
 import { CRMContactsModule } from '../crm/CRMContactsModule';
 import { printCashVoucher } from './cashVoucherPrint';
 import { downloadFile, generateValidXlsxBlob } from '../../utils/fileExporter';
@@ -1668,7 +1668,32 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
             <Form.Item name="payerName" label={activeVoucherType === 'Chi' ? 'Người nhận' : 'Người nộp'} style={{ marginBottom: 6, gridArea: 'payer' }}><Input /></Form.Item>
             <Form.Item name="counterpartyAddress" label="Địa chỉ" style={{ marginBottom: 6, gridArea: 'address' }}><Input /></Form.Item>
             <Form.Item name="source" label="Nguồn tiền" rules={[{ required: true }]} style={{ marginBottom: 6, gridArea: 'source' }}><Select disabled={Boolean(editingTransaction && editingTransaction.status !== 'Chờ duyệt')} onChange={(value: 'bank' | 'petty') => { setSourceFilter(value); form.setFieldsValue({ source: value, sourceAccountId: undefined }); }} options={[{ label: 'Tiền gửi ngân hàng', value: 'bank' }, { label: 'Quỹ tiền mặt', value: 'petty' }]} /></Form.Item>
-            <Form.Item name="sourceAccountId" label={sourceFilter === 'petty' ? 'Quỹ tiền mặt' : 'Tài khoản ngân hàng'} rules={[{ required: true, message: 'Hãy chọn tài khoản nguồn.' }]} style={{ marginBottom: 6, gridArea: 'account' }}><Select showSearch optionFilterProp="label" placeholder={activeCashAccounts.length ? 'Chọn tài khoản' : 'Chưa có tài khoản'} options={activeCashAccounts.map(account => ({ value: account.key, label: `${account.name} · ${Number(account.balance).toLocaleString('vi-VN')} ₫` }))} /></Form.Item>
+            <Form.Item name="sourceAccountId" label={sourceFilter === 'petty' ? 'Quỹ tiền mặt' : 'Tài khoản ngân hàng'} rules={[{ required: true, message: 'Hãy chọn tài khoản nguồn.' }]} style={{ marginBottom: 6, gridArea: 'account' }}>
+              {sourceFilter === 'bank' ? (
+                <BankAccountSelect
+                  allowClear={false}
+                  placeholder={activeCashAccounts.length ? 'Chọn tài khoản ngân hàng' : 'Chưa có tài khoản ngân hàng'}
+                  onSelectAccount={(createdOrSelected) => {
+                    if (createdOrSelected && !cashAccounts.some((a) => a.key === createdOrSelected.key)) {
+                      setCashAccounts((prev) => [
+                        ...prev,
+                        {
+                          key: createdOrSelected.key,
+                          name: `${createdOrSelected.bankName} (${createdOrSelected.accountNumber})`,
+                          source: 'bank',
+                          balance: Number(createdOrSelected.balance || 0),
+                          currency: createdOrSelected.currency || 'VND',
+                          status: createdOrSelected.status || 'Đang hoạt động',
+                        },
+                      ]);
+                    }
+                    void financePaymentAccountsApi.getAccounts().then((response) => setCashAccounts(response.data.accounts)).catch(() => undefined);
+                  }}
+                />
+              ) : (
+                <Select showSearch optionFilterProp="label" placeholder={activeCashAccounts.length ? 'Chọn tài khoản' : 'Chưa có tài khoản'} options={activeCashAccounts.map(account => ({ value: account.key, label: `${account.name} · ${Number(account.balance).toLocaleString('vi-VN')} ₫` }))} />
+              )}
+            </Form.Item>
             <Form.Item label="Kèm theo" style={{ marginBottom: 6, gridArea: 'documents' }}><div style={{ display: 'flex', alignItems: 'center', gap: 6 }}><Form.Item name="attachmentCount" style={{ flex: 1, minWidth: 0, marginBottom: 0 }}><Input type="number" min={0} step={1} placeholder="Số lượng" /></Form.Item><span style={{ whiteSpace: 'nowrap' }}>chứng từ gốc</span></div></Form.Item>
 
             <Form.Item name="staffEmployeeId" label="Nhân viên" style={{ marginBottom: 6, gridArea: 'staff' }}><EmployeeSelect valueKey="id" allowClear onCreated={() => { void employeesApi.getAll().then(response => setEmployees(response.data.data.filter(employee => employee.isActive))).catch(() => { message.warning('Đã tạo nhân viên nhưng chưa tải lại được danh sách.'); }); }} /></Form.Item>
