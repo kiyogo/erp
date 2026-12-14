@@ -707,7 +707,7 @@ export const OsDesktopShell: React.FC<OsDesktopShellProps> = ({
             <div key={item.id}>
               <button
                 type="button"
-                className={`kiyovn-os-sidebar-item ${isActive ? 'is-active' : ''}`}
+                className={`kiyovn-os-app-sidebar-item ${isActive ? 'is-active' : ''}`}
                 style={{ paddingLeft: 12 + depth * 14, width: '100%' }}
                 onClick={() => {
                   if (hasChildren && !item.path) {

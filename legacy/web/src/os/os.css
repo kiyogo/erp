@@ -1493,7 +1493,9 @@ html.theme-dark .kiyovn-os-mobile-nav-bar {
 
 .kiyovn-os-mobile-nav-btn {
   height: 40px;
-  border: none;
+  border: none !important;
+  outline: none !important;
+  box-shadow: none !important;
   border-radius: 10px;
   background: transparent;
   color: var(--text-primary, #1E293B);
