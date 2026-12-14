@@ -195,9 +195,7 @@ const OsWindowInner: React.FC<OsWindowProps> = ({
       if (portalEl) clearActiveOsWindowPortalTarget(portalEl);
     };
   }, [isFocused, portalEl]);
-  const [snapMenuOpen, setSnapMenuOpen] = useState(false);
   const [isInteracting, setIsInteracting] = useState(false);
-  const snapHoverTimer = useRef<number | null>(null);
 
   const sidebarItems = useMemo(
     () => getAppSidebarMenuItems(app, isEmployeePortal, delegatedPermissions),
@@ -289,7 +287,6 @@ const OsWindowInner: React.FC<OsWindowProps> = ({
       if (!moved) {
         moved = true;
         setIsInteracting(true);
-        setSnapMenuOpen(false);
       }
 
       if (wasDocked) {
@@ -444,11 +441,6 @@ const OsWindowInner: React.FC<OsWindowProps> = ({
             ? 'is-closing'
             : '';
 
-  const applySnap = (zone: OsSnapZone) => {
-    snapWindow(win.id, zone);
-    setSnapMenuOpen(false);
-  };
-
   return (
     <div
       ref={windowRef}
@@ -525,14 +517,8 @@ const OsWindowInner: React.FC<OsWindowProps> = ({
           )}
         </div>
 
-        {/* Flush 46x36 Windows 11 Caption Controls + Snap Layouts */}
-        <div
-          className="kiyovn-os-caption-controls"
-          onMouseLeave={() => {
-            if (snapHoverTimer.current) window.clearTimeout(snapHoverTimer.current);
-            setSnapMenuOpen(false);
-          }}
-        >
+        {/* Flush 46x36 Windows 11 Caption Controls */}
+        <div className="kiyovn-os-caption-controls">
           <button
             type="button"
             className="kiyovn-os-caption-btn"
@@ -549,42 +535,9 @@ const OsWindowInner: React.FC<OsWindowProps> = ({
             title={isDocked ? 'Khôi phục' : 'Phóng to'}
             aria-label={isDocked ? 'Khôi phục' : 'Phóng to'}
             onClick={() => toggleMaximizeWindow(win.id)}
-            onMouseEnter={() => {
-              if (snapHoverTimer.current) window.clearTimeout(snapHoverTimer.current);
-              snapHoverTimer.current = window.setTimeout(() => setSnapMenuOpen(true), 240);
-            }}
           >
             {isDocked ? <CaptionRestoreIcon /> : <CaptionMaximizeIcon />}
           </button>
-
-          {snapMenuOpen && (
-            <div className="kiyovn-os-snap-flyout" onPointerDown={(e) => e.stopPropagation()}>
-              {/* Preset 1: 50 / 50 */}
-              <div className="kiyovn-os-snap-preset" style={{ gridTemplateColumns: '1fr 1fr' }}>
-                <button type="button" className="kiyovn-os-snap-zone" title="Chia đôi trái (50%)" onClick={() => applySnap('left')} />
-                <button type="button" className="kiyovn-os-snap-zone" title="Chia đôi phải (50%)" onClick={() => applySnap('right')} />
-              </div>
-
-              {/* Preset 2: 66 / 34 */}
-              <div className="kiyovn-os-snap-preset" style={{ gridTemplateColumns: '2fr 1fr' }}>
-                <button type="button" className="kiyovn-os-snap-zone" title="Cột lớn bên trái (66%)" onClick={() => applySnap('left-wide')} />
-                <button type="button" className="kiyovn-os-snap-zone" title="Cột nhỏ bên phải (34%)" onClick={() => applySnap('right-narrow')} />
-              </div>
-
-              {/* Preset 3: 4 Quadrants */}
-              <div className="kiyovn-os-snap-preset" style={{ gridTemplateColumns: '1fr 1fr', gridTemplateRows: '1fr 1fr' }}>
-                <button type="button" className="kiyovn-os-snap-zone" title="Góc trên trái" onClick={() => applySnap('top-left')} />
-                <button type="button" className="kiyovn-os-snap-zone" title="Góc trên phải" onClick={() => applySnap('top-right')} />
-                <button type="button" className="kiyovn-os-snap-zone" title="Góc dưới trái" onClick={() => applySnap('bottom-left')} />
-                <button type="button" className="kiyovn-os-snap-zone" title="Góc dưới phải" onClick={() => applySnap('bottom-right')} />
-              </div>
-
-              {/* Preset 4: Fullscreen */}
-              <div className="kiyovn-os-snap-preset" style={{ gridTemplateColumns: '1fr' }}>
-                <button type="button" className="kiyovn-os-snap-zone" title="Phóng to toàn màn hình" onClick={() => applySnap('full')} />
-              </div>
-            </div>
-          )}
 
           <button
             type="button"

@@ -491,62 +491,6 @@ html.theme-dark .kiyovn-os-window.is-focused {
   color: #FFFFFF;
 }
 
-/* Authentic Windows 11 Snap Layouts Flyout (4 presets on Maximize hover) */
-.kiyovn-os-snap-flyout {
-  position: absolute;
-  top: 38px;
-  right: 36px;
-  z-index: 60;
-  width: 244px;
-  padding: 10px;
-  border-radius: 8px;
-  background: var(--os-acrylic-strong);
-  -webkit-backdrop-filter: blur(10px);
-  backdrop-filter: blur(10px);
-  border: 1px solid var(--os-glass-border);
-  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.24);
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 8px;
-  transform-origin: top right;
-  animation: kiyovnOsSnapFlyoutIn 0.16s var(--os-ease-fluent);
-}
-
-@keyframes kiyovnOsSnapFlyoutIn {
-  from {
-    opacity: 0;
-    transform: translateY(-4px) scale(0.94);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0) scale(1);
-  }
-}
-
-.kiyovn-os-snap-preset {
-  height: 46px;
-  padding: 4px;
-  border-radius: 5px;
-  border: 1px solid var(--os-glass-border);
-  background: rgba(148, 163, 184, 0.08);
-  display: grid;
-  gap: 3px;
-}
-
-.kiyovn-os-snap-zone {
-  border: 1px solid rgba(100, 116, 139, 0.35);
-  border-radius: 3px;
-  background: rgba(148, 163, 184, 0.26);
-  cursor: pointer;
-  padding: 0;
-  transition: background-color 0.12s ease, border-color 0.12s ease;
-}
-
-.kiyovn-os-snap-zone:hover {
-  background: var(--os-accent, #009688);
-  border-color: var(--os-accent, #009688);
-}
-
 /* ============================================================================
    WINDOW BODY, MICA SIDEBAR & IN-APP COMPATIBILITY FIXES
    ============================================================================ */
