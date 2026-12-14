@@ -77,16 +77,16 @@ export const OsStartMenu: React.FC<OsStartMenuProps> = ({
   const quickShortcuts = useMemo(() => {
     if (isEmployeePortal) {
       return [
-        { label: 'This PC · Tệp tin', sub: 'Tài liệu cá nhân', appId: 'emp-files', path: '/employee/files' },
-        { label: 'Chấm công', sub: 'Bảng công tháng', appId: 'emp-attendance', path: '/employee/timesheet' },
-        { label: 'Phiếu lương điện tử', sub: 'Tra cứu thu nhập', appId: 'emp-payslip', path: '/employee/payslip' },
+        { label: 'KIYOVN Office', sub: 'Word, Excel, PowerPoint, PDF', appId: 'emp-office', path: '/employee/office' },
+        { label: 'Trình duyệt Chrome', sub: 'Duyệt web đa thẻ', appId: 'emp-browser', path: '/employee/browser' },
+        { label: 'This PC · Tệp tin', sub: 'Desktop và tài liệu cá nhân', appId: 'emp-files', path: '/employee/files' },
         { label: 'Đổi hình nền OS', sub: 'Cá nhân hóa', appId: 'emp-settings', path: '/employee/settings/appearance?section=personalization' },
       ];
     }
     return [
-      { label: 'This PC · Tệp tin', sub: 'Ổ lưu trữ doanh nghiệp', appId: 'files', path: '/admin/files' },
-      { label: 'Sổ Thu chi', sub: 'Tiền và Ngân hàng', appId: 'finance', path: '/admin/finance/cash/transactions' },
-      { label: 'Hóa đơn điện tử', sub: 'Phát hành và đồng bộ', appId: 'finance', path: '/admin/finance/e-invoice/list' },
+      { label: 'KIYOVN Office', sub: 'Word, Excel, PowerPoint, AI', appId: 'office', path: '/admin/office' },
+      { label: 'Trình duyệt Chrome', sub: 'Duyệt web đa thẻ trên OS', appId: 'browser', path: '/admin/browser' },
+      { label: 'This PC · Tệp tin', sub: 'Desktop và kho lưu trữ ERP', appId: 'files', path: '/admin/files' },
       { label: 'Trợ lý AI Agent', sub: 'Hỏi đáp và thao tác ERP', appId: 'ai', path: '/admin/ai' },
     ];
   }, [isEmployeePortal]);

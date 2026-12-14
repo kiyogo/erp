@@ -91,11 +91,13 @@ export function generateValidPptxBlob(title = 'Bản trình chiếu mới', subt
 
 export function createStarterOfficeBlob(kind: OfficeNewFileKind, title: string): { blob: Blob; extension: string } {
   switch (kind) {
-    case 'docx':
+    case 'docx': {
+      const safeTitle = title.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
       return {
-        blob: generateValidDocxBlob(`${title}\n\nNhập nội dung văn bản tại đây...`, title),
+        blob: generateValidDocxBlob(`<h1>${safeTitle}</h1><p>Nhập nội dung văn bản tại đây...</p>`, title),
         extension: '.docx',
       };
+    }
     case 'xlsx':
       return {
         blob: generateValidXlsxBlob([
