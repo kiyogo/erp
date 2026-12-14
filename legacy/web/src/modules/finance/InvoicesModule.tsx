@@ -1,3 +1,4 @@
+import { EInvoiceModule } from './EInvoiceModule';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   PlusOutlined,
@@ -30,6 +31,17 @@ const inputSubtype = 'Đầu vào';
 type InvoiceTypeFilter = 'all' | typeof outputSubtype | typeof inputSubtype;
 
 export const InvoicesModule: React.FC<{ typeFilterDefault?: InvoiceTypeFilter }> = ({ typeFilterDefault = 'all' }) => {
+  const [electronic, setElectronic] = useState(typeFilterDefault === outputSubtype);
+  return <>
+    <div role="group" aria-label="Nguồn hóa đơn" style={{ display: 'flex', gap: 8, flexWrap: 'wrap', padding: '8px 10px' }}>
+      <Button type={electronic ? 'primary' : 'default'} onClick={() => setElectronic(true)}>Hóa đơn điện tử đầu ra</Button>
+      <Button type={!electronic ? 'primary' : 'default'} onClick={() => setElectronic(false)}>Chứng từ tài chính nhập riêng</Button>
+    </div>
+    {electronic ? <EInvoiceModule /> : <FinanceInvoiceRegister typeFilterDefault={typeFilterDefault} />}
+  </>;
+};
+
+const FinanceInvoiceRegister: React.FC<{ typeFilterDefault: InvoiceTypeFilter }> = ({ typeFilterDefault }) => {
   const [data, setData] = useState<FinanceDocument[]>([]);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
