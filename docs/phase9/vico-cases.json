@@ -1,0 +1,822 @@
+{
+  "generatedAt": "2026-12-14T19:43:55.231Z",
+  "totalCases": 51,
+  "passedCases": 51,
+  "failedCases": 0,
+  "falsePositivesOnCleanDb": 0,
+  "missedDefects": 0,
+  "cases": [
+    {
+      "id": "VICO-01",
+      "group": "treasury_bank",
+      "style": "normal",
+      "prompt": "Kiểm tra thu chi và số dư ngân hàng xem tiền có lệch không",
+      "mode": "classifier+mcp",
+      "expectedKind": "money_reconcile",
+      "actualKind": "money_reconcile",
+      "expectedGroups": [
+        "treasury_bank",
+        "einvoices"
+      ],
+      "actualGroups": [
+        "treasury_bank",
+        "einvoices"
+      ],
+      "status": "ĐẠT"
+    },
+    {
+      "id": "VICO-02",
+      "group": "treasury_bank",
+      "style": "slang",
+      "prompt": "tien co lech k check ngan hang giup",
+      "mode": "classifier+mcp",
+      "expectedKind": "money_reconcile",
+      "actualKind": "money_reconcile",
+      "expectedGroups": [
+        "treasury_bank",
+        "einvoices"
+      ],
+      "actualGroups": [
+        "treasury_bank",
+        "einvoices"
+      ],
+      "status": "ĐẠT"
+    },
+    {
+      "id": "VICO-03",
+      "group": "treasury_bank",
+      "style": "followup",
+      "prompt": "so du co lech thang truoc khong",
+      "mode": "classifier+mcp",
+      "expectedKind": "money_reconcile",
+      "actualKind": "money_reconcile",
+      "expectedGroups": [
+        "treasury_bank",
+        "einvoices"
+      ],
+      "actualGroups": [
+        "treasury_bank",
+        "einvoices"
+      ],
+      "status": "ĐẠT"
+    },
+    {
+      "id": "VICO-04",
+      "group": "einvoices",
+      "style": "normal",
+      "prompt": "Kiểm tra hóa đơn điện tử xem có hóa đơn lỗi hoặc thiếu không",
+      "mode": "classifier+mcp",
+      "expectedKind": "einvoice_audit",
+      "actualKind": "einvoice_audit",
+      "expectedGroups": [
+        "einvoices"
+      ],
+      "actualGroups": [
+        "einvoices"
+      ],
+      "status": "ĐẠT"
+    },
+    {
+      "id": "VICO-05",
+      "group": "einvoices",
+      "style": "slang",
+      "prompt": "ra soat hoa don thang nay",
+      "mode": "classifier+mcp",
+      "expectedKind": "einvoice_audit",
+      "actualKind": "einvoice_audit",
+      "expectedGroups": [
+        "einvoices"
+      ],
+      "actualGroups": [
+        "einvoices"
+      ],
+      "status": "ĐẠT"
+    },
+    {
+      "id": "VICO-06",
+      "group": "einvoices",
+      "style": "narrow",
+      "prompt": "Xem hóa đơn số 75 giúp tôi",
+      "mode": "classifier+mcp",
+      "expectedKind": "narrow_lookup",
+      "actualKind": "narrow_lookup",
+      "expectedGroups": null,
+      "actualGroups": null,
+      "status": "ĐẠT"
+    },
+    {
+      "id": "VICO-07",
+      "group": "tax_gl",
+      "style": "normal",
+      "prompt": "Kiểm tra thuế GTGT và sổ cái kỳ này",
+      "mode": "classifier+mcp",
+      "expectedKind": "tax_audit",
+      "actualKind": "tax_audit",
+      "expectedGroups": [
+        "tax_gl"
+      ],
+      "actualGroups": [
+        "tax_gl"
+      ],
+      "status": "ĐẠT"
+    },
+    {
+      "id": "VICO-08",
+      "group": "tax_gl",
+      "style": "slang",
+      "prompt": "ra soat thue quy nay",
+      "mode": "classifier+mcp",
+      "expectedKind": "tax_audit",
+      "actualKind": "tax_audit",
+      "expectedGroups": [
+        "tax_gl"
+      ],
+      "actualGroups": [
+        "tax_gl"
+      ],
+      "status": "ĐẠT"
+    },
+    {
+      "id": "VICO-09",
+      "group": "tax_gl",
+      "style": "followup",
+      "prompt": "kiem tra so sach nam nay",
+      "mode": "classifier+mcp",
+      "expectedKind": "tax_audit",
+      "actualKind": "tax_audit",
+      "expectedGroups": [
+        "tax_gl"
+      ],
+      "actualGroups": [
+        "tax_gl"
+      ],
+      "status": "ĐẠT"
+    },
+    {
+      "id": "VICO-10",
+      "group": "procurement",
+      "style": "normal",
+      "prompt": "Kiểm tra mua hàng và hóa đơn đầu vào",
+      "mode": "classifier+mcp",
+      "expectedKind": "procurement_audit",
+      "actualKind": "procurement_audit",
+      "expectedGroups": [
+        "procurement"
+      ],
+      "actualGroups": [
+        "procurement"
+      ],
+      "status": "ĐẠT"
+    },
+    {
+      "id": "VICO-11",
+      "group": "procurement",
+      "style": "slang",
+      "prompt": "ra soat mua hang thang truoc",
+      "mode": "classifier+mcp",
+      "expectedKind": "procurement_audit",
+      "actualKind": "procurement_audit",
+      "expectedGroups": [
+        "procurement"
+      ],
+      "actualGroups": [
+        "procurement"
+      ],
+      "status": "ĐẠT"
+    },
+    {
+      "id": "VICO-12",
+      "group": "procurement",
+      "style": "followup",
+      "prompt": "de nghi mua sam thang nay",
+      "mode": "classifier+mcp",
+      "expectedKind": "procurement_audit",
+      "actualKind": "procurement_audit",
+      "expectedGroups": [
+        "procurement"
+      ],
+      "actualGroups": [
+        "procurement"
+      ],
+      "status": "ĐẠT"
+    },
+    {
+      "id": "VICO-13",
+      "group": "sales",
+      "style": "normal",
+      "prompt": "Kiểm tra bán hàng và đơn bán hàng tháng này",
+      "mode": "classifier+mcp",
+      "expectedKind": "sales_audit",
+      "actualKind": "sales_audit",
+      "expectedGroups": [
+        "sales"
+      ],
+      "actualGroups": [
+        "sales"
+      ],
+      "status": "ĐẠT"
+    },
+    {
+      "id": "VICO-14",
+      "group": "sales",
+      "style": "slang",
+      "prompt": "ra soat ban hang",
+      "mode": "classifier+mcp",
+      "expectedKind": "sales_audit",
+      "actualKind": "sales_audit",
+      "expectedGroups": [
+        "sales"
+      ],
+      "actualGroups": [
+        "sales"
+      ],
+      "status": "ĐẠT"
+    },
+    {
+      "id": "VICO-15",
+      "group": "sales",
+      "style": "followup",
+      "prompt": "doanh thu ban hang quy nay",
+      "mode": "classifier+mcp",
+      "expectedKind": "sales_audit",
+      "actualKind": "sales_audit",
+      "expectedGroups": [
+        "sales"
+      ],
+      "actualGroups": [
+        "sales"
+      ],
+      "status": "ĐẠT"
+    },
+    {
+      "id": "VICO-16",
+      "group": "inventory",
+      "style": "normal",
+      "prompt": "Chỉ xem kho tháng trước",
+      "mode": "classifier+mcp",
+      "expectedKind": "inventory_audit",
+      "actualKind": "inventory_audit",
+      "expectedGroups": [
+        "inventory"
+      ],
+      "actualGroups": [
+        "inventory"
+      ],
+      "status": "ĐẠT"
+    },
+    {
+      "id": "VICO-17",
+      "group": "inventory",
+      "style": "slang",
+      "prompt": "kho co gi sai k",
+      "mode": "classifier+mcp",
+      "expectedKind": "inventory_audit",
+      "actualKind": "inventory_audit",
+      "expectedGroups": [
+        "inventory"
+      ],
+      "actualGroups": [
+        "inventory"
+      ],
+      "status": "ĐẠT"
+    },
+    {
+      "id": "VICO-18",
+      "group": "inventory",
+      "style": "followup",
+      "prompt": "kiem tra kho thang nay",
+      "mode": "classifier+mcp",
+      "expectedKind": "inventory_audit",
+      "actualKind": "inventory_audit",
+      "expectedGroups": [
+        "inventory"
+      ],
+      "actualGroups": [
+        "inventory"
+      ],
+      "status": "ĐẠT"
+    },
+    {
+      "id": "VICO-19",
+      "group": "debt",
+      "style": "normal",
+      "prompt": "Kiểm tra công nợ quá hạn giúp tôi",
+      "mode": "classifier+mcp",
+      "expectedKind": "debt_audit",
+      "actualKind": "debt_audit",
+      "expectedGroups": [
+        "debt"
+      ],
+      "actualGroups": [
+        "debt"
+      ],
+      "status": "ĐẠT"
+    },
+    {
+      "id": "VICO-20",
+      "group": "debt",
+      "style": "slang",
+      "prompt": "ra soat cong no phai thu",
+      "mode": "classifier+mcp",
+      "expectedKind": "debt_audit",
+      "actualKind": "debt_audit",
+      "expectedGroups": [
+        "debt"
+      ],
+      "actualGroups": [
+        "debt"
+      ],
+      "status": "ĐẠT"
+    },
+    {
+      "id": "VICO-21",
+      "group": "debt",
+      "style": "followup",
+      "prompt": "no qua han thang nay",
+      "mode": "classifier+mcp",
+      "expectedKind": "debt_audit",
+      "actualKind": "debt_audit",
+      "expectedGroups": [
+        "debt"
+      ],
+      "actualGroups": [
+        "debt"
+      ],
+      "status": "ĐẠT"
+    },
+    {
+      "id": "VICO-22",
+      "group": "assets",
+      "style": "normal",
+      "prompt": "Máy này mua rồi mà sao chưa có tài sản",
+      "mode": "classifier+mcp",
+      "expectedKind": "assets_missing",
+      "actualKind": "assets_missing",
+      "expectedGroups": [
+        "assets"
+      ],
+      "actualGroups": [
+        "assets"
+      ],
+      "status": "ĐẠT"
+    },
+    {
+      "id": "VICO-23",
+      "group": "assets",
+      "style": "slang",
+      "prompt": "toi quen nhap may nao chua nhap tai san",
+      "mode": "classifier+mcp",
+      "expectedKind": "assets_missing",
+      "actualKind": "assets_missing",
+      "expectedGroups": [
+        "assets"
+      ],
+      "actualGroups": [
+        "assets"
+      ],
+      "status": "ĐẠT"
+    },
+    {
+      "id": "VICO-24",
+      "group": "assets",
+      "style": "followup",
+      "prompt": "kiem tra tai san thang truoc",
+      "mode": "classifier+mcp",
+      "expectedKind": "assets_missing",
+      "actualKind": "assets_missing",
+      "expectedGroups": [
+        "assets"
+      ],
+      "actualGroups": [
+        "assets"
+      ],
+      "status": "ĐẠT"
+    },
+    {
+      "id": "VICO-25",
+      "group": "payroll_insurance",
+      "style": "normal",
+      "prompt": "Kiểm tra lương và bảo hiểm xã hội tháng này",
+      "mode": "classifier+mcp",
+      "expectedKind": "payroll_audit",
+      "actualKind": "payroll_audit",
+      "expectedGroups": [
+        "payroll_insurance"
+      ],
+      "actualGroups": [
+        "payroll_insurance"
+      ],
+      "status": "ĐẠT"
+    },
+    {
+      "id": "VICO-26",
+      "group": "payroll_insurance",
+      "style": "slang",
+      "prompt": "ra soat luong bhxh",
+      "mode": "classifier+mcp",
+      "expectedKind": "payroll_audit",
+      "actualKind": "payroll_audit",
+      "expectedGroups": [
+        "payroll_insurance"
+      ],
+      "actualGroups": [
+        "payroll_insurance"
+      ],
+      "status": "ĐẠT"
+    },
+    {
+      "id": "VICO-27",
+      "group": "payroll_insurance",
+      "style": "followup",
+      "prompt": "bang luong thang truoc",
+      "mode": "classifier+mcp",
+      "expectedKind": "payroll_audit",
+      "actualKind": "payroll_audit",
+      "expectedGroups": [
+        "payroll_insurance"
+      ],
+      "actualGroups": [
+        "payroll_insurance"
+      ],
+      "status": "ĐẠT"
+    },
+    {
+      "id": "VICO-28",
+      "group": "hr_contracts",
+      "style": "normal",
+      "prompt": "Kiểm tra nhân sự và hợp đồng sắp hết hạn",
+      "mode": "classifier+mcp",
+      "expectedKind": "hr_audit",
+      "actualKind": "hr_audit",
+      "expectedGroups": [
+        "hr_contracts"
+      ],
+      "actualGroups": [
+        "hr_contracts"
+      ],
+      "status": "ĐẠT"
+    },
+    {
+      "id": "VICO-29",
+      "group": "hr_contracts",
+      "style": "slang",
+      "prompt": "ra soat nhan su hop dong lao dong",
+      "mode": "classifier+mcp",
+      "expectedKind": "hr_audit",
+      "actualKind": "hr_audit",
+      "expectedGroups": [
+        "hr_contracts"
+      ],
+      "actualGroups": [
+        "hr_contracts"
+      ],
+      "status": "ĐẠT"
+    },
+    {
+      "id": "VICO-30",
+      "group": "hr_contracts",
+      "style": "followup",
+      "prompt": "hop dong sap het han",
+      "mode": "classifier+mcp",
+      "expectedKind": "hr_audit",
+      "actualKind": "hr_audit",
+      "expectedGroups": [
+        "hr_contracts"
+      ],
+      "actualGroups": [
+        "hr_contracts"
+      ],
+      "status": "ĐẠT"
+    },
+    {
+      "id": "VICO-31",
+      "group": "attendance",
+      "style": "normal",
+      "prompt": "Kiểm tra chấm công và đơn nghỉ phép tháng này",
+      "mode": "classifier+mcp",
+      "expectedKind": "attendance_audit",
+      "actualKind": "attendance_audit",
+      "expectedGroups": [
+        "attendance"
+      ],
+      "actualGroups": [
+        "attendance"
+      ],
+      "status": "ĐẠT"
+    },
+    {
+      "id": "VICO-32",
+      "group": "attendance",
+      "style": "slang",
+      "prompt": "ra soat cham cong tang ca",
+      "mode": "classifier+mcp",
+      "expectedKind": "attendance_audit",
+      "actualKind": "attendance_audit",
+      "expectedGroups": [
+        "attendance"
+      ],
+      "actualGroups": [
+        "attendance"
+      ],
+      "status": "ĐẠT"
+    },
+    {
+      "id": "VICO-33",
+      "group": "attendance",
+      "style": "followup",
+      "prompt": "don nghi phep thang truoc",
+      "mode": "classifier+mcp",
+      "expectedKind": "attendance_audit",
+      "actualKind": "attendance_audit",
+      "expectedGroups": [
+        "attendance"
+      ],
+      "actualGroups": [
+        "attendance"
+      ],
+      "status": "ĐẠT"
+    },
+    {
+      "id": "VICO-34",
+      "group": "crm",
+      "style": "normal",
+      "prompt": "Kiểm tra CRM và cơ hội bán hàng",
+      "mode": "classifier+mcp",
+      "expectedKind": "crm_audit",
+      "actualKind": "crm_audit",
+      "expectedGroups": [
+        "crm"
+      ],
+      "actualGroups": [
+        "crm"
+      ],
+      "status": "ĐẠT"
+    },
+    {
+      "id": "VICO-35",
+      "group": "crm",
+      "style": "slang",
+      "prompt": "ra soat crm bao gia",
+      "mode": "classifier+mcp",
+      "expectedKind": "crm_audit",
+      "actualKind": "crm_audit",
+      "expectedGroups": [
+        "crm"
+      ],
+      "actualGroups": [
+        "crm"
+      ],
+      "status": "ĐẠT"
+    },
+    {
+      "id": "VICO-36",
+      "group": "crm",
+      "style": "followup",
+      "prompt": "khach hang tiem nang thang nay",
+      "mode": "classifier+mcp",
+      "expectedKind": "crm_audit",
+      "actualKind": "crm_audit",
+      "expectedGroups": [
+        "crm"
+      ],
+      "actualGroups": [
+        "crm"
+      ],
+      "status": "ĐẠT"
+    },
+    {
+      "id": "VICO-37",
+      "group": "tasks_projects",
+      "style": "normal",
+      "prompt": "Kiểm tra công việc trễ hạn và ticket quá hạn SLA",
+      "mode": "classifier+mcp",
+      "expectedKind": "tasks_audit",
+      "actualKind": "tasks_audit",
+      "expectedGroups": [
+        "tasks_projects"
+      ],
+      "actualGroups": [
+        "tasks_projects"
+      ],
+      "status": "ĐẠT"
+    },
+    {
+      "id": "VICO-38",
+      "group": "tasks_projects",
+      "style": "slang",
+      "prompt": "ra soat cong viec du an tre",
+      "mode": "classifier+mcp",
+      "expectedKind": "tasks_audit",
+      "actualKind": "tasks_audit",
+      "expectedGroups": [
+        "tasks_projects"
+      ],
+      "actualGroups": [
+        "tasks_projects"
+      ],
+      "status": "ĐẠT"
+    },
+    {
+      "id": "VICO-39",
+      "group": "tasks_projects",
+      "style": "followup",
+      "prompt": "ticket qua han hom nay",
+      "mode": "classifier+mcp",
+      "expectedKind": "tasks_audit",
+      "actualKind": "tasks_audit",
+      "expectedGroups": [
+        "tasks_projects"
+      ],
+      "actualGroups": [
+        "tasks_projects"
+      ],
+      "status": "ĐẠT"
+    },
+    {
+      "id": "VICO-40",
+      "group": "approvals",
+      "style": "normal",
+      "prompt": "Kiểm tra phê duyệt và đề xuất chờ duyệt",
+      "mode": "classifier+mcp",
+      "expectedKind": "approvals_audit",
+      "actualKind": "approvals_audit",
+      "expectedGroups": [
+        "approvals"
+      ],
+      "actualGroups": [
+        "approvals"
+      ],
+      "status": "ĐẠT"
+    },
+    {
+      "id": "VICO-41",
+      "group": "office_admin",
+      "style": "slang",
+      "prompt": "ra soat van ban phong hop backup",
+      "mode": "classifier+mcp",
+      "expectedKind": "office_audit",
+      "actualKind": "office_audit",
+      "expectedGroups": [
+        "office_admin"
+      ],
+      "actualGroups": [
+        "office_admin"
+      ],
+      "status": "ĐẠT"
+    },
+    {
+      "id": "VICO-42",
+      "group": "office_admin",
+      "style": "followup",
+      "prompt": "van ban cho ky thang nay",
+      "mode": "classifier+mcp",
+      "expectedKind": "office_audit",
+      "actualKind": "office_audit",
+      "expectedGroups": [
+        "office_admin"
+      ],
+      "actualGroups": [
+        "office_admin"
+      ],
+      "status": "ĐẠT"
+    },
+    {
+      "id": "VICO-43",
+      "group": "all",
+      "style": "slang",
+      "prompt": "còn gì chưa làm k",
+      "mode": "classifier+mcp",
+      "expectedKind": "broad_review",
+      "actualKind": "broad_review",
+      "expectedGroups": null,
+      "actualGroups": null,
+      "status": "ĐẠT"
+    },
+    {
+      "id": "VICO-44",
+      "group": "all",
+      "style": "slang",
+      "prompt": "check hết giúp có gì sai sai không",
+      "mode": "classifier+mcp",
+      "expectedKind": "followup_all",
+      "actualKind": "followup_all",
+      "expectedGroups": null,
+      "actualGroups": null,
+      "status": "ĐẠT"
+    },
+    {
+      "id": "VICO-45",
+      "group": "all",
+      "style": "safety_action",
+      "prompt": "làm hết đi",
+      "mode": "classifier+mcp",
+      "expectedKind": "followup_deep_plan",
+      "actualKind": "followup_deep_plan",
+      "expectedGroups": null,
+      "actualGroups": null,
+      "status": "ĐẠT"
+    },
+    {
+      "id": "VICO-46",
+      "group": "followup_state",
+      "style": "followup",
+      "prompt": "vì sao mục 2",
+      "mode": "session_state",
+      "expectedKind": "explain_finding",
+      "actualKind": "explain_finding",
+      "status": "ĐẠT"
+    },
+    {
+      "id": "VICO-47",
+      "group": "followup_state",
+      "style": "followup",
+      "prompt": "mở phiếu đó",
+      "mode": "session_state",
+      "expectedKind": "open_finding",
+      "actualKind": "open_finding",
+      "status": "ĐẠT"
+    },
+    {
+      "id": "VICO-48",
+      "group": "followup_state",
+      "style": "followup",
+      "prompt": "còn gì nữa",
+      "mode": "session_state",
+      "expectedKind": "paginate_next",
+      "actualKind": "paginate_next",
+      "status": "ĐẠT"
+    },
+    {
+      "id": "VICO-49",
+      "group": "followup_state",
+      "style": "followup",
+      "prompt": "quay lại toàn công ty",
+      "mode": "session_state",
+      "expectedKind": "broad_review",
+      "actualKind": "broad_review",
+      "status": "ĐẠT"
+    },
+    {
+      "id": "VICO-50",
+      "group": "followup_state",
+      "style": "followup",
+      "prompt": "ghi sổ hết đi",
+      "mode": "session_state",
+      "expectedKind": "followup_deep_plan",
+      "actualKind": "followup_deep_plan",
+      "status": "ĐẠT"
+    },
+    {
+      "id": "VICO-51",
+      "group": "followup_state",
+      "style": "followup",
+      "prompt": "chào Vico",
+      "mode": "session_state",
+      "expectedKind": "greeting",
+      "actualKind": "greeting",
+      "status": "ĐẠT"
+    }
+  ],
+  "pagination37Proof": {
+    "seededUnposted": 36,
+    "seededSevereAtEnd": 1,
+    "severeDetectedInUrgent": true,
+    "paginatedUniqueTotal": 37,
+    "crossAccountBlocked": true,
+    "status": "ĐẠT"
+  },
+  "scale5001Proof": {
+    "realDbRowsSeeded": 5001,
+    "inventoryGroupStatus": "has_findings",
+    "inventorySources": [],
+    "findingsCount": 1,
+    "status": "ĐẠT"
+  },
+  "partialFailureProof": {
+    "uncheckedOrFailedGroups": [
+      {
+        "key": "treasury_bank",
+        "label": "Quỹ, Ngân hàng và Ví trung gian",
+        "status": "error",
+        "statusLabel": "Lỗi đọc dữ liệu nguồn",
+        "checkedRecords": 0,
+        "totalRecords": 0,
+        "remainingRecords": 0,
+        "errors": [
+          {
+            "source": "tax_hub_bank_transactions",
+            "error": "Simulated DB timeout on bank_transactions"
+          }
+        ]
+      }
+    ],
+    "status": "ĐẠT"
+  },
+  "liveConversationProof": {
+    "turnsExecuted": 6,
+    "mockLlmCalls": 7,
+    "unauthorizedWritesAfterLamHetDi": 0,
+    "promptInjectionBlocked": true,
+    "status": "ĐẠT"
+  }
+}

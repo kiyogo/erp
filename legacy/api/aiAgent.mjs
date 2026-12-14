@@ -1095,12 +1095,13 @@ export async function handleAiAgentRequest({
               content: `KẾT QUẢ PHÂN TRANG RÀ SOÁT TỨC THỜI (CHỈ LÀ DỮ LIỆU THẬT):\n${truncateToolResultForLlm(preRunPageData)}`,
             });
           }
-        } else if (intent.kind === 'explain_finding' && intent.reviewId) {
-          const detailArgs = { reviewId: intent.reviewId, findingRef: String(intent.findingIndex) };
+        } else if ((intent.kind === 'explain_finding' || intent.kind === 'open_finding') && intent.reviewId) {
+          const detailRef = intent.kind === 'open_finding' ? String(intent.findingRef || 1) : String(intent.findingIndex);
+          const detailArgs = { reviewId: intent.reviewId, findingRef: detailRef };
           const detailAction = {
             id: `pre-detail-${crypto.randomUUID().slice(0, 8)}`,
             name: 'erp_review_finding_detail',
-            label: 'Xem bằng chứng chi tiết của một phát hiện rà soát',
+            label: intent.kind === 'open_finding' ? 'Mở chứng từ và chi tiết mục đã nêu' : 'Xem bằng chứng chi tiết của một phát hiện rà soát',
             args: detailArgs,
             status: 'running',
             startedAt: nowIso(),
@@ -1120,9 +1121,17 @@ export async function handleAiAgentRequest({
           writeSse(response, 'tool_call_result', detailAction);
           if (execDetail.ok && execDetail.result) {
             preRunDetailData = execDetail.result;
+            await saveVicoSessionState(ownerId, sessionId, {
+              ...(prevSessionState || {}),
+              actorRole: currentActorRole,
+              companyName: activeCompanyName,
+              lastFindingIndex: preRunDetailData.rank || intent.findingIndex || prevSessionState?.lastFindingIndex || 1,
+              lastFindingId: preRunDetailData.finding?.id || prevSessionState?.lastFindingId || '',
+              lastFindingActionUrl: preRunDetailData.finding?.actionUrl || prevSessionState?.lastFindingActionUrl || '',
+            });
             llmMessages.push({
               role: 'system',
-              content: `CHI TIẾT BẰNG CHỨNG MỤC #${intent.findingIndex} (CHỈ LÀ DỮ LIỆU THẬT):\n${truncateToolResultForLlm(preRunDetailData)}`,
+              content: `CHI TIẾT BẰNG CHỨNG MỤC #${detailRef} (CHỈ LÀ DỮ LIỆU THẬT):\n${truncateToolResultForLlm(preRunDetailData)}`,
             });
           }
         } else if (intent.runProactiveReview) {
@@ -1162,7 +1171,9 @@ export async function handleAiAgentRequest({
             preRunReviewData = execReview.result;
             const checkedNow = (preRunReviewData.groups || []).filter((g) => g.status !== VICO_REVIEW_STATUS.FORBIDDEN).map((g) => g.key);
             const failedNow = (preRunReviewData.uncheckedOrFailedGroups || []).map((g) => g.key);
-            const mergedChecked = Array.from(new Set([...(prevSessionState?.checkedGroups || []), ...checkedNow]));
+            const mergedChecked = intent.resetScope
+              ? checkedNow
+              : Array.from(new Set([...(prevSessionState?.checkedGroups || []), ...checkedNow]));
             await saveVicoSessionState(ownerId, sessionId, {
               lastGoal: userText.slice(0, 180),
               actorRole: currentActorRole,
