@@ -2942,7 +2942,7 @@ export async function runWorkspaceReview(db, {
       const [docsRes, entDocsRes, roomsRes, backupsRes] = await Promise.all([
         safeQueryAll(db, 'documents', 'SELECT id, title, settings_json, updated_at FROM documents WHERE deleted_at IS NULL ORDER BY updated_at DESC LIMIT 2000', [], { maxRows: 2000, deadlineMs }, overrides),
         safeCollectionAll(db, 'enterprise_documents', colOpts, overrides),
-        safeCollectionAll(db, 'meeting_room_bookings', colOpts, overrides),
+        safeCollectionAll(db, 'room_bookings', colOpts, overrides),
         safeCollectionAll(db, 'admin_backups', { ...colOpts, maxRows: 100 }, overrides),
       ]);
       track(docsRes); track(entDocsRes); track(roomsRes); track(backupsRes);

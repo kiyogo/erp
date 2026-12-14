@@ -21,11 +21,11 @@
 
 | Wave | Scope | Status | Commit | Next Step |
 |---|---|---|---|---|
-| Wave 0 | Branch setup, environment check, baseline tests, parallel deep audit | IN PROGRESS | `5869b05` | Collect subagent audit reports, start Wave 1 |
-| Wave 1 | P9-001 (Asset Draft), P9-002 (E-Invoice Webhooks), P9-003 (Responsive & A11y) | PENDING | - | Repro red -> fix product + tests -> verify green |
-| Wave 2 | Full AST + Chromium inventory (`inventory.csv`), Reference/Dropdown/`+` sync fixes | PENDING | - | Generate `inventory.csv`, fix fake/dead/un-synced controls |
-| Wave 3 | Cross-module flows (Sec 5) & Finance 133 + 65 routes + legal checks (Sec 6) | PENDING | - | Generate `finance-133.csv` & `finance-routes.csv` |
-| Wave 4 | Vico 42+ conversational suite (Sec 7), Legacy DB/Backup/Restore & Perf (Sec 8) | PENDING | - | Generate `vico-cases.json` & `restore.md` |
+| Wave 0 | Branch setup, environment check, baseline tests, parallel deep audit | DONE | `5869b05` | Completed |
+| Wave 1 | P9-001 (Asset Draft), P9-002 (E-Invoice Webhooks), P9-003 (Responsive & A11y) | DONE | `45a5177` | Verified PG18 + SQLite + Chromium + mutation proofs |
+| Wave 2 | Full AST + Chromium inventory (`inventory.csv`), Reference/Dropdown/`+` sync fixes | DONE | `96e49f2` | 911 inventory rows, 0 TS errors, 296/296 Web tests + Vite build |
+| Wave 3 | Cross-module flows (Sec 5) & Finance 133 + 65 routes + legal checks (Sec 6) + 15 MCP/Vico scope fixes | DONE | Wave 3 commit | 133/133 PG18 + 22 priority PG18 + 6/6 cross-module PASS; starting Wave 4 |
+| Wave 4 | Vico 42+ conversational suite (Sec 7), Legacy DB/Backup/Restore to 3rd DB & Perf (Sec 8) | IN PROGRESS | - | Generate `vico-cases.json` & `restore.md` |
 | Wave 5 | Anti-false-pass test audit (Sec 9), Final full regression on final commit, `docs/phase9` integrity validator & handover | PENDING | - | Generate `run-summary.json`, `handover.md` |
 
 ## Resume Command

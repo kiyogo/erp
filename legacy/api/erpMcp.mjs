@@ -2508,7 +2508,7 @@ export const ERP_MCP_TOOLS = [
         limit: { type: 'number' },
       },
     },
-    handler: async (args) => queryMultipleScopes(['finance_inventory_items', 'finance_inventory_transactions', 'warehouse_locations'], args.search, args.limit),
+    handler: async (args) => queryMultipleScopes(['finance_inventory', 'finance_inventory_transactions', 'finance_inventory_locations'], args.search, args.limit),
   },
   {
     name: 'finance_budgets_and_loans',
@@ -2660,7 +2660,7 @@ export const ERP_MCP_TOOLS = [
         limit: { type: 'number' },
       },
     },
-    handler: async (args) => queryMultipleScopes(['business_org_units', 'org_units', 'business_travel', 'hr_departments'], args.search, args.limit),
+    handler: async (args) => queryMultipleScopes(['business_org_units', 'business_travels', 'dropdown_positions'], args.search, args.limit),
   },
   {
     name: 'hr_list_recruitment_training_rewards',
@@ -2676,12 +2676,12 @@ export const ERP_MCP_TOOLS = [
     },
     handler: async (args) => queryMultipleScopes([
       'hr_job_openings',
-      'hr_candidates',
-      'hr_onboarding',
-      'hr_training',
+      'hr_recruitment_candidates',
+      'hr_onboarding_tasks',
+      'hr_training_courses',
       'hr_performance_reviews',
       'hr_rewards',
-      'hr_disciplines',
+      'hr_employee_history',
     ], args.search, args.limit),
   },
 
@@ -2698,7 +2698,7 @@ export const ERP_MCP_TOOLS = [
         limit: { type: 'number' },
       },
     },
-    handler: async (args) => queryMultipleScopes(['social_insurance', 'bhxh_records', 'hr_social_insurance'], args.search, args.limit),
+    handler: async (args) => queryMultipleScopes(['insurance_adjustments', 'insurance_regimes'], args.search, args.limit),
   },
   {
     name: 'attendance_get_timesheet_and_shifts',
@@ -2715,7 +2715,7 @@ export const ERP_MCP_TOOLS = [
     handler: async (args, context) => {
       const [holidays, collections] = await Promise.all([
         callInternalErpApi(context, { method: 'GET', path: '/attendance/holidays' }).catch(() => ({ data: [] })),
-        queryMultipleScopes(['attendance_shifts', 'attendance_schedules', 'attendance_logs', 'attendance_leave_requests', 'attendance_overtime'], args.search, 30),
+        queryMultipleScopes(['attendance_shifts', 'attendance_shift_assignments', 'attendance_raw_data', 'leave_requests', 'attendance_overtime', 'attendance_timesheet_summary'], args.search, 30),
       ]);
       return { holidays, ...collections };
     },
@@ -3061,7 +3061,7 @@ export const ERP_MCP_TOOLS = [
         search: { type: 'string' },
       },
     },
-    handler: async (args) => queryMultipleScopes(['meeting_rooms', 'meeting_room_bookings'], args.search, 40),
+    handler: async (args) => queryMultipleScopes(['meeting_rooms', 'room_bookings'], args.search, 40),
   },
   {
     name: 'services_list_sla',
@@ -3074,7 +3074,7 @@ export const ERP_MCP_TOOLS = [
         search: { type: 'string' },
       },
     },
-    handler: async (args) => queryMultipleScopes(['enterprise_services', 'sla_agreements'], args.search, 40),
+    handler: async (args) => queryMultipleScopes(['enterprise_services', 'services_sla'], args.search, 40),
   },
 
   // ======================== 8. DOCUMENTS & FILES ========================
@@ -3141,7 +3141,7 @@ export const ERP_MCP_TOOLS = [
         limit: { type: 'number' },
       },
     },
-    handler: async (args) => queryMultipleScopes(['tickets', 'helpdesk_tickets', 'incidents'], args.search, args.limit),
+    handler: async (args) => queryMultipleScopes(['tickets', 'ticket_incidents'], args.search, args.limit),
   },
   {
     name: 'tasks_list_and_create',
@@ -3192,7 +3192,7 @@ export const ERP_MCP_TOOLS = [
         search: { type: 'string' },
       },
     },
-    handler: async (args) => queryMultipleScopes(['plans', 'strategic_roadmap', 'okrs', 'plan_milestones'], args.search, 40),
+    handler: async (args) => queryMultipleScopes(['plan_reports', 'strategic_roadmap', 'okrs', 'plan_milestones'], args.search, 40),
   },
 
   // ======================== 10. NOTIFICATIONS, CHAT, ADMIN, SETTINGS ========================
@@ -3304,7 +3304,7 @@ export const ERP_MCP_TOOLS = [
         search: { type: 'string' },
       },
     },
-    handler: async (args) => queryMultipleScopes(['digital_signatures', 'digital_certificates'], args.search, 30),
+    handler: async (args) => queryMultipleScopes(['finance_digital_signatures', 'employee_digisigs', 'employee_signing_logs'], args.search, 30),
   },
   {
     name: 'finance_vat_three_way_reconcile',

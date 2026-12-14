@@ -904,7 +904,7 @@ export function createExtendedMcpTools({ callInternalErpApi, queryCollectionScop
       handler: async (args, context) => {
         const [foreign, scopes] = await Promise.all([
           callInternalErpApi(context, { method: 'GET', path: '/hr/foreign-workers/report' }).catch(() => null),
-          queryMultipleScopes(['hr_headcount', 'hr_certificates', 'hr_uniforms', 'hr_history'], args.search || '', 30),
+          queryMultipleScopes(['hr_headcount_quotas', 'hr_certificates', 'hr_uniforms', 'hr_employee_history'], args.search || '', 30),
         ]);
         return { foreignWorkers: foreign, ...scopes };
       },
@@ -945,10 +945,11 @@ export function createExtendedMcpTools({ callInternalErpApi, queryCollectionScop
         required: ['action', 'data'],
       },
       handler: async (args, context) => {
+        const scope = args.target === 'regimes' ? 'insurance_regimes' : 'insurance_adjustments';
         if (args.action === 'update' && args.recordKey) {
-          return callInternalErpApi(context, { method: 'PATCH', path: `/collections/social_insurance/${encodeURIComponent(args.recordKey)}`, body: { patch: args.data } });
+          return callInternalErpApi(context, { method: 'PATCH', path: `/collections/${scope}/${encodeURIComponent(args.recordKey)}`, body: { patch: args.data } });
         }
-        return callInternalErpApi(context, { method: 'POST', path: '/collections/social_insurance', body: { record: { key: crypto.randomUUID(), ...args.data } } });
+        return callInternalErpApi(context, { method: 'POST', path: `/collections/${scope}`, body: { record: { key: crypto.randomUUID(), ...args.data } } });
       },
     },
 
@@ -991,7 +992,7 @@ export function createExtendedMcpTools({ callInternalErpApi, queryCollectionScop
       handler: async (args, context) => {
         if (args.action === 'add_loyalty') return callInternalErpApi(context, { method: 'POST', path: '/crm/loyalty/entries', body: args.body || {} });
         if (args.action === 'close_commissions') return callInternalErpApi(context, { method: 'POST', path: '/crm/commissions/close', body: args.body || {} });
-        return queryMultipleScopes(['crm_promotions', 'crm_feedback', 'supplier_evaluations'], args.search || '', 30);
+        return queryMultipleScopes(['crm_promotions', 'crm_feedback', 'crm_supplier_evaluations'], args.search || '', 30);
       },
     },
 
@@ -1054,8 +1055,19 @@ export function createExtendedMcpTools({ callInternalErpApi, queryCollectionScop
       },
       handler: async (args, context) => callInternalErpApi(context, {
         method: 'POST',
-        path: '/collections/meeting_room_bookings',
-        body: { record: { key: crypto.randomUUID(), ...args, status: 'Đã đặt', createdAt: nowIso() } },
+        path: '/collections/room_bookings',
+        body: {
+          record: {
+            key: crypto.randomUUID(),
+            roomName: args.roomName,
+            meetingTitle: args.title,
+            date: args.date,
+            timeSlot: args.timeSlot,
+            participantsCount: Math.max(1, Number(args.attendees) || 2),
+            status: 'Đã xác nhận',
+            createdAt: nowIso(),
+          },
+        },
       }),
     },
     {
