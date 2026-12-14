@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48" fill="none">
+<defs>
+
+    <linearGradient id="fzp1" x1="9" y1="6" x2="39" y2="42" gradientUnits="userSpaceOnUse"><stop stop-color="#FDE047"/><stop offset="1" stop-color="#D97706"/></linearGradient>
+  
+</defs>
+
+    <rect x="9" y="6" width="30" height="36" rx="5" fill="url(#fzp1)"/>
+    <rect x="21.5" y="6" width="5" height="22" fill="#92400E" fill-opacity="0.35"/>
+    <rect x="20.5" y="25" width="7" height="7" rx="1.8" fill="#FFFFFF"/>
+  
+</svg>

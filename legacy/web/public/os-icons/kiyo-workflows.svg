@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48" fill="none">
+<defs>
+
+    <linearGradient id="wf1" x1="7" y1="8" x2="39" y2="36" gradientUnits="userSpaceOnUse"><stop stop-color="#A78BFA"/><stop offset="0.55" stop-color="#7C3AED"/><stop offset="1" stop-color="#4F46E5"/></linearGradient>
+    <linearGradient id="wf2" x1="25" y1="25" x2="43" y2="43" gradientUnits="userSpaceOnUse"><stop stop-color="#34D399"/><stop offset="1" stop-color="#059669"/></linearGradient>
+  
+</defs>
+
+    <rect x="7" y="8" width="30" height="28" rx="6" fill="url(#wf1)"/>
+    <rect x="7.8" y="8.8" width="28.4" height="26.4" rx="5.2" stroke="#FFFFFF" stroke-opacity="0.32" stroke-width="1"/>
+    <path d="M15 17H28M15 24H24M22 17V24" stroke="#FFFFFF" stroke-opacity="0.72" stroke-width="2" stroke-linecap="round"/>
+    <circle cx="15" cy="17" r="3" fill="#FFFFFF"/>
+    <circle cx="29" cy="17" r="3" fill="#DDD6FE"/>
+    <circle cx="15" cy="24" r="3" fill="#DDD6FE"/>
+    <circle cx="34" cy="33" r="9.5" fill="url(#wf2)"/>
+    <path d="M29.8 33L32.6 35.8L38.4 30" stroke="#FFFFFF" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/>
+  
+</svg>

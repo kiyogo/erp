@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48" fill="none">
+<defs>
+
+    <linearGradient id="st1" x1="6" y1="6" x2="23" y2="23" gradientUnits="userSpaceOnUse"><stop stop-color="#38BDF8"/><stop offset="1" stop-color="#0284C7"/></linearGradient>
+    <linearGradient id="st2" x1="25" y1="6" x2="42" y2="23" gradientUnits="userSpaceOnUse"><stop stop-color="#2DD4BF"/><stop offset="1" stop-color="#009688"/></linearGradient>
+    <linearGradient id="st3" x1="6" y1="25" x2="23" y2="42" gradientUnits="userSpaceOnUse"><stop stop-color="#0EA5E9"/><stop offset="1" stop-color="#0369A1"/></linearGradient>
+    <linearGradient id="st4" x1="25" y1="25" x2="42" y2="42" gradientUnits="userSpaceOnUse"><stop stop-color="#14B8A6"/><stop offset="1" stop-color="#0F766E"/></linearGradient>
+    <linearGradient id="stg" x1="6" y1="6" x2="42" y2="26" gradientUnits="userSpaceOnUse"><stop stop-color="#FFFFFF" stop-opacity="0.38"/><stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/></linearGradient>
+  
+</defs>
+
+    <rect x="6" y="6" width="16.5" height="16.5" rx="3.5" fill="url(#st1)"/>
+    <rect x="25.5" y="6" width="16.5" height="16.5" rx="3.5" fill="url(#st2)"/>
+    <rect x="6" y="25.5" width="16.5" height="16.5" rx="3.5" fill="url(#st3)"/>
+    <rect x="25.5" y="25.5" width="16.5" height="16.5" rx="3.5" fill="url(#st4)"/>
+    <rect x="6.5" y="6.5" width="15.5" height="15.5" rx="3" stroke="url(#stg)" stroke-width="1"/>
+    <rect x="26" y="6.5" width="15.5" height="15.5" rx="3" stroke="url(#stg)" stroke-width="1"/>
+    <rect x="6.5" y="26" width="15.5" height="15.5" rx="3" stroke="url(#stg)" stroke-width="1"/>
+    <rect x="26" y="26" width="15.5" height="15.5" rx="3" stroke="url(#stg)" stroke-width="1"/>
+  
+</svg>

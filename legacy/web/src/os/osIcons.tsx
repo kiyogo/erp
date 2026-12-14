@@ -4,6 +4,11 @@ export type OsAppIconId =
   | 'kiyovn'
   | 'dashboard'
   | 'files'
+  | 'office'
+  | 'word'
+  | 'excel'
+  | 'slides'
+  | 'browser'
   | 'finance'
   | 'hr'
   | 'attendance'
@@ -39,6 +44,7 @@ export type OsFileIconKind =
   | 'drive'
   | 'drive-shared'
   | 'folder'
+  | 'folder-desktop'
   | 'folder-system'
   | 'folder-docs'
   | 'folder-media'
@@ -46,6 +52,7 @@ export type OsFileIconKind =
   | 'pdf'
   | 'word'
   | 'excel'
+  | 'ppt'
   | 'image'
   | 'video'
   | 'zip'
@@ -53,60 +60,68 @@ export type OsFileIconKind =
   | 'file';
 
 /**
- * 100% Authentic Windows 11 Official Fluent App Icons (win11React + Win11-icon-theme)
+ * 100% Original Custom-Crafted KIYOVN Fluent 3D Vector SVG Icons
+ * Zero copied proprietary OS bitmaps, zero black outlines.
  */
 const APP_ICON_PATHS: Record<string, string> = {
-  kiyovn: '/os-icons/win11-start.png',
-  dashboard: '/os-icons/win11-widgets.png',
-  files: '/os-icons/win11-explorer.png',
-  finance: '/os-icons/win11-finance.png',
-  hr: '/os-icons/win11-people.png',
-  insurance: '/os-icons/win11-shield.png',
-  attendance: '/os-icons/win11-clock.png',
-  crm: '/os-icons/win11-crm.png',
-  assets: '/os-icons/win11-thispc.png',
-  plans: '/os-icons/win11-calendar.png',
-  workflows: '/os-icons/win11-workflows.png',
-  operations: '/os-icons/win11-operations.png',
-  documents: '/os-icons/win11-documents.png',
-  business: '/os-icons/win11-business.png',
-  digisig: '/os-icons/win11-shield.png',
-  chat: '/os-icons/win11-chat.png',
-  ai: '/os-icons/win11-copilot.svg',
-  reports: '/os-icons/win11-reports.png',
-  admin: '/os-icons/win11-admin.png',
-  notifications: '/os-icons/win11-notifications.png',
-  settings: '/os-icons/win11-settings.png',
-  'meeting-rooms': '/os-icons/win11-operations.png',
-  services: '/os-icons/win11-operations.png',
-  tickets: '/os-icons/win11-operations.png',
-  'emp-home': '/os-icons/win11-emp-home.png',
-  'emp-profile': '/os-icons/win11-emp-profile.png',
-  'emp-payslip': '/os-icons/win11-finance.png',
-  'emp-contracts': '/os-icons/win11-folder-docs.png',
-  'emp-leaves': '/os-icons/win11-clock.png',
-  'emp-overtime': '/os-icons/win11-clock.png',
-  'emp-proposals': '/os-icons/win11-todo.png',
+  kiyovn: '/os-icons/kiyo-start.svg',
+  dashboard: '/os-icons/kiyo-dashboard.svg',
+  files: '/os-icons/kiyo-files.svg',
+  office: '/os-icons/kiyo-office.svg',
+  word: '/os-icons/kiyo-word.svg',
+  excel: '/os-icons/kiyo-excel.svg',
+  slides: '/os-icons/kiyo-slides.svg',
+  browser: '/os-icons/kiyo-browser.svg',
+  finance: '/os-icons/kiyo-finance.svg',
+  hr: '/os-icons/kiyo-hr.svg',
+  insurance: '/os-icons/kiyo-insurance.svg',
+  attendance: '/os-icons/kiyo-attendance.svg',
+  crm: '/os-icons/kiyo-crm.svg',
+  assets: '/os-icons/kiyo-assets.svg',
+  plans: '/os-icons/kiyo-plans.svg',
+  workflows: '/os-icons/kiyo-workflows.svg',
+  operations: '/os-icons/kiyo-operations.svg',
+  documents: '/os-icons/kiyo-documents.svg',
+  business: '/os-icons/kiyo-business.svg',
+  digisig: '/os-icons/kiyo-insurance.svg',
+  chat: '/os-icons/kiyo-chat.svg',
+  ai: '/os-icons/kiyo-ai.svg',
+  reports: '/os-icons/kiyo-reports.svg',
+  admin: '/os-icons/kiyo-admin.svg',
+  notifications: '/os-icons/kiyo-notifications.svg',
+  settings: '/os-icons/kiyo-settings.svg',
+  'meeting-rooms': '/os-icons/kiyo-operations.svg',
+  services: '/os-icons/kiyo-operations.svg',
+  tickets: '/os-icons/kiyo-operations.svg',
+  'emp-home': '/os-icons/kiyo-emp-home.svg',
+  'emp-profile': '/os-icons/kiyo-emp-profile.svg',
+  'emp-payslip': '/os-icons/kiyo-finance.svg',
+  'emp-contracts': '/os-icons/kiyo-folder-docs.svg',
+  'emp-leaves': '/os-icons/kiyo-attendance.svg',
+  'emp-overtime': '/os-icons/kiyo-attendance.svg',
+  'emp-proposals': '/os-icons/kiyo-todo.svg',
 };
 
 const FILE_ICON_PATHS: Record<OsFileIconKind, string> = {
-  'this-pc': '/os-icons/win11-thispc.png',
-  'quick-access': '/os-icons/win11-quick-access.png',
-  drive: '/os-icons/win11-drive.png',
-  'drive-shared': '/os-icons/win11-drive-cloud.png',
-  folder: '/os-icons/win11-folder.png',
-  'folder-system': '/os-icons/win11-folder-system.png',
-  'folder-docs': '/os-icons/win11-folder-docs.png',
-  'folder-media': '/os-icons/win11-folder-media.png',
-  'folder-sheets': '/os-icons/win11-folder-sheets.png',
-  pdf: '/os-icons/win11-pdf.svg',
-  word: '/os-icons/win11-word.png',
-  excel: '/os-icons/win11-excel.png',
-  image: '/os-icons/win11-image.png',
-  video: '/os-icons/win11-video.png',
-  zip: '/os-icons/win11-zip.svg',
-  code: '/os-icons/win11-code.svg',
-  file: '/os-icons/win11-file.png',
+  'this-pc': '/os-icons/kiyo-thispc.svg',
+  'quick-access': '/os-icons/kiyo-quick-access.svg',
+  drive: '/os-icons/kiyo-drive.svg',
+  'drive-shared': '/os-icons/kiyo-drive-cloud.svg',
+  folder: '/os-icons/kiyo-folder.svg',
+  'folder-desktop': '/os-icons/kiyo-folder-desktop.svg',
+  'folder-system': '/os-icons/kiyo-folder-system.svg',
+  'folder-docs': '/os-icons/kiyo-folder-docs.svg',
+  'folder-media': '/os-icons/kiyo-folder-media.svg',
+  'folder-sheets': '/os-icons/kiyo-folder-sheets.svg',
+  pdf: '/os-icons/kiyo-file-pdf.svg',
+  word: '/os-icons/kiyo-word.svg',
+  excel: '/os-icons/kiyo-excel.svg',
+  ppt: '/os-icons/kiyo-slides.svg',
+  image: '/os-icons/kiyo-file-image.svg',
+  video: '/os-icons/kiyo-file-video.svg',
+  zip: '/os-icons/kiyo-file-zip.svg',
+  code: '/os-icons/kiyo-file-code.svg',
+  file: '/os-icons/kiyo-file-generic.svg',
 };
 
 interface AppIconProps {
@@ -117,7 +132,7 @@ interface AppIconProps {
 }
 
 export const OsAppIcon: React.FC<AppIconProps> = ({ iconId, size = 40, className, style }) => {
-  const src = APP_ICON_PATHS[iconId] || '/os-icons/win11-settings.png';
+  const src = APP_ICON_PATHS[iconId] || '/os-icons/kiyo-settings.svg';
   return (
     <img
       src={src}
@@ -167,12 +182,14 @@ export const OsFileIcon: React.FC<{ kind: OsFileIconKind; size?: number; style?:
 
 export function inferOsFileIconKind(name: string, type: 'dir' | 'file', isSystem?: boolean): OsFileIconKind {
   if (type === 'dir') {
+    if (name.toLowerCase() === 'desktop') return 'folder-desktop';
     return isSystem ? 'folder-system' : 'folder';
   }
   const ext = (name || '').split('.').pop()?.toLowerCase() || '';
   if (ext === 'pdf') return 'pdf';
-  if (['doc', 'docx', 'rtf'].includes(ext)) return 'word';
-  if (['xls', 'xlsx', 'csv'].includes(ext)) return 'excel';
+  if (['doc', 'docx', 'rtf', 'odt'].includes(ext)) return 'word';
+  if (['xls', 'xlsx', 'csv', 'ods'].includes(ext)) return 'excel';
+  if (['ppt', 'pptx', 'odp'].includes(ext)) return 'ppt';
   if (['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'bmp'].includes(ext)) return 'image';
   if (['mp4', 'webm', 'mov', 'avi', 'mkv'].includes(ext)) return 'video';
   if (['zip', 'rar', '7z', 'tar', 'gz'].includes(ext)) return 'zip';

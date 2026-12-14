@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48" fill="none">
+<defs>
+
+    <linearGradient id="fpd1" x1="9" y1="5" x2="39" y2="43" gradientUnits="userSpaceOnUse"><stop stop-color="#FFFFFF"/><stop offset="1" stop-color="#FEE2E2"/></linearGradient>
+    <linearGradient id="fpd2" x1="10" y1="25" x2="38" y2="39" gradientUnits="userSpaceOnUse"><stop stop-color="#F43F5E"/><stop offset="1" stop-color="#DC2626"/></linearGradient>
+  
+</defs>
+
+    <path d="M10 9.5C10 7 12 5 14.5 5H29L38 14V38.5C38 41 36 43 33.5 43H14.5C12 43 10 41 10 38.5V9.5Z" fill="url(#fpd1)"/>
+    <path d="M29 5L38 14H32C30.3 14 29 12.7 29 11V5Z" fill="#FCA5A5"/>
+    <rect x="12" y="24" width="24" height="12" rx="3" fill="url(#fpd2)"/>
+    <text x="24" y="33" text-anchor="middle" fill="#FFFFFF" font-family="system-ui, sans-serif" font-size="8.5">PDF</text>
+  
+</svg>

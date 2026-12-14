@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48" fill="none">
+<defs>
+
+    <linearGradient id="fdd1" x1="5" y1="10" x2="43" y2="40" gradientUnits="userSpaceOnUse"><stop stop-color="#93C5FD"/><stop offset="1" stop-color="#2563EB"/></linearGradient>
+  
+</defs>
+
+    <path d="M5 13C5 10.5 7 8.5 9.5 8.5H18.5L23.5 12.5H38.5C41 12.5 43 14.5 43 17V35.5C43 38 41 40 38.5 40H9.5C7 40 5 38 5 35.5V13Z" fill="url(#fdd1)"/>
+    <rect x="16" y="21" width="16" height="2.4" rx="1.2" fill="#FFFFFF"/>
+    <rect x="16" y="26" width="16" height="2.4" rx="1.2" fill="#FFFFFF" fill-opacity="0.82"/>
+    <rect x="16" y="31" width="11" height="2.4" rx="1.2" fill="#FFFFFF" fill-opacity="0.68"/>
+  
+</svg>

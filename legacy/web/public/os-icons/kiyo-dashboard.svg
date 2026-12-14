@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48" fill="none">
+<defs>
+
+    <linearGradient id="db1" x1="6" y1="7" x2="23" y2="41" gradientUnits="userSpaceOnUse"><stop stop-color="#38BDF8"/><stop offset="1" stop-color="#0284C7"/></linearGradient>
+    <linearGradient id="db2" x1="25" y1="7" x2="42" y2="23" gradientUnits="userSpaceOnUse"><stop stop-color="#2DD4BF"/><stop offset="1" stop-color="#0D9488"/></linearGradient>
+    <linearGradient id="db3" x1="25" y1="25" x2="42" y2="41" gradientUnits="userSpaceOnUse"><stop stop-color="#818CF8"/><stop offset="1" stop-color="#4F46E5"/></linearGradient>
+  
+</defs>
+
+    <rect x="6" y="7" width="16.5" height="34" rx="4.5" fill="url(#db1)"/>
+    <rect x="9.5" y="12" width="9.5" height="3" rx="1.5" fill="#FFFFFF" fill-opacity="0.9"/>
+    <rect x="9.5" y="18" width="9.5" height="8" rx="2" fill="#FFFFFF" fill-opacity="0.32"/>
+    <rect x="9.5" y="29" width="6.5" height="2.4" rx="1.2" fill="#FFFFFF" fill-opacity="0.72"/>
+    <rect x="9.5" y="33.5" width="9.5" height="2.4" rx="1.2" fill="#FFFFFF" fill-opacity="0.5"/>
+    <rect x="25.5" y="7" width="16.5" height="15.5" rx="4.5" fill="url(#db2)"/>
+    <path d="M29 17.5L32.2 14.3L34.8 16.5L38.8 12" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    <rect x="25.5" y="25.5" width="16.5" height="15.5" rx="4.5" fill="url(#db3)"/>
+    <circle cx="33.75" cy="33.25" r="4.2" fill="#FFFFFF" fill-opacity="0.32"/>
+    <path d="M33.75 29.05A4.2 4.2 0 0 1 37.95 33.25H33.75V29.05Z" fill="#FFFFFF"/>
+  
+</svg>

@@ -33,28 +33,29 @@ interface OsWindowProps {
 
 const TASKBAR_OFFSET = 48;
 
+/** Razor-sharp 10x10 1px Fluent 2 caption glyphs aligned on exact half-pixel grid */
 const CaptionMinimizeIcon = () => (
-  <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true">
-    <path d="M2 6H10" stroke="currentColor" strokeWidth="1.25" strokeLinecap="round" />
+  <svg width="10" height="10" viewBox="0 0 10 10" fill="none" aria-hidden="true">
+    <line x1="0" y1="5.5" x2="10" y2="5.5" stroke="currentColor" strokeWidth="1" shapeRendering="crispEdges" />
   </svg>
 );
 
 const CaptionMaximizeIcon = () => (
-  <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true">
-    <rect x="2.25" y="2.25" width="7.5" height="7.5" rx="1.4" stroke="currentColor" strokeWidth="1.25" />
+  <svg width="10" height="10" viewBox="0 0 10 10" fill="none" aria-hidden="true">
+    <rect x="0.5" y="0.5" width="9" height="9" rx="1" stroke="currentColor" strokeWidth="1" />
   </svg>
 );
 
 const CaptionRestoreIcon = () => (
-  <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true">
-    <rect x="2" y="3.75" width="6.25" height="6.25" rx="1.2" stroke="currentColor" strokeWidth="1.2" />
-    <path d="M4.25 3.75V2.8C4.25 2.35 4.6 2 5.05 2H9.2C9.65 2 10 2.35 10 2.8V6.95C10 7.4 9.65 7.75 9.2 7.75H8.25" stroke="currentColor" strokeWidth="1.2" />
+  <svg width="10" height="10" viewBox="0 0 10 10" fill="none" aria-hidden="true">
+    <rect x="0.5" y="2.5" width="7" height="7" rx="1" stroke="currentColor" strokeWidth="1" />
+    <path d="M2.5 2.5V1.5C2.5 0.95 2.95 0.5 3.5 0.5H8.5C9.05 0.5 9.5 0.95 9.5 1.5V6.5C9.5 7.05 9.05 7.5 8.5 7.5H7.5" stroke="currentColor" strokeWidth="1" />
   </svg>
 );
 
 const CaptionCloseIcon = () => (
-  <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true">
-    <path d="M2.5 2.5L9.5 9.5M9.5 2.5L2.5 9.5" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
+  <svg width="10" height="10" viewBox="0 0 10 10" fill="none" aria-hidden="true">
+    <path d="M0.8 0.8L9.2 9.2M9.2 0.8L0.8 9.2" stroke="currentColor" strokeWidth="1.05" strokeLinecap="butt" />
   </svg>
 );
 

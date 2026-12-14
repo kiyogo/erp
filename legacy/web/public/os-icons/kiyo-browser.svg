@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48" fill="none">
+<defs>
+
+  <clipPath id="brclip"><circle cx="24" cy="24" r="18.5"/></clipPath>
+  <linearGradient id="brr" x1="8" y1="6" x2="38" y2="20" gradientUnits="userSpaceOnUse"><stop stop-color="#FB7185"/><stop offset="0.5" stop-color="#EF4444"/><stop offset="1" stop-color="#DC2626"/></linearGradient>
+  <linearGradient id="bry" x1="26" y1="15" x2="40" y2="42" gradientUnits="userSpaceOnUse"><stop stop-color="#FEF08A"/><stop offset="0.5" stop-color="#FACC15"/><stop offset="1" stop-color="#F59E0B"/></linearGradient>
+  <linearGradient id="brg" x1="6" y1="18" x2="26" y2="42" gradientUnits="userSpaceOnUse"><stop stop-color="#4ADE80"/><stop offset="0.6" stop-color="#22C55E"/><stop offset="1" stop-color="#15803D"/></linearGradient>
+  <linearGradient id="brc" x1="17" y1="17" x2="31" y2="31" gradientUnits="userSpaceOnUse"><stop stop-color="#60A5FA"/><stop offset="1" stop-color="#2563EB"/></linearGradient>
+
+</defs>
+
+  <g clip-path="url(#brclip)">
+    <rect x="4" y="4" width="40" height="40" fill="url(#brg)"/>
+    <path d="M5 5H44V15.5H24L16.3 28.4L5 8.8V5Z" fill="url(#brr)"/>
+    <path d="M24 15.5H44V44H21.2L31.4 26.8L24 15.5Z" fill="url(#bry)"/>
+  </g>
+  <circle cx="24" cy="24" r="9.3" fill="#FFFFFF"/>
+  <circle cx="24" cy="24" r="7.2" fill="url(#brc)"/>
+  <ellipse cx="21.8" cy="21.5" rx="2.7" ry="1.7" transform="rotate(-28 21.8 21.5)" fill="#FFFFFF" fill-opacity="0.45"/>
+
+</svg>

@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48" fill="none">
+<defs>
+
+    <linearGradient id="xl1" x1="14" y1="6" x2="42" y2="42" gradientUnits="userSpaceOnUse"><stop stop-color="#34D399"/><stop offset="0.55" stop-color="#10B981"/><stop offset="1" stop-color="#047857"/></linearGradient>
+    <linearGradient id="xl2" x1="5" y1="14" x2="26" y2="35" gradientUnits="userSpaceOnUse"><stop stop-color="#059669"/><stop offset="1" stop-color="#065F46"/></linearGradient>
+  
+</defs>
+
+    <rect x="14" y="6" width="28" height="36" rx="5" fill="url(#xl1)"/>
+    <rect x="28" y="6" width="14" height="12" rx="3" fill="#6EE7B7" fill-opacity="0.45"/>
+    <rect x="28" y="18" width="14" height="12" fill="#059669" fill-opacity="0.35"/>
+    <rect x="14" y="30" width="28" height="12" rx="4" fill="#065F46" fill-opacity="0.42"/>
+    <path d="M28 7V41M15 18H41M15 30H41" stroke="#FFFFFF" stroke-opacity="0.28" stroke-width="1"/>
+    <rect x="5" y="14" width="21" height="21" rx="5" fill="url(#xl2)"/>
+    <rect x="5.6" y="14.6" width="19.8" height="19.8" rx="4.4" stroke="#FFFFFF" stroke-opacity="0.34" stroke-width="1"/>
+    <path d="M11.2 19.6L14.4 24.4L11 29.4H13.4L15.6 25.9L17.8 29.4H20.2L16.8 24.4L20 19.6H17.6L15.6 22.9L13.6 19.6H11.2Z" fill="#FFFFFF"/>
+  
+</svg>
