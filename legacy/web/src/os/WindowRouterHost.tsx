@@ -138,9 +138,16 @@ const WindowLocationBridge: React.FC<BridgeProps> = ({
 
     const ownerApp = findOsAppForPath(location.pathname, availableApps);
     if (ownerApp && ownerApp.id !== app.id) {
-      // Cross-app navigation: open target app window and restore this window path
+      // Cross-app navigation: open target app window and restore this window to a safe in-app route
+      // (prevents infinite reopen loops if currentPath itself redirects to another app)
+      const safeFallback =
+        findOsAppForPath(currentPath.split('?')[0], availableApps)?.id === app.id && currentPath !== locFull
+          ? currentPath
+          : app.defaultPath;
       openApp(ownerApp, locFull);
-      navigate(currentPath, { replace: true });
+      lastSyncedStorePath.current = safeFallback;
+      navigateWindow(windowId, safeFallback);
+      navigate(safeFallback, { replace: true });
       return;
     }
 

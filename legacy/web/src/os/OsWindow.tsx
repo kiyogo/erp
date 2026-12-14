@@ -521,7 +521,7 @@ const OsWindowInner: React.FC<OsWindowProps> = ({
 
           <span className="kiyovn-os-window-title">{win.title}</span>
           {activeSubTitle && (
-            <span className="kiyovn-os-window-subpath">· {activeSubTitle}</span>
+            <span className="kiyovn-os-window-subpath">{activeSubTitle}</span>
           )}
         </div>
 

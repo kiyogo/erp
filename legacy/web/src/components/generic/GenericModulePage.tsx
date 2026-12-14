@@ -418,9 +418,9 @@ export const GenericModulePage: React.FC = () => {
   if (p.startsWith('/finance/tax')) return <TaxModule />;
   if (p.startsWith('/finance/budget')) return <BudgetModule />;
   if (p.startsWith('/finance/costing')) return <CostingModule />;
-  // Sổ tài sản cố định riêng của Tài chính đã gộp vào danh mục tài sản (asset_items).
-  if (p.startsWith('/finance/fixed-assets')) return <Navigate to="/admin/assets/list" replace />;
-  if (p.startsWith('/finance/depreciation')) return <Navigate to="/admin/assets/depreciation" replace />;
+  // Sổ tài sản cố định và khấu hao hiển thị trực tiếp trong phân hệ Tài chính (không bật cửa sổ Tài sản chồng lên)
+  if (p.startsWith('/finance/fixed-assets')) return <AssetsModule />;
+  if (p.startsWith('/finance/depreciation')) return <AssetDepreciationModule />;
   if (p === '/finance/prepaid') return <Navigate to={`/admin/finance/prepaid-expenses${searchHash}`} replace />;
   if (p.startsWith('/finance/prepaid-expenses')) return <PrepaidExpensesModule />;
   if (p === '/finance/assets-costs') return <Navigate to={`/admin/finance/prepaid-expenses${searchHash}`} replace />;
@@ -518,7 +518,7 @@ export const GenericModulePage: React.FC = () => {
   if (p === '/reports' || p.startsWith('/reports/')) return <ReportsModule />;
   if (p === '/tickets/incidents') return <IncidentsModule />;
   if (p === '/tickets' || p === '/tickets/list') return <TicketsModule />;
-  if (p === '/notifications/system' || p === '/notifications/broadcast') return <Navigate to={`/admin/system/notifications${searchHash}`} replace />;
+  if (p === '/notifications/system' || p === '/notifications/broadcast') return <AdminSystemNotificationsModule />;
   if (p === '/system/notifications') return <AdminSystemNotificationsModule />;
   if (p === '/notifications') return <Navigate to={`/admin/notifications/my${searchHash}`} replace />;
   if (p === '/notifications/my' || p.startsWith('/notifications')) return <EmployeeNotificationsModule />;

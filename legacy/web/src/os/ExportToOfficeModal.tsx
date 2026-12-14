@@ -333,7 +333,7 @@ export const ExportToOfficeModal: React.FC<ExportToOfficeModalProps> = ({ isEmpl
       {/* Classic Web Office Viewer Modal */}
       <Modal
         open={Boolean(classicOfficePayload)}
-        title={classicOfficePayload ? `KIYOVN Office · ${classicOfficePayload.fileName}` : 'KIYOVN Office'}
+        title={classicOfficePayload ? `KIYOVN Office - ${classicOfficePayload.fileName}` : 'KIYOVN Office'}
         width={1200}
         onCancel={() => setClassicOfficePayload(null)}
         footer={null}
