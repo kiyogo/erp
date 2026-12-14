@@ -83,16 +83,24 @@ for (const f of readdirSync(p9Dir)) {
 
 const VALID_STATUSES = new Set(['ĐẠT', 'LỖI', 'CHƯA CHẠY', 'BỊ CHẶN', 'KHÔNG ÁP DỤNG']);
 
-// 3. Validate finance-133.csv (exact 001..133, no missing, no dup)
+// 3. Validate finance-133.csv (exact 001..133, no missing, no dup, all 4 status columns + real test files)
 if (existsSync(path.join(p9Dir, 'finance-133.csv'))) {
   const { rows } = parseCsv(path.join(p9Dir, 'finance-133.csv'));
   const seen = new Set();
   for (const r of rows) {
     if (seen.has(r.id)) errors.push(`finance-133.csv duplicate id: ${r.id}`);
     seen.add(r.id);
-    if (!VALID_STATUSES.has(r.status)) errors.push(`finance-133.csv invalid status "${r.status}" on ${r.id}`);
-    if (r.status === 'ĐẠT' && !String(r.evidence || '').trim()) {
-      errors.push(`finance-133.csv row ${r.id} is ĐẠT without evidence`);
+    for (const col of ['status_internal', 'status_mock', 'status_sandbox', 'status_live_external']) {
+      if (!VALID_STATUSES.has(r[col])) errors.push(`finance-133.csv invalid ${col} "${r[col]}" on ${r.id}`);
+    }
+    if (r.status_internal === 'ĐẠT') {
+      const tests = String(r.test_ids || '').split(';').map((s) => s.trim()).filter(Boolean);
+      if (tests.length === 0) errors.push(`finance-133.csv row ${r.id} is ĐẠT without test_ids`);
+      for (const tf of tests) {
+        const existsApi = existsSync(path.join(repoRoot, 'legacy/api/tests', tf));
+        const existsWeb = existsSync(path.join(repoRoot, 'legacy/web/tests', tf));
+        if (!existsApi && !existsWeb) errors.push(`finance-133.csv row ${r.id} broken test file: ${tf}`);
+      }
     }
   }
   for (let i = 1; i <= 133; i += 1) {

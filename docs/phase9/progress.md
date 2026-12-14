@@ -25,8 +25,14 @@
 | Wave 1 | P9-001 (Asset Draft), P9-002 (E-Invoice Webhooks), P9-003 (Responsive & A11y) | DONE | `45a5177` | Verified PG18 + SQLite + Chromium + mutation proofs |
 | Wave 2 | Full AST + Chromium inventory (`inventory.csv`), Reference/Dropdown/`+` sync fixes | DONE | `96e49f2` | 911 inventory rows, 0 TS errors, 296/296 Web tests + Vite build |
 | Wave 3 | Cross-module flows (Sec 5) & Finance 133 + 65 routes + legal checks (Sec 6) + 15 MCP/Vico scope fixes | DONE | `34c2bf2` | 133/133 PG18 + 22 priority PG18 + 6/6 cross-module PASS |
-| Wave 4 | Vico 51-case conversational suite (Sec 7), Legacy DB/Backup/Restore to 3rd DB & Perf (Sec 8) | DONE | Wave 4 commit | 51/51 Vico cases + 6 live SSE turns + 5,001 real DB rows + DB3 restore & rollback PASS |
-| Wave 5 | Anti-false-pass test audit (Sec 9), Final full regression on final commit, `docs/phase9` integrity validator & handover | IN PROGRESS | - | Generate `run-summary.json`, `handover.md`, run validator |
+| Wave 4 | Vico 51-case conversational suite (Sec 7), Legacy DB/Backup/Restore to 3rd DB & Perf (Sec 8) | DONE | `eda281a` | 51/51 Vico cases + 6 live SSE turns + 5,001 real DB rows + DB3 restore & rollback PASS |
+| Wave 5 | Anti-false-pass test audit (Sec 9), Final 16-suite regression (883/883 PASS), `docs/phase9` validator & handover | DONE | `c09d9c5` (+ Wave 5 docs) | 16/16 suites ĐẠT (883/883 cases, 0 fail, 0 skip); validator 0 errors |
+
+## Final Verified Regression (Exact Commit `c09d9c5` API / `eda281a` Web)
+- Command: `node scripts/phase9/run-final-regression.mjs`
+- Validator: `node scripts/phase9/validate-deliverables.mjs`
+- Result: **16/16 suites ĐẠT**, **883/883 test cases ĐẠT**, **0 LỖI**, **0 BỎ QUA**, **0 BỊ CHẶN** (isolated scope).
+- Note on browsers/external portals: Firefox/WebKit and live external portals (CQT, eTax, live banks, live paid AI) are explicitly recorded as `CHƯA CHẠY` / `BỊ CHẶN` (outside isolated Phase 9 scope) and are NEVER counted as `ĐẠT`.
 
 ## Resume Command
 ```bash
