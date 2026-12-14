@@ -163,15 +163,53 @@ body .ribbon-tab.ribbon-tab-file:hover {
   color: #ffffff !important;
 }
 
+/* Flatten GenOffice Ribbon: eliminate nested card frame & harsh black tab focus outline */
+body .ribbon {
+  background: var(--chrome-bg) !important;
+  border-bottom: 1px solid var(--border) !important;
+  box-shadow: none !important;
+}
+
+body .ribbon-tabs {
+  background: transparent !important;
+  border-bottom: 1px solid var(--border-subtle) !important;
+  padding: 4px 10px 0 !important;
+}
+
+body .ribbon-body {
+  margin: 0 !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  border: none !important;
+  background: transparent !important;
+  padding: 6px 10px !important;
+}
+
+body .ribbon-tab,
+body .ribbon-tab:focus,
+body .ribbon-tab:focus-visible,
+body .ribbon-tab.active,
+body .ribbon-btn:focus,
+body .ribbon-btn:focus-visible,
+body .tb-btn:focus,
+body .tb-btn:focus-visible {
+  outline: none !important;
+  box-shadow: none !important;
+}
+
 /* Soft KIYOVN Teal highlight for active Ribbon tabs & toolbar toggles */
 body .ribbon-tab.active:not(.ribbon-tab-file) {
   color: #00796b !important;
-  border-bottom-color: #009688 !important;
+  border-top: none !important;
+  border-left: none !important;
+  border-right: none !important;
+  border-bottom: 2px solid #009688 !important;
+  background: transparent !important;
 }
 
 html[data-theme='dark'] body .ribbon-tab.active:not(.ribbon-tab-file) {
   color: #2dd4bf !important;
-  border-bottom-color: #14b8a6 !important;
+  border-bottom: 2px solid #14b8a6 !important;
 }
 
 /* Soften harsh solid active formatting buttons in Docs/Slides toolbar */
