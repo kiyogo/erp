@@ -165,19 +165,16 @@ export const FinanceOverviewModule: React.FC = () => {
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '16px 18px' }}>
           <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>Tiền mặt tại quỹ</div>
           <div style={{ fontSize: 21, color: 'var(--text-primary, #0F172A)', marginTop: 4 }}>{formatMoney(cashBalance)}</div>
-          <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 4 }}>{paymentAccounts.filter((account) => account.source === 'petty').length} tài khoản đang hoạt động</div>
           <Button type="link" onClick={() => navigate('/admin/finance/cash/flow')} style={{ paddingLeft: 0, marginTop: 4 }}>Mở dòng tiền</Button>
         </div>
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '16px 18px' }}>
           <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>Tiền gửi ngân hàng</div>
           <div style={{ fontSize: 21, color: 'var(--text-primary, #0F172A)', marginTop: 4 }}>{formatMoney(bankBalance)}</div>
-          <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 4 }}>{paymentAccounts.filter((account) => account.source === 'bank').length} tài khoản đang hoạt động</div>
           <Button type="link" onClick={() => navigate('/admin/finance/cash/flow')} style={{ paddingLeft: 0, marginTop: 4 }}>Mở dòng tiền</Button>
         </div>
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '16px 18px' }}>
           <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>Phải thu còn lại</div>
           <div style={{ fontSize: 21, color: 'var(--text-primary, #0F172A)', marginTop: 4 }}>{formatMoney(outstandingReceivable)}</div>
-          <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 4 }}>Quá hạn hiện tại: {formatMoney(overdueReceivable)}</div>
           <Button type="link" onClick={() => navigate('/admin/finance/invoices')} style={{ paddingLeft: 0, marginTop: 4 }}>Mở chứng từ phải thu</Button>
         </div>
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '16px 18px' }}>

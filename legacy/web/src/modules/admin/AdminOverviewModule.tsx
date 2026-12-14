@@ -165,9 +165,6 @@ export const AdminOverviewModule: React.FC = () => {
           <div style={{ fontSize: 24, color: '#009688' }}>
             {stats?.totalUsers ?? 0}
           </div>
-          <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>
-            {stats?.activeUsers ?? 0} tài khoản đang hoạt động
-          </div>
         </div>
 
         <div className="kiyovn-kpi-card">
@@ -177,9 +174,6 @@ export const AdminOverviewModule: React.FC = () => {
           </div>
           <div style={{ fontSize: 24, color: '#D97706' }}>
             {stats?.pendingApprovalsCount ?? 0}
-          </div>
-          <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>
-            {pendingContracts} hợp đồng đang chờ ký hoặc chờ duyệt
           </div>
         </div>
 
@@ -191,9 +185,6 @@ export const AdminOverviewModule: React.FC = () => {
           <div style={{ fontSize: 24, color: '#16A34A' }}>
             {formatMoney(stats?.monthlyRevenue ?? 0)}
           </div>
-          <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>
-            Chi ra {formatMoney(stats?.monthlyExpense ?? 0)}
-          </div>
         </div>
 
         <div className="kiyovn-kpi-card">
@@ -203,9 +194,6 @@ export const AdminOverviewModule: React.FC = () => {
           </div>
           <div style={{ fontSize: 24, color: 'var(--text-primary, #0F172A)' }}>
             {signedContracts}
-          </div>
-          <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>
-            Tính đến ngày {TODAY}
           </div>
         </div>
       </div>
@@ -217,7 +205,6 @@ export const AdminOverviewModule: React.FC = () => {
               <span style={{ color: item.color }}>{item.icon}</span> {item.title}
             </div>
             <div style={{ fontSize: 22, color: item.color }}>{item.value}</div>
-            <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>{item.note}</div>
           </div>
         ))}
       </div>

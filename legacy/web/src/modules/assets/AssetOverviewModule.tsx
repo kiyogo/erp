@@ -108,7 +108,6 @@ export const AssetOverviewModule: React.FC = () => {
           <div style={{ fontSize: 24, color: '#009688' }}>
             {formatMoney(totalOriginalValue)}
           </div>
-          <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>{assets.length} tài sản đang được quản trị</div>
         </div>
 
         <div className="kiyovn-kpi-card">
@@ -116,7 +115,6 @@ export const AssetOverviewModule: React.FC = () => {
           <div style={{ fontSize: 24, color: 'var(--text-primary, #0F172A)' }}>
             {inUseCount} / {assets.length || 0}
           </div>
-          <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>{inStockCount} tài sản đang ở kho</div>
         </div>
 
         <div className="kiyovn-kpi-card">
@@ -124,7 +122,6 @@ export const AssetOverviewModule: React.FC = () => {
           <div style={{ fontSize: 24, color: '#D97706' }}>
             {issueCount}
           </div>
-          <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>Đang sửa chữa, bảo trì, kiểm kê hoặc chờ thanh lý</div>
         </div>
 
         <div className="kiyovn-kpi-card">
@@ -132,7 +129,6 @@ export const AssetOverviewModule: React.FC = () => {
           <div style={{ fontSize: 24, color: '#16A34A' }}>
             {lifecycleStats.recentAssets} mới
           </div>
-          <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>{lifecycleStats.agedAssets} tài sản đã trên 3 năm</div>
         </div>
       </div>
 

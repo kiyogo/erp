@@ -13,6 +13,7 @@ import {
   StarOutlined,
 } from '@ant-design/icons';
 import { Button, Input, message } from '../../custom-ui';
+import { SiteFaviconBadge } from '../../components/BrandLogo';
 import { OsAppIcon } from '../osIcons';
 
 interface BrowserBookmark {
@@ -326,7 +327,7 @@ export const OsBrowserApp: React.FC = () => {
             title={bm.url}
             onClick={() => navigateTab(activeTab.id, bm.url)}
           >
-            <GlobalOutlined style={{ fontSize: 11, color: '#009688' }} />
+            <SiteFaviconBadge url={bm.url} size={15} fallback={<GlobalOutlined style={{ fontSize: 12, color: '#0EA5E9' }} />} />
             <span>{bm.title}</span>
           </button>
         ))}
@@ -339,9 +340,6 @@ export const OsBrowserApp: React.FC = () => {
             <OsAppIcon iconId="browser" size={56} />
             <div style={{ fontSize: 22, color: 'var(--text-primary, #0F172A)', marginTop: 10 }}>
               Trình duyệt Chrome
-            </div>
-            <div style={{ fontSize: 13, color: 'var(--text-muted, #64748B)', marginTop: 4 }}>
-              Truy cập nhanh trang web, tra cứu tài liệu và làm việc đa cửa sổ ngay trên KIYOVN OS
             </div>
 
             <form
@@ -373,21 +371,14 @@ export const OsBrowserApp: React.FC = () => {
                   className="kiyovn-browser-dial-card"
                   onClick={() => navigateTab(activeTab.id, bm.url)}
                 >
-                  <div className="kiyovn-browser-dial-avatar">
-                    <GlobalOutlined style={{ fontSize: 18, color: '#009688' }} />
+                  <div className="kiyovn-browser-dial-avatar" style={{ background: 'transparent' }}>
+                    <SiteFaviconBadge url={bm.url} size={28} fallback={<GlobalOutlined style={{ fontSize: 20, color: '#0EA5E9' }} />} />
                   </div>
                   <div style={{ fontSize: 13, color: 'var(--text-primary, #0F172A)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: '100%' }}>
                     {bm.title}
                   </div>
-                  <div style={{ fontSize: 11, color: 'var(--text-muted, #64748B)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: '100%' }}>
-                    {titleFromUrl(bm.url)}
-                  </div>
                 </button>
               ))}
-            </div>
-
-            <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 18, maxWidth: 540, textAlign: 'center', lineHeight: 1.5 }}>
-              Lưu ý: Một số website bên ngoài chặn hiển thị trong khung nhúng (X-Frame-Options). Khi gặp trang trống, bấm nút Mở ngoài ở góc phải thanh địa chỉ để mở trực tiếp trên trình duyệt máy tính.
             </div>
           </div>
         ) : (

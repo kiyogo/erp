@@ -95,12 +95,18 @@ const BRAND_LOGO_MAP: Array<[RegExp, string]> = [
   [/mistral/i, '/brand-logos/brands/mistral.svg'],
   [/openrouter/i, '/brand-logos/brands/openrouter.svg'],
   [/ollama/i, '/brand-logos/brands/ollama.svg'],
-  [/sepay/i, '/brand-logos/brands/sepay.ico'],
-  [/misa/i, '/brand-logos/brands/misa.ico'],
+  [/sepay/i, '/brand-logos/brands/sepay.png'],
+  [/pay2s/i, '/brand-logos/brands/pay2s.png'],
+  [/misa/i, '/brand-logos/brands/misa.png'],
   [/viettel/i, '/brand-logos/brands/viettel.png'],
   [/vnpt/i, '/brand-logos/brands/vnpt.png'],
   [/bkav/i, '/brand-logos/brands/bkav.png'],
   [/easyinvoice/i, '/brand-logos/brands/easyinvoice.png'],
+  [/wikipedia/i, '/brand-logos/brands/wikipedia.png'],
+  [/bing/i, '/brand-logos/brands/bing.png'],
+  [/chat\.kiyo\.vn|kiyo\s*chat/i, '/brand-logos/brands/kiyochat.png'],
+  [/youtube/i, '/brand-logos/brands/youtube.png'],
+  [/facebook/i, '/brand-logos/brands/facebook.png'],
   [/zalo/i, '/brand-logos/brands/zalo.svg'],
   [/telegram/i, '/brand-logos/brands/telegram.svg'],
 ];
@@ -205,5 +211,43 @@ export const BrandLogoBadge: React.FC<{
         }}
       />
     </span>
+  );
+};
+
+/** Real website logo badge for bookmarks, quick-dial tiles, and integrations */
+export const SiteFaviconBadge: React.FC<{
+  url: string;
+  size?: number;
+  fallback?: React.ReactNode;
+}> = ({ url, size = 20, fallback }) => {
+  const [failed, setFailed] = useState(false);
+  const localMatch = getBrandLogoUrl(url);
+  let hostname = '';
+  try {
+    hostname = new URL(url).hostname;
+  } catch {
+    hostname = '';
+  }
+  const src = localMatch || (hostname ? `https://www.google.com/s2/favicons?domain=${encodeURIComponent(hostname)}&sz=64` : '');
+  if (!src || failed) {
+    return <>{fallback || null}</>;
+  }
+  return (
+    <img
+      src={src}
+      alt=""
+      width={size}
+      height={size}
+      loading="lazy"
+      onError={() => setFailed(true)}
+      style={{
+        width: size,
+        height: size,
+        objectFit: 'contain',
+        display: 'block',
+        flexShrink: 0,
+        borderRadius: 4,
+      }}
+    />
   );
 };

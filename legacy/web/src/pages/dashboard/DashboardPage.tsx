@@ -11,6 +11,7 @@ import {
 } from '@ant-design/icons';
 import { useNavigate } from 'react-router-dom';
 import { Button, message } from '../../custom-ui';
+import { OsSidebarSvgIcon } from '../../os/osSidebarIcons';
 import { dataService, WorkflowItem } from '../../services/dataService';
 import { dashboardApi, type DashboardStatsData } from '../../api/endpoints';
 
@@ -248,12 +249,8 @@ export const DashboardPage: React.FC = () => {
             </div>
 
             <div>
-              <div style={{ fontSize: 24, color: 'var(--text-primary, #0F172A)', marginBottom: 4 }}>
+              <div style={{ fontSize: 24, color: 'var(--text-primary, #0F172A)' }}>
                 {st.value}
-              </div>
-              <div style={{ fontSize: 12, color: '#009688', display: 'flex', alignItems: 'center', gap: 4 }}>
-                <ArrowUpOutlined style={{ fontSize: 10 }} />
-                <span>{st.change}</span>
               </div>
             </div>
           </div>
@@ -347,7 +344,10 @@ export const DashboardPage: React.FC = () => {
                   e.currentTarget.style.background = 'var(--bg-surface, #FFFFFF)';
                 }}
               >
-                <span>{qa.label}</span>
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 10 }}>
+                  <OsSidebarSvgIcon path={qa.path} title={qa.label} size={17} />
+                  <span>{qa.label}</span>
+                </span>
                 <span style={{ fontSize: 12, color: '#009688' }}>Truy cập →</span>
               </div>
             ))}

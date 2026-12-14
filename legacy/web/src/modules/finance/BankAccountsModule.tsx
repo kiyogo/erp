@@ -8,6 +8,7 @@ import {
   SearchOutlined,
   DownloadOutlined,
   BankOutlined,
+  EditOutlined,
   SwapOutlined,
   UploadOutlined,
   CheckOutlined,
@@ -16,7 +17,7 @@ import {
   DeleteOutlined,
   CopyOutlined,
 } from '@ant-design/icons';
-import { BankLogoBadge, BankOptionLabel, getBankLogoUrl } from '../../components/BrandLogo';
+import { BankLogoBadge, BankOptionLabel, BrandLogoBadge, getBankLogoUrl } from '../../components/BrandLogo';
 import { KTable } from '../../components/KTable';
 import { FileUploadDialog } from '../../components/FileUploadDialog';
 import { Modal, Form, Input, Select, Button, message, Card, Tag, Alert } from '../../custom-ui';
@@ -2102,9 +2103,33 @@ export const BankAccountsModule: React.FC = () => {
                   void loadBankGatewayConfigForProvider(prov);
                 }}
                 options={[
-                  { value: 'manual', label: 'Thủ công' },
-                  { value: 'sepay', label: 'SePay' },
-                  { value: 'pay2s', label: 'Pay2S' },
+                  {
+                    value: 'manual',
+                    label: (
+                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+                        <EditOutlined style={{ color: '#64748B', fontSize: 15 }} />
+                        <span>Thủ công</span>
+                      </span>
+                    ),
+                  },
+                  {
+                    value: 'sepay',
+                    label: (
+                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+                        <BrandLogoBadge brand="sepay" size={20} />
+                        <span>SePay</span>
+                      </span>
+                    ),
+                  },
+                  {
+                    value: 'pay2s',
+                    label: (
+                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+                        <BrandLogoBadge brand="pay2s" size={20} />
+                        <span>Pay2S</span>
+                      </span>
+                    ),
+                  },
                 ]}
               />
             </Form.Item>
