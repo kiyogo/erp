@@ -366,7 +366,65 @@ try {
   assert.equal(cardCheck.hasReviewSummary, true, 'WorkspaceReviewCard summary must render after 1-click');
   assert.equal(cardCheck.hasExportBtn, true, 'Export checklist button must render');
   assert.equal(cardCheck.hasCompetitorBranding, false, 'No competitor branding after review');
-  report.adminVicoDesktop = { chipsFound, cardCheck, pageErrors: adminPageErrors.length, http5xx: admin5xx.length };
+
+  // Phase 8 UI checks: quick topbar buttons + Evidence Modal + Draft Asset Modal (cancel does NOT save to DB!)
+  const phase8UiCheck = await adminPage.evaluate(() => {
+    const txt = document.body.innerText || '';
+    return {
+      hasKiemTraToanBo: txt.includes('Kiểm tra toàn bộ'),
+      hasViecCanXuLy: txt.includes('Việc cần xử lý'),
+      hasLanKiemTraTruoc: txt.includes('Lần kiểm tra trước'),
+      hasXemBangChung: txt.includes('Xem bằng chứng'),
+      hasTaoNhap: txt.includes('Tạo nháp'),
+    };
+  });
+  assert.equal(phase8UiCheck.hasKiemTraToanBo, true, 'Phase 8 topbar button "Kiểm tra toàn bộ" must render');
+  assert.equal(phase8UiCheck.hasViecCanXuLy, true, 'Phase 8 topbar button "Việc cần xử lý" must render');
+  assert.equal(phase8UiCheck.hasLanKiemTraTruoc, true, 'Phase 8 topbar button "Lần kiểm tra trước" must render');
+  assert.equal(phase8UiCheck.hasXemBangChung, true, 'Phase 8 "Xem bằng chứng" button must render');
+  await adminPage.screenshot({ path: '/tmp/kiyovn-phase8-vico-review.png', fullPage: false });
+
+  // Open Evidence modal & verify content + screenshot + close
+  const openedEvidence = await adminPage.evaluate(() => {
+    const btn = Array.from(document.querySelectorAll('button')).find((b) => (b.textContent || '').trim() === 'Xem bằng chứng');
+    if (!btn) return false;
+    btn.click();
+    return true;
+  });
+  assert.equal(openedEvidence, true, 'Must open Evidence modal');
+  await delay(350);
+  const evidenceModalVisible = await adminPage.evaluate(() => (document.body.innerText || '').includes('Bằng chứng đối chiếu'));
+  assert.equal(evidenceModalVisible, true, 'Evidence modal title "Bằng chứng đối chiếu" must display');
+  await adminPage.screenshot({ path: '/tmp/kiyovn-phase8-vico-evidence.png', fullPage: false });
+  await adminPage.evaluate(() => {
+    const closeBtn = Array.from(document.querySelectorAll('button')).find((b) => (b.textContent || '').trim() === 'Đóng');
+    if (closeBtn) closeBtn.click();
+  });
+  await delay(250);
+
+  // Open Draft Asset modal (if present) & cancel -> verify ZERO asset saved without confirmation!
+  let draftCanceledCleanly = true;
+  if (phase8UiCheck.hasTaoNhap) {
+    const beforeCount = (await apiJson(apiBase, '/collections/asset_items?limit=100', { token: adminToken, expected: 200 })).data.data?.length ?? 0;
+    await adminPage.evaluate(() => {
+      const btn = Array.from(document.querySelectorAll('button')).find((b) => (b.textContent || '').trim() === 'Tạo nháp');
+      if (btn) btn.click();
+    });
+    await delay(350);
+    const draftVisible = await adminPage.evaluate(() => (document.body.innerText || '').includes('Tạo nháp thẻ tài sản từ chứng từ đối chiếu'));
+    assert.equal(draftVisible, true, 'Draft Asset modal must open');
+    await adminPage.screenshot({ path: '/tmp/kiyovn-phase8-vico-draft-modal.png', fullPage: false });
+    await adminPage.evaluate(() => {
+      const cancelBtn = Array.from(document.querySelectorAll('button')).find((b) => (b.textContent || '').trim() === 'Hủy');
+      if (cancelBtn) cancelBtn.click();
+    });
+    await delay(250);
+    const afterCount = (await apiJson(apiBase, '/collections/asset_items?limit=100', { token: adminToken, expected: 200 })).data.data?.length ?? 0;
+    assert.equal(afterCount, beforeCount, 'Canceling Draft Asset modal MUST NOT create any asset record in DB');
+    draftCanceledCleanly = afterCount === beforeCount;
+  }
+
+  report.adminVicoDesktop = { chipsFound, cardCheck, phase8UiCheck, draftCanceledCleanly, pageErrors: adminPageErrors.length, http5xx: admin5xx.length };
 
   // Full page reload preserves conversation history
   await adminPage.reload({ waitUntil: 'networkidle2' });
