@@ -641,7 +641,7 @@ export async function findAssetCandidatesFromFinance(db, { dateFrom = '', dateTo
       {
         maxRows: 60000,
         deadlineMs,
-        keysetBaseSql: "SELECT id, invoice_series, invoice_number, invoice_date, seller_name, total_amount, subtotal_amount, expense_account, status, raw_json FROM finance_input_einvoices WHERE status <> 'cancelled'",
+        keysetBaseSql: "SELECT id, invoice_series, invoice_number, invoice_date, seller_name, total_amount, subtotal_amount, expense_account, status, items_json, notes FROM finance_input_einvoices WHERE status <> 'cancelled'",
         keysetIdColumn: 'id',
         countSql: "SELECT COUNT(*) AS cnt FROM finance_input_einvoices WHERE status <> 'cancelled'",
       },
@@ -760,11 +760,11 @@ export async function findAssetCandidatesFromFinance(db, { dateFrom = '', dateTo
   for (const inv of inEinvRes.rows) {
     const date = String(inv.invoice_date || '').slice(0, 10);
     if (!inDateRange(date, range)) continue;
-    const raw = safeJsonParse(inv.raw_json, {});
-    const itemDesc = Array.isArray(raw.items) ? raw.items.map((x) => x.name || x.itemName || '').join(', ') : '';
+    const itemsArr = safeJsonParse(inv.items_json, []);
+    const itemDesc = Array.isArray(itemsArr) ? itemsArr.map((x) => x?.name || x?.itemName || x?.description || '').filter(Boolean).join(', ') : '';
     const amount = Math.round(Math.abs(Number(inv.total_amount || inv.subtotal_amount || 0)));
     const invCode = `${inv.invoice_series || ''}-${inv.invoice_number || ''}`.replace(/^-|-$/g, '');
-    const memo = sanitizeUntrustedText(itemDesc || raw.description || `Hóa đơn đầu vào ${invCode} - ${inv.seller_name || ''}`);
+    const memo = sanitizeUntrustedText(itemDesc || inv.notes || `Hóa đơn đầu vào ${invCode} - ${inv.seller_name || ''}`);
     rawEvents.push({
       source: 'input_einvoice',
       sourceId: inv.id,
@@ -2823,10 +2823,11 @@ export async function runWorkspaceReview(db, {
         safeQueryAll(
           db,
           'tasks',
-          `SELECT id, code, title, status, priority, assignee_id, assignee_name, due_date, progress
-           FROM tasks
-           ${isAdmin ? '' : 'WHERE assignee_id = ?'}
-           ORDER BY due_date ASC LIMIT 5000`,
+          `SELECT t.id, t.code, t.title, t.status, t.priority, t.assignee_id, COALESCE(u.name, '') AS assignee_name, t.due_date, t.progress
+           FROM tasks t
+           LEFT JOIN users u ON u.id = t.assignee_id
+           ${isAdmin ? '' : 'WHERE t.assignee_id = ?'}
+           ORDER BY t.due_date ASC LIMIT 5000`,
           isAdmin ? [] : [actor.id],
           { maxRows: 5000, deadlineMs },
           overrides,
@@ -2918,14 +2919,25 @@ export async function runWorkspaceReview(db, {
     // GROUP 14: OFFICE, DOCUMENTS & ADMIN
     // ------------------------------------------------------------------
     else if (meta.key === 'office_admin') {
-      const [docsRes, roomsRes, backupsRes] = await Promise.all([
-        safeQueryAll(db, 'documents', 'SELECT id, title, status, updated_at FROM documents ORDER BY updated_at DESC LIMIT 2000', [], { maxRows: 2000, deadlineMs }, overrides),
+      const [docsRes, entDocsRes, roomsRes, backupsRes] = await Promise.all([
+        safeQueryAll(db, 'documents', 'SELECT id, title, settings_json, updated_at FROM documents WHERE deleted_at IS NULL ORDER BY updated_at DESC LIMIT 2000', [], { maxRows: 2000, deadlineMs }, overrides),
+        safeCollectionAll(db, 'enterprise_documents', colOpts, overrides),
         safeCollectionAll(db, 'meeting_room_bookings', colOpts, overrides),
         safeCollectionAll(db, 'admin_backups', { ...colOpts, maxRows: 100 }, overrides),
       ]);
-      track(docsRes); track(roomsRes); track(backupsRes);
+      track(docsRes); track(entDocsRes); track(roomsRes); track(backupsRes);
 
-      const pendingSignDocs = docsRes.rows.filter((d) => /chờ ký|chờ duyệt|pending/i.test(String(d.status || '')));
+      const pendingSignDocs = [
+        ...docsRes.rows
+          .map((d) => {
+            const st = safeJsonParse(d.settings_json, {});
+            return { title: d.title, status: st?.status || st?.signStatus || '', updated_at: d.updated_at };
+          })
+          .filter((d) => /chờ ký|chờ duyệt|pending/i.test(String(d.status || ''))),
+        ...entDocsRes.rows
+          .filter((d) => /chờ ký|chờ duyệt|pending/i.test(String(d.status || d.signStatus || '')))
+          .map((d) => ({ title: d.title || d.name || d.code || d.key, status: d.status || d.signStatus, updated_at: d.updatedAt || d._updatedAt || '' })),
+      ];
       if (pendingSignDocs.length > 0) {
         findings.push(makeFinding({
           id: 'doc-pending-sign',
