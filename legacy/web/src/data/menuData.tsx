@@ -451,7 +451,7 @@ export const KIYOVN_MENU_ITEMS: MenuItem[] = [
   },
   {
     id: 'files',
-    title: 'Thư mục',
+    title: 'Tệp tin',
     icon: <FolderOpenOutlined />,
     path: '/admin/files',
   },

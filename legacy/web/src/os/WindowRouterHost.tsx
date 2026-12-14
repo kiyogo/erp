@@ -13,7 +13,7 @@ import { GenericModulePage } from '../components/generic/GenericModulePage';
 import { DashboardPage } from '../pages/dashboard/DashboardPage';
 import { ChatPage } from '../modules/chat';
 import { ChatAdminModule } from '../modules/chat/ChatAdminModule';
-import Files from '../pages/Files';
+import { OsFilesApp } from './apps/OsFilesApp';
 import { AppearanceSettingsModule } from '../modules/settings/AppearanceSettingsModule';
 import type { OsAppDefinition } from './osApps';
 import { findOsAppForPath } from './osApps';
@@ -157,7 +157,7 @@ const WindowLocationBridge: React.FC<BridgeProps> = ({
   ]);
 
   if (app.customChrome === 'files') {
-    return <>{filesRenderer || <Files />}</>;
+    return <>{filesRenderer || <OsFilesApp />}</>;
   }
 
   if (app.customChrome === 'settings') {

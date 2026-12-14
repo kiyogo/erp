@@ -51,6 +51,7 @@ import { filesApi, type FileSharePayload, type StoredFileNode } from '../api/end
 import { downloadFile, generateValidPdfBlob } from '../utils/fileExporter';
 import { storeFileBlob, getFileBlob, deleteFileBlob, formatFileSize, generateFileHash } from '../utils/fileStorage';
 import { extractReadableTextFromDoc, generateWordViewerHtml } from '../utils/documentViewer';
+import { OsFileIcon, inferOsFileIconKind } from '../os/osIcons';
 
 const { Title, Text } = Typography;
 const HIDDEN_FILES_PREFERENCE_KEY = 'minepanel_files_show_hidden';
@@ -119,12 +120,25 @@ const normalizeFileSystem = (value: unknown): Record<string, FileItem[]> | null 
   return Object.keys(directories).length ? directories : null;
 };
 
-const Files: React.FC = () => {
+interface FilesProps {
+  initialFolder?: { id: string; name: string } | null;
+}
+
+const Files: React.FC<FilesProps> = ({ initialFolder }) => {
   const { t } = useLanguage();
   const location = useLocation();
   const isEmployeeFilesRoute = location.pathname.toLowerCase().startsWith('/employee/files');
-  const [path, setPath] = useState<string[]>(['/']);
-  const [pathIds, setPathIds] = useState<Array<string | null>>([null]);
+  const [path, setPath] = useState<string[]>(() => (initialFolder ? ['/', initialFolder.name] : ['/']));
+  const [pathIds, setPathIds] = useState<Array<string | null>>(() => (initialFolder ? [null, initialFolder.id] : [null]));
+  useEffect(() => {
+    if (initialFolder) {
+      setPath(['/', initialFolder.name]);
+      setPathIds([null, initialFolder.id]);
+    } else {
+      setPath(['/']);
+      setPathIds([null]);
+    }
+  }, [initialFolder?.id, initialFolder?.name]);
   const [showCheckboxes, setShowCheckboxes] = useState(false);
   const [showExtensions, setShowExtensions] = useState(true);
   const [showHidden, setShowHidden] = useState(() => {
@@ -1067,8 +1081,8 @@ const Files: React.FC = () => {
           onContextMenu={(e) => handleContextMenu(e, r)}
         >
           <Space size={6} style={{ maxWidth: '100%' }}>
-          {r.type === 'dir' ? <FolderOutlined style={{ color: '#FF9800', fontSize: 16, flexShrink: 0 }} /> : <FileOutlined style={{ color: '#999', fontSize: 16, flexShrink: 0 }} />}
-          <Text style={{ color: r.type === 'dir' ? '#009688' : '#333', fontWeight: 400, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', cursor: 'pointer' }}>
+          <OsFileIcon kind={inferOsFileIconKind(r.name, r.type, r.isSystem)} size={20} />
+          <Text style={{ color: r.type === 'dir' ? '#009688' : 'var(--text-primary, #0F172A)', fontWeight: 400, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', cursor: 'pointer' }}>
             {formatName(v, r.type)}
           </Text>
           {signedFiles[r.key] && (
@@ -1413,23 +1427,7 @@ const Files: React.FC = () => {
                     const ext = (item.name || '').split('.').pop()?.toLowerCase() || '';
                     const isImg = ['png', 'jpg', 'jpeg', 'svg', 'webp', 'gif'].includes(ext);
                     const imgUrl = isImg ? fileDataUrls[item.key] : null;
-
-                    let fileIcon = <FileOutlined style={{ fontSize: 44, color: 'var(--text-muted, #64748B)' }} />;
-                    if (item.type === 'dir') {
-                      fileIcon = <FolderOutlined style={{ fontSize: 44, color: '#F59E0B' }} />;
-                    } else if (ext === 'pdf') {
-                      fileIcon = <FilePdfOutlined style={{ fontSize: 44, color: '#E11D48' }} />;
-                    } else if (['doc', 'docx'].includes(ext)) {
-                      fileIcon = <FileWordOutlined style={{ fontSize: 44, color: '#2563EB' }} />;
-                    } else if (['xls', 'xlsx', 'csv'].includes(ext)) {
-                      fileIcon = <FileExcelOutlined style={{ fontSize: 44, color: '#16A34A' }} />;
-                    } else if (isImg) {
-                      fileIcon = <FileImageOutlined style={{ fontSize: 44, color: '#8B5CF6' }} />;
-                    } else if (['zip', 'rar', 'tar', 'gz', '7z'].includes(ext)) {
-                      fileIcon = <FileZipOutlined style={{ fontSize: 44, color: '#D97706' }} />;
-                    } else if (['txt', 'log', 'md', 'json', 'xml', 'yml', 'yaml'].includes(ext)) {
-                      fileIcon = <FileTextOutlined style={{ fontSize: 44, color: '#009688' }} />;
-                    }
+                    const fileIcon = <OsFileIcon kind={inferOsFileIconKind(item.name, item.type, item.isSystem)} size={46} />;
 
                     return (
                       <div
