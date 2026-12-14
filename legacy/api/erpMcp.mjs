@@ -7,6 +7,14 @@ import { STAT_DIMENSIONS, DEFAULT_TRANSACTION_CODES, computeDimensionProfitLossR
 import { computeLoanMaturitySplit, evaluateCustomerCreditLimit } from './tradeAndLoanDepthEngine.mjs';
 import { mergeFxRates, scanCatalogCodeIssues } from './fxAndCatalogCodeEngine.mjs';
 import { computeElevenPointAuditReport, scanRiskySupplierExposure } from './misaGapP1Engine.mjs';
+import {
+  createExtendedMcpTools,
+  selectMcpToolsForPrompt,
+  compactToolForLlm,
+  compactValueForLlm,
+} from './erpMcpExtended.mjs';
+
+export { selectMcpToolsForPrompt, compactToolForLlm, compactValueForLlm };
 
 function nowIso() {
   return new Date().toISOString();
@@ -3559,6 +3567,16 @@ export const ERP_MCP_TOOLS = [
   },
 ];
 
+// Merge all extended full-web MCP tools (live UI/OS control + full coverage of every ERP module)
+ERP_MCP_TOOLS.push(
+  ...createExtendedMcpTools({
+    callInternalErpApi,
+    queryCollectionScope,
+    queryMultipleScopes,
+    getAllTools: () => ERP_MCP_TOOLS,
+  }),
+);
+
 export function getPublicToolDescriptors() {
   return ERP_MCP_TOOLS.map((t) => ({
     name: t.name,
@@ -3670,11 +3688,14 @@ export async function handleMcpJsonRpc(rpcBody, context) {
       jsonrpc: '2.0',
       id,
       result: {
-        tools: ERP_MCP_TOOLS.map((t) => ({
-          name: t.name,
-          description: t.description,
-          inputSchema: t.inputSchema,
-        })),
+        tools: ERP_MCP_TOOLS.map((t) => {
+          const compact = compactToolForLlm(t);
+          return {
+            name: compact.name,
+            description: compact.description,
+            inputSchema: compact.inputSchema,
+          };
+        }),
       },
     };
   }

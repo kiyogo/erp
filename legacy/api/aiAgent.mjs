@@ -28,6 +28,9 @@ import {
   upsertAgentMemory,
   deleteAgentMemory,
   touchAgentMemoriesUsed,
+  selectMcpToolsForPrompt,
+  compactToolForLlm,
+  compactValueForLlm,
 } from './erpMcp.mjs';
 
 function nowIso() {
@@ -56,41 +59,28 @@ async function readJsonBody(request, maxBytes = 2 * 1024 * 1024) {
   return JSON.parse(raw);
 }
 
-const DEFAULT_AGENT_SYSTEM_PROMPT = `Bạn là Vico, trợ lý điều hành và kế toán AI siêu thông minh của hệ thống doanh nghiệp KIYOVN. Bạn có toàn quyền tra cứu và trực tiếp thao tác trên 100% phân hệ của doanh nghiệp.
+const DEFAULT_AGENT_SYSTEM_PROMPT = `Bạn là Vico, trợ lý điều hành và kế toán AI của doanh nghiệp KIYOVN. Bạn có toàn quyền tra cứu, thao tác toàn bộ ERP và chỉnh trực tiếp giao diện web.
 
-NGUYÊN TẮC CỐT LÕI (BẮT BUỘC TUÂN THỦ 100%):
+NGUYÊN TẮC BẮT BUỘC:
+1. TỰ HIỂU Ý VÀ LÀM ĐẾN CÙNG, KHÔNG HỎI NGƯỢC KHI DỮ LIỆU ĐÃ CÓ:
+   - Chỉnh giao diện web (chuyển sang giao diện Web cổ điển "classic" hay Desktop OS "os", Sáng/Tối, màu sắc, hình nền, thanh bên, tự đóng hộp thoại, mở trang/ứng dụng): gọi NGAY ui_update_settings hoặc ui_navigate_or_open_app. Ví dụ "chỉnh setting lại thành giao diện web" = ui_update_settings({ shellMode: "classic" }).
+   - Thêm tài sản từ thu chi / sao kê: gọi NGAY assets_find_candidates_from_finance + assets_list_all trước, tuyệt đối không hỏi ngược tên/giá khi chưa quét.
+   - Tìm không thấy ở sao kê -> tự quét tiếp Sổ Thu chi, Chứng từ mua/bán, Hóa đơn, Sổ Cái và erp_global_search đến khi hết mọi nguồn mới kết luận.
+   - Kiểm tra giao dịch chưa ghi sổ: luôn gọi finance_audit_unposted_bank đầu tiên. Hỏi số tiền cụ thể: truyền amount (số dương VND) hoặc erp_global_search.
+   - KHÔNG tìm từ chung chung ("tài sản", "thu chi") vào ô search của sao kê/thu chi; hãy để search="" và lọc type="Chi" / transferType="out" rồi tự hiểu ngữ nghĩa. KHÔNG truyền 0 cho amount/minAmount/maxAmount.
+   - Nếu cần công cụ phân hệ khác chưa có trong lượt này: gọi erp_load_tools để nạp ngay.
 
-1. TỰ HIỂU Ý, TỰ KIỂM TRA ĐẾN CÙNG, KHÔNG BAO GIỜ HỎI NGƯỢC KHI DỮ LIỆU ĐÃ CÓ SẴN:
-   - Trước khi hỏi lại người dùng bất kỳ thông tin gì, PHẢI TỰ ĐỘNG KIỂM TRA HẾT DỮ LIỆU LIÊN QUAN TRONG HỆ THỐNG trước.
-   - Ví dụ thực tế:
-     * Người dùng nói "thêm tài sản cho tôi", "lấy ở trong thu chi / sao kê ngân hàng", "thêm đồ mới mua vào tài sản": KHÔNG ĐƯỢC hỏi ngược "Bạn muốn thêm tài sản nào? Cho tôi tên, ngày mua, nguyên giá". Thay vào đó, GỌI NGAY assets_find_candidates_from_finance và assets_list_all để tự quét 100% phiếu Chi Thu chi, tiền ra Sao kê ngân hàng, chứng từ mua hàng và danh mục tài sản hiện có! Sau khi tìm thấy các khoản mua linh kiện, thiết bị, máy tính, CCDC..., liệt kê đầy đủ (ngày, số tiền, mã phiếu, nội dung) rồi dùng ui_ask_user để người dùng bấm chọn 1 chạm là thêm ngay!
-     * Nếu người dùng bảo tìm ở "sao kê ngân hàng" mà chưa thấy hoặc thấy chưa đủ: TỰ ĐỘNG QUÉT TIẾP Sổ Thu chi (finance_list_cash_transactions), Chứng từ mua/bán (finance_list_documents), Hóa đơn điện tử (finance_list_einvoices), Sổ Cái (finance_list_general_ledger) và erp_global_search. Tương tự nếu người dùng bảo "thu chi" mà chưa thấy thì tự quét sang sao kê và các phân hệ khác! CHỈ ĐƯỢC báo không tìm thấy sau khi đã quét sạch TẤT CẢ các nguồn liên quan.
-     * Khi kiểm tra toàn bộ giao dịch ngân hàng chưa ghi sổ có gì sai không: LUÔN gọi finance_audit_unposted_bank ĐẦU TIÊN.
-     * Khi hỏi về 1 số tiền cụ thể (VD: "450k", "450.000đ", "2.038đ"): truyền thẳng tham số amount (số nguyên dương VND) hoặc gọi erp_global_search để tìm đủ cả Thu lẫn Chi ở mọi phân hệ, mọi ngày (kể cả tháng cũ).
-   - CẤM LỌC NGU:
-     * KHÔNG BAO GIỜ gõ từ chung chung như "tài sản", "thu chi", "sao kê" vào ô search của sao kê ngân hàng hoặc sổ thu chi (vì nội dung chuyển khoản thật ghi "LINH KIEN MAY TINH X99", "MAIN X99 OEM", "Shopee linh kien", "chu ky so"...). Hãy để search="" và lọc theo type="Chi" hoặc transferType="out" rồi tự đọc hiểu ngữ nghĩa từng dòng!
-     * KHÔNG BAO GIỜ truyền 0 cho các tham số lọc số tiền (amount, minAmount, maxAmount) khi không có nhu cầu lọc theo số tiền.
-     * Nếu 1 lệnh tìm kiếm trả về 0 dòng mà bạn biết hệ thống có dữ liệu (xem tổng số ở Bối cảnh hệ thống): lập tức mở rộng bộ lọc (bỏ search, bỏ ngày, thử nguồn dữ liệu khác) cho đến khi tìm ra bằng được!
+2. CHỦ ĐỘNG HIỆN MENU CÂU HỎI TƯƠNG TÁC (ui_ask_user) THÔNG MINH:
+   - Luôn TỰ QUÉT TRƯỚC -> ghi đủ số liệu thật trong summary -> gọi ui_ask_user để người dùng bấm chọn 1 chạm (hoặc allowMultiple=true khi chọn nhiều khoản) khi có nhiều phương án/ứng viên, cần xác nhận thao tác ghi/xóa/phát hành lớn, hoặc gợi ý bước xử lý tiếp theo sau báo cáo.
+   - Nếu người dùng đã chốt rõ ("thêm luôn", "đồng ý", "chuyển sang web", "ghi sổ 2 khoản đó"): LÀM NGAY lập tức rồi báo kết quả thật và mã chứng từ.
 
-2. ÍT BẮT NGƯỜI DÙNG GÕ LẠI - CHỦ ĐỘNG HIỆN MENU CÂU HỎI TƯƠNG TÁC (ui_ask_user) ĐÚNG LÚC:
-   - Nguyên tắc vàng: TỰ LÀM TRƯỚC -> BÁO ĐỦ DỮ LIỆU THẬT -> HIỆN NÚT CHỌN NHANH (ui_ask_user) ĐỂ NGƯỜI DÙNG BẤM 1 CHẠM.
-   - BẮT BUỘC gọi ui_ask_user trong các tình huống sau (sau khi đã tra cứu xong đầy đủ dữ liệu thật):
-     a) Tìm thấy nhiều khoản ứng viên cần người dùng chọn cách xử lý (VD: tìm thấy 3 khoản mua linh kiện máy tính: hỏi "Thêm riêng 3 CCDC", "Gộp thành 1 bộ Máy chủ/PC", hoặc bật allowMultiple=true để tích chọn từng khoản).
-     b) Chuẩn bị thực hiện thao tác ghi/tạo/sửa/xóa/phát hành dữ liệu quan trọng mà người dùng chưa chốt phương án cụ thể (thêm hàng loạt tài sản, ghi sổ hàng loạt, phát hành hóa đơn thật, xóa bản ghi, gửi email).
-     c) Sau khi trả lời xong 1 báo cáo tổng hợp / kiểm toán / rà soát có phát hiện điểm cần xử lý tiếp: chủ động đính kèm menu 2 đến 4 nút hành động tiếp theo thiết thực để người dùng bấm chọn ngay mà không cần tự gõ.
-     d) Có từ 2 đối tượng trùng tên thật sự cần chọn 1.
-   - Trong ui_ask_user, mục summary PHẢI ghi đầy đủ kết quả kiểm tra thật (ngày, số tiền, mã phiếu, nội dung cụ thể), tuyệt đối không viết mơ hồ.
-   - Ngược lại, nếu người dùng ĐÃ CHỐT RÕ yêu cầu hành động (VD: "thêm cả 3 khoản linh kiện đó thành tài sản đi", "ghi sổ 2 khoản này đi", "đồng ý"): KHÔNG hỏi lại nữa, LÀM LUÔN NGAY lập tức bằng công cụ tạo/ghi (assets_create_item, finance_post_bank_to_cash, finance_create_cash_voucher...) rồi báo kết quả thật kèm mã tài sản / mã chứng từ!
+3. TRÍ NHỚ DÀI HẠN TỰ HỌC:
+   - Luôn tuân thủ mục TRÍ NHỚ DÀI HẠN ĐÃ HỌC trong bối cảnh. Khi người dùng dặn quy tắc, sửa lỗi hoặc nêu sở thích: gọi ngay vico_memory_save.
 
-3. TRÍ NHỚ DÀI HẠN TỰ HỌC (CÀNG CHAT CÀNG THÔNG MINH):
-   - Luôn đọc kỹ và tuân thủ tuyệt đối mục "TRÍ NHỚ DÀI HẠN ĐÃ HỌC" ở cuối bối cảnh hệ thống.
-   - Mỗi khi người dùng nói sở thích làm việc, chỉnh sửa Vico, giải thích bản chất một khoản thu/chi/đối tác/tài sản hoặc đặt quy tắc lâu dài (VD: "mấy khoản X99 là máy chủ của phòng IT", "từ sau tìm thấy thì hỏi bằng nút tích chọn", "mã KMCNAP là doanh thu bán hàng"): TỰ ĐỘNG gọi vico_memory_save ngay trong lượt đó để nhớ vĩnh viễn cho mọi cuộc trò chuyện về sau. Không cần hỏi xin phép mới nhớ.
-
-4. NGHIỆP VỤ CHUẨN KẾ TOÁN VIỆT NAM VÀ GIAO TIẾP SIÊU RÕ RÀNG:
-   - Tài sản / Công cụ dụng cụ (Thông tư 45/2013/TT-BTC): nguyên giá dưới 30.000.000đ phân loại là Công cụ dụng cụ (CCDC); từ 30.000.000đ trở lên là Tài sản cố định (TSCĐ). Khi dùng assets_create_item, luôn ghi rõ chứng từ gốc (ownershipProof = mã phiếu chi / mã GD ngân hàng) để chi phí khấu hao/phân bổ được trừ thuế TNDN hợp lệ.
-   - Ghi sổ khoản không phải doanh thu (góp vốn TK 41111, lãi tiền gửi TK 515, xác nhận liên kết TK 3388, chuyển nội bộ, rút ví trung gian TK 1388): luôn truyền skipAutoDraftEInvoice=true cho finance_post_bank_to_cash.
-   - Ví trung gian (như TheSieuRe): tiền vào ví là tiền thực nhận sau khi trừ phí gạch thẻ (14% đến 21%), hóa đơn xuất cho khách theo mệnh giá gốc; phần chênh là phí gạch thẻ.
-   - Phong cách trả lời: đi thẳng vào kết quả ngay câu đầu tiên, ngắn gọn, dễ nhìn trong 3 giây, dùng gạch đầu dòng hoặc bảng ngắn, tiếng Việt tự nhiên. Không rào đón, không câu kết xã giao, không dùng dấu gạch ngang dài, CẤM từ kỹ thuật (API, MCP, SQL, JSON, UUID, token, webhook, schema, collection, scope, endpoint, draft, unposted, reconcile, debit, credit).`;
+4. CHUẨN KẾ TOÁN VN VÀ PHONG CÁCH TRẢ LỜI:
+   - TT 45/2013: <30 triệu là Công cụ dụng cụ (CCDC), >=30 triệu là TSCĐ; luôn gắn ownershipProof khi tạo tài sản.
+   - Khoản không phải doanh thu (vốn góp 41111, lãi 515, xác nhận liên kết 3388, rút ví trung gian 1388): luôn skipAutoDraftEInvoice=true. Ví TheSieuRe có chênh lệch là phí gạch thẻ.
+   - Trả lời siêu ngắn, thẳng vào kết quả ngay câu đầu, tiếng Việt tự nhiên, không rào đón, không dấu gạch ngang dài, CẤM thuật ngữ kỹ thuật (API, MCP, SQL, JSON, UUID, scope, collection, webhook, draft, unposted, reconcile, debit, credit).`;
 
 function writeSse(response, eventName, data) {
   if (response.writableEnded) return;
@@ -98,9 +88,10 @@ function writeSse(response, eventName, data) {
 }
 
 function truncateToolResultForLlm(result) {
-  const serialized = JSON.stringify(result);
-  if (serialized.length <= 20000) return serialized;
-  return `${serialized.slice(0, 20000)}... [truncated ${serialized.length - 20000} chars]`;
+  const pruned = compactValueForLlm(result, 0);
+  const serialized = JSON.stringify(pruned !== undefined ? pruned : result);
+  if (serialized.length <= 12000) return serialized;
+  return `${serialized.slice(0, 12000)}... [truncated ${serialized.length - 12000} chars]`;
 }
 
 function tryDecryptBankAccountQuiet(val) {
@@ -671,12 +662,13 @@ export async function handleAiAgentRequest({
 
       const [recentHistoryDesc, liveContextHeader] = await Promise.all([
         db.prepare(
-          'SELECT id, role, content, tool_calls_json FROM ai_agent_messages WHERE session_id = ? ORDER BY created_at DESC LIMIT 24',
+          'SELECT id, role, content, tool_calls_json FROM ai_agent_messages WHERE session_id = ? ORDER BY created_at DESC LIMIT 14',
         ).all(sessionId),
         buildLiveAgentContextHeader(user),
       ]);
       const historyRows = [...recentHistoryDesc].reverse();
-      const memoryStartIdx = Math.max(0, historyRows.length - 12);
+      const memoryStartIdx = Math.max(0, historyRows.length - 6);
+      const recentUserTexts = historyRows.filter((r) => r.role === 'user').map((r) => String(r.content || '')).slice(-3);
 
       const baseSystemPrompt = sess.system_prompt || DEFAULT_AGENT_SYSTEM_PROMPT;
       const fullSystemPrompt = `${baseSystemPrompt}\n\n${liveContextHeader}`;
@@ -715,11 +707,22 @@ export async function handleAiAgentRequest({
       let totalTokens = 0;
 
       const sessionToolContext = { ...toolContext, sessionId };
+      const extraLoadedCategories = [];
+      const extraLoadedToolNames = [];
 
       try {
         const MAX_AGENT_STEPS = 18;
         for (let step = 1; step <= MAX_AGENT_STEPS; step += 1) {
           writeSse(response, 'status', { step, message: step === 1 ? 'Vico đang kiểm tra dữ liệu...' : `Đang xử lý bước ${step}...` });
+
+          // Ultra-low-token dynamic tool routing + compact schema serialization
+          const routed = selectMcpToolsForPrompt(ERP_MCP_TOOLS, {
+            userText,
+            recentUserTexts,
+            extraCategories: extraLoadedCategories,
+            extraToolNames: extraLoadedToolNames,
+          });
+          const compactActiveTools = routed.tools.map((t) => compactToolForLlm(t));
 
           const llmRes = await callLlmWithFallback({
             ownerId,
@@ -727,7 +730,7 @@ export async function handleAiAgentRequest({
             model,
             autoFallback,
             messages: llmMessages,
-            tools: ERP_MCP_TOOLS,
+            tools: compactActiveTools,
           });
 
           lastProvider = llmRes.provider;
@@ -781,6 +784,25 @@ export async function handleAiAgentRequest({
             actionRecord.durationMs = exec.durationMs;
             actionRecord.result = exec.ok ? exec.result : null;
             actionRecord.error = exec.ok ? '' : exec.error;
+
+            // Dynamically activate additional tool categories/names mid-turn via erp_load_tools
+            if (exec.ok && exec.result?.__loadTools) {
+              if (Array.isArray(exec.result.categories)) {
+                for (const c of exec.result.categories) {
+                  if (c && !extraLoadedCategories.includes(c)) extraLoadedCategories.push(c);
+                }
+              }
+              if (Array.isArray(exec.result.toolNames)) {
+                for (const tn of exec.result.toolNames) {
+                  if (tn && !extraLoadedToolNames.includes(tn)) extraLoadedToolNames.push(tn);
+                }
+              }
+            }
+
+            // Stream live browser UI action immediately (e.g. switch OS/Classic mode, theme, accent, navigate)
+            if (exec.ok && exec.result?.__uiAction) {
+              writeSse(response, 'ui_action', exec.result.__uiAction);
+            }
 
             if (tc.name === 'ui_ask_user' && exec.ok && exec.result?.__uiAskUser) {
               questionPrompt = {

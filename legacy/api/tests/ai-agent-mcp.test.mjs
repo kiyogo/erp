@@ -16,6 +16,9 @@ import {
   createMcpApiKey,
   authenticateMcpBearerKey,
   revokeMcpApiKey,
+  selectMcpToolsForPrompt,
+  compactToolForLlm,
+  compactValueForLlm,
 } from '../erpMcp.mjs';
 import {
   isNonRevenueBankCashVoucher,
@@ -478,4 +481,87 @@ test('Zero-default numeric filters (amount=0/minAmount=0/maxAmount=0), asset can
     await db.prepare('DELETE FROM finance_bank_accounts WHERE id = ?').run(bankId);
     await db.prepare('DELETE FROM users WHERE id = ?').run(uid);
   }
+});
+
+test('Full-web MCP catalog (>=85 tools), live ui_update_settings/navigate actions, and >=75% LLM token optimization work cleanly', async () => {
+  await initDatabaseSchema();
+
+  // 1. Full ERP MCP coverage
+  assert.ok(ERP_MCP_TOOLS.length >= 85, `Expected >=85 full-web MCP tools, got ${ERP_MCP_TOOLS.length}`);
+  const uniqueNames = new Set(ERP_MCP_TOOLS.map((t) => t.name));
+  assert.equal(uniqueNames.size, ERP_MCP_TOOLS.length, 'Every MCP tool must have a unique name');
+  for (const requiredTool of [
+    'ui_update_settings',
+    'ui_navigate_or_open_app',
+    'erp_load_tools',
+    'assets_find_candidates_from_finance',
+    'assets_create_item',
+    'finance_tax_reports_and_cit',
+    'finance_period_locks_manage',
+    'hr_manage_contracts',
+    'admin_backup_create',
+  ]) {
+    assert.ok(uniqueNames.has(requiredTool), `Missing expected full-web MCP tool: ${requiredTool}`);
+  }
+
+  // 2. Live UI Settings control tool switches OS -> Classic Web & theme immediately
+  const uiRes = await executeMcpTool('ui_update_settings', {
+    shellMode: 'classic',
+    theme: 'light',
+    dialogAutoCloseMode: 'on',
+  }, {});
+  assert.equal(uiRes.ok, true);
+  assert.equal(uiRes.result.__uiAction.type, 'update_settings');
+  assert.equal(uiRes.result.__uiAction.osPatch.shellMode, 'classic');
+  assert.equal(uiRes.result.__uiAction.appearancePatch.theme, 'light');
+  assert.equal(uiRes.result.__uiAction.appearancePatch.dialogAutoCloseMode, 'on');
+
+  const navRes = await executeMcpTool('ui_navigate_or_open_app', { path: '/admin/assets', appId: 'assets' }, {});
+  assert.equal(navRes.ok, true);
+  assert.equal(navRes.result.__uiAction.type, 'navigate');
+  assert.equal(navRes.result.__uiAction.path, '/admin/assets');
+
+  // 3. Dynamic tool router + compact serializer slashes LLM schema bytes by >= 75%
+  const fullRawBytes = JSON.stringify(ERP_MCP_TOOLS.map((t) => ({ name: t.name, description: t.description, inputSchema: t.inputSchema }))).length;
+  const routedUi = selectMcpToolsForPrompt(ERP_MCP_TOOLS, { userText: 'chỉnh setting lại thành giao diện web cho tôi nha' });
+  assert.ok(routedUi.tools.some((t) => t.name === 'ui_update_settings'));
+  assert.ok(routedUi.tools.length <= 20, `Expected <=20 routed tools for UI setting request, got ${routedUi.tools.length}`);
+  const compactRoutedBytes = JSON.stringify(routedUi.tools.map((t) => {
+    const c = compactToolForLlm(t);
+    return { name: c.name, description: c.description, inputSchema: c.inputSchema };
+  })).length;
+  const reductionRatio = 1 - (compactRoutedBytes / fullRawBytes);
+  assert.ok(reductionRatio >= 0.75, `Expected >=75% tool schema token reduction, got ${(reductionRatio * 100).toFixed(1)}%`);
+
+  // 4. Mid-turn dynamic tool loader (erp_load_tools)
+  const loadHrRes = await executeMcpTool('erp_load_tools', { categories: ['hr'] }, {});
+  assert.equal(loadHrRes.ok, true);
+  assert.equal(loadHrRes.result.__loadTools, true);
+  assert.ok(loadHrRes.result.toolNames.includes('hr_list_employees'));
+  assert.ok(loadHrRes.result.toolNames.includes('hr_manage_contracts'));
+
+  // 5. Smart result pruner slashes empty/null boilerplate while preserving 0 & false
+  const bloatedContract = {
+    id: 'c-1',
+    code: 'HDLD-01',
+    salary: 22000000,
+    allowance: 0,
+    isSigned: false,
+    party_b_phone: '',
+    party_b_email: '',
+    party_b_bank: '',
+    party_b_address: '',
+    employee_sign_date: null,
+    company_cert_name: null,
+    note: '',
+    tags: [],
+  };
+  const pruned = compactValueForLlm(bloatedContract);
+  assert.equal(pruned.code, 'HDLD-01');
+  assert.equal(pruned.allowance, 0);
+  assert.equal(pruned.isSigned, false);
+  assert.equal('party_b_phone' in pruned, false);
+  assert.equal('employee_sign_date' in pruned, false);
+  assert.equal('tags' in pruned, false);
+  assert.ok(JSON.stringify(pruned).length < JSON.stringify(bloatedContract).length * 0.55);
 });
