@@ -11,6 +11,7 @@ import {
   Modal,
   Select,
   Spin,
+  Tag,
   message,
 } from '../custom-ui';
 import {
@@ -28,16 +29,20 @@ import {
 
 export interface AlertQuickResolveModalProps {
   open: boolean;
-  alert: ContextualAlertRecord | null;
+  alert?: ContextualAlertRecord | null;
+  alertCode?: string | null;
   onClose: () => void;
   onResolved: () => void;
+  onOpenRoute?: (route: string) => void;
 }
 
 export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
   open,
   alert,
+  alertCode,
   onClose,
   onResolved,
+  onOpenRoute,
 }) => {
   const navigate = useNavigate();
   const [form] = Form.useForm();
@@ -46,37 +51,77 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
   const [prefill, setPrefill] = useState<AlertPrefillResponse | null>(null);
   const [selectedItemId, setSelectedItemId] = useState<string>('');
   const [metaValues, setMetaValues] = useState<Record<string, any>>({});
+  const [activeAlertId, setActiveAlertId] = useState<string>('');
+  const [stepCount, setStepCount] = useState<number>(1);
+  const [lastCompletedNote, setLastCompletedNote] = useState<string>('');
+  const [remainingOpenCount, setRemainingOpenCount] = useState<number | null>(null);
+
+  const loadPrefillById = async (targetAlertId: string, aliveCheck?: () => boolean) => {
+    setLoading(true);
+    try {
+      const res = await alertsApi.getPrefill(targetAlertId);
+      if (aliveCheck && !aliveCheck()) return;
+      const data = res.data;
+      setPrefill(data);
+      setActiveAlertId(data.alert.id);
+      const firstItem = data.affectedItems?.[0];
+      setSelectedItemId(firstItem?.id || '');
+      const init = data.initialValues || {};
+      setMetaValues(init);
+      form.resetFields();
+      form.setFieldsValue(init);
+    } catch (err: any) {
+      if (aliveCheck && !aliveCheck()) return;
+      message.error(err?.response?.data?.message || 'Không tải được thông tin xử lý cảnh báo.');
+    } finally {
+      if (!aliveCheck || aliveCheck()) setLoading(false);
+    }
+  };
 
   useEffect(() => {
-    if (!open || !alert?.id) {
+    if (!open || (!alert?.id && !alertCode)) {
       setPrefill(null);
       setSelectedItemId('');
       setMetaValues({});
+      setActiveAlertId('');
+      setStepCount(1);
+      setLastCompletedNote('');
+      setRemainingOpenCount(null);
       return;
     }
     let alive = true;
-    setLoading(true);
-    void alertsApi.getPrefill(alert.id)
-      .then((res) => {
-        if (!alive) return;
-        const data = res.data;
-        setPrefill(data);
-        const firstItem = data.affectedItems?.[0];
-        setSelectedItemId(firstItem?.id || '');
-        const init = data.initialValues || {};
-        setMetaValues(init);
-        form.resetFields();
-        form.setFieldsValue(init);
-      })
-      .catch((err: any) => {
-        if (!alive) return;
-        message.error(err?.response?.data?.message || 'Không tải được thông tin xử lý cảnh báo.');
-      })
-      .finally(() => {
-        if (alive) setLoading(false);
-      });
+    setStepCount(1);
+    setLastCompletedNote('');
+    setRemainingOpenCount(null);
+
+    if (alert?.id) {
+      void loadPrefillById(alert.id, () => alive);
+    } else if (alertCode) {
+      setLoading(true);
+      void alertsApi.getPrefillByCode(alertCode)
+        .then((res) => {
+          if (!alive) return;
+          const data = res.data;
+          setPrefill(data);
+          setActiveAlertId(data.alert.id);
+          const firstItem = data.affectedItems?.[0];
+          setSelectedItemId(firstItem?.id || '');
+          const init = data.initialValues || {};
+          setMetaValues(init);
+          form.resetFields();
+          form.setFieldsValue(init);
+        })
+        .catch((err: any) => {
+          if (!alive) return;
+          message.error(err?.response?.data?.message || 'Cảnh báo này không còn hiệu lực hoặc đã được xử lý.');
+          onClose();
+        })
+        .finally(() => {
+          if (alive) setLoading(false);
+        });
+    }
     return () => { alive = false; };
-  }, [open, alert?.id]);
+  }, [open, alert?.id, alertCode]);
 
   const handleSelectAffectedItem = (itemId: string) => {
     setSelectedItemId(itemId);
@@ -87,24 +132,42 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
     }
   };
 
-  const handleSubmit = async (formVals: Record<string, any>) => {
-    if (!alert || !prefill) return;
-    if (prefill.dialogKind === 'navigate_generic_issued') {
-      const targetRoute = prefill.route || '/admin/finance/e-invoice/list?status=generic_item';
-      onClose();
+  const openRouteTarget = (targetRoute: string) => {
+    if (!targetRoute) return;
+    onClose();
+    if (onOpenRoute) {
+      onOpenRoute(targetRoute);
+    } else {
       navigate(targetRoute);
+    }
+  };
+
+  const handleSubmit = async (formVals: Record<string, any>) => {
+    const resolvedId = activeAlertId || prefill?.alert?.id || alert?.id;
+    if (!resolvedId || !prefill) return;
+    if (prefill.dialogKind === 'navigate_generic_issued') {
+      openRouteTarget(prefill.route || '/admin/finance/e-invoice/list?status=generic_item');
       return;
     }
     setSaving(true);
     try {
       const mergedValues = { ...metaValues, ...formVals };
-      const { data } = await alertsApi.quickResolve(alert.id, {
+      const { data } = await alertsApi.quickResolve(resolvedId, {
         dialogKind: prefill.dialogKind,
         values: mergedValues,
       });
-      message.success(data?.message || 'Đã lưu và cập nhật cảnh báo thành công.');
-      onClose();
+      const doneMsg = data?.message || 'Đã lưu và cập nhật cảnh báo thành công.';
+      message.success(doneMsg);
       onResolved();
+
+      if (data?.nextAlert?.id) {
+        setLastCompletedNote(doneMsg);
+        setStepCount((s) => s + 1);
+        setRemainingOpenCount(typeof data.remainingOpenCount === 'number' ? data.remainingOpenCount : null);
+        await loadPrefillById(data.nextAlert.id);
+      } else {
+        onClose();
+      }
     } catch (err: any) {
       message.error(err?.response?.data?.message || 'Không thể thực hiện xử lý cảnh báo.');
     } finally {
@@ -188,30 +251,31 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
     );
   };
 
-  const handleOpenFullPage = () => {
-    const targetRoute = prefill?.route || alert?.actionPayload?.route || '';
-    if (!targetRoute) return;
-    onClose();
-    navigate(targetRoute);
-  };
+  const targetRoute = prefill?.route || alert?.actionPayload?.route || '';
+  const displayTitle = prefill?.dialogTitle || alert?.title || 'Xử lý cảnh báo nghiệp vụ';
 
   return (
     <Modal
       open={open}
-      title={prefill?.dialogTitle || alert?.title || 'Xử lý cảnh báo nghiệp vụ'}
+      title={stepCount > 1 ? `Bước ${stepCount} - ${displayTitle}` : displayTitle}
       width={680}
       onCancel={onClose}
       footer={
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', width: '100%', gap: 8, flexWrap: 'wrap' }}>
-          <div>
-            {(prefill?.route || alert?.actionPayload?.route) && (
-              <Button icon={<ExportOutlined />} onClick={handleOpenFullPage}>
+          <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+            {targetRoute && (
+              <Button icon={<ExportOutlined />} onClick={() => openRouteTarget(targetRoute)}>
                 Mở trang chi tiết
               </Button>
             )}
+            {remainingOpenCount !== null && remainingOpenCount > 0 && (
+              <Tag color="warning">Còn {remainingOpenCount} cảnh báo đang mở</Tag>
+            )}
           </div>
           <div style={{ display: 'flex', gap: 8 }}>
-            <Button onClick={onClose} disabled={saving}>Hủy</Button>
+            <Button onClick={onClose} disabled={saving}>
+              {stepCount > 1 ? 'Để sau' : 'Hủy'}
+            </Button>
             <Button
               type="primary"
               icon={<SaveOutlined />}
@@ -232,11 +296,20 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
         </div>
       ) : prefill ? (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+          {lastCompletedNote && (
+            <Alert
+              type="success"
+              showIcon
+              message={`Hoàn tất bước ${stepCount - 1}: ${lastCompletedNote}`}
+              description="Hệ thống tự động mở bước xử lý tiếp theo bên dưới. Bạn có thể tiếp tục hoặc bấm Để sau."
+            />
+          )}
+
           <Alert
-            type={alert?.severity === 'error' || alert?.severity === 'blocker' ? 'error' : 'warning'}
+            type={prefill.alert.severity === 'error' || prefill.alert.severity === 'blocker' ? 'error' : 'warning'}
             showIcon
-            message={alert?.title}
-            description={prefill.hint || alert?.message}
+            message={prefill.alert.title}
+            description={prefill.hint || prefill.alert.message}
           />
 
           {prefill.affectedItems.length > 1 && (

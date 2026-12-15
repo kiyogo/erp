@@ -12,6 +12,7 @@ import {
   DeleteOutlined,
 } from '@ant-design/icons';
 import { KTable } from '../KTable';
+import { GlobalAlertBannerHost } from '../ContextualAlertBanner';
 import { KIYOVN_MENU_ITEMS } from '../../data/menuData';
 import { findItemByPath } from '../../utils/routeHelper';
 import { Modal, Form, Input, Select, Button, message } from '../../custom-ui';
@@ -265,6 +266,25 @@ export const GenericModulePage: React.FC = () => {
     ? currentPath.replace(/^\/admin/, '') || '/dashboard'
     : currentPath;
   const searchHash = `${location.search || ''}${location.hash || ''}`;
+
+  const rendered = resolveGenericModuleView({ currentPath, p, searchHash, location });
+  if (currentPath.startsWith('/employee')) {
+    return rendered;
+  }
+  return <GlobalAlertBannerHost routePath={p}>{rendered}</GlobalAlertBannerHost>;
+};
+
+const resolveGenericModuleView = ({
+  currentPath,
+  p,
+  searchHash,
+  location,
+}: {
+  currentPath: string;
+  p: string;
+  searchHash: string;
+  location: ReturnType<typeof useLocation>;
+}): React.ReactElement => {
 
   if (currentPath === '/employee/Identity/verification' || currentPath.toLowerCase() === '/employee/identity/verification') {
     return <IdentityVerificationPage />;

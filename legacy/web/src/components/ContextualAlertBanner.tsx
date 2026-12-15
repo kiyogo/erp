@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { BellOutlined, FormOutlined, LinkOutlined, SafetyCertificateOutlined, SyncOutlined, CheckOutlined } from '@ant-design/icons';
 import { Alert, Button, DatePicker, Input, Modal, Select, Tag, message } from '../custom-ui';
 import { alertsApi, type ContextualAlertRecord, type ContextualAlertSummary } from '../api/endpoints';
@@ -7,12 +7,39 @@ import { AlertQuickResolveModal } from './AlertQuickResolveModal';
 import { useDomainEventInvalidation } from '../services/domainEvents';
 import { KTable } from './KTable';
 
+const AlertBannerHostContext = createContext<{ registerLocalBanner: () => () => void } | null>(null);
+
+export const GlobalAlertBannerHost: React.FC<{ routePath?: string; children: React.ReactNode }> = ({
+  routePath = '',
+  children,
+}) => {
+  const [localCount, setLocalCount] = useState(0);
+  const registerLocalBanner = useCallback(() => {
+    setLocalCount((c) => c + 1);
+    return () => setLocalCount((c) => Math.max(0, c - 1));
+  }, []);
+
+  const hideHost = routePath === '/chat' || routePath.startsWith('/chat/') || routePath === '/ai' || routePath.startsWith('/ai/');
+
+  return (
+    <AlertBannerHostContext.Provider value={{ registerLocalBanner }}>
+      {!hideHost && localCount === 0 && (
+        <div style={{ padding: '12px 10px 0', width: '100%', boxSizing: 'border-box' }}>
+          <ContextualAlertBanner moduleKey="all" showCenterButton={false} isHostFallback />
+        </div>
+      )}
+      {children}
+    </AlertBannerHostContext.Provider>
+  );
+};
+
 export interface ContextualAlertBannerProps {
   moduleKey?: string;
   companyId?: string;
   shopId?: string;
   title?: string;
   showCenterButton?: boolean;
+  isHostFallback?: boolean;
 }
 
 const SEVERITY_TAG: Record<string, { color: string; label: string }> = {
@@ -60,7 +87,14 @@ export const ContextualAlertBanner: React.FC<ContextualAlertBannerProps> = ({
   shopId = '',
   title,
   showCenterButton = true,
+  isHostFallback = false,
 }) => {
+  const hostCtx = useContext(AlertBannerHostContext);
+  useEffect(() => {
+    if (isHostFallback || !hostCtx) return;
+    return hostCtx.registerLocalBanner();
+  }, [isHostFallback, hostCtx]);
+
   const [loading, setLoading] = useState(false);
   const [alerts, setAlerts] = useState<ContextualAlertRecord[]>([]);
   const [summary, setSummary] = useState<ContextualAlertSummary | null>(null);
@@ -78,7 +112,7 @@ export const ContextualAlertBanner: React.FC<ContextualAlertBannerProps> = ({
     setLoading(true);
     try {
       const res = await alertsApi.list({
-        moduleKey: centerOpen ? (opts?.mod ?? centerModule) : moduleKey,
+        moduleKey: centerOpen ? (opts?.mod ?? centerModule) : 'all',
         status: centerOpen ? (opts?.status ?? centerStatus) : 'open',
         companyId: companyId || undefined,
         shopId: shopId || undefined,
@@ -149,15 +183,20 @@ export const ContextualAlertBanner: React.FC<ContextualAlertBannerProps> = ({
   };
 
   const openAlerts = alerts.filter((a) => a.status === 'open');
-  const openCountForScope = moduleKey === 'all'
-    ? (summary?.totalOpen || openAlerts.length)
-    : (summary?.byModule?.[moduleKey] ?? openAlerts.length);
+  const prioritizedOpenAlerts = moduleKey && moduleKey !== 'all'
+    ? [
+        ...openAlerts.filter((a) => a.moduleKey === moduleKey),
+        ...openAlerts.filter((a) => a.moduleKey !== moduleKey),
+      ]
+    : openAlerts;
+  const openCountForScope = summary?.totalOpen || prioritizedOpenAlerts.length;
 
   if (openCountForScope === 0 && !centerOpen && !showCenterButton) {
     return null;
   }
 
-  const topAlert = openAlerts[0];
+  const topAlert = prioritizedOpenAlerts[0];
+  const secondaryAlert = prioritizedOpenAlerts.find((a) => a.id !== topAlert?.id && a.alertCode !== topAlert?.alertCode) || null;
   const alertType = topAlert?.severity === 'blocker' || topAlert?.severity === 'error'
     ? 'error'
     : topAlert?.severity === 'warning'
@@ -173,11 +212,14 @@ export const ContextualAlertBanner: React.FC<ContextualAlertBannerProps> = ({
           message={
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
               <span
-                style={{ cursor: 'pointer', textDecoration: 'underline', textUnderlineOffset: 3 }}
+                style={{ cursor: 'pointer', textDecoration: 'underline', textUnderlineOffset: 3, display: 'inline-flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}
                 title="Bấm để mở hộp thoại xử lý và điền sẵn dữ liệu"
                 onClick={() => setQuickResolveTarget(topAlert)}
               >
-                {title || `${openCountForScope} cảnh báo ngữ cảnh cần xử lý`}: {topAlert.title}
+                {topAlert.moduleKey && MODULE_LABELS[topAlert.moduleKey] && topAlert.moduleKey !== moduleKey && (
+                  <Tag color={alertType === 'error' ? 'error' : 'warning'}>{MODULE_LABELS[topAlert.moduleKey]}</Tag>
+                )}
+                <span>{title || `${openCountForScope} cảnh báo cần xử lý`}: {topAlert.title}</span>
               </span>
               <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
                 <Button
@@ -186,8 +228,15 @@ export const ContextualAlertBanner: React.FC<ContextualAlertBannerProps> = ({
                   style={{ backgroundColor: '#009688', borderColor: '#009688' }}
                   onClick={() => setQuickResolveTarget(topAlert)}
                 >
-                  Xử lý ngay
+                  {topAlert.actionLabel || 'Xử lý ngay'}
                 </Button>
+                {secondaryAlert && (
+                  <Button
+                    onClick={() => setQuickResolveTarget(secondaryAlert)}
+                  >
+                    {secondaryAlert.actionLabel || 'Xử lý tiếp'}
+                  </Button>
+                )}
                 {topAlert.actionType === 'open_link_inspector' && (
                   <Button
                     icon={<LinkOutlined />}
@@ -200,8 +249,8 @@ export const ContextualAlertBanner: React.FC<ContextualAlertBannerProps> = ({
                     Xem liên kết
                   </Button>
                 )}
-                <Button icon={<BellOutlined />} onClick={() => { setCenterModule(moduleKey || 'all'); setCenterOpen(true); }}>
-                  Trung tâm cảnh báo ({openCountForScope})
+                <Button icon={<BellOutlined />} onClick={() => { setCenterModule('all'); setCenterOpen(true); }}>
+                  Tất cả cảnh báo ({openCountForScope})
                 </Button>
               </div>
             </div>
@@ -210,7 +259,7 @@ export const ContextualAlertBanner: React.FC<ContextualAlertBannerProps> = ({
         />
       ) : showCenterButton ? (
         <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
-          <Button icon={<BellOutlined />} onClick={() => { setCenterModule(moduleKey || 'all'); setCenterOpen(true); }}>
+          <Button icon={<BellOutlined />} onClick={() => { setCenterModule('all'); setCenterOpen(true); }}>
             Trung tâm cảnh báo{summary?.totalOpen ? ` (${summary.totalOpen})` : ''}
           </Button>
         </div>
@@ -331,7 +380,7 @@ export const ContextualAlertBanner: React.FC<ContextualAlertBannerProps> = ({
                         style={{ backgroundColor: '#009688', borderColor: '#009688' }}
                         onClick={() => setQuickResolveTarget(row)}
                       >
-                        Xử lý ngay
+                        {row.actionLabel || 'Xử lý ngay'}
                       </Button>
                     )}
                     {row.actionType === 'open_link_inspector' && (

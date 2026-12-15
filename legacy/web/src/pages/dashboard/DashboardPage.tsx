@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { ContextualAlertBanner } from '../../components/ContextualAlertBanner';
 import {
   TeamOutlined,
   DollarOutlined,
@@ -131,6 +132,7 @@ export const DashboardPage: React.FC = () => {
 
   return (
     <div className="kiyovn-dashboard-page" style={{ padding: '16px 10px', width: '100%', boxSizing: 'border-box' }}>
+      <div style={{ marginBottom: 12 }}><ContextualAlertBanner moduleKey="all" title="Cảnh báo nghiệp vụ toàn hệ thống" /></div>
       {/* System Health Banner */}
       <div
         className="kiyovn-dashboard-banner"

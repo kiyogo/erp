@@ -2982,6 +2982,7 @@ export const domainEventsApi = {
 export interface ContextualAlertRecord {
   id: string;
   alertCode: string;
+  actionLabel?: string;
   ruleKey: string;
   companyId: string;
   shopId: string;
@@ -3087,8 +3088,16 @@ export const alertsApi = {
     api.post<{ valid: boolean; warnings: InlineValidationWarning[] }>('/alerts/validate-inline', payload),
   getPrefill: (alertId: string) =>
     api.get<AlertPrefillResponse>(`/alerts/${encodeURIComponent(alertId)}/prefill`),
+  getPrefillByCode: (alertCode: string) =>
+    api.get<AlertPrefillResponse>('/alerts/prefill-by-code', { params: { alertCode } }),
   quickResolve: (alertId: string, payload: { dialogKind: string; values: Record<string, any> }) =>
-    api.post<{ ok: boolean; message: string; evaluation?: Record<string, any> }>(`/alerts/${encodeURIComponent(alertId)}/quick-resolve`, payload),
+    api.post<{
+      ok: boolean;
+      message: string;
+      evaluation?: Record<string, any>;
+      nextAlert?: ContextualAlertRecord | null;
+      remainingOpenCount?: number;
+    }>(`/alerts/${encodeURIComponent(alertId)}/quick-resolve`, payload),
   grantException: (alertId: string, payload: { reason: string; expiresAt: string }) =>
     api.post<{ alert: ContextualAlertRecord; exception: Record<string, any> }>(`/alerts/${encodeURIComponent(alertId)}/exception`, payload),
   resolve: (alertId: string, note?: string) =>

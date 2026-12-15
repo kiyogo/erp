@@ -23,6 +23,7 @@ import {
 } from '@ant-design/icons';
 import { AutoBrandBadge } from '../../components/BrandLogo';
 import { ContextualAlertBanner } from '../../components/ContextualAlertBanner';
+import { AlertQuickResolveModal } from '../../components/AlertQuickResolveModal';
 import { DocumentLinkInspectorModal } from '../../components/DocumentLinkInspectorModal';
 import { useDomainEventInvalidation } from '../../services/domainEvents';
 import { KTable } from '../../components/KTable';
@@ -261,6 +262,7 @@ export const EInvoiceModule: React.FC = () => {
   const [syncedReasonVatRate, setSyncedReasonVatRate] = useState('');
   const [editingSyncedDraft, setEditingSyncedDraft] = useState<TaxHubEInvoice | null>(null);
   const [inspectingLinkTarget, setInspectingLinkTarget] = useState<{ entityType: string; entityId: string; title: string } | null>(null);
+  const [quickAlertCode, setQuickAlertCode] = useState<string | null>(null);
   const [syncedDraftForm] = Form.useForm();
   const [syncedBusy, setSyncedBusy] = useState(false);
   const [warningSummary, setWarningSummary] = useState<{
@@ -1941,9 +1943,28 @@ export const EInvoiceModule: React.FC = () => {
                         Cập nhật tên hàng hóa bản nháp
                       </Button>
                     )}
-                    <Button onClick={() => navigate('/admin/finance/cash/settings?tab=shops')}>
-                      Cấu hình Nguồn thu và Mặt hàng
-                    </Button>
+                    {warningSummary.revenueSourcesCount === 0 ? (
+                      <Button
+                        type="primary"
+                        icon={<PlusOutlined />}
+                        style={{ backgroundColor: '#009688', borderColor: '#009688' }}
+                        onClick={() => setQuickAlertCode('NO_REVENUE_SOURCE_CONFIGURED')}
+                      >
+                        Thêm Nguồn thu
+                      </Button>
+                    ) : (warningSummary.revenueSourcesMissingItemCount || 0) > 0 ? (
+                      <Button
+                        type="primary"
+                        style={{ backgroundColor: '#009688', borderColor: '#009688' }}
+                        onClick={() => setQuickAlertCode('REVENUE_SOURCE_MISSING_ITEM')}
+                      >
+                        Khai báo mặt hàng Nguồn thu
+                      </Button>
+                    ) : (
+                      <Button onClick={() => navigate('/admin/finance/cash/settings?tab=shops')}>
+                        Quản lý Nguồn thu
+                      </Button>
+                    )}
                   </div>
                 </div>
               )}
@@ -3518,6 +3539,13 @@ export const EInvoiceModule: React.FC = () => {
         title={inspectingLinkTarget?.title}
         onClose={() => setInspectingLinkTarget(null)}
         onChanged={() => void loadSyncedData()}
+      />
+
+      <AlertQuickResolveModal
+        open={Boolean(quickAlertCode)}
+        alertCode={quickAlertCode}
+        onClose={() => setQuickAlertCode(null)}
+        onResolved={() => void loadSyncedData()}
       />
     </div>
   );

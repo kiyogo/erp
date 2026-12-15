@@ -10,22 +10,45 @@ import {
   RightOutlined,
 } from '@ant-design/icons';
 import { dataService, AppNotification } from '../../services/dataService';
+import { alertsApi, type ContextualAlertRecord } from '../../api/endpoints';
+import { AlertQuickResolveModal } from '../AlertQuickResolveModal';
+import { useDomainEventInvalidation } from '../../services/domainEvents';
 
 export const NotificationDropdown: React.FC = () => {
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
+  const [systemAlerts, setSystemAlerts] = useState<ContextualAlertRecord[]>([]);
+  const [quickResolveAlert, setQuickResolveAlert] = useState<ContextualAlertRecord | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
 
   const loadNotifications = () => {
     setNotifications(dataService.getNotifications());
   };
 
+  const loadSystemAlerts = async () => {
+    try {
+      const res = await alertsApi.list({ moduleKey: 'all', status: 'open', limit: 30 });
+      setSystemAlerts(Array.isArray(res.data?.alerts) ? res.data.alerts : []);
+    } catch {
+      // Ignore transient errors
+    }
+  };
+
   useEffect(() => {
     loadNotifications();
+    void loadSystemAlerts();
     const interval = setInterval(loadNotifications, 5000);
-    return () => clearInterval(interval);
+    const alertTimer = setInterval(() => void loadSystemAlerts(), 30000);
+    return () => {
+      clearInterval(interval);
+      clearInterval(alertTimer);
+    };
   }, []);
+
+  useDomainEventInvalidation(['alerts', 'shops', 'einvoices', 'cash', 'bank', 'hr', 'contracts', 'overviews'], () => {
+    void loadSystemAlerts();
+  });
 
   // Close on outside click
   useEffect(() => {
@@ -40,7 +63,7 @@ export const NotificationDropdown: React.FC = () => {
     return () => document.removeEventListener('mousedown', handleOutsideClick);
   }, [open]);
 
-  const unreadCount = notifications.filter((n) => n.unread).length;
+  const unreadCount = notifications.filter((n) => n.unread).length + systemAlerts.length;
 
   const handleMarkAsRead = (id: string, e?: React.MouseEvent) => {
     if (e) e.stopPropagation();
@@ -186,13 +209,43 @@ export const NotificationDropdown: React.FC = () => {
 
           {/* Notifications List */}
           <div style={{ maxHeight: 360, overflowY: 'auto' }}>
-            {notifications.length === 0 ? (
+            {systemAlerts.length === 0 && notifications.length === 0 ? (
               <div style={{ padding: '28px 16px', textAlign: 'center', color: '#9E9E9E', fontSize: 13 }}>
                 <BellOutlined style={{ fontSize: 22, marginBottom: 6, color: '#BDBDBD', display: 'block' }} />
                 Không có thông báo nào
               </div>
             ) : (
-              notifications.map((item) => (
+              <>
+                {systemAlerts.slice(0, 15).map((al) => {
+                  const isErr = al.severity === 'error' || al.severity === 'blocker';
+                  return (
+                    <div
+                      key={`sys-alert-${al.id}`}
+                      onClick={() => {
+                        setOpen(false);
+                        setQuickResolveAlert(al);
+                      }}
+                      style={{
+                        padding: '10px 12px',
+                        borderBottom: '1px solid var(--border-color, #E2E8F0)',
+                        cursor: 'pointer',
+                        background: isErr ? '#FEF2F2' : '#FFFBEB',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: 3,
+                      }}
+                    >
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                        <span style={{ fontSize: 13, color: isErr ? '#B91C1C' : '#92400E' }}>{al.title}</span>
+                        <span style={{ fontSize: 12, color: '#009688', whiteSpace: 'nowrap' }}>
+                          {al.actionLabel || 'Xử lý ngay'}
+                        </span>
+                      </div>
+                      <div style={{ fontSize: 12, color: '#616161', lineHeight: 1.35 }}>{al.message}</div>
+                    </div>
+                  );
+                })}
+                {notifications.map((item) => (
                 <div
                   key={item.id}
                   onClick={() => handleNotificationClick(item)}
@@ -291,7 +344,8 @@ export const NotificationDropdown: React.FC = () => {
                     </div>
                   </div>
                 </div>
-              ))
+                ))}
+              </>
             )}
           </div>
 
@@ -326,6 +380,12 @@ export const NotificationDropdown: React.FC = () => {
           </div>
         </div>
       )}
+      <AlertQuickResolveModal
+        open={Boolean(quickResolveAlert)}
+        alert={quickResolveAlert}
+        onClose={() => setQuickResolveAlert(null)}
+        onResolved={() => void loadSystemAlerts()}
+      />
     </div>
   );
 };

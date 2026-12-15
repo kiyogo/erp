@@ -10,6 +10,9 @@ import {
   SunOutlined,
 } from '@ant-design/icons';
 import { dataService, type AppNotification } from '../services/dataService';
+import { alertsApi, type ContextualAlertRecord } from '../api/endpoints';
+import { AlertQuickResolveModal } from '../components/AlertQuickResolveModal';
+import { useDomainEventInvalidation } from '../services/domainEvents';
 import { useAppearanceSettings } from '../hooks/useAppearanceSettings';
 import { OsAppIcon } from './osIcons';
 import { findOsAppForPath, type OsAppDefinition } from './osApps';
@@ -78,6 +81,8 @@ export const OsTaskbar: React.FC<OsTaskbarProps> = ({ apps }) => {
 
   const [now, setNow] = useState(() => new Date());
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
+  const [systemAlerts, setSystemAlerts] = useState<ContextualAlertRecord[]>([]);
+  const [quickResolveAlert, setQuickResolveAlert] = useState<ContextualAlertRecord | null>(null);
   const [bouncingAppId, setBouncingAppId] = useState<string | null>(null);
   const [hoveredAppId, setHoveredAppId] = useState<string | null>(null);
   const hoverCloseTimer = useRef<number | null>(null);
@@ -87,14 +92,35 @@ export const OsTaskbar: React.FC<OsTaskbarProps> = ({ apps }) => {
     return () => window.clearInterval(timer);
   }, []);
 
+  const loadSystemAlerts = async () => {
+    try {
+      const res = await alertsApi.list({ moduleKey: 'all', status: 'open', limit: 30 });
+      setSystemAlerts(Array.isArray(res.data?.alerts) ? res.data.alerts : []);
+    } catch {
+      // Ignore transient background fetch errors
+    }
+  };
+
   useEffect(() => {
     const load = () => setNotifications(dataService.getNotifications());
     load();
+    void loadSystemAlerts();
     const timer = window.setInterval(load, 8000);
-    return () => window.clearInterval(timer);
+    const alertTimer = window.setInterval(() => void loadSystemAlerts(), 30000);
+    return () => {
+      window.clearInterval(timer);
+      window.clearInterval(alertTimer);
+    };
   }, []);
 
-  const unreadCount = useMemo(() => notifications.filter((n) => n.unread).length, [notifications]);
+  useDomainEventInvalidation(['alerts', 'shops', 'einvoices', 'cash', 'bank', 'hr', 'contracts', 'overviews'], () => {
+    void loadSystemAlerts();
+  });
+
+  const unreadCount = useMemo(
+    () => notifications.filter((n) => n.unread).length + systemAlerts.length,
+    [notifications, systemAlerts],
+  );
 
   const dockItems = useMemo(() => {
     const pinned = apps.filter((a) => a.pinToTaskbar);
@@ -442,45 +468,93 @@ export const OsTaskbar: React.FC<OsTaskbarProps> = ({ apps }) => {
         </div>
 
         <div style={{ overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 6, maxHeight: 370 }}>
-          {notifications.length === 0 ? (
+          {systemAlerts.length === 0 && notifications.length === 0 ? (
             <div style={{ padding: '28px 8px', textAlign: 'center', color: 'var(--text-muted, #64748B)', fontSize: 13 }}>
-              Không có thông báo mới.
+              Không có thông báo hoặc cảnh báo mới.
             </div>
           ) : (
-            notifications.slice(0, 12).map((item) => (
-              <button
-                key={item.id || item.key}
-                type="button"
-                onClick={() => {
-                  dataService.markNotificationAsRead(item.id || item.key || '');
-                  setNotifications(dataService.getNotifications());
-                  closeAllFlyouts();
-                  if (item.link) {
-                    const target = findOsAppForPath(item.link, apps);
-                    if (target) openApp(target, item.link);
-                  }
-                }}
-                style={{
-                  width: '100%',
-                  border: '1px solid var(--os-glass-border)',
-                  borderRadius: 6,
-                  padding: '9px 11px',
-                  background: item.unread ? 'var(--os-glass-active)' : 'var(--bg-surface, #FFFFFF)',
-                  textAlign: 'left',
-                  cursor: 'pointer',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: 3,
-                }}
-              >
-                <div style={{ fontSize: 13, color: 'var(--text-primary, #111827)' }}>{item.title}</div>
-                {item.message && (
-                  <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', lineHeight: 1.4 }}>
-                    {item.message}
-                  </div>
-                )}
-              </button>
-            ))
+            <>
+              {systemAlerts.slice(0, 15).map((al) => {
+                const isErr = al.severity === 'error' || al.severity === 'blocker';
+                return (
+                  <button
+                    key={`alert-${al.id}`}
+                    type="button"
+                    onClick={() => {
+                      closeAllFlyouts();
+                      setQuickResolveAlert(al);
+                    }}
+                    style={{
+                      width: '100%',
+                      border: `1px solid ${isErr ? '#FECACA' : '#FDE68A'}`,
+                      borderRadius: 6,
+                      padding: '9px 11px',
+                      background: isErr ? '#FEF2F2' : '#FFFBEB',
+                      textAlign: 'left',
+                      cursor: 'pointer',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: 4,
+                    }}
+                  >
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
+                      <span style={{ fontSize: 12.5, color: isErr ? '#B91C1C' : '#92400E' }}>
+                        {al.title}
+                      </span>
+                      <span
+                        style={{
+                          fontSize: 11.5,
+                          color: '#009688',
+                          whiteSpace: 'nowrap',
+                          flexShrink: 0,
+                        }}
+                      >
+                        {al.actionLabel || 'Xử lý ngay'}
+                      </span>
+                    </div>
+                    {al.message && (
+                      <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', lineHeight: 1.4 }}>
+                        {al.message}
+                      </div>
+                    )}
+                  </button>
+                );
+              })}
+              {notifications.slice(0, 10).map((item) => (
+                <button
+                  key={item.id || item.key}
+                  type="button"
+                  onClick={() => {
+                    dataService.markNotificationAsRead(item.id || item.key || '');
+                    setNotifications(dataService.getNotifications());
+                    closeAllFlyouts();
+                    if (item.link) {
+                      const target = findOsAppForPath(item.link, apps);
+                      if (target) openApp(target, item.link);
+                    }
+                  }}
+                  style={{
+                    width: '100%',
+                    border: '1px solid var(--os-glass-border)',
+                    borderRadius: 6,
+                    padding: '9px 11px',
+                    background: item.unread ? 'var(--os-glass-active)' : 'var(--bg-surface, #FFFFFF)',
+                    textAlign: 'left',
+                    cursor: 'pointer',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 3,
+                  }}
+                >
+                  <div style={{ fontSize: 13, color: 'var(--text-primary, #111827)' }}>{item.title}</div>
+                  {item.message && (
+                    <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', lineHeight: 1.4 }}>
+                      {item.message}
+                    </div>
+                  )}
+                </button>
+              ))}
+            </>
           )}
         </div>
       </div>
@@ -562,6 +636,17 @@ export const OsTaskbar: React.FC<OsTaskbarProps> = ({ apps }) => {
           />
         </div>
       </footer>
+
+      <AlertQuickResolveModal
+        open={Boolean(quickResolveAlert)}
+        alert={quickResolveAlert}
+        onClose={() => setQuickResolveAlert(null)}
+        onResolved={() => void loadSystemAlerts()}
+        onOpenRoute={(route) => {
+          const target = findOsAppForPath(route, apps);
+          if (target) openApp(target, route);
+        }}
+      />
     </>
   );
 };
