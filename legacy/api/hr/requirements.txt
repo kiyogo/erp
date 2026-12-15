@@ -1,0 +1,4 @@
+cryptography==51.0.1
+lxml==6.2.1
+signxml==5.4.0
+python-pkcs11==0.10.1

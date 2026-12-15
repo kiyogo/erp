@@ -1,0 +1,2 @@
+defect_id,phase,severity,module,symptom,root_cause,fix_summary,status,verified_on,commit
+DEF-P15-001,Step0,medium,insurance_ui,Xung dot merge trong InsuranceModule.tsx giua 96080ab va 1298a6b,Ca hai nhanh sua loadInsuranceData va subtitle overview,Giu ca reloadTick + setLoadState('loading') va subtitle day du BHXH/BHYT/BHTN/KPCD 2%,fixed,"Web tsc, 303/303 tests, build",pending_step0
